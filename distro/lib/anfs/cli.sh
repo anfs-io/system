@@ -211,6 +211,8 @@
 #   (log.sh's anfs_run) is shown, not only logged. A command that declares its own -v keeps it.
 # -q, --quiet, the same way: ANFS_QUIET, exported; an action's own lines (log.sh's anfs_info,
 #   anfs_item, anfs_summary, anfs_next) are not printed. It answers no question (-y does).
+# -n, --dry-run, where a command declares it: CLI_OPT[dry-run], and ANFS_DRY_RUN (true or false,
+#   not exported) for what a library says only in a preview (scope.sh's anfs_scope_note).
 # --color=auto|always|never, before the command or anywhere as --color=WHEN: sets the variables
 #   log.sh's anfs_color_on reads (NO_COLOR, CLICOLOR_FORCE), so it beats the environment and a
 #   tool this one runs follows.
@@ -1098,6 +1100,10 @@ cli_dispatch() {
     _cli_parse "$CLI_COMMAND" "$@"
     ! ${CLI_OPT[verbose]:-false} || export ANFS_VERBOSE=true
     ! ${CLI_OPT[quiet]:-false} || export ANFS_QUIET=true
+    # -n of a command that declares it: ANFS_DRY_RUN, for the libraries (scope.sh's notes); not
+    # exported, a tool this one runs has its own line
+    ANFS_DRY_RUN=false
+    ! ${CLI_OPT[dry-run]:-false} || ANFS_DRY_RUN=true
     # A tool's own step between the line being read and the command running (ppm turns the
     # options into the variables its helpers read)
     ! declare -F cli_before_command >/dev/null || cli_before_command

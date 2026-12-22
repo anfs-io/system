@@ -3,8 +3,9 @@
 # comments and keys with it, both files checked against yq's reading), the clone follows in one
 # rename with its work inside (uncommitted changes, a stash, a branch not pushed, a worktree,
 # repaired), a source: entry's link moves and never the source; the jobs that record the clone get
-# its new path. -n says each step and changes nothing; without a terminal it needs -y. Nothing is
-# committed: the sources edited are said.
+# its new path. As mv (anfs-u4xd4): silent when done, -v says each step as it is done, -n each
+# step and changes nothing, -i asks first (without a terminal: 77). Nothing is committed but with
+# --commit: the sources edited are said (commit.sh's next:).
 # The fixture is the anfs space's shape: an organisation whose default source's root space
 # declares its repositories (flow maps, comments, source: entries) and a new sub-space, marketing,
 # as wsm new writes it (repositories: []).
@@ -103,15 +104,14 @@ commit   ~/.local/share/anfs/sources/anfs/anfs (not committed: --commit does it)
   [ ! -e "$ROOT/anfs/marketing/website" ]
 }
 
-@test "the clone moves in one rename with its work; the entry moves as text; worktree and job follow" {
+@test "the clone moves in one rename with its work, unasked and silent; the entry moves as text; worktree and job follow" {
   dirty_clone
   local st ino wt
   st=$(gitstate "$W") ino=$(inode "$W")
-  run wsm repo move anfs/website anfs/marketing -y </dev/null
+  run --separate-stderr wsm repo move anfs/website anfs/marketing </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"moved anfs/website -> anfs/marketing/website"* ]]
-  [[ "$output" == *"repaired ~/work/j1/website"* ]]
-  [[ "$output" == *"next: commit it in $T/srcs/anfs (--commit does it)"* ]]
+  [ "$output" = "next: commit it in $T/srcs/anfs (--commit does it)" ]
+  [ -z "$stderr" ]
   local N="$ROOT/anfs/marketing/website"
   [ ! -e "$W" ]
   [ "$(inode "$N")" = "$ino" ]
@@ -138,14 +138,32 @@ commit   ~/.local/share/anfs/sources/anfs/anfs (not committed: --commit does it)
   [ "$(ls_field anfs status)" = ok ]
 }
 
-@test "without a terminal, -y is needed; nothing changed" {
+@test "-v says each step as it is done, in the plan's layout" {
+  dirty_clone
+  run --separate-stderr wsm repo move anfs/website anfs/marketing -v </dev/null
+  [ "$status" -eq 0 ]
+  [ "$output" = "moved    anfs/website -> anfs/marketing/website
+edited   ~/.local/share/anfs/sources/anfs/anfs/spaces/space.yml: its entry out (1 line)
+edited   ~/.local/share/anfs/sources/anfs/anfs/spaces/marketing/space.yml: the entry in
+moved    ~/spaces/anfs/website -> ~/spaces/anfs/marketing/website (one rename: its changes, stashes and branches with it)
+repaired ~/work/j1/website (a worktree of it)
+edited   ~/work/j1/.job.yml: origin -> ~/spaces/anfs/marketing/website
+next: commit it in $T/srcs/anfs (--commit does it)" ]
+}
+
+@test "-i asks first: without a terminal 77, nothing changed; with -y a usage error" {
   local before
   before=$(cat "$ROOTYML")
-  run wsm repo move anfs/website anfs/marketing </dev/null
+  run wsm repo move anfs/website anfs/marketing -i </dev/null
   [ "$status" -eq 77 ]
-  [[ "$output" == *"pass -y"* ]]
+  [[ "$output" == *"-i needs a terminal"* ]]
+  run wsm repo move anfs/website anfs/marketing -i -y </dev/null
+  [ "$status" -eq 64 ]
   [ "$(cat "$ROOTYML")" = "$before" ]
   [ -d "$W/.git" ]
+  run wsm repo move --help </dev/null
+  [[ "$output" == *"-i, --interactive"*"Ask before moving (as mv -i)"* ]]
+  [[ "$output" == *"-v, --verbose"*"Say each step as it is done"* ]]
 }
 
 @test "bare names from the directory, and completion of both through the shared code" {
@@ -156,6 +174,15 @@ commit   ~/.local/share/anfs/sources/anfs/anfs (not committed: --commit does it)
   [[ "$stderr" == *"anfs/website (from the current directory)"* ]]
   [[ "$stderr" == *"anfs/marketing (from the current directory)"* ]]
   [[ "${lines[0]}" == "repo     anfs/website -> anfs/marketing/website" ]]
+  # the notes are a preview's or -v's: the move itself says nothing of them
+  run --separate-stderr wsm repo move website marketing </dev/null
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
+  [ -d "$ROOT/anfs/marketing/website/.git" ]
+  run --separate-stderr wsm repo move marketing/website anfs -v </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$stderr" == *"anfs (from the current directory)"* ]]
+  [ -d "$W/.git" ]
   run wsm __complete repo move "" </dev/null
   [[ " $(cut -f1 <<< "$output" | xargs) " == *" anfs/website "* ]]
   [[ " $(cut -f1 <<< "$output" | xargs) " == *" website "* ]]

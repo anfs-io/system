@@ -115,6 +115,10 @@ tool; a `fail` is not done. A script in `bin/` that is not a tool is named in `p
   `--commit` (no short form), and commit.sh commits those paths alone, or says where to (AGENTS.md
   "The Command Line"). MUST NOT print a "commit it in" hint of its own; only a tool whose every
   write is a commit by design (dsm, dvm's records, vrm record) runs `git commit` itself.
+- MUST make a command that changes things silent when it succeeds (as `mv`): `-v` says each step
+  as it is done, `-n` the plan (scope.sh's `anfs_scope_note`: a bare name's note likewise). A
+  reversible change does not ask (`-i` asks first, as `wsm repo move -i`); an irreversible one
+  confirms (`anfs_confirm`, as `wsm rm`).
 - MUST ask (`anfs_confirm`) before what destroys or replaces something, or acts on more than was
   named; `-y` skips it. MUST keep the exit codes AGENTS.md lists (64 usage, 69 missing, 73 exists,
   77 needs a terminal).

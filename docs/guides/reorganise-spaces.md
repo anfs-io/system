@@ -32,7 +32,7 @@ edit     ~/.local/share/anfs/sources/acme/anfs/spaces/space.yml: its entry out (
 edit     ~/.local/share/anfs/sources/acme/anfs/spaces/marketing/space.yml: the entry in
 move     ~/spaces/acme/website -> ~/spaces/acme/marketing/website (one rename: its changes, stashes and branches with it)
 repair   ~/work/new-pages/website (a worktree of it: git worktree repair)
-commit   ~/.local/share/anfs/sources/acme/anfs (nothing is committed)
+commit   ~/.local/share/anfs/sources/acme/anfs (not committed: --commit does it)
 ```
 
 Each line is one step:
@@ -45,9 +45,12 @@ Each line is one step:
 - `job`: a job that records the repository's folder gets the new one.
 - `note`: something else in the old `space.yml` names the repository (the docs store, the
   guard's exceptions). It is yours to edit if it should follow; it is never edited for you.
-- `commit`: the sources whose `space.yml` changed. Nothing is committed for you.
+- `commit`: the sources whose `space.yml` changed. Nothing is committed for you, unless you pass
+  `--commit`.
 
-Then run it without `-n`. It asks before it changes anything; to run it from a script, pass `-y`.
+Then run it without `-n`. As `mv`, it says nothing when it is done (only where to commit, below);
+`-v` says each step as it is done (`moved`, `edited`, `repaired`), and `-i` asks before it starts.
+A move is undone by moving it back, so it does not ask otherwise.
 With names that follow the folder you are in (`anfs config set ANFS_SCOPE=directory`), they are
 short inside your organisation's folder (`website`, `marketing`); anywhere else,
 name them in full: `wsm repo move acme/website acme/marketing`. A repository that is one of your
@@ -55,7 +58,7 @@ sources (a `source:` entry, linked into the space) moves the same way: only its 
 
 Afterwards `wsm repo ls` lists it as `acme/marketing/website`, and `wsm show acme/marketing`
 shows it among the space's repositories. Commit the changed `space.yml` files in the sources the
-last lines name.
+`next:` lines name (or move with `--commit`).
 
 ## When it says no
 

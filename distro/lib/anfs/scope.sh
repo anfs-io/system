@@ -29,11 +29,16 @@
 #                         to the organisation (<org>/<name>, and <org> for its own name); 3 when
 #                         none does, ANFS_SCOPE_TRIED the ids tried (", "-separated), REPLY "".
 #                         Without <exists>, the first of the walk (a child of the space there).
-#                         Says nothing: the caller says what it did with it. 1 (REPLY "") when the
+#                         Says nothing: the caller says it (anfs_scope_note). 1 (REPLY "") when the
 #                         name is not resolved: ANFS_SCOPE is not directory, the command was run by
 #                         another, or the name has a / (as written, whatever the directory); 2 when
 #                         it would be but the directory is in no organisation (the caller refuses
 #                         it, or takes it as it always has).
+#   anfs_scope_note <text>  what a bare name was taken as ("anfs/marketing (from the current
+#                         directory)"), on stderr (log.sh's anfs_note), only with -v (ANFS_VERBOSE)
+#                         or in a dry run (cli.sh's ANFS_DRY_RUN, -n): a command that changes
+#                         things is silent when it is done. The list's line of anfs_scope_org is
+#                         not one: without it a list gives no sign it is part of one
 #   anfs_scope_levels     the walk's levels, into ANFS_SCOPE_LEVELS: the space the directory is
 #                         in, its parent, ... up to the organisation (after a 0 of anfs_scope_at);
 #                         completion offers <name> for each id a level is, or is the parent of
@@ -138,6 +143,14 @@ anfs_scope_name() {
     done
   done
   return 3
+}
+
+anfs_scope_note() {
+  local v
+  for v in "${ANFS_VERBOSE:-}" "${ANFS_DRY_RUN:-}"; do
+    case "$v" in ""|0|false|no|off) ;; *) anfs_note "$*"; return 0 ;; esac
+  done
+  return 0
 }
 
 anfs_scope_org() {

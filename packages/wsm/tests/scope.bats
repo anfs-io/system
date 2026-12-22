@@ -91,15 +91,19 @@ EOF2
   [[ "$stderr" == "acme (from the current directory)"* ]]
 }
 
-@test "new: a bare name is a child of the space you are in, said first; with a / as written" {
+@test "new: a bare name is a child of the space you are in, said with -v or -n; with a / as written" {
   wsm install acme acme/tech >/dev/null
   cd "$HOME/spaces/acme"
   run --separate-stderr wsm new marketing
   [ "$status" -eq 0 ]
-  [ "$stderr" = "wsm: new acme/marketing (from the current directory)" ]
+  [ -z "$stderr" ]
+  [ -f "$BATS_TEST_TMPDIR/srcs/acme/spaces/marketing/space.yml" ]
+  run --separate-stderr wsm new sales -v
+  [ "$status" -eq 0 ]
+  [ "$stderr" = "wsm: new acme/sales (from the current directory)" ]
   [ -f "$BATS_TEST_TMPDIR/srcs/acme/spaces/marketing/space.yml" ]
   cd "$HOME/spaces/acme/tech"
-  run --separate-stderr wsm new frontend
+  run --separate-stderr wsm -v new frontend
   [ "$status" -eq 0 ]
   [[ "$stderr" == "wsm: new acme/tech/frontend (from the current directory)" ]]
   [ -f "$BATS_TEST_TMPDIR/srcs/acme/spaces/tech/frontend/space.yml" ]
@@ -126,31 +130,38 @@ EOF2
   [ -f "$BATS_TEST_TMPDIR/srcs/acme/spaces/tech/deep/space.yml" ]
 }
 
-@test "show, path, install and remove: a bare name against the directory, else as always" {
+@test "show, path, install and remove: a bare name against the directory, else as always; said with -v" {
   space_def acme tech/web <<<'{}'
   wsm install acme >/dev/null
   cd "$HOME/spaces/acme"
-  run --separate-stderr wsm install tech
+  run --separate-stderr wsm install tech -v
   [ "$status" -eq 0 ]
   [[ "$stderr" == *"wsm: acme/tech (from the current directory)"* ]]
   cd "$HOME/spaces/acme/tech"
   run --separate-stderr wsm install web
   [ "$status" -eq 0 ]
-  [[ "$stderr" == *"wsm: acme/tech/web (from the current directory)"* ]]
+  [[ "$stderr" != *"(from the current directory)"* ]]
+  [ -e "$HOME/spaces/acme/tech/web/space.yml" ]
   run --separate-stderr wsm show web --json
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.space' <<< "$output")" = "acme/tech/web" ]
   run --separate-stderr wsm path web
   [ "$status" -eq 0 ]
   [ "$output" = "$HOME/spaces/acme/tech/web" ]
+  [ -z "$stderr" ]
+  run --separate-stderr wsm path web -v
   [[ "$stderr" == "wsm: acme/tech/web (from the current directory)" ]]
   # the organisation's own name: the top of the walk up, said
-  run --separate-stderr wsm path acme
+  run --separate-stderr wsm path acme -v
   [ "$output" = "$HOME/spaces/acme" ]
   [ "$stderr" = "wsm: acme (from the current directory)" ]
-  run --separate-stderr wsm remove -y web
+  # -n: a preview says it too
+  run --separate-stderr wsm install -n web
   [ "$status" -eq 0 ]
   [[ "$stderr" == *"wsm: acme/tech/web (from the current directory)"* ]]
+  run --separate-stderr wsm remove -y web
+  [ "$status" -eq 0 ]
+  [[ "$stderr" != *"(from the current directory)"* ]]
   [ ! -e "$HOME/spaces/acme/tech/web/space.yml" ]
 }
 
@@ -190,14 +201,14 @@ offers() { wsm __complete "$@" "" </dev/null | cut -f1 | LC_ALL=C sort | xargs; 
   wsm install acme acme/marketing acme/marketing/web acme/tech >/dev/null
   cd "$HOME/spaces/acme/marketing"
   # the space itself (never the space around it, acme)
-  run --separate-stderr wsm show marketing --json
+  run --separate-stderr wsm show marketing --json -v
   [ "$status" -eq 0 ] && [ "$(yq -p json -r .space <<< "$output")" = acme/marketing ]
   [[ "$stderr" == *"wsm: acme/marketing (from the current directory)"* ]]
   # a child, then a sibling
-  run --separate-stderr wsm path web
+  run --separate-stderr wsm path web -v
   [ "$output" = "$HOME/spaces/acme/marketing/web" ] && [ "$stderr" = "wsm: acme/marketing/web (from the current directory)" ]
   cd "$HOME/spaces/acme/marketing/web"
-  run --separate-stderr wsm path tech
+  run --separate-stderr wsm path tech -v
   [ "$output" = "$HOME/spaces/acme/tech" ] && [ "$stderr" = "wsm: acme/tech (from the current directory)" ]
   run --separate-stderr wsm show marketing --json
   [ "$(yq -p json -r .space <<< "$output")" = acme/marketing ]

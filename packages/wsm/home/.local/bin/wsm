@@ -191,10 +191,15 @@ keys kept, and its clone moves in one rename, so its uncommitted changes,
 stashes, branches and worktrees go with it (the worktrees elsewhere are
 repaired). A source: entry's link moves; the source stays where anfs keeps
 it. Refused when something is at the new place, or it is on another
-filesystem. --commit commits the two space.yml in their sources" \
+filesystem. As mv: silent when it is done, -v says each step as it is
+done, -n each step it would take; it asks first only with -i. --commit
+commits the two space.yml in their sources" \
   --opt "-n --dry-run: Say every step, change nothing" \
-  --opt "-y --yes: Do not ask before moving" \
-  --arg "repository" --arg "space" --writes-source --example "wsm repo move anfs/website anfs/marketing"
+  --opt "-v --verbose: Say each step as it is done" \
+  --opt "-i --interactive: Ask before moving (as mv -i)" \
+  --arg "repository" --arg "space" --writes-source \
+  --example "wsm repo move anfs/website anfs/marketing  # silent when done, as mv" \
+  --example "wsm repo move website marketing -n  # the plan, from ~/spaces/anfs"
 cli_cmd "repo id" "A repository's id: .anfs/id on its default branch
 
 Each repository under SPEC, or the one REPOSITORY (as repo list names it),
@@ -454,8 +459,9 @@ to ssh; repo push pushes the ones you name, those under a spec (repo push
 cnfs/) that are ahead, or every one ahead of its upstream (--all). repo list
 shows each one's state; its url is in --json (or --columns=repository,url).
 repo move takes one to another space: its entry from one space.yml to the
-other (comments kept) and its clone in one rename, its work inside with it;
--n says each step. Nothing is committed.
+other (comments kept) and its clone in one rename, its work inside with it.
+As mv it says nothing when done: -v says each step, -n the plan, -i asks
+first. Nothing is committed but with --commit.
 TOPIC
 }
 
@@ -4267,7 +4273,7 @@ cmd_repo_push() {
 
 # --- repo move ----------------------------------------------------------------------------
 #
-# `wsm repo move <repository> <space> [-n] [-y]`: a repository's entry leaves its space's
+# `wsm repo move <repository> <space> [-n] [-v] [-i]`: a repository's entry leaves its space's
 # space.yml for the other space's, and its clone follows in one rename, so what is in it
 # (uncommitted changes, stashes, branches, worktrees) is the same repository at its new path.
 # The entry moves as text, its comments and keys with it (yq would rewrite the files' flow maps
@@ -4434,7 +4440,7 @@ cmd_repo_move() {
     anfs_scope_name "$arg" _rm_exists || rc=$?
     if (( rc == 0 )); then
       rid="$REPLY"
-      anfs_note "$rid (from the current directory)"
+      anfs_scope_note "$rid (from the current directory)"
     else
       for id in "${!RM_IDS[@]}"; do [[ "$id" != */"$arg" ]] || hits+=("$id"); done
       case ${#hits[@]} in
@@ -4571,28 +4577,52 @@ cmd_repo_move() {
   # The steps
   local srcf="${SRC_SD[${SPACE_SRC[$from]}]%/spaces}" srct="${SRC_SD[${SPACE_SRC[$to]}]%/spaces}" nl
   nl=$(grep -c '' <<< "${text%$'\n'}")
-  printf '%-8s %s -> %s\n' repo "$rid" "$nid"
-  printf '%-8s %s: its entry out (%d line%s)\n' edit "$(_display "$ffrom")" "$nl" "$([[ $nl -eq 1 ]] || echo s)"
-  printf '%-8s %s: the entry in\n' edit "$(_display "$fto")"
-  case "$kind" in
-    clone) printf '%-8s %s -> %s (one rename: its changes, stashes and branches with it)\n' move "$(_display "$old")" "$(_display "$new")" ;;
-    link)  printf '%-8s %s -> %s (the link; the source stays at %s)\n' link "$(_display "$old")" "$(_display "$new")" "$(_display "$sdir")" ;;
-    none)
-      if [[ -n "${INSTALLED[$to]:-}" ]]; then printf '%-8s not cloned here: wsm repo install %s clones it\n' move "$nid"
-      else printf '%-8s not cloned here, and %s not installed: wsm install %s clones it\n' move "$to" "$to"; fi ;;
-  esac
-  for x in ${wts[@]+"${wts[@]}"}; do printf '%-8s %s (a worktree of it: git worktree repair)\n' repair "$(_display "$x")"; done
-  for x in ${jobs[@]+"${jobs[@]}"}; do printf '%-8s %s: origin -> %s\n' job "$(_display "${x%%"$ANFS_US"*}")" "$(_display "$new")"; done
-  for x in ${notes[@]+"${notes[@]}"}; do printf '%-8s %s names %s at %s: not wsm'"'"'s, left as it is\n' note "$(_display "$ffrom")" "$path" "$x"; done
   RM_SRCS=("$srcf")
   [[ "$srct" == "$srcf" ]] || RM_SRCS+=("$srct")
-  for x in "${RM_SRCS[@]}"; do
-    if anfs_commit_wanted; then printf '%-8s %s: its space.yml\n' commit "$(_display "$x")"
-    else printf '%-8s %s (not committed: --commit does it)\n' commit "$(_display "$x")"; fi
-  done
-  $dry && return 0
 
-  anfs_confirm "repo move moves $rid to $nid" "Move it?"
+  # The steps, one layout: -n says each as it would be done (move), -v as it is done (moved),
+  # neither nothing (as mv). _rm_step <plan word> <done word> <format> <args...>
+  local say=""
+  if $dry; then say=plan; elif anfs_verbose; then say=done; fi
+  _rm_step() {
+    local w="$1"
+    [[ -n "$say" ]] || return 0
+    [[ "$say" == plan ]] || w="$2"
+    # shellcheck disable=SC2059
+    printf "%-8s $3\n" "$w" "${@:4}"
+  }
+  _rm_moves() {
+    _rm_step repo moved '%s -> %s' "$rid" "$nid"
+    _rm_step edit edited '%s: its entry out (%d line%s)' "$(_display "$ffrom")" "$nl" "$([[ $nl -eq 1 ]] || echo s)"
+    _rm_step edit edited '%s: the entry in' "$(_display "$fto")"
+    case "$kind" in
+      clone) _rm_step move moved '%s -> %s (one rename: its changes, stashes and branches with it)' "$(_display "$old")" "$(_display "$new")" ;;
+      link)  _rm_step link linked '%s -> %s (the link; the source stays at %s)' "$(_display "$old")" "$(_display "$new")" "$(_display "$sdir")" ;;
+      none)
+        if [[ -n "${INSTALLED[$to]:-}" ]]; then _rm_step move left 'not cloned here: wsm repo install %s clones it' "$nid"
+        else _rm_step move left 'not cloned here, and %s not installed: wsm install %s clones it' "$to" "$to"; fi ;;
+    esac
+  }
+  _rm_notes() {
+    for x in ${notes[@]+"${notes[@]}"}; do
+      _rm_step note left '%s names %s at %s: not wsm'"'"'s, left as it is' "$(_display "$ffrom")" "$path" "$x"
+    done
+  }
+  if $dry; then
+    _rm_moves
+    for x in ${wts[@]+"${wts[@]}"}; do _rm_step repair repaired '%s (a worktree of it: git worktree repair)' "$(_display "$x")"; done
+    for x in ${jobs[@]+"${jobs[@]}"}; do _rm_step job edited '%s: origin -> %s' "$(_display "${x%%"$ANFS_US"*}")" "$(_display "$new")"; done
+    _rm_notes
+    # Committed after the command returns (commit.sh says so then): the plan says where
+    for x in "${RM_SRCS[@]}"; do
+      if anfs_commit_wanted; then _rm_step commit committed '%s: its space.yml' "$(_display "$x")"
+      else _rm_step commit committed '%s (not committed: --commit does it)' "$(_display "$x")"; fi
+    done
+    return 0
+  fi
+
+  # A move is undone by another: asked only with -i (as mv -i)
+  ! ${CLI_OPT[interactive]:-false} || anfs_confirm "repo move moves $rid to $nid" "Move $rid to $nid?"
 
   # The clone (or the link) first; then the two files, the destination's first; each step undone
   # when a later one fails, so a failure leaves both as they were
@@ -4624,7 +4654,8 @@ cmd_repo_move() {
   fi
   [[ "$kind" != link ]] || rm -f -- "$old"
   [[ "$kind" == none || "$path" != */* ]] || _rmdir_empty_up "${old%/*}" "$hfrom"
-  echo "moved $rid -> $nid"
+  # Said once all three stand (until then, a failure undoes them)
+  _rm_moves
   anfs_wrote "$fto" "$ffrom"
 
   # What named the clone's old path
@@ -4632,7 +4663,8 @@ cmd_repo_move() {
   if [[ "$kind" == clone ]] && { [[ ${#wts[@]} -gt 0 ]] || [[ -f "$new/.git" ]]; }; then
     if git -C "$new" worktree repair >/dev/null 2>&1; then
       for x in ${wts[@]+"${wts[@]}"}; do
-        if [[ ! -e "$x" ]] || git -C "$x" rev-parse --git-dir >/dev/null 2>&1; then echo "  repaired $(_display "$x")"
+        if [[ ! -e "$x" ]] || git -C "$x" rev-parse --git-dir >/dev/null 2>&1; then
+          _rm_step repair repaired '%s (a worktree of it)' "$(_display "$x")"
         else warn "worktree $(_display "$x") not repaired: git -C $(_display "$new") worktree repair $(_display "$x")"; failed=1; fi
       done
     else
@@ -4644,13 +4676,15 @@ cmd_repo_move() {
     local jf="${x%%"$ANFS_US"*}" jo="${x#*"$ANFS_US"}" jn="$new"
     [[ "$jo" == "$old" ]] || jn="$nc"
     if O="$jo" N="$jn" yq -i '(.repos[] | select(.origin == strenv(O)) | .origin) = strenv(N)' "$jf" 2>/dev/null; then
-      echo "  job $(_display "${jf%/.job.yml}"): origin $(_display "$jn")"
+      _rm_step job edited '%s: origin -> %s' "$(_display "$jf")" "$(_display "$jn")"
     else
       warn "$(_display "$jf"): its origin $(_display "$jo") is now $(_display "$jn"): edit it"
       failed=1
     fi
   done
-  case "$PWD/" in "$old"/*) echo "your shell is in its old place: cd $(_display "$new${PWD#"$old"}")" ;; esac
+  _rm_notes
+  # A shell left in the old place has a directory that is gone: said even when quiet otherwise
+  case "$PWD/" in "$old"/*) anfs_next --err "cd $(_display "$new${PWD#"$old"}") (your shell is in its old place)" ;; esac
   return "$failed"
 }
 
@@ -4669,7 +4703,7 @@ cmd_new() {
   local rc=0
   anfs_scope_name "$spec" || rc=$?
   case "$rc" in
-    0) spec="$REPLY"; anfs_note "new $spec (from the current directory)" ;;
+    0) spec="$REPLY"; anfs_scope_note "new $spec (from the current directory)" ;;
     2) _is_registered "$spec" ||
          usage_err "$u (a bare name is resolved inside an organisation's folder; here, name its organisation: wsm new <org>/$spec)" ;;
   esac
@@ -4918,7 +4952,7 @@ _spec_named() {
   _spaces_load
   anfs_scope_name "$name" _spec_named_exists || rc=$?
   case "$rc" in
-    0) anfs_note "$REPLY (from the current directory)"; return 0 ;;
+    0) anfs_scope_note "$REPLY (from the current directory)"; return 0 ;;
     3) _spec_named_exists "$name" ||
          anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no space $name from the current directory (tried $ANFS_SCOPE_TRIED${ANFS_SCOPE_TRIED:+, }$name)" ;;
   esac

@@ -1646,10 +1646,11 @@ help` documents the commands.
     below where you are (in the tree, or below a checkout's `spaces/`). It is installed when the
     nearest space around it is; a space made inside one takes the files below it, whose links are
     already right. With `ANFS_SCOPE=directory` a bare name (no `/`) is a child of the space the
-    directory is in, else of its organisation (scope.sh's `anfs_scope_name`; `wsm new marketing`
-    in `~/spaces/anfs` is `anfs/marketing`), said first; outside every organisation only an
-    organisation's own name is taken. `show`, `path`/`cd`, `install` and `remove` take a bare
-    name the same way when that child is a space (`_spec_named`), else as always.
+    directory is in, else of its organisation (scope.sh's `anfs_scope_name`; `wsm new marketing` in
+    `~/spaces/anfs` is `anfs/marketing`), said with `-v` or `-n` (`anfs_scope_note`); outside every
+    organisation only an organisation's own name is taken. `show`, `path`/`cd`, `install` and
+    `remove` take a bare name the same way when that child is a space (`_spec_named`), else as
+    always.
   - `wsm add` moves files from the tree into the source and links them back, relative
     (`anfs_link_one`), so the next install's plan keeps them. The file's space (its nearest) must be
     installed. It never takes clones, repository paths, what the source's `.gitignore` ignores, or
@@ -1663,22 +1664,23 @@ help` documents the commands.
     repository name, else a spec resolved as `repo ls` does (`_spec_parse`/`_spec_match`), expanded
     in list order to its clones with an upstream (pushed when ahead, `up to date` when not),
     deduplicated. A bare id whose space has none but whose children do: `did you mean <id>/?`, 1.
-    `wsm repo move REPOSITORY SPACE [-n] [-y]` (anfs-u4xd4) moves an entry from one `space.yml` to
-    another as text (`_rm_entries`, `_rm_span`: the entry's lines and its own comments above it;
-    yq would rewrite flow maps and blank lines), both results checked against yq's reading (`del`
-    of the entry, the entry appended) before either is written; the clone in one `mv` (same
-    device, else refused), a `source:` link re-made and the old one removed; then `git worktree
-    repair` and the `.job.yml` origins that named the old path. Destination file first, each step
-    undone when a later one fails. `RM_SRCS` are the sources edited (`_rm_commit` says them: the
-    hook point for the shared `--commit`). The group follows `anfs source`
-    where it is cheap: no `update` (space repositories are never pulled), no `add`/`remove` (a
-    repository is declared in the source's `space.yml`; `move` edits it only to move an entry).
+    `wsm repo move REPOSITORY SPACE [-n] [-v] [-i]` (anfs-u4xd4) moves an entry from one `space.yml`
+    to another as text (`_rm_entries`, `_rm_span`: the entry's lines and its own comments above it;
+    yq would rewrite flow maps and blank lines), both results checked against yq's reading (`del` of
+    the entry, the entry appended) before either is written; the clone in one `mv` (same device,
+    else refused), a `source:` link re-made and the old one removed; then `git worktree repair` and
+    the `.job.yml` origins that named the old path. Destination file first, each step undone when a
+    later one fails. As `mv`: silent on success, `-v` says each step once done (`_rm_step <plan
+    word> <done word>`: the plan's layout, past tense), `-n` the plan; no question but with `-i`.
+    `RM_SRCS` are the sources edited (the shared `--commit` commits them). The group follows `anfs
+    source` where it is cheap: no `update` (space repositories are never pulled), no `add`/`remove`
+    (a repository is declared in the source's `space.yml`; `move` edits it only to move an entry).
   - `wsm path`/`cd [-s] [QUERY]`: an installed id, else the installed ids that end in `/QUERY`
     (`web`, `tech/web`; several: exit 2), else a source names `<root>/<source>`; no QUERY, the
     deepest installed space around `.`. `path`, `cd`, `new`, `add` and `repo` read only the
     `space.yml` links, never the full check. `-s` gives the directory in the source.
   - wsm commits only in `wsm move` ("Moving a resource between sources"); `wsm repo move` edits
-    two `space.yml` files and commits neither.
+    two `space.yml` files and commits them only with `--commit` (commit.sh).
 - `remove` takes, per space: its files' links that are still `ok`, its leftovers, then
   `space.yml` last (an interrupted remove leaves it `partial`), then the directories that leaves
   empty up to `<root>/<source>`; clones, the user's files and a child space's links keep a
@@ -2571,8 +2573,11 @@ added there is colored in every list. Also only on a terminal:
   tool another tool runs lists everything; a program that is not a tool passes `--all`.
   `lib/anfs/scope.sh`: `anfs_scope_at [dir]` (the organisation and space a directory is in, from
   events.sh's lookup, the one wsm uses) and `anfs_scope_org <all>` (what a list scopes to, and its
-  line). pcm scopes by the organisation of a container's source until containers are scoped
-  themselves (anfs-4s9vo).
+  line, kept at default verbosity: without it a list gives no sign it is part of one). What a bare
+  name was taken as (`anfs/marketing (from the current directory)`) is `anfs_scope_note`'s, said
+  only with `-v` (`ANFS_VERBOSE`) or `-n` (cli.sh's `ANFS_DRY_RUN`, set where a command declares
+  `-n`): a command that changes things is silent when it succeeds (anfs-u4xd4). pcm scopes by the
+  organisation of a container's source until containers are scoped themselves (anfs-4s9vo).
 
 ### Detail views and --json (lib/anfs/detail.sh)
 

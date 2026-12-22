@@ -58,7 +58,7 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 | `wsm repo install [SPEC\|REPOSITORY] [-n]` | Clones what the installed spaces under `SPEC` declare and is missing, or one repository, and links their `source:` entries; pulls nothing (the clone half of `install`) |
 | `wsm repo ssh [SPEC]` | Switches the clones under `SPEC` whose origin is a GitHub https URL to ssh (`<id>: origin -> git@...`), as `anfs source ssh`. `space.yml` is the source's and is not edited: an https URL in it is noted (`<id>: https in space.yml`) |
 | `wsm repo push [SPEC\|REPOSITORY...] [--all] [-n]` | Pushes the current branch of each named clone (as `repo ls` names it), of the clones under each SPEC (resolved as `repo ls` resolves it: `cnfs/partitia` that space's, `cnfs/` every space under it; ahead ones pushed, the rest `up to date`; a bare id with none of its own but children with some says `did you mean cnfs/?`), or of every one ahead of its upstream (`--all`), with plain `git push`: never forced, no `--set-upstream`; uncommitted changes stay and the commits still go. One row each, `REPOSITORY STATUS BRANCH UPSTREAM` (`pushed N`, `pushed N (after version bump)`: the pre-push hook bumped versions and refused with `bumped: push again`, so it was pushed once more; `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`); `-n` says what would be pushed. Exit 1 when one was not pushed. Neither names nor `--all` lists the ones ahead. As `anfs source push` |
-| `wsm repo move REPOSITORY SPACE [-n] [-y]` | Moves a repository to another space (any source's): its entry leaves the one `space.yml` for the other with its comments and keys, and its clone moves in one rename, its uncommitted changes, stashes, branches and worktrees with it (the worktrees elsewhere are repaired, a job's record of it as `anfs work`'s origin follows). A `source:` entry's link moves; the source stays where anfs keeps it. REPOSITORY as `repo ls` names it, `<space>/<name>`, a bare name from the directory, or the end of one id; SPACE as `show` takes one. Refused, with nothing changed, when something is at the new place, it is on another filesystem, the space it goes to is not installed (while there is a clone to move), or either `space.yml` cannot be edited as text without changing more than the entry (a list on one line: write one entry a line). What else in the `space.yml` names it (`stores:`, `guard:`) is said, not edited. `-n` says every step; without a terminal it needs `-y`. Nothing is committed: it says which sources to commit in |
+| `wsm repo move REPOSITORY SPACE [-n] [-v] [-i]` | Moves a repository to another space (any source's): its entry leaves the one `space.yml` for the other with its comments and keys, and its clone moves in one rename, its uncommitted changes, stashes, branches and worktrees with it (the worktrees elsewhere are repaired, a job's record of it as `anfs work`'s origin follows). A `source:` entry's link moves; the source stays where anfs keeps it. REPOSITORY as `repo ls` names it, `<space>/<name>`, a bare name from the directory, or the end of one id; SPACE as `show` takes one. Refused, with nothing changed, when something is at the new place, it is on another filesystem, the space it goes to is not installed (while there is a clone to move), or either `space.yml` cannot be edited as text without changing more than the entry (a list on one line: write one entry a line). What else in the `space.yml` names it (`stores:`, `guard:`) is said (with `-v` or `-n`), not edited. As `mv`: silent when it is done, `-v` says each step as it is done (`moved`, `edited`, `repaired`), `-n` each step it would take; it does not ask, `-i` asks first. Nothing is committed but with `--commit`: it says which sources to commit in |
 | `wsm skill ls [SPEC]` | Each skill the spaces under `SPEC` declare, and its state in the space: `SKILL STATUS REPO` (`ok`, `partial`, `missing`, `waiting` for an agent, `*` for a whole remote repo; a linked one `replaced`, `missing src`; `-` while the space is not installed) |
 | `wsm skill show SPACE/NAME` | One skill a space declares: its state, how it is installed (`link`, `npx`), its directory, each place in the space it is linked or copied to with that one's state, and its `SKILL.md` |
 | `wsm skill install [SPEC] [-n]` | Installs the declared skills of the installed spaces under `SPEC` into their directories (the skills half of `install`) |
@@ -138,17 +138,17 @@ by another tool lists everything (core AGENTS.md, "Lists and --json").
 
 A bare name (no `/`) follows the directory the same way: `wsm new marketing` in `~/spaces/anfs`
 creates `anfs/marketing`, and in `~/spaces/anfs/technical` (a sub-space) `wsm new frontend` creates
-`anfs/technical/frontend`, a child of the space you are in; it says the name first (`wsm: new
-anfs/marketing (from the current directory)`). Outside every organisation's folder a bare name is
-refused (`wsm new <org>/<name>`), except an organisation's own name (its root space, as before).
-`show`, `path`, `cd`, `install` and `remove` take a bare name as the first space (installed, for
-`path`, `cd` and `remove`) of the walk up from the space you are in: a child of it, the space
-itself when the name is its last segment (`wsm show marketing` in `~/spaces/anfs/marketing`), a
-sibling, and so on up to the organisation's; they say which (`wsm: anfs/marketing (from the current
-directory)`). None: a space the name is as written (another organisation's root, `wsm cd rws`), else
-exit 1 naming what was tried, never the space around you. Tab completion offers the same bare
-names, for every one of them (resolve.sh's `anfs_complete_scoped`). A name with a `/` is as
-written, wherever you are.
+`anfs/technical/frontend`, a child of the space you are in; with `-v` or `-n` it says what it took
+the name as (`wsm: new anfs/marketing (from the current directory)`). Outside every organisation's
+folder a bare name is refused (`wsm new <org>/<name>`), except an organisation's own name (its root
+space, as before). `show`, `path`, `cd`, `install` and `remove` take a bare name as the first space
+(installed, for `path`, `cd` and `remove`) of the walk up from the space you are in: a child of it,
+the space itself when the name is its last segment (`wsm show marketing` in
+`~/spaces/anfs/marketing`), a sibling, and so on up to the organisation's; with `-v` or `-n` they
+say which (`wsm: anfs/marketing (from the current directory)`). None: a space the name is as written
+(another organisation's root, `wsm cd rws`), else exit 1 naming what was tried, never the space
+around you. Tab completion offers the same bare names, for every one of them (resolve.sh's
+`anfs_complete_scoped`). A name with a `/` is as written, wherever you are.
 
 ## Working in the tree
 
