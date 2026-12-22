@@ -630,6 +630,17 @@ tool() {
 confirm() { anfs_confirm "$@"; }
 
 # `anfs src ...`: the work is lib/anfs/sources.sh's
+# A command that edits the lists: the view as it was is told (and recorded) first, so what this
+# command adds, removes or changes is its own event; then the view it left
+_src_edit() {
+  local rc=0
+  gitsrc_collect 2>/dev/null || true
+  gitsrc_view_sync
+  "$@" || rc=$?
+  gitsrc_collect 2>/dev/null || true
+  gitsrc_view_sync
+  return "$rc"
+}
 cmd_src_list() {
   local rc=0
   _need_lib anfs_table table.sh
@@ -654,23 +665,23 @@ cmd_src_add() {
   ! ${CLI_OPT[top]:-false} || o+=(--top)
   ! ${CLI_OPT[inactive]:-false} || o+=(--inactive)
   [[ -z "${CLI_OPT[ref]:-}" ]] || o+=(--ref "${CLI_OPT[ref]}")
-  gitsrc_add ${o[@]+"${o[@]}"} "$@"
+  _src_edit gitsrc_add ${o[@]+"${o[@]}"} "$@"
 }
 cmd_src_remove() {
   anfs_confirm "src remove takes $1 off your list" "Remove source $1?"
-  gitsrc_remove "$@"
+  _src_edit gitsrc_remove "$@"
 }
-cmd_src_set_url() { gitsrc_set_url "$@"; }
+cmd_src_set_url() { _src_edit gitsrc_set_url "$@"; }
 cmd_src_set_ref() {
   if ${CLI_OPT[unset]:-false}; then
     [[ $# -eq 1 ]] || anfs_fail 64 "src set-ref --unset takes the source alone (usage: anfs src set-ref --unset <source>)"
-    gitsrc_set_ref --unset "$1"
+    _src_edit gitsrc_set_ref --unset "$1"
   else
     [[ $# -eq 2 ]] || anfs_fail 64 "src set-ref needs a tag or a branch (usage: anfs src set-ref <source> <ref>; --unset <source> takes it off)"
-    gitsrc_set_ref "$@"
+    _src_edit gitsrc_set_ref "$@"
   fi
 }
-cmd_src_ssh()    { gitsrc_ssh "$@"; }
+cmd_src_ssh()    { _src_edit gitsrc_ssh "$@"; }
 # rename.sh and what it needs: the linker, atomic writes and the run locks, the skills folders
 _rename_libs() {
   local l

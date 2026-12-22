@@ -20,6 +20,9 @@
 #                         path); false: it lives at $GITSRC_REPOS_DIR/<alias> like a clone, and
 #                         `src update` links it there when nothing is in the way (anfs)
 #   GITSRC_DIRS           top-level directories `src list` reports a source as providing
+#   GITSRC_STATE_DIR      where the last merged view is recorded (sources.view): set, with
+#                         anfs_publish loaded, a source added, removed or changed since is an event
+#                         (gitsrc_view_sync); anfs sets it, a tool that publishes nothing does not
 #
 # Optional hooks a tool may define:
 #   gitsrc_hook_user_list_file  echo the user list to write (ppm migrates a legacy name here)
@@ -380,6 +383,7 @@ gitsrc_list() {
     return 0
   fi
   gitsrc_collect
+  gitsrc_view_sync
   {
     gitsrc_list_file "$user_file" user
     gitsrc_list_file "$system_file" system
@@ -1382,6 +1386,7 @@ gitsrc_update() {
   local wanted=" $* " all_updated=true i repo_url repo_name dir ref line skipped=() failed=() kept=()
 
   gitsrc_collect
+  gitsrc_view_sync
 
   for i in "${!GITSRC_URLS[@]}"; do
     repo_url="${GITSRC_URLS[$i]}"
@@ -1616,6 +1621,74 @@ _gitsrc_unpushed() {
   [[ ${#names[@]} -eq 0 ]] || echo "Push them: $GITSRC_TOOL src push ${names[*]}"
 }
 
+# --- source.added, source.removed, source.changed ---------------------------------------------------
+# The merged view (what gitsrc_collect read: alias, url, active, ref, and the priority, the place in
+# the list) is recorded in $GITSRC_STATE_DIR/sources.view, one tab-separated row a source, in
+# priority order: alias, url, active, "=" and the ref (behind a mark, so an empty field is not
+# lost), priority. gitsrc_view_sync compares the current view with it and publishes, in the host
+# scope, one event for each difference, then records the current view: so an edit made by hand, or
+# by any tool, is told at the next `src list` or `src update` (and at a `src` command that edits).
+#   source.added    subject alias; url, active, ref, priority
+#   source.removed  subject alias; url, active, ref (what it had)
+#   source.changed  subject alias; changed (the keys, comma-separated, of url active ref priority),
+#                   each changed key as its new value, and <key>_was its old one
+# No record yet: it is made, and nothing is published. A source that kept its relative place among
+# the sources both views have has the same priority, whatever was added before it. Never fails the
+# caller. Call gitsrc_collect first.
+gitsrc_view_sync() {
+  [[ -n "${GITSRC_STATE_DIR:-}" ]] && declare -F anfs_publish >/dev/null || return 0
+  local file="$GITSRC_STATE_DIR/sources.view" cur="" old="" i
+  for i in "${!GITSRC_NAMES[@]}"; do
+    cur+="${GITSRC_NAMES[$i]}"$'\t'"${GITSRC_URLS[$i]}"$'\t'"${GITSRC_ACTIVE[$i]:-true}"$'\t'"=${GITSRC_REFS[$i]:-}"$'\t'"$((i + 1))"$'\n'
+  done
+  if [[ -f "$file" ]]; then
+    IFS= read -r -d '' old < "$file" || true
+    [[ "$old" != "$cur" ]] || return 0
+    _gitsrc_view_events "$old" "$cur" || true
+  fi
+  mkdir -p "$GITSRC_STATE_DIR" 2>/dev/null || return 0
+  printf '%s' "$cur" > "$file.$$" 2>/dev/null && mv -f "$file.$$" "$file" 2>/dev/null || rm -f "$file.$$"
+  return 0
+}
+
+# The events for the difference between two recorded views (gitsrc_view_sync)
+_gitsrc_view_events() {
+  local -A ou=() oa=() or=() op=() nu=() na=() nr=() np=()
+  local -a oo=() no=() kv
+  local a u act ref p changed
+  while IFS=$'\t' read -r a u act ref p; do
+    [[ -n "$a" ]] || continue
+    ou[$a]="$u" oa[$a]="$act" or[$a]="${ref#=}" oo+=("$a")
+  done <<< "$1"
+  while IFS=$'\t' read -r a u act ref p; do
+    [[ -n "$a" ]] || continue
+    nu[$a]="$u" na[$a]="$act" nr[$a]="${ref#=}" no+=("$a")
+  done <<< "$2"
+  # priority among the sources both have: the place in that order
+  p=0
+  for a in ${oo[@]+"${oo[@]}"}; do [[ -z "${nu[$a]+x}" ]] || op[$a]=$((++p)); done
+  p=0
+  for a in ${no[@]+"${no[@]}"}; do [[ -z "${ou[$a]+x}" ]] || np[$a]=$((++p)); done
+  for a in ${oo[@]+"${oo[@]}"}; do
+    [[ -z "${nu[$a]+x}" ]] || continue
+    anfs_publish --host source.removed "$a" "url=${ou[$a]}" "active=${oa[$a]}" "ref=${or[$a]}"
+  done
+  p=0
+  for a in ${no[@]+"${no[@]}"}; do
+    p=$((p + 1))
+    if [[ -z "${ou[$a]+x}" ]]; then
+      anfs_publish --host source.added "$a" "url=${nu[$a]}" "active=${na[$a]}" "ref=${nr[$a]}" "priority=$p"
+      continue
+    fi
+    changed="" kv=()
+    if [[ "${ou[$a]}" != "${nu[$a]}" ]]; then changed+=,url; kv+=("url=${nu[$a]}" "url_was=${ou[$a]}"); fi
+    if [[ "${oa[$a]}" != "${na[$a]}" ]]; then changed+=,active; kv+=("active=${na[$a]}" "active_was=${oa[$a]}"); fi
+    if [[ "${or[$a]}" != "${nr[$a]}" ]]; then changed+=,ref; kv+=("ref=${nr[$a]}" "ref_was=${or[$a]}"); fi
+    if [[ "${op[$a]}" != "${np[$a]}" ]]; then changed+=,priority; kv+=("priority=$p" "priority_was=${op[$a]}"); fi
+    [[ -z "$changed" ]] || anfs_publish --host source.changed "$a" "changed=${changed#,}" "${kv[@]}"
+  done
+}
+
 # source.updated for <alias> when its HEAD is not <before> any more (events.sh's anfs_publish, when
 # the tool sourced it; never fails the update)
 _gitsrc_moved() {
@@ -1685,6 +1758,7 @@ anfs_gitsrc_env() {
   GITSRC_SYSTEM_LIST_FALLBACK="$ANFS_SOURCES_HOME/core/packages/anfs/home/.config/anfs/system.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_CACHE_DIR="$ANFS_CACHE_HOME"
+  GITSRC_STATE_DIR="$ANFS_STATE_HOME"
   GITSRC_LINK_LOCAL=false
   local t
   GITSRC_DIRS=""
