@@ -226,7 +226,7 @@ mount_set_anfs_sources() {
 }
 
 # --- toolkit: the toolkit's API (anfs rpc), for a service whose container.yml asks ------------
-# macOS: the listener is TCP on the host's loopback, which a container reaches at
+# macOS: the socket is TCP on the host's loopback, which a container reaches at
 # host.containers.internal; the grant's token is in the environment compose runs with
 # (compose_run), and the override says only ${ANFS_RPC_TOKEN}: never the token on disk.
 # Linux: the grant's unix socket (rpc.sock, rpc-write.sock) mounted at /run/anfs/rpc.sock.
@@ -236,7 +236,7 @@ toolkit_grant() { manifest_get "$1" toolkit; }
 
 _toolkit_macos() { [[ "${PCM_TOOLKIT_OS:-$OSTYPE}" == darwin* || "${PCM_TOOLKIT_OS:-}" == macos ]]; }
 
-# The listener's port, as anfs/anfs wrote it
+# The socket's port, as anfs/anfs wrote it
 toolkit_port() {
   local f="$ANFS_STATE_HOME/rpc/port"
   if [[ -s "$f" ]]; then cat "$f"; else echo "${ANFS_RPC_PORT:-47100}"; fi

@@ -360,7 +360,7 @@ JSON
   [[ "${lines[1]}" == '{"jsonrpc":"2.0","id":2,"result":{"approval":{"id":"'"$A1"'"'* ]]
   local n w=(approve refuse redispatch dismiss)
   for n in 0 1 2 3; do
-    [ "${lines[$((n + 2))]}" = '{"jsonrpc":"2.0","id":'"$((n + 3))"',"error":{"code":-32002,"message":"refused: a write request ('"${w[$n]}"') under --grant read"}}' ]
+    [ "${lines[$((n + 2))]}" = '{"jsonrpc":"2.0","id":'"$((n + 3))"',"error":{"code":-32002,"message":"refused: a write method ('"${w[$n]}"') under the read grant"}}' ]
   done
   [ ! -f "$STUB/anfsd.calls" ]
   # under --grant write the answer goes on (anfsd's own 77 for what needs a terminal)

@@ -15,7 +15,7 @@ module Views
 
     # plugin_failures: the plugins that did not load (Anfs::Plugins#failures); needs: the plugins'
     # attention ([[Anfs::Plugin::Attention, [Anfs::Plugin::Line]]]); jobs: the commands run from here
-    # tailnet: where the ui is on the tailnet (Anfs::Tailnet::Answer), for the phone's line;
+    # tailnet: where the ui is on the tailnet (Anfs::Tailnet::Snapshot), for the phone's line;
     # banners: the plugins' (Anfs::Plugin#banners), after the ui's own; dismissed: the banner ids this
     # browser dismissed (Views::Banner)
     def initialize(store:, bus:, plugin_failures: [], needs: [], jobs: [], tailnet: nil, banners: [], # rubocop:disable Metrics/ParameterLists

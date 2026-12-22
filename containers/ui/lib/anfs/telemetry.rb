@@ -12,8 +12,8 @@ module Anfs
   # fails is dropped. Stopping waits at most SHUTDOWN_TIMEOUT for the last batch. Export failures
   # are logged at most once a minute (Errors).
   module Telemetry
-    # The heartbeat, and the event stream (a request that never ends: a span open for hours)
-    UNTRACED = %w[/up /stream].freeze
+    # The heartbeat, and the page updates (a request that never ends: a span open for hours)
+    UNTRACED = %w[/up /updates].freeze
     EXPORT_TIMEOUT = 5 # seconds, OTEL_EXPORTER_OTLP_TIMEOUT overrides
     SHUTDOWN_TIMEOUT = 2 # seconds
 

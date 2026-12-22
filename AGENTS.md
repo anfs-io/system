@@ -1671,18 +1671,18 @@ help` documents the commands.
 ## The toolkit API (anfs rpc)
 
 `anfs rpc [--grant read|write]` is the toolkit as an API, for a program (anfs-ui) rather than a
-person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdout, until EOF
-(anfs-73dj6). bash and yq only. A socket-activated listener puts it in reach of containers
+person: JSON-RPC 2.0, one request per line on stdin, one response per line on stdout, until EOF
+(anfs-73dj6). bash and yq only. Its socket (socket-activated) puts it in reach of containers
 (below); the grant comes from the caller's `container.yml` (`toolkit: read|write`, pcm above).
 
 | Request (`{"jsonrpc":"2.0","id":1,"method":...,"params":{...}}`) | Result |
 | --- | --- |
-| `ppm.list` `{}` | the `--json` output, parsed; a text answer is a JSON string |
+| `ppm.list` `{}` | the `--json` output, parsed; a text result is a JSON string |
 | `ppm.install` `{"package":"x","yes":true}` | an action: `[<each line of its --json>]` (its JSON Lines, "Messages"; `[]`: it printed nothing), or a string when it printed text |
-| any method with `"stream":true` | `{"jsonrpc":"2.0","method":"run.output","params":{"id":1,"out":"<line>"}}` per line of stdout and stderr (an action's JSON line: `"data":<the object>`), then the result `{"exit":0}` |
+| any method with `"streaming":true` (a streaming call) | `{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"out":"<line>"}}` per line of stdout and stderr (an action's JSON line: `"data":<the object>`), then the result `{"exit":0}` |
 | `rpc.discover` | the OpenRPC 1.3.2 document: the built-in methods and every reachable tool's, each with its grant, its tool, package and source, and its result schema; `x-anfs-tools`, each tool's summary; `info.version`, the API's version |
 | `anfs.version` | `{"version":"0.51.0","anfs":"0.51.0","release":"0.51.0","tools":{"ppm":"0.51.0",...}}`: `version` is the API's (as `info.version`), then the installed tools |
-| `anfs.detach` `{"runs":[{"method":"pcm.down","params":{..}}, ...],"name":"ui-restart","yes":true}` | `{"exit":0,"detached":"ui-restart"}` at once; the runs go on outside the request (below). A run is a method and its params |
+| `anfs.detach` `{"calls":[{"method":"pcm.down","params":{..}}, ...],"name":"ui-restart","yes":true}` | `{"exit":0,"detached":"ui-restart"}` at once; the calls go on outside the request (below). A call is a method and its params |
 | `anfs.detached` `{"name":"ui-restart"}` | `{"detached":"ui-restart","status":"running"}`, or `"ok"`/`"failed"` with `"exit"`, `"ended"` (epoch seconds), and a failure's `"command"` and `"error"` |
 
 - **Methods are the tools' commands** (lib/anfs/methods.sh): `<tool>.<the command's words>`
@@ -1692,7 +1692,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdo
   array too when it repeats: `--opt "--link REF..."`, `"x-anfs-repeat": true`; an array for a
   one-value option is `-32602`); an argument by its word (`<item>` is `item`; a name an option has too gets `_arg`);
   a `--table`'s keys as filters, with `sort` and `columns`; `passthrough` (an array) for a
-  passthrough command; `yes` on every method; `stream` is the API's. `__argv` maps params to the
+  passthrough command; `yes` on every method; `streaming` is the API's. `__argv` maps params to the
   argv (options as `--long=value`, then `--` when a value starts with `-`, then the arguments in
   order); the API runs that argv. `__schema`, `__argv` and `__grant` are cli.sh's plumbing, in
   every tool; a tool that serves no schema cannot be run through the API. Every param's name is
@@ -1710,14 +1710,14 @@ person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdo
   `x-anfs-tools` has each tool's summary, description, version, package and source.
 - **The grant is the command's declaration**: `cli_cmd ... --read` is a read, `--write-if
   <long>` a read that is a write with that option (`logs --follow`), anything else a write.
-  `<tool> __grant <argv>` answers it, and both the schema (`x-anfs-grant`) and the API read it;
+  `<tool> __grant <argv>` prints it, and both the schema (`x-anfs-grant`) and the API read it;
   nothing is guessed from a verb's name. A write is refused under `--grant read` (the default).
 - **Never through the API: `cli_cmd ... --terminal`**, a command that needs a person at a
   terminal whatever it is given (it signs in, opens a browser, or changes how the API itself is
-  reached: anfs/tsm's `join`, `set`, `serve apply`). Its grant is `terminal`: `__grant` answers
+  reached: anfs/tsm's `join`, `set`, `serve apply`). Its grant is `terminal`: `__grant` prints
   it, `rpc.discover` lists the method with `"x-anfs-grant":"terminal"` (listed, not left out, so
   a UI can map params to the command line and say what to run, and an SDK's method raises its
-  NeedsTerminal), and `anfs rpc` answers it, under either grant, by method or in
+  NeedsTerminal), and `anfs rpc` responds to it, under either grant, by method or in
   `anfs.detach`, with error 77 (`needs: terminal`, the command) before anything runs. It is the
   API's refusal only: a tool that runs another's such command itself is not stopped. `--read` and
   `--terminal` are one or the other.
@@ -1731,22 +1731,22 @@ person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdo
   `$ANFS_STATE_HOME/rpc/declared` (`tool<TAB>package`) and read again when anything in ppm's
   tracker (`$XDG_STATE_HOME/ppm/installed`) is newer: an install, upgrade or removal.
   `packages/anfs/tests/rpc-declared.bats`.
-- **Each run**: stdin `/dev/null`, `ANFS_RPC=1`, a timeout of `ANFS_RPC_TIMEOUT` seconds (60;
-  error 124; a stream has none). Every run gets `--json` but a read's stream (its text, as a
+- **Each call's run**: stdin `/dev/null`, `ANFS_RPC=1`, a timeout of `ANFS_RPC_TIMEOUT` seconds (60;
+  error 124; a streaming call has none). Every run gets `--json` but a read's streaming call (its text, as a
   person reads it). A read also gets `ANFS_LOG=off` (a poll is not an event). anfs-ui shows a
-  streamed action's objects as the lines the tool prints at a terminal (the SDK's `Output#line`).
+  streaming call's objects as the lines the tool prints at a terminal (the SDK's `Output#line`).
 - **Two departures from JSON-RPC 2.0, deliberate** (the person's decision, anfs-73dj6): a batch
-  (an array) is refused, `-32600`, one request per line instead; and a notification (a request
-  without an id) is neither run nor answered, where JSON-RPC runs it unanswered. A run has a
-  grant, a timeout and an answer the caller acts on; one sent without an id would be a write
+  (an array) is refused, `-32600`, one request per line instead; and a JSON-RPC notification (a request
+  without an id) is neither run nor responded to, where JSON-RPC runs it without a response. A call has a
+  grant, a timeout and a response the caller acts on; one sent without an id would be a write
   nobody hears fail. Clients send one request with an id per line.
 - **Errors** are JSON-RPC's: `-32700` not JSON, `-32600` not a request (a batch is not served:
-  one request per line; the old `{"run":[...]}` form answers this, naming the new one), `-32601`
+  one request per line; the old `{"run":[...]}` form gets this, naming the new one), `-32601`
   no such method, `-32602` bad params; anfs's are `-32001` unauthorized, `-32002` refused (a
-  write under the read grant, plumbing, implode), `-32003` busy (a detached run of that name is
-  running), `-32004` no such detached run. A run that exits N (1-255) is error N, its message the
+  write under the read grant, plumbing, implode), `-32003` busy (a detached call of that name is
+  running), `-32004` no such detached call. A call whose tool exits N (1-255) is error N, its message the
   last stderr line, `data` `{"exit":N,"command":[...]}`. A request without an id (a
-  notification) is neither run nor answered; the next line is still read.
+  JSON-RPC notification) is neither run nor responded to; the next line is still read.
 - **Each method is stable or experimental**: `rpc.discover` gives it `"x-anfs-stability"`,
   `stable` when its declaration says `cli_cmd ... --stable`, else `experimental`; the API's own
   methods are experimental. None is stable yet: a method is promoted (`--stable`) as it settles.
@@ -1767,16 +1767,16 @@ person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdo
   `ANFS_RPC` there is never a terminal), or a command declared `--terminal`, is error 77 with `data`
   `{"exit":77,"needs":"terminal","command":[...]}`, for a UI to say "run this in a terminal".
   The command is the argv, without the `--json` the API added.
-- **Detached runs** (anfs-zpilh: anfs-ui's Restart, whose `pcm down ui` stops the container that
-  asked): `anfs.detach`'s `runs`, each checked as a method is (before any starts) and a write
+- **Detached calls** (anfs-zpilh: anfs-ui's Restart, whose `pcm down ui` stops the container that
+  asked): `anfs.detach`'s `calls`, each checked as a method is (before any starts) and a write
   whatever its grant. They run in order, each only when the one before exited 0, with stdin
   `/dev/null`, `ANFS_RPC=1` and no timeout, in `anfs __detached` (plumbing; refused through rpc):
-  on Linux a transient unit (`systemd-run --user`) when the request came through the listener's
+  on Linux a transient unit (`systemd-run --user`) when the request came through the socket's
   unit, else a process group of its own, so they outlive the connection. `name` (lowercase,
   digits, `-`; else one is made) keeps the record in `$ANFS_STATE_HOME/rpc/detached/<name>/` (each
   command's output in `log`) until the next detach of that name; one of a name runs at a time.
 
-### The listener (lib/anfs/listener.sh)
+### The socket (lib/anfs/rpc.sh)
 
 Nothing runs between connections: each connection starts one `anfs rpc` with the connection as
 its stdin and stdout. anfs/anfs's `post_install` writes and loads it, `post_remove` unloads and
@@ -1795,7 +1795,7 @@ expand), not stowed.
   `127.0.0.1`). `$ANFS_STATE_HOME/rpc/token.read` and `token.write`, 64 hex, 0600 in a 0700 dir,
   made once (a reinstall keeps them; `ppm remove anfs/anfs` keeps them too, implode deletes
   them). Under `--token` the first line must be `{"token":"..."}` (that key only); the token that
-  matches is the grant, whatever `--grant` says; anything else answers error `-32001`
+  matches is the grant, whatever `--grant` says; anything else is error `-32001`
   (unauthorized, id null) and closes (exit 1). Without `--token` (a unix socket, a pipe)
   a first token line is read and ignored, so a client sends it either way.
 - `$ANFS_STATE_HOME/rpc/port` is the port the agent was written with (pcm reads it); the agent's
@@ -1877,9 +1877,9 @@ This repo (`anfs/kernel/`) contains:
   localhost/anfs-ui:dev bundle exec rake`; a plugin's, `containers/ui/bin/plugin-test <plugin dir>`. Plugins (other packages' pages, `meta.ui.plugin`)
   are its README's "Plugins". In a container it
   reaches the tools only through the toolkit API, with the Ruby SDK it vendors
-  (`containers/ui/vendor/anfs-sdk`, `bin/vendor-sdk`; `lib/anfs/cli.rb` the one seam): the
-  listener in its container (`ANFS_RPC_URL`/`ANFS_RPC_TOKEN`), a pipe to `anfs rpc` on the host;
-  reads and lists the SDK's typed methods, commands streamed with `yes`. It hears what changes from the bus, as NATS's `reader` (`lib/anfs/bus.rb`, the durable
+  (`containers/ui/vendor/anfs-sdk`, `bin/vendor-sdk`; `lib/anfs/rpc.rb` the one seam): the
+  socket in its container (`ANFS_RPC_URL`/`ANFS_RPC_TOKEN`), a pipe to `anfs rpc` on the host;
+  reads and lists the SDK's typed methods, commands as streaming calls with `yes`. It hears what changes from the bus, as NATS's `reader` (`lib/anfs/bus.rb`, the durable
   consumer `ui` on `ANFS`; the password a read-only mount of `users/reader`, which anfs/nats makes:
   the ui's `container.yml` `depends: [nats, anfsd]` has pcm install them first), the address
   `ANFS_UI_BUS_URL`), updates only the kind an event names (container.* from the event's data;
@@ -1940,7 +1940,7 @@ person declared.
   (`~/.ssh/config.d/`), the package links a static file that includes the tool's STATE
   (anfs/pmm's `05-pmm.conf`: `Include ~/.local/state/pmm/ssh_config`).
 - **Accepted exceptions**, each with its reason:
-  - platform locations the OS or another program dictates: the RPC listener's launchd plist and
+  - platform locations the OS or another program dictates: the RPC socket's launchd plist and
     systemd user units (anfs/anfs), the bus's (anfs/nats's `io.anfs.nats` / `anfs-nats.service`,
     anfs/anfsd's `io.anfs.anfsd` / `anfsd.service`: lib/anfs/service.sh), podman's machine (`pcm
     up` on macOS);
@@ -3464,7 +3464,7 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
   --json --from anfsd --group anfs-<scope> -- <title> <message>`; its state is
   `~/.local/state/anfsd/notify.json` (`state`, `via`, `error`, `sent` today, `rules`, `test`). With
   several hosts, the hub (or a host alone) tells of every host's events, the host named; a leaf
-  of none. `anfs bus notify-test` sends a `notify.test` through the whole path and says what came
+  of none. `anfs bus test-notify` sends a `notify.test` through the whole path and says what came
   of it. Tests use a fake notifier or `ANFS_NOTIFY_CMD`, never a real one.
 - **`anfs bus`** (anfs/anfsd's `anfs-bus`, the package seam):
 
@@ -3473,7 +3473,7 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
 | `anfs bus status` | `SERVICE STATUS DETAIL`: `nats` (healthz, the version, the ports, the layer users), `jetstream` (the stream ANFS: messages, size, first and last; another stream on `anfs.>` is a fail), `anfsd` (the service, its pid, its version, `release` or `from source`), `shipper` (a `lag` row per scope with lines past the cursor), `recorder` (the consumer `anfsd-recorder`: pending and awaiting ack; missing while anfsd runs is a fail: an anfsd before v0.4.0), `dispatch` (the rules loaded, disabled, `off` (`dispatcher: none`, said only when there are some) and invalid, from `anfsd rules --json`; the runs working, queued and held, from their records; an invalid rule is a fail), `harness <name>` (one per harness a rule uses: found on PATH, its `--version`; agy's is never asked: it hangs), `podman` (from `~/.local/state/anfsd/podman.json`, while anfsd runs: `ok` connected, `away` with podman's error and the next try, `off` for `ANFSD_PODMAN=off`; neither `away` nor `off` fails the exit: on macOS a stopped podman machine is normal), `notify` (from `notify.json`, while anfsd runs: `ok` with the notifier, how many were sent today and the notify rules loaded (`no space turns any on` for none), `off` with why (`ANFS_NOTIFY=off`, a leaf: the hub notifies), `unavailable` with why (no notify-send), neither failing the exit; `failing` with the notifier's error is a fail), `linger` (Linux: `ok`, or `off` with `sudo loginctl enable-linger <user>` and what the install tried: `install tried <when>: loginctl: <why>; sudo -n: <why>`, `install turned it on <when> through <how>; it is off now`, or `install has not tried`; `off` and soft when `ANFS_LINGER=false`), `inbox`, and `post-merge <source>` (one per `~/.local/state/anfsd/post-merge/<source>/status.json`: `ok` with the last pass's commit and summary line, `failed` with the summary or the detail and the report, `running` with the commit, the last and what is queued; `failed` and `running` do not fail the exit, an unreadable file does). Exit 1 when one is not `ok`. `--json` |
 | `anfs bus start\|stop\|restart [nats\|anfsd]` | load, unload (it starts again at the next login), or write again and load; both when none is named, NATS first up and last down. `restart nats` renders `server.conf` from nats.env first; `restart anfsd` writes `ANFSD_BIN` or the release into the unit |
 | `anfs bus reload` | SIGHUP to anfsd: it reads the dispatch rules again (a `source.updated` does too) |
-| `anfs bus notify-test [--wait S]` | a `notify.test` in the machine scope, through the shipper, the stream and anfsd's notify sink to `anfs notify`, whatever the rules; waits (30 s) for `notify.json`'s `test`: `sent` exit 0, `dropped` or `failed` with why exit 1, no answer a fail naming the likely cause; on a leaf published, not waited for (the hub tells you); anfsd down 69 |
+| `anfs bus test-notify [--wait S]` | a `notify.test` in the machine scope, through the shipper, the stream and anfsd's notify sink to `anfs notify`, whatever the rules; waits (30 s) for `notify.json`'s `test`: `sent` exit 0, `dropped` or `failed` with why exit 1, no answer a fail naming the likely cause; on a leaf published, not waited for (the hub tells you); anfsd down 69 |
 | `anfs bus logs [nats\|anfsd] [-f]` | the log files (macOS) or `journalctl --user` (Linux) |
 | `anfs bus nats -- <args>` | the nats CLI with `NATS_URL` and the admin user in its environment, never on its command line: `anfs bus nats -- stream info ANFS`, `-- sub 'anfs.>'` |
 
@@ -3745,7 +3745,7 @@ An id is the full one or its last 8 characters.
   redispatch`). A session acting for the person may answer merge and install with `-y`: the event
   records its actor (`claude:…`). Push and policy stay at the person's terminal.
 - Under the toolkit API (`inbox` is a group) `ls` and `show` are reads; the answers and `request`
-  writes, and what needs a terminal answers 77. `anfs bus status` has an `inbox` row; `anfs agents
+  writes, and what needs a terminal is error 77. `anfs bus status` has an `inbox` row; `anfs agents
   ls` shows a landing run's step (`auth-required (merge)`, `working (verify)`); `anfs agents stop`
   on a waiting run writes the marker and wakes anfsd (its approval expires).
 
@@ -4545,7 +4545,7 @@ distro/lib/anfs/     what every tool sources
                # and wsm source it. See "Events"
   service.sh   # a user's long-running service: a launchd agent or a systemd user unit, written (absolute
                # paths, PATH, HOME), loaded, stopped, removed, asked (anfs_service_*; ANFS_SERVICE_OS for
-               # tests). The bus's two; listener.sh (socket-activated) stays as it is
+               # tests). The bus's two; rpc.sh (socket-activated) stays as it is
   pins.sh      # pinned release binaries: anfs_pin_read/_fetch (pins.yml; sha256 checked; CACHE, then
                # DATA), anfs_pin_link/_unlink (~/.local/bin). anfs/nats and anfs/anfsd
   report.sh    # anfs report (anfs_report_cli: new, diag, check, status, list, show, close, wait, and the
@@ -4676,7 +4676,7 @@ core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_COR
 - **The services read it from anfs's settings file.** Put `ANFS_LIB=<dir>` in
   `~/.config/anfs/anfs.local.env` (`anfs config set ANFS_LIB=<dir>`): the unit files are written
   with it in their environment (`lib/anfs/service.sh`'s `_anfs_svc_env` for anfs/nats' NATS and
-  anfs/anfsd's anfsd, `lib/anfs/listener.sh` for the API's listener; `anfs_conf_value`, the
+  anfs/anfsd's anfsd, `lib/anfs/rpc.sh` for the API's socket; `anfs_conf_value`, the
   environment first), and `anfs shell init` exports it, so the daemons and the shell use the same
   library. launchd and systemd read no settings file, so a change takes effect when the units are
   written again (`ppm install anfs/anfs anfs/nats anfs/anfsd`) and in a new shell. The units name

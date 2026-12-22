@@ -4,9 +4,9 @@ require "securerandom"
 
 module Anfs
   # The stale banner's Restart (anfs-zpilh): `pcm down ui`, then `pcm up ui`, run on the host as one
-  # detached run of the toolkit API (`anfs.detach`, core AGENTS.md "Detached runs"; the SDK's anfs.detach), each run a
-  # method (pcm.down, pcm.up). The request
-  # that starts it is answered at once, and the run goes on outside it: the down stops this very
+  # detached call of the toolkit API (`anfs.detach`, core AGENTS.md "Detached calls"; the SDK's anfs.detach), each call
+  # a method (pcm.down, pcm.up). The request
+  # that starts it is responded to at once, and the calls go on outside it: the down stops this very
   # process, and with it the connection that asked. pcm has no restart verb, so it is down then up,
   # never anything but ui.
   #
@@ -17,8 +17,8 @@ module Anfs
   # the toolkit API: on the host (bundle exec puma) the container is not this process.
   class Restart
     NAME = "ui-restart"
-    COMMANDS = [{ method: "pcm.down", params: { service: "ui" } },
-                { method: "pcm.up", params: { service: "ui" } }].freeze
+    CALLS = [{ method: "pcm.down", params: { service: "ui" } },
+             { method: "pcm.up", params: { service: "ui" } }].freeze
     # A failure this long before the process started is still its own: pcm up's last step ends
     # after the container it started is up
     SLACK = 5
@@ -32,9 +32,9 @@ module Anfs
     # boot: this process, for the page's poll (a new one is the restart done)
     attr_reader :boot
 
-    def initialize(cli: CLI.new, every: 3, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
+    def initialize(rpc: RPC.new, every: 3, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
                    started_at: Time.now.to_i)
-      @cli = cli
+      @rpc = rpc
       @every = every
       @clock = clock
       @started_at = started_at
@@ -44,11 +44,11 @@ module Anfs
       @checked_at = nil
     end
 
-    def available? = @cli.listener?
+    def available? = @rpc.socket?
 
     # Starts it: the state is running, or failed with why it could not start (the API's error)
     def start
-      result = @cli.read { it.anfs.detach(runs: COMMANDS, name: NAME, yes: true) }
+      result = @rpc.read { it.anfs.detach(calls: CALLS, name: NAME, yes: true) }
       started = result.ok? && result.rows.respond_to?(:detached) && result.rows.detached == NAME
       settle("running", nil) if started
       settle("failed", result.ok? ? "the toolkit API did not start it" : result.error) unless started
@@ -82,8 +82,8 @@ module Anfs
     end
 
     def refresh
-      result = @cli.read { it.anfs.detached(name: NAME) }
-      # The API not reached (no answer, no code): what was known stands
+      result = @rpc.read { it.anfs.detached(name: NAME) }
+      # The API not reached (no response, no code): what was known stands
       return @mutex.synchronize { @checked_at = @clock.call } if !result.ok? && result.code.nil?
 
       found = found(result)
@@ -93,12 +93,12 @@ module Anfs
       end
     end
 
-    # anfs.detached's answer as a State, nil when there is none on record
+    # anfs.detached's result as a State, nil when there is none on record
     def found(result)
-      answer = result.rows if result.ok?
-      return unless answer.respond_to?(:status) && answer.status
+      detached = result.rows if result.ok?
+      return unless detached.respond_to?(:status) && detached.status
 
-      State.new(status: answer.status, error: answer.error, ended: answer.ended)
+      State.new(status: detached.status, error: detached.error, ended: detached.ended)
     end
   end
 end

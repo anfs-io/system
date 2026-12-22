@@ -102,7 +102,7 @@ pass `--yes`. Join without them first, then turn them on from a second path.
 | `tsm status` | `tailscale status` for this node. |
 | `tsm prereqs` | The manual tailnet setup, plus three checks that run locally. |
 | `tsm info` | Paths, binary, daemon state, credential kind, key-handoff mode. |
-| `tsm serve list` | Each URL this host serves on the tailnet (`tailscale serve`) and the local target it reaches. |
+| `tsm serve list` | Each URL this machine serves on the tailnet (`tailscale serve`) and the local target it reaches. |
 
 `join` and `set` take `-n/--dry-run` (print, touch nothing) and `-y/--yes` (skip confirmations),
 after the command. Like every anfs tool, `tsm` takes `-d/--debug` and `--trace` before the command,
@@ -150,7 +150,7 @@ https://roberts-macbook-pro.beardie-kardashev.ts.net/  http://127.0.0.1:9292   f
 It is a read in the toolkit API (`tsm.serve.list`: its `cli_cmd --read`; package.yml's `meta: {rpc:
 true}` lets the API run tsm, its other commands under the write grant, but for `join`, `set` and
 `serve apply`: they change how this host is reached on the tailnet, so they are `cli_cmd
---terminal`, never run through the API, which answers 77, "run it in a terminal"): anfs-ui finds its own address there,
+--terminal`, never run through the API, which responds with error 77, "run it in a terminal"): anfs-ui finds its own address there,
 the row whose `port` is the one it listens on, and shows it with a QR code to open it on a phone.
 
 ### Declaring what this host serves

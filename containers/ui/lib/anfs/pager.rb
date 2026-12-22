@@ -17,7 +17,7 @@ module Anfs
     PER_MAX = 200
     PAGE_KEY = "page"
     PER_KEY = "per"
-    # Not a page's own: the event stream's (/stream?show=<page>&...)
+    # Not a page's own: the page updates' (/updates?show=<page>&...)
     DROPPED = %w[show].freeze
 
     # pagy's #pagy is a protected method of Pagy::Method, for a controller or a view: called here on

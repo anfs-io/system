@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # anfs: long-running services of the user's: a launchd agent (macOS, gui/<uid>) or a systemd user
 # unit (Linux), written (absolute paths and the install's PATH, which launchd cannot expand), not
-# stowed: the pattern of the toolkit API's listener (listener.sh, which is socket-activated and
+# stowed: the pattern of the toolkit API's socket (rpc.sh, which is socket-activated and
 # stays as it is). anfs/nats and anfs/anfsd's hooks write, load and remove theirs through it, and
 # `anfs bus` starts, stops and asks them.
 #

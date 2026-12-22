@@ -86,7 +86,7 @@ module Views
   # fixed above the sidebar and the table on a desktop: the count, Clear, and what went wrong in the
   # last day by domain, each a link to that list. A row opens the event's page. The header, the
   # sidebar and the table are one Turbo frame: a filter, a sort or a page reloads it and advances
-  # the address; the event stream refreshes the page (a morph) as events come. On a
+  # the address; the page updates refresh the page (a morph) as events come. On a
   # phone the sidebar is a sheet the Filters button opens (Views::FilterSidebar, the ui's and the
   # plugins': filter_sidebar_controller.js).
   class Events < Phlex::HTML

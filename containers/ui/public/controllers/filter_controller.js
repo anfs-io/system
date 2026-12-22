@@ -24,7 +24,7 @@ export default class extends Controller {
     clearTimeout(this.timer)
   }
 
-  // The event stream replaces the whole table, so rows arrive again unfiltered.
+  // The page updates replace the whole table, so rows arrive again unfiltered.
   rowTargetConnected() {
     if (this.pending) return
     this.pending = requestAnimationFrame(() => {

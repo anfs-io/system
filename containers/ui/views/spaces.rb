@@ -18,7 +18,7 @@ module Views
   # what the note says, the coordinator), each pane scrolling on its own, the filters folding away.
   # A row opens the space's page (/spaces/<space>: Views::SpacePage); its action (Install,
   # Remove) is the kind's (Views::RowAction). The header, the sidebar and the table are one Turbo
-  # frame; the event stream refreshes the page (a morph) when wsm's list or a command run from
+  # frame; the page updates refresh the page (a morph) when wsm's list or a command run from
   # here changes.
   class Spaces < Phlex::HTML
     register_element :turbo_frame

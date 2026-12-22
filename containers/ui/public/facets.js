@@ -36,7 +36,7 @@ export function keepTyped(detail, frame, field, morph) {
 
 // The phone's filter sheet closed (close) as a real page's body goes in (anfs-2zvbq): a form that advances the address bar promotes its
 // frame's reload to a visit that renders nothing but still sends turbo:before-render; only a real
-// render calls its render. A morph (the event stream's refresh) keeps the page. detail: the event's.
+// render calls its render. A morph (the page updates' refresh) keeps the page. detail: the event's.
 export function closingOnRender(detail, close) {
   const { render, renderMethod } = detail
   if (renderMethod === "morph" || !render) return

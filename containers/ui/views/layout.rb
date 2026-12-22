@@ -6,7 +6,7 @@ require "uri"
 
 module Views
   # The page shell. `show` names what this page displays ("overview", "events",
-  # a kind key, or plugin:<name> for a plugin's page); the event stream sends
+  # a kind key, or plugin:<name> for a plugin's page); the page updates send
   # updates for that and nothing else. A plugin's page is refreshed whole (Turbo
   # morphs it, keeping the scroll) when a command run from it ends.
   #
@@ -24,9 +24,9 @@ module Views
   class Layout < Phlex::HTML
     register_element :turbo_stream_source
 
-    # What of a page's query its event stream renders with: a list's filter, page (Anfs::Pager) and
+    # What of a page's query its page updates render with: a list's filter, page (Anfs::Pager) and
     # order (Anfs::Sort), a detail page's way back (Anfs::Back)
-    STREAMED = %w[q all page per sort dir back].freeze
+    UPDATED = %w[q all page per sort dir back].freeze
 
     # A place in the top bar
     LINK = "inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm text-muted-foreground hover:bg-accent " \
@@ -57,15 +57,15 @@ module Views
     Place = Data.define(:key, :label, :href, :icon)
 
     # nav: the plugins' places and assets (PluginNav); bus: the bus's state (its dot in the top bar);
-    # query: the page's query string, which its event stream renders with (a list's page and filter);
-    # stale: the banner (StaleBanner: the code on disk is not what is running, its Restart), else nil; stream:
-    # false, no event stream (a page nothing changes: Help's); hub: Help's
+    # query: the page's query string, which its page updates render with (a list's page and filter);
+    # stale: the banner (StaleBanner: the code on disk is not what is running, its Restart), else nil; updates:
+    # false, no page updates (a page nothing changes: Help's); hub: Help's
     # sections (the rail's children of it)
-    def initialize(title:, show:, nonce:, content:, nav: PluginNav.new, bus: nil, query: "", stale: nil, stream: true, # rubocop:disable Metrics/ParameterLists
+    def initialize(title:, show:, nonce:, content:, nav: PluginNav.new, bus: nil, query: "", stale: nil, updates: true, # rubocop:disable Metrics/ParameterLists
                    hub: [])
       @hub = hub
       @stale = stale
-      @stream = stream
+      @updates = updates
       @title = title
       @show = show
       @nonce = nonce
@@ -89,7 +89,7 @@ module Views
           end
           tab_bar
           render KeysHelp.new
-          stream_source if @stream
+          updates_source if @updates
         end
       end
     end
@@ -106,13 +106,13 @@ module Views
 
     private
 
-    # The event stream, with the page's query (a list's page, per and filter), so what it sends is
+    # The page updates, with the page's query (a list's page, per and filter), so what they send is
     # this page's; a plugin's page is refreshed whole, at its own address. Its id names the query: a
     # Turbo morph to another query (the filter typed) puts a new element in, which connects again.
-    def stream_source
-      params = @show.start_with?("plugin:") ? [] : Rack::Utils.parse_query(@query).slice(*STREAMED).to_a
-      src = "/stream?show=#{@show}#{"&#{URI.encode_www_form(params)}" unless params.empty?}"
-      turbo_stream_source(src:, id: "stream-#{Digest::SHA1.hexdigest(src)[0, 12]}")
+    def updates_source
+      params = @show.start_with?("plugin:") ? [] : Rack::Utils.parse_query(@query).slice(*UPDATED).to_a
+      src = "/updates?show=#{@show}#{"&#{URI.encode_www_form(params)}" unless params.empty?}"
+      turbo_stream_source(src:, id: "updates-#{Digest::SHA1.hexdigest(src)[0, 12]}")
     end
 
     def head_tags

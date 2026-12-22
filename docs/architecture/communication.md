@@ -22,7 +22,7 @@ A few words follow from the table:
   moment two ways: one runs the listeners now, the other keeps the record. A callback is never
   sent anywhere.
 - On the toolkit API, a call is a *request* with *params*; the *response* carries a *result* or
-  an *error*; a long call is a *streaming call*, its output arriving as *notifications* while it
+  an *error*; a long call is a *streaming call*, its output arriving as *JSON-RPC notifications* while it
   runs. *Read* and *write* are grants: what a client may call. On the dashboard, a *job* tracks
   one streaming call.
 - The records you keep in a docs store have verbs of their own: you *create* an item, a question
@@ -51,7 +51,7 @@ API, as the dashboard or a script using the SDK would.
 1. **A method is called.** The client sends `anfs.organization.add` with its params (the
    organisation's label and its GitHub origin) to `anfs rpc`. It is a write method, so the
    client needs the write grant. Asked as a streaming call, each line the command prints comes back
-   as a notification while it runs; the response at the end carries the result, or an error with
+   as a JSON-RPC notification while it runs; the response at the end carries the result, or an error with
    the exit code. On the dashboard, a job follows the call and shows its output as it grows.
 2. **The tool does its work.** `anfs organization add` writes the organisation into
    `~/.config/anfs/machine.yml`, clones its `.anfs` repository and links its `organization.yml`.

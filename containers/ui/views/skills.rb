@@ -15,8 +15,8 @@ module Views
   # asked), each pane scrolling on its own, the filters folding away. A row opens the skill's page
   # (/skills/<address>: Views::SkillPage); its action (Kind#action: Install, for a skill not in
   # place) is the kind's (Views::RowAction). The header, the sidebar and the table are one Turbo
-  # frame: a filter, a sort or a page reloads it and advances the address; the event stream
-  # refreshes the page (a morph) when psm's list or a command run from here changes.
+  # frame: a filter, a sort or a page reloads it and advances the address; the page updates
+  # refresh the page (a morph) when psm's list or a command run from here changes.
   class Skills < Phlex::HTML
     register_element :turbo_frame
 

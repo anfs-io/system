@@ -118,7 +118,7 @@ ppm_hook() {
 
 @test "remove: the unit dir and ~/.config/systemd anfs made before go once empty; never \$XDG_CONFIG_HOME (anfs-khyn's run 5)" {
   echo active > "$STUB/dbus"
-  # anfs's listener made the unit dir before podman's install, so ppm never recorded it
+  # anfs's socket units made the unit dir before podman's install, so ppm never recorded it
   mkdir -p "$XDG_CONFIG_HOME/systemd/user/sockets.target.wants"
   ppm_hook install_linux >/dev/null
   run ppm_hook remove_linux

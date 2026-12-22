@@ -19,7 +19,7 @@ copies nothing. A tool's built-in help is the other reference: `<tool> help`, `<
 | `dvm` | [packages/dvm](../../packages/dvm/README.md) | the device manager: a device's record, its public keys and its joins to the hubs it shares spaces through (`anfs device`) |
 | `rsm` | [packages/rsm](../../packages/rsm/README.md) | the report suite manager: a space's reports, its records checked against its repos, findings and counted scores |
 | `vrm` | [packages/vrm](../../packages/vrm/README.md) | the release manager: a set of repos versioned, tagged and recorded together, and the pre-release between releases |
-| `tsm` | [packages/tsm](../../packages/tsm/README.md) | an optional extension (`anfs package install anfs/tsm`): Tailscale, and tsm, which joins this host to a tailnet from config and serves what a file declares |
+| `tsm` | [packages/tsm](../../packages/tsm/README.md) | an optional extension (`anfs package install anfs/tsm`): Tailscale, and tsm, which joins this machine to a tailnet from config and serves what a file declares |
 | `iso` | `iso help` (anfs/anfs) | the ISO catalog and store that images and machines install from |
 | nats | [packages/nats](../../packages/nats/README.md) | NATS with JetStream: the bus |
 | anfsd | [packages/anfsd](../../packages/anfsd/README.md) | the daemon: ships events, dispatches agents, `anfs bus`, `anfs agents`, `anfs inbox` |

@@ -59,7 +59,7 @@ _anfs_rpc_plist() {
   cat <<XML
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Written by anfs/anfs (lib/anfs/listener.sh); removed by ppm remove anfs/anfs and anfs implode -->
+<!-- Written by anfs/anfs (lib/anfs/rpc.sh); removed by ppm remove anfs/anfs and anfs implode -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>$ANFS_RPC_LABEL</string>
@@ -94,7 +94,7 @@ XML
 }
 
 # ANFS_LIB, when the environment or anfs's settings name one (paths.sh), as the unit's environment
-# (a newline first, so nothing is written without one): the listener's anfs uses the shell's library
+# (a newline first, so nothing is written without one): the socket's anfs uses the shell's library
 # Usage: _anfs_rpc_lib <plist|unit>
 _anfs_rpc_lib() {
   anfs_conf_value anfs ANFS_LIB && [[ -n "$REPLY" ]] || return 0
@@ -103,10 +103,10 @@ _anfs_rpc_lib() {
   fi
 }
 
-# Usage: _anfs_rpc_socket <unit name> <socket file> <grant>
-_anfs_rpc_socket() {
+# Usage: _anfs_rpc_socket_unit <unit name> <socket file> <grant>
+_anfs_rpc_socket_unit() {
   cat <<UNIT
-# Written by anfs/anfs (lib/anfs/listener.sh); removed by ppm remove anfs/anfs and anfs implode
+# Written by anfs/anfs (lib/anfs/rpc.sh); removed by ppm remove anfs/anfs and anfs implode
 [Unit]
 Description=anfs toolkit API ($3)
 
@@ -123,7 +123,7 @@ UNIT
 
 _anfs_rpc_service() {
   cat <<UNIT
-# Written by anfs/anfs (lib/anfs/listener.sh); removed by ppm remove anfs/anfs and anfs implode
+# Written by anfs/anfs (lib/anfs/rpc.sh); removed by ppm remove anfs/anfs and anfs implode
 [Unit]
 Description=anfs toolkit API connection ($1)
 CollectMode=inactive-or-failed
@@ -146,9 +146,9 @@ anfs_rpc_units_write() {
     _anfs_rpc_plist > "$ANFS_RPC_PLIST"
   else
     mkdir -p "$ANFS_RPC_UNIT_DIR"
-    _anfs_rpc_socket anfs-rpc rpc.sock read > "$ANFS_RPC_UNIT_DIR/anfs-rpc.socket"
+    _anfs_rpc_socket_unit anfs-rpc rpc.sock read > "$ANFS_RPC_UNIT_DIR/anfs-rpc.socket"
     _anfs_rpc_service read > "$ANFS_RPC_UNIT_DIR/anfs-rpc@.service"
-    _anfs_rpc_socket anfs-rpc-write rpc-write.sock write > "$ANFS_RPC_UNIT_DIR/anfs-rpc-write.socket"
+    _anfs_rpc_socket_unit anfs-rpc-write rpc-write.sock write > "$ANFS_RPC_UNIT_DIR/anfs-rpc-write.socket"
     _anfs_rpc_service write > "$ANFS_RPC_UNIT_DIR/anfs-rpc-write@.service"
   fi
 }
@@ -156,8 +156,8 @@ anfs_rpc_units_write() {
 # Unload what is loaded (a missing job is fine), write the units, load them. Never fails: a
 # machine without a launchd GUI session or a systemd user manager (ssh only, a container) gets a
 # warning and the files (launchd loads the agent at the next login; on Linux, enable them by hand).
-anfs_rpc_listener_install() {
-  anfs_rpc_listener_unload
+anfs_rpc_socket_install() {
+  anfs_rpc_socket_unload
   anfs_rpc_units_write
   if [[ "$(_anfs_rpc_os)" == macos ]]; then
     _anfs_rpc_launchctl bootstrap "gui/$(id -u)" "$ANFS_RPC_PLIST" 2>/dev/null ||
@@ -172,7 +172,7 @@ anfs_rpc_listener_install() {
 
 # Stop listening; the files stay. Only what this HOME's unit files say is loaded is unloaded
 # (the launchd label is per user, not per HOME: a test's HOME must not unload the real one).
-anfs_rpc_listener_unload() {
+anfs_rpc_socket_unload() {
   if [[ "$(_anfs_rpc_os)" == macos ]]; then
     [[ -f "$ANFS_RPC_PLIST" ]] || return 0
     _anfs_rpc_launchctl bootout "gui/$(id -u)/$ANFS_RPC_LABEL" >/dev/null 2>&1 || true
@@ -183,8 +183,8 @@ anfs_rpc_listener_unload() {
 
 # Unload and delete the unit files (the tokens stay: a reinstall keeps them; implode deletes
 # $ANFS_RPC_HOME with the rest of anfs's state)
-anfs_rpc_listener_remove() {
-  anfs_rpc_listener_unload
+anfs_rpc_socket_remove() {
+  anfs_rpc_socket_unload
   local u had=false
   rm -f "$ANFS_RPC_PLIST"
   for u in $ANFS_RPC_UNITS; do

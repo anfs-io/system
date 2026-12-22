@@ -2,7 +2,7 @@
 # Vendor the Ruby SDK (anfs-io/sdk's gem anfs-sdk) into the ui: its ruby/lib, README.md and
 # gemspec at a commit of an sdk checkout (default: its main), into vendor/anfs-sdk/, with
 # vendor/anfs-sdk/VENDORED saying which (the commit, the gem's version, the schema's). Replaces
-# what is there; nothing else is touched. The ui requires it from there (lib/anfs/cli.rb), so no
+# what is there; nothing else is touched. The ui requires it from there (lib/anfs/rpc.rb), so no
 # gem is installed and the dev image is not rebuilt for it.
 #
 #   bin/vendor-sdk <sdk checkout> [<ref>]      e.g. bin/vendor-sdk ~/src/sdk main

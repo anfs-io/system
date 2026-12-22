@@ -59,7 +59,7 @@ module Anfs
     # install: client.ppm.install), the subject the param `subjects` names for the verb
     def action_call(verb, subject)
       param = subjects.fetch(verb) { raise ArgumentError, "#{key}: no subject param for #{verb}" }
-      CLI.request do |anfs|
+      RPC.request do |anfs|
         group = args[...-1].reduce(anfs.public_send(tool)) { |on, word| on.public_send(word) }
         group.public_send(verb, param => subject)
       end

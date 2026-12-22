@@ -11,7 +11,7 @@ module Anfs
   # command, while it is so: container.yml's version on disk against the one it started with, and
   # the files' names, sizes and times. Read again at most every `every` seconds.
   class Stale
-    FILES = %w[app.rb config.ru event_stream.rb plugin_routes.rb container.yml lib/**/*.rb].freeze
+    FILES = %w[app.rb config.ru page_updates.rb plugin_routes.rb container.yml lib/**/*.rb].freeze
     RESTART = "pcm down ui && pcm up ui"
 
     attr_reader :started_version

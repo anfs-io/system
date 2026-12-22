@@ -142,7 +142,7 @@ cli_cmd "image export" "Write the build as one standalone qcow2 and its manifest
   --opt "-c --compress: Compressed" --opt "-o --output FILE: There (default: \$PMM_DATA_HOME/exports/<image>-<arch>-<key>.qcow2)" \
   --opt "--arch ARCH: Of that architecture" \
   --opt "-y --yes: Do not ask before overwriting an -o file that exists" --arg "image"
-cli_cmd "image import" "Make an export this host's build of its image
+cli_cmd "image import" "Make an export this machine's build of its image
 
 Make an export (a qcow2 and the manifest export writes beside it) this
 host's current build of its image, verified: the checksums, and the

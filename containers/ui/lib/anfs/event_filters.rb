@@ -42,7 +42,7 @@ module Anfs
     Fold = Data.define(:entry, :count, :first, :last)
     # The most choices a filter's menu lists (the most frequent); a cell's link reaches any other
     MENU_MAX = 40
-    # Every key a view reads: the event stream renders with them too (Views::Layout::STREAMED)
+    # Every key a view reads: the page updates render with them too (Views::Layout::UPDATED)
     KEYS = [*facets.map(&:key), "not", "since", "from", "to", "q", "group", "col"].freeze
 
     # The columns a header sorts by (Anfs::Sort over the whole filtered log, then paged); none chosen,

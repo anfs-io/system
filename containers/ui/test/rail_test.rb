@@ -5,7 +5,7 @@ require "test_helper"
 # The rail's menu (anfs-nqwgb 2): its sections, a plugin's entries where they say, their trees
 class RailMenuTest < UiTest
   def plugin(name = "items", label: "Items", &)
-    Anfs::Plugin.new(name, label:, dir: Dir.mktmpdir, cli: NO_TOOLS).tap { it.instance_eval(&) }
+    Anfs::Plugin.new(name, label:, dir: Dir.mktmpdir, rpc: NO_TOOLS).tap { it.instance_eval(&) }
   end
 
   def menu(*plugins, path: "/", show: "overview")
@@ -110,7 +110,7 @@ end
 
 class RailTest < UiTest
   test "draws a tree's chevron and its list, shut unless the page is in it; no tree while the rail is narrow" do
-    plugin = Anfs::Plugin.new("items", label: "Items", dir: Dir.mktmpdir, cli: NO_TOOLS)
+    plugin = Anfs::Plugin.new("items", label: "Items", dir: Dir.mktmpdir, rpc: NO_TOOLS)
     plugin.instance_eval do
       nav("Items", "/items", section: :work) { nav "Board", "/items/board" }
     end

@@ -3,7 +3,7 @@ import { dismissCookie, dismissedIds, shownId } from "../banner.js"
 
 // Home's banner (views/banner.rb): of the banners rendered in order, shows the first this browser
 // has not dismissed in its session; its × dismisses it (the cookie) and shows the next. Runs again
-// whenever the event stream renders Home anew.
+// whenever the page updates render Home anew.
 export default class extends Controller {
   static targets = ["item"]
   static values = { cookie: String }

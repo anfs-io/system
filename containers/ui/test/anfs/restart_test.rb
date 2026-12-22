@@ -6,10 +6,10 @@ require "test_helper"
 # asked: nothing here restarts anything.
 module RestartAnswers
   DETACHED = { "detached" => "ui-restart" }.freeze
-  NONE = FakeTools.failure("no detached run ui-restart", exit: nil, code: -32_004)
+  NONE = FakeTools.failure("no detached call ui-restart", exit: nil, code: -32_004)
 
-  # FakeTools for the Restart: anfs.detach answers start (the run started, unless changed),
-  # anfs.detached answers status (none on record, until set)
+  # FakeTools for the Restart: anfs.detach's result is start (the call started, unless changed),
+  # anfs.detached's is status (none on record, until set)
   def restart_tools
     @start_answer = DETACHED
     @status = nil
@@ -28,13 +28,13 @@ class RestartTest < UiTest
   def setup
     @tools = restart_tools
     @now = 100.0
-    @restart = Anfs::Restart.new(cli: @tools, every: 3, clock: -> { @now }, started_at: 1_000)
+    @restart = Anfs::Restart.new(rpc: @tools, every: 3, clock: -> { @now }, started_at: 1_000)
   end
 
-  test "is down then up of ui only, one detached run of the toolkit API, with -y" do
+  test "is down then up of ui only, one detached call of the toolkit API, with -y" do
     @restart.start
-    assert_equal [{ "runs" => [{ "method" => "pcm.down", "params" => { "service" => "ui" } },
-                               { "method" => "pcm.up", "params" => { "service" => "ui" } }],
+    assert_equal [{ "calls" => [{ "method" => "pcm.down", "params" => { "service" => "ui" } },
+                                { "method" => "pcm.up", "params" => { "service" => "ui" } }],
                     "name" => "ui-restart", "yes" => true }], detaches
     assert_predicate @restart.state, :running?
   end
@@ -56,18 +56,18 @@ class RestartTest < UiTest
 
   test "a failure from before this process started is not its concern; nothing on record is nothing" do
     assert_nil @restart.state
-    other = Anfs::Restart.new(cli: @tools, started_at: 1_000)
+    other = Anfs::Restart.new(rpc: @tools, started_at: 1_000)
     @status = { "detached" => "ui-restart", "status" => "failed", "ended" => 900, "error" => "old" }
     assert_nil other.state
-    late = Anfs::Restart.new(cli: @tools, started_at: 1_000)
+    late = Anfs::Restart.new(rpc: @tools, started_at: 1_000)
     @status = { "detached" => "ui-restart", "status" => "failed", "ended" => 1_100, "error" => "pcm up failed" }
     assert_equal "pcm up failed", late.state.error
   end
 
   test "a refusal is a failure at once, with the API's error" do
-    @start_answer = FakeTools.failure("refused: a write request (detach) under --grant read", exit: nil, code: -32_002)
+    @start_answer = FakeTools.failure("refused: a write method (detach) under the read grant", exit: nil, code: -32_002)
     @restart.start
-    assert_attributes @restart.state, status: "failed", error: "refused: a write request (detach) under --grant read"
+    assert_attributes @restart.state, status: "failed", error: "refused: a write method (detach) under the read grant"
   end
 
   test "keeps what it knew when the API cannot be reached" do
@@ -78,7 +78,7 @@ class RestartTest < UiTest
   end
 
   test "is not offered without the toolkit API (on the host the container is not this process)" do
-    bare = Anfs::Restart.new(cli: FakeTools.new(listener: false) { flunk "no call without the API" })
+    bare = Anfs::Restart.new(rpc: FakeTools.new(socket: false) { flunk "no call without the API" })
     refute_predicate bare, :available?
     assert_nil bare.state
   end
@@ -96,7 +96,7 @@ class RestartAppTest < AppTest
   def setup
     @tools = restart_tools
     @stale = FakeStale.new(MESSAGE)
-    @restart = Anfs::Restart.new(cli: @tools)
+    @restart = Anfs::Restart.new(rpc: @tools)
     stale = @stale
     restart = @restart
     @app = Class.new(App) do
@@ -129,7 +129,7 @@ class RestartAppTest < AppTest
     stale = @stale
     bare = Class.new(App) do
       opts[:stale] = stale
-      opts[:restart] = Anfs::Restart.new(cli: FakeTools.new(listener: false) { nil })
+      opts[:restart] = Anfs::Restart.new(rpc: FakeTools.new(socket: false) { nil })
     end
     page = Rack::MockRequest.new(bare.app).get("/", "HTTP_HOST" => "localhost", "REMOTE_ADDR" => "127.0.0.1")
     assert_has page.body, MESSAGE
@@ -140,10 +140,10 @@ class RestartAppTest < AppTest
     refute_has last_response.body, 'class="stale', 'action="/restart"'
   end
 
-  test "POST /restart starts the detached run and answers with the page refreshed, now Restarting…" do
+  test "POST /restart starts the detached call and answers with the page refreshed, now Restarting…" do
     post "/restart", {}, ORIGIN.merge("HTTP_X_CSRF_TOKEN" => token)
     assert_predicate last_response, :ok?
-    assert_equal EventStream::REFRESH, last_response.body
+    assert_equal PageUpdates::REFRESH, last_response.body
     assert_equal 1, detaches.size
 
     @status = { "detached" => "ui-restart", "status" => "running" }

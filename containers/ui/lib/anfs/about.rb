@@ -24,9 +24,9 @@ module Anfs
     # The page that says what a release brings (core/docs releases/<major>-<minor>.md)
     WHATS_NEW = %r{\Areleases/(\d+)-(\d+)\z}
 
-    def initialize(cli: CLI.new, help: nil, ui_version: nil, every: 60,
+    def initialize(rpc: RPC.new, help: nil, ui_version: nil, every: 60,
                    clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
-      @cli = cli
+      @rpc = rpc
       @help = help
       @ui = ui_version
       @every = every
@@ -85,10 +85,10 @@ module Anfs
     end
 
     def version
-      answer = @cli.read { it.anfs.version }.rows
-      return [nil, nil] unless answer.is_a?(SDK::Tools::Anfs::VersionResult)
+      versions = @rpc.read { it.anfs.version }.rows
+      return [nil, nil] unless versions.is_a?(SDK::Tools::Anfs::VersionResult)
 
-      [answer.release&.to_s, answer.tools&.dig("anfsd")&.to_s]
+      [versions.release&.to_s, versions.tools&.dig("anfsd")&.to_s]
     end
 
     # The release resource beside the docs directory, when it is there (the host's checkout); nil in the

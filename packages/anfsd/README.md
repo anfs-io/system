@@ -22,7 +22,7 @@ anfs bus status                     # nats, jetstream, anfsd, the shipper's lag,
 anfs bus logs anfsd -f
 anfs bus restart anfsd
 anfs bus reload                     # the dispatch rules again (SIGHUP)
-anfs bus notify-test                # a notification through the running anfsd: sent, or why not
+anfs bus test-notify                # a notification through the running anfsd: sent, or why not
 anfs agents rules                   # RULE STATUS SPACE ON AS HARNESS TOOLS (what a run may use: tools:, else read-only)
 anfs agents match --type report.filed --space anfs --subject r-1 --data to=file \
   --data package=anfs/pcm          # what the rules would do with that event; starts nothing
@@ -68,7 +68,7 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   (the `approvals:` in force, as the person last accepted it), `podman.json` (podman's state for `anfs
   bus status`: connected, away with the error and the next try, or off), `notify.json` (the
   notifier's: ok with which and how many today, off, unavailable with why, failing; the notify
-  rules loaded; the last `anfs bus notify-test`'s result). Kept by `ppm remove anfs/anfsd`.
+  rules loaded; the last `anfs bus test-notify`'s result). Kept by `ppm remove anfs/anfsd`.
 - Settings: `~/.config/anfsd/anfsd.env` (linked; `anfsd.local.env` for this machine):
   `ANFSD_BIN`, the stream's `ANFSD_STREAM_MAX_AGE` (90d) and `ANFSD_STREAM_MAX_BYTES` (1GiB), the
   duplicate window `ANFSD_DUP_WINDOW` (24h), the shipper's `ANFSD_SHIP_RATE` (100/s per space)
@@ -118,7 +118,7 @@ With several hosts on one bus, the hub tells you of every host's events, the hos
 merge core +3 (r-1) on sapphire`); a leaf tells you of none, so nothing comes twice. Your Focus /
 do-not-disturb decides when you see them.
 
-`anfs bus notify-test` tries the whole path: a `notify.test` event goes through the shipper, the
+`anfs bus test-notify` tries the whole path: a `notify.test` event goes through the shipper, the
 stream and the sink to `anfs notify`, whatever the rules, and it says what came of it (`sent`, or
 `dropped` or `failed` and why). On a leaf it is published and the hub tells you. `anfs bus status`
 says `notify ok, terminal-notifier, 3 sent today; 2 rules`, `off` (why), `unavailable` (why) or

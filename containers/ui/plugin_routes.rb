@@ -21,16 +21,16 @@ module PluginRoutes
     refuse(403) unless may_act? && same_origin?
     check_csrf!
     subject = subject.to_s
-    refuse(422) unless (call = plugin.command(verb, request.params.merge("subject" => subject)))
+    refuse(422) unless (call = plugin.action_call(verb, request.params.merge("subject" => subject)))
 
-    flash(jobs.command(owner: plugin, verb: verb.to_s, subject:, request: call), call)
+    flash(jobs.start_call(owner: plugin, verb: verb.to_s, subject:, request: call), call)
   end
 
   private
 
   def flash(job, call)
     response["content-type"] = App::TURBO_STREAM
-    Views::Stream.new(target: "plugin-flash", content: Views::PluginFlash.new(job:, request: call))
+    Views::PageUpdate.new(target: "plugin-flash", content: Views::PluginFlash.new(job:, request: call))
   end
 
   # Its routes, under its prefix (inside the host check), or a branch's under the branch's (block:
@@ -41,6 +41,6 @@ module PluginRoutes
     nil
   end
 
-  # A plugin's page has no part to render: a change is a refresh of the whole page (EventStream)
+  # A plugin's page has no part to render: a change is a refresh of the whole page (PageUpdates)
   def watch_plugin(show, name) = (App::Watch.new(nil, [show], nil) if plugins[name])
 end

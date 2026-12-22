@@ -2,7 +2,7 @@
 
 require "test_helper"
 
-class EventStreamTest < UiTest
+class PageUpdatesTest < UiTest
   # Stands in for the socket: collects writes, and raises like a closed
   # connection once it has taken `limit` of them.
   class FakeSocket
@@ -38,9 +38,9 @@ class EventStreamTest < UiTest
       else
         ["panel-#{show}", [show], -> { Views::Panel.new(kind: Anfs::KINDS.fetch(show), snapshot: store[show]) }]
       end
-    thread = Thread.new { EventStream.new(hub: @hub, target:, keys:, keepalive: 0.05, &content).call(socket) }
+    thread = Thread.new { PageUpdates.new(hub: @hub, target:, keys:, keepalive: 0.05, &content).call(socket) }
     sleep 0.01 until @hub.size == 1 || !thread.alive?
-    publish.each { @hub.publish(it) }
+    publish.each { @hub.changed(it) }
     thread.join(2)
     socket
   end

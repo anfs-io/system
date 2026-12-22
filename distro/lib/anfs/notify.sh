@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# anfs: `anfs notify`, an OS notification to the person at this host: the toolkit's one notifier
+# anfs: `anfs notify`, an OS notification to the person at this machine: the toolkit's one notifier
 # (anfs-hgiui decision 4). Whoever wants the person told runs it: a tool, a script, and anfsd's
 # notify sink, which reads the bus and runs it for what a space's `rules:` turns on
 # (`- {on: <event type>, notify: person}`); core turns nothing on (decision 8).
@@ -29,21 +29,21 @@
 _ANFS_NF_MAX=1024
 
 anfs_notify_cli() {
-  cli_cmd notify "Notify the person at this host: one OS notification
+  cli_cmd notify "Notify the person at this machine: one OS notification
 
-Notify the person at this host: an OS notification, through
+Notify the person at this machine: an OS notification, through
 ANFS_NOTIFY_CMD when it is set, else terminal-notifier or osascript
 (macOS) or notify-send (Linux). ANFS_NOTIFY=off drops it. One line
 says what happened (sent, dropped, failed) and the log keeps it with
 the reason. Which of the bus's events reach you is each space's
-rules: (on: <type>, notify: person); anfs bus notify-test tries that
+rules: (on: <type>, notify: person); anfs bus test-notify tries that
 path through the running anfsd" \
     --opt "--group GROUP: A group a newer notification replaces (terminal-notifier's)" \
     --opt "--from WHO: Who asks, for the log (anfsd, a tool's name)" \
     --opt "-n --dry-run: Say how it would be sent, and send nothing" \
     --arg "title" --arg "message" \
     --example "anfs notify 'Build done' 'core: 412 tests passed'" \
-    --example "anfs notify -n test test  # which notifier this host has"
+    --example "anfs notify -n test test  # which notifier this machine has"
 }
 
 # Text for a notification: control characters as spaces, at most _ANFS_NF_MAX characters,
@@ -54,7 +54,7 @@ _anfs_nf_text() {
   REPLY="$s"
 }
 
-# The notifier this host has, into NF_VIA (ANFS_NOTIFY_CMD, terminal-notifier, osascript,
+# The notifier this machine has, into NF_VIA (ANFS_NOTIFY_CMD, terminal-notifier, osascript,
 # notify-send) and NF_BIN; 1 with the reason in NF_WHY when there is none
 _anfs_nf_via() {
   NF_VIA="" NF_BIN="" NF_WHY=""

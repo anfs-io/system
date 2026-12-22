@@ -63,8 +63,8 @@ notifier it would use. anfsd runs it for the bus's events a space turns on in it
 (`- {on: report.filed, notify: person}`): none is on until a space does (anfs/anfsd's README).
 
 `anfs rpc [--grant read|write]` is the toolkit as an API, for a program (the dashboard) rather
-than a person: JSON-RPC 2.0, a request per line on stdin, an answer per line on stdout
-(`{"jsonrpc":"2.0","id":1,"method":"ppm.list"}`; `"stream":true` sends each line as it comes,
+than a person: JSON-RPC 2.0, a request per line on stdin, a response per line on stdout
+(`{"jsonrpc":"2.0","id":1,"method":"ppm.list"}`; `"streaming":true` makes a streaming call, each line as it comes,
 `"yes":true` answers yes). Each tool's commands are its methods, with params by name; `rpc.discover`
 lists them all (an OpenRPC document, each with its grant, its tool, package and source, its
 result, and whether it is `stable` or `experimental`, `cli_cmd --stable` saying so; each tool's
@@ -72,13 +72,13 @@ summary). Every method is experimental for now: it may change in any release. A 
 breaks only with a release note before 1.0, and only in a major release from 1.0. It runs only the toolkit's tools, and
 the tools of a package that opens them (`meta: {rpc: true}`), never a shell; a write needs `--grant
 write`, and which commands are reads each tool declares (`cli_cmd --read`); one that needs a person
-at a terminal (`cli_cmd --terminal`: signing in) is never run, and answers 77 with the command to
-run. `anfs.detach` answers at
-once and runs its commands after the connection is gone, in order, each only when the one before
+at a terminal (`cli_cmd --terminal`: signing in) is never run, and is error 77 with the command to
+run. `anfs.detach` responds at
+once and runs its calls after the connection is gone, in order, each only when the one before
 succeeded (the dashboard's Restart stops the very container that asked); `anfs.detached` says how
 they went (`running`, `ok`, `failed` with the error); `anfs.version` the installed versions, and
-`version`, the API's, which an SDK checks. A socket-activated listener
-(launchd, systemd) puts it in reach of a container whose `container.yml` asks for it (`toolkit:
+`version`, the API's, which an SDK checks. Its socket, socket-activated
+(launchd, systemd), puts it in reach of a container whose `container.yml` asks for it (`toolkit:
 read` or `toolkit: write`). `anfs help rpc`; core AGENTS.md, "The toolkit API", has every rule.
 
 It depends on `ppm` (what `anfs source install` and the stacks run) and nothing else. The rest of

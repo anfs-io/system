@@ -140,7 +140,7 @@ anfs_tool_bin() {
   esac
 }
 
-# PATH as a service's unit writes it (service.sh, listener.sh), into REPLY: this run's, with the
+# PATH as a service's unit writes it (service.sh, rpc.sh), into REPLY: this run's, with the
 # package root's bin ahead of it when it is not the home's and PATH lacks it (a unit installed
 # from a shell that never ran anfs shell init still finds the packages' tools)
 anfs_service_path() {

@@ -10,7 +10,7 @@ module Anfs
   #
   # Read on the first page that asks, kept TTL seconds, then served while it is read again in the
   # background (the hub's "tailnet" key re-renders the pages when it changed). It never raises: no
-  # tsm, a refusal or no tailscale is an Answer with its error, and nothing served is none.
+  # tsm, a refusal or no tailscale is a Snapshot with its error, and nothing served is none.
   class Tailnet
     TTL = 60
     KEY = "tailnet"
@@ -21,7 +21,7 @@ module Anfs
 
     # mine: this ui's URLs; others: what else this host serves; error: why it is not known (nil
     # when it is). port: the port mine are matched by.
-    Answer = Data.define(:mine, :others, :error, :port) do
+    Snapshot = Data.define(:mine, :others, :error, :port) do
       def known? = error.nil?
       def served? = mine.any?
       def online? = mine.all?(&:online)
@@ -31,12 +31,12 @@ module Anfs
 
     def self.port(env = ENV) = (env["ANFS_UI_PORT"].to_s[/\A\d+\z/] || env["PORT"].to_s[/\A\d+\z/] || "9292").to_i
 
-    def self.answer(result, port)
-      return Answer.new(mine: [], others: [], error: result.error, port:) unless result.ok?
+    def self.snapshot(result, port)
+      return Snapshot.new(mine: [], others: [], error: result.error, port:) unless result.ok?
 
       served = Array(result.rows).filter_map { served(it) }
       mine, others = served.partition { it.port == port }
-      Answer.new(mine:, others:, error: nil, port:)
+      Snapshot.new(mine:, others:, error: nil, port:)
     end
 
     # A row of tsm serve list (the SDK's typed row: anfs/tsm is core's); nil for one that is not a web URL
@@ -47,37 +47,37 @@ module Anfs
                  funnel: row.funnel == true, online: row.online != false)
     end
 
-    def initialize(cli: CLI.new, hub: nil, port: self.class.port, ttl: TTL, clock: Clock::REAL)
-      @cli = cli
+    def initialize(rpc: RPC.new, hub: nil, port: self.class.port, ttl: TTL, clock: Clock::REAL)
+      @rpc = rpc
       @clock = clock
       @hub = hub
       @port = port
       @ttl = ttl
       @mutex = Mutex.new
-      @answer = nil
+      @snapshot = nil
       @read_at = nil
       @reading = false
     end
 
-    # The answer: read now the first time, else the one kept (read again behind it when old)
+    # The snapshot: read now the first time, else the one kept (read again behind it when old)
     def current
-      return refresh unless (answer = @mutex.synchronize { @answer })
+      return refresh unless (snapshot = @mutex.synchronize { @snapshot })
 
       revalidate if now - @read_at >= @ttl
-      answer
+      snapshot
     end
 
-    # A new answer, read now; the hub hears when it changed
+    # A new snapshot, read now; the hub hears when it changed
     def refresh
-      answer = self.class.answer(@cli.list(METHOD), @port)
+      snapshot = self.class.snapshot(@rpc.list(METHOD), @port)
       changed = @mutex.synchronize do
-        old = @answer
-        @answer = answer
+        old = @snapshot
+        @snapshot = snapshot
         @read_at = now
-        !old.nil? && old != answer
+        !old.nil? && old != snapshot
       end
-      @hub&.publish(KEY) if changed
-      answer
+      @hub&.changed(KEY) if changed
+      snapshot
     end
 
     private
