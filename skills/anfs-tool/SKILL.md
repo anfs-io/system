@@ -1,6 +1,6 @@
 ---
 name: anfs-tool
-description: Write or change an anfs tool — a command a package puts in ~/.local/bin on core's libraries (cli.sh, table.sh, log.sh, paths.sh), such as ppm, pcm, tsm, ventoy or one of your own. Use when asked to make a new tool (`anfs tool new`), add or change a tool's commands, lists, settings, help or messages, or make `anfs tool check` pass. Not for a package that only ships config or software (pmm-images and pcm-containers cover resources).
+description: Write or change an anfs tool — a command a package puts in ~/.local/bin on core's libraries (cli.sh, table.sh, log.sh, paths.sh), such as ppm, pcm, tsm, ventoy or one of your own. Use when asked to make a new tool (`anfs tool new`), add or change a tool's commands, lists, settings, help or messages, or make `anfs tool check` pass; also when asked "should this be a tool or a skill?". Not for a package that only ships config or software (pmm-images and pcm-containers cover resources).
 ---
 
 # Writing an anfs tool
@@ -16,7 +16,23 @@ The levels are RFC 2119's: MUST, MUST NOT, SHOULD, MAY. The rules here point int
 `AGENTS.md` (`~/.local/share/anfs/sources/anfs/kernel/AGENTS.md`); read the section named before
 changing what it governs.
 
-## 0. Ask the tools first
+## 0. Is it a tool?
+
+Something SHOULD become a tool only when it passes the tests: it owns state (files with a schema,
+records with a lifecycle); it runs unattended (a timer, events); others call it (other tools, RPC,
+the ui: a contract); it must be repeatable and auditable. A skill is the judgement an agent
+applies in a session: the method, not the mechanism.
+
+Skill first: a thing done a couple of times SHOULD be a skill or a note, and becomes a tool when
+the tests pass. Formalising everything makes a dumping ground (the person's caution).
+
+Good pairs are both: a tool for the mechanism, a skill that teaches agents to use it (dsm and its
+skill, pcm and pcm-containers, `anfs tool` and this skill).
+
+A command that manages one kind of resource MUST go in that kind's tool (packages are ppm's,
+spaces wsm's), never at `anfs`'s top level, which holds what operates on anfs as a whole.
+
+## 1. Ask the tools first
 
 MUST inspect anfs state with anfs's own tools before writing your own commands: the sources
 (`anfs source ls [--fetch]`, `anfs source show <source>`: branch, ahead, behind, last fetch, changes),
@@ -26,7 +42,7 @@ reads it. When no tool can answer, note the gap in the project's BACKLOG (the qu
 missing), then fall back to git, find or yq. A gap is a list or a show to add, the way `anfs source
 show` came from a git loop over the sources (core AGENTS.md, "What This Is").
 
-## 1. Generate
+## 2. Generate
 
 ```bash
 anfs tool new <name> --description "<name>: what it manages, one line"   # your own source
@@ -44,7 +60,7 @@ replaced with what the tool manages; keep the shapes. With `--records` it also h
 removed only when nobody asks for it. Commit it in the source (on a branch, where
 the project works that way).
 
-## 2. Check
+## 3. Check
 
 ```bash
 anfs tool check <name>             # CHECK STATUS DETAIL; exit 1 on a fail
@@ -62,7 +78,7 @@ piped. Run it after every change to the
 tool; a `fail` is not done. A script in `bin/` that is not a tool is named in `package.yml`'s
 `meta.scripts: [<name>]`; the check skips it, and takes everything else in `bin/` as a tool.
 
-## 3. The rules that need judgement
+## 4. The rules that need judgement
 
 ### The command line (AGENTS.md "The Command Line")
 
