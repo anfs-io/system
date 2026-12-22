@@ -30,7 +30,7 @@ class EventsTest < AppTest
       log.add(event("run.failed", "2026-12-18T11:45:00.000Z", id: id(4), subject: "anfs-krb5q", actor: "anfsd",
                                                               data: { "item" => "anfs-krb5q" }))
       log.add(event("report.created", "2026-12-18T11:50:00.000Z", id: id(5), subject: "r-20261218-1",
-                                                                severity: "debug", host: "mbp2"))
+                                                                  severity: "debug", host: "mbp2"))
     end
   end
 
