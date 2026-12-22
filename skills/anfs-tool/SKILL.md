@@ -178,6 +178,14 @@ in its prompt, and a listed choice whose label is an id.
 - MUST, when the tool installs things on someone's behalf, record who asked (`by:`, through
   `lib/anfs/record.sh`) and remove a thing only when nobody asks for it any more.
 
+- SHOULD, for each kind of resource the tool reads from the sources (packages, containers, images,
+  blueprints, targets...), give `[<kind>] path <name>` (`--grant read --result text`: the
+  resource's directory, through the resolver) and `[<kind>] cd <name>`: a `cmd_cd` that says the
+  shell function is missing, and a wrapper in the package's `20-tools/<name>.sh` that calls
+  `_anfs_cd [-s <kind>] <tool> <default dir> "$@"` (anfs/anfs's sh/10-lib/anfs.sh), which asks
+  `path`. One code path for every tool's cd; completion comes from the kind's `complete_<kind>`
+  (`anfs_complete_kind`). Not for a command whose things have no directory.
+
 ### Claims: who asked (catalog/05-records; tools stay stack-blind)
 
 - MUST: a tool that installs things takes `--by <claim>` on `install` and `remove`, stores the label
@@ -205,5 +213,4 @@ in its prompt, and a listed choice whose label is an id.
 
 - A `status` command that ends with a summary and `next:` lines, as stack's cim does (the shape
   stays cim's until a second tool wants it in the library).
-- `cd` (a `cmd_cd` that says the shell function is missing, and a wrapper through `_anfs_cd` in
-  the package's `20-tools/<name>.sh`) and `implode` (remove everything the tool put here).
+- `implode` (remove everything the tool put here).
