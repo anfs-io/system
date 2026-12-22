@@ -135,6 +135,41 @@ properties:
               items:
                 type: string
                 minLength: 1
+  mcp:
+    title: MCP servers
+    description: >-
+      The MCP servers this space's agent sessions get, handed to each installed harness's adapter
+      (~/.local/lib/wsm.d/<package>/mcp), which writes them where its harness reads a project's.
+      A dispatched run gets none.
+    type: array
+    default: []
+    items:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          title: Name
+          description: The server's name in the harness.
+          type: string
+          pattern: "^[a-z0-9][a-z0-9_-]*$"
+        command:
+          title: Command
+          description: A stdio server, its program and arguments (run from the space's directory).
+          type: array
+          items: {type: string}
+        url:
+          title: URL
+          description: An HTTP server (streamable HTTP).
+          type: string
+          pattern: "^https?://"
+        headers:
+          title: Headers
+          description: >-
+            With url: a command printing the request's headers as one JSON object (a token's),
+            run by the harness: the token is never written into a file.
+          type: array
+          items: {type: string}
   links:
     title: Links (gone)
     description: >-

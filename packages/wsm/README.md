@@ -165,6 +165,12 @@ skills:                     # agent skills in the space's directory, for it alon
   - vercel-labs/agent-skills:deploy-to-vercel   # anything else: npx skills (no :skill: all)
   - repo: ./skills                   # the older form, npx's: a repo or a path relative to
     skills: [a-skill]                #   this space.yml, and its skills (all when left out)
+mcp:                        # MCP servers for the space's agent sessions (a run gets none)
+  - name: grafana                    #   a stdio server: its program and arguments
+    command: [bash, -c, 'exec "$(pcm path telemetry)/mcp-grafana"']
+  - name: glitchtip                  #   an HTTP one, and a command printing its headers (a token's)
+    url: http://localhost:8000/mcp
+    headers: [bash, -c, 'exec "$(pcm path glitchtip)/mcp-headers" project=app']
 containers: [postgres, anfs/valkey] # what the space works with: references (pcm's names)
 machines: [debian-13]                #   and pmm's; never started by wsm
 ```
@@ -255,6 +261,16 @@ runs npx. A space's skills are its own: a child space's install never installs i
 Installing an agent package (`ppm install`) installs every installed space's skills for it;
 removing one unlinks them from it. `remove` takes a space's declared skills first, never one you
 added by hand. The CLI version is `ANFS_SKILLS_CLI_VERSION` in `anfs.env`.
+
+**`mcp:`** (anfs-mszto) declares the MCP servers the space's agent sessions get. wsm knows no
+harness: install hands the list (as JSON, with the space's id) to every installed harness adapter
+that has an `mcp` script (`~/.local/lib/wsm.d/<package>/mcp sync <space id> <dir>`, the list on
+stdin), which writes it where its harness reads a project's servers (anfs/claude: the space's
+`.mcp.json`, merged with the servers already there) and says what it wrote, which wsm lists in the
+repository's `.git/info/exclude` as it does a source skill's links. A token is never in the file: a
+server's `headers:` command prints it when the harness asks. An entry that is not one of the two
+shapes is warned about and left out; a space with no id gets none; `remove` (and a space.yml with no
+`mcp:`) hands the adapter an empty list, which takes the space's out.
 
 Install never pulls: what is checked out is yours. Re-running it is how a space picks up files
 and repositories added since, and drops the links to files the source no longer has.

@@ -281,6 +281,7 @@ class App < Roda
       r.on "telemetry" do
         r.get(true) { layout("Telemetry", "telemetry", telemetry_page, updates: false) }
         r.post("test-error") { test_error! }
+        r.post("test-slow") { test_slow! }
       end
       r.on "events" do
         r.get(true) { layout("Events", "events", events_page) }
@@ -556,6 +557,18 @@ class App < Roda
 
     raise Anfs::TelemetryTestError, "A test error, raised on purpose from Admin's Telemetry " \
                                     "(anfs-ui #{opts[:stale]&.started_version || "unknown"})"
+  end
+
+  # POST /admin/telemetry/test-slow: guarded as the test error, then answers after
+  # Views::Telemetry::SLOW_SECONDS (opts[:slow_seconds], the tests'), back to the page: a request
+  # over the alert rules' threshold
+  def test_slow!
+    refuse(403) unless may_act? && same_origin?
+    check_csrf!
+
+    sleep(opts.fetch(:slow_seconds, Views::Telemetry::SLOW_SECONDS))
+    r = request
+    r.redirect "#{Views::Telemetry::PATH}#test-slow", 303
   end
 
   def plugin_nav = Views::PluginNav.new(plugins:, path: request.path)

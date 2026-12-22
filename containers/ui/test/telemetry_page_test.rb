@@ -90,6 +90,26 @@ class TelemetryPageTest < AppTest
     get "/admin/telemetry", {}, ORIGIN.merge("REMOTE_ADDR" => "192.168.1.20")
     refute_has last_response.body, "/admin/telemetry/test-error"
   end
+
+  test "answers the slow request after a while, back to the page, and guards it as the test error" do
+    App.opts[:slow_seconds] = 0.2
+    get "/admin/telemetry", {}, ORIGIN
+    assert_has last_response.body, %(action="/admin/telemetry/test-slow"), "Make a slow request"
+
+    token = csrf_token
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    post "/admin/telemetry/test-slow", { "_csrf" => token }, ORIGIN
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :>=, 0.2
+    assert_equal 303, last_response.status
+    assert_equal "/admin/telemetry#test-slow", last_response.location
+
+    post "/admin/telemetry/test-slow", {}, ORIGIN
+    assert_equal 403, last_response.status
+    post "/admin/telemetry/test-slow", { "_csrf" => token }, ORIGIN.merge("REMOTE_ADDR" => "192.168.1.20")
+    assert_equal 403, last_response.status
+  ensure
+    App.opts.delete(:slow_seconds)
+  end
 end
 
 class TelemetryStatusTest < UiTest

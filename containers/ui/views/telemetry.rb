@@ -4,10 +4,13 @@ module Views
   # Admin's Telemetry (anfs-mszto): where this ui's traces, request log and errors go, as its settings
   # say (Anfs::TelemetryStatus: the OTLP endpoint, whether a DSN is set, its host and project, never
   # its key), links to them in Grafana and GlitchTip, and a button that raises a test error (POST
-  # /admin/telemetry/test-error, for a viewer who may act), to see one arrive.
+  # /admin/telemetry/test-error, for a viewer who may act), to see one arrive, and one that makes a
+  # slow request (POST /admin/telemetry/test-slow, SLOW_SECONDS), to see the slow-route alert fire.
   class Telemetry < Phlex::HTML
     PATH = "#{Anfs::ADMIN}/telemetry".freeze
     TEST_ERROR = "#{PATH}/test-error".freeze
+    TEST_SLOW = "#{PATH}/test-slow".freeze
+    SLOW_SECONDS = 3
     LINK = "font-medium text-primary underline-offset-4 hover:underline"
 
     # status: Anfs::TelemetryStatus; offer: whether the viewer may raise the test error
@@ -30,6 +33,7 @@ module Views
           errors
         end
         test_error
+        test_slow
       end
     end
 
@@ -96,18 +100,40 @@ module Views
     end
 
     def test_error
-      section(class: "mt-6") do
-        h2(class: "mb-1 text-sm font-semibold") { "Test error" }
-        p(class: "mb-3 text-sm text-muted-foreground") do
-          plain "Raises "
-          code { Anfs::TelemetryTestError.name }
-          plain ": the request's trace is marked an error, and GlitchTip gets the issue with its stack trace."
-        end
+      render TelemetryTrial.new("test-error", "Test error", TEST_ERROR, "Raise a test error", offer: @offer) do
+        plain "Raises "
+        code { Anfs::TelemetryTestError.name }
+        plain ": the request's trace is marked an error, and GlitchTip gets the issue with its stack trace."
+      end
+    end
+
+    def test_slow
+      render TelemetryTrial.new("test-slow", "Slow request", TEST_SLOW, "Make a slow request", offer: @offer) do
+        plain "Answers after #{SLOW_SECONDS} seconds: over the slow-route alert's threshold, when the " \
+              "telemetry stack's alerts are on."
+      end
+    end
+  end
+
+  # One of Telemetry's trials: a section with a button that posts to its action (a plain post, no
+  # Turbo: the answer is shown whole, the failure page for the test error), for a viewer who may act
+  class TelemetryTrial < Phlex::HTML
+    def initialize(id, title, action, button, offer:)
+      @id = id
+      @title = title
+      @action = action
+      @button = button
+      @offer = offer
+    end
+
+    def view_template(&)
+      section(id: @id, class: "mt-6") do
+        h2(class: "mb-1 text-sm font-semibold") { @title }
+        p(class: "mb-3 text-sm text-muted-foreground", &)
         if @offer
-          # A plain post (no Turbo): the answer is the failure page, shown whole
-          form(method: "post", action: TEST_ERROR, class: "test-error", data: { turbo: "false" }) do
+          form(method: "post", action: @action, class: @id, data: { turbo: "false" }) do
             input(type: "hidden", name: "_csrf", value: context[:app]&.csrf_token)
-            render(RubyUI::Button.new(type: :submit, variant: :outline, size: :sm)) { "Raise a test error" }
+            render(RubyUI::Button.new(type: :submit, variant: :outline, size: :sm)) { @button }
           end
         else
           p(class: "text-sm") { "Only from this machine, or with ANFS_UI_REMOTE_ACTIONS=1." }

@@ -137,8 +137,9 @@ class TelemetryRequestLogTest < AppTest
     get "/no-such-page"
 
     assert_match %r{\A\S+ - - \[[^\]]+\] "GET /no-such-page HTTP/1.0" 404 \S+ [\d.]+\n\z}, log.string
-    span = spans.find { it.attributes["url.path"] == "/no-such-page" }
-    record = log_records.find { it.body.include?("/no-such-page") }
+    # this request's (the exporters are the suite's: another test's may be in them too)
+    span = spans.reverse.find { it.attributes["url.path"] == "/no-such-page" }
+    record = log_records.find { it.trace_id.unpack1("H*") == span.hex_trace_id }
     assert_equal log.string, record.body
     assert_equal "INFO", record.severity_text
     assert_equal span.hex_trace_id, record.trace_id.unpack1("H*")

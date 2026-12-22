@@ -1203,6 +1203,8 @@ _remove_space() {
     rm -f -- "$r/$f"
     if [[ "$f" == */* ]]; then dirs+=("$r/${f%/*}"); else dirs+=("$r"); fi
   done
+  # its MCP servers out of its harnesses' files
+  _mcp_sync "$id" "$dir" '[]' || true
   # the coordinator's recorded policy: last but space.yml, so an interrupted remove leaves it
   _coord_unset "$id"
   rm -f -- "$dir/space.yml"
@@ -2082,6 +2084,80 @@ _remove_skills() {
   _skills_tidy "$home"
 }
 
+# --- MCP servers: a space's, handed to each harness's adapter (anfs-mszto) ---------------------
+#
+# A space.yml may declare the MCP servers its agents get (mcp:), as it declares skills:
+#
+#   mcp:
+#     - name: <a-z0-9_->               the server's name in the harness
+#       command: [<program>, <arg>...] a stdio server (run from the space's directory), or
+#       url: http(s)://...             an HTTP one, with
+#       headers: [<program>, <arg>...] optional: a command printing the headers, one JSON object
+#                                      (a token's, never written into a file)
+#
+# wsm knows no harness: it hands the list to every installed harness adapter that has one,
+# ~/.local/lib/wsm.d/<package>/mcp (core AGENTS.md, "Linking"), as
+#
+#   mcp sync <space id> <space dir>     the servers on stdin, a JSON array ([] takes its own out)
+#
+# which writes them where its harness reads a project's servers and prints each path it wrote,
+# relative to the space's directory, a line each: wsm lists those in the space's repository's
+# .git/info/exclude, as a source skill's links. An entry that is not one of the two shapes is
+# warned about and left out. wsm remove hands it [].
+
+# Space <id>'s valid mcp: entries as one JSON array into REPLY (warning about the rest)
+_mcp_list() {
+  local id="$1" f="${SPACE_DIR[$1]:-}/space.yml" bad
+  REPLY='[]'
+  [[ -f "$f" ]] || return 0
+  local ok='((.name | tag) == "!!str") and (.name // "" | tostring | test("^[a-z0-9][a-z0-9_-]*$")) and ((((.command | tag) == "!!seq") and (.command | length) > 0 and ([.command[] | select(tag != "!!str")] | length) == 0 and .url == null and .headers == null) or (((.url | tag) == "!!str") and (.url // "" | tostring | test("^https?://[^[:space:]]+$")) and .command == null and (.headers == null or (((.headers | tag) == "!!seq") and (.headers | length) > 0 and ([.headers[] | select(tag != "!!str")] | length) == 0))))'
+  bad=$(yq -r '[.mcp[]? | select(('"$ok"') | not) | (.name // "(no name)") | tostring] | join(", ")' "$f" 2>/dev/null) || bad=""
+  [[ -z "$bad" ]] || warn "$id: mcp: left out (a name, and command: [...] or url: with optional headers: [...]): $bad"
+  REPLY=$(yq -o json -I0 '[.mcp[]? | select('"$ok"') | pick(["name", "command", "url", "headers"])]' "$f" 2>/dev/null) || REPLY='[]'
+  [[ -n "$REPLY" ]] || REPLY='[]'
+}
+
+# Hand <json> (servers) for space <id> in <home> to every harness adapter, with the space's own id
+# (space.yml's id:, the key an adapter keeps its record by; none: nothing to hand, a warning when
+# it declares servers); exclude what they wrote
+_mcp_sync() {
+  local id="$1" home="$2" json="$3" a out p sid rc=0
+  local -a wrote=()
+  if ! anfs_space_id_read "${SPACE_DIR[$id]:-}/space.yml"; then
+    [[ "$json" == '[]' ]] || warn "$id: mcp: the space has no id (wsm id --new): no MCP servers"
+    return 0
+  fi
+  sid="$REPLY"
+  for a in "$HOME"/.local/lib/wsm.d/*/mcp; do
+    [[ -x "$a" ]] || continue
+    if ! out=$(printf '%s' "$json" | "$a" sync "$sid" "$home"); then
+      warn "$id: MCP servers: ${a%/mcp} refused them"
+      rc=1
+      continue
+    fi
+    while IFS= read -r p; do
+      [[ -n "$p" && "$p" != /* && "$p" != *..* ]] && wrote+=("$home/$p")
+    done <<< "$out"
+  done
+  [[ ${#wrote[@]} -eq 0 ]] || _skill_exclude "$home" "${wrote[@]}"
+  return $rc
+}
+
+# Space <id>'s MCP servers, to its harnesses (wsm install)
+_space_mcp() {
+  local id="$1" dry="$2" n json
+  _mcp_list "$id"
+  json="$REPLY"
+  n=$(yq -p json -o json 'length' <<< "$json" 2>/dev/null) || n=0
+  if $dry; then
+    [[ "$n" == 0 ]] || echo "  would declare $n MCP server(s)"
+    return 0
+  fi
+  _home_of "$id"
+  _mcp_sync "$id" "$REPLY" "$json" || return 1
+  [[ "$n" == 0 ]] || echo "  MCP servers: $n declared"
+}
+
 # --- The coordinator: each space's policy (agents/06b, 06b2) --------------------------------
 #
 # A space's coordinator is a session of a coding agent that holds its coordinator lease and
@@ -2353,6 +2429,7 @@ cmd_install() {
     _space_repositories "$id" "$dry" || failed=$((failed + 1))
     _space_links "$id" "$dry" || failed=$((failed + 1))
     _space_skills "$id" "$dry" || failed=$((failed + 1))
+    _space_mcp "$id" "$dry" || failed=$((failed + 1))
     _space_coordinator "$id" "$dry" || failed=$((failed + 1))
   done
   [[ $failed -eq 0 ]]
