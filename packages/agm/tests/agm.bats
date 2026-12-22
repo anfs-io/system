@@ -265,6 +265,8 @@ JSON
   printf '[{"skill":"acme/x","status":"ok","space":"acme"}]\n' > "$FX/wsm-skill-ls.json"
   mkdir -p "$HOME/spaces/acme"
   printf '[{"server":"acme/grafana","space":"acme","kind":"stdio","name":"grafana","dir":"%s","entry":{"name":"grafana","command":["g"]}}]\n' "$HOME/spaces/acme" > "$FX/wsm-mcp-list.json"
+  ANFS_RPC=1 agm check
+  [ "$status" -eq 0 ]
   agm check
   [ "$status" -eq 1 ]
   [[ "$output" == *$'h1\tinstructions\tuser\tmissing\t~/.h1/AGENTS.md → ~/.config/agents/AGENTS.md'* ]]

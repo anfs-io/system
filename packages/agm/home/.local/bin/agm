@@ -126,7 +126,8 @@ What is declared against what each harness has: HARNESS PART SCOPE STATUS
 DETAIL, a row per harness and part (instructions, skills, mcp, hooks) and
 scope (user, or a space). STATUS is ok, missing (agm sync puts it there),
 partial, replaced (something else is there: yours, left as it is) or skipped
-(the harness cannot say). Exit 1 when anything is not ok" --grant read \
+(the harness cannot say). Exit 1 when anything is not ok (through the
+toolkit API 0: the rows say it)" --grant read \
   --example "agm check" --example "agm check --status=^ok" \
   --table "HARNESS:harness PART:part SCOPE:scope STATUS:status DETAIL:detail :space"
 
@@ -506,6 +507,8 @@ cmd_check() {
   rows=$(_agm_check_rows false)
   printf '%s\n' "$rows" | sed '/^$/d' | anfs_table
   bad=$(printf '%s\n' "$rows" | awk -F"$ANFS_US" 'NF > 3 && $4 != "ok" && $4 != "skipped"' | wc -l | tr -d ' ')
+  # through the toolkit API the rows are the answer (an exit 1 would be an error without them)
+  [[ -z "${ANFS_RPC:-}" ]] || return 0
   (( bad == 0 ))
 }
 
