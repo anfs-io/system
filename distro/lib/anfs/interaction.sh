@@ -57,7 +57,7 @@ The candidates created, newest last: INTERACTION (when it was created) SPACE
 KIND LAYERS ROT WHAT, then N candidates on a terminal. --json: the records
 as written" --alias ls \
     --opt "--since WHEN: Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)" \
-    --table "INTERACTION:at SPACE:space KIND:kind LAYERS:layers[] ROT:rot WHAT:what" --read
+    --table "INTERACTION:at SPACE:space KIND:kind LAYERS:layers[] ROT:rot WHAT:what" --grant read
 }
 
 complete_interaction_kind() { printf '%s\n' $ANFS_INTERACTION_KINDS; }

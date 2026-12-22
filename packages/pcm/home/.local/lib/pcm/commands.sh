@@ -14,14 +14,14 @@ compose.yml here or above, or -f) only its services, <project>/<service>;
 -a, the catalog too. What runs is pcm ps" --alias ls \
   --opt "-a --all: The catalog too, in a project" \
   --example "pcm ls --status=running" --example "pcm ls --columns=container,status,from" \
-  --table "CONTAINER:container STATUS:status VERSION:version :from :description :upstream :license :url :memory :toolkit" --read
+  --table "CONTAINER:container STATUS:status VERSION:version :from :description :upstream :license :url :memory :toolkit" --grant read
 # show's keys (--detail): PCM_SHOW_DETAIL, declared by lib/pcm/inspect.sh, where cmd_show is
 cli_cmd show "A service: resource, images, data, containers, ports
 
 Resource (container.yml), images, env names, dependencies, data,
 containers, ports and mounts (declared ones when nothing is created)" --arg "service" \
-  --example "pcm show postgres" --read
-cli_cmd path "Print the resource directory" --arg "service" --example "pcm path postgres" --read --result text
+  --example "pcm show postgres" --grant read
+cli_cmd path "Print the resource directory" --arg "service" --example "pcm path postgres" --grant read --result text
 cli_cmd cd "Change to a container resource (requires the pcm shell function)" --arg "[service]"
 cli_cmd install "Validate and start services
 
@@ -100,7 +100,7 @@ options, or any after --, go on to compose logs" --passthrough \
   --opt "-f --follow: Keep following" --opt "--tail N: The last N lines of each" \
   --opt "--since TIME: From then on (a timestamp, or 10m)" \
   --opt "-s --service NAME: Of that compose service, or that one-off" --arg "service" \
-  --example "pcm logs glitchtip -f" --example "pcm logs glitchtip -s worker --tail 50" --read --result text --write-if follow
+  --example "pcm logs glitchtip -f" --example "pcm logs glitchtip -s worker --tail 50" --grant read --result text --grant-write-if follow
 cli_cmd run "A one-off container of a service
 
 A one-off container of a service (compose run): its image, env,
@@ -121,7 +121,7 @@ cli_cmd "snapshot list" "A service's snapshots: SNAPSHOT STATUS (active)
 
 A service's snapshots: SNAPSHOT STATUS. active is the one it runs from,
 until a plain pcm reset <service>" --alias ls --arg "service" \
-  --table "SNAPSHOT:name STATUS:status" --read
+  --table "SNAPSHOT:name STATUS:status" --grant read
 cli_cmd "snapshot create" "Save the service as it is
 
 Save the service as it is: containers committed to images, its data
@@ -169,7 +169,7 @@ backup and the old pin. Refused while a dependent runs. -n prints the plan
 cli_cmd validate "Check resources (all if none given); up runs it first
 
 Check resources against pcm conventions (all if none given; in a
-project, the project); \`up\` runs it before starting anything" --arg "[service...]" --read --result messages
+project, the project); \`up\` runs it before starting anything" --arg "[service...]" --grant read --result messages
 cli_cmd init "Write a starter compose.yml here: one service, pcm's keys commented
 
 Write a starter compose.yml here (or -f FILE before the command): one

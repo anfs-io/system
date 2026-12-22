@@ -26,7 +26,7 @@ links: [.local/lib/tsm/, .local/lib/dvm.d/tsm/]
 # the key out of tailscale's output (ts_relay). A reader asks `ppm list --meta anfs.min --json`;
 # tsm join says so on an older one
 # anfs-ui reads this host's tailnet address through the toolkit API (anfs rpc, tsm.serve.list): rpc:
-# true lets the API run tsm, its reads being its cli_cmd --read declarations
+# true lets the API run tsm, its reads being its cli_cmd --grant read declarations
 meta:
   anfs:
     min: 0.45.0

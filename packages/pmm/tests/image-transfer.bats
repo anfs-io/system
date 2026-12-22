@@ -54,7 +54,7 @@ far_home() {
 far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
 
 @test "export: a manifest beside the qcow2, with the keys, checksums and the root's ssh key" {
-  run cli_call "image export" app
+  run cli_run "image export" app
   [ "$status" -eq 0 ]
   f="$PMM_DATA_HOME/exports/app-arm64-$(build_key s/app arm64).qcow2"
   m="${f%.qcow2}.manifest.yml"
@@ -68,7 +68,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   [ "$(yq -r .ssh_key.private "$m" | base64 --decode)" = private ]
   [ "$(stat -f %Lp "$m" 2>/dev/null || stat -c %a "$m")" = 600 ]
   # asked again: the same export is used
-  run cli_call "image export" app
+  run cli_run "image export" app
   echo "$output"; [[ "$output" == *"exported already"* ]]
   # the resource key needs no build: a child's is its parent's resource's, not its build's
   rm -rf "$PMM_DATA_HOME/images/deb"
@@ -76,7 +76,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
 }
 
 @test "import: a round trip makes the build current with no parent built; the same again is a no-op" {
-  cli_call "image export" app >/dev/null
+  cli_run "image export" app >/dev/null
   m="$PMM_DATA_HOME/exports/app-arm64-$(build_key s/app arm64).manifest.yml"
   key=$(build_key s/app arm64)
   cp "${m%.manifest.yml}"* "$T/"
@@ -101,7 +101,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
 }
 
 @test "import: a changed resource is refused, -f imports it stale; a bad checksum is refused" {
-  cli_call "image export" deb >/dev/null
+  cli_run "image export" deb >/dev/null
   key=$(build_key s/deb arm64)
   cp "$PMM_DATA_HOME/exports/deb-arm64-$key"* "$T/"
   f="$T/deb-arm64-$key.qcow2"

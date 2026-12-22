@@ -70,22 +70,22 @@ setup() {
 @test "list: CONTAINER STATUS VERSION, sorted by name then priority, shadowed marked; FROM on --columns" {
   # On a terminal (lib/anfs/table.sh): headers and aligned columns; FROM repeats CONTAINER's
   # source, so it is not a default column (units/cli/06's L3)
-  ANFS_TABLE=aligned run cli_call list
+  ANFS_TABLE=aligned run cli_run list
   [ "${lines[0]}" = "CONTAINER   STATUS    VERSION" ]
   [ "${lines[1]}" = "local/mine  -         -" ]
   [ "${lines[2]}" = "a/only-a    -         -" ]
   [ "${lines[3]}" = "a/postgres  -         -" ]
   [ "${lines[4]}" = "b/postgres  shadowed  -" ]
   # Piped: the rows, tab-separated
-  run cli_call list
+  run cli_run list
   [ "${lines[0]}" = "local/mine"$'\t'"-"$'\t'"-" ]
   [ "${#lines[@]}" -eq 4 ]
-  run cli_call list --columns=container,from
+  run cli_run list --columns=container,from
   [ "${lines[3]}" = "b/postgres"$'\t'"source/b" ]
 }
 
 @test "list --json: container, status, for a tool that reads it" {
-  ANFS_JSON=true run cli_call list
+  ANFS_JSON=true run cli_run list
   [ "$status" -eq 0 ]
   run yq -p json -r '.[] | .container + "|" + (.status // "none") + "|" + .from' <<< "$output"
   [ "${lines[0]}" = "local/mine|none|local" ]
@@ -97,31 +97,31 @@ setup() {
     [[ "$1 $2" == "ps -a" ]] || return 0
     echo '[{"Id":"1","Names":["postgres_db_1"],"State":"running","Status":"Up","Labels":{"io.pcm.id":"b/postgres"}}]'
   }
-  run cli_call list
+  run cli_run list
   [ "${lines[2]}" = "a/postgres"$'\t'"-"$'\t'"-" ]
   [ "${lines[3]}" = "b/postgres"$'\t'"running, shadowed"$'\t'"-" ]
 }
 
 @test "list: the list flags: patterns over CONTAINER, --status, --sort" {
-  run cli_call list 'post*'
+  run cli_run list 'post*'
   [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "a/postgres b/postgres" ]
-  run cli_call list --status=shadowed
+  run cli_run list --status=shadowed
   [ "$(cut -f1 <<< "$output")" = "b/postgres" ]
-  run cli_call list --sort=-container --columns=container
+  run cli_run list --sort=-container --columns=container
   [ "$(paste -sd' ' - <<< "$output")" = "local/mine b/postgres a/postgres a/only-a" ]
 }
 
 @test "list's options: an unknown one is a usage error, not ignored; -a is pmm's (projects)" {
-  run cli_call list -a
+  run cli_run list -a
   [ "$status" -eq 0 ]
-  run cli_call list --names
+  run cli_run list --names
   [ "$status" -eq 64 ]
   [[ "$output" == *"pcm: unknown option '--names'"* ]]
   [[ "$output" == *"pcm: usage: pcm list"* ]]
 }
 
 @test "the names completion offers come from the list: every source/name, and each name that wins" {
-  run bash -c 'awk -F"\t" "{ print \$1 } \$2 !~ /shadowed/ { sub(/^[^\/]*\//, \"\", \$1); print \$1 }"' < <(cli_call list)
+  run bash -c 'awk -F"\t" "{ print \$1 } \$2 !~ /shadowed/ { sub(/^[^\/]*\//, \"\", \$1); print \$1 }"' < <(cli_run list)
   [ "${lines[*]}" = "local/mine mine a/only-a only-a a/postgres postgres b/postgres" ]
 }
 
@@ -143,7 +143,7 @@ setup() {
     return 0
   }
   load_sources
-  run cli_call list
+  run cli_run list
   [ "$status" -eq 0 ]
   [ "$(grep -E '^(c/|gone|x/)' <<< "$output" | cut -f1,2 | tr '\t' '|' | paste -sd' ' -)" = \
     "c/fresh|explicit gone|undefined c/made|running, explicit x/old|stopped, undefined c/twenty|explicit" ]
@@ -153,7 +153,7 @@ setup() {
   [ "$(canon made)" = c/made ]
   run cmd_path twenty
   [ "$output" = "$T/src/c/containers/twenty" ]
-  ANFS_JSON=true run cli_call show twenty
+  ANFS_JSON=true run cli_run show twenty
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.container + "|" + .status' <<< "$output")" = "c/twenty|explicit" ]
   run cmd_path fresh
@@ -168,14 +168,14 @@ setup() {
 
 @test "install source/: a whole source is asked about (77 without a terminal); a named one is not" {
   cmd_up() { echo "up $*"; }
-  run cli_call install b/ </dev/null
+  run cli_run install b/ </dev/null
   [ "$status" -eq 77 ]
   [[ "$output" == *"pass -y"* ]]
   [[ "$output" != *"up "* ]]
-  run cli_call install -y b/
+  run cli_run install -y b/
   [ "$status" -eq 0 ]
   [[ "$output" == *"up b/postgres"* ]]
-  run cli_call install postgres </dev/null
+  run cli_run install postgres </dev/null
   [ "$status" -eq 0 ]
   [ "$output" = "up postgres" ]
 }
@@ -192,12 +192,12 @@ JSON
 
 @test "ps: CONTAINER STATUS SERVICE IMAGE PORTS FROM, a row per running container; a one-off by its name" {
   podman() { [[ "$1" == ps && "$*" == *"--filter label=io.pcm.id"* && "$*" != *" -a"* ]] && ps_json; }
-  ANFS_TABLE=aligned run cli_call ps
+  ANFS_TABLE=aligned run cli_run ps
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "CONTAINER  STATUS                SERVICE        IMAGE                          PORTS                     FROM" ]
   [ "${lines[1]}" = "mine       Up 1 second           mine-run-ab12  localhost/mine:latest          -                         local" ]
   [ "${lines[2]}" = "postgres   Up 2 hours (healthy)  db             docker.io/library/postgres:17  127.0.0.1:5432->5432/tcp  source/a" ]
-  ANFS_JSON=true run cli_call ps
+  ANFS_JSON=true run cli_run ps
   run yq -p json -r '.[] | [.name, .service, (.ports | length), .from, .container, (.oneoff // "-")] | join("|")' <<< "$output"
   [ "${lines[0]}" = "mine|mine-run-ab12|0|local|mine-run-ab12|true" ]
   [ "${lines[1]}" = "postgres|db|1|source/a|postgres-db-1|-" ]
@@ -205,19 +205,19 @@ JSON
 
 @test "ps: the list flags filter it (patterns over NAME, --from); podman's flags are not taken" {
   podman() { [[ "$1" == ps ]] && ps_json; }
-  run cli_call ps 'post*'
+  run cli_run ps 'post*'
   [ "$(cut -f1 <<< "$output")" = postgres ]
-  run cli_call ps --from=local
+  run cli_run ps --from=local
   [ "$(cut -f1 <<< "$output")" = mine ]
-  run cli_call ps --filter x
+  run cli_run ps --filter x
   [ "$status" -eq 64 ]
 }
 
 @test "ps: nothing running is an empty list; podman failing is a failure" {
-  run cli_call ps
+  run cli_run ps
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   podman() { echo "Cannot connect to Podman" >&2; return 125; }
-  run cli_call ps
+  run cli_run ps
   [ "$status" -ne 0 ]
 }

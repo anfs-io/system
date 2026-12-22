@@ -51,7 +51,7 @@ setup() {
     --table "PACKAGE:package STATUS:status PATH:path :layer :target"
 }
 
-check() { cli_call check "$@"; }
+check() { cli_run check "$@"; }
 
 # pkg <repo> <name> <file>...: a package in a source with those files under home/
 pkg() {

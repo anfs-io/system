@@ -17,7 +17,7 @@ teardown() {
 
 @test "run --no-start: an overlay on the build and the record; no resource is written" {
   before=$(find "$PMM_CONFIG_HOME" | sort)
-  run cli_call run deb --name web1 --no-start --cpus 4 --memory 8G -p 8080:80 --volume "$T:/src:ro"
+  run cli_run run deb --name web1 --no-start --cpus 4 --memory 8G -p 8080:80 --volume "$T:/src:ro"
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Created web1 from local/deb ($KEY)"* ]]
@@ -39,54 +39,54 @@ teardown() {
   [ "$(held deb)" = web1 ]
   not grep -q qemu-system "$PMM_CALLS"
   [ "$(mach_state web1)" = stopped ]
-  ANFS_JSON=true run cli_call list
+  ANFS_JSON=true run cli_run list
   [ "$(yq -p json -r '.[] | select(.machine == "web1") | .status + " " + .image' <<< "$output")" = "stopped local/deb" ]
-  run cli_call path web1
+  run cli_run path web1
   [ "$status" -ne 0 ]
   [[ "$output" == *"web1 has no resource"* ]]
 }
 
 @test "run: the image's name, then -2; --name; a name that exists or is defined is 73; up takes no --image" {
-  run cli_call run deb
+  run cli_run run deb
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$(mach_state deb)" = running ]
-  run cli_call run local/deb
+  run cli_run run local/deb
   [ "$status" -eq 0 ]
   [ "$(mach_state deb-2)" = running ]
-  run cli_call run deb --name web1 --no-start
+  run cli_run run deb --name web1 --no-start
   [ "$status" -eq 0 ]
   mach_exists web1
-  run cli_call run deb --name web1
+  run cli_run run deb --name web1
   [ "$status" -eq 73 ]
   [[ "$output" == *"web1 already exists"* ]]
   machine "$PMM_MACHINES_HOME/mine" "image: deb"
   load_machines
-  run cli_call run deb --name mine
+  run cli_run run deb --name mine
   [ "$status" -eq 73 ]
   [[ "$output" == *"mine is defined (local/mine): pmm up mine"* ]]
-  run cli_call up --image deb
+  run cli_run up --image deb
   [ "$status" -eq 64 ]
   [[ "$output" == *"unknown option '--image'"* ]]
-  run cli_call create web9 --image deb
+  run cli_run create web9 --image deb
   [ "$status" -ne 0 ]
-  run cli_call run
+  run cli_run run
   [ "$status" -eq 64 ]
-  run cli_call run deb --name Web2
+  run cli_run run deb --name Web2
   [ "$status" -ne 0 ]
-  run cli_call run deb --rm --no-start
+  run cli_run run deb --rm --no-start
   [ "$status" -eq 64 ]
-  run cli_call run nope --name web3
+  run cli_run run nope --name web3
   [ "$status" -ne 0 ]
   [[ "$output" == *"image 'nope' not found"* ]]
   not mach_exists web3
   [ ! -e "$PMM_STATE_HOME/draft" ]
   # settings that do not validate, and a making that dies part way: no draft is left either
-  run cli_call run deb --name web3 --memory bogus
+  run cli_run run deb --name web3 --memory bogus
   [ "$status" -ne 0 ]
   [ ! -e "$PMM_STATE_HOME/draft" ]
   image_ensure_built() { die "the build failed"; }
-  run cli_call run deb --name web3
+  run cli_run run deb --name web3
   [ "$status" -ne 0 ]
   [[ "$output" == *"the build failed"* ]]
   not mach_exists web3
@@ -96,99 +96,99 @@ teardown() {
 @test "run: the settings live with the disk: down, then up, starts it with them; remove leaves no trace" {
   mkdir -p "$T/x"
   before=$(find "$PMM_CONFIG_HOME" | sort)
-  run cli_call run --cpus 4 --volume "$T/x:/x" deb
+  run cli_run run --cpus 4 --volume "$T/x:/x" deb
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"deb is up: pmm shell deb"* ]]
   [ "$(find "$PMM_CONFIG_HOME" | sort)" = "$before" ]
-  cli_call down deb >/dev/null
+  cli_run down deb >/dev/null
   [ "$(mach_state deb)" = stopped ]
   : > "$PMM_CALLS"
-  run cli_call up deb
+  run cli_run up deb
   [ "$status" -eq 0 ]
   rx="$T/x"
   grep -q -- "-smp 4 .*file=$PMM_DATA_HOME/machines/deb/disk.qcow2.*path=$rx,security_model=none" "$PMM_CALLS"
   # show prints them, and --json has them as keys
-  run cli_call show deb
+  run cli_run show deb
   echo "$output"
   [ "${lines[0]}" = "Name: deb" ]
   [[ "$output" == *$'\nResource: none: it was run from an image'* ]]
   [[ "$output" == *$'\nCpus: 4\n'* ]]
   [[ "$output" == *$'\nVolumes:\n  - '"$rx:/x"* ]]
-  ANFS_JSON=true run cli_call show deb
+  ANFS_JSON=true run cli_run show deb
   [ "$(yq -p json -r '.image + " " + .cpus + " " + .volumes[0] + " " + .status' <<< "$output")" = "local/deb 4 $rx:/x running" ]
   # reset keeps them: they are nowhere else
-  cli_call reset -y deb >/dev/null
+  cli_run reset -y deb >/dev/null
   [ "$(state_get deb .settings.cpus)" = 4 ]
-  run cli_call remove -y deb
+  run cli_run remove -y deb
   [ "$status" -eq 0 ]
   [ "$output" = "Removed deb" ]
   [ ! -e "$PMM_DATA_HOME/machines/deb" ] && [ ! -e "$PMM_STATE_HOME/run/deb" ]
   [ ! -e "$PMM_STATE_HOME/draft" ]
   [ "$(find "$PMM_CONFIG_HOME" | sort)" = "$before" ]
   [ -z "$(held deb)" ]
-  ANFS_JSON=true run cli_call list
+  ANFS_JSON=true run cli_run list
   [ "$(yq -p json -r 'length' <<< "$output")" = 0 ]
 }
 
 @test "run --size: a named size, kept as size: in the record; a record from before 0.7 says profile:, still read" {
   printf 'small: {cpus: 1, memory: 1G}\n' > "$PMM_MACHINES_HOME/sizes.yml"
-  run cli_call run --no-start --size small deb
+  run cli_run run --no-start --size small deb
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$(state_get deb .settings.size)" = small ]
   [ "$(mach_setting -/deb cpus)" = 1 ]
-  run cli_call show deb
+  run cli_run show deb
   [[ "$output" == *$'\nSize: small\n'* ]]
   # pmm wrote profile: before 0.7: the record is pmm's, so it is read, and up validates it
   yq -i '.settings.profile = .settings.size | del(.settings.size)' "$(state_file deb)"
   [ "$(mach_setting -/deb memory)" = 1G ]
-  run cli_call up deb
+  run cli_run up deb
   echo "$output"
   [ "$status" -eq 0 ]
   grep -q -- "-smp 1 -m 1024 " "$PMM_CALLS"
-  run cli_call run --profile small --name x deb
+  run cli_run run --profile small --name x deb
   [ "$status" -eq 64 ]
 }
 
 @test "run --rm: the machine goes when it is shut down" {
-  run cli_call run --rm deb
+  run cli_run run --rm deb
   [ "$status" -eq 0 ]
   [ "$(state_get deb .rm)" = true ]
-  run cli_call down deb
+  run cli_run down deb
   echo "$output"
   [[ "$output" == *"Stopping deb"*"Removed deb"* ]]
   not mach_exists deb
   [ ! -e "$PMM_DATA_HOME/machines/deb" ]
   # one run without it stays
-  cli_call run deb >/dev/null
-  cli_call down deb >/dev/null
+  cli_run run deb >/dev/null
+  cli_run down deb >/dev/null
   mach_exists deb
 }
 
 @test "logs: the serial console of the last up, kept after down; -n, --provision; gone with the machine" {
-  run cli_call logs deb
+  run cli_run logs deb
   [ "$status" -ne 0 ]
-  cli_call run deb >/dev/null
+  cli_run run deb >/dev/null
   log="$PMM_STATE_HOME/logs/machine-deb/serial.log"
   # the console is a socket beside the QMP one, its output still in the log (anfs-3oay)
   grep -q -- "-chardev socket,id=ser0,path=$PMM_SOCK_DIR/deb.serial,server=on,wait=off,logfile=$log -serial chardev:ser0" "$PMM_CALLS"
   printf 'boot\nkernel\nlogin:\n' > "$log"
-  cli_call down deb >/dev/null
-  run cli_call logs deb
+  cli_run down deb >/dev/null
+  run cli_run logs deb
   [ "$status" -eq 0 ]
   [ "$output" = $'boot\nkernel\nlogin:' ]
-  run cli_call logs -n 1 deb
+  run cli_run logs -n 1 deb
   [ "$output" = "login:" ]
-  run cli_call logs --provision deb
+  run cli_run logs --provision deb
   [ "$status" -eq 1 ]
   [[ "$output" == *"deb has no provision log yet"* ]]
-  cli_call remove -y deb >/dev/null
+  cli_run remove -y deb >/dev/null
   [ ! -e "$PMM_STATE_HOME/logs/machine-deb" ]
 }
 
 @test "run --disk grows the overlay" {
-  cli_call run deb --name big --no-start --disk 40G >/dev/null
+  cli_run run deb --name big --no-start --disk 40G >/dev/null
   grep -q "qemu-img resize -q $PMM_DATA_HOME/machines/big/disk.qcow2 40G" "$PMM_CALLS"
 }
 
@@ -197,7 +197,7 @@ teardown() {
   machine "$PMM_MACHINES_HOME/a" "$(printf 'image: deb\nsize: small\nports: ["8080:80"]')"
   machine "$PMM_MACHINES_HOME/b" "$(printf 'image: deb\ncpus: 4\nmemory: 4G\nuser: admin')"
   load_machines
-  run cli_call up a b
+  run cli_run up a b
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"a is up: pmm shell a"* ]]
@@ -205,44 +205,44 @@ teardown() {
   grep -q -- "-smp 1 -m 1024 .*file=$PMM_DATA_HOME/machines/a/disk.qcow2.*hostfwd=tcp:127.0.0.1:$PMM_SSH_PORT_BASE-:22,hostfwd=tcp:127.0.0.1:8080-:80" "$PMM_CALLS"
   grep -q -- "-smp 4 -m 4096 .*file=$PMM_DATA_HOME/machines/b/disk.qcow2.*hostfwd=tcp:127.0.0.1:$((PMM_SSH_PORT_BASE + 1))-:22" "$PMM_CALLS"
   [ "$(held deb)" = "a b" ]
-  ANFS_JSON=true run cli_call ps
+  ANFS_JSON=true run cli_run ps
   [ "$(yq -p json -r '.[] | .name + " " + .ssh' <<< "$output" | paste -sd, -)" = "a 127.0.0.1:$PMM_SSH_PORT_BASE,b 127.0.0.1:$((PMM_SSH_PORT_BASE + 1))" ]
-  ANFS_JSON=true run cli_call list
+  ANFS_JSON=true run cli_run list
   [ "$(yq -p json -r '.[] | select(.machine == "local/a") | .status + " " + .address' <<< "$output")" = "running 127.0.0.1:$PMM_SSH_PORT_BASE" ]
-  run cli_call up a
+  run cli_run up a
   [[ "$output" == *"a is running (127.0.0.1:$PMM_SSH_PORT_BASE"* ]]
-  run cli_call down a b
+  run cli_run down a b
   [[ "$output" == *"Stopping a"*"Stopping b"* ]]
   [ "$(mach_state a)" = stopped ]
   [ ! -d "$PMM_STATE_HOME/run/a" ]
 }
 
 @test "up: a machine is named; none is 64" {
-  run cli_call up
+  run cli_run up
   [ "$status" -eq 64 ]
-  run cli_call up nope
+  run cli_run up nope
   [ "$status" -ne 0 ]
   [[ "$output" == *"machine 'nope' not found"* ]]
 }
 
 @test "shell and exec: the command goes to the machine's port as its user, or as -u; exec's argv as given, shell's a line" {
-  cli_call run deb >/dev/null
+  cli_run run deb >/dev/null
   : > "$PMM_CALLS"
-  cli_call exec deb -- uname -a
+  cli_run exec deb -- uname -a
   grep -qx "ssh 'uname' '-a'" "$PMM_CALLS"
   # each word one argument: quoted for the guest's shell, a quote in one too, an empty one kept
   : > "$PMM_CALLS"
-  cli_call exec deb -- printf '%s\n' 'a b' '$HOME' "it's" ''
+  cli_run exec deb -- printf '%s\n' 'a b' '$HOME' "it's" ''
   grep -qxF "ssh 'printf' '%s\n' 'a b' '\$HOME' 'it'\\''s' ''" "$PMM_CALLS"
   : > "$PMM_CALLS"
-  cli_call shell deb -- 'cd /tmp && ls' -l   # shell with a command: a line the guest's shell parses
+  cli_run shell deb -- 'cd /tmp && ls' -l   # shell with a command: a line the guest's shell parses
   grep -qx "ssh cd /tmp && ls -l" "$PMM_CALLS"
-  run cli_call exec deb
+  run cli_run exec deb
   [ "$status" -eq 64 ]
-  run cli_call exec deb --
+  run cli_run exec deb --
   [ "$status" -eq 64 ]
-  cli_call down deb >/dev/null
-  run cli_call exec deb -- true
+  cli_run down deb >/dev/null
+  run cli_run exec deb -- true
   [ "$status" -ne 0 ]
   [[ "$output" == *"deb is not running"*"next: pmm up deb"* ]]
 }
@@ -255,16 +255,16 @@ teardown() {
 }
 
 @test "a machine stays on the build it was created from; show says there is a newer one; reset moves it" {
-  cli_call run deb --name web1 --no-start >/dev/null
+  cli_run run deb --name web1 --no-start >/dev/null
   fake_build deb dddddddddddddddd
   : > "$BASE"     # the superseded disk is still there (image prune keeps what a machine is on)
-  run cli_call show web1
+  run cli_run show web1
   echo "$output"
   [[ "$output" == *$'\nBuild: '"$KEY (arm64, qemu); local/deb has a newer build (pmm reset web1)"* ]]
-  ANFS_JSON=true run cli_call show web1
+  ANFS_JSON=true run cli_run show web1
   [ "$(yq -p json -r '.build + " " + .arch + " " + .backend + " " + (.newer_build | tostring)' <<< "$output")" = "$KEY arm64 qemu true" ]
   [ "$(state_get web1 .key)" = "$KEY" ]
-  run cli_call reset -y web1
+  run cli_run reset -y web1
   [ "$status" -eq 0 ]
   [ "$(state_get web1 .key)" = dddddddddddddddd ]
   [ "$(held deb)" = web1 ]
@@ -272,27 +272,27 @@ teardown() {
 }
 
 @test "snapshot and reset: a layer that holds the build too; reset to it is a new overlay on it and the record back" {
-  cli_call run deb --name web1 --no-start >/dev/null
+  cli_run run deb --name web1 --no-start >/dev/null
   echo one > "$PMM_DATA_HOME/machines/web1/disk.qcow2"
-  run cli_call "snapshot create" web1 s1
+  run cli_run "snapshot create" web1 s1
   [ "$status" -eq 0 ]
   [ "$(cat "$PMM_DATA_HOME/snapshots/web1/s1/disk.qcow2")" = one ]
   [ "$(held deb)" = "web1 web1@s1" ]
   # a snapshot of that name is replaced only when asked, or with -y
   echo other > "$PMM_DATA_HOME/machines/web1/disk.qcow2"
-  run cli_call "snapshot create" web1 s1 </dev/null
+  run cli_run "snapshot create" web1 s1 </dev/null
   [ "$status" -eq 77 ]
   [ "$(cat "$PMM_DATA_HOME/snapshots/web1/s1/disk.qcow2")" = one ]
   echo one > "$PMM_DATA_HOME/machines/web1/disk.qcow2"
-  run cli_call "snapshot create" -y web1 s1
+  run cli_run "snapshot create" -y web1 s1
   [ "$status" -eq 0 ]
-  ANFS_JSON=true run cli_call "snapshot list" web1
+  ANFS_JSON=true run cli_run "snapshot list" web1
   [ "$(yq -p json -r '.[] | .name + " " + .build' <<< "$output")" = "s1 $KEY" ]
   echo two > "$PMM_DATA_HOME/machines/web1/disk.qcow2"
-  run cli_call reset -y web1 nope
+  run cli_run reset -y web1 nope
   [ "$status" -ne 0 ]
   : > "$PMM_CALLS"
-  run cli_call reset -y web1 s1
+  run cli_run reset -y web1 s1
   [ "$status" -eq 0 ]
   # nothing copied: a new disk over s1's layer, which holds what the disk had
   layer=$(readlink -f "$PMM_DATA_HOME/snapshots/web1/s1/disk.qcow2")
@@ -300,18 +300,18 @@ teardown() {
   grep -qx "qemu-img create -q -f qcow2 -b $PMM_DATA_HOME/snapshots/web1/.layers/s1-[^ ]*\.qcow2 -F qcow2 $PMM_DATA_HOME/machines/web1/disk.qcow2" "$PMM_CALLS"
   [ ! -s "$PMM_DATA_HOME/machines/web1/disk.qcow2" ]
   [ "$(state_get web1 .key)" = "$KEY" ]
-  run cli_call reset web1 s1 </dev/null
+  run cli_run reset web1 s1 </dev/null
   [ "$status" -ne 0 ]     # asks, and there is no terminal
-  run cli_call snapshot web1 s2
+  run cli_run snapshot web1 s2
   [ "$status" -ne 0 ]     # a group: the old `snapshot <machine> [name]` is no command
 }
 
 @test "snapshot: with no name it is named for the time; remove deletes one, and what it held" {
-  cli_call run deb --name web1 --no-start >/dev/null
-  run cli_call "snapshot create" web1
+  cli_run run deb --name web1 --no-start >/dev/null
+  run cli_run "snapshot create" web1
   [ "$status" -eq 0 ]
   [[ "$(mach_snapshots web1)" =~ ^[0-9]{8}-[0-9]{6}$ ]]
-  cli_call "snapshot create" web1 s1 >/dev/null
+  cli_run "snapshot create" web1 s1 >/dev/null
   # tab completes the snapshots of the machine on the line
   run "$PMM" __complete snapshot remove web1 ""
   [[ "$(sort <<< "$output" | tail -n 1)" == s1 ]] && [ "${#lines[@]}" -eq 2 ]
@@ -319,20 +319,20 @@ teardown() {
   [ "${#lines[@]}" -eq 2 ]
   run "$PMM" __complete reset other ""
   [ -z "$output" ]
-  run cli_call "snapshot remove" web1 s1 </dev/null
+  run cli_run "snapshot remove" web1 s1 </dev/null
   [ "$status" -ne 0 ]     # asks
-  run cli_call "snapshot remove" -y web1 nope
+  run cli_run "snapshot remove" -y web1 nope
   [ "$status" -ne 0 ]
-  run cli_call "snapshot remove" -y web1 s1
+  run cli_run "snapshot remove" -y web1 s1
   [ "$status" -eq 0 ]
   [ ! -e "$PMM_DATA_HOME/snapshots/web1/s1" ]
   [[ "$(held deb)" != *"web1@s1"* ]]
-  cli_call "snapshot remove" -y web1 "$(mach_snapshots web1)" >/dev/null
+  cli_run "snapshot remove" -y web1 "$(mach_snapshots web1)" >/dev/null
   [ "$(held deb)" = web1 ]
   # the disk still stands on the layers the snapshots froze: kept until a reset onto the build
   [ -z "$(mach_snapshots web1)" ]
   [ "$(ls "$PMM_DATA_HOME/snapshots/web1/.layers" | grep -c 'qcow2$')" = 2 ]
-  cli_call reset -y web1 >/dev/null
+  cli_run reset -y web1 >/dev/null
   [ ! -e "$PMM_DATA_HOME/snapshots/web1" ]
 }
 
@@ -341,11 +341,11 @@ teardown() {
   machine "$T/srcs/acme/machines/db" "image: deb"
   machine "$PMM_MACHINES_HOME/mine" "image: deb"
   load_machines
-  cli_call run deb --name web1 --no-start >/dev/null
-  PMM_INSTALL=create cli_call install db mine >/dev/null
-  cli_call "snapshot create" web1 s1 >/dev/null
+  cli_run run deb --name web1 --no-start >/dev/null
+  PMM_INSTALL=create cli_run install db mine >/dev/null
+  cli_run "snapshot create" web1 s1 >/dev/null
   [ "$(held deb)" = "acme-db mine web1 web1@s1" ]
-  run cli_call remove -y web1 db mine
+  run cli_run remove -y web1 db mine
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Removed web1"* ]]
@@ -355,22 +355,22 @@ teardown() {
   [ ! -d "$PMM_DATA_HOME/machines/web1" ] && [ ! -d "$PMM_DATA_HOME/snapshots/web1" ]
   [ -f "$T/srcs/acme/machines/db/machine.yml" ]
   [ -f "$PMM_MACHINES_HOME/mine/machine.yml" ]     # a person's own resource is theirs to delete
-  run cli_call remove -y web1
+  run cli_run remove -y web1
   [ "$status" -ne 0 ]
 }
 
 @test "implode: every machine stopped and removed, the builds too, nothing of pmm's left" {
-  cli_call run deb >/dev/null
-  cli_call implode -y >/dev/null
+  cli_run run deb >/dev/null
+  cli_run implode -y >/dev/null
   [ ! -e "$PMM_DATA_HOME" ] && [ ! -e "$PMM_STATE_HOME" ] && [ ! -e "$PMM_CONFIG_HOME" ]
 }
 
 @test "up on Linux without /dev/kvm: says once why the machine is emulated" {
   PMM_HOST_OS=linux PMM_KVM_DEV="$T/no-kvm"
-  run cli_call run deb --no-start
+  run cli_run run deb --no-start
   [ "$status" -eq 0 ]
   [ "$(grep -c 'emulated (tcg)' <<< "$output")" = 1 ]
-  run cli_call up deb
+  run cli_run up deb
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$(grep -c 'emulated (tcg)' <<< "$output")" = 1 ]

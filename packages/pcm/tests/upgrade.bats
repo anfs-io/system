@@ -117,10 +117,10 @@ podman() {
 # --- requires: in validate ----------------------------------------------------------------------
 
 @test "validate: requires: is a known key; a range that does not parse and an unknown service are errors" {
-  run --separate-stderr cli_call validate app </dev/null
+  run --separate-stderr cli_run validate app </dev/null
   [ "$status" -eq 0 ]
   printf 'version: 0.1.0\nrequires: {db: "17 to 18", nosuch: "1-"}\n' > "$T/src/a/containers/app/container.yml"
-  run --separate-stderr cli_call validate app </dev/null
+  run --separate-stderr cli_run validate app </dev/null
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"requires: db: '17 to 18' is not a range"* ]]
   [[ "$stderr" == *"requires: nosuch: no such service"* ]]
@@ -129,7 +129,7 @@ podman() {
 @test "validate: requires: a service that is not in x-pcm.depends_on is a warning" {
   define "$T/src/a/containers" lone
   printf 'version: 0.1.0\nrequires: {db: "17-18"}\n' > "$T/src/a/containers/lone/container.yml"
-  run --separate-stderr cli_call validate lone </dev/null
+  run --separate-stderr cli_run validate lone </dev/null
   [ "$status" -eq 0 ]
   [[ "$stderr" == *"requires: db is not in x-pcm.depends_on"* ]]
 }
@@ -137,7 +137,7 @@ podman() {
 # --- outdated -----------------------------------------------------------------------------------
 
 @test "outdated: a newer major a dependent's range excludes is blocked, naming it; the newest allowed is the target" {
-  ANFS_JSON=true run --separate-stderr cli_call outdated db </dev/null
+  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
   [ "$status" -eq 0 ]
   [ "$(jq -r '.[0] | [.service, .status, .pinned, .target, .next, .latest, .source, .variable, .image] | join(" ")' <<< "$output")" == \
     "a/db blocked 18-alpine  19-alpine 18-alpine 18-alpine DB_TAG docker.io/library/postgres" ]
@@ -150,19 +150,19 @@ podman() {
 
 @test "outdated: no range against it, the newer major is the target; a pin at a minor's precision sees minors" {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
-  ANFS_JSON=true run --separate-stderr cli_call outdated db </dev/null
+  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
   [ "$(jq -r '.[0] | [.status, .target] | join(" ")' <<< "$output")" == "major 19-alpine" ]
   mkdir -p "$PCM_CONTAINERS_HOME/db"
   echo "DB_TAG=18.4-alpine" > "$PCM_CONTAINERS_HOME/db/local.env"
   printf 'version: 0.1.0\nrequires: {db: "17-18"}\n' > "$T/src/a/containers/app/container.yml"
-  ANFS_JSON=true run --separate-stderr cli_call outdated db </dev/null
+  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
   [ "$(jq -r '.[0] | [.status, .pinned, .target, .latest, .next] | join(" ")' <<< "$output")" == \
     "blocked 18.4-alpine 18.7-alpine 18.7-alpine 19.0-alpine" ]
 }
 
 @test "outdated: the source's pin behind this host's or the target is said, for every host" {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
-  run --separate-stderr cli_call outdated db </dev/null
+  run --separate-stderr cli_run outdated db </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"db"*"major"*"18-alpine"*"19-alpine"* ]]
   [[ "$stderr" == *"the source pins DB_TAG=18-alpine"*"19-alpine"* ]]
@@ -170,15 +170,15 @@ podman() {
 
 @test "outdated: a registry that cannot be asked is unknown; current when nothing is newer" {
   rm -f "$TAGS_FILE"
-  ANFS_JSON=true run --separate-stderr cli_call outdated db </dev/null
+  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
   [ "$(jq -r '.[0].status' <<< "$output")" == unknown ]
   tags 17-alpine 18-alpine
-  ANFS_JSON=true run --separate-stderr cli_call outdated db </dev/null
+  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
   [ "$(jq -r '.[0].status' <<< "$output")" == current ]
 }
 
 @test "outdated: every service with a tag variable; one without is not a row" {
-  ANFS_JSON=true run --separate-stderr cli_call outdated </dev/null
+  ANFS_JSON=true run --separate-stderr cli_run outdated </dev/null
   [ "$status" -eq 0 ]
   [ "$(jq -r '[.[].service] | join(" ")' <<< "$output")" == "a/db" ]
 }
@@ -189,7 +189,7 @@ podman() {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
   hook upgrade 'exit 0'
   hook upgrade_check 'echo "dump the 18 cluster"; echo "restore into 19"'
-  run --separate-stderr cli_call upgrade -n db </dev/null
+  run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"major"*"19-alpine"* ]]
   [[ "$output" == *"dump the 18 cluster"* && "$output" == *"restore into 19"* ]]
@@ -198,14 +198,14 @@ podman() {
   [ ! -s "$COMPOSE_LOG" ]
   grep -q '^upgrade_check|18-alpine 19-alpine|' "$HOOK_LOG"
   not grep -q '^upgrade|' "$HOOK_LOG"
-  ANFS_JSON=true run --separate-stderr cli_call upgrade -n db </dev/null
+  ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$(jq -r '.services[0].target' <<< "$output")" == 19-alpine ]
   [ "$(jq -c '.steps' <<< "$output")" == '["dump the 18 cluster","restore into 19"]' ]
 }
 
 @test "upgrade: a target a dependent's range excludes is refused, naming it; nothing changed" {
   hook upgrade 'exit 0'
-  run --separate-stderr cli_call upgrade -y --to 19-alpine db </dev/null
+  run --separate-stderr cli_run upgrade -y --to 19-alpine db </dev/null
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"a/app requires db 17-18"* ]]
   [ ! -e "$PCM_CONTAINERS_HOME/db/local.env" ]
@@ -215,14 +215,14 @@ podman() {
 
 @test "upgrade: with every newer major blocked and nothing else newer, it says so and exits 1" {
   tags 18-alpine 19-alpine
-  run --separate-stderr cli_call upgrade -y db </dev/null
+  run --separate-stderr cli_run upgrade -y db </dev/null
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"19-alpine"*"a/app requires db 17-18"* ]]
 }
 
 @test "upgrade: a new major without an upgrade hook is refused" {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
-  run --separate-stderr cli_call upgrade -y db </dev/null
+  run --separate-stderr cli_run upgrade -y db </dev/null
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"no upgrade hook"* ]]
   [ ! -s "$COMPOSE_LOG" ]
@@ -231,7 +231,7 @@ podman() {
 @test "upgrade: refused while a dependent runs" {
   echo "DB_TAG=18.4-alpine" > "$T/pin"; mkdir -p "$PCM_CONTAINERS_HOME/db"; mv "$T/pin" "$PCM_CONTAINERS_HOME/db/local.env"
   touch "$APP_RUNNING"
-  run --separate-stderr cli_call upgrade -y db </dev/null
+  run --separate-stderr cli_run upgrade -y db </dev/null
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"app"*"pcm down"* ]]
   [ "$(cat "$PCM_CONTAINERS_HOME/db/local.env")" == "DB_TAG=18.4-alpine" ]
@@ -239,14 +239,14 @@ podman() {
 
 @test "upgrade: without -y and no terminal, it asks for -y (exit 77)" {
   echo "DB_TAG=18.4-alpine" > "$T/pin"; mkdir -p "$PCM_CONTAINERS_HOME/db"; mv "$T/pin" "$PCM_CONTAINERS_HOME/db/local.env"
-  run --separate-stderr cli_call upgrade db </dev/null
+  run --separate-stderr cli_run upgrade db </dev/null
   [ "$status" -eq 77 ]
   [ ! -s "$COMPOSE_LOG" ]
 }
 
 @test "upgrade: nothing newer is nothing to do" {
   tags 17-alpine 18-alpine
-  run --separate-stderr cli_call upgrade -y db </dev/null
+  run --separate-stderr cli_run upgrade -y db </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"Nothing to upgrade"* ]]
   [ ! -s "$COMPOSE_LOG" ]
@@ -258,7 +258,7 @@ podman() {
   mkdir -p "$PCM_CONTAINERS_HOME/db"
   printf 'OTHER=1\nDB_TAG=18.4-alpine\n' > "$PCM_CONTAINERS_HOME/db/local.env"
   touch "$RUNNING_FILE"
-  run --separate-stderr cli_call upgrade -y db </dev/null
+  run --separate-stderr cli_run upgrade -y db </dev/null
   [ "$status" -eq 0 ]
   [ "$(cat "$PCM_CONTAINERS_HOME/db/local.env")" == $'OTHER=1\nDB_TAG=18.7-alpine' ]
   grep -q '^pull docker.io/library/postgres:18.7-alpine' "$PODMAN_LOG"
@@ -276,7 +276,7 @@ podman() {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
   hook upgrade 'echo new > "$PCM_UPGRADE_DATA/data.txt"'
   [ ! -f "$RUNNING_FILE" ]
-  run --separate-stderr cli_call upgrade -y db </dev/null
+  run --separate-stderr cli_run upgrade -y db </dev/null
   [ "$status" -eq 0 ]
   [ "$(cat "$HOOK_LOG")" == "upgrade|18-alpine 19-alpine|19-alpine|db|$PCM_VOLUMES_HOME/db||docker.io/library/postgres:18-alpine|docker.io/library/postgres:19-alpine|backup" ]
   [ "$(cat "$PCM_CONTAINERS_HOME/db/local.env")" == "DB_TAG=19-alpine" ]
@@ -288,7 +288,7 @@ podman() {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
   hook upgrade 'echo broken > "$PCM_UPGRADE_DATA/data.txt"; echo "it went wrong" >&2; exit 3'
   touch "$RUNNING_FILE"
-  run --separate-stderr cli_call upgrade -y db </dev/null
+  run --separate-stderr cli_run upgrade -y db </dev/null
   [ "$status" -eq 1 ]
   [ "$(cat "$PCM_VOLUMES_HOME/db/data.txt")" == old ]
   [ ! -e "$PCM_CONTAINERS_HOME/db/local.env" ]
@@ -307,7 +307,7 @@ podman() {
   mkdir -p "$PCM_CONTAINERS_HOME/db"
   printf 'DB_TAG=18-alpine\nOTHER=1\n' > "$PCM_CONTAINERS_HOME/db/local.env"
   hook upgrade 'exit 1'
-  run --separate-stderr cli_call upgrade -y db </dev/null
+  run --separate-stderr cli_run upgrade -y db </dev/null
   [ "$status" -eq 1 ]
   [ "$(cat "$PCM_CONTAINERS_HOME/db/local.env")" == $'DB_TAG=18-alpine\nOTHER=1' ]
 }
@@ -315,7 +315,7 @@ podman() {
 @test "upgrade --from DIR --from-tag: the hook gets the dir and the old tag; the target is the pin" {
   hook upgrade 'exit 0'
   mkdir -p "$T/old17"
-  run --separate-stderr cli_call upgrade -y --from "$T/old17" --from-tag 17-alpine db </dev/null
+  run --separate-stderr cli_run upgrade -y --from "$T/old17" --from-tag 17-alpine db </dev/null
   [ "$status" -eq 0 ]
   [ "$(cat "$HOOK_LOG")" == "upgrade|17-alpine 18-alpine|18-alpine|db|$PCM_VOLUMES_HOME/db|$(cd "$T/old17" && pwd -P)|docker.io/library/postgres:17-alpine|docker.io/library/postgres:18-alpine|backup" ]
   [ ! -e "$PCM_CONTAINERS_HOME/db/local.env" ]
@@ -323,10 +323,10 @@ podman() {
 }
 
 @test "upgrade --from: needs --from-tag and a directory" {
-  run --separate-stderr cli_call upgrade -y --from "$T/nosuch" --from-tag 17-alpine db </dev/null
+  run --separate-stderr cli_run upgrade -y --from "$T/nosuch" --from-tag 17-alpine db </dev/null
   [ "$status" -eq 64 ]
   mkdir -p "$T/old17"
-  run --separate-stderr cli_call upgrade -y --from "$T/old17" db </dev/null
+  run --separate-stderr cli_run upgrade -y --from "$T/old17" db </dev/null
   [ "$status" -eq 64 ]
 }
 
@@ -334,7 +334,7 @@ podman() {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
   hook upgrade 'exit 0'
   hook upgrade_check 'echo "a 19 cluster is there already" >&2; exit 1'
-  run --separate-stderr cli_call upgrade -y db </dev/null
+  run --separate-stderr cli_run upgrade -y db </dev/null
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"a 19 cluster is there already"* ]]
   [ ! -s "$COMPOSE_LOG" ]

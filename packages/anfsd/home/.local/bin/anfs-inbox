@@ -89,7 +89,7 @@ rejected for stale, loop, its queue or rate, or still holds; a run whose verify:
 failed again, or that needs your decision). --all: the last 30 days, answered and
 dismissed too. On a terminal a count follows (3 waiting)" --alias ls \
   --opt "-a --all: The last 30 days" \
-  --table "ITEM:id STEP:step SPACE:space WHAT:what RUN:run AGE:age STATUS:status :full_id :kind :state" --read
+  --table "ITEM:id STEP:step SPACE:space WHAT:what RUN:run AGE:age STATUS:status :full_id :kind :state" --grant read
 cli_cmd show "One item: why it is yours, its run, its commits
 
 One item: the step and why it is yours, the trigger, the run and its summary,
@@ -99,7 +99,7 @@ runs, then what follows" \
   --detail-json records --detail "id:Name step terminal rule state space answered result asked_by trigger run \
 redispatched_by verdict summary policy{} policy.in_force policy.file policy.detail approve \
 repos[name] commits diffstat space_yml verify verify_log approve_runs by_hand[] then[] dismissed \
-redispatch dismiss diff files" --read
+redispatch dismiss diff files" --grant read
 cli_cmd approve "Give approvals: anfsd performs each step
 
 Give approvals: anfsd performs each with the commands show lists, then this

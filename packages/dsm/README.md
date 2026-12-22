@@ -167,7 +167,7 @@ store's items for people who don't work in chat. package.yml declares it (`meta:
 ui}}`), so installing dsm brings the pages (pcm mounts `ui/` into the ui at its next `pcm up ui`),
 and opens dsm to `anfs rpc` (`meta: {rpc: true}`): its reads (`list show search features units
 docs decisions questions "store list" "store show" "store spaces" "notice list" "notice show"` and
-the like, each a `cli_cmd --read`) under either grant, every other command under the write grant
+the like, each a `cli_cmd --grant read`) under either grant, every other command under the write grant
 only. The plugin reads and writes through the ui's Ruby SDK, by typed method
 (`plugin.read { it.dsm.list(repo:) }`; an action answers `anfs.dsm.state(id:, state:, repo:)`). Its routes are the Roda conventions' (the anfs space's `standards/roda-apps.md`): a unit and the
 documents are top-level resources of their own (the plugin's branches), ids, units and documents'

@@ -93,7 +93,7 @@ runs not ended and those that ended in the last day; a held run is held:rate or
 held:queue (anfs agents unhandled: the events no run took). SPENT is what the
 run cost in USD (~: estimated, its whole allowance; -: nothing recorded)" --alias ls \
   --opt "-a --all: Every run" \
-  --table "RUN:run STATUS:status RULE:rule ROLE:role SPACE:space HARNESS:harness JOB:job SPENT:spent AGE:age :id :state :reason :spent_usd" --read
+  --table "RUN:run STATUS:status RULE:rule ROLE:role SPACE:space HARNESS:harness JOB:job SPENT:spent AGE:age :id :state :reason :spent_usd" --grant read
 cli_cmd unhandled "The events a rule rejected for its queue or rate, never run
 
 The events a rule rejected for its queue or its rate and never ran: EVENT
@@ -102,9 +102,9 @@ SUBJECT RULE (space/rule) REASON AGE (anfs agents redispatch takes them)" \
 # show's text through lib/anfs/detail.sh; its --json is the run's records as written
 cli_cmd show "A run: its record, the event that started it, its command line, its job" --arg "run" \
   --detail-json records --detail "run:Name status rule as event job repos[] cwd submitted started ended spent pid \
-attempt held redispatch land landed[] events files approvals[] summary command event_record:Event_record" --read
+attempt held redispatch land landed[] events files approvals[] summary command event_record:Event_record" --grant read
 cli_cmd logs "A run's output as text (claude's stream rendered; --json: as written)" \
-  --opt "-f --follow: Keep printing" --arg "run" --read --result records --write-if follow
+  --opt "-f --follow: Keep printing" --arg "run" --grant read --result records --grant-write-if follow
 cli_cmd stop "Stop a run
 
 Stop a run: the cancel marker, SIGTERM to its process group (a run that is a
@@ -118,7 +118,7 @@ The dispatch rules of the installed spaces: RULE STATUS SPACE ON AS HARNESS TOOL
 anfs work, or its harness cannot be held to a tool set; off: the space's
 dispatcher is none; the reason, overflow and hold in --json). TOOLS is what a run
 may use: the rule's or its role's tools:, or the read-only default" \
-  --table "RULE:rule STATUS:status SPACE:space ON:on AS:as HARNESS:harness TOOLS:tools :reason :job :space_id :tools_from" --read
+  --table "RULE:rule STATUS:status SPACE:space ON:on AS:as HARNESS:harness TOOLS:tools :reason :job :space_id :tools_from" --grant read
 cli_cmd redispatch "A run for an event after all, found by its id in the log
 
 A run for an event after all: the event found by its id in the log,
@@ -138,14 +138,14 @@ flag is ~/.local/state/anfsd/paused; anfsd's breaker writes it too, after
 ANFSD_BREAKER runs failing in a row" \
   --opt "--reason TEXT: Why (said by anfs bus status and anfsd's log)"
 cli_cmd resume "Start runs again after a pause (or the breaker)"
-cli_cmd status "Whether dispatch is paused, and why" --detail "status paused?:- since by reason" --read
+cli_cmd status "Whether dispatch is paused, and why" --detail "status paused?:- since by reason" --grant read
 cli_cmd match "What each rule would do with an event, writing nothing
 
 What each rule would do with an event, starting and writing nothing: an event
 line (--event FILE, - for stdin) or one built from --type, --subject, --data K=V
 (again for more) and --space; the space.yml files to read instead of the installed
 spaces' may follow" \
-  --passthrough --arg "[args...]" --read --result records
+  --passthrough --arg "[args...]" --grant read --result records
 cli_standard
 
 complete_run() {

@@ -111,7 +111,7 @@ STUB
   config=false force=false reinstall=false skip_deps=false yes=true dry_run=false
   PPM_CLAIM=manual
   declare -gA CLI_OPT=()
-  # the list as bin/ppm declares it, run as typed (cli_call)
+  # the list as bin/ppm declares it, run as typed (cli_run)
   cli_group software "Software"
   cli_cmd "software list" "Software" --alias ls --opt "--greedy: Greedy" \
     --table "SOFTWARE:software STATUS:status KIND:kind VERSION:version LATEST:latest PACKAGES:packages[] :by_ppm"
@@ -145,7 +145,7 @@ pkg() {
   printf 'version: %s\n%s\n' "$3" "${4:-}" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/package.yml"
 }
 file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3")"; printf '%s\n' "$4" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
-sw() { cli_call "software list" "$@"; }
+sw() { cli_run "software list" "$@"; }
 
 # brew outdated's answer: "kind name from to [pinned]"...
 brew_outdated() {

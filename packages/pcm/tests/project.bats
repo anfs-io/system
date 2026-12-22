@@ -121,7 +121,7 @@ services: {x: {image: a}}" compose.yaml
   project "$P"
   cd "$P/src"
   load_sources
-  run cli_call up </dev/null
+  run cli_run up </dev/null
   echo "$output"
   [ "$status" -eq 0 ]
   local f
@@ -129,15 +129,15 @@ services: {x: {image: a}}" compose.yaml
   [ "$(tail -n1 "$COMPOSE_LOG")" = "-p myapp -f $f -f $PCM_CACHE_HOME/projects/myapp.override.yml up -d" ]
   [ "$(yq '.services.web.labels["io.pcm.id"]' "$PCM_CACHE_HOME/projects/myapp.override.yml")" = @/myapp ]
   [ "$(yq '.services.cache.labels["io.pcm.name"]' "$PCM_CACHE_HOME/projects/myapp.override.yml")" = myapp ]
-  run cli_call up web myapp/cache </dev/null
+  run cli_run up web myapp/cache </dev/null
   [ "$status" -eq 0 ]
   [[ "$(tail -n1 "$COMPOSE_LOG")" == *" up -d web cache" ]]
-  run cli_call down </dev/null
+  run cli_run down </dev/null
   [ "$status" -eq 0 ]
   # outside a project, a service is needed
   cd "$T"
   load_sources
-  run cli_call up </dev/null
+  run cli_run up </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"up needs a <service>; or run it where a compose.yml is"* ]]
 }
@@ -150,13 +150,13 @@ services: {x: {image: a}}" compose.yaml
     build: {context: ., dockerfile: Tests.Containerfile}'
   cd "$P/src"
   load_sources
-  run cli_call build </dev/null
+  run cli_run build </dev/null
   [ "$status" -eq 0 ]
   local f
   f=$(cd -P "$P" && pwd)/compose.yml
   [ "$(tail -n1 "$COMPOSE_LOG")" = "-p myapp -f $f -f $PCM_CACHE_HOME/projects/myapp.override.yml build" ]
   [[ "$output" =~ @/myapp\ +built ]]
-  run cli_call build myapp/tests </dev/null
+  run cli_run build myapp/tests </dev/null
   [ "$status" -eq 0 ]
   [[ "$(tail -n1 "$COMPOSE_LOG")" == *" build tests" ]]
 }
@@ -170,7 +170,7 @@ volumes:
   data: {}'
   cd "$P"
   load_sources
-  run cli_call validate </dev/null
+  run cli_run validate </dev/null
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"pcm: valid: @/myapp"* ]]
@@ -179,7 +179,7 @@ volumes:
   web:
     image: docker.io/library/nginx:alpine
     volumes: ["/data"]'
-  run cli_call validate </dev/null
+  run cli_run validate </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"anonymous volume; name it (a top-level volumes: entry, made as <project>_<name>)"* ]]
 }
@@ -196,7 +196,7 @@ volumes:
       E: ${A:-${B}/y}'
   cd "$P"
   load_sources
-  run cli_call validate </dev/null
+  run cli_run validate </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"compose.yml line 7: '- \${DATA:-\${HOME}/x}:/data' has a variable in another's default, which podman-compose cannot read"* ]]
   [[ "$output" == *"compose.yml line 9: 'E: \${A:-\${B}/y}'"* ]]
@@ -228,22 +228,22 @@ x-pcm:
   load_sources
   PS_JSON='[{"Id":"1","Names":["myapp-web-1"],"State":"running","Status":"Up","Image":"nginx","Labels":{"io.pcm.id":"@/myapp","io.pcm.name":"myapp","io.pcm.source":"@","com.docker.compose.service":"web"}},
     {"Id":"2","Names":["postgres-db-1"],"State":"running","Status":"Up","Image":"pg","Labels":{"io.pcm.id":"a/postgres","io.pcm.name":"postgres","io.pcm.source":"a","com.docker.compose.service":"db"}}]'
-  ANFS_JSON=true run cli_call list </dev/null
+  ANFS_JSON=true run cli_run list </dev/null
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '[.[] | .container + ":" + .status] | join(",")' <<< "$output")" = "myapp/cache:,myapp/web:running" ]
   [ "$(yq -p json -r '.[0].from' <<< "$output")" = "$(anfs_display "$PCM_PROJECT_FILE")" ]
-  ANFS_JSON=true run cli_call list -a </dev/null
+  ANFS_JSON=true run cli_run list -a </dev/null
   [ "$(yq -p json -r '[.[] | .container] | join(",")' <<< "$output")" = "myapp/cache,myapp/web,a/postgres" ]
-  ANFS_JSON=true run cli_call ps </dev/null
+  ANFS_JSON=true run cli_run ps </dev/null
   echo "$output"
   [ "$(yq -p json -r '[.[] | .name + ":" + .service] | join(",")' <<< "$output")" = "myapp/web:web" ]
-  ANFS_JSON=true run cli_call ps -a </dev/null
+  ANFS_JSON=true run cli_run ps -a </dev/null
   [ "$(yq -p json -r '[.[] | .name] | join(",")' <<< "$output")" = "myapp/web,postgres" ]
   # outside the project its containers are still <project>/<service>
   cd "$T"
   load_sources
-  ANFS_JSON=true run cli_call ps </dev/null
+  ANFS_JSON=true run cli_run ps </dev/null
   [ "$(yq -p json -r '[.[] | .name + ":" + .from] | join(",")' <<< "$output")" = "myapp/web:project,postgres:source/a" ]
 }
 
@@ -253,11 +253,11 @@ x-pcm:
   touch "$PCM_VOLUMES_HOME/myapp/keep"
   cd "$P"
   load_sources
-  run cli_call remove -y myapp </dev/null
+  run cli_run remove -y myapp </dev/null
   echo "$output"
   [ "$status" -eq 0 ]
   [ -f "$PCM_VOLUMES_HOME/myapp/keep" ]
-  run cli_call "snapshot create" myapp </dev/null
+  run cli_run "snapshot create" myapp </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"myapp is a project: its volumes are podman's"* ]]
 }
@@ -265,17 +265,17 @@ x-pcm:
 @test "init: a starter compose.yml that is a project; never over one" {
   mkdir -p "$T/fresh"
   cd "$T/fresh"
-  run cli_call init </dev/null
+  run cli_run init </dev/null
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$(yq '.services.nginx.image' compose.yml)" = docker.io/library/nginx:alpine ]
   load_sources
   [ "$PCM_PROJECT" = fresh ]
-  run cli_call validate </dev/null
+  run cli_run validate </dev/null
   [ "$status" -eq 0 ]
-  run cli_call init </dev/null
+  run cli_run init </dev/null
   [ "$status" -eq 73 ]
   rm compose.yml
-  run cli_call init --name db docker.io/library/postgres:17 </dev/null
+  run cli_run init --name db docker.io/library/postgres:17 </dev/null
   [ "$(yq '.services.db.image' compose.yml)" = docker.io/library/postgres:17 ]
 }

@@ -1708,19 +1708,19 @@ person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdo
   `anfs.work.*`; the API's own methods are `anfs`'s), `x-anfs-package` and `x-anfs-source`, from
   ppm's tracker (the package that made the link `~/.local/bin/<executable>`; null when none did).
   `x-anfs-tools` has each tool's summary, description, version, package and source.
-- **The grant is the command's declaration**: `cli_cmd ... --read` is a read, `--write-if
-  <long>` a read that is a write with that option (`logs --follow`), anything else a write.
+- **The grant is the command's declaration**: `cli_cmd ... --grant read` is a read,
+  `--grant-write-if <long>` a read that is a write with that option (`logs --follow`), anything else a write.
   `<tool> __grant <argv>` answers it, and both the schema (`x-anfs-grant`) and the API read it;
   nothing is guessed from a verb's name. A write is refused under `--grant read` (the default).
-- **Never through the API: `cli_cmd ... --terminal`**, a command that needs a person at a
+- **Never through the API: `cli_cmd ... --grant terminal`**, a command that needs a person at a
   terminal whatever it is given (it signs in, opens a browser, or changes how the API itself is
   reached: anfs/tsm's `join`, `set`, `serve apply`). Its grant is `terminal`: `__grant` answers
   it, `rpc.discover` lists the method with `"x-anfs-grant":"terminal"` (listed, not left out, so
   a UI can map params to the command line and say what to run, and an SDK's method raises its
   NeedsTerminal), and `anfs rpc` answers it, under either grant, by method or in
   `anfs.detach`, with error 77 (`needs: terminal`, the command) before anything runs. It is the
-  API's refusal only: a tool that runs another's such command itself is not stopped. `--read` and
-  `--terminal` are one or the other.
+  API's refusal only: a tool that runs another's such command itself is not stopped. `--grant
+  read` and `--grant terminal` are one or the other.
 - **Only the toolkit's tools**: `anfs` and `ANFS_TOOLS`, run from `$ANFS_BIN_DIR` (never `PATH`);
   an argv, never a shell string or `eval`. Refused: `anfs rpc`, plumbing, any tool's `implode`.
 - **A tool outside the toolkit, opened by its own package** (anfs-skck: a stack tool, for its ui
@@ -1764,7 +1764,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdo
   The Ruby SDK raises `Anfs::SDK::Incompatible`; `version_check: false` or
   `ANFS_SDK_VERSION_CHECK=0` skips it, for development.
 - **77, needs a terminal**: a confirm without `yes`, sudo that cannot run unattended (under
-  `ANFS_RPC` there is never a terminal), or a command declared `--terminal`, is error 77 with `data`
+  `ANFS_RPC` there is never a terminal), or a command declared `--grant terminal`, is error 77 with `data`
   `{"exit":77,"needs":"terminal","command":[...]}`, for a UI to say "run this in a terminal".
   The command is the argv, without the `--json` the API added.
 - **Detached runs** (anfs-zpilh: anfs-ui's Restart, whose `pcm down ui` stops the container that
@@ -2038,7 +2038,7 @@ set ...`, through the seam) writes `~/.config/pcm/pcm.local.env`.
 - `set` refuses (64) a malformed name, `ANFS_WORK` and the environment-only `*_HOME` names, and a
   value with a single quote (the reader strips one pair of quotes and has no escapes) or a newline.
 - `anfs config list` also has `ANFS_WORK` when it is set (FROM `env`; never in a file).
-- Through `anfs rpc` only `config list` is a read (its `cli_cmd --read`); `set` and `unset` are
+- Through `anfs rpc` only `config list` is a read (its `cli_cmd --grant read`); `set` and `unset` are
   writes, refused under `--grant read`.
 
 ## Package Structure
@@ -2647,9 +2647,10 @@ cli_dispatch "$@"
   `...` is one or more, the word is its kind.
 - `--passthrough`: options the command does not declare are left for it, in place (`pcm up`,
   `pcm exec`, `pmm shell`: they go on to podman compose, the command or ssh). `-y` and `-i` are never passed on: they are the tool's.
-- `--read`: the command only reads (`list`, `show`, `status`); `--write-if <long>` makes it a
-  write when that option is given (`logs --read --write-if follow`). Without `--read` a command
-  is a write. `--terminal`: the command needs a person at a terminal (it signs in), and the
+- `--grant read`: the command only reads (`list`, `show`, `status`); `--grant-write-if <long>`
+  makes it a write when that option is given (`logs --grant read --grant-write-if follow`).
+  Without `--grant read` a command is a write. `--grant terminal`: the command needs a person at
+  a terminal (it signs in), and the
   toolkit API never runs it (77). It is the command's grant in the toolkit API ("The toolkit
   API"), declared here and nowhere else. `--stable`: its method in the toolkit API is stable
   (the compatibility policy, "The toolkit API"); without it the method is experimental.
@@ -2675,7 +2676,7 @@ cli_dispatch "$@"
   ```
 - `cli_usage_err "message"` is for what a declaration cannot say (`--to` is required). An unknown
   command exits 64 too.
-- One command runs another with `cli_call <command> <args...>`, which gives it its own options and
+- One command runs another with `cli_run <command> <args...>`, which gives it its own options and
   makes it the running command (its usage line is what `cli_usage_err` prints), and
   puts the caller's back. Tests run a command the same way.
 - `cli_before_command`, if the tool defines it, runs between the line being read and the command.
@@ -2801,7 +2802,7 @@ is the option's help and its kind (`Where (SPEC):`), or the argument as the usag
 (`<thing>:`, `[snapshot]:`); a kind's `complete_<kind>` candidates are listed first (up to 20), and
 a lone one is the default. Enter leaves an optional one out; a required argument is asked again; a
 `...` argument is asked once and split on spaces. The answers go into `CLI_POS` and `CLI_OPT` as if
-typed. `-i` with no terminal exits 77; `-i -y` is a usage error (64). `cli_call` does not pass it
+typed. `-i` with no terminal exits 77; `-i -y` is a usage error (64). `cli_run` does not pass it
 on: a command that runs another passes `-i` itself, and only when it was given one. Without `-i`
 nothing asks for a missing value: it is a usage error, as before. Tests pipe the answers in with
 `ANFS_TEST_TERMINAL=1`, which makes stdin count as a terminal for `-i`.
@@ -4619,7 +4620,7 @@ distro/lib/anfs/     what every tool sources
                # repo.sh works before anfs/anfs is installed again); anfs_gitsrc_env points it at
                # anfs's lists
   cli.sh       # the command line: cli_cmd / cli_group declarations, and from them help, the
-               # check of the line (CLI_OPT), `__complete`, cli_call, anfs_confirm
+               # check of the line (CLI_OPT), `__complete`, cli_run, anfs_confirm
   resolve.sh   # the one lookup library: anfs_sources <dir> [local], anfs_catalog (a local origin
                # and a marker: pcm, pmm), anfs_find, anfs_id, anfs_list, anfs_ids, anfs_resolve
                # <dir> <deps_fn> (topo sort with the same-or-lower-priority dependency rule; the

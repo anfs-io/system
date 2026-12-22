@@ -74,7 +74,7 @@ podman() {
 
 @test "bind, running: the hook under varlock with pcm's env and the args; only KEY=VALUE on stdout" {
   touch "$RUNNING_FILE"
-  run --separate-stderr cli_call bind db --as partitia/shop database=shop </dev/null
+  run --separate-stderr cli_run bind db --as partitia/shop database=shop </dev/null
   [ "$status" -eq 0 ]
   [ "$output" == $'URL=postgres://u:s3cret-value@db:5432/x\nPASSWORD=s3cret-value' ]
   [[ "$stderr" == *"bind: working for partitia/shop"* ]]
@@ -85,7 +85,7 @@ podman() {
 }
 
 @test "bind, stopped: started as up starts it (compose up -d), then bound" {
-  run --separate-stderr cli_call bind db </dev/null
+  run --separate-stderr cli_run bind db </dev/null
   [ "$status" -eq 0 ]
   grep -q -- ' up -d$' "$COMPOSE_LOG"
   [[ "$stderr" == *"compose says hello"* ]]   # compose's output is not the consumer's
@@ -95,7 +95,7 @@ podman() {
 
 @test "bind: --json is JSON Lines, the pairs its result (the note names the keys only)" {
   touch "$RUNNING_FILE"
-  ANFS_JSON=true run --separate-stderr cli_call bind db </dev/null
+  ANFS_JSON=true run --separate-stderr cli_run bind db </dev/null
   [ "$status" -eq 0 ]
   # stderr is the hook's own line only (the fixture's); pcm's lines are JSON on stdout
   [ "$stderr" == "bind: working for external" ]
@@ -105,7 +105,7 @@ podman() {
 
 @test "bind: no hook is an error, and nothing starts" {
   rm "$T/src/a/containers/db/bind"
-  run cli_call bind db </dev/null
+  run cli_run bind db </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"a/db has no bind hook"* ]]
   [ ! -s "$COMPOSE_LOG" ]
@@ -115,7 +115,7 @@ podman() {
 @test "bind: a hook that fails prints nothing on stdout and exits 1" {
   hook bind 'echo "URL=half"; exit 3'
   touch "$RUNNING_FILE"
-  run --separate-stderr cli_call bind db </dev/null
+  run --separate-stderr cli_run bind db </dev/null
   [ "$status" -eq 1 ]
   [ -z "$output" ]
   [[ "$stderr" == *"binding a/db for external failed"* ]]
@@ -124,23 +124,23 @@ podman() {
 @test "bind: refused while another resource of the name runs" {
   touch "$RUNNING_FILE"
   OTHER_ID=b/db
-  run cli_call bind db </dev/null
+  run cli_run bind db </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"db is already running from b/db"* ]]
   [ ! -s "$HOOK_LOG" ]
 }
 
 @test "usage: a service, a known one, settings as key=value, a sane --as" {
-  run cli_call bind </dev/null
+  run cli_run bind </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"usage: pcm bind [--as NAME] <service> [setting...]"* ]]
-  run cli_call bind ghost </dev/null
+  run cli_run bind ghost </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"unknown service 'ghost'"* ]]
-  run cli_call bind db notapair </dev/null
+  run cli_run bind db notapair </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"not a key=value setting: 'notapair'"* ]]
-  run cli_call unbind db --as 'two words' </dev/null
+  run cli_run unbind db --as 'two words' </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"--as"* ]]
   [ ! -s "$HOOK_LOG" ]
@@ -148,7 +148,7 @@ podman() {
 
 @test "unbind, running: the hook with the same env and args, its output on stderr" {
   touch "$RUNNING_FILE"
-  run --separate-stderr cli_call unbind db --as smoke-test database=x </dev/null
+  run --separate-stderr cli_run unbind db --as smoke-test database=x </dev/null
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   [[ "$stderr" == *"unbind: dropping for smoke-test"* ]]
@@ -160,7 +160,7 @@ podman() {
 }
 
 @test "unbind, stopped: not started, says what is left in place, exits 1" {
-  run cli_call unbind db --as smoke-test database=x </dev/null
+  run cli_run unbind db --as smoke-test database=x </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"a/db is not running; what it bound for smoke-test (database=x) is left in place"* ]]
   [ ! -s "$COMPOSE_LOG" ]
@@ -170,7 +170,7 @@ podman() {
 @test "unbind: no hook is an error" {
   rm "$T/src/a/containers/db/unbind"
   touch "$RUNNING_FILE"
-  run cli_call unbind db </dev/null
+  run cli_run unbind db </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"a/db has no unbind hook"* ]]
 }
@@ -178,7 +178,7 @@ podman() {
 @test "the log: key names, never a value" {
   export ANFS_LOG=on ANFS_STATE_HOME="$T/anfs/state"
   touch "$RUNNING_FILE"
-  run cli_call bind db --as smoke-test </dev/null
+  run cli_run bind db --as smoke-test </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"s3cret-value"* ]]
   grep -q "bound a/db for smoke-test: URL PASSWORD" "$T/anfs/state/anfs.log"

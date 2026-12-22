@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # anfs rpc and a tool outside the toolkit (anfs-skck T005; anfs-73dj6): a package says meta:
 # {rpc: true}, and anfs rpc runs the tools it ships (its ppm tracker's .local/bin/<tool>), each
-# command under the grant its own cli_cmd declares (--read, else a write). The real anfs in a temp
+# command under the grant its own cli_cmd declares (--grant read, else a write). The real anfs in a temp
 # $HOME; ppm is a stub whose `list --meta rpc --json` answers from a fixture, chorus a tool on
 # cli.sh whose commands print their argv. Nothing here touches a real tool.
 # Run: bats packages/anfs/tests/rpc-declared.bats
@@ -47,7 +47,7 @@ SH
 }
 
 # <tool> on cli.sh: reads list, show, "project list"; writes state, set, lint, "project new"; join
-# needs a terminal (--terminal); each prints its argv as JSON
+# needs a terminal (--grant terminal); each prints its argv as JSON
 cli_tool() {
   cat > "$BIN/$1" <<SH
 #!/usr/bin/env bash
@@ -57,16 +57,16 @@ source "$LIB/table.sh"
 source "$LIB/cli.sh"
 CLI_TOOL=$1 CLI_VERSION=0.36.0
 argv() { printf '["$1"'; local a; for a in "\$@"; do printf ',"%s"' "\$a"; done; echo "]"; }
-cli_cmd list "Items" --read --opt "--repo ID: The store" --opt "--state S: Only these"
-cli_cmd show "One" --read --arg "id"
+cli_cmd list "Items" --grant read --opt "--repo ID: The store" --opt "--state S: Only these"
+cli_cmd show "One" --grant read --arg "id"
 cli_cmd state "Set its state" --arg "id" --arg "state"
 cli_cmd set "Set a field" --arg "id" --arg "field"
 cli_cmd lint "Check"
 cli_cmd implode "Gone"
 cli_group project "Projects"
-cli_cmd "project list" "Projects" --read
+cli_cmd "project list" "Projects" --grant read
 cli_cmd "project new" "A project" --arg "name"
-cli_cmd join "Sign in" --terminal --opt "-n --dry-run: Say what would run"
+cli_cmd join "Sign in" --grant terminal --opt "-n --dry-run: Say what would run"
 cmd_list() { argv list "\$@" \${CLI_OPT[repo]:+--repo} \${CLI_OPT[repo]:-}; }
 cmd_show() { argv show "\$@"; }
 cmd_state() { argv state "\$@" \$(\${CLI_OPT[yes]:-false} && echo -y); }
@@ -199,7 +199,7 @@ J
   [ "$(printf '%s' "$output" | yq -p json -o json -I0 '[.result.methods[] | select(.name | test("^chorus\\.")) | [.name, .["x-anfs-grant"]]]')" = '[["chorus.list","read"],["chorus.show","read"],["chorus.state","write"],["chorus.set","write"],["chorus.lint","write"],["chorus.project.list","read"],["chorus.project.new","write"],["chorus.join","terminal"]]' ]
 }
 
-@test "a command declared --terminal is never run: 77 with the command, under either grant, by method and in anfs.detach" {
+@test "a command declared --grant terminal is never run: 77 with the command, under either grant, by method and in anfs.detach" {
   local e77='{"jsonrpc":"2.0","id":1,"error":{"code":77,"message":"chorus join needs a person at a terminal: run it there","data":{"exit":77,"needs":"terminal","command":'
   run rpc <<<"$(req chorus.join '{"dry_run":true}')"
   [ "$status" -eq 0 ]
@@ -217,17 +217,21 @@ J
   [ "$output" = '["chorus","join"]' ]
 }
 
-@test "__grant answers terminal; a command cannot be both --read and --terminal" {
+@test "__grant answers terminal; a command cannot be both --grant read and --grant terminal" {
   [ "$("$BIN/chorus" __grant join -n | tr '\0' ' ')" = "terminal join " ]
   [ "$("$BIN/chorus" __grant lint | tr '\0' ' ')" = "write lint " ]
   cat > "$BIN/both" <<SH
 #!/usr/bin/env bash
 source "$LIB/log.sh"; source "$LIB/table.sh"; source "$LIB/cli.sh"
 CLI_TOOL=both
-cli_cmd x "X" --read --terminal || exit 3
+cli_cmd x "X" --grant read --grant terminal || exit 3
 SH
   chmod +x "$BIN/both"
   run --separate-stderr "$BIN/both"
   [ "$status" -eq 3 ]
-  [ "$stderr" = "both: cli_cmd x: --read and --terminal: a command is one or the other" ]
+  [ "$stderr" = "both: cli_cmd x: --grant read and --grant terminal: a command is one or the other" ]
+  sed -i.bak 's/--grant read --grant terminal/--grant write/' "$BIN/both"
+  run --separate-stderr "$BIN/both"
+  [ "$status" -eq 3 ]
+  [ "$stderr" = "both: cli_cmd x: --grant is read or terminal, not 'write'" ]
 }

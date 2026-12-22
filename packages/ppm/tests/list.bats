@@ -21,7 +21,7 @@ setup() {
   # shellcheck source=/dev/null
   source "$anfs/sources.sh"
   source "$anfs/resolve.sh"
-  # the list is the command bin/ppm declares (cli_cmd --table), run as typed (cli_call)
+  # the list is the command bin/ppm declares (cli_cmd --table), run as typed (cli_run)
   source "$anfs/cli.sh"
   source "$anfs/log.sh"
   source "$anfs/table.sh"
@@ -51,7 +51,7 @@ setup() {
   export XDG_CACHE_HOME="$T/cache"
 }
 
-list() { cli_call list "$@"; }
+list() { cli_run list "$@"; }
 
 # pkg <repo> <name> <version>: a package in a source
 pkg() {

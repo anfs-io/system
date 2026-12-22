@@ -45,7 +45,7 @@ podman() {
 }
 
 @test "every compose service's logs, as project <name>, with up's compose files" {
-  run cli_call logs app </dev/null
+  run cli_run logs app </dev/null
   [ "$status" -eq 0 ]
   [ "$(wc -l < "$COMPOSE_LOG")" -eq 1 ]
   line=$(cat "$COMPOSE_LOG")
@@ -53,50 +53,50 @@ podman() {
 }
 
 @test "-s NAME: that compose service's" {
-  run cli_call logs app -s worker </dev/null
+  run cli_run logs app -s worker </dev/null
   [ "$status" -eq 0 ]
   [[ "$(cat "$COMPOSE_LOG")" == *" logs worker" ]]
   grep -q 'com.docker.compose.service=worker' "$CALLS"
 }
 
 @test "-f, --tail, --since and what follows -- go on to compose logs" {
-  run cli_call logs app -f --tail 5 --since 10m -- -t </dev/null
+  run cli_run logs app -f --tail 5 --since 10m -- -t </dev/null
   [ "$status" -eq 0 ]
   [[ "$(cat "$COMPOSE_LOG")" == *" logs -f --tail 5 --since 10m -t" ]]
   : > "$COMPOSE_LOG"
-  run cli_call logs app --follow -s web </dev/null
+  run cli_run logs app --follow -s web </dev/null
   [ "$status" -eq 0 ]
   [[ "$(cat "$COMPOSE_LOG")" == *" logs -f web" ]]
 }
 
 @test "no containers: 1, saying so, and no compose call" {
   RUNNING=""
-  run cli_call logs app </dev/null
+  run cli_run logs app </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"a/app has no containers"*"next: pcm up app"* ]]
   [ ! -s "$COMPOSE_LOG" ]
   RUNNING="web"
-  run cli_call logs app -s worker </dev/null
+  run cli_run logs app -s worker </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"no containers of compose service worker"* ]]
   [ ! -s "$COMPOSE_LOG" ]
 }
 
 @test "usage: an unknown service or compose service is 64" {
-  run cli_call logs ghost </dev/null
+  run cli_run logs ghost </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"unknown service 'ghost'"* ]]
-  run cli_call logs app -s db </dev/null
+  run cli_run logs app -s db </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"no compose service 'db' (it has: web worker)"* ]]
   [ ! -s "$COMPOSE_LOG" ]
 }
 
 @test "one-offs: left out (stopped containers count), shown when -s names one" {
-  run cli_call logs app </dev/null
+  run cli_run logs app </dev/null
   grep -q -- '^ps -a --filter label=io.pcm.name=app --filter label!=io.pcm.oneoff' "$CALLS"
   ONEOFFS="app-run-1a2b3c"
-  run cli_call logs app -s app-run-1a2b3c --tail 3 </dev/null
+  run cli_run logs app -s app-run-1a2b3c --tail 3 </dev/null
   [ "$status" -eq 0 ]
   grep -qx 'logs --tail 3 app-run-1a2b3c' "$CALLS"
   [ "$(wc -l < "$COMPOSE_LOG")" -eq 1 ]

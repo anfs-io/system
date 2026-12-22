@@ -254,7 +254,7 @@ cmd_run() {
     local -a up=()
     ! ${CLI_OPT[gui]:-false} || up+=(--gui)
     ! ${CLI_OPT[vnc]:-false} || up+=(--vnc)
-    cli_call up ${up[@]+"${up[@]}"} "$name"
+    cli_run up ${up[@]+"${up[@]}"} "$name"
   fi
   anfs_result name "$name" image "$(state_get "$name" .image)" key "$(state_get "$name" .key)"
 }

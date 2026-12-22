@@ -48,22 +48,22 @@ records() {
 @test "snapshot list: NAME STATUS, active the one it runs from; --json" {
   ACTIVE=s2 records s1 s2
   : > "$SNAPS/s3.new"
-  run cli_call "snapshot list" app
+  run cli_run "snapshot list" app
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "s1"$'\t'"-" ]
   [ "${lines[1]}" = "s2"$'\t'"active" ]
   [ "${#lines[@]}" -eq 2 ]
-  ANFS_JSON=true run cli_call "snapshot list" app
+  ANFS_JSON=true run cli_run "snapshot list" app
   [ "$output" = '[{"name":"s1","status":null},{"name":"s2","status":"active"}]' ]
-  ANFS_TABLE=aligned run cli_call "snapshot list" app
+  ANFS_TABLE=aligned run cli_run "snapshot list" app
   [ "${lines[0]}" = "NAME  STATUS" ]
 }
 
 @test "snapshot list: none is an empty list; an unknown service is 1" {
-  run cli_call "snapshot list" app
+  run cli_run "snapshot list" app
   [ "$status" -eq 0 ]
   [ -z "$output" ]
-  run cli_call "snapshot list" ghost
+  run cli_run "snapshot list" ghost
   [ "$status" -eq 1 ]
   [[ "$output" == *"service 'ghost' not found"*"next: pcm list"* ]]
 }
@@ -77,7 +77,7 @@ records() {
       *) return 0 ;;
     esac
   }
-  run cli_call "snapshot create" app
+  run cli_run "snapshot create" app
   [ "$status" -eq 0 ]
   local snap
   snap=$(cd "$SNAPS" && ls)
@@ -88,10 +88,10 @@ records() {
 }
 
 @test "snapshot create: nothing to snapshot is 1; a bad name is refused" {
-  run cli_call "snapshot create" app s1
+  run cli_run "snapshot create" app s1
   [ "$status" -eq 1 ]
   [[ "$output" == *"a/app has no containers to snapshot"*"next: pcm up app"* ]]
-  run cli_call "snapshot create" app Bad
+  run cli_run "snapshot create" app Bad
   [ "$status" -eq 1 ]
   [[ "$output" == *"snapshot names are lowercase"* ]]
 }
@@ -100,10 +100,10 @@ records() {
   records s1 s2
   mkdir -p "$PCM_DATA_HOME/snapshots/app/s1"
   podman() { echo "podman $*" >> "$T/calls"; [[ "$1" != images ]] || echo localhost/pcm-snapshot/app-app:s1; }
-  run cli_call "snapshot remove" app s1 </dev/null
+  run cli_run "snapshot remove" app s1 </dev/null
   [ "$status" -eq 77 ]
   [ -f "$SNAPS/s1" ]
-  run cli_call "snapshot remove" -y app s1
+  run cli_run "snapshot remove" -y app s1
   [ "$status" -eq 0 ]
   [ "$output" = "Removed snapshot s1 of a/app" ]
   [ ! -e "$SNAPS/s1" ]
@@ -115,35 +115,35 @@ records() {
 
 @test "snapshot remove: an unknown snapshot is 1; the active one is refused" {
   ACTIVE=s1 records s1
-  run cli_call "snapshot remove" -y app nope
+  run cli_run "snapshot remove" -y app nope
   [ "$status" -eq 1 ]
   [[ "$output" == *"a/app has no snapshot 'nope'"*"next: pcm snapshot list app"* ]]
-  run cli_call "snapshot remove" -y app s1
+  run cli_run "snapshot remove" -y app s1
   [ "$status" -eq 1 ]
   [[ "$output" == *"a/app runs from snapshot s1"* ]]
   [ -f "$SNAPS/s1" ]
 }
 
 @test "reset: an unknown service or snapshot is 1, as pmm's; it asks before replacing data" {
-  run cli_call reset ghost
+  run cli_run reset ghost
   [ "$status" -eq 1 ]
   [[ "$output" == *"service 'ghost' not found"*"next: pcm list"* ]]
-  run cli_call reset -y app nope
+  run cli_run reset -y app nope
   [ "$status" -eq 1 ]
   [[ "$output" == *"a/app has no snapshot 'nope'"*"next: pcm snapshot list app"* ]]
-  run cli_call reset app </dev/null
+  run cli_run reset app </dev/null
   [ "$status" -eq 77 ]
 }
 
 @test "exec: an unknown service is 1; no command is 64, as pmm's; not running is 1" {
-  run cli_call exec ghost -- ls
+  run cli_run exec ghost -- ls
   [ "$status" -eq 1 ]
   [[ "$output" == *"service 'ghost' not found"*"next: pcm list"* ]]
-  run cli_call exec app --
+  run cli_run exec app --
   [ "$status" -eq 64 ]
   run cmd_exec app --
   [[ "$output" == *"a command to run: pcm exec app -- <cmd>... (pcm shell app logs in)"* ]]
-  run cli_call exec app -- ls
+  run cli_run exec app -- ls
   [ "$status" -eq 1 ]
   [[ "$output" == *"a/app is not running"*"next: pcm up app"* ]]
 }
@@ -151,14 +151,14 @@ records() {
 @test "shell: -- <cmd> is exec, as pmm's; -u and -s go with it" {
   _box_container() { echo app-app-1; }
   podman() { echo "podman $*" >> "$T/calls"; }
-  run cli_call shell app -u owner -s app -- ls -l /tmp
+  run cli_run shell app -u owner -s app -- ls -l /tmp
   [ "$status" -eq 0 ]
   grep -q -- "-u owner .* app-app-1 ls -l /tmp" "$T/calls"
   : > "$T/calls"
-  run cli_call shell app
+  run cli_run shell app
   [ "$status" -eq 0 ]
   grep -q "app-app-1 /bin/sh -l" "$T/calls"
-  run cli_call shell ghost
+  run cli_run shell ghost
   [ "$status" -eq 1 ]
 }
 

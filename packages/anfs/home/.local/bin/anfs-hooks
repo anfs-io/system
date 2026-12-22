@@ -54,7 +54,7 @@ cli_cmd status "Which repos are wired: REPO PATH HOOKS
 
 Without names: ANFS_HOOKS_REPOS's. HOOKS is wired, not wired, the old
 hooks (anfs-dev/dev's: install moves it) or the repo's own core.hooksPath." \
-  --arg "[repo...]" --table "REPO:repo PATH:path HOOKS:hooks" --read
+  --arg "[repo...]" --table "REPO:repo PATH:path HOOKS:hooks" --grant read
 cli_cmd install "Point each repo's own core.hooksPath at core's hook runner
 
 A repo is a source's alias or a path; without names, ANFS_HOOKS_REPOS's.

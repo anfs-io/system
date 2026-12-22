@@ -38,9 +38,9 @@ source "$LIB/log.sh"
 source "$LIB/table.sh"
 source "$LIB/cli.sh"
 CLI_TOOL=ppm CLI_VERSION=0.2.5
-cli_cmd list "Packages" --alias ls --read
-cli_cmd path "A path" --arg "package" --read
-cli_cmd show "Its arguments, one per line" --arg "what..." --read
+cli_cmd list "Packages" --alias ls --grant read
+cli_cmd path "A path" --arg "package" --grant read
+cli_cmd show "Its arguments, one per line" --arg "what..." --grant read
 cli_cmd install "Records its argv" --opt "-y --yes: Do not ask" --arg "what..."
 cli_cmd remove "Asks first" --opt "-y --yes: Do not ask" --arg "what"
 cli_cmd fail "Fails"
@@ -48,7 +48,7 @@ cli_cmd hang "Hangs"
 cli_cmd noisy "Out and err"
 cli_cmd act "An action on the helpers" --opt "-y --yes: Do not ask" --arg "what..."
 cli_cmd quiet "Prints nothing"
-cli_cmd validate "A read that says what it did" --read
+cli_cmd validate "A read that says what it did" --grant read
 cli_cmd implode "Removes everything" --opt "-y --yes: Do not ask"
 cmd_list() {
   # RPC_TEST_BIG: a large answer (chorus's list), after a blank line, past any pipe's buffer
@@ -367,7 +367,7 @@ source "$LIB/table.sh"
 source "$LIB/cli.sh"
 CLI_TOOL=wsm CLI_VERSION=0.7.0
 cli_group skill "Skills"
-cli_cmd "skill list" "Skills" --alias ls --read
+cli_cmd "skill list" "Skills" --alias ls --grant read
 cli_cmd "skill install" "Install"
 cmd_skill_list() { echo '[{"skill":"acme/tech/x","status":"ok"}]'; }
 cmd_skill_install() { echo installed; }
@@ -392,7 +392,7 @@ source "$LIB/table.sh"
 source "$LIB/cli.sh"
 CLI_TOOL=wsm CLI_VERSION=0.13.0
 cli_group lease "Leases"
-cli_cmd "lease list" "Leases" --alias ls --read
+cli_cmd "lease list" "Leases" --alias ls --grant read
 cli_cmd "lease claim" "Claim" --arg "role"
 cmd_lease_list() { echo '[{"space":"anfs-dev","id":"abcde23456","role":"coordinator","holder":"claude:5a52b1c0","status":"listening"}]'; }
 cmd_lease_claim() { echo claimed; }
@@ -413,8 +413,8 @@ source "$LIB/log.sh"
 source "$LIB/table.sh"
 source "$LIB/cli.sh"
 CLI_TOOL="anfs bus"
-cli_cmd status "Status" --read
-cli_cmd logs "Logs" --opt "-f --follow: Follow" --read --write-if follow
+cli_cmd status "Status" --grant read
+cli_cmd logs "Logs" --opt "-f --follow: Follow" --grant read --grant-write-if follow
 cli_cmd start "Start"
 cli_cmd nats "nats" --passthrough --arg "args..."
 cmd_status() { echo '[{"service":"nats","status":"ok","detail":"x"}]'; }
@@ -572,12 +572,12 @@ CLI_TOOL=pcm CLI_VERSION=0.3.0 CLI_DESCRIPTION="containers: the services
 What more there is."
 cli_cmd list "Services
 
-The details." --alias ls --read --opt "-a --all: Every one" --table "SERVICE:service PORTS:ports[] UP:up? :count#"
-cli_cmd show "A service" --read --arg "service: Which" --opt "--dry-run: Say what" --detail "service status ports[] up? mounts[name,ro?] env{} env.home"
+The details." --alias ls --grant read --opt "-a --all: Every one" --table "SERVICE:service PORTS:ports[] UP:up? :count#"
+cli_cmd show "A service" --grant read --arg "service: Which" --opt "--dry-run: Say what" --detail "service status ports[] up? mounts[name,ro?] env{} env.home"
 cli_cmd up "Start" --opt "-f --force: Replace" --opt "--to SPEC: Where" --arg "service..." --arg "[extra]"
 cli_cmd exec "Run in it" --passthrough --arg "service" --opt "-u USER: As"
 cli_cmd down "Stop" --arg "service" --opt "--label TEXT...: A label (again for more)"
-cli_cmd path "Its directory" --arg "service" --read --result text --stable
+cli_cmd path "Its directory" --arg "service" --grant read --result text --stable
 cmd_list() { printf '%s\n' "\$*" > "$ARGS"; anfs_row a "80 443" true 2 | anfs_table; }
 cmd_show() { echo '{}'; }
 cmd_up() { { printf '%s\n' "\$@"; printf 'force=%s to=%s\n' "\${CLI_OPT[force]:-}" "\${CLI_OPT[to]:-}"; } > "$ARGS"; echo up; }
@@ -717,7 +717,7 @@ SH
   [ "$(q '[.result.methods[] | select((.result.schema | length) == 0) | .name]')" = '["ppm.list","ppm.path","ppm.show","ppm.validate"]' ]
 }
 
-@test "__grant: the declaration's, cli_cmd --read or a write; --write-if's option makes a read a write" {
+@test "__grant: the declaration's, cli_cmd --grant read or a write; --grant-write-if's option makes a read a write" {
   mapped_tool
   g() { "$BIN/pcm" __grant "$@" | tr '\0' '|'; }
   [ "$(g list -a)" = 'read|list|' ]
@@ -728,7 +728,7 @@ SH
   [ "$(g help up)" = 'read||' ]
   cat >> "$BIN/pcm" <<'SH'
 SH
-  sed -i.bak 's/^cli_standard$/cli_cmd logs "Logs" --read --write-if follow --opt "-f --follow: Keep printing"\ncli_standard/' "$BIN/pcm"
+  sed -i.bak 's/^cli_standard$/cli_cmd logs "Logs" --grant read --grant-write-if follow --opt "-f --follow: Keep printing"\ncli_standard/' "$BIN/pcm"
   [ "$(g logs)" = 'read|logs|' ]
   [ "$(g logs -f)" = 'write|logs|' ]
   [ "$(g logs --follow)" = 'write|logs|' ]

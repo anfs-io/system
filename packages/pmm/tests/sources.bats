@@ -23,7 +23,7 @@ setup() {
   [[ "$output" == *"acme/www is shadowed by local/web: the machine web is local/web's"* ]]
   state_write "$(state_file old)" local/deb arm64 qemu aaaaaaaaaaaaaaaa /x.qcow2 pmm /k
   state_write "$(state_file acme-db)" local/deb arm64 qemu aaaaaaaaaaaaaaaa /x.qcow2 pmm /k
-  ANFS_JSON=true run cli_call list
+  ANFS_JSON=true run cli_run list
   echo "$output"
   [ "$(yq -p json -r '.[] | select(.machine == "local/web") | .status + " " + .name' <<< "$output")" = "defined web" ]
   [ "$(yq -p json -r '.[] | select(.machine == "acme/web") | .status + " " + .name' <<< "$output")" = "defined acme-web" ]
@@ -31,7 +31,7 @@ setup() {
   [ "$(yq -p json -r '.[] | select(.machine == "acme/db") | .status + " " + .image + " " + .from' <<< "$output")" = "stopped local/deb source/acme" ]
   [ "$(yq -p json -r '.[] | select(.machine == "old") | .status' <<< "$output")" = stopped ]
   [ "$(yq -p json -r '[.[] | select(.name == "acme-db")] | length' <<< "$output")" = 1 ]
-  ANFS_TABLE=aligned run cli_call list
+  ANFS_TABLE=aligned run cli_run list
   [[ "${lines[0]}" == "MACHINE"*"NAME"*"STATUS"*"IMAGE"*"ADDRESS"*"FROM" ]]
   run cmd_path db
   [ "$output" = "$HOME/.local/share/anfs/sources/acme/anfs/machines/db" ]
@@ -39,7 +39,7 @@ setup() {
   [ "$output" = "$HOME/.local/share/anfs/sources/acme/anfs/machines/db" ]
   run cmd_path old
   [ "$status" -ne 0 ]
-  run cli_call list --names
+  run cli_run list --names
   [ "$status" -eq 64 ]
 }
 
@@ -76,7 +76,7 @@ setup() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"name: is a source's machine's"* ]]
   rm "$T/pmm.yml"; cd "$HOME"; load_machines
-  run cli_call run deb --name cnfs-rails --no-start
+  run cli_run run deb --name cnfs-rails --no-start
   [ "$status" -eq 73 ]
   [[ "$output" == *"cnfs-rails is cnfs/rails's machine"* ]]
   run complete_machine
@@ -97,10 +97,10 @@ setup() {
   [[ "$output" == *"lgat/solana: in an explicit source"* ]]
   run cmd_validate lgat-solana
   [ "$status" -eq 0 ]
-  PMM_INSTALL=create run cli_call install lgat/solana
+  PMM_INSTALL=create run cli_run install lgat/solana
   [ "$status" -eq 0 ]
   mach_exists lgat-solana
-  run cli_call show lgat-solana
+  run cli_run show lgat-solana
   [ "${lines[0]}" = "Name: lgat-solana" ]
 }
 
@@ -192,7 +192,7 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"2 machine(s): 0 error(s)"* ]]
   not grep -q qemu "$PMM_CALLS"
-  PMM_INSTALL=create run cli_call install -y acme/
+  PMM_INSTALL=create run cli_run install -y acme/
   [ "$status" -eq 0 ]
   mach_exists acme-web; mach_exists acme-db
   not grep -q qemu-system "$PMM_CALLS"
@@ -248,21 +248,21 @@ setup() {
   run cmd_validate acme/images
   [ "$status" -ne 0 ]
   [[ "$output" == *"the name 'images'"* ]]
-  PMM_INSTALL=create run cli_call install images
+  PMM_INSTALL=create run cli_run install images
   [ "$status" -ne 0 ]
   not mach_exists images
   rm "$T/srcs/acme/machines/images/machine.yml"
   load_machines
-  run cli_call run deb --name networks
+  run cli_run run deb --name networks
   [ "$status" -ne 0 ]
   [[ "$output" == *"not 'images' or 'networks'"* ]]
   not mach_exists networks
   # pmm-image-... are the builds in tart's store, and a tart machine is pmm-<name>
-  run cli_call run deb --name image-deb-test
+  run cli_run run deb --name image-deb-test
   [ "$status" -ne 0 ]
   [[ "$output" == *"not 'image-...'"* ]]
   not mach_exists image-deb-test
-  run cli_call run deb --name images --no-start
+  run cli_run run deb --name images --no-start
   [ "$status" -ne 0 ]
   not mach_exists images
 }

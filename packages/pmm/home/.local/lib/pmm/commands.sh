@@ -56,7 +56,7 @@ serial console: on tart it is pmm's own log of the run (what tart run
 printed). Not the guest's journal: pmm exec <machine> -- journalctl" \
   --opt "-f --follow: Keep following" --opt "-n --lines N: The last N lines" \
   --opt "--provision: The provision steps' log instead" --arg "machine" \
-  --example "pmm logs web1 -f" --example "pmm logs --provision web1" --read --result text --write-if follow
+  --example "pmm logs web1 -f" --example "pmm logs --provision web1" --grant read --result text --grant-write-if follow
 cli_cmd ps "Running machines: MACHINE ARCH BACKEND PID SSH FROM
 
 Running machines: MACHINE ARCH BACKEND PID SSH FROM. In a project, its
@@ -74,8 +74,8 @@ project's machine whose file is gone, moved or no longer has it is
 orphan: pmm remove <project>/<name> removes it; renamed is one made
 under the project's old name, which its pmm up adopts" --alias ls \
   --opt "-a --all: Every machine, in a project too" \
-  --table "MACHINE:machine NAME:name STATUS:status IMAGE:image ADDRESS:address FROM:from" --read
-cli_cmd show "Settings, the build it is on, snapshots" --arg "machine" --read
+  --table "MACHINE:machine NAME:name STATUS:status IMAGE:image ADDRESS:address FROM:from" --grant read
+cli_cmd show "Settings, the build it is on, snapshots" --arg "machine" --grant read
 cli_cmd reset "Recreate the machine from a snapshot, or onto its image's current build
 
 Recreate the machine from a snapshot, or onto its image's current build.
@@ -89,12 +89,12 @@ again in depends_on order" \
   --arg "[machine]" --arg "[snapshot]" --example "pmm reset --all installed"
 cli_cmd remove "Stop and delete machines and their snapshots; a resource is kept" \
   --alias rm --opt "-y --yes: Do not ask before deleting" --arg "machine..."
-cli_cmd path "Print the resource directory" --arg "machine" --read --result text
+cli_cmd path "Print the resource directory" --arg "machine" --grant read --result text
 cli_cmd cd "Change to a machine resource (requires the pmm shell function)" --arg "[machine]"
 cli_cmd validate "Check resources (all if none given); up runs it first
 
 Check resources (all if none given; in a project, its pmm.yml and
-its machines); up runs it first" --arg "[machine...]" --read --result messages
+its machines); up runs it first" --arg "[machine...]" --grant read --result messages
 cli_cmd init "Write a starter pmm.yml here: one machine, the other keys commented" \
   --opt "--name NAME: The machine's name (default: the image's)" --arg "[image]"
 cli_group snapshot "Saved copies of a machine's disk"
@@ -103,7 +103,7 @@ cli_cmd "snapshot list" "A machine's snapshots: SNAPSHOT BUILD
 A machine's snapshots: SNAPSHOT BUILD. --all, the project's: SNAPSHOT MACHINES
 MISSING, which of its machines have each snapshot and which do not" \
   --alias ls --opt "-a --all: The project's machines (pmm.yml)" --arg "[machine]" \
-  --table "SNAPSHOT:name BUILD:build" --read
+  --table "SNAPSHOT:name BUILD:build" --grant read
 cli_cmd "snapshot create" "Save the machine's disk
 
 Save the machine's disk; with no name, named for the time. A running
@@ -124,8 +124,8 @@ cli_cmd "image list" "Images, a row per built arch: IMAGE STATUS ARCH BUILT HELD
 Images, a row per built arch: IMAGE STATUS ARCH BUILT HELD. KEY, DISK,
 BACKEND, USER, SSHKEY and TESTED are --columns or --json only." --alias ls \
   --example "pmm image ls --status=stale" --example "pmm image ls --columns=image,arch,key,disk" \
-  --table "IMAGE:image STATUS:status ARCH:arch BUILT:built HELD:held[] :key :disk :backend :user :sshkey :tested" --read
-cli_cmd "image show" "Resource, its from: chain, every file a build reads, and its builds" --arg "image" --read
+  --table "IMAGE:image STATUS:status ARCH:arch BUILT:built HELD:held[] :key :disk :backend :user :sshkey :tested" --grant read
+cli_cmd "image show" "Resource, its from: chain, every file a build reads, and its builds" --arg "image" --grant read
 cli_cmd "image new" "A new image resource: a child or a copy of one
 
 A new resource, in \$PMM_IMAGES_HOME: a child of an image (--from), or
@@ -177,18 +177,18 @@ cli_cmd "image remove" "Delete every build of the image; the resource is kept" -
   --opt "-y --yes: Do not ask before deleting" --opt "-f --force: Even if other builds or machines are on it" --arg "image..."
 cli_cmd "image prune" "Delete superseded builds nothing is on" --opt "-y --yes: Do not ask before deleting"
 cli_cmd "image path" "Print the resource directory" \
-  --opt "--disk: The built disk instead" --opt "--arch ARCH: Of that architecture" --arg "image" --read --result text
+  --opt "--disk: The built disk instead" --opt "--arch ARCH: Of that architecture" --arg "image" --grant read --result text
 cli_cmd "image cd" "Change to an image resource (requires the pmm shell function)" --arg "[image]"
-cli_cmd "image validate" "Check resources (all if none given); build runs it first" --arg "[image...]" --read --result messages
+cli_cmd "image validate" "Check resources (all if none given); build runs it first" --arg "[image...]" --grant read --result messages
 cli_group network "Networks machines are on: names, fixed addresses, bridges (Linux)"
 cli_cmd "network list" "Networks: NETWORK STATUS KIND SUBNET MACHINES" --alias ls \
-  --table "NETWORK:network STATUS:status KIND:kind SUBNET:subnet MACHINES:machines" --read
+  --table "NETWORK:network STATUS:status KIND:kind SUBNET:subnet MACHINES:machines" --grant read
 cli_cmd "network create" "Make a network now; recorded with pmm's data, not in networks.yml" \
   --opt "--kind KIND: nat, isolated or bridged" --opt "--subnet CIDR: For nat and isolated: 10.20.0.0/24" \
   --opt "--interface BRIDGE: For bridged: a bridge the host has" \
   --opt "--domain DOMAIN: Names resolve under it: web1.lab" --arg "network"
-cli_cmd "network show" "Settings, bridge, addresses, the machines on it" --arg "network" --read
-cli_cmd "network path" "Print the file a host's networks are in (networks.yml)" --arg "network" --read --result text
+cli_cmd "network show" "Settings, bridge, addresses, the machines on it" --arg "network" --grant read
+cli_cmd "network path" "Print the file a host's networks are in (networks.yml)" --arg "network" --grant read --result text
 cli_cmd "network install" "Make the host's networks from networks.yml
 
 Make the host's networks from ~/.config/pmm/networks.yml. A machine's

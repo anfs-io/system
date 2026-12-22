@@ -106,7 +106,7 @@ setup_showenv() {
   run cmd_show ui
   [[ "$output" == *$'\nToolkit: write\n'* ]]
   [[ "$output" != *secret* ]]
-  ANFS_TABLE=json run cli_call list
+  ANFS_TABLE=json run cli_run list
   [[ "$output" == *'"memory":null,"toolkit":"write"'* ]]
   [[ "$output" != *secret* ]]
 }

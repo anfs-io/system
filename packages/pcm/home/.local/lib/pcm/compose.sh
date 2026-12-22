@@ -344,7 +344,7 @@ compose_wrapper() {
     done
     (( ${#svcs[@]} == 1 )) || { anfs_warn "logs: one service at a time (pcm logs <service>)"; return 64; }
     [[ ${#PRE[@]} -eq 0 ]] || anfs_warn "logs: ignoring ${PRE[*]}"
-    cli_call logs "${svcs[0]}" ${rest[@]+"${rest[@]}"}
+    cli_run logs "${svcs[0]}" ${rest[@]+"${rest[@]}"}
     return
   fi
 

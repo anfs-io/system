@@ -70,23 +70,23 @@ CLI_TOOL=tsm
 CLI_DESCRIPTION="tailscale: this host joined to a tailnet, from config"
 CLI_COMMON="join status show set"
 
-# join, set and serve apply need a person at a terminal (--terminal): they change this host's
+# join, set and serve apply need a person at a terminal (--grant terminal): they change this host's
 # tailnet, the very way the toolkit API's callers reach it, so the API never runs them (77)
-cli_cmd join "Join this host to the tailnet using ~/.config/tailscale/config.yml" --terminal \
+cli_cmd join "Join this host to the tailnet using ~/.config/tailscale/config.yml" --grant terminal \
   --opt "-n --dry-run: Print what would run; touch nothing" \
   --opt "-y --yes: Do not ask, the prerequisite acknowledgement included"
-cli_cmd set "Reconcile an already-joined node with the config (no re-auth)" --terminal \
+cli_cmd set "Reconcile an already-joined node with the config (no re-auth)" --grant terminal \
   --opt "-n --dry-run: Print what would run; touch nothing" \
   --opt "-y --yes: Do not ask"
 cli_cmd status "Tailnet status for this node; what follows goes on to tailscale status" \
-  --passthrough --arg "[word...]" --detail text --read
+  --passthrough --arg "[word...]" --detail text --grant read
 cli_cmd show "Render the flags the config produces, secret masked" \
-  --detail "hostname:Name config join set ownership tags[]:- join_flags[]:- set_flags[]:-" --read
+  --detail "hostname:Name config join set ownership tags[]:- join_flags[]:- set_flags[]:-" --grant read
 cli_group serve "What this host serves on the tailnet (tailscale serve)"
 cli_cmd "serve list" "Each URL this host serves on the tailnet and the local target it reaches" \
   --alias ls \
-  --table "URL:url TARGET:target FUNNEL:funnel? :port# :host :path :kind :online?" --read
-cli_cmd "serve apply" "Serve what ~/.config/tailscale/serve.yml declares (tailnet only; adds and changes, never removes)" --terminal \
+  --table "URL:url TARGET:target FUNNEL:funnel? :port# :host :path :kind :online?" --grant read
+cli_cmd "serve apply" "Serve what ~/.config/tailscale/serve.yml declares (tailnet only; adds and changes, never removes)" --grant terminal \
   --opt "-n --dry-run: Print what would run; touch nothing"
 cli_cmd prereqs "The manual tailnet setup, plus what can be checked from here"
 cli_cmd info "Paths, binary, daemon state, credential and key-handoff mode" \
@@ -300,7 +300,7 @@ cmd_info() {
 # What `tailscale serve` (and funnel) publish from this host, one row per URL, from
 # `tailscale serve status --json`; a raw TCP forward's name from `tailscale status --json`.
 # A read for a program too (anfs-ui finds its own tailnet address here, through anfs rpc: its
-# cli_cmd --read, package.yml's meta: {rpc: true}), so it never fails: no tailscale, a daemon that does not answer, or
+# cli_cmd --grant read, package.yml's meta: {rpc: true}), so it never fails: no tailscale, a daemon that does not answer, or
 # nothing served is an empty list. port is the target's local port, when it is on this host.
 cmd_serve_list() {
   local serve="" status="" online=false dns=""

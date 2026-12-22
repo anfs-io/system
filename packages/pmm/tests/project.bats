@@ -86,7 +86,7 @@ EOF
   [ -z "$PMM_PROJECT" ]
   machine "$PMM_MACHINES_HOME/web1" "image: deb"
   load_machines
-  ANFS_JSON=true run cli_call list
+  ANFS_JSON=true run cli_run list
   [ "$(yq -p json -r '.[] | .machine + " " + .from' <<< "$output")" = "local/web1 local" ]
 }
 
@@ -103,7 +103,7 @@ EOF
   # name: is a word
   project "$P" "$(printf 'name: Bad.Name\nmachines: {web: {image: deb}}')"
   in_dir "$P"
-  run cli_call validate
+  run cli_run validate
   [ "$status" -ne 0 ]
   [[ "$output" == *"name 'Bad.Name': lowercase letters, digits"* ]]
 }
@@ -112,7 +112,7 @@ EOF
   fix_provisioner
   project "$P" "$(printf 'machines:\n  web:\n    image: deb\n    gui: big\n    colour: red\n    provision:\n      - fix: nope.fix\n      - nothing.sh\n      - ansible: site.yml\n  Bad:\n    image: deb')"
   in_dir "$P"
-  run cli_call validate
+  run cli_run validate
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"pmm.yml ok"* ]]
@@ -125,7 +125,7 @@ EOF
   # the same entry as a source's machine.yml says the same
   machine "$PMM_MACHINES_HOME/web" "$(printf 'image: deb\ngui: big\ncolour: red')"
   cd "$T"; load_machines
-  run cli_call validate web
+  run cli_run validate web
   [[ "$output" == *"colour: is not a machine setting"* ]]
   [[ "$output" == *"gui 'big' (window, vnc or none)"* ]]
   # what check prints is the provisioner's problem
@@ -133,24 +133,24 @@ EOF
   : > "$P/nope.fix"
   project "$P" "$(printf 'machines:\n  web:\n    image: deb\n    provision: [{fix: nope.fix}]')"
   in_dir "$P"
-  run cli_call validate web
+  run cli_run validate web
   [[ "$output" == *"the fix provisioner is not ready: fixer 2.0"* ]]
   rm "$FIX/missing"
-  run cli_call validate
+  run cli_run validate
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"$PMM_PROJECT/web ok"* ]]
   # the file's own shape
   project "$P" "$(printf 'machine:\n  web: {image: deb}')"
   in_dir "$P"
-  run cli_call validate
+  run cli_run validate
   [ "$status" -ne 0 ]
   [[ "$output" == *"machine: is not a pmm.yml key (name machines networks, or an x- extension)"* ]]
   [[ "$output" == *"machines: is empty or missing"* ]]
   # Compose's keys: x- extensions anywhere, the old keys named for what replaced them
   project "$P" "$(printf 'x-common: &c {cpus: 2}\nmachines:\n  web: {image: deb, x-note: hi, shares: [.], environment: [NOPE], depends_on: [ghost, web]}')"
   in_dir "$P"
-  run cli_call validate
+  run cli_run validate
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" != *"x-note"* && "$output" != *"x-common"* ]]
@@ -161,7 +161,7 @@ EOF
   # up validates first
   project "$P" "$(printf 'machines:\n  web: {image: deb, gui: big}')"
   in_dir "$P"
-  run cli_call up web
+  run cli_run up web
   [ "$status" -ne 0 ]
   [[ "$output" == *"does not validate"* ]]
   not mach_exists "$PMM_PROJECT/web"
@@ -194,7 +194,7 @@ EOF
   machine "$PMM_MACHINES_HOME/db" "image: deb"
   project "$P" "machines: {web: {image: deb, cpus: 3}}"
   in_dir "$P"
-  run cli_call up web
+  run cli_run up web
   echo "$output"
   [ "$status" -eq 0 ]
   id="$PMM_PROJECT/web"
@@ -210,20 +210,20 @@ EOF
   # the ssh Host is <name>.<project>: another project's web, or the catalog's, is another Host
   grep -qx "Host web.$PMM_PROJECT" "$PMM_SSH_CONFIG"
   # db is not the file's: the catalog's, and -d says so
-  ANFS_DEBUG=true run cli_call up db
+  ANFS_DEBUG=true run cli_run up db
   echo "$output"
   [[ "$output" == *"db: local/db, from the catalog"* ]]
   [ -f "$PMM_DATA_HOME/machines/db/state.yml" ]
-  ANFS_DEBUG=true run cli_call show web
+  ANFS_DEBUG=true run cli_run show web
   [[ "$output" == *"web: $PMM_PROJECT_FILE's machine ($id)"* ]]
   [[ "$output" == *"Resource: $PMM_PROJECT_FILE (machines.web)"* ]]
   [[ "$output" != *"# "* ]]
   # from anywhere, by its full name
   cd "$T"; load_machines
-  run cli_call show "$id"
+  run cli_run show "$id"
   [ "$status" -eq 0 ]
   [[ "$output" == *$'\nStatus: running (ssh '* ]]
-  run cli_call down "$id" db
+  run cli_run down "$id" db
   [ "$status" -eq 0 ]
   [ ! -e "$PMM_STATE_HOME/run/$id" ]
   [ ! -e "$PMM_STATE_HOME/run/${id%/*}" ]
@@ -231,13 +231,13 @@ EOF
   # name: of its own makes it another
   project "$T/work2/app" "machines: {web: {image: deb}}"
   in_dir "$T/work2/app"
-  run cli_call up
+  run cli_run up
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"app/web was made from "*"/work/app/pmm.yml, another project of the name app: give one of them a name:"* ]]
   project "$T/work2/app" "$(printf 'name: app2\nmachines: {web: {image: deb}}')"
   in_dir "$T/work2/app"
-  run cli_call up
+  run cli_run up
   [ "$status" -eq 0 ]
   [ "$(mach_made | grep '/web$' | LC_ALL=C sort | paste -sd' ' -)" = "app/web app2/web" ]
 }
@@ -248,39 +248,39 @@ EOF
   machine "$PMM_MACHINES_HOME/web" "image: deb"
   project "$P" "$(printf 'machines:\n  web: {image: deb}\n  idle: {image: deb}')"
   in_dir "$P"
-  cli_call up web >/dev/null
-  cli_call up zed >/dev/null
-  ANFS_JSON=true run cli_call list
+  cli_run up web >/dev/null
+  cli_run up zed >/dev/null
+  ANFS_JSON=true run cli_run list
   echo "$output"
   [ "$(yq -p json -r '.[] | .machine + " " + .status + " " + .from' <<< "$output")" = "$PMM_PROJECT/idle defined $PMM_PROJECT_FILE
 $PMM_PROJECT/web running $PMM_PROJECT_FILE" ]
-  ANFS_JSON=true run cli_call list -a
+  ANFS_JSON=true run cli_run list -a
   [ "$(yq -p json -r '.[] | .machine + " " + .status + " " + .from' <<< "$output")" = "$PMM_PROJECT/idle defined $PMM_PROJECT_FILE
 $PMM_PROJECT/web running $PMM_PROJECT_FILE
 lab/zed running source/lab
 local/web defined local" ]
-  ANFS_JSON=true run cli_call ps
+  ANFS_JSON=true run cli_run ps
   [ "$(yq -p json -r '.[] | .name + " " + .from' <<< "$output")" = "$PMM_PROJECT/web $PMM_PROJECT_FILE" ]
-  ANFS_JSON=true run cli_call ps -a
+  ANFS_JSON=true run cli_run ps -a
   [ "$(yq -p json -r '.[] | .name + " " + .from' <<< "$output" | LC_ALL=C sort)" = "$PMM_PROJECT/web $PMM_PROJECT_FILE
 lab-zed source/lab" ]
   id="$PMM_PROJECT/web" file="$PMM_PROJECT_FILE"
   # outside any project: every machine, as before
   cd "$T"; load_machines
-  ANFS_JSON=true run cli_call list
+  ANFS_JSON=true run cli_run list
   [ "$(yq -p json -r '.[].machine' <<< "$output" | wc -l | tr -d ' ')" -eq 3 ]
   # the directory moves: the machine is an orphan, and its full name still removes it
-  cli_call down "$id" >/dev/null
+  cli_run down "$id" >/dev/null
   mv "$T/work" "$T/moved"
-  ANFS_JSON=true run cli_call list
+  ANFS_JSON=true run cli_run list
   [ "$(yq -p json -r ".[] | select(.machine == \"$id\") | .status + \" \" + .from" <<< "$output")" = "orphan $file" ]
-  run cli_call up "$id"
+  run cli_run up "$id"
   [ "$status" -ne 0 ]
   [[ "$output" == *"resource is gone"* ]]
-  run cli_call show "$id"
+  run cli_run show "$id"
   [[ "$output" == *"Resource: gone: an orphan of $file"* ]]
   [[ "$output" == *$'\nStatus: orphan'* ]]
-  run cli_call remove -y "$id"
+  run cli_run remove -y "$id"
   echo "$output"
   [ "$status" -eq 0 ]
   not mach_exists "$id"
@@ -289,21 +289,21 @@ lab-zed source/lab" ]
   # in its new place it is the same project (the directory's name): its machines follow it
   in_dir "$T/moved/app"
   [ "$PMM_PROJECT" = "${id%/*}" ]
-  cli_call up idle >/dev/null
+  cli_run up idle >/dev/null
   [ "$(state_get "$PMM_PROJECT/idle" .file)" = "$PMM_PROJECT_FILE" ]
-  cli_call down idle >/dev/null
+  cli_run down idle >/dev/null
   # moved again: its next up there makes the new file its own
   mv "$T/moved" "$T/again"
   in_dir "$T/again/app"
-  run cli_call up idle
+  run cli_run up idle
   echo "$output"
   [[ "$output" == *"$PMM_PROJECT/idle is "*"/again/app/pmm.yml's now (it was made from "*"/moved/app/pmm.yml)"* ]]
   [ "$(state_get "$PMM_PROJECT/idle" .file)" = "$PMM_PROJECT_FILE" ]
-  cli_call down idle >/dev/null
+  cli_run down idle >/dev/null
   mv "$T/again" "$T/moved"
   project "$T/moved/app" "machines: {web: {image: deb}}"
   in_dir "$T/moved/app"
-  ANFS_JSON=true run cli_call list
+  ANFS_JSON=true run cli_run list
   [ "$(yq -p json -r ".[] | select(.machine == \"$PMM_PROJECT/idle\") | .status" <<< "$output")" = orphan ]
 }
 
@@ -311,13 +311,13 @@ lab-zed source/lab" ]
   mkdir -p "$P/data" "$T/here" "$T/srcs/one" "$T/srcs/two"
   project "$P" "$(printf 'machines:\n  q: {image: deb, volumes: ["./:/work", {source: ./data, target: /srv/data, read_only: true}, "%s/*:/src:ro"]}\n  m: {image: mac, volumes: [".:/Users/owner/work"]}' "$T/srcs")"
   in_dir "$P"
-  run cli_call validate
+  run cli_run validate
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" != *"is not a directory"* ]]
   real=$(cd -P "$P" && pwd)
   cd "$T"
-  run cli_call up q --volume here:/here
+  run cli_run up q --volume here:/here
   echo "$output"
   [ "$status" -eq 0 ]
   rt=$(cd -P "$T" && pwd)
@@ -329,10 +329,10 @@ lab-zed source/lab" ]
   grep -q "sudo -n mkdir -p '/work' && sudo -n mount -t 9p .* work '/work'" "$PMM_CALLS"
   grep -q "mount -t 9p .* data '/srv/data'" "$PMM_CALLS"
   grep -q "mount -t 9p .* two '/src/two'" "$PMM_CALLS"
-  run cli_call show q
+  run cli_run show q
   [[ "$output" == *$'\nVolumes:\n  - ./:/work\n  - ./data:/srv/data:ro\n  - '"$T/srcs"$'/*:/src:ro'* ]]
   # tart mounts each under My Shared Files, and pmm links its guest path there
-  run cli_call up m
+  run cli_run up m
   echo "$output"
   [ "$status" -eq 0 ]
   grep -q "tart run --no-graphics --dir=work:$real pmm-m.$PMM_PROJECT" "$PMM_CALLS"
@@ -340,7 +340,7 @@ lab-zed source/lab" ]
   # what is not HOST:GUEST, a relative guest path, a named volume
   project "$P" "$(printf 'machines:\n  q: {image: deb, volumes: [".", "./:work", "cache:/cache"]}')"
   in_dir "$P"
-  run cli_call validate
+  run cli_run validate
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"volumes: '.' is not HOST:GUEST[:ro]"* ]]
@@ -353,7 +353,7 @@ lab-zed source/lab" ]
   : > "$P/one.fix"
   project "$P" "$(printf 'machines:\n  web: {image: deb, depends_on: [db], environment: {ROLE: web, ANFS_MACHINE_NAME: no}, provision: [{fix: one.fix}]}\n  db: {image: deb, depends_on: {cache: {condition: service_started}}}\n  cache: {image: deb}')"
   in_dir "$P"
-  run cli_call up
+  run cli_run up
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$(grep -o 'machines/app/[a-z]*/disk.qcow2' "$PMM_CALLS" | grep -v snapshot | awk -F/ '!seen[$3]++ { print $3 }' | paste -sd' ' -)" = "cache db web" ]
@@ -364,7 +364,7 @@ lab-zed source/lab" ]
   [ "${PROJECT_ORDER[*]}" = "cache db web" ]
   project "$P" "$(printf 'machines:\n  a: {image: deb, depends_on: [b]}\n  b: {image: deb, depends_on: [a]}')"
   in_dir "$P"
-  run cli_call up
+  run cli_run up
   [ "$status" -ne 0 ]
   [[ "$output" == *"depends_on: a cycle through"* ]]
 }
@@ -375,7 +375,7 @@ lab-zed source/lab" ]
   machine "$T/srcs/lab/machines/box" "$(printf 'image: deb\nprovision: [{fix: box.fix}]')"
   : > "$T/srcs/lab/machines/box/box.fix"
   load_machines
-  run cli_call up lab/box
+  run cli_run up lab/box
   echo "$output"
   [ "$status" -eq 0 ]
   grep -qx "ANFS_MACHINE_NAME=lab-box" "$FIX/env.box.fix"
@@ -386,7 +386,7 @@ lab-zed source/lab" ]
 @test "adoption: a machine made under the project's old name is renamed in list -a and ps -a; up adopts it once it is stopped" {
   project "$P" "machines: {web: {image: deb}}"
   in_dir "$P"
-  cli_call up web >/dev/null
+  cli_run up web >/dev/null
   old="$(project_id_old "$P")/web"
   # as pmm 0.4 left it: its record and its runtime state under <dir>-<hash>
   mkdir -p "$PMM_STATE_HOME/run/${old%/*}"
@@ -396,16 +396,16 @@ lab-zed source/lab" ]
   mv "$PMM_DATA_HOME/machines/app/web" "$PMM_DATA_HOME/machines/$old"
   rmdir "$PMM_DATA_HOME/machines/app"
   P2="${old%/*}" yq -i '.project = strenv(P2)' "$PMM_DATA_HOME/machines/$old/state.yml"
-  ANFS_JSON=true run cli_call list -a
+  ANFS_JSON=true run cli_run list -a
   echo "$output"
   [ "$(yq -p json -r ".[] | select(.machine == \"$old\") | .status + \" \" + .from" <<< "$output")" = "running, renamed $PMM_PROJECT_FILE" ]
-  ANFS_JSON=true run cli_call ps -a
+  ANFS_JSON=true run cli_run ps -a
   [ "$(yq -p json -r '.[].name' <<< "$output")" = "$old" ]
-  run cli_call up
+  run cli_run up
   [ "$status" -ne 0 ]
   [[ "$output" == *"$old is app/web under the project's old name: stop it, and pmm up adopts it"* ]]
-  cli_call down "$old" >/dev/null
-  run cli_call up
+  cli_run down "$old" >/dev/null
+  run cli_run up
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"adopted $old as app/web"* ]]
@@ -415,23 +415,23 @@ lab-zed source/lab" ]
   [ "$(state_get app/web .project)" = app ]
   [ "$(held deb)" = app/web ]
   # once: the next up is a plain one
-  cli_call down >/dev/null
-  run cli_call up
+  cli_run down >/dev/null
+  run cli_run up
   [[ "$output" != *adopted* ]]
 }
 
 @test "adoption on tart: the VM and its snapshots are renamed" {
   project "$P" "machines: {m: {image: mac}}"
   in_dir "$P"
-  cli_call up m >/dev/null
-  cli_call "snapshot create" m s1 >/dev/null
-  cli_call down m >/dev/null
+  cli_run up m >/dev/null
+  cli_run "snapshot create" m s1 >/dev/null
+  cli_run down m >/dev/null
   old="$(project_id_old "$P")/m"
   mach_rename app/m "$old"
   P2="${old%/*}" yq -i '.project = strenv(P2)' "$(state_file "$old")"
   [ -f "$TART_STUB/pmm-m.${old%/*}" ]
   [ -f "$TART_STUB/pmm-m.${old%/*}-snap-s1" ]
-  run cli_call up m
+  run cli_run up m
   echo "$output"
   [ "$status" -eq 0 ]
   [ -f "$TART_STUB/pmm-m.app" ]
@@ -443,16 +443,16 @@ lab-zed source/lab" ]
   # the person's vm-mac/mac (2026-12-15): two snapshots, adopted under the project's new name
   project "$P" "machines: {m: {image: mac}}"
   in_dir "$P"
-  cli_call up m >/dev/null
-  cli_call "snapshot create" m anfs-plain >/dev/null
-  cli_call "snapshot create" m clean >/dev/null
-  cli_call down m >/dev/null
+  cli_run up m >/dev/null
+  cli_run "snapshot create" m anfs-plain >/dev/null
+  cli_run "snapshot create" m clean >/dev/null
+  cli_run down m >/dev/null
   old="$(project_id_old "$P")/m"
   mach_rename app/m "$old"
   P2="${old%/*}" yq -i '.project = strenv(P2)' "$(state_file "$old")"
   # one snapshot's rename fails: nothing is moved, the old name has all of them
   touch "$TART_STUB/.fail-rename-pmm-m.${old%/*}-snap-clean"
-  run cli_call up m
+  run cli_run up m
   [ "$status" -ne 0 ]
   [[ "$output" == *"could not rename the tart VM pmm-m.${old%/*}-snap-clean; $old is as it was"* ]]
   [ -f "$TART_STUB/pmm-m.${old%/*}" ]
@@ -460,43 +460,43 @@ lab-zed source/lab" ]
   [ ! -e "$TART_STUB/pmm-m.app" ]
   [ "$(mach_snapshots "$old" | sort | xargs)" = "anfs-plain clean" ]
   rm "$TART_STUB/.fail-rename-pmm-m.${old%/*}-snap-clean"
-  cli_call up m >/dev/null
-  cli_call down m >/dev/null
-  ANFS_JSON=true run cli_call show app/m
+  cli_run up m >/dev/null
+  cli_run down m >/dev/null
+  ANFS_JSON=true run cli_run show app/m
   [ "$(yq -p json -r '.snapshots | sort | join(" ")' <<< "$output")" = "anfs-plain clean" ]
-  ANFS_JSON=true run cli_call "snapshot list" app/m
+  ANFS_JSON=true run cli_run "snapshot list" app/m
   [ "$(yq -p json -r '[.[].name] | sort | join(" ")' <<< "$output")" = "anfs-plain clean" ]
 }
 
 @test "gui on tart: window drops --no-graphics, vnc is tart's --vnc and a vnc:// address; --gui and --vnc override the file" {
   project "$P" "$(printf 'machines:\n  win: {image: mac, gui: window}\n  vnc: {image: mac, gui: vnc}\n  plain: {image: mac}')"
   in_dir "$P"
-  run cli_call up win
+  run cli_run up win
   echo "$output"
   [ "$status" -eq 0 ]
   grep -qx "tart run pmm-win.$PMM_PROJECT" "$PMM_CALLS"
   [[ "$output" == *"win's screen: tart's window"* ]]
-  run cli_call up vnc
+  run cli_run up vnc
   [ "$status" -eq 0 ]
   grep -qx "tart run --vnc pmm-vnc.$PMM_PROJECT" "$PMM_CALLS"
   [[ "$output" == *"vnc://192.168.64.9"* ]]
-  run cli_call show vnc
+  run cli_run show vnc
   [[ "$output" == *$'\nGui: vnc\n'* ]]
   [[ "$output" == *$'\nScreen: vnc://192.168.64.9 (open vnc://192.168.64.9)\n'* ]]
-  cli_call down win vnc >/dev/null
+  cli_run down win vnc >/dev/null
   # the flags win over the file, for one run; and they take one machine
-  run cli_call up --vnc win
+  run cli_run up --vnc win
   [ "$status" -eq 0 ]
   grep -qx "tart run --vnc pmm-win.$PMM_PROJECT" "$PMM_CALLS"
-  cli_call down win >/dev/null
-  run cli_call up plain
+  cli_run down win >/dev/null
+  run cli_run up plain
   grep -qx "tart run --no-graphics pmm-plain.$PMM_PROJECT" "$PMM_CALLS"
-  cli_call down plain >/dev/null
-  run cli_call up plain --gui
+  cli_run down plain >/dev/null
+  run cli_run up plain --gui
   grep -qx "tart run pmm-plain.$PMM_PROJECT" "$PMM_CALLS"
-  run cli_call up --gui --vnc plain
+  run cli_run up --gui --vnc plain
   [ "$status" -eq 64 ]
-  run cli_call up --gui
+  run cli_run up --gui
   [ "$status" -eq 64 ]
   [[ "$output" == *"--gui takes one machine"* ]]
 }
@@ -504,15 +504,15 @@ lab-zed source/lab" ]
 @test "gui on qemu: vnc is VNC on 127.0.0.1 and a vnc:// address; a window is qemu's own" {
   project "$P" "$(printf 'machines:\n  q: {image: deb, gui: vnc}')"
   in_dir "$P"
-  run cli_call up q
+  run cli_run up q
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$(argv)" == *"-vnc 127.0.0.1:0,to=99"* ]]
   [[ "$output" == *"vnc://127.0.0.1:5900"* ]]
-  run cli_call show q
+  run cli_run show q
   [[ "$output" == *$'\nScreen: vnc://127.0.0.1:5900'* ]]
-  cli_call down q >/dev/null
-  run cli_call up --gui --console q
+  cli_run down q >/dev/null
+  run cli_run up --gui --console q
   [ "$status" -eq 64 ]
 }
 
@@ -524,7 +524,7 @@ lab-zed source/lab" ]
   project "$P" "$(printf 'machines:\n  web:\n    image: deb\n    provision:\n      - fix: steps/one.fix\n      - fix: ./two.fix\n      - sh: setup.sh')"
   in_dir "$P"
   real=$(cd -P "$P" && pwd)
-  run cli_call up web
+  run cli_run up web
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Provisioned $PMM_PROJECT/web"* ]]
@@ -540,31 +540,31 @@ $real $real/two.fix" ]
   grep -q "'bash' '-s'" "$PMM_CALLS"
   [ -n "$(state_get "$PMM_PROJECT/web" .provisioned)" ]
   [ ! -e "$PMM_STATE_HOME/run/$PMM_PROJECT/web/guest" ]
-  run cli_call show web
+  run cli_run show web
   [[ "$output" == *$'\nProvision:\n  - fix steps/one.fix\n  - fix ./two.fix\n  - sh setup.sh'* ]]
   [[ "$output" == *$'\nProvisioned: '* ]]
   # down and up: not again
-  cli_call down web >/dev/null
-  cli_call up web >/dev/null
+  cli_run down web >/dev/null
+  cli_run up web >/dev/null
   [ "$(wc -l < "$FIX/runs" | tr -d ' ')" -eq 2 ]
   # up --provision on a running machine, and pmm provision: again
-  cli_call up --provision web >/dev/null
+  cli_run up --provision web >/dev/null
   [ "$(wc -l < "$FIX/runs" | tr -d ' ')" -eq 4 ]
-  cli_call provision >/dev/null
+  cli_run provision >/dev/null
   [ "$(wc -l < "$FIX/runs" | tr -d ' ')" -eq 6 ]
   # a failing step fails the run, and it is not recorded as done
-  cli_call down web >/dev/null
+  cli_run down web >/dev/null
   echo 3 > "$FIX/rc"
   yq -i 'del(.provisioned)' "$(state_file "$PMM_PROJECT/web")"
-  run cli_call up web
+  run cli_run up web
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"fix: steps/one.fix failed"* ]]
   [ -z "$(state_get "$PMM_PROJECT/web" .provisioned)" ]
   [ ! -e "$PMM_STATE_HOME/run/$PMM_PROJECT/web/guest" ]
   # a stopped machine is not provisioned
-  cli_call down web >/dev/null
-  run cli_call provision web
+  cli_run down web >/dev/null
+  run cli_run provision web
   [ "$status" -ne 0 ]
   [[ "$output" == *"is not running"*"next: pmm up --provision"* ]]
 }
@@ -574,7 +574,7 @@ $real $real/two.fix" ]
   : > "$P/one.fix"
   project "$P" "$(printf 'machines:\n  m: {image: mac, provision: [{fix: one.fix}]}')"
   in_dir "$P"
-  run cli_call up m
+  run cli_run up m
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$(wc -l < "$FIX/runs" | tr -d ' ')" -eq 1 ]
@@ -586,30 +586,30 @@ $real $real/two.fix" ]
 @test "up, down and provision with no machine: the project's, all of them; outside a project a usage error" {
   project "$P" "$(printf 'machines:\n  a: {image: deb}\n  b: {image: deb}')"
   in_dir "$P"
-  run cli_call up
+  run cli_run up
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$(mach_state "$PMM_PROJECT/a")" = running ]
   [ "$(mach_state "$PMM_PROJECT/b")" = running ]
-  run cli_call down
+  run cli_run down
   [ "$status" -eq 0 ]
   [ "$(mach_state "$PMM_PROJECT/a")" = stopped ]
-  run cli_call provision
+  run cli_run provision
   [ "$status" -eq 0 ]
   [[ "$output" == *"has no provision: steps"* ]]
   cd "$T"; load_machines
-  run cli_call up
+  run cli_run up
   [ "$status" -eq 64 ]
   [[ "$output" == *"or run it where a pmm.yml is"* ]]
-  run cli_call down
+  run cli_run down
   [ "$status" -eq 64 ]
 }
 
 @test "completion: the project's names, read as text, and the projects' made machines" {
   project "$P" "$(printf '# x\nmachines:\n  web:\n    image: deb\n  db: {image: deb}\nother:\n  nope: 1')"
   in_dir "$P"
-  cli_call up web >/dev/null
-  cli_call down web >/dev/null
+  cli_run up web >/dev/null
+  cli_run down web >/dev/null
   run complete_machine
   echo "$output"
   [[ "$output" == *$'web\ndb'* ]]

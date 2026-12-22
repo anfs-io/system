@@ -327,7 +327,7 @@ image_build() {
 
 # Build <image> for <arch> unless its build is current (`pmm image build`, a no-op then)
 image_ensure_built() {
-  ( load_images; cli_call "image build" --arch "$2" "$1" )
+  ( load_images; cli_run "image build" --arch "$2" "$1" )
 }
 
 # --- settings -----------------------------------------------------------------------------------

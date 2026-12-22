@@ -73,7 +73,7 @@ EOF
 }
 
 # A command of the group, as typed after `<tool> iso`
-iso() { if [[ "$1" == catalog || "$1" == src ]]; then cli_call "$1 $2" "${@:3}"; else cli_call "$1" "${@:2}"; fi; }
+iso() { if [[ "$1" == catalog || "$1" == src ]]; then cli_run "$1 $2" "${@:3}"; else cli_run "$1" "${@:2}"; fi; }
 
 # hi: debian (pinned) and pve; lo: debian again (shadowed) and old
 catalog() {

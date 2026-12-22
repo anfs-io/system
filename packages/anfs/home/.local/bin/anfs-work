@@ -79,12 +79,12 @@ cli_cmd add "Another repo joins a job: a worktree on the job's branch" --arg "jo
 cli_cmd list "Every job: its branch, repos, status and number
 
 A job's status is the worst of its repos': missing, dirty, ahead N, clean, merged" --alias ls \
-  --table "JOB:job BRANCH:branch REPOS:repos[] STATUS:status NUMBER:number" --read
+  --table "JOB:job BRANCH:branch REPOS:repos[] STATUS:status NUMBER:number" --grant read
 cli_cmd show "One job: its repos' worktrees and branches, its number and variables
 
 Each repo: its worktree, branch, commits ahead of main and whether it is dirty." --arg "job" \
-  --detail "job:Name number# dir created status repos[name,path,branch,ahead,main,state,origin] env[]" --read
-cli_cmd path "The job's directory, or one repo's worktree in it" --arg "job" --arg "[repo]" --read --result text
+  --detail "job:Name number# dir created status repos[name,path,branch,ahead,main,state,origin] env[]" --grant read
+cli_cmd path "The job's directory, or one repo's worktree in it" --arg "job" --arg "[repo]" --grant read --result text
 cli_cmd cd "Go to the job's directory, or a repo's worktree
 
 It needs the anfs shell function (~/.config/sh/10-lib/anfs.sh)." --arg "job" --arg "[repo]"

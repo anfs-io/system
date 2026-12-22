@@ -252,8 +252,8 @@ E
   dry_run=true run cmd_upgrade
   [ "$status" -eq 0 ]
   plan="$output"
-  pkgs=$(cli_call list --status=outdated)
-  sw=$(cli_call "software list" --status=outdated)
+  pkgs=$(cli_run list --status=outdated)
+  sw=$(cli_run "software list" --status=outdated)
   # piped: the heading, the packages' rows, a blank line, the software's rows, next:
   [ "$plan" = "$(printf '3 packages checked: 3 upgrades waiting (-n: nothing is changed)\n%s\n\n%s\nnext: ppm upgrade' "$pkgs" "$sw")" ]
 }
@@ -266,8 +266,8 @@ E
   [ "$(yq -p json -oy -r 'keys | join(" ")' <<< "$output")" = "packages software" ]
   [ "$(yq -p json -oy -r '.packages[0].package + " " + .packages[0].version + " " + .packages[0].latest' <<< "$output")" = "core/app 0.1.0 0.2.0" ]
   [ "$(yq -p json -oy -r '.software[0] | [.software, .status, .kind, .version, .latest, (.packages | join(","))] | join(" ")' <<< "$output")" = "podman outdated brew 5.6.1 5.7.0 core/base" ]
-  [ "$(yq -p json -oy -r '.packages' <<< "$output")" = "$(ANFS_JSON=1 cli_call list --status=outdated | yq -p json -oy -r '.')" ]
-  [ "$(yq -p json -oy -r '.software' <<< "$output")" = "$(ANFS_JSON=1 cli_call "software list" --status=outdated | yq -p json -oy -r '.')" ]
+  [ "$(yq -p json -oy -r '.packages' <<< "$output")" = "$(ANFS_JSON=1 cli_run list --status=outdated | yq -p json -oy -r '.')" ]
+  [ "$(yq -p json -oy -r '.software' <<< "$output")" = "$(ANFS_JSON=1 cli_run "software list" --status=outdated | yq -p json -oy -r '.')" ]
   # nothing waits: empty arrays, not a sentence
   rm -f "$STATE/brew.json"
   bump core app 0.1.0

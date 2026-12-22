@@ -114,16 +114,16 @@ kvm_param() { mkdir -p "$PMM_SYS_MODULE/$1/parameters"; echo "$2" > "$PMM_SYS_MO
   run cmd_validate bad
   [ "$status" -ne 0 ]
   [[ "$output" == *"nested 'yes please' (true or false)"* ]]
-  run cli_call show pve
+  run cli_run show pve
   [[ "$output" == *$'\nNested: true'* ]]
-  ANFS_JSON=true run cli_call show pve
+  ANFS_JSON=true run cli_run show pve
   [ "$(yq -p json -r '.nested' <<< "$output")" = true ]
-  run cli_call show plain
+  run cli_run show plain
   [[ "$output" != *"Nested:"* ]]
-  ANFS_JSON=true run cli_call show plain
+  ANFS_JSON=true run cli_run show plain
   [ "$(yq -p json -r '.nested' <<< "$output")" = false ]
   # this host (an M1) has none: refused before anything is made or booted
-  run cli_call up pve
+  run cli_run up pve
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"pve asks for nested virtualization"*"M3 or later"* ]]
@@ -132,14 +132,14 @@ kvm_param() { mkdir -p "$PMM_SYS_MODULE/$1/parameters"; echo "$2" > "$PMM_SYS_MO
   # one that has it: virtualization=on
   PMM_HOST_OS=linux; kvm_dev
   echo "kvm-arm.mode=nested" > "$PMM_PROC_CMDLINE"
-  run cli_call up pve
+  run cli_run up pve
   echo "$output"
   [ "$status" -eq 0 ]
   grep -q -- "-machine virt,highmem=on,virtualization=on -accel kvm -cpu host .*file=$D/pve/disk.qcow2" "$PMM_CALLS"
   # the module turned off later: the next up says so
-  cli_call down pve >/dev/null
+  cli_run down pve >/dev/null
   echo "quiet" > "$PMM_PROC_CMDLINE"
-  run cli_call up pve
+  run cli_run up pve
   [ "$status" -ne 0 ]
   [[ "$output" == *"kvm-arm.mode=nested"* ]]
 }
@@ -149,7 +149,7 @@ kvm_param() { mkdir -p "$PMM_SYS_MODULE/$1/parameters"; echo "$2" > "$PMM_SYS_MO
 @test "disks: made beside the machine's disk at create, attached as virtio disks at every up, kept across down" {
   machine "$PMM_MACHINES_HOME/node" "$(printf 'image: deb\ndisks:\n  - {name: osd, size: 20G}\n  - {name: tank, size: 10G, format: raw}')"
   load_machines
-  run cli_call up node
+  run cli_run up node
   echo "$output"
   [ "$status" -eq 0 ]
   grep -qx "qemu-img create -q -f qcow2 $D/node/disk-osd.qcow2 20G" "$PMM_CALLS"
@@ -161,26 +161,26 @@ kvm_param() { mkdir -p "$PMM_SYS_MODULE/$1/parameters"; echo "$2" > "$PMM_SYS_MO
   # the system disk boots first (bootindex 0), whatever PCI slots the extra disks take
   grep -q -- "file=$D/node/disk.qcow2,format=qcow2,if=none,id=disk0 .*-device virtio-blk-pci,drive=disk0,bootindex=0 -drive file=$D/node/disk-osd.qcow2,format=qcow2,if=none,id=xdisk-osd -device virtio-blk-pci,drive=xdisk-osd,serial=osd -drive file=$D/node/disk-tank.raw,format=raw,if=none,id=xdisk-tank -device virtio-blk-pci,drive=xdisk-tank,serial=tank" "$PMM_CALLS"
   echo data > "$D/node/disk-osd.qcow2"
-  cli_call down node >/dev/null
+  cli_run down node >/dev/null
   : > "$PMM_CALLS"
-  run cli_call up node
+  run cli_run up node
   [ "$status" -eq 0 ]
   # kept: not made again, attached again
   not grep -q "qemu-img create" "$PMM_CALLS"
   [ "$(cat "$D/node/disk-osd.qcow2")" = data ]
   grep -q -- "serial=osd .*serial=tank" "$PMM_CALLS"
-  cli_call down node >/dev/null
+  cli_run down node >/dev/null
   # a disk added to the resource is made at the next up; one taken out is not attached, and said
   machine "$PMM_MACHINES_HOME/node" "$(printf 'image: deb\ndisks:\n  - {name: osd, size: 20G}\n  - {name: wal, size: 2G}')"
   : > "$PMM_CALLS"
-  run cli_call up node
+  run cli_run up node
   echo "$output"
   [ "$status" -eq 0 ]
   grep -qx "qemu-img create -q -f qcow2 $D/node/disk-wal.qcow2 2G" "$PMM_CALLS"
   not grep -q "serial=tank" "$PMM_CALLS"
   [[ "$output" == *"disk-tank.raw is not in its disks: any more"* ]]
   # remove takes them with the machine
-  run cli_call remove -y node
+  run cli_run remove -y node
   [ "$status" -eq 0 ]
   [ ! -e "$D/node" ]
 }
@@ -227,20 +227,20 @@ kvm_param() { mkdir -p "$PMM_SYS_MODULE/$1/parameters"; echo "$2" > "$PMM_SYS_MO
 @test "disks: show lists them, --json as objects; a tart machine takes neither disks: nor nested:" {
   machine "$PMM_MACHINES_HOME/node" "$(printf 'image: deb\ndisks: [{name: osd, size: 20G}, {name: tank, size: 10G, format: raw}]')"
   load_machines
-  run cli_call show node
+  run cli_run show node
   echo "$output"
   [[ "$output" == *$'\nDisks:\n  - osd  (20G, qcow2)\n  - tank  (10G, raw)'* ]]
   machine_make node local/node >/dev/null
-  ANFS_JSON=true run cli_call show node
+  ANFS_JSON=true run cli_run show node
   [ "$(yq -p json -r '.disks[] | .name + " " + .size + " " + .format + " " + .file' <<< "$output" | paste -sd, -)" = "osd 20G qcow2 $D/node/disk-osd.qcow2,tank 10G raw $D/node/disk-tank.raw" ]
   fake_tart_build mac
   machine "$PMM_MACHINES_HOME/m1" "$(printf 'image: mac\ndisks: [{name: osd, size: 20G}]')"
   machine "$PMM_MACHINES_HOME/m2" "$(printf 'image: mac\nnested: true')"
   load_machines
-  run cli_call up m1
+  run cli_run up m1
   [ "$status" -ne 0 ]
   [[ "$output" == *"m1 is a tart machine: disks: is qemu's"* ]]
-  run cli_call up m2
+  run cli_run up m2
   [ "$status" -ne 0 ]
   [[ "$output" == *"m2 is a tart machine: nested: is qemu's"* ]]
 }

@@ -62,11 +62,11 @@ cloud_yml() { printf 'distro: debian\narch: [arm64]\ncloud_image: {arm64: t-clou
   cloud_yml | sed 's/t-cloud/t-other/' > "$PMM_IMAGES_HOME/c/image.yml"
   [ "$(build_key local/c arm64)" != "$k1" ]
   cloud_yml > "$PMM_IMAGES_HOME/c/image.yml"
-  run cli_call "image show" c
+  run cli_run "image show" c
   echo "$output"
   [[ "$output" == *"Cloud images:"*"arm64: t-cloud"*"c.qcow2, present"* ]]
   [[ "$output" != *"Answer:"* ]]
-  ANFS_JSON=true run cli_call "image show" c
+  ANFS_JSON=true run cli_run "image show" c
   [ "$(yq -p json -r '.cloud_image.arm64.id' <<< "$output")" = t-cloud ]
   [ "$(yq -p json -r '.cloud_image.arm64.state' <<< "$output")" = present ]
   [ "$(yq -p json -r '.answer' <<< "$output")" = null ]

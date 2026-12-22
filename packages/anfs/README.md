@@ -71,8 +71,8 @@ result, and whether it is `stable` or `experimental`, `cli_cmd --stable` saying 
 summary). Every method is experimental for now: it may change in any release. A stable one
 breaks only with a release note before 1.0, and only in a major release from 1.0. It runs only the toolkit's tools, and
 the tools of a package that opens them (`meta: {rpc: true}`), never a shell; a write needs `--grant
-write`, and which commands are reads each tool declares (`cli_cmd --read`); one that needs a person
-at a terminal (`cli_cmd --terminal`: signing in) is never run, and answers 77 with the command to
+write`, and which commands are reads each tool declares (`cli_cmd --grant read`); one that needs a person
+at a terminal (`cli_cmd --grant terminal`: signing in) is never run, and answers 77 with the command to
 run. `anfs.detach` answers at
 once and runs its commands after the connection is gone, in order, each only when the one before
 succeeded (the dashboard's Restart stops the very container that asked); `anfs.detached` says how

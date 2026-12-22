@@ -126,7 +126,7 @@ namespace of an address (anfs/pcm), with its origin (its GitHub owner),
 how a bare name reaches it (RESOLVE: auto, or explicit, the default),
 its priority (lower wins; none: after every numbered one, the tool's
 own last), its layer, whether the ui shows it, and its sources" --alias ls \
-  --table "$GITSRC_ORG_TABLE" --read
+  --table "$GITSRC_ORG_TABLE" --grant read
 cli_cmd "organization show" "The merged view of the organisations, each value's layer named
 
 The organisations as one machine.yml would hold them, the layers
@@ -135,7 +135,7 @@ merged: each value with a comment naming the layer it comes from
 machine: this machine's list; implied: none states it). An organisation
 whose label is not the name it declares for itself is marked refused.
 --json has the same values and no comments" --arg "[organization]" \
-  --example "anfs organization show anfs" --read --result records
+  --example "anfs organization show anfs" --grant read --result records
 cli_cmd "organization add" "Add an organisation to this machine's list
 
 <name> is the organisation's own name (name: in its organization.yml,
@@ -196,7 +196,7 @@ layer, organisation, clone, ui, what it provides and its path are
   --opt "--fetch: Fetch each source first (git fetch: nothing is pulled)" \
   --example "anfs source ls --fetch     # ahead and behind, as the remotes are now" \
   --example "anfs source ls --columns=source,status,provides" \
-  --table "$GITSRC_LIST_TABLE" --read
+  --table "$GITSRC_LIST_TABLE" --grant read
 cli_cmd "source show" "Everything about one source: where it stands, what it holds
 
 One source: its layer, origin, URL and path (and whether it is a link
@@ -206,7 +206,7 @@ provides and how many of each. --fetch fetches it first (nothing is
 pulled)" --arg "source: <org>/<label>" \
   --opt "--fetch: Fetch the source first (git fetch: nothing is pulled)" \
   --example "anfs source show anfs/kernel --fetch" \
-  --detail "$(gitsrc_show_detail)" --read
+  --detail "$(gitsrc_show_detail)" --grant read
 cli_cmd "source add" "Add a source to an organisation on this machine
 
 A source of <org> only this machine has: [origin] is its repository at
@@ -272,12 +272,12 @@ itself." --opt "-y --yes: Do not ask before installing whole sources" --arg "sou
 cli_cmd list "Every stack in every source: STACK STATUS VERSION
 
 Every stack in every source: STACK STATUS VERSION (installed, partial, -)" --alias ls \
-  --table "STACK:stack STATUS:status VERSION:version" --read
+  --table "STACK:stack STATUS:status VERSION:version" --grant read
 cli_cmd show "A stack's resources, in install order, and their status
 
 A stack's resources through the stacks it depends on, in install
 order: declared and actual status, and the stack that brought each in" --arg "stack" \
-  --table "RESOURCE:resource KIND:kind DECLARED:declared ACTUAL:actual FROM:from" --read
+  --table "RESOURCE:resource KIND:kind DECLARED:declared ACTUAL:actual FROM:from" --grant read
 cli_cmd install "Install stacks, and the stacks they depend on
 
 Install stacks: the stacks they depend on, then packages, skills,
@@ -292,7 +292,7 @@ Undo stacks: what their install put here that was not here before
 and no other installed stack holds, in reverse order" --alias rm \
   --opt "-y --yes: Do not ask before removing" \
   --opt "-t --target TARGET: Where: host (the default; the only one for now)" --arg "stack..."
-cli_cmd path "Print a stack's directory" --arg "stack" --read --result text
+cli_cmd path "Print a stack's directory" --arg "stack" --grant read --result text
 # A step's options are its questions, declared by the package that owns it (package.yml
 # onboard.steps[].questions; anfs's own in anfs/anfs's), so they are read only when the line is
 # about onboard: one yq over the sources' package.yml files
@@ -371,7 +371,7 @@ loader (lib/anfs/shell.sh: anfs_shell_load): 00-env in every shell,
 the rest in an interactive one. Optional: anfs writes into no rc. Add
 eval \"\$(anfs shell init <shell>)\" to your rc, or let your shell's
 package carry it" \
-  --arg "shell" --read --result text \
+  --arg "shell" --grant read --result text \
   --example 'eval "$(anfs shell init zsh)"  # in ~/.zshrc'
 cli_cmd log "Print the log every tool writes; of one tool when named" \
   --opt "-f --follow: Keep printing as it grows" --arg "[tool]"
@@ -382,7 +382,7 @@ answer per line on stdout. Methods are the tools' commands
 (pmm.image.list, params by name), plus rpc.discover (the OpenRPC
 document), anfs.version, anfs.detach and anfs.detached. Only
 the toolkit's tools, never a shell; a write needs --grant write, and a
-command that needs a terminal (cli_cmd --terminal) answers 77" \
+command that needs a terminal (cli_cmd --grant terminal) answers 77" \
   --opt "--grant GRANT: read (the default) or write" \
   --opt "--token: The first line must be {\"token\":\"...\"}; the token is the grant (the listener's TCP mode)"
 cli_group tool "Write a new tool to the standard, and check tools against it"
@@ -1171,10 +1171,10 @@ _tilde() { anfs_display "$1"; }
 # unauthorized, -32002 refused, -32003 busy, -32004 no such detached run.
 #
 # A run's tool is anfs or one of ANFS_TOOLS, from $ANFS_BIN_DIR, never PATH; the rest is an argv,
-# never a shell. Its grant is its command's declaration (cli_cmd --read: a read; anything else a
-# write; --write-if <option>: a write with that option, logs --follow), asked of the tool
+# never a shell. Its grant is its command's declaration (cli_cmd --grant read: a read; anything else a
+# write; --grant-write-if <option>: a write with that option, logs --follow), asked of the tool
 # (<tool> __grant, methods.sh; anfs's own here): the read grant runs reads only. A command
-# declared cli_cmd --terminal is never run, under either grant: error 77, needs a terminal. A tool that
+# declared cli_cmd --grant terminal is never run, under either grant: error 77, needs a terminal. A tool that
 # answers no grant cannot be run, nor a command it does not have. Refused: anfs rpc, any
 # implode, plumbing (an undeclared cmd_: anfs __detached). Every run gets --json but a stream of a
 # read (its text, as a person reads it); a read also ANFS_LOG=off. The command a 77 names is the
@@ -1247,7 +1247,7 @@ _rpc_declared() {
 # Write the cache: one line per tool an installed package ships (its tracker, ppm's record of the
 # links it made, has .local/bin/<tool>: only one package can own that link) when the package
 # says meta: {rpc: true}, "tool<TAB>package". Which of its commands, and under which grant, is
-# the tool's own declaration (cli_cmd --read, <tool> __grant)
+# the tool's own declaration (cli_cmd --grant read, <tool> __grant)
 _rpc_declared_build() {
   local cache="$1" json pkg f tool
   local tracker="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"
@@ -1331,7 +1331,7 @@ _rpc_check() {
     plumbing) _rpc_fail $RPC_E_REFUSED "refused: $tool $cmd"; return 1 ;;
   esac
   [[ "$tool $cmd" != "anfs rpc" ]] || { _rpc_fail $RPC_E_REFUSED "refused: anfs rpc"; return 1; }
-  # cli_cmd --terminal: never through the API, whatever the grant; the command is the request's
+  # cli_cmd --grant terminal: never through the API, whatever the grant; the command is the request's
   if [[ "$grant" == terminal ]]; then
     _rpc_arr "${RPC_ARGV[@]}"
     _rpc_exit 77 "$REPLY" "$tool $cmd needs a person at a terminal: run it there"
@@ -1456,10 +1456,10 @@ _rpc_map() {
     if [[ -n "${ANFS_TOOL_OF[$w1]:-}" ]]; then
       _rpc_fail $RPC_E_METHOD "no method $method: anfs $w1 is ${ANFS_TOOL_OF[$w1]}'s (${ANFS_TOOL_OF[$w1]}.<command>)"; return 1
     fi
-    declare -F cli_schema_argv >/dev/null || source "$_CLI_LIB/methods.sh"
+    declare -F cli_method_argv >/dev/null || source "$_CLI_LIB/methods.sh"
     prefix=(anfs)
     # shellcheck disable=SC2086 # the command's words
-    mapfile -d '' -t out < <(cli_schema_argv ${rest//./ } <<< "$params")
+    mapfile -d '' -t out < <(cli_method_argv ${rest//./ } <<< "$params")
   else
     if [[ "$tool" == anfs ]]; then
       bin="${ANFS_FROM_PACKAGE[$w1]:-$ANFS_BIN_DIR/anfs-$w1}" prefix=(anfs "$w1") rest=${rest#"$w1"} rest=${rest#.}
@@ -1688,7 +1688,7 @@ _rpc_versions() {
 # process) and its commands from packages' (anfs-<name>: anfs.<name>.*), each installed toolkit tool's,
 # and each declared tool's (meta: {rpc: true}). Each method says the grant it needs,
 # "x-anfs-grant": read or write, its declaration's ("x-anfs-write-if": the param that makes it a
-# write), or terminal (cli_cmd --terminal: listed, so a UI can say what to run, but never run:
+# write), or terminal (cli_cmd --grant terminal: listed, so a UI can say what to run, but never run:
 # 77); what is refused (anfs rpc, implode, anfs's names for the tools: ppm.* is the method)
 # is left out, and every tool's method takes stream. A tool that serves no schema has none, and
 # is not reached at all.
@@ -1785,9 +1785,9 @@ _rpc_discover_tool() {
 
 _rpc_discover() {
   local methods t json f name version tools="" builtins pkg src
-  declare -F cli_schema >/dev/null || source "$_CLI_LIB/methods.sh"
+  declare -F cli_methods >/dev/null || source "$_CLI_LIB/methods.sh"
   _rpc_declared
-  _rpc_discover_tool anfs anfs < <(cli_schema)
+  _rpc_discover_tool anfs anfs < <(cli_methods)
   methods=$REPLY tools=$RPC_TOOL_ENTRY
   # the API's own methods are anfs's
   _rpc_builtins; builtins=$REPLY

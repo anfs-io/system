@@ -18,7 +18,8 @@
 #
 # DECLARING
 #   cli_cmd <name> "<summary>" [--alias <name>]... [--opt "<spec>"]... [--arg "<spec>"]... [--passthrough] [--asks]
-#           [--read [--write-if <option>] | --terminal] [--result text|messages|records] [--stable]
+#           [--grant read [--grant-write-if <option>] | --grant terminal] [--stable]
+#           [--result text|messages|records]
 #           [--table "<HEADER:key>..."] [--detail "<key[shape][:Label]>..." [--detail-json array|records]]
 #   cli_group <name> "<summary>"       a command that only holds sub-commands
 #     [--default <sub>]                options with no sub-command go to <name> <sub>
@@ -45,11 +46,11 @@
 #   --asks                             under -i the command asks for what it needs itself
 #                                      (anfs onboard: declared questions, anfs_prompt); cli.sh
 #                                      only checks the terminal (77) and -y (64)
-#   --read                             the command only reads: the toolkit API (anfs rpc) runs it
+#   --grant read                       the command only reads: the toolkit API (anfs rpc) runs it
 #                                      under the read grant. Without it a command is a write
-#   --write-if follow                  a read that is a write when this option (its long name) is
+#   --grant-write-if follow            a read that is a write when this option (its long name) is
 #                                      given (logs -f: it never ends)
-#   --terminal                         the command needs a person at a terminal (it signs in, asks
+#   --grant terminal                   the command needs a person at a terminal (it signs in, asks
 #                                      a browser, changes what the API itself is reached by): the
 #                                      toolkit API never runs it, under any grant, and answers 77
 #                                      (needs a terminal) with the command; its schema's grant is
@@ -94,7 +95,7 @@
 #   Before the function runs the line has been checked: an unknown option, a missing value, a
 #   one-value option given twice, too few or too many arguments are
 #   refused in the same words by every tool, with exit 64. A command that runs another does it
-#   with cli_call <command> <args...>, which gives the other its own options and restores these.
+#   with cli_run <command> <args...>, which gives the other its own options and restores these.
 #
 # EVERY TOOL ALSO TAKES
 #   -d/--debug, --trace      before the command (log.sh)
@@ -104,7 +105,7 @@
 #                            declares it too, to say in its help what it skips
 #   -i/--interactive         after any command: ask for each positional argument, then each value
 #                            option, not given (CLI_OPT[interactive]). Needs a terminal and no
-#                            --json (else 77); with -y it is a usage error. cli_call does not
+#                            --json (else 77); with -y it is a usage error. cli_run does not
 #                            pass it on by itself
 #   --version, -h/--help     and `<command> --help`, `help <command>`
 #   __complete <words...>    what tab completion asks; see cmd_completion
@@ -220,10 +221,10 @@ declare -gA CLI_KIND=()
 declare -gA CLI_ALIAS_TO=() CLI_ALIAS_LIST=()
 # name -> its options and arguments, one per line (options: short, long, kind, help)
 declare -gA CLI_OPTSPEC=() CLI_ARGSPEC=() CLI_PASS=()
-# name -> read when the command only reads (cli_cmd --read: the toolkit API runs it under the read
-# grant; anything else is a write); and the option (its long name) that makes a read a write
-# (cli_cmd --write-if follow: logs -f never ends); terminal when it needs a person at a terminal
-# (cli_cmd --terminal: the toolkit API never runs it)
+# name -> read when the command only reads (cli_cmd --grant read: the toolkit API runs it under the
+# read grant; anything else is a write); and the option (its long name) that makes a read a write
+# (cli_cmd --grant-write-if follow: logs -f never ends); terminal when it needs a person at a terminal
+# (cli_cmd --grant terminal: the toolkit API never runs it)
 declare -gA CLI_GRANT=() CLI_WRITE_IF=()
 # name -> what its --json is when it declares no --table or --detail (cli_cmd --result): text,
 # messages or records; "<name><US><--long or -s>" -> 1 for a value option given more than once
@@ -313,11 +314,13 @@ cli_cmd() {
         ;;
       --example) CLI_EXAMPLES[$name]+="${2:?cli_cmd $name: --example needs a line}"$'\n'; shift 2 ;;
       --passthrough) CLI_PASS[$name]=1; shift ;;
-      --read|--terminal)
-        [[ -z "$grant" || "$grant" == "${1#--}" ]] ||
-          { echo "$CLI_TOOL: cli_cmd $name: --read and --terminal: a command is one or the other" >&2; return 1; }
-        grant=${1#--} CLI_GRANT[$name]=${1#--}
-        shift
+      --grant)
+        [[ "${2:-}" == read || "${2:-}" == terminal ]] ||
+          { echo "$CLI_TOOL: cli_cmd $name: --grant is read or terminal, not '${2:-}'" >&2; return 1; }
+        [[ -z "$grant" || "$grant" == "$2" ]] ||
+          { echo "$CLI_TOOL: cli_cmd $name: --grant read and --grant terminal: a command is one or the other" >&2; return 1; }
+        grant=$2 CLI_GRANT[$name]=$2
+        shift 2
         ;;
       --result)
         case "${2:-}" in text|messages|records) CLI_RESULT[$name]="$2" ;;
@@ -325,7 +328,7 @@ cli_cmd() {
         esac
         shift 2
         ;;
-      --write-if) CLI_WRITE_IF[$name]="${2:?cli_cmd $name: --write-if needs an option}"; shift 2 ;;
+      --grant-write-if) CLI_WRITE_IF[$name]="${2:?cli_cmd $name: --grant-write-if needs an option}"; shift 2 ;;
       --asks) CLI_ASKS[$name]=1; shift ;;
       --stable) CLI_STABLE[$name]=1; shift ;;
       --table) table="${2:?cli_cmd $name: --table needs its columns}"; shift 2 ;;
@@ -426,8 +429,8 @@ _cli_sections_of() {
 
 # completion and help: the same two lines in every tool, declared last
 cli_standard() {
-  cli_cmd completion "Output shell completion code" --arg "[shell]" --read
-  cli_cmd help "This help, a command's, or a topic" --arg "[command...]" --read
+  cli_cmd completion "Output shell completion code" --arg "[shell]" --grant read
+  cli_cmd help "This help, a command's, or a topic" --arg "[command...]" --grant read
 }
 
 # A concept too long for --help (06's H4): `<tool> help <name>` prints it, from the function
@@ -925,10 +928,10 @@ _cli_ask_missing() {
   done
 }
 
-# Run a declared command from inside the tool, as if typed: `cli_call up --fresh "$id"`. The
+# Run a declared command from inside the tool, as if typed: `cli_run up --fresh "$id"`. The
 # line is checked like any other, and the caller's own options and arguments are put back after.
 # This is how one command runs another, and how a test runs one.
-cli_call() {
+cli_run() {
   local name="${CLI_ALIAS_TO[$1]:-$1}" saved savedf rc caller="${CLI_COMMAND:-}"
   local sort="$CLI_SORT" columns="$CLI_COLUMNS"
   local -a pos=("${CLI_POS[@]}") pats=(${CLI_PATTERNS[@]+"${CLI_PATTERNS[@]}"})
@@ -1003,10 +1006,10 @@ cli_dispatch() {
   fi
   # the toolkit API's methods (methods.sh): the schema, and a method's params as the argv
   if [[ "${1:-}" == __schema || "${1:-}" == __argv || "${1:-}" == __grant ]]; then
-    declare -F cli_schema >/dev/null || source "$_CLI_LIB/methods.sh"
+    declare -F cli_methods >/dev/null || source "$_CLI_LIB/methods.sh"
     case "$1" in
-      __schema) cli_schema ;;
-      __argv) shift; cli_schema_argv "$@" ;;
+      __schema) cli_methods ;;
+      __argv) shift; cli_method_argv "$@" ;;
       __grant) shift; cli_grant "$@" ;;
     esac
     return 0

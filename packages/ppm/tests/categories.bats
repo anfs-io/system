@@ -21,7 +21,7 @@ setup() {
   # shellcheck source=/dev/null
   source "$anfs/sources.sh"
   source "$anfs/resolve.sh"
-  # the lists are the commands bin/ppm declares (cli_cmd --table), run as typed (cli_call)
+  # the lists are the commands bin/ppm declares (cli_cmd --table), run as typed (cli_run)
   source "$anfs/cli.sh"
   source "$anfs/log.sh"
   source "$anfs/table.sh"
@@ -67,19 +67,19 @@ pkg() {
   pkg stack git 'categories: [pde]'
   pkg user claude
   pkg user mine 'categories: [ai]'
-  run cli_call list --categories=ai
+  run cli_run list --categories=ai
   [ "$(firsts)" = "user/mine stack/claude stack/herdr" ]
-  run cli_call list --categories=pde
+  run cli_run list --categories=pde
   [ "$(firsts)" = "stack/git stack/herdr" ]
-  run cli_call list --categories=nope
+  run cli_run list --categories=nope
   [ -z "$output" ]
 }
 
 @test "list refuses an option it does not take, and has no [filter] any more" {
-  run cli_call list --bogus
+  run cli_run list --bogus
   [ "$status" -eq 64 ]
   [[ "$output" == *"ppm: unknown option '--bogus'"* ]]
-  run cli_call list --installed
+  run cli_run list --installed
   [ "$status" -eq 64 ]
 }
 
@@ -87,9 +87,9 @@ pkg() {
   pkg stack claude 'categories: [ai]'
   pkg stack herdr 'categories: [ai, pde]'
   pkg user claude 'categories: [ai]'
-  run cli_call "category list"
+  run cli_run "category list"
   [ "$output" = "$(printf 'ai\t2\npde\t1')" ]
-  run cli_call "category list" 'p*'
+  run cli_run "category list" 'p*'
   [ "$output" = "$(printf 'pde\t1')" ]
 }
 
@@ -138,7 +138,7 @@ pkg() {
   pkg stack claude 'categories: [ai]'
   pkg stack broken 'categories: [ai'
   pkg stack herdr 'categories: ai'
-  run cli_call list --categories=ai
+  run cli_run list --categories=ai
   [[ "$output" == *"stack/claude"* ]]
   [[ "$output" == *"stack/herdr"* ]]
   [[ "$output" == *"skipping unreadable"*"broken"* ]]

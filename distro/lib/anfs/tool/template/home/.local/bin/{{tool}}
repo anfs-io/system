@@ -74,7 +74,7 @@ cli_cmd list "The items, and whether each is current
 
 The items: the files in ~/.local/share/{{tool}}/items/, each one's first
 line its description. One not changed for {{TOOL}}_STALE_DAYS days is
-stale. --json has each one's path too." --alias ls --read \
+stale. --json has each one's path too." --alias ls --grant read \
   --example "{{tool}} ls  # every item" --example "{{tool}} ls --status=stale  # what needs a look" \
 #{{if records}}
   --table "ITEM:item STATUS:status DESCRIPTION:description :path :by[]"
@@ -98,7 +98,7 @@ that nobody else asks for is deleted, with its record." --alias rm \
   --table "ITEM:item STATUS:status DESCRIPTION:description :path"
 #{{end}}
 # One item, by lib/anfs/detail.sh: its keys are the list's (and more, when there is more)
-cli_cmd show "One item: its status, description and path" --arg "item" --read \
+cli_cmd show "One item: its status, description and path" --arg "item" --grant read \
   --example "{{tool}} show <item>" \
 #{{if records}}
   --detail "item:Name status description path by[]:Requested_by"

@@ -531,7 +531,7 @@ failed, refused and denied are error, the rest info" --alias ls \
     --opt "-f --follow: Keep printing new events as they are appended" \
     --opt "--once: With -f, print the first match and exit 0" \
     "$@" --arg "[spec...]" \
-    --table "EVENT:event SUBJECT:subject SPACE:space BY:by :host :type[] :actor :domain :severity :source" --read
+    --table "EVENT:event SUBJECT:subject SPACE:space BY:by :host :type[] :actor :domain :severity :source" --grant read
 }
 
 # THE ACCESSOR: an event line's attributes into EV_* (ID TIME SID SPATH TYPE (short: without
@@ -837,7 +837,7 @@ Check $1 against the event spec (anfs-io/events:
 SPEC.md), every month file, the recorder's .bus.jsonl included, or the FILEs
 given (- is stdin): FILE:LINE RULE message per problem, then a count. Exit 1
 when a line is invalid (noncanonical only flags one). Runs anfsd validate:
-the validator is anfsd's (anfs/anfsd)" "${@:2}" --arg "[spec-or-file...]" --read --result text
+the validator is anfsd's (anfs/anfsd)" "${@:2}" --arg "[spec-or-file...]" --grant read --result text
 }
 
 # `events validate`: the month files of the scopes the caller set (ANFS_EVENTS_DIRS, or

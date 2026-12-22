@@ -127,7 +127,7 @@ images_install() {
   done
   [[ ${#images[@]} -gt 0 ]] || return 0
   case "$PMM_INSTALL" in
-    validate) cli_call "image validate" "${images[@]}" ;;
-    *) cli_call "image build" "${images[@]}" ;;
+    validate) cli_run "image validate" "${images[@]}" ;;
+    *) cli_run "image build" "${images[@]}" ;;
   esac
 }

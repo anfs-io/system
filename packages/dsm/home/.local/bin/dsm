@@ -87,7 +87,7 @@ first, STORE after ID." \
   --opt "--up: The stores above it too, up to the top (each row's store)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list), from anywhere" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "ITEM:id KIND:kind STATE:state PROGRESS:progress UNIT:unit TITLE:title :path :needs :needs_line :after[] :blocks[] :aka[] :created :closed :priority# :assignee :tags[] :repos[] :merged# :unmerged# :branches[] :commits[] :tasks_done# :tasks_total# :url :store :blocked? :blocked_by[] :depth# :unblocks#" --read
+  --table "ITEM:id KIND:kind STATE:state PROGRESS:progress UNIT:unit TITLE:title :path :needs :needs_line :after[] :blocks[] :aka[] :created :closed :priority# :assignee :tags[] :repos[] :merged# :unmerged# :branches[] :commits[] :tasks_done# :tasks_total# :url :store :blocked? :blocked_by[] :depth# :unblocks#" --grant read
 cli_cmd show "One item, unit or document: its fields, what git says of it, its files
 
 REF is an id (anfs-7k3q), an old name (machines/09), a path, a unit, a row of
@@ -113,7 +113,7 @@ text, its links to items), backlinks: what names it, from every store's index
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --detail "id kind path url:URL type state status progress title description date updated frozen?:- unit attached_to generated verified decision_makers priority# assignee needs needs_line:Needs_the_person created closed tasks_done#:Tasks tasks_total#:- merged#:- unmerged#:- after[] blocks[] blocked? blocked_by[]:Blocked_by depth# unblocks# aka[] tags[] repos[] branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] decisions[] justifies[] supersedes[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,date,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}" --read
+  --detail "id kind path url:URL type state status progress title description date updated frozen?:- unit attached_to generated verified decision_makers priority# assignee needs needs_line:Needs_the_person created closed tasks_done#:Tasks tasks_total#:- merged#:- unmerged#:- after[] blocks[] blocked? blocked_by[]:Blocked_by depth# unblocks# aka[] tags[] repos[] branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] decisions[] justifies[] supersedes[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,date,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}" --grant read
 cli_cmd features "A unit's feature catalog, one row per feature in build order
 
 ITEM UNIT RANK PRIORITY STATE PROGRESS FEATURE AREA: the rows of the
@@ -129,7 +129,7 @@ and line." \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "ITEM:item UNIT:unit RANK:n# PRIORITY:priority# STATE:state PROGRESS:progress FEATURE:feature AREA:area :slug :what :ref :done? :deferred? :p :file :line#" --read
+  --table "ITEM:item UNIT:unit RANK:n# PRIORITY:priority# STATE:state PROGRESS:progress FEATURE:feature AREA:area :slug :what :ref :done? :deferred? :p :file :line#" --grant read
 
 cli_cmd docs "The source's documents: DOCUMENT TYPE DATE STATUS UNIT TITLE
 
@@ -146,7 +146,7 @@ only), frozen (an accepted ADR), file and url (its page in the anfs ui)." \
   --opt "--all: Logs and transcripts too" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "DOCUMENT:path TYPE:type DATE:date STATUS:status UNIT:unit TITLE:title :description :items[] :attached_to :attached_kind :decisions[] :supersedes[] :superseded_by[] :justifies[] :linked_from[] :updated :generated :verified :tags[] :typed? :frozen? :file :url" --read
+  --table "DOCUMENT:path TYPE:type DATE:date STATUS:status UNIT:unit TITLE:title :description :items[] :attached_to :attached_kind :decisions[] :supersedes[] :superseded_by[] :justifies[] :linked_from[] :updated :generated :verified :tags[] :typed? :frozen? :file :url" --grant read
 cli_cmd decisions "Every decision, newest first: DECISION DATE STATUS UNIT TITLE
 
 The source's ADRs (adr/, or .anfs/store.yml's docs.adr) and every unit's
@@ -157,7 +157,7 @@ by, supersedes, superseded_by and justifies (the standards it justifies)." \
   --arg "[dir]" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "DECISION:id DATE:date STATUS:status UNIT:unit TITLE:title :ref :kind :path :line# :by :supersedes[] :superseded_by[] :justifies[]" --read
+  --table "DECISION:id DATE:date STATUS:status UNIT:unit TITLE:title :ref :kind :path :line# :by :supersedes[] :superseded_by[] :justifies[]" --grant read
 
 cli_cmd next "What can start now: ITEM PRIORITY UNBLOCKS UNIT TITLE, the first first
 
@@ -170,7 +170,7 @@ state, created, path, url and store." \
   --arg "[dir]" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "ITEM:id PRIORITY:priority# UNBLOCKS:unblocks# UNIT:unit TITLE:title :kind :state :created :path :url :store" --read
+  --table "ITEM:id PRIORITY:priority# UNBLOCKS:unblocks# UNIT:unit TITLE:title :kind :state :created :path :url :store" --grant read
 cli_cmd graph "The after: graph as layers: ITEM DEPTH STATE UNBLOCKS TITLE
 
 A row per item, by DEPTH (the open items before it: 0 can start, and a
@@ -191,7 +191,7 @@ critical path is weighed." \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "ITEM:id DEPTH:depth# STATE:state UNBLOCKS:unblocks# TITLE:title :after[] :blocked_by[] :blocked? :cycle? :unit :priority# :root? :path :url :store" --read
+  --table "ITEM:id DEPTH:depth# STATE:state UNBLOCKS:unblocks# TITLE:title :after[] :blocked_by[] :blocked? :cycle? :unit :priority# :root? :path :url :store" --grant read
 
 # The index and search, Q&A, the register
 cli_cmd search "Look for words in the stores you see: MATCH TYPE STORE SNIPPET
@@ -224,7 +224,7 @@ written, every one. ripgrep (rg) is needed then." \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "MATCH:ref TYPE:type STORE:store SNIPPET:snippet :title :kind :state :unit :date :path :url :store_id" --read
+  --table "MATCH:ref TYPE:type STORE:store SNIPPET:snippet :title :kind :state :unit :date :path :url :store_id" --grant read
 cli_cmd counts "What waits on the person in many stores, in one call: STORE WAITING QUESTIONS NOTICES
 
 For each store given (--repo, once per store): the items waiting on the person
@@ -243,7 +243,7 @@ title, asker, role, date, posted_at, register), the oldest waiting first. A
 store that cannot be read is {repo, error}; the others are still counted." \
   --opt "--repo id...: A store, as a wsm repository id (anfs/docs); once per store" \
   --opt "--limit n: The first n rows of each list (default 5; 0: counts only)" \
-  --example "dsm counts --repo anfs/docs --repo rws/docs --json" --read --result records
+  --example "dsm counts --repo anfs/docs --repo rws/docs --json" --grant read --result records
 cli_cmd index "Bring the source's index current: what changed since it was read
 
 The index (anfs-adru2) is a SQLite database of the source in dsm's cache
@@ -275,7 +275,7 @@ cli_cmd "units list" "The units: UNIT STATE ITEMS OPEN DONE OBJECTIVE
 OPEN counts the items draft or ready; DONE those done or dropped." --alias ls --arg "[dir]" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "UNIT:unit STATE:state ITEMS:items OPEN:open DONE:done OBJECTIVE:objective :path :url" --read
+  --table "UNIT:unit STATE:state ITEMS:items OPEN:open DONE:done OBJECTIVE:objective :path :url" --grant read
 cli_cmd "units sync" "Rewrite each unit's generated list of its items (## Items)" \
   --opt "-n --dry-run: Say which units would change; write nothing" --arg "[dir]" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
@@ -429,7 +429,7 @@ unit, url (the item's page), file, round, id, prompt, type, options, state,
 value (true/false, a string, a list), note, asked_by, session, asked_at,
 answered_by, answered_at." \
   --alias qa --arg "[id]" "${_DSM_SOURCE_OPTS[@]}" \
-  --opt "--state states: Only these: open, answered, discuss, withdrawn (comma-separated)" --read --result records
+  --opt "--state states: Only these: open, answered, discuss, withdrawn (comma-separated)" --grant read --result records
 
 # The register (anfs-zil8n; FORMAT.md 2.12; ~/.local/lib/dsm/format/notice.sh): notices to the
 # organisation in the register the asking space resolves to, one commit each write
@@ -485,7 +485,7 @@ spaces still pending), written (the state as written), path, url, asker
 (the asking space) and register." \
   --alias ls "${_DSM_ASKER_OPTS[@]}" \
   --opt "--in-force: Only what is in force for the asking space" \
-  --table "NOTICE:id STATE:state DATE:date POSTED_BY:poster ROLE:role STATUS:status TITLE:title :summary :posted_at :audience[] :responsible[] :consulted[] :informed[] :comment_by :expires :supersedes :superseded_by[] :document :visible? :in_force? :owed? :pending# :written :path :url :asker :register" --read
+  --table "NOTICE:id STATE:state DATE:date POSTED_BY:poster ROLE:role STATUS:status TITLE:title :summary :posted_at :audience[] :responsible[] :consulted[] :informed[] :comment_by :expires :supersedes :superseded_by[] :document :visible? :in_force? :owed? :pending# :written :path :url :asker :register" --grant read
 cli_cmd "notice show" "One notice: what it says, and each addressed space's status
 
 Its fields, its summary, then RACI: each space, its role and its status, read
@@ -494,7 +494,7 @@ from the responses (notices/<id>.qa.yml) and the items whose refs: name it
 it. --json: list's keys, plus statuses (space, role, status, question,
 response, items), questions, uptake, file, register, register_repo." \
   --arg "id" "${_DSM_ASKER_OPTS[@]}" \
-  --opt "--url: Print only its link in the anfs ui (DSM_UI_URL)" --read --detail-json records \
+  --opt "--url: Print only its link in the anfs ui (DSM_UI_URL)" --grant read --detail-json records \
   --detail "id:Name title state posted register audience[] comment_by expires supersedes superseded_by[] document withdrawn url:URL you summary raci[]:RACI named_by[]:Named_by"
 cli_cmd "notice respond" "Respond to a notice as a Responsible or Consulted space
 
@@ -596,7 +596,7 @@ deprecated the old keys it is read from (unmigrated: no .anfs/store.yml yet,
 dsm migrate). A store whose settings cannot be read is a warning naming it,
 and is left out; so is an id that names no repo (dsm lint)." \
   --opt "--repo id: Only the store that is this wsm repository (anfs/docs)" \
-  --alias ls --table "STORE:store SPACE:space KIND:kind SOURCE:source REPOS:repos[] :id :file :settings :source_id :prefix :ids[] :deprecated[] :project? :up :above[]" --read
+  --alias ls --table "STORE:store SPACE:space KIND:kind SOURCE:source REPOS:repos[] :id :file :settings :source_id :prefix :ids[] :deprecated[] :project? :up :above[]" --grant read
 cli_cmd "store show" "One docs store: its space, id, settings and repos
 
 Above: the stores above it, nearest first (its parent spaces' docs), which a
@@ -610,7 +610,7 @@ Deprecated: the old keys it is read from. --repo or --space in place of
 STORE: the store that is that repository, or that the space reads." --arg "[store]" \
   --opt "--repo id: The store as a wsm repository (anfs/docs: wsm repo list)" \
   --opt "--space id: The store the wsm space reads (its own, else the nearest up the tree)" \
-  --detail "store:Name id space for_space:- docs:- register:- kind file settings prefix project?:- source{} source.id:Source_id source.path:Source above[store,space,id,source_id,path]:Above repos[id,path,common] unresolved[id,severity] deprecated[] planned[] priorities{} adr{} adr.dir:ADR_directory adr.pattern:ADR_names" --read
+  --detail "store:Name id space for_space:- docs:- register:- kind file settings prefix project?:- source{} source.id:Source_id source.path:Source above[store,space,id,source_id,path]:Above repos[id,path,common] unresolved[id,severity] deprecated[] planned[] priorities{} adr{} adr.dir:ADR_directory adr.pattern:ADR_names" --grant read
 cli_cmd "store spaces" "Each installed space's stores: SPACE DOCS REGISTER DIR
 
 The docs store and the register each installed space resolves to (its
@@ -618,7 +618,7 @@ stores:, else its parent's, up the tree; the register at the top, the top's
 docs), as wsm repository ids. What a space page shows of its stores, and
 where a tool asks which repository is a space's docs or register
 (--space: one space's)." \
-  --table "SPACE:space DOCS:docs REGISTER:register DIR:dir" --read
+  --table "SPACE:space DOCS:docs REGISTER:register DIR:dir" --grant read
 ! declare -F anfs_config_declare >/dev/null || anfs_config_declare
 cli_standard
 

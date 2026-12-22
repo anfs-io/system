@@ -70,10 +70,10 @@ cli_cmd list "The report resources in the sources
 Each is a source's reports/<name>/report.md; the same name in two sources:
 the higher-priority one is the report, the other shadowed (--json:
 shadowed true). rsm show <report> has its settings." --alias ls \
-  --table "REPORT:report AUDIENCE:audience DESCRIPTION:description :path :shadowed?" --read
+  --table "REPORT:report AUDIENCE:audience DESCRIPTION:description :path :shadowed?" --grant read
 cli_cmd show "One report resource: its settings and where it is" --arg "report" \
   --example "rsm show weekly-summary" \
-  --detail "report:Name source path title description audience reads[] checks[] waits since appendix severity{} shadows[]" --read
+  --detail "report:Name source path title description audience reads[] checks[] waits since appendix severity{} shadows[]" --grant read
 cli_cmd space "The reports a space runs: ENTRY REPORT AUDIENCE READS LAST
 
 The store's space.yml's reports: entries, each a resource with its

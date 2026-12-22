@@ -22,7 +22,7 @@ setup() {
   mkdir -p "$P"
   printf 'machines:\n  web: {image: deb, depends_on: [db]}\n  db: {image: deb}\n' > "$P/pmm.yml"
   cd "$P" && load_machines
-  cli_call up >/dev/null
+  cli_run up >/dev/null
   REAL="$T/real"
   mkdir -p "$REAL"
   ln -s "$q" "$REAL/qemu-img"
@@ -100,7 +100,7 @@ EOF
   put "$(disk db)" 0xaa 0
   put "$(disk web)" 0xbb 0
   n=$(($(wc -l < "$PMM_CALLS") + 1))
-  run cli_call "snapshot create" --all s1
+  run cli_run "snapshot create" --all s1
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Stopping app/db"* && "$output" == *"Stopping app/web"* ]]
@@ -120,7 +120,7 @@ EOF
   put "$(disk web)" 0xbb 0
   before=$(inode "$(disk web)")
   n=$(($(wc -l < "$PMM_CALLS") + 1))
-  ANFS_JSON=true run cli_call "snapshot create" --all s1
+  ANFS_JSON=true run cli_run "snapshot create" --all s1
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.result | [.project, .snapshot, (.machines | join(",")), .running, (.restarted | length)] | join(" ")' <<< "$output")" = "app s1 db,web true 0" ]
@@ -141,7 +141,7 @@ EOF
   has "$(disk web)" 0x01 64k
   has "$(snap db s1)" 0xaa 0
   qemu-img check -q "$(disk db)"
-  run cli_call "snapshot list" --all
+  run cli_run "snapshot list" --all
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf 's1\tdb web\t-')" ]
 }
@@ -150,14 +150,14 @@ EOF
   qmp_fake
   put "$(disk web)" 0xbb 0
   n=$(($(wc -l < "$PMM_CALLS") + 1))
-  run cli_call "snapshot create" web s1
+  run cli_run "snapshot create" web s1
   [ "$status" -eq 0 ]
   [ "$output" = "Saved snapshot s1 of app/web (pmm reset app/web s1)" ]
   [ -z "$(started_since "$n")" ]
   [ "$(tail -n +"$n" "$PMM_CALLS" | grep '^qmp web.app' | grep -c 'stop\|cont')" = 2 ]
   has "$(snap web s1)" 0xbb 0
   n=$(($(wc -l < "$PMM_CALLS") + 1))
-  run cli_call "snapshot create" --stop web s2
+  run cli_run "snapshot create" --stop web s2
   [ "$status" -eq 0 ]
   [ "$(started_since "$n")" = web ]
   not grep -q '^qmp web.app stop' < <(tail -n +"$n" "$PMM_CALLS")
@@ -168,7 +168,7 @@ EOF
   put "$(disk db)" 0xaa 0
   : > "$QMP_DIR/fail-transaction"
   before=$(inode "$(disk db)")
-  run cli_call "snapshot create" --all s1
+  run cli_run "snapshot create" --all s1
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"none was taken"* && "$output" == *"--all --stop s1"* ]]
@@ -191,13 +191,13 @@ EOF
 @test "reset --all: every machine to the snapshot, the running ones stopped together and started in depends_on order" {
   put "$(disk db)" 0xaa 0
   put "$(disk web)" 0xbb 0
-  cli_call down >/dev/null
-  cli_call "snapshot create" --all s1 >/dev/null
+  cli_run down >/dev/null
+  cli_run "snapshot create" --all s1 >/dev/null
   put "$(disk db)" 0xcc 0
   put "$(disk web)" 0xdd 0
-  cli_call up >/dev/null
+  cli_run up >/dev/null
   n=$(($(wc -l < "$PMM_CALLS") + 1))
-  run cli_call reset -y --all s1
+  run cli_run reset -y --all s1
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Reset db to s1"*"Reset web to s1"* ]]
@@ -207,20 +207,20 @@ EOF
 }
 
 @test "a snapshot one machine lacks: list --all says which; reset --all refuses and changes nothing; --all outside a project is refused" {
-  cli_call down >/dev/null
-  cli_call "snapshot create" db only >/dev/null
-  cli_call "snapshot create" --all both >/dev/null
-  run cli_call "snapshot list" --all
+  cli_run down >/dev/null
+  cli_run "snapshot create" db only >/dev/null
+  cli_run "snapshot create" --all both >/dev/null
+  run cli_run "snapshot list" --all
   [ "$status" -eq 0 ]
   [ "$(sort <<< "$output")" = "$(printf 'both\tdb web\t-\nonly\tdb\tweb')" ]
   put "$(disk db)" 0xcc 0
-  run cli_call reset -y --all only
+  run cli_run reset -y --all only
   [ "$status" -ne 0 ]
   [[ "$output" == *"not every machine has the snapshot 'only': web"* ]]
   has "$(disk db)" 0xcc 0
-  run cli_call reset -y --all
+  run cli_run reset -y --all
   [ "$status" -eq 64 ]
   cd "$T" && load_machines
-  run cli_call "snapshot create" --all x
+  run cli_run "snapshot create" --all x
   [ "$status" -eq 64 ]
 }

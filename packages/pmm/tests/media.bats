@@ -37,7 +37,7 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
 }
 
 @test "run --media with no image: a blank machine, an empty disk, nothing held, no resource" {
-  run cli_call run --name nas --no-start --media "$T/pve.iso" --disk 32G --memory 8G
+  run cli_run run --name nas --no-start --media "$T/pve.iso" --disk 32G --memory 8G
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Created nas, blank (32G disk)"* ]]
@@ -51,17 +51,17 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   run cmd_show nas
   [[ "$output" == *$'\nImage: none'* ]]
   [[ "$output" == *$'\nMedia:\n  - '"$T/pve.iso"* ]]
-  ANFS_JSON=true run cli_call list
+  ANFS_JSON=true run cli_run list
   [ "$(yq -p json -r '.[] | select(.machine == "nas") | .image // "null"' <<< "$output")" = null ]
-  run cli_call run --name x
+  run cli_run run --name x
   [ "$status" -eq 64 ]
-  run cli_call run --media "$T/pve.iso"
+  run cli_run run --media "$T/pve.iso"
   [ "$status" -eq 64 ]     # a blank machine has no image to be named after
 }
 
 @test "up, a blank machine: the disk first, then its media as a CD; no wait for ssh, no shell" {
-  cli_call run --name nas --no-start --media "$T/pve.iso"
-  run cli_call up nas
+  cli_run run --name nas --no-start --media "$T/pve.iso"
+  run cli_run up nas
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Started nas"*"booting its disk, then its media"* ]]
@@ -70,26 +70,26 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   [[ "$(argv)" == *"virtio-blk-pci,drive=disk0,bootindex=0"* ]]
   [[ "$(argv)" == *"file=$T/pve.iso,media=cdrom,if=none,id=media1,readonly=on -device scsi-cd,drive=media1,bus=mscsi.0,bootindex=1"* ]]
   [[ "$(argv)" == *"-display none"* ]]
-  run cli_call shell nas
+  run cli_run shell nas
   [ "$status" -ne 0 ]
   [[ "$output" == *"pmm has no login in nas"* ]]
   not grep -q IdentityFile "$PMM_SSH_CONFIG"
   grep -q "^Host nas" "$PMM_SSH_CONFIG"
-  cli_call down nas
+  cli_run down nas
 }
 
 @test "up --media: for this run it boots first, as a USB drive when it is not an ISO" {
-  cli_call run deb --name web --no-start
-  run cli_call up web --media "$T/ventoy.img"
+  cli_run run deb --name web --no-start
+  run cli_run up web --media "$T/ventoy.img"
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"booting ventoy.img"* ]]
   not grep -q wait_ssh "$PMM_CALLS"
   [[ "$(argv)" == *"file=$T/ventoy.img,format=raw,if=none,id=media1,snapshot=on -device usb-storage,drive=media1,bus=musb.0,removable=on,bootindex=0"* ]]
   [[ "$(argv)" == *"virtio-blk-pci,drive=disk0,bootindex=1"* ]]
-  cli_call down web
+  cli_run down web
   # without it the machine starts as it always did
-  run cli_call up web
+  run cli_run up web
   [[ "$output" == *"web is up: pmm shell web"* ]]
   [[ "$(argv)" == *"file=$PMM_DATA_HOME/machines/web/disk.qcow2,format=qcow2,if=virtio"* ]]
   [[ "$(argv)" != *bootindex* ]]
@@ -99,30 +99,30 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   mkdir -p "$HOME/.config/anfs" "$ANFS_ISO_HOME"
   printf -- '- id: pve\n  url: https://x/proxmox.iso\n' > "$HOME/.config/anfs/isos.yml"
   : > "$ANFS_ISO_HOME/proxmox.iso"
-  cli_call run --name pve1 --no-start --media pve
-  run cli_call up pve1
+  cli_run run --name pve1 --no-start --media pve
+  run cli_run up pve1
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$(argv)" == *"file=$ANFS_ISO_HOME/proxmox.iso,media=cdrom"* ]]
 }
 
 @test "up --gui: VNC where the host has no screen; a screen and input devices for arm64" {
-  cli_call run --name nas --no-start --media "$T/pve.iso"
-  PMM_DISPLAY=vnc run cli_call up nas --gui
+  cli_run run --name nas --no-start --media "$T/pve.iso"
+  PMM_DISPLAY=vnc run cli_run up nas --gui
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"nas's screen: VNC at 127.0.0.1:5900"* ]]
   [[ "$(argv)" == *"-vnc 127.0.0.1:0,to=99"* ]]
   [[ "$(argv)" != *"-display none"* ]]
   [[ "$(argv)" == *"-device virtio-gpu-pci -device qemu-xhci,id=hid -device usb-kbd,bus=hid.0 -device usb-tablet,bus=hid.0"* ]]
-  run cli_call up nas --gui --console
+  run cli_run up nas --gui --console
   [ "$status" -eq 64 ]
 }
 
 @test "reset recreates a blank machine's empty disk" {
-  cli_call run --name nas --no-start --media "$T/pve.iso"
+  cli_run run --name nas --no-start --media "$T/pve.iso"
   echo data > "$PMM_DATA_HOME/machines/nas/disk.qcow2"
-  CLI_OPT[yes]=true run cli_call reset -y nas
+  CLI_OPT[yes]=true run cli_run reset -y nas
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$(cat "$PMM_DATA_HOME/machines/nas/disk.qcow2")" != data ]

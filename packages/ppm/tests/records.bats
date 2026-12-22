@@ -94,7 +94,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   cmd_install core/tool >/dev/null
   [ -L "$HOME/.config/tool/rc" ]
   rm -rf "$ANFS_SOURCES_HOME/core/anfs/packages/tool"
-  ANFS_TABLE=tsv run cli_call list
+  ANFS_TABLE=tsv run cli_run list
   [[ "$output" == *"core/tool	gone	0.1.0"* ]]
   run cmd_remove core/tool
   [ "$status" -eq 0 ]
@@ -245,7 +245,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   cmd_install core/tool >/dev/null
   yq -i '.by = ["hand"]' "$(tracker core/tool)"
   [ "$(_ppm_by core tool)" = manual ]
-  ANFS_TABLE=json run cli_call list
+  ANFS_TABLE=json run cli_run list
   [ "$(yq -p json -r '.[] | select(.package == "core/tool") | .by | join(" ")' <<< "$output")" = manual ]
   PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
   [ "$(by core/tool)" = "manual stack:core/system" ]
@@ -352,7 +352,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
 
 @test "list --json: by, and gone" {
   cmd_install core/app >/dev/null
-  ANFS_TABLE=json run cli_call list
+  ANFS_TABLE=json run cli_run list
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.[] | select(.package == "core/base") | .by | join(" ")' <<< "$output")" = "dep:core/app" ]
   [ "$(yq -p json -r '.[] | select(.package == "core/app") | .by | join(" ")' <<< "$output")" = manual ]

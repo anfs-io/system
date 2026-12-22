@@ -115,32 +115,32 @@ $UD
     image: cloud
     user_data: [1, 2]"
   in_dir "$P"
-  run cli_call validate ok
+  run cli_run validate ok
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"ok ok"* ]]
-  run cli_call validate noheader
+  run cli_run validate noheader
   [ "$status" -ne 0 ]
   [[ "$output" == *"user_data is not a #cloud-config document: its first line is #cloud-config"* ]]
-  run cli_call validate badyaml
+  run cli_run validate badyaml
   [ "$status" -ne 0 ]
   [[ "$output" == *"user_data does not parse as YAML"* ]]
-  run cli_call validate shapes
+  run cli_run validate shapes
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"packages: is a list"* ]]
   [[ "$output" == *"runcmd: is a list"* ]]
   [[ "$output" == *"users: an entry that is a map has a name:"* ]]
   [[ "$output" == *"write_files: each entry is a map with a path:"* ]]
-  run cli_call validate unknown
+  run cli_run validate unknown
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"warning  user_data: frobnicate: is not a key pmm knows cloud-init by; it is passed on as it is"* ]]
   [[ "$output" == *"warning  user_data: system_info: is deprecated in user-data"* ]]
-  run cli_call validate missing
+  run cli_run validate missing
   [ "$status" -ne 0 ]
   [[ "$output" == *"user_data: "*"/nope.yaml is not there"* ]]
-  run cli_call validate scalar
+  run cli_run validate scalar
   [ "$status" -ne 0 ]
   [[ "$output" == *"user_data: is a #cloud-config document: a string"* ]]
 }
@@ -154,14 +154,14 @@ $UD
     image: mac
     user_data: {packages: [git]}"
   in_dir "$P"
-  run cli_call validate iso
+  run cli_run validate iso
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"user_data: deb installs from an ISO and has no seeded first boot"* ]]
-  run cli_call validate mac
+  run cli_run validate mac
   [ "$status" -ne 0 ]
   [[ "$output" == *"user_data: is not applied on a tart (macOS) machine yet"* ]]
-  run cli_call up iso
+  run cli_run up iso
   [ "$status" -ne 0 ]
   not grep -q qemu-system "$PMM_CALLS"
 }
@@ -174,7 +174,7 @@ $UD
     image: cloud
 $UD"
   in_dir "$P"
-  run cli_call up box
+  run cli_run up box
   echo "$output"
   [ "$status" -eq 0 ]
   d=$(seed box)
@@ -217,7 +217,7 @@ $UD"
   iso:
     image: deb"
   in_dir "$P"
-  cli_call up plain admin iso >/dev/null
+  cli_run up plain admin iso >/dev/null
   [ "$(yq -r '.users[0].name' "$(seed plain)/seed/user-data")" = pmm ]
   [ "$(yq -r '.users | length' "$(seed plain)/seed/user-data")" = 1 ]
   [ "$(yq -r '.users[0].name' "$(seed admin)/seed/user-data")" = admin ]
@@ -232,31 +232,31 @@ $UD"
     image: cloud
 $UD"
   in_dir "$P"
-  cli_call up box >/dev/null
+  cli_run up box >/dev/null
   d=$(seed box)
-  cli_call "snapshot create" box s1 >/dev/null
-  cli_call down box >/dev/null
-  cli_call reset -y box s1 >/dev/null
+  cli_run "snapshot create" box s1 >/dev/null
+  cli_run down box >/dev/null
+  cli_run reset -y box s1 >/dev/null
   # snapshot.sh copies back the disk and the record: the seed is not among them, and up makes it
   # again from the record's instance-id
   [ ! -e "$d/seed.iso" ]
   : > "$PMM_CALLS"
-  cli_call up box >/dev/null
+  cli_run up box >/dev/null
   [ -f "$d/seed.iso" ]
   [ "$(yq -r '.["instance-id"]' "$d/seed/meta-data")" = box.t09-cccccccccccccccc ]
   [[ "$(argv)" == *"file=$d/seed.iso"* ]]
-  cli_call down box >/dev/null
+  cli_run down box >/dev/null
   # a new build: reset onto it is a new instance, so user_data runs again
   fake_cloud_build cloud dddddddddddddddd
-  cli_call reset -y box >/dev/null
+  cli_run reset -y box >/dev/null
   [ "$(state_get t09/box .seed)" = box.t09-dddddddddddddddd ]
   [ "$(yq -r '.["instance-id"]' "$d/seed/meta-data")" = box.t09-dddddddddddddddd ]
   # changed user_data reaches the seed at the next create, not before
   sed -i.bak 's/packages: \[jq\]/packages: [vim]/' "$P/pmm.yml"
-  cli_call up box >/dev/null
+  cli_run up box >/dev/null
   [ "$(yq -r '.packages[0]' "$d/seed/user-data")" = jq ]
-  cli_call down box >/dev/null
-  cli_call reset -y box >/dev/null
+  cli_run down box >/dev/null
+  cli_run reset -y box >/dev/null
   [ "$(yq -r '.packages[0]' "$d/seed/user-data")" = vim ]
 }
 
@@ -283,7 +283,7 @@ $UD"
   novols:
     image: cloud"
   in_dir "$P"
-  cli_call up vols novols >/dev/null
+  cli_run up vols novols >/dev/null
   u="$(seed vols)/seed/user-data"
   [ "$(yq -r '.users[0].uid' "$u")" = "$(id -u)" ]
   [ "$(yq -r '.users[0].uid | tag' "$u")" = '!!int' ]

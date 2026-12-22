@@ -177,17 +177,17 @@ STUB
   grep -q "qemu-img create -q -f qcow2 -b $PMM_DATA_HOME/images/d/arm64/$pkey.qcow2 -F qcow2" "$PMM_CALLS"
   [ "$(meta_get c arm64 .parent.id)" = local/d ]
   [ -n "$(dependents_of_disk "$PMM_DATA_HOME/images/d/arm64/$pkey.qcow2")" ]
-  run cli_call "image remove" -y d
+  run cli_run "image remove" -y d
   [ "$status" -ne 0 ]
   [[ "$output" == *"c/arm64 is built on d"* ]]
   # -f would put a new disk where the one c is an overlay on is
   echo MARK > "$PMM_DATA_HOME/images/d/arm64/$pkey.qcow2"
-  run cli_call "image build" -f d
+  run cli_run "image build" -f d
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"local/d (arm64): c/arm64 built on, or running from, its build $pkey"* ]]
   [ "$(cat "$PMM_DATA_HOME/images/d/arm64/$pkey.qcow2")" = MARK ]
-  run cli_call "image build" -f c
+  run cli_run "image build" -f c
   [ "$status" -eq 0 ]
   [[ "$output" == *"Building local/c"* ]]
 }
@@ -263,10 +263,10 @@ STUB
   state_write "$PMM_DATA_HOME/machines/m1/state.yml" "$B_SOURCE/$B_NAME" arm64 "$B_BACKEND" "$B_KEY" "$B_DISK" "$B_USER" "$B_SSHKEY"
   [ "$(holders_of debian-13 arm64 "$pkey")" = m1 ]
   [ -z "$(holders_of debian-13 arm64 "$key")" ]
-  run cli_call "image remove" -y debian-13
+  run cli_run "image remove" -y debian-13
   [ "$status" -ne 0 ]
   [[ "$output" == *"debian-13 (arm64) has machines on it: m1"* ]]
-  run cli_call "image build" -f core/debian-13
+  run cli_run "image build" -f core/debian-13
   [ "$status" -ne 0 ]
   [[ "$output" == *"m1 debian-13/arm64 built on, or running from, its build $pkey"* ]]
 
@@ -284,7 +284,7 @@ STUB
   [ "$(meta_get debian-13 arm64 .tested_key)" = "$pkey" ]
   [ ! -e "$d/meta@core.yml" ]
   # the override's build is superseded: prune takes it, and keeps what m1 is on
-  run cli_call "image prune" -y
+  run cli_run "image prune" -y
   [[ "$output" == *"Pruned (1 superseded disks)"* ]]
   [ ! -e "$d/$key.qcow2" ] && [ -f "$d/$pkey.qcow2" ]
 }
@@ -338,6 +338,6 @@ STUB
   run cmd_image_prune
   [[ "$output" == *"Pruned (0 superseded disks)"* ]]
   [ -f "$d/$pkey.qcow2" ] && [ -f "$d/$key.qcow2" ]
-  ANFS_JSON=true run cli_call "image list" debian-13
+  ANFS_JSON=true run cli_run "image list" debian-13
   [ "$(yq -p json -r '[.[] | (.image | sub("/.*"; "")) + ":" + .status] | join(" ")' <<< "$output")" = "user:built core:shadowed" ]
 }

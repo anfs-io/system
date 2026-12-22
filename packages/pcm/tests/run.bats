@@ -71,10 +71,10 @@ run_override() { yq "$1" "$PCM_CACHE_HOME/$2.run.override.yml"; }
 @test "usage: a service is needed and must exist" {
   define "$T/src/a/containers" app
   load_sources
-  run cli_call run </dev/null
+  run cli_run run </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"usage: pcm run"* ]]
-  run cli_call run ghost -- true </dev/null
+  run cli_run run ghost -- true </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"unknown service 'ghost'"* ]]
   [ ! -s "$COMPOSE_LOG" ]
@@ -83,7 +83,7 @@ run_override() { yq "$1" "$PCM_CACHE_HOME/$2.run.override.yml"; }
 @test "the compose line: the one-off's override, a name, --no-deps, --rm, -T without a terminal" {
   define "$T/src/a/containers" app
   load_sources
-  run cli_call run app -- echo hi </dev/null
+  run cli_run run app -- echo hi </dev/null
   [ "$status" -eq 0 ]
   local re='^-p app -f [^ ]*/a/containers/app/compose\.yml -f [^ ]*/app\.run\.override\.yml run --name app-run-[0-9a-f]{6} --no-deps --rm -T app echo hi$'
   [[ "$(run_line)" =~ $re ]]
@@ -92,21 +92,21 @@ run_override() { yq "$1" "$PCM_CACHE_HOME/$2.run.override.yml"; }
 @test "options: undeclared ones are the command's, --keep keeps it, -u is the user, no command runs the service's" {
   define "$T/src/a/containers" app
   load_sources
-  run cli_call run app ls -la </dev/null
+  run cli_run run app ls -la </dev/null
   [[ "$(run_line)" == *" --rm -T app ls -la" ]]
-  run cli_call run --keep app -- sh -c 'exit 0' </dev/null
+  run cli_run run --keep app -- sh -c 'exit 0' </dev/null
   [ "$status" -eq 0 ]
   [[ "$(run_line)" == *" --no-deps -T app sh -c exit 0" ]]
   [[ "$(run_line)" != *--rm* ]]
   [[ "$output" =~ kept\ app-run-[0-9a-f]{6}\ \(pcm\ remove\ app ]]
-  run cli_call run -u bob app </dev/null
+  run cli_run run -u bob app </dev/null
   [[ "$(run_line)" == *" --no-deps --rm -u bob -T app" ]]
 }
 
 @test "the exit status is the command's" {
   define "$T/src/a/containers" app
   load_sources
-  FAKE_RC=3 run cli_call run app -- false </dev/null
+  FAKE_RC=3 run cli_run run app -- false </dev/null
   [ "$status" -eq 3 ]
 }
 
@@ -114,7 +114,7 @@ run_override() { yq "$1" "$PCM_CACHE_HOME/$2.run.override.yml"; }
   define "$T/src/a/containers" app
   load_sources
   printf '#!/usr/bin/env bash\necho "the command said no" >&2\necho "Error: executing /opt/homebrew/bin/podman-compose -p app run --rm -T app false: exit status 3" >&2\nexit 3\n' > "$T/bin/compose"
-  run cli_call run app -- false </dev/null
+  run cli_run run app -- false </dev/null
   [ "$status" -eq 3 ]
   [[ "$output" == *"the command said no"* ]]
   [[ "$output" != *"Error: executing"* ]]
@@ -127,19 +127,19 @@ run_override() { yq "$1" "$PCM_CACHE_HOME/$2.run.override.yml"; }
     build: .'
   load_sources
   printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "$COMPOSE_LOG"\n[[ "$*" != *" build "* ]] || echo "STEP 1/9: FROM alpine"\n' > "$T/bin/compose"
-  run cli_call run app -- true </dev/null
+  run cli_run run app -- true </dev/null
   [ "$status" -eq 0 ]
   [[ "$(sed -n 1p "$COMPOSE_LOG")" == *" build app" ]]
   [[ "$(run_line)" == *" run --name app-run-"* ]]
   [[ "$output" == *"building app of a/app"* ]]
   [[ "$output" != *"STEP 1/9"* ]]
   grep -q "STEP 1/9" "$T"/anfs/state/runs/pcm-*.log
-  ANFS_VERBOSE=1 run cli_call run app -- true </dev/null
+  ANFS_VERBOSE=1 run cli_run run app -- true </dev/null
   [[ "$output" == *"    STEP 1/9"* ]]
   # there: podman has app_app (podman-compose's name for it)
   podman() { echo "$*" >> "$CALLS"; [[ "$1 $2 $3" == "image exists app_app" ]]; }
   : > "$COMPOSE_LOG"
-  run cli_call run app -- true </dev/null
+  run cli_run run app -- true </dev/null
   [ "$status" -eq 0 ]
   [ "$(wc -l < "$COMPOSE_LOG")" -eq 1 ]
 }
@@ -153,14 +153,14 @@ run_override() { yq "$1" "$PCM_CACHE_HOME/$2.run.override.yml"; }
   echo "version: 0.1.0" | tee "$T/src/a/containers/app/container.yml" > "$T/src/a/containers/stock/container.yml"
   load_sources
   printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "$COMPOSE_LOG"\necho "compose noise"\n' > "$T/bin/compose"
-  run cli_call build app stock --no-cache </dev/null
+  run cli_run build app stock --no-cache </dev/null
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" =~ ^\ \ a/app\ +built$ ]]
   [[ "${lines[1]}" =~ ^\ \ a/stock\ +skipped\ +\(nothing\ to\ build ]]
   [[ "$output" != *"compose noise"* ]]
   [ "$(wc -l < "$COMPOSE_LOG")" -eq 1 ]
   [[ "$(cat "$COMPOSE_LOG")" =~ ^-p\ app\ -f\ [^\ ]*/compose\.yml\ -f\ [^\ ]*/app\.override\.yml\ build\ --no-cache$ ]]
-  run cli_call build </dev/null
+  run cli_run build </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"build needs a <service>"* ]]
 }
@@ -172,14 +172,14 @@ run_override() { yq "$1" "$PCM_CACHE_HOME/$2.run.override.yml"; }
   worker:
     image: docker.io/library/alpine:3'
   load_sources
-  run cli_call run app -- true </dev/null
+  run cli_run run app -- true </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"several compose services; pick one with -s: web worker"* ]]
-  run cli_call run app -s nope -- true </dev/null
+  run cli_run run app -s nope -- true </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"no compose service 'nope' (it has: web worker)"* ]]
   [ ! -s "$COMPOSE_LOG" ]
-  run cli_call run app -s worker -- true </dev/null
+  run cli_run run app -s worker -- true </dev/null
   [ "$status" -eq 0 ]
   [[ "$(run_line)" == *" -T worker true" ]]
 }
@@ -187,7 +187,7 @@ run_override() { yq "$1" "$PCM_CACHE_HOME/$2.run.override.yml"; }
 @test "the one-off's override: io.pcm.oneoff and pcm's labels; the service's own is not written" {
   define "$T/src/a/containers" app
   load_sources
-  run cli_call run app -- true </dev/null
+  run cli_run run app -- true </dev/null
   [ "$(run_override '.services.app.labels["io.pcm.oneoff"]' app)" = true ]
   [ "$(run_override '.services.app.labels["io.pcm.id"]' app)" = a/app ]
   [ "$(run_override '.services.app.labels["io.pcm.name"]' app)" = app ]
@@ -210,7 +210,7 @@ x-pcm:
     port: 3000'
   load_sources
   [ "$(dep_ids a/app)" = a/traefik ]
-  run cli_call run app -- true </dev/null
+  run cli_run run app -- true </dev/null
   [ "$status" -eq 0 ]
   [ "$(run_override '.services.web.labels["io.pcm.ingress"]' app)" = null ]
   [ "$(run_override '.services.web.labels | keys | map(select(test("^test"))) | length' app)" = 0 ]
@@ -225,7 +225,7 @@ x-pcm:
 x-pcm:
   depends_on: [db]'
   load_sources
-  run cli_call run app -- true </dev/null
+  run cli_run run app -- true </dev/null
   [ "$status" -eq 0 ]
   [[ "$(sed -n 1p "$COMPOSE_LOG")" =~ ^-p\ db\ .*\ up\ -d$ ]]
   [[ "$(run_line)" == "-p app "*" run --name app-run-"* ]]
@@ -239,14 +239,14 @@ x-pcm:
   db:
     image: docker.io/library/alpine:3'
   load_sources
-  run cli_call run app -s web -- true </dev/null
+  run cli_run run app -s web -- true </dev/null
   [ "$status" -eq 0 ]
   [[ "$(sed -n 1p "$COMPOSE_LOG")" =~ ^-p\ app\ -f\ [^\ ]*/compose\.yml\ -f\ [^\ ]*/app\.override\.yml\ up\ -d\ db$ ]]
   [[ "$output" == *"starting db of a/app (required by web)"* ]]
   [ "$(wc -l < "$COMPOSE_LOG")" -eq 2 ]
   : > "$COMPOSE_LOG"
   RUNNING=db
-  run cli_call run app -s web -- true </dev/null
+  run cli_run run app -s web -- true </dev/null
   [ "$status" -eq 0 ]
   [ "$(wc -l < "$COMPOSE_LOG")" -eq 1 ]
 }
@@ -266,7 +266,7 @@ x-pcm:
   ONEOFFS="app-run-abc123 app-run-def456"
   mkdir -p "$PCM_CACHE_HOME"
   touch "$PCM_CACHE_HOME/app.run.override.yml"
-  run cli_call remove -y app </dev/null
+  run cli_run remove -y app </dev/null
   [ "$status" -eq 0 ]
   # remove's summary (remove_summary), not show's detail view
   [[ "$output" == *$'\n  one-offs     app-run-abc123 app-run-def456\n'* ]]
@@ -319,7 +319,7 @@ rmi_runner() {
   rmi_runner
   SHOWN=a/app BUILT=""
   export BUILT
-  run cli_call remove -y app </dev/null
+  run cli_run remove -y app </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" != *"Error:"* ]]
   [[ "$output" != *"images "* ]]
@@ -335,13 +335,13 @@ rmi_runner() {
   rmi_runner
   SHOWN=a/app BUILT=localhost/app
   export BUILT
-  run cli_call remove -y app </dev/null
+  run cli_run remove -y app </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"  image        app  (built here; deleted)"* ]]
   grep -q -- ' down --volumes --remove-orphans --rmi local$' "$COMPOSE_LOG"
   : > "$COMPOSE_LOG"
   SHOWN="" BUILT=""
-  run cli_call remove -y app </dev/null
+  run cli_run remove -y app </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" != *"Error:"* ]]
   [ ! -s "$COMPOSE_LOG" ]
@@ -360,7 +360,7 @@ rmi_runner() {
   rmi_runner
   SHOWN=a/app BUILT=localhost/app
   export BUILT
-  run cli_call remove -y app </dev/null
+  run cli_run remove -y app </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"  image        localhost/app-tests:latest  (kept: image: names it, which compose's down keeps; podman rmi localhost/app-tests:latest)"* ]]
   [[ "$output" == *"  image        app_job  (built here; deleted)"* ]]
@@ -371,7 +371,7 @@ rmi_runner() {
     build: .
     image: localhost/app-tests:latest'
   : > "$COMPOSE_LOG"
-  run cli_call remove -y app </dev/null
+  run cli_run remove -y app </dev/null
   [ "$status" -eq 0 ]
   grep -q -- ' down --volumes --remove-orphans$' "$COMPOSE_LOG"
 }
@@ -389,7 +389,7 @@ down_runner() {
   UP="" POD=1 VOLUMES="app_data" NETWORKS="app_default"
   export UP
   mkdir -p "$PCM_VOLUMES_HOME/app"
-  run cli_call remove -y app </dev/null
+  run cli_run remove -y app </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" != *"Error:"* ]]
   [ ! -s "$COMPOSE_LOG" ]
@@ -403,7 +403,7 @@ down_runner() {
   define "$T/src/a/containers" app
   load_sources
   down_runner
-  run cli_call remove -y app </dev/null
+  run cli_run remove -y app </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" != *"Error:"* ]]
   [ ! -s "$COMPOSE_LOG" ]
@@ -416,7 +416,7 @@ down_runner() {
   down_runner
   SHOWN=a/app UP=1
   export UP
-  run cli_call remove -y app </dev/null
+  run cli_run remove -y app </dev/null
   [ "$status" -eq 0 ]
   grep -q -- ' down --volumes --remove-orphans$' "$COMPOSE_LOG"
   not grep -q "^pod " "$CALLS"
@@ -427,7 +427,7 @@ down_runner() {
   load_sources
   POD_RC=125
   mkdir -p "$PCM_VOLUMES_HOME/app"
-  run cli_call remove -y app </dev/null
+  run cli_run remove -y app </dev/null
   [ "$status" -ne 0 ]
   [[ "$output" == *"its data is kept"* ]]
   [ -d "$PCM_VOLUMES_HOME/app" ]
@@ -439,7 +439,7 @@ down_runner() {
   down_runner
   UP="" POD=1 VOLUMES="app_data"
   export UP
-  run cli_call down app </dev/null
+  run cli_run down app </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" != *"Error:"* ]]
   [[ "$output" == *"a/app"*"stopped"*"(it was not running)"* ]]
@@ -464,7 +464,7 @@ x-pcm:
   echo "version: 0.1.0" | tee "$T/src/a/containers/db/container.yml" > "$T/src/a/containers/app/container.yml"
   load_sources
   printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "$COMPOSE_LOG"\necho "compose noise $*"\nexit "${FAKE_RC:-0}"\n' > "$T/bin/compose"
-  run cli_call up app </dev/null
+  run cli_run up app </dev/null
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "Starting a/app and 1 dependency" ]
   [[ "${lines[1]}" =~ ^\ \ a/db\ +started$ ]]
@@ -474,7 +474,7 @@ x-pcm:
   [[ "$output" != *"compose noise"* ]]
   grep -q "compose noise" "$T"/anfs/state/runs/pcm-*.log
   # -v: compose's output too, indented
-  ANFS_VERBOSE=1 run cli_call up app </dev/null
+  ANFS_VERBOSE=1 run cli_run up app </dev/null
   [[ "$output" == *"    compose noise"* ]]
 }
 
@@ -484,7 +484,7 @@ x-pcm:
   echo "version: 0.1.0" > "$T/src/a/containers/app/container.yml"
   load_sources
   printf '#!/usr/bin/env bash\necho "Error: image pull failed"\nexit 3\n' > "$T/bin/compose"
-  run cli_call up app </dev/null
+  run cli_run up app </dev/null
   [ "$status" -ne 0 ]
   [[ "${lines[0]}" =~ ^\ \ a/app\ +failed\ +podman\ compose\ up\ exited\ 3$ ]]
   [[ "$output" == *"  Error: image pull failed"* ]]
@@ -499,7 +499,7 @@ x-pcm:
   load_sources
   RUNNING=app
   podman() { echo "$*" >> "$CALLS"; [[ "$1" != ps ]] || echo app_app_1; return 0; }
-  run cli_call down app </dev/null
+  run cli_run down app </dev/null
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" =~ ^\ \ a/app\ +stopped$ ]]
   [ "${#lines[@]}" -eq 1 ]

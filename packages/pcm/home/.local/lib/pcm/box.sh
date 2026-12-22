@@ -85,13 +85,13 @@ cmd_shell() {
   [[ -n "$user" ]] && args+=(-u "$user")
   [[ -n "$csvc" ]] && args+=(-s "$csvc")
   if [[ $# -gt 0 ]]; then
-    cli_call exec "$id" ${args[@]+"${args[@]}"} -- "$@"
+    cli_run exec "$id" ${args[@]+"${args[@]}"} -- "$@"
     return
   fi
   ctr=$(_box_container "$id" "$csvc")
   [[ -n "$ctr" ]] || { anfs_warn "$id is not running"; anfs_next --err "pcm up $(svc_name "$id")"; return 1; }
   shell=$(podman exec "$ctr" getent passwd "${user:-root}" 2>/dev/null | cut -d: -f7)
-  cli_call exec "$id" ${args[@]+"${args[@]}"} -- "${shell:-/bin/sh}" -l
+  cli_run exec "$id" ${args[@]+"${args[@]}"} -- "${shell:-/bin/sh}" -l
 }
 
 # The snapshots of service $1, one per line (not the active marker, nor one being written)

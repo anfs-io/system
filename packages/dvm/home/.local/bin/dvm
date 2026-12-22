@@ -78,10 +78,10 @@ organisations has a record in each (source/name); each record's joins are
 its organisation's own. JOINS is each join as hub:state. --json has the
 identities, the joins with their spaces, and the path." --alias ls \
   --example "dvm ls" --example "dvm ls --owner=jdoe --json" \
-  --table "DEVICE:device STATUS:status OWNER:owner OS:os JOINS:joins[] :name :source :tailscale :ssh :bus :path" --read
+  --table "DEVICE:device STATUS:status OWNER:owner OS:os JOINS:joins[] :name :source :tailscale :ssh :bus :path" --grant read
 cli_cmd show "One device: its record, its identities and its joins" --arg "device" \
   --example "dvm show third" --example "dvm show acme/third --json" \
-  --detail "device:Name status owner os name:- source tailscale:Tailscale ssh:SSH bus:Bus_key path joins[hub,spaces,state] posture{}" --read
+  --detail "device:Name status owner os name:- source tailscale:Tailscale ssh:SSH bus:Bus_key path joins[hub,spaces,state] posture{}" --grant read
 cli_cmd invite "Invite a device to join this host for spaces (on the hub)
 
 Write the device's record in the source of the spaces (one source: a join
@@ -142,7 +142,7 @@ a join with no hub, no spaces, spaces of another source or an unknown
 state, a bus key two devices claim. Warnings: an unknown key, a space
 with no id, an invite left on a join past invited. Exit 1 on an error" \
   --example "dvm lint" --example "dvm lint --level=error --json" \
-  --table "RECORD:what LEVEL:level RULE:rule MESSAGE:message :file" --read
+  --table "RECORD:what LEVEL:level RULE:rule MESSAGE:message :file" --grant read
 cli_topic tailnet "The tailnet adapter: dvm.d/<package>/tailnet"
 anfs_config_declare
 cli_standard

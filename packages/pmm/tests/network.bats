@@ -60,7 +60,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
 @test "install: a nat network is defined in libvirt, started, set to autostart, and its bridge allowed" {
   lab
   load_machines
-  run cli_call "network install" lab
+  run cli_run "network install" lab
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Installed network lab (nat, 10.20.0.0/24)"* ]]
@@ -73,16 +73,16 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [ "$(cat "$VIRSH_STUB/pmm-lab.state")" = active ]
   grep -qx "allow pmm-lab" "$PMM_BRIDGE_CONF"
   [ "$(net_state_get lab .kind)" = nat ]
-  ANFS_JSON=true run cli_call "network list"
+  ANFS_JSON=true run cli_run "network list"
   [ "$(yq -p json -r '.[] | .network + " " + .kind + " " + .subnet + " " + .status' <<< "$output")" = "local/lab nat 10.20.0.0/24 active" ]
   # again: nothing new, and a stopped one is started
   echo inactive > "$VIRSH_STUB/pmm-lab.state"
-  run cli_call "network install" lab
+  run cli_run "network install" lab
   [[ "$output" == *"lab is installed (nat, active)"* ]]
   [ "$(grep -c net-define "$PMM_CALLS")" -eq 1 ]
   # changed underneath an installed one
   network lab "$(printf 'kind: nat\nsubnet: 10.21.0.0/24')"
-  run cli_call "network install" lab
+  run cli_run "network install" lab
   [ "$status" -ne 0 ]
   [[ "$output" == *"installed with other settings"* ]]
 }
@@ -91,14 +91,14 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   network iso "$(printf 'kind: isolated\nsubnet: 10.30.0.0/24')"
   network lan "$(printf 'kind: bridged\ninterface: br0')"
   load_machines
-  cli_call "network install" iso >/dev/null
+  cli_run "network install" iso >/dev/null
   not grep -q "<forward" "$VIRSH_STUB/pmm-iso.xml"
   not grep -q "<domain" "$VIRSH_STUB/pmm-iso.xml"
-  run cli_call "network install" lan
+  run cli_run "network install" lan
   [ "$status" -ne 0 ]
   [[ "$output" == *"the host has no bridge 'br0'"* ]]
   host_bridge br0
-  run cli_call "network install" lan
+  run cli_run "network install" lan
   echo "$output"
   [ "$status" -eq 0 ]
   [ ! -f "$VIRSH_STUB/pmm-lan.xml" ]
@@ -111,59 +111,59 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   load_machines
   chmod u-s "$PMM_BRIDGE_HELPER"
   rm -f "$PMM_BRIDGE_CONF"
-  run cli_call "network install" lab
+  run cli_run "network install" lab
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"bridge helper is not setuid"* ]]
   [[ "$output" == *"pmm-bridge.conf is missing or not writable"* ]]
   [[ "$output" == *"ppm install core/pmm-network"* ]]
   PMM_NET_BACKEND=none
-  run cli_call "network install" lab
+  run cli_run "network install" lab
   [[ "$output" == *"Linux only so far"* ]]
 }
 
 @test "create: the network is made and recorded with pmm's data; no definition is written" {
   before=$(find "$PMM_CONFIG_HOME" | sort)
-  run cli_call "network create" lab --kind nat --subnet 10.20.0.0/24 --domain lab
+  run cli_run "network create" lab --kind nat --subnet 10.20.0.0/24 --domain lab
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$(find "$PMM_CONFIG_HOME" | sort)" = "$before" ]
   [ "$(net_state_get lab '.kind + " " + .subnet + " " + .domain')" = "nat 10.20.0.0/24 lab" ]
   [ -z "$(net_state_get lab .id)" ]
   [ "$(net_status lab)" = active ]
-  ANFS_JSON=true run cli_call "network list"
+  ANFS_JSON=true run cli_run "network list"
   [ "$(yq -p json -r '.[] | .network + " " + .kind + " " + .subnet + " " + .status' <<< "$output")" = "lab nat 10.20.0.0/24 active" ]
   # show prints its settings; --json has network list's keys first
-  run cli_call "network show" lab
+  run cli_run "network show" lab
   echo "$output"
   [ "${lines[0]}" = "Name: lab" ]
   [ "${lines[1]}" = "Definition: none: it was made with pmm network create" ]
   [[ "$output" == *$'\nKind: nat\nStatus: active\nBridge: pmm-lab\nSubnet: 10.20.0.0/24 (host 10.20.0.1)\n'* ]]
   [[ "$output" == *$'\nDomain: lab'* ]]
-  ANFS_JSON=true run cli_call "network show" lab
+  ANFS_JSON=true run cli_run "network show" lab
   [ "$(yq -p json -r '[.network, .status, .kind, .subnet, .domain, .host] | join(" ")' <<< "$output")" = "lab active nat 10.20.0.0/24 lab 10.20.0.1" ]
-  run cli_call "network path" lab
+  run cli_run "network path" lab
   [ "$status" -ne 0 ]
-  run cli_call "network install" lab
+  run cli_run "network install" lab
   [ "$status" -ne 0 ]
   [[ "$output" == *"lab is not in ~/.config/pmm/networks.yml: nothing to install it from"* ]]
-  run cli_call "network create" lab --kind nat --subnet 10.40.0.0/24
+  run cli_run "network create" lab --kind nat --subnet 10.40.0.0/24
   [ "$status" -eq 73 ]
-  run cli_call "network create" dup --kind isolated --subnet 10.20.0.0/24
+  run cli_run "network create" dup --kind isolated --subnet 10.20.0.0/24
   [ "$status" -ne 0 ]
   [[ "$output" == *"subnet 10.20.0.0/24 is also the network lab's"* ]]
-  run cli_call "network create" bad --kind nat
+  run cli_run "network create" bad --kind nat
   [ "$status" -ne 0 ]
   [[ "$output" == *"subnet: is required"* ]]
   not net_installed bad
-  run cli_call "network create" x
+  run cli_run "network create" x
   [ "$status" -eq 64 ]
   # a bridged one is the name of a bridge the host has
   host_bridge br0
-  cli_call "network create" lan --kind bridged --interface br0 >/dev/null
-  ANFS_JSON=true run cli_call "network list"
+  cli_run "network create" lan --kind bridged --interface br0 >/dev/null
+  ANFS_JSON=true run cli_run "network list"
   [ "$(yq -p json -r '.[] | select(.network == "lan") | .kind + " " + .subnet' <<< "$output")" = "bridged br0" ]
-  run cli_call "network show" lan
+  run cli_run "network show" lan
   [[ "$output" == *$'\nKind: bridged\n'*$'\nBridge: br0 (the host\'s)'* ]]
   # a machine's resource names one like any other
   machine "$PMM_MACHINES_HOME/web1" "$(printf 'image: deb\nnetworks: {lab: {ipv4_address: 10.20.0.11}, lan: null}')"
@@ -171,13 +171,13 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   run cmd_validate web1
   echo "$output"
   [ "$status" -eq 0 ]
-  PMM_INSTALL=create run cli_call install web1
+  PMM_INSTALL=create run cli_run install web1
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$(state_get web1 '.interfaces[0].address')" = 10.20.0.11 ]
   [ "$(state_get web1 '.interfaces[1].bridge')" = br0 ]
-  cli_call remove -y web1 >/dev/null
-  run cli_call "network remove" -y lab lan
+  cli_run remove -y web1 >/dev/null
+  run cli_run "network remove" -y lab lan
   [ "$status" -eq 0 ]
   [ ! -e "$PMM_DATA_HOME/networks/lab" ]
   [ ! -f "$VIRSH_STUB/pmm-lab.state" ]
@@ -190,7 +190,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   machine "$PMM_MACHINES_HOME/web1" "$(printf 'image: deb\nnetworks:\n  lab:\n    ipv4_address: 10.20.0.11\n  lan:\n    mac_address: 52:54:00:aa:bb:cc')"
   machine "$PMM_MACHINES_HOME/web2" "$(printf 'image: deb\nnetworks: [lab]')"
   load_machines
-  PMM_INSTALL=create run cli_call install web1
+  PMM_INSTALL=create run cli_run install web1
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$(net_status lab)" = active ]                     # installed on the way
@@ -204,22 +204,22 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [ -z "$(state_get web1 '.interfaces[1].address')" ]
   grep -q "net-update pmm-lab add ip-dhcp-host <host mac='$mac1' name='web1' ip='10.20.0.11'/> --config --live" "$PMM_CALLS"
   # no address of its own: the first one free
-  PMM_INSTALL=create cli_call install web2 >/dev/null
+  PMM_INSTALL=create cli_run install web2 >/dev/null
   [ "$(state_get web2 '.interfaces[0].address')" = 10.20.0.2 ]
   [ "$(net_machines lab | paste -sd' ' -)" = "web1 web2" ]
-  run cli_call "network remove" -y lab
+  run cli_run "network remove" -y lab
   [ "$status" -ne 0 ]
   [[ "$output" == *"lab has machines on it (web1 web2)"* ]]
   # reset keeps the MAC and the address; remove gives the reservation back
-  cli_call reset -y web2 >/dev/null
+  cli_run reset -y web2 >/dev/null
   [ "$(state_get web2 '.interfaces[0].address')" = 10.20.0.2 ]
   mac2=$(state_get web2 '.interfaces[0].mac')
-  cli_call reset -y web1 >/dev/null
+  cli_run reset -y web1 >/dev/null
   [ "$(state_get web1 '.interfaces[0].mac')" = "$mac1" ]
   : > "$PMM_CALLS"
-  cli_call remove -y web1 web2 >/dev/null
+  cli_run remove -y web1 web2 >/dev/null
   grep -q "net-update pmm-lab delete ip-dhcp-host <host mac='$mac2' name='web2' ip='10.20.0.2'/>" "$PMM_CALLS"
-  run cli_call "network remove" -y lab lan
+  run cli_run "network remove" -y lab lan
   echo "$output"
   [ "$status" -eq 0 ]
   [ ! -f "$VIRSH_STUB/pmm-lab.state" ]
@@ -255,8 +255,8 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   run cmd_validate old
   [ "$status" -ne 0 ]
   [[ "$output" == *"interfaces: is now networks: (a list of names, or name: {ipv4_address, mac_address}, as Compose's)"* ]]
-  PMM_INSTALL=create cli_call install a >/dev/null
-  PMM_INSTALL=create run cli_call install b
+  PMM_INSTALL=create cli_run install a >/dev/null
+  PMM_INSTALL=create run cli_run install b
   [ "$status" -ne 0 ]
   [[ "$output" == *"10.20.0.11 on lab is another machine's"* ]]
   # with no backend, a machine on a network does not validate
@@ -274,7 +274,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   machine "$PMM_MACHINES_HOME/edge" "$(printf 'image: deb\nnetworks: [lan]')"
   machine "$PMM_MACHINES_HOME/plain" "image: deb"
   load_machines
-  run cli_call up web1 edge plain
+  run cli_run up web1 edge plain
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"web1 is up: pmm shell web1  (ssh pmm@10.20.0.11 "* ]]
@@ -288,7 +288,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   line=$(grep "machines/plain/disk.qcow2" "$PMM_CALLS" | grep qemu-system)
   [[ "$line" == *"netdev=net0,mac=$(state_get plain .mac) -display none"* ]]
   [ "$(state_get plain .mac)" != "$(state_get edge .mac)" ]
-  ANFS_JSON=true run cli_call list
+  ANFS_JSON=true run cli_run list
   [ "$(yq -p json -r '.[] | select(.machine == "local/web1") | .address' <<< "$output")" = 10.20.0.11 ]
   [ "$(yq -p json -r '.[] | select(.machine == "local/edge") | .address' <<< "$output")" = "127.0.0.1:$PMM_SSH_PORT_BASE" ]
   run cmd_show web1
@@ -298,7 +298,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   grep -A2 -x "Host web1" "$PMM_SSH_CONFIG" | grep -qx "  HostName 10.20.0.11"
   grep -A2 -x "Host web1" "$PMM_SSH_CONFIG" | grep -qx "  Port 22"
   grep -A2 -x "Host edge" "$PMM_SSH_CONFIG" | grep -qx "  Port $PMM_SSH_PORT_BASE"
-  cli_call down web1 >/dev/null
+  cli_run down web1 >/dev/null
   not grep -qx "Host web1" "$PMM_SSH_CONFIG"
   grep -qx "Host plain" "$PMM_SSH_CONFIG"
 }
@@ -308,21 +308,21 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   mkdir -p "$T/srcs/acme/machines/networks/lab"
   printf 'kind: nat\nsubnet: 10.20.0.0/24\n' > "$T/srcs/acme/machines/networks/lab/network.yml"
   load_machines
-  run cli_call "network install" acme/
+  run cli_run "network install" acme/
   [ "$status" -eq 64 ]
   [[ "$output" == *"networks are not in sources"* ]]
-  run cli_call "network install" lab
+  run cli_run "network install" lab
   [ "$status" -ne 0 ]
-  ANFS_JSON=true run cli_call "network list"
+  ANFS_JSON=true run cli_run "network list"
   [ "$output" = "[]" ]
   lab
-  PMM_INSTALL=validate run cli_call "network install" lab
+  PMM_INSTALL=validate run cli_run "network install" lab
   [ "$status" -eq 0 ]
   [[ "$output" == *"local/lab ok"* ]]
-  run cli_call "network install" lab
+  run cli_run "network install" lab
   [ "$status" -eq 0 ]
   [ "$(net_status lab)" = active ]
-  run cli_call "network path" lab
+  run cli_run "network path" lab
   [ "$output" = "$PMM_NETWORKS_FILE" ]
 }
 
@@ -336,7 +336,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
     '  b: {image: deb, networks: [back]}' 'networks:' '  back: {kind: isolated, subnet: 10.30.0.0/24}' \
     '  lan: {external: true}' '  out: {external: true, name: nope}' > "$P/pmm.yml"
   cd "$P" && load_machines
-  run cli_call validate
+  run cli_run validate
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"networks.out: the host network 'nope' is not here"* ]]
@@ -344,7 +344,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
     '  b: {image: deb, networks: [back]}' '  c: {image: deb, networks: [lab]}' 'networks:' \
     '  back: {kind: isolated, subnet: 10.30.0.0/24}' '  lan: {external: true}' > "$P/pmm.yml"
   load_machines
-  run cli_call validate
+  run cli_run validate
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"networks: 'lab' is not one of the file's networks:"* ]]
@@ -352,10 +352,10 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
     '  b: {image: deb, networks: [back]}' 'networks:' '  back: {kind: isolated, subnet: 10.30.0.0/24}' \
     '  lan: {external: true}' > "$P/pmm.yml"
   load_machines
-  run cli_call validate
+  run cli_run validate
   echo "$output"
   [ "$status" -eq 0 ]
-  PMM_INSTALL=create run cli_call install a b
+  PMM_INSTALL=create run cli_run install a b
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$(net_state_get myproject_back '.kind + " " + .project')" = "isolated myproject" ]
@@ -365,23 +365,23 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [ "$(state_get myproject/a '.interfaces[1].network + " " + .interfaces[1].bridge')" = "lan br0" ]
   [ "$(state_get myproject/b '.interfaces[0].address')" = 10.30.0.2 ]
   grep -q "net-update $lv add ip-dhcp-host <host mac='.*' name='a.myproject' ip='10.30.0.5'/>" "$PMM_CALLS"
-  ANFS_JSON=true run cli_call "network list"
+  ANFS_JSON=true run cli_run "network list"
   [ "$(yq -p json -r '.[] | select(.network == "myproject_back") | .status + " " + .machines' <<< "$output")" = "active myproject/a,myproject/b" ]
-  run cli_call "network show" myproject_back
+  run cli_run "network show" myproject_back
   [[ "$output" == *"Definition: the project myproject's (its pmm.yml's networks:)"* ]]
   # a project's machine whose address changed: validate warns, up moves the reservation
   sed -i.bak 's/10.30.0.5/10.30.0.20/' "$P/pmm.yml"
   load_machines
-  run cli_call validate a
+  run cli_run validate a
   [[ "$output" == *"warning  networks: myproject_back: 10.30.0.5 -> 10.30.0.20, against myproject/a's interfaces: applies at the next up"* ]]
-  run cli_call up a
+  run cli_run up a
   echo "$output"
   [[ "$output" == *"myproject/a: myproject_back 10.30.0.5 "*" -> 10.30.0.20 "* ]]
   grep -q "net-update $lv add ip-dhcp-host <host mac='.*' name='a.myproject' ip='10.30.0.20'/>" "$PMM_CALLS"
-  cli_call down a >/dev/null
-  cli_call remove -y a >/dev/null
+  cli_run down a >/dev/null
+  cli_run remove -y a >/dev/null
   net_installed myproject_back
-  run cli_call remove -y b
+  run cli_run remove -y b
   [[ "$output" == *"Removed network myproject_back"* ]]
   not net_installed myproject_back
   net_installed lan                       # a host network is not the project's to take away
@@ -392,7 +392,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   network ring "$(printf 'kind: nat\nsubnet: 10.41.0.0/24')"
   machine "$PMM_MACHINES_HOME/nas" "$(printf 'image: deb\nnetworks: [lab]')"
   load_machines
-  PMM_INSTALL=create cli_call install nas >/dev/null
+  PMM_INSTALL=create cli_run install nas >/dev/null
   mac0=$(state_get nas '.interfaces[0].mac')
   [ "$(state_get nas '.interfaces[0].address')" = 10.20.0.2 ]
   machine "$PMM_MACHINES_HOME/nas" "$(printf 'image: deb\nnetworks:\n  lab:\n    ipv4_address: 10.20.0.20\n  ring:\n    ipv4_address: 10.41.0.20')"
@@ -403,7 +403,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [[ "$output" == *"warning  networks: lab: 10.20.0.2 -> 10.20.0.20, against nas's interfaces: applies at the next up"* ]]
   [[ "$output" == *"warning  networks: added ring 10.41.0.20, against nas's interfaces: applies at the next up"* ]]
   : > "$PMM_CALLS"
-  run cli_call up nas
+  run cli_run up nas
   echo "$output"
   [ "$status" -eq 0 ]
   mac1=$(state_get nas '.interfaces[1].mac')
@@ -422,12 +422,12 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [[ "$line" == *"br=pmm-lab -device virtio-net-pci,netdev=net1,mac=$mac0 -netdev bridge,id=net2,br=pmm-ring -device virtio-net-pci,netdev=net2,mac=$mac1"* ]]
   run cmd_show nas
   [[ "$output" == *$'\nInterfaces:\n  - lab 10.20.0.20 '"$mac0"$'\n  - ring 10.41.0.20 '"$mac1"* ]]
-  cli_call down nas >/dev/null
+  cli_run down nas >/dev/null
   # agreeing now: nothing to say, nothing reserved again
   run cmd_validate nas
   [[ "$output" == *"0 error(s), 0 warning(s)"* ]]
   : > "$PMM_CALLS"
-  run cli_call up nas
+  run cli_run up nas
   [[ "$output" != *"nas: "*" -> "* && "$output" != *"added"* ]]
   not grep -q "ip-dhcp-host" "$PMM_CALLS"
 }
@@ -437,14 +437,14 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   network ring "$(printf 'kind: nat\nsubnet: 10.41.0.0/24')"
   machine "$PMM_MACHINES_HOME/nas" "$(printf 'image: deb\nnetworks: [lab, ring]')"
   load_machines
-  PMM_INSTALL=create cli_call install nas >/dev/null
+  PMM_INSTALL=create cli_run install nas >/dev/null
   mac0=$(state_get nas '.interfaces[0].mac') mac1=$(state_get nas '.interfaces[1].mac')
   # the order changed: create (install) brings a stopped machine to its resource too
   machine "$PMM_MACHINES_HOME/nas" "$(printf 'image: deb\nnetworks: [ring, lab]')"
   load_machines
   run cmd_validate nas
   [[ "$output" == *"warning  networks: order: ring, lab, against nas's interfaces"* ]]
-  PMM_INSTALL=create run cli_call install nas
+  PMM_INSTALL=create run cli_run install nas
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"nas: interfaces in the resource's order: ring, lab"* ]]
@@ -455,7 +455,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   run cmd_validate nas
   [[ "$output" == *"warning  networks: removed lab 10.20.0.2, against nas's interfaces: applies at the next up"* ]]
   : > "$PMM_CALLS"
-  run cli_call up nas
+  run cli_run up nas
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"nas: removed lab 10.20.0.2 $mac0"* ]]
@@ -475,11 +475,11 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   machine "$PMM_MACHINES_HOME/a" "$(printf 'image: deb\nnetworks: {lab: {ipv4_address: 10.20.0.11}}')"
   machine "$PMM_MACHINES_HOME/b" "$(printf 'image: deb\nnetworks: [lab]')"
   load_machines
-  PMM_INSTALL=create cli_call install a b >/dev/null
+  PMM_INSTALL=create cli_run install a b >/dev/null
   machine "$PMM_MACHINES_HOME/b" "$(printf 'image: deb\nnetworks: {lab: {ipv4_address: 10.20.0.11}}')"
   load_machines
   : > "$PMM_CALLS"
-  run cli_call up b
+  run cli_run up b
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"b: 10.20.0.11 on lab is another machine's"* ]]
@@ -488,9 +488,9 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
 }
 
 @test "implode takes the networks with it" {
-  cli_call "network create" lab --kind nat --subnet 10.20.0.0/24 >/dev/null
-  cli_call run deb --name w >/dev/null
-  run cli_call implode -y
+  cli_run "network create" lab --kind nat --subnet 10.20.0.0/24 >/dev/null
+  cli_run run deb --name w >/dev/null
+  run cli_run implode -y
   [ "$status" -eq 0 ]
   [ ! -f "$VIRSH_STUB/pmm-lab.state" ]
   [ ! -f "$PMM_SSH_CONFIG" ]
@@ -506,7 +506,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   network badip "$(printf 'kind: nat\nsubnet: 10.45.0.0/24\ndns: false\ndns_servers: [10.45.0.300]')"
   network br "$(printf 'kind: bridged\ninterface: br0\ndns: false')"
   load_machines
-  run cli_call validate
+  run cli_run validate
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"network local/ok ok"* ]]
@@ -520,7 +520,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   mkdir -p "$P"
   printf '%s\n' 'machines:' '  a: {image: deb, networks: [ok]}' 'networks:' '  ok: {external: true, dns: false}' > "$P/pmm.yml"
   cd "$P" && load_machines
-  run cli_call validate
+  run cli_run validate
   [ "$status" -ne 0 ]
   [[ "$output" == *"networks.ok: an external network is the host's: its settings are its own"* ]]
 }
@@ -530,7 +530,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   network ring "$(printf 'kind: isolated\nsubnet: 10.41.0.0/24\ndns: false\ndns_servers: [10.41.0.53, 1.1.1.1]')"
   lab
   load_machines
-  run cli_call "network install" mgmt ring lab
+  run cli_run "network install" mgmt ring lab
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Installed network mgmt (nat, 10.40.0.0/24, DNS off (DHCP names 10.40.0.1))"* ]]
@@ -546,16 +546,16 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   # libvirt's own, as before: no namespace, no dns element
   not grep -q "dns" "$VIRSH_STUB/pmm-lab.xml"
   grep -qx "<network>" "$VIRSH_STUB/pmm-lab.xml"
-  run cli_call "network show" mgmt
+  run cli_run "network show" mgmt
   echo "$output"
   [[ "$output" == *"off (DHCP names 10.40.0.1)"* ]]
-  ANFS_JSON=true run cli_call "network show" ring
+  ANFS_JSON=true run cli_run "network show" ring
   [ "$(yq -p json -r '.dns + " " + .dns_servers' <<< "$output")" = "off 10.41.0.53,1.1.1.1" ]
-  ANFS_JSON=true run cli_call "network show" lab
+  ANFS_JSON=true run cli_run "network show" lab
   [ "$(yq -p json -r '.dns' <<< "$output")" = libvirt ]
   # installed again with the same settings: nothing is defined again
   n=$(grep -c "net-define" "$PMM_CALLS")
-  run cli_call "network install" mgmt
+  run cli_run "network install" mgmt
   [ "$status" -eq 0 ]
   [ "$(grep -c "net-define" "$PMM_CALLS")" -eq "$n" ]
 }
@@ -566,7 +566,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   printf '%s\n' 'machines:' '  pve1: {image: deb, networks: {mgmt: {ipv4_address: 10.40.0.11}}}' \
     'networks:' '  mgmt: {kind: nat, subnet: 10.40.0.0/24, name: pve_mgmt}' > "$P/pmm.yml"
   cd "$P" && load_machines
-  run cli_call up pve1
+  run cli_run up pve1
   echo "$output"
   [ "$status" -eq 0 ]
   x="$VIRSH_STUB/pmm-pve_mgmt.xml"
@@ -578,22 +578,22 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
     s|^(      <range .*/>)$|$1\n      <host mac=\x27$ENV{M}\x27 name=\x27pve1.pve\x27 ip=\x2710.40.0.11\x27/>|' "$x"
   sed -i.bak 's/name: pve_mgmt}/name: pve_mgmt, dns: false}/' "$P/pmm.yml"
   load_machines
-  run cli_call validate
+  run cli_run validate
   echo "$output"
   [[ "$output" == *"warning  networks.mgmt.dns: DNS libvirt's -> off (DHCP names 10.40.0.1): applies at the next up, which restarts pve_mgmt (its DHCP is down a moment); not while machines on it run (pve/pve1): pmm down them first"* ]]
   n=$(grep -c "net-define" "$PMM_CALLS")
-  run cli_call up pve1
+  run cli_run up pve1
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"DNS libvirt's -> off (DHCP names 10.40.0.1) restarts the network, which drops the links of the machines on it: not while pve/pve1 runs on it. pmm down them, then pmm up"* ]]
   [ "$(grep -c "net-define" "$PMM_CALLS")" -eq "$n" ]
   not grep -q dns "$x"
-  cli_call down pve1 >/dev/null
-  run cli_call validate
+  cli_run down pve1 >/dev/null
+  run cli_run validate
   [[ "$output" == *"applies at the next up, which restarts pve_mgmt (its DHCP is down a moment)"* ]]
   [[ "$output" != *"pmm down them first"* ]]
   : > "$PMM_CALLS"
-  run cli_call up pve1
+  run cli_run up pve1
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Network pve_mgmt: DNS libvirt's -> off (DHCP names 10.40.0.1); defining it again and restarting it"* ]]
@@ -609,26 +609,26 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [[ "$calls" == "net-define net-destroy net-start"* ]]
   [ "$(cat "$VIRSH_STUB/pmm-pve_mgmt.state")" = active ]
   [ "$(state_get pve/pve1 '.interfaces[0].mac + " " + .interfaces[0].address')" = "$mac 10.40.0.11" ]
-  run cli_call validate
+  run cli_run validate
   [[ "$output" != *"DNS"* ]]
   # a second up: nothing changes
-  cli_call down pve1 >/dev/null
+  cli_run down pve1 >/dev/null
   : > "$PMM_CALLS"
-  run cli_call up pve1
+  run cli_run up pve1
   [ "$status" -eq 0 ]
   [[ "$output" != *"Network pve_mgmt: DNS"* ]]
   not grep -q "net-define\|net-destroy" "$PMM_CALLS"
   # other servers, then back to libvirt's
-  cli_call down pve1 >/dev/null
+  cli_run down pve1 >/dev/null
   sed -i.bak 's/dns: false}/dns: false, dns_servers: [10.40.0.53]}/' "$P/pmm.yml"
   load_machines
-  run cli_call up pve1
+  run cli_run up pve1
   [[ "$output" == *"Network pve_mgmt: DNS off (DHCP names 10.40.0.1) -> off (DHCP names 10.40.0.53)"* ]]
   grep -q "dns-server,10.40.0.53'" "$x"
-  cli_call down pve1 >/dev/null
+  cli_run down pve1 >/dev/null
   sed -i.bak 's/, dns: false, dns_servers: \[10.40.0.53\]}/}/' "$P/pmm.yml"
   load_machines
-  run cli_call up pve1
+  run cli_run up pve1
   echo "$output"
   [[ "$output" == *"Network pve_mgmt: DNS off (DHCP names 10.40.0.53) -> libvirt's"* ]]
   not grep -q dns "$x"

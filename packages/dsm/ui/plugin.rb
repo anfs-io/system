@@ -3,7 +3,7 @@
 # dsm's records pages in anfs-ui (anfs-skck, anfs-xhlj, anfs-hgiui): a Linear-like front end on a
 # docs store's items, for people who don't work in chat; the ui's Work place. Read with the Ruby
 # SDK's typed methods (plugin.read { it.dsm.list(repo:) }: dsm.list, dsm.show, ... through anfs
-# rpc; dsm's package.yml opens it, meta: {rpc: true}; its cli_cmd --read are the reads, the rest
+# rpc; dsm's package.yml opens it, meta: {rpc: true}; its cli_cmd --grant read are the reads, the rest
 # writes); written only by dsm.state, dsm.set, dsm.answer and dsm.notice.respond as the ui's jobs
 # (an action's typed call), and only by a viewer who may
 # act (the ui's may_act?: this machine, unless ANFS_UI_REMOTE_ACTIONS=1): elsewhere the pages read

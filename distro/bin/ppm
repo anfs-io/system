@@ -95,7 +95,7 @@ sources have that is not installed. --json is every package, always." --alias ls
   --example "ppm ls  # what is installed" --example "ppm ls --all 'node*'  # every node package" \
   --example "ppm ls --status=outdated  # what has a newer version" \
   --example "ppm ls --all --meta vsm.backend  # vsm's backends, installed or not" \
-  --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[] :value :title" --read
+  --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[] :value :title" --grant read
 cli_group software "The software packages bring in: brew formulas, casks, mise tools, hooks"
 cli_cmd "software list" "The software the installed packages bring in, and what waits
 
@@ -110,10 +110,10 @@ update. --json has by_ppm: true when ppm installed it." --alias ls \
   --example "ppm software ls --status=outdated  # what ppm upgrade would bring" \
   --example "ppm software ls --kind=cask  # the casks, and their packages" \
   --example "ppm software ls --packages=anfs/pcm  # what pcm brings in" \
-  --table "SOFTWARE:software STATUS:status KIND:kind VERSION:version LATEST:latest PACKAGES:packages[] :by_ppm" --read
+  --table "SOFTWARE:software STATUS:status KIND:kind VERSION:version LATEST:latest PACKAGES:packages[] :by_ppm" --grant read
 cli_group category "The categories packages are grouped in (package.yml categories:)"
 cli_cmd "category list" "Each category, with its number of packages" --alias ls \
-  --table "CATEGORY:category PACKAGES:packages" --read
+  --table "CATEGORY:category PACKAGES:packages" --grant read
 cli_cmd install "Install packages and their dependencies" \
   --opt "-c --config: Config only: no hooks, no declared software" \
   --opt "-f --force: Replace conflicting files" \
@@ -164,7 +164,7 @@ cli_cmd prune "Remove the packages nobody asks for any more" \
 # show's keys (--detail): PPM_SHOW_DETAIL, declared by lib/ppm/packages.sh, where cmd_show is
 cli_cmd show "A package: layers, dependencies, what is installed" \
   --opt "--files: Its files too: what is linked, and the package's home/" --arg "package" \
-  --example "ppm show pcm" --example "ppm show --files anfs/pcm" --read
+  --example "ppm show pcm" --example "ppm show --files anfs/pcm" --grant read
 cli_cmd check "Verify every installed package's links on this host; read-only
 
 Verify every installed package's links on this host: each path its
@@ -181,7 +181,7 @@ summary; --json is every path. Exit 1 when any is not ok." \
   --table "PACKAGE:package STATUS:status PATH:path :layer :target"
 cli_cmd deps "A package's dependency tree" --arg "package..." --example "ppm deps pcm"
 cli_cmd path "Print a package's directory" --opt "-a --all: Say every layer that has it (stderr)" \
-  --arg "package" --example "ppm path pcm" --read --result text
+  --arg "package" --example "ppm path pcm" --grant read --result text
 cli_cmd cd "Change to a package directory (requires the ppm shell function)" --arg "[package]"
 cli_group file "Own single files: claim them into your repo, or detach them from ppm"
 cli_cmd "file add" "Move files no package owns into <org/package> and stow them" \

@@ -64,10 +64,10 @@ only by its full name (source/handle). SEATS is how many seats the person
 fills in the spaces (hrm seats). --json has each one's identities, timezone
 and path too." --alias ls \
   --example "hrm ls" --example "hrm ls --level=consultant" \
-  --table "PERSON:person STATUS:status NAME:name LEVEL:level SEATS:seat_count# :handle :source :timezone :git[] :github :tailscale :path" --read
+  --table "PERSON:person STATUS:status NAME:name LEVEL:level SEATS:seat_count# :handle :source :timezone :git[] :github :tailscale :path" --grant read
 cli_cmd show "One person: their record and the seats they fill" --arg "person" \
   --example "hrm show jdoe" --example "hrm show acme/jdoe --json" \
-  --detail "person:Name status name:Full_name level seat_count#:- handle source timezone git[]:Git github:GitHub tailscale:Tailscale path seats[space,role,owner?]" --read
+  --detail "person:Name status name:Full_name level seat_count#:- handle source timezone git[]:Git github:GitHub tailscale:Tailscale path seats[space,role,owner?]" --grant read
 cli_cmd add "Write a person's record (people/<handle>/person.yml)
 
 Write <source>/people/<handle>/person.yml: the name, the identities, the

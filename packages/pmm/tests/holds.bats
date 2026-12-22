@@ -28,7 +28,7 @@ setup() {
 
 @test "list: a row per built arch with every key; unbuilt is one row with no arch" {
   image "$PMM_IMAGES_HOME/e" "$(deb_yml)"
-  ANFS_JSON=true run cli_call "image list"
+  ANFS_JSON=true run cli_run "image list"
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.[0] | keys | join(" ")' <<< "$output")" = "image status arch built held key disk backend user sshkey tested" ]
@@ -45,9 +45,9 @@ setup() {
   [ "$(yq -p json -r '.[0].built' <<< "$output")" = "$(meta_get d arm64 .built_at)" ]
   [ "$(yq -p json -r '.[0].tested' <<< "$output")" = false ]
   [ "$(yq -p json -r '.[1] | .image + " " + .status + " " + (.arch | tag) + " " + (.key | tag)' <<< "$output")" = "local/e unbuilt !!null !!null" ]
-  ANFS_JSON=true run cli_call "image list" e
+  ANFS_JSON=true run cli_run "image list" e
   [ "$(yq -p json -r 'length' <<< "$output")" = 1 ]
-  ANFS_JSON=true run cli_call "image list" nothing
+  ANFS_JSON=true run cli_run "image list" nothing
   [ "$(yq -p json -r 'length' <<< "$output")" = 0 ]
 }
 
@@ -57,19 +57,19 @@ setup() {
   : > "$PMM_DATA_HOME/images/d/amd64/$k2.qcow2"
   meta_write_build local/d amd64 "$k2" ""
   meta_set d arm64 '.tested_key = strenv(v)' "$KEY"
-  ANFS_JSON=true run cli_call "image list" d
+  ANFS_JSON=true run cli_run "image list" d
   [ "$(yq -p json -r '[.[] | .arch + ":" + .status + ":" + .tested] | join(" ")' <<< "$output")" = "arm64:built:true amd64:built:false" ]
   mkdir -p "$PMM_IMAGES_HOME/d/provision"; echo 'echo new' > "$PMM_IMAGES_HOME/d/provision/50-new.sh"
-  ANFS_JSON=true run cli_call "image list" d
+  ANFS_JSON=true run cli_run "image list" d
   [ "$(yq -p json -r '[.[] | .status + ":" + .tested] | join(" ")' <<< "$output")" = "stale:true stale:false" ]
-  run cli_call "image show" d
+  run cli_run "image show" d
   [[ "$output" == *$'\n  Stale: the resource changed since (pmm image build d)'* ]]
 }
 
 @test "list: a build whose resource is gone lists by its plain name" {
   rm -rf "$PMM_IMAGES_HOME/d"
   load_images
-  ANFS_JSON=true run cli_call "image list"
+  ANFS_JSON=true run cli_run "image list"
   [ "$(yq -p json -r '.[0] | .image + " " + .status + " " + .key' <<< "$output")" = "d stale $KEY" ]
 }
 
@@ -83,9 +83,9 @@ setup() {
   [ "$(holders_of d arm64 "$KEY" | paste -sd' ' -)" = "web1 web1@s1" ]
   [ "$(holders_of d arm64 | paste -sd' ' -)" = "db web1 web1@s1" ]
   [ -z "$(holders_of d amd64)" ]
-  ANFS_JSON=true run cli_call "image list" d
+  ANFS_JSON=true run cli_run "image list" d
   [ "$(yq -p json -r '.[0].held | join(",")' <<< "$output")" = "web1,web1@s1" ]
-  run cli_call "image show" d
+  run cli_run "image show" d
   [[ "$output" == *$'\n  Held by:\n    - db\n    - web1\n    - web1@s1'* ]]
   [ ! -e "$PMM_DATA_HOME/images/d/arm64/holds" ]
   rm -rf "$PMM_DATA_HOME/machines" "$PMM_DATA_HOME/snapshots"
@@ -94,16 +94,16 @@ setup() {
 
 @test "remove: refuses an image a machine is on, and one a snapshot is on; -f removes it" {
   on_build web1 "$KEY"
-  run cli_call "image remove" -y d
+  run cli_run "image remove" -y d
   [ "$status" -ne 0 ]
   [[ "$output" == *"d (arm64) has machines on it: web1"* ]]
   rm -rf "$PMM_DATA_HOME/machines/web1"
   on_build web1 "$KEY" s1
-  run cli_call "image remove" -y d
+  run cli_run "image remove" -y d
   [ "$status" -ne 0 ]
   [[ "$output" == *"d (arm64) has machines on it: web1@s1"* ]]
   [ -f "$PMM_DATA_HOME/images/d/arm64/$KEY.qcow2" ]
-  run cli_call "image remove" -y -f d
+  run cli_run "image remove" -y -f d
   [ "$status" -eq 0 ]
   [ ! -d "$PMM_DATA_HOME/images/d" ]
 }
@@ -114,15 +114,15 @@ setup() {
   mkdir -p "$PMM_IMAGES_HOME/d/provision"; echo 'echo new' > "$PMM_IMAGES_HOME/d/provision/50-new.sh"
   fake_build
   [ "$KEY" != "$old" ]
-  run cli_call "image prune"
+  run cli_run "image prune"
   [[ "$output" == *"(0 superseded disks)"* ]]
   [ -f "$PMM_DATA_HOME/images/d/arm64/$old.qcow2" ]
   rm -rf "$PMM_DATA_HOME/machines/web1"
   # it asks before deleting: no terminal and no -y is 77, and nothing goes
-  run cli_call "image prune" </dev/null
+  run cli_run "image prune" </dev/null
   [ "$status" -eq 77 ]
   [ -f "$PMM_DATA_HOME/images/d/arm64/$old.qcow2" ]
-  run cli_call "image prune" -y
+  run cli_run "image prune" -y
   [[ "$output" == *"(1 superseded disks)"* ]]
   [ ! -f "$PMM_DATA_HOME/images/d/arm64/$old.qcow2" ]
   [ -f "$PMM_DATA_HOME/images/d/arm64/$KEY.qcow2" ]

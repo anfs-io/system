@@ -65,7 +65,7 @@ Every setting: its value and where it is from (env, local, shipped,
 default)" --alias ls \
     --opt "--export: As export lines for eval (what is from the environment left out)" \
     ${all[@]+"${all[@]}"} \
-    --table "SETTING:name VALUE:value FROM:from TOOL:tool :file" --read
+    --table "SETTING:name VALUE:value FROM:from TOOL:tool :file" --grant read
   cli_cmd "config get" "Print a setting's value; exit 1 when it has none" --arg "setting"
   cli_cmd "config set" "Set settings in $t.local.env (NAME=VALUE)" --arg "assignment..."
   cli_cmd "config unset" "Take settings out of $t.local.env" --arg "setting..."

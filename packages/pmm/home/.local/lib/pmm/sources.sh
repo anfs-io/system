@@ -197,7 +197,7 @@ cmd_install() {
   done
   [[ ${#machines[@]} -gt 0 ]] || { echo "No machines to install"; return 0; }
   case "$PMM_INSTALL" in
-    validate) cli_call validate "${machines[@]}" ;;
+    validate) cli_run validate "${machines[@]}" ;;
     create)
       for arg in "${machines[@]}"; do
         mach_find "$arg"
@@ -205,6 +205,6 @@ cmd_install() {
         elif ! mach_running "$M_NAME"; then ifaces_sync "$M_NAME" "$M_ID"; ifaces_dns_sync "$M_ID"
         fi
       done ;;
-    up) cli_call up "${machines[@]}" ;;
+    up) cli_run up "${machines[@]}" ;;
   esac
 }

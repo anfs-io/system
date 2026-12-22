@@ -13,20 +13,20 @@ setup() { setup_images; }
   [ "$(canon web)" = local/web ]
   [ "$(canon acme/web)" = acme/web ]
   [ "$(canon db)" = acme/db ]
-  run cli_call "image list"
+  run cli_run "image list"
   [[ "$output" == *"local/web"$'\t'"unbuilt"$'\t'"-"* ]]
   [[ "$output" == *"acme/web"$'\t'"shadowed"$'\t'"-"* ]]
-  ANFS_TABLE=aligned run cli_call "image list"
+  ANFS_TABLE=aligned run cli_run "image list"
   # KEY, DISK, BACKEND, USER, SSHKEY, TESTED are --columns/--json only (units/cli/06's L1)
   [[ "${lines[0]}" =~ ^IMAGE\ +STATUS\ +ARCH\ +BUILT\ +HELD$ ]]
-  run cli_call "image list" --columns=image,key
+  run cli_run "image list" --columns=image,key
   [[ "$output" == *"local/web"$'\t'"-"* ]]
-  ANFS_JSON=true run cli_call "image list"
+  ANFS_JSON=true run cli_run "image list"
   run yq -p json -r '.[] | select(.status == "shadowed") | .image' <<< "$output"
   [ "$output" = "acme/web" ]
-  run cli_call "image path" acme/db
+  run cli_run "image path" acme/db
   [ "$output" = "$HOME/.local/share/anfs/sources/acme/anfs/images/db" ]
-  run cli_call "image list" --names
+  run cli_run "image list" --names
   [ "$status" -eq 64 ]
   [[ "$output" == *"pmm: unknown option '--names'"* ]]
   [[ "$output" == *"pmm: usage: pmm image list"* ]]
@@ -112,7 +112,7 @@ setup() { setup_images; }
   run cmd_image_build g
   echo "$output"
   [ "$status" -eq 0 ]
-  run cli_call "image test" g
+  run cli_run "image test" g
   [ "$status" -eq 0 ]
   [[ "$output" == *"local/g has no test.sh; nothing to test"* ]]
   echo 'true' > "$PMM_IMAGES_HOME/d/test.sh"
@@ -134,7 +134,7 @@ setup() { setup_images; }
   echo 'sources: host' > "$PMM_IMAGES_HOME/c/provision/30-kit.anfs"
   echo 'x' > "$PMM_IMAGES_HOME/c/provision/40-site.yml"
   load_images
-  run cli_call "image show" d
+  run cli_run "image show" d
   echo "$output"
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "Name: local/d" ]
@@ -146,7 +146,7 @@ setup() { setup_images; }
   [[ "$output" == *$'\nLogs: ~/.local/state/pmm/logs/d-arm64/\n'* ]]
   # the child: its root's answer file and test, its parent's steps, then its own, finalize; a
   # step nothing provides is said
-  run cli_call "image show" c
+  run cli_run "image show" c
   echo "$output"
   [[ "$output" == *$'\nFrom:\n  - local/d\n'* ]]
   [[ "$output" == *$'\nAnswer: ~/.config/pmm/images/d/preseed.cfg\n'* ]]
@@ -154,7 +154,7 @@ setup() { setup_images; }
   [[ "$output" == *"10-base.sh       ~/.config/pmm/images/d/provision/10-base.sh"*"20-c.sh          ~/.config/pmm/images/c/provision/20-c.sh"*"30-kit.anfs      ~/.config/pmm/images/c/provision/30-kit.anfs"$'\n'*"40-site.yml      ~/.config/pmm/images/c/provision/40-site.yml  (nothing provides .yml steps)"*"finalize         (pmm)"* ]]
   [[ "$output" == *$'\nTest: ~/.config/pmm/images/d/test.sh\n'* ]]
   # --json: the same, as one object
-  ANFS_JSON=true run cli_call "image show" c
+  ANFS_JSON=true run cli_run "image show" c
   echo "$output"
   j="$output"
   q() { yq -p json -r "$1" <<< "$j"; }
@@ -173,7 +173,7 @@ setup() { setup_images; }
 distro: macos
 base: ghcr.io/x/macos:latest"
   load_images
-  run cli_call "image show" m
+  run cli_run "image show" m
   [[ "$output" == *$'\nBase: ghcr.io/x/macos:latest\n'* ]]
   [[ "$output" != *"Answer"* ]]
   [[ "$output" != *"finalize"* ]]     # a tart build ends with a reboot, not pmm's finalize step
@@ -184,11 +184,11 @@ base: ghcr.io/x/macos:latest"
   image "$PMM_IMAGES_HOME/d" "$(deb_yml)"
   printf 'vars:\n  RECIPE: |\n    one\n    X=two\n  BS: a\\nb\n' >> "$PMM_IMAGES_HOME/d/image.yml"
   load_images
-  run cli_call "image show" d
+  run cli_run "image show" d
   echo "$output"
   [[ "$output" == *$'\nVars:\n  - RECIPE=one\\nX=two\n  - BS=a\\nb'* ]]
   [[ "$output" != *"  X=two"* ]]
-  ANFS_JSON=true run cli_call "image show" d
+  ANFS_JSON=true run cli_run "image show" d
   [ "$(yq -p json -r '.vars | keys | join(",")' <<< "$output")" = "RECIPE,BS" ]
   [ "$(yq -p json -r .vars.RECIPE <<< "$output")" = "one"$'\n'"X=two" ]
   [ "$(yq -p json -r .vars.BS <<< "$output")" = 'a\nb' ]
@@ -197,7 +197,7 @@ base: ghcr.io/x/macos:latest"
 @test "new --from: a child with an empty provision/ and a README, in the local source; it validates" {
   image "$PMM_IMAGES_HOME/d" "$(deb_yml)"
   load_images
-  run cli_call "image new" web --from d
+  run cli_run "image new" web --from d
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Created local/web: ~/.config/pmm/images/web"* ]]
@@ -210,17 +210,17 @@ base: ghcr.io/x/macos:latest"
   [[ "$output" == *"local/web ok"* ]]
   [ "$(img_chain local/web | paste -sd' ' -)" = "local/web local/d" ]
   # an existing name is refused, whatever is asked for
-  run cli_call "image new" web --from d
+  run cli_run "image new" web --from d
   [ "$status" -eq 73 ]
   [[ "$output" == *"exists"* ]]
-  run cli_call "image new" d --copy d
+  run cli_run "image new" d --copy d
   [ "$status" -eq 73 ]
   # what it is built on has to be there
-  run cli_call "image new" x --from nosuch
+  run cli_run "image new" x --from nosuch
   [ "$status" -eq 1 ]
   [ ! -e "$PMM_IMAGES_HOME/x" ]
   # --json: JSON Lines and nothing else, its result last
-  ANFS_JSON=true run cli_call "image new" web2 --from d
+  ANFS_JSON=true run cli_run "image new" web2 --from d
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r 'select(has("result")) | .result.id + " " + .result.dir' <<< "$output")" = "local/web2 $PMM_IMAGES_HOME/web2" ]
 }
@@ -232,22 +232,22 @@ base: ghcr.io/x/macos:latest"
   image "$T/srcs/core/images/deb" "$(deb_yml)"
   load_images
   # the name is user/deb; core/deb was asked for
-  run cli_call "image new" web --from core/deb
+  run cli_run "image new" web --from core/deb
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$(yq -r .from "$PMM_IMAGES_HOME/web/image.yml")" = core/deb ]
   [ "$(img_chain local/web | paste -sd' ' -)" = "local/web core/deb" ]
   [[ "$output" != *"is built on"* ]]
-  run cli_call "image new" web3 --from deb
+  run cli_run "image new" web3 --from deb
   [ "$(img_chain local/web3 | paste -sd' ' -)" = "local/web3 user/deb core/deb" ]
   [[ "$output" != *"is built on"* ]]
   # from core, deb is core/deb: the image it will be built on is not the one the name is here
-  run cli_call "image new" low --from deb --source core
+  run cli_run "image new" low --from deb --source core
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"core/low is built on core/deb, not user/deb"* ]]
   # a higher source's image cannot be built on: written as asked, and it does not validate
-  run cli_call "image new" low2 --from user/deb --source core
+  run cli_run "image new" low2 --from user/deb --source core
   [ "$status" -eq 0 ]
   [ "$(yq -r .from "$T/srcs/core/images/low2/image.yml")" = user/deb ]
   [[ "$output" == *"core/low2 does not validate yet"* ]]
@@ -260,7 +260,7 @@ base: ghcr.io/x/macos:latest"
   echo 'echo base' > "$PMM_IMAGES_HOME/d/provision/10-base.sh"
   echo 'true' > "$PMM_IMAGES_HOME/d/test.sh"; echo f > "$PMM_IMAGES_HOME/d/files/f"
   load_images
-  run cli_call "image new" d2 --copy d --source acme
+  run cli_run "image new" d2 --copy d --source acme
   echo "$output"
   [ "$status" -eq 0 ]
   n="$T/srcs/acme/images/d2"
@@ -272,11 +272,11 @@ base: ghcr.io/x/macos:latest"
   run cmd_image_validate d2
   [ "$status" -eq 0 ]
   # the override of a shipped image: its own name, from a higher source
-  run cli_call "image new" d2 --from d2
+  run cli_run "image new" d2 --from d2
   [ "$status" -eq 0 ]
   [ "$(canon d2)" = local/d2 ]
   [ "$(img_chain local/d2 | paste -sd' ' -)" = "local/d2 acme/d2" ]
-  run cli_call "image new" y --from d --source nosuch
+  run cli_run "image new" y --from d --source nosuch
   [ "$status" -eq 1 ]
   [[ "$output" == *"no source 'nosuch'"* ]]
 }
@@ -284,14 +284,14 @@ base: ghcr.io/x/macos:latest"
 @test "new: neither --from nor --copy and no terminal is a usage error; so are both, and a bad name" {
   image "$PMM_IMAGES_HOME/d" "$(deb_yml)"
   load_images
-  run cli_call "image new" web </dev/null
+  run cli_run "image new" web </dev/null
   echo "$output"
   [ "$status" -eq 64 ]
   [[ "$output" == *"--from <image> (a child) or --copy <image> (a root) is required"* ]]
   [[ "$output" == *"pmm: usage: pmm image new"* ]]
-  run cli_call "image new" web --from d --copy d
+  run cli_run "image new" web --from d --copy d
   [ "$status" -eq 64 ]
-  run cli_call "image new" a/b --from d
+  run cli_run "image new" a/b --from d
   [ "$status" -eq 64 ]
   [ ! -e "$PMM_IMAGES_HOME/web" ]
 }
@@ -302,23 +302,23 @@ base: ghcr.io/x/macos:latest"
   image "$T/srcs/acme/images/bad" "distro: plan9"
   machine "$T/srcs/acme/machines/m1" "image: web"
   load_machines     # install is a machine command: it loads the images' catalog itself
-  PMM_INSTALL=validate run cli_call install acme/
+  PMM_INSTALL=validate run cli_run install acme/
   [ "$status" -ne 0 ]
   [[ "$output" == *"acme/web ok"* ]]
   [[ "$output" == *"distro 'plan9' has no installer"* ]]
   [[ "$output" != *"acme/m1"* ]]     # the images did not validate: it stops there
   rm -rf "$T/srcs/acme/images/bad"
   cmd_image_build() { echo "build $*"; }
-  PMM_INSTALL=validate run cli_call install acme/
+  PMM_INSTALL=validate run cli_run install acme/
   [ "$status" -eq 0 ]
   [[ "$output" == *"acme/web ok"*"acme/m1 ok"* ]]
-  PMM_INSTALL=bogus run cli_call install acme/
+  PMM_INSTALL=bogus run cli_run install acme/
   [ "$status" -ne 0 ]
   # a whole source: asked about, so no terminal and no -y is 77 and nothing is built
-  PMM_INSTALL=create run cli_call install acme/ </dev/null
+  PMM_INSTALL=create run cli_run install acme/ </dev/null
   [ "$status" -eq 77 ]
   [[ "$output" != *"build acme/web"* ]]
-  PMM_INSTALL=create run cli_call install -y acme/
+  PMM_INSTALL=create run cli_run install -y acme/
   [[ "$output" == "build acme/web"* ]]
 }
 

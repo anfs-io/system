@@ -365,7 +365,7 @@ snap_project() {
 # Start the machines <spec>... again, each after what it depends on (up's order)
 snap_restart() {
   [[ $# -gt 0 ]] || return 0
-  if anfs_json_on; then cli_call up "$@" >&2; else cli_call up "$@"; fi
+  if anfs_json_on; then cli_run up "$@" >&2; else cli_run up "$@"; fi
 }
 
 # `pmm snapshot list <machine>`: SNAPSHOT BUILD (the build the snapshot is on; a tart one has none).
@@ -436,7 +436,7 @@ cmd_snapshot_create() {
   else snap_freeze "$name" "$snap"
   fi
   echo "Saved snapshot $snap of $name (pmm reset $name $snap)"
-  ! $was || cli_call up "$name"
+  ! $was || cli_run up "$name"
 }
 
 # `pmm snapshot create --all [name]`: every machine of the project. Running ones are all paused
@@ -579,7 +579,7 @@ cmd_reset() {
   mach_running "$name" && { was=true; mach_stop "$name"; }
   snap_reset "$name" "$id" "$snap"
   echo "Reset $name${snap:+ to $snap}"
-  ! $was || cli_call up "$name"
+  ! $was || cli_run up "$name"
 }
 
 # `pmm reset --all <snapshot>`: every machine of the project has it, or nothing is done. The

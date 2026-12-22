@@ -49,7 +49,7 @@ setup() {
   [ "$(canon app)" = a/app ]
   run canon local/app
   [ "$status" -ne 0 ]
-  run cli_call list   # as the command line runs it: its --table is cli_cmd's (lib/anfs/cli.sh)
+  run cli_run list   # as the command line runs it: its --table is cli_cmd's (lib/anfs/cli.sh)
   [ "$status" -eq 0 ]
   [[ "$output" == *"a/app"* && "$output" != *"local/app"* && "$output" != *shadowed* ]]
 }
@@ -209,7 +209,7 @@ TUNNEL_TOKEN=tok-123" ]
   compose_run() { :; }
   export_podman_socket() { :; }
   edges_unpublish() { :; }
-  run cli_call remove -y app
+  run cli_run remove -y app
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"state        $PCM_STATE_HOME/containers/app/state.env  (deleted"* ]] || { echo "$output"; return 1; }
   [ ! -e "$PCM_STATE_HOME/containers/app" ]

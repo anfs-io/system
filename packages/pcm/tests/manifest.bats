@@ -131,11 +131,11 @@ memory: 1024m'
 description: A web server
 memory: 256m'
   load_sources
-  run cli_call list
+  run cli_run list
   [ "$status" -eq 0 ]
   [[ "$output" == *"a/bare	-	-"* ]]
   [[ "$output" == *"a/web	-	0.1.2"* ]]
-  ANFS_TABLE=json run cli_call list
+  ANFS_TABLE=json run cli_run list
   [[ "$output" == *'"container":"a/web","status":null,"version":"0.1.2","from":"source/a","description":"A web server","upstream":null,"license":null,"url":null,"memory":"256m"'* ]]
   [[ "$output" == *'"container":"a/bare","status":null,"version":null'* ]]
 }
@@ -158,7 +158,7 @@ url: https://example.com'
   manifest web 'version: 0.1.2
 license: MIT'
   load_sources
-  ANFS_TABLE=json run cli_call list
+  ANFS_TABLE=json run cli_run list
   local row
   row=$(yq -p json -o json -I0 '.[] | select(.container == "a/web")' <<< "$output")
   ANFS_JSON=1 run cmd_show web

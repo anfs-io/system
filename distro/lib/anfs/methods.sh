@@ -17,8 +17,8 @@
 #                                     unknown (no such command) or plumbing (an undeclared cmd_),
 #                                     then the command's name (NUL after each)
 #
-# THE GRANT is the declaration's: cli_cmd --read is a read, anything else a write; --write-if
-# <option> makes a read a write when that option is given (logs --follow). cli_cmd --terminal is
+# THE GRANT is the declaration's: cli_cmd --grant read is a read, anything else a write; --grant-write-if
+# <option> makes a read a write when that option is given (logs --follow). cli_cmd --grant terminal is
 # terminal: it needs a person at a terminal, and the toolkit API never runs it (77). The toolkit
 # API's read grant runs only reads (anfs rpc). A tool's help (no command) is a read.
 #
@@ -288,7 +288,7 @@ _am_method() {
 }
 
 # <tool> __schema: the tool's methods, one JSON object on one line
-cli_schema() {
+cli_methods() {
   local i out="" n
   local -A summary=()
   [[ -n "$CLI_VERSION" ]] || cli_package_version 2>/dev/null || true
@@ -343,7 +343,7 @@ _am_values() {
 }
 
 # <tool> __argv <command words...>: the params on stdin as the command's argv (see the top)
-cli_schema_argv() {
+cli_method_argv() {
   local name="$*" json f p tag n kind d1 d2 v i first_dash=false found=false
   local -a opts=() pos=() pass=() vals=()
   local -A given=() at=()
