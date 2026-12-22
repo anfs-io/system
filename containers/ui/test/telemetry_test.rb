@@ -39,6 +39,9 @@ module TelemetryInstalled
       ui = Class.new(App) do
         opts[:store] = store_with
         opts[:render_errors] = true
+        opts[:organizations] = Anfs::Organizations.new(rpc: FakeTools.new(
+          { "anfs.organization.list" => [{ "organization" => "anfs", "ui" => true, "sources" => [] }] }
+        ))
         request_log(Anfs::Telemetry.request_logger(on_env, io: log))
       end
       boom = Class.new(ui) { route { |_r| raise ArgumentError, "boom" } }
@@ -126,6 +129,57 @@ class TelemetryTest < AppTest
     assert_in_delta 2.0, Anfs::Telemetry.export_timeout({ "OTEL_EXPORTER_OTLP_TIMEOUT" => "2" })
   ensure
     processor&.shutdown(timeout: 0)
+  end
+end
+
+# The request's span named by its route's pattern, and its http.route (anfs-d0ple)
+class TelemetryRouteTest < AppTest
+  include TelemetryInstalled
+
+  def span_for(path)
+    get path
+    spans.reverse.find { it.attributes["url.path"] == path }
+  end
+
+  test "names the span by the route's pattern: literals as they are, a named matcher by its name" do
+    { "/admin/telemetry" => "/admin/telemetry",
+      "/admin/events/01a17ef9-2490-7d18-adf2-7beeedff1261" => "/admin/events/:event_id",
+      "/admin/packages" => "/admin/packages",
+      "/commands/abc123" => "/commands/:id" }.each do |path, route|
+      span = span_for(path)
+      assert_equal "GET #{route}", span.name, path
+      assert_equal route, span.attributes["http.route"], path
+    end
+  end
+
+  test "names an organisation, its resources by their names, a space under it as :space" do
+    assert_equal "GET /:org", span_for("/anfs").name
+    assert_equal "GET /:org/events", span_for("/anfs/events").name
+    assert_equal "GET /:org/:space", span_for("/anfs/no-such-space").name
+  end
+
+  test "keeps a path no route took bounded: an unknown first segment is :id, a public file GET" do
+    assert_equal "GET /:id", span_for("/no-such-page").name
+    span = span_for("/app.js")
+    assert_equal "GET", span.name
+    assert_nil span.attributes["http.route"]
+  end
+end
+
+class TelemetryRouteUnitTest < UiTest
+  Request = Struct.new(:request_method)
+  Scope = Struct.new(:request) { include Anfs::Telemetry::Route }
+
+  test "an array of literals is the one that matched; of anything else, :id; a terminal adds nothing" do
+    scope = Scope.new(Request.new("POST"))
+    scope.route_matched(["jobs", %w[install remove]], ["remove"])
+    scope.route_matched([String, Object.new], ["x"])
+    scope.route_matched(nil, nil)
+    scope.route_matched([[String, true]], ["y"])
+
+    assert_equal "/jobs/remove/:id/:id", scope.route
+    scope.route_segment(":space")
+    assert_equal "/jobs/remove/:id/:space", scope.route
   end
 end
 

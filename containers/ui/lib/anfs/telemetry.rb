@@ -123,6 +123,57 @@ module Anfs
       span.status = OpenTelemetry::Trace::Status.error(error.class.name)
     end
 
+    # The request's route (anfs-d0ple): the pattern of what Roda matched, segment by segment, which
+    # names the request's span (GET /:org/items/:item_id) and is its http.route, so Tempo's traces
+    # and the collector's span metrics tell pages apart, by a bounded set of names. Roda's
+    # match_hook_args calls route_matched on each match (app.rb): a literal stays, a named matcher
+    # (symbol_matchers) is :<its name>, a class or a regexp :id, an array of literals the one that
+    # matched. A String segment the route alone can name (an organisation, a space, a resource's
+    # name) it names with route_segment. With telemetry off (or the request untraced) only the
+    # array is kept. A path no route matched (a public file, a 404 at /) keeps the span's GET.
+    module Route
+      PARAM = ":id"
+
+      def route_matched(matchers, captures)
+        return unless matchers
+
+        (@route_segments ||= []).concat(matchers.filter_map { route_part(it, captures) })
+        name_span
+      end
+
+      # The last segment matched is text (":org", ":space", or a resource's own name)
+      def route_segment(text)
+        return if (segments = @route_segments.to_a).empty?
+
+        segments[-1] = text
+        name_span
+      end
+
+      def route = "/#{@route_segments.to_a.join("/")}"
+
+      private
+
+      # A matcher's segment, or nil for one that matches none (a terminal, true)
+      def route_part(matcher, captures)
+        case matcher
+        when String then matcher
+        when Symbol then ":#{matcher}"
+        when Class, Regexp then PARAM
+        when Array then (matcher.all?(String) && captures.find { matcher.include?(it) }) || PARAM
+        end
+      end
+
+      def name_span
+        return unless defined?(OpenTelemetry::Instrumentation::Rack)
+
+        span = OpenTelemetry::Instrumentation::Rack.current_span
+        return unless span.recording?
+
+        span.name = "#{request.request_method} #{route}"
+        span.set_attribute("http.route", route)
+      end
+    end
+
     # OpenTelemetry's error handler: one warning a minute at most, saying how many it held back.
     # The SDK's own logs every failed batch (each schedule delay while the collector is down).
     class Errors

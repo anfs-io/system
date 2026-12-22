@@ -82,6 +82,7 @@ module OrganizationRoutes
   def org_route(route, org)
     @organization = org
     @space = org.name
+    route_segment(":org")
     remember(org)
     space_is(route, org.name) { org_layout(org.name, "org", org_home(org)) }
     space_route(route, org, org.name)
@@ -101,6 +102,7 @@ module OrganizationRoutes
   def space_route(route, org, id)
     route.post(SPACE_VERBS) { |verb| act(Anfs::KINDS.fetch("spaces"), verb, id) }
     route.on(String) do |segment|
+      route_segment(resource?(segment) ? segment : ":space")
       next space_resource(route, org, id, segment) if resource?(segment)
 
       sub = "#{id}/#{segment}"

@@ -108,6 +108,11 @@ class App < Roda
   plugin :symbol_matchers
   plugin :path
   plugin :typecast_params
+  # Each match names the request's span by its route's pattern (Anfs::Telemetry::Route, anfs-d0ple)
+  plugin :match_hook_args
+  include Anfs::Telemetry::Route
+
+  add_match_hook { |matchers, captures| route_matched(matchers, captures) }
   # A write a plugin's route maps onto a job carries a CSRF token (Turbo sends the page's
   # <meta name="csrf-token"> as X-CSRF-Token). One token per session, not per path and method: a
   # list's menus write to whichever item is selected. The session's secret is this process's: a
@@ -300,6 +305,7 @@ class App < Roda
       end
       # A plugin's pages over every organisation's (Items, Documents: /admin/items), else a kind's
       r.on String do |key|
+        route_segment(key) if plugins.at(key) || Anfs::KINDS[key]
         next plugin_route(r, *plugins.at(key)) if plugins.at(key)
         next unless (kind = Anfs::KINDS[key])
 
