@@ -3912,8 +3912,9 @@ command needs it), from the run records, so anfsd need not be up; a run is its i
 | `agm rules` (`--space=`) | `RULE STATUS SPACE ON AS HARNESS`, through `anfsd rules --json` |
 | `agm match [--event FILE\|-] [--type T --subject S --data K=V... --space SPACE] [space.yml...]` | the dry check: what each rule would do with that event (no match and why; submit: the job, cwd, environment, the harness's command line; reject and why; `disabled`: what it would do), through `anfsd match`. Starts and writes nothing |
 
-- Under the toolkit API, `run ls`, `run show`, `rules`, `match`, `unhandled` and `run logs` without
-  `-f` are reads (`agm.run.list`...); `run stop`, `redispatch`, `pause` and `resume` writes.
+- Under the toolkit API, `run ls`, `run show`, `rules`, `match` and `run logs` without `-f` are
+  reads (`agm.run.list`...); `unhandled` (a write, as before), `run stop`,
+  `redispatch`, `pause` and `resume` writes.
 - `agm pause [--reason T]`, `agm resume` and `agm paused` are the pause flag's (below).
 - Tests: anfs-io/runtime's Go tests run fake harnesses, a fake `anfs` and `ppm`
   (`internal/testfake`) against an embedded nats-server, and land in temp git repositories;
