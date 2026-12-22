@@ -44,7 +44,7 @@
 #                                               the source and its skill's directory), _REPO (npx),
 #                                               _SHADOWED (lower sources with that skill); 1 with
 #                                               ANFS_SKILL_ERR when it names nothing
-#   anfs_skill_source_skills [alias...]         every source's skill, "<alias>|<name>|<dir>" in
+#   anfs_skill_source_skills [org...]           every source's skill, "<org>|<name>|<dir>" in
 #                                               priority order (a name a higher source has too is
 #                                               listed again: shadowed)
 #   anfs_skill_folders    <user|project>        the skills folders the installed harnesses declare
@@ -97,11 +97,20 @@ anfs_skill_require() {
   return 1
 }
 
+# The package.yml of ppm package <org>/<pkg>, into REPLY: in whichever of the organisation's
+# sources holds it (resolve.sh, in a subshell: the caller's anfs_sources stays); empty for none
+_anfs_skill_package_meta() {
+  # (the caller's kind settings, wsm's space.yml and nesting, are not packages')
+  REPLY=$(ANFS_RESOLVE_MARKER="" ANFS_NAME_NEST=false; anfs_sources packages && anfs_dir "$1" 2>/dev/null) || REPLY=""
+  [[ -z "$REPLY" ]] || REPLY="$REPLY/package.yml"
+}
+
 # Skills-CLI agent ids a ppm package declares under meta.agent (one or a list), one per line;
 # nothing when the package or its package.yml is gone
 anfs_skill_package_agents() {
-  local meta="$ANFS_SOURCES_HOME/${1%%/*}/packages/${1#*/}/package.yml"
-  [[ -f "$meta" ]] || return 0
+  local meta
+  _anfs_skill_package_meta "$1"; meta="$REPLY"
+  [[ -n "$meta" && -f "$meta" ]] || return 0
   yq -r '[.meta.agent] | flatten | .[] | select(. != null)' "$meta" 2>/dev/null || true
 }
 
@@ -345,13 +354,15 @@ anfs_skill_source_skills() { anfs_res_list skills "$@"; }
 
 # A package's meta.skills.<scope> (one path or a list), one per line
 _anfs_skill_package_folders() {
-  local meta="$ANFS_SOURCES_HOME/${1%%/*}/packages/${1#*/}/package.yml"
-  [[ -f "$meta" ]] || return 0
+  local meta
+  _anfs_skill_package_meta "$1"; meta="$REPLY"
+  [[ -n "$meta" && -f "$meta" ]] || return 0
   ANFS_SKILL_SCOPE="$2" yq -r '[.meta.skills[strenv(ANFS_SKILL_SCOPE)]] | flatten | .[] | select(. != null)' "$meta" 2>/dev/null || true
 }
 
 anfs_skill_folders() {
   local dir="${PPM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/ppm}/installed" tracker repo pkg
+  gitsrc_collect
   for tracker in "$dir"/*/*.yml; do
     [[ -f "$tracker" ]] || continue
     repo="${tracker%/*}" repo="${repo##*/}" pkg="${tracker##*/}" pkg="${pkg%.yml}"
@@ -360,10 +371,14 @@ anfs_skill_folders() {
 }
 
 anfs_skill_agent_folders() {
-  local f
-  for f in "$ANFS_SOURCES_HOME"/*/packages/*/package.yml; do
-    [[ -f "$f" ]] || continue
-    ANFS_SKILL_ID="$1" ANFS_SKILL_SCOPE="$2" yq -r 'select([.meta.agent] | flatten | any_c(. == strenv(ANFS_SKILL_ID))) | [.meta.skills[strenv(ANFS_SKILL_SCOPE)]] | flatten | .[] | select(. != null)' "$f" 2>/dev/null || true
+  local f i
+  gitsrc_collect
+  for i in "${!GITSRC_NAMES[@]}"; do
+    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+    for f in "$REPLY"/packages/*/package.yml; do
+      [[ -f "$f" ]] || continue
+      ANFS_SKILL_ID="$1" ANFS_SKILL_SCOPE="$2" yq -r 'select([.meta.agent] | flatten | any_c(. == strenv(ANFS_SKILL_ID))) | [.meta.skills[strenv(ANFS_SKILL_SCOPE)]] | flatten | .[] | select(. != null)' "$f" 2>/dev/null || true
+    done
   done | awk 'NF && !seen[$0]++'
 }
 

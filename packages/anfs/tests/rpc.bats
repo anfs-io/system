@@ -27,7 +27,7 @@ setup() {
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_JSON ANFS_STATE_HOME
   unset ANFS_RPC ANFS_RPC_TIMEOUT SUDO_ASKPASS
   export ANFS_LOG=off GIT_CONFIG_NOSYSTEM=1
-  printf '# Your anfs sources\nsources:\n' > "$HOME/.config/anfs/sources.yml"
+  printf 'organizations: {}\n' > "$HOME/.config/anfs/organizations.yml"
   ARGS="$BATS_TEST_TMPDIR/args"
 
   # ppm, as the real tools are built: every command the tests need
@@ -68,7 +68,7 @@ cmd_noisy() { echo one; echo two >&2; echo three; }
 cmd_act() { anfs_note "starting"; for w; do anfs_item "\$w" installed; done; anfs_summary "Installed \$# things"; anfs_next "ppm show \$1"; echo "text on stderr" >&2; }
 cmd_quiet() { :; }
 cmd_implode() { echo imploded > "$ARGS"; }
-cmd_validate() { anfs_info "No services to validate"; anfs_next "anfs src list"; }
+cmd_validate() { anfs_info "No services to validate"; anfs_next "anfs source list"; }
 cli_dispatch "\$@"
 SH
   chmod +x "$BIN/ppm"
@@ -123,8 +123,8 @@ EOF
   run rpc <<<"$(req anfs.version)"
   [[ "$output" =~ ^\{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\{\"version\":\"([0-9a-z.-]+)\",\"anfs\":\"([0-9a-z.-]+)\",\"release\":null,\"tools\":\{\"ppm\":\"0.2.5\"\}\}\}$ ]]
   [ "${BASH_REMATCH[1]}" = "${BASH_REMATCH[2]}" ]
-  mkdir -p "$HOME/.local/share/anfs/sources/core/releases/anfs"
-  printf '# the release\nversion: 0.51.0-dev.3\n' > "$HOME/.local/share/anfs/sources/core/releases/anfs/release.yml"
+  mkdir -p "$HOME/.local/share/anfs/sources/anfs/kernel/releases/anfs"
+  printf '# the release\nversion: 0.51.0-dev.3\n' > "$HOME/.local/share/anfs/sources/anfs/kernel/releases/anfs/release.yml"
   printf '#!/bin/sh\necho v0.50.0\n' > "$BIN/anfsd"; chmod +x "$BIN/anfsd"
   run rpc <<<"$(req anfs.version)"
   [[ "$output" =~ \"release\":\"0.51.0-dev.3\",\"tools\":\{\"ppm\":\"0.2.5\",\"anfsd\":\"v0.50.0\"\}\}\}$ ]]
@@ -460,7 +460,7 @@ SH
 
 @test "a read whose --json is JSON Lines (it says what it did): the result is the array of them" {
   run rpc <<<"$(req ppm.validate)"
-  [ "$output" = "$(ok '[{"info":"No services to validate"},{"next":"anfs src list"}]')" ]
+  [ "$output" = "$(ok '[{"info":"No services to validate"},{"next":"anfs source list"}]')" ]
 }
 
 @test "a 77 names the request's command, without the --json the API added" {
@@ -693,21 +693,24 @@ SH
 
 @test "rpc.discover: each method's tool, package and source (ppm's tracker), each tool's summary, an action's Messages" {
   mapped_tool
-  mkdir -p "$HOME/.local/state/ppm/installed/core"
-  printf 'version: 0.3.0\nfiles:\n  - ".config/pcm/pcm.env"\n  - ".local/bin/pcm"\n' > "$HOME/.local/state/ppm/installed/core/pcm.yml"
-  printf 'version: 0.2.0\nfiles:\n  - ".local/bin/anfs"\n  - ".local/lib/anfs/"\n' > "$HOME/.local/state/ppm/installed/core/anfs.yml"
+  # the organisation anfs, its source anfs/kernel holding both packages
+  mkdir -p "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources/anfs/kernel/packages/pcm" "$HOME/.local/share/anfs/sources/anfs/kernel/packages/anfs"
+  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    sources:\n      kernel: {origin: system}\n' > "$HOME/.config/anfs/organizations.yml"
+  mkdir -p "$HOME/.local/state/ppm/installed/anfs"
+  printf 'version: 0.3.0\nfiles:\n  - ".config/pcm/pcm.env"\n  - ".local/bin/pcm"\n' > "$HOME/.local/state/ppm/installed/anfs/pcm.yml"
+  printf 'version: 0.2.0\nfiles:\n  - ".local/bin/anfs"\n  - ".local/lib/anfs/"\n' > "$HOME/.local/state/ppm/installed/anfs/anfs.yml"
   run rpc <<<"$(req rpc.discover)"
   [ "$status" -eq 0 ]
   json=$output
   q() { printf '%s' "$json" | yq -p json -o json -I0 "$1"; }
   m() { q ".result.methods[] | select(.name == \"$1\") | [.[\"x-anfs-tool\"], .[\"x-anfs-package\"], .[\"x-anfs-source\"]]"; }
-  [ "$(m pcm.down)" = '["pcm","core/pcm","core"]' ]
-  [ "$(m rpc.discover)" = '["anfs","core/anfs","core"]' ]
-  [ "$(m anfs.src.list)" = '["anfs","core/anfs","core"]' ]
+  [ "$(m pcm.down)" = '["pcm","anfs/pcm","anfs/kernel"]' ]
+  [ "$(m rpc.discover)" = '["anfs","anfs/anfs","anfs/kernel"]' ]
+  [ "$(m anfs.source.list)" = '["anfs","anfs/anfs","anfs/kernel"]' ]
   # a tool no package installed: no package, no source
   [ "$(m ppm.list)" = '["ppm",null,null]' ]
-  [ "$(q '.result["x-anfs-tools"].pcm')" = '{"summary":"containers: the services","description":"What more there is.","version":"0.3.0","package":"core/pcm","source":"core"}' ]
-  [ "$(q '.result["x-anfs-tools"].anfs | [.package, (.summary | tag)]')" = '["core/anfs","!!str"]' ]
+  [ "$(q '.result["x-anfs-tools"].pcm')" = '{"summary":"containers: the services","description":"What more there is.","version":"0.3.0","package":"anfs/pcm","source":"anfs/kernel"}' ]
+  [ "$(q '.result["x-anfs-tools"].anfs | [.package, (.summary | tag)]')" = '["anfs/anfs","!!str"]' ]
   [ "$(q '.result.components.schemas.Messages.anyOf[0].items')" = '{"$ref":"#/components/schemas/Message"}' ]
   [ "$(q '.result.components.schemas.Message.properties | keys | length')" = 11 ]
   # every result has a schema, but the stub ppm's undeclared reads
@@ -750,5 +753,5 @@ SH
   # what is refused is left out: anfs rpc, implode, anfs's names for the tools
   [ "$(q '[.result.methods[] | select(.name == "anfs.rpc" or .name == "anfs.implode" or .name == "anfs.package" or .name == "anfs.space")] | length')" = 0 ]
   [ "$(q '.result.components.errors.NeedsTerminal.code')" = 77 ]
-  [ "$(q '[.result.methods[] | select(.name == "anfs.src.list")] | length')" = 1 ]
+  [ "$(q '[.result.methods[] | select(.name == "anfs.source.list")] | length')" = 1 ]
 }

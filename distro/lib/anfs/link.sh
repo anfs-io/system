@@ -46,7 +46,7 @@
 #   anfs_unlink_tree <from> <to>                            the same for every file under <from>
 #   anfs_link_one    <from-file> <to-path>                  one relative link, parents made; 1 when
 #                                                           anything is at <to-path>
-#   anfs_link_owner  <path>                                 the sources-relative target of a link into
+#   anfs_link_owner  <path>                                 "<org>/<path in the source>" for a link into
 #                                                           $ANFS_SOURCES_HOME, else 1
 #   anfs_relpath     <from-dir> <to>                        <to> relative to <from-dir> (both canonical)
 #   anfs_link_text   <link-dir> <target>                    the text of a link in <link-dir> to <target>
@@ -177,33 +177,46 @@ _anfs_link_text() {
 }
 
 # The canonical $ANFS_SOURCES_HOME, and the real directory of each source that is a link there (a
-# local-path source), as "<alias><TAB><dir>" lines. Sets _ANFS_SRC and _ANFS_SRC_LINKS.
+# local-path source, at <org>/<dir>; or one in an organisation's directory that is a link), as
+# "<org><TAB><dir>" lines. Sets _ANFS_SRC and _ANFS_SRC_LINKS.
 _anfs_link_sources() {
-  local e d
+  local e d o
   _ANFS_SRC="" _ANFS_SRC_LINKS=""
   [ -n "${ANFS_SOURCES_HOME:-}" ] && [ -d "$ANFS_SOURCES_HOME" ] || return 0
   _anfs_link_canon "$ANFS_SOURCES_HOME"
   _ANFS_SRC="$_ANFS_P"
-  for e in "$ANFS_SOURCES_HOME"/*; do
-    [ -L "$e" ] || continue
+  for e in "$ANFS_SOURCES_HOME"/*/*; do
+    o="${e%/*}"
+    [ -L "$e" ] || [ -L "$o" ] || continue
+    [ -d "$e" ] || continue
     d=$(cd -P -- "$e" 2>/dev/null && pwd -P) || continue
-    _ANFS_SRC_LINKS="$_ANFS_SRC_LINKS${e##*/}	$d
+    _ANFS_SRC_LINKS="$_ANFS_SRC_LINKS${o##*/}	$d
 "
   done
 }
 
-# The sources-relative path of canonical <target>, from _anfs_link_sources. Sets _ANFS_P.
+# The organisation-relative path of canonical <target>: "<org>/<path in its source>" (the source's
+# own directory, sources/<org>/<dir>, left out: a resource's origin is its organisation), from
+# _anfs_link_sources. Sets _ANFS_P.
 _anfs_link_owned() {
-  local t="$1" alias d
+  local t="$1" org d rest
   _ANFS_P=""
   [ -n "$_ANFS_SRC" ] || return 1
   case "$t" in
-    "$_ANFS_SRC"/*) _ANFS_P="${t#"$_ANFS_SRC"/}"; return 0 ;;
+    "$_ANFS_SRC"/*)
+      rest="${t#"$_ANFS_SRC"/}"
+      org="${rest%%/*}"
+      case "$rest" in
+        */*/*) rest="${rest#*/}"; _ANFS_P="$org/${rest#*/}" ;;
+        *) _ANFS_P="$org" ;;
+      esac
+      return 0
+      ;;
   esac
-  while IFS='	' read -r alias d; do
+  while IFS='	' read -r org d; do
     [ -n "$d" ] || continue
     case "$t" in
-      "$d"/*) _ANFS_P="$alias/${t#"$d"/}"; return 0 ;;
+      "$d"/*) _ANFS_P="$org/${t#"$d"/}"; return 0 ;;
     esac
   done <<EOF
 $_ANFS_SRC_LINKS
@@ -211,9 +224,9 @@ EOF
   return 1
 }
 
-# Print "<source>/<path in it>" when <path> is a link into $ANFS_SOURCES_HOME (live or dangling;
-# a local-path source is named by its alias), else return 1. Who owns a file: a link into
-# <source>/packages/<p>/ is ppm's, into <source>/spaces/ wsm's.
+# Print "<org>/<path in its source>" when <path> is a link into $ANFS_SOURCES_HOME (live or
+# dangling; a local-path source linked there too), else return 1. Who owns a file: a link into
+# <org>/packages/<p>/ is ppm's (package <org>/<p>), into <org>/spaces/ wsm's.
 anfs_link_owner() {
   [ -L "$1" ] || return 1
   _anfs_link_resolve "$1" || return 1

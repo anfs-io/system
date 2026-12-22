@@ -6,6 +6,7 @@
 # Run: timeout 300 bats packages/anfs/tests/anfs-work.bats </dev/null
 
 load not
+load orgs
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -26,42 +27,57 @@ setup() {
   SOURCES="$HOME/.local/share/anfs/sources"
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/anfs" "$SOURCES" "$T/bare" "$T/seed"
   export ANFS_LIB="$(cd "$CORE/distro/lib/anfs" && pwd)"
-  printf 'sources:\n' > "$HOME/.config/anfs/sources.yml"
+  export ANFS_GITHUB="file://$T/bare"
   WORK="$CORE/packages/anfs/home/.local/bin/anfs-work"
-  CORE_SRC=$(mksource core)
-  STACK_SRC=$(mksource stack)
+  # anfs-io's organisation as the tool's own list has it, on this machine's list
+  org anfs origin=anfs-io
+  CORE_SRC=$(mksource anfs/kernel system)
+  STACK_SRC=$(mksource anfs/extensions stack)
 }
 
 work() { "$WORK" "$@"; }
 
-# A bare repo <name> with one commit on main, cloneable over file://. Prints its URL.
+# A bare repo <owner>/<repo> with one commit on main, where ANFS_GITHUB reaches it (no .git, as
+# an origin names it). Prints its URL.
 mkbare() {
   local name="$1" seed="$T/seed/$1"
   git init -q -b main "$seed"
   echo "$name" > "$seed/README"
   git -C "$seed" add -A
   git -C "$seed" commit -q -m "init $name"
-  git clone -q --bare "$seed" "$T/bare/$name.git"
-  printf 'file://%s\n' "$T/bare/$name.git"
+  mkdir -p "$T/bare/${name%/*}"
+  git clone -q --bare "$seed" "$T/bare/$name"
+  printf 'file://%s\n' "$T/bare/$name"
 }
 
-# A source <alias>: a bare repo, cloned into the sources dir and listed in sources.yml, as `anfs src
-# add` leaves one. Prints the clone's path.
+# mksource <org>/<label> [<repo>] (<org> alone: <org>/anfs): a source cloned at sources/<org>/<label> as `anfs source
+# update` leaves one, from <owner>/<repo> (owner: the organisation's origin, else its name; repo:
+# .anfs for the default source anfs, else the label). An organisation not on the list yet is put
+# there. Prints the clone's path.
 mksource() {
-  local alias="$1" url
-  url=$(mkbare "$alias")
-  git clone -q "$url" "$SOURCES/$alias"
-  printf '  %s: {url: %s}\n' "$alias" "$url" >> "$HOME/.config/anfs/sources.yml"
-  printf '%s\n' "$SOURCES/$alias"
+  local id="$1" repo="${2:-}" owner o l
+  [[ "$id" == */* ]] || id="$id/anfs"
+  o="${id%%/*}" l="${id#*/}"
+  [[ -n "$(O="$o" yq -r '.organizations[strenv(O)] // ""' "$HOME/.config/anfs/organizations.yml" 2>/dev/null)" ]] || org "$o"
+  owner=$(O="$o" yq -r '.organizations[strenv(O)].origin // strenv(O)' "$HOME/.config/anfs/organizations.yml")
+  if [[ "$l" == anfs ]]; then [[ -n "$repo" ]] || repo=.anfs
+  else src "$id" ${repo:+origin=$repo}; [[ -n "$repo" ]] || repo="$l"
+  fi
+  mkbare "$owner/$repo" >/dev/null
+  mkdir -p "$SOURCES/$o"
+  git clone -q "file://$T/bare/$owner/$repo" "$SOURCES/$id"
+  printf '%s\n' "$SOURCES/$id"
 }
 
-# A source that is a local path: linked, not cloned
+# mklocal <org>: an organisation whose default source is a local path: linked, not cloned
 mklocal() {
-  local alias="$1" dir="$T/local/$1"
+  local dir="$T/local/$1"
   mkdir -p "$dir"
   git init -q -b main "$dir"
-  ln -s "$dir" "$SOURCES/$alias"
-  printf '  %s: {url: %s}\n' "$alias" "$dir" >> "$HOME/.config/anfs/sources.yml"
+  mkdir -p "$SOURCES/$1"
+  ln -s "$dir" "$SOURCES/$1/anfs"
+  org "$1"
+  src "$1/anfs" origin="$dir"
 }
 
 # commit <dir> [file]: one more commit in a worktree or clone
@@ -79,7 +95,7 @@ job_key() { yq -r ".$2" "$ANFS_WORK_HOME/$1/.job.yml"; }
 docs_space() {
   local dev url
   dev=$(mksource anfs-dev)
-  url=$(mkbare docs)
+  url=$(mkbare spaces/docs)
   mkdir -p "$dev/spaces"
   printf 'repositories:\n  - url: %s\n' "$url" > "$dev/spaces/space.yml"
   git -C "$dev" add -A && git -C "$dev" commit -q -m spaces
@@ -90,44 +106,44 @@ docs_space() {
 }
 
 @test "new with two repos: two worktrees on branch <job>, .job.yml, number 1; the next gets 2" {
-  run work new one core stack
+  run work new one kernel extensions
   [ "$status" -eq 0 ]
   [[ "$output" == *"Job one (number 1)"* ]]
-  for r in core stack; do
+  for r in kernel extensions; do
     [ "$(git -C "$ANFS_WORK_HOME/one/$r" symbolic-ref --short HEAD)" = one ]
-    [ "$(git -C "$ANFS_WORK_HOME/one/$r" rev-parse --git-common-dir)" = "$SOURCES/$r/.git" ]
+    [ "$(git -C "$ANFS_WORK_HOME/one/$r" rev-parse --git-common-dir)" = "$SOURCES/anfs/$r/.git" ]
   done
   [ "$(job_key one number)" = 1 ]
   [ "$(job_key one branch)" = one ]
-  [ "$(yq -r '[.repos[].name] | join(" ")' "$ANFS_WORK_HOME/one/.job.yml")" = "core stack" ]
+  [ "$(yq -r '[.repos[].name] | join(" ")' "$ANFS_WORK_HOME/one/.job.yml")" = "kernel extensions" ]
   # the live clones stay on main
   [ "$(git -C "$CORE_SRC" symbolic-ref --short HEAD)" = main ]
   run work new two
   [ "$status" -eq 0 ]
   [ "$(job_key two number)" = 2 ]
-  [ "$(yq -r '[.repos[].name] | join(" ")' "$ANFS_WORK_HOME/two/.job.yml")" = core ]
+  [ "$(yq -r '[.repos[].name] | join(" ")' "$ANFS_WORK_HOME/two/.job.yml")" = kernel ]
 }
 
 @test "after removing the first job, a third gets its number" {
-  work new one core >/dev/null
-  work new two core >/dev/null
+  work new one kernel >/dev/null
+  work new two kernel >/dev/null
   work remove one >/dev/null
-  work new three core >/dev/null
+  work new three kernel >/dev/null
   [ "$(job_key three number)" = 1 ]
 }
 
 @test "new: --from cuts the branch from REF; a job that exists is 73" {
   commit "$CORE_SRC"
-  run work new old core --from main~1
+  run work new old kernel --from main~1
   [ "$status" -eq 0 ]
-  [ "$(git -C "$ANFS_WORK_HOME/old/core" rev-parse HEAD)" = "$(git -C "$CORE_SRC" rev-parse main~1)" ]
-  run work new old core
+  [ "$(git -C "$ANFS_WORK_HOME/old/kernel" rev-parse HEAD)" = "$(git -C "$CORE_SRC" rev-parse main~1)" ]
+  run work new old kernel
   [ "$status" -eq 73 ]
 }
 
 @test "a repository of a space is found through space.yml and gets a worktree" {
   docs_space
-  run work new d core docs
+  run work new d kernel docs
   [ "$status" -eq 0 ]
   [ "$(git -C "$ANFS_WORK_HOME/d/docs" symbolic-ref --short HEAD)" = d ]
   [ "$(git -C "$ANFS_WORK_HOME/d/docs" rev-parse --git-common-dir)" = "$T/spaces/anfs-dev/docs/.git" ]
@@ -136,30 +152,30 @@ docs_space() {
 @test "a repository of a nested space is found through wsm repo list's dir" {
   local dev url
   dev=$(mksource lgat)
-  url=$(mkbare web)
+  url=$(mkbare spaces/web)
   mkdir -p "$dev/spaces/tech/site"
   printf 'repositories:\n  - url: %s\n    path: repos/web\n' "$url" > "$dev/spaces/tech/site/space.yml"
   git -C "$dev" add -A && git -C "$dev" commit -q -m spaces
   ln -s "$CORE/packages/wsm/home/.local/bin/wsm" "$HOME/.local/bin/wsm"
   export WSM_SPACES_HOME="$T/spaces"
-  run work new w core web
+  run work new w kernel web
   [ "$status" -eq 1 ]
   "$HOME/.local/bin/wsm" install lgat/tech/site >/dev/null
-  run work new w core web
+  run work new w kernel web
   [ "$status" -eq 0 ]
   [ "$(git -C "$ANFS_WORK_HOME/w/web" rev-parse --git-common-dir)" = "$T/spaces/lgat/tech/site/repos/web/.git" ]
 }
 
 @test "add: another repo joins a job on its branch; one already in it is left alone" {
-  work new one core >/dev/null
-  run work add one stack
+  work new one kernel >/dev/null
+  run work add one extensions
   [ "$status" -eq 0 ]
-  [ "$(git -C "$ANFS_WORK_HOME/one/stack" symbolic-ref --short HEAD)" = one ]
-  [ "$(yq -r '[.repos[].name] | join(" ")' "$ANFS_WORK_HOME/one/.job.yml")" = "core stack" ]
-  run work add one core
+  [ "$(git -C "$ANFS_WORK_HOME/one/extensions" symbolic-ref --short HEAD)" = one ]
+  [ "$(yq -r '[.repos[].name] | join(" ")' "$ANFS_WORK_HOME/one/.job.yml")" = "kernel extensions" ]
+  run work add one kernel
   [ "$status" -eq 0 ]
-  [[ "$output" == *"core is in job one already"* ]]
-  run work add nope core
+  [[ "$output" == *"kernel is in job one already"* ]]
+  run work add nope kernel
   [ "$status" -eq 1 ]
 }
 
@@ -172,18 +188,18 @@ docs_space() {
   run work new u nosuch
   [ "$status" -eq 1 ]
   [ ! -e "$ANFS_WORK_HOME/u" ]
-  run work new "a/b" core
+  run work new "a/b" kernel
   [ "$status" -eq 64 ]
-  run work new "bad..name" core
+  run work new "bad..name" kernel
   [ "$status" -eq 64 ]
-  run work new "-x" core
+  run work new "-x" kernel
   [ "$status" -eq 64 ]
 }
 
 @test "a failure part way leaves nothing behind" {
-  # stack's clone has the branch checked out already: its worktree cannot be made
+  # anfs/extensions's clone has the branch checked out already: its worktree cannot be made
   git -C "$STACK_SRC" checkout -q -b half
-  run work new half core stack
+  run work new half kernel extensions
   [ "$status" -eq 1 ]
   [ ! -e "$ANFS_WORK_HOME/half" ]
   run git -C "$CORE_SRC" worktree list
@@ -192,8 +208,8 @@ docs_space() {
 }
 
 @test "env: the isolation variables; two jobs' values differ" {
-  work new one core >/dev/null
-  work new two core >/dev/null
+  work new one kernel >/dev/null
+  work new two kernel >/dev/null
   run work env one
   [ "$status" -eq 0 ]
   # the switch first: a job's tests never run through it
@@ -215,22 +231,22 @@ docs_space() {
 }
 
 @test "run: the command runs in the job's directory with the variables; its status is run's" {
-  work new one core >/dev/null
+  work new one kernel >/dev/null
   run work run one -- bash -c 'echo "$PWD $ANFS_WORK_JOB $PMM_SSH_PORT_BASE $TMPDIR"; [ -d "$TMPDIR" ]; exit 7'
   [ "$status" -eq 7 ]
   [ "$output" = "$ANFS_WORK_HOME/one one 2322 $ANFS_WORK_TMP/anfs-work-$(id -u)-1" ]
   run work run one
   [ "$status" -eq 64 ]
   # with a repo: in its worktree
-  run work run one core -- pwd
+  run work run one kernel -- pwd
   [ "$status" -eq 0 ]
-  [ "$output" = "$ANFS_WORK_HOME/one/core" ]
+  [ "$output" = "$ANFS_WORK_HOME/one/kernel" ]
   run work run one docs -- pwd
   [ "$status" -eq 1 ]
 }
 
 @test "run: ANFS_WORK exported in the shell does not reach the command" {
-  work new one core >/dev/null
+  work new one kernel >/dev/null
   ANFS_WORK=one ANFS_WORK_SAID=one run work run one -- bash -c 'echo "${ANFS_WORK-unset} ${ANFS_WORK_SAID-unset} $ANFS_WORK_JOB"'
   [ "$status" -eq 0 ]
   [ "$output" = "unset unset one" ]
@@ -240,7 +256,7 @@ docs_space() {
 }
 
 @test "run and env: a dispatched run's ANFS_EVENTS_SPOOL does not reach the command" {
-  work new one core >/dev/null
+  work new one kernel >/dev/null
   ANFS_EVENTS_SPOOL="$BATS_TEST_TMPDIR/spool" run work run one -- bash -c 'echo "${ANFS_EVENTS_SPOOL-unset}"'
   [ "$status" -eq 0 ]
   [ "$output" = unset ]
@@ -249,23 +265,23 @@ docs_space() {
 }
 
 @test "path and show" {
-  work new one core stack >/dev/null
+  work new one kernel extensions >/dev/null
   run work path one
   [ "$output" = "$ANFS_WORK_HOME/one" ]
-  run work path one stack
-  [ "$output" = "$ANFS_WORK_HOME/one/stack" ]
+  run work path one extensions
+  [ "$output" = "$ANFS_WORK_HOME/one/extensions" ]
   run work path one docs
   [ "$status" -eq 1 ]
-  commit "$ANFS_WORK_HOME/one/core"
+  commit "$ANFS_WORK_HOME/one/kernel"
   run work show one
   [ "$status" -eq 0 ]
   [[ "$output" == *"Name: one"*"Number: 1"* ]] || { echo "$output"; return 1; }
-  [[ "$output" == *"core"*"branch one, 1 ahead of main"* ]]
+  [[ "$output" == *"kernel"*"branch one, 1 ahead of main"* ]]
   [[ "$output" == *"PMM_SSH_PORT_BASE=2322"* ]]
   [ "${lines[-1]}" = "run its tools on live data: ANFS_WORK=one <tool> ..." ]
   run work show one --json
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -r '[.job, .number, (.repos[] | select(.name == "core") | .branch + " " + .ahead)] | join("|")' <<< "$output")" = "one|1|one 1" ] || { echo "$output"; return 1; }
+  [ "$(yq -p json -r '[.job, .number, (.repos[] | select(.name == "kernel") | .branch + " " + .ahead)] | join("|")' <<< "$output")" = "one|1|one 1" ] || { echo "$output"; return 1; }
   [ "$(yq -p json -r '.env[] | select(. == "PMM_SSH_PORT_BASE=*")' <<< "$output")" = PMM_SSH_PORT_BASE=2322 ]
   run work cd one
   [ "$status" -eq 1 ]
@@ -273,52 +289,52 @@ docs_space() {
 }
 
 @test "list: clean, dirty, ahead, merged, and its --json keys" {
-  work new c core >/dev/null
-  work new d core >/dev/null
-  work new a core stack >/dev/null
-  work new m core >/dev/null
-  echo x > "$ANFS_WORK_HOME/d/core/new-file"
-  commit "$ANFS_WORK_HOME/a/core"
-  commit "$ANFS_WORK_HOME/a/stack"
-  commit "$ANFS_WORK_HOME/m/core"
+  work new c kernel >/dev/null
+  work new d kernel >/dev/null
+  work new a kernel extensions >/dev/null
+  work new m kernel >/dev/null
+  echo x > "$ANFS_WORK_HOME/d/kernel/new-file"
+  commit "$ANFS_WORK_HOME/a/kernel"
+  commit "$ANFS_WORK_HOME/a/extensions"
+  commit "$ANFS_WORK_HOME/m/kernel"
   git -C "$CORE_SRC" merge -q --no-edit m
   run work list
   [ "$status" -eq 0 ]
-  [[ "$output" == *"c"$'\t'"c"$'\t'"core"$'\t'"clean"$'\t'"1"* ]]
-  [[ "$output" == *"d"$'\t'"d"$'\t'"core"$'\t'"dirty"$'\t'"2"* ]]
-  [[ "$output" == *"a"$'\t'"a"$'\t'"core stack"$'\t'"ahead 2"$'\t'"3"* ]]
-  [[ "$output" == *"m"$'\t'"m"$'\t'"core"$'\t'"merged"$'\t'"4"* ]]
+  [[ "$output" == *"c"$'\t'"c"$'\t'"kernel"$'\t'"clean"$'\t'"1"* ]]
+  [[ "$output" == *"d"$'\t'"d"$'\t'"kernel"$'\t'"dirty"$'\t'"2"* ]]
+  [[ "$output" == *"a"$'\t'"a"$'\t'"kernel extensions"$'\t'"ahead 2"$'\t'"3"* ]]
+  [[ "$output" == *"m"$'\t'"m"$'\t'"kernel"$'\t'"merged"$'\t'"4"* ]]
   run env -u ANFS_TABLE "$WORK" --json list
   [ "$status" -eq 0 ]
-  [ "$(printf '%s' "$output" | yq -p json -r '.[] | select(.job == "a") | .repos | join(",")')" = "core,stack" ]
+  [ "$(printf '%s' "$output" | yq -p json -r '.[] | select(.job == "a") | .repos | join(",")')" = "kernel,extensions" ]
   [ "$(printf '%s' "$output" | yq -p json -r '.[0] | keys | sort | join(" ")')" = "branch job number repos status" ]
   # the list flags: a pattern over JOB, a status, a repo (a list key: any of its items), --sort
   run work list '[am]'
   [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "a m" ]
   run work list --status=^clean,merged
   [ "$(cut -f1 <<< "$output" | sort | paste -sd' ' -)" = "a d" ]
-  run work list --repos=stack
+  run work list --repos=extensions
   [ "$(cut -f1 <<< "$output")" = "a" ]
   run work list --sort=-number --columns=job
   [ "$(paste -sd' ' - <<< "$output")" = "m a d c" ]
 }
 
 @test "remove: refuses dirty and unmerged; removes a merged job's worktrees, branches and directory" {
-  work new d core >/dev/null
-  echo x > "$ANFS_WORK_HOME/d/core/new-file"
+  work new d kernel >/dev/null
+  echo x > "$ANFS_WORK_HOME/d/kernel/new-file"
   run work remove d
   [ "$status" -eq 1 ]
-  [[ "$output" == *"core: uncommitted changes"* ]]
-  [ -d "$ANFS_WORK_HOME/d/core" ]
+  [[ "$output" == *"kernel: uncommitted changes"* ]]
+  [ -d "$ANFS_WORK_HOME/d/kernel" ]
 
-  work new u core stack >/dev/null
-  commit "$ANFS_WORK_HOME/u/stack"
+  work new u kernel extensions >/dev/null
+  commit "$ANFS_WORK_HOME/u/extensions"
   run work remove u
   [ "$status" -eq 1 ]
-  [[ "$output" == *"stack: 1 commits not in main"* ]]
+  [[ "$output" == *"extensions: 1 commits not in main"* ]]
 
-  work new m core stack >/dev/null
-  commit "$ANFS_WORK_HOME/m/core"
+  work new m kernel extensions >/dev/null
+  commit "$ANFS_WORK_HOME/m/kernel"
   git -C "$CORE_SRC" merge -q --no-edit m
   run work remove m
   [ "$status" -eq 0 ]
@@ -330,14 +346,14 @@ docs_space() {
 }
 
 @test "remove -f: asks, says what would be lost, then removes" {
-  work new u core >/dev/null
-  commit "$ANFS_WORK_HOME/u/core" lost-file
+  work new u kernel >/dev/null
+  commit "$ANFS_WORK_HOME/u/kernel" lost-file
   # no terminal and no -y: it asks for -y, nothing done
   run work remove -f u </dev/null
   [ "$status" -eq 77 ]
   [[ "$output" == *"change lost-file"* ]]
   [[ "$output" == *"pass -y"* ]]
-  [ -d "$ANFS_WORK_HOME/u/core" ]
+  [ -d "$ANFS_WORK_HOME/u/kernel" ]
   run work remove -f -y u
   [ "$status" -eq 0 ]
   [ ! -e "$ANFS_WORK_HOME/u" ]
@@ -348,14 +364,14 @@ docs_space() {
 
 @test "remove: the job's branch counts when its worktree is gone or on another branch" {
   # the worktree deleted by hand, a commit left on the branch
-  work new a core >/dev/null
-  commit "$ANFS_WORK_HOME/a/core" wip-a
-  rm -rf "$ANFS_WORK_HOME/a/core"
+  work new a kernel >/dev/null
+  commit "$ANFS_WORK_HOME/a/kernel" wip-a
+  rm -rf "$ANFS_WORK_HOME/a/kernel"
   run work list
-  [[ "$output" == *"a"$'\t'"a"$'\t'"core"$'\t'"missing"* ]]
+  [[ "$output" == *"a"$'\t'"a"$'\t'"kernel"$'\t'"missing"* ]]
   run work remove a
   [ "$status" -eq 1 ]
-  [[ "$output" == *"core: 1 commits not in main"* ]]
+  [[ "$output" == *"kernel: 1 commits not in main"* ]]
   run work remove -f a </dev/null
   [ "$status" -eq 77 ]
   [[ "$output" == *"change wip-a"* && "$output" == *"pass -y"* ]]
@@ -365,17 +381,17 @@ docs_space() {
   not git -C "$CORE_SRC" show-ref --verify -q refs/heads/a
 
   # the worktree switched to another branch: the job's branch still holds the commit
-  work new b core >/dev/null
-  commit "$ANFS_WORK_HOME/b/core" wip-b
-  git -C "$ANFS_WORK_HOME/b/core" switch -q -c other main
+  work new b kernel >/dev/null
+  commit "$ANFS_WORK_HOME/b/kernel" wip-b
+  git -C "$ANFS_WORK_HOME/b/kernel" switch -q -c other main
   run work remove b
   [ "$status" -eq 1 ]
-  [[ "$output" == *"core: 1 commits not in main"* ]]
-  [ -d "$ANFS_WORK_HOME/b/core" ]
+  [[ "$output" == *"kernel: 1 commits not in main"* ]]
+  [ -d "$ANFS_WORK_HOME/b/kernel" ]
 }
 
 @test "remove: refuses files in the job's directory that are in no worktree; -f lists them" {
-  work new c core >/dev/null
+  work new c kernel >/dev/null
   echo notes > "$ANFS_WORK_HOME/c/NOTES.md"
   run work remove c
   [ "$status" -eq 1 ]
@@ -388,14 +404,14 @@ docs_space() {
 }
 
 @test "remove: empty directories and Claude Code's .claude/.cc-writes are no files in no worktree (anfs-u4nx)" {
-  work new d core >/dev/null
+  work new d kernel >/dev/null
   mkdir -p "$ANFS_WORK_HOME/d/.claude/.cc-writes/x" "$ANFS_WORK_HOME/d/empty/deeper"
   touch "$ANFS_WORK_HOME/d/.claude/.cc-writes/x/scratch"
   run work remove d
   [ "$status" -eq 0 ]
   [ ! -e "$ANFS_WORK_HOME/d" ]
   # a file beside the scratch still counts
-  work new e core >/dev/null
+  work new e kernel >/dev/null
   mkdir -p "$ANFS_WORK_HOME/e/.claude/.cc-writes" "$ANFS_WORK_HOME/e/empty"
   echo '{}' > "$ANFS_WORK_HOME/e/.claude/settings.local.json"
   run work remove e
@@ -406,7 +422,7 @@ docs_space() {
 }
 
 @test "remove takes the job's TMPDIR and PMM_SOCK_DIR with it" {
-  work new one core >/dev/null
+  work new one kernel >/dev/null
   work run one -- bash -c 'mkdir -p "$PMM_SOCK_DIR/bats"'
   [ -d "$ANFS_WORK_TMP/anfs-work-$(id -u)-1" ] && [ -d "$ANFS_WORK_TMP/pmm-work-$(id -u)-1/bats" ]
   work remove one >/dev/null
@@ -414,16 +430,16 @@ docs_space() {
 }
 
 @test "a job may not be named main or master (64)" {
-  run work new main core
+  run work new main kernel
   [ "$status" -eq 64 ]
-  run work new master core
+  run work new master kernel
   [ "$status" -eq 64 ]
   [ "$(git -C "$CORE_SRC" worktree list | wc -l | tr -d ' ')" = 1 ]
 }
 
 @test "new: jobs made at the same moment get different numbers" {
   local j pids=()
-  for j in p1 p2 p3 p4; do work new "$j" core >/dev/null & pids+=($!); done
+  for j in p1 p2 p3 p4; do work new "$j" kernel >/dev/null & pids+=($!); done
   # those four, not a bare wait: that would wait for bats's own per-test timer too (BATS_TEST_TIMEOUT)
   wait "${pids[@]}"
   run bash -c 'for f in "$1"/*/.job.yml; do yq -r .number "$f"; done | sort -n | tr "\n" " "' _ "$ANFS_WORK_HOME"
@@ -432,37 +448,37 @@ docs_space() {
 }
 
 @test "a job wires no hooks; a source still on anfs-dev/dev's old hooks is moved to core's runner" {
-  work new h core >/dev/null
-  run git -C "$ANFS_WORK_HOME/h/core" config --get core.hooksPath
+  work new h kernel >/dev/null
+  run git -C "$ANFS_WORK_HOME/h/kernel" config --get core.hooksPath
   [ "$status" -ne 0 ]
-  git -C "$ANFS_WORK_HOME/h/core" config core.hooksPath "$XDG_CONFIG_HOME/git/ppm-hooks"
-  work new h2 core >/dev/null
-  [ "$(git -C "$ANFS_WORK_HOME/h2/core" config --get core.hooksPath)" = "$ANFS_LIB/git-hooks" ]
+  git -C "$ANFS_WORK_HOME/h/kernel" config core.hooksPath "$XDG_CONFIG_HOME/git/ppm-hooks"
+  work new h2 kernel >/dev/null
+  [ "$(git -C "$ANFS_WORK_HOME/h2/kernel" config --get core.hooksPath)" = "$ANFS_LIB/git-hooks" ]
 }
 
 @test "completion: jobs from the file names" {
-  work new one core >/dev/null
+  work new one kernel >/dev/null
   run work __complete show ""
   [ "$output" = one ]
   run work __complete new j ""
-  [[ "$output" == *core* && "$output" == *stack* ]]
+  [[ "$output" == *kernel* && "$output" == *extensions* ]]
 }
 
 @test "through anfs: anfs work is anfs-work, its help is listed, and the shell function's cd" {
   ln -s "$CORE/distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$WORK" "$HOME/.local/bin/anfs-work"
   local anfs="$HOME/.local/bin/anfs"
-  run "$anfs" work new one core
+  run "$anfs" work new one kernel
   [ "$status" -eq 0 ]
-  run "$anfs" work path one core
-  [ "$output" = "$ANFS_WORK_HOME/one/core" ]
+  run "$anfs" work path one kernel
+  [ "$output" = "$ANFS_WORK_HOME/one/kernel" ]
   run "$anfs" help
   [[ "$output" == *$'From packages:\n  work'* ]]
   run "$anfs" work bogus
   [ "$status" -eq 64 ]
   [[ "$output" == *"anfs work: unknown command 'bogus'"* ]]
   # anfs work cd, through core's sh/10-lib/anfs.sh
-  run bash -c 'PATH="$HOME/.local/bin:$PATH"; . "$1"; anfs work cd one core && pwd' _ "$CORE/packages/anfs/home/.config/sh/10-lib/anfs.sh"
+  run bash -c 'PATH="$HOME/.local/bin:$PATH"; . "$1"; anfs work cd one kernel && pwd' _ "$CORE/packages/anfs/home/.config/sh/10-lib/anfs.sh"
   [ "$status" -eq 0 ]
-  [ "$output" = "$ANFS_WORK_HOME/one/core" ]
+  [ "$output" = "$ANFS_WORK_HOME/one/kernel" ]
 }

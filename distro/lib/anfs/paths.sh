@@ -10,13 +10,16 @@
 # Every tool, anfs included, gets <dir>/<tool> and nothing else:
 #   ~/.local/bin/<tool>                 the commands
 #   ~/.local/lib/<tool>/                their libraries; lib/anfs is this directory
-#   ~/.config/anfs/{system,user}.yml    the source lists (anfs src; the old .list until converted)
+#   ~/.config/anfs/organizations.yml    this machine's organisations and their sources (anfs
+#                                       organization, anfs source); organizations/<org>.yml each
+#                                       organisation's organization.yml, linked
 #   ~/.config/<tool>/<tool>.env         a tool's settings, shipped (linked) by its package; anfs's
 #                                       own (ANFS_*, HOMEBREW_*) are ~/.config/anfs/anfs.env
 #   ~/.config/<tool>/<tool>.local.env   this machine's values (yours, never shipped)
-#   ~/.local/share/anfs/sources/<alias> one clone per source; each tool reads its own top-level
+#   ~/.local/share/anfs/sources/<org>/<label>  one clone per source (an organisation's default
+#                                       source at <org>/anfs); each tool reads its own top-level
 #                                       dir from it (packages/ containers/ skills/ spaces/)
-#   ~/.cache/anfs/updated/<alias>       each source's last clone or pull
+#   ~/.cache/anfs/updated/<org>/<label> each source's last clone or pull
 #   ~/.local/state/anfs/bootstrap       what install.sh found on the machine and what it added
 #   $XDG_{CONFIG,DATA,STATE,CACHE}_HOME/<tool>  each tool's own files, each kind in its place
 #                                       (core AGENTS.md, "Where files go"): CONFIG only what the
@@ -76,36 +79,38 @@ fi
 : "${ANFS_CACHE_HOME:=$XDG_CACHE_HOME/anfs}"
 : "${ANFS_STATE_HOME:=$XDG_STATE_HOME/anfs}"
 ANFS_SOURCES_HOME="$ANFS_DATA_HOME/sources"
-# The machine's source list (written by anfs src only) and the organisations' declarations
-# (sources/<org>.yml, links into each org's .anfs): lib/anfs/sources.sh
-ANFS_SOURCES_LIST="$ANFS_CONFIG_HOME/sources.yml"
-ANFS_SOURCES_ORGS="$ANFS_CONFIG_HOME/sources"
+# The machine's organisations (organizations.yml, written by anfs organization and anfs source
+# only) and the organisations' declarations (organizations/<org>.yml, links to each one's
+# organization.yml): lib/anfs/sources.sh
+ANFS_ORGS_LIST="$ANFS_CONFIG_HOME/organizations.yml"
+ANFS_ORGS_DIR="$ANFS_CONFIG_HOME/organizations"
 # The lib/anfs the rest is sourced from: this file's directory (the job's, after a hand-over);
 # a path found through links (bin/../..) said plainly
 ANFS_LIB_DIR="${BASH_SOURCE[0]%/*}"
 case "$ANFS_LIB_DIR" in */../*|*/./*) ANFS_LIB_DIR=$(cd "$ANFS_LIB_DIR" && pwd) ;; esac
-# The tool's own source list (anfs-io's core and stack), read-only, inside the installed tool:
-# the lowest layer (lib/anfs/sources.sh). The environment may name another, or none (empty: a
-# test, a host that reads only its own lists)
-ANFS_SOURCES_DEFAULT="${ANFS_SOURCES_DEFAULT-$ANFS_LIB_DIR/default-sources.yml}"
-# Core's directory, the one way the library reaches the rest of core's tree (its packages'
-# shipped files, the vocabulary, anfs's own package.yml), never by a path relative to itself: the
-# source core (a job's worktree of it under ANFS_WORK, when the job has one). The environment's
-# ANFS_CORE_DIR wins (a test, a tree run in place)
-# Core is the tool's own organisation's delegated source core: sources/<org>/core, <org> the
-# default list's org: label (anfs; read without yq, a line `org: {label: <x>, ...}`)
+# The tool's own organisations (anfs-io's), read-only, inside the installed tool: the lowest
+# layer (lib/anfs/sources.sh). The environment may name another, or none (empty: a test, a host
+# that reads only its own lists)
+ANFS_ORGS_DEFAULT="${ANFS_ORGS_DEFAULT-$ANFS_LIB_DIR/organizations.yml}"
+# The kernel's directory, the one way the library reaches the rest of the kernel's tree (its
+# packages' shipped files, the vocabulary, anfs's own package.yml), never by a path relative to
+# itself: the tool's own organisation's source kernel, sources/<org>/kernel (<org> the first key
+# under organizations: in the tool's own list, read without yq), or a job's worktree of it under
+# ANFS_WORK. The environment's ANFS_CORE_DIR wins (a test, a tree run in place)
 if [[ -z "${ANFS_CORE_DIR:-}" ]]; then
   _anfs_def_org=anfs
-  if [[ -n "$ANFS_SOURCES_DEFAULT" && -f "$ANFS_SOURCES_DEFAULT" ]]; then
+  if [[ -n "$ANFS_ORGS_DEFAULT" && -f "$ANFS_ORGS_DEFAULT" ]]; then
+    _anfs_in=false
     while IFS= read -r _anfs_l; do
-      [[ "$_anfs_l" =~ ^org:.*label:[[:space:]]*([A-Za-z0-9_][A-Za-z0-9._-]*) ]] || continue
+      if [[ "$_anfs_l" == organizations:* ]]; then _anfs_in=true; continue; fi
+      $_anfs_in && [[ "$_anfs_l" =~ ^\ \ ([A-Za-z0-9_][A-Za-z0-9._-]*): ]] || continue
       _anfs_def_org="${BASH_REMATCH[1]}"
       break
-    done < "$ANFS_SOURCES_DEFAULT"
+    done < "$ANFS_ORGS_DEFAULT"
   fi
-  ANFS_CORE_DIR="$ANFS_SOURCES_HOME/$_anfs_def_org/core"
-  unset _anfs_def_org _anfs_l
-  if [[ -n "$ANFS_WORK_DIR" && -d "$ANFS_WORK_DIR/core/packages/anfs" ]]; then ANFS_CORE_DIR="$ANFS_WORK_DIR/core"; fi
+  ANFS_CORE_DIR="$ANFS_SOURCES_HOME/$_anfs_def_org/kernel"
+  unset _anfs_def_org _anfs_l _anfs_in
+  if [[ -n "$ANFS_WORK_DIR" && -d "$ANFS_WORK_DIR/kernel/packages/anfs" ]]; then ANFS_CORE_DIR="$ANFS_WORK_DIR/kernel"; fi
 fi
 ANFS_BIN_DIR="$HOME/.local/bin"
 # The package root (ANFS_PACKAGE_ROOT, a setting: the environment or anfs.local.env; `anfs setup`

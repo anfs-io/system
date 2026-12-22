@@ -253,30 +253,34 @@ _anfs_iso_catalog_of() {
 # A reference is <id>, or <id>@<version>; the id is what the catalog knows
 anfs_iso_known() { _anfs_iso_catalog_of "${1%%@*}" >/dev/null; }
 
-# The source each catalog file is (local: yours, else the source's alias), into the global
-# ANFS_ISO_SOURCE_OF[file]; and the source of each id that counts (its first catalog), into
-# ANFS_ISO_ID_SOURCE[id]. Read once, and again with --fresh (each command starts with it, as a
+# The source each catalog file is (local: yours, else the source's id), into the global
+# ANFS_ISO_SOURCE_OF[file], and its organisation (local: local) into ANFS_ISO_ORG_OF[file]; and
+# the organisation of each id that counts (its first catalog), into ANFS_ISO_ID_SOURCE[id]: an
+# id's full name is <org>/<id>, whichever of the organisation's sources has it. Read once, and again with --fresh (each command starts with it, as a
 # catalog may have changed since); one yq per catalog.
-declare -gA ANFS_ISO_SOURCE_OF=() ANFS_ISO_ID_SOURCE=()
+declare -gA ANFS_ISO_SOURCE_OF=() ANFS_ISO_ORG_OF=() ANFS_ISO_ID_SOURCE=()
 _ANFS_ISO_SOURCES_READ=false
 _anfs_iso_sources() {
   local i f id
-  [[ "${1:-}" != --fresh ]] || { _ANFS_ISO_SOURCES_READ=false; ANFS_ISO_SOURCE_OF=() ANFS_ISO_ID_SOURCE=(); }
+  [[ "${1:-}" != --fresh ]] || { _ANFS_ISO_SOURCES_READ=false; ANFS_ISO_SOURCE_OF=() ANFS_ISO_ORG_OF=() ANFS_ISO_ID_SOURCE=(); }
   $_ANFS_ISO_SOURCES_READ && return 0
   _ANFS_ISO_SOURCES_READ=true
-  ANFS_ISO_SOURCE_OF[$ANFS_ISO_LOCAL_CATALOG]=local
+  ANFS_ISO_SOURCE_OF[$ANFS_ISO_LOCAL_CATALOG]=local ANFS_ISO_ORG_OF[$ANFS_ISO_LOCAL_CATALOG]=local
   gitsrc_collect
   for i in "${!GITSRC_NAMES[@]}"; do
-    ANFS_ISO_SOURCE_OF["$(gitsrc_dir "${GITSRC_NAMES[$i]}")/isos/isos.yml"]="${GITSRC_NAMES[$i]}"
+    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+    f="$REPLY/isos/isos.yml"
+    ANFS_ISO_SOURCE_OF[$f]="${GITSRC_NAMES[$i]}"
+    ANFS_ISO_ORG_OF[$f]="${GITSRC_ORGS[$i]:-${GITSRC_NAMES[$i]%%/*}}"
   done
   while IFS= read -r f; do
     while IFS= read -r id; do
-      [[ -z "$id" || -n "${ANFS_ISO_ID_SOURCE[$id]:-}" ]] || ANFS_ISO_ID_SOURCE[$id]="${ANFS_ISO_SOURCE_OF[$f]:-}"
+      [[ -z "$id" || -n "${ANFS_ISO_ID_SOURCE[$id]:-}" ]] || ANFS_ISO_ID_SOURCE[$id]="${ANFS_ISO_ORG_OF[$f]:-}"
     done < <(yq -r '.[].id' "$f" 2>/dev/null)
   done < <(anfs_iso_catalogs)
 }
 
-# <source>/<id> as the lists show it: the id's source, prefixed (the bare id when none is known)
+# <org>/<id> as the lists show it: the id's organisation, prefixed (the bare id when none is known)
 anfs_iso_qualified() {
   [[ -n "$1" ]] || { echo ""; return 0; }
   _anfs_iso_sources
@@ -841,7 +845,7 @@ there are no entries at all." --opt "-y --yes: Do not ask before deleting"
 ISO STATUS ARCH VERSION FILE SIZE (as iso ls), one row per entry and
 architecture: present, unverified, missing (not in the store: iso pull),
 invalid (its file name), or unresolved (a product whose release no iso catalog update
-has found yet). ISO is <source>/<id>: the catalog whose entry counts
+has found yet). ISO is <org>/<id>: the catalog whose entry counts
 (yours are local/). A pattern takes some (iso catalog ls 'deb*'); what the
 store does not have: iso catalog ls --status=missing" --alias ls \
     --table "ISO:iso STATUS:status ARCH:architecture VERSION:version FILE:file SIZE:size :name :catalog" --read
@@ -876,7 +880,7 @@ WAS: new, updated, same, or failed (the last release found is kept)." --arg "[is
 SOURCE CATALOG ENTRIES STATUS: yours (~/.config/anfs/isos.yml, source local)
 first, then each source's isos/isos.yml. ok; unreadable (not a list of entries
 with ids: its entries count for nothing); none yet (yours, before iso catalog add).
-A source is added and removed with anfs src add|remove." --alias ls \
+A source is added and removed with anfs source add|remove." --alias ls \
     --table "SOURCE:source CATALOG:catalog ENTRIES:entries STATUS:status" --read
   cli_cmd "src path" "Print a source's catalog directory, or the one an id is in
 
@@ -1012,11 +1016,12 @@ _anfs_iso_strays() {
   done
 }
 
-# iso src path [source|id]: the directory of a source's catalog, or of the one that
-# defines an id; yours with none
+# iso src path [source|id]: the directory of a source's catalog (<org>/<label>; <org> alone: its
+# default source), or of the one that defines an id; yours with none
 _anfs_iso_catalog_path() {
   local want="${1:-local}" f
   _anfs_iso_sources --fresh
+  if [[ "$want" != local ]] && (( $(gitsrc_index "$want") != 9999 )); then gitsrc_subdir "$want"; want="$REPLY"; fi
   for f in "${!ANFS_ISO_SOURCE_OF[@]}"; do
     [[ "${ANFS_ISO_SOURCE_OF[$f]}" == "$want" ]] || continue
     [[ "$want" == local || -f "$f" ]] || anfs_die "$want has no catalog ($(anfs_display "$f"))"
@@ -1027,14 +1032,15 @@ _anfs_iso_catalog_path() {
   anfs_die_next "iso src ls" "$want is no source with a catalog and no id in one"
 }
 
-# The sources that have a catalog, for a tab press (src cd and path): local, and each source's directory name
+# The sources that have a catalog, for a tab press (src cd and path): local, and each source's id
+# (sources/<org>/<label> is <org>/<label>)
 complete_source() {
-  local d
+  local d n o
   echo local
-  for d in "$ANFS_SOURCES_HOME"/*/isos/isos.yml; do
+  for d in "$ANFS_SOURCES_HOME"/*/*/isos/isos.yml; do
     [[ -f "$d" ]] || continue
-    d="${d%/isos/isos.yml}"
-    echo "${d##*/}"
+    d="${d%/isos/isos.yml}" n="${d##*/}" o="${d%/*}" o="${o##*/}"
+    echo "$o/$n"
   done
 }
 
@@ -1077,7 +1083,7 @@ _anfs_iso_list_catalog() {
   size=_anfs_iso_size
   ! anfs_json_on || size=_anfs_iso_bytes
   while IFS="$ANFS_US" read -r id name arch version fname kind catalog; do
-    src="${ANFS_ISO_SOURCE_OF[$catalog]:-}"
+    src="${ANFS_ISO_ORG_OF[$catalog]:-}"
     f="$ANFS_ISO_HOME/$fname"
     id="${src:+$src/}$id"
     if [[ "$kind" == product && -z "$fname" ]]; then
@@ -1182,7 +1188,7 @@ _anfs_iso_list_store() {
 
 # The ids <id|glob>... name, in catalog order and each once, into _ANFS_ISO_IDS, with
 # _ANFS_ISO_ARCHS beside it (a file name's architecture; "" for the rest). An argument is what
-# anfs_iso_arg takes; a glob matches the ids and <source>/<id>. An id the
+# anfs_iso_arg takes; a glob matches the ids and <org>/<id>. An id the
 # catalog does not have, or a glob that matches none, is an error. <id>@<version> keeps its
 # version.
 _anfs_iso_resolve() {
@@ -1210,7 +1216,7 @@ _anfs_iso_resolve() {
 }
 
 # iso catalog show <id|glob>... (lib/anfs/detail.sh): each entry, iso catalog list's keys first
-# (iso: <source>/<id>, status, architecture, version, file, size, name, catalog), then its URLs and
+# (iso: <org>/<id>, status, architecture, version, file, size, name, catalog), then its URLs and
 # sums; a product its find: steps and each architecture's release. --json: always an array
 ANFS_ISO_SHOW_DETAIL="iso:Name status architecture version file size:- name:Description catalog \
 checksum url[]:URLs checksum_url[]:Checksum_URLs same_file[] sha256 product?:- \
@@ -1358,7 +1364,7 @@ cmd_iso_pull() {
   local ref file rc=0
   local -a opts=()
   _anfs_iso_need
-  [[ $# -gt 0 ]] || cli_usage_err "name what to pull: an id, <source>/<id>, a file name (iso catalog ls), or a glob"
+  [[ $# -gt 0 ]] || cli_usage_err "name what to pull: an id, <org>/<id>, a file name (iso catalog ls), or a glob"
   ! ${CLI_OPT[force]:-false} || opts+=(--force)
   [[ -z "${CLI_OPT[arch]:-}" ]] || opts+=(--arch "${CLI_OPT[arch]}")
   # Every id is checked, and a glob over the ids expanded, before anything is downloaded
@@ -1688,10 +1694,11 @@ complete_stored() {
 complete_iso() {
   local f line id arch version file rest src
   local -A seen=()
-  for f in "$ANFS_ISO_LOCAL_CATALOG" "$ANFS_SOURCES_HOME"/*/isos/isos.yml; do
+  for f in "$ANFS_ISO_LOCAL_CATALOG" "$ANFS_SOURCES_HOME"/*/*/isos/isos.yml; do
     [[ -f "$f" ]] || continue
     src=local
-    [[ "$f" == "$ANFS_ISO_LOCAL_CATALOG" ]] || { src="${f%/isos/isos.yml}"; src="${src##*/}"; }
+    # an id's full name is <org>/<id>: sources/<org>/<source dir>/isos/isos.yml
+    [[ "$f" == "$ANFS_ISO_LOCAL_CATALOG" ]] || { src="${f%/*/isos/isos.yml}"; src="${src##*/}"; }
     while IFS= read -r line; do
       if [[ "$line" =~ ^[[:space:]]*filename:(.*)$ ]]; then
         line="${BASH_REMATCH[1]%%[[:space:]]#*}"

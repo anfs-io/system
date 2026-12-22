@@ -4,7 +4,7 @@
 # ppm is one tool of the anfs toolkit, and like the others a package of the anfs repo (anfs/ppm):
 # this script and its libraries are linked from packages/ppm/home/ into ~/.local/bin and
 # ~/.local/lib/ppm (one directory link); other packages extend ppm in ~/.local/lib/ppm.d/<package>/.
-# Sources are anfs's (`anfs src`); ppm reads the packages/ directory of each.
+# Sources are anfs's (`anfs source`, `anfs organization`); ppm reads the packages/ directory of each.
 # Settings come from ~/.config/ppm/ppm.env and anfs's ~/.config/anfs/anfs.env, each with its
 # .local.env beside it (loaded by lib/anfs/paths.sh: anfs_tool_paths ppm).
 #
@@ -65,7 +65,7 @@ BIN_DIR="$ANFS_PACKAGE_BIN"
 # what a run installs runs from its hooks (psm's sync, a tool's own setup): its bin on PATH
 case ":$PATH:" in *":$ANFS_PACKAGE_BIN:"*) ;; *) [[ "$PPM_ROOT" == "$HOME" ]] || export PATH="$ANFS_PACKAGE_BIN:$PATH" ;; esac
 # The anfs repo's clone; ppm itself is its anfs/ppm package
-PPM_REPO_DIR="$ANFS_SOURCES_HOME/core"
+PPM_REPO_DIR="$ANFS_CORE_DIR"
 # The platform, the linker, the manifests (links:, files:, platforms:) and copies. lib/anfs is one
 # link into anfs/anfs (its links:), so a library a pull brings is there at once
 # record.sh: the run lock, atomic tracker writes and by: (plan resources/05-records)
@@ -122,10 +122,10 @@ cli_cmd install "Install packages and their dependencies" \
   --opt "-s --skip-deps: Skip dependencies" \
   --opt "--by CLAIM: Who asks, a label recorded in by: (default manual)" \
   --opt "--if-missing: Leave what is installed as it is, and claim it" \
-  --opt "-y --yes: Do not ask before installing a whole repo/ or @category" \
-  --arg "package-spec...: A package (pcm), one source's (anfs/pcm), a whole source (core/), or a category (@ai)" \
-  --example "ppm install pcm  # the highest source's pcm, and what it depends on" \
-  --example "ppm install anfs/pcm  # core's" --example "ppm install @ai  # a category (asks)" \
+  --opt "-y --yes: Do not ask before installing a whole <org>/ or @category" \
+  --arg "package-spec...: A package (pcm: every organisation's, as layers), one organisation's (anfs/pcm: whichever of its sources has it), all of an organisation's (anfs/), or a category (@ai)" \
+  --example "ppm install pcm  # pcm, every organisation's layer of it, and what it depends on" \
+  --example "ppm install anfs/pcm  # anfs's" --example "ppm install @ai  # a category (asks)" \
   --example "ppm install -v pcm  # show what brew, mise and the hooks print" \
   --example "ppm install --by onboard --if-missing git  # there, as it is; onboard asks for it too"
 cli_cmd upgrade "Bring what the installed packages brought in up to date
@@ -184,11 +184,11 @@ cli_cmd path "Print a package's directory" --opt "-a --all: Say every layer that
   --arg "package" --example "ppm path pcm" --read --result text
 cli_cmd cd "Change to a package directory (requires the ppm shell function)" --arg "[package]"
 cli_group file "Own single files: claim them into your repo, or detach them from ppm"
-cli_cmd "file add" "Move files no package owns into <repo/package> and stow them" \
+cli_cmd "file add" "Move files no package owns into <org/package> and stow them" \
   --arg "target" --arg "file..."
 cli_cmd "file claim" "Copy stowed files into your repo and stow them from there" \
-  --opt "--repo REPO: Into that repo (default: your user source)" \
-  --opt "--package PACKAGE: Into that package (repo/package names both)" --arg "file..."
+  --opt "--repo ORG: Into that organisation's package (default: your own repo's organisation)" \
+  --opt "--package PACKAGE: Into that package (org/package names both)" --arg "file..."
 cli_cmd "file reset" "Remove claimed files and restore the original links" \
   --opt "-y --yes: Do not ask before deleting the claimed copies" --arg "file..."
 cli_cmd "file protect" "Detach files from ppm; keep a local copy stow will not touch" --arg "file..."
@@ -222,7 +222,7 @@ cmd_file_unprotect() { _file_sub unprotect "$@"; }
 
 cli_help_epilogue() {
   echo "ppm cd [package] changes to a package directory (needs the ppm shell function)."
-  echo "Sources are anfs's: anfs src list."
+  echo "Sources are anfs's: anfs source list."
 }
 
 # Resolve a path through symlinks to the directory of its real target
@@ -261,7 +261,7 @@ main() {
   # help needs no sources (06's H3)
   # (the lists as gitsrc reads them: the tool's own, the organisations', the machine's)
   if ! cli_wants_help "$@" && _ppm_gitsrc_env && ! gitsrc_any_list; then
-    echo "ppm: no sources configured (expected $ANFS_SOURCES_LIST, or the tool's own list)" >&2
+    echo "ppm: no sources configured (expected $ANFS_ORGS_LIST, or the tool's own list)" >&2
     exit 1
   fi
 
@@ -310,6 +310,6 @@ case "${ANFS_DEBUG:-}" in ""|0|false|no|off) ;; *) PPM_DEBUG=true ;; esac
 # No source list is needed for help, a tab press, the version or the settings
 case "${1:-}" in
   ""|help|-h|--help|--version|__complete|completion|config) cli_dispatch "$@" ;;
-  src) echo "Sources are managed by anfs: anfs src ${*:2}" >&2; exit 1 ;;
+  src|source|organization) echo "Sources are managed by anfs: anfs source|organization ${*:2}" >&2; exit 1 ;;
   *) main "$@" ;;
 esac

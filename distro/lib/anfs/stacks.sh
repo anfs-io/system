@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # anfs: stacks — manifests of resources, applied to a target (units/stacks)
 #
-# A stack is stacks/<name>/stack.yml in a source, resolved like any resource (source/name, or a
+# A stack is stacks/<name>/stack.yml in a source, resolved like any resource (<org>/<name>, or a
 # bare name through the priority order):
 #
 #   version: 0.2.0
 #   description: ...
 #   stacks: [lgat/base]               # installed first; same or lower-priority source (ppm's rule)
 #   packages: [anfs/ruby]            # each key a resource directory, its value a list of
-#   skills: [lgat/rails-conventions]  # source/name (any psm address: owner/repo[:skill]); an entry may be a one-key map with status:
-#   containers: [{ core/anfs-ui: { status: running } }]  # running|stopped (machines too)
+#   skills: [lgat/rails-conventions]  # <org>/<name> (any psm address: owner/repo[:skill]); an entry may be a one-key map with status:
+#   containers: [{ anfs/ui: { status: running } }]  # running|stopped (machines too)
 #   machines: []
 #
 # No spaces: (dropped by units/machines/08, unused): a space is installed with `wsm install`.
@@ -17,9 +17,9 @@
 # The order is anfs's, not the manifest's: the stacks depended on (depth-first, each once), then
 # STACK_KINDS. Each kind is installed by its tool, once, with all of that kind's resources.
 #
-# The record, $ANFS_STATE_HOME/stacks/<source>/<name>.yml, is what anfs remove reads: every resource
+# The record, $ANFS_STATE_HOME/stacks/<org>/<name>.yml, is what anfs remove reads: every resource
 # the install touched and which stack brought it in. Packages and skills are claimed in their
-# tool's own record (by: stack:<source>/<name>, lib/anfs/record.sh): install passes
+# tool's own record (by: stack:<org>/<name>, lib/anfs/record.sh): install passes
 # `--by stack:<id> --if-missing` to ppm (psm: --by; it has no --if-missing, installing again only
 # puts links back), remove passes `--by stack:<id>` so they let go of that claim, and the tool
 # removes what nobody else asks for. The tools are stack-blind: stack:<id> is a label anfs makes
@@ -132,11 +132,13 @@ stack_find() {
 }
 
 # Resolve <spec>... with what they depend on, depth-first, each once, dependencies first:
-# STACK_ORDER (source/name), STACK_TOP (the qualified names asked for), STACK_DEPS[q] (q's direct
+# STACK_ORDER (<org>/<name>), STACK_TOP (the qualified names asked for), STACK_DEPS[q] (q's direct
 # dependencies, qualified). A cycle is 1, naming the chain.
 stack_resolve() {
   STACK_ORDER=() STACK_TOP=()
   declare -gA _STACK_DONE=() _STACK_ON=()
+  # the source lists are YAML: without yq no stack is found, which is not the stack's fault
+  command -v yq >/dev/null 2>&1 || _stack_fail 69 "yq is required (not on PATH: anfs/system installs it with Homebrew; is Homebrew's bin on your PATH?)"
   anfs_sources stacks
   local spec
   for spec in "$@"; do
@@ -380,7 +382,7 @@ _stack_target() {
 # at the next install: left on the machine as it is, out of the record, so `anfs remove` of the
 # stack never removes it and a stack that declares it now holds it. Said, one line each. Packages
 # and skills dropped from a manifest keep their claims (BACKLOG) while they are installed; one
-# installed no more (stack/op, renamed anfs/1password: ppm upgrade's tidy cleared it, no source
+# installed no more (anfs/op, renamed anfs/1password: ppm upgrade's tidy cleared it, no source
 # has it; anfs-khyn run 8) leaves the record silently, nothing to let go of, so the stack reads
 # installed, not partial. Rows: stack_resources' lines; REC_LINES and old (stack_install's) are
 # changed in place. Reads STACK_HAVE (stack_have_load, done by then for the kinds the rows have).
@@ -427,7 +429,7 @@ stack_install() {
   for spec in "$@"; do
     stack_find "$spec" && continue
     if [[ "${spec%/}" != */* && "$(gitsrc_index "${spec%/}")" != 9999 ]]; then
-      _stack_fail 64 "'$spec' is a source, not a stack: did you mean anfs src install ${spec%/}"
+      _stack_fail 64 "'$spec' is a source, not a stack: did you mean anfs source install ${spec%/}"
     fi
   done
   stack_resolve "$@"
@@ -452,7 +454,7 @@ stack_install() {
       later[$k]=1
       continue
     fi
-    _stack_fail 69 "$(stack_tool "$k") is not installed, and the stack has $k (ppm install core/$(stack_tool "$k"))"
+    _stack_fail 69 "$(stack_tool "$k") is not installed, and the stack has $k (ppm install anfs/$(stack_tool "$k"))"
   done
   stack_have_load "${!need[@]}"
 
@@ -525,7 +527,7 @@ stack_install() {
         done
         [[ -z "$fp" ]] ||
           _stack_fail 1 "$t is not installed: $fp failed (said above), and ${STACK_TOP[*]} has $k; once that is fixed, run anfs install ${STACK_TOP[*]} again"
-        _stack_fail 69 "$t is still not installed after the packages, and the stack has $k (ppm install core/$t)"
+        _stack_fail 69 "$t is still not installed after the packages, and the stack has $k (ppm install anfs/$t)"
       fi
       stack_have_load "$k"
       todo[$k]=""
@@ -876,9 +878,11 @@ stack_list() {
     while IFS= read -r q; do
       [[ -n "$q" ]] || continue
       listed[$q]=1
-      v=""
-      [[ ! -f "$(gitsrc_dir "${q%%/*}")/stacks/${q#*/}/stack.yml" ]] ||
-        v=$(yq -r '.version // ""' "$(gitsrc_dir "${q%%/*}")/stacks/${q#*/}/stack.yml" 2>/dev/null) || v=""
+      v="" f=""
+      # in whichever of the organisation's sources holds it (resolve.sh)
+      f=$(anfs_dir "$q" 2>/dev/null) && f="$f/stack.yml" || f=""
+      [[ -z "$f" || ! -f "$f" ]] ||
+        v=$(yq -r '.version // ""' "$f" 2>/dev/null) || v=""
       anfs_row "$q" "$(_stack_status "$q")" "$v"
     done < <(anfs_list stacks)
     for f in "$ANFS_STACKS_STATE"/*/*.yml; do

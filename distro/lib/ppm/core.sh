@@ -10,11 +10,11 @@
 PPM_ROOT_DISP="${PPM_ROOT_DISP:-"~"}"
 
 # Your customization repo: started by `anfs onboard` or registered by `anfs setup --repo <url>`,
-# under its name (lib/anfs/sources.sh, gitsrc_add_own; there is no `user` alias: anfs-xyil).
+# under its name (lib/anfs/sources.sh, gitsrc_add_own; there is no `user` organisation: anfs-xyil).
 # Highest priority, and the default repo for `ppm file claim`. Which source it is: ppm_user_repo
 # (the machine's highest-priority source a bare name reaches: gitsrc_own_repo).
 
-# The alias of your customization repo (gitsrc_own_repo); nothing, and false, when there is none
+# The id of your customization repo (gitsrc_own_repo); nothing, and false, when there is none
 ppm_user_repo() {
   if declare -F gitsrc_own_repo >/dev/null 2>&1; then
     ! declare -F _ppm_gitsrc_env >/dev/null 2>&1 || _ppm_gitsrc_env

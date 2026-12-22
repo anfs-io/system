@@ -53,7 +53,16 @@ cmd_check() {
   for i in "${!rows[@]}"; do
     IFS="$us" read -r kind q p src <<< "${rows[$i]}"
     [[ "$kind" == link ]] || continue
-    local home="$ANFS_SOURCES_HOME/${q%%/*}/packages/${q#*/}/home"
+    local home=""
+    ! ppm_pkg_dir_reply "$q" 2>/dev/null || home="$REPLY/home"
+    # a layer the lists do not place (its organisation not listed now) is checked where it is
+    # checked out, when one of the organisation's checkouts alone has it (anfs-d7ro)
+    if [[ -z "$home" ]] && ! is_repo_name "${q%%/*}" 2>/dev/null; then
+      local -a hs=()
+      local h
+      for h in "$ANFS_SOURCES_HOME/${q%%/*}"/*/packages/"${q#*/}"/home; do [[ ! -d "$h" ]] || hs+=("$h"); done
+      [[ ${#hs[@]} -ne 1 ]] || home="${hs[0]}"
+    fi
     if [[ ! -d "$home" ]]; then
       why[$i]=gone
     elif [[ ! -e "$home/$p" && ! -L "$home/$p" ]]; then

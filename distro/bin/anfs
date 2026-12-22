@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # anfs — Agent Native Full Stack: the toolkit's own command
 #
-# anfs owns what the tools share: the sources. Each source is a repo that may hold
+# anfs owns what the tools share: the organisations and their sources. An organisation (the
+# namespace of an address, <org>/<name>) has its default source (its .anfs repo, id <org>/anfs) and
+# the sources its organization.yml declares (id <org>/<label>). Each source is a repo that may hold
 #   packages/    ppm   software and dotfiles
 #   containers/  pcm   podman compose services
 #   machines/    pmm   machines, the images they run from and the networks they are on
@@ -11,15 +13,16 @@
 # and the tools each read their own directory of every source. anfs's own resource is the stack;
 # it adds the commands that span the tools: install a whole source, and implode the whole toolkit.
 #
-# Commands:
-#   src <add|remove|list|ssh|update>   the source lists (~/.config/anfs/{user,system}.yml)
-#   src show <source> [--fetch]        one source: where it stands, what it holds
-#   src set-url <source> <url>        your list's entry takes another URL; the clone's origin too
-#   src rename [-n] <old> <new>        a source's new alias: clone, list, records, claims, links
-#   src push [source...|--all] [-n]    push sources ahead of their upstream (lib/anfs/repo.sh)
+# Commands (<source> is a source id: anfs/anfs, anfs/kernel):
+#   organization <add|remove|list|show|set|migrate>
+#                                      the organisations: the tool's own list, this machine's
+#                                      ~/.config/anfs/organizations.yml
+#   source <add|remove|list|show|set|ssh|update>
+#                                      their sources (each organisation's organization.yml)
+#   source push [source...|--all] [-n] push sources ahead of their upstream (lib/anfs/repo.sh)
 #   list | show | install | remove | path   stacks (lib/anfs/stacks.sh): the manifest, applied
 #                                      tool by tool, and its record for remove
-#   src install [-y] <source>...       every resource of each source, tool by tool
+#   source install [-y] <source>...    every resource of each source, tool by tool
 #   onboard [--check] [step...]        from a fresh install to yours: what your sources offer,
 #                                      your own repo, and the steps installed packages bring
 #                                      (lib/anfs/onboard.sh; the contract is lib/ppm/onboard.sh)
@@ -96,7 +99,7 @@ if [[ -f "$ANFS_LIB_DIR/listener.sh" ]]; then source "$ANFS_LIB_DIR/listener.sh"
 source "$ANFS_LIB_DIR/cli.sh"
 CLI_TOOL=anfs
 CLI_DESCRIPTION="the toolkit: stacks of packages, containers, VMs, skills and spaces"
-CLI_COMMON="list install remove show src"
+CLI_COMMON="list install remove show organization source"
 # The config group (lib/anfs/config.sh): anfs's own settings, and --all for every tool's
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/config.sh" ]]; then source "$ANFS_LIB_DIR/config.sh"; fi
@@ -114,140 +117,140 @@ if [[ -f "$ANFS_LIB_DIR/interaction.sh" ]]; then source "$ANFS_LIB_DIR/interacti
 # anfs notify (lib/anfs/notify.sh): the one notifier
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/notify.sh" ]]; then source "$ANFS_LIB_DIR/notify.sh"; fi
-cli_group src "The sources every tool reads"
-cli_cmd "src list" "The sources in priority order, and where each stands
+cli_group organization "The organisations: the namespaces every address names"
+cli_cmd "organization list" "The organisations in priority order
 
-The sources in priority order, the three layers merged (the tool's own
-list, the organisations' declarations, this machine's sources.yml):
-each one's state, branch, commits ahead of and behind its upstream,
-when it last fetched (as of that fetch: --fetch makes it current,
-pulling nothing), how a bare name reaches it (RESOLVE) and its
-priority. The URL, its layer and organisation, its ui: map, what it
-provides and its path are --json's (or --columns); anfs src show has
-everything about one" --alias ls \
+The organisations in priority order, the layers merged (the tool's own
+list, this machine's organizations.yml): each by its name, the
+namespace of an address (anfs/pcm), with its origin (its GitHub owner),
+how a bare name reaches it (RESOLVE: auto, or explicit, the default),
+its priority (lower wins; none: after every numbered one, the tool's
+own last), its layer, whether the ui shows it, and its sources" --alias ls \
+  --table "$GITSRC_ORG_TABLE" --read
+cli_cmd "organization show" "The merged view of the organisations, each value's layer named
+
+The organisations as one organizations.yml would hold them, the layers
+merged: each value with a comment naming the layer it comes from
+(default: the tool's own list; org: the organisation's organization.yml;
+machine: this machine's list; implied: none states it). An organisation
+whose label is not the name it declares for itself is marked refused.
+--json has the same values and no comments" --arg "[organization]" \
+  --example "anfs organization show anfs" --read --result records
+cli_cmd "organization add" "Add an organisation to this machine's list
+
+<name> is the organisation's own name (name: in its organization.yml,
+else its GitHub owner): the namespace its addresses are written in
+everywhere, never a local label. [origin] is its GitHub owner when that
+is not <name>. Its default source, github.com/<origin>/.anfs, is cloned
+at sources/<name>/anfs, its organization.yml linked as
+~/.config/anfs/organizations/<name>.yml and the sources it declares
+cloned; one that calls itself otherwise (name: in its organization.yml)
+is refused and taken off again. resolve is explicit unless --resolve
+auto says otherwise: only full names (<name>/<resource>) reach it." \
+  --opt "--resolve MODE: auto (a bare name may reach it) or explicit (the default)" \
+  --opt "--priority N: Its priority, a plain number (1 wins over 2)" \
+  --example "anfs organization add roteoh maxcole" \
+  --example "anfs organization add rjayroach --resolve auto --priority 1" \
+  --arg "name" --arg "[origin]"
+cli_cmd "organization remove" "Take an organisation (or this machine's override of one) off the list
+
+Its entry goes from this machine's list, and the link of its
+organization.yml; its checkouts under sources/<name>/ are left as they
+are. The tool's own organisation stays: only this machine's override of
+it goes" --alias rm \
+  --opt "-y --yes: Do not ask before taking it off" --arg "organization"
+cli_cmd "organization set" "Set an organisation's origin, resolve, priority or ui
+
+origin: its GitHub owner; resolve: auto or explicit; priority: a plain
+number (lower wins); ui: true or false. Written in this machine's list
+(an override entry for the tool's own organisation). An empty value
+takes the key off" \
+  --example "anfs organization set lgat resolve explicit" \
+  --example "anfs organization set anfs priority 10" \
+  --example "anfs organization set anfs ui true" \
+  --arg "organization" --arg "key: origin, resolve, priority or ui" --arg "value"
+cli_cmd "organization migrate" "Move a machine onto the organisations
+
+On a machine set up before the organisations: user.yml's entries become
+~/.config/anfs/organizations.yml's organisations, in their order as
+priorities 1..n, resolve: auto for each that was active; an entry for
+anfs-io's .anfs, system or stack (or the names core and stack) is a
+source of the tool's own organisation anfs (kernel, extensions), its
+ref kept. user.yml and system.yml go (a link is taken away, a plain
+file kept under ~/.local/state/anfs/migrated/). Then each checkout at
+sources/<label> moves to its organisation's place (sources/<org>/anfs,
+sources/anfs/kernel, sources/anfs/extensions), and the links and
+records that name the old place or label follow it. Safe to run again:
+a second run moves what is left." \
+  --example "anfs organization migrate"
+cli_group source "The sources: the repos an organisation's resources come from"
+cli_cmd "source list" "The sources in priority order, and where each stands
+
+Every organisation's sources in priority order, each by its id
+<org>/<label> (anfs/kernel; an organisation's default source is
+<org>/anfs): its state, branch, commits ahead of and behind its
+upstream, when it last fetched (--fetch makes it current, pulling
+nothing), its organisation's resolve and priority. The URL, origin,
+layer, organisation, clone, ui, what it provides and its path are
+--json's (or --columns); anfs source show has everything about one" --alias ls \
   --opt "--fetch: Fetch each source first (git fetch: nothing is pulled)" \
-  --example "anfs src ls --fetch     # ahead and behind, as the remotes are now" \
-  --example "anfs src ls --columns=source,status,provides" \
+  --example "anfs source ls --fetch     # ahead and behind, as the remotes are now" \
+  --example "anfs source ls --columns=source,status,provides" \
   --table "$GITSRC_LIST_TABLE" --read
-cli_cmd "src show" "Everything about one source: where it stands, what it holds
+cli_cmd "source show" "Everything about one source: where it stands, what it holds
 
-One source: its layer, URL and path (and whether it is a link to a
-checkout elsewhere), branch and upstream, commits ahead and behind,
+One source: its layer, origin, URL and path (and whether it is a link
+to a checkout elsewhere), branch and upstream, commits ahead and behind,
 when it last fetched, uncommitted changes, the last commit, what it
 provides and how many of each. --fetch fetches it first (nothing is
-pulled)" --arg "source" \
+pulled)" --arg "source: <org>/<label>" \
   --opt "--fetch: Fetch the source first (git fetch: nothing is pulled)" \
-  --example "anfs src show core --fetch" \
+  --example "anfs source show anfs/kernel --fetch" \
   --detail "$(gitsrc_show_detail)" --read
-cli_cmd "src add" "Add a source to this machine's list (a directory is linked at once)
+cli_cmd "source add" "Add a source to an organisation on this machine
 
-A git URL is cloned by the next src update; a directory is linked into
-the sources at once (and listed whole, never pulled). A single word (no
-scheme, host, : or /) that is no directory here is a GitHub owner: its
-organisation's anfs record, https://github.com/<owner>/.anfs, aliased
-<owner> unless [alias] says otherwise; once cloned, its declaration
-(sources.yml at its top) is linked as ~/.config/anfs/sources/<owner>.yml
-and the repos it names are sources too. An explicit source is cloned
-and updated too, but a bare name never reaches what it defines (nor
-installs its package layers): only its full name, <alias>/<name>." \
-  --opt "--top: Before the other sources of this machine's list (among those of no priority)" \
-  --opt "--explicit: Listed with resolve: explicit (reached only by full name)" \
-  --opt "--ref REF: Follow a tag or a branch (ref: REF; src update checks it out)" \
-  --opt "--priority N: Its priority, a plain number (1 wins over 2)" \
-  --example "anfs src add acme" \
-  --example "anfs src add --explicit git@github.com:lgat-io/anfs lgat" \
-  --example "anfs src add --ref v0.50.0 https://github.com/anfs-io/system core" \
-  --arg "url: A git URL, a directory, or a GitHub owner (its <owner>/.anfs)" \
-  --arg "[alias]: The source's name (default: the owner, or the repo's name)"
-cli_cmd "src remove" "Take a source (or an override) off this machine's list" --alias rm \
-  --opt "-y --yes: Do not ask before taking it off" --arg "source"
-cli_cmd "src set-url" "Give a source another URL; its place stays
+A source of <org> only this machine has: [origin] is its repository at
+the organisation's owner (default: <label>), a git URL, or a directory
+(linked at sources/<org>/<label>, never pulled). A source the
+organisation declares but this machine does not clone (clone: false) is
+cloned again. Cloned by the next source update" \
+  --example "anfs source add rjayroach/tools" \
+  --example "anfs source add rjayroach/notes ~/dev/notes" \
+  --arg "source: <org>/<label>" --arg "[origin]"
+cli_cmd "source remove" "Take a source off this machine
 
-This machine's list takes the URL for the source, in one write (its
-entry, or one over the tool's or an organisation's source): its place,
-priority and resolve: stay. A clone's origin follows a git URL; a
-source that is a link to a checkout elsewhere keeps its origin; a
-directory is linked, as src add links one." \
-  --example "anfs src set-url rjayroach git@github.com:rjayroach/anfs.git" --arg "source" --arg "url"
-cli_cmd "src set-ref" "Make a source follow a tag or a branch (--unset: its default branch)
+A source only this machine's list has goes off it; one the organisation
+(or the tool's own list) declares is no longer cloned here (clone:
+false). The default source goes with its organisation. The checkout is
+left as it is" --alias rm \
+  --opt "-y --yes: Do not ask" --arg "source: <org>/<label>"
+cli_cmd "source set" "Set a source's origin, ref or clone
 
-The ref a source follows: a tag (src update fetches the tags, pruning
-those its remote deleted, and checks it out detached at it) or a branch
-(checked out, tracking origin's, and pulled as any branch is). Written
-in this machine's list, in one write; checked out by the next src
-update. A source of a lower layer (the tool's, an organisation's) gets
-a ref-only entry there (<alias>: {ref: REF}), keeping its place.
---unset takes the ref off:
-the next src update puts the source back on its default branch.
-src list's BRANCH shows the tag a source is at, src show its ref." \
-  --opt "--unset: Follow no ref: the source's default branch, as before" \
-  --example "anfs src set-ref core v0.50.0" --example "anfs src set-ref --unset core" \
-  --arg "source" --arg "[ref]"
-cli_cmd "src set-priority" "Give a source a priority (--unset: none)
-
-A plain number, lower wins (1 over 2): the sources with one come
-first, lowest number first; the rest after them, by layer (this
-machine's list, the organisations', the tool's) and listed order.
-Written in this machine's list only (an override entry for a source of
-a lower layer)." \
-  --opt "--unset: No priority: after every numbered source" \
-  --example "anfs src set-priority core 10" --example "anfs src set-priority --unset core" \
-  --arg "source" --arg "[n]"
-cli_cmd "src set-resolve" "Whether a bare name may resolve to a source
-
-auto (the default): a bare name, and a dependency, may resolve to the
-source; explicit: only its full name (<alias>/<name>) reaches what it
-defines, and none of its package layers is installed by a bare name.
-Written in this machine's list (an override entry for a source of a
-lower layer)." \
-  --example "anfs src set-resolve lgat explicit" --arg "source" --arg "mode: auto or explicit"
-cli_cmd "src set-ui" "Give a source a ui: map (--unset: none)
-
-The source's ui: map (YAML or JSON), carried as it is: src list
---json's ui, for the ui to read. Written in this machine's list (an
-override entry for a source of a lower layer)." \
-  --opt "--unset: Take the ui: map off" \
-  --example "anfs src set-ui anfs-dev '{home: true}'" --arg "source" --arg "[map]"
-cli_cmd "src migrate" "Turn the old user.yml and system.yml into this machine's sources.yml
-
-Once, on a machine set up before the layered sources.yml: user.yml's
-entries become ~/.config/anfs/sources.yml's, in their order as
-priorities 1..n, with their aliases, URLs, refs (active: false is
-resolve: explicit); system.yml's sources are the tool's own list now.
-Both files go (a link is taken away, a plain file kept under
-~/.local/state/anfs/migrated/). Refused when sources.yml lists sources
-already; nothing to do without the old files. Neither is read any
-more: until this runs, every tool says so." \
-  --example "anfs src migrate"
-cli_cmd "src rename" "Give a source another alias; everything about it follows
-
-The clone moves (sources/<old> to sources/<new>; one already moved by
-hand, with sources/<old> a link to it, is finished), your list's entry
-is renamed, every record and claim that names <old>/<name> names
-<new>/<name> (ppm's trackers, by: labels and claims.yml, the backup
-manifest, callbacks, stack records, psm's skills, pmm's machines) and
-every link into the clone is made again into the new one, relative.
-The spaces root's <old> directory moves with it. Nothing is installed or
-removed and no hook runs. Refused when <new> is another source" \
-  --opt "-n --dry-run: Print the plan; change nothing" \
-  --example "anfs src rename -n user rjayroach" --arg "old" --arg "new"
-cli_cmd "src ssh" "Switch GitHub HTTPS sources and their remotes to SSH" --arg "[source]"
-cli_cmd "src update" "Clone missing sources and pull the others
+origin: its repository's name at the organisation's owner, a git URL or
+a directory (a clone's origin follows); ref: a tag or a branch the next
+source update checks out (a tag detached at it, a branch tracking
+origin's; empty: its default branch); clone: false to not clone it
+here. Written in this machine's list (an override entry for a declared
+source). An empty value takes the key off" \
+  --example "anfs source set anfs/kernel ref v0.51.0" \
+  --example "anfs source set anfs/kernel ref ''" \
+  --arg "source: <org>/<label>" --arg "key: origin, ref or clone" --arg "value"
+cli_cmd "source ssh" "Switch the sources' GitHub HTTPS remotes to SSH" --arg "[source]"
+cli_cmd "source update" "Clone missing sources and pull the others
 
 Clone missing sources and bring the others up to their upstream,
 never dropping a commit: a branch the upstream is ahead of is
 fast-forwarded; one with commits of its own is rebased onto it only
 when that applies cleanly, else left as it is, its commits named,
 with how to keep them (nothing in anfs resets a source). A source
-with uncommitted changes is skipped. It ends with a line per source
-that has unpushed commits (core: 3 unpushed). Local paths are
-linked, never pulled. A source with a ref (src set-ref) is brought to
-it: the tags fetched (those its remote deleted pruned), a tag checked
-out detached at it, a branch tracking origin's; one with none is on its
-default branch when it was left detached. A source aliased user (an old host's: there
-is no user alias) is then renamed to its name, as src rename does" --arg "[source...]" \
-  --example "anfs src update core"
-cli_cmd "src push" "Push the current branch of each source to its upstream
+with uncommitted changes is skipped, one with clone: false too. It
+ends with a line per source that has unpushed commits. Local paths are
+linked, never pulled. A source with a ref is brought to it. An
+organisation's default source links its organization.yml, and the
+sources it declares are cloned in the same run; one whose name: is not
+the organisation's label on this machine is refused" --arg "[source...]" \
+  --example "anfs source update anfs/kernel"
+cli_cmd "source push" "Push the current branch of each source to its upstream
 
 Push the current branch of each source to its upstream (plain git
 push: never forced, no --set-upstream); a source with uncommitted
@@ -258,12 +261,13 @@ version bumps) is pushed once more, once" \
   --opt "-n --dry-run: Say what would be pushed: the branch, its upstream, the commits" \
   --arg "[source...]" \
   --table "SOURCE:source STATUS:status BRANCH:branch UPSTREAM:upstream :commits :error"
-cli_cmd "src install" "Install everything a source holds
+cli_cmd "source install" "Install everything a source holds
 
-Install everything a source holds: its packages (ppm),
-containers (pcm), machines (pmm), skills (psm)
-and spaces (wsm), in that order. To pick single resources use the
-tool itself." --opt "-y --yes: Do not ask before installing whole sources" --arg "source..."
+Install everything a source (<org>/<label>) or a whole organisation
+(<org>) holds: its packages (ppm), containers (pcm), machines (pmm),
+skills (psm) and spaces (wsm), in that order, each resource by its
+address (<org>/<resource>). To pick single resources use the tool
+itself." --opt "-y --yes: Do not ask before installing whole sources" --arg "source..."
 # Stacks, anfs's own resource (lib/anfs/stacks.sh)
 cli_cmd list "Every stack in every source: STACK STATUS VERSION
 
@@ -349,9 +353,9 @@ anfs/anfs), your repo (--repo), the other sources, then the toolkit
 developer's machine: ~/.local/bin/{anfs,ppm} and ANFS_LIB are the core
 checkout's distro/, so a pull of core is live (an installed formula is
 then ignored). Writes nothing into your shell's config." \
-  --opt "--sources DIR: Link each source DIR has (DIR/<alias>) instead of cloning it; never pulled" \
+  --opt "--sources DIR: Link each source DIR has (DIR/<org>/anfs, DIR/<org>/<name>) instead of cloning it; never pulled" \
   --opt "--repo URL: Your customization repo (a git URL or a path), highest priority" \
-  --opt "--as ALIAS: --repo's alias, whatever its sources.yml says" \
+  --opt "--as NAME: --repo's organisation name (default: its GitHub owner, or its directory's name); the name its organization.yml declares" \
   --opt "--base: Only core and its base packages: no other source, no toolkit" \
   --opt "--dev: Run core's checkout: its distro/ commands and library (ANFS_LIB)" \
   --arg "[package...]" \
@@ -384,14 +388,15 @@ command that needs a terminal (cli_cmd --terminal) answers 77" \
 cli_group tool "Write a new tool to the standard, and check tools against it"
 cli_cmd "tool new" "Write a new tool: a package that installs and passes its tests
 
-Write a new tool into <source>/packages/<name>/: package.yml, the
+Write a new tool into a source's packages/<name>/ (the package
+<org>/<name>): package.yml, the
 command on core's libraries (a list, show, the config group; with
 --records install and remove that record who asked, --by), its
 <name>.env, completion, tests/<name>.bats and a README. It installs and
 passes its tests as written; replace its example items with what it
 manages. The anfs-tool skill has the rules. Refuses a package that is
 there (73)." \
-  --opt "--source SOURCE: The source to write into: an alias, or a directory (default: your own)" \
+  --opt "--source SOURCE: The source to write into: its id (rjayroach, anfs/kernel), or a directory (default: your own)" \
   --opt "--description TEXT: One line, under 80 characters, for package.yml and the help" \
   --opt "--records: With install and remove that record who asked (record.sh, --by)" \
   --arg "name" \
@@ -404,7 +409,7 @@ tool run in a temp HOME: package.yml, the description, the libraries,
 settings, tests, completion, no Error: lines, the help's levels and
 widths, the bare help's time, an unknown command, --json, a list in
 80 columns, no colour piped. ok, fail, warn, skip; exit 1 on a fail." \
-  --arg "package...: A package (a name, source/name, or its directory)" \
+  --arg "package...: A package (a name, <org>/<name>, or its directory)" \
   --example "anfs tool check ppm" --example "anfs tool check --status=fail anfs/pcm anfs/tsm" \
   --table "CHECK:check STATUS:status DETAIL:detail :package :rule"
 ! declare -F anfs_report_cli >/dev/null || anfs_report_cli
@@ -466,8 +471,8 @@ _anfs_target() {
     anfs_tool_bin "$tool"
     [[ -x "$REPLY" ]] && return 0
     [[ -z "${2:-}" ]] || return 1
-    ! declare -F anfs_fail >/dev/null || anfs_fail 69 "$tool is not installed (ppm install core/$tool)"
-    echo "anfs: $tool is not installed (ppm install core/$tool)" >&2
+    ! declare -F anfs_fail >/dev/null || anfs_fail 69 "$tool is not installed (ppm install anfs/$tool)"
+    echo "anfs: $tool is not installed (ppm install anfs/$tool)" >&2
     exit 69
   fi
   [[ -n "${ANFS_FROM_PACKAGE[$name]:-}" ]] || return 1
@@ -507,14 +512,21 @@ _anfs_forward() {
 
 cli_help_epilogue() {
   cat <<'EOF'
-A source is a git repo (or a local directory) listed in one of three layers,
-merged: the tool's own list (core, stack), each organisation's declaration
-(~/.config/anfs/sources/<org>.yml, linked from its .anfs), and this machine's
-~/.config/anfs/sources.yml (written by anfs src only; it overrides the others
-and holds priorities), as sources: {<alias>: {url: <url>}}. One with resolve:
-explicit is cloned and updated like the rest, but only its full name
-(<alias>/<name>) reaches what it defines. `anfs src list` shows
-where each one stands; `anfs src show <source>` everything about one.
+An organisation is a namespace, known everywhere by its own name (name: in
+its organization.yml, else its GitHub owner). Its default source is its
+.anfs repo (id <org>/anfs, at sources/<org>/anfs); the sources its
+organization.yml declares are <org>/<label>, at sources/<org>/<label>. An
+address is <org>/<name> (a space <org>/<path>): it never names a source, and
+is looked up across all the organisation's sources (a name two of them
+define is refused); a bare name resolves by the organisations' priority,
+through those with resolve: auto only (explicit is the default). Three
+layers, merged: the tool's own list (anfs: kernel, extensions), each
+organisation's organization.yml (linked as
+~/.config/anfs/organizations/<org>.yml), and this machine's
+~/.config/anfs/organizations.yml (written by anfs organization and anfs
+source only). `anfs organization show` is the merged view; `anfs source
+list` shows where each source stands, `anfs source show <source>`
+everything about one.
 EOF
 }
 
@@ -668,13 +680,13 @@ tool() {
   local bin
   anfs_tool_bin "$1"; bin="$REPLY"
   shift
-  [[ -x "$bin" ]] || die "$(basename "$bin") is not installed (ppm install core/$(basename "$bin"))"
+  [[ -x "$bin" ]] || die "$(basename "$bin") is not installed (ppm install anfs/$(basename "$bin"))"
   "$bin" "$@"
 }
 
 confirm() { anfs_confirm "$@"; }
 
-# `anfs src ...`: the work is lib/anfs/sources.sh's
+# `anfs organization ...`, `anfs source ...`: the work is lib/anfs/sources.sh's
 # A command that edits the lists: the view as it was is told (and recorded) first, so what this
 # command adds, removes or changes is its own event; then the view it left
 _src_edit() {
@@ -686,7 +698,25 @@ _src_edit() {
   gitsrc_view_sync
   return "$rc"
 }
-cmd_src_list() {
+cmd_organization_list() { _need_lib anfs_table table.sh; gitsrc_org_list; }
+cmd_organization_show() { gitsrc_org_show "$@"; }
+cmd_organization_add() {
+  local -a o=()
+  [[ -z "${CLI_OPT[resolve]:-}" ]] || o+=(--resolve "${CLI_OPT[resolve]}")
+  [[ -z "${CLI_OPT[priority]:-}" ]] || o+=(--priority "${CLI_OPT[priority]}")
+  _rename_libs
+  _src_edit gitsrc_org_add "$@" ${o[@]+"${o[@]}"}
+}
+cmd_organization_remove() {
+  anfs_confirm "organization remove takes $1 off this machine's list" "Remove organisation $1?"
+  _src_edit gitsrc_org_remove "$@"
+}
+cmd_organization_set() { _src_edit gitsrc_org_set "$@"; }
+cmd_organization_migrate() { _rename_libs; _src_edit gitsrc_migrate; }
+# Plumbing (anfs setup --repo): add your own organisation from its repo; prints its name
+cmd_organization___own() { _rename_libs; gitsrc_add_own "$@"; }
+
+cmd_source_list() {
   local rc=0
   _need_lib anfs_table table.sh
   if ${CLI_OPT[fetch]:-false}; then
@@ -694,60 +724,24 @@ cmd_src_list() {
   fi
   gitsrc_list
   # the table a person reads (a terminal, or the aligned form asked for): where the rest is
-  if [[ -t 1 || "${ANFS_TABLE:-}" == aligned ]] && ! anfs_json_on; then anfs_next --err "anfs src show <source>"; fi
+  if [[ -t 1 || "${ANFS_TABLE:-}" == aligned ]] && ! anfs_json_on; then anfs_next --err "anfs source show <source>"; fi
   return "$rc"
 }
-cmd_src_show() {
+cmd_source_show() {
   local rc=0
   gitsrc_collect
-  [[ "$(gitsrc_index "$1")" != 9999 ]] || anfs_fail 69 "no source '$1' (anfs src list)"
+  [[ "$(gitsrc_index "$1")" != 9999 ]] || anfs_fail 69 "no source '$1' (anfs source list)"
   if ${CLI_OPT[fetch]:-false}; then gitsrc_fetch "$1" || rc=1; fi
   gitsrc_show "$1"
   return "$rc"
 }
-cmd_src_add() {
-  local -a o=()
-  ! ${CLI_OPT[top]:-false} || o+=(--top)
-  ! ${CLI_OPT[explicit]:-false} || o+=(--explicit)
-  [[ -z "${CLI_OPT[ref]:-}" ]] || o+=(--ref "${CLI_OPT[ref]}")
-  [[ -z "${CLI_OPT[priority]:-}" ]] || o+=(--priority "${CLI_OPT[priority]}")
-  _src_edit gitsrc_add ${o[@]+"${o[@]}"} "$@"
+cmd_source_add() { _src_edit gitsrc_src_add "$@"; }
+cmd_source_remove() {
+  anfs_confirm "source remove takes $1 off this machine" "Remove source $1?"
+  _src_edit gitsrc_src_remove "$@"
 }
-cmd_src_remove() {
-  anfs_confirm "src remove takes $1 off this machine's list" "Remove source $1?"
-  _src_edit gitsrc_remove "$@"
-}
-cmd_src_set_url() { _src_edit gitsrc_set_url "$@"; }
-cmd_src_set_ref() {
-  if ${CLI_OPT[unset]:-false}; then
-    [[ $# -eq 1 ]] || anfs_fail 64 "src set-ref --unset takes the source alone (usage: anfs src set-ref --unset <source>)"
-    _src_edit gitsrc_set_ref --unset "$1"
-  else
-    [[ $# -eq 2 ]] || anfs_fail 64 "src set-ref needs a tag or a branch (usage: anfs src set-ref <source> <ref>; --unset <source> takes it off)"
-    _src_edit gitsrc_set_ref "$@"
-  fi
-}
-cmd_src_set_priority() {
-  if ${CLI_OPT[unset]:-false}; then
-    [[ $# -eq 1 ]] || anfs_fail 64 "src set-priority --unset takes the source alone (usage: anfs src set-priority --unset <source>)"
-    _src_edit gitsrc_set_priority --unset "$1"
-  else
-    [[ $# -eq 2 ]] || anfs_fail 64 "src set-priority needs a number (usage: anfs src set-priority <source> <n>; --unset <source> takes it off)"
-    _src_edit gitsrc_set_priority "$@"
-  fi
-}
-cmd_src_set_resolve() { _src_edit gitsrc_set_resolve "$@"; }
-cmd_src_set_ui() {
-  if ${CLI_OPT[unset]:-false}; then
-    [[ $# -eq 1 ]] || anfs_fail 64 "src set-ui --unset takes the source alone (usage: anfs src set-ui --unset <source>)"
-    _src_edit gitsrc_set_ui --unset "$1"
-  else
-    [[ $# -eq 2 ]] || anfs_fail 64 "src set-ui needs a map (usage: anfs src set-ui <source> '{home: true}'; --unset <source> takes it off)"
-    _src_edit gitsrc_set_ui "$@"
-  fi
-}
-cmd_src_migrate() { _src_edit gitsrc_migrate; }
-cmd_src_ssh()    { _src_edit gitsrc_ssh "$@"; }
+cmd_source_set() { _src_edit gitsrc_src_set "$@"; }
+cmd_source_ssh() { _src_edit gitsrc_ssh "$@"; }
 # rename.sh and what it needs: the linker, atomic writes and the run locks, the skills folders
 _rename_libs() {
   local l
@@ -755,25 +749,11 @@ _rename_libs() {
     # shellcheck source=/dev/null
     if [[ -f "$ANFS_LIB_DIR/$l.sh" ]]; then source "$ANFS_LIB_DIR/$l.sh"; fi
   done
-  _need_lib anfs_src_rename rename.sh
+  _need_lib anfs_src_relocate rename.sh
 }
-cmd_src_rename() {
-  _rename_libs
-  anfs_src_rename "$@"
-}
-# An old-shape host's `user` source takes its name after the pull (anfs-xyil: no `user` alias)
-cmd_src_update() {
-  local rc=0
-  gitsrc_update "$@" || rc=$?
-  _rename_libs
-  anfs_src_user_migrate || return 1
-  return "$rc"
-}
-# Plumbing (anfs setup --repo): add your own repo under its name (its sources.yml's, else its repo's
-# name, or [as]; never `user`, an old-shape host's `user` source renamed first); prints the alias
-cmd_src___own()  { _rename_libs; gitsrc_add_own "$@"; }
-# `anfs src push`: every source and where it is, for lib/anfs/repo.sh's push command
-cmd_src_push() {
+cmd_source_update() { _rename_libs; gitsrc_update "$@"; }
+# `anfs source push`: every source and where it is, for lib/anfs/repo.sh's push command
+cmd_source_push() {
   local i
   _need_lib anfs_repo_push_cli repo.sh
   ANFS_PUSH_IDS=() ANFS_PUSH_DIRS=()
@@ -782,11 +762,12 @@ cmd_src_push() {
     gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
     ANFS_PUSH_IDS+=("${GITSRC_NAMES[$i]}") ANFS_PUSH_DIRS+=("$REPLY")
   done
-  anfs_repo_push_cli source "anfs src list" "$@"
+  anfs_repo_push_cli source "anfs source list" "$@"
 }
 
 # What cli.sh asks for on a tab press (complete_<kind>)
 complete_source() { gitsrc_collect 2>/dev/null; printf '%s\n' "${GITSRC_NAMES[@]}"; }
+complete_organization() { gitsrc_collect 2>/dev/null; printf '%s\n' "${GITSRC_O_NAMES[@]}"; }
 complete_tool()   { printf '%s\n' $ANFS_TOOLS; }
 complete_stack()  { anfs_sources stacks 2>/dev/null; anfs_list stacks; }
 
@@ -813,24 +794,38 @@ cmd_remove() {
   stack_remove "${CLI_OPT[yes]:-false}" "${CLI_OPT[target]:-}" "$@"
 }
 
-cmd_src_install() {
+# True when <source> (an organisation: any of its sources) holds <kind>/
+_src_install_has() {
+  local i
+  if [[ "$1" == */* ]]; then [[ -d "$(gitsrc_dir "$1")/$2" ]]; return; fi
+  for i in "${!GITSRC_NAMES[@]}"; do
+    [[ "${GITSRC_ORGS[$i]}" == "$1" ]] || continue
+    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+    [[ ! -d "$REPLY/$2" ]] || return 0
+  done
+  return 1
+}
+cmd_source_install() {
   local yes=${CLI_OPT[yes]:-false} arg
   local -a srcs=()
   for arg in "$@"; do
-    [[ "$arg" != */* ]] || die "src install takes whole sources ('${arg%%/*}'); for one resource use the tool: ${ANFS_TOOLS// /|} install $arg"
+    [[ "$arg" != */*/* ]] || die "source install takes whole sources (<org>, <org>/<label>); for one resource use the tool: ${ANFS_TOOLS// /|} install $arg"
     srcs+=("$arg")
   done
 
   gitsrc_update_stale >/dev/null 2>&1 || true
   gitsrc_collect
-  local src dir t tld plan=""
+  local src dir t tld plan="" e
   for src in "${srcs[@]}"; do
-    [[ "$(gitsrc_index "$src")" != 9999 ]] || die "'$src' is not a source (anfs src list; anfs src add <url> $src)"
+    if [[ "$(gitsrc_index "$src")" == 9999 ]]; then
+      [[ "$src" == */* ]] || die "'$src' is not an organisation (anfs organization list; anfs organization add $src)"
+      die "'$src' is not a source (anfs source list; anfs source add $src)"
+    fi
     dir=$(gitsrc_dir "$src")
-    [[ -d "$dir" ]] || anfs_die_next "anfs src update $src" "source '$src' is not cloned yet"
+    [[ -d "$dir" ]] || anfs_die_next "anfs source update $src" "source '$src' is not cloned yet"
     for t in $ANFS_TOOLS; do
       for tld in $(anfs_tool_dir "$t"); do
-        [[ -d "$dir/$tld" ]] && plan="$plan  $src: $tld ($t)"$'\n'
+        _src_install_has "$src" "$tld" && plan="$plan  $src: $tld ($t)"$'\n'
       done
     done
   done
@@ -850,15 +845,32 @@ cmd_src_install() {
     for src in "${srcs[@]}"; do
       local k has=""
       for k in $(anfs_tool_dir "$t"); do
-        [[ -d "$(gitsrc_dir "$src")/$k" ]] && has+="${has:+ }$k"
+        _src_install_has "$src" "$k" && has+="${has:+ }$k"
       done
-      [[ -z "$has" ]] || { specs+=("$src/"); tld="$has"; }
+      [[ -n "$has" ]] || continue
+      tld="$has"
+      if [[ "$src" != */* ]]; then
+        # an organisation: the tool takes all of it
+        specs+=("$src/")
+      elif [[ " $has " == *" spaces "* && "${src#*/}" != "$GITSRC_DEFAULT_DIR" ]]; then
+        # a source's spaces are its mount
+        specs+=("$src")
+      else
+        # a delegated source: each of its resources, by address (<org>/<resource>)
+        for k in $has; do
+          for e in "$(gitsrc_dir "$src")/$k"/*/; do
+            [[ -d "$e" ]] || continue
+            e="${e%/}"
+            specs+=("${src%%/*}/${e##*/}")
+          done
+        done
+      fi
     done
     [[ ${#specs[@]} -gt 0 ]] || continue
     # Not every tool is in the system stack (pmm is not): one that is missing is skipped, said so
     anfs_tool_bin "$t"
     if [[ ! -x "$REPLY" ]]; then
-      anfs_warn "$t is not installed: skipping ${specs[*]} $tld (ppm install core/$t)"
+      anfs_warn "$t is not installed: skipping ${specs[*]} $tld (ppm install anfs/$t)"
       continue
     fi
     # Confirmed above: a whole source is what each tool asks about
@@ -872,7 +884,7 @@ cmd_src_install() {
   done
   if [[ -n "$failed" ]]; then
     anfs_summary "Installed ${srcs[*]}: ${failed% } failed"
-    anfs_next "anfs src install -v ${srcs[*]}"
+    anfs_next "anfs source install -v ${srcs[*]}"
   elif (( n > 1 )); then
     anfs_summary "Installed ${srcs[*]} with $n tools"
   fi
@@ -1654,7 +1666,7 @@ _rpc_versions() {
   fi
   # anfs's release (core's release resource, releases/anfs/release.yml: anfs-lje1i, anfs/vrm):
   # 0.50.0, or 0.51.0-dev.N on main
-  local rel="$ANFS_SOURCES_HOME/core/releases/anfs/release.yml"
+  local rel="$ANFS_CORE_DIR/releases/anfs/release.yml"
   if [[ -f "$rel" ]]; then
     while IFS= read -r line; do
       [[ "$line" == version:* ]] || continue
@@ -1687,7 +1699,8 @@ _rpc_versions() {
 #
 # Each method names the tool that runs it, "x-anfs-tool" (its __schema's tool: "anfs work" for
 # anfs.work.*; the API's own methods are anfs's), and the package that ships that executable and
-# its source, "x-anfs-package" (anfs/dsm) and "x-anfs-source" (core): ppm's record of who made the
+# its source, "x-anfs-package" (anfs/dsm) and "x-anfs-source" (the id of the source holding it,
+# anfs/kernel: one organisation's sources share its namespace): ppm's record of who made the
 # link ~/.local/bin/<executable> (its tracker), null for one no package installed. The document's
 # "x-anfs-tools" has each tool's summary, description, version, package and source;
 # components.schemas has Messages and Message, an action's result (methods.sh).
@@ -1704,7 +1717,7 @@ _rpc_builtins() {
   REPLY+=',{"name":"anfs.detached","summary":"How a detached run went: running, ok or failed","paramStructure":"by-name","params":[{"name":"name","required":true,"schema":{"type":"string"}}],"result":{"name":"status","schema":{"type":"object","properties":{"detached":{"type":"string"},"status":{"enum":["running","ok","failed"]},"exit":{"type":"integer"},"ended":{"type":"integer"},"command":{"type":"array","items":{"type":"string"}},"error":{"type":"string"}}}},"x-anfs-grant":"read"}'
 }
 
-# Who installed each executable in ~/.local/bin, into RPC_OWNER: executable => <source>/<package>.
+# Who installed each executable in ~/.local/bin, into RPC_OWNER: executable => <org>/<package>.
 # ppm's tracker records the links a package made (.local/bin/<tool>; only one package can own
 # that link): one grep over it
 _rpc_owners() {
@@ -1723,24 +1736,42 @@ _rpc_owners() {
   done < <(grep -rHE '^[[:space:]]*-[[:space:]]*["'"'"']?\.local/bin/[a-z][a-z0-9-]*["'"'"']?[[:space:]]*$' "$tracker" 2>/dev/null)
 }
 
+# The id of the source holding package <org>/<name> (the one of the organisation's sources with
+# packages/<name>), into REPLY; empty for none
+_rpc_pkg_source() {
+  local i
+  REPLY=""
+  [[ "$1" == */* ]] || return 0
+  gitsrc_collect
+  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+    [[ "${GITSRC_ORGS[$i]:-${GITSRC_NAMES[$i]%%/*}}" == "${1%%/*}" ]] || continue
+    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+    [[ -d "$REPLY/packages/${1#*/}" ]] || continue
+    REPLY="${GITSRC_NAMES[$i]}"
+    return 0
+  done
+  REPLY=""
+}
+
 # One tool's schema (JSON on stdin) as discover's methods (an array's members), into REPLY, and
 # its entry of x-anfs-tools into RPC_TOOL_ENTRY ("<name>":{...}): each method with the API's
 # stream, its tool, package and source; what is refused left out.
 # Usage: _rpc_discover_tool <tool> <executable>
 _rpc_discover_tool() {
-  local tool="$1" exe="$2" skip="" json pkg
+  local tool="$1" exe="$2" skip="" json pkg src
   [[ "$tool" != anfs ]] || skip="rpc ${!ANFS_TOOL_OF[*]} ${!ANFS_FROM_PACKAGE[*]}"
   json=$(cat)
   _rpc_owners
   pkg=${RPC_OWNER[$exe]:-}
   [[ -z "$tool" || "$tool" == anfs || -z "${RPC_DECL[$tool]:-}" ]] || pkg=${pkg:-${RPC_DECL[$tool]}}
-  RPC_TOOL_ENTRY=$(PKG="$pkg" yq -p json -o json -I0 '{.tool: {"summary": (.summary | select(. != "") // null),
+  _rpc_pkg_source "$pkg"; src="$REPLY"
+  RPC_TOOL_ENTRY=$(PKG="$pkg" SRC="$src" yq -p json -o json -I0 '{.tool: {"summary": (.summary | select(. != "") // null),
       "description": (.description | select(. != "") // null), "version": (.version // null),
       "package": (strenv(PKG) | select(. != "") // null),
-      "source": ((strenv(PKG) | select(. != "") | split("/") | .[0]) // null)}}' <<< "$json" 2>/dev/null) ||
+      "source": (strenv(SRC) | select(. != "") // null)}}' <<< "$json" 2>/dev/null) ||
     RPC_TOOL_ENTRY=""
   RPC_TOOL_ENTRY=${RPC_TOOL_ENTRY#\{} RPC_TOOL_ENTRY=${RPC_TOOL_ENTRY%\}}
-  REPLY=$(SKIP=" $skip " STREAM="$RPC_STREAM_PARAM" PKG="$pkg" \
+  REPLY=$(SKIP=" $skip " STREAM="$RPC_STREAM_PARAM" PKG="$pkg" SRC="$src" \
     yq -p json -o json -I0 '.tool as $t | [.methods[] | (.["x-anfs-command"] | split(" ")) as $w
       | select(($w | .[-1]) != "implode")
       | select((strenv(SKIP) | test(" " + ($w | .[0]) + " ")) | not)
@@ -1748,7 +1779,7 @@ _rpc_discover_tool() {
       | .["x-anfs-tool"] = $t
       | .["x-anfs-stability"] = (.["x-anfs-stability"] | select(. == "stable") // "experimental")
       | .["x-anfs-package"] = (strenv(PKG) | select(. != "") // null)
-      | .["x-anfs-source"] = ((strenv(PKG) | select(. != "") | split("/") | .[0]) // null)] | .[]' \
+      | .["x-anfs-source"] = (strenv(SRC) | select(. != "") // null)] | .[]' \
     <<< "$json" 2>/dev/null | paste -sd, -) || REPLY=""
 }
 
@@ -1760,8 +1791,10 @@ _rpc_discover() {
   methods=$REPLY tools=$RPC_TOOL_ENTRY
   # the API's own methods are anfs's
   _rpc_builtins; builtins=$REPLY
-  pkg=${RPC_OWNER[anfs]:-} src=${pkg%%/*}
-  if [[ -n "$pkg" ]]; then _rpc_str "$pkg"; pkg=$REPLY; _rpc_str "$src"; src=$REPLY; else pkg=null src=null; fi
+  pkg=${RPC_OWNER[anfs]:-}
+  _rpc_pkg_source "$pkg"; src="$REPLY"
+  if [[ -n "$pkg" ]]; then _rpc_str "$pkg"; pkg=$REPLY; else pkg=null; fi
+  if [[ -n "$src" ]]; then _rpc_str "$src"; src=$REPLY; else src=null; fi
   builtins=${builtins//',"x-anfs-grant":'/',"x-anfs-tool":"anfs","x-anfs-package":'"$pkg"',"x-anfs-source":'"$src"',"x-anfs-stability":"experimental","x-anfs-grant":'}
   methods="$builtins${methods:+,$methods}"
   for name in $(printf '%s\n' "${!ANFS_FROM_PACKAGE[@]}" | sort); do

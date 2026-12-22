@@ -1,0 +1,12 @@
+# The tool's own list of organisations: anfs-io's, the lowest layer (lib/anfs/sources.sh).
+# Read-only, read from the installed tool itself: a new release changes it without touching
+# anyone's file. A machine overrides it in ~/.config/anfs/organizations.yml (anfs organization
+# set, anfs source set), never here. anfs-io's repositories keep their GitHub names for now:
+# kernel is anfs-io/system, extensions anfs-io/stack.
+organizations:
+  anfs:
+    origin: anfs-io
+    resolve: auto
+    sources:
+      kernel: {origin: system}
+      extensions: {origin: stack}

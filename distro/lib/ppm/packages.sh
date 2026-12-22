@@ -18,27 +18,74 @@ fi
 
 # --- Discovery ---
 
-# Collect "repo/pkg" names into PACKAGES, optionally filtered to specific repos
-# Usage: collect_packages [repo1 repo2 ...]
-collect_packages() {
-  local filter_repos
-  filter_repos=("$@")
-  PACKAGES=()
+# Load the package sources unless they are (collect_repos)
+_ppm_repos_loaded() {
+  [[ "${ANFS_SRC_KIND:-}" == packages ]] || collect_repos
+}
 
-  # If no filter provided, get all repo names from sources
-  if [[ ${#filter_repos[@]} -eq 0 ]]; then
-    collect_repos
-    filter_repos=(${REPO_NAMES[@]+"${REPO_NAMES[@]}"})
-  fi
-
-  for repo_name in ${filter_repos[@]+"${filter_repos[@]}"}; do
-    local repo_path="$ANFS_SOURCES_HOME/$repo_name/packages"
-    [[ -d "$repo_path" ]] || continue
-
-    while IFS= read -r dir; do
-      PACKAGES+=("$repo_name/$(basename "$dir")")
-    done < <(ls -d "$repo_path"/*/ 2>/dev/null)
+# The directory of package <org>/<pkg>, into REPLY: the one of the organisation's sources that
+# holds packages/<pkg>/. False, REPLY empty, when none does, or when two do (refused: resolve.sh
+# warns, naming both). Forks nothing.
+# Usage: ppm_pkg_dir_reply <org>/<pkg>
+ppm_pkg_dir_reply() {
+  local org="${1%%/*}" pkg="${1#*/}" i hit=""
+  REPLY=""
+  [[ "$1" == */* && -n "$pkg" && "$pkg" != */* ]] || return 1
+  _ppm_repos_loaded
+  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+    [[ "${ANFS_SRC_NAMES[$i]}" == "$org" && -d "${ANFS_SRC_KDIRS[$i]}/$pkg" ]] || continue
+    if [[ -n "$hit" ]]; then
+      _anfs_dup "$1" "$hit" "$i"
+      REPLY=""
+      return 1
+    fi
+    hit="$i" REPLY="${ANFS_SRC_KDIRS[$i]}/$pkg"
   done
+  [[ -n "$hit" ]]
+}
+
+# True when package <org>/<pkg> is gone: one of the organisation's sources holds packages/ and none
+# of them has it (one defined twice, refused, is not gone)
+# Usage: ppm_pkg_gone <org>/<pkg>
+ppm_pkg_gone() {
+  local org="${1%%/*}" pkg="${1#*/}" i
+  _ppm_repos_loaded
+  anfs_is_source "$org" || return 1
+  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+    [[ "${ANFS_SRC_NAMES[$i]}" == "$org" && -f "${ANFS_SRC_KDIRS[$i]}/$pkg/package.yml" ]] && return 1
+  done
+  return 0
+}
+
+# The id (<org>/<pkg>) of the package a path is in or under (a package's directory, its
+# package.yml, a file of it), into REPLY; false for a path in no package source's packages/
+# Usage: ppm_pkg_id_reply <path>
+ppm_pkg_id_reply() {
+  local i k rest
+  REPLY=""
+  _ppm_repos_loaded
+  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+    k="${ANFS_SRC_KDIRS[$i]}"
+    [[ "$1" == "$k"/?* ]] || continue
+    rest="${1#"$k"/}"
+    REPLY="${ANFS_SRC_NAMES[$i]}/${rest%%/*}"
+    return 0
+  done
+  return 1
+}
+
+
+# Collect "<org>/<pkg>" names into PACKAGES, in priority order, optionally only those of the
+# named organisations (across all of each one's sources; a name two of them define is refused:
+# resolve.sh's anfs_list)
+# Usage: collect_packages [org...]
+collect_packages() {
+  local p
+  PACKAGES=()
+  if [[ $# -eq 0 ]]; then collect_repos; else _ppm_repos_loaded; fi
+  while IFS= read -r p; do
+    [[ -n "$p" ]] && PACKAGES+=("$p")
+  done < <(anfs_list packages "$@")
 }
 
 # --- Categories ---
@@ -52,7 +99,8 @@ _package_metas() {
   collect_packages
   local p meta
   for p in ${PACKAGES[@]+"${PACKAGES[@]}"}; do
-    meta="$ANFS_SOURCES_HOME/${p%%/*}/packages/${p#*/}/package.yml"
+    ppm_pkg_dir_reply "$p" || continue
+    meta="$REPLY/package.yml"
     [[ -f "$meta" ]] && echo "$meta"
   done
 }
@@ -73,14 +121,16 @@ _yq_metas() {
   done
 }
 
-# Every layer ("repo/pkg") that declares a category, in source order
+# Every layer ("<org>/<pkg>") that declares a category, in source order
 # Usage: category_members <category>
 category_members() {
   local metas=() meta
   while IFS= read -r meta; do metas+=("$meta"); done < <(_package_metas)
   # flatten also accepts `categories: ai`
   C="$1" _yq_metas 'select([.categories // []] | flatten | any_c(. == strenv(C))) | filename' \
-    ${metas[@]+"${metas[@]}"} | sed "s|^$ANFS_SOURCES_HOME/||; s|/packages/|/|; s|/package.yml\$||"
+    ${metas[@]+"${metas[@]}"} | while IFS= read -r meta; do
+    ppm_pkg_id_reply "$meta" && printf '%s\n' "$REPLY"
+  done
 }
 
 # Every category declared in the loaded sources, with the number of packages in it ("<c> <n>",
@@ -95,7 +145,7 @@ categories_list() {
 
 # --- Expansion ---
 
-# Expand "repo/" (every package in a source) and "@category" (every name in a category) into
+# Expand "<org>/" (every package of an organisation, across its sources) and "@category" (every name in a category) into
 # packages, skipping those this platform doesn't support. Other arguments pass through.
 # Sets EXPANDED_PACKAGES array in caller's scope
 expand_packages() {
@@ -104,7 +154,7 @@ expand_packages() {
   local arg label p dir supported
   for arg in "$@"; do
     if [[ "$arg" == */ ]] && is_repo_name "${arg%/}"; then
-      label="repo '${arg%/}'"
+      label="organisation '${arg%/}'"
       collect_packages "${arg%/}"
     elif [[ "$arg" == @?* ]]; then
       label="category '${arg#@}'"
@@ -123,7 +173,8 @@ expand_packages() {
     for p in "${PACKAGES[@]}"; do
       # A category's bare name is judged by its highest-priority layer
       if [[ "$p" == */* ]]; then
-        dir="$ANFS_SOURCES_HOME/${p%%/*}/packages/${p#*/}"
+        ppm_pkg_dir_reply "$p"
+        dir="$REPLY"
       else
         dir=$(find_package_dir "$p") && dir="${dir##*$'\t'}"
       fi
@@ -147,9 +198,10 @@ expand_packages() {
 }
 
 # Find all package directories for a given package specifier
-# "repo/pkg" matches only that repo; "pkg" matches every repo containing it, in source order.
-# Multiple matches are layers: higher-priority layers link first and lower layers skip their files.
-# Outputs one "repo_index<TAB>repo_name<TAB>pkg_dir" line per match; returns 1 if none
+# "<org>/<pkg>" matches only that organisation (whichever of its sources holds it); "pkg" every
+# organisation that has it, in source order. Multiple matches are layers: higher-priority layers
+# link first and lower layers skip their files.
+# Outputs one "repo_index<TAB>org<TAB>pkg_dir" line per match; returns 1 if none
 # Optional second arg restricts search to repos at index >= min_index
 # (enforces layered dependency rule: repos can only depend on same or lower-priority repos)
 # The lookup is anfs's (lib/anfs/resolve.sh), over the sources collect_repos loaded.
@@ -159,7 +211,7 @@ find_package_dirs() {
 }
 
 # Find the first (highest-priority) package directory for a given package specifier
-# Outputs "repo_index<TAB>repo_name<TAB>pkg_dir" on success
+# Outputs "repo_index<TAB>org<TAB>pkg_dir" on success
 # Usage: find_package_dir <package_spec> [min_index]
 find_package_dir() {
   local matches
@@ -170,7 +222,7 @@ find_package_dir() {
 # --- Dependency graph ---
 
 # Resolve the full dependency tree for a list of packages into, deps first:
-#   RESOLVE_ORDER  — "repo/pkg" in install order
+#   RESOLVE_ORDER  — "<org>/<pkg>" in install order
 #   RESOLVE_DIRS   — parallel array of package directories
 # Layers of one name land next to each other, highest priority first, so install() links them
 # against one shared skip list (PPM_SKIP_FILE). The algorithm is anfs's (anfs_resolve in
@@ -314,7 +366,7 @@ _list_add() {
   printf '%s' "$list"
 }
 
-# --- Install trackers ($PPM_INSTALLED_DIR/<repo>/<pkg>.yml) ---
+# --- Install trackers ($PPM_INSTALLED_DIR/<org>/<pkg>.yml) ---
 
 # Path to a package's tracker file
 _tracker_path() {
@@ -580,7 +632,7 @@ cmd_list() {
   } | anfs_table
 }
 
-# PPM_LIST_BY["repo/pkg"]: who asks for each installed layer, space-separated (by.sh's reading of
+# PPM_LIST_BY["<org>/<pkg>"]: who asks for each installed layer, space-separated (by.sh's reading of
 # the trackers, one yq call); nothing without by.sh (a test's subset)
 _list_by() {
   declare -F _ppm_by_load >/dev/null || return 0
@@ -589,7 +641,7 @@ _list_by() {
   for q in "${!PPM_BY_OF[@]}"; do PPM_LIST_BY[$q]="${PPM_BY_OF[$q]}"; done
 }
 
-# PPM_LIST_META["repo/pkg"]: the value of meta.<key> (a dotted path) for every package of the
+# PPM_LIST_META["<org>/<pkg>"]: the value of meta.<key> (a dotted path) for every package of the
 # loaded sources that declares it: a scalar as it is, a list space-separated, a map as JSON. One
 # yq call. ppm never reads meta itself: this is for the tools that do (vsm's backends).
 _list_meta() {
@@ -598,10 +650,8 @@ _list_meta() {
   while IFS= read -r meta; do metas+=("$meta"); done < <(_package_metas)
   for part in ${1//./ }; do path+="[\"$part\"]"; done
   while IFS=$'\t' read -r meta value; do
-    [[ -n "$meta" ]] || continue
-    meta="${meta#"$ANFS_SOURCES_HOME"/}"
-    meta="${meta%/package.yml}"
-    PPM_LIST_META["${meta/\/packages\//\/}"]="${value#=}"
+    ppm_pkg_id_reply "$meta" || continue
+    PPM_LIST_META["$REPLY"]="${value#=}"
   done < <(_yq_metas "select(.meta$path != null) | .meta$path as \$v | filename + \"\\t=\" + ((\$v | select(kind == \"scalar\") | tostring) // (\$v | select(kind == \"seq\") | map(tostring) | join(\" \")) // (\$v | @json) | sub(\"[\\t\\n]+\", \" \"))" \
     ${metas[@]+"${metas[@]}"})
 }
@@ -613,25 +663,23 @@ cmd_category_list() {
   categories_list | while read -r c n; do anfs_row "$c" "$n"; done | anfs_table
 }
 
-# PPM_LIST_ABOUT["repo/pkg"]: the package's description and its categories (space-separated),
+# PPM_LIST_ABOUT["<org>/<pkg>"]: the package's description and its categories (space-separated),
 # joined by $ANFS_US, for every package in the loaded sources: one yq call, not one per row.
-# PPM_LIST_TITLE["repo/pkg"]: its title (package.yml's title:, a person's name for it), when it
+# PPM_LIST_TITLE["<org>/<pkg>"]: its title (package.yml's title:, a person's name for it), when it
 # has one.
 _list_about() {
   local metas=() meta description categories title
   while IFS= read -r meta; do metas+=("$meta"); done < <(_package_metas)
   # Each field starts with "=", so an empty one is not folded away by read's tab splitting
   while IFS=$'\t' read -r meta description categories title; do
-    [[ -n "$meta" ]] || continue
-    meta="${meta#"$ANFS_SOURCES_HOME"/}"
-    meta="${meta%/package.yml}"
-    PPM_LIST_ABOUT["${meta/\/packages\//\/}"]="${description#=}$ANFS_US${categories#=}"
-    [[ "$title" == "=" || -z "$title" ]] || PPM_LIST_TITLE["${meta/\/packages\//\/}"]="${title#=}"
+    ppm_pkg_id_reply "$meta" || continue
+    PPM_LIST_ABOUT["$REPLY"]="${description#=}$ANFS_US${categories#=}"
+    [[ "$title" == "=" || -z "$title" ]] || PPM_LIST_TITLE["$REPLY"]="${title#=}"
   done < <(_yq_metas 'filename + "\t=" + ((.description // "") | tostring | sub("[\t\n]+", " ")) + "\t=" + ([.categories // []] | flatten | join(" ")) + "\t=" + ((.title // "") | tostring | sub("[\t\n]+", " "))' \
     ${metas[@]+"${metas[@]}"})
 }
 
-# The state of "repo/pkg" as ppm list says it, into PPM_LS_STATUS, PPM_LS_HAVE (the installed
+# The state of "<org>/<pkg>" as ppm list says it, into PPM_LS_STATUS, PPM_LS_HAVE (the installed
 # version) and PPM_LS_SRC (the source's): installed (the source's version is the tracker's, or not
 # newer), outdated (the source's is newer: lib/anfs/version.sh's semver order, so 0.51.0-dev.3 is
 # below 0.51.0 and above 0.50.0), failed (its hooks failed: the next install does it
@@ -639,7 +687,8 @@ _list_about() {
 # more: ppm remove takes it away from its tracker) or empty (not installed). ppm upgrade asks the
 # same (its packages are ppm list --status=outdated's rows).
 _list_status() {
-  local meta="$ANFS_SOURCES_HOME/${1%%/*}/packages/${1#*/}/package.yml"
+  local meta=""
+  ! ppm_pkg_dir_reply "$1" 2>/dev/null || meta="$REPLY/package.yml"
   PPM_LS_SRC=$(_installed_version "$meta") PPM_LS_HAVE="" PPM_LS_STATUS=""
   [[ -f "$PPM_INSTALLED_DIR/$1.yml" ]] || return 0
   PPM_LS_HAVE=$(_installed_version "$PPM_INSTALLED_DIR/$1.yml")
@@ -655,7 +704,7 @@ _list_status() {
   fi
 }
 
-# One row of ppm list for "repo/pkg" (_list_status; an empty status is - on a terminal, null in
+# One row of ppm list for "<org>/<pkg>" (_list_status; an empty status is - on a terminal, null in
 # JSON). The version is the installed one when installed, else the source's; latest is the
 # source's (null: gone).
 _list_row() {
@@ -724,7 +773,7 @@ _show_ppm_marked() {
 cmd_show() {
   if [[ $# -eq 0 ]]; then
     anfs_warn "show requires a package name"
-    echo "Usage: ppm show [repo/]package"
+    echo "Usage: ppm show [org/]package"
     exit 1
   fi
 
@@ -898,7 +947,7 @@ cmd_path() {
 
   if [[ $# -eq 0 ]]; then
     anfs_warn "path requires a package name"
-    echo "Usage: ppm path [-v] [repo/]package"
+    echo "Usage: ppm path [-v] [org/]package"
     exit 1
   fi
 
@@ -908,7 +957,7 @@ cmd_path() {
   matches=$(find_package_dirs "$pkg") || anfs_die_next "ppm list --all '${pkg##*/}*'" "package '$pkg' not found$(anfs_explicit_hint "$pkg")"
 
   if $verbose && [[ "$matches" == *$'\n'* ]]; then
-    echo "Warning: package '$pkg' found in multiple repos, using first match:" >&2
+    echo "Warning: package '$pkg' found in more than one organisation, using the first:" >&2
     while IFS=$'\t' read -r repo_index repo_name package_dir; do
       echo "  $repo_name/${pkg##*/}" >&2
     done <<< "$matches"

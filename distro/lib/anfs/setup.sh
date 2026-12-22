@@ -4,16 +4,20 @@
 # formula is installed; running it again is safe.
 #
 #   1. GitHub's published SSH host keys into ~/.ssh/known_hosts (a source may be an ssh URL)
-#   2. core, the source: linked from --sources DIR/core when DIR has it, else cloned. A release
-#      anfs follows its own tag (the source's ref: v<version>, `anfs src set-ref`), so the
+#   2. core, the source (anfs/kernel, at sources/anfs/kernel): linked from --sources DIR/anfs/kernel when
+#      DIR has it, else cloned. A release
+#      anfs follows its own tag (the source's ref: v<version>, `anfs source set <id> ref`), so the
 #      packages and the formula are in step; a pre-release (X.Y.Z-dev.N) or --dev follows the
 #      default branch (main)
 #   3. core's base packages: anfs/ppm and anfs/anfs (the settings, the shell helpers),
 #      under the package root: on a new machine anfs's own, ~/.local/share/anfs/extensions
 #      (ANFS_PACKAGE_ROOT, written into anfs.local.env), so no package is linked into the rest of
 #      the home; a machine whose packages are in the home already (the old layout) keeps it
-#   4. --repo: your customization repo, priority 1 in the machine's sources.yml, and its anfs package
-#   5. the other sources (`anfs src update`; with --sources, DIR's linked first)
+#   4. --repo: your customization repo, your own organisation (priority 1 in the machine's
+#      organizations.yml), and its anfs package
+#   5. the other sources (`anfs source update`; with --sources, DIR's linked first). DIR is laid out
+#      like the sources' directory: DIR/<org>/anfs for an organisation's default source,
+#      DIR/<org>/<label> for any other (sources.sh's gitsrc_subdir)
 #   6. the toolkit: `anfs install system` (the stack anfs/system), then any packages named
 #   7. --dev: a developer's machine runs core's checkout: ~/.local/bin/{anfs,ppm} link to
 #      <core>/distro/bin, and ANFS_LIB (anfs.local.env) is <core>/distro/lib/anfs, so the
@@ -21,7 +25,7 @@
 #
 # Writes nothing into your shell's config. Functions only, like everything in lib/anfs/.
 
-# core's repo: anfs's own, cloned before any source is (the tool's own list names it core)
+# core's repo: anfs's own, cloned before any source is (the tool's own list's anfs/kernel)
 : "${ANFS_SETUP_CORE_URL:=https://github.com/anfs-io/system.git}"
 
 # GitHub's published SSH host key fingerprints (docs.github.com, "GitHub's SSH key fingerprints";
@@ -56,32 +60,40 @@ anfs_setup_known_hosts() {
   _setup_record known_hosts added
 }
 
-# --sources DIR: source <alias> linked from DIR/<alias> when DIR has it and the source is not there
-# yet. One already there (a re-run, a clone) is left, said when it is not DIR's. `anfs src update`
-# never clones or pulls a linked source (sources.sh, gitsrc_linked).
+# --sources DIR: source <id> linked from DIR/<its directory> (gitsrc_subdir: <org>/anfs,
+# <org>/<name>) when DIR has it and the source is not there yet. One already there (a re-run, a
+# clone) is left, said when it is not DIR's. `anfs source update` never clones or pulls a linked
+# source (sources.sh, gitsrc_linked).
 _setup_link_source() {
-  local alias="$1" from dest
+  local id="$1" from dest
   [[ -n "${ANFS_SETUP_SOURCES:-}" ]] || return 0
-  from="$ANFS_SETUP_SOURCES/$alias"
-  dest="$ANFS_SOURCES_HOME/$alias"
+  gitsrc_subdir "$id"
+  from="$ANFS_SETUP_SOURCES/$REPLY"
+  dest="$ANFS_SOURCES_HOME/$REPLY"
   [[ -d "$from" ]] || return 0
   if [[ -e "$dest" || -L "$dest" ]]; then
     [[ -L "$dest" && "$(readlink "$dest")" == "$from" ]] ||
       anfs_warn "$(anfs_display "$dest") is already there; not linking $from (remove it to use DIR's)"
     return 0
   fi
-  mkdir -p "$ANFS_SOURCES_HOME"
+  mkdir -p "${dest%/*}"
   ln -s "$from" "$dest"
-  anfs_item "$alias" linked "$from"
+  anfs_item "$id" linked "$from"
+}
+
+# core's source id (anfs/kernel: the tool's own organisation's), into REPLY: ANFS_CORE_DIR's path in
+# the sources' directory (paths.sh)
+_setup_core_id() {
+  REPLY="${ANFS_CORE_DIR#"$ANFS_SOURCES_HOME"/}"
 }
 
 # Every source the lists name (explicit ones too: they are cloned like the rest) that DIR has
 _setup_link_sources() {
-  local alias
+  local id
   [[ -n "${ANFS_SETUP_SOURCES:-}" ]] || return 0
-  while IFS= read -r alias; do
-    [[ -z "$alias" ]] || _setup_link_source "$alias"
-  done < <("$ANFS_DISTRO_BIN/anfs" src list --json </dev/null | yq -p json -o yaml -r '.[].source')
+  while IFS= read -r id; do
+    [[ -z "$id" ]] || _setup_link_source "$id"
+  done < <("$ANFS_DISTRO_BIN/anfs" source list --json </dev/null | yq -p json -o yaml -r '.[].source')
 }
 
 # The ref core follows, into REPLY: v<version> for a release anfs, empty (the default branch) for
@@ -96,20 +108,21 @@ _setup_core_ref() {
 
 # 2. core: linked (--sources), cloned at its ref, or there already
 _setup_core() {
-  local dir="$ANFS_SOURCES_HOME/core" ref
-  mkdir -p "$ANFS_SOURCES_HOME" "$ANFS_CONFIG_HOME"
-  _setup_link_source core
+  local dir="$ANFS_CORE_DIR" ref id
+  _setup_core_id; id="$REPLY"
+  mkdir -p "${dir%/*}" "$ANFS_CONFIG_HOME"
+  _setup_link_source "$id"
   _setup_core_ref; ref="$REPLY"
   if [[ ! -e "$dir" ]]; then
     command -v git >/dev/null 2>&1 || anfs_die "git is needed to clone core (install.sh installs it)"
     git clone -q ${ref:+--branch "$ref"} "$ANFS_SETUP_CORE_URL" "$dir" </dev/null ||
       anfs_die "could not clone core from $ANFS_SETUP_CORE_URL${ref:+ at $ref}"
-    anfs_item core cloned "$ANFS_SETUP_CORE_URL${ref:+ at $ref}"
+    anfs_item "$id" cloned "$ANFS_SETUP_CORE_URL${ref:+ at $ref}"
   fi
-  # a release's packages are its own: core follows the tag (src update keeps it there)
+  # a release's packages are its own: core follows the tag (source update keeps it there)
   if [[ -n "$ref" && ! -L "$dir" ]]; then
-    "$ANFS_DISTRO_BIN/anfs" src set-ref core "$ref" </dev/null >/dev/null ||
-      anfs_warn "could not set core's ref to $ref (anfs src set-ref core $ref)"
+    "$ANFS_DISTRO_BIN/anfs" source set "$id" ref "$ref" </dev/null >/dev/null ||
+      anfs_warn "could not set core's ref to $ref (anfs source set $id ref $ref)"
   fi
 }
 
@@ -146,16 +159,19 @@ _setup_base() {
     anfs_die "installing core's base packages failed (ppm install anfs/ppm anfs/anfs)"
 }
 
-# 4. --repo <url> [--as <alias>]: your repo, priority 1, and its anfs package, when it has one
+# 4. --repo <url> [--as <label>]: your repo (an organisation's default source, priority 1), and its
+# anfs package, when it has one (<org>/anfs)
 _setup_repo() {
-  local url="$1" as="${2:-}" alias pkg_dir
-  alias=$("$ANFS_DISTRO_BIN/anfs" src __own "$url" ${as:+"$as"} </dev/null) || anfs_die "could not add $url as your repo"
-  pkg_dir="$ANFS_SOURCES_HOME/$alias/packages/anfs"
+  local url="$1" as="${2:-}" id org pkg_dir
+  org=$("$ANFS_DISTRO_BIN/anfs" organization __own "$url" ${as:+"$as"} </dev/null) || anfs_die "could not add $url as your repo"
+  id="$org/anfs"
+  gitsrc_dir_reply "$id"
+  pkg_dir="$REPLY/packages/anfs"
   [[ -d "$pkg_dir" ]] || return 0
   # your own layer is your home's, whatever the package root (a later step's personal package
   # manager installs the rest of it): its anfs.env is where anfs reads it
-  ANFS_PACKAGE_ROOT="$HOME" "$ANFS_DISTRO_BIN/ppm" install -y -f -s "$alias/anfs" </dev/null ||
-    anfs_die "installing $alias/anfs failed"
+  ANFS_PACKAGE_ROOT="$HOME" "$ANFS_DISTRO_BIN/ppm" install -y -f -s "$org/anfs" </dev/null ||
+    anfs_die "installing $org/anfs failed"
 }
 
 # 6. the toolkit (the stack anfs/system), then the packages named. 77 (a step needs sudo nobody
@@ -175,10 +191,10 @@ _setup_toolkit() {
   return "$rc"
 }
 
-# 7. --dev: this machine runs core's checkout (the source core): its commands on ~/.local/bin and
+# 7. --dev: this machine runs core's checkout (the source anfs/kernel): its commands on ~/.local/bin and
 # its library as ANFS_LIB, for the services too
 _setup_dev() {
-  local core="$ANFS_SOURCES_HOME/core" t
+  local core="$ANFS_CORE_DIR" t
   [[ -x "$core/distro/bin/anfs" ]] || anfs_die "--dev: $(anfs_display "$core") has no distro/bin/anfs"
   mkdir -p "$ANFS_BIN_DIR"
   for t in anfs ppm; do
@@ -201,10 +217,10 @@ _setup_login_shell() {
   REPLY="${shell##*/}"
 }
 
-# anfs setup [--base] [--dev] [--sources DIR] [--repo URL [--as ALIAS]] [package...]
+# anfs setup [--base] [--dev] [--sources DIR] [--repo URL [--as NAME]] [package...]
 anfs_setup() {
   local base="${ANFS_SETUP_BASE:-false}" repo="${ANFS_SETUP_REPO:-}" as="${ANFS_SETUP_AS:-}"
-  [[ -z "$as" || -n "$repo" ]] || cli_usage_err "--as names --repo's alias: give --repo too"
+  [[ -z "$as" || -n "$repo" ]] || cli_usage_err "--as names --repo's organisation: give --repo too"
   if [[ -n "${ANFS_SETUP_SOURCES:-}" ]]; then
     [[ -d "$ANFS_SETUP_SOURCES" ]] || cli_usage_err "--sources: $ANFS_SETUP_SOURCES is not a directory"
     ANFS_SETUP_SOURCES="$(cd "$ANFS_SETUP_SOURCES" && pwd)"
@@ -226,7 +242,7 @@ anfs_setup() {
       _setup_repo "$repo" "$as"
       _setup_link_sources
     fi
-    "$ANFS_DISTRO_BIN/anfs" src update </dev/null || anfs_warn "anfs src update skipped or failed for one or more sources"
+    "$ANFS_DISTRO_BIN/anfs" source update </dev/null || anfs_warn "anfs source update skipped or failed for one or more sources"
     _setup_toolkit "$@"
   fi
   [[ "${ANFS_SETUP_DEV:-false}" != true ]] || _setup_dev

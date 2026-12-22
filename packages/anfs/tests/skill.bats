@@ -53,7 +53,9 @@ STUB
 }
 
 @test "agents: meta.agent of installed ppm packages, one or a list, csv and sorted" {
-  local s="$HOME/.local/share/anfs/sources/ai/packages" t="$XDG_STATE_HOME/ppm/installed/ai"
+  src ai
+  addr_lib
+  local s="$T/srcs/ai/packages" t="$XDG_STATE_HOME/ppm/installed/ai"
   mkdir -p "$s/pi" "$s/claude" "$s/two" "$s/none" "$t"
   printf 'meta:\n  agent: pi\n' > "$s/pi/package.yml"
   printf 'meta:\n  agent: [opencode, claude-code]\n' > "$s/two/package.yml"
@@ -142,11 +144,14 @@ STUB
 
 # --- addresses and live links (plan resources/03-skills) ----------------------------------------
 
-# Sources for the address tests: <alias> at $T/srcs/<alias>, listed with an optional URL
+# Sources for the address tests: the organisation <org> (resolve: auto), its default source at
+# $T/srcs/<org> (linked at sources/<org>/anfs); its origin <url> when given, else that directory
 src() {
-  mkdir -p "$T/srcs/$1" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
-  ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
-  printf '  %s: {url: "%s"}\n' "$1" "${2:-$T/srcs/$1}" >> "$HOME/.config/anfs/sources.yml"
+  local f="$HOME/.config/anfs/organizations.yml"
+  mkdir -p "$T/srcs/$1" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources/$1"
+  ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1/anfs"
+  [[ -f "$f" ]] || echo 'organizations: {}' > "$f"
+  O="$1" U="${2:-$T/srcs/$1}" yq -i '.organizations[strenv(O)] = {"resolve": "auto", "sources": {"anfs": {"origin": strenv(U)}}}' "$f"
 }
 sk() { mkdir -p "$T/srcs/$1/skills/$2"; echo s > "$T/srcs/$1/skills/$2/SKILL.md"; }
 addr_lib() {
@@ -190,7 +195,7 @@ addr_lib() {
   src acme
   sk acme a
   addr_lib
-  local s="$HOME/.local/share/anfs/sources/ai/packages" t="$XDG_STATE_HOME/ppm/installed/ai"
+  local s="$T/srcs/ai/packages" t="$XDG_STATE_HOME/ppm/installed/ai"
   src ai
   mkdir -p "$T/srcs/ai/packages/claude" "$T/srcs/ai/packages/oc" "$t"
   printf 'meta:\n  agent: claude-code\n  skills: {user: ~/.claude/skills, project: .claude/skills}\n' > "$T/srcs/ai/packages/claude/package.yml"

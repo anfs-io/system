@@ -26,8 +26,8 @@
 #       into ANFS_RES_HOW (link: a source's | address: outside), _NAME, _ADDR (canonical:
 #       <source>/<name> for a link), _SRC and _DIR (link), _REPO (address), _SHADOWED (the lower
 #       sources with that name, space-separated); 1 with ANFS_RES_ERR when it names nothing
-#   anfs_res_list <kind> [alias...]
-#       every source's resource, "<alias>|<name>|<dir>" in priority order (a name a higher
+#   anfs_res_list <kind> [org...]
+#       every source's resource, "<org>|<name>|<dir>" in priority order (a name a higher
 #       source has too is listed again: shadowed)
 #
 #   Both keep the caller's anfs_sources (ANFS_SRC_*): a tool with its own kind loaded may ask.
@@ -126,7 +126,7 @@ _anfs_res_find() {
   ANFS_RESOLVE_MARKER="${_ANFS_RES_MARKER[$1]}" ANFS_NAME_NEST=false anfs_find "$1" "$2"
 }
 
-# <name> of source <alias>, into ANFS_RES_DIR (canonical); 1 when it has none
+# <name> of organisation <org>, into ANFS_RES_DIR (canonical); 1 when it has none
 _anfs_res_in_source() {
   local m
   m=$(_anfs_res_find "$1" "$2/$3") || return 1
@@ -196,7 +196,7 @@ _anfs_res_parse() {
   # A bare name: the highest-priority source's
   if [[ "$a" != */* && "$a" != *:* ]]; then
     if [[ "$a" == . || "$a" == .. ]] || ! _anfs_res_by_name "$kind" "$a"; then
-      ANFS_RES_ERR="no source has a $word '$a' (anfs src list)"
+      ANFS_RES_ERR="no source has a $word '$a' (anfs source list)"
       return 1
     fi
     ANFS_RES_HOW=link ANFS_RES_NAME="$a" ANFS_RES_ADDR="$ANFS_RES_SRC/$a"

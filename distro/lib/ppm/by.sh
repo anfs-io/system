@@ -8,10 +8,10 @@
 #                                       that was installed already is ever pruned unasked). `hand`,
 #                                       manual's name before 2026-12-14, reads as manual and is
 #                                       written back as manual
-#   by: ["stack:core/system"]           whoever ran ppm install --by stack:core/system: a claim is an
+#   by: ["stack:anfs/system"]           whoever ran ppm install --by stack:anfs/system: a claim is an
 #                                       opaque label, stored and matched on remove, never interpreted
 #                                       (anfs's stacks pass stack:<id>; space:<id>, onboard, ...)
-#   by: ["dep:core/app"]                core/app is installed and depends on it (depends:, a bare
+#   by: ["dep:anfs/app"]                anfs/app is installed and depends on it (depends:, a bare
 #                                       name holding every layer of the name)
 #
 # - install adds the run's claim (PPM_CLAIM: manual, or --by's label) to each package it
@@ -36,7 +36,7 @@ _ppm_by_missing() { [[ "${PPM_MISSING_BY:-manual}" == none ]] || echo manual; }
 
 # --- Reading --------------------------------------------------------------------------------------
 
-# Every tracker's layer and who asks for it, in one yq call: PPM_BY_OF[repo/pkg]="claim ...". A
+# Every tracker's layer and who asks for it, in one yq call: PPM_BY_OF[<org>/<pkg>]="claim ...". A
 # tracker with no by: is manual when it records a version (written before by: existed), else nobody
 # (a seed an older ppm's declared-resource handler left; nothing writes one now).
 _ppm_by_load() {
@@ -60,26 +60,27 @@ _ppm_by_load() {
   done
 }
 
-# What each installed layer's package.yml depends on: PPM_DEPS_OF[repo/pkg]=" spec ... " (one yq
+# What each installed layer's package.yml depends on: PPM_DEPS_OF[<org>/<pkg>]=" spec ... " (one yq
 # call; a layer whose source is gone depends on nothing)
 _ppm_deps_load() {
   declare -gA PPM_DEPS_OF=()
   local -a metas=()
+  local -A id_of=()
   local q meta deps
   for q in "${!PPM_BY_OF[@]}"; do
-    meta="$ANFS_SOURCES_HOME/${q%%/*}/packages/${q#*/}/package.yml"
-    [[ -f "$meta" ]] && metas+=("$meta")
+    ppm_pkg_dir_reply "$q" 2>/dev/null || continue
+    meta="$REPLY/package.yml"
+    [[ -f "$meta" ]] && metas+=("$meta") id_of[$meta]="$q"
   done
   [[ ${#metas[@]} -gt 0 ]] || return 0
   while IFS=$'\t' read -r meta deps; do
-    [[ -n "$meta" ]] || continue
-    meta="${meta#"$ANFS_SOURCES_HOME"/}" meta="${meta%/package.yml}"
-    PPM_DEPS_OF[${meta/\/packages\//\/}]=" ${deps#=} "
+    [[ -n "$meta" && -n "${id_of[$meta]:-}" ]] || continue
+    PPM_DEPS_OF[${id_of[$meta]}]=" ${deps#=} "
   done < <(_yq_metas 'filename + "\t=" + ([.depends // []] | flatten | join(" "))' "${metas[@]}")
 }
 
-# Who asks for <repo/pkg>, one per line (manual when its tracker has no by:)
-# Usage: _ppm_by <repo> <pkg>
+# Who asks for <org>/<pkg>, one per line (manual when its tracker has no by:)
+# Usage: _ppm_by <org> <pkg>
 _ppm_by() {
   local t
   t=$(_tracker_path "$1" "$2")
@@ -88,10 +89,10 @@ _ppm_by() {
   else anfs_record_by "$t"; fi
 }
 
-# The installed layers that depend on <repo/pkg> and are not in <gone> (" q ... "): by its
+# The installed layers that depend on <org>/<pkg> and are not in <gone> (" q ... "): by its
 # dep: claims and by their package.yml (a dependent installed before by: existed). After
 # _ppm_by_load and _ppm_deps_load. One per line.
-# Usage: _ppm_dependents <repo/pkg> [gone]
+# Usage: _ppm_dependents <org>/<pkg> [gone]
 _ppm_dependents() {
   local q="$1" gone="${2:- }" name="${1#*/}" d c
   local -A out=()
@@ -107,10 +108,10 @@ _ppm_dependents() {
   [[ ${#out[@]} -eq 0 ]] || printf '%s\n' "${!out[@]}" | sort
 }
 
-# Who asks for <repo/pkg> that counts, after _ppm_by_load and _ppm_deps_load: its claims but
+# Who asks for <org>/<pkg> that counts, after _ppm_by_load and _ppm_deps_load: its claims but
 # <except> and dep: claims of layers not installed (or in <gone>), and dep:<d> for each installed
 # dependent. Into PPM_LEFT (an array).
-# Usage: _ppm_by_left <repo/pkg> [except] [gone]
+# Usage: _ppm_by_left <org>/<pkg> [except] [gone]
 _ppm_by_left() {
   local q="$1" except="${2:-}" gone="${3:- }" c d
   PPM_LEFT=()
@@ -160,7 +161,7 @@ _ppm_by_add() {
   [[ "${PPM_BY_FOR[$1]:- }" == *" $2 "* ]] || PPM_BY_FOR[$1]="${PPM_BY_FOR[$1]:- }$2 "
 }
 
-# The claims this run adds to <repo/pkg> (meta_mark_installed), one per line
+# The claims this run adds to <org>/<pkg> (meta_mark_installed), one per line
 _ppm_by_new() {
   [[ -n "${PPM_BY_FOR[$1]+x}" ]] || return 0
   PPM_BY_WRITTEN+="$1 "
@@ -183,7 +184,7 @@ _ppm_by_apply_kept() {
 
 # --- Removing -------------------------------------------------------------------------------------
 
-# Whether <repo/pkg> may go now, for a remove with PPM_CLAIM. REPLY:
+# Whether <org>/<pkg> may go now, for a remove with PPM_CLAIM. REPLY:
 #   remove  nobody else asks (or -f: PPM_DECIDE_MSG says who still asked and what it breaks)
 #   keep    others still ask: the claim is dropped and the tracker says who is left; PPM_DECIDE_MSG
 #   refuse  a manual remove of what installed packages depend on, nothing else asking: nothing
@@ -218,8 +219,8 @@ _ppm_remove_decide() {
 
 _ppm_by_csv() { local IFS=,; echo "$*"; }
 
-# <repo/pkg> is gone: no tracker names it as a dependent any more
-# Usage: _ppm_by_drop_dep <repo/pkg>
+# <org>/<pkg> is gone: no tracker names it as a dependent any more
+# Usage: _ppm_by_drop_dep <org>/<pkg>
 _ppm_by_drop_dep() {
   local t
   for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
@@ -247,7 +248,7 @@ _ppm_by_rename_dep() {
 # installed layer one of them depends on (a dep: claim) that nobody else asks for once they are
 # gone, then theirs, into PPM_CASCADE in removal order (dependents first). A layer someone asked
 # for themselves (manual, a stack's, a space's) stays.
-# Usage: _ppm_cascade_plan <repo/pkg>...
+# Usage: _ppm_cascade_plan <org>/<pkg>...
 _ppm_cascade_plan() {
   local q c changed=true gone=" $* " from
   PPM_CASCADE=()
@@ -274,7 +275,7 @@ _ppm_cascade_plan() {
 # The software ppm installed for <layer>... that no other installed layer records or declares,
 # "<manager>: <name> ..." per manager (brew, cask, system; what the distro installed with the
 # system ones, system_brought, as a count), for the line a remove says first
-# Usage: _ppm_software_going <repo/pkg>...
+# Usage: _ppm_software_going <org>/<pkg>...
 _ppm_software_going() {
   local gone=" $* " q m name t other dir keep
   for m in system system_brought brew cask; do
@@ -288,8 +289,9 @@ _ppm_software_going() {
           other="${t#"$PPM_INSTALLED_DIR"/}" other="${other%.yml}"
           [[ "$gone" != *" $other "* ]] || continue
           if grep -qxF -- "$name" <<< "$(meta_installed_deps "${other%%/*}" "${other#*/}" "$m")"; then keep=true; break; fi
-          dir="$ANFS_SOURCES_HOME/${other%%/*}/packages/${other#*/}"
-          if [[ -d "$dir" ]] && grep -qxF -- "$name" <<< "$(meta_deps "$dir" "$m" 2>/dev/null)"; then keep=true; break; fi
+          dir=""
+          ! ppm_pkg_dir_reply "$other" 2>/dev/null || dir="$REPLY"
+          if [[ -n "$dir" && -d "$dir" ]] && grep -qxF -- "$name" <<< "$(meta_deps "$dir" "$m" 2>/dev/null)"; then keep=true; break; fi
         done
         $keep || names+=" $name"
       done

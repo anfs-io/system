@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # lib/anfs/events.sh: space ids, anfs_publish (one CloudEvent per line, appended to the space's log in
 # STATE) and `anfs events ls` (filters, specs through wsm, -f and --once). A temp HOME with core's
-# lib/anfs, anfs and wsm linked in; one source, acme, a local directory with three spaces (acme,
+# lib/anfs, anfs and wsm linked in; one organisation, acme, its default source a local directory with three spaces (acme,
 # acme/tech with ids, acme/bare without), and the tree ~/spaces/acme with acme's space.yml linked.
 # The spec's conformance examples are vendored in fixtures/events-spec (anfs-io/events; VERSION
 # names the commit): the reader takes every valid one, and what the emitter writes is the spec's
@@ -32,8 +32,10 @@ setup() {
   printf 'id: acmeroot22\n' > "$SRC/spaces/space.yml"
   printf '# tech\nid: acmetech22\nrepositories: []\n' > "$SRC/spaces/tech/space.yml"
   printf 'repositories: []\n' > "$SRC/spaces/bare/space.yml"
-  ln -s "$SRC" "$HOME/.local/share/anfs/sources/acme"
-  printf 'sources:\n  acme: {url: "%s"}\n' "$SRC" > "$HOME/.config/anfs/sources.yml"
+  # the organisation acme, its default source checked out (a link) at sources/acme/anfs
+  mkdir -p "$HOME/.local/share/anfs/sources/acme"
+  ln -s "$SRC" "$HOME/.local/share/anfs/sources/acme/anfs"
+  printf 'organizations:\n  acme:\n    resolve: auto\n    sources:\n      anfs: {origin: "%s"}\n' "$SRC" > "$HOME/.config/anfs/organizations.yml"
   mkdir -p "$HOME/spaces/acme/notes"
   ln -s "$SRC/spaces/space.yml" "$HOME/spaces/acme/space.yml"
   EV="$HOME/.local/state/anfs/events"
@@ -45,7 +47,7 @@ setup() {
 clean() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
+  env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
     ${vars[@]+"${vars[@]}"} "$@"
 }
 # anfs_publish through the library, in the current directory
@@ -101,13 +103,13 @@ ev() {
 
 @test "emit: one CloudEvent in the space around the directory (a source checkout), every attribute of the profile" {
   cd "$SRC/spaces/tech"
-  run emit report.filed r-20261023-1 package=core/pcm 'title=it "broke"' to=file
+  run emit report.filed r-20261023-1 package=anfs/pcm 'title=it "broke"' to=file
   [ "$status" -eq 0 ] && [ -z "$output" ]
   f=$(ls "$EV/acmetech22"/*.jsonl)
   [ "$(wc -l < "$f" | tr -d ' ')" = 1 ]
   [[ "${f##*/}" =~ ^[0-9]{4}-[0-9]{2}\.jsonl$ ]]
   run yq -p json -o json -I0 '[.specversion, .source, .type, .subject, .datacontenttype, .actor, .spacepath, .anfsv, .data.package, .data.title, .data.to]' "$f"
-  [ "$output" = '["1.0","/anfs/spaces/acmetech22","io.anfs.report.filed","r-20261023-1","application/json","shell:tester","acme/tech",1,"core/pcm","it \"broke\"","file"]' ]
+  [ "$output" = '["1.0","/anfs/spaces/acmetech22","io.anfs.report.filed","r-20261023-1","application/json","shell:tester","acme/tech",1,"anfs/pcm","it \"broke\"","file"]' ]
   [[ "$(attr acmetech22 .id)" =~ $UUID7 ]]
   [[ "$(attr acmetech22 .time)" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$ ]]
   # left out when empty: no actorspace, actorrole
@@ -255,7 +257,7 @@ canonical() {
 
 @test "emit: every line is the spec's canonical form and matches its patterns; the id's milliseconds are its time's" {
   cd "$SRC/spaces/tech"
-  emit report.filed r-1 package=core/pcm 'title=it "broke" \ here' to=file
+  emit report.filed r-1 package=anfs/pcm 'title=it "broke" \ here' to=file
   emit ANFS_AS=acme/tech/maintainer report.closed r-1 commit=abc $'why=two\nlines'
   emit ANFS_AS=acme/bare/person a.b 'with space'
   cd "$T/out"
@@ -513,22 +515,22 @@ exit ${STUB_RC:-0}
 arg: $(ls "$EV"/acmetech22/*.jsonl | head -1)
 arg: $(ls "$EV"/acmetech22/*.jsonl | tail -1)
 arg: $SPEC_EX/invalid/time-not-id.jsonl" ]
-  run --separate-stderr bash -c 'printf "{}\n" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$1" PATH="$1/.local/bin:$2" USER=tester ANFS_LOG=off ANFSD_BIN="$3" anfs events validate -' _ "$HOME" "$SYSPATH" "$T/anfsd"
+  run --separate-stderr bash -c 'printf "{}\n" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$1" PATH="$1/.local/bin:$2" USER=tester ANFS_LOG=off ANFSD_BIN="$3" anfs events validate -' _ "$HOME" "$SYSPATH" "$T/anfsd"
   [ "$status" -eq 0 ] && [ "$output" = "arg: validate
 arg: -
 stdin: {}" ]
   run ev ANFSD_BIN="$T/anfsd" validate acme --all
   [ "$status" -eq 64 ]
-  # no anfsd: the error names core/anfsd; bash validates nothing itself
+  # no anfsd: the error names anfs/anfsd; bash validates nothing itself
   run --separate-stderr ev validate
   [ "$status" -eq 69 ]
-  [[ "$stderr" == *"events validate runs anfsd validate, the validator core/anfsd ships"*"next: ppm install core/anfsd"* ]]
+  [[ "$stderr" == *"events validate runs anfsd validate, the validator anfs/anfsd ships"*"next: ppm install anfs/anfsd"* ]]
   [[ "$stderr" != *"anfs install chorus"* ]]
   # no core/nats either (the base): the same, without its bus.sh
   rm "$HOME/.local/lib/anfs.d/nats"
   run --separate-stderr ev ANFSD_BIN="$T/anfsd" validate
   [ "$status" -eq 69 ]
-  [[ "$stderr" == *"no anfsd: events validate runs anfsd validate, the validator core/anfsd ships"*"next: ppm install core/anfsd"* ]]
+  [[ "$stderr" == *"no anfsd: events validate runs anfsd validate, the validator anfs/anfsd ships"*"next: ppm install anfs/anfsd"* ]]
   ln -s "$PKGS/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   # nothing in the log: said, exit 0
   rm -rf "$EV"
@@ -552,7 +554,7 @@ stdin: {}" ]
 
 # Run `anfs events ls <args>` in the background; its pid in BG, its output in $T/bg
 bg() {
-  ( exec env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
+  ( exec env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
       "$HOME/.local/bin/anfs" events ls "$@" ) > "$T/bg" 2>&1 3>&- &
   BG=$!
 }
@@ -611,7 +613,7 @@ bg_wait() {
 
 # anfs_events_follow with a predicate (anfs report wait's use): <subject to stop on> <seconds>
 follow_from_now() {
-  ( exec env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$SYSPATH" TMPDIR="$T" ANFS_LOG=off bash -c '
+  ( exec env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$SYSPATH" TMPDIR="$T" ANFS_LOG=off bash -c '
       source "$1/paths.sh"; source "$1/log.sh"; source "$1/events.sh"
       ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/host" "$ANFS_EVENTS_HOME/acmetech22")
       stop_on() { _anfs_ev_parse "$1" && echo "saw $EV_SUBJECT" && [[ "$EV_SUBJECT" == "$2" ]]; }

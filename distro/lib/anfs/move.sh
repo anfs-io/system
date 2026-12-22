@@ -25,8 +25,12 @@
 #   anfs_move_cli <noun> <arg-kind>                   declare `move <id> <source>` (-f, -n) for the
 #                                                     tool that calls it, beside its own declarations
 #
-# <dir> is the tool's top-level directory; <id> is <source>/<name>, always qualified (a bare name
-# is a layer in every source); <name> may be a path when the tool sets ANFS_NAME_NEST and
+# <dir> is the tool's top-level directory; <id> is <org>/<name>, always qualified (a bare name
+# is a layer in every organisation), found in whichever of the organisation's sources holds it (one
+# two of them hold is refused); <to> is a source id, <org>/<label> (<org> alone: its default
+# source, <org>/anfs). Messages name a source by its id.
+# A move between two sources of one organisation keeps the id; to another organisation's, the id
+# becomes <to's org>/<name>. <name> may be a path when the tool sets ANFS_NAME_NEST and
 # ANFS_RESOLVE_MARKER (wsm: a space and every space under it move together). The path is
 # <dir>/<name> in both repositories. deps-fn is the function the tool gives anfs_resolve (it prints
 # a resource directory's dependencies). ANFS_MOVE_MANIFEST names the file a dependency is declared
@@ -61,18 +65,41 @@ ANFS_MOVE_METHOD="" ANFS_MOVE_COMMITS=0 ANFS_MOVE_WHY=""
 # A path for messages, ~ for $HOME
 _anfs_move_disp() { local p="$1"; [[ "$p" != "$HOME"/* ]] || p="~/${p#"$HOME"/}"; printf '%s' "$p"; }
 
-# <id> <to> into _AM_FROM, _AM_NAME, _AM_TO, _AM_PATH (<dir>/<name>), _AM_FROM_I and _AM_TO_I (their
-# positions in the whole source order, -1 when not configured), _AM_FROM_DIR and _AM_TO_DIR.
+# <id> <to> into _AM_ORG (the id's organisation), _AM_FROM (the source of it that holds the
+# resource; its default source when none does; for names that are paths, another source of it
+# mounted at the first segment, the rest then the name: lgat/marketing/x is spaces/x of
+# lgat/marketing), _AM_DUP (a second one that holds it: refused),
+# _AM_NAME, _AM_TO, _AM_TO_ORG, _AM_PATH (<dir>/<name>), _AM_FROM_I and _AM_TO_I (their positions
+# in the whole source order, -1 when not configured), _AM_FROM_DIR and _AM_TO_DIR.
 # 1 when <id> is not qualified.
 _anfs_move_parse() {
   local dir="$1" id="$2" to="${3%/}" i
-  _AM_FROM="" _AM_NAME="" _AM_TO="$to" _AM_PATH="" _AM_FROM_I=-1 _AM_TO_I=-1 _AM_FROM_DIR="" _AM_TO_DIR=""
+  [[ -z "$to" ]] || { gitsrc_subdir "$to"; to="$REPLY"; }
+  _AM_FROM="" _AM_ORG="" _AM_DUP="" _AM_NAME="" _AM_TO="$to" _AM_TO_ORG="${to%%/*}" _AM_PATH=""
+  _AM_FROM_I=-1 _AM_TO_I=-1 _AM_FROM_DIR="" _AM_TO_DIR=""
   id="${id%/}"
   [[ "$id" == */* ]] || return 1
-  _AM_FROM="${id%%/*}" _AM_NAME="${id#*/}"
-  [[ -n "$_AM_FROM" && -n "$_AM_NAME" ]] || return 1
-  _AM_PATH="$dir/$_AM_NAME"
+  _AM_ORG="${id%%/*}" _AM_NAME="${id#*/}"
+  [[ -n "$_AM_ORG" && -n "$_AM_NAME" ]] || return 1
   gitsrc_collect
+  # a kind whose names are paths (spaces): a source other than the default mounts at its label, so
+  # <org>/<mount>/<rest> is <rest> in the source <org>/<mount>
+  local m="${_AM_NAME%%/*}"
+  if [[ "${ANFS_NAME_NEST:-false}" == true && "$m" != "${GITSRC_DEFAULT_DIR:-anfs}" ]] && (( $(gitsrc_index "$_AM_ORG/$m") != 9999 )); then
+    _AM_FROM="$_AM_ORG/$m" _AM_NAME="${_AM_NAME#"$m"}" _AM_NAME="${_AM_NAME#/}"
+    [[ -n "$_AM_NAME" ]] || return 1
+  fi
+  _AM_PATH="$dir/$_AM_NAME"
+  if [[ -z "$_AM_FROM" ]]; then
+    for i in "${!GITSRC_NAMES[@]}"; do
+      [[ "${GITSRC_ORGS[$i]:-${GITSRC_NAMES[$i]%%/*}}" == "$_AM_ORG" ]] || continue
+      # names that are paths: only the default source serves the organisation's own paths
+      [[ "${ANFS_NAME_NEST:-false}" != true || "${GITSRC_NAMES[$i]#*/}" == "${GITSRC_DEFAULT_DIR:-anfs}" ]] || continue
+      _anfs_move_has "${GITSRC_NAMES[$i]}" "$dir" "$_AM_NAME" || continue
+      if [[ -z "$_AM_FROM" ]]; then _AM_FROM="${GITSRC_NAMES[$i]}"; else _AM_DUP="${GITSRC_NAMES[$i]}"; fi
+    done
+  fi
+  [[ -n "$_AM_FROM" ]] || _AM_FROM="$_AM_ORG/${GITSRC_DEFAULT_DIR:-anfs}"
   for i in "${!GITSRC_NAMES[@]}"; do
     [[ "${GITSRC_NAMES[$i]}" != "$_AM_FROM" ]] || _AM_FROM_I=$i
     [[ "${GITSRC_NAMES[$i]}" != "$_AM_TO" ]] || _AM_TO_I=$i
@@ -80,6 +107,16 @@ _anfs_move_parse() {
   gitsrc_dir_reply "$_AM_FROM"; _AM_FROM_DIR="$REPLY"
   gitsrc_dir_reply "$_AM_TO"; _AM_TO_DIR="$REPLY"
   return 0
+}
+
+# The address of resource <name> of source <s>, into stdout: <org>/<name>; for names that are
+# paths, a source other than the default serves them under its label, <org>/<label>/<name>
+_anfs_move_addr() {
+  local a
+  if [[ "${ANFS_NAME_NEST:-false}" == true && "${1#*/}" != "${GITSRC_DEFAULT_DIR:-anfs}" ]]; then a="$1/$2"
+  else a="${1%%/*}/$2"
+  fi
+  printf '%s' "${a%/}"
 }
 
 # Whether <name> (a resource's name below <dir>) is the moved one, or inside it when names nest
@@ -127,7 +164,7 @@ _anfs_move_resolves() {
   for j in "${!GITSRC_NAMES[@]}"; do
     (( j >= min )) || continue
     s="${GITSRC_NAMES[$j]}"
-    [[ -z "$src" || "$s" == "$src" ]] || continue
+    [[ -z "$src" || "${GITSRC_ORGS[$j]:-${s%%/*}}" == "$src" ]] || continue
     if $after && _anfs_move_in "$name"; then
       [[ "$s" != "$_AM_FROM" ]] || continue
       [[ "$s" != "$_AM_TO" ]] || return 0
@@ -196,24 +233,27 @@ anfs_move_check() {
   kind=$(anfs_kind "$dir")
 
   if ! _anfs_move_parse "$dir" "$id" "$to"; then
-    _anfs_move_never "$kind" "'$id' is not qualified: <source>/<name> (a bare name is a layer in every source)"
+    _anfs_move_never "$kind" "'$id' is not qualified: <org>/<name> (a bare name is a layer in every organisation)"
     return 2
   fi
   local from="$_AM_FROM" name="$_AM_NAME" path="$_AM_PATH" fdir="$_AM_FROM_DIR" tdir="$_AM_TO_DIR"
+  to="$_AM_TO"
 
   # --- What can never move
-  if (( _AM_FROM_I < 0 )); then
-    _anfs_move_never source "$from is not a configured source (anfs src list)"
+  if [[ -n "$_AM_DUP" ]]; then
+    _anfs_move_never "$kind" "$id is defined by two of $_AM_ORG's sources, $from and $_AM_DUP: refused until one of them drops it"
+  elif (( _AM_FROM_I < 0 )); then
+    _anfs_move_never source "$from is not a configured source (anfs source list)"
   elif [[ "$from" == "$to" ]]; then
     _anfs_move_never source "$id is already in $to"
   elif (( _AM_TO_I < 0 )); then
-    _anfs_move_never source "$to is not a configured source (anfs src list)"
+    _anfs_move_never source "$to is not a configured source (anfs source list)"
   fi
   (( _AM_RC == 0 )) || return 2
   for s in "$from" "$to"; do
     gitsrc_dir_reply "$s"
     if [[ ! -d "$REPLY" ]]; then
-      _anfs_move_never source "$s has no clone at $(_anfs_move_disp "$REPLY") (anfs src update $s)"
+      _anfs_move_never source "$s has no clone at $(_anfs_move_disp "$REPLY") (anfs source update $s)"
     elif [[ ! -e "$REPLY/.git" ]]; then
       _anfs_move_never source "$s is a local directory, not a git repository: it has no history to carry"
     fi
@@ -319,9 +359,9 @@ _anfs_move_deps() {
         _anfs_move_resolves "$dep" "$i" true "$dir" && continue
         broken=true
         if [[ -n "$_ANFS_SRC" ]]; then
-          _anfs_move_refuse dependents "$s${n:+/$n} depends on $dep, which names $_AM_FROM: it never resolves after the move ($(_anfs_move_manifest "$rdir"))"
+          _anfs_move_refuse dependents "$(_anfs_move_addr "$s" "$n") depends on $dep, which names $_AM_ORG: it never resolves after the move ($(_anfs_move_manifest "$rdir"))"
         else
-          _anfs_move_refuse dependents "$s${n:+/$n} depends on $dep: after the move no source at or below $s has it ($(_anfs_move_manifest "$rdir"))"
+          _anfs_move_refuse dependents "$(_anfs_move_addr "$s" "$n") depends on $dep: after the move no source at or below $s has it ($(_anfs_move_manifest "$rdir"))"
         fi
       done < <("$deps_fn" "$rdir" 2>/dev/null)
     done < <(_anfs_move_names "$sdir" "$dir")
@@ -335,29 +375,34 @@ _anfs_move_deps() {
       _anfs_move_resolves "$dep" "$_AM_TO_I" true "$dir" && continue
       own=true
       n="${rdir#"$_AM_FROM_DIR/$dir"}" n="${n#/}"
-      _anfs_move_refuse dependencies "$_AM_FROM/$n depends on $dep, which does not resolve from $_AM_TO down ($(_anfs_move_manifest "$rdir"))"
+      _anfs_move_refuse dependencies "$(_anfs_move_addr "$_AM_FROM" "$n") depends on $dep, which does not resolve from $_AM_TO down ($(_anfs_move_manifest "$rdir"))"
     done < <("$deps_fn" "$rdir" 2>/dev/null)
   done
   $own || _anfs_move_line ok dependencies "each resolves from $_AM_TO down"
 }
 
-# Stacks that name a moved resource qualified (<from>/<name>): listed, never rewritten
+# Stacks that name a moved resource qualified (<org>/<name>) when it leaves its organisation:
+# listed, never rewritten (a move between two of one organisation's sources keeps the id)
 _anfs_move_stacks() {
   local dir="$1" s f e any=false
+  if [[ "$_AM_ORG" == "$_AM_TO_ORG" ]]; then
+    _anfs_move_line ok stacks "$_AM_ORG/$_AM_NAME keeps its id (another of $_AM_ORG's sources)"
+    return 0
+  fi
   command -v yq >/dev/null 2>&1 || { _anfs_move_line note stacks "not checked: no yq"; return 0; }
   for s in "${GITSRC_NAMES[@]}"; do
     gitsrc_dir_reply "$s"
     for f in "$REPLY"/stacks/*/stack.yml; do
       [[ -f "$f" ]] || continue
       while IFS= read -r e; do
-        [[ "$e" == "$_AM_FROM"/* ]] || continue
+        [[ "$e" == "$_AM_ORG"/* ]] || continue
         _anfs_move_in "${e#*/}" || continue
         any=true
         _anfs_move_refuse stacks "$(_anfs_move_disp "$f") names $e (not rewritten)"
       done < <(D="$dir" yq -r '.[strenv(D)][]? | ((select(tag == "!!str")) // (select(tag == "!!map") | keys | .[]))' "$f" 2>/dev/null)
     done
   done
-  $any || _anfs_move_line ok stacks "no stack names $_AM_FROM/$_AM_NAME"
+  $any || _anfs_move_line ok stacks "no stack names $_AM_ORG/$_AM_NAME"
 }
 
 # Other sources holding the same name: the layers before and after (a kind that layers), or which

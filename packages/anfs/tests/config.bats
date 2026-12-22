@@ -309,10 +309,15 @@ t() {
 # lack lines core's has. The declared names are every installed layer's, core's included, read from
 # the sources: what the linked copy lacks is still a setting; list shows it and says so.
 
-# A source's package's shipped file, and its ppm record when <installed> is given.
-# Usage: layer <alias> <pkg> <tool> <installed:yes|no> (the file's text on stdin)
+# The checkout of organisation <org>'s package source, relative to the sources: core's is the tool's
+# own organisation's (anfs) delegated source core, sources/anfs/kernel (ANFS_CORE_DIR); any other
+# organisation's its default source, sources/<org>/anfs
+srcdir() { if [[ "$1" == anfs ]]; then echo anfs/kernel; else echo "$1/anfs"; fi; }
+
+# An organisation's package's shipped file, and its ppm record when <installed> is given.
+# Usage: layer <org> <pkg> <tool> <installed:yes|no> (the file's text on stdin)
 layer() {
-  local d="$HOME/.local/share/anfs/sources/$1/packages/$2/home/.config/$3"
+  local d="$HOME/.local/share/anfs/sources/$(srcdir "$1")/packages/$2/home/.config/$3"
   mkdir -p "$d"
   cat > "$d/$3.env"
   if [[ "$4" == yes ]]; then
@@ -321,10 +326,10 @@ layer() {
   fi
 }
 
-# Link ~/.config/<tool>/<tool>.env to <alias>'s copy, relative, as ppm links it
+# Link ~/.config/<tool>/<tool>.env to <org>'s copy, relative, as ppm links it
 link_layer() {
   rm -f "$CFG/$3/$3.env"
-  ln -s "../../.local/share/anfs/sources/$1/packages/$2/home/.config/$3/$3.env" "$CFG/$3/$3.env"
+  ln -s "../../.local/share/anfs/sources/$(srcdir "$1")/packages/$2/home/.config/$3/$3.env" "$CFG/$3/$3.env"
 }
 
 xdg() {
@@ -333,7 +338,7 @@ xdg() {
 }
 
 @test "layers: a name core declares and the linked layer's copy lacks is a setting: set, get, list" {
-  layer core fake fake yes <<'EOF2'
+  layer anfs fake fake yes <<'EOF2'
 #FAKE_X=120
 #FAKE_CORE=core-default
 FAKE_ACTIVE=7
@@ -354,7 +359,7 @@ EOF2
   [[ "$output" == *"$(printf 'FAKE_CORE\tcore-default\tdefault\tfake')"* ]]
   [[ "$output" == *"$(printf 'FAKE_ACTIVE\t7\tlayer\tfake')"* ]]
   # one line says the copy lacks core's names; a source not installed contributes nothing
-  [[ "$output" == *"fake.env (me/fake) lacks settings core/fake declares: FAKE_CORE FAKE_ACTIVE"* ]]
+  [[ "$output" == *"fake.env (me/fake) lacks settings anfs/fake declares: FAKE_CORE FAKE_ACTIVE"* ]]
   [[ "$output" != *FAKE_OTHER* ]]
   xdg fake config get FAKE_CORE
   [ "$status" -eq 0 ] && [ "$output" = core-default ]
@@ -376,7 +381,7 @@ EOF2
 }
 
 @test "layers: anfs config set ANFS_REPORT_TO works when the person's anfs.env lacks it" {
-  layer core anfs anfs yes < "$PKGS/anfs/home/.config/anfs/anfs.env"
+  layer anfs anfs anfs yes < "$PKGS/anfs/home/.config/anfs/anfs.env"
   layer me anfs anfs yes <<'EOF2'
 ANFS_QUIET_SKIPPED_REPOS=true
 EOF2
@@ -387,11 +392,11 @@ EOF2
   xdg anfs config get ANFS_REPORT_TO
   [ "$output" = "$HOME/reports.md" ]
   xdg anfs config list
-  [[ "$output" == *"anfs.env (me/anfs) lacks settings core/anfs declares:"*ANFS_REPORT_TO* ]]
+  [[ "$output" == *"anfs.env (me/anfs) lacks settings anfs/anfs declares:"*ANFS_REPORT_TO* ]]
 }
 
 @test "layers: a linked copy that lacks nothing says nothing" {
-  layer core fake fake yes <<'EOF2'
+  layer anfs fake fake yes <<'EOF2'
 #FAKE_X=120
 EOF2
   layer me fake fake yes <<'EOF2'

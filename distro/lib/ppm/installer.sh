@@ -583,17 +583,25 @@ _remove_layer() {
 
 # A layer whose package is gone (no source has it): the paths its tracker records (its files and
 # its links out of the tree), each removed only when it is a link that still points into where the
-# package was (<source>/packages/<pkg>, dangling or not) and no other installed layer's tracker
+# package was (<source>/packages/<pkg> of any of the organisation's sources, dangling or not) and
+# no other installed layer's tracker
 # records that path now. Nothing else is touched: a file, a directory, a link elsewhere is left,
 # its path (relative to ~) into PPM_GONE_LEFT; PPM_GONE_REMOVED counts the links removed. A path
 # another layer claims is neither. No hook runs: the package's install.sh is gone with it.
 # Usage: _remove_gone_links <repo> <pkg>
 PPM_GONE_LEFT=() PPM_GONE_REMOVED=0
 _remove_gone_links() {
-  local q="$1/$2" old rel t other
+  local q="$1/$2" old rel t other i into
+  local -a olds=()
   local -A claimed=()
   PPM_GONE_LEFT=() PPM_GONE_REMOVED=0
-  _anfs_link_canon "$ANFS_SOURCES_HOME/$1/packages/$2"; old="$_ANFS_P"
+  # where it was: packages/<pkg> of each of the organisation's sources
+  declare -F gitsrc_collect >/dev/null && gitsrc_collect
+  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+    [[ "${GITSRC_ORGS[$i]:-${GITSRC_NAMES[$i]%%/*}}" == "$1" ]] || continue
+    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+    _anfs_link_canon "$REPLY/packages/$2"; olds+=("$_ANFS_P")
+  done
   for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
     [[ -f "$t" ]] || continue
     other="${t#"$PPM_INSTALLED_DIR"/}"
@@ -605,7 +613,11 @@ _remove_gone_links() {
   while IFS= read -r rel; do
     [[ -n "$rel" && -z "${claimed[$rel]:-}" ]] || continue
     [[ -e "$PPM_ROOT/$rel" || -L "$PPM_ROOT/$rel" ]] || continue
-    if [[ -L "$PPM_ROOT/$rel" ]] && _anfs_link_resolve "$PPM_ROOT/$rel" && [[ "$_ANFS_P" == "$old"/* ]]; then
+    into=false
+    if [[ -L "$PPM_ROOT/$rel" ]] && _anfs_link_resolve "$PPM_ROOT/$rel"; then
+      for old in ${olds[@]+"${olds[@]}"}; do [[ "$_ANFS_P" != "$old"/* ]] || { into=true; break; }; done
+    fi
+    if $into; then
       rm -f -- "$PPM_ROOT/$rel" && PPM_GONE_REMOVED=$((PPM_GONE_REMOVED + 1))
     else
       PPM_GONE_LEFT+=("$rel")
@@ -690,8 +702,9 @@ _ppm_callback_emit() {
 ppm_callback_invoke() {
   local qualified="$1" fn="$2" dir
   shift 2
-  dir="$ANFS_SOURCES_HOME/${qualified%%/*}/packages/${qualified#*/}"
-  if [[ ! -f "$(_tracker_path "${qualified%%/*}" "${qualified#*/}")" || ! -f "$dir/install.sh" ]]; then
+  dir=""
+  ! ppm_pkg_dir_reply "$qualified" 2>/dev/null || dir="$REPLY"
+  if [[ -z "$dir" || ! -f "$(_tracker_path "${qualified%%/*}" "${qualified#*/}")" || ! -f "$dir/install.sh" ]]; then
     debug "Skipping $qualified's callback $fn: not installed, or no install.sh"
     return 0
   fi
@@ -906,8 +919,8 @@ _dep_needed_elsewhere() {
     pkg="${qualified#*/}"
 
     grep -qxF -- "$name" <<< "$(meta_installed_deps "$repo" "$pkg" "$manager")" && return 0
-    dir="$ANFS_SOURCES_HOME/$repo/packages/$pkg"
-    [[ -d "$dir" ]] && grep -qxF -- "$name" <<< "$(meta_deps "$dir" "$manager" 2>/dev/null)" && return 0
+    ppm_pkg_dir_reply "$qualified" 2>/dev/null && dir="$REPLY" || dir=""
+    [[ -n "$dir" && -d "$dir" ]] && grep -qxF -- "$name" <<< "$(meta_deps "$dir" "$manager" 2>/dev/null)" && return 0
   done
   return 1
 }
@@ -1007,7 +1020,7 @@ _pkg_blocked() {
   return 1
 }
 
-# Whether <why>, the owner of a link in the way (link.sh's other: "<source>/<path in it>"), is the
+# Whether <why>, the owner of a link in the way (link.sh's other: "<org>/<path in its source>"), is the
 # same path <rel> of another layer of the package being installed (PPM_CURRENT_PACKAGE): REPLY is
 # lower (this layer replaces it: a higher layer replaces a file whole), higher (this layer leaves
 # it) or installed (left too). The order is the sources listed in this run (find_package_dirs);
@@ -1057,10 +1070,10 @@ _pkg_layer_keep() {
   _tracker_add_file "$1" "$2" "" "$3" || true
 }
 
-# Whether <why>, the owner of a live link in the way (link.sh's other: "<source>/<path in it>"), is
+# Whether <why>, the owner of a live link in the way (link.sh's other: "<org>/<path in its source>"), is
 # the same path <rel> of a package <pkg_dir>'s package.yml `replaces:` names: a file that moved
 # here from that package (anfs-7834: anfs-work, from anfs-dev/dev to anfs/anfs). An entry is a
-# package's name (any source's) or <source>/<name>. REPLY is "<source>\t<name>": the link is taken
+# package's name (any source's) or <org>/<name>. REPLY is "<org>\t<name>": the link is taken
 # over with no -f, and the path comes off that package's tracker, so its next install (the version
 # without the file) has nothing to clear and `ppm check` nothing to miss. False for anything else.
 # Usage: _pkg_replaces <pkg_dir> <why> <rel>
@@ -1222,8 +1235,12 @@ _collect_mise_tomls() {
 unstow_package() {
   local pkg_dir="$1" files="" srcs="" repo pkg dest src
   pkg="${pkg_dir##*/}"
-  repo="${pkg_dir%/packages/*}"
-  repo="${repo##*/}"
+  # its organisation: sources/<org>/<source dir>/packages/<pkg>
+  if declare -F ppm_pkg_id_reply >/dev/null && ppm_pkg_id_reply "$pkg_dir"; then
+    repo="${REPLY%%/*}"
+  else
+    repo="${pkg_dir%/packages/*}" repo="${repo%/*}" repo="${repo##*/}"
+  fi
   if meta_is_installed "$repo" "$pkg" 2>/dev/null; then
     files=$(meta_installed_files "$repo" "$pkg")
     srcs=$(meta_installed_links "$repo" "$pkg")

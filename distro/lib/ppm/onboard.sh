@@ -105,21 +105,20 @@ onboard_choose() {
 onboard_user_repo() {
   local a
   a=$(ppm_user_repo) || return 0
-  [[ -n "$(onboard_user_repo_url)" && -d "$ANFS_SOURCES_HOME/$a" ]] && printf '%s\n' "$ANFS_SOURCES_HOME/$a"
+  gitsrc_dir_reply "$a"
+  [[ -n "$(onboard_user_repo_url)" && -d "$REPLY" ]] && printf '%s\n' "$REPLY"
   return 0
 }
 
 onboard_user_repo_url() {
   local a j
   a=$(ppm_user_repo) || return 0
-  # ppm_user_repo ran in a subshell: its lists are not set here
+  # ppm_user_repo ran in a subshell: its lists are not collected here
   ! declare -F _ppm_gitsrc_env >/dev/null 2>&1 || _ppm_gitsrc_env
-  gitsrc_read_list "$GITSRC_LIST"
-  for j in ${GITSRC_E_NAMES[@]+"${!GITSRC_E_NAMES[@]}"}; do
-    [[ "${GITSRC_E_NAMES[$j]}" == "$a" ]] || continue
-    printf '%s\n' "${GITSRC_E_URLS[$j]}"
-    return 0
-  done
+  gitsrc_collect
+  j=$(gitsrc_index "$a")
+  [[ "$j" == 9999 ]] || printf '%s\n' "${GITSRC_URLS[$j]}"
+  return 0
 }
 
 onboard_commit() {
@@ -138,9 +137,10 @@ onboard_commit() {
 # answered).
 cmd___onboard() {
   local qualified="${1:-}" fn="${2:-}" dir rc=0
-  [[ "$qualified" == */* && "$fn" == onboard_* ]] || cli_usage "ppm __onboard <repo/package> <onboard_function>"
-  dir="$ANFS_SOURCES_HOME/${qualified%%/*}/packages/${qualified#*/}"
-  [[ -f "$dir/install.sh" ]] || anfs_die "$qualified declares onboard steps but has no install.sh"
+  [[ "$qualified" == */* && "$fn" == onboard_* ]] || cli_usage "ppm __onboard <org/package> <onboard_function>"
+  dir=""
+  ! ppm_pkg_dir_reply "$qualified" || dir="$REPLY"
+  [[ -n "$dir" && -f "$dir/install.sh" ]] || anfs_die "$qualified declares onboard steps but has no install.sh"
 
   PPM_CURRENT_PACKAGE="$qualified"
   CLI_OPT[yes]="${ANFS_ONBOARD_YES:-false}"

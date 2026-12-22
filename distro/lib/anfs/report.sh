@@ -18,7 +18,8 @@
 #
 # WHERE IT GOES is ANFS_REPORT_TO (anfs.env; a machine's in anfs.local.env), never the caller's
 # choice: `github` (the default) or a file (a leading ~/ is $HOME; it must then be absolute).
-#   github  the owner source's origin names the repo (core unless --package names another source);
+#   github  the owner source's origin names the repo: the source that holds the package --package
+#           names (<org>/<name>: whichever of the organisation's sources has it), else core's;
 #           duplicates are searched (gh issue list) and shown, then gh issue create after a yes
 #           (-y). The id is <owner>/<repo>#<number>. A non-GitHub origin is an error that says to
 #           set ANFS_REPORT_TO to a file. The issue is the record.
@@ -42,13 +43,15 @@
 #           bus (or a host alone) writes it: a leaf's reports reach the hub as events. `list`
 #           reads the store's items (dsm list). See "a docs store as the target" below.
 #
-# EVENTS (lib/anfs/events.sh): `new` emits report.filed (data: package, title, to, and repo for
+# EVENTS (lib/anfs/events.sh): `new` emits report.filed (data: package, <org>/<name>, and source,
+# the id of the source that holds it, e.g. anfs/kernel: an organisation's sources share its
+# namespace, so a dispatch rule tells their packages apart by source; title, to, and repo for
 # GitHub; for a file's report also summary, its text without the diagnostics, cut to at most
 # 2048 bytes as JSON, and summary_cut=true when it was cut: spec 0.50.0's REGISTRY), `close` report.closed (data: commit, source, reason), `reopen` report.reopened
 # (data: reason) and `note` report.noted, into the file's space, or the host
 # scope for GitHub; -n emits nothing. `wait` waits on events: it reads the state once, then
 # follows the report's scope and the host scope and reads it again only on this report's
-# report.closed or a source.updated (anfs src update emits one per source whose HEAD moved): one
+# report.closed or a source.updated (anfs source update emits one per source whose HEAD moved): one
 # git merge-base per event, none per tick. The bare form of waiting for the close:
 #   wsm events ls -f --once --type report.closed --subject <id>
 #
@@ -67,7 +70,7 @@
 #   closed     closed with no fix (close --reason, no commit)
 #   fixed      closed, and the commit is not (yet) in this host's checkout of the source
 #   available  the commit is an ancestor of HEAD in the source's live checkout
-#              ($ANFS_SOURCES_HOME/<alias>), or with ANFS_WORK in the job's worktree of it
+#              (sources.sh's gitsrc_dir_reply), or with ANFS_WORK in the job's worktree of it
 #
 # ANOTHER HOST'S REPORT (remote-agents/03). A file's record is on the host that filed it, and an
 # id is unique per host and space. When the bus joins hosts, a hub's log holds every host's events
@@ -81,7 +84,8 @@
 # entries in file order, each one's state judged as `status` does (from its record; an entry
 # filed before the records, from the file's own Status line), PACKAGE from its `Package:` line,
 # AGE in days from the id's date. github: one gh issue list on the repo of the source the
-# --package filter names (a package: its source; source/<glob>: that source; core's by default),
+# --package filter names (a package: its source; <org>/<glob>: that organisation's default
+# source; core's by default),
 # the newest 100, oldest first, each issue's state and `Fixed in` comment judged the same way, AGE
 # from its creation; --status=open asks gh for the open ones only. The filters, patterns and
 # --sort are the standard list flags (cli_cmd --table, lib/anfs/cli.sh).
@@ -112,7 +116,7 @@ and follow it until the fix is here" --default new
 
 Build the report (title, expected, actual, steps, and the diagnostics),
 file it, and print its id. No sub-command: these options go here" \
-    --opt "--package PACKAGE: The package it is about (source/name, or an installed name); its source owns it (default core)" \
+    --opt "--package PACKAGE: The package it is about (<org>/<name>, or an installed name); the source holding it owns it (default anfs/kernel). report.filed's data has package and source (anfs/kernel)" \
     --opt "--title TEXT: One line" \
     --opt "--expected TEXT: What was expected" \
     --opt "--actual TEXT: What happened" \
@@ -136,8 +140,8 @@ when available, 1 otherwise, 2 for an unknown id" --arg "id" --detail text --rea
 The reports where ANFS_REPORT_TO files them: BUG STATUS PACKAGE TITLE AGE,
 STATUS as report status says. A file: its entries in order (AGE in days, from the
 id). github: the issues of the package's source repo (gh issue list, read-only,
-the newest 100), oldest first. --package=PKG: on that package's source's repo
-(default core's); --status=open: only the open ones" --alias ls \
+the newest 100), oldest first. --package=PKG (<org>/<name>, or a name): on the
+repo of the source holding it (default anfs/kernel's); --status=open: only the open ones" --alias ls \
     --table "BUG:id STATUS:status PACKAGE:package TITLE:title AGE:age" --read
   # a document as written (detail.sh's exempt): the record, or gh's issue view
   cli_cmd "report show" "Print a report: its record (a file's), or the GitHub issue
@@ -152,7 +156,7 @@ log (the title, package and summary; the diagnostics stay on that host)" \
 Record the commit that fixes a report and close it; with --reason and no
 commit, close it with no fix (not a bug)" \
     --opt "--commit SHA: The fix" \
-    --opt "--source SOURCE: The source the commit is in (default: the report's repo's, or core)" \
+    --opt "--source SOURCE: The source the commit is in, its id (default: the report's repo's, or anfs/kernel)" \
     --opt "--reason TEXT: Why, one line (required without --commit)" \
     --arg "id"
   cli_cmd "report reopen" "Open a closed report again (a close that was wrong)" \
@@ -166,7 +170,7 @@ dated heading; github: an issue comment" \
 
 Wait until the fix is available here (exit 0), or the timeout (1); 2 for
 an unknown id. Waits on events: the state is read again on the report's
-report.closed and on each source.updated (anfs src update), never on a
+report.closed and on each source.updated (anfs source update), never on a
 timer. A GitHub issue closed by hand is seen at the next source.updated.
 The bare form: wsm events ls -f --once --type report.closed --subject <id>" \
     --opt "--timeout SECS: Give up after this long (default 3600)" \
@@ -214,46 +218,89 @@ anfs_report_gh_repo() {
   REPLY="$r"
 }
 
-# A source's GitHub repo into REPLY; 1 with _R_WHY when it has none (after gitsrc_collect)
+# Source <id>'s GitHub repo into REPLY; 1 with _R_WHY when it has none (after gitsrc_collect)
 _anfs_report_source_repo() {
-  local alias="$1" url dir
+  local id="$1" url dir
   _R_WHY=""
-  gitsrc_dir_reply "$alias"; dir="$REPLY"
+  gitsrc_dir_reply "$id"; dir="$REPLY"
   url=$(git -C "$dir" remote get-url origin 2>/dev/null) || url=""
   if [[ -z "$url" ]]; then
-    _R_WHY="$alias has no origin ($(anfs_display "$dir") is not a clone): set ANFS_REPORT_TO to a file (anfs config set ANFS_REPORT_TO=~/bugs.md)"
+    _R_WHY="$id has no origin ($(anfs_display "$dir") is not a clone): set ANFS_REPORT_TO to a file (anfs config set ANFS_REPORT_TO=~/bugs.md)"
     return 1
   fi
   anfs_report_gh_repo "$url" && return 0
-  _R_WHY="$alias's origin ($url) is not on GitHub: set ANFS_REPORT_TO to a file (anfs config set ANFS_REPORT_TO=~/bugs.md)"
+  _R_WHY="$id's origin ($url) is not on GitHub: set ANFS_REPORT_TO to a file (anfs config set ANFS_REPORT_TO=~/bugs.md)"
   return 1
 }
 
+# True when <id> is a source's id (<org>/<label>)
 _anfs_report_is_source() {
   local n
   for n in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do [[ "$n" != "$1" ]] || return 0; done
   return 1
 }
 
-# --package into _R_SOURCE (the owner) and _R_PKG (source/name; empty for none)
+# True when <org> is an organisation with a source
+_anfs_report_is_org() {
+  local i
+  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+    [[ "${GITSRC_ORGS[$i]:-${GITSRC_NAMES[$i]%%/*}}" != "$1" ]] || return 0
+  done
+  return 1
+}
+
+# core's source id (anfs/kernel): ANFS_CORE_DIR's path in the sources' directory (paths.sh)
+_anfs_report_core() {
+  REPLY="${ANFS_CORE_DIR#"$ANFS_SOURCES_HOME"/}"
+}
+
+# The source of organisation <org> holding packages/<name>, into REPLY; 1 for none, and a die
+# when two of its sources hold it (refused, as every lookup refuses it)
+_anfs_report_pkg_source() {
+  local i hit=""
+  REPLY=""
+  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+    [[ "${GITSRC_ORGS[$i]:-${GITSRC_NAMES[$i]%%/*}}" == "$1" ]] || continue
+    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+    [[ -d "$REPLY/packages/$2" ]] || continue
+    [[ -z "$hit" ]] || anfs_die "--package $1/$2: defined by two of $1's sources, $hit and ${GITSRC_NAMES[$i]}: refused until one of them drops it"
+    hit="${GITSRC_NAMES[$i]}"
+  done
+  REPLY="$hit"
+  [[ -n "$hit" ]]
+}
+
+# --package into _R_SOURCE (the owner: the id of the source holding it, anfs/kernel) and _R_PKG
+# (<org>/<name>; empty for none). A bare name: the first organisation, in priority order, that has
+# it installed (ppm's tracker installed/<org>/<name>.yml), else that has it
 _anfs_report_owner() {
-  local p="$1" s dir="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"
-  _R_SOURCE=core _R_PKG=""
+  local p="$1" i o dir="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"
+  local -a orgs=()
+  local -A seen=()
+  _anfs_report_core; _R_SOURCE="$REPLY" _R_PKG=""
   [[ -n "$p" ]] || return 0
   if [[ "$p" == */* ]]; then
-    _anfs_report_is_source "${p%%/*}" || anfs_die "--package $p: no source ${p%%/*} (anfs src list)"
-    _R_SOURCE="${p%%/*}" _R_PKG="$p"
+    o="${p%%/*}"
+    [[ "$p" != */*/* ]] || anfs_die "--package $p: a package is <org>/<name>"
+    _anfs_report_is_org "$o" || anfs_die "--package $p: no organisation $o (anfs source list)"
+    _anfs_report_pkg_source "$o" "${p#*/}" || anfs_die "--package $p: none of $o's sources has it (ppm list)"
+    _R_SOURCE="$REPLY" _R_PKG="$p"
     return 0
   fi
-  for s in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
-    [[ -f "$dir/$s/$p.yml" ]] || continue
-    _R_SOURCE="$s" _R_PKG="$s/$p"
+  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+    o="${GITSRC_ORGS[$i]:-${GITSRC_NAMES[$i]%%/*}}"
+    [[ -z "${seen[$o]:-}" ]] || continue
+    seen[$o]=1 orgs+=("$o")
+  done
+  for o in ${orgs[@]+"${orgs[@]}"}; do
+    [[ -f "$dir/$o/$p.yml" ]] || continue
+    _anfs_report_pkg_source "$o" "$p" || continue
+    _R_SOURCE="$REPLY" _R_PKG="$o/$p"
     return 0
   done
-  for s in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
-    gitsrc_dir_reply "$s"
-    [[ -d "$REPLY/packages/$p" ]] || continue
-    _R_SOURCE="$s" _R_PKG="$s/$p"
+  for o in ${orgs[@]+"${orgs[@]}"}; do
+    _anfs_report_pkg_source "$o" "$p" || continue
+    _R_SOURCE="$REPLY" _R_PKG="$o/$p"
     return 0
   done
   anfs_die "--package $p: not installed and in no source (ppm list)"
@@ -504,7 +551,7 @@ cmd_report_new() {
     _anfs_report_new_record "$rdir" "$_R_FILE" "$title" "$report" || anfs_die "could not write the record in $(anfs_display "$rdir")"
     id="$REPLY"
     _anfs_report_summary "$text" "$title"
-    _anfs_report_publish --at "${_R_FILE%/*}" report.filed "$id" ${_R_PKG:+"package=$_R_PKG"} "title=$title" to=file \
+    _anfs_report_publish --at "${_R_FILE%/*}" report.filed "$id" ${_R_PKG:+"package=$_R_PKG" "source=$_R_SOURCE"} "title=$title" to=file \
       ${REPLY:+"summary=$REPLY"} ${_R_CUT:+summary_cut=true}
     _anfs_report_render_unless_anfsd filed "$id" "$_R_RECORD" "$_R_FILE"
     if anfs_json_on; then _anfs_report_json "$id" "" "$_R_FILE" "" true "" "$report" "$title"
@@ -543,7 +590,7 @@ cmd_report_new() {
   url=$(printf '%s\n' "$url" | grep -E '^https?://' | tail -n 1) || true
   [[ "$url" =~ /issues/([0-9]+)$ ]] || anfs_die "gh issue create gave no issue URL: $url"
   id="$repo#${BASH_REMATCH[1]}"
-  _anfs_report_publish --host report.filed "$id" ${_R_PKG:+"package=$_R_PKG"} "title=$title" to=github "repo=$repo"
+  _anfs_report_publish --host report.filed "$id" ${_R_PKG:+"package=$_R_PKG" "source=$_R_SOURCE"} "title=$title" to=github "repo=$repo"
   if anfs_json_on; then _anfs_report_json "$id" "$repo" "" "$url" true "$dups" "$report" "$title"
   else anfs_info "$id: $url"
   fi
@@ -1025,7 +1072,7 @@ _anfs_report_item_render_locked() {
     status=open
     if [[ "$kind" == closed ]]; then
       day="${EV_TIME:0:10}"
-      if [[ -n "$_R_DCOMMIT" ]]; then status="fixed in ${_R_DSRC:-core} $_R_DCOMMIT${_R_DREASON:+: $_R_DREASON} ($day)"
+      if [[ -n "$_R_DCOMMIT" ]]; then status="fixed in ${_R_DSRC:-anfs/kernel} $_R_DCOMMIT${_R_DREASON:+: $_R_DREASON} ($day)"
       else status="closed: ${_R_DREASON:-no reason given} ($day)"
       fi
     fi
@@ -1179,8 +1226,12 @@ _anfs_report_file_status() {
   REPLY="${out:-open}"
 }
 
-# The checkouts a commit counts in for <alias>: the live one, and with ANFS_WORK the job's
+# The checkouts a commit counts in for source <id>: the live one, and with ANFS_WORK the job's
+# (anfs work names its worktree by the source's label, <job>/kernel for anfs/kernel; by the
+# organisation's name for its default source, <job>/lgat for lgat/anfs)
 _anfs_report_checkouts() {
+  local sub="${1##*/}"
+  [[ "$1" != */anfs ]] || sub="${1%%/*}"
   gitsrc_dir_reply "$1"
   printf '%s\n' "$REPLY"
   [[ -n "${ANFS_WORK:-}" ]] || return 0
@@ -1190,10 +1241,10 @@ _anfs_report_checkouts() {
   fi
   declare -F anfs_work_job >/dev/null || return 0
   anfs_work_job || return 0
-  [[ ! -d "$REPLY/$1" ]] || printf '%s\n' "$REPLY/$1"
+  [[ ! -d "$REPLY/$sub" ]] || printf '%s\n' "$REPLY/$sub"
 }
 
-# True when <sha> is an ancestor of HEAD in a checkout of <alias>
+# True when <sha> is an ancestor of HEAD in a checkout of source <id>
 _anfs_report_in_checkout() {
   local d
   while IFS= read -r d; do
@@ -1255,7 +1306,7 @@ _anfs_report_status_of() {
 # A GitHub comment's first line naming the fix (`Fixed in <source> <sha>`): _R_FIX_SOURCE,
 # _R_FIX_COMMIT; or a close with none (`Closed: <reason>`): _R_NOFIX. The last one counts
 _anfs_report_fix_of() {
-  if [[ "$1" =~ ^Fixed\ in\ ([A-Za-z0-9_.-]+)\ ([0-9a-fA-F]{7,40}) ]]; then
+  if [[ "$1" =~ ^Fixed\ in\ ([A-Za-z0-9_./-]+)\ ([0-9a-fA-F]{7,40}) ]]; then
     _R_FIX_SOURCE="${BASH_REMATCH[1]}" _R_FIX_COMMIT="${BASH_REMATCH[2]}" _R_NOFIX=""
   elif [[ "$1" == "Closed: "* ]]; then
     _R_FIX_SOURCE="" _R_FIX_COMMIT="" _R_NOFIX="${1#Closed: }"
@@ -1283,7 +1334,7 @@ _anfs_report_judge() {
     _R_STATUS=available _R_DETAIL="$_R_FIX_SOURCE $_R_FIX_COMMIT is in this host's checkout"
     return 0
   fi
-  _R_DETAIL="$_R_FIX_SOURCE $_R_FIX_COMMIT is not in this host's checkout yet (anfs src update $_R_FIX_SOURCE)"
+  _R_DETAIL="$_R_FIX_SOURCE $_R_FIX_COMMIT is not in this host's checkout yet (anfs source update $_R_FIX_SOURCE)"
   return 1
 }
 
@@ -1335,15 +1386,16 @@ _anfs_report_list_row() {
 }
 
 # The source whose repo list reads (github), from the --package filter: one plain value is a
-# package (_anfs_report_owner: its source), source/<glob> that source; anything else, core
+# package (_anfs_report_owner: the source holding it), <org>/<glob> that organisation's default
+# source; anything else, core
 _anfs_report_list_owner() {
   local p="${CLI_FILTER[package]:-}"
-  _R_SOURCE=core _R_PKG=""
+  _anfs_report_core; _R_SOURCE="$REPLY" _R_PKG=""
   [[ -n "$p" && "$p" != *[$'\n',^]* ]] || return 0
   if [[ "$p" != *[\*\?\[]* ]]; then
     _anfs_report_owner "$p"
   elif [[ "$p" == */* && "${p%%/*}" != *[\*\?\[]* ]]; then
-    _anfs_report_is_source "${p%%/*}" || anfs_die "--package $p: no source ${p%%/*} (anfs src list)"
+    _anfs_report_is_org "${p%%/*}" || anfs_die "--package $p: no organisation ${p%%/*} (anfs source list)"
     _R_SOURCE="${p%%/*}"
   fi
 }
@@ -1659,12 +1711,13 @@ cmd_report_close() {
   [[ -n "$commit" || -z "$src" ]] || cli_usage_err "--source goes with --commit"
   _anfs_report_parse_id "$id" || anfs_fail 2 "'$id' is no report id (r-<date>-<n>, or owner/repo#<n>)"
   gitsrc_collect
-  [[ -z "$src" ]] || _anfs_report_is_source "$src" || anfs_die "--source $src: no such source (anfs src list)"
+  [[ -z "$src" ]] || _anfs_report_is_source "$src" || anfs_die "--source $src: no such source (anfs source list)"
   printf -v day '%(%Y-%m-%d)T' -1
   local -a data=()
   if [[ "$_R_KIND" == file ]]; then
     if [[ -n "$commit" ]]; then
-      src="${src:-core}" st="fixed in $src $commit${reason:+: $reason} ($day)"
+      [[ -n "$src" ]] || { _anfs_report_core; src="$REPLY"; }
+      st="fixed in $src $commit${reason:+: $reason} ($day)"
       data=("commit=$commit" "source=$src")
     else
       st="closed: $reason ($day)"
@@ -1841,7 +1894,7 @@ _anfs_report_check_skill() {
   # A source's skill is linked (psm, plan resources/03-skills): the links say, no npx needed
   if [[ -L "$l" ]]; then
     if ! dir=$(cd -P -- "$l" 2>/dev/null && pwd -P); then
-      _anfs_report_row skill fail "$ANFS_REPORT_SKILL: a dangling link (psm prune, then psm install core/$ANFS_REPORT_SKILL)"
+      _anfs_report_row skill fail "$ANFS_REPORT_SKILL: a dangling link (psm prune, then psm install anfs/$ANFS_REPORT_SKILL)"
       return 0
     fi
     case "$(anfs_skill_link_state "$HOME" user "$ANFS_REPORT_SKILL" "$dir")" in
@@ -1861,7 +1914,7 @@ _anfs_report_check_skill() {
   case "$status" in
     ok)      _anfs_report_row skill ok "$ANFS_REPORT_SKILL: installed for ${have:-every agent}" ;;
     partial) _anfs_report_row skill fail "$ANFS_REPORT_SKILL: installed for ${have:-none}, not every agent (psm sync)" ;;
-    *)       _anfs_report_row skill fail "$ANFS_REPORT_SKILL: not installed (psm install core/$ANFS_REPORT_SKILL)" ;;
+    *)       _anfs_report_row skill fail "$ANFS_REPORT_SKILL: not installed (psm install anfs/$ANFS_REPORT_SKILL)" ;;
   esac
 }
 
@@ -1889,9 +1942,20 @@ cmd_report_check() {
       _anfs_report_row gh fail "not on PATH (brew install gh)"
       _anfs_report_row gh-auth fail "gh is not on PATH"
     fi
-    for s in core stack; do
+    # the sources of the tool's own organisation that hold packages (core's, and its siblings'):
+    # where a report about the toolkit goes
+    local core_id core_org i
+    _anfs_report_core; core_id="$REPLY" core_org="${REPLY%%/*}"
+    local -a own=()
+    for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+      [[ "${GITSRC_ORGS[$i]:-${GITSRC_NAMES[$i]%%/*}}" == "$core_org" ]] || continue
+      gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+      [[ "${GITSRC_NAMES[$i]}" == "$core_id" || -d "$REPLY/packages" ]] && own+=("${GITSRC_NAMES[$i]}")
+    done
+    [[ ${#own[@]} -gt 0 ]] || own=("$core_id")
+    for s in "${own[@]}"; do
       if ! _anfs_report_is_source "$s"; then
-        _anfs_report_row "origin $s" fail "$s is not a source (anfs src list)"
+        _anfs_report_row "origin $s" fail "$s is not a source (anfs source list)"
       elif _anfs_report_source_repo "$s"; then
         _anfs_report_row "origin $s" ok "$REPLY"
       else

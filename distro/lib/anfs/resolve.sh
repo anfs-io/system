@@ -22,24 +22,24 @@
 #   3. a dependency resolves in the dependent's origin or a lower one, bare or qualified.
 # Positions in the filtered list (index 0 the highest) are what 2 and 3 compare.
 #
-# An origin is an organisation (anfs-t0r8s, option C): its name is the organisation's label, the
-# namespace of a full name (anfs/pcm), and it has one entry per source of it (its default source,
-# then its delegated ones, sources.sh's order). A source never appears in an address: <org>/<name>
+# An origin is an organisation (anfs-t0r8s, option C): its name is the organisation's name, the
+# namespace of a full name (anfs/pcm), and it has one entry per source of it (its default source anfs,
+# then the others, sources.sh's order). A source never appears in an address: <org>/<name>
 # is looked up across all the organisation's sources, and a name two of them define is refused,
-# with a warning naming both. For a kind whose names are paths (spaces, ANFS_NAME_NEST), a
-# delegated source mounts at its own name: lgat's marketing source serves lgat/marketing/...; a
-# path of the default source's under a delegated source's name is not served (warned).
+# with a warning naming both. For a kind whose names are paths (spaces, ANFS_NAME_NEST), a source
+# other than the default mounts at its label: lgat's marketing source serves lgat/marketing/...;
+# a path of the default source's under another source's label is not served (warned).
 #
-#   anfs_sources <dir> [<local alias> <local dir>]
-#       ANFS_SRC_NAMES  each entry's origin, its organisation's label (the local one first; an
+#   anfs_sources <dir> [<local name> <local dir>]
+#       ANFS_SRC_NAMES  each entry's origin, its organisation's name (the local one first; an
 #                       organisation with two sources holding <dir>/ has two entries)
-#       ANFS_SRC_SOURCES each entry's source id (sources.sh: <org>, <org>/<name>; the local: its alias)
-#       ANFS_SRC_MOUNTS each entry's mount, for a kind whose names are paths: a delegated
-#                       source's name, else empty
+#       ANFS_SRC_SOURCES each entry's source id (sources.sh: <org>/<label>; the local: its name)
+#       ANFS_SRC_MOUNTS each entry's mount, for a kind whose names are paths: a source's
+#                       label (not the default source's), else empty
 #       ANFS_SRC_DIRS   each source's root (empty for the local origin)
 #       ANFS_SRC_KDIRS  each origin's directory of the kind, holding <name>/
 #       ANFS_SRC_RESOLVE auto or explicit: whether a bare name reaches it (the local origin: auto)
-#   anfs_catalog <dir> <marker> <local alias> <local dir> [<old dir>]
+#   anfs_catalog <dir> <marker> <local name> <local dir> [<old dir>]
 #       anfs_sources with a local origin, and the file a resource holds (ANFS_RESOLVE_MARKER):
 #       pcm (containers, compose.yml), pmm (machines, machine.yml; images, image.yml). <old dir>:
 #       where a source kept the kind before (pmm's machines/images), read for one release when
@@ -88,8 +88,8 @@ anfs_kind() {
 }
 
 # Fill ANFS_SRC_NAMES, ANFS_SRC_DIRS and ANFS_SRC_KDIRS with the local origin, when given, then
-# the sources holding <dir>/, in priority order. A source whose alias is the local one is ignored.
-# Usage: anfs_sources <dir> [<local alias> <local dir>]
+# the sources holding <dir>/, in priority order. An organisation named as the local origin is ignored.
+# Usage: anfs_sources <dir> [<local name> <local dir>]
 anfs_sources() {
   local tld="$1" local_name="${2:-}" local_dir="${3:-}" i name dir kdir org
   ANFS_SRC_NAMES=() ANFS_SRC_SOURCES=() ANFS_SRC_MOUNTS=() ANFS_SRC_DIRS=() ANFS_SRC_KDIRS=() ANFS_SRC_RESOLVE=() ANFS_SRC_KIND="$tld"
@@ -117,14 +117,14 @@ anfs_sources() {
       continue
     fi
     ANFS_SRC_NAMES+=("$org") ANFS_SRC_SOURCES+=("$name") ANFS_SRC_DIRS+=("$dir") ANFS_SRC_KDIRS+=("$kdir")
-    if [[ "$name" == */* ]]; then ANFS_SRC_MOUNTS+=("${name#*/}"); else ANFS_SRC_MOUNTS+=(""); fi
+    if [[ "${name#*/}" != "$GITSRC_DEFAULT_DIR" ]]; then ANFS_SRC_MOUNTS+=("${name#*/}"); else ANFS_SRC_MOUNTS+=(""); fi
     ANFS_SRC_RESOLVE+=("${GITSRC_RESOLVE[$i]:-auto}")
   done
 }
 
 # anfs_sources with a local origin, for a kind whose resources hold <marker>; <old dir>: where
 # a source kept them before, read when it has no <dir>/ (deprecated: a warning, once)
-# Usage: anfs_catalog <dir> <marker> <local alias> <local dir> [<old dir>]
+# Usage: anfs_catalog <dir> <marker> <local name> <local dir> [<old dir>]
 anfs_catalog() {
   ANFS_RESOLVE_MARKER="$2" ANFS_SRC_OLD_DIR="${5:-}"
   anfs_sources "$1" "$3" "$4"
@@ -151,11 +151,12 @@ anfs_is_source() {
 # Every resource of the kind as origin/name, in priority order, shadowed ones included,
 # optionally only from the named origins (call anfs_sources first). A name two of an
 # organisation's sources define is left out (refused: _anfs_dup); a path of a default source's
-# under one of its delegated sources' names too.
+# under one of its other sources' names too.
 # Usage: anfs_list <dir> [origin...]
 anfs_list() {
   local i name want entry base pre marker="${ANFS_RESOLVE_MARKER:-}" nest="${ANFS_NAME_NEST:-false}"
-  local -A first=()
+  local -A first=() dup=()
+  local -a ids=()
   shift
   want=" $* "
   for i in "${!ANFS_SRC_NAMES[@]}"; do
@@ -170,16 +171,20 @@ anfs_list() {
       if [[ "$nest" == true && -z "$pre" ]] && _anfs_mounted "$name" "$base" "$i"; then continue; fi
       if [[ -n "${first[$name/$pre$base]+x}" ]]; then
         _anfs_dup "$name/$pre$base" "${first[$name/$pre$base]}" "$i"
+        dup[$name/$pre$base]=1
         continue
       fi
       first[$name/$pre$base]="$i"
-      echo "$name/$pre$base"
+      ids+=("$name/$pre$base")
     done
+  done
+  for entry in ${ids[@]+"${ids[@]}"}; do
+    [[ -n "${dup[$entry]:-}" ]] || echo "$entry"
   done
   return 0
 }
 
-# True when organisation <org> has a delegated source mounted at <segment> (other than entry
+# True when organisation <org> has a source other than the default mounted at <segment> (other than entry
 # <i>): a default source's path under it is not served, with a warning once
 _anfs_mounted() {
   local j
@@ -187,7 +192,7 @@ _anfs_mounted() {
     [[ "$j" != "$3" && "${ANFS_SRC_NAMES[$j]}" == "$1" && "${ANFS_SRC_MOUNTS[$j]:-}" == "$2" ]] || continue
     if [[ -z "${_ANFS_DUP_SAID[mount:$1/$2]:-}" ]]; then
       _ANFS_DUP_SAID[mount:$1/$2]=1
-      anfs_warn "$1/$2: the source ${ANFS_SRC_SOURCES[$j]} is mounted there, so ${ANFS_SRC_SOURCES[$3]}'s $(anfs_kind "$ANFS_SRC_KIND") $2 is not served (a delegated source's name may not be a $(anfs_kind "$ANFS_SRC_KIND") of the default source's)"
+      anfs_warn "$1/$2: the source ${ANFS_SRC_SOURCES[$j]} is mounted there, so ${ANFS_SRC_SOURCES[$3]}'s $(anfs_kind "$ANFS_SRC_KIND") $2 is not served (another source's label may not be a $(anfs_kind "$ANFS_SRC_KIND") of the default source's)"
     fi
     return 0
   done
@@ -295,7 +300,7 @@ anfs_find() {
     [[ -n "$src" || "${ANFS_SRC_RESOLVE[$i]:-auto}" == auto || $i -eq $own || ( -n "$own_org" && "${ANFS_SRC_NAMES[$i]}" == "$own_org" ) ]] || continue
     sub="$name" mnt="${ANFS_SRC_MOUNTS[$i]:-}"
     if [[ "$nest" == true && -n "$mnt" ]]; then
-      # a delegated source serves its mount and what is below it
+      # a source other than the default serves its mount and what is below it
       if [[ "$name" == "$mnt" ]]; then sub=""
       elif [[ "$name" == "$mnt"/* ]]; then sub="${name#"$mnt"/}"
       else continue

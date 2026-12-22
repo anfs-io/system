@@ -19,9 +19,9 @@
 #      declares what anfs runs on (yq, jq, mise, and bash on macOS), so Homebrew installs those
 #      with it. --tap <path> taps a local checkout of the tap instead (a test machine's,
 #      unpushed work)
-#   5. Runs `anfs setup` (anfs help setup): the source core at the formula's release, its base
-#      packages, your repo (--repo), the other sources, the toolkit (anfs install system), then
-#      any packages named
+#   5. Runs `anfs setup` (anfs help setup): the source anfs/kernel at the formula's release,
+#      its base packages, your repo (--repo), the other sources, the toolkit (anfs install
+#      system), then any packages named
 #   6. Writes nothing into your shell's config (~/.zshrc, ~/.bashrc, ~/.profile: they are yours).
 #      anfs setup prints the one optional line, eval "$(anfs shell init <shell>)"
 #
@@ -44,7 +44,7 @@
 # OPTIONS (the rest go to anfs setup):
 #   --tap <path>    tap anfs-io/tap from a local checkout (or set ANFS_INSTALL_TAP)
 #   --repo <url>    your customization repo (anfs setup --repo; or set ANFS_INSTALL_REPO)
-#   --as <label>    --repo's organisation label (anfs setup --as; or set ANFS_INSTALL_AS)
+#   --as <name>     --repo's organisation name, when not its GitHub owner (anfs setup --as; or set ANFS_INSTALL_AS)
 #   --sources DIR   local checkouts for the sources, laid out as ~/.local/share/anfs/sources is:
 #                   DIR/<org>/anfs, DIR/<org>/<name> (anfs setup --sources; or set
 #                   ANFS_INSTALL_SOURCES)

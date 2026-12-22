@@ -2,7 +2,7 @@
 # anfs onboard (lib/anfs/onboard.sh, lib/ppm/onboard.sh): the runner, with the real anfs and ppm
 # commands in a temp $HOME. The steps come from a fixture source (demo) whose packages declare
 # them the way any package does; `ppm install` is stubbed (it records the package as installed and
-# links user.yml), `ppm __onboard` is the real one. No network.
+# records nothing else), `ppm __onboard` is the real one. No network.
 # The steps real packages bring (git, ssh, vsm) are tested where they live, in the stack repo.
 # Run: bats packages/anfs/tests/
 
@@ -24,7 +24,7 @@ setup() {
   ST="$HOME/stub-state"
   SOURCES="$HOME/.local/share/anfs/sources"
   INSTALLED="$HOME/.local/state/ppm/installed"
-  mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/anfs" "$ST" "$tools" "$SOURCES" "$INSTALLED/stack"
+  mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/anfs" "$ST" "$tools" "$SOURCES" "$INSTALLED/anfs"
   export ANFS_LIB="$(cd "$(cd "$packages/../distro/lib/anfs" && pwd)" && pwd)"
   ln -s "$(cd "$packages/../distro/lib/ppm" && pwd)" "$HOME/.local/lib/ppm"
 
@@ -39,18 +39,22 @@ setup() {
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_JSON
   export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1
 
-  printf '# Your anfs sources\nsources: {}\n' > "$HOME/.config/anfs/user.yml"
-  printf 'sources:\n  demo: {url: %s}\n' "$SOURCES/demo" > "$HOME/.config/anfs/system.yml"
+  # demo, the tool's own list's organisation (a lower layer: not the person's own repo), its
+  # default source checked out at sources/demo/anfs; the machine's list is empty
+  # (ANFS_GITHUB: nothing reaches the network)
+  export ANFS_ORGS_DEFAULT="$BATS_TEST_TMPDIR/organizations.yml" ANFS_GITHUB="file://$BATS_TEST_TMPDIR/nowhere"
+  printf 'organizations:\n  demo: {resolve: auto}\n' > "$ANFS_ORGS_DEFAULT"
+  printf 'organizations: {}\n' > "$HOME/.config/anfs/organizations.yml"
   # The shell row reads the login shell of whoever runs the tests: say its package is installed
-  for t in bash zsh fish sh dash; do touch "$INSTALLED/stack/$t.yml"; done
+  for t in bash zsh fish sh dash; do touch "$INSTALLED/anfs/$t.yml"; done
 
   # a repo started here is named for this machine's user (--repo-name's default): never user
   ME=$(id -un)
-  USER_REPO="$SOURCES/$ME"
+  USER_REPO="$SOURCES/$ME/anfs"
   PPMLOG="$ST/ppm.log"
   : > "$PPMLOG"
 
-  # ppm: the real one for the plumbing; install only records, and links user.yml the way stow would
+  # ppm: the real one for the plumbing; install only records
   cat > "$HOME/.local/bin/ppm" <<SH
 #!/bin/bash
 if [ "\$1" = __onboard ]; then exec "$packages/../distro/bin/ppm" "\$@"; fi
@@ -77,7 +81,6 @@ for arg in "\$@"; do
   case "\$arg" in --by) by=next; continue ;; -*) continue ;; esac
   mkdir -p "$INSTALLED/\${arg%%/*}"
   touch "$INSTALLED/\$arg.yml"
-  case "\$arg" in core/*) ;; */anfs) ln -sf "$SOURCES/\${arg%%/*}/packages/anfs/home/.config/anfs/user.yml" "$HOME/.config/anfs/user.yml" ;; esac
 done
 SH
   chmod +x "$HOME/.local/bin/ppm"
@@ -99,7 +102,7 @@ onboard:
     - name: last-one
       after: [repo]
 YML
-  cat > "$SOURCES/demo/packages/alpha/install.sh" <<'SH'
+  cat > "$SOURCES/demo/anfs/packages/alpha/install.sh" <<'SH'
 onboard_first_detect() {
   [[ -f "$HOME/first.done" ]] || { onboard_detail "no color yet"; return 1; }
   onboard_set color "$(cat "$HOME/first.done")"
@@ -133,7 +136,7 @@ onboard:
       after: [first, not-a-step]
       before: [repo]
 YML
-  cat > "$SOURCES/demo/packages/beta/install.sh" <<'SH'
+  cat > "$SOURCES/demo/anfs/packages/beta/install.sh" <<'SH'
 onboard_mid_detect() { onboard_state optional; onboard_detail "up to you"; return 1; }
 onboard_mid() { onboard_mid_detect; }
 SH
@@ -174,7 +177,7 @@ onboard:
           prompt: The shop
           default: "{user}-dev"
 YML
-  cat > "$SOURCES/demo/packages/gamma/install.sh" <<'SH'
+  cat > "$SOURCES/demo/anfs/packages/gamma/install.sh" <<'SH'
 onboard_pick_detect() {
   [[ -f "$HOME/pick.done" ]] || { onboard_detail "nothing picked"; return 1; }
   onboard_detail "$(cat "$HOME/pick.done")"
@@ -203,7 +206,7 @@ onboard:
           choices: ["demo/epsilon: the e store", "demo/zeta: the z store"]
           installs: true
 YML
-  cat > "$SOURCES/demo/packages/delta/install.sh" <<'SH'
+  cat > "$SOURCES/demo/anfs/packages/delta/install.sh" <<'SH'
 onboard_store_detect() {
   [[ -n "$(compgen -G "$HOME/.local/state/ppm/installed/demo/[ez]*.yml")" ]] || { onboard_detail "no store"; return 1; }
   onboard_detail "a store"
@@ -219,7 +222,7 @@ onboard:
         - name: acct
           prompt: Your account
 YML
-  cat > "$SOURCES/demo/packages/epsilon/install.sh" <<'SH'
+  cat > "$SOURCES/demo/anfs/packages/epsilon/install.sh" <<'SH'
 onboard_account_detect() {
   [[ -f "$HOME/acct.done" ]] || { onboard_detail "no account"; return 1; }
   onboard_detail "account $(cat "$HOME/acct.done")"
@@ -238,8 +241,8 @@ YML
 }
 
 package() {
-  mkdir -p "$SOURCES/demo/packages/$1"
-  cat > "$SOURCES/demo/packages/$1/package.yml"
+  mkdir -p "$SOURCES/demo/anfs/packages/$1"
+  cat > "$SOURCES/demo/anfs/packages/$1/package.yml"
 }
 
 onboard() { run "$ANFS" onboard "$@" </dev/null; }
@@ -325,13 +328,14 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   [ "$(git -C "$USER_REPO" rev-list --count HEAD)" = 1 ]
 }
 
-@test "repo: a local one is a git repo whose anfs package owns user.yml, listed first" {
+@test "repo: a local one is your organisation's own repo (sources/<you>/anfs), its declaration in it, listed first" {
   onboard -y --repo local repo
   [ "$status" -eq 0 ]
-  [ -d "$USER_REPO/.git" ]
-  [ -L "$HOME/.config/anfs/user.yml" ]
-  [ "$(yq -r '.sources | to_entries | .[0] | .key + " " + .value.url' "$HOME/.config/anfs/user.yml")" = "$ME $USER_REPO" ]
-  grep -qx "install --by manual -f $ME/anfs" "$PPMLOG"
+  [ -d "$USER_REPO/.git" ] && [ "$(yq -r .name "$USER_REPO/organization.yml")" = "$ME" ]
+  # first in the machine's list, resolve: auto, priority 1; its origin the directory itself
+  [ "$(yq -r '.organizations | to_entries | .[0] | .key + " " + .value.resolve + " " + (.value.priority | tostring) + " " + .value.sources.anfs.origin' "$HOME/.config/anfs/organizations.yml")" = "$ME auto 1 $(cd -P "$USER_REPO" && pwd -P)" ]
+  [ "$(readlink "$HOME/.config/anfs/organizations/$ME.yml")" = "$USER_REPO/organization.yml" ]
+  not grep -q "^install" "$PPMLOG"
   [ "$(git -C "$USER_REPO" rev-list --count HEAD)" = 1 ]
   [ -z "$(git -C "$USER_REPO" status --porcelain)" ]
 }
@@ -341,19 +345,20 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   git init -q --bare "$ST/mine.git"
   git init -q "$work"
   mkdir -p "$work/packages/anfs/home/.config/anfs"
-  printf 'sources:\n  user: {url: "file://%s/mine.git"}\n' "$ST" > "$work/packages/anfs/home/.config/anfs/user.yml"
+  echo "version: 0.1.0" > "$work/packages/anfs/package.yml"
+  printf 'name: mine\nsources:\n  anfs: {origin: .anfs}\n' > "$work/organization.yml"
   git -C "$work" add -A
   git -C "$work" -c user.name=t -c user.email=t@t commit -q -m init
   git -C "$work" push -q "$ST/mine.git" HEAD
 
   onboard -y --repo "file://$ST/mine.git" repo
   [ "$status" -eq 0 ]
-  # its list named it user: it is its repo's name, mine, and that entry is renamed so (anfs-xyil)
-  [ -d "$SOURCES/mine/packages/anfs" ] && [ ! -e "$SOURCES/user" ]
+  # the organisation mine (the name it gives itself), its default source cloned at sources/mine/anfs
+  [ -d "$SOURCES/mine/anfs/packages/anfs" ]
   grep -qx "install --by manual -f mine/anfs" "$PPMLOG"
   [ "$(col repo 4)" = "file://$ST/mine.git" ]
-  [ "$(yq -r '.sources | keys | join(" ")' "$SOURCES/mine/packages/anfs/home/.config/anfs/user.yml")" = mine ]
-  [[ "$output" == *"commit packages/anfs/home/.config/anfs/user.yml in mine"* ]]
+  [ "$(yq -r '.organizations.mine | .resolve + " " + (.priority | tostring) + " " + .sources.anfs.origin' "$HOME/.config/anfs/organizations.yml")" = "auto 1 file://$ST/mine.git" ]
+  [ "$(readlink "$HOME/.config/anfs/organizations/mine.yml")" = "$SOURCES/mine/anfs/organization.yml" ]
 }
 
 @test "no terminal and no options: the first question is a usage error naming its option" {
@@ -371,7 +376,7 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
 @test "a declared step with no function says so" {
   mkdir -p "$INSTALLED/demo"
   touch "$INSTALLED/demo/alpha.yml"
-  echo "# nothing" > "$SOURCES/demo/packages/alpha/install.sh"
+  echo "# nothing" > "$SOURCES/demo/anfs/packages/alpha/install.sh"
   onboard --check
   [ "$status" -eq 70 ]
   [[ "$output" == *"does not define onboard_first_detect"* ]]
@@ -439,7 +444,7 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   git init -q --bare "$ST/mine.git"
   onboard -y --repo url --repo-url "file://$ST/mine.git" repo
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ -d "$SOURCES/mine/.git" ] && [ ! -e "$SOURCES/user" ]   # its repo's name
+  [ -d "$SOURCES/mine/anfs/.git" ] && [ ! -e "$SOURCES/user" ]   # its repo's name
 }
 
 @test "installs: the answer is a package, installed with the person's claim; its steps join the walk" {
@@ -582,9 +587,9 @@ YML
 # --- profiles ----------------------------------------------------------------------------------
 
 profiles() {
-  mkdir -p "$SOURCES/demo/stacks/onboard-small" "$SOURCES/demo/stacks/onboard-big"
-  printf 'version: 0.1.0\ndescription: "Small"\npackages: [demo/alpha]\n' > "$SOURCES/demo/stacks/onboard-small/stack.yml"
-  printf 'version: 0.1.0\ndescription: "Big"\npackages: [demo/alpha, gamma]\n' > "$SOURCES/demo/stacks/onboard-big/stack.yml"
+  mkdir -p "$SOURCES/demo/anfs/stacks/onboard-small" "$SOURCES/demo/anfs/stacks/onboard-big"
+  printf 'version: 0.1.0\ndescription: "Small"\npackages: [demo/alpha]\n' > "$SOURCES/demo/anfs/stacks/onboard-small/stack.yml"
+  printf 'version: 0.1.0\ndescription: "Big"\npackages: [demo/alpha, gamma]\n' > "$SOURCES/demo/anfs/stacks/onboard-big/stack.yml"
 }
 
 @test "profile: no source has one, no question and no row" {
@@ -657,8 +662,8 @@ SH
 
 @test "--collect follows depends: a profile package's dependency brings its steps, asked first, once" {
   profiles
-  mkdir -p "$SOURCES/demo/stacks/onboard-deps"
-  printf 'version: 0.1.0\npackages: [demo/eta, demo/epsilon]\n' > "$SOURCES/demo/stacks/onboard-deps/stack.yml"
+  mkdir -p "$SOURCES/demo/anfs/stacks/onboard-deps"
+  printf 'version: 0.1.0\npackages: [demo/eta, demo/epsilon]\n' > "$SOURCES/demo/anfs/stacks/onboard-deps/stack.yml"
   package eta <<'YML'
 version: 0.1.0
 depends: [epsilon]
@@ -675,7 +680,7 @@ YML
   [ "$(yq -r '.answers | keys | join(" ")' "$ST/a.yml")" = "profile acct eta-q repo" ]
   [ "$(grep -c 'Your account' <<< "$output")" = 1 ]
   # a package's dependency that is no profile package is in play too
-  printf 'version: 0.1.0\npackages: [demo/eta]\n' > "$SOURCES/demo/stacks/onboard-deps/stack.yml"
+  printf 'version: 0.1.0\npackages: [demo/eta]\n' > "$SOURCES/demo/anfs/stacks/onboard-deps/stack.yml"
   onboard --collect -y --profile onboard-deps --acct ada --repo skip -o "$ST/b.yml"
   [ "$(yq -r '.answers | keys | join(" ")' "$ST/b.yml")" = "profile acct eta-q repo" ]
   [ ! -s "$PPMLOG" ]
@@ -759,9 +764,9 @@ YML
 # demo/theta: questions as a newcomer reads them: a topic per step, help under each question,
 # named choices (a label shown, the value written), a multi with none
 newcomer() {
-  mkdir -p "$SOURCES/demo/stacks/onboard-full"
+  mkdir -p "$SOURCES/demo/anfs/stacks/onboard-full"
   printf 'version: 0.1.0\ndescription: "The full setup: about you and your things"\npackages: [demo/theta]\n' \
-    > "$SOURCES/demo/stacks/onboard-full/stack.yml"
+    > "$SOURCES/demo/anfs/stacks/onboard-full/stack.yml"
   package theta <<'YML'
 version: 0.1.0
 title: Theta
@@ -794,7 +799,7 @@ onboard:
 YML
   printf '#!/bin/sh\nprintf "demo/hammer\\tHammer Pro\\ndemo/saw\\tSaw\\n"\n' > "$HOME/.local/bin/tools"
   chmod +x "$HOME/.local/bin/tools"
-  printf 'onboard_me_detect() { return 1; }\nonboard_things_detect() { return 1; }\n' > "$SOURCES/demo/packages/theta/install.sh"
+  printf 'onboard_me_detect() { return 1; }\nonboard_things_detect() { return 1; }\n' > "$SOURCES/demo/anfs/packages/theta/install.sh"
 }
 
 @test "newcomer: onboard-full unless --profile names one, never asked; the intro says it plainly, and that nothing changes" {

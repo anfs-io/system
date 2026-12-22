@@ -26,7 +26,7 @@ setup() {
   mkdir -p "$HOME/.local/lib/anfs.d" "$HOME/.local/bin" "$HOME/.config/anfs" "$SOURCES"
   export ANFS_LIB="$(cd "$CORE/distro/lib/anfs" && pwd)"
   ln -s "$CORE/packages/anfs/home/.local/lib/anfs.d/anfs" "$HOME/.local/lib/anfs.d/anfs"
-  printf 'sources:\n' > "$HOME/.config/anfs/sources.yml"
+  printf 'organizations: {}\n' > "$HOME/.config/anfs/organizations.yml"
   HOOKS="$CORE/packages/anfs/home/.local/bin/anfs-hooks"
   RUNNER="$ANFS_LIB/git-hooks"
   git init -q -b main "$T/r"

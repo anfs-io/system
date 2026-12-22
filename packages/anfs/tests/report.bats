@@ -24,25 +24,30 @@ setup() {
   export ANFS_LIB="$(cd "$LIB" && pwd)"
   ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$PKGS/anfs/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
-  printf 'sources:\n  core: {url: /nowhere/core}\n  stack: {url: /nowhere/stack}\n' > "$CFG/anfs/sources.yml"
-  # two sources: local repos, one commit each, origins that name GitHub repos
-  for s in core stack; do
-    git init -q -b main "$SRC/$s"
-    git -C "$SRC/$s" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$s: first"
+  # two sources of the organisation anfs, anfs/kernel and anfs/extensions: local repos at
+  # sources/anfs/<label>, one commit each, origins that name GitHub repos (acme/core, acme/stack)
+  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: stack}\n' > "$CFG/anfs/organizations.yml"
+  for s in kernel extensions; do
+    git init -q -b main "$SRC/anfs/$s"
+    git -C "$SRC/anfs/$s" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$s: first"
   done
-  git -C "$SRC/core" remote add origin git@github.com:acme/core.git
-  git -C "$SRC/stack" remote add origin https://github.com/acme/stack
+  git -C "$SRC/anfs/kernel" remote add origin git@github.com:acme/core.git
+  git -C "$SRC/anfs/extensions" remote add origin https://github.com/acme/stack
   # installed packages (ppm's trackers) and an agent package for the skill check
-  mkdir -p "$HOME/.local/state/ppm/installed/core" "$HOME/.local/state/ppm/installed/stack"
-  printf 'version: 1.2.3\nfiles: []\n' > "$HOME/.local/state/ppm/installed/core/pcm.yml"
-  printf 'version: "0.4.0"\n' > "$HOME/.local/state/ppm/installed/stack/widget.yml"
-  printf 'version: 2.0.0\n' > "$HOME/.local/state/ppm/installed/core/claude-code.yml"
-  mkdir -p "$SRC/core/packages/claude-code" "$SRC/stack/packages/gizmo"
-  printf 'meta:\n  agent: claude-code\n' > "$SRC/core/packages/claude-code/package.yml"
-  touch "$SRC/stack/packages/gizmo/package.yml"
-  for s in core stack; do
-    git -C "$SRC/$s" add -A
-    git -C "$SRC/$s" -c user.name=t -c user.email=t@t commit -q -m "$s: packages"
+  mkdir -p "$HOME/.local/state/ppm/installed/anfs"
+  printf 'version: 1.2.3\nfiles: []\n' > "$HOME/.local/state/ppm/installed/anfs/pcm.yml"
+  printf 'version: "0.4.0"\n' > "$HOME/.local/state/ppm/installed/anfs/widget.yml"
+  printf 'version: 2.0.0\n' > "$HOME/.local/state/ppm/installed/anfs/claude-code.yml"
+  # each installed package in the source that holds it (pcm, claude-code in anfs/kernel; widget in
+  # anfs/extensions), and gizmo, in anfs/extensions, not installed
+  mkdir -p "$SRC/anfs/kernel/packages/claude-code" "$SRC/anfs/kernel/packages/pcm" \
+    "$SRC/anfs/extensions/packages/widget" "$SRC/anfs/extensions/packages/gizmo"
+  printf 'meta:\n  agent: claude-code\n' > "$SRC/anfs/kernel/packages/claude-code/package.yml"
+  touch "$SRC/anfs/kernel/packages/pcm/package.yml" "$SRC/anfs/extensions/packages/widget/package.yml" \
+    "$SRC/anfs/extensions/packages/gizmo/package.yml"
+  for s in kernel extensions; do
+    git -C "$SRC/anfs/$s" add -A
+    git -C "$SRC/anfs/$s" -c user.name=t -c user.email=t@t commit -q -m "$s: packages"
   done
 
   # gh: logs each call; answers from files the test writes
@@ -80,7 +85,7 @@ STUB
 t() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  run --separate-stderr env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" STUB_DIR="$T" \
+  run --separate-stderr env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" STUB_DIR="$T" \
     TMPDIR="$T" ANFS_LOG=off ANFS_EVENTS=off ${vars[@]+"${vars[@]}"} anfs "$@"
 }
 
@@ -114,13 +119,13 @@ to_file() { printf 'ANFS_REPORT_TO=~/notes/bugs.md\n' > "$CFG/anfs/anfs.local.en
   t __complete report -
   [[ "$output" == *"--title"* && "$output" == *"--body-file"* ]]
   t __complete report new --package ""
-  [[ "$output" == *"core/pcm"* && "$output" == *"stack/widget"* ]]
+  [[ "$output" == *"anfs/pcm"* && "$output" == *"anfs/widget"* ]]
 }
 
 # --- diag -----------------------------------------------------------------------------------
 
 @test "diag: versions, platform, each source's commit and state, each package's version" {
-  echo dirt > "$SRC/stack/dirty"
+  echo dirt > "$SRC/anfs/extensions/dirty"
   t report diag
   [ "$status" -eq 0 ]
   [[ "$output" == "### Diagnostics"* ]]
@@ -129,10 +134,10 @@ to_file() { printf 'ANFS_REPORT_TO=~/notes/bugs.md\n' > "$CFG/anfs/anfs.local.en
   [[ "$output" == *"- bash: 5"* ]]
   [[ "$output" == *"- git: "[0-9]* ]]
   [[ "$output" == *"- podman: 9.9.9"* ]]
-  [[ "$output" == *"| core | $(git -C "$SRC/core" rev-parse --short HEAD) | no upstream |"* ]]
-  [[ "$output" == *"| stack | $(git -C "$SRC/stack" rev-parse --short HEAD) | dirty, no upstream |"* ]]
-  [[ "$output" == *"| core/pcm | 1.2.3 |"* ]]
-  [[ "$output" == *"| stack/widget | 0.4.0 |"* ]]
+  [[ "$output" == *"| anfs/kernel | $(git -C "$SRC/anfs/kernel" rev-parse --short HEAD) | no upstream |"* ]]
+  [[ "$output" == *"| anfs/extensions | $(git -C "$SRC/anfs/extensions" rev-parse --short HEAD) | dirty, no upstream |"* ]]
+  [[ "$output" == *"| anfs/pcm | 1.2.3 |"* ]]
+  [[ "$output" == *"| anfs/widget | 0.4.0 |"* ]]
   [[ "$output" != *"Recent failures"* ]]
 }
 
@@ -178,7 +183,7 @@ EOF
   grep -qx "## r-$DAY-1 pcm up hangs" "$f"
   grep -qx "## r-$DAY-2 second" "$f"
   [ "$(grep -c '^Status: open$' "$f")" -eq 2 ]
-  grep -qx 'Package: `core/pcm`' "$f"
+  grep -qx 'Package: `anfs/pcm`' "$f"
   grep -qx '### What was expected' "$f"
   grep -qx '### Steps to reproduce' "$f"
   grep -qx '### Diagnostics' "$f"
@@ -203,7 +208,7 @@ EOF
   t report new --title "b" --body-file "$T/body"
   [ "$status" -eq 0 ]
   grep -qx 'free text' "$HOME/notes/bugs.md"
-  run --separate-stderr bash -c 'printf "from stdin\n" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$1" STUB_DIR="$2" ANFS_LOG=off anfs report new --title c --body-file -' _ "$T/bin:$HOME/.local/bin:$SYSPATH" "$T"
+  run --separate-stderr bash -c 'printf "from stdin\n" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$1" STUB_DIR="$2" ANFS_LOG=off anfs report new --title c --body-file -' _ "$T/bin:$HOME/.local/bin:$SYSPATH" "$T"
   [ "$status" -eq 0 ]
   grep -qx 'from stdin' "$HOME/notes/bugs.md"
 }
@@ -256,28 +261,32 @@ EOF
 }
 
 @test "new --package: source/name and an installed name go to their source; an unknown one is 1" {
-  t report new --package stack/anything --title "x" --actual "y" -n
+  # <org>/<name>: the source of the org's that holds it (an address never names a source)
+  t report new --package anfs/gizmo --title "x" --actual "y" -n
   [[ "$output" == *"would go to: github acme/stack"* ]]
+  t report new --package anfs/anything --title "x" --actual "y" -n
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"--package anfs/anything: none of anfs's sources has it"* ]]
   t report new --package widget --title "x" --actual "y" -n
-  [[ "$output" == *'Package: `stack/widget`'* && "$output" == *"acme/stack"* ]]
+  [[ "$output" == *'Package: `anfs/widget`'* && "$output" == *"acme/stack"* ]]
   t report new --package gizmo --title "x" --actual "y" -n
-  [[ "$output" == *'Package: `stack/gizmo`'* ]]
+  [[ "$output" == *'Package: `anfs/gizmo`'* ]]
   t report new --package nothing --title "x" --actual "y" -n
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"not installed and in no source"* ]]
 }
 
 @test "new, github: an origin that is not GitHub is 1, says to set ANFS_REPORT_TO; no gh call" {
-  git -C "$SRC/core" remote set-url origin git@gitlab.com:acme/core.git
+  git -C "$SRC/anfs/kernel" remote set-url origin git@gitlab.com:acme/core.git
   t report new --title "x" --actual "y" -y
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"core's origin (git@gitlab.com:acme/core.git) is not on GitHub: set ANFS_REPORT_TO to a file"* ]]
+  [[ "$stderr" == *"anfs/kernel's origin (git@gitlab.com:acme/core.git) is not on GitHub: set ANFS_REPORT_TO to a file"* ]]
   [ ! -f "$T/gh.log" ]
 }
 
 # --- close, status, wait --------------------------------------------------------------------
 
-# A file report r-<day>-1, and a commit in core that is (or is not) on its HEAD
+# A file report r-<day>-1, and a commit in anfs/kernel that is (or is not) on its HEAD
 file_report() {
   to_file
   t report new --title "a bug" --actual "y"
@@ -292,26 +301,26 @@ file_report() {
   [ "$output" = "r-$DAY-1: open (not fixed yet)" ]
   cp "$HOME/notes/bugs.md" "$T/before"
   # a fix on a branch: not in the checkout's HEAD
-  git -C "$SRC/core" checkout -q -b fix
-  git -C "$SRC/core" -c user.name=t -c user.email=t@t commit -q --allow-empty -m fix
-  sha=$(git -C "$SRC/core" rev-parse HEAD)
-  git -C "$SRC/core" checkout -q main
+  git -C "$SRC/anfs/kernel" checkout -q -b fix
+  git -C "$SRC/anfs/kernel" -c user.name=t -c user.email=t@t commit -q --allow-empty -m fix
+  sha=$(git -C "$SRC/anfs/kernel" rev-parse HEAD)
+  git -C "$SRC/anfs/kernel" checkout -q main
   t report close "r-$DAY-1" --commit "$sha"
   [ "$status" -eq 0 ]
-  [ "$output" = "r-$DAY-1: fixed in core $sha (~/notes/bugs.md)" ]
+  [ "$output" = "r-$DAY-1: fixed in anfs/kernel $sha (~/notes/bugs.md)" ]
   run diff "$T/before" "$HOME/notes/bugs.md"
   [ "$(printf '%s\n' "$output" | grep -c '^[<>]')" -eq 2 ]
-  [[ "$output" == *"> Status: fixed in core $sha ($(date +%Y-%m-%d))"* ]]
+  [[ "$output" == *"> Status: fixed in anfs/kernel $sha ($(date +%Y-%m-%d))"* ]]
   [ "$(grep -c '^Status: open$' "$HOME/notes/bugs.md")" -eq 1 ]
   t report status "r-$DAY-1"
   [ "$status" -eq 1 ]
-  [[ "$output" == "r-$DAY-1: fixed (core $sha is not in this host's checkout yet"* ]]
-  git -C "$SRC/core" merge -q --ff-only fix
+  [[ "$output" == "r-$DAY-1: fixed (anfs/kernel $sha is not in this host's checkout yet"* ]]
+  git -C "$SRC/anfs/kernel" merge -q --ff-only fix
   t report status "r-$DAY-1"
   [ "$status" -eq 0 ]
-  [[ "$output" == "r-$DAY-1: available (core $sha is in this host's checkout)" ]]
+  [[ "$output" == "r-$DAY-1: available (anfs/kernel $sha is in this host's checkout)" ]]
   t --json report status "r-$DAY-1"
-  [ "$output" = "{\"id\":\"r-$DAY-1\",\"status\":\"available\",\"source\":\"core\",\"commit\":\"$sha\",\"detail\":\"core $sha is in this host's checkout\"}" ]
+  [ "$output" = "{\"id\":\"r-$DAY-1\",\"status\":\"available\",\"source\":\"anfs/kernel\",\"commit\":\"$sha\",\"detail\":\"anfs/kernel $sha is in this host's checkout\"}" ]
 }
 
 @test "status and close: an unknown id is 2; close needs a commit's sha (64)" {
@@ -354,13 +363,13 @@ file_report() {
   [ "$output" = "[\"io.anfs.report.reopened\",\"r-$DAY-1\",\"it is a bug after all\"]" ]
   t report status "r-$DAY-1"
   [ "$output" = "r-$DAY-1: open (not fixed yet)" ]
-  sha=$(git -C "$SRC/core" rev-parse HEAD)
+  sha=$(git -C "$SRC/anfs/kernel" rev-parse HEAD)
   t report close "r-$DAY-1" --commit "$sha" --reason "already fixed"
-  grep -qx "Status: fixed in core $sha: already fixed ($(date +%Y-%m-%d))" "$HOME/notes/bugs.md"
+  grep -qx "Status: fixed in anfs/kernel $sha: already fixed ($(date +%Y-%m-%d))" "$HOME/notes/bugs.md"
   t report status "r-$DAY-1"
   [ "$status" -eq 0 ]
   [[ "$output" == "r-$DAY-1: available"* ]]
-  t report close "r-$DAY-1" --source core --reason x
+  t report close "r-$DAY-1" --source anfs/kernel --reason x
   [ "$status" -eq 64 ]
   t report reopen "r-$DAY-9"
   [ "$status" -eq 2 ]
@@ -374,7 +383,7 @@ file_report() {
   grep -qx 'issue close 7 --repo acme/core --reason not planned' "$T/gh.log"
   run yq -p json -r '.type + " " + .subject + " " + .data.reason' <<< "$(last_event host)"
   [ "$output" = "io.anfs.report.closed acme/core#7 not a bug: as designed" ]
-  printf 'CLOSED\nFixed in core 1234567 (anfs report close, 2026-10-20)\nClosed: not a bug: as designed (anfs report close, 2026-10-22)\n' > "$T/gh-view"
+  printf 'CLOSED\nFixed in anfs/kernel 1234567 (anfs report close, 2026-10-20)\nClosed: not a bug: as designed (anfs report close, 2026-10-22)\n' > "$T/gh-view"
   t report status "acme/core#7"
   [ "$status" -eq 1 ]
   [ "$output" = "acme/core#7: closed (closed with no fix: not a bug: as designed)" ]
@@ -389,8 +398,8 @@ file_report() {
 @test "github: close comments the commit and closes; the source is the one whose origin is the repo" {
   t report close "acme/stack#5" --commit abcdef1
   [ "$status" -eq 0 ]
-  [ "$output" = "acme/stack#5: fixed in stack abcdef1, closed" ]
-  grep -q '^issue comment 5 --repo acme/stack --body Fixed in stack abcdef1 (anfs report close' "$T/gh.log"
+  [ "$output" = "acme/stack#5: fixed in anfs/extensions abcdef1, closed" ]
+  grep -q '^issue comment 5 --repo acme/stack --body Fixed in anfs/extensions abcdef1 (anfs report close' "$T/gh.log"
   grep -qx 'issue close 5 --repo acme/stack' "$T/gh.log"
   t report close "other/repo#5" --commit abcdef1
   [ "$status" -eq 1 ]
@@ -398,17 +407,17 @@ file_report() {
 }
 
 @test "github status: open; closed with the fix commit, fixed or available; unknown is 2" {
-  sha=$(git -C "$SRC/core" rev-parse HEAD)
+  sha=$(git -C "$SRC/anfs/kernel" rev-parse HEAD)
   printf 'OPEN\n' > "$T/gh-view"
   t report status "acme/core#42"
   [ "$status" -eq 1 ]
   [[ "$output" == "acme/core#42: open"* ]]
   grep -q '^issue view 42 --repo acme/core --json state,comments' "$T/gh.log"
-  printf 'CLOSED\nlooks good\nFixed in core 1234567 (anfs report close, 2026-10-22)\n' > "$T/gh-view"
+  printf 'CLOSED\nlooks good\nFixed in anfs/kernel 1234567 (anfs report close, 2026-10-22)\n' > "$T/gh-view"
   t report status "acme/core#42"
   [ "$status" -eq 1 ]
-  [[ "$output" == "acme/core#42: fixed (core 1234567 is not in this host's checkout yet"* ]]
-  printf 'CLOSED\nFixed in core %s (anfs report close, 2026-10-22)\n' "$sha" > "$T/gh-view"
+  [[ "$output" == "acme/core#42: fixed (anfs/kernel 1234567 is not in this host's checkout yet"* ]]
+  printf 'CLOSED\nFixed in anfs/kernel %s (anfs report close, 2026-10-22)\n' "$sha" > "$T/gh-view"
   t report status "acme/core#42"
   [ "$status" -eq 0 ]
   [[ "$output" == "acme/core#42: available"* ]]
@@ -425,38 +434,38 @@ days_since() { echo $(( ( $(date +%s) - $(date -j -f %Y%m%d%H%M%S "${1}120000" +
 iso_ago() { local t=$(( $(date +%s) - $1 )); date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$t" +%Y-%m-%dT%H:%M:%SZ; }
 
 @test "list, a file: the fixture's entries in order, STATUS as status judges it (the record first), PACKAGE, AGE; --status, --package and patterns (the list flags); --json" {
-  head=$(git -C "$SRC/core" rev-parse HEAD)
+  head=$(git -C "$SRC/anfs/kernel" rev-parse HEAD)
   mkdir -p "$HOME/notes"
   sed "s/@HEAD@/$head/" "$BATS_TEST_DIRNAME/fixtures/report-backlog.md" > "$HOME/notes/BACKLOG.md"
   printf 'ANFS_REPORT_TO=~/notes/BACKLOG.md\n' > "$CFG/anfs/anfs.local.env"
   # r-20261023-1's record says what the file does not yet (anfsd renders it later): the record wins
   mkdir -p "$HOME/.local/state/anfs/reports/host"
-  printf '## r-20261023-1 widget breaks\n\nStatus: fixed in core %s (2026-10-24)\n\nPackage: `stack/widget`\n' "$head" \
+  printf '## r-20261023-1 widget breaks\n\nStatus: fixed in anfs/kernel %s (2026-10-24)\n\nPackage: `anfs/widget`\n' "$head" \
     > "$HOME/.local/state/anfs/reports/host/r-20261023-1.md"
   cp "$HOME/notes/BACKLOG.md" "$T/before"
   t report list
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 5 ]
-  [ "${lines[0]}" = "r-20261020-1	open	core/pcm	pcm up hangs	$(days_since 20261020)d" ]
+  [ "${lines[0]}" = "r-20261020-1	open	anfs/pcm	pcm up hangs	$(days_since 20261020)d" ]
   [ "${lines[1]}" = "r-20261020-2	available	-	ppm list is slow	$(days_since 20261020)d" ]
-  [ "${lines[2]}" = "r-20261021-1	fixed	core/wsm	wsm ls says nothing	$(days_since 20261021)d" ]
+  [ "${lines[2]}" = "r-20261021-1	fixed	anfs/wsm	wsm ls says nothing	$(days_since 20261021)d" ]
   [ "${lines[3]}" = "r-20261022-1	fixed	-	closed by hand	$(days_since 20261022)d" ]
-  [ "${lines[4]}" = "r-20261023-1	available	stack/widget	widget breaks	$(days_since 20261023)d" ]
+  [ "${lines[4]}" = "r-20261023-1	available	anfs/widget	widget breaks	$(days_since 20261023)d" ]
   # read-only, and no gh
   cmp "$T/before" "$HOME/notes/BACKLOG.md"
   [ ! -e "$T/gh.log" ]
   t report ls --status=open
-  [ "$output" = "r-20261020-1	open	core/pcm	pcm up hangs	$(days_since 20261020)d" ]
+  [ "$output" = "r-20261020-1	open	anfs/pcm	pcm up hangs	$(days_since 20261020)d" ]
   t report ls --status='^open,fixed'
   [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "r-20261020-2 r-20261023-1" ]
   t report ls 'r-20261020-*'
   [ "${#lines[@]}" -eq 2 ]
-  t report ls --package core/wsm
-  [[ "$output" == "r-20261021-1	fixed	core/wsm	"* ]] && [ "${#lines[@]}" -eq 1 ]
+  t report ls --package anfs/wsm
+  [[ "$output" == "r-20261021-1	fixed	anfs/wsm	"* ]] && [ "${#lines[@]}" -eq 1 ]
   t report ls --package widget
   [[ "$output" == "r-20261023-1	available	"* ]] && [ "${#lines[@]}" -eq 1 ]
   t --json report ls --status open
-  [ "$output" = "[{\"id\":\"r-20261020-1\",\"status\":\"open\",\"package\":\"core/pcm\",\"title\":\"pcm up hangs\",\"age\":\"$(days_since 20261020)d\"}]" ]
+  [ "$output" = "[{\"id\":\"r-20261020-1\",\"status\":\"open\",\"package\":\"anfs/pcm\",\"title\":\"pcm up hangs\",\"age\":\"$(days_since 20261020)d\"}]" ]
   t ANFS_TABLE=aligned report ls --status=open
   [ "${lines[0]}" = "BUG           STATUS  PACKAGE   TITLE         AGE" ]
   # no file yet, or no entry: nothing, 0
@@ -474,31 +483,31 @@ iso_ago() { local t=$(( $(date +%s) - $1 )); date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ
 }
 
 @test "list, github: one gh issue list on the package's source repo (read-only), oldest first; STATUS from state and the Fixed in comment; --status=open asks gh for open ones" {
-  head=$(git -C "$SRC/core" rev-parse HEAD)
+  head=$(git -C "$SRC/anfs/kernel" rev-parse HEAD)
   US=$'\x1f'
   {
-    printf '7%sOPEN%s2026-10-20T10:00:00Z%score/pcm%spcm hangs%s\n' "$US" "$US" "$US" "$US" "$US"
-    printf '9%sCLOSED%s%s%s%swsm slow%sFixed in core %s (anfs report close, 2026-10-24)\n' "$US" "$US" "$(iso_ago 7300)" "$US" "$US" "$US" "$head"
-    printf '12%sCLOSED%s%s%sstack/widget%sold one%sFixed in stack 1234567 (anfs report close, 2026-10-23)\n' "$US" "$US" "$(iso_ago 300)" "$US" "$US" "$US"
+    printf '7%sOPEN%s2026-10-20T10:00:00Z%sanfs/pcm%spcm hangs%s\n' "$US" "$US" "$US" "$US" "$US"
+    printf '9%sCLOSED%s%s%s%swsm slow%sFixed in anfs/kernel %s (anfs report close, 2026-10-24)\n' "$US" "$US" "$(iso_ago 7300)" "$US" "$US" "$US" "$head"
+    printf '12%sCLOSED%s%s%sanfs/widget%sold one%sFixed in anfs/extensions 1234567 (anfs report close, 2026-10-23)\n' "$US" "$US" "$(iso_ago 300)" "$US" "$US" "$US"
     printf '13%sCLOSED%s%s%s%sclosed by hand%s\n' "$US" "$US" "$(iso_ago 30)" "$US" "$US" "$US"
   } > "$T/gh-list"
   t report list
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 4 ]
-  [[ "${lines[0]}" == "acme/core#7	open	core/pcm	pcm hangs	"*d ]]
+  [[ "${lines[0]}" == "acme/core#7	open	anfs/pcm	pcm hangs	"*d ]]
   [ "${lines[1]}" = "acme/core#9	available	-	wsm slow	2h" ]
-  [ "${lines[2]}" = "acme/core#12	fixed	stack/widget	old one	5m" ]
+  [ "${lines[2]}" = "acme/core#12	fixed	anfs/widget	old one	5m" ]
   [[ "${lines[3]}" == "acme/core#13	fixed	-	closed by hand	"*s ]]
   grep -q '^issue list --repo acme/core --state all --limit 100 --json number,state,title,createdAt,body,comments --jq ' "$T/gh.log"
   # read-only: one call, a list
   [ "$(grep -c '^issue ' "$T/gh.log")" -eq 1 ]
   not grep -qE '^(issue (create|close|comment|edit|view)|api)' "$T/gh.log"
   : > "$T/gh.log"
-  t report ls --status=open --package=stack/widget
+  t report ls --status=open --package=anfs/widget
   [ "$status" -eq 0 ] && [ -z "$output" ]
   grep -q '^issue list --repo acme/stack --state open ' "$T/gh.log"
-  t report ls --package stack/widget
-  [[ "$output" == "acme/stack#12	fixed	stack/widget	old one	"* ]] && [ "${#lines[@]}" -eq 1 ]
+  t report ls --package anfs/widget
+  [[ "$output" == "acme/stack#12	fixed	anfs/widget	old one	"* ]] && [ "${#lines[@]}" -eq 1 ]
   # gh failing is 1
   printf '#!/usr/bin/env bash\nexit 1\n' > "$T/bin/gh"
   t report ls
@@ -559,11 +568,11 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   [[ "$stderr" == *"its record made from its section"* ]]
   rec="$HOME/.local/state/anfs/reports/host/r-$DAY-4.md"
   [ "$(cat "$rec")" = "$(printf '## r-%s-4 an old one\n\nStatus: open' "$DAY")" ]
-  sha=$(git -C "$SRC/core" rev-parse HEAD)
+  sha=$(git -C "$SRC/anfs/kernel" rev-parse HEAD)
   t ANFS_REPORT_TO=~/old/BACKLOG.md report close "r-$DAY-4" --commit "$sha"
   [ "$status" -eq 0 ]
-  grep -qx "Status: fixed in core $sha (.*)" "$rec"
-  grep -qx "Status: fixed in core $sha (.*)" "$HOME/old/BACKLOG.md"
+  grep -qx "Status: fixed in anfs/kernel $sha (.*)" "$rec"
+  grep -qx "Status: fixed in anfs/kernel $sha (.*)" "$HOME/old/BACKLOG.md"
   [ "$(grep -c '^## r-' "$HOME/old/BACKLOG.md")" -eq 2 ]
   # a section with no Status line is open, and its record gets one
   printf '\n## r-%s-7 older still\n\nsome text\n' "$DAY" >> "$HOME/old/BACKLOG.md"
@@ -587,12 +596,12 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   [[ "$stderr" == *"its record moved from ~/.local/state/anfs/reports/tkj76y3nfx"* ]]
   rec="$HOME/.local/state/anfs/reports/host/r-20261025-1.md"
   [ -f "$rec" ] && [ ! -e "$old/r-20261025-1.md" ]
-  sha=$(git -C "$SRC/core" rev-parse HEAD)
+  sha=$(git -C "$SRC/anfs/kernel" rev-parse HEAD)
   t report close r-20261025-1 --commit "$sha"
   [ "$status" -eq 0 ]
   [[ "$stderr" != *moved* ]]
-  grep -qx "Status: fixed in core $sha (.*)" "$rec"
-  grep -qx "Status: fixed in core $sha (.*)" "$HOME/notes/bugs.md"
+  grep -qx "Status: fixed in anfs/kernel $sha (.*)" "$rec"
+  grep -qx "Status: fixed in anfs/kernel $sha (.*)" "$HOME/notes/bugs.md"
   t report status r-20261025-1
   [ "$status" -eq 0 ]
 }
@@ -601,7 +610,7 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   to_file
   local i pids=()
   for i in 1 2 3 4 5 6 7 8 9 10; do
-    env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" STUB_DIR="$T" TMPDIR="$T" ANFS_LOG=off ANFS_EVENTS=off \
+    env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" STUB_DIR="$T" TMPDIR="$T" ANFS_LOG=off ANFS_EVENTS=off \
       anfs report new --title "p$i" --actual a >"$T/out.$i" 2>&1 &
     pids+=($!)
   done
@@ -625,37 +634,37 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   ev=$(last_event notesspc22)
   [[ "$ev" == *'"type":"io.anfs.report.filed"'* ]]
   for i in 1 2 3; do
-    run bash -c 'printf "%s\n" "$1" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off ANFS_EVENTS=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+    run bash -c 'printf "%s\n" "$1" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off ANFS_EVENTS=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
     [ "$status" -eq 0 ]
     # what it wrote, for anfsd's commit: the first time only
     if [ "$i" -eq 1 ]; then [ "$output" = "$(printf 'rendered\t%s\t%s\tfiled\tsunk' "$HOME/notes/bugs.md" "r-$DAY-1")" ]
     else [ -z "$output" ]; fi
   done
   [ "$(grep -c "^## r-$DAY-1 sunk" "$HOME/notes/bugs.md")" -eq 1 ]
-  sha=$(git -C "$SRC/core" rev-parse HEAD)
+  sha=$(git -C "$SRC/anfs/kernel" rev-parse HEAD)
   t ANFS_EVENTS=on report close "r-$DAY-1" --commit "$sha"
   grep -qx 'Status: open' "$HOME/notes/bugs.md"
   ev=$(last_event notesspc22)
   for i in 1 2; do
-    run bash -c 'printf "%s\n" "$1" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+    run bash -c 'printf "%s\n" "$1" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
     [ "$status" -eq 0 ]
-    if [ "$i" -eq 1 ]; then [ "$output" = "$(printf 'rendered\t%s\t%s\tclosed\tfixed in core %s (%s)' "$HOME/notes/bugs.md" "r-$DAY-1" "$sha" "$(date +%Y-%m-%d)")" ]
+    if [ "$i" -eq 1 ]; then [ "$output" = "$(printf 'rendered\t%s\t%s\tclosed\tfixed in anfs/kernel %s (%s)' "$HOME/notes/bugs.md" "r-$DAY-1" "$sha" "$(date +%Y-%m-%d)")" ]
     else [ -z "$output" ]; fi
   done
   [ "$(grep -c '^Status: ' "$HOME/notes/bugs.md")" -eq 1 ]
-  grep -qx "Status: fixed in core $sha ($(date +%Y-%m-%d))" "$HOME/notes/bugs.md"
+  grep -qx "Status: fixed in anfs/kernel $sha ($(date +%Y-%m-%d))" "$HOME/notes/bugs.md"
   # anfsd gone: new renders itself again
   kill "$pid"; wait "$pid" 2>/dev/null || true
   t ANFS_EVENTS=on report new --title "self" --actual a
   grep -qx "## r-$DAY-2 self" "$HOME/notes/bugs.md"
   # what is not the sink's: another type, another space's record, GitHub ids, not an event
-  for ev in '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","source":"/anfs/host","type":"io.anfs.source.updated","subject":"core","actor":"x","anfsv":1,"data":{}}' \
+  for ev in '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","source":"/anfs/host","type":"io.anfs.source.updated","subject":"anfs/kernel","actor":"x","anfsv":1,"data":{}}' \
             '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000002","source":"/anfs/spaces/zzzzz23456","type":"io.anfs.report.filed","subject":"r-20261023-1","actor":"x","anfsv":1,"data":{"to":"file"}}' \
             '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000003","source":"/anfs/host","type":"io.anfs.report.filed","subject":"acme/core#1","actor":"x","anfsv":1,"data":{"to":"github"}}'; do
-    run bash -c 'printf "%s\n" "$1" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+    run bash -c 'printf "%s\n" "$1" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
     [ "$status" -eq 0 ]
   done
-  run bash -c 'echo nonsense | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$1" ANFS_LOG=off anfs report __sink' _ "$HOME/.local/bin:$SYSPATH"
+  run bash -c 'echo nonsense | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$1" ANFS_LOG=off anfs report __sink' _ "$HOME/.local/bin:$SYSPATH"
   [ "$status" -eq 1 ]
   [ "$(grep -c '^## r-' "$HOME/notes/bugs.md")" -eq 2 ]
 }
@@ -667,7 +676,7 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   mkdir "$HOME/notes/.bugs.md.lock"
   echo 999999 > "$HOME/notes/.bugs.md.lock/pid"
   ev='{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","source":"/anfs/host","type":"io.anfs.report.filed","subject":"r-'"$DAY"'-1","actor":"x","anfsv":1,"data":{"to":"file"}}'
-  run bash -c 'printf "%s\n" "$1" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+  run bash -c 'printf "%s\n" "$1" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
   [ "$status" -eq 0 ]
   grep -qx "## r-$DAY-1 l" "$HOME/notes/bugs.md"
   [ ! -e "$HOME/notes/.bugs.md.lock" ]
@@ -675,19 +684,19 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
 
 # An event from another process (ANFS_EVENTS on): anfs_publish <args...>
 emit() {
-  env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$SYSPATH" ANFS_LOG=off ANFS_ACTOR=shell:test \
+  env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$SYSPATH" ANFS_LOG=off ANFS_ACTOR=shell:test \
     bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/events.sh"; shift; anfs_publish "$@"' _ "$LIB" "$@"
 }
 
 # The report file in a space with an id, so its events have a scope of their own
 notes_space() { mkdir -p "$HOME/notes"; printf 'id: notesspc22\n' > "$HOME/notes/space.yml"; }
 
-# A fix on a branch of core, not in the checkout's HEAD: its sha in FIX
+# A fix on a branch of anfs/kernel, not in the checkout's HEAD: its sha in FIX
 fix_branch() {
-  git -C "$SRC/core" checkout -q -b fix
-  git -C "$SRC/core" -c user.name=t -c user.email=t@t commit -q --allow-empty -m fix
-  FIX=$(git -C "$SRC/core" rev-parse HEAD)
-  git -C "$SRC/core" checkout -q main
+  git -C "$SRC/anfs/kernel" checkout -q -b fix
+  git -C "$SRC/anfs/kernel" -c user.name=t -c user.email=t@t commit -q --allow-empty -m fix
+  FIX=$(git -C "$SRC/anfs/kernel" rev-parse HEAD)
+  git -C "$SRC/anfs/kernel" checkout -q main
 }
 
 @test "wait: 0 at once when available; 1 at the timeout; 2 for an unknown id; --interval is gone" {
@@ -696,7 +705,7 @@ fix_branch() {
   [ "$status" -eq 1 ]
   [[ "$output" == "r-$DAY-1: open"* ]]
   [[ "$stderr" == *"timed out after 0s"* ]]
-  sha=$(git -C "$SRC/core" rev-parse HEAD)
+  sha=$(git -C "$SRC/anfs/kernel" rev-parse HEAD)
   t report close "r-$DAY-1" --commit "$sha"
   t report wait "r-$DAY-1" --timeout 5
   [ "$status" -eq 0 ]
@@ -712,7 +721,7 @@ fix_branch() {
 @test "wait: returns when another process closes the report with a commit already here" {
   notes_space
   file_report
-  sha=$(git -C "$SRC/core" rev-parse HEAD)
+  sha=$(git -C "$SRC/anfs/kernel" rev-parse HEAD)
   ( sleep 2; t ANFS_EVENTS=on report close "r-$DAY-1" --commit "$sha" ) &
   bg=$!
   local t0=$EPOCHSECONDS
@@ -727,7 +736,7 @@ fix_branch() {
   file_report
   fix_branch
   t report close "r-$DAY-1" --commit "$FIX"
-  ( sleep 2; git -C "$SRC/core" merge -q --ff-only fix; emit --host source.updated core from=a "to=$FIX" ) &
+  ( sleep 2; git -C "$SRC/anfs/kernel" merge -q --ff-only fix; emit --host source.updated anfs/kernel from=a "to=$FIX" ) &
   bg=$!
   t report wait "r-$DAY-1" --timeout 30
   wait "$bg"
@@ -739,7 +748,7 @@ fix_branch() {
   file_report
   fix_branch
   t report close "r-$DAY-1" --commit "$FIX"
-  ( sleep 1; git -C "$SRC/core" merge -q --ff-only fix ) &
+  ( sleep 1; git -C "$SRC/anfs/kernel" merge -q --ff-only fix ) &
   bg=$!
   t report wait "r-$DAY-1" --timeout 3
   wait "$bg"
@@ -759,16 +768,16 @@ fix_branch() {
 [ "$1 $2 $3" != "-C %s merge-base" ] || echo x >> "%s/merge-base.log"
 exec %s "$@"
 ' \
-    "$SRC/core" "$T" "$real" > "$T/bin/git"
+    "$SRC/anfs/kernel" "$T" "$real" > "$T/bin/git"
   chmod +x "$T/bin/git"
-  ( sleep 1; emit --at "$HOME/notes" report.closed "r-$DAY-9" commit=abc source=core; emit --host report.filed x ) &
+  ( sleep 1; emit --at "$HOME/notes" report.closed "r-$DAY-9" commit=abc source=anfs/kernel; emit --host report.filed x ) &
   bg=$!
   t report wait "r-$DAY-1" --timeout 4
   wait "$bg"
   [ "$status" -eq 1 ]
   # the first read only, over 4 s and two events not about it
   [ "$(wc -l < "$T/merge-base.log" | tr -d ' ')" = 1 ]
-  ( sleep 1; emit --host source.updated stack from=a to=b ) &
+  ( sleep 1; emit --host source.updated anfs/extensions from=a to=b ) &
   bg=$!
   t report wait "r-$DAY-1" --timeout 3
   wait "$bg"
@@ -778,7 +787,7 @@ exec %s "$@"
 # --- check ----------------------------------------------------------------------------------
 
 skill_installed() {
-  printf '[{"name":"anfs-bug-report","agents":[%s],"source":"core","path":"%s/.agents/skills/anfs-bug-report"}]\n' "$1" "$HOME" > "$T/skills.json"
+  printf '[{"name":"anfs-bug-report","agents":[%s],"source":"anfs/kernel","path":"%s/.agents/skills/anfs-bug-report"}]\n' "$1" "$HOME" > "$T/skills.json"
 }
 
 @test "check, github, all ok: gh, its auth, both origins, the skill; exit 0" {
@@ -788,8 +797,8 @@ skill_installed() {
   [ "${lines[0]}" = "$(printf 'report-to\tok\tgithub (default, ~/.config/anfs/anfs.env)')" ]
   [ "${lines[1]}" = "$(printf 'gh\tok\t%s/bin/gh' "$T")" ]
   [ "${lines[2]}" = "$(printf 'gh-auth\tok\tlogged in')" ]
-  [ "${lines[3]}" = "$(printf 'origin core\tok\tacme/core')" ]
-  [ "${lines[4]}" = "$(printf 'origin stack\tok\tacme/stack')" ]
+  [ "${lines[3]}" = "$(printf 'origin anfs/kernel\tok\tacme/core')" ]
+  [ "${lines[4]}" = "$(printf 'origin anfs/extensions\tok\tacme/stack')" ]
   [ "${lines[5]}" = "$(printf 'skill\tok\tanfs-bug-report: installed for Claude Code')" ]
   grep -qx 'auth status' "$T/gh.log"
   grep -q 'list -g --json' "$T/npx.log"
@@ -797,21 +806,21 @@ skill_installed() {
 
 @test "check, github: gh auth failing, a non-GitHub origin, the skill missing: each a fail, exit 1" {
   touch "$T/gh-auth-fail"
-  git -C "$SRC/stack" remote set-url origin /srv/stack.git
+  git -C "$SRC/anfs/extensions" remote set-url origin /srv/stack.git
   t report check
   [ "$status" -eq 1 ]
   [[ "$output" == *"gh-auth"$'\t'"fail"$'\t'"gh auth status: You are not logged into any GitHub hosts. (gh auth login)"* ]]
-  [[ "$output" == *"origin core"$'\t'"ok"* ]]
-  [[ "$output" == *"origin stack"$'\t'"fail"$'\t'"stack's origin (/srv/stack.git) is not on GitHub"* ]]
-  [[ "$output" == *"skill"$'\t'"fail"$'\t'"anfs-bug-report: not installed (psm install core/anfs-bug-report)"* ]]
+  [[ "$output" == *"origin anfs/kernel"$'\t'"ok"* ]]
+  [[ "$output" == *"origin anfs/extensions"$'\t'"fail"$'\t'"anfs/extensions's origin (/srv/stack.git) is not on GitHub"* ]]
+  [[ "$output" == *"skill"$'\t'"fail"$'\t'"anfs-bug-report: not installed (psm install anfs/anfs-bug-report)"* ]]
 }
 
 @test "check: a linked skill (psm, a source's) is judged by its links, not npx: ok, then not in a harness's folder" {
-  mkdir -p "$SRC/core/skills/anfs-bug-report" "$HOME/.agents/skills" "$HOME/.claude/skills"
-  echo s > "$SRC/core/skills/anfs-bug-report/SKILL.md"
-  printf 'meta:\n  agent: claude-code\n  skills: {user: ~/.claude/skills}\n' > "$SRC/core/packages/claude-code/package.yml"
-  ln -s "$SRC/core/skills/anfs-bug-report" "$HOME/.agents/skills/anfs-bug-report"
-  ln -s "$SRC/core/skills/anfs-bug-report" "$HOME/.claude/skills/anfs-bug-report"
+  mkdir -p "$SRC/anfs/kernel/skills/anfs-bug-report" "$HOME/.agents/skills" "$HOME/.claude/skills"
+  echo s > "$SRC/anfs/kernel/skills/anfs-bug-report/SKILL.md"
+  printf 'meta:\n  agent: claude-code\n  skills: {user: ~/.claude/skills}\n' > "$SRC/anfs/kernel/packages/claude-code/package.yml"
+  ln -s "$SRC/anfs/kernel/skills/anfs-bug-report" "$HOME/.agents/skills/anfs-bug-report"
+  ln -s "$SRC/anfs/kernel/skills/anfs-bug-report" "$HOME/.claude/skills/anfs-bug-report"
   t report check
   [[ "$output" == *"skill"$'\t'"ok"$'\t'"anfs-bug-report: linked for every harness"* ]]
   not grep -q 'list -g --json' "$T/npx.log"
@@ -831,7 +840,7 @@ skill_installed() {
     done
   done
   rm "$T/bin/gh"
-  run --separate-stderr env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$T/nogh" STUB_DIR="$T" ANFS_LOG=off anfs report check
+  run --separate-stderr env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$T/nogh" STUB_DIR="$T" ANFS_LOG=off anfs report check
   [ "$status" -eq 1 ]
   [[ "$output" == *"gh"$'\t'"fail"$'\t'"not on PATH (brew install gh)"* ]]
   [[ "$output" == *"skill"$'\t'"ok"* ]]
@@ -856,9 +865,9 @@ skill_installed() {
 }
 
 @test "check: the skill on some agents only is a fail (partial); --json is the rows" {
-  printf 'version: 1.0.0\n' > "$HOME/.local/state/ppm/installed/core/pi.yml"
-  mkdir -p "$SRC/core/packages/pi"
-  printf 'meta:\n  agent: pi\n' > "$SRC/core/packages/pi/package.yml"
+  printf 'version: 1.0.0\n' > "$HOME/.local/state/ppm/installed/anfs/pi.yml"
+  mkdir -p "$SRC/anfs/kernel/packages/pi"
+  printf 'meta:\n  agent: pi\n' > "$SRC/anfs/kernel/packages/pi/package.yml"
   skill_installed '"Claude Code"'
   # the universal agent counts only with the shared copy; the stub's path is elsewhere
   sed -i.bak 's#/.agents/skills/#/elsewhere/#' "$T/skills.json"
@@ -884,14 +893,14 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   t ANFS_EVENTS=on report --title "-n first" --actual x -n
   [ "$status" -eq 0 ]
   [ ! -d "$HOME/.local/state/anfs/events" ]
-  t ANFS_EVENTS=on report --package core/pcm --title 'it "broke"' --actual x
+  t ANFS_EVENTS=on report --package anfs/pcm --title 'it "broke"' --actual x
   [ "$status" -eq 0 ] && [ -z "$stderr" ]
   run yq -p json -o json -I0 '[.type, .subject, .source, .data.package, .data.title, .data.to]' <<< "$(last_event notesspc22)"
-  [ "$output" = "[\"io.anfs.report.filed\",\"r-$DAY-1\",\"/anfs/spaces/notesspc22\",\"core/pcm\",\"it \\\"broke\\\"\",\"file\"]" ]
+  [ "$output" = "[\"io.anfs.report.filed\",\"r-$DAY-1\",\"/anfs/spaces/notesspc22\",\"anfs/pcm\",\"it \\\"broke\\\"\",\"file\"]" ]
   t ANFS_EVENTS=on report close "r-$DAY-1" --commit abcdef1
   [ "$status" -eq 0 ]
   run yq -p json -o json -I0 '[.type, .subject, .data.commit, .data.source]' <<< "$(last_event notesspc22)"
-  [ "$output" = "[\"io.anfs.report.closed\",\"r-$DAY-1\",\"abcdef1\",\"core\"]" ]
+  [ "$output" = "[\"io.anfs.report.closed\",\"r-$DAY-1\",\"abcdef1\",\"anfs/kernel\"]" ]
   [ "$(cat "$HOME/.local/state/anfs/events/notesspc22/"*.jsonl | wc -l | tr -d ' ')" = 2 ]
 }
 
@@ -904,7 +913,7 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   [ "$output" = '["io.anfs.report.filed","acme/core#42","/anfs/host","github","acme/core",false]' ]
   t ANFS_EVENTS=on report close "acme/stack#5" --commit abcdef1
   run yq -p json -r '.type + " " + .subject + " " + .data.source' <<< "$(last_event host)"
-  [ "$output" = "io.anfs.report.closed acme/stack#5 stack" ]
+  [ "$output" = "io.anfs.report.closed acme/stack#5 anfs/extensions" ]
 }
 
 # --- note (anfsd's post-merge: the same tests failed again) --------------------------------
@@ -929,7 +938,7 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   run yq -p json -o json -I0 '[.type, .subject]' <<< "$ev"
   [ "$output" = "[\"io.anfs.report.noted\",\"r-$DAY-1\"]" ]
   # the sink: nothing more to render (new rendered itself); after a second note from stdin, it renders once
-  run bash -c 'printf "%s\n" "$1" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+  run bash -c 'printf "%s\n" "$1" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
   [ "$status" -eq 0 ] && [ -z "$output" ]
   mkdir -p "$HOME/.local/state/anfsd"
   sleep 300 </dev/null >/dev/null 2>&1 & local pid=$!
@@ -939,7 +948,7 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   [ "$(grep -c '^### Note' "$HOME/notes/bugs.md")" -eq 1 ]
   ev=$(last_event notesspc22)
   for i in 1 2; do
-    run bash -c 'printf "%s\n" "$1" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+    run bash -c 'printf "%s\n" "$1" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
     [ "$status" -eq 0 ]
     if [ "$i" -eq 1 ]; then [ "$output" = "$(printf 'rendered\t%s\t%s\tnoted\tnoted' "$HOME/notes/bugs.md" "r-$DAY-1")" ]
     else [ -z "$output" ]; fi
@@ -975,7 +984,7 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   to_file
   mkdir -p "$HOME/notes"
   printf 'id: notesspc22\n' > "$HOME/notes/space.yml"
-  t ANFS_EVENTS=on ANFS_HOST=mbp2 report --package core/pcm --title "pcm up" --expected "it starts" --actual "exit 1" --steps "pcm up x"
+  t ANFS_EVENTS=on ANFS_HOST=mbp2 report --package anfs/pcm --title "pcm up" --expected "it starts" --actual "exit 1" --steps "pcm up x"
   [ "$status" -eq 0 ] && [ -z "$stderr" ]
   run yq -p json -r '.host + "|" + .data.summary + "|" + (.data.summary_cut // "none")' <<< "$(last_event notesspc22)"
   [ "$output" = $'mbp2|### What was expected\n\nit starts\n\n### What happened\n\nexit 1\n\n### Steps to reproduce\n\npcm up x|none' ]
@@ -995,7 +1004,7 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   to_file
   mkdir -p "$HOME/notes"
   printf 'id: notesspc22\n' > "$HOME/notes/space.yml"
-  t ANFS_EVENTS=on ANFS_HOST=mbp2 report --package core/pcm --title "pcm up" --actual "exit 1"
+  t ANFS_EVENTS=on ANFS_HOST=mbp2 report --package anfs/pcm --title "pcm up" --actual "exit 1"
   id="r-$DAY-1"
   # the record is mbp2's: not here
   rm "$HOME/.local/state/anfs/reports/notesspc22/$id.md"
@@ -1004,16 +1013,16 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   [ "${lines[0]}" = "## $id pcm up" ]
   [ "${lines[1]}" = "Status: open" ]
   [[ "${lines[2]}" == "Filed on mbp2, in notesspc22, "*", by shell:"* ]]
-  [ "${lines[3]}" = 'Package: `core/pcm`' ]
+  [ "${lines[3]}" = 'Package: `anfs/pcm`' ]
   [[ "$output" == *$'### What happened\n\nexit 1'* ]]
   [[ "${lines[-1]}" == "from its event; the diagnostics are on mbp2 (anfs report show $id there)" ]]
   t ANFS_HOST=mini --json report show "$id"
   [ "$(yq -p json -r '.host + " " + .status + " " + .from + " " + (.cut | tostring)' <<< "$output")" = "mbp2 open event false" ]
   # closed on mbp2
-  printf '{"specversion":"1.0","id":"%s","source":"/anfs/spaces/notesspc22","type":"io.anfs.report.closed","subject":"%s","time":"2099-01-01T00:00:00.000Z","datacontenttype":"application/json","actor":"shell:x","host":"mbp2","anfsv":1,"data":{"commit":"abcdef1","source":"core"}}\n' \
+  printf '{"specversion":"1.0","id":"%s","source":"/anfs/spaces/notesspc22","type":"io.anfs.report.closed","subject":"%s","time":"2099-01-01T00:00:00.000Z","datacontenttype":"application/json","actor":"shell:x","host":"mbp2","anfsv":1,"data":{"commit":"abcdef1","source":"anfs/kernel"}}\n' \
     "f4865fd5-a000-7000-8000-000000000000" "$id" >> "$HOME/.local/state/anfs/events/notesspc22/$(date -u +%Y-%m).bus.jsonl"
   t ANFS_HOST=mini report show "$id"
-  [ "${lines[1]}" = "Status: closed: fixed in core abcdef1" ]
+  [ "${lines[1]}" = "Status: closed: fixed in anfs/kernel abcdef1" ]
   # this host has a report of the same id (ids are per host and space): show is its record;
   # --host mbp2 is mbp2's
   printf '## %s mine\n\nStatus: open\n\nx\n' "$id" > "$HOME/.local/state/anfs/reports/notesspc22/$id.md"
@@ -1057,12 +1066,12 @@ store_docs() {
   BACKLOG0=$(cat "$DOCS/BACKLOG.md")
 }
 
-# This host's part on the bus (core/nats's link.env)
+# This host's part on the bus (anfs/nats's link.env)
 bus_role() { mkdir -p "$HOME/.local/state/nats"; printf 'ANFS_NATS_ROLE=%s\nANFS_NATS_HOST=mbp2\n' "$1" > "$HOME/.local/state/nats/link.env"; }
 
 # anfs report __sink with one event line, as anfsd runs it
 sink() {
-  run --separate-stderr bash -c 'printf "%s\n" "$1" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off ANFS_EVENTS=off anfs report __sink' _ "$1" "$T/bin:$HOME/.local/bin:$SYSPATH"
+  run --separate-stderr bash -c 'printf "%s\n" "$1" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off ANFS_EVENTS=off anfs report __sink' _ "$1" "$T/bin:$HOME/.local/bin:$SYSPATH"
 }
 
 # The new items (not the fixture's)
@@ -1073,7 +1082,7 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
 
 @test "docs store: new is an item (the id by FORMAT.md's rule, no dsm here), never the file; close, reopen and note change its state and log" {
   store_docs
-  t ANFS_EVENTS=on report new --package core/pcm --title 'pcm "up" fails' --actual "exit 1"
+  t ANFS_EVENTS=on report new --package anfs/pcm --title 'pcm "up" fails' --actual "exit 1"
   [ "$status" -eq 0 ]
   id="r-$DAY-1"
   [ "$(cat "$DOCS/BACKLOG.md")" = "$BACKLOG0" ]
@@ -1093,7 +1102,7 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   [[ "$(fm "$f" generated)" == '{by: "process:anfs-report", at: "'* ]]
   grep -qx '## Spec' "$f"
   grep -qxF "Filed with \`anfs report\` on mbp2 as $id." "$f"
-  grep -qxF 'Package: `core/pcm`' "$f"
+  grep -qxF 'Package: `anfs/pcm`' "$f"
   grep -qx '### What happened' "$f"
   grep -qx '### Diagnostics' "$f"
   not grep -q '^Status: ' "$f"
@@ -1101,12 +1110,12 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   # the record is as before
   grep -qx 'Status: open' "$HOME/.local/state/anfs/reports/projspc234/$id.md"
   # closed: done, closed:, a line under today's entry
-  sha=$(git -C "$SRC/core" rev-parse --short HEAD)
+  sha=$(git -C "$SRC/anfs/kernel" rev-parse --short HEAD)
   t report close "$id" --commit "$sha"
   [ "$status" -eq 0 ]
   [ "$(fm "$f" state)" = done ]
   [ "$(fm "$f" closed)" = "$(date +%Y-%m-%d)" ]
-  [ "$(tail -n 1 "$f")" = "- $id: fixed in core $sha ($(date +%Y-%m-%d))" ]
+  [ "$(tail -n 1 "$f")" = "- $id: fixed in anfs/kernel $sha ($(date +%Y-%m-%d))" ]
   [ "$(grep -c '^### ' <(sed -n '/^## Log$/,$p' "$f"))" -eq 1 ]
   t report reopen "$id"
   [ "$(fm "$f" state)" = ready ]
@@ -1154,7 +1163,7 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   # migrated reports: the item whose report: names it, and MIGRATION.md's row; no new item
   mkdir -p "$HOME/.local/state/anfs/reports/projspc234"
   for r in r-20261022-4 r-20261022-5; do
-    printf '## %s old\n\nStatus: fixed in core abc1234 (2026-12-16)\n\nx\n' "$r" > "$HOME/.local/state/anfs/reports/projspc234/$r.md"
+    printf '## %s old\n\nStatus: fixed in anfs/kernel abc1234 (2026-12-16)\n\nx\n' "$r" > "$HOME/.local/state/anfs/reports/projspc234/$r.md"
     sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-00000000000'"${r: -1}"'","source":"/anfs/spaces/projspc234","type":"io.anfs.report.closed","subject":"'"$r"'","actor":"x","host":"mbp2","anfsv":1,"data":{"commit":"abc1234"}}'
     [ "$status" -eq 0 ]
     [[ "$output" == item$'\t'* ]]
@@ -1162,7 +1171,7 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   [ "$(new_items | wc -l | tr -d ' ')" -eq 1 ]
   for g in "$DOCS/items/proj-ab12-an-old-report.md" "$DOCS/items/proj-cd34-another.md"; do
     [ "$(fm "$g" state)" = done ]
-    grep -q '^- r-20261022-[45]: fixed in core abc1234 (2026-12-16)$' "$g"
+    grep -q '^- r-20261022-[45]: fixed in anfs/kernel abc1234 (2026-12-16)$' "$g"
   done
   # a filed event of a migrated report changes nothing
   sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000009","source":"/anfs/spaces/projspc234","type":"io.anfs.report.filed","subject":"r-20261022-4","actor":"x","host":"mbp2","anfsv":1,"data":{"title":"old","to":"file"}}'
@@ -1185,14 +1194,14 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   [ -z "$(git -C "$DOCS" status --porcelain)" ]
   # the hub: sapphire's report.filed (its summary), then its close
   bus_role hub
-  filed='{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a1","source":"/anfs/spaces/projspc234","type":"io.anfs.report.filed","subject":"r-20261215-3","time":"2026-12-15T10:00:00.000Z","actor":"shell:x","host":"sapphire","anfsv":1,"data":{"package":"core/pmm","title":"bus test from sapphire","to":"file","summary":"### What happened\n\nit broke"}}'
+  filed='{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a1","source":"/anfs/spaces/projspc234","type":"io.anfs.report.filed","subject":"r-20261215-3","time":"2026-12-15T10:00:00.000Z","actor":"shell:x","host":"sapphire","anfsv":1,"data":{"package":"anfs/pmm","title":"bus test from sapphire","to":"file","summary":"### What happened\n\nit broke"}}'
   sink "$filed"
   [ "$status" -eq 0 ]
   f="$DOCS/items/$(new_items)"
   [[ "${f##*/}" == proj-????-bus-test-from-sapphire.md ]]
   [[ "$output" == item$'\t'"$f"$'\tr-20261215-3\tfiled\tbus test from sapphire\t'proj-* ]]
   grep -qxF 'Filed with `anfs report` on sapphire as r-20261215-3.' "$f"
-  grep -qxF 'Package: `core/pmm`' "$f"
+  grep -qxF 'Package: `anfs/pmm`' "$f"
   grep -qx 'it broke' "$f"
   grep -qF 'is on sapphire: `anfs report show r-20261215-3` there.' "$f"
   [ "$(fm "$f" created)" = 2026-12-15 ]
@@ -1200,10 +1209,10 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   printf '## r-20261215-3 mine\n\nStatus: open\n\nx\n' > "$HOME/.local/state/anfs/reports/projspc234/r-20261215-3.md"
   sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a2","source":"/anfs/spaces/projspc234","type":"io.anfs.report.filed","subject":"r-20261215-3","actor":"x","host":"mbp2","anfsv":1,"data":{"title":"mine","to":"file"}}'
   [ "$(new_items | wc -l | tr -d ' ')" -eq 2 ]
-  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a3","source":"/anfs/spaces/projspc234","type":"io.anfs.report.closed","subject":"r-20261215-3","time":"2026-12-16T01:00:00.000Z","actor":"x","host":"sapphire","anfsv":1,"data":{"commit":"abcdef1","source":"core"}}'
+  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a3","source":"/anfs/spaces/projspc234","type":"io.anfs.report.closed","subject":"r-20261215-3","time":"2026-12-16T01:00:00.000Z","actor":"x","host":"sapphire","anfsv":1,"data":{"commit":"abcdef1","source":"anfs/kernel"}}'
   [ "$status" -eq 0 ]
   [ "$(fm "$f" state)" = done ]
-  [ "$(tail -n 1 "$f")" = "- r-20261215-3: fixed in core abcdef1 (2026-12-16)" ]
+  [ "$(tail -n 1 "$f")" = "- r-20261215-3: fixed in anfs/kernel abcdef1 (2026-12-16)" ]
   [ "$(new_items | wc -l | tr -d ' ')" -eq 2 ]
   # another space's event: nothing
   sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a4","source":"/anfs/spaces/zzzzz23456","type":"io.anfs.report.filed","subject":"r-20261215-9","actor":"x","host":"sapphire","anfsv":1,"data":{"title":"t","to":"file"}}'
@@ -1241,14 +1250,14 @@ STUB
 @test "docs store: list reads its items (dsm list) and this host's records, each judged as status does (anfs-2erw)" {
   store_docs
   bus_role hub
-  t report new --package core/pcm --title "mine, open" --actual a
+  t report new --package anfs/pcm --title "mine, open" --actual a
   [ "$status" -eq 0 ]
   mine="r-$DAY-1"
   # another host's report, from its events: an item with no record here; then closed with no fix
-  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000b1","source":"/anfs/spaces/projspc234","type":"io.anfs.report.filed","subject":"r-20261215-3","time":"2026-12-15T10:00:00.000Z","actor":"x","host":"sapphire","anfsv":1,"data":{"package":"core/pmm","title":"from sapphire","to":"file","summary":"it broke"}}'
+  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000b1","source":"/anfs/spaces/projspc234","type":"io.anfs.report.filed","subject":"r-20261215-3","time":"2026-12-15T10:00:00.000Z","actor":"x","host":"sapphire","anfsv":1,"data":{"package":"anfs/pmm","title":"from sapphire","to":"file","summary":"it broke"}}'
   sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000b2","source":"/anfs/spaces/projspc234","type":"io.anfs.report.closed","subject":"r-20261215-3","actor":"x","host":"sapphire","anfsv":1,"data":{"reason":"not a bug"}}'
   # a record no item shows (a leaf wrote it, say)
-  printf '## r-20261201-7 only a record\n\nStatus: open\n\nPackage: `core/ppm`\n' > "$HOME/.local/state/anfs/reports/projspc234/r-20261201-7.md"
+  printf '## r-20261201-7 only a record\n\nStatus: open\n\nPackage: `anfs/ppm`\n' > "$HOME/.local/state/anfs/reports/projspc234/r-20261201-7.md"
   # no dsm here: the store's items/ files
   t --json report list
   [ "$status" -eq 0 ]
@@ -1270,14 +1279,14 @@ STUB
   grep -qx "list --json -- $DOCS" "$T/dsm.log"
   row() { yq -p json -oy -r ".[] | select(.id == \"$1\") | .$2" <<< "$output"; }
   [ "$(row "$mine" status)" = open ]
-  [ "$(row "$mine" package)" = core/pcm ]
+  [ "$(row "$mine" package)" = anfs/pcm ]
   [ "$(row r-20261215-3 status)" = closed ]
-  [ "$(row r-20261215-3 package)" = core/pmm ]
+  [ "$(row r-20261215-3 package)" = anfs/pmm ]
   [ "$(row r-20261201-7 status)" = open ]
   [ "$(row r-20261022-4 status)" = open ]
-  # the migrated report closed with a fix: fixed (core's commit, which this host has: available)
-  sha=$(git -C "$SRC/core" rev-parse --short HEAD)
-  printf '\n## Log\n\n### 2026-12-16\n\n- r-20261022-4: fixed in core %s (2026-12-16)\n' "$sha" >> "$DOCS/items/proj-ab12-an-old-report.md"
+  # the migrated report closed with a fix: fixed (anfs/kernel's commit, which this host has: available)
+  sha=$(git -C "$SRC/anfs/kernel" rev-parse --short HEAD)
+  printf '\n## Log\n\n### 2026-12-16\n\n- r-20261022-4: fixed in anfs/kernel %s (2026-12-16)\n' "$sha" >> "$DOCS/items/proj-ab12-an-old-report.md"
   sed -i.bak 's/^state: ready$/state: done/' "$DOCS/items/proj-ab12-an-old-report.md" && rm "$DOCS/items/"*.bak
   t --json report list
   [ "$(row r-20261022-4 status)" = available ]

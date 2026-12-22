@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # anfs: events — space ids, anfs_publish (one JSON line per event, appended to the space's log in
 # STATE), and `events ls`, the one list command `wsm events ls` and `anfs events ls` share (as
-# repo.sh's push is `anfs src push` and `wsm repo push`).
+# repo.sh's push is `anfs source push` and `wsm repo push`).
 #
 #   anfs_publish [--at DIR|--host] [--severity LEVEL] <type> <subject> [key=value...]
 #
@@ -183,15 +183,23 @@ _anfs_ev_root() {
   REPLY="$_ANFS_EV_ROOT"
 }
 
+# The space path of source checkout <org>/<dir>'s spaces/: <org> for an organisation's default
+# source (sources/<org>/anfs), <org>/<label> for another source of it (it mounts at its label)
+_anfs_ev_mount() {
+  local org="${1%%/*}" dir="${1#*/}"
+  if [[ "$dir" == "${GITSRC_DEFAULT_DIR:-anfs}" ]]; then REPLY="$org"; else REPLY="$org/$dir"; fi
+}
+
 # The wsm path of a directory holding a space.yml, into REPLY ("" when it is in neither the tree
-# nor a source's spaces/): below the root, or <sources>/<alias>/spaces/<rest>
+# nor a source's spaces/): below the root, or <sources>/<org>/<dir>/spaces/<rest> (<org>/<rest>
+# from the default source, <org>/<dir>/<rest> from another source)
 _anfs_ev_path_try() {
   local d="$1" root="$2" r
   REPLY=""
   if [[ "$d" == "$root"/* ]]; then REPLY="${d#"$root"/}"; return 0; fi
-  if [[ "$d" == "$ANFS_SOURCES_HOME"/*/spaces || "$d" == "$ANFS_SOURCES_HOME"/*/spaces/* ]]; then
+  if [[ "$d" == "$ANFS_SOURCES_HOME"/*/*/spaces || "$d" == "$ANFS_SOURCES_HOME"/*/*/spaces/* ]]; then
     r="${d#"$ANFS_SOURCES_HOME"/}"
-    REPLY="${r%%/*}"
+    _anfs_ev_mount "${r%%/spaces*}"
     r="${r#*/spaces}"
     REPLY+="${r}"
     return 0
@@ -206,13 +214,14 @@ _anfs_ev_path_of() {
   c=$(cd -P -- "$d" 2>/dev/null && pwd -P) || { REPLY=""; return 0; }
   cr=$(cd -P -- "$root" 2>/dev/null && pwd -P) || cr="$root"
   _anfs_ev_path_try "$c" "$cr" && return 0
-  # A local source: <sources>/<alias> is a link to it
+  # A local source: <sources>/<org>/<dir> is a link to it
   local s sc
-  for s in "$ANFS_SOURCES_HOME"/*; do
+  for s in "$ANFS_SOURCES_HOME"/*/*; do
     [[ -L "$s" && -d "$s/spaces" ]] || continue
     sc=$(cd -P -- "$s/spaces" 2>/dev/null && pwd -P) || continue
     if [[ "$c" == "$sc" || "$c" == "$sc"/* ]]; then
-      REPLY="${s##*/}${c#"$sc"}"
+      _anfs_ev_mount "${s#"$ANFS_SOURCES_HOME"/}"
+      REPLY+="${c#"$sc"}"
       return 0
     fi
   done
@@ -238,13 +247,21 @@ anfs_events_space_at() {
   done
 }
 
-# The space a wsm path names (installed, else in its source): the same variables; 1 when none
+# The space a wsm path names (<org>/<path>; installed, else in its source: another source of the organisation
+# mounted at the path's first segment, else the organisation's default source): the same
+# variables; 1 when none
 anfs_events_space_named() {
-  local p="${1%/}" f
+  local p="${1%/}" f org rest m src
   ANFS_EV_SPATH="" ANFS_EV_SID="" ANFS_EV_SFILE="" ANFS_EV_SIDRC=1
   [[ -n "$p" && "$p" != /* && "$p" != *..* ]] || return 1
   _anfs_ev_root
-  for f in "$REPLY/$p/space.yml" "$ANFS_SOURCES_HOME/${p%%/*}/spaces${p#"${p%%/*}"}/space.yml"; do
+  org="${p%%/*}" rest="${p#"$org"}" rest="${rest#/}" m="${rest%%/*}"
+  if [[ -n "$m" && "$m" != "${GITSRC_DEFAULT_DIR:-anfs}" && -d "$ANFS_SOURCES_HOME/$org/$m/spaces" ]]; then
+    rest="${rest#"$m"}" src="$ANFS_SOURCES_HOME/$org/$m/spaces${rest}/space.yml"
+  else
+    src="$ANFS_SOURCES_HOME/$org/${GITSRC_DEFAULT_DIR:-anfs}/spaces${rest:+/$rest}/space.yml"
+  fi
+  for f in "$REPLY/$p/space.yml" "$src"; do
     [[ -f "$f" ]] || continue
     ANFS_EV_SFILE="$f" ANFS_EV_SPATH="$p"
     anfs_space_id_read "$f" && ANFS_EV_SID="$REPLY" ANFS_EV_SIDRC=0 || ANFS_EV_SIDRC=$?

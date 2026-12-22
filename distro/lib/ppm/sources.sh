@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Sources: the source repos that hold packages/
 #
-# Sources belong to anfs (`anfs src`): one list, one clone per source under $ANFS_SOURCES_HOME.
-# ppm sees the ones that have a packages/ directory, in priority order; the machinery is
-# lib/anfs/sources.sh (gitsrc_*) and lib/anfs/resolve.sh (anfs_sources), which every anfs tool uses.
+# Sources belong to anfs (`anfs organization`, `anfs source`): one list, one clone per source (sources.sh's gitsrc_subdir:
+# an organisation's default source at <org>/anfs, any other at <org>/<label>). ppm sees the
+# ones that have a packages/ directory, in priority order; the machinery is lib/anfs/sources.sh
+# (gitsrc_*) and lib/anfs/resolve.sh (anfs_sources), which every anfs tool uses. A package's id is
+# <org>/<pkg>: its origin is its organisation, whichever of the organisation's sources holds it.
 
 source "$ANFS_LIB_DIR/sources.sh"
 source "$ANFS_LIB_DIR/resolve.sh"
@@ -14,7 +16,8 @@ _ppm_gitsrc_env() {
 }
 
 # Read the sources holding packages/ into REPO_URLS and REPO_NAMES (array order is priority
-# order). REPO_URLS is kept only as the index set the package lookups iterate.
+# order; REPO_NAMES are organisations, one entry per source of one, so a name may repeat).
+# REPO_URLS is kept only as the index set the package lookups iterate.
 collect_repos() {
   _ppm_gitsrc_env
   anfs_sources packages
@@ -22,9 +25,10 @@ collect_repos() {
   REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
 }
 
-# Check if argument is a source holding packages
+# True when <org> is an organisation one of whose sources holds packages/
 is_repo_name() {
-  [[ -d "$ANFS_SOURCES_HOME/$1/packages" ]]
+  _ppm_repos_loaded
+  anfs_is_source "$1"
 }
 
 # Check if entry is a git URL (not a local path)

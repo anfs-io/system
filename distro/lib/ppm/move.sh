@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ppm move: a package to another source, with its history (lib/anfs/move.sh)
 #
-#   ppm move <source/package> <to-source> [-n] [-f]
+#   ppm move <org/package> <to-source> [-n] [-f]
 #
 # The package's directory moves with its commits (replayed into the destination, or copied in one
 # commit naming the origin when the replay would not reproduce them), and one commit in the origin
@@ -10,7 +10,8 @@
 #     destination, exactly those (a higher layer's files and protected ones are left alone; a
 #     directory link is one entry). The links out of the tree (links: {src}) point outside the
 #     package and stay as they are; copies (files:) are the user's
-#   - the tracker, unchanged (version, files, links, installed_deps, upgraded), under the new source
+#   - the tracker, unchanged (version, files, links, installed_deps, upgraded), under the new
+#     source's organisation (the same one, for a move between two of its sources: the id stays)
 #   - claims (claimant and owner), the callback registration (else ppm_callback_invoke looks for
 #     install.sh in the old directory), the backup manifest's owner (else ppm remove never puts the
 #     user's original file back)
@@ -22,9 +23,9 @@
 # Sourced by ~/.local/bin/ppm with ppm's other libraries; functions only. bin/ppm declares the
 # command (anfs_move_cli).
 
-# Usage: cmd_move <source/package> <to-source>
+# Usage: cmd_move <org/package> <to-source>
 cmd_move() {
-  local id="${1%/}" to="${2%/}" from pkg fdir tdir rc=0 installed=false files="" plan line bad=""
+  local id="${1%/}" to="${2%/}" from pkg fdir tdir rc=0 installed=false files="" plan line bad="" norg new
   local -a fl=()
   ${force:-false} && fl=(-f)
   collect_repos
@@ -39,9 +40,9 @@ cmd_move() {
     if (( rc == 1 )); then anfs_warn "move refused: -f moves despite what it says"; else anfs_warn "move refused"; fi
     return "$rc"
   fi
-  from="${id%%/*}" pkg="${id#*/}"
-  gitsrc_dir_reply "$from"; fdir="$REPLY/packages/$pkg"
-  gitsrc_dir_reply "$to"; tdir="$REPLY/packages/$pkg"
+  # the tracker's organisation, and the id after the move (<to's org>/<pkg>)
+  from="${id%%/*}" pkg="${id#*/}" norg="${to%%/*}" new="${to%%/*}/${id#*/}"
+  fdir="$_AM_FROM_DIR/packages/$pkg" tdir="$_AM_TO_DIR/packages/$pkg"
 
   # Every link the tracker lists is still this package's, so the relink cannot meet anything
   if meta_is_installed "$from" "$pkg"; then
@@ -70,11 +71,11 @@ cmd_move() {
 
   if ${dry_run:-false}; then
     anfs_move_tree -n packages "$id" "$to" || return 1
-    _move_steps "$from" "$to" "$pkg" "$installed" "$files"
+    _move_steps "$from" "$norg" "$pkg" "$installed" "$files"
     return 0
   fi
 
-  PPM_CURRENT_PACKAGE="$to/$pkg"
+  PPM_CURRENT_PACKAGE="$new"
   # Only the tracker's files, never the hooks (and not unstow_package: it also unlinks the
   # links: {src} links, which point outside the package and stay)
   ! $installed || [[ -z "$files" ]] || anfs_unlink "$fdir/home" "$PPM_ROOT" <(printf '%s\n' "$files")
@@ -89,18 +90,22 @@ cmd_move() {
   fi
 
   if $installed; then
-    mkdir -p "$PPM_INSTALLED_DIR/$to"
-    mv -- "$(_tracker_path "$from" "$pkg")" "$(_tracker_path "$to" "$pkg")"
-    rmdir -- "$PPM_INSTALLED_DIR/$from" 2>/dev/null || true
+    if [[ "$new" != "$id" ]]; then
+      mkdir -p "$PPM_INSTALLED_DIR/$norg"
+      mv -- "$(_tracker_path "$from" "$pkg")" "$(_tracker_path "$norg" "$pkg")"
+      rmdir -- "$PPM_INSTALLED_DIR/$from" 2>/dev/null || true
+    fi
     if [[ -n "$files" ]] && ! anfs_link_apply "$tdir/home" "$PPM_ROOT" <(printf '%s\n' "$files") >/dev/null; then
-      ppm_fail "$to/$pkg moved, but its links are not all made: ppm install -f $to/$pkg" || true
+      ppm_fail "$new moved, but its links are not all made: ppm install -f $new" || true
     fi
   else
-    user_message "$id was not installed: ppm install $to/$pkg links it"
+    user_message "$id was not installed: ppm install $new links it"
   fi
-  _move_rename "$id" "$to/$pkg"
-  # the dependents' dep: claims on what it depends on follow it (by.sh)
-  ! declare -F _ppm_by_rename_dep >/dev/null || _ppm_by_rename_dep "$id" "$to/$pkg"
+  if [[ "$new" != "$id" ]]; then
+    _move_rename "$id" "$new"
+    # the dependents' dep: claims on what it depends on follow it (by.sh)
+    ! declare -F _ppm_by_rename_dep >/dev/null || _ppm_by_rename_dep "$id" "$new"
+  fi
   PPM_CURRENT_PACKAGE=""
   flush_user_messages
 }
@@ -111,9 +116,9 @@ _move_steps() {
   local from="$1" to="$2" pkg="$3" installed="$4" files="$5" n=0 c
   [[ -z "$files" ]] || n=$(grep -c . <<< "$files")
   if $installed; then
-    printf '%-8s %d links into %s/packages/%s (no remove hooks)\n' unlink "$n" "$from" "$pkg"
-    printf '%-8s %d links from %s/packages/%s (no install hooks)\n' relink "$n" "$to" "$pkg"
-    printf '%-8s installed/%s/%s.yml -> installed/%s/%s.yml\n' tracker "$from" "$pkg" "$to" "$pkg"
+    printf '%-8s %d links into %s/packages/%s (no remove hooks)\n' unlink "$n" "$_AM_FROM" "$pkg"
+    printf '%-8s %d links from %s/packages/%s (no install hooks)\n' relink "$n" "$_AM_TO" "$pkg"
+    [[ "$from" == "$to" ]] || printf '%-8s installed/%s/%s.yml -> installed/%s/%s.yml\n' tracker "$from" "$pkg" "$to" "$pkg"
   else
     printf 'not installed: ppm install %s/%s links it\n' "$to" "$pkg"
   fi

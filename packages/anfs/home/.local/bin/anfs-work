@@ -8,7 +8,7 @@
 # branch named for the job:
 #
 #   ~/work/<job>/
-#     core/  stack/  anfs-dev/   worktrees of the clones under ~/.local/share/anfs/sources/
+#     kernel/  extensions/  anfs/   worktrees of the clones under ~/.local/share/anfs/sources/
 #     docs/                      a worktree of a repository an installed space clones
 #     .job.yml                   the job: its branch, its number, its repos and where each came from
 #
@@ -69,8 +69,11 @@ ANFS_WORK_HOOKS_OLD="$XDG_CONFIG_HOME/git/ppm-hooks"
 
 cli_cmd new "Make a job: a worktree of each repo on a new branch <job>
 
-The branches are cut from REF (default: each repo's main). A repo is a source's
-alias, or a repository an installed space clones (docs). With no repo: core" \
+The branches are cut from REF (default: each repo's main). A repo is a source,
+by its id (anfs/kernel, rjayroach/anfs) or by its label alone when one source
+has it (kernel), or a repository an installed space clones (docs). A source's
+worktree is named for it: its label (kernel), its organisation's name for an
+organisation's default source (rjayroach). With no repo: anfs/kernel" \
   --opt "--from REF: Cut the branches from REF" --arg "job" --arg "[repo...]"
 cli_cmd add "Another repo joins a job: a worktree on the job's branch" --arg "job" --arg "repo..."
 cli_cmd list "Every job: its branch, repos, status and number
@@ -127,12 +130,8 @@ complete_job() {
   return 0
 }
 complete_repo() {
-  local d
-  for d in "$ANFS_SOURCES_HOME"/*/; do
-    [[ -d "$d" ]] || continue
-    d="${d%/}"
-    printf '%s\n' "${d##*/}"
-  done
+  gitsrc_collect 2>/dev/null || return 0
+  printf '%s\n' ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}
   return 0
 }
 
@@ -205,15 +204,37 @@ _unlock_numbers() {
 
 # --- the repos a job can hold -------------------------------------------------------------------
 
-# The repository <name> is a worktree of, into REPLY: a source's clone, or a clone an installed
-# space made. Refuses a source that is a local path (a link, not a clone) or has no git.
+# Source <name> by its id (<org> alone: <org>/anfs), or by its label alone (kernel for
+# anfs/kernel) when exactly one source has it, into REPLY (the id); 1 for none, 2 (said) for several
+_source_id() {
+  local i n="" c=0
+  gitsrc_collect
+  if [[ "$(gitsrc_index "$1")" != 9999 ]]; then gitsrc_subdir "$1"; return 0; fi
+  REPLY=""
+  [[ "$1" != */* ]] || return 1
+  for i in "${!GITSRC_NAMES[@]}"; do
+    [[ "${GITSRC_NAMES[$i]}" == */"$1" ]] || continue
+    n+="${n:+ }${GITSRC_NAMES[$i]}" c=$((c + 1))
+  done
+  (( c > 0 )) || return 1
+  (( c == 1 )) || anfs_fail 2 "'$1' is the name of several sources ($n): name one by its id"
+  REPLY="$n"
+}
+
+# The repository <name> is a worktree of, into REPLY, and the worktree's name into REPO_WT: a
+# source's clone (REPO_WT its label: kernel for anfs/kernel; the organisation's name for its
+# default source), or a clone an installed space made (REPO_WT <name>). Refuses a source that is a local
+# path (a link, not a clone) or has no git.
 _repo_origin() {
   local name="$1" i url dir
+  REPO_WT="$name"
   gitsrc_collect
-  i=$(gitsrc_index "$name")
-  if [[ "$i" != 9999 ]]; then
+  if _source_id "$name"; then
+    name="$REPLY" REPO_WT="${REPLY##*/}"
+    [[ "$REPO_WT" != anfs ]] || REPO_WT="${name%%/*}"
+    i=$(gitsrc_index "$name")
     url="${GITSRC_URLS[$i]}"
-    dir="$ANFS_SOURCES_HOME/$name"
+    gitsrc_dir_reply "$name"; dir="$REPLY"
     gitsrc_is_git_url "$url" && [[ ! -L "$dir" ]] ||
       anfs_die "source '$name' is a local path ($url), not a clone: a job needs a git repository"
     [[ -e "$dir/.git" ]] || anfs_die "source '$name' has no git repository ($(anfs_display "$dir"))"
@@ -221,7 +242,7 @@ _repo_origin() {
     return 0
   fi
   _space_repo "$name" && return 0
-  anfs_die "'$name' is neither a source (anfs src list) nor a repository an installed space clones (wsm repo ls)"
+  anfs_die "'$name' is neither a source (anfs source list) nor a repository an installed space clones (wsm repo ls)"
 }
 
 # A repository some installed space's space.yml clones, by the name of its directory, into REPLY.
@@ -275,10 +296,9 @@ _wire_hooks() {
     anfs_warn "$(basename "$wt"): could not move the git hooks to core's runner (read-only?)"
 }
 
-# A source's alias, rather than a space's repository (only sources get the hooks)
+# A source's worktree name, rather than a space's repository (only sources get the hooks)
 _is_source() {
-  gitsrc_collect
-  [[ "$(gitsrc_index "$1")" != 9999 ]]
+  _source_id "$1" >/dev/null 2>&1
 }
 
 # Add <name> (from <origin>) to a job: the worktree, then its entry in .job.yml. Returns 1, having
@@ -365,11 +385,12 @@ cmd_new() {
   dir=$(_job_dir "$job")
   [[ ! -e "$dir" ]] || anfs_fail 73 "job '$job' exists ($(anfs_display "$dir"))"
   local -a names=() origins=()
-  [[ $# -gt 0 ]] || set -- core
+  [[ $# -gt 0 ]] || set -- anfs/kernel
   for name in "$@"; do
     [[ " ${names[*]} " != *" $name "* ]] || continue
     _repo_origin "$name"
-    names+=("$name") origins+=("$REPLY")
+    [[ " ${names[*]} " != *" $REPO_WT "* ]] || continue
+    names+=("$REPO_WT") origins+=("$REPLY")
   done
 
   # The number is taken under a lock: two `new` at once must not both get the lowest free one
@@ -422,13 +443,13 @@ cmd_add() {
   dir=$(_job_dir "$job")
   local -a added=()
   for name in "$@"; do
-    if [[ -n "$(N="$name" yq -r '.repos[] | select(.name == strenv(N)) | .name' "$dir/.job.yml")" ]]; then
-      anfs_info "$name is in job $job already"
+    _repo_origin "$name"
+    if [[ -n "$(N="$REPO_WT" yq -r '.repos[] | select(.name == strenv(N)) | .name' "$dir/.job.yml")" ]]; then
+      anfs_info "$REPO_WT is in job $job already"
       continue
     fi
-    _repo_origin "$name"
-    _join "$job" "$name" "$REPLY" "" || exit 1
-    added+=("$name")
+    _join "$job" "$REPO_WT" "$REPLY" "" || exit 1
+    added+=("$REPO_WT")
   done
   [[ ${#added[@]} -eq 0 ]] || _new_report "$job" "${added[@]}"
 }

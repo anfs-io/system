@@ -1,10 +1,10 @@
 #!/usr/bin/env bats
-# `anfs src update` never drops a commit (anfs-ox8c): a source whose branch has commits of its own
+# `anfs source update` never drops a commit (anfs-ox8c): a source whose branch has commits of its own
 # and whose upstream moved is rebased when that applies cleanly, else left as it was, its commits
 # named; a clean one is fast-forwarded; the update ends with a line per source with unpushed
 # commits. The real anfs in a temp HOME (every XDG directory in it); every source is cloned from a
 # temporary bare repo under the test's directory (file://), so nothing reaches the network.
-# Run: bats packages/anfs/tests/src-update.bats
+# Run: bats packages/anfs/tests/source-update.bats
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -12,6 +12,7 @@ unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANF
 bats_require_minimum_version 1.5.0
 
 load not
+load orgs
 
 setup() {
   local packages="$BATS_TEST_DIRNAME/../.." tools="$BATS_TEST_TMPDIR/tools" t
@@ -33,13 +34,15 @@ setup() {
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
   export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-  printf 'sources:\n' > "$HOME/.config/anfs/sources.yml"
+  export ANFS_GITHUB="file://$T/remotes"
 }
 
-# Source <alias> in [list] (user): a bare remote with one commit on main (a package and a space in
-# it), cloned into the sources
+# Organisation <org> on this machine's list, its default source <org>/anfs: a bare remote
+# (<remotes>/<org>/.anfs) with one commit on main (a package and a space in it), cloned at
+# sources/<org>/anfs
 source_of() {
-  local bare="$T/remotes/$1.git" work="$T/work/$1"
+  local bare="$T/remotes/$1/.anfs" work="$T/work/$1"
+  mkdir -p "$T/remotes/$1"
   git init -q --bare -b main "$bare"
   git init -q -b main "$work"
   mkdir -p "$work/packages/p1" "$work/packages/p2" "$work/spaces/a/b"
@@ -50,41 +53,41 @@ source_of() {
   git -C "$work" add -A
   git -C "$work" commit -qm "init $1"
   git -C "$work" push -q "$bare" main
-  printf 'file://%s  %s\n' "$bare" "$1" >> "$HOME/.config/anfs/${2:-user}.list"
-  git clone -q "file://$bare" "$SOURCES/$1"
+  org "$1"
+  git clone -q "file://$bare" "$SOURCES/$1/anfs"
 }
 
-# <n> commits pushed to source <alias>'s remote by someone else (its clone does not have them)
+# <n> commits pushed to source <org>/anfs's remote by someone else (its clone does not have them)
 upstream_commits() {
   local i
   for (( i = 0; i < $2; i++ )); do git -C "$T/work/$1" commit -q --allow-empty -m "up$i"; done
-  git -C "$T/work/$1" push -q "$T/remotes/$1.git" main
+  git -C "$T/work/$1" push -q "$T/remotes/$1/.anfs" main
 }
 
-# A commit in source <alias>'s clone (not pushed) writing <file> <text>
+# A commit in source <org>/anfs's clone (not pushed) writing <file> <text>
 local_commit() {
-  echo "$3" > "$SOURCES/$1/$2"
-  git -C "$SOURCES/$1" add "$2"
-  git -C "$SOURCES/$1" commit -qm "mine: $2"
+  echo "$3" > "$SOURCES/$1/anfs/$2"
+  git -C "$SOURCES/$1/anfs" add "$2"
+  git -C "$SOURCES/$1/anfs" commit -qm "mine: $2"
 }
 
-# A commit pushed to source <alias>'s remote by someone else, writing <file> <text>
+# A commit pushed to source <org>/anfs's remote by someone else, writing <file> <text>
 upstream_commit() {
   echo "$3" > "$T/work/$1/$2"
   git -C "$T/work/$1" add "$2"
   git -C "$T/work/$1" commit -qm "theirs: $2"
-  git -C "$T/work/$1" push -q "$T/remotes/$1.git" main
+  git -C "$T/work/$1" push -q "$T/remotes/$1/.anfs" main
 }
 
-# The subjects of source <alias>'s HEAD history, oldest first, one line
-subjects() { git -C "$SOURCES/$1" log --reverse --format=%s | paste -sd, -; }
+# The subjects of source <org>/anfs's HEAD history, oldest first, one line
+subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -; }
 
 @test "update: a clean source is fast-forwarded; nothing unpushed, no unpushed line" {
   source_of a
   upstream_commits a 2
-  run "$ANFS" src update a </dev/null
+  run "$ANFS" source update a </dev/null
   [ "$status" -eq 0 ]
-  [ "$(git -C "$SOURCES/a" rev-parse HEAD)" = "$(git -C "$T/remotes/a.git" rev-parse main)" ]
+  [ "$(git -C "$SOURCES/a/anfs" rev-parse HEAD)" = "$(git -C "$T/remotes/a/.anfs" rev-parse main)" ]
   not grep -q unpushed <<< "$output"
 }
 
@@ -92,14 +95,14 @@ subjects() { git -C "$SOURCES/$1" log --reverse --format=%s | paste -sd, -; }
   source_of a
   local_commit a mine.txt mine
   upstream_commit a theirs.txt theirs
-  run "$ANFS" src update a </dev/null
+  run "$ANFS" source update a </dev/null
   [ "$status" -eq 0 ]
-  grep -qx "Rebased a: 1 commit of yours onto origin/main (not pushed yet)" <<< "$output"
+  grep -qx "Rebased a/anfs: 1 commit of yours onto origin/main (not pushed yet)" <<< "$output"
   [ "$(subjects a)" = "init a,theirs: theirs.txt,mine: mine.txt" ]
-  [ "$(cat "$SOURCES/a/mine.txt")" = mine ]
-  [ "$(cat "$SOURCES/a/theirs.txt")" = theirs ]
-  [ "${lines[${#lines[@]}-2]}" = "a: 1 unpushed" ]
-  [ "${lines[${#lines[@]}-1]}" = "Push them: anfs src push a" ]
+  [ "$(cat "$SOURCES/a/anfs/mine.txt")" = mine ]
+  [ "$(cat "$SOURCES/a/anfs/theirs.txt")" = theirs ]
+  [ "${lines[${#lines[@]}-2]}" = "a/anfs: 1 unpushed" ]
+  [ "${lines[${#lines[@]}-1]}" = "Push them: anfs source push a/anfs" ]
 }
 
 @test "update: commits of yours that conflict with the upstream: nothing changed, the commits named, how to keep them" {
@@ -110,50 +113,50 @@ subjects() { git -C "$SOURCES/$1" log --reverse --format=%s | paste -sd, -; }
   upstream_commit a same.txt theirs
   upstream_commits b 1
   local head
-  head=$(git -C "$SOURCES/a" rev-parse HEAD)
-  run "$ANFS" src update </dev/null
+  head=$(git -C "$SOURCES/a/anfs" rev-parse HEAD)
+  run "$ANFS" source update </dev/null
   [ "$status" -eq 1 ]
   # never dropped, never moved, no rebase left half done, the tree as it was
-  [ "$(git -C "$SOURCES/a" rev-parse HEAD)" = "$head" ]
-  [ "$(cat "$SOURCES/a/same.txt")" = mine ]
-  [ -z "$(git -C "$SOURCES/a" status --porcelain)" ]
-  [ ! -d "$SOURCES/a/.git/rebase-merge" ]
-  [ ! -d "$SOURCES/a/.git/rebase-apply" ]
+  [ "$(git -C "$SOURCES/a/anfs" rev-parse HEAD)" = "$head" ]
+  [ "$(cat "$SOURCES/a/anfs/same.txt")" = mine ]
+  [ -z "$(git -C "$SOURCES/a/anfs" status --porcelain)" ]
+  [ ! -d "$SOURCES/a/anfs/.git/rebase-merge" ]
+  [ ! -d "$SOURCES/a/anfs/.git/rebase-apply" ]
   local short
-  short=$(git -C "$SOURCES/a" rev-parse --short HEAD)
-  grep -qx "Not updating a: 2 commits here are not on origin/main, which moved too, and they do not rebase cleanly onto it:" <<< "$output"
+  short=$(git -C "$SOURCES/a/anfs" rev-parse --short HEAD)
+  grep -qx "Not updating a/anfs: 2 commits here are not on origin/main, which moved too, and they do not rebase cleanly onto it:" <<< "$output"
   grep -qx "  $short mine: other.txt" <<< "$output"
   grep -qx "  [0-9a-f]* mine: same.txt" <<< "$output"
   grep -qx "Nothing was changed. Keep them before anything moves this branch:" <<< "$output"
-  grep -qxF "  rebase them by hand, then push: git -C $SOURCES/a rebase origin/main; anfs src push a" <<< "$output"
-  grep -qxF "  or keep them on a branch: git -C $SOURCES/a branch unpushed-$short $short" <<< "$output"
+  grep -qxF "  rebase them by hand, then push: git -C $SOURCES/a/anfs rebase origin/main; anfs source push a/anfs" <<< "$output"
+  grep -qxF "  or keep them on a branch: git -C $SOURCES/a/anfs branch unpushed-$short $short" <<< "$output"
   # the other source was still updated
-  [ "$(git -C "$SOURCES/b" rev-parse HEAD)" = "$(git -C "$T/remotes/b.git" rev-parse main)" ]
-  [ "${lines[${#lines[@]}-2]}" = "a: 2 unpushed" ]
-  [ "${lines[${#lines[@]}-1]}" = "Push them: anfs src push a" ]
+  [ "$(git -C "$SOURCES/b/anfs" rev-parse HEAD)" = "$(git -C "$T/remotes/b/.anfs" rev-parse main)" ]
+  [ "${lines[${#lines[@]}-2]}" = "a/anfs: 2 unpushed" ]
+  [ "${lines[${#lines[@]}-1]}" = "Push them: anfs source push a/anfs" ]
 }
 
 @test "update: commits of yours and an upstream that has not moved: left alone, said as unpushed" {
   source_of a
   local_commit a mine.txt mine
   local head
-  head=$(git -C "$SOURCES/a" rev-parse HEAD)
-  run "$ANFS" src update a </dev/null
+  head=$(git -C "$SOURCES/a/anfs" rev-parse HEAD)
+  run "$ANFS" source update a </dev/null
   [ "$status" -eq 0 ]
-  [ "$(git -C "$SOURCES/a" rev-parse HEAD)" = "$head" ]
-  grep -qx "a: 1 unpushed" <<< "$output"
+  [ "$(git -C "$SOURCES/a/anfs" rev-parse HEAD)" = "$head" ]
+  grep -qx "a/anfs: 1 unpushed" <<< "$output"
 }
 
 @test "update: a branch that tracks no upstream fails, untouched, and is said" {
   source_of a
-  git -C "$SOURCES/a" checkout -qb loose
+  git -C "$SOURCES/a/anfs" checkout -qb loose
   local_commit a mine.txt mine
   local head
-  head=$(git -C "$SOURCES/a" rev-parse HEAD)
-  run "$ANFS" src update a </dev/null
+  head=$(git -C "$SOURCES/a/anfs" rev-parse HEAD)
+  run "$ANFS" source update a </dev/null
   [ "$status" -eq 1 ]
-  [ "$(git -C "$SOURCES/a" rev-parse HEAD)" = "$head" ]
-  grep -qx "a: branch loose tracks no upstream (unpushed)" <<< "$output"
+  [ "$(git -C "$SOURCES/a/anfs" rev-parse HEAD)" = "$head" ]
+  grep -qx "a/anfs: branch loose tracks no upstream (unpushed)" <<< "$output"
 }
 
 @test "the automatic update only fast-forwards: diverged commits are never rewritten unasked" {
@@ -161,16 +164,17 @@ subjects() { git -C "$SOURCES/$1" log --reverse --format=%s | paste -sd, -; }
   local_commit a mine.txt mine
   upstream_commit a theirs.txt theirs
   local head
-  head=$(git -C "$SOURCES/a" rev-parse HEAD)
+  head=$(git -C "$SOURCES/a/anfs" rev-parse HEAD)
   # what every command's stale-source update runs
-  run bash -c 'source "$1"; GITSRC_TOOL=anfs GITSRC_LIST="$2/sources.yml" GITSRC_DEFAULT_LIST="$2/default.yml"
+  run bash -c 'source "$1"; GITSRC_TOOL=anfs GITSRC_LIST="$2/organizations.yml" GITSRC_GITHUB="$5"
     GITSRC_REPOS_DIR="$3" GITSRC_CACHE_DIR="$4" GITSRC_LINK_LOCAL=false; gitsrc_update --auto a' \
-    _ "$ANFS_LIB/sources.sh" "$HOME/.config/anfs" "$SOURCES" "$ANFS_CACHE_HOME" </dev/null
-  [ "$(git -C "$SOURCES/a" rev-parse HEAD)" = "$head" ]
-  grep -q "^Not updated (commits of yours, and the upstream moved): a" <<< "$output"
+    _ "$ANFS_LIB/sources.sh" "$HOME/.config/anfs" "$SOURCES" "$ANFS_CACHE_HOME" "$ANFS_GITHUB" </dev/null
+  [ "$(git -C "$SOURCES/a/anfs" rev-parse HEAD)" = "$head" ]
+  grep -q "^Not updated (commits of yours, and the upstream moved): a/anfs" <<< "$output"
 }
 
 @test "nothing in anfs resets a source" {
-  local lib="$BATS_TEST_DIRNAME/../home/.local"
+  local lib="$BATS_TEST_DIRNAME/../../../distro"
+  [ -f "$lib/lib/anfs/sources.sh" ] && [ -f "$lib/lib/anfs/repo.sh" ] && [ -f "$lib/bin/anfs" ]
   not grep -rnE 'reset +--(hard|keep)' "$lib/lib/anfs/sources.sh" "$lib/lib/anfs/repo.sh" "$lib/bin/anfs"
 }

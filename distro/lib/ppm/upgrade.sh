@@ -139,7 +139,8 @@ _upgrade_layers() {
     for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
       [[ -f "$t" ]] || continue
       q="${t#"$PPM_INSTALLED_DIR"/}" q="${q%.yml}"
-      dir="$ANFS_SOURCES_HOME/${q%%/*}/packages/${q#*/}"
+      ppm_pkg_dir_reply "$q" 2>/dev/null || continue
+      dir="$REPLY"
       # gone (no source has it): nothing to upgrade from; ppm remove takes it away
       [[ -f "$dir/package.yml" ]] || continue
       PPM_UP_LAYERS+=("$q") PPM_UP_DIRS+=("$dir")
@@ -340,7 +341,8 @@ _upgrade_hooks() {
     q="${PPM_UP_PKG[$i]}"
     [[ -z "${ran[$q]:-}" ]] || continue
     ran[$q]=1
-    hook="$ANFS_SOURCES_HOME/${q%%/*}/packages/${q#*/}/install.sh"
+    ppm_pkg_dir_reply "$q" 2>/dev/null || continue
+    hook="$REPLY/install.sh"
     fn=upgrade
     _upgrade_hook_has "$hook" "upgrade_$(os)" | grep -q . && fn="upgrade_$(os)"
     rc=0
@@ -489,7 +491,7 @@ _upgrade_record() {
 # --- What an old host left (anfs-k1hm) ------------------------------------------------------------
 #
 # An upgrade clears it by itself, asking nothing, a line each:
-#   gone    an installed package no source has any more (stack/op, renamed anfs/1password): its
+#   gone    an installed package no source has any more (anfs/op, renamed anfs/1password): its
 #           links that still point into where it was and its tracker go (_remove_gone_links, as
 #           ppm remove does it); no hook runs, its software and backups stay, a path another
 #           package claims stays, anything else at one of its paths is left and named
@@ -515,7 +517,7 @@ _tidy_gone() {
   for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
     [[ -f "$t" ]] || continue
     q="${t#"$PPM_INSTALLED_DIR"/}" q="${q%.yml}" repo="${q%%/*}" pkg="${q#*/}"
-    [[ -d "$ANFS_SOURCES_HOME/$repo/packages" && ! -f "$ANFS_SOURCES_HOME/$repo/packages/$pkg/package.yml" ]] || continue
+    ppm_pkg_gone "$q" || continue
     PPM_CURRENT_PACKAGE="$q"
     _remove_gone_links "$repo" "$pkg"
     _ppm_prune_layer_dirs "$repo" "$pkg"

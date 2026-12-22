@@ -19,8 +19,11 @@
 #     this one runs stay quiet. Said whether or not this tool has a copy: its libraries may still
 #     be the job's (paths.sh).
 #   - The job's copy (anfs_work_map): the link at ~/.local/bin/<tool> reads
-#     .../sources/<alias>/<rest>; the copy is <job>/<alias>/<rest>, when the job has that worktree
-#     and the file. Then exec, arguments intact. No copy: the installed tool goes on.
+#     .../sources/<org>/<label>/<rest> (<label> anfs for an organisation's default source); the
+#     copy is <job>/<wt>/<rest>, <wt> the job's worktree of that source (anfs work: the source's
+#     label, kernel for anfs/kernel; the organisation's name for its default source), when the
+#     job has that worktree and the file. Then exec, arguments intact. No copy: the installed
+#     tool goes on.
 # ANFS_WORK, ANFS_WORK_HOME and ANFS_WORK_TMP come from the environment only (paths.sh's
 # anfs_conf_env_only): this runs before any settings file is read.
 #
@@ -46,11 +49,11 @@ anfs_work_job() {
 }
 
 # Where the job's copy of an installed link would be, into REPLY: the link's text holds
-# .../sources/<alias>/<rest> (relative or absolute; read once, never resolved further), and the
-# copy is $ANFS_WORK_DIR/<alias>/<rest> when the job has the worktree <alias>. Returns 1 when the
+# .../sources/<org>/<dir>/<rest> (relative or absolute; read once, never resolved further), and the
+# copy is $ANFS_WORK_DIR/<wt>/<rest> when the job has the worktree <wt> (<dir>; <org> for anfs). Returns 1 when the
 # path is no link into the sources, or the job lacks that repo; the copy itself may not exist.
 anfs_work_where() {
-  local text rest alias
+  local text rest wt
   REPLY=""
   [ -n "${ANFS_WORK_DIR:-}" ] && [ -L "$1" ] || return 1
   text=$(readlink "$1") || return 1
@@ -59,11 +62,15 @@ anfs_work_where() {
     */sources/*) rest="${text#*/sources/}" ;;
     *) return 1 ;;
   esac
-  alias="${rest%%/*}"
+  case "$rest" in */*/*) ;; *) return 1 ;; esac
+  # the job's worktree of sources/<org>/<dir>: <dir>, or <org> for its default source (anfs)
+  wt="${rest#*/}" wt="${wt%%/*}"
+  [ "$wt" != anfs ] || wt="${rest%%/*}"
   rest="${rest#*/}"
-  [ -n "$alias" ] && [ -n "$rest" ] && [ "$rest" != "$alias" ] || return 1
-  [ -d "$ANFS_WORK_DIR/$alias" ] || return 1
-  REPLY="$ANFS_WORK_DIR/$alias/$rest"
+  rest="${rest#*/}"
+  [ -n "$wt" ] && [ -n "$rest" ] && [ "$rest" != "$wt" ] || return 1
+  [ -d "$ANFS_WORK_DIR/$wt" ] || return 1
+  REPLY="$ANFS_WORK_DIR/$wt/$rest"
   return 0
 }
 
@@ -78,22 +85,26 @@ anfs_work_map() {
 }
 
 # The job's copy of a library directory, by its path (the lib/anfs a tool loaded: ANFS_LIB, or
-# the one beside the anfs on PATH), into REPLY: a path in the sources, .../sources/<alias>/<rest>,
-# is $ANFS_WORK_DIR/<alias>/<rest> when the job has that directory. Returns 1 otherwise (a
+# the one beside the anfs on PATH), into REPLY: a path in the sources, .../sources/<org>/<dir>/<rest>,
+# is $ANFS_WORK_DIR/<wt>/<rest> (<wt>: <dir>, <org> for anfs) when the job has that directory. Returns 1 otherwise (a
 # library outside the sources, Homebrew's, never hands over).
 _anfs_work_lib() {
-  local rest alias
+  local rest wt
   REPLY=""
   [ -n "${ANFS_WORK_DIR:-}" ] || return 1
   case "$1" in
     */sources/*) rest="${1#*/sources/}" ;;
     *) return 1 ;;
   esac
-  alias="${rest%%/*}"
+  case "$rest" in */*/*) ;; *) return 1 ;; esac
+  # the job's worktree of sources/<org>/<dir>: <dir>, or <org> for its default source (anfs)
+  wt="${rest#*/}" wt="${wt%%/*}"
+  [ "$wt" != anfs ] || wt="${rest%%/*}"
   rest="${rest#*/}"
-  [ -n "$alias" ] && [ -n "$rest" ] && [ "$rest" != "$alias" ] || return 1
-  [ -d "$ANFS_WORK_DIR/$alias/$rest" ] || return 1
-  REPLY="$ANFS_WORK_DIR/$alias/$rest"
+  rest="${rest#*/}"
+  [ -n "$wt" ] && [ -n "$rest" ] && [ "$rest" != "$wt" ] || return 1
+  [ -d "$ANFS_WORK_DIR/$wt/$rest" ] || return 1
+  REPLY="$ANFS_WORK_DIR/$wt/$rest"
   return 0
 }
 

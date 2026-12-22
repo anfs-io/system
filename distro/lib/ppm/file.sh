@@ -4,7 +4,8 @@
 # BOOTSTRAP SET: install.sh sources this under whatever bash started it, which on a vanilla Mac is
 # 3.2. Keep it parseable and runnable there: no bash 4+ syntax (see lib/anfs/bash.sh)
 #
-# `ppm file claim` copies a linked file into your own repo/package and links it from there.
+# `ppm file claim` copies a linked file into a package of your own organisation (<org>/<package>,
+# in whichever of its sources has the package; a new one in your own repo) and links it from there.
 # `ppm file add` is claim for files no package owns yet, with the target named up front.
 # `ppm file reset` removes the copy and restores the original package's link.
 # `ppm file protect` turns a file into a plain local copy that ppm will never link or touch
@@ -21,11 +22,11 @@ PPM_PROTECTED_FILE="$PPM_INSTALLED_DIR/protected.yml"
 
 _file_usage() {
   echo "Usage: ppm file <add|claim|reset|protect|unprotect> <file...>"
-  echo "  add <repo/package> <file...>                    Move files into repo/package and stow them"
+  echo "  add <org/package> <file...>                     Move files into org/package and stow them"
   echo "                                                  (the package is created if needed; use dir/* for a directory)"
-  echo "  claim <file...> [--repo REPO] [--package NAME]  Move files into REPO/NAME and stow them"
-  echo "                                                  (default: \$PPM_DEFAULT_REPO/<owning package>;"
-  echo "                                                  --package also accepts repo/package)"
+  echo "  claim <file...> [--repo ORG] [--package NAME]   Move files into ORG/NAME and stow them"
+  echo "                                                  (default: your own repo's organisation/<owning package>;"
+  echo "                                                  --package also accepts org/package)"
   echo "  reset <file...>                                 Remove claimed files and restore the original links"
   echo "  protect <file...>                               Detach files from ppm; keep a local copy ppm won't touch"
   echo "  unprotect <file...>                             Let ppm manage the files again"
@@ -38,6 +39,7 @@ cmd_file() {
     echo "ppm: file is for the packages in your home; these are installed under $PPM_ROOT_DISP (ANFS_PACKAGE_ROOT), whose files are the packages' own" >&2
     return 64
   fi
+  # your own repo: a source id (<org>, or <org>/<name>); a claim goes to its organisation
   PPM_DEFAULT_REPO="${PPM_DEFAULT_REPO:-$(ppm_user_repo || true)}"
 
   local repo="" package="" args=()
@@ -59,26 +61,26 @@ cmd_file() {
   # add: the first argument is the target, and it must name both repo and package
   if [[ "$subcommand" == "add" ]]; then
     if [[ -n "$repo$package" ]]; then
-      anfs_die "add takes its target as <repo/package>, not --repo or --package"
+      anfs_die "add takes its target as <org/package>, not --repo or --package"
     fi
     package="${files[0]:-}"
     if [[ "$package" != */* ]]; then
-      anfs_warn "add needs a target of the form <repo/package>"
+      anfs_warn "add needs a target of the form <org/package>"
       _file_usage
       exit 1
     fi
     files=(${files[@]+"${files[@]:1}"})
   fi
 
-  # --package repo/pkg is shorthand for --repo repo --package pkg
+  # --package org/pkg is shorthand for --repo org --package pkg
   if [[ "$package" == */* ]]; then
     if [[ -n "$repo" ]]; then
-      anfs_die "--package $package already names a repo; drop --repo"
+      anfs_die "--package $package already names an organisation; drop --repo"
     fi
     repo="${package%%/*}"
     package="${package#*/}"
     if [[ -z "$repo" || -z "$package" || "$package" == */* ]]; then
-      anfs_die "expected <repo/package>, got '$repo/$package'"
+      anfs_die "expected <org/package>, got '$repo/$package'"
     fi
   fi
 
@@ -160,13 +162,14 @@ _file_claim() {
     owner_pkg="${owner#*/}"
   fi
 
-  local target_repo="${repo:-$PPM_DEFAULT_REPO}" target_pkg="${package:-$owner_pkg}"
+  local target_repo="${repo:-${PPM_DEFAULT_REPO%%/*}}" target_pkg="${package:-$owner_pkg}"
   [[ -n "$target_pkg" ]] || { ppm_fail "~/$rel is not managed by ppm; use --package NAME"; return 1; }
   [[ -n "$target_repo" ]] || { ppm_fail "no repo of your own to claim ~/$rel into (anfs onboard repo), and no --repo"; return 1; }
-  is_repo_name "$target_repo" || { ppm_fail "Unknown repo '$target_repo'"; return 1; }
+  is_repo_name "$target_repo" || { ppm_fail "Unknown organisation '$target_repo' (none of its sources holds packages/)"; return 1; }
   [[ "$target_repo" == "$owner_repo" ]] && { ppm_fail "~/$rel already belongs to $owner"; return 1; }
 
-  local pkg_dir="$ANFS_SOURCES_HOME/$target_repo/packages/$target_pkg"
+  _file_pkg_dir "$target_repo" "$target_pkg" || return 1
+  local pkg_dir="$REPLY" src_dir="${REPLY%/packages/*}"
   local dest="$pkg_dir/home/$rel"
   if [[ -e "$dest" || -L "$dest" ]]; then
     ppm_fail "$dest already exists"
@@ -216,7 +219,37 @@ _file_claim() {
   _claim_set "$rel" "$target_repo/$target_pkg" "$owner"
 
   echo "Claimed ~/$rel${owner:+ from $owner} -> $target_repo/$target_pkg"
-  user_message "Claimed ~/$rel. Remember to commit the changes in $ANFS_SOURCES_HOME/$target_repo"
+  user_message "Claimed ~/$rel. Remember to commit the changes in $src_dir"
+}
+
+# Where package <org>/<pkg> is, or goes when it is new, for a claim, into REPLY: the one of the
+# organisation's sources that has it; a new one in your own repo when it is of that organisation
+# (PPM_DEFAULT_REPO, a source id), else in the first of its sources holding packages/. False, said,
+# when two of its sources have it (refused, as every lookup refuses it).
+# Usage: _file_pkg_dir <org> <pkg>
+_file_pkg_dir() {
+  local i hit=""
+  REPLY=""
+  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+    [[ "${ANFS_SRC_NAMES[$i]}" == "$1" && -d "${ANFS_SRC_KDIRS[$i]}/$2" ]] || continue
+    if [[ -n "$hit" ]]; then
+      ppm_fail "$1/$2 is defined by two of $1's sources, ${ANFS_SRC_SOURCES[$hit]} and ${ANFS_SRC_SOURCES[$i]}: refused until one of them drops it"
+      return 1
+    fi
+    hit="$i"
+  done
+  if [[ -n "$hit" ]]; then REPLY="${ANFS_SRC_KDIRS[$hit]}/$2"; return 0; fi
+  if [[ -n "${PPM_DEFAULT_REPO:-}" && "${PPM_DEFAULT_REPO%%/*}" == "$1" ]]; then
+    gitsrc_dir_reply "$PPM_DEFAULT_REPO"
+    REPLY="$REPLY/packages/$2"
+    return 0
+  fi
+  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+    [[ "${ANFS_SRC_NAMES[$i]}" == "$1" ]] || continue
+    REPLY="${ANFS_SRC_KDIRS[$i]}/$2"
+    return 0
+  done
+  return 1
 }
 
 # Reset a single claimed file
@@ -231,8 +264,9 @@ _file_reset() {
   [[ -n "$claimant" ]] || { ppm_fail "~/$rel is not claimed"; return 1; }
   owner=$(_claim_get "$rel" owner)
 
-  local c_repo="${claimant%%/*}" c_pkg="${claimant#*/}"
-  local c_dir="$ANFS_SOURCES_HOME/$c_repo/packages/$c_pkg"
+  local c_repo="${claimant%%/*}" c_pkg="${claimant#*/}" c_dir=""
+  ! ppm_pkg_dir_reply "$claimant" || c_dir="$REPLY"
+  [[ -n "$c_dir" ]] || { ppm_fail "$claimant is in none of $c_repo's sources (or in two)"; return 1; }
   local repo_file="$c_dir/home/$rel" link="$HOME/$rel"
   PPM_CURRENT_PACKAGE="$claimant"
 
@@ -247,9 +281,9 @@ _file_reset() {
     rm -f "$link"
   fi
 
-  local o_repo="${owner%%/*}" o_pkg="${owner#*/}"
-  local o_dir="$ANFS_SOURCES_HOME/$o_repo/packages/$o_pkg"
-  if [[ -n "$owner" && -f "$o_dir/home/$rel" ]]; then
+  local o_repo="${owner%%/*}" o_pkg="${owner#*/}" o_dir=""
+  [[ -z "$owner" ]] || ! ppm_pkg_dir_reply "$owner" 2>/dev/null || o_dir="$REPLY"
+  if [[ -n "$owner" && -n "$o_dir" && -f "$o_dir/home/$rel" ]]; then
     # Link only this file from the owner; everything else in the package is left as-is
     if ! anfs_link_one "$o_dir/home/$rel" "$link"; then
       anfs_link_one "$repo_file" "$link" 2>/dev/null || true
@@ -282,7 +316,7 @@ _file_reset() {
     echo "Removed empty package $claimant"
   fi
 
-  user_message "Reset ~/$rel. Remember to commit the changes in $ANFS_SOURCES_HOME/$c_repo"
+  user_message "Reset ~/$rel. Remember to commit the changes in ${c_dir%/packages/*}"
 }
 
 # Protect a single file: detach it from ppm and keep a plain local copy ppm won't touch
@@ -377,7 +411,7 @@ _file_in_dir_link() {
   return 1
 }
 
-# Print "repo/pkg" if $HOME/<rel> is a symlink into a ppm package, nothing otherwise
+# Print "<org>/<pkg>" if $HOME/<rel> is a symlink into a ppm package, nothing otherwise
 _file_owner() {
   local link="$HOME/$1" target data_real rest repo
   [[ -L "$link" ]] || return 0
@@ -387,10 +421,12 @@ _file_owner() {
   target=$(cd "$(dirname "$target")" 2>/dev/null && pwd -P) || return 0
   data_real=$(cd "$ANFS_SOURCES_HOME" 2>/dev/null && pwd -P) || return 0
 
-  # target dir is <data>/<repo>/<asset_dir>/<pkg>/<subdir>/...
+  # target dir is <data>/<org>/<source dir>/packages/<pkg>/<subdir>/...
   rest="${target#$data_real/}"
   [[ "$rest" == "$target" ]] && return 0
   repo="${rest%%/*}"
+  rest="${rest#*/}"
+  [[ "$rest" == */* ]] || return 0
   rest="${rest#*/}"
   [[ "${rest%%/*}" == "packages" ]] || return 0
   rest="${rest#*/}"

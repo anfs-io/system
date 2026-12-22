@@ -41,16 +41,18 @@ setup() {
   fi
   printf '#!/bin/sh\nexit 0\n' > "$T/bin/brew"
   chmod +x "$T/bin/brew"
-  # mine, a local path, is the person's own source (gitsrc_own_repo: a plain list's first)
+  # mine, a local path, is the person's own organisation's default source (gitsrc_own_repo: the
+  # machine's first that a bare name reaches)
   SRC="$T/srcs/mine"
   mkdir -p "$SRC/packages"
-  ln -s "$SRC" "$HOME/.local/share/anfs/sources/mine"
-  printf 'sources:\n  mine: {url: "%s"}\n' "$SRC" > "$HOME/.config/anfs/sources.yml"
+  mkdir -p "$HOME/.local/share/anfs/sources/mine"
+  ln -s "$SRC" "$HOME/.local/share/anfs/sources/mine/anfs"
+  printf 'organizations:\n  mine:\n    resolve: auto\n    priority: 1\n    sources:\n      anfs: {origin: "%s"}\n' "$SRC" > "$HOME/.config/anfs/organizations.yml"
 }
 
 # A command of this clone in a clean environment: the temp HOME, every XDG directory in it
 run_env() {
-  env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester \
+  env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester \
     TMPDIR="$T/tmp" LANG=en_US.UTF-8 COLUMNS=80 TERM=dumb \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" \
@@ -112,7 +114,7 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   [ "$status" -eq 64 ]
   run anfs tool new other --source nowhere
   [ "$status" -eq 1 ]
-  [ "${lines[1]}" = "next: anfs src list" ]
+  [ "${lines[1]}" = "next: anfs source list" ]
   [ ! -e "$SRC/packages/other" ]
 }
 
@@ -206,7 +208,7 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   sed -i.bak 's/--table "NAME:item STATUS:status BLURB:description :path"/--table "PACKAGE:item STATUS:status SOURCE:description :path"/' "$b"
   rm -f "$b.bak"
   run anfs tool check "$SRC/packages/cols"
-  [[ "$output" == *$'cols columns\tfail\t'*'PACKAGE STATUS SOURCE: a SOURCE column (the first is source/name)'* ]]
+  [[ "$output" == *$'cols columns\tfail\t'*'PACKAGE STATUS SOURCE: a SOURCE column (the first is <org>/<name>)'* ]]
 }
 
 @test "check: claims: a tool on record.sh without --by fails; matching a caller's prefix fails" {
@@ -243,7 +245,7 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   sed -i.bak '/^#DEMO_STALE_DAYS=/d' "$d/home/.config/demo/demo.env"
   sed -i.bak 's/^anfs_complete demo$//' "$d/home/.config/sh/20-tools/demo.sh"
   sed -i.bak 's/^cli_dispatch "\$@"$/case "${1:-}" in zz*) echo "Error: no"; seq 5; exit 64 ;; esac\ncli_dispatch "$@"/' "$b"
-  printf '_fetch() {\n  ppm install -y core/jq || anfs_die "ppm install core/jq failed"\n}\n' >> "$b"
+  printf '_fetch() {\n  ppm install -y anfs/jq || anfs_die "ppm install anfs/jq failed"\n}\n' >> "$b"
   rm -f "$d"/*.bak "$d"/home/.config/*/*.bak "$d"/home/.config/sh/20-tools/*.bak "$b.bak"
   run anfs tool check "$d"
   [ "$status" -eq 1 ]

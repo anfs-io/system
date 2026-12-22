@@ -493,7 +493,7 @@ SH
   anfs_home
   run "$ANFS" machine list
   [ "$status" -eq 69 ]
-  [[ "$output" == *"pmm is not installed (ppm install core/pmm)"* ]]
+  [[ "$output" == *"pmm is not installed (ppm install anfs/pmm)"* ]]
 }
 
 @test "vault is not a resource: anfs vault is an unknown command" {
@@ -635,7 +635,7 @@ summaries_ok() {
   anfs_home
   local root="$BATS_TEST_DIRNAME/../.." f l bad=""
   export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
-  printf 'sources:\n  core: {url: "%s"}\n' "$root" > "$HOME/.config/anfs/sources.yml"
+  printf 'organizations:\n  anfs:\n    sources:\n      kernel: {origin: "%s"}\n' "$(cd "$root/.." && pwd)" > "$HOME/.config/anfs/organizations.yml"
   core_libs "$root"
   for f in "$root"/*/home/.local/bin/*; do
     [[ -x "$f" ]] && grep -q 'cli_dispatch' "$f" || continue
@@ -650,7 +650,7 @@ summaries_ok() {
   anfs_home
   local root="$BATS_TEST_DIRNAME/../.." f l bad="" json m
   export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
-  printf 'sources:\n  core: {url: "%s"}\n' "$root" > "$HOME/.config/anfs/sources.yml"
+  printf 'organizations:\n  anfs:\n    sources:\n      kernel: {origin: "%s"}\n' "$(cd "$root/.." && pwd)" > "$HOME/.config/anfs/organizations.yml"
   core_libs "$root"
   for f in "$root"/*/home/.local/bin/*; do
     [[ -x "$f" ]] && grep -q 'cli_dispatch' "$f" || continue
@@ -1341,7 +1341,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   anfs_home
   local root="$BATS_TEST_DIRNAME/../.." f l name bad=""
   export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
-  printf 'sources:\n  core: {url: "%s"}\n' "$root" > "$HOME/.config/anfs/sources.yml"
+  printf 'organizations:\n  anfs:\n    sources:\n      kernel: {origin: "%s"}\n' "$(cd "$root/.." && pwd)" > "$HOME/.config/anfs/organizations.yml"
   core_libs "$root"
   for f in "$root"/*/home/.local/bin/*; do
     [[ -x "$f" ]] && grep -q 'cli_dispatch' "$f" || continue
@@ -1363,7 +1363,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   anfs_home
   local root="$BATS_TEST_DIRNAME/../.." f l name bad="" key
   export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
-  printf 'sources:\n  core: {url: "%s"}\n' "$root" > "$HOME/.config/anfs/sources.yml"
+  printf 'organizations:\n  anfs:\n    sources:\n      kernel: {origin: "%s"}\n' "$(cd "$root/.." && pwd)" > "$HOME/.config/anfs/organizations.yml"
   core_libs "$root"
   for f in "$root"/*/home/.local/bin/*; do
     [[ -x "$f" ]] && grep -q 'cli_dispatch' "$f" || continue

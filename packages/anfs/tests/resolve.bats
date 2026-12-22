@@ -5,6 +5,7 @@
 # Run: bats packages/anfs/tests/
 
 load not
+load orgs
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
@@ -16,17 +17,26 @@ setup() {
   source "$lib/resolve.sh"
 
   T="$BATS_TEST_TMPDIR"
-  GITSRC_LIST="$T/sources.yml"
+  GITSRC_LIST="$T/organizations.yml"
   GITSRC_DEFAULT_LIST="$T/default.yml"
   GITSRC_REPOS_DIR="$T/sources"
   GITSRC_LINK_LOCAL=false
   # Priority order: hi, mid, lo
-  printf 'sources:\n  hi: {url: file:///x/hi.git}\n  mid: {url: file:///x/mid.git}\n  lo: {url: file:///x/lo.git}\n' > "$GITSRC_LIST"
+  auto hi mid lo
+}
+
+# auto <org>...: the machine's list anew, these organisations in this order, each resolve: auto
+auto() {
+  local o
+  rm -f "$GITSRC_LIST"
+  for o in "$@"; do org "$o" resolve=auto; done
 }
 
 # res <source> <name> [dep...]: a resource under things/, with its deps
 res() {
-  local dir="$T/sources/$1/things/$2" d
+  local dir="$T/sources/$1" d
+  [[ "$1" == */* ]] || dir="$dir/anfs"
+  dir="$dir/things/$2"
   mkdir -p "$dir"
   : > "$dir/deps"
   shift 2
@@ -37,7 +47,7 @@ deps_of() { cat "$1/deps" 2>/dev/null || true; }
 @test "sources: only the ones holding the directory, in priority order" {
   res hi a
   res lo b
-  mkdir -p "$T/sources/mid/other"
+  mkdir -p "$T/sources/mid/anfs/other"
   anfs_sources things
   [ "${ANFS_SRC_NAMES[*]}" = "hi lo" ]
   anfs_is_source lo
@@ -145,7 +155,7 @@ deps_of() { cat "$1/deps" 2>/dev/null || true; }
   [ "${#lines[@]}" -eq 1 ]
   [[ "${lines[0]}" == 1$'\t'lo$'\t'* ]]
   ANFS_NAME_NEST=true run anfs_find things lo/main/org
-  [ "${lines[0]}" = 1$'\t'lo$'\t'"$T/sources/lo/things/main/org" ]
+  [ "${lines[0]}" = 1$'\t'lo$'\t'"$T/sources/lo/anfs/things/main/org" ]
   ANFS_NAME_NEST=true run anfs_find things hi/main/org
   [ "$status" -ne 0 ]
   # a source's alone is no name without a marker
@@ -155,28 +165,28 @@ deps_of() { cat "$1/deps" 2>/dev/null || true; }
 
 @test "find: ANFS_RESOLVE_MARKER skips a directory without it; the source alone is its own directory" {
   res hi a/b/c
-  touch "$T/sources/hi/things/a/b/c/marker"
-  touch "$T/sources/hi/things/marker"
+  touch "$T/sources/hi/anfs/things/a/b/c/marker"
+  touch "$T/sources/hi/anfs/things/marker"
   anfs_sources things
   ANFS_NAME_NEST=true ANFS_RESOLVE_MARKER=marker run anfs_find things hi/a/b
   [ "$status" -ne 0 ]
   ANFS_NAME_NEST=true ANFS_RESOLVE_MARKER=marker run anfs_find things a/b/c
-  [[ "${lines[0]}" == 0$'\t'hi$'\t'"$T/sources/hi/things/a/b/c" ]]
+  [[ "${lines[0]}" == 0$'\t'hi$'\t'"$T/sources/hi/anfs/things/a/b/c" ]]
   ANFS_NAME_NEST=true ANFS_RESOLVE_MARKER=marker run anfs_find things hi
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = 0$'\t'hi$'\t'"$T/sources/hi/things" ]
+  [ "${lines[0]}" = 0$'\t'hi$'\t'"$T/sources/hi/anfs/things" ]
   ANFS_NAME_NEST=true ANFS_RESOLVE_MARKER=marker run anfs_find things mid
   [ "$status" -ne 0 ]
 }
 
-@test "resolve: nested names order as source/path, and a source alone as its alias" {
+@test "resolve: nested names order as source/path, and an organisation alone as its name" {
   res hi main/tech main/org lo
   res lo main/org
-  touch "$T/sources/hi/things/main/tech/marker" "$T/sources/lo/things/main/org/marker" "$T/sources/lo/things/marker"
+  touch "$T/sources/hi/anfs/things/main/tech/marker" "$T/sources/lo/anfs/things/main/org/marker" "$T/sources/lo/anfs/things/marker"
   anfs_sources things
   ANFS_NAME_NEST=true ANFS_RESOLVE_MARKER=marker anfs_resolve things deps_of hi/main/tech
   [ "${ANFS_ORDER[*]}" = "lo/main/org lo hi/main/tech" ]
-  [ "${ANFS_ORDER_DIRS[1]}" = "$T/sources/lo/things" ]
+  [ "${ANFS_ORDER_DIRS[1]}" = "$T/sources/lo/anfs/things" ]
 }
 
 @test "find: without ANFS_NAME_NEST a spec with a / is qualified, and a name is one segment" {
@@ -216,13 +226,13 @@ thing() { mkdir -p "$2/$1"; : > "$2/$1/thing.yml"; }
 
 # hi, lo hold things/ (lo also a directory without the marker); plain has none; mine is local
 catalog() {
-  printf 'sources:\n  hi: {url: file:///x/hi.git}\n  lo: {url: file:///x/lo.git}\n  plain: {url: file:///x/plain.git}\n' > "$GITSRC_LIST"
-  mkdir -p "$T/sources/plain"
+  auto hi lo plain
+  mkdir -p "$T/sources/plain/anfs"
   thing mine "$T/local"
-  thing web "$T/sources/hi/things"
-  thing web "$T/sources/lo/things"
-  thing db "$T/sources/lo/things"
-  mkdir -p "$T/sources/lo/things/not-one"
+  thing web "$T/sources/hi/anfs/things"
+  thing web "$T/sources/lo/anfs/things"
+  thing db "$T/sources/lo/anfs/things"
+  mkdir -p "$T/sources/lo/anfs/things/not-one"
   anfs_catalog things thing.yml local "$T/local"
 }
 
@@ -231,8 +241,8 @@ catalog() {
   [ "${ANFS_SRC_NAMES[*]}" = "local hi lo" ]
   [ "${ANFS_SRC_KDIRS[0]}" = "$T/local" ]
   [ -z "${ANFS_SRC_DIRS[0]}" ]
-  [ "${ANFS_SRC_DIRS[2]}" = "$T/sources/lo" ]
-  [ "$(anfs_source_kdir lo)" = "$T/sources/lo/things" ]
+  [ "${ANFS_SRC_DIRS[2]}" = "$T/sources/lo/anfs" ]
+  [ "$(anfs_source_kdir lo)" = "$T/sources/lo/anfs/things" ]
   [ "$(anfs_source_index local)" = 0 ]
   [ "$(anfs_source_index lo)" = 2 ]
   [ "$(anfs_source_index plain)" = 9999 ]
@@ -240,12 +250,12 @@ catalog() {
   [ "$status" -eq 1 ]
 }
 
-@test "catalog: a source whose alias is the local one is ignored, and said so" {
-  printf 'sources:\n  local: {url: file:///x/local.git}\n' > "$GITSRC_DEFAULT_LIST"
-  mkdir -p "$T/sources/local/things"
+@test "catalog: an organisation named as the local origin is ignored, and said so" {
   catalog
+  auto local hi lo
+  mkdir -p "$T/sources/local/anfs/things"
   run anfs_catalog things thing.yml local "$T/local"
-  [[ "$output" == *"ignoring source alias 'local'"* ]]
+  [[ "$output" == *"ignoring the organisation 'local'"* ]]
   [ "${ANFS_SRC_NAMES[*]}" = "local hi lo" ]
   [ "${ANFS_SRC_KDIRS[0]}" = "$T/local" ]
 }
@@ -256,7 +266,7 @@ catalog() {
   [ "$(anfs_id lo/web)" = lo/web ]
   [ "$(anfs_id mine)" = local/mine ]
   [ "$(anfs_id db)" = lo/db ]
-  [ "$(anfs_dir lo/db)" = "$T/sources/lo/things/db" ]
+  [ "$(anfs_dir lo/db)" = "$T/sources/lo/anfs/things/db" ]
   [ "$(anfs_dir local/mine)" = "$T/local/mine" ]
 }
 
@@ -296,7 +306,7 @@ catalog() {
 @test "resolve over a catalog: the local origin may depend on anything, a source not on local" {
   catalog
   printf 'web\n' > "$T/local/mine/deps"
-  printf 'mine\n' > "$T/sources/lo/things/db/deps"
+  printf 'mine\n' > "$T/sources/lo/anfs/things/db/deps"
   anfs_resolve things deps_of local/mine
   [ "${ANFS_ORDER[*]}" = "hi/web local/mine" ]
   run anfs_resolve things deps_of lo/db
@@ -307,7 +317,8 @@ catalog() {
 
 # The same priority, mid explicit
 explicit_mid() {
-  printf 'sources:\n  hi: {url: file:///x/hi.git}\n  mid: {url: file:///x/mid.git, resolve: explicit}\n  lo: {url: file:///x/lo.git}\n' > "$GITSRC_LIST"
+  auto hi mid lo
+  org mid resolve=explicit
 }
 
 @test "explicit: a bare name passes over it, its full name reaches it" {
@@ -317,7 +328,7 @@ explicit_mid() {
   [ "${ANFS_SRC_NAMES[*]}" = "mid lo" ]
   [ "${ANFS_SRC_RESOLVE[*]}" = "explicit auto" ]
   run anfs_find things a
-  [ "$output" = "1"$'\t'"lo"$'\t'"$T/sources/lo/things/a" ]
+  [ "$output" = "1"$'\t'"lo"$'\t'"$T/sources/lo/anfs/things/a" ]
   run anfs_find things mid/a
   [[ "$output" == 0$'\t'mid$'\t'* ]]
   run anfs_find things only
@@ -345,4 +356,76 @@ explicit_mid() {
   run anfs_resolve things deps_of app
   [ "$status" -ne 0 ]
   [[ "$output" == *"not found (mid/app: in an explicit source"* ]]
+}
+
+# --- organisations: an address is <org>/<name>, across all the organisation's sources ---------
+
+# orgs [<key>=<value> for anfs] [<key>=<value> for lo]: the machine's list with the organisation
+# anfs (its default source, sources/anfs/anfs, and its sources anfs/kernel and anfs/extensions),
+# then the organisation lo; both resolve: auto
+orgs() {
+  auto anfs lo
+  src anfs/kernel origin=system
+  src anfs/extensions origin=stack
+  [[ -z "${1:-}" ]] || org anfs "$1"
+  [[ -z "${2:-}" ]] || org lo "$2"
+}
+
+@test "orgs: a name two of an organisation's sources define is refused, the warning naming both" {
+  orgs
+  res anfs/kernel x
+  res anfs/extensions x
+  res anfs/kernel y
+  anfs_sources things
+  run anfs_find things anfs/x
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"anfs/x is defined by two of anfs's sources, anfs/kernel and anfs/extensions"* ]]
+  [ "$(anfs_list things 2>/dev/null)" = "anfs/y" ]
+  [[ "$(anfs_list things 2>&1 >/dev/null)" == *"anfs/kernel and anfs/extensions"* ]]
+}
+
+@test "orgs: <org>/<name> reaches a package only another of its sources holds" {
+  orgs
+  res anfs a
+  res anfs/extensions hammer
+  anfs_sources things
+  [ "$(anfs_id anfs/hammer)" = anfs/hammer ]
+  [ "$(anfs_dir anfs/hammer)" = "$T/sources/anfs/extensions/things/hammer" ]
+  [ "$(anfs_id anfs/a)" = anfs/a ]
+  [ "$(anfs_list things | sort | paste -sd' ' -)" = "anfs/a anfs/hammer" ]
+}
+
+@test "orgs: core/x is not found: core is a source of anfs's, no organisation" {
+  orgs
+  res anfs/kernel x
+  anfs_sources things
+  run anfs_id core/x
+  [ "$status" -ne 0 ]
+  run anfs_id stack/x
+  [ "$status" -ne 0 ]
+  [ "$(anfs_id anfs/x)" = anfs/x ]
+}
+
+@test "orgs: a bare name resolves by organisation priority" {
+  orgs priority=2 priority=1
+  res anfs/kernel git
+  res lo git
+  anfs_sources things
+  [ "${ANFS_SRC_NAMES[0]}" = lo ]
+  [ "$(anfs_id git)" = lo/git ]
+  orgs priority=1 priority=2
+  anfs_sources things
+  [ "$(anfs_id git)" = anfs/git ]
+}
+
+@test "orgs: an explicit organisation passes resolve: explicit to all its sources" {
+  orgs resolve=explicit
+  res anfs/extensions hammer
+  res lo other
+  anfs_sources things
+  run anfs_id hammer
+  [ "$status" -ne 0 ]
+  [ "$(anfs_id anfs/hammer)" = anfs/hammer ]
+  [[ "$(anfs_explicit_hint hammer)" == *"anfs/hammer"* ]]
+  [ "$(anfs_id other)" = lo/other ]
 }

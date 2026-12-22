@@ -30,7 +30,7 @@ setup() {
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_JSON ANFS_STATE_HOME PPM_STATE_HOME
   unset ANFS_RPC ANFS_RPC_TIMEOUT SUDO_ASKPASS
   export ANFS_LOG=off GIT_CONFIG_NOSYSTEM=1
-  printf '# Your anfs sources\nsources:\n' > "$HOME/.config/anfs/sources.yml"
+  printf 'organizations: {}\n' > "$HOME/.config/anfs/organizations.yml"
   META="$BATS_TEST_TMPDIR/meta.json"
   CALLS="$BATS_TEST_TMPDIR/ppm-calls"
 

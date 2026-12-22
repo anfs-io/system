@@ -148,7 +148,7 @@
 #                       of globs, any of them; a leading ^ negates the whole flag (--status=^a,b:
 #                       neither). Flags AND, a flag given twice too. A field matches when its
 #                       value or its cell (- for empty, ~ for HOME) does, a list key when any item
-#                       does; case-insensitive. A glob with no / matches a source/name value's
+#                       does; case-insensitive. A glob with no / matches a <org>/<name> value's
 #                       name too (a pattern or --image=deb* is anfs/debian-13). In CLI_FILTER
 #                       (key -> value, one per line)
 #   --sort=<KEYS>       k1,-k2: by these keys, -key descending; version-aware (node9 before

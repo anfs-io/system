@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# `anfs src push` (lib/anfs/repo.sh: anfs_repo_push_cli, the command wsm repo push shares): names
+# `anfs source push` (lib/anfs/repo.sh: anfs_repo_push_cli, the command wsm repo push shares): names
 # or --all, -n, one row per source, the exit status. The real anfs in a temp $HOME; every source is
 # cloned from a temporary bare repo under the test's directory, so nothing is pushed anywhere else.
 # Run: bats packages/anfs/tests/push.bats
@@ -9,6 +9,8 @@ unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANF
 
 bats_require_minimum_version 1.5.0
 
+load orgs
+
 setup() {
   local packages="$BATS_TEST_DIRNAME/../.." tools="$BATS_TEST_TMPDIR/tools" t
   ANFS="$packages/../distro/bin/anfs"
@@ -17,7 +19,7 @@ setup() {
   SOURCES="$HOME/.local/share/anfs/sources"
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$tools" "$SOURCES"
   export ANFS_LIB="$(cd "$(cd "$packages/../distro/lib/anfs" && pwd)" && pwd)"
-  for t in bash git; do ln -s "$(command -v "$t")" "$tools/$t"; done
+  for t in bash git yq; do ln -s "$(command -v "$t")" "$tools/$t"; done
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
   unset ANFS_JSON
   # Every XDG_* and anfs/wsm/anfsd home inside the test's directory (the defaults under HOME)
@@ -30,37 +32,39 @@ setup() {
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
   export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-  printf 'sources:\n' > "$HOME/.config/anfs/sources.yml"
+  export ANFS_GITHUB="file://$T/remotes"
 }
 
-# Source <alias>: a bare remote with one commit on main, cloned into the sources
+# Organisation <org> and its default source <org>/anfs: a bare remote (<remotes>/<org>/.anfs) with
+# one commit on main, cloned at sources/<org>/anfs
 source_of() {
-  local bare="$T/remotes/$1.git" work="$T/work/$1"
+  local bare="$T/remotes/$1/.anfs" work="$T/work/$1"
+  mkdir -p "$T/remotes/$1"
   git init -q --bare -b main "$bare"
   git init -q -b main "$work"
   echo "$1" > "$work/README"
   git -C "$work" add README
   git -C "$work" commit -qm init
   git -C "$work" push -q "$bare" main
-  printf '  %s: {url: "file://%s"}\n' "$1" "$bare" >> "$HOME/.config/anfs/sources.yml"
-  git clone -q "file://$bare" "$SOURCES/$1"
+  org "$1"
+  git clone -q "file://$bare" "$SOURCES/$1/anfs"
 }
 
 # <n> commits in source <alias>'s clone
-commits() { local i; for (( i = 0; i < $2; i++ )); do git -C "$SOURCES/$1" commit -q --allow-empty -m "c$i"; done; }
+commits() { local i; for (( i = 0; i < $2; i++ )); do git -C "$SOURCES/$1/anfs" commit -q --allow-empty -m "c$i"; done; }
 
 # The commit main is at in <alias>'s remote, and in its clone
-at_remote() { git -C "$T/remotes/$1.git" rev-parse main; }
-at_clone() { git -C "$SOURCES/$1" rev-parse HEAD; }
+at_remote() { git -C "$T/remotes/$1/.anfs" rev-parse main; }
+at_clone() { git -C "$SOURCES/$1/anfs" rev-parse HEAD; }
 
-push() { "$ANFS" src push "$@" </dev/null; }
+push() { "$ANFS" source push "$@" </dev/null; }
 
 # A stub of anfs-dev's pre-push hook in <alias>'s clone (never the real one: GIT_CONFIG_GLOBAL is
 # /dev/null, so no core.hooksPath). Each call is a line in $T/<alias>.calls. <mode>: once (the first
 # push commits a bump on HEAD and refuses with `bumped: push again`, the next goes), always (every
 # push does), still (refuses with that line but commits nothing).
 pre_push_stub() {
-  local hook="$SOURCES/$1/.git/hooks/pre-push" calls="$T/$1.calls"
+  local hook="$SOURCES/$1/anfs/.git/hooks/pre-push" calls="$T/$1.calls"
   mkdir -p "${hook%/*}"
   cat > "$hook" <<SH
 #!/usr/bin/env bash
@@ -83,32 +87,32 @@ calls() { wc -l < "$T/$1.calls" | tr -d ' '; }
 @test "names: each outcome is a row; one failure is exit 1, and every source is still tried" {
   source_of ahead; source_of same; source_of loose; source_of loose2; source_of moved; source_of dirty
   commits ahead 2
-  git -C "$SOURCES/loose" checkout -qb topic
+  git -C "$SOURCES/loose/anfs" checkout -qb topic
   commits loose 1
-  git -C "$SOURCES/loose2" checkout -q --detach
+  git -C "$SOURCES/loose2/anfs" checkout -q --detach
   commits moved 1
   git -C "$T/work/moved" commit -q --allow-empty -m theirs
-  git -C "$T/work/moved" push -q "$T/remotes/moved.git" main
+  git -C "$T/work/moved" push -q "$T/remotes/moved/.anfs" main
   commits dirty 1
-  echo mine >> "$SOURCES/dirty/README"
-  run push ahead same loose loose2 moved dirty
+  echo mine >> "$SOURCES/dirty/anfs/README"
+  run push ahead/anfs same/anfs loose/anfs loose2/anfs moved/anfs dirty/anfs
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'ahead\tpushed 2\tmain\torigin/main'* ]] || { echo "$output"; false; }
-  [[ "$output" == *$'same\tup to date\tmain\torigin/main'* ]]
-  [[ "$output" == *$'loose\tno upstream\ttopic\t-'* ]]
-  [[ "$output" == *$'loose2\tdetached\t-\t-'* ]]
-  [[ "$output" == *$'moved\trejected\tmain\torigin/main'* ]]
-  [[ "$output" == *"anfs: warning: moved: rejected: ! [rejected] main -> main (fetch first)"* ]]
-  [[ "$output" == *$'dirty\tpushed 1 (uncommitted changes left)\tmain\torigin/main'* ]]
+  [[ "$output" == *$'ahead/anfs\tpushed 2\tmain\torigin/main'* ]] || { echo "$output"; false; }
+  [[ "$output" == *$'same/anfs\tup to date\tmain\torigin/main'* ]]
+  [[ "$output" == *$'loose/anfs\tno upstream\ttopic\t-'* ]]
+  [[ "$output" == *$'loose2/anfs\tdetached\t-\t-'* ]]
+  [[ "$output" == *$'moved/anfs\trejected\tmain\torigin/main'* ]]
+  [[ "$output" == *"anfs: warning: moved/anfs: rejected: ! [rejected] main -> main (fetch first)"* ]]
+  [[ "$output" == *$'dirty/anfs\tpushed 1 (uncommitted changes left)\tmain\torigin/main'* ]]
   [ "$(at_remote ahead)" = "$(at_clone ahead)" ]
   [ "$(at_remote dirty)" = "$(at_clone dirty)" ]
-  [ "$(tail -1 "$SOURCES/dirty/README")" = mine ]
+  [ "$(tail -1 "$SOURCES/dirty/anfs/README")" = mine ]
   [ "$(at_remote moved)" != "$(at_clone moved)" ]
-  [ -z "$(git -C "$T/remotes/loose.git" branch --list topic)" ]
+  [ -z "$(git -C "$T/remotes/loose/.anfs" branch --list topic)" ]
   # all pushed or up to date: 0
-  run push ahead same dirty
+  run push ahead/anfs same/anfs dirty/anfs
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'ahead\tup to date'* && "$output" == *$'dirty\tup to date'* ]]
+  [[ "$output" == *$'ahead/anfs\tup to date'* && "$output" == *$'dirty/anfs\tup to date'* ]]
 }
 
 @test "--all is every source ahead of its upstream, in list order; none ahead says so" {
@@ -116,13 +120,13 @@ calls() { wc -l < "$T/$1.calls" | tr -d ' '; }
   run push --all
   [ "$status" -eq 0 ]
   [ "$output" = "Nothing to push: no source is ahead of its upstream" ]
-  run "$ANFS" --json src push --all </dev/null
+  run "$ANFS" --json source push --all </dev/null
   [ "$output" = "[]" ]
   commits c 1
   commits a 3
   run push --all
   [ "$status" -eq 0 ]
-  [ "$output" = $'a\tpushed 3\tmain\torigin/main\nc\tpushed 1\tmain\torigin/main' ]
+  [ "$output" = $'a/anfs\tpushed 3\tmain\torigin/main\nc/anfs\tpushed 1\tmain\torigin/main' ]
   [ "$(at_remote a)" = "$(at_clone a)" ] && [ "$(at_remote c)" = "$(at_clone c)" ]
 }
 
@@ -135,9 +139,9 @@ calls() { wc -l < "$T/$1.calls" | tr -d ' '; }
   commits c 1
   run push
   [ "$status" -eq 64 ]
-  [[ "$output" == *"anfs: name the sources to push, or --all for every one ahead of its upstream: a, c"* ]]
-  [[ "$output" == *"usage: anfs src push"* ]]
-  run push a --all
+  [[ "$output" == *"anfs: name the sources to push, or --all for every one ahead of its upstream: a/anfs, c/anfs"* ]]
+  [[ "$output" == *"usage: anfs source push"* ]]
+  run push a/anfs --all
   [ "$status" -eq 64 ]
   [[ "$output" == *"names or --all, not both"* ]]
   [ "$(at_remote a)" != "$(at_clone a)" ]
@@ -147,14 +151,14 @@ calls() { wc -l < "$T/$1.calls" | tr -d ' '; }
   local before
   source_of a; source_of b
   commits a 2
-  echo x >> "$SOURCES/a/README"
+  echo x >> "$SOURCES/a/anfs/README"
   before=$(at_remote a)
   run push -n --all
   [ "$status" -eq 0 ]
-  [ "$output" = $'a\twould push 2 (uncommitted changes left)\tmain\torigin/main' ]
-  run push --dry-run a b
+  [ "$output" = $'a/anfs\twould push 2 (uncommitted changes left)\tmain\torigin/main' ]
+  run push --dry-run a/anfs b/anfs
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'b\tup to date'* ]]
+  [[ "$output" == *$'b/anfs\tup to date'* ]]
   [ "$(at_remote a)" = "$before" ]
 }
 
@@ -163,21 +167,21 @@ calls() { wc -l < "$T/$1.calls" | tr -d ' '; }
   source_of a
   commits a 1
   before=$(at_remote a)
-  run push a nope
+  run push a/anfs nope
   [ "$status" -eq 1 ]
-  [[ "$output" == *"no source 'nope' (anfs src list)"* ]]
+  [[ "$output" == *"no source 'nope' (anfs source list)"* ]]
   [ "$(at_remote a)" = "$before" ]
-  run push a a
+  run push a/anfs a/anfs
   [ "$status" -eq 0 ]
-  [ "$output" = $'a\tpushed 1\tmain\torigin/main' ]
+  [ "$output" = $'a/anfs\tpushed 1\tmain\torigin/main' ]
 }
 
 @test "a source listed but not cloned is a row (not cloned), and a failure" {
   source_of a
-  printf '  gone: {url: "file://%s/remotes/gone.git"}\n' "$T" >> "$HOME/.config/anfs/sources.yml"
-  run push gone a
+  org gone
+  run push gone/anfs a/anfs
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'gone\tnot cloned\t-\t-'* && "$output" == *$'a\tup to date'* ]]
+  [[ "$output" == *$'gone/anfs\tnot cloned\t-\t-'* && "$output" == *$'a/anfs\tup to date'* ]]
 }
 
 @test "--json: the keys, with commits and git's error line" {
@@ -185,19 +189,19 @@ calls() { wc -l < "$T/$1.calls" | tr -d ' '; }
   commits a 1
   commits moved 1
   git -C "$T/work/moved" commit -q --allow-empty -m theirs
-  git -C "$T/work/moved" push -q "$T/remotes/moved.git" main
-  ANFS_TABLE= run --separate-stderr "$ANFS" src push a moved --json </dev/null
+  git -C "$T/work/moved" push -q "$T/remotes/moved/.anfs" main
+  ANFS_TABLE= run --separate-stderr "$ANFS" source push a/anfs moved/anfs --json </dev/null
   [ "$status" -eq 1 ]
-  [ "$output" = '[{"source":"a","status":"pushed 1","branch":"main","upstream":"origin/main","commits":"1","error":null},{"source":"moved","status":"rejected","branch":"main","upstream":"origin/main","commits":"1","error":"! [rejected] main -> main (fetch first)"}]' ]
+  [ "$output" = '[{"source":"a/anfs","status":"pushed 1","branch":"main","upstream":"origin/main","commits":"1","error":null},{"source":"moved/anfs","status":"rejected","branch":"main","upstream":"origin/main","commits":"1","error":"! [rejected] main -> main (fetch first)"}]' ]
 }
 
 @test "the argument completes with the sources; the options are declared" {
   source_of a; source_of b
-  run "$ANFS" __complete src push ""
-  [ "$output" = $'a\nb' ]
-  run "$ANFS" __complete src push -
+  run "$ANFS" __complete source push ""
+  [ "$output" = $'a/anfs\nb/anfs' ]
+  run "$ANFS" __complete source push -
   [[ "$output" == *--all* && "$output" == *--dry-run* && "$output" == *-n* ]]
-  run "$ANFS" __complete src ""
+  run "$ANFS" __complete source ""
   [[ "$output" == *$'push\tPush the current branch'* ]]
 }
 
@@ -205,14 +209,14 @@ calls() { wc -l < "$T/$1.calls" | tr -d ' '; }
   source_of a
   commits a 2
   pre_push_stub a once
-  run push a
+  run push a/anfs
   [ "$status" -eq 0 ]
-  [ "$output" = $'a\tpushed 3 (after version bump)\tmain\torigin/main' ] || { echo "$output"; false; }
+  [ "$output" = $'a/anfs\tpushed 3 (after version bump)\tmain\torigin/main' ] || { echo "$output"; false; }
   [ "$(calls a)" = 2 ]
   [ "$(at_remote a)" = "$(at_clone a)" ]
-  [[ "$(git -C "$SOURCES/a" log -1 --format=%s)" == "versions: a "* ]]
-  ANFS_TABLE= run --separate-stderr "$ANFS" src push a --json </dev/null
-  [ "$output" = '[{"source":"a","status":"up to date","branch":"main","upstream":"origin/main","commits":"0","error":null}]' ]
+  [[ "$(git -C "$SOURCES/a/anfs" log -1 --format=%s)" == "versions: a "* ]]
+  ANFS_TABLE= run --separate-stderr "$ANFS" source push a/anfs --json </dev/null
+  [ "$output" = '[{"source":"a/anfs","status":"up to date","branch":"main","upstream":"origin/main","commits":"0","error":null}]' ]
 }
 
 @test "bumped: push again twice is one retry, then rejected; without a new commit no retry at all" {
@@ -220,9 +224,9 @@ calls() { wc -l < "$T/$1.calls" | tr -d ' '; }
   commits a 1; commits b 1
   pre_push_stub a always
   pre_push_stub b still
-  ANFS_TABLE= run --separate-stderr "$ANFS" src push a b --json </dev/null
+  ANFS_TABLE= run --separate-stderr "$ANFS" source push a/anfs b/anfs --json </dev/null
   [ "$status" -eq 1 ]
-  [ "$output" = '[{"source":"a","status":"rejected (after version bump)","branch":"main","upstream":"origin/main","commits":"2","error":"error: bumped: push again"},{"source":"b","status":"rejected","branch":"main","upstream":"origin/main","commits":"1","error":"error: bumped: push again"}]' ] || { echo "$output"; false; }
+  [ "$output" = '[{"source":"a/anfs","status":"rejected (after version bump)","branch":"main","upstream":"origin/main","commits":"2","error":"error: bumped: push again"},{"source":"b/anfs","status":"rejected","branch":"main","upstream":"origin/main","commits":"1","error":"error: bumped: push again"}]' ] || { echo "$output"; false; }
   [ "$(calls a)" = 2 ]
   [ "$(calls b)" = 1 ]
   [ "$(at_remote a)" != "$(at_clone a)" ]

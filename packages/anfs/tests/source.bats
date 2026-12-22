@@ -1,0 +1,661 @@
+#!/usr/bin/env bats
+# `anfs source`: add, remove, set, update, show, list, and the source.* events, through the real
+# anfs in a temp HOME (every XDG directory in it). Organisations are on the machine's list
+# (organizations.yml, orgs.bash); their repositories are bare repos under $T/remotes named as
+# GitHub names them (acme/.anfs, acme/tools), reached through ANFS_GITHUB=file://$T/remotes, so
+# nothing touches the network. The events: the merged view is recorded in
+# $ANFS_STATE_HOME/sources.view and each difference found at the next `source list`, `source
+# update` or editing command is one host-scope event, a hand edit of a list too.
+# Run: bats packages/anfs/tests/source.bats
+
+unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd), nor a harness's
+
+bats_require_minimum_version 1.5.0
+
+load not
+load orgs
+
+setup() {
+  local packages="$BATS_TEST_DIRNAME/../.." tools="$BATS_TEST_TMPDIR/tools" t
+  ANFS="$packages/../distro/bin/anfs"
+  T="$BATS_TEST_TMPDIR"
+  export HOME="$T/home"
+  SOURCES="$HOME/.local/share/anfs/sources"
+  LIST="$HOME/.config/anfs/organizations.yml"
+  mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$tools" "$SOURCES"
+  export ANFS_LIB="$(cd "$(cd "$packages/../distro/lib/anfs" && pwd)" && pwd)"
+  for t in bash git yq; do ln -s "$(command -v "$t")" "$tools/$t"; done
+  export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
+  unset ANFS_JSON COLUMNS ANFS_EVENTS
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
+  export XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
+  export ANFS_CONFIG_HOME="$XDG_CONFIG_HOME/anfs" ANFS_DATA_HOME="$XDG_DATA_HOME/anfs"
+  export ANFS_CACHE_HOME="$XDG_CACHE_HOME/anfs" ANFS_STATE_HOME="$XDG_STATE_HOME/anfs" ANFS_SOURCES_HOME="$SOURCES"
+  export WSM_CONFIG_HOME="$XDG_CONFIG_HOME/wsm" WSM_DATA_HOME="$XDG_DATA_HOME/wsm" WSM_CACHE_HOME="$XDG_CACHE_HOME/wsm"
+  export WSM_STATE_HOME="$XDG_STATE_HOME/wsm" WSM_SPACES_HOME="$HOME/spaces" ANFSD_STATE_HOME="$XDG_STATE_HOME/anfsd"
+  mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+  export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+  export ORGS_REMOTES="$T/remotes" ANFS_ORGS_DEFAULT=
+  orgs_github
+}
+
+# acme: its .anfs declaring the source tools, and tools' repository; the organisation on the
+# machine's list (nothing cloned: `source update` does)
+acme() {
+  printf 'organization.yml\tsources:\\n  anfs: {origin: .anfs}\\n  tools: {}\npackages/p1/package.yml\tversion: 0.1.0\n' |
+    remote acme .anfs >/dev/null
+  printf 'packages/t1/package.yml\tversion: 0.1.0\nspaces/a/space.yml\tid: a\n' | remote acme tools >/dev/null
+  org acme
+}
+# acme, its .anfs and tools cloned
+acme_cloned() { acme; "$ANFS" source update acme/anfs </dev/null >/dev/null; }
+
+# The tool's own list as the tool ships it: anfs (anfs-io), resolve: auto, kernel (system)
+tool_list() {
+  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n' > "$T/default.yml"
+  export ANFS_ORGS_DEFAULT="$T/default.yml"
+}
+
+# Organisation <org> on the machine's list with its .anfs cloned (two packages, two spaces)
+cloned() {
+  printf 'packages/p1/package.yml\tversion: 0.1.0\npackages/p2/package.yml\tversion: 0.1.0\nspaces/a/space.yml\tid: a\nspaces/a/b/space.yml\tid: a/b\n' |
+    remote "$1" .anfs >/dev/null
+  org "$1"
+  git clone -q "$ANFS_GITHUB/$1/.anfs" "$SOURCES/$1/anfs"
+}
+
+# <n> commits pushed to <owner>/<repo>'s remote by someone else (the clone does not have them)
+upstream_commits() {
+  local i w="$T/remote-work/$1/$2"
+  for (( i = 0; i < $3; i++ )); do git -C "$w" commit -q --allow-empty -m "up$i"; done
+  git -C "$w" push -q "$T/remotes/$1/$2" HEAD:main
+}
+
+# anfs ... --json (the form --json asks for: not the tests' tsv)
+json() { ANFS_TABLE= "$ANFS" "$@" --json; }
+# One key of `source list --json`'s row for <id>
+lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
+# The machine's entry at <yq path>, as JSON on one line
+mine() { yq -o json -I0 "$1" "$LIST"; }
+# The events so far, one line each: type subject
+evs() { cat "$ANFS_STATE_HOME"/events/host/*.jsonl 2>/dev/null | yq -p json -r '.type + " " + .subject' | grep -v -e '^---$' -e '^ *$' || true; }
+# The <n>th event's data key <key>
+evdata() { cat "$ANFS_STATE_HOME"/events/host/*.jsonl | yq -p json -r "select(document_index == $(($1 - 1))) | .data.$2"; }
+
+# --- add --------------------------------------------------------------------------------------
+
+@test "add: a repository of the organisation's owner, a URL; cloned by the next update" {
+  acme
+  remote acme notes < /dev/null >/dev/null
+  local url
+  url=$(remote other far < /dev/null)
+  run "$ANFS" source add acme/notes </dev/null
+  [ "$status" -eq 0 ]
+  [ "$output" = "Added source acme/notes: anfs source update acme/notes clones it" ]
+  [ "$(mine '.organizations.acme')" = '{"sources":{"notes":{}}}' ]
+  run "$ANFS" source add acme/far "$url" </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(mine '.organizations.acme.sources.far')" = "{\"origin\":\"$url\"}" ]
+  # the commands' shape: each source an inline map
+  grep -qx '      notes: {}' "$LIST"
+  run "$ANFS" source update acme/notes acme/far </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$SOURCES/acme/notes" remote get-url origin)" = "$ANFS_GITHUB/acme/notes" ]
+  [ "$(git -C "$SOURCES/acme/far" remote get-url origin)" = "$url" ]
+}
+
+@test "add: a local directory is linked at sources/<org>/<label> by update, never pulled; a bare repo is refused" {
+  acme
+  mkdir -p "$T/dev/notes/packages/n1"
+  run "$ANFS" source add acme/notes "$T/dev/notes" </dev/null
+  [ "$status" -eq 0 ]
+  [ "$output" = "Added source acme/notes ($T/dev/notes): anfs source update acme/notes links it at ~/.local/share/anfs/sources/acme/notes" ]
+  run "$ANFS" source update acme/notes </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(readlink "$SOURCES/acme/notes")" = "$T/dev/notes" ]
+  run "$ANFS" source show acme/notes </dev/null
+  [[ "$output" == *$'\nStatus: local\n'* ]]
+  git init -q --bare "$T/bare.git"
+  run --separate-stderr "$ANFS" source add acme/b "$T/bare.git" </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"is a bare git repository"*"file://$T/bare.git"* ]]
+}
+
+@test "add: refused: the default source (1), no such organisation (69), not an id (64), one there already, a repository another serves" {
+  acme_cloned
+  run --separate-stderr "$ANFS" source add acme/anfs </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"acme/anfs is the organisation's default source"* ]]
+  run --separate-stderr "$ANFS" source add nope/x </dev/null
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *"no organisation 'nope' (anfs organization add nope)"* ]]
+  for id in bare acme/x/y 'acme/-x'; do
+    run --separate-stderr "$ANFS" source add "$id" </dev/null
+    [ "$status" -eq 64 ]
+    [[ "$stderr" == *"is not a source (<org>/<label>"* ]]
+  done
+  run --separate-stderr "$ANFS" source add acme/tools </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"source acme/tools is there already"* ]]
+  run --separate-stderr "$ANFS" source add acme/again tools </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"acme/tools is cloned from that repository already"* ]]
+  [ "$(mine '.organizations.acme')" = '{}' ]
+}
+
+# --- remove -----------------------------------------------------------------------------------
+
+@test "remove: a source only this machine has goes off the list; a declared one is clone: false, skipped by update; add clones it again" {
+  acme_cloned
+  mkdir -p "$T/dev/notes"
+  "$ANFS" source add acme/notes "$T/dev/notes" </dev/null >/dev/null
+  run "$ANFS" source remove --yes acme/notes </dev/null
+  [ "$status" -eq 0 ]
+  [ "$output" = "Removed source acme/notes (its checkout at ~/.local/share/anfs/sources/acme/notes is left as it is)" ]
+  [ "$(mine '.organizations.acme')" = '{}' ]
+  run "$ANFS" source remove -y acme/tools </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == "Source acme/tools: not cloned here (clone: false; acme's organization.yml declares it); its checkout at ~/.local/share/anfs/sources/acme/tools is left as it is" ]]
+  [ "$(mine '.organizations.acme.sources.tools')" = '{"clone":false}' ]
+  [ -d "$SOURCES/acme/tools/.git" ]
+  rm -rf "$SOURCES/acme/tools"
+  run "$ANFS" source update </dev/null
+  [ "$status" -eq 0 ]
+  [ ! -e "$SOURCES/acme/tools" ]
+  run "$ANFS" source update acme/tools </dev/null
+  [[ "$output" == *"Not cloning acme/tools: clone: false on this machine (anfs source add acme/tools clones it)"* ]]
+  [ ! -e "$SOURCES/acme/tools" ]
+  run "$ANFS" source remove -y acme/tools </dev/null
+  [ "$output" = "Source acme/tools is not cloned here already (clone: false)" ]
+  run "$ANFS" source add acme/tools </dev/null
+  [ "$status" -eq 0 ]
+  [ "$output" = "Source acme/tools: cloned here again (clone: false taken off): anfs source update acme/tools" ]
+  [ "$(mine '.organizations.acme')" = '{}' ]
+}
+
+@test "remove: the default source goes with its organisation; an unknown source is 69" {
+  acme
+  run --separate-stderr "$ANFS" source remove -y acme/anfs </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"acme/anfs is the organisation's default source: it goes with the organisation (anfs organization remove acme)"* ]]
+  run --separate-stderr "$ANFS" source remove -y acme/nope </dev/null
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *"no source 'acme/nope'"* ]]
+}
+
+# --- set --------------------------------------------------------------------------------------
+
+@test "set origin: the clone's origin follows; an empty value takes the key off, back to the declared one" {
+  acme
+  "$ANFS" source update </dev/null >/dev/null
+  remote acme tools2 < /dev/null >/dev/null
+  run "$ANFS" source set acme/tools origin tools2 </dev/null
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Source acme/tools: origin: tools2" ]
+  [ "${lines[1]}" = "Source acme/tools: the clone's origin is $ANFS_GITHUB/acme/tools2" ]
+  [ "$(git -C "$SOURCES/acme/tools" remote get-url origin)" = "$ANFS_GITHUB/acme/tools2" ]
+  [ "$(mine '.organizations.acme.sources.tools')" = '{"origin":"tools2"}' ]
+  run "$ANFS" source set acme/tools origin '' </dev/null
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Source acme/tools: origin taken off this machine's list" ]
+  [ "$(git -C "$SOURCES/acme/tools" remote get-url origin)" = "$ANFS_GITHUB/acme/tools" ]
+  [ "$(mine '.organizations.acme')" = '{}' ]
+  # the label itself is the default: nothing written
+  run "$ANFS" source set acme/tools origin tools </dev/null
+  [ "$output" = "Source acme/tools: this machine's list has no origin for it" ]
+  # a directory in place of a clone: said, not touched
+  mkdir -p "$T/dev/t"
+  rm -rf "$SOURCES/acme/tools"; ln -s "$T/dev/t" "$SOURCES/acme/tools"
+  run "$ANFS" source set acme/tools origin "$T/dev/t" </dev/null
+  [[ "$output" == *"is not a clone anfs made: move it away and anfs source update acme/tools"* ]]
+}
+
+@test "set ref, clone: written in the machine's list, taken off by an empty value (or clone true)" {
+  acme_cloned
+  run "$ANFS" source set acme/tools ref v1 </dev/null
+  [ "$status" -eq 0 ]
+  [ "$output" = "Source acme/tools: ref: v1" ]
+  run "$ANFS" source set acme/tools clone false </dev/null
+  [ "$output" = "Source acme/tools: clone: false" ]
+  [ "$(mine '.organizations.acme.sources.tools')" = '{"ref":"v1","clone":false}' ]
+  run json source list
+  [ "$(lkey acme/tools ref)" = v1 ]
+  [ "$(lkey acme/tools clone)" = false ]
+  run "$ANFS" source set acme/tools clone true </dev/null
+  [ "$output" = "Source acme/tools: clone taken off this machine's list" ]
+  run "$ANFS" source set acme/tools ref '' </dev/null
+  [ "$output" = "Source acme/tools: ref taken off this machine's list" ]
+  [ "$(mine '.organizations.acme')" = '{}' ]
+  # the default source has a ref too
+  run "$ANFS" source set acme/anfs ref main </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(mine '.organizations.acme.sources.anfs')" = '{"ref":"main"}' ]
+}
+
+@test "set: refused: a key (64), a value (64), the default source's clone (1), an unknown source (69)" {
+  acme_cloned
+  local -a c
+  for c in "nope x:a source's keys are origin, ref and clone, not 'nope'" "clone maybe:clone is true or false, not 'maybe'" \
+    "ref a..b:'a..b' is not a tag or a branch name" "origin a/../b?:is neither a git URL nor a directory"; do
+    run --separate-stderr "$ANFS" source set acme/tools ${c%%:*} </dev/null
+    [ "$status" -ne 0 ]
+    [[ "$stderr" == *"${c#*:}"* ]]
+  done
+  run --separate-stderr "$ANFS" source set acme/tools nope x </dev/null
+  [ "$status" -eq 64 ]
+  run --separate-stderr "$ANFS" source set acme/tools ref </dev/null
+  [ "$status" -eq 64 ]
+  run --separate-stderr "$ANFS" source set acme/anfs clone false </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"acme/anfs is the organisation's default source: it is always cloned"* ]]
+  run --separate-stderr "$ANFS" source set acme/zz ref v1 </dev/null
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *"no source 'acme/zz' (anfs source list; anfs source add acme/zz)"* ]]
+  [ "$(mine '.organizations.acme')" = '{}' ]
+}
+
+# --- update -----------------------------------------------------------------------------------
+
+@test "update: the .anfs cloned links its organization.yml; the sources it declares are cloned in the same run" {
+  acme
+  run "$ANFS" source update </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Linked: ~/.config/anfs/organizations/acme.yml -> acme's organization.yml"* ]]
+  [ "$(readlink "$HOME/.config/anfs/organizations/acme.yml")" = "$SOURCES/acme/anfs/organization.yml" ]
+  [ -d "$SOURCES/acme/anfs/.git" ]
+  [ -f "$SOURCES/acme/tools/packages/t1/package.yml" ]
+  run json source list
+  [ "$(lkey acme/tools layer)" = org ]
+  [ "$(lkey acme/anfs layer)" = machine ]
+  # a second run: nothing new, nothing linked again
+  run "$ANFS" source update </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" != *Linked:* && "$output" != *Cloning:* ]]
+}
+
+@test "update: an organisation whose .anfs calls itself another name is refused, its declaration not linked" {
+  printf 'organization.yml\tname: roteoh\\nsources:\\n  anfs: {origin: .anfs}\\n  tools: {}\n' | remote maxcole .anfs >/dev/null
+  remote maxcole tools < /dev/null >/dev/null
+  org maxcole
+  run --separate-stderr "$ANFS" source update </dev/null
+  [ "$status" -ne 0 ]
+  [[ "$stderr" == *"organisation maxcole calls itself 'roteoh' (name: in its organization.yml)"*"refused"* ]]
+  [ ! -e "$HOME/.config/anfs/organizations/maxcole.yml" ]
+  [ ! -e "$SOURCES/maxcole/tools" ]
+  # its GitHub owner when it declares no name: lgat on lgat-io is refused too
+  printf 'organization.yml\tsources:\\n  anfs: {origin: .anfs}\n' | remote lgat-io .anfs >/dev/null
+  org lgat origin=lgat-io
+  run --separate-stderr "$ANFS" source update lgat/anfs </dev/null
+  [ "$status" -ne 0 ]
+  [[ "$stderr" == *"organisation lgat calls itself 'lgat-io' (its GitHub owner"* ]]
+}
+
+@test "update: source.updated (host scope) for each source whose HEAD moved, from and to" {
+  acme
+  "$ANFS" source update </dev/null >/dev/null
+  local before n
+  before=$(git -C "$SOURCES/acme/tools" rev-parse HEAD)
+  [ "$(evs | grep -c 'source.updated')" = 2 ]
+  upstream_commits acme tools 1
+  n=$(( $(evs | wc -l) + 1 ))
+  run "$ANFS" source update </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(evs | tail -n +"$n")" = "io.anfs.source.updated acme/tools" ]
+  [ "$(evdata "$n" from)" = "$before" ]
+  [ "$(evdata "$n" to)" = "$(git -C "$SOURCES/acme/tools" rev-parse HEAD)" ]
+  [ "$(evdata "$n" to)" != "$before" ]
+}
+
+# --- list -------------------------------------------------------------------------------------
+
+@test "list: behind as of the last fetch; --fetch makes it current and pulls nothing" {
+  cloned a
+  upstream_commits a .anfs 2
+  git -C "$SOURCES/a/anfs" commit -q --allow-empty -m mine
+  local head
+  head=$(git -C "$SOURCES/a/anfs" rev-parse HEAD)
+  run "$ANFS" source list </dev/null
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "a/anfs"$'\t'"unpushed"$'\t'"main"$'\t'"1"$'\t'"0"$'\t'"-"$'\t'"explicit"$'\t'"-" ]
+  run "$ANFS" source list --fetch </dev/null
+  [ "$status" -eq 0 ]
+  [[ "${lines[0]}" == "a/anfs"$'\t'"unpushed"$'\t'"main"$'\t'"1"$'\t'"2"$'\t'*"s ago"$'\t'"explicit"$'\t'"-" ]]
+  [ "$(git -C "$SOURCES/a/anfs" rev-parse HEAD)" = "$head" ]
+  [ -z "$(git -C "$SOURCES/a/anfs" status --porcelain)" ]
+}
+
+@test "list --json: every key; layer, organization, origin, clone, ui a boolean, resolve, priority" {
+  tool_list
+  cloned a
+  mkdir -p "$SOURCES/a/anfs/skills"
+  upstream_commits a .anfs 1
+  src a/far origin=file:///nowhere/far ref=v1 clone=false
+  run json source list --fetch </dev/null
+  [ "$status" -eq 0 ]
+  run yq -p json -r '.[0] | to_entries | map(.key) | join(" ")' <<< "$output"
+  [ "$output" = "source status branch ahead behind fetched_ago resolve priority url layer organization origin clone ui provides upstream fetched path ref" ]
+  run json source list </dev/null
+  [ "$(yq -p json -r '[.[].source] | join(" ")' <<< "$output")" = "a/anfs a/far anfs/anfs anfs/kernel" ]
+  [ "$(lkey a/anfs status)" = clean ]
+  [ "$(yq -p json -r '.[] | select(.source == "a/anfs") | (.ahead | tag) + " " + (.behind | tag) + " " + (.clone | tag) + " " + (.ui | tag)' <<< "$output")" = "!!int !!int !!bool !!bool" ]
+  [ "$(lkey a/anfs behind)" = 1 ]
+  [ "$(lkey a/anfs upstream)" = origin/main ]
+  [ "$(lkey a/anfs url)" = "$ANFS_GITHUB/a/.anfs" ]
+  [ "$(lkey a/anfs origin)" = .anfs ]
+  [ "$(lkey a/anfs layer)" = machine ]
+  [ "$(lkey a/anfs organization)" = a ]
+  [ "$(lkey a/anfs resolve)" = explicit ]
+  [ "$(lkey a/anfs priority)" = null ]
+  [ "$(lkey a/anfs ui)" = false ]
+  [ "$(lkey a/anfs clone)" = true ]
+  [ "$(lkey a/anfs ref)" = null ]
+  [ "$(lkey a/anfs path)" = "$SOURCES/a/anfs" ]
+  [ "$(lkey a/anfs 'provides | join(",")')" = "packages,skills,spaces" ]
+  [[ "$(lkey a/anfs fetched)" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]]
+  [ "$(lkey a/far status)" = missing ]
+  [ "$(lkey a/far url)" = file:///nowhere/far ]
+  [ "$(lkey a/far clone)" = false ]
+  [ "$(lkey a/far ref)" = v1 ]
+  [ "$(lkey anfs/kernel layer)" = default ]
+  [ "$(lkey anfs/kernel origin)" = system ]
+  [ "$(lkey anfs/kernel url)" = "$ANFS_GITHUB/anfs-io/system" ]
+  [ "$(lkey anfs/kernel resolve)" = auto ]
+  # the organisation's settings are every source's of it
+  org a ui=true priority=2 resolve=auto
+  run json source list </dev/null
+  [ "$(lkey a/far ui)" = true ]
+  [ "$(lkey a/far priority)" = 2 ]
+  [ "$(lkey a/far resolve)" = auto ]
+}
+
+@test "list: a fresh clone's fetched is its clone (update's record); none known is null" {
+  cloned a
+  run json source list </dev/null
+  [ "$(lkey a/anfs fetched)" = null ]
+  mkdir -p "$ANFS_CACHE_HOME/updated/a"
+  echo $(( $(date +%s) - 7200 )) > "$ANFS_CACHE_HOME/updated/a/anfs"
+  run json source list </dev/null
+  [ "$(lkey a/anfs fetched_ago)" = "2h ago" ]
+}
+
+@test "list: on a terminal it fits 89 columns, uncut, with no URL; next: source show" {
+  tool_list
+  cloned admin
+  remote anfs-io system < /dev/null >/dev/null
+  git clone -q "$ANFS_GITHUB/anfs-io/system" "$SOURCES/anfs/kernel"
+  git -C "$SOURCES/anfs/kernel" checkout -q -b a-feature-branch
+  echo x > "$SOURCES/anfs/kernel/x"
+  org admin priority=10
+  ANFS_TABLE=aligned ANFS_TABLE_WIDTH=0 run --separate-stderr "$ANFS" source list </dev/null
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "SOURCE       STATUS              BRANCH            AHEAD  BEHIND  FETCHED  RESOLVE   PRIO" ]
+  local l
+  # explicit (the default resolve) and a priority widen the old 80 columns: 89 with anfs/kernel
+  for l in "${lines[@]}"; do [ "${#l}" -le 89 ]; done
+  [[ "$output" != *"…"* && "$output" != *"file://"* ]]
+  [[ "${lines[3]}" == "anfs/kernel "*"dirty, no upstream"*"a-feature-branch"*" -"* ]]
+  [ "$stderr" = "next: anfs source show <source>" ]
+  run --separate-stderr "$ANFS" source list </dev/null
+  [ -z "$stderr" ]
+}
+
+@test "list --fetch: a remote that is gone is a warning and exit 1; the list is still shown" {
+  cloned a
+  cloned b
+  upstream_commits b .anfs 1
+  rm -rf "$T/remotes/a/.anfs"
+  run --separate-stderr "$ANFS" source list --fetch </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"a/anfs: fetch failed: "* ]]
+  [ "${#lines[@]}" -eq 2 ]
+  [[ "${lines[1]}" == "b/anfs"$'\t'"clean"$'\t'"main"$'\t'"0"$'\t'"1"$'\t'* ]]
+}
+
+@test "list --fetch <pattern>: only the sources the pattern names are fetched" {
+  cloned a
+  cloned b
+  upstream_commits a .anfs 1
+  upstream_commits b .anfs 1
+  run "$ANFS" source list --fetch 'a/*' </dev/null
+  [ "${#lines[@]}" -eq 1 ]
+  [[ "${lines[0]}" == "a/anfs"$'\t'*$'\t'"1"$'\t'* ]]
+  run json source list </dev/null
+  [ "$(lkey b/anfs behind)" = 0 ]
+}
+
+# --- show -------------------------------------------------------------------------------------
+
+@test "show: the detail view, every section" {
+  cloned a
+  upstream_commits a .anfs 1
+  git -C "$SOURCES/a/anfs" fetch -q
+  git -C "$SOURCES/a/anfs" commit -q --allow-empty -m "my change"
+  echo x >> "$SOURCES/a/anfs/packages/p1/package.yml"
+  echo new > "$SOURCES/a/anfs/new"
+  run "$ANFS" source show a/anfs </dev/null
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Name: a/anfs" ]
+  [ "${lines[1]}" = "Status: dirty, unpushed (1 changed, 1 untracked)" ]
+  [ "${lines[2]}" = "Layer: machine (this machine's list (~/.config/anfs/organizations.yml))" ]
+  [ "${lines[3]}" = "Organization: a" ]
+  [ "${lines[4]}" = "Origin: .anfs" ]
+  [ "${lines[5]}" = "Clone: true" ]
+  [ "${lines[6]}" = "Resolve: explicit (only a full name (a/<name>) reaches its resources; none is installed by a bare one)" ]
+  [ "${lines[7]}" = "Priority: none (after every numbered organisation, the tool's own last)" ]
+  [ "${lines[8]}" = "Ui: false" ]
+  [ "${lines[9]}" = "URL: $ANFS_GITHUB/a/.anfs" ]
+  [ "${lines[10]}" = "Path: ~/.local/share/anfs/sources/a/anfs" ]
+  [ "${lines[11]}" = "Branch: main" ]
+  [ "${lines[12]}" = "Upstream: origin/main" ]
+  [ "${lines[13]}" = "Ahead: 1" ]
+  [ "${lines[14]}" = "Behind: 1" ]
+  [[ "${lines[15]}" =~ ^Fetched:\ [0-9-]{10}T[0-9:]{8}Z\ \([0-9]+s\ ago\)$ ]]
+  [[ "$output" == *$'\n\nLast commit:\n  SHA: '*$'\n  Subject: my change\n  Date: '* ]]
+  [[ "$output" == *$'\n\nProvides:\n  - packages\n  - spaces\n'* ]]
+  [[ "$output" == *$'\n\nResources:\n  Packages: 2\n  Spaces: 2' ]]
+  not grep -qE '^[A-Za-z][A-Za-z ]*: {2,}' <<< "$output"
+  # an organisation's name alone is its default source
+  run "$ANFS" source show a </dev/null
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Name: a/anfs" ]
+}
+
+@test "show --json: typed (numbers, booleans, objects), the list's keys among its own" {
+  cloned a
+  upstream_commits a .anfs 3
+  run "$ANFS" source show a/anfs --fetch --json </dev/null
+  [ "$status" -eq 0 ]
+  run yq -p json -o json -I0 '[.ahead, .behind, .changed, .untracked, .linked, .clone, .ui, .counts.packages, .counts.spaces, .counts.machines]' <<< "$output"
+  [ "$output" = '[0,3,0,0,false,true,false,2,2,null]' ]
+  run "$ANFS" source show a/anfs --json </dev/null
+  run yq -p json -r '(.commit | keys | join(" ")) + "|" + .commit.subject + "|" + .status + "|" + .branch + "|" + (.provides | join(",")) + "|" + .layer + "|" + .organization + "|" + .origin' <<< "$output"
+  [ "$output" = "sha subject date|init|clean|main|packages,spaces|machine|a|.anfs" ]
+  local lk sk
+  run json source list </dev/null
+  lk=$(yq -p json -r '.[0] | keys | .[]' <<< "$output" | sort)
+  run "$ANFS" source show a/anfs --json </dev/null
+  sk=$(yq -p json -r 'keys | .[]' <<< "$output" | sort)
+  [ -z "$(comm -23 <(echo "$lk") <(echo "$sk"))" ]
+}
+
+@test "show: every registered kind (GITSRC_DIRS) is declared and counted, reports/ and releases/ too" {
+  local kinds k m n=0
+  kinds=$(bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB/sources.sh"
+    anfs_gitsrc_env; echo "$GITSRC_DIRS"')
+  [[ "$kinds" == *reports* && "$kinds" == *releases* ]]
+  cloned a
+  for k in $kinds; do
+    mkdir -p "$SOURCES/a/anfs/$k/x"
+    for m in package.yml compose.yml machine.yml image.yml SKILL.md space.yml stack.yml report.md \
+      release.yml device.yml; do : > "$SOURCES/a/anfs/$k/x/$m"; done
+    n=$(( n + 1 ))
+  done
+  printf -- '- id: one\n' > "$SOURCES/a/anfs/isos/isos.yml"
+  run --separate-stderr "$ANFS" source show a/anfs </dev/null
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
+  [[ "$output" == *$'\n\nResources:\n  Packages: 3\n'*"  Reports: 1"*"  Releases: 1"* ]]
+  run --separate-stderr "$ANFS" source show a/anfs --json </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '.counts | keys | join(" ")' <<< "$output")" = "$kinds" ]
+  [ "$(yq -p json -r '[.counts | del(.packages, .spaces) | .[] | select(. == 1)] | length' <<< "$output")" = $(( n - 2 )) ]
+  [ "$(yq -p json -r '.counts.packages' <<< "$output")" = 3 ]
+  [ "$(yq -p json -r '.counts.spaces' <<< "$output")" = 3 ]
+}
+
+@test "show: a linked source (a checkout elsewhere) says where it links to; its URL is that path" {
+  tool_list
+  git init -q -b main "$T/checkout"
+  git -C "$T/checkout" commit -q --allow-empty -m first
+  mkdir -p "$SOURCES/anfs"; ln -s "$T/checkout" "$SOURCES/anfs/kernel"
+  run "$ANFS" source show anfs/kernel </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\nStatus: no upstream\nLayer: default (the tool\'s own list)\nOrganization: anfs\nOrigin: system\nClone: true\nResolve: auto\n'*$'\nURL: '"$T/checkout"$'\n'*"Links to: $T/checkout"$'\nBranch: main\nUpstream: none\nFetched: never\n'* ]]
+  run "$ANFS" source show anfs/kernel --json </dev/null
+  [ "$(yq -p json -r '.linked' <<< "$output")" = true ]
+  [ "$(yq -p json -r '.ahead' <<< "$output")" = null ]
+  # never pulled, by update
+  run "$ANFS" source update anfs/kernel </dev/null
+  [[ "$output" == *"Not pulling anfs/kernel: a link to $T/checkout (a local checkout)"* ]]
+}
+
+@test "show: a source not cloned yet is missing, with what its lists say; an unknown one is 69" {
+  org c origin=c-io
+  src c/tools origin=file:///nowhere/tools.git
+  run "$ANFS" source show c/tools </dev/null
+  [ "$status" -eq 0 ]
+  [ "$output" = $'Name: c/tools\nStatus: missing\nLayer: machine (this machine\'s list (~/.config/anfs/organizations.yml))\nOrganization: c\nOrigin: file:///nowhere/tools.git\nClone: true\nResolve: explicit (only a full name (c/<name>) reaches its resources; none is installed by a bare one)\nPriority: none (after every numbered organisation, the tool\'s own last)\nUi: false\nURL: file:///nowhere/tools.git\nPath: ~/.local/share/anfs/sources/c/tools' ]
+  run "$ANFS" source show c/anfs </dev/null
+  [[ "$output" == *$'\nURL: '"$ANFS_GITHUB/c-io/.anfs"$'\n'* ]]
+  run --separate-stderr "$ANFS" source show nope/x </dev/null
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *"no source 'nope/x' (anfs source list)"* ]]
+}
+
+@test "show, list: the layers merged; the machine's override of a declared source says so" {
+  tool_list
+  acme_cloned
+  org acme priority=2 ui=true
+  src anfs/kernel ref=v1
+  run "$ANFS" source show anfs/kernel </dev/null
+  [[ "$output" == *$'\nLayer: default (the tool\'s own list; this machine\'s list overrides it)\n'* ]]
+  [[ "$output" == *$'\nRef: v1 (not checked out yet: anfs source update anfs/kernel)\n'* ]]
+  run "$ANFS" source show acme/tools </dev/null
+  [[ "$output" == *$'\nLayer: org (acme\'s organization.yml (~/.config/anfs/organizations/acme.yml))\n'* ]]
+  [[ "$output" == *$'\nPriority: 2\nUi: true\n'* ]]
+  run "$ANFS" source list </dev/null
+  [ "$(cut -f1,7,8 <<< "$output")" = "$(printf 'acme/anfs\texplicit\t2\nacme/tools\texplicit\t2\nanfs/anfs\tauto\t-\nanfs/kernel\tauto\t-')" ]
+  run json source list </dev/null
+  [ "$(lkey anfs/kernel ref)" = v1 ]
+  [ "$(lkey anfs/kernel layer)" = default ]
+}
+
+@test "show: a source's id completes" {
+  cloned alpha
+  tool_list
+  run "$ANFS" __complete source show "" </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *alpha/anfs* && "$output" == *anfs/kernel* ]]
+}
+
+# --- events -----------------------------------------------------------------------------------
+
+@test "events: the first run records the view and publishes nothing; nothing changed, nothing told" {
+  mkdir -p "$T/dev/a"
+  org acme
+  src acme/a origin="$T/dev/a"
+  run "$ANFS" source list </dev/null
+  [ "$status" -eq 0 ]
+  [ -f "$ANFS_STATE_HOME/sources.view" ]
+  [ -z "$(evs)" ]
+  run "$ANFS" source list </dev/null
+  run "$ANFS" source update acme/a </dev/null
+  [ "$status" -eq 0 ]
+  [ -z "$(evs)" ]
+}
+
+@test "events: add and remove are source.added and source.removed, with their fields" {
+  mkdir -p "$T/dev/a" "$T/dev/b"
+  org acme
+  src acme/a origin="$T/dev/a"
+  "$ANFS" source list >/dev/null </dev/null
+  run "$ANFS" source add acme/b "$T/dev/b" </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(evs)" = "io.anfs.source.added acme/b" ]
+  [ "$(evdata 1 origin)" = "$T/dev/b" ]
+  [ "$(evdata 1 url)" = "$T/dev/b" ]
+  [ "$(evdata 1 ref)" = "" ]
+  [ "$(evdata 1 clone)" = true ]
+  [ "$(evdata 1 layer)" = machine ]
+  [ "$(evdata 1 rank)" = 3 ]
+  run "$ANFS" source remove --yes acme/b </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(evs | wc -l | tr -d ' ')" = 2 ]
+  [ "$(evs | tail -1)" = "io.anfs.source.removed acme/b" ]
+  [ "$(evdata 2 url)" = "$T/dev/b" ]
+  [ "$(evdata 2 rank)" = null ]
+}
+
+@test "events: the very first add, with no record yet, is still an event" {
+  mkdir -p "$T/dev/a"
+  org acme
+  run "$ANFS" source add acme/a "$T/dev/a" </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(evs)" = "io.anfs.source.added acme/a" ]
+}
+
+@test "events: set is source.changed, naming the keys with their new and old values" {
+  mkdir -p "$T/dev/a" "$T/dev/b"
+  org acme
+  src acme/a origin="$T/dev/a"
+  "$ANFS" source list >/dev/null </dev/null
+  run "$ANFS" source set acme/a origin "$T/dev/b" </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(evs)" = "io.anfs.source.changed acme/a" ]
+  [ "$(evdata 1 changed)" = origin,url ]
+  [ "$(evdata 1 origin)" = "$T/dev/b" ]
+  [ "$(evdata 1 origin_was)" = "$T/dev/a" ]
+  [ "$(evdata 1 url_was)" = "$T/dev/a" ]
+  run "$ANFS" source set acme/a ref v2 </dev/null
+  [ "$(evdata 2 changed)" = ref ]
+  [ "$(evdata 2 ref)" = v2 ]
+  [ "$(evdata 2 ref_was)" = "" ]
+  run "$ANFS" source set acme/a clone false </dev/null
+  [ "$(evdata 3 changed)" = clone ]
+  [ "$(evdata 3 clone)" = false ]
+  [ "$(evdata 3 clone_was)" = true ]
+  [ "$(evs | wc -l | tr -d ' ')" = 3 ]
+}
+
+@test "events: a hand edit is told at the next list: changed (ref, rank), added, removed; once" {
+  mkdir -p "$T/dev/a" "$T/dev/b" "$T/dev/c"
+  printf 'organizations:\n  acme:\n    sources:\n      a: {origin: %s/dev/a}\n      b: {origin: %s/dev/b}\n' "$T" "$T" > "$LIST"
+  "$ANFS" source list >/dev/null </dev/null
+  printf 'organizations:\n  acme:\n    sources:\n      b: {origin: %s/dev/b, ref: v9}\n      a: {origin: %s/dev/a}\n      c: {origin: %s/dev/c}\n' "$T" "$T" "$T" > "$LIST"
+  run "$ANFS" source list </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(evs | sort)" = "$(printf 'io.anfs.source.added acme/c\nio.anfs.source.changed acme/a\nio.anfs.source.changed acme/b')" ]
+  local n
+  n=$(evs | grep -n 'changed acme/b' | cut -d: -f1)
+  [ "$(evdata "$n" changed)" = "ref,rank" ]
+  [ "$(evdata "$n" rank)" = 2 ]
+  [ "$(evdata "$n" rank_was)" = 3 ]
+  [ "$(evdata "$n" ref)" = v9 ]
+  run "$ANFS" source list </dev/null
+  [ "$(evs | wc -l | tr -d ' ')" = 3 ]
+  printf 'organizations:\n  acme:\n    sources:\n      b: {origin: %s/dev/b, ref: v9}\n' "$T" > "$LIST"
+  run "$ANFS" source update acme/b </dev/null
+  [ "$(evs | grep -c 'source.removed')" = 2 ]
+}
+
+@test "events: ANFS_EVENTS=off publishes nothing" {
+  mkdir -p "$T/dev/a" "$T/dev/b"
+  org acme
+  src acme/a origin="$T/dev/a"
+  "$ANFS" source list >/dev/null </dev/null
+  ANFS_EVENTS=off run "$ANFS" source add acme/b "$T/dev/b" </dev/null
+  [ "$status" -eq 0 ]
+  [ -z "$(evs)" ]
+}

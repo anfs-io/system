@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # anfs_repo_* — one git clone at one path: name it, clone it, read its state, pull it, switch its
-# origin to ssh. `anfs src` (sources.sh) and `wsm repo` both use it; policy is theirs (sources pull
+# origin to ssh. `anfs source` (sources.sh) and `wsm repo` both use it; policy is theirs (sources pull
 # on a TTL and skip a dirty clone; space repositories are never pulled). sources.sh loads it.
 # Nothing here resets a branch: an update fast-forwards or rebases cleanly, or changes nothing.
 #
@@ -8,7 +8,7 @@
 # `set -euo pipefail`. Written for the bash floor (5.2, see bash.sh); not in the bootstrap set
 # (install.sh clones core with its own git clone before any library exists). It prints nothing of
 # its own: messages are the caller's, and only git speaks, on error. The one exception is the last
-# section, anfs_repo_push_cli: the `push` command `anfs src push` and `wsm repo push` share, which
+# section, anfs_repo_push_cli: the `push` command `anfs source push` and `wsm repo push` share, which
 # prints a list and so needs what every tool has loaded (cli.sh, table.sh, log.sh).
 
 # The directory git clone would make for <url>, into REPLY: its last part, without a trailing /
@@ -338,7 +338,7 @@ anfs_repo_id_write() {
   REPLY="$id"
 }
 
-# --- push, the command: `anfs src push` and `wsm repo push` ----------------------------------------
+# --- push, the command: `anfs source push` and `wsm repo push` ----------------------------------------
 
 # `<tool> ... push [name...] [--all] [-n]`. The caller fills ANFS_PUSH_IDS (every repo it has, in
 # its list's order, named as its list names it) and ANFS_PUSH_DIRS (each one's clone; empty when

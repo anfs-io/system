@@ -21,7 +21,7 @@
 #                                          table (a status screen): it takes no list flags
 #   anfs_sorted                            rows with a sort key as their first field: sorted by it
 #                                          (stable), the key dropped. A list by name whose first
-#                                          column is source/name keeps a name's rows together
+#                                          column is <org>/<name> keeps a name's rows together
 #   anfs_result <key> <value>...           with --json, one line {"result":{...}} (what an action
 #                                          did; units/cli/09; in a list or a detail view, declared
 #                                          --detail text, the object alone); else nothing. Typed by the key's
@@ -58,7 +58,7 @@
 #   filtered: the patterns (CLI_PATTERNS) against the first column, any of them; then each
 #     --<key> filter (CLI_FILTER), all of them. Globs, case-insensitive, against a field's value or
 #     its cell (- for empty, ~ for HOME), a list key's items each; a glob with no / against a
-#     source/name value's name too (deb* is anfs/debian-13). A comma list is any of its globs, a
+#     <org>/<name> value's name too (deb* is anfs/debian-13). A comma list is any of its globs, a
 #     leading ^ none of them
 #   sorted by --sort (CLI_SORT: k1,-k2; sort -V, -f, stable), else left in the command's order
 #   cut to --columns (CLI_COLUMNS), in that order: a key with no header is headed KEY then
@@ -397,7 +397,7 @@ _anfs_list_prep() {
 }
 
 # Whether one field matches any of <globs> (0x1f-separated): its value or its cell, each item of
-# a list; for a glob with no /, a source/name value's name too (anfs/debian-13 for deb*)
+# a list; for a glob with no /, a <org>/<name> value's name too (anfs/debian-13 for deb*)
 _anfs_list_field() {
   local value="$1" list="$2" g it
   local -a globs=() items=()
@@ -409,7 +409,7 @@ _anfs_list_field() {
     for g in ${globs[@]+"${globs[@]}"}; do
       # shellcheck disable=SC2053 # the globs are globs
       [[ "$it" == $g || "$REPLY" == $g ]] && return 0
-      # shellcheck disable=SC2053 # source/name: a glob with no / is the name's too
+      # shellcheck disable=SC2053 # <org>/<name>: a glob with no / is the name's too
       [[ "$g" != */* && "$it" == [!/~]*/* && "${it#*/}" == $g ]] && return 0
     done
   done

@@ -1,10 +1,10 @@
 #!/usr/bin/env bats
 # lib/anfs/work.sh and paths.sh's library directories: ANFS_WORK=<job> runs the job's copy of an
 # installed tool, with the job's libraries, against the live install. The install here is a temp
-# HOME laid out as a developer's (anfs setup --dev): ~/.local/bin/anfs a link to the source core's
-# distro/bin/anfs, whose distro/lib/anfs is the code under test (found beside the anfs on PATH);
+# HOME laid out as a developer's (anfs setup --dev): ~/.local/bin/anfs a link to anfs/kernel's
+# distro/bin/anfs (sources/anfs/kernel), whose distro/lib/anfs is the code under test (found beside the anfs on PATH);
 # tools linked into the sources, lib/pcm one link, lib/ppm.d a link per contributing package) and
-# a job ~/work/j with a copy of core only.
+# a job ~/work/j with a copy of anfs/kernel only (its worktree kernel/).
 # Run: bats packages/anfs/tests/work.bats
 
 unset ANFS_WORK ANFS_WORK_SAID ANFS_WORK_HOME
@@ -21,42 +21,43 @@ setup() {
   SRC="$HOME/.local/share/anfs/sources"
   JOB="$HOME/work/j"
 
-  # core: lib/anfs (the code under test), two tools, lib/pcm, lib/ppm; ppm's extensions from
-  # anfs-dev/dev and stack/ruby
-  mkdir -p "$SRC/core/packages/anfs/home/.local/lib" "$SRC/core/packages/pcm/home/.local/lib/pcm" \
-    "$SRC/core/distro/lib/ppm" "$SRC/anfs-dev/packages/dev/home/.local/lib/ppm.d/dev" \
-    "$SRC/stack/packages/ruby/home/.local/lib/ppm.d/ruby"
-  ln -s "$LIB" "$SRC/core/distro/lib/anfs"
-  mkdir -p "$SRC/core/distro/bin"
-  printf '#!/bin/sh\n' > "$SRC/core/distro/bin/anfs"
-  chmod +x "$SRC/core/distro/bin/anfs"
-  tool "$SRC/core/packages/pcm/home/.local/bin/pcm"
-  tool "$SRC/core/packages/psm/home/.local/bin/psm"
-  tool "$SRC/stack/packages/ventoy/home/.local/bin/ventoy"
-  echo installed > "$SRC/core/packages/pcm/home/.local/lib/pcm/x.sh"
-  echo installed > "$SRC/core/distro/lib/ppm/core.sh"
-  echo installed > "$SRC/core/distro/lib/ppm/sources.sh"
-  echo installed > "$SRC/anfs-dev/packages/dev/home/.local/lib/ppm.d/dev/container.sh"
-  echo installed > "$SRC/stack/packages/ruby/home/.local/lib/ppm.d/ruby/ruby.sh"
+  # anfs/kernel: lib/anfs (the code under test), two tools, lib/pcm, lib/ppm; ppm's extensions
+  # from anfs-dev/dev and anfs/ruby (anfs/extensions)
+  mkdir -p "$SRC/anfs/kernel/packages/anfs/home/.local/lib" "$SRC/anfs/kernel/packages/pcm/home/.local/lib/pcm" \
+    "$SRC/anfs/kernel/distro/lib/ppm" "$SRC/anfs-dev/anfs/packages/dev/home/.local/lib/ppm.d/dev" \
+    "$SRC/anfs/extensions/packages/ruby/home/.local/lib/ppm.d/ruby"
+  ln -s "$LIB" "$SRC/anfs/kernel/distro/lib/anfs"
+  mkdir -p "$SRC/anfs/kernel/distro/bin"
+  printf '#!/bin/sh\n' > "$SRC/anfs/kernel/distro/bin/anfs"
+  chmod +x "$SRC/anfs/kernel/distro/bin/anfs"
+  tool "$SRC/anfs/kernel/packages/pcm/home/.local/bin/pcm"
+  tool "$SRC/anfs/kernel/packages/psm/home/.local/bin/psm"
+  tool "$SRC/anfs/extensions/packages/ventoy/home/.local/bin/ventoy"
+  echo installed > "$SRC/anfs/kernel/packages/pcm/home/.local/lib/pcm/x.sh"
+  echo installed > "$SRC/anfs/kernel/distro/lib/ppm/core.sh"
+  echo installed > "$SRC/anfs/kernel/distro/lib/ppm/sources.sh"
+  echo installed > "$SRC/anfs-dev/anfs/packages/dev/home/.local/lib/ppm.d/dev/container.sh"
+  echo installed > "$SRC/anfs/extensions/packages/ruby/home/.local/lib/ppm.d/ruby/ruby.sh"
 
   # linked as ppm links them: relative, from ~/.local/bin and ~/.local/lib
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/ppm.d"
-  for t in core/pcm/pcm core/psm/psm stack/ventoy/ventoy; do
-    ln -s "../../.local/share/anfs/sources/${t%%/*}/packages/$(cut -d/ -f2 <<< "$t")/home/.local/bin/${t##*/}" "$HOME/.local/bin/${t##*/}"
+  for t in kernel/pcm/pcm kernel/psm/psm extensions/ventoy/ventoy; do
+    ln -s "../../.local/share/anfs/sources/anfs/${t%%/*}/packages/$(cut -d/ -f2 <<< "$t")/home/.local/bin/${t##*/}" "$HOME/.local/bin/${t##*/}"
   done
-  ln -s ../../.local/share/anfs/sources/core/distro/bin/anfs "$HOME/.local/bin/anfs"
+  ln -s ../../.local/share/anfs/sources/anfs/kernel/distro/bin/anfs "$HOME/.local/bin/anfs"
   export PATH="$HOME/.local/bin:$PATH"
-  ln -s ../../.local/share/anfs/sources/core/packages/pcm/home/.local/lib/pcm "$HOME/.local/lib/pcm"
-  ln -s ../../share/anfs/sources/anfs-dev/packages/dev/home/.local/lib/ppm.d/dev "$HOME/.local/lib/ppm.d/dev"
-  ln -s ../../share/anfs/sources/stack/packages/ruby/home/.local/lib/ppm.d/ruby "$HOME/.local/lib/ppm.d/ruby"
+  ln -s ../../.local/share/anfs/sources/anfs/kernel/packages/pcm/home/.local/lib/pcm "$HOME/.local/lib/pcm"
+  ln -s ../../share/anfs/sources/anfs-dev/anfs/packages/dev/home/.local/lib/ppm.d/dev "$HOME/.local/lib/ppm.d/dev"
+  ln -s ../../share/anfs/sources/anfs/extensions/packages/ruby/home/.local/lib/ppm.d/ruby "$HOME/.local/lib/ppm.d/ruby"
 
-  # the job: a copy of core (lib/anfs a real copy of the code under test), no stack, no anfs-dev
+  # the job: a worktree of anfs/kernel (lib/anfs a real copy of the code under test), none of
+  # anfs/extensions or anfs-dev/anfs
   mkdir -p "$JOB"
   echo 'branch: j' > "$JOB/.job.yml"
-  cp -R "$SRC/core" "$JOB/core"
-  rm "$JOB/core/distro/lib/anfs"
-  cp -R "$LIB" "$JOB/core/distro/lib/anfs"
-  echo job > "$JOB/core/packages/pcm/home/.local/lib/pcm/x.sh"
+  cp -R "$SRC/anfs/kernel" "$JOB/kernel"
+  rm "$JOB/kernel/distro/lib/anfs"
+  cp -R "$LIB" "$JOB/kernel/distro/lib/anfs"
+  echo job > "$JOB/kernel/packages/pcm/home/.local/lib/pcm/x.sh"
 }
 
 # tool <path>: a fake tool with the preamble; prints its own path, its arguments and lib/anfs,
@@ -90,7 +91,7 @@ said() { grep -c '^anfs: running job j$' <<< "$output" || true; }
 @test "ANFS_WORK unset: the installed copy runs, nothing said" {
   run "$HOME/.local/bin/pcm" a
   [ "$status" -eq 0 ]
-  [ "$output" = "ran $HOME/.local/bin/pcm <a> lib=$SRC/core/distro/lib/anfs" ]
+  [ "$output" = "ran $HOME/.local/bin/pcm <a> lib=$SRC/anfs/kernel/distro/lib/anfs" ]
 }
 
 @test "ANFS_WORK=j: the job's copy runs with its arguments intact and the job's lib/anfs; said once" {
@@ -98,7 +99,7 @@ said() { grep -c '^anfs: running job j$' <<< "$output" || true; }
   [ "$status" -eq 0 ]
   [ "$(said)" -eq 1 ]
   [ "${lines[0]}" = "anfs: running job j" ]
-  [ "${lines[1]}" = "ran $JOB/core/packages/pcm/home/.local/bin/pcm <two words> <> <-x> lib=$JOB/core/distro/lib/anfs" ]
+  [ "${lines[1]}" = "ran $JOB/kernel/packages/pcm/home/.local/bin/pcm <two words> <> <-x> lib=$JOB/kernel/distro/lib/anfs" ]
   [ "${#lines[@]}" -eq 2 ]
 }
 
@@ -106,26 +107,26 @@ said() { grep -c '^anfs: running job j$' <<< "$output" || true; }
   ANFS_WORK=j run "$HOME/.local/bin/ventoy"
   [ "$status" -eq 0 ]
   [ "$(said)" -eq 1 ]
-  [ "${lines[1]}" = "ran $HOME/.local/bin/ventoy lib=$JOB/core/distro/lib/anfs" ]
+  [ "${lines[1]}" = "ran $HOME/.local/bin/ventoy lib=$JOB/kernel/distro/lib/anfs" ]
 }
 
-@test "the job without core: lib/anfs is the installed one" {
-  rm -rf "$JOB/core"
-  mkdir -p "$JOB/stack"
-  cp -R "$SRC/stack/packages" "$JOB/stack/packages"
+@test "the job without kernel: lib/anfs is the installed one" {
+  rm -rf "$JOB/kernel"
+  mkdir -p "$JOB/extensions"
+  cp -R "$SRC/anfs/extensions/packages" "$JOB/extensions/packages"
   ANFS_WORK=j run "$HOME/.local/bin/ventoy"
   [ "$status" -eq 0 ]
-  [ "${lines[1]}" = "ran $JOB/stack/packages/ventoy/home/.local/bin/ventoy lib=$SRC/core/distro/lib/anfs" ]
+  [ "${lines[1]}" = "ran $JOB/extensions/packages/ventoy/home/.local/bin/ventoy lib=$SRC/anfs/kernel/distro/lib/anfs" ]
 }
 
 @test "the job's copy run by path does not hand over (no loop), and says nothing" {
-  ANFS_WORK=j run "$JOB/core/packages/pcm/home/.local/bin/pcm" a
+  ANFS_WORK=j run "$JOB/kernel/packages/pcm/home/.local/bin/pcm" a
   [ "$status" -eq 0 ]
   [ "$(said)" -eq 0 ]
-  [ "$output" = "ran $JOB/core/packages/pcm/home/.local/bin/pcm <a> lib=$JOB/core/distro/lib/anfs" ]
+  [ "$output" = "ran $JOB/kernel/packages/pcm/home/.local/bin/pcm <a> lib=$JOB/kernel/distro/lib/anfs" ]
   # a checkout run by path does not either
-  ANFS_WORK=j run "$SRC/core/packages/pcm/home/.local/bin/pcm"
-  [[ "$output" == "ran $SRC/core/packages/pcm/home/.local/bin/pcm "* ]]
+  ANFS_WORK=j run "$SRC/anfs/kernel/packages/pcm/home/.local/bin/pcm"
+  [[ "$output" == "ran $SRC/anfs/kernel/packages/pcm/home/.local/bin/pcm "* ]]
 }
 
 @test "a job that does not exist, or a name that is a path: 64, and nothing runs" {
@@ -142,15 +143,15 @@ said() { grep -c '^anfs: running job j$' <<< "$output" || true; }
   local tilde='~'
   ANFS_WORK=j ANFS_WORK_HOME="$tilde/jobs" run "$HOME/.local/bin/pcm"
   [ "$status" -eq 0 ]
-  [[ "${lines[1]}" == "ran $HOME/jobs/j/core/packages/pcm/home/.local/bin/pcm "* ]]
+  [[ "${lines[1]}" == "ran $HOME/jobs/j/kernel/packages/pcm/home/.local/bin/pcm "* ]]
 }
 
 @test "nested: the job's tool runs another installed one, which hands over too, unsaid" {
   ANFS_WORK=j NEXT=psm run "$HOME/.local/bin/pcm"
   [ "$status" -eq 0 ]
   [ "$(said)" -eq 1 ]
-  [[ "${lines[1]}" == "ran $JOB/core/packages/pcm/"* ]]
-  [[ "${lines[2]}" == "ran $JOB/core/packages/psm/"* ]]
+  [[ "${lines[1]}" == "ran $JOB/kernel/packages/pcm/"* ]]
+  [[ "${lines[2]}" == "ran $JOB/kernel/packages/psm/"* ]]
   [ "${#lines[@]}" -eq 3 ]
   # a new run from the shell says it again; one for another job too
   ANFS_WORK=j ANFS_WORK_SAID=j run "$HOME/.local/bin/pcm"
@@ -164,33 +165,33 @@ said() { grep -c '^anfs: running job j$' <<< "$output" || true; }
   ln -s "$HOME" "$BATS_TEST_TMPDIR/alias/home"
   HOME="$BATS_TEST_TMPDIR/alias/home" ANFS_WORK=j run "$HOME/.local/bin/pcm"
   [ "$status" -eq 0 ]
-  [[ "${lines[1]}" == "ran $BATS_TEST_TMPDIR/alias/home/work/j/core/packages/pcm/"* ]]
+  [[ "${lines[1]}" == "ran $BATS_TEST_TMPDIR/alias/home/work/j/kernel/packages/pcm/"* ]]
 }
 
 # paths.sh under ANFS_WORK, sourced as a tool does (by its installed path)
 in_paths() {
-  run "$NEW" -c 'set -euo pipefail; source "$2/paths.sh"; eval "$1"' _ "$1" "$SRC/core/distro/lib/anfs"
+  run "$NEW" -c 'set -euo pipefail; source "$2/paths.sh"; eval "$1"' _ "$1" "$SRC/anfs/kernel/distro/lib/anfs"
 }
 
 @test "paths.sh: ANFS_LIB_DIR and anfs_lib_dir are the job's under ANFS_WORK, the installed ones without" {
   in_paths 'echo "$ANFS_LIB_DIR"; anfs_lib_dir pcm; anfs_lib_dir tsm'
-  [ "${lines[0]}" = "$SRC/core/distro/lib/anfs" ]
+  [ "${lines[0]}" = "$SRC/anfs/kernel/distro/lib/anfs" ]
   [ "${lines[1]}" = "$HOME/.local/lib/pcm" ]
   [ "${lines[2]}" = "$HOME/.local/lib/tsm" ]
   ANFS_WORK=j in_paths 'echo "$ANFS_LIB_DIR"; anfs_lib_dir pcm; anfs_lib_dir tsm; echo "$ANFS_LIB_ROOT"'
-  [ "${lines[0]}" = "$JOB/core/distro/lib/anfs" ]
-  [ "${lines[1]}" = "$JOB/core/packages/pcm/home/.local/lib/pcm" ]
+  [ "${lines[0]}" = "$JOB/kernel/distro/lib/anfs" ]
+  [ "${lines[1]}" = "$JOB/kernel/packages/pcm/home/.local/lib/pcm" ]
   [ "${lines[2]}" = "$HOME/.local/lib/tsm" ]
   [ "${lines[3]}" = "$HOME/.local/lib" ]
-  # a job without core: the installed ones
-  mv "$JOB/core" "$JOB/other"
+  # a job without kernel: the installed ones
+  mv "$JOB/kernel" "$JOB/other"
   ANFS_WORK=j in_paths 'echo "$ANFS_LIB_DIR"; anfs_lib_dir pcm'
-  [ "${lines[0]}" = "$SRC/core/distro/lib/anfs" ]
+  [ "${lines[0]}" = "$SRC/anfs/kernel/distro/lib/anfs" ]
   [ "${lines[1]}" = "$HOME/.local/lib/pcm" ]
 }
 
 @test "paths.sh: the job's paths.sh is the one that ran (its own variables)" {
-  echo 'ANFS_FROM_JOB=yes' >> "$JOB/core/distro/lib/anfs/paths.sh"
+  echo 'ANFS_FROM_JOB=yes' >> "$JOB/kernel/distro/lib/anfs/paths.sh"
   ANFS_WORK=j in_paths 'echo "${ANFS_FROM_JOB:-no}"'
   [ "$output" = yes ]
   in_paths 'echo "${ANFS_FROM_JOB:-no}"'
@@ -201,8 +202,8 @@ in_paths() {
   in_paths 'anfs_lib_ext ppm'
   [ "$output" = "$HOME/.local/lib/ppm.d/dev
 $HOME/.local/lib/ppm.d/ruby" ]
-  # the job has core and anfs-dev, not stack
-  cp -R "$SRC/anfs-dev" "$JOB/anfs-dev"
+  # the job has kernel and anfs-dev (anfs-dev/anfs), not extensions
+  cp -R "$SRC/anfs-dev/anfs" "$JOB/anfs-dev"
   ANFS_WORK=j in_paths 'anfs_lib_ext ppm'
   [ "$output" = "$JOB/anfs-dev/packages/dev/home/.local/lib/ppm.d/dev
 $HOME/.local/lib/ppm.d/ruby" ]
@@ -221,7 +222,7 @@ $HOME/.local/lib/ppm.d/ruby" ]
   ANFS_BASH_CANDIDATES=/nonexistent PATH="$HOME/.local/bin:${NEW%/*}:/usr/bin:/bin" ANFS_WORK=j run /bin/bash "$HOME/.local/bin/pcm" a
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "anfs: running job j" ]
-  [[ "${lines[1]}" == "ran $JOB/core/packages/pcm/home/.local/bin/pcm <a> "* ]]
+  [[ "${lines[1]}" == "ran $JOB/kernel/packages/pcm/home/.local/bin/pcm <a> "* ]]
   ANFS_BASH_CANDIDATES=/nonexistent ANFS_WORK=nosuch run /bin/bash "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
 }
@@ -251,7 +252,7 @@ has_preamble() {
   tool "$BATS_TEST_TMPDIR/t"
   echo 'echo "$ANFS_LIB_DIR ${ANFS_FROM_COPY:-no}"' >> "$BATS_TEST_TMPDIR/t"
   run "$BATS_TEST_TMPDIR/t"
-  [ "${lines[1]}" = "$SRC/core/distro/lib/anfs no" ]
+  [ "${lines[1]}" = "$SRC/anfs/kernel/distro/lib/anfs no" ]
   # Homebrew's layout: <prefix>/bin/anfs a link into the Cellar, <prefix>/lib/anfs beside it
   mkdir -p "$BATS_TEST_TMPDIR/brew/bin" "$BATS_TEST_TMPDIR/brew/Cellar/anfs/1/bin" "$BATS_TEST_TMPDIR/brew/lib"
   printf '#!/bin/sh\n' > "$BATS_TEST_TMPDIR/brew/Cellar/anfs/1/bin/anfs"

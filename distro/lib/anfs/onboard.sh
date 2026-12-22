@@ -28,10 +28,9 @@
 # Sourced by the anfs command, which provides tool() (the other tools, from ~/.local/bin),
 # _login_shell() and the gitsrc_* functions already set up for anfs's lists.
 
-# The alias a repo onboard starts gets is its name: --repo-name, by default this machine's user
-# name (_ob_repo_name). There is no `user` alias (anfs-xyil), so a second source in the machine's
-# list stays unique. One you already have takes its name (gitsrc_add_own: its own sources.yml's
-# alias for it, else its repo's name); which source is yours is gitsrc_own_repo's answer.
+# The organisation a repo onboard starts is named --repo-name, by default this machine's user name
+# (_ob_repo_name). One you already have is its owner's organisation (gitsrc_add_own); which
+# organisation is yours is gitsrc_own_repo's answer.
 _OB_SEP="|"
 
 # The steps of this run, in order: name, the package it is from (empty: anfs's own), summary, and
@@ -82,29 +81,53 @@ _ob_all_ymls() {
   gitsrc_collect
   for name in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
     gitsrc_auto "$name" || continue
-    for file in "$ANFS_SOURCES_HOME/$name"/packages/*/package.yml; do
+    gitsrc_dir_reply "$name"
+    for file in "$REPLY"/packages/*/package.yml; do
       [[ -f "$file" ]] && printf '%s\n' "$file"
     done
   done
   return 0
 }
 
-# The package.yml of every installed package (ppm's trackers are installed/<repo>/<pkg>.yml)
+# The package.yml of package <org>/<pkg>, into REPLY: in whichever of the organisation's sources
+# holds it; empty when none does, or two do (refused, as every lookup refuses it)
+_ob_org_yml() {
+  local i f
+  REPLY=""
+  [[ "$1" == */* && "${1#*/}" != */* ]] || return 1
+  gitsrc_collect
+  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+    [[ "${GITSRC_ORGS[$i]:-${GITSRC_NAMES[$i]%%/*}}" == "${1%%/*}" ]] || continue
+    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+    [[ -f "$REPLY/packages/${1#*/}/package.yml" ]] || continue
+    [[ -z "${f:-}" ]] || { REPLY=""; return 1; }
+    f="$REPLY/packages/${1#*/}/package.yml"
+  done
+  REPLY="${f:-}"
+  [[ -n "$REPLY" ]]
+}
+
+# The package.yml of every installed package (ppm's trackers are installed/<org>/<pkg>.yml)
 _ob_installed_ymls() {
-  local tracker file
+  local tracker q
   for tracker in "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}"/installed/*/*.yml; do
     [[ -f "$tracker" ]] || continue
-    file="$ANFS_SOURCES_HOME/$(basename "$(dirname "$tracker")")/packages/$(basename "$tracker" .yml)/package.yml"
-    [[ -f "$file" ]] && printf '%s\n' "$file"
+    q="${tracker%.yml}" q="${q%/*}" q="${q##*/}/${tracker##*/}" q="${q%.yml}"
+    ! _ob_org_yml "$q" || printf '%s\n' "$REPLY"
   done
   return 0
 }
 
-# repo/pkg of a package.yml path
+# <org>/<pkg> of a package.yml path (sources/<org>/<source dir>/packages/<pkg>/package.yml)
 _ob_qualified() {
-  local rel="${1#"$ANFS_SOURCES_HOME"/}"
+  local rel="${1#"$ANFS_SOURCES_HOME"/}" pkg
   rel="${rel%/package.yml}"
-  printf '%s\n' "${rel/\/packages\//\/}"
+  if [[ "$rel" != "$1" && "$rel" == */*/packages/* ]]; then
+    pkg="${rel##*/}"
+    printf '%s\n' "${rel%%/*}/$pkg"
+  else
+    printf '%s\n' "${rel/\/packages\//\/}"
+  fi
 }
 
 _ob_pkg_installed() {
@@ -463,20 +486,19 @@ _ob_offers() {
 _ob_deps() { yq -r '.depends[]? // ""' "$1/package.yml" 2>/dev/null; }
 
 # The packages these specs name and everything they depend on, dependencies first (anfs_resolve,
-# as ppm orders an install), one "repo/pkg<TAB>package.yml" per line. Nothing when a name cannot
+# as ppm orders an install), one "<org>/<pkg><TAB>package.yml" per line. Nothing when a name cannot
 # be resolved (an unknown one, a cycle): the caller keeps its own order then.
 _ob_resolve() {
   [[ $# -gt 0 ]] || return 0
   (
     local i q file
     # packages layer, as ppm resolves them (resolve.sh)
-    ANFS_RESOLVE_LAYERS=true
+    ANFS_RESOLVE_LAYERS=true ANFS_RESOLVE_MARKER="" ANFS_NAME_NEST=false
     anfs_sources packages
     anfs_resolve packages _ob_deps "$@" >/dev/null 2>&1
     for i in "${!ANFS_ORDER[@]}"; do
       q="${ANFS_ORDER[$i]}"
-      file="$ANFS_SOURCES_HOME/${q%%/*}/packages/${q#*/}/package.yml"
-      [[ -f "$file" ]] || file="${ANFS_ORDER_DIRS[$i]}/package.yml"
+      file="${ANFS_ORDER_DIRS[$i]}/package.yml"
       printf '%s\t%s\n' "$q" "$file"
     done
   ) 2>/dev/null || true
@@ -521,21 +543,20 @@ _ob_step_files() {
   done
 }
 
-# The package.yml of a package spec (repo/pkg, or a bare name: the first source that has it)
+# The package.yml of a package spec (<org>/<pkg>, or a bare name: the first organisation, of those
+# a bare name reaches, that has it)
 _ob_pkg_yml() {
   local name
   if [[ "$1" == */* ]]; then
-    [[ ! -f "$ANFS_SOURCES_HOME/${1%%/*}/packages/${1#*/}/package.yml" ]] ||
-      printf '%s\n' "$ANFS_SOURCES_HOME/${1%%/*}/packages/${1#*/}/package.yml"
+    ! _ob_org_yml "$1" || printf '%s\n' "$REPLY"
     return 0
   fi
   gitsrc_collect
   for name in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
     gitsrc_auto "$name" || continue
-    if [[ -f "$ANFS_SOURCES_HOME/$name/packages/$1/package.yml" ]]; then
-      printf '%s\n' "$ANFS_SOURCES_HOME/$name/packages/$1/package.yml"
-      return 0
-    fi
+    _ob_org_yml "${GITSRC_ORGS[$(gitsrc_index "$name")]:-${name%%/*}}/$1" || continue
+    printf '%s\n' "$REPLY"
+    return 0
   done
 }
 
@@ -609,30 +630,49 @@ _ob_discover() {
 # no source has a profile, there is no question; `none` (-y's default) keeps today's walk, the
 # steps of what is installed.
 
-# "source/onboard-x<TAB>description" for every profile of the sources a bare name reaches (resolve: auto), the higher-priority
-# source first; none last
-_ob_profiles() {
-  local name dir desc
+# The stack id (<org>/<name>) of a stack.yml in the sources (sources/<org>/<source dir>/stacks/
+# <name>/stack.yml), into REPLY
+_ob_stack_id() {
+  local rel="${1#"$ANFS_SOURCES_HOME"/}" name="${1%/stack.yml}"
+  REPLY="${rel%%/*}/${name##*/}"
+}
+
+# Every profile's stack.yml of the sources a bare name reaches (resolve: auto), the
+# higher-priority organisation first, a name once (the first organisation's)
+_ob_profile_ymls() {
+  local i dir
   local -A seen=()
   gitsrc_collect
-  for name in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
-    gitsrc_auto "$name" || continue
-    for dir in "$ANFS_SOURCES_HOME/$name"/stacks/onboard-*/; do
+  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+    gitsrc_auto "${GITSRC_NAMES[$i]}" || continue
+    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+    for dir in "$REPLY"/stacks/onboard-*/; do
       [[ -f "$dir/stack.yml" ]] || continue
       dir="${dir%/}"
       [[ -z "${seen[${dir##*/}]:-}" ]] || continue
       seen[${dir##*/}]=1
-      desc=$(yq -r '.description // ""' "$dir/stack.yml" 2>/dev/null)
-      printf '%s/%s\t%s\n' "$name" "${dir##*/}" "$desc"
+      printf '%s\n' "$dir/stack.yml"
     done
   done
+  return 0
+}
+
+# "<org>/onboard-x<TAB>description" for every profile (_ob_profile_ymls); none last
+_ob_profiles() {
+  local yml desc
+  while IFS= read -r yml; do
+    [[ -n "$yml" ]] || continue
+    _ob_stack_id "$yml"
+    desc=$(yq -r '.description // ""' "$yml" 2>/dev/null)
+    printf '%s\t%s\n' "$REPLY" "$desc"
+  done < <(_ob_profile_ymls)
   return 0
 }
 
 # The profile taken when none is named: onboard-full, the higher-priority source's, else none
 ONBOARD_DEFAULT_PROFILE=onboard-full
 
-# Plumbing, the profile question's choices ("source/onboard-x<TAB>its description<TAB>"; none);
+# Plumbing, the profile question's choices ("<org>/onboard-x<TAB>its description<TAB>"; none);
 # --default: the default, alone
 cmd___profiles() {
   local list line
@@ -661,24 +701,25 @@ _ob_profile_said() {
     return 0
   fi
   desc=$(yq -r '.description // ""' "$yml" 2>/dev/null)
-  rel="${yml#"$ANFS_SOURCES_HOME"/}" rel="${rel%/stack.yml}" rel="${rel/\/stacks\//\/}"
+  _ob_stack_id "$yml"; rel="$REPLY"
   [[ -n "$desc" ]] || desc="$rel"
   printf '%s.' "${desc%.}"
   ! anfs_verbose || printf ' (%s; --profile picks another)' "$rel"
   printf '\n'
 }
 
-# The stack.yml of the profile answered (source/onboard-x, or a bare name: the first source's)
+# The stack.yml of the profile answered (<org>/onboard-x, or a bare name: the first organisation's)
 _ob_profile_yml() {
-  local p="${CLI_OPT[profile]:-}" line
+  local p="${CLI_OPT[profile]:-}" yml
   [[ -n "$p" && "$p" != none ]] || return 0
-  while IFS= read -r line; do
-    line="${line%%$'\t'*}"
-    if [[ "$line" == "$p" || "${line#*/}" == "$p" ]]; then
-      printf '%s\n' "$ANFS_SOURCES_HOME/${line%%/*}/stacks/${line#*/}/stack.yml"
+  while IFS= read -r yml; do
+    [[ -n "$yml" ]] || continue
+    _ob_stack_id "$yml"
+    if [[ "$REPLY" == "$p" || "${REPLY#*/}" == "$p" ]]; then
+      printf '%s\n' "$yml"
       return 0
     fi
-  done < <(_ob_profiles)
+  done < <(_ob_profile_ymls)
   cli_usage_err "--profile is none or one of: $(_ob_profiles | cut -f1 | paste -sd' ' -)"
 }
 
@@ -708,9 +749,7 @@ _onboard_profile_detect() {
     return 1
   fi
   yml=$(_ob_profile_yml)
-  rel="${yml#"$ANFS_SOURCES_HOME"/}"
-  rel="${rel%/stack.yml}"
-  rel="${rel/\/stacks\//\/}"
+  _ob_stack_id "$yml"; rel="$REPLY"
   if [[ -f "$ANFS_STATE_HOME/stacks/$rel.yml" ]]; then
     _ob_detail "$rel"
     return 0
@@ -725,9 +764,7 @@ _onboard_profile() {
   ! _onboard_profile_detect || return 0
   [[ -n "${CLI_OPT[profile]:-}" ]] || return 1
   yml=$(_ob_profile_yml)
-  rel="${yml#"$ANFS_SOURCES_HOME"/}"
-  rel="${rel%/stack.yml}"
-  rel="${rel/\/stacks\//\/}"
+  _ob_stack_id "$yml"; rel="$REPLY"
   [[ -x "$0" ]] && bin="$0"
   "$bin" install -y "$rel" || anfs_die "anfs install $rel failed"
   hash -r
@@ -821,43 +858,45 @@ _ob_commit() {
 }
 
 # The name of the repo onboard starts, into REPLY: --repo-name, else this machine's user name;
-# 64 when it cannot be an alias (letters, digits, . _ -; not user or local)
+# 64 when it cannot be an organisation's name (letters, digits, . _ -; not user or local)
 _ob_repo_name() {
   local n="${CLI_OPT[repo-name]:-}"
   [[ -n "$n" ]] || n=$(id -un)
-  gitsrc_own_alias_ok "$n" ||
-    anfs_fail 64 "your repo's name '$n' cannot be a source's alias (letters, digits, . _ -; not user or local): give it one with --repo-name NAME"
+  _gitsrc_label_ok "$n" ||
+    anfs_fail 64 "your organisation's name '$n' cannot be one (letters, digits, . _ -; not user or local): give it one with --repo-name NAME"
   REPLY="$n"
 }
 
-# Start your own repo: a git repo at sources/<its name>, first in the machine's list (priority 1,
-# a local path: never pulled until it has a remote), with its declaration (sources.yml at its top)
-# to name itself in once it has one.
+# Start your own repo: your organisation's default source, a git repo at sources/<its name>/anfs,
+# first in the machine's list (priority 1, resolve: auto; its origin the directory itself, never
+# pulled until it has a remote), with its organization.yml naming the organisation.
+# Usage: _onboard_repo_init <dir> <name>
 _onboard_repo_init() {
-  local alias="${1##*/}" dir="$1"
+  local dir="$1" org="$2"
 
   if [[ -e "$dir" ]]; then
-    anfs_warn "$dir exists but is not a listed source; list it (anfs src add --priority 1 $dir $alias) or move it away"
+    anfs_warn "$dir exists but is not a listed source; list it (anfs organization add $org --resolve auto --priority 1; anfs source set $org/anfs origin $dir) or move it away"
     return 1
   fi
 
   mkdir -p "$dir"
   git -C "$dir" init -q
-  printf '%s\n' "# $alias's sources: this repo first, once it has a remote ($alias: {url: <its url>}), then the" \
-    "# other repos it brings, by their labels (anfs src links this file when it updates the repo)" \
-    'sources: {}' > "$dir/sources.yml"
-  gitsrc_add --top --priority 1 "$dir" "$alias" >/dev/null
-  _ob_commit "$dir" "anfs onboard: $alias, your own source"
+  printf '%s\n' "# The organisation $org: its name (the namespace of its addresses, $org/<name>) and its" \
+    "# sources, this repo (anfs) first; anfs source update links this file on every machine" \
+    "name: $org" 'sources:' '  anfs: {origin: .anfs}' > "$dir/organization.yml"
+  gitsrc_add_own "$dir" "$org" >/dev/null 2>&1 || { anfs_warn "could not list $dir as your organisation's repo"; return 1; }
+  _ob_commit "$dir" "anfs onboard: $org, your own organisation"
 }
 
-# A repo you already have: first in the machine's list under the alias its own declaration gives
-# it, cloned, and its anfs package installed when it has one (what anfs setup --repo does)
+# A repo you already have: your own organisation, first in the machine's list under the name it
+# gives itself (name: in its organization.yml, else its owner's or the repo's name), cloned, and
+# its anfs package installed when it has one (what anfs setup --repo does)
 _onboard_repo_use() {
-  local alias url="$1" dir
-  alias=$(gitsrc_add_own "$url") || anfs_die "could not clone $url"
-  dir="$ANFS_SOURCES_HOME/$alias"
+  local org url="$1" dir
+  org=$(gitsrc_add_own "$url") || anfs_die "could not clone $url"
+  gitsrc_dir_reply "$org/anfs"; dir="$REPLY"
   if [[ -d "$dir/packages/anfs" ]]; then
-    tool ppm install --by manual -f "$alias/anfs" || anfs_die "ppm install -f $alias/anfs failed"
+    tool ppm install --by manual -f "$org/anfs" || anfs_die "ppm install -f $org/anfs failed"
   fi
 }
 
@@ -869,7 +908,7 @@ _onboard_repo() {
   ! _onboard_repo_detect || return 0
 
   if [[ -z "$mode" ]]; then
-    anfs_choose --repo "Your own repo: your packages, containers and skills, and this machine's source list" \
+    anfs_choose --repo "Your own repo: your packages, containers and skills, and the sources of your organisation" \
       "local: start one on this machine" "url: one you have"
     mode="$REPLY"
   fi
@@ -881,9 +920,10 @@ _onboard_repo() {
   case "$mode" in
     new|local)
       _ob_repo_name
-      dir="$ANFS_SOURCES_HOME/$REPLY"
+      local label="$REPLY"
+      gitsrc_dir_reply "$label"; dir="$REPLY"
       _ob_propose "Start your repo at $(anfs_display "$dir")" || return 1
-      _onboard_repo_init "$dir" || return 1
+      _onboard_repo_init "$dir" "$label" || return 1
       ;;
     *)
       gitsrc_is_git_url "$mode" || [[ -d "$mode" ]] || cli_usage_err "--repo is local, new, url, skip or a git URL, not '$mode'"
@@ -1544,8 +1584,7 @@ _ob_dry_step() {
         _ob_say "   would install no profile: the steps of what is installed"
         return 0
       fi
-      rel=$(_ob_profile_yml)
-      rel="${rel#"$ANFS_SOURCES_HOME"/}" rel="${rel%/stack.yml}" rel="${rel/\/stacks\//\/}"
+      _ob_stack_id "$(_ob_profile_yml)"; rel="$REPLY"
       mapfile -t picks < <(yq -r '.packages[]? | ((select(kind == "scalar")) // (keys | .[0]))' "$(_ob_profile_yml)" 2>/dev/null)
       _ob_say "   would install the stack $rel (anfs install -y $rel), claiming:"
       [[ ${#picks[@]} -eq 0 ]] || _ob_dry_claims "stack:$rel" "${picks[@]}"
@@ -1566,7 +1605,9 @@ _ob_dry_step() {
         skip) _ob_say "   would leave it: none for now" ;;
         local|new)
           _ob_repo_name
-          _ob_say "   would start your repo at $(anfs_display "$ANFS_SOURCES_HOME/$REPLY") (git init, with a sources.yml; priority 1 in this machine's list, as $REPLY)"
+          local label="$REPLY"
+          gitsrc_dir_reply "$label"
+          _ob_say "   would start your repo at $(anfs_display "$REPLY") (git init, with an organization.yml; the organisation $label, priority 1 in this machine's list)"
           [[ "$mode" != new ]] || _ob_say "   and leave putting it on GitHub to the step that publishes it (anfs/git's publish)"
           ;;
         *)
@@ -1575,7 +1616,7 @@ _ob_dry_step() {
           if [[ -z "$url" ]]; then
             _ob_say "   would clone your repo: its URL asked at apply"
           else
-            _ob_say "   would clone $url, list it first (priority 1) under its name (the alias its own sources.yml gives it, else the repo's name), and install its anfs package if it has one: ppm install --by manual -f <alias>/anfs"
+            _ob_say "   would clone $url, list it first (priority 1) as its organisation (its GitHub owner), and install its anfs package if it has one: ppm install --by manual -f <org>/anfs"
           fi
           ;;
       esac

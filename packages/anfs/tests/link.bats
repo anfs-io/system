@@ -8,8 +8,8 @@ setup() {
   # canonical, so what the tests compare is what the library computes (macOS: /var is /private/var)
   T=$(mkdir -p "$BATS_TEST_TMPDIR/home" && cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   export ANFS_SOURCES_HOME="$T/.local/share/anfs/sources"
-  FROM="$ANFS_SOURCES_HOME/core/packages/tool/home"
-  OTHER="$ANFS_SOURCES_HOME/stack/packages/other/home"
+  FROM="$ANFS_SOURCES_HOME/core/anfs/packages/tool/home"
+  OTHER="$ANFS_SOURCES_HOME/stack/anfs/packages/other/home"
   LIST="$BATS_TEST_TMPDIR/list"
   SKIP="$BATS_TEST_TMPDIR/skip"
   mkdir -p "$FROM/.config/tool" "$OTHER/.config/tool"
@@ -36,8 +36,8 @@ class_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
 
   anfs_link_apply "$FROM" "$T" "$LIST" >/dev/null
   [ -d "$T/.config/tool" ] && [ ! -L "$T/.config/tool" ]
-  [ "$(readlink "$T/.config/tool/rc")" = ../../.local/share/anfs/sources/core/packages/tool/home/.config/tool/rc ]
-  [ "$(readlink "$T/.toolenv")" = .local/share/anfs/sources/core/packages/tool/home/.toolenv ]
+  [ "$(readlink "$T/.config/tool/rc")" = ../../.local/share/anfs/sources/core/anfs/packages/tool/home/.config/tool/rc ]
+  [ "$(readlink "$T/.toolenv")" = .local/share/anfs/sources/core/anfs/packages/tool/home/.toolenv ]
   [ "$(cat "$T/.config/tool/rc")" = rc ]
 }
 
@@ -56,7 +56,7 @@ class_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
 @test "keep: a relative link to the file written another way (wsm add, ppm file add) is kept" {
   list
   mkdir -p "$T/.config/tool"
-  ln -s "../../.local/share/anfs/sources/core/packages/tool/home/.config/tool/../tool/rc" "$T/.config/tool/rc"
+  ln -s "../../.local/share/anfs/sources/core/anfs/packages/tool/home/.config/tool/../tool/rc" "$T/.config/tool/rc"
   run anfs_link_plan "$FROM" "$T" "$LIST"
   [ "$(class_of .config/tool/rc)" = keep ]
 }
@@ -67,7 +67,7 @@ class_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   mkdir -p "$T/.config/tool"
   ln -s "$FROM/.toolenv" "$T/.toolenv"
   ln -s "$FROM/.config/tool/old" "$T/.config/tool/rc"
-  ln -s "$ANFS_SOURCES_HOME/stack/packages/gone/home/.config/tool/old" "$T/.config/tool/old"
+  ln -s "$ANFS_SOURCES_HOME/stack/anfs/packages/gone/home/.config/tool/old" "$T/.config/tool/old"
   run anfs_link_apply "$FROM" "$T" "$LIST"
   [ "$status" -eq 0 ]
   [ "$(class_of .toolenv)" = replace ]
@@ -101,7 +101,7 @@ class_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   echo theirs > "$OTHER/.config/tool/rc"
   list
   mkdir -p "$T/.config/tool"
-  ln -s "../../.local/share/anfs/sources/stack/packages/other/home/.config/tool/rc" "$T/.config/tool/rc"
+  ln -s "../../.local/share/anfs/sources/stack/anfs/packages/other/home/.config/tool/rc" "$T/.config/tool/rc"
   run anfs_link_apply "$FROM" "$T" "$LIST"
   [ "$status" -eq 1 ]
   [[ "$output" == *"other	.config/tool/rc	stack/packages/other/home/.config/tool/rc"* ]]
@@ -232,7 +232,7 @@ class_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   list
   anfs_link_apply "$FROM" "$T" <(grep -v -e mine -e theirs -e elsewhere "$LIST") >/dev/null
   echo mine > "$T/.config/tool/mine"
-  ln -s ../../.local/share/anfs/sources/stack/packages/other/home/.config/tool/theirs "$T/.config/tool/theirs"
+  ln -s ../../.local/share/anfs/sources/stack/anfs/packages/other/home/.config/tool/theirs "$T/.config/tool/theirs"
   ln -s /tmp "$T/.config/tool/elsewhere"
   anfs_unlink "$FROM" "$T" "$LIST"
   [ ! -e "$T/.config/tool/rc" ] && [ ! -L "$T/.toolenv" ]
@@ -245,7 +245,7 @@ class_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   list
   anfs_link_apply "$FROM" "$T" "$LIST" >/dev/null
   mkdir -p "$T/.config/tool"
-  ln -s ../../.local/share/anfs/sources/core/packages/tool/home/.config/tool/gone "$T/.config/tool/gone"
+  ln -s ../../.local/share/anfs/sources/core/anfs/packages/tool/home/.config/tool/gone "$T/.config/tool/gone"
   echo .config/tool/gone >> "$LIST"
   anfs_unlink "$FROM" "$T" "$LIST"
   [ ! -L "$T/.config/tool/gone" ]
@@ -261,14 +261,15 @@ class_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   run anfs_link_owner "$T/.config/tool/rc"
   [ "$status" -eq 0 ] && [ "$output" = core/packages/tool/home/.config/tool/rc ]
 
-  ln -s ../../.local/share/anfs/sources/stack/packages/gone/x "$T/.config/tool/dangling"
+  ln -s ../../.local/share/anfs/sources/stack/anfs/packages/gone/x "$T/.config/tool/dangling"
   run anfs_link_owner "$T/.config/tool/dangling"
   [ "$output" = stack/packages/gone/x ]
 
   # a local-path source is a link in the sources dir; a link to its real directory is still its
   mkdir -p "$BATS_TEST_TMPDIR/mine/packages/p/home"
   echo m > "$BATS_TEST_TMPDIR/mine/packages/p/home/f"
-  ln -s "$BATS_TEST_TMPDIR/mine" "$ANFS_SOURCES_HOME/user"
+  mkdir -p "$ANFS_SOURCES_HOME/user"
+  ln -s "$BATS_TEST_TMPDIR/mine" "$ANFS_SOURCES_HOME/user/anfs"
   ln -s "$BATS_TEST_TMPDIR/mine/packages/p/home/f" "$T/f"
   run anfs_link_owner "$T/f"
   [ "$output" = user/packages/p/home/f ]
@@ -328,8 +329,8 @@ state_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
 @test "check: a relative link written another way is ok; a link to another of the files is wrong" {
   list
   mkdir -p "$T/.config/tool"
-  ln -s "../../.local/share/anfs/sources/core/packages/tool/home/.config/tool/../tool/rc" "$T/.config/tool/rc"
-  ln -s ".local/share/anfs/sources/core/packages/tool/home/.config/tool/rc" "$T/.toolenv"
+  ln -s "../../.local/share/anfs/sources/core/anfs/packages/tool/home/.config/tool/../tool/rc" "$T/.config/tool/rc"
+  ln -s ".local/share/anfs/sources/core/anfs/packages/tool/home/.config/tool/rc" "$T/.toolenv"
   run anfs_link_check "$FROM" "$T" "$LIST"
   [ "$(state_of .config/tool/rc)" = ok ]
   [ "$(state_of .toolenv)" = wrong ]
@@ -386,7 +387,7 @@ state_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   for i in 1 2 3 4 5; do echo "$i" > "$FROM/many/f $i"; done
   list
   anfs_link_apply "$FROM" "$T" "$LIST" >/dev/null
-  [ "$(readlink "$T/many/f 3")" = "../.local/share/anfs/sources/core/packages/tool/home/many/f 3" ]
+  [ "$(readlink "$T/many/f 3")" = "../.local/share/anfs/sources/core/anfs/packages/tool/home/many/f 3" ]
   [ "$(cat "$T/many/f 5")" = 5 ]
   # replaced ones too: an absolute link to the file
   rm "$T/many/f 2"; ln -s "$FROM/many/f 2" "$T/many/f 2"
@@ -420,7 +421,7 @@ state_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   [ "$(class_of .local/lib/tool)" = link ]
   anfs_link_apply "$FROM" "$T" "$LIST" >/dev/null
   [ -L "$T/.local/lib/tool" ] && [ -d "$T/.local/lib" ] && [ ! -L "$T/.local/lib" ]
-  [ "$(readlink "$T/.local/lib/tool")" = ../../.local/share/anfs/sources/core/packages/tool/home/.local/lib/tool ]
+  [ "$(readlink "$T/.local/lib/tool")" = ../../.local/share/anfs/sources/core/anfs/packages/tool/home/.local/lib/tool ]
   # a file added to the directory afterwards is there at once
   echo b > "$FROM/.local/lib/tool/b.sh"
   [ "$(cat "$T/.local/lib/tool/b.sh")" = b ]
@@ -428,7 +429,7 @@ state_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   [ "$(class_of .local/lib/tool)" = keep ]
 
   rm "$T/.local/lib/tool"
-  ln -s ../../.local/share/anfs/sources/core/packages/tool/home/.local/lib/gone "$T/.local/lib/tool"
+  ln -s ../../.local/share/anfs/sources/core/anfs/packages/tool/home/.local/lib/gone "$T/.local/lib/tool"
   run anfs_link_plan "$FROM" "$T" "$LIST"
   [ "$(class_of .local/lib/tool)" = replace ]
   anfs_link_apply "$FROM" "$T" "$LIST" >/dev/null
@@ -438,7 +439,7 @@ state_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   [ ! -e "$T/.local/lib/tool" ] && [ ! -L "$T/.local/lib/tool" ]
 
   mkdir -p "$T/.local/lib/tool"
-  ln -s ../../../.local/share/anfs/sources/core/packages/tool/home/.local/lib/tool/a.sh "$T/.local/lib/tool/a.sh"
+  ln -s ../../../.local/share/anfs/sources/core/anfs/packages/tool/home/.local/lib/tool/a.sh "$T/.local/lib/tool/a.sh"
   run anfs_link_plan "$FROM" "$T" "$LIST"
   [ "$status" -eq 1 ]
   [[ "$output" == *$'conflict\t.local/lib/tool\ta directory'* ]]
@@ -450,7 +451,7 @@ state_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   echo a > "$FROM/.local/lib/tool/a.sh"
   echo y > "$OTHER/.local/lib/tool/y.sh"
   mkdir -p "$T/.local/lib/tool"
-  ln -s ../../../.local/share/anfs/sources/stack/packages/other/home/.local/lib/tool/y.sh "$T/.local/lib/tool/y.sh"
+  ln -s ../../../.local/share/anfs/sources/stack/anfs/packages/other/home/.local/lib/tool/y.sh "$T/.local/lib/tool/y.sh"
   printf '.local/lib/tool\n' > "$LIST"
   run anfs_link_plan "$FROM" "$T" "$LIST"
   [ "$status" -eq 1 ]
@@ -476,7 +477,7 @@ state_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   echo y > "$OTHER/.local/lib/tool/y.sh"
   echo x > "$FROM/.local/lib/tool/x.sh"
   mkdir -p "$T/.local/lib"
-  ln -s ../../.local/share/anfs/sources/stack/packages/other/home/.local/lib/tool "$T/.local/lib/tool"
+  ln -s ../../.local/share/anfs/sources/stack/anfs/packages/other/home/.local/lib/tool "$T/.local/lib/tool"
   printf '.local/lib/tool/x.sh\n' > "$LIST"
   run anfs_link_plan "$FROM" "$T" "$LIST"
   [ "$status" -eq 1 ]
@@ -535,7 +536,7 @@ state_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   run anfs_link_one "$FROM/.toolenv" "$T/f"
   [ "$status" -eq 1 ]
   anfs_link_one "$FROM/.config" "$T/x/cfg"
-  [ "$(readlink "$T/x/cfg")" = ../.local/share/anfs/sources/core/packages/tool/home/.config ]
+  [ "$(readlink "$T/x/cfg")" = ../.local/share/anfs/sources/core/anfs/packages/tool/home/.config ]
 }
 
 @test "anfs_link_src_state: each state; an absolute link to src is ok; anfs_unlink_src leaves a repointed one" {

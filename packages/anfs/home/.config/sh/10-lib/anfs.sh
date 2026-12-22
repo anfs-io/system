@@ -57,7 +57,7 @@ fi
 
 command -v anfs >/dev/null 2>&1 || return 0
 
-# anfs installs packages too (anfs install <stack>, anfs src install <source>), and a src update can bring new shell files,
+# anfs installs packages too (anfs install <stack>, anfs source install <source>), and a source update can bring new shell files,
 # so both reload the shell like ppm install does. _ppm_shell_reload is anfs/ppm's (sh/20-tools/ppm.sh).
 # `anfs <resource> ...` is the tool's line, through the tool's own shell function when it has one
 # (each one's cd, and ppm's reload); a tool that is not installed goes to anfs, which says so.

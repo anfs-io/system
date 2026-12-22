@@ -25,13 +25,16 @@ setup() {
   REC="$T/state/widgets.yml"
 }
 
-# A source <alias> at $T/srcs/<alias>, listed with an optional URL
+# The organisation <name> (resolve: auto), its default source at $T/srcs/<name>, checked out
+# (linked) at sources/<name>/anfs; its origin <url> when given, else that directory
 src() {
-  mkdir -p "$T/srcs/$1"
-  ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
-  printf '  %s: {url: "%s"}\n' "$1" "${2:-$T/srcs/$1}" >> "$HOME/.config/anfs/sources.yml"
+  local f="$HOME/.config/anfs/organizations.yml"
+  mkdir -p "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
+  ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1/anfs"
+  [[ -s "$f" ]] || echo 'organizations: {}' > "$f"
+  O="$1" U="${2:-$T/srcs/$1}" yq -i '.organizations[strenv(O)] = {"resolve": "auto", "sources": {"anfs": {"origin": strenv(U)}}}' "$f"
 }
-# A widget <name> in source <alias>
+# A widget <name> in organisation <org>
 w() { mkdir -p "$T/srcs/$1/widgets/$2"; echo "name: $2" > "$T/srcs/$1/widgets/$2/widget.yml"; }
 
 @test "type: the word for messages is the kind less its s, or given; an undeclared kind is refused" {
@@ -80,7 +83,7 @@ w() { mkdir -p "$T/srcs/$1/widgets/$2"; echo "name: $2" > "$T/srcs/$1/widgets/$2
   not anfs_res_parse widgets top/nope
   [ "$ANFS_RES_ERR" = "no widget 'nope' in top" ]
   not anfs_res_parse widgets nomarker
-  [ "$ANFS_RES_ERR" = "no source has a widget 'nomarker' (anfs src list)" ]
+  [ "$ANFS_RES_ERR" = "no source has a widget 'nomarker' (anfs source list)" ]
   not anfs_res_parse widgets "a b"
   [ "$ANFS_RES_ERR" = "not a widget address: 'a b'" ]
   not anfs_res_parse widgets ""
@@ -162,9 +165,9 @@ w() { mkdir -p "$T/srcs/$1/widgets/$2"; echo "name: $2" > "$T/srcs/$1/widgets/$2
   declare -gA CLI_OPT=()
   anfs_res_claim
   [ "$ANFS_RES_CLAIM" = manual ]
-  CLI_OPT[by]=stack:core/system
+  CLI_OPT[by]=stack:anfs/system
   anfs_res_claim
-  [ "$ANFS_RES_CLAIM" = stack:core/system ]
+  [ "$ANFS_RES_CLAIM" = stack:anfs/system ]
   CLI_OPT[by]=""
   run anfs_res_claim
   [ "$status" -eq 2 ]

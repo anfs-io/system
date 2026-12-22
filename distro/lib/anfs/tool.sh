@@ -6,17 +6,17 @@
 #   anfs tool check <package>...                             the mechanical MUSTs: CHECK STATUS DETAIL
 #
 # THE STANDARD is core's AGENTS.md ("The Command Line", "Lists and --json", "Messages, Debugging and
-# the Log", "Configuration") and units/cli/06-ux-review's rules; the anfs-tool skill (core/skills)
+# the Log", "Configuration") and units/cli/06-ux-review's rules; the anfs-tool skill (the kernel's skills/)
 # says what needs judgement. ppm is the reference for what a person sees; this generator's template
 # (lib/anfs/tool/template) is the reference for the code, small enough to read whole. anfs/anfs's
 # tests (tool.bats) generate a tool, install it, run its tests and this check on it, so the template
 # cannot fall behind cli.sh.
 #
-# NEW copies the template into <source>/packages/<name>/ (the person's user source unless --source
-# names an alias or a directory), the placeholders replaced: {{tool}} (in names too), {{TOOL}} (the
-# settings' prefix), {{description}}, {{author}}; a #{{if records}} block is kept with --records
-# (install and remove on record.sh, with --by), its #{{else}} without. It refuses a package that
-# is there (73).
+# NEW copies the template into <source>/packages/<name>/ (the person's own organisation's default
+# source unless --source names a source id or a directory), the placeholders replaced: {{tool}}
+# (in names too), {{TOOL}} (the settings' prefix), {{description}}, {{author}}; a #{{if records}}
+# block is kept with --records (install and remove on record.sh, with --by), its #{{else}}
+# without. It refuses a package that is there (73).
 #
 # CHECK runs each package's tools (every executable in home/.local/bin but the scripts package.yml's
 # meta.scripts names) in a temp HOME, every XDG directory inside it, the package's home/ linked in
@@ -85,7 +85,7 @@ anfs_tool_file_settings() {
 
 # Every list's headers are words of one vocabulary (core's AGENTS.md, "Lists and --json"): the
 # file columns.yml, shipped by anfs/anfs in ~/.config/anfs/, lists them; adding a word is a change
-# to it. Its kinds: are the resources' (the first column of their lists, holding source/name),
+# to it. Its kinds: are the resources' (the first column of their lists, holding <org>/<name>),
 # its rows: what another list's row is, its columns: every other header. packages/anfs/tests/
 # registry.bats holds core's tools to it, and anfs tool check any package's (its columns row).
 
@@ -101,7 +101,7 @@ anfs_tool_columns_file() {
 # a list declared once (cli_cmd --table "HEADER:key ...", a library's <NAME>_TABLE="...", a
 # continued line joined) or printed with anfs_table "<HEADERS>" "<keys>". The first header is a
 # kind or a row; every other a word of the file; a kind's list has no SOURCE column (its source is
-# in the first, source/name); no header twice. Exit 2 when the file cannot be read.
+# in the first, <org>/<name>); no header twice. Exit 2 when the file cannot be read.
 # Usage: anfs_tool_columns <file> <dir>...
 anfs_tool_columns() {
   local file="$1" kinds rows words
@@ -136,7 +136,7 @@ anfs_tool_columns() {
         seen+="$tok "
       done
       [[ "$kinds" != *" $first "* || "$first" == SOURCE || " $head " != *" SOURCE "* ]] ||
-        why+="${why:+; }a SOURCE column (the first is source/name)"
+        why+="${why:+; }a SOURCE column (the first is <org>/<name>)"
       [[ -z "$why" ]] || printf '%s: %s: %s\n' "${where#"${d%/*}"/}" "$head" "$why"
     done < <(find "$d/home" -type f -print0 | xargs -0 grep -IlE -- 'anfs_table ["]|--table ["]|^[A-Z_]+_TABLE=["]' 2>/dev/null |
       xargs -I{} awk '{ l = l $0 } /\\$/ { sub(/\\$/, "", l); next }
@@ -147,21 +147,25 @@ anfs_tool_columns() {
 
 # --- new ----------------------------------------------------------------------------------------
 
-# The directory of source <S> (an alias in the source lists, or a directory) into REPLY, and its
-# alias into _TOOL_ALIAS (empty for a directory no list names)
+# The directory of source <S> (a source id, <org>/<label>, or a directory) into REPLY, and its id
+# into _TOOL_SRC_ID (empty for a directory no source has)
 _anfs_tool_source() {
   local s="$1" i d
-  _TOOL_ALIAS=""
+  _TOOL_SRC_ID=""
   gitsrc_collect
   if [[ -z "$s" ]]; then
     gitsrc_own_repo ||
       anfs_die_next "anfs onboard repo" "no source of your own to write into (or name one: --source S)"
     s="$REPLY"
   fi
-  if [[ "$s" != */* && "$s" != . && "$s" != .. ]]; then
-    i=$(gitsrc_index "$s")
-    [[ "$i" != 9999 ]] || anfs_die_next "anfs src list" "source '$s' not found"
-    _TOOL_ALIAS="$s"
+  # a source id (rjayroach, anfs/kernel), else a directory
+  i=$(gitsrc_index "$s")
+  if [[ "$i" == 9999 && ( "$s" == */*/* || "$s" == /* || "$s" == .* || "$s" == "~"* || -d "$s" ) ]]; then
+    i=dir
+  fi
+  if [[ "$i" != dir ]]; then
+    [[ "$i" != 9999 ]] || anfs_die_next "anfs source list" "source '$s' not found"
+    _TOOL_SRC_ID="$s"
     gitsrc_dir_reply "$s"
     d="$REPLY"
   else
@@ -169,10 +173,10 @@ _anfs_tool_source() {
   fi
   d=$(anfs_canon "$d") || anfs_die "source directory $(anfs_display "$1") not found"
   # a directory that is a listed source's is that source
-  if [[ -z "$_TOOL_ALIAS" ]]; then
+  if [[ -z "$_TOOL_SRC_ID" ]]; then
     for i in "${!GITSRC_NAMES[@]}"; do
       gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
-      [[ "$(anfs_canon "$REPLY" 2>/dev/null)" != "$d" ]] || { _TOOL_ALIAS="${GITSRC_NAMES[$i]}"; break; }
+      [[ "$(anfs_canon "$REPLY" 2>/dev/null)" != "$d" ]] || { _TOOL_SRC_ID="${GITSRC_NAMES[$i]}"; break; }
     done
   fi
   REPLY="$d"
@@ -227,12 +231,17 @@ anfs_tool_new() {
   src="$REPLY"
   dir="$src/packages/$name"
   [[ ! -e "$dir" ]] || anfs_fail 73 "$(anfs_display "$dir") is there already"
-  # another source's package of the name: this one would shadow it, or be shadowed
+  # another source's package of the name: one of the same organisation's is refused (a name two
+  # of an organisation's sources define is: resolve.sh); another organisation's would shadow it,
+  # or be shadowed
   for i in "${!GITSRC_NAMES[@]}"; do
-    [[ "${GITSRC_NAMES[$i]}" != "$_TOOL_ALIAS" ]] || continue
+    [[ "${GITSRC_NAMES[$i]}" != "$_TOOL_SRC_ID" ]] || continue
     gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
-    [[ ! -f "$REPLY/packages/$name/package.yml" ]] ||
-      anfs_warn "${GITSRC_NAMES[$i]} has a package $name too"
+    [[ -f "$REPLY/packages/$name/package.yml" ]] || continue
+    if [[ -n "$_TOOL_SRC_ID" && "${GITSRC_ORGS[$i]:-${GITSRC_NAMES[$i]%%/*}}" == "${_TOOL_SRC_ID%%/*}" ]]; then
+      anfs_fail 73 "${GITSRC_NAMES[$i]} has a package $name: ${_TOOL_SRC_ID%%/*}/$name would be defined by two of ${_TOOL_SRC_ID%%/*}'s sources"
+    fi
+    anfs_warn "${GITSRC_NAMES[$i]} has a package $name too"
   done
 
   # written beside, then moved into place: a failure leaves nothing half-made
@@ -259,32 +268,25 @@ anfs_tool_new() {
 
   anfs_item_width "$name"
   anfs_item "$name" created "$(anfs_display "$dir")"
-  anfs_result package "${_TOOL_ALIAS:+$_TOOL_ALIAS/}$name" path "$dir"
-  if [[ -n "$_TOOL_ALIAS" ]]; then anfs_next "ppm install $_TOOL_ALIAS/$name"
+  anfs_result package "${_TOOL_SRC_ID:+${_TOOL_SRC_ID%%/*}/}$name" path "$dir"
+  if [[ -n "$_TOOL_SRC_ID" ]]; then anfs_next "ppm install ${_TOOL_SRC_ID%%/*}/$name"
   else anfs_next "anfs tool check $(anfs_display "$dir")"
   fi
 }
 
 # --- check --------------------------------------------------------------------------------------
 
-# The package directory <spec> names, into REPLY: a directory with a package.yml, <source>/<name>,
-# or a bare name (the highest-priority source's)
+# The package directory <spec> names, into REPLY: a directory with a package.yml, <org>/<name>
+# (whichever of the organisation's sources holds it), or a bare name (the highest-priority
+# organisation's; an explicit one's only by its full name). The lookup is resolve.sh's.
 _anfs_tool_package() {
-  local spec="$1" i
+  local spec="$1" m
   if [[ -f "$spec/package.yml" ]]; then REPLY=$(anfs_canon "$spec"); return 0; fi
   gitsrc_collect
-  if [[ "$spec" == */* ]]; then
-    gitsrc_dir_reply "${spec%%/*}"
-    [[ -f "$REPLY/packages/${spec#*/}/package.yml" ]] || return 1
-    REPLY="$REPLY/packages/${spec#*/}"
-    return 0
-  fi
-  for i in "${!GITSRC_NAMES[@]}"; do
-    [[ "${GITSRC_RESOLVE[$i]:-auto}" == auto ]] || continue   # an explicit source: its full name only
-    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
-    [[ ! -f "$REPLY/packages/$spec/package.yml" ]] || { REPLY="$REPLY/packages/$spec"; return 0; }
-  done
-  return 1
+  m=$(ANFS_NAME_NEST=false ANFS_RESOLVE_MARKER=package.yml; anfs_sources packages && anfs_find packages "$spec") || return 1
+  m="${m%%$'\n'*}"
+  REPLY="${m##*$'\t'}"
+  [[ -f "$REPLY/package.yml" ]]
 }
 
 # A row: <subject> <check> <status> <detail> <package> <rule>
@@ -313,7 +315,7 @@ _tc_run() {
     TMPDIR="$_TC_T/tmp" LANG="${LANG:-en_US.UTF-8}" ${LC_ALL:+LC_ALL="$LC_ALL"} TERM=dumb COLUMNS=80 \
     XDG_CONFIG_HOME="$_TC_H/.config" XDG_DATA_HOME="$_TC_H/.local/share" \
     XDG_STATE_HOME="$_TC_H/.local/state" XDG_CACHE_HOME="$_TC_H/.cache" XDG_RUNTIME_DIR="$_TC_T/run" \
-    ANFS_LIB="$_TC_LIB" ANFS_SOURCES_DEFAULT= ANFS_LOG=off ANFS_EVENTS=off ${_TC_ENV[@]+"${_TC_ENV[@]}"} \
+    ANFS_LIB="$_TC_LIB" ANFS_ORGS_DEFAULT= ANFS_LOG=off ANFS_EVENTS=off ${_TC_ENV[@]+"${_TC_ENV[@]}"} \
     ${to[@]+"${to[@]}"} "$@" </dev/null >"$_TC_T/out" 2>"$_TC_T/err" || _TC_RC=$?
 }
 
@@ -360,9 +362,9 @@ _tc_home() {
   # the library is this run's (ANFS_LIB in the tool's environment: core AGENTS.md, "Where the library is")
   _TC_LIB=$(anfs_canon "$ANFS_LIB_DIR")
   # no sources: a tool finds none to read, and none to pull (the tool's own list too: the
-  # environment's ANFS_SOURCES_DEFAULT, empty, in _tc_run)
+  # environment's ANFS_ORGS_DEFAULT, empty, in _tc_run)
   mkdir -p "$_TC_H/.config/anfs"
-  rm -f "$_TC_H/.config/anfs/sources.yml"
+  rm -f "$_TC_H/.config/anfs/organizations.yml"
   # the caller's own bin is not on the path: what runs is what the temp HOME has, and the system's
   local p out=""
   local IFS=:
@@ -429,8 +431,8 @@ _tc_columns() {
 
 # Onboarding's text is a newcomer's (skills/anfs-tool, "Onboarding text"): every declared question
 # of the package's onboard steps has a prompt and a help (why it is asked), names no tool (core's,
-# or a command the package ships) in either, has no source/name id in its prompt, and no listed
-# choice shows a source/name id as its label. A row only when the package declares questions.
+# or a command the package ships) in either, has no <org>/<name> id in its prompt, and no listed
+# choice shows a <org>/<name> id as its label. A row only when the package declares questions.
 _tc_onboard() {
   local pkg="$1" id="$2" name="${1##*/}" n bad
   n=$(yq -r '[.onboard.steps[]?.questions[]?] | length' "$pkg/package.yml" 2>/dev/null || echo 0)
@@ -442,7 +444,7 @@ _tc_onboard() {
     return 0
   fi
   # no tool's name (core's tools, the package's own commands) in a prompt or its help, no
-  # source/name id in a prompt: a newcomer has never heard of them. A tool's name counts as written
+  # <org>/<name> id in a prompt: a newcomer has never heard of them. A tool's name counts as written
   # (case-sensitive: "Bitwarden", the product, is not the command bitwarden) or in backticks (any
   # case); a word that is a package's title (title: in its source's packages) is a product's name.
   local tools="anfs ppm pcm pmm psm wsm" titles="" f
@@ -933,7 +935,8 @@ anfs_tool_check() {
     _anfs_tool_package "$spec" || anfs_die_next "ppm list --all '$spec'" "package '$spec' not found"
     pkgs+=("$REPLY")
     case "$REPLY" in
-      "$ANFS_SOURCES_HOME"/*/packages/*) id="${REPLY#"$ANFS_SOURCES_HOME"/}"; id="${id%%/*}/${REPLY##*/}" ;;
+      # sources/<org>/<source dir>/packages/<name>: the package <org>/<name>
+      "$ANFS_SOURCES_HOME"/*/*/packages/*) id="${REPLY#"$ANFS_SOURCES_HOME"/}"; id="${id%%/*}/${REPLY##*/}" ;;
       *) id=$(anfs_display "$REPLY") ;;
     esac
     ids+=("$id")

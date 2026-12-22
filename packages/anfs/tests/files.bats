@@ -6,7 +6,7 @@ setup() {
   LIBDIR="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   T=$(mkdir -p "$BATS_TEST_TMPDIR/home" && cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   export ANFS_SOURCES_HOME="$T/.local/share/anfs/sources"
-  FROM="$ANFS_SOURCES_HOME/core/packages/tool/home"
+  FROM="$ANFS_SOURCES_HOME/core/anfs/packages/tool/home"
   LIST="$BATS_TEST_TMPDIR/list"
   SKIP="$BATS_TEST_TMPDIR/skip"
   mkdir -p "$FROM/.config/tool"
@@ -59,7 +59,7 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   rmdir "$T/.toprc"
   ln -s "$FROM/.toprc" "$T/.toprc"
   mkdir -p "$T/.config"
-  ln -s ../.local/share/anfs/sources/core/packages/tool/home/.config/tool "$T/.config/tool"
+  ln -s ../.local/share/anfs/sources/core/anfs/packages/tool/home/.config/tool "$T/.config/tool"
   run anfs_files_apply "$FROM" "$T" "$LIST"
   [ "$status" -eq 1 ]
   [[ "$output" == *$'in the way\t.toprc\ta link'* ]]

@@ -42,7 +42,8 @@ _software_installed_layers() {
   for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
     [[ -f "$t" ]] || continue
     q="${t#"$PPM_INSTALLED_DIR"/}" q="${q%.yml}"
-    dir="$ANFS_SOURCES_HOME/${q%%/*}/packages/${q#*/}"
+    ppm_pkg_dir_reply "$q" 2>/dev/null || continue
+    dir="$REPLY"
     [[ -f "$dir/package.yml" ]] || continue
     PPM_SW_LAYERS+=("$q") PPM_SW_DIRS+=("$dir")
   done

@@ -13,7 +13,8 @@
 #   --print   print every hit as an allowlist line (`<path>:<term>`), then exit 0
 #
 # The terms: every package, stack and shipped executable of the stack checkout
-# ($LAYERING_STACK, else ../stack beside <repo>, else $XDG_DATA_HOME/anfs/sources/stack), plus the
+# ($LAYERING_STACK, else ../extensions or ../stack beside <repo>, else
+# $XDG_DATA_HOME/anfs/sources/anfs/extensions), plus the
 # fixed harness and stack-tool lists below; whole words, case-insensitive.
 # .layering-allow: one `<path>:<term> <item-id> [# why]` a line; blank lines and `#` lines skipped.
 # An entry that no longer matches is reported (remove it), not a failure.
@@ -55,7 +56,7 @@ paths=("${args[@]:1}") scoped=1; [ ${#paths[@]} -gt 0 ] || { paths=(.) scoped=0;
 
 stack=${LAYERING_STACK:-}
 if [ -z "$stack" ]; then
-  for d in "$repo/../stack" "${XDG_DATA_HOME:-$HOME/.local/share}/anfs/sources/stack"; do
+  for d in "$repo/../extensions" "$repo/../stack" "${XDG_DATA_HOME:-$HOME/.local/share}/anfs/sources/anfs/extensions"; do
     [ -d "$d/packages" ] && { stack=$d; break; }
   done
 fi

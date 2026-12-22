@@ -1,9 +1,14 @@
 #!/usr/bin/env bats
-# lib/anfs/sources.sh (gitsrc_*): source lists, status, add/remove, update, ssh.
-# Remotes are local bare repos reached through file:// URLs, so nothing touches the network.
+# lib/anfs/sources.sh (gitsrc_*), the library: the three layers merged into one view (the tool's
+# own list, each organisation's organization.yml, the machine's organizations.yml), each source's
+# directory and state, update (clone, pull, link, the organisations' declarations), ssh, your own
+# organisation (gitsrc_add_own, gitsrc_own_repo). The commands are organization.bats's and
+# source.bats's. Remotes are bare repos under the test's directory, reached as
+# GITSRC_GITHUB=file://<remotes>/<owner>/<repo>, so nothing touches the network.
 # Run: bats packages/anfs/tests/
 
 load not
+load orgs
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -14,16 +19,17 @@ setup() {
   # src list is a table, declared as anfs declares it, and running
   source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/table.sh"
   source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/cli.sh"
-  cli_cmd "src list" "The sources" --table "$GITSRC_LIST_TABLE"
-  CLI_COMMAND="src list"
+  cli_cmd "source list" "The sources" --table "$GITSRC_LIST_TABLE"
+  CLI_COMMAND="source list"
   unset ANFS_JSON ANFS_TABLE
   export XDG_CACHE_HOME="$BATS_TEST_TMPDIR/xdg-cache"
 
   T="$BATS_TEST_TMPDIR"
   GITSRC_TOOL=tool
-  GITSRC_LIST="$T/config/sources.yml"
+  GITSRC_LIST="$T/config/organizations.yml"
   GITSRC_DEFAULT_LIST="$T/default.yml"
-  GITSRC_ORGS_DIR="$T/config/sources"
+  GITSRC_ORGS_DIR="$T/config/organizations"
+  GITSRC_GITHUB="file://$T/remotes"
   GITSRC_REPOS_DIR="$T/repos"
   GITSRC_CACHE_DIR="$T/cache"
   GITSRC_LINK_LOCAL=false
@@ -33,94 +39,126 @@ setup() {
   export GIT_CONFIG_GLOBAL=/dev/null
 }
 
-# A bare remote with one commit; prints its file:// URL
-remote() {
-  local bare="$T/remotes/$1.git" work="$T/work/$1"
-  git init -q --bare "$bare"
-  git init -q "$work"
-  echo "$1" > "$work/README"
-  git -C "$work" add README
-  git -C "$work" commit -qm init
-  git -C "$work" push -q "$bare" HEAD:refs/heads/main
-  git -C "$bare" symbolic-ref HEAD refs/heads/main
-  echo "file://$bare"
-}
 
-# A YAML source list <file> from "<url> <alias> [explicit] [priority]" arguments, in that order
-yml() {
-  local f="$1" e extra
-  shift
-  echo 'sources:' > "$f"
-  for e in "$@"; do
-    set -- $e
-    extra=""
-    [[ "${3:-}" != explicit ]] || extra+=", resolve: explicit"
-    [[ -z "${4:-}" ]] || extra+=", priority: $4"
-    printf '  %s: {url: "%s"%s}\n' "$2" "$1" "$extra" >> "$f"
+# The tool's own list, as lib/anfs/organizations.yml ships it
+tool_list() {
+  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: stack}\n' > "$GITSRC_DEFAULT_LIST"
+}
+# Organisation <org>'s declaration (its organization.yml, as gitsrc_org_link links it): stdin
+decl() { mkdir -p "$GITSRC_ORGS_DIR"; cat > "$GITSRC_ORGS_DIR/$1.yml"; }
+# A commit pushed to remote <owner>/<repo> by someone else (its clones do not have it)
+upstream() {
+  local w="$T/remote-work/$1/$2"
+  echo "${3:-more}" >> "$w/README"
+  _orgs_git -C "$w" commit -qam "${3:-more}"
+  _orgs_git -C "$w" push -q "$T/remotes/$1/$2" HEAD:refs/heads/main
+}
+# The rows of the view: "<id> <url> <layer> <mine> <clone>"
+view() {
+  local i
+  for i in "${!GITSRC_NAMES[@]}"; do
+    echo "${GITSRC_NAMES[$i]} ${GITSRC_URLS[$i]} ${GITSRC_LAYERS[$i]} ${GITSRC_MINE[$i]:--} ${GITSRC_CLONES[$i]}"
   done
 }
 
-# The entries of list <file> as "<alias> <url> <resolve>" lines (resolve auto when not stated)
-entries() {
-  yq -r '.sources | to_entries | .[] | [.key, .value.url, (.value.resolve // "auto")] | join(" ")' "$1"
-}
+# --- the merged view --------------------------------------------------------------------------
 
-@test "collect: the machine's entries first, an alias in both is one source (the machine's url)" {
-  yml "$GITSRC_LIST" "file:///u/a.git a" "file:///u/bee.git bee"
-  yml "$GITSRC_DEFAULT_LIST" "file:///s/a.git a" "file:///s/c.git c"
+@test "collect: the tool's own list, an organisation's organization.yml and the machine's list, merged" {
+  tool_list
+  org acme origin=acme-io resolve=auto
+  src acme/tools ref=v1
+  src anfs/kernel ref=v2
+  decl acme <<< $'name: acme\nsources:\n  anfs: {origin: .anfs}\n  web: {}\n  tools: {origin: acme-tools}'
   gitsrc_collect
-  [ "${GITSRC_NAMES[*]}" = "a bee c" ]
-  [ "${GITSRC_URLS[0]}" = "file:///u/a.git" ]
-  [ "${GITSRC_LAYERS[*]}" = "default machine default" ]
-  [ "${GITSRC_MINE[*]}" = "url url " ]
-  [ "$(gitsrc_index c)" = 2 ]
+  [ "${GITSRC_O_NAMES[*]}" = "acme anfs" ]
+  [ "${GITSRC_O_ORIGINS[*]}" = "acme-io anfs-io" ]
+  [ "${GITSRC_O_LAYERS[*]}" = "machine default" ]
+  [ "$(view)" = "$(printf '%s\n' \
+    "acme/anfs file://$T/remotes/acme-io/.anfs machine - true" \
+    "acme/web file://$T/remotes/acme-io/web org - true" \
+    "acme/tools file://$T/remotes/acme-io/acme-tools org ovr true" \
+    "anfs/anfs file://$T/remotes/anfs-io/.anfs default - true" \
+    "anfs/kernel file://$T/remotes/anfs-io/system default ovr true" \
+    "anfs/extensions file://$T/remotes/anfs-io/stack default - true")" ]
+  [ "${GITSRC_ORGS[*]}" = "acme acme acme anfs anfs anfs" ]
+  [ "${GITSRC_ORIGINS[*]}" = ".anfs web acme-tools .anfs system stack" ]
+  [ "${GITSRC_REFS[2]} ${GITSRC_REFS[4]}" = "v1 v2" ]
+  # each value's layer
+  [ "${GITSRC_KLAY[o:acme.origin]}" = machine ]
+  [ "${GITSRC_KLAY[o:anfs.resolve]}" = default ]
+  [ "${GITSRC_KLAY[s:acme/tools.origin]}" = org ]
+  [ "${GITSRC_KLAY[s:acme/tools.ref]}" = machine ]
+  [ "${GITSRC_KLAY[s:anfs/kernel.ref]}" = machine ]
+  [ "$(gitsrc_index anfs/kernel)" = 4 ]
+  [ "$(gitsrc_index acme)" = 0 ]   # a bare organisation stands for its default source
   [ "$(gitsrc_index nope)" = 9999 ]
 }
 
-@test "add: an alias is the directory git clone would make (a trailing / too); none, refused" {
-  run gitsrc_add file:///u/app/
-  [ "$output" = "Added source: file:///u/app/ (app)" ]
-  gitsrc_add https://h/o/web.git/ >/dev/null
-  gitsrc_add git@h:o/api.git >/dev/null
+@test "collect: priority first (lower wins), then the machine's order, the tool's own last; resolve explicit unless said" {
+  tool_list
+  org b
+  org a resolve=auto
+  org c priority=2 ui=true
+  org d priority=1
   gitsrc_collect
-  [ "${GITSRC_NAMES[*]}" = "app web api" ]
-  run gitsrc_add file:///
-  [ "$status" -eq 64 ]
-  [[ "$output" == *"names no directory"* ]]
+  [ "${GITSRC_O_NAMES[*]}" = "d c b a anfs" ]
+  [ "${GITSRC_O_RESOLVE[*]}" = "explicit explicit explicit auto auto" ]
+  [ "${GITSRC_O_PRIOS[*]}" = "1 2   " ]
+  [ "${GITSRC_O_UIS[1]}" = true ]
+  [ "${GITSRC_NAMES[*]}" = "d/anfs c/anfs b/anfs a/anfs anfs/anfs anfs/kernel anfs/extensions" ]
+  gitsrc_auto a
+  gitsrc_auto anfs/kernel
+  not gitsrc_auto b
+  gitsrc_auto nope   # no such source: nothing to pass over
+  # the tool's own organisation numbered on this machine comes before the unnumbered
+  org anfs priority=3
+  gitsrc_collect
+  [ "${GITSRC_O_NAMES[*]}" = "d c anfs b a" ]
+  [ "${GITSRC_O_LAYERS[2]}" = default ]
+  [ "${GITSRC_O_MINE[2]}" = 1 ]
 }
 
-@test "collect: YAML, its order the priority; resolve: explicit is collected, explicit" {
-  yml "$GITSRC_LIST" "git@github.com:me/anfs me" "git@github.com:o/anfs org explicit"
-  yml "$GITSRC_DEFAULT_LIST" "https://x/stack stack" "https://x/o org"
-  printf '  # a comment\n  core: {url: https://x/system}\n' >> "$GITSRC_DEFAULT_LIST"
-  gitsrc_collect
-  [ "${GITSRC_NAMES[*]}" = "me org stack core" ]
-  [ "${GITSRC_URLS[0]}" = "git@github.com:me/anfs" ]
-  [ "${GITSRC_URLS[1]}" = "git@github.com:o/anfs" ]
-  [ "${GITSRC_RESOLVE[*]}" = "auto explicit auto auto" ]
-  gitsrc_auto me
-  not gitsrc_auto org
-  gitsrc_auto nope
-  # flow or block style, an entry with no url and no lower source warned about and left out
-  printf 'sources:\n  a:\n    url: /p/a\n    resolve: explicit\n  b: {}\n' > "$GITSRC_LIST"
+@test "collect: bad values warned about and ignored; a list in no known shape read as none" {
+  printf 'organizations:\n  a: {resolve: maybe, priority: high, ui: maybe}\n  "b/c": {}\n  e:\n    sources:\n      x: {clone: maybe}\n      "y/z": {}\n' > "$GITSRC_LIST"
   run gitsrc_collect
-  [[ "$output" == *"source 'b' has no url, and no other list has it"* ]]
+  [[ "$output" == *"organisation 'a' has resolve: 'maybe' (auto or explicit)"* ]]
+  [[ "$output" == *"organisation 'a' has priority 'high', not a number"* ]]
+  [[ "$output" == *"organisation 'a' has ui: 'maybe' (true or false)"* ]]
+  [[ "$output" == *"source 'e/x' has clone: 'maybe' (true or false)"* ]]
+  [[ "$output" == *"'b/c' is not an organisation's label"* ]]
+  [[ "$output" == *"'y/z' is not a source's label"* ]]
   gitsrc_collect 2>/dev/null
-  [ "${GITSRC_NAMES[*]}" = "a stack org core" ]
-  [ "${GITSRC_RESOLVE[0]}" = explicit ]
-  # a resolve: that is neither auto nor explicit, a priority that is no number: warned, ignored
-  printf 'sources:\n  a: {url: /p/a, resolve: maybe, priority: high}\n' > "$GITSRC_LIST"
-  run gitsrc_collect
-  [[ "$output" == *"resolve: 'maybe' (auto or explicit)"* ]]
-  [[ "$output" == *"priority 'high', not a number"* ]]
-}
-
-@test "collect: a list in no known shape is warned about and read as none" {
+  [ "${GITSRC_NAMES[*]}" = "a/anfs e/anfs e/x" ]
+  [ "${GITSRC_O_RESOLVE[0]}" = explicit ]
+  [ "${GITSRC_CLONES[2]}" = true ]
   printf 'file:///u/a.git  a\n' > "$GITSRC_LIST"
   run gitsrc_collect
-  [[ "$output" == *"is not a source list"* ]]
+  [[ "$output" == *"is not a list of organizations"* ]]
   gitsrc_collect 2>/dev/null
   [ "${#GITSRC_NAMES[@]}" -eq 0 ]
+  # the old shape is no list of organisations either
+  printf 'sources:\n  a: {url: file:///x/a.git}\n' > "$GITSRC_LIST"
+  run gitsrc_collect
+  [[ "$output" == *"is not a list of organizations"* ]]
+}
+
+@test "collect: no lists at all is empty, not an error" {
+  gitsrc_collect
+  [ "${#GITSRC_NAMES[@]}" -eq 0 ]
+  [ "${#GITSRC_O_NAMES[@]}" -eq 0 ]
+  not gitsrc_any_list
+  tool_list
+  gitsrc_any_list
+}
+
+@test "collect: an organization.yml's name: alone is a declaration (its default source its only one)" {
+  org acme
+  decl acme <<< 'name: acme'
+  run gitsrc_collect
+  [ -z "$output" ]
+  gitsrc_read_list "$GITSRC_ORGS_DIR/acme.yml" acme
+  [ "$GITSRC_E_NAME" = acme ]
+  [ "${#GITSRC_E_S_NAMES[@]}" -eq 0 ]
 }
 
 @test "sources.sh loads repo.sh from where it really lives, through a link" {
@@ -133,178 +171,79 @@ entries() {
   [ "$output" = anfs_repo_clone ]
 }
 
-@test "collect: no lists at all is empty, not an error" {
+@test "url: an origin with : or / is used as it is; else the repository at the owner on GitHub, https or ssh" {
+  gitsrc_source_url acme .anfs; [ "$REPLY" = "file://$T/remotes/acme/.anfs" ]
+  gitsrc_source_url acme /some/dir; [ "$REPLY" = /some/dir ]
+  gitsrc_source_url acme git@h:o/r.git; [ "$REPLY" = git@h:o/r.git ]
+  gitsrc_source_url acme "~/dev/x"; [ "$REPLY" = "~/dev/x" ]
+  GITSRC_GITHUB=
+  gitsrc_source_url acme tools; [ "$REPLY" = https://github.com/acme/tools ]
+  GITSRC_SSH=true
+  gitsrc_source_url acme tools; [ "$REPLY" = git@github.com:acme/tools ]
+  # a mirror is never ssh
+  GITSRC_GITHUB=https://git.example.com/
+  gitsrc_source_url acme tools; [ "$REPLY" = https://git.example.com/acme/tools ]
+}
+
+@test "ids: <org>/<label>; a bare organisation is its default source's directory" {
+  gitsrc_id_ok acme/tools
+  not gitsrc_id_ok acme
+  not gitsrc_id_ok acme/a/b
+  not gitsrc_id_ok acme/.x
+  gitsrc_subdir acme; [ "$REPLY" = acme/anfs ]
+  gitsrc_subdir acme/tools; [ "$REPLY" = acme/tools ]
+  gitsrc_dir_reply acme; [ "$REPLY" = "$T/repos/acme/anfs" ]
+  [ "$(gitsrc_updated_file acme)" = "$T/cache/updated/acme/anfs" ]
+}
+
+@test "org_name: name: in its organization.yml, else its GitHub owner; the machine's key must be it" {
+  org acme origin=Acme-IO
   gitsrc_collect
-  [ "${#GITSRC_NAMES[@]}" -eq 0 ]
-  not gitsrc_any_list
-  yml "$GITSRC_DEFAULT_LIST" "file:///s/c.git c"
-  gitsrc_any_list
+  not gitsrc_org_name acme
+  [ "$REPLY" = acme-io ]
+  checkout acme/anfs <<< $'organization.yml\tname: acme' >/dev/null
+  gitsrc_org_name acme
+  [ "$REPLY" = acme ]
 }
 
-@test "add: appends, --top prepends, duplicate URL is a no-op" {
-  run gitsrc_add file:///x/one.git
-  [ "$output" = "Added source: file:///x/one.git (one)" ]
-  gitsrc_add --top file:///x/two.git second
-  run gitsrc_add file:///x/one.git
-  [ "$output" = "Source already exists: file:///x/one.git" ]
-  [ "$(entries "$GITSRC_LIST")" = "$(printf 'second file:///x/two.git auto\none file:///x/one.git auto')" ]
-  # --explicit: resolve: explicit; --priority: priority: N; an alias taken by another url is refused
-  run gitsrc_add --explicit --priority 3 file:///x/org.git
-  [ "$output" = "Added source: file:///x/org.git (org, resolve: explicit, priority: 3)" ]
-  entries "$GITSRC_LIST" | grep -qxF 'org file:///x/org.git explicit'
-  [ "$(yq -r '.sources.org.priority' "$GITSRC_LIST")" = 3 ]
-  grep -q '^  org: {' "$GITSRC_LIST"   # one line an entry, as a person writes them
-  run gitsrc_add file:///y/org.git
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"has a source 'org' already"* ]]
-  run gitsrc_add --priority 0 file:///y/z.git
-  [ "$status" -eq 64 ]
-  # a new list starts with what it is
-  head -1 "$GITSRC_LIST" | grep -q '^# The anfs sources of this machine'
-}
-
-@test "add, remove: written through a link" {
-  mkdir -p "$T/repo"
-  yml "$T/repo/sources.yml" "file:///x/a.git a"
-  ln -s "$T/repo/sources.yml" "$GITSRC_LIST"
-  gitsrc_add file:///x/b.git >/dev/null
-  gitsrc_remove a >/dev/null
-  [ -L "$GITSRC_LIST" ]
-  [ "$(entries "$T/repo/sources.yml")" = "b file:///x/b.git auto" ]
-}
-
-@test "add: local is reserved, named or taken from the URL (64)" {
-  run gitsrc_add file:///x/one.git local
-  [ "$status" -eq 64 ]
-  [[ "$output" == *"'local' is reserved"* ]]
-  run gitsrc_add file:///x/local.git
-  [ "$status" -eq 64 ]
-  [ ! -e "$GITSRC_LIST" ]
-}
-
-@test "remove: by alias or URL; a lower layer's source stays, its list never edited" {
-  yml "$GITSRC_LIST" "file:///x/one.git one" "file:///x/two.git two"
-  yml "$GITSRC_DEFAULT_LIST" "file:///s/sys.git sys"
-  gitsrc_remove one
-  gitsrc_remove file:///x/two.git
-  [ -z "$(entries "$GITSRC_LIST")" ]
-  run gitsrc_remove sys
-  [ "$status" -eq 1 ]
-  [ "$output" = "Source sys is the tool's own list's, not this machine's list's: it stays (reach it by its full name only: tool src set-resolve sys explicit)" ]
-  grep -q sys "$GITSRC_DEFAULT_LIST"
-  run gitsrc_remove nope
-  [ "$status" -eq 1 ]
-  [ "$output" = "Source not found: nope (tool src list)" ]
-}
-
-@test "set-url: one write, the entry's place and resolve: kept; through the link" {
-  mkdir -p "$T/repo"
-  yml "$T/repo/sources.yml" "file:///x/a.git a" "file:///x/b.git b explicit" "file:///x/c.git c"
-  ln -s "$T/repo/sources.yml" "$GITSRC_LIST"
-  run gitsrc_set_url b git@github.com:me/b.git
-  [ "$status" -eq 0 ]
-  [ "$output" = "Source b: file:///x/b.git -> git@github.com:me/b.git" ]
-  [ -L "$GITSRC_LIST" ]
-  [ "$(entries "$T/repo/sources.yml")" = "$(printf 'a file:///x/a.git auto\nb git@github.com:me/b.git explicit\nc file:///x/c.git auto')" ]
-  run gitsrc_set_url b git@github.com:me/b.git
-  [ "$output" = "Source b is git@github.com:me/b.git already" ]
-}
-
-@test "set-url: a clone's origin follows; a linked source keeps its own; a directory is linked" {
-  yml "$GITSRC_LIST" "file:///x/a.git a" "$T/work/l l"
-  mkdir -p "$T/repos/a" "$T/work/l" "$T/work/m"
-  git -C "$T/repos/a" init -q
-  git -C "$T/repos/a" remote add origin file:///x/a.git
-  run gitsrc_set_url a git@github.com:me/a.git
-  [ "${lines[1]}" = "a: origin -> git@github.com:me/a.git" ]
-  [ "$(git -C "$T/repos/a" remote get-url origin)" = git@github.com:me/a.git ]
-  # an origin that is not the old URL is its own: left, said; one that is the new URL already, silent
-  git -C "$T/repos/a" remote set-url origin file:///elsewhere/a.git
-  run gitsrc_set_url a https://github.com/me/a2
-  [ "${lines[1]}" = "a: origin is file:///elsewhere/a.git, not git@github.com:me/a.git: left alone" ]
-  [ "$(git -C "$T/repos/a" remote get-url origin)" = file:///elsewhere/a.git ]
-  run gitsrc_set_url a file:///elsewhere/a.git
-  [ "$output" = "Source a: https://github.com/me/a2 -> file:///elsewhere/a.git" ]
-  # a repo made in place (the source's directory itself, onboard's), its origin pushed to: as it is
-  yml "$GITSRC_LIST" "file:///x/a.git a" "$T/repos/p p"
-  mkdir -p "$T/repos/p"; git -C "$T/repos/p" init -q
-  git -C "$T/repos/p" remote add origin git@github.com:me/p.git
-  run gitsrc_set_url p git@github.com:me/p.git
-  [ "$output" = "Source p: $T/repos/p -> git@github.com:me/p.git" ]
-  # a local source (linked), published: its link stays
-  yml "$GITSRC_LIST" "file:///x/a.git a" "$T/work/l l"
-  ln -s "$T/work/l" "$T/repos/l"
-  run gitsrc_set_url l git@github.com:me/l.git
-  [ "${lines[1]}" = "l: a link to $T/work/l, not a clone: its origin is left alone" ]
-  [ "$(readlink "$T/repos/l")" = "$T/work/l" ]
-  # a directory: listed whole and linked
-  run gitsrc_set_url l "$T/work/m"
-  [ "$status" -eq 0 ]
-  [ "$(readlink "$T/repos/l")" = "$T/work/m" ]
-  entries "$GITSRC_LIST" | grep -qxF "l $T/work/m auto"
-}
-
-@test "set-url: a lower layer's source gets an entry in the machine's list; refused: a url another has, no such alias" {
-  yml "$GITSRC_LIST" "file:///x/a.git a" "file:///x/b.git b"
-  yml "$GITSRC_DEFAULT_LIST" "file:///s/sys.git sys"
-  run gitsrc_set_url b file:///x/a.git
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"your source 'a' has file:///x/a.git already"* ]]
-  run gitsrc_set_url sys file:///s/new.git
-  [ "$status" -eq 0 ]
-  [ "$output" = "Source sys: file:///s/sys.git -> file:///s/new.git (in this machine's list, over the tool's own list)" ]
-  grep -q 'file:///s/sys.git' "$GITSRC_DEFAULT_LIST"
-  entries "$GITSRC_LIST" | grep -qxF 'sys file:///s/new.git auto'
-  gitsrc_collect
-  [ "${GITSRC_NAMES[*]}" = "a b sys" ]
-  [ "${GITSRC_LAYERS[2]}" = default ]
-  run gitsrc_set_url nope file:///x/n.git
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"no source 'nope'"* ]]
-  run gitsrc_set_url a "$T/missing"
-  [ "$status" -eq 1 ]
-  run gitsrc_set_url a
-  [ "$status" -eq 64 ]
-}
+# --- each source's directory and state, update ----------------------------------------------
 
 @test "update clones, list shows clean/dirty/missing, dirty repos are skipped" {
   local a b
-  a=$(remote a); b=$(remote b)
-  yml "$GITSRC_LIST" "$a a" "$b b"
-  yml "$GITSRC_DEFAULT_LIST" "file:///nowhere/c.git c"
-
+  a=$(remote a .anfs </dev/null); b=$(remote b .anfs </dev/null)
+  org a; org b
+  printf 'organizations:\n  c: {origin: nowhere}\n' > "$GITSRC_DEFAULT_LIST"
   gitsrc_update a b
-  [ -d "$T/repos/a/.git" ] && [ -d "$T/repos/b/.git" ]
-  [ -f "$T/cache/updated/a" ]
+  [ -d "$T/repos/a/anfs/.git" ] && [ -d "$T/repos/b/anfs/.git" ]
+  [ -f "$T/cache/updated/a/anfs" ]
 
-  echo change >> "$T/repos/b/README"
+  echo change >> "$T/repos/b/anfs/README"
   CLI_COLUMNS=source,status,url,layer,provides run gitsrc_list
-  [ "${lines[0]}" = "a"$'\t'"clean"$'\t'"$a"$'\t'"machine"$'\t'"-" ]
-  [ "${lines[1]}" = "b"$'\t'"dirty"$'\t'"$b"$'\t'"machine"$'\t'"-" ]
-  [ "${lines[2]}" = "c"$'\t'"missing"$'\t'"file:///nowhere/c.git"$'\t'"default"$'\t'"-" ]
-  # the default columns: where each stands (branch, ahead, behind, fetched: the clone src update made)
+  [ "${lines[0]}" = "a/anfs"$'\t'"clean"$'\t'"$a"$'\t'"machine"$'\t'"-" ]
+  [ "${lines[1]}" = "b/anfs"$'\t'"dirty"$'\t'"$b"$'\t'"machine"$'\t'"-" ]
+  [ "${lines[2]}" = "c/anfs"$'\t'"missing"$'\t'"file://$T/remotes/nowhere/.anfs"$'\t'"default"$'\t'"-" ]
+  # the default columns: where each stands (branch, ahead, behind, fetched: the clone update made)
   run gitsrc_list
-  [[ "${lines[0]}" == "a"$'\t'"clean"$'\t'"main"$'\t'"0"$'\t'"0"$'\t'*"s ago"$'\t'"auto"$'\t'"-" ]]
-  [ "${lines[2]}" = "c"$'\t'"missing"$'\t'"-"$'\t'"-"$'\t'"-"$'\t'"-"$'\t'"auto"$'\t'"-" ]
+  [[ "${lines[0]}" == "a/anfs"$'\t'"clean"$'\t'"main"$'\t'"0"$'\t'"0"$'\t'*"s ago"$'\t'"explicit"$'\t'"-" ]]
+  [ "${lines[2]}" = "c/anfs"$'\t'"missing"$'\t'"-"$'\t'"-"$'\t'"-"$'\t'"-"$'\t'"explicit"$'\t'"-" ]
 
   run gitsrc_update b
   [ "$status" -eq 1 ]
-  [[ "$output" == *"Skipping b: has uncommitted changes"* ]]
+  [[ "$output" == *"Skipping b/anfs: has uncommitted changes"* ]]
 
   run gitsrc_update --auto a b
-  [[ "$output" == *"Not updated (uncommitted changes): b"* ]]
+  [[ "$output" == *"Not updated (uncommitted changes): b/anfs"* ]]
 }
 
 @test "status: unpushed for commits the upstream lacks, no upstream for a branch tracking none" {
-  local a
-  a=$(remote a)
-  yml "$GITSRC_LIST" "$a a"
+  remote a .anfs </dev/null >/dev/null
+  org a
   gitsrc_update a
-  local d="$T/repos/a"
-  git -C "$d" -c user.email=t@t -c user.name=t commit -qm more --allow-empty
+  local d="$T/repos/a/anfs"
+  git -C "$d" commit -qm more --allow-empty
   [ "$(gitsrc_status a)" = unpushed ]
   echo change >> "$d/README"
-  [ "$(gitsrc_status a)" = "dirty, unpushed" ]
+  [ "$(gitsrc_status a/anfs)" = "dirty, unpushed" ]
   git -C "$d" checkout -q README
   git -C "$d" push -q origin HEAD:main
   [ "$(gitsrc_status a)" = clean ]
@@ -316,66 +255,107 @@ entries() {
   [ "$(gitsrc_status a)" = "dirty, no upstream" ]
 }
 
-@test "update pulls new commits" {
-  local a
-  a=$(remote a)
-  yml "$GITSRC_LIST" "$a a"
+@test "update pulls new commits; a source of another label at sources/<org>/<label>" {
+  remote a .anfs </dev/null >/dev/null; remote a tools </dev/null >/dev/null
+  org a; src a/tools
   gitsrc_update
-  echo more >> "$T/work/a/README"
-  git -C "$T/work/a" commit -qam more
-  git -C "$T/work/a" push -q "$T/remotes/a.git" HEAD:refs/heads/main
-  gitsrc_update a
-  grep -q more "$T/repos/a/README"
+  [ -d "$T/repos/a/tools/.git" ]
+  upstream a tools
+  gitsrc_update a/tools
+  grep -q more "$T/repos/a/tools/README"
 }
 
 @test "update emits source.updated (host scope) for each source whose HEAD moved, and only those" {
-  local a b ev
-  a=$(remote a) b=$(remote b)
-  yml "$GITSRC_LIST" "$a a" "$b b"
+  local ev
+  remote a .anfs </dev/null >/dev/null; remote b .anfs </dev/null >/dev/null
+  org a; org b
   # anfs_publish as anfs has it (events.sh), into a temp STATE
   ANFS_STATE_HOME="$T/state" HOME="$T/home"
   source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/events.sh"
   ANFS_EVENTS_HOME="$T/state/events" ANFS_ACTOR=shell:t
   gitsrc_update >/dev/null
-  ev() { cat "$T/state/events/host/"*.jsonl 2>/dev/null | yq -p json -oy -r '[.type, .subject, .data.from, .data.to] | join(" ")'; }
+  ev() { cat "$T/state/events/host/"*.jsonl 2>/dev/null | yq -p json -oy -r 'select(.type == "io.anfs.source.updated") | [.type, .subject, .data.from, .data.to] | join(" ")'; }
   # the two clones
   [ "$(ev | wc -l | tr -d ' ')" = 2 ]
-  [ "$(ev | sed -n 1p)" = "io.anfs.source.updated a  $(git -C "$T/repos/a" rev-parse HEAD)" ]
+  [ "$(ev | sed -n 1p)" = "io.anfs.source.updated a/anfs  $(git -C "$T/repos/a/anfs" rev-parse HEAD)" ]
   local old
-  old=$(git -C "$T/repos/a" rev-parse HEAD)
-  echo more >> "$T/work/a/README"
-  git -C "$T/work/a" commit -qam more
-  git -C "$T/work/a" push -q "$T/remotes/a.git" HEAD:refs/heads/main
+  old=$(git -C "$T/repos/a/anfs" rev-parse HEAD)
+  upstream a .anfs
   gitsrc_update >/dev/null
   # a moved, b did not
   [ "$(ev | wc -l | tr -d ' ')" = 3 ]
-  [ "$(ev | tail -1)" = "io.anfs.source.updated a $old $(git -C "$T/repos/a" rev-parse HEAD)" ]
+  [ "$(ev | tail -1)" = "io.anfs.source.updated a/anfs $old $(git -C "$T/repos/a/anfs" rev-parse HEAD)" ]
   ANFS_EVENTS=off
+  upstream a .anfs again
   gitsrc_update >/dev/null
   [ "$(ev | wc -l | tr -d ' ')" = 3 ]
 }
 
+@test "update: clone: false is not cloned (said when named); the default source always is" {
+  remote a .anfs </dev/null >/dev/null; remote a tools </dev/null >/dev/null
+  org a; src a/tools clone=false
+  run gitsrc_update
+  [ "$status" -eq 0 ]
+  [ -d "$T/repos/a/anfs/.git" ] && [ ! -e "$T/repos/a/tools" ]
+  [[ "$output" != *"a/tools"* ]]
+  run gitsrc_update a/tools
+  [ "$status" -eq 0 ]
+  [ "$output" = "Not cloning a/tools: clone: false on this machine (tool source add a/tools clones it)" ]
+}
+
+@test "update: an organisation's .anfs links its organization.yml, and the sources it declares are cloned in the same run" {
+  remote acme-io .anfs <<< $'organization.yml\tname: acme\\nsources:\\n  anfs: {origin: .anfs}\\n  web: {}\\n  docs: {clone: false}' >/dev/null
+  remote acme-io web </dev/null >/dev/null
+  org acme origin=acme-io
+  run gitsrc_update acme
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Linked: $T/config/organizations/acme.yml -> acme's organization.yml"* ]]
+  [ "$(readlink "$GITSRC_ORGS_DIR/acme.yml")" = "$T/repos/acme/anfs/organization.yml" ]
+  [ -d "$T/repos/acme/web/.git" ] && [ ! -e "$T/repos/acme/docs" ]
+  gitsrc_collect
+  [ "${GITSRC_NAMES[*]}" = "acme/anfs acme/web acme/docs" ]
+  [ "${GITSRC_LAYERS[*]}" = "machine org org" ]
+  [ "${GITSRC_CLONES[2]}" = false ]
+  # a second run links nothing again
+  run gitsrc_update acme
+  [[ "$output" != *"Linked:"* ]]
+}
+
+@test "update: an organisation that calls itself otherwise is refused, its declaration not linked" {
+  remote maxcole .anfs <<< $'organization.yml\tname: roteoh\\nsources:\\n  extra: {}' >/dev/null
+  org maxcole
+  run gitsrc_update maxcole
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"organisation maxcole calls itself 'roteoh' (name: in its organization.yml)"*"refused"* ]]
+  [ ! -e "$GITSRC_ORGS_DIR/maxcole.yml" ]
+  [ ! -e "$T/repos/maxcole/extra" ]
+  # no name: is its GitHub owner's
+  remote lgat-io .anfs </dev/null >/dev/null
+  org lgat origin=lgat-io
+  run gitsrc_update lgat
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"organisation lgat calls itself 'lgat-io' (its GitHub owner: it declares no name:)"* ]]
+}
+
 @test "update_stale: only repos older than the TTL" {
-  local a b
-  a=$(remote a); b=$(remote b)
-  yml "$GITSRC_LIST" "$a a" "$b b"
+  remote a .anfs </dev/null >/dev/null; remote b .anfs </dev/null >/dev/null
+  org a; org b
   gitsrc_update a
   GITSRC_UPDATE_TTL=3600
   gitsrc_stale b
   not gitsrc_stale a
   run gitsrc_update_stale
-  [[ "$output" == *"Cloning: $b"* ]]
-  [[ "$output" != *"Updating: a"* ]]
+  [[ "$output" == *"Cloning: file://$T/remotes/b/.anfs"* ]]
+  [[ "$output" != *"Updating: a/anfs"* ]]
 }
 
 @test "update_stale: an unreachable source is retried once per TTL, not by every run" {
-  local a
-  a=$(remote a)
-  yml "$GITSRC_LIST" "$a a" "file://$T/missing.git gone"
+  remote a .anfs </dev/null >/dev/null
+  org a; org gone
   GITSRC_UPDATE_TTL=3600
   run gitsrc_update_stale
-  [[ "$output" == *"Not updated (unreachable): gone"* ]]
-  [ -f "$T/cache/updated/gone.failed" ]
+  [[ "$output" == *"Not updated (unreachable): gone/anfs"* ]]
+  [ -f "$T/cache/updated/gone/anfs.failed" ]
   not gitsrc_stale gone
   run gitsrc_update_stale
   [[ "$output" != *"gone"* ]]
@@ -383,377 +363,115 @@ entries() {
   run gitsrc_update gone
   [ "$status" -ne 0 ]
   # once the attempt is older than the TTL it is due again
-  echo 1 > "$T/cache/updated/gone.failed"
+  echo 1 > "$T/cache/updated/gone/anfs.failed"
   gitsrc_stale gone
 }
 
 @test "local paths: linked into the repos dir, never cloned; LINK_LOCAL resolves them in place" {
-  mkdir -p "$T/mine"
-  yml "$GITSRC_LIST" "$T/mine mine"
+  mkdir -p "$T/mine" "$T/notes"
+  org mine; src mine/anfs origin="$T/mine"; src mine/notes origin="$T/notes"
   run gitsrc_update
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Linked: $T/mine (mine)"* ]]
-  [ "$(readlink "$T/repos/mine")" = "$T/mine" ]
-  # A second update leaves the link alone
+  [[ "$output" == *"Linked: $T/mine (mine/anfs)"* ]]
+  [ "$(readlink "$T/repos/mine/anfs")" = "$T/mine" ]
+  [ "$(readlink "$T/repos/mine/notes")" = "$T/notes" ]
+  # a second update leaves the links alone
   run gitsrc_update
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 
   gitsrc_collect
-  [ "$(gitsrc_dir mine)" = "$T/repos/mine" ]
+  [ "$(gitsrc_dir mine)" = "$T/repos/mine/anfs" ]
   GITSRC_LINK_LOCAL=true
   [ "$(gitsrc_dir mine)" = "$T/mine" ]
+  [ "$(gitsrc_dir mine/notes)" = "$T/notes" ]
   [ "$(gitsrc_status mine)" = local ]
 }
 
-@test "local paths: something real in the way is reported, not replaced" {
-  mkdir -p "$T/mine" "$T/repos/mine"
-  yml "$GITSRC_LIST" "$T/mine mine"
+@test "local paths: something real in the way is reported, not replaced; a missing one skipped" {
+  mkdir -p "$T/mine" "$T/repos/mine/anfs"
+  org mine; src mine/anfs origin="$T/mine"; src mine/gone origin="$T/nope"
   run gitsrc_update
   [ "$status" -ne 0 ]
-  [[ "$output" == *"in the way"* ]]
-  [ ! -L "$T/repos/mine" ]
-}
-
-@test "add: a local path is linked at once (no src update), listed whole; a missing one is refused" {
-  mkdir -p "$T/mine" "$T/sub/rel"
-  run gitsrc_add "$T/mine"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Added source: $T/mine (mine)"*"Linked: $T/mine (mine)"* ]]
-  [ "$(readlink "$T/repos/mine")" = "$T/mine" ]
-  # a relative path is listed absolute; the alias as given
-  run bash -c 'cd "$1/sub" && source "$2" && GITSRC_LIST=$1/config/sources.yml GITSRC_REPOS_DIR=$1/repos gitsrc_add rel/ there' _ "$T" "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/sources.sh"
-  [ "$status" -eq 0 ]
-  entries "$GITSRC_LIST" | grep -qxF "there $T/sub/rel auto"
-  [ "$(readlink "$T/repos/there")" = "$T/sub/rel" ]
-  # added again: linked again when the link went away
-  rm "$T/repos/mine"
-  run gitsrc_add "$T/mine"
-  [[ "$output" == *"Source already exists"*"Linked: $T/mine (mine)"* ]]
-  [ -L "$T/repos/mine" ]
-  # in the way: listed, the link not made, false
-  mkdir -p "$T/other" "$T/repos/other"
-  run gitsrc_add "$T/other"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"in the way"* ]]
-  entries "$GITSRC_LIST" | grep -qxF "other $T/other auto"
-  # not a directory: refused, not listed
-  run gitsrc_add "$T/nope"
-  [ "$status" -eq 1 ]
-  [ "$output" = "tool: $T/nope is neither a git URL nor a directory" ]
-  not grep -q nope "$GITSRC_LIST"
-}
-
-@test "add: a bare GitHub owner is its <owner>/.anfs (https, as the shipped sources), aliased the owner" {
-  # no network: add only lists it (the next src update clones it)
-  run gitsrc_add acme-io
-  [ "$status" -eq 0 ]
-  [ "$output" = "Added source: https://github.com/acme-io/.anfs (acme-io)" ]
-  entries "$GITSRC_LIST" | grep -qxF 'acme-io https://github.com/acme-io/.anfs auto'
-  # an alias overrides the owner
-  run gitsrc_add --explicit other org
-  [ "$output" = "Added source: https://github.com/other/.anfs (org, resolve: explicit)" ]
-  entries "$GITSRC_LIST" | grep -qxF 'org https://github.com/other/.anfs explicit'
-  # a directory named like an owner is a directory, as before
-  mkdir -p "$T/here/acme"
-  run bash -c 'cd "$1/here" && source "$2" && GITSRC_LIST=$1/config/sources.yml GITSRC_REPOS_DIR=$1/repos GITSRC_LINK_LOCAL=false gitsrc_add acme' _ "$T" "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/sources.sh"
-  [ "$status" -eq 0 ]
-  entries "$GITSRC_LIST" | grep -qxF "acme $T/here/acme auto"
-  # a URL is unchanged, its alias optional as before
-  run gitsrc_add git@github.com:acme-io/tools.git
-  [ "$output" = "Added source: git@github.com:acme-io/tools.git (tools)" ]
-  run gitsrc_add https://github.com/acme-io/.anfs
-  [ "$output" = "Source already exists: https://github.com/acme-io/.anfs" ]
-  # not an owner (a character GitHub refuses) and no directory: refused, as before
-  run gitsrc_add 'no_such.dir'
-  [ "$status" -eq 1 ]
-  [ "$output" = "tool: no_such.dir is neither a git URL nor a directory" ]
-}
-
-@test "add, add_own: a bare repository is refused, with the file:// URL that clones it (no working tree to use in place)" {
-  url=$(remote bare)
-  bare="${url#file://}"
-  run gitsrc_add "$bare" lc
-  [ "$status" -eq 1 ]
-  [ "$output" = "tool: $bare is a bare git repository, with no files to use in place: give it as $url to clone it" ]
-  [ ! -e "$T/repos/lc" ]
-  not grep -q lc "$GITSRC_LIST"
-  run gitsrc_add_own "$bare"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"is a bare git repository"*"give it as $url to clone it"* ]]
-  [ ! -e "$T/repos/user" ]
-  # its file:// URL is cloned
-  run gitsrc_add "$url" lc
-  [ "$status" -eq 0 ]
-}
-
-@test "add, remove: no Error: lines; a usage error is 64 (anfs_fail when log.sh is loaded)" {
-  run gitsrc_add
-  [ "$status" -eq 64 ]
-  [[ "$output" == "tool: src add needs a git URL"* ]]
-  run gitsrc_remove
-  [ "$status" -eq 64 ]
-  source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/log.sh"
-  ANFS_LOG=off CLI_TOOL=anfs
-  run gitsrc_add file:///x/one.git local
-  [ "$status" -eq 64 ]
-  [[ "$output" == "anfs: 'local' is reserved"* ]]
-  not grep -nE "(echo|printf)[^#]*[\"']Error[: ]" "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/sources.sh" "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/resolve.sh"
+  [[ "$output" == *"Skipping mine/anfs: $T/repos/mine/anfs is in the way of the link to $T/mine"* ]]
+  [[ "$output" == *"Skipping mine/gone: $T/nope does not exist"* ]]
+  [ ! -L "$T/repos/mine/anfs" ]
 }
 
 @test "provides: the GITSRC_DIRS a source has, shown by list" {
-  mkdir -p "$T/repos/a/packages" "$T/repos/a/spaces" "$T/repos/b"
-  yml "$GITSRC_LIST" "file:///x/a.git a" "file:///x/b.git b"
+  mkdir -p "$T/repos/a/anfs/packages" "$T/repos/a/anfs/spaces" "$T/repos/b/anfs"
+  org a; org b
   GITSRC_DIRS="packages containers machines skills spaces"
   gitsrc_collect
-  [ "$(gitsrc_provides a)" = "packages spaces" ]
-  [ -z "$(gitsrc_provides b)" ]
+  [ "$(gitsrc_provides a/anfs)" = "packages spaces" ]
+  [ -z "$(gitsrc_provides b/anfs)" ]
   CLI_COLUMNS=source,status,provides run gitsrc_list
-  [[ "${lines[0]}" == "a"$'\t'*$'\t'"packages spaces" ]]
-  [[ "${lines[1]}" == "b"$'\t'*$'\t'"-" ]]
-  # A list in JSON is a list
+  [[ "${lines[0]}" == "a/anfs"$'\t'*$'\t'"packages spaces" ]]
+  [[ "${lines[1]}" == "b/anfs"$'\t'*$'\t'"-" ]]
+  # a list in JSON is a list
   ANFS_JSON=true run gitsrc_list
   run yq -p json -r '.[] | .source + ":" + (.provides | join("+")) + ":" + (.provides | length | tostring)' <<< "$output"
-  [ "${lines[0]}" = "a:packages+spaces:2" ]
-  [ "${lines[1]}" = "b::0" ]
+  [ "${lines[0]}" = "a/anfs:packages+spaces:2" ]
+  [ "${lines[1]}" = "b/anfs::0" ]
   # pmm's kinds are machines/ and images/ (networks are below machines/, and are nothing there)
   GITSRC_DIRS="packages containers machines images skills spaces"
-  mkdir -p "$T/repos/b/images/x"
-  [ "$(gitsrc_provides b)" = "images" ]
-  mkdir -p "$T/repos/b/machines/networks"
-  [ "$(gitsrc_provides b)" = "machines images" ]
+  mkdir -p "$T/repos/b/anfs/images/x"
+  [ "$(gitsrc_provides b/anfs)" = "images" ]
+  mkdir -p "$T/repos/b/anfs/machines/networks"
+  [ "$(gitsrc_provides b/anfs)" = "machines images" ]
 }
 
-@test "ssh: rewrites the machine's https entries; a lower layer's list is never edited, its URL only used to clone" {
-  yml "$GITSRC_LIST" "https://github.com/me/u.git u"
-  yml "$GITSRC_DEFAULT_LIST" "https://github.com/me/s.git s"
-  run gitsrc_ssh
-  [ "${lines[0]}" = "u: sources.yml -> git@github.com:me/u.git" ]
-  [ "${lines[1]}" = "s: https in the tool's own list, only used for the first clone" ]
-  [ "$(entries "$GITSRC_LIST")" = "u git@github.com:me/u.git auto" ]
-  grep -q 'https://github.com/me/s.git' "$GITSRC_DEFAULT_LIST"
-}
-
-@test "ssh: a default source's clone has its origin switched; the list keeps https" {
-  yml "$GITSRC_DEFAULT_LIST" "https://github.com/me/s.git s"
-  mkdir -p "$T/repos/s"
-  git -C "$T/repos/s" init -q
-  git -C "$T/repos/s" remote add origin https://github.com/me/s.git
-  run gitsrc_ssh s
-  [ "$output" = "s: origin -> git@github.com:me/s.git; the https URL of the tool's own list is only used for the first clone" ]
-  grep -q 'https://github.com/me/s.git' "$GITSRC_DEFAULT_LIST"
-  # and src list shows the clone's origin, what it pulls from
-  gitsrc_collect
-  run gitsrc_list_rows
-  [[ "$output" == *"git@github.com:me/s.git"* ]]
-  [[ "$output" != *"https://github.com/me/s.git"* ]]
-}
-
-@test "provides: core's containers/ is ui only (the test boxes are anfs-dev's), images/ and no machines" {
+@test "provides: the kernel's containers/ is ui only (the test boxes are anfs-dev's), images/ and no machines" {
   local core
   core=$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)
-  yml "$GITSRC_LIST" "$core core"
+  org anfs; src anfs/kernel origin="$core"
   GITSRC_DIRS="packages containers machines images skills spaces"
   GITSRC_LINK_LOCAL=true
   gitsrc_collect
-  [[ " $(gitsrc_provides core) " == *" containers "* ]]
-  [[ " $(gitsrc_provides core) " == *" images "* ]]
+  [[ " $(gitsrc_provides anfs/kernel) " == *" containers "* ]]
+  [[ " $(gitsrc_provides anfs/kernel) " == *" images "* ]]
   [ "$(ls "$core/containers")" = ui ]
   [ -z "$(git -C "$core" ls-files machines)" ]
 }
 
-# --- your own repo (gitsrc_add_own, gitsrc_own_alias, gitsrc_own_repo) ----------------------------
-
-# A bare remote whose declaration (sources.yml at its top) is stdin; prints its file:// URL
-own_remote() {
-  local bare="$T/remotes/$1.git" work="$T/work/$1"
-  git init -q --bare "$bare"
-  git init -q "$work"
-  cat > "$work/sources.yml"
-  git -C "$work" add -A
-  git -C "$work" commit -qm init
-  git -C "$work" push -q "$bare" HEAD:refs/heads/main
-  git -C "$bare" symbolic-ref HEAD refs/heads/main
-  echo "file://$bare"
-}
-
-@test "own: a URL's ssh and https forms are one (GitHub's path case-blind); a port and .git dropped" {
-  for u in git@github.com:Rjay/anfs.git ssh://git@github.com/rjay/anfs https://github.com/rjay/anfs/; do
-    gitsrc_url_norm "$u"; [ "$REPLY" = github.com/rjay/anfs ]
-  done
-  gitsrc_url_norm ssh://git@Host:2222/O/r.git; [ "$REPLY" = host/O/r ]
-  gitsrc_url_norm file:///x/y.git; [ "$REPLY" = /x/y ]
-}
-
-@test "own: a git URL is cloned, then kept under the alias its own declaration gives it, priority 1" {
-  local url
-  url=$(own_remote me <<<"# mine
-sources:
-  me: {url: file://$T/remotes/me.git}
-  other: {url: file:///x/other.git}")
-  yml "$GITSRC_LIST" "file:///x/stack.git stack"
-  run gitsrc_add_own "$url"
-  [ "$status" -eq 0 ]
-  [ "${lines[${#lines[@]}-1]}" = me ]
-  [ -f "$T/repos/me/sources.yml" ]
-  [ ! -e "$T/repos/user" ]
-  [ "$(entries "$GITSRC_LIST")" = "$(printf 'me %s auto\nstack file:///x/stack.git auto' "$url")" ]
-  [ "$(yq -r '.sources.me.priority' "$GITSRC_LIST")" = 1 ]
-}
-
-@test "own: the declaration may name the repo by its origin in another form (ssh for https)" {
-  local url dir="$T/clone"
-  url=$(own_remote me <<<"sources: {you: {url: 'git@github.com:You/Anfs.git'}}")
-  git clone -q "$url" "$dir"
-  git -C "$dir" remote set-url origin https://github.com/you/anfs
-  gitsrc_own_alias "$dir" "$url"
-  [ "$REPLY" = you ]
-}
-
-@test "own: a local path is listed where it is, under the alias its declaration gives that path" {
-  local dir="$T/mine"
-  mkdir -p "$dir"
-  yml "$dir/sources.yml" "$dir mine"
-  run gitsrc_add_own "$dir"
-  [ "$status" -eq 0 ]
-  [ "${lines[${#lines[@]}-1]}" = mine ]
-  [ "$(entries "$GITSRC_LIST" | head -1)" = "mine $dir auto" ]
-  [ "$(readlink "$T/repos/mine")" = "$dir" ]
-}
-
-@test "own: a local path whose declaration names it only by its origin URL gets that alias" {
-  local url dir="$T/clone"
-  url=$(own_remote me <<<"sources: {you: {url: 'git@github.com:you/anfs'}}")
-  git clone -q "$url" "$dir"
-  git -C "$dir" remote set-url origin https://github.com/you/anfs.git
-  run gitsrc_add_own "$dir"
-  [ "$status" -eq 0 ]
-  [ "${lines[${#lines[@]}-1]}" = you ]
-  [ "$(entries "$GITSRC_LIST" | head -1)" = "you $dir auto" ]
-}
-
-@test "own: a declaration that names no source for the repo: its repo's name (never user), with a warning" {
-  local url
-  url=$(own_remote me <<<"sources: {other: {url: 'file:///x/other.git'}}")
-  run gitsrc_add_own "$url"
-  [ "$status" -eq 0 ]
-  [ "${lines[${#lines[@]}-1]}" = me ]
-  [[ "$output" == *"lists no source for the repo itself"* ]]
-  [ -f "$T/repos/me/sources.yml" ] && [ ! -e "$T/repos/user" ]
-  [ "$(entries "$GITSRC_LIST" | head -1)" = "me $url auto" ]
-}
-
-@test "own: no declaration: its repo's name" {
-  local url
-  url=$(remote plain)
-  run gitsrc_add_own "$url"
-  [ "${lines[${#lines[@]}-1]}" = plain ]
-  [ -f "$T/repos/plain/README" ]
-}
-
-@test "own: a declaration that names it user: its repo's name, that entry renamed (said, to commit); --as names it" {
-  local url
-  url=$(own_remote me <<<"sources: {user: {url: 'file://$T/remotes/me.git'}}")
-  run gitsrc_add_own "$url"
-  [ "$status" -eq 0 ]
-  [ "${lines[${#lines[@]}-1]}" = me ]
-  [ "$(yq -r '.sources | keys | join(" ")' "$T/repos/me/sources.yml")" = me ]
-  [[ "$output" == *"its own list named it 'user', now 'me': commit"* ]]
-  [ ! -e "$T/repos/user" ]
-  run gitsrc_add_own "$(remote other)" mine
-  [ "${lines[${#lines[@]}-1]}" = mine ]
-  [ -d "$T/repos/mine" ] && [ ! -e "$T/repos/other" ]
-  run gitsrc_add_own "$url" user
-  [ "$status" -eq 64 ]
-}
-
-@test "own: its alias already cloned from the same repo: that clone is used, the new one dropped" {
-  local url
-  url=$(own_remote me <<<"sources: {me: {url: 'file://$T/remotes/me.git'}}")
-  git clone -q "$url" "$T/repos/me"
-  run gitsrc_add_own "$url"
-  [ "${lines[${#lines[@]}-1]}" = me ]
-  [ ! -e "$T/repos/user" ]
-  [ -d "$T/repos/me/.git" ]
-}
-
-@test "own: its name taken by another repo: stops, saying what to do; nothing added" {
-  local url
-  url=$(own_remote me <<<"sources: {me: {url: 'file://$T/remotes/me.git'}}")
-  git clone -q "$(remote other)" "$T/repos/me"
-  run gitsrc_add_own "$url"
+@test "ssh: a clone's origin is switched to ssh; no list is edited" {
+  tool_list
+  local before
+  before=$(cat "$GITSRC_DEFAULT_LIST")
+  mkdir -p "$T/repos/anfs/kernel"
+  git -C "$T/repos/anfs/kernel" init -q
+  git -C "$T/repos/anfs/kernel" remote add origin https://github.com/anfs-io/system.git
+  run gitsrc_ssh anfs/kernel
+  [ "$output" = "anfs/kernel: origin -> git@github.com:anfs-io/system.git" ]
+  [ "$(git -C "$T/repos/anfs/kernel" remote get-url origin)" = git@github.com:anfs-io/system.git ]
+  run gitsrc_ssh anfs/kernel
+  [ "$output" = "anfs/kernel: already SSH" ]
+  [ "$(cat "$GITSRC_DEFAULT_LIST")" = "$before" ]
+  [ ! -e "$GITSRC_LIST" ]
+  # list shows the clone's origin, what it pulls from
+  gitsrc_collect
+  run gitsrc_list_rows
+  [[ "$output" == *"git@github.com:anfs-io/system.git"* ]]
+  run gitsrc_ssh anfs/nope
   [ "$status" -eq 1 ]
-  [[ "$output" == *"is not a clone of"*"--as <alias>"* ]]
-  [ ! -e "$T/repos/user" ]
-  not grep -qF "$url" "$GITSRC_LIST" 2>/dev/null
-  # its declaration's name taken, the repo's name free: the clone made is taken back
-  rm -rf "$T/remotes/me.git" "$T/work/me" "$T/repos/me"
-  url=$(own_remote me <<<"sources: {you: {url: 'file://$T/remotes/me.git'}}")
-  git clone -q "$(remote other2)" "$T/repos/you"
-  run gitsrc_add_own "$url"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"names it 'you'"*"--as <alias>"* ]]
-  [ ! -e "$T/repos/me" ]
-  not grep -qF "$url" "$GITSRC_LIST" 2>/dev/null
-}
-
-@test "own: a rerun, the repo listed and cloned under its own alias already: that alias, no warning" {
-  local url
-  url=$(own_remote me <<<"sources: {me: {url: 'file://$T/remotes/me.git'}}")
-  gitsrc_add_own "$url" >/dev/null 2>&1
-  run gitsrc_add_own "$url"
-  [ "$status" -eq 0 ]
-  [ "${lines[${#lines[@]}-1]}" = me ]
-  [[ "$output" != *"lists no source for the repo itself"* ]]
-  [ ! -e "$T/repos/user" ]
-  [ "$(entries "$GITSRC_LIST")" = "me file://$T/remotes/me.git auto" ]
-  # the URL in another form (.git dropped, a trailing slash) is the same repo
-  run gitsrc_add_own "${url%.git}/"
-  [ "${lines[${#lines[@]}-1]}" = me ]
-  [[ "$output" != *"lists no source"* ]]
-  [ ! -e "$T/repos/user" ]
-  [ "$(entries "$GITSRC_LIST")" = "me file://$T/remotes/me.git auto" ]
-}
-
-@test "own_repo: the machine's highest-priority source a bare name reaches; never a lower layer's; else none" {
-  rm -f "$GITSRC_LIST"
-  yml "$GITSRC_DEFAULT_LIST" "file:///s/core.git core"
-  gitsrc_collect
-  run gitsrc_own_repo
-  [ "$status" -eq 1 ]
-  yml "$GITSRC_LIST" "file:///x/a.git a" "file:///x/me.git me"
-  gitsrc_collect
-  gitsrc_own_repo
-  [ "$REPLY" = a ]
-  yml "$GITSRC_LIST" "file:///x/a.git a" "file:///x/me.git me - 1"
-  gitsrc_collect
-  gitsrc_own_repo
-  [ "$REPLY" = me ]
-  yml "$GITSRC_LIST" "file:///x/a.git a" "file:///x/me.git me explicit 1"
-  gitsrc_collect
-  gitsrc_own_repo
-  [ "$REPLY" = a ]
 }
 
 @test "linked: a git-URL source whose directory is a link is never pulled, by update or the automatic one" {
   local a
-  a=$(remote a)
-  # a checkout elsewhere (install.sh --sources, a local --repo whose declaration names it by URL)
-  git clone -q "${a#file://}" "$T/checkout"
-  yml "$GITSRC_LIST" "$a a"
-  mkdir -p "$T/repos"
-  ln -s "$T/checkout" "$T/repos/a"
-  # a commit upstream the checkout must not get
-  git -C "$T/work/a" commit -q --allow-empty -m later
-  git -C "$T/work/a" push -q "${a#file://}" HEAD:refs/heads/main
+  a=$(remote a .anfs </dev/null)
+  # a checkout elsewhere (install.sh --sources)
+  git clone -q "$a" "$T/checkout"
+  org a
+  mkdir -p "$T/repos/a"; ln -s "$T/checkout" "$T/repos/a/anfs"
+  upstream a .anfs later
   local head
   head=$(git -C "$T/checkout" rev-parse HEAD)
 
   run gitsrc_update
   [ "$status" -eq 0 ]
-  [ "$output" = "Not pulling a: a link to $T/checkout (a local checkout)" ]
+  [ "$output" = "Not pulling a/anfs: a link to $T/checkout (a local checkout)" ]
   [ "$(git -C "$T/checkout" rev-parse HEAD)" = "$head" ]
-  [ -L "$T/repos/a" ]
+  [ -L "$T/repos/a/anfs" ]
 
   run gitsrc_update --auto a
   [ "$status" -eq 0 ]
@@ -765,17 +483,136 @@ sources:
   [ "$(git -C "$T/checkout" rev-parse HEAD)" = "$head" ]
 }
 
-@test "linked: src list shows the link's path, src ssh leaves its origin alone" {
-  mkdir -p "$T/checkout" "$T/repos"
+@test "linked: list shows the link's path, ssh leaves its origin alone" {
+  mkdir -p "$T/checkout" "$T/repos/anfs"
   git -C "$T/checkout" init -q
-  git -C "$T/checkout" remote add origin https://github.com/me/s.git
-  yml "$GITSRC_DEFAULT_LIST" "https://github.com/me/s.git s"
-  ln -s "$T/checkout" "$T/repos/s"
+  git -C "$T/checkout" remote add origin https://github.com/anfs-io/system.git
+  tool_list
+  ln -s "$T/checkout" "$T/repos/anfs/kernel"
   gitsrc_collect
   run gitsrc_list_rows
-  [[ "$output" == "s"$'\x1f'*$'\x1f'"$T/checkout"$'\x1f'"default"* ]]
+  [[ "${lines[1]}" == "anfs/kernel"$'\x1f'*$'\x1f'"$T/checkout"$'\x1f'"default"* ]]
+  run gitsrc_ssh anfs/kernel
+  [ "$output" = "anfs/kernel: a link to $T/checkout, not a clone: its origin is left alone" ]
+  [ "$(git -C "$T/checkout" remote get-url origin)" = https://github.com/anfs-io/system.git ]
+}
 
-  run gitsrc_ssh s
-  [ "$output" = "s: a link to $T/checkout, not a clone: its origin is left alone" ]
-  [ "$(git -C "$T/checkout" remote get-url origin)" = https://github.com/me/s.git ]
+@test "messages: no Error: lines; anfs_fail's codes when log.sh is loaded" {
+  not grep -nE "(echo|printf)[^#]*[\"']Error[: ]" "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/sources.sh" "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/resolve.sh"
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/log.sh"
+  ANFS_LOG=off CLI_TOOL=anfs
+  run gitsrc_show nope/x
+  [ "$status" -eq 69 ]
+  [[ "$output" == "anfs: no source 'nope/x'"* ]]
+}
+
+# --- your own organisation (gitsrc_add_own, gitsrc_own_repo) ----------------------------------
+
+@test "own: a URL's ssh and https forms are one (GitHub's path case-blind); a port and .git dropped" {
+  for u in git@github.com:Rjay/anfs.git ssh://git@github.com/rjay/anfs https://github.com/rjay/anfs/; do
+    gitsrc_url_norm "$u"; [ "$REPLY" = github.com/rjay/anfs ]
+  done
+  gitsrc_url_norm ssh://git@Host:2222/O/r.git; [ "$REPLY" = host/O/r ]
+  gitsrc_url_norm file:///x/y.git; [ "$REPLY" = /x/y ]
+}
+
+@test "own: a GitHub .anfs is its owner's organisation, resolve: auto, priority 1, cloned and its organization.yml linked" {
+  local url
+  url=$(remote rjayroach .anfs <<< $'organization.yml\tname: rjayroach\\nsources:\\n  tools: {}')
+  remote rjayroach tools </dev/null >/dev/null
+  tool_list
+  run gitsrc_add_own "$url"
+  [ "$status" -eq 0 ]
+  [ "${lines[${#lines[@]}-1]}" = rjayroach ]
+  [[ "$output" == *"Added organisation rjayroach (resolve: auto, priority 1): your own"* ]]
+  [ "$(yq -o json -I0 '.organizations' "$GITSRC_LIST")" = '{"rjayroach":{"resolve":"auto","priority":1}}' ]
+  [ -f "$T/repos/rjayroach/anfs/organization.yml" ] && [ -d "$T/repos/rjayroach/tools/.git" ]
+  [ -L "$GITSRC_ORGS_DIR/rjayroach.yml" ]
+  # a rerun, the URL in another form: that organisation, nothing added
+  run gitsrc_add_own "${url}.git/"
+  [ "$status" -eq 0 ]
+  [ "${lines[${#lines[@]}-1]}" = rjayroach ]
+  [[ "$output" != *"Added organisation"* ]]
+  [ "$(yq -r '.organizations | keys | join(" ")' "$GITSRC_LIST")" = rjayroach ]
+  gitsrc_collect
+  gitsrc_own_repo
+  [ "$REPLY" = rjayroach/anfs ] && [ "$GITSRC_OWN_ORG" = rjayroach ]
+}
+
+@test "own: a repository other than .anfs is its default source's origin; --as names the organisation" {
+  local url
+  url=$(remote maxcole anfs-home <<< $'organization.yml\tname: roteoh')
+  run gitsrc_add_own "$url" roteoh
+  [ "$status" -eq 0 ]
+  [ "${lines[${#lines[@]}-1]}" = roteoh ]
+  [ "$(yq -o json -I0 '.organizations.roteoh' "$GITSRC_LIST")" = '{"origin":"maxcole","resolve":"auto","priority":1,"sources":{"anfs":{"origin":"anfs-home"}}}' ]
+  [ -d "$T/repos/roteoh/anfs/.git" ]
+  # the URL is roteoh's already: not under another name
+  run gitsrc_add_own "$url" other
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"is organisation roteoh's already: remove it first to label it other"* ]]
+}
+
+@test "own: its declared name differs from the name it is given: refused" {
+  local url
+  url=$(remote maxcole .anfs <<< $'organization.yml\tname: roteoh')
+  run gitsrc_add_own "$url"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"organisation maxcole calls itself 'roteoh'"* ]]
+}
+
+@test "own: a local path is used where it is (linked), named after its directory" {
+  local dir="$T/dev/mine"
+  mkdir -p "$dir"
+  printf 'name: mine\n' > "$dir/organization.yml"
+  run gitsrc_add_own "$dir"
+  [ "$status" -eq 0 ]
+  [ "${lines[${#lines[@]}-1]}" = mine ]
+  [ "$(yq -r '.organizations.mine.sources.anfs.origin' "$GITSRC_LIST")" = "$(cd -P "$dir" && pwd -P)" ]
+  [ "$(readlink "$T/repos/mine/anfs")" = "$(cd -P "$dir" && pwd -P)" ]
+  [ -L "$GITSRC_ORGS_DIR/mine.yml" ]
+}
+
+@test "own: refused: a name taken by another organisation, a name no organisation may have, a bare repository" {
+  local url bare
+  org rjayroach origin=someone-else
+  url=$(remote rjayroach .anfs </dev/null)
+  run gitsrc_add_own "$url"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"organisation rjayroach is there already, cloned from another repo: give yours another label with --as <label>"* ]]
+  run gitsrc_add_own "$url" user
+  [ "$status" -eq 64 ]
+  run gitsrc_add_own "$url" local
+  [ "$status" -eq 64 ]
+  bare="${url#file://}"
+  run gitsrc_add_own "$bare"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$bare is a bare git repository, with no files to use in place: give it as $url to clone it"* ]]
+  run gitsrc_add_own "$T/nope"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$T/nope is neither a git URL nor a directory"* ]]
+}
+
+@test "own_repo: the machine's highest-priority organisation a bare name reaches; never the tool's own; else none" {
+  tool_list
+  gitsrc_collect
+  run gitsrc_own_repo
+  [ "$status" -eq 1 ]
+  org a resolve=auto; org me resolve=auto
+  gitsrc_collect
+  gitsrc_own_repo
+  [ "$REPLY" = a/anfs ]
+  org me priority=1
+  gitsrc_collect
+  gitsrc_own_repo
+  [ "$REPLY" = me/anfs ]
+  org me resolve=explicit
+  gitsrc_collect
+  gitsrc_own_repo
+  [ "$REPLY" = a/anfs ]
+  # the tool's own organisation, numbered and auto on this machine, is still not yours
+  org a resolve=explicit; org anfs priority=1
+  gitsrc_collect
+  run gitsrc_own_repo
+  [ "$status" -eq 1 ]
 }

@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
 # anfs setup --repo, run for real end to end (anfs-ymo3, anfs-khyn's lifecycle run 4): a user source
-# whose anfs package ships anfs.env (a layer of core/anfs's) keeps that link, recorded in its
+# whose anfs package ships anfs.env (a layer of anfs/anfs's) keeps that link, recorded in its
 # tracker, after the whole install (the base packages, the repo's -f install, `anfs install system`).
-# In a temp $HOME with the XDG variables inside it: --sources DIR links core (this checkout) and an
-# empty stack; --repo is a file:// bare repo built here. Real git, yq, anfs and ppm; brew, mise and
+# In a temp $HOME with the XDG variables inside it: --sources DIR links anfs/kernel (this checkout)
+# and an empty anfs/extensions (DIR/anfs/kernel, DIR/anfs/extensions); --repo is a file:// bare repo built here. Real git, yq, anfs and ppm; brew, mise and
 # the service managers are stubs that log (nothing reaches the host's Homebrew or launchd).
 # Run: bats packages/anfs/tests/setup-repo-layer.bats
 
@@ -24,8 +24,15 @@ setup() {
   export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
   export PPM_BREW_PREFIXES="$T/no-brew"
   DIR="$T/src" TOOLS="$T/tools"
-  mkdir -p "$HOME" "$DIR/stack/packages" "$TOOLS"
-  ln -s "$REPO" "$DIR/core"
+  # DIR laid out as the sources: the organisation anfs's default source (DIR/anfs/anfs, empty), its
+  # sources kernel (this checkout) and extensions (empty); all linked, so nothing is cloned
+  mkdir -p "$HOME" "$DIR/anfs/anfs" "$DIR/anfs/extensions/packages" "$TOOLS"
+  ln -s "$REPO" "$DIR/anfs/kernel"
+  # the tool's own list's shape (the organisation anfs, kernel and extensions), at URLs nothing
+  # can clone (ANFS_GITHUB): a source DIR lacks fails here, never reaches the network
+  export ANFS_ORGS_DEFAULT="$T/organizations.yml" ANFS_SETUP_CORE_URL="file://$T/nowhere/system.git"
+  export ANFS_GITHUB="file://$T/nowhere"
+  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: stack}\n' > "$ANFS_ORGS_DEFAULT"
   local t
   for t in brew mise launchctl systemctl loginctl sudo podman npm npx curl wget; do
     printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\nexit 0\n' "$t" "$T" > "$TOOLS/$t"
@@ -37,13 +44,12 @@ setup() {
   export PATH="$HOME/.local/bin:$TOOLS:/usr/bin:/bin:/usr/sbin:/sbin"
 
   # lcuser: a person's source, as anfs-dev's fixtures/lifecycle new/ (its anfs package a layer of
-  # core/anfs: user.yml listing itself by its URL, anfs.env)
+  # anfs/anfs: anfs.env)
   URL="file://$T/lcuser.git"
   local w="$T/lcuser-work" a="$T/lcuser-work/packages/anfs"
   mkdir -p "$a/home/.config/anfs"
   echo "version: 0.1.0" > "$a/package.yml"
   echo "# lcuser" > "$a/home/.config/anfs/anfs.env"
-  printf 'sources:\n  lcuser: {url: "%s"}\n' "$URL" > "$a/home/.config/anfs/user.yml"
   git init -q -b main "$w"
   git -C "$w" add -A
   git -C "$w" -c user.name=t -c user.email=t@localhost commit -q -m lcuser
@@ -58,8 +64,7 @@ tracks() { yq -e ".files[] | select(. == \"$2\")" "$HOME/.local/state/ppm/instal
   [ -L "$HOME/.config/anfs/anfs.env" ] || { ls -l "$HOME/.config/anfs"; return 1; }
   [ "$(cat "$HOME/.config/anfs/anfs.env")" = "# lcuser" ]
   tracks lcuser/anfs .config/anfs/anfs.env
-  tracks lcuser/anfs .config/anfs/user.yml
-  not tracks core/anfs .config/anfs/anfs.env
+  not tracks anfs/anfs .config/anfs/anfs.env
 
   # the reinstall as the lifecycle's next step does it: unchanged
   run timeout 300 anfs setup --sources "$DIR" --repo "$URL" </dev/null
@@ -71,12 +76,12 @@ tracks() { yq -e ".files[] | select(. == \"$2\")" "$HOME/.local/state/ppm/instal
 @test "ppm install: a higher layer installed after a lower one in the same run is not skipped by the lower's skip of its link" {
   run timeout 300 anfs setup --sources "$DIR" --repo "$URL" </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  # core/anfs named, lcuser/anfs reached through core/podman's bare `anfs`: core's layer first
-  run timeout 120 ppm install -n --by stack:core/system core/anfs core/podman </dev/null
+  # anfs/anfs named, lcuser/anfs reached through anfs/podman's bare `anfs`: core's layer first
+  run timeout 120 ppm install -n --by stack:anfs/system anfs/anfs anfs/podman </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [[ "$output" == *"Install core/anfs"*"Install lcuser/anfs"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"Install anfs/anfs"*"Install lcuser/anfs"* ]] || { echo "$output"; return 1; }
   [[ "$output" == *"keep      ~/.config/anfs/anfs.env"* ]] || { echo "$output"; return 1; }
-  run timeout 120 ppm install -r --by stack:core/system core/anfs core/podman </dev/null
+  run timeout 120 ppm install -r --by stack:anfs/system anfs/anfs anfs/podman </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(cat "$HOME/.config/anfs/anfs.env")" = "# lcuser" ]
   tracks lcuser/anfs .config/anfs/anfs.env
@@ -89,10 +94,10 @@ tracks() { yq -e ".files[] | select(. == \"$2\")" "$HOME/.local/state/ppm/instal
   ln -sfn "$REPO/packages/anfs/home/.config/anfs/anfs.env" "$HOME/.config/anfs/anfs.env"
   local st="$HOME/.local/state/ppm/installed"
   yq -i 'del(.files[] | select(. == ".config/anfs/anfs.env"))' "$st/lcuser/anfs.yml"
-  yq -i '.files += [".config/anfs/anfs.env"]' "$st/core/anfs.yml"
-  run timeout 120 ppm install -r --by stack:core/system core/anfs core/podman </dev/null
+  yq -i '.files += [".config/anfs/anfs.env"]' "$st/anfs/anfs.yml"
+  run timeout 120 ppm install -r --by stack:anfs/system anfs/anfs anfs/podman </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(cat "$HOME/.config/anfs/anfs.env")" = "# lcuser" ]
   tracks lcuser/anfs .config/anfs/anfs.env
-  not tracks core/anfs .config/anfs/anfs.env
+  not tracks anfs/anfs .config/anfs/anfs.env
 }

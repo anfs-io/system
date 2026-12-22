@@ -17,6 +17,14 @@ load ../../pcm/tests/helper
 PCM_PKG="$(cd "$BATS_TEST_DIRNAME/../../pcm" && pwd)"
 setup_file() { :; }   # the helper's skips every test while pcm's suites are off; this file runs
 
+# The organisation <name> (resolve: auto), its default source the directory $T/src/<name>: the
+# helper's add_source in the organisations' shape, so this file does not wait on pcm's suites
+add_source() {
+  mkdir -p "$T/src/$1/containers" "$ANFS_CONFIG_HOME"
+  [[ -s "$ANFS_ORGS_LIST" ]] || echo 'organizations: {}' > "$ANFS_ORGS_LIST"
+  O="$1" U="$T/src/$1" yq -i '.organizations[strenv(O)] = {"resolve": "auto", "sources": {"anfs": {"origin": strenv(U)}}}' "$ANFS_ORGS_LIST"
+}
+
 setup() {
   pcm_setup
   add_source a
@@ -48,8 +56,8 @@ setup() {
 
 @test "completion leaves a settings-only directory out and offers the name from its source" {
   ANFS_SOURCES_HOME="$T/sources"
-  mkdir -p "$ANFS_SOURCES_HOME/a"
-  ln -s "$T/src/a/containers" "$ANFS_SOURCES_HOME/a/containers"
+  mkdir -p "$ANFS_SOURCES_HOME/a/anfs"
+  ln -s "$T/src/a/containers" "$ANFS_SOURCES_HOME/a/anfs/containers"
   mkdir -p "$PCM_CONTAINERS_HOME/only"
   echo 'Y=1' > "$PCM_CONTAINERS_HOME/only/local.env"
   define "$PCM_CONTAINERS_HOME" mine

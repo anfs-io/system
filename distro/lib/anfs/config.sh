@@ -76,7 +76,7 @@ default)" --alias ls \
 # A shipped file's settings, in file order: _CF_S_NAMES, and per name _CF_S_VALUE (as written,
 # unquoted), _CF_S_KIND (shipped: an active line; default: a commented one) and _CF_S_FILE. An
 # active line wins over a commented one of the same name; otherwise the first line of a name counts.
-# With <layer> (alias/package), the file is a lower layer's (_anfs_config_layers): it adds only the
+# With <layer> (<org>/<package>), the file is a lower layer's (_anfs_config_layers): it adds only the
 # names no file before it declared, each with _CF_S_LAYER, an active line as kind layer (nothing
 # loads it: the loader reads the linked file only). Usage: _anfs_config_shipped <file> [layer]
 _anfs_config_shipped() {
@@ -130,34 +130,43 @@ _anfs_config_norm() {
 
 # A tool's settings, every installed layer's (anfs-qw88): the linked <tool>.env first, then the same
 # file of each other installed layer of its package, read from the sources: ppm's record
-# installed/<alias>/<package>.yml says the layer is installed. Core's last, the others by alias. A
+# installed/<org>/<package>.yml says the layer is installed, and the layer's file is in whichever
+# of the organisation's checkouts (sources/<org>/<dir>/packages/<package>) has it (one two have is
+# no layer: refused, as every lookup refuses it). The tool's own organisation's (core's) last, the
+# others by organisation. A
 # layer's file replaces core's whole when linked and may lack lines core's has; the names it lacks
 # are still settings (set, get, list), so what a tool declares does not depend on how current the
 # person's copy is. Precedence is the loader's (anfs_load_conf), unchanged. A shipped file that is
 # no link into the sources (protected, or a test's) is its own only.
 # Into _CF_S_* (_anfs_config_shipped). Usage: _anfs_config_layers <shipped file>
 _anfs_config_layers() {
-  local shipped="$1" target rel linked pkg rec alias core="" f
-  local -a lower=()
+  local shipped="$1" target rel linked pkg rec org core="" f own
+  local -a lower=() fs=()
+  local -A file_of=()
   _CF_S_LINKED=""
   _anfs_config_shipped "$shipped"
   [[ -L "$shipped" ]] || return 0
   _anfs_config_target "$shipped"; _anfs_config_norm "$REPLY"; target="$REPLY"
   _anfs_config_norm "$ANFS_SOURCES_HOME"
-  [[ "$target" == "$REPLY"/*/packages/*/home/* ]] || return 0
+  # sources/<org>/<source dir>/packages/<pkg>/home/...: the layer <org>/<pkg>
+  [[ "$target" == "$REPLY"/*/*/packages/*/home/* ]] || return 0
   rel="${target#"$REPLY"/}"
   linked="${rel%%/*}" rel="${rel#*/packages/}"
   pkg="${rel%%/*}" rel="${rel#*/}"
+  # the tool's own organisation: the kernel's (sources/<org>/kernel)
+  own="${ANFS_CORE_DIR%/*}" own="${own##*/}"
   for rec in "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"/*/"$pkg.yml"; do
-    alias="${rec%/*}" alias="${alias##*/}"
-    [[ "$alias" != "$linked" ]] || continue
-    f="$ANFS_SOURCES_HOME/$alias/packages/$pkg/$rel"
-    [[ -f "$f" && -f "$rec" ]] || continue
-    if [[ "$alias" == core ]]; then core="$f"; else lower+=("$alias"); fi
+    org="${rec%/*}" org="${org##*/}"
+    [[ "$org" != "$linked" && -f "$rec" ]] || continue
+    fs=()
+    for f in "$ANFS_SOURCES_HOME/$org"/*/packages/"$pkg/$rel"; do [[ ! -f "$f" ]] || fs+=("$f"); done
+    [[ ${#fs[@]} -eq 1 ]] || continue
+    file_of[$org]="${fs[0]}"
+    if [[ "$org" == "$own" ]]; then core="$org"; else lower+=("$org"); fi
   done
-  [[ -z "$core" ]] || lower+=(core)
-  for alias in ${lower[@]+"${lower[@]}"}; do
-    _anfs_config_shipped "$ANFS_SOURCES_HOME/$alias/packages/$pkg/$rel" "$alias/$pkg"
+  [[ -z "$core" ]] || lower+=("$core")
+  for org in ${lower[@]+"${lower[@]}"}; do
+    _anfs_config_shipped "${file_of[$org]}" "$org/$pkg"
   done
   _CF_S_LINKED="$linked/$pkg"
 }

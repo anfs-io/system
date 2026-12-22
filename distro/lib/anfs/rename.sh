@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# anfs: moving a source. `anfs src rename <old> <new>` (an organisation takes another label, or a
-# delegated source another name within its organisation) and `anfs src migrate`'s relocation (a
-# checkout from before the organisations, sources/<label>, to sources/<org>/anfs or
-# sources/<org>/<name>; anfs-25m4x) share one engine: the checkout moves, and everything the host
+# anfs: moving a source. `anfs organization migrate`'s relocation (a checkout from before the
+# organisations, sources/<label>, to sources/<org>/anfs or sources/<org>/<label>; anfs-25m4x) is
+# one engine: the checkout moves, and everything the host
 # keeps about it follows: the machine's list, every record and claim that names <old org>/<name>
 # (only when the organisation's label changes: an address never names a source, anfs-t0r8s), every
 # path into the checkout, and every link into it. Nothing is installed or removed (no package, no
@@ -19,11 +18,6 @@
 #              worktrees elsewhere are repaired (git worktree repair). A local-path source (a link
 #              elsewhere) gets the same link at the new place
 #   cache      the clone's last-update stamp ($ANFS_CACHE_HOME/updated/<subdir>)
-#   list       (rename) the machine's list's entry, its key renamed in place, and an
-#              organisation's <old>/<name> keys with it; a source of a lower layer (the tool's own
-#              list, an organisation's declaration, never edited) gets an entry with its url under
-#              the new name there (a label override). An organisation's declaration link
-#              (~/.config/anfs/sources/<old>.yml) follows its label
 #   ppm        (ids) installed/<old>/<pkg>.yml to installed/<new>/ (a tracker <new> has already is
 #              merged: who asks, files, links and software are the union, the rest the newer
 #              tracker's); in every tracker the by: labels naming <old>/ (dep:<old>/x, stack:<old>/x,
@@ -45,10 +39,8 @@
 # Then the link at RN_DOLD is taken away, unless a link still goes through it (kept, with a warning
 # naming them). The event log is history and keeps the old names.
 #
-# Refused (nothing changes): <new> is a different source, an organisation renamed to a delegated
-# source or the other way, a delegated source moved to another organisation, the names collide (a
-# stack record both have), or nothing on the host names <old>. -n prints the plan and changes
-# nothing.
+# Refused (nothing changes): the new place is taken by something else, or the names collide (a
+# stack record both have). -n prints the plan and changes nothing.
 #
 # Runs under ppm's and psm's run locks (no install or remove meanwhile). Requires paths.sh,
 # sources.sh, log.sh, link.sh, files.sh, record.sh and yq. Functions only; the bash floor (5.2).
@@ -58,8 +50,12 @@
 # yq: <old>/... as <new>/..., bare (core/x) or after a label's prefix (dep:, stack:, container:)
 _RN_ID='sub("^([A-Za-z0-9_.@+-]*:)?" + strenv(RN_ORE) + "/"; "${1}" + strenv(RN_NEW) + "/")'
 # yq: every string that is a path into the old clone (as given, and canonical) made one into the new
-_RN_PATHS='(.. | select(tag == "!!str" and (. == strenv(RN_P1) or .[0:((strenv(RN_P1)|length)+1)] == strenv(RN_P1) + "/"))) |= strenv(RN_Q1) + .[(strenv(RN_P1)|length):]
-  | (.. | select(tag == "!!str" and (. == strenv(RN_P2) or .[0:((strenv(RN_P2)|length)+1)] == strenv(RN_P2) + "/"))) |= strenv(RN_Q2) + .[(strenv(RN_P2)|length):]'
+# (one pass: a path rewritten into the new clone is not rewritten again when the new place is
+# inside the old one, sources/lgat to sources/lgat/anfs)
+_RN_PATHS='(.. | select(tag == "!!str" and (. == strenv(RN_P1) or .[0:((strenv(RN_P1)|length)+1)] == strenv(RN_P1) + "/"
+    or . == strenv(RN_P2) or .[0:((strenv(RN_P2)|length)+1)] == strenv(RN_P2) + "/")))
+  |= (if . == strenv(RN_P1) or .[0:((strenv(RN_P1)|length)+1)] == strenv(RN_P1) + "/"
+      then strenv(RN_Q1) + .[(strenv(RN_P1)|length):] else strenv(RN_Q2) + .[(strenv(RN_P2)|length):] end)'
 
 _rn_disp() { anfs_display "$1"; }
 
@@ -100,14 +96,7 @@ _rn_env() {
   d="$REPLY"
   case "$d" in "~"|"~/"*) d="$HOME${d#\~}" ;; '$HOME'|'$HOME/'*) d="$HOME${d#\$HOME}" ;; esac
   RN_ROOT="$d"
-  # the checkouts and spaces: an organisation's whole container, or one delegated source's
-  if [[ $# -ge 6 ]]; then
-    RN_DOLD="$3" RN_DNEW="$4" RN_WOLD="$5" RN_WNEW="$6"
-  elif [[ "$old" != */* ]]; then
-    RN_DOLD="$RN_S/$old" RN_DNEW="$RN_S/$new" RN_WOLD="$RN_ROOT/$old" RN_WNEW="$RN_ROOT/$new"
-  else
-    RN_DOLD="$RN_S/$old" RN_DNEW="$RN_S/$new" RN_WOLD="$RN_ROOT/$old" RN_WNEW="$RN_ROOT/$new"
-  fi
+  RN_DOLD="$3" RN_DNEW="$4" RN_WOLD="$5" RN_WNEW="$6"
   RN_NESTED=false
   [[ "$RN_DNEW" != "$RN_DOLD"/* ]] || RN_NESTED=true
   RN_P1="$RN_DOLD" RN_Q1="$RN_DNEW"
@@ -120,34 +109,6 @@ _rn_env() {
   RN_PMM="${PMM_DATA_HOME:-$XDG_DATA_HOME/pmm}/machines"
   RN_STACKS="$ANFS_STATE_HOME/stacks"
   RN_CB="$ANFS_STATE_HOME/callbacks"
-}
-
-# The URL list <file> gives <alias>, into REPLY; false when it does not list it
-_rn_url_in() {
-  local j
-  REPLY=""
-  [[ -n "$1" ]] || return 1
-  gitsrc_read_list "$1"
-  for j in ${GITSRC_E_NAMES[@]+"${!GITSRC_E_NAMES[@]}"}; do
-    [[ "${GITSRC_E_NAMES[$j]}" == "$2" ]] || continue
-    REPLY="${GITSRC_E_URLS[$j]}"
-    return 0
-  done
-  return 1
-}
-
-# Two list URLs that name one source (a git URL in any form, or one path)
-_rn_same_url() {
-  local a b
-  if gitsrc_is_git_url "$1" && gitsrc_is_git_url "$2"; then
-    gitsrc_url_norm "$1"; a="$REPLY"; gitsrc_url_norm "$2"; b="$REPLY"
-    [[ "$a" == "$b" ]]
-  else
-    a="$1" b="$2"
-    [[ "$a" != "~"* ]] || a="$HOME${a:1}"
-    [[ "$b" != "~"* ]] || b="$HOME${b:1}"
-    [[ "${a%/}" == "${b%/}" ]]
-  fi
 }
 
 # The clone, into RN_CLONE: dir (a real directory at the old place), alias (a link to the new
@@ -168,52 +129,6 @@ _rn_clone_kind() {
 }
 
 # --- Checks -------------------------------------------------------------------------------------
-
-# Everything that refuses the rename, as messages in RN_REFUSE; the machine's list's part in RN_LIST
-# (rename; drop: <new> is listed too with the same URL; label: a lower layer's source; or nothing)
-_rn_check() {
-  local uold="" f
-  RN_REFUSE=() RN_LIST=""
-  [[ "$RN_OLD" != "$RN_NEW" ]] || RN_REFUSE+=("the names are the same")
-  for f in "$RN_KOLD" "$RN_KNEW"; do
-    if [[ "$f" == */* ]]; then
-      [[ "$f" != */*/* ]] && gitsrc_name_ok "${f%%/*}" && gitsrc_name_ok "${f#*/}" ||
-        RN_REFUSE+=("'$f' is not a source (<org>, or <org>/<name>: letters, digits, . _ -)")
-    else
-      gitsrc_name_ok "$f" || RN_REFUSE+=("'$f' is not an organisation's label (letters, digits, . _ -)")
-    fi
-  done
-  if [[ "$RN_KOLD" == */* || "$RN_KNEW" == */* ]]; then
-    [[ "$RN_KOLD" == */* && "$RN_KNEW" == */* ]] ||
-      RN_REFUSE+=("an organisation and a delegated source are not renamed into each other ($RN_KOLD, $RN_KNEW)")
-    [[ "$RN_OLD" == "$RN_NEW" ]] ||
-      RN_REFUSE+=("a delegated source stays in its organisation: ${RN_KNEW#*/} is to be $RN_OLD/${RN_KNEW#*/}")
-    [[ "${RN_KNEW#*/}" != "$GITSRC_DEFAULT_DIR" ]] || RN_REFUSE+=("'$GITSRC_DEFAULT_DIR' is the default source's own directory")
-  fi
-  [[ "$RN_NEW" != local ]] || RN_REFUSE+=("'local' is reserved (each tool's own config directory)")
-  [[ "$RN_NEW" != user ]] || RN_REFUSE+=("'user' is never a label: give the organisation its name (anfs-xyil)")
-  (( ${#RN_REFUSE[@]} == 0 )) || return 0
-
-  local list="$GITSRC_LIST" url="" other="" i
-  gitsrc_collect
-  if _gitsrc_at "$RN_KOLD"; then url="${GITSRC_URLS[$REPLY]}"; fi
-  if _gitsrc_at "$RN_KNEW"; then other="${GITSRC_URLS[$REPLY]}"; fi
-  [[ -z "$other" || -z "$url" ]] || _rn_same_url "$url" "$other" ||
-    RN_REFUSE+=("$RN_KNEW is a different source ($other; $RN_KOLD is $url)")
-  if [[ "$RN_KOLD" != */* && -z "$url" ]] && [[ " ${GITSRC_ORGS[*]} " == *" $RN_KOLD "* ]]; then
-    RN_REFUSE+=("the organisation $RN_KOLD has no default source on this machine (the tool's own list names it): list it first (anfs src add <owner> $RN_KOLD)")
-  fi
-  if _rn_url_in "$list" "$RN_KOLD" && [[ -n "$REPLY" ]]; then
-    uold="$REPLY"
-    if _rn_url_in "$list" "$RN_KNEW" && [[ -n "$REPLY" ]]; then RN_LIST=drop; else RN_LIST=rename; fi
-  elif [[ -n "$url" ]]; then
-    # a source of a lower layer (the tool's, an organisation's): the machine's list gives it the
-    # new alias (a label override: an entry with its url), any override of it moving along
-    RN_LIST=label RN_URL="$url"
-  fi
-
-  _rn_check_places
-}
 
 # The places the move needs (both kinds of move)
 _rn_check_places() {
@@ -240,40 +155,6 @@ _rn_check_spaces() {
 }
 
 # --- The steps ----------------------------------------------------------------------------------
-
-_rn_step_list() {
-  local f="$GITSRC_LIST"
-  [[ -n "$RN_LIST" ]] || return 0
-  if [[ "$RN_LIST" == drop ]]; then
-    $RN_DRY || A="$RN_KOLD" _gitsrc_list_edit "$f" 'del(.sources[strenv(A)])' del "$RN_KOLD" || return 1
-    _rn_item "$(_rn_disp "$f")" rewrite rewritten "$RN_KOLD's entry dropped: $RN_KNEW lists the same source"
-  elif [[ "$RN_LIST" == label ]]; then
-    if ! $RN_DRY; then
-      gitsrc_list_writable "$f" || return 1
-      RN_U="$RN_URL" _gitsrc_list_edit "$f" '.sources[strenv(RN_KNEW)] = ((.sources[strenv(RN_KOLD)] // {}) + (.sources[strenv(RN_KNEW)] // {}) + {"url": strenv(RN_U)})
-        | del(.sources[strenv(RN_KOLD)]) | .sources[strenv(RN_KNEW)] style="flow"' || return 1
-    fi
-    _rn_item "$(_rn_disp "$f")" rewrite rewritten "$RN_KNEW: {url: $RN_URL} (a label over $RN_KOLD, a source of a lower layer)"
-  else
-    $RN_DRY || _gitsrc_list_edit "$f" '.sources |= with_entries(select(.key == strenv(RN_KOLD)).key = strenv(RN_KNEW))' \
-      rename "$RN_KOLD" "$RN_KNEW" || return 1
-    _rn_item "$(_rn_disp "$f")" rewrite rewritten "$RN_KOLD: -> $RN_KNEW:"
-  fi
-  # an organisation's delegated sources' keys go with it, and its declaration's link
-  if [[ "$RN_KOLD" != */* ]]; then
-    local k
-    while IFS= read -r k; do
-      [[ -n "$k" ]] || continue
-      $RN_DRY || K="$k" KN="$RN_KNEW/${k#*/}" _gitsrc_list_edit "$f" '.sources |= with_entries(select(.key == strenv(K)).key = strenv(KN))' \
-        rename "$k" "$RN_KNEW/${k#*/}" || return 1
-      _rn_item "$(_rn_disp "$f")" rewrite rewritten "$k: -> $RN_KNEW/${k#*/}:"
-    done < <(yq -r '.sources // {} | keys | .[]' "$f" 2>/dev/null | awk -v o="$RN_KOLD/" 'index($0, o) == 1')
-    if [[ -n "${GITSRC_ORGS_DIR:-}" && -L "$GITSRC_ORGS_DIR/$RN_KOLD.yml" ]]; then
-      $RN_DRY || rm -f -- "$GITSRC_ORGS_DIR/$RN_KOLD.yml"
-      _rn_item "$(_rn_disp "$GITSRC_ORGS_DIR/$RN_KOLD.yml")" unlink unlinked "-> $RN_KNEW.yml (made again by the next anfs src update)"
-    fi
-  fi
-}
 
 _rn_step_clone() {
   local o="$RN_DOLD" n="$RN_DNEW" t tmp so sn
@@ -617,118 +498,13 @@ _rn_step_worktrees() {
 
 # --- The command ---------------------------------------------------------------------------------
 
-# Every step, for -n (a run does them one by one, stopping when the clone cannot move)
-_rn_steps() {
-  _rn_step_clone; _rn_step_list; _rn_step_ppm; _rn_step_callbacks; _rn_step_stacks
-  _rn_step_psm; _rn_step_pmm; _rn_step_wsm; _rn_step_links; _rn_step_alias
-}
-
-# Usage: anfs_src_rename <old> <new>   (CLI_OPT[dry-run]: -n)
-anfs_src_rename() {
-  local old="${1%/}" new="${2%/}" r ppm_lock="" psm_lock=""
-  RN_DRY=${CLI_OPT[dry-run]:-false} RN_CHANGES=0 RN_FAILED=()
-  gitsrc_collect
-  _rn_env "$old" "$new"
-  _rn_check
-  if (( ${#RN_REFUSE[@]} > 0 )); then
-    for r in "${RN_REFUSE[@]}"; do anfs_item "$old" refused "$r"; done
-    anfs_fail 1 "src rename refused: nothing changed"
-  fi
-  # nothing to do (renamed already, or never a source): said, not done
-  ( RN_DRY=true; _rn_steps >/dev/null 2>&1; (( RN_CHANGES > 0 )) ) ||
-    anfs_fail 69 "no source '$old': no clone, list entry, record or link names it (anfs src list)"
-
-  if ! $RN_DRY; then
-    ppm_lock="$RN_PPM/run.lock" psm_lock="${RN_PSM%/*}/run.lock"
-    anfs_record_lock "$ppm_lock" || anfs_fail 75 "ppm is running (${ANFS_LOCK_WHY:-its lock is held}): try again when it is done"
-    if ! anfs_record_lock "$psm_lock"; then
-      anfs_record_unlock "$ppm_lock"
-      anfs_fail 75 "psm is running (${ANFS_LOCK_WHY:-its lock is held}): try again when it is done"
-    fi
-  fi
-  anfs_item_width "$(_rn_disp "$RN_INST")/*/*.yml"
-  # -n: the links are read before anything moves
-  if $RN_DRY; then
-    _rn_steps
-    anfs_summary "Would rename $old to $new: $RN_CHANGES change$( ((RN_CHANGES == 1)) || echo s) (-n: nothing changed; nothing is ever removed)"
-    return 0
-  fi
-  if ! _rn_step_clone; then
-    anfs_record_unlock "$psm_lock"; anfs_record_unlock "$ppm_lock"
-    anfs_fail 1 "could not move $(_rn_disp "$RN_DOLD"): nothing else changed"
-  fi
-  # your list is often a link into the clone: written once the clone is at its new name (the old
-  # one a link to it meanwhile)
-  _rn_step_list || RN_FAILED+=("your list")
-  _rn_step_ppm; _rn_step_callbacks; _rn_step_stacks; _rn_step_psm; _rn_step_pmm; _rn_step_wsm
-  _rn_step_links
-  _rn_step_alias
-  _rn_step_worktrees
-  anfs_record_unlock "$psm_lock"; anfs_record_unlock "$ppm_lock"
-  if (( ${#RN_FAILED[@]} > 0 )); then
-    anfs_summary "Renamed $old to $new, but not all of it: ${RN_FAILED[*]} (run it again)"
-    return 1
-  fi
-  anfs_summary "Renamed $old to $new: $RN_CHANGES change$( ((RN_CHANGES == 1)) || echo s); nothing removed"
-}
-
-# --- Unattended: the old `user` alias (anfs-xyil) -----------------------------------------------
-#
-# There is no magic `user` source alias (the person's decision on anfs-khyn): a user source's alias
-# is its name, so a second source in the machine's list stays unique. Old install.sh registered --repo as `user`; an upgrade migrates such a host by
-# itself: anfs setup --repo (gitsrc_add_own) and anfs src update call anfs_src_user_migrate,
-# which renames the `user` source to its name (gitsrc_user_target) with everything above, with
-# no question and one line. Nothing when the host has no `user` source; run again, nothing.
-
-# anfs_src_rename <old> <new> with no -n and nothing printed but one line (stderr) when it is done;
-# a refusal or a failure prints what it said, and is its exit
-anfs_src_rename_auto() {
-  local old="$1" new="$2" out rc=0 n="" f hint=""
-  out=$( CLI_OPT[dry-run]=false; ANFS_JSON="" anfs_src_rename "$old" "$new" 2>&1 ) || rc=$?
-  if (( rc != 0 )); then
-    printf '%s\n' "$out" >&2
-    return "$rc"
-  fi
-  [[ "$out" =~ :\ ([0-9]+)\ change ]] && n="${BASH_REMATCH[1]}"
-  gitsrc_subdir "$new"; f="$ANFS_SOURCES_HOME/$REPLY"
-  if [[ -n "$(git -C "$f" status --porcelain -- "$GITSRC_OWN_LIST" 2>/dev/null)" ]]; then
-    hint="; its list changed: commit $GITSRC_OWN_LIST in $new"
-  fi
-  echo "anfs: renamed the source '$old' to '$new'${n:+ ($n changes, nothing removed)}$hint" >&2
-}
-
-# The `user` source, if this host has one, renamed to its name. 1 (nothing changed) when it gives
-# no name, or the name is another source's, saying so and what to do; 0 otherwise.
-anfs_src_user_migrate() {
-  local new r why=""
-  gitsrc_collect
-  gitsrc_user_target || return 0
-  new="$REPLY"
-  if [[ -z "$new" ]] || ! gitsrc_own_alias_ok "$new"; then
-    _gitsrc_err "the source 'user' needs a name of its own (there is no 'user' alias) and its repo gives none${new:+ ($new cannot be one)}: rename it yourself: anfs src rename user <alias>"
-    return 1
-  fi
-  _rn_env user "$new"
-  _rn_check
-  if (( ${#RN_REFUSE[@]} > 0 )); then
-    for r in "${RN_REFUSE[@]}"; do why+="${why:+; }$r"; done
-    _gitsrc_err "the source 'user' is to be renamed '$new', its name (there is no 'user' alias), but $why. Nothing changed: rename it yourself: anfs src rename user <alias>"
-    return 1
-  fi
-  anfs_src_rename_auto user "$new" || return 1
-  # its own list may still name it `user` (when your list is not a link into it)
-  gitsrc_subdir "$new"
-  _gitsrc_own_rekey "$ANFS_SOURCES_HOME/$REPLY" user "$new"
-  gitsrc_collect
-}
-
 # --- Relocation: the checkouts from before the organisations (anfs-25m4x) ----------------------
 #
 # A checkout at sources/<label> (one directory per source, before anfs-25m4x) moves to its place
 # in its organisation: sources/<org>/anfs for an organisation's default source, sources/<org>/<name>
 # for a delegated one; its spaces root's directory likewise ($WSM_SPACES_HOME/<label> to
-# <org>[/<name>]). When the label is not the organisation's (core and stack become anfs/core and
-# anfs/stack, anfs-dev the organisation anfs), every record naming <label>/<x> names <org>/<x>.
+# <org>[/<name>]). When the label is not the organisation's (core and stack become anfs/kernel and
+# anfs/extensions, anfs-dev the organisation anfs), every record naming <label>/<x> names <org>/<x>.
 # The same engine as a rename (above), with no list step: the list already names <new>.
 
 # Usage: anfs_src_relocate <old label> <new id>   (CLI_OPT[dry-run]: -n). 0: moved, or nothing to
@@ -738,7 +514,9 @@ anfs_src_relocate() {
   RN_DRY=${RN_DRY_SET:-${CLI_OPT[dry-run]:-false}} RN_CHANGES=0 RN_FAILED=() RN_LIST=""
   gitsrc_subdir "$new"; sub="$REPLY"
   _rn_env "$old" "$new" "$ANFS_SOURCES_HOME/$old" "$ANFS_SOURCES_HOME/$sub" "" ""
-  RN_WOLD="$RN_ROOT/$old" RN_WNEW="$RN_ROOT/$new"
+  # its place in the spaces root: an organisation's default source is the organisation's
+  # directory, any other source mounts at its label in it
+  RN_WOLD="$RN_ROOT/$old" RN_WNEW="$RN_ROOT/${sub%/"$GITSRC_DEFAULT_DIR"}"
   # the ids: the label to the organisation's
   RN_OLD="$old" RN_NEW="${new%%/*}" RN_ORE="${old//./\\.}"
   RN_IDS=false
@@ -779,7 +557,7 @@ anfs_src_relocate() {
   _rn_step_worktrees
   anfs_record_unlock "$psm_lock"; anfs_record_unlock "$ppm_lock"
   if (( ${#RN_FAILED[@]} > 0 )); then
-    _gitsrc_err "moved $old to $(_rn_disp "$RN_DNEW"), but not all of it: ${RN_FAILED[*]} (run anfs src migrate again)"
+    _gitsrc_err "moved $old to $(_rn_disp "$RN_DNEW"), but not all of it: ${RN_FAILED[*]} (run anfs organization migrate again)"
     return 1
   fi
 }
@@ -798,11 +576,11 @@ anfs_src_relocate_all() {
     anfs_src_relocate "$old" "$new" || rc=1
   done <<< "$map"
   gitsrc_collect
-  for i in "${!GITSRC_NAMES[@]}"; do
-    id="${GITSRC_NAMES[$i]}"
-    [[ "$id" != */* && -z "${done_[$id]:-}" ]] || continue
+  for i in "${!GITSRC_O_NAMES[@]}"; do
+    id="${GITSRC_O_NAMES[$i]}"
+    [[ -z "${done_[$id]:-}" ]] || continue
     [[ -e "$ANFS_SOURCES_HOME/$id/.git" || -L "$ANFS_SOURCES_HOME/$id" ]] || continue
-    anfs_src_relocate "$id" "$id" || rc=1
+    anfs_src_relocate "$id" "$id/$GITSRC_DEFAULT_DIR" || rc=1
   done
   return $rc
 }

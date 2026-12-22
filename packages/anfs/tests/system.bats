@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# The toolkit as a stack (units/stacks/02-system): the core/system manifest, install.sh's last step
+# The toolkit as a stack (units/stacks/02-system): the anfs/system manifest, install.sh's last step
 # and `anfs implode` as `anfs remove system`. The real anfs in a temp $HOME; ppm, psm, wsm and pcm
 # are stubs that log their argv (pmm is not installed, as on a default install).
 # Run: bats packages/anfs/tests/system.bats
@@ -32,23 +32,26 @@ setup() {
   export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1 ST LOG
   : > "$LOG"
 
-  printf '# Your anfs sources\nsources:\n' > "$HOME/.config/anfs/sources.yml"
-  printf 'sources:\n  lgat: {url: "%s"}\n  core: {url: "%s"}\n' "$SOURCES/lgat" "$SOURCES/core" > "$BATS_TEST_TMPDIR/default.yml"
-  export ANFS_SOURCES_DEFAULT="$BATS_TEST_TMPDIR/default.yml"
-  mkdir -p "$SOURCES/lgat/packages" "$SOURCES/core/packages" "$SOURCES/core/stacks/system"
+  # the organisation lgat (sources/lgat/anfs) in this machine's list; the tool's own list's
+  # organisation anfs, its source kernel (sources/anfs/kernel) holding the system stack. Each
+  # source's origin is its own directory: used where it is, never cloned or pulled
+  printf 'organizations:\n  lgat:\n    resolve: auto\n    sources:\n      anfs: {origin: "%s"}\n' "$SOURCES/lgat/anfs" > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations:\n  anfs:\n    resolve: auto\n    sources:\n      anfs: {origin: "%s"}\n      kernel: {origin: "%s"}\n' "$SOURCES/anfs/anfs" "$SOURCES/anfs/kernel" > "$BATS_TEST_TMPDIR/default.yml"
+  export ANFS_ORGS_DEFAULT="$BATS_TEST_TMPDIR/default.yml"
+  mkdir -p "$SOURCES/lgat/anfs/packages" "$SOURCES/anfs/anfs" "$SOURCES/anfs/kernel/packages" "$SOURCES/anfs/kernel/stacks/system"
   # the real manifest
-  cp "$REPO/stacks/system/stack.yml" "$SOURCES/core/stacks/system/stack.yml"
-  stack lgat app <<<'packages: [stack/ruby]
-containers: [core/db]'
-  stack lgat web <<<'packages: [stack/nginx]'
+  cp "$REPO/stacks/system/stack.yml" "$SOURCES/anfs/kernel/stacks/system/stack.yml"
+  stack lgat app <<<'packages: [anfs/ruby]
+containers: [anfs/db]'
+  stack lgat web <<<'packages: [anfs/nginx]'
 
   for t in ppm psm wsm pcm; do stub "$t"; done
   stub_distro
 }
 
 stack() {
-  mkdir -p "$SOURCES/$1/stacks/$2"
-  cat > "$SOURCES/$1/stacks/$2/stack.yml"
+  mkdir -p "$SOURCES/$1/anfs/stacks/$2"
+  cat > "$SOURCES/$1/anfs/stacks/$2/stack.yml"
 }
 
 # A tool stub: logs "<tool> <argv>"; install and remove keep $ST/<tool>.have, list --json prints it
@@ -95,13 +98,13 @@ SH
 at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
 
 @test "the system manifest validates: the toolkit and nothing else, no background process" {
-  run "$ANFS" show core/system
+  run "$ANFS" show anfs/system
   [ "$status" -eq 0 ]
-  for p in anfs ppm psm wsm dsm node; do [[ "$output" == *"core/$p"* ]]; done
+  for p in anfs ppm psm wsm dsm node; do [[ "$output" == *"anfs/$p"* ]]; done
   # nor the extensions: containers (pcm, with podman and varlock) and machines are anfs package's
-  [[ "$output" != *pmm* && "$output" != *qemu* && "$output" != *core/pcm* && "$output" != *core/podman* ]]
+  [[ "$output" != *pmm* && "$output" != *qemu* && "$output" != *anfs/pcm* && "$output" != *anfs/podman* ]]
   # the base (units/chorus.md decision 20): no container, no machine, not the bus nor the dashboard
-  [[ "$output" != *core/ui* && "$output" != *core/nats* && "$output" != *core/anfsd* ]]
+  [[ "$output" != *anfs/ui* && "$output" != *anfs/nats* && "$output" != *anfs/anfsd* ]]
   [ "$(yq -r '(.containers // []) + (.machines // []) | length' "$REPO/stacks/system/stack.yml")" = 0 ]
 }
 
@@ -109,13 +112,13 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   local chorus="$REPO/../stack/stacks/chorus/stack.yml"
   [ -f "$chorus" ] || skip "no stack checkout beside core"
   run yq -r '.packages | join(" ")' "$chorus"
-  [ "$output" = "core/nats core/anfsd stack/chorus" ]
-  [ "$(yq -r '.containers[0]["core/ui"].status' "$chorus")" = running ]
-  [ "$(yq -r '.stacks | join(" ")' "$chorus")" = core/system ]
+  [ "$output" = "anfs/nats anfs/anfsd anfs/chorus" ]
+  [ "$(yq -r '.containers[0]["anfs/ui"].status' "$chorus")" = running ]
+  [ "$(yq -r '.stacks | join(" ")' "$chorus")" = anfs/system ]
   [ -n "$(yq -r '.description // ""' "$chorus")" ]
 }
 
-@test "the dashboard depends on the bus: core/ui's container.yml depends: nats and anfsd; its reader mount is required" {
+@test "the dashboard depends on the bus: anfs/ui's container.yml depends: nats and anfsd; its reader mount is required" {
   [ "$(yq -r '.depends | join(" ")' "$REPO/containers/ui/container.yml")" = "nats anfsd" ]
   # a plain volume (allowed), not pcm 0.13's optional x-pcm.mounts source:, which is gone
   yq -r '.services.ui.volumes[]' "$REPO/containers/ui/compose.yml" | grep -qx '${HOME}/.local/state/nats/users/reader:/run/secrets/anfs-bus-reader:ro'
@@ -123,12 +126,12 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   not grep -rq "anfs install chorus" "$REPO/containers/ui/lib" "$REPO/containers/ui/views"
 }
 
-@test "core's code names no stack of another source: no 'anfs install chorus' (events validate names core/anfsd)" {
+@test "core's code names no stack of another source: no 'anfs install chorus' (events validate names anfs/anfsd)" {
   [ -d "$REPO/packages/anfs/home" ]
   not grep -rIq "anfs install chorus" "$REPO"/packages/*/home
 }
 
-@test "the base has no bus commands: anfs --help names none, anfs bus is unknown, core/anfs ships no bus.sh" {
+@test "the base has no bus commands: anfs --help names none, anfs bus is unknown, anfs/anfs ships no bus.sh" {
   run "$ANFS" --help
   [ "$status" -eq 0 ]
   not grep -qE '^  (bus|inbox|agents)( |$)' <<< "$output"
@@ -136,13 +139,13 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   run "$ANFS" bus status
   [ "$status" -eq 64 ]
   [ ! -e "$REPO/distro/lib/anfs/bus.sh" ]
-  # they are core/anfsd's, found once it is installed (the chorus stack)
+  # they are anfs/anfsd's, found once it is installed (the chorus stack)
   ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-bus" "$HOME/.local/bin/anfs-bus"
   run "$ANFS" --help
   grep -qE '^  bus ' <<< "$output"
 }
 
-@test "core/anfs depends on ppm and nothing else" {
+@test "anfs/anfs depends on ppm and nothing else" {
   run yq -r '.depends | join(" ")' "$REPO/packages/anfs/package.yml"
   [ "$output" = ppm ]
 }
@@ -152,13 +155,13 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   mkdir -p "$stub"
   for t in anfs ppm; do printf '#!/bin/sh\necho "%s $*" >> "%s"\n' "$t" "$LOG" > "$stub/$t"; chmod +x "$stub/$t"; done
   run bash -c 'source "$1/distro/lib/anfs/paths.sh"; source "$ANFS_LIB_DIR/log.sh"; source "$ANFS_LIB_DIR/setup.sh"
-    ANFS_DISTRO_BIN="$2"; _setup_toolkit stack/ruby stack/git' _ "$REPO" "$stub"
+    ANFS_DISTRO_BIN="$2"; _setup_toolkit anfs/ruby anfs/git' _ "$REPO" "$stub"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   run cat "$LOG"
   [ "${lines[0]}" = "anfs install system -y" ]
   [ "${lines[1]}" = "ppm __tidy" ]
-  [ "${lines[2]}" = "ppm install -y stack/ruby" ]
-  [ "${lines[3]}" = "ppm install -y stack/git" ]
+  [ "${lines[2]}" = "ppm install -y anfs/ruby" ]
+  [ "${lines[3]}" = "ppm install -y anfs/git" ]
   [ "${#lines[@]}" -eq 4 ]
   # and anfs_setup ends with it: nothing installs after the toolkit
   run bash -c "sed -n '/^anfs_setup() {/,/^}/p' '$REPO/distro/lib/anfs/setup.sh' | grep -n '_setup_toolkit\|install'"
@@ -171,28 +174,28 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   not grep -q '^pcm' "$LOG"   # the base starts nothing
   "$ANFS" install -y lgat/app </dev/null
   "$ANFS" install -y lgat/web </dev/null
-  yq -i '.installed_at = "2026-01-01T00:00:00Z"' "$RECORDS/core/system.yml"
+  yq -i '.installed_at = "2026-01-01T00:00:00Z"' "$RECORDS/anfs/system.yml"
   yq -i '.installed_at = "2026-01-02T00:00:00Z"' "$RECORDS/lgat/app.yml"
   yq -i '.installed_at = "2026-01-03T00:00:00Z"' "$RECORDS/lgat/web.yml"
   : > "$LOG"
   run "$ANFS" implode -y </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"anfs remove lgat/web lgat/app (the other installed stacks"* ]]
-  [[ "$output" == *"anfs remove core/system (the toolkit's packages), then ppm implode"* ]]
+  [[ "$output" == *"anfs remove anfs/system (the toolkit's packages), then ppm implode"* ]]
   local web app wsm pcm sys ppm
-  web=$(at "ppm remove -y --by stack:lgat/web stack/nginx")
-  app=$(at "ppm remove -y --by stack:lgat/app stack/ruby")
+  web=$(at "ppm remove -y --by stack:lgat/web anfs/nginx")
+  app=$(at "ppm remove -y --by stack:lgat/app anfs/ruby")
   wsm=$(at "wsm implode -y")
   pcm=$(at "pcm implode -y")
-  sys=$(at "ppm remove -y --by stack:core/system core/")
+  sys=$(at "ppm remove -y --by stack:anfs/system anfs/")
   ppm=$(at "ppm implode -y")
   [ -n "$web" ] && [ -n "$app" ] && [ -n "$sys" ] && [ -n "$ppm" ]
   (( web < app && app < wsm && wsm < pcm && pcm < sys && sys < ppm ))
-  grep -q "pcm remove -y core/db" "$LOG"
+  grep -q "pcm remove -y anfs/db" "$LOG"
   # remove system keeps ppm and anfs for ppm implode
-  run grep "ppm remove -y --by stack:core/system core/" "$LOG"
-  [[ "$output" == *core/psm* && "$output" == *core/node* ]]
-  [[ "$output" != *core/ppm* && "$output" != *core/anfs* ]]
+  run grep "ppm remove -y --by stack:anfs/system anfs/" "$LOG"
+  [[ "$output" == *anfs/psm* && "$output" == *anfs/node* ]]
+  [[ "$output" != *anfs/ppm* && "$output" != *anfs/anfs* ]]
   # pmm is not installed: never called
   not grep -q '^pmm' "$LOG"
   [ ! -d "$HOME/.local/state/anfs" ] && [ ! -d "$SOURCES" ]
@@ -204,9 +207,9 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   : > "$LOG"
   run "$ANFS" implode </dev/null
   [ "$status" -ne 0 ]
-  [[ "$output" == *"anfs remove lgat/app"* && "$output" == *"anfs remove core/system"* ]]
+  [[ "$output" == *"anfs remove lgat/app"* && "$output" == *"anfs remove anfs/system"* ]]
   [ ! -s "$LOG" ]
-  [ -f "$RECORDS/core/system.yml" ]
+  [ -f "$RECORDS/anfs/system.yml" ]
 }
 
 @test "implode with no records falls back to every installed tool's implode" {
@@ -223,18 +226,18 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   [ "${#lines[@]}" -eq 5 ]
 }
 
-@test "anfs src install works without a system record" {
-  run "$ANFS" src install -y lgat </dev/null
+@test "anfs source install works without a system record" {
+  run "$ANFS" source install -y lgat </dev/null
   [ "$status" -eq 0 ]
   grep -qx "ppm -q install -y lgat/" "$LOG"
   [ ! -d "$RECORDS" ]
 }
 
-@test "src install skips a tool that is not installed (pmm), saying how to get it" {
-  mkdir -p "$SOURCES/lgat/machines" "$SOURCES/lgat/skills"
-  run "$ANFS" src install -y lgat </dev/null
+@test "source install skips a tool that is not installed (pmm), saying how to get it" {
+  mkdir -p "$SOURCES/lgat/anfs/machines" "$SOURCES/lgat/anfs/skills"
+  run "$ANFS" source install -y lgat </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"pmm is not installed: skipping lgat/ machines (ppm install core/pmm)"* ]]
+  [[ "$output" == *"pmm is not installed: skipping lgat/ machines (ppm install anfs/pmm)"* ]]
   grep -qx "psm -q install -y lgat/" "$LOG"
   not grep -q '^pmm' "$LOG"
 }

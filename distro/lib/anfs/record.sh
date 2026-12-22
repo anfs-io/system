@@ -14,11 +14,11 @@
 #   manual            the person, by hand (ppm install, psm add). `hand`, its name before
 #                     2026-12-14, reads as manual (a claim, a <missing>, a record's by:) and is
 #                     written back as manual
-#   stack:<id>        anfs install|remove of a stack (stack:core/system)
+#   stack:<id>        anfs install|remove of a stack (stack:anfs/system)
 #   space:<id>        a space's (wsm; not built yet)
 #   package:<pkg>     a package asks for it (psm: a package's skills; not built yet)
 #   onboard           anfs onboard (not built yet)
-#   dep:<pkg>         ppm's own: an installed package depends on it (dep:core/app)
+#   dep:<pkg>         ppm's own: an installed package depends on it (dep:anfs/app)
 #
 # ("claims" in ppm also names `ppm file claim`'s claims.yml, which is about who owns a file. The
 # asker list is `by` everywhere, and the docs say "asked by".)
@@ -39,7 +39,7 @@
 #   anfs_record_unclaimed <file> [node] [missing]         true when nobody asks
 #
 # A node may use strenv(ANFS_RECORD_KEY): set it for the call
-# (ANFS_RECORD_KEY=core/x anfs_record_claim "$f" manual '.skills[] | select(.address == strenv(ANFS_RECORD_KEY))').
+# (ANFS_RECORD_KEY=anfs/x anfs_record_claim "$f" manual '.skills[] | select(.address == strenv(ANFS_RECORD_KEY))').
 # A claim is one word: letters, digits and : / . _ @ + - (64 otherwise). The claim functions are 1
 # when the file is missing or yq cannot read it, the file untouched.
 #
