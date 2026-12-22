@@ -1078,41 +1078,158 @@ CREATE TEMP TABLE out AS
     $src || it.path AS abs, $base || '/items/' || it.id || $q AS url
   FROM it LEFT JOIN (SELECT key, sum(merged = 1) AS m, sum(merged = 0) AS u FROM cnt GROUP BY key) m ON m.key = it.id;
 SQL
-  printf '%s\n' "${IDX_DRV_SQL:-CREATE TEMP TABLE drv(id TEXT PRIMARY KEY, blocked TEXT, bys TEXT, bys_json TEXT, depth TEXT, unblocks TEXT);}"
+  printf '%s\n' "${IDX_DRV_SQL:-CREATE TEMP TABLE drv(id TEXT PRIMARY KEY, blocked TEXT, bys TEXT, depth TEXT, unblocks TEXT); CREATE TEMP TABLE drv_by(id TEXT, k INTEGER, word TEXT);}"
 }
 
 # What the graph derives of each item (graph.sh: blocked, blocked_by, depth, unblocks), read from
-# the index's items, as the SQL of a temp table drv for the list's query: IDX_DRV_SQL. Never
-# stored: another store's item an after: names changes without this index knowing
+# the index's items, as the SQL of temp tables for the list's query: IDX_DRV_SQL. drv: an item's
+# blocked, blocked_by (space-separated), depth and unblocks; drv_by: its blocked_by, word by word.
+# Never stored: another store's item an after: names changes without this index knowing. The
+# items go from SQLite to graph.sh's awk (_GR_AWK, as _gr_derive feeds it) and its answer to SQL
+# by awk; bash only resolves the after: entries that are no item of the store (_gr_ext: another
+# store's, or this one's qualified)
 _idx_derived() {
-  local id sql
+  local e unk out
+  local -a ext=()
+  local -A said=()
   IDX_DRV_SQL=""
-  _gr_from_index nofresh || return 0
-  _gr_derive
-  sql="CREATE TEMP TABLE drv(id TEXT PRIMARY KEY, blocked TEXT, bys TEXT, bys_json TEXT, depth TEXT, unblocks TEXT);"
-  local vals="" q1 q2 q3
-  for id in ${GR_IDS[@]+"${GR_IDS[@]}"}; do
-    _idx_q "$id"; q1="$REPLY"
-    _idx_q "${DV_BY[$id]}"; q2="$REPLY"
-    _idx_json_words "${DV_BY[$id]}"; _idx_q "$REPLY"; q3="$REPLY"
-    vals+="${vals:+,}($q1, '${DV_BLOCKED[$id]:-false}', $q2, $q3, '${DV_DEPTH[$id]}', '${DV_UNBLOCKS[$id]}')"
-  done
-  [[ -z "$vals" ]] || sql+=$'
-'"INSERT OR IGNORE INTO drv VALUES $vals;"
-  IDX_DRV_SQL="$sql"
+  declare -gA GR_WHY=() GR_EXT=()
+  local it="CREATE TEMP TABLE git AS SELECT id, state, after, after_json, path FROM items i WHERE i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id);"
+  unk=$(_idx_sql -noheader -list <<< "$it
+SELECT DISTINCT e.value FROM git, json_each(git.after_json) e WHERE e.value NOT IN (SELECT id FROM git);" 2>/dev/null) || return 0
+  # each entry that is not one of the store's ids: another store's item (X: satisfied), or this
+  # store's qualified (R: rewritten to its id), else never satisfied
+  out=""
+  while IFS= read -r e; do
+    [[ -n "$e" && -z "${said[$e]:-}" ]] || continue
+    said[$e]=1
+    if _gr_ext "$e"; then out+="X$US$e"$'\n'
+    elif [[ -n "$GX_OWN" ]]; then out+="R$US$e$US$GX_OWN"$'\n'
+    fi
+  done <<< "$unk"
+  IDX_DRV_SQL=$({
+      printf '%s' "$out"
+      _idx_sql -noheader -list -separator "$US" -nullvalue '' <<< "$it
+SELECT 'I', id, state, after FROM git WHERE id <> '' ORDER BY path;"
+    } | LC_ALL=C awk -v US="$US" "$_GR_AWK" | LC_ALL=C awk -v US="$US" "$_IDX_AWK_DRV") || IDX_DRV_SQL=""
 }
 
-# dsm list from the index: brought current first. With --json and no list flags, the JSON is
-# SQLite's (as anfs_table writes it); else the rows go through anfs_table (its filters, sort,
-# columns and forms, as the files' rows do). 1 when the index cannot be used here (the files are
-# read then)
+# _GR_AWK's D lines as the SQL of drv and drv_by (_idx_derived)
+# shellcheck disable=SC2016
+_IDX_AWK_DRV='
+BEGIN { FS = US; print "CREATE TEMP TABLE drv(id TEXT PRIMARY KEY, blocked TEXT, bys TEXT, depth TEXT, unblocks TEXT);"
+        print "CREATE TEMP TABLE drv_by(id TEXT, k INTEGER, word TEXT);" }
+function q(s) { gsub(/'"'"'/, "'"'"''"'"'", s); return "'"'"'" s "'"'"'" }
+$1 == "D" {
+  d = d (d == "" ? "" : ",") "(" q($2) ", " q($3) ", " q($4) ", " q($5) ", " q($6) ")"
+  m = split($4, w, " ")
+  for (k = 1; k <= m; k++) b = b (b == "" ? "" : ",") "(" q($2) ", " k ", " q(w[k]) ")"
+}
+END {
+  if (d != "") print "INSERT OR IGNORE INTO drv VALUES " d ";"
+  if (b != "") print "INSERT INTO drv_by VALUES " b ";"
+}
+'
+
+# dsm list from the index: brought current first. With --json (and no --sort or --columns) the
+# JSON is SQLite's, as anfs_table writes it, the list's filters kept by anfs_list_match on each
+# row's fields (_idx_json_lines); else the rows go through anfs_table (its filters, sort, columns
+# and forms, as the files' rows do). 1 when the index cannot be used here (the files are read then)
 _idx_list() {
-  local sql
-  if anfs_json_on && [[ -z "${ANFS_TABLE:-}" || "$ANFS_TABLE" == json ]] && ! anfs_list_filtering &&
-     [[ -z "${CLI_SORT:-}" && -z "${CLI_COLUMNS:-}" ]]; then
+  if _idx_json_form; then
     _idx_list_ready || return 1
+    local -a objs=()
+    if _idx_json_lines; then
+      if [[ -n "$IDX_JL_ANY" ]]; then _idx_json_array; fi
+      return 0
+    fi
+    # a value the JSON cannot hold as the table types it: anfs_table says which
+  fi
+  local out
+  out=$(_idx_rows) || return 1
+  [[ -n "$out" ]] || return 0
+  printf '%s\n' "$out" | anfs_table
+}
+
+# 0 when the list is JSON made by SQLite: --json, no other form, no --sort or --columns
+_idx_json_form() {
+  anfs_json_on && [[ -z "${ANFS_TABLE:-}" || "$ANFS_TABLE" == json ]] && [[ -z "${CLI_SORT:-}" && -z "${CLI_COLUMNS:-}" ]]
+}
+
+# The list's rows as JSON, one object a row, appended to objs (the caller's array), those the
+# list's filters keep (all with none); IDX_JL_ANY non-empty when the store has any row (filtered
+# out or not). After _idx_list_ready. 1 when SQLite failed. A filter is anfs_list_match's, on the
+# row's fields as anfs_table has them, asked once per distinct value of the fields it reads (the
+# filtered keys', the first's for a pattern; the others left empty)
+_idx_json_lines() {
+  local sql rows line p k i r
+  local -a keys=() cols=()
+  local -A want=() kept=()
+  IDX_JL_ANY=""
+  if anfs_list_filtering; then
+    _idx_row_cols
+    read -ra keys <<< "${CLI_TABLE_KEYS[${CLI_COMMAND:-}]:-}"
+    for k in "${!CLI_FILTER[@]}"; do want[$k]=1; done
+    [[ ${#CLI_PATTERNS[@]} -eq 0 || ${#keys[@]} -eq 0 ]] || want[${keys[0]%\[\]}]=1
+    for i in "${!IDX_ROW_COLS[@]}"; do
+      k="${keys[$i]:-}" k="${k%\[\]}"
+      if [[ -n "$k" && -n "${want[$k]:-}" ]]; then cols+=("${IDX_ROW_COLS[$i]}"); unset 'want[$k]'
+      else cols+=("''")
+      fi
+    done
+    # a key that is no column of the row (the declaration and the row disagree): every field
+    [[ ${#want[@]} -eq 0 && ${#keys[@]} -eq ${#IDX_ROW_COLS[@]} ]] || cols=("${IDX_ROW_COLS[@]}")
+    printf -v p '%s, ' "${cols[@]}"
     sql="$(_idx_list_cte "$IDX_LSRC" "$IDX_LBASE" "$IDX_LQ")
-SELECT json_object('id', id, 'kind', NULLIF(kind, ''), 'state', NULLIF(state, ''), 'progress', NULLIF(progress, ''),
+SELECT $(_idx_json_obj), ${p%, } FROM out ORDER BY path;"
+    rows=$(_idx_sql -noheader -list -separator "$US" -nullvalue '' <<< "$sql" 2>/dev/null) || return 1
+    [[ -n "$rows" ]] || return 0
+    IDX_JL_ANY=1
+    # each line: the JSON (which holds no US), then the fields, US-separated
+    while IFS="$US" read -r line p; do
+      p="x$p"
+      r="${kept[$p]:-}"
+      if [[ -z "$r" ]]; then
+        if anfs_list_match "${p#x}"; then r=1; else r=0; fi
+        kept[$p]="$r"
+      fi
+      [[ "$r" == 0 ]] || objs+=("$line")
+    done <<< "$rows"
+    return 0
+  fi
+  sql="$(_idx_list_cte "$IDX_LSRC" "$IDX_LBASE" "$IDX_LQ")
+SELECT $(_idx_json_obj) FROM out ORDER BY path;"
+  rows=$(_idx_sql -noheader -list <<< "$sql" 2>/dev/null) || return 1
+  [[ -n "$rows" ]] || return 0
+  IDX_JL_ANY=1
+  mapfile -t -O "${#objs[@]}" objs <<< "$rows"
+}
+
+# objs (the caller's) as one JSON array, on one line
+_idx_json_array() {
+  local IFS=,
+  printf '[%s]\n' "${objs[*]}"
+}
+
+# The list's row (anfs_table's fields, in its declared order), as SQL over _idx_list_cte's out, one
+# column a field: IDX_ROW_COLS
+_idx_row_cols() {
+  IDX_ROW_COLS=(id kind state progress unit title abs needs needs_line after
+    "(SELECT group_concat(blocker, ' ') FROM (SELECT blocker FROM blk WHERE blk.id = out.id ORDER BY blk.path))"
+    aka created closed priority assignee tags repos m u
+    "(SELECT group_concat(word, ' ') FROM (SELECT word FROM br WHERE br.id = out.id ORDER BY o))"
+    "(SELECT group_concat(w, ' ') FROM (SELECT label || '@' || short AS w FROM cnt WHERE cnt.key = out.id ORDER BY rord, merged DESC, pos, k))"
+    tasks_done tasks_total url "$IDX_LSTORE"
+    "COALESCE((SELECT blocked FROM drv WHERE drv.id = out.id), 'false')" "(SELECT bys FROM drv WHERE drv.id = out.id)"
+    "(SELECT depth FROM drv WHERE drv.id = out.id)" "(SELECT unblocks FROM drv WHERE drv.id = out.id)")
+}
+
+# The list's row as the JSON object anfs_table writes of it (its keys' types: dsm's cli_cmd list
+# declaration), as SQL over _idx_list_cte's out. A priority that is not a number fails the query
+# (json()), so anfs_table names it
+_idx_json_obj() {
+  cat <<SQL
+json_object('id', id, 'kind', NULLIF(kind, ''), 'state', NULLIF(state, ''), 'progress', NULLIF(progress, ''),
   'unit', NULLIF(unit, ''), 'title', NULLIF(title, ''), 'path', abs, 'needs', NULLIF(needs, ''),
   'needs_line', NULLIF(needs_line, ''), 'after', json(after_json),
   'blocks', (SELECT json_group_array(blocker) FROM (SELECT blocker FROM blk WHERE blk.id = out.id ORDER BY blk.path)),
@@ -1125,21 +1242,10 @@ SELECT json_object('id', id, 'kind', NULLIF(kind, ''), 'state', NULLIF(state, ''
   'tasks_total', CASE WHEN tasks_total = '' THEN NULL ELSE json(tasks_total) END,
   'url', NULLIF(url, ''), 'store', NULLIF($IDX_LSTORE, ''),
   'blocked', json(COALESCE((SELECT blocked FROM drv WHERE drv.id = out.id), 'false')),
-  'blocked_by', json(COALESCE((SELECT bys_json FROM drv WHERE drv.id = out.id), '[]')),
+  'blocked_by', (SELECT json_group_array(word) FROM (SELECT word FROM drv_by WHERE drv_by.id = out.id ORDER BY k)),
   'depth', (SELECT CASE WHEN depth = '' THEN NULL ELSE json(depth) END FROM drv WHERE drv.id = out.id),
   'unblocks', (SELECT CASE WHEN unblocks = '' THEN NULL ELSE json(unblocks) END FROM drv WHERE drv.id = out.id))
-FROM out ORDER BY path;"
-    local rows
-    if rows=$(_idx_sql -noheader -list <<< "$sql" 2>/dev/null); then
-      [[ -z "$rows" ]] || LC_ALL=C awk 'NR > 1 { printf "," } NR == 1 { printf "[" } { printf "%s", $0 } END { if (NR) print "]" }' <<< "$rows"
-      return 0
-    fi
-    # a value the JSON cannot hold as the table types it: anfs_table says which
-  fi
-  local out
-  out=$(_idx_rows) || return 1
-  [[ -n "$out" ]] || return 0
-  printf '%s\n' "$out" | anfs_table
+SQL
 }
 
 # The index brought current for a list read, and the parts of its rows' SQL: IDX_LSRC (the source's
@@ -1171,16 +1277,11 @@ _idx_list_ready() {
 _idx_rows() {
   local sql
   _idx_list_ready || return 1
+  local cols
+  _idx_row_cols
+  printf -v cols '%s, ' "${IDX_ROW_COLS[@]}"
   sql="$(_idx_list_cte "$IDX_LSRC" "$IDX_LBASE" "$IDX_LQ")
-SELECT id, kind, state, progress, unit, title, abs, needs, needs_line, after,
-  (SELECT group_concat(blocker, ' ') FROM (SELECT blocker FROM blk WHERE blk.id = out.id ORDER BY blk.path)),
-  aka, created, closed, priority, assignee, tags, repos, m, u,
-  (SELECT group_concat(word, ' ') FROM (SELECT word FROM br WHERE br.id = out.id ORDER BY o)),
-  (SELECT group_concat(w, ' ') FROM (SELECT label || '@' || short AS w FROM cnt WHERE cnt.key = out.id ORDER BY rord, merged DESC, pos, k)),
-  tasks_done, tasks_total, url, $IDX_LSTORE,
-  COALESCE((SELECT blocked FROM drv WHERE drv.id = out.id), 'false'), (SELECT bys FROM drv WHERE drv.id = out.id),
-  (SELECT depth FROM drv WHERE drv.id = out.id), (SELECT unblocks FROM drv WHERE drv.id = out.id)
-FROM out ORDER BY path;"
+SELECT ${cols%, } FROM out ORDER BY path;"
   _idx_sql -noheader -list -separator "$US" -nullvalue '' <<< "$sql"
 }
 

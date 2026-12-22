@@ -1,0 +1,316 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2016,SC2329 # sed's and jq's own \$; functions called from the bin and a trap
+# profile: how long dsm's reads take, and where the time goes, run the same way after every change
+# (anfs-lpqdz). Dev tooling: not installed (ppm links home/ only).
+#
+#   packages/dsm/bench/profile [-n N] [-l LABEL] [-o FILE] [--dsm PATH] [--repo ID] [--item ID]
+#                              [--word WORD] [--only READ,...] [--cold] [--no-rpc]
+#
+#   -n N        runs of each read (default 5); the table shows each column's median
+#   -l LABEL    free text kept with each run in the results (default: the dsm's branch)
+#   -o FILE     the results, one TSV line per run, appended (default $DSM_PROFILE_RESULTS, else
+#               ${XDG_STATE_HOME:-~/.local/state}/dsm/profile.tsv: this machine's, never the repo's)
+#   --dsm PATH  the dsm to profile (default: the dsm on PATH); a checkout's
+#               packages/dsm/home/.local/bin/dsm runs that checkout's library
+#   --repo ID   the store, a wsm repository id (default: the current directory's store)
+#   --item ID   the item dsm show reads (default: the store's first item)
+#   --word W    the word dsm search looks for (default: index)
+#   --only R,.. only these reads (the names below)
+#   --cold      each run with a fresh, empty DSM_CACHE_HOME (a temp dir): the index built from
+#               nothing, every run (the docs store itself is only read)
+#   --no-rpc    leave out the RPC round trip
+#   --wrap P=F,..  one more phase, P, the time in these functions (repeatable): a column of its
+#               own, before rest, its time taken off the phase it is called in (to look closer)
+#
+# THE READS: list (text), list.json, list.ready (--json --state ready: a filtered list), list.up
+# (--json --up: the stores above it too, as the ui's item page asks), show,
+# show.json, search, search.json, questions, questions.json, notice (notice list), notice.json.
+# Each with --repo, as the ui asks.
+#
+# HOW IT MEASURES. Per run of a read, three timings:
+#   total   the dsm command, wall clock, its output to /dev/null
+#   rpc     the same read through the toolkit API (anfs rpc, one JSON-RPC line on stdin), for the
+#           .json reads; only when --dsm is the dsm anfs rpc runs (the installed one), else "-"
+#   phases  one more run of the command inside this script: dsm's bin is sourced (its last line,
+#           cli_dispatch, left out, its library dir set to the one beside it), every library
+#           loaded, then the functions below wrapped to add their time (EPOCHREALTIME) to their
+#           phase, then cli_dispatch. A wrapped function called inside another counts as the
+#           outer one's phase (no double counting); calls in subshells count (a file collects).
+#             startup  sourcing dsm and its libraries, to cli_dispatch
+#             source   finding the store (_fmt_source, _store_chain: wsm, the store finder)
+#             index    bringing the index current (_idx_refresh; with nothing changed: git status,
+#                      for-each-ref, the event log's sizes)
+#             load     reading records from the files (_fmt_load, _fmt_rows_load, _qa_rows,
+#                      _nt_open, yq)
+#             derive   what bash works out (_idx_derived, _fmt_progress, _fmt_bodies, _fmt_blocks,
+#                      _gr_from_items, _gr_from_index, _gr_derive: progress, blocked, depth)
+#             query    sqlite3 outside the above (_idx_sql): for list.json the SQL builds the JSON
+#                      too (json_object), so its JSON is here, not in format
+#             format   rows into JSON or text in bash (anfs_table, anfs_field, anfs_entry,
+#                      anfs_block, anfs_detail, jq)
+#             rest     the instrumented run's time in none of these
+# The phases' sum is not total: total also has bash starting, and the wrappers cost a little.
+# A function a later dsm renames is no longer timed: its time goes to rest (a warning says so).
+#
+# THE RESULTS. A header line when the file is new, then per run: time, label, commit (the dsm's
+# checkout, -dirty when it differs from it), host, store, read, run, cold, then total, rpc and
+# each phase in ms, and extra: the --wrap phases (name=ms,...; - none).
+set -euo pipefail
+
+_prof_us() { local t="${1:-$EPOCHREALTIME}"; printf '%s' "${t//[.,]/}"; }
+
+# --- One instrumented run (this script, re-run): __run <dsm bin> <records file> <args...> -------
+if [[ "${1:-}" == __run ]]; then
+  _PROF_T0=$(_prof_us)
+  _PROF_BIN="$2" _PROF_OUT="$3"
+  shift 3
+  _PROF_LIB="${_PROF_BIN%/bin/dsm}/lib/dsm"
+  _PROF_COPY=$(mktemp "${TMPDIR:-/tmp}/dsm-profile.XXXXXX")
+  # the bin, its library dir explicit (it finds it from its own path, which a copy has not) and
+  # its dispatch left out
+  sed -e 's#^DSM_LIB="\${BASH_SOURCE\[0\]%/bin/dsm}/lib/dsm"$#DSM_LIB="'"$_PROF_LIB"'"#' \
+    -e '/^cli_dispatch "\$@"$/d' "$_PROF_BIN" > "$_PROF_COPY"
+  if ! grep -qF "DSM_LIB=\"$_PROF_LIB\"" "$_PROF_COPY" || grep -q '^cli_dispatch' "$_PROF_COPY"; then
+    echo "profile: $_PROF_BIN: its DSM_LIB line or its last line (cli_dispatch) is not what this expects: update bench/profile" >&2
+    rm -f "$_PROF_COPY"; exit 70
+  fi
+  # shellcheck source=/dev/null
+  source "$_PROF_COPY"
+  rm -f "$_PROF_COPY"
+  [[ "$DSM_LIB" == "$_PROF_LIB" ]] || { echo "profile: dsm's library is $DSM_LIB, not $_PROF_LIB" >&2; exit 70; }
+  # every library now, so none is sourced again after its functions are wrapped
+  _format_lib; _index_lib || true; _qa_lib; _notice_lib; _project_lib
+  # shellcheck source=/dev/null
+  source "$DSM_LIB/index/search.sh"
+  # yq and jq as functions, so they can be timed
+  jq() { command jq "$@"; }
+  yq() { command yq "$@"; }
+  _PROF_IN="" _PROF_WRAPPED=()
+  # _prof_wrap [-x] <phase> <fn>...: a phase's function times itself unless called inside another
+  # phase's; -x (--wrap's) times itself always, its time taken off the phase it was called in
+  _prof_wrap() {
+    local x="" phase fn
+    [[ "$1" != -x ]] || { x=1; shift; }
+    phase="$1"
+    shift
+    for fn in "$@"; do
+      if ! declare -F "$fn" >/dev/null; then printf 'missing\t%s\n' "$fn" >> "$_PROF_OUT"; continue; fi
+      # the original as _prof_orig_<phase>_<fn> (a function wrapped again, by --wrap, keeps both)
+      eval "_prof_orig_${phase}_$(declare -f "$fn")"
+      eval "$fn() {
+        ${x:+false && }if [[ -n \"\$_PROF_IN\" ]]; then _prof_orig_${phase}_$fn \"\$@\"; return; fi
+        local _prof_t=\$EPOCHREALTIME _prof_rc=0 _prof_up=\"\$_PROF_IN\"
+        _PROF_IN=$phase
+        _prof_orig_${phase}_$fn \"\$@\" || _prof_rc=\$?
+        _PROF_IN=\"\$_prof_up\"
+        local _prof_e=\$EPOCHREALTIME
+        _prof_e=\$(( \${_prof_e//[.,]/} - \${_prof_t//[.,]/} ))
+        printf '$phase\t%s\n' \"\$_prof_e\" >> \"\$_PROF_OUT\"
+        [[ -z \"\$_prof_up\" ]] || printf '%s\t-%s\n' \"\$_prof_up\" \"\$_prof_e\" >> \"\$_PROF_OUT\"
+        return \$_prof_rc
+      }"
+      _PROF_WRAPPED+=("$fn")
+    done
+  }
+  _prof_wrap source _fmt_source _store_chain
+  _prof_wrap index _idx_refresh
+  _prof_wrap load _fmt_load _fmt_rows_load _qa_rows _nt_open yq
+  _prof_wrap derive _idx_derived _fmt_progress _fmt_bodies _fmt_blocks _gr_from_items _gr_from_index _gr_derive
+  _prof_wrap query _idx_sql
+  _prof_wrap format anfs_table anfs_field anfs_entry anfs_block anfs_detail anfs_items jq
+  for _prof_x in ${_PROF_EXTRA:-}; do
+    IFS=, read -ra _prof_fns <<< "${_prof_x#*=}"
+    _prof_wrap -x "${_prof_x%%=*}" "${_prof_fns[@]}"
+  done
+  _prof_end() {
+    local fn
+    printf 'total\t%s\n' $(( $(_prof_us) - _PROF_T0 )) >> "$_PROF_OUT"
+    for fn in "${_PROF_WRAPPED[@]}"; do
+      [[ "$(declare -f "$fn")" == *_prof_orig_* ]] ||
+        printf 'missing\t%s\n' "$fn" >> "$_PROF_OUT"
+    done
+  }
+  trap _prof_end EXIT
+  printf 'startup\t%s\n' $(( $(_prof_us) - _PROF_T0 )) >> "$_PROF_OUT"
+  cli_dispatch "$@"
+  exit
+fi
+
+# --- The profile --------------------------------------------------------------------------------
+
+die() { echo "profile: $*" >&2; exit "${2:-1}"; }
+
+n=5 label="" results="${DSM_PROFILE_RESULTS:-${XDG_STATE_HOME:-$HOME/.local/state}/dsm/profile.tsv}"
+dsm_bin="" repo="" item="" word=index only="" cold=false rpc=true
+extra=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -n) n="$2"; shift ;;
+    -l) label="$2"; shift ;;
+    -o) results="$2"; shift ;;
+    --dsm) dsm_bin="$2"; shift ;;
+    --repo) repo="$2"; shift ;;
+    --item) item="$2"; shift ;;
+    --word) word="$2"; shift ;;
+    --only) only="$2"; shift ;;
+    --cold) cold=true ;;
+    --no-rpc) rpc=false ;;
+    --wrap) [[ "$2" =~ ^[a-z][a-z0-9_]*=[A-Za-z_][A-Za-z0-9_,]*$ ]] || die "--wrap $2: PHASE=function,function" 64
+            extra+=("$2"); shift ;;
+    -h|--help) sed -n '3,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+    *) die "unknown argument $1 (--help)" 64 ;;
+  esac
+  shift
+done
+[[ "$n" =~ ^[1-9][0-9]*$ ]] || die "-n $n: a number, 1 or more" 64
+for t in jq git; do command -v "$t" >/dev/null || die "$t is needed" 69; done
+
+# the dsm, its links followed (its library is beside the real file)
+if [[ -z "$dsm_bin" ]]; then dsm_bin=$(command -v dsm) || die "no dsm on PATH: give --dsm" 69; fi
+_real() {
+  local p="$1" l
+  while [[ -L "$p" ]]; do l=$(readlink "$p"); case "$l" in /*) p="$l" ;; *) p="${p%/*}/$l" ;; esac; done
+  (cd "${p%/*}" && printf '%s/%s' "$(pwd -P)" "${p##*/}")
+}
+dsm_bin=$(_real "$dsm_bin")
+[[ -x "$dsm_bin" && "$dsm_bin" == */bin/dsm ]] || die "$dsm_bin: not a dsm (…/bin/dsm)" 64
+# whether anfs rpc runs this dsm (the installed one): else the RPC column is left out
+installed=""
+[[ ! -e "$HOME/.local/bin/dsm" ]] || installed=$(_real "$HOME/.local/bin/dsm")
+if $rpc && [[ "$installed" != "$dsm_bin" ]]; then
+  echo "profile: anfs rpc runs $installed, not $dsm_bin: no rpc column" >&2
+  rpc=false
+fi
+command -v anfs >/dev/null || rpc=false
+
+commit=$(git -C "${dsm_bin%/*}" rev-parse --short HEAD 2>/dev/null) || commit=-
+[[ "$commit" == - ]] || [[ -z "$(git -C "${dsm_bin%/*}" status --porcelain --untracked-files=no 2>/dev/null)" ]] || commit+=-dirty
+[[ -n "$label" ]] || label=$(git -C "${dsm_bin%/*}" branch --show-current 2>/dev/null) || label=-
+[[ -n "$label" ]] || label=-
+
+# the store: --repo, else the current directory's
+stores=$("$dsm_bin" store list --json) || die "dsm store list failed"
+if [[ -z "$repo" ]]; then
+  here=$(pwd -P)
+  repo=$(jq -r --arg h "$here" '[.[] | select(.source as $s | $h == $s or ($h | startswith($s + "/")))] | .[0].source_id // ""' <<< "$stores")
+  [[ -n "$repo" ]] || die "$here is in no store dsm finds: give --repo" 64
+fi
+store_dir=$(jq -r --arg r "$repo" '[.[] | select(.source_id == $r)] | .[0].source // ""' <<< "$stores")
+[[ -d "$store_dir" ]] || die "no store $repo (dsm store list)" 1
+if [[ -z "$item" ]]; then
+  item=$("$dsm_bin" list --repo "$repo" --json | jq -r 'map(.id) | sort | .[0] // ""')
+  [[ -n "$item" ]] || die "$repo has no item to show" 1
+fi
+
+# The reads: name, then its dsm arguments; RPC[name] its method and params
+READS=(list list.json list.ready list.up show show.json search search.json questions questions.json notice notice.json)
+declare -A ARGS=(
+  [list]="list" [list.json]="list --json" [list.ready]="list --json --state ready"
+  [list.up]="list --json --up"
+  [show]="show $item" [show.json]="show $item --json"
+  [search]="search $word" [search.json]="search $word --json"
+  [questions]="questions" [questions.json]="questions --json"
+  [notice]="notice list" [notice.json]="notice list --json"
+)
+rq() { local p="${2:-}"; [[ -n "$p" ]] || p='{}'; jq -nc --arg m "$1" --arg r "$repo" --argjson p "$p" '{jsonrpc: "2.0", id: 1, method: $m, params: ({repo: $r} + $p)}'; }
+declare -A RPC=(
+  [list.json]=$(rq dsm.list) [list.ready]=$(rq dsm.list '{"state":"ready"}')
+  [list.up]=$(rq dsm.list '{"up":true}')
+  [show.json]=$(rq dsm.show "$(jq -nc --arg i "$item" '{ref: $i}')")
+  [search.json]=$(rq dsm.search "$(jq -nc --arg w "$word" '{word: [$w]}')")
+  [questions.json]=$(rq dsm.questions) [notice.json]=$(rq dsm.notice.list)
+)
+if [[ -n "$only" ]]; then
+  for r in ${only//,/ }; do [[ -n "${ARGS[$r]+x}" ]] || die "--only $r: a read of ${READS[*]}" 64; done
+  IFS=, read -ra READS <<< "$only"
+fi
+
+PHASES=(startup source index load derive query format)
+for x in ${extra[@]+"${extra[@]}"}; do PHASES+=("${x%%=*}"); done
+PHASES+=(rest)
+export _PROF_EXTRA="${extra[*]}"
+COLS=(total rpc "${PHASES[@]}")
+# the results' columns: always these, a --wrap phase in extra (name=ms,...)
+TSV=(total rpc startup source index load derive query format rest)
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/dsm-profile.XXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+mkdir -p "${results%/*}"
+if [[ ! -s "$results" ]]; then
+  (IFS=$'\t'; printf '%s\n' "time	label	commit	host	store	read	run	cold	${TSV[*]}	extra") > "$results"
+fi
+host=$(hostname -s 2>/dev/null || hostname)
+
+ms() { awk -v u="$1" 'BEGIN { printf "%.1f", u / 1000 }'; }
+# the median of the numbers on stdin ("-" when none)
+median() { sort -g | awk '{ a[NR] = $1 } END { if (!NR) { print "-"; exit } m = int((NR + 1) / 2); if (NR % 2) print a[m]; else printf "%.1f\n", (a[m] + a[m + 1]) / 2 }'; }
+
+# one run's environment: the cache, fresh for --cold
+cache_env() {
+  if $cold; then
+    local c; c=$(mktemp -d "$tmp/cache.XXXXXX"); printf '%s' "$c"
+  else printf '%s' "${DSM_CACHE_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/dsm}"
+  fi
+}
+
+# a warm-up: the index current before the first timed run (not with --cold)
+$cold || (cd "$store_dir" && "$dsm_bin" index --repo "$repo" -q >/dev/null) || die "dsm index failed"
+
+declare -A MED=()
+missing=""
+echo "profile: $dsm_bin ($commit), $repo, $n run(s) each$($cold && echo ', cold')" >&2
+for r in "${READS[@]}"; do
+  read -ra argv <<< "${ARGS[$r]}"
+  argv+=(--repo "$repo")
+  for (( k = 1; k <= n; k++ )); do
+    declare -A V=()
+    # total
+    cache=$(cache_env)
+    t0=$(_prof_us)
+    (cd "$store_dir" && DSM_CACHE_HOME="$cache" "$dsm_bin" "${argv[@]}" >/dev/null 2>"$tmp/err") ||
+      die "dsm ${argv[*]} failed: $(head -3 "$tmp/err")"
+    V[total]=$(ms $(( $(_prof_us) - t0 )))
+    # rpc
+    V[rpc]=-
+    if $rpc && [[ -n "${RPC[$r]:-}" ]]; then
+      $cold && cache=$(cache_env)
+      t0=$(_prof_us)
+      (cd "$store_dir" && DSM_CACHE_HOME="$cache" anfs rpc <<< "${RPC[$r]}" > "$tmp/rpc") || die "anfs rpc ${RPC[$r]} failed"
+      V[rpc]=$(ms $(( $(_prof_us) - t0 )))
+      jq -e 'has("result")' "$tmp/rpc" >/dev/null || die "anfs rpc ${RPC[$r]}: $(head -c 300 "$tmp/rpc")"
+    fi
+    # the phases
+    $cold && cache=$(cache_env)
+    : > "$tmp/rec"
+    (cd "$store_dir" && DSM_CACHE_HOME="$cache" bash "$0" __run "$dsm_bin" "$tmp/rec" "${argv[@]}" >/dev/null 2>"$tmp/err") ||
+      die "the instrumented dsm ${argv[*]} failed: $(head -3 "$tmp/err")"
+    while IFS=$'\t' read -r p v; do
+      [[ "$p" != missing ]] || { [[ " $missing " == *" $v "* ]] || missing+=" $v"; }
+    done < "$tmp/rec"
+    eval "$(awk -F'\t' -v phases="${PHASES[*]:0:${#PHASES[@]}-1}" '$1 != "missing" { s[$1] += $2 } END {
+      t = s["total"]; o = t - s["startup"]
+      split(phases, ph, " ")
+      for (i in ph) { p = ph[i]; printf "V[%s]=%.1f\n", p, s[p] / 1000; if (p != "startup") o -= s[p] }
+      printf "V[rest]=%.1f\n", o / 1000 }' "$tmp/rec")"
+    line="$(date +%Y-%m-%dT%H:%M:%S%z)	$label	$commit	$host	$repo	$r	$k	$cold"
+    for c in "${COLS[@]}"; do printf '%s\n' "${V[$c]}" >> "$tmp/$r.$c"; done
+    for c in "${TSV[@]}"; do line+=$'\t'"${V[$c]}"; done
+    x=""
+    for c in ${extra[@]+"${extra[@]}"}; do x+="${x:+,}${c%%=*}=${V[${c%%=*}]}"; done
+    line+=$'\t'"${x:--}"
+    printf '%s\n' "$line" >> "$results"
+    unset V
+  done
+  for c in "${COLS[@]}"; do MED[$r.$c]=$({ grep -v "^-$" "$tmp/$r.$c" || true; } | median); done
+done
+[[ -z "$missing" ]] || echo "profile: not timed (no such function in this dsm; their time is in rest):$missing" >&2
+
+# the table: medians, ms
+{
+  printf 'read\t%s\n' "$(IFS=$'\t'; echo "${COLS[*]}")"
+  for r in "${READS[@]}"; do
+    printf '%s' "$r"
+    for c in "${COLS[@]}"; do printf '\t%s' "${MED[$r.$c]}"; done
+    printf '\n'
+  done
+} | column -t -s $'\t'
+echo "median of $n, ms; label $label, commit $commit; results: $results" >&2

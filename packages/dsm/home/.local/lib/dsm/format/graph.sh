@@ -106,13 +106,15 @@ _gr_ext() {
   esac
 }
 
-# The graph's awk: lines X<US>entry (an entry of another store that is satisfied), then
-# I<US>id<US>state<US>after (the store's items); out D<US>id<US>blocked<US>by<US>depth<US>unblocks<US>cycle
+# The graph's awk: lines X<US>entry (an entry of another store that is satisfied), R<US>entry<US>id
+# (this store's own item, qualified: read as its id), then I<US>id<US>state<US>after (the store's
+# items); out D<US>id<US>blocked<US>by<US>depth<US>unblocks<US>cycle
 # per item and C<US>ids per cycle
 # shellcheck disable=SC2016
 _GR_AWK='
 BEGIN { FS = US }
 $1 == "X" { ext[$2] = 1; next }
+$1 == "R" { rew[$2] = $3; next }
 $1 == "I" { n++; ids[n] = $2; st[$2] = $3; af[$2] = $4; known[$2] = 1; next }
 function dfs(x, d,   j, y, i, path, key, m, a, s) {
   color[x] = 1; stack[d] = x; pos[x] = d
@@ -149,6 +151,7 @@ END {
     delete got
     for (j = 1; j <= m; j++) {
       e = a[j]
+      if (e in rew) e = rew[e]
       if (e == "" || (e in got)) continue
       got[e] = 1
       if (e in known) {

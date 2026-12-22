@@ -49,6 +49,13 @@ same_as_files() {
   [ "$a" = "$b" ]
   a=$(dsm ls --state ^done --sort=-id --json) b=$(DSM_INDEX=off dsm ls --state ^done --sort=-id --json)
   [ "$a" = "$b" ]
+  # filtered with no --sort, and --up: SQLite's JSON, the filters anfs_list_match's (anfs-lpqdz)
+  local args
+  for args in "--state ^done" "--kind bug,plan --needs person" "--state nosuch" "--up" "--up --unit alpha"; do
+    # shellcheck disable=SC2086 # the flags
+    a=$(dsm ls $args --json) b=$(DSM_INDEX=off dsm ls $args --json)
+    [ "$a" = "$b" ] || { echo "dsm ls $args --json: $a, from the files: $b" >&2; return 1; }
+  done
 }
 
 setup() {

@@ -112,6 +112,13 @@ Each store has an SQLite index, `~/.cache/dsm/<store id>.sqlite3`, rebuilt from 
 whenever they change (nothing in it is the truth: delete it and it is built again). It makes
 `list`, `search` and the references between stores fast. The stores found are cached in
 `~/.cache/dsm/stores.tsv`, found again when a source, a space or a store's settings change.
+`dsm list --json` is SQLite's JSON (`json_object`), filtered or not and with `--up`: bash only
+passes it through (and asks the list's filters once per distinct value).
+
+`bench/profile` (dev tooling, not installed) times the reads the same way after every change:
+each read's total, its RPC round trip and where the time goes (startup, the store, the index,
+loading, deriving, the query, formatting), the median of `-n` runs, one TSV line a run in
+`$XDG_STATE_HOME/dsm/profile.tsv`. Its header says how it measures.
 
 ## Moving a store onto dsm
 
@@ -247,6 +254,10 @@ core/ui's, tested there).
 
 ## Changes
 
+- **0.51.0-dev.4**, 2026-12-22 (anfs-lpqdz): `bench/profile`; `dsm list --json` with filters and
+  with `--up` made by SQLite, as the unfiltered list was (the same bytes); the graph's blocked,
+  depth and unblocks for the list go from SQLite through graph.sh's awk to SQL with no bash loop
+  over the items.
 - **0.2.0**, 2026-12-20: the records pages in the ui are dsm's (`ui/`, moved here from the workflow's
   plugin: the same URLs and rail entries; the space page's section is Records, the guard is the
   workflow's); the Documents page's filter box has the shared ×; `dsm migrate --commit --item <id>`.

@@ -1317,6 +1317,8 @@ _fmt_list_up() {
   _store_chain "${FMT_PI:-}"
   chain=(${CHAIN[@]+"${CHAIN[@]}"})
   [[ ${#chain[@]} -gt 0 ]] || chain=("")
+  # --json: each store's JSON from its index (index.sh's _idx_json_lines), when every store has one
+  if _index_lib && _idx_json_form && _fmt_list_up_json "${chain[@]}"; then return 0; fi
   for k in "${!chain[@]}"; do
     j="${chain[$k]}"
     if (( k > 0 )); then
@@ -1331,6 +1333,25 @@ _fmt_list_up() {
     CLI_COLUMNS="id,store,kind,state,progress,unit,title"
   fi
   printf '%s' "$rows" | anfs_table
+}
+
+# dsm list --up --json from the stores' indexes: <chain> (_store_chain's), the JSON array of every
+# store's rows the filters keep, nearest first. 1, printing nothing and FMT_SRC and FMT_PI as they
+# were, when a store's index cannot be read or SQLite fails (the rows go through anfs_table then)
+_fmt_list_up_json() {
+  local k j any="" src0="$FMT_SRC" pi0="${FMT_PI:-}"
+  # shellcheck disable=SC2034 # objs: _idx_json_lines fills it, _idx_json_array prints it
+  local -a objs=() chain=("$@")
+  for k in "${!chain[@]}"; do
+    j="${chain[$k]}"
+    if (( k > 0 )); then
+      FMT_SRC="${P_SCANON[$j]}" FMT_PI="$j"
+      [[ -d "$FMT_SRC/items" ]] || continue
+    fi
+    if ! { _idx_list_ready && _idx_json_lines; }; then FMT_SRC="$src0" FMT_PI="$pi0"; return 1; fi
+    any+="$IDX_JL_ANY"
+  done
+  [[ -z "$any" ]] || _idx_json_array
 }
 
 # The list's rows read from the files (DSM_INDEX=off, or no index here), one anfs_row each
