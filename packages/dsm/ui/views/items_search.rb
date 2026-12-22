@@ -10,7 +10,7 @@ module Views
       ID = "search-filters"
       PATH = "/items/search"
 
-      def initialize(filters:) = super(filters:, id: ID, path: PATH, frame: FRAME)
+      def initialize(filters:, path: PATH) = super(filters:, id: ID, path:, frame: FRAME)
 
       private
 
@@ -59,6 +59,7 @@ module Views
         return hint if @query.empty?
         return failure(@result) if @result && !@result.ok?
 
+        @path = DsmUi.at(context[:app], @path) # an organisation's: /<org>/items/search
         super
       end
 

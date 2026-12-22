@@ -86,34 +86,36 @@ Anfs::Plugin.define("items", label: "Items") do
   # first rows of each store's list, the first few of them, then a line saying how many more.
   # The first: what waits on you, across every project, the longest waiting first (each item's
   # title: its ask is markdown, and on its page)
-  attention "Waiting on you", "/items/waiting" do
-    DsmUi::Counts.lines(self, "waiting", "/items/waiting") do |project, item|
+  # org: an organisation's Home's (anfs/ui 0.x: its stores only, every link under /<org>), nil every one's
+  attention "Waiting on you", "/items/waiting" do |org = nil|
+    DsmUi::Counts.lines(self, "waiting", DsmUi.under(org, "/items/waiting"), org:) do |project, item|
       Anfs::Plugin::Line.new(text: "#{item["id"]} #{item["title"]}",
-                             href: paths.item_path(item["id"], repo: project&.repo),
+                             href: DsmUi.under(org, paths.item_path(item["id"], repo: project&.repo)),
                              note: DsmUi.age(item["created"]))
     end
   end
 
   # Home's: the questions asked of you, the longest waiting first (anfs-nvjor), each at its form
-  attention "Questions for you", "/items/questions" do
-    DsmUi::Counts.lines(self, "questions", "/items/questions") do |project, row|
+  attention "Questions for you", "/items/questions" do |org = nil|
+    DsmUi::Counts.lines(self, "questions", DsmUi.under(org, "/items/questions"), org:) do |project, row|
+      href = DsmUi.under(org, paths.item_path(row["item"], repo: project&.repo))
       Anfs::Plugin::Line.new(text: "#{row["item"]} #{row["id"]}: #{row["prompt"]}",
-                             href: "#{paths.item_path(row["item"], repo: project&.repo)}##{DsmUi::Questions.anchor(row)}",
+                             href: "#{href}##{DsmUi::Questions.anchor(row)}",
                              note: DsmUi.age(DsmUi::Questions.asked_on(row)))
     end
   end
 
   # Home's: the notices the stores' spaces owe a response or an action, the oldest first
-  attention "Notices for you", "/register" do
-    DsmUi::Counts.lines(self, "notices", "/register") do |project, row|
+  attention "Notices for you", "/register" do |org = nil|
+    DsmUi::Counts.lines(self, "notices", DsmUi.under(org, "/register"), org:) do |project, row|
       Anfs::Plugin::Line.new(text: "#{row["id"]} #{row["title"]} (#{row["asker"]}: #{row["role"]})",
-                             href: paths.notice_path(row["id"], repo: project&.repo),
+                             href: DsmUi.under(org, paths.notice_path(row["id"], repo: project&.repo)),
                              note: DsmUi.age(row["date"]))
     end
   end
 
   routes do |r|
-    projects, failed, project = DsmUi.context(plugin, r)
+    projects, failed, project = DsmUi.context(plugin, r, self)
     may_act = may_act?
     page = lambda do |title, view, bar = nil|
       plugin_page(title, Views::Items::Page.new(project:, projects:, failed:, view:, bar:, may_act:))
@@ -126,6 +128,7 @@ Anfs::Plugin.define("items", label: "Items") do
       result = list.call
       rows = result&.ok? ? DsmUi.with_repos(Array(result.rows), project, projects) : []
       filters = DsmUi::Filters.parse(r.query_string, rows)
+      path = DsmUi.at(self, path)
       page.call(title, view.new(result:, filters:, path:, column: r.params["column"], params: r.GET, fold: true),
                 Views::Items::Sidebar.new(filters:, path:))
     end
@@ -151,7 +154,7 @@ Anfs::Plugin.define("items", label: "Items") do
       rows = result&.ok? ? DsmUi.with_repos(Array(result.rows), project, projects) : []
       filters = DsmUi::SearchFilters.parse(r.query_string, rows)
       page.call("Search", Views::Items::Search.new(result:, filters:, query: words.join(" "), params: r.GET),
-                Views::Items::SearchSidebar.new(filters:))
+                Views::Items::SearchSidebar.new(filters:, path: DsmUi.at(self, Views::Items::SearchSidebar::PATH)))
     end
     r.get("board") { filtered.call("/items/board", "Board", Views::Items::Board) }
     r.get "waiting" do
@@ -194,7 +197,7 @@ Anfs::Plugin.define("items", label: "Items") do
   # it, as the list filters), its feature catalog (dsm feature <unit>; what each priority means:
   # store show) and its documents
   branch "units" do |r|
-    projects, failed, project = DsmUi.context(plugin, r)
+    projects, failed, project = DsmUi.context(plugin, r, self)
     r.get :unit do |unit|
       next plugin_page(unit, Views::Items::Page.new(project:, projects:, failed:, view: nil)) unless project
 
@@ -214,7 +217,7 @@ Anfs::Plugin.define("items", label: "Items") do
   # notice (dsm notice show) with its RACI statuses and the answer panel, whose form posts a
   # response (dsm notice respond, as a job)
   branch "register" do |r|
-    projects, failed, project = DsmUi.context(plugin, r)
+    projects, failed, project = DsmUi.context(plugin, r, self)
     r.is do
       result = project && plugin.read { it.dsm.notice.list(repo: project.repo) }
       filters = DsmUi::NoticeFilters.parse(r.query_string, result&.ok? ? Array(result.rows) : [])
@@ -231,20 +234,21 @@ Anfs::Plugin.define("items", label: "Items") do
   # The documents: the list (dsm doc), the decisions log (dsm decision), a document (dsm
   # show <path>), filtered here over the one read as the items are
   branch "docs" do |r|
-    projects, failed, project = DsmUi.context(plugin, r)
+    projects, failed, project = DsmUi.context(plugin, r, self)
     page = lambda do |title, here, view|
       plugin_page(title, Views::Docs::Page.new(project:, projects:, failed:, view:, here:, may_act: may_act?))
     end
     r.is do
       result = project && plugin.read { it.dsm.doc(repo: project.repo) }
       filters = DsmUi::DocFilters.new(result&.ok? ? Array(result.rows) : [], r.query_string)
-      page.call("Documents", "/docs", Views::Docs::List.new(result:, filters:, params: r.GET))
+      page.call("Documents", DsmUi.at(self, "/docs"), Views::Docs::List.new(result:, filters:, params: r.GET))
     end
     r.get "decisions" do
       result = project && plugin.read { it.dsm.decision(repo: project.repo) }
       filters = DsmUi::DocFilters.new(result&.ok? ? Array(result.rows) : [], r.query_string,
                                       declared: DsmUi::DocFilters::DECISIONS)
-      page.call("Decisions", "/docs/decisions", Views::Docs::Decisions.new(result:, filters:, params: r.GET))
+      page.call("Decisions", DsmUi.at(self, "/docs/decisions"),
+                Views::Docs::Decisions.new(result:, filters:, params: r.GET))
     end
     r.get :doc_path do |path|
       next if path.split("/").include?("..")
@@ -289,4 +293,8 @@ Anfs::Plugin.define("items", label: "Items") do
 
     anfs.dsm.set(id:, field: "priority", value:, repo:)
   end
+
+  # Inside an organisation too (anfs/ui's organization_pages, anfs-ky0g6): /<org>/items and the rest,
+  # the same routes over its own stores only (DsmUi.context), every path under /<org> (DsmUi.carry)
+  organization_pages "items", "units", "docs", "register" if respond_to?(:organization_pages)
 end

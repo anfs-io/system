@@ -163,7 +163,7 @@ module Views
       class Sidebar < Views::FilterSidebar
         ID = "question-filters"
 
-        def initialize(filters:) = super(filters:, id: ID, path: PATH, frame: FRAME)
+        def initialize(filters:, path: PATH) = super(filters:, id: ID, path:, frame: FRAME)
 
         private
 
@@ -247,7 +247,7 @@ module Views
         end
 
         def view_template
-          sidebar = Sidebar.new(filters: @filters)
+          sidebar = Sidebar.new(filters: @filters, path: DsmUi.at(paths, PATH))
           section(id: "questions") do
             turbo_frame(id: FRAME, target: "_top") do
               @failures.each { failure(it) }
@@ -265,11 +265,11 @@ module Views
         def tabs
           h1(class: "sr-only") { "Questions" }
           render Views::PageTabs.new(tabs: Views::Items::Page::TABS.map { |label, href| [label, tab(href)] },
-                                     current: PATH, label: "Items")
+                                     current: DsmUi.at(paths, PATH), label: "Items")
         end
 
         def tab(href)
-          { "/items" => paths.items_path, "/items/board" => paths.board_path }.fetch(href, href)
+          { "/items" => paths.items_path, "/items/board" => paths.board_path }.fetch(href) { DsmUi.at(paths, href) }
         end
       end
     end

@@ -19,8 +19,9 @@ module DsmUi
     # [[project, entry]] for the projects (the request's, else every one dsm and wsm know), each entry
     # dsm counts' Hash for it; a store that could not be counted has none. Empty when the call failed
     # (an older dsm).
-    def read(plugin, projects = nil)
-      projects ||= DsmUi.projects(plugin).first
+    # org: an organisation's stores only (its Home)
+    def read(plugin, projects = nil, org: nil)
+      projects ||= DsmUi.projects(plugin, org).first
       entries = projects.empty? ? [] : call(plugin, projects)
       projects.filter_map { |project| (entry = entries[project.repo]) && [project, entry] }
     end
@@ -34,23 +35,24 @@ module DsmUi
     end
 
     # How many in every project (key: waiting, questions or notices); nil when none could be counted
-    def total(plugin, key)
-      entries = read(plugin)
+    def total(plugin, key, org: nil)
+      entries = read(plugin, org:)
       entries.sum { |_, entry| entry.dig(key, "count").to_i } unless entries.empty?
     end
 
     # The first rows of every project's list, as [[project, row]] in the order each list is read in
-    def rows(plugin, key)
-      pairs = read(plugin).flat_map { |project, entry| Array(entry.dig(key, "rows")).map { [project, it] } }
+    def rows(plugin, key, org: nil)
+      pairs = read(plugin, org:).flat_map { |project, entry| Array(entry.dig(key, "rows")).map { [project, it] } }
       pairs.sort_by { |_, row| ORDER.fetch(key).call(row) }
     end
 
     # Home's lines of one list (waiting, questions or notices): the first HOME of the stores' first rows,
     # each the block's Line. Home's card counts its lines and says how many more than it shows, so the
     # rest are empty ones, one for each of the stores' rows not read: its count is the true one
-    def lines(plugin, key, path, &)
-      shown = rows(plugin, key).first(HOME).map(&)
-      rest = (total(plugin, key) || 0) - shown.size
+    # org: an organisation's (its Home: its stores, every link under /<org>)
+    def lines(plugin, key, path, org: nil, &)
+      shown = rows(plugin, key, org:).first(HOME).map(&)
+      rest = (total(plugin, key, org:) || 0) - shown.size
       shown + Array.new([rest, 0].max) { Anfs::Plugin::Line.new(text: "", href: path) }
     end
 

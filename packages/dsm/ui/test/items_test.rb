@@ -67,7 +67,7 @@ class DsmItemsTest < DsmItemsBase
     get "/docs/decisions"
 
     rail = body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
-    assert_equal([["/", "Home"], ["/spaces", "Spaces"], ["/items", "Items"], ["/docs", "Documents"]],
+    assert_equal([["/admin", "Admin"], ["/admin/spaces", "Spaces"], ["/items", "Items"], ["/docs", "Documents"]],
                  rail.scan(/<a href="([^"]+)" class="rail-link"[^>]* title="([^"]+)"/).first(4))
     assert_has(rail, 'href="/items/board"', 'href="/items/waiting"')
     assert_match(%r{<a href="/docs/decisions" class="rail-link" aria-current="page" data-depth="1">}, rail)
@@ -766,7 +766,7 @@ class DsmWaitingTest < DsmItemsBase
     get "/items"
     assert_match(%r{>Work<span class="count [^"]*" aria-label="3 waiting on you">3</span>}, body)
 
-    get "/"
+    get "/admin"
     assert_has(body, ">Waiting on you<", 'href="/items/anfs-dj40?repo=anfs-dev/docs"',
                "anfs-skck A Linear-style ui")
   end

@@ -189,11 +189,13 @@ matched as written, `word*` is a prefix, and `OR` and `NOT` in capitals are oper
 
 ## 7. In the dashboard
 
-With the dashboard running (`pcm up ui`), dsm's pages are under Work at
-http://localhost:9292/items: the list with its filters, a board, search, each item's page with its
-progress and dependencies, **Questions** (what agents have asked you) and **Waiting on you**
-(every `needs: person` item); **Documents** (`/docs`) and **Decisions** (`/docs/decisions`); the
-**Register** (`/register`) with its notices. A space's page shows its docs store, its open items
+With the dashboard running (`pcm up ui`), dsm's pages are in each organisation, under Work: for
+the organisation `myorg`, http://localhost:9292/myorg/items is the list of its stores' items with
+its filters, a board, search, each item's page with its progress and dependencies, **Questions**
+(what agents have asked you) and **Waiting on you** (every `needs: person` item);
+**Documents** (`/myorg/docs`) and **Decisions** (`/myorg/docs/decisions`); the **Register**
+(`/myorg/register`) with its notices. The same pages over every organisation's stores together
+are at `/items`, `/docs` and `/register`, beside Admin. A space's page shows its docs store, its open items
 and the notices in force. Changes made from a page (a state, a priority, an answer, a response)
 run dsm for you, and only for a viewer on the same machine.
 

@@ -24,7 +24,7 @@ module Views
 
       private
 
-      def list? = path == "/items"
+      def list? = DsmUi.bare(context[:app], path) == "/items"
 
       def hidden_fields
         hidden("repo", @filters.repo) if @filters.repo

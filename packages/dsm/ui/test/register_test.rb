@@ -63,7 +63,7 @@ class DsmRegisterRailTest < DsmRegisterBase
     rail = body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
     assert_match(%r{href="/register"[^>]*>.*?Register.*?1}m, rail)
 
-    get "/"
+    get "/admin"
     assert_has(body, "Notices for you", "#{proposal} Colour palette (org/tech: consulted)",
                %(href="/register/#{proposal}?repo=anfs-dev/docs"))
   end

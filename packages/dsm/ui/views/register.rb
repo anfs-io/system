@@ -30,7 +30,7 @@ module Views
     class Sidebar < Views::FilterSidebar
       ID = "notice-filters"
 
-      def initialize(filters:) = super(filters:, id: ID, path: PATH, frame: FRAME)
+      def initialize(filters:, path: PATH) = super(filters:, id: ID, path:, frame: FRAME)
 
       private
 
@@ -109,12 +109,13 @@ module Views
       end
 
       def view_template
+        @here = DsmUi.at(paths, PATH)
         section(id: "register") do
           turbo_frame(id: FRAME, target: "_top") do
             next empty_head { no_store } unless @project
             next empty_head { failure(@result) } unless @result&.ok?
 
-            sidebar = Sidebar.new(filters: @filters)
+            sidebar = Sidebar.new(filters: @filters, path: DsmUi.at(paths, PATH))
             render(Views::ListPage.new(filters: @filters, sidebar:, noun: "notices", name: "register",
                                        heading: -> { heading })) do
               render Table.new(filters: @filters, sidebar:, params: @params)
@@ -229,7 +230,7 @@ module Views
           table(class: "w-full border-collapse text-sm") do
             thead do
               tr(class: "border-b border-border text-left text-xs text-muted-foreground") do
-                %w[Space Role Status Response].each { th(class: "px-2 py-1 font-medium") { it } }
+                %w[Space Role Status Response].each { |label| th(class: "px-2 py-1 font-medium") { label } }
               end
             end
             tbody { Array(@notice["statuses"]).each { entry(it) } }

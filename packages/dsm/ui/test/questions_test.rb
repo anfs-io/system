@@ -175,7 +175,7 @@ class DsmQuestionsInboxTest < DsmQuestionsBase
     rail = body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
     assert_match(%r{href="/items/questions"[^>]*>.*?Questions.*?2}m, rail)
 
-    get "/"
+    get "/admin"
     assert_has(body, "Questions for you", "anfs-skck Q1: Ship it behind a flag?",
                'href="/items/anfs-skck?repo=anfs-dev/docs#qa-Q1"')
   end

@@ -25,7 +25,8 @@ module Views
         end
         @waiting = waiting.sort_by { |_, item| DsmUi.date(item.created) }
         @at = @at.clamp(0, [@waiting.size - 1, 0].max)
-        @back = @at.zero? ? "/items/waiting" : "/items/waiting?at=#{@at}" # an item's way back here
+        here = DsmUi.at(paths, "/items/waiting")
+        @back = @at.zero? ? here : "#{here}?at=#{@at}" # an item's way back here
         section(class: "items-waiting-list max-w-3xl", aria_label: "Items waiting on you") do
           next p(class: "text-sm text-muted-foreground") { "Nothing waits on you." } if @waiting.empty?
 
@@ -49,7 +50,7 @@ module Views
       end
 
       def step(label, at)
-        render RubyUI::Link.new(href: "/items/waiting?at=#{at}", variant: :outline, class: "min-h-11 px-4") { label }
+        render RubyUI::Link.new(href: "#{DsmUi.at(paths, "/items/waiting")}?at=#{at}", variant: :outline, class: "min-h-11 px-4") { label }
       end
 
       def card(project, item, index)

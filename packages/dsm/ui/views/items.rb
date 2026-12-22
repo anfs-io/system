@@ -111,7 +111,7 @@ module Views
       end
 
       def project_select
-        form(method: "get", action: "/items/project", class: "items-project") do
+        form(method: "get", action: DsmUi.at(paths, "/items/project"), class: "items-project") do
           input(type: "hidden", name: "back", value: @here) if @here
           label(class: "flex items-center gap-2") do
             span(class: "sr-only") { "Space" }
@@ -232,10 +232,11 @@ module Views
           return render(@view)
         end
 
-        noun = NOUNS.fetch(@bar.path, "items")
+        bare = DsmUi.bare(paths, @bar.path)
+        noun = NOUNS.fetch(bare, "items")
         render(Views::ListPage.new(filters: @filters, sidebar: @bar, noun:, name: "items", head_class: HEAD,
                                    heading: -> { tabs }, summary: -> { project_setting }, below: -> { below_head },
-                                   shown: (@filters.apply.size unless @bar.path == "/items"))) { render @view }
+                                   shown: (@filters.apply.size unless bare == "/items"))) { render @view }
       end
 
       def here = tab(HERE[@view.class.name.split("::").last])
@@ -243,9 +244,9 @@ module Views
       # List and Board keep the filters between them
       def tab(href)
         return href unless href
-        return @filters.href(href) if @filters && FILTERED.include?(href)
+        return @filters.href(DsmUi.at(paths, href)) if @filters && FILTERED.include?(href)
 
-        TAB_PATHS[href] ? paths.public_send(TAB_PATHS[href]) : href
+        TAB_PATHS[href] ? paths.public_send(TAB_PATHS[href]) : DsmUi.at(paths, href)
       end
 
       # Linear's: what can be done to the selection, shown once there is one (items_controller.js),

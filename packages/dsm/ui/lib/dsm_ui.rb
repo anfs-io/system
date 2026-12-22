@@ -46,16 +46,20 @@ module DsmUi
   # anfs-49apq), whose source is one of wsm's repositories (dsm --repo takes the repository's
   # id): its source_id when that is one, else matched by directory. Nil when a read failed: the
   # error is the result's.
-  def projects(plugin)
+  # org: an organisation's name, for its own stores only (its pages: /<org>/items; a store's
+  # repository is one of its spaces', <space>/<path>, the space's id a path under it)
+  def projects(plugin, org = nil)
     projects = plugin.read { it.dsm.store.list }
     repos = plugin.read { it.wsm.repo.list }
     failed = [projects, repos].find { !it.ok? }
     return [[], failed] if failed
 
-    [addressable(Array(projects.rows), Array(repos.rows)), nil]
+    [of_org(addressable(projects.rows, repos.rows), org), nil]
   end
 
   def addressable(projects, repos)
+    projects = Array(projects)
+    repos = Array(repos)
     ids = repos.to_set(&:repository)
     by_dir = repos.to_h { [it.dir, it.repository] }
     projects.filter_map do |project|
@@ -82,13 +86,16 @@ module DsmUi
   # The project setting, kept per browser for every page of the plugin
   COOKIE = "anfs_items_repo"
   # Where choosing a project goes back to: the page it was chosen on
-  PROJECT_BACK = [%r{\A/items(/[a-z]+)?\z}, %r{\A/docs(/decisions)?\z}, %r{\A/units/#{UNIT_PATTERN}\z},
-                  %r{\A/register\z}].freeze
+  # (an organisation's: /<org>/items)
+  ORG_PREFIX = "(?:/[A-Za-z0-9][A-Za-z0-9._-]*)?"
+  PROJECT_BACK = [%r{\A#{ORG_PREFIX}/items(/[a-z]+)?\z}, %r{\A#{ORG_PREFIX}/docs(/decisions)?\z},
+                  %r{\A#{ORG_PREFIX}/units/#{UNIT_PATTERN}\z}, %r{\A#{ORG_PREFIX}/register\z}].freeze
 
   # A request's projects, a failed read, and the one it is about (?repo=, else the cookie's, else
   # the first): [projects, failed, project]
-  def context(plugin, request)
-    projects, failed = projects(plugin)
+  # In an organisation (scope: the app, its organization), its stores only
+  def context(plugin, request, scope = nil)
+    projects, failed = projects(plugin, org(scope)&.name)
     [projects, failed, choose(projects, request.params["repo"] || request.cookies[COOKIE])]
   end
 

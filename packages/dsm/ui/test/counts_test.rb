@@ -90,14 +90,14 @@ class DsmCountsTest < DsmCountsBase
     # three waiting in each store, two open questions in the first
     assert_match(%r{aria-label="6 waiting on you">6</span>}, body)
 
-    get "/"
+    get "/admin"
     assert_has(body, "anfs-dj40", "rws-anfs-dj40", "Questions for you", "anfs-skck Q1: Ship it behind a flag?")
     assert_equal(1, reads.count { |method, _| method == "dsm.counts" })
   end
 
   test "reads no store's whole list for them: not the lists, the questions nor the register" do
     get "/items"
-    get "/"
+    get "/admin"
 
     assert_empty(reads.map(&:first) & %w[dsm.question dsm.notice.list])
     # the page's own list, the selected store's alone
@@ -117,7 +117,7 @@ class DsmCountsTest < DsmCountsBase
   test "gives Home the first lines of each list and counts them all" do
     self.counts = counted.each { it["waiting"]["count"] = 40 }
 
-    get "/"
+    get "/admin"
 
     assert_has(body, "anfs-dj40", ">77 more</span>", 'href="/items/waiting"')
     assert_match(%r{aria-label="80 waiting on you">80</span>}, body)
@@ -130,7 +130,7 @@ class DsmCountsTest < DsmCountsBase
     assert_predicate(last_response, :ok?)
     refute_has(body, "waiting on you")
 
-    get "/"
+    get "/admin"
     assert_predicate(last_response, :ok?)
     refute_has(body, "Questions for you", "anfs-dj40")
   end

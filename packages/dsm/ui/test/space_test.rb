@@ -46,7 +46,7 @@ end
 
 class DsmSpaceSectionTest < DsmSpaceBase
   test "shows the space's own docs store: its prefix and id, the open items, the notices in force, links" do
-    get "/spaces/anfs-dev"
+    get "/admin/spaces/anfs-dev"
 
     assert_predicate(last_response, :ok?)
     assert_has(section, ">Records</h2>", ">anfs</strong>", "tkj76y3abc", "anfs-dev/docs, this space&#39;s",
@@ -60,13 +60,13 @@ class DsmSpaceSectionTest < DsmSpaceBase
   end
 
   test "says a docs store inherited from above, and no notices in force" do
-    get "/spaces/anfs-dev/orig"
+    get "/admin/spaces/anfs-dev/orig"
 
-    assert_has(section, "inherited from", 'href="/spaces/anfs-dev"', "no notices in force")
+    assert_has(section, "inherited from", 'href="/admin/spaces/anfs-dev"', "no notices in force")
   end
 
   test "adds nothing for a space with no docs store" do
-    get "/spaces/lone"
+    get "/admin/spaces/lone"
 
     assert_predicate(last_response, :ok?)
     assert_nil(section)

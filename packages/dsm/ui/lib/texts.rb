@@ -33,7 +33,9 @@ module DsmUi
   # Where an item's (or a catalog's) breadcrumb goes back to: the page it was opened from, as it was
   # (?back=: a list, the board, Waiting on you, a unit's page, with their query), only an Items
   # page of this site (Anfs::Back); else the list (fallback: items_path, with the project)
-  BACK_PATHS = ["/items", "/items/board", "/items/waiting", "/items/questions", %r{\A/units/#{UNIT_PATTERN}\z}].freeze
+  # (an organisation's too: /<org>/items)
+  BACK_PATHS = [%r{\A#{ORG_PREFIX}/items(/board|/waiting|/questions)?\z},
+                %r{\A#{ORG_PREFIX}/units/#{UNIT_PATTERN}\z}].freeze
 
   def back(value, fallback = "/items") = Anfs::Back.path(value, allowed: BACK_PATHS, fallback:)
 
@@ -41,7 +43,7 @@ module DsmUi
   # it is the list, else the list and then that page, named), then this page: [[label, href]]; list:
   # the list's link (items_path, with the project)
   def trail(back, here, list = "/items")
-    path = back.split("?").first
+    path = back.split("?").first.sub(%r{\A/(?!items|units)[^/]+(?=/(items|units)(/|\z))}, "")
     middle = case path
              when "/items" then [["Items", back]]
              when "/items/board" then [["Items", list], ["Board", back]]

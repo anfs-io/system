@@ -16,6 +16,7 @@ module DsmUi
   # path with the project: repo, else the one the request named when scope is the app answering a
   # request (a view's paths, a route's); repo false, or outside a request (the plugin's paths), none
   def self.carry(scope, path, repo = nil)
+    path = at(scope, path)
     repo = named(repo.nil? ? requested(scope) : repo)
     return path if repo.nil? || path.match?(/[?&]repo=/)
 
@@ -24,6 +25,32 @@ module DsmUi
   end
 
   def self.requested(scope) = scope.respond_to?(:request) && scope.request&.params&.[]("repo")
+
+  # The organisation the request is in (anfs/ui's App#organization, anfs-ky0g6: /<org>/items), nil
+  # at the top, outside a request, or in a ui that has none
+  def self.org(scope) = scope.respond_to?(:organization) ? scope.organization : nil
+
+  # A path of the plugin's in the request's organisation (/lgat/items), else as it is (/items)
+  def self.at(scope, path)
+    org = org(scope)
+    return path unless org && !path.start_with?("#{org.path}/")
+
+    "#{org.path}#{path}"
+  end
+
+  # The organisation's projects (nil: every one), an address's organisation its first segment
+  def self.of_org(projects, org) = org ? projects.select { owner(it.repo) == org.to_s } : projects
+  def self.owner(id) = id.to_s.split("/", 2).first.to_s
+
+  # A path under an organisation by its name (a Home's lines, built outside a request), else as it is
+  def self.under(org, path) = org ? "/#{org}#{path}" : path
+
+  # A path without its organisation's prefix (/lgat/items/board: /items/board), what the views
+  # compare with their own
+  def self.bare(scope, path)
+    org = org(scope)
+    org && path.to_s.start_with?("#{org.path}/") ? path.to_s.delete_prefix(org.path) : path.to_s
+  end
 
   # A path with its query (a filter's params): items_path(unit: "ui") is /items?unit=ui; the
   # project (repo, a REPO) first and as it is written, so a link reads ?repo=rws/docs
