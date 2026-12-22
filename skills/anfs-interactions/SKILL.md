@@ -31,7 +31,7 @@ One line, honest about the cost and the ROT:
 
 ```bash
 anfs interaction note --kind relay --layers anfs,claude-desktop \
-  --what "the bus design went back and forth through the person between anfs-dev and Claude Desktop" \
+  --what "the bus design went back and forth through the person between the anfs space and Claude Desktop" \
   --why "both sides held half the context; a shared design thread would have cut the relays" \
   --cost "6 relays by the person over 2 days" --rot high \
   --link docs/notes/agents/bus.md
@@ -56,7 +56,7 @@ Look before noting when you suspect the same case is already there.
 
 ## Examples
 
-- `relay`, `anfs,claude-desktop`: design relays between anfs-dev and Claude Desktop (the bus, agent-native, the listener cursor), the person carrying each message.
+- `relay`, `anfs,claude-desktop`: design relays between the anfs space and Claude Desktop (the bus, agent-native, the listener cursor), the person carrying each message.
 - `other`, `anfs,cnfs`: the coordinator role arrived in cnfs unannounced; cnfs learnt of it from its effects.
 - `dialogue`, `anfs,cnfs`: the reporting protocol changed three times in a day under cnfs's agents.
 - `workaround`, `anfs,cnfs`: agents/05's `io.cnfs.*` event profile, parked (partitia S9) for want of a place to agree it.

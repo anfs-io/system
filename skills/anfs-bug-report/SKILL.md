@@ -16,8 +16,8 @@ machine's `ANFS_REPORT_TO` says: GitHub or a file. **You never choose the destin
 
 Invoked with no bug in hand (`/anfs-bug-report check`, or to test the skill): run
 `anfs report check` and relay its rows as printed (`CHECK STATUS DETAIL`, `ok` or `fail` each:
-where reports go and from which settings file, gh and its login or the file, the core and stack
-origins, this skill's install). Exit 1 means a row failed; its DETAIL says what to do.
+where reports go and from which settings file, gh and its login or the file, the origins of
+anfs's sources holding packages (anfs/kernel, anfs/extensions), this skill's install). Exit 1 means a row failed; its DETAIL says what to do.
 
 ## Reporting
 
@@ -32,7 +32,7 @@ origins, this skill's install). Exit 1 means a row failed; its DETAIL says what 
      --steps "pcm up x  (x's compose.yml names network y, which does not exist)"
    ```
 
-   `--package` is the package (`source/name`, or an installed name); its source owns the report
+   `--package` is the package (`<org>/<name>`, or an installed name); its source owns the report
    (none: core). Long text: `--body-file F`, or `--body-file -` with it on stdin. `-n` shows the
    report and where it would go without filing.
 3. **Exit 77** (GitHub asks before filing, and you have no terminal): show the person what it
@@ -54,7 +54,7 @@ say you filed**: the report and its events are the message; wait for it (below).
 Run `anfs report wait <id> [--timeout SECS]` as a **background command**, so your harness tells
 you when it exits: 0 means the fix is in this host's checkout of the source (`anfs report status
 <id>` says `available`), 1 a timeout. It waits on events, not on a timer: it looks again when the
-report is closed (`report.closed`) and when a source is updated (`source.updated`, from `anfs src
+report is closed (`report.closed`) and when a source is updated (`source.updated`, from `anfs source
 update`), so it costs nothing while it waits. Meanwhile carry on with other work, or
 hand the blocked part to someone else; when it exits 0, resume what the bug blocked.
 
@@ -64,12 +64,12 @@ GitHub report, which goes to the host scope), also as a background command: it p
 `report.closed` event and exits 0 when whoever merges the fix runs `close`, at once if that
 already happened.
 
-`anfs report status <id>`: `open`, `fixed` (closed, not yet in this checkout: `anfs src update`
+`anfs report status <id>`: `open`, `fixed` (closed, not yet in this checkout: `anfs source update`
 brings it), or `available`; exit 0 only for `available`, 2 for an unknown id.
 
 ## Closing
 
-Whoever merges the fix runs `anfs report close <id> --commit <sha> [--source core|stack]`. It
+Whoever merges the fix runs `anfs report close <id> --commit <sha> [--source <org>/<label>]`. It
 records the commit on the report (the record's `Status:` line, then the file's; a GitHub comment,
 then the issue closed), which is what `status` and `wait` read. A dispatched agent never closes:
 it ends with a summary. Under a rule with `land:`, anfsd closes it after the install (or the

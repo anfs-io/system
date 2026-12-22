@@ -72,29 +72,33 @@ their own as they work, to the log of the space they ran in:
 | Event types | Written by |
 | --- | --- |
 | `report.filed`, `report.closed`, `report.noted`, `report.reopened` | `anfs report` |
-| `source.updated`, `source.added`, `source.removed`, `source.changed` | `anfs src` |
+| `organization.added`, `organization.removed`, `organization.changed`, `source.added`, `source.removed`, `source.changed`, `source.updated` | `anfs organization`, `anfs source` |
 | `package.installed`, `package.removed`, `package.failed` | `ppm` |
 | `container.*`, `pod.*` | anfsd, from `podman events` |
 | `site.applied`, `site.failed`, `site.blocked` | cim |
 | `run.*`, `approval.*` | anfsd's dispatch and inbox |
 
-The source events go to the host scope, and the subject is the source's alias:
+The organisation and source events go to the host scope. The subject is the organisation's
+name, or the source's id (`<org>/<label>`):
 
 | Event | When | Data |
 | --- | --- | --- |
-| `source.updated` | `anfs src update` moved a source's HEAD | `from` (the commit before, empty for a new clone), `to` |
-| `source.added` | a source is in the merged sources and was not | `url`, `resolve` (`auto` or `explicit`), `ref` (empty: none), `priority` (the machine's number; empty: none), `rank` (its place, 1 is first), `layer` (`default`, `org`, `machine`), `ui` (its `ui:` map as JSON; empty: none) |
-| `source.removed` | a source was in the merged sources and is not | `url`, `resolve`, `ref`, `priority`, `layer`, `ui`: what it had |
-| `source.changed` | a source's settings are not what they were | `changed` (the keys, comma-separated: `url`, `resolve`, `ref`, `priority`, `rank`, `layer`, `ui`), then each changed key as its new value and `<key>_was` as its old one |
+| `organization.added` | an organisation is in the merged view and was not | `origin`, `resolve` (`auto` or `explicit`), `priority` (empty: none), `ui` (`true` or `false`), `layer` (`default`, `org`, `machine`), `rank` (its place, 1 is first) |
+| `organization.removed` | an organisation was in the merged view and is not | what it had (no `rank`) |
+| `organization.changed` | an organisation's settings are not what they were | `changed` (the keys, comma-separated, `rank` among them), then each changed key as its new value and `<key>_was` as its old one |
+| `source.added` | a source is in the merged view and was not | `origin`, `url`, `ref` (empty: none), `clone`, `layer`, `rank` |
+| `source.removed` | a source was in the merged view and is not | what it had (no `rank`) |
+| `source.changed` | as `organization.changed` | |
+| `source.updated` | `anfs source update` moved a source's HEAD | `from` (the commit before, empty for a new clone), `to` |
 
-Sources are compared as they are merged: the tool's own list, the organisations' declarations
-and this machine's `sources.yml`, as `anfs src list` shows them (a declaration pulled with its
-`.anfs`, or a new release's own list, is told as any edit is; a source given another label is a
-removal and an addition). anfs keeps the last view it saw (`~/.local/state/anfs/sources.view`) and compares at the next
-`anfs src list`, `anfs src update` or `anfs src` command that edits, so a list you edited by hand
-is told too, one event for each source that differs. The first time, it only notes the view and
-publishes nothing. A source added ahead of the others does not change their `rank`: it is
-their order among themselves that counts.
+They are compared as the layers are merged: the tool's own list, the organisations'
+`organization.yml` and this machine's `organizations.yml`, as `anfs organization list` and `anfs
+source list` show them (an `organization.yml` pulled with its `.anfs`, or a new release's own
+list, is told as any edit is). anfs keeps the last view it saw (`~/.local/state/anfs/sources.view`)
+and compares at the next `anfs organization list`, `anfs source list`, `anfs source update` or
+command that edits, so a list you edited by hand is told too, one event for each that differs.
+The first time, it only notes the view and publishes nothing. One added ahead of the others does
+not change their `rank`: it is their order among themselves that counts.
 
 `anfs events ls` reads them (`-f` follows). With the bus installed (the `chorus` stack), anfsd
 ships each line to NATS JetStream, where programs subscribe: the dashboard's `/events` page,

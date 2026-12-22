@@ -11,15 +11,16 @@ tools that share one idea of where things come from:
 | `pmm` | `machines/`, `images/` | virtual machines, and the images they run from (qemu, tart) |
 | `psm` | `skills/` | agent skills, synced to every AI agent installed |
 | [`wsm`](packages/wsm/README.md) | `spaces/` | spaces (any directory with a `space.yml`): linked into `~/spaces`, what they depend on, the repos inside them |
-| `anfs` | — | the sources every tool reads, and the commands that span them |
+| `anfs` | — | the organisations and sources every tool reads, and the commands that span them |
 
-A **source** is one repo that may hold any of those directories, so an organization can ship its
-whole stack — the toolchain, the database, the skills, the spaces — as a single repo:
+A **source** is one repo that may hold any of those directories, and an **organisation** is the
+namespace its resources are named in (`lgat/rails`). An organisation's default source is its
+`.anfs` repo, so it can ship its whole stack — the toolchain, the database, the skills, the
+spaces — as a single repo:
 
 ```bash
-anfs src add git@github.com:lgat/lgat-anfs.git lgat
-anfs src update lgat
-anfs src install lgat      # its packages, containers, skills and spaces, in that order
+anfs organization add lgat lgat-io   # github.com/lgat-io/.anfs, cloned at sources/lgat/anfs
+anfs source install lgat      # its packages, containers, skills and spaces, in that order
 anfs install lgat/rails    # a stack: the resources its stacks/rails/stack.yml declares
 ```
 
@@ -70,13 +71,13 @@ apt or dnf), then anfs itself, the `anfs` formula (`brew install anfs-io/tap/anf
 what anfs runs on (yq, jq, mise, and bash on macOS) as its dependencies, then runs `anfs setup`,
 which clones the sources and installs the base, the stack `anfs/system`: the tools and
 what they run on, and nothing that keeps running in the background. Open a new shell when it
-finishes, then `anfs src list` to see the sources, `ppm list` to see what packages are available,
+finishes, then `anfs source list` to see the sources, `ppm list` to see what packages are available,
 and `anfs` on its own for the commands.
 
 anfs is released as one version (core, anfsd and the event spec together): the formula is the
-release, and `anfs setup` makes the source `core` follow its tag (`ref: v<version>`), so the
-packages match the installed anfs. `brew upgrade anfs-io/tap/anfs` moves to the next release;
-`anfs src set-ref core v<version>` then `anfs src update` moves the source with it
+release, and `anfs setup` makes the source `anfs/kernel` follow its tag (`ref: v<version>`), so
+the packages match the installed anfs. `brew upgrade anfs-io/tap/anfs` moves to the next release;
+`anfs source set anfs/kernel ref v<version>` then `anfs source update` moves the source with it
 ([Sources and the catalog](docs/concepts/sources-and-the-catalog.md#following-a-release)). A
 package that needs a newer anfs says so (`meta.anfs.min`) and is refused until you upgrade.
 
@@ -101,7 +102,7 @@ ppm install zsh tmux nvim git
 zsh, plain and complete (completion, history, keys, a prompt with the git branch), and the rc file
 that sources everything else ppm installs (`ppm install oh-my-zsh` adds oh-my-zsh and
 powerlevel10k on top, and removing it leaves the plain shell);
-tmux with tmuxinator for per-project window layouts; neovim with a working plugin set and
+tmux; neovim with a working plugin set and
 configuration rather than an empty `init.lua`; git configuration, a system-wide `.gitignore` and
 GitHub's `gh`.
 
@@ -153,7 +154,7 @@ installs the irreducible prerequisites and then hands over to ppm itself:
   [`ppm`](packages/ppm/README.md), which is what puts `anfs` and `ppm` on your PATH and seeds
   `~/.config/anfs/` (your source list; each tool's settings are `~/.config/<tool>/<tool>.env`,
   with this machine's values in `<tool>.local.env` beside it)
-- `anfs src update`, then `anfs install
+- `anfs source update`, then `anfs install
   system`: the stack that is the rest of the toolkit — `pcm`, `psm`, `wsm` — and the software
   they run on (podman, varlock, node), then any packages you named. pmm (VMs) is not in it:
   `ppm install anfs/pmm`. On macOS
@@ -184,54 +185,52 @@ to ask the owner to run.
 ## A New Machine From Your Own Repo
 
 Once you have a customization repo (see [`anfs onboard`](packages/ppm/README.md#your-own-repo)),
-pass its URL to the installer. It is registered as the highest priority source (priority 1 in
-`~/.config/anfs/sources.yml`), under its name (the alias its own `sources.yml` gives it, else the
-repo's name: `my-ppm` below; `--as <alias>` names it yourself; never `user`), and its `anfs`
-package, when it has one, is installed, which brings your settings with it. A machine set up before 2026-12-16 has the
-repo as a source named `user`: rerunning the installer with `--repo` (or `anfs src update`)
-renames it to its name, records and links with it, by itself:
+pass its URL to the installer. It becomes the default source of your own organisation, the
+highest priority one (`resolve: auto`, priority 1 in `~/.config/anfs/organizations.yml`), named for
+its GitHub owner (`you` below; `--as <name>` names it yourself), and its `anfs` package, when it
+has one, is installed, which brings your settings with it:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh | bash -s -- \
-  --repo git@github.com:user/my-ppm
+  --repo git@github.com:you/.anfs
 ```
 
 Trailing arguments name packages to install, and the same thing can be said with environment
 variables, which is easier to paste into a fresh shell:
 
 ```bash
-export ANFS_INSTALL_REPO=git@github.com:user/my-ppm
+export ANFS_INSTALL_REPO=git@github.com:you/.anfs
 export ANFS_INSTALL_PACKAGES="git nvim zsh"
 curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh | bash
 ```
 
 If your repo is private, the installer can only clone it once the machine can authenticate to
 GitHub. When the key lives in 1Password, install its packages from
-[stack](https://github.com/anfs-io/stack) first (`ppm install 1password ssh`), authorize the CLI from
-the 1Password desktop app, and then register the repo by hand:
+[anfs/extensions](https://github.com/anfs-io/stack) first (`ppm install 1password ssh`), authorize
+the CLI from the 1Password desktop app, and then register the repo by hand:
 
 ```bash
-anfs src add --top git@github.com:user/my-ppm my-ppm
-anfs src update my-ppm
-ppm install -f my-ppm/anfs
+anfs organization add you --resolve auto --priority 1   # clones github.com/you/.anfs
+ppm install -f you/anfs
 ```
 
 ## Advanced Installation
 
-- `anfs setup --base` (after the formula: `brew install anfs-io/tap/anfs`) clones core and installs
+- `anfs setup --base` (after the formula: `brew install anfs-io/tap/anfs`) clones anfs/kernel and installs
   anfs's and ppm's base packages and stops, without the rest of the toolkit.
 - `--skip-deps` skips the prerequisites, for a machine where you manage them yourself; Homebrew is
   still needed for the formula.
 - `--tap DIR` (or `ANFS_INSTALL_TAP`) taps `anfs-io/tap` from a local copy of the tap's repo
   first, for a formula not yet published.
-- `--sources DIR` (or `ANFS_INSTALL_SOURCES`) installs from local checkouts, one directory per
-  source (`DIR/core`, `DIR/stack`, ...): each source setup would clone that DIR has is linked
-  from there instead, and `anfs src update` never pulls it. For unpushed work, such as a test
-  machine with your working trees mounted: `bash /src/core/install.sh --tap /tap --sources /src`,
-  with `--repo /src/<your repo>` too if you have one. Checkouts no list names are not sources:
-  `anfs src add DIR/<alias>`.
-- A machine that develops anfs runs core's checkout instead of the formula: `anfs setup --dev`
-  (core on its default branch, `~/.local/bin/{anfs,ppm}` linked to its `distro/bin`, `ANFS_LIB`
+- `--sources DIR` (or `ANFS_INSTALL_SOURCES`) installs from local checkouts, laid out as
+  `~/.local/share/anfs/sources` is (`DIR/anfs/kernel`, `DIR/anfs/extensions`, `DIR/<org>/anfs`,
+  ...): each source setup would clone that DIR has is linked from there instead, and `anfs source
+  update` never pulls it. For unpushed work, such as a test machine with your working trees
+  mounted: `bash /src/anfs/kernel/install.sh --tap /tap --sources /src`, with `--repo /src/<your
+  repo>` too if you have one. Checkouts no list names are not sources: `anfs source add
+  <org>/<label> DIR/<org>/<label>`.
+- A machine that develops anfs runs anfs/kernel's checkout instead of the formula: `anfs setup --dev`
+  (anfs/kernel on its default branch, `~/.local/bin/{anfs,ppm}` linked to its `distro/bin`, `ANFS_LIB`
   set to its `distro/lib/anfs`).
 - To read the script before running it, download it, `chmod +x` it and run it — the one-liners
   above are a convenience, not a requirement.
@@ -252,8 +251,9 @@ workaround, a guess at another layer's intent); `anfs interaction ls` lists them
 ## Events
 
 The tools write what happened to an event log per space (`~/.local/state/anfs/events/`, one
-CloudEvent per line): `anfs report` files `report.filed` and `report.closed`, `anfs src` (update, add,
-remove, a change to a source's settings) `source.updated`, `source.added`, `source.removed`, `source.changed`, `ppm install` and `remove` `package.installed`, `package.removed` and
+CloudEvent per line): `anfs report` files `report.filed` and `report.closed`, `anfs organization` and
+`anfs source` (update, add, remove, a change to the settings) `organization.added`, `.removed`,
+`.changed` and `source.updated`, `source.added`, `source.removed`, `source.changed`, `ppm install` and `remove` `package.installed`, `package.removed` and
 `package.failed`. `wsm events ls` reads the space you are in, `anfs events ls` every space; `-f
 --once` waits for one (`wsm events ls -f --once --type report.closed --subject <id>`). Every event has
 a severity (`debug`, `info`, `warn`, `error`; a failed verb is an error): `anfs events ls
@@ -311,17 +311,19 @@ also works on its own.
 
 The repo's `skills/` holds the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `dsm`, `orient`). The tooling for
 working on anfs (`anfs work`, the git hooks, the test boxes and the end-to-end round trips) is the
-`dev` package of the [anfs-dev](https://github.com/anfs-io/dev-anfs) source.
+`dev` package of the `anfs/anfs` source ([anfs-io/.anfs](https://github.com/anfs-io/.anfs)).
 
 ## Sources
 
-anfs ships a default source list and reads yours first. In priority order:
+anfs ships its own list, the organisation `anfs` (last, so everything may layer over it), and
+reads this machine's `~/.config/anfs/organizations.yml` first. anfs's sources:
 
-| Repo | Alias | Contents |
+| Repo | Source | Contents |
 | --- | --- | --- |
-| [stack](https://github.com/anfs-io/stack) | `stack` | the packages (grouped by category: `ppm category list` to see them, `ppm install @ai` for one), `containers/` and `skills/` |
-| [system](https://github.com/anfs-io/system) | `core` | this repository — last, so everything may layer over it |
+| [.anfs](https://github.com/anfs-io/.anfs) | `anfs/anfs` | anfs-io's `organization.yml` |
+| [system](https://github.com/anfs-io/system) | `anfs/kernel` | this repository |
+| [stack](https://github.com/anfs-io/stack) | `anfs/extensions` | the packages (grouped by category: `ppm category list` to see them, `ppm install @ai` for one), `containers/` and `skills/` |
 
-`anfs src list` shows what each source provides. See each repo's README for what it holds, and
+`anfs source list` shows what each source provides. See each repo's README for what it holds, and
 [the `ppm` package](packages/ppm/README.md#sources-and-precedence) for how the lists are
 merged and how one source overrides another.

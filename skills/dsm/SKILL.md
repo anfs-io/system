@@ -11,7 +11,7 @@ run it in the directory you work in and it reads that space's store (`--store NA
 or `--space ID` address another from anywhere). Add `--json` when a program reads the output.
 
 The rules of the files are dsm's FORMAT.md
-(`~/.local/share/anfs/sources/core/packages/dsm/FORMAT.md`): read it before writing an item, a
+(`~/.local/share/anfs/sources/anfs/kernel/packages/dsm/FORMAT.md`): read it before writing an item, a
 unit, a decision or a document by hand. `dsm help <topic>` (`stores`, `documents`, `notices`)
 explains the ideas; every command has `--help`.
 

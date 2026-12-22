@@ -44,20 +44,24 @@ flowchart TB
 
 ## Sources
 
-A **source** is a git repo (or a local directory) that anfs clones under
-`~/.local/share/anfs/sources/<alias>/`. Three layers of lists are merged into one priority order:
-the tool's own (core and stack, inside the installed anfs), each organisation's declaration
-(`~/.config/anfs/sources/<org>.yml`, linked from its `.anfs`), and this machine's
-`~/.config/anfs/sources.yml` (written by `anfs src`; it overrides the others and holds the
-priorities, plain numbers, 1 first). `anfs src list` shows them and what each one provides.
+An **organisation** is a namespace (every address names one: `anfs/pcm`, `lgat/solana`), and a
+**source** is one of its git repos (or a local directory), `<org>/<label>`, cloned under
+`~/.local/share/anfs/sources/<org>/<label>/`. Every organisation has its default source
+`<org>/anfs`, its `.anfs` repo. Three layers of lists are merged into one priority order: the
+tool's own (the organisation `anfs`, inside the installed anfs), each organisation's
+`organization.yml` (linked as `~/.config/anfs/organizations/<org>.yml` from its `.anfs`), and this
+machine's `~/.config/anfs/organizations.yml` (written by `anfs organization` and `anfs source`; it
+overrides the others and holds the priorities, plain numbers, 1 first). `anfs source list` shows
+the sources and what each one provides.
 
 | Source | Repo | Holds |
 | --- | --- | --- |
-| your repo | your own | your packages, settings and overrides; highest priority |
-| `stack` | [anfs-io/stack](https://github.com/anfs-io/stack) | shared packages (shells, editors, languages, agent harnesses), containers (postgres, telemetry, ...), images, skills, stacks |
-| `core` | [anfs-io/system](https://github.com/anfs-io/system) (this repo) | the toolkit itself, the base images, the dashboard; lowest priority, so anything can layer over it |
+| your organisation's | your own | your packages, settings and overrides; highest priority |
+| `anfs/extensions` | [anfs-io/stack](https://github.com/anfs-io/stack) | shared packages (shells, editors, languages, agent harnesses), containers (postgres, telemetry, ...), images, skills, stacks |
+| `anfs/kernel` | [anfs-io/system](https://github.com/anfs-io/system) (this repo) | the toolkit itself, the base images, the dashboard |
+| `anfs/anfs` | [anfs-io/.anfs](https://github.com/anfs-io/.anfs) | anfs-io's `organization.yml` |
 
-An organization ships its own source the same way: one repo with any of the directories below.
+An organisation ships its own sources the same way: repos with any of the directories below.
 See [Sources and the catalog](../concepts/sources-and-the-catalog.md).
 
 ## Kinds and the tools that own them
@@ -75,7 +79,7 @@ Each top-level directory of a source is a **kind**, and each kind has one tool.
 | `stacks/` | `anfs` | a manifest of resources installed together: `stack.yml` |
 
 All resources of all sources, merged by priority, are **the catalog**. A name means the
-highest-priority source's resource; `source/name` means one exactly.
+highest-priority source's resource; `<org>/<name>` means one exactly.
 
 ## Stacks
 

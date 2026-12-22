@@ -41,7 +41,7 @@ The tools' own skills are in [skills/](../../skills): `pcm-containers`, `pmm-ima
 `anfs-ui-page` (a page of the ui) and `orient` (learning a space: its store, the stores above
 it, then search). The `system` stack links `anfs-bug-report`, `anfs-interactions` and `dsm`;
 stack's `chorus` stack links `dsm`, `anfs-ui-page` and `orient`.
-## The stack source
+## The extensions source (`anfs/extensions`)
 
 [anfs-io/stack](https://github.com/anfs-io/stack) groups its packages by category:
 [ai](https://github.com/anfs-io/stack/blob/main/docs/ai.md),

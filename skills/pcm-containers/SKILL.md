@@ -51,27 +51,28 @@ This is why pcm exists: one of each infrastructure service per machine, not one 
 ## Where resources live
 
 pcm reads resources from **sources**, in priority order; a plain name resolves to the first
-source that has it, and `source/name` picks one explicitly (`pcm list` shows shadowed ones):
+source that has it, and `<org>/<name>` picks one explicitly (`pcm list` shows shadowed ones):
 
 1. `local` — `$PCM_CONTAINERS_HOME/<name>/` = `~/.config/pcm/containers/<name>/` with a
    `compose.yml`, not in git
 2. every anfs source holding a `containers/` directory, in anfs's priority order: the merged
-   layers of `~/.config/anfs/sources.yml` (this machine's: `anfs src add <git-url> [alias]`,
-   priorities), the organisations' declarations and the tool's own list (stack, core).
-   `anfs src list` shows the order and what each source provides. A source with
-   `resolve: explicit` is passed over by a plain name: only `source/name` reaches it.
+   layers of `~/.config/anfs/organizations.yml` (this machine's: `anfs organization add <name> [<origin>]`,
+   `anfs source add <org>/<label> [<origin>]`, priorities), the organisations' `organization.yml`
+   and the tool's own list (`anfs/kernel`, `anfs/extensions`).
+   `anfs source list` shows the order and what each source provides. A source with
+   `resolve: explicit` is passed over by a plain name: only `<org>/<name>` reaches it.
 
-A source is cloned once to `~/.local/share/anfs/sources/<alias>/` and may hold `packages/`,
+A source is cloned once to `~/.local/share/anfs/sources/<org>/<label>/` and may hold `packages/`,
 `skills/` and `spaces/` next to its `containers/<name>/`. pcm runs resources straight from the
-clone: `pcm cd <name>` lands in the repo, edits are committed there, and `anfs src list` shows
-each clone clean, dirty or unpushed. `pcm install <source>/` starts every resource a source holds.
+clone: `pcm cd <name>` lands in the repo, edits are committed there, and `anfs source list` shows
+each clone clean, dirty or unpushed. `pcm install <org>/` starts every resource an organisation's sources hold.
 
 - New resource for a repo: create `containers/<name>/` in its clone (`pcm path <other>` then
   `..` finds it) and commit there. Scratch or machine-only: create it in the local source.
 - Data: `$PCM_VOLUMES_HOME/<name>/` = `~/.local/share/pcm/volumes/<name>/`, keyed by name only:
   one service of a name runs at a time, whichever source it came from
 - Runtime: pcm runs each resource as compose project `<name>` and labels its containers
-  `io.pcm.id` (`source/name`), `io.pcm.name` and `io.pcm.source`. Don't set a top-level `name:`
+  `io.pcm.id` (`<org>/<name>`), `io.pcm.name` and `io.pcm.source`. Don't set a top-level `name:`
   (it is ignored, and `validate` warns when it differs); don't set `container_name:`.
 - Local overrides: `~/.config/pcm/containers/<name>/local.env` (KEY=VALUE lines), for whichever
   source's `<name>` runs. A directory there with `compose.yml` is a local resource; with only

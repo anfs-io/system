@@ -13,24 +13,24 @@ what a person sees** (its help, lists, show and per-item output); the generator'
 reference for the code, small enough to read whole.
 
 The levels are RFC 2119's: MUST, MUST NOT, SHOULD, MAY. The rules here point into core's
-`AGENTS.md` (`~/.local/share/anfs/sources/core/AGENTS.md`); read the section named before
+`AGENTS.md` (`~/.local/share/anfs/sources/anfs/kernel/AGENTS.md`); read the section named before
 changing what it governs.
 
 ## 0. Ask the tools first
 
 MUST inspect anfs state with anfs's own tools before writing your own commands: the sources
-(`anfs src ls [--fetch]`, `anfs src show <source>`: branch, ahead, behind, last fetch, changes),
+(`anfs source ls [--fetch]`, `anfs source show <source>`: branch, ahead, behind, last fetch, changes),
 packages (`ppm list`, `ppm show`), containers, machines, skills, spaces, stacks (`pcm`, `pmm`,
 `psm`, `wsm`, `anfs ls`/`show`) and events (`anfs events ls`), with `--json` when a program
 reads it. When no tool can answer, note the gap in the project's BACKLOG (the question, what is
-missing), then fall back to git, find or yq. A gap is a list or a show to add, the way `anfs src
+missing), then fall back to git, find or yq. A gap is a list or a show to add, the way `anfs source
 show` came from a git loop over the sources (core AGENTS.md, "What This Is").
 
 ## 1. Generate
 
 ```bash
 anfs tool new <name> --description "<name>: what it manages, one line"   # your own source
-anfs tool new <name> --source <alias-or-dir>                              # another
+anfs tool new <name> --source <org>/<label>-or-dir                              # another
 anfs tool new <name> --records     # with install and remove that record who asked (--by)
 ppm install <source>/<name>                                               # it works at once
 ```
@@ -87,7 +87,7 @@ by someone who has never heard of anfs, ppm, vsm or fnox.
 
 - MUST write prompts and onboarding text for a newcomer: the `prompt` is the question as a person
   would ask it ("What is your full name?"), with no tool names (anfs, ppm, vsm, fnox, psm, a
-  tool of your own) and no ids (`source/name`, a step's name); those belong in `-v`, `--help`
+  tool of your own) and no ids (`<org>/<name>`, a step's name); those belong in `-v`, `--help`
   (the question's `flag:`) and `--answers -n`'s detail. A product's name as people write it is
   fine ("Bitwarden", "1Password"); its command (`bitwarden`, `bw`) is not.
 - MUST give every question a `help`: one line saying why it is asked ("It goes on every change
@@ -103,13 +103,13 @@ by someone who has never heard of anfs, ppm, vsm or fnox.
   `summary` a newcomer reads ("Already set up: Your SSH key").
 
 `anfs tool check`'s `onboard` row fails a declared question with no prompt or no help, one whose
-prompt or help names a tool (core's, or a command the package ships), one with a `source/name` id
+prompt or help names a tool (core's, or a command the package ships), one with a `<org>/<name>` id
 in its prompt, and a listed choice whose label is an id.
 
 ### Lists and output (AGENTS.md "Lists and --json", "Detail views and --json", "Messages, Debugging and the Log")
 
 - MUST print every list through `anfs_table` from a `--table` declaration; the first column is
-  the thing (`source/name` when it comes from a source), `STATUS` second where there is a state.
+  the thing (`<org>/<name>` when it comes from a source), `STATUS` second where there is a state.
 - MUST keep a list's default columns to what fits 80 columns; a long value (a URL, a path, a key)
   is `--json` or `--columns` only. SHOULD have at most 5 default columns.
 - MUST print every detail view (`show`, `info`, a one-object `status`) through `lib/anfs/detail.sh`

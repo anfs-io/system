@@ -1,17 +1,18 @@
 # Sources and the catalog
 
 Everything anfs installs, a package, a container, a machine image, a skill, comes from a git
-repo: anfs's own, the shared `stack`, an organisation's, and yours. Each of those is a
-**source**. When two of them define the same thing, yours wins, so you can change anything that
+repo: anfs's own (`anfs/kernel`, `anfs/extensions`), an organisation's, and yours. Each of those
+is a **source**, and each belongs to an **organisation**. When two of them define the same thing,
+yours wins, so you can change anything that
 ships with anfs without forking it: put your version in your own repo. This page is how sources
 are listed, how a name is found among them, and how your repo layers over a shared one.
 
 ```mermaid
 flowchart LR
-  D["the tool's own list<br/>stack, core (read-only)"] --> MERGE
-  O["~/.config/anfs/sources/ORG.yml<br/>each organisation's declaration"] --> MERGE
-  M["~/.config/anfs/sources.yml<br/>this machine's"] --> MERGE
-  MERGE["one priority order"] --> CLONES["~/.local/share/anfs/sources/ALIAS/"]
+  D["the tool's own list<br/>anfs: kernel, extensions (read-only)"] --> MERGE
+  O["~/.config/anfs/organizations/ORG.yml<br/>each organisation's organization.yml"] --> MERGE
+  M["~/.config/anfs/organizations.yml<br/>this machine's"] --> MERGE
+  MERGE["one priority order"] --> CLONES["~/.local/share/anfs/sources/ORG/SOURCE/"]
   CLONES --> CAT[("the catalog")]
   CAT -->|"git"| L1["you/git"]
   CAT -->|"git"| L2["anfs/git"]
@@ -19,76 +20,97 @@ flowchart LR
   L2 -.-> PPM
 ```
 
+## Organisations and sources
+
+An **organisation** is a namespace: every address names one (`anfs/pcm`, `lgat/solana`). It is
+known by its own name everywhere: `name:` in its `organization.yml`, else its GitHub owner. A
+**source** is one repository of an organisation, `<org>/<label>`, checked out at
+`~/.local/share/anfs/sources/<org>/<label>`. Every organisation has its **default source**
+`<org>/anfs`, its GitHub owner's `.anfs` repository. anfs-io's are `anfs/anfs`, `anfs/kernel`
+(the repository `system`) and `anfs/extensions` (the repository `stack`). An address never names
+a source: a resource in any of an organisation's sources is `<org>/<name>`.
+
 ## The lists
 
-Three layers, merged, the lowest first:
+Three layers, merged, the lowest first; a higher layer's value of a key wins:
 
 | Layer | File | Holds | Written by |
 | --- | --- | --- | --- |
-| the tool's (`default`) | inside the installed anfs, never in `~/.config` | anfs-io's public repos: `stack`, then `core` | a release of anfs |
-| an organisation's (`org`) | `~/.config/anfs/sources/<org>.yml`, a link to `sources.yml` at the top of the org's `.anfs` | the org's repos: its `.anfs` first, then the others, with their labels | the organisation, in its repo |
-| this machine's (`machine`) | `~/.config/anfs/sources.yml` | which organisations are on this machine, your own sources, and every override: priorities, refs, `resolve:`, `ui:`, labels | `anfs src` only: `add`, `remove`, `rename`, `set-url`, `set-ref`, `set-priority`, `set-resolve`, `set-ui`, `ssh` |
+| the tool's (`default`) | `organizations.yml` inside the installed anfs, never in `~/.config` | the organisation `anfs` (origin `anfs-io`, `resolve: auto`) and its sources `kernel`, `extensions` | a release of anfs |
+| an organisation's (`org`) | `~/.config/anfs/organizations/<org>.yml`, a link to `organization.yml` at the top of its default source | its sources, complete, and optionally its `name:` | the organisation, in its repo |
+| this machine's (`machine`) | `~/.config/anfs/organizations.yml` | which organisations are on this machine, sources only it has, and every override | `anfs organization` and `anfs source` only |
 
 ```yaml
-# ~/.config/anfs/sources.yml
-sources:
-  you:      {url: git@github.com:you/.anfs, priority: 1}
-  lgat:     {url: git@github.com:lgat-io/.anfs, resolve: explicit, priority: 2}
-  anfs-dev: {url: git@github.com:anfs-io/.anfs, ui: {home: true}}
-  core:     {ref: v0.50.0}          # an override of the tool's core, its place kept
+# ~/.config/anfs/organizations.yml
+organizations:
+  you: {resolve: auto, priority: 1}
+  lgat: {origin: lgat-io, priority: 2}
+  anfs:
+    ui: true
+    sources:
+      kernel: {ref: v0.50.0}          # an override of the tool's anfs/kernel
 ```
 
 ```yaml
-# sources.yml at the top of anfs-io/.anfs, linked as ~/.config/anfs/sources/anfs-io.yml
+# organization.yml at the top of anfs-io/.anfs, linked as ~/.config/anfs/organizations/anfs.yml
+name: anfs
 sources:
-  anfs-io: {url: https://github.com/anfs-io/.anfs}
-  stack:   {url: https://github.com/anfs-io/stack}
-  core:    {url: https://github.com/anfs-io/system}
+  anfs: {origin: .anfs}
+  kernel: {origin: system}
+  extensions: {origin: stack}
 ```
 
-An entry of a higher layer is the same source as a lower one's when it has its label or its url
-(in any form: `git@github.com:o/r` is `https://github.com/o/r`): it overrides what it states, its
-label too (above, this machine calls anfs-io's `.anfs` `anfs-dev`). An entry with no url only
-overrides. An organisation's declaration is read when this machine's list names that
-organisation's `.anfs`; `anfs src update` links it when it clones or pulls the `.anfs`, and the
-repos it names are cloned in the same run.
+An organisation's keys: `origin` (its GitHub owner; default its name), `resolve`, `priority`,
+`ui` (`true`: the ui shows it), `sources`. A source's keys: `origin` (a repository's name at the
+organisation's owner, default its label; with a `:` or `/`, a git URL or a directory), `ref`,
+`clone` (`false`: declared, not cloned here). The URL is
+`https://github.com/<organisation's origin>/<source's origin>` (`ANFS_GITHUB` for another host,
+`ANFS_GITHUB_SSH=true` for ssh). The machine's key for an organisation must be the name it
+declares: `anfs source update` refuses one that calls itself otherwise.
 
-**Priority** is a plain number, only in this machine's list: 1 wins over 2. The sources with one
-come first, lowest number first; the rest follow by layer (this machine's, the organisations',
-the tool's) and the order of their file. `anfs src set-priority <source> <n>` sets one.
-`anfs src list` shows every source in that order, its layer, priority, what kinds it provides and
-how a bare name reaches it; `anfs src update` pulls them (it never drops a commit you have not
-pushed); `anfs src push` pushes them.
+**Priority** is a plain number on an organisation: 1 wins over 2. Organisations with one come
+first, then the machine's others in their order, the tool's own last; within an organisation its
+default source comes first, then its declaration's order. `anfs organization list` shows the
+organisations, `anfs source list` every source in that order and where it stands; `anfs source
+update` clones and pulls (it never drops a commit you have not pushed); `anfs source push` pushes.
 
-An **explicit** source (`resolve: explicit`; `auto` is the default) is cloned and updated like the
-rest, but a bare name never finds it: `lgat/solana` reaches its machine, `solana` does not. So
-every host can clone every source, and only the ones you choose answer bare names.
-`anfs src set-resolve <source> explicit` makes one so, whichever layer declares it.
+**resolve** is `explicit` unless stated: only a full name (`lgat/solana`) reaches the
+organisation's resources, a bare name (`solana`) does not. `resolve: auto` lets a bare name and a
+dependency resolve to them (the tool's own list states it for `anfs`). So every host can clone
+every organisation, and only the ones you choose answer bare names.
 
-A source's `ui:` is a map the ui reads (`anfs src set-ui anfs-dev '{home: true}'`), carried as it
-is in `anfs src list --json`.
+| Command | Does |
+| --- | --- |
+| `anfs organization add <name> [<origin>] [--resolve auto] [--priority <n>]` | adds it to this machine's list, clones its `.anfs`, links its `organization.yml`, clones the sources it declares |
+| `anfs organization remove <name>` | takes it (or this machine's override of the tool's own) off; checkouts are left |
+| `anfs organization list`, `show [<name>] [--json]` | the organisations; the merged view, each value's layer named |
+| `anfs organization set <name> origin\|resolve\|priority\|ui <value>` | an empty value takes the key off |
+| `anfs source add <org>/<label> [<origin>]` | a source only this machine has (a directory is linked, never pulled) |
+| `anfs source remove <org>/<label>` | a machine-added one goes; a declared one gets `clone: false` |
+| `anfs source set <org>/<label> origin\|ref\|clone <value>` | an empty value takes the key off |
+| `anfs source list`, `show <org>/<label>`, `update [<id>...]`, `push`, `ssh`, `install` | where they stand; clone and pull; push; https to ssh; install everything a source holds |
 
-A machine set up before these layers has `~/.config/anfs/user.yml` and `system.yml`, which are not
-read any more: `anfs src migrate` turns `user.yml` into `sources.yml` (its order becomes
-priorities 1..n, `active: false` becomes `resolve: explicit`) and takes both away.
+A machine set up before the organisations has `~/.config/anfs/user.yml` and `system.yml`, which
+are not read any more: `anfs organization migrate` turns them into `organizations.yml` (the
+entries' order becomes priorities 1..n, an active entry `resolve: auto`) and moves the checkouts to
+their organisation's place (`sources/core` to `sources/anfs/kernel`, `stack` to
+`anfs/extensions`, `<x>` to `<x>/anfs`), the links and records after them.
 
-## An organisation's source
+## Adding an organisation
 
-An organisation keeps its anfs record in one GitHub repo, `<org>/.anfs`: its packages,
-containers, machines, skills and spaces, all in one place. So adding an organisation takes only
-its name:
+An organisation keeps its anfs record in its `.anfs` repository: its packages, containers,
+machines, skills and spaces, and the `organization.yml` naming its other sources. So adding one
+takes only its name:
 
 ```sh
-anfs src add acme            # https://github.com/acme/.anfs, listed as acme
-anfs src add acme work       # the same repo, listed as work
-anfs src update acme         # clones it, links its sources.yml, clones the repos it names
+anfs organization add acme                  # github.com/acme/.anfs, at sources/acme/anfs
+anfs organization add roteoh maxcole        # name roteoh, GitHub owner maxcole
+anfs source add acme/tools                  # github.com/acme/tools, at sources/acme/tools
+anfs source update acme/tools
 ```
 
-A single word with no `:` or `/` is read as a GitHub owner, unless a directory of that name is
-where you run it (that is linked, as any directory is). A full URL or a path works as always,
-with the label optional: `anfs src add git@github.com:acme/tools.git` lists `tools`. The
-shortcut uses https, as the shipped sources do; `anfs src ssh` switches it to ssh when you push
-to it.
+The URLs use https, as the shipped sources do; `anfs source ssh` switches a clone to ssh when you
+push to it.
 
 ## Following a release
 
@@ -97,24 +119,17 @@ anfs is released as one version, core, anfsd and the event spec together, and ea
 tag (`v0.50.0`), so a ref is how a machine stays on the release while another follows main:
 
 ```sh
-anfs src set-ref core v0.50.0     # follow the release; sources.yml gets core: {ref: v0.50.0}
-anfs src update core              # fetches the tags and checks v0.50.0 out
-anfs src set-ref --unset core     # back to main at the next src update
+anfs source set anfs/kernel ref v0.50.0    # organizations.yml gets anfs: {sources: {kernel: {ref: v0.50.0}}}
+anfs source update anfs/kernel             # fetches the tags and checks v0.50.0 out
+anfs source set anfs/kernel ref ''         # back to main at the next source update
 ```
 
-```yaml
-# ~/.config/anfs/sources.yml
-sources:
-  core: {ref: v0.50.0}                                   # the tool's source, its place kept
-  you:  {url: git@github.com:you/.anfs, ref: release}    # a branch, pulled as any branch is
-```
-
-`anfs src add --ref <ref> <url>` adds a source already following one. `anfs src list` shows the
-tag a source is at in its BRANCH column, and `anfs src show <source>` says its ref and whether it
-is checked out. A tag is checked out as it is (git calls that detached); if you made commits on
-it that no branch holds, `src update` leaves it alone and tells you how to keep them. Between
-releases, main's versions are the next release's pre-releases (`0.51.0-dev.3`), which ppm orders
-below the release itself, so when 0.51.0 is out `ppm list` shows what it brings as outdated. See [anfs/anfs's README](../../packages/anfs/README.md).
+`anfs source list` shows the tag a source is at in its BRANCH column, and `anfs source show
+<org>/<label>` says its ref and whether it is checked out. A tag is checked out as it is (git
+calls that detached); if you made commits on it that no branch holds, `source update` leaves it
+alone and tells you how to keep them. Between releases, main's versions are the next release's
+pre-releases (`0.51.0-dev.3`), which ppm orders below the release itself, so when 0.51.0 is out
+`ppm list` shows what it brings as outdated. See [anfs/anfs's README](../../packages/anfs/README.md).
 
 ## Resources, kinds and the catalog
 
@@ -135,7 +150,7 @@ directory). Merged across sources by priority, they are **the catalog**: everyth
 | `reports/` | rsm | `reports/<name>/report.md` (read where it is, never installed) |
 | `releases/` | vrm | `releases/<name>/release.yml`: a release's parts, in order (read where it is, never installed) |
 
-A source has any of them, and nothing else is required. `anfs src install <source>` installs
+A source has any of them, and nothing else is required. `anfs source install <source>` installs
 everything it holds, tool by tool. People are not installed: hrm, which keeps track of the people
 you work with, reads their records from the sources, and a space's `space.yml` says who sits in
 it (`people:`). Devices are not installed either: dvm reads their records, and `anfs device
@@ -149,9 +164,10 @@ One rule for every kind:
    `~/.config/pcm/containers/`, pmm's `~/.config/pmm/machines/` and `images/`: the origin
    `local`), then the sources holding the kind's directory, in priority order.
 2. **The same name in two origins: the higher wins.** The other is shadowed: listed, but never
-   what the bare name means. `source/name` names exactly one (`anfs/postgres`).
-3. **A dependency resolves in its dependent's origin or a lower one.** A package in `stack` may
-   depend on one in `core`; one in `core` may not depend on `stack`. This holds for ppm's
+   what the bare name means. `<org>/<name>` names exactly one (`anfs/postgres`), whichever of the
+   organisation's sources holds it; a name two sources of one organisation define is refused.
+3. **A dependency resolves in its dependent's origin or a lower one.** A package of `lgat` may
+   depend on one of `anfs`; one of `anfs` (the tool's own, last) may not depend on `lgat`. This holds for ppm's
    `depends:`, a stack's `stacks:`, an image's `from:`, and a container's `x-pcm.depends_on` and
    `depends:`.
 
@@ -170,11 +186,12 @@ Every other kind does not layer: the highest-priority resource is the one.
 
 ## Your own repo
 
-Your repo is the highest-priority source of this machine's list that a bare name reaches
-(priority 1). `anfs onboard` makes one (a local git repo with a `sources.yml` to name itself in),
+Your repo is the default source of your own organisation: the highest-priority organisation of
+this machine's list that a bare name reaches (`resolve: auto`, priority 1). `anfs onboard` makes
+one (a local git repo with an `organization.yml` naming the organisation),
 and `install.sh --repo <url>` puts an existing one in place on a new machine. An `anfs` package
-in it is a layer of `anfs/anfs`, so the settings it ships win over the defaults; the source list
-is never in a repo, only in `~/.config/anfs/sources.yml`. See [anfs/anfs's README](../../packages/anfs/README.md)
+in it is a layer of `anfs/anfs`, so the settings it ships win over the defaults; the list of
+organisations is never in a repo, only in `~/.config/anfs/organizations.yml`. See [anfs/anfs's README](../../packages/anfs/README.md)
 and [ppm's README](../../packages/ppm/README.md).
 
 ## Stacks
@@ -202,5 +219,5 @@ machines: []
 | `anfs remove <stack>` | the reverse; a package or skill another stack or you asked for stays |
 
 A stack's install is recorded (`~/.local/state/anfs/stacks/`), and each package and skill it
-installed is claimed by it (`stack:<source>/<name>`). A thing is removed only when nobody asks
+installed is claimed by it (`stack:<org>/<name>`). A thing is removed only when nobody asks
 for it any more.

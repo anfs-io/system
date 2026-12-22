@@ -26,8 +26,8 @@ resource, so you can keep notes or drafts beside them. Everything a resource nee
 
 Your sources are in a priority order, yours first. When two of them have a resource with the
 same name, a plain name (`grafana`) means the one in the higher source; the other is
-**shadowed**: still listed, never picked by the plain name. To pick one exactly, give its source
-too: `stack/grafana`.
+**shadowed**: still listed, never picked by the plain name. To pick one exactly, give its
+organisation too: `anfs/grafana`.
 
 So to change something that ships with anfs, put a resource of the same name in your own repo.
 Packages are the one kind that layers instead: every source's copy of a package is installed,

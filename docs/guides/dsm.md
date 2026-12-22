@@ -45,7 +45,7 @@ A space is defined in your source by a `space.yml` and installed into `~/spaces`
 its `stores: {docs:}` names is the space's docs store:
 
 ```sh
-wsm new you/myapp           # spaces/myapp/space.yml in your source (alias you), with a new id
+wsm new you/myapp           # spaces/myapp/space.yml in your organisation's default source, with a new id
 ```
 
 ```yaml

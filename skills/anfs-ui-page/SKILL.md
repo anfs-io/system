@@ -5,7 +5,7 @@ description: Add or change a page of the anfs ui (anfs/ui, the dashboard), in co
 
 # A page of the anfs ui
 
-The rules are the standard **Roda apps** (anfs-dev docs, `standards/roda-apps.md`: paths,
+The rules are the standard **Roda apps** (the anfs space's docs, `standards/roda-apps.md`: paths,
 matchers, Phlex views, the shared list page, the rail). The parts are documented where they live:
 core's `containers/ui/README.md` ("One list page", "Plugins", "Test"). This skill is the order of
 the work and where to look; read those before writing.
