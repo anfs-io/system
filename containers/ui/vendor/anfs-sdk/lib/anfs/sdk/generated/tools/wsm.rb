@@ -529,8 +529,8 @@ module Anfs
         #
         # @param claim [String, Numeric] The claim id lease claim printed (ID)
         # @param type [String, Numeric, Array<String, Numeric>] Wake on these types (repeatable; default: the
-        #   space.yml's coordinator: wake for the coordinator role, else report.filed, the ending run.* states,
-        #   run.auth-required, run.rejected, run.resolved, approval.requested,
+        #   space.yml's coordinator: wake for the coordinator role, else report.created, the ending run.*
+        #   states, run.auth-required, run.rejected, run.resolved, approval.requested,
         #   approval.done|failed|expired|refused) (GLOB; repeatable)
         # @param window [String, Numeric] Gather the batch for this long after the first event (default:
         #   coordinator: window, else 5s) (DURATION)
