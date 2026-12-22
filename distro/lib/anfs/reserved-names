@@ -34,3 +34,4 @@ items       resource  dsm
 units       resource  dsm
 docs        resource  dsm
 register    resource  dsm
+agents      resource  agm

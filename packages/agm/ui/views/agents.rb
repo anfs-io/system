@@ -461,7 +461,7 @@ module Views
               end
             end
           end
-          a(href: paths.agents_path(space: @space), class: "text-xs") { "Every agent of #{@space}" }
+          a(href: paths.space_agents_path(@space), class: "text-xs") { "Every agent of #{@space}" }
         end
       end
     end

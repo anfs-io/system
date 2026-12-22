@@ -72,8 +72,7 @@ module AgmUi
     value.respond_to?(:to_h) ? value.to_h.transform_keys(&:to_s) : {}
   end
 
-  # The long-running agents a page shows: in an organisation its spaces' (the organisation's
-  # Organization#owns?); in a space (anfs/ui's space, anfs-r569a's /<org>/<space>/agents) that
+  # The long-running agents a page shows: in a space's pages (/<org>/<space path>/agents) that
   # space's; else (Admin) every one
   def scoped(app, agents)
     org = app.respond_to?(:organization) ? app.organization : nil
@@ -82,8 +81,8 @@ module AgmUi
     space ? agents.select { it.space == space } : agents
   end
 
-  # The space the request is in, when the ui has one (anfs-r569a: /<org>/<space path>/agents);
-  # nil before it (today's ui: every space of the page's place, ?space= filters)
+  # The space the request is in (anfs/ui's App#space, anfs-r569a: /<org>/<space path>/agents; the
+  # root space at /<org>/agents): nil in Admin and outside a request
   def space_of(app) = app.respond_to?(:space) ? app.space : nil
 
   # The definitions a page shows: in an organisation its own

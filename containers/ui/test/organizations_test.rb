@@ -110,6 +110,7 @@ class OrganizationsTest < UiTest
     resources = Anfs::ReservedNames.resource_words
     assert_equal OrganizationRoutes::RESOURCES.sort, resources.select { |_, whose| whose == "core" }.keys.sort
     assert_equal %w[docs items register units], resources.select { |_, whose| whose == "dsm" }.keys.sort
+    assert_equal %w[agents], resources.select { |_, whose| whose == "agm" }.keys
     assert_empty resources.keys & Anfs::ReservedNames.all # a resource is a space's word, not the top's
     Dir.mktmpdir do |dir|
       File.write(file = File.join(dir, "words"), "admin\nhelp top\nitems resource dsm\nspaces  resource\n")

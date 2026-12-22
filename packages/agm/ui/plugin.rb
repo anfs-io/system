@@ -11,14 +11,15 @@
 # run, never called.
 #
 # Every path is AgmUi::Paths' (lib/paths.rb), the matchers and named paths below its only users:
-#   /agents                      the long-running agents of the place's spaces (?space= one's)
-#   /agents/<space>/<role>       one: its state, session, spend, runs; PATCH state=up|down
-#   /agents/definitions          the agents the sources define (agm list)
-#   /agents/definitions/<o>/<n>  one (agm show)
-#   /harnesses                   Admin's: the harnesses (agm harness list), one at /harnesses/<name>
-#   /harnesses/hosts             the session hosts (agm host list)
-#   /harnesses/drift             agm check's rows
-# Admin's under /admin, an organisation's (/agents) under /<org>.
+#   /<org>/<space path>/agents          a space's long-running agents (anfs-r569a: a space's
+#                                       resource; /<org>/agents the root space's)
+#   /<org>/<space path>/agents/<role>   one: its state, session, spend, runs; PATCH state=up|down
+#   /admin/agents                       every space's (?space= one's), each linked to its space's
+#                                       page; /admin/agents/<space>/<role> one in no organisation
+#   /agents/definitions[/<o>/<n>]       the agents the sources define (agm list, agm show)
+#   /admin/harnesses[/<name>]           this host's harnesses (agm harness list, show)
+#   /admin/harnesses/hosts              the session hosts (agm host list)
+#   /admin/harnesses/drift              agm check's rows
 require_relative "lib/agm_ui"
 
 Anfs::Plugin.define("agents", label: "Agents") do
@@ -43,10 +44,12 @@ Anfs::Plugin.define("agents", label: "Agents") do
   end
 
   matcher :agent_ref, /(#{AgmUi::Paths::AGENT_PATTERN})/
+  matcher :agent_role, /(#{AgmUi::Paths::ROLE_PATTERN})/
   matcher :agent_definition, /(#{AgmUi::Paths::DEFINITION_PATTERN})/
   matcher :harness_name, /(#{AgmUi::Paths::HARNESS_PATTERN})/
   path(:agents) { |**query| AgmUi::Paths.agents(**query) }
-  path(:agent) { |id| AgmUi::Paths.agent(id) }
+  path(:agent) { |id| AgmUi::Paths.agent(self, id) }
+  path(:space_agents) { |space| AgmUi::Paths.space_agents(self, space) }
   path(:agent_definitions) { |**query| AgmUi::Paths.definitions(**query) }
   path(:agent_definition) { |ref| AgmUi::Paths.definition(ref) }
   path(:harnesses) { |**query| AgmUi::Paths.harnesses(**query) }
@@ -81,7 +84,9 @@ Anfs::Plugin.define("agents", label: "Agents") do
       end
     end
 
-    r.is :agent_ref do |id|
+    # One agent: in a space's pages by its role; in Admin by its id, at its space's page when the
+    # ui has the space's organisation (its page is there)
+    agent_page = lambda do |id|
       r.get do
         result = status.call
         agent = AgmUi.find(agents.call, id)
@@ -92,6 +97,16 @@ Anfs::Plugin.define("agents", label: "Agents") do
       end
       # Up or down (state=up, state=down), as a job: agm up or agm down for its space and role
       r.patch { plugin_act(typecast_params.nonempty_str("state"), id) }
+    end
+
+    if (here = AgmUi.space_of(self))
+      r.is(:agent_role) { |role| agent_page.call("#{here}/#{role}") }
+    else
+      r.is :agent_ref do |id|
+        space = id.rpartition("/").first
+        r.redirect(AgmUi::Paths.agent(self, id)) if r.get? && AgmUi::Paths.addressable?(self, space)
+        agent_page.call(id)
+      end
     end
   end
 

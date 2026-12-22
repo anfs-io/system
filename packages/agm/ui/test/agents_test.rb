@@ -24,7 +24,9 @@ class AgmAgentsBase < PluginTest
       "agm.status" => status,
       "agm.run.list" => fixture("run-list.json"),
       "agm.list" => fixture("list.json"),
-      ["agm.show", { "agent" => "mine/coordinator" }] => fixture("show-coordinator.json")
+      ["agm.show", { "agent" => "mine/coordinator" }] => fixture("show-coordinator.json"),
+      # the space mine/marketing, for the ui's organisation pages to know it (/mine/marketing/agents)
+      ["wsm.show", { "space" => "mine/marketing" }] => fixture("wsm-show-mine-marketing.json")
     }
   end
 
@@ -187,7 +189,9 @@ class AgmSpaceSectionTest < AgmAgentsBase
   end
 end
 
-# In an organisation (anfs/ui's organisation pages): its spaces' agents only, every link under it
+# In an organisation (anfs/ui's organisation pages, anfs-r569a): a space's agents are its resource,
+# /<org>/<space path>/agents (the root space's at /<org>/agents), an agent at .../agents/<role>;
+# Admin's list links each to its space's page
 class AgmOrganizationTest < AgmAgentsBase
   def setup
     super
@@ -197,14 +201,61 @@ class AgmOrganizationTest < AgmAgentsBase
                                                       reserved: [])
   end
 
-  test "lists the organisation's agents only, every link under /<org>" do
+  test "the root space's agents at /<org>/agents, a sub-space's at its path, each agent by its role" do
     get "/mine/agents"
 
     assert_predicate last_response, :ok?
-    assert_equal %w[mine/coordinator mine/marketing/editor mine/marketing/writer], rows("agents")
-    assert_has body, 'href="/mine/agents/mine/coordinator"', 'href="/mine/agents/definitions"'
-    get "/mine/agents/other/coordinator"
+    assert_equal %w[mine/coordinator], rows("agents")
+    assert_has body, 'href="/mine/agents/coordinator"', 'href="/mine/agents/definitions"'
+    get "/mine/marketing/agents"
+
+    assert_predicate last_response, :ok?
+    assert_equal %w[mine/marketing/editor mine/marketing/writer], rows("agents")
+    assert_has body, 'href="/mine/marketing/agents/writer"'
+  end
+
+  test "an agent's page in its space: up and down there; another space's role is 404" do
+    get "/mine/agents/coordinator"
+
+    assert_predicate last_response, :ok?
+    assert_has body, "agm attach mine/coordinator", 'action="/mine/agents/coordinator"'
+    get "/mine/agents/writer"
 
     assert_equal 404, last_response.status
+    write "/mine/marketing/agents/writer", { state: "up" }
+
+    assert_predicate last_response, :ok?
+    assert_equal [{ request: Anfs::Request.of("agm.up", space: "mine/marketing", agent: "writer"),
+                    subject: "mine/marketing/writer", verb: "up" }], plugin_jobs.started
+  end
+
+  test "Admin's list links each agent to its space's page, one in no organisation to Admin's; its old path redirects" do
+    get "/admin/agents"
+
+    assert_has body, 'href="/mine/marketing/agents/writer"', 'href="/mine/agents/coordinator"',
+               'href="/admin/agents/other/coordinator"'
+    get "/admin/agents/mine/marketing/writer"
+
+    assert_equal 302, last_response.status
+    assert_equal "/mine/marketing/agents/writer", last_response.location
+    get "/admin/agents/other/coordinator"
+
+    assert_predicate last_response, :ok?
+  end
+
+  test "a space's page in its organisation: its section links to its agents' pages there" do
+    get "/mine/marketing"
+
+    assert_predicate last_response, :ok?
+    section = body[%r{<section [^>]*data-plugin-section="agents".*?</section>}m]
+
+    assert_has section, 'href="/mine/marketing/agents/writer"', 'href="/mine/marketing/agents"'
+  end
+
+  test "the definitions in an organisation are its own" do
+    get "/mine/agents/definitions"
+
+    assert_predicate last_response, :ok?
+    assert_equal %w[mine/broken mine/coordinator mine/writer], rows("definitions")
   end
 end
