@@ -66,7 +66,7 @@ class LiveTest < AppTest
   end
 
   test "answers Home, and About says the release anfs.version gives" do
-    get "/"
+    get "/admin"
     assert_predicate last_response, :ok?
     get "/about"
     assert_predicate last_response, :ok?
@@ -74,14 +74,14 @@ class LiveTest < AppTest
   end
 
   test "lists a kind's rows from the real tool (Packages: anfs/anfs is installed)" do
-    get "/packages"
+    get "/admin/packages"
     assert_predicate last_response, :ok?
     assert_includes last_response.body, "anfs/anfs"
   end
 
   test "shows a space's page, and Items with rows when dsm's plugin is here" do
     space = app.opts[:store].rows("spaces").find { it["dir"] }&.fetch("space") or skip "no space installed"
-    get "/spaces/#{space}"
+    get "/admin/spaces/#{space}"
     assert_predicate last_response, :ok?
     assert_includes last_response.body, space
 
@@ -94,7 +94,7 @@ class LiveTest < AppTest
   test "is refused a write under the read grant: its job fails and says why" do
     # a dry run, so nothing would change even if the grant were wrong
     request = Anfs::RPC.request { it.ppm.install(package_spec: "anfs/anfs", dry_run: true) }
-    owner = Struct.new(:key, :back).new("packages", ["/packages", "Back"])
+    owner = Struct.new(:key, :back).new("packages", ["/admin/packages", "Back"])
     job = finish(@jobs.start_call(owner:, verb: "install", subject: "anfs/anfs", request:))
 
     assert_equal "failed", job.status
@@ -102,7 +102,7 @@ class LiveTest < AppTest
   end
 
   test "a streaming call's lines go to its job's page" do
-    owner = Struct.new(:key, :back).new("packages", ["/packages", "Back"])
+    owner = Struct.new(:key, :back).new("packages", ["/admin/packages", "Back"])
     job = finish(@jobs.start_call(owner:, verb: "list", subject: "all", request: Anfs::Request.of("ppm.list")))
 
     assert_equal "ok", job.status

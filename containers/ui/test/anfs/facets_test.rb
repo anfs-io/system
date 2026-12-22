@@ -5,7 +5,7 @@ require "test_helper"
 class FacetsTest < UiTest
   Skill = Data.define(:skill, :status, :by, :tags, :subject)
 
-  # A kind's rows, as the generic pages (/skills, /spaces) will declare them
+  # A kind's rows, as the generic pages (/admin/skills, /spaces) will declare them
   def filters_class
     @filters_class ||= Class.new(Anfs::Facets) do
       facet "status", "Status", fixed: %w[ok partial]
@@ -63,13 +63,14 @@ class FacetsTest < UiTest
 
   test "links the view with a part changed, the rest kept, the page dropped" do
     f = filters("status=ok&not=status&q=a+b&sort=skill&dir=desc&per=20&page=3")
-    assert_equal "/skills?status=ok&not=status&q=a+b&sort=skill&dir=desc&per=20", f.href("/skills")
-    assert_equal "/skills?status=ok&by=anfs&not=status&q=a+b&sort=skill&dir=desc&per=20",
-                 f.only("/skills", "by", "anfs")
-    assert_equal "/skills?q=a+b&sort=skill&dir=desc&per=20", f.without("/skills", "status")
-    assert_equal "/skills?status=ok&q=a+b&sort=skill&dir=desc&per=20", f.toggled("/skills", "status")
-    assert_equal "/skills?status=ok&not=status&q=a+b&sort=skill&dir=asc&per=20", f.sorted("/skills", "skill")
-    assert_equal "/skills?sort=skill&dir=desc&per=20", f.cleared("/skills")
+    assert_equal "/admin/skills?status=ok&not=status&q=a+b&sort=skill&dir=desc&per=20", f.href("/admin/skills")
+    assert_equal "/admin/skills?status=ok&by=anfs&not=status&q=a+b&sort=skill&dir=desc&per=20",
+                 f.only("/admin/skills", "by", "anfs")
+    assert_equal "/admin/skills?q=a+b&sort=skill&dir=desc&per=20", f.without("/admin/skills", "status")
+    assert_equal "/admin/skills?status=ok&q=a+b&sort=skill&dir=desc&per=20", f.toggled("/admin/skills", "status")
+    assert_equal "/admin/skills?status=ok&not=status&q=a+b&sort=skill&dir=asc&per=20",
+                 f.sorted("/admin/skills", "skill")
+    assert_equal "/admin/skills?sort=skill&dir=desc&per=20", f.cleared("/admin/skills")
     assert_equal "200", filters("per=999").per
   end
 

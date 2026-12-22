@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 # Its columns are Anfs::EventFilters', at load: development loads the views before lib/ (config.ru)
+require_relative "../lib/anfs/kinds"
 require_relative "../lib/anfs/event_log"
 require_relative "../lib/anfs/event_filters"
 require_relative "../lib/anfs/event_description"
@@ -92,7 +93,11 @@ module Views
   class Events < Phlex::HTML
     register_element :turbo_frame
 
-    PATH = "/events"
+    PATH = "#{Anfs::ADMIN}/events".freeze
+
+    # Where the list is for the page being drawn: Admin's, or an organisation's (the app's
+    # events_path: /<org>/events), so a filter's link and an event's way back stay in it
+    def self.base(context) = context && context[:app].respond_to?(:events_path) ? context[:app].events_path : PATH
     FRAME = "events-page"
     LINK = { turbo_frame: FRAME, turbo_action: "advance" }.freeze
 
@@ -110,7 +115,7 @@ module Views
           next empty(events) if events.empty?
 
           filters = Anfs::EventFilters.new(events, @params, now: @now)
-          sidebar = EventSidebar.new(filters:)
+          sidebar = EventSidebar.new(filters:, path: Events.base(context))
           render ListPage.new(filters:, sidebar:, title: "Events", noun: "events", name: "events",
                               note: (", #{filters.rows.size} rows" if filters.group?),
                               summary: -> { summary(events, filters) }) do
@@ -195,7 +200,7 @@ module Views
     end
 
     def chip(text, query, severity)
-      href = "#{Events::PATH}?#{URI.encode_www_form(query.merge("since" => "1d"))}"
+      href = "#{Events.base(context)}?#{URI.encode_www_form(query.merge("since" => "1d"))}"
       a(href:, class: CHIP, data: Events::LINK) do
         render Severity.new(severity, word: false)
         span { text }
@@ -235,7 +240,7 @@ module Views
     # The filters a cell's link sets (no control of their own here): shown as chips, kept as fields
     ELSEWHERE = %w[subject host source space actor].freeze
 
-    def initialize(filters:) = super(filters:, id: ID, path: Events::PATH, frame: Events::FRAME)
+    def initialize(filters:, path: Events::PATH) = super(filters:, id: ID, path:, frame: Events::FRAME)
 
     private
 
@@ -434,7 +439,7 @@ module Views
     # many, a link to them all
     def description(fold)
       entry = fold.entry
-      href = context[:app]&.event_path(entry.id, back: back) || "#{Events::PATH}/#{entry.id}"
+      href = context[:app]&.event_path(entry.id, back: back) || "#{Events.base(context)}/#{entry.id}"
       div(class: "flex min-w-0 items-center gap-2") do
         a(href:, data: { turbo_frame: "_top" }, title: entry.type,
           class: "block min-w-0 flex-1 truncate hover:no-underline after:absolute after:inset-0") do
@@ -479,7 +484,7 @@ module Views
     def back
       @back ||= begin
         query = URI.encode_www_form(@params.to_h.slice(*Anfs::EventFilters::KEYS, "page", "per", "sort", "dir"))
-        query.empty? ? nil : "#{Events::PATH}?#{query}"
+        query.empty? ? nil : "#{Events.base(context)}?#{query}"
       end
     end
   end
@@ -529,9 +534,9 @@ module Views
       space = entry.event["spacepath"]
       links = []
       if (kind = KINDS[entry.domain]) && !subject.empty?
-        links << ["#{kind.capitalize}: #{subject}", "/#{kind}?#{URI.encode_www_form(q: subject)}"]
+        links << ["#{kind.capitalize}: #{subject}", "#{Anfs::ADMIN}/#{kind}?#{URI.encode_www_form(q: subject)}"]
       end
-      links << ["Space: #{space}", "/spaces?#{URI.encode_www_form(q: space)}"] if space
+      links << ["Space: #{space}", "#{Spaces::PATH}?#{URI.encode_www_form(q: space)}"] if space
       links + items(entry, item)
     end
 
@@ -573,7 +578,8 @@ module Views
     end
 
     def filter(key, value, text)
-      a(href: "#{Events::PATH}?#{URI.encode_www_form(key => value)}", title: "Every event with this #{key}") { text }
+      href = "#{Events.base(context)}?#{URI.encode_www_form(key => value)}"
+      a(href:, title: "Every event with this #{key}") { text }
     end
 
     def data

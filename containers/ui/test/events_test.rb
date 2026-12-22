@@ -149,91 +149,94 @@ class EventFiltersTest < EventsTest
   test "toggles a severity in its set, keeps the view (group, columns, range) in its links" do
     f = filters("severity=error&group=1&col=host&col=bogus&from=2026-12-01")
 
-    assert_equal "/events?severity=error&severity=warn&from=2026-12-01&group=1&col=host",
-                 f.toggled_level("/events", "warn")
-    assert_equal "/events?from=2026-12-01&group=1&col=host", f.toggled_level("/events", "error")
-    assert_equal "/events?severity=error&since=1d&group=1&col=host", f.within("/events", "1d")
-    assert_equal "/events?group=1&col=host", f.cleared("/events")
-    assert_equal "/events", filters("severity=error&severity=warn&severity=info").toggled_level("/events", "debug")
+    assert_equal "/admin/events?severity=error&severity=warn&from=2026-12-01&group=1&col=host",
+                 f.toggled_level("/admin/events", "warn")
+    assert_equal "/admin/events?from=2026-12-01&group=1&col=host", f.toggled_level("/admin/events", "error")
+    assert_equal "/admin/events?severity=error&since=1d&group=1&col=host", f.within("/admin/events", "1d")
+    assert_equal "/admin/events?group=1&col=host", f.cleared("/admin/events")
+    assert_equal "/admin/events",
+                 filters("severity=error&severity=warn&severity=info").toggled_level("/admin/events", "debug")
   end
 
   test "keeps every filter in its links, a cell's link to only its value, page left out" do
     f = filters("severity=error&since=1d&page=2&sort=type&dir=asc")
 
-    assert_equal "/events?severity=error&domain=run&since=1d&sort=type&dir=asc", f.only("/events", "domain", "run")
-    assert_equal "/events?since=1d&sort=type&dir=asc", f.without("/events", "severity")
-    assert_equal "/events?severity=error&not=severity&since=1d&sort=type&dir=asc", f.toggled("/events", "severity")
-    assert_equal "/events?sort=type&dir=asc", f.cleared("/events")
+    assert_equal "/admin/events?severity=error&domain=run&since=1d&sort=type&dir=asc",
+                 f.only("/admin/events", "domain", "run")
+    assert_equal "/admin/events?since=1d&sort=type&dir=asc", f.without("/admin/events", "severity")
+    assert_equal "/admin/events?severity=error&not=severity&since=1d&sort=type&dir=asc",
+                 f.toggled("/admin/events", "severity")
+    assert_equal "/admin/events?sort=type&dir=asc", f.cleared("/admin/events")
   end
 end
 
 class EventsPageTest < EventsTest
   test "is Events, a place of its own: every event, nothing hidden, no tabs, no bus line (anfs-kygen)" do
-    get "/events"
+    get "/admin/events"
 
     assert last_response.ok?
     assert_equal [5, 4, 3, 2, 1], rows
     refute_has html, '<nav aria-label="Activity"', ">Activity<"
     refute_has html[%r{<main.*</main>}m], 'class="bus '
-    assert_has html, "<h1>Events</h1>", 'href="/events" class=', "5 events",
+    assert_has html, "<h1>Events</h1>", 'href="/admin/events" class=', "5 events",
                '<turbo-frame id="events-page" target="_top">', 'data-controller="facets"'
   end
 
   test "filters by severity in the URL, with each facet's counts, and says so" do
-    get "/events", severity: "error"
+    get "/admin/events", severity: "error"
 
     assert_equal [4, 2], rows
     assert_has html, "2 of 5 events", 'aria-label="Error (2), shown"'
     assert_match(/name="domain" value="run".*?>1</m, html)
     assert_has html, 'aria-current="true" title="Error: 2"'
 
-    get "/events", severity: "warn+", domain: "lease"
+    get "/admin/events", severity: "warn+", domain: "lease"
     assert_equal [3], rows
 
-    get "/events?domain=lease&domain=run" # checkboxes: a key repeated, any of them
+    get "/admin/events?domain=lease&domain=run" # checkboxes: a key repeated, any of them
     assert_equal [4, 3], rows
 
-    get "/events", severity: "error", since: "1h", sort: "type", dir: "asc"
+    get "/admin/events", severity: "error", since: "1h", sort: "type", dir: "asc"
     assert_equal [2, 4], rows
   end
 
   test "sums up the last day's errors and warnings, each a link to that list" do
-    get "/events"
+    get "/admin/events"
 
-    assert_has html, 'href="/events?severity=error&since=1d"', "2 errors",
-               'href="/events?severity=warn%2B&since=1d"', "3 warnings and errors",
-               'href="/events?severity=warn%2B&domain=package&since=1d"'
+    assert_has html, 'href="/admin/events?severity=error&since=1d"', "2 errors",
+               'href="/admin/events?severity=warn%2B&since=1d"', "3 warnings and errors",
+               'href="/admin/events?severity=warn%2B&domain=package&since=1d"'
   end
 
   test "makes a row's every value a filter, its type the link to the event's page, two lines on a phone" do
-    get "/events", severity: "error"
+    get "/admin/events", severity: "error"
 
-    assert_has html, 'href="/events?severity=error&domain=package"',
-               "href=\"/events/#{id(2)}?back=%2Fevents%3Fseverity%3Derror\"",
+    assert_has html, 'href="/admin/events?severity=error&domain=package"',
+               "href=\"/admin/events/#{id(2)}?back=%2Fadmin%2Fevents%3Fseverity%3Derror\"",
                'data-turbo-frame="_top"', "after:absolute after:inset-0", "max-sm:basis-full",
                "events-sort mb-2 block sm:hidden"
   end
 
   test "shows an event: every attribute, its data, the pages of what it names, the way back" do
-    get "/events/#{id(2)}", back: "/events?severity=error"
+    get "/admin/events/#{id(2)}", back: "/admin/events?severity=error"
 
     assert last_response.ok?
-    assert_has html, "<h1", "package.failed", 'href="/events?severity=error"', "Attributes",
-               'href="/events?host=mbp2"', 'href="/events?actor=shell%3Arob"',
-               "error (from the verb)", "Data", "install", 'href="/packages?q=anfs%2Fpcm"',
+    assert_has html, "<h1", "package.failed", 'href="/admin/events?severity=error"', "Attributes",
+               'href="/admin/events?host=mbp2"', 'href="/admin/events?actor=shell%3Arob"',
+               "error (from the verb)", "Data", "install", 'href="/admin/packages?q=anfs%2Fpcm"',
                "As stored", "&quot;step&quot;: &quot;install&quot;"
 
-    get "/events/#{id(3)}", back: "https://evil.example/"
-    assert_has html, 'href="/spaces?q=anfs"', 'href="/events"'
+    get "/admin/events/#{id(3)}", back: "https://evil.example/"
+    assert_has html, 'href="/admin/spaces?q=anfs"', 'href="/admin/events"'
     refute_has html, 'href="https://evil.example/"', "from the verb"
 
-    get "/events/#{id(9)}"
+    get "/admin/events/#{id(9)}"
     assert_equal 404, last_response.status
   end
 
   test "says the log is not mounted when it is not, and still shows the bus's" do
     events.load(nil)
-    get "/events"
+    get "/admin/events"
 
     assert_has html, "the event log is not mounted (ANFS_UI_EVENTS_DIR)"
     assert_equal 5, rows.size
@@ -244,16 +247,16 @@ end
 class EventsSidebarTest < EventsTest
   test "puts the filters in a sidebar: search, time presets and a custom range, severity toggles, domains and " \
        "event types with counts, group similar, the columns" do
-    get "/events", severity: "error"
+    get "/admin/events", severity: "error"
 
     sidebar = html[%r{<aside id="event-filters".*?</aside>}m]
-    assert_has sidebar, 'name="q"', 'aria-label="The last 1D"', 'href="/events?severity=error&since=3d"',
+    assert_has sidebar, 'name="q"', 'aria-label="The last 1D"', 'href="/admin/events?severity=error&since=3d"',
                'aria-label="The last 1M"', 'name="from"', 'name="to"', "Custom range",
                'id="event-filters-type"', 'data-action="input->facets#narrow"', 'name="group" value="1"',
                'name="col" value="host"', "md:filters-closed:hidden", "max-md:sheet-shut:hidden"
     assert_equal %w[error warn info debug], sidebar.scan(/data-level="(\w+)"/).flatten
     # a toggle adds its level to those chosen, or takes it away
-    assert_has sidebar, 'href="/events?severity=error&severity=warn"', 'href="/events"'
+    assert_has sidebar, 'href="/admin/events?severity=error&severity=warn"', 'href="/admin/events"'
     assert_match(/name="type" value="run.failed".*?Run failed · run.*?>1</m, sidebar)
     assert_has sidebar, '<input type="hidden" name="severity" value="error">'
     # the phone's Filters button; on a desktop the arrow at the table's top-left corner (anfs-oyg9s)
@@ -267,7 +270,7 @@ class EventsSidebarTest < EventsTest
 
   test "puts the sidebar and the list in panes that scroll each on its own on a desktop, the page fixed " \
        "(anfs-kygen)" do
-    get "/events"
+    get "/admin/events"
 
     sidebar = html[/<aside id="event-filters"[^>]*>/]
     main = html[/<div class="filter-main[^"]*"/]
@@ -283,7 +286,7 @@ class EventsSidebarTest < EventsTest
   end
 
   test "puts the count, Clear and the last day's summary in the page's header, above the panes" do
-    get "/events", severity: "error"
+    get "/admin/events", severity: "error"
 
     head = html[%r{<div class="filter-head[^"]*"><header class="page-head events-head">.*?</header></div>}m]
     assert_has head, "<h1>Events</h1>", 'class="events-count', 'class="events-clear',
@@ -295,19 +298,19 @@ class EventsSidebarTest < EventsTest
   end
 
   test "keeps the arrow when nothing matches, so a folded sidebar comes back" do
-    get "/events", q: "nothing-has-this"
+    get "/admin/events", q: "nothing-has-this"
 
     assert_has html, "No event matches", "filter-fold"
   end
 
   test "writes each event's line and its time in words, the type in words, the severity as a bar" do
-    get "/events"
+    get "/admin/events"
 
     assert_has html, "ppm failed on anfs/pcm at install", "Package failed", "Today at 11:50 UTC",
                "Dec 10 at 10:00 UTC", 'data-style="day"', "h-1.5 w-5"
     assert_equal %w[Domain Event Description Severity Time],
                  html[%r{<thead.*?</thead>}m].scan(/>(Domain|Event|Description|Severity|Time|Host)</).flatten
-    get "/events", col: "host"
+    get "/admin/events", col: "host"
     assert_has html[%r{<thead.*?</thead>}m], ">Host<"
     assert_has html, 'name="col" value="host" checked'
   end
@@ -315,13 +318,14 @@ class EventsSidebarTest < EventsTest
   test "folds the events of one type and subject into a row with how many and their times, group=1 in the URL" do
     events.add(event("package.failed", "2026-12-18T08:00:00.000Z", id: id(6), subject: "anfs/pcm"))
     events.add(event("package.failed", "2026-12-17T08:00:00.000Z", id: id(7), subject: "anfs/pcm"))
-    get "/events", group: "1"
+    get "/admin/events", group: "1"
 
     assert_equal [5, 4, 3, 2, 1], rows
     assert_has html, 'data-count="3"', ">×3<", "Yesterday at 08:00 UTC", "7 events, 5 rows",
-               'href="/events?type=package.failed&subject=anfs%2Fpcm"', 'href="/events?sort=domain&dir=asc&group=1"'
+               'href="/admin/events?type=package.failed&subject=anfs%2Fpcm"',
+               'href="/admin/events?sort=domain&dir=asc&group=1"'
 
-    get "/events", group: "1", q: "pcm", page: "1"
+    get "/admin/events", group: "1", q: "pcm", page: "1"
     assert_equal [2], rows
   end
 end

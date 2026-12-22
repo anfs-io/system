@@ -20,7 +20,7 @@ module Views
   class Skills < Phlex::HTML
     register_element :turbo_frame
 
-    PATH = "/skills"
+    PATH = "#{Anfs::ADMIN}/skills".freeze
     FRAME = "skills-page"
     KIND = Anfs::SkillFilters::KIND
 
@@ -209,7 +209,7 @@ module Views
   # installed, who asked, the commit, its directory, and each place it is linked with the link's
   # state. On a phone the properties come first, above the text.
   #
-  #   render Views::SkillPage.new(skill: result.rows, trail: [["Skills", "/skills"], ["pmm-images", nil]])
+  #   render Views::SkillPage.new(skill: result.rows, trail: [["Skills", "/admin/skills"], ["pmm-images", nil]])
   #
   # skill: `psm show --json`'s object (core AGENTS.md's keys table): skill, status, how, by[], name,
   # path, asked[], ref, links[{path, state}], skill_md; a space's skill gives what it has of the

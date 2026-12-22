@@ -84,14 +84,14 @@ class HelloPluginTest < PluginTest
     top = last_response.body[%r{<header class="site-nav.*?</header>}m]
     tabs = last_response.body[%r{<nav aria-label="Places" class="tab-bar.*?</nav>}m]
     assert_match %r{<a href="/hello" class="[^"]*" aria-current="page">Work<span class="count [^"]*" aria-label="2 waiting on you">2</span></a>}, top # rubocop:disable Layout/LineLength
-    assert_equal %w[/ /hello/waiting /system /events], tabs.scan(/<a href="([^"]+)"/).flatten
+    assert_equal %w[/admin /hello/waiting /admin/system /admin/events], tabs.scan(/<a href="([^"]+)"/).flatten
   end
 
   test "is an entry in the rail's Work, its other navs its tree, the page's branch open, its count (anfs-nqwgb)" do
     get "/hello/waiting"
 
     rail = last_response.body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
-    assert_equal [["/", "Home"], ["/spaces", "Spaces"], ["/hello", "Hello"]],
+    assert_equal [["/admin", "Admin"], ["/admin/spaces", "Spaces"], ["/hello", "Hello"]],
                  rail.scan(/<a href="([^"]+)" class="rail-link"[^>]* title="([^"]+)"/).first(3)
     assert_equal %w[Work Toolkit Observe],
                  rail.scan(/<p id="rail-section-[a-z]+" class="rail-heading">([^<]+)</).flatten
@@ -101,7 +101,7 @@ class HelloPluginTest < PluginTest
   end
 
   test "puts its search in the top bar: a GET of the words to its page (anfs-hw0r8)" do
-    get "/"
+    get "/admin"
 
     top = last_response.body[%r{<header class="site-nav.*?</header>}m]
     assert_has top, '<form action="/hello" method="get" role="search"'
@@ -112,7 +112,7 @@ class HelloPluginTest < PluginTest
   end
 
   test "puts its attention on Home: a card of its lines, the first three, then how many more" do
-    get "/"
+    get "/admin"
 
     body = last_response.body
     assert_has body, ">Waiting on you<", 'href="/hello/w/alpha"', ">alpha<", ">3 days<"
@@ -181,7 +181,7 @@ class HelloPluginPagesTest < PluginTest
   end
 
   test "adds its script and stylesheet to every page, and serves its public/ at /plugins/<name>/" do
-    get "/"
+    get "/admin"
     assert_match %r{<link rel="stylesheet" href="/plugins/hello/plugin.css\?v=\h{10}" data-turbo-track="reload">},
                  last_response.body
     assert_match %r{<script type="module" src="/plugins/hello/index.js\?v=\h{10}">}, last_response.body
@@ -385,5 +385,46 @@ class PluginWriteTest < PluginTest
     ui.opts.merge!(local_only: false, remote_actions: true)
     custom_request("PATCH", "/hello/w/alpha", {}, REMOTE.merge("HTTP_X_CSRF_TOKEN" => token))
     assert last_response.ok?
+  end
+end
+
+# A plugin's pages inside an organisation (Anfs::Plugin#organization_pages, anfs-ky0g6): /<org>/hello
+class PluginOrganizationPagesTest < PluginTest
+  include HelloPlugin
+
+  def setup
+    plugin_app(hello) { [] }
+    orgs = [{ "organization" => "lgat", "origin" => nil, "resolve" => "auto", "priority" => 1, "layer" => "machine",
+              "ui" => true, "sources" => [] }]
+    ui.opts[:organizations] = Anfs::Organizations.new(rpc: FakeTools.new({ "anfs.organization.list" => orgs }),
+                                                      taken: -> { ui.opts[:plugins].flat_map(&:prefixes) })
+  end
+
+  test "answers its pages under an organisation, with the organisation's rail" do
+    get "/lgat/hello"
+
+    assert last_response.ok?
+    rail = last_response.body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
+    assert_has rail, 'href="/lgat"', 'href="/lgat/hello"', 'href="/lgat/packages"'
+    refute_has rail, 'href="/hello/waiting"'
+  end
+
+  test "keeps its pages at the top as well, and its branch outside the organisation" do
+    get "/hello"
+    assert last_response.ok?
+    get "/lgat/greetings/alpha"
+    assert_equal 404, last_response.status
+  end
+
+  test "leaves an unscoped attention off the organisation's Home" do
+    get "/lgat"
+
+    refute_has last_response.body, "alpha"
+  end
+
+  test "refuses an organisation page that is not its name or a branch" do
+    plugin = Anfs::Plugin.new("odd", label: "Odd", dir: hello, rpc: NO_TOOLS)
+    error = assert_raises(Anfs::Plugin::Error) { plugin.organization_pages "elsewhere" }
+    assert_has error.message, "organization_pages elsewhere: not its name or a branch"
   end
 end

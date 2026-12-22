@@ -36,7 +36,7 @@ flowchart LR
   VM -.-> ALERT
   VL -.-> ALERT
   BUS --> AG
-  BUS --> UI["anfs-ui /events"]
+  BUS --> UI["anfs-ui Events"]
   AG -. reads .-> TEMPO
   AG -. reads .-> VL
 ```
@@ -101,7 +101,7 @@ The first time, it only records the view and logs nothing. One added ahead of th
 not change their `rank`: it is their order among themselves that counts.
 
 `anfs event ls` reads them (`-f` follows). With the bus installed (the `chorus` stack), anfsd
-ships each line to NATS JetStream, where programs subscribe: the dashboard's `/events` page,
+ships each line to NATS JetStream, where programs subscribe: the dashboard's Events pages,
 anfsd's dispatch rules, its notifications. Another layer may also publish to the bus directly as
 its own NATS user. See [anfs/anfsd](../../packages/anfsd/README.md) and
 [anfs/nats](../../packages/nats/README.md).

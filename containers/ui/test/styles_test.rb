@@ -26,7 +26,7 @@ class StylesTest < AppTest
     assert_equal "text/css; charset=utf-8", last_response.headers["content-type"]
     assert_equal ".flex{display:flex}", last_response.body
 
-    get "/"
+    get "/admin"
     styles = '<link rel="stylesheet" href="/styles.css\\?v=\\h{10}" data-turbo-track="reload">'
     assert_match Regexp.new("#{styles}<link rel=\"stylesheet\" href=\"/tailwind.css\\?v=\\d+\" "), last_response.body
     assert_has last_response.body, 'data-turbo-track="reload">'
@@ -53,7 +53,7 @@ class StylesTest < AppTest
     get "/tailwind.css"
     assert_equal 404, last_response.status
 
-    get "/"
+    get "/admin"
     assert_has last_response.body, 'href="/styles.css?v='
     refute_has last_response.body, "/tailwind.css"
   end

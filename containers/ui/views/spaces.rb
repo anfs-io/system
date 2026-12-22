@@ -23,16 +23,18 @@ module Views
   class Spaces < Phlex::HTML
     register_element :turbo_frame
 
-    PATH = "/spaces"
+    PATH = "#{Anfs::ADMIN}/spaces".freeze
     FRAME = "spaces-page"
     KIND = Anfs::SpaceFilters::KIND
 
     # snapshot: the store's (nil until the list is first read); jobs: the latest job per subject,
     # nil for a viewer who may not act; query: the page's query string
-    def initialize(snapshot:, jobs: nil, query: "")
+    # path: the list's (Admin's, or an organisation's: /<org>/spaces, its rows only)
+    def initialize(snapshot:, jobs: nil, query: "", path: PATH)
       @snapshot = snapshot
       @jobs = jobs
       @query = query.to_s
+      @path = path
     end
 
     def view_template
@@ -42,7 +44,7 @@ module Views
           next failure(@snapshot.result) unless @snapshot.result.ok?
 
           filters = Anfs::SpaceFilters.parse(@query, @snapshot.result.rows)
-          sidebar = SpaceSidebar.new(filters:)
+          sidebar = SpaceSidebar.new(filters:, path: @path)
           render ListPage.new(filters:, sidebar:, title: "Spaces", noun: "spaces", name: "spaces") do
             render SpaceTable.new(filters:, sidebar:, params: Rack::Utils.parse_query(@query), jobs: @jobs)
           end
@@ -69,7 +71,7 @@ module Views
   class SpaceSidebar < FilterSidebar
     ID = "space-filters"
 
-    def initialize(filters:) = super(filters:, id: ID, path: Spaces::PATH, frame: Spaces::FRAME)
+    def initialize(filters:, path: Spaces::PATH) = super(filters:, id: ID, path:, frame: Spaces::FRAME)
 
     private
 
@@ -152,7 +154,7 @@ module Views
     # The id, the row's link to the space's page (the whole row), its directory under it; why the
     # last attempt on it failed
     def name(space)
-      href = context[:app]&.space_path(space.space, back:) || "#{Spaces::PATH}/#{space.space}"
+      href = context[:app]&.space_path(space.space, back:) || "#{@path}/#{space.space}"
       a(href:, data: { turbo_frame: "_top" }, title: space.space,
         class: "block min-w-0 truncate font-medium hover:no-underline after:absolute after:inset-0") { space.space }
       dir = space.dir.to_s
@@ -200,7 +202,7 @@ module Views
       pairs = @filters.pairs
       page = @params["page"].to_s
       pairs += [["page", page]] if page.match?(/\A\d+\z/) && page != "1"
-      @back = pairs.empty? ? nil : "#{Spaces::PATH}?#{URI.encode_www_form(pairs)}"
+      @back = pairs.empty? ? nil : "#{@path}?#{URI.encode_www_form(pairs)}"
     end
   end
 end

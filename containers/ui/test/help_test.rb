@@ -60,21 +60,21 @@ class HelpTest < AppTest
     images = [{ "image" => "anfs/debian-13", "status" => "stale", "arch" => "arm64", "backend" => "qemu" }]
     store = store_with(ROWS.merge("images" => images))
     images_app = Class.new(App) { opts.merge!(store:) }.app
-    page = Rack::MockRequest.new(images_app).get("/images", "HTTP_HOST" => "localhost").body
+    page = Rack::MockRequest.new(images_app).get("/admin/images", "HTTP_HOST" => "localhost").body
     help = popover(page, "help-images-status")
     assert_match badge("stale"), help
     assert_has help, "changed since", "Build makes it again"
   end
 
   test "explains Spaces' Note column, each note in code" do
-    help = popover(body("/spaces"), "help-spaces-note")
-    assert_includes body("/spaces"), 'popovertarget="help-spaces-note"'
+    help = popover(body("/admin/spaces"), "help-spaces-note")
+    assert_includes body("/admin/spaces"), 'popovertarget="help-spaces-note"'
     assert_has help, "<strong>Spaces: Note</strong>", "<dt><code>N missing</code></dt>",
                "<dt><code>duplicate id (also &lt;space&gt;)</code></dt>", "wsm id --new"
   end
 
   test "puts the popovers outside the table, so a phone's sort control opens the same one" do
-    page = body("/packages")
+    page = body("/admin/packages")
     assert_operator page.index('<div id="help-packages-status"'), :>, page.index("</table>")
     assert_equal 2, page.scan('popovertarget="help-packages-status"').size
   end
@@ -82,7 +82,7 @@ class HelpTest < AppTest
   # the packages page
 
   test "the packages page groups the packages by source, in the list's order, each an accordion with its counts" do
-    page = body("/packages?all=1")
+    page = body("/admin/packages?all=1")
     groups = page.scan(/<tbody data-controller="accordion" data-accordion-key-value="packages" (?:[^>]*)>/)
     assert_equal(%w[anfs acme], groups.map { it[/name-value="([^"]+)"/, 1] })
     groups.each { assert_includes it, 'data-filter-target="group"' }
@@ -97,7 +97,7 @@ class HelpTest < AppTest
   end
 
   test "the packages page shows the categories as tags, filterable as category:<name>" do
-    page = body("/packages?all=1")
+    page = body("/admin/packages?all=1")
     assert_has page, 'data-tokens="source:anfs status:installed category:pde category:pdt"',
                '<td><span class="tag">pde</span><span class="tag">pdt</span>',
                'data-tokens="source:anfs status:available"',
@@ -105,13 +105,13 @@ class HelpTest < AppTest
   end
 
   test "the packages page gives a package's name its description as a tooltip, its title without JS" do
-    page = body("/packages?all=1")
+    page = body("/admin/packages?all=1")
     assert_includes page, '<span class="tip" title="Ruby with its build deps, and gem, pry, RuboCop and LSP ' \
                           'config" tabindex="0" data-controller="tip">anfs/<wbr>ruby</span>'
     assert_includes page, "<td>anfs/<wbr>node</td>" # none: no tip
   end
 
   test "the packages page keeps the other kinds one table body, ungrouped" do
-    refute_has body("/containers"), 'data-controller="accordion"', "<tbody data-"
+    refute_has body("/admin/containers"), 'data-controller="accordion"', "<tbody data-"
   end
 end

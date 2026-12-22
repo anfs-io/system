@@ -16,7 +16,7 @@ class BackTest < UiTest
 
   test "refuses anything else: another site, a scheme, //, a backslash, another path, a fragment, nothing" do
     ["https://evil.example/commands", "//evil.example/commands", "/\\evil.example", "javascript:alert(1)",
-     "/commandsx", "/system", "/commands#x", "", nil, "/commands?#{"x" * 3000}", "/commands\nLocation: x",
+     "/commandsx", "/admin/system", "/commands#x", "", nil, "/commands?#{"x" * 3000}", "/commands\nLocation: x",
      "jobs"].each do |value|
       assert_equal "/commands", back(value), value.inspect
     end
@@ -35,7 +35,7 @@ class CommandCrumbsTest < AppTest
 
   def app
     job = Anfs::Jobs::Job.new("ab12", "packages", "anfs/node", "install", %w[ppm install -y anfs/node], "ok", 0,
-                              ["done"], Time.utc(2026, 10, 24, 8, 1, 2), ["/packages", "Back to packages"])
+                              ["done"], Time.utc(2026, 10, 24, 8, 1, 2), ["/admin/packages", "Back to packages"])
     jobs = FakeJobs.new(all: [job])
     @app ||= Class.new(App) do
       opts.merge!(store: store_with, jobs:, bus_status: Anfs::BusStatus.new(log: ->(_) {}))
@@ -46,10 +46,10 @@ class CommandCrumbsTest < AppTest
 
   test "is Events › the command (the list of them is gone: anfs-pl69r), Esc going back to its owner's page" do
     get "/commands/ab12"
-    assert_has crumbs, 'href="/events"', ">Events</a>", 'aria-current="page"', "ppm install -y anfs/node"
+    assert_has crumbs, 'href="/admin/events"', ">Events</a>", 'aria-current="page"', "ppm install -y anfs/node"
     refute_has crumbs, "Commands", "Activity"
     assert_equal 3, crumbs.scan("<li").size # two crumbs, a separator
-    assert_has last_response.body, 'data-keys-back="/packages"', "Back to packages"
+    assert_has last_response.body, 'data-keys-back="/admin/packages"', "Back to packages"
   end
 
   test "keeps one line on a phone: the crumbs before the last truncate, the last keeps most of it" do

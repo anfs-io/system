@@ -64,9 +64,9 @@ class StalePagesTest < AppTest
   def setup = header("Host", "localhost")
 
   test "puts what Anfs::Stale says on every page" do
-    get "/"
+    get "/admin"
     assert_has last_response.body, 'class="stale', "anfs-ui 0.13.0 is on disk, 0.12.0 is running"
-    get "/events"
+    get "/admin/events"
     assert_has last_response.body, "anfs-ui 0.13.0 is on disk"
   end
 end

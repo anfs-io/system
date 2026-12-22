@@ -44,11 +44,17 @@ module Views
     class Menu
       attr_reader :home, :sections, :foot
 
-      def initialize(nav:, show:, hub: [])
+      # org: the organisation the page is in (its own menu: anfs-ky0g6), nil for Admin's
+      def initialize(nav:, show:, hub: [], org: nil)
         @show = show.to_s
         @path = nav.path
-        @home = Entry.new(label: "Home", href: "/", key: "overview", icon: :home)
-        @sections = build(nav.entries)
+        if org
+          @home = Entry.new(label: "Home", href: org.path, key: "org", icon: :home)
+          @sections = organization(nav, org)
+        else
+          @home = Entry.new(label: "Admin", href: Anfs::ADMIN, key: "overview", icon: :home)
+          @sections = build(nav.entries)
+        end
         @foot = [Entry.new(label: HelpPages::TITLE, href: Anfs::Help.path, key: "help", icon: :help,
                            children: hub.map { Entry.new(label: it.title, href: Anfs::Help.path(it.key)) })]
       end
@@ -61,6 +67,20 @@ module Views
       def branch = (@branch ||= current ? entries.flat_map { trail(it, current) || [] } : [])
 
       private
+
+      # An organisation's: its spaces, the plugins' pages under it (Items), its events; then its
+      # catalog, a kind each
+      def organization(nav, org)
+        work = [Entry.new(label: "Spaces", href: org.path("spaces"), key: "org-spaces", icon: :spaces),
+                *nav.organization_entries(org),
+                Entry.new(label: "Events", href: org.path("events"), key: "org-events", icon: :events)]
+        catalog = Anfs::CatalogFilters::KINDS.map do |key|
+          Entry.new(label: Anfs::CatalogFilters.label(key), href: org.path(key), key: "org-#{key}",
+                    icon: ICONS.key?(key.to_sym) ? key.to_sym : :dot)
+        end
+        [Section.new(key: :work, label: org.name, entries: work),
+         Section.new(key: :catalog, label: "Catalog", entries: catalog)]
+      end
 
       def build(plugin_entries)
         own = plugin_entries.group_by(&:first).transform_values { it.map(&:last) }
@@ -76,14 +96,14 @@ module Views
       def kinds(keys = nil)
         list = keys ? Anfs::KINDS.values_at(*keys).compact : Anfs::KINDS.values.reject { WORK.include?(it.key) }
         list.sort_by { KINDS.index(it.key) || KINDS.size }.map do |kind|
-          Entry.new(label: kind.label, href: "/#{kind.key}", key: kind.key, icon: kind.key.to_sym)
+          Entry.new(label: kind.label, href: kind.path, key: kind.key, icon: kind.key.to_sym)
         end
       end
 
       def observed
-        [Entry.new(label: "Events", href: "/events", key: "events", icon: :events),
-         Entry.new(label: "System", href: "/system", key: "system", icon: :system,
-                   children: [Entry.new(label: "Open on your phone", href: "/system#phone")])]
+        [Entry.new(label: "Events", href: Events::PATH, key: "events", icon: :events),
+         Entry.new(label: "System", href: System::PATH, key: "system", icon: :system,
+                   children: [Entry.new(label: "Open on your phone", href: "#{System::PATH}#phone")])]
       end
 
       def find_current
@@ -95,7 +115,7 @@ module Views
       def at?(href)
         return false if href.empty?
 
-        href == "/" ? @path == "/" : @path == href || @path.start_with?("#{href}/")
+        @path == href || @path.start_with?("#{href}/")
       end
 
       # A command's page is Events' (Layout.place_of)
@@ -241,6 +261,9 @@ module Views
                "2v13a2 2 0 0 0 2 2z"],
       help: ["M12 7v14", "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 " \
                          "1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"],
+      blueprints: ["M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "M3 9h18", "M9 21V9"],
+      targets: ["M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0", "M6 12a6 6 0 1 0 12 0 6 6 0 1 0-12 0",
+                "M10 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0"],
       hosts: ["M2 4h20v6H2z", "M2 14h20v6H2z", "M6 7h.01", "M6 17h.01"],
       dot: ["M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0"]
     }.freeze

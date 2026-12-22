@@ -115,7 +115,7 @@ end
 
 class SpacesListTest < SpacesTest
   test "is the shared list page: the title, the count, the facets with their counts, a sort per column" do
-    get "/spaces"
+    get "/admin/spaces"
 
     assert last_response.ok?
     assert_has body, '<turbo-frame id="spaces-page" target="_top">', "<h1>Spaces</h1>", "4 spaces",
@@ -128,36 +128,36 @@ class SpacesListTest < SpacesTest
     assert_match(/name="coordinator" value="listening" .*?>1</m, sidebar)
     assert_match(/name="coordinator" value="none" .*?>3</m, sidebar)
     assert_has body, 'data-sort-key="space"', 'data-sort-key="coordinator"', 'data-sort-key="status"',
-               'href="/spaces?sort=space&dir=asc"', "claude:5a52b1c0 (listening)"
+               'href="/admin/spaces?sort=space&dir=asc"', "claude:5a52b1c0 (listening)"
   end
 
   test "puts what needs attention first, by id within a status; a header sorts the whole list" do
-    get "/spaces"
+    get "/admin/spaces"
     assert_equal %w[lgat/next lgat/spikes cnfs/apps rjayroach/evals], listed
 
-    get "/spaces", sort: "space", dir: "desc"
+    get "/admin/spaces", sort: "space", dir: "desc"
     assert_equal %w[rjayroach/evals lgat/spikes lgat/next cnfs/apps], listed
   end
 
   test "filters by a facet (the count says so, Clear clears it) and by Home's q tokens" do
-    get "/spaces", source: "lgat"
+    get "/admin/spaces", source: "lgat"
     assert_has body, "2 of 4 spaces"
-    assert_match %r{<a href="/spaces" [^>]*class="spaces-clear}, body
+    assert_match %r{<a href="/admin/spaces" [^>]*class="spaces-clear}, body
     assert_equal %w[lgat/next lgat/spikes], listed
 
-    get "/spaces", note: "no id"
+    get "/admin/spaces", note: "no id"
     assert_equal %w[rjayroach/evals], listed
 
-    get "/spaces", q: "status:not-installed source:cnfs"
+    get "/admin/spaces", q: "status:not-installed source:cnfs"
     assert_equal %w[cnfs/apps], listed
 
-    get "/spaces", q: "source:lgat"
+    get "/admin/spaces", q: "source:lgat"
     assert_has body, "~/spaces/lgat/spikes"
     refute_has body, Dir.home
   end
 
   test "explains Status and Note, each from the kind" do
-    get "/spaces"
+    get "/admin/spaces"
 
     assert_has body, 'popovertarget="help-spaces-note"', 'popovertarget="help-spaces-status"'
     note = body[%r{<div id="help-spaces-note".*?</div>}m]
@@ -165,15 +165,16 @@ class SpacesListTest < SpacesTest
   end
 
   test "opens a space's page from its row, keeping the list's view for the way back" do
-    get "/spaces", source: "lgat"
-    assert_has body, 'href="/spaces/lgat/spikes?back=%2Fspaces%3Fsource%3Dlgat"'
+    get "/admin/spaces", source: "lgat"
+    assert_has body, 'href="/admin/spaces/lgat/spikes?back=%2Fadmin%2Fspaces%3Fsource%3Dlgat"'
   end
 
   test "keeps the kind's row actions (install, remove) and answers them with a refresh" do
-    get "/spaces", {}, { "REMOTE_ADDR" => "127.0.0.1" }
-    assert_has body, '<form method="delete" action="/spaces/lgat/spikes"', 'action="/spaces/cnfs/apps/install"'
+    get "/admin/spaces", {}, { "REMOTE_ADDR" => "127.0.0.1" }
+    assert_has body, '<form method="delete" action="/admin/spaces/lgat/spikes"',
+               'action="/admin/spaces/cnfs/apps/install"'
 
-    post_here "/spaces/cnfs/apps/install"
+    post_here "/admin/spaces/cnfs/apps/install"
     assert_equal [[Anfs::KINDS.fetch("spaces"), "install", "cnfs/apps"]], jobs.started
     assert_equal PageUpdates::REFRESH, body
   end
@@ -187,7 +188,7 @@ end
 
 class SpacePageTest < SpacesTest
   test "shows its properties, its space.yml rendered and as written, its skills and repositories" do
-    get "/spaces/lgat/spikes"
+    get "/admin/spaces/lgat/spikes"
 
     assert last_response.ok?
     assert_equal [["wsm.show", { "space" => "lgat/spikes" }]], reads
@@ -199,7 +200,7 @@ class SpacePageTest < SpacesTest
     refute_has config, "# the spikes"
     assert_has page, "space.yml as written", "# the spikes"
     skills = page[%r{<section class="space-skills.*?</section>}m]
-    assert_has skills, 'class="space-skills-scroll', 'href="/spaces/lgat/spikes/skills/teach"',
+    assert_has skills, 'class="space-skills-scroll', 'href="/admin/spaces/lgat/spikes/skills/teach"',
                "mattpocock/skills", "every skill of the repository"
     assert_equal 1, skills.scan("<a ").size
     repos = page[%r{<section class="space-repos.*?</section>}m]
@@ -208,15 +209,15 @@ class SpacePageTest < SpacesTest
   end
 
   test "has a breadcrumb back to the list as it was, and its action" do
-    get "/spaces/lgat/spikes", { back: "/spaces?source=lgat" }, { "REMOTE_ADDR" => "127.0.0.1" }
+    get "/admin/spaces/lgat/spikes", { back: "/admin/spaces?source=lgat" }, { "REMOTE_ADDR" => "127.0.0.1" }
 
-    assert_match %r{href="/spaces\?source=lgat"[^>]*>Spaces</a>}, body
-    assert_has body, 'href="/spaces/lgat/spikes/skills/teach?back=%2Fspaces%3Fsource%3Dlgat"',
-               '<form method="delete" action="/spaces/lgat/spikes"'
+    assert_match %r{href="/admin/spaces\?source=lgat"[^>]*>Spaces</a>}, body
+    assert_has body, 'href="/admin/spaces/lgat/spikes/skills/teach?back=%2Fadmin%2Fspaces%3Fsource%3Dlgat"',
+               '<form method="delete" action="/admin/spaces/lgat/spikes"'
   end
 
   test "says its status in plain words: what changed since install, the command, and Reinstall, confirmed" do
-    get "/spaces/lgat/next", {}, { "REMOTE_ADDR" => "127.0.0.1" }
+    get "/admin/spaces/lgat/next", {}, { "REMOTE_ADDR" => "127.0.0.1" }
 
     status = page[%r{<section class="space-status.*?</section>}m]
     assert_has status, "2 link(s) or copies missing", "Coordinator settings changed since install",
@@ -224,12 +225,12 @@ class SpacePageTest < SpacesTest
                "[overflow-wrap:anywhere]\">wsm install lgat/next</code>"
     refute_has status, ">anfs:<"
     # one Reinstall, on the first row it puts right, asking first
-    assert_equal 1, status.scan('action="/spaces/lgat/next/install"').size
+    assert_equal 1, status.scan('action="/admin/spaces/lgat/next/install"').size
     assert_has status, 'data-turbo-confirm="Reinstall lgat/next?"', ">Reinstall<"
     # the coordinator's state is the status's to say: no Policy row
     refute_has page[%r{<dl class="space-facts.*?</dl>}m], "Policy", "outdated"
 
-    post_here "/spaces/lgat/next/install"
+    post_here "/admin/spaces/lgat/next/install"
     assert_equal [[Anfs::KINDS.fetch("spaces"), "install", "lgat/next"]], jobs.started
     assert_equal Anfs::Request.of("wsm.install", spec: "lgat/next"),
                  Anfs::KINDS.fetch("spaces").action_call("install", "lgat/next")
@@ -244,37 +245,37 @@ class SpacePageTest < SpacesTest
     assert kind.offers?(row, "install", "lgat/next")
     assert kind.offers?(row, "remove", "lgat/next")
 
-    get "/spaces/lgat/next", {}, { "REMOTE_ADDR" => "10.0.0.5" }
+    get "/admin/spaces/lgat/next", {}, { "REMOTE_ADDR" => "10.0.0.5" }
     assert_has page, "Coordinator settings changed since install"
     refute_has page, ">Reinstall<"
   end
 
   test "shows each repository by its name (its path where it differs), its status and action; no roles or policy" do
-    get "/spaces/lgat/next", {}, { "REMOTE_ADDR" => "127.0.0.1" }
+    get "/admin/spaces/lgat/next", {}, { "REMOTE_ADDR" => "127.0.0.1" }
 
     refute_has page, "space-policy", "space-roles", "space-role", "governed by"
     repos = page[%r{<section class="space-repos.*?</section>}m]
     app = repos[%r{<li [^>]*data-repository="lgat/next/app".*?</li>}m]
-    assert_has app, ">app<", ">missing<", 'action="/repos/lgat/next/app/install"', 'name="refresh" value="1"',
+    assert_has app, ">app<", ">missing<", 'action="/admin/repos/lgat/next/app/install"', 'name="refresh" value="1"',
                'href="https://github.com/lgat-io/app"'
     spec = repos[%r{<li [^>]*data-repository="lgat/next/refs/spec".*?</li>}m]
     assert_has spec, ">spec<", ">refs/spec<", 'href="https://example.com/spec"'
     refute_has spec, "<form"
 
-    post_here "/repos/lgat/next/app/install", "refresh" => "1"
+    post_here "/admin/repos/lgat/next/app/install", "refresh" => "1"
     assert_equal [[Anfs::KINDS.fetch("repos"), "install", "lgat/next/app"]], jobs.started
     assert_equal PageUpdates::REFRESH, body
   end
 
   test "offers Push on an unpushed repository, as Repositories does: confirmed, answered with a refresh" do
     store.put("repos", rows_result("repos", [{ "repository" => "lgat/spikes/anchor", "status" => "unpushed" }]))
-    get "/spaces/lgat/spikes", {}, { "REMOTE_ADDR" => "127.0.0.1" }
+    get "/admin/spaces/lgat/spikes", {}, { "REMOTE_ADDR" => "127.0.0.1" }
 
     anchor = page[%r{<li [^>]*data-repository="lgat/spikes/anchor".*?</li>}m]
-    assert_has anchor, 'action="/repos/lgat/spikes/anchor/push"', 'name="refresh" value="1"', ">Push<",
+    assert_has anchor, 'action="/admin/repos/lgat/spikes/anchor/push"', 'name="refresh" value="1"', ">Push<",
                'data-turbo-confirm="Push lgat/spikes/anchor?"'
 
-    post_here "/repos/lgat/spikes/anchor/push", "refresh" => "1"
+    post_here "/admin/repos/lgat/spikes/anchor/push", "refresh" => "1"
     assert_equal [[Anfs::KINDS.fetch("repos"), "push", "lgat/spikes/anchor"]], jobs.started
     assert_equal PageUpdates::REFRESH, body
   end
@@ -294,36 +295,36 @@ class SpacePageTest < SpacesTest
     plugin.space_section("Broken") { |_space| raise "no store" }
     plugins.instance_variable_get(:@plugins)["notes"] = plugin
 
-    get "/spaces/lgat/next"
+    get "/admin/spaces/lgat/next"
     assert_has page, 'data-plugin-section="notes"', "<h2", "Notes of lgat/next", "Could not be shown: no store"
-    get "/spaces/lgat/spikes"
+    get "/admin/spaces/lgat/spikes"
     refute_has page, "Notes of"
   end
 
   test "is a 404 for a space wsm does not define" do
-    get "/spaces/lgat/nope"
+    get "/admin/spaces/lgat/nope"
     assert_equal 404, last_response.status
   end
 end
 
 class SpaceSkillTest < SpacesTest
   test "is the skill page under the space: Spaces › space › skill, wsm skill show's SKILL.md and links" do
-    get "/spaces/lgat/spikes/skills/teach", back: "/spaces?source=lgat"
+    get "/admin/spaces/lgat/spikes/skills/teach", back: "/admin/spaces?source=lgat"
 
     assert last_response.ok?
     assert_equal [["wsm.skill.show", { "skill" => "lgat/spikes/teach" }]], reads
     assert_has body, "<title>teach · anfs</title>", ">teach</h1>", "Teach the user.", "<strong>it</strong>",
                "mattpocock/skills", "/home/u/spaces/lgat/spikes/.claude/skills/teach"
     crumbs = body[%r{<nav aria-label="breadcrumb".*?</nav>}m]
-    assert_match %r{href="/spaces\?source=lgat"[^>]*>Spaces</a>}, crumbs
-    assert_has crumbs, 'href="/spaces/lgat/spikes?back=%2Fspaces%3Fsource%3Dlgat"', "teach"
+    assert_match %r{href="/admin/spaces\?source=lgat"[^>]*>Spaces</a>}, crumbs
+    assert_has crumbs, 'href="/admin/spaces/lgat/spikes?back=%2Fadmin%2Fspaces%3Fsource%3Dlgat"', "teach"
     facts = body[%r{<dl class="skill-facts.*?</dl>}m]
     assert_has facts, "Space", "lgat/spikes", "Repository", "Installed by", "npx"
     refute_has facts, ">Source<"
   end
 
   test "is a 404 for a skill the space does not declare, and for a space path's own skills segment" do
-    get "/spaces/lgat/spikes/skills/nope"
+    get "/admin/spaces/lgat/spikes/skills/nope"
     assert_equal 404, last_response.status
   end
 end

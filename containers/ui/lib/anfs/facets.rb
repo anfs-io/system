@@ -21,7 +21,7 @@ module Anfs
   #   filters = SkillFilters.parse(request.query_string, rows)
   #   filters.apply                       # the rows every facet and q match
   #   filters.choices(SkillFilters["status"]) # [[value, count]]: what each would show, the others held
-  #   filters.only("/skills", "status", "ok") # links, the rest of the view kept
+  #   filters.only("/admin/skills", "status", "ok") # links, the rest of the view kept
   #
   # A facet's values are any of (repeated, or a comma list: status=ok,partial); not=<key> negates
   # it (none of them), as does a leading ^ (status=^ok); facets AND. q is words, each in the row's

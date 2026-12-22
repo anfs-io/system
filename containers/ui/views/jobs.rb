@@ -10,8 +10,8 @@ module Views
     end
 
     def view_template
-      section(id: "job-#{@job.id}", class: "panel", data: { keys_back: @job.back&.first || "/events" }) do
-        render Crumbs.new(trail: [["Events", "/events"], [@job.title, nil]])
+      section(id: "job-#{@job.id}", class: "panel", data: { keys_back: @job.back&.first || Events::PATH }) do
+        render Crumbs.new(trail: [["Events", Events::PATH], [@job.title, nil]])
         header(class: "page-head") do
           h1 { code { @job.title } }
           render Badge.new(@job.status == "failed" && @job.exit_code ? "failed (exit #{@job.exit_code})" : @job.status)

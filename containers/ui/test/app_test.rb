@@ -31,28 +31,28 @@ end
 
 class AppHomeAndPlacesTest < AppPagesTest
   test "shows what needs you on Home: broken and behind, each a link to the filtered list, then the counts" do
-    get "/"
+    get "/admin"
 
     assert last_response.ok?
     body = last_response.body
-    assert_has body, 'id="overview"', "<h1", "Behind", "packages outdated", "/packages?q=status:outdated"
-    assert_has body, 'aria-label="Counts"', 'href="/containers"', 'href="/system"'
+    assert_has body, 'id="overview"', "<h1", "Behind", "packages outdated", "/admin/packages?q=status:outdated"
+    assert_has body, 'aria-label="Counts"', 'href="/admin/containers"', 'href="/admin/system"'
     refute_has body, "1 not created" # the absent are not news
   end
 
   test "says nothing needs you on a quiet day" do
     Anfs::KINDS.each_key { store.put(it, rows_result(it, [])) }
 
-    get "/"
+    get "/admin"
 
     assert_has last_response.body, "Nothing needs you."
   end
 
   test "shows a tile per kind and a row per source on System" do
-    get "/system"
+    get "/admin/system"
 
     assert last_response.ok?
-    assert_has last_response.body, 'id="system"', "1 running", "1 not created", "/containers?q=source:anfs"
+    assert_has last_response.body, 'id="system"', "1 running", "1 not created", "/admin/containers?q=source:anfs"
     assert_has last_response.body, "local", "not a source"
   end
 
@@ -60,7 +60,7 @@ class AppHomeAndPlacesTest < AppPagesTest
     rows = [{ "source" => "anfs/anfs", "organization" => "anfs", "status" => "clean" },
             { "source" => "anfs/kernel", "organization" => "anfs", "status" => "dirty" }]
     store.put("sources", rows_result("sources", rows))
-    get "/system"
+    get "/admin/system"
 
     row = last_response.body[%r{<th scope="row" data-sort-value="anfs">.*?</th>}m]
     assert_has row, 'title="anfs/anfs">clean<', 'title="anfs/kernel">dirty<'
@@ -68,34 +68,35 @@ class AppHomeAndPlacesTest < AppPagesTest
   end
 
   test "has five places: a top bar on a desktop, a tab bar on a phone, System a menu of every kind" do
-    get "/containers"
+    get "/admin/containers"
 
     body = last_response.body
     top = body[%r{<header class="site-nav.*?</header>}m]
     tabs = body[%r{<nav aria-label="Places" class="tab-bar.*?</nav>}m]
-    assert_has top, ">Home<", ">System", ">Events<", 'href="/packages"', 'href="/system"'
+    assert_has top, ">Admin<", ">System", ">Events<", 'href="/admin/packages"', 'href="/admin/system"'
     refute_has top, "Activity", "Commands"
-    assert_equal %w[/ /system /events], tabs.scan(/<a href="([^"]+)"/).flatten
-    assert_match %r{<a href="/system" class="[^"]*" aria-current="page">}, tabs
+    assert_equal %w[/admin /admin/system /admin/events], tabs.scan(/<a href="([^"]+)"/).flatten
+    assert_match %r{<a href="/admin/system" class="[^"]*" aria-current="page">}, tabs
     assert_has body, '<a href="#main" class="skip-link">', '<main id="main"'
   end
 
   test "has the rail: Home, then Work (Spaces), Toolkit (every other kind) and Observe, each top-level entry an " \
        "icon with its tooltip to its right, a menu on hover or focus; never on a phone " \
        "(anfs-wcnh2, anfs-pl69r, anfs-nqwgb, anfs-qen3r)" do
-    get "/events"
+    get "/admin/events"
 
     body = last_response.body
     assert_has rail, 'class="rail" data-controller="rail"', "mouseenter->rail#enter", "focusin->rail#focus",
                "keydown->rail#key", 'data-controller="tip" data-tip-side-value="right"'
-    assert_equal [["/", "Home"], ["/spaces", "Spaces"], ["/packages", "Packages"], ["/containers", "Containers"],
-                  ["/images", "Images"], ["/machines", "Machines"], ["/sources", "Sources"], ["/stacks", "Stacks"],
-                  ["/repos", "Repositories"], ["/skills", "Skills"], ["/events", "Events"], ["/system", "System"],
+    assert_equal [["/admin", "Admin"], ["/admin/spaces", "Spaces"], ["/admin/packages", "Packages"],
+                  ["/admin/containers", "Containers"], ["/admin/images", "Images"], ["/admin/machines", "Machines"],
+                  ["/admin/sources", "Sources"], ["/admin/stacks", "Stacks"], ["/admin/repos", "Repositories"],
+                  ["/admin/skills", "Skills"], ["/admin/events", "Events"], ["/admin/system", "System"],
                   ["/help", "Help"]],
                  rail.scan(/<a href="([^"]+)" class="rail-link"[^>]* title="([^"]+)"/)
     headings = rail.scan(/<p id="rail-section-[a-z]+" class="rail-heading">([^<]+)</).flatten
     assert_equal %w[Work Toolkit Observe], headings
-    assert_match %r{<a href="/events" class="rail-link" aria-current="page"}, rail
+    assert_match %r{<a href="/admin/events" class="rail-link" aria-current="page"}, rail
     foot = rail[%r{<div class="rail-foot" data-rail-foot="">.*?</div>}m]
     assert_has foot, '<a href="/help" class="rail-link"', 'title="Help"' # the profile, later
     assert_has body, '<body data-controller="keys link-status" class="md:pl-14">'
@@ -109,24 +110,24 @@ class AppHomeAndPlacesTest < AppPagesTest
   end
 
   test "keeps the top bar's places only between a phone's width and the rail's (anfs-nqwgb)" do
-    get "/events"
+    get "/admin/events"
 
     top = last_response.body[%r{<header class="site-nav.*?</header>}m]
-    assert_has top, '<nav aria-label="Places" class="hidden items-center gap-1 sm:flex md:hidden">', ">Events<"
+    assert_has top, '<nav aria-label="Places" class="ml-3 hidden items-center gap-1 sm:flex md:hidden">', ">Events<"
   end
 
   test "marks a kind's page on the rail, and opens System's tree on System" do
-    get "/packages"
-    assert_match %r{<a href="/packages" class="rail-link" aria-current="page"}, rail
+    get "/admin/packages"
+    assert_match %r{<a href="/admin/packages" class="rail-link" aria-current="page"}, rail
     assert_has rail, 'aria-expanded="false"'
 
-    get "/system"
-    assert_match %r{<li class="rail-item" data-open="" data-tree="">.{0,400}href="/system"}m, rail
-    assert_has rail, 'aria-expanded="true"', 'href="/system#phone"'
+    get "/admin/system"
+    assert_match %r{<li class="rail-item" data-open="" data-tree="">.{0,400}href="/admin/system"}m, rail
+    assert_has rail, 'aria-expanded="true"', 'href="/admin/system#phone"'
   end
 
   test "is a web app on a phone's home screen: manifest, icons, theme colour" do
-    get "/"
+    get "/admin"
 
     assert_has last_response.body, '<link rel="manifest" href="/manifest.webmanifest">',
                '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
@@ -153,13 +154,13 @@ class AppGuardsAndAssetsTest < AppPagesTest
 
   test "refuses a request addressed to another host" do
     header "Host", "evil.example"
-    get "/"
+    get "/admin"
 
     assert_equal 403, last_response.status
   end
 
   test "allows scripts and styles from itself only" do
-    get "/"
+    get "/admin"
 
     csp = last_response.headers["content-security-policy"]
     nonce = last_response.body[/name="csp-nonce" content="([^"]+)"/, 1]
@@ -171,7 +172,7 @@ class AppGuardsAndAssetsTest < AppPagesTest
   end
 
   test "links its modules by their content, through an import map, and has them revalidated (anfs-oyg9s)" do
-    get "/"
+    get "/admin"
     body = last_response.body
     map = JSON.parse(body[%r{<script type="importmap"[^>]*>(.*?)</script>}m, 1])["imports"]
     %w[/app.js /prefs.js /local_time.js /controllers/filter_sidebar_controller.js /vendor/stimulus.js
@@ -207,21 +208,21 @@ end
 
 class AppKindPagesTest < AppPagesTest
   test "lists a kind with filter tokens on each row" do
-    get "/containers", all: "1"
+    get "/admin/containers", all: "1"
 
     assert_has last_response.body, 'id="panel-containers"', "postgres", "pcm list --json"
     assert_has last_response.body, 'data-tokens="source:anfs status:not-created"'
   end
 
   test "puts the rows that need attention first, and leaves the absent ones out until Show all (?all=1)" do
-    get "/containers"
+    get "/admin/containers"
 
     body = last_response.body
     assert_has body, "anfs/postgres", 'data-total="2" data-shown="1" data-absent="1" data-matched="2"'
     refute_has body, "anfs/redis"
     assert_has body, 'data-filter-target="all"', 'aria-label="About this list"', 'id="about-containers"'
 
-    get "/containers", all: "1"
+    get "/admin/containers", all: "1"
     body = last_response.body
     assert_operator body.index("anfs/postgres"), :<, body.index("anfs/redis") # running before not created
     assert_match(/<tr data-filter-target="row" data-tokens="[^"]*status:not-created" data-absent="true">/, body)
@@ -230,24 +231,24 @@ class AppKindPagesTest < AppPagesTest
   end
 
   test "filters on the server with the words the filter typed (?q=), each in a row's text or tokens" do
-    get "/packages", q: "status:outdated"
+    get "/admin/packages", q: "status:outdated"
     assert_has last_response.body, "acme/ppm", 'data-shown="1"', 'data-query="status:outdated"'
     refute_has last_response.body, "anfs/ruby"
 
-    get "/packages", q: "RUBY category:pde"
+    get "/admin/packages", q: "RUBY category:pde"
     assert_has last_response.body, "anfs/ruby"
     refute_has last_response.body, "acme/ppm"
   end
 
   test "shortens the home directory and keeps the filter from the address" do
-    get "/spaces", q: "source:user"
+    get "/admin/spaces", q: "source:user"
 
     assert_has last_response.body, "~/spaces/user/dev/gems", 'value="source:user"'
     refute_has last_response.body, Dir.home
   end
 
   test "shows each space's coordinator, its holder and status" do
-    get "/spaces"
+    get "/admin/spaces"
 
     assert_has last_response.body, 'data-sort-key="coordinator"', "claude:5a52b1c0 (listening)"
   end
@@ -255,13 +256,13 @@ class AppKindPagesTest < AppPagesTest
   test "shows a tool's error in place of its table" do
     store.put("machines", Anfs::Result.new(rows: nil, error: "pmm: <broken>", exit_code: 127))
 
-    get "/machines"
+    get "/admin/machines"
 
     assert_has last_response.body, "pmm list --json failed (exit 127)", "pmm: &lt;broken&gt;"
   end
 
   test "says Loading for a kind not read yet" do
-    get "/skills"
+    get "/admin/skills"
 
     assert_has last_response.body, "Loading"
   end
@@ -354,7 +355,7 @@ class AppResourceHubTest < AppPagesTest
   end
 
   test "is in System on a phone, and in the System menu between a phone and the rail" do
-    get "/system"
+    get "/admin/system"
 
     body = last_response.body
     assert_has body, 'id="help-link"', '<a href="/help">core&#39;s documentation</a>'
@@ -379,7 +380,7 @@ class AppEventsPageTest < AppPagesTest
                  "source" => "/cnfs/spaces/m2vq7cfr4k/partitia", "time" => "2026-10-23T19:24:00Z",
                  "actor" => "user:u7f3a" })
 
-    get "/events?col=space&col=actor"
+    get "/admin/events?col=space&col=actor"
 
     body = last_response.body
     assert_has body, 'id="events"', "report.created", "r-20261023-1", "anfs", "claude:2e9431a0 as maintainer",
@@ -396,19 +397,19 @@ class AppEventsPageTest < AppPagesTest
                    "source" => "/anfs/machine", "time" => "2026-10-23T19:22:07Z" })
     end
 
-    get "/events", page: "2"
+    get "/admin/events", page: "2"
     subjects = last_response.body.scan(/ppm installed (s\d{3})/).flatten
     assert_equal (20..69).to_a.reverse.map { format("s%03d", it) }, subjects
     assert_has last_response.body, "51–100 of 120 events", 'src="/updates?show=events&page=2"'
 
-    get "/events", page: "4"
-    assert_has last_response.body, "There is no page 4", 'href="/events?page=3"'
+    get "/admin/events", page: "4"
+    assert_has last_response.body, "There is no page 4", 'href="/admin/events?page=3"'
   end
 
   test "says the bus is unreachable, why, and that lists are only reconciled" do
     bus.unreachable("cannot connect to nats://host.containers.internal:47222: Connection refused; next try in 5s", 5)
 
-    get "/events"
+    get "/admin/events"
 
     assert_has last_response.body, "Bus unreachable", "Connection refused; next try in 5s", "every 5 minutes",
                "No events yet"
@@ -418,7 +419,7 @@ class AppEventsPageTest < AppPagesTest
     bus.broken("no reader password at /run/secrets/anfs-bus-reader: anfs/nats is broken or half-installed: " \
                "reinstall it (ppm install -r anfs/nats), then pcm down ui && pcm up ui", 60)
 
-    get "/events"
+    get "/admin/events"
 
     assert_has last_response.body, "Bus broken", "ppm install -r anfs/nats", "every 5 minutes"
     refute_has last_response.body, "Bus off", "anfs install chorus"
@@ -428,23 +429,23 @@ class AppEventsPageTest < AppPagesTest
        "a tap; no line on the page (anfs-kygen)" do
     bus.connected("nats://host.containers.internal:47222")
 
-    get "/events"
+    get "/admin/events"
 
     body = last_response.body
     dot = body[/<button[^>]*class="bus-dot[^>]*>/]
     assert_has dot, 'popovertarget="bus-pop"', 'data-action="help#place"', 'title="Bus connected since Today at ',
                "(nats://host.containers.internal:47222): lists change as events come."
     pop = body[%r{<div id="bus-pop" popover.*?</div>}m]
-    assert_has pop, "Bus connected", "since <time", 'href="/events"'
+    assert_has pop, "Bus connected", "since <time", 'href="/admin/events"'
     refute_has body[%r{<main.*</main>}m], 'class="bus '
   end
 
   test "shows the bus's state on the overview" do
     bus.connected("nats://host.containers.internal:47222")
 
-    get "/"
+    get "/admin"
 
-    assert_has last_response.body, "Bus connected", 'href="/events"'
+    assert_has last_response.body, "Bus connected", 'href="/admin/events"'
   end
 end
 
@@ -462,7 +463,7 @@ class AppWithNoToolsTest < AppPagesTest
   end
 
   test "serves every page, saying the tools are not reachable" do
-    ["/system", *Anfs::KINDS.keys.map { "/#{it}" }].each do |path|
+    ["/admin/system", *Anfs::KINDS.values.map(&:path)].each do |path|
       get path
 
       assert last_response.ok?, "#{path}: #{last_response.status}"
@@ -485,37 +486,37 @@ class AppLongListsTest < AppPagesTest
   def names = last_response.body.scan(%r{(?:anfs|acme)/<wbr>(p\d{3})}).flatten
 
   test "shows 50 rows, groups within the page saying their whole size, and the pages under them" do
-    get "/packages"
+    get "/admin/packages"
 
     assert_equal (1..50).map { format("p%03d", it) }, names
     assert_has last_response.body, "<strong>anfs</strong>", '<span class="muted">70 packages</span>'
     refute_has last_response.body, "<strong>acme</strong>"
     assert_has last_response.body, "1–50 of 120 packages"
-    assert_match %r{href="/packages\?page=2"[^>]*rel="next"}, last_response.body
+    assert_match %r{href="/admin/packages\?page=2"[^>]*rel="next"}, last_response.body
   end
 
   test "shows page 2's rows, a group carried over, and keeps the filter and per in its links" do
-    get "/packages", page: "2"
+    get "/admin/packages", page: "2"
     assert_equal (51..100).map { format("p%03d", it) }, names
     assert_has last_response.body, "<strong>anfs</strong>", "<strong>acme</strong>",
                '<span class="muted">50 packages</span>'
 
-    get "/packages", q: "category:even", per: "20", page: "2"
+    get "/admin/packages", q: "category:even", per: "20", page: "2"
     assert_equal (42..80).step(2).map { format("p%03d", it) }, names
     body = last_response.body
     assert_has body, "21–40 of 60 packages"
-    assert_match %r{href="/packages\?q=category%3Aeven&per=20"[^>]*rel="prev"}, body
-    assert_match %r{href="/packages\?q=category%3Aeven&page=3&per=20"[^>]*rel="next"}, body
+    assert_match %r{href="/admin/packages\?q=category%3Aeven&per=20"[^>]*rel="prev"}, body
+    assert_match %r{href="/admin/packages\?q=category%3Aeven&page=3&per=20"[^>]*rel="next"}, body
     assert_has body, 'name="back" value="q=category%3Aeven&page=2&per=20"',
                'src="/updates?show=packages&q=category%3Aeven&page=2&per=20"'
   end
 
   test "says a page past the last is not there, and links the last" do
-    get "/packages", page: "9"
+    get "/admin/packages", page: "9"
 
     assert last_response.ok?
     assert_empty names
-    assert_has last_response.body, "There is no page 9", 'href="/packages?page=3"'
+    assert_has last_response.body, "There is no page 9", 'href="/admin/packages?page=3"'
   end
 
   test "renders the page updates' panel for the page it was opened with" do
@@ -527,9 +528,10 @@ class AppLongListsTest < AppPagesTest
   end
 
   test "answers an action with the page it was posted from" do
-    get "/packages"
+    get "/admin/packages"
     token = last_response.body[/<meta name="csrf-token" content="([^"]+)"/, 1]
-    delete "/packages/acme/p120", { back: "page=3" }, "HTTP_ORIGIN" => "http://localhost", "HTTP_X_CSRF_TOKEN" => token
+    delete "/admin/packages/acme/p120", { back: "page=3" }, "HTTP_ORIGIN" => "http://localhost",
+                                                            "HTTP_X_CSRF_TOKEN" => token
 
     assert_has last_response.body, "101–120 of 120 packages"
   end
@@ -548,7 +550,7 @@ module AppActing
 
   def csrf_token(env = ORIGIN)
     @csrf_token ||= begin
-      get "/", {}, env
+      get "/admin", {}, env
       last_response.body[/<meta name="csrf-token" content="([^"]+)"/, 1]
     end
   end
@@ -559,15 +561,17 @@ class AppActionsTest < AppPagesTest
   include AppActing
 
   test "offers each row the one thing that can be done to it" do
-    get "/packages", all: "1"
-    assert_has last_response.body, '<form method="delete" action="/packages/anfs/ruby"',
-               '<form method="post" action="/packages/anfs/node/install"', 'data-turbo-confirm="Remove anfs/ruby?"'
+    get "/admin/packages", all: "1"
+    assert_has last_response.body, '<form method="delete" action="/admin/packages/anfs/ruby"',
+               '<form method="post" action="/admin/packages/anfs/node/install"',
+               'data-turbo-confirm="Remove anfs/ruby?"'
 
-    get "/containers", all: "1"
-    assert_has last_response.body, 'action="/containers/anfs/postgres/down"', 'action="/containers/anfs/redis/up"'
+    get "/admin/containers", all: "1"
+    assert_has last_response.body, 'action="/admin/containers/anfs/postgres/down"',
+               'action="/admin/containers/anfs/redis/up"'
 
-    get "/machines"
-    assert_has last_response.body, 'action="/machines/local/debian-13/down"', 'action="/machines/web1/up"'
+    get "/admin/machines"
+    assert_has last_response.body, 'action="/admin/machines/local/debian-13/down"', 'action="/admin/machines/web1/up"'
   end
 
   test "offers install or remove on spaces, build on unbuilt or stale images, " \
@@ -583,28 +587,29 @@ class AppActionsTest < AppPagesTest
               { "skill" => "o/r", "status" => "waiting", "how" => "npx" }]
     store.put("skills", rows_result("skills", skills))
 
-    get "/spaces", all: "1"
-    assert_has last_response.body, '<form method="delete" action="/spaces/user/dev/gems"',
-               'action="/spaces/user/dev/old/install"'
+    get "/admin/spaces", all: "1"
+    assert_has last_response.body, '<form method="delete" action="/admin/spaces/user/dev/gems"',
+               'action="/admin/spaces/user/dev/old/install"'
 
-    get "/images" # attention (stale) first
-    assert_equal [["anfs/alpine"], ["anfs/fedora-44"]], last_response.body.scan(%r{action="/images/([^"]+)/build"})
+    get "/admin/images" # attention (stale) first
+    assert_equal [["anfs/alpine"], ["anfs/fedora-44"]],
+                 last_response.body.scan(%r{action="/admin/images/([^"]+)/build"})
 
-    get "/skills" # bad (replaced) before warn (partial)
+    get "/admin/skills" # bad (replaced) before warn (partial)
     assert_equal [["anfs/bye"], ["pony/ponytail:ponytail"]],
-                 last_response.body.scan(%r{action="/skills/([^"]+)/install"})
+                 last_response.body.scan(%r{action="/admin/skills/([^"]+)/install"})
   end
 
   test "offers nothing on kinds without actions, nor on rows whose status offers none" do
-    get "/stacks"
+    get "/admin/stacks"
     refute_has last_response.body, '<form method="post"', '<form method="delete"'
 
-    get "/sources" # dirty and clean: nothing to push
+    get "/admin/sources" # dirty and clean: nothing to push
     refute_has last_response.body, '<form method="post"', '<form method="delete"'
   end
 
   test "lists the sources with their organisation, layer, priority and resolve (anfs source list's)" do
-    get "/sources"
+    get "/admin/sources"
     assert_has last_response.body, ">Organization<", ">Layer<", ">Priority<", ">Resolve<", ">default<", ">machine<",
                "<td>anfs</td>", "<td>rjayroach</td>"
   end
@@ -620,8 +625,9 @@ class AppActionsStartTest < AppPagesTest
             { "source" => "anfs/kernel", "status" => "dirty" }, { "source" => "lab/anfs", "status" => "no upstream" }]
     store.put("sources", rows_result("sources", rows))
 
-    get "/sources"
-    assert_equal [["anfs/extensions"], ["rjayroach/anfs"]], last_response.body.scan(%r{action="/sources/([^"]+)/push"})
+    get "/admin/sources"
+    assert_equal [["anfs/extensions"], ["rjayroach/anfs"]],
+                 last_response.body.scan(%r{action="/admin/sources/([^"]+)/push"})
     assert_has last_response.body, 'data-turbo-confirm="Push anfs/extensions?"',
                'data-turbo-confirm="Push rjayroach/anfs?"'
 
@@ -639,9 +645,11 @@ class AppActionsStartTest < AppPagesTest
             { "repository" => "lgat/next/web", "status" => "missing" }]
     store.put("repos", rows_result("repos", rows))
 
-    get "/repos"
-    assert_equal [["lgat/next/app"], ["lgat/next/spec"]], last_response.body.scan(%r{action="/repos/([^"]+)/push"})
-    assert_has last_response.body, 'data-turbo-confirm="Push lgat/next/app?"', 'action="/repos/lgat/next/web/install"'
+    get "/admin/repos"
+    assert_equal [["lgat/next/app"], ["lgat/next/spec"]],
+                 last_response.body.scan(%r{action="/admin/repos/([^"]+)/push"})
+    assert_has last_response.body, 'data-turbo-confirm="Push lgat/next/app?"',
+               'action="/admin/repos/lgat/next/web/install"'
 
     act "repos", "push", "lgat/next/app"
     assert_equal [[Anfs::KINDS.fetch("repos"), "push", "lgat/next/app"]], jobs.started
@@ -668,7 +676,7 @@ class AppActionsStartTest < AppPagesTest
     # no row is named so; remove is DELETE only
     act "packages", "install", "-f"
     assert_equal 404, last_response.status
-    post "/packages/anfs/ruby/remove", {}, ORIGIN.merge("HTTP_X_CSRF_TOKEN" => csrf_token)
+    post "/admin/packages/anfs/ruby/remove", {}, ORIGIN.merge("HTTP_X_CSRF_TOKEN" => csrf_token)
     assert_equal 404, last_response.status
     assert_empty jobs.started
   end
@@ -694,7 +702,7 @@ class AppActionsStartTest < AppPagesTest
   test "keeps actions to this machine unless told otherwise" do
     remote = ORIGIN.merge("REMOTE_ADDR" => "192.168.1.20")
 
-    get "/packages", {}, remote
+    get "/admin/packages", {}, remote
     refute_has last_response.body, '<form method="post"'
 
     act "packages", "install", "anfs/node", remote
@@ -711,7 +719,7 @@ class AppActionsOnLoopbackTest < AppPagesTest
   test "lets the forwarded requests act: only this machine reaches it" do
     forwarded = ORIGIN.merge("REMOTE_ADDR" => "192.168.127.1")
 
-    get "/packages", {}, forwarded
+    get "/admin/packages", {}, forwarded
     assert_has last_response.body, "<form"
 
     act "packages", "install", "anfs/node", forwarded
@@ -727,13 +735,13 @@ class AppRunningJobTest < AppPagesTest
   def jobs = (@jobs ||= FakeJobs.new(latest: { "packages" => { "anfs/node" => job } }))
 
   test "shows a running job in place of the button, and a failed one beside it" do
-    get "/packages", all: "1"
+    get "/admin/packages", all: "1"
     assert_has last_response.body, '<a href="/commands/ab12" class="busy">install…</a>'
-    refute_has last_response.body, 'action="/packages/anfs/node/install"'
+    refute_has last_response.body, 'action="/admin/packages/anfs/node/install"'
 
     job.status = "failed"
-    get "/packages", all: "1"
-    assert_has last_response.body, "install failed", 'action="/packages/anfs/node/install"',
+    get "/admin/packages", all: "1"
+    assert_has last_response.body, "install failed", 'action="/admin/packages/anfs/node/install"',
                '<a href="/commands/ab12" class="reason">ppm: boom</a>'
   end
 end
@@ -747,14 +755,14 @@ class AppActivityTest < AppPagesTest
   def jobs = (@jobs ||= FakeJobs.new(all: [job]))
 
   test "links today's failed commands from Home to the latest's output" do
-    get "/"
+    get "/admin"
     assert_has last_response.body, 'href="/commands/ab12"', "commands failed today"
   end
 
   test "shows a job's output, and 404 for one it does not know" do
     get "/commands/ab12"
     assert_has last_response.body, 'id="job-ab12"', "failed (exit 1)", "ppm: &lt;no&gt;", "/updates?show=job:ab12"
-    assert_match %r{<a href="/events" class="[^"]*" aria-current="page">Events</a>}, last_response.body
+    assert_match %r{<a href="/admin/events" class="[^"]*" aria-current="page">Events</a>}, last_response.body
 
     get "/commands/ffff"
     assert_equal 404, last_response.status

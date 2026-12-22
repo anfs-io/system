@@ -98,39 +98,40 @@ end
 
 class SortedPagesTest < SortedPages
   test "sorts the whole list before paging: page 2 continues page 1, the version by version" do
-    body("/packages?sort=version&dir=desc")
+    body("/admin/packages?sort=version&dir=desc")
     assert_equal %w[p60 p59 p58], packages.first(3)
-    body("/packages?sort=version&dir=desc&page=2")
+    body("/admin/packages?sort=version&dir=desc&page=2")
     assert_equal %w[p10 p9 p8], packages.first(3)
 
-    body("/packages?sort=version")
+    body("/admin/packages?sort=version")
     assert_equal %w[p1 p2 p3], packages.first(3) # 0.2.0 after 0.1.0, 0.10.0 after 0.9.0
-    body("/packages?sort=package&dir=asc&page=2")
+    body("/admin/packages?sort=package&dir=asc&page=2")
     assert_equal %w[p51 p52], packages.first(2) # naturally: p2 before p10
   end
 
   test "makes each header a link to its next direction from page 1, the sorted one marked with aria-sort" do
-    page = body("/packages?sort=version&page=2&q=anfs")
+    page = body("/admin/packages?sort=version&page=2&q=anfs")
 
     assert_has page, 'scope="col" aria-sort="ascending" data-sort-key="version"',
-               'href="/packages?q=anfs&sort=version&dir=desc"', 'href="/packages?q=anfs&sort=package&dir=asc"',
-               'href="/packages?q=anfs&sort=status&dir=asc"'
+               'href="/admin/packages?q=anfs&sort=version&dir=desc"',
+               'href="/admin/packages?q=anfs&sort=package&dir=asc"',
+               'href="/admin/packages?q=anfs&sort=status&dir=asc"'
     assert_equal 1, page.scan("aria-sort=").size
     assert_has page, 'scope="col"', "Sorted by Version, ascending: sort descending"
   end
 
   test "keeps the order in the pager's links, the filter's, the page updates' and an action's back" do
-    page = body("/packages?sort=version&dir=desc&q=anfs")
+    page = body("/admin/packages?sort=version&dir=desc&q=anfs")
 
-    assert_includes page, 'href="/packages?sort=version&dir=desc&q=anfs&page=2"'
+    assert_includes page, 'href="/admin/packages?sort=version&dir=desc&q=anfs&page=2"'
     assert_match(%r{<turbo-stream-source src="/updates\?show=packages&q=anfs&sort=version&dir=desc"}, page)
   end
 
   test "offers the same choice on a phone: the column and the order, the page's other params kept but the page" do
-    page = body("/packages?sort=version&dir=desc&q=anfs&page=2")
+    page = body("/admin/packages?sort=version&dir=desc&q=anfs&page=2")
     form = page[%r{<div class="sort-select.*?</form>}m]
 
-    assert_has form, '<form method="get" action="/packages"', 'data-controller="sort-form"',
+    assert_has form, '<form method="get" action="/admin/packages"', 'data-controller="sort-form"',
                'data-action="change->sort-form#submit"', '<input type="hidden" name="q" value="anfs">',
                '<option value="version" selected>Version</option>', '<option value="desc" selected>',
                '<option value="">Default order</option>', "<noscript>"
@@ -139,9 +140,9 @@ class SortedPagesTest < SortedPages
 
   test "sorts Events on the server, the newest first by default" do
     types = ->(path) { body(path)[%r{<tbody.*</tbody>}m].scan(/title="(run\.\w)"/).flatten }
-    assert_equal %w[run.a run.b], types.call("/events") # the newest first, as the log keeps them
-    assert_equal %w[run.b run.a], types.call("/events?sort=type&dir=desc")
-    assert_equal %w[run.b run.a], types.call("/events?sort=time&dir=asc")
+    assert_equal %w[run.a run.b], types.call("/admin/events") # the newest first, as the log keeps them
+    assert_equal %w[run.b run.a], types.call("/admin/events?sort=type&dir=desc")
+    assert_equal %w[run.b run.a], types.call("/admin/events?sort=time&dir=asc")
   end
 end
 
@@ -154,7 +155,7 @@ class SortedGroupedPageTest < SortedPages
   end
 
   test "sorts within its groups, the groups in their order" do
-    page = body("/packages?sort=package&dir=desc")
+    page = body("/admin/packages?sort=package&dir=desc")
 
     assert_equal %w[acmeb acmea anfsz anfsy], page.scan(%r{<td>(?:<span[^>]*>)?(\w+)/<wbr>(\w)}).map(&:join)
   end

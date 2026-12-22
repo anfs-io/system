@@ -2,7 +2,7 @@
 
 require "test_helper"
 
-# A list page as the generic kind pages (/skills, /spaces) will declare one (anfs-8fdma)
+# A list page as the generic kind pages (/admin/skills, /spaces) will declare one (anfs-8fdma)
 module ListPageFixtures
   class Filters < Anfs::Facets
     facet "status", "Status"
@@ -11,7 +11,7 @@ module ListPageFixtures
   end
 
   class Sidebar < Views::FilterSidebar
-    def initialize(filters:) = super(filters:, id: "skill-filters", path: "/skills", frame: "skills-page")
+    def initialize(filters:) = super(filters:, id: "skill-filters", path: "/admin/skills", frame: "skills-page")
 
     private
 
@@ -62,7 +62,7 @@ class ListPageTest < UiTest
     head = page[%r{<div class="filter-head[^"]*"><header class="page-head skills-head">.*?</header></div>}m]
 
     assert_has head, "<h1>Skills</h1>", 'class="skills-count', "30 of 60 skills", 'href="#skill-filters"'
-    assert_match(%r{<a href="/skills\?sort=skill&dir=desc" [^>]*class="skills-clear[^"]*">Clear the}, head)
+    assert_match(%r{<a href="/admin/skills\?sort=skill&dir=desc" [^>]*class="skills-clear[^"]*">Clear the}, head)
     assert_includes page, 'class="filter-layout md:flex md:min-h-0 md:flex-col skills-layout"'
     refute_has page[/<div class="filter-main.*/m], "skills-count"
   end
@@ -88,7 +88,7 @@ class ListPageTest < UiTest
     page = html("sort=skill&dir=asc")
 
     assert_has page, 'aria-sort="ascending"', 'data-sort-key="status"', ">Note</th>",
-               'href="/skills?sort=skill&dir=desc"'
+               'href="/admin/skills?sort=skill&dir=desc"'
     assert_equal 50, page.scan('class="skill-row"').size
     assert_has page, "1–50 of 60 skills", "skills-sort mb-2 block sm:hidden", 'class="filter-fold-line'
   end

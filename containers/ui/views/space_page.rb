@@ -11,7 +11,7 @@ module Views
   # space, as its stores and guard), and its space.yml (rendered, and as written, a line each a
   # link's target). A skill opens its page under the space (/spaces/<space>/skills/<name>).
   #
-  #   render Views::SpacePage.new(trail: [["Spaces", "/spaces"], ["lgat/spikes", nil]], space: result.rows)
+  #   render Views::SpacePage.new(trail: [["Spaces", "/admin/spaces"], ["lgat/spikes", nil]], space: result.rows)
   #
   # space: `wsm show`'s object (core AGENTS.md's keys table); row: the list's row (its coordinator,
   # holder); error: an Anfs::Result that failed, shown in place of the space; action: a component

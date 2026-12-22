@@ -3,6 +3,7 @@
 require_relative "route_names"
 require_relative "plugin_navs"
 require_relative "plugin_sections"
+require_relative "plugin_organizations"
 
 module Anfs
   # A ui plugin: pages another package adds to the ui (core AGENTS.md "pcm: containers",
@@ -28,6 +29,7 @@ module Anfs
   #     banner { Anfs::Banner.new(key: "items-stale", text: "...", href: "/items", tone: :warn) }  # or nil
   #     branch("units") { |r| r.get(:unit) { |unit| plugin_page(unit, ...) } }   # /units/...
   #     space_section("Records") { |space| Views::Items::SpaceSection.new(...) }   # or nil: none
+  #     organization_pages "items", "units"                         # /<org>/items/...: its routes again
   #   end
   #
   # A plugin's routes run under its prefix (/<name>); branch(<name>) mounts another top-level
@@ -42,6 +44,13 @@ module Anfs
   # A matcher's or path's name is the plugin's own: another plugin's, or Roda's (d, w, rest), is
   # refused as a taken branch is.
   #
+  # Inside an organisation (anfs-ky0g6): organization_pages names the prefixes (its name, its
+  # branches) that answer under /<org>/ as well, the same routes run with the app's organization
+  # set (an Anfs::Organizations::Organization; nil at the top), so its reads keep to the
+  # organisation's resources and its paths (built in the app) start with /<org>. Its navs under
+  # those prefixes are the organisation's rail entries, each path under /<org>; an attention block
+  # that takes an argument is given the organisation (nil: every one's) for its Home.
+  #
   # and views/ (reloaded in development, as are plugin.rb and lib/: Plugins#refresh), public/
   # (served at /plugins/<name>/: index.js and
   # plugin.css, added to every page when there), test/. A plugin brings no gems: it uses the ui's.
@@ -55,6 +64,7 @@ module Anfs
     include PluginBanners
     include PluginNavs
     include PluginSections
+    include PluginOrganizations
 
     # What a plugin may not be called: the ui's own paths (and every kind's, checked at load)
     RESERVED = %w[updates events commands jobs up plugins vendor controllers app.js app.css favicon.svg].freeze
@@ -158,11 +168,15 @@ module Anfs
       end
     end
 
-    # Each attention with its lines, kept COUNT_TTL seconds; one whose block failed has none
-    def needs_you
-      attentions.map do |attention|
-        lines = cached([:attention, attention.path], COUNT_TTL) do
-          Array(attention.rows.call).grep(Line)
+    # Each attention with its lines, kept COUNT_TTL seconds; one whose block failed has none. org:
+    # an organisation's name, for a block that takes one (its Home: only its own); a block that
+    # takes none is every organisation's, so an organisation's Home leaves it out
+    def needs_you(org = nil)
+      attentions.filter_map do |attention|
+        next if org && !(scoped = !attention.rows.parameters.empty?)
+
+        lines = cached([:attention, attention.path, org], COUNT_TTL) do
+          Array(scoped ? attention.rows.call(org) : attention.rows.call).grep(Line)
         rescue StandardError
           []
         end

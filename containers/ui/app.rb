@@ -29,11 +29,15 @@ require_relative "views/help_pages"
 require_relative "views/row_action"
 require_relative "views/skills"
 require_relative "views/spaces"
+require_relative "views/organization"
+require_relative "views/organization_home"
 require_relative "page_updates"
 require_relative "plugin_routes"
+require_relative "organization_routes"
 
 class App < Roda
   include PluginRoutes
+  include OrganizationRoutes
 
   # A page on any website can make the browser call localhost. Answering only
   # to our own names stops it reading the inventory through DNS rebinding.
@@ -60,6 +64,11 @@ class App < Roda
   # Other packages' pages (ANFS_UI_PLUGINS, pcm's plugins: ui.plugin), their views reloaded in
   # development as the ui's are
   opts[:plugins] = Anfs::Plugins.new(reloader: defined?(Unreloader) ? Unreloader : nil)
+  # The organisations declared on this machine (anfs organization list): the first level of the
+  # pages (/<org>/..., anfs-ky0g6); a name a plugin's pages start with is not one of them
+  opts[:organizations] = Anfs::Organizations.new(rpc: opts[:rpc], taken: -> { App.opts[:plugins].flat_map(&:prefixes) })
+  # The catalog's kinds no core tool owns (blueprints/, targets/), read in the sources' directories
+  opts[:catalog] = Anfs::Catalog.new(store: opts[:store])
   # Where this ui is on the tailnet (tsm serve list, through the toolkit API): System's "Open on
   # your phone", and a line on Home
   opts[:tailnet] = Anfs::Tailnet.new(hub: opts[:hub])
@@ -139,20 +148,25 @@ class App < Roda
   symbol_matcher(:event_id, /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/)
   symbol_matcher(:row, /(#{Anfs::ROW_SUBJECT})/)
   symbol_matcher(:row_verb, %r{(#{Anfs::ROW_SUBJECT})/(#{Anfs::ROW_VERB})})
-  # An event's page, with the list it was opened from (Anfs::Back)
-  path(:event) { |id, back: nil| Anfs::Back.link("/events/#{id}", back) }
+  # Events, the list of the page's place (an organisation's, else Admin's), and an event's page, with
+  # the list it was opened from (Anfs::Back)
+  path(:events) { org_events_base }
+  path(:event) { |id, back: nil| Anfs::Back.link("#{org_events_base}/#{id}", back) }
   # A document of Help (word segments only: no dot, so no way out of docs/), its page
   symbol_matcher(:doc, /(#{Anfs::Help::SLUG})/)
   path(:help_doc) { |slug = nil| Anfs::Help.path(slug) }
   # A skill's page (its address: psm's skill), with the list it was opened from
-  path(:skill) { |address, back: nil| Anfs::Back.link("/skills/#{address}", back) }
+  path(:skill) { |address, back: nil| Anfs::Back.link("#{Anfs::ADMIN}/skills/#{address}", back) }
   # A space's page (its id: wsm's space, a path of any depth; no segment of it is skills, which
   # starts its skills' paths), and a skill it declares (its name), with the list it was opened from
   SPACE_ID = %r{[a-z0-9][\w.-]*(?:/(?!skills(?:/|\z))[\w.-]+)*}
   symbol_matcher(:space, /(#{SPACE_ID})/)
   symbol_matcher(:space_skill, /([\w.@+-]+)/)
-  path(:space) { |space, back: nil| Anfs::Back.link("/spaces/#{space}", back) }
-  path(:space_skill) { |space, skill, back: nil| Anfs::Back.link("/spaces/#{space}/skills/#{skill}", back) }
+  # (in the organisation's pages when the request is in it: OrganizationRoutes#space_href)
+  path(:space) { |space, back: nil| Anfs::Back.link(space_href(space), back) }
+  path(:space_skill) { |space, skill, back: nil| Anfs::Back.link("#{space_href(space)}/skills/#{skill}", back) }
+  # A resource's name in an organisation's catalog (/<org>/packages/ruby)
+  symbol_matcher(:org_name, /([a-z0-9][\w.@+-]*)/)
 
   # The kinds whose page is the shared list page (Views::ListPage, anfs-ewljy), not a Panel: the
   # page is refreshed whole as its list changes, and a row's action answers with that refresh
@@ -186,7 +200,10 @@ class App < Roda
     end
     r.public
 
-    r.root { page("Home", "overview") }
+    # The organisation last visited (a cookie), else the first; with none, Admin
+    r.root { r.redirect(root_path) }
+    # New organization: anfs-fdmwe's form, to come
+    r.get("new") { layout("New organization", "new", Views::Org::New.new, updates: false) }
     # The stale banner's Restart (anfs-zpilh): POST starts it; GET is the page's poll, this process
     # and the restart's status, until another process answers
     r.is "restart" do
@@ -197,7 +214,6 @@ class App < Roda
         JSON.generate(opts[:restart].to_h)
       end
     end
-    r.get("system") { page("System", "system") }
     # About anfs's lazy frame (Views::About): the versions, read when the popover first opens
     r.get "about" do
       response["cache-control"] = "no-store"
@@ -212,12 +228,6 @@ class App < Roda
 
       r.halt [200, PageUpdates::HEADERS.dup,
               PageUpdates.new(hub: opts[:hub], target: watch.target, keys: watch.keys, &content)]
-    end
-
-    # Events: the event log (anfs-krb5q), and one event
-    r.on "events" do
-      r.get(true) { layout("Events", "events", events_page) }
-      r.get(:event_id) { |id| event_page(id) }
     end
 
     # Help: core's docs (anfs-nqwgb 6); nil, a 404, for a document docs/ does not hold
@@ -237,10 +247,10 @@ class App < Roda
     # list of them is gone (anfs-pl69r: commands are events): /commands and Activity's /jobs go to
     # Events, an old /jobs/<id> to its command
     r.on "commands" do
-      r.get(true) { r.redirect("/events", 301) }
+      r.get(true) { r.redirect(Views::Events::PATH, 301) }
       r.get(String) { |id| page("Command", "job:#{id}") }
     end
-    r.get("jobs", [String, true]) { |id = nil| r.redirect(id ? "/commands/#{id}" : "/events", 301) }
+    r.get("jobs", [String, true]) { |id = nil| r.redirect(id ? "/commands/#{id}" : Views::Events::PATH, 301) }
 
     # A plugin's assets: its public/, same origin (the CSP holds)
     r.on "plugins", String do |name|
@@ -249,28 +259,42 @@ class App < Roda
       r.run Rack::Files.new(plugin.public_dir, NO_CACHE)
     end
 
-    # Skills (anfs-ewljy): the list page, and a skill's page (its address)
-    r.on "skills" do
-      r.get(true) { layout("Skills", "skills", skills_page) }
-      r.get(:row) { |address| skill_page(address) }
-      kind_writes(r, Anfs::KINDS.fetch("skills"))
+    # Admin (anfs-ky0g6), what belongs to no organisation: its Home (every kind at a glance: what
+    # needs you), System, the event log (anfs-krb5q) and one event, Skills (anfs-ewljy), Spaces
+    # (anfs-iaonu: a space's page, a skill it declares, not psm's: its own, in the space's
+    # directory), and every other kind's page
+    r.on "admin" do
+      r.is { r.get { page("Admin", "overview") } }
+      r.get("system") { page("System", "system") }
+      r.on "events" do
+        r.get(true) { layout("Events", "events", events_page) }
+        r.get(:event_id) { |id| event_page(id) }
+      end
+      r.on "skills" do
+        r.get(true) { layout("Skills", "skills", skills_page) }
+        r.get(:row) { |address| skill_page(address) }
+        kind_writes(r, Anfs::KINDS.fetch("skills"))
+      end
+      r.on "spaces" do
+        r.get(true) { layout("Spaces", "spaces", spaces_page) }
+        r.get(:space, "skills", :space_skill) { |space, name| space_skill_page(space, name) }
+        r.get(:space) { |space| space_page(space) }
+        kind_writes(r, Anfs::KINDS.fetch("spaces"))
+      end
+      r.on String do |key|
+        next unless (kind = Anfs::KINDS[key])
+
+        r.get(true) { page(kind.label, key) }
+        kind_writes(r, kind)
+      end
     end
 
-    # Spaces (anfs-iaonu): the list page, a space's page, and a skill it declares (not psm's: its
-    # own, in the space's directory)
-    r.on "spaces" do
-      r.get(true) { layout("Spaces", "spaces", spaces_page) }
-      r.get(:space, "skills", :space_skill) { |space, name| space_skill_page(space, name) }
-      r.get(:space) { |space| space_page(space) }
-      kind_writes(r, Anfs::KINDS.fetch("spaces"))
-    end
-
+    # A plugin's pages (machine-wide: Items, Documents), then an organisation's
     r.on String do |key|
       next plugin_route(r, *plugins.at(key)) if plugins.at(key)
-      next unless (kind = Anfs::KINDS[key])
+      next unless (org = organizations[key])
 
-      r.get(true) { page(kind.label, key) }
-      kind_writes(r, kind)
+      org_route(r, org)
     end
   end
 
@@ -301,10 +325,14 @@ class App < Roda
     when "events" then watch_events(params)
     when /\Ajob:(\h+)\z/ then watch_job(show, Regexp.last_match(1), params)
     when /\Aplugin:([a-z0-9-]+)\z/ then watch_plugin(show, Regexp.last_match(1))
-    when *WHOLE_PAGES.keys then Watch.new(nil, WHOLE_PAGES[show], nil)
+    when *WHOLE_PAGES.keys, "org", /\Aorg-[a-z]+\z/ then whole_page(show)
     else watch_kind(Anfs::KINDS[show], params)
     end
   end
+
+  # A page refreshed whole (a morph at its own address) when what it follows changes: a list page, a
+  # space's, an organisation's (OrganizationRoutes#org_keys)
+  def whole_page(show) = Watch.new(nil, WHOLE_PAGES[show] || org_keys(show), nil)
 
   # Every kind, the bus, the commands' ends and the plugins' (what waits on you); not the events or
   # the jobs' output, which change far more often.
@@ -347,7 +375,8 @@ class App < Roda
   def event_page(id)
     return unless (entry = opts[:events].find(id))
 
-    back = Anfs::Back.path(request.params[Anfs::Back::KEY], allowed: ["/events"], fallback: "/events")
+    list = Views::Events::PATH
+    back = Anfs::Back.path(request.params[Anfs::Back::KEY], allowed: [list], fallback: list)
     layout(entry.type, "events", Views::EventPage.new(entry:, back:))
   end
 
@@ -389,15 +418,19 @@ class App < Roda
 
   # A space's page: wsm show's object (or its failure), its row's coordinator, action and fix, its
   # repositories as the Repositories kind has them, the plugins' sections
-  def space_content(id, result, back)
+  # page: trail (the crumbs: an organisation's start with it), list (the list's plain path) and extra
+  # (sections of the ui's own after the plugins': an organisation's, the space's events)
+  def space_content(id, result, back, **page)
     space = (result.rows if result.ok?)
-    row = store.rows("spaces").find { it.space == id }
-    Views::SpacePage.new(trail: [["Spaces", back], [id, nil]], space:, row:,
-                         error: (result unless result.ok?), action: row_action("spaces", id),
-                         fix: row_action("spaces", id, fix: true), repos: space_repos,
-                         sections: (space ? plugins.flat_map { it.space_sections(space) } : []),
-                         back: (back unless back == Views::Spaces::PATH))
+    Views::SpacePage.new(trail: page.fetch(:trail) { [["Spaces", back], [id, nil]] }, space:,
+                         row: store.rows("spaces").find { it.space == id }, error: (result unless result.ok?),
+                         action: row_action("spaces", id), fix: row_action("spaces", id, fix: true),
+                         repos: space_repos, sections: space_sections(space, page.fetch(:extra, [])),
+                         back: (back unless back == page.fetch(:list, Views::Spaces::PATH)))
   end
+
+  # What the plugins add to a space's page, then extra (none for a space that could not be read)
+  def space_sections(space, extra) = space ? plugins.flat_map { it.space_sections(space) } + extra : []
 
   # The Repositories kind's rows by id and their latest jobs (nil for a viewer who may not act): a
   # space's repositories with the Repositories page's status and action
@@ -456,13 +489,14 @@ class App < Roda
     layout(title, show, content)
   end
 
-  # updates: false for a page nothing changes (Help's): no page updates
-  def layout(title, show, content, updates: true)
+  # updates: false for a page nothing changes (Help's): no page updates; org: the organisation it
+  # is in (its rail and places)
+  def layout(title, show, content, updates: true, org: organization)
     nonce = SecureRandom.base64(16)
     content_security_policy.add_style_src(:self, [:nonce, nonce])
     content_security_policy.add_script_src(:self, [:nonce, nonce]) # the import map (Anfs::Assets)
     Views::Layout.new(title:, show:, nonce:, content:, bus:, nav: plugin_nav, query: request.query_string,
-                      stale: stale_banner, updates:, hub: help.contents)
+                      stale: stale_banner, updates:, hub: help.contents, org:, switcher: switcher(org))
   end
 
   # The stale banner: Anfs::Stale's message, the restart's state, its button for a viewer who may act

@@ -229,7 +229,7 @@ module Views
 
       div(class: "phone-hint flex items-center gap-3 rounded-lg border border-border bg-background px-4 py-2 text-sm",
           data: { controller: "dismiss", dismiss_key_value: KEY }) do
-        a(href: "/system#phone", class: "flex min-h-9 min-w-0 flex-1 items-center gap-2 hover:no-underline") do
+        a(href: "#{System::PATH}#phone", class: "flex min-h-9 min-w-0 flex-1 items-center gap-2 hover:no-underline") do
           span(class: "shrink-0 font-medium text-foreground") { "Open on your phone" }
           span(class: "min-w-0 truncate font-mono text-xs text-muted-foreground") { @tailnet.url }
           span(class: "shrink-0 text-primary") { "QR code ›" }

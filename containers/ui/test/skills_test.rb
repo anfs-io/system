@@ -55,7 +55,7 @@ end
 
 class SkillsListTest < SkillsTest
   test "is the shared list page: the title, the count, the facets with their counts, a sort per column" do
-    get "/skills"
+    get "/admin/skills"
 
     assert last_response.ok?
     assert_has body, '<turbo-frame id="skills-page" target="_top">', "<h1>Skills</h1>", "4 skills",
@@ -66,47 +66,47 @@ class SkillsListTest < SkillsTest
     assert_match(/name="by" value="manual" .*?>3</m, sidebar)
     assert_match(%r{name="by" value="stack:anfs/system" .*?>1<}m, sidebar)
     assert_has body, 'data-sort-key="skill"', 'data-sort-key="source"', 'data-sort-key="status"',
-               'href="/skills?sort=skill&dir=asc"'
+               'href="/admin/skills?sort=skill&dir=asc"'
   end
 
   test "puts what needs attention first, by name within a status; a header sorts the whole list" do
-    get "/skills"
+    get "/admin/skills"
     assert_equal %w[acme/chorus anfs/anfs-ui-page owner/repo:find anfs/pmm-images], listed
 
-    get "/skills", sort: "skill", dir: "desc"
+    get "/admin/skills", sort: "skill", dir: "desc"
     assert_equal %w[anfs/pmm-images owner/repo:find acme/chorus anfs/anfs-ui-page], listed
   end
 
   test "filters by a facet (the count says so, Clear clears it, the order kept) and by Home's q tokens" do
-    get "/skills", source: "anfs", sort: "skill", dir: "asc"
+    get "/admin/skills", source: "anfs", sort: "skill", dir: "asc"
     assert_has body, "2 of 4 skills"
-    assert_match %r{<a href="/skills\?sort=skill&dir=asc" [^>]*class="skills-clear}, body
+    assert_match %r{<a href="/admin/skills\?sort=skill&dir=asc" [^>]*class="skills-clear}, body
     assert_equal %w[anfs/anfs-ui-page anfs/pmm-images], listed
 
-    get "/skills", q: "status:missing-src"
+    get "/admin/skills", q: "status:missing-src"
     assert_equal %w[acme/chorus], listed
 
-    get "/skills", "how" => "npx"
+    get "/admin/skills", "how" => "npx"
     assert_equal %w[owner/repo:find], listed
     assert_match %r{name="source" value="owner/repo" .*?>1<}m, sidebar # an npx skill's source is its repo
   end
 
   test "opens a skill's page from its row, keeping the list's view for the way back" do
-    get "/skills", source: "anfs"
+    get "/admin/skills", source: "anfs"
 
-    assert_has body, 'href="/skills/anfs/pmm-images?back=%2Fskills%3Fsource%3Danfs"'
-    get "/skills"
-    assert_has body, 'href="/skills/anfs/pmm-images"'
+    assert_has body, 'href="/admin/skills/anfs/pmm-images?back=%2Fadmin%2Fskills%3Fsource%3Danfs"'
+    get "/admin/skills"
+    assert_has body, 'href="/admin/skills/anfs/pmm-images"'
   end
 
   test "keeps the kind's row action, the verb on the row, and answers it with a refresh" do
     store.put("skills", rows_result("skills", ROWS_LISTED + [{ "skill" => "anfs/bye", "status" => "replaced",
                                                                "how" => "link", "by" => "manual", "name" => "bye" }]))
-    get "/skills", {}, { "REMOTE_ADDR" => "127.0.0.1" }
-    assert_equal [["anfs/bye"], ["anfs/anfs-ui-page"]], body.scan(%r{action="/skills/([^"]+)/install"})
+    get "/admin/skills", {}, { "REMOTE_ADDR" => "127.0.0.1" }
+    assert_equal [["anfs/bye"], ["anfs/anfs-ui-page"]], body.scan(%r{action="/admin/skills/([^"]+)/install"})
 
     token = body[/<meta name="csrf-token" content="([^"]+)"/, 1]
-    post "/skills/anfs/bye/install", { "_csrf" => token },
+    post "/admin/skills/anfs/bye/install", { "_csrf" => token },
          { "REMOTE_ADDR" => "127.0.0.1", "HTTP_ORIGIN" => "http://localhost" }
     assert_equal [[Anfs::KINDS.fetch("skills"), "install", "anfs/bye"]], jobs.started
     assert last_response.headers["content-type"].start_with?("text/vnd.turbo-stream.html")
@@ -123,7 +123,7 @@ class SkillsListTest < SkillsTest
   test "says Loading before the list is read, and why when it failed" do
     store = Anfs::Store.new
     local = Class.new(App) { opts.merge!(store:) }.app
-    env = Rack::MockRequest.env_for("/skills", "HTTP_HOST" => "localhost")
+    env = Rack::MockRequest.env_for("/admin/skills", "HTTP_HOST" => "localhost")
     assert_has local.call(env)[2].join, "Loading"
 
     store.put("skills", Anfs::Result.new(rows: nil, error: "psm: <broken>", exit_code: 2))
@@ -133,7 +133,7 @@ end
 
 class SkillPageTest < SkillsTest
   test "renders its SKILL.md (the front matter's description as the lead, raw HTML as text) and its properties" do
-    get "/skills/anfs/pmm-images"
+    get "/admin/skills/anfs/pmm-images"
 
     assert last_response.ok?
     assert_equal [["psm.show", { "skill" => "anfs/pmm-images" }]], tools.reads
@@ -145,32 +145,32 @@ class SkillPageTest < SkillsTest
                "Asked as", "anfs/old-name", "4db0536", "/src/anfs/kernel/skills/pmm-images",
                "/home/u/.claude/skills/pmm-images", ">missing<", "license", "MIT"
     assert_has body, 'aria-label="breadcrumb"'
-    assert_match %r{<a [^>]*href="/skills"[^>]*>Skills</a>}, body
+    assert_match %r{<a [^>]*href="/admin/skills"[^>]*>Skills</a>}, body
   end
 
   test "goes back to the list as it was opened from, and only to the list" do
-    get "/skills/anfs/pmm-images", back: "/skills?source=anfs&page=2"
-    assert_match %r{href="/skills\?source=anfs&page=2"[^>]*>Skills</a>}, body
+    get "/admin/skills/anfs/pmm-images", back: "/admin/skills?source=anfs&page=2"
+    assert_match %r{href="/admin/skills\?source=anfs&page=2"[^>]*>Skills</a>}, body
 
-    get "/skills/anfs/pmm-images", back: "//evil.example/skills"
-    assert_match %r{href="/skills"[^>]*>Skills</a>}, body
+    get "/admin/skills/anfs/pmm-images", back: "//evil.example/skills"
+    assert_match %r{href="/admin/skills"[^>]*>Skills</a>}, body
   end
 
   test "is a 404 for a skill psm has no record of, and says why another read failed" do
-    get "/skills/anfs/nope"
+    get "/admin/skills/anfs/nope"
     assert_equal 404, last_response.status
 
     failing = FakeTools.new { FakeTools.failure("psm: no answer", exit: 124) }
     store = self.store
     broken = Class.new(App) { opts.merge!(store:, rpc: failing) }.app
-    response = broken.call(Rack::MockRequest.env_for("/skills/anfs/pmm-images", "HTTP_HOST" => "localhost"))
+    response = broken.call(Rack::MockRequest.env_for("/admin/skills/anfs/pmm-images", "HTTP_HOST" => "localhost"))
     assert_has response[2].join, "psm show failed (exit 124)", "psm: no answer"
   end
 end
 
 class SkillPageViewTest < UiTest
   test "takes what a space's skill has of the same keys (anfs-iaonu), the rest left out" do
-    trail = [["Spaces", "/spaces"], ["lgat/spikes", "/spaces/lgat/spikes"], ["teach", nil]]
+    trail = [["Spaces", "/admin/spaces"], ["lgat/spikes", "/admin/spaces/lgat/spikes"], ["teach", nil]]
     skill = Anfs::SDK::Tools::Wsm::Skill::ShowResult.from(
       "skill" => "lgat/spikes/teach", "name" => "teach", "status" => "ok", "space" => "lgat/spikes",
       "skill_md" => "Plain text, no front matter."

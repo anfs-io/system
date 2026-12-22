@@ -20,7 +20,8 @@ Metrics/BlockLength:
     - "test/**/*"
     - "app.rb"
 
-# The Roda app is the route tree and what its pages are made of; a plugin's side is plugin_routes.rb.
+# The Roda app is the route tree and what its pages are made of; a plugin's side is plugin_routes.rb,
+# an organisation's pages organization_routes.rb.
 Metrics/ClassLength:
   Exclude:
     - "app.rb"
@@ -39,6 +40,7 @@ Metrics/AbcSize:
 Metrics/ModuleLength:
   Exclude:
     - "lib/anfs/kinds.rb"
+    - "organization_routes.rb"
 
 # Phlex components take their own arguments; Phlex::HTML#initialize takes none.
 Lint/MissingSuper:

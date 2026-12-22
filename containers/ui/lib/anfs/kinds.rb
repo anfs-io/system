@@ -16,6 +16,9 @@ module Anfs
   # A source's own row is its source (`sourced: :self`). A resource whose id is a path that may be
   # the source alone (wsm's root space `lgat`) has its first segment as the source (`sourced: :first`).
   #
+  # A kind's page is Admin's (Kind#path: /admin/<key>); an organisation's rows of it are on its own
+  # pages (/<org>/<key>).
+  #
   # `action` says what can be done to a row, as [verb, subject] or nil: the one command that
   # moves it out of the state it is in. The subject is the qualified resource. `fix` is a second,
   # offered where the row's status is explained (a space's page): the command that puts right what
@@ -33,6 +36,8 @@ module Anfs
   # `tip` is the key whose text is the first cell's tooltip (a package's description).
   # The verb a row's DELETE runs (Kind#action_request)
   REMOVE = "remove"
+  # Where what belongs to no organisation is (anfs-ky0g6): every kind's whole list, Events, System
+  ADMIN = "/admin"
   # A row's subject in a path (a package, source/name; a skill, owner/repo:skill), and one with
   # its verb after it: the app's :row and :row_verb matchers
   ROW_SUBJECT = %r{[a-z0-9][\w.:@+/-]*}
@@ -46,6 +51,9 @@ module Anfs
     def initialize(**fields) = super(**KIND_DEFAULTS, **fields)
 
     def command = [tool, *args, "--json"].join(" ")
+
+    # Its page, every row of it (Admin's, anfs-ky0g6: an organisation's are /<org>/<key>)
+    def path = "#{ADMIN}/#{key}"
 
     # The command as core AGENTS.md's keys table names it.
     def list = [tool, *args].join(" ")
@@ -69,7 +77,7 @@ module Anfs
     # remove is DELETE /<kind>/<subject>, any other verb POST /<kind>/<subject>/<verb>. The app's
     # routes match this shape (its :row and :row_verb matchers). [method, path]
     def action_request(verb, subject)
-      verb == REMOVE ? ["delete", "/#{key}/#{subject}"] : ["post", "/#{key}/#{subject}/#{verb}"]
+      verb == REMOVE ? ["delete", "#{path}/#{subject}"] : ["post", "#{path}/#{subject}/#{verb}"]
     end
 
     # Whether [verb, subject] is what the row offers: its action, or its fix
@@ -78,7 +86,7 @@ module Anfs
     end
 
     # Where a command's page (/commands/<id>) links back to
-    def back = ["/#{key}", "Back to #{label.downcase}"]
+    def back = [path, "Back to #{label.downcase}"]
 
     def status = ->(row) { row.status || (unset.respond_to?(:call) ? unset[row] : unset) }
 

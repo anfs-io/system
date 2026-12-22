@@ -60,10 +60,14 @@ module Views
     # query: the page's query string, which its page updates render with (a list's page and filter);
     # stale: the banner (StaleBanner: the code on disk is not what is running, its Restart), else nil; updates:
     # false, no page updates (a page nothing changes: Help's); hub: Help's
-    # sections (the rail's children of it)
+    # sections (the rail's children of it); org: the organisation the page is in (its rail and
+    # places, anfs-ky0g6), nil for Admin's and Help's; switcher: the top bar's organisation switcher
+    # (Org::Switcher), or nil
     def initialize(title:, show:, nonce:, content:, nav: PluginNav.new, bus: nil, query: "", stale: nil, updates: true, # rubocop:disable Metrics/ParameterLists
-                   hub: [])
+                   hub: [], org: nil, switcher: nil)
       @hub = hub
+      @org = org
+      @switcher = switcher
       @stale = stale
       @updates = updates
       @title = title
@@ -94,12 +98,14 @@ module Views
       end
     end
 
-    # Which of the four places a page is in: a command's output is Events' (anfs-pl69r)
+    # Which of the four places a page is in: a command's output is Events' (anfs-pl69r); an
+    # organisation's Home is its home, its events Events, its spaces Work and its catalog System's
+    # place (Catalog)
     def self.place_of(show)
       case show.to_s
-      when "overview" then :home
-      when /\Aplugin:/, "spaces", "space" then :work
-      when "events", /\Ajob:/ then :events
+      when "overview", "org" then :home
+      when /\Aplugin:/, "spaces", "space", "org-spaces", "org-space" then :work
+      when "events", /\Ajob:/, "org-events" then :events
       else :system
       end
     end
@@ -181,12 +187,23 @@ module Views
     end
 
     def places
-      @places ||= [
-        Place.new(key: :home, label: "Home", href: "/", icon: :home),
-        (Place.new(key: :work, label: "Work", href: @nav.home, icon: :work) if @nav.home),
-        Place.new(key: :system, label: "System", href: "/system", icon: :system),
-        Place.new(key: :events, label: "Events", href: "/events", icon: :events)
-      ].compact
+      @places ||= @org ? org_places : admin_places
+    end
+
+    def admin_places
+      [Place.new(key: :home, label: "Admin", href: Anfs::ADMIN, icon: :home),
+       (Place.new(key: :work, label: "Work", href: @nav.home, icon: :work) if @nav.home),
+       Place.new(key: :system, label: "System", href: System::PATH, icon: :system),
+       Place.new(key: :events, label: "Events", href: Events::PATH, icon: :events)].compact
+    end
+
+    # An organisation's: its Home, its work (Items when a plugin has them, else its spaces), its
+    # catalog, its events
+    def org_places
+      [Place.new(key: :home, label: "Home", href: @org.path, icon: :home),
+       Place.new(key: :work, label: "Work", href: @nav.organization_home(@org) || @org.path("spaces"), icon: :work),
+       Place.new(key: :system, label: "Catalog", href: @org.path(Anfs::CatalogFilters::KINDS.first), icon: :packages),
+       Place.new(key: :events, label: "Events", href: @org.path("events"), icon: :events)]
     end
 
     def here = self.class.place_of(@show)
@@ -202,10 +219,13 @@ module Views
         div(class: "mx-auto flex h-12 max-w-[1400px] items-center gap-1 px-4 sm:px-6") do
           render About::Logo.new
           history_buttons
-          a(href: "/", class: "brand mr-4 text-base font-bold tracking-tight hover:no-underline") { "anfs" }
+          a(href: @org ? @org.path : "/", class: "brand mr-3 text-base font-bold tracking-tight hover:no-underline") do
+            "anfs"
+          end
+          render @switcher if @switcher
           # From a phone's width to the rail's: the rail has them all beside
-          nav(aria_label: "Places", class: "hidden items-center gap-1 sm:flex md:hidden") do
-            places.each { it.key == :system ? system_menu(it) : top_link(it) }
+          nav(aria_label: "Places", class: "ml-3 hidden items-center gap-1 sm:flex md:hidden") do
+            places.each { it.key == :system && !@org ? system_menu(it) : top_link(it) }
           end
           div(class: "ml-auto flex items-center gap-1") do
             search_box
@@ -234,13 +254,13 @@ module Views
           end
         end
         render MenuContent.new(class: "w-52") do
-          render(RubyUI::DropdownMenuItem.new(href: "/system", class: "font-medium")) { "All of System" }
+          render(RubyUI::DropdownMenuItem.new(href: System::PATH, class: "font-medium")) { "All of System" }
           render RubyUI::DropdownMenuSeparator.new
           Anfs::KINDS.each_value do |kind|
-            render(RubyUI::DropdownMenuItem.new(href: "/#{kind.key}", **current_kind(kind))) { kind.label }
+            render(RubyUI::DropdownMenuItem.new(href: kind.path, **current_kind(kind))) { kind.label }
           end
           render RubyUI::DropdownMenuSeparator.new
-          render(RubyUI::DropdownMenuItem.new(href: "/system#phone")) { "Open on your phone" }
+          render(RubyUI::DropdownMenuItem.new(href: "#{System::PATH}#phone")) { "Open on your phone" }
           render(RubyUI::DropdownMenuItem.new(href: Anfs::Help.path, **current_help)) { HelpPages::TITLE }
         end
       end
@@ -269,8 +289,8 @@ module Views
     end
 
     # On a phone Work opens what waits on you, when something does (anfs-xhlj 4: the phone is for
-    # reading and answering)
-    def tab_href(place) = place.key == :work ? (@nav.counted || place.href) : place.href
+    # reading and answering); in an organisation, its own work
+    def tab_href(place) = place.key == :work && !@org ? (@nav.counted || place.href) : place.href
 
     def icon(name)
       svg(viewbox: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2", stroke_linecap: "round",
@@ -279,9 +299,10 @@ module Views
       end
     end
 
-    # Work's count: what waits on you, from the plugins (PluginNav#count)
+    # Work's count: what waits on you, from the plugins (PluginNav#count); none in an organisation
+    # (the counts are every organisation's)
     def count(place, tab: false)
-      return unless place.key == :work && (n = @nav.count).positive?
+      return unless place.key == :work && !@org && (n = @nav.count).positive?
 
       span(class: tab ? TAB_COUNT : COUNT, aria_label: "#{n} waiting on you") { n.to_s }
     end
@@ -306,7 +327,7 @@ module Views
     # A plugin's search (Anfs::Plugin#search: dsm's, over its stores), from a phone's width up: a
     # GET of the words to its page, which has a box of its own (a phone's place to search)
     def search_box
-      return unless (search = @nav.search)
+      return unless (search = @org ? @nav.organization_search(@org) : @nav.search)
 
       form(action: search.path, method: "get", role: "search", class: "top-search mr-1 hidden sm:block") do
         label(class: "sr-only", for: "top-search-q") { search.label }
@@ -346,7 +367,7 @@ module Views
     def bus_pop
       div(id: BusDot::ID, popover: true, class: "help-pop bus-pop text-sm", role: "dialog", aria_label: "The bus") do
         render BusLine.new(bus: @bus)
-        a(href: "/events", class: "text-primary") { "See the events" }
+        a(href: Events::PATH, class: "text-primary") { "See the events" }
       end
     end
   end
@@ -368,7 +389,7 @@ module Views
     end
 
     # The rail: the places in sections, a menu on hover or focus (Views::Rail)
-    def rail = render(Rail.new(menu: Rail::Menu.new(nav: @nav, show: @show, hub: @hub)))
+    def rail = render(Rail.new(menu: Rail::Menu.new(nav: @nav, show: @show, hub: @hub, org: @org)))
   end
 
   # ruby_ui's DropdownMenuContent without its style attribute (the CSP allows no inline style; the

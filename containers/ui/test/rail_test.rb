@@ -52,7 +52,7 @@ class RailMenuTest < UiTest
     assert_equal "Decisions", m.current.label
     assert_equal ["Documents"], m.branch.map(&:label)
     assert_equal "Items", menu(chorus, path: "/items/anfs-abcd").current.label
-    assert_equal "Home", menu(chorus, path: "/").current.label
+    assert_equal "Admin", menu(chorus, path: "/admin").current.label
   end
 
   test "falls back on the page's show: a plugin's other branch is its first entry, a command's page Events" do
@@ -102,7 +102,7 @@ class RailMenuTest < UiTest
     work = menu(old).sections.first
 
     refute old.sectioned?
-    assert_equal([["Spaces", "/spaces", "spaces"], ["Hello", "/hello", "plugin:hello"]],
+    assert_equal([["Spaces", "/admin/spaces", "spaces"], ["Hello", "/hello", "plugin:hello"]],
                  work.entries.map { [it.label, it.href, it.key] })
     assert_equal([["Waiting", 2]], work.entries.last.children.map { [it.label, it.count] })
   end
@@ -121,6 +121,6 @@ class RailTest < UiTest
                      'aria-controls="rail-tree-1" aria-label="Pages under Items" data-action="rail#twist">',
                '<ul id="rail-tree-1" class="rail-list rail-children" hidden>',
                '<a href="/items/board" class="rail-link" data-depth="1">'
-    assert_match(%r{<a href="/" class="rail-link" aria-current="page" title="Home" aria-label="Home"}, html)
+    assert_match(%r{<a href="/admin" class="rail-link" aria-current="page" title="Admin" aria-label="Admin"}, html)
   end
 end

@@ -3,7 +3,7 @@
 # The fixture plugin the ui's own specs hold the seam with (spec/plugin_spec.rb): a nav entry with
 # a count, a page from a read, an item page with markdown, a matcher and a path, a banner, a write (PATCH
 # /hello/w/:word, an action), an asset, a lib/ file, a page that raises, a branch (/greetings), a
-# search box.
+# search box, its pages in an organisation (/<org>/hello).
 require_relative "lib/hello_words"
 
 Anfs::Plugin.define("hello", label: "Hello") do
@@ -20,6 +20,9 @@ Anfs::Plugin.define("hello", label: "Hello") do
   banner do
     Anfs::Banner.new(key: "hello-new", text: "A new greeting is ready", href: "/hello", button: "Read it")
   end
+
+  # its pages inside an organisation too: /<org>/hello
+  organization_pages "hello"
 
   routes do |r|
     r.is do

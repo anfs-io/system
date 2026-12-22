@@ -56,7 +56,7 @@ module Anfs
       return [] unless bus && %i[unreachable broken].include?(bus.state)
 
       [Banner.new(key: "bus-down", tone: :bad, text: "The bus is #{bus.state}: lists change only when polled",
-                  href: "/events", button: "See why")]
+                  href: "#{ADMIN}/events", button: "See why")]
     end
 
     def plugin_failed(failures)
@@ -64,7 +64,7 @@ module Anfs
 
       dirs = failures.map { File.basename(it.dir) }
       [Banner.new(key: "plugin-failed", tone: :bad, text: "A plugin did not load: #{dirs.join(", ")}",
-                  href: "/system", button: "See the error")]
+                  href: "#{ADMIN}/system", button: "See the error")]
     end
 
     def failed_today(jobs, now)
@@ -85,7 +85,7 @@ module Anfs
 
         status, count = bad.first
         Banner.new(key: "#{kind.key}-bad", tone: :bad, text: "#{kind.label}: #{count} #{status}",
-                   href: "/#{kind.key}?q=status:#{status.tr(" ", "-")}", button: "See them")
+                   href: "#{kind.path}?q=status:#{status.tr(" ", "-")}", button: "See them")
       end.first(1)
     end
 
@@ -100,7 +100,7 @@ module Anfs
              else
                "Newer versions of #{names.size} packages are in their sources"
              end
-      [Banner.new(key: "packages-outdated", icon: :update, text:, href: "/packages?q=status:outdated",
+      [Banner.new(key: "packages-outdated", icon: :update, text:, href: "#{ADMIN}/packages?q=status:outdated",
                   button: names.size == 1 ? "See it" : "See them")]
     end
 

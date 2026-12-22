@@ -51,14 +51,14 @@ class SortableTablesTest < AppTest
   end
 
   test "sorts System's sources, and the kinds against them by count" do
-    overview = body("/system")
+    overview = body("/admin/system")
     assert_has overview, '<table class="matrix" data-controller="sort" data-sort-key-value="overview">',
                header_button("Source"), header_button("Packages", "number"),
                '<th scope="row" data-sort-value="anfs">', '<td data-sort-value="2">'
   end
 
   test "puts a phone's sort control (select and direction) first in System's tables, its columns the headers'" do
-    overview = body("/system")
+    overview = body("/admin/system")
     kinds = Anfs::KINDS.values.select { it.sourced == true }.map(&:label)
     assert_includes overview, %(data-sort-key-value="overview">#{sort_control("Source", *kinds)})
     assert_equal overview.scan("<table").size, overview.scan('<caption class="sort-control">').size

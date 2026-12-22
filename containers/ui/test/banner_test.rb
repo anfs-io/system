@@ -20,7 +20,7 @@ class BannersTest < UiTest
     assert_attributes banners[1], text: "A command failed today: ppm install x", href: "/commands/ab12",
                                   button: "See the output", icon: :alert
     assert_attributes banners.last, text: "A newer version of acme/ppm is in its source",
-                                    href: "/packages?q=status:outdated", icon: :update
+                                    href: "/admin/packages?q=status:outdated", icon: :update
   end
 
   test "gives a banner a new id when it changes, so a dismissed one comes back" do
@@ -48,7 +48,7 @@ class BannersOnHomeTest < PluginTest
   def shown = last_response.body[/<div role="status" class="banner [^>]*data-banner-id="([^"]+)"/, 1]
 
   test "shows the first, its button and its dismiss; a plugin's attention and its own banner follow" do
-    get "/"
+    get "/admin"
 
     body = last_response.body
     assert_has body, 'id="banner"', 'data-controller="banner"', 'data-action="banner#dismiss"'
@@ -61,15 +61,15 @@ class BannersOnHomeTest < PluginTest
   end
 
   test "shows the next when the first is dismissed in the session, and none when all are" do
-    get "/"
+    get "/admin"
     first, second = banner_ids
 
     set_cookie "#{Anfs::Banners::COOKIE}=#{first}"
-    get "/"
+    get "/admin"
     assert_equal second, shown
 
     set_cookie "#{Anfs::Banners::COOKIE}=#{first}.#{second}"
-    get "/"
+    get "/admin"
     assert_nil shown
     assert_match(/<div id="banner" class="banners[^"]*" hidden/, last_response.body)
   end

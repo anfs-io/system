@@ -21,6 +21,18 @@ module Views
     # The top bar's search box: the first plugin's that declares one (Anfs::Plugin#search), or nil
     def search = plugins.lazy.filter_map { it.search if it.respond_to?(:search) }.first
 
+    # The search box in an organisation: a plugin's whose search is one of its organisation pages,
+    # under /<org>; nil when none is
+    def organization_search(org)
+      plugins.each do |plugin|
+        next unless plugin.respond_to?(:search) && (found = plugin.search)
+        next unless plugin.respond_to?(:organization_page?) && plugin.organization_page?(found.path.split("/")[1])
+
+        return found.with(path: org.path + found.path)
+      end
+      nil
+    end
+
     # What waits, over every plugin's counted entries
     def count = counts.sum { |_, n| n }
 
@@ -34,6 +46,20 @@ module Views
     def asset_roots
       { "" => Anfs::Assets::UI_PUBLIC }.merge(plugins.to_h { ["/plugins/#{it.name}", it.public_dir] })
     end
+
+    # An organisation's rail entries (anfs-ky0g6): each plugin's navs under its organisation pages
+    # (Anfs::Plugin#organization_pages), every path under /<org>; no counts (they are every
+    # organisation's)
+    def organization_entries(org)
+      plugins.flat_map do |plugin|
+        next [] unless plugin.respond_to?(:organization_entries)
+
+        plugin.organization_entries.map { org_entry(plugin, it, org) }
+      end
+    end
+
+    # The first organisation page of the plugins under /<org> (a phone's Work), or nil
+    def organization_home(org) = organization_entries(org).first&.href
 
     # [[section, Rail::Entry]], the plugins' in their order
     def entries
@@ -59,6 +85,13 @@ module Views
       Rail::Entry.new(label: nav.label, href: nav.path, key: (plugin.key if nav.path == plugin.home),
                       icon: nav.icon || :work, count: plugin.count(nav),
                       children: plugin.children(nav).map { entry(plugin, it) })
+    end
+
+    def org_entry(plugin, nav, org)
+      Rail::Entry.new(label: nav.label, href: org.path + nav.path.to_s, key: (plugin.key if nav.path == plugin.home),
+                      icon: nav.icon || :work,
+                      children: plugin.children(nav).select { plugin.organization_page?(it.path.to_s.split("/")[1]) }
+                                      .map { org_entry(plugin, it, org) })
     end
 
     def counts

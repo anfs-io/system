@@ -111,18 +111,18 @@ class RestartAppTest < AppTest
   attr_reader :app
 
   def token(env = ORIGIN)
-    get "/", {}, env
+    get "/admin", {}, env
     last_response.body[/<meta name="csrf-token" content="([^"]+)"/, 1]
   end
 
   test "shows Restart on the stale banner, confirmed, to a viewer who may act" do
-    get "/"
+    get "/admin"
     assert_has last_response.body, MESSAGE, '<form method="post" action="/restart"',
                %(data-turbo-confirm="#{Views::StaleBanner::CONFIRM}")
   end
 
   test "shows no Restart to a viewer who may not act, nor without the toolkit API, nor when not stale" do
-    get "/", {}, "REMOTE_ADDR" => "192.168.1.20"
+    get "/admin", {}, "REMOTE_ADDR" => "192.168.1.20"
     assert_has last_response.body, MESSAGE
     refute_has last_response.body, 'action="/restart"'
 
@@ -131,12 +131,12 @@ class RestartAppTest < AppTest
       opts[:stale] = stale
       opts[:restart] = Anfs::Restart.new(rpc: FakeTools.new(socket: false) { nil })
     end
-    page = Rack::MockRequest.new(bare.app).get("/", "HTTP_HOST" => "localhost", "REMOTE_ADDR" => "127.0.0.1")
+    page = Rack::MockRequest.new(bare.app).get("/admin", "HTTP_HOST" => "localhost", "REMOTE_ADDR" => "127.0.0.1")
     assert_has page.body, MESSAGE
     refute_has page.body, 'action="/restart"'
 
     @stale.message = nil
-    get "/"
+    get "/admin"
     refute_has last_response.body, 'class="stale', 'action="/restart"'
   end
 
@@ -147,7 +147,7 @@ class RestartAppTest < AppTest
     assert_equal 1, detaches.size
 
     @status = { "detached" => "ui-restart", "status" => "running" }
-    get "/"
+    get "/admin"
     assert_has last_response.body, "Restarting…", 'data-controller="restart"',
                %(data-restart-boot-value="#{@restart.boot}"), 'data-restart-url-value="/restart"'
     refute_has last_response.body, 'action="/restart"'
@@ -163,7 +163,7 @@ class RestartAppTest < AppTest
   test "a failed restart stays on the banner with pcm's error, and offers Restart again" do
     @status = { "detached" => "ui-restart", "status" => "failed", "exit" => 1, "ended" => Time.now.to_i,
                 "error" => "pcm: ui did not start" }
-    get "/"
+    get "/admin"
     assert_has last_response.body, MESSAGE, "The restart failed: pcm: ui did not start", 'action="/restart"'
   end
 

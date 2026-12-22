@@ -52,7 +52,7 @@ class HelpDocsTest < UiTest
     assert_equal "https://github.com/acme/system/blob/main/docs/guides/missing.md", help.href("missing.md", from:)
     assert_equal "../../../../etc/passwd", help.href("../../../../etc/passwd", from:)
     assert_equal "https://anfs.io/", help.href("https://anfs.io/", from:)
-    assert_equal "/events", help.href("/events", from:)
+    assert_equal "/admin/events", help.href("/admin/events", from:)
   end
 
   test "says where a document is on the web from the Sources row, and nothing before it is read" do

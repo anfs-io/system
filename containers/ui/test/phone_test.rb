@@ -28,7 +28,7 @@ end
 
 class PhoneServedTest < PhoneTest
   test "shows the ui's tailnet address on System: a link, a QR code, a copy button, the Home Screen steps" do
-    get "/system"
+    get "/admin/system"
 
     assert last_response.ok?
     assert_has section, "Open on your phone", '<a href="https://box.tail.ts.net/"', 'data-controller="copy"',
@@ -38,7 +38,7 @@ class PhoneServedTest < PhoneTest
   end
 
   test "lists what else this machine serves (a VM's ui) apart, never as this ui's address" do
-    get "/system"
+    get "/admin/system"
 
     assert_has section, "Also served from this machine (1)", "https://box.tail.ts.net:8443/", "http://127.0.0.1:19292"
     refute_has section, 'aria-label="QR code for https://box.tail.ts.net:8443/"'
@@ -46,24 +46,24 @@ class PhoneServedTest < PhoneTest
 
   test "says the name must be added to ANFS_UI_HOSTS when the ui would refuse it" do
     @hosts.pop
-    get "/system"
+    get "/admin/system"
 
     assert_has section, "does not answer to box.tail.ts.net", "ANFS_UI_HOSTS=box.tail.ts.net",
                "pcm down ui &amp;&amp; pcm up ui"
   end
 
   test "puts a line on Home that links to System's QR code, closed with its ×" do
-    get "/"
+    get "/admin"
 
     hint = last_response.body[%r{<div class="phone-hint.*?</div>}m]
-    assert_has hint, 'href="/system#phone"', "https://box.tail.ts.net/", 'data-controller="dismiss"',
+    assert_has hint, 'href="/admin/system#phone"', "https://box.tail.ts.net/", 'data-controller="dismiss"',
                'data-dismiss-key-value="anfs-ui:phone-hint"', 'data-action="dismiss#dismiss"'
   end
 
   test "is in System's menu" do
-    get "/containers"
+    get "/admin/containers"
 
-    assert_includes last_response.body[%r{<header class="site-nav.*?</header>}m], 'href="/system#phone"'
+    assert_includes last_response.body[%r{<header class="site-nav.*?</header>}m], 'href="/admin/system#phone"'
   end
 end
 
@@ -71,7 +71,7 @@ class PhoneFunnelTest < PhoneTest
   def serve_list = SERVE_LIST.map { it.merge("funnel" => true) }
 
   test "warns that it is on the public internet" do
-    get "/system"
+    get "/admin/system"
 
     assert_has section, "On the public internet", "tailscale funnel --https=443 off"
   end
@@ -81,11 +81,11 @@ class PhoneNotServedTest < PhoneTest
   def serve_list = []
 
   test "says how to serve it on the tailnet only, and Home says nothing" do
-    get "/system"
+    get "/admin/system"
     assert_has section, "not on your tailnet yet", "tailscale serve --bg 9292", "Never tailscale funnel", "anfs-c0gi"
     refute_has section, "QR code for"
 
-    get "/"
+    get "/admin"
     refute_has last_response.body, "phone-hint"
   end
 end
@@ -94,7 +94,7 @@ class PhoneNoTsmTest < PhoneTest
   def serve_list = FakeTools.failure("refused: tsm is not a toolkit tool", exit: nil, code: -32_601)
 
   test "says to install anfs/tsm" do
-    get "/system"
+    get "/admin/system"
 
     assert_has section, "not known", "anfs package install anfs/tsm", "refused: tsm is not a toolkit tool"
   end

@@ -10,7 +10,7 @@ module Anfs
   # default); page 1 and the default per are left out of a link. A page past the last is an empty
   # page (out_of_range?), never an error: its view says so and links the last.
   #
-  #   pager = Anfs::Pager.new(rows, path: "/packages", params: request.GET)
+  #   pager = Anfs::Pager.new(rows, path: "/admin/packages", params: request.GET)
   #   pager.rows # this page's
   class Pager
     PER = 50

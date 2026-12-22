@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+# Anfs::ADMIN (System's path), at load: development loads the views before lib/ (config.ru)
+require_relative "../lib/anfs/kinds"
+
 module Views
   # Home (anfs-xhlj S2 B): what needs you, in order: what waits on you (the plugins' attention:
   # Items' Waiting on you), what is broken (a status in a bad tone, the bus down, a plugin that did
@@ -102,14 +105,14 @@ module Views
       nav(aria_label: "Counts", class: "flex flex-wrap gap-x-4 gap-y-1 px-1 pt-2 text-sm text-muted-foreground") do
         Anfs::KINDS.each_value do |kind|
           snapshot = @store[kind.key]
-          a(href: "/#{kind.key}", class: "inline-flex min-h-8 items-center gap-1 hover:text-foreground") do
+          a(href: kind.path, class: "inline-flex min-h-8 items-center gap-1 hover:text-foreground") do
             plain kind.label
             strong(class: "font-semibold text-foreground tabular-nums") do
               snapshot&.result&.ok? ? snapshot.result.rows.size.to_s : "–"
             end
           end
         end
-        a(href: "/system", class: "inline-flex min-h-8 items-center font-medium text-primary") { "System ›" }
+        a(href: System::PATH, class: "inline-flex min-h-8 items-center font-medium text-primary") { "System ›" }
       end
     end
   end
@@ -122,9 +125,9 @@ module Views
     # statuses in a bad tone (a missing repository)
     def broken_lines
       lines = []
-      lines << Line.new(count: 1, text: "Bus #{@bus.state}: #{@bus.detail}", href: "/events") if bus_down?
+      lines << Line.new(count: 1, text: "Bus #{@bus.state}: #{@bus.detail}", href: Events::PATH) if bus_down?
       @plugin_failures.each do |failure|
-        lines << Line.new(count: 1, text: "Plugin not loaded: #{failure.dir} (#{failure.error})", href: "/system")
+        lines << Line.new(count: 1, text: "Plugin not loaded: #{failure.dir} (#{failure.error})", href: System::PATH)
       end
       failed = @jobs.select { it.status == Anfs::Jobs::FAILED && it.started_at > Time.now - DAY }
       if failed.any? # the latest's output (the list of them is gone: anfs-pl69r)
@@ -143,7 +146,7 @@ module Views
           next unless Anfs.tone(status) == tone
 
           Line.new(count:, text: "#{kind.label.downcase} #{status}",
-                   href: "/#{kind.key}?q=status:#{status.tr(" ", "-")}")
+                   href: "#{kind.path}?q=status:#{status.tr(" ", "-")}")
         end
       end
     end
@@ -151,6 +154,11 @@ module Views
 
   # System: every kind at a glance (a card each: its count, a bar of its statuses, each status a
   # link to them), then organisations against kinds. On a phone it is the menu of kinds the tab bar opens.
+  # System's page (Admin's)
+  class System < Phlex::HTML
+    PATH = "#{Anfs::ADMIN}/system".freeze
+  end
+
   class System < Phlex::HTML
     include Sortable
 
@@ -192,7 +200,7 @@ module Views
     # A kind as a card (ruby_ui's): its count, a bar of its statuses, each status a link to them
     def tile(kind, snapshot)
       render RubyUI::Card.new(class: "tile rounded-lg px-4 py-3 shadow-xs transition-colors hover:border-ring") do
-        a(href: "/#{kind.key}", class: "tile-head flex min-h-8 items-baseline justify-between hover:no-underline") do
+        a(href: kind.path, class: "tile-head flex min-h-8 items-baseline justify-between hover:no-underline") do
           span(class: "font-medium") { kind.label }
           strong(class: "text-xl leading-none font-semibold tabular-nums") do
             snapshot&.result&.ok? ? snapshot.result.rows.size.to_s : "–"
@@ -270,6 +278,6 @@ module Views
       end
     end
 
-    def filter_href(kind, field, value) = "/#{kind.key}?q=#{field}:#{value.tr(" ", "-")}"
+    def filter_href(kind, field, value) = "#{kind.path}?q=#{field}:#{value.tr(" ", "-")}"
   end
 end
