@@ -88,7 +88,7 @@ prints the formula as it would be (`vrm help formula`).
 Wire each part's repo to anfs's git hooks once:
 
 ```bash
-anfs hooks install <repo>
+anfs hook install <repo>
 ```
 
 After that, a push that changes something gets the next pre-release version committed for it,

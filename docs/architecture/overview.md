@@ -110,7 +110,7 @@ it (`-n` shows the change first). See [wsm's README](../../packages/wsm/README.m
 
 Every tool appends what it did to an event log, one CloudEvent per line, per space:
 `~/.local/state/anfs/events/<space id>/<YYYY-MM>.jsonl` (`host/` when no space applies).
-`anfs events ls` reads it. The format is a standalone spec,
+`anfs event ls` reads it. The format is a standalone spec,
 [anfs-io/events](https://github.com/anfs-io/events).
 
 The **bus** is optional. The `chorus` stack adds:

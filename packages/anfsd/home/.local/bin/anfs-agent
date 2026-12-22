@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# anfs agents — the runs anfsd's dispatch started, and the rules that start them (anfs/anfsd)
+# anfs agent — the runs anfsd's dispatch started, and the rules that start them (anfs/anfsd)
 #
-# Run as `anfs agents ...`: anfs runs anfs-<name> from ~/.local/bin for a command it does not
+# Run as `anfs agent ...`: anfs runs anfs-<name> from ~/.local/bin for a command it does not
 # declare itself (the package seam). Everything is read from anfsd's run records
 # (~/.local/state/anfsd/runs/<run id>/: run.json, event.json, prompt.md, out.log), so it works with
 # anfsd down; the rules come from `anfsd rules --json` (one parser: anfsd's).
@@ -57,7 +57,7 @@ fi
 [ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
 
 if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
-  echo "anfs agents: ${_anfs_lib:-the anfs library} is missing or out of date: install or upgrade anfs, or set ANFS_LIB" >&2
+  echo "anfs agent: ${_anfs_lib:-the anfs library} is missing or out of date: install or upgrade anfs, or set ANFS_LIB" >&2
   exit 69
 fi
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2
@@ -68,7 +68,7 @@ source "$_anfs_lib/paths.sh"
 # The bus's definitions are anfs/nats's (anfsd depends on it)
 ANFS_BUS_LIB="$(anfs_lib_dir anfs.d/nats)/bus.sh"
 if [[ ! -f "$ANFS_BUS_LIB" ]]; then
-  echo "anfs agents: no ${ANFS_BUS_LIB/#$HOME/\~}: install anfs/nats again (ppm install -r anfs/nats)" >&2
+  echo "anfs agent: no ${ANFS_BUS_LIB/#$HOME/\~}: install anfs/nats again (ppm install -r anfs/nats)" >&2
   exit 69
 fi
 for _lib in log cli table service events; do
@@ -79,7 +79,7 @@ done
 source "$ANFS_BUS_LIB"
 unset _lib
 
-CLI_TOOL="anfs agents"
+CLI_TOOL="anfs agent"
 CLI_DESCRIPTION="the runs anfsd's dispatch started, and the rules that start them"
 anfs_bus_paths
 RUNS="$ANFSD_STATE_HOME/runs"
@@ -90,14 +90,14 @@ cli_cmd list "The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE
 
 The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE. Without --all, the
 runs not ended and those that ended in the last day; a held run is held:rate or
-held:queue (anfs agents unhandled: the events no run took). SPENT is what the
+held:queue (anfs agent unhandled: the events no run took). SPENT is what the
 run cost in USD (~: estimated, its whole allowance; -: nothing recorded)" --alias ls \
   --opt "-a --all: Every run" \
   --table "RUN:run STATUS:status RULE:rule ROLE:role SPACE:space HARNESS:harness JOB:job SPENT:spent AGE:age :id :state :reason :spent_usd" --grant read
 cli_cmd unhandled "The events a rule rejected for its queue or rate, never run
 
 The events a rule rejected for its queue or its rate and never ran: EVENT
-SUBJECT RULE (space/rule) REASON AGE (anfs agents redispatch takes them)" \
+SUBJECT RULE (space/rule) REASON AGE (anfs agent redispatch takes them)" \
   --table "EVENT:event SUBJECT:subject RULE:rule REASON:reason AGE:age :space"
 # show's text through lib/anfs/detail.sh; its --json is the run's records as written
 cli_cmd show "A run: its record, the event that started it, its command line, its job" --arg "run" \
@@ -132,8 +132,8 @@ its start" \
   --opt "-y --yes: Do not ask" --arg "event" --arg "[rule]"
 cli_cmd pause "Start no run until resume (queued runs wait; working ones go on)
 
-Pause dispatch: anfsd starts no run until anfs agents resume; what is queued
-waits, nothing is dropped, working runs go on (anfs agents stop for them). The
+Pause dispatch: anfsd starts no run until anfs agent resume; what is queued
+waits, nothing is dropped, working runs go on (anfs agent stop for them). The
 flag is ~/.local/state/anfsd/paused; anfsd's breaker writes it too, after
 ANFSD_BREAKER runs failing in a row" \
   --opt "--reason TEXT: Why (said by anfs bus status and anfsd's log)"
@@ -171,7 +171,7 @@ _ag_run() {
   for d in "$RUNS"/*"$q"; do [[ -f "$d/run.json" ]] && found+=("$d"); done
   case "${#found[@]}" in
     1) REPLY="${found[0]}" ;;
-    0) anfs_die "no run $q (anfs agents ls --all)" ;;
+    0) anfs_die "no run $q (anfs agent ls --all)" ;;
     *) anfs_fail 2 "$q names ${#found[@]} runs: give more of the id" ;;
   esac
 }
@@ -434,7 +434,7 @@ cmd_stop() {
     (( ${#dirs[@]} )) || { anfs_info "no run to stop"; return 0; }
     anfs_confirm "stop ends ${#dirs[@]} runs (their jobs stay)" "Stop ${#dirs[@]} runs?"
   else
-    [[ -n "$q" ]] || cli_usage_err "which run (anfs agents ls), or --all"
+    [[ -n "$q" ]] || cli_usage_err "which run (anfs agent ls), or --all"
     _ag_run "$q"; dirs=("$REPLY")
     anfs_confirm "stop ends run ${q: -8} (its job stays)" "Stop it?"
   fi
@@ -461,7 +461,7 @@ cmd_rules() {
 # grep -F in each scope's file of that month (and the next, for a clock at a month's edge)
 _ag_event_line() {
   local id="$1" ms m1 m2 f l
-  [[ "$id" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]] || anfs_fail 64 "'$id' is not an event id (a UUIDv7: anfs events ls --json)"
+  [[ "$id" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]] || anfs_fail 64 "'$id' is not an event id (a UUIDv7: anfs event ls --json)"
   ms=$(( 16#${id:0:8}${id:9:4} ))
   TZ=UTC printf -v m1 '%(%Y-%m)T' $(( ms / 1000 ))
   TZ=UTC printf -v m2 '%(%Y-%m)T' $(( ms / 1000 + 86400 ))
@@ -471,7 +471,7 @@ _ag_event_line() {
     REPLY="$l"
     return 0
   done
-  anfs_die "no event $id in the log (anfs events ls --json)"
+  anfs_die "no event $id in the log (anfs event ls --json)"
 }
 
 # anfsd's pid when it is running, into REPLY; 1 when it is not
@@ -512,7 +512,7 @@ cmd_redispatch() {
   if _ag_anfsd_pid; then
     kill -HUP "$REPLY"
     if anfs_json_on; then anfs_result event "$id" request "$req" status sent
-    else anfs_info "asked anfsd (pid $REPLY): its log says what it did (anfs bus logs anfsd; anfs agents ls)"
+    else anfs_info "asked anfsd (pid $REPLY): its log says what it did (anfs bus logs anfsd; anfs agent ls)"
     fi
   else
     if anfs_json_on; then anfs_result event "$id" request "$req" status waiting
@@ -535,7 +535,7 @@ cmd_pause() {
   mkdir -p -- "$ANFSD_STATE_HOME"
   TZ=UTC printf 'since %(%Y-%m-%dT%H:%M:%SZ)T by %s: %s\n' -1 "$by" "$reason" > "$PAUSED.tmp" && mv -f -- "$PAUSED.tmp" "$PAUSED"
   if anfs_json_on; then anfs_result paused? true status paused
-  else anfs_info "paused: no run starts until anfs agents resume (working runs go on: anfs agents stop)"
+  else anfs_info "paused: no run starts until anfs agent resume (working runs go on: anfs agent stop)"
   fi
 }
 

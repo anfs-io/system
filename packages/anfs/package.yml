@@ -3,7 +3,7 @@ author: rjayroach
 description: "anfs's settings, shell helpers, git hooks, anfs work and iso"
 # anfs/anfs is what anfs puts in your home beside the installed anfs (core's distro/: the anfs
 # command, the library every tool shares and the package installer, from Homebrew or a checkout):
-# its settings, the shell helpers, the git hook pieces, anfs work, anfs hooks and
+# its settings, the shell helpers, the git hook pieces, anfs work, anfs hook and
 # iso. It depends on ppm's package (its settings and shell helpers). The toolkit
 # (every tool and the software they run on) is the stack anfs/system (stacks/system/stack.yml),
 # which anfs setup installs with `anfs install system` and `anfs implode` removes. The tools don't
@@ -13,7 +13,7 @@ depends: [ppm]
 # anfs onboard): pickers, filters, masked input. Without it, the plain prompts.
 brew: [gum]
 # ~/.local/lib/anfs.d/anfs is one link: anfs/anfs's own pieces of the git hook runner (the library's
-# git-hooks/, which a repo's core.hooksPath points at: anfs hooks): pre-commit (the manifests, the
+# git-hooks/, which a repo's core.hooksPath points at: anfs hook): pre-commit (the manifests, the
 # bands, the layering check), pre-push (patch bumps where a repo asks for them)
 links: [.local/lib/anfs.d/anfs/]
 # anfs work (~/.local/bin/anfs-work) moved here from anfs-dev/dev (anfs-7834): a host with dev's

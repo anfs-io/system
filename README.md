@@ -254,9 +254,9 @@ The tools write what happened to an event log per space (`~/.local/state/anfs/ev
 CloudEvent per line): `anfs report` files `report.filed` and `report.closed`, `anfs organization` and
 `anfs source` (update, add, remove, a change to the settings) `organization.added`, `.removed`,
 `.changed` and `source.updated`, `source.added`, `source.removed`, `source.changed`, `ppm install` and `remove` `package.installed`, `package.removed` and
-`package.failed`. `wsm events ls` reads the space you are in, `anfs events ls` every space; `-f
---once` waits for one (`wsm events ls -f --once --type report.closed --subject <id>`). Every event has
-a severity (`debug`, `info`, `warn`, `error`; a failed verb is an error): `anfs events ls
+`package.failed`. `wsm event ls` reads the space you are in, `anfs event ls` every space; `-f
+--once` waits for one (`wsm event ls -f --once --type report.closed --subject <id>`). Every event has
+a severity (`debug`, `info`, `warn`, `error`; a failed verb is an error): `anfs event ls
 --severity=warn+ --since 1d` is what went wrong today, `--domain=package` narrows it. A space's id
 is `id:` in its `space.yml` (`wsm id`).
 
@@ -273,14 +273,14 @@ anfsd also runs **dispatch rules**: a space's `space.yml` names its roles (`agen
 may reach beyond their job (`access:`) and which event wakes which (`rules:`, each `on:` and
 `wake: <role>`), and anfsd starts
 that agent CLI (claude, opencode, pi, antigravity) in an `anfs work` job, supervised, with nobody
-watching; its life is `run.*` events. `anfs agents ls|unhandled|show|logs|stop|rules|match`. What a run commits lands (merge, install,
+watching; its life is `run.*` events. `anfs agent ls|unhandled|show|logs|stop|rules|match`. What a run commits lands (merge, install,
 push) as the space's `approvals:` say, the person answering in `anfs inbox`. A `rules:` entry
 `{on: <type>, notify: person}` tells you of an event through `anfs notify`; none does until a
 space writes one (`ANFS_NOTIFY=off` turns them off on a host; `anfs bus notify-test` checks the
 path). A file report's `BACKLOG.md` is a view anfsd writes from the reports' records.
 
 And it follows `podman events`: containers and pods starting, dying, removed and their health are
-`container.*` and `pod.*` events in the machine scope (`anfs events ls --type 'container.*' -f`); a
+`container.*` and `pod.*` events in the machine scope (`anfs event ls --type 'container.*' -f`); a
 stopped podman machine is retried with a backoff, never polled (`ANFSD_PODMAN=off` turns it off).
 
 ## Removing It All

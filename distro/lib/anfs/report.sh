@@ -53,7 +53,7 @@
 # follows the report's scope and the machine scope and reads it again only on this report's
 # report.closed or a source.updated (anfs source update logs one per source whose HEAD moved): one
 # git merge-base per event, none per tick. The bare form of waiting for the close:
-#   wsm events ls -f --once --type report.closed --subject <id>
+#   wsm event ls -f --once --type report.closed --subject <id>
 #
 # THE FIX. `close` records the commit: the record's Status line becomes `Status: fixed in
 # <source> <sha> (<date>)`, with a reason `Status: fixed in <source> <sha>: <reason> (<date>)`
@@ -172,7 +172,7 @@ Wait until the fix is available here (exit 0), or the timeout (1); 2 for
 an unknown id. Waits on events: the state is read again on the report's
 report.closed and on each source.updated (anfs source update), never on a
 timer. A GitHub issue closed by hand is seen at the next source.updated.
-The bare form: wsm events ls -f --once --type report.closed --subject <id>" \
+The bare form: wsm event ls -f --once --type report.closed --subject <id>" \
     --opt "--timeout SECS: Give up after this long (default 3600)" \
     --arg "id"
 }

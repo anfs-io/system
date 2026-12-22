@@ -188,7 +188,7 @@ again". Pushing again goes through.
 A repo that no release names as a part is left alone.
 
 vrm's piece of core's git hook runner does this on pre-push
-(`~/.local/lib/anfs.d/vrm/hooks/pre-push`). `anfs hooks install <repo>` wires a repo to the
+(`~/.local/lib/anfs.d/vrm/hooks/pre-push`). `anfs hook install <repo>` wires a repo to the
 runner, and `git config vrm.bump off` turns the piece off in a repo.
 
 ## Plugins

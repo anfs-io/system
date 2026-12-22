@@ -21,7 +21,7 @@ changing what it governs.
 MUST inspect anfs state with anfs's own tools before writing your own commands: the sources
 (`anfs source ls [--fetch]`, `anfs source show <source>`: branch, ahead, behind, last fetch, changes),
 packages (`ppm list`, `ppm show`), containers, machines, skills, spaces, stacks (`pcm`, `pmm`,
-`psm`, `wsm`, `anfs ls`/`show`) and events (`anfs events ls`), with `--json` when a program
+`psm`, `wsm`, `anfs ls`/`show`) and events (`anfs event ls`), with `--json` when a program
 reads it. When no tool can answer, note the gap in the project's BACKLOG (the question, what is
 missing), then fall back to git, find or yq. A gap is a list or a show to add, the way `anfs source
 show` came from a git loop over the sources (core AGENTS.md, "What This Is").

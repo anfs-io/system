@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # anfs: events — space ids, anfs_event_log (one JSON line per event, appended to the space's log in
-# STATE), and `events ls`, the one list command `wsm events ls` and `anfs events ls` share (as
+# STATE), and `event ls`, the one list command `wsm event ls` and `anfs event ls` share (as
 # repo.sh's push is `anfs source push` and `wsm repo push`).
 #
 #   anfs_event_log [--at DIR|--machine] [--severity LEVEL] <type> <subject> [key=value...]
@@ -51,7 +51,7 @@
 # $ANFS_EVENTS_SPOOL/<space id>|host/<YYYY-MM>.jsonl instead of the log, and anfsd moves them into
 # the log under the run's identity (it stamps actor, actorspace, actorrole, actorrun, and keeps a
 # differing claim in actorclaimed). The line may then be at most 4096 - 512 bytes, the room the
-# stamp needs. Reading (events ls, report wait) still reads the log: a run sees its own events
+# stamp needs. Reading (event ls, report wait) still reads the log: a run sees its own events
 # there once anfsd has ingested them, a second or so later.
 #
 # A CURSOR (agents/06a): where a reader is in the log, as a byte offset per month file (the
@@ -70,10 +70,10 @@
 # anfs_event_cursor_init (the ends of the current files), anfs_event_from <cursor> <fn> (the
 # backlog from the positions, file by file, in log order), anfs_event_follow_from <cursor> <fn>
 # (then following), anfs_event_cursor_save <file> [claim] (the positions reached, through
-# files.sh's anfs_write_atomic); `events ls --cursor FILE` is them.
+# files.sh's anfs_write_atomic); `event ls --cursor FILE` is them.
 #
 # Functions only, the bash floor (5.2: EPOCHREALTIME, SRANDOM), no tool's code. Needs paths.sh,
-# log.sh, and for events ls cli.sh and table.sh; for cursors files.sh.
+# log.sh, and for event ls cli.sh and table.sh; for cursors files.sh.
 
 ANFS_EVENTS_HOME="$ANFS_STATE_HOME/events"
 ANFS_EVENT_MAX=4096
@@ -504,20 +504,20 @@ _anfs_event_log() {
   cat >> "$file" <<< "$line" 2>/dev/null || { _ANFS_EV_WHY="cannot append to $(anfs_display "$file")"; return 1; }
 }
 
-# --- events ls ----------------------------------------------------------------------------------
+# --- event ls -----------------------------------------------------------------------------------
 
-# Declare `<tool> events list` (alias ls) with the shared options; extra cli_cmd words (anfs's
+# Declare `<tool> event list` (alias ls) with the shared options; extra cli_cmd words (anfs's
 # --all) go on the end
 anfs_event_cli() {
   local what="$1"
   shift
-  cli_group events "The event log: what happened, in which space, by whom"
-  cli_cmd "events list" "The event log's events, oldest first
+  cli_group event "The event log: what happened, in which space, by whom"
+  cli_cmd "event list" "The event log's events, oldest first
 
 The events of $what, oldest first: EVENT (time, type), SUBJECT,
 SPACE, BY, and HOST (where it was written) when the events shown come
 from more than one host (a bus joining hosts). -f keeps printing new ones; -f --once ends at the
-first match (how an agent waits: wsm events ls -f --once
+first match (how an agent waits: wsm event ls -f --once
 --type report.closed --subject <report id>). The list flags filter
 them: --type (short, report.*, or full, io.anfs.report.*), --domain
 (the type without its verb: package, report), --severity (debug,
@@ -783,7 +783,7 @@ anfs_event_ls() {
   anfs_event_follow _anfs_ev_ls_line
 }
 
-# `events ls --cursor FILE`: from FILE's positions, in log order (file by file, not merged by
+# `event ls --cursor FILE`: from FILE's positions, in log order (file by file, not merged by
 # id), the filters as usual; the positions reached saved into FILE after the backlog, and with -f
 # after each printed line (--once: just past the line it printed). Printing comes first, so a
 # reader killed in between prints a line again rather than missing one. 1 when FILE cannot be
@@ -827,11 +827,11 @@ _anfs_ev_cur_line() {
   ${CLI_OPT[once]:-false}
 }
 
-# --- events validate ---------------------------------------------------------------------------
+# --- event validate ----------------------------------------------------------------------------
 
-# Declare `<tool> events validate`
+# Declare `<tool> event validate`
 anfs_event_validate_cli() {
-  cli_cmd "events validate" "Check the event log against the event spec
+  cli_cmd "event validate" "Check the event log against the event spec
 
 Check $1 against the event spec (anfs-io/events:
 SPEC.md), every month file, the recorder's .bus.jsonl included, or the FILEs
@@ -865,15 +865,15 @@ anfs_event_validate() {
     source "$buslib"
   fi
   declare -F anfs_bus_anfsd_bin >/dev/null ||
-    anfs_fail_next 69 "ppm install anfs/anfsd" "no anfsd: events validate runs anfsd validate, the validator anfs/anfsd ships"
+    anfs_fail_next 69 "ppm install anfs/anfsd" "no anfsd: event validate runs anfsd validate, the validator anfs/anfsd ships"
   declare -p ANFS_BUS_SVC_ANFSD >/dev/null 2>&1 || anfs_bus_paths
   anfs_bus_anfsd_bin ||
-    anfs_fail_next 69 "ppm install anfs/anfsd" "no anfsd${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN}: events validate runs anfsd validate, the validator anfs/anfsd ships"
+    anfs_fail_next 69 "ppm install anfs/anfsd" "no anfsd${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN}: event validate runs anfsd validate, the validator anfs/anfsd ships"
   bin="$REPLY"
   "$bin" validate "${files[@]}"
 }
 
-# A followed line, for events ls: printed when it matches; 0 (stop) with --once
+# A followed line, for event ls: printed when it matches; 0 (stop) with --once
 _anfs_ev_ls_line() {
   _anfs_ev_match "$1" || return 1
   _anfs_ev_print "$(_anfs_ev_out "$1")"$'\n'

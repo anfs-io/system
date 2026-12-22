@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# Space ids and wsm events ls: `id:` in space.yml, written once (wsm new, wsm id --new), never
-# changed; wsm ls says when one is missing, malformed or shared; `wsm events ls` reads the log of
+# Space ids and wsm event ls: `id:` in space.yml, written once (wsm new, wsm id --new), never
+# changed; wsm ls says when one is missing, malformed or shared; `wsm event ls` reads the log of
 # the space around . or of the spaces a spec names (lib/anfs/events.sh). wsm move keeps an id:
 # move.bats.
 # Run: bats packages/wsm/tests/ids.bats
@@ -116,40 +116,40 @@ setup() {
   [ "$(ls_field acme/main/bare id)" = null ]
 }
 
-# --- wsm events ls --------------------------------------------------------------------------
+# --- wsm event ls --------------------------------------------------------------------------
 
 # An event through the library, filed in <dir>'s space
 emit_at() {
   ANFS_EVENTS=on bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"; source "$ANFS_LIB_DIR/events.sh"; anfs_event_log --at "$@"' _ "$@"
 }
 
-@test "wsm events ls: the space around ., an id spec, a prefix; a space with no id warns" {
+@test "wsm event ls: the space around ., an id spec, a prefix; a space with no id warns" {
   emit_at "$SD/main/tech" report.filed r-1
   emit_at "$SD" space.made acme
   emit_at "$BATS_TEST_TMPDIR" other.thing h
   cd "$SD/main/tech"
-  run wsm events ls
+  run wsm event ls
   [ "$status" -eq 0 ] && [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *$'report.filed\tr-1\tacme/main/tech\t'* ]]
-  run wsm events ls acme
+  run wsm event ls acme
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *space.made* ]]
-  run wsm events ls acme/
+  run wsm event ls acme/
   [ "$status" -eq 0 ]
   [[ "$output" == *"warning: acme/main/bare has no id, so no events (wsm id --new acme/main/bare)"* ]]
   [[ "$output" == *space.made* && "$output" == *report.filed* && "$output" != *other.thing* ]]
-  run wsm events ls acme/main/bare
+  run wsm event ls acme/main/bare
   [ "$status" -eq 1 ]
-  run wsm events ls acme/nope
+  run wsm event ls acme/nope
   [ "$status" -eq 1 ]
   cd "$SD/main/bare"
-  run wsm events ls
+  run wsm event ls
   [ "$status" -eq 1 ] && [[ "$output" == *"has no id, so no events"* ]]
   run wsm __event_spaces acme/main/
   [ "$output" = $'wsm: warning: acme/main/bare has no id, so no events (wsm id --new acme/main/bare)\nacmetech22' ]
 }
 
-@test "wsm events ls -f --once ends when the space's event is appended" {
+@test "wsm event ls -f --once ends when the space's event is appended" {
   cd "$SD/main/tech"
-  ( exec "$WSM" events ls -f --once --type report.closed --subject r-2 ) > "$BATS_TEST_TMPDIR/bg" 2>&1 3>&- &
+  ( exec "$WSM" event ls -f --once --type report.closed --subject r-2 ) > "$BATS_TEST_TMPDIR/bg" 2>&1 3>&- &
   bgpid=$!
   sleep 1.5
   kill -0 "$bgpid"

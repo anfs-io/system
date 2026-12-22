@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # core's git hook runner (lib/anfs/git-hooks), core/anfs's pieces (lib/anfs.d/anfs/hooks:
-# pre-commit's manifests, bands and layering; pre-push's patch bumps, asked for) and anfs hooks
-# (home/.local/bin/anfs-hooks: wiring a repo's own core.hooksPath). Local repos and bare remotes
+# pre-commit's manifests, bands and layering; pre-push's patch bumps, asked for) and anfs hook
+# (home/.local/bin/anfs-hook: wiring a repo's own core.hooksPath). Local repos and bare remotes
 # in a temp HOME with the XDG variables inside it; no network.
 # Run: timeout 300 bats packages/anfs/tests/hooks.bats </dev/null
 
@@ -27,7 +27,7 @@ setup() {
   export ANFS_LIB="$(cd "$CORE/distro/lib/anfs" && pwd)"
   ln -s "$CORE/packages/anfs/home/.local/lib/anfs.d/anfs" "$HOME/.local/lib/anfs.d/anfs"
   printf 'organizations: {}\n' > "$HOME/.config/anfs/machine.yml"
-  HOOKS="$CORE/packages/anfs/home/.local/bin/anfs-hooks"
+  HOOKS="$CORE/packages/anfs/home/.local/bin/anfs-hook"
   RUNNER="$ANFS_LIB/git-hooks"
   git init -q -b main "$T/r"
   cd "$T/r"
@@ -49,7 +49,7 @@ commit() {
   git commit -q -m "$msg"
 }
 
-@test "anfs hooks: install sets the repo's own core.hooksPath (never the global one), status, uninstall" {
+@test "anfs hook: install sets the repo's own core.hooksPath (never the global one), status, uninstall" {
   run hooks install
   [ "$status" -eq 64 ]
   [[ "$output" == *"name the repos"* ]]

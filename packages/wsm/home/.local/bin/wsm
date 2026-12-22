@@ -260,7 +260,7 @@ Check each space.yml SPEC names (none: the space at .) against its schema
 (~/.local/share/wsm/space.schema.yml): a row per finding, naming the field,
 with the schema's description; ok when there is none. Errors are what wsm
 refuses or the schema does not allow; warnings, what is kept and read as none
-or not read at all. anfsd's keys are anfsd's (anfs agents rules). Exit 1 on
+or not read at all. anfsd's keys are anfsd's (anfs agent rules). Exit 1 on
 an error" --arg "[spec]" --example "wsm validate lgat/" \
   --table "SPACE:space LEVEL:level FIELD:field MESSAGE:message :description" --grant read
 anfs_event_cli "the space around . (no SPEC), or the spaces SPEC names: an id
@@ -3286,15 +3286,15 @@ _event_sids() {
   $any || fail 1 "no space with an id in: $*"
 }
 
-# Plumbing for anfs events ls SPEC...: the ids
+# Plumbing for anfs event ls SPEC...: the ids
 cmd___event_spaces() { _event_sids "$@"; }
 
-# `wsm events ls [SPEC...]`: the space around . when none
-cmd_events_list() {
+# `wsm event ls [SPEC...]`: the space around . when none
+cmd_event_list() {
   local sid
   ANFS_EVENTS_DIRS=() ANFS_EVENTS_EVERY=false
   if [[ $# -eq 0 ]]; then
-    anfs_event_space_at "$PWD" || fail "$EX_NOTFOUND" "not inside a space: wsm events ls <spec>"
+    anfs_event_space_at "$PWD" || fail "$EX_NOTFOUND" "not inside a space: wsm event ls <spec>"
     [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id --new ${ANFS_EV_SPATH:-<space>}" "${ANFS_EV_SPATH:-this space} has no id, so no events"
     ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/$ANFS_EV_SID")
   else
@@ -3586,7 +3586,7 @@ _wl_print() {
   done
   if (( _WL_N > 50 )); then
     _anfs_ev_parse "${_WL_LINES[49]}"
-    printf '  ... %d more: wsm events ls --after %s\n' $(( _WL_N - 50 )) "$EV_ID"
+    printf '  ... %d more: wsm event ls --after %s\n' $(( _WL_N - 50 )) "$EV_ID"
   fi
 }
 

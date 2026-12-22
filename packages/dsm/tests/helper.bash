@@ -64,7 +64,7 @@ repo() {
 # --- The repositories anfs knows (dsm finds stores among them: anfs-daqw) --------------------
 # Stub anfs and wsm, reading what the test registered: `anfs source ls --json` prints
 # $STUB/src.json ({source, path}), `wsm repo list --json` $STUB/wsm.json (wsm's keys; filters
-# ignored: dsm filters), `anfs events ...` $STUB/events.jsonl
+# ignored: dsm filters), `anfs event ...` $STUB/events.jsonl
 stubs() {
   STUB="$BATS_TEST_TMPDIR/stub"
   mkdir -p "$STUB" "$BATS_TEST_TMPDIR/bin"
@@ -74,7 +74,7 @@ stubs() {
 #!/usr/bin/env bash
 case "\$1 \${2:-}" in
   "source ls"|"source list") cat "$STUB/src.json" ;;
-  events*) [[ ! -f "$STUB/events.jsonl" ]] || cat "$STUB/events.jsonl" ;;
+  event*) [[ ! -f "$STUB/events.jsonl" ]] || cat "$STUB/events.jsonl" ;;
   *) exit 64 ;;
 esac
 STUBEOF

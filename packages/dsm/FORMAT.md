@@ -517,7 +517,7 @@ rounds:                        # one per dsm ask, oldest first; round: its place
 A key with no value is left out. `discuss` sends the question back to a conversation (the asker
 takes it up there; a value may stand); `withdrawn` is the asker's taking it back. Each ask and each
 answer is one commit of the sidecar alone, with `Dsm-Item: <id>`; after the commit, an event in
-the source's space (anfs events, `io.anfs.question.asked`: data `round`, `questions`;
+the source's space (anfs event, `io.anfs.question.asked`: data `round`, `questions`;
 `io.anfs.question.answered`: data `question`, `state`, `round`; the subject the item's id). Git is
 the truth; the event is only what wakes a waiter. What can be rebuilt from git may be indexed
 (anfs-adru2); a half-typed answer is the browser's, never the file's.
@@ -657,7 +657,7 @@ withdrawn: {at: "...", by: human:rj, space: org/marketing, reason: "..."}  # wit
   space's above it. A final notice is held while its comment period is open and a Consulted space
   has not responded.
 - **Commits and events.** Each write is one commit in the register (the notice and, at posting, its
-  sidecar) with `Dsm-Item: <notice id>`; then an event in the register's space (anfs events:
+  sidecar) with `Dsm-Item: <notice id>`; then an event in the register's space (anfs event:
   `notice.posted`, `notice.responded`, `notice.final`, `notice.withdrawn`; the subject the id).
 - The command line: `dsm notice post|list|show|respond|final|withdraw` (`dsm help
   notices`). `list` is the register as posted, oldest first (`NOTICE STATE DATE POSTED_BY ROLE

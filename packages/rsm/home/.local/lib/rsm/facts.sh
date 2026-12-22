@@ -10,7 +10,7 @@
 #             trailer (an old store's trailer too), else inferred from the message or the files;
 #             version bumps (package.yml, stack.yml); branches not merged; and, for the
 #             reconcile, every commit that names an item done in the window, whenever it was made
-#   events    the event log's (anfs events ls) in the window
+#   events    the event log's (anfs event ls) in the window
 #
 # The repos: the store's (its space's tree, source: entries too, dsm's P_RCANON), narrowed by the
 # entry's repos:, and the store itself. A repo is read from the commit the last report read up to
@@ -434,7 +434,7 @@ _rs_units() {
   rm -rf -- "$tmp"
 }
 
-# Events in the window from the event log (anfs events ls), as a JSON object
+# Events in the window from the event log (anfs event ls), as a JSON object
 _rs_events() {
   local start="$1" end="$2" since
   if ! command -v anfs >/dev/null 2>&1; then
@@ -442,14 +442,14 @@ _rs_events() {
     return 0
   fi
   TZ=UTC printf -v since '%(%Y-%m-%dT%H:%M:%S)T' "$start"
-  anfs events ls --all --since "$since" --json 2>/dev/null </dev/null |
+  anfs event ls --all --since "$since" --json 2>/dev/null </dev/null |
     jq -s --argjson s "$start" --argjson e "$end" '
       map(select((.time // "") | sub("\\.[0-9]+"; "") | (fromdateiso8601? // 0) | . >= $s and . < $e)) |
       map({time:(.time | sub("\\.[0-9]+"; "") | fromdateiso8601 | strflocaltime("%Y-%m-%dT%H:%M")),
            type:(.type | sub("^io\\.anfs\\."; "")), subject, actor,
            version:(.data.version? // null), from:(.data.from? // null)}) |
       {status:"ok", counts:(group_by(.type) | map({key:.[0].type, value:length}) | from_entries), items:(.[0:300])}' ||
-    jq -n '{status:"anfs events ls failed", counts:{}, items:[]}'
+    jq -n '{status:"anfs event ls failed", counts:{}, items:[]}'
 }
 
 # Every fact of a space's window, as one JSON object on stdout: <store index> <start> <end>

@@ -11,7 +11,7 @@ pods do as `container.*` and `pod.*` events in the machine scope; and records wh
 publish to NATS directly (its consumer `anfsd-recorder`) into `<scope>/<YYYY-MM>.bus.jsonl` beside
 the spool's month file, so the files stay the complete record; and tells you, through `anfs
 notify`, of the events a space turns on (`rules:`'s `notify: person`; none until one does). Every event follows the event
-spec, https://github.com/anfs-io/events (`anfs events validate` runs `anfsd validate` over the
+spec, https://github.com/anfs-io/events (`anfs event validate` runs `anfsd validate` over the
 log). AGENTS.md, "The bus" and "Dispatch"; the code and its own
 docs are in anfs-io/runtime.
 
@@ -23,19 +23,19 @@ anfs bus logs anfsd -f
 anfs bus restart anfsd
 anfs bus reload                     # the dispatch rules again (SIGHUP)
 anfs bus notify-test                # a notification through the running anfsd: sent, or why not
-anfs agents rules                   # RULE STATUS SPACE ON AS HARNESS TOOLS (what a run may use: tools:, else read-only)
-anfs agents match --type report.filed --space anfs --subject r-1 --data to=file \
+anfs agent rules                   # RULE STATUS SPACE ON AS HARNESS TOOLS (what a run may use: tools:, else read-only)
+anfs agent match --type report.filed --space anfs --subject r-1 --data to=file \
   --data package=anfs/pcm          # what the rules would do with that event; starts nothing
-anfs agents ls                      # the runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE
-anfs agents show <run>; anfs agents logs <run> -f; anfs agents stop <run>
+anfs agent ls                      # the runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE
+anfs agent show <run>; anfs agent logs <run> -f; anfs agent stop <run>
 anfs inbox                          # what waits on you: approvals (merge, install, push, policy), unhandled work
                                     # (a verify: that failed again, a needs-decision: redispatch --note or dismiss)
 anfs inbox show <id>                # the commits, the diffstat, verify:, the exact commands approve runs
 anfs inbox approve <id>             # anfsd performs it (a policy or a push: typed back at the terminal)
                                     # then says what happened: merged core a..b, installed anfs/pcm,
                                     # by hand: ..., next: install ... (anfs inbox approve <id>)
-anfs events ls --type 'container.*' -f   # containers as podman reports them
-anfs events validate                # the log against the event spec (anfsd validate)
+anfs event ls --type 'container.*' -f   # containers as podman reports them
+anfs event validate                # the log against the event spec (anfsd validate)
 ```
 
 ## The binary: a release, or built from source
@@ -62,7 +62,7 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   `anfsd.log` (macOS), `runs/<run id>/` (`run.json`, `event.json`, `prompt.md`, the harness's
   settings file, `out.log`, `exit`, a `cancel` marker, `events/` the run's own spool and
   `cursors.json` how far anfsd moved it into the log; `verify.log`; `dismiss.json`, then
-  `dismissed.json`, an unhandled item dismissed), `redispatch/` (`anfs agents redispatch`'s
+  `dismissed.json`, an unhandled item dismissed), `redispatch/` (`anfs agent redispatch`'s
   requests, removed once handled), `approvals/<id>/` (`approval.json`, `commits.txt`,
   `diffstat.txt`, `verify.log`, `step.log`, `answer.json`: `anfs inbox`), `policy/<space id>.json`
   (the `approvals:` in force, as the person last accepted it), `podman.json` (podman's state for `anfs
@@ -107,7 +107,7 @@ rules:
 
 `on:` is what a `wake:` rule takes (a type glob, `subject`, `data`, `space`). anfsd's notify sink
 gathers a space's events for 10 s and tells you once (`anfs: merge core +3 (r-20261024-2)`,
-`anfs: 2 approvals waiting`; the message is what to run next, `anfs inbox` or `anfs events
+`anfs: 2 approvals waiting`; the message is what to run next, `anfs inbox` or `anfs event
 ls`), so an approval answered at once (`auto`) is not told; at most one a minute per space. It
 delivers through `anfs notify` (anfs/anfs: terminal-notifier when it is on PATH, else osascript, on
 macOS; notify-send on Linux, which needs your session bus; or `ANFS_NOTIFY_CMD`), and

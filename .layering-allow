@@ -104,7 +104,7 @@ packages/anfs/tests/work.bats:rpi-imager anfs-6g8un # tests: a harness or stack 
 packages/anfs/tests/work.bats:ssh-key anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/work.bats:ventoy anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfsd/home/.config/anfsd/anfsd.env:claude anfs-6g8un # code or its comments
-packages/anfsd/home/.local/bin/anfs-agents:claude anfs-6g8un # code or its comments
+packages/anfsd/home/.local/bin/anfs-agent:claude anfs-6g8un # code or its comments
 packages/anfsd/home/.local/bin/anfs-bus:antigravity anfs-6g8un # code or its comments
 packages/anfsd/tests/agents.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfsd/tests/agents.bats:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
