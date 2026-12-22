@@ -4574,6 +4574,11 @@ distro/lib/anfs/     what every tool sources
   tool/template/ # the generated tool, placeholders {{tool}} {{TOOL}} {{description}} {{author}}
                # and #{{if records}} ... #{{else}} ... #{{end}} blocks (anfs tool new --records)
   tool/calls.awk # anfs tool check's calls rule: a call to another tool's install or remove passes --by
+  schema.sh    # anfs_schema_check <schema> <file> <root> <shown>: a YAML value against a JSON Schema
+               # in YAML (the subset its header names), with yq and bash; findings in arrays. Fails
+               # closed: a file of two documents, a key twice, anchors or aliases, a control
+               # character, a tag, an empty or shapeless schema is refused (1), never passed. No
+               # caller yet: wsm validate's own reader (_schema_check) is to fold into it (anfs-m1y4f)
   interaction.sh # anfs interaction (anfs_interaction_cli: new, list): candidates for a structured
                # exchange between agents or layers, one JSON line each in STATE. See "Interaction
                # candidates: anfs interaction"

@@ -24,6 +24,8 @@ why something works the way it does.
 - [How the parts talk](architecture/communication.md): the few ways the tools, anfsd, the
   dashboard and your agents pass word to each other, one name for each, and one flow from start
   to finish.
+- [Security](architecture/security.md): what your AI agents may and may not do on your machines,
+  how far each safeguard holds, and what is not protected yet.
 
 ## Concepts
 
