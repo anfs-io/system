@@ -234,10 +234,23 @@ space() {
   [ "$status" -eq 1 ]
 }
 
-@test "host ls: the session hosts; one installed is the one used, several need AGM_SESSION_HOST" {
+@test "host ls: the session hosts; the highest priority is used, AGM_SESSION_HOST over it, a tie needs it" {
   host
   agm host ls
-  [ "$output" = $'sh1\tok\tmine/sh1' ]
+  [ "$output" = $'sh1\tok\tmine/sh1\ttrue' ]
+  mkdir -p "$HOME/.local/lib/agm.d/sh2"; cp "$HOME/.local/lib/agm.d/sh1/session-host" "$HOME/.local/lib/agm.d/sh2/"
+  cat > "$FX/ppm-list-meta-session_host.json" <<'JSON'
+[{"package":"mine/sh1","status":"installed","value":"{\"name\":\"sh1\",\"priority\":10}"},
+ {"package":"mine/sh2","status":"installed","value":"{\"name\":\"sh2\",\"priority\":50}"},
+ {"package":"mine/sh3","status":"available","value":"{\"name\":\"sh3\",\"priority\":90}"}]
+JSON
+  agm host ls
+  [ "$output" = $'sh1\tok\tmine/sh1\tfalse\nsh2\tok\tmine/sh2\ttrue' ]
+  AGM_SESSION_HOST=sh1 ANFS_TABLE= agm --json host ls
+  [ "$(jq_ "$output" '[.[] | [.host, .current, .priority]]')" = '[["sh1",true,10],["sh2",false,50]]' ]
+  sed -i.bak 's/:50/:10/' "$FX/ppm-list-meta-session_host.json"
+  agm host ls
+  [ "$output" = $'sh1\tok\tmine/sh1\tfalse\nsh2\tok\tmine/sh2\tfalse' ]
 }
 
 # --- sync and check -------------------------------------------------------------------------------

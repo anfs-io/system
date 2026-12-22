@@ -105,9 +105,10 @@ cli_cmd "host list" "The session hosts installed, and whether agm can use each
 The session hosts: each installed package whose package.yml says it is one
 (meta.session_host): HOST STATUS PACKAGE. STATUS is ok, no-adapter (no
 ~/.local/lib/agm.d/<package>/session-host) or, with --all, available.
-AGM_SESSION_HOST says which one agm uses when several are installed" --alias ls --grant read \
+CURRENT is the one agm uses: AGM_SESSION_HOST's, else the highest priority
+(meta.session_host.priority, 0 when absent)" --alias ls --grant read \
   --opt "-a --all: Also those the sources have, not installed" \
-  --table "HOST:host STATUS:status PACKAGE:package :adapter"
+  --table "HOST:host STATUS:status PACKAGE:package CURRENT:current? :priority# :adapter"
 
 cli_cmd sync "Give every harness the instructions, skills and MCP servers declared
 
@@ -742,15 +743,15 @@ complete_space() { wsm ls --json 2>/dev/null | yq -p json -oy -r '.[] | select(.
 #   events <id>                optional (69: none): its state changes as lines, as they happen;
 #                              without it agm polls status, and after a restart re-lists and
 #                              takes over the sessions that are there
-# Which host: AGM_SESSION_HOST, else the one installed (several: the setting must say). An agent
+# Which host: AGM_SESSION_HOST, else the highest priority installed (a tie: the setting says). An agent
 # whose session: is headless needs none: each wake is one turn of its harness, its output a log.
 
 # The session hosts installed, a line each: name package status adapter
 _agm_host_rows() {
-  local all="${1:-false}" json name st pkg pn adapter
+  local all="${1:-false}" json name st pkg pri pn adapter
   json=$(ppm list --all --meta session_host --json 2>/dev/null) || json='[]'
   [[ -n "$json" ]] || json='[]'
-  while IFS=$'\t' read -r name st pkg; do
+  while IFS=$'\t' read -r name st pkg pri; do
     [[ -n "$name" ]] || continue
     pn="${pkg##*/}" adapter=""
     if [[ "$st" == installed || "$st" == outdated ]]; then
@@ -761,30 +762,33 @@ _agm_host_rows() {
     elif [[ "$all" != true ]]; then continue
     else st=available
     fi
-    printf '%s\t%s\t%s\t%s\n' "$name" "$st" "$pkg" "${adapter:--}"
-  done < <(yq -p json -o tsv '.[] | [((.value | from_json | .name) // (.package | sub(".*/"; ""))), (.status // "available"), .package]' <<< "$json" 2>/dev/null)
+    [[ "$pri" =~ ^-?[0-9]+$ ]] || pri=0
+    printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$st" "$pkg" "${adapter:--}" "$pri"
+  done < <(yq -p json -o tsv '.[] | (.value | from_json) as $v | [($v.name // (.package | sub(".*/"; ""))), (.status // "available"), .package, ($v.priority // 0)]' <<< "$json" 2>/dev/null)
 }
 
 cmd_host_list() {
-  local name st pkg adapter
-  while IFS=$'\t' read -r name st pkg adapter; do
+  local name st pkg adapter pri use=""
+  use=$(_agm_host 2>/dev/null && printf %s "$AGM_HOST") || use=""
+  while IFS=$'\t' read -r name st pkg adapter pri; do
     [[ "$adapter" != - ]] || adapter=""
-    anfs_row "$name" "$st" "$pkg" "$adapter"
+    anfs_row "$name" "$st" "$pkg" "$( [[ "$name" == "$use" ]] && echo true || echo false)" "$pri" "$adapter"
   done < <(_agm_host_rows "${CLI_OPT[all]:-false}") | anfs_table
 }
 
 # The session host's adapter, into REPLY (and AGM_HOST, its name); 69 when there is none to use
 _agm_host() {
-  local want="${AGM_SESSION_HOST:-}" name st pkg adapter n=0 found="" names=""
-  while IFS=$'\t' read -r name st pkg adapter; do
+  local want="${AGM_SESSION_HOST:-}" name st pkg adapter pri found="" best="" top="" tie=""
+  while IFS=$'\t' read -r name st pkg adapter pri; do
     [[ "$st" == ok ]] || continue
-    names+="${names:+, }$name"
-    n=$((n + 1))
-    if [[ -n "$want" && "$name" == "$want" ]]; then found="$name"$'\t'"$adapter"; fi
-    [[ -n "$want" || $n -gt 1 ]] || found="$name"$'\t'"$adapter"
+    if [[ -n "$want" ]]; then [[ "$name" != "$want" ]] || found="$name"$'\t'"$adapter"; continue; fi
+    if [[ -z "$top" ]] || (( pri > top )); then top="$pri" best="$name"$'\t'"$adapter" tie=""
+    elif (( pri == top )); then tie+="${tie:+, }$name"
+    fi
   done < <(_agm_host_rows false)
-  if [[ -z "$want" && $n -gt 1 ]]; then
-    anfs_fail_next 69 "agm config set AGM_SESSION_HOST=<name>" "several session hosts are installed ($names): AGM_SESSION_HOST says which"
+  if [[ -z "$want" ]]; then
+    [[ -z "$tie" ]] || anfs_fail_next 69 "agm config set AGM_SESSION_HOST=<name>" "session hosts ${best%%$'\t'*}, $tie have the same priority: AGM_SESSION_HOST says which"
+    found="$best"
   fi
   [[ -n "$found" ]] || anfs_fail_next 69 "agm host ls --all" "no session host${want:+ $want} is installed (an interactive agent runs in one; session: headless needs none)"
   AGM_HOST="${found%%$'\t'*}" REPLY="${found#*$'\t'}"
@@ -1037,10 +1041,11 @@ An interactive long-running agent runs in a named session on a session host,
 software a package installs that says it is one and ships its adapter:
 
   meta:
-    session_host: {name: <name>, title: <its product name>}
+    session_host: {name: <name>, title: <its product name>, priority: <n>}
   links: [.local/lib/agm.d/<package>/]
 
-agm uses AGM_SESSION_HOST, else the one installed. The adapter,
+agm uses AGM_SESSION_HOST, else the installed one of the highest priority
+(0 when absent; a tie needs the setting). The adapter,
 ~/.local/lib/agm.d/<package>/session-host, takes (69: one it does not have):
 
   start <id> --cwd DIR --env-file FILE -- <argv...>
