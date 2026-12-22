@@ -11,7 +11,8 @@
 #   anfs_layers_reset
 #   anfs_layers_add <name> [--file F | --json J] [--label L] [--at PATH]
 #       a layer, above those added before. --file: a YAML (or JSON) file, one document; a missing
-#       one states nothing. --json: the layer as JSON text (a value the caller read itself).
+#       one states nothing. --json: the layer as JSON text (a value the caller read itself); with
+#       --file too, the JSON is the layer and the file is where it was read (in --json's layers).
 #       --label: what the YAML comment says (default the name: `# org`, `# space.yml`). --at:
 #       the layer's document sits at PATH in the merged one (an organisation's organization.yml at
 #       .organizations.acme)
@@ -247,11 +248,11 @@ _aly_rows() {
   local i="$1" f="${_ALY_L_FILE[$1]}" j="${_ALY_L_JSON[$1]}" out
   local expr='.. | [tag, (path | map(select(tag == "!!int") |= "[" + tostring + "]" | select(tag == "!!str" and test("^\[") | not) |= (select(test("^[A-Za-z0-9_-]+$")) | "." + .) // ("[" + (. | @json) + "]")) | join("")), (path | @json), (. | @json)] | join(strenv(ALY_US))'
   _ALY_ROWS=()
-  if [[ -n "$f" ]]; then
+  if [[ -n "$j" ]]; then
+    out=$(ALY_US="$_ALY_US" yq -p json -o json -I0 -r "$expr" <<< "$j" 2>/dev/null) || { ANFS_LAYERS_ERR="${_ALY_L_NAME[$i]}: its JSON cannot be read"; return 1; }
+  elif [[ -n "$f" ]]; then
     [[ -f "$f" ]] || return 0
     out=$(ALY_US="$_ALY_US" yq -o json -I0 -r "$expr" "$f" 2>/dev/null) || { ANFS_LAYERS_ERR="${_ALY_L_NAME[$i]}: $f cannot be read as YAML"; return 1; }
-  elif [[ -n "$j" ]]; then
-    out=$(ALY_US="$_ALY_US" yq -p json -o json -I0 -r "$expr" <<< "$j" 2>/dev/null) || { ANFS_LAYERS_ERR="${_ALY_L_NAME[$i]}: its JSON cannot be read"; return 1; }
   else
     return 0
   fi
@@ -295,7 +296,9 @@ anfs_layers_merge() {
       case "$kind" in
         '!!map')
           if [[ "$rule" == replace ]]; then
-            _aly_clear "$p"; [[ -z "$p" ]] || _aly_put "$p" "$arr" "$json" "$name"; skip="$p"
+            # in the place of what it replaces (_aly_put clears what was under it)
+            [[ -z "$p" ]] || _aly_put "$p" "$arr" "$json" "$name"
+            skip="$p"
           elif [[ "$json" == "{}" ]]; then
             [[ -z "$p" ]] || _aly_has "$p" || _aly_put "$p" "$arr" "$json" "$name"
           fi

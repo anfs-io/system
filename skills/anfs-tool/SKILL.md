@@ -220,6 +220,7 @@ in its prompt, and a listed choice whose label is an id.
   value) goes under the file's `# --- Internal ---` heading, one `# NAME: why` line each.
 - MUST, when the tool installs things on someone's behalf, record who asked (`by:`, through
   `lib/anfs/record.sh`) and remove a thing only when nobody asks for it any more.
+- MUST merge and show a cascade through `lib/anfs/layers.sh` (AGENTS.md "Cascades: one library").
 
 - SHOULD, for each kind of resource the tool reads from the sources (packages, containers, images,
   blueprints, targets...), give `[<kind>] path <name>` (`--grant read --result text`: the

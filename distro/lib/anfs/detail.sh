@@ -50,9 +50,10 @@
 #   anfs_group <key> [--label L] ... anfs_group_end
 #       a section of fields and lists (their keys the group's members): `Label:`, then each
 #       member indented two
-#   anfs_block [--label L] <key> <text> [--yaml|--json]
+#   anfs_block [--label L] [--text T] <key> <text> [--yaml|--json]
 #       a raw section (a record, commands to run by hand): `Label:`, then its lines indented two.
-#       JSON: a string; with --yaml or --json, the value parsed
+#       JSON: a string; with --yaml or --json, the value parsed. T is shown in place of the text
+#       (a merged view's YAML, its --json lib/anfs/layers.sh's object)
 #   anfs_detail        print the thing: text (several: a blank line between), or the JSON
 #   anfs_detail_end    after the last (a --detail-json array command): the array's `]`
 #
@@ -387,8 +388,11 @@ anfs_group_end() {
 }
 
 anfs_block() {
-  local label="" key text parse="" line
-  [[ "${1:-}" != --label ]] || { label="$2"; shift 2; }
+  local label="" key text parse="" line shown="" has_shown=false
+  while [[ "${1:-}" == --label || "${1:-}" == --text ]]; do
+    if [[ "$1" == --label ]]; then label="$2"; else shown="$2" has_shown=true; fi
+    shift 2
+  done
   key="$1" text="${2:-}" parse="${3:-}"
   _anfs_detail_use || return
   _anfs_detail_key "$key" field || return
@@ -404,6 +408,7 @@ anfs_block() {
   label="${label:-${_AD_LBL[$key]:-}}"
   _AD_LAST=""
   [[ "$label" != - ]] || return 0
+  ! $has_shown || text="$shown"
   _anfs_detail_open "$label" false ""
   while IFS= read -r line; do
     _anfs_detail_line "${line:+${_AD_GROUP:+  }  $line}"

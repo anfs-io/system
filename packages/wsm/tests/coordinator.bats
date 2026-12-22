@@ -73,6 +73,35 @@ EOF
   [ ! -e "$HOME/.claude" ]
 }
 
+@test "show: the policy merged, each value's layer named (wsm's default, WSM_ANFS, space.yml); the record against it apart" {
+  space_def acme <<<$'id: acmeroot22\nrepositories: []'
+  wsm install acme >/dev/null
+  run wsm show acme
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'Policy:\n  coordinator: claude  # wsm\'s default\n  anfs: enabled  # wsm\'s default\n'* ]]
+  [[ "$output" == *$'Recorded at install, against the policy now:\n  - coordinator: claude hooks (the policy: claude hooks)\n  - anfs: unset (space.yml\'s anfs: unset, the adapter takes WSM_ANFS)'* ]]
+  run wsm show acme --json
+  [ "$(yq -p json -o json -I0 '[.merged.values, .merged.provenance]' <<< "$output")" = '[{"coordinator":"claude","anfs":"enabled"},{".coordinator":"default",".anfs":"default"}]' ]
+  [ "$(yq -p json -r '[.merged.layers[] | .label] | join(",")' <<< "$output")" = "wsm's default,space.yml" ]
+  [ "$(yq -p json -o json -I0 '.recorded[0]' <<< "$output")" = '{"what":"coordinator","recorded":"claude hooks","wanted":"claude hooks"}' ]
+  # the machine's WSM_ANFS: from wsm.local.env, then the environment
+  mkdir -p "$WSM_CONFIG_HOME"
+  echo 'WSM_ANFS=none' > "$WSM_CONFIG_HOME/wsm.local.env"
+  run wsm show acme
+  [[ "$output" == *$'  anfs: none  # WSM_ANFS (wsm.local.env)\n'* ]]
+  WSM_ANFS=enabled run wsm show acme
+  [[ "$output" == *$'  anfs: enabled  # WSM_ANFS (the environment)\n'* ]]
+  rm "$WSM_CONFIG_HOME/wsm.local.env"
+  # the space's own, whole: a map replaces the default; the record is outdated until install
+  space_def acme <<<$'id: acmeroot22\ncoordinator: {harness: claude, arm: task}\nanfs: none'
+  run wsm show acme
+  [[ "$output" == *$'Policy:\n  coordinator:  # space.yml\n    harness: claude\n    arm: task\n  anfs: none  # space.yml\n'* ]]
+  [[ "$output" == *"  - coordinator: claude hooks (the policy: claude task)"* ]]
+  [[ "$output" == *"  - anfs: unset (space.yml's anfs: none)"* ]]
+  run wsm show acme --json
+  [ "$(yq -p json -o json -I0 '[.merged.values.coordinator, .merged.provenance[".coordinator"]]' <<< "$output")" = '[{"harness":"claude","arm":"task"},"space"]' ]
+}
+
 @test "unknown keys or values warn and are recorded as none" {
   local y
   for y in 'coordinator: {harness: claude, colour: red}' 'coordinator: {harness: firstmate}' \

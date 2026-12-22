@@ -127,10 +127,11 @@ cli_cmd show "One space: its state, its space.yml, its skills and repositories
 
 One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
 its files and links, then each skill and repository it declares (as skill ls
-and repo ls list them, a repository by its name), the coordinator policy wsm
-install recorded beside what space.yml asks now, and its space.yml as
-written. Its stores and its guard are not wsm's (stores:, guard:)" --arg "space" \
-  --detail "space:Name status dir:Directory note id coordinator files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir,name,source]:Repositories recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml" --grant read
+and repo ls list them, a repository by its name), its policy (coordinator:
+and anfs:, each value's layer named: space.yml, WSM_ANFS or wsm's default;
+--json merged: values, provenance, layers), the policy wsm install recorded beside
+that policy, and its space.yml as written. Its stores and its guard are not wsm's (stores:, guard:)" --arg "space" \
+  --detail "space:Name status dir:Directory note id coordinator files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml" --grant read
 cli_cmd install "Link spaces and clone their repositories
 
 Link spaces into \$WSM_SPACES_HOME/<id> and clone their repositories,
@@ -2358,6 +2359,37 @@ _space_coordinator() {
   _coord_record "$CL_ANFS_FILE" "$AN_VAL" anfs "$dry"
 }
 
+# Space <id>'s policy, coordinator: and anfs:, merged by lib/anfs/layers.sh with each value's
+# layer, for wsm show: wsm's default (coordinator: claude, anfs: enabled), the machine's WSM_ANFS
+# (the environment, wsm.local.env or an active line of wsm.env) and the space's space.yml, lowest
+# first. A space's coordinator: is one value (_coord_parse reads it whole): replace. The
+# coordinator cascade (the organisation's policy, the ancestors' spaces: anfs-1msga) is layers
+# added below the space's. Into POL_YAML (the comments) and POL_JSON (values, provenance, layers)
+POL_YAML="" POL_JSON=""
+_policy_merged() {
+  local id="$1" f="${SPACE_DIR[$1]}/space.yml" sj from="" label
+  declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
+  anfs_layers_reset
+  anfs_layers_add default --label "wsm's default" --json '{"coordinator":"claude","anfs":"enabled"}'
+  # WSM_ANFS: where the value the adapter takes comes from (paths.sh's anfs_conf_value's order)
+  if [[ -n "${WSM_ANFS:-}" && " $ANFS_CONF_LOADED " != *" WSM_ANFS "* ]]; then from="the environment"
+  elif [[ -n "${WSM_ANFS:-}" ]]; then
+    _anfs_conf_dir wsm
+    _anfs_conf_parse "$REPLY/wsm.local.env"
+    from="wsm.env"
+    [[ " ${_ANFS_CONF_NAMES[*]-} " != *" WSM_ANFS "* ]] || from="wsm.local.env"
+  fi
+  if [[ -n "$from" ]]; then
+    label="WSM_ANFS ($from)"
+    anfs_layers_add machine --label "$label" --json "{\"anfs\":$(_anfs_json_str "$WSM_ANFS")}"
+  fi
+  sj=$(yq ea -o=json -I=0 '. as $d ireduce ({}; . * ($d // {})) | {"coordinator": .coordinator, "anfs": .anfs}' "$f" 2>/dev/null) || sj='{}'
+  anfs_layers_add space --label space.yml --file "$f" --json "$sj"
+  anfs_layers_rule .coordinator replace
+  anfs_layers_merge || warn "$id: ${ANFS_LAYERS_ERR}"
+  POL_YAML=$(anfs_layers_yaml) POL_JSON=$(anfs_layers_json)
+}
+
 # Delete space <id>'s recorded policy (wsm remove)
 _coord_unset() {
   _coord_policy "$1" || return 0
@@ -3928,14 +3960,20 @@ cmd_show() {
       [[ -n "$a" ]] || continue
       anfs_entry repos "$a" "$b" status="$b" url="$c" ahead="$d" path="$f" dir="$g" name="$i" source="$j"
     done <<< "$ROWS"
-    # the coordinator policy wsm install recorded, beside what space.yml asks for now (an installed
-    # space with an id: wsm ls's coordinator outdated is these differing)
+    # the policy, merged: each value with its layer (space.yml, or wsm's default)
+    _policy_merged "$id"
+    anfs_block --text "$POL_YAML" merged "$POL_JSON" --json
+    # the drift check, apart: the policy files wsm install recorded for the adapter, against the
+    # policy above (an installed space with an id: wsm ls's coordinator outdated is these differing)
     if [[ -n "${INSTALLED[$id]:-}" ]]; then
       _coord_state "$id"
       if [[ -n "$REPLY" ]]; then
-        anfs_entry --text "coordinator: ${CS_CUR:-nothing recorded} (space.yml: $CS_WANT)" recorded coordinator "" \
+        local rl="Recorded at install, against the policy now"
+        anfs_entry --label "$rl" --text "coordinator: ${CS_CUR:-nothing recorded} (the policy: $CS_WANT)" recorded coordinator "" \
           recorded="$CS_CUR" wanted="$CS_WANT"
-        anfs_entry --text "anfs: ${CS_AN_CUR:-unset} (space.yml: ${CS_AN_WANT:-unset})" recorded anfs "" \
+        local an="space.yml's anfs: ${CS_AN_WANT:-unset}"
+        [[ -n "$CS_AN_WANT" ]] || an+=", the adapter takes WSM_ANFS"
+        anfs_entry --label "$rl" --text "anfs: ${CS_AN_CUR:-unset} ($an)" recorded anfs "" \
           recorded="$CS_AN_CUR" wanted="$CS_AN_WANT"
       fi
     fi

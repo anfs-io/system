@@ -45,7 +45,7 @@ cmd_show() {
     anfs_field size 3K
     anfs_items files "\$HOME/f"
     anfs_group_end
-    anfs_block record "\$(printf 'a: 1\nb: [2, 3]')" \${PARSE:-}
+    anfs_block \${BTEXT:+--text "\$BTEXT"} record "\$(printf 'a: 1\nb: [2, 3]')" \${PARSE:-}
     anfs_items by manual
     anfs_detail
   done
@@ -110,6 +110,13 @@ SH
 
 @test "json: a block with --yaml is the value parsed" {
   PARSE=--yaml run "$TOOL" show one --json
+  [ "$(yq -p json -o json -I0 '.[0].record' <<< "$output")" = '{"a":1,"b":[2,3]}' ]
+}
+
+@test "a block with --text: the text shown, the value the JSON's (a merged view: lib/anfs/layers.sh)" {
+  BTEXT=$'a: 1  # default\nb: [2, 3]  # machine' PARSE=--yaml run "$TOOL" show one
+  [[ "$output" == *$'Record:\n  a: 1  # default\n  b: [2, 3]  # machine\n'* ]]
+  BTEXT='a: 1  # default' PARSE=--yaml run "$TOOL" show one --json
   [ "$(yq -p json -o json -I0 '.[0].record' <<< "$output")" = '{"a":1,"b":[2,3]}' ]
 }
 

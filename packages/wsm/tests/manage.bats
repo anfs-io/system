@@ -227,7 +227,7 @@ YML
   run wsm show acme/main/tech --json
   [ "$status" -eq 0 ]
   local json="$output"
-  [ "$(yq -p json -r 'keys | join(" ")' <<< "$json")" = "space status dir note id coordinator files links containers machines skills repos recorded space_yml" ]
+  [ "$(yq -p json -r 'keys | join(" ")' <<< "$json")" = "space status dir note id coordinator files links containers machines skills repos merged recorded space_yml" ]
   [ "$(yq -p json -r '[.space, .status, .containers[0], (.repos | map(.repository + "=" + .status) | join(","))] | join(" ")' <<< "$json")" = "acme/main/tech not installed web acme/main/tech/alpha=not installed" ]
   [[ "$(yq -p json -r '.space_yml' <<< "$json")" == "id: "*$'\n# a comment kept\n'* ]]
   wsm install acme/main/tech >/dev/null

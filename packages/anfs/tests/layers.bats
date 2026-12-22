@@ -236,3 +236,8 @@ Y
     anfs_layers_add e --json '{\"b\":2}'; anfs_layers_merge; anfs_layers_json"
   [ "$(yq -p json -o json -I0 '[.values, .provenance, (.layers | length)]' <<< "$output")" = '[{"b":2},{".b":"e"},1]' ]
 }
+
+@test "add --file with --json: the JSON is the layer, the file where it was read" {
+  run L "anfs_layers_add s --file $D/default.yml --json '{\"a\":1}'; anfs_layers_merge; anfs_layers_json"
+  [ "$(yq -p json -o json -I0 '[.values, .layers[0].file]' <<< "$output")" = "[{\"a\":1},\"$D/default.yml\"]" ]
+}
