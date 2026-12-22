@@ -149,6 +149,8 @@ directory). Merged across sources by priority, they are **the catalog**: everyth
 | `devices/` | dvm | `devices/<name>/device.yml`: a device's record and its joins to hubs, read where it is |
 | `reports/` | rsm | `reports/<name>/report.md` (read where it is, never installed) |
 | `releases/` | vrm | `releases/<name>/release.yml`: a release's parts, in order (read where it is, never installed) |
+| `blueprints/` | none in core | `blueprints/<name>/blueprint.yml`: a kind of infrastructure made outside this machine (OpenTofu), its contract beside an implementation per provider; a tool outside core applies it |
+| `targets/` | none in core | `targets/<name>/target.yml`: a place to make it (a cloud or DNS account) and how to reach it, credentials as references |
 
 A source has any of them, and nothing else is required. `anfs source install <source>` installs
 everything it holds, tool by tool. People are not installed: hrm, which keeps track of the people

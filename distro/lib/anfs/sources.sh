@@ -655,6 +655,8 @@ _gitsrc_count_kind() {
     reports) _gitsrc_count "$d/$k" report.md ;;
     releases) _gitsrc_count "$d/$k" release.yml ;;
     devices) _gitsrc_count "$d/$k" device.yml ;;
+    blueprints) _gitsrc_count "$d/$k" blueprint.yml ;;
+    targets) _gitsrc_count "$d/$k" target.yml ;;
     isos) REPLY=0; [[ ! -f "$d/$k/isos.yml" ]] || REPLY=$(yq 'length' "$d/$k/isos.yml" 2>/dev/null) || REPLY=0
       [[ "$REPLY" =~ ^[0-9]+$ ]] || REPLY=0 ;;
     *) _gitsrc_count "$d/$k" . ;;
@@ -2134,8 +2136,9 @@ anfs_gitsrc_env() {
   GITSRC_DIRS=""
   for t in $ANFS_TOOLS; do GITSRC_DIRS="$GITSRC_DIRS $(anfs_tool_dir "$t")"; done
   # rsm's reports/, vrm's releases/ and dvm's devices/, read where they are (not an install's
-  # tools); stacks/ and isos/ are anfs's own (lib/anfs/stacks.sh, lib/anfs/iso.sh), no tool's
-  GITSRC_DIRS="${GITSRC_DIRS# } $(anfs_tool_dir rsm) $(anfs_tool_dir vrm) $(anfs_tool_dir dvm) stacks isos"
+  # tools); stacks/ and isos/ are anfs's own (lib/anfs/stacks.sh, lib/anfs/iso.sh), no tool's;
+  # then the kinds no core tool owns (paths.sh's ANFS_CATALOG_KINDS)
+  GITSRC_DIRS="${GITSRC_DIRS# } $(anfs_tool_dir rsm) $(anfs_tool_dir vrm) $(anfs_tool_dir dvm) stacks isos${ANFS_CATALOG_KINDS:+ $ANFS_CATALOG_KINDS}"
   # the lists before the organisations (anfs-25m4x) are not read: said, until migrated
   local old
   for old in user.yml system.yml; do

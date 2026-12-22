@@ -82,5 +82,7 @@ the people you work with and `dvm` for joining your devices to a hub. Install it
 | Spaces (wsm) | yes | no | no | linked | no | no |
 | People (hrm) | yes | no | no | read in place | not installed | `hrm` |
 | Devices (dvm) | yes | no | no | read in place | not installed | `dvm` |
+| Blueprints (a tool outside core) | yes | no | no | read in place | not installed | its tool's |
+| Targets (the same tool) | yes | no | no | read in place | not installed | no |
 
 Each tool's README has the details: [Reference](../reference/README.md).

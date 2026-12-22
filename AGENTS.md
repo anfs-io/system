@@ -56,7 +56,8 @@ everything installable. A source may hold any of:
 | `releases/` | `vrm` | release resources (`releases/<name>/release.yml`: its parts in order, notes, gate), read where they are; nothing installed (see "vrm: releases") |
 | `images/` | `pmm` (builds them) | the VM images machines run from (`images/<name>/image.yml`); `machines/images/` before anfs/pmm 0.15.0, still read for one release (see Images) |
 | `roles/` | none: a shared library | to come: how a host is configured (Ansible roles first), applied by the tools' sub-commands: pmm (image builds), cim (real hosts) |
-| `blueprints/` | none: a shared library | to come: things made outside this machine (OpenTofu, Pulumi: Proxmox VMs, cloud, DNS), applied by the tools that make them |
+| `blueprints/` | none in core: a tool outside core applies them | things made outside this machine by OpenTofu (DNS, a static site, later Proxmox VMs and clouds): `blueprints/<name>/blueprint.yml`, the contract, beside one implementation folder per provider |
+| `targets/` | none in core: the same tool | places to make them and how to reach them (a cloud account, a DNS provider's): `targets/<name>/target.yml`, its credentials as references, never values |
 
 ISOs are not a kind: they are **entries** in a source's `isos/isos.yml`, inputs images name, owned
 by `iso`. One item of the catalog, of any kind, is a **resource**; what OpenTofu or Pulumi make is
@@ -71,8 +72,14 @@ resources is each tool's own `install` (`ppm install lgat/rails`, `pcm install l
 `psm install lgat/skill`, `wsm install lgat/tech`; `source/` means all of that kind).
 
 **One tool, one top-level directory** (`anfs_tool_dir <tool>` in `paths.sh`); `isos/` is anfs's,
-shared, and `roles/` and `blueprints/` are shared libraries no tool owns (each applies them
-through its own sub-commands; there is no `anfs role` or `anfs blueprint`). pmm is the one tool
+shared, and `roles/` is a shared library no tool owns (each applies it through its own
+sub-commands; there is no `anfs role`). **`blueprints/` and `targets/` are the catalog's kinds no
+core tool owns** (`ANFS_CATALOG_KINDS` in `paths.sh`, each one's file `anfs_kind_marker` in
+`resolve.sh`): core resolves them as any kind (`<org>/<name>` across an organisation's sources,
+the higher source winning, a name two of one organisation's sources define refused), counts them
+in `anfs source list|show`, and names no tool for them; the tool outside core that applies them
+declares them to resource.sh (`anfs_kind_marker blueprints && anfs_res_type blueprints "$REPLY"
+<tool>`). There is no `anfs blueprint`. pmm is the one tool
 with two kinds, `machines/` and `images/` (`anfs_tool_dir pmm` says both), and `pmm install
 source/` does images, then machines, itself. `anfs source list`'s `provides` lists each kind a
 source has, and `isos` and `stacks` for anfs's own.

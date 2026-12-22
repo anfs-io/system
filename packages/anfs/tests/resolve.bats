@@ -429,3 +429,52 @@ orgs() {
   [[ "$(anfs_explicit_hint hammer)" == *"anfs/hammer"* ]]
   [ "$(anfs_id other)" = lo/other ]
 }
+
+# --- the kinds no core tool owns: blueprints/ and targets/ (paths.sh's ANFS_CATALOG_KINDS) ------
+
+# kres <source> <kind> <name>: a resource of <kind> holding its marker (anfs_kind_marker)
+kres() {
+  local dir="$T/sources/$1"
+  [[ "$1" == */* ]] || dir="$dir/anfs"
+  anfs_kind_marker "$2"
+  mkdir -p "$dir/$2/$3"
+  echo "description: $3" > "$dir/$2/$3/$REPLY"
+}
+
+@test "catalog kinds: blueprints and targets have a word and a marker; other kinds have none" {
+  [ "$(anfs_kind blueprints) $(anfs_kind targets)" = "blueprint target" ]
+  anfs_kind_marker blueprints; [ "$REPLY" = blueprint.yml ]
+  anfs_kind_marker targets; [ "$REPLY" = target.yml ]
+  not anfs_kind_marker packages
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/paths.sh"
+  [ "$ANFS_CATALOG_KINDS" = "blueprints targets" ]
+}
+
+@test "catalog kinds: <org>/<name> across an organisation's sources, the higher organisation wins, defined twice is refused" {
+  orgs
+  local k
+  for k in blueprints targets; do
+    kres anfs/kernel "$k" a
+    kres anfs/extensions "$k" b
+    kres lo "$k" b
+    kres anfs/kernel "$k" twice
+    kres anfs/extensions "$k" twice
+    mkdir -p "$T/sources/lo/anfs/$k/nomarker"
+    anfs_kind_marker "$k"
+    ANFS_RESOLVE_MARKER="$REPLY"
+    anfs_sources "$k"
+    # one address, whichever of the organisation's sources has it
+    [ "$(anfs_id anfs/a)" = anfs/a ]
+    [ "$(anfs_id anfs/b)" = anfs/b ]
+    # bare: the higher organisation's; the lower one's is shadowed, still named by its address
+    [ "$(anfs_id b)" = anfs/b ]
+    [ "$(anfs_id lo/b)" = lo/b ]
+    [ "$(anfs_dir lo/b)" = "$T/sources/lo/anfs/$k/b" ]
+    not anfs_id lo/nomarker
+    run anfs_find "$k" anfs/twice
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"$(anfs_kind "$k") anfs/twice is defined by two of anfs's sources, anfs/kernel and anfs/extensions: refused"* ]]
+    [ "$(anfs_list "$k" 2>/dev/null | paste -sd' ' -)" = "anfs/a anfs/b lo/b" ]
+    unset ANFS_RESOLVE_MARKER
+  done
+}

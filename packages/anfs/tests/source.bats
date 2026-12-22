@@ -480,16 +480,16 @@ evdata() { cat "$ANFS_STATE_HOME"/events/machine/*.jsonl | yq -p json -r "select
   [ -z "$(comm -23 <(echo "$lk") <(echo "$sk"))" ]
 }
 
-@test "show: every registered kind (GITSRC_DIRS) is declared and counted, reports/ and releases/ too" {
+@test "show: every registered kind (GITSRC_DIRS) is declared and counted, reports/, releases/, blueprints/ and targets/ too" {
   local kinds k m n=0
   kinds=$(bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB/sources.sh"
     anfs_gitsrc_env; echo "$GITSRC_DIRS"')
-  [[ "$kinds" == *reports* && "$kinds" == *releases* ]]
+  [[ "$kinds" == *reports* && "$kinds" == *releases* && "$kinds" == *" blueprints targets" ]]
   cloned a
   for k in $kinds; do
     mkdir -p "$SOURCES/a/anfs/$k/x"
     for m in package.yml compose.yml machine.yml image.yml SKILL.md space.yml stack.yml report.md \
-      release.yml device.yml; do : > "$SOURCES/a/anfs/$k/x/$m"; done
+      release.yml device.yml blueprint.yml target.yml; do : > "$SOURCES/a/anfs/$k/x/$m"; done
     n=$(( n + 1 ))
   done
   printf -- '- id: one\n' > "$SOURCES/a/anfs/isos/isos.yml"

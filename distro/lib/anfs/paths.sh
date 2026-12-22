@@ -172,6 +172,14 @@ anfs_tool_dir() {
   esac
 }
 
+# The kinds the catalog knows that no core tool owns, space-separated (resolve.sh's
+# anfs_kind_marker names each one's file): a tool outside core applies them, declaring the kind
+# to resource.sh itself, so core resolves them by <org>/<name> across the sources (the higher
+# source wins, a name two of one organisation's sources define is refused) and `anfs source
+# list` shows them, and names no tool for them. blueprints/<name>/blueprint.yml: what is made
+# outside this machine (OpenTofu); targets/<name>/target.yml: a place to make it and how to reach it
+ANFS_CATALOG_KINDS="blueprints targets"
+
 # The prefix of a tool's variables, into REPLY: pcm is PCM, rpi-imager RPI_IMAGER
 _anfs_tool_upper() { REPLY="${1^^}"; REPLY="${REPLY//-/_}"; }
 

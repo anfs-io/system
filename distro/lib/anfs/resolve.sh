@@ -83,7 +83,20 @@ anfs_kind() {
     spaces) echo space ;;
     releases) echo release ;;
     devices) echo device ;;
+    blueprints) echo blueprint ;;
+    targets) echo target ;;
     *) echo "$1" ;;
+  esac
+}
+
+# The file a resource of a kind no core tool owns holds (paths.sh's ANFS_CATALOG_KINDS), into
+# REPLY; 1 for another kind. The tool outside core that applies the kind declares it to
+# resource.sh with it: anfs_kind_marker blueprints && anfs_res_type blueprints "$REPLY" <tool>
+anfs_kind_marker() {
+  case "$1" in
+    blueprints) REPLY=blueprint.yml ;;
+    targets) REPLY=target.yml ;;
+    *) REPLY=""; return 1 ;;
   esac
 }
 
