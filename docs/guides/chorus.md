@@ -40,7 +40,7 @@ flowchart LR
 Installing writes chorus's adapter into each harness you have installed. `chorus hooks status`
 says how each one is; after you install a harness later, run `chorus hooks install`.
 
-With the package alone, add the skills: `psm install stack/chorus core/dsm core/orient` (how to
+With the package alone, add the skills: `psm install anfs/chorus anfs/dsm anfs/orient` (how to
 work in a space chorus manages, how to read and write its docs store, and how to learn one you
 have never seen).
 

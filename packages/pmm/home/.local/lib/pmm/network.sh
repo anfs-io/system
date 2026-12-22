@@ -174,14 +174,14 @@ net_require() {
   problems=$(net_host_problems)
   [[ -z "$problems" ]] && return 0
   printf '%s\n' "$problems" | sed 's/^/  /' >&2
-  die "this host is not set up for networks (ppm install core/pmm-network)"
+  die "this host is not set up for networks (ppm install anfs/pmm-network)"
 }
 
 # Let qemu's bridge helper use a bridge, or stop letting it. The file is rewritten in place: its
 # directory is root's.
 bridge_allow() {
   grep -qx "allow $1" "$PMM_BRIDGE_CONF" 2>/dev/null && return 0
-  echo "allow $1" >> "$PMM_BRIDGE_CONF" || die "could not add $1 to $PMM_BRIDGE_CONF (ppm install core/pmm-network)"
+  echo "allow $1" >> "$PMM_BRIDGE_CONF" || die "could not add $1 to $PMM_BRIDGE_CONF (ppm install anfs/pmm-network)"
 }
 bridge_disallow() {
   local rest

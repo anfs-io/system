@@ -58,9 +58,9 @@ curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/inst
 anfs install cim-lab
 ```
 
-The `cim-lab` stack installs pmm and qemu (the machines), `core/pmm-network` (libvirt and
-dnsmasq for the lab's networks, one sudo), `stack/pmm-installers` (the TrueNAS installer),
-cim and fnox (the site's secrets). After `core/pmm-network` adds you to the `libvirt` and `kvm`
+The `cim-lab` stack installs pmm and qemu (the machines), `anfs/pmm-network` (libvirt and
+dnsmasq for the lab's networks, one sudo), `anfs/pmm-installers` (the TrueNAS installer),
+cim and fnox (the site's secrets). After `anfs/pmm-network` adds you to the `libvirt` and `kvm`
 groups, log in again before you run pmm.
 
 Then cim's own toolchain (OpenTofu, Ansible in a venv, the collections):
@@ -116,13 +116,13 @@ stack's `proxmox` image, on the project's networks:
 name: pve
 machines:
   pve1:
-    image: stack/proxmox
+    image: anfs/proxmox
     cpus: 4
     memory: 7G
     nested: true
     networks: {mgmt: {ipv4_address: 10.40.0.11}, ring: {ipv4_address: 10.41.0.11}}
   pve2:
-    image: stack/proxmox
+    image: anfs/proxmox
     cpus: 4
     memory: 7G
     nested: true

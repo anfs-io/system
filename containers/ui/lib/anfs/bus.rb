@@ -4,16 +4,16 @@ require "json"
 require "nats/client"
 
 module Anfs
-  # The bus (NATS with JetStream, core/nats and anfsd) as its `reader` user: the durable consumer
+  # The bus (NATS with JetStream, anfs/nats and anfsd) as its `reader` user: the durable consumer
   # `ui` on stream ANFS, every subject (anfs.>), new events only when it is first made. Yields
   # each CloudEvent (a Hash), then acks it. Runs forever: an unreachable bus (down: `anfs bus
   # status` says why) or a refused login is retried after 1, 2, 5, 10, 30, then every 60 s. The bus
-  # is a dependency (container.yml depends: core/nats, core/anfsd), so it is always installed; a
-  # missing or unreadable password file is a broken core/nats (Broken), looked for again every 60 s.
+  # is a dependency (container.yml depends: anfs/nats, anfs/anfsd), so it is always installed; a
+  # missing or unreadable password file is a broken anfs/nats (Broken), looked for again every 60 s.
   # The client's own reconnecting is off, so this loop is the only one.
   #
   # The password is read from a file at each connect (in the container a read-only mount of
-  # core/nats's users/reader), passed to the client apart from the URL, and redacted from every
+  # anfs/nats's users/reader), passed to the client apart from the URL, and redacted from every
   # message this logs or shows.
   class Bus
     STREAM = "ANFS"

@@ -7,7 +7,7 @@ require_relative "pager"
 
 module Anfs
   # A filtered list's model (anfs-8fdma): the base of Events' (Anfs::EventFilters) and a plugin's
-  # (core/dsm's DsmUi::Filters), and of any list page (Views::ListPage). Each facet is
+  # (anfs/dsm's DsmUi::Filters), and of any list page (Views::ListPage). Each facet is
   # declared once; only declared params are read; every choice is in the GET query string, so a
   # filtered view is a link.
   #

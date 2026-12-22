@@ -28,10 +28,10 @@ vrm publishes `release.frozen` and `release.recorded` on the bus. Both have the 
 ## Install
 
 ```bash
-ppm install core/vrm
+ppm install anfs/vrm
 ```
 
-It depends on core/anfs and core/rsm, and reads the docs store through dsm.
+It depends on anfs/anfs and anfs/rsm, and reads the docs store through dsm.
 
 ## Commands
 

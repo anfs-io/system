@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# anfs inbox — what waits on the person: approvals and unhandled dispatch work (core/anfsd)
+# anfs inbox — what waits on the person: approvals and unhandled dispatch work (anfs/anfsd)
 #
 # Run as `anfs inbox ...`: anfs runs anfs-<name> from ~/.local/bin for a command it does not
 # declare itself (the package seam). An approval (agents/04) is a step that follows a dispatched
@@ -61,10 +61,10 @@ fi
 source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
-# The bus's definitions are core/nats's (anfsd depends on it)
+# The bus's definitions are anfs/nats's (anfsd depends on it)
 ANFS_BUS_LIB="$(anfs_lib_dir anfs.d/nats)/bus.sh"
 if [[ ! -f "$ANFS_BUS_LIB" ]]; then
-  echo "anfs inbox: no ${ANFS_BUS_LIB/#$HOME/\~}: install core/nats again (ppm install -r core/nats)" >&2
+  echo "anfs inbox: no ${ANFS_BUS_LIB/#$HOME/\~}: install anfs/nats again (ppm install -r anfs/nats)" >&2
   exit 69
 fi
 for _lib in log cli table service events; do
@@ -149,7 +149,7 @@ complete_step() { printf '%s\n' merge install push; }
 # The anfsd binary (anfs bus's: ANFSD_BIN or the release), into REPLY; 69 when there is none
 _ib_anfsd() {
   anfs_bus_anfsd_bin && return 0
-  anfs_fail 69 "no anfsd${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN} (ppm install core/anfsd)"
+  anfs_fail 69 "no anfsd${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN} (ppm install anfs/anfsd)"
 }
 
 # anfsd inbox ..., with the state anfs bus names

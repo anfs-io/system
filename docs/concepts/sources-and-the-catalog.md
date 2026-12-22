@@ -14,7 +14,7 @@ flowchart LR
   MERGE["one priority order"] --> CLONES["~/.local/share/anfs/sources/ALIAS/"]
   CLONES --> CAT[("the catalog")]
   CAT -->|"git"| L1["you/git"]
-  CAT -->|"git"| L2["stack/git"]
+  CAT -->|"git"| L2["anfs/git"]
   L1 -. "ppm: both layers, yours first" .-> PPM["ppm install git"]
   L2 -.-> PPM
 ```
@@ -114,7 +114,7 @@ tag a source is at in its BRANCH column, and `anfs src show <source>` says its r
 is checked out. A tag is checked out as it is (git calls that detached); if you made commits on
 it that no branch holds, `src update` leaves it alone and tells you how to keep them. Between
 releases, main's versions are the next release's pre-releases (`0.51.0-dev.3`), which ppm orders
-below the release itself, so when 0.51.0 is out `ppm list` shows what it brings as outdated. See [core/anfs's README](../../packages/anfs/README.md).
+below the release itself, so when 0.51.0 is out `ppm list` shows what it brings as outdated. See [anfs/anfs's README](../../packages/anfs/README.md).
 
 ## Resources, kinds and the catalog
 
@@ -149,7 +149,7 @@ One rule for every kind:
    `~/.config/pcm/containers/`, pmm's `~/.config/pmm/machines/` and `images/`: the origin
    `local`), then the sources holding the kind's directory, in priority order.
 2. **The same name in two origins: the higher wins.** The other is shadowed: listed, but never
-   what the bare name means. `source/name` names exactly one (`stack/postgres`).
+   what the bare name means. `source/name` names exactly one (`anfs/postgres`).
 3. **A dependency resolves in its dependent's origin or a lower one.** A package in `stack` may
    depend on one in `core`; one in `core` may not depend on `stack`. This holds for ppm's
    `depends:`, a stack's `stacks:`, an image's `from:`, and a container's `x-pcm.depends_on` and
@@ -159,12 +159,12 @@ One rule for every kind:
 
 For packages, every source's copy of a name is a **layer**, and `ppm install <name>` installs
 all of them, highest first. A file the higher layer links is skipped by the lower one. So your
-repo can ship one file of `git` (your `.gitconfig`) and take the rest from `stack/git`.
+repo can ship one file of `git` (your `.gitconfig`) and take the rest from `anfs/git`.
 
 | Command | Installs |
 | --- | --- |
-| `ppm install git` | every layer of `git`: `you/git`, then `stack/git` |
-| `ppm install stack/git` | that layer only |
+| `ppm install git` | every layer of `git`: `you/git`, then `anfs/git` |
+| `ppm install anfs/git` | that layer only |
 
 Every other kind does not layer: the highest-priority resource is the one.
 
@@ -173,8 +173,8 @@ Every other kind does not layer: the highest-priority resource is the one.
 Your repo is the highest-priority source of this machine's list that a bare name reaches
 (priority 1). `anfs onboard` makes one (a local git repo with a `sources.yml` to name itself in),
 and `install.sh --repo <url>` puts an existing one in place on a new machine. An `anfs` package
-in it is a layer of `core/anfs`, so the settings it ships win over the defaults; the source list
-is never in a repo, only in `~/.config/anfs/sources.yml`. See [core/anfs's README](../../packages/anfs/README.md)
+in it is a layer of `anfs/anfs`, so the settings it ships win over the defaults; the source list
+is never in a repo, only in `~/.config/anfs/sources.yml`. See [anfs/anfs's README](../../packages/anfs/README.md)
 and [ppm's README](../../packages/ppm/README.md).
 
 ## Stacks
@@ -187,10 +187,10 @@ like any other, found by the same rule.
 version: 0.2.0
 description: the rails app and what it runs on
 stacks: [lgat/base]                # installed first
-packages: [stack/ruby, stack/rails]
+packages: [anfs/ruby, anfs/rails]
 skills: [lgat/rails-conventions]
 containers:
-  - core/ui: { status: running }
+  - anfs/ui: { status: running }
 machines: []
 ```
 

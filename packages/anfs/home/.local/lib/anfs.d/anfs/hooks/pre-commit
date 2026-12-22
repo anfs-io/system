@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# core/anfs's pre-commit piece (lib/anfs/git-hooks/run runs it; core AGENTS.md, "Git hooks"): the
+# anfs/anfs's pre-commit piece (lib/anfs/git-hooks/run runs it; core AGENTS.md, "Git hooks"): the
 # resource standard's manifests, the shell snippets' bands and core's layering rule, each only
 # where the repo has what it checks, so a repo with none of them is untouched.
 #

@@ -17,7 +17,7 @@
 #
 # Rows: PACKAGE STATUS PATH, and in --json the layer that holds an ok link and a links: entry's
 # target. A terminal shows what is not ok (--all: every path); --json and a pipe every path. The
-# patterns are packages (pcm, core/pcm); --status=missing filters. Exit 1 when a path the run
+# patterns are packages (pcm, anfs/pcm); --status=missing filters. Exit 1 when a path the run
 # covers is not ok.
 
 cmd_check() {

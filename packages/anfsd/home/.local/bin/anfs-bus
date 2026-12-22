@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# anfs bus — the bus: NATS with JetStream (core/nats) and anfsd (core/anfsd), as services of yours
+# anfs bus — the bus: NATS with JetStream (anfs/nats) and anfsd (anfs/anfsd), as services of yours
 #
 # Run as `anfs bus ...`: anfs runs anfs-<name> from ~/.local/bin for a command it does not declare
 # itself (the package seam). What the services are, where their files go and how NATS's config is
-# rendered is core/nats's lib/anfs.d/nats/bus.sh's; how a service is written, loaded and asked is lib/anfs/service.sh's.
+# rendered is anfs/nats's lib/anfs.d/nats/bus.sh's; how a service is written, loaded and asked is lib/anfs/service.sh's.
 #
 #   status                         SERVICE STATUS DETAIL: nats (its health on the monitoring
 #                                  port), jetstream (the stream ANFS), anfsd (the service, its
@@ -24,7 +24,7 @@
 #                                  queued, the last result and its report). Exit 1 when one is
 #                                  not ok (off, podman's away, notify unavailable and a failed
 #                                  post-merge suite are not; waiting items are not)
-#                                  A link row (several hosts, one bus: core/nats's link.env):
+#                                  A link row (several hosts, one bus: anfs/nats's link.env):
 #                                  a hub's per device (up or down, its stream's lag, last seen),
 #                                  one per hub this host joined (up or down); down is not a
 #                                  failure
@@ -32,7 +32,7 @@
 #                                  restart nats renders server.conf from nats.env first)
 #   reload [anfsd|nats]            SIGHUP to anfsd: it reads the dispatch rules again (the
 #                                  default); nats: server.conf rendered from nats.env and the
-#                                  device joins (core/dvm), SIGHUP to NATS, and anfsd restarted
+#                                  device joins (anfs/dvm), SIGHUP to NATS, and anfsd restarted
 #                                  when link.env changed (it reads that at its start)
 #   notify-test [--wait S]         a notify.test event in the host scope, through the shipper, the
 #                                  stream and anfsd's notify sink to anfs notify; waits (30 s) for
@@ -66,10 +66,10 @@ fi
 source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
-# The bus's definitions are core/nats's (anfsd depends on it)
+# The bus's definitions are anfs/nats's (anfsd depends on it)
 ANFS_BUS_LIB="$(anfs_lib_dir anfs.d/nats)/bus.sh"
 if [[ ! -f "$ANFS_BUS_LIB" ]]; then
-  echo "anfs bus: no ${ANFS_BUS_LIB/#$HOME/\~}: install core/nats again (ppm install -r core/nats)" >&2
+  echo "anfs bus: no ${ANFS_BUS_LIB/#$HOME/\~}: install anfs/nats again (ppm install -r anfs/nats)" >&2
   exit 69
 fi
 for _lib in log cli table service; do
@@ -104,7 +104,7 @@ first; anfsd: ANFSD_BIN or the release), both when none is named" --arg "[servic
 cli_cmd reload "Ask anfsd to read the dispatch rules again; nats: settings and joins
 
 anfsd (the default): SIGHUP, it reads the dispatch rules again. nats:
-server.conf rendered from nats.env and the device joins (core/dvm: dvm
+server.conf rendered from nats.env and the device joins (anfs/dvm: dvm
 approve and revoke run it), then SIGHUP to NATS, which takes it without
 dropping a connection; anfsd is restarted when link.env changed (the
 sources and hubs it reads at its start)" --arg "[service]"
@@ -176,7 +176,7 @@ _bus_status_nats() {
     return
   fi
   case "$state" in
-    "not installed") _bus_row nats "not installed" "ppm install core/nats" ;;
+    "not installed") _bus_row nats "not installed" "ppm install anfs/nats" ;;
     "not loaded")    _bus_row nats stopped "anfs bus start nats" ;;
     *)               _bus_row nats fail "$state, but nothing answers on 127.0.0.1:$ANFS_NATS_HTTP_PORT (anfs bus logs nats)" ;;
   esac
@@ -238,7 +238,7 @@ _bus_ago() {
   fi
 }
 
-# The links between hosts (remote-agents/03; core/nats's link.env, as rendered; core/dvm's joins):
+# The links between hosts (remote-agents/03; anfs/nats's link.env, as rendered; anfs/dvm's joins):
 # none alone. A hub: a row per device sourced, up (a leaf connection from it, /leafz) or down, and
 # its stream's source (/jsz: the source of its staging stream ANFS_SRC_<device>, anfsd's: its lag,
 # and when the hub last heard from it, last seen).
@@ -293,11 +293,11 @@ _bus_status_anfsd() {
     if [[ "$ANFS_BUS_ANFSD_FROM" == source ]]; then from="from source: $(anfs_display "$REPLY")"; else from=release; fi
     detail="$version ($from)"
   else
-    detail="no anfsd binary${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN} (ppm install core/anfsd)"
+    detail="no anfsd binary${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN} (ppm install anfs/anfsd)"
   fi
   [[ ! -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFSD_STATE_HOME/anfsd.pid")
   case "$state" in
-    "not installed") _bus_row anfsd "not installed" "ppm install core/anfsd" ;;
+    "not installed") _bus_row anfsd "not installed" "ppm install anfs/anfsd" ;;
     "not loaded")    _bus_row anfsd stopped "$detail; anfs bus start anfsd" ;;
     running\ *)
       if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then _bus_row anfsd ok "pid $pid, $detail"
@@ -469,12 +469,12 @@ _bus_status_notify() {
   esac
 }
 
-# The inbox (anfs inbox ls --json: core/anfsd's own reader of the records): how many items wait
+# The inbox (anfs inbox ls --json: anfs/anfsd's own reader of the records): how many items wait
 # on the person, the oldest, and the spaces whose policy change waits
 _bus_status_inbox() {
   local json n a d age s max=0 oldest="" pol
   anfs_tool_bin anfs-inbox
-  if [[ ! -x "$REPLY" ]]; then _bus_row inbox fail "no anfs inbox (ppm install core/anfsd)"; return; fi
+  if [[ ! -x "$REPLY" ]]; then _bus_row inbox fail "no anfs inbox (ppm install anfs/anfsd)"; return; fi
   if ! json=$(ANFS_TABLE=json ANFS_LOG=off "$REPLY" ls 2>/dev/null); then _bus_row inbox fail "anfs inbox ls failed"; return; fi
   read -r n a d < <(yq -p json -oy -r '[length, ([.[] | select(.kind == "approval")] | length), ([.[] | select(.kind == "dispatch")] | length)] | join(" ")' <<< "$json")
   if (( n == 0 )); then _bus_row inbox ok "0 waiting"; return; fi
@@ -605,7 +605,7 @@ cmd_restart() {
       anfs_bus_nats_conf || anfs_die "server.conf not written: fix the settings in ~/.config/nats/nats.local.env"
       anfs_bus_nats_unit
     else
-      anfs_bus_anfsd_unit || anfs_die "no anfsd to run${ANFSD_BIN:+: ANFSD_BIN=$ANFSD_BIN is not an executable file} (ppm install core/anfsd)"
+      anfs_bus_anfsd_unit || anfs_die "no anfsd to run${ANFSD_BIN:+: ANFSD_BIN=$ANFSD_BIN is not an executable file} (ppm install anfs/anfsd)"
     fi
     if _bus_load "$s"; then _bus_say "$s" restarted; else _bus_say "$s" failed; rc=1; fi
   done
@@ -663,7 +663,7 @@ _bus_reload_nats() {
   [[ "$before" != "$after" ]] || return 0
   anfs_service_state ANFS_BUS_SVC_ANFSD
   [[ "$REPLY" == running\ * ]] || return 0
-  anfs_bus_anfsd_unit || anfs_die "no anfsd to run (ppm install core/anfsd)"
+  anfs_bus_anfsd_unit || anfs_die "no anfsd to run (ppm install anfs/anfsd)"
   if anfs_service_load ANFS_BUS_SVC_ANFSD; then _bus_say anfsd "restarted (link.env changed)"; else _bus_say anfsd failed; return 1; fi
 }
 
@@ -732,8 +732,8 @@ cmd_nats() {
   local bin
   anfs_tool_bin nats; bin="$REPLY"
   [[ "${1:-}" != -- ]] || shift
-  anfs_bus_nats_admin || anfs_fail 69 "NATS is not set up here (no $(anfs_display "$NATS_STATE_HOME")/port or users/admin): ppm install core/nats"
-  [[ -x "$bin" ]] || bin=$(command -v nats 2>/dev/null) || anfs_fail 69 "no nats CLI (ppm install core/nats)"
+  anfs_bus_nats_admin || anfs_fail 69 "NATS is not set up here (no $(anfs_display "$NATS_STATE_HOME")/port or users/admin): ppm install anfs/nats"
+  [[ -x "$bin" ]] || bin=$(command -v nats 2>/dev/null) || anfs_fail 69 "no nats CLI (ppm install anfs/nats)"
   NATS_URL="$NATS_URL_FOR" NATS_USER=admin NATS_PASSWORD="$NATS_ADMIN_PW" exec "$bin" "$@"
 }
 

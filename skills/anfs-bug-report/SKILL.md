@@ -26,7 +26,7 @@ origins, this skill's install). Exit 1 means a row failed; its DETAIL says what 
 2. **Run `anfs report`** with the fields:
 
    ```bash
-   anfs report --package core/pcm --title "pcm up hangs when the network is missing" \
+   anfs report --package anfs/pcm --title "pcm up hangs when the network is missing" \
      --expected "an error naming the network" \
      --actual "hangs; ^C after 60 s; exit 130" \
      --steps "pcm up x  (x's compose.yml names network y, which does not exist)"

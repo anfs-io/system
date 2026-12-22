@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# anfs: the bus, NATS with JetStream and anfsd, as their packages (core/nats, core/anfsd) install
-# them and `anfs bus` (core/anfsd's anfs-bus) runs them. core/nats's, ~/.local/lib/anfs.d/nats/
-# (one link): the base (core/system) has no bus and ships nothing of it (units/chorus.md decision
-# 20); the chorus stack installs core/nats and core/anfsd. One definition of each service, of NATS's
+# anfs: the bus, NATS with JetStream and anfsd, as their packages (anfs/nats, anfs/anfsd) install
+# them and `anfs bus` (anfs/anfsd's anfs-bus) runs them. anfs/nats's, ~/.local/lib/anfs.d/nats/
+# (one link): the base (anfs/system) has no bus and ships nothing of it (units/chorus.md decision
+# 20); the chorus stack installs anfs/nats and anfs/anfsd. One definition of each service, of NATS's
 # rendered config and of where anfsd's binary is, so the hooks and anfs bus never disagree.
 #
 #   NATS     ~/.local/state/nats/ (0700): server.conf (0600, rendered from nats.env: never edit),
@@ -21,7 +21,7 @@
 #            or ANFSD_BIN (anfsd.local.env: one built from source); ~/.local/state/anfsd/
 #            (cursors.json, anfsd.pid, anfsd.log on macOS).
 #   LINK     several hosts, one bus (remote-agents/03; the event spec 0.50.0, "Several hosts";
-#            core/dvm's joins, anfs-u8krt): alone (the default), a hub (ANFS_NATS_HUB=true: a
+#            anfs/dvm's joins, anfs-u8krt): alone (the default), a hub (ANFS_NATS_HUB=true: a
 #            leaf node listener on ANFS_NATS_LEAF_LISTEN:ANFS_NATS_LEAF_PORT only, never a
 #            wildcard address) or a leaf (a device with an active join: dvm's). Each host's NATS
 #            is its own JetStream domain, named after the host (anfs_events_host: ANFS_HOST, else
@@ -35,7 +35,7 @@
 #            ANFS_NATS_SOURCE_SPACES (hub: the devices sourced, and each one's spaces),
 #            ANFS_NATS_HUB_DOMAIN and ANFS_NATS_HUB_URL (a leaf: its first joined hub),
 #            ANFS_NATS_HUBS (the hubs joined and their spaces, recorded by space).
-#   JOINS    a device's joins (core/dvm: devices/<name>/device.yml, a join names a hub and the spaces
+#   JOINS    a device's joins (anfs/dvm: devices/<name>/device.yml, a join names a hub and the spaces
 #            shared through it), the active ones, from `dvm __bus`. ACCOUNTS (config-file
 #            accounts; anfs-u8krt's proposal 12): a hub's users and streams are in its account
 #            HOST (jetstream/HOST in the store; a host's store is moved there when it becomes a
@@ -283,11 +283,11 @@ anfs_bus_paths() {
   : "${ANFS_NATS_PORT:=47222}" "${ANFS_NATS_HTTP_PORT:=47223}"
   : "${ANFS_NATS_MAX_FILE:=2GiB}" "${ANFS_NATS_MAX_MEM:=64MiB}"
   declare -gA ANFS_BUS_SVC_NATS=(
-    [label]=io.anfs.nats [unit]=anfs-nats.service [by]=core/nats
+    [label]=io.anfs.nats [unit]=anfs-nats.service [by]=anfs/nats
     [desc]="NATS with JetStream, the anfs bus" [log]="$NATS_STATE_HOME/nats-server.log"
   )
   declare -gA ANFS_BUS_SVC_ANFSD=(
-    [label]=io.anfs.anfsd [unit]=anfsd.service [by]=core/anfsd
+    [label]=io.anfs.anfsd [unit]=anfsd.service [by]=anfs/anfsd
     [desc]="anfsd, the anfs daemon (the shipper)" [log]="$ANFSD_STATE_HOME/anfsd.log"
     [after]=anfs-nats.service [killmode]=process
   )
@@ -473,7 +473,7 @@ feature_flags {
   tmp=$(mktemp "$NATS_STATE_HOME/.server.conf.XXXXXX") || return 1
   chmod 600 "$tmp"
   cat > "$tmp" <<CONF
-# Written by core/nats (lib/anfs.d/nats/bus.sh) from ~/.config/nats/nats.env and nats.local.env;
+# Written by anfs/nats (lib/anfs.d/nats/bus.sh) from ~/.config/nats/nats.env and nats.local.env;
 # anfs bus restart nats writes it again. Never edit: change the settings.
 listen: 127.0.0.1:$ANFS_NATS_PORT
 http: 127.0.0.1:$ANFS_NATS_HTTP_PORT
@@ -491,7 +491,7 @@ CONF
   tmp=$(mktemp "$NATS_STATE_HOME/.link.env.XXXXXX") || return 1
   chmod 600 "$tmp"
   {
-    echo "# Written by core/nats (lib/anfs.d/nats/bus.sh) with server.conf: what anfsd and anfs bus read"
+    echo "# Written by anfs/nats (lib/anfs.d/nats/bus.sh) with server.conf: what anfsd and anfs bus read"
     echo "ANFS_NATS_ROLE=$ANFS_BUS_ROLE"
     [[ -z "$ANFS_BUS_HOST" ]] || echo "ANFS_NATS_HOST=$ANFS_BUS_HOST"
     [[ "$ANFS_BUS_ROLE" == alone ]] || echo "ANFS_NATS_DOMAIN=$ANFS_BUS_HOST"

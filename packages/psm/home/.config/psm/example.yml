@@ -14,8 +14,8 @@
 #       version: 0.1.0
 #       description: My agent skills
 #       skills:
-#         - core/pmm-images                  # a source's skill: linked, live
-#         - stack/chorus
+#         - anfs/pmm-images                  # a source's skill: linked, live
+#         - anfs/chorus
 #         - mattpocock/skills:grill-with-docs   # npx's, one skill
 #         - obra/superpowers                 # npx's, every skill of the repo
 #

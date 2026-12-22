@@ -14,7 +14,7 @@ above others can have a report over theirs.
 
 - A space with a docs store whose commits carry `Dsm-Item: <id>`, as [Keep your work in a docs
   store](dsm.md) says.
-- `ppm install core/rsm`.
+- `ppm install anfs/rsm`.
 
 The full reference is rsm's [README](../../packages/rsm/README.md); `rsm help reports` and `rsm
 help narrative` say the same at the prompt.

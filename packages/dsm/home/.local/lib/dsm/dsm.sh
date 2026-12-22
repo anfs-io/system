@@ -272,8 +272,8 @@ _wsm_source() {
       done
     done
   fi
-  anfs_require wsm "ppm install core/wsm"
-  anfs_require jq "ppm install core/anfs"
+  anfs_require wsm "ppm install anfs/wsm"
+  anfs_require jq "ppm install anfs/anfs"
   if [[ -n "$repo" ]]; then
     out=$(wsm repo list --json --repository="$repo" 2>/dev/null) || anfs_fail 1 "wsm repo list failed"
     out=$(jq -r --arg r "$repo" '.[] | select(.repository == $r) | "found\t\(.dir // "")"' <<< "$out" 2>/dev/null | head -1)

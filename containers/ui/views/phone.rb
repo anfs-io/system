@@ -202,7 +202,7 @@ module Views
       p(class: "m-0 mt-1 text-sm text-muted-foreground") do
         "The ui finds it with tsm, the tsm package's tool. Install it, then reload:"
       end
-      command("anfs package install core/tsm")
+      command("anfs package install anfs/tsm")
       p(class: "m-0 mt-2 text-xs text-muted-foreground [overflow-wrap:anywhere]") { @tailnet.error.lines.first }
     end
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pcm library: container.yml's depends:, the packages a service needs on the host (core/ui: the
+# pcm library: container.yml's depends:, the packages a service needs on the host (anfs/ui: the
 # bus, nats and anfsd). Packages declare depends: in package.yml; a container declares it the same
 # way, and pcm has ppm install them before the service starts, on every route that starts it
 # (pcm up, install, run; anfs install of a stack, which runs pcm install):
@@ -70,7 +70,7 @@ check_package_deps() {
   case "$(yq eval '.depends | tag' "$file" 2>/dev/null)" in
     '!!null') return 0 ;;
     '!!seq') ;;
-    *) v_error "$svc" "container.yml: depends: is a list of packages ([nats, core/anfsd])"; return 0 ;;
+    *) v_error "$svc" "container.yml: depends: is a list of packages ([nats, anfs/anfsd])"; return 0 ;;
   esac
   [[ "$(yq eval '[.depends[] | select(tag != "!!str")] | length' "$file")" == 0 ]] ||
     v_error "$svc" "container.yml: depends: lists package names (strings)"
@@ -92,9 +92,9 @@ pkg_claimed_by() {
 
 # Service $1's depends: that no installed layer satisfies (a bare name: any layer of it; source/
 # name: that one), one per line; one `ppm list`. No ppm: every one. What validate asks of a file a
-# dependency makes (core/nats's reader): missing while the dependency is not installed yet is
+# dependency makes (anfs/nats's reader): missing while the dependency is not installed yet is
 # what up's ensure_packages puts right, so not an error (anfs-khyn's run 4: an upgrade validated
-# core/ui before core/nats was installed)
+# anfs/ui before anfs/nats was installed)
 pkg_deps_not_installed() {
   local json have spec
   local -a specs=()
@@ -150,7 +150,7 @@ ensure_packages() {
 }
 
 # `pcm remove`: let go of what service $1 asked ppm for. ppm removes each package nobody else
-# asks for, and says what it keeps (`keep   core/nats: still asked for by stack:stack/chorus`).
+# asks for, and says what it keeps (`keep   anfs/nats: still asked for by stack:stack/chorus`).
 release_packages() {
   local claim
   local -a pkgs=()

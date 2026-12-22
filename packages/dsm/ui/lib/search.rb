@@ -69,7 +69,7 @@ module DsmUi
     parts
   end
 
-  # The search page's model: core/ui's Anfs::Facets over what dsm found. q is the words dsm
+  # The search page's model: anfs/ui's Anfs::Facets over what dsm found. q is the words dsm
   # looked for, not a filter here (every row matched them); the facets narrow what it found: type,
   # store (when there are two), kind, state, unit. Clear keeps the words.
   class SearchFilters < Anfs::Facets

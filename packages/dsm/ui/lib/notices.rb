@@ -47,7 +47,7 @@ module DsmUi
     end
   end
 
-  # The Register page's filters (/register): core/ui's Anfs::Facets over the register's rows. Every
+  # The Register page's filters (/register): anfs/ui's Anfs::Facets over the register's rows. Every
   # notice, the newest first; the facets: its state, who published it, the store's space's role on it.
   class NoticeFilters < Anfs::Facets
     COLUMNS = [

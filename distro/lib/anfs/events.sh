@@ -27,7 +27,7 @@
 # error (OpenTelemetry's names), --severity's, else the type's verb says: failed, refused, denied
 # give error, any other info (anfs_events_severity); always written. A reader derives the same for
 # an event with none (_anfs_ev_parse's EV_SEVERITY), so events written before the severity extension have one too.
-# When the bus joins hosts (core/nats: a hub and its leaves), it is how
+# When the bus joins hosts (anfs/nats: a hub and its leaves), it is how
 # their events are told apart; a reader takes an event with none as its own host's. anfs_publish takes the short type (report.filed). Attribute
 # strings (subject, actor, spacepath) hold no control character; data values may (escaped); no
 # string holds DEL, a C1 control or bytes that are not UTF-8: such an emit is refused, a warning.
@@ -336,7 +336,7 @@ anfs_events_host() {
   if ! $_ANFS_EV_HOST_DONE; then
     local raw set="${ANFS_HOST:-}"
     _ANFS_EV_HOST_DONE=true
-    # anfs's setting where anfs's settings are not loaded (core/nats's hooks, anfs bus, chorus)
+    # anfs's setting where anfs's settings are not loaded (anfs/nats's hooks, anfs bus, chorus)
     if [[ -z "$set" ]] && declare -F anfs_conf_value >/dev/null && anfs_conf_value anfs ANFS_HOST; then set="$REPLY"; fi
     for raw in "$set" "${HOSTNAME:-}"; do
       _anfs_ev_hostname "$raw"
@@ -819,7 +819,7 @@ Check $1 against the event spec (anfs-io/events:
 SPEC.md), every month file, the recorder's .bus.jsonl included, or the FILEs
 given (- is stdin): FILE:LINE RULE message per problem, then a count. Exit 1
 when a line is invalid (noncanonical only flags one). Runs anfsd validate:
-the validator is anfsd's (core/anfsd)" "${@:2}" --arg "[spec-or-file...]" --read --result text
+the validator is anfsd's (anfs/anfsd)" "${@:2}" --arg "[spec-or-file...]" --read --result text
 }
 
 # `events validate`: the month files of the scopes the caller set (ANFS_EVENTS_DIRS, or
@@ -838,7 +838,7 @@ anfs_events_validate() {
     anfs_info "no event files"
     return 0
   fi
-  # anfsd is core/anfsd's (after core/nats, whose bus.sh says where it is): an optional path, the
+  # anfsd is anfs/anfsd's (after anfs/nats, whose bus.sh says where it is): an optional path, the
   # base has neither. The hint names the package that ships the validator, not a stack: core names
   # nothing of another source (chorus decision 20's notes)
   local buslib; buslib="$(anfs_lib_dir anfs.d/nats)/bus.sh"
@@ -847,10 +847,10 @@ anfs_events_validate() {
     source "$buslib"
   fi
   declare -F anfs_bus_anfsd_bin >/dev/null ||
-    anfs_fail_next 69 "ppm install core/anfsd" "no anfsd: events validate runs anfsd validate, the validator core/anfsd ships"
+    anfs_fail_next 69 "ppm install anfs/anfsd" "no anfsd: events validate runs anfsd validate, the validator anfs/anfsd ships"
   declare -p ANFS_BUS_SVC_ANFSD >/dev/null 2>&1 || anfs_bus_paths
   anfs_bus_anfsd_bin ||
-    anfs_fail_next 69 "ppm install core/anfsd" "no anfsd${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN}: events validate runs anfsd validate, the validator core/anfsd ships"
+    anfs_fail_next 69 "ppm install anfs/anfsd" "no anfsd${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN}: events validate runs anfsd validate, the validator anfs/anfsd ships"
   bin="$REPLY"
   "$bin" validate "${files[@]}"
 }

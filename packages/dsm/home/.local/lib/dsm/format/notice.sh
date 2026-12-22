@@ -124,8 +124,8 @@ def row($all; $as; $t; $today; $qa; $up; $base; $q):
 '
 
 _nt_need() {
-  anfs_require jq "ppm install core/anfs"
-  anfs_require yq "ppm install core/anfs"
+  anfs_require jq "ppm install anfs/anfs"
+  anfs_require yq "ppm install anfs/anfs"
 }
 
 _nt_today() { _now; printf -v REPLY '%(%Y-%m-%d)T' "$REPLY"; }

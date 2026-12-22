@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pmm library: installer kinds — a root image installed from its ISO by an executable of its own,
 # for an installer that reads no answer file (anfs-3oay; TrueNAS's, through its own API, is the
-# first: stack/pmm-installers). Sourced by ~/.local/bin/pmm; functions only.
+# first: anfs/pmm-installers). Sourced by ~/.local/bin/pmm; functions only.
 #
 # `installer: <kind>` in a root's image.yml (with iso:, without an answer file) names an
 # executable, the first of $PMM_CONFIG_HOME/installers/<kind> (where a package stows one) and
@@ -260,7 +260,7 @@ _validate_installer() {
   [[ ! -d "$dir/files" ]] || _v_warn "files/ is never copied: an installer image runs no steps"
   inst_env "$id" "$(img_arches "$id" | head -n1)"
   if [[ -z "$INST_BIN" ]]; then
-    _v_err "installer: nothing provides the '$kind' installer (\$PMM_CONFIG_HOME/installers/$kind): install the package that does (stack/pmm-installers ships truenas)"
+    _v_err "installer: nothing provides the '$kind' installer (\$PMM_CONFIG_HOME/installers/$kind): install the package that does (anfs/pmm-installers ships truenas)"
     return 0
   fi
   out=$(inst_call check 2>&1) && [[ -z "$out" ]] || { _v_err "installer $kind: ${out:-its check failed}"; return 0; }

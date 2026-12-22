@@ -32,7 +32,7 @@ qemu_accel_warn() {
   ! $QEMU_ACCEL_WARNED || return 0
   QEMU_ACCEL_WARNED=true
   if [[ -e "$dev" ]]; then
-    warn "$dev is not writable by $(id -un), so this $arch guest is emulated (tcg): about ten times slower. Join the kvm group (ppm install core/pmm-network, or: sudo usermod -aG kvm $(id -un)) and log in again"
+    warn "$dev is not writable by $(id -un), so this $arch guest is emulated (tcg): about ten times slower. Join the kvm group (ppm install anfs/pmm-network, or: sudo usermod -aG kvm $(id -un)) and log in again"
   else
     warn "$dev is missing, so this $arch guest is emulated (tcg): about ten times slower. Turn virtualization on in the firmware, or nested virtualization in the hypervisor this host runs under"
   fi
@@ -62,7 +62,7 @@ qemu_firmware() {
 # Usage: efivars_new <arch> <dest>
 efivars_new() {
   [[ "$1" == arm64 ]] || return 0
-  qemu_firmware || die "no aarch64 UEFI firmware found (ppm install core/qemu)"
+  qemu_firmware || die "no aarch64 UEFI firmware found (ppm install anfs/qemu)"
   cp "$FW_VARS" "$2"
   chmod u+w "$2"
 }
@@ -93,7 +93,7 @@ qemu_argv() {
   fi
   QEMU_ARGV+=(-cpu "$cpu" -smp "$cpus" -m "$mem")
   if [[ "$arch" == arm64 ]]; then
-    qemu_firmware || die "no aarch64 UEFI firmware found (ppm install core/qemu)"
+    qemu_firmware || die "no aarch64 UEFI firmware found (ppm install anfs/qemu)"
     QEMU_ARGV+=(-drive "if=pflash,format=raw,readonly=on,file=$FW_CODE"
                 -drive "if=pflash,format=raw,file=$vars")
   fi

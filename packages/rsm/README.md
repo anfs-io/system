@@ -22,7 +22,7 @@ The stores, their repos and the spaces below are dsm's: rsm reads them through d
 ## Install
 
 ```bash
-ppm install core/rsm
+ppm install anfs/rsm
 ```
 
 ## Commands

@@ -149,7 +149,7 @@
 #                       neither). Flags AND, a flag given twice too. A field matches when its
 #                       value or its cell (- for empty, ~ for HOME) does, a list key when any item
 #                       does; case-insensitive. A glob with no / matches a source/name value's
-#                       name too (a pattern or --image=deb* is core/debian-13). In CLI_FILTER
+#                       name too (a pattern or --image=deb* is anfs/debian-13). In CLI_FILTER
 #                       (key -> value, one per line)
 #   --sort=<KEYS>       k1,-k2: by these keys, -key descending; version-aware (node9 before
 #                       node10), case-insensitive, stable. Without it, the command's own order.
@@ -1293,7 +1293,7 @@ _cli_choices_shown() {
   printf '%s\n' "${out:-none}"
 }
 
-# True when a question is asked with gum (Charm's: core/anfs declares it, brew: [gum]): gum is on
+# True when a question is asked with gum (Charm's: anfs/anfs declares it, brew: [gum]): gum is on
 # PATH and a person is at a terminal (stdin and stderr). Otherwise the plain prompts, which a test
 # drives by piping the answers in (ANFS_TEST_TERMINAL=1); ANFS_TEST_GUM=1 lets a test's stubbed
 # gum be used with them.
@@ -2073,7 +2073,7 @@ cli_list_cache() {
 
 # The distinct values of <key> in <command>'s rows (a list key's items), one per line, the first
 # spelling of each when they differ in case only; with no key
-# the first column's, and what follows the source of each (core/debian-13: debian-13 too). The
+# the first column's, and what follows the source of each (anfs/debian-13: debian-13 too). The
 # rows are the cache's; one missing or older than 5 minutes is filled first by running the
 # command, when it is named list (at most 2 s).
 _cli_list_values() {

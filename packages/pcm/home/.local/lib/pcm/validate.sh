@@ -213,7 +213,7 @@ check_volumes() {
         if [[ "$path" == */podman.sock ]]; then
           v_error "$svc" "$where: podman API socket $path not found; enable it with: systemctl --user enable --now podman.socket"
         else
-          # A file a package it depends on makes (core/ui's core/nats reader): up installs them
+          # A file a package it depends on makes (anfs/ui's anfs/nats reader): up installs them
           # before it validates, so while one is not installed yet it is a warning, not an error
           # (an upgrade, a validate of everything); with them all installed it is an error
           local pdeps pending

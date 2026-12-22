@@ -4,7 +4,7 @@ Installs agent skills at the user scope and records each install. `psm help` doc
 commands; this file covers what the code and the usage text can't. The model is plan
 `resources/03-skills` (anfs-dev docs), decided 2026-12-14.
 
-The engine is `lib/anfs/skill.sh` (core/anfs): addresses, live links, agent detection, the
+The engine is `lib/anfs/skill.sh` (anfs/anfs): addresses, live links, agent detection, the
 `npx skills` CLI with a scope. Its type-free parts (addresses, links from sources, the install
 record and `--by`) are `lib/anfs/resource.sh`, the resource standard's library (core AGENTS.md,
 "Resources: the standard"), with the type `skills`; psm's `_rec_*` are thin calls into it. psm runs it at the user scope (`$HOME`, `-g`); wsm runs it with a

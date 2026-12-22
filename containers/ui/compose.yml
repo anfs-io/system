@@ -6,14 +6,14 @@
 # Ruby and the gems only, with this directory mounted read-only at /app, so an edit on the host
 # shows on the next request (views/; for the rest: pcm down ui && pcm up ui). It reaches the tools
 # through the toolkit API: container.yml's toolkit: write has pcm add ANFS_RPC_URL (and on macOS
-# ANFS_RPC_TOKEN, or on Linux the socket's mount). It hears what changes from the bus (core/nats,
-# core/anfsd) as its reader user: the address is ANFS_UI_BUS_URL, the password core/nats's own file,
+# ANFS_RPC_TOKEN, or on Linux the socket's mount). It hears what changes from the bus (anfs/nats,
+# anfs/anfsd) as its reader user: the address is ANFS_UI_BUS_URL, the password anfs/nats's own file,
 # mounted read-only (never in the environment, the image or a log); Events reads the event log's
 # files, mounted read-only, at start. Help (/help) reads core's docs/ from the
 # installed core, mounted read-only at ANFS_UI_DOCS_DIR (pcm's rules: no `..` from this directory,
 # so the source's path under the anfs data home, as the bus's and the event log's are). The bus is
 # a dependency:
-# container.yml's depends: has pcm install core/nats and core/anfsd before the ui starts, so the
+# container.yml's depends: has pcm install anfs/nats and anfs/anfsd before the ui starts, so the
 # file is there.
 
 x-pcm:
@@ -44,7 +44,7 @@ services:
       ANFS_UI_EVENTS_DIR: /events
       # core's docs (Help): the installed core's, read-only
       ANFS_UI_DOCS_DIR: /core/docs
-      # Traces to the telemetry stack (stack/telemetry's collector), off while empty. Not an
+      # Traces to the telemetry stack (anfs/telemetry's collector), off while empty. Not an
       # x-pcm.depends_on: that would start telemetry with the ui. README: Telemetry.
       OTEL_EXPORTER_OTLP_ENDPOINT: "${ANFS_UI_OTLP_ENDPOINT}"
       OTEL_SERVICE_NAME: anfs-ui

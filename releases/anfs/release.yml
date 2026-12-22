@@ -1,4 +1,4 @@
-# anfs's release (anfs-lje1i; core/vrm releases it: vrm help releases). anfs is released in
+# anfs's release (anfs-lje1i; anfs/vrm releases it: vrm help releases). anfs is released in
 # lockstep, as Rails releases its gems: one version for the whole release, every part tagged
 # v<version> with it even when unchanged, the docs (core/docs, every package's README) reviewed
 # for it. This file is that version, and what the release is made of.

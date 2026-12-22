@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module DsmUi
-  # The filter sidebar's model (List and Board): core/ui's Anfs::Facets (core/ui 0.23, anfs-8fdma:
+  # The filter sidebar's model (List and Board): anfs/ui's Anfs::Facets (anfs/ui 0.23, anfs-8fdma:
   # the base Events' filters share), each filter declared once, its choices taken from the items
   # dsm listed, and only declared params read. A value must be one of its filter's choices
   # (matched case-insensitively, kept as the choice, in the choices' order); anything else is

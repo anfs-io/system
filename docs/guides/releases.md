@@ -17,7 +17,7 @@ pre-release version (`0.51.0-dev.1`, `-dev.2`, and so on).
 - A space with a docs store whose commits carry `Dsm-Item:`
   ([Keep your work in a docs store](dsm.md)), and rsm for the notes
   ([Get reports of what your space did](reports.md)).
-- `ppm install core/vrm`.
+- `ppm install anfs/vrm`.
 
 The full reference is vrm's [README](../../packages/vrm/README.md).
 

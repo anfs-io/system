@@ -1,6 +1,6 @@
 # anfs
 #
-# core/anfs's hooks: the toolkit API's listener (lib/anfs/listener.sh). post_install writes and
+# anfs/anfs's hooks: the toolkit API's listener (lib/anfs/listener.sh). post_install writes and
 # loads it: a launchd agent on macOS (TCP 127.0.0.1:47100, a token per grant), two systemd user
 # sockets on Linux (rpc.sock read, rpc-write.sock write). post_remove unloads and deletes it; the
 # tokens stay in $ANFS_STATE_HOME/rpc for a reinstall (anfs implode deletes them).

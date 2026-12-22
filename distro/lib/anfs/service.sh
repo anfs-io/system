@@ -2,14 +2,14 @@
 # anfs: long-running services of the user's: a launchd agent (macOS, gui/<uid>) or a systemd user
 # unit (Linux), written (absolute paths and the install's PATH, which launchd cannot expand), not
 # stowed: the pattern of the toolkit API's listener (listener.sh, which is socket-activated and
-# stays as it is). core/nats and core/anfsd's hooks write, load and remove theirs through it, and
+# stays as it is). anfs/nats and anfs/anfsd's hooks write, load and remove theirs through it, and
 # `anfs bus` starts, stops and asks them.
 #
 # A service is an associative array the caller fills, and passes by name:
 #   [label]     launchd label: io.anfs.nats (~/Library/LaunchAgents/<label>.plist)
 #   [unit]      systemd user unit: anfs-nats.service (~/.config/systemd/user/<unit>)
 #   [desc]      what it is
-#   [by]        who writes it (core/nats), for the header comment
+#   [by]        who writes it (anfs/nats), for the header comment
 #   [log]       macOS: the file stdout and stderr go to (Linux: the journal)
 #   [after]     Linux: a unit it needs, Requires= and After= (anfsd: anfs-nats.service)
 #   [killmode]  Linux: KillMode= (anfsd: process, so a stop leaves its runs alone)

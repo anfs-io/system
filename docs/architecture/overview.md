@@ -113,9 +113,9 @@ The **bus** is optional. The `chorus` stack adds:
 
 | Piece | Package | Does |
 | --- | --- | --- |
-| NATS with JetStream | [core/nats](../../packages/nats/README.md) | the broker, on `127.0.0.1:47222`; the stream `ANFS`, subjects `anfs.<scope>.<type>` |
-| anfsd | [core/anfsd](../../packages/anfsd/README.md) | ships the log files to the stream, records events published directly, follows `podman events`, runs dispatch rules, lands approved work |
-| anfs-ui | [core/ui](../../containers/ui/README.md) | the dashboard at http://localhost:9292; reads the bus, runs tool commands through the toolkit API |
+| NATS with JetStream | [anfs/nats](../../packages/nats/README.md) | the broker, on `127.0.0.1:47222`; the stream `ANFS`, subjects `anfs.<scope>.<type>` |
+| anfsd | [anfs/anfsd](../../packages/anfsd/README.md) | ships the log files to the stream, records events published directly, follows `podman events`, runs dispatch rules, lands approved work |
+| anfs-ui | [anfs/ui](../../containers/ui/README.md) | the dashboard at http://localhost:9292; reads the bus, runs tool commands through the toolkit API |
 
 Without the bus nothing is lost: the files are the record, and anfsd ships their history when it
 first starts. Several hosts can share one bus: one host is the hub, the others are leaves.
@@ -133,7 +133,7 @@ before its first call. A socket-activated listener (launchd on macOS, systemd on
 containers. A container asks for it in its `container.yml` with `toolkit: read` or `toolkit:
 write`. The dashboard uses it to list and act; a request can also leave commands running after
 the connection ends (`anfs.detach`), which is how the dashboard's Restart restarts the dashboard
-itself. See [core/anfs's README](../../packages/anfs/README.md) and `anfs help rpc`.
+itself. See [anfs/anfs's README](../../packages/anfs/README.md) and `anfs help rpc`.
 
 ## Agents
 

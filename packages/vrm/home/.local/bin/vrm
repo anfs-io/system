@@ -57,7 +57,7 @@ anfs_gitsrc_env
 anfs_tool_paths vrm
 VRM_LIB="${BASH_SOURCE[0]%/bin/vrm}/lib/vrm"
 [[ "$VRM_LIB" != "${BASH_SOURCE[0]}/lib/vrm" && -f "$VRM_LIB/release.sh" ]] || VRM_LIB="$(anfs_lib_dir vrm)"
-[[ -f "$VRM_LIB/release.sh" ]] || { echo "vrm: $VRM_LIB is missing; install core/vrm again" >&2; exit 69; }
+[[ -f "$VRM_LIB/release.sh" ]] || { echo "vrm: $VRM_LIB is missing; install anfs/vrm again" >&2; exit 69; }
 # shellcheck source=/dev/null
 source "$VRM_LIB/release.sh"
 # shellcheck source=/dev/null
@@ -476,7 +476,7 @@ _vr_load() {
 
 cmd_gate() {
   local dry=${CLI_OPT[dry-run]:-false} facts nb nm since until outcome notes="" rc=0 f
-  command -v rsm >/dev/null 2>&1 || anfs_fail_next 69 "ppm install core/rsm" "rsm is not installed: the gate is its reconcile"
+  command -v rsm >/dev/null 2>&1 || anfs_fail_next 69 "ppm install anfs/rsm" "rsm is not installed: the gate is its reconcile"
   _vr_load "$1"
   jq -e '(.steps // []) | any(.stage == "freeze" and .outcome != "failed")' <<< "$VST" >/dev/null &&
     anfs_fail_next 1 "vrm freeze $VR_NAME" "$VR_NAME $VR_VERSION: its freeze has begun; the gate is behind it"

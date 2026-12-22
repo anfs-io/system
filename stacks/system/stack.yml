@@ -1,16 +1,16 @@
 version: 0.51.0-dev.3
 description: The anfs toolkit itself, what install.sh installs and anfs implode removes
 # The base: the tools and the software they run on (psm brings node), and no background process.
-# Not the extensions: containers (core/pcm, which brings podman and varlock) and machines (pmm,
-# pmm-network, qemu) are `anfs package install core/pcm` (or a stack that names them), shown with
-# the software they bring before it is installed. Not the bus (core/nats, core/anfsd) nor the
-# dashboard (core/ui): scaling up to several machines and orchestrated agents is the `chorus`
+# Not the extensions: containers (anfs/pcm, which brings podman and varlock) and machines (pmm,
+# pmm-network, qemu) are `anfs package install anfs/pcm` (or a stack that names them), shown with
+# the software they bring before it is installed. Not the bus (anfs/nats, anfs/anfsd) nor the
+# dashboard (anfs/ui): scaling up to several machines and orchestrated agents is the `chorus`
 # stack, stack's stacks/chorus (units/chorus.md decision 20). The dashboard depends on the bus
-# (core/ui's container.yml depends:), so `pcm up ui` installs core/nats and core/anfsd with it.
-# core/dsm, the docs stores' records, is the toolkit's (anfs report writes through it), with
+# (anfs/ui's container.yml depends:), so `pcm up ui` installs anfs/nats and anfs/anfsd with it.
+# anfs/dsm, the docs stores' records, is the toolkit's (anfs report writes through it), with
 # sqlite3 its dependency.
-packages: [core/anfs, core/ppm, core/psm, core/wsm, core/dsm, core/node]
+packages: [anfs/anfs, anfs/ppm, anfs/psm, anfs/wsm, anfs/dsm, anfs/node]
 # The skills every host's agents need to work with anfs (linked from this source, live). Until a
 # package can ask for its own skills (catalog/03-skills, step 5), the toolkit's stack asks: dsm's,
 # how to read and write a docs store, among them.
-skills: [core/anfs-bug-report, core/anfs-interactions, core/dsm]
+skills: [anfs/anfs-bug-report, anfs/anfs-interactions, anfs/dsm]

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# anfs hooks — wire core's git hook runner into repos, one repo at a time (core/anfs)
+# anfs hooks — wire core's git hook runner into repos, one repo at a time (anfs/anfs)
 #
 # Run as `anfs hooks ...`: anfs runs anfs-<name> from ~/.local/bin for a command it does not
 # declare itself. The runner is ~/.local/lib/anfs/git-hooks (core AGENTS.md, "Git hooks"): each

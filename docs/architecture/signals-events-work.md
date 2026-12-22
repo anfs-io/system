@@ -19,7 +19,7 @@ and links the signals behind it.
 
 ```mermaid
 flowchart LR
-  subgraph S["signals: stack/telemetry"]
+  subgraph S["signals: anfs/telemetry"]
     APP["apps: OTLP"] -->|"OTLP/HTTP :4318"| COL[otel-collector]
     DEV["hosts, Proxmox, devices"] --> COL
     COL --> TEMPO[("Tempo: traces")]
@@ -99,8 +99,8 @@ their order among themselves that counts.
 `anfs events ls` reads them (`-f` follows). With the bus installed (the `chorus` stack), anfsd
 ships each line to NATS JetStream, where programs subscribe: the dashboard's `/events` page,
 anfsd's dispatch rules, its notifications. Another layer may also publish to the bus directly as
-its own NATS user. See [core/anfsd](../../packages/anfsd/README.md) and
-[core/nats](../../packages/nats/README.md).
+its own NATS user. See [anfs/anfsd](../../packages/anfsd/README.md) and
+[anfs/nats](../../packages/nats/README.md).
 
 ### Notifications
 
@@ -119,7 +119,7 @@ phone through ntfy). It gathers a space's events for a few seconds into one noti
 sends at most one a minute per space. With several machines on one bus, the hub tells you of
 every machine's events, so nothing comes twice. `anfs bus notify-test` checks the whole path, and
 `ANFS_NOTIFY=off` turns notifications off on one machine. See
-[core/anfsd](../../packages/anfsd/README.md#notifications).
+[anfs/anfsd](../../packages/anfsd/README.md#notifications).
 
 ### Alerting today
 

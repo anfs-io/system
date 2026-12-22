@@ -8,7 +8,7 @@ module Anfs
   # layout's script and link tags), and an import map that sends every module's import (app.js's
   # "./controllers/…", a controller's "../prefs.js", a plugin's "/app.js") to its versioned URL. A
   # file that changes is a new URL, so a browser never runs a module it kept from an earlier ui with
-  # one it fetched from this one (core/ui 0.18: a kept local_time.js without dayStyle failed the
+  # one it fetched from this one (anfs/ui 0.18: a kept local_time.js without dayStyle failed the
   # whole module graph, and with it every control the page's script drives). The unversioned files
   # are served no-cache (app.rb) as well.
   #
@@ -29,7 +29,7 @@ module Anfs
 
     # A stylesheet that @imports others (styles.css imports app.css): its digest covers them too, so
     # a change to app.css is a new URL, and a tracked link reloads the page on the next Turbo visit
-    # (core/ui 0.25: a Turbo visit kept the old app.css, and the new rail drew unstyled).
+    # (anfs/ui 0.25: a Turbo visit kept the old app.css, and the new rail drew unstyled).
     def bundle(url, imports, roots = { "" => UI_PUBLIC })
       files = [url, *imports].filter_map { file(it, roots) }
       return url if files.empty?

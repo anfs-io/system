@@ -71,8 +71,8 @@ def qerrs($where; $answers):
 '
 
 _qa_need() {
-  anfs_require jq "ppm install core/anfs"
-  anfs_require yq "ppm install core/anfs"
+  anfs_require jq "ppm install anfs/anfs"
+  anfs_require yq "ppm install anfs/anfs"
 }
 
 # The item <ref> names, into QA_ID, QA_FILE (absolute) and QA_REL; a failure when it is none
@@ -386,7 +386,7 @@ _qa_follow() {
   _QF_SUBJECT="$1" _QF_TYPES=" $2 " _QF_FILE="$3" _QF_CHECK="$4"
   local deadline="$5" rc=0
   if ! declare -F anfs_events_follow >/dev/null; then
-    [[ -f "$ANFS_LIB_DIR/events.sh" ]] || anfs_fail 69 "$ANFS_LIB_DIR/events.sh is missing: install core/anfs again"
+    [[ -f "$ANFS_LIB_DIR/events.sh" ]] || anfs_fail 69 "$ANFS_LIB_DIR/events.sh is missing: install anfs/anfs again"
     # shellcheck source=/dev/null
     source "$ANFS_LIB_DIR/events.sh"
   fi

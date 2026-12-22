@@ -7,7 +7,7 @@
 #   cli_cmd show "A package" --arg package \
 #     --detail "package:Name status version description categories[] by[]:Requested_by"
 #   cmd_show() {
-#     anfs_field package "$repo/$name"            Name: core/pcm         "package": "core/pcm"
+#     anfs_field package "$repo/$name"            Name: anfs/pcm         "package": "anfs/pcm"
 #     anfs_field description "$desc"              (left out when empty)  "description": null
 #     anfs_field status "$word" "v$installed"     Status: outdated (v0.4.3)
 #     anfs_items --header categories a b          Categories: / - a       (in the header)
@@ -58,7 +58,7 @@
 #
 # THE TEXT (units/cli/08-detail-views, from ppm show)
 #   1. The header: single values, `Label: value`, one per line, no padding, no blank line. The
-#      first is the thing (`Name: core/pcm`)
+#      first is the thing (`Name: anfs/pcm`)
 #   2. Whatever can hold several values is a list, however many it holds
 #   3. After the header each list, group, block, or a field emitted after one, is a section: a
 #      blank line, then it. An empty one is not printed

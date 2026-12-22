@@ -68,7 +68,7 @@ curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/inst
 Run it as your normal user, not root. It installs Homebrew (on Linux, with its prerequisites from
 apt or dnf), then anfs itself, the `anfs` formula (`brew install anfs-io/tap/anfs`), which brings
 what anfs runs on (yq, jq, mise, and bash on macOS) as its dependencies, then runs `anfs setup`,
-which clones the sources and installs the base, the stack `core/system`: the tools and
+which clones the sources and installs the base, the stack `anfs/system`: the tools and
 what they run on, and nothing that keeps running in the background. Open a new shell when it
 finishes, then `anfs src list` to see the sources, `ppm list` to see what packages are available,
 and `anfs` on its own for the commands.
@@ -156,13 +156,13 @@ installs the irreducible prerequisites and then hands over to ppm itself:
 - `anfs src update`, then `anfs install
   system`: the stack that is the rest of the toolkit — `pcm`, `psm`, `wsm` — and the software
   they run on (podman, varlock, node), then any packages you named. pmm (VMs) is not in it:
-  `ppm install core/pmm`. On macOS
+  `ppm install anfs/pmm`. On macOS
   the podman machine is created the first time `pcm up` needs it, not at install.
 
 Your shell's config is yours: nothing is written into `~/.zshrc`, `~/.bashrc` or `~/.profile`.
 At the end it prints the one optional line that gives a new shell Homebrew, `~/.local/bin` and
 the tools' completion and helpers, for your shell's rc (or your shell's package: `ppm install
-stack/zsh` carries it):
+anfs/zsh` carries it):
 
 ```sh
 eval "$($HOME/.local/bin/anfs shell init zsh)"   # or bash
@@ -238,7 +238,7 @@ ppm install -f my-ppm/anfs
 
 ## Reporting a Bug
 
-`anfs report --title "..." --actual "..." [--package core/pcm]` files an issue with the
+`anfs report --title "..." --actual "..." [--package anfs/pcm]` files an issue with the
 diagnostics a fixer needs (versions, each source's commit, the log's failures), on the owning
 repo's GitHub or in a file of your own (`ANFS_REPORT_TO` in `~/.config/anfs/anfs.local.env`).
 `anfs report check` says whether this machine can file one; `anfs report status <id>` and `wait`
@@ -262,7 +262,7 @@ is `id:` in its `space.yml` (`wsm id`).
 
 ## The bus
 
-The `chorus` stack (`anfs install chorus`, or `ppm install core/nats core/anfsd` alone) puts every event on NATS JetStream as well (the stream `ANFS`,
+The `chorus` stack (`anfs install chorus`, or `ppm install anfs/nats anfs/anfsd` alone) puts every event on NATS JetStream as well (the stream `ANFS`,
 subjects `anfs.<space id|host>.<type without io.>`, e.g. `anfs.<id>.anfs.report.filed`, 90 days or
 1 GiB; the files keep everything; the event spec is https://github.com/anfs-io/events), for programs
 to subscribe to: NATS on `127.0.0.1:47222` and anfsd, which ships the files, each a service of

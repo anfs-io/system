@@ -3,8 +3,8 @@
 #
 # A tool EMITS an event by calling anfs_callback_emit at the end of a command. A LISTENER is
 # whatever registered a handler with that tool. Events are named <thing>.<verb>ed, as the event
-# log's: ppm emits package.installed and package.removed with the packages a run touched (core/psm
-# and core/wsm listen, to sync skills); wsm emits space.installed and space.removed with the
+# log's: ppm emits package.installed and package.removed with the packages a run touched (anfs/psm
+# and anfs/wsm listen, to sync skills); wsm emits space.installed and space.removed with the
 # spaces' ids.
 #
 #   anfs_callback_register   <tool> <name> <handler> [--on <event>...]

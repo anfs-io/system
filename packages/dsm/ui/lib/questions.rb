@@ -102,7 +102,7 @@ module DsmUi
     end
   end
 
-  # The inbox's filters (/items/questions): core/ui's Anfs::Facets over every project's rows. Open
+  # The inbox's filters (/items/questions): anfs/ui's Anfs::Facets over every project's rows. Open
   # questions only unless a state filter asks for more.
   class QuestionFilters < Anfs::Facets
     COLUMNS = [

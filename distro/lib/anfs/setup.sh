@@ -8,13 +8,13 @@
 #      anfs follows its own tag (the source's ref: v<version>, `anfs src set-ref`), so the
 #      packages and the formula are in step; a pre-release (X.Y.Z-dev.N) or --dev follows the
 #      default branch (main)
-#   3. core's base packages: core/ppm and core/anfs (the settings, the shell helpers),
+#   3. core's base packages: anfs/ppm and anfs/anfs (the settings, the shell helpers),
 #      under the package root: on a new machine anfs's own, ~/.local/share/anfs/extensions
 #      (ANFS_PACKAGE_ROOT, written into anfs.local.env), so no package is linked into the rest of
 #      the home; a machine whose packages are in the home already (the old layout) keeps it
 #   4. --repo: your customization repo, priority 1 in the machine's sources.yml, and its anfs package
 #   5. the other sources (`anfs src update`; with --sources, DIR's linked first)
-#   6. the toolkit: `anfs install system` (the stack core/system), then any packages named
+#   6. the toolkit: `anfs install system` (the stack anfs/system), then any packages named
 #   7. --dev: a developer's machine runs core's checkout: ~/.local/bin/{anfs,ppm} link to
 #      <core>/distro/bin, and ANFS_LIB (anfs.local.env) is <core>/distro/lib/anfs, so the
 #      services use it too. An installed formula is then ignored
@@ -116,7 +116,7 @@ _setup_core() {
 # The package root for this machine (ANFS_PACKAGE_ROOT, lib/anfs/paths.sh): one set already (the
 # environment, anfs.local.env; ~ is the old layout, chosen) is kept; a machine with packages in the
 # home (ppm's records there: the old layout) stays as it is; otherwise anfs's own,
-# $ANFS_DATA_HOME/extensions, exported for this run and written once core/anfs (which declares the
+# $ANFS_DATA_HOME/extensions, exported for this run and written once anfs/anfs (which declares the
 # setting) is installed (_setup_root_save)
 _setup_root() {
   ANFS_SETUP_ROOT_NEW=false
@@ -142,8 +142,8 @@ _setup_root_save() {
 
 # 3. core's base packages, through the installer beside this anfs
 _setup_base() {
-  PPM_PULL=off "$ANFS_DISTRO_BIN/ppm" install -y core/ppm core/anfs </dev/null ||
-    anfs_die "installing core's base packages failed (ppm install core/ppm core/anfs)"
+  PPM_PULL=off "$ANFS_DISTRO_BIN/ppm" install -y anfs/ppm anfs/anfs </dev/null ||
+    anfs_die "installing core's base packages failed (ppm install anfs/ppm anfs/anfs)"
 }
 
 # 4. --repo <url> [--as <alias>]: your repo, priority 1, and its anfs package, when it has one
@@ -158,7 +158,7 @@ _setup_repo() {
     anfs_die "installing $alias/anfs failed"
 }
 
-# 6. the toolkit (the stack core/system), then the packages named. 77 (a step needs sudo nobody
+# 6. the toolkit (the stack anfs/system), then the packages named. 77 (a step needs sudo nobody
 # here can give) is setup's 77, said
 _setup_toolkit() {
   local rc=0 pkg

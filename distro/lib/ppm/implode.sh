@@ -2,7 +2,7 @@
 # The implode command: remove everything ppm has put on this machine
 #
 # Removes every installed package the way `ppm remove` would (hooks, unlinking, the brew formulas and
-# casks ppm installed), dependents before their dependencies. core/anfs
+# casks ppm installed), dependents before their dependencies. anfs/anfs
 # depends on ppm, so it goes first; ppm keeps running from what it already loaded.
 # Then deletes ppm's own directories. Left alone:
 #   - the bootstrap software: Homebrew, the anfs formula and its dependencies (yq, jq, mise, bash)

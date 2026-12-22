@@ -8,7 +8,7 @@
 #   repo       your own repo, a source under its name: started on this machine, or one you have
 #
 # Every other step belongs to an installed package, which declares it in package.yml (`onboard:`)
-# and implements it in its install.sh: stack/git brings your git identity and GitHub, stack/ssh
+# and implements it in its install.sh: anfs/git brings your git identity and GitHub, anfs/ssh
 # your key. The contract is in lib/ppm/onboard.sh. anfs knows none of them by
 # name: it reads the declarations, orders the steps by their `after:` and `before:`, and runs
 # each through `ppm __onboard`.
@@ -23,7 +23,7 @@
 # the walk runs without a terminal. Before a step that is not done runs, the walk asks what its
 # questions still lack: a person at a terminal is asked (anfs_prompt), -y takes the defaults, and
 # a question nobody answered is the step's usage error. anfs's own steps are declared the same
-# way, in core/anfs's package.yml.
+# way, in anfs/anfs's package.yml.
 #
 # Sourced by the anfs command, which provides tool() (the other tools, from ~/.local/bin),
 # _login_shell() and the gitsrc_* functions already set up for anfs's lists.
@@ -111,7 +111,7 @@ _ob_pkg_installed() {
   compgen -G "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed/*/${1##*/}.yml" >/dev/null
 }
 
-# core/anfs's package.yml, where anfs's own steps (packages, repo) are declared: in core's
+# anfs/anfs's package.yml, where anfs's own steps (packages, repo) are declared: in core's
 # directory (ANFS_CORE_DIR, paths.sh), never a path relative to this library
 _ob_own_yml() {
   local f="$ANFS_CORE_DIR/packages/anfs/package.yml"
@@ -483,8 +483,8 @@ _ob_resolve() {
 }
 
 # The package.yml files whose steps are in play: anfs's own first, then every installed package's
-# (core/anfs's installed copy is anfs's own, not read twice) and those of OB_EXTRA_YMLS (a profile's
-# packages, an installs: pick) with what they depend on, which installing them brings: stack/git's
+# (anfs/anfs's installed copy is anfs's own, not read twice) and those of OB_EXTRA_YMLS (a profile's
+# packages, an installs: pick) with what they depend on, which installing them brings: anfs/git's
 # ssh. Only files that declare steps; dependencies first (a package's steps before those of the
 # packages depending on it), each once. `after:` and `before:` still order the steps themselves.
 _ob_step_files() {
@@ -503,7 +503,7 @@ _ob_step_files() {
   # the ones with steps (one yq call), each once, never anfs's own
   while IFS= read -r file; do
     [[ -n "$file" && "$file" != "$own" && -z "${seen[$file]:-}" ]] || continue
-    [[ "$(_ob_qualified "$file")" != core/anfs ]] || continue
+    [[ "$(_ob_qualified "$file")" != anfs/anfs ]] || continue
     seen[$file]=1 inset[$file]=1
     stepped+=("$file")
   done < <(yq -N -r 'select(.onboard.steps != null) | filename' "${cands[@]}" 2>/dev/null)
@@ -862,7 +862,7 @@ _onboard_repo_use() {
 }
 
 # --repo local starts one here; --repo new does the same and tells whichever package can publish
-# it (stack/git, on GitHub) to do so; --repo url is one you have, at --repo-url (a git URL or a
+# it (anfs/git, on GitHub) to do so; --repo url is one you have, at --repo-url (a git URL or a
 # path, given as --repo itself too); --repo skip leaves it for later.
 _onboard_repo() {
   local mode="${CLI_OPT[repo]:-}" dir
@@ -988,7 +988,7 @@ _ob_install_picks() {
 #   answers:
 #     repo: local
 #     name: Ada Lovelace
-#     install: [stack/vsm]          a multi's answer is a list
+#     install: [anfs/vsm]          a multi's answer is a list
 #   done: [identity]                the steps already done here, so not asked (a comment's worth)
 #   left_out: [bitwarden-client-secret]   secrets answered, never written: asked when applying
 
@@ -1163,7 +1163,7 @@ _ob_collect_done() {
 # what is about to happen first (nothing changes yet), the steps grouped by their topic under a
 # heading with where they are ("About you (1 of 4)"), and the answers said back at the end. Ids,
 # step names and packages only with -v. The profile and the extra packages are power questions:
-# their defaults (core/onboard-full; none) unless --profile or --install name one, or `ask`.
+# their defaults (anfs/onboard-full; none) unless --profile or --install name one, or `ask`.
 _ob_collect() {
   local file="${CLI_OPT[output]:-$ONBOARD_ANSWERS_FILE}" seen=" " again=true i name pkg n topic shown=""
   local -a want=("$@") order=()
@@ -1567,7 +1567,7 @@ _ob_dry_step() {
         local|new)
           _ob_repo_name
           _ob_say "   would start your repo at $(anfs_display "$ANFS_SOURCES_HOME/$REPLY") (git init, with a sources.yml; priority 1 in this machine's list, as $REPLY)"
-          [[ "$mode" != new ]] || _ob_say "   and leave putting it on GitHub to the step that publishes it (stack/git's publish)"
+          [[ "$mode" != new ]] || _ob_say "   and leave putting it on GitHub to the step that publishes it (anfs/git's publish)"
           ;;
         *)
           url="$mode"

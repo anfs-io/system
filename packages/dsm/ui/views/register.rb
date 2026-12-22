@@ -3,7 +3,7 @@
 module Views
   # The register (anfs-zil8n; dsm FORMAT.md 2.12): every notice of the register the page's store's
   # space resolves to, as published (/register: dsm notice list --repo <store>, a list page of
-  # core/ui's parts: DsmUi::NoticeFilters, a FilterSidebar, a ListTable in a ListPage), and one
+  # anfs/ui's parts: DsmUi::NoticeFilters, a FilterSidebar, a ListTable in a ListPage), and one
   # notice (/register/<id>: dsm notice show): what it says, each addressed space's status (RACI),
   # what names it, and the answer panel (Views::Items::Answers) for the Responsible and Consulted
   # spaces' responses, posted to /register/<id>/responses (dsm notice respond, as a job).

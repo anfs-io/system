@@ -12,7 +12,7 @@ zsh or bash, makes its shell the login shell; `none`: neither). `ppm config list
 reads and writes them.
 
 That is deliberate. ppm has no separate update mechanism, no self-updater and no special case in
-the installer beyond the first bootstrap: `ppm install core/ppm` (or `anfs install system`, the whole toolkit) is how ppm updates itself, and a
+the installer beyond the first bootstrap: `ppm install anfs/ppm` (or `anfs install system`, the whole toolkit) is how ppm updates itself, and a
 higher-priority repo can override any single file it ships — its default configuration, its shell
 snippets — the same way it would override a file from any other package.
 
@@ -22,7 +22,7 @@ commands are for, not how to type them.
 ## Sources and Precedence
 
 Packages — like containers, skills and spaces — come from source repositories, read from three
-layers merged into one list (core/anfs README, "Source lists"):
+layers merged into one list (anfs/anfs README, "Source lists"):
 
 - the tool's own list (core and stack), inside the installed tool, read-only
 - each organisation's declaration, `~/.config/anfs/sources/<org>.yml`, linked from its `.anfs`
@@ -41,7 +41,7 @@ Priority matters because **a package can exist in several repos at once, and eac
 layer**. Installing `git` installs every `git` package in source order, sharing one ignore list, so
 a file already placed by a higher-priority layer is skipped by the ones below it. The result is
 per-file override: your repo can ship one line of git configuration and inherit everything else
-from the shared repo. Installing a single layer by name (`ppm install stack/git`) deliberately
+from the shared repo. Installing a single layer by name (`ppm install anfs/git`) deliberately
 does not do this — it will conflict on files a higher layer owns, because that is the honest answer
 when you ask for exactly one layer.
 
@@ -82,7 +82,7 @@ refuse it.
 
 ## Moving a Package to Another Source
 
-`ppm move stack/rails user` moves a whole package with its history: its commits are replayed into
+`ppm move anfs/rails user` moves a whole package with its history: its commits are replayed into
 `user` (or, when they would not replay exactly, copied in one commit naming where the history
 stays), and one commit in `stack` removes it. Nothing is pushed. If it is installed, its links are
 made again from the new place, its tracker, claims, callback and backups follow, and no hook runs.
@@ -116,7 +116,7 @@ AGENTS.md, "package.yml".
 A file that moves from one package to another is declared by the package it moves to:
 `replaces: [dev]` (a package's name, any source's, or `<source>/<name>`). An install of it takes over
 that package's live link at the same path with no `-f`, and takes the path off that package's
-tracker, so the other package's next version (without the file) has nothing to clear (core/anfs's
+tracker, so the other package's next version (without the file) has nothing to clear (anfs/anfs's
 `anfs-work`, from anfs-dev/dev: anfs-7834). A dangling link into the sources is replaced anyway.
 
 `ppm check [pkg...]` verifies what is placed, host-wide and read-only: every path an installed
@@ -136,7 +136,7 @@ before `by:` existed reads as `manual`, so nothing installed already is ever pru
 `hand` (manual's name before 2026-12-14) reads as `manual` and is written back as `manual`.
 
 - `ppm remove` lets go of your claim, and the package goes only when nobody else asks for it.
-  Otherwise it stays and ppm says who still asks (`keep   core/node: still asked for by
+  Otherwise it stays and ppm says who still asks (`keep   anfs/node: still asked for by
   stack:core/system`). Removing what an installed package depends on is refused, naming it;
   `-f` removes it anyway, saying what it breaks.
 - `ppm remove --by <claim>` lets go of that claim the same way (`anfs remove <stack>` does): what
@@ -196,7 +196,7 @@ one thing it adds over `brew upgrade`. Software no package declares stays brew's
   stays pinned. A cask that updates itself is left to itself unless `--greedy`, as in brew.
 - The mise tools the packages' tomls name, within what the toml asks for (`node = "22"` moves
   within 22; an exact version never moves): `mise outdated`, then one `mise upgrade`.
-- What only a package's own code can bring (a vendor installer: stack/herdr's herdr-core) is its
+- What only a package's own code can bring (a vendor installer: anfs/herdr's herdr-core) is its
   `upgrade` hook. A package without one is left as it is.
 - The system's packages (apt, dnf) only with `--system`: that is the whole host, with sudo.
 
@@ -213,7 +213,7 @@ upgraded. Each upgrade is recorded in the tracker of the package that brought it
 First (not with `-n`), a run clears what an old host left, asking nothing, a line each (`ppm
 __tidy` is the same step, for install.sh's rerun):
 - A package installed whose source has it no more (`ppm list`'s `gone`: stack/op, renamed
-  stack/1password): its links that still point into where it was, dangling or not, and its tracker
+  anfs/1password): its links that still point into where it was, dangling or not, and its tracker
   go; no hook runs, its software stays. A path another installed package records now is left, and
   anything else at one of its paths (a file of yours, a link elsewhere) is left and named. `ppm
   remove` of a gone package unlinks the same way.
@@ -233,7 +233,7 @@ its manager could not say), KIND (`brew`, `cask`, `mise`, `hook`, `system`), VER
 LATEST and PACKAGES (every installed package that declares it); `--json` adds `by_ppm` (`true`
 when ppm installed it: the tracker's `installed_deps`, every mise tool and hook thing). It is a
 list like any other, so `ppm software ls --kind=cask`, `--status=outdated`,
-`--packages=core/pcm`, `--json` and completion all work. It asks only what `ppm upgrade -n` asks
+`--packages=anfs/pcm`, `--json` and completion all work. It asks only what `ppm upgrade -n` asks
 (`brew list`, `brew outdated` without auto-update, `mise ls`, `mise outdated`, `upgrade_check`,
 `dpkg-query` and `apt list --upgradable`), and `ppm upgrade` is built on the same rows, so the two
 never disagree.
@@ -272,10 +272,10 @@ things a subprocess cannot do to the shell that started it: `ppm cd` changes you
 successful `install`, `remove` or `src update` reloads your shell configuration, so a newly
 installed package's aliases and completions work immediately instead of after the next login.
 
-The shell *rc* files themselves belong to a shell package (`stack/zsh`, `stack/bash`), never to this
+The shell *rc* files themselves belong to a shell package (`anfs/zsh`, `anfs/bash`), never to this
 one. ppm must work on a machine with no shell package installed, so it ships snippets and lets
 whoever owns `.zshrc` decide to source them. The dependency only runs one way: this package's
-snippets use helpers from `stack/zsh` when they are present and degrade silently when they are not.
+snippets use helpers from `anfs/zsh` when they are present and degrade silently when they are not.
 
 This package also ships mise's activation, because mise is part of ppm's bootstrap rather than a
 package: `install.sh` installs it alongside `yq`. Packages therefore declare the mise

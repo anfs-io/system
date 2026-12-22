@@ -8,7 +8,7 @@ module Anfs
     # goes in (:work, :toolkit, :observe or a name of its own) and icon (Views::Rail::ICONS' name,
     # or SVG path data), and its children: Navs (a block of navs under it), or a block giving them
     # when the page is drawn (Navs, or Hashes of the same keys), for a tree that is data (cim's Clusters >
-    # Networks > Hosts). A plugin whose navs name no section is one entry in Work, as before core/ui
+    # Networks > Hosts). A plugin whose navs name no section is one entry in Work, as before anfs/ui
     # 0.25: its label, its first page, the other navs its children.
     Nav = Data.define(:label, :path, :count, :section, :icon, :children) do
       def initialize(label:, path:, count: nil, section: nil, icon: nil, children: []) # rubocop:disable Metrics/ParameterLists

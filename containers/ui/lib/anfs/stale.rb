@@ -5,7 +5,7 @@ require "yaml"
 module Anfs
   # Whether the code this process started with is still the code on disk (anfs-30d7). In
   # development the views and the plugins' lib reload (config.ru, anfs-xhlj), but app.rb, lib/ and
-  # the other top-level Ruby are loaded once: a new or changed file there (core/ui 0.12.0's
+  # the other top-level Ruby are loaded once: a new or changed file there (anfs/ui 0.12.0's
   # Anfs::Back) is missing until the process restarts, and `pcm build ui && pcm up ui` does not
   # restart it (the dev image does not change: the source is mounted). Every page says so, with the
   # command, while it is so: container.yml's version on disk against the one it started with, and

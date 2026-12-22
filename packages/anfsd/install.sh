@@ -1,6 +1,6 @@
 # anfsd
 #
-# core/anfsd's hooks: anfsd, the anfs daemon (anfs-io/runtime; core/nats's lib/anfs.d/nats/bus.sh). post_install
+# anfs/anfsd's hooks: anfsd, the anfs daemon (anfs-io/runtime; anfs/nats's lib/anfs.d/nats/bus.sh). post_install
 # fetches the pinned release (pins.yml, lib/anfs/pins.sh) into ~/.local/share/anfsd/<version>/ and
 # links it from ~/.local/bin; ANFSD_BIN (anfsd.local.env) runs one built from source instead, and
 # is enough while no release is pinned. Then the service is written and loaded (io.anfs.anfsd,
@@ -28,14 +28,14 @@ post_install() {
   elif [[ -n "${ANFSD_BIN:-}" ]]; then
     user_message "No anfsd release installed ($PIN_ERR); the service runs ANFSD_BIN=$ANFSD_BIN"
   else
-    ppm_fail "$PIN_ERR; or build anfsd from source and set ANFSD_BIN in ~/.config/anfsd/anfsd.local.env (core/anfsd's README)"
+    ppm_fail "$PIN_ERR; or build anfsd from source and set ANFSD_BIN in ~/.config/anfsd/anfsd.local.env (anfs/anfsd's README)"
     return
   fi
   if ! anfs_bus_anfsd_unit; then
     ppm_fail "ANFSD_BIN=$ANFSD_BIN is not an executable file"
     return
   fi
-  anfs_service_load ANFS_BUS_SVC_ANFSD || { ppm_fail "anfsd's service anfsd.service is not running (above): the install is not done; ppm install core/anfsd tries again"; return; }
+  anfs_service_load ANFS_BUS_SVC_ANFSD || { ppm_fail "anfsd's service anfsd.service is not running (above): the install is not done; ppm install anfs/anfsd tries again"; return; }
   user_message "anfsd ships the event log to NATS (${ANFS_BUS_ANFSD_FROM:-release}); anfs bus status"
 }
 

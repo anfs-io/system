@@ -19,7 +19,7 @@ fi
 # the person by hand (`psm add`). The engine is lib/anfs/skill.sh, shared with wsm, over
 # lib/anfs/resource.sh (the resource standard's addresses, links and install record).
 if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
-  echo "psm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f core/anfs" >&2
+  echo "psm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f anfs/anfs" >&2
   exit 1
 fi
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2
@@ -132,7 +132,7 @@ cmd_cd() { echo "psm cd needs the psm shell function (source ~/.config/sh/20-too
 
 # The manual is in help topics (psm help topics); --help only points there (units/cli/06, H4)
 cli_help_epilogue() {
-  echo "A skill is core/pmm-images, pmm-images, owner/repo or owner/repo:<skill>."
+  echo "A skill is anfs/pmm-images, pmm-images, owner/repo or owner/repo:<skill>."
 }
 
 cli_topic addresses "What add and remove take: a source's skill, or npx's"
@@ -142,7 +142,7 @@ cli_topic harnesses "The agents skills are installed for"
 
 topic_addresses() {
   cat <<'TOPIC'
-  core/pmm-images      a source's skill: linked, live (edits show at once)
+  anfs/pmm-images      a source's skill: linked, live (edits show at once)
   pmm-images           the highest-priority source's skill of that name
   owner/repo           every skill of a repo, through npx skills
   owner/repo:<skill>   one of them (a source's skill of that name wins)
@@ -197,7 +197,7 @@ _abbreviate() { anfs_display "$1"; }
 # $PSM_STATE_HOME/skills.yml, one entry per address (canonical: a source's skill is <source>/<name>
 # however it was asked for):
 #   skills:
-#     - {address: core/pmm-images, asked: [core/pmm-images, anfs-io/system:pmm-images],
+#     - {address: anfs/pmm-images, asked: [anfs/pmm-images, anfs-io/system:pmm-images],
 #        name: pmm-images, how: link, scope: user, dir: <the skill's directory, as last linked>,
 #        ref: <the source's commit>, by: [stack:core/system, manual], installed_at: <utc>}
 #     - {address: owner/repo, name: "*", how: npx, scope: user, repo: owner/repo, version: <npx's>,

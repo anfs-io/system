@@ -1,6 +1,6 @@
 ---
 name: anfs-ui-page
-description: Add or change a page of the anfs ui (core/ui, the dashboard), in core or as a package's ui plugin (core/dsm's ui/ is the example) - a filtered list page built from the shared parts (Anfs::Facets, Views::FilterSidebar's facet_list, Views::ListTable, Views::ListPage), a show page, its entry in the rail (a nav with section:, icon:, children), and the tests and headless Chrome check that prove it. Use when asked for a new ui page or list, a filter sidebar, a table with sortable columns, a rail entry or section, or a ui plugin's pages; not for hand-rolling a list's filters or layout.
+description: Add or change a page of the anfs ui (anfs/ui, the dashboard), in core or as a package's ui plugin (anfs/dsm's ui/ is the example) - a filtered list page built from the shared parts (Anfs::Facets, Views::FilterSidebar's facet_list, Views::ListTable, Views::ListPage), a show page, its entry in the rail (a nav with section:, icon:, children), and the tests and headless Chrome check that prove it. Use when asked for a new ui page or list, a filter sidebar, a table with sortable columns, a rail entry or section, or a ui plugin's pages; not for hand-rolling a list's filters or layout.
 ---
 
 # A page of the anfs ui

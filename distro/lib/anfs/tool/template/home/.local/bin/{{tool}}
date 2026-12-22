@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # {{tool}} — {{description}}
 #
-# Written by `anfs tool new` (core/anfs). Everything a person meets comes from core's libraries:
+# Written by `anfs tool new` (anfs/anfs). Everything a person meets comes from core's libraries:
 # help, the check of the line, completion, --json, -d, -q, -v, --color, --version, the log and the
 # exit codes (core's AGENTS.md, "The Command Line", "Lists and --json", "Messages, Debugging and
 # the Log", "Configuration"). `anfs tool check {{tool}}` tests the mechanical rules; the anfs-tool

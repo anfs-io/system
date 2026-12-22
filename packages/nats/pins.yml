@@ -1,4 +1,4 @@
-# The NATS programs core/nats installs, at these versions: downloaded once from the release
+# The NATS programs anfs/nats installs, at these versions: downloaded once from the release
 # (https://github.com/<repo>/releases/download/<version>/<asset>) into ~/.cache/nats/<version>/,
 # checked against these sha256s (the releases' own SHA256SUMS, 2026-10-23), unpacked into
 # ~/.local/share/nats/<version>/ and linked from ~/.local/bin (lib/anfs/pins.sh).

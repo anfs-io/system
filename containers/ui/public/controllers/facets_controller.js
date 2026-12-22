@@ -3,7 +3,7 @@ import { morphChildren } from "../vendor/turbo.js"
 import { blankNames, focusSelector, keepTyped } from "../facets.js"
 import { matches, zonedDate } from "../prefs.js"
 
-// A filter form (Views::FilterSidebar's: Events', and Work's items in core/dsm):
+// A filter form (Views::FilterSidebar's: Events', and Work's items in anfs/dsm):
 // a GET form whose submission reloads the page's Turbo
 // frame and advances the address bar. Without JS its Apply button sends it; here a ticked choice in
 // the form (a domain, an event type, group similar, a column) or a custom date sends it at once (a

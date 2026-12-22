@@ -358,8 +358,8 @@ attachment's directory, or in the directory beside a document of the same name (
 | snapshot | `research` | an evaluation, a survey, a comparison, an inventory: things outside, options | `<id>-<slug>.research.md`; a unit's `<unit>.research-<topic>.md` | **attached** |
 | snapshot | `review` | an assessment of something of ours: a review, an audit, a critique | `<id>-<slug>.review.md` (`.critique.md`, `.audit-<x>.md`); `<unit>.review-<topic>-<date>.md` | **attached** |
 | snapshot | `findings` | what a piece of work turned up: residue, a bug hunt's results | `<id>-<slug>.findings.md` (`.inventory.md`, `.residue.md`) | attached |
-| snapshot | `report` | a report's output (rsm's: core/rsm) | `reports/` | standalone, generated |
-| record | `release` | a release's record: its window, its gate, every step's outcome (vrm's: core/vrm) | `releases/` | standalone, generated |
+| snapshot | `report` | a report's output (rsm's: anfs/rsm) | `reports/` | standalone, generated |
+| record | `release` | a release's record: its window, its gate, every step's outcome (vrm's: anfs/vrm) | `releases/` | standalone, generated |
 | record | `log` | what happened, newest first (2.5) | `.log.md`, `-log.md` | attached; no front matter (OKF) |
 | record | `transcript` | raw evidence (sessions, interviews) | an attachment directory | attached; untyped files inside |
 | loose | `note` | a working note, a legacy proposal or plan, anything not yet one of the above | `notes/` | standalone |
@@ -894,13 +894,13 @@ in a 2.1 source, `doc-type`, `doc-required`, `frozen`, `superseded` and `untyped
 
 ## 11. Changes
 
-- **2.5**, 2026-12-21 (core/vrm, anfs-s1gc3): a release's record (type `release`, `releases/`) is a
+- **2.5**, 2026-12-21 (anfs/vrm, anfs-s1gc3): a release's record (type `release`, `releases/`) is a
   document vrm writes; its fields beyond 2.9.2's are vrm's, and `[lint: field]` leaves them alone.
   Nothing in a store changes.
-- **2.5**, 2026-12-21 (core/rsm, anfs-esvxe): a report's (type `report`) fields beyond 2.9.2's are
+- **2.5**, 2026-12-21 (anfs/rsm, anfs-esvxe): a report's (type `report`) fields beyond 2.9.2's are
   the fields of the tool that wrote it (rsm), and `[lint: field]` leaves them alone. Nothing in a
   store changes.
-- **2.5**, 2026-12-20 (dsm 0.1.0, anfs-hgiui, anfs-4ysxi): the records are dsm's (core/dsm). A
+- **2.5**, 2026-12-20 (dsm 0.1.0, anfs-hgiui, anfs-4ysxi): the records are dsm's (anfs/dsm). A
   store's own settings are `.anfs/store.yml` (`prefix`, `format`, `planned`, `priorities`,
   `docs`), beside `.anfs/id`; the old settings file is read only until then, and `[lint: migrate]`
   says so. `format:` there replaces the README's format line. The trailer is `Dsm-Item:`; commits

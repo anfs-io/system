@@ -4,7 +4,7 @@ module Views
   module Items
     # The dependency graph of after: (anfs-rbv2c; dsm graph --json), on an item's page (its graph
     # both ways) and a unit's (its open items and what they wait on): the Mermaid flowchart
-    # (core/ui's diagram), then the same as layers, each item a link (the diagram's nodes are not:
+    # (anfs/ui's diagram), then the same as layers, each item a link (the diagram's nodes are not:
     # mermaid's strict security), with its depth and how many it unblocks. Nothing when there is no
     # graph, or dsm could not read it.
     class Graph < Phlex::HTML

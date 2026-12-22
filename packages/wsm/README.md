@@ -35,7 +35,7 @@ There is one root, `WSM_SPACES_HOME` (default `~/spaces`). Set it in
 The tree you work in mirrors the source. `wsm new` and `wsm add` carry what you create there back
 into the source, and `wsm ls` shows what differs. The source then holds everything but the clones.
 
-wsm comes with anfs (`core/wsm`, part of the base install), and `anfs src install <source>` runs
+wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs src install <source>` runs
 `wsm install <source>/` after the other tools.
 
 ## Commands
@@ -65,7 +65,7 @@ wsm comes with anfs (`core/wsm`, part of the base install), and `anfs src instal
 | `wsm events ls ... --cursor FILE` | Reads from the log positions FILE holds and saves the ones reached: resumes exactly, whatever the ids (`--after` is id order, and a line can arrive late with an older id) |
 | `wsm lease ls\|holder\|claim\|renew\|release` | Leases: a role held in the space at `.` by one process at a time (`$ANFS_STATE_HOME/leases/<space id>/<role>.json`), live while its pid runs and its renewal is younger than its TTL; `lease.claimed`, `lease.released`, `lease.expired` events. A dispatched run cannot claim (77) (lib/anfs/lease.sh; AGENTS.md "Leases") |
 | `wsm listen [--type G]... [--window D] [--max D] [--hook] --claim ID ROLE` | Waits for the events that wake the role's holder, from the lease's cursor (nothing between two holders is missed), renewing the lease; prints the batch and exits 0 (`--hook`: stderr, exit 2). For the `coordinator` role the types and window default to the space's `coordinator:` |
-| The coordinator (06b, 06b2) | Every installed space has a coordinator unless its `space.yml` says `coordinator: none`: a session of a coding agent that holds the space's `coordinator` lease and listens for its events (`wsm listen --hook`). `wsm install` (and `wsm id --new`) records that policy beside the lease for the agent's adapter, and `wsm ls` notes `coordinator outdated` when space.yml has changed since (`wsm show` has both: `recorded`, what was recorded beside what space.yml asks now; `wsm install <space>` records it again). A space's `anfs: enabled|none` (absent: the machine's `WSM_ANFS`, wsm's setting: `wsm config set WSM_ANFS=none`, default `enabled`) says whether anfs acts for agent sessions there at all; `none`: no coordinator, no inbox line, no status line. wsm records it beside the policy (`anfs.policy`), and a value that is neither is warned about and taken as `none`. The adapter is the harness's package, extending wsm in `~/.local/lib/wsm.d/<package>/`: Claude Code's is stack/claude's (`~/.local/lib/wsm.d/claude/hook`, with the hooks and status line it puts into `~/.claude/settings.json`; its README) |
+| The coordinator (06b, 06b2) | Every installed space has a coordinator unless its `space.yml` says `coordinator: none`: a session of a coding agent that holds the space's `coordinator` lease and listens for its events (`wsm listen --hook`). `wsm install` (and `wsm id --new`) records that policy beside the lease for the agent's adapter, and `wsm ls` notes `coordinator outdated` when space.yml has changed since (`wsm show` has both: `recorded`, what was recorded beside what space.yml asks now; `wsm install <space>` records it again). A space's `anfs: enabled|none` (absent: the machine's `WSM_ANFS`, wsm's setting: `wsm config set WSM_ANFS=none`, default `enabled`) says whether anfs acts for agent sessions there at all; `none`: no coordinator, no inbox line, no status line. wsm records it beside the policy (`anfs.policy`), and a value that is neither is warned about and taken as `none`. The adapter is the harness's package, extending wsm in `~/.local/lib/wsm.d/<package>/`: Claude Code's is anfs/claude's (`~/.local/lib/wsm.d/claude/hook`, with the hooks and status line it puts into `~/.claude/settings.json`; its README) |
 | `wsm add FILE...` | Moves files (or every file under a directory) into the source, then links them back |
 | `wsm move [-n] [-f] SOURCE/PATH TO-SOURCE` | Moves a space and the spaces under it to another source with its history (commits in both, nothing pushed); when installed, its directory under the root moves too (clones and your files inside untouched) and its links are made again. Ids that name it are not rewritten: the check lists them |
 | `wsm cd [-s] [QUERY]` | Jumps to an installed space; with no `QUERY`, to the deepest one you are in. `-s`, `--source`: to its directory in the source instead |
@@ -86,7 +86,7 @@ before anything is linked. `remove` takes the same forms, matched against what i
 lists the candidates and exits 2. With `-s`, a source-qualified query needs nothing installed:
 `wsm cd -s lgat/spikes` is `<lgat>/spaces/spikes`.
 
-`~/.config/sh/20-tools/wsm.sh` also exports `WSM_SPACES_HOME` (from `wsm config get`, once per shell; a value already in the environment wins), which a coding agent's hooks read (Claude Code's: stack/claude): after `wsm config set WSM_SPACES_HOME=...`, open a new shell (until then the old value is the environment's, and wins).
+`~/.config/sh/20-tools/wsm.sh` also exports `WSM_SPACES_HOME` (from `wsm config get`, once per shell; a value already in the environment wins), which a coding agent's hooks read (Claude Code's: anfs/claude): after `wsm config set WSM_SPACES_HOME=...`, open a new shell (until then the old value is the environment's, and wins).
 
 `wsm cd` needs the shell function in `~/.config/sh/20-tools/wsm.sh`: a subshell cannot change its parent's
 directory, so the binary prints the path and the shell does the `cd`.
@@ -153,11 +153,11 @@ repositories:               # paths relative to the space's directory
   - source: core            # an anfs source: its clone stays where anfs keeps it, linked here
     path: core              # optional; left out, the alias (url: clones one no list has)
 skills:                     # agent skills in the space's directory, for it alone
-  - core/pmm-images                  # a source's skill: linked, live (git-excluded)
+  - anfs/pmm-images                  # a source's skill: linked, live (git-excluded)
   - vercel-labs/agent-skills:deploy-to-vercel   # anything else: npx skills (no :skill: all)
   - repo: ./skills                   # the older form, npx's: a repo or a path relative to
     skills: [a-skill]                #   this space.yml, and its skills (all when left out)
-containers: [postgres, stack/valkey] # what the space works with: references (pcm's names)
+containers: [postgres, anfs/valkey] # what the space works with: references (pcm's names)
 machines: [debian-13]                #   and pmm's; never started by wsm
 ```
 

@@ -1,4 +1,4 @@
-// A filter bar's arithmetic (controllers/facets_controller.js; core/dsm's plugin uses it too),
+// A filter bar's arithmetic (controllers/facets_controller.js; anfs/dsm's plugin uses it too),
 // what test/js/facets_test.mjs tests under node.
 
 // The names a GET form should not send: those whose every value is blank (an empty search), so the

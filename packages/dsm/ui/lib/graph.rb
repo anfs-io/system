@@ -19,7 +19,7 @@ module DsmUi
 
   # The dependency graph of after: (anfs-rbv2c): dsm graph <id>|--unit <u> --json's rows (one per
   # item: depth, unblocks, state, title, after, blocked_by, blocked, cycle, root), as the layers the
-  # page lists and the Mermaid flowchart it draws (core/ui's Views::Markdown draws a mermaid fence:
+  # page lists and the Mermaid flowchart it draws (anfs/ui's Views::Markdown draws a mermaid fence:
   # anfs-zc5w2). dsm's --format mermaid draws the same; the page builds its own from the rows, as
   # a read through anfs rpc is JSON.
   module Graph

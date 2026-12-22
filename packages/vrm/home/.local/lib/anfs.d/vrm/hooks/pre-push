@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# core/vrm's pre-push piece (core's git hook runner runs it: core AGENTS.md, "Git hooks"): in a
+# anfs/vrm's pre-push piece (core's git hook runner runs it: core AGENTS.md, "Git hooks"): in a
 # repo a release names as a part, `vrm bump --pre-push` raises what the push changes to the
 # release's next pre-release (X.Y.0-dev.N), commits it and refuses the push: push again. Anywhere
 # else it does nothing (vrm bump decides). git config vrm.bump off: nothing here either.

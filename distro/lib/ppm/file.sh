@@ -12,7 +12,7 @@
 # Claims are recorded in $PPM_INSTALLED_DIR/claims.yml:
 #   .config/git/ignore:
 #     claimant: user/git
-#     owner: stack/git       # empty if the file was not managed by ppm
+#     owner: anfs/git       # empty if the file was not managed by ppm
 # Protected paths (relative to $HOME) are recorded in $PPM_INSTALLED_DIR/protected.yml as a
 # plain list; the installer seeds its skip list with them so they are left alone.
 
@@ -356,7 +356,7 @@ _file_rel_path() {
 }
 
 # Whether ~/<rel> lies inside a directory link into the sources (a package's links: <dir>/): REPLY
-# says whose ("inside core/anfs's directory link ~/.local/lib/anfs")
+# says whose ("inside anfs/anfs's directory link ~/.local/lib/anfs")
 _file_in_dir_link() {
   local rel="$1" p="$HOME" c rest="${1%/*}" owner pkg
   REPLY=""

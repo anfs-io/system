@@ -78,7 +78,7 @@ compose_command() {
       dep_closure "$arg"
     done
     export_podman_socket "${CLOSURE[@]}"
-    # The packages they depend on (container.yml depends:) first: what they make (core/nats's
+    # The packages they depend on (container.yml depends:) first: what they make (anfs/nats's
     # reader file) is what validate then finds and the service mounts
     ensure_packages "${CLOSURE[@]}" || return 1
     if ! validate_services "${CLOSURE[@]}"; then

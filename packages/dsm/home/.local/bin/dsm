@@ -58,7 +58,7 @@ unset _dsm_lib
 # in the package), else the installed one
 DSM_LIB="${BASH_SOURCE[0]%/bin/dsm}/lib/dsm"
 [[ "$DSM_LIB" != "${BASH_SOURCE[0]}/lib/dsm" && -f "$DSM_LIB/dsm.sh" ]] || DSM_LIB="$(anfs_lib_dir dsm)"
-[[ -f "$DSM_LIB/dsm.sh" ]] || { echo "dsm: $DSM_LIB is missing; install core/dsm again" >&2; exit 69; }
+[[ -f "$DSM_LIB/dsm.sh" ]] || { echo "dsm: $DSM_LIB is missing; install anfs/dsm again" >&2; exit 69; }
 # shellcheck source=/dev/null
 source "$DSM_LIB/dsm.sh"
 
@@ -793,7 +793,7 @@ cmd_notice_final() { _notice_lib; _nt_cmd_final "$@"; }
 cmd_notice_withdraw() { _notice_lib; _nt_cmd_withdraw "$@"; }
 cmd_migrate() {
   _format_lib
-  anfs_require jq "ppm install core/anfs"
+  anfs_require jq "ppm install anfs/anfs"
   # shellcheck source=/dev/null
   source "$DSM_LIB/format/migrate.sh"
   _mg_cmd "$@"

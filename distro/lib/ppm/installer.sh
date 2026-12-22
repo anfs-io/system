@@ -84,7 +84,7 @@ _ppm_home_unlink() {
 }
 
 # The files to skip, one per line (a temp file, for lib/anfs/link.sh). Layers of the same package
-# name (e.g. user/git, stack/git) add to one list so lower-priority layers skip files linked by
+# name (e.g. user/git, anfs/git) add to one list so lower-priority layers skip files linked by
 # higher ones. cmd_install starts it again when moving on to a different package name.
 PPM_SKIP_FILE=""
 # Who each layer-made entry of PPM_SKIP_FILE is for, "<rel><TAB><source>" per line (a temp file
@@ -1059,7 +1059,7 @@ _pkg_layer_keep() {
 
 # Whether <why>, the owner of a live link in the way (link.sh's other: "<source>/<path in it>"), is
 # the same path <rel> of a package <pkg_dir>'s package.yml `replaces:` names: a file that moved
-# here from that package (anfs-7834: anfs-work, from anfs-dev/dev to core/anfs). An entry is a
+# here from that package (anfs-7834: anfs-work, from anfs-dev/dev to anfs/anfs). An entry is a
 # package's name (any source's) or <source>/<name>. REPLY is "<source>\t<name>": the link is taken
 # over with no -f, and the path comes off that package's tracker, so its next install (the version
 # without the file) has nothing to clear and `ppm check` nothing to miss. False for anything else.
@@ -1286,7 +1286,7 @@ _skip_add_placed() {
 # (a lower layer installed before it in this run left its link) or a lower layer's (one placed
 # before it: the lists place that layer below) come off, so the plan keeps its own link and
 # replaces a lower one's (_pkg_layer_link). Resolve puts the layers of a name highest first, but
-# a layer named alone (core/anfs) comes before the ones a bare dependency adds later (core/podman's
+# a layer named alone (anfs/anfs) comes before the ones a bare dependency adds later (anfs/podman's
 # `anfs`: lcuser/anfs): the lower layer's skip then hid the higher's own link, its tracker lost it
 # and the stale-link cleanup removed it (anfs-ymo3, anfs-khyn's run 4). Protected paths stay.
 _skip_release() {

@@ -7,7 +7,7 @@ module Views
   # Waiting (every project's asks; on a phone one at a time) what goes in it (items_*.rb). Rows and
   # cards are data-keys-row (J/K, Enter: the ui's keys controller); public/items_controller.js keeps
   # the selection for S, P, ⌘K, ⌘. and ⌘⇧., public/palette_controller.js is ⌘K. List and Board have
-  # the filter sidebar (Sidebar, core/ui's Views::FilterSidebar over lib/filters.rb): the page is one
+  # the filter sidebar (Sidebar, anfs/ui's Views::FilterSidebar over lib/filters.rb): the page is one
   # Turbo frame, which its form and links reload, advancing the address bar, so the URL is the view.
   module Items
     PROGRESS_TONES = { "active" => "warn" }.freeze
@@ -156,7 +156,7 @@ module Views
       def failure_title(result)
         return "dsm did not answer" unless result.error.to_s.include?("dsm has no command")
 
-        "The installed dsm is older than this page: ppm upgrade core/dsm, then reload"
+        "The installed dsm is older than this page: ppm upgrade anfs/dsm, then reload"
       end
     end
 
@@ -224,7 +224,7 @@ module Views
         selection_bar if @project
       end
 
-      # The view beside its filters (core/ui's Views::ListPage: the header, with the count and Clear
+      # The view beside its filters (anfs/ui's Views::ListPage: the header, with the count and Clear
       # after the tabs, fixed above the panes on a desktop as they scroll; the sidebar; the view)
       def filtered
         unless @bar
@@ -285,7 +285,7 @@ module Views
         div(id:, popover: true, class: "help-pop items-menu", role: "dialog", aria_label: title) do
           strong { title }
           # PATCH /items/<the selection> (its row's data-write, set by items_controller.js), sent by
-          # Turbo with the page's CSRF token (core/ui: route_csrf)
+          # Turbo with the page's CSRF token (anfs/ui: route_csrf)
           form(id: "#{id}-form", method: "patch", action: paths.items_path, data: { items__items_target: "form" }) do
             input(type: "hidden", name: "repo", value: @project.repo)
             values.each do |value|

@@ -15,7 +15,7 @@
 # next command. Children's output goes to the run's log, not the terminal:
 #
 #   anfs_item_width <thing>...   the things' column, before the first anfs_item
-#   anfs_item <thing> <verb> [fact]      "  core/pcm       updated    0.4.3 → 0.5.0"
+#   anfs_item <thing> <verb> [fact]      "  anfs/pcm       updated    0.4.3 → 0.5.0"
 #   anfs_run <label> -- <cmd>... the command's output into the run's log (-v: also shown,
 #                                indented); on failure its last 10 lines and the log's path.
 #                                A secret in <cmd>: anfs_run <label> -- anfs_run_masked VAR... --
@@ -31,12 +31,12 @@
 # stdout, so every tool has it with no code of its own (anfs_json_lines: --json, and the running
 # command is no list or detail view, which print their own):
 #
-#   anfs_item     {"item":"stack/git","status":"installed","detail":"0.3.0"}   (detail null: none)
+#   anfs_item     {"item":"anfs/git","status":"installed","detail":"0.3.0"}   (detail null: none)
 #   anfs_info     {"info":"..."}
 #   anfs_note     {"note":"..."}         (not on stderr)
 #   anfs_warn     {"warning":"..."}      (not on stderr)
 #   anfs_summary  {"summary":"Installed 2 packages","counts":{"installed":1,"kept":1},"exit":0}
-#   anfs_next     {"next":"ppm show stack/git"}
+#   anfs_next     {"next":"ppm show anfs/git"}
 #
 # The summary waits for the end of the run (the EXIT trap), so its exit is the run's; a next given
 # after it follows it. counts are the anfs_item statuses so far. -q changes none of it (it is data).
@@ -70,7 +70,7 @@
 # Each invocation is a pair, matched by an id (<pid>-<epoch seconds>), so `anfs rpc`'s watch can
 # tell when a run ended and how:
 #
-#   2026-10-11T08:00:00-0400 ppm[4242] start: 4242-1791720000 install core/node
+#   2026-10-11T08:00:00-0400 ppm[4242] start: 4242-1791720000 install anfs/node
 #   2026-10-11T08:00:09-0400 ppm[4242] end: 4242-1791720000 0
 #
 # The end line comes from an EXIT trap anfs_log_start sets, run before the one the tool had set

@@ -1,4 +1,4 @@
-# anfs-events.sh — in-shell events (core/anfs): one package's snippet hooks into another's
+# anfs-events.sh — in-shell events (anfs/anfs): one package's snippet hooks into another's
 # functions without either knowing the other's load order. Sourced by the bash and zsh rc, so it
 # is written in what bash 5.2 and zsh share (no associative arrays). ADR anfs-001 (anfs-io/docs).
 #

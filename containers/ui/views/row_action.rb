@@ -9,7 +9,7 @@ module Views
   # row's first cell. RowAction.for is the one place a row's action is decided: a kind's panel, a
   # list page, a show page and a space's repositories all ask it.
   #
-  #   render Views::RowAction.new(kind:, verb: "install", subject: "core/pmm-images", job:, back: "q=pmm")
+  #   render Views::RowAction.new(kind:, verb: "install", subject: "anfs/pmm-images", job:, back: "q=pmm")
   #   render Views::RowAction.for(kind:, row:, jobs:, back:)   # nil: nothing to offer
   class RowAction < Phlex::HTML
     # The actions that ask first: a removal, and a push (it leaves the machine); a fix asks too

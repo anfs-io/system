@@ -115,7 +115,7 @@ system_pkg_missing() {
 
 # apt-get's options for every run of it: wait up to PPM_APT_LOCK_WAIT seconds (default 600) for
 # the dpkg lock a fresh Debian host's unattended-upgrades holds for minutes after its first boot,
-# rather than exit 100 at once (anfs-khyn run 8: core/system's batched podman install failed, so
+# rather than exit 100 at once (anfs-khyn run 8: anfs/system's batched podman install failed, so
 # the whole ppm run did). Usage: sudo apt-get "${PPM_APT_OPTS[@]}" <command> ...
 PPM_APT_OPTS=(-o "DPkg::Lock::Timeout=${PPM_APT_LOCK_WAIT:-600}")
 

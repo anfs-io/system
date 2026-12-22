@@ -28,7 +28,7 @@ The `dvm` skill (core's `skills/dvm`) tells agents how to use it.
   pushed; the other host pulls it. Nothing secret is ever in a record: the private half of the
   bus key stays on the device (`~/.local/state/dvm/bus.nk`, 0600), the invitation's code is a
   one-time nonce whose hash only is recorded, and the tailnet's credential is the adapter's.
-- **The bus is filtered by space, per join.** core/nats renders a hub's NATS from the active
+- **The bus is filtered by space, per join.** anfs/nats renders a hub's NATS from the active
   joins (`dvm __bus`): each device its own NATS account on the hub, given only the consumers
   anfsd's recorder makes for its joins' spaces and their acks, and giving the hub only its own
   stream's API and deliveries. A device's NATS gets a remote to each hub it joined, signed with
@@ -38,7 +38,7 @@ The `dvm` skill (core's `skills/dvm`) tells agents how to use it.
 
 ```yaml
 # devices/third/device.yml (made up)
-# third: dvm's record (core/dvm, anfs-u8krt). Public facts only: never a secret.
+# third: dvm's record (anfs/dvm, anfs-u8krt). Public facts only: never a secret.
 owner: jdoe                     # an hrm handle, or the organisation itself (its source's name)
 os: macos                       # macos or linux
 identities:
@@ -83,13 +83,13 @@ and reached by `source/name`.
 Each step publishes a host event: `io.anfs.device.{invited,joined,approved,revoked}`, and
 `device.node.{approved,removed}`, `device.bus.applied`.
 
-## The bus (core/nats)
+## The bus (anfs/nats)
 
-`dvm __bus` (plumbing) prints what core/nats's `bus.sh` renders from: this host's key and seed
+`dvm __bus` (plumbing) prints what anfs/nats's `bus.sh` renders from: this host's key and seed
 path, the devices whose active joins name this host (`leaves`, merged by device: key and space
 ids), and the hubs this device joined (`hubs`: records named this host whose key is this
 device's). An approved join is the only way onto a hub: there are no shared-password leaves. On
-the hub each device may use only its own names and its spaces' consumers (core/nats's README);
+the hub each device may use only its own names and its spaces' consumers (anfs/nats's README);
 a hub stages each device's stream and takes only its spaces from it.
 
 ## The tailnet adapter

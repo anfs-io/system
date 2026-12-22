@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# tailnet: Tailscale's side of core/dvm's tailnet contract (dvm help tailnet), found by dvm at
-# ~/.local/lib/dvm.d/tsm/tailnet (core/tsm's link).
+# tailnet: Tailscale's side of anfs/dvm's tailnet contract (dvm help tailnet), found by dvm at
+# ~/.local/lib/dvm.d/tsm/tailnet (anfs/tsm's link).
 #
 #   tailnet facts            this device's node: {"node": <stable id>, "name": ..., "os": ...},
 #                            from `tailscale status --json` (read only)

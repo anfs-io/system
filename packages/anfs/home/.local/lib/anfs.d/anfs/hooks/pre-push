@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# core/anfs's pre-push piece (lib/anfs/git-hooks/run runs it; core AGENTS.md, "Git hooks"): the
+# anfs/anfs's pre-push piece (lib/anfs/git-hooks/run runs it; core AGENTS.md, "Git hooks"): the
 # patch bump of every resource a push changes, for a repo that asks for it with git config
 # anfs.bump patch (unset or off: nothing; a repo a release names as a part has its versions from
 # vrm's piece instead, so leave this off there).

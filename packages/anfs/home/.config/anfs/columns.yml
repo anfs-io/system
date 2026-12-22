@@ -1,5 +1,5 @@
 # The words of every list's columns, one vocabulary for every tool (core's AGENTS.md, "Lists and
-# --json"). Shipped and managed by the core/anfs package: a link into the anfs repo. A list's
+# --json"). Shipped and managed by the anfs/anfs package: a link into the anfs repo. A list's
 # headers are words of this file and of no other; adding a word, or a list that needs one, is a
 # change here, in core. anfs tool check (its columns row) and core's registry.bats hold every
 # list to it: lib/anfs/tool.sh's anfs_tool_columns.

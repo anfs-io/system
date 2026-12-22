@@ -7,7 +7,7 @@ module Views
     FRAME = "items-page"
     LINK = { turbo_frame: FRAME, turbo_action: "advance" }.freeze
 
-    # The filters beside the list (List and Board; anfs-oyg9s): core/ui's Views::FilterSidebar, the
+    # The filters beside the list (List and Board; anfs-oyg9s): anfs/ui's Views::FilterSidebar, the
     # one Activity has (its form, its fold, its phone sheet, its script: facets and filter-sidebar).
     # The search over id and title (/); every declared filter's choices as checkboxes, each with how
     # many items it would show given the others (a long list searchable in the page), its ticked
@@ -333,7 +333,7 @@ module Views
         end
       end
 
-      # The sidebar's arrow (core/ui's Views::FilterFold) at the board's top-left corner
+      # The sidebar's arrow (anfs/ui's Views::FilterFold) at the board's top-left corner
       def folding(&)
         return yield unless @fold
 

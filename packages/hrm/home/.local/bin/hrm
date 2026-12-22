@@ -315,7 +315,7 @@ _HRM_SEATS_YQ="${_HRM_SEATS_YQ//S)/$_HRM_S)}"
 _spaces_load() {
   [[ ${#SP_IDS[@]} -eq 0 ]] || return 0
   local json sp f
-  command -v wsm >/dev/null 2>&1 || { anfs_warn "wsm is not installed: no spaces, so no seats (ppm install core/wsm)"; return 0; }
+  command -v wsm >/dev/null 2>&1 || { anfs_warn "wsm is not installed: no spaces, so no seats (ppm install anfs/wsm)"; return 0; }
   json=$(ANFS_TABLE="" wsm ls --json </dev/null 2>/dev/null) || { anfs_warn "wsm ls failed: no spaces, so no seats"; return 0; }
   while IFS=$'\t' read -r sp f; do
     [[ -n "$sp" && -n "$f" && -f "$f" ]] || continue

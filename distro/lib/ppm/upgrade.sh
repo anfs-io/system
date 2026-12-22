@@ -102,7 +102,7 @@ cmd_upgrade() {
 # "upgrade" or "upgrades"
 _upgrade_word() { (( $1 == 1 )) && echo upgrade || echo upgrades; }
 
-# A row's fact: "5.6.1 → 5.7.0 (brew, core/podman)"; a package's is its versions only
+# A row's fact: "5.6.1 → 5.7.0 (brew, anfs/podman)"; a package's is its versions only
 _upgrade_fact() {
   local i=$1 fact
   fact="${PPM_UP_FROM[$i]:+${PPM_UP_FROM[$i]} → }${PPM_UP_TO[$i]}"
@@ -148,7 +148,7 @@ _upgrade_layers() {
   fi
   for spec in "$@"; do
     [[ "$spec" =~ ^([A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+$ ]] ||
-      cli_usage_err "upgrade takes installed packages (pcm, core/pcm), not '$spec'"
+      cli_usage_err "upgrade takes installed packages (pcm, anfs/pcm), not '$spec'"
     if [[ "$spec" == */* ]]; then t="$PPM_INSTALLED_DIR/$spec.yml"
     else t=$(compgen -G "$PPM_INSTALLED_DIR/*/$spec.yml" | head -n1) || t=""; fi
     [[ -n "$t" && -f "$t" ]] || anfs_die_next "ppm install $spec" "'$spec' is not installed"
@@ -489,7 +489,7 @@ _upgrade_record() {
 # --- What an old host left (anfs-k1hm) ------------------------------------------------------------
 #
 # An upgrade clears it by itself, asking nothing, a line each:
-#   gone    an installed package no source has any more (stack/op, renamed stack/1password): its
+#   gone    an installed package no source has any more (stack/op, renamed anfs/1password): its
 #           links that still point into where it was and its tracker go (_remove_gone_links, as
 #           ppm remove does it); no hook runs, its software and backups stay, a path another
 #           package claims stays, anything else at one of its paths is left and named

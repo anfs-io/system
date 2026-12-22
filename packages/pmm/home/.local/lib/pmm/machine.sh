@@ -162,7 +162,7 @@ machine_create() {
   if [[ "$B_BACKEND" == tart ]]; then tart_lab_refuse "$name" "$id"; else mach_nested_ok "$name" "$id" "$arch"; fi
   ifaces_release "$name"
   if [[ "$B_BACKEND" == tart ]]; then
-    anfs_require tart "ppm install core/pmm"
+    anfs_require tart "ppm install anfs/pmm"
     tart delete "$(tart_vm "$name")" >/dev/null 2>&1 || true
     tart clone "$B_DISK" "$(tart_vm "$name")" || die "tart clone $B_DISK failed"
     [[ -z "$cpus$mem$disk" ]] ||

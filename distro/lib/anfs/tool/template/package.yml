@@ -1,6 +1,6 @@
 version: 0.1.0
 author: {{author}}
 description: "{{description}}"
-# {{tool}}: written by `anfs tool new` (core/anfs). `anfs tool check {{tool}}` tests it against the
+# {{tool}}: written by `anfs tool new` (anfs/anfs). `anfs tool check {{tool}}` tests it against the
 # standard; the anfs-tool skill has the rest. When {{tool}} grows libraries, they go in
 # home/.local/lib/{{tool}}/, one directory link: add `links: [.local/lib/{{tool}}/]` here.

@@ -1,4 +1,4 @@
-# tailscale.sh (core/tsm), in either shell
+# tailscale.sh (anfs/tsm), in either shell
 #
 # On Linux the vendor installer puts `tailscale` on PATH and there is nothing to do.
 #

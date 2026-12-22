@@ -43,7 +43,7 @@ $PMM_STATE_HOME/run/<name>/. macOS guests (tart) are in tart's own store as
 pmm-<name>.
 
 `ssh <machine>` works for running machines where ~/.ssh/config includes
-~/.ssh/config.d/*.conf: core/pmm's 05-pmm.conf there includes
+~/.ssh/config.d/*.conf: anfs/pmm's 05-pmm.conf there includes
 $PMM_STATE_HOME/ssh_config, which up and down rewrite.
 EOF
 }
@@ -228,7 +228,7 @@ interface, and gets the reserved address from it.
 
 A machine with no networks has qemu's user-mode network: ssh and any ports:
 are forwarded on 127.0.0.1 only. The host setup networks need is one package:
-ppm install core/pmm-network.
+ppm install anfs/pmm-network.
 EOF
 }
 
@@ -289,13 +289,13 @@ distro: proxmox (amd64 only)
   ISO by proxmox-auto-install-assistant prepare-iso --fetch-from iso (natively
   when installed, else in a throwaway podman or docker container), cached in
   $PMM_CACHE_HOME/proxmox/ by their hash, and booted as a CD (-no-reboot).
-  answer.toml must have [first-boot] source = "from-iso". stack/proxmox is one
+  answer.toml must have [first-boot] source = "from-iso". anfs/proxmox is one
 
 installer: <kind>
   For an installer that reads no answer file (TrueNAS's, through its own
   API). The kind is an executable, the first of
   $PMM_CONFIG_HOME/installers/<kind> (where a package stows one:
-  stack/pmm-installers ships truenas) and ~/.local/lib/pmm/installers/<kind>
+  anfs/pmm-installers ships truenas) and ~/.local/lib/pmm/installers/<kind>
   (pmm ships none), called in the image's directory like a provisioner:
     check        prints what the host lacks and fails; run by validate
     fingerprint  prints the files the install depends on (the kind's own

@@ -108,11 +108,11 @@ properties:
       oneOf:
         - title: Skill address
           description: >-
-            A source's skill (psm's address, core/pmm-images): linked, live, git-excluded; anything
+            A source's skill (psm's address, anfs/pmm-images): linked, live, git-excluded; anything
             else (owner/repo:a-skill, owner/repo for all of a repository's) goes to npx skills.
           type: string
           minLength: 1
-          examples: [core/pmm-images, "owner/repo:a-skill"]
+          examples: [anfs/pmm-images, "owner/repo:a-skill"]
         - title: Skills of a repository
           description: >-
             The older form, npx's: a repository (owner/repo, a URL, or a path relative to this
@@ -152,7 +152,7 @@ properties:
     items:
       type: string
       pattern: "^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$"
-      examples: [postgres, core/nats]
+      examples: [postgres, anfs/nats]
       x-anfs-choices: pcm
   machines:
     title: Machines

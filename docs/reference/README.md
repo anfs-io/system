@@ -19,8 +19,8 @@ copies nothing. A tool's built-in help is the other reference: `<tool> help`, `<
 | `dvm` | [packages/dvm](../../packages/dvm/README.md) | the device manager: a device's record, its public keys and its joins to the hubs it shares spaces through (`anfs device`) |
 | `rsm` | [packages/rsm](../../packages/rsm/README.md) | the report suite manager: a space's reports, its records checked against its repos, findings and counted scores |
 | `vrm` | [packages/vrm](../../packages/vrm/README.md) | the release manager: a set of repos versioned, tagged and recorded together, and the pre-release between releases |
-| `tsm` | [packages/tsm](../../packages/tsm/README.md) | an optional extension (`anfs package install core/tsm`): Tailscale, and tsm, which joins this host to a tailnet from config and serves what a file declares |
-| `iso` | `iso help` (core/anfs) | the ISO catalog and store that images and machines install from |
+| `tsm` | [packages/tsm](../../packages/tsm/README.md) | an optional extension (`anfs package install anfs/tsm`): Tailscale, and tsm, which joins this host to a tailnet from config and serves what a file declares |
+| `iso` | `iso help` (anfs/anfs) | the ISO catalog and store that images and machines install from |
 | nats | [packages/nats](../../packages/nats/README.md) | NATS with JetStream: the bus |
 | anfsd | [packages/anfsd](../../packages/anfsd/README.md) | the daemon: ships events, dispatches agents, `anfs bus`, `anfs agents`, `anfs inbox` |
 | podman | [packages/podman](../../packages/podman/README.md) | podman and podman-compose, set up rootless |
@@ -67,8 +67,8 @@ any package, README or not. The packages with a README:
 | [`herdr`](https://github.com/anfs-io/stack/blob/main/packages/herdr/README.md) | herdr-core (hc), terminals for coding agents that stay alive |
 | [`nvim`](https://github.com/anfs-io/stack/blob/main/packages/nvim/README.md) | Neovim, with ripgrep, the tree-sitter CLI (builds parsers) and its plugin config |
 | [`obsidian`](https://github.com/anfs-io/stack/blob/main/packages/obsidian/README.md) | Obsidian vaults (ovm) and the nvim plugin |
-| [`oh-my-bash`](https://github.com/anfs-io/stack/blob/main/packages/oh-my-bash/README.md) | oh-my-bash, a theme, plugins and aliases, on stack/bash |
-| [`oh-my-zsh`](https://github.com/anfs-io/stack/blob/main/packages/oh-my-zsh/README.md) | oh-my-zsh, its plugins and the powerlevel10k prompt, on stack/zsh |
+| [`oh-my-bash`](https://github.com/anfs-io/stack/blob/main/packages/oh-my-bash/README.md) | oh-my-bash, a theme, plugins and aliases, on anfs/bash |
+| [`oh-my-zsh`](https://github.com/anfs-io/stack/blob/main/packages/oh-my-zsh/README.md) | oh-my-zsh, its plugins and the powerlevel10k prompt, on anfs/zsh |
 | [`pmm-installers`](https://github.com/anfs-io/stack/blob/main/packages/pmm-installers/README.md) | pmm's installer kinds: truenas (TrueNAS installed through its installer's API) |
 | [`remotefs`](https://github.com/anfs-io/stack/blob/main/packages/remotefs/README.md) | Named mounts of remote directories over ssh (remotefs) |
 | [`ssh`](https://github.com/anfs-io/stack/blob/main/packages/ssh/README.md) | ssh keys (ssh-key), per-host config in ~/.ssh/config.d, and ssh events |
@@ -94,9 +94,9 @@ any package, README or not. The packages with a README:
 | --- | --- |
 | [`app-host`](https://github.com/anfs-io/stack/blob/main/images/app-host/README.md) | debian-13 with Docker Engine (Docker's apt repo), the user in docker; a Kamal target |
 | [`proxmox`](https://github.com/anfs-io/stack/blob/main/images/proxmox/README.md) | Proxmox VE 9 from Proxmox's ISO (automated installation); a lab node, amd64 |
-| [`rails-dev`](https://github.com/anfs-io/stack/blob/main/images/rails-dev/README.md) | debian-13 with stack/ruby, stack/rails (libpq and psql), core/node |
+| [`rails-dev`](https://github.com/anfs-io/stack/blob/main/images/rails-dev/README.md) | debian-13 with anfs/ruby, anfs/rails (libpq and psql), anfs/node |
 | [`router`](https://github.com/anfs-io/stack/blob/main/images/router/README.md) | debian-13 as a router (nftables, keepalived, FRR, dnsmasq, WireGuard), unconfigured |
-| [`solana-dev`](https://github.com/anfs-io/stack/blob/main/images/solana-dev/README.md) | debian-13 with stack/solana (Agave, cargo-build-sbf, Anchor), pinned by the package |
+| [`solana-dev`](https://github.com/anfs-io/stack/blob/main/images/solana-dev/README.md) | debian-13 with anfs/solana (Agave, cargo-build-sbf, Anchor), pinned by the package |
 | [`truenas`](https://github.com/anfs-io/stack/blob/main/images/truenas/README.md) | TrueNAS 27 installed through its installer's API; the lab's NAS, amd64 |
 
 Stack's stacks: `chorus` (the bus, the dashboard and chorus: scaling up to several machines and

@@ -15,14 +15,14 @@ cask:
   macos: [tailscale-app]
 
 # ~/.local/lib/tsm is one link: a library added upstream is there after a pull. dvm.d/tsm/
-# is core/dvm's tailnet adapter (tailnet: a node's facts, approval, removal), which dvm finds there
+# is anfs/dvm's tailnet adapter (tailnet: a node's facts, approval, removal), which dvm finds there
 links: [.local/lib/tsm/, .local/lib/dvm.d/tsm/]
 
 # No dependencies: the join credential comes from the environment, or from the secrets tool
 # tsm.env's TSM_SECRETS_CMD names (a host's own choice); without either the join is manual.
-# Optional, never in the base install: `anfs package install core/tsm`.
+# Optional, never in the base install: `anfs package install anfs/tsm`.
 
-# The oldest core/anfs tsm runs on: 0.45.0 has anfs_run_masked (lib/anfs/mask.sh), which keeps
+# The oldest anfs/anfs tsm runs on: 0.45.0 has anfs_run_masked (lib/anfs/mask.sh), which keeps
 # the key out of tailscale's output (ts_relay). A reader asks `ppm list --meta anfs.min --json`;
 # tsm join says so on an older one
 # anfs-ui reads this host's tailnet address through the toolkit API (anfs rpc, tsm.serve.list): rpc:

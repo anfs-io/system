@@ -39,7 +39,7 @@ fi
 
 # Paths, sources and the command line come from anfs
 if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
-  echo "wsm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f core/anfs" >&2
+  echo "wsm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f anfs/anfs" >&2
   exit 69
 fi
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2
@@ -51,7 +51,7 @@ source "$_anfs_lib/paths.sh"
 source "$ANFS_LIB_DIR/log.sh"
 # The platform, the linker, the manifests (links:), the lock and atomic writes (files.sh),
 # agent skills, the event log (space ids, events ls) and leases. lib/anfs is
-# one link into core/anfs, so a library a pull brings is there at once
+# one link into anfs/anfs, so a library a pull brings is there at once
 for _wsm_lib in platform link manifest files skill events lease; do
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_wsm_lib.sh"
@@ -356,7 +356,7 @@ space is not linked.
                              # has (anfs src add <url> <alias>)
   skills:                    # installed into the space's directory, for
                              # this space only
-    - core/pmm-images        # a source's skill (psm's addresses): linked,
+    - anfs/pmm-images        # a source's skill (psm's addresses): linked,
                              # live, git-excluded
     - owner/repo:a-skill     # anything else: npx skills (owner/repo
                              # alone: every skill)
@@ -1998,7 +1998,7 @@ _remove_skills() {
 #
 # A space's coordinator is a session of a coding agent that holds its coordinator lease and
 # listens for its events (wsm listen --hook). The harness's adapter extends wsm from the harness's
-# package (~/.local/lib/wsm.d/<package>/): Claude Code's is stack/claude's
+# package (~/.local/lib/wsm.d/<package>/): Claude Code's is anfs/claude's
 # (~/.local/lib/wsm.d/claude/hook, with the hooks it writes into ~/.claude/settings.json). wsm
 # records the policy the adapter reads, per space, at run time.
 #
@@ -2727,7 +2727,7 @@ _schema_load() {
   SCH_LOADED=true
   local f p t en pat min req props addl chk own depr desc q
   _schema_file; f="$REPLY"
-  [[ -f "$f" ]] || fail "$EX_UNAVAIL" "space.yml's schema is missing: $(_display "$f") (ppm install -f core/wsm)"
+  [[ -f "$f" ]] || fail "$EX_UNAVAIL" "space.yml's schema is missing: $(_display "$f") (ppm install -f anfs/wsm)"
   # Each node whose path is a schema position: (properties.<key> | items | oneOf.<i>)*
   while IFS="$ANFS_US" read -r p br t en pat min req props addl chk own depr desc; do
     p="${p:-@}"   # the file itself: @ (a subscript is never empty)
@@ -4066,7 +4066,7 @@ repositories: []
 #  - url: git@github.com:you/thing
 #    path: repos/thing     # optional: git's name for it
 #skills:                   # installed into this space's directory (wsm skill), for this space only
-#  - core/pmm-images       # a source's skill: linked (live), listed in the repo's .git/info/exclude
+#  - anfs/pmm-images       # a source's skill: linked (live), listed in the repo's .git/info/exclude
 #  - owner/repo:a-skill    # anything else: npx skills (owner/repo alone: every skill in it)
 #  - repo: ./skills        # the older form, npx's: a repo or a path relative to this space.yml,
 #    skills: [a-skill]     #   and its skills (every one when left out)

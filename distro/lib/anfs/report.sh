@@ -688,7 +688,7 @@ _anfs_report_render() {
   return "$rc"
 }
 
-# --- a docs store as the target (core/dsm's FORMAT.md, format 2) --------------------------------
+# --- a docs store as the target (anfs/dsm's FORMAT.md, format 2) --------------------------------
 #
 # When ANFS_REPORT_TO's file is in a docs store (the nearest directory at or above the file's, up
 # to its work tree's top, that has the store's settings, .anfs/store.yml (FORMAT.md 2.6), or
@@ -696,7 +696,7 @@ _anfs_report_render() {
 # a section of the file: items/<prefix>-<hash>-<slug>.md, kind bug, state ready, `report:` and
 # `aka:` its id, its Spec the record (another host's: its report.filed's summary); a close is
 # `state: done` and `closed:`, a reopen `state: ready`, each with a line in its `## Log`, a note a
-# line too. The id is dsm's: `dsm new item` allocates it (core/dsm, when it is installed), else
+# line too. The id is dsm's: `dsm new item` allocates it (anfs/dsm, when it is installed), else
 # _anfs_report_item_new makes one by the same rule (FORMAT.md 2.4). The item of a report is found
 # by its `report:` or `aka:` (and the host its Spec names), else MIGRATION.md's row of it: a
 # migrated report is updated, never filed twice.
@@ -704,7 +704,7 @@ _anfs_report_render() {
 # WHO WRITES IT (the one bus, remote-agents/03): one host per bus writes into the project, the hub
 # (or a host alone, with no link.env): a leaf writes nothing there, its reports reach the hub as
 # report.filed events and the hub's sink writes them from their data, as `show --host` reads them.
-# The role is core/nats's link.env (ANFS_NATS_ROLE). A plain file (not in a docs store) is as
+# The role is anfs/nats's link.env (ANFS_NATS_ROLE). A plain file (not in a docs store) is as
 # before: this host's records only. `list` there reads the store's items (dsm list --json; with no
 # dsm, its items/ files) whose report: or aka: is a report id, beside this host's records.
 
@@ -723,7 +723,7 @@ _anfs_report_store_at() {
   return 1
 }
 
-# This host's part on the bus, into REPLY: hub, leaf or alone (core/nats's link.env; none: alone)
+# This host's part on the bus, into REPLY: hub, leaf or alone (anfs/nats's link.env; none: alone)
 _anfs_report_bus_role() {
   local f="$XDG_STATE_HOME/nats/link.env" l
   REPLY=alone

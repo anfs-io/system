@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ppm — personal package manager
 #
-# ppm is one tool of the anfs toolkit, and like the others a package of the anfs repo (core/ppm):
+# ppm is one tool of the anfs toolkit, and like the others a package of the anfs repo (anfs/ppm):
 # this script and its libraries are linked from packages/ppm/home/ into ~/.local/bin and
 # ~/.local/lib/ppm (one directory link); other packages extend ppm in ~/.local/lib/ppm.d/<package>/.
 # Sources are anfs's (`anfs src`); ppm reads the packages/ directory of each.
@@ -64,10 +64,10 @@ PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
 BIN_DIR="$ANFS_PACKAGE_BIN"
 # what a run installs runs from its hooks (psm's sync, a tool's own setup): its bin on PATH
 case ":$PATH:" in *":$ANFS_PACKAGE_BIN:"*) ;; *) [[ "$PPM_ROOT" == "$HOME" ]] || export PATH="$ANFS_PACKAGE_BIN:$PATH" ;; esac
-# The anfs repo's clone; ppm itself is its core/ppm package
+# The anfs repo's clone; ppm itself is its anfs/ppm package
 PPM_REPO_DIR="$ANFS_SOURCES_HOME/core"
 # The platform, the linker, the manifests (links:, files:, platforms:) and copies. lib/anfs is one
-# link into core/anfs (its links:), so a library a pull brings is there at once
+# link into anfs/anfs (its links:), so a library a pull brings is there at once
 # record.sh: the run lock, atomic tracker writes and by: (plan resources/05-records)
 for lib_file in platform.sh link.sh manifest.sh files.sh record.sh version.sh; do
   source "$ANFS_LIB_DIR/$lib_file"
@@ -109,7 +109,7 @@ update. --json has by_ppm: true when ppm installed it." --alias ls \
   --opt "--greedy: Casks that update themselves count too (brew's --greedy)" \
   --example "ppm software ls --status=outdated  # what ppm upgrade would bring" \
   --example "ppm software ls --kind=cask  # the casks, and their packages" \
-  --example "ppm software ls --packages=core/pcm  # what pcm brings in" \
+  --example "ppm software ls --packages=anfs/pcm  # what pcm brings in" \
   --table "SOFTWARE:software STATUS:status KIND:kind VERSION:version LATEST:latest PACKAGES:packages[] :by_ppm" --read
 cli_group category "The categories packages are grouped in (package.yml categories:)"
 cli_cmd "category list" "Each category, with its number of packages" --alias ls \
@@ -123,9 +123,9 @@ cli_cmd install "Install packages and their dependencies" \
   --opt "--by CLAIM: Who asks, a label recorded in by: (default manual)" \
   --opt "--if-missing: Leave what is installed as it is, and claim it" \
   --opt "-y --yes: Do not ask before installing a whole repo/ or @category" \
-  --arg "package-spec...: A package (pcm), one source's (core/pcm), a whole source (core/), or a category (@ai)" \
+  --arg "package-spec...: A package (pcm), one source's (anfs/pcm), a whole source (core/), or a category (@ai)" \
   --example "ppm install pcm  # the highest source's pcm, and what it depends on" \
-  --example "ppm install core/pcm  # core's" --example "ppm install @ai  # a category (asks)" \
+  --example "ppm install anfs/pcm  # core's" --example "ppm install @ai  # a category (asks)" \
   --example "ppm install -v pcm  # show what brew, mise and the hooks print" \
   --example "ppm install --by onboard --if-missing git  # there, as it is; onboard asks for it too"
 cli_cmd upgrade "Bring what the installed packages brought in up to date
@@ -143,7 +143,7 @@ software as ppm software list --status=outdated (and pinned) does;
   --opt "-n --dry-run: Print what waits (ppm list, ppm software list); change nothing" \
   --opt "--greedy: Casks that update themselves too (brew's --greedy)" \
   --opt "--system: The system's packages too (apt, dnf): sudo, the whole host" \
-  --arg "[installed...]: Installed packages (pcm, core/pcm); none: every one" \
+  --arg "[installed...]: Installed packages (pcm, anfs/pcm); none: every one" \
   --example "ppm upgrade -n  # what waits" \
   --example "ppm upgrade -n --json  # the same, {packages, software}, for a UI" \
   --example "ppm upgrade  # everything the packages brought in" \
@@ -164,7 +164,7 @@ cli_cmd prune "Remove the packages nobody asks for any more" \
 # show's keys (--detail): PPM_SHOW_DETAIL, declared by lib/ppm/packages.sh, where cmd_show is
 cli_cmd show "A package: layers, dependencies, what is installed" \
   --opt "--files: Its files too: what is linked, and the package's home/" --arg "package" \
-  --example "ppm show pcm" --example "ppm show --files core/pcm" --read
+  --example "ppm show pcm" --example "ppm show --files anfs/pcm" --read
 cli_cmd check "Verify every installed package's links on this host; read-only
 
 Verify every installed package's links on this host: each path its
@@ -176,7 +176,7 @@ terminal only what is not ok is listed (--all: every path), then a
 summary; --json is every path. Exit 1 when any is not ok." \
   --opt "-a --all: Every path, the ok ones too" \
   --example "ppm check  # what is not ok, and the summary" \
-  --example "ppm check pcm core/anfs  # those packages' links" \
+  --example "ppm check pcm anfs/anfs  # those packages' links" \
   --example "ppm check --json  # every path, for a program" \
   --table "PACKAGE:package STATUS:status PATH:path :layer :target"
 cli_cmd deps "A package's dependency tree" --arg "package..." --example "ppm deps pcm"

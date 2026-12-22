@@ -38,7 +38,7 @@
 #                                      the spaces named (lib/anfs/events.sh; wsm events ls too)
 #   events validate [spec-or-file...] [--all]
 #                                      the log (or files) against the event spec, through
-#                                      anfsd validate (core/anfsd)
+#                                      anfsd validate (anfs/anfsd)
 #   tool new <name> [--source S] [--description TEXT] [--records]
 #                                      a new tool, to the standard (lib/anfs/tool.sh, tool/template)
 #   tool check <package>...            tools against the standard's mechanical rules: CHECK STATUS DETAIL
@@ -51,7 +51,7 @@
 #   iso (iso: the ISO catalog and store, lib/anfs/iso.sh)
 #
 # From packages: `anfs <name>`, when anfs declares no such command, execs ~/.local/bin/anfs-<name>
-# with the rest of the line (core/anfs's anfs work, anfs-dev/dev's anfs hooks). Nothing of a package is
+# with the rest of the line (anfs/anfs's anfs work, anfs-dev/dev's anfs hooks). Nothing of a package is
 # sourced into anfs, and a declared command always wins.
 #
 # Cherry-picking within a source is each tool's business: ppm install lgat/rails,
@@ -290,7 +290,7 @@ and no other installed stack holds, in reverse order" --alias rm \
   --opt "-t --target TARGET: Where: host (the default; the only one for now)" --arg "stack..."
 cli_cmd path "Print a stack's directory" --arg "stack" --read --result text
 # A step's options are its questions, declared by the package that owns it (package.yml
-# onboard.steps[].questions; anfs's own in core/anfs's), so they are read only when the line is
+# onboard.steps[].questions; anfs's own in anfs/anfs's), so they are read only when the line is
 # about onboard: one yq over the sources' package.yml files
 _onboard_opts=()
 if [[ " $* " == *" onboard "* ]] && declare -F onboard_options >/dev/null; then
@@ -343,8 +343,8 @@ cli_cmd setup "Make the installed anfs yours: core, its packages, the sources, t
 Make the installed anfs yours (install.sh runs it after brew install
 anfs-io/tap/anfs; again is safe): GitHub's host keys, the source core
 (cloned at the tag of this anfs's release, so the packages and anfs are
-in step; a pre-release follows main), core's base packages (core/ppm,
-core/anfs), your repo (--repo), the other sources, then the toolkit
+in step; a pre-release follows main), core's base packages (anfs/ppm,
+anfs/anfs), your repo (--repo), the other sources, then the toolkit
 (anfs install system) and any packages named. --dev makes this a
 developer's machine: ~/.local/bin/{anfs,ppm} and ANFS_LIB are the core
 checkout's distro/, so a pull of core is live (an installed formula is
@@ -405,7 +405,7 @@ settings, tests, completion, no Error: lines, the help's levels and
 widths, the bare help's time, an unknown command, --json, a list in
 80 columns, no colour piped. ok, fail, warn, skip; exit 1 on a fail." \
   --arg "package...: A package (a name, source/name, or its directory)" \
-  --example "anfs tool check ppm" --example "anfs tool check --status=fail core/pcm core/tsm" \
+  --example "anfs tool check ppm" --example "anfs tool check --status=fail anfs/pcm anfs/tsm" \
   --table "CHECK:check STATUS:status DETAIL:detail :package :rule"
 ! declare -F anfs_report_cli >/dev/null || anfs_report_cli
 ! declare -F anfs_interaction_cli >/dev/null || anfs_interaction_cli
@@ -545,7 +545,7 @@ cmd_events_list() {
 _events_specs() {
   local sid rc=0 out
   anfs_tool_bin wsm
-  [[ -x "$REPLY" ]] || anfs_fail_next 69 "ppm install core/wsm" "a spec needs wsm"
+  [[ -x "$REPLY" ]] || anfs_fail_next 69 "ppm install anfs/wsm" "a spec needs wsm"
   out=$("$REPLY" __event_spaces "$@" </dev/null) || rc=$?
   (( rc == 0 )) || exit "$rc"
   while IFS= read -r sid; do
@@ -635,7 +635,7 @@ cmd_setup() {
 cmd_shell_init() {
   local shell="$1" brew="" p
   case "$shell" in zsh|bash) ;; *) anfs_fail 64 "shell init: zsh or bash, not '$shell'" ;; esac
-  printf '# anfs shell init %s (core/anfs: lib/anfs/shell.sh)\n' "$shell"
+  printf '# anfs shell init %s (anfs/anfs: lib/anfs/shell.sh)\n' "$shell"
   printf 'ANFS_SHELL=%s\n' "$shell"
   if [[ "$shell" == zsh ]]; then printf 'typeset +x ANFS_SHELL\n'; else printf 'export -n ANFS_SHELL\n'; fi
   for p in "${HOMEBREW_PREFIX:-}" /opt/homebrew /usr/local /home/linuxbrew/.linuxbrew; do
@@ -883,7 +883,7 @@ cmd_src_install() {
 #   1. every other installed stack, the last installed first, so none holds a toolkit resource
 #   2. each installed tool's implode but ppm's (wsm psm pmm pcm): their state, and what they hold
 #      outside a stack. A tool that is not installed is skipped (pmm on a default install).
-#   3. `anfs remove system`: ppm removes the toolkit's packages, keeping core/ppm and core/anfs
+#   3. `anfs remove system`: ppm removes the toolkit's packages, keeping anfs/ppm and anfs/anfs
 #   4. ppm implode: those two, the packages installed outside a stack, ppm's own dirs. With no
 #      system record (a machine installed before stacks) it is what removes the toolkit.
 #   5. the sources, anfs's dirs, the links; with --all the bootstrap
@@ -940,7 +940,7 @@ cmd_implode() {
   if [[ -n "$system" ]]; then
     echo "== anfs remove $system"
     # ppm and anfs stay for ppm implode: removing ppm's package would leave its dirs behind
-    ( STACK_REMOVE_KEEP="packages|core/ppm packages|core/anfs" stack_remove true "" "$system" ) ||
+    ( STACK_REMOVE_KEEP="packages|anfs/ppm packages|anfs/anfs" stack_remove true "" "$system" ) ||
       { echo "anfs: remove $system failed; continuing" >&2; rc=1; }
   fi
   # The packages left, and ppm itself; without a system record, the whole toolkit (the fallback)
@@ -1171,7 +1171,7 @@ _tilde() { anfs_display "$1"; }
 #
 # A tool outside the toolkit (stack's chorus) is reachable when the package that ships it says
 # so: meta: {rpc: true}. Its tools are the links its ppm tracker records, .local/bin/<tool> (one
-# package alone can own a link: core/tsm's tsm); never anfs or a toolkit tool. Which of its
+# package alone can own a link: anfs/tsm's tsm); never anfs or a toolkit tool. Which of its
 # commands, and under which grant, is its declarations', as for every tool. The declarations are
 # `ppm list --meta rpc`'s, installed packages only, cached in $ANFS_STATE_HOME/rpc/declared
 # (tool<TAB>package) and read again when ppm's tracker ($XDG_STATE_HOME/ppm/installed) has
@@ -1634,7 +1634,7 @@ cmd___detached() {
   rm -f "$dir/err"
 }
 
-# The versions, into REPLY: the API's (version: anfs's release, else core/anfs's own; the contract
+# The versions, into REPLY: the API's (version: anfs's release, else anfs/anfs's own; the contract
 # an SDK checks, rpc.discover's info.version), anfs's, the release's and each installed tool's
 _rpc_versions() {
   local t v out="" release=null line
@@ -1646,13 +1646,13 @@ _rpc_versions() {
     _rpc_str "${v##* }"
     out+=",\"$t\":$REPLY"
   done
-  # anfsd (core/anfsd's pinned binary, or a build: "dev"), when installed
+  # anfsd (anfs/anfsd's pinned binary, or a build: "dev"), when installed
   anfs_tool_bin anfsd
   if [[ -x "$REPLY" ]] && v=$("$REPLY" version </dev/null 2>/dev/null) && [[ -n "$v" ]]; then
     _rpc_str "${v##* }"
     out+=",\"anfsd\":$REPLY"
   fi
-  # anfs's release (core's release resource, releases/anfs/release.yml: anfs-lje1i, core/vrm):
+  # anfs's release (core's release resource, releases/anfs/release.yml: anfs-lje1i, anfs/vrm):
   # 0.50.0, or 0.51.0-dev.N on main
   local rel="$ANFS_SOURCES_HOME/core/releases/anfs/release.yml"
   if [[ -f "$rel" ]]; then
@@ -1687,7 +1687,7 @@ _rpc_versions() {
 #
 # Each method names the tool that runs it, "x-anfs-tool" (its __schema's tool: "anfs work" for
 # anfs.work.*; the API's own methods are anfs's), and the package that ships that executable and
-# its source, "x-anfs-package" (core/dsm) and "x-anfs-source" (core): ppm's record of who made the
+# its source, "x-anfs-package" (anfs/dsm) and "x-anfs-source" (core): ppm's record of who made the
 # link ~/.local/bin/<executable> (its tracker), null for one no package installed. The document's
 # "x-anfs-tools" has each tool's summary, description, version, package and source;
 # components.schemas has Messages and Message, an action's result (methods.sh).

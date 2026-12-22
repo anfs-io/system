@@ -76,7 +76,7 @@ podman/docker container) and boots that as a CD. Keep in the copy's `answer.toml
 host with KVM; on a Mac only `validate` and `show` are of use.
 
 `from:` resolves like a dependency: to the same or a **lower**-priority source. An image in
-`user` may build on `core/debian-13`; `core` cannot build on yours.
+`user` may build on `anfs/debian-13`; `core` cannot build on yours.
 
 ## image.yml
 
@@ -180,7 +180,7 @@ that runs it. pmm ships two:
                            # install.sh and clones them itself
   repo: lgat               # optional: install.sh --repo, the guest's own repo (priority 1); in host
                            # mode an alias of a host source is its copy, else a git URL
-  packages: [stack/zsh]               # optional: installed after the toolkit
+  packages: [anfs/zsh]               # optional: installed after the toolkit
   installer: https://example.org/install.sh   # optional, pushed: where install.sh is fetched
                                               # from (default: anfs-io/system's main)
   ```

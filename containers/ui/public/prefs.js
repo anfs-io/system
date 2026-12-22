@@ -3,7 +3,7 @@
 // visit have it (public/theme.js puts the kept ones back before the paint). The filter-sidebar
 // controller calls these; test/js/prefs_test.mjs tests them under node.
 // A filter sidebar on a desktop (Views::FilterSidebar: Events', Work's items): "closed" or
-// nothing, one choice for every page that has one (anfs-oyg9s; core/ui 0.18 kept Activity's as
+// nothing, one choice for every page that has one (anfs-oyg9s; anfs/ui 0.18 kept Activity's as
 // anfs.events-filters, which theme.js reads once)
 export const FILTERS = { key: "anfs.filters", attr: "filters", on: "closed" }
 

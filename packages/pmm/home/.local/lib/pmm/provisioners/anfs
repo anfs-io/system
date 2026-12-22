@@ -16,7 +16,7 @@
 #                         unpushed repo works; a URL is cloned in the guest
 #   sources: [lgat]       which of the host's sources the guest gets (below), in host mode;
 #          | {pushed: [lgat]}   or in either mode, a one-key map. [] is none
-#   packages: [stack/zsh]   installed after the toolkit
+#   packages: [anfs/zsh]   installed after the toolkit
 #   installer: <url>      pushed: where install.sh is fetched from (default: anfs-io/system's main)
 #
 # What goes inside (anfs-j9p7): the tool's own sources (core, stack) and, for a machine a source
@@ -224,7 +224,7 @@ case "$verb" in
     script="${ANFS_IMAGE_WORK:?}/install.sh"
     # What starts every install. su -l from a session that is already one gets no new login
     # session, and so no XDG_RUNTIME_DIR: without it a hook finds no systemd user session
-    # (core/podman's socket), though the user's is running
+    # (anfs/podman's socket), though the user's is running
     # shellcheck disable=SC2016
     head='set -euo pipefail
 [ -n "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "/run/user/$(id -u)" ] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"'

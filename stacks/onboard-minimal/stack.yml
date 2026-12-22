@@ -2,5 +2,5 @@ version: 0.50.0
 description: "The short setup: everything but your passwords"
 # A profile for `anfs onboard --profile onboard-minimal` (or --profile ask): the packages, and so
 # the steps, in play. Its description is the line a newcomer reads first (no tool names).
-# stack/git brings identity, github and publish; anfs's own steps are in every profile.
-packages: [stack/git]
+# anfs/git brings identity, github and publish; anfs's own steps are in every profile.
+packages: [anfs/git]

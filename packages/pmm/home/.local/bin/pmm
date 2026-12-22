@@ -16,7 +16,7 @@ fi
 # cloned once under ~/.local/share/anfs/sources; pmm reads two kinds of each, machines/ and
 # images/ (machines/images/ before 0.15, still read for one release)
 if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
-  echo "pmm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f core/anfs" >&2
+  echo "pmm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f anfs/anfs" >&2
   exit 1
 fi
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2
@@ -66,7 +66,7 @@ if [[ -z "${PMM_BRIDGE_HELPER:-}" ]]; then
 fi
 : "${PMM_SYS_NET:=/sys/class/net}"
 : "${PMM_NET_CHECK:=true}"
-# The Host entries of running machines: STATE (rewritten by up and down); core/pmm ships
+# The Host entries of running machines: STATE (rewritten by up and down); anfs/pmm ships
 # ~/.ssh/config.d/05-pmm.conf, one Include of this file
 : "${PMM_SSH_CONFIG=$PMM_STATE_HOME/ssh_config}"
 if [[ -z "${PMM_NET_BACKEND:-}" ]]; then
@@ -104,11 +104,11 @@ cmd_cd() {
 
 # pmm's own libraries: every *.sh in PMM_LIB_DIR (defaults/ below it holds the finalize step:
 # data, not sourced; provisioners/ the executables that run a provision step). The installed
-# lib/pmm (one link into core/pmm), or the job's under ANFS_WORK (anfs_lib_dir); PMM_LIB_DIR set
+# lib/pmm (one link into anfs/pmm), or the job's under ANFS_WORK (anfs_lib_dir); PMM_LIB_DIR set
 # wins (tests).
 PMM_LIB_DIR="${PMM_LIB_DIR:-$(anfs_lib_dir pmm)}"
 if [[ ! -f "$PMM_LIB_DIR/commands.sh" ]]; then
-  echo "pmm: libraries not found in $PMM_LIB_DIR; run: ppm install -f core/pmm" >&2
+  echo "pmm: libraries not found in $PMM_LIB_DIR; run: ppm install -f anfs/pmm" >&2
   exit 1
 fi
 for lib_file in "$PMM_LIB_DIR"/*.sh; do

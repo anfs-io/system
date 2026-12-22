@@ -175,7 +175,7 @@ load_libs() {
     dir="$candidate"
     break
   done
-  [[ -n "$dir" ]] || die "libraries not found (looked for common.sh in ~/.local/lib/tsm)\n  run: anfs package install -f core/tsm"
+  [[ -n "$dir" ]] || die "libraries not found (looked for common.sh in ~/.local/lib/tsm)\n  run: anfs package install -f anfs/tsm"
 
   for lib in common prereqs; do
     # shellcheck source=/dev/null

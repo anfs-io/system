@@ -1,4 +1,4 @@
-// The Items plugin's controllers, on the ui's Stimulus application (core/ui's app.js exports it).
+// The Items plugin's controllers, on the ui's Stimulus application (anfs/ui's app.js exports it).
 import { application } from "/app.js"
 import ItemsController from "./items_controller.js"
 import PaletteController from "./palette_controller.js"

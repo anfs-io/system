@@ -4,7 +4,7 @@ An optional extension (not in the base install). Installs the Tailscale client a
 from a declarative config instead of a remembered `tailscale up` incantation.
 
 ```bash
-anfs package install core/tsm
+anfs package install anfs/tsm
 cp ~/.config/tailscale/config.example.yml ~/.config/tailscale/config.yml
 tsm prereqs      # the one-time tailnet setup, and what can be checked from here
 tsm join
@@ -56,7 +56,7 @@ Where the CLI reads `--auth-key=file:` (its `up --help` says so; `tsm info` show
 `TSM_AUTHKEY_MODE=argv`, it is passed directly. The choice is made once: a failed `tailscale up`
 is never retried another way. Whatever `tailscale` prints is relayed with the key masked as
 `<TS_AUTHKEY>`, stdout and stderr, since its hints quote the command line it was given (core's
-`anfs_run_masked`, core/anfs 0.45.0 or newer: package.yml's `meta.anfs.min`).
+`anfs_run_masked`, anfs/anfs 0.45.0 or newer: package.yml's `meta.anfs.min`).
 
 ### Who may join: root, or tailscaled's operator
 
@@ -187,7 +187,7 @@ $ tsm serve apply
   may sign people in by that header; only an app that nothing but this host reaches can trust it.
 - A bad entry (a port, a path not starting with `/`, a target off this host, a `unix:` target
   that fails a check below) refuses the whole file: nothing changes.
-- `anfs package install core/tsm` runs it when the file exists.
+- `anfs package install anfs/tsm` runs it when the file exists.
 
 #### A unix socket target
 
@@ -229,9 +229,9 @@ What the app behind the socket sees differs from a loopback target:
 - The first serve on a tailnet needs Serve enabled once in the admin console: `tailscale serve`
   prints the link and waits.
 
-## Devices: core/dvm's tailnet adapter
+## Devices: anfs/dvm's tailnet adapter
 
-core/dvm (`anfs device invite|join|approve|revoke`) names no tailnet provider: it runs the
+anfs/dvm (`anfs device invite|join|approve|revoke`) names no tailnet provider: it runs the
 adapter a package puts at `~/.local/lib/dvm.d/<package>/tailnet`. This package's is
 `dvm.d/tsm/tailnet`:
 
@@ -294,7 +294,7 @@ a shell function so `tailscale` and its completions work interactively.
 
 ```bash
 bats packages/tsm/tests/tsm.bats
-bats packages/tsm/tests/tailnet.bats   # core/dvm's adapter: stub tailscale, curl, a secrets tool
+bats packages/tsm/tests/tailnet.bats   # anfs/dvm's adapter: stub tailscale, curl, a secrets tool
 ```
 
 47 tests, offline and sub-second: `tailscale`, the secrets tool and `sudo` are stubs (`TSM_PLATFORM=linux`

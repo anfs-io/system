@@ -261,7 +261,7 @@ xfer_ssh_put() {
     return 0
   fi
   inbox=$(xfer_ssh_pmm "$host" image import --inbox </dev/null) ||
-    anfs_fail 69 "$host: could not run pmm there (ssh $host; ppm install core/pmm there)"
+    anfs_fail 69 "$host: could not run pmm there (ssh $host; ppm install anfs/pmm there)"
   inbox=$(tail -n1 <<< "$inbox")
   [[ "$inbox" == /* ]] || anfs_fail 69 "$host: pmm there did not say where its inbox is"
   anfs_info "Copying to $host:$inbox"

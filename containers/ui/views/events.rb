@@ -9,7 +9,7 @@ require_relative "list_page"
 
 module Views
   # One line on the bus: connected, connecting, unreachable (down) with why and the next try, or
-  # broken (core/nats's credentials missing: reinstall it). In the popover of the top bar's bus dot
+  # broken (anfs/nats's credentials missing: reinstall it). In the popover of the top bar's bus dot
   # (Views::Layout#bus_dot; anfs-kygen: no longer a line on a page).
   class BusLine < Phlex::HTML
     include Clock

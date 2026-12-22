@@ -2,7 +2,7 @@
 
 module Views
   module Items
-    # The search page's filters (core/ui's Views::FilterSidebar over DsmUi::SearchFilters): the
+    # The search page's filters (anfs/ui's Views::FilterSidebar over DsmUi::SearchFilters): the
     # words (what dsm searches for: a new search when they change), then each facet of what it
     # found (Type, Store when there are two, Kind, State, Unit), the words and the project riding
     # along

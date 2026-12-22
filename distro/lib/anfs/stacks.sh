@@ -7,7 +7,7 @@
 #   version: 0.2.0
 #   description: ...
 #   stacks: [lgat/base]               # installed first; same or lower-priority source (ppm's rule)
-#   packages: [stack/ruby]            # each key a resource directory, its value a list of
+#   packages: [anfs/ruby]            # each key a resource directory, its value a list of
 #   skills: [lgat/rails-conventions]  # source/name (any psm address: owner/repo[:skill]); an entry may be a one-key map with status:
 #   containers: [{ core/anfs-ui: { status: running } }]  # running|stopped (machines too)
 #   machines: []
@@ -72,7 +72,7 @@ _stack_load() {
   local q="$1" dir="$2" file="$2/stack.yml" key line t name vtag status extra n
   [[ -f "$file" ]] || _stack_fail 1 "stack $q has no stack.yml ($(anfs_display "$dir"))"
   # yq missing is not the file's fault (anfs-5if9): the shape check below would read it as one
-  command -v yq >/dev/null 2>&1 || _stack_fail 69 "yq is required (not on PATH: core/system installs it with Homebrew; is Homebrew's bin on your PATH?)"
+  command -v yq >/dev/null 2>&1 || _stack_fail 69 "yq is required (not on PATH: anfs/system installs it with Homebrew; is Homebrew's bin on your PATH?)"
   [[ "$(yq -r 'tag' "$file" 2>/dev/null)" == '!!map' ]] || _stack_fail 64 "stack $q: stack.yml is not a map"
   STACK_DIR[$q]="$dir"
   STACK_VERSION[$q]=$(yq -r '.version // ""' "$file")
@@ -375,12 +375,12 @@ _stack_target() {
     _stack_fail 64 "-t $1: only host for now (container: and machine: targets are plan 04)"
 }
 
-# A container or a machine a stack's record holds that its manifest no longer declares (core/ui,
-# which core/system 0.2.0 dropped for the chorus stack: units/chorus.md decision 20) is let go of
+# A container or a machine a stack's record holds that its manifest no longer declares (anfs/ui,
+# which anfs/system 0.2.0 dropped for the chorus stack: units/chorus.md decision 20) is let go of
 # at the next install: left on the machine as it is, out of the record, so `anfs remove` of the
 # stack never removes it and a stack that declares it now holds it. Said, one line each. Packages
 # and skills dropped from a manifest keep their claims (BACKLOG) while they are installed; one
-# installed no more (stack/op, renamed stack/1password: ppm upgrade's tidy cleared it, no source
+# installed no more (stack/op, renamed anfs/1password: ppm upgrade's tidy cleared it, no source
 # has it; anfs-khyn run 8) leaves the record silently, nothing to let go of, so the stack reads
 # installed, not partial. Rows: stack_resources' lines; REC_LINES and old (stack_install's) are
 # changed in place. Reads STACK_HAVE (stack_have_load, done by then for the kinds the rows have).
@@ -439,7 +439,7 @@ stack_install() {
   mapfile -t rows < <(stack_resources "${STACK_TOP[@]}")
 
   # The tools the kinds need, before anything is installed. A tool the stacks' packages install
-  # (core/pcm in system, which has containers) is checked again once the packages have run
+  # (anfs/pcm in system, which has containers) is checked again once the packages have run
   local -A need=() later=()
   for line in "${rows[@]}"; do
     IFS="$_STACK_US" read -r k r s f <<< "$line"
@@ -496,7 +496,7 @@ stack_install() {
     while IFS=$'\t' read -r k r f b; do [[ -n "$k" ]] && old[$q|$k|$r]=1; done <<< "${REC_LINES[$q]}"
   done
   _stack_let_go_dropped "${rows[@]}"
-  # A resource any record holds (these stacks' too: core/system's core/ui, when the chorus stack
+  # A resource any record holds (these stacks' too: anfs/system's anfs/ui, when the chorus stack
   # takes it over) is anfs's, never "there before"
   local held_any
   held_any=$(_stack_held_elsewhere)

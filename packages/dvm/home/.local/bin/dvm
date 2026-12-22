@@ -11,9 +11,9 @@
 #
 # Git is the channel: invite (on the hub), join (on the device) and approve and revoke (on the
 # hub) are each a commit to the organisation's source, pushed. What follows from an active join
-# is core/nats's: the hub's NATS gets the device's key in an account of its own, given the join's
+# is anfs/nats's: the hub's NATS gets the device's key in an account of its own, given the join's
 # spaces' recorder consumers only, the device's NATS a remote to the hub signed with its key; dvm __bus is
-# what core/nats reads for it, and DVM_BUS_RELOAD what applies it. The tailnet's steps (the
+# what anfs/nats reads for it, and DVM_BUS_RELOAD what applies it. The tailnet's steps (the
 # node's facts, approval, removal) go through a provider's adapter, ~/.local/lib/dvm.d/*/tailnet (dvm help
 # tailnet); dvm names no provider.
 #
@@ -271,7 +271,7 @@ _spaces_load() {
   $SPACES_LOADED && return 0
   SPACES_LOADED=true
   local json sp id f
-  [[ -x "$ANFS_BIN_DIR/wsm" ]] || command -v wsm >/dev/null 2>&1 || { anfs_warn "wsm is not installed: no spaces (ppm install core/wsm)"; return 0; }
+  [[ -x "$ANFS_BIN_DIR/wsm" ]] || command -v wsm >/dev/null 2>&1 || { anfs_warn "wsm is not installed: no spaces (ppm install anfs/wsm)"; return 0; }
   json=$(ANFS_TABLE="" wsm ls --json </dev/null 2>/dev/null) || { anfs_warn "wsm ls failed: no spaces"; return 0; }
   while IFS=$'\t' read -r sp id f; do
     [[ -n "$sp" ]] || continue
@@ -532,13 +532,13 @@ cmd_invite() {
 # --- join -------------------------------------------------------------------------------------
 
 # This device's bus key pair: the private half at $DVM_STATE_HOME/bus.nk (0600, made once), the
-# public key into REPLY. 69 without the nats CLI (core/nats)
+# public key into REPLY. 69 without the nats CLI (anfs/nats)
 _bus_key() {
   local seed="$DVM_STATE_HOME/bus.nk" pub nats="${DVM_NATS:-}"
   if [[ -z "$nats" ]]; then
     if [[ -x "$ANFS_BIN_DIR/nats" ]]; then nats="$ANFS_BIN_DIR/nats"; else nats=$(command -v nats 2>/dev/null) || nats=""; fi
   fi
-  [[ -n "$nats" ]] || anfs_fail_next 69 "ppm install core/nats" "no nats CLI to make the bus key pair with"
+  [[ -n "$nats" ]] || anfs_fail_next 69 "ppm install anfs/nats" "no nats CLI to make the bus key pair with"
   if [[ ! -s "$seed" ]]; then
     mkdir -p -- "$DVM_STATE_HOME"; chmod 700 "$DVM_STATE_HOME"
     ( umask 077; "$nats" auth nkey gen user --output "$seed" </dev/null >/dev/null 2>&1 ) ||
@@ -772,9 +772,9 @@ cmd_revoke() {
   _bus_apply "$id"
 }
 
-# --- __bus: what core/nats renders from -------------------------------------------------------
+# --- __bus: what anfs/nats renders from -------------------------------------------------------
 #
-# Plumbing (core/nats's lib/anfs.d/nats/bus.sh asks it): one JSON object, public facts and a path:
+# Plumbing (anfs/nats's lib/anfs.d/nats/bus.sh asks it): one JSON object, public facts and a path:
 #   {"host": this host, "key": its bus public key or null, "seed": the private half's path or null,
 #    "leaves": [{"device", "key", "spaces": [ids], "names": [wsm names], "records": [source/name]}],
 #              every active join whose hub is this host, by device (two organisations' joins of one

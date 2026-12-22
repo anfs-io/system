@@ -3,7 +3,7 @@ author: rjayroach
 description: "dvm, the device manager: devices, their keys and their joins to hubs"
 categories: [utils]
 # anfs: its libraries (cli, table, detail, sources, resolve, resource, record, events); wsm: the
-# spaces a join shares (wsm ls --json: their ids); hrm: the owners (hrm show). nats (core/nats):
+# spaces a join shares (wsm ls --json: their ids); hrm: the owners (hrm show). nats (anfs/nats):
 # its CLI makes a device's bus key pair, and its bus.sh renders the hub's users and the device's
 # remotes from dvm __bus. The tailnet is a provider's adapter (~/.local/lib/dvm.d/<package>/tailnet),
 # not a dependency.

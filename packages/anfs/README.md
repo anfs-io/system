@@ -13,7 +13,7 @@ the installed anfs's (core's `distro/`, which the `anfs` formula installs: `<pre
 | `~/.config/anfs/sources.yml` | this machine's sources, written by `anfs src` only (below, "Source lists"); `~/.config/anfs/sources/<org>.yml`, the organisations' declarations, links `anfs src` makes; the tool's own list is `lib/anfs/default-sources.yml` (the installed anfs's, read-only) |
 | `~/.config/anfs/anfs.env` | anfs's own settings (`ANFS_*`, shared by the tools) and Homebrew's, each documented with its default; each tool ships its own `~/.config/<tool>/<tool>.env` |
 | `~/.local/bin/anfs-hooks` | `anfs hooks status\|install\|uninstall [repo...]`: wires a repo (a source's alias or a path; none: `ANFS_HOOKS_REPOS`) to core's git hook runner through its own `core.hooksPath`, never the global one; a repo with a hooksPath of its own is left alone, one on anfs-dev/dev's old `~/.config/git/ppm-hooks` is moved |
-| `lib/anfs/git-hooks/` | the git hook runner: the repo's own `.git/hooks/<hook>`, then each package's piece, `~/.local/lib/anfs.d/<package>/hooks/<hook>` (`git config anfs.hook.<package> off` skips one); core/anfs's are pre-commit (manifests, bands, the layering check where a repo has `.layering-allow`) and pre-push (patch bumps where `git config anfs.bump patch`) |
+| `lib/anfs/git-hooks/` | the git hook runner: the repo's own `.git/hooks/<hook>`, then each package's piece, `~/.local/lib/anfs.d/<package>/hooks/<hook>` (`git config anfs.hook.<package> off` skips one); anfs/anfs's are pre-commit (manifests, bands, the layering check where a repo has `.layering-allow`) and pre-push (patch bumps where `git config anfs.bump patch`) |
 | `~/.local/bin/anfs-work` | `anfs work`: jobs, one piece of work in its own git worktrees under `~/work` (below, "Jobs: anfs work") |
 | `~/.config/sh/10-lib/anfs.sh` | the shell wrapper that reloads the shell after `anfs install`, `remove` and `src install` |
 | `lib/anfs/shell.sh` | the shell loader, `anfs_shell_load <root> <shell> [band...]`: a root's `{sh,<shell>}/<band>/` snippets band by band (the one place the band order is written); `anfs shell init <zsh\|bash>` prints the line an rc evals to run it over `~/.config`, with Homebrew's environment and `~/.local/bin`. anfs writes into no rc |
@@ -23,12 +23,12 @@ the installed anfs's (core's `distro/`, which the `anfs` formula installs: `<pre
 source's commit and state, installed packages, the log's recent failures) and files it where
 `ANFS_REPORT_TO` says: `github` (the default; the repo of the source owning `--package`, after a
 duplicate search and a yes) or a markdown file (appended as `## r-<date>-<n> <title>` with
-`Status: open`). A file in a docs store (core/dsm's format 2: its `.anfs/store.yml`, or `items/`
+`Status: open`). A file in a docs store (anfs/dsm's format 2: its `.anfs/store.yml`, or `items/`
 and `units/`) is not appended to: each report is an item of the store (`items/<id>-<slug>.md`,
 kind bug, `report:` and `aka:` its id; the id from `dsm new item` when dsm is installed), its
 close, reopen and note the item's `state:` and a `## Log` line; a report already migrated is
 updated, not filed again, and `anfs report ls` lists the store's items with a `report:` (dsm list)
-beside this host's records. Only the hub of a bus (core/nats's link.env), or a host alone, writes
+beside this host's records. Only the hub of a bus (anfs/nats's link.env), or a host alone, writes
 into the store: a leaf's reports reach it as `report.filed` events and the hub's anfsd writes
 them. It prints the report's id. Then:
 
@@ -46,12 +46,12 @@ anfs report note <id> --body-file F|-   # a note added (anfsd: the same tests fa
 The core skill `anfs-bug-report` is how an agent uses it: it reproduces the bug minimally, runs
 `anfs report` with the fields (never choosing where it goes, never calling `gh`), keeps the id,
 runs `wait` in the background; invoked with no bug in hand (`/anfs-bug-report check`) it runs
-`anfs report check`. Install it like the other core skills: `psm install core/anfs-bug-report`.
+`anfs report check`. Install it like the other core skills: `psm install anfs/anfs-bug-report`.
 
 `anfs interaction note --kind relay --layers anfs,cnfs --what "..." [--why --cost --rot --link]`
 notes a candidate for a structured exchange between agents or layers, one line in
 `~/.local/state/anfs/interactions/<YYYY-MM>.jsonl`; `anfs interaction ls` lists them. The core
-skill `anfs-interactions` tells an agent when (`psm install core/anfs-interactions`).
+skill `anfs-interactions` tells an agent when (`psm install anfs/anfs-interactions`).
 
 `anfs notify "<title>" "<message>"` is the toolkit's one notifier: an OS notification to you at
 this host, through `ANFS_NOTIFY_CMD` when it is set (run by `sh`, the text in `ANFS_NOTIFY_TITLE`
@@ -60,7 +60,7 @@ and `ANFS_NOTIFY_MESSAGE`, never on its command line), else terminal-notifier wh
 notify-send with your session bus on Linux. `ANFS_NOTIFY=off` drops them on this host. Each one
 sent, dropped or failed is a line of the log with the reason (`anfs log anfs`); `-n` says which
 notifier it would use. anfsd runs it for the bus's events a space turns on in its `rules:`
-(`- {on: report.filed, notify: person}`): none is on until a space does (core/anfsd's README).
+(`- {on: report.filed, notify: person}`): none is on until a space does (anfs/anfsd's README).
 
 `anfs rpc [--grant read|write]` is the toolkit as an API, for a program (the dashboard) rather
 than a person: JSON-RPC 2.0, a request per line on stdin, an answer per line on stdout
@@ -83,7 +83,7 @@ read` or `toolkit: write`). `anfs help rpc`; core AGENTS.md, "The toolkit API", 
 
 It depends on `ppm` (what `anfs src install` and the stacks run) and nothing else. The rest of
 the toolkit — `pcm`, `psm`, `wsm` and the `podman`, `varlock` and `node` they run on — is the stack
-`core/system`: `anfs install system` installs it (install.sh does), `anfs implode` removes it.
+`anfs/system`: `anfs install system` installs it (install.sh does), `anfs implode` removes it.
 
 **Customizing it.** Your own repo's `anfs` package (`<you>/anfs`, which `anfs onboard` creates; `<you>` is its
 name, never `user`) is
@@ -168,7 +168,7 @@ again finishes it.
 ## Jobs: anfs work
 
 `~/.local/bin/anfs-work`, run as `anfs work` (core AGENTS.md, "Commands from packages"; `anfs
-work cd` is `~/.config/sh/10-lib/anfs.sh`'s function). It is core/anfs's because anfsd's dispatch
+work cd` is `~/.config/sh/10-lib/anfs.sh`'s function). It is anfs/anfs's because anfsd's dispatch
 runs a rule's `job:` in a job, on any host (anfs-7834: it was anfs-dev/dev's; this package's
 `replaces: [dev]` takes the link over from an old install of that package).
 

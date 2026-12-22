@@ -1,4 +1,4 @@
-# pcm.sh — pcm's shell integration (core/pcm), in either shell: exports, completion, cconf, the
+# pcm.sh — pcm's shell integration (anfs/pcm), in either shell: exports, completion, cconf, the
 # `pcm cd` wrapper and the podman compose --pcm wrapper.
 
 export PCM_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/pcm"
@@ -72,7 +72,7 @@ podman-compose() {
 
 command -v pcm >/dev/null 2>&1 || return 0
 
-# Wrapper to handle `pcm cd` through _anfs_cd (core/anfs's sh/10-lib/anfs.sh); no service: the containers directory.
+# Wrapper to handle `pcm cd` through _anfs_cd (anfs/anfs's sh/10-lib/anfs.sh); no service: the containers directory.
 pcm() {
   if [ "${1:-}" = "cd" ]; then
     shift

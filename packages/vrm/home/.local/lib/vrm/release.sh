@@ -246,7 +246,7 @@ _vr_missing() {
 _vr_store() {
   local all want="${CLI_OPT[store]:-}" space="${CLI_OPT[space]:-}" repo="${CLI_OPT[repo]:-}" here n
   VS_JSON="" VS_DIR=""
-  command -v dsm >/dev/null 2>&1 || { REPLY="dsm is not installed (ppm install core/dsm): the release's record is a document of the docs store"; return 1; }
+  command -v dsm >/dev/null 2>&1 || { REPLY="dsm is not installed (ppm install anfs/dsm): the release's record is a document of the docs store"; return 1; }
   all=$(dsm store list --json 2>/dev/null) || { REPLY="dsm store list failed"; return 1; }
   all=$(jq -c '[.[] | select((.kind // "docs") == "docs")]' <<< "$all")
   if [[ -n "$want" ]]; then

@@ -8,7 +8,7 @@
 # THE STANDARD is core's AGENTS.md ("The Command Line", "Lists and --json", "Messages, Debugging and
 # the Log", "Configuration") and units/cli/06-ux-review's rules; the anfs-tool skill (core/skills)
 # says what needs judgement. ppm is the reference for what a person sees; this generator's template
-# (lib/anfs/tool/template) is the reference for the code, small enough to read whole. core/anfs's
+# (lib/anfs/tool/template) is the reference for the code, small enough to read whole. anfs/anfs's
 # tests (tool.bats) generate a tool, install it, run its tests and this check on it, so the template
 # cannot fall behind cli.sh.
 #
@@ -84,13 +84,13 @@ anfs_tool_file_settings() {
 # --- the columns rule ---------------------------------------------------------------------------
 
 # Every list's headers are words of one vocabulary (core's AGENTS.md, "Lists and --json"): the
-# file columns.yml, shipped by core/anfs in ~/.config/anfs/, lists them; adding a word is a change
+# file columns.yml, shipped by anfs/anfs in ~/.config/anfs/, lists them; adding a word is a change
 # to it. Its kinds: are the resources' (the first column of their lists, holding source/name),
 # its rows: what another list's row is, its columns: every other header. packages/anfs/tests/
 # registry.bats holds core's tools to it, and anfs tool check any package's (its columns row).
 
-# The vocabulary's file, in REPLY: ~/.config/anfs/columns.yml when there is one (core/anfs links
-# it there), else the one core/anfs ships, in core's directory (ANFS_CORE_DIR, paths.sh): never a
+# The vocabulary's file, in REPLY: ~/.config/anfs/columns.yml when there is one (anfs/anfs links
+# it there), else the one anfs/anfs ships, in core's directory (ANFS_CORE_DIR, paths.sh): never a
 # path relative to this library
 anfs_tool_columns_file() {
   REPLY="${XDG_CONFIG_HOME:-$HOME/.config}/anfs/columns.yml"
@@ -221,7 +221,7 @@ anfs_tool_new() {
     cli_usage_err "the description has no \", \\, \$ or backquote"
   _TOOL_AUTHOR="${USER:-$(id -un 2>/dev/null || echo anfs)}"
   _TOOL_RECORDS="${CLI_OPT[records]:-false}"
-  [[ -d "$_ANFS_TOOL_TEMPLATE" ]] || anfs_fail 69 "$ANFS_LIB_DIR is out of date (no tool/template); install core/anfs again"
+  [[ -d "$_ANFS_TOOL_TEMPLATE" ]] || anfs_fail 69 "$ANFS_LIB_DIR is out of date (no tool/template); install anfs/anfs again"
 
   _anfs_tool_source "${CLI_OPT[source]:-}"
   src="$REPLY"

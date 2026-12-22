@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# anfs work — jobs: one piece of work on the toolkit, in its own git worktrees (core/anfs)
+# anfs work — jobs: one piece of work on the toolkit, in its own git worktrees (anfs/anfs)
 #
 # Run as `anfs work ...`: anfs runs anfs-<name> from ~/.local/bin for a command it does not
-# declare itself (the package seam). core/anfs ships it, so anfsd's dispatch (a rule's job:) finds
+# declare itself (the package seam). anfs/anfs ships it, so anfsd's dispatch (a rule's job:) finds
 # it on every host; it came from anfs-dev/dev (anfs-7834). A job is a directory under
 # $ANFS_WORK_HOME (default ~/work) holding a worktree of every repo the work touches, all on one
 # branch named for the job:
@@ -341,7 +341,7 @@ _job_state() {
   esac
 }
 
-# The job's isolation variables, one NAME<TAB>value per line (core/anfs README.md, "Jobs: anfs work"; AGENTS.md, "Jobs testing at once")
+# The job's isolation variables, one NAME<TAB>value per line (anfs/anfs README.md, "Jobs: anfs work"; AGENTS.md, "Jobs testing at once")
 _job_env() {
   local job="$1" n uid
   n=$(_job_number "$job")

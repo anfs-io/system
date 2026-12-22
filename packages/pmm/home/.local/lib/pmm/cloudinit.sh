@@ -4,7 +4,7 @@
 #
 # An image whose root is a distro's cloud image (image.yml cloud_image:, below) runs cloud-init at
 # every first boot, and pmm hands it a NoCloud seed then: an ISO 9660 volume labelled CIDATA
-# (bsdtar writes it: macOS ships bsdtar, core/qemu installs it on Linux) with three files:
+# (bsdtar writes it: macOS ships bsdtar, anfs/qemu installs it on Linux) with three files:
 #   meta-data       instance-id and local-hostname. A machine's instance-id is its name and the
 #                   build it is on, so a disk made fresh (create, `pmm reset` onto a build) runs
 #                   user_data again and a snapshot's disk, which remembers the id, does not
@@ -250,7 +250,7 @@ seed_hostname() {
 seed_write() {
   local dir="$1" iid="$2" host="$3" user="$4" keys="$5" ids="${6:-}" s
   s="$dir/seed"
-  anfs_require bsdtar "ppm install core/qemu"
+  anfs_require bsdtar "ppm install anfs/qemu"
   rm -rf "$s" "$dir/seed.iso"
   mkdir -p "$s"
   printf 'instance-id: %s\nlocal-hostname: %s\n' "$iid" "$host" > "$s/meta-data"

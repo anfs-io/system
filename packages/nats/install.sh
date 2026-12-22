@@ -1,6 +1,6 @@
 # nats
 #
-# core/nats's hooks: NATS with JetStream, the anfs bus (lib/anfs.d/nats/bus.sh, this package's). post_install fetches the
+# anfs/nats's hooks: NATS with JetStream, the anfs bus (lib/anfs.d/nats/bus.sh, this package's). post_install fetches the
 # pinned nats-server and nats CLI (pins.yml, lib/anfs/pins.sh) into ~/.local/share/nats/<version>/
 # and links them from ~/.local/bin; makes ~/.local/state/nats/ (0700: a password per user, made
 # once; server.conf rendered from nats.env; the port); writes and loads the service
@@ -39,7 +39,7 @@ post_install() {
   anfs_bus_nats_users
   anfs_bus_nats_conf || { ppm_fail "server.conf not written: fix the settings in ~/.config/nats/nats.local.env"; return; }
   anfs_bus_nats_unit
-  anfs_bus_nats_load || { ppm_fail "the bus's service anfs-nats.service is not running (above): the install is not done; ppm install core/nats tries again"; return; }
+  anfs_bus_nats_load || { ppm_fail "the bus's service anfs-nats.service is not running (above): the install is not done; ppm install anfs/nats tries again"; return; }
   user_message "NATS listens on 127.0.0.1:$ANFS_NATS_PORT (monitoring $ANFS_NATS_HTTP_PORT); anfs bus status, anfs bus nats -- <args>"
 }
 

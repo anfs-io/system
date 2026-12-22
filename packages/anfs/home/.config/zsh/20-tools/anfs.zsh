@@ -1,4 +1,4 @@
-# anfs.zsh — zsh-only anfs integration (core/anfs): noglob, which bash has no equivalent of. The
+# anfs.zsh — zsh-only anfs integration (anfs/anfs): noglob, which bash has no equivalent of. The
 # anfs() wrapper is .config/sh/10-lib/anfs.sh; the completions are .config/sh/20-tools/anfs.sh.
 
 command -v anfs >/dev/null 2>&1 || return

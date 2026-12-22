@@ -2,7 +2,7 @@
 
 module Anfs
   # What a plugin adds to a space's page (/spaces/<space>; anfs-qen3r), so the ui core knows nothing
-  # of what it shows (the docs store: core/dsm's ui):
+  # of what it shows (the docs store: anfs/dsm's ui):
   #
   #   space_section("Records") { |space| Views::Items::SpaceSection.new(...) if ... }   # nil: none here
   #

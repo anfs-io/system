@@ -72,7 +72,7 @@ remove_from_file() {
 # $PPM_STATE_HOME/dirs lists them, relative to $HOME, one per line: what linking a package had to
 # make (stow_package), and what a hook made and said so (ppm_dirs_made). A remove takes away those
 # that are empty then (ppm_prune_dirs): never one that was there before, one that holds anything,
-# or an XDG base directory. Hooks may call all three (core/podman's systemd wants directory).
+# or an XDG base directory. Hooks may call all three (anfs/podman's systemd wants directory).
 
 PPM_BASE_DIRS=" .config .cache .local .local/bin .local/lib .local/share .local/state "
 
@@ -272,7 +272,7 @@ ppm_fail() {
 #
 # Once the whole run is done, ppm emits package.installed or package.removed with every package
 # that run installed (dependencies included) or removed (--on narrows a registration to one).
-# core/psm and core/wsm use it to sync skills when an agent package comes or goes.
+# anfs/psm and anfs/wsm use it to sync skills when an agent package comes or goes.
 #
 # The mechanism is anfs's (lib/anfs/callbacks.sh), shared with every tool that emits events: it
 # owns the registrations ($ANFS_STATE_HOME/callbacks/ppm.yml, keyed by repo/pkg), the run loop and

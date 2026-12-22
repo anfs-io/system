@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module DsmUi
-  # The docs store on a space's page (anfs-qen3r: core/ui's space_section, so the ui core knows nothing of
+  # The docs store on a space's page (anfs-qen3r: anfs/ui's space_section, so the ui core knows nothing of
   # dsm): the docs store the space reads (dsm store show --space: its own, or the nearest up
   # the tree; anfs-hgiui, the space's stores: are not wsm's), its register, read as
   # the Items pages read it (dsm list --repo <store>), and the notices in force for the space

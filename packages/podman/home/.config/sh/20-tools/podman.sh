@@ -1,6 +1,6 @@
-# podman.sh (core/podman), in either shell. Nothing without podman on PATH.
+# podman.sh (anfs/podman), in either shell. Nothing without podman on PATH.
 
-# podman the program, not core/pcm's podman() wrapper (command -v would find that function)
+# podman the program, not anfs/pcm's podman() wrapper (command -v would find that function)
 if [ "${ANFS_SHELL:-}" = zsh ]; then
   whence -p podman >/dev/null 2>&1 || return 0
 else

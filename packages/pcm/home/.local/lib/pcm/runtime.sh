@@ -90,7 +90,7 @@ container_pcm_id() {
 }
 
 # Refuse to start service $1 while its name runs from another resource (e.g. other/postgres
-# while core/postgres is up). One service of a name runs at a time.
+# while anfs/postgres is up). One service of a name runs at a time.
 check_not_running_elsewhere() {
   local id="$1" container running
   container=$(project_containers "$id" | head -n1) || true
@@ -233,7 +233,7 @@ toolkit_grant() { manifest_get "$1" toolkit; }
 
 _toolkit_macos() { [[ "${PCM_TOOLKIT_OS:-$OSTYPE}" == darwin* || "${PCM_TOOLKIT_OS:-}" == macos ]]; }
 
-# The listener's port, as core/anfs wrote it
+# The listener's port, as anfs/anfs wrote it
 toolkit_port() {
   local f="$ANFS_STATE_HOME/rpc/port"
   if [[ -s "$f" ]]; then cat "$f"; else echo "${ANFS_RPC_PORT:-47100}"; fi
@@ -246,13 +246,13 @@ toolkit_socket() {
   echo "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/anfs/$name"
 }
 
-# Service $1's grant's token (macOS), or fails with a warning when core/anfs made none
+# Service $1's grant's token (macOS), or fails with a warning when anfs/anfs made none
 toolkit_token() {
   local g f
   g=$(toolkit_grant "$1")
   [[ -n "$g" ]] && _toolkit_macos || return 1
   f="$ANFS_STATE_HOME/rpc/token.$g"
-  [[ -s "$f" ]] || { anfs_warn "$1 asks for toolkit: $g, but there is no $(tilde "$f") (ppm install core/anfs)"; return 1; }
+  [[ -s "$f" ]] || { anfs_warn "$1 asks for toolkit: $g, but there is no $(tilde "$f") (ppm install anfs/anfs)"; return 1; }
   cat "$f"
 }
 
@@ -310,7 +310,7 @@ pcm_local_env() {
 
 # What pcm itself recorded for service $1 on this machine: $PCM_STATE_HOME/containers/<name>/
 # state.env (mode 0600: the cloudflare-tunnel edge's TUNNEL_TOKEN, fetched and fetched again, and
-# stack/postgres's bind's ROLE_PASSWORD_<role>, generated once: STATE, not the person's
+# anfs/postgres's bind's ROLE_PASSWORD_<role>, generated once: STATE, not the person's
 # local.env). Keyed by the name, like local.env
 pcm_state_env() {
   echo "$(pcm_state_dir "$1")/state.env"
@@ -431,7 +431,7 @@ cmd_machine_supported() {
 # is stopped, after sizing it to PCM_MACHINE_MEMORY. On Linux podman runs natively and there is
 # nothing to do.
 pcm_podman_ready() {
-  command -v podman >/dev/null 2>&1 || { anfs_warn "podman is not installed (it ships with anfs: ppm install core/podman)"; return 1; }
+  command -v podman >/dev/null 2>&1 || { anfs_warn "podman is not installed (it ships with anfs: ppm install anfs/podman)"; return 1; }
   [[ "$OSTYPE" == darwin* ]] || return 0
   pcm_machine_supported || anfs_fail "$PCM_EX_NO_MACHINE" "$PCM_NO_MACHINE_MSG"
   if [[ -n "${PCM_MACHINE_MEMORY:-}" && ! "$PCM_MACHINE_MEMORY" =~ ^[0-9]+$ ]]; then

@@ -2,11 +2,11 @@
 
 NATS with JetStream, the anfs bus: `nats-server` and the `nats` CLI at pinned versions
 (`pins.yml`: nats-server v2.15.1, natscli v0.5.0, the releases' own sha256s), run as a service of
-yours. anfsd (core/anfsd) publishes the event log to it; programs subscribe. AGENTS.md, "The bus".
+yours. anfsd (anfs/anfsd) publishes the event log to it; programs subscribe. AGENTS.md, "The bus".
 
 ```bash
-anfs install chorus          # the chorus stack: with core/anfsd, the dashboard and chorus
-ppm install core/nats        # alone, or with core/anfsd: ppm install core/nats core/anfsd
+anfs install chorus          # the chorus stack: with anfs/anfsd, the dashboard and chorus
+ppm install anfs/nats        # alone, or with anfs/anfsd: ppm install anfs/nats anfs/anfsd
 anfs bus status
 anfs bus nats -- stream info ANFS
 ```
@@ -14,8 +14,8 @@ anfs bus nats -- stream info ANFS
 ## What it puts where
 
 - `~/.local/lib/anfs.d/nats/` (one link): `bus.sh`, the bus's definitions (the services, NATS's
-  users and `server.conf`, where anfsd is), shared by core/anfsd and `anfs bus`. The base
-  (core/system) ships nothing of the bus.
+  users and `server.conf`, where anfsd is), shared by anfs/anfsd and `anfs bus`. The base
+  (anfs/system) ships nothing of the bus.
 - `~/.local/share/nats/<version>/{nats-server,nats}`, linked from `~/.local/bin`; the downloads
   in `~/.cache/nats/<version>/` (checked against the pins; a mismatch installs nothing).
 - `~/.local/state/nats/` (0700): `server.conf` (0600, rendered from the settings: never edit it),
@@ -23,7 +23,7 @@ anfs bus nats -- stream info ANFS
   `jetstream/` (the store), `nats-server.log` (macOS).
 - The service: `~/Library/LaunchAgents/io.anfs.nats.plist` (macOS), or
   `~/.config/systemd/user/anfs-nats.service` (Linux), written by the install, removed by `ppm
-  remove core/nats` (which keeps STATE and DATA).
+  remove anfs/nats` (which keeps STATE and DATA).
 
 NATS listens on `127.0.0.1:47222` (not 4222, which apps in containers publish), its monitoring on
 `127.0.0.1:47223`. The users: `anfsd` publishes, `admin` is yours (`anfs bus nats`), `reader`
@@ -39,7 +39,7 @@ that publish directly: a user each; none by default).
 ## Several hosts, one bus
 
 A host is alone (the default), a hub, or a leaf of the hubs it joined, over the tailnet
-(anfs-io/docs `units/remote-agents/03-one-bus`). A host reaches a hub only through a join (core/dvm:
+(anfs-io/docs `units/remote-agents/03-one-bus`). A host reaches a hub only through a join (anfs/dvm:
 `anfs device invite|join|approve|revoke`), on its own key: there are no shared passwords.
 
     # a hub (nats.local.env)

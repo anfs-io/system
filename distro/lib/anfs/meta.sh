@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# anfs: resources' manifests and their versions, for the git hooks' pieces (core/anfs's
-# manifest check and patch bumps, core/vrm's release bump) and for vrm's freeze. A resource is a
+# anfs: resources' manifests and their versions, for the git hooks' pieces (anfs/anfs's
+# manifest check and patch bumps, anfs/vrm's release bump) and for vrm's freeze. A resource is a
 # directory with a manifest named for its kind (the resource standard, core AGENTS.md):
 #
 #   ANFS_META_KINDS   "<parent dir>:<manifest>" each: a resource is a directory right under
 #                     <parent dir>; the more specific parent first (machines/images/<i>, images
-#                     before core/pmm 0.15.0, is an image, not a machine named images). A new
+#                     before anfs/pmm 0.15.0, is an image, not a machine named images). A new
 #                     kind that is versioned with its source is one line here
 #
 #   anfs_meta_resource <path>        "<dir> <manifest>" of the resource <path> is in; nothing

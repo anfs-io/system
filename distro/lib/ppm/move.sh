@@ -16,7 +16,7 @@
 #     user's original file back)
 # No hook runs, nothing is installed: the content did not change, only where it lives. Before
 # anything changes, every tracked link must still be the package's (the relink then cannot meet a
-# conflict). core/anfs and core/ppm are refused without -f: install.sh links them from the core
+# conflict). anfs/anfs and anfs/ppm are refused without -f: install.sh links them from the core
 # clone.
 #
 # Sourced by ~/.local/bin/ppm with ppm's other libraries; functions only. bin/ppm declares the
@@ -28,7 +28,7 @@ cmd_move() {
   local -a fl=()
   ${force:-false} && fl=(-f)
   collect_repos
-  if [[ "$id" == core/anfs || "$id" == core/ppm ]] && ! ${force:-false}; then
+  if [[ "$id" == anfs/anfs || "$id" == anfs/ppm ]] && ! ${force:-false}; then
     anfs_warn "$id is a base package: install.sh links it from $(_anfs_move_disp "$PPM_REPO_DIR") (-f to move it anyway)"
     return 1
   fi

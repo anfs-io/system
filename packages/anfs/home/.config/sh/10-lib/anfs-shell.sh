@@ -1,4 +1,4 @@
-# anfs-shell.sh — the helpers every package's snippet may call as it loads (core/anfs). Portable:
+# anfs-shell.sh — the helpers every package's snippet may call as it loads (anfs/anfs). Portable:
 # bash 5.2 and zsh, sourced by both rcs, in 10-lib/ so every 20-tools/ file finds them.
 #
 #   anfs_complete <cmd> [args...]   cache and load <cmd>'s completion, in either shell
@@ -12,7 +12,7 @@
 # command, the command's ~/.local/lib/<cmd>/completion.sh, or (for an anfs tool, one in
 # ~/.local/bin) lib/anfs/cli.sh, which generates its script: a completion written by last month's
 # version completes last month's commands. A command not on PATH, as a file, does nothing.
-#   zsh:  $PPM_FPATH/_<cmd> (stack/zsh puts it on fpath; compinit, after every snippet, loads it)
+#   zsh:  $PPM_FPATH/_<cmd> (anfs/zsh puts it on fpath; compinit, after every snippet, loads it)
 #   bash: $XDG_CACHE_HOME/bash/completions/<cmd>, sourced; nothing at all when <cmd> already has
 #         one (`complete -p`): a reload does not source it again (varlock's declares readonly
 #         variables).

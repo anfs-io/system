@@ -1,4 +1,4 @@
-# psm.sh — psm's shell integration (core/psm), in either shell: its export, completion, sconf and
+# psm.sh — psm's shell integration (anfs/psm), in either shell: its export, completion, sconf and
 # `psm cd`.
 
 export PSM_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/psm"
@@ -12,7 +12,7 @@ sconf() {
 
 command -v psm >/dev/null 2>&1 || return 0
 
-# Wrapper to handle `psm cd` through _anfs_cd (core/anfs's sh/10-lib/anfs.sh): the config directory, as `psm path`
+# Wrapper to handle `psm cd` through _anfs_cd (anfs/anfs's sh/10-lib/anfs.sh): the config directory, as `psm path`
 # prints it. It takes no argument.
 psm() {
   if [ "${1:-}" = "cd" ]; then

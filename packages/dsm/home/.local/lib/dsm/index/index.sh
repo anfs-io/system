@@ -1292,7 +1292,7 @@ SELECT ${cols%, } FROM out ORDER BY path;"
 # not); --path prints its database
 _idx_cmd() {
   local t0="$EPOCHREALTIME" ms counts
-  anfs_require sqlite3 "ppm install core/dsm: its system packages"
+  anfs_require sqlite3 "ppm install anfs/dsm: its system packages"
   if ! _idx_usable; then
     [[ "${DSM_INDEX:-}" != off ]] || anfs_fail 69 "DSM_INDEX is off: dsm reads the files"
     anfs_fail 1 "$(anfs_display "$FMT_SRC") is not the top of a git work tree: it has no index (dsm reads the files)"
@@ -1336,7 +1336,7 @@ _idx_cmd() {
 _idx_stats() {
   local -a chain=() rows=()
   local k j db cur bytes built ms kind at age word n t0 qms sql json=false
-  anfs_require sqlite3 "ppm install core/dsm: its system packages"
+  anfs_require sqlite3 "ppm install anfs/dsm: its system packages"
   ! anfs_json_on || json=true
   if [[ "${CLI_OPT[here]:-false}" == true ]]; then CHAIN=(); else _store_chain "${FMT_PI:-}"; fi
   chain=(${CHAIN[@]+"${CHAIN[@]}"})

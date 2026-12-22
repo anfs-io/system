@@ -202,7 +202,7 @@ dashboard's address: `dsm config set DSM_UI_URL=<its URL>`.
 
 ## 8. Agents
 
-Give your agents the `dsm` skill (`psm install core/dsm`, and `core/orient` for learning a space
+Give your agents the `dsm` skill (`psm install anfs/dsm`, and `anfs/orient` for learning a space
 they have never seen): it tells them to find the item before changing code, to file what they
 find as new items, to ask you questions beside the item, and to put `Dsm-Item: <id>` on their
 commits. A workflow that guards your branches and briefs each session is a layer on top: see

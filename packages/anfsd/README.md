@@ -16,8 +16,8 @@ log). AGENTS.md, "The bus" and "Dispatch"; the code and its own
 docs are in anfs-io/runtime.
 
 ```bash
-anfs install chorus                 # the chorus stack: core/nats, core/anfsd, the dashboard, chorus
-ppm install core/nats core/anfsd    # or the bus alone
+anfs install chorus                 # the chorus stack: anfs/nats, anfs/anfsd, the dashboard, chorus
+ppm install anfs/nats anfs/anfsd    # or the bus alone
 anfs bus status                     # nats, jetstream, anfsd, the shipper's lag, the recorder, dispatch, podman, notify, inbox
 anfs bus logs anfsd -f
 anfs bus restart anfsd
@@ -25,14 +25,14 @@ anfs bus reload                     # the dispatch rules again (SIGHUP)
 anfs bus notify-test                # a notification through the running anfsd: sent, or why not
 anfs agents rules                   # RULE STATUS SPACE ON AS HARNESS TOOLS (what a run may use: tools:, else read-only)
 anfs agents match --type report.filed --space anfs-dev --subject r-1 --data to=file \
-  --data package=core/pcm          # what the rules would do with that event; starts nothing
+  --data package=anfs/pcm          # what the rules would do with that event; starts nothing
 anfs agents ls                      # the runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE
 anfs agents show <run>; anfs agents logs <run> -f; anfs agents stop <run>
 anfs inbox                          # what waits on you: approvals (merge, install, push, policy), unhandled work
                                     # (a verify: that failed again, a needs-decision: redispatch --note or dismiss)
 anfs inbox show <id>                # the commits, the diffstat, verify:, the exact commands approve runs
 anfs inbox approve <id>             # anfsd performs it (a policy or a push: typed back at the terminal)
-                                    # then says what happened: merged core a..b, installed core/pcm,
+                                    # then says what happened: merged core a..b, installed anfs/pcm,
                                     # by hand: ..., next: install ... (anfs inbox approve <id>)
 anfs events ls --type 'container.*' -f   # containers as podman reports them
 anfs events validate                # the log against the event spec (anfsd validate)
@@ -52,7 +52,7 @@ anfs bus restart anfsd              # the unit now runs it; anfs bus status says
 ```
 
 Unset `ANFSD_BIN` (and `anfs bus restart anfsd`) to go back to the release. While no release is
-pinned (`sha256: {}`), `ppm install core/anfsd` needs `ANFSD_BIN`.
+pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
 
 ## What it puts where
 
@@ -68,7 +68,7 @@ pinned (`sha256: {}`), `ppm install core/anfsd` needs `ANFSD_BIN`.
   (the `approvals:` in force, as the person last accepted it), `podman.json` (podman's state for `anfs
   bus status`: connected, away with the error and the next try, or off), `notify.json` (the
   notifier's: ok with which and how many today, off, unavailable with why, failing; the notify
-  rules loaded; the last `anfs bus notify-test`'s result). Kept by `ppm remove core/anfsd`.
+  rules loaded; the last `anfs bus notify-test`'s result). Kept by `ppm remove anfs/anfsd`.
 - Settings: `~/.config/anfsd/anfsd.env` (linked; `anfsd.local.env` for this machine):
   `ANFSD_BIN`, the stream's `ANFSD_STREAM_MAX_AGE` (90d) and `ANFSD_STREAM_MAX_BYTES` (1GiB), the
   duplicate window `ANFSD_DUP_WINDOW` (24h), the shipper's `ANFSD_SHIP_RATE` (100/s per space)
@@ -109,7 +109,7 @@ rules:
 gathers a space's events for 10 s and tells you once (`anfs-dev: merge core +3 (r-20261024-2)`,
 `anfs-dev: 2 approvals waiting`; the message is what to run next, `anfs inbox` or `anfs events
 ls`), so an approval answered at once (`auto`) is not told; at most one a minute per space. It
-delivers through `anfs notify` (core/anfs: terminal-notifier when it is on PATH, else osascript, on
+delivers through `anfs notify` (anfs/anfs: terminal-notifier when it is on PATH, else osascript, on
 macOS; notify-send on Linux, which needs your session bus; or `ANFS_NOTIFY_CMD`), and
 `ANFS_NOTIFY=off` in `anfs.local.env` turns them off on a host. Each one sent, dropped or failed
 is a line of anfsd's log and of anfs's (`anfs log anfs`).

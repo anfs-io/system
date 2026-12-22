@@ -15,7 +15,7 @@ fi
 # Paths and sources come from anfs: one source list for every tool (`anfs src`), each source
 # cloned once under ~/.local/share/anfs/sources; pcm reads the containers/ directory of each
 if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
-  echo "pcm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f core/anfs" >&2
+  echo "pcm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f anfs/anfs" >&2
   exit 1
 fi
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2
@@ -75,10 +75,10 @@ cmd_cd() {
 
 # pcm's own libraries, plus any a package contributes: every *.sh in PCM_LIB_DIR. A function
 # named cmd_<name> there is the command `pcm <name>`. The installed lib/pcm (one link into
-# core/pcm), or the job's under ANFS_WORK (anfs_lib_dir); PCM_LIB_DIR set wins (tests).
+# anfs/pcm), or the job's under ANFS_WORK (anfs_lib_dir); PCM_LIB_DIR set wins (tests).
 PCM_LIB_DIR="${PCM_LIB_DIR:-$(anfs_lib_dir pcm)}"
 if [[ ! -f "$PCM_LIB_DIR/sources.sh" ]]; then
-  anfs_warn "libraries not found in $PCM_LIB_DIR; run: ppm install -f core/pcm"
+  anfs_warn "libraries not found in $PCM_LIB_DIR; run: ppm install -f anfs/pcm"
   exit 1
 fi
 for lib_file in "$PCM_LIB_DIR"/*.sh; do

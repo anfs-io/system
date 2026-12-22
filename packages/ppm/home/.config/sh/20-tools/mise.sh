@@ -1,4 +1,4 @@
-# mise's aliases, completion and mconf (core/ppm; ppm installs mise as a core component).
+# mise's aliases, completion and mconf (anfs/ppm; ppm installs mise as a core component).
 # Activation is 00-env/mise.sh.
 
 command -v mise >/dev/null 2>&1 || return 0

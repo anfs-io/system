@@ -12,10 +12,10 @@
 # you is every project's. A unit is its own top-level resource (/units/<unit>: its objective, its
 # items, its feature catalog in build order, its documents; anfs-n5llj), as the documents are
 # (/docs, /docs/decisions, /docs/<path>: dsm docs, decisions and show <path>, format 2.1;
-# anfs-v19zc): the plugin's branches (core/ui's
+# anfs-v19zc): the plugin's branches (anfs/ui's
 # Anfs::Plugin#branch). Ids, units and documents' paths are Roda's named matchers (:item_id, :unit,
 # :doc_path) and every URL is one of Roda's paths (item_path, unit_path, ...), both defined here
-# once (core/ui 0.16's matcher and path: the standard "Roda apps"). A write is the verb on the
+# once (anfs/ui 0.16's matcher and path: the standard "Roda apps"). A write is the verb on the
 # resource: PATCH /items/:id with state= or priority=, run as the ui's job (plugin_act: same
 # origin, the CSRF token, may act).
 #
@@ -32,7 +32,7 @@
 # groups need every item whole.
 require_relative "lib/dsm_ui"
 
-# Its entries in the ui's rail (core/ui 0.25, anfs-nqwgb): Items and Documents in Work, each with its
+# Its entries in the ui's rail (anfs/ui 0.25, anfs-nqwgb): Items and Documents in Work, each with its
 # pages as its tree; the count (what waits on you) is the ui's Work count and the phone's Work.
 Anfs::Plugin.define("items", label: "Items") do
   nav "Items", "/items", section: :work, icon: :work do
@@ -43,7 +43,7 @@ Anfs::Plugin.define("items", label: "Items") do
     # dsm search over the store and those above it (anfs-yntw1, anfs-hw0r8)
     nav "Search", "/items/search"
   end
-  # The top bar's search box (core/ui 0.31's search; an older ui has none): its words to the page
+  # The top bar's search box (anfs/ui 0.31's search; an older ui has none): its words to the page
   search "/items/search", label: "Search items and documents" if respond_to?(:search)
   nav "Documents", "/docs", section: :work, icon: :docs do
     nav "Decisions", "/docs/decisions"
@@ -53,7 +53,7 @@ Anfs::Plugin.define("items", label: "Items") do
   nav "Register", "/register", section: :work, icon: ["m3 11 18-5v12L3 14v-3z", "M11.6 16.8a3 3 0 1 1-5.8-1.6"],
                                count: -> { DsmUi::Notices.owed_everywhere(self).size }
 
-  # The docs store on a space's page (core/ui 0.33's space_section, anfs-qen3r; an older ui has none):
+  # The docs store on a space's page (anfs/ui 0.33's space_section, anfs-qen3r; an older ui has none):
   # the store the space reads (dsm store show --space), its register, its open items, the notices in
   # force, links to Items, Register and Search on it. The guard is the workflow's, not the store's.
   # None for a space with no docs store, here or above.

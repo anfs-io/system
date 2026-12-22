@@ -53,7 +53,7 @@ _podman_user_bus() {
       return 0
     fi
   fi
-  ppm_fail "rootless podman has no user D-Bus (dbus-user-session was installed under a running session): run systemctl --user start dbus.socket, or log out of every session (a reboot), then ppm install core/podman"
+  ppm_fail "rootless podman has no user D-Bus (dbus-user-session was installed under a running session): run systemctl --user start dbus.socket, or log out of every session (a reboot), then ppm install anfs/podman"
 }
 
 # Rootless podman maps container IDs onto a subordinate range from /etc/subuid and /etc/subgid.

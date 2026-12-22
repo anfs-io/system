@@ -1,4 +1,4 @@
-# core/dsm
+# anfs/dsm
 #
 # Installs dsm (~/.local/bin/dsm), the document store manager: the docs stores each space's
 # space.yml names in stores: (found through wsm), their items, units, documents, questions and the

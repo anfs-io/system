@@ -152,7 +152,7 @@ module Views
     end
 
     # The inbox (/items/questions): every open question of every project, the oldest asked first, a
-    # list page of core/ui's parts (DsmUi::QuestionFilters, a FilterSidebar, a ListTable in a
+    # list page of anfs/ui's parts (DsmUi::QuestionFilters, a FilterSidebar, a ListTable in a
     # ListPage). A row's question opens it on its item's page, at its form. Reads the files through
     # dsm questions now; the index once anfs-adru2 lands.
     module Questions

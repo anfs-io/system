@@ -18,7 +18,7 @@ an item can name an item of any store (`<store id>:<id>`, or by its prefix).
 ## Install
 
 ```bash
-ppm install core/dsm
+ppm install anfs/dsm
 ```
 
 sqlite3 (3.38 or later, with FTS5 and JSON) is required for the index; ppm installs it on Debian
@@ -161,7 +161,7 @@ the same way dsm keeps its own), the format's libraries (`_format_lib`, `_index_
 
 ## The records in the ui
 
-`ui/` is a core/ui plugin (core/ui 0.37 or later): the records pages, a Linear-like front end on a
+`ui/` is a anfs/ui plugin (anfs/ui 0.37 or later): the records pages, a Linear-like front end on a
 store's items for people who don't work in chat. package.yml declares it (`meta: {ui: {plugin:
 ui}}`), so installing dsm brings the pages (pcm mounts `ui/` into the ui at its next `pcm up ui`),
 and opens dsm to `anfs rpc` (`meta: {rpc: true}`): its reads (`list show search features units
@@ -179,17 +179,17 @@ declared once in `ui/plugin.rb` (`matcher`, `path`); a write is `PATCH /items/:i
 | List | `/items` | a table, one line per item: ID, Title, State, Kind, Priority, Unit, Waiting on (you, else the assignee), Updated (closed, else created), each header sorting the whole filtered list on the server (below); not grouped unless the sidebar's Group asks (state, unit, area); done and dropped left out unless a state filter asks (this week's folded at the bottom after the last page, all of them a link away); on a phone two lines a row and a Sort select; 50 a page (`?page=`, `?per=` 1-200: below); the store's items and those of the stores above it (`dsm list --up`, anfs-hw0r8), a Store facet when there are two, each item linked (and written) in its own store |
 | Board | `/items/board` | the filtered items: active (derived from git: read only), ready (what can start), blocked (ready, but an item of its `after` is open: dsm list's derived `blocked`, read only, each card saying what it waits on; the column only when one is), draft, done (the latest 30); on a phone one column at a time (`?column=`, Ready by default). A blocked draft is marked on its card |
 | Search | `/items/search?q=` | `dsm search` over the store and those above it: Ref, what was found (its title, the snippet under it, what matched marked), Type, Store; each linked to its page in its own store (a commit or an event has none); a sidebar of what it found (Type, Store when there are two, Kind, State, Unit), the words kept by Clear; the top bar's box sends its words here |
-| Item | `/items/<id>` | its breadcrumb (Work › Items › its id: Items goes back to the list, board, Waiting on you or unit it was opened from, as it was), its id, state and unit, the title, what it needs from you (the whole ask, once), then the body's sections as Markdown on the left and its properties on the right (folded under the title on a phone); its documents (its typed attachments, the documents naming it: type, title, what it concluded); its commits folded to a line ("11 commits, all merged"), then its Log. Its properties say After, Blocked by (the open ones), Blocks, Depth and Unblocks; its **Dependencies** (`dsm graph <id>`, anfs-rbv2c) are a Mermaid flowchart, both ways (core/ui's diagram), then the same as layers, each item linked (mermaid's strict security makes no node a link), none when it has no graph |
+| Item | `/items/<id>` | its breadcrumb (Work › Items › its id: Items goes back to the list, board, Waiting on you or unit it was opened from, as it was), its id, state and unit, the title, what it needs from you (the whole ask, once), then the body's sections as Markdown on the left and its properties on the right (folded under the title on a phone); its documents (its typed attachments, the documents naming it: type, title, what it concluded); its commits folded to a line ("11 commits, all merged"), then its Log. Its properties say After, Blocked by (the open ones), Blocks, Depth and Unblocks; its **Dependencies** (`dsm graph <id>`, anfs-rbv2c) are a Mermaid flowchart, both ways (anfs/ui's diagram), then the same as layers, each item linked (mermaid's strict security makes no node a link), none when it has no graph |
 | Unit | `/units/<unit>` | its objective and state, its items (the List's component over the items of the unit: open ones, sorted and paged in its own address; a link to `/items?unit=<unit>`), its feature catalog in build order (`dsm features <unit>`: #, P, feature and what, area, state, the item or the row's slug; what each priority means), its documents (its own, its items' attachments, those naming its items) and its file's text; the dependencies of its open items (`dsm graph --unit <unit>`, as on an item's page); `/items/units/<unit>` redirects here |
 | Documents | `/docs` | `dsm docs`: a row per document (logs left out), its title and under it its description, then type, date, status, unit; newest first, paged; a select per filter (type, status, unit, tag, month: the choices the documents have) and a search over the title, description and path, in the URL |
 | Decisions | `/docs/decisions` | `dsm decisions`: every ADR and every unit's decision, newest first: date, the decision (`<unit> D<n>`, ADR), status, unit, title (superseded by what); filtered by kind, status, unit, month; each opens where it is written (the ADR's page; the unit's page at `#d<n>`) |
 | Document | `/docs/<path>` | `dsm show <path>`: type, status, date, the title and its description, superseded by what, then its text on the left and its relations on the right, both ways (unit, attached to, items, decisions, justifies, supersedes, superseded by, linked from, links to: each a link to its page) |
 | Questions | `/items/questions` | every project's open questions (`dsm questions`, FORMAT.md 2.10), the oldest asked first, beside the shared filter sidebar (state: open by default, project, unit, item, type, asked by) and sortable by question, item, type, asker and age; each opens its item's page at its form (`#qa-Q1`). Its count is the rail's under Items, and the questions are a section of Home (the plugin's `attention`). It reads the files through dsm now; the index once anfs-adru2 lands |
 | Register | `/register` | the register of the store's space (`dsm notice list --repo`, FORMAT.md 2.12): a row per notice, newest first, its state, publisher, the space's role and status, beside the shared filter sidebar (state, published by, my role) and sortable by each column. A notice's page (`/register/<id>`) is what it says, each addressed space's role and status with its response and the items acting on it, what names it, and the answer panel (the responses, posted as `dsm notice respond`). Its count, what the stores' spaces owe a response or an action, is the rail's under Work, and the notices are a section of Home ("Notices for you") |
-| On a space's page | `/spaces/<space>` | core/ui 0.33's `space_section`, Records (anfs-qen3r): the docs store the space reads (`dsm store show --space`: this space's, or inherited from the space above that has it), its prefix and id, its register, its open items and how many wait on you, the notices in force for the space (`dsm notice list --space <space> --in-force`), and links to Items, Register and Search on that store. None for a space with no docs store, here or above. A workflow above dsm adds its own section beside it |
+| On a space's page | `/spaces/<space>` | anfs/ui 0.33's `space_section`, Records (anfs-qen3r): the docs store the space reads (`dsm store show --space`: this space's, or inherited from the space above that has it), its prefix and id, its register, its open items and how many wait on you, the notices in force for the space (`dsm notice list --space <space> --in-force`), and links to Items, Register and Search on that store. None for a space with no docs store, here or above. A workflow above dsm adds its own section beside it |
 | Waiting on you | `/items/waiting` | every project's `needs: person` items not done or dropped, the longest waiting first, each with its whole ask; on a phone one at a time (`?at=`, Previous, Next); then `anfs inbox ls`. Its count is on the ui's Work place, and the items are the first section of Home (the plugin's `attention`) |
 
-**The filter sidebar** (List and Board, the same filters; anfs-oyg9s): beside the list, core/ui's
+**The filter sidebar** (List and Board, the same filters; anfs-oyg9s): beside the list, anfs/ui's
 `Views::FilterSidebar` (the one Activity has, used through the plugin interface: `Views::Items::Sidebar`
 subclasses it, and its script is the ui's, `facets` and `filter-sidebar`, not a copy). A search over
 id and title (`/`); every filter's choices as checkboxes, each with how many items it would show given
@@ -198,7 +198,7 @@ out or shown only by the link beside its title (`not=<key>`); on the List **Grou
 default, state, unit, area when an item has an `area/` tag: Linear's). The count and Clear are in the
 page's header with the tabs, fixed above the sidebar and the list on a desktop. On a desktop the sidebar's « or the arrow at the table's top-left corner folds it away (the
 arrow then brings it back), kept per browser for every page that has one; on a phone it is a sheet
-the Filters button opens. Filtered here, over the one `dsm list` read (`ui/lib/filters.rb`, core/ui's `Anfs::Facets`: the parse, match, counts and links Events' filters share), not by passing dsm
+the Filters button opens. Filtered here, over the one `dsm list` read (`ui/lib/filters.rb`, anfs/ui's `Anfs::Facets`: the parse, match, counts and links Events' filters share), not by passing dsm
 its flags: the choices and counts need every item anyway, and one cached read serves every change.
 The filters are declared once (state, kind, unit, priority, needs, blocked: yes or no for an open item, dsm's derived `blocked`; assignee, tags), only declared
 params are read and a value must be one of its filter's choices (from the items; `none`: no value),
@@ -250,7 +250,7 @@ documents; a page that named none links without it, the next page choosing the s
 (Minitest: `items_test.rb`, `docs_test.rb`, `questions_test.rb`, ...), with the ui's bundle and recorded
 `dsm`/`wsm` JSON (`ui/test/fixtures`), each keyed by the read's method and params
 (`["dsm.list", { "repo" => repo }]`): `core/containers/ui/bin/plugin-test packages/dsm/ui` (the sidebar's JS is
-core/ui's, tested there).
+anfs/ui's, tested there).
 
 ## Changes
 

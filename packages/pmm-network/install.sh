@@ -25,9 +25,9 @@ _pmm_net_helper() {
 install_linux() {
   local user helper added="" g
   user=$(id -un)
-  helper=$(_pmm_net_helper) || { ppm_fail "qemu's bridge helper was not found (ppm install core/qemu)"; return 0; }
+  helper=$(_pmm_net_helper) || { ppm_fail "qemu's bridge helper was not found (ppm install anfs/qemu)"; return 0; }
   _system_sudo "host setup for pmm networks" \
-    "pmm's networks need root once (groups, the bridge helper, /etc/qemu); ask an admin to run: ppm install core/pmm-network" ||
+    "pmm's networks need root once (groups, the bridge helper, /etc/qemu); ask an admin to run: ppm install anfs/pmm-network" ||
     return 0
 
   for g in libvirt kvm; do

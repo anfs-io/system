@@ -2,7 +2,7 @@
 
 module Anfs
   # The bus's state for the pages: connecting, connected, unreachable (the bus is down: why, and
-  # when the next try is), or broken (the reader's credentials are missing: core/nats is broken or
+  # when the next try is), or broken (the reader's credentials are missing: anfs/nats is broken or
   # half-installed). It logs one line per change of state and tells the hub ("bus").
   class BusStatus
     State = Data.define(:state, :since, :detail, :retry_at) do

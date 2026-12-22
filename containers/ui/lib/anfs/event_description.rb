@@ -2,7 +2,7 @@
 
 module Anfs
   # An event in words (anfs-wcnh2): its type ("Container died") and a one-line summary from its type
-  # and data ("container ui_ui_1 died (exit 1)", "ppm installed core/anfs 0.44.0"). One line per type
+  # and data ("container ui_ui_1 died (exit 1)", "ppm installed anfs/anfs 0.44.0"). One line per type
   # anfs emits; any other type gets the generic line: the domain's noun, the subject, the verb, and
   # the first of the data's telling fields (reason, error, detail, exit, status, summary, title).
   module EventDescription

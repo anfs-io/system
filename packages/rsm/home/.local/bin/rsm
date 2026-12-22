@@ -15,7 +15,7 @@
 #              on stdout; none: rsm writes the counted sections), checked, then the document in
 #              the store's reports/, its front matter the counts, for agents and the next report
 #
-# The stores, their spaces' repos and the spaces below are dsm's (core/dsm: its library, read in
+# The stores, their spaces' repos and the spaces below are dsm's (anfs/dsm: its library, read in
 # process); rsm never reads wsm's layout. The libraries: ~/.local/lib/rsm (facts.sh, report.sh,
 # prompt.md).
 #
@@ -57,7 +57,7 @@ anfs_tool_paths rsm
 # The library: beside this script (installed or in the package), else the installed one
 RSM_LIB="${BASH_SOURCE[0]%/bin/rsm}/lib/rsm"
 [[ "$RSM_LIB" != "${BASH_SOURCE[0]}/lib/rsm" && -f "$RSM_LIB/report.sh" ]] || RSM_LIB="$(anfs_lib_dir rsm)"
-[[ -f "$RSM_LIB/report.sh" ]] || { echo "rsm: $RSM_LIB is missing; install core/rsm again" >&2; exit 69; }
+[[ -f "$RSM_LIB/report.sh" ]] || { echo "rsm: $RSM_LIB is missing; install anfs/rsm again" >&2; exit 69; }
 
 EX_NOTFOUND=1
 
@@ -193,8 +193,8 @@ TOPIC
 # rsm's library, once (the resources need nothing more)
 _rs_lib() {
   [[ -z "${_RS_LOADED:-}" ]] || return 0
-  anfs_require jq "ppm install core/anfs"
-  anfs_require yq "ppm install core/anfs"
+  anfs_require jq "ppm install anfs/anfs"
+  anfs_require yq "ppm install anfs/anfs"
   # shellcheck source=/dev/null
   source "$RSM_LIB/facts.sh"
   # shellcheck source=/dev/null
@@ -209,7 +209,7 @@ _rs_store_lib() {
   anfs_require git
   local d
   d=$(anfs_lib_dir dsm)
-  [[ -f "$d/dsm.sh" ]] || anfs_fail_next 69 "ppm install core/dsm" "~/.local/lib/dsm is missing: rsm reads the stores through dsm"
+  [[ -f "$d/dsm.sh" ]] || anfs_fail_next 69 "ppm install anfs/dsm" "~/.local/lib/dsm is missing: rsm reads the stores through dsm"
   # shellcheck source=/dev/null
   source "$d/dsm.sh"
   # dsm's clock is rsm's in tests (RSM_NOW)

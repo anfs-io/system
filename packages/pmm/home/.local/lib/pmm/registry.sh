@@ -10,7 +10,7 @@
 #
 # A name is one image, and one meta.yml. A resource a higher-priority source shadows can still
 # be built: it is what an image whose from: is its own name is built on (user/debian-13 on
-# core/debian-13). Its record is meta@<source>.yml in the same directory, its disk beside the
+# anfs/debian-13). Its record is meta@<source>.yml in the same directory, its disk beside the
 # other's, so the two builds do not replace each other. img_bname is the name such a record is
 # asked for by, and what meta_dir, meta_file and everything over them take. It is a record's name
 # only: the image is still <name>, in a machine's state.yml and to holders_of.
@@ -224,7 +224,7 @@ build_imported_current() {
 # higher-priority source defines the name). An unbuilt or shadowed image is one row with no arch.
 # A build whose resource is gone is listed by its plain name, as stale. The columns are the
 # command's declaration (cli_cmd --table), and so are the patterns and filters (a pattern with no
-# / matches the name: debian-13 is core/debian-13). Read with --json (lib/anfs/table.sh); the keys
+# / matches the name: debian-13 is anfs/debian-13). Read with --json (lib/anfs/table.sh); the keys
 # are the interface.
 cmd_image_list() {
   local id name arch f n

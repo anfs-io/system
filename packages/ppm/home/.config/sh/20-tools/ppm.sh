@@ -1,10 +1,10 @@
-# ppm.sh — ppm's shell integration (core/ppm), in either shell.
+# ppm.sh — ppm's shell integration (anfs/ppm), in either shell.
 
 command -v ppm >/dev/null 2>&1 || return 0
 
 anfs_complete ppm
 
-# Wrapper to handle `ppm cd` through _anfs_cd (core/anfs's sh/10-lib/anfs.sh); no package: the sources directory.
+# Wrapper to handle `ppm cd` through _anfs_cd (anfs/anfs's sh/10-lib/anfs.sh); no package: the sources directory.
 # After a successful install/remove the shell's own config is reloaded through _ppm_shell_reload.
 ppm() {
   if [ "${1:-}" = "cd" ]; then
@@ -21,7 +21,7 @@ ppm() {
 }
 
 # The shell's reload, called by the ppm() and anfs() wrappers after a successful install, remove
-# or src update. zsh: stack/zsh's zsrc, which sources every snippet again and runs compinit. bash:
+# or src update. zsh: anfs/zsh's zsrc, which sources every snippet again and runs compinit. bash:
 # ~/.bashrc again (only function definitions, aliases and `complete`s; anfs_complete does not
 # source a completion twice).
 _ppm_shell_reload() {
