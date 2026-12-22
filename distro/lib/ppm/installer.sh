@@ -212,7 +212,7 @@ cmd_install() {
 
   ! declare -F _ppm_by_apply_kept >/dev/null || _ppm_by_apply_kept
   ${config:-false} || _mise_install_declared
-  _ppm_callback_emit package.installed ${RESOLVE_ORDER[@]+"${RESOLVE_ORDER[@]}"}
+  _ppm_callback_invoke package.installed ${RESOLVE_ORDER[@]+"${RESOLVE_ORDER[@]}"}
   local n=${#RESOLVE_ORDER[@]} word=packages
   (( n != 1 )) || word=package
   if [[ ${#PPM_FAILED[@]} -gt 0 ]]; then
@@ -344,7 +344,7 @@ cmd_remove() {
   fi
   anfs_confirm "remove takes away ${EXPANDED_PACKAGES[*]} and the software ppm installed for them" "Remove?"
   remover "${EXPANDED_PACKAGES[@]}" ${also[@]+"${also[@]}"}
-  _ppm_callback_emit package.removed ${PPM_REMOVED[@]+"${PPM_REMOVED[@]}"}
+  _ppm_callback_invoke package.removed ${PPM_REMOVED[@]+"${PPM_REMOVED[@]}"}
   flush_user_messages
   return "${PPM_REMOVE_RC:-0}"
 }
@@ -364,11 +364,11 @@ install_single_package() {
   debug "Install $repo_name/$pkg_name from $pkg_dir"
   local was hook_rc=0 why=""
   was=$(meta_installed_version "$repo_name" "$pkg_name" 2>/dev/null) || was=""
-  # The version installed before, for package.installed's from (read only when it is emitted)
+  # The version installed before, for package.installed's from (read only when it is logged)
   local ppm_ev_from=""
-  ! _ppm_events_on || ppm_ev_from=$(meta_installed_version "$repo_name" "$pkg_name")
+  ! _ppm_event_on || ppm_ev_from=$(meta_installed_version "$repo_name" "$pkg_name")
   if ! _pkg_manifest "$pkg_dir"; then
-    _ppm_publish failed "$repo_name" "$pkg_name" step=manifest "error=invalid package.yml"
+    _ppm_event_log failed "$repo_name" "$pkg_name" step=manifest "error=invalid package.yml"
     ppm_fail "invalid package.yml, not installed:$(_pkg_manifest_errors)" 2>/dev/null || true
     anfs_item "$repo_name/$pkg_name" failed "invalid package.yml"
     PPM_FAILED+=("$repo_name/$pkg_name")
@@ -382,7 +382,7 @@ install_single_package() {
 
   # something in the way stops the run (stow_package said what): no hook, no tracker
   if ! stow_package "$pkg_dir" read; then
-    _ppm_publish failed "$repo_name" "$pkg_name" step=link "error=something is in the way"
+    _ppm_event_log failed "$repo_name" "$pkg_name" step=link "error=something is in the way"
     exit 1
   fi
   meta_cleanup_stale "$repo_name" "$pkg_name" "$pkg_dir" "$STOWED_FILES" "$STOWED_SRCS"
@@ -425,7 +425,7 @@ install_single_package() {
   done
   meta_mark_installed "$repo_name" "$pkg_name" "$pkg_dir" "$STOWED_FILES" "$new_brew" "$new_cask" "$STOWED_SRCS" "$new_system" "$new_brought"
   (( hook_rc == 0 )) || meta_mark_failed "$repo_name" "$pkg_name" "$why"
-  _ppm_emit_installed "$repo_name" "$pkg_name" "$ppm_ev_from"
+  _ppm_event_log_installed "$repo_name" "$pkg_name" "$ppm_ev_from"
   # its line: what happened, the version (a hook that failed: the tracker is written as before,
   # and the line says so, with the hook's last lines and the log)
   local now
@@ -548,7 +548,7 @@ _remove_layer() {
           echo "Warning: pre_remove failed for $repo_name/$pkg_name; continuing (-f)"
         else
           echo "Aborted: $repo_name/$pkg_name not removed (use -f to force)"
-          _ppm_publish failed "$repo_name" "$pkg_name" step=pre_remove "error=pre_remove refused"
+          _ppm_event_log failed "$repo_name" "$pkg_name" step=pre_remove "error=pre_remove refused"
           exit 1
         fi
       fi
@@ -574,7 +574,7 @@ _remove_layer() {
     _remove_installed_deps "$repo_name" "$pkg_name" "$pkg_dir"
     _backup_restore "$repo_name/$pkg_name"
     _ppm_prune_layer_dirs "$repo_name" "$pkg_name"
-    _ppm_emit_removed "$repo_name" "$pkg_name" meta_mark_removed "$repo_name" "$pkg_name"
+    _ppm_event_log_removed "$repo_name" "$pkg_name" meta_mark_removed "$repo_name" "$pkg_name"
     ! declare -F anfs_callback_unregister >/dev/null || anfs_callback_unregister ppm "$repo_name/$pkg_name"
     ! declare -F _ppm_by_drop_dep >/dev/null || _ppm_by_drop_dep "$repo_name/$pkg_name"
     PPM_REMOVED+=("$repo_name/$pkg_name")
@@ -637,69 +637,69 @@ _ppm_prune_layer_dirs() {
   [[ ${#dirs[@]} -eq 0 ]] || ppm_prune_dirs "${dirs[@]}"
 }
 
-# --- Events (lib/anfs/events.sh's anfs_publish, when ppm sourced it; install.sh does not) ---
+# --- Events (lib/anfs/events.sh's anfs_event_log, when ppm sourced it; install.sh does not) ---
 #
-# Into the host scope, one per package layer (a tracker), subject <source>/<package>, data
+# Into the machine scope, one per package layer (a tracker), subject <source>/<package>, data
 # package and source and:
 #   package.installed  version (as the tracker records it), from (the version before; "" when new).
 #                      A reinstall (-r) is one, from its own version
 #   package.removed    version (the one removed). Only a layer that was installed
 #   package.failed     step (manifest, link, pre_remove), error. The run stops after link and
 #                      pre_remove; a failing hook stops it with no event
-# Nothing for -n. Emitting never fails ppm: anfs_publish only warns.
+# Nothing for -n. Logging an event never fails ppm: anfs_event_log only warns.
 
 # True when an event would be recorded: events.sh is loaded and ANFS_EVENTS is not off
-_ppm_events_on() {
-  declare -F anfs_publish >/dev/null && [[ "${ANFS_EVENTS:-on}" != off ]]
+_ppm_event_on() {
+  declare -F anfs_event_log >/dev/null && [[ "${ANFS_EVENTS:-on}" != off ]]
 }
 
-# Usage: _ppm_publish <verb> <repo> <pkg> [key=value...]
-_ppm_publish() {
-  _ppm_events_on || return 0
+# Usage: _ppm_event_log <verb> <repo> <pkg> [key=value...]
+_ppm_event_log() {
+  _ppm_event_on || return 0
   local verb="$1" repo="$2" pkg="$3"
   shift 3
-  anfs_publish --host "package.$verb" "$repo/$pkg" "package=$pkg" "source=$repo" "$@"
+  anfs_event_log --machine "package.$verb" "$repo/$pkg" "package=$pkg" "source=$repo" "$@"
 }
 
 # package.installed, once the tracker is written
-# Usage: _ppm_emit_installed <repo> <pkg> <from>
-_ppm_emit_installed() {
-  _ppm_events_on || return 0
-  _ppm_publish installed "$1" "$2" "version=$(meta_installed_version "$1" "$2")" "from=$3"
+# Usage: _ppm_event_log_installed <repo> <pkg> <from>
+_ppm_event_log_installed() {
+  _ppm_event_on || return 0
+  _ppm_event_log installed "$1" "$2" "version=$(meta_installed_version "$1" "$2")" "from=$3"
 }
 
 # Run <cmd...> (what drops the tracker), then package.removed when the layer was installed
-# Usage: _ppm_emit_removed <repo> <pkg> <cmd...>
-_ppm_emit_removed() {
+# Usage: _ppm_event_log_removed <repo> <pkg> <cmd...>
+_ppm_event_log_removed() {
   local repo="$1" pkg="$2" was=false version=""
   shift 2
-  if _ppm_events_on && meta_is_installed "$repo" "$pkg"; then
+  if _ppm_event_on && meta_is_installed "$repo" "$pkg"; then
     was=true version=$(meta_installed_version "$repo" "$pkg")
   fi
   "$@"
-  ! $was || _ppm_publish removed "$repo" "$pkg" "version=$version"
+  ! $was || _ppm_event_log removed "$repo" "$pkg" "version=$version"
 }
 
 # --- Post-run callbacks (lib/anfs/callbacks.sh; see core.sh) ---
 
 # Call every registered callback once with the packages this run installed or removed. The loop is
-# anfs's (anfs_callback_emit): one that fails is reported and the rest still run. Skipped with -c,
+# anfs's (anfs_callback_invoke): one that fails is reported and the rest still run. Skipped with -c,
 # like hooks.
-# Usage: _ppm_callback_emit <package.installed|package.removed> <repo/pkg>...
-_ppm_callback_emit() {
+# Usage: _ppm_callback_invoke <package.installed|package.removed> <repo/pkg>...
+_ppm_callback_invoke() {
   local event="$1"
   shift
   ${config:-false} && return 0
   [[ $# -gt 0 ]] || return 0
-  declare -F anfs_callback_emit >/dev/null || return 0
-  anfs_callback_emit ppm "$event" "$@"
+  declare -F anfs_callback_invoke >/dev/null || return 0
+  anfs_callback_invoke ppm "$event" "$@"
 }
 
-# How ppm runs a handler (anfs_callback_emit calls this in a subshell): the handler is a function
+# How ppm runs a handler (anfs_callback_invoke calls this in a subshell): the handler is a function
 # of the registering package's install.sh, sourced like a hook with PPM_CURRENT_PACKAGE set to
 # that package. A package that is not installed any more is skipped.
-# Usage: ppm_callback_invoke <repo/pkg> <function> <event> <repo/pkg>...
-ppm_callback_invoke() {
+# Usage: ppm_callback_run <repo/pkg> <function> <event> <repo/pkg>...
+ppm_callback_run() {
   local qualified="$1" fn="$2" dir
   shift 2
   dir=""

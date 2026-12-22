@@ -9,7 +9,7 @@
 # It is configured with variables:
 #
 #   GITSRC_TOOL           name used in messages and usage (anfs)
-#   GITSRC_LIST           the machine's list (~/.config/anfs/organizations.yml): the highest layer,
+#   GITSRC_LIST           the machine's list (~/.config/anfs/machine.yml): the highest layer,
 #                         and the only file the commands write
 #   GITSRC_ORGS_DIR       the organisations' declarations (~/.config/anfs/organizations/<org>.yml),
 #                         each a link to the $GITSRC_DECL at the top of that organisation's default
@@ -29,7 +29,7 @@
 #   GITSRC_SSH            true: a URL made from an origin on github.com is the ssh one, else https
 #                         (anfs: ANFS_GITHUB_SSH)
 #   GITSRC_DIRS           top-level directories `source list` reports a source as providing
-#   GITSRC_STATE_DIR      where the last merged view is recorded (sources.view): with anfs_publish
+#   GITSRC_STATE_DIR      where the last merged view is recorded (sources.view): with anfs_event_log
 #                         loaded, every difference since is an event (gitsrc_view_sync)
 #
 # The machine's list and the tool's own are organisations, keyed by label:
@@ -1280,10 +1280,10 @@ gitsrc_src_set() {
   fi
 }
 
-# --- migrate: user.yml and system.yml to organizations.yml (anfs-25m4x) -------------------------
+# --- migrate: user.yml and system.yml to machine.yml (anfs-25m4x) -------------------------
 
 # `organization migrate`: a machine from before the organisations onto them. user.yml's entries
-# become organisations of the machine's list (organizations.yml), in their order as priorities
+# become organisations of the machine's list (machine.yml), in their order as priorities
 # 1..n: an entry for the tool's own organisation's .anfs is that organisation (anfs), one for
 # one of its sources (core: kernel, stack: extensions, by URL or by name) an override of that
 # source (its ref), any other an organisation of the entry's name, its origin the GitHub owner of
@@ -1656,7 +1656,7 @@ gitsrc_stale() {
 # is a link, whatever its line says (`anfs setup --sources`, or a local --repo whose own organization.yml
 # names it by URL): it is a checkout elsewhere, someone's working copy (gitsrc_linked). Sources with uncommitted changes are
 # skipped and stay stale. False if any was skipped or failed. Each source whose HEAD moved (a
-# clone, a pull that brought commits) is a source.updated event in the host scope (subject the
+# clone, a pull that brought commits) is a source.updated event in the machine scope (subject the
 # id; from, to: the commits), when the tool has events.sh (anfs does): anfs report wait reads a
 # fix's state again on it.
 # --auto: skipped sources are reported in one line (via debug with GITSRC_QUIET_SKIPPED=true).
@@ -1965,7 +1965,7 @@ _gitsrc_unpushed() {
 # The merged view (what gitsrc_collect read) is recorded in $GITSRC_STATE_DIR/sources.view, one
 # tab-separated row an organisation (O) and a source (S), in priority order, each field behind a
 # mark so an empty one is not lost, its rank (its place in the order) last. gitsrc_view_sync
-# compares the current view with it and publishes, in the host scope, one event for each
+# compares the current view with it and logs, in the machine scope, one event for each
 # difference, then records the current view: so an edit made by hand or by any tool, or a layer's
 # file changing (an organization.yml pulled, the tool's own list in a new release), is told at the
 # next `source list`, `organization list` or `source update` (and at a command that edits).
@@ -1977,10 +1977,10 @@ _gitsrc_unpushed() {
 #   source.removed        subject <org>/<label>; what it had (no rank)
 #   source.changed        as organization.changed
 # priority is the organisation's number (empty: none); rank the place among those both views
-# have. No record yet (or one in an older shape): it is made, and nothing is published. Never
+# have. No record yet (or one in an older shape): it is made, and nothing is logged. Never
 # fails the caller. Call gitsrc_collect first.
 gitsrc_view_sync() {
-  [[ -n "${GITSRC_STATE_DIR:-}" ]] && declare -F anfs_publish >/dev/null || return 0
+  [[ -n "${GITSRC_STATE_DIR:-}" ]] && declare -F anfs_event_log >/dev/null || return 0
   local file="$GITSRC_STATE_DIR/sources.view" cur="" old="" i
   for i in "${!GITSRC_O_NAMES[@]}"; do
     cur+="O"$'\t'"${GITSRC_O_NAMES[$i]}"$'\t'"=${GITSRC_O_ORIGINS[$i]}"$'\t'"=${GITSRC_O_RESOLVE[$i]}"$'\t'"=${GITSRC_O_PRIOS[$i]}"
@@ -2033,7 +2033,7 @@ _gitsrc_view_events() {
     [[ -z "${n[$a]:-}" ]] || continue
     kv=()
     for k in "${kl[@]}"; do kv+=("$k=${o[$a.$k]}"); done
-    anfs_publish --host "$noun.removed" "$a" "${kv[@]}"
+    anfs_event_log --machine "$noun.removed" "$a" "${kv[@]}"
   done
   p=0
   for a in ${no[@]+"${no[@]}"}; do
@@ -2041,7 +2041,7 @@ _gitsrc_view_events() {
     if [[ -z "${o[$a]:-}" ]]; then
       kv=()
       for k in "${kl[@]}"; do kv+=("$k=${n[$a.$k]}"); done
-      anfs_publish --host "$noun.added" "$a" "${kv[@]}" "rank=$p"
+      anfs_event_log --machine "$noun.added" "$a" "${kv[@]}" "rank=$p"
       continue
     fi
     changed="" kv=()
@@ -2050,18 +2050,18 @@ _gitsrc_view_events() {
       changed+=",$k"; kv+=("$k=${n[$a.$k]}" "${k}_was=${o[$a.$k]}")
     done
     if [[ "${orank[$a]}" != "${nrank[$a]}" ]]; then changed+=,rank; kv+=("rank=$p" "rank_was=${orank[$a]}"); fi
-    [[ -z "$changed" ]] || anfs_publish --host "$noun.changed" "$a" "changed=${changed#,}" "${kv[@]}"
+    [[ -z "$changed" ]] || anfs_event_log --machine "$noun.changed" "$a" "changed=${changed#,}" "${kv[@]}"
   done
 }
 
-# source.updated for <id> when its HEAD is not <before> any more (events.sh's anfs_publish, when
+# source.updated for <id> when its HEAD is not <before> any more (events.sh's anfs_event_log, when
 # the tool sourced it; never fails the update)
 _gitsrc_moved() {
-  declare -F anfs_publish >/dev/null || return 0
+  declare -F anfs_event_log >/dev/null || return 0
   local after
   after=$(git -C "$3" rev-parse -q --verify HEAD 2>/dev/null) || return 0
   [[ "$after" != "$2" ]] || return 0
-  anfs_publish --host source.updated "$1" "from=$2" "to=$after"
+  anfs_event_log --machine source.updated "$1" "from=$2" "to=$after"
 }
 
 # A local-path source lives where it is; without GITSRC_LINK_LOCAL it is linked into the repos

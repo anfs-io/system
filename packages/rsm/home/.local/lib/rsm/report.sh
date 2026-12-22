@@ -281,11 +281,11 @@ def f($check; $subject; $detail; $fix): {key:"\($check):\($subject)", check:$che
   ($claimed[] | select((.commits | length) == 0) |
     f("claim"; .id; "done in the window, and no commit names it (Dsm-Item: \(.id)) beyond its own record"; "reopen it, or attach its commits (the trailer)")),
   ($C | map(select(.trailer == null)) | group_by(.repo)[] |
-    f("untrailered"; .[0].repo; "\(length) commit\(if length > 1 then "s" else "" end) with no Dsm-Item: trailer: \(map(.short) | join(" "))"; "attach each to its item, or file the item it was for")),
+    f("untrailered"; .[0].repo; "\(length) commit\(if length > 1 then "s" else "" end) with no Dsm-Item: trailer: \(map(.short) | join(" "))"; "attach each to its item, or create the item it was for")),
   (($F.items | to_entries | map(.value.aka // []) | add // []) as $akas |
    $C | map(select(.trailer != null) | select(.trailer as $t | ($t | split("-")[0]) == ($F.prefix // "") and $F.items[$t] == null and ($akas | index([$t]) | not))) |
     group_by(.trailer)[] |
-    f("unknown-item"; .[0].trailer; "named by \(map("\(.repo) \(.short)") | join(", ")), and no item of the store has that id"; "correct the trailer, or file the item")),
+    f("unknown-item"; .[0].trailer; "named by \(map("\(.repo) \(.short)") | join(", ")), and no item of the store has that id"; "correct the trailer, or create the item")),
   ($claimed[] | .id as $id | (ev($id) | map(select(.repo != $F.docs_repo))) as $code |
     select(($code | length) > 0 and ($code | map(.files[]) | any(docfile) | not)) |
     f("undocumented"; $id; "shipped (\($code | map("\(.repo) \(.sha)") | join(", "))) with no change to any document"; "check the docs that describe it, and update them or say why not")),

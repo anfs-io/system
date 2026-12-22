@@ -30,7 +30,7 @@ setup() {
   ln -s "$REPO" "$DIR/anfs/kernel"
   # the tool's own list's shape (the organisation anfs, kernel and extensions), at URLs nothing
   # can clone (ANFS_GITHUB): a source DIR lacks fails here, never reaches the network
-  export ANFS_ORGS_DEFAULT="$T/organizations.yml" ANFS_SETUP_CORE_URL="file://$T/nowhere/system.git"
+  export ANFS_ORGS_DEFAULT="$T/machine.yml" ANFS_SETUP_CORE_URL="file://$T/nowhere/system.git"
   export ANFS_GITHUB="file://$T/nowhere"
   printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: stack}\n' > "$ANFS_ORGS_DEFAULT"
   local t

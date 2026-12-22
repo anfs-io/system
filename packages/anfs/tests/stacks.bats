@@ -31,7 +31,7 @@ setup() {
 
   # the organisations lgat and acme, their default sources checked out at sources/<org>/anfs; lgat
   # before acme: lgat is the higher priority, so it may depend on acme and not the reverse
-  printf 'organizations:\n  lgat: {resolve: auto}\n  acme: {resolve: auto}\n' > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations:\n  lgat: {resolve: auto}\n  acme: {resolve: auto}\n' > "$HOME/.config/anfs/machine.yml"
   mkdir -p "$SOURCES/lgat/anfs/packages" "$SOURCES/acme/anfs/packages"
 
   for t in ppm psm wsm pcm pmm; do stub "$t"; done
@@ -786,19 +786,19 @@ resources:
 }
 
 @test "source remove and organization remove ask before taking anything off the list" {
-  printf 'organizations:\n  mine:\n    sources:\n      tools: {}\n' > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations:\n  mine:\n    sources:\n      tools: {}\n' > "$HOME/.config/anfs/machine.yml"
   run "$ANFS" source remove mine/tools </dev/null
   [ "$status" -eq 77 ]
-  grep -q '^      tools:' "$HOME/.config/anfs/organizations.yml"
+  grep -q '^      tools:' "$HOME/.config/anfs/machine.yml"
   run "$ANFS" source rm -y mine/tools </dev/null
   [ "$status" -eq 0 ]
-  not grep -q 'tools' "$HOME/.config/anfs/organizations.yml"
+  not grep -q 'tools' "$HOME/.config/anfs/machine.yml"
   run "$ANFS" organization remove mine </dev/null
   [ "$status" -eq 77 ]
-  grep -q '^  mine' "$HOME/.config/anfs/organizations.yml"
+  grep -q '^  mine' "$HOME/.config/anfs/machine.yml"
   run "$ANFS" organization remove -y mine </dev/null
   [ "$status" -eq 0 ]
-  not grep -q 'mine' "$HOME/.config/anfs/organizations.yml"
+  not grep -q 'mine' "$HOME/.config/anfs/machine.yml"
 }
 
 # --- anfs source install ----------------------------------------------------------------------------

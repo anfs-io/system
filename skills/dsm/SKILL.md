@@ -1,6 +1,6 @@
 ---
 name: dsm
-description: How to read and write a docs store with dsm - its items (kinds, states, after, needs person), units, documents, the questions asked of the person, the register's notices, the `Dsm-Item:` trailer that gives an item its progress, and `dsm lint`. Use whenever you read or write a space's plans, backlog, findings, decisions or documents, file a new item, ask the person a question, answer or publish a notice, or put an item on a commit; also when asked where a space's work is written down.
+description: How to read and write a docs store with dsm - its items (kinds, states, after, needs person), units, documents, the questions asked of the person, the register's notices, the `Dsm-Item:` trailer that gives an item its progress, and `dsm lint`. Use whenever you read or write a space's plans, backlog, findings, decisions or documents, create an item, ask the person a question, answer or post a notice, or put an item on a commit; also when asked where a space's work is written down.
 ---
 
 # dsm: the records of a docs store
@@ -77,7 +77,7 @@ to know.
 - A notice naming your space **Consulted** is answered: `dsm notice respond <id>` (or its page in
   the ui). One naming it **Responsible** is acted on through an item whose `refs:` names the
   notice (`{store: <register id>, id: <notice id>}`).
-- What applies to everyone is published as a notice (`dsm notice publish`), never copied into
+- What applies to everyone is posted as a notice (`dsm notice post`), never copied into
   other stores.
 
 ## Commits carry the item

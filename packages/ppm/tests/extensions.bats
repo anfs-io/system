@@ -28,7 +28,7 @@ setup() {
   SRC="$T/srcs/t"
   mkdir -p "$SRC/packages"
   mkdir -p "$HOME/.local/share/anfs/sources/t" && ln -s "$SRC" "$HOME/.local/share/anfs/sources/t/anfs"
-  printf 'organizations:\n  t: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$SRC" > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations:\n  t: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$SRC" > "$HOME/.config/anfs/machine.yml"
 }
 
 # ext: a package extending ppm with a command (ppm hello) and a function another package's hook calls

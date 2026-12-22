@@ -56,7 +56,7 @@ source that has it, and `<org>/<name>` picks one explicitly (`pcm list` shows sh
 1. `local` — `$PCM_CONTAINERS_HOME/<name>/` = `~/.config/pcm/containers/<name>/` with a
    `compose.yml`, not in git
 2. every anfs source holding a `containers/` directory, in anfs's priority order: the merged
-   layers of `~/.config/anfs/organizations.yml` (this machine's: `anfs organization add <name> [<origin>]`,
+   layers of `~/.config/anfs/machine.yml` (this machine's: `anfs organization add <name> [<origin>]`,
    `anfs source add <org>/<label> [<origin>]`, priorities), the organisations' `organization.yml`
    and the tool's own list (`anfs/kernel`, `anfs/extensions`).
    `anfs source list` shows the order and what each source provides. A source with

@@ -210,7 +210,7 @@ Anfs::Plugin.define("items", label: "Items") do
     end
   end
 
-  # The register: its notices as published (dsm notice list, read for the store's space), one
+  # The register: its notices as posted (dsm notice list, read for the store's space), one
   # notice (dsm notice show) with its RACI statuses and the answer panel, whose form posts a
   # response (dsm notice respond, as a job)
   branch "register" do |r|

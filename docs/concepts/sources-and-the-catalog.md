@@ -11,7 +11,7 @@ are listed, how a name is found among them, and how your repo layers over a shar
 flowchart LR
   D["the tool's own list<br/>anfs: kernel, extensions (read-only)"] --> MERGE
   O["~/.config/anfs/organizations/ORG.yml<br/>each organisation's organization.yml"] --> MERGE
-  M["~/.config/anfs/organizations.yml<br/>this machine's"] --> MERGE
+  M["~/.config/anfs/machine.yml<br/>this machine's"] --> MERGE
   MERGE["one priority order"] --> CLONES["~/.local/share/anfs/sources/ORG/SOURCE/"]
   CLONES --> CAT[("the catalog")]
   CAT -->|"git"| L1["you/git"]
@@ -36,12 +36,12 @@ Three layers, merged, the lowest first; a higher layer's value of a key wins:
 
 | Layer | File | Holds | Written by |
 | --- | --- | --- | --- |
-| the tool's (`default`) | `organizations.yml` inside the installed anfs, never in `~/.config` | the organisation `anfs` (origin `anfs-io`, `resolve: auto`) and its sources `kernel`, `extensions` | a release of anfs |
+| the tool's (`default`) | `machine.yml` inside the installed anfs, never in `~/.config` | the organisation `anfs` (origin `anfs-io`, `resolve: auto`) and its sources `kernel`, `extensions` | a release of anfs |
 | an organisation's (`org`) | `~/.config/anfs/organizations/<org>.yml`, a link to `organization.yml` at the top of its default source | its sources, complete, and optionally its `name:` | the organisation, in its repo |
-| this machine's (`machine`) | `~/.config/anfs/organizations.yml` | which organisations are on this machine, sources only it has, and every override | `anfs organization` and `anfs source` only |
+| this machine's (`machine`) | `~/.config/anfs/machine.yml` | which organisations are on this machine, sources only it has, and every override | `anfs organization` and `anfs source` only |
 
 ```yaml
-# ~/.config/anfs/organizations.yml
+# ~/.config/anfs/machine.yml
 organizations:
   you: {resolve: auto, priority: 1}
   lgat: {origin: lgat-io, priority: 2}
@@ -91,7 +91,7 @@ every organisation, and only the ones you choose answer bare names.
 | `anfs source list`, `show <org>/<label>`, `update [<id>...]`, `push`, `ssh`, `install` | where they stand; clone and pull; push; https to ssh; install everything a source holds |
 
 A machine set up before the organisations has `~/.config/anfs/user.yml` and `system.yml`, which
-are not read any more: `anfs organization migrate` turns them into `organizations.yml` (the
+are not read any more: `anfs organization migrate` turns them into `machine.yml` (the
 entries' order becomes priorities 1..n, an active entry `resolve: auto`) and moves the checkouts to
 their organisation's place (`sources/core` to `sources/anfs/kernel`, `stack` to
 `anfs/extensions`, `<x>` to `<x>/anfs`), the links and records after them.
@@ -119,7 +119,7 @@ anfs is released as one version, core, anfsd and the event spec together, and ea
 tag (`v0.50.0`), so a ref is how a machine stays on the release while another follows main:
 
 ```sh
-anfs source set anfs/kernel ref v0.50.0    # organizations.yml gets anfs: {sources: {kernel: {ref: v0.50.0}}}
+anfs source set anfs/kernel ref v0.50.0    # machine.yml gets anfs: {sources: {kernel: {ref: v0.50.0}}}
 anfs source update anfs/kernel             # fetches the tags and checks v0.50.0 out
 anfs source set anfs/kernel ref ''         # back to main at the next source update
 ```
@@ -191,7 +191,7 @@ this machine's list that a bare name reaches (`resolve: auto`, priority 1). `anf
 one (a local git repo with an `organization.yml` naming the organisation),
 and `install.sh --repo <url>` puts an existing one in place on a new machine. An `anfs` package
 in it is a layer of `anfs/anfs`, so the settings it ships win over the defaults; the list of
-organisations is never in a repo, only in `~/.config/anfs/organizations.yml`. See [anfs/anfs's README](../../packages/anfs/README.md)
+organisations is never in a repo, only in `~/.config/anfs/machine.yml`. See [anfs/anfs's README](../../packages/anfs/README.md)
 and [ppm's README](../../packages/ppm/README.md).
 
 ## Stacks

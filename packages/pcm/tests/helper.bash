@@ -64,7 +64,7 @@ podman() {
 }
 
 # An organisation <org> (resolve: auto) whose default source is a local path, $T/src/<org>, in
-# anfs's organizations.yml (in call order)
+# anfs's machine.yml (in call order)
 add_source() {
   mkdir -p "$T/src/$1/containers" "$ANFS_CONFIG_HOME"
   [[ -s "$ANFS_ORGS_LIST" ]] || echo organizations: > "$ANFS_ORGS_LIST"

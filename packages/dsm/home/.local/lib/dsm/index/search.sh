@@ -202,9 +202,9 @@ _sr_store_sql() {
         [[ -z "$SR_SINCE" ]] || printf ' AND substr(x.asked_at, 1, 10) >= %s' "$SR_SINCE" ;;
       notice)
         # a notice of the register (FORMAT.md 2.12): its page is the register's
-        printf "SELECT 'notice', x.id, x.title, NULL, bm25(notices_fts, 4.0, 1.0), NULL, x.state, NULL, substr(x.published_at, 1, 10), %s || x.path, %s || '/register/' || x.id || %s, %s, notices_fts.rowid FROM %s.notices_fts JOIN %s.notices x ON x.n = notices_fts.rowid WHERE notices_fts MATCH %s" \
+        printf "SELECT 'notice', x.id, x.title, NULL, bm25(notices_fts, 4.0, 1.0), NULL, x.state, NULL, substr(x.posted_at, 1, 10), %s || x.path, %s || '/register/' || x.id || %s, %s, notices_fts.rowid FROM %s.notices_fts JOIN %s.notices x ON x.n = notices_fts.rowid WHERE notices_fts MATCH %s" \
           "$src" "$base" "$q" "$cols" "$s" "$s" "$mq"
-        [[ -z "$SR_SINCE" ]] || printf ' AND substr(x.published_at, 1, 10) >= %s' "$SR_SINCE" ;;
+        [[ -z "$SR_SINCE" ]] || printf ' AND substr(x.posted_at, 1, 10) >= %s' "$SR_SINCE" ;;
       commit)
         printf "SELECT 'commit', COALESCE(r.label, '') || '@' || c.short, c.subject, NULL, bm25(commits_fts), NULL, CASE c.merged WHEN 1 THEN 'merged' ELSE 'unmerged' END, NULL, date(c.time, 'unixepoch'), c.repo, NULL, %s, commits_fts.rowid FROM %s.commits_fts JOIN %s.commits c ON c.n = commits_fts.rowid LEFT JOIN %s.repos r ON r.path = c.repo WHERE commits_fts MATCH %s" \
           "$cols" "$s" "$s" "$s" "$mq"
@@ -479,7 +479,7 @@ BEGIN { FS = US; split("item unit doc qa notice", o, " "); for (i in o) ORD[o[i]
     if (BASE != "") url = BASE "/items/" it Q
   } else if (type == "notice") {
     ref = (M["id"] != "") ? M["id"] : stem; title = M["title"]; state = M["state"]
-    date = substr(M["published_at"], 1, 10); if (BASE != "") url = BASE "/register/" ref Q
+    date = substr(M["posted_at"], 1, 10); if (BASE != "") url = BASE "/register/" ref Q
   }
   gsub(/[\037\n]/, " ", title)
   printf "%d%s%d%s%s%s", SO, US, ORD[type], US, rel, US

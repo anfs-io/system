@@ -12,7 +12,7 @@
 #     package and stay as they are; copies (files:) are the user's
 #   - the tracker, unchanged (version, files, links, installed_deps, upgraded), under the new
 #     source's organisation (the same one, for a move between two of its sources: the id stays)
-#   - claims (claimant and owner), the callback registration (else ppm_callback_invoke looks for
+#   - claims (claimant and owner), the callback registration (else ppm_callback_run looks for
 #     install.sh in the old directory), the backup manifest's owner (else ppm remove never puts the
 #     user's original file back)
 # No hook runs, nothing is installed: the content did not change, only where it lives. Before

@@ -82,7 +82,7 @@ host() {
       git clone -q "$T/remotes/$org.git" "$HOME/srcs/$org"
       mkdir -p "$HOME/.local/share/anfs/sources/$org"
       ln -sfn "$HOME/srcs/$org" "$HOME/.local/share/anfs/sources/$org/anfs"
-      { [[ -s "$HOME/.config/anfs/organizations.yml" ]] || echo organizations: > "$HOME/.config/anfs/organizations.yml"; printf '  %s: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$org" "$HOME/srcs/$org" >> "$HOME/.config/anfs/organizations.yml"; }
+      { [[ -s "$HOME/.config/anfs/machine.yml" ]] || echo organizations: > "$HOME/.config/anfs/machine.yml"; printf '  %s: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$org" "$HOME/srcs/$org" >> "$HOME/.config/anfs/machine.yml"; }
     done
   fi
   cd "$HOME" || return 1

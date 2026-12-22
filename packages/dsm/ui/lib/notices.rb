@@ -36,20 +36,20 @@ module DsmUi
   end
 
   # The Register page's filters (/register): anfs/ui's Anfs::Facets over the register's rows. Every
-  # notice, the newest first; the facets: its state, who published it, the store's space's role on it.
+  # notice, the newest first; the facets: its state, who posted it, the store's space's role on it.
   class NoticeFilters < Anfs::Facets
     COLUMNS = [
       Anfs::Sort::Column.new(key: "title", label: "Notice", value: lambda(&:title)),
-      Anfs::Sort::Column.new(key: "publisher", label: "Published by", value: lambda(&:publisher)),
+      Anfs::Sort::Column.new(key: "poster", label: "Posted by", value: lambda(&:poster)),
       Anfs::Sort::Column.new(key: "role", label: "My role", value: lambda(&:role)),
       Anfs::Sort::Column.new(key: "status", label: "Status", value: lambda(&:status)),
-      Anfs::Sort::Column.new(key: "published", label: "Published", type: "time", value: lambda(&:published_at))
+      Anfs::Sort::Column.new(key: "posted", label: "Posted", type: "time", value: lambda(&:posted_at))
     ].freeze
 
     facet "state", "State", fixed: Notices::STATES
-    facet "publisher", "Published by"
+    facet "poster", "Posted by"
     facet "role", "My role", fixed: Notices::ROLES
-    sorts COLUMNS, default: %w[published desc]
+    sorts COLUMNS, default: %w[posted desc]
 
     def self.link_order = %i[project facets query order per]
 
@@ -64,7 +64,7 @@ module DsmUi
 
     private
 
-    def text(row) = "#{row.id} #{row.title} #{row.summary} #{row.publisher}".downcase
+    def text(row) = "#{row.id} #{row.title} #{row.summary} #{row.poster}".downcase
 
     def project_pairs(_changes) = repo ? [["repo", repo]] : []
   end

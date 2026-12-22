@@ -2,7 +2,7 @@
 # The package.* events (lib/ppm/installer.sh over lib/anfs/events.sh): the real ppm in a temp
 # $HOME, its libraries linked from this clone, one local source (t) with a package; PATH is stubs
 # (brew, which does nothing) and links to yq and bash 5, then the system dirs. Events go to the
-# host scope's log under the temp $HOME.
+# machine scope's log under the temp $HOME.
 # Run: bats packages/ppm/tests/events.bats
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
@@ -27,7 +27,7 @@ setup() {
   SRC="$T/srcs/t"
   pkg hello 1.0.0
   mkdir -p "$HOME/.local/share/anfs/sources/t" && ln -s "$SRC" "$HOME/.local/share/anfs/sources/t/anfs"
-  printf 'organizations:\n  t: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$SRC" > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations:\n  t: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$SRC" > "$HOME/.config/anfs/machine.yml"
   LOG="$HOME/.local/state/anfs/events/host"
 }
 
@@ -56,7 +56,7 @@ events() {
   [ "$status" -eq 0 ]
   [ -L "$HOME/.config/hello/conf" ]
   [ "$(events)" = "io.anfs.package.installed t/hello package=hello source=t version=1.0.0 from=" ]
-  # the envelope: host scope, the actor, the profile
+  # the envelope: machine scope, the actor, the profile
   run yq -p json -oy -r '[.source, .actor, .specversion, .anfsv] | join(" ")' "$LOG"/*.jsonl
   [ "$output" = "/anfs/host shell:t 1.0 1" ]
 

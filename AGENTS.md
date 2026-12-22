@@ -1119,7 +1119,7 @@ same provisioner works wherever the guest is:
   `~/.local/share/anfs/host-sources/`, and `install.sh --sources` links from there each source
   the guest's lists name: the tool's own list, `repo:`, and what `repo:`'s declaration names
   when it is an organisation's `.anfs`; the provisioner writes the guest's
-  `~/.config/anfs/organizations.yml`; a source none names is copied and unused), `repo:` (`install.sh --repo`; in host mode a host source's URL is its copy, so an
+  `~/.config/anfs/machine.yml`; a source none names is copied and unused), `repo:` (`install.sh --repo`; in host mode a host source's URL is its copy, so an
   unpushed repo works), `packages:`, `installer:`; any
   other key is refused by `fingerprint`, so by `validate` (a misspelt `sources:` would be the
   default). Each value is quoted for the guest's shell. It is
@@ -1386,7 +1386,7 @@ remote's address. Its README has the commands and the fields.
   `{tag}`, `{version}` filled in; vrm asks for it over plain HTTP until it appears. vrm names no
   forge: the template is in the forge's own form. Public files only.
 - **Events**: `release.frozen` and `release.recorded`, subject `<release>/<version>`
-  (`anfs_publish --at` the store). Their catalog entry in anfs-io/events is proposed in
+  (`anfs_event_log --at` the store). Their catalog entry in anfs-io/events is proposed in
   anfs-s1gc3, not yet in REGISTRY.md.
 - **Between releases** `vrm bump` (vrm's pre-push piece, "Git hooks") gives the resources a
   push changed the next minor's pre-release, X.Y.0-dev.N, with the release resource's.
@@ -1923,7 +1923,7 @@ person declared.
 
 | Kind | Holds | Where | Examples |
 | --- | --- | --- | --- |
-| CONFIG | what the person declares: by hand, or by an explicit `set`/`add` command; **never** as a side effect of another command or an install. Also what a package links there (a declaration in a repo) and the local resource directories | `$XDG_CONFIG_HOME/<tool>` (`<TOOL>_CONFIG_HOME`) | `<tool>.env` (linked), `<tool>.local.env` (`config set`), `organizations.yml` (`anfs organization add`), `isos.yml` (`iso catalog add`), pcm's `containers/` and pmm's `machines/` (the `local` source, like Quadlet's `~/.config/containers/systemd`) |
+| CONFIG | what the person declares: by hand, or by an explicit `set`/`add` command; **never** as a side effect of another command or an install. Also what a package links there (a declaration in a repo) and the local resource directories | `$XDG_CONFIG_HOME/<tool>` (`<TOOL>_CONFIG_HOME`) | `<tool>.env` (linked), `<tool>.local.env` (`config set`), `machine.yml` (`anfs organization add`), `isos.yml` (`iso catalog add`), pcm's `containers/` and pmm's `machines/` (the `local` source, like Quadlet's `~/.config/containers/systemd`) |
 | STATE | what a tool records about what it did | `$XDG_STATE_HOME/<tool>` | trackers, stack records, backups, a machine's run (`run/<name>/`, its pid with it), pmm's `ssh_config`, pcm's `containers/<name>/state.env` (a fetched tunnel token, the shared postgres's generated role passwords), pmm's `installs/<image>/` (what an installer kind generates: an admin password), the event log, the reports' records and the interaction candidates (`anfs/events/`, `anfs/reports/`, `anfs/interactions/`), the test runs' history (`anfs/tests/<YYYY-MM>.jsonl`, Testing), anfsd's runs (`anfsd/runs/<run id>/`) |
 | DATA | content a tool manages | `$XDG_DATA_HOME/<tool>` | sources, volumes, disks, builds, keys, ruby's `default-gems` (a list packages add to) |
 | CACHE | what can be rebuilt | `$XDG_CACHE_HOME/<tool>` | compose overrides, ISOs, update stamps |
@@ -1932,7 +1932,7 @@ person declared.
 - **A side effect never writes CONFIG.** An install hook makes no empty directory, seeds no
   template and writes no default there; a command that runs (`up`, `install`) records what it
   learned in STATE. A file another command needs is made by the command that writes it
-  (`anfs organization add` makes `organizations.yml`, `pmm image new` makes `images/`), and every reader
+  (`anfs organization add` makes `machine.yml`, `pmm image new` makes `images/`), and every reader
   takes a missing one as empty.
 - **Secrets a tool fetches are STATE** (mode 0600 in a 0700 directory), read below the person's
   own file: pcm reads a container's `local.env`, then `state.env`.
@@ -2296,7 +2296,7 @@ psm_ppm_changed() { local event="$1"; shift; ... "$@" ... }   # package.installe
 ```
 
 - Once a `ppm install` or `ppm remove` has finished everything (hooks, trackers, `mise install`),
-  ppm emits `package.installed` or `package.removed` (`_ppm_callback_emit`): it calls each
+  ppm invokes the `package.installed` or `package.removed` callbacks (`_ppm_callback_invoke`): it calls each
   registered function once with the event and every `repo/pkg` that run installed (dependencies
   included) or removed. `--on package.removed` (or `package.installed`) narrows a registration to
   one. The registering package is in the list of the run that
@@ -2321,43 +2321,43 @@ psm_ppm_changed() { local event="$1"; shift; ... "$@" ... }   # package.installe
   skills (`wsm_ppm_changed`: `wsm skill install`, `wsm __agents_rm`). Both read the ids with
   `anfs_skill_package_agents` (`lib/anfs/skill.sh`).
 
-The mechanism is not ppm's: it is `lib/anfs/callbacks.sh`, shared by every tool that emits
-events, and packages call it directly. What ppm keeps is how a handler is run
-(`ppm_callback_invoke`: a function of the package's `install.sh`), keyed on the tool name.
+The mechanism is not ppm's: it is `lib/anfs/callbacks.sh`, shared by every tool that invokes
+callbacks, and packages call it directly. What ppm keeps is how a handler is run
+(`ppm_callback_run`: a function of the package's `install.sh`), keyed on the tool name.
 
 ### Callbacks Between Tools (lib/anfs/callbacks.sh)
 
-A tool **emits** an event by calling `anfs_callback_emit <tool> <event> <arg>...` at the end of a
+A tool **invokes callbacks** by calling `anfs_callback_invoke <tool> <event> <arg>...` at the end of a
 command; a **listener** is whatever registered a handler with that tool. The tool knows nothing
-about its listeners. Events are named `<thing>.<verb>ed`, as the event log's (`package.installed`).
-These run in separate processes; the in-shell events of an rc (`anfs_on`/`anfs_publish`) are a
+about its listeners. A callback is named for its moment, `<thing>.<verb>ed`, as the event logged for it is (`package.installed`): synchronous, on this machine, never sent.
+These run in separate processes; the in-shell hooks of an rc (`anfs_on`/`anfs_emit`) are a
 different thing.
 
 ```bash
 anfs_callback_register   <tool> <name> <handler> [--on <event>...]   # add or replace <name>'s
 anfs_callback_unregister <tool> <name>
-anfs_callback_emit       <tool> <event> <arg>...   # call <tool>'s listeners of <event>
+anfs_callback_invoke     <tool> <event> <arg>...     # call <tool>'s listeners of <event>
 anfs_callback_list       [tool]                    # tool, name, ok|stale, handler, events
 anfs_callback_file       <tool>                    # the registrations file
 ```
 
 - The library owns the registrations: `$ANFS_STATE_HOME/callbacks/<tool>.yml`, one file per
-  emitting tool, keyed by name: `name: handler` for one that hears every event,
+  invoking tool, keyed by name: `name: handler` for one that hears every event,
   `name: {handler: ..., on: [event, ...]}` for one registered with `--on`, which hears only those. They are anfs's and not the tool's because a registration belongs
   to the listener: it lasts as long as the listener is installed. A tool's own implode deletes
   that tool's state and leaves its listeners installed, so it must not drop them. A listener
   unregisters in its `post_remove`; `anfs implode --all` clears what is left.
 - By default a handler is a command line, run as `<handler> <event> <arg>...`. A tool whose
-  handlers are something else defines `<tool>_callback_invoke` (ppm does).
+  handlers are something else defines `<tool>_callback_run` (ppm does).
 - Each handler runs in a subshell. One that fails is reported (`anfs_warn`) and the rest still
   run; one whose command is no longer on PATH is skipped and shows as `stale`.
-- **Who emits:** ppm (`package.installed`/`package.removed`, with the packages) and wsm
-  (`_wsm_callback_emit`: `space.installed` with the spaces that became installed,
+- **Who invokes:** ppm (`package.installed`/`package.removed`, with the packages) and wsm
+  (`_wsm_callback_invoke`: `space.installed` with the spaces that became installed,
   `space.removed` with the ones removed, by id: `lgat` for a source's root space,
   `lgat/tech/web`, no trailing `/`). wsm's are tied to the outcome, not the command: `wsm new`
-  emits `space.installed` for a space it installs, a re-install of what is installed emits
-  nothing, `--dry-run` emits nothing, and `implode` emits `space.removed` for every space.
-  psm, pcm and pmm emit nothing yet: add an emitter when there is a listener.
+  invokes `space.installed` for a space it installs, a re-install of what is installed invokes
+  nothing, `--dry-run` invokes nothing, and `implode` invokes `space.removed` for every space.
+  psm, pcm and pmm invoke none yet: add a callback when there is a listener.
 - A package that listens to another tool registers from its own `install.sh` (stack's
   `obsidian`, for `ovm`):
 
@@ -2365,7 +2365,7 @@ anfs_callback_file       <tool>                    # the registrations file
   post_install() { anfs_callback_register wsm "$PPM_CURRENT_PACKAGE" "ovm space apply --event"; }
   post_remove()  { anfs_callback_unregister wsm "$PPM_CURRENT_PACKAGE"; }
   ```
-- `anfs callbacks [pattern...]` lists them. It does not fire events; run the emitting command with `-d`.
+- `anfs callbacks [pattern...]` lists them. It invokes nothing; run the invoking command with `-d`.
 
 ### Lists and --json (lib/anfs/table.sh)
 
@@ -3051,7 +3051,7 @@ to use it is `skills/anfs-bug-report` (it only runs `anfs report`, never `gh`).
 | `anfs report close <id> --reason T` | closed with no fix (not a bug; anfsd does it for a run's verdict `not-a-bug`, or `already-fixed` naming no commit): `Status: closed: <reason> (<date>)`; GitHub: a `Closed: <reason>` comment, then `gh issue close --reason "not planned"`. `status` says `closed` (1), `wait` returns 1 at once |
 | `anfs report note <id> --body-file F\|-` | a note added, in any state (anfsd's post-merge run: the same tests failed again on a later commit): the record gets `### Note (<date>)` and the text at its end, `report.noted`, the file's section rewritten from the record; GitHub: `gh issue comment --body-file` |
 | `anfs report reopen <id> [--reason T]` | open again (a close that was wrong): `Status: open`, `report.reopened` (data `reason`), rendered like a close; GitHub: `gh issue reopen` and a `Reopened: <reason>` comment |
-| `anfs report wait <id> [--timeout 3600]` | until `available` (0) or the timeout (1); 2 an unknown id. On events, not a timer: the state once, then the report's scope and the host scope followed (events.sh's `anfs_events_follow`), the state read again only on this report's `report.closed` or a `source.updated` (one `git merge-base` per event, none per tick). A GitHub issue closed by hand emits nothing: seen at the next `source.updated`. An agent runs it in the background |
+| `anfs report wait <id> [--timeout 3600]` | until `available` (0) or the timeout (1); 2 an unknown id. On events, not a timer: the state once, then the report's scope and the machine scope followed (events.sh's `anfs_event_follow`), the state read again only on this report's `report.closed` or a `source.updated` (one `git merge-base` per event, none per tick). A GitHub issue closed by hand emits nothing: seen at the next `source.updated`. An agent runs it in the background |
 
 - **`ANFS_REPORT_TO`** (anfs.env, commented: `github`): `github`, or a path (a leading `~/`
   expanded; it must be absolute). Set per machine in `anfs.local.env`.
@@ -3087,22 +3087,22 @@ to use it is `skills/anfs-bug-report` (it only runs `anfs report`, never `gh`).
 
 ## Interaction candidates: anfs interaction
 
-`lib/anfs/interaction.sh`. Agents note where a structured exchange between agents or layers would
+`lib/anfs/interaction.sh`. Agents create a candidate where a structured exchange between agents or layers would
 have paid for its tokens (ROT, return on tokens): a relay through the person, a workaround for what
 another layer should offer, a guess at another layer's intent. A contract between layers (agents/07)
 is shaped later from these real cases. The skill that tells an agent to note one is
-`skills/anfs-interactions`; noting changes nothing in the current work and asks nobody.
+`skills/anfs-interactions`; creating one changes nothing in the current work and asks nobody.
 
 | Command | Does |
 | --- | --- |
-| `anfs interaction note --kind K --layers A,B --what T [--why T] [--cost T] [--rot R] [--link REF]...` | one line appended to `$XDG_STATE_HOME/anfs/interactions/<YYYY-MM>.jsonl` (UTC month); `noted <id> in <file>`, `--json` the record. `--kind` is `ask`, `dialogue`, `relay`, `workaround` or `other`; `--layers` comma-separated names (`a-z0-9._-`); `--rot` `high`, `medium` or `low`; text one line, UTF-8, no control character (64 otherwise) |
-| `anfs interaction list [--since WHEN] [--kind=K] [--layers=L]` (`ls`) | `INTERACTION SPACE KIND LAYERS ROT WHAT` (INTERACTION: when it was noted), newest last (month files in order, each in append order), then `N candidates` on a terminal (the aligned form only). SPACE is the space path (else its id, else `host`), with ` as <role>`. `--since` as `events ls` takes it (`anfs_events_since`); `--layer` one of the layers. `--json`: the records as written, an array |
+| `anfs interaction new --kind K --layers A,B --what T [--why T] [--cost T] [--rot R] [--link REF]...` | one line appended to `$XDG_STATE_HOME/anfs/interactions/<YYYY-MM>.jsonl` (UTC month); `noted <id> in <file>`, `--json` the record. `--kind` is `ask`, `dialogue`, `relay`, `workaround` or `other`; `--layers` comma-separated names (`a-z0-9._-`); `--rot` `high`, `medium` or `low`; text one line, UTF-8, no control character (64 otherwise) |
+| `anfs interaction list [--since WHEN] [--kind=K] [--layers=L]` (`ls`) | `INTERACTION SPACE KIND LAYERS ROT WHAT` (INTERACTION: when it was created), newest last (month files in order, each in append order), then `N candidates` on a terminal (the aligned form only). SPACE is the space path (else its id, else `host`), with ` as <role>`. `--since` as `events ls` takes it (`anfs_event_since`); `--layer` one of the layers. `--json`: the records as written, an array |
 
 - **The line**: `{"at","id","space","spacepath","role","actor","session","kind","layers":[...],
   "what","why","cost","rot","links":[...]}`, optional members left out when empty. `id` is a
-  UUIDv7 (`anfs_uuid7`), `at` UTC with milliseconds. The space is resolved as `anfs_publish`'s:
+  UUIDv7 (`anfs_uuid7`), `at` UTC with milliseconds. The space is resolved as `anfs_event_log`'s:
   `ANFS_SPACE`, else the nearest `space.yml` at or above the current directory, else none (the
-  host scope); a space with no id has `spacepath` only. `role` is `ANFS_AS`'s, `actor`
+  machine scope); a space with no id has `spacepath` only. `role` is `ANFS_AS`'s, `actor`
   `_anfs_ev_actor`'s, `session` `CLAUDE_CODE_SESSION_ID`.
 - **Atomic, no locks**, as the event log: at most 4096 bytes (more is refused, 1), one `cat >>`.
   Never rewritten. No event type yet (anfs-io/events waits on its v1.1.0): the file is the record.
@@ -3128,7 +3128,7 @@ copying a newer one), and the bats run them.
 ```
 
 - **Where**: STATE, `$XDG_STATE_HOME/anfs/events/<space id>/<YYYY-MM>.jsonl` (the UTC month);
-  `events/host/` for the host scope (`source` `/anfs/host`). Beside it,
+  `events/host/` for the machine scope (`host` is its name on the wire: the directory, `source` `/anfs/host`, the subject `anfs.host.*`). Beside it,
   **`<YYYY-MM>.bus.jsonl`** is anfsd's recorder's (below): never written by a tool, never shipped.
 - **Every layer's events** (the spec): a type is `io.<namespace>.…` (`io.anfs.report.filed`,
   `io.cnfs.partitia.report.filed`), a source `/<layer>/spaces/<space id>[/…]` or `/<layer>/host[/…]`
@@ -3141,18 +3141,18 @@ copying a newer one), and the bats run them.
 - **A space's id** is `id:` in its `space.yml`: 10 of `a-z0-9` (generated from `a-z2-7`), written
   once (`wsm new`, `wsm id --new`), never changed, moved with the file (`wsm move`). The log is
   filed by it; `spacepath` is only what wsm called the space when the event was written.
-- **`anfs_publish [--at DIR|--host] <type> <subject> [key=value...]`**, the one way to write an event:
+- **`anfs_event_log [--at DIR|--machine] <type> <subject> [key=value...]`**, the one way to write an event:
   `<type>` is short (`report.filed`; written as `io.anfs.report.filed`), data values are strings.
-  The space: `--host`; `--at DIR` (the nearest `space.yml` at or above it); else `ANFS_SPACE` (a
+  The space: `--machine`; `--at DIR` (the nearest `space.yml` at or above it); else `ANFS_SPACE` (a
   space path); else the nearest `space.yml` at or above the current directory; else the host
-  scope. A space with no id: a warning, and the host scope with its `spacepath`.
+  scope. A space with no id: a warning, and the machine scope with its `spacepath`.
 - **Who**: `actor` is `ANFS_ACTOR`; else detected: Claude Code (`CLAUDECODE=1`) is `claude:<the
   first 8 of CLAUDE_CODE_SESSION_ID>`, a harness that sets `AI_AGENT` its part before the first
   `_`; else `shell:$USER`. Other harnesses set `ANFS_ACTOR` (dispatch does). `ANFS_AS=<space
   path>/<role>` gives `actorspace` (that space's id) and `actorrole`. These are what the writer
   says: a claim. Only for a dispatched run does anyone attest them (next).
 - **A dispatched run's events** (02d): anfsd sets `ANFS_EVENTS_SPOOL` to the run's own spool
-  (`~/.local/state/anfsd/runs/<run id>/events/`), and `anfs_publish` appends there instead of the log
+  (`~/.local/state/anfsd/runs/<run id>/events/`), and `anfs_event_log` appends there instead of the log
   (same layout, `<scope>/<YYYY-MM>.jsonl`; a line may then be at most 4096 − 512 bytes, the room
   for the stamp). anfsd moves each line into the log with the run's identity **stamped**: `actor`
   `<harness>:<last 8 of the run id>`, `actorspace` the rule's space, `actorrole` the role, and two
@@ -3162,9 +3162,9 @@ copying a newer one), and the bats run them.
   last. Refused (counted in the run's `run.json`, `events_refused`): `run.*` (anfsd's own), a line
   whose scope directory is not its `source`, more than `ANFSD_RUN_EVENTS_MAX` (1000) lines, and a
   line over 4096 bytes once stamped. A run reads its own events in the log (`events ls`, `report
-  wait` read the log, not the spool) a second or so after it wrote them. Cross-space emits are open
+  wait` read the log, not the spool) a second or so after it wrote them. Cross-space events are open
   (until `accepts:`): the stamp says who. `anfs work run`/`env` unset `ANFS_EVENTS_SPOOL` (anfsd
-  reads only `env`'s export lines), so the tests a run starts never emit into its spool.
+  reads only `env`'s export lines), so the tests a run starts never log into its spool.
 - **What is refused** (a warning, exit 0): `ANFS_ACTOR` that is not `<kind>[:<name>]` (no space or
   control character, at most 128 bytes) is warned about and the actor detected instead (a detected
   one that is not valid falls to the next way; `shell` at the end); a control character in an
@@ -3180,14 +3180,14 @@ copying a newer one), and the bats run them.
 - The envelope is built in one function (`_anfs_ev_envelope`) and read through one accessor
   (`_anfs_ev_parse`: any layer's event in the spec's canonical form, attributes before
   `,"data":`): a change to the profile is one place.
-- **Who emits** (01): `anfs report` (`report.filed`: package, title, `to` (`file` or `github`),
-  `repo`; `report.closed`: commit, source, reason; `report.reopened`: reason; `report.noted`: none), into the report file's space, or the host scope for
-  GitHub. `-n` emits nothing. (02a) `anfs source update`, and every source update through
-  `gitsrc_update` in a tool that sourced events.sh: `source.updated` into the host scope for each
+- **Who logs** (01): `anfs report` (`report.filed`: package, title, `to` (`file` or `github`),
+  `repo`; `report.closed`: commit, source, reason; `report.reopened`: reason; `report.noted`: none), into the report file's space, or the machine scope for
+  GitHub. `-n` logs nothing. (02a) `anfs source update`, and every source update through
+  `gitsrc_update` in a tool that sourced events.sh: `source.updated` into the machine scope for each
   source whose HEAD moved (subject the source's id, `<org>/<label>`; `from`, `to` the commits; a clone's `from` empty).
   `organization.added|removed|changed` (subject the name; `origin resolve priority ui layer
   rank`) and `source.added|removed|changed` (subject the id; `origin url ref clone layer rank`)
-  into the host scope, for each difference of the merged view from the last one recorded
+  into the machine scope, for each difference of the merged view from the last one recorded
   (`$ANFS_STATE_HOME/sources.view`, `gitsrc_view_sync`); `changed` carries `changed=k1,k2` and
   `<k>`, `<k>_was`.
   (02b) anfsd: `run.submitted`, `run.working`, `run.completed`, `run.failed`, `run.canceled`,
@@ -3199,7 +3199,7 @@ copying a newer one), and the bats run them.
   `run.completed`'s `landed` and `skipped`, `run.failed`'s reasons `verify`, `merge`, `install`,
   `push`, `expired`, `run.canceled`'s `reason: refused`; (outcomes) `run.completed`'s `verdict`, `verdict_reason`, `outcome`, and `run.resolved` (data `rule`, `outcome`: `redispatched`, `closed` or `inbox`, `verdict`, `reason`, `report`, `next`, `detail`) when anfsd resolved a run by itself; `approval.requested`, `approval.given`,
   `approval.refused`, `approval.expired`, `approval.done`, `approval.failed` into the space (a
-  request with no run: the host scope), subject the approval id, data flat strings (`step`, `run`,
+  request with no run: the machine scope), subject the approval id, data flat strings (`step`, `run`,
   `rule`, `job`; `to`, `policy`, `trigger`, `report`, `repos`, `bases`, `heads`, `commits`,
   `files`, `packages`, `remote`, `was`, `now`; `via`, `through`; `reason`, `detail`; `result`),
   actor `anfsd`, or the answerer for `.given` and `.refused`; `inbox.dismissed` (subject the run,
@@ -3210,7 +3210,7 @@ copying a newer one), and the bats run them.
   `detail`, `report`, `first` (the first failing file), `files`, `tests`, `noted` ("Dispatch").
   Every one written by anfsd, never acted on when read. (02c) anfsd,
   following `podman events`:
-  into the host scope, actor `podman`, subject the container's (or pod's) name:
+  into the machine scope, actor `podman`, subject the container's (or pod's) name:
   `container.created|started|stopped|died|removed|paused|unpaused`, `container.health` (only
   when a container's health changes), `pod.created|started|stopped|removed`; data `id` (12),
   `image`, `pod` (the pod's id, 12), `exit` (died), `health`, `pcm` (the `io.pcm.name` label pcm
@@ -3227,9 +3227,9 @@ copying a newer one), and the bats run them.
   `package.removed` (`version`) when an installed layer's tracker goes (`remove`, `implode`, a gone
   package's tracker undone by `implode`); `package.failed` (`step` `manifest`, `link` or
   `pre_remove`; `error`). Nothing for `-n` or a layer that was not installed; a failing hook stops
-  the run with no event. `ppm move` and `ppm file` emit nothing.
+  the run with no event. `ppm move` and `ppm file` log nothing.
 
-**`events ls`**, one helper (`anfs_events_cli`, `anfs_events_ls`), two commands, as `repo push`:
+**`events ls`**, one helper (`anfs_event_cli`, `anfs_event_ls`), two commands, as `repo push`:
 
 | Command | Reads |
 | --- | --- |
@@ -3249,9 +3249,9 @@ copying a newer one), and the bats run them.
   month is the newest the map has (or newer), and is done when older; an offset past a file's end
   is warned about once and that file is read from 0 (a duplicate, never a gap). Output is in log
   order, file by file (not merged by id). With `-f` the cursor is saved after each printed line,
-  so `-f --once --cursor F` in a loop takes one event at a time. Library: `anfs_events_from`,
-  `anfs_events_follow_from <cursor> <fn> [deadline] [tick fn]`, `anfs_events_cursor_init`,
-  `anfs_events_cursor_save <file> [claim]`; `anfs_events_follow` takes a tick fn (non-zero: it
+  so `-f --once --cursor F` in a loop takes one event at a time. Library: `anfs_event_from`,
+  `anfs_event_follow_from <cursor> <fn> [deadline] [tick fn]`, `anfs_event_cursor_init`,
+  `anfs_event_cursor_save <file> [claim]`; `anfs_event_follow` takes a tick fn (non-zero: it
   returns 2).
 - A month's two files (`<YYYY-MM>.jsonl`, `<YYYY-MM>.bus.jsonl`) are read together, merged in id
   order; `-f` follows both of the newest month's, one that appears later from its start.
@@ -3261,13 +3261,13 @@ copying a newer one), and the bats run them.
   prints the first match and exits 0, an existing one included: **how an agent waits**, e.g. on a
   fix: `wsm events ls -f --once --type report.closed --subject <report id>` (the bare form of
   `anfs report wait`, which follows the same way). It keeps one descriptor per scope on its newest
-  file and reads what each gained, once a second (`anfs_events_follow <fn> [deadline]`, which a
-  caller hands each new line; `anfs_events_follow_init` starts it at the files' ends); a new month's file, a new scope and a file that did not exist yet are
+  file and reads what each gained, once a second (`anfs_event_follow <fn> [deadline]`, which a
+  caller hands each new line; `anfs_event_follow_init` starts it at the files' ends); a new month's file, a new scope and a file that did not exist yet are
   read from their start. The tick is `read -t 1` on a private FIFO: no process per tick, and a tick
   that returns early falls back to `sleep 1`, so it cannot spin (the 2026-10-23 loop).
 - The toolkit API's `watch` is gone (agents/03): a program follows the bus ("The bus").
 - **The files are the record; the bus is for programs.** `events ls` reads the files, `-f`
-  included, whether NATS is up or not (an emit never waits on the bus, so on this host they are
+  included, whether NATS is up or not (logging never waits on the bus, so on this host they are
   never behind it); anfsd ships every line to NATS ("The bus").
 
 ## Leases (lib/anfs/lease.sh, `wsm lease`, `wsm listen`)
@@ -3299,7 +3299,7 @@ the same command (anfs's tool alias).
   no event; **77 when `ANFS_RUN` is set**: a dispatched run never holds a lease), `renew
   [--working] --claim ID <role>` (1 when the claim lost it), `release --claim ID [--reason
   explicit|session-end|clear] <role>` (0 also when the claim had lost it). The space is the one at
-  `.`. `ls` and `holder` write and emit nothing.
+  `.`. `ls` and `holder` write and log nothing.
 - **Events** (scope the space, subject the role, actor the caller's): `lease.claimed` (`claim kind
   session pid from previous`; `from` free, released, expired, dead; `actorrole` the role),
   `lease.released` (`claim reason`; `actorrole` the role), `lease.expired` (`claim holder why
@@ -3307,7 +3307,7 @@ the same command (anfs's tool alias).
 - **`wsm listen [--type GLOB]... [--window 5s] [--max D] [--hook] --claim ID <role>`**: registers
   itself as the lease's listener (state `listening`), commits the pending cursor when it is this
   claim's (the woken session had its turn) or discards it (a new holder: the batch comes again:
-  at-least-once), reads from the cursor (`anfs_events_follow_from`), and wakes on the types (default
+  at-least-once), reads from the cursor (`anfs_event_follow_from`), and wakes on the types (default
   `ANFS_LEASE_WAKE`: `report.filed`, `run.completed|failed|canceled|rejected|auth-required|resolved`,
   `approval.requested|done|failed|expired|refused` (not `.given`: its done or failed follows);
   for the `coordinator` role the space's `coordinator: wake`, and its
@@ -3348,7 +3348,7 @@ no stack of another source, so not the chorus stack; `system.bats` holds it to t
 (`anfs_bus_nats_*`), anfsd's binary (`anfs_bus_anfsd_bin`: ANFSD_BIN or the release).
 
 **Several hosts, one bus** (anfs-io/docs `units/remote-agents/03-one-bus/`, the event spec 0.50.0;
-anfs/dvm's joins, anfs-u8krt). Every event carries `host` (events.sh's `anfs_events_host`:
+anfs/dvm's joins, anfs-u8krt). Every event carries `host` (events.sh's `anfs_event_host`:
 `ANFS_HOST`, anfs.env's, else the short host name, lower-cased; the spec's `host.form`). A host is
 alone (the default), a hub (`ANFS_NATS_HUB=true`: a leaf listener on `ANFS_NATS_LEAF_LISTEN`, one
 address, never a wildcard) or a leaf of the hubs it joined, in nats.env. **A host reaches a hub
@@ -3394,7 +3394,7 @@ hub), `ANFS_NATS_HUBS`. `anfs bus status` has link rows: a hub's per device (up 
 staging stream's source lag, last seen from /jsz's `active`), one per hub joined (up or down,
 last seen up). Dispatch and the report sink act only on this host's events.
 **Severity** (the event spec 0.50.0, the `severity` extension): `debug`, `info`, `warn` or `error`.
-`anfs_publish --severity LEVEL` writes it; without, the verb says (`failed`, `refused`, `denied`:
+`anfs_event_log --severity LEVEL` writes it; without, the verb says (`failed`, `refused`, `denied`:
 `error`; any other `info`), and the reader gives an event that has none the same (`EV_SEVERITY`),
 so every event has one. `lease.expired` is `warn`. `events ls --severity=warn+` is warn and above,
 `--domain` the type without its verb (`package`), `--source` the source.
@@ -3431,7 +3431,7 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
   lines only; a cursor per month file, written (temp, fsync, rename) only over the prefix NATS
   acknowledged; `Nats-Msg-Id` the event id, so a resend after a crash is dropped; at most 256
   awaiting acks, 100 events/s per scope (burst 1000). A line that is not an event is logged once
-  and stepped past. NATS down: backoff 1, 2, 5, 10, 30 s, one log line per change, emitting
+  and stepped past. NATS down: backoff 1, 2, 5, 10, 30 s, one log line per change, logging
   unaffected. It reads only `<YYYY-MM>.jsonl`, never the recorder's `.bus.jsonl`.
 - **Publishing directly** (another layer, the spec's "The publish contract"): as its layer's user,
   on `anfs.<scope>.<type without io.>` agreeing with the event's source and type, the event as the
@@ -3473,7 +3473,7 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
 | `anfs bus status` | `SERVICE STATUS DETAIL`: `nats` (healthz, the version, the ports, the layer users), `jetstream` (the stream ANFS: messages, size, first and last; another stream on `anfs.>` is a fail), `anfsd` (the service, its pid, its version, `release` or `from source`), `shipper` (a `lag` row per scope with lines past the cursor), `recorder` (the consumer `anfsd-recorder`: pending and awaiting ack; missing while anfsd runs is a fail: an anfsd before v0.4.0), `dispatch` (the rules loaded, disabled, `off` (`dispatcher: none`, said only when there are some) and invalid, from `anfsd rules --json`; the runs working, queued and held, from their records; an invalid rule is a fail), `harness <name>` (one per harness a rule uses: found on PATH, its `--version`; agy's is never asked: it hangs), `podman` (from `~/.local/state/anfsd/podman.json`, while anfsd runs: `ok` connected, `away` with podman's error and the next try, `off` for `ANFSD_PODMAN=off`; neither `away` nor `off` fails the exit: on macOS a stopped podman machine is normal), `notify` (from `notify.json`, while anfsd runs: `ok` with the notifier, how many were sent today and the notify rules loaded (`no space turns any on` for none), `off` with why (`ANFS_NOTIFY=off`, a leaf: the hub notifies), `unavailable` with why (no notify-send), neither failing the exit; `failing` with the notifier's error is a fail), `linger` (Linux: `ok`, or `off` with `sudo loginctl enable-linger <user>` and what the install tried: `install tried <when>: loginctl: <why>; sudo -n: <why>`, `install turned it on <when> through <how>; it is off now`, or `install has not tried`; `off` and soft when `ANFS_LINGER=false`), `inbox`, and `post-merge <source>` (one per `~/.local/state/anfsd/post-merge/<source>/status.json`: `ok` with the last pass's commit and summary line, `failed` with the summary or the detail and the report, `running` with the commit, the last and what is queued; `failed` and `running` do not fail the exit, an unreadable file does). Exit 1 when one is not `ok`. `--json` |
 | `anfs bus start\|stop\|restart [nats\|anfsd]` | load, unload (it starts again at the next login), or write again and load; both when none is named, NATS first up and last down. `restart nats` renders `server.conf` from nats.env first; `restart anfsd` writes `ANFSD_BIN` or the release into the unit |
 | `anfs bus reload` | SIGHUP to anfsd: it reads the dispatch rules again (a `source.updated` does too) |
-| `anfs bus notify-test [--wait S]` | a `notify.test` in the host scope, through the shipper, the stream and anfsd's notify sink to `anfs notify`, whatever the rules; waits (30 s) for `notify.json`'s `test`: `sent` exit 0, `dropped` or `failed` with why exit 1, no answer a fail naming the likely cause; on a leaf published, not waited for (the hub tells you); anfsd down 69 |
+| `anfs bus notify-test [--wait S]` | a `notify.test` in the machine scope, through the shipper, the stream and anfsd's notify sink to `anfs notify`, whatever the rules; waits (30 s) for `notify.json`'s `test`: `sent` exit 0, `dropped` or `failed` with why exit 1, no answer a fail naming the likely cause; on a leaf published, not waited for (the hub tells you); anfsd down 69 |
 | `anfs bus logs [nats\|anfsd] [-f]` | the log files (macOS) or `journalctl --user` (Linux) |
 | `anfs bus nats -- <args>` | the nats CLI with `NATS_URL` and the admin user in its environment, never on its command line: `anfs bus nats -- stream info ANFS`, `-- sub 'anfs.>'` |
 
@@ -3641,7 +3641,7 @@ post_merge:                      # optional: a source's suite, run on its main e
   antigravity: none known, not isolated.
 - **Backpressure delays, with bounds** (02d): under `overflow: delay` a full queue or a spent
   `rate:` **holds** the run: it is `submitted` with `held: rate|queue` and `held_since`, and
-  `run.submitted` says `held` and `detail`; nothing is emitted when it leaves hold (the next is
+  `run.submitted` says `held` and `detail`; nothing is logged when it leaves hold (the next is
   `run.working`, or a final state). At most `hold:` runs per rule are held; one more is
   `run.rejected` with detail `hold: 20 full`. A rule that holds runs holds every new one too (first
   in, first out). They enter the queue, oldest first, when the role's queue has room and the
@@ -3722,7 +3722,7 @@ post_merge:                      # optional: a source's suite, run on its main e
   `anfsd inbox answer` refuses inside a run (`ANFS_RUN`, a working run's process group or session,
   a process below its pid), types the id back at `/dev/tty` where a terminal is needed (`-y` and
   the toolkit API get 77), writes `answer.json` exclusively and wakes anfsd (SIGUSR1); anfsd checks
-  it again, emits `approval.given`/`.refused` with that actor (`via: cli|ui`) and acts. **An
+  it again, logs `approval.given`/`.refused` with that actor (`via: cli|ui`) and acts. **An
   `approval.*` line in any spool is a record, never an answer**: a run's is stamped with the run's
   actor (02d), and nothing acts on it.
 
@@ -3773,12 +3773,12 @@ need not be up; a run is its id or the id's last 8 characters:
 
 ## Key Files
 
-- `<lib>/organizations.yml` (`distro/lib/anfs/`, the installed anfs's) — the tool's own list: the
+- `<lib>/machine.yml` (`distro/lib/anfs/`, the installed anfs's) — the tool's own list: the
   organisation `anfs` and its sources `kernel`, `extensions`; the lowest layer, read-only (Source
   Precedence; `ANFS_ORGS_DEFAULT` names another, empty none: tests)
 - `~/.config/anfs/columns.yml` — the vocabulary of every list's columns, linked from anfs/anfs
   ("Lists and --json"; `anfs tool check`'s `columns` row reads it)
-- `~/.config/anfs/organizations.yml` — this machine's organisations, the highest layer: written by
+- `~/.config/anfs/machine.yml` — this machine's organisations, the highest layer: written by
   `anfs organization` and `anfs source` only (add, remove, set, migrate), never linked from a repo
   (Source Precedence)
 - `~/.config/anfs/organizations/<org>.yml` — an organisation's declaration: a link anfs makes to
@@ -3970,7 +3970,7 @@ Rules:
   runs every handler and returns 0. `anfs_emit --once` remembers the event and its args, and a
   later `anfs_on` for it is called at once: a tool fires `<tool>.loaded` that way at the end of
   its snippet. Registering for a tool that is not installed needs no guard. `anfs_on --list`
-  shows what is registered. In-shell only: `anfs_publish` writes the durable event log.
+  shows what is registered. In-shell only: `anfs_event_log` writes the durable event log.
 - **The helpers are core's; nothing in core borrows from a package repo.** `anfs_complete`, `os`,
   `load_conf` and the events are anfs/anfs's (`sh/10-lib/`), so core's snippets (`mconf`,
   `sconf`, `cconf`, the completions) work in bash and need no shell package. The one runtime call
@@ -3996,7 +3996,7 @@ otherwise: no local relabelling).
 The lists come in three layers, merged lowest first (`gitsrc_collect`); a higher layer's value of
 a key wins, a value's layer is the layer that states it, a source's the lowest that declares it:
 
-1. **the tool's own list** (`default`), `lib/anfs/organizations.yml` inside the installed anfs:
+1. **the tool's own list** (`default`), `lib/anfs/machine.yml` inside the installed anfs:
    the organisation `anfs` (`origin: anfs-io`, `resolve: auto`) with `kernel` and `extensions`.
    Read-only, never a file in `~/.config`: a release changes it without touching anyone's file.
 2. **each organisation's `organization.yml`** (`org`), at the top of its default source, linked as
@@ -4004,12 +4004,12 @@ a key wins, a value's layer is the layer that states it, a source's the lowest t
    pulls the default source, or `organization migrate` runs). Its sources only, keyed by label,
    complete, and optionally `name:`. Read only for an organisation the other lists name; the
    sources it declares are cloned in the same `source update`.
-3. **this machine's list** (`machine`), `~/.config/anfs/organizations.yml`: written only by `anfs
+3. **this machine's list** (`machine`), `~/.config/anfs/machine.yml`: written only by `anfs
    organization` and `anfs source`; says which organisations are on this machine, adds sources
    of its own and overrides the rest.
 
 ```yaml
-# ~/.config/anfs/organizations.yml (the tool's own list has the same shape)
+# ~/.config/anfs/machine.yml (the tool's own list has the same shape)
 organizations:
   rjayroach: {resolve: auto, priority: 1}
   lgat: {origin: lgat-io, priority: 2}
@@ -4068,7 +4068,7 @@ dependency of one of its own resources is still found in it (the dependent's ori
 
 The lists before the organisations (`user.yml`, `system.yml`) are not read (a clean cut): every
 tool warns while one is in `~/.config/anfs`, and `anfs organization migrate` (`gitsrc_migrate`)
-turns them into `organizations.yml` once (user.yml's order becomes priorities 1..n, an active
+turns them into `machine.yml` once (user.yml's order becomes priorities 1..n, an active
 entry `resolve: auto`; an entry for anfs-io's `.anfs`, `system` or `stack`, or the names `core`
 and `stack`, is a source of `anfs`, its ref kept) and takes both away (a plain file kept under
 `~/.local/state/anfs/migrated/`). Then each checkout moves to its organisation's place
@@ -4282,7 +4282,7 @@ priority 1. (Claude's reading, not decided by the person: it is the first of the
 organisations a bare name reaches.) Its name is an organisation's like any other (`name:` in its
 `organization.yml`, else its GitHub owner); `user` and `local` cannot be one.
 
-- `anfs onboard` (its `repo` step, `lib/anfs/onboard.sh`) creates it locally: `git init` at `~/.local/share/anfs/sources/<name>/anfs` (`--repo-name`, an option only, default this machine's user name; one that cannot be an organisation's name, `user` and `local` included, is 64), with an `organization.yml` at its top (`name: <name>`, `sources: {anfs: {origin: .anfs}}`), listed first in the machine's `organizations.yml` (priority 1, `resolve: auto`, its default source's origin the directory), and committed. `--repo url --repo-url <url>` (or `--repo <url>`) does what `install.sh --repo` does; `--repo new` is `local` plus anfs/git's `publish` step creating it on GitHub and rewriting its entry's url to it; `--repo skip` leaves it (the row is `skip`). This replaced `ppm customize`.
+- `anfs onboard` (its `repo` step, `lib/anfs/onboard.sh`) creates it locally: `git init` at `~/.local/share/anfs/sources/<name>/anfs` (`--repo-name`, an option only, default this machine's user name; one that cannot be an organisation's name, `user` and `local` included, is 64), with an `organization.yml` at its top (`name: <name>`, `sources: {anfs: {origin: .anfs}}`), listed first in the machine's `machine.yml` (priority 1, `resolve: auto`, its default source's origin the directory), and committed. `--repo url --repo-url <url>` (or `--repo <url>`) does what `install.sh --repo` does; `--repo new` is `local` plus anfs/git's `publish` step creating it on GitHub and rewriting its entry's url to it; `--repo skip` leaves it (the row is `skip`). This replaced `ppm customize`.
 - `anfs onboard [--check] [step...]` is the whole walk from a fresh install, and it is extensible: anfs owns only the runner and two steps, `packages` (what the sources offer and is not installed) and `repo`. Every other step belongs to an installed package:
   - **Declared** in `package.yml` under `onboard:` (a key ppm owns): `offer` (one line, read while the package is *not* installed, so no code of a package you did not choose ever runs) and `steps` (`name`, `summary`, `after`, `before`; names nobody has are ignored, so they never require another package; and `questions`). anfs's own two are declared the same way, in anfs/anfs's `package.yml`.
   - **Questions** (setup/06, `lib/anfs/onboard.sh`): per question a `name`, a `type` (`input`, the default; `confirm`, answered `yes`/`no`; `select`; `multi`), a `prompt` (the label: the question as a newcomer would be asked it, "What is your full name?"), a `help` (one line, why it is asked, shown under the question), a `flag` (the option's help for whoever types it; default the prompt), `choices` (a list of `{value, label, help}` maps, the label shown and the value the answer, or of `value` / `"value: description"`; or `{run: [cmd, arg...]}` printing `value<TAB>label<TAB>help` lines, label and help optional: vsm's `ppm list --all --meta vsm.backend --columns=package,title`), `none` (a `multi`'s extra choice `none`, labelled so, "Neither": it picks nothing, and an `installs:` question installs nothing for it), `power: true` (never asked of a newcomer: the default is taken, or the option; `--<name> ask` asks it: the profile and the extra packages), a `default` (a value, a list for `multi`, `{run: [...]}`: its first line, every line for `multi`, or `{answer: <question>}`: that question's answer when it has one, else the `run:`; `{user}` in a value is this machine's user name), a `check` (an extended regex every answer must match; a `select` answer that is none of a listed choice must match it), `when: {other: value}` (asked only then), `kind` (the option's value word; default the name upper-cased) `collect: false` (an option only: the step asks for it itself, ssh's `authorize`), `secret: true` (an `input` asked hidden, never written to an answers file nor to the facts: given when applying) and `installs: true` (the answer names a package, or packages for a `multi`: the walk installs those not installed, `ppm install --by manual`, before the step runs, then looks for the steps they bring; vsm's `backend`, whose choices are `ppm list --all --meta vsm.backend`). A `run:` is an argument list, never a shell: its first word is `anfs` itself, a tool in `~/.local/bin`, else found on `PATH`; it must only read (it runs while answers are collected), and one that fails gives nothing. **What a question says is a newcomer's** (`skills/anfs-tool`, "Onboarding text", MUSTs; `anfs tool check`'s `onboard` row fails a question with no prompt or help, and a listed choice labelled with a `<org>/<name>` id): no tool names (anfs, ppm, vsm, fnox, psm) and no ids in a prompt, a help or a choice a newcomer sees; a package is shown by its `title:`. **Every question is an option of `anfs onboard`** (`--<name> <KIND>`, its `flag` (else its prompt) as the help, a listed choice set added; a `multi`'s is `<KIND>...`, repeating, and any other given twice is a usage error): derived, never written twice, read from every source's packages when the line is about onboard, so `--install ssh --key local` works in one go. Before a step that is not done runs (its detect first), the walk answers what its questions lack: given (an option) and checked (64 when the question does not take it); else a person at a terminal is asked (`anfs_prompt`, again until the answer is one it takes); else `-y` takes the default; else the step asks itself, which without a terminal is its usage error naming the option. The answer is `CLI_OPT[<name>]` and `onboard_opt <name>` in the step. `anfs onboard` is `cli_cmd --asks`: `-i` asks only what the steps lack, never every option.
@@ -4293,7 +4293,7 @@ organisations a bare name reaches.) Its name is an organisation's like any other
   - **Run** by `ppm __onboard <repo/pkg> <function>`, one process per call, so steps share what they learn through a facts file that lasts for the run. Exit 0 is done, 1 is not done, anything else ends the walk (64: a question no option answered).
   - Nothing is recorded: a rerun does only what is missing. `-y` takes proposals but never installs an offer, authorizes a key, picks a vault or publishes a repo; those need their option.
   - `anfs/git` (identity; github and publish, each a `confirm` question, `--github`/`--publish yes|no`: github's sign-in needs a browser, so with no terminal the step is skipped with a `next:` line and `-y` unattended goes on), `anfs/ssh` (key, access) and `anfs/vsm` (backend) use it. (`anfs/1password`'s 1Password steps, pm, pm-key and pm-github, were removed in the anfs space's secrets/03: secrets setup is vsm's; onboarding is being redesigned, `units/onboarding.md`.) Tests: `packages/anfs/tests/onboard.bats` (the runner, with a fixture source) and stack's `packages/git/tests/onboard.bats` (those steps, with `gh` and `ssh-add` stubbed).
-- Its `anfs` package, if it has one, is a layer of `anfs/anfs`, so files it ships win over the toolkit's defaults: an `anfs.env` of its own if it wants one (the list of organisations is never a package's: only `anfs organization` and `anfs source` write `~/.config/anfs/organizations.yml`) (it replaces core's whole; a machine's values belong in `anfs.local.env`, a tool's in `~/.config/<tool>/<tool>.local.env`).
+- Its `anfs` package, if it has one, is a layer of `anfs/anfs`, so files it ships win over the toolkit's defaults: an `anfs.env` of its own if it wants one (the list of organisations is never a package's: only `anfs organization` and `anfs source` write `~/.config/anfs/machine.yml`) (it replaces core's whole; a machine's values belong in `anfs.local.env`, a tool's in `~/.config/<tool>/<tool>.local.env`).
 - `install.sh --repo <url> [--as <name>]` (a git URL or a local path) and `anfs onboard --repo
   <url>` add it with `gitsrc_add_own` (`anfs organization __own <url> [<name>]`, plumbing, prints
   the name): an organisation of the machine's list, `resolve: auto`, priority 1, its default source
@@ -4538,10 +4538,10 @@ distro/lib/anfs/     what every tool sources
                # "Records"
   platform.sh  # platform() (macos/debian/fedora) and os() (macos/linux), bash 3.2, bootstrap set
   log.sh       # anfs_info/warn/die/fail/debug, the log file (anfs log), ANFS_DEBUG, ANFS_TRACE
-  callbacks.sh # anfs_callback_register/unregister/emit/list/file: events across processes
-  events.sh    # the event log: space ids (anfs_space_id_new/_read/_write), anfs_publish (one CloudEvent
-               # per line in STATE, built by _anfs_ev_envelope only), anfs_events_space_at/_named, and
-               # events ls (anfs_events_cli, anfs_events_ls; read through _anfs_ev_parse only). anfs
+  callbacks.sh # anfs_callback_register/unregister/invoke/list/file: callbacks across processes
+  events.sh    # the event log: space ids (anfs_space_id_new/_read/_write), anfs_event_log (one CloudEvent
+               # per line in STATE, built by _anfs_ev_envelope only), anfs_event_space_at/_named, and
+               # events ls (anfs_event_cli, anfs_event_ls; read through _anfs_ev_parse only). anfs
                # and wsm source it. See "Events"
   service.sh   # a user's long-running service: a launchd agent or a systemd user unit, written (absolute
                # paths, PATH, HOME), loaded, stopped, removed, asked (anfs_service_*; ANFS_SERVICE_OS for
@@ -4559,7 +4559,7 @@ distro/lib/anfs/     what every tool sources
   tool/template/ # the generated tool, placeholders {{tool}} {{TOOL}} {{description}} {{author}}
                # and #{{if records}} ... #{{else}} ... #{{end}} blocks (anfs tool new --records)
   tool/calls.awk # anfs tool check's calls rule: a call to another tool's install or remove passes --by
-  interaction.sh # anfs interaction (anfs_interaction_cli: note, list): candidates for a structured
+  interaction.sh # anfs interaction (anfs_interaction_cli: new, list): candidates for a structured
                # exchange between agents or layers, one JSON line each in STATE. See "Interaction
                # candidates: anfs interaction"
   iso.sh       # install ISOs: the store ($ANFS_ISO_HOME, ~/.cache/anfs/isos), anfs_iso_fetch (resume,
@@ -4767,7 +4767,7 @@ bats packages/anfs/tests     # lib/anfs: paths.sh's settings (conf.bats; setting
                              # interaction.sh (interaction.bats),
                              # tool.sh (tool.bats: a tool generated, installed by ppm, its own
                              # tests and anfs tool check passing),
-                             # events.sh (events.bats: emit, ls, follow; ANFS_EVENTS=on per command)
+                             # events.sh (events.bats: log, ls, follow; ANFS_EVENTS=on per command)
                              # tests/all itself (runner.bats: the order, the times file, the timeout,
                              # --rerun, the timing and slow tags, --changed, the lock, the history;
                              # affected.bats: the map, slow-when)

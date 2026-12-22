@@ -10,7 +10,7 @@ the installed anfs's (core's `distro/`, which the `anfs` formula installs: `<pre
 | `anfs` (the installed anfs's) | `anfs setup` (clones the sources and installs the base: install.sh's last step), `anfs organization`, `anfs source` (and `anfs source install <source>`; `anfs source push [source...\|--all] [-n]` pushes the current branch of each source ahead of its upstream, plain `git push`, one row each, pushed once more when the pre-push hook bumped versions and said `bumped: push again`), the stacks (`anfs list|show|install|remove|path`), `anfs implode`, `anfs iso` (the `iso` tool below) |
 | `~/.local/bin/iso` | the ISO catalog and the store every tool shares (`lib/anfs/iso.sh`): `iso ls\|pull\|rm\|path\|prune\|add\|update\|show`, and `iso catalog ls\|rm\|sources`; `ISO_ARCH` (amd64) is what an id means, in `~/.config/iso/iso.env`. pmm and ventoy call the library, not the command |
 | `lib/anfs/` (the installed anfs's) | the libraries every tool sources: `platform.sh` (`platform`, `os`), `link.sh`, `manifest.sh` and `files.sh` (how packages and spaces are placed: links, `links:`/`files:`/`platforms:`, copies), `paths.sh` (where everything lives, and every tool's settings: `anfs_load_conf`), `sources.sh` (the organisations and their sources), `rename.sh` (`anfs organization migrate`'s moves: a checkout's new place through every record and link), `repo.sh` (one clone at one path: clone, state, pull, ssh, push; and the `push` command `anfs source` and `wsm repo` share), `resolve.sh` (the one lookup library: finding resources in a tool's local origin and the sources, ordering them by dependency), `stacks.sh` (stacks: the manifest, install and remove, the record), `iso.sh` (the ISO store, its catalog and the `iso` commands) |
-| `~/.config/anfs/organizations.yml` | this machine's organisations, written by `anfs organization` and `anfs source` only (below, "Organisations and sources"); `~/.config/anfs/organizations/<org>.yml`, their organization.yml files, links `anfs source update` makes; the tool's own list is `lib/anfs/organizations.yml` (the installed anfs's, read-only) |
+| `~/.config/anfs/machine.yml` | this machine's organisations, written by `anfs organization` and `anfs source` only (below, "Organisations and sources"); `~/.config/anfs/organizations/<org>.yml`, their organization.yml files, links `anfs source update` makes; the tool's own list is `lib/anfs/machine.yml` (the installed anfs's, read-only) |
 | `~/.config/anfs/anfs.env` | anfs's own settings (`ANFS_*`, shared by the tools) and Homebrew's, each documented with its default; each tool ships its own `~/.config/<tool>/<tool>.env` |
 | `~/.local/bin/anfs-hooks` | `anfs hooks status\|install\|uninstall [repo...]`: wires a repo (a source's alias or a path; none: `ANFS_HOOKS_REPOS`) to core's git hook runner through its own `core.hooksPath`, never the global one; a repo with a hooksPath of its own is left alone, one on anfs-dev/dev's old `~/.config/git/ppm-hooks` is moved |
 | `lib/anfs/git-hooks/` | the git hook runner: the repo's own `.git/hooks/<hook>`, then each package's piece, `~/.local/lib/anfs.d/<package>/hooks/<hook>` (`git config anfs.hook.<package> off` skips one); anfs/anfs's are pre-commit (manifests, bands, the layering check where a repo has `.layering-allow`) and pre-push (patch bumps where `git config anfs.bump patch`) |
@@ -48,7 +48,7 @@ The core skill `anfs-bug-report` is how an agent uses it: it reproduces the bug 
 runs `wait` in the background; invoked with no bug in hand (`/anfs-bug-report check`) it runs
 `anfs report check`. Install it like the other core skills: `psm install anfs/anfs-bug-report`.
 
-`anfs interaction note --kind relay --layers anfs,cnfs --what "..." [--why --cost --rot --link]`
+`anfs interaction new --kind relay --layers anfs,cnfs --what "..." [--why --cost --rot --link]`
 notes a candidate for a structured exchange between agents or layers, one line in
 `~/.local/state/anfs/interactions/<YYYY-MM>.jsonl`; `anfs interaction ls` lists them. The core
 skill `anfs-interactions` tells an agent when (`psm install anfs/anfs-interactions`).
@@ -88,16 +88,16 @@ the toolkit — `pcm`, `psm`, `wsm` and the `podman`, `varlock` and `node` they 
 **Customizing it.** Your own repo's `anfs` package (`<you>/anfs`, which `anfs onboard` creates; `<you>` is its
 name, never `user`) is
 a layer of this one: an `anfs.env` there would replace this one whole. Your sources are never in a
-package: they are `~/.config/anfs/organizations.yml`, written by `anfs organization` and `anfs source`. This machine's values go in `~/.config/anfs/anfs.local.env` (each tool's in
+package: they are `~/.config/anfs/machine.yml`, written by `anfs organization` and `anfs source`. This machine's values go in `~/.config/anfs/anfs.local.env` (each tool's in
 `~/.config/<tool>/<tool>.local.env`). The environment wins over both files. `anfs config list`
 shows anfs's settings and where each is from, `anfs config list --all` every installed tool's, and
 `<tool> config set NAME=value` writes that tool's local file.
 
 **Organisations and sources.** Three layers, merged lowest first (`lib/anfs/sources.sh`): the
-tool's own list (`lib/anfs/organizations.yml`: anfs-io's organisation `anfs`, read-only, a release
+tool's own list (`lib/anfs/machine.yml`: anfs-io's organisation `anfs`, read-only, a release
 changes it), each organisation's `organization.yml` (at the top of its `.anfs` repo, linked as
 `~/.config/anfs/organizations/<name>.yml` by `anfs source update`), and this machine's
-`~/.config/anfs/organizations.yml`, written only by `anfs organization` and `anfs source`:
+`~/.config/anfs/machine.yml`, written only by `anfs organization` and `anfs source`:
 
 ```yaml
 organizations:
@@ -145,7 +145,7 @@ back). A detached source with commits no branch or tag has is not moved: they ar
 to keep them. This is how a host follows anfs's stable release while another stays on main.
 
 **Migrating a host.** The lists before the organisations (`user.yml`, `system.yml`) are not read;
-every tool warns while they are there. `anfs organization migrate` writes `organizations.yml` from
+every tool warns while they are there. `anfs organization migrate` writes `machine.yml` from
 `user.yml` (its order as priorities 1..n, `resolve: auto` for each entry that was active; anfs-io's
 `.anfs`, system and stack are the tool's own `anfs/anfs`, `anfs/kernel`, `anfs/extensions`), takes
 both files away (a link removed, a plain file moved to `~/.local/state/anfs/migrated/`), moves each
@@ -242,7 +242,7 @@ does not exist is exit 64. It is read from the environment only, never a setting
 the command changes is changed for real, so it is for trying a branch by hand, not for tests:
 `anfs work run` unsets it and `anfs work env` starts with `unset ANFS_WORK ANFS_WORK_SAID
 ANFS_EVENTS_SPOOL`, and every test helper unsets it too. `ANFS_EVENTS_SPOOL` (a run anfsd
-dispatched: its own spool) goes with it, so the tests a run starts never emit into the run's spool
+dispatched: its own spool) goes with it, so the tests a run starts never log into the run's spool
 as the run. The rules are core's (`lib/anfs/work.sh`; core AGENTS.md, "Running
 a job's code: ANFS_WORK").
 
@@ -251,8 +251,8 @@ Its tests: `timeout 300 bats packages/anfs/tests/anfs-work.bats </dev/null`.
 `tests/` holds the bats suites for `lib/anfs` (see AGENTS.md, Testing); the end-to-end round
 trips are in the anfs-dev source.
 
-**Events** (`lib/anfs/events.sh`): `anfs_publish` appends one CloudEvent per line to
+**Events** (`lib/anfs/events.sh`): `anfs_event_log` appends one CloudEvent per line to
 `~/.local/state/anfs/events/<space id>/<YYYY-MM>.jsonl` (`host/` outside any space); `anfs report`
-emits `report.filed` and `report.closed`, `anfs organization` and `anfs source` `organization.added|removed|changed` and `source.added|removed|changed|updated` (the merged view, last seen in `$XDG_STATE_HOME/anfs/sources.view`), ppm `package.*`. `anfs events ls [SPEC...] [--all]` reads every space and
-the host scope (SPECs resolved by wsm), with `--type`, `--subject`, `--since`, `--by`, `--after`,
+logs `report.filed` and `report.closed`, `anfs organization` and `anfs source` `organization.added|removed|changed` and `source.added|removed|changed|updated` (the merged view, last seen in `$XDG_STATE_HOME/anfs/sources.view`), ppm `package.*`. `anfs events ls [SPEC...] [--all]` reads every space and
+the machine scope (SPECs resolved by wsm), with `--type`, `--subject`, `--since`, `--by`, `--after`,
 `--json`, and `-f [--once]` to follow or wait. `ANFS_EVENTS=off` turns it off. AGENTS.md "Events".

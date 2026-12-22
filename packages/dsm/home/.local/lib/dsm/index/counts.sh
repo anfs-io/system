@@ -67,7 +67,7 @@ _cn_any_notices() {
 }
 
 # The notices the store's space owes a response or an action on, as {count, rows}: notice list's
-# owed rows (id, title, asker, role, date, published_at, register), the oldest published first
+# owed rows (id, title, asker, role, date, posted_at, register), the oldest posted first
 _cn_notices() {
   local limit="$1" n
   if [[ "$_CN_NOTICES" != true ]]; then printf '{"count":0,"rows":[]}\n'; return 0; fi
@@ -81,9 +81,9 @@ _cn_notices() {
   _nt_load
   _nt_uptake
   _nt_rows
-  jq -c --argjson limit "$limit" --arg reg "${P_NAME[$NT_RI]}" --arg as "$NT_AS" '[.[] | select(.owed)] | sort_by(.published_at // "") as $o
+  jq -c --argjson limit "$limit" --arg reg "${P_NAME[$NT_RI]}" --arg as "$NT_AS" '[.[] | select(.owed)] | sort_by(.posted_at // "") as $o
     | {count: ($o | length), key: "\($as)@\($reg)",
-       rows: ($o | map({id, title, asker, role, date, published_at, register: $reg}) | .[:$limit])}' <<< "$NT_ROWS"
+       rows: ($o | map({id, title, asker, role, date, posted_at, register: $reg}) | .[:$limit])}' <<< "$NT_ROWS"
 }
 
 # dsm counts [--repo id...] [--limit n]: an array, a store each, in the order asked; a store that

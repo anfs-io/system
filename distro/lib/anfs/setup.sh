@@ -14,7 +14,7 @@
 #      (ANFS_PACKAGE_ROOT, written into anfs.local.env), so no package is linked into the rest of
 #      the home; a machine whose packages are in the home already (the old layout) keeps it
 #   4. --repo: your customization repo, your own organisation (priority 1 in the machine's
-#      organizations.yml), and its anfs package
+#      machine.yml), and its anfs package
 #   5. the other sources (`anfs source update`; with --sources, DIR's linked first). DIR is laid out
 #      like the sources' directory: DIR/<org>/anfs for an organisation's default source,
 #      DIR/<org>/<label> for any other (sources.sh's gitsrc_subdir)

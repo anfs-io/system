@@ -30,7 +30,7 @@ setup() {
   SRC="$T/srcs/t"
   mkdir -p "$SRC/packages"
   mkdir -p "$HOME/.local/share/anfs/sources/t" && ln -s "$SRC" "$HOME/.local/share/anfs/sources/t/anfs"
-  printf 'organizations:\n  t: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$SRC" > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations:\n  t: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$SRC" > "$HOME/.config/anfs/machine.yml"
   ROOT="$HOME/.local/share/anfs/extensions"
   # tool: a command, its library, its shipped settings, a shell snippet
   pkg tool 'version: 1.0.0

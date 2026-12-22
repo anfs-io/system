@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# lib/anfs/callbacks.sh: registering with a tool, and the tool emitting an event to whoever did.
+# lib/anfs/callbacks.sh: registering with a tool, and the tool invoking the callbacks of whoever did.
 # Also `anfs callbacks` and `anfs log`, the commands over this and log.sh.
 # Run: bats packages/anfs/tests/
 
@@ -63,10 +63,10 @@ SH
   [ "$output" = "two" ]
 }
 
-@test "emit calls every listener with the event and the arguments, in order" {
+@test "invoke calls every listener with the event and the arguments, in order" {
   anfs_callback_register toola one "listener a"
   anfs_callback_register toola two "listener b --flag"
-  anfs_callback_emit toola thing.installed x "y z"
+  anfs_callback_invoke toola thing.installed x "y z"
   run cat "$CALLS"
   [ "${lines[0]}" = "a thing.installed x y z" ]
   [ "${lines[1]}" = "b --flag thing.installed x y z" ]
@@ -80,23 +80,23 @@ echo "\$#" >> "$CALLS"
 SH
   chmod +x "$BATS_TEST_TMPDIR/bin/count"
   anfs_callback_register toola one count
-  anfs_callback_emit toola thing.installed "two words" 'a;b' '$HOME'
+  anfs_callback_invoke toola thing.installed "two words" 'a;b' '$HOME'
   run cat "$CALLS"
   [ "$output" = "4" ]
 }
 
 @test "nothing runs without arguments, without registrations, or for another tool" {
-  anfs_callback_emit toola thing.installed x
+  anfs_callback_invoke toola thing.installed x
   anfs_callback_register toola one "listener a"
-  anfs_callback_emit toola thing.installed
-  anfs_callback_emit toolb thing.installed x
+  anfs_callback_invoke toola thing.installed
+  anfs_callback_invoke toolb thing.installed x
   [ ! -f "$CALLS" ]
 }
 
 @test "a failing listener is reported and the rest still run" {
   anfs_callback_register toola bad "false"
   anfs_callback_register toola good "listener ok"
-  run anfs_callback_emit toola thing.removed x
+  run anfs_callback_invoke toola thing.removed x
   [ "$status" -eq 0 ]
   [[ "$output" == *"toola: warning: callback of bad for toola thing.removed failed (exit 1): false"* ]]
   run cat "$CALLS"
@@ -106,7 +106,7 @@ SH
 @test "a listener whose command is gone is skipped quietly, and reads as stale" {
   anfs_callback_register toola gone "no-such-command x"
   anfs_callback_register toola good "listener ok"
-  run anfs_callback_emit toola thing.installed x
+  run anfs_callback_invoke toola thing.installed x
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   run anfs_callback_list toola
@@ -123,24 +123,24 @@ SH
   chmod +x "$BATS_TEST_TMPDIR/bin/greedy"
   anfs_callback_register toola a greedy
   anfs_callback_register toola b "listener after"
-  anfs_callback_emit toola thing.installed x < /dev/null
+  anfs_callback_invoke toola thing.installed x < /dev/null
   run cat "$CALLS"
   [ "${lines[1]}" = "after thing.installed x" ]
 }
 
-@test "a listener cannot change the emitting tool: it runs in a subshell" {
-  toola_callback_invoke() { LEAK=yes; cd /; }
+@test "a listener cannot change the invoking tool: it runs in a subshell" {
+  toola_callback_run() { LEAK=yes; cd /; }
   anfs_callback_register toola one anything
   local here="$PWD"
-  anfs_callback_emit toola thing.installed x
+  anfs_callback_invoke toola thing.installed x
   [ -z "${LEAK:-}" ]
   [ "$PWD" = "$here" ]
 }
 
 @test "a tool's own invoker replaces the default, and gets name, handler, event, arguments" {
-  toola_callback_invoke() { echo "$*" >> "$CALLS"; }
+  toola_callback_run() { echo "$*" >> "$CALLS"; }
   anfs_callback_register toola pkg/one some_function
-  anfs_callback_emit toola thing.installed x y
+  anfs_callback_invoke toola thing.installed x y
   run cat "$CALLS"
   [ "$output" = "pkg/one some_function thing.installed x y" ]
 }
@@ -180,13 +180,13 @@ SH
   [ ! -e "$FILE" ]
 }
 
-@test "emit calls a listener with --on only for its events; one without hears every event" {
+@test "invoke calls a listener with --on only for its events; one without hears every event" {
   anfs_callback_register toola one "listener a" --on thing.removed
   anfs_callback_register toola two "listener b"
   anfs_callback_register toola three "listener c" --on thing.installed thing.removed
-  anfs_callback_emit toola thing.installed x
-  anfs_callback_emit toola thing.removed y
-  anfs_callback_emit toola thing.installedx z
+  anfs_callback_invoke toola thing.installed x
+  anfs_callback_invoke toola thing.removed y
+  anfs_callback_invoke toola thing.installedx z
   run cat "$CALLS"
   [ "${lines[0]}" = "b thing.installed x" ]
   [ "${lines[1]}" = "c thing.installed x" ]

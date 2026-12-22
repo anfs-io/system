@@ -50,7 +50,7 @@ An **organisation** is a namespace (every address names one: `anfs/pcm`, `lgat/s
 `<org>/anfs`, its `.anfs` repo. Three layers of lists are merged into one priority order: the
 tool's own (the organisation `anfs`, inside the installed anfs), each organisation's
 `organization.yml` (linked as `~/.config/anfs/organizations/<org>.yml` from its `.anfs`), and this
-machine's `~/.config/anfs/organizations.yml` (written by `anfs organization` and `anfs source`; it
+machine's `~/.config/anfs/machine.yml` (written by `anfs organization` and `anfs source`; it
 overrides the others and holds the priorities, plain numbers, 1 first). `anfs source list` shows
 the sources and what each one provides.
 

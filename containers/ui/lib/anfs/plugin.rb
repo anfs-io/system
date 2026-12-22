@@ -25,7 +25,7 @@ module Anfs
   #       r.is(:item_id) { |id| r.patch { plugin_act("state", id) } }   # PATCH /items/:id, a job
   #     end
   #     action("state") { |params, anfs| anfs.dsm.state(id: params["subject"], state: params["state"]) }  # nil: 422
-  #     notice { Anfs::Notice.new(key: "items-stale", text: "...", href: "/items", tone: :warn) }  # or nil
+  #     banner { Anfs::Banner.new(key: "items-stale", text: "...", href: "/items", tone: :warn) }  # or nil
   #     branch("units") { |r| r.get(:unit) { |unit| plugin_page(unit, ...) } }   # /units/...
   #     space_section("Records") { |space| Views::Items::SpaceSection.new(...) }   # or nil: none
   #   end
@@ -52,7 +52,7 @@ module Anfs
   # /commands/<id>), with the ui's checks (same origin, the CSRF token, local unless ANFS_UI_REMOTE_ACTIONS=1).
   class Plugin
     include RouteNames
-    include PluginNotices
+    include PluginBanners
     include PluginNavs
     include PluginSections
 

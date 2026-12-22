@@ -58,8 +58,8 @@ mksource() {
   local id="$1" repo="${2:-}" owner o l
   [[ "$id" == */* ]] || id="$id/anfs"
   o="${id%%/*}" l="${id#*/}"
-  [[ -n "$(O="$o" yq -r '.organizations[strenv(O)] // ""' "$HOME/.config/anfs/organizations.yml" 2>/dev/null)" ]] || org "$o"
-  owner=$(O="$o" yq -r '.organizations[strenv(O)].origin // strenv(O)' "$HOME/.config/anfs/organizations.yml")
+  [[ -n "$(O="$o" yq -r '.organizations[strenv(O)] // ""' "$HOME/.config/anfs/machine.yml" 2>/dev/null)" ]] || org "$o"
+  owner=$(O="$o" yq -r '.organizations[strenv(O)].origin // strenv(O)' "$HOME/.config/anfs/machine.yml")
   if [[ "$l" == anfs ]]; then [[ -n "$repo" ]] || repo=.anfs
   else src "$id" ${repo:+origin=$repo}; [[ -n "$repo" ]] || repo="$l"
   fi

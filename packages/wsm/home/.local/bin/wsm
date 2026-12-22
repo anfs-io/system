@@ -89,20 +89,20 @@ EX_NOTFOUND=1 EX_AMBIGUOUS=2 EX_USAGE=64 EX_UNAVAIL=69 EX_EXISTS=73
 
 # Events (lib/anfs/callbacks.sh): the spaces this run installed that were not installed before,
 # and the ones it removed, as ids (<org>/<path>; <org> for its default source's root space).
-# _wsm_callback_emit tells whoever registered with wsm (space.removed, then space.installed), once,
+# _wsm_callback_invoke tells whoever registered with wsm (space.removed, then space.installed), once,
 # when the command is over; wsm does not know who that is.
 WSM_EV_INSTALLED=() WSM_EV_REMOVED=()
-_wsm_callback_emit() {
+_wsm_callback_invoke() {
   local -a installed=("${WSM_EV_INSTALLED[@]}") removed=("${WSM_EV_REMOVED[@]}")
   WSM_EV_INSTALLED=() WSM_EV_REMOVED=()
-  [[ ${#removed[@]} -eq 0 ]] || anfs_callback_emit wsm space.removed "${removed[@]}"
-  [[ ${#installed[@]} -eq 0 ]] || anfs_callback_emit wsm space.installed "${installed[@]}"
+  [[ ${#removed[@]} -eq 0 ]] || anfs_callback_invoke wsm space.removed "${removed[@]}"
+  [[ ${#installed[@]} -eq 0 ]] || anfs_callback_invoke wsm space.installed "${installed[@]}"
 }
 # A directory for the run's own files (the lists the check reads), made when first needed
 WSM_TMP=""
 _wsm_tmp() { [[ -n "$WSM_TMP" ]] || WSM_TMP=$(mktemp -d "${TMPDIR:-/tmp}/wsm.XXXXXX"); }
 # On EXIT, so a run that installed some spaces and then failed still reports those
-trap '_wsm_callback_emit; [[ -z "$WSM_TMP" ]] || rm -rf -- "$WSM_TMP"' EXIT
+trap '_wsm_callback_invoke; [[ -z "$WSM_TMP" ]] || rm -rf -- "$WSM_TMP"' EXIT
 
 # Names are paths of any depth (lib/anfs resolve.sh): the first segment is the source when it is
 # one, and a resource is a directory holding a space.yml
@@ -263,7 +263,7 @@ refuses or the schema does not allow; warnings, what is kept and read as none
 or not read at all. anfsd's keys are anfsd's (anfs agents rules). Exit 1 on
 an error" --arg "[spec]" --example "wsm validate lgat/" \
   --table "SPACE:space LEVEL:level FIELD:field MESSAGE:message :description" --read
-anfs_events_cli "the space around . (no SPEC), or the spaces SPEC names: an id
+anfs_event_cli "the space around . (no SPEC), or the spaces SPEC names: an id
 is that space, x/ the subtree"
 cli_group lease "Leases: a role held in a space by one process at a time
 
@@ -2734,7 +2734,7 @@ cmd_id() {
   local -A touched=()
   if [[ -z "$spec" ]]; then
     ! $new || cli_usage_err "--new needs a SPEC: wsm id --new <space>"
-    anfs_events_space_at "$PWD" || fail "$EX_NOTFOUND" "not inside a space: wsm id <spec>"
+    anfs_event_space_at "$PWD" || fail "$EX_NOTFOUND" "not inside a space: wsm id <spec>"
     case "$ANFS_EV_SIDRC" in
       0) printf '%s\n' "$ANFS_EV_SID"; return 0 ;;
       2) fail 1 "${ANFS_EV_SPATH:-this space} has an invalid id: '$REPLY' (10 of a-z0-9)" ;;
@@ -3294,7 +3294,7 @@ cmd_events_list() {
   local sid
   ANFS_EVENTS_DIRS=() ANFS_EVENTS_EVERY=false
   if [[ $# -eq 0 ]]; then
-    anfs_events_space_at "$PWD" || fail "$EX_NOTFOUND" "not inside a space: wsm events ls <spec>"
+    anfs_event_space_at "$PWD" || fail "$EX_NOTFOUND" "not inside a space: wsm events ls <spec>"
     [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id --new ${ANFS_EV_SPATH:-<space>}" "${ANFS_EV_SPATH:-this space} has no id, so no events"
     ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/$ANFS_EV_SID")
   else
@@ -3302,7 +3302,7 @@ cmd_events_list() {
     out=$(_event_sids "$@") || exit $?
     while IFS= read -r sid; do ANFS_EVENTS_DIRS+=("$ANFS_EVENTS_HOME/$sid"); done <<< "$out"
   fi
-  anfs_events_ls
+  anfs_event_ls
 }
 
 # --- Leases (lib/anfs/lease.sh) -------------------------------------------------------------------
@@ -3327,7 +3327,7 @@ _lease_space() {
     _LS_SID="${SID[$id]}" _LS_SPATH="$id" _LS_SDIR="${SPACE_DIR[$id]}"
     return 0
   fi
-  anfs_events_space_at "$PWD" || fail "$EX_NOTFOUND" "not inside a space: run it in one${2:+ ($2)}"
+  anfs_event_space_at "$PWD" || fail "$EX_NOTFOUND" "not inside a space: run it in one${2:+ ($2)}"
   [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id --new ${ANFS_EV_SPATH:-<space>}" "${ANFS_EV_SPATH:-this space} has no id, so no lease"
   _LS_SID="$ANFS_EV_SID" _LS_SPATH="$ANFS_EV_SPATH" _LS_SDIR="${ANFS_EV_SFILE%/*}"
 }
@@ -3472,7 +3472,7 @@ cmd_lease_release() {
 # --- wsm listen ----------------------------------------------------------------------------------
 #
 # Registers itself in the lease (listen_start: the pending cursor committed or discarded), reads
-# from the cursor (events.sh's anfs_events_follow_from: the backlog, then a tick a second), and on
+# from the cursor (events.sh's anfs_event_follow_from: the backlog, then a tick a second), and on
 # each tick: the holder's pid (kill -0: no fork), the lease file (still this claim and this
 # listener), the batch's window, --max, and the renewal (every third of the TTL; on failure 30s,
 # 60s, 120s, then every 5m: logged once when it starts failing and once when it recovers). Ends by
@@ -3637,11 +3637,11 @@ cmd_listen() {
   # Ended from outside (the hook's timeout, ^C): the lease back to working when it is still ours
   trap '_anfs_log debug "listen: ended by a signal"; anfs_lease_listen_end "$_WL_SID" "$_WL_ROLE" "$_WL_CLAIM" "$_WL_PID" false || true; exit 143' TERM HUP
   trap 'anfs_lease_listen_end "$_WL_SID" "$_WL_ROLE" "$_WL_CLAIM" "$_WL_PID" false || true; exit 130' INT
-  anfs_events_cursor_read "$_L_CURSOR" >/dev/null 2>&1 || true
+  anfs_event_cursor_read "$_L_CURSOR" >/dev/null 2>&1 || true
   if [[ -n "$_EV_CAT" ]]; then _WL_SINCE="${_EV_CAT:11:8}Z"; else _anfs_lease_iso "$_WL_START"; _WL_SINCE="${REPLY:11:8}Z"; fi
   ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/$_WL_SID") ANFS_EVENTS_EVERY=false
   rc=0
-  anfs_events_follow_from "$_L_CURSOR" _wl_line "" _wl_tick || rc=$?
+  anfs_event_follow_from "$_L_CURSOR" _wl_line "" _wl_tick || rc=$?
   trap - TERM HUP INT
   case "$_WL_END" in
     batch)
@@ -3868,7 +3868,7 @@ cmd_role_show() {
   local role="$1" spec="${2:-}" id d=""
   [[ " $WSM_ROLES " == *" $role "* ]] || cli_usage_err "$role is not a role (${WSM_ROLES// /, })"
   if [[ -z "$spec" ]]; then
-    anfs_events_space_at "$PWD" && [[ -n "$ANFS_EV_SPATH" ]] || fail "$EX_NOTFOUND" "not inside a space: wsm role show $role <space>"
+    anfs_event_space_at "$PWD" && [[ -n "$ANFS_EV_SPATH" ]] || fail "$EX_NOTFOUND" "not inside a space: wsm role show $role <space>"
     spec="$ANFS_EV_SPATH"
   fi
   _spec_ok "$spec"

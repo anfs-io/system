@@ -60,7 +60,7 @@ hand the blocked part to someone else; when it exits 0, resume what the bug bloc
 
 The event way, for the closing itself rather than its arrival here: `wsm events ls -f --once
 --type report.closed --subject <id>` (in the space the report is filed in; `anfs events ls` for a
-GitHub report, which goes to the host scope), also as a background command: it prints the
+GitHub report, which goes to the machine scope), also as a background command: it prints the
 `report.closed` event and exits 0 when whoever merges the fix runs `close`, at once if that
 already happened.
 

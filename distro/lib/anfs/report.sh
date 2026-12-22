@@ -43,15 +43,15 @@
 #           bus (or a host alone) writes it: a leaf's reports reach the hub as events. `list`
 #           reads the store's items (dsm list). See "a docs store as the target" below.
 #
-# EVENTS (lib/anfs/events.sh): `new` emits report.filed (data: package, <org>/<name>, and source,
+# EVENTS (lib/anfs/events.sh): `new` logs report.filed (data: package, <org>/<name>, and source,
 # the id of the source that holds it, e.g. anfs/kernel: an organisation's sources share its
 # namespace, so a dispatch rule tells their packages apart by source; title, to, and repo for
 # GitHub; for a file's report also summary, its text without the diagnostics, cut to at most
 # 2048 bytes as JSON, and summary_cut=true when it was cut: spec 0.50.0's REGISTRY), `close` report.closed (data: commit, source, reason), `reopen` report.reopened
 # (data: reason) and `note` report.noted, into the file's space, or the host
-# scope for GitHub; -n emits nothing. `wait` waits on events: it reads the state once, then
-# follows the report's scope and the host scope and reads it again only on this report's
-# report.closed or a source.updated (anfs source update emits one per source whose HEAD moved): one
+# scope for GitHub; -n logs nothing. `wait` waits on events: it reads the state once, then
+# follows the report's scope and the machine scope and reads it again only on this report's
+# report.closed or a source.updated (anfs source update logs one per source whose HEAD moved): one
 # git merge-base per event, none per tick. The bare form of waiting for the close:
 #   wsm events ls -f --once --type report.closed --subject <id>
 #
@@ -414,15 +414,15 @@ _anfs_report_file_max() {
 # ($ANFS_STATE_HOME/reports/<space id>, or reports/host when no space with an id is around it),
 # _R_SCOPE the space id or host
 _anfs_report_records() {
-  _anfs_report_need anfs_events_space_at events.sh
+  _anfs_report_need anfs_event_space_at events.sh
   _R_SCOPE=host
-  if anfs_events_space_at "$1" && [[ -n "$ANFS_EV_SID" ]]; then _R_SCOPE="$ANFS_EV_SID"; fi
+  if anfs_event_space_at "$1" && [[ -n "$ANFS_EV_SID" ]]; then _R_SCOPE="$ANFS_EV_SID"; fi
   REPLY="$ANFS_STATE_HOME/reports/$_R_SCOPE"
 }
 
 # The record of <id>, a report of <file>, into REPLY (its path in the file's scope, _R_RDIR that
 # scope's directory); 1 when there is none. A record in another scope's directory under reports/
-# (the space's id changed, or the file moved to the host scope: ids are unique by date and number)
+# (the space's id changed, or the file moved to the machine scope: ids are unique by date and number)
 # is moved into this one, once, saying so; a section of <file> written before the records (text
 # only) becomes its record, once, saying so, with `Status: open` when it had no Status line;
 # with a third argument, --records, not (show: a section may be another host's, from its event).
@@ -551,7 +551,7 @@ cmd_report_new() {
     _anfs_report_new_record "$rdir" "$_R_FILE" "$title" "$report" || anfs_die "could not write the record in $(anfs_display "$rdir")"
     id="$REPLY"
     _anfs_report_summary "$text" "$title"
-    _anfs_report_publish --at "${_R_FILE%/*}" report.filed "$id" ${_R_PKG:+"package=$_R_PKG" "source=$_R_SOURCE"} "title=$title" to=file \
+    _anfs_report_event_log --at "${_R_FILE%/*}" report.filed "$id" ${_R_PKG:+"package=$_R_PKG" "source=$_R_SOURCE"} "title=$title" to=file \
       ${REPLY:+"summary=$REPLY"} ${_R_CUT:+summary_cut=true}
     _anfs_report_render_unless_anfsd filed "$id" "$_R_RECORD" "$_R_FILE"
     if anfs_json_on; then _anfs_report_json "$id" "" "$_R_FILE" "" true "" "$report" "$title"
@@ -590,7 +590,7 @@ cmd_report_new() {
   url=$(printf '%s\n' "$url" | grep -E '^https?://' | tail -n 1) || true
   [[ "$url" =~ /issues/([0-9]+)$ ]] || anfs_die "gh issue create gave no issue URL: $url"
   id="$repo#${BASH_REMATCH[1]}"
-  _anfs_report_publish --host report.filed "$id" ${_R_PKG:+"package=$_R_PKG" "source=$_R_SOURCE"} "title=$title" to=github "repo=$repo"
+  _anfs_report_event_log --machine report.filed "$id" ${_R_PKG:+"package=$_R_PKG" "source=$_R_SOURCE"} "title=$title" to=github "repo=$repo"
   if anfs_json_on; then _anfs_report_json "$id" "$repo" "" "$url" true "$dups" "$report" "$title"
   else anfs_info "$id: $url"
   fi
@@ -632,10 +632,10 @@ _anfs_report_summary() {
 }
 
 # report.filed and report.closed, into the scope the report is filed in: a file's space (the
-# nearest space.yml above it), or the host scope for GitHub. Never fails the command.
-_anfs_report_publish() {
-  declare -F anfs_publish >/dev/null || return 0
-  anfs_publish "$@"
+# nearest space.yml above it), or the machine scope for GitHub. Never fails the command.
+_anfs_report_event_log() {
+  declare -F anfs_event_log >/dev/null || return 0
+  anfs_event_log "$@"
 }
 
 # --- the file as a view of the records ---------------------------------------------------------
@@ -654,8 +654,8 @@ _anfs_report_render_unless_anfsd() {
   if _anfs_report_store_at "$4"; then
     # a docs store: its item, on the host that writes it (a leaf's: the hub's sink, from the event)
     _anfs_report_writes_project || return 0
-    _anfs_report_need anfs_events_host events.sh
-    anfs_events_host
+    _anfs_report_need anfs_event_host events.sh
+    anfs_event_host
     _anfs_report_item_render "$1" "$2" "$_R_STORE" "${REPLY:-host}" "$3" "" "${3%/*}" ||
       anfs_warn "$(anfs_display "$_R_STORE") not updated: $_R_WHY (the record is $(anfs_display "$3"))"
     return 0
@@ -1017,8 +1017,8 @@ _anfs_report_item_update() {
 # The report.filed of <rid> from <host> in this host's log, into REPLY (the line); 1 none
 _anfs_report_filed_event() {
   local rid="$1" host="$2" here f line
-  _anfs_report_need anfs_events_host events.sh
-  anfs_events_host; here="$REPLY"
+  _anfs_report_need anfs_event_host events.sh
+  anfs_event_host; here="$REPLY"
   REPLY=""
   for f in "$ANFS_EVENTS_HOME"/*/*.jsonl; do
     [[ -f "$f" ]] || continue
@@ -1162,7 +1162,7 @@ cmd_report___sink() {
   _anfs_report_dest_try && [[ "$_R_TO" == file ]] || return 0
   _anfs_report_records "${_R_FILE%/*}"; rdir="$REPLY"
   [[ "$_R_SCOPE" == "${EV_SID:-host}" ]] || return 0
-  anfs_events_host; here="${REPLY:-host}"
+  anfs_event_host; here="${REPLY:-host}"
   host="${EV_HOST:-$here}"
   [[ "$host" == "$here" ]] || foreign=true
   kind="${EV_TYPE#report.}"
@@ -1493,8 +1493,8 @@ cmd_report_list() {
     store=false here=host
     if _anfs_report_store_at "$_R_FILE"; then
       store=true
-      _anfs_report_need anfs_events_host events.sh
-      anfs_events_host; here="${REPLY:-host}"
+      _anfs_report_need anfs_event_host events.sh
+      anfs_event_host; here="${REPLY:-host}"
     fi
     {
       while IFS="$ANFS_US" read -r id title st pkg; do
@@ -1548,8 +1548,8 @@ cmd_report_show() {
   local id="$1" rec host="${CLI_OPT[host]:-}" here
   _anfs_report_parse_id "$id" || anfs_fail 2 "'$id' is no report id (r-<date>-<n>, or owner/repo#<n>)"
   if [[ "$_R_KIND" == file ]]; then
-    _anfs_report_need anfs_events_host events.sh
-    anfs_events_host; here="$REPLY"
+    _anfs_report_need anfs_event_host events.sh
+    anfs_event_host; here="$REPLY"
     if [[ -n "$host" ]]; then _anfs_ev_hostname "$host"; host="$REPLY"; fi
     # not this host's, or no record of it here: from its event
     if [[ -n "$host" && "$host" != "$here" ]] || ! _anfs_report_dest_try || [[ "$_R_TO" != file ]] ||
@@ -1645,11 +1645,11 @@ _anfs_report_show_event() {
 }
 _R_EV_LATER=()
 
-# The scopes a report's events go to, and source.updated's (the host scope), into ANFS_EVENTS_DIRS
+# The scopes a report's events go to, and source.updated's (the machine scope), into ANFS_EVENTS_DIRS
 _anfs_report_scopes() {
   local sid=""
   if [[ "$_R_KIND" == file ]] && _anfs_report_dest_try && [[ "$_R_TO" == file ]] &&
-     anfs_events_space_at "${_R_FILE%/*}"; then
+     anfs_event_space_at "${_R_FILE%/*}"; then
     sid="$ANFS_EV_SID"
   fi
   ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/host") ANFS_EVENTS_EVERY=false
@@ -1672,16 +1672,16 @@ _anfs_report_wait_event() {
   return 1
 }
 
-# The state once; then the report's scope and the host scope followed (events.sh), the state read
+# The state once; then the report's scope and the machine scope followed (events.sh), the state read
 # again only on a report.closed of this id or a source.updated: one git merge-base per event, none
-# per tick. A GitHub issue closed by hand emits nothing: wait sees it at the next source.updated.
+# per tick. A GitHub issue closed by hand logs nothing: wait sees it at the next source.updated.
 cmd_report_wait() {
   local id="$1" timeout="${CLI_OPT[timeout]:-3600}"
   [[ "$timeout" =~ ^[0-9]+$ ]] || cli_usage_err "--timeout is seconds"
-  _anfs_report_need anfs_events_follow events.sh
+  _anfs_report_need anfs_event_follow events.sh
   _anfs_report_parse_id "$id" || anfs_fail 2 "'$id' is no report id (r-<date>-<n>, or owner/repo#<n>)"
   _anfs_report_scopes
-  anfs_events_follow_init
+  anfs_event_follow_init
   _R_WAIT_ID="$id" _R_WAIT_RC=0
   _anfs_report_state "$id" || _R_WAIT_RC=$?
   case "$_R_WAIT_RC" in
@@ -1691,7 +1691,7 @@ cmd_report_wait() {
   esac
   # closed with no fix: nothing to wait for (1)
   if [[ "$_R_STATUS" == closed ]]; then _anfs_report_say_state "$id"; return 1; fi
-  if anfs_events_follow _anfs_report_wait_event $(( EPOCHSECONDS + timeout )); then
+  if anfs_event_follow _anfs_report_wait_event $(( EPOCHSECONDS + timeout )); then
     [[ "$_R_WAIT_RC" != 2 ]] || anfs_fail 2 "$_R_DETAIL"
     _anfs_report_say_state "$id"
     [[ "$_R_STATUS" != closed ]] || return 1
@@ -1747,7 +1747,7 @@ cmd_report_close() {
     gh issue close "$_R_NUM" --repo "$_R_REPO" --reason "not planned" >/dev/null || anfs_die "gh issue close on $id failed"
   fi
   [[ -z "$reason" ]] || data+=("reason=$reason")
-  _anfs_report_publish --host report.closed "$id" ${data[@]+"${data[@]}"}
+  _anfs_report_event_log --machine report.closed "$id" ${data[@]+"${data[@]}"}
   if anfs_json_on; then anfs_result id "$id" status "$([[ -n "$commit" ]] && echo fixed || echo closed)" source "$src" commit "$commit" reason "$reason"
   elif [[ -n "$commit" ]]; then anfs_info "$id: fixed in $src $commit, closed"
   else anfs_info "$id: closed: $reason"
@@ -1771,7 +1771,7 @@ cmd_report_reopen() {
   gh issue reopen "$_R_NUM" --repo "$_R_REPO" >/dev/null || anfs_die "gh issue reopen on $id failed"
   gh issue comment "$_R_NUM" --repo "$_R_REPO" --body "Reopened${reason:+: $reason} (anfs report reopen)" >/dev/null ||
     anfs_die "gh issue comment on $id failed"
-  _anfs_report_publish --host report.reopened "$id" ${data[@]+"${data[@]}"}
+  _anfs_report_event_log --machine report.reopened "$id" ${data[@]+"${data[@]}"}
   if anfs_json_on; then anfs_result id "$id" status open reason "$reason"
   else anfs_info "$id: open again"
   fi
@@ -1796,7 +1796,7 @@ cmd_report_note() {
       anfs_fail 2 "no report $id in $(anfs_display "$_R_RDIR"), another scope's records or $(anfs_display "$_R_FILE")"
     rec="$REPLY"
     printf '\n### Note (%s)\n\n%s\n' "$day" "$text" >> "$rec" || anfs_die "could not write $(anfs_display "$rec")"
-    _anfs_report_publish --at "${_R_FILE%/*}" report.noted "$id"
+    _anfs_report_event_log --at "${_R_FILE%/*}" report.noted "$id"
     _anfs_report_render_unless_anfsd noted "$id" "$rec" "$_R_FILE"
     if anfs_json_on; then anfs_result id "$id" noted? true file "$_R_FILE" record "$rec"
     else anfs_info "$id: noted ($(anfs_display "$_R_FILE"))"
@@ -1811,13 +1811,13 @@ cmd_report_note() {
     anfs_die "gh issue comment on $id failed"
   fi
   rm -f "$tmp"
-  _anfs_report_publish --host report.noted "$id"
+  _anfs_report_event_log --machine report.noted "$id"
   if anfs_json_on; then anfs_result id "$id" noted? true
   else anfs_info "$id: noted"
   fi
 }
 
-# A file report's record gets the Status value; the event (closed, reopened) emitted with its
+# A file report's record gets the Status value; the event (closed, reopened) logged with its
 # data, then the file rendered unless anfsd's sink will. _R_FILE and _R_REC set
 _anfs_report_set_status() {
   local id="$1" st="$2" type="$3" rec tmp
@@ -1837,7 +1837,7 @@ _anfs_report_set_status() {
     anfs_die "could not write $(anfs_display "$rec")"
   fi
   _R_REC="$rec"
-  _anfs_report_publish --at "${_R_FILE%/*}" "$type" "$id" "$@"
+  _anfs_report_event_log --at "${_R_FILE%/*}" "$type" "$id" "$@"
   _anfs_report_render_unless_anfsd "${type#report.}" "$id" "$rec" "$_R_FILE"
 }
 

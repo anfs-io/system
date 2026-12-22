@@ -28,7 +28,7 @@ setup() {
   ln -s "$REPO" "$DIR/anfs/kernel"
   # the tool's own list: the organisation anfs (anfs-io), its source kernel (repo system), at
   # sources/anfs/kernel; its default source anfs/anfs is nowhere (ANFS_GITHUB: a clone fails)
-  export ANFS_ORGS_DEFAULT="$BATS_TEST_TMPDIR/organizations.yml" ANFS_GITHUB="file:///nowhere"
+  export ANFS_ORGS_DEFAULT="$BATS_TEST_TMPDIR/machine.yml" ANFS_GITHUB="file:///nowhere"
   printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n' > "$ANFS_ORGS_DEFAULT"
   local t real_git
   real_git=$(command -v git)

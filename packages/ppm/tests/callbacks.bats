@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Post-run callbacks (anfs_callback_register ppm ..., emitted by _ppm_callback_emit) and the `meta:`
+# Post-run callbacks (anfs_callback_register ppm ..., invoked by _ppm_callback_invoke) and the `meta:`
 # package.yml key.
 # ppm's core libs are sourced from this clone, with sources and state redirected into the temp dir.
 # Run: bats packages/ppm/tests/
@@ -18,7 +18,7 @@ setup() {
   export ANFS_LOG=off
   CLI_TOOL=ppm
 
-  # The mechanism is anfs's; ppm's part is in installer.sh: emitting, and how a handler runs
+  # The mechanism is anfs's; ppm's part is in installer.sh: invoking, and how a handler runs
   # shellcheck source=/dev/null
   source "$anfs/log.sh"
   source "$anfs/sources.sh"
@@ -30,7 +30,7 @@ setup() {
 
   CALLS="$BATS_TEST_TMPDIR/calls"
   # the organisations the subscribers are of, in the machine's list (subscriber adds them)
-  GITSRC_LIST="$BATS_TEST_TMPDIR/organizations.yml" GITSRC_DEFAULT_LIST="" GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_LIST="$BATS_TEST_TMPDIR/machine.yml" GITSRC_DEFAULT_LIST="" GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false
   printf 'organizations:\n' > "$GITSRC_LIST"
   collect_repos() {
@@ -69,7 +69,7 @@ register() {
   register ai/psm a
   register pde/other c
 
-  _ppm_callback_emit package.installed ai/pi 2>/dev/null
+  _ppm_callback_invoke package.installed ai/pi 2>/dev/null
 
   run cat "$CALLS"
   [ "$output" = "pde/other package.installed ai/pi" ]
@@ -81,7 +81,7 @@ register() {
   subscriber ai psm psm_changed
   register ai/psm psm_changed
 
-  _ppm_callback_emit package.installed ai/claude ai/node ai/psm
+  _ppm_callback_invoke package.installed ai/claude ai/node ai/psm
 
   run cat "$CALLS"
   [ "$output" = "ai/psm package.installed ai/claude ai/node ai/psm" ]
@@ -93,7 +93,7 @@ register() {
   register ai/psm a
   register pde/other b
 
-  _ppm_callback_emit package.removed ai/pi
+  _ppm_callback_invoke package.removed ai/pi
 
   run cat "$CALLS"
   [ "${lines[0]}" = "ai/psm package.removed ai/pi" ]
@@ -105,8 +105,8 @@ register() {
   subscriber ai psm a
   register ai/psm a
 
-  config=true _ppm_callback_emit package.installed ai/pi
-  _ppm_callback_emit package.removed
+  config=true _ppm_callback_invoke package.installed ai/pi
+  _ppm_callback_invoke package.removed
 
   [ ! -f "$CALLS" ]
 }
@@ -116,7 +116,7 @@ register() {
   register ai/psm a
   rm "$PPM_INSTALLED_DIR/ai/psm.yml"
 
-  _ppm_callback_emit package.installed ai/pi
+  _ppm_callback_invoke package.installed ai/pi
 
   [ ! -f "$CALLS" ]
 }
@@ -130,7 +130,7 @@ register() {
   register pde/broken b
   register pde/other c
 
-  _ppm_callback_emit package.installed ai/pi 2>/dev/null
+  _ppm_callback_invoke package.installed ai/pi 2>/dev/null
 
   run cat "$CALLS"
   [ "$output" = "pde/other package.installed ai/pi" ]
@@ -145,8 +145,8 @@ register() {
   register ai/psm a --on package.removed
   register pde/other b
 
-  _ppm_callback_emit package.installed ai/pi
-  _ppm_callback_emit package.removed ai/pi
+  _ppm_callback_invoke package.installed ai/pi
+  _ppm_callback_invoke package.removed ai/pi
 
   run cat "$CALLS"
   [ "${lines[0]}" = "pde/other package.installed ai/pi" ]

@@ -166,7 +166,7 @@ ask_three() {
   [[ "$output" == *"acme-zzzz.qa.yml"* ]]
 }
 
-# A space around the source, its events on: what an ask and an answer publish
+# A space around the source, its events on: what an ask and an answer log
 events_on() {
   file space.yml "id: sp1testabc\n"
   export ANFS_EVENTS=on

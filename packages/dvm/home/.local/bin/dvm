@@ -59,7 +59,7 @@ CLI_TOOL=dvm
 CLI_DESCRIPTION="devices: a device's record, and its joins to the hubs it shares spaces through"
 CLI_COMMON="list show invite join approve revoke lint"
 
-# A device's name: a host's name on the bus (its JetStream domain, events.sh's anfs_events_host)
+# A device's name: a host's name on the bus (its JetStream domain, events.sh's anfs_event_host)
 DVM_NAME_RE='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
 # A bus public key: a NATS user nkey (U, then 55 of base32)
 DVM_BUS_RE='^U[A-Z2-7]{55}$'
@@ -262,7 +262,7 @@ _joins() {
 # --- This host, the spaces, the owner ---------------------------------------------------------
 
 # This host's name on the bus (events.sh's: ANFS_HOST, else the short host name), into REPLY
-_this_host() { anfs_events_host; [[ -n "$REPLY" ]] || anfs_die_next "anfs config set ANFS_HOST=<name>" "this host has no name for the bus"; }
+_this_host() { anfs_event_host; [[ -n "$REPLY" ]] || anfs_die_next "anfs config set ANFS_HOST=<name>" "this host has no name for the bus"; }
 
 # wsm's spaces: SP_ID[name] (its id, "" none), SP_FILE[name]
 declare -A SP_ID=() SP_FILE=()
@@ -373,8 +373,8 @@ _src_commit() {
     anfs_warn "could not push $(anfs_display "$dir"): push it (git -C $(anfs_display "$dir") push), the other host reads it from git"
 }
 
-# An event in the host scope: device.<verb>, subject source/name
-_event() { local verb="$1" id="$2"; shift 2; anfs_publish --host "device.$verb" "$id" device="${id#*/}" source="${id%%/*}" "$@" || true; }
+# An event in the machine scope: device.<verb>, subject source/name
+_event() { local verb="$1" id="$2"; shift 2; anfs_event_log --machine "device.$verb" "$id" device="${id#*/}" source="${id%%/*}" "$@" || true; }
 
 # Run the tailnet adapter (DVM_TAILNET: dvm help tailnet); 2 when none is set
 _tailnet() {

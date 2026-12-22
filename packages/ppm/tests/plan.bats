@@ -16,7 +16,7 @@ setup() {
   mkdir -p "$BATS_TEST_TMPDIR/home"
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
-  GITSRC_LIST="$BATS_TEST_TMPDIR/organizations.yml"
+  GITSRC_LIST="$BATS_TEST_TMPDIR/machine.yml"
   GITSRC_DEFAULT_LIST=""
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false

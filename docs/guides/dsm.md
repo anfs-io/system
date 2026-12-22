@@ -163,7 +163,7 @@ make. They go to the **register** as a **notice**, not into each store. The regi
 too: by default the top space's docs, or whatever a space's `stores: {register:}` names.
 
 ```sh
-dsm notice publish "Rotate the deploy keys" --summary "By Friday, every space." --responsible myapp
+dsm notice post "Rotate the deploy keys" --summary "By Friday, every space." --responsible myapp
 dsm notice list --in-force    # what is in force for the space you are in: read it first
 dsm notice show myapp-9f2k
 dsm notice respond myapp-9f2k --comment "Done here"   # a space named Consulted answers

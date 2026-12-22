@@ -26,7 +26,7 @@ setup() {
   SRC="$T/srcs/t"
   mkdir -p "$SRC/packages"
   mkdir -p "$HOME/.local/share/anfs/sources/t" && ln -s "$SRC" "$HOME/.local/share/anfs/sources/t/anfs"
-  printf 'organizations:\n  t: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$SRC" > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations:\n  t: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$SRC" > "$HOME/.config/anfs/machine.yml"
   # 1pkg: a digit first, a file, a tool extension directory and a hook
   local p="$SRC/packages/1pkg"
   mkdir -p "$p/home/.config/1pkg" "$p/home/.local/lib/tool.d/1pkg"
@@ -95,7 +95,7 @@ ppm() {
   printf 'version: 0.1.0\n' > "$org/packages/solo/package.yml"
   echo solo > "$org/packages/solo/home/.solo"
   mkdir -p "$HOME/.local/share/anfs/sources/org" && ln -s "$org" "$HOME/.local/share/anfs/sources/org/anfs"
-  printf 'organizations:\n  org: {sources: {anfs: {origin: %s}}}\n  t: {resolve: auto, sources: {anfs: {origin: %s}}}\n' "$org" "$SRC" > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations:\n  org: {sources: {anfs: {origin: %s}}}\n  t: {resolve: auto, sources: {anfs: {origin: %s}}}\n' "$org" "$SRC" > "$HOME/.config/anfs/machine.yml"
   run ppm install 1pkg
   [ "$status" -eq 0 ]
   [ -f "$HOME/.local/state/ppm/installed/t/1pkg.yml" ]

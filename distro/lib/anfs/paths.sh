@@ -10,7 +10,7 @@
 # Every tool, anfs included, gets <dir>/<tool> and nothing else:
 #   ~/.local/bin/<tool>                 the commands
 #   ~/.local/lib/<tool>/                their libraries; lib/anfs is this directory
-#   ~/.config/anfs/organizations.yml    this machine's organisations and their sources (anfs
+#   ~/.config/anfs/machine.yml    this machine's organisations and their sources (anfs
 #                                       organization, anfs source); organizations/<org>.yml each
 #                                       organisation's organization.yml, linked
 #   ~/.config/<tool>/<tool>.env         a tool's settings, shipped (linked) by its package; anfs's
@@ -79,10 +79,10 @@ fi
 : "${ANFS_CACHE_HOME:=$XDG_CACHE_HOME/anfs}"
 : "${ANFS_STATE_HOME:=$XDG_STATE_HOME/anfs}"
 ANFS_SOURCES_HOME="$ANFS_DATA_HOME/sources"
-# The machine's organisations (organizations.yml, written by anfs organization and anfs source
+# The machine's organisations (machine.yml, written by anfs organization and anfs source
 # only) and the organisations' declarations (organizations/<org>.yml, links to each one's
 # organization.yml): lib/anfs/sources.sh
-ANFS_ORGS_LIST="$ANFS_CONFIG_HOME/organizations.yml"
+ANFS_ORGS_LIST="$ANFS_CONFIG_HOME/machine.yml"
 ANFS_ORGS_DIR="$ANFS_CONFIG_HOME/organizations"
 # The lib/anfs the rest is sourced from: this file's directory (the job's, after a hand-over);
 # a path found through links (bin/../..) said plainly
@@ -91,7 +91,7 @@ case "$ANFS_LIB_DIR" in */../*|*/./*) ANFS_LIB_DIR=$(cd "$ANFS_LIB_DIR" && pwd) 
 # The tool's own organisations (anfs-io's), read-only, inside the installed tool: the lowest
 # layer (lib/anfs/sources.sh). The environment may name another, or none (empty: a test, a host
 # that reads only its own lists)
-ANFS_ORGS_DEFAULT="${ANFS_ORGS_DEFAULT-$ANFS_LIB_DIR/organizations.yml}"
+ANFS_ORGS_DEFAULT="${ANFS_ORGS_DEFAULT-$ANFS_LIB_DIR/machine.yml}"
 # The kernel's directory, the one way the library reaches the rest of the kernel's tree (its
 # packages' shipped files, the vocabulary, anfs's own package.yml), never by a path relative to
 # itself: the tool's own organisation's source kernel, sources/<org>/kernel (<org> the first key

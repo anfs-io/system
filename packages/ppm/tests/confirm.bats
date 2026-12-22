@@ -15,7 +15,7 @@ setup() {
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$HOME/.local/state/ppm/installed"
   export ANFS_LIB="$(cd "$pkgs/../distro/lib/anfs" && pwd)"
   ln -s "$pkgs/../distro/lib/ppm" "$HOME/.local/lib/ppm"
-  printf 'organizations:\n' > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations:\n' > "$HOME/.config/anfs/machine.yml"
   export ANFS_LOG=off
 }
 

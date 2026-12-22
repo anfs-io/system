@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# lib/anfs/interaction.sh: anfs interaction note and list. A note is one JSON line appended to
+# lib/anfs/interaction.sh: anfs interaction new and list. A candidate is one JSON line appended to
 # $XDG_STATE_HOME/anfs/interactions/<YYYY-MM>.jsonl with where it was run from (the space, ANFS_AS's
 # role), the actor and the session; in a dispatched run (ANFS_RUN) it is printed, not written.
 # Run: bats packages/anfs/tests/interaction.bats
@@ -19,7 +19,7 @@ setup() {
   export ANFS_LIB="$(cd "$LIB" && pwd)"
   ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$PKGS/anfs/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
-  printf 'organizations: {}\n' > "$CFG/anfs/organizations.yml"
+  printf 'organizations: {}\n' > "$CFG/anfs/machine.yml"
   # a space with an id under the spaces root, and one without
   SPACES="$T/spaces"
   mkdir -p "$SPACES/acme/dev/sub" "$SPACES/noid"
@@ -47,42 +47,42 @@ t() {
 note() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  t ${vars[@]+"${vars[@]}"} interaction note --kind relay --layers anfs,claude-desktop --what "${1:-the bus design}" "${@:2}"
+  t ${vars[@]+"${vars[@]}"} interaction new --kind relay --layers anfs,claude-desktop --what "${1:-the bus design}" "${@:2}"
 }
 
 @test "anfs interaction alone is the group's help" {
   t interaction
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Usage: anfs interaction <COMMAND>"*"note"*"list"* ]]
+  [[ "$output" == *"Usage: anfs interaction <COMMAND>"*"new"*"list"* ]]
 }
 
 @test "note: --kind, --layers and --what are required; kind and rot are checked (64)" {
-  t interaction note --layers a,b --what x
+  t interaction new --layers a,b --what x
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--kind is required"* ]]
-  t interaction note --kind bug --layers a,b --what x
+  t interaction new --kind bug --layers a,b --what x
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--kind is one of: ask dialogue relay workaround other"* ]]
-  t interaction note --kind ask --what x
+  t interaction new --kind ask --what x
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--layers is required"* ]]
-  t interaction note --kind ask --layers a,b
+  t interaction new --kind ask --layers a,b
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--what is required"* ]]
-  t interaction note --kind ask --layers a,b --what x --rot huge
+  t interaction new --kind ask --layers a,b --what x --rot huge
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--rot is one of: high medium low"* ]]
-  t interaction note --kind ask --layers "a,B C" --what x
+  t interaction new --kind ask --layers "a,B C" --what x
   [ "$status" -eq 64 ] && [[ "$stderr" == *"'B C' is not a layer name"* ]]
-  t interaction note --kind ask --layers " , " --what x
+  t interaction new --kind ask --layers " , " --what x
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--layers names no layer"* ]]
-  t interaction note --kind ask --layers a --what $'two\nlines'
+  t interaction new --kind ask --layers a --what $'two\nlines'
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--what is one line"* ]]
-  t interaction note --kind ask --layers a --what $'a\tb'
+  t interaction new --kind ask --layers a --what $'a\tb'
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--what has a control character"* ]]
   [ ! -e "$STATE/anfs/interactions" ]
 }
 
-@test "note outside a space: one line in the month's file, the host scope, the fields given" {
+@test "note outside a space: one line in the month's file, the machine scope, the fields given" {
   note "the bus design" --why 'a "contract" would pay' --cost "3 relays, 2 days" --rot high \
     --link docs/notes/x.md --link r-20261022-4
   [ "$status" -eq 0 ]
-  [[ "$output" =~ ^noted\ [0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\ in\ ~/.local/state/anfs/interactions/$MONTH.jsonl$ ]]
+  [[ "$output" =~ ^created\ [0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\ in\ ~/.local/state/anfs/interactions/$MONTH.jsonl$ ]]
   [ "$(wc -l < "$FILE" | tr -d ' ')" = 1 ]
   line=$(cat "$FILE")
   [[ "$line" =~ ^\{\"at\":\"$MONTH-[0-9]{2}T[0-9:]{8}\.[0-9]{3}Z\",\"id\":\"[0-9a-f-]{36}\",\"actor\":\"shell:tester\",\"kind\":\"relay\",\"layers\":\[\"anfs\",\"claude-desktop\"\],\"what\":\"the\ bus\ design\",\"why\":\"a\ \\\"contract\\\"\ would\ pay\",\"cost\":\"3\ relays,\ 2\ days\",\"rot\":\"high\",\"links\":\[\"docs/notes/x.md\",\"r-20261022-4\"\]\}$ ]]
@@ -101,7 +101,7 @@ note() {
   [[ "$(cat "$FILE")" == *'"space":"abcdefgh23","spacepath":"acme/dev"'* ]]
   rm "$FILE"
   note ANFS_SPACE=nope x
-  [ "$status" -eq 0 ] && [[ "$stderr" == *"ANFS_SPACE=nope names no space: noted in the host scope"* ]]
+  [ "$status" -eq 0 ] && [[ "$stderr" == *"ANFS_SPACE=nope names no space: created in the machine scope"* ]]
   [[ "$(cat "$FILE")" != *'"space'* ]]
   rm "$FILE"
   CWD="$SPACES/noid" note x
@@ -117,12 +117,12 @@ note() {
   note ANFS_RUN=r-1 x
   [ "$status" -eq 0 ]
   [[ "$output" == '{"at":'*'"what":"x"}' ]]
-  [[ "$stderr" == *"in a dispatched run (ANFS_RUN): not noted"* ]]
+  [[ "$stderr" == *"in a dispatched run (ANFS_RUN): not created"* ]]
   [ ! -e "$STATE/anfs/interactions" ]
 }
 
 @test "note: a line over 4096 bytes is refused; --json prints the record" {
-  t interaction note --kind other --layers a --what "$(printf 'x%.0s' {1..4100})"
+  t interaction new --kind other --layers a --what "$(printf 'x%.0s' {1..4100})"
   [ "$status" -ne 0 ] && [[ "$stderr" == *"over 4096: keep it short"* ]]
   [ ! -e "$FILE" ]
   note x --json
@@ -177,8 +177,8 @@ EOF
 }
 
 @test "completion: the kinds after --kind, the rots after --rot" {
-  t __complete interaction note --kind ""
+  t __complete interaction new --kind ""
   [[ "$output" == *"workaround"* && "$output" == *"relay"* ]]
-  t __complete interaction note --rot ""
+  t __complete interaction new --rot ""
   [[ "$output" == *"medium"* ]]
 }

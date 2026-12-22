@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# anfs: `anfs interaction`, candidates for a structured exchange between agents or layers, noted as
+# anfs: `anfs interaction`, candidates for a structured exchange between agents or layers, created as
 # they are met, so that a contract (agents/07) is shaped later from real cases
 #
-#   anfs interaction note --kind K --layers A,B --what TEXT [--why TEXT] [--cost TEXT]
+#   anfs interaction new --kind K --layers A,B --what TEXT [--why TEXT] [--cost TEXT]
 #                         [--rot high|medium|low] [--link REF]...      one line appended
 #   anfs interaction list [--since WHEN] [--kind=K] [--layers=L]       INTERACTION SPACE KIND LAYERS ROT WHAT
 #                         (the list flags of lib/anfs/cli.sh; --json the records as written,
@@ -17,14 +17,14 @@
 #    "role":"<role>","actor":"<who>","session":"<CLAUDE_CODE_SESSION_ID>","kind":"<kind>",
 #    "layers":["<layer>",...],"what":"...","why":"...","cost":"...","rot":"<rot>","links":[...]}
 #
-# Optional members are left out when they have no value. WHERE it is noted from is resolved as an
-# event's is (anfs_publish, events.sh): ANFS_SPACE (a space path), else the nearest space.yml at or
-# above the current directory, else the host scope (no space members). The role is ANFS_AS's
+# Optional members are left out when they have no value. WHERE it is created from is resolved as an
+# event's is (anfs_event_log, events.sh): ANFS_SPACE (a space path), else the nearest space.yml at or
+# above the current directory, else the machine scope (no space members). The role is ANFS_AS's
 # (<space path>/<role>), the actor events.sh's (_anfs_ev_actor). Text is one line, valid UTF-8,
 # no control character (events.sh's _anfs_ev_text_ok).
 #
 # IN A DISPATCHED RUN (ANFS_RUN set) STATE is outside the run's sandbox and there is no spool type
-# for it yet: `note` prints the line it would append, warns, and exits 0.
+# for it yet: `new` prints the line it would append, warns, and exits 0.
 #
 # Functions only, the bash floor. Needs paths.sh, log.sh, cli.sh, table.sh and events.sh, which
 # anfs sources.
@@ -36,11 +36,11 @@ ANFS_INTERACTION_ROTS="high medium low"
 anfs_interaction_cli() {
   cli_group interaction "Candidates for a structured exchange between agents or layers
 
-Candidates for a structured exchange between agents or layers: noted
+Candidates for a structured exchange between agents or layers: created
 as they are met, read back to shape the contract"
-  cli_cmd "interaction note" "Note one candidate
+  cli_cmd "interaction new" "Create one candidate
 
-Note one candidate: a line appended to
+Create one candidate: a line appended to
 ~/.local/state/anfs/interactions/<YYYY-MM>.jsonl, with the space and role it
 is run from and the session. Changes nothing else and asks nobody. In a
 dispatched run it prints the line instead (a warning, exit 0)" \
@@ -51,9 +51,9 @@ dispatched run it prints the line instead (a warning, exit 0)" \
     --opt "--cost TEXT: What it cost as it happened: person relays, days waiting, tokens, rework" \
     --opt "--rot ROT: Return on tokens of a structured exchange: high, medium or low" \
     --opt "--link REF...: A path, URL or id it is about; may be repeated"
-  cli_cmd "interaction list" "The candidates noted, newest last
+  cli_cmd "interaction list" "The candidates created, newest last
 
-The candidates noted, newest last: INTERACTION (when it was noted) SPACE
+The candidates created, newest last: INTERACTION (when it was created) SPACE
 KIND LAYERS ROT WHAT, then N candidates on a terminal. --json: the records
 as written" --alias ls \
     --opt "--since WHEN: Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)" \
@@ -76,7 +76,7 @@ _anfs_ix_member() {
   _IX_LINE+=",\"$1\":$REPLY"
 }
 
-cmd_interaction_note() {
+cmd_interaction_new() {
   local kind="${CLI_OPT[kind]:-}" layers="${CLI_OPT[layers]:-}" what="${CLI_OPT[what]:-}"
   local why="${CLI_OPT[why]:-}" cost="${CLI_OPT[cost]:-}" rot="${CLI_OPT[rot]:-}" links="${CLI_OPT[link]:-}"
   local l arr="" sid="" spath="" role="" actor us ms t id file n
@@ -101,16 +101,16 @@ cmd_interaction_note() {
 
   # Where from: as an event's (events.sh)
   if [[ -n "${ANFS_SPACE:-}" ]]; then
-    if anfs_events_space_named "$ANFS_SPACE"; then sid="$ANFS_EV_SID" spath="$ANFS_EV_SPATH"
-    else anfs_warn "ANFS_SPACE=$ANFS_SPACE names no space: noted in the host scope"
+    if anfs_event_space_named "$ANFS_SPACE"; then sid="$ANFS_EV_SID" spath="$ANFS_EV_SPATH"
+    else anfs_warn "ANFS_SPACE=$ANFS_SPACE names no space: created in the machine scope"
     fi
-  elif anfs_events_space_at "$PWD"; then sid="$ANFS_EV_SID" spath="$ANFS_EV_SPATH"
+  elif anfs_event_space_at "$PWD"; then sid="$ANFS_EV_SID" spath="$ANFS_EV_SPATH"
   fi
   if [[ -n "$spath" ]]; then _anfs_ev_text_ok "$spath" spacepath || spath=""; fi
   if [[ -n "${ANFS_AS:-}" ]]; then
     role="${ANFS_AS##*/}"
     [[ "$ANFS_AS" == */* && "$role" =~ ^[a-z0-9][a-z0-9._-]*$ ]] ||
-      { anfs_warn "ANFS_AS=$ANFS_AS is not <space path>/<role>: noted without a role"; role=""; }
+      { anfs_warn "ANFS_AS=$ANFS_AS is not <space path>/<role>: created without a role"; role=""; }
   fi
   _anfs_ev_actor; actor="$REPLY"
 
@@ -140,11 +140,11 @@ cmd_interaction_note() {
   fi
   _IX_LINE+="}"
   n=$(LC_ALL=C; printf '%s' "${#_IX_LINE}")
-  (( n + 1 <= ANFS_EVENT_MAX )) || anfs_die "the note is $(( n + 1 )) bytes, over $ANFS_EVENT_MAX: keep it short"
+  (( n + 1 <= ANFS_EVENT_MAX )) || anfs_die "the candidate is $(( n + 1 )) bytes, over $ANFS_EVENT_MAX: keep it short"
 
   if [[ -n "${ANFS_RUN:-}" ]]; then
     printf '%s\n' "$_IX_LINE"
-    anfs_warn "in a dispatched run (ANFS_RUN): not noted, STATE is outside the run's sandbox; the line above is what would be"
+    anfs_warn "in a dispatched run (ANFS_RUN): not created, STATE is outside the run's sandbox; the line above is what would be"
     return 0
   fi
   file="$ANFS_INTERACTIONS_HOME/${t:0:7}.jsonl"
@@ -152,7 +152,7 @@ cmd_interaction_note() {
   # One write(2), O_APPEND
   cat >> "$file" <<< "$_IX_LINE" 2>/dev/null || anfs_die "cannot append to $(anfs_display "$file")"
   if anfs_json_on; then printf '%s\n' "$_IX_LINE"
-  else anfs_info "noted $id in $(anfs_display "$file")"
+  else anfs_info "created $id in $(anfs_display "$file")"
   fi
 }
 
@@ -170,7 +170,7 @@ cmd_interaction_list() {
   local since="" f line at sp sid role lay k rot row
   local -a lines=() rows=() recs=()
   if [[ -n "${CLI_OPT[since]:-}" ]]; then
-    anfs_events_since "${CLI_OPT[since]}" || cli_usage_err "--since takes 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]]"
+    anfs_event_since "${CLI_OPT[since]}" || cli_usage_err "--since takes 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]]"
     since="$REPLY"
   fi
   # Month files sort by name: oldest first, and each is in append order

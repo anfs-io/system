@@ -19,7 +19,7 @@ setup() {
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
-  GITSRC_LIST="$T/organizations.yml" GITSRC_DEFAULT_LIST=""
+  GITSRC_LIST="$T/machine.yml" GITSRC_DEFAULT_LIST=""
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME" GITSRC_LINK_LOCAL=false
   printf 'organizations:\n' > "$GITSRC_LIST"
   PPM_STATE_HOME="$HOME/.local/state/ppm"

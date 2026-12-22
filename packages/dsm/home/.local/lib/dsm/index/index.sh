@@ -27,7 +27,7 @@
 #   questions    the Q&A sidecars' questions (items/<id>.qa.yml, FORMAT.md 2.10), each answer
 #                (FTS5 over prompt and note)
 #   notices      the register's notices (notices/<id>.yml, FORMAT.md 2.12): id, title, summary
-#                (FTS5), publisher, state as written, when; their responses are not indexed
+#                (FTS5), poster, state as written, when; their responses are not indexed
 #   repos        the project's code repos (progress counts their commits) and the source itself
 #   commits      every commit of their default branches, and of their other branches (merged 0),
 #                its subject in FTS5; commit_items its Dsm-Item trailers; branches and
@@ -47,7 +47,7 @@
 #
 # DSM_INDEX=off: no index; dsm list reads the files (what the index is tested against).
 
-IDX_SCHEMA=5
+IDX_SCHEMA=6
 # What a row's field may not hold: a newline, a list's separator
 IDX_NLRS=$'\n'$'\x1e'
 # The event log's month files (lib/anfs/events.sh): <scope>/<YYYY-MM>[.bus].jsonl
@@ -113,8 +113,8 @@ CREATE TABLE questions(n INTEGER PRIMARY KEY, path TEXT, k INTEGER, item TEXT, r
   prompt TEXT, type TEXT, options TEXT, state TEXT, value TEXT, note TEXT, asked_by TEXT, session TEXT,
   asked_at TEXT, answered_by TEXT, answered_at TEXT, blob TEXT, "commit" TEXT, UNIQUE(path, k));
 CREATE INDEX questions_item ON questions(item);
-CREATE TABLE notices(n INTEGER PRIMARY KEY, path TEXT UNIQUE, id TEXT, title TEXT, summary TEXT, publisher TEXT,
-  state TEXT, published_at TEXT, supersedes TEXT, expires TEXT, blob TEXT, "commit" TEXT);
+CREATE TABLE notices(n INTEGER PRIMARY KEY, path TEXT UNIQUE, id TEXT, title TEXT, summary TEXT, poster TEXT,
+  state TEXT, posted_at TEXT, supersedes TEXT, expires TEXT, blob TEXT, "commit" TEXT);
 CREATE INDEX notices_id ON notices(id);
 CREATE TABLE repos(path TEXT PRIMARY KEY, ord INTEGER, label TEXT, common TEXT, counts INTEGER,
   def TEXT, def_sha TEXT, refs TEXT);
@@ -855,9 +855,9 @@ _idx_notices_script() {
     _idx_q "${IDX_BLOB[$rel]:-}"; local nblob="$REPLY"
     _idx_q "${IDX_COMMIT[$rel]:-}"; local ncommit="$REPLY"
     _idx_q "$json"
-    printf "INSERT INTO notices(path, id, title, summary, publisher, state, published_at, supersedes, expires, blob, \"commit\")
-  SELECT %s, json_extract(j, '\$.id'), json_extract(j, '\$.title'), json_extract(j, '\$.summary'), json_extract(j, '\$.publisher'),
-    json_extract(j, '\$.state'), json_extract(j, '\$.published_at'), json_extract(j, '\$.supersedes'), json_extract(j, '\$.expires'), %s, NULLIF(%s, '')
+    printf "INSERT INTO notices(path, id, title, summary, poster, state, posted_at, supersedes, expires, blob, \"commit\")
+  SELECT %s, json_extract(j, '\$.id'), json_extract(j, '\$.title'), json_extract(j, '\$.summary'), json_extract(j, '\$.poster'),
+    json_extract(j, '\$.state'), json_extract(j, '\$.posted_at'), json_extract(j, '\$.supersedes'), json_extract(j, '\$.expires'), %s, NULLIF(%s, '')
   FROM (SELECT %s AS j) WHERE json_type(j, '\$.id') = 'text';\n" "$nrel" "$nblob" "$ncommit" "$REPLY"
   done
 }

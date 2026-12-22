@@ -64,7 +64,7 @@ module DsmUi
         [DsmUi.date(row["created"]), row["priority"].to_s.match?(/\A\d\z/) ? row["priority"].to_i : 9]
       },
       "questions" => ->(row) { [row["asked_at"].to_s, row["item"].to_s, Questions.number(row)] },
-      "notices" => ->(row) { [row["published_at"].to_s] }
+      "notices" => ->(row) { [row["posted_at"].to_s] }
     }.freeze
   end
 end

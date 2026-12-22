@@ -44,7 +44,7 @@ source "$_anfs_lib/paths.sh"
 PPM_LIB_DIR="${ANFS_LIB_DIR%/*}/ppm"
 # Where other packages extend ppm: lib/ppm.d/<package>/, one link per contributing package
 PPM_EXT_DIR="$ANFS_PACKAGE_ROOT/.local/lib/ppm.d"
-# Messages, the log and callbacks (debug and _ppm_callback_emit are over these), and the event
+# Messages, the log and callbacks (debug and _ppm_callback_invoke are over these), and the event
 # log (events.sh: package.installed, package.removed, package.failed). Optional for the same reason
 # as bash.sh; core.sh and installer.sh cope without them, as they do in install.sh
 for lib_file in log.sh callbacks.sh table.sh events.sh; do

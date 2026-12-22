@@ -2,7 +2,7 @@
 
 module Views
   # The register (anfs-zil8n; dsm FORMAT.md 2.12): every notice of the register the page's store's
-  # space resolves to, as published (/register: dsm notice list --repo <store>, a list page of
+  # space resolves to, as posted (/register: dsm notice list --repo <store>, a list page of
   # anfs/ui's parts: DsmUi::NoticeFilters, a FilterSidebar, a ListTable in a ListPage), and one
   # notice (/register/<id>: dsm notice show): what it says, each addressed space's status (RACI),
   # what names it, and the answer panel (Views::Items::Answers) for the Responsible and Consulted
@@ -56,10 +56,10 @@ module Views
 
       COLUMNS = [
         Column.new(key: "title", label: "Notice"),
-        Column.new(key: "publisher", label: "Published by", width: "w-40 max-md:hidden"),
+        Column.new(key: "poster", label: "Posted by", width: "w-40 max-md:hidden"),
         Column.new(key: "role", label: "My role", width: "w-28 max-lg:hidden"),
         Column.new(key: "status", label: "Status", width: "w-28"),
-        Column.new(key: "published", label: "Published", width: "w-28 max-sm:hidden")
+        Column.new(key: "posted", label: "Posted", width: "w-28 max-sm:hidden")
       ].freeze
 
       def initialize(filters:, sidebar:, params: {})
@@ -70,7 +70,7 @@ module Views
 
       def records = @filters.sort.apply(@filters.shown)
 
-      def none_text = @filters.any? ? "No notice matches. " : "Nothing is published in the register yet. "
+      def none_text = @filters.any? ? "No notice matches. " : "Nothing is posted in the register yet. "
 
       def row(notice)
         tr(class: "register-row border-b border-border text-sm hover:bg-accent max-sm:flex max-sm:flex-col " \
@@ -83,7 +83,7 @@ module Views
             span(class: "ml-2") { state_badge(notice.state) } unless notice.state == "final"
             div(class: "line-clamp-2 text-xs text-muted-foreground") { notice.summary.to_s }
           end
-          td(class: "#{CELL} text-muted-foreground max-md:hidden") { notice.publisher.to_s }
+          td(class: "#{CELL} text-muted-foreground max-md:hidden") { notice.poster.to_s }
           td(class: "#{CELL} text-muted-foreground max-lg:hidden") { DsmUi::Notices.role_label(notice.role) }
           td(class: CELL) { status_badge(notice.status) }
           td(class: "#{CELL} text-muted-foreground tabular-nums max-sm:hidden") { notice.date.to_s }
@@ -277,7 +277,7 @@ module Views
 
       def properties
         dl(class: "items-facts m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm") do
-          fact("Published") { plain "#{@notice["date"]} by #{@notice["publisher"]}" }
+          fact("Posted") { plain "#{@notice["date"]} by #{@notice["poster"]}" }
           fact("Audience") { plain Array(@notice["audience"]).join(", ") }
           if @notice["comment_by"]
             fact("Comment by") { plain "#{@notice["comment_by"]}#{" (open)" if @notice["comment_open"]}" }

@@ -20,7 +20,7 @@ setup() {
   git -C "$T/srcs/lib" init -q -b main
   echo lib > "$T/srcs/lib/README"
   git -C "$T/srcs/lib" add -A && git -C "$T/srcs/lib" commit -q -m lib
-  printf 'organizations:\n  acme:\n    resolve: auto\n    sources:\n      anfs: {origin: "%s"}\n      lib: {origin: "%s"}\n' "$T/srcs/acme" "$T/srcs/lib" > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations:\n  acme:\n    resolve: auto\n    sources:\n      anfs: {origin: "%s"}\n      lib: {origin: "%s"}\n' "$T/srcs/acme" "$T/srcs/lib" > "$HOME/.config/anfs/machine.yml"
   ln -s "$T/srcs/acme" "$SRCS/acme/anfs"
   ln -s "$T/srcs/lib" "$SRCS/acme/lib"
   LIB="$SRCS/acme/lib"
@@ -78,13 +78,13 @@ EOF2
   [ -d "$SRCS/acme/fresh/.git" ] && [ ! -L "$SRCS/acme/fresh" ]
   points "$H/fr" "$SRCS/acme/fresh"
   [ "$(cat "$H/fr/README")" = fresh ]
-  [ "$(yq -r '.organizations.acme.sources.fresh.origin' "$HOME/.config/anfs/organizations.yml")" = "file://$bare" ]
+  [ "$(yq -r '.organizations.acme.sources.fresh.origin' "$HOME/.config/anfs/machine.yml")" = "file://$bare" ]
 }
 
 @test "a source listed but not cloned is cloned; one unknown with no url is invalid, the rest installed" {
   local bare
   bare=$(mkbare later)
-  printf '  later: {resolve: auto, sources: {anfs: {origin: "file://%s"}}}\n' "$bare" >> "$HOME/.config/anfs/organizations.yml"
+  printf '  later: {resolve: auto, sources: {anfs: {origin: "file://%s"}}}\n' "$bare" >> "$HOME/.config/anfs/machine.yml"
   space_def acme tech <<'EOF2'
 repositories:
   - {source: later}

@@ -364,7 +364,7 @@ _tc_home() {
   # no sources: a tool finds none to read, and none to pull (the tool's own list too: the
   # environment's ANFS_ORGS_DEFAULT, empty, in _tc_run)
   mkdir -p "$_TC_H/.config/anfs"
-  rm -f "$_TC_H/.config/anfs/organizations.yml"
+  rm -f "$_TC_H/.config/anfs/machine.yml"
   # the caller's own bin is not on the path: what runs is what the temp HOME has, and the system's
   local p out=""
   local IFS=:

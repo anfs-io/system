@@ -48,7 +48,7 @@ far_home() {
   export FAR_HOME="$T/far"
   mkdir -p "$FAR_HOME/.config/anfs" "$FAR_HOME/.local/share/anfs/sources/s"
   ln -sfn "$T/srcs/s" "$FAR_HOME/.local/share/anfs/sources/s/anfs"
-  cp "$HOME/.config/anfs/organizations.yml" "$HOME/.config/anfs/isos.yml" "$FAR_HOME/.config/anfs/"
+  cp "$HOME/.config/anfs/machine.yml" "$HOME/.config/anfs/isos.yml" "$FAR_HOME/.config/anfs/"
 }
 # far <pmm args>: pmm on the far host
 far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }

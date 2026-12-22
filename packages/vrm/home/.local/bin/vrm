@@ -550,7 +550,7 @@ cmd_freeze() {
   _vr_tag "$VR_VERSION"; tag="$REPLY"
   _vr_iso "$EPOCHSECONDS"
   _vr_state_set '.frozen = {at:$at}' --arg at "$REPLY"
-  anfs_publish --at "$VS_DIR" release.frozen "$VR_NAME/$VR_VERSION" release="$VR_NAME" version="$VR_VERSION" tag="$tag" \
+  anfs_event_log --at "$VS_DIR" release.frozen "$VR_NAME/$VR_VERSION" release="$VR_NAME" version="$VR_VERSION" tag="$tag" \
     parts="$(jq -r '[.parts[] | "\(.name)=\(.head[0:12])"] | join(" ")' <<< "$VST")" || true
   anfs_summary "$VR_NAME $VR_VERSION: frozen, ${#VP_NAME[@]} parts tagged $tag"
   anfs_next "vrm record $VR_NAME"
@@ -617,7 +617,7 @@ cmd_record() {
       git -C "$VS_DIR" commit -q -m "release: $title" --only -- "${paths[@]}" ||
       anfs_warn "$rel: written, not committed (git commit failed)"
   fi
-  anfs_publish --at "$VS_DIR" release.recorded "$VR_NAME/$VR_VERSION" release="$VR_NAME" version="$VR_VERSION" tag="$tag" record="$rel" || true
+  anfs_event_log --at "$VS_DIR" release.recorded "$VR_NAME/$VR_VERSION" release="$VR_NAME" version="$VR_VERSION" tag="$tag" record="$rel" || true
   _vr_state_file
   mv -f -- "$REPLY" "${REPLY%/*}/$VR_VERSION.json"
   anfs_result file "$file" release "$VR_NAME" version "$VR_VERSION"

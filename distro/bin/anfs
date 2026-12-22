@@ -16,7 +16,7 @@
 # Commands (<source> is a source id: anfs/anfs, anfs/kernel):
 #   organization <add|remove|list|show|set|migrate>
 #                                      the organisations: the tool's own list, this machine's
-#                                      ~/.config/anfs/organizations.yml
+#                                      ~/.config/anfs/machine.yml
 #   source <add|remove|list|show|set|ssh|update>
 #                                      their sources (each organisation's organization.yml)
 #   source push [source...|--all] [-n] push sources ahead of their upstream (lib/anfs/repo.sh)
@@ -37,7 +37,7 @@
 #                                      an OS notification to the person at this host, the one
 #                                      notifier (lib/anfs/notify.sh; ANFS_NOTIFY, ANFS_NOTIFY_CMD)
 #   events ls [spec...] [--all] [-f [--once]] [--type=G] [--subject=S] [--since D] [--by=A] [--after ID]
-#                                      the event log of every space and the host scope, or of
+#                                      the event log of every space and the machine scope, or of
 #                                      the spaces named (lib/anfs/events.sh; wsm events ls too)
 #   events validate [spec-or-file...] [--all]
 #                                      the log (or files) against the event spec, through
@@ -108,7 +108,7 @@ if [[ -f "$ANFS_LIB_DIR/onboard.sh" ]]; then source "$ANFS_LIB_DIR/onboard.sh"; 
 # anfs report (lib/anfs/report.sh), which sources platform.sh and skill.sh when it needs them
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/report.sh" ]]; then source "$ANFS_LIB_DIR/report.sh"; fi
-# The event log (lib/anfs/events.sh): anfs_publish, and anfs events ls
+# The event log (lib/anfs/events.sh): anfs_event_log, and anfs events ls
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/events.sh" ]]; then source "$ANFS_LIB_DIR/events.sh"; fi
 # anfs interaction (lib/anfs/interaction.sh), on events.sh's space, actor and id
@@ -121,7 +121,7 @@ cli_group organization "The organisations: the namespaces every address names"
 cli_cmd "organization list" "The organisations in priority order
 
 The organisations in priority order, the layers merged (the tool's own
-list, this machine's organizations.yml): each by its name, the
+list, this machine's machine.yml): each by its name, the
 namespace of an address (anfs/pcm), with its origin (its GitHub owner),
 how a bare name reaches it (RESOLVE: auto, or explicit, the default),
 its priority (lower wins; none: after every numbered one, the tool's
@@ -129,7 +129,7 @@ own last), its layer, whether the ui shows it, and its sources" --alias ls \
   --table "$GITSRC_ORG_TABLE" --read
 cli_cmd "organization show" "The merged view of the organisations, each value's layer named
 
-The organisations as one organizations.yml would hold them, the layers
+The organisations as one machine.yml would hold them, the layers
 merged: each value with a comment naming the layer it comes from
 (default: the tool's own list; org: the organisation's organization.yml;
 machine: this machine's list; implied: none states it). An organisation
@@ -172,7 +172,7 @@ takes the key off" \
 cli_cmd "organization migrate" "Move a machine onto the organisations
 
 On a machine set up before the organisations: user.yml's entries become
-~/.config/anfs/organizations.yml's organisations, in their order as
+~/.config/anfs/machine.yml's organisations, in their order as
 priorities 1..n, resolve: auto for each that was active; an entry for
 anfs-io's .anfs, system or stack (or the names core and stack) is a
 source of the tool's own organisation anfs (kernel, extensions), its
@@ -335,9 +335,9 @@ that is still there (mise and its tools, the base formulas,
 Homebrew if it installed it)." \
   --opt "-y --yes: Do not ask before imploding" \
   --opt "--all: That too, and nothing that was on the machine before anfs"
-cli_cmd callbacks "Who listens to which tool's events
+cli_cmd callbacks "Who listens to which tool's callbacks
 
-Who listens to which tool's events (ppm emits
+Who listens to which tool's callbacks (ppm invokes
 package.installed and package.removed, wsm space.installed
 and space.removed): tool, listener, ok or stale, handler,
 the events it hears (-: every one)" \
@@ -415,14 +415,14 @@ widths, the bare help's time, an unknown command, --json, a list in
 ! declare -F anfs_report_cli >/dev/null || anfs_report_cli
 ! declare -F anfs_interaction_cli >/dev/null || anfs_interaction_cli
 ! declare -F anfs_notify_cli >/dev/null || anfs_notify_cli
-! declare -F anfs_events_cli >/dev/null ||
-  anfs_events_cli "every space and the host scope (no SPEC, or --all), or the
+! declare -F anfs_event_cli >/dev/null ||
+  anfs_event_cli "every space and the machine scope (no SPEC, or --all), or the
 spaces SPEC names (resolved by wsm: an id is that space, x/ the subtree)" \
-    --opt "--all: Every space and the host scope (what no SPEC means)"
-! declare -F anfs_events_validate_cli >/dev/null ||
-  anfs_events_validate_cli "the event log of every space and the host scope (no
+    --opt "--all: Every space and the machine scope (what no SPEC means)"
+! declare -F anfs_event_validate_cli >/dev/null ||
+  anfs_event_validate_cli "the event log of every space and the machine scope (no
 argument, or --all), of the spaces SPEC names," \
-    --opt "--all: Every space and the host scope (what no argument means)"
+    --opt "--all: Every space and the machine scope (what no argument means)"
 ! declare -F anfs_config_declare >/dev/null || anfs_config_declare
 cli_standard
 
@@ -523,7 +523,7 @@ through those with resolve: auto only (explicit is the default). Three
 layers, merged: the tool's own list (anfs: kernel, extensions), each
 organisation's organization.yml (linked as
 ~/.config/anfs/organizations/<org>.yml), and this machine's
-~/.config/anfs/organizations.yml (written by anfs organization and anfs
+~/.config/anfs/machine.yml (written by anfs organization and anfs
 source only). `anfs organization show` is the merged view; `anfs source
 list` shows where each source stands, `anfs source show <source>`
 everything about one.
@@ -541,7 +541,7 @@ die() {
 # are resolved by wsm (wsm __event_spaces prints the id of each space they name)
 cmd_events_list() {
   local all=${CLI_OPT[all]:-false}
-  _need_lib anfs_events_ls "events.sh"
+  _need_lib anfs_event_ls "events.sh"
   ANFS_EVENTS_DIRS=() ANFS_EVENTS_EVERY=false
   if [[ $# -eq 0 ]]; then
     ANFS_EVENTS_EVERY=true
@@ -549,7 +549,7 @@ cmd_events_list() {
     ! $all || cli_usage_err "specs or --all, not both"
     _events_specs "$@"
   fi
-  anfs_events_ls
+  anfs_event_ls
 }
 
 # `anfs events validate [SPEC|FILE...] [--all]`: no argument (or --all) is every scope; an argument
@@ -567,7 +567,7 @@ _events_specs() {
 cmd_events_validate() {
   local all=${CLI_OPT[all]:-false} a
   local -a files=() specs=()
-  _need_lib anfs_events_validate "events.sh"
+  _need_lib anfs_event_validate "events.sh"
   ANFS_EVENTS_DIRS=() ANFS_EVENTS_EVERY=false
   for a in "$@"; do
     if [[ "$a" == - || -f "$a" ]]; then files+=("$a"); else specs+=("$a"); fi
@@ -578,7 +578,7 @@ cmd_events_validate() {
     ! $all || cli_usage_err "arguments or --all, not both"
     (( ${#specs[@]} == 0 )) || _events_specs "${specs[@]}"
   fi
-  anfs_events_validate ${files[@]+"${files[@]}"}
+  anfs_event_validate ${files[@]+"${files[@]}"}
 }
 
 # A spec, as wsm completes one

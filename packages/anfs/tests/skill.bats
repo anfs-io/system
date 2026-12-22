@@ -147,7 +147,7 @@ STUB
 # Sources for the address tests: the organisation <org> (resolve: auto), its default source at
 # $T/srcs/<org> (linked at sources/<org>/anfs); its origin <url> when given, else that directory
 src() {
-  local f="$HOME/.config/anfs/organizations.yml"
+  local f="$HOME/.config/anfs/machine.yml"
   mkdir -p "$T/srcs/$1" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources/$1"
   ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1/anfs"
   [[ -f "$f" ]] || echo 'organizations: {}' > "$f"

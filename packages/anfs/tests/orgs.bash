@@ -3,7 +3,7 @@
 # sources/<org>/<label>.
 #
 #   ORGS_LIST     the list org and src write (default: $GITSRC_LIST when a test sources the
-#                 library, else ~/.config/anfs/organizations.yml); `ORGS_LIST=<file> org ...`
+#                 library, else ~/.config/anfs/machine.yml); `ORGS_LIST=<file> org ...`
 #                 writes another (the tool's own list a test names with ANFS_ORGS_DEFAULT)
 #   ORGS_REMOTES  where remote makes bare repos (default $BATS_TEST_TMPDIR/remotes):
 #                 orgs_github points ANFS_GITHUB and GITSRC_GITHUB at it, so an origin's URL
@@ -12,7 +12,7 @@
 #                 ~/.local/share/anfs/sources)
 
 _orgs_list() {
-  REPLY="${ORGS_LIST:-${GITSRC_LIST:-$HOME/.config/anfs/organizations.yml}}"
+  REPLY="${ORGS_LIST:-${GITSRC_LIST:-$HOME/.config/anfs/machine.yml}}"
   [[ -f "$REPLY" ]] || { mkdir -p "${REPLY%/*}"; echo 'organizations: {}' > "$REPLY"; }
 }
 

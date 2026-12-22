@@ -270,12 +270,12 @@ ppm_fail() {
 #   post_install() { anfs_callback_register ppm "$PPM_CURRENT_PACKAGE" my_pkg_changed; }
 #   my_pkg_changed() { local event="$1"; shift; ... "$@" are repo/pkg names ...; }
 #
-# Once the whole run is done, ppm emits package.installed or package.removed with every package
+# Once the whole run is done, ppm invokes the package.installed or package.removed callbacks with every package
 # that run installed (dependencies included) or removed (--on narrows a registration to one).
 # anfs/psm and anfs/wsm use it to sync skills when an agent package comes or goes.
 #
-# The mechanism is anfs's (lib/anfs/callbacks.sh), shared with every tool that emits events: it
+# The mechanism is anfs's (lib/anfs/callbacks.sh), shared with every tool that invokes callbacks: it
 # owns the registrations ($ANFS_STATE_HOME/callbacks/ppm.yml, keyed by repo/pkg), the run loop and
-# failure isolation. What is ppm's is in installer.sh: emitting (_ppm_callback_emit), dropping a
-# removed package's registration, and how a handler is run (ppm_callback_invoke: a function of
+# failure isolation. What is ppm's is in installer.sh: invoking (_ppm_callback_invoke), dropping a
+# removed package's registration, and how a handler is run (ppm_callback_run: a function of
 # the registering package's install.sh).

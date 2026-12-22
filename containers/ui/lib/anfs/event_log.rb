@@ -23,7 +23,7 @@ module Anfs
     # type: the short type (the event spec, anfs-io/events: io.anfs. dropped from anfs's types,
     # io. from another layer's: cnfs.partitia.report.filed); domain: the short type without its verb
     # (package, cnfs.partitia.report); severity: the event's, else its verb's; space: the space's
-    # path when the event has one, else its scope (a space id, or host), from any layer's source;
+    # path when the event has one, else its scope (a space id, or machine), from any layer's source;
     # by: the actor and its role; event: the event as read, for its page; text: what Events' search
     # looks in (the type, subject, actor, space, host and the data's values), lower case.
     Entry = Data.define(:id, :time, :type, :domain, :severity, :subject, :source, :host, :space, :by, :actor,
@@ -105,7 +105,7 @@ module Anfs
       return event["spacepath"] if event["spacepath"]
 
       m = event["source"].to_s.match(%r{\A/[a-z][a-z0-9-]*/(host|spaces/([a-z0-9]{10}))(/|\z)})
-      m && (m[2] || m[1])
+      m && (m[2] || "machine")
     end
 
     def self.by(event)

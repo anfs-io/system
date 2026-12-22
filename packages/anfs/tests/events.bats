@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# lib/anfs/events.sh: space ids, anfs_publish (one CloudEvent per line, appended to the space's log in
+# lib/anfs/events.sh: space ids, anfs_event_log (one CloudEvent per line, appended to the space's log in
 # STATE) and `anfs events ls` (filters, specs through wsm, -f and --once). A temp HOME with core's
 # lib/anfs, anfs and wsm linked in; one organisation, acme, its default source a local directory with three spaces (acme,
 # acme/tech with ids, acme/bare without), and the tree ~/spaces/acme with acme's space.yml linked.
@@ -35,7 +35,7 @@ setup() {
   # the organisation acme, its default source checked out (a link) at sources/acme/anfs
   mkdir -p "$HOME/.local/share/anfs/sources/acme"
   ln -s "$SRC" "$HOME/.local/share/anfs/sources/acme/anfs"
-  printf 'organizations:\n  acme:\n    resolve: auto\n    sources:\n      anfs: {origin: "%s"}\n' "$SRC" > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations:\n  acme:\n    resolve: auto\n    sources:\n      anfs: {origin: "%s"}\n' "$SRC" > "$HOME/.config/anfs/machine.yml"
   mkdir -p "$HOME/spaces/acme/notes"
   ln -s "$SRC/spaces/space.yml" "$HOME/spaces/acme/space.yml"
   EV="$HOME/.local/state/anfs/events"
@@ -50,13 +50,13 @@ clean() {
   env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
     ${vars[@]+"${vars[@]}"} "$@"
 }
-# anfs_publish through the library, in the current directory
+# anfs_event_log through the library, in the current directory
 emit() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
   clean ${vars[@]+"${vars[@]}"} bash -c 'set -euo pipefail
     source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"; source "$ANFS_LIB_DIR/events.sh"
-    anfs_publish "$@"' _ "$@"
+    anfs_event_log "$@"' _ "$@"
 }
 # yq over JSON Lines: one result per line (yq separates documents with ---)
 yqj() { yq -p json -oy "$@" | grep -vx -- '---'; }
@@ -118,7 +118,7 @@ ev() {
   [ "${f##*/}" = "$(attr acmetech22 .time | cut -c1-7).jsonl" ]
 }
 
-@test "emit: the space from the tree (~/spaces/<path>), from ANFS_SPACE, from --at; the host scope outside any" {
+@test "emit: the space from the tree (~/spaces/<path>), from ANFS_SPACE, from --at; the machine scope outside any" {
   cd "$HOME/spaces/acme/notes"
   emit a.b one
   [ "$(attr acmeroot22 .spacepath)" = acme ]
@@ -132,19 +132,19 @@ ev() {
   [ "$(attr host 'has("spacepath")')" = false ]
   run emit ANFS_SPACE=acme/nope a.b five
   [ "$status" -eq 0 ]
-  [[ "$output" == *"ANFS_SPACE=acme/nope names no space: the event goes to the host scope"* ]]
+  [[ "$output" == *"ANFS_SPACE=acme/nope names no space: the event goes to the machine scope"* ]]
   [ "$(attr host .subject)" = five ]
-  # --host wins over the directory
+  # --machine wins over the directory
   cd "$SRC/spaces/tech"
-  emit --host a.b six
+  emit --machine a.b six
   [ "$(attr host .subject)" = six ]
 }
 
-@test "emit: a space with no id warns and files in the host scope with its path" {
+@test "emit: a space with no id warns and files in the machine scope with its path" {
   cd "$SRC/spaces/bare"
   run emit a.b x
   [ "$status" -eq 0 ]
-  [[ "$output" == *"the space acme/bare has no id (wsm id --new acme/bare): the event goes to the host scope"* ]]
+  [[ "$output" == *"the space acme/bare has no id (wsm id --new acme/bare): the event goes to the machine scope"* ]]
   [ "$(attr host .spacepath)" = acme/bare ]
   [ "$(attr host .source)" = /anfs/host ]
 }
@@ -261,7 +261,7 @@ canonical() {
   emit ANFS_AS=acme/tech/maintainer report.closed r-1 commit=abc $'why=two\nlines'
   emit ANFS_AS=acme/bare/person a.b 'with space'
   cd "$T/out"
-  emit --host source.updated core from= to=bbb
+  emit --machine source.updated core from= to=bbb
   emit a.b ''
   run all_lines
   [ "${#lines[@]}" -eq 5 ]
@@ -290,12 +290,12 @@ canonical() {
   [[ "$output" == *"event a.b not recorded: cannot make"* ]]
 }
 
-@test "emit: ANFS_EVENTS_SPOOL (a run's spool) gets the line, both scopes and --host; the log gets nothing" {
+@test "emit: ANFS_EVENTS_SPOOL (a run's spool) gets the line, both scopes and --machine; the log gets nothing" {
   SP="$T/run/events"
   cd "$SRC/spaces/tech"
   run emit ANFS_EVENTS_SPOOL="$SP" ANFS_ACTOR=claude:89abcdef report.closed r-1 to=file
   [ "$status" -eq 0 ] && [ -z "$output" ]
-  run emit ANFS_EVENTS_SPOOL="$SP/" --host source.updated core
+  run emit ANFS_EVENTS_SPOOL="$SP/" --machine source.updated core
   [ "$status" -eq 0 ] && [ -z "$output" ]
   cd "$T/out"
   run emit ANFS_EVENTS_SPOOL="$SP" a.b x
@@ -349,7 +349,7 @@ some_events() {
   emit ANFS_EVENTS_TEST_MS=1761564000000 ANFS_AS=acme/tech/maintainer other.thing h
 }
 
-@test "anfs events ls: every scope, the host's included, oldest first across months and scopes" {
+@test "anfs events ls: every scope, the machine's included, oldest first across months and scopes" {
   some_events
   run --separate-stderr ev ls
   [ "$status" -eq 0 ]
@@ -357,7 +357,7 @@ some_events() {
     $'2025-10-25T03:46:40Z report.filed\tr-1\tacme/tech\tshell:tester' \
     $'2025-10-25T17:40:00Z space.made\tacme\tacme\tshell:tester' \
     $'2025-10-26T07:33:20Z report.closed\tr-1\tacme/tech\tshell:tester' \
-    $'2025-10-27T11:20:00Z other.thing\th\thost\tshell:tester as maintainer' \
+    $'2025-10-27T11:20:00Z other.thing\th\tmachine\tshell:tester as maintainer' \
     $'2025-11-02T06:13:20Z report.filed\tr-2\tacme/tech\tclaude:1')" ]
   run ev ls --all
   [ "${#lines[@]}" -eq 5 ]
@@ -401,7 +401,7 @@ some_events() {
   [ "$status" -eq 64 ] && [[ "$output" == *"--once goes with -f"* ]]
 }
 
-@test "anfs events ls SPEC: wsm resolves it (an id, a prefix), never the host scope; specs and --all are 64" {
+@test "anfs events ls SPEC: wsm resolves it (an id, a prefix), never the machine scope; specs and --all are 64" {
   some_events
   run ev ls acme/tech
   [ "$status" -eq 0 ] && [ "${#lines[@]}" -eq 3 ]
@@ -465,7 +465,7 @@ layers() {
   run --separate-stderr ev ls --type 'cnfs.*'
   [ "${#lines[@]}" -eq 5 ]
   [[ "$output" == *$'cnfs.partitia.report.filed\t4182\tm2vq7cfr4k\tuser:u7f3a as accountant'* ]]
-  [[ "$output" == *$'cnfs.appwork.worker.started\t'*$'\thost\t'* ]]
+  [[ "$output" == *$'cnfs.appwork.worker.started\t'*$'\tmachine\t'* ]]
   run ev ls --type 'io.cnfs.partitia.*'
   [ "${#lines[@]}" -eq 3 ]
   run ev ls --type 'source.*'
@@ -611,16 +611,16 @@ bg_wait() {
   [[ "$cpu" =~ ^0:00\.[0-2] ]]
 }
 
-# anfs_events_follow with a predicate (anfs report wait's use): <subject to stop on> <seconds>
+# anfs_event_follow with a predicate (anfs report wait's use): <subject to stop on> <seconds>
 follow_from_now() {
   ( exec env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$SYSPATH" TMPDIR="$T" ANFS_LOG=off bash -c '
       source "$1/paths.sh"; source "$1/log.sh"; source "$1/events.sh"
       ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/host" "$ANFS_EVENTS_HOME/acmetech22")
       stop_on() { _anfs_ev_parse "$1" && echo "saw $EV_SUBJECT" && [[ "$EV_SUBJECT" == "$2" ]]; }
       pred() { stop_on "$1" "$STOP"; }
-      anfs_events_follow_init
+      anfs_event_follow_init
       echo ready
-      STOP="$2" anfs_events_follow pred $(( EPOCHSECONDS + $3 )) && echo stopped || echo "deadline"
+      STOP="$2" anfs_event_follow pred $(( EPOCHSECONDS + $3 )) && echo stopped || echo "deadline"
     ' _ "$PKGS/../distro/lib/anfs" "$@" ) > "$T/follow" 2>&1 3>&- &
   BG=$!
   for _ in $(seq 30); do grep -q ready "$T/follow" 2>/dev/null && break; sleep 0.1; done

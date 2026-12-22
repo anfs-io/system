@@ -12,7 +12,7 @@ import HistoryController from "./controllers/history_controller.js"
 import KeysController from "./controllers/keys_controller.js"
 import LinkStatusController from "./controllers/link_status_controller.js"
 import LocalTimeController from "./controllers/local_time_controller.js"
-import NoticeController from "./controllers/notice_controller.js"
+import BannerController from "./controllers/banner_controller.js"
 import RailController from "./controllers/rail_controller.js"
 import RestartController from "./controllers/restart_controller.js"
 import SearchClearController from "./controllers/search_clear_controller.js"
@@ -40,7 +40,7 @@ application.register("history", HistoryController)
 application.register("keys", KeysController)
 application.register("link-status", LinkStatusController)
 application.register("local-time", LocalTimeController)
-application.register("notice", NoticeController)
+application.register("banner", BannerController)
 application.register("rail", RailController)
 application.register("restart", RestartController)
 application.register("search-clear", SearchClearController)

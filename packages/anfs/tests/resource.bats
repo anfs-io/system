@@ -28,7 +28,7 @@ setup() {
 # The organisation <name> (resolve: auto), its default source at $T/srcs/<name>, checked out
 # (linked) at sources/<name>/anfs; its origin <url> when given, else that directory
 src() {
-  local f="$HOME/.config/anfs/organizations.yml"
+  local f="$HOME/.config/anfs/machine.yml"
   mkdir -p "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
   ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1/anfs"
   [[ -s "$f" ]] || echo 'organizations: {}' > "$f"

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # The fixture plugin the ui's own specs hold the seam with (spec/plugin_spec.rb): a nav entry with
-# a count, a page from a read, an item page with markdown, a matcher and a path, a notice, a write (PATCH
+# a count, a page from a read, an item page with markdown, a matcher and a path, a banner, a write (PATCH
 # /hello/w/:word, an action), an asset, a lib/ file, a page that raises, a branch (/greetings), a
 # search box.
 require_relative "lib/hello_words"
@@ -17,8 +17,8 @@ Anfs::Plugin.define("hello", label: "Hello") do
     %w[alpha beta gamma delta].map { Anfs::Plugin::Line.new(text: it, href: paths.word_path(it), note: "3 days") }
   end
 
-  notice do
-    Anfs::Notice.new(key: "hello-new", text: "A new greeting is ready", href: "/hello", button: "Read it")
+  banner do
+    Anfs::Banner.new(key: "hello-new", text: "A new greeting is ready", href: "/hello", button: "Read it")
   end
 
   routes do |r|

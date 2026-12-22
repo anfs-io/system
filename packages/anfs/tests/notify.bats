@@ -22,7 +22,7 @@ setup() {
   export ANFS_LIB="$(cd "$LIB" && pwd)"
   ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$PKGS/anfs/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
-  printf 'organizations: {}\n' > "$CFG/anfs/organizations.yml"
+  printf 'organizations: {}\n' > "$CFG/anfs/machine.yml"
   # only what the test puts in $T/bin is a notifier: a PATH of the tools anfs needs, no more
   SYS="$T/sys"
   mkdir -p "$SYS"

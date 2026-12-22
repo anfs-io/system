@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # lib/anfs/sources.sh (gitsrc_*), the library: the three layers merged into one view (the tool's
-# own list, each organisation's organization.yml, the machine's organizations.yml), each source's
+# own list, each organisation's organization.yml, machine.yml), each source's
 # directory and state, update (clone, pull, link, the organisations' declarations), ssh, your own
 # organisation (gitsrc_add_own, gitsrc_own_repo). The commands are organization.bats's and
 # source.bats's. Remotes are bare repos under the test's directory, reached as
@@ -26,7 +26,7 @@ setup() {
 
   T="$BATS_TEST_TMPDIR"
   GITSRC_TOOL=tool
-  GITSRC_LIST="$T/config/organizations.yml"
+  GITSRC_LIST="$T/config/machine.yml"
   GITSRC_DEFAULT_LIST="$T/default.yml"
   GITSRC_ORGS_DIR="$T/config/organizations"
   GITSRC_GITHUB="file://$T/remotes"
@@ -40,7 +40,7 @@ setup() {
 }
 
 
-# The tool's own list, as lib/anfs/organizations.yml ships it
+# The tool's own list, as lib/anfs/machine.yml ships it
 tool_list() {
   printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: stack}\n' > "$GITSRC_DEFAULT_LIST"
 }
@@ -265,11 +265,11 @@ view() {
   grep -q more "$T/repos/a/tools/README"
 }
 
-@test "update emits source.updated (host scope) for each source whose HEAD moved, and only those" {
+@test "update logs source.updated (machine scope) for each source whose HEAD moved, and only those" {
   local ev
   remote a .anfs </dev/null >/dev/null; remote b .anfs </dev/null >/dev/null
   org a; org b
-  # anfs_publish as anfs has it (events.sh), into a temp STATE
+  # anfs_event_log as anfs has it (events.sh), into a temp STATE
   ANFS_STATE_HOME="$T/state" HOME="$T/home"
   source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/events.sh"
   ANFS_EVENTS_HOME="$T/state/events" ANFS_ACTOR=shell:t

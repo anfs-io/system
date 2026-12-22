@@ -80,7 +80,7 @@ and reached by `<org>/<name>`.
    any more in any record here (`--keep-node` keeps it). `--all` revokes every join of the
    record.
 
-Each step publishes a host event: `io.anfs.device.{invited,joined,approved,revoked}`, and
+Each step logs an event in the machine scope: `io.anfs.device.{invited,joined,approved,revoked}`, and
 `device.node.{approved,removed}`, `device.bus.applied`.
 
 ## The bus (anfs/nats)

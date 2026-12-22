@@ -47,7 +47,7 @@ setup() {
   mkdir -p "$SRC/packages"
   mkdir -p "$HOME/.local/share/anfs/sources/mine"
   ln -s "$SRC" "$HOME/.local/share/anfs/sources/mine/anfs"
-  printf 'organizations:\n  mine:\n    resolve: auto\n    priority: 1\n    sources:\n      anfs: {origin: "%s"}\n' "$SRC" > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations:\n  mine:\n    resolve: auto\n    priority: 1\n    sources:\n      anfs: {origin: "%s"}\n' "$SRC" > "$HOME/.config/anfs/machine.yml"
 }
 
 # A command of this clone in a clean environment: the temp HOME, every XDG directory in it

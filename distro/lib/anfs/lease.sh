@@ -242,14 +242,14 @@ _anfs_lease_lock() {
   return 1
 }
 
-# Emit a lease event into the space at <dir>; with <role>, as that role of the space (actorrole)
-_anfs_lease_publish() {
+# Log a lease event into the space at <dir>; with <role>, as that role of the space (actorrole)
+_anfs_lease_event_log() {
   local dir="$1" as="$2"
   shift 2
-  if [[ -n "$as" && -n "$L_SPATH_EMIT" ]]; then
-    ANFS_AS="$L_SPATH_EMIT/$as" anfs_publish --at "$dir" "$@"
+  if [[ -n "$as" && -n "$L_SPATH_LOG" ]]; then
+    ANFS_AS="$L_SPATH_LOG/$as" anfs_event_log --at "$dir" "$@"
   else
-    anfs_publish --at "$dir" "$@"
+    anfs_event_log --at "$dir" "$@"
   fi
 }
 
@@ -264,7 +264,7 @@ _anfs_lease_publish() {
 anfs_lease_claim() {
   local sid="$1" spath="$2" sdir="$3" role="$4" kind="$5" session="$6" pid="$7" ttl="$8" wttl="$9"
   local now iso pstart actor from previous rc=0 old_claim="" old_actor old_renewed why
-  ANFS_LEASE_WHY="" L_SPATH_EMIT="$spath"
+  ANFS_LEASE_WHY="" L_SPATH_LOG="$spath"
   anfs_lease_paths "$sid" "$role"
   anfs_pid_start "$pid" || { ANFS_LEASE_WHY="no process $pid"; return 1; }
   pstart="$REPLY"
@@ -308,13 +308,13 @@ anfs_lease_claim() {
   # The very first claim of the role here: the holder starts from now
   if [[ ! -e "$_L_CURSOR" ]]; then
     ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/$sid") ANFS_EVENTS_EVERY=false
-    anfs_events_cursor_init "$_L_CURSOR" || anfs_warn "cannot write $(anfs_display "$_L_CURSOR"): the next listen starts from now"
+    anfs_event_cursor_init "$_L_CURSOR" || anfs_warn "cannot write $(anfs_display "$_L_CURSOR"): the next listen starts from now"
   fi
   if [[ -n "$old_claim" ]]; then
-    _anfs_lease_publish "$sdir" "" --severity warn lease.expired "$role" claim="$old_claim" holder="$old_actor" why="$why" renewed="$old_renewed"
+    _anfs_lease_event_log "$sdir" "" --severity warn lease.expired "$role" claim="$old_claim" holder="$old_actor" why="$why" renewed="$old_renewed"
   fi
   local claim="$L_CLAIM"
-  _anfs_lease_publish "$sdir" "$role" lease.claimed "$role" claim="$claim" kind="$kind" session="$session" \
+  _anfs_lease_event_log "$sdir" "$role" lease.claimed "$role" claim="$claim" kind="$kind" session="$session" \
     pid="$pid" from="$from" ${previous:+previous="$previous"}
   anfs_unlock "$_L_LOCK"
   REPLY="$claim"
@@ -350,7 +350,7 @@ anfs_lease_renew() {
 # Usage: anfs_lease_release <space id> <space path> <space dir> <role> <claim> <reason>
 anfs_lease_release() {
   local sid="$1" spath="$2" sdir="$3" role="$4" claim="$5" reason="$6"
-  ANFS_LEASE_WHY="" L_SPATH_EMIT="$spath"
+  ANFS_LEASE_WHY="" L_SPATH_LOG="$spath"
   anfs_lease_paths "$sid" "$role"
   [[ -e "$_L_FILE" ]] || return 0
   _anfs_lease_lock || return 1
@@ -366,7 +366,7 @@ anfs_lease_release() {
     ANFS_LEASE_WHY="cannot write $(anfs_display "$_L_FILE")"
     return 1
   fi
-  _anfs_lease_publish "$sdir" "$role" lease.released "$role" claim="$claim" reason="$reason"
+  _anfs_lease_event_log "$sdir" "$role" lease.released "$role" claim="$claim" reason="$reason"
   anfs_unlock "$_L_LOCK"
 }
 
@@ -392,7 +392,7 @@ anfs_lease_listen_start() {
   anfs_lease_status "$now"
   if [[ "$L_STATUS" == dead ]]; then anfs_unlock "$_L_LOCK"; return 1; fi
   if [[ -e "$_L_PENDING" ]]; then
-    anfs_events_cursor_read "$_L_PENDING" >/dev/null 2>&1 || true
+    anfs_event_cursor_read "$_L_PENDING" >/dev/null 2>&1 || true
     if [[ "$_EV_CCLAIM" == "$claim" ]]; then
       mv -f -- "$_L_PENDING" "$_L_CURSOR" 2>/dev/null || { anfs_unlock "$_L_LOCK"; ANFS_LEASE_WHY="cannot commit $(anfs_display "$_L_PENDING")"; return 2; }
     else
@@ -402,7 +402,7 @@ anfs_lease_listen_start() {
   if [[ ! -e "$_L_CURSOR" ]]; then
     ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/$sid") ANFS_EVENTS_EVERY=false
     anfs_warn "$(anfs_display "$_L_CURSOR") is missing: listening from now"
-    anfs_events_cursor_init "$_L_CURSOR" || { anfs_unlock "$_L_LOCK"; ANFS_LEASE_WHY="cannot write $(anfs_display "$_L_CURSOR")"; return 2; }
+    anfs_event_cursor_init "$_L_CURSOR" || { anfs_unlock "$_L_LOCK"; ANFS_LEASE_WHY="cannot write $(anfs_display "$_L_CURSOR")"; return 2; }
   fi
   _anfs_lease_iso "$now"; L_RENEWED="$REPLY"
   L_STATE=listening L_LPID="$lpid" L_LPSTART="$lpstart"
@@ -427,7 +427,7 @@ anfs_lease_listen_end() {
     anfs_unlock "$_L_LOCK"
     return 1
   fi
-  if $pending; then anfs_events_cursor_save "$_L_PENDING" "$claim" || rc=2; fi
+  if $pending; then anfs_event_cursor_save "$_L_PENDING" "$claim" || rc=2; fi
   if [[ "$L_LPID" == "$lpid" ]]; then
     _anfs_lease_now; _anfs_lease_iso "$REPLY"; L_RENEWED="$REPLY"
     L_STATE=working L_LPID="" L_LPSTART=""

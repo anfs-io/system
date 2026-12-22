@@ -239,7 +239,7 @@ repos' branches: it moves whenever the store's records may have), src_head,
 dirty_hash, indexed_at (when the index was last brought current), waiting,
 questions and notices ({count, rows}: waiting's rows id, title, created,
 priority, unit; questions' item, id, prompt, asked_at, asked_by; notices' id,
-title, asker, role, date, published_at, register), the oldest waiting first. A
+title, asker, role, date, posted_at, register), the oldest waiting first. A
 store that cannot be read is {repo, error}; the others are still counted." \
   --opt "--repo id...: A store, as a wsm repository id (anfs/docs); once per store" \
   --opt "--limit n: The first n rows of each list (default 5; 0: counts only)" \
@@ -438,18 +438,18 @@ _DSM_ASKER_OPTS=(
   --opt "--repo id: A docs store's wsm repository id: its space asks"
 )
 cli_group notice "The register: notices to the organisation, and what is in force" --default list
-cli_cmd "notice publish" "Publish a notice to the register: what everyone is expected to know
+cli_cmd "notice post" "Post a notice to the register: what everyone is expected to know
 
 Written to the register the asking space resolves to (its stores.register,
 up the tree; the top's docs store by default) as notices/<id>.yml, an id with
 the register's prefix; one commit with Dsm-Item: <id>, then a
-notice.published event. --summary is what it says, enough to act on without
+notice.posted event. --summary is what it says, enough to act on without
 the document; --document the canonical one, {store, id} (FORMAT.md 2.11).
 --audience all (the default) or spaces; RACI: --responsible must act (an item
 of theirs whose refs: names the notice), --consulted must respond (dsm
-notice respond), --informed are told; the publisher is accountable. Anyone
+notice respond), --informed are told; the poster is accountable. Anyone
 may inform; naming a space Responsible or Consulted needs authority over it:
-the publisher is it or above it, or its space.yml (or one above it) grants it
+the poster is it or above it, or its space.yml (or one above it) grants it
 (notices.demand). --comment-by (or --proposed): a proposal, final with
 dsm notice final; else final now. --supersedes: an earlier notice, out of
 force once this one is final. --expires: in force through that day." \
@@ -467,15 +467,15 @@ force once this one is final. --expires: in force through that day." \
   --opt "--no-commit: Write the files; commit nothing" \
   --opt "-m --message text: The commit's subject" \
   --opt "--trailer text...: Another trailer for the commit (give it once per trailer)" \
-  --example "dsm notice publish 'Brand guideline v2' --summary 'Use the new logo from 1 Feb' --document org-br4n --responsible org/tech --consulted org/product"
-cli_cmd "notice list" "The register, in order: NOTICE STATE DATE PUBLISHER ROLE STATUS TITLE
+  --example "dsm notice post 'Brand guideline v2' --summary 'Use the new logo from 1 Feb' --document org-br4n --responsible org/tech --consulted org/product"
+cli_cmd "notice list" "The register, in order: NOTICE STATE DATE POSTED_BY ROLE STATUS TITLE
 
-Every notice of the asking space's register as published, oldest first:
+Every notice of the asking space's register as posted, oldest first:
 proposals, final notices, withdrawals, supersessions. STATE is proposed,
 final, withdrawn, superseded (a final notice supersedes it) or expired (past
 its expires). ROLE and STATUS are the asking space's: responsible (pending,
 acknowledged, commented, acting, done), consulted (pending, acknowledged,
-commented), informed, accountable (the publisher). --in-force: final, not
+commented), informed, accountable (the poster). --in-force: final, not
 superseded or expired, and visible to the asking space (the audience is all,
 or it, a space above it or below it is named): what a newcomer reads first.
 --json adds summary, audience, responsible, consulted, informed, comment_by,
@@ -485,7 +485,7 @@ spaces still pending), written (the state as written), path, url, asker
 (the asking space) and register." \
   --alias ls "${_DSM_ASKER_OPTS[@]}" \
   --opt "--in-force: Only what is in force for the asking space" \
-  --table "NOTICE:id STATE:state DATE:date PUBLISHER:publisher ROLE:role STATUS:status TITLE:title :summary :published_at :audience[] :responsible[] :consulted[] :informed[] :comment_by :expires :supersedes :superseded_by[] :document :visible? :in_force? :owed? :pending# :written :path :url :asker :register" --read
+  --table "NOTICE:id STATE:state DATE:date POSTED_BY:poster ROLE:role STATUS:status TITLE:title :summary :posted_at :audience[] :responsible[] :consulted[] :informed[] :comment_by :expires :supersedes :superseded_by[] :document :visible? :in_force? :owed? :pending# :written :path :url :asker :register" --read
 cli_cmd "notice show" "One notice: what it says, and each addressed space's status
 
 Its fields, its summary, then RACI: each space, its role and its status, read
@@ -495,7 +495,7 @@ it. --json: list's keys, plus statuses (space, role, status, question,
 response, items), questions, uptake, file, register, register_repo." \
   --arg "id" "${_DSM_ASKER_OPTS[@]}" \
   --opt "--url: Print only its link in the anfs ui (DSM_UI_URL)" --read --detail-json records \
-  --detail "id:Name title state published register audience[] comment_by expires supersedes superseded_by[] document withdrawn url:URL you summary raci[]:RACI named_by[]:Named_by"
+  --detail "id:Name title state posted register audience[] comment_by expires supersedes superseded_by[] document withdrawn url:URL you summary raci[]:RACI named_by[]:Named_by"
 cli_cmd "notice respond" "Respond to a notice as a Responsible or Consulted space
 
 Acknowledges it (--ack no takes that back) with --comment, a comment (- takes
@@ -514,14 +514,14 @@ notice: that is its acting and done." \
   --example "dsm notice respond anfs-x1y2 --space org/product --comment 'fine by us; the icons need a week'"
 cli_cmd "notice final" "Make a proposal final: in force from now
 
-The publisher's (or a space above it). Held while its comment period is open
+The poster's (or a space above it). Held while its comment period is open
 and a Consulted space has not responded. One commit, then notice.final." \
   --arg "id" "${_DSM_ASKER_OPTS[@]}" \
   --opt "--no-commit: Write the file; commit nothing" \
   --opt "--trailer text...: Another trailer for the commit (give it once per trailer)"
 cli_cmd "notice withdraw" "Withdraw a notice: out of force, kept in the register
 
-The publisher's (or a space above it). One commit, then notice.withdrawn." \
+The poster's (or a space above it). One commit, then notice.withdrawn." \
   --arg "id" "${_DSM_ASKER_OPTS[@]}" \
   --opt "--reason text: Why" \
   --opt "--no-commit: Write the file; commit nothing" \
@@ -629,7 +629,7 @@ cli_help_epilogue() {
 
 cli_topic stores "A docs store: where it is declared, its settings, its repos, the stores above it"
 cli_topic documents "The store's format: units, items and documents (format 2.1)"
-cli_topic notices "The register: notices, RACI, in force, who may publish what"
+cli_topic notices "The register: notices, RACI, in force, who may post what"
 
 topic_stores() {
   cat <<'TOPIC'
@@ -672,7 +672,7 @@ topic_notices() {
   cat <<'TOPIC'
 The register is where an organisation says what everyone is expected to
 know (FORMAT.md 2.12): one place, in order of publication, as the Federal
-Register is. A space publishes to, and reads from, the register its space.yml
+Register is. A space posts to, and reads from, the register its space.yml
 resolves (stores.register, up the tree; the top's docs store by default):
 
   stores: {docs: docs, register: register}     (register: optional)
@@ -684,16 +684,16 @@ lint checks only its notices.
 A notice is notices/<id>.yml in it, written only by dsm notice: a title,
 a summary enough to act on, the canonical document as {store, id}, the
 audience, RACI (responsible: must act, through an item of theirs whose refs:
-names it; accountable: the publisher; consulted: must respond, dsm notice
+names it; accountable: the poster; consulted: must respond, dsm notice
 respond; informed: told), a comment period (a proposal), supersedes, expires.
 Each addressed space's status is computed from its response and its items,
 never kept by hand. In force: final, not superseded or expired, visible to
 the asking space; dsm notice list --in-force, what orientation reads
 first.
 
-Who may publish, by default: any space may inform the whole organisation;
+Who may post, by default: any space may inform the whole organisation;
 naming a space Responsible or Consulted needs authority over it (the
-publisher is that space or above it) or a grant in the space.yml of it or
+poster is that space or above it) or a grant in the space.yml of it or
 a space above it:
 
   notices:
@@ -812,7 +812,7 @@ cmd_ask() { _qa_lib; _qa_cmd_ask "$@"; }
 cmd_answer() { _qa_lib; _qa_cmd_answer "$@"; }
 cmd_wait() { _qa_lib; _qa_cmd_wait "$@"; }
 cmd_questions() { _qa_lib; _qa_cmd_questions "$@"; }
-cmd_notice_publish() { _notice_lib; _nt_cmd_publish "$@"; }
+cmd_notice_post() { _notice_lib; _nt_cmd_post "$@"; }
 cmd_notice_list() { _notice_lib; _nt_cmd_list "$@"; }
 cmd_notice_show() { _notice_lib; _nt_cmd_show "$@"; }
 cmd_notice_respond() { _notice_lib; _nt_cmd_respond "$@"; }

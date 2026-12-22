@@ -186,7 +186,7 @@ to ask the owner to run.
 
 Once you have a customization repo (see [`anfs onboard`](packages/ppm/README.md#your-own-repo)),
 pass its URL to the installer. It becomes the default source of your own organisation, the
-highest priority one (`resolve: auto`, priority 1 in `~/.config/anfs/organizations.yml`), named for
+highest priority one (`resolve: auto`, priority 1 in `~/.config/anfs/machine.yml`), named for
 its GitHub owner (`you` below; `--as <name>` names it yourself), and its `anfs` package, when it
 has one, is installed, which brings your settings with it:
 
@@ -243,7 +243,7 @@ repo's GitHub or in a file of your own (`ANFS_REPORT_TO` in `~/.config/anfs/anfs
 `anfs report check` says whether this machine can file one; `anfs report status <id>` and `wait`
 follow it until the fix is here. Agents use the `anfs-bug-report` skill, which runs it.
 
-`anfs interaction note --kind relay --layers anfs,cnfs --what "..."` notes a case where a
+`anfs interaction new --kind relay --layers anfs,cnfs --what "..."` creates a candidate for a case where a
 structured exchange between agents or layers would have paid (a relay through the person, a
 workaround, a guess at another layer's intent); `anfs interaction ls` lists them. Agents use the
 `anfs-interactions` skill.
@@ -280,7 +280,7 @@ space writes one (`ANFS_NOTIFY=off` turns them off on a host; `anfs bus notify-t
 path). A file report's `BACKLOG.md` is a view anfsd writes from the reports' records.
 
 And it follows `podman events`: containers and pods starting, dying, removed and their health are
-`container.*` and `pod.*` events in the host scope (`anfs events ls --type 'container.*' -f`); a
+`container.*` and `pod.*` events in the machine scope (`anfs events ls --type 'container.*' -f`); a
 stopped podman machine is retried with a backoff, never polled (`ANFSD_PODMAN=off` turns it off).
 
 ## Removing It All
@@ -316,7 +316,7 @@ working on anfs (`anfs work`, the git hooks, the test boxes and the end-to-end r
 ## Sources
 
 anfs ships its own list, the organisation `anfs` (last, so everything may layer over it), and
-reads this machine's `~/.config/anfs/organizations.yml` first. anfs's sources:
+reads this machine's `~/.config/anfs/machine.yml` first. anfs's sources:
 
 | Repo | Source | Contents |
 | --- | --- | --- |

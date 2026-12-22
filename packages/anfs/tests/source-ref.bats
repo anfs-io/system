@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # A source follows a ref (anfs-lje1i): ref: on a source in the tool's own list or this machine's
-# organizations.yml, a tag or a branch. `source update` fetches the tags (pruning the deleted
+# machine.yml, a tag or a branch. `source update` fetches the tags (pruning the deleted
 # ones) and checks a tag out detached at it, a branch tracking origin's; no ref is the default
 # branch. `source set <id> ref <ref>` (an empty value takes it off), and list/show saying it. The
 # real anfs in a temp HOME (every XDG directory in it); every source is cloned from a bare repo
@@ -35,8 +35,8 @@ setup() {
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
   export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-  MINE="$HOME/.config/anfs/organizations.yml" SYSTEM_YML="$T/default.yml"
-  # the tool's own list, as lib/anfs/organizations.yml: anfs (anfs-io), kernel and extensions
+  MINE="$HOME/.config/anfs/machine.yml" SYSTEM_YML="$T/default.yml"
+  # the tool's own list, as lib/anfs/machine.yml: anfs (anfs-io), kernel and extensions
   ORGS_LIST="$SYSTEM_YML" org anfs origin=anfs-io resolve=auto
   ORGS_LIST="$SYSTEM_YML" src anfs/kernel origin=system
   ORGS_LIST="$SYSTEM_YML" src anfs/extensions origin=stack

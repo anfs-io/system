@@ -166,7 +166,7 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   local head
   head=$(git -C "$SOURCES/a/anfs" rev-parse HEAD)
   # what every command's stale-source update runs
-  run bash -c 'source "$1"; GITSRC_TOOL=anfs GITSRC_LIST="$2/organizations.yml" GITSRC_GITHUB="$5"
+  run bash -c 'source "$1"; GITSRC_TOOL=anfs GITSRC_LIST="$2/machine.yml" GITSRC_GITHUB="$5"
     GITSRC_REPOS_DIR="$3" GITSRC_CACHE_DIR="$4" GITSRC_LINK_LOCAL=false; gitsrc_update --auto a' \
     _ "$ANFS_LIB/sources.sh" "$HOME/.config/anfs" "$SOURCES" "$ANFS_CACHE_HOME" "$ANFS_GITHUB" </dev/null
   [ "$(git -C "$SOURCES/a/anfs" rev-parse HEAD)" = "$head" ]

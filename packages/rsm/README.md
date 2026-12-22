@@ -118,8 +118,8 @@ the store itself, never a guard's coverage.
 | Finding | When | Fix |
 | --- | --- | --- |
 | `claim` | an item done in the window, and no commit names it beyond its own record (a store commit that changes only items' files, their questions or the units is no evidence) | reopen it, or attach its commits |
-| `untrailered` | commits of the window with no `Dsm-Item:` (one finding per repo) | attach them, or file the item |
-| `unknown-item` | a trailer with the store's prefix naming no item | correct the trailer, or file the item |
+| `untrailered` | commits of the window with no `Dsm-Item:` (one finding per repo) | attach them, or create the item |
+| `unknown-item` | a trailer with the store's prefix naming no item | correct the trailer, or create the item |
 | `undocumented` | an item done whose commits outside the store change no document (`*.md`, `docs/`, a README) | check the docs that describe it |
 | `silent` | a subspace with no report in the window (a rollup) | run its reports |
 | `narrative` | what the checks still found in the narrative after its retries (minor) | write it again |

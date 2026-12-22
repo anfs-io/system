@@ -47,7 +47,7 @@ STUB
 source_dir() {
   mkdir -p "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
   ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1/anfs"
-  { [[ -s "$HOME/.config/anfs/organizations.yml" ]] || echo organizations: > "$HOME/.config/anfs/organizations.yml"; printf '  %s: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$1" "${2:-$T/srcs/$1}" >> "$HOME/.config/anfs/organizations.yml"; }
+  { [[ -s "$HOME/.config/anfs/machine.yml" ]] || echo organizations: > "$HOME/.config/anfs/machine.yml"; printf '  %s: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$1" "${2:-$T/srcs/$1}" >> "$HOME/.config/anfs/machine.yml"; }
 }
 
 # An installed ppm package ai/<pkg>: meta.agent <id>, meta.skills {user, project}

@@ -78,7 +78,7 @@ their own as they work, to the log of the space they ran in:
 | `site.applied`, `site.failed`, `site.blocked` | cim |
 | `run.*`, `approval.*` | anfsd's dispatch and inbox |
 
-The organisation and source events go to the host scope. The subject is the organisation's
+The organisation and source events go to the machine scope. The subject is the organisation's
 name, or the source's id (`<org>/<label>`):
 
 | Event | When | Data |
@@ -92,12 +92,12 @@ name, or the source's id (`<org>/<label>`):
 | `source.updated` | `anfs source update` moved a source's HEAD | `from` (the commit before, empty for a new clone), `to` |
 
 They are compared as the layers are merged: the tool's own list, the organisations'
-`organization.yml` and this machine's `organizations.yml`, as `anfs organization list` and `anfs
+`organization.yml` and this machine's `machine.yml`, as `anfs organization list` and `anfs
 source list` show them (an `organization.yml` pulled with its `.anfs`, or a new release's own
 list, is told as any edit is). anfs keeps the last view it saw (`~/.local/state/anfs/sources.view`)
 and compares at the next `anfs organization list`, `anfs source list`, `anfs source update` or
 command that edits, so a list you edited by hand is told too, one event for each that differs.
-The first time, it only notes the view and publishes nothing. One added ahead of the others does
+The first time, it only records the view and logs nothing. One added ahead of the others does
 not change their `rank`: it is their order among themselves that counts.
 
 `anfs events ls` reads them (`-f` follows). With the bus installed (the `chorus` stack), anfsd
@@ -130,7 +130,7 @@ every machine's events, so nothing comes twice. `anfs bus notify-test` checks th
 - **There are no alert rules.** The telemetry stack has no vmalert and no Alertmanager, so no
   signal becomes an event by itself. Grafana's Explore and its dashboards are how signals are read.
 - Proxmox's notifications go to VictoriaLogs (cim sets the webhook), not to the bus.
-- What does reach the bus today is what the tools emit (the table above).
+- What does reach the bus today is what the tools log (the table above).
 
 ## Work
 

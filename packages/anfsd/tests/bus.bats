@@ -31,7 +31,7 @@ setup() {
   printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/bin/pcm" && chmod +x "$HOME/.local/bin/pcm"
   ln -s "$REPO/packages/nats/home/.config/nats/nats.env" "$HOME/.config/nats/nats.env"
   ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
-  printf '# Your anfs organisations\norganizations: {}\n' > "$HOME/.config/anfs/organizations.yml"
+  printf '# Your anfs organisations\norganizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   # curl -fsS -m 2 http://127.0.0.1:<port>/<path>: $STUB/http/<path before ?>, else exit 7
   cat > "$T/bin/curl" <<'STUB'
 #!/usr/bin/env bash
@@ -145,7 +145,7 @@ spool() {
   [ "${lines[3]}" = "shipper	ok	nothing to ship" ]
   [ "${lines[4]}" = "recorder	ok	consumer anfsd-recorder: 3 pending, 1 awaiting ack (direct publishes into <scope>/<YYYY-MM>.bus.jsonl)" ]
   [ "${lines[5]}" = "dispatch	ok	0 rules loaded, 0 disabled, 0 invalid; 0 working, 0 queued, 0 held" ]
-  [ "${lines[6]}" = "podman	ok	connected since 2026-10-23T18:00:00Z: container.* and pod.* into the host scope" ]
+  [ "${lines[6]}" = "podman	ok	connected since 2026-10-23T18:00:00Z: container.* and pod.* into the machine scope" ]
   [ "${lines[7]}" = "notify	ok	terminal-notifier, 3 sent today" ]
   [ "${lines[8]}" = "inbox	ok	0 waiting" ]
   [ "${#lines[@]}" -eq 9 ]
@@ -365,7 +365,7 @@ JSON
   echo '{"state":"connected","since":"2026-10-23T18:00:00Z"}' > "$AS/podman.json"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 0 ]
-  [ "${lines[6]}" = "podman	ok	connected since 2026-10-23T18:00:00Z: container.* and pod.* into the host scope" ]
+  [ "${lines[6]}" = "podman	ok	connected since 2026-10-23T18:00:00Z: container.* and pod.* into the machine scope" ]
   # anfsd gone: its file says nothing about now
   kill "$p"
   wait "$p" 2>/dev/null || true
@@ -619,7 +619,7 @@ n2" ]
   [[ "$output" == *$'link mini\tok'* ]]
 }
 
-# anfs bus notify-test: a notify.test event in the host scope's log (the shipper's to take), then
+# anfs bus notify-test: a notify.test event in the machine scope's log (the shipper's to take), then
 # notify.json's test until it names that subject (a stand-in anfsd answers here); sent is 0,
 # dropped or failed 1 with why; no answer in --wait is a fail saying why; anfsd down, 69; a leaf
 # publishes and does not wait

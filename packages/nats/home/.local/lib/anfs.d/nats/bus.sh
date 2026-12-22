@@ -24,7 +24,7 @@
 #            anfs/dvm's joins, anfs-u8krt): alone (the default), a hub (ANFS_NATS_HUB=true: a
 #            leaf node listener on ANFS_NATS_LEAF_LISTEN:ANFS_NATS_LEAF_PORT only, never a
 #            wildcard address) or a leaf (a device with an active join: dvm's). Each host's NATS
-#            is its own JetStream domain, named after the host (anfs_events_host: ANFS_HOST, else
+#            is its own JetStream domain, named after the host (anfs_event_host: ANFS_HOST, else
 #            the short host name), its server anfs-<host>; nothing on anfs.> crosses the link by
 #            itself (the device's remote denies it both ways): the hub's ANFS sources each
 #            device's, filtered to its join's spaces; a device's anfsd records the hub's, by
@@ -237,13 +237,13 @@ anfs_bus_layers() {
 
 # --- several hosts, one bus ------------------------------------------------------------------
 
-# This host's name (the host extension's, events.sh's anfs_events_host), into REPLY
+# This host's name (the host extension's, events.sh's anfs_event_host), into REPLY
 _anfs_bus_host() {
-  if ! declare -F anfs_events_host >/dev/null; then
+  if ! declare -F anfs_event_host >/dev/null; then
     # shellcheck source=/dev/null
     source "$ANFS_LIB_DIR/events.sh"
   fi
-  anfs_events_host
+  anfs_event_host
 }
 
 # The link's settings into ANFS_BUS_ROLE (alone or hub: a leaf is a device with an active join,

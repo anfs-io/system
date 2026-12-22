@@ -483,7 +483,7 @@ _ib_who() {
   if [[ -n "${ANFS_AS:-}" && "$ANFS_AS" == */* ]]; then
     role="${ANFS_AS##*/}" asp="${ANFS_AS%/*}"
     if [[ "$role" =~ ^[a-z0-9][a-z0-9._-]*$ ]]; then
-      if anfs_events_space_named "$asp" && [[ -n "$ANFS_EV_SID" ]]; then IB_AS="$ANFS_EV_SID/$role"; else IB_AS="/$role"; fi
+      if anfs_event_space_named "$asp" && [[ -n "$ANFS_EV_SID" ]]; then IB_AS="$ANFS_EV_SID/$role"; else IB_AS="/$role"; fi
     fi
   fi
 }
@@ -550,7 +550,7 @@ cmd_request() {
   local -a a=(request "$step" --job "$job" --actor "$IB_ACTOR")
   while IFS= read -r r; do [[ -z "$r" ]] || a+=(--repo "$r"); done <<< "${CLI_OPT[repo]:-}"
   # the space it is asked from (at or above .), so its coordinator hears what comes of it
-  if anfs_events_space_at "$PWD" && [[ -n "$ANFS_EV_SID" ]]; then
+  if anfs_event_space_at "$PWD" && [[ -n "$ANFS_EV_SID" ]]; then
     a+=(--space "$ANFS_EV_SID")
     [[ -z "$ANFS_EV_SPATH" ]] || a+=(--space-path "$ANFS_EV_SPATH")
   fi

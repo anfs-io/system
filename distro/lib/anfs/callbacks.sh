@@ -1,28 +1,29 @@
 #!/usr/bin/env bash
 # anfs: callbacks — a tool tells whoever registered that something changed, without knowing them
 #
-# A tool EMITS an event by calling anfs_callback_emit at the end of a command. A LISTENER is
-# whatever registered a handler with that tool. Events are named <thing>.<verb>ed, as the event
-# log's: ppm emits package.installed and package.removed with the packages a run touched (anfs/psm
-# and anfs/wsm listen, to sync skills); wsm emits space.installed and space.removed with the
-# spaces' ids.
+# A tool INVOKES CALLBACKS by calling anfs_callback_invoke at the end of a command. A LISTENER is
+# whatever registered a handler with that tool. A callback is named for its moment, <thing>.<verb>ed,
+# as the event logged for the same moment is: ppm invokes package.installed and package.removed with
+# the packages a run touched (anfs/psm and anfs/wsm listen, to sync skills); wsm invokes
+# space.installed and space.removed with the spaces' ids. A callback is synchronous and on this
+# machine; it is never sent anywhere (the event log and the bus are lib/anfs/events.sh and anfsd).
 #
 #   anfs_callback_register   <tool> <name> <handler> [--on <event>...]
 #                                                    add or replace <name>'s registration; with
 #                                                    --on, it hears only those events
 #   anfs_callback_unregister <tool> <name>
-#   anfs_callback_emit       <tool> <event> <arg>... call every listener of <tool> for <event>
+#   anfs_callback_invoke     <tool> <event> <arg>... call every listener of <tool> for <event>
 #   anfs_callback_list       [tool]                  tool, name, state, handler, events (tab-separated)
 #   anfs_callback_file       <tool>                  the registrations file
 #
-# Registrations live in $ANFS_STATE_HOME/callbacks/<tool>.yml, one file per emitting tool, keyed
+# Registrations live in $ANFS_STATE_HOME/callbacks/<tool>.yml, one file per invoking tool, keyed
 # by name: `name: handler` for one that hears every event, `name: {handler: ..., on: [...]}` for
 # one with --on. They are anfs's, not the tool's, because a registration belongs to the listener:
 # it lasts as long as the listener is installed, so a tool's own implode (which deletes that
 # tool's state, and leaves both it and its listeners installed) must not drop it.
 #
 # A handler is a command line: it runs as `<handler> <event> <arg>...`. A tool whose handlers are
-# something else defines <tool>_callback_invoke <name> <handler> <event> <arg>... to run one
+# something else defines <tool>_callback_run <name> <handler> <event> <arg>... to run one
 # (ppm's are functions of the registering package's install.sh), and may define
 # <tool>_callback_state <name> <handler> to say `ok` or `stale` for anfs_callback_list.
 #
@@ -86,7 +87,7 @@ _anfs_callback_entries() {
 }
 
 # The default: the handler is a command line. Returns 127 when its command is not on PATH.
-_anfs_callback_invoke() {
+_anfs_callback_run() {
   local name="$1" handler="$2"
   shift 2
   local -a words
@@ -104,15 +105,15 @@ _anfs_callback_state() {
   command -v -- "${words[0]:-}" >/dev/null 2>&1 && echo ok || echo stale
 }
 
-anfs_callback_emit() {
+anfs_callback_invoke() {
   local tool="${1:-}" event="${2:-}" file name handler on invoke rc
   [[ -n "$tool" && -n "$event" ]] || return 0
   shift 2
   [[ $# -gt 0 ]] || return 0
   file=$(anfs_callback_file "$tool")
   [[ -s "$file" ]] || return 0
-  invoke=_anfs_callback_invoke
-  ! declare -F "${tool}_callback_invoke" >/dev/null || invoke="${tool}_callback_invoke"
+  invoke=_anfs_callback_run
+  ! declare -F "${tool}_callback_run" >/dev/null || invoke="${tool}_callback_run"
 
   # fd 3 keeps a handler that reads stdin from consuming the registrations
   while IFS=$'\t' read -r -u 3 name handler on; do
@@ -123,7 +124,7 @@ anfs_callback_emit() {
     ( "$invoke" "$name" "$handler" "$event" "$@" ) || rc=$?
     case "$rc" in
       0) ;;
-      127) [[ "$invoke" != _anfs_callback_invoke ]] && anfs_warn "callback of $name for $tool $event failed (exit 127)" ;;
+      127) [[ "$invoke" != _anfs_callback_run ]] && anfs_warn "callback of $name for $tool $event failed (exit 127)" ;;
       *) anfs_warn "callback of $name for $tool $event failed (exit $rc): $handler" ;;
     esac
   done 3< <(_anfs_callback_entries "$file")

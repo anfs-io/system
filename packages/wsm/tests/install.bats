@@ -39,7 +39,7 @@ setup() {
   mksource org >/dev/null
   # the sources, org explicit (anfs-xe2c)
   printf 'organizations:\n  acme: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n  org: {sources: {anfs: {origin: "%s"}}}\n' \
-    "$BATS_TEST_TMPDIR/srcs/acme" "$BATS_TEST_TMPDIR/srcs/org" > "$HOME/.config/anfs/organizations.yml"
+    "$BATS_TEST_TMPDIR/srcs/acme" "$BATS_TEST_TMPDIR/srcs/org" > "$HOME/.config/anfs/machine.yml"
   space_def org solana <<<'repositories: []'
   run wsm install solana
   [ "$status" -ne 0 ]

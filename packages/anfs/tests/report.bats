@@ -26,7 +26,7 @@ setup() {
   ln -s "$PKGS/anfs/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
   # two sources of the organisation anfs, anfs/kernel and anfs/extensions: local repos at
   # sources/anfs/<label>, one commit each, origins that name GitHub repos (acme/core, acme/stack)
-  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: stack}\n' > "$CFG/anfs/organizations.yml"
+  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: stack}\n' > "$CFG/anfs/machine.yml"
   for s in kernel extensions; do
     git init -q -b main "$SRC/anfs/$s"
     git -C "$SRC/anfs/$s" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$s: first"
@@ -682,10 +682,10 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   [ ! -e "$HOME/notes/.bugs.md.lock" ]
 }
 
-# An event from another process (ANFS_EVENTS on): anfs_publish <args...>
+# An event from another process (ANFS_EVENTS on): anfs_event_log <args...>
 emit() {
   env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$SYSPATH" ANFS_LOG=off ANFS_ACTOR=shell:test \
-    bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/events.sh"; shift; anfs_publish "$@"' _ "$LIB" "$@"
+    bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/events.sh"; shift; anfs_event_log "$@"' _ "$LIB" "$@"
 }
 
 # The report file in a space with an id, so its events have a scope of their own
@@ -736,7 +736,7 @@ fix_branch() {
   file_report
   fix_branch
   t report close "r-$DAY-1" --commit "$FIX"
-  ( sleep 2; git -C "$SRC/anfs/kernel" merge -q --ff-only fix; emit --host source.updated anfs/kernel from=a "to=$FIX" ) &
+  ( sleep 2; git -C "$SRC/anfs/kernel" merge -q --ff-only fix; emit --machine source.updated anfs/kernel from=a "to=$FIX" ) &
   bg=$!
   t report wait "r-$DAY-1" --timeout 30
   wait "$bg"
@@ -770,14 +770,14 @@ exec %s "$@"
 ' \
     "$SRC/anfs/kernel" "$T" "$real" > "$T/bin/git"
   chmod +x "$T/bin/git"
-  ( sleep 1; emit --at "$HOME/notes" report.closed "r-$DAY-9" commit=abc source=anfs/kernel; emit --host report.filed x ) &
+  ( sleep 1; emit --at "$HOME/notes" report.closed "r-$DAY-9" commit=abc source=anfs/kernel; emit --machine report.filed x ) &
   bg=$!
   t report wait "r-$DAY-1" --timeout 4
   wait "$bg"
   [ "$status" -eq 1 ]
   # the first read only, over 4 s and two events not about it
   [ "$(wc -l < "$T/merge-base.log" | tr -d ' ')" = 1 ]
-  ( sleep 1; emit --host source.updated anfs/extensions from=a to=b ) &
+  ( sleep 1; emit --machine source.updated anfs/extensions from=a to=b ) &
   bg=$!
   t report wait "r-$DAY-1" --timeout 3
   wait "$bg"
@@ -886,7 +886,7 @@ skill_installed() {
 # The one event a scope's log has (its last line), as JSON
 last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
 
-@test "events: a file report emits report.filed into the file's space, close report.closed; -n emits nothing" {
+@test "events: a file report logs report.filed into the file's space, close report.closed; -n logs nothing" {
   to_file
   mkdir -p "$HOME/notes"
   printf 'id: notesspc22\n' > "$HOME/notes/space.yml"
@@ -904,7 +904,7 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   [ "$(cat "$HOME/.local/state/anfs/events/notesspc22/"*.jsonl | wc -l | tr -d ' ')" = 2 ]
 }
 
-@test "events: GitHub reports go to the host scope, with the repo; ANFS_EVENTS=off writes nothing" {
+@test "events: GitHub reports go to the machine scope, with the repo; ANFS_EVENTS=off writes nothing" {
   t report new --title "off" --actual x -y
   [ ! -d "$HOME/.local/state/anfs/events" ]
   t ANFS_EVENTS=on report new --title "pcm up hangs" --actual "it hangs" -y
@@ -959,7 +959,7 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   grep -qx "## r-$DAY-2 second" "$HOME/notes/bugs.md"
 }
 
-@test "note: --body-file required and not empty (64); an unknown id is 2; github: an issue comment, report.noted in the host scope" {
+@test "note: --body-file required and not empty (64); an unknown id is 2; github: an issue comment, report.noted in the machine scope" {
   to_file
   t report note "r-$DAY-1"
   [ "$status" -eq 64 ]

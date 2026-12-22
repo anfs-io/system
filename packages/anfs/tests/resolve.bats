@@ -17,7 +17,7 @@ setup() {
   source "$lib/resolve.sh"
 
   T="$BATS_TEST_TMPDIR"
-  GITSRC_LIST="$T/organizations.yml"
+  GITSRC_LIST="$T/machine.yml"
   GITSRC_DEFAULT_LIST="$T/default.yml"
   GITSRC_REPOS_DIR="$T/sources"
   GITSRC_LINK_LOCAL=false

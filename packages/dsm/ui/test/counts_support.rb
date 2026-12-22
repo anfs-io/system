@@ -13,7 +13,7 @@ module CountsSupport
     waiting = list.select { it["needs"] == "person" && !%w[done dropped].include?(it["state"]) }
                   .map { it.slice("id", "title", "created", "priority", "unit") }
     open = questions.select { it["state"] == "open" }.map { it.slice("item", "id", "prompt", "asked_at", "asked_by") }
-    owed = notices.select { it["owed"] }.map { it.slice("id", "title", "asker", "role", "date", "published_at") }
+    owed = notices.select { it["owed"] }.map { it.slice("id", "title", "asker", "role", "date", "posted_at") }
     { "repo" => repo, "store" => "anfs", "version" => version, "indexed_at" => "2026-12-22T04:00:00Z",
       "waiting" => { "count" => waiting.size, "rows" => waiting },
       "questions" => { "count" => open.size, "rows" => open },

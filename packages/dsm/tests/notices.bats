@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # The register (anfs-zil8n; anfs-ici0c "The register", "Where the register lives"; FORMAT.md 2.12):
-# notices published to the register a space resolves to (the top's docs store by default), RACI per
+# notices posted to the register a space resolves to (the top's docs store by default), RACI per
 # notice, each addressed space's status computed from its response (a Q&A sidecar) and its items
 # (refs: to the notice, every store's index), the register in order and what is in force. A temp
 # tree: org (its docs: the register; its policy grants org/marketing), org/marketing (its own
@@ -54,15 +54,15 @@ acts() {
   git -C spaces/org/tech/docs add -A && git -C spaces/org/tech/docs commit -q -m "tech: the brand"
 }
 
-@test "publish: a child's notice with Responsible and Consulted peers, in the top's register, one commit" {
+@test "post: a child's notice with Responsible and Consulted peers, in the top's register, one commit" {
   tree
   cd spaces/org/marketing/docs
-  run dsm notice publish --json 'Brand guideline v2' --summary 'Use the new logo from 1 February.' \
+  run dsm notice post --json 'Brand guideline v2' --summary 'Use the new logo from 1 February.' \
     --document mkt-br4n --responsible org/tech --consulted org/product
   [ "$status" -eq 0 ]
   local id; id=$(jf "$output" .result.id)
   [[ "$id" =~ ^org-[0-9a-z]{4}$ ]]
-  [ "$(jf "$output" '.result | .state + "|" + .publisher + "|" + .register')" = "final|org/marketing|org" ]
+  [ "$(jf "$output" '.result | .state + "|" + .poster + "|" + .register')" = "final|org/marketing|org" ]
   # in the register (org's docs), the notice and its responses' sidecar, one commit with the trailer
   local reg="$HOME/spaces/org/docs"
   [ -f "$reg/notices/$id.yml" ] && [ -f "$reg/notices/$id.qa.yml" ]
@@ -84,7 +84,7 @@ acts() {
 @test "statuses: Consulted respond through the sidecar; Responsible act through an item's refs:" {
   tree
   cd spaces/org/marketing/docs
-  local id; id=$(dsm notice publish --json 'Brand guideline v2' --summary 'Use it.' --responsible org/tech --consulted org/product | jq -r .result.id)
+  local id; id=$(dsm notice post --json 'Brand guideline v2' --summary 'Use it.' --responsible org/tech --consulted org/product | jq -r .result.id)
   cd "$HOME"
   # product (no docs of its own) owes a response
   run dsm notice list --space org/product --json
@@ -122,39 +122,39 @@ acts() {
   [ "$status" -eq 1 ] && [[ "$output" == *"is not Responsible or Consulted"* ]]
 }
 
-@test "who may publish: anyone informs; demanding needs authority (an ancestor) or a policy grant" {
+@test "who may post: anyone informs; demanding needs authority (an ancestor) or a policy grant" {
   tree
   # tech is not above marketing, and nothing grants it: refused, nothing written
-  run dsm notice publish 'Use our API' --summary 'x' --space org/tech --responsible org/marketing
+  run dsm notice post 'Use our API' --summary 'x' --space org/tech --responsible org/marketing
   [ "$status" -eq 1 ]
   [[ "$output" == *"org/tech may not name org/marketing Responsible or Consulted"* ]]
   [ ! -d spaces/org/docs/notices ]
   # informing is anyone's
-  run dsm notice publish 'Our API is up' --summary 'x' --space org/tech --informed org/marketing
+  run dsm notice post 'Our API is up' --summary 'x' --space org/tech --informed org/marketing
   [ "$status" -eq 0 ]
   # an ancestor may demand of anyone below it
-  run dsm notice publish 'Quarterly plans' --summary 'x' --space org --responsible org/tech,org/marketing --consulted org/product
+  run dsm notice post 'Quarterly plans' --summary 'x' --space org --responsible org/tech,org/marketing --consulted org/product
   [ "$status" -eq 0 ]
   # a grant in the target's own policy (or one above it)
   file spaces/org/marketing/space.yml 'repositories: []\npolicy: {notices: {demand: [org/tech]}}\n'
-  run dsm notice publish 'Use our API' --summary 'x' --space org/tech --consulted org/marketing
+  run dsm notice post 'Use our API' --summary 'x' --space org/tech --consulted org/marketing
   [ "$status" -eq 0 ]
   # a space named twice, or no such space: usage
-  run dsm notice publish 'x' --summary 'x' --space org --responsible org/tech --consulted org/tech
+  run dsm notice post 'x' --summary 'x' --space org --responsible org/tech --consulted org/tech
   [ "$status" -eq 64 ]
-  run dsm notice publish 'x' --summary 'x' --space org --informed org/nowhere
+  run dsm notice post 'x' --summary 'x' --space org --informed org/nowhere
   [ "$status" -eq 1 ] && [[ "$output" == *"org/nowhere: no such space"* ]]
 }
 
 @test "the register in order; in force: final, not superseded or expired, visible to the asker" {
   tree
   local v1 v2 old tech
-  # published in this order, a minute apart (the register's order is publication's)
-  old=$(DSM_NOW=1798675200 dsm notice publish --json 'Holiday logo' --summary 'For December.' --space org/marketing --expires 2027-01-01 | jq -r .result.id)
-  v1=$(DSM_NOW=$(( DSM_NOW - 180 )) dsm notice publish --json 'Brand guideline' --summary 'v1' --space org/marketing | jq -r .result.id)
-  tech=$(DSM_NOW=$(( DSM_NOW - 120 )) dsm notice publish --json 'Deploy freeze' --summary 'Tech only.' --space org --audience org/tech | jq -r .result.id)
+  # posted in this order, a minute apart (the register's order is publication's)
+  old=$(DSM_NOW=1798675200 dsm notice post --json 'Holiday logo' --summary 'For December.' --space org/marketing --expires 2027-01-01 | jq -r .result.id)
+  v1=$(DSM_NOW=$(( DSM_NOW - 180 )) dsm notice post --json 'Brand guideline' --summary 'v1' --space org/marketing | jq -r .result.id)
+  tech=$(DSM_NOW=$(( DSM_NOW - 120 )) dsm notice post --json 'Deploy freeze' --summary 'Tech only.' --space org --audience org/tech | jq -r .result.id)
   # a proposal supersedes v1 only once it is final
-  v2=$(DSM_NOW=$(( DSM_NOW - 60 )) dsm notice publish --json 'Brand guideline v2' --summary 'v2' --space org/marketing --supersedes "$v1" --comment-by 2027-01-20 --consulted org/product | jq -r .result.id)
+  v2=$(DSM_NOW=$(( DSM_NOW - 60 )) dsm notice post --json 'Brand guideline v2' --summary 'v2' --space org/marketing --supersedes "$v1" --comment-by 2027-01-20 --consulted org/product | jq -r .result.id)
   run dsm notice list --space org/product --json
   [ "$(jf "$output" '[.[] | .id + ":" + .state] | join(",")')" = "$old:expired,$v1:final,$tech:final,$v2:proposed" ]
   [ "$(jf "$output" '[.[] | select(.in_force) | .id] | join(",")')" = "$v1" ]
@@ -164,7 +164,7 @@ acts() {
   # held while the comment period is open and product has not answered
   run dsm notice final "$v2" --space org/marketing
   [ "$status" -eq 1 ] && [[ "$output" == *"held until 2027-01-20: org/product (Consulted)"* ]]
-  # only the publisher (or a space above it) makes it final
+  # only the poster (or a space above it) makes it final
   dsm notice respond "$v2" --space org/product
   run dsm notice final "$v2" --space org/tech
   [ "$status" -eq 1 ] && [[ "$output" == *"is org/marketing's"* ]]
@@ -176,14 +176,14 @@ acts() {
   [ "$(jf "$output" ".[1].superseded_by | join(\",\")")" = "$v2" ]
   # before its expiry the old one was in force
   [ "$(DSM_NOW=1798675200 dsm notice list --space org/product --json | jq -r --arg o "$old" '.[] | select(.id == $o) | .state')" = final ]
-  # a withdrawal: the publisher's, kept in the register, out of force
+  # a withdrawal: the poster's, kept in the register, out of force
   run dsm notice withdraw "$v2" --space org/tech
   [ "$status" -eq 1 ]
   run dsm notice withdraw "$v2" --space org/marketing --reason 'v3 is coming'
   [ "$status" -eq 0 ]
   run dsm notice list --space org/product --state withdrawn
   [ "${#lines[@]}" -eq 1 ] && [[ "${lines[0]}" == "$v2"$'\t'withdrawn* ]]
-  # the table: ID STATE DATE PUBLISHER ROLE STATUS TITLE; v1 in force again (what superseded it is withdrawn)
+  # the table: ID STATE DATE POSTED_BY ROLE STATUS TITLE; v1 in force again (what superseded it is withdrawn)
   run dsm notice list --space org/product
   [ "${lines[1]}" = "$v1"$'\t'"final"$'\t'"2027-01-05"$'\t'"org/marketing"$'\t'"-"$'\t'"-"$'\t'"Brand guideline" ]
   # lint: the register clean; a notice written by hand that is wrong is found
@@ -193,13 +193,13 @@ acts() {
   run dsm lint --repo org/docs --json
   [ "$status" -eq 1 ]
   [ "$(jf "$output" '[.[] | select(.rule == "notice") | .message] | join("|")')" = \
-    "published_at: missing|publisher: missing|state: superseded: one of proposed, final, withdrawn (superseded and expired are read, not written)|summary: missing|supersedes: org-nope: no notice of this register" ]
+    "posted_at: missing|poster: missing|state: superseded: one of proposed, final, withdrawn (superseded and expired are read, not written)|summary: missing|supersedes: org-nope: no notice of this register" ]
 }
 
 @test "search finds notices; the url is the register's page" {
   tree
   local id
-  id=$(dsm notice publish --json 'Brand guideline' --summary 'The typeface is Inter.' --space org/marketing | jq -r .result.id)
+  id=$(dsm notice post --json 'Brand guideline' --summary 'The typeface is Inter.' --space org/marketing | jq -r .result.id)
   run dsm search typeface --repo org/tech/docs --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '[.[] | .type + ":" + .ref + ":" + .store] | join(",")')" = "notice:$id:org" ]

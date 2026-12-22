@@ -353,7 +353,7 @@ git_source() {
 git_sys_source() {
   mkdir -p "$T/srcs/$1" "$HOME/.local/share/anfs/sources/anfs"
   ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/anfs/$1"
-  export ANFS_ORGS_DEFAULT="$T/default-organizations.yml"
+  export ANFS_ORGS_DEFAULT="$T/default-machine.yml"
   [[ -f "$ANFS_ORGS_DEFAULT" ]] || printf 'organizations:\n  anfs: {origin: anfs-io, resolve: auto, sources: {}}\n' > "$ANFS_ORGS_DEFAULT"
   yq -i ".organizations.anfs.sources.\"$1\" = {\"origin\": \"$T/srcs/$1\"}" "$ANFS_ORGS_DEFAULT"
   git -C "$T/srcs/$1" init -q
@@ -422,10 +422,10 @@ commit() { git -C "$T/srcs/$1" add -A && git -C "$T/srcs/$1" -c user.name=t -c u
 push $src /home/u/.local/share/anfs/host-sources/anfs/s1
 exec chown -R u: /home/u/.local
 exec su -l u -c bash -l -s" ]
-  # install.sh links what the lists name from the copies (--sources): no organizations.yml is written
+  # install.sh links what the lists name from the copies (--sources): no machine.yml is written
   # for a guest that gets no source of its own list
   grep -qx "bash '/home/u/.local/share/anfs/host-sources/anfs/kernel/install.sh' --sources '/home/u/.local/share/anfs/host-sources' --repo 'git@x:me/dots.git' 'anfs/zsh' 'anfs/git'" "$FIX/script"
-  not grep -q 'organizations.yml' "$FIX/script"
+  not grep -q 'machine.yml' "$FIX/script"
   # repo: naming a host source is its copy, so an unpushed repo is what the guest gets
   printf 'sources: host\nrepo: u1\n' > "$T/50-kit.anfs"
   run anfs run "$T/50-kit.anfs"
@@ -471,7 +471,7 @@ exec su -l u -c bash -l -s" ]
   git_source me
   # the person's own organisation: the highest-priority one of the machine's list a bare name reaches
   printf 'organizations:\n  me: {priority: 1, resolve: auto, sources: {anfs: {origin: "%s"}}}\n  lgat: {sources: {anfs: {origin: "git@github.com:lgat-io/anfs"}}}\n  cnfs: {sources: {anfs: {origin: "%s"}}}\n' \
-    "$T/srcs/me" "$T/srcs/cnfs" > "$HOME/.config/anfs/organizations.yml"
+    "$T/srcs/me" "$T/srcs/cnfs" > "$HOME/.config/anfs/machine.yml"
   printf '%s\n' '#!/bin/sh' 'echo "exec $*" >> "$FIX/guest"' 'case "$*" in "sh -c echo ~u") echo /home/u ;; su*) cat > "$FIX/script" ;; esac' > "$T/gexec"
   printf '%s\n' '#!/bin/sh' 'echo "push $*" >> "$FIX/guest"' > "$T/gpush"
   chmod +x "$T/gexec" "$T/gpush"
@@ -490,13 +490,13 @@ exec su -l u -c bash -l -s" ]
   grep -qx '  lgat:' "$FIX/script"
   grep -qx '      anfs: {origin: "/home/u/.local/share/anfs/host-sources/lgat/anfs"}' "$FIX/script"
   not grep -q 'cnfs\|  me:\|resolve: auto' "$FIX/script"
-  grep -q 'anfs/organizations.yml' "$FIX/script"
+  grep -q 'anfs/machine.yml' "$FIX/script"
   ANFS_MACHINE_SOURCE=lgat run anfs fingerprint "$T/50-kit.anfs"
   [ "$(cut -d' ' -f1 "$T/work/sources" | paste -sd' ' -)" = "lgat/anfs anfs/kernel anfs/extensions" ]
   # the script writes the guest's list
   g="$T/guest-home"; mkdir -p "$g"
   HOME="$g" XDG_CONFIG_HOME= bash -c "$(sed -n '/^f=/,/^PMM_USER_LIST$/p' "$FIX/script")"
-  [ "$(yq -r '.organizations.lgat.sources.anfs.origin' "$g/.config/anfs/organizations.yml")" = /home/u/.local/share/anfs/host-sources/lgat/anfs ]
+  [ "$(yq -r '.organizations.lgat.sources.anfs.origin' "$g/.config/anfs/machine.yml")" = /home/u/.local/share/anfs/host-sources/lgat/anfs ]
   # pushed: the guest clones lgat from its url
   printf 'sources: pushed\n' > "$T/50-kit.anfs"
   : > "$FIX/guest"
@@ -523,7 +523,7 @@ exec su -l u -c bash -l -s" ]
   ANFS_MACHINE_SOURCE=lgat run anfs run "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
   [ "$(pushes)" = "anfs/kernel anfs/extensions" ]
-  not grep -q 'organizations.yml' "$FIX/script"
+  not grep -q 'machine.yml' "$FIX/script"
   # the person's own source goes in no VM: by convention it is left out, named it is refused
   printf 'sources: host\n' > "$T/50-kit.anfs"
   : > "$FIX/guest"
@@ -556,7 +556,7 @@ exec su -l u -c bash -l -s" ]
   mkdir -p "$T/srcs/mkt" "$HOME/.local/share/anfs/sources/lgat"
   git -C "$T/srcs/mkt" init -q; echo one > "$T/srcs/mkt/f"; commit mkt one
   ln -sfn "$T/srcs/mkt" "$HOME/.local/share/anfs/sources/lgat/marketing"
-  printf 'organizations:\n  lgat: {priority: 2, sources: {anfs: {origin: "%s"}, marketing: {origin: "git@github.com:lgat-io/marketing"}}}\n' "$T/srcs/lgat" > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations:\n  lgat: {priority: 2, sources: {anfs: {origin: "%s"}, marketing: {origin: "git@github.com:lgat-io/marketing"}}}\n' "$T/srcs/lgat" > "$HOME/.config/anfs/machine.yml"
   printf '%s\n' '#!/bin/sh' 'echo "exec $*" >> "$FIX/guest"' 'case "$*" in "sh -c echo ~u") echo /home/u ;; su*) cat > "$FIX/script" ;; esac' > "$T/gexec"
   printf '%s\n' '#!/bin/sh' 'echo "push $*" >> "$FIX/guest"' > "$T/gpush"
   chmod +x "$T/gexec" "$T/gpush"

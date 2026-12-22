@@ -34,7 +34,7 @@
 #                                  default); nats: server.conf rendered from nats.env and the
 #                                  device joins (anfs/dvm), SIGHUP to NATS, and anfsd restarted
 #                                  when link.env changed (it reads that at its start)
-#   notify-test [--wait S]         a notify.test event in the host scope, through the shipper, the
+#   notify-test [--wait S]         a notify.test event in the machine scope, through the shipper, the
 #                                  stream and anfsd's notify sink to anfs notify; waits (30 s) for
 #                                  what came of it in notify.json's test: sent (exit 0), dropped
 #                                  or failed with why (1). On a leaf the hub tells you: published,
@@ -113,7 +113,7 @@ cli_cmd logs "The services' log: the files (macOS) or the journal (Linux)" \
 cli_cmd notify-test "Try a notification through the running anfsd
 
 Try a notification through the running anfsd: a notify.test event in
-the host scope goes through the shipper, the stream and anfsd's notify
+the machine scope goes through the shipper, the stream and anfsd's notify
 sink to anfs notify, whatever the spaces' rules turn on. It waits for
 what came of it: sent (exit 0), or dropped or failed and why (exit 1).
 On a leaf the hub tells you: it is published, not waited for" \
@@ -425,7 +425,7 @@ _bus_status_podman() {
   fi
   IFS=$'\t' read -r state since err next < <(yq -p json -oy -r '[.state // "", .since // "", .error // "", .next // ""] | @tsv' "$f" 2>/dev/null) || state=""
   case "$state" in
-    connected) _bus_row podman ok "connected since $since: container.* and pod.* into the host scope" ;;
+    connected) _bus_row podman ok "connected since $since: container.* and pod.* into the machine scope" ;;
     starting)  _bus_row podman ok "starting (since $since)" ;;
     off)       _bus_row podman off "ANFSD_PODMAN=off (anfsd.local.env)" soft ;;
     # away is soft: on macOS a stopped podman machine is normal, not a fault of the bus
@@ -670,7 +670,7 @@ _bus_reload_nats() {
 
 # --- notify-test ------------------------------------------------------------------------------
 
-# A notify.test event in the host scope (events.sh's anfs_publish: the shipper takes it to the
+# A notify.test event in the machine scope (events.sh's anfs_event_log: the shipper takes it to the
 # stream), then notify.json's test, until it names this one's subject
 cmd_notify_test() {
   local wait="${CLI_OPT[wait]:-30}" pid="" subject f="$ANFSD_STATE_HOME/notify.json" i got st detail role="alone" hub
@@ -683,7 +683,7 @@ cmd_notify_test() {
   if anfs_bus_link_read; then role="${ANFS_BUS_LINK_IN[ANFS_NATS_ROLE]:-alone}" hub="${ANFS_BUS_LINK_IN[ANFS_NATS_HUB_DOMAIN]:-the hub}"; fi
   printf -v subject 't-%(%Y%m%dT%H%M%S)T-%04x' -1 $(( SRANDOM % 65536 ))
   _ANFS_EV_WHY=""
-  _anfs_publish --host notify.test "$subject" || anfs_fail 1 "notify.test not written: $_ANFS_EV_WHY"
+  _anfs_event_log --machine notify.test "$subject" || anfs_fail 1 "notify.test not written: $_ANFS_EV_WHY"
   if [[ "$role" == leaf ]]; then
     anfs_item notify.test published "$subject: a leaf: its hub $hub tells you (anfs log anfs there)"
     return 0

@@ -4,7 +4,7 @@
 # parts), a notice's page (dsm notice show: RACI, what names it, the answer panel for the
 # responses), its POST as dsm notice respond, the rail's count and Home's lines. The reads are
 # dsm's real --json (test/fixtures/notices.json, notice-show*.json, recorded from a temp tree:
-# org/marketing published v1 to org/tech Informed, v2 superseding it with org/tech Responsible and
+# org/marketing posted v1 to org/tech Informed, v2 superseding it with org/tech Responsible and
 # org/product Consulted, and a proposal Consulting org/tech; read as org/tech's store).
 # Run: core/containers/ui/bin/plugin-test <this ui/>
 require "plugin_helper"
@@ -27,7 +27,7 @@ class DsmRegisterBase < PluginTest
   def proposal = (@proposal ||= notices[2]["id"])
 
   # dsm counts' rows have a date, as notice list's
-  def owed_notices = notices.map { it.merge("date" => it["published_at"][0, 10]) }
+  def owed_notices = notices.map { it.merge("date" => it["posted_at"][0, 10]) }
 
   def fixtures
     @fixtures ||= {
@@ -77,7 +77,7 @@ class DsmRegisterPageTest < DsmRegisterBase
     assert_predicate(last_response, :ok?)
     assert_equal([proposal, v2, v1], rows)
     assert_has(body, "Register", "3 notices", 'id="notice-filters"', "Brand guideline v2", "Colour palette")
-    assert_has(body, "Published by", "My role", "org/marketing")
+    assert_has(body, "Posted by", "My role", "org/marketing")
     assert_has(body, "Responsible", "Consulted", "Informed")
     assert_has(body, %(href="/register/#{v2}"))
     refute_has(body, "could not be read")
@@ -95,11 +95,11 @@ class DsmRegisterPageTest < DsmRegisterBase
     assert_equal([v1, v2, proposal], rows)
   end
 
-  test "says so when nothing is published" do
+  test "says so when nothing is posted" do
     fixtures[["dsm.notice.list", { "repo" => repo }]] = []
     get "/register"
     assert_predicate(last_response, :ok?)
-    assert_has(body, "Nothing is published in the register yet.")
+    assert_has(body, "Nothing is posted in the register yet.")
   end
 
   test "says so when the register could not be read (an older dsm)" do

@@ -521,7 +521,7 @@ _tidy_gone() {
     PPM_CURRENT_PACKAGE="$q"
     _remove_gone_links "$repo" "$pkg"
     _ppm_prune_layer_dirs "$repo" "$pkg"
-    _ppm_emit_removed "$repo" "$pkg" meta_mark_removed "$repo" "$pkg"
+    _ppm_event_log_removed "$repo" "$pkg" meta_mark_removed "$repo" "$pkg"
     ! declare -F anfs_callback_unregister >/dev/null || anfs_callback_unregister ppm "$q"
     ! declare -F _ppm_by_drop_dep >/dev/null || _ppm_by_drop_dep "$q"
     fact="no source has it: $PPM_GONE_REMOVED $( (( PPM_GONE_REMOVED == 1 )) && echo link || echo links) and its tracker removed"

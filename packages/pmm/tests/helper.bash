@@ -111,10 +111,10 @@ network() {
   N="$1" V="$2" yq -i '.[strenv(N)] = (strenv(V) | from_yaml)' "$PMM_NETWORKS_FILE"
 }
 
-# Organisation <org> in the machine's organizations.yml, resolve: auto, its default source at
+# Organisation <org> in machine.yml, resolve: auto, its default source at
 # <origin> (a path or a URL)
 list_org() {
-  local f="$HOME/.config/anfs/organizations.yml"
+  local f="$HOME/.config/anfs/machine.yml"
   mkdir -p "${f%/*}"
   [[ -s "$f" ]] || echo organizations: > "$f"
   printf '  %s: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$1" "$2" >> "$f"

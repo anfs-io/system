@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC2153 # the globals are dsm's, format.sh's, project.sh's and qa.sh's (P_*, PJ_*, FMT_*, QA_*)
 # The register (anfs-zil8n; anfs-ici0c "Announcements instead of promotion", "The register", "Where
-# the register lives"; FORMAT.md 2.12): notices to an organisation, published in one place, in
+# the register lives"; FORMAT.md 2.12): notices to an organisation, posted in one place, in
 # order, and what of them is in force. Sourced by dsm for dsm notice only (and by lint for
 # its check), after format.sh and qa.sh.
 #
-# WHERE. A space publishes to, and reads from, the register its space.yml's `register` role
+# WHERE. A space posts to, and reads from, the register its space.yml's `register` role
 # resolves to (its space.yml's stores.register: a space without one asks its parent, up to the top; the top's, when
 # not declared, is its docs store). The register is a docs store dsm reads (dsm store list);
 # its notices are notices/<id>.yml, ids with its prefix, written only by dsm notice. A notice is
@@ -13,10 +13,10 @@
 # document ({store, id}, FORMAT.md 2.11) for those who can read that store.
 #
 # WHO. The asking space (--space; --repo's store's space; else the space the current directory is
-# in) publishes, responds, withdraws, and is the one a list is read for (its role, its status,
-# what it may see). Informing is cheap, demanding is governed: any space may publish to the whole
-# organisation; naming a space Responsible or Consulted needs authority over it: the publisher is
-# that space or above it, or a space on its way up grants the publisher (space.yml
+# in) posts, responds, withdraws, and is the one a list is read for (its role, its status,
+# what it may see). Informing is cheap, demanding is governed: any space may post to the whole
+# organisation; naming a space Responsible or Consulted needs authority over it: the poster is
+# that space or above it, or a space on its way up grants the poster (space.yml
 # `notices.demand: [<space>...]` (the old shape's policy.notices.demand, read for a while), or `[all]`). Enforcement is honest: the asking space is
 # what the command is told, and the register's repository access is what guards it.
 #
@@ -28,10 +28,10 @@
 # ATTACHed): Responsible pending, acknowledged, commented, acting (an item open), done (an item
 # done); Consulted pending, acknowledged, commented; Informed and Accountable owe nothing.
 # In force: final (not withdrawn, superseded or expired) and visible to the asking space: the
-# audience is all, it is the publisher, or it, a space above it or a space below it is named in
+# audience is all, it is the poster, or it, a space above it or a space below it is named in
 # the audience or RACI.
 #
-#   _nt_cmd_publish <title>...   dsm notice publish
+#   _nt_cmd_post <title>...   dsm notice post
 #   _nt_cmd_list                 dsm notice list (the register, chronological; --in-force)
 #   _nt_cmd_show <id>            dsm notice show
 #   _nt_cmd_respond <id>         dsm notice respond
@@ -42,10 +42,10 @@
 NT_WRITTEN="proposed final withdrawn"
 NT_STATES="proposed final withdrawn superseded expired"
 NT_ROLES="responsible consulted informed"
-NT_HEAD="# A notice of the register (FORMAT.md 2.12). Written by dsm notice (publish, final,
+NT_HEAD="# A notice of the register (FORMAT.md 2.12). Written by dsm notice (post, final,
 # withdraw): not by hand."
 NT_QA_HEAD="# The responses to notice %s (FORMAT.md 2.12, 2.10's shape). Written by dsm notice
-# publish and respond (the ui's panel is dsm notice respond): not by hand."
+# post and respond (the ui's panel is dsm notice respond): not by hand."
 NT_DATE_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
 NT_SPACE_RE='^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$'
 
@@ -60,7 +60,7 @@ def lst: if type == "array" then map(select(type == "string")) elif type == "str
 def aud: if .audience == null or .audience == "all" then ["all"] else (.audience | lst) end;
 def named: ((aud | map(select(. != "all"))) + ((.raci // {}) | [.responsible, .consulted, .informed] | map(lst) | add)) | map(select(type == "string")) | unique;
 def visible($as; $t):
-  if (aud | index("all")) != null or .publisher == $as then true
+  if (aud | index("all")) != null or .poster == $as then true
   else ($as | chain($t)) as $mine
     | any(named[]; . as $x | ($mine | index($x)) != null or (($x | chain($t)) | index($as)) != null) end;
 def eff($all; $today):
@@ -74,7 +74,7 @@ def entries:
   | [ ($r.responsible | lst | .[] | {space: ., role: "responsible"}),
       ($r.consulted | lst | .[] | {space: ., role: "consulted"}),
       ($r.informed | lst | .[] | {space: ., role: "informed"}),
-      {space: .publisher, role: "accountable"} ];
+      {space: .poster, role: "accountable"} ];
 def acted: .type == "item" and ((.via // "") | split(",") | index("refs")) != null;
 def statuses($qs; $up):
   . as $n
@@ -107,8 +107,8 @@ def row($all; $as; $t; $today; $qa; $up; $base; $q):
   | statuses($qs; $up) as $ss
   | roleof($as) as $role
   | ([$ss[] | select(.space == $as and .role == $role)] | first | .status // null) as $mine
-  | {id, state: $st, date: ((.published_at // "") | tostring | .[0:10]), publisher, role: $role, status: $mine,
-     title, summary, published_at, published_by: (.published_by // null), audience: aud,
+  | {id, state: $st, date: ((.posted_at // "") | tostring | .[0:10]), poster, role: $role, status: $mine,
+     title, summary, posted_at, posted_by: (.posted_by // null), audience: aud,
      responsible: (.raci.responsible | lst), consulted: (.raci.consulted | lst), informed: (.raci.informed | lst),
      comment_by: (.comment_by // null), comment_open: ((.comment_by // "") != "" and $st == "proposed" and ((.comment_by | tostring) >= $today)),
      expires: (.expires // null), supersedes: (.supersedes // null),
@@ -229,7 +229,7 @@ _nt_asker() {
   [[ -n "${NT_PARENT[$NT_AS]+x}" ]] || anfs_fail_next 1 "wsm ls" "$NT_AS: no such space here"
 }
 
-# The register space <s> publishes to and reads from, into NT_RI (its store's index), FMT_SRC and
+# The register space <s> posts to and reads from, into NT_RI (its store's index), FMT_SRC and
 # FMT_PI (it, for the writers and links), NT_REPO (its wsm repository id), NT_RFROM (own, a space
 # above, default): its stores.register, up the tree, else its docs at the top of its tree
 _nt_register() {
@@ -270,7 +270,7 @@ _nt_load() {
   if (( ${#files[@]} )); then
     NT_ALL=$(yq -o=json -I=0 '{"file": filename, "doc": .}' "${files[@]}" 2>/dev/null |
       jq -sc --arg src "$FMT_SRC/" '[.[] | select(.doc | type == "object") | .doc + {file: (.file | ltrimstr($src))}
-        | select(.id | type == "string")] | sort_by(.published_at // "", .id)') || NT_ALL="[]"
+        | select(.id | type == "string")] | sort_by(.posted_at // "", .id)') || NT_ALL="[]"
   fi
   if (( ${#qas[@]} )); then
     NT_QA=$(yq -o=json -I=0 '{"file": filename, "doc": .}' "${qas[@]}" 2>/dev/null |
@@ -398,14 +398,14 @@ _nt_commit() {
 }
 
 # An event about notice <id> into the register's space: <type> <id> [key=value...] (never fails)
-_nt_publish() {
+_nt_event_log() {
   [[ "${CLI_OPT[no-commit]:-false}" != true ]] || return 0
-  if ! declare -F anfs_publish >/dev/null; then
+  if ! declare -F anfs_event_log >/dev/null; then
     [[ -f "$ANFS_LIB_DIR/events.sh" ]] || return 0
     # shellcheck source=/dev/null
     source "$ANFS_LIB_DIR/events.sh"
   fi
-  anfs_publish --at "$FMT_SRC" "$@"
+  anfs_event_log --at "$FMT_SRC" "$@"
 }
 
 # A comma list of spaces (--responsible ...) checked, into REPLY (space-separated)
@@ -428,9 +428,9 @@ _nt_date() {
 # Words as a JSON array into REPLY
 _nt_jarr() { REPLY=$(jq -nc --arg w "$1" '$w | split(" ") | map(select(length > 0))'); }
 
-# --- dsm notice publish ------------------------------------------------------------------------
+# --- dsm notice post ------------------------------------------------------------------------
 
-_nt_cmd_publish() {
+_nt_cmd_post() {
   local title="$*" summary="${CLI_OPT[summary]:-}" resp cons inf aud comment_by expires sup="" state=final
   local doc="null" by at id file qafile json qa="" s who="" denied="" k
   [[ -n "${title//[[:space:]]/}" ]] || cli_usage_err "a notice needs a title"
@@ -459,7 +459,7 @@ _nt_cmd_publish() {
   done
   [[ -z "$denied" ]] || anfs_fail_next 1 "dsm help notices" \
     "$NT_AS may not name $denied Responsible or Consulted: it is not above them, and no space on their way up grants it (space.yml notices.demand); inform them instead (--informed)"
-  # the canonical document, a {store, id} (FORMAT.md 2.11), from the publisher's own store first
+  # the canonical document, a {store, id} (FORMAT.md 2.11), from the poster's own store first
   if [[ -n "${CLI_OPT[document]:-}" ]]; then
     local home="" i
     for i in "${!P_NAME[@]}"; do [[ "${P_STATUS[$i]}" != ok || "${P_SID[$i]}" != "${NT_DOCS[$NT_AS]:-}" ]] || home="$i"; done
@@ -479,7 +479,7 @@ _nt_cmd_publish() {
   _nt_load
   if [[ -n "${CLI_OPT[supersedes]:-}" ]]; then
     sup="${CLI_OPT[supersedes]}"
-    k=$(jq -r --arg id "$sup" 'map(select(.id == $id)) | first | if . == null then "none" else "\(.state)\t\(.publisher)" end' <<< "$NT_ALL")
+    k=$(jq -r --arg id "$sup" 'map(select(.id == $id)) | first | if . == null then "none" else "\(.state)\t\(.poster)" end' <<< "$NT_ALL")
     [[ "$k" != none ]] || anfs_fail_next 1 "dsm notice list" "--supersedes $sup: no notice of the register has that id"
     [[ "${k%%$'\t'*}" != withdrawn ]] || anfs_fail 1 "--supersedes $sup: it was withdrawn"
     _nt_under "${k#*$'\t'}" "$NT_AS" || anfs_fail 1 "--supersedes $sup: it is ${k#*$'\t'}'s; only it, or a space above it, supersedes it"
@@ -497,7 +497,7 @@ _nt_cmd_publish() {
       --arg by "$by" --arg state "$state" --argjson doc "$doc" --argjson aud "$ja" --argjson r "$jr" --argjson c "$jc" \
       --argjson i "$ji" --arg cb "$comment_by" --arg sup "$sup" --arg ex "$expires" '
     def nz: if . == "" then null else . end;
-    {type: "notice", id: $id, title: $title, summary: $summary, publisher: $pub, published_at: $at, published_by: $by,
+    {type: "notice", id: $id, title: $title, summary: $summary, poster: $pub, posted_at: $at, posted_by: $by,
      state: $state, document: $doc, audience: $aud,
      raci: {responsible: (if $r == [] then null else $r end), accountable: [$pub],
             consulted: (if $c == [] then null else $c end), informed: (if $i == [] then null else $i end)},
@@ -521,14 +521,14 @@ _nt_cmd_publish() {
   fi
   _nt_commit "$id" "notice $id: $title ($state)" "${paths[@]}"
   _nt_unlock
-  _nt_publish notice.published "$id" state="$state" publisher="$NT_AS" responsible="${resp// /,}" consulted="${cons// /,}" \
+  _nt_event_log notice.posted "$id" state="$state" poster="$NT_AS" responsible="${resp// /,}" consulted="${cons// /,}" \
     ${sup:+supersedes="$sup"}
   _fmt_url notice "$id"
   if anfs_json_on; then
-    anfs_result id "$id" path "$file" state "$state" publisher "$NT_AS" register "${P_NAME[$NT_RI]}" commit "$NT_COMMIT" url "$REPLY"
+    anfs_result id "$id" path "$file" state "$state" poster "$NT_AS" register "${P_NAME[$NT_RI]}" commit "$NT_COMMIT" url "$REPLY"
     return 0
   fi
-  anfs_info "notice $id published to the register ${P_NAME[$NT_RI]} ($state)"
+  anfs_info "notice $id posted to the register ${P_NAME[$NT_RI]} ($state)"
   [[ -z "$NT_COMMIT" ]] || anfs_info "committed $NT_COMMIT (Dsm-Item: $id)"
   printf '%s\n' "$(anfs_display "$file")"
   [[ -z "$REPLY" ]] || printf '%s\n' "$REPLY"
@@ -542,8 +542,8 @@ _nt_cmd_list() {
   rows="$NT_ROWS"
   [[ "${CLI_OPT[in-force]:-false}" != true ]] || rows=$(jq -c 'map(select(.in_force))' <<< "$rows")
   ANFS_TABLE_EMPTY="no notices${CLI_OPT[in-force]:+ in force} in the register ${P_NAME[$NT_RI]}"
-  jq -r --arg us "$US" '.[] | [.id, .state, .date, .publisher, (.role // ""), (.status // ""), (.title | gsub("\n"; " ")),
-      (.summary // "" | gsub("\n"; " ")), (.published_at // ""), (.audience | join(" ")), (.responsible | join(" ")),
+  jq -r --arg us "$US" '.[] | [.id, .state, .date, .poster, (.role // ""), (.status // ""), (.title | gsub("\n"; " ")),
+      (.summary // "" | gsub("\n"; " ")), (.posted_at // ""), (.audience | join(" ")), (.responsible | join(" ")),
       (.consulted | join(" ")), (.informed | join(" ")), (.comment_by // ""), (.expires // ""), (.supersedes // ""),
       (.superseded_by | join(" ")), (.document // ""), (.visible | tostring), (.in_force | tostring), (.owed | tostring),
       (.pending | tostring), .written, (.path // ""), (.url // ""), .asker, $reg] | join($us)' --arg reg "${P_NAME[$NT_RI]}" <<< "$rows" |
@@ -567,8 +567,8 @@ _nt_cmd_show() {
     def s: if . == null then "" else tostring end;
     [.id, .title, .state,
      (if .written != .state then "written \(.written)" else "" end),
-     (if .published_at then "\(.published_at) by \(.publisher)" else "by \(.publisher)" end),
-     (.published_by | s), .register, .register_repo,
+     (if .posted_at then "\(.posted_at) by \(.poster)" else "by \(.poster)" end),
+     (.posted_by | s), .register, .register_repo,
      (.comment_by | s), (if .comment_open then "open" else "" end), (.expires | s), (.supersedes | s),
      (.document | s),
      (if .withdrawn then "\(.withdrawn.at // "-") by \(.withdrawn.space // .withdrawn.by // "-")" else "" end),
@@ -578,7 +578,7 @@ _nt_cmd_show() {
   anfs_field id "${f[0]}"
   anfs_field title "${f[1]}"
   anfs_field state "${f[2]}" "${f[3]}"
-  anfs_field published "${f[4]}" "${f[5]}"
+  anfs_field posted "${f[4]}" "${f[5]}"
   anfs_field register "${f[6]}" "${f[7]}"
   mapfile -t l < <(_nt_q '.audience[]?')
   anfs_items --header audience ${l[@]+"${l[@]}"}
@@ -650,7 +650,7 @@ _nt_cmd_respond() {
   else what="not acknowledged"; fi
   _nt_commit "$id" "notice $id: $space ($role) $what" "$QA_FILE"
   _nt_unlock
-  _nt_publish notice.responded "$id" space="$space" role="$role" question="$q" response="${what// /-}"
+  _nt_event_log notice.responded "$id" space="$space" role="$role" question="$q" response="${what// /-}"
   if anfs_json_on; then anfs_result id "$id" question "$q" space "$space" role "$role" response "$what" commit "$NT_COMMIT"; return 0; fi
   anfs_info "notice $id: $space ($role) $what"
   [[ -z "$NT_COMMIT" ]] || anfs_info "committed $NT_COMMIT (Dsm-Item: $id)"
@@ -659,10 +659,10 @@ _nt_cmd_respond() {
 
 # --- dsm notice final, withdraw ----------------------------------------------------------------
 
-# The asking space may change notice NT_DOC: it is the publisher or above it
+# The asking space may change notice NT_DOC: it is the poster or above it
 _nt_owner() {
   local pub
-  pub=$(jq -r '.publisher // ""' <<< "$NT_DOC")
+  pub=$(jq -r '.poster // ""' <<< "$NT_DOC")
   _nt_under "$pub" "$NT_AS" || anfs_fail 1 "notice $NT_ID is $pub's: only it, or a space above it, may $1 it (--space)"
 }
 
@@ -683,7 +683,7 @@ _nt_cmd_final() {
   _nt_write "$NT_FILE" "$json" "$NT_HEAD"
   _nt_commit "$id" "notice $id: final" "$NT_FILE"
   _nt_unlock
-  _nt_publish notice.final "$id" publisher="$(jq -r '.publisher' <<< "$NT_DOC")"
+  _nt_event_log notice.final "$id" poster="$(jq -r '.poster' <<< "$NT_DOC")"
   if anfs_json_on; then anfs_result id "$id" state final commit "$NT_COMMIT"; return 0; fi
   anfs_info "notice $id: final"
   [[ -z "$NT_COMMIT" ]] || anfs_info "committed $NT_COMMIT (Dsm-Item: $id)"
@@ -704,7 +704,7 @@ _nt_cmd_withdraw() {
   _nt_write "$NT_FILE" "$json" "$NT_HEAD"
   _nt_commit "$id" "notice $id: withdrawn${reason:+: $reason}" "$NT_FILE"
   _nt_unlock
-  _nt_publish notice.withdrawn "$id" space="$NT_AS"
+  _nt_event_log notice.withdrawn "$id" space="$NT_AS"
   if anfs_json_on; then anfs_result id "$id" state withdrawn commit "$NT_COMMIT"; return 0; fi
   anfs_info "notice $id: withdrawn"
   [[ -z "$NT_COMMIT" ]] || anfs_info "committed $NT_COMMIT (Dsm-Item: $id)"
@@ -743,14 +743,14 @@ _fmt_lint_notices() {
       (if .type != "notice" then "type: \(.type // "none" | tostring): a notice has type: notice" else empty end),
       (if .id != $id then "id: \(.id // "none" | tostring): the file is \($id).yml" else empty end),
       (if $p != "" and ($id | startswith($p + "-") | not) then "id \($id): not of the store'"'"'s prefix \($p)" else empty end),
-      (["title", "summary", "publisher", "published_at", "state"][] as $k | if str($k) then empty else "\($k): missing" end),
+      (["title", "summary", "poster", "posted_at", "state"][] as $k | if str($k) then empty else "\($k): missing" end),
       (if (.state | IN("proposed", "final", "withdrawn")) or .state == null then empty else "state: \(.state | tostring): one of proposed, final, withdrawn (superseded and expired are read, not written)" end),
-      (if (.publisher | type) == "string" and (.publisher | test($sre) | not) then "publisher: not a space id" else empty end),
+      (if (.poster | type) == "string" and (.poster | test($sre) | not) then "poster: not a space id" else empty end),
       (if .audience == null or .audience == "all" or (.audience | spaces) then empty else "audience: all, or a list of spaces" end),
       (if .raci == null then empty elif (.raci | type) != "object" then "raci: a mapping (responsible, accountable, consulted, informed)"
        else (.raci | to_entries[] | if (.key | IN("responsible", "accountable", "consulted", "informed")) | not then "raci.\(.key): not a role (responsible, accountable, consulted, informed)"
              elif (.value | spaces) | not then "raci.\(.key): a list of spaces" else empty end) end),
-      (if .raci.accountable != null and .raci.accountable != [.publisher] then "raci.accountable: the publisher, [\(.publisher)]" else empty end),
+      (if .raci.accountable != null and .raci.accountable != [.poster] then "raci.accountable: the poster, [\(.poster)]" else empty end),
       (["comment_by", "expires"][] as $k | if .[$k] == null or ((.[$k] | tostring) | test($dre)) then empty else "\($k): a date, YYYY-MM-DD" end),
       (if .comment_by != null and .state == "final" and .final_at == null then "comment_by on a final notice with no final_at" else empty end),
       (.supersedes as $s | if $s == null then empty elif ($s | type) != "string" or ($ids | contains(" " + $s + " ") | not) then "supersedes: \($s | tostring): no notice of this register" elif $s == $id then "supersedes: itself" else empty end),

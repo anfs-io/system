@@ -87,7 +87,7 @@ setup() {
 @test "naming: an explicit source's machine by its full name or its machine name, never a bare name (anfs-j9p7, anfs-xe2c)" {
   mkdir -p "$T/srcs/lgat/machines/solana"
   mkdir -p "$HOME/.local/share/anfs/sources/lgat"; ln -sfn "$T/srcs/lgat" "$HOME/.local/share/anfs/sources/lgat/anfs"
-  printf 'organizations:\n  lgat: {sources: {anfs: {origin: "%s"}}}\n' "$T/srcs/lgat" > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations:\n  lgat: {sources: {anfs: {origin: "%s"}}}\n' "$T/srcs/lgat" > "$HOME/.config/anfs/machine.yml"
   machine "$T/srcs/lgat/machines/solana" "image: deb"
   load_machines
   mach_find lgat/solana;  [ "$M_ID" = lgat/solana ] && [ "$M_NAME" = lgat-solana ]

@@ -2,13 +2,13 @@
   "id": "org-v921",
   "state": "final",
   "date": "2027-01-05",
-  "publisher": "org/marketing",
+  "poster": "org/marketing",
   "role": "responsible",
   "status": "acting",
   "title": "Brand guideline v2",
   "summary": "Use the **new logo** from 1 February.",
-  "published_at": "2027-01-05T20:00:00+08:00",
-  "published_by": "human:tester",
+  "posted_at": "2027-01-05T20:00:00+08:00",
+  "posted_by": "human:tester",
   "audience": [
     "all"
   ],

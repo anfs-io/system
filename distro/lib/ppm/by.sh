@@ -344,7 +344,7 @@ cmd_prune() {
   fi
   anfs_confirm "prune removes ${#PPM_PRUNE[@]} packages nobody asks for" "Remove them?"
   remover "${PPM_PRUNE[@]}"
-  _ppm_callback_emit package.removed ${PPM_REMOVED[@]+"${PPM_REMOVED[@]}"}
+  _ppm_callback_invoke package.removed ${PPM_REMOVED[@]+"${PPM_REMOVED[@]}"}
   flush_user_messages
   return "${PPM_REMOVE_RC:-0}"
 }

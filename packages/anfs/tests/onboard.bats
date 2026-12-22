@@ -42,9 +42,9 @@ setup() {
   # demo, the tool's own list's organisation (a lower layer: not the person's own repo), its
   # default source checked out at sources/demo/anfs; the machine's list is empty
   # (ANFS_GITHUB: nothing reaches the network)
-  export ANFS_ORGS_DEFAULT="$BATS_TEST_TMPDIR/organizations.yml" ANFS_GITHUB="file://$BATS_TEST_TMPDIR/nowhere"
+  export ANFS_ORGS_DEFAULT="$BATS_TEST_TMPDIR/machine.yml" ANFS_GITHUB="file://$BATS_TEST_TMPDIR/nowhere"
   printf 'organizations:\n  demo: {resolve: auto}\n' > "$ANFS_ORGS_DEFAULT"
-  printf 'organizations: {}\n' > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   # The shell row reads the login shell of whoever runs the tests: say its package is installed
   for t in bash zsh fish sh dash; do touch "$INSTALLED/anfs/$t.yml"; done
 
@@ -333,7 +333,7 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   [ "$status" -eq 0 ]
   [ -d "$USER_REPO/.git" ] && [ "$(yq -r .name "$USER_REPO/organization.yml")" = "$ME" ]
   # first in the machine's list, resolve: auto, priority 1; its origin the directory itself
-  [ "$(yq -r '.organizations | to_entries | .[0] | .key + " " + .value.resolve + " " + (.value.priority | tostring) + " " + .value.sources.anfs.origin' "$HOME/.config/anfs/organizations.yml")" = "$ME auto 1 $(cd -P "$USER_REPO" && pwd -P)" ]
+  [ "$(yq -r '.organizations | to_entries | .[0] | .key + " " + .value.resolve + " " + (.value.priority | tostring) + " " + .value.sources.anfs.origin' "$HOME/.config/anfs/machine.yml")" = "$ME auto 1 $(cd -P "$USER_REPO" && pwd -P)" ]
   [ "$(readlink "$HOME/.config/anfs/organizations/$ME.yml")" = "$USER_REPO/organization.yml" ]
   not grep -q "^install" "$PPMLOG"
   [ "$(git -C "$USER_REPO" rev-list --count HEAD)" = 1 ]
@@ -357,7 +357,7 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   [ -d "$SOURCES/mine/anfs/packages/anfs" ]
   grep -qx "install --by manual -f mine/anfs" "$PPMLOG"
   [ "$(col repo 4)" = "file://$ST/mine.git" ]
-  [ "$(yq -r '.organizations.mine | .resolve + " " + (.priority | tostring) + " " + .sources.anfs.origin' "$HOME/.config/anfs/organizations.yml")" = "auto 1 file://$ST/mine.git" ]
+  [ "$(yq -r '.organizations.mine | .resolve + " " + (.priority | tostring) + " " + .sources.anfs.origin' "$HOME/.config/anfs/machine.yml")" = "auto 1 file://$ST/mine.git" ]
   [ "$(readlink "$HOME/.config/anfs/organizations/mine.yml")" = "$SOURCES/mine/anfs/organization.yml" ]
 }
 

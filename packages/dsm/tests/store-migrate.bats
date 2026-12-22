@@ -116,7 +116,7 @@ setup() {
   [ "$(jf "$output" '.[0].register')" = acme/reg ]
   run dsm lint "$HOME/reg"
   [ "$status" -eq 0 ]
-  run dsm notice publish --json "A rule" --summary "Everyone reads it." --space acme
+  run dsm notice post --json "A rule" --summary "Everyone reads it." --space acme
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.result.id' | cut -d- -f1)" = reg ]
 }

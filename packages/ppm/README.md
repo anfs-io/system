@@ -29,7 +29,7 @@ catalog](../../docs/concepts/sources-and-the-catalog.md)):
   installed tool, read-only
 - each organisation's `organization.yml`, linked as `~/.config/anfs/organizations/<org>.yml` from
   its `.anfs`
-- this machine's `~/.config/anfs/organizations.yml`, written by `anfs organization` and `anfs
+- this machine's `~/.config/anfs/machine.yml`, written by `anfs organization` and `anfs
   source` only: it overrides the others and holds the priorities
 
 A bare name (`ppm install git`) is every layer of it in the organisations it may resolve to
@@ -164,13 +164,13 @@ retried next time.
 
 ## Events
 
-Each package layer ppm installs or removes is one event in anfs's event log, in the host scope
+Each package layer ppm installs or removes is one event in anfs's event log, in the machine scope
 (`anfs events ls --type 'package.*'`; anfs-ui's events page): `package.installed` (subject
 `<source>/<package>`; data `package`, `source`, `version`, and `from`, the version before, empty
 when it is new; a reinstall is one too), `package.removed` (`version`, the one removed; `implode`
-emits one per package) and `package.failed` (`step`: `manifest`, an invalid `package.yml`; `link`,
+logs one per package) and `package.failed` (`step`: `manifest`, an invalid `package.yml`; `link`,
 something in the way; `pre_remove`, a hook refused; and `error`). Not per file, and nothing for
-`-n`, `list`, `show` or a layer that was not installed. Emitting never fails ppm, and
+`-n`, `list`, `show` or a layer that was not installed. Logging an event never fails ppm, and
 `ANFS_EVENTS=off` turns it off. core's AGENTS.md, "Events".
 
 ## Declared Software, Not Installed Software

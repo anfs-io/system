@@ -78,7 +78,7 @@ tree() {
 @test "counts: the notices a store's space owes, from the register; once for the stores of one space" {
   tree
   cd spaces/org/marketing/docs
-  id=$(dsm notice publish --json 'Brand guideline v2' --summary 'Use it.' --responsible org/tech --consulted org/product | jq -r .result.id)
+  id=$(dsm notice post --json 'Brand guideline v2' --summary 'Use it.' --responsible org/tech --consulted org/product | jq -r .result.id)
   cd "$HOME"
   run dsm counts --repo org/tech/docs --repo org/marketing/docs --json
   [ "$status" -eq 0 ]

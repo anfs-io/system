@@ -140,14 +140,14 @@ _qa_commit() {
 }
 
 # An event about item QA_ID into the source's space: <type> [key=value...] (never fails)
-_qa_publish() {
+_qa_event_log() {
   [[ "${CLI_OPT[no-commit]:-false}" != true ]] || return 0
-  if ! declare -F anfs_publish >/dev/null; then
+  if ! declare -F anfs_event_log >/dev/null; then
     [[ -f "$ANFS_LIB_DIR/events.sh" ]] || return 0
     # shellcheck source=/dev/null
     source "$ANFS_LIB_DIR/events.sh"
   fi
-  anfs_publish --at "$FMT_SRC" "$1" "$QA_ID" "${@:2}"
+  anfs_event_log --at "$FMT_SRC" "$1" "$QA_ID" "${@:2}"
 }
 
 # Who: the agent (DSM_AGENT), else the person; --by's when given
@@ -210,7 +210,7 @@ _qa_cmd_ask() {
   _qa_write
   _qa_commit "$QA_ID: asked ${ids// /, } (round $round)"
   _qa_unlock
-  _qa_publish question.asked round="$round" questions="${ids// /,}"
+  _qa_event_log question.asked round="$round" questions="${ids// /,}"
   _fmt_url item "$QA_ID"
   if anfs_json_on; then
     anfs_result id "$QA_ID" path "$QA_FILE" "round#" "$round" "questions[]" "${ids// /$'\n'}" commit "$QA_COMMIT" url "$REPLY"
@@ -309,7 +309,7 @@ _qa_cmd_answer() {
   _qa_write
   _qa_commit "$QA_ID: $q $what"
   _qa_unlock
-  _qa_publish question.answered question="$q" state="$state" \
+  _qa_event_log question.answered question="$q" state="$state" \
     round="$(jq -r --arg q "$q" '.rounds[] | select(any(.questions[]; .id == $q)) | .round' <<< "$QA_JSON")"
   if anfs_json_on; then anfs_result id "$QA_ID" question "$q" path "$QA_FILE" state "$state" commit "$QA_COMMIT"; return 0; fi
   anfs_info "$QA_ID $q: $what"
@@ -376,7 +376,7 @@ _qa_cmd_questions() {
 
 # --- dsm wait -----------------------------------------------------------------------------
 
-# Follow the events of the source's space and the host scope until <check fn> returns 0 (0), the
+# Follow the events of the source's space and the machine scope until <check fn> returns 0 (0), the
 # deadline (epoch seconds) passes (1). <check fn> runs on an event whose type is one of <types>
 # (space-separated short types) and whose subject is <subject>, on every source.updated, and when
 # <file> changes (its mtime: a pull, an edit; one stat a tick, no process). The one way dsm
@@ -385,21 +385,21 @@ _qa_cmd_questions() {
 _qa_follow() {
   _QF_SUBJECT="$1" _QF_TYPES=" $2 " _QF_FILE="$3" _QF_CHECK="$4"
   local deadline="$5" rc=0
-  if ! declare -F anfs_events_follow >/dev/null; then
+  if ! declare -F anfs_event_follow >/dev/null; then
     [[ -f "$ANFS_LIB_DIR/events.sh" ]] || anfs_fail 69 "$ANFS_LIB_DIR/events.sh is missing: install anfs/anfs again"
     # shellcheck source=/dev/null
     source "$ANFS_LIB_DIR/events.sh"
   fi
   # shellcheck disable=SC2034  # events.sh's
   ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/host") ANFS_EVENTS_EVERY=false
-  if anfs_events_space_at "$FMT_SRC" 2>/dev/null && [[ -n "${ANFS_EV_SID:-}" ]]; then
+  if anfs_event_space_at "$FMT_SRC" 2>/dev/null && [[ -n "${ANFS_EV_SID:-}" ]]; then
     ANFS_EVENTS_DIRS+=("$ANFS_EVENTS_HOME/$ANFS_EV_SID")
   fi
   _QF_MARK=$(mktemp "${TMPDIR:-/tmp}/dsm-wait.XXXXXX") || anfs_fail 1 "no temporary file for the wait"
-  anfs_events_follow_init
+  anfs_event_follow_init
   # what changed between the first check and following
   if "$_QF_CHECK"; then rm -f -- "$_QF_MARK"; return 0; fi
-  anfs_events_follow _qa_follow_event "$deadline" _qa_follow_tick || rc=$?
+  anfs_event_follow _qa_follow_event "$deadline" _qa_follow_tick || rc=$?
   rm -f -- "$_QF_MARK"
   case "$rc" in 0|2) return 0 ;; esac
   return 1

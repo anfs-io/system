@@ -1,12 +1,12 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { KEEP, dismissCookie, dismissedIds, shownId } from "../../public/notice.js"
+import { KEEP, dismissCookie, dismissedIds, shownId } from "../../public/banner.js"
 
-const NAME = "anfs_ui_notices"
+const NAME = "anfs_ui_banners"
 
 test("reads the dismissed ids from the cookies, ignoring others and anything malformed", () => {
   assert.deepEqual(dismissedIds("", NAME), [])
-  assert.deepEqual(dismissedIds("theme=dark; anfs_ui_notices=bus-down-1a2b3c4d.items-x-0f0f0f0f; z=1", NAME),
+  assert.deepEqual(dismissedIds("theme=dark; anfs_ui_banners=bus-down-1a2b3c4d.items-x-0f0f0f0f; z=1", NAME),
     ["bus-down-1a2b3c4d", "items-x-0f0f0f0f"])
   assert.deepEqual(dismissedIds(`${NAME}=ok-1.<script>.Bad`, NAME), ["ok-1"])
 })
@@ -21,7 +21,7 @@ test("a dismiss adds the id once, as a session cookie, keeping the last few", ()
   assert.equal(kept.at(-1), "new-1")
 })
 
-test("shows the first notice not dismissed, or none", () => {
+test("shows the first banner not dismissed, or none", () => {
   assert.equal(shownId(["a-1", "b-2", "c-3"], []), "a-1")
   assert.equal(shownId(["a-1", "b-2", "c-3"], ["a-1"]), "b-2")
   assert.equal(shownId(["a-1"], ["a-1"]), null)

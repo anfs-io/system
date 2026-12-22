@@ -35,7 +35,7 @@ setup() {
   # the organisation lgat (sources/lgat/anfs) in this machine's list; the tool's own list's
   # organisation anfs, its source kernel (sources/anfs/kernel) holding the system stack. Each
   # source's origin is its own directory: used where it is, never cloned or pulled
-  printf 'organizations:\n  lgat:\n    resolve: auto\n    sources:\n      anfs: {origin: "%s"}\n' "$SOURCES/lgat/anfs" > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations:\n  lgat:\n    resolve: auto\n    sources:\n      anfs: {origin: "%s"}\n' "$SOURCES/lgat/anfs" > "$HOME/.config/anfs/machine.yml"
   printf 'organizations:\n  anfs:\n    resolve: auto\n    sources:\n      anfs: {origin: "%s"}\n      kernel: {origin: "%s"}\n' "$SOURCES/anfs/anfs" "$SOURCES/anfs/kernel" > "$BATS_TEST_TMPDIR/default.yml"
   export ANFS_ORGS_DEFAULT="$BATS_TEST_TMPDIR/default.yml"
   mkdir -p "$SOURCES/lgat/anfs/packages" "$SOURCES/anfs/anfs" "$SOURCES/anfs/kernel/packages" "$SOURCES/anfs/kernel/stacks/system"

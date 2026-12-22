@@ -59,7 +59,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   hi="$T/srcs/partner"
   mkdir -p "$hi"
   mkdir -p "$HOME/.local/share/anfs/sources/partner" && ln -sfn "$hi" "$HOME/.local/share/anfs/sources/partner/anfs"
-  printf 'organizations:\n  partner: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n%s\n' "$hi" "$(sed 1d "$HOME/.config/anfs/organizations.yml")" > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations:\n  partner: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n%s\n' "$hi" "$(sed 1d "$HOME/.config/anfs/machine.yml")" > "$HOME/.config/anfs/machine.yml"
   person "$hi" jdoe <<< $'name: Jane Doe (partner)\nlevel: consultant'
   run hrm ls
   [ "$status" -eq 0 ]
@@ -146,7 +146,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 @test "another of the organisation's sources (acme/hr): its records are the organisation's (acme/<handle>); add --source writes there" {
   local hr="$T/srcs/acme-hr"
   mkdir -p "$hr" && ln -sfn "$hr" "$HOME/.local/share/anfs/sources/acme/hr"
-  D="$hr" yq -i '.organizations.acme.sources.hr.origin = strenv(D)' "$HOME/.config/anfs/organizations.yml"
+  D="$hr" yq -i '.organizations.acme.sources.hr.origin = strenv(D)' "$HOME/.config/anfs/machine.yml"
   person "$hr" lwu <<< $'name: Lee Wu\nlevel: employee'
   run hrm ls --json
   [ "$status" -eq 0 ]

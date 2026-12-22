@@ -191,6 +191,6 @@ On a single machine with no site, the same services run by hand: `pcm up telemet
 
 ## What cim writes back
 
-Every apply emits `site.applied`, `site.failed` or `site.blocked` events into the event log of
+Every apply logs `site.applied`, `site.failed` or `site.blocked` events into the event log of
 the space the site's directory is in, so the dashboard and agents see the site change. Each
 host's runs are in `cim host log <host>`.

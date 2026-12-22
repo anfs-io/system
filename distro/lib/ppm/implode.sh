@@ -134,7 +134,7 @@ _implode_orphan() {
   while IFS= read -r rel; do
     [[ -n "$rel" && -L "$PPM_ROOT/$rel" ]] && rm -f "$PPM_ROOT/$rel"
   done < <(meta_installed_files "$repo" "$pkg")
-  _ppm_emit_removed "$repo" "$pkg" meta_mark_removed "$repo" "$pkg"
+  _ppm_event_log_removed "$repo" "$pkg" meta_mark_removed "$repo" "$pkg"
 }
 
 # Remove the directories linking created that are now empty, deepest first, up to the root ($HOME)

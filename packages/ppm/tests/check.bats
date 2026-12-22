@@ -19,7 +19,7 @@ setup() {
   T="$BATS_TEST_TMPDIR"
   ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
   mkdir -p "$ANFS_SOURCES_HOME"
-  GITSRC_LIST="$T/organizations.yml"
+  GITSRC_LIST="$T/machine.yml"
   GITSRC_DEFAULT_LIST="$T/default.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false

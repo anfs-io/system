@@ -10,11 +10,11 @@
 #                         directory (sources.sh: gitsrc_subdir; an organisation's default source at
 #                         <org>/anfs), uncommitted changes included, and install.sh runs with
 #                         --sources there: every source the guest's lists name (the tool's own
-#                         list, and the guest's organizations.yml) is linked from its copy, never
+#                         list, and the guest's machine.yml) is linked from its copy, never
 #                         cloned, so the sources need no network. A source no list names is copied
 #                         and not used
 #   repo: <git url>       a customization repo (anfs setup --repo): priority 1 in the guest's
-#        | <source>       organizations.yml. In host mode a host source's id (anfs source list) is
+#        | <source>       machine.yml. In host mode a host source's id (anfs source list) is
 #                         its copy, so an unpushed repo works; a URL is cloned in the guest
 #   sources: [lgat]       which of the host's organisations the guest gets (below), each with all
 #          | {pushed: [lgat]}   of its sources on the host; in host mode, or in either mode as a
@@ -27,8 +27,8 @@
 # and, for a machine an organisation defines (pmm says ANFS_MACHINE_SOURCE=lgat: the machine's
 # organisation), that organisation's sources, by convention; a sources: list replaces the
 # convention. Never another organisation of the host's machine list, and never the person's own
-# (gitsrc_own_repo: the highest-priority organisation of the host's organizations.yml a bare name
-# reaches): the guest's machine list (~/.config/anfs/organizations.yml) is written with exactly
+# (gitsrc_own_repo: the highest-priority organisation of the host's machine.yml a bare name
+# reaches): the guest's machine list (~/.config/anfs/machine.yml) is written with exactly
 # the chosen organisations and their sources (<org>/anfs and <org>/<label>, each with its url as
 # its origin: host mode its copy)
 # before install.sh runs, and host mode copies only those and the tool's sources. An image's step
@@ -207,7 +207,7 @@ copied_sources() {
   done < <(host_sources)
 }
 
-# The guest's machine list (organizations.yml): the organisations it gets, each with the host's
+# The guest's machine list (machine.yml): the organisations it gets, each with the host's
 # resolve and priority and every one of its sources, each by its label with its url as its origin
 # (host mode: its copy, so a source the host has at a local path is found too)
 guest_list() {
@@ -236,13 +236,13 @@ guest_list() {
   done < <(guest_ids)
 }
 
-# The script lines that write the guest's machine list (<text>, its organizations.yml) when it
+# The script lines that write the guest's machine list (<text>, its machine.yml) when it
 # gets an organisation. None otherwise: the guest's lists are then the tool's own and repo:'s
 # entry, as install.sh makes them
 user_list() {
   [[ ${#GUEST[@]} -gt 0 ]] || return 0
   # shellcheck disable=SC2016
-  echo 'f="${XDG_CONFIG_HOME:-$HOME/.config}/anfs/organizations.yml"; mkdir -p "$(dirname "$f")"'
+  echo 'f="${XDG_CONFIG_HOME:-$HOME/.config}/anfs/machine.yml"; mkdir -p "$(dirname "$f")"'
   echo "cat > \"\$f\" <<'PMM_USER_LIST'"
   echo "$1"
   echo "PMM_USER_LIST"

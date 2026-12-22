@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # `anfs source`: add, remove, set, update, show, list, and the source.* events, through the real
 # anfs in a temp HOME (every XDG directory in it). Organisations are on the machine's list
-# (organizations.yml, orgs.bash); their repositories are bare repos under $T/remotes named as
+# (machine.yml, orgs.bash); their repositories are bare repos under $T/remotes named as
 # GitHub names them (acme/.anfs, acme/tools), reached through ANFS_GITHUB=file://$T/remotes, so
 # nothing touches the network. The events: the merged view is recorded in
 # $ANFS_STATE_HOME/sources.view and each difference found at the next `source list`, `source
@@ -22,7 +22,7 @@ setup() {
   T="$BATS_TEST_TMPDIR"
   export HOME="$T/home"
   SOURCES="$HOME/.local/share/anfs/sources"
-  LIST="$HOME/.config/anfs/organizations.yml"
+  LIST="$HOME/.config/anfs/machine.yml"
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$tools" "$SOURCES"
   export ANFS_LIB="$(cd "$(cd "$packages/../distro/lib/anfs" && pwd)" && pwd)"
   for t in bash git yq; do ln -s "$(command -v "$t")" "$tools/$t"; done
@@ -292,7 +292,7 @@ evdata() { cat "$ANFS_STATE_HOME"/events/host/*.jsonl | yq -p json -r "select(do
   [[ "$stderr" == *"organisation lgat calls itself 'lgat-io' (its GitHub owner"* ]]
 }
 
-@test "update: source.updated (host scope) for each source whose HEAD moved, from and to" {
+@test "update: source.updated (machine scope) for each source whose HEAD moved, from and to" {
   acme
   "$ANFS" source update </dev/null >/dev/null
   local before n
@@ -438,7 +438,7 @@ evdata() { cat "$ANFS_STATE_HOME"/events/host/*.jsonl | yq -p json -r "select(do
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "Name: a/anfs" ]
   [ "${lines[1]}" = "Status: dirty, unpushed (1 changed, 1 untracked)" ]
-  [ "${lines[2]}" = "Layer: machine (this machine's list (~/.config/anfs/organizations.yml))" ]
+  [ "${lines[2]}" = "Layer: machine (this machine's list (~/.config/anfs/machine.yml))" ]
   [ "${lines[3]}" = "Organization: a" ]
   [ "${lines[4]}" = "Origin: .anfs" ]
   [ "${lines[5]}" = "Clone: true" ]
@@ -526,7 +526,7 @@ evdata() { cat "$ANFS_STATE_HOME"/events/host/*.jsonl | yq -p json -r "select(do
   src c/tools origin=file:///nowhere/tools.git
   run "$ANFS" source show c/tools </dev/null
   [ "$status" -eq 0 ]
-  [ "$output" = $'Name: c/tools\nStatus: missing\nLayer: machine (this machine\'s list (~/.config/anfs/organizations.yml))\nOrganization: c\nOrigin: file:///nowhere/tools.git\nClone: true\nResolve: explicit (only a full name (c/<name>) reaches its resources; none is installed by a bare one)\nPriority: none (after every numbered organisation, the tool\'s own last)\nUi: false\nURL: file:///nowhere/tools.git\nPath: ~/.local/share/anfs/sources/c/tools' ]
+  [ "$output" = $'Name: c/tools\nStatus: missing\nLayer: machine (this machine\'s list (~/.config/anfs/machine.yml))\nOrganization: c\nOrigin: file:///nowhere/tools.git\nClone: true\nResolve: explicit (only a full name (c/<name>) reaches its resources; none is installed by a bare one)\nPriority: none (after every numbered organisation, the tool\'s own last)\nUi: false\nURL: file:///nowhere/tools.git\nPath: ~/.local/share/anfs/sources/c/tools' ]
   run "$ANFS" source show c/anfs </dev/null
   [[ "$output" == *$'\nURL: '"$ANFS_GITHUB/c-io/.anfs"$'\n'* ]]
   run --separate-stderr "$ANFS" source show nope/x </dev/null
@@ -562,7 +562,7 @@ evdata() { cat "$ANFS_STATE_HOME"/events/host/*.jsonl | yq -p json -r "select(do
 
 # --- events -----------------------------------------------------------------------------------
 
-@test "events: the first run records the view and publishes nothing; nothing changed, nothing told" {
+@test "events: the first run records the view and logs nothing; nothing changed, nothing told" {
   mkdir -p "$T/dev/a"
   org acme
   src acme/a origin="$T/dev/a"
@@ -650,7 +650,7 @@ evdata() { cat "$ANFS_STATE_HOME"/events/host/*.jsonl | yq -p json -r "select(do
   [ "$(evs | grep -c 'source.removed')" = 2 ]
 }
 
-@test "events: ANFS_EVENTS=off publishes nothing" {
+@test "events: ANFS_EVENTS=off logs nothing" {
   mkdir -p "$T/dev/a" "$T/dev/b"
   org acme
   src acme/a origin="$T/dev/a"

@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 # `anfs organization` (lib/anfs/sources.sh's gitsrc_org_*, gitsrc_migrate; lib/anfs/rename.sh's
-# relocation): the machine's organizations.yml as add, remove, set write it, the merged view list
+# relocation): machine.yml as add, remove, set write it, the merged view list
 # and show read, the organization.* events, and migrate (user.yml and system.yml to
-# organizations.yml, flat checkouts to sources/<org>/<label> with every link and record after
+# machine.yml, flat checkouts to sources/<org>/<label> with every link and record after
 # them). The real anfs in a temp HOME (every XDG directory in it); the tool's own list a temp one
 # (ANFS_ORGS_DEFAULT) and GitHub a directory of bare repos named as the origins (ANFS_GITHUB).
 # Run: bats packages/anfs/tests/organization.bats
@@ -32,7 +32,7 @@ setup() {
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
   export ANFS_LOG=off GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-  LIST="$HOME/.config/anfs/organizations.yml"
+  LIST="$HOME/.config/anfs/machine.yml"
   ODIR="$HOME/.config/anfs/organizations"
   ST="$XDG_STATE_HOME"
   # the tool's own list, in the shipped one's shape; anfs-io's repos, as GitHub names them
@@ -298,19 +298,19 @@ Y
 
 @test "set: the list is edited in place, through a link, its comments kept" {
   mkdir -p "$T/dotfiles"
-  printf '# mine, kept\norganizations:\n  acme: {}  # the work one\n' > "$T/dotfiles/organizations.yml"
-  ln -sfn "$T/dotfiles/organizations.yml" "$LIST"
+  printf '# mine, kept\norganizations:\n  acme: {}  # the work one\n' > "$T/dotfiles/machine.yml"
+  ln -sfn "$T/dotfiles/machine.yml" "$LIST"
   A organization set acme priority 2 >/dev/null
   [ -L "$LIST" ]
-  grep -q '^# mine, kept' "$T/dotfiles/organizations.yml"
-  grep -q 'the work one' "$T/dotfiles/organizations.yml"
-  [ "$(yq -r '.organizations.acme.priority' "$T/dotfiles/organizations.yml")" = 2 ]
+  grep -q '^# mine, kept' "$T/dotfiles/machine.yml"
+  grep -q 'the work one' "$T/dotfiles/machine.yml"
+  [ "$(yq -r '.organizations.acme.priority' "$T/dotfiles/machine.yml")" = 2 ]
 }
 
 # --- events -------------------------------------------------------------------------------------
 
 @test "events: organization.added, changed (changed=, <k>_was), removed with their fields" {
-  # the first run records the view and publishes nothing
+  # the first run records the view and logs nothing
   A organization list >/dev/null
   [ -f "$ST/anfs/sources.view" ]
   [ -z "$(evs | grep '^organization\.')" ]
@@ -331,7 +331,7 @@ Y
   evs | grep -qx 'source.removed acme/tools'
 }
 
-@test "events: a hand edit of the list is told at the next organization list; ANFS_EVENTS=off publishes nothing" {
+@test "events: a hand edit of the list is told at the next organization list; ANFS_EVENTS=off logs nothing" {
   org acme
   A organization list >/dev/null
   yq -i '.organizations.acme.resolve = "auto"' "$LIST"

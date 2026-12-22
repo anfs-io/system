@@ -589,7 +589,7 @@ stores' is a warning (qualify it). `refs` is a field of items, units and documen
 ### 2.12 The register: notices (format 2.3)
 
 What the organisation is expected to know is announced, not promoted into a shared store: a space
-publishes a **notice** to the **register**, read in order like the Federal Register, and what of it
+posts a **notice** to the **register**, read in order like the Federal Register, and what of it
 is **in force** is what a newcomer reads first (anfs-ici0c, "Announcements instead of promotion",
 "The register"; anfs-zil8n).
 
@@ -599,7 +599,7 @@ is **in force** is what a newcomer reads first (anfs-ici0c, "Announcements inste
   (`dsm store list`); its notices are files of its own, `notices/<id>.yml`, ids with its prefix
   (2.4), written only by `dsm notice`. A store that is no register has no `notices/`.
 - **Who asks.** Every `dsm notice` command acts for an asking space: `--space`, else the space of
-  `--repo`'s store, else the space the current directory is in. It is the publisher, the responder,
+  `--repo`'s store, else the space the current directory is in. It is the poster, the responder,
   and the one a list is read for (its role, its status, what it may see).
 - **Self-contained.** A notice says what it means without its document: a title and a summary
   (markdown) enough to act on, who owes what and by when; `document` points at the canonical one,
@@ -611,15 +611,15 @@ type: notice
 id: org-ffud                   # the register's prefix; the file is notices/<id>.yml
 title: Brand guideline v2
 summary: Use the new logo from 1 February.   # markdown
-publisher: org/marketing       # the publishing space (Accountable)
-published_at: "2027-01-05T20:00:00+08:00"
-published_by: human:rj         # DSM_AGENT, else human:<user>
+poster: org/marketing       # the posting space (Accountable)
+posted_at: "2027-01-05T20:00:00+08:00"
+posted_by: human:rj         # DSM_AGENT, else human:<user>
 state: proposed                # as written: proposed | final | withdrawn
 document: {store: m1m2m3m4m5, id: mkt-br4n}  # MAY: the canonical document (2.11)
 audience: all                  # all (the default), or a list of spaces
 raci:                          # each role a list of spaces; a space in one role only
   responsible: [org/tech]      # must act: an item of theirs whose refs: names the notice
-  accountable: [org/marketing] # the publisher
+  accountable: [org/marketing] # the poster
   consulted: [org/product]     # must respond
   informed: []                 # told; nothing owed
 comment_by: "2027-01-20"       # MAY: a proposal's comment period, through that day
@@ -635,10 +635,10 @@ withdrawn: {at: "...", by: human:rj, space: org/marketing, reason: "..."}  # wit
   puts v1 back in force), `expired` (the day after `expires`). Withdrawn wins over superseded,
   superseded over expired.
 - **In force**: the state is final (not withdrawn, superseded or expired) and the notice is visible
-  to the asking space: the audience is all, it is the publisher, or it, a space above it or a space
+  to the asking space: the audience is all, it is the poster, or it, a space above it or a space
   below it is named in the audience or the RACI.
 - **Responses** are a Q&A sidecar (2.10's shape), `notices/<id>.qa.yml` (`item:` the notice's id),
-  written at publish when the notice names Responsible or Consulted spaces: one `bool` question per
+  written at posting when the notice names Responsible or Consulted spaces: one `bool` question per
   such space, with `space` and `role` (keys of its own beside 2.10's). `dsm notice respond`
   answers the asking space's question (or `--question Q<n>`): `--ack yes|no`, `--comment TEXT` (the
   note), `--discuss`; the ui's answer panel on the notice's page is it. A response is one commit of
@@ -648,19 +648,19 @@ withdrawn: {at: "...", by: human:rj, space: org/marketing, reason: "..."}  # wit
   ready), `commented` (a note, or sent to discuss), `acknowledged`, else `pending`; Consulted
   `commented`, `acknowledged`, `pending`; Informed and Accountable none. The items are the index's
   `links` (2.11), every store's ATTACHed: who has not acted is a space with no such row.
-- **Who may publish.** Anyone may inform: any space may publish to the whole organisation, and name
-  spaces Informed. Naming a space Responsible or Consulted needs authority over it: the publisher
-  is that space or above it, or the space's space.yml, or one above it, grants the publisher (or a
-  space above the publisher) `notices.demand: [<space>...]`, or `[all]` (the old shape's
+- **Who may post.** Anyone may inform: any space may post to the whole organisation, and name
+  spaces Informed. Naming a space Responsible or Consulted needs authority over it: the poster
+  is that space or above it, or the space's space.yml, or one above it, grants the poster (or a
+  space above the poster) `notices.demand: [<space>...]`, or `[all]` (the old shape's
   `policy.notices.demand` is read for a while). Otherwise the
-  publish is refused, naming the spaces. Making final and withdrawing are the publisher's, or a
+  post is refused, naming the spaces. Making final and withdrawing are the poster's, or a
   space's above it. A final notice is held while its comment period is open and a Consulted space
   has not responded.
-- **Commits and events.** Each write is one commit in the register (the notice and, at publish, its
+- **Commits and events.** Each write is one commit in the register (the notice and, at posting, its
   sidecar) with `Dsm-Item: <notice id>`; then an event in the register's space (anfs events:
-  `notice.published`, `notice.responded`, `notice.final`, `notice.withdrawn`; the subject the id).
-- The command line: `dsm notice publish|list|show|respond|final|withdraw` (`dsm help
-  notices`). `list` is the register as published, oldest first (`NOTICE STATE DATE PUBLISHER ROLE
+  `notice.posted`, `notice.responded`, `notice.final`, `notice.withdrawn`; the subject the id).
+- The command line: `dsm notice post|list|show|respond|final|withdraw` (`dsm help
+  notices`). `list` is the register as posted, oldest first (`NOTICE STATE DATE POSTED_BY ROLE
   STATUS TITLE`; `--in-force`); `show` one notice, its statuses, its responses and what names it.
   A session brief (a workflow layer's) names `dsm notice list --in-force`; the orient skill reads
   it first. `dsm search` finds notices (type `notice`); `dsm show <id>` and `refs:` resolve them
@@ -668,9 +668,9 @@ withdrawn: {at: "...", by: human:rj, space: org/marketing, reason: "..."}  # wit
   panel, the rail's count and Home's "Notices for you".
 
 **[lint: notice]** `notices/` holds `<id>.yml` and `<id>.qa.yml` only; a notice is YAML, `type:
-notice`, `id:` its file's and of the store's prefix, with `title`, `summary`, `publisher` (a space
-id), `published_at` and a written `state`; `audience` all or spaces; `raci` only the four roles,
-each a list of spaces, `accountable` the publisher; `comment_by` and `expires` dates; `supersedes`
+notice`, `id:` its file's and of the store's prefix, with `title`, `summary`, `poster` (a space
+id), `posted_at` and a written `state`; `audience` all or spaces; `raci` only the four roles,
+each a list of spaces, `accountable` the poster; `comment_by` and `expires` dates; `supersedes`
 a notice of this register, not itself; `document` a `{store, id}` that resolves (a store not here:
 a warning); a withdrawn notice has `withdrawn.at`. A sidecar belongs to a notice and is 2.10's
 shape (`[lint: qa]`'s checks, `item:` the notice).
@@ -927,7 +927,7 @@ in a 2.1 source, `doc-type`, `doc-required`, `frozen`, `superseded` and `untyped
 - **2.3**, 2026-12-19 (chorus 0.29.0, anfs-zil8n): the register (2.12): notices in
   `notices/<id>.yml` of the store a space's `register` role resolves to, their responses in
   `notices/<id>.qa.yml` (2.10's shape, a question per Responsible and Consulted space), RACI,
-  computed states (superseded, expired) and statuses, in force, who may publish
+  computed states (superseded, expired) and statuses, in force, who may post
   (`policy.notices.demand`); `chorus notice`; `[lint: notice]`. Additive.
 
 - **2.2**, 2026-12-19 (chorus 0.28.0, anfs-ivt4w): references across stores (2.11): the

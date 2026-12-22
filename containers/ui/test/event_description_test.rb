@@ -2,7 +2,7 @@
 
 require "test_helper"
 
-# Activity's description column (anfs-wcnh2): one line per type anfs emits, from its data, and a
+# Activity's description column (anfs-wcnh2): one line per type anfs logs, from its data, and a
 # generic line for any other type.
 class EventDescriptionTest < UiTest
   def line(type, subject = nil, data = {})
@@ -10,7 +10,7 @@ class EventDescriptionTest < UiTest
                                                        "data" => data }))
   end
 
-  test "says what each type anfs emits did, from its data" do
+  test "says what each type anfs logs did, from its data" do
     assert_equal "ppm installed anfs/anfs 0.44.0 (from 0.43.0)",
                  line("package.installed", "anfs/anfs", "version" => "0.44.0", "from" => "0.43.0")
     assert_equal "ppm installed anfs/anfs 0.44.0", line("package.installed", "anfs/anfs", "version" => "0.44.0")

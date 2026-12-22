@@ -17,7 +17,7 @@ setup() {
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   export ANFS_LOG=off
   ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
-  GITSRC_LIST="$T/organizations.yml" GITSRC_DEFAULT_LIST="$T/default.yml"
+  GITSRC_LIST="$T/machine.yml" GITSRC_DEFAULT_LIST="$T/default.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME" GITSRC_LINK_LOCAL=false
   printf 'organizations:\n' > "$GITSRC_LIST"
   CLI_TOOL=anfs

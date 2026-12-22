@@ -3,7 +3,7 @@
 # terminal's and the ui's (anfs-18cb; one declaration, two renderings: anfs-5993, anfs-2ywq).
 #
 # JSON Schema (draft 2020-12), written in YAML: the form editors' YAML language servers and the
-# ui's form renderers read, and the form core already publishes (anfs-io/events' event.v1.json).
+# ui's form renderers read, and the form core already ships (anfs-io/events' event.v1.json).
 # `wsm validate` checks a space.yml against it with yq and bash alone, so the schema keeps to the
 # part of JSON Schema that wsm reads (wsm's _schema_rules): type (one), enum, pattern (written so
 # ERE reads it as ECMA-262 does), properties, additionalProperties: false, required, items, and
@@ -321,7 +321,7 @@ properties:
     x-anfs-owner: anfsd
   post_merge:
     title: Suite after a merge
-    description: "A source's suite, run by anfsd on its main each time main moves ({source: [argv...]})."
+    description: "A source's suite, run by anfsd on its main each time main moves ({<org>/<source>: [argv...]}, keyed by the source's id: anfs/kernel)."
     type: object
     x-anfs-owner: anfsd
 

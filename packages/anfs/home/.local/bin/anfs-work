@@ -512,7 +512,7 @@ cmd_env() {
   local k v
   _job_exists "$1"
   # A job's tests run its code by path, never through the switch (lib/anfs/work.sh), and never
-  # emit into a dispatched run's spool (anfsd reads only the export lines)
+  # log into a dispatched run's spool (anfsd reads only the export lines)
   echo "unset ANFS_WORK ANFS_WORK_SAID ANFS_EVENTS_SPOOL"
   while IFS=$'\t' read -r k v; do
     printf 'export %s=%q\n' "$k" "$v"
@@ -533,7 +533,7 @@ cmd_run() {
   [[ $# -gt 0 ]] || cli_usage_err "run needs a command: anfs work run $job [repo] -- <cmd...>"
   while IFS=$'\t' read -r k v; do export "$k=$v"; done < <(_job_env "$job")
   # A job's tests run its code by path, never through the switch (lib/anfs/work.sh), and never
-  # emit into a dispatched run's spool (lib/anfs/events.sh)
+  # log into a dispatched run's spool (lib/anfs/events.sh)
   unset ANFS_WORK ANFS_WORK_SAID ANFS_EVENTS_SPOOL
   mkdir -p "$TMPDIR"
   chmod 700 "$TMPDIR"

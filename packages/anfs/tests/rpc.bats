@@ -27,7 +27,7 @@ setup() {
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_JSON ANFS_STATE_HOME
   unset ANFS_RPC ANFS_RPC_TIMEOUT SUDO_ASKPASS
   export ANFS_LOG=off GIT_CONFIG_NOSYSTEM=1
-  printf 'organizations: {}\n' > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   ARGS="$BATS_TEST_TMPDIR/args"
 
   # ppm, as the real tools are built: every command the tests need
@@ -695,7 +695,7 @@ SH
   mapped_tool
   # the organisation anfs, its source anfs/kernel holding both packages
   mkdir -p "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources/anfs/kernel/packages/pcm" "$HOME/.local/share/anfs/sources/anfs/kernel/packages/anfs"
-  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    sources:\n      kernel: {origin: system}\n' > "$HOME/.config/anfs/organizations.yml"
+  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    sources:\n      kernel: {origin: system}\n' > "$HOME/.config/anfs/machine.yml"
   mkdir -p "$HOME/.local/state/ppm/installed/anfs"
   printf 'version: 0.3.0\nfiles:\n  - ".config/pcm/pcm.env"\n  - ".local/bin/pcm"\n' > "$HOME/.local/state/ppm/installed/anfs/pcm.yml"
   printf 'version: 0.2.0\nfiles:\n  - ".local/bin/anfs"\n  - ".local/lib/anfs/"\n' > "$HOME/.local/state/ppm/installed/anfs/anfs.yml"
