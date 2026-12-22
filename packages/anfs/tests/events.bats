@@ -12,7 +12,7 @@ load not
 
 bats_require_minimum_version 1.5.0
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 UUID7='^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
 
@@ -47,7 +47,7 @@ setup() {
 clean() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
+  env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
     ${vars[@]+"${vars[@]}"} "$@"
 }
 # anfs_event_log through the library, in the current directory
@@ -103,13 +103,13 @@ ev() {
 
 @test "emit: one CloudEvent in the space around the directory (a source checkout), every attribute of the profile" {
   cd "$SRC/spaces/tech"
-  run emit report.filed r-20261023-1 package=anfs/pcm 'title=it "broke"' to=file
+  run emit report.created r-20261023-1 package=anfs/pcm 'title=it "broke"' to=file
   [ "$status" -eq 0 ] && [ -z "$output" ]
   f=$(ls "$EV/acmetech22"/*.jsonl)
   [ "$(wc -l < "$f" | tr -d ' ')" = 1 ]
   [[ "${f##*/}" =~ ^[0-9]{4}-[0-9]{2}\.jsonl$ ]]
   run yq -p json -o json -I0 '[.specversion, .source, .type, .subject, .datacontenttype, .actor, .spacepath, .anfsv, .data.package, .data.title, .data.to]' "$f"
-  [ "$output" = '["1.0","/anfs/spaces/acmetech22","io.anfs.report.filed","r-20261023-1","application/json","shell:tester","acme/tech",1,"anfs/pcm","it \"broke\"","file"]' ]
+  [ "$output" = '["1.0","/anfs/spaces/acmetech22","io.anfs.report.created","r-20261023-1","application/json","shell:tester","acme/tech",1,"anfs/pcm","it \"broke\"","file"]' ]
   [[ "$(attr acmetech22 .id)" =~ $UUID7 ]]
   [[ "$(attr acmetech22 .time)" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$ ]]
   # left out when empty: no actorspace, actorrole
@@ -128,16 +128,16 @@ ev() {
   emit --at "$SRC/spaces/tech" a.b three
   [ "$(attr acmetech22 .subject)" = three ]
   emit a.b four
-  [ "$(attr host .source)" = /anfs/host ]
-  [ "$(attr host 'has("spacepath")')" = false ]
+  [ "$(attr machine .source)" = /anfs/machine ]
+  [ "$(attr machine 'has("spacepath")')" = false ]
   run emit ANFS_SPACE=acme/nope a.b five
   [ "$status" -eq 0 ]
   [[ "$output" == *"ANFS_SPACE=acme/nope names no space: the event goes to the machine scope"* ]]
-  [ "$(attr host .subject)" = five ]
+  [ "$(attr machine .subject)" = five ]
   # --machine wins over the directory
   cd "$SRC/spaces/tech"
   emit --machine a.b six
-  [ "$(attr host .subject)" = six ]
+  [ "$(attr machine .subject)" = six ]
 }
 
 @test "emit: a space with no id warns and files in the machine scope with its path" {
@@ -145,34 +145,34 @@ ev() {
   run emit a.b x
   [ "$status" -eq 0 ]
   [[ "$output" == *"the space acme/bare has no id (wsm id --new acme/bare): the event goes to the machine scope"* ]]
-  [ "$(attr host .spacepath)" = acme/bare ]
-  [ "$(attr host .source)" = /anfs/host ]
+  [ "$(attr machine .spacepath)" = acme/bare ]
+  [ "$(attr machine .source)" = /anfs/machine ]
 }
 
 @test "emit: the actor (ANFS_ACTOR, Claude Code, AI_AGENT, shell:\$USER) and ANFS_AS" {
   cd "$T/out"
   emit a.b 1
-  [ "$(attr host .actor)" = shell:tester ]
+  [ "$(attr machine .actor)" = shell:tester ]
   emit CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=2e9431a0-1282-4568 a.b 2
-  [ "$(attr host .actor)" = claude:2e9431a0 ]
+  [ "$(attr machine .actor)" = claude:2e9431a0 ]
   emit CLAUDECODE=1 a.b 3
-  [ "$(attr host .actor)" = claude ]
+  [ "$(attr machine .actor)" = claude ]
   emit AI_AGENT=opencode_1-2_agent a.b 4
-  [ "$(attr host .actor)" = opencode ]
+  [ "$(attr machine .actor)" = opencode ]
   emit ANFS_ACTOR=bot:7 CLAUDECODE=1 a.b 5
-  [ "$(attr host .actor)" = bot:7 ]
+  [ "$(attr machine .actor)" = bot:7 ]
   emit ANFS_AS=acme/tech/maintainer a.b 6
-  [ "$(attr host .actorspace)" = acmetech22 ]
-  [ "$(attr host .actorrole)" = maintainer ]
+  [ "$(attr machine .actorspace)" = acmetech22 ]
+  [ "$(attr machine .actorrole)" = maintainer ]
   run emit ANFS_AS=nonsense a.b 7
   [[ "$output" == *"ANFS_AS=nonsense is not <space path>/<role>"* ]]
-  [ "$(attr host 'has("actorrole")')" = false ]
+  [ "$(attr machine 'has("actorrole")')" = false ]
 }
 
 @test "emit: ids are valid UUIDv7s whose time is the event's, and sorting them sorts by time" {
   cd "$T/out"
-  for ms in 1792771200500 1792771200001 1792857600000 1792771199999; do emit ANFS_EVENTS_TEST_MS=$ms a.b "$ms"; done
-  run yqj -r '.id + " " + .subject + " " + .time' "$EV/host/"*.jsonl
+  for ms in 1792771200500 1792771200001 1792857600000 1792771199999; do emit ANFS_EVENT_TEST_MS=$ms a.b "$ms"; done
+  run yqj -r '.id + " " + .subject + " " + .time' "$EV/machine/"*.jsonl
   [ "${#lines[@]}" -eq 4 ]
   for l in "${lines[@]}"; do
     set -- $l
@@ -203,18 +203,18 @@ ev() {
   run emit 'ANFS_ACTOR=has space' a.b 1
   [ "$status" -eq 0 ]
   [[ "$output" == *"ANFS_ACTOR=has\ space is not <kind>[:<name>]: the actor is detected instead"* ]]
-  [ "$(attr host .actor)" = shell:tester ]
+  [ "$(attr machine .actor)" = shell:tester ]
   emit ANFS_ACTOR=Bot:1 CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=2e9431a0 a.b 2
-  [ "$(attr host .actor)" = claude:2e9431a0 ]
+  [ "$(attr machine .actor)" = claude:2e9431a0 ]
   emit "ANFS_ACTOR=x:$(printf 'y%.0s' {1..130})" a.b 3
-  [ "$(attr host .actor)" = shell:tester ]
+  [ "$(attr machine .actor)" = shell:tester ]
   # detected, but not valid: the next way, and shell at the end
   emit AI_AGENT=OpenCode a.b 4
-  [ "$(attr host .actor)" = shell:tester ]
+  [ "$(attr machine .actor)" = shell:tester ]
   emit 'USER=a b' a.b 5
-  [ "$(attr host .actor)" = shell ]
+  [ "$(attr machine .actor)" = shell ]
   emit ANFS_ACTOR=podman a.b 6
-  [ "$(attr host .actor)" = podman ]
+  [ "$(attr machine .actor)" = podman ]
 }
 
 @test "emit: an attribute with a control character, DEL or C1 anywhere, and bytes that are not UTF-8 are refused, exit 0" {
@@ -229,14 +229,14 @@ ev() {
   [[ "$output" == *"not recorded: data.v: is not UTF-8"* ]]
   run emit a.b $'trunc\xc3'
   [[ "$output" == *"not recorded: subject is not UTF-8"* ]]
-  run emit cnfs.report.filed x
-  [[ "$output" == *"'cnfs.report.filed' starts with cnfs, another layer's namespace"* ]]
+  run emit cnfs.report.created x
+  [[ "$output" == *"'cnfs.report.created' starts with cnfs, another layer's namespace"* ]]
   [ -z "$(all_lines)" ]
   # data keeps C0 controls, escaped; UTF-8 passes everywhere
   emit 'a.b' 'héllo ✓' $'v=a\tb\x01c' 'w=😀'
-  [ "$(attr host .subject)" = 'héllo ✓' ]
-  [ "$(attr host .data.v)" = $'a\tb\x01c' ]
-  grep -qF '"v":"a\tb\u0001c","w":"😀"}}' "$EV"/host/*.jsonl
+  [ "$(attr machine .subject)" = 'héllo ✓' ]
+  [ "$(attr machine .data.v)" = $'a\tb\x01c' ]
+  grep -qF '"v":"a\tb\u0001c","w":"😀"}}' "$EV"/machine/*.jsonl
 }
 
 # The spec's canonical form, and its patterns, for one line: compact (no whitespace outside
@@ -249,7 +249,7 @@ canonical() {
   [[ "$rest" != *[[:space:]]* ]] || { echo "not compact: $l"; return 1; }
   head="${l%%,\"data\":*}"
   [[ "$head" != "$l" && "$head" != *'"data"'* && "$l" == *'"anfsv":1,"data":{'*'}}' ]] || { echo "data not last: $l"; return 1; }
-  [[ "$l" =~ ^\{\"specversion\":\"1\.0\",\"id\":\"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\",\"source\":\"/[a-z][a-z0-9-]*/(host|spaces/[a-z0-9]{10})\",\"type\":\"io\.[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+\" ]] ||
+  [[ "$l" =~ ^\{\"specversion\":\"1\.0\",\"id\":\"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\",\"source\":\"/[a-z][a-z0-9-]*/(machine|spaces/[a-z0-9]{10})\",\"type\":\"io\.[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+\" ]] ||
     { echo "attributes: $l"; return 1; }
   [[ "$l" =~ \"time\":\"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z\",\"datacontenttype\":\"application/json\",\"actor\":\"[a-z][a-z0-9-]*(:[^\"[:space:]]+)?\" ]] ||
     { echo "time, actor: $l"; return 1; }
@@ -257,7 +257,7 @@ canonical() {
 
 @test "emit: every line is the spec's canonical form and matches its patterns; the id's milliseconds are its time's" {
   cd "$SRC/spaces/tech"
-  emit report.filed r-1 package=anfs/pcm 'title=it "broke" \ here' to=file
+  emit report.created r-1 package=anfs/pcm 'title=it "broke" \ here' to=file
   emit ANFS_AS=acme/tech/maintainer report.closed r-1 commit=abc $'why=two\nlines'
   emit ANFS_AS=acme/bare/person a.b 'with space'
   cd "$T/out"
@@ -275,12 +275,12 @@ canonical() {
   # the role without a space has no actorspace; the empty subject is left out
   all_lines | grep -q '"actorrole":"person"'
   not grep -q actorspace < <(all_lines | grep '"actorrole":"person"')
-  [ "$(tail -n 1 "$EV"/host/*.jsonl | yq -p json -r 'has("subject")')" = false ]
+  [ "$(tail -n 1 "$EV"/machine/*.jsonl | yq -p json -r 'has("subject")')" = false ]
 }
 
-@test "emit: ANFS_EVENTS=off writes nothing; a state it cannot write warns and exits 0" {
+@test "emit: ANFS_EVENT_LOG=off writes nothing; a state it cannot write warns and exits 0" {
   cd "$T/out"
-  run emit ANFS_EVENTS=off a.b x
+  run emit ANFS_EVENT_LOG=off a.b x
   [ "$status" -eq 0 ] && [ -z "$output" ] && [ ! -d "$EV" ]
   mkdir -p "$HOME/.local/state/anfs"
   chmod 500 "$HOME/.local/state/anfs"
@@ -290,37 +290,37 @@ canonical() {
   [[ "$output" == *"event a.b not recorded: cannot make"* ]]
 }
 
-@test "emit: ANFS_EVENTS_SPOOL (a run's spool) gets the line, both scopes and --machine; the log gets nothing" {
+@test "emit: ANFS_EVENT_SPOOL (a run's spool) gets the line, both scopes and --machine; the log gets nothing" {
   SP="$T/run/events"
   cd "$SRC/spaces/tech"
-  run emit ANFS_EVENTS_SPOOL="$SP" ANFS_ACTOR=claude:89abcdef report.closed r-1 to=file
+  run emit ANFS_EVENT_SPOOL="$SP" ANFS_ACTOR=claude:89abcdef report.closed r-1 to=file
   [ "$status" -eq 0 ] && [ -z "$output" ]
-  run emit ANFS_EVENTS_SPOOL="$SP/" --machine source.updated core
+  run emit ANFS_EVENT_SPOOL="$SP/" --machine source.updated core
   [ "$status" -eq 0 ] && [ -z "$output" ]
   cd "$T/out"
-  run emit ANFS_EVENTS_SPOOL="$SP" a.b x
+  run emit ANFS_EVENT_SPOOL="$SP" a.b x
   [ "$status" -eq 0 ]
   [ ! -d "$EV" ]
   [ "$(cat "$SP"/acmetech22/*.jsonl | wc -l | tr -d ' ')" = 1 ]
-  [ "$(cat "$SP"/host/*.jsonl | wc -l | tr -d ' ')" = 2 ]
+  [ "$(cat "$SP"/machine/*.jsonl | wc -l | tr -d ' ')" = 2 ]
   f=$(ls "$SP"/acmetech22/*.jsonl)
   [ "${f##*/}" = "$(yq -p json -oy -r .time "$f" | cut -c1-7).jsonl" ]
   [ "$(yq -p json -oy -r '.actor + " " + .source + " " + .type' "$f")" = "claude:89abcdef /anfs/spaces/acmetech22 io.anfs.report.closed" ]
   # off still wins
-  run emit ANFS_EVENTS=off ANFS_EVENTS_SPOOL="$SP" a.b y
-  [ "$(cat "$SP"/host/*.jsonl | wc -l | tr -d ' ')" = 2 ]
+  run emit ANFS_EVENT_LOG=off ANFS_EVENT_SPOOL="$SP" a.b y
+  [ "$(cat "$SP"/machine/*.jsonl | wc -l | tr -d ' ')" = 2 ]
 }
 
 @test "emit: in a run's spool the line keeps 512 bytes for anfsd's stamp: 3700 bytes refused there, accepted in the log" {
   cd "$T/out"
   big=$(printf '%03500d' 0)
-  run emit ANFS_EVENTS_SPOOL="$T/sp" a.b x "data=$big"
+  run emit ANFS_EVENT_SPOOL="$T/sp" a.b x "data=$big"
   [ "$status" -eq 0 ]
   [[ "$output" == *"event a.b not recorded: "*" bytes, over 3584: keep data small"* ]]
-  [ ! -e "$T/sp/host" ] || [ -z "$(cat "$T"/sp/host/*.jsonl 2>/dev/null)" ]
+  [ ! -e "$T/sp/machine" ] || [ -z "$(cat "$T"/sp/machine/*.jsonl 2>/dev/null)" ]
   run emit a.b x "data=$big"
   [ "$status" -eq 0 ] && [ -z "$output" ]
-  n=$(wc -c < "$(ls "$EV"/host/*.jsonl)" | tr -d ' ')
+  n=$(wc -c < "$(ls "$EV"/machine/*.jsonl)" | tr -d ' ')
   (( n > 3584 && n <= 4096 ))
 }
 
@@ -330,23 +330,23 @@ canonical() {
   local pids=()
   for i in $(seq 20); do emit a.b "s$i" "data=$big" & pids+=($!); done
   wait "${pids[@]}"
-  [ "$(cat "$EV/host/"*.jsonl | wc -l | tr -d ' ')" = 20 ]
-  [ "$(yqj -r .subject "$EV/host/"*.jsonl | sort -u | wc -l | tr -d ' ')" = 20 ]
-  while IFS= read -r l; do printf '%s\n' "$l" | yq -p json -e '.data.data | length == 3800' >/dev/null; done < <(cat "$EV/host/"*.jsonl)
+  [ "$(cat "$EV/machine/"*.jsonl | wc -l | tr -d ' ')" = 20 ]
+  [ "$(yqj -r .subject "$EV/machine/"*.jsonl | sort -u | wc -l | tr -d ' ')" = 20 ]
+  while IFS= read -r l; do printf '%s\n' "$l" | yq -p json -e '.data.data | length == 3800' >/dev/null; done < <(cat "$EV/machine/"*.jsonl)
 }
 
 # --- events ls ------------------------------------------------------------------------------
 
-# Events across scopes and months: tech (Oct and Nov), the root, the host
+# Events across scopes and months: tech (Oct and Nov), the root, the machine scope
 some_events() {
   cd "$SRC/spaces/tech"
-  emit ANFS_EVENTS_TEST_MS=1761464000000 report.closed r-1 commit=abc   # 2025-10-26
-  emit ANFS_EVENTS_TEST_MS=1761364000000 report.filed r-1               # 2025-10-24
-  emit ANFS_EVENTS_TEST_MS=1762064000000 ANFS_ACTOR=claude:1 report.filed r-2   # 2025-11-02
+  emit ANFS_EVENT_TEST_MS=1761464000000 report.closed r-1 commit=abc   # 2025-10-26
+  emit ANFS_EVENT_TEST_MS=1761364000000 report.created r-1               # 2025-10-24
+  emit ANFS_EVENT_TEST_MS=1762064000000 ANFS_ACTOR=claude:1 report.created r-2   # 2025-11-02
   cd "$HOME/spaces/acme"
-  emit ANFS_EVENTS_TEST_MS=1761414000000 space.made acme
+  emit ANFS_EVENT_TEST_MS=1761414000000 space.made acme
   cd "$T/out"
-  emit ANFS_EVENTS_TEST_MS=1761564000000 ANFS_AS=acme/tech/maintainer other.thing h
+  emit ANFS_EVENT_TEST_MS=1761564000000 ANFS_AS=acme/tech/maintainer other.thing h
 }
 
 @test "anfs event ls: every scope, the machine's included, oldest first across months and scopes" {
@@ -354,11 +354,11 @@ some_events() {
   run --separate-stderr ev ls
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf '%s\n' \
-    $'2025-10-25T03:46:40Z report.filed\tr-1\tacme/tech\tshell:tester' \
+    $'2025-10-25T03:46:40Z report.created\tr-1\tacme/tech\tshell:tester' \
     $'2025-10-25T17:40:00Z space.made\tacme\tacme\tshell:tester' \
     $'2025-10-26T07:33:20Z report.closed\tr-1\tacme/tech\tshell:tester' \
     $'2025-10-27T11:20:00Z other.thing\th\tmachine\tshell:tester as maintainer' \
-    $'2025-11-02T06:13:20Z report.filed\tr-2\tacme/tech\tclaude:1')" ]
+    $'2025-11-02T06:13:20Z report.created\tr-2\tacme/tech\tclaude:1')" ]
   run ev ls --all
   [ "${#lines[@]}" -eq 5 ]
   run ev ls --json
@@ -372,7 +372,7 @@ some_events() {
   some_events
   run ev ls --type 'report.*'
   [ "${#lines[@]}" -eq 3 ]
-  run ev ls --type 'io.anfs.report.filed'
+  run ev ls --type 'io.anfs.report.created'
   [ "${#lines[@]}" -eq 2 ]
   run ev ls --subject r-1
   [ "${#lines[@]}" -eq 2 ]
@@ -390,7 +390,7 @@ some_events() {
   emit a.b now
   run ev ls --since 1h
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *$'\tnow\t'* ]]
-  id=$(yqj -r 'select(.subject == "h") | .id' "$EV/host/"*.jsonl)
+  id=$(yqj -r 'select(.subject == "h") | .id' "$EV/machine/"*.jsonl)
   run ev ls --after "$id"
   [ "${#lines[@]}" -eq 2 ] && [[ "${lines[0]}" == *r-2* ]]
   run ev ls --after nope
@@ -437,22 +437,22 @@ SPEC_EX="$BATS_TEST_DIRNAME/fixtures/events-spec/examples"
     scope=$(cut -d. -f2 <<< "$subject")
     full=$(yq -p json -r .type <<< "$line")
     short="${full#io.}"; [[ "$full" != io.anfs.* ]] || short="${full#io.anfs.}"
-    want="$(yq -p json -r '.id + "|"' <<< "$line")$( [[ "$scope" == host ]] || echo "$scope")|$short|$full|$(yq -p json -r '(.subject // "") + "|" + .actor' <<< "$line")"
+    want="$(yq -p json -r '.id + "|"' <<< "$line")$( [[ "$scope" == machine ]] || echo "$scope")|$short|$full|$(yq -p json -r '(.subject // "") + "|" + .actor' <<< "$line")"
     [ "$output" = "$want" ] || { echo "$f: $output, not $want"; false; }
     n=$(( n + 1 ))
   done < <(yq -p json -r '.examples[] | select(.valid) | [.file, .subject, (.rule // "")] | @tsv' "$SPEC_EX/index.json")
-  [ "$n" -eq 30 ]
-  [ "$(cat "$BATS_TEST_DIRNAME/fixtures/events-spec/VERSION")" = "anfs-io/events 0.50.0 (not tagged yet: commit 77a93aa of main)" ]
+  [ "$n" -eq 33 ]
+  [ "$(cat "$BATS_TEST_DIRNAME/fixtures/events-spec/VERSION")" = "anfs-io/events 0.51.0 (not tagged yet: commit 43ecc4c of branch 2l8z9-ev)" ]
 }
 
 # Another layer's events in the log: cnfs's, published to NATS and recorded by anfsd into
 # <scope>/<month>.bus.jsonl, beside anfs's own in <month>.jsonl
 layers() {
-  mkdir -p "$EV/m2vq7cfr4k" "$EV/host"
+  mkdir -p "$EV/m2vq7cfr4k" "$EV/machine"
   cat "$SPEC_EX/valid/cnfs-partitia-report-filed.jsonl" "$SPEC_EX/valid/traceparent.jsonl" > "$EV/m2vq7cfr4k/2026-10.bus.jsonl"
   cat "$SPEC_EX/valid/cnfs-chatter-message-posted.jsonl" "$SPEC_EX/valid/data-null-value.jsonl" > "$EV/m2vq7cfr4k/2026-10.jsonl"
-  cat "$SPEC_EX/valid/cnfs-host.jsonl" > "$EV/host/2026-10.bus.jsonl"
-  cat "$SPEC_EX/valid/source-updated.jsonl" > "$EV/host/2026-10.jsonl"
+  cat "$SPEC_EX/valid/cnfs-host.jsonl" > "$EV/machine/2026-10.bus.jsonl"
+  cat "$SPEC_EX/valid/source-updated.jsonl" > "$EV/machine/2026-10.jsonl"
 }
 
 @test "anfs event ls: another layer's events (--type 'cnfs.*', its space from /cnfs/spaces/<id>/...); a month's two files in id order" {
@@ -479,10 +479,10 @@ layers() {
 
 @test "follow: the recorder's .bus.jsonl of the month is followed beside the spool's, a new one read from its start" {
   layers
-  rm "$EV/host/2026-10.bus.jsonl"
+  rm "$EV/machine/2026-10.bus.jsonl"
   bg -f --json --type 'cnfs.*'
   sleep 1.5
-  cat "$SPEC_EX/valid/cnfs-host.jsonl" > "$EV/host/2026-10.bus.jsonl"
+  cat "$SPEC_EX/valid/cnfs-host.jsonl" > "$EV/machine/2026-10.bus.jsonl"
   for _ in $(seq 40); do [[ "$(wc -l < "$T/bg")" -ge 5 ]] && break; sleep 0.1; done
   kill "$BG"; wait "$BG" 2>/dev/null || true
   run yqj -r .type "$T/bg"
@@ -515,7 +515,7 @@ exit ${STUB_RC:-0}
 arg: $(ls "$EV"/acmetech22/*.jsonl | head -1)
 arg: $(ls "$EV"/acmetech22/*.jsonl | tail -1)
 arg: $SPEC_EX/invalid/time-not-id.jsonl" ]
-  run --separate-stderr bash -c 'printf "{}\n" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$1" PATH="$1/.local/bin:$2" USER=tester ANFS_LOG=off ANFSD_BIN="$3" anfs event validate -' _ "$HOME" "$SYSPATH" "$T/anfsd"
+  run --separate-stderr bash -c 'printf "{}\n" | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$1" PATH="$1/.local/bin:$2" USER=tester ANFS_LOG=off ANFSD_BIN="$3" anfs event validate -' _ "$HOME" "$SYSPATH" "$T/anfsd"
   [ "$status" -eq 0 ] && [ "$output" = "arg: validate
 arg: -
 stdin: {}" ]
@@ -541,7 +541,7 @@ stdin: {}" ]
 @test "completion: --type offers the log's types, short and full (the list's values); a spec comes from wsm" {
   some_events
   run clean anfs __complete event ls --type ""
-  [[ $'\n'"$output" == *$'\nreport.filed\n'* && "$output" == *io.anfs.report.closed* && "$output" == *space.made* ]]
+  [[ $'\n'"$output" == *$'\nreport.created\n'* && "$output" == *io.anfs.report.closed* && "$output" == *space.made* ]]
   run clean anfs __complete event ls --subject=
   [[ "$output" == *"--subject=r-1"* && "$output" == *"--subject=r-2"* ]]
   run clean anfs __complete event ls --actor=
@@ -554,7 +554,7 @@ stdin: {}" ]
 
 # Run `anfs event ls <args>` in the background; its pid in BG, its output in $T/bg
 bg() {
-  ( exec env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
+  ( exec env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
       "$HOME/.local/bin/anfs" event ls "$@" ) > "$T/bg" 2>&1 3>&- &
   BG=$!
 }
@@ -595,12 +595,12 @@ bg_wait() {
 # bats test_tags=timing
 @test "follow: a new month's file and a scope that did not exist yet are picked up; it does not spin" {
   cd "$T/out"
-  emit ANFS_EVENTS_TEST_MS=1792771200000 a.b october
+  emit ANFS_EVENT_TEST_MS=1792771200000 a.b october
   bg -f --json
   sleep 1.5
   # no busy loop: well under a tenth of a CPU over the wait
   cpu=$(ps -o time= -p "$BG" | tr -d ' ')
-  emit ANFS_EVENTS_TEST_MS=1793836800000 a.b november          # host, 2026-11
+  emit ANFS_EVENT_TEST_MS=1793836800000 a.b november          # machine, 2026-11
   cd "$SRC/spaces/tech"; emit a.b tech-first                   # a scope with no directory before
   for _ in $(seq 40); do [[ "$(wc -l < "$T/bg")" -ge 3 ]] && break; sleep 0.1; done
   kill "$BG"; wait "$BG" 2>/dev/null || true
@@ -613,9 +613,9 @@ bg_wait() {
 
 # anfs_event_follow with a predicate (anfs report wait's use): <subject to stop on> <seconds>
 follow_from_now() {
-  ( exec env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$SYSPATH" TMPDIR="$T" ANFS_LOG=off bash -c '
+  ( exec env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$SYSPATH" TMPDIR="$T" ANFS_LOG=off bash -c '
       source "$1/paths.sh"; source "$1/log.sh"; source "$1/events.sh"
-      ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/host" "$ANFS_EVENTS_HOME/acmetech22")
+      ANFS_EVENT_DIRS=("$ANFS_EVENT_HOME/machine" "$ANFS_EVENT_HOME/acmetech22")
       stop_on() { _anfs_ev_parse "$1" && echo "saw $EV_SUBJECT" && [[ "$EV_SUBJECT" == "$2" ]]; }
       pred() { stop_on "$1" "$STOP"; }
       anfs_event_follow_init
@@ -653,15 +653,15 @@ deadline" ]
 
 @test "--cursor: a new file starts at the ends; then exactly what came after, and again nothing; 0600" {
   cd "$HOME/spaces/acme"
-  emit report.filed r-old title=old
+  emit report.created r-old title=old
   run ev ls acme --cursor "$T/c"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   [ "$(stat -f %Lp "$T/c" 2>/dev/null || stat -c %a "$T/c")" = 600 ]
   size=$(wc -c < "$EV/acmeroot22/$(TZ=UTC printf '%(%Y-%m)T' -1).jsonl" | tr -d ' ')
   grep -q "\"files\":{\"acmeroot22/$(TZ=UTC printf '%(%Y-%m)T' -1).jsonl\":$size}" "$T/c"
-  emit report.filed r-1 title=héllo
-  emit report.filed r-2 title=two
+  emit report.created r-1 title=héllo
+  emit report.created r-2 title=two
   run ev ls acme --cursor "$T/c"
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 2 ]
@@ -680,11 +680,11 @@ deadline" ]
 @test "--cursor: two events appended 10:02 then 10:01 (by id) are both delivered after a cursor taken before them; --after gives only the first" {
   cd "$HOME/spaces/acme"
   now=$(( EPOCHSECONDS * 1000 ))
-  emit ANFS_EVENTS_TEST_MS=$(( now - 180000 )) report.filed r-1000 title=x
+  emit ANFS_EVENT_TEST_MS=$(( now - 180000 )) report.created r-1000 title=x
   ev ls acme --cursor "$T/c" >/dev/null
   id1=$(tail -n 1 "$EV"/acmeroot22/*.jsonl | sed 's/.*"id":"\([^"]*\)".*/\1/')
-  emit ANFS_EVENTS_TEST_MS=$(( now - 60000 )) report.filed r-1002 title=x
-  emit ANFS_EVENTS_TEST_MS=$(( now - 120000 )) report.filed r-1001 title=x
+  emit ANFS_EVENT_TEST_MS=$(( now - 60000 )) report.created r-1002 title=x
+  emit ANFS_EVENT_TEST_MS=$(( now - 120000 )) report.created r-1001 title=x
   run ev ls acme --cursor "$T/c"
   [ "${#lines[@]}" -eq 2 ]
   [[ "${lines[0]}" == *r-1002* && "${lines[1]}" == *r-1001* ]]
@@ -706,9 +706,9 @@ deadline" ]
 @test "--cursor: an offset at a line mid-file resumes at the next line, not the next id; one past the end warns once and reads from 0" {
   cd "$HOME/spaces/acme"
   now=$(( EPOCHSECONDS * 1000 ))
-  emit ANFS_EVENTS_TEST_MS=$(( now - 1000 )) report.filed r-a title=a
-  emit ANFS_EVENTS_TEST_MS=$(( now - 3000 )) report.filed r-b title=b
-  emit ANFS_EVENTS_TEST_MS=$(( now - 2000 )) report.filed r-c title=c
+  emit ANFS_EVENT_TEST_MS=$(( now - 1000 )) report.created r-a title=a
+  emit ANFS_EVENT_TEST_MS=$(( now - 3000 )) report.created r-b title=b
+  emit ANFS_EVENT_TEST_MS=$(( now - 2000 )) report.created r-c title=c
   f="$EV/acmeroot22/$(TZ=UTC printf '%(%Y-%m)T' -1).jsonl"
   off=$(head -n 1 "$f" | wc -c | tr -d ' ')
   printf '{"v":1,"files":{"acmeroot22/%s":%s},"last":"","at":"2026-10-24T00:00:00Z"}\n' "${f##*/}" "$off" > "$T/c"
@@ -728,8 +728,8 @@ deadline" ]
 @test "--cursor -f --once: each run takes the next event, already in the log or appended while it waits" {
   cd "$HOME/spaces/acme"
   ev ls acme --cursor "$T/c" >/dev/null
-  emit report.filed r-1 title=x
-  emit report.filed r-2 title=x
+  emit report.created r-1 title=x
+  emit report.created r-2 title=x
   run ev ls acme -f --once --cursor "$T/c"
   [ "$status" -eq 0 ]
   [[ "$output" == *r-1* && "$output" != *r-2* ]]
@@ -738,7 +738,7 @@ deadline" ]
   ( ev ls acme -f --once --cursor "$T/c" > "$T/once" 2>&1 3>&- ) 3>&- &
   bg=$!
   sleep 1.5
-  emit report.filed r-3 title=x
+  emit report.created r-3 title=x
   for _ in $(seq 50); do kill -0 "$bg" 2>/dev/null || break; sleep 0.1; done
   not kill -0 "$bg" 2>/dev/null
   grep -q r-3 "$T/once"
@@ -749,9 +749,9 @@ deadline" ]
 @test "--cursor: older months not in the map are done, a newer month's file is read from its start" {
   cd "$HOME/spaces/acme"
   mkdir -p "$EV/acmeroot22"
-  emit ANFS_EVENTS_TEST_MS=1790000000000 report.filed r-sep title=x   # 2026-09
+  emit ANFS_EVENT_TEST_MS=1790000000000 report.created r-sep title=x   # 2026-09
   printf '{"v":1,"files":{},"last":"","at":"2026-10-01T00:00:00Z"}\n' > "$T/c"
-  emit ANFS_EVENTS_TEST_MS=1792000000000 report.filed r-oct title=x   # 2026-10
+  emit ANFS_EVENT_TEST_MS=1792000000000 report.created r-oct title=x   # 2026-10
   run ev ls acme --cursor "$T/c"
   [ "${#lines[@]}" -eq 1 ]
   [[ "$output" == *r-oct* ]]
@@ -761,15 +761,15 @@ deadline" ]
 
 @test "emit: host is ANFS_HOST (as a short name), else this host's; after spacepath, in the canonical order" {
   cd "$SRC/spaces/tech"
-  run emit ANFS_HOST=Mbp2.local report.filed r-1 to=file
+  run emit ANFS_HOST=Mbp2.local report.created r-1 to=file
   [ "$status" -eq 0 ]
   [ "$(attr acmetech22 .host)" = mbp2 ]
   grep -q '"spacepath":"acme/tech","host":"mbp2","severity":"info","anfsv":1,"data":' "$EV/acmetech22"/*.jsonl
-  run emit ANFS_HOST='my_host!' report.filed r-2 to=file
+  run emit ANFS_HOST='my_host!' report.created r-2 to=file
   [ "$(attr acmetech22 .host)" = my-host ]
   # none set: bash's HOSTNAME, before its first dot, lower-cased
   want=$(bash -c 'h="${HOSTNAME%%.*}"; h="${h,,}"; printf %s "${h//[!a-z0-9-]/-}"')
-  run emit report.filed r-3 to=file
+  run emit report.created r-3 to=file
   [ "$(attr acmetech22 .host)" = "$want" ]
   # the host as the spec's schema wants it, through the library's own name making
   run clean bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/events.sh"
@@ -780,14 +780,14 @@ deadline" ]
 
 @test "anfs event ls: a HOST column when the events come from more than one host; --host filters; one host, none" {
   cd "$SRC/spaces/tech"
-  emit ANFS_HOST=mini report.filed r-1 to=file
+  emit ANFS_HOST=mini report.created r-1 to=file
   emit ANFS_HOST=mini report.closed r-1 commit=abc1234
   run --separate-stderr ev ANFS_HOST=mini ANFS_TABLE=tsv ls --all
   [ "$status" -eq 0 ] && [ "${#lines[@]}" -eq 2 ]
   [ "$(awk -F'\t' '{ print NF }' <<< "${lines[0]}")" = 4 ]
   # an event from another host, as a hub's recorder writes it (the .bus.jsonl)
   m=$(ls "$EV/acmetech22"/*.jsonl | head -n 1); m="${m##*/}"; m="${m%.jsonl}"
-  emit ANFS_HOST=mbp2 report.filed r-1 to=file
+  emit ANFS_HOST=mbp2 report.created r-1 to=file
   tail -n 1 "$EV/acmetech22/$m.jsonl" > "$T/x" && sed -i.bak '$d' "$EV/acmetech22/$m.jsonl" && cat "$T/x" >> "$EV/acmetech22/$m.bus.jsonl"
   run --separate-stderr ev ANFS_HOST=mini ANFS_TABLE=tsv ls --all
   [ "$status" -eq 0 ] && [ "${#lines[@]}" -eq 3 ]
@@ -797,7 +797,7 @@ deadline" ]
   run --separate-stderr ev ANFS_HOST=mini ANFS_TABLE=aligned ls --all
   [[ "${lines[0]}" =~ ^EVENT\ +SUBJECT\ +SPACE\ +HOST\ +BY ]]
   run --separate-stderr ev ANFS_HOST=mini ANFS_TABLE=tsv ls --all --host=mbp2
-  [ "${#lines[@]}" -eq 1 ] && [[ "${lines[0]}" == *report.filed* ]]
+  [ "${#lines[@]}" -eq 1 ] && [[ "${lines[0]}" == *report.created* ]]
   # one host left after a filter: no HOST column
   [ "$(awk -F'\t' '{ print NF }' <<< "${lines[0]}")" = 4 ]
   # an event with no host is this host's
@@ -813,11 +813,11 @@ deadline" ]
   grep -q '"host":"mini","severity":"error","anfsv":1,"data":' "$EV/acmetech22"/*.jsonl
   emit approval.refused r-1
   [ "$(attr acmetech22 .severity)" = error ]
-  emit report.filed r-1 to=file
+  emit report.created r-1 to=file
   [ "$(attr acmetech22 .severity)" = info ]
   emit --severity warn lease.expired acme/tech
   [ "$(attr acmetech22 .severity)" = warn ]
-  run --separate-stderr emit --severity fatal report.filed r-2 to=file
+  run --separate-stderr emit --severity fatal report.created r-2 to=file
   [ "$status" -eq 0 ] && [[ "$stderr" == *"severity 'fatal' is not one of debug info warn error"* ]]
   [ "$(attr acmetech22 .subject)" = acme/tech ]
   canonical "$(tail -n 1 "$EV/acmetech22"/*.jsonl)"
@@ -825,13 +825,13 @@ deadline" ]
 
 @test "anfs event ls: --domain, --severity (warn+ is warn and above; an event with none has its verb's), --source; their columns" {
   cd "$SRC/spaces/tech"
-  emit report.filed r-1 to=file
+  emit report.created r-1 to=file
   emit package.failed core/x step=install
   emit --severity warn lease.expired acme/tech
   emit --severity debug report.noted r-1
   # written before the severity extension: no severity, a failed verb
-  mkdir -p "$EV/host"
-  sed 's/"type":"io.anfs.source.updated"/"type":"io.anfs.tests.failed"/' "$SPEC_EX/valid/source-updated.jsonl" > "$EV/host/2026-10.jsonl"
+  mkdir -p "$EV/machine"
+  sed 's/"type":"io.anfs.source.updated"/"type":"io.anfs.tests.failed"/' "$SPEC_EX/valid/source-updated.jsonl" > "$EV/machine/2026-10.jsonl"
   run --separate-stderr ev ANFS_TABLE=tsv ls --all --severity=warn+ --columns=domain,severity,subject
   [ "$status" -eq 0 ]
   [ "$output" = "tests	error	core

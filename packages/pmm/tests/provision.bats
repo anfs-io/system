@@ -353,9 +353,9 @@ git_source() {
 git_sys_source() {
   mkdir -p "$T/srcs/$1" "$HOME/.local/share/anfs/sources/anfs"
   ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/anfs/$1"
-  export ANFS_ORGS_DEFAULT="$T/default-machine.yml"
-  [[ -f "$ANFS_ORGS_DEFAULT" ]] || printf 'organizations:\n  anfs: {origin: anfs-io, resolve: auto, sources: {}}\n' > "$ANFS_ORGS_DEFAULT"
-  yq -i ".organizations.anfs.sources.\"$1\" = {\"origin\": \"$T/srcs/$1\"}" "$ANFS_ORGS_DEFAULT"
+  export ANFS_MACHINE_DEFAULT="$T/default-machine.yml"
+  [[ -f "$ANFS_MACHINE_DEFAULT" ]] || printf 'organizations:\n  anfs: {origin: anfs-io, resolve: auto, sources: {}}\n' > "$ANFS_MACHINE_DEFAULT"
+  yq -i ".organizations.anfs.sources.\"$1\" = {\"origin\": \"$T/srcs/$1\"}" "$ANFS_MACHINE_DEFAULT"
   git -C "$T/srcs/$1" init -q
   echo one > "$T/srcs/$1/f"
   commit "$1" one

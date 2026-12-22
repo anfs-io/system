@@ -4,11 +4,11 @@
 # and show read, the organization.* events, and migrate (user.yml and system.yml to
 # machine.yml, flat checkouts to sources/<org>/<label> with every link and record after
 # them). The real anfs in a temp HOME (every XDG directory in it); the tool's own list a temp one
-# (ANFS_ORGS_DEFAULT) and GitHub a directory of bare repos named as the origins (ANFS_GITHUB).
+# (ANFS_MACHINE_DEFAULT) and GitHub a directory of bare repos named as the origins (ANFS_GITHUB).
 # Run: bats packages/anfs/tests/organization.bats
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL ANFS_RECORD_HELD AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd), nor a harness's
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_RECORD_HELD AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd), nor a harness's
 
 bats_require_minimum_version 1.5.0
 
@@ -36,8 +36,8 @@ setup() {
   ODIR="$HOME/.config/anfs/organizations"
   ST="$XDG_STATE_HOME"
   # the tool's own list, in the shipped one's shape; anfs-io's repos, as GitHub names them
-  export ANFS_ORGS_DEFAULT="$T/default.yml"
-  cat > "$ANFS_ORGS_DEFAULT" <<'YML'
+  export ANFS_MACHINE_DEFAULT="$T/default.yml"
+  cat > "$ANFS_MACHINE_DEFAULT" <<'YML'
 organizations:
   anfs:
     origin: anfs-io
@@ -65,10 +65,10 @@ YML
 A() { "$ANFS" "$@" </dev/null; }
 
 # the events so far, one line each: type subject
-evs() { cat "$ST"/anfs/events/host/*.jsonl 2>/dev/null | yq -p json -r '(.type | sub("^io\\.anfs\\."; "")) + " " + .subject' | grep -v -e '^---$' -e '^ *$' || true; }
+evs() { cat "$ST"/anfs/events/machine/*.jsonl 2>/dev/null | yq -p json -r '(.type | sub("^io\\.anfs\\."; "")) + " " + .subject' | grep -v -e '^---$' -e '^ *$' || true; }
 # the data of the last event of <type> on <subject>, as key=value lines in the event's order
 evdata() {
-  grep -h -F "\"type\":\"io.anfs.$1\",\"subject\":\"$2\"" "$ST"/anfs/events/host/*.jsonl | tail -n 1 |
+  grep -h -F "\"type\":\"io.anfs.$1\",\"subject\":\"$2\"" "$ST"/anfs/events/machine/*.jsonl | tail -n 1 |
     yq -p json -r '.data | to_entries | .[] | .key + "=" + (.value | tostring)'
 }
 
@@ -192,7 +192,7 @@ evdata() {
 }
 
 @test "list: none is said; --json []" {
-  export ANFS_ORGS_DEFAULT=
+  export ANFS_MACHINE_DEFAULT=
   run A organization list
   [ "$status" -eq 0 ]
   [ "$output" = "No organisations" ]
@@ -331,7 +331,7 @@ Y
   evs | grep -qx 'source.removed acme/tools'
 }
 
-@test "events: a hand edit of the list is told at the next organization list; ANFS_EVENTS=off logs nothing" {
+@test "events: a hand edit of the list is told at the next organization list; ANFS_EVENT_LOG=off logs nothing" {
   org acme
   A organization list >/dev/null
   yq -i '.organizations.acme.resolve = "auto"' "$LIST"
@@ -339,7 +339,7 @@ Y
   [ "$(evdata organization.changed acme)" = "$(printf 'changed=resolve\nresolve=auto\nresolve_was=explicit')" ]
   n=$(evs | wc -l)
   yq -i '.organizations.acme.resolve = "explicit"' "$LIST"
-  ANFS_EVENTS=off A organization list >/dev/null
+  ANFS_EVENT_LOG=off A organization list >/dev/null
   [ "$(evs | wc -l)" -eq "$n" ]
 }
 

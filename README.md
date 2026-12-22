@@ -237,7 +237,7 @@ ppm install -f you/anfs
 
 ## Reporting a Bug
 
-`anfs report --title "..." --actual "..." [--package anfs/pcm]` files an issue with the
+`anfs report --title "..." --actual "..." [--package anfs/pcm]` creates an issue with the
 diagnostics a fixer needs (versions, each source's commit, the log's failures), on the owning
 repo's GitHub or in a file of your own (`ANFS_REPORT_TO` in `~/.config/anfs/anfs.local.env`).
 `anfs report check` says whether this machine can file one; `anfs report status <id>` and `wait`
@@ -251,7 +251,7 @@ workaround, a guess at another layer's intent); `anfs interaction ls` lists them
 ## Events
 
 The tools write what happened to an event log per space (`~/.local/state/anfs/events/`, one
-CloudEvent per line): `anfs report` files `report.filed` and `report.closed`, `anfs organization` and
+CloudEvent per line): `anfs report` files `report.created` and `report.closed`, `anfs organization` and
 `anfs source` (update, add, remove, a change to the settings) `organization.added`, `.removed`,
 `.changed` and `source.updated`, `source.added`, `source.removed`, `source.changed`, `ppm install` and `remove` `package.installed`, `package.removed` and
 `package.failed`. `wsm event ls` reads the space you are in, `anfs event ls` every space; `-f
@@ -263,7 +263,7 @@ is `id:` in its `space.yml` (`wsm id`).
 ## The bus
 
 The `chorus` stack (`anfs install chorus`, or `ppm install anfs/nats anfs/anfsd` alone) puts every event on NATS JetStream as well (the stream `ANFS`,
-subjects `anfs.<space id|host>.<type without io.>`, e.g. `anfs.<id>.anfs.report.filed`, 90 days or
+subjects `anfs.<space id|host>.<type without io.>`, e.g. `anfs.<id>.anfs.report.created`, 90 days or
 1 GiB; the files keep everything; the event spec is https://github.com/anfs-io/events), for programs
 to subscribe to: NATS on `127.0.0.1:47222` and anfsd, which ships the files, each a service of
 yours. `anfs bus status` says how each part is; `anfs bus start|stop|restart|logs`; `anfs bus nats

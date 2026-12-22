@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# anfs: `anfs report`, a bug in an anfs tool as an issue in markdown, filed where the machine says
+# anfs: `anfs report`, a bug in an anfs tool as an issue in markdown, created where the machine says
 #
 #   anfs report [new] --title T [--package PKG] [--expected TEXT] [--actual TEXT] [--steps TEXT]
-#                     [--body-file F|-] [-n] [-y]      build it, file it, print its id
+#                     [--body-file F|-] [-n] [-y]      build it, create it, print its id
 #   anfs report diag                                    the diagnostics block only
-#   anfs report check                                   can this machine file one: CHECK STATUS DETAIL
+#   anfs report check                                   can this machine create one: CHECK STATUS DETAIL
 #   anfs report status <id>                             open, fixed or available (exit 0, 1, 1; 2 unknown)
-#   anfs report list [id...] [--status=S] [--package=PKG]   BUG STATUS PACKAGE TITLE AGE of where they are filed
+#   anfs report list [id...] [--status=S] [--package=PKG]   BUG STATUS PACKAGE TITLE AGE of where they are created
 #   anfs report show <id> [--host H]                    the report (the record; GitHub: the issue;
-#                                                       filed on another host: from its event)
+#                                                       created on another host: from its event)
 #   anfs report close <id> --commit SHA [--source S] [--reason T]  the fix: recorded, closed
 #   anfs report close <id> --reason TEXT                closed with no fix (not a bug; anfsd's)
 #   anfs report reopen <id> [--reason TEXT]             open again
@@ -24,12 +24,12 @@
 #           (-y). The id is <owner>/<repo>#<number>. A non-GitHub origin is an error that says to
 #           set ANFS_REPORT_TO to a file. The issue is the record.
 #   a file  THE RECORD is $ANFS_STATE_HOME/reports/<space id>/<id>.md (the space around the file,
-#           `host` when none): `## <id> <title>`, `Status: open`, the body, made exclusively
+#           `machine` when none): `## <id> <title>`, `Status: open`, the body, made exclusively
 #           (set -C) as the next free r-<YYYYMMDD>-<n> of that space (its records and the file's
 #           headings both counted), so two sinks or two writers in one space never share an id.
 #           THE FILE is a view of the records: anfsd's consumer anfsd-sink-report runs
 #           `anfs report __sink` with each report.* event, which appends a record whose
-#           `## <id> ` heading is not there yet (report.filed) or rewrites that section's Status
+#           `## <id> ` heading is not there yet (report.created) or rewrites that section's Status
 #           line from the record (report.closed), or the whole section from it (report.noted),
 #           under a mkdir lock beside the file. When anfsd is
 #           not running (no live pid in anfsd.pid) or events are off, `new` and `close` render
@@ -43,12 +43,12 @@
 #           bus (or a host alone) writes it: a leaf's reports reach the hub as events. `list`
 #           reads the store's items (dsm list). See "a docs store as the target" below.
 #
-# EVENTS (lib/anfs/events.sh): `new` logs report.filed (data: package, <org>/<name>, and source,
+# EVENTS (lib/anfs/events.sh): `new` logs report.created (data: package, <org>/<name>, and source,
 # the id of the source that holds it, e.g. anfs/kernel: an organisation's sources share its
 # namespace, so a dispatch rule tells their packages apart by source; title, to, and repo for
 # GitHub; for a file's report also summary, its text without the diagnostics, cut to at most
 # 2048 bytes as JSON, and summary_cut=true when it was cut: spec 0.50.0's REGISTRY), `close` report.closed (data: commit, source, reason), `reopen` report.reopened
-# (data: reason) and `note` report.noted, into the file's space, or the host
+# (data: reason) and `note` report.noted, into the file's space, or the machine
 # scope for GitHub; -n logs nothing. `wait` waits on events: it reads the state once, then
 # follows the report's scope and the machine scope and reads it again only on this report's
 # report.closed or a source.updated (anfs source update logs one per source whose HEAD moved): one
@@ -68,21 +68,21 @@
 # `status` reads the record, and is
 #   open       not closed
 #   closed     closed with no fix (close --reason, no commit)
-#   fixed      closed, and the commit is not (yet) in this host's checkout of the source
+#   fixed      closed, and the commit is not (yet) in this machine's checkout of the source
 #   available  the commit is an ancestor of HEAD in the source's live checkout
 #              (sources.sh's gitsrc_dir_reply), or with ANFS_WORK in the job's worktree of it
 #
-# ANOTHER HOST'S REPORT (remote-agents/03). A file's record is on the host that filed it, and an
+# ANOTHER HOST'S REPORT (remote-agents/03). A file's record is on the host that created it, and an
 # id is unique per host and space. When the bus joins hosts, a hub's log holds every host's events
 # (each event names its host), and a leaf's holds the hub's: `show <id> --host H`, or `show <id>`
-# with no record here, reads the report.filed of that id (and host) from this host's log and prints
+# with no record here, reads the report.created of that id (and host) from this host's log and prints
 # it from its data (title, package, the summary; its status from the report.closed and
 # report.reopened that followed), naming where the whole record is. No ssh and no bus call: the
 # event is in the files. Two hosts' reports with one id and no --host: an error naming the hosts.
 #
-# THE LIST. `list` (ls) reads where ANFS_REPORT_TO files them, read-only. A file: its `## r-<date>-<n>`
+# THE LIST. `list` (ls) reads where ANFS_REPORT_TO keeps them, read-only. A file: its `## r-<date>-<n>`
 # entries in file order, each one's state judged as `status` does (from its record; an entry
-# filed before the records, from the file's own Status line), PACKAGE from its `Package:` line,
+# created before the records, from the file's own Status line), PACKAGE from its `Package:` line,
 # AGE in days from the id's date. github: one gh issue list on the repo of the source the
 # --package filter names (a package: its source; <org>/<glob>: that organisation's default
 # source; core's by default),
@@ -112,24 +112,24 @@ anfs_report_cli() {
 
 Report a bug in an anfs tool, where ANFS_REPORT_TO says (github or a file),
 and follow it until the fix is here" --default new
-  cli_cmd "report new" "File a report and print its id
+  cli_cmd "report new" "Create a report and print its id
 
 Build the report (title, expected, actual, steps, and the diagnostics),
-file it, and print its id. No sub-command: these options go here" \
-    --opt "--package PACKAGE: The package it is about (<org>/<name>, or an installed name); the source holding it owns it (default anfs/kernel). report.filed's data has package and source (anfs/kernel)" \
+create it, and print its id. No sub-command: these options go here" \
+    --opt "--package PACKAGE: The package it is about (<org>/<name>, or an installed name); the source holding it owns it (default anfs/kernel). report.created's data has package and source (anfs/kernel)" \
     --opt "--title TEXT: One line" \
     --opt "--expected TEXT: What was expected" \
     --opt "--actual TEXT: What happened" \
     --opt "--steps TEXT: The steps to reproduce" \
     --opt "--body-file FILE: More text, placed first (- reads stdin)" \
     --opt "-n --dry-run: Print the report and where it would go; file nothing (no gh call)" \
-    --opt "-y --yes: Do not ask before filing on GitHub"
+    --opt "-y --yes: Do not ask before creating it on GitHub"
   cli_cmd "report diag" "Print the diagnostics block only
 
 Print the diagnostics block only: versions, sources, packages, the log's failures"
-  cli_cmd "report check" "Can this machine file a report
+  cli_cmd "report check" "Can this machine create a report
 
-Can this machine file a report: one ok or fail row per item; exit 1
+Can this machine create a report: one ok or fail row per item; exit 1
 when one fails" --table "CHECK:check STATUS:status DETAIL:detail"
   cli_cmd "report status" "A report's status: open, fixed or available
 
@@ -137,7 +137,7 @@ open, fixed (not yet in this host's checkout) or available; exit 0
 when available, 1 otherwise, 2 for an unknown id" --arg "id" --detail text --grant read
   cli_cmd "report list" "The reports: BUG STATUS PACKAGE TITLE AGE
 
-The reports where ANFS_REPORT_TO files them: BUG STATUS PACKAGE TITLE AGE,
+The reports where ANFS_REPORT_TO keeps them: BUG STATUS PACKAGE TITLE AGE,
 STATUS as report status says. A file: its entries in order (AGE in days, from the
 id). github: the issues of the package's source repo (gh issue list, read-only,
 the newest 100), oldest first. --package=PKG (<org>/<name>, or a name): on the
@@ -146,10 +146,10 @@ repo of the source holding it (default anfs/kernel's); --status=open: only the o
   # a document as written (detail.sh's exempt): the record, or gh's issue view
   cli_cmd "report show" "Print a report: its record (a file's), or the GitHub issue
 
-Print a report: its record (a file's), or the GitHub issue. A report filed on
-another host (a bus joining hosts): from its report.filed event in this host's
+Print a report: its record (a file's), or the GitHub issue. A report created on
+another host (a bus joining hosts): from its report.created event in this host's
 log (the title, package and summary; the diagnostics stay on that host)" \
-    --opt "--host HOST: The host it was filed on (default: this one, else the one whose event names it)" \
+    --opt "--host HOST: The host it was created on (default: this one, else the one whose event names it)" \
     --arg "id" --detail text --grant read
   cli_cmd "report close" "Record the commit that fixes a report and close it
 
@@ -410,12 +410,12 @@ _anfs_report_file_max() {
   REPLY="$n"
 }
 
-# The records of the reports filed into <dir>'s space: REPLY the directory
-# ($ANFS_STATE_HOME/reports/<space id>, or reports/host when no space with an id is around it),
-# _R_SCOPE the space id or host
+# The records of the reports created into <dir>'s space: REPLY the directory
+# ($ANFS_STATE_HOME/reports/<space id>, or reports/machine when no space with an id is around it),
+# _R_SCOPE the space id or machine
 _anfs_report_records() {
   _anfs_report_need anfs_event_space_at events.sh
-  _R_SCOPE=host
+  _R_SCOPE=machine
   if anfs_event_space_at "$1" && [[ -n "$ANFS_EV_SID" ]]; then _R_SCOPE="$ANFS_EV_SID"; fi
   REPLY="$ANFS_STATE_HOME/reports/$_R_SCOPE"
 }
@@ -454,7 +454,7 @@ _anfs_report_record_of() {
     ' "$file" > "$rec" ) 2>/dev/null; then
     [[ -f "$rec" ]] || anfs_die "could not write $(anfs_display "$rec")"
   fi
-  anfs_note "$id: its record made from its section in $(anfs_display "$file") (filed before the records)"
+  anfs_note "$id: its record made from its section in $(anfs_display "$file") (created before the records)"
   REPLY="$rec"
 }
 
@@ -494,14 +494,14 @@ _anfs_report_q() { if [[ -n "$1" ]]; then _anfs_json_str "$1"; else printf null;
 
 # --json's answer of new: one object (duplicates: tab-separated number, state, title, url rows)
 _anfs_report_json() {
-  local id="$1" repo="$2" file="$3" url="$4" filed="$5" dups="$6" report="$7" title="$8" first=true n st ti u
+  local id="$1" repo="$2" file="$3" url="$4" created="$5" dups="$6" report="$7" title="$8" first=true n st ti u
   printf '{"id":'; _anfs_report_q "$id"
   printf ',"to":'; _anfs_report_q "$_R_TO"
   printf ',"repo":'; _anfs_report_q "$repo"
   printf ',"file":'; _anfs_report_q "$file"
   printf ',"url":'; _anfs_report_q "$url"
   printf ',"title":'; _anfs_report_q "$title"
-  printf ',"filed":%s,"duplicates":[' "$filed"
+  printf ',"created":%s,"duplicates":[' "$created"
   while IFS=$'\t' read -r n st ti u; do
     [[ -n "$n" ]] || continue
     $first || printf ','
@@ -551,12 +551,12 @@ cmd_report_new() {
     _anfs_report_new_record "$rdir" "$_R_FILE" "$title" "$report" || anfs_die "could not write the record in $(anfs_display "$rdir")"
     id="$REPLY"
     _anfs_report_summary "$text" "$title"
-    _anfs_report_event_log --at "${_R_FILE%/*}" report.filed "$id" ${_R_PKG:+"package=$_R_PKG" "source=$_R_SOURCE"} "title=$title" to=file \
+    _anfs_report_event_log --at "${_R_FILE%/*}" report.created "$id" ${_R_PKG:+"package=$_R_PKG" "source=$_R_SOURCE"} "title=$title" to=file \
       ${REPLY:+"summary=$REPLY"} ${_R_CUT:+summary_cut=true}
-    _anfs_report_render_unless_anfsd filed "$id" "$_R_RECORD" "$_R_FILE"
+    _anfs_report_render_unless_anfsd created "$id" "$_R_RECORD" "$_R_FILE"
     if anfs_json_on; then _anfs_report_json "$id" "" "$_R_FILE" "" true "" "$report" "$title"
-    elif _anfs_report_store_at "$_R_FILE"; then anfs_info "$id: filed, as an item of $(anfs_display "$_R_STORE")"
-    else anfs_info "$id: filed in $(anfs_display "$_R_FILE")"
+    elif _anfs_report_store_at "$_R_FILE"; then anfs_info "$id: created, as an item of $(anfs_display "$_R_STORE")"
+    else anfs_info "$id: created in $(anfs_display "$_R_FILE")"
     fi
     return 0
   fi
@@ -566,7 +566,7 @@ cmd_report_new() {
   if $dry; then
     if anfs_json_on; then _anfs_report_json "" "$repo" "" "" false "" "$report" "$title"; return 0; fi
     printf '%s\n\n' "$report"
-    anfs_info "would go to: github $repo (an issue; duplicates are searched when it is filed)"
+    anfs_info "would go to: github $repo (an issue; duplicates are searched when it is created)"
     return 0
   fi
   anfs_require gh "brew install gh"
@@ -579,7 +579,7 @@ cmd_report_new() {
       while IFS=$'\t' read -r n st ti u; do printf '  #%s %s %s %s\n' "$n" "$st" "$ti" "$u"; done <<< "$dups"
     } >&"$(anfs_json_on && echo 2 || echo 1)"
   fi
-  anfs_confirm "report files an issue on $repo: $title" "File it on $repo?"
+  anfs_confirm "report creates an issue on $repo: $title" "Create it on $repo?"
   tmp=$(mktemp "${TMPDIR:-/tmp}/anfs-report.XXXXXX")
   printf '%s\n' "$report" > "$tmp"
   if ! url=$(gh issue create --repo "$repo" --title "$title" --body-file "$tmp"); then
@@ -590,7 +590,7 @@ cmd_report_new() {
   url=$(printf '%s\n' "$url" | grep -E '^https?://' | tail -n 1) || true
   [[ "$url" =~ /issues/([0-9]+)$ ]] || anfs_die "gh issue create gave no issue URL: $url"
   id="$repo#${BASH_REMATCH[1]}"
-  _anfs_report_event_log --machine report.filed "$id" ${_R_PKG:+"package=$_R_PKG" "source=$_R_SOURCE"} "title=$title" to=github "repo=$repo"
+  _anfs_report_event_log --machine report.created "$id" ${_R_PKG:+"package=$_R_PKG" "source=$_R_SOURCE"} "title=$title" to=github "repo=$repo"
   if anfs_json_on; then _anfs_report_json "$id" "$repo" "" "$url" true "$dups" "$report" "$title"
   else anfs_info "$id: $url"
   fi
@@ -598,7 +598,7 @@ cmd_report_new() {
 
 # --- events (lib/anfs/events.sh) ---------------------------------------------------------------
 
-# The summary report.filed carries (spec 0.50.0's REGISTRY), into REPLY: the body file's text and
+# The summary report.created carries (spec 0.50.0's REGISTRY), into REPLY: the body file's text and
 # the sections given, without the diagnostics; _R_CUT=1 when it was cut so that, as JSON, it takes
 # at most 2048 bytes and the whole event stays well under the limit with the stamp's room (3000
 # for the title and the summary together). Cut on a character: a UTF-8 sequence is never split.
@@ -631,7 +631,7 @@ _anfs_report_summary() {
   REPLY="$s"
 }
 
-# report.filed and report.closed, into the scope the report is filed in: a file's space (the
+# report.created and report.closed, into the scope the report is created in: a file's space (the
 # nearest space.yml above it), or the machine scope for GitHub. Never fails the command.
 _anfs_report_event_log() {
   declare -F anfs_event_log >/dev/null || return 0
@@ -643,7 +643,7 @@ _anfs_report_event_log() {
 # True when anfsd is running here (a live pid in anfsd.pid) and events are on: its sink renders
 _anfs_report_anfsd_up() {
   local f="${ANFSD_STATE_HOME:-$XDG_STATE_HOME/anfsd}/anfsd.pid" pid
-  [[ "${ANFS_EVENTS:-}" != off && -f "$f" ]] || return 1
+  [[ "${ANFS_EVENT_LOG:-}" != off && -f "$f" ]] || return 1
   pid=$(< "$f") || return 1
   [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null
 }
@@ -675,7 +675,7 @@ _anfs_report_lock() {
 }
 _anfs_report_unlock() { [[ -z "${_R_LOCK:-}" ]] || anfs_unlock "$_R_LOCK"; _R_LOCK=""; }
 
-# Render one record into the file: filed appends it unless a `## <id> ` heading is there; closed
+# Render one record into the file: created appends it unless a `## <id> ` heading is there; closed
 # (and reopened) rewrites that section's Status line from the record, noted the whole section
 # (appending the record when the file lacks it). Idempotent: _R_CHANGED is 1 when the file was
 # written, else empty. 1 with _R_WHY
@@ -741,16 +741,16 @@ _anfs_report_render() {
 # to its work tree's top, that has the store's settings, .anfs/store.yml (FORMAT.md 2.6), or
 # items/ and units/: format 2 has no backlog file, BACKLOG.md is a stub), a report is an item, never
 # a section of the file: items/<prefix>-<hash>-<slug>.md, kind bug, state ready, `report:` and
-# `aka:` its id, its Spec the record (another host's: its report.filed's summary); a close is
+# `aka:` its id, its Spec the record (another host's: its report.created's summary); a close is
 # `state: done` and `closed:`, a reopen `state: ready`, each with a line in its `## Log`, a note a
 # line too. The id is dsm's: `dsm new item` allocates it (anfs/dsm, when it is installed), else
 # _anfs_report_item_new makes one by the same rule (FORMAT.md 2.4). The item of a report is found
 # by its `report:` or `aka:` (and the host its Spec names), else MIGRATION.md's row of it: a
-# migrated report is updated, never filed twice.
+# migrated report is updated, never created twice.
 #
 # WHO WRITES IT (the one bus, remote-agents/03): one host per bus writes into the project, the hub
 # (or a host alone, with no link.env): a leaf writes nothing there, its reports reach the hub as
-# report.filed events and the hub's sink writes them from their data, as `show --host` reads them.
+# report.created events and the hub's sink writes them from their data, as `show --host` reads them.
 # The role is anfs/nats's link.env (ANFS_NATS_ROLE). A plain file (not in a docs store) is as
 # before: this host's records only. `list` there reads the store's items (dsm list --json; with no
 # dsm, its items/ files) whose report: or aka: is a report id, beside this host's records.
@@ -782,7 +782,7 @@ _anfs_report_bus_role() {
   done < "$f"
 }
 
-# True when this host writes into a docs store: not a leaf
+# True when this machine writes into a docs store: not a leaf
 _anfs_report_writes_project() { _anfs_report_bus_role; [[ "$REPLY" != leaf ]]; }
 
 # The item files of <src> (items/<id>-<slug>.md: no log, no attachment), into _R_ITEMS
@@ -799,7 +799,7 @@ _anfs_report_items() {
 # The line an item's Spec opens with, which names the host and the report: how its item is found
 _anfs_report_item_mark() { REPLY="Filed with \`anfs report\` on $1 as $2."; }
 
-# The item of report <rid> filed on <host> in <src>, into REPLY (its path); 1 when none. An item
+# The item of report <rid> created on <host> in <src>, into REPLY (its path); 1 when none. An item
 # whose front matter's report: or aka: names <rid>: one the sink wrote names its host in its Spec,
 # one migrated does not; else MIGRATION.md's row of <rid>
 _anfs_report_item_find() {
@@ -1014,17 +1014,17 @@ _anfs_report_item_update() {
   _R_CHANGED=1
 }
 
-# The report.filed of <rid> from <host> in this host's log, into REPLY (the line); 1 none
-_anfs_report_filed_event() {
+# The report.created of <rid> from <host> in this host's log, into REPLY (the line); 1 none
+_anfs_report_created_event() {
   local rid="$1" host="$2" here f line
   _anfs_report_need anfs_event_host events.sh
   anfs_event_host; here="$REPLY"
   REPLY=""
-  for f in "$ANFS_EVENTS_HOME"/*/*.jsonl; do
+  for f in "$ANFS_EVENT_HOME"/*/*.jsonl; do
     [[ -f "$f" ]] || continue
     while IFS= read -r line; do
       _anfs_ev_parse "$line" || continue
-      [[ "$EV_SUBJECT" == "$rid" && "$EV_TYPE" == report.filed && "${EV_HOST:-$here}" == "$host" ]] || continue
+      [[ "$EV_SUBJECT" == "$rid" && "$EV_TYPE" == report.created && "${EV_HOST:-$here}" == "$host" ]] || continue
       REPLY="$line"
       return 0
     done < <(grep -F "\"subject\":\"$rid\"" "$f" 2>/dev/null)
@@ -1032,10 +1032,10 @@ _anfs_report_filed_event() {
   return 1
 }
 
-# Render a report as its item in docs store <src>: <kind> (filed closed reopened noted) of
-# <rid>, filed on <host>; from its record <rec> (this host's), else from <event> (another host's
-# report.*: its data). The item is made when it is missing (from the record, or the report.filed
-# of it in this host's log); a filed report's item that exists is left as it is. Under a lock per
+# Render a report as its item in docs store <src>: <kind> (created closed reopened noted) of
+# <rid>, created on <host>; from its record <rec> (this host's), else from <event> (another host's
+# report.*: its data). The item is made when it is missing (from the record, or the report.created
+# of it in this host's log); a created report's item that exists is left as it is. Under a lock per
 # space beside the records (<lockdir>). _R_CHANGED 1 when the item was written, _R_ITEM_FILE the
 # item, _R_ITEM_WHAT the change in words (the title, the Status value, open, noted); 1 with _R_WHY
 _anfs_report_item_render() {
@@ -1081,21 +1081,21 @@ _anfs_report_item_render_locked() {
   [[ "$kind" != noted ]] || _R_ITEM_WHAT=noted
   if _anfs_report_item_find "$src" "$rid" "$host"; then
     file="$REPLY"
-    if [[ "$kind" == filed ]]; then
+    if [[ "$kind" == created ]]; then
       _R_ITEM_FILE="$file"
       _R_ITEM_WHAT=$(awk '/^title:/ { sub(/^title:[ \t]*"?/, ""); sub(/"[ \t]*$/, ""); gsub(/\\"/, "\""); print; exit }' "$file")
       return 0
     fi
   else
-    # a new item: its Spec from the record, else from the report.filed
+    # a new item: its Spec from the record, else from the report.created
     if [[ -n "$rec" ]]; then
       IFS= read -r title < "$rec" || title=""
       title="${title#"## $rid"}" title="${title# }"
       body=$(awk 'found { print; next } /^Status: / { found = 1; if ((getline l) > 0 && l != "") print l }' "$rec")
     else
       fev=""
-      if [[ "$kind" == filed ]]; then fev="$event"
-      elif _anfs_report_filed_event "$rid" "$host"; then fev="$REPLY"
+      if [[ "$kind" == created ]]; then fev="$event"
+      elif _anfs_report_created_event "$rid" "$host"; then fev="$REPLY"
       fi
       local save_status="$status"
       _anfs_report_event_data "$fev"
@@ -1107,20 +1107,20 @@ _anfs_report_item_render_locked() {
       fi
       body+="The whole report, with its diagnostics$([[ "$_R_DC" != true ]] || echo " and the rest of its text"), is on $host: \`anfs report show $rid\` there."
     fi
-    [[ -n "$title" ]] || title="$rid (filed on $host)"
-    [[ "$kind" != filed ]] || _R_ITEM_WHAT="$title"
+    [[ -n "$title" ]] || title="$rid (created on $host)"
+    [[ "$kind" != created ]] || _R_ITEM_WHAT="$title"
     body="${body%$'\n'}"
     _anfs_report_item_create "$src" "$rid" "$host" "$title" "$body" || return 1
     file="$REPLY"
-    _anfs_report_item_update "$file" "" "" "- $rid filed on $host." || return 1
+    _anfs_report_item_update "$file" "" "" "- $rid created on $host." || return 1
     _R_CHANGED=1
   fi
   _R_ITEM_FILE="$file"
   _anfs_report_item_state "$status"; st="$REPLY"
   [[ "$st" != done ]] || closed="$day"
   case "$kind" in
-    filed)
-      # a new item of a report already closed (its filed seen late)
+    created)
+      # a new item of a report already closed (its report.created seen late)
       [[ "$status" != open ]] || return 0
       line="- $rid: $status" ;;
     closed|reopened)
@@ -1143,10 +1143,10 @@ _anfs_report_item_render_locked() {
 }
 
 # anfs report __sink (plumbing, anfsd's consumer anfsd-sink-report): one event line on stdin.
-# report.filed, report.closed, report.reopened and report.noted of a record are rendered into ANFS_REPORT_TO's file when the
+# report.created, report.closed, report.reopened and report.noted of a record are rendered into ANFS_REPORT_TO's file when the
 # record is in that file's space; anything else is nothing to do (exit 0). 1 when the render
 # fails (anfsd delivers it again). When the render wrote the file, one line on stdout for anfsd's
-# commit of it: rendered<TAB><file><TAB><id><TAB>filed|closed|reopened|noted<TAB><title, the Status value, or noted>
+# commit of it: rendered<TAB><file><TAB><id><TAB>created|closed|reopened|noted<TAB><title, the Status value, or noted>
 # A docs store's file (above): its item, written on the host that writes the project (not a
 # leaf), for this host's records and, on a hub, for another host's events of that space; the line
 # is then item<TAB><item file><TAB><id><TAB><kind><TAB><title, Status value, or noted><TAB><item id>,
@@ -1157,11 +1157,11 @@ cmd_report___sink() {
   IFS= read -r line || [[ -n "$line" ]] || return 0
   _anfs_report_need _anfs_ev_parse events.sh
   _anfs_ev_parse "$line" || anfs_die "not an event: ${line:0:80}"
-  case "$EV_TYPE" in report.filed|report.closed|report.reopened|report.noted) ;; *) return 0 ;; esac
+  case "$EV_TYPE" in report.created|report.closed|report.reopened|report.noted) ;; *) return 0 ;; esac
   [[ "$EV_SUBJECT" =~ ^r-[0-9]{8}-[0-9]+$ ]] || return 0
   _anfs_report_dest_try && [[ "$_R_TO" == file ]] || return 0
   _anfs_report_records "${_R_FILE%/*}"; rdir="$REPLY"
-  [[ "$_R_SCOPE" == "${EV_SID:-host}" ]] || return 0
+  [[ "$_R_SCOPE" == "${EV_SID:-machine}" ]] || return 0
   anfs_event_host; here="${REPLY:-host}"
   host="${EV_HOST:-$here}"
   [[ "$host" == "$here" ]] || foreign=true
@@ -1189,7 +1189,7 @@ cmd_report___sink() {
   [[ -f "$rec" ]] || return 0
   _anfs_report_render "$kind" "$EV_SUBJECT" "$rec" "$_R_FILE" || anfs_die "$_R_WHY"
   [[ -n "$_R_CHANGED" ]] || return 0
-  if [[ "$kind" == filed ]]; then
+  if [[ "$kind" == created ]]; then
     IFS= read -r what < "$rec" || true
     what="${what#"## $EV_SUBJECT"}"; what="${what# }"
   elif [[ "$kind" == noted ]]; then
@@ -1331,10 +1331,10 @@ _anfs_report_judge() {
     return 1
   fi
   if _anfs_report_in_checkout "$_R_FIX_SOURCE" "$_R_FIX_COMMIT"; then
-    _R_STATUS=available _R_DETAIL="$_R_FIX_SOURCE $_R_FIX_COMMIT is in this host's checkout"
+    _R_STATUS=available _R_DETAIL="$_R_FIX_SOURCE $_R_FIX_COMMIT is in this machine's checkout"
     return 0
   fi
-  _R_DETAIL="$_R_FIX_SOURCE $_R_FIX_COMMIT is not in this host's checkout yet (anfs source update $_R_FIX_SOURCE)"
+  _R_DETAIL="$_R_FIX_SOURCE $_R_FIX_COMMIT is not in this machine's checkout yet (anfs source update $_R_FIX_SOURCE)"
   return 1
 }
 
@@ -1578,14 +1578,14 @@ cmd_report_show() {
   cat -- "$rec"
 }
 
-# A report filed on another host, from its events in this host's log (see the header): the
-# report.filed of <id> (on <host> when given), its status from the report.closed and
+# A report created on another host, from its events in this host's log (see the header): the
+# report.created of <id> (on <host> when given), its status from the report.closed and
 # report.reopened of the same id and host after it. 2 when none is here
 _anfs_report_show_event() {
   local id="$1" want="$2" here="$3" f line h status="open" at="" title pkg summary cut spath actor
-  local -A filed=()
+  local -A created=()
   _R_EV_LATER=()
-  for f in "$ANFS_EVENTS_HOME"/*/*.jsonl; do
+  for f in "$ANFS_EVENT_HOME"/*/*.jsonl; do
     [[ -f "$f" ]] || continue
     while IFS= read -r line; do
       _anfs_ev_parse "$line" || continue
@@ -1593,24 +1593,24 @@ _anfs_report_show_event() {
       h="${EV_HOST:-$here}"
       [[ -z "$want" || "$h" == "$want" ]] || continue
       case "$EV_TYPE" in
-        report.filed) filed[$h]="$line" ;;
+        report.created) created[$h]="$line" ;;
         report.closed|report.reopened) _R_EV_LATER+=("$EV_ID $h $line") ;;
       esac
     done < <(grep -F "\"subject\":\"$id\"" "$f" 2>/dev/null)
   done
-  if (( ${#filed[@]} == 0 )); then
+  if (( ${#created[@]} == 0 )); then
     if [[ -n "$want" && "$want" != "$here" ]]; then
       anfs_fail 2 "no report $id from $want in this host's log (a hub holds every host's events, a leaf the hub's: anfs bus status)"
     fi
     _anfs_report_dest_try || true
-    anfs_fail 2 "no report $id here: no record${_R_FILE:+ in $(anfs_display "$ANFS_STATE_HOME/reports")}, and no report.filed of it in this host's log"
+    anfs_fail 2 "no report $id here: no record${_R_FILE:+ in $(anfs_display "$ANFS_STATE_HOME/reports")}, and no report.created of it in this host's log"
   fi
-  if (( ${#filed[@]} > 1 )); then
-    anfs_fail 2 "$id was filed on more than one host ($(printf '%s\n' "${!filed[@]}" | LC_ALL=C sort | paste -sd, - | sed 's/,/, /g')): anfs report show $id --host <host>"
+  if (( ${#created[@]} > 1 )); then
+    anfs_fail 2 "$id was created on more than one host ($(printf '%s\n' "${!created[@]}" | LC_ALL=C sort | paste -sd, - | sed 's/,/, /g')): anfs report show $id --host <host>"
   fi
-  h="${!filed[*]}" line="${filed[$h]}"
+  h="${!created[*]}" line="${created[$h]}"
   _anfs_ev_parse "$line"
-  spath="${EV_SPATH:-${EV_SID:-host}}" actor="$EV_ACTOR" at="$EV_TIME"
+  spath="${EV_SPATH:-${EV_SID:-machine}}" actor="$EV_ACTOR" at="$EV_TIME"
   IFS=$'\t' read -r title pkg cut < <(yq -p json -oy -r '[.data.title // "", .data.package // "", .data.summary_cut // ""] | @tsv' <<< "$line")
   summary=$(yq -p json -oy -r '.data.summary // ""' <<< "$line")
   # its status: the last close or reopen of this id on that host, in id (time) order
@@ -1629,13 +1629,13 @@ _anfs_report_show_event() {
   fi
   if anfs_json_on; then
     anfs_result id "$id" host "$h" status "$status" title "$title" package "$pkg" space "$spath" by "$actor" \
-      filed "$at" summary "$summary" "cut?" "${cut:-false}" from event
+      created "$at" summary "$summary" "cut?" "${cut:-false}" from event
     return 0
   fi
-  printf '## %s %s\n\nStatus: %s\nFiled on %s, in %s, %s, by %s\n' "$id" "$title" "$status" "$h" "$spath" "$at" "$actor"
+  printf '## %s %s\n\nStatus: %s\nCreated on %s, in %s, %s, by %s\n' "$id" "$title" "$status" "$h" "$spath" "$at" "$actor"
   [[ -z "$pkg" ]] || printf 'Package: `%s`\n' "$pkg"
   printf '\n'
-  if [[ -n "$summary" ]]; then printf '%s\n' "$summary"; else printf '(no summary: filed by an anfs before remote-agents/03)\n'; fi
+  if [[ -n "$summary" ]]; then printf '%s\n' "$summary"; else printf '(no summary: created by an anfs before remote-agents/03)\n'; fi
   printf '\n'
   if [[ "$cut" == true ]]; then
     anfs_info "cut: the whole report, with its diagnostics, is on $h (anfs report show $id there)"
@@ -1645,15 +1645,15 @@ _anfs_report_show_event() {
 }
 _R_EV_LATER=()
 
-# The scopes a report's events go to, and source.updated's (the machine scope), into ANFS_EVENTS_DIRS
+# The scopes a report's events go to, and source.updated's (the machine scope), into ANFS_EVENT_DIRS
 _anfs_report_scopes() {
   local sid=""
   if [[ "$_R_KIND" == file ]] && _anfs_report_dest_try && [[ "$_R_TO" == file ]] &&
      anfs_event_space_at "${_R_FILE%/*}"; then
     sid="$ANFS_EV_SID"
   fi
-  ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/host") ANFS_EVENTS_EVERY=false
-  [[ -z "$sid" ]] || ANFS_EVENTS_DIRS+=("$ANFS_EVENTS_HOME/$sid")
+  ANFS_EVENT_DIRS=("$ANFS_EVENT_HOME/machine") ANFS_EVENT_EVERY=false
+  [[ -z "$sid" ]] || ANFS_EVENT_DIRS+=("$ANFS_EVENT_HOME/$sid")
 }
 
 # A followed event, for wait: the state read again on a report.closed of this id or a

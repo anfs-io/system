@@ -9,7 +9,7 @@
 load ../../anfs/tests/not  # not <command>: anfs/tests/not.bash
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -19,7 +19,7 @@ setup() {
   export HOME="$T/home"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFSD_BIN \
     ANFS_NATS_PORT ANFS_NATS_HTTP_PORT NATS_URL NATS_USER NATS_PASSWORD
-  export ANFS_LOG=off ANFS_EVENTS=off ANFS_TABLE=tsv STUB="$T/stub"
+  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv STUB="$T/stub"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.config/nats" "$HOME/.config/anfsd" \
     "$STUB/http" "$STUB/launchd" "$T/bin"
   export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
@@ -119,12 +119,12 @@ notify_ok() {
 # launchd has <label> running as <pid>
 running() { printf 'gui/501/%s = {\n\tstate = running\n\tpid = %s\n}\n' "$1" "$2" > "$STUB/launchd/$1"; }
 
-# A spool and cursors: host 3 lines (2 shipped), space 1 line (none)
+# A spool and cursors: machine 3 lines (2 shipped), space 1 line (none)
 spool() {
-  mkdir -p "$EV/host" "$EV/abcde23456"
-  printf 'a\nbb\nccc\n' > "$EV/host/2026-10.jsonl"
+  mkdir -p "$EV/machine" "$EV/abcde23456"
+  printf 'a\nbb\nccc\n' > "$EV/machine/2026-10.jsonl"
   printf 'dddd\n' > "$EV/abcde23456/2026-10.jsonl"
-  printf '{"host/2026-10.jsonl":5}\n' > "$AS/cursors.json"
+  printf '{"machine/2026-10.jsonl":5}\n' > "$AS/cursors.json"
 }
 
 @test "status: all ok, exit 0" {
@@ -256,8 +256,8 @@ JSON
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
   [ "${lines[3]}" = "shipper	lag	abcde23456: 1 lines, 5 B not shipped" ]
-  [ "${lines[4]}" = "shipper	lag	host: 1 lines, 4 B not shipped" ]
-  printf '{"host/2026-10.jsonl":9,"abcde23456/2026-10.jsonl":5}\n' > "$AS/cursors.json"
+  [ "${lines[4]}" = "shipper	lag	machine: 1 lines, 4 B not shipped" ]
+  printf '{"machine/2026-10.jsonl":9,"abcde23456/2026-10.jsonl":5}\n' > "$AS/cursors.json"
   ANFS_SERVICE_OS=macos bus status
   [ "${lines[3]}" = "shipper	ok	nothing to ship" ]
 }
@@ -279,8 +279,8 @@ JSON
   [ "$status" -eq 1 ]
   [ "${lines[4]}" = "recorder	fail	no consumer anfsd-recorder on ANFS (an anfsd before v0.4.0: anfs bus restart anfsd)" ]
   # the recorder's .bus.jsonl is not the shipper's: no lag for it
-  mkdir -p "$EV/host"
-  printf 'x\n' > "$EV/host/2026-10.bus.jsonl"
+  mkdir -p "$EV/machine"
+  printf 'x\n' > "$EV/machine/2026-10.bus.jsonl"
   ANFS_SERVICE_OS=macos bus status
   [ "${lines[3]}" = "shipper	ok	nothing to ship" ]
   rm -f "$STUB/http/healthz"
@@ -290,10 +290,10 @@ JSON
 
 @test "status: another stream on anfs.> is a fail; no ANFS yet is a fail; --json is the rows" {
   installed
-  nats_up 'OTHER:anfs.host.>'
+  nats_up 'OTHER:anfs.machine.>'
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
-  [ "${lines[2]}" = "jetstream	fail	another stream holds anfs.>: OTHER (anfs.host.>) (anfsd cannot make ANFS)" ]
+  [ "${lines[2]}" = "jetstream	fail	another stream holds anfs.>: OTHER (anfs.machine.>) (anfsd cannot make ANFS)" ]
   echo '{"account_details":[]}' > "$STUB/http/jsz"
   ANFS_TABLE= ANFS_SERVICE_OS=macos bus status --json
   [ "$status" -eq 1 ]
@@ -631,7 +631,7 @@ n2" ]
   answer() {
     local f i s
     for i in $(seq 50); do
-      f=("$EV"/host/*.jsonl)
+      f=("$EV"/machine/*.jsonl)
       if [[ -s "${f[0]}" ]]; then
         s=$(yq -p json -oy -r 'select(.type == "io.anfs.notify.test") | .subject' "${f[0]}" | tail -1)
         printf '{"state":"ok","sent":1,"test":{"subject":"%s","status":"%s","detail":"%s","at":"x"}}\n' "$s" "$1" "$2" > "$AS/notify.json"
@@ -641,26 +641,26 @@ n2" ]
     done
   }
   answer sent terminal-notifier &
-  ANFS_EVENTS=on bus test-notify --wait 10
+  ANFS_EVENT_LOG=on bus test-notify --wait 10
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
   [[ "$output" == *"notify.test"*"sent"*"terminal-notifier"* ]]
-  grep -q '"type":"io.anfs.notify.test","subject":"t-' "$EV"/host/*.jsonl
-  rm -f "$EV"/host/*.jsonl
+  grep -q '"type":"io.anfs.notify.test","subject":"t-' "$EV"/machine/*.jsonl
+  rm -f "$EV"/machine/*.jsonl
   answer dropped ANFS_NOTIFY=off &
-  ANFS_EVENTS=on bus test-notify --wait 10
+  ANFS_EVENT_LOG=on bus test-notify --wait 10
   [ "$status" -eq 1 ]
   [[ "$output" == *"dropped"*"ANFS_NOTIFY=off"* ]]
   # nothing answers
-  ANFS_EVENTS=on bus test-notify --wait 1
+  ANFS_EVENT_LOG=on bus test-notify --wait 1
   [ "$status" -eq 1 ]
   [[ "$output" == *"failed"*"anfsd did not take it in 1s"* ]]
   # a leaf: the hub tells you
   printf 'ANFS_NATS_ROLE=leaf\nANFS_NATS_HUB_DOMAIN=mbp2\n' > "$NS/link.env"
-  ANFS_EVENTS=on bus test-notify --wait 1
+  ANFS_EVENT_LOG=on bus test-notify --wait 1
   [ "$status" -eq 0 ]
   [[ "$output" == *"published"*"its hub mbp2 tells you"* ]]
   kill "$p"; wait "$p" 2>/dev/null || true
-  ANFS_EVENTS=on bus test-notify
+  ANFS_EVENT_LOG=on bus test-notify
   [ "$status" -eq 69 ]
   [[ "$stderr" == *"anfsd is not running"* ]]
 }

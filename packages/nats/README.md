@@ -27,7 +27,7 @@ anfs bus nats -- stream info ANFS
 
 NATS listens on `127.0.0.1:47222` (not 4222, which apps in containers publish), its monitoring on
 `127.0.0.1:47223`. The users: `anfsd` publishes, `admin` is yours (`anfs bus nats`), `reader`
-subscribes to `anfs.>` and keeps its own consumers on `ANFS` (the ui's: `ui`, with the password file mounted read-only into its container), and one publisher per layer in `ANFS_BUS_LAYERS` (`cnfs`, `lgat`), named after its namespace: it publishes only its layer's subjects, `anfs.*.<layer>.>` (never anfs's `anfs.*.anfs.>` or another layer's), and reads and keeps its own consumers as `reader` does, never managing a stream. The subjects are `anfs.<scope>.<type without io.>` for every layer (`anfs.<space id>.anfs.report.filed`, `anfs.host.anfs.container.started`, `anfs.<space id>.cnfs.partitia.report.filed`): the event spec, https://github.com/anfs-io/events (SPEC.md, "Subjects on NATS", "The publisher user per layer").
+subscribes to `anfs.>` and keeps its own consumers on `ANFS` (the ui's: `ui`, with the password file mounted read-only into its container), and one publisher per layer in `ANFS_BUS_LAYERS` (`cnfs`, `lgat`), named after its namespace: it publishes only its layer's subjects, `anfs.*.<layer>.>` (never anfs's `anfs.*.anfs.>` or another layer's), and reads and keeps its own consumers as `reader` does, never managing a stream. The subjects are `anfs.<scope>.<type without io.>` for every layer (`anfs.<space id>.anfs.report.created`, `anfs.machine.anfs.container.started`, `anfs.<space id>.cnfs.partitia.report.filed`): the event spec, https://github.com/anfs-io/events (SPEC.md, "Subjects on NATS", "The publisher user per layer").
 
 ## Settings
 

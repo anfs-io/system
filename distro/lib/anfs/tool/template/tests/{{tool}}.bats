@@ -29,7 +29,7 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   export XDG_RUNTIME_DIR="$T/run"
-  export ANFS_LIB="$lib" ANFS_LOG=off ANFS_EVENTS=off COLUMNS=80
+  export ANFS_LIB="$lib" ANFS_LOG=off ANFS_EVENT_LOG=off COLUMNS=80
   ITEMS="$XDG_DATA_HOME/{{tool}}/items"
 }
 

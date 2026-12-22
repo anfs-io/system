@@ -90,7 +90,7 @@ cli_cmd cd "Go to the job's directory, or a repo's worktree
 It needs the anfs shell function (~/.config/sh/10-lib/anfs.sh)." --arg "job" --arg "[repo]"
 cli_cmd env "The job's isolation variables as export lines
 
-After unset ANFS_WORK ANFS_WORK_SAID ANFS_EVENTS_SPOOL:
+After unset ANFS_WORK ANFS_WORK_SAID ANFS_EVENT_SPOOL:
 eval \"\$(anfs work env <job>)\"" --arg "job"
 cli_cmd run "Run a command with the job's variables set
 
@@ -114,8 +114,8 @@ install: PMM_SOCK_DIR, PMM_SSH_PORT_BASE, TMPDIR, ROUNDTRIP_SRC_ROOT.
 
 ANFS_WORK=<job> <tool> ... runs the job's copy of an installed tool, with the job's libraries,
 on live data (lib/anfs/work.sh); env and run unset it, so a job's tests never see it. They
-unset ANFS_EVENTS_SPOOL too: in a run anfsd dispatched, the tests' own events go to the log (or
-nowhere: the test helpers set ANFS_EVENTS=off), never into the run's spool as the run's.
+unset ANFS_EVENT_SPOOL too: in a run anfsd dispatched, the tests' own events go to the log (or
+nowhere: the test helpers set ANFS_EVENT_LOG=off), never into the run's spool as the run's.
 EOF
 }
 
@@ -513,7 +513,7 @@ cmd_env() {
   _job_exists "$1"
   # A job's tests run its code by path, never through the switch (lib/anfs/work.sh), and never
   # log into a dispatched run's spool (anfsd reads only the export lines)
-  echo "unset ANFS_WORK ANFS_WORK_SAID ANFS_EVENTS_SPOOL"
+  echo "unset ANFS_WORK ANFS_WORK_SAID ANFS_EVENT_SPOOL"
   while IFS=$'\t' read -r k v; do
     printf 'export %s=%q\n' "$k" "$v"
   done < <(_job_env "$1")
@@ -534,7 +534,7 @@ cmd_run() {
   while IFS=$'\t' read -r k v; do export "$k=$v"; done < <(_job_env "$job")
   # A job's tests run its code by path, never through the switch (lib/anfs/work.sh), and never
   # log into a dispatched run's spool (lib/anfs/events.sh)
-  unset ANFS_WORK ANFS_WORK_SAID ANFS_EVENTS_SPOOL
+  unset ANFS_WORK ANFS_WORK_SAID ANFS_EVENT_SPOOL
   mkdir -p "$TMPDIR"
   chmod 700 "$TMPDIR"
   cd "$dir"

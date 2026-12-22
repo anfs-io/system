@@ -27,15 +27,15 @@ duplicate search and a yes) or a markdown file (appended as `## r-<date>-<n> <ti
 and `units/`) is not appended to: each report is an item of the store (`items/<id>-<slug>.md`,
 kind bug, `report:` and `aka:` its id; the id from `dsm new item` when dsm is installed), its
 close, reopen and note the item's `state:` and a `## Log` line; a report already migrated is
-updated, not filed again, and `anfs report ls` lists the store's items with a `report:` (dsm list)
+updated, not created again, and `anfs report ls` lists the store's items with a `report:` (dsm list)
 beside this host's records. Only the hub of a bus (anfs/nats's link.env), or a host alone, writes
-into the store: a leaf's reports reach it as `report.filed` events and the hub's anfsd writes
+into the store: a leaf's reports reach it as `report.created` events and the hub's anfsd writes
 them. It prints the report's id. Then:
 
 ```bash
 anfs report check                       # can this machine file one (ok/fail per item; exit 1 on a fail)
 anfs report status <id>                 # open, closed, fixed, or available (the fix is in this machine's checkout)
-anfs report ls [--status=open]          # BUG STATUS PACKAGE TITLE AGE of the reports where they are filed
+anfs report ls [--status=open]          # BUG STATUS PACKAGE TITLE AGE of the reports where they are created
 anfs report wait <id> --timeout 3600    # until available (0) or the timeout (1)
 anfs report close <id> --commit <sha>   # whoever merges the fix: recorded, and the issue closed
 anfs report close <id> --reason TEXT    # closed with no fix (not a bug); status says closed
@@ -60,7 +60,7 @@ and `ANFS_NOTIFY_MESSAGE`, never on its command line), else terminal-notifier wh
 notify-send with your session bus on Linux. `ANFS_NOTIFY=off` drops them on this machine. Each one
 sent, dropped or failed is a line of the log with the reason (`anfs log anfs`); `-n` says which
 notifier it would use. anfsd runs it for the bus's events a space turns on in its `rules:`
-(`- {on: report.filed, notify: person}`): none is on until a space does (anfs/anfsd's README).
+(`- {on: report.created, notify: person}`): none is on until a space does (anfs/anfsd's README).
 
 `anfs rpc [--grant read|write]` is the toolkit as an API, for a program (the dashboard) rather
 than a person: JSON-RPC 2.0, a request per line on stdin, a response per line on stdout
@@ -241,7 +241,7 @@ job has no copy of runs as installed (with the job's `lib/anfs` when the job has
 does not exist is exit 64. It is read from the environment only, never a settings file. Anything
 the command changes is changed for real, so it is for trying a branch by hand, not for tests:
 `anfs work run` unsets it and `anfs work env` starts with `unset ANFS_WORK ANFS_WORK_SAID
-ANFS_EVENTS_SPOOL`, and every test helper unsets it too. `ANFS_EVENTS_SPOOL` (a run anfsd
+ANFS_EVENT_SPOOL`, and every test helper unsets it too. `ANFS_EVENT_SPOOL` (a run anfsd
 dispatched: its own spool) goes with it, so the tests a run starts never log into the run's spool
 as the run. The rules are core's (`lib/anfs/work.sh`; core AGENTS.md, "Running
 a job's code: ANFS_WORK").
@@ -253,6 +253,6 @@ trips are in the anfs-dev source.
 
 **Events** (`lib/anfs/events.sh`): `anfs_event_log` appends one CloudEvent per line to
 `~/.local/state/anfs/events/<space id>/<YYYY-MM>.jsonl` (`host/` outside any space); `anfs report`
-logs `report.filed` and `report.closed`, `anfs organization` and `anfs source` `organization.added|removed|changed` and `source.added|removed|changed|updated` (the merged view, last seen in `$XDG_STATE_HOME/anfs/sources.view`), ppm `package.*`. `anfs event ls [SPEC...] [--all]` reads every space and
+logs `report.created` and `report.closed`, `anfs organization` and `anfs source` `organization.added|removed|changed` and `source.added|removed|changed|updated` (the merged view, last seen in `$XDG_STATE_HOME/anfs/sources.view`), ppm `package.*`. `anfs event ls [SPEC...] [--all]` reads every space and
 the machine scope (SPECs resolved by wsm), with `--type`, `--subject`, `--since`, `--by`, `--after`,
-`--json`, and `-f [--once]` to follow or wait. `ANFS_EVENTS=off` turns it off. AGENTS.md "Events".
+`--json`, and `-f [--once]` to follow or wait. `ANFS_EVENT_LOG=off` turns it off. AGENTS.md "Events".

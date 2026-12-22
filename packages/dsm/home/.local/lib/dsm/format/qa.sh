@@ -391,9 +391,9 @@ _qa_follow() {
     source "$ANFS_LIB_DIR/events.sh"
   fi
   # shellcheck disable=SC2034  # events.sh's
-  ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/host") ANFS_EVENTS_EVERY=false
+  ANFS_EVENT_DIRS=("$ANFS_EVENT_HOME/machine") ANFS_EVENT_EVERY=false
   if anfs_event_space_at "$FMT_SRC" 2>/dev/null && [[ -n "${ANFS_EV_SID:-}" ]]; then
-    ANFS_EVENTS_DIRS+=("$ANFS_EVENTS_HOME/$ANFS_EV_SID")
+    ANFS_EVENT_DIRS+=("$ANFS_EVENT_HOME/$ANFS_EV_SID")
   fi
   _QF_MARK=$(mktemp "${TMPDIR:-/tmp}/dsm-wait.XXXXXX") || anfs_fail 1 "no temporary file for the wait"
   anfs_event_follow_init

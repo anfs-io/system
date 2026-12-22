@@ -12,7 +12,7 @@
 #   - the real ~/.local/bin leaves PATH: a test runs this checkout's tools, never the installed
 #     ones (an installed ppm in a temp HOME is the live source's code, not this checkout's)
 #   - one it cannot unset (readonly) refuses the run, naming it
-#   - ANFS_ORGS_DEFAULT is exported empty: no test reads the tool's own list of organisations
+#   - ANFS_MACHINE_DEFAULT is exported empty: no test reads the tool's own list of organisations
 #     (anfs-io's kernel and extensions, from GitHub: a source update would clone them), unless it
 #     names one itself
 # teardown_suite, after the last test: an entry of the real ~/.local/bin gone or changed since
@@ -68,7 +68,7 @@ setup_suite() {
   done
   unset IFS
   export PATH="$path"
-  export ANFS_ORGS_DEFAULT=
+  export ANFS_MACHINE_DEFAULT=
   _ANFS_SUITE_BIN_BEFORE=$(_anfs_suite_bin)
 }
 

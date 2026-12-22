@@ -9,7 +9,7 @@
 # Run: bats packages/ppm/tests/root.bats
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL ANFS_RECORD_HELD $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_RECORD_HELD $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 unset BIN_DIR ANFS_PACKAGE_ROOT "${!PPM_@}" "${!PCM_@}" "${!PSM_@}" "${!WSM_@}"
 
 load ../../anfs/tests/not
@@ -50,12 +50,12 @@ put() { mkdir -p "$(dirname "$SRC/packages/$1/home/$2")"; printf '%s\n' "$3" > "
 # ppm in a clean environment: HOME the temp one, no XDG_* or *_HOME from the caller; the root
 # when ROOTED is set (the environment's ANFS_PACKAGE_ROOT, as `anfs setup` writes it in anfs.local.env)
 ppm() {
-  env -i ANFS_ORGS_DEFAULT= ANFS_LIB="$ANFS_LIB" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" TMPDIR="$T" \
-    ANFS_LOG=off ANFS_EVENTS=off ${ROOTED:+ANFS_PACKAGE_ROOT="$ROOT"} "$PPM" "$@" </dev/null
+  env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="$ANFS_LIB" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" TMPDIR="$T" \
+    ANFS_LOG=off ANFS_EVENT_LOG=off ${ROOTED:+ANFS_PACKAGE_ROOT="$ROOT"} "$PPM" "$@" </dev/null
 }
 anfs() {
-  env -i ANFS_ORGS_DEFAULT= ANFS_LIB="$ANFS_LIB" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" TMPDIR="$T" \
-    ANFS_LOG=off ANFS_EVENTS=off ${ROOTED:+ANFS_PACKAGE_ROOT="$ROOT"} "$ANFS" "$@" </dev/null
+  env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="$ANFS_LIB" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" TMPDIR="$T" \
+    ANFS_LOG=off ANFS_EVENT_LOG=off ${ROOTED:+ANFS_PACKAGE_ROOT="$ROOT"} "$ANFS" "$@" </dev/null
 }
 
 # What is in the home, but the sources and the root: one path per line

@@ -20,7 +20,7 @@ pcm_setup() {
   export PCM_CACHE_HOME="$T/cache" PCM_STATE_HOME="$T/state"
   export PCM_LIB_DIR="$PCM_PKG/home/.local/lib/pcm"
   unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-  unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+  unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
   mkdir -p "$PCM_CONTAINERS_HOME"
 
   # shellcheck source=/dev/null
@@ -33,7 +33,7 @@ pcm_setup() {
   source "$ANFS_LIB/table.sh"
   # shellcheck source=/dev/null
   source "$ANFS_LIB/log.sh"
-  export ANFS_LOG=off ANFS_EVENTS=off   # no log file, no event log from tests
+  export ANFS_LOG=off ANFS_EVENT_LOG=off   # no log file, no event log from tests
   # shellcheck source=/dev/null
   source "$ANFS_LIB/cli.sh"
   # shellcheck source=/dev/null
@@ -67,8 +67,8 @@ podman() {
 # anfs's machine.yml (in call order)
 add_source() {
   mkdir -p "$T/src/$1/containers" "$ANFS_CONFIG_HOME"
-  [[ -s "$ANFS_ORGS_LIST" ]] || echo organizations: > "$ANFS_ORGS_LIST"
-  printf '  %s: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$1" "$T/src/$1" >> "$ANFS_ORGS_LIST"
+  [[ -s "$ANFS_MACHINE_FILE" ]] || echo organizations: > "$ANFS_MACHINE_FILE"
+  printf '  %s: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$1" "$T/src/$1" >> "$ANFS_MACHINE_FILE"
 }
 
 # A resource: define <dir> <name> [compose.yml content]

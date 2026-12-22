@@ -10,7 +10,7 @@
 load not
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 unset ANFS_LIB ANFS_SETUP_SOURCES ANFS_SETUP_REPO ANFS_SETUP_AS ANFS_INSTALL_SOURCES ANFS_INSTALL_REPO ANFS_INSTALL_PACKAGES "${!PPM_@}" "${!PCM_@}" "${!PSM_@}"
 
 setup() {
@@ -30,9 +30,9 @@ setup() {
   ln -s "$REPO" "$DIR/anfs/kernel"
   # the tool's own list's shape (the organisation anfs, kernel and extensions), at URLs nothing
   # can clone (ANFS_GITHUB): a source DIR lacks fails here, never reaches the network
-  export ANFS_ORGS_DEFAULT="$T/machine.yml" ANFS_SETUP_CORE_URL="file://$T/nowhere/system.git"
+  export ANFS_MACHINE_DEFAULT="$T/machine.yml" ANFS_SETUP_CORE_URL="file://$T/nowhere/system.git"
   export ANFS_GITHUB="file://$T/nowhere"
-  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: stack}\n' > "$ANFS_ORGS_DEFAULT"
+  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: stack}\n' > "$ANFS_MACHINE_DEFAULT"
   local t
   for t in brew mise launchctl systemctl loginctl sudo podman npm npx curl wget; do
     printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\nexit 0\n' "$t" "$T" > "$TOOLS/$t"

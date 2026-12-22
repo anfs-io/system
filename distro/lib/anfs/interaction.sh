@@ -114,7 +114,7 @@ cmd_interaction_new() {
   fi
   _anfs_ev_actor; actor="$REPLY"
 
-  if [[ -n "${ANFS_EVENTS_TEST_MS:-}" ]]; then ms="$ANFS_EVENTS_TEST_MS"
+  if [[ -n "${ANFS_EVENT_TEST_MS:-}" ]]; then ms="$ANFS_EVENT_TEST_MS"
   else us="${EPOCHREALTIME//[!0-9]/}"; ms=$(( 10#$us / 1000 ))
   fi
   anfs_uuid7 "$ms"; id="$REPLY"
@@ -189,7 +189,7 @@ cmd_interaction_list() {
       _anfs_ev_attr spacepath "$line"; sp="$REPLY"
       _anfs_ev_attr space "$line"; sid="$REPLY"
       _anfs_ev_attr role "$line"; role="$REPLY"
-      sp="${sp:-${sid:-host}}${role:+ as $role}"
+      sp="${sp:-${sid:-machine}}${role:+ as $role}"
       _anfs_ev_attr rot "$line"; rot="$REPLY"
       _anfs_ev_attr what "$line"
       row="$(anfs_row "${at:0:19}Z" "$sp" "$k" "$lay" "$rot" "$REPLY")"

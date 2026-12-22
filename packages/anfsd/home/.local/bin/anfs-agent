@@ -39,7 +39,7 @@
 # The lists take the standard list flags (cli_cmd --table, lib/anfs/cli.sh): a space is
 # --space=lgat/web, a subtree --space='lgat,lgat/*'.
 #   match [event options]      what the rules would do with an event, starting nothing (a dry
-#                              check): anfsd match, e.g. --type report.filed --space anfs-dev
+#                              check): anfsd match, e.g. --type report.created --space anfs-dev
 #                              --subject r-1 --data to=file --data package=anfs/pcm
 #
 # A run is named by its id or the id's last 8 characters (ANFS_ACTOR's part).
@@ -465,7 +465,7 @@ _ag_event_line() {
   ms=$(( 16#${id:0:8}${id:9:4} ))
   TZ=UTC printf -v m1 '%(%Y-%m)T' $(( ms / 1000 ))
   TZ=UTC printf -v m2 '%(%Y-%m)T' $(( ms / 1000 + 86400 ))
-  for f in "$ANFS_EVENTS_HOME"/*/"$m1".jsonl "$ANFS_EVENTS_HOME"/*/"$m2".jsonl; do
+  for f in "$ANFS_EVENT_HOME"/*/"$m1".jsonl "$ANFS_EVENT_HOME"/*/"$m2".jsonl; do
     [[ -f "$f" ]] || continue
     l=$(grep -F -m 1 -- "\"id\":\"$id\"" "$f") || continue
     REPLY="$l"

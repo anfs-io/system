@@ -8,7 +8,7 @@
 # Run: bats packages/ppm/tests/extensions.bats
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 load ../../anfs/tests/not
 
@@ -45,8 +45,8 @@ SH
 
 # ppm in a clean environment: HOME the temp one, no XDG_* or *_HOME from the caller
 ppm() {
-  env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
-    ANFS_LOG=off ANFS_EVENTS=off "$PPM" "$@" </dev/null
+  env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
+    ANFS_LOG=off ANFS_EVENT_LOG=off "$PPM" "$@" </dev/null
 }
 
 @test "an extension in lib/ppm.d/<package>/ is one directory link, sourced in the run that links it and at startup after" {

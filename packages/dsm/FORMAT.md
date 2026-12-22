@@ -127,7 +127,7 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 | `created` | date | SHOULD | |
 | `closed` | date | no | when it became `done` or `dropped` |
 | `repos` | list of repo names | no | where its commits are expected |
-| `report` | an `anfs report` id (`r-20261022-1`) | no | a bug filed by `anfs report` |
+| `report` | an `anfs report` id (`r-20261022-1`) | no | a bug created by `anfs report` |
 | `issue` | `<owner>/<repo>#<n>` | no | the GitHub issue it came from or was filed as (6.1); one item per issue |
 | `aka` | list | no | the names it had before (format 1's `machines/09`); `dsm show` and the report resolve them |
 | `objective` | one sentence | no | |

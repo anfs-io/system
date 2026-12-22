@@ -38,7 +38,7 @@ rsm_setup() {
   # anfs's kernel source (the tool's own list, a temp one: sources/anfs/kernel)
   mkdir -p "$HOME/mine/reports" "$HOME/.local/share/anfs/sources/mine" "$HOME/.local/share/anfs/sources/anfs"
   printf 'organizations:\n  anfs: {origin: anfs-io, resolve: auto, sources: {kernel: {origin: "%s"}}}\n' "$CORE" > "$HOME/default-machine.yml"
-  export ANFS_ORGS_DEFAULT="$HOME/default-machine.yml"
+  export ANFS_MACHINE_DEFAULT="$HOME/default-machine.yml"
   printf 'organizations:\n  mine: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$HOME/mine" > "$HOME/.config/anfs/machine.yml"
   ln -sfn "$HOME/mine" "$HOME/.local/share/anfs/sources/mine/anfs"
   ln -sfn "$CORE" "$HOME/.local/share/anfs/sources/anfs/kernel"

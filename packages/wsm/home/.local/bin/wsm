@@ -320,7 +320,7 @@ Exit: 0 events printed; 1 the claim is no longer the holder's, another
 holder took over, or the holder process ended (nothing printed); 2 the
 --hook form's events; 3 --max passed" \
   --opt "--claim ID: The claim id lease claim printed" \
-  --opt "--type GLOB...: Wake on these types (repeatable; default: the space.yml's coordinator: wake for the coordinator role, else report.filed, the ending run.* states, run.auth-required, run.rejected, run.resolved, approval.requested, approval.done|failed|expired|refused)" \
+  --opt "--type GLOB...: Wake on these types (repeatable; default: the space.yml's coordinator: wake for the coordinator role, else report.created, the ending run.* states, run.auth-required, run.rejected, run.resolved, approval.requested, approval.done|failed|expired|refused)" \
   --opt "--window DURATION: Gather the batch for this long after the first event (default: coordinator: window, else 5s)" \
   --opt "--max DURATION: Give up after this long: exit 3 with nothing printed (default: none)" \
   --opt "--hook: Claude Code's asyncRewake form: the batch on stderr and exit 2; nothing on stdout" \
@@ -2139,7 +2139,7 @@ _coord_parse() {
           CO_WAKE+="${CO_WAKE:+ }${BASH_REMATCH[1]}"
           w="${w:${#BASH_REMATCH[0]}}"
         done
-        if [[ -n "$w" || -z "$CO_WAKE" ]]; then CO_WARN="coordinator: wake: is a list of event types (report.filed, run.*): treated as none"; CO_WAKE=""; fi ;;
+        if [[ -n "$w" || -z "$CO_WAKE" ]]; then CO_WARN="coordinator: wake: is a list of event types (report.created, run.*): treated as none"; CO_WAKE=""; fi ;;
       *) CO_WARN="coordinator: has no key $k (it takes $CO_KEYS): treated as none" ;;
     esac
   done
@@ -3292,15 +3292,15 @@ cmd___event_spaces() { _event_sids "$@"; }
 # `wsm event ls [SPEC...]`: the space around . when none
 cmd_event_list() {
   local sid
-  ANFS_EVENTS_DIRS=() ANFS_EVENTS_EVERY=false
+  ANFS_EVENT_DIRS=() ANFS_EVENT_EVERY=false
   if [[ $# -eq 0 ]]; then
     anfs_event_space_at "$PWD" || fail "$EX_NOTFOUND" "not inside a space: wsm event ls <spec>"
     [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id --new ${ANFS_EV_SPATH:-<space>}" "${ANFS_EV_SPATH:-this space} has no id, so no events"
-    ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/$ANFS_EV_SID")
+    ANFS_EVENT_DIRS=("$ANFS_EVENT_HOME/$ANFS_EV_SID")
   else
     local out
     out=$(_event_sids "$@") || exit $?
-    while IFS= read -r sid; do ANFS_EVENTS_DIRS+=("$ANFS_EVENTS_HOME/$sid"); done <<< "$out"
+    while IFS= read -r sid; do ANFS_EVENT_DIRS+=("$ANFS_EVENT_HOME/$sid"); done <<< "$out"
   fi
   anfs_event_ls
 }
@@ -3571,7 +3571,7 @@ _wl_print() {
         fi
         _wl_data job "$l" && what+=" [job $REPLY]" ;;
     esac
-    c1+=("${EV_TIME:0:19}Z $EV_TYPE") c2+=("${EV_SUBJECT:--}") c3+=("${EV_SPATH:-${EV_SID:-host}}")
+    c1+=("${EV_TIME:0:19}Z $EV_TYPE") c2+=("${EV_SUBJECT:--}") c3+=("${EV_SPATH:-${EV_SID:-machine}}")
     c4+=("$EV_ACTOR") c5+=("$what")
   done
   for i in "${!c1[@]}"; do
@@ -3639,7 +3639,7 @@ cmd_wait() {
   trap 'anfs_lease_listen_end "$_WL_SID" "$_WL_ROLE" "$_WL_CLAIM" "$_WL_PID" false || true; exit 130' INT
   anfs_event_cursor_read "$_L_CURSOR" >/dev/null 2>&1 || true
   if [[ -n "$_EV_CAT" ]]; then _WL_SINCE="${_EV_CAT:11:8}Z"; else _anfs_lease_iso "$_WL_START"; _WL_SINCE="${REPLY:11:8}Z"; fi
-  ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/$_WL_SID") ANFS_EVENTS_EVERY=false
+  ANFS_EVENT_DIRS=("$ANFS_EVENT_HOME/$_WL_SID") ANFS_EVENT_EVERY=false
   rc=0
   anfs_event_follow_from "$_L_CURSOR" _wl_line "" _wl_tick || rc=$?
   trap - TERM HUP INT

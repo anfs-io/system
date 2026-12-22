@@ -9,7 +9,7 @@
 load ../../anfs/tests/not
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 unset ANFS_VERBOSE ANFS_QUIET ANFS_RUN_LOG HOMEBREW_NO_AUTO_UPDATE ANFS_JSON ANFS_TABLE
 
 setup() {
@@ -31,7 +31,7 @@ setup() {
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
   mkdir -p "$PPM_INSTALLED_DIR"
-  export ANFS_LOG=off ANFS_EVENTS=off
+  export ANFS_LOG=off ANFS_EVENT_LOG=off
   CLI_TOOL=ppm
 
   STATE="$BATS_TEST_TMPDIR/state" LOG="$BATS_TEST_TMPDIR/calls.log" STUBS="$BATS_TEST_TMPDIR/bin"

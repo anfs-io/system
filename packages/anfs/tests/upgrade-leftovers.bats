@@ -17,7 +17,7 @@ load not
 load orgs
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL ANFS_RECORD_HELD $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_RECORD_HELD $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 unset ANFS_LIB ANFS_SETUP_SOURCES ANFS_SETUP_REPO ANFS_SETUP_AS ANFS_INSTALL_SOURCES ANFS_INSTALL_REPO ANFS_INSTALL_PACKAGES ANFS_INSTALL_AS "${!PPM_@}" "${!PCM_@}" "${!PSM_@}"
 
 setup() {
@@ -26,7 +26,7 @@ setup() {
   export HOME="$T/home"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-  export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null ANFS_LOG=off ANFS_EVENTS=off
+  export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null ANFS_LOG=off ANFS_EVENT_LOG=off
   export PPM_BREW_PREFIXES="$T/no-brew"
   DIR="$T/src" TOOLS="$T/tools" S="$HOME/.local/share/anfs/sources" ST="$HOME/.local/state"
   [[ "$HOME" == "$T"/* ]] || return 1
@@ -37,7 +37,7 @@ setup() {
   # the tool's own list (setup_suite exports it empty): the organisation anfs, kernel and
   # extensions; its default source anfs/anfs at a URL nothing can clone (ANFS_GITHUB)
   printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: stack}\n' > "$T/default.yml"
-  export ANFS_ORGS_DEFAULT="$T/default.yml" ANFS_GITHUB="file://$T/nowhere"
+  export ANFS_MACHINE_DEFAULT="$T/default.yml" ANFS_GITHUB="file://$T/nowhere"
   local t
   for t in brew mise launchctl systemctl loginctl sudo podman npm npx curl wget; do
     printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\nexit 0\n' "$t" "$T" > "$TOOLS/$t"

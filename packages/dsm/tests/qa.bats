@@ -169,7 +169,7 @@ ask_three() {
 # A space around the source, its events on: what an ask and an answer log
 events_on() {
   file space.yml "id: sp1testabc\n"
-  export ANFS_EVENTS=on
+  export ANFS_EVENT_LOG=on
   EVDIR="$HOME/.local/state/anfs/events/sp1testabc"
 }
 
@@ -212,7 +212,7 @@ events_on() {
   sleep 2
   kill -0 "$all"
   # without its event: the file changed
-  ANFS_EVENTS=off dsm answer acme-k3q7 Q3 --withdraw >/dev/null
+  ANFS_EVENT_LOG=off dsm answer acme-k3q7 Q3 --withdraw >/dev/null
   wait "$all"
   grep -q "Q3.*withdrawn" "$BATS_TEST_TMPDIR/all.out"
 }

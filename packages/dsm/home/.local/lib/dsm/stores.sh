@@ -69,7 +69,7 @@ _pj_lists() {
   sh="${WSM_SPACES_HOME:-}"
   if [[ -z "$sh" ]] && declare -F anfs_conf_value >/dev/null && anfs_conf_value wsm WSM_SPACES_HOME; then sh="$REPLY"; fi
   [[ -n "$sh" ]] || sh="$HOME/spaces"
-  PJ_WATCH+=("$ANFS_ORGS_LIST" "$ANFS_ORGS_DIR" ${ANFS_ORGS_DEFAULT:+"$ANFS_ORGS_DEFAULT"} "$ANFS_SOURCES_HOME" "$sh")
+  PJ_WATCH+=("$ANFS_MACHINE_FILE" "$ANFS_ORGS_DIR" ${ANFS_MACHINE_DEFAULT:+"$ANFS_MACHINE_DEFAULT"} "$ANFS_SOURCES_HOME" "$sh")
   if command -v anfs >/dev/null 2>&1; then
     if out=$(anfs source ls --json </dev/null 2>/dev/null); then
       while IFS=$'\t' read -r id dir; do

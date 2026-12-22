@@ -82,7 +82,7 @@ ANFS_SOURCES_HOME="$ANFS_DATA_HOME/sources"
 # The machine's organisations (machine.yml, written by anfs organization and anfs source
 # only) and the organisations' declarations (organizations/<org>.yml, links to each one's
 # organization.yml): lib/anfs/sources.sh
-ANFS_ORGS_LIST="$ANFS_CONFIG_HOME/machine.yml"
+ANFS_MACHINE_FILE="$ANFS_CONFIG_HOME/machine.yml"
 ANFS_ORGS_DIR="$ANFS_CONFIG_HOME/organizations"
 # The lib/anfs the rest is sourced from: this file's directory (the job's, after a hand-over);
 # a path found through links (bin/../..) said plainly
@@ -91,7 +91,7 @@ case "$ANFS_LIB_DIR" in */../*|*/./*) ANFS_LIB_DIR=$(cd "$ANFS_LIB_DIR" && pwd) 
 # The tool's own organisations (anfs-io's), read-only, inside the installed tool: the lowest
 # layer (lib/anfs/sources.sh). The environment may name another, or none (empty: a test, a host
 # that reads only its own lists)
-ANFS_ORGS_DEFAULT="${ANFS_ORGS_DEFAULT-$ANFS_LIB_DIR/machine.yml}"
+ANFS_MACHINE_DEFAULT="${ANFS_MACHINE_DEFAULT-$ANFS_LIB_DIR/machine.yml}"
 # The kernel's directory, the one way the library reaches the rest of the kernel's tree (its
 # packages' shipped files, the vocabulary, anfs's own package.yml), never by a path relative to
 # itself: the tool's own organisation's source kernel, sources/<org>/kernel (<org> the first key
@@ -99,14 +99,14 @@ ANFS_ORGS_DEFAULT="${ANFS_ORGS_DEFAULT-$ANFS_LIB_DIR/machine.yml}"
 # ANFS_WORK. The environment's ANFS_CORE_DIR wins (a test, a tree run in place)
 if [[ -z "${ANFS_CORE_DIR:-}" ]]; then
   _anfs_def_org=anfs
-  if [[ -n "$ANFS_ORGS_DEFAULT" && -f "$ANFS_ORGS_DEFAULT" ]]; then
+  if [[ -n "$ANFS_MACHINE_DEFAULT" && -f "$ANFS_MACHINE_DEFAULT" ]]; then
     _anfs_in=false
     while IFS= read -r _anfs_l; do
       if [[ "$_anfs_l" == organizations:* ]]; then _anfs_in=true; continue; fi
       $_anfs_in && [[ "$_anfs_l" =~ ^\ \ ([A-Za-z0-9_][A-Za-z0-9._-]*): ]] || continue
       _anfs_def_org="${BASH_REMATCH[1]}"
       break
-    done < "$ANFS_ORGS_DEFAULT"
+    done < "$ANFS_MACHINE_DEFAULT"
   fi
   ANFS_CORE_DIR="$ANFS_SOURCES_HOME/$_anfs_def_org/kernel"
   unset _anfs_def_org _anfs_l _anfs_in

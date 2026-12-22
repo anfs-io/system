@@ -8,7 +8,7 @@
 # Run: bats packages/anfs/tests/source-ref.bats
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd), nor a harness's
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd), nor a harness's
 
 bats_require_minimum_version 1.5.0
 
@@ -40,7 +40,7 @@ setup() {
   ORGS_LIST="$SYSTEM_YML" org anfs origin=anfs-io resolve=auto
   ORGS_LIST="$SYSTEM_YML" src anfs/kernel origin=system
   ORGS_LIST="$SYSTEM_YML" src anfs/extensions origin=stack
-  export ANFS_ORGS_DEFAULT="$SYSTEM_YML" ANFS_GITHUB="file://$T/remotes"
+  export ANFS_MACHINE_DEFAULT="$SYSTEM_YML" ANFS_GITHUB="file://$T/remotes"
   refremote anfs-io .anfs; declares anfs-io anfs
 }
 

@@ -171,7 +171,7 @@ when it is new; a reinstall is one too), `package.removed` (`version`, the one r
 logs one per package) and `package.failed` (`step`: `manifest`, an invalid `package.yml`; `link`,
 something in the way; `pre_remove`, a hook refused; and `error`). Not per file, and nothing for
 `-n`, `list`, `show` or a layer that was not installed. Logging an event never fails ppm, and
-`ANFS_EVENTS=off` turns it off. core's AGENTS.md, "Events".
+`ANFS_EVENT_LOG=off` turns it off. core's AGENTS.md, "Events".
 
 ## Declared Software, Not Installed Software
 

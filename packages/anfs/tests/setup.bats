@@ -9,7 +9,7 @@
 load not
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 unset ANFS_LIB ANFS_SETUP_SOURCES ANFS_SETUP_CORE_URL
 
 setup() {
@@ -28,8 +28,8 @@ setup() {
   ln -s "$REPO" "$DIR/anfs/kernel"
   # the tool's own list: the organisation anfs (anfs-io), its source kernel (repo system), at
   # sources/anfs/kernel; its default source anfs/anfs is nowhere (ANFS_GITHUB: a clone fails)
-  export ANFS_ORGS_DEFAULT="$BATS_TEST_TMPDIR/machine.yml" ANFS_GITHUB="file:///nowhere"
-  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n' > "$ANFS_ORGS_DEFAULT"
+  export ANFS_MACHINE_DEFAULT="$BATS_TEST_TMPDIR/machine.yml" ANFS_GITHUB="file:///nowhere"
+  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n' > "$ANFS_MACHINE_DEFAULT"
   local t real_git
   real_git=$(command -v git)
   printf '#!/bin/sh\nif [ "$1" = clone ]; then echo "git $*" >> "%s/calls"; exit 1; fi\nexec "%s" "$@"\n' \
@@ -39,7 +39,7 @@ setup() {
   chmod +x "$TOOLS"/*
   for t in yq bash; do ln -s "$(command -v "$t")" "$TOOLS/$t"; done
   export PATH="$TOOLS:/usr/bin:/bin:/usr/sbin:/sbin"
-  export ANFS_LOG=off ANFS_EVENTS=off HOMEBREW_NO_AUTO_UPDATE=1
+  export ANFS_LOG=off ANFS_EVENT_LOG=off HOMEBREW_NO_AUTO_UPDATE=1
   # the home's layout, chosen (ANFS_PACKAGE_ROOT=~): the package root's own tests unset it
   export ANFS_PACKAGE_ROOT="$HOME"
 }

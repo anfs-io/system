@@ -5,7 +5,7 @@
 # Run: bats packages/vrm/tests/freeze.bats </dev/null
 
 load helper
-setup() { vrm_setup; sums_server; acme_release; export ANFS_EVENTS=on VRM_WAIT_TIMEOUT=2 VRM_WAIT_INTERVAL=1; }
+setup() { vrm_setup; sums_server; acme_release; export ANFS_EVENT_LOG=on VRM_WAIT_TIMEOUT=2 VRM_WAIT_INTERVAL=1; }
 teardown() { sums_server_stop; }
 
 events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null | jq -r 'select(.type | startswith("io.anfs.release.")) | "\(.type | sub("io.anfs."; "")) \(.subject) \(.data.version)"'; }

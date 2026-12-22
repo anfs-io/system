@@ -120,22 +120,22 @@ setup() {
 
 # An event through the library, filed in <dir>'s space
 emit_at() {
-  ANFS_EVENTS=on bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"; source "$ANFS_LIB_DIR/events.sh"; anfs_event_log --at "$@"' _ "$@"
+  ANFS_EVENT_LOG=on bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"; source "$ANFS_LIB_DIR/events.sh"; anfs_event_log --at "$@"' _ "$@"
 }
 
 @test "wsm event ls: the space around ., an id spec, a prefix; a space with no id warns" {
-  emit_at "$SD/main/tech" report.filed r-1
+  emit_at "$SD/main/tech" report.created r-1
   emit_at "$SD" space.made acme
   emit_at "$BATS_TEST_TMPDIR" other.thing h
   cd "$SD/main/tech"
   run wsm event ls
-  [ "$status" -eq 0 ] && [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *$'report.filed\tr-1\tacme/main/tech\t'* ]]
+  [ "$status" -eq 0 ] && [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *$'report.created\tr-1\tacme/main/tech\t'* ]]
   run wsm event ls acme
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *space.made* ]]
   run wsm event ls acme/
   [ "$status" -eq 0 ]
   [[ "$output" == *"warning: acme/main/bare has no id, so no events (wsm id --new acme/main/bare)"* ]]
-  [[ "$output" == *space.made* && "$output" == *report.filed* && "$output" != *other.thing* ]]
+  [[ "$output" == *space.made* && "$output" == *report.created* && "$output" != *other.thing* ]]
   run wsm event ls acme/main/bare
   [ "$status" -eq 1 ]
   run wsm event ls acme/nope
