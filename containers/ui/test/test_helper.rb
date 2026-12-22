@@ -15,6 +15,7 @@ require_relative "../app"
 require_relative "support/fake_tools"
 require_relative "support/manual_clock"
 require_relative "support/fake_jobs"
+require_relative "support/latch"
 
 # The hello fixture plugin's organisation page (/<org>/hello), a space's resource as a real plugin's
 # are in the kernel's reserved-names (Anfs::Plugins refuses one that is not; no check without the file)

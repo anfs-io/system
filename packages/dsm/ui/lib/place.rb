@@ -8,22 +8,30 @@ module DsmUi
   # another. In Admin EVERY (no store: its pages are every store's, DsmUi::Admin), when there is one
   def self.context(plugin, request, scope = nil)
     org = org(scope)
-    projects, failed = projects(plugin, org&.name)
-    return [projects, failed, (EVERY unless projects.empty?)] unless org
+    return admin_context(plugin) unless org
 
-    project = place_store(plugin, projects, space(scope) || org.name)
+    id = space(scope) || org.name
+    # the store the place reads (store show), read at once with the stores' two reads
+    shown, (projects, failed) = concurrently(-> { place_shown(plugin, id) }, -> { projects(plugin, org.name) })
+    project = place_store(plugin, projects, id, shown)
     request.env[PLACE_STORE] = project&.repo
     [projects, failed, project]
   end
 
+  def self.admin_context(plugin)
+    projects, failed = projects(plugin)
+    [projects, failed, (EVERY unless projects.empty?)]
+  end
+
   # The store space id reads (dsm store show --space: its own, else the nearest above it), among
   # projects; else the one of the nearest space up its path that names one
-  def self.place_store(plugin, projects, id)
-    shown = plugin.read { it.dsm.store.show(space: id) }
+  def self.place_store(plugin, projects, id, shown = place_shown(plugin, id))
     repo = shown.ok? && shown.rows.respond_to?(:source) ? shown.rows.source&.id.to_s : ""
     found = projects.find { it.repo == repo } unless repo.empty?
     found || nearest_store(projects, id)
   end
+
+  def self.place_shown(plugin, id) = plugin.read { it.dsm.store.show(space: id) }
 
   def self.nearest_store(projects, id)
     segments = id.split("/")

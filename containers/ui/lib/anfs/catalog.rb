@@ -2,6 +2,7 @@
 
 require_relative "rpc"
 require_relative "clock"
+require_relative "read_cache"
 
 module Anfs
   # The catalog's kinds no core tool owns (core AGENTS.md: `blueprints/` and `targets/`, paths.sh's
@@ -22,7 +23,8 @@ module Anfs
     # What a page says of each, by kind: its label, the noun of one
     LABELS = { "blueprints" => %w[Blueprints blueprint], "targets" => %w[Targets target] }.freeze
     NAME = /\A[a-z0-9][a-z0-9._-]*\z/
-    # A list is read again after TTL seconds (core reads the sources' files: a fraction of a second)
+    # A list is read again after TTL seconds (core reads the sources' files: a fraction of a second),
+    # served meanwhile (Anfs::ReadCache: stale while revalidate, as every read of a page's)
     TTL = 15
 
     # address: <org>/<name>; source: the source that holds it (anfs/extensions); dir: its directory;
@@ -42,9 +44,9 @@ module Anfs
 
     def initialize(rpc: RPC.new, clock: Clock::REAL)
       @rpc = rpc
-      @clock = clock
+      @cache = ReadCache.new(clock:)
       @mutex = Mutex.new
-      @read = {} # kind => [when, [Resource], error]
+      @last = {} # kind => [Resource]: the last good list
     end
 
     # An organisation's resources of a kind, by name
@@ -57,22 +59,17 @@ module Anfs
 
     private
 
-    def read(kind)
-      @mutex.synchronize do
-        at, rows, error = @read[kind]
-        return [rows, error] if at && @clock.now - at < TTL
+    # [rows, error]
+    def read(kind) = @cache.cached([:catalog, kind], TTL) { fresh(kind) }
 
-        @read[kind] = fresh(kind, rows)
-        @read[kind].drop(1)
-      end
-    end
-
-    # [when, rows, error]: core's list, else the last good one (none) and why
-    def fresh(kind, last)
+    # [rows, error]: core's list, else the last good one (none) and why
+    def fresh(kind)
       result = @rpc.list { it.anfs.catalog.list(kind:) }
-      return [@clock.now, last || [], result.error] unless result.ok?
+      return [@mutex.synchronize { @last[kind] } || [], result.error] unless result.ok?
 
-      [@clock.now, Array(result.rows).map { resource(kind, it) }, nil]
+      rows = Array(result.rows).map { resource(kind, it) }
+      @mutex.synchronize { @last[kind] = rows }
+      [rows, nil]
     end
 
     def resource(kind, row)

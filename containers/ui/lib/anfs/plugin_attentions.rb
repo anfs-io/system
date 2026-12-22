@@ -16,11 +16,13 @@ module Anfs
     # Each attention with its lines, kept COUNT_TTL seconds; one whose block failed has none. org:
     # an organisation's name, for a block that takes one (its Home: only its own); a block that
     # takes none is every organisation's, so an organisation's Home leaves it out
+    # The attentions' lines are read at once (Anfs::Concurrent)
     def needs_you(org = nil)
-      attentions.filter_map do |attention|
+      shown = attentions.filter_map do |attention|
         scoped = !attention.rows.parameters.empty?
-        next if org && !scoped
-
+        [attention, scoped] unless org && !scoped
+      end
+      Concurrent.map(shown) do |attention, scoped|
         [attention.with(path: Anfs.place(org, attention.path)), attention_lines(attention, org, scoped)]
       end
     end

@@ -16,16 +16,26 @@ module DsmUi
 
     # The result of dsm list for the project's store and the stores above it (a plain read when the
     # store has stores above it, whose versions this does not see, or when it has no version)
+    # Nothing kept yet (the ui's first read of it): the version and the list read at once
     def read(plugin, project)
-      version = project.above.empty? ? Counts.version(plugin, project) : nil
-      return fetch(plugin, project) unless version
+      return fetch(plugin, project) unless project.above.empty?
 
       kept = LOCK.synchronize { KEPT[project.repo] }
-      return kept.result if kept&.version == version
+      return first(plugin, project) unless kept
+
+      version = Counts.version(plugin, project)
+      return fetch(plugin, project) unless version
+      return kept.result if kept.version == version
 
       # a new version: what the ui's read kept (a list of the old one, at most 15 s old) is not read again
-      plugin.changed! if kept
+      plugin.changed!
       fetch(plugin, project).tap { keep(project, version, it) }
+    end
+
+    # The first read: the version and the list at once, kept at that version (none: not kept)
+    def first(plugin, project)
+      version, result = DsmUi.concurrently(-> { Counts.version(plugin, project) }, -> { fetch(plugin, project) })
+      result.tap { keep(project, version, it) if version }
     end
 
     def keep(project, version, result)

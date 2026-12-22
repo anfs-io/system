@@ -38,8 +38,9 @@ Thread.new do
   App.opts[:hub].changed("events")
 end
 # Re-read a tool's lists as soon as a command run from here has finished; a plugin forgets what it
-# read, and its page is refreshed.
+# read, as do the ui's own pages (Home's wsm show: Anfs::RPC#cached), and its page is refreshed.
 App.opts[:jobs] = Anfs::Jobs.new(hub: App.opts[:hub], on_finish: lambda { |owner|
+  App.opts[:rpc].changed!
   owner.is_a?(Anfs::Plugin) ? owner.changed! : poller.nudge(owner.tool)
 })
 

@@ -48,6 +48,13 @@ module Anfs
       value if value.match?(%r{\Ahttps?://[^\s"'<>]+\z})
     end
 
+    # Home's tiles to the telemetry stack's own pages (a new tab), one for each URL set: Grafana's
+    # home (its anfs folder's dashboards), GlitchTip's issues
+    def tiles
+      [(["Grafana", "Dashboards, traces and logs", grafana_url] if grafana_url),
+       (["GlitchTip", "Errors from the ui and the stack", glitchtip_url] if glitchtip_url)].compact
+    end
+
     def traces? = !otlp_endpoint.nil?
     def errors? = !dsn_host.nil?
 

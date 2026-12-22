@@ -2,6 +2,7 @@
 
 require_relative "anfs/rpc"
 require_relative "anfs/clock"
+require_relative "anfs/concurrent"
 require_relative "anfs/kinds"
 require_relative "anfs/reserved_names"
 require_relative "anfs/organizations"

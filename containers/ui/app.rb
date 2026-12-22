@@ -369,7 +369,8 @@ class App < Roda
   # Home; dismissed: the banner ids this browser dismissed (Views::Banner)
   def overview(dismissed)
     Views::Overview.new(store:, bus:, plugin_failures: plugins.failures, jobs: jobs.all, tailnet: tailnet.current,
-                        needs: plugins.flat_map(&:needs_you), banners: plugins.flat_map(&:banners), dismissed:)
+                        needs: Anfs::Concurrent.map(plugins, &:needs_you).flatten(1),
+                        banners: plugins.flat_map(&:banners), dismissed:)
   end
 
   def watch_system
@@ -423,7 +424,7 @@ class App < Roda
     layout(name, "skills", content)
   end
 
-  def psm_show(address) = rpc.read { it.psm.show(skill: address) }
+  def psm_show(address) = rpc.cached { it.psm.show(skill: address) }
 
   # Spaces' list: the kind's rows (with their coordinator); its actions when this viewer may act
   def spaces_page
@@ -434,7 +435,7 @@ class App < Roda
   # One space: wsm show (through the toolkit API), its row's coordinator and action, the way back
   # to the list it was opened from. Nil, and so a 404, for one wsm does not define.
   def space_page(id)
-    result = rpc.read { it.wsm.show(space: id) }
+    result = rpc.cached { it.wsm.show(space: id) }
     return if missing?(result)
 
     layout(id, "space", space_content(id, result, list_back(Views::Spaces::PATH)))
@@ -453,8 +454,11 @@ class App < Roda
                          back: (back unless back == page.fetch(:list, Views::Spaces::PATH)))
   end
 
-  # What the plugins add to a space's page, then extra (none for a space that could not be read)
-  def space_sections(space, extra) = space ? plugins.flat_map { it.space_sections(space) } + extra : []
+  # What the plugins add to a space's page, then extra (none for a space that could not be read):
+  # each plugin's read at once (Anfs::Concurrent)
+  def space_sections(space, extra)
+    space ? Anfs::Concurrent.map(plugins) { it.space_sections(space) }.flatten(1) + extra : []
+  end
 
   # The Repositories kind's rows by id and their latest jobs (nil for a viewer who may not act): a
   # space's repositories with the Repositories page's status and action
@@ -465,7 +469,7 @@ class App < Roda
   # A skill a space declares: wsm skill show, on the skill's page (Spaces › space › skill). Nil, and
   # so a 404, for one the space does not declare.
   def space_skill_page(space, name)
-    result = rpc.read { it.wsm.skill.show(skill: "#{space}/#{name}") }
+    result = rpc.cached { it.wsm.skill.show(skill: "#{space}/#{name}") }
     return if missing?(result)
 
     # in its organisation: the space's crumbs (its path), then the skill

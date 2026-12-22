@@ -49,6 +49,37 @@ module Views
         end
       end
 
+      # Grafana and GlitchTip, each a tile opening it in a new tab: none when neither URL is set
+      def observe
+        return if @observe.empty?
+
+        section(aria_label: "Observe", class: "org-observe") do
+          h2(class: H2) { "Observe" }
+          div(class: "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3") do
+            @observe.each do |label, note, href|
+              a(href:, target: "_blank", rel: "noopener noreferrer", class: TILE) do
+                span(class: "flex items-center gap-2") do
+                  span(class: "font-medium") { label }
+                  external
+                  span(class: "sr-only") { "(opens in a new tab)" }
+                end
+                span(class: "truncate text-xs #{MUTED}") { note }
+              end
+            end
+          end
+        end
+      end
+
+      # Lucide's external-link
+      def external
+        svg(class: "size-3.5 #{MUTED}", viewbox: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2",
+            stroke_linecap: "round", stroke_linejoin: "round", aria_hidden: "true") do |s|
+          s.path(d: "M15 3h6v6")
+          s.path(d: "M10 14 21 3")
+          s.path(d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6")
+        end
+      end
+
       def row_link(href, text, note: nil, muted: false)
         a(href:, class: "flex min-h-11 items-center gap-3 px-4 py-2 text-sm hover:bg-accent hover:no-underline " \
                         "#{MUTED if muted}") do
@@ -73,8 +104,11 @@ module Views
       # needs: the plugins' attention for it ([[Anfs::Plugin::Attention, [Line]]]); containers,
       # spaces: its rows (Anfs::CatalogFilters::Row; Spaces' rows); counts: {key => n} of its
       # catalog; events: its log's entries, newest first
-      def initialize(org:, needs: [], containers: [], spaces: [], counts: {}, events: [], now: Time.now, root: nil) # rubocop:disable Metrics/ParameterLists
+      # observe: the telemetry stack's tiles ([[label, note, url]]: Anfs::TelemetryStatus#tiles), none unset
+      def initialize(org:, needs: [], containers: [], spaces: [], counts: {}, events: [], now: Time.now, root: nil, # rubocop:disable Metrics/ParameterLists
+                     observe: [])
         @org = org
+        @observe = observe
         @root = root
         @needs = needs.reject { |_, lines| lines.empty? }
         @containers = containers
@@ -93,6 +127,7 @@ module Views
           div(class: "max-w-4xl space-y-6") do
             waiting
             containers
+            observe
           end
           render @root if @root
           div(class: "max-w-4xl space-y-6") do

@@ -189,10 +189,13 @@ Anfs::Plugin.define("items", label: "Items") do
       # Admin's: its store's space's page, else its store's (DsmUi.admin_store)
       project = DsmUi.admin_store(self, projects, id) if admin
       r.get do
-        item = project && plugin.read { it.dsm.show(ref: id, repo: project.repo) }
-        questions = project && plugin.read { it.dsm.question(id:, repo: project.repo) }
-        # its dependency graph both ways (anfs-rbv2c; dsm graph)
-        graph = project && plugin.read { it.dsm.graph(id_arg: id, repo: project.repo) }
+        # the item, its questions and its dependency graph both ways (anfs-rbv2c; dsm graph), at once
+        repo = project&.repo
+        item, questions, graph = if project
+                                   DsmUi.read_all(plugin, ->(anfs) { anfs.dsm.show(ref: id, repo:) },
+                                                  ->(anfs) { anfs.dsm.question(id:, repo:) },
+                                                  ->(anfs) { anfs.dsm.graph(id_arg: id, repo:) })
+                                 end
         page.call(id, Views::Items::Item.new(result: item, id:, back: DsmUi.back(r.params["back"], items_path),
                                              questions:, may_act:, graph:))
       end
@@ -215,14 +218,16 @@ Anfs::Plugin.define("items", label: "Items") do
       next plugin_page(unit, Views::Items::Page.new(project:, projects:, failed:, view: nil)) unless project
 
       repo = project.repo
-      list = plugin.read { it.dsm.list(repo:) }
+      # its five reads at once
+      list, record, features, detail, graph = DsmUi.read_all(
+        plugin, ->(anfs) { anfs.dsm.list(repo:) }, ->(anfs) { anfs.dsm.show(ref: unit, repo:) },
+        ->(anfs) { anfs.dsm.feature(unit_arg: unit, repo:) }, ->(anfs) { anfs.dsm.store.show(repo:) },
+        ->(anfs) { anfs.dsm.graph(unit:, repo:) }
+      )
       rows = list.ok? ? Array(list.rows).select { it.unit == unit }.map { DsmUi.with_repo(it) } : []
       filters = DsmUi::Filters.parse(r.query_string, rows)
-      record = plugin.read { it.dsm.show(ref: unit, repo:) }
-      features = plugin.read { it.dsm.feature(unit_arg: unit, repo:) }
-      plugin_page(unit, Views::Units::Show.new(unit:, record:, list:, filters:, features:,
-                                               detail: plugin.read { it.dsm.store.show(repo:) }, params: r.GET,
-                                               graph: plugin.read { it.dsm.graph(unit:, repo:) }))
+      plugin_page(unit, Views::Units::Show.new(unit:, record:, list:, filters:, features:, detail:, params: r.GET,
+                                               graph:))
     end
   end
 

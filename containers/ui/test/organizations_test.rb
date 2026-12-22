@@ -165,6 +165,8 @@ class CatalogTest < UiTest
 
     assert_equal 3, found.list("blueprints", "anfs").size
     clock.advance(Anfs::Catalog::TTL)
+    assert_equal 3, found.list("blueprints", "anfs").size # served while it is read again
+    clock.settle
     assert_equal 3, found.list("blueprints", "anfs").size
     assert_has found.error("blueprints"), "no catalog here"
   end
@@ -179,8 +181,9 @@ module OrgPages
   def app
     @app ||= begin
       store = store_with(ROWS.merge("spaces" => spaces))
-      tools = page_tools
+      tools = (@tools = page_tools)
       jobs = org_jobs
+      env = org_env
       Class.new(App) do
         opts[:rpc] = tools
         opts[:store] = store
@@ -188,11 +191,15 @@ module OrgPages
         opts[:local_only] = false
         opts[:organizations] = Anfs::Organizations.new(rpc: tools)
         opts[:catalog] = Anfs::Catalog.new(rpc: tools)
+        opts[:env] = env
       end.app
     end
   end
 
   def org_jobs = (@org_jobs ||= FakeJobs.new)
+
+  # The environment its pages read (Home's tiles: ANFS_UI_GRAFANA_URL), a test's to fill
+  def org_env = (@org_env ||= {})
 
   def shown(space, **extra)
     { "space" => space, "status" => "ok", "dir" => "/s/#{space}", "note" => nil, "id" => "bbbbbbbbbb",
@@ -201,19 +208,23 @@ module OrgPages
   end
 
   # Its organisations, the catalog, `wsm show` of anfs's root space and lgat/next; anything else fails
-  def page_tools
-    root = shown("anfs", "repos" => [{ "repository" => "anfs/kernel", "status" => "clean", "url" => "git@x:k",
-                                       "path" => "kernel", "role" => nil, "dir" => "/s/anfs/kernel" }])
-    FakeTools.new do |method, params|
-      next ORGS if method == "anfs.organization.list"
-      next catalog_answer(params) if method == "anfs.catalog.list"
-      next root if [method, params] == ["wsm.show", { "space" => "anfs" }]
-      next shown("lgat/next") if [method, params] == ["wsm.show", { "space" => "lgat/next" }]
-      next shown("anfs/technical", "containers" => ["postgres"]) if params == { "space" => "anfs/technical" }
-      next shown("anfs/technical/web", "id" => "cccccccccc") if params == { "space" => "anfs/technical/web" }
+  # @answer: a test's own (method, params) answer in place of page_answer
+  def page_tools = FakeTools.new { |method, params| (@answer || method(:page_answer)).call(method, params) }
 
-      FakeTools.failure("wsm: nothing defined under #{params.values.last}")
-    end
+  def page_answer(method, params)
+    return ORGS if method == "anfs.organization.list"
+    return catalog_answer(params) if method == "anfs.catalog.list"
+    return root_shown if [method, params] == ["wsm.show", { "space" => "anfs" }]
+    return shown("lgat/next") if [method, params] == ["wsm.show", { "space" => "lgat/next" }]
+    return shown("anfs/technical", "containers" => ["postgres"]) if params == { "space" => "anfs/technical" }
+    return shown("anfs/technical/web", "id" => "cccccccccc") if params == { "space" => "anfs/technical/web" }
+
+    FakeTools.failure("wsm: nothing defined under #{params.values.last}")
+  end
+
+  def root_shown
+    shown("anfs", "repos" => [{ "repository" => "anfs/kernel", "status" => "clean", "url" => "git@x:k",
+                                "path" => "kernel", "role" => nil, "dir" => "/s/anfs/kernel" }])
   end
 
   def spaces
@@ -416,5 +427,71 @@ class OrganizationSubSpaceTest < AppTest
                  org_jobs.started.map { |kind, verb, subject| [kind.key, verb, subject] })
     post "/anfs/technical/web/remove", {}, env # Remove is a DELETE: no POST of it
     assert_equal 404, last_response.status
+  end
+end
+
+# Home's reads (anfs-z1jkv): at once, kept as a plugin's are, a failing one only its part
+class OrganizationHomeReadsTest < AppTest
+  include OrgPages
+
+  test "reads the root space and the catalog at the same time" do
+    latch = Latch.new(2)
+    met = Queue.new
+    @answer = lambda do |method, params|
+      met << [method, latch.meet] if method == "wsm.show" || params == { "kind" => "blueprints" }
+      page_answer(method, params)
+    end
+    get "/anfs"
+
+    assert last_response.ok?
+    assert_equal [["anfs.catalog.list", true], ["wsm.show", true]], [met.pop(timeout: 5), met.pop(timeout: 5)].sort
+  end
+
+  test "keeps wsm show of the root space, until a command run from the ui has ended" do
+    get "/anfs"
+    get "/anfs"
+    tools = @tools
+    shows = -> { tools.calls.count { it == ["wsm.show", { "space" => "anfs" }] } }
+    assert_equal 1, shows.call
+
+    tools.changed!
+    get "/anfs"
+    assert_equal 2, shows.call
+  end
+
+  test "a root space that cannot be read is its part only: the rest of Home is shown" do
+    @answer = lambda do |method, params|
+      method == "wsm.show" ? FakeTools.failure("wsm: busy", exit: 3) : page_answer(method, params)
+    end
+    get "/anfs"
+
+    assert last_response.ok?
+    assert_has last_response.body, 'href="/anfs/orig"', 'href="/anfs/packages"'
+    refute_has last_response.body, "kernel"
+  end
+end
+
+# Home's tiles to the telemetry stack (Grafana, GlitchTip): each opens in a new tab, only when its URL is set
+class OrganizationHomeObserveTest < AppTest
+  include OrgPages
+
+  test "a tile for Grafana and one for GlitchTip, each opening in a new tab" do
+    org_env.merge!("ANFS_UI_GRAFANA_URL" => "http://localhost:8080", "ANFS_UI_GLITCHTIP_URL" => "http://localhost:8000/")
+    get "/anfs"
+
+    tiles = last_response.body[%r{<section aria-label="Observe".*?</section>}m]
+    assert_has tiles, 'href="http://localhost:8080"', 'href="http://localhost:8000/"', "Grafana", "GlitchTip",
+               'target="_blank"', 'rel="noopener noreferrer"', "(opens in a new tab)"
+  end
+
+  test "only the tiles whose URL is set; none, no section" do
+    org_env["ANFS_UI_GLITCHTIP_URL"] = "http://localhost:8000"
+    get "/anfs"
+    assert_has last_response.body, 'aria-label="Observe"', "GlitchTip"
+    refute_has last_response.body, "Grafana"
+
+    org_env.replace("ANFS_UI_GRAFANA_URL" => "javascript:alert(1)")
+    get "/anfs"
+    refute_has last_response.body, 'aria-label="Observe"'
   end
 end

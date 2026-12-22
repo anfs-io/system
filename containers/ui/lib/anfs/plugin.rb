@@ -8,6 +8,8 @@ require_relative "plugin_navs"
 require_relative "plugin_sections"
 require_relative "plugin_organizations"
 require_relative "plugin_attentions"
+require_relative "read_cache"
+require_relative "concurrent"
 
 module Anfs
   # A ui plugin: pages another package adds to the ui (core AGENTS.md "pcm: containers",
@@ -78,11 +80,10 @@ module Anfs
     NAME = /\A[a-z][a-z0-9-]*\z/
     # How long a read's result is kept: a page's reads are not repeated per keystroke. A job's end
     # clears them. Past its time and within STALE_TTL, the result kept is still served and a new one
-    # read in the background (stale while revalidate), so a page waits for a tool (dsm list:
-    # seconds) only on its first read, never on the ones after it.
-    READ_TTL = 15
+    # read in the background (stale while revalidate: Anfs::ReadCache, the ui's own reads' too).
+    READ_TTL = ReadCache::READ_TTL
     COUNT_TTL = 30
-    STALE_TTL = 600
+    STALE_TTL = ReadCache::STALE_TTL
 
     Nav = PluginNavs::Nav
     # What a plugin puts on Home's "needs you": a heading, its page, and the lines (each
@@ -112,9 +113,7 @@ module Anfs
       @label = label
       @dir = dir
       @rpc = rpc
-      @clock = clock
-      @mutex = Mutex.new
-      @cache = {} # key => [when, value]
+      @cache = ReadCache.new(clock:)
       @entries = []
       @actions = {}
     end
@@ -143,11 +142,16 @@ module Anfs
     # any by name (read("tool.group.verb", key: value): a stack tool's)
     def read(method = nil, params = {}, &)
       request = @rpc.request(method, params, &) or raise Error, "#{name}: a read that makes no request"
-      cached([:read, request], READ_TTL, keep: :ok?.to_proc) { @rpc.read(request.method, request.params) }
+      @cache.read(@rpc, request)
     end
 
+    # Reads at once, each block a typed call as read's: their results in order (Anfs::Concurrent),
+    # the page waiting for the slowest, not their sum
+    #   show, graph = plugin.read_all(->(anfs) { anfs.dsm.show(ref: id) }, ->(anfs) { anfs.dsm.graph(id_arg: id) })
+    def read_all(*calls) = Concurrent.map(calls) { |call| read(&call) }
+
     # Forget what was read: a command run from here has changed something
-    def changed! = @mutex.synchronize { @cache.clear }
+    def changed! = @cache.clear
 
     # The hub key its pages follow, and where a job's page links back to
     def key = "plugin:#{name}"
@@ -181,37 +185,8 @@ module Anfs
 
     private
 
-    # The block's value, kept ttl seconds under key (when keep says so of it); older, up to
-    # STALE_TTL, it is served while the block runs again in the background (once at a time)
-    def cached(key, ttl, keep: ->(_) { true }, &block)
-      hit = @mutex.synchronize { @cache[key] }
-      if hit
-        age = @clock.now - hit.first
-        return hit.last if age < ttl
-        return revalidate(key, keep, block) || hit.last if age < STALE_TTL
-      end
-      store(key, keep, block.call)
-    end
-
-    def store(key, keep, value)
-      @mutex.synchronize { @cache[key] = [@clock.now, value] } if keep.call(value)
-      value
-    end
-
-    # A new value for key, read by a thread; nil (the caller serves the old one)
-    def revalidate(key, keep, block)
-      # key => true while a thread reads it again
-      return if @mutex.synchronize { (@refreshing ||= {})[key].tap { @refreshing[key] = true } }
-
-      @clock.thread do
-        store(key, keep, block.call)
-      rescue StandardError
-        nil
-      ensure
-        @mutex.synchronize { @refreshing.delete(key) }
-      end
-      nil
-    end
+    # The block's value, kept ttl seconds under key (Anfs::ReadCache#cached)
+    def cached(key, ttl, keep: ReadCache::ALWAYS, &) = @cache.cached(key, ttl, keep:, &)
   end
 
   # The plugins ANFS_UI_PLUGINS lists (colon-separated directories), loaded once at start. One that

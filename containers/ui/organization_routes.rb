@@ -126,7 +126,7 @@ module OrganizationRoutes
   def space?(id)
     return true if store.rows("spaces").any? { it.space == id }
 
-    result = rpc.read { it.wsm.show(space: id) }
+    result = rpc.cached { it.wsm.show(space: id) }
     result.ok? && result.rows.respond_to?(:space)
   end
 
@@ -182,18 +182,31 @@ module OrganizationRoutes
   # and its running containers, then the root space's page (its repositories, the plugins' sections:
   # its items; its events, its resources), its other spaces and its catalog. An organisation with
   # no root space has its recent events in its place.
+  # Its reads at once (Anfs::Concurrent, anfs-z1jkv): what each plugin says waits, the root space
+  # (wsm show, then the plugins' sections of it) and the catalog's counts; the page waits for the
+  # slowest of them
   def org_home(org)
-    spaces = org_rows("spaces", org).map { [it, space_href(it.space)] }
-    Views::Org::Home.new(org:, needs: plugins.flat_map { it.needs_you(org.name) }, spaces:, counts: catalog_counts(org),
-                         containers: catalog_rows("containers", org), events: org_log(org).all, now:,
-                         root: root_space(org))
+    events = org_log(org).all
+    needs, root, counts = Anfs::Concurrent.all(-> { org_needs(org) }, -> { root_space(org) },
+                                               -> { catalog_counts(org) })
+    Views::Org::Home.new(org:, needs:, spaces: org_space_links(org), counts:, events:, now:, root:,
+                         containers: catalog_rows("containers", org), observe: observe_tiles)
   end
+
+  # Its other spaces, each with its page
+  def org_space_links(org) = org_rows("spaces", org).map { [it, space_href(it.space)] }
+
+  # What each plugin says waits on the person in the organisation, the plugins at once
+  def org_needs(org) = Anfs::Concurrent.map(plugins) { it.needs_you(org.name) }.flatten(1)
+
+  # Home's tiles to Grafana and GlitchTip (ANFS_UI_GRAFANA_URL, ANFS_UI_GLITCHTIP_URL; opts[:env], a test's)
+  def observe_tiles = Anfs::TelemetryStatus.from_env(opts.fetch(:env, ENV)).tiles
 
   def catalog_counts(org) = Anfs::CatalogFilters::KINDS.to_h { [it, catalog_rows(it, org).size] }
 
   # The root space's page (wsm show <org>), without its own crumbs; nil when it has none
   def root_space(org)
-    result = rpc.read { it.wsm.show(space: org.name) }
+    result = rpc.cached { it.wsm.show(space: org.name) }
     return unless result.ok? && result.rows.respond_to?(:space)
 
     space_content(org.name, result, org.path, trail: [], list: org.path, extra: [space_events(org, org.name)])
@@ -241,7 +254,7 @@ module OrganizationRoutes
   # crumbs are its path: the organisation, each space above it, then it (the list it was opened
   # from after the organisation, when it was)
   def org_space_page(org, id)
-    result = rpc.read { it.wsm.show(space: id) }
+    result = rpc.cached { it.wsm.show(space: id) }
     return if missing?(result)
 
     parent = id.rpartition("/").first
@@ -342,7 +355,7 @@ module OrganizationRoutes
 
   # What space id's space.yml names of a kind (containers:), from wsm show
   def space_declared(id, key)
-    result = rpc.read { it.wsm.show(space: id) }
+    result = rpc.cached { it.wsm.show(space: id) }
     return [] unless result.ok? && result.rows.respond_to?(key)
 
     Array(result.rows.public_send(key)).map(&:to_s)

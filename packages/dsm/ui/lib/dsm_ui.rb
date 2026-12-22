@@ -51,15 +51,17 @@ module DsmUi
   # org: an organisation's name, for its own stores only (its pages: /<org>/items; a store's
   # repository is one of its spaces', <space>/<path>, the space's id a path under it)
   def projects(plugin, org = nil)
-    projects = plugin.read { it.dsm.store.list }
-    repos = plugin.read { it.wsm.repo.list }
-    failed = [projects, repos].find { !it.ok? }
+    results = stores_read(plugin)
+    failed = results.find { !it.ok? }
     return [[], failed] if failed
 
-    all = addressable(projects.rows, repos.rows)
+    all = addressable(*results.map(&:rows))
     self.store_spaces = all
     [of_org(all, org), nil]
   end
+
+  # dsm's stores and wsm's repositories, at once
+  def stores_read(plugin) = read_all(plugin, ->(anfs) { anfs.dsm.store.list }, ->(anfs) { anfs.wsm.repo.list })
 
   def addressable(projects, repos)
     projects = Array(projects)
@@ -82,8 +84,10 @@ module DsmUi
   # A store's space (dsm store list's space; - or none: a store no space names)
   def space_of(row) = [nil, "", "-"].include?(row.space) ? nil : row.space
 
-  # Every project's list read: [[project, result]]
-  def lists(plugin, projects) = projects.map { |proj| [proj, plugin.read { it.dsm.list(repo: proj.repo) }] }
+  # Every project's list read, at once: [[project, result]]
+  def lists(plugin, projects) = projects.zip(read_all(plugin, *projects.map { |proj| list_call(proj.repo) }))
+
+  def list_call(repo) = ->(anfs) { anfs.dsm.list(repo:) }
 
   # Where a page is: Admin's (/admin), an organisation's or one of its spaces' (/<org>,
   # /<org>/<space path>): what the ways back (DsmUi.back) take before a page's own path
@@ -174,6 +178,7 @@ module DsmUi
   def agent(item) = item.fields&.dig("generated").to_s[/by:\s*([\w.-]+)/, 1]
 end
 
+require_relative "reads"
 require_relative "sorting"
 require_relative "filters"
 require_relative "texts"
