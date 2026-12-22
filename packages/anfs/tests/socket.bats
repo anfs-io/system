@@ -173,3 +173,54 @@ systemctl --user daemon-reload" ]
   grep -q 'disable --now anfs-rpc.socket anfs-rpc-write.socket' "$CALLS"
   [ ! -e "$UNITS" ] && [ ! -e "$RPC" ]
 }
+
+# Resident (anfs-rgori): anfs/anfsd's marker, $ANFS_STATE_HOME/rpc/resident, says anfsd serves the API
+resident() { mkdir -p "$RPC"; : > "$RPC/resident"; }
+
+@test "resident, macOS: no agent of anfs's own (the one there unloaded and deleted); the tokens and the port kept for anfsd" {
+  ANFS_RPC_OS=macos hook post_install
+  [ -f "$PLIST" ]
+  resident
+  : > "$CALLS"
+  ANFS_RPC_OS=macos run hook post_install
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"127.0.0.1:47100 (anfsd's: anfs/anfsd serves it)"* ]] || { echo "$output"; return 1; }
+  [ "$(cat "$CALLS")" = "launchctl bootout gui/$(id -u)/io.anfs.rpc" ]
+  [ ! -e "$PLIST" ]
+  [ -s "$RPC/token.read" ] && [ -s "$RPC/token.write" ] && [ "$(cat "$RPC/port")" = 47100 ]
+  # again: nothing loaded, nothing to unload
+  : > "$CALLS"
+  ANFS_RPC_OS=macos hook post_install
+  [ ! -s "$CALLS" ]
+}
+
+@test "resident, Linux: the two sockets anfsd's (Accept=no, Service=anfsd.service, a name per grant), no per-connection service" {
+  ANFS_RPC_OS=linux hook post_install
+  resident
+  : > "$CALLS"
+  ANFS_RPC_OS=linux run hook post_install
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"rpc-write.sock (write) (anfsd's: anfs/anfsd serves it)"* ]] || { echo "$output"; return 1; }
+  [ "$(ls "$UNITS" | sort | tr '\n' ' ')" = "anfs-rpc-write.socket anfs-rpc.socket " ]
+  grep -qx 'ListenStream=%t/anfs/rpc.sock' "$UNITS/anfs-rpc.socket"
+  for u in anfs-rpc anfs-rpc-write; do
+    grep -qx 'Accept=no' "$UNITS/$u.socket"
+    grep -qx 'Service=anfsd.service' "$UNITS/$u.socket"
+    grep -qx 'SocketMode=0600' "$UNITS/$u.socket"
+    ! grep -q 'Accept=yes' "$UNITS/$u.socket"
+  done
+  grep -qx 'FileDescriptorName=rpc-read' "$UNITS/anfs-rpc.socket"
+  grep -qx 'FileDescriptorName=rpc-write' "$UNITS/anfs-rpc-write.socket"
+  [ "$(cat "$CALLS")" = "systemctl --user disable --now anfs-rpc.socket anfs-rpc-write.socket
+systemctl --user daemon-reload
+systemctl --user enable --now anfs-rpc.socket anfs-rpc-write.socket" ]
+}
+
+@test "resident: post_remove of anfs/anfs still unloads and deletes everything" {
+  resident
+  ANFS_RPC_OS=linux hook post_install
+  : > "$CALLS"
+  ANFS_RPC_OS=linux run hook post_remove
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.config/systemd" ]
+}

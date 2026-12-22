@@ -13,6 +13,8 @@
 #   [log]       macOS: the file stdout and stderr go to (Linux: the journal)
 #   [after]     Linux: a unit it needs, Requires= and After= (anfsd: anfs-nats.service)
 #   [killmode]  Linux: KillMode= (anfsd: process, so a stop leaves its runs alone)
+#   [sockets]   Linux: socket units whose listening sockets it is given, Sockets= (anfsd's resident
+#               toolkit API: anfs-rpc.socket anfs-rpc-write.socket, lib/anfs/rpc.sh)
 # and the program's argv after it. Restart: launchd KeepAlive and ThrottleInterval 10; systemd
 # Restart=on-failure, RestartSec=5. Normal priority on both: no ProcessType, Nice= or IO class,
 # since anfsd's runs (an agent, its verify: and tests) inherit what the service gets.
@@ -114,6 +116,7 @@ _anfs_svc_unit() {
   while IFS=$'\t' read -r k v; do printf 'Environment="%s=%s"\n' "$k" "$v"; done < <(_anfs_svc_env)
   printf 'Restart=on-failure\nRestartSec=5\n'
   [[ -z "${_su[killmode]:-}" ]] || printf 'KillMode=%s\n' "${_su[killmode]}"
+  [[ -z "${_su[sockets]:-}" ]] || printf 'Sockets=%s\n' "${_su[sockets]}"
   printf '\n[Install]\nWantedBy=default.target\n'
 }
 

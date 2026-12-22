@@ -6,12 +6,17 @@
 # is enough while no release is pinned. Then the service is written and loaded (io.anfs.anfsd,
 # anfsd.service: after NATS, KillMode=process). post_remove unloads and deletes it and the link;
 # ~/.local/state/anfsd (the cursors) stays.
+#
+# anfsd serves the toolkit API (anfs-rgori): post_install writes $ANFS_STATE_HOME/rpc/resident and
+# has anfs/anfs's lib/anfs/rpc.sh install the socket for it (macOS: its own agent out, anfsd takes
+# the port; Linux: the sockets given to anfsd.service) before the service is loaded; post_remove
+# deletes the marker and puts anfs rpc's per-connection socket back.
 
 _anfsd_pkg() {
   local here lib f
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   lib="$ANFS_LIB_DIR"
-  for f in paths service pins; do
+  for f in paths service pins rpc; do
     # shellcheck source=/dev/null
     source "$lib/$f.sh"
   done
@@ -19,6 +24,22 @@ _anfsd_pkg() {
   source "$here/../nats/home/.local/lib/anfs.d/nats/bus.sh"
   ANFSD_PKG_DIR="$here"
   anfs_bus_paths
+}
+
+# Resident when this anfsd serves the API (`anfsd rpc check`: "anfsd rpc: on"; an older one, or
+# ANFSD_RPC=off, says otherwise): the marker, then anfs/anfs's socket for it; else the marker goes
+# and anfs rpc's own socket is put back (when it was resident)
+_anfsd_rpc_resident() {
+  local was=false
+  anfs_rpc_resident && was=true
+  if anfs_bus_anfsd_bin && [[ "$("$REPLY" rpc check 2>/dev/null </dev/null)" == "anfsd rpc: on" ]]; then
+    mkdir -p "$ANFS_RPC_HOME"
+    : > "$ANFS_RPC_HOME/resident"
+    anfs_rpc_socket_install
+  elif $was; then
+    rm -f "$ANFS_RPC_HOME/resident"
+    anfs_rpc_socket_install
+  fi
 }
 
 post_install() {
@@ -31,6 +52,7 @@ post_install() {
     ppm_fail "$PIN_ERR; or build anfsd from source and set ANFSD_BIN in ~/.config/anfsd/anfsd.local.env (anfs/anfsd's README)"
     return
   fi
+  _anfsd_rpc_resident
   if ! anfs_bus_anfsd_unit; then
     ppm_fail "ANFSD_BIN=$ANFSD_BIN is not an executable file"
     return
@@ -43,4 +65,8 @@ post_remove() {
   _anfsd_pkg
   anfs_service_remove ANFS_BUS_SVC_ANFSD
   anfs_pin_unlink anfsd
+  if anfs_rpc_resident; then
+    rm -f "$ANFS_RPC_HOME/resident"
+    anfs_rpc_socket_install
+  fi
 }

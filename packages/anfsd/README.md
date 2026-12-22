@@ -76,7 +76,8 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   `ANFSD_PODMAN` (on; `off` never runs podman), `ANFSD_HOOKS_PORT` (empty: off; a port: the
   webhook receiver, below), `ANFSD_RUN_EVENTS_MAX` (1000: lines a run's spool
   may put in the log), `ANFSD_CLAUDE_BARE` (off; `on` runs claude with `--bare`, for an API-key
-  host only). Notifications have no setting here: they are `anfs notify`'s (`ANFS_NOTIFY`,
+  host only), `ANFSD_RPC` (on: anfsd serves the toolkit API, below), `ANFSD_RPC_MAX` (16 runs at
+  once), `ANFSD_RPC_PORT` (macOS; empty: anfs/anfs's `rpc/port`, 47100). Notifications have no setting here: they are `anfs notify`'s (`ANFS_NOTIFY`,
   `ANFS_NOTIFY_CMD` in `anfs.env`); `ANFSD_NOTIFY=off` is still read by anfsd v0.50.0, with a
   warning.
 
@@ -89,6 +90,16 @@ container reaches it at `host.containers.internal`. Every address carries this m
 `anfsd hooks url glitchtip|grafana` prints one, for the service's own settings (glitchtip's bind
 `webhook=anfsd`, telemetry's alert webhook pick it up by themselves). The runtime's README has the
 detail.
+
+## The toolkit API
+
+anfsd serves `anfs rpc`'s API itself, one process for every connection, a read one tool process
+(~450 ms less than `anfs rpc` per connection): the install asks `anfsd rpc check`, and when it says
+on writes `~/.local/state/anfs/rpc/resident` and hands the socket over (macOS: io.anfs.rpc
+unloaded and deleted, anfsd binds 127.0.0.1:47100; Linux: the sockets `Accept=no`, given to
+anfsd.service with `Sockets=`). `post_remove`, or `ANFSD_RPC=off` and an install, puts `anfs rpc`'s
+own socket back. The kernel's AGENTS.md (Resident) has the detail; `anfsd rpc serve --stdio` is the
+server on a pipe, for a test.
 
 ## Podman
 

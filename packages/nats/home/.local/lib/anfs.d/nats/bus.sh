@@ -555,5 +555,12 @@ anfs_bus_anfsd_unit() {
   anfs_bus_anfsd_bin || return 1
   mkdir -p -- "$ANFSD_STATE_HOME"
   chmod 700 "$ANFSD_STATE_HOME"
+  # anfsd serves the toolkit API (anfs-rgori; lib/anfs/rpc.sh, resident): on Linux systemd's two
+  # sockets are given to it, so they outlive its restarts
+  if [[ -f "$ANFS_STATE_HOME/rpc/resident" ]]; then
+    ANFS_BUS_SVC_ANFSD[sockets]="anfs-rpc.socket anfs-rpc-write.socket"
+  else
+    unset 'ANFS_BUS_SVC_ANFSD[sockets]'
+  fi
   anfs_service_write ANFS_BUS_SVC_ANFSD "$REPLY" run
 }

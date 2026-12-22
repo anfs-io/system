@@ -49,8 +49,11 @@ Here is what happens when a program adds an organisation to this machine through
 API, as the dashboard or a script using the SDK would.
 
 1. **A method is called.** The client sends `anfs.organization.add` with its params (the
-   organisation's label and its GitHub origin) to `anfs rpc`. It is a write method, so the
-   client needs the write grant. Asked as a streaming call, each line the command prints comes back
+   organisation's label and its GitHub origin) to the toolkit API's socket, which anfsd serves
+   (`anfs rpc` on a pipe answers the same). It is a write method, so the client needs the write
+   grant. anfsd runs exactly one process for it, `anfs organization add` with the arguments the
+   params stand for; it keeps no logic of its own, and the client may keep its connection and
+   send other requests while this one runs. Asked as a streaming call, each line the command prints comes back
    as a JSON-RPC notification while it runs; the response at the end carries the result, or an error with
    the exit code. On the dashboard, a job follows the call and shows its output as it grows.
 2. **The tool does its work.** `anfs organization add` writes the organisation into

@@ -1847,6 +1847,36 @@ _rpc_discover() {
   _rpc_result "{\"openrpc\":\"1.3.2\",\"info\":{\"title\":\"anfs: the toolkit API\",\"version\":$version,\"description\":\"anfs rpc: JSON-RPC 2.0, a request per line (core AGENTS.md, The toolkit API). x-anfs-grant: the grant a method needs (terminal: never run through the API, error 77); x-anfs-stability: stable (before 1.0 it breaks only with a release note, then only in a major release) or experimental (it may change in any release); info.version: the API's, an SDK checks it; x-anfs-tool, x-anfs-package, x-anfs-source: what runs it; x-anfs-tools: each tool's summary.\"},\"methods\":[$methods],\"x-anfs-tools\":{$tools},\"components\":{\"schemas\":{\"Messages\":$AM_MESSAGES_SCHEMA,\"Message\":$AM_MESSAGE_SCHEMA},\"errors\":{\"Failed\":{\"code\":1,\"message\":\"a call whose tool exited N > 0: the code is N (1-255), data {exit, command}\"},\"UsedWrongly\":{\"code\":64,\"message\":\"used wrongly\"},\"Missing\":{\"code\":69,\"message\":\"something it needs is missing\"},\"NeedsTerminal\":{\"code\":77,\"message\":\"needs a person at a terminal (a confirm without yes, sudo, a method whose grant is terminal): data {exit, needs: terminal, command}\"},\"TimedOut\":{\"code\":124,\"message\":\"timed out (ANFS_RPC_TIMEOUT)\"},\"Unauthorized\":{\"code\":-32001,\"message\":\"unauthorized: the first line is {token}\"},\"Refused\":{\"code\":-32002,\"message\":\"refused: a write under the read grant, implode, anfs rpc, plumbing\"},\"Busy\":{\"code\":-32003,\"message\":\"a detached call of that name is running\"},\"NoDetachedCall\":{\"code\":-32004,\"message\":\"no detached call of that name\"}}}}"
 }
 
+# The method table of a resident server (plumbing, never through anfs rpc: anfsd's toolkit API,
+# anfs-rgori): one JSON object, {"discover": rpc.discover's document, "bins": {<executable>: its
+# path}, "watch": [paths]}. bins are what a method's x-anfs-tool's first word runs (anfs_tool_bin:
+# anfs's own from the distro, the rest from ANFS_BIN_DIR or the package root); watch the files
+# whose change makes the table stale (each executable, anfs's commands from packages, ppm's
+# tracker, the libraries that build __schema). The server runs only what anfs rpc would; anything
+# else it hands to anfs rpc.
+cmd___rpctable() {
+  local doc t bins="" watch="" f
+  local -a seen=()
+  RPC_ID=null
+  doc=$(_rpc_discover)
+  doc=${doc#'{"jsonrpc":"2.0","id":null,"result":'} doc=${doc%\}}
+  [[ "$doc" == '{'* ]] || { echo "anfs: rpc.discover gave no document" >&2; exit 1; }
+  _rpc_declared
+  for t in anfs $ANFS_TOOLS $(printf '%s\n' "${!RPC_DECL[@]}" | sort); do
+    anfs_tool_bin "$t"; f=$REPLY
+    [[ -x "$f" && ! -d "$f" ]] || continue
+    _rpc_str "$t"; bins+="${bins:+,}$REPLY:"
+    _rpc_str "$f"; bins+="$REPLY"
+    seen+=("$REPLY")
+  done
+  for f in "${ANFS_FROM_PACKAGE[@]}"; do _rpc_str "$f"; seen+=("$REPLY"); done
+  _rpc_str "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"; seen+=("$REPLY")
+  _rpc_str "$_CLI_LIB/cli.sh"; seen+=("$REPLY")
+  _rpc_str "$_CLI_LIB/methods.sh"; seen+=("$REPLY")
+  watch=$(IFS=,; printf '%s' "${seen[*]}")
+  printf '{"discover":%s,"bins":{%s},"watch":[%s]}\n' "$doc" "$bins" "$watch"
+}
+
 # The token of a {"token":"..."} line (a map whose only key is token, a string); fails otherwise
 _rpc_token() {
   local t

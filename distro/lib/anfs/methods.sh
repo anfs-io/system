@@ -44,6 +44,10 @@
 #                      as given
 # The command words come first, then the options, then the arguments. An unknown param, a value
 # of the wrong type or a missing argument is "invalid". completion and help are no methods.
+# __schema says the mapping on each param, so a server can map without asking (anfsd's resident
+# toolkit API, anfs-rgori): "x-anfs-param" its kind (flag, value, filter, list, arg, yes,
+# passthrough) and, for an option, "x-anfs-option" its word (--dry-run, -n; --<key> for a filter,
+# --sort and --columns). An argument's "x-anfs-arg" is its spec (... repeats, [..] optional).
 #
 # Every name (a param's, a method's words) is an identifier, a-z, 0-9 and _ (registry.bats holds
 # every tool to it): an --arg's word is the param's name, so `[spec-or-file...]`, never `[spec|file...]`.
@@ -239,7 +243,7 @@ _am_result_schema() {
 
 # One method object (OpenRPC), into REPLY
 _am_method() {
-  local name="$1" summary="$2" mname s desc="" p kind d1 d2 schema req params="" result aliases="" a
+  local name="$1" summary="$2" mname s desc="" p kind d1 d2 schema req params="" result aliases="" a how
   # a method's words are identifiers: a command's - is _ (bus test-notify: anfs.bus.test_notify)
   mname="${name//-/_}"
   mname="${CLI_TOOL// /.}.${mname// /.}"
@@ -274,8 +278,15 @@ _am_method() {
         [[ "$d2" != required ]] || req=true
         ;;
     esac
+    # how the param maps to the argv, for a server that maps it itself (anfsd's): its kind and an
+    # option's word (--dry-run, -n; a filter's or a list's --key; yes is -y)
+    how="\"x-anfs-param\":\"$kind\""
+    case "$kind" in
+      flag|value) how+=",\"x-anfs-option\":\"$d1\"" ;;
+      filter|list) how+=",\"x-anfs-option\":\"--$d1\"" ;;
+    esac
     _am_str "${_AM_PH[$p]:-}"
-    params+="${params:+,}{\"name\":\"$p\",\"description\":$REPLY,\"required\":$req,\"schema\":$schema}"
+    params+="${params:+,}{\"name\":\"$p\",\"description\":$REPLY,\"required\":$req,\"schema\":$schema,$how}"
   done
   _am_result_schema "$name"; result=$REPLY
   for a in ${CLI_ALIAS_LIST[$name]:-}; do _am_str "$a"; aliases+="${aliases:+,}$REPLY"; done

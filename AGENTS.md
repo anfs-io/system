@@ -1850,7 +1850,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
 ### The socket (lib/anfs/rpc.sh)
 
 Nothing runs between connections: each connection starts one `anfs rpc` with the connection as
-its stdin and stdout. anfs/anfs's `post_install` writes and loads it, `post_remove` unloads and
+its stdin and stdout (unless anfsd serves it: resident, below). anfs/anfs's `post_install` writes and loads it, `post_remove` unloads and
 deletes it, and `anfs implode` does that first, before anything else, and deletes the tokens.
 The unit files are written (absolute paths and the install's `PATH`, which launchd cannot
 expand), not stowed.
@@ -1878,6 +1878,32 @@ expand), not stowed.
 - Try it: `printf '{"token":"%s"}\n{"jsonrpc":"2.0","id":1,"method":"ppm.list"}\n' "$(cat ~/.local/state/anfs/rpc/token.read)" | nc 127.0.0.1 47100`
   (Linux: `... | nc -U $XDG_RUNTIME_DIR/anfs/rpc.sock`). Tests stub `launchctl` and `systemctl`
   (`ANFS_RPC_OS` picks the platform): never the real ones.
+
+### Resident: anfsd serves it (anfs-rgori)
+
+An anfsd that serves the API (`anfsd rpc check` says `anfsd rpc: on`; `ANFSD_RPC=off` says off)
+takes the socket over: anfs/anfsd's install writes the marker `$ANFS_STATE_HOME/rpc/resident`
+and installs the socket again (`anfs_rpc_socket_install`, which reads it); its `post_remove`, or
+an anfsd that says off, deletes the marker and puts anfs rpc's own back. The wire is the same
+(the token line, the grants, the errors, the results above): a client changes nothing, but may
+keep its connection and send several requests at once (the Ruby SDK's socket does).
+
+| | macOS | Linux |
+| --- | --- | --- |
+| anfs/anfs writes | no agent (the io.anfs.rpc one there is unloaded and deleted); the tokens and `rpc/port` still | `anfs-rpc{,-write}.socket` with `Accept=no`, `Service=anfsd.service`, `FileDescriptorName=rpc-read` / `rpc-write`; no `@.service` |
+| anfsd | binds `127.0.0.1:<rpc/port>` itself (again on the bus's backoff while it is in use) | `Sockets=` in anfsd.service (bus.sh's `anfs_bus_anfsd_unit`): the two sockets as `LISTEN_FDS` |
+
+- **No logic of its own**: anfsd's table is the CLI's, from `anfs __rpctable` (plumbing: refused
+  through rpc): `rpc.discover`'s document (with each param's `x-anfs-param` and an option's
+  `x-anfs-option`, methods.sh's mapping), each tool's executable, and the files whose change makes
+  it stale (the tools, `lib/anfs/cli.sh`, `methods.sh`, ppm's tracker). A tool's method whose
+  params map, under a grant that allows it, is one process: the tool with `--json`, the argv
+  `__argv` would make, the environment and timeout `anfs rpc` gives it, its JSON passed through.
+  Everything else (the built-ins, `anfs.detach`, a refusal, bad params, a value yq writes its own
+  way, a malformed line) is `anfs rpc --grant <the connection's>`'s, its lines relayed.
+- `anfsd rpc serve --stdio [--grant g]` is the same server on a pipe: `packages/anfsd/tests/rpcd.bats`
+  compares it with `anfs rpc` (`ANFSD_RPC_BIN=<an anfsd built from anfs-io/runtime>`; skipped
+  without one).
 
 ## Repository Layout
 

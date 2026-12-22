@@ -691,6 +691,35 @@ SH
   [ "$(q '[.methods[]["x-anfs-stability"]]')" = '["experimental","experimental","experimental","experimental","experimental","stable"]' ]
 }
 
+@test "__schema: each param says how it maps (x-anfs-param, an option's x-anfs-option), for a server that maps it itself" {
+  mapped_tool
+  json=$("$BIN/pcm" __schema)
+  q() { printf '%s' "$json" | yq -p json -o json -I0 "$1"; }
+  [ "$(q '[.methods[0].params[] | [.name, .["x-anfs-param"], .["x-anfs-option"]]]')" = '[["all","flag","--all"],["yes","yes",null],["service","filter","--service"],["ports","filter","--ports"],["up","filter","--up"],["count","filter","--count"],["sort","list","--sort"],["columns","list","--columns"],["pattern","arg",null]]' ]
+  [ "$(q '[.methods[2].params[] | [.name, .["x-anfs-param"], .["x-anfs-option"]]]')" = '[["force","flag","--force"],["to","value","--to"],["yes","yes",null],["service","arg",null],["extra","arg",null]]' ]
+  # a short option alone is its letter; passthrough its own kind
+  [ "$(q '[.methods[3].params[] | [.name, .["x-anfs-param"], .["x-anfs-option"]]]')" = '[["u","value","-u"],["yes","yes",null],["service","arg",null],["passthrough","passthrough",null]]' ]
+}
+
+@test "__rpctable: rpc.discover's document, each tool's executable, the files whose change makes it stale; plumbing, never a method" {
+  mapped_tool
+  run "$ANFS" __rpctable
+  [ "$status" -eq 0 ]
+  json=$output
+  q() { printf '%s' "$json" | yq -p json -o json -I0 "$1"; }
+  [ "$(q '.discover.openrpc')" = '"1.3.2"' ]
+  [ "$(q '[.discover.methods[] | select(.name == "pcm.up") | .params[] | select(.name == "to") | .["x-anfs-option"]]')" = '["--to"]' ]
+  [ "$(q '.bins.pcm')" = "\"$BIN/pcm\"" ]
+  # anfs's own commands from its distro (stub_distro's), the others from ANFS_BIN_DIR
+  [ "$(q '.bins.ppm')" = "\"$BATS_TEST_TMPDIR/distro/bin/ppm\"" ]
+  [ "$(q '.bins.anfs')" = "\"$BATS_TEST_TMPDIR/distro/bin/anfs\"" ]
+  [ "$(q '.bins | has("pmm")')" = false ]
+  [ "$(q '[.watch[] | select(. == "'"$BIN/pcm"'" or . == "'"$ANFS_LIB/methods.sh"'" or . == "'"$HOME/.local/state/ppm/installed"'")] | length')" = 3 ]
+  run rpc <<<"$(req anfs.__rpctable)"
+  [ "$output" = "$(fail -32601 '"no method anfs.__rpctable (rpc.discover lists them)"')" ]
+  [[ "$(q '[.discover.methods[].name] | join(" ")')" != *rpctable* ]]
+}
+
 @test "rpc.discover: each method's tool, package and source (ppm's tracker), each tool's summary, an action's Messages" {
   mapped_tool
   # the organisation anfs, its source anfs/kernel holding both packages

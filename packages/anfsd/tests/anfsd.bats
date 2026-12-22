@@ -145,5 +145,66 @@ hook() {
 @test "anfsd.env names the settings anfsd and anfs bus read" {
   local f="$REPO/packages/anfsd/home/.config/anfsd/anfsd.env"
   [ "$(sed -nE 's/^#?(ANFSD_[A-Z_]+)=.*/\1/p' "$f" | sort | tr '\n' ' ')" = \
-    "ANFSD_BIN ANFSD_BREAKER ANFSD_CLAUDE_BARE ANFSD_DAILY_USD ANFSD_DUP_WINDOW ANFSD_MAX_RUNS ANFSD_PODMAN ANFSD_RUN_EVENTS_MAX ANFSD_RUN_UNITS ANFSD_SHIP_BURST ANFSD_SHIP_RATE ANFSD_STREAM_MAX_AGE ANFSD_STREAM_MAX_BYTES " ]
+    "ANFSD_AGENTS ANFSD_AGENTS_TICK ANFSD_AGM ANFSD_BIN ANFSD_BREAKER ANFSD_CLAUDE_BARE ANFSD_DAILY_USD ANFSD_DUP_WINDOW ANFSD_HOOKS_PORT ANFSD_MAX_RUNS ANFSD_PODMAN ANFSD_RPC ANFSD_RPC_MAX ANFSD_RPC_PORT ANFSD_RUN_EVENTS_MAX ANFSD_RUN_UNITS ANFSD_SHIP_BURST ANFSD_SHIP_RATE ANFSD_STREAM_MAX_AGE ANFSD_STREAM_MAX_BYTES " ]
+}
+
+# An anfsd that serves the toolkit API (anfs-rgori): `anfsd rpc check` says "anfsd rpc: on"
+rpc_anfsd() {
+  mkdir -p "$HOME/.local/share/anfsd/dev"
+  printf '#!/bin/sh\n[ "$1 $2" = "rpc check" ] && { echo "anfsd rpc: ${RPC_SAYS:-on}"; exit 0; }\necho dev\n' > "$HOME/.local/share/anfsd/dev/anfsd"
+  chmod +x "$HOME/.local/share/anfsd/dev/anfsd"
+  printf 'ANFSD_BIN=~/.local/share/anfsd/dev/anfsd\n' > "$HOME/.config/anfsd/anfsd.local.env"
+}
+RPCD="$BATS_TEST_TMPDIR/home/.local/state/anfs/rpc"
+
+@test "resident (macOS): an anfsd that serves the API takes it over: the marker, anfs rpc's agent unloaded and gone" {
+  pinned
+  rpc_anfsd
+  mkdir -p "$HOME/Library/LaunchAgents" && : > "$HOME/Library/LaunchAgents/io.anfs.rpc.plist"
+  ANFS_SERVICE_OS=macos ANFS_RPC_OS=macos run hook post_install
+  [[ "$output" != *FAIL* ]] || { echo "$output"; false; }
+  [ -f "$RPCD/resident" ] && [ -s "$RPCD/token.read" ] && [ "$(cat "$RPCD/port")" = 47100 ]
+  [ ! -e "$HOME/Library/LaunchAgents/io.anfs.rpc.plist" ]
+  grep -qx "launchctl bootout gui/$(id -u)/io.anfs.rpc" "$STUB/svc.log"
+  not grep -q "bootstrap gui/$(id -u) $HOME/Library/LaunchAgents/io.anfs.rpc.plist" "$STUB/svc.log"
+  # post_remove: the marker gone, anfs rpc's agent back and loaded
+  : > "$STUB/svc.log"
+  ANFS_SERVICE_OS=macos ANFS_RPC_OS=macos run hook post_remove
+  [ ! -e "$RPCD/resident" ]
+  [ -f "$HOME/Library/LaunchAgents/io.anfs.rpc.plist" ]
+  grep -qx "launchctl bootstrap gui/$(id -u) $HOME/Library/LaunchAgents/io.anfs.rpc.plist" "$STUB/svc.log"
+}
+
+@test "resident (Linux): systemd's two sockets given to anfsd.service (Sockets=), Accept=no" {
+  pinned
+  rpc_anfsd
+  ANFS_SERVICE_OS=linux ANFS_RPC_OS=linux run hook post_install
+  [[ "$output" != *FAIL* ]] || { echo "$output"; false; }
+  grep -qx 'Sockets=anfs-rpc.socket anfs-rpc-write.socket' "$UNIT"
+  grep -qx 'Service=anfsd.service' "$HOME/.config/systemd/user/anfs-rpc.socket"
+  grep -qx 'Accept=no' "$HOME/.config/systemd/user/anfs-rpc-write.socket"
+  [ ! -e "$HOME/.config/systemd/user/anfs-rpc@.service" ]
+  # an anfs bus restart writes the unit again: still Sockets=
+  ANFS_SERVICE_OS=linux ANFS_LIB_DIR="$REPO/distro/lib/anfs" bash -c 'source "$1/install.sh"; _anfsd_pkg; anfs_bus_anfsd_unit' _ "$PKG"
+  grep -qx 'Sockets=anfs-rpc.socket anfs-rpc-write.socket' "$UNIT"
+  ANFS_SERVICE_OS=linux ANFS_RPC_OS=linux run hook post_remove
+  [ ! -e "$RPCD/resident" ]
+  grep -qx 'Accept=yes' "$HOME/.config/systemd/user/anfs-rpc.socket"
+  [ -f "$HOME/.config/systemd/user/anfs-rpc@.service" ]
+}
+
+@test "not resident: an anfsd without the API (an older release), or ANFSD_RPC=off, leaves anfs rpc's socket as it is" {
+  pinned
+  ANFS_SERVICE_OS=linux ANFS_RPC_OS=linux run hook post_install
+  [ ! -e "$RPCD/resident" ]
+  not grep -q '^Sockets=' "$UNIT"
+  [ ! -e "$HOME/.config/systemd/user/anfs-rpc.socket" ]
+  # resident once, then an anfsd that says off: back to anfs rpc's own
+  rpc_anfsd
+  ANFS_SERVICE_OS=linux ANFS_RPC_OS=linux hook post_install
+  [ -f "$RPCD/resident" ]
+  RPC_SAYS="off (ANFSD_RPC=off)" ANFS_SERVICE_OS=linux ANFS_RPC_OS=linux run hook post_install
+  [ ! -e "$RPCD/resident" ]
+  not grep -q '^Sockets=' "$UNIT"
+  grep -qx 'Accept=yes' "$HOME/.config/systemd/user/anfs-rpc.socket"
 }

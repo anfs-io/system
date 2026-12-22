@@ -13,6 +13,13 @@
 #          $XDG_RUNTIME_DIR/anfs/rpc.sock (read) and rpc-write.sock (write), mode 0600; the file
 #          permissions are the check.
 #
+# Resident (anfs-rgori): when anfs/anfsd is installed it writes $ANFS_STATE_HOME/rpc/resident, and
+# anfsd serves the API itself, one process for every connection (its internal/rpc): then on macOS
+# there is no agent here (io.anfs.rpc unloaded and deleted; the tokens and the port stay, anfsd
+# reads them), and on Linux the two sockets are anfsd's (Accept=no, Service=anfsd.service, each
+# FileDescriptorName= its grant, no @.service), so they outlive an anfsd restart and a container's
+# mount of rpc.sock stays good. anfs/anfsd's remove deletes the marker and installs this again.
+#
 # The unit files are written, not stowed: they hold absolute paths and the PATH the tools need,
 # which launchd cannot expand. $ANFS_STATE_HOME/rpc/port is the port they were written with (pcm
 # reads it). launchctl and systemctl are called through _anfs_rpc_launchctl/_systemctl so a test
@@ -24,6 +31,9 @@ ANFS_RPC_LABEL=io.anfs.rpc
 ANFS_RPC_PLIST="$HOME/Library/LaunchAgents/$ANFS_RPC_LABEL.plist"
 ANFS_RPC_UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 ANFS_RPC_UNITS="anfs-rpc.socket anfs-rpc@.service anfs-rpc-write.socket anfs-rpc-write@.service"
+
+# Whether anfsd serves the API (anfs/anfsd installed: its marker)
+anfs_rpc_resident() { [[ -f "$ANFS_RPC_HOME/resident" ]]; }
 
 # macos or linux; ANFS_RPC_OS overrides (tests)
 _anfs_rpc_os() { case "${ANFS_RPC_OS:-$OSTYPE}" in darwin*|macos) echo macos ;; *) echo linux ;; esac; }
@@ -105,6 +115,10 @@ _anfs_rpc_lib() {
 
 # Usage: _anfs_rpc_socket_unit <unit name> <socket file> <grant>
 _anfs_rpc_socket_unit() {
+  local accept=Accept=yes
+  anfs_rpc_resident && accept="Accept=no
+Service=anfsd.service
+FileDescriptorName=rpc-$3"
   cat <<UNIT
 # Written by anfs/anfs (lib/anfs/rpc.sh); removed by ppm remove anfs/anfs and anfs implode
 [Unit]
@@ -114,7 +128,7 @@ Description=anfs toolkit API ($3)
 ListenStream=%t/anfs/$2
 SocketMode=0600
 DirectoryMode=0700
-Accept=yes
+$accept
 
 [Install]
 WantedBy=sockets.target
@@ -142,14 +156,19 @@ anfs_rpc_units_write() {
   anfs_rpc_tokens
   printf '%s\n' "$ANFS_RPC_PORT" > "$ANFS_RPC_HOME/port"
   if [[ "$(_anfs_rpc_os)" == macos ]]; then
+    if anfs_rpc_resident; then rm -f "$ANFS_RPC_PLIST"; return 0; fi
     mkdir -p "$(dirname "$ANFS_RPC_PLIST")"
     _anfs_rpc_plist > "$ANFS_RPC_PLIST"
   else
     mkdir -p "$ANFS_RPC_UNIT_DIR"
     _anfs_rpc_socket_unit anfs-rpc rpc.sock read > "$ANFS_RPC_UNIT_DIR/anfs-rpc.socket"
-    _anfs_rpc_service read > "$ANFS_RPC_UNIT_DIR/anfs-rpc@.service"
     _anfs_rpc_socket_unit anfs-rpc-write rpc-write.sock write > "$ANFS_RPC_UNIT_DIR/anfs-rpc-write.socket"
-    _anfs_rpc_service write > "$ANFS_RPC_UNIT_DIR/anfs-rpc-write@.service"
+    if anfs_rpc_resident; then
+      rm -f "$ANFS_RPC_UNIT_DIR/anfs-rpc@.service" "$ANFS_RPC_UNIT_DIR/anfs-rpc-write@.service"
+    else
+      _anfs_rpc_service read > "$ANFS_RPC_UNIT_DIR/anfs-rpc@.service"
+      _anfs_rpc_service write > "$ANFS_RPC_UNIT_DIR/anfs-rpc-write@.service"
+    fi
   fi
 }
 
@@ -160,6 +179,8 @@ anfs_rpc_socket_install() {
   anfs_rpc_socket_unload
   anfs_rpc_units_write
   if [[ "$(_anfs_rpc_os)" == macos ]]; then
+    # resident: anfsd listens (it takes the port once this agent is out)
+    ! anfs_rpc_resident || return 0
     _anfs_rpc_launchctl bootstrap "gui/$(id -u)" "$ANFS_RPC_PLIST" 2>/dev/null ||
       { echo "anfs: could not load $ANFS_RPC_LABEL (no GUI session?); it loads at the next login" >&2; return 0; }
   else
