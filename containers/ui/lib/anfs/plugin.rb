@@ -46,7 +46,7 @@ module Anfs
   # (served at /plugins/<name>/: index.js and
   # plugin.css, added to every page when there), test/. A plugin brings no gems: it uses the ui's.
   # Its routes run in the app (plugin_page, plugin, request); read { |anfs| anfs.dsm.list(...) } is
-  # a method's answer through the toolkit API (any shape: the SDK's typed methods; a stack tool's by
+  # a method's result through the toolkit API (any shape: the SDK's typed methods; a stack tool's by
   # name, read("tool.group.verb", key: value)); a write is a route of its own (PATCH, POST, DELETE on
   # the resource) that calls plugin_act(verb, subject): the action's request runs as a job (its page
   # /commands/<id>), with the ui's checks (same origin, the CSRF token, local unless ANFS_UI_REMOTE_ACTIONS=1).
@@ -57,10 +57,10 @@ module Anfs
     include PluginSections
 
     # What a plugin may not be called: the ui's own paths (and every kind's, checked at load)
-    RESERVED = %w[stream events commands jobs up plugins vendor controllers app.js app.css favicon.svg].freeze
+    RESERVED = %w[updates events commands jobs up plugins vendor controllers app.js app.css favicon.svg].freeze
     NAME = /\A[a-z][a-z0-9-]*\z/
-    # How long a read's answer is kept: a page's reads are not repeated per keystroke. A job's end
-    # clears them. Past its time and within STALE_TTL, the answer kept is still served and a new one
+    # How long a read's result is kept: a page's reads are not repeated per keystroke. A job's end
+    # clears them. Past its time and within STALE_TTL, the result kept is still served and a new one
     # read in the background (stale while revalidate), so a page waits for a tool (dsm list:
     # seconds) only on its first read, never on the ones after it.
     READ_TTL = 15
@@ -84,17 +84,17 @@ module Anfs
       loading = Thread.current[:anfs_plugin_loading] or raise Error, "Anfs::Plugin.define outside a plugin load"
       raise Error, "#{loading.dir}: defines a second plugin (#{name})" if loading.plugin
 
-      loading.plugin = new(name, label:, **loading.to_h.slice(:dir, :cli, :clock)).tap { it.instance_eval(&) }
+      loading.plugin = new(name, label:, **loading.to_h.slice(:dir, :rpc, :clock)).tap { it.instance_eval(&) }
     end
 
     # clock: what its cache's ages are measured on, and its background reads run on (Anfs::Clock)
-    def initialize(name, label:, dir:, cli: CLI.new, clock: Clock::REAL) # rubocop:disable Metrics/MethodLength
+    def initialize(name, label:, dir:, rpc: RPC.new, clock: Clock::REAL) # rubocop:disable Metrics/MethodLength
       raise Error, "plugin name #{name.inspect}: lowercase letters, digits and -" unless NAME.match?(name.to_s)
 
       @name = name
       @label = label
       @dir = dir
-      @cli = cli
+      @rpc = rpc
       @clock = clock
       @mutex = Mutex.new
       @cache = {} # key => [when, value]
@@ -126,12 +126,12 @@ module Anfs
 
     def action(verb, &block) = (@actions[verb.to_s] = block)
 
-    # A method's answer through the toolkit API (Anfs::Result: rows is the value, any shape), kept
+    # A method's result through the toolkit API (Anfs::Result: rows is the value, any shape), kept
     # READ_TTL seconds under the request: a typed method (read { |anfs| anfs.dsm.list(repo:) }), or
     # any by name (read("tool.group.verb", key: value): a stack tool's)
     def read(method = nil, params = {}, &)
-      request = @cli.request(method, params, &) or raise Error, "#{name}: a read that makes no request"
-      cached([:read, request], READ_TTL, keep: :ok?.to_proc) { @cli.read(request.method, request.params) }
+      request = @rpc.request(method, params, &) or raise Error, "#{name}: a read that makes no request"
+      cached([:read, request], READ_TTL, keep: :ok?.to_proc) { @rpc.read(request.method, request.params) }
     end
 
     # Forget what was read: a command run from here has changed something
@@ -145,7 +145,7 @@ module Anfs
 
     # The request action verb makes for params (its block's typed call, given a client that records
     # it), or nil when it refuses them
-    def command(verb, params) = (block = @actions[verb.to_s]) && @cli.request { |anfs| block.call(params, anfs) }
+    def action_call(verb, params) = (block = @actions[verb.to_s]) && @rpc.request { |anfs| block.call(params, anfs) }
 
     # A nav entry's count, kept COUNT_TTL seconds; nil when it has none or it failed
     def count(nav)
@@ -220,7 +220,7 @@ module Anfs
   # ui's views do, and its plugin.rb is loaded again when it changes (refresh, on every request), so
   # an edit to a plugin never needs a restart.
   class Plugins
-    Loading = Struct.new(:dir, :cli, :clock, :plugin)
+    Loading = Struct.new(:dir, :rpc, :clock, :plugin)
     Failure = Data.define(:dir, :error)
 
     include Enumerable
@@ -231,11 +231,11 @@ module Anfs
     def self.dirs(env = ENV) = env.fetch("ANFS_UI_PLUGINS", "").split(":").map(&:strip).reject(&:empty?)
 
     # reserved: names a plugin may not take beyond Plugin::RESERVED (the kinds' keys)
-    def initialize(dirs = self.class.dirs, reserved: KINDS.keys, cli: CLI.new, reloader: nil, clock: Clock::REAL)
+    def initialize(dirs = self.class.dirs, reserved: KINDS.keys, rpc: RPC.new, reloader: nil, clock: Clock::REAL)
       @plugins = {}
       @failures = []
       @reserved = reserved
-      @cli = cli
+      @rpc = rpc
       @clock = clock
       @reloader = reloader
       @loaded = {}
@@ -315,7 +315,7 @@ module Anfs
       @loaded[dir] = stamps(dir)
 
       views(dir)
-      loading = Loading.new(dir, @cli, @clock, nil)
+      loading = Loading.new(dir, @rpc, @clock, nil)
       Thread.current[:anfs_plugin_loading] = loading
       Kernel.load(file)
       loading.plugin or raise Plugin::Error, "#{file} defines no plugin (Anfs::Plugin.define)"

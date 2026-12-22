@@ -20,7 +20,7 @@ install_linux() {
 
 # What install_linux enabled: the API socket, disabled and stopped; the wants directory the install
 # made, when nothing else is in it (anfs-ii85); then the unit dir and ~/.config/systemd when empty,
-# whoever made them (anfs's listener did, before this install: anfs-khyn's run 5). Nothing without a
+# whoever made them (anfs's socket units did, before this install: anfs-khyn's run 5). Nothing without a
 # user manager (nothing was enabled).
 remove_linux() {
   command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1 || return 0

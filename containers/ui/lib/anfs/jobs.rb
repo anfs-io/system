@@ -36,23 +36,23 @@ module Anfs
       def title = command.join(" ")
     end
 
-    # on_finish is called with the owner (a kind, a plugin) once its command has ended; cli: what
-    # runs it (Anfs::CLI#stream)
-    def initialize(hub:, cli: CLI.new, on_finish: nil)
+    # on_finish is called with the owner (a kind, a plugin) once its command has ended; rpc: what
+    # makes the streaming call (Anfs::RPC#call_streaming)
+    def initialize(hub:, rpc: RPC.new, on_finish: nil)
       @hub = hub
-      @cli = cli
+      @rpc = rpc
       @on_finish = on_finish
       @mutex = Mutex.new
       @jobs = []
     end
 
     # A kind's row action. Nil when the subject already has a command running.
-    def start(kind, verb, subject) = command(owner: kind, verb:, subject:, request: kind.action_call(verb, subject))
+    def start(kind, verb, subject) = start_call(owner: kind, verb:, subject:, request: kind.action_call(verb, subject))
 
-    # Any command for an owner (a kind; a plugin's action, the request as the plugin made it): its
+    # A streaming call for an owner (a kind; a plugin's action, the request as the plugin made it): its
     # key is the hub key the owner's page follows, its back where the job's page links. Nil when
     # owner's subject already has a command running.
-    def command(owner:, verb:, subject:, request:)
+    def start_call(owner:, verb:, subject:, request:)
       return unless (job = claim(owner, verb, subject, request))
 
       Thread.new { run(job, owner) }
@@ -81,7 +81,7 @@ module Anfs
     end
 
     def run(job, owner)
-      result = @cli.stream(job.request) { append(job, it) }
+      result = @rpc.call_streaming(job.request) { append(job, it) }
       explain(job, result)
       finish(job, result.exit_code)
     rescue StandardError => e # whatever happens, the job must not stay "running"
@@ -110,7 +110,7 @@ module Anfs
         job.output << line.chomp.gsub(/\e\[[\d;]*m/, "")
         job.output.shift while job.output.size > MAX_LINES
       end
-      @hub.publish("job:#{job.id}")
+      @hub.changed("job:#{job.id}")
     end
 
     def finish(job, exit_code)
@@ -120,6 +120,6 @@ module Anfs
       end
     end
 
-    def announce(job) = ["job:#{job.id}", "jobs", job.key].each { @hub.publish(it) }
+    def announce(job) = ["job:#{job.id}", "jobs", job.key].each { @hub.changed(it) }
   end
 end

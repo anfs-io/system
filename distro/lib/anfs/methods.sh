@@ -26,8 +26,8 @@
 # other method "experimental" (the compatibility policy: core AGENTS.md, "The toolkit API").
 #
 # THE MAPPING. A method is the tool's name, then the command's words, joined by dots (CLI_TOOL's
-# spaces too): pmm image list is pmm.image.list, anfs work's run is anfs.work.run. Its params, by
-# name:
+# spaces too; a word's - is _): pmm image list is pmm.image.list, anfs work's run is
+# anfs.work.run, anfs bus test-notify anfs.bus.test_notify. Its params, by name:
 #   an --opt           its long name without the dashes, - as _ (--dry-run: dry_run); the short
 #                      one's letter when it has none. A flag is a boolean (true adds it); a
 #                      value option a string or a number; one declared repeatable (its kind
@@ -48,10 +48,10 @@
 # Every name (a param's, a method's words) is an identifier, a-z, 0-9 and _ (registry.bats holds
 # every tool to it): an --arg's word is the param's name, so `[spec-or-file...]`, never `[spec|file...]`.
 #
-# The result is what the toolkit API answers for what --json prints (anfs rpc): a --table's
+# The result is what the toolkit API responds with for what --json prints (anfs rpc): a --table's
 # array of rows (string, number, boolean or null by the key's mark; an array for []), a
 # --detail's object (an array of them with --detail-json array; records: an object, the
-# command's own; --detail text: a string, the document, or an object, a check's answer); with
+# command's own; --detail text: a string, the document, or an object, a check's result); with
 # --result, text a string, records an object or an array of them, messages the Messages schema
 # ({"$ref":"#/components/schemas/Messages"}: an action's JSON Lines as an array, [] when it
 # printed nothing, or a string when it printed text), which is also every other action's. A read
@@ -208,7 +208,7 @@ _am_detail_schema() {
   [[ "$json" != array ]] || REPLY="{\"type\":\"array\",\"items\":$REPLY}"
 }
 
-# An action's answer (anfs rpc): its JSON Lines as an array, or the text it printed; the schema
+# An action's result (anfs rpc): its JSON Lines as an array, or the text it printed; the schema
 # rpc.discover puts in components.schemas, Messages and Message (core AGENTS.md, "Messages")
 # shellcheck disable=SC2034 # anfs rpc's
 AM_MESSAGES_SCHEMA='{"description":"An action'"'"'s JSON Lines (--json), in order: [] when it printed nothing; a string when it printed text","anyOf":[{"type":"array","items":{"$ref":"#/components/schemas/Message"}},{"type":"string"}]}'
@@ -221,7 +221,7 @@ _am_result_schema() {
   if [[ -n "${CLI_TABLE[$name]:-}" ]]; then _am_table_schema "$name"; return 0; fi
   if [[ -n "${CLI_DETAIL[$name]:-}" ]]; then
     if [[ "${CLI_DETAIL[$name]}" == text ]]; then
-      REPLY='{"anyOf":[{"type":"string"},{"type":"object"}],"description":"The document as written, or a check'"'"'s answer"}'
+      REPLY='{"anyOf":[{"type":"string"},{"type":"object"}],"description":"The document as written, or a check'"'"'s result"}'
     elif [[ "${CLI_DETAIL_JSON[$name]:-}" == records ]]; then
       REPLY='{"type":"object","description":"Its own record, as written"}'
     else
@@ -240,7 +240,9 @@ _am_result_schema() {
 # One method object (OpenRPC), into REPLY
 _am_method() {
   local name="$1" summary="$2" mname s desc="" p kind d1 d2 schema req params="" result aliases="" a
-  mname="${CLI_TOOL// /.}.${name// /.}"
+  # a method's words are identifiers: a command's - is _ (bus test-notify: anfs.bus.test_notify)
+  mname="${name//-/_}"
+  mname="${CLI_TOOL// /.}.${mname// /.}"
   s="${summary%%$'\n'*}"
   if [[ "$summary" == *$'\n'* ]]; then
     desc="${summary#*$'\n'}"
@@ -314,7 +316,7 @@ cli_methods() {
   printf '{"tool":%s,"version":%s,"summary":%s,"description":%s,"methods":[%s]}\n' "$tool" "$version" "$tsum" "$tdesc" "$out"
 }
 
-# An answer of __argv: ok and the argv, or invalid|unknown and the message
+# What __argv prints: ok and the argv, or invalid|unknown and the message
 _am_argv_fail() { printf '%s\0%s\0' "$1" "$2"; }
 
 # The value of one param as words for the argv, into _AM_V (an array); fails with the message in
@@ -348,7 +350,7 @@ cli_method_argv() {
   local -a opts=() pos=() pass=() vals=()
   local -A given=() at=()
   _am_commands
-  for p in ${_AM_CMDS[@]+"${_AM_CMDS[@]}"}; do [[ "$p" != "$name" ]] || { found=true; break; }; done
+  for p in ${_AM_CMDS[@]+"${_AM_CMDS[@]}"}; do [[ "${p//-/_}" != "${name//-/_}" ]] || { found=true name=$p; break; }; done
   if ! $found; then
     _am_argv_fail unknown "${CLI_TOOL} has no command '${name}'"
     return 0

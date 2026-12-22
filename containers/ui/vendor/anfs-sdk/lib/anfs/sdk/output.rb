@@ -4,7 +4,7 @@ require "json"
 
 module Anfs
   module SDK
-    # One line of a streamed run (a run.output notification): out, a line of its text, or data,
+    # One line of a streaming call (a call.output JSON-RPC notification): out, a line of its text, or data,
     # an action's JSON object (core's log.sh: item, info, note, warning, summary, next; table.sh:
     # result)
     Output = Data.define(:out, :data) do

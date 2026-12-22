@@ -4,7 +4,7 @@ import { Controller } from "../vendor/stimulus.js"
 // item with an open value, a trigger and an icon), on a table's <tbody>: its first row is the
 // trigger, the rest its content, hidden by CSS while data-state is closed. No animation: rows
 // have no height to animate. The groups open are kept per table (key) in localStorage, so the
-// event stream's re-render and the next page keep them; forced is the filter's: a group it
+// page updates' re-render and the next page keep them; forced is the filter's: a group it
 // matches in shows while the filter does, and the remembered state comes back when it is cleared.
 // A group with something to do (attention: outdated, missing) opens by itself until the person
 // closes it, which is kept too (anfs-xhlj 8).

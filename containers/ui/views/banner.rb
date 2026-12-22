@@ -5,7 +5,7 @@ module Views
   # a dismiss. Every banner is rendered, in order, and all but the one to show are hidden (the
   # attribute, and [&[hidden]]:hidden: app.css is the lowest layer, so flex would win over it): the
   # banner controller (public/banner.js) hides what this browser dismissed in its session and shows
-  # the next, also when the event stream renders Home again.
+  # the next, also when the page updates render Home again.
   class Banner < Phlex::HTML
     # Lucide's (ISC) outlines, 24x24, stroke currentColor
     ICONS = {

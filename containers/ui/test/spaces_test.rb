@@ -88,15 +88,15 @@ class SpacesTest < AppTest
 
   def store = (@store ||= store_with("spaces" => ROWS_LISTED, "repos" => REPO_ROWS))
   def jobs = (@jobs ||= FakeJobs.new)
-  def plugins = (@plugins ||= Anfs::Plugins.new([], cli: tools))
+  def plugins = (@plugins ||= Anfs::Plugins.new([], rpc: tools))
 
   def app
     @app ||= begin
       store = self.store
       jobs = self.jobs
-      cli = tools
+      rpc = tools
       plugins = self.plugins
-      Class.new(App) { opts.merge!(store:, jobs:, cli:, plugins:) }.app
+      Class.new(App) { opts.merge!(store:, jobs:, rpc:, plugins:) }.app
     end
   end
 
@@ -175,10 +175,10 @@ class SpacesListTest < SpacesTest
 
     post_here "/spaces/cnfs/apps/install"
     assert_equal [[Anfs::KINDS.fetch("spaces"), "install", "cnfs/apps"]], jobs.started
-    assert_equal EventStream::REFRESH, body
+    assert_equal PageUpdates::REFRESH, body
   end
 
-  test "is refreshed whole by its event stream" do
+  test "is refreshed whole by its page updates" do
     watch = App.allocate.send(:watch, "spaces")
 
     assert_equal [nil, %w[spaces]], [watch.target, watch.keys]
@@ -263,7 +263,7 @@ class SpacePageTest < SpacesTest
 
     post_here "/repos/lgat/next/app/install", "refresh" => "1"
     assert_equal [[Anfs::KINDS.fetch("repos"), "install", "lgat/next/app"]], jobs.started
-    assert_equal EventStream::REFRESH, body
+    assert_equal PageUpdates::REFRESH, body
   end
 
   test "offers Push on an unpushed repository, as Repositories does: confirmed, answered with a refresh" do
@@ -276,7 +276,7 @@ class SpacePageTest < SpacesTest
 
     post_here "/repos/lgat/spikes/anchor/push", "refresh" => "1"
     assert_equal [[Anfs::KINDS.fetch("repos"), "push", "lgat/spikes/anchor"]], jobs.started
-    assert_equal EventStream::REFRESH, body
+    assert_equal PageUpdates::REFRESH, body
   end
 
   test "is refreshed whole when the spaces or the repositories change" do
@@ -285,7 +285,7 @@ class SpacePageTest < SpacesTest
   end
 
   test "has the sections the plugins add, the space given to each; one that fails says so" do
-    plugin = Anfs::Plugin.new("notes", label: "Notes", dir: Dir.mktmpdir, cli: tools)
+    plugin = Anfs::Plugin.new("notes", label: "Notes", dir: Dir.mktmpdir, rpc: tools)
     section = Class.new(Phlex::HTML) do
       define_method(:initialize) { |id| @id = id }
       define_method(:view_template) { p(class: "notes-section") { "Notes of #{@id}" } }

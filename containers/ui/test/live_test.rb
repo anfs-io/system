@@ -3,8 +3,8 @@
 require "test_helper"
 
 # The ui against a real anfs, under the read grant: its pages over the toolkit API as the SDK
-# reaches it, a write refused, a stream to a job's page. Skipped when there is none, and with
-# ANFS_UI_LIVE=0. Which anfs: ANFS_UI_LIVE_URL (the listener, e.g. from the dev image
+# reaches it, a write refused, a streaming call to a job's page. Skipped when there is none, and with
+# ANFS_UI_LIVE=0. Which anfs: ANFS_UI_LIVE_URL (the socket, e.g. from the dev image
 # tcp://host.containers.internal:47100) with ANFS_UI_LIVE_TOKEN_FILE (the read token, mounted),
 # else the installed anfs (ANFS_BIN's, or ~/.local/bin's: `anfs rpc --grant read`, on the host).
 # README: Test.
@@ -15,7 +15,7 @@ class LiveTest < AppTest
     url = ENV.fetch("ANFS_UI_LIVE_URL", "")
     return Anfs::SDK::Client.new(url:, token_file: ENV.fetch("ANFS_UI_LIVE_TOKEN_FILE", nil)) unless url.empty?
 
-    anfs = Anfs::SDK::Listener.anfs(ENV)
+    anfs = Anfs::SDK::Socket.anfs(ENV)
     Anfs::SDK::Client.new(exec: true, grant: "read") if File.executable?(anfs)
   end
 
@@ -24,28 +24,28 @@ class LiveTest < AppTest
 
   def self.build
     client = self.client or return "no anfs to check against (ANFS_UI_LIVE_URL, or one installed)"
-    cli = Anfs::CLI.new(client:)
-    version = cli.read { it.anfs.version }
+    rpc = Anfs::RPC.new(client:)
+    version = rpc.read { it.anfs.version }
     return "the toolkit API is not answering: #{version.error}" unless version.ok?
 
-    Live.new(version.rows["release"], cli, app(cli))
+    Live.new(version.rows["release"], rpc, app(rpc))
   end
 
-  def self.app(cli)
+  def self.app(rpc)
     store = Anfs::Store.new
-    poller = Anfs::Poller.new(store:, hub: Anfs::Hub.new, cli:)
+    poller = Anfs::Poller.new(store:, hub: Anfs::Hub.new, rpc:)
     Anfs::KINDS.values_at("packages", "spaces").each { poller.refresh(it) }
     dsm = File.join(CORE.to_s, "packages", "dsm", "ui")
-    plugins = Anfs::Plugins.new(File.directory?(dsm) ? [dsm] : [], cli:)
-    jobs = Anfs::Jobs.new(hub: Anfs::Hub.new, cli:)
+    plugins = Anfs::Plugins.new(File.directory?(dsm) ? [dsm] : [], rpc:)
+    jobs = Anfs::Jobs.new(hub: Anfs::Hub.new, rpc:)
     Class.new(App) do
-      opts.merge!(cli:, store:, jobs:, plugins:, local_only: true,
-                  about: Anfs::About.new(cli:), restart: Anfs::Restart.new(cli:), tailnet: Anfs::Tailnet.new(cli:))
+      opts.merge!(rpc:, store:, jobs:, plugins:, local_only: true,
+                  about: Anfs::About.new(rpc:), restart: Anfs::Restart.new(rpc:), tailnet: Anfs::Tailnet.new(rpc:))
       plugins.mount(self)
     end
   end
 
-  Live = Data.define(:release, :cli, :app)
+  Live = Data.define(:release, :rpc, :app)
 
   def setup
     live = self.class.ui
@@ -93,17 +93,17 @@ class LiveTest < AppTest
 
   test "is refused a write under the read grant: its job fails and says why" do
     # a dry run, so nothing would change even if the grant were wrong
-    request = Anfs::CLI.request { it.ppm.install(package_spec: "anfs/anfs", dry_run: true) }
+    request = Anfs::RPC.request { it.ppm.install(package_spec: "anfs/anfs", dry_run: true) }
     owner = Struct.new(:key, :back).new("packages", ["/packages", "Back"])
-    job = finish(@jobs.command(owner:, verb: "install", subject: "anfs/anfs", request:))
+    job = finish(@jobs.start_call(owner:, verb: "install", subject: "anfs/anfs", request:))
 
     assert_equal "failed", job.status
     assert_includes job.output, Anfs::Jobs::REFUSED
   end
 
-  test "streams a run's lines to its job's page" do
+  test "a streaming call's lines go to its job's page" do
     owner = Struct.new(:key, :back).new("packages", ["/packages", "Back"])
-    job = finish(@jobs.command(owner:, verb: "list", subject: "all", request: Anfs::Request.of("ppm.list")))
+    job = finish(@jobs.start_call(owner:, verb: "list", subject: "all", request: Anfs::Request.of("ppm.list")))
 
     assert_equal "ok", job.status
     refute_empty job.output

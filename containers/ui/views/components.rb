@@ -253,8 +253,8 @@ module Views
     end
   end
 
-  # Wraps a component in the Turbo Stream that swaps it into the page.
-  class Stream < Phlex::HTML
+  # One page update: a component in the Turbo Stream that swaps it into the page (PageUpdates).
+  class PageUpdate < Phlex::HTML
     register_element :turbo_stream
 
     def initialize(target:, content:)

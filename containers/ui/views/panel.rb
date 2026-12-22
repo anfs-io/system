@@ -3,7 +3,7 @@
 require "uri"
 
 module Views
-  # One kind as a table. This is the unit the event stream replaces.
+  # One kind as a table. This is the unit the page updates replace.
   class Panel < Phlex::HTML
     include Sortable # sort_value
     include Clock

@@ -11,12 +11,12 @@ class JobsTest < UiTest
     @tools = FakeTools.new do |method, params|
       @answers.fetch([method, params]) { FakeTools.failure("ppm: no such package", exit: 1) }
     end
-    @jobs = Anfs::Jobs.new(hub: @hub, cli: @tools, on_finish: ->(kind) { @finished << kind })
+    @jobs = Anfs::Jobs.new(hub: @hub, rpc: @tools, on_finish: ->(kind) { @finished << kind })
   end
 
   def run_job(*) = @jobs.start(*).tap { @finished.pop(timeout: 5) }
 
-  # A kind's install, as a job streams it
+  # A kind's install, as a job calls it (a streaming call)
   def install(package) = ["ppm.install", { "package_spec" => package, "yes" => true }]
 
   test "runs the kind's command for the subject and keeps what it printed" do
@@ -26,7 +26,7 @@ class JobsTest < UiTest
 
     assert_attributes job, status: "ok", exit_code: 0, title: "ppm.install package_spec=anfs/ruby"
     assert_equal ["ran: install anfs/ruby", "to stderr"], job.output
-    assert_equal [install("anfs/ruby")], @tools.streams
+    assert_equal [install("anfs/ruby")], @tools.streaming_calls
     assert_empty @finished
   end
 
@@ -53,7 +53,7 @@ class JobsTest < UiTest
     @answers[install("anfs/ruby")] =
       FakeTools.failure("needs a terminal", exit: 77, command: %w[ppm install anfs/ruby])
     @answers[["ppm.remove", { "installed" => "anfs/ruby", "yes" => true }]] =
-      FakeTools.failure("refused: a write request (ppm remove) under --grant read", exit: nil, code: -32_002)
+      FakeTools.failure("refused: a write method (ppm remove) under the read grant", exit: nil, code: -32_002)
 
     needs = run_job(@packages, "install", "anfs/ruby")
     refused = run_job(@packages, "remove", "anfs/ruby")
@@ -61,13 +61,13 @@ class JobsTest < UiTest
     assert_attributes needs, status: "needs a terminal", exit_code: 77
     assert_equal ["Run this in a terminal: ppm install anfs/ruby"], needs.output
     assert_attributes refused, status: "failed", exit_code: nil
-    assert_equal ["refused: a write request (ppm remove) under --grant read", Anfs::Jobs::REFUSED], refused.output
+    assert_equal ["refused: a write method (ppm remove) under the read grant", Anfs::Jobs::REFUSED], refused.output
   end
 
   test "refuses a second command for a subject while one is running" do
     gate = Queue.new
     tools = FakeTools.new { gate.pop && [] }
-    jobs = Anfs::Jobs.new(hub: @hub, cli: tools, on_finish: ->(kind) { @finished << kind })
+    jobs = Anfs::Jobs.new(hub: @hub, rpc: tools, on_finish: ->(kind) { @finished << kind })
 
     first = jobs.start(@packages, "install", "anfs/ruby")
 
@@ -80,7 +80,7 @@ class JobsTest < UiTest
 
   test "tells the hub about the job, the list of jobs and the kind" do
     @answers[install("anfs/ruby")] = ["hi"]
-    queue = @hub.subscribe
+    queue = @hub.follow
 
     job = run_job(@packages, "install", "anfs/ruby")
 
@@ -92,14 +92,14 @@ class JobsTest < UiTest
     state = Anfs::Request.of("dsm.state", id: "anfs-x", state: "done")
     @answers[["dsm.state", { "id" => "anfs-x", "state" => "done", "yes" => true }]] = [{ "info" => "anfs-x: done" }]
     owner = Struct.new(:key, :back).new("plugin:items", ["/items", "Back to Items"])
-    queue = @hub.subscribe
+    queue = @hub.follow
 
-    job = @jobs.command(owner:, verb: "state", subject: "anfs-x", request: state)
+    job = @jobs.start_call(owner:, verb: "state", subject: "anfs-x", request: state)
     assert_equal owner, @finished.pop(timeout: 5)
 
     assert_attributes job, key: "plugin:items", back: ["/items", "Back to Items"], status: "ok",
                            title: "dsm.state id=anfs-x state=done", output: ["anfs-x: done"]
-    refute_nil @jobs.command(owner:, verb: "state", subject: "anfs-y", request: Anfs::Request.of("dsm.nope"))
+    refute_nil @jobs.start_call(owner:, verb: "state", subject: "anfs-y", request: Anfs::Request.of("dsm.nope"))
     @finished.pop(timeout: 5)
     keys = Array.new(queue.size) { queue.pop }
     assert_includes keys, "plugin:items"

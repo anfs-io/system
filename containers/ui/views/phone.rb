@@ -43,7 +43,7 @@ module Views
   # "Open on your phone", in full (System, #phone): this ui's tailnet address as a link, a QR code
   # and a copy button, then how to add it to the Home Screen; when it is not served, how to serve it.
   # Read-only: the ui never changes tailscale (who may write from the tailnet is anfs-4ojg's).
-  # tailnet: an Anfs::Tailnet::Answer, or nil when not read yet; hosts: the names the ui answers to.
+  # tailnet: an Anfs::Tailnet::Snapshot, or nil when not read yet; hosts: the names the ui answers to.
   class Phone < Phlex::HTML
     def initialize(tailnet:, hosts: [])
       @tailnet = tailnet

@@ -4,7 +4,7 @@ require_relative "../../vendor/anfs-sdk/lib/anfs/sdk"
 
 module Anfs
   # command is set for exit 77: what to run in a terminal instead. code: the toolkit API's error
-  # code, when it answered one (Refused's: a write under the read grant).
+  # code, when its response had one (Refused's: a write under the read grant).
   Result = Data.define(:rows, :error, :exit_code, :command, :code) do
     def initialize(command: nil, code: nil, **) = super
 
@@ -15,7 +15,7 @@ module Anfs
     def refused? = code == REFUSED
   end
 
-  # A confirm or a sudo the toolkit API cannot answer: the command has to be run by a person.
+  # A confirm or a sudo the toolkit API cannot respond to: the command has to be run by a person.
   NEEDS_TERMINAL = 77
   # The toolkit API's code for a write under the read grant (Anfs::SDK::Refused)
   REFUSED = -32_002
@@ -25,21 +25,21 @@ module Anfs
   Request = SDK::Request
 
   # The ui's one way to the tools: the toolkit API through the Ruby SDK (anfs-io/sdk, vendored in
-  # vendor/anfs-sdk: bin/vendor-sdk), in the container the listener pcm gives it (ANFS_RPC_URL,
+  # vendor/anfs-sdk: bin/vendor-sdk), in the container the socket pcm gives it (ANFS_RPC_URL,
   # ANFS_RPC_TOKEN), on the host a pipe to the installed `anfs rpc` (exec:). Every read, a job's
-  # run, About's version and the Restart go through it and come back as a Result: it never
+  # streaming call, About's version and the Restart go through it and come back as a Result: it never
   # raises, the SDK's errors are a Result's error, exit and command, so a panel can show them.
   #
-  #   cli.read { |anfs| anfs.psm.show(skill: "stack/hi") }   a typed method (any shape)
-  #   cli.list { |anfs| anfs.pmm.image.list }                one that must answer a list
-  #   cli.call("tool.group.verb", key: value)               any method by name (a stack tool's)
-  #   cli.request { |anfs| anfs.dsm.state(id:, state:) }     the Request, not sent (a job's)
-  #   cli.stream(request) { |line| ... }                     a job's run, each line as the tool prints it
-  class CLI
-    # A read's answer, within this (seconds); a stream has none
+  #   rpc.read { |anfs| anfs.psm.show(skill: "stack/hi") }   a typed method (any shape)
+  #   rpc.list { |anfs| anfs.pmm.image.list }                one whose result must be a list
+  #   rpc.call("tool.group.verb", key: value)               any method by name (a stack tool's)
+  #   rpc.request { |anfs| anfs.dsm.state(id:, state:) }     the Request, not sent (a job's)
+  #   rpc.call_streaming(request) { |line| ... }             a job's streaming call, each line as the tool prints it
+  class RPC
+    # A read's response, within this (seconds); a streaming call has none
     TIMEOUT = 90
 
-    # The SDK's client: the listener (ANFS_RPC_URL) in the container; on the host the installed
+    # The SDK's client: the socket (ANFS_RPC_URL) in the container; on the host the installed
     # anfs (ANFS_BIN's) through a pipe, under the write grant as the person's own ui
     def self.client(env = ENV)
       return SDK::Client.new(env:, timeout: TIMEOUT) unless env["ANFS_RPC_URL"].to_s.empty?
@@ -51,17 +51,17 @@ module Anfs
       @client = client
     end
 
-    # Through the toolkit API's listener (the ui in its container), not a pipe on the host
-    def listener? = @client.transport.is_a?(SDK::Transport::Socket)
+    # Through the toolkit API's socket (the ui in its container), not a pipe on the host
+    def socket? = @client.transport.is_a?(SDK::Transport::Socket)
 
-    # A method's result, any shape but a text answer
-    def read(method = nil, params = {}, &) = answer(request(method, params, &), list: false)
+    # A method's result, any shape but a text result
+    def read(method = nil, params = {}, &) = result_of(request(method, params, &), list: false)
 
     # A method's result, which must be a list
-    def list(method = nil, params = {}, &) = answer(request(method, params, &), list: true)
+    def list(method = nil, params = {}, &) = result_of(request(method, params, &), list: true)
 
-    # Any method's result, as it is (a text answer a string)
-    def call(method, params = {}) = answer(Request.of(method, params), list: nil)
+    # Any method's result, as it is (a text result a string)
+    def call(method, params = {}) = result_of(Request.of(method, params), list: nil)
 
     # The Request a typed call makes, not sent (the SDK's), or one by name; nil when the block made
     # none
@@ -69,10 +69,10 @@ module Anfs
 
     def request(...) = self.class.request(...)
 
-    # A command that changes something, as a job runs it (yes: true, as a person's -y): each line
-    # it prints, as it prints it (Output#line), as it comes. The Result's exit_code is 0, or the
-    # failure's.
-    def stream(request)
+    # A command that changes something, as a job calls it: a streaming call (yes: true, as a
+    # person's -y), each line it prints, as it prints it (Output#line), as it comes. The Result's
+    # exit_code is 0, or the failure's.
+    def call_streaming(request)
       @client.call(request.method, request.params.merge("yes" => true)) { yield it.line }
       Result.new(rows: nil, error: nil, exit_code: 0)
     rescue SDK::Error => e
@@ -81,7 +81,7 @@ module Anfs
 
     private
 
-    def answer(request, list:)
+    def result_of(request, list:)
       rows = @client.call(request.method, request.params)
       tool = request.method.split(".").first
       return failure("#{tool}: expected a JSON list", 0) if list && !rows.is_a?(Array)

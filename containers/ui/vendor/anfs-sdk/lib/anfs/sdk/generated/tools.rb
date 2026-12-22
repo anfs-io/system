@@ -87,7 +87,7 @@ module Anfs
       "anfs.bus.restart" => "write",
       "anfs.bus.reload" => "write",
       "anfs.bus.logs" => "read",
-      "anfs.bus.notify-test" => "write",
+      "anfs.bus.test_notify" => "write",
       "anfs.bus.nats" => "write",
       "anfs.hook.status" => "read",
       "anfs.hook.install" => "write",
@@ -300,8 +300,8 @@ module Anfs
       "tsm.config.unset" => "write"
     }.freeze
 
-    # Each method whose result the schema declares, by name: the result class its answer is made
-    # a list of (in an Array) or one of; the client types an answer by it
+    # Each method whose result the schema declares, by name: the class its result is made
+    # a list of (in an Array) or one of; the client types a result by it
     RESULTS = {
       "anfs.version" => Tools::Anfs::VersionResult,
       "anfs.detach" => Tools::Anfs::DetachResult,

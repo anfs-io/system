@@ -25,7 +25,7 @@ class AboutTest < UiTest
   test "through the toolkit API: anfs.version's release and tools.anfsd" do
     answer = { "anfs" => "0.50.0", "release" => "0.50.0", "tools" => { "anfsd" => "v0.50.0" } }
     tools = FakeTools.new({ "anfs.version" => answer })
-    about = Anfs::About.new(cli: tools, ui_version: "0.50.0")
+    about = Anfs::About.new(rpc: tools, ui_version: "0.50.0")
 
     versions = about.current
 
@@ -35,7 +35,7 @@ class AboutTest < UiTest
 
   test "says unknown, never raises, when the toolkit API is not there" do
     down = FakeTools.new { FakeTools.failure("the toolkit API at tcp://127.0.0.1:1: Connection refused", exit: nil) }
-    about = Anfs::About.new(cli: down, ui_version: nil)
+    about = Anfs::About.new(rpc: down, ui_version: nil)
 
     assert_equal({ release: nil, anfsd: nil, ui: nil }, about.current.to_h.slice(:release, :anfsd, :ui))
   end
@@ -45,7 +45,7 @@ class AboutTest < UiTest
                      "docs/releases/0-50.md" => "# What's new in 0.50\n")
     release_yml(root, "0.50.0")
     help = Anfs::Help.new(dir: File.join(root, "docs"))
-    about = Anfs::About.new(cli: api("0.51.0-dev.1"), help:)
+    about = Anfs::About.new(rpc: api("0.51.0-dev.1"), help:)
 
     versions = about.current
 
@@ -59,7 +59,7 @@ class AboutTest < UiTest
     now = 0
     release = "0.50.0"
     tools = FakeTools.new { { "release" => release } }
-    about = Anfs::About.new(cli: tools, every: 60, clock: -> { now })
+    about = Anfs::About.new(rpc: tools, every: 60, clock: -> { now })
     about.current
     release = "0.51.0-dev.1"
 

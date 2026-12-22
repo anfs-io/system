@@ -126,14 +126,14 @@ first starts. Several hosts can share one bus: one host is the hub, the others a
 
 ## The toolkit API
 
-`anfs rpc` is the toolkit as an API for programs: JSON-RPC 2.0, one request per line, one answer
+`anfs rpc` is the toolkit as an API for programs: JSON-RPC 2.0, one request per line, one response
 per line. Every tool's commands are its methods (`ppm.list`, `pcm.up`), with params by name, and
 `rpc.discover` describes them all as an OpenRPC document, each with its grant (a read or a write,
 as the tool declares it, or a command that needs you at a terminal, which the API never runs), the tool, package and source that run it, its params and its result,
 and whether it is stable or still experimental (every method is experimental for now: one may
 change in any release; a stable one changes only with a release note before 1.0, and only in a
 major release after); each tool has its summary there too, and its `info.version` is anfs's, which the SDK checks
-before its first call. A socket-activated listener (launchd on macOS, systemd on Linux) puts it in reach of
+before its first call. Its socket, socket-activated (launchd on macOS, systemd on Linux), puts it in reach of
 containers. A container asks for it in its `container.yml` with `toolkit: read` or `toolkit:
 write`. The dashboard uses it to list and act; a request can also leave commands running after
 the connection ends (`anfs.detach`), which is how the dashboard's Restart restarts the dashboard

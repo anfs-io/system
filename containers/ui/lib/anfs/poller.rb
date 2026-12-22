@@ -22,10 +22,10 @@ module Anfs
     attr_reader :events
 
     # bus: an Anfs::Bus (its run yields events), or nil for none; clock: what it waits on (Anfs::Clock)
-    def initialize(store:, hub:, cli: CLI.new, kinds: KINDS.values, bus: nil, clock: Clock::REAL) # rubocop:disable Metrics/ParameterLists
+    def initialize(store:, hub:, rpc: RPC.new, kinds: KINDS.values, bus: nil, clock: Clock::REAL) # rubocop:disable Metrics/ParameterLists
       @store = store
       @hub = hub
-      @cli = cli
+      @rpc = rpc
       @kinds = kinds
       @bus = bus
       @clock = clock
@@ -48,7 +48,7 @@ module Anfs
       since = now
       changed = @store.put(kind.key, read(kind, since))
       changed = listed(kind, since) || changed
-      @hub.publish(kind.key) if changed
+      @hub.changed(kind.key) if changed
     end
 
     # A command run from here has ended: re-read the kinds its tool lists.
@@ -59,11 +59,11 @@ module Anfs
     # One event from the bus.
     def apply(event)
       @events.add(event)
-      publish("events")
+      changed("events")
       type = event["type"].to_s.delete_prefix("io.anfs.")
       noun, verb = type.split(".", 2)
       if (rows = @rows[noun])
-        publish(rows.class::KEY) if rows.apply(verb, event)
+        changed(rows.class::KEY) if rows.apply(verb, event)
       elsif (key = READS[type])
         wake(key)
       end
@@ -73,10 +73,10 @@ module Anfs
 
     # Spaces are read with their leases (wsm lease list), for the Coordinator column.
     def read(kind, since)
-      result = @cli.list(kind.list_method)
+      result = @rpc.list(kind.list_method)
       return result unless kind.key == Coordinators::KEY
 
-      @rows["lease"].listed(result, @cli.list { it.wsm.lease.list }, since)
+      @rows["lease"].listed(result, @rpc.list { it.wsm.lease.list }, since)
     end
 
     # After a list is put: what came while it ran, applied again over it. True when a row changed.
@@ -90,7 +90,7 @@ module Anfs
 
     def wake(key) = @wake[key]&.<<(true)
 
-    def publish(key) = @renders.call(key) { @hub.publish(key) }
+    def changed(key) = @renders.call(key) { @hub.changed(key) }
 
     # A nudge within COALESCE of the last refresh waits out the rest of it, and every nudge that
     # comes meanwhile rides along.

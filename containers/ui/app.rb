@@ -29,7 +29,7 @@ require_relative "views/help_pages"
 require_relative "views/row_action"
 require_relative "views/skills"
 require_relative "views/spaces"
-require_relative "event_stream"
+require_relative "page_updates"
 require_relative "plugin_routes"
 
 class App < Roda
@@ -45,14 +45,14 @@ class App < Roda
   LOOPBACK = ["127.0.0.1", "::1"].freeze
   TURBO_STREAM = "text/vnd.turbo-stream.html; charset=utf-8"
 
-  # What one page shows and the event stream keeps current: the DOM id, the
+  # What one page shows and the page updates keep current: the DOM id, the
   # hub keys it depends on (nil for all), and how to build it.
   Watch = Data.define(:target, :keys, :content)
 
   opts[:store] = Anfs::Store.new
   opts[:hub] = Anfs::Hub.new
   # Reads a page makes beyond the polled lists (a skill's page: psm show), through the toolkit API
-  opts[:cli] = Anfs::CLI.new
+  opts[:rpc] = Anfs::RPC.new
   opts[:jobs] = Anfs::Jobs.new(hub: opts[:hub])
   # What the bus delivered lately (the poller's, from config.ru), and whether it is reachable.
   opts[:events] = Anfs::EventLog.new
@@ -204,14 +204,14 @@ class App < Roda
       Views::About.new(versions: opts[:about].current)
     end
 
-    r.get "stream" do
+    r.get "updates" do
       next unless (watch = watch(r.params["show"].to_s, r.GET))
 
       # A plugin's page: a refresh when its command ends, nothing to render here
       content = watch.content || -> {}
 
-      r.halt [200, EventStream::HEADERS.dup,
-              EventStream.new(hub: opts[:hub], target: watch.target, keys: watch.keys, &content)]
+      r.halt [200, PageUpdates::HEADERS.dup,
+              PageUpdates.new(hub: opts[:hub], target: watch.target, keys: watch.keys, &content)]
     end
 
     # Events: the event log (anfs-krb5q), and one event
@@ -222,13 +222,13 @@ class App < Roda
 
     # Help: core's docs (anfs-nqwgb 6); nil, a 404, for a document docs/ does not hold
     r.on "help" do
-      r.get(true) { layout(Views::HelpPages::TITLE, "help", Views::HelpPages::Index.new(help:), stream: false) }
+      r.get(true) { layout(Views::HelpPages::TITLE, "help", Views::HelpPages::Index.new(help:), updates: false) }
       # a document, else a section of the contents (its home page: anfs-a4jut)
       r.get(:doc) do |slug|
         if (doc = help[slug])
-          layout(doc.title, "help", Views::HelpPages::Page.new(help:, doc:), stream: false)
+          layout(doc.title, "help", Views::HelpPages::Page.new(help:, doc:), updates: false)
         elsif (section = help.section(slug))
-          layout(section.title, "help", Views::HelpPages::SectionPage.new(help:, section:), stream: false)
+          layout(section.title, "help", Views::HelpPages::SectionPage.new(help:, section:), updates: false)
         end
       end
     end
@@ -289,11 +289,11 @@ class App < Roda
   def plugins = opts[:plugins]
   def tailnet = opts[:tailnet]
   def help = opts[:help]
-  def cli = opts[:cli]
+  def rpc = opts[:rpc]
   def bus = opts[:bus_status].current
 
   # params: the page's query (a long list's page, per, filter: Anfs::Pager), the same from the page
-  # and from its event stream (the layout puts the page's query on the stream's address)
+  # and from its page updates (the layout puts the page's query on the updates' address)
   def watch(show, params = {})
     case show
     when "overview" then watch_overview
@@ -329,7 +329,7 @@ class App < Roda
   end
 
   # Refreshed whole (a morph at its own address, as a plugin's page): its filters are in its frame's
-  # URL, which the stream's address does not follow
+  # URL, which the updates' address does not follow
   def watch_events(_params) = Watch.new(nil, %w[events], nil)
 
   # now: opts[:now] (a spec's clock), else the time
@@ -370,7 +370,7 @@ class App < Roda
     layout(name, "skills", content)
   end
 
-  def psm_show(address) = cli.read { it.psm.show(skill: address) }
+  def psm_show(address) = rpc.read { it.psm.show(skill: address) }
 
   # Spaces' list: the kind's rows (with their coordinator); its actions when this viewer may act
   def spaces_page
@@ -381,7 +381,7 @@ class App < Roda
   # One space: wsm show (through the toolkit API), its row's coordinator and action, the way back
   # to the list it was opened from. Nil, and so a 404, for one wsm does not define.
   def space_page(id)
-    result = cli.read { it.wsm.show(space: id) }
+    result = rpc.read { it.wsm.show(space: id) }
     return if missing?(result)
 
     layout(id, "space", space_content(id, result, list_back(Views::Spaces::PATH)))
@@ -408,7 +408,7 @@ class App < Roda
   # A skill a space declares: wsm skill show, on the skill's page (Spaces › space › skill). Nil, and
   # so a 404, for one the space does not declare.
   def space_skill_page(space, name)
-    result = cli.read { it.wsm.skill.show(skill: "#{space}/#{name}") }
+    result = rpc.read { it.wsm.skill.show(skill: "#{space}/#{name}") }
     return if missing?(result)
 
     back = list_back(Views::Spaces::PATH)
@@ -456,13 +456,13 @@ class App < Roda
     layout(title, show, content)
   end
 
-  # stream: false for a page nothing changes (Help's): no event stream
-  def layout(title, show, content, stream: true)
+  # updates: false for a page nothing changes (Help's): no page updates
+  def layout(title, show, content, updates: true)
     nonce = SecureRandom.base64(16)
     content_security_policy.add_style_src(:self, [:nonce, nonce])
     content_security_policy.add_script_src(:self, [:nonce, nonce]) # the import map (Anfs::Assets)
     Views::Layout.new(title:, show:, nonce:, content:, bus:, nav: plugin_nav, query: request.query_string,
-                      stale: stale_banner, stream:, hub: help.contents)
+                      stale: stale_banner, updates:, hub: help.contents)
   end
 
   # The stale banner: Anfs::Stale's message, the restart's state, its button for a viewer who may act
@@ -487,7 +487,7 @@ class App < Roda
 
     opts[:restart].start
     response["content-type"] = TURBO_STREAM
-    EventStream::REFRESH
+    PageUpdates::REFRESH
   end
 
   def plugin_nav = Views::PluginNav.new(plugins:, path: request.path)
@@ -506,11 +506,11 @@ class App < Roda
   end
 
   # What a row's action answers: its panel, rendered as the page it was posted from showed it; a list
-  # page's, the page refreshed (a morph, at its own address), as its event stream does
+  # page's, the page refreshed (a morph, at its own address), as its page updates do
   def acted(kind)
-    return EventStream::REFRESH if LIST_PAGES.include?(kind.key) || request.params["refresh"] == "1"
+    return PageUpdates::REFRESH if LIST_PAGES.include?(kind.key) || request.params["refresh"] == "1"
 
-    Views::Stream.new(target: "panel-#{kind.key}", content: watch_kind(kind, back_params).content.call)
+    Views::PageUpdate.new(target: "panel-#{kind.key}", content: watch_kind(kind, back_params).content.call)
   end
 
   def offered?(kind, verb, subject) = store.rows(kind.key).any? { kind.offers?(it, verb, subject) }

@@ -14,7 +14,7 @@ module Anfs
       def to_s = words.join(" ")
     end
 
-    # The tools' accessors with nothing behind them: a typed method answers the Request it would
+    # The tools' accessors with nothing behind them: a typed method returns the Request it would
     # send (its params checked as the method's keywords check them), and sends nothing
     class Builder
       include Tools::Accessors

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # The ui's tests (Minitest, as Ruby ships it): `bundle exec rake` runs them, then RuboCop (README:
-# Test). Every test reaches the tools through FakeTools, the ui's one seam to them (Anfs::CLI) over
+# Test). Every test reaches the tools through FakeTools, the ui's one seam to them (Anfs::RPC) over
 # a fake of the toolkit API: never the real API, never the host's tools (live_test.rb's checks
 # alone, when one is given).
 ENV["RACK_ENV"] = "test"
@@ -77,19 +77,19 @@ def store_with(rows = ROWS)
 end
 
 # The app's own defaults, with no tools at all: a test that wants an answer gives its own FakeTools
-NO_TOOLS = FakeTools.new(listener: false) { FakeTools.failure("no tools in the tests") }
-App.opts[:cli] = NO_TOOLS
-App.opts[:jobs] = Anfs::Jobs.new(hub: App.opts[:hub], cli: NO_TOOLS)
-App.opts[:tailnet] = Anfs::Tailnet.new(cli: NO_TOOLS)
-App.opts[:restart] = Anfs::Restart.new(cli: NO_TOOLS)
-App.opts[:about] = Anfs::About.new(cli: NO_TOOLS, help: App.opts[:help])
+NO_TOOLS = FakeTools.new(socket: false) { FakeTools.failure("no tools in the tests") }
+App.opts[:rpc] = NO_TOOLS
+App.opts[:jobs] = Anfs::Jobs.new(hub: App.opts[:hub], rpc: NO_TOOLS)
+App.opts[:tailnet] = Anfs::Tailnet.new(rpc: NO_TOOLS)
+App.opts[:restart] = Anfs::Restart.new(rpc: NO_TOOLS)
+App.opts[:about] = Anfs::About.new(rpc: NO_TOOLS, help: App.opts[:help])
 
 # A Tailnet whose `tsm serve list` is the answer the block gives (FakeTools: never the real tool),
 # read at once
 module TailnetAnswering
   def tailnet_answering(port: 9292, &answer)
     tools = FakeTools.new { |method, _| method == "tsm.serve.list" ? answer.call : FakeTools.failure("not tsm") }
-    Anfs::Tailnet.new(cli: tools, port:).tap(&:refresh)
+    Anfs::Tailnet.new(rpc: tools, port:).tap(&:refresh)
   end
 end
 

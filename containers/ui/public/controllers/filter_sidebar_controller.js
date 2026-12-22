@@ -7,7 +7,7 @@ import { FILTERS, isOn, set } from "../prefs.js"
 // away and back: its « or × (close), the arrow at the table's top-left corner (toggle, pointing
 // back out while folded), kept in this browser for every such page (public/prefs.js). On a phone it
 // is a sheet over the page, opened from the Filters button (open) and closed by its × or Esc. Its
-// state is on <html>, so the frame's reload after a choice (and the event stream's morph) keeps it;
+// state is on <html>, so the frame's reload after a choice (and the page updates' morph) keeps it;
 // a visit to another page closes the sheet.
 const DESKTOP = "(min-width: 768px)"
 const root = document.documentElement
@@ -16,7 +16,7 @@ const root = document.documentElement
 // one (anfs-2zvbq): the sidebar's form advances the address bar, so each of its reloads is promoted
 // to a page visit that renders nothing (Turbo's willRender: false) but still sends the event, which
 // closed the sheet at the search's first pause. Its render is what only a real one calls; a morph
-// (the event stream's refresh) keeps the page, and the sheet.
+// (the page updates' refresh) keeps the page, and the sheet.
 document.addEventListener("turbo:before-render", (event) =>
   closingOnRender(event.detail, () => delete root.dataset.filterSheet))
 

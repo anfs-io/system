@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
-# A Rack streaming body: one server-sent-events connection, held open for as
+# A page's updates: a Rack streaming body, one server-sent-events connection, held open for as
 # long as the page is. It sends one component as a Turbo Stream on connect
 # and again whenever something it depends on changes.
-class EventStream
+class PageUpdates
   HEADERS = { "content-type" => "text/event-stream", "cache-control" => "no-cache" }.freeze
   REFRESH = %(<turbo-stream action="refresh"></turbo-stream>)
 
@@ -20,13 +20,13 @@ class EventStream
   end
 
   def call(stream)
-    queue = @hub.subscribe
+    queue = @hub.follow
     stream.write(@target ? event : ": connected\n\n")
     loop { stream.write(relevant?(changes(queue)) ? event : ": keepalive\n\n") }
   rescue IOError, SystemCallError
     nil # the browser went away
   ensure
-    @hub.unsubscribe(queue)
+    @hub.unfollow(queue)
     stream.close
   end
 
@@ -43,7 +43,7 @@ class EventStream
   def relevant?(keys) = keys.any? { |key| key && (@keys.nil? || @keys.include?(key)) }
 
   def event
-    html = @target ? Views::Stream.new(target: @target, content: @content.call).call : REFRESH
+    html = @target ? Views::PageUpdate.new(target: @target, content: @content.call).call : REFRESH
     "#{html.each_line.map { "data: #{it.chomp}\n" }.join}\n"
   end
 end

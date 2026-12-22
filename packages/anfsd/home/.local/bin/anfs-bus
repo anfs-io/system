@@ -34,7 +34,7 @@
 #                                  default); nats: server.conf rendered from nats.env and the
 #                                  device joins (anfs/dvm), SIGHUP to NATS, and anfsd restarted
 #                                  when link.env changed (it reads that at its start)
-#   notify-test [--wait S]         a notify.test event in the machine scope, through the shipper, the
+#   test-notify [--wait S]         a notify.test event in the machine scope, through the shipper, the
 #                                  stream and anfsd's notify sink to anfs notify; waits (30 s) for
 #                                  what came of it in notify.json's test: sent (exit 0), dropped
 #                                  or failed with why (1). On a leaf the hub tells you: published,
@@ -110,7 +110,7 @@ dropping a connection; anfsd is restarted when link.env changed (the
 sources and hubs it reads at its start)" --arg "[service]"
 cli_cmd logs "The services' log: the files (macOS) or the journal (Linux)" \
   --opt "-f --follow: Keep printing" --arg "[service]" --grant read --result text --grant-write-if follow
-cli_cmd notify-test "Try a notification through the running anfsd
+cli_cmd test-notify "Try a notification through the running anfsd
 
 Try a notification through the running anfsd: a notify.test event in
 the machine scope goes through the shipper, the stream and anfsd's notify
@@ -668,11 +668,11 @@ _bus_reload_nats() {
   if anfs_service_load ANFS_BUS_SVC_ANFSD; then _bus_say anfsd "restarted (link.env changed)"; else _bus_say anfsd failed; return 1; fi
 }
 
-# --- notify-test ------------------------------------------------------------------------------
+# --- test-notify ------------------------------------------------------------------------------
 
 # A notify.test event in the machine scope (events.sh's anfs_event_log: the shipper takes it to the
 # stream), then notify.json's test, until it names this one's subject
-cmd_notify_test() {
+cmd_test_notify() {
   local wait="${CLI_OPT[wait]:-30}" pid="" subject f="$ANFSD_STATE_HOME/notify.json" i got st detail role="alone" hub
   [[ "$wait" =~ ^[0-9]+$ ]] || cli_usage_err "--wait is seconds: $wait"
   [[ ! -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFSD_STATE_HOME/anfsd.pid")

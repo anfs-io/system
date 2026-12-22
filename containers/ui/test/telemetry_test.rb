@@ -39,7 +39,7 @@ class TelemetryTest < AppTest
       boom = Class.new(ui) { route { |_r| raise ArgumentError, "boom" } }
       builder.run lambda { |env|
         case env["PATH_INFO"]
-        when "/stream" then [200, { "content-type" => "text/event-stream" }, ["data: x\n\n"]]
+        when "/updates" then [200, { "content-type" => "text/event-stream" }, ["data: x\n\n"]]
         when "/boom" then boom.app.call(env)
         else ui.app.call(env)
         end
@@ -79,10 +79,10 @@ class TelemetryTest < AppTest
     assert_equal "anfs-ui", span.resource.attribute_enumerator.to_h["service.name"]
   end
 
-  test "leaves the heartbeat (/up) and the event stream (/stream) untraced" do
+  test "leaves the heartbeat (/up) and the page updates (/updates) untraced" do
     get "/up"
     assert last_response.ok?
-    get "/stream"
+    get "/updates"
     assert last_response.ok?
 
     assert_empty spans

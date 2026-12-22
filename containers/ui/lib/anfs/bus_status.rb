@@ -40,7 +40,7 @@ module Anfs
         @current = State.new(state:, since: same ? previous.since : Time.now, detail:, retry_at:)
       end
       @log.call("anfs-ui: bus #{state}: #{detail}") unless previous.state == state || state == :connecting
-      @hub&.publish("bus")
+      @hub&.changed("bus")
     end
   end
 end

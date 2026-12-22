@@ -1,22 +1,22 @@
 # anfs
 #
-# anfs/anfs's hooks: the toolkit API's listener (lib/anfs/listener.sh). post_install writes and
+# anfs/anfs's hooks: the toolkit API's socket (lib/anfs/rpc.sh). post_install writes and
 # loads it: a launchd agent on macOS (TCP 127.0.0.1:47100, a token per grant), two systemd user
 # sockets on Linux (rpc.sock read, rpc-write.sock write). post_remove unloads and deletes it; the
 # tokens stay in $ANFS_STATE_HOME/rpc for a reinstall (anfs implode deletes them).
 #
 # The lib is the one ppm runs on (ANFS_LIB_DIR: the installed anfs's).
 
-_anfs_pkg_listener() {
+_anfs_pkg_rpc() {
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/paths.sh"
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/listener.sh"
+  source "$ANFS_LIB_DIR/rpc.sh"
 }
 
 post_install() {
-  _anfs_pkg_listener
-  anfs_rpc_listener_install
+  _anfs_pkg_rpc
+  anfs_rpc_socket_install
   if [[ "$(_anfs_rpc_os)" == macos ]]; then
     user_message "The toolkit API listens on 127.0.0.1:$ANFS_RPC_PORT (launchd $ANFS_RPC_LABEL);" \
                  " a connection's first line is {\"token\":\"...\"}, from \$ANFS_STATE_HOME/rpc/token.read or token.write"
@@ -26,6 +26,6 @@ post_install() {
 }
 
 post_remove() {
-  _anfs_pkg_listener
-  anfs_rpc_listener_remove
+  _anfs_pkg_rpc
+  anfs_rpc_socket_remove
 }

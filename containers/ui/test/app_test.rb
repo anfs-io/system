@@ -147,7 +147,7 @@ class AppGuardsAndAssetsTest < AppPagesTest
     get "/nope"
     assert_equal 404, last_response.status
 
-    get "/stream", show: "nope"
+    get "/updates", show: "nope"
     assert_equal 404, last_response.status
   end
 
@@ -383,7 +383,7 @@ class AppEventsPageTest < AppPagesTest
 
     body = last_response.body
     assert_has body, 'id="events"', "report.filed", "r-20261023-1", "anfs", "claude:2e9431a0 as maintainer",
-               "container.died", "valkey_valkey_1", "host", "podman", 'src="/stream?show=events',
+               "container.died", "valkey_valkey_1", "host", "podman", 'src="/updates?show=events',
                "cnfs.partitia.report.filed", "m2vq7cfr4k"
     refute_has body, "io.cnfs", ">partitia<"
     assert_operator body.index("report.filed"), :<, body.index("container.died")
@@ -399,7 +399,7 @@ class AppEventsPageTest < AppPagesTest
     get "/events", page: "2"
     subjects = last_response.body.scan(/ppm installed (s\d{3})/).flatten
     assert_equal (20..69).to_a.reverse.map { format("s%03d", it) }, subjects
-    assert_has last_response.body, "51–100 of 120 events", 'src="/stream?show=events&page=2"'
+    assert_has last_response.body, "51–100 of 120 events", 'src="/updates?show=events&page=2"'
 
     get "/events", page: "4"
     assert_has last_response.body, "There is no page 4", 'href="/events?page=3"'
@@ -455,8 +455,8 @@ class AppWithNoToolsTest < AppPagesTest
 
   def store
     @store ||= Anfs::Store.new.tap do |store|
-      none = FakeTools.new(listener: false) { FakeTools.failure(UNREACHABLE, exit: nil) }
-      poller = Anfs::Poller.new(store:, hub: Anfs::Hub.new, cli: none)
+      none = FakeTools.new(socket: false) { FakeTools.failure(UNREACHABLE, exit: nil) }
+      poller = Anfs::Poller.new(store:, hub: Anfs::Hub.new, rpc: none)
       Anfs::KINDS.each_value { poller.refresh(it) }
     end
   end
@@ -507,7 +507,7 @@ class AppLongListsTest < AppPagesTest
     assert_match %r{href="/packages\?q=category%3Aeven&per=20"[^>]*rel="prev"}, body
     assert_match %r{href="/packages\?q=category%3Aeven&page=3&per=20"[^>]*rel="next"}, body
     assert_has body, 'name="back" value="q=category%3Aeven&page=2&per=20"',
-               'src="/stream?show=packages&q=category%3Aeven&page=2&per=20"'
+               'src="/updates?show=packages&q=category%3Aeven&page=2&per=20"'
   end
 
   test "says a page past the last is not there, and links the last" do
@@ -518,10 +518,10 @@ class AppLongListsTest < AppPagesTest
     assert_has last_response.body, "There is no page 9", 'href="/packages?page=3"'
   end
 
-  test "renders the event stream's panel for the page it was opened with" do
+  test "renders the page updates' panel for the page it was opened with" do
     store = self.store
     klass = Class.new(App) { opts[:store] = store }
-    watch = klass.new(Rack::MockRequest.env_for("/stream")).send(:watch, "packages", { "page" => "3" })
+    watch = klass.new(Rack::MockRequest.env_for("/updates")).send(:watch, "packages", { "page" => "3" })
 
     assert_has watch.content.call.call, "101–120 of 120 packages"
   end
@@ -753,7 +753,7 @@ class AppActivityTest < AppPagesTest
 
   test "shows a job's output, and 404 for one it does not know" do
     get "/commands/ab12"
-    assert_has last_response.body, 'id="job-ab12"', "failed (exit 1)", "ppm: &lt;no&gt;", "/stream?show=job:ab12"
+    assert_has last_response.body, 'id="job-ab12"', "failed (exit 1)", "ppm: &lt;no&gt;", "/updates?show=job:ab12"
     assert_match %r{<a href="/events" class="[^"]*" aria-current="page">Events</a>}, last_response.body
 
     get "/commands/ffff"

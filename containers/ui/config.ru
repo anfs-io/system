@@ -17,7 +17,7 @@ end
 require_relative "app"
 
 # Traces to the telemetry stack, only when OTEL_EXPORTER_OTLP_ENDPOINT is set (compose.yml:
-# ANFS_UI_OTLP_ENDPOINT); unset, nothing of OpenTelemetry is loaded. /up and /stream untraced.
+# ANFS_UI_OTLP_ENDPOINT); unset, nothing of OpenTelemetry is loaded. /up and /updates untraced.
 Anfs::Telemetry.install(self)
 
 # The bus is a dependency (container.yml depends:): unreachable or broken, the page says so and
@@ -32,7 +32,7 @@ events_dir = ENV.fetch("ANFS_UI_EVENTS_DIR") do
 end
 Thread.new do
   poller.events.load(events_dir)
-  App.opts[:hub].publish("events")
+  App.opts[:hub].changed("events")
 end
 # Re-read a tool's lists as soon as a command run from here has finished; a plugin forgets what it
 # read, and its page is refreshed.

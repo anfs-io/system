@@ -21,7 +21,7 @@ module PollerHelpers
     FakeTools.new { |method, _| answers.fetch(method) { flunk "no read expected: #{method}" } }
   end
 
-  def poller(cli) = Anfs::Poller.new(store: @store, hub: @hub, cli:, bus: nil)
+  def poller(rpc) = Anfs::Poller.new(store: @store, hub: @hub, rpc:, bus: nil)
 end
 
 class PollerTest < UiTest
@@ -32,10 +32,10 @@ class PollerTest < UiTest
     @hub = Anfs::Hub.new
   end
 
-  test "publishes a kind when its rows change, and not when they are the same" do
+  test "says a kind changed when its rows change, and not when they are the same" do
     answers = [[], [], [{ "name" => "a" }]]
     poller = poller(FakeTools.new { |method, _| method == "pmm.list" ? answers.shift : flunk(method) })
-    queue = @hub.subscribe
+    queue = @hub.follow
 
     3.times { poller.refresh(Anfs::KINDS.fetch("machines")) }
 
@@ -178,7 +178,7 @@ class PollerCoordinatorsTest < UiTest
   end
 
   test "follows lease.* events with no command: claimed is its actor, working; released is free" do
-    queue = @hub.subscribe
+    queue = @hub.follow
     @poller.apply(lease("expired", "tkj76y3nfx", "claude:9f3e2d1c"))
     @poller.apply(lease("claimed", "tkj76y3nfx"))
     assert_equal "claude:9f3e2d1c (working)", holder("anfs")
@@ -214,9 +214,9 @@ class PollerCoordinatorsTest < UiTest
     assert_nil holder("anfs")
   end
 
-  test "keeps the last leases when wsm lease list fails, and publishes nothing when nothing changed" do
+  test "keeps the last leases when wsm lease list fails, and says nothing changed when nothing did" do
     @leases = -> { FakeTools.failure("wsm: no lease", exit: 64) }
-    queue = @hub.subscribe
+    queue = @hub.follow
     @poller.refresh(@spaces)
 
     assert_equal "claude:5a52b1c0 (listening)", holder("anfs")
@@ -265,7 +265,7 @@ class PollerTimingTest < UiTest
   # Starts the poller (the first lists at once), lets the bus's first second, its events and `wait`
   # pass, then the block
   def run_with(list, wait: 3)
-    poller = Anfs::Poller.new(store: @store, hub: @hub, cli: @tools, kinds: @kinds, bus: Bus.new(@clock, list),
+    poller = Anfs::Poller.new(store: @store, hub: @hub, rpc: @tools, kinds: @kinds, bus: Bus.new(@clock, list),
                               clock: @clock).start
     @clock.advance(1 + wait)
     yield poller if block_given?
@@ -312,7 +312,7 @@ class PollerTimingTest < UiTest
 
   test "coalesces the re-renders a burst of events causes" do
     @store.put("containers", result(VALKEY))
-    queue = @hub.subscribe
+    queue = @hub.follow
     verbs = %w[created started died removed]
 
     run_with(Array.new(200) { |i| container(verbs[i % 4], "valkey_valkey_1") } +

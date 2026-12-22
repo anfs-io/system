@@ -83,7 +83,7 @@ cli_cmd status "Tailnet status for this node; what follows goes on to tailscale 
 cli_cmd show "Render the flags the config produces, secret masked" \
   --detail "hostname:Name config join set ownership tags[]:- join_flags[]:- set_flags[]:-" --grant read
 cli_group serve "What this machine serves on the tailnet (tailscale serve)"
-cli_cmd "serve list" "Each URL this machine serves on the tailnet and the local target it reaches" \
+cli_cmd "serve list" "Each URL this machine serves on the tailnet and the target it reaches" \
   --alias ls \
   --table "URL:url TARGET:target FUNNEL:funnel? :port# :host :path :kind :online?" --grant read
 cli_cmd "serve apply" "Serve what ~/.config/tailscale/serve.yml declares (tailnet only; adds and changes, never removes)" --grant terminal \

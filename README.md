@@ -276,7 +276,7 @@ that agent CLI (claude, opencode, pi, antigravity) in an `anfs work` job, superv
 watching; its life is `run.*` events. `anfs agent ls|unhandled|show|logs|stop|rules|match`. What a run commits lands (merge, install,
 push) as the space's `approvals:` say, the person answering in `anfs inbox`. A `rules:` entry
 `{on: <type>, notify: person}` tells you of an event through `anfs notify`; none does until a
-space writes one (`ANFS_NOTIFY=off` turns them off on a host; `anfs bus notify-test` checks the
+space writes one (`ANFS_NOTIFY=off` turns them off on a host; `anfs bus test-notify` checks the
 path). A file report's `BACKLOG.md` is a view anfsd writes from the reports' records.
 
 And it follows `podman events`: containers and pods starting, dying, removed and their health are

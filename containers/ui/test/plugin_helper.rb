@@ -35,7 +35,7 @@ class PluginTest < UiTest
     def all = []
     def [](_id) = nil
 
-    def command(request:, subject:, verb:, **)
+    def start_call(request:, subject:, verb:, **)
       @started << { request:, subject:, verb: }
       Anfs::Jobs::Job.new("feed", "plugin", subject, verb, request.words, "running", nil, [], Time.now, nil, request)
     end
@@ -51,13 +51,13 @@ class PluginTest < UiTest
       failed = data.is_a?(Hash) && data.key?("exit")
       failed ? FakeTools.failure(data["error"].to_s, exit: data["exit"], command: method.split(".")) : data
     end
-    cli = @plugin_tools
-    plugins = Anfs::Plugins.new([File.expand_path(dir)], cli:)
+    rpc = @plugin_tools
+    plugins = Anfs::Plugins.new([File.expand_path(dir)], rpc:)
     raise "plugin did not load: #{plugins.failures.map(&:error).join("; ")}" unless plugins.failures.empty?
 
     jobs = plugin_jobs
     @ui = Class.new(App) do
-      opts.merge!(plugins:, jobs:, cli:, store: store_with({}), local_only: true)
+      opts.merge!(plugins:, jobs:, rpc:, store: store_with({}), local_only: true)
       plugins.mount(self)
     end
     header "Host", "localhost"

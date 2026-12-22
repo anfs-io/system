@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
-# The toolkit API's listener (units/toolkit-api/02-socket): core/anfs's post_install writes and
+# The toolkit API's socket (units/toolkit-api/02-socket): core/anfs's post_install writes and
 # loads a launchd agent (macOS) or two systemd user sockets (Linux); post_remove and anfs implode
 # unload and delete them. A temp $HOME; launchctl and systemctl are stubs that log their argv:
 # nothing here loads a unit or listens. The platform is ANFS_RPC_OS.
-# Run: bats packages/anfs/tests/listener.bats
+# Run: bats packages/anfs/tests/socket.bats
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -155,12 +155,12 @@ systemctl --user daemon-reload" ]
   [[ "$output" == *"could not enable anfs-rpc.socket"* ]]
 }
 
-@test "anfs implode: the listener unloaded and deleted before anything else, the tokens with it" {
+@test "anfs implode: the socket unloaded and deleted before anything else, the tokens with it" {
   ANFS_RPC_OS=macos hook post_install
   : > "$CALLS"
   ANFS_RPC_OS=macos run "$HOME/.local/bin/anfs" implode -y </dev/null
   [ "$status" -eq 0 ]
-  [[ "${lines[1]}" == *"the toolkit API's listener"* ]]
+  [[ "${lines[1]}" == *"the toolkit API's socket"* ]]
   [ "$(cat "$CALLS")" = "launchctl bootout gui/$(id -u)/io.anfs.rpc" ]
   [ ! -e "$PLIST" ] && [ ! -e "$RPC" ]
 }

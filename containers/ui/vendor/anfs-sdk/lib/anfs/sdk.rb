@@ -12,7 +12,7 @@ require_relative "sdk/client"
 
 # anfs's toolkit API as Ruby: Anfs.client.dsm.list(state: "draft")
 module Anfs
-  # A client (Anfs::SDK::Client's options: transport:, url:, token:, token_file:, exec:, listener:,
+  # A client (Anfs::SDK::Client's options: transport:, url:, token:, token_file:, exec:, socket:,
   # grant:, timeout:, env:)
   def self.client(**) = SDK::Client.new(**)
 end

@@ -43,8 +43,8 @@ class SkillsTest < AppTest
     @app ||= begin
       store = self.store
       jobs = self.jobs
-      cli = tools
-      Class.new(App) { opts.merge!(store:, jobs:, cli:) }.app
+      rpc = tools
+      Class.new(App) { opts.merge!(store:, jobs:, rpc:) }.app
     end
   end
 
@@ -110,10 +110,10 @@ class SkillsListTest < SkillsTest
          { "REMOTE_ADDR" => "127.0.0.1", "HTTP_ORIGIN" => "http://localhost" }
     assert_equal [[Anfs::KINDS.fetch("skills"), "install", "anfs/bye"]], jobs.started
     assert last_response.headers["content-type"].start_with?("text/vnd.turbo-stream.html")
-    assert_equal EventStream::REFRESH, body
+    assert_equal PageUpdates::REFRESH, body
   end
 
-  test "is refreshed whole by its event stream when the list or a command of it changes" do
+  test "is refreshed whole by its page updates when the list or a command of it changes" do
     watch = App.allocate.send(:watch, "skills")
 
     assert_nil watch.target
@@ -162,7 +162,7 @@ class SkillPageTest < SkillsTest
 
     failing = FakeTools.new { FakeTools.failure("psm: no answer", exit: 124) }
     store = self.store
-    broken = Class.new(App) { opts.merge!(store:, cli: failing) }.app
+    broken = Class.new(App) { opts.merge!(store:, rpc: failing) }.app
     response = broken.call(Rack::MockRequest.env_for("/skills/anfs/pmm-images", "HTTP_HOST" => "localhost"))
     assert_has response[2].join, "psm show failed (exit 124)", "psm: no answer"
   end

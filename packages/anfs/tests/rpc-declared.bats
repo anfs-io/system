@@ -121,19 +121,19 @@ err() { printf '{"jsonrpc":"2.0","id":1,"error":{"code":%s,"message":"%s' "$1" "
   run rpc <<<"$(req chorus.project.list)"
   [ "$output" = "$(ok '["chorus","project","list"]')" ]
   run rpc <<<"$(req chorus.project.new '{"name":"x"}')"
-  [ "$output" = "$(err -32002 'refused: a write request (new) under --grant read')\"}}" ]
+  [ "$output" = "$(err -32002 'refused: a write method (new) under the read grant')\"}}" ]
 }
 
 @test "a write: refused under --grant read, run under --grant write" {
   run rpc <<<"$(req chorus.state '{"id":"anfs-x","state":"done"}')"
-  [ "$output" = "$(err -32002 'refused: a write request (state) under --grant read')\"}}" ]
+  [ "$output" = "$(err -32002 'refused: a write method (state) under the read grant')\"}}" ]
   run rpc --grant write <<<"$(req chorus.state '{"id":"anfs-x","state":"done","yes":true}')"
   [ "$status" -eq 0 ]
   # an action's output that is not JSON Lines is its text
   [ "$output" = "$(ok '"[\"chorus\",\"state\",\"anfs-x\",\"done\",\"-y\"]"')" ]
   # undeclared as a read, a write: lint
   run rpc <<<"$(req chorus.lint)"
-  [ "$output" = "$(err -32002 'refused: a write request (lint) under --grant read')\"}}" ]
+  [ "$output" = "$(err -32002 'refused: a write method (lint) under the read grant')\"}}" ]
 }
 
 @test "what the tool does not have, or implode, is refused under either grant" {
@@ -208,7 +208,7 @@ J
   [ "$output" = "$e77"'["chorus","join","--dry-run"]}}}' ]
   run rpc --grant write <<<"$(req chorus.join '{"yes":true}')"
   [ "$output" = "$e77"'["chorus","join","-y"]}}}' ]
-  run rpc --grant write <<<"$(req anfs.detach '{"runs":[{"method":"chorus.lint"},{"method":"chorus.join"}],"name":"j"}')"
+  run rpc --grant write <<<"$(req anfs.detach '{"calls":[{"method":"chorus.lint"},{"method":"chorus.join"}],"name":"j"}')"
   [ "$output" = "$e77"'["chorus","join"]}}}' ]
   [ ! -e "$HOME/.local/state/anfs/rpc/detached/j" ]
   # the tool itself runs it: the refusal is the API's

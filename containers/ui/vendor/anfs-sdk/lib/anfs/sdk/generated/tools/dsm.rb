@@ -8,11 +8,12 @@ module Anfs
     module Tools
       # the document store manager: a space's items, units, documents, questions and register
       #
-      # The tool dsm (anfs/dsm). dsm: 20 methods, the groups unit, new, notice, format, store, config.
+      # The tool dsm (anfs/dsm). dsm: 20 methods, the groups units, new, notice, format, store,
+      # config.
       class Dsm < ::Anfs::SDK::Tool
-        # The dsm unit commands
-        def unit
-          @unit ||= Unit.new(@client)
+        # The dsm units commands
+        def units
+          @units ||= Units.new(@client)
         end
 
         # The dsm new commands
@@ -218,11 +219,11 @@ module Anfs
           verified: nil
         )
 
-        # The result of dsm.feature: a row with the fields area (String, nil), deferred (Boolean, nil), done
+        # The result of dsm.features: a row with the fields area (String, nil), deferred (Boolean, nil), done
         # (Boolean, nil), feature (String, nil), file (String, nil), item (String, nil), line (Numeric, nil),
         # n (Numeric, nil), p (String, nil), priority (Numeric, nil), progress (String, nil), ref (String,
         # nil), slug (String, nil), state (String, nil), unit (String, nil), what (String, nil).
-        FeatureResult = ::Anfs::SDK::Result.define(
+        FeaturesResult = ::Anfs::SDK::Result.define(
           area: nil,
           deferred: nil,
           done: nil,
@@ -241,14 +242,14 @@ module Anfs
           what: nil
         )
 
-        # The result of dsm.doc: a row with the fields attached_kind (String, nil), attached_to (String, nil),
-        # date (String, nil), decisions (Array<String>), description (String, nil), file (String, nil), frozen
-        # (Boolean, nil), generated (String, nil), items (Array<String>), justifies (Array<String>),
+        # The result of dsm.docs: a row with the fields attached_kind (String, nil), attached_to (String,
+        # nil), date (String, nil), decisions (Array<String>), description (String, nil), file (String, nil),
+        # frozen (Boolean, nil), generated (String, nil), items (Array<String>), justifies (Array<String>),
         # linked_from (Array<String>), path (String, nil), status (String, nil), superseded_by
         # (Array<String>), supersedes (Array<String>), tags (Array<String>), title (String, nil), type
         # (String, nil), typed (Boolean, nil), unit (String, nil), updated (String, nil), url (String, nil),
         # verified (String, nil).
-        DocResult = ::Anfs::SDK::Result.define(
+        DocsResult = ::Anfs::SDK::Result.define(
           attached_kind: nil,
           attached_to: nil,
           date: nil,
@@ -274,11 +275,11 @@ module Anfs
           verified: nil
         )
 
-        # The result of dsm.decision: a row with the fields by (String, nil), date (String, nil), id (String,
+        # The result of dsm.decisions: a row with the fields by (String, nil), date (String, nil), id (String,
         # nil), justifies (Array<String>), kind (String, nil), line (Numeric, nil), path (String, nil), ref
         # (String, nil), status (String, nil), superseded_by (Array<String>), supersedes (Array<String>),
         # title (String, nil), unit (String, nil).
-        DecisionResult = ::Anfs::SDK::Result.define(
+        DecisionsResult = ::Anfs::SDK::Result.define(
           by: nil,
           date: nil,
           id: nil,
@@ -432,7 +433,7 @@ module Anfs
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param dir [String, Numeric] (the argument [dir])
         # @return [Array<ListResult>] a row each: the fields are ListResult's
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def list(
           unblocked: nil,
@@ -528,7 +529,7 @@ module Anfs
         # it: path, type, date, status, title, description, relation), body and
         # sections (the body's ## sections as text, by heading: spec, plan, tasks,
         # log, ...), fields (the front matter); a unit's catalog, features (its rows:
-        # dsm feature has every column), documents and body. A document: type,
+        # dsm features has every column), documents and body. A document: type,
         # title, description, date, updated, status, frozen, unit, attached_to, and
         # both directions of every relation: items, decisions and justifies,
         # supersedes and superseded_by, links_to and linked_from. url: its page in
@@ -550,7 +551,7 @@ module Anfs
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param ref [String, Numeric] (required; the argument ref)
         # @return [ShowResult] a frozen Data: the fields are ShowResult's
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def show(
           ref:,
@@ -586,7 +587,7 @@ module Anfs
         # --json adds slug, what, ref, done, deferred, p (the P cell as written), file
         # and line.
         #
-        # Method dsm.feature (dsm feature). Grant: read. Package: anfs/dsm.
+        # Method dsm.features (dsm features). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
@@ -615,10 +616,10 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param unit_arg [String, Numeric] (the argument [unit])
-        # @return [Array<FeatureResult>] a row each: the fields are FeatureResult's
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @return [Array<FeaturesResult>] a row each: the fields are FeaturesResult's
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
-        def feature(
+        def features(
           source: nil,
           repo: nil,
           space: nil,
@@ -669,7 +670,7 @@ module Anfs
             "columns" => columns,
             "unit_arg" => unit_arg
           }
-          call("dsm.feature", params, &)
+          call("dsm.features", params, &)
         end
 
         # The source's documents: DOCUMENT TYPE DATE STATUS UNIT TITLE
@@ -684,7 +685,7 @@ module Anfs
         # (its last commit), generated, verified, tags, typed (false: by its place
         # only), frozen (an accepted ADR), file and url (its page in the anfs ui).
         #
-        # Method dsm.doc (dsm doc). Grant: read. Package: anfs/dsm.
+        # Method dsm.docs (dsm docs). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Logs and transcripts too
@@ -727,10 +728,10 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param dir [String, Numeric] (the argument [dir])
-        # @return [Array<DocResult>] a row each: the fields are DocResult's
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @return [Array<DocsResult>] a row each: the fields are DocsResult's
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
-        def doc(
+        def docs(
           all: nil,
           repo: nil,
           space: nil,
@@ -795,7 +796,7 @@ module Anfs
             "columns" => columns,
             "dir" => dir
           }
-          call("dsm.doc", params, &)
+          call("dsm.docs", params, &)
         end
 
         # Every decision, newest first: DECISION DATE STATUS UNIT TITLE
@@ -806,7 +807,7 @@ module Anfs
         # adds ref (an ADR's path; units/<unit>.md#d<n>), kind (adr, unit), path, line,
         # by, supersedes, superseded_by and justifies (the standards it justifies).
         #
-        # Method dsm.decision (dsm decision). Grant: read. Package: anfs/dsm.
+        # Method dsm.decisions (dsm decisions). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
@@ -831,10 +832,10 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param dir [String, Numeric] (the argument [dir])
-        # @return [Array<DecisionResult>] a row each: the fields are DecisionResult's
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @return [Array<DecisionsResult>] a row each: the fields are DecisionsResult's
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
-        def decision(
+        def decisions(
           repo: nil,
           space: nil,
           yes: nil,
@@ -877,7 +878,7 @@ module Anfs
             "columns" => columns,
             "dir" => dir
           }
-          call("dsm.decision", params, &)
+          call("dsm.decisions", params, &)
         end
 
         # What can start now: ITEM PRIORITY UNBLOCKS UNIT TITLE, the first first
@@ -912,7 +913,7 @@ module Anfs
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param dir [String, Numeric] (the argument [dir])
         # @return [Array<NextResult>] a row each: the fields are NextResult's
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def next(
           repo: nil,
@@ -1001,7 +1002,7 @@ module Anfs
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param id_arg [String, Numeric] (the argument [id])
         # @return [Array<GraphResult>] a row each: the fields are GraphResult's
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def graph(
           format: nil,
@@ -1107,7 +1108,7 @@ module Anfs
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param word [String, Numeric, Array<String, Numeric>] (required; the argument word...)
         # @return [Array<SearchResult>] a row each: the fields are SearchResult's
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def search(
           word:,
@@ -1188,7 +1189,7 @@ module Anfs
         # @param limit [String, Numeric] The first n rows of each list (default 5; 0: counts only) (n)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def counts(
           repo: nil,
@@ -1237,7 +1238,7 @@ module Anfs
         # @param stats [String, Numeric] (the argument [stats])
         # @param dir [String, Numeric] (the argument [dir])
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def index(
           here: nil,
@@ -1288,7 +1289,7 @@ module Anfs
         # @param id [String, Numeric] (required; the argument id)
         # @param state [String, Numeric] (required; the argument state)
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def state(
           id:,
@@ -1337,7 +1338,7 @@ module Anfs
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param id [String, Numeric] (required; the argument id)
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def promote(
           id:,
@@ -1382,7 +1383,7 @@ module Anfs
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param id [String, Numeric] (required; the argument id)
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def verify(
           id:,
@@ -1432,7 +1433,7 @@ module Anfs
         # @param field [String, Numeric] (required; the argument field)
         # @param value [String, Numeric] (required; the argument value)
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def set(
           id:,
@@ -1490,7 +1491,7 @@ module Anfs
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param id [String, Numeric] (required; the argument id)
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def ask(
           id:,
@@ -1554,7 +1555,7 @@ module Anfs
         # @param question [String, Numeric] (required; the argument question)
         # @param value [String, Numeric] (the argument [value])
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def answer(
           id:,
@@ -1598,7 +1599,7 @@ module Anfs
         # command. Woken by the question.answered and question.asked events of the
         # item (the source's space), any source.updated, and a change of the file (a
         # pull); the file is read again then, never on a timer. Then prints those
-        # questions (--json: dsm question's rows).
+        # questions (--json: dsm questions' rows).
         #
         # Method dsm.wait (dsm wait). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
@@ -1611,7 +1612,7 @@ module Anfs
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param id [String, Numeric] (required; the argument id)
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def wait(
           id:,
@@ -1641,7 +1642,7 @@ module Anfs
         # value (true/false, a string, a list), note, asked_by, session, asked_at,
         # answered_by, answered_at.
         #
-        # Method dsm.question (dsm question; aliases: qa). Grant: read. Package: anfs/dsm.
+        # Method dsm.questions (dsm questions; aliases: qa). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
@@ -1652,9 +1653,9 @@ module Anfs
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param id [String, Numeric] (the argument [id])
         # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
-        def question(
+        def questions(
           repo: nil,
           space: nil,
           state: nil,
@@ -1669,7 +1670,7 @@ module Anfs
             "yes" => yes,
             "id" => id
           }
-          call("dsm.question", params, &)
+          call("dsm.questions", params, &)
         end
 
         # Check the source against format 2 (FORMAT.md)
@@ -1695,7 +1696,7 @@ module Anfs
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param dir [String, Numeric] (the argument [dir])
         # @return [Array<LintResult>] a row each: the fields are LintResult's
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def lint(
           warn_ok: nil,
@@ -1772,7 +1773,7 @@ module Anfs
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param dir [String, Numeric] (the argument [dir])
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def migrate(
           to: nil,
@@ -1798,9 +1799,9 @@ module Anfs
           call("dsm.migrate", params, &)
         end
 
-        # dsm unit: 2 methods
-        class Unit < ::Anfs::SDK::Tool
-          # The result of dsm.unit.list: a row with the fields done (String, nil), items (String, nil),
+        # dsm units: 2 methods
+        class Units < ::Anfs::SDK::Tool
+          # The result of dsm.units.list: a row with the fields done (String, nil), items (String, nil),
           # objective (String, nil), open (String, nil), path (String, nil), state (String, nil), unit (String,
           # nil), url (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
@@ -1818,7 +1819,7 @@ module Anfs
           #
           # OPEN counts the items draft or ready; DONE those done or dropped.
           #
-          # Method dsm.unit.list (dsm unit list; aliases: ls). Grant: read. Package: anfs/dsm.
+          # Method dsm.units.list (dsm units list; aliases: ls). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
@@ -1837,7 +1838,7 @@ module Anfs
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param dir [String, Numeric] (the argument [dir])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
             repo: nil,
@@ -1872,12 +1873,12 @@ module Anfs
               "columns" => columns,
               "dir" => dir
             }
-            call("dsm.unit.list", params, &)
+            call("dsm.units.list", params, &)
           end
 
           # Rewrite each unit's generated list of its items (## Items)
           #
-          # Method dsm.unit.sync (dsm unit sync). Grant: write. Package: anfs/dsm.
+          # Method dsm.units.sync (dsm units sync). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say which units would change; write nothing
@@ -1886,7 +1887,7 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param dir [String, Numeric] (the argument [dir])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def sync(
             dry_run: nil,
@@ -1903,7 +1904,7 @@ module Anfs
               "yes" => yes,
               "dir" => dir
             }
-            call("dsm.unit.sync", params, &)
+            call("dsm.units.sync", params, &)
           end
         end
 
@@ -1934,7 +1935,7 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param title [String, Numeric, Array<String, Numeric>] (required; the argument title...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def item(
             title:,
@@ -1988,7 +1989,7 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param title [String, Numeric, Array<String, Numeric>] (required; the argument title...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def doc(
             title:,
@@ -2095,7 +2096,7 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param title [String, Numeric, Array<String, Numeric>] (required; the argument title...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def post(
             title:,
@@ -2204,7 +2205,7 @@ module Anfs
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
             space: nil,
@@ -2298,7 +2299,7 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Numeric] (required; the argument id)
           # @return [Hash] as the JSON has it (no result declared)
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def show(
             id:,
@@ -2343,7 +2344,7 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Numeric] (required; the argument id)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def respond(
             id:,
@@ -2390,7 +2391,7 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Numeric] (required; the argument id)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def final(
             id:,
@@ -2429,7 +2430,7 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Numeric] (required; the argument id)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def withdraw(
             id:,
@@ -2471,7 +2472,7 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param dir [String, Numeric] (the argument [dir])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def github(
             out: nil,
@@ -2621,7 +2622,7 @@ module Anfs
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
             repo: nil,
@@ -2692,7 +2693,7 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param store [String, Numeric] (the argument [store])
           # @return [ShowResult] a frozen Data: the fields are ShowResult's
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def show(
             repo: nil,
@@ -2732,7 +2733,7 @@ module Anfs
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<SpacesResult>] a row each: the fields are SpacesResult's
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def spaces(
             yes: nil,
@@ -2791,7 +2792,7 @@ module Anfs
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
             export: nil,
@@ -2829,7 +2830,7 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric] (required; the argument setting)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def get(
             setting:,
@@ -2851,7 +2852,7 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def set(
             assignment:,
@@ -2873,7 +2874,7 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def unset(
             setting:,

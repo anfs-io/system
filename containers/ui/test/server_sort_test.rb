@@ -119,11 +119,11 @@ class SortedPagesTest < SortedPages
     assert_has page, 'scope="col"', "Sorted by Version, ascending: sort descending"
   end
 
-  test "keeps the order in the pager's links, the filter's, the event stream's and an action's back" do
+  test "keeps the order in the pager's links, the filter's, the page updates' and an action's back" do
     page = body("/packages?sort=version&dir=desc&q=anfs")
 
     assert_includes page, 'href="/packages?sort=version&dir=desc&q=anfs&page=2"'
-    assert_match(%r{<turbo-stream-source src="/stream\?show=packages&q=anfs&sort=version&dir=desc"}, page)
+    assert_match(%r{<turbo-stream-source src="/updates\?show=packages&q=anfs&sort=version&dir=desc"}, page)
   end
 
   test "offers the same choice on a phone: the column and the order, the page's other params kept but the page" do

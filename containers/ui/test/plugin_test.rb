@@ -21,7 +21,7 @@ class PluginsTest < UiTest
   end
 
   test "skips one that fails to load, keeping its error, and loads the rest" do
-    plugins = Anfs::Plugins.new([broken, hello], cli: NO_TOOLS)
+    plugins = Anfs::Plugins.new([broken, hello], rpc: NO_TOOLS)
 
     assert_equal ["hello"], plugins.map(&:name)
     assert_equal [broken], plugins.failures.map(&:dir)
@@ -29,21 +29,21 @@ class PluginsTest < UiTest
   end
 
   test "refuses a name the ui or a kind has, or a second plugin of the same name" do
-    plugins = Anfs::Plugins.new([hello, hello], reserved: %w[packages], cli: NO_TOOLS)
+    plugins = Anfs::Plugins.new([hello, hello], reserved: %w[packages], rpc: NO_TOOLS)
     assert_equal ["Anfs::Plugin::Error: the name hello is taken (the ui's or another plugin's)"],
                  plugins.failures.map(&:error)
 
-    assert_equal 1, Anfs::Plugins.new([hello], reserved: %w[hello], cli: NO_TOOLS).failures.size
+    assert_equal 1, Anfs::Plugins.new([hello], reserved: %w[hello], rpc: NO_TOOLS).failures.size
   end
 
   test "refuses a branch the ui or another plugin answers" do
-    plugins = Anfs::Plugins.new([hello], reserved: %w[greetings], cli: NO_TOOLS)
+    plugins = Anfs::Plugins.new([hello], reserved: %w[greetings], rpc: NO_TOOLS)
     assert_equal ["Anfs::Plugin::Error: the branch greetings is taken (the ui's or another plugin's)"],
                  plugins.failures.map(&:error)
   end
 
   test "finds what answers a top-level segment: its name, or a branch" do
-    plugins = Anfs::Plugins.new([hello], cli: NO_TOOLS)
+    plugins = Anfs::Plugins.new([hello], rpc: NO_TOOLS)
     assert_equal "hello", plugins.at("hello").first.name
     assert_equal "hello", plugins.at("greetings").first.name
     assert_same plugins["hello"].branches["greetings"], plugins.at("greetings").last
@@ -51,7 +51,7 @@ class PluginsTest < UiTest
   end
 
   test "names a plugin that did not load on the overview" do
-    plugins = Anfs::Plugins.new([broken], cli: NO_TOOLS)
+    plugins = Anfs::Plugins.new([broken], rpc: NO_TOOLS)
     overview = Views::Overview.new(store: store_with({}), bus: Anfs::BusStatus.new(log: ->(_) {}).current,
                                    plugin_failures: plugins.failures).call
 
@@ -200,7 +200,7 @@ class HelloPluginPagesTest < PluginTest
 
   test "follows its page with a refresh when one of its commands ends, not a render" do
     get "/hello"
-    assert_has last_response.body, 'src="/stream?show=plugin:hello"'
+    assert_has last_response.body, 'src="/updates?show=plugin:hello"'
     assert_attributes ui.allocate.send(:watch, "plugin:hello"), target: nil, keys: ["plugin:hello"]
     assert_nil ui.allocate.send(:watch, "plugin:nope")
   end
@@ -215,9 +215,9 @@ class PluginCacheTest < AppTest
     @clock = ManualClock.new
     @rows = [{ "package" => "alpha" }]
     tools = FakeTools.new { |method, params| [method, params] == ["ppm.list", {}] ? @rows : [] }
-    plugins = Anfs::Plugins.new([hello], cli: tools, clock: @clock)
+    plugins = Anfs::Plugins.new([hello], rpc: tools, clock: @clock)
     @app = Class.new(App) do
-      opts.merge!(plugins:, cli: tools, store: store_with({}), local_only: true)
+      opts.merge!(plugins:, rpc: tools, store: store_with({}), local_only: true)
       plugins.mount(self)
     end.app
     header "Host", "localhost"
@@ -263,7 +263,7 @@ class PluginReloadTest < UiTest
   end
 
   test "loads a plugin's lib/ and plugin.rb again when they change, no restart" do
-    plugins = Anfs::Plugins.new([@copy], cli: NO_TOOLS, reloader: RELOADER)
+    plugins = Anfs::Plugins.new([@copy], rpc: NO_TOOLS, reloader: RELOADER)
     assert_equal "Hello", plugins["hello"].label
 
     later(File.join(@copy, "lib", "hello_words.rb"), "module HelloWords\n  def self.greeting = \"hi again\"\nend\n")
@@ -277,7 +277,7 @@ class PluginReloadTest < UiTest
   end
 
   test "keeps a plugin that no longer loads as a failure, and loads it when it is fixed" do
-    plugins = Anfs::Plugins.new([@copy], cli: NO_TOOLS, reloader: RELOADER)
+    plugins = Anfs::Plugins.new([@copy], rpc: NO_TOOLS, reloader: RELOADER)
     original = File.read(File.join(@copy, "plugin.rb"))
     later(File.join(@copy, "plugin.rb"), "raise 'half written'")
     plugins.refresh
@@ -292,7 +292,7 @@ class PluginReloadTest < UiTest
   end
 
   test "does nothing without a reloader (production)" do
-    plugins = Anfs::Plugins.new([@copy], cli: NO_TOOLS)
+    plugins = Anfs::Plugins.new([@copy], rpc: NO_TOOLS)
     later(File.join(@copy, "plugin.rb"), "raise 'never loaded'")
     plugins.refresh
     refute_nil plugins["hello"]
@@ -314,7 +314,7 @@ class PluginPathsTest < PluginTest
   end
 
   test "refuses a name Roda or another plugin has" do
-    plugin = Anfs::Plugin.new("hi", label: "Hi", dir: hello, cli: NO_TOOLS)
+    plugin = Anfs::Plugin.new("hi", label: "Hi", dir: hello, rpc: NO_TOOLS)
     assert_raises(Anfs::Plugin::Error) { plugin.matcher(:"bad name", /(x)/) }
     assert_match(/capture/, assert_raises(Anfs::Plugin::Error) { plugin.matcher(:x, /x/) }.message)
     assert_match(/block/, assert_raises(Anfs::Plugin::Error) { plugin.path(:x) }.message)
@@ -326,7 +326,7 @@ class PluginPathsTest < PluginTest
       rest = File.join(dir, "rest")
       Dir.mkdir(rest)
       File.write(File.join(rest, "plugin.rb"), 'Anfs::Plugin.define("rest", label: "R") { matcher(:rest, /(.*)/) }')
-      plugins = Anfs::Plugins.new([hello, dir, rest], cli: NO_TOOLS)
+      plugins = Anfs::Plugins.new([hello, dir, rest], rpc: NO_TOOLS)
       assert_equal ["Anfs::Plugin::Error: the matcher word is taken (Roda's or another plugin's)",
                     "Anfs::Plugin::Error: the matcher rest is taken (Roda's or another plugin's)"],
                    plugins.failures.map(&:error)
