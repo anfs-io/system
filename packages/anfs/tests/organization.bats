@@ -504,6 +504,13 @@ snapshot() {
   [ "$(readlink "$ODIR/acme.yml")" = "$S/acme/anfs/organization.yml" ]
   # the sources it declares that are missing are cloned
   [ -d "$S/acme/tools/.git" ]
+  # source update uses it as it is too: a checkout this user cannot write is not pulled
+  chmod -R a-w "$S/acme/anfs"
+  run A source update acme
+  chmod -R u+w "$S/acme/anfs"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"Using: acme/anfs (read-only at"* ]]
+  [ "$(git -C "$S/acme/anfs" rev-parse HEAD)" = "$head" ]
 }
 
 @test "add, source update: a checkout there of another repo is said and left as it is" {

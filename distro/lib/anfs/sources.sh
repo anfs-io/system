@@ -936,7 +936,7 @@ gitsrc_org_add() {
     + (strenv(OR) as $x | if $x == "" then {} else {"origin": $x} end)
     + (strenv(R) as $x | if $x == "" then {} else {"resolve": $x} end)
     + (strenv(P) as $x | if $x == "" then {} else {"priority": ($x | tonumber)} end))' || return 1
-  echo "Added organisation $label (${origin:-$label}/$GITSRC_DEFAULT_ORIGIN${res:+, resolve: $res}${prio:+, priority: $prio})"
+  echo "Added organisation $label (origin ${origin:-$label}${res:+, resolve: $res}${prio:+, priority: $prio})"
   # its .anfs cloned, its organization.yml linked and the sources it declares cloned; an
   # organisation that calls itself otherwise is taken off again (no local relabelling)
   local rc=0 dir i
@@ -945,14 +945,16 @@ gitsrc_org_add() {
   if [[ -e "$dir/.git" ]]; then
     # a checkout already there (a host's mounted into a VM, one made by hand): used as it is,
     # never pulled or replaced here; one of another repo is said and left
-    gitsrc_source_url "${origin:-$label}" "$GITSRC_DEFAULT_ORIGIN"
-    if _gitsrc_clone_of "$dir" "$REPLY"; then echo "Using: $(_gitsrc_disp "$dir") (there already: nothing cloned)"
-    else
-      _gitsrc_warn "$(_gitsrc_disp "$dir") is a clone of $(git -C "$dir" remote get-url origin 2>/dev/null || echo "another repo"), not $REPLY: used as it is, nothing changed"
-    fi
     if gitsrc_org_name "$label"; then
       gitsrc_org_link "$label" || rc=1
       gitsrc_collect
+      # its origin, as its organization.yml (linked now) names the repo
+      i=""; _gitsrc_at "$label/$GITSRC_DEFAULT_DIR" && i="$REPLY"
+      if [[ -n "$i" ]] && _gitsrc_clone_of "$dir" "${GITSRC_URLS[$i]}"; then
+        echo "Using: $(_gitsrc_disp "$dir") (there already: nothing cloned)"
+      else
+        _gitsrc_warn "$(_gitsrc_disp "$dir") is a clone of $(git -C "$dir" remote get-url origin 2>/dev/null || echo "another repo"), not ${i:+${GITSRC_URLS[$i]}}: used as it is, nothing changed"
+      fi
       local -a rest=()
       for i in "${!GITSRC_NAMES[@]}"; do
         [[ "${GITSRC_ORGS[$i]}" == "$label" && "${GITSRC_NAMES[$i]}" != "$label/$GITSRC_DEFAULT_DIR" ]] || continue
@@ -1726,6 +1728,13 @@ gitsrc_update() {
     if [[ -e "$dir/.git" ]] && ! _gitsrc_clone_of "$dir" "$repo_url"; then
       $auto || _gitsrc_warn "Not updating $repo_name: $(_gitsrc_disp "$dir") is a clone of $(git -C "$dir" remote get-url origin 2>/dev/null || echo "no origin"), not $repo_url (nothing changed; $GITSRC_TOOL source set $repo_name origin <origin>, or move it away)"
       failed+=("$repo_name"); all_updated=false
+      continue
+    fi
+
+    # a checkout this user cannot write (a host's, mounted read-only into a VM): the host
+    # keeps it current; used as it is
+    if [[ -e "$dir/.git" && ! -w "$dir/.git" ]]; then
+      $auto || echo "Using: $repo_name (read-only at $(_gitsrc_disp "$dir"): not pulled here)"
       continue
     fi
 
