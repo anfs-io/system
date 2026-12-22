@@ -188,12 +188,12 @@ cli_cmd path "Print a package's directory" --opt "-a --all: Say every layer that
 cli_cmd cd "Change to a package directory (requires the ppm shell function)" --arg "[package]"
 cli_group file "Own single files: claim them into your repo, or detach them from ppm"
 cli_cmd "file add" "Move files no package owns into <org/package> and stow them" \
-  --arg "target" --arg "file..."
+  --arg "target" --arg "file..." --writes-source
 cli_cmd "file claim" "Copy stowed files into your repo and stow them from there" \
   --opt "--repo ORG: Into that organisation's package (default: your own repo's organisation)" \
-  --opt "--package PACKAGE: Into that package (org/package names both)" --arg "file..."
+  --opt "--package PACKAGE: Into that package (org/package names both)" --arg "file..." --writes-source
 cli_cmd "file reset" "Remove claimed files and restore the original links" \
-  --opt "-y --yes: Do not ask before deleting the claimed copies" --arg "file..."
+  --opt "-y --yes: Do not ask before deleting the claimed copies" --arg "file..." --writes-source
 cli_cmd "file protect" "Detach files from ppm; keep a local copy stow will not touch" --arg "file..."
 cli_cmd "file unprotect" "Let ppm manage the files again" --arg "file..."
 cli_cmd implode "Remove every package ppm installed, then ppm's own files" --opt "-y --yes: Do not ask before imploding"

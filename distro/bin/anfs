@@ -411,7 +411,7 @@ command on core's libraries (a list, show, the config group; with
 <name>.env, completion, tests/<name>.bats and a README. It installs and
 passes its tests as written; replace its example items with what it
 manages. The anfs-tool skill has the rules. Refuses a package that is
-there (73)." \
+there (73). --commit commits it in the source." --writes-source \
   --opt "--source SOURCE: The source to write into: its id (rjayroach, anfs/kernel), or a directory (default: your own)" \
   --opt "--description TEXT: One line, under 80 characters, for package.yml and the help" \
   --opt "--records: With install and remove that record who asked (record.sh, --by)" \

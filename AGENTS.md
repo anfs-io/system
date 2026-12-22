@@ -1994,7 +1994,8 @@ Each tool owns its settings, beside its other config (`lib/anfs/paths.sh`, "Sett
   the one command that does.
 - **anfs's own** are `~/.config/anfs/anfs.env` and `anfs.local.env`: `ANFS_*` (what more than one
   tool shares: the sources' TTL, `ANFS_SKILLS_CLI_VERSION` for psm and wsm, the API's port,
-  `ANFS_SCOPE`: whether the lists follow the directory, "Lists and --json") and
+  `ANFS_SCOPE`: whether the lists follow the directory, "Lists and --json"; `ANFS_COMMIT`, `auto`
+  to commit what a command writes into a source, and `ANFS_COMMIT_TRAILERS`, "The Command Line") and
   Homebrew's `HOMEBREW_NO_AUTO_UPDATE`, `HOMEBREW_NO_ENV_HINTS`, which every tool runs brew with.
 - **A layer's `<tool>.env`** (the person's layer shipping its own anfs.env) replaces core's whole
   when linked, and may lack lines core's has. What a tool declares is still every installed layer's
@@ -2746,6 +2747,26 @@ cli_dispatch "$@"
 - Every tool also takes `-d`/`--debug` and `--trace` before the command, `--json` anywhere,
   `--version` (the package's `package.yml` version unless the tool sets `CLI_VERSION`), `-h`/
   `--help`, `<command> --help` and `help <command>`.
+- **`--commit`, for a command that writes into a source** (anfs-cgaui; `lib/anfs/commit.sh`,
+  loaded with cli.sh). The command declares it, `cli_cmd ... --writes-source`, and cli.sh gives it
+  `--commit` and `--no-commit` (no short form: `-C` is "change directory" to git, make and tar).
+  It records each path it writes, changes or removes in a source, as it does, with `anfs_wrote
+  <path>...` (a link is followed to where it leads: a space's `space.yml`), and may name the
+  commit, `anfs_commit_message "hrm add acme/jdoe"` (default: the command and its positional
+  arguments). Once its function returns 0, cli_dispatch (or `cli_run` as the line's own command,
+  a test's) runs `anfs_commit_end`: with `--commit`, or `ANFS_COMMIT=auto` and no `--no-commit`,
+  each repository the paths are in gets one commit of those paths only (`git add -A` then `git
+  commit --only`: whatever else is staged stays staged), on its current branch, its hooks run,
+  `ANFS_COMMIT_TRAILERS`' trailers on it, never pushed, and says `committed <sha> in <repo>`;
+  else it says `next: commit it in <repo> (--commit does it)`. Refused, the writes left as they
+  are: a repository mid-merge, -rebase, -cherry-pick or -revert, on a detached HEAD, or with one
+  of the paths staged already (someone else's change); a warning under `ANFS_COMMIT=auto`, exit 1
+  under `--commit`. A failed command commits nothing; a command run by another (`cli_run`) leaves
+  its paths to the caller's end, so the caller declares `--writes-source` too. A path in no git
+  repository (pmm's local images) is not recorded. `__commits` lists the declared commands;
+  `anfs tool check`'s `commit` row holds a tool to it (below). Adopted by `anfs tool new`, `pmm
+  image new`, `hrm add`, `seat` and `unseat`, `ppm file add`, `claim` and `reset`;
+  `packages/anfs/tests/commit.bats` is the library's.
 - A `cmd_` function nothing declared still runs, with its arguments untouched: plumbing such as
   `psm path`; in a group, only a sub-command named `__<name>` does (`anfs report __sink` is
   `cmd_report___sink`). *Only* `cmd_` functions run, so a tool's internals are never reachable from its
@@ -3040,7 +3061,10 @@ NOT, each pointing here.
   out) passes `--by`; `claims`, a tool that records who asked (its own code calls record.sh's `by:`
   functions or claim-word check, or reads or declares a `--by`) has `--by` in its `install` and
   `remove` `--help` flags (`skip`: it uses no claims; sourcing `record.sh` only for the run lock
-  or atomic writes, as cim does, is not recording). `onboard` (a package with `onboard:`
+  or atomic writes, as cim does, is not recording). `commit` (anfs-cgaui): every command declared `--writes-source`
+  has `--commit` and `--no-commit` among its `--help` flags; a tool whose code calls `anfs_wrote`
+  declares one, and one that declares calls it (`fail` otherwise); a tool that says "commit it
+  in" and records nothing is a `warn` (a source written undeclared); `skip`: it writes into none. `onboard` (a package with `onboard:`
   questions): each has a prompt and a help, names no tool (core's, or a command the package
   ships) in either, has no `<org>/<name>` id in its prompt, and no listed choice is labelled by an
   id. A tool's name counts as written (case-sensitive: "Bitwarden", the product, is not the

@@ -117,6 +117,23 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ "$(yq -r '.name // "none"' "$ACME/people/lee/person.yml")" = none ]
 }
 
+@test "add --commit: the record committed in its source, and only it; without: where to commit it" {
+  git config --global user.name Test && git config --global user.email t@example.com
+  git -C "$ACME" init -q -b main && git -C "$ACME" add -A && git -C "$ACME" commit -q -m seed
+  echo y > "$ACME/other"
+  run hrm add --github Robin-Vale --commit
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"committed $(git -C "$ACME" rev-parse --short HEAD) in "* ]]
+  [ "$(git -C "$ACME" log -1 --format=%s)" = "hrm add acme/robin-vale" ]
+  [ "$(git -C "$ACME" show --name-only --format= HEAD)" = people/robin-vale/person.yml ]
+  [ "$(git -C "$ACME" status --porcelain)" = "?? other" ]
+  run hrm add lee
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"next: commit it in "*"(--commit does it)"* ]]
+  ANFS_COMMIT=auto run hrm add kim
+  [ "$(git -C "$ACME" log -1 --format=%s)" = "hrm add acme/kim" ]
+}
+
 @test "add: refuses a bad handle, an unknown level, a bad email, an unknown source" {
   run hrm add Not_A_Handle
   [ "$status" -eq 64 ]

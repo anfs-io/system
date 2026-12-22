@@ -281,6 +281,33 @@ base: ghcr.io/x/macos:latest"
   [[ "$output" == *"no source 'nosuch'"* ]]
 }
 
+@test "new --source --commit: the image committed in its source, and only it; local is never committed" {
+  add_source acme
+  export GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
+  git config --global user.name Test && git config --global user.email t@example.com
+  git -C "$T/srcs/acme" init -q -b main
+  echo x > "$T/srcs/acme/README" && git -C "$T/srcs/acme" add README && git -C "$T/srcs/acme" commit -q -m seed
+  echo y > "$T/srcs/acme/other"
+  image "$PMM_IMAGES_HOME/d" "$(deb_yml)"
+  load_images
+  run cli_run "image new" web --from d --source acme --commit
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"committed $(git -C "$T/srcs/acme" rev-parse --short HEAD) in "* ]]
+  [ "$(git -C "$T/srcs/acme" log -1 --format=%s)" = "pmm image new web" ]
+  [ "$(git -C "$T/srcs/acme" show --name-only --format= HEAD | sort | tr '\n' ' ')" = \
+    "images/web/README.md images/web/image.yml images/web/provision/.gitkeep " ]
+  [ "$(git -C "$T/srcs/acme" status --porcelain)" = "?? other" ]
+  # without it: where to commit it; local: nothing to commit, nothing said
+  run cli_run "image new" web2 --from d --source acme
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"next: commit it in "*"(--commit does it)"* ]]
+  run cli_run "image new" web3 --from d --commit
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"commit"* ]]
+  [ "$(git -C "$T/srcs/acme" rev-list --count HEAD)" -eq 2 ]
+}
+
 @test "new: neither --from nor --copy and no terminal is a usage error; so are both, and a bad name" {
   image "$PMM_IMAGES_HOME/d" "$(deb_yml)"
   load_images

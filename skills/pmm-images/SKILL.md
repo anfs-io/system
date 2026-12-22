@@ -64,6 +64,7 @@ one by copying an image of the same distro and changing the copy:
     pmm image new my-debian --copy debian-13-netinst    # the whole directory under a new name
 
 `image new` writes to the local source; `--source <org>/<label>` writes into a source's clone instead.
+There, `--commit` commits the new image's directory (and nothing else).
 It refuses a directory that exists (exit 73).
 
 **A Proxmox VE root** (`distro: proxmox`, amd64 only; stack's `proxmox` is one) installs from

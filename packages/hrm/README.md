@@ -42,7 +42,8 @@ timezone: Asia/Singapore
 - Records belong in the organisation's own source (its root source, beside its spaces); real
   names only ever in a private one. A person in two organisations has a record in each.
 - `hrm add` writes `<source>/people/<handle>/person.yml` (the person's own source unless
-  `--source`), atomically, under hrm's run lock; it commits nothing. A record there already: 73.
+  `--source`), atomically, under hrm's run lock; `--commit` (or `ANFS_COMMIT=auto`) commits it
+  there, that file alone, else it says where to commit it. A record there already: 73.
 
 ## Seats: `space.yml`'s `people:`
 
@@ -66,7 +67,7 @@ hrm reads every space from wsm (`wsm ls --json`: each space's id and `space.yml`
   A `space.yml` of two YAML documents is refused (`wsm migrate` makes it one).
 - `hrm unseat <space> <role> [person]` removes it; a role several people fill needs the person.
   The last seat gone, `people:` goes too.
-- Nothing is committed.
+- `--commit` commits the `space.yml` in its source (`seat`, `unseat`); without it, nothing is.
 
 ## Identities: `resolve`, `whoami`
 

@@ -224,6 +224,48 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   [[ "$output" == *$'rec stack-blind\tfail\tmatches a caller\'s claim: .local/bin/rec:'* ]]
 }
 
+@test "new --commit: the package committed in its source, and only it; without: where to commit it" {
+  export GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
+  git config --global user.name Test && git config --global user.email t@example.com
+  git -C "$SRC" init -q -b main && echo x > "$SRC/README" && git -C "$SRC" add README &&
+    git -C "$SRC" commit -q -m seed
+  echo y > "$SRC/other"
+  ENV_EXTRA="GIT_CONFIG_GLOBAL=$T/gitconfig GIT_CONFIG_NOSYSTEM=1" run anfs tool new demo --commit
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"committed $(git -C "$SRC" rev-parse --short HEAD) in $SRC"* ]]
+  [ "$(git -C "$SRC" log -1 --format=%s)" = "anfs tool new demo" ]
+  [ "$(git -C "$SRC" show --name-only --format= HEAD | sed 's|/.*||' | sort -u)" = packages ]
+  [ "$(git -C "$SRC" status --porcelain)" = "?? other" ]
+  ENV_EXTRA="GIT_CONFIG_GLOBAL=$T/gitconfig GIT_CONFIG_NOSYSTEM=1" run anfs tool new two
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"next: commit it in $SRC (--commit does it)"* ]]
+  [ "$(git -C "$SRC" rev-list --count HEAD)" -eq 2 ]
+  ENV_EXTRA="GIT_CONFIG_GLOBAL=$T/gitconfig GIT_CONFIG_NOSYSTEM=1 ANFS_COMMIT=auto" run anfs tool new three
+  [ "$(git -C "$SRC" log -1 --format=%s)" = "anfs tool new three" ]
+}
+
+@test "check: commit: anfs_wrote without --writes-source fails; declared is ok; a commit-it hint warns; none skips" {
+  run anfs tool new wr
+  local b="$SRC/packages/wr/home/.local/bin/wr"
+  run anfs tool check "$SRC/packages/wr"
+  [[ "$output" == *$'wr commit\tskip\twrites into no source'* ]]
+  # the hint, and nothing recorded: a source written undeclared
+  sed -i.bak 's/^cli_dispatch "\$@"$/_said() { anfs_next "commit it in the source"; }\ncli_dispatch "$@"/' "$b"
+  run anfs tool check "$SRC/packages/wr"
+  [[ "$output" == *$'wr commit\twarn\tsays to commit what it wrote (.local/bin/wr:'* ]]
+  # recorded, not declared
+  sed -i.bak 's/^_said() {.*$/_said() { anfs_wrote "$HOME\/x"; }/' "$b"
+  run anfs tool check "$SRC/packages/wr"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'wr commit\tfail\trecords what it writes (anfs_wrote), and no command declares --writes-source'* ]]
+  # declared
+  sed -i.bak 's/^\(cli_cmd show .*\) --grant read \\$/\1 --grant read --writes-source \\/' "$b"
+  grep -q 'writes-source' "$b"
+  rm -f "$b.bak"
+  run anfs tool check "$SRC/packages/wr"
+  [[ "$output" == *$'wr commit\tok\t--commit on show'* ]]
+}
+
 @test "check: claims: a tool on record.sh only for its lock records nobody's claim: skip, not fail" {
   run anfs tool new locker
   local b="$SRC/packages/locker/home/.local/bin/locker"

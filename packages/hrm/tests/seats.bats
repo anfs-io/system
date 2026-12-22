@@ -89,6 +89,19 @@ setup() { hrm_setup; }
   [ "$(jq_ '.[] | select(.role == "Liaison") | .record')" = acme/asmith ]
 }
 
+@test "seat and unseat --commit: the space.yml committed in the source, reached through its link" {
+  git config --global user.name Test && git config --global user.email t@example.com
+  git -C "$ACME" init -q -b main && git -C "$ACME" add -A && git -C "$ACME" commit -q -m seed
+  run hrm seat acme/ops EA kwells --commit
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(git -C "$ACME" log -1 --format=%s)" = "hrm seat acme/ops EA kwells" ]
+  [ "$(git -C "$ACME" show --name-only --format= HEAD)" = spaces/ops/space.yml ]
+  run hrm unseat acme/ops EA kwells --commit
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$ACME" log -1 --format=%s)" = "hrm unseat acme/ops EA kwells" ]
+  [ -z "$(git -C "$ACME" status --porcelain)" ]
+}
+
 @test "unseat: removes the seat; a role several people fill needs the person" {
   run hrm seat acme/ops EA kwells
   [ "$status" -eq 0 ]

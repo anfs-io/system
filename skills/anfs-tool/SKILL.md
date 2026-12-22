@@ -76,7 +76,7 @@ it) and a README. Its example items (files in `~/.local/share/<name>/items/`) ar
 replaced with what the tool manages; keep the shapes. With `--records` it also has `install` and
 `remove` on `lib/anfs/record.sh`: `--by <claim>` stored as given (default `manual`), an item
 removed only when nobody asks for it. Commit it in the source (on a branch, where
-the project works that way).
+the project works that way): `--commit` does it.
 
 ## 4. Check
 
@@ -110,6 +110,11 @@ tool; a `fail` is not done. A script in `bin/` that is not a tool is named in `p
 - SHOULD share command names with sibling tools where the meaning is the same (`list`/`ls`,
   `remove`/`rm`, `show`, `install`, `path`, `cd`, `validate`, `implode`; `-y`, `-f`, `-n`), and
   only then: a different meaning gets a different name.
+- MUST declare a command that writes into a source (a resource, a record, a space)
+  `--writes-source` and record each path it writes there with `anfs_wrote`: cli.sh gives it
+  `--commit` (no short form), and commit.sh commits those paths alone, or says where to (AGENTS.md
+  "The Command Line"). MUST NOT print a "commit it in" hint of its own; only a tool whose every
+  write is a commit by design (dsm, dvm's records, vrm record) runs `git commit` itself.
 - MUST ask (`anfs_confirm`) before what destroys or replaces something, or acts on more than was
   named; `-y` skips it. MUST keep the exit codes AGENTS.md lists (64 usage, 69 missing, 73 exists,
   77 needs a terminal).

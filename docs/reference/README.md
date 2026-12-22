@@ -4,6 +4,31 @@ Each tool's reference is its package's README, kept beside its code. This page i
 copies nothing. A tool's built-in help is the other reference: `<tool> help`, `<tool> help
 <command>`, `<tool> help <topic>`.
 
+## What every tool takes
+
+Every tool reads its command line the same way, so these work everywhere: `-h` and `--help` (and
+`<tool> <command> --help`), `--json` (a list as JSON, an action as JSON Lines), `-q` (only errors,
+warnings and data), `-v` (the output of what it runs), `-y` (asks nothing), `-i` (asks for what
+you left out), `-n` where a command can say what it would do, and `--color=auto|always|never`.
+
+A command that writes into a source (a new resource, a record: `anfs tool new`, `pmm image new
+--source`, `hrm add`, `hrm seat`, `ppm file add` and `claim`) also takes `--commit`: once it has
+succeeded, it commits what it wrote there, and only that, with a message saying what it did
+(`hrm add acme/jdoe`). It commits on the source's current branch and never pushes. Without it, the
+command says where to commit (`next: commit it in ~/... (--commit does it)`). A source in the
+middle of a merge or a rebase, on no branch, or with one of those paths already staged is left as
+it is, with a warning.
+
+Settings are each tool's (`<tool> config list`); this machine's values go in
+`~/.config/<tool>/<tool>.local.env` (`<tool> config set NAME=value`), and the environment wins over
+both. Two of anfs's apply to every tool that writes into a source:
+
+- `ANFS_COMMIT=auto` makes `--commit` the default; `--no-commit` leaves one command's writes
+  uncommitted. The default, `off`, commits only when asked.
+- `ANFS_COMMIT_TRAILERS` puts trailers on those commits, `;` between them
+  (`anfs config set 'ANFS_COMMIT_TRAILERS=Co-Authored-By: Jane <jane@example.com>'`); none by
+  default.
+
 ## The toolkit (core)
 
 | Tool or package | Reference | What it is |

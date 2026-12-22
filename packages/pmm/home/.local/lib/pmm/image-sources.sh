@@ -52,7 +52,8 @@ cmd_image_cd() {
 # <org>/<name>; the image is then <org>/<name>). --from: a child of that image (image.yml, an
 # empty provision/, a README). --copy: that image's whole directory under the new name, which is
 # how a root image is started (the answer file, the steps and the test are the image's own). It
-# only creates, so it never asks about what is there: an existing directory is refused (73).
+# only creates, so it never asks about what is there: an existing directory is refused (73). In a
+# source, --commit commits it there (lib/anfs/commit.sh).
 cmd_image_new() {
   local name="$1" from="${CLI_OPT[from]:-}" copy="${CLI_OPT[copy]:-}" src="${CLI_OPT[source]:-}"
   local dest base id how parent org=""
@@ -103,6 +104,8 @@ everything its own steps installed are already there.
 \`pmm image show $name\` lists what a build reads; \`pmm image build --test $name\` builds it.
 EOF
   fi
+  # into a source: what --commit commits there (the local images are no source)
+  [[ -z "$org" ]] || anfs_wrote "$dest"
   id="${org:-$src}/$name"
   load_images
   anfs_json_on || echo "Created $id: $(tilde "$dest")"

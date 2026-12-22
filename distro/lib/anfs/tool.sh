@@ -266,6 +266,7 @@ anfs_tool_new() {
     anfs_die "the template left a placeholder unfilled (lib/anfs/tool/template)"
   fi
   mv "$tmp" "$dir" || { rm -rf "$tmp"; anfs_die "could not write $(anfs_display "$dir")"; }
+  anfs_wrote "$dir"
 
   anfs_item_width "$name"
   anfs_item "$name" created "$(anfs_display "$dir")"
@@ -627,6 +628,20 @@ _tc_static() {
   [[ ${#own[@]} -eq 0 ]] || ! grep -hvE '^[[:space:]]*#' "${own[@]}" 2>/dev/null |
     grep -qE -- '(^|[^A-Za-z0-9_])(_?anfs_(record_(by|claim|unclaim|set_by|unclaimed|word)|def_(claim|rec_put|rec_unclaim))([^A-Za-z0-9_(]|$)|CLI_OPT\[by\]|--by[[:space:]]+[A-Z]+:)' ||
     _TC_RECORDS=true
+  # --commit (anfs-cgaui): a tool that writes into a source records the paths (anfs_wrote) and
+  # declares the commands (cli_cmd --writes-source); the dynamic half checks they offer --commit.
+  # One that says "commit it in" and records nothing writes into a source undeclared (a warn)
+  _TC_WROTE=false _TC_COMMIT_HINT=""
+  if [[ ${#own[@]} -gt 0 ]]; then
+    local -a mine=()
+    for f in "${own[@]}"; do [[ "$f" == */lib/anfs/commit.sh ]] || mine+=("$f"); done
+    if [[ ${#mine[@]} -gt 0 ]]; then
+      ! grep -hvE '^[[:space:]]*#' "${mine[@]}" 2>/dev/null | grep -qE '(^|[^A-Za-z0-9_])anfs_wrote([^A-Za-z0-9_]|$)' ||
+        _TC_WROTE=true
+      _TC_COMMIT_HINT=$(grep -HniE '(commit (it|them|the changes) in|commit it: git)' "${mine[@]}" 2>/dev/null |
+        grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | head -3 | cut -d: -f1,2 | sed -E "s|^$pkg/home/||" | tr '\n' ' ')
+    fi
+  fi
   $cli
 }
 
@@ -820,11 +835,43 @@ _tc_dynamic() {
   else
     _tc_row "$t" claims skip "records nobody's claim (no by:, no --by)" "$id" ""
   fi
+  _tc_commit "$t" "$id" "$bin"
   _tc_detail "$t" "$id" "$bin"
   if [[ ${#_TC_COLOR[@]} -gt 0 ]]; then
     _tc_row "$t" color fail "escape codes piped: $(_tc_some "${_TC_COLOR[@]}")" "$id" C1
   else
     _tc_row "$t" color ok "none in $_TC_OUTS piped outputs" "$id" C1
+  fi
+}
+
+# --commit (anfs-cgaui; lib/anfs/commit.sh): every command declared --writes-source has --commit
+# and --no-commit among its --help's flags; a tool that records what it writes (anfs_wrote)
+# declares at least one, and one that declares records. warn: it says "commit it in" and records
+# nothing (a source written undeclared). skip: it writes into no source.
+# Usage: _tc_commit <tool> <id> <bin>
+_tc_commit() {
+  local t="$1" id="$2" bin="$3" name
+  local -a decl=() nocommit=()
+  _tc_run "$bin" __commits
+  while IFS= read -r -d '' name; do [[ -z "$name" ]] || decl+=("$name"); done < "$_TC_T/out"
+  for name in ${decl[@]+"${decl[@]}"}; do
+    # shellcheck disable=SC2086
+    _tc_run "$bin" $name --help
+    grep -qE -- '^[[:space:]]+--commit([[:space:]]|$)' "$_TC_T/out" &&
+      grep -qE -- '^[[:space:]]+--no-commit([[:space:]]|$)' "$_TC_T/out" || nocommit+=("$name")
+  done
+  if [[ ${#nocommit[@]} -gt 0 ]]; then
+    _tc_row "$t" commit fail "writes into a source, no --commit and --no-commit on: $(_tc_some "${nocommit[@]}")" "$id" ""
+  elif $_TC_WROTE && [[ ${#decl[@]} -eq 0 ]]; then
+    _tc_row "$t" commit fail "records what it writes (anfs_wrote), and no command declares --writes-source" "$id" ""
+  elif [[ ${#decl[@]} -gt 0 ]] && ! $_TC_WROTE; then
+    _tc_row "$t" commit fail "declares --writes-source and records nothing it writes (anfs_wrote)" "$id" ""
+  elif [[ ${#decl[@]} -gt 0 ]]; then
+    _tc_row "$t" commit ok "--commit on $(_tc_some "${decl[@]}")" "$id" ""
+  elif [[ -n "$_TC_COMMIT_HINT" ]]; then
+    _tc_row "$t" commit warn "says to commit what it wrote (${_TC_COMMIT_HINT% }); declare --writes-source and anfs_wrote" "$id" ""
+  else
+    _tc_row "$t" commit skip "writes into no source (no --writes-source, no anfs_wrote)" "$id" ""
   fi
 }
 

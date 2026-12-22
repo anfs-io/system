@@ -33,6 +33,10 @@ _file_usage() {
 }
 
 # Entry point for `ppm file` (dispatched from main)
+# What a claim, an add or a reset wrote into a source, for --commit (lib/anfs/commit.sh; not
+# loaded under install.sh's bash 3.2, where nothing commits). Usage: _file_wrote <path>...
+_file_wrote() { ! declare -F anfs_wrote >/dev/null || anfs_wrote "$@"; }
+
 cmd_file() {
   # your own files are your home's: an extension root's (anfs's, ANFS_PACKAGE_ROOT) are the packages'
   if [[ "${PPM_ROOT:-$HOME}" != "$HOME" ]]; then
@@ -96,6 +100,7 @@ cmd_file() {
 
       collect_repos
       local f status=0
+      _FILE_DONE=""
       for f in "${files[@]}"; do
         if [[ "$subcommand" != "reset" ]]; then
           _file_claim "$f" "$repo" "$package" || status=1
@@ -103,6 +108,9 @@ cmd_file() {
           _file_reset "$f" || status=1
         fi
       done
+      # the commit's message (--commit): the files as ~ paths, not the line's absolute ones
+      [[ -z "$_FILE_DONE" ]] || ! declare -F anfs_commit_message >/dev/null ||
+        anfs_commit_message "ppm file $subcommand${package:+ ${repo:+$repo/}$package}$_FILE_DONE"
       PPM_CURRENT_PACKAGE=""
       flush_user_messages
       return $status
@@ -169,7 +177,7 @@ _file_claim() {
   [[ "$target_repo" == "$owner_repo" ]] && { ppm_fail "~/$rel already belongs to $owner"; return 1; }
 
   _file_pkg_dir "$target_repo" "$target_pkg" || return 1
-  local pkg_dir="$REPLY" src_dir="${REPLY%/packages/*}"
+  local pkg_dir="$REPLY"
   local dest="$pkg_dir/home/$rel"
   if [[ -e "$dest" || -L "$dest" ]]; then
     ppm_fail "$dest already exists"
@@ -195,6 +203,7 @@ _file_claim() {
       fi
     } > "$pkg_dir/package.yml"
     echo "Created package $target_repo/$target_pkg"
+    _file_wrote "$pkg_dir/package.yml"
   fi
 
   mkdir -p "$(dirname "$dest")" && cp -pL "$src" "$dest" || { ppm_fail "Failed to copy ~/$rel to $dest"; return 1; }
@@ -219,7 +228,8 @@ _file_claim() {
   _claim_set "$rel" "$target_repo/$target_pkg" "$owner"
 
   echo "Claimed ~/$rel${owner:+ from $owner} -> $target_repo/$target_pkg"
-  user_message "Claimed ~/$rel. Remember to commit the changes in $src_dir"
+  _file_wrote "$dest"
+  _FILE_DONE+=" ~/$rel"
 }
 
 # Where package <org>/<pkg> is, or goes when it is new, for a claim, into REPLY: the one of the
@@ -307,6 +317,8 @@ _file_reset() {
   _tracker_remove_file "$c_repo" "$c_pkg" "$rel"
   _claim_del "$rel"
   echo "Reset ~/$rel${owner:+ -> $owner}"
+  _file_wrote "$repo_file"
+  _FILE_DONE+=" ~/$rel"
 
   # Delete the claimant package if nothing is left in it
   if [[ -z "$(find "$c_dir/home" -type f 2>/dev/null)" ]] && \
@@ -314,9 +326,8 @@ _file_reset() {
     rm -rf "$c_dir"
     meta_mark_removed "$c_repo" "$c_pkg"
     echo "Removed empty package $claimant"
+    _file_wrote "$c_dir"
   fi
-
-  user_message "Reset ~/$rel. Remember to commit the changes in ${c_dir%/packages/*}"
 }
 
 # Protect a single file: detach it from ppm and keep a plain local copy ppm won't touch

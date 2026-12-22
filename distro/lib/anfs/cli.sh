@@ -18,7 +18,7 @@
 #
 # DECLARING
 #   cli_cmd <name> "<summary>" [--alias <name>]... [--opt "<spec>"]... [--arg "<spec>"]... [--passthrough] [--asks]
-#           [--grant read [--grant-write-if <option>] | --grant terminal] [--stable]
+#           [--grant read [--grant-write-if <option>] | --grant terminal] [--stable] [--writes-source]
 #           [--result text|messages|records]
 #           [--table "<HEADER:key>..."] [--detail "<key[shape][:Label]>..." [--detail-json array|records]]
 #   cli_group <name> "<summary>"       a command that only holds sub-commands
@@ -43,6 +43,10 @@
 #                                      The word is its kind.
 #   --passthrough                      options the command does not declare are left for it, in
 #                                      place among its arguments (pcm ps: flags go on to podman).
+#   --writes-source                    the command writes into a source (a resource, a record): it
+#                                      takes --commit and --no-commit, records each path it writes
+#                                      with anfs_wrote, and cli_dispatch commits them once it
+#                                      returns 0 when asked (commit.sh; `anfs tool check`'s commit)
 #   --asks                             under -i the command asks for what it needs itself
 #                                      (anfs onboard: declared questions, anfs_prompt); cli.sh
 #                                      only checks the terminal (77) and -y (64)
@@ -107,11 +111,16 @@
 #                            option, not given (CLI_OPT[interactive]). Needs a terminal and no
 #                            --json (else 77); with -y it is a usage error. cli_run does not
 #                            pass it on by itself
+#   --commit, --no-commit    after a command declared --writes-source (it writes into a source):
+#                            commit what it recorded with anfs_wrote, in each repository, once it
+#                            returns 0, or not; ANFS_COMMIT=auto makes --commit the default.
+#                            No short form (commit.sh)
 #   --version, -h/--help     and `<command> --help`, `help <command>`
 #   __complete <words...>    what tab completion asks; see cmd_completion
 #   __summaries              each command's name and summary, a NUL after each (registry.bats
 #                            holds every tool's summaries to the rule below)
 #   __tables                 each --table command's name and its declaration, a NUL after each
+#   __commits                each --writes-source command's name, a NUL after each
 #   __details                each --detail command's name, its declaration and its --detail-json,
 #                            tab-separated, a NUL after each
 #   __schema                 the commands as the toolkit API's methods, one JSON object (methods.sh)
@@ -235,6 +244,9 @@ declare -gA CLI_RESULT=() CLI_OPT_MANY=()
 declare -gA CLI_ASKS=()
 # name -> 1 when its method in the toolkit API is stable (cli_cmd --stable); else it is experimental
 declare -gA CLI_STABLE=()
+# name -> 1 when the command writes into a source (cli_cmd --writes-source): it takes --commit and
+# --no-commit, and what it recorded with anfs_wrote is committed at its end when asked (commit.sh)
+declare -gA CLI_WRITES_SOURCE=()
 # name -> its arguments' help ("spec<US>help" lines) and its examples (one per line)
 declare -gA CLI_ARGHELP=() CLI_EXAMPLES=()
 # Whether this help is the long one (--help, help <command>)
@@ -331,6 +343,7 @@ cli_cmd() {
       --grant-write-if) CLI_WRITE_IF[$name]="${2:?cli_cmd $name: --grant-write-if needs an option}"; shift 2 ;;
       --asks) CLI_ASKS[$name]=1; shift ;;
       --stable) CLI_STABLE[$name]=1; shift ;;
+      --writes-source) CLI_WRITES_SOURCE[$name]=1; shift ;;
       --table) table="${2:?cli_cmd $name: --table needs its columns}"; shift 2 ;;
       --detail) detail="${2:?cli_cmd $name: --detail needs its keys}"; shift 2 ;;
       --detail-json) djson="${2:-}"; shift 2 ;;
@@ -339,6 +352,10 @@ cli_cmd() {
   done
   [[ -z "$table" ]] || _cli_table_declare "$name" "$table"
   [[ -z "$detail" ]] || anfs_detail_declare "$name" "$detail" "$djson"
+  if [[ -n "${CLI_WRITES_SOURCE[$name]:-}" ]]; then
+    CLI_OPTSPEC[$name]+="$_CLI_US--commit$_CLI_US${_CLI_US}Commit what it writes in its source (ANFS_COMMIT=auto: always)"$'\n'
+    CLI_OPTSPEC[$name]+="$_CLI_US--no-commit$_CLI_US${_CLI_US}Leave what it writes uncommitted, though ANFS_COMMIT=auto"$'\n'
+  fi
   CLI_NAMES+=("$name") CLI_SUMMARIES+=("$summary")
   _cli_section_bind "$name" "$parent"
 }
@@ -940,13 +957,30 @@ cli_run() {
   # the running command, while it runs: its own usage line is what cli_usage_err prints
   CLI_COMMAND="$name"
   _cli_parse "$name" "$@"
+  # run as the line's own command (a test's), one that writes into a source ends as cli_dispatch's
+  # does; run by another command, what it wrote is the caller's, committed at the caller's end
+  local ends=false
+  [[ -n "$caller" || -z "${CLI_WRITES_SOURCE[$name]:-}" ]] || { ends=true; _cli_commit_flags; }
   "cmd_${name//[ -]/_}" "${CLI_POS[@]}"
   rc=$?
+  ! $ends || _cli_commit_end "$rc" || rc=$?
   CLI_COMMAND="$caller"
   eval "${saved/#declare -A/declare -gA}"
   eval "${savedf/#declare -A/declare -gA}"
   CLI_POS=("${pos[@]}") CLI_PATTERNS=(${pats[@]+"${pats[@]}"}) CLI_SORT="$sort" CLI_COLUMNS="$columns"
   return "$rc"
+}
+
+# A command declared --writes-source: --commit and --no-commit are one or the other
+_cli_commit_flags() {
+  ! { ${CLI_OPT[commit]:-false} && ${CLI_OPT[no-commit]:-false}; } || cli_usage_err "--commit or --no-commit, not both"
+}
+
+# Its end, given the function's exit status: what it wrote into a source committed when asked,
+# else where to commit it (commit.sh); a failure commits nothing. Usage: _cli_commit_end <rc>
+_cli_commit_end() {
+  if (( $1 )); then _ANFS_WROTE=(); return 0; fi
+  anfs_commit_end
 }
 
 # Find the command the leading words name: its full name in _CLI_NAME, how many words it took
@@ -996,6 +1030,13 @@ cli_dispatch() {
     local t
     for t in "${CLI_NAMES[@]}"; do
       [[ -z "${CLI_TABLE[$t]:-}" ]] || printf '%s\t%s\0' "$t" "${CLI_TABLE[$t]}"
+    done
+    return 0
+  fi
+  if [[ "${1:-}" == __commits ]]; then
+    local t
+    for t in "${CLI_NAMES[@]}"; do
+      [[ -z "${CLI_WRITES_SOURCE[$t]:-}" ]] || printf '%s\0' "$t"
     done
     return 0
   fi
@@ -1060,6 +1101,13 @@ cli_dispatch() {
     # A tool's own step between the line being read and the command running (ppm turns the
     # options into the variables its helpers read)
     ! declare -F cli_before_command >/dev/null || cli_before_command
+    if [[ -n "${CLI_WRITES_SOURCE[$CLI_COMMAND]:-}" ]]; then
+      _cli_commit_flags
+      "cmd_${CLI_COMMAND//[ -]/_}" "${CLI_POS[@]}"
+      rc=$?
+      _cli_commit_end "$rc" || rc=$?
+      return "$rc"
+    fi
     "cmd_${CLI_COMMAND//[ -]/_}" "${CLI_POS[@]}"
   else
     "cmd_${CLI_COMMAND//[ -]/_}" "$@"
@@ -2226,3 +2274,5 @@ COMPLETION
 source "${BASH_SOURCE[0]%/*}/detail.sh"
 # Masking (anfs_mask, anfs_run_masked): a secret kept out of what a tool relays
 source "${BASH_SOURCE[0]%/*}/mask.sh"
+# --commit (anfs_wrote, anfs_commit_end): what a command wrote into a source, committed there
+source "${BASH_SOURCE[0]%/*}/commit.sh"

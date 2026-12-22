@@ -91,7 +91,9 @@ a layer of this one: an `anfs.env` there would replace this one whole. Your sour
 package: they are `~/.config/anfs/machine.yml`, written by `anfs organization` and `anfs source`. This machine's values go in `~/.config/anfs/anfs.local.env` (each tool's in
 `~/.config/<tool>/<tool>.local.env`). The environment wins over both files. `anfs config list`
 shows anfs's settings and where each is from, `anfs config list --all` every installed tool's, and
-`<tool> config set NAME=value` writes that tool's local file.
+`<tool> config set NAME=value` writes that tool's local file. `ANFS_COMMIT=auto` there makes every command that
+writes into a source commit what it wrote, as `--commit` does (`--no-commit` for one run);
+`ANFS_COMMIT_TRAILERS` the trailers those commits carry (docs/reference, "What every tool takes").
 
 **Organisations and sources.** Three layers, merged lowest first (`lib/anfs/sources.sh`): the
 tool's own list (`lib/anfs/machine.yml`: anfs-io's organisation `anfs`, read-only, a release

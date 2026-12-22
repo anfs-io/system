@@ -74,7 +74,7 @@ Write <source>/people/<handle>/person.yml: the name, the identities, the
 level and the timezone; never a secret. The handle defaults to the GitHub
 login, lowered. The level is one of HRM_LEVELS (default its first, the
 lowest). The source is the person's own unless --source names one.
-Nothing is committed: commit it in the source." --arg "[handle]" \
+--commit commits it in the source." --arg "[handle]" --writes-source \
   --opt "--name TEXT: The person's full name" \
   --opt "--git EMAIL...: An email they commit with (repeatable)" \
   --opt "--github LOGIN: Their GitHub login" \
@@ -97,15 +97,16 @@ cli_cmd seat "Put a person in a space's seat (space.yml's people:)
 Add {role, person} to the space's people: in its space.yml in the source.
 The person must have a record (hrm add). --owner makes it the space's owner
 seat, the one accountable for the space; a space has one, so --owner where
-another seat is the owner is refused unless -f moves it. Nothing is
-committed: commit it in the source." --arg "space" --arg "role" --arg "person" \
+another seat is the owner is refused unless -f moves it. --commit
+commits it in the source." --arg "space" --arg "role" --arg "person" --writes-source \
   --opt "--owner: The space's owner seat" \
   --opt "-f --force: Move the owner from another seat" \
   --example "hrm seat acme/ops CEO jdoe --owner" --example "hrm seat acme/ops EA asmith"
 cli_cmd unseat "Take a person out of a space's seat
 
 Remove the seats of ROLE (and PERSON, when given) from the space's people:.
-A role several people fill needs the person named." --arg "space" --arg "role" --arg "[person]" \
+A role several people fill needs the person named. --commit commits it in
+the source." --arg "space" --arg "role" --arg "[person]" --writes-source \
   --example "hrm unseat acme/ops EA asmith"
 cli_cmd whoami "Who you are: your handle, from your identities
 
@@ -478,7 +479,8 @@ $text
 " || anfs_die "cannot write $(anfs_display "$file")"
   anfs_record_unlock "$HRM_STATE_HOME/run.lock"
   anfs_item "$pid" added "$(anfs_display "$file")"
-  anfs_next "commit it in $src (git -C $(anfs_display "${dir%/people/*}") add people/$handle)"
+  anfs_wrote "$file"
+  anfs_commit_message "hrm add $pid"
   anfs_result person "$pid" handle "$handle" path "$file"
 }
 
@@ -568,7 +570,7 @@ cmd_seat() {
     anfs_note "$space: the owner seat moved to $role ($person)"
   fi
   anfs_item "$space" seated "$role: $person$($want_owner && echo ", owner")"
-  anfs_next "commit $(anfs_display "$file") in its source"
+  anfs_wrote "$file"
   anfs_result space "$space" role "$role" person "$person" record "$rec" "owner?" "$want_owner" path "$file"
 }
 
@@ -589,7 +591,7 @@ cmd_unseat() {
   HRM_ROLE="$role" HRM_PERSON="$person" _space_write "$file" \
     'del(.people[] | select(.role == strenv(HRM_ROLE) and (strenv(HRM_PERSON) == "" or .person == strenv(HRM_PERSON)))) | (select((.people | length) == 0) | del(.people)) // .'
   anfs_item "$space" unseated "$role: $who"
-  anfs_next "commit $(anfs_display "$file") in its source"
+  anfs_wrote "$file"
   anfs_result space "$space" role "$role" person "$who" path "$file"
 }
 

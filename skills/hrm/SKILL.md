@@ -61,8 +61,8 @@ timezone: Asia/Singapore
 - **Never a real person in a fixture, an example or core's docs.** Use made-up names and
   `example.com`. A real organisation's records live in its own (private) source, usually its
   root source, where its spaces are.
-- `hrm add` writes the file and commits nothing: commit it in the source, as you would any
-  resource.
+- `hrm add` writes the file; `--commit` commits it in the source, that file alone (without it,
+  commit it there as you would any resource).
 
 ## Writing seats
 
@@ -92,7 +92,7 @@ people:
   names one exactly.
 - A subspace is separate work with its own seats; a seat is not inherited.
 - **Agents are not people**: never seat an agent. An agent acts for a seat.
-- Nothing is committed: commit the `space.yml` in its source.
+- `--commit` commits the `space.yml` in its source; without it, commit it there yourself.
 
 ## Checking
 
