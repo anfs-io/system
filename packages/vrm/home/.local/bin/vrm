@@ -288,7 +288,7 @@ cmd_show() {
   anfs_detail
 }
 
-complete_release() { anfs_res_list "$VR_KIND" 2>/dev/null | awk -F'|' '!seen[$2]++ { print $2 }'; }
+complete_release() { anfs_complete_kind "$VR_KIND" "$VR_MARKER"; }
 
 cmd_status() {
   _vr_def "$1"

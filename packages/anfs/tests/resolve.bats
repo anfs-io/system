@@ -478,3 +478,50 @@ kres() {
     unset ANFS_RESOLVE_MARKER
   done
 }
+
+# --- completion (anfs_complete_*) ------------------------------------------------------------------
+
+@test "complete: <name> a bare name reaches, then <org>/<name>, from sources/<org>/<source>; local by name" {
+  explicit_mid
+  src lo/extra
+  thing web "$T/sources/hi/anfs/things"
+  thing web "$T/sources/lo/extra/things"
+  thing db "$T/sources/lo/extra/things"
+  thing only "$T/sources/mid/anfs/things"
+  mkdir -p "$T/sources/lo/extra/things/not-one"
+  thing mine "$T/local"
+  run anfs_complete_kind things thing.yml local "$T/local"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'mine\nweb\nhi/web\nmid/only\ndb\nlo/db\nlo/web')" ]
+  [[ "$output" != *extra* && "$output" != *not-one* ]]
+  # install's <org>/: each organisation holding the kind, the local origin not
+  anfs_complete_load things thing.yml local "$T/local"
+  [ "$(anfs_complete_origins | paste -sd' ' -)" = "hi/ mid/ lo/" ]
+  # no marker: every directory of the kind
+  run anfs_complete_kind things
+  [[ "$output" == *lo/not-one* ]]
+  # the sources checked out (lo/anfs is not), by id: <org> for a default source
+  mkdir -p "$T/sources/plain/anfs"
+  [ "$(anfs_complete_sources | paste -sd' ' -)" = "hi mid lo/extra" ]
+}
+
+@test "complete: the source lists' view is kept between tab presses, and read again when a list changes" {
+  thing web "$T/sources/hi/anfs/things"
+  GITSRC_CACHE_DIR="$T/cache"
+  run anfs_complete_kind things thing.yml
+  [ "$output" = "$(printf 'web\nhi/web')" ]
+  [ -s "$T/cache/sources-view" ]
+  # a new process: the view comes from the file, no yq
+  _GITSRC_VIEW_SIG="" _GITSRC_VIEW=""
+  PATH="$T/noyq" run anfs_complete_kind things thing.yml
+  [ "$output" = "$(printf 'web\nhi/web')" ]
+  # the list changed: read again
+  _GITSRC_VIEW_SIG="" _GITSRC_VIEW=""
+  org mid resolve=explicit
+  run anfs_complete_kind things thing.yml
+  [ "${lines[*]}" = "web hi/web" ]
+  thing only "$T/sources/mid/anfs/things"
+  _GITSRC_VIEW_SIG="" _GITSRC_VIEW=""
+  run anfs_complete_kind things thing.yml
+  [[ "$output" == *mid/only* && "$output" != *$'\n'only* ]]
+}

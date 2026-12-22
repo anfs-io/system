@@ -831,3 +831,14 @@ resources:
   [[ "$output" == *"source install takes whole sources"* ]]
 }
 
+
+@test "completion: <org>/<name> from sources/<org>/<source>/stacks, and the name; never the source's label" {
+  printf '  c: {resolve: auto, sources: {extra: {origin: "/nowhere"}}}\n' >> "$HOME/.config/anfs/machine.yml"
+  mkdir -p "$SOURCES/c/extra/stacks/cdstack"
+  printf 'version: 0.1.0\n' > "$SOURCES/c/extra/stacks/cdstack/stack.yml"
+  run "$ANFS" __complete path ''
+  [ "$status" -eq 0 ]
+  [[ $'\n'"$output"$'\n' == *$'\n'cdstack$'\n'c/cdstack$'\n'* ]]
+  [[ $'\n'"$output"$'\n' == *$'\n'app$'\n'lgat/app$'\n'* ]]
+  [[ "$output" != *extra* ]]
+}

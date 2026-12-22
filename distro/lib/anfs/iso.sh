@@ -1033,15 +1033,15 @@ _anfs_iso_catalog_path() {
 }
 
 # The sources that have a catalog, for a tab press (src cd and path): local, and each source's id
-# (sources/<org>/<label> is <org>/<label>)
+# (resolve.sh's walk of isos/)
 complete_source() {
-  local d n o
+  local i
   echo local
-  for d in "$ANFS_SOURCES_HOME"/*/*/isos/isos.yml; do
-    [[ -f "$d" ]] || continue
-    d="${d%/isos/isos.yml}" n="${d##*/}" o="${d%/*}" o="${o##*/}"
-    echo "$o/$n"
+  anfs_complete_load isos 2>/dev/null
+  for i in ${ANFS_SRC_SOURCES[@]+"${!ANFS_SRC_SOURCES[@]}"}; do
+    [[ -f "${ANFS_SRC_KDIRS[$i]}/isos.yml" ]] && printf '%s\n' "${ANFS_SRC_SOURCES[$i]}"
   done
+  return 0
 }
 
 # iso src ls: a row per catalog file, yours first (there or not), then each source's
@@ -1688,17 +1688,23 @@ complete_stored() {
 
 # What cli.sh asks for on a tab press (pull, show, path): the ids, and the file names the
 # catalog gives (a fixed entry's filename:, each release the cache has found), read off the
-# catalog files' lines with no yq, no source list: a tab press has a budget (iso.bats). Once a
+# catalog files' lines with no yq (the sources: resolve.sh's walk of isos/, its view of the
+# source lists kept between tab presses): a tab press has a budget (iso.bats). Once a
 # / is typed, <source>/<id>; once an @ is, <id>@<version>. An entry whose id is not its first key
 # is not offered.
 complete_iso() {
-  local f line id arch version file rest src
-  local -A seen=()
-  for f in "$ANFS_ISO_LOCAL_CATALOG" "$ANFS_SOURCES_HOME"/*/*/isos/isos.yml; do
+  local f line id arch version file rest src i
+  local -A seen=() org=()
+  local -a files=("$ANFS_ISO_LOCAL_CATALOG")
+  org[$ANFS_ISO_LOCAL_CATALOG]=local
+  anfs_complete_load isos 2>/dev/null
+  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+    files+=("${ANFS_SRC_KDIRS[$i]}/isos.yml") org[${ANFS_SRC_KDIRS[$i]}/isos.yml]="${ANFS_SRC_NAMES[$i]}"
+  done
+  for f in "${files[@]}"; do
     [[ -f "$f" ]] || continue
-    src=local
-    # an id's full name is <org>/<id>: sources/<org>/<source dir>/isos/isos.yml
-    [[ "$f" == "$ANFS_ISO_LOCAL_CATALOG" ]] || { src="${f%/*/isos/isos.yml}"; src="${src##*/}"; }
+    # an id's full name is <org>/<id>, whichever of the organisation's sources has it
+    src="${org[$f]}"
     while IFS= read -r line; do
       if [[ "$line" =~ ^[[:space:]]*filename:(.*)$ ]]; then
         line="${BASH_REMATCH[1]%%[[:space:]]#*}"

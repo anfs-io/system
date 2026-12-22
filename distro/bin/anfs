@@ -770,7 +770,7 @@ cmd_source_push() {
 complete_source() { gitsrc_collect 2>/dev/null; printf '%s\n' "${GITSRC_NAMES[@]}"; }
 complete_organization() { gitsrc_collect 2>/dev/null; printf '%s\n' "${GITSRC_O_NAMES[@]}"; }
 complete_tool()   { printf '%s\n' $ANFS_TOOLS; }
-complete_stack()  { anfs_sources stacks 2>/dev/null; anfs_list stacks; }
+complete_stack()  { anfs_complete_kind stacks; }
 
 # Stacks: the work is lib/anfs/stacks.sh's
 # anfs tool (lib/anfs/tool.sh): sourced only for these commands

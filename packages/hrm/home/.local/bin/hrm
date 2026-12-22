@@ -430,14 +430,7 @@ cmd_show() {
   anfs_detail
 }
 
-complete_person() {
-  local e
-  _people_load 2>/dev/null || return 0
-  for e in ${P_IDS[@]+"${P_IDS[@]}"}; do
-    [[ "${P_STATUS[$e]}" != ok ]] || printf '%s\n' "${e#*/}"
-    printf '%s\n' "$e"
-  done
-}
+complete_person() { anfs_complete_kind people person.yml; }
 
 # --- add --------------------------------------------------------------------------------------
 

@@ -565,3 +565,13 @@ git_source() {
   [[ "$output" == *"extra.md is not one of acme/hello's versions"* ]]
   [ -f "$HOME/.claude/skills/hello/extra.md" ]
 }
+
+@test "completion: <org>/<name> from sources/<org>/<source>/skills, and the name; never the source's label" {
+  printf '  c: {resolve: auto, sources: {extra: {origin: "/nowhere"}}}\n' >> "$HOME/.config/anfs/machine.yml"
+  mkdir -p "$HOME/.local/share/anfs/sources/c/extra/skills/hello"
+  printf -- '---\nname: hello\ndescription: test\n---\n' > "$HOME/.local/share/anfs/sources/c/extra/skills/hello/SKILL.md"
+  run psm __complete install ''
+  [ "$status" -eq 0 ]
+  [[ $'\n'"$output"$'\n' == *$'\n'hello$'\n'c/hello$'\n'* ]]
+  [[ "$output" != *extra* ]]
+}

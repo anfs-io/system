@@ -55,6 +55,22 @@
 #   anfs_ids, anfs_effective_ids      every id; the one each bare name resolves to (auto only)
 #   anfs_resolve <dir> <deps_fn> <spec>...   dependency order (below)
 #
+# Completion (what cli.sh asks a tool's complete_<kind> on a tab press), from anfs_list's walk, so
+# the layout lives here alone; file names only, the source lists' view kept between tab presses
+# (sources.sh's GITSRC_VIEW_FILE):
+#   anfs_complete_load <dir> [<marker> [<local name> <local dir> [<old dir>]]]
+#                                     load the kind: anfs_catalog with a local origin, else
+#                                     anfs_sources (ANFS_SRC_KDIRS: where a tool reads a file
+#                                     beside the kind's resources, pmm's sizes.yml)
+#   anfs_complete_kind <same>         load it and print anfs_complete_ids
+#   anfs_complete_ids                 the kind loaded: <name> once for each a bare name reaches
+#                                     (an auto organisation's), then <org>/<name> for each
+#                                     resource (the local origin's by name only)
+#   anfs_complete_origins             <org>/ for each organisation holding the kind (install's
+#                                     every-resource-of-it)
+#   anfs_complete_sources             each source checked out, by its id: <org> for an
+#                                     organisation's default source, <org>/<label> for any other
+#
 # One kind per process at a time: anfs_sources sets what the others read. A tool with two kinds
 # (pmm) loads one, uses it, then loads the other.
 #
@@ -458,5 +474,62 @@ _anfs_resolve_one() {
     _ANFS_RESOLVED[${names[$i]}]=1
     ANFS_ORDER+=("${names[$i]}")
     ANFS_ORDER_DIRS+=("${dirs[$i]}")
+  done
+}
+
+# --- Completion (see the header) ---------------------------------------------------------------
+
+# The view of the source lists, kept for the next tab press
+_anfs_complete_view() { REPLY="${GITSRC_CACHE_DIR:+$GITSRC_CACHE_DIR/sources-view}"; }
+
+anfs_complete_load() {
+  local ANFS_SRC_OLD_QUIET=1 GITSRC_VIEW_FILE
+  _anfs_complete_view
+  GITSRC_VIEW_FILE="$REPLY"
+  ANFS_RESOLVE_MARKER="${2:-}" ANFS_NAME_NEST=false
+  if [[ -n "${3:-}" ]]; then anfs_catalog "$1" "$2" "$3" "${4:-}" "${5:-}"
+  else anfs_sources "$1"
+  fi
+}
+
+anfs_complete_kind() { anfs_complete_load "$@" 2>/dev/null; anfs_complete_ids; }
+
+anfs_complete_ids() {
+  local id org name i
+  local -A off=() mine=() seen=()
+  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+    if [[ -z "${ANFS_SRC_DIRS[$i]}" ]]; then mine[${ANFS_SRC_NAMES[$i]}]=1
+    elif [[ "${ANFS_SRC_RESOLVE[$i]:-auto}" != auto ]]; then off[${ANFS_SRC_NAMES[$i]}]=1
+    fi
+  done
+  while IFS= read -r id; do
+    org="${id%%/*}" name="${id#*/}"
+    if [[ -z "${off[$org]:-}" && -z "${seen[$name]:-}" ]]; then
+      seen[$name]=1
+      printf '%s\n' "$name"
+    fi
+    [[ -n "${mine[$org]:-}" ]] || printf '%s\n' "$id"
+  done < <(anfs_list "$ANFS_SRC_KIND" 2>/dev/null)
+}
+
+anfs_complete_origins() {
+  local i
+  local -A seen=()
+  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+    [[ -n "${ANFS_SRC_DIRS[$i]}" && -z "${seen[${ANFS_SRC_NAMES[$i]}]:-}" ]] || continue
+    seen[${ANFS_SRC_NAMES[$i]}]=1
+    printf '%s/\n' "${ANFS_SRC_NAMES[$i]}"
+  done
+}
+
+anfs_complete_sources() {
+  local GITSRC_VIEW_FILE n
+  _anfs_complete_view
+  GITSRC_VIEW_FILE="$REPLY"
+  gitsrc_collect 2>/dev/null
+  for n in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
+    gitsrc_dir_reply "$n"
+    [[ -d "$REPLY" ]] || continue
+    if [[ "${n#*/}" == "$GITSRC_DEFAULT_DIR" ]]; then printf '%s\n' "${n%%/*}"; else printf '%s\n' "$n"; fi
   done
 }

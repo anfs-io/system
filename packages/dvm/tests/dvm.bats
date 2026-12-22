@@ -279,3 +279,15 @@ invite_and_join() {
   [[ "$output" != *"tailnet adapters"* ]]
   [ "$(grep -c found "$T/log/tailnet.log")" = 1 ]
 }
+
+@test "completion: <org>/<name> from sources/<org>/<source>/devices, and the name; never the source's label" {
+  host mini
+  [[ -s "$HOME/.config/anfs/machine.yml" ]] || { mkdir -p "$HOME/.config/anfs"; echo organizations: > "$HOME/.config/anfs/machine.yml"; }
+  printf '  c: {resolve: auto, sources: {extra: {origin: "/nowhere"}}}\n' >> "$HOME/.config/anfs/machine.yml"
+  mkdir -p "$HOME/.local/share/anfs/sources/c/extra/devices/cddev"
+  printf 'description: test\n' > "$HOME/.local/share/anfs/sources/c/extra/devices/cddev/device.yml"
+  run dvm __complete show ''
+  [ "$status" -eq 0 ]
+  [[ $'\n'"$output"$'\n' == *$'\n'cddev$'\n'c/cddev$'\n'* ]]
+  [[ "$output" != *extra* ]]
+}

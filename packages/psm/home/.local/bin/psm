@@ -788,16 +788,9 @@ cmd_path() {
 }
 
 # What cli.sh asks for on a tab press (complete_<kind>): one candidate per line, quickly. File
-# names only: each source's skills, and what the record names.
-complete_address() {
-  local f
-  # sources/<org>/<source>/skills/<name>: the address is <org>/<name>, whichever source has it
-  for f in "$ANFS_SOURCES_HOME"/*/*/skills/*/SKILL.md; do
-    [[ -f "$f" ]] || continue
-    f="${f%/SKILL.md}" f="${f#"$ANFS_SOURCES_HOME"/}"
-    printf '%s/%s\n' "${f%%/*}" "${f##*/}"
-  done | sort -u
-}
+# names only: each source's skills (resolve.sh: <org>/<name>, and the name a bare one reaches),
+# and what the record names.
+complete_address() { anfs_complete_kind skills SKILL.md; }
 complete_skill() {
   [[ -f "$PSM_STATE_HOME/skills.yml" ]] || return 0
   sed -n 's/^ *- *{*address: *\([^,}]*\).*/\1/p; s/^ *address: *//p' "$PSM_STATE_HOME/skills.yml" | tr -d '"'

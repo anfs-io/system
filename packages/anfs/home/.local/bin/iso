@@ -24,7 +24,7 @@ fi
 source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
-for _lib in log.sh sources.sh iso.sh cli.sh table.sh; do
+for _lib in log.sh sources.sh resolve.sh iso.sh cli.sh table.sh; do
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_lib"
 done

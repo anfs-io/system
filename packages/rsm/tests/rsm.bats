@@ -88,3 +88,14 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ "$status" -eq 1 ]
   [[ "$output" == *"reports: is a list of {name, report, ...}"* ]]
 }
+
+@test "completion: <org>/<name> from sources/<org>/<source>/reports, and the name; never the source's label" {
+  [[ -s "$HOME/.config/anfs/machine.yml" ]] || { mkdir -p "$HOME/.config/anfs"; echo organizations: > "$HOME/.config/anfs/machine.yml"; }
+  printf '  c: {resolve: auto, sources: {extra: {origin: "/nowhere"}}}\n' >> "$HOME/.config/anfs/machine.yml"
+  mkdir -p "$HOME/.local/share/anfs/sources/c/extra/reports/cdrep"
+  printf 'description: test\n' > "$HOME/.local/share/anfs/sources/c/extra/reports/cdrep/report.md"
+  run rsm __complete show ''
+  [ "$status" -eq 0 ]
+  [[ $'\n'"$output"$'\n' == *$'\n'cdrep$'\n'c/cdrep$'\n'* ]]
+  [[ "$output" != *extra* ]]
+}

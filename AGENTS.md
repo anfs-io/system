@@ -2851,6 +2851,13 @@ cannot go stale.
   `registry.bats` holds the library to that. `wsm ls` checks every link of every space, which
   is why completion does not call it: wsm's completion is one `find` over the sources' `spaces/`
   for `space.yml` (ids and prefixes), and a `-L` per space for the installed ones.
+- A catalog kind's resources complete through the resolver's own walk, never a glob over
+  `sources/`: `complete_<kind>() { anfs_complete_kind <dir> [marker [local name, local dir]]; }`
+  (resolve.sh) prints `<name>` for each a bare name reaches and `<org>/<name>` for each, so the
+  checkout layout and the explicit organisations live in one place; `anfs_complete_origins`
+  (install's `<org>/`) and `anfs_complete_sources` (source ids) beside it. Its view of the source
+  lists is kept in `$ANFS_CACHE_HOME/sources-view`, keyed by their text, so a tab press runs no yq.
+  wsm's nested spaces are the exception (above).
 - One tool may complete another's things by asking it: stack's ovm's `--to` runs
   `wsm __complete install ""`.
 

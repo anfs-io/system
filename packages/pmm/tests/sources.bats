@@ -266,3 +266,18 @@ setup() {
   [ "$status" -ne 0 ]
   not mach_exists images
 }
+
+@test "completion: <org>/<name> from sources/<org>/<source>/machines and images; never the source's label" {
+  mkdir -p "$HOME/.config/anfs"
+  [[ -s "$HOME/.config/anfs/machine.yml" ]] || echo organizations: > "$HOME/.config/anfs/machine.yml"
+  printf '  c: {resolve: auto, sources: {extra: {origin: "/nowhere"}}}\n' >> "$HOME/.config/anfs/machine.yml"
+  machine "$HOME/.local/share/anfs/sources/c/extra/machines/web" "image: deb"
+  image "$HOME/.local/share/anfs/sources/c/extra/images/app" "from: deb"
+  run complete_machine
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'web\nc/web\nc-web')" ]
+  run complete_image
+  [ "$output" = "$(printf 'app\nc/app')" ]
+  run complete_source
+  [ "$output" = c/extra ]
+}

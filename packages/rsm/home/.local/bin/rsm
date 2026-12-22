@@ -255,7 +255,7 @@ cmd_show() {
   anfs_detail
 }
 
-complete_report() { _rs_lib; _rs_defs | awk -F'\t' '$4 == "false" { print $1 }'; }
+complete_report() { _rs_lib; anfs_complete_kind "$RS_KIND" "$RS_MARKER"; }
 
 # --- A space's reports ----------------------------------------------------------------------------
 
@@ -284,7 +284,7 @@ complete_entry() {
   _rs_store_lib
   _DSM_HOT=true
   if _project_here 2>/dev/null; then _rs_entries "$REPLY" 2>/dev/null | jq -r '.[].name' 2>/dev/null || true; fi
-  _rs_defs 2>/dev/null | awk -F'\t' '$4 == "false" { print $1 }'
+  anfs_complete_kind "$RS_KIND" "$RS_MARKER"
 }
 
 # The entry <name> of the store RS_I (_rs_entry), or a usage error naming what there is

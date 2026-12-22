@@ -101,3 +101,14 @@ setup() { vrm_setup; acme_release; }
   [ "$status" -eq 0 ]
   [ -f reports/2026-12-15T0700-release-notes.md ]
 }
+
+@test "completion: <org>/<name> from sources/<org>/<source>/releases, and the name; never the source's label" {
+  [[ -s "$HOME/.config/anfs/machine.yml" ]] || { mkdir -p "$HOME/.config/anfs"; echo organizations: > "$HOME/.config/anfs/machine.yml"; }
+  printf '  c: {resolve: auto, sources: {extra: {origin: "/nowhere"}}}\n' >> "$HOME/.config/anfs/machine.yml"
+  mkdir -p "$HOME/.local/share/anfs/sources/c/extra/releases/cdrel"
+  printf 'description: test\n' > "$HOME/.local/share/anfs/sources/c/extra/releases/cdrel/release.yml"
+  run vrm __complete show ''
+  [ "$status" -eq 0 ]
+  [[ $'\n'"$output"$'\n' == *$'\n'cdrel$'\n'c/cdrel$'\n'* ]]
+  [[ "$output" != *extra* ]]
+}

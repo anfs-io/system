@@ -221,3 +221,16 @@ JSON
   run cli_run ps
   [ "$status" -ne 0 ]
 }
+
+@test "completion: <org>/<name> from sources/<org>/<source>/containers, and the name; never the source's label" {
+  GITSRC_LINK_LOCAL=false
+  define "$ANFS_SOURCES_HOME/c/extra/containers" redis
+  printf '  c: {resolve: auto, sources: {extra: {origin: "/nowhere"}}}\n' >> "$ANFS_MACHINE_FILE"
+  run complete_service
+  [ "$status" -eq 0 ]
+  [[ $'\n'"$output"$'\n' == *$'\n'redis$'\n'c/redis$'\n'* ]]
+  [[ $'\n'"$output"$'\n' == *$'\n'mine$'\n'* ]]
+  [[ "$output" != *extra* && "$output" != *local/* ]]
+  run complete_service_spec
+  [[ $'\n'"$output"$'\n' == *$'\n'c/$'\n'* ]]
+}

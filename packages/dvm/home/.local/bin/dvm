@@ -431,14 +431,7 @@ cmd_list() {
   } | anfs_table
 }
 
-complete_device() {
-  local e
-  _dev_load 2>/dev/null || return 0
-  for e in ${D_IDS[@]+"${D_IDS[@]}"}; do
-    [[ "${D_STATUS[$e]}" != ok ]] || printf '%s\n' "${e#*/}"
-    printf '%s\n' "$e"
-  done
-}
+complete_device() { anfs_complete_kind devices device.yml; }
 
 cmd_show() {
   local id i k v

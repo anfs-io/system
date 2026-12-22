@@ -24,6 +24,7 @@ setup() {
   source "$lib/paths.sh"
   source "$lib/log.sh"
   source "$lib/sources.sh"
+  source "$lib/resolve.sh"
   source "$lib/iso.sh"
   source "$lib/cli.sh"
   source "$lib/table.sh"
@@ -630,6 +631,18 @@ EOF
 }
 
 # bats test_tags=timing
+@test "iso <TAB>: <org>/<id> and the source ids from sources/<org>/<source>/isos; never the label as an org" {
+  printf '  c: {resolve: auto, sources: {extra: {origin: "/nowhere"}}}\n' >> "$GITSRC_LIST"
+  mkdir -p "$T/sources/c/extra/isos"
+  printf -- '- id: cdiso\n  url: https://x/cd.iso\n' > "$T/sources/c/extra/isos/isos.yml"
+  run "$BATS_TEST_DIRNAME/../home/.local/bin/iso" __complete pull ""
+  [ "$output" = cdiso ]
+  run "$BATS_TEST_DIRNAME/../home/.local/bin/iso" __complete pull "c/"
+  [ "$output" = c/cdiso ]
+  run "$BATS_TEST_DIRNAME/../home/.local/bin/iso" __complete src path ""
+  [ "$output" = "$(printf 'local\nc/extra')" ]
+}
+
 @test "iso pull <TAB>: the ids, inside a tab press's budget (registry.bats)" {
   catalog
   printf -- '- id: mine\n  url: https://x/mine.iso\n' > "$HOME/.config/anfs/isos.yml"

@@ -158,3 +158,14 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ "$(yq -p json -r 'select(.result) | .result.person' <<< "$output")" = acme/mpark ]
   [ -f "$hr/people/mpark/person.yml" ]
 }
+
+@test "completion: <org>/<name> from sources/<org>/<source>/people, and the name; never the source's label" {
+  [[ -s "$HOME/.config/anfs/machine.yml" ]] || { mkdir -p "$HOME/.config/anfs"; echo organizations: > "$HOME/.config/anfs/machine.yml"; }
+  printf '  c: {resolve: auto, sources: {extra: {origin: "/nowhere"}}}\n' >> "$HOME/.config/anfs/machine.yml"
+  mkdir -p "$HOME/.local/share/anfs/sources/c/extra/people/cdper"
+  printf 'description: test\n' > "$HOME/.local/share/anfs/sources/c/extra/people/cdper/person.yml"
+  run hrm __complete show ''
+  [ "$status" -eq 0 ]
+  [[ $'\n'"$output"$'\n' == *$'\n'cdper$'\n'c/cdper$'\n'* ]]
+  [[ "$output" != *extra* ]]
+}

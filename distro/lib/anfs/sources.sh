@@ -20,6 +20,11 @@
 #                         (organization.yml)
 #   GITSRC_REPOS_DIR      where sources are checked out: <org>/<label>
 #   GITSRC_CACHE_DIR      holds updated/<org>/<label>: epoch of each repo's last clone or pull
+#   GITSRC_VIEW_FILE      a file gitsrc_collect keeps its merged view and the lists' rows in,
+#                         keyed by the exact text of each list: read back when they are
+#                         unchanged, so a process that only reads the view (a tab press) runs no
+#                         yq. Unset: not kept. A warning is not said again from it
+#                         (resolve.sh's completion sets it)
 #   GITSRC_UPDATE_TTL     seconds before a repo is stale for gitsrc_update_stale (default 86400)
 #   GITSRC_QUIET_SKIPPED  true: report repos skipped for local changes only via debug
 #   GITSRC_LINK_LOCAL     true: a local-path source is used where it is; false: it is linked at
@@ -227,6 +232,7 @@ declare -g _GITSRC_VIEW_SIG="" _GITSRC_VIEW=""
 gitsrc_collect() {
   local -a files=() layers=()
   local f t sig="" j o
+  _gitsrc_view_load
   # the machine's list and the tool's default first: they say which organisations there are, so
   # which declarations are read
   gitsrc_read_list "${GITSRC_DEFAULT_LIST:-}"
@@ -254,6 +260,7 @@ gitsrc_collect() {
     sig+="$f"$'\x1e'"$t"$'\x1d'
   done
   sig+="${GITSRC_SSH:-}|${GITSRC_GITHUB:-}"
+  sig+="|${GITSRC_DEFAULT_DIR:-}|${GITSRC_DEFAULT_ORIGIN:-}"
   if [[ "$sig" == "$_GITSRC_VIEW_SIG" ]]; then
     eval "$_GITSRC_VIEW"
     return 0
@@ -369,6 +376,30 @@ gitsrc_collect() {
   _GITSRC_VIEW=$(declare -p GITSRC_NAMES GITSRC_URLS GITSRC_ORIGINS GITSRC_RESOLVE GITSRC_REFS GITSRC_PRIOS GITSRC_UIS \
     GITSRC_LAYERS GITSRC_ORGS GITSRC_MINE GITSRC_CLONES GITSRC_O_NAMES GITSRC_O_ORIGINS GITSRC_O_RESOLVE \
     GITSRC_O_PRIOS GITSRC_O_UIS GITSRC_O_LAYERS GITSRC_O_MINE GITSRC_KLAY | sed 's/^declare -a /declare -ga /; s/^declare -A /declare -gA /')
+  [[ -z "${GITSRC_VIEW_FILE:-}" ]] || _gitsrc_view_keep "$GITSRC_VIEW_FILE"
+}
+
+# GITSRC_VIEW_FILE: the view, its key and the lists' rows (gitsrc_read_list's memo, keyed by each
+# file's text), read once per process before the first collect; written after a collect that read
+# a list anew, atomically. A file that is not one is ignored; failing to write it is no failure
+_GITSRC_VIEW_LOADED=false
+_gitsrc_view_load() {
+  [[ -n "${GITSRC_VIEW_FILE:-}" ]] && ! $_GITSRC_VIEW_LOADED || return 0
+  _GITSRC_VIEW_LOADED=true
+  [[ -r "$GITSRC_VIEW_FILE" ]] || return 0
+  local csig="" cview="" cmemo=""
+  { IFS= read -r -d '' csig; IFS= read -r -d '' cview; IFS= read -r -d '' cmemo; } < "$GITSRC_VIEW_FILE" || true
+  [[ -n "$cview" && "$cmemo" == "declare -gA _GITSRC_MEMO_TEXT="* ]] || return 0
+  eval "$cmemo" 2>/dev/null || return 0
+  _GITSRC_VIEW_SIG="$csig" _GITSRC_VIEW="$cview"
+}
+_gitsrc_view_keep() {
+  local f="$1" t memo
+  mkdir -p -- "${f%/*}" 2>/dev/null || return 0
+  memo=$(declare -p _GITSRC_MEMO_TEXT _GITSRC_MEMO_ROWS | sed 's/^declare -A /declare -gA /')
+  t="$f.$$"
+  { printf '%s\0%s\0%s\0' "$_GITSRC_VIEW_SIG" "$_GITSRC_VIEW" "$memo" > "$t" && mv -f -- "$t" "$f"; } 2>/dev/null || rm -f -- "$t"
+  return 0
 }
 
 # The position of collected organisation <label>, into REPLY; false when there is none
