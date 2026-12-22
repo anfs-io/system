@@ -140,7 +140,7 @@ Work is written down where people and agents both find it:
   [Keep your work in a docs store](../guides/dsm.md).
 - **`anfs report`** for a bug in an anfs tool: it adds the diagnostics a fixer needs and files to
   GitHub or to a file (`ANFS_REPORT_TO`). It searches for duplicates first. `anfs report wait`
-  follows it until the fix is on the host.
+  follows it until the fix is on this machine.
 
 An agent files the work, and it dedupes: it checks the open items for the same cause before it
 files, and files one item per cause, not one per alert.

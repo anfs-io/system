@@ -55,14 +55,14 @@ install_linux() {
 post_install() {
   anfs_load_conf tsm
 
-  # What this host declares it serves (README.md, "Declaring what this host serves")
+  # What this machine declares it serves (README.md, "Declaring what this machine serves")
   local serve="${TSM_SERVE:-${TSM_TAILSCALE_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/tailscale}/serve.yml}"
   if [[ -f "$serve" ]]; then
     "$HOME/.local/bin/tsm" serve apply || user_message "tsm serve apply failed; run it by hand to see why"
   fi
 
   if [[ ! -f "$TSM_CONFIG" ]]; then
-    user_message "No tailnet config at $TSM_CONFIG — this host will not join.\nCopy the example to start:\n  cp ~/.config/tailscale/config.example.yml $TSM_CONFIG\nThen: tsm prereqs && tsm join"
+    user_message "No tailnet config at $TSM_CONFIG — this machine will not join.\nCopy the example to start:\n  cp ~/.config/tailscale/config.example.yml $TSM_CONFIG\nThen: tsm prereqs && tsm join"
     return 0
   fi
 

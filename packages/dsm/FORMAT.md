@@ -223,7 +223,7 @@ docs:                           # optional: its documents (2.9)
   counted from the source's own clone even where the link is not made. Its items count the commits
   of the tree (their `Dsm-Item:` trailers, 7); a repo counts with every worktree of its clone (its
   git common directory), so a source counts the same from its link and from its own path. A tree
-  repository not cloned on this host is left out. The old `stores.also` is read by nothing: a
+  repository not cloned on this machine is left out. The old `stores.also` is read by nothing: a
   **[lint: project]** warning naming `wsm migrate`, which makes its sources `source:` entries.
 - **Read up the tree** (anfs-hw0r8). A reader in a store reads it, then the store above it (the
   docs its space's parent resolves to), up to the top: `dsm list --up`, `dsm search`, and `dsm

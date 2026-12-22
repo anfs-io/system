@@ -9,7 +9,7 @@
 # made-up key pairs (nats_stub), unless a test asks for the real one (real_nats: the pinned
 # binaries of anfs/nats, found under the real HOME before the test moves it; skipped when
 # absent). The tailnet adapter is a stub that logs (DVM_TAILNET); the bus's apply a command that
-# logs (DVM_BUS_RELOAD). PATH: the host's tools, bash's, git's, yq's and the system's.
+# logs (DVM_BUS_RELOAD). PATH: this machine's tools, bash's, git's, yq's and the system's.
 
 _DVM_REAL_HOME="${_DVM_REAL_HOME:-$HOME}"
 # the pinned NATS programs, if this machine has them (never installed by a test)

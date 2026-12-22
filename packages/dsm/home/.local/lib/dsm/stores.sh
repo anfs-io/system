@@ -302,7 +302,7 @@ _pj_resolve() {
 }
 
 # Severity of an unresolved id's reason: error (the source names something that is no repo),
-# warning (a repo this host has not cloned)
+# warning (a repo this machine has not cloned)
 _pj_sev() { case "$1" in "not cloned here"*) REPLY=warning ;; *) REPLY=error ;; esac; }
 
 # A label for a store whose settings give none, from its space's id (anfs-dev: anfsdev) into REPLY
@@ -379,7 +379,7 @@ _pj_line() {
       ids=()
       _pj_tree_ids "$sid"
       [[ -z "$REPLY" ]] || IFS="$RS" read -ra ids <<< "$REPLY"
-      # a repo of the tree not cloned here is the host's: left out, not said (one named is said)
+      # a repo of the tree not cloned here is this machine's: left out, not said (one named is said)
       for id in ${ids[@]+"${ids[@]}"}; do intree[$id]=1; done
     fi
   fi

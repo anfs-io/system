@@ -28,7 +28,7 @@ editing a file, and can rebuild it from nothing.
 
 | Tool | Role here | Reference |
 | --- | --- | --- |
-| ppm, `anfs install` | install the tools on the host you drive the lab from | [ppm](../../packages/ppm/README.md) |
+| ppm, `anfs install` | install the tools on the machine you drive the lab from | [ppm](../../packages/ppm/README.md) |
 | pmm | virtual metal: the lab's nodes as VMs, their networks, snapshots | `pmm help`, [the proxmox image](https://github.com/anfs-io/stack/blob/main/images/proxmox/README.md) |
 | pcm | the site's services on the site host: telemetry, DNS, OpenBao | [pcm](../../packages/pcm/README.md) |
 | cim | the site: hosts, cluster, network, services, converged in layers | [cim](https://github.com/anfs-io/stack/blob/main/packages/cloud-infrastructure-manager/README.md) |
@@ -48,7 +48,7 @@ flowchart TB
   J --> K["services<br/>services.yml (pcm on the site host)"]
 ```
 
-## 1. The host you drive it from
+## 1. The machine you drive it from
 
 The machine cim runs on is the site's **backplane**. For a lab of VMs, it is also the machine
 the VMs run on: amd64 Linux with KVM, and nested virtualization on for Proxmox nodes.

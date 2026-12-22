@@ -545,7 +545,7 @@ SH
   stub anfs
   local sh="$BATS_TEST_DIRNAME/../home/.config/sh/10-lib/anfs.sh"
   # wsm and pmm as shell functions, as sh/20-tools/wsm.sh and sh/20-tools/pmm.sh define them; pcm not installed
-  # PATH is the stubs' and the system's only: the host's own pcm must not be found
+  # PATH is the stubs' and the system's only: this machine's own pcm must not be found
   run bash -c 'PATH="$HOME/.local/bin:/usr/bin:/bin"; . "$1"
     wsm() { echo "wsm function: $*"; }; pmm() { echo "pmm function: $*"; }
     anfs space cd x; anfs wsm ls; anfs machine cd y; anfs container ls' _ "$sh"

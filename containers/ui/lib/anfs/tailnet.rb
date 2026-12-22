@@ -19,7 +19,7 @@ module Anfs
 
     Served = Data.define(:url, :target, :port, :host, :funnel, :online)
 
-    # mine: this ui's URLs; others: what else this host serves; error: why it is not known (nil
+    # mine: this ui's URLs; others: what else this machine serves; error: why it is not known (nil
     # when it is). port: the port mine are matched by.
     Answer = Data.define(:mine, :others, :error, :port) do
       def known? = error.nil?

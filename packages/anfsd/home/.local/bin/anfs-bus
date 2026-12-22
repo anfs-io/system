@@ -370,7 +370,7 @@ _bus_status_dispatch() {
   read -r loaded disabled off invalid unavail < <(yq -p json -oy -r '[([.[] | select(.status == "ok" or .status == "unenforced" or .status == "partial")] | length),
     ([.[] | select(.status == "disabled")] | length), ([.[] | select(.status == "off")] | length),
     ([.[] | select(.status == "invalid")] | length), ([.[] | select(.status == "unavailable")] | length)] | join(" ")' <<< "$json")
-  # unavailable (anfs-f03d): a valid rule this host lacks a program for (its harness, anfs work);
+  # unavailable (anfs-f03d): a valid rule this machine lacks a program for (its harness, anfs work);
   # the first one's reason says what to install
   why=$(yq -p json -oy -r '[.[] | select(.status == "unavailable") | .reason] | .[0] // ""' <<< "$json")
   # a submitted run is queued, or held (02d: waiting for its rule's rate or its role's queue)

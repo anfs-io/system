@@ -59,7 +59,7 @@ if [[ "$2" == restart && -f "$f.running" ]]; then mv "$f.running" "$f"; fi
 exit 0
 STUB
   printf '#!/bin/sh\necho "journalctl $*"\n' > "$T/bin/journalctl"
-  # loginctl show-user: $STUB/linger (no); enable-linger refused, as is sudo -n: never this host's
+  # loginctl show-user: $STUB/linger (no); enable-linger refused, as is sudo -n: never this machine's
   printf '#!/bin/sh\ncase "$*" in *show-user*) cat "$STUB/linger" 2>/dev/null || echo no ;; *) echo "Access denied" >&2; exit 1 ;; esac\n' > "$T/bin/loginctl"
   printf '#!/bin/sh\necho "sudo: a password is required" >&2\nexit 1\n' > "$T/bin/sudo"
   chmod +x "$T/bin/"*
@@ -186,7 +186,7 @@ JSON
   [ "${#lines[@]}" -eq 12 ]
 }
 
-@test "status: a rule this host lacks a program for is unavailable (not invalid), with the first reason; the pause flag is its own row (anfs-f03d)" {
+@test "status: a rule this machine lacks a program for is unavailable (not invalid), with the first reason; the pause flag is its own row (anfs-f03d)" {
   installed
   nats_up
   cat > "$STUB/rules.json" <<'JSON'

@@ -26,7 +26,7 @@
 #                              SIGKILL 30 s later; anfsd says run.canceled. Asks first. A run
 #                              waiting on an approval: the marker and SIGUSR1 (it expires)
 #   rules                      RULE STATUS SPACE ON AS HARNESS TOOLS (ok, invalid, disabled,
-#                              unavailable: this host lacks its harness or anfs work, or the
+#                              unavailable: this machine lacks its harness or anfs work, or the
 #                              harness cannot be held to a tool set; the reason in --json).
 #                              TOOLS: what a run may use (tools:, Claude Code's permission
 #                              rules; "(default)" after the read-only set of a rule with none)
@@ -114,7 +114,7 @@ run.canceled. A run that has not started is canceled before it starts" \
 cli_cmd rules "The dispatch rules of the installed spaces
 
 The dispatch rules of the installed spaces: RULE STATUS SPACE ON AS HARNESS TOOLS
-(ok, invalid, disabled, unavailable: valid, but this host lacks its harness or
+(ok, invalid, disabled, unavailable: valid, but this machine lacks its harness or
 anfs work, or its harness cannot be held to a tool set; off: the space's
 dispatcher is none; the reason, overflow and hold in --json). TOOLS is what a run
 may use: the rule's or its role's tools:, or the read-only default" \

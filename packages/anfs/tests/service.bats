@@ -4,7 +4,7 @@
 # then sudo -n, else the one-line command printed; never a failure, never a prompt; ANFS_LINGER=false
 # leaves it alone; macOS untouched. What was tried is recorded in ~/.local/state/anfs/linger for
 # anfs bus status. A temp HOME with its XDG homes inside; loginctl, sudo and systemctl are stubs
-# (never this host's linger, sudo or user manager).
+# (never this machine's linger, sudo or user manager).
 # Run: bats packages/anfs/tests/service.bats </dev/null
 
 load not

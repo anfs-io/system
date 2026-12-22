@@ -113,7 +113,7 @@ mapfile -t files < <(for f in "${files[@]}"; do
     fi
   done | sort -k1,1nr -k2,2nr | cut -d' ' -f3-)
 
-# One full run at a time on the host: a second waits for the first (a dead holder's lock is broken)
+# One full run at a time on this machine: a second waits for the first (a dead holder's lock is broken)
 lock="${XDG_CACHE_HOME:-$HOME/.cache}/anfs/tests.lock" locked=0
 if (( full )); then
   source "$here/../../../distro/lib/anfs/files.sh"

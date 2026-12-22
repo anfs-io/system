@@ -72,7 +72,7 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
 - Settings: `~/.config/anfsd/anfsd.env` (linked; `anfsd.local.env` for this machine):
   `ANFSD_BIN`, the stream's `ANFSD_STREAM_MAX_AGE` (90d) and `ANFSD_STREAM_MAX_BYTES` (1GiB), the
   duplicate window `ANFSD_DUP_WINDOW` (24h), the shipper's `ANFSD_SHIP_RATE` (100/s per space)
-  and `ANFSD_SHIP_BURST` (1000), `ANFSD_MAX_RUNS` (2: runs at once on this host),
+  and `ANFSD_SHIP_BURST` (1000), `ANFSD_MAX_RUNS` (2: runs at once on this machine),
   `ANFSD_PODMAN` (on; `off` never runs podman), `ANFSD_RUN_EVENTS_MAX` (1000: lines a run's spool
   may put in the log), `ANFSD_CLAUDE_BARE` (off; `on` runs claude with `--bare`, for an API-key
   host only). Notifications have no setting here: they are `anfs notify`'s (`ANFS_NOTIFY`,

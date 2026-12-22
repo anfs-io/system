@@ -34,7 +34,7 @@ them. It prints the report's id. Then:
 
 ```bash
 anfs report check                       # can this machine file one (ok/fail per item; exit 1 on a fail)
-anfs report status <id>                 # open, closed, fixed, or available (the fix is in this host's checkout)
+anfs report status <id>                 # open, closed, fixed, or available (the fix is in this machine's checkout)
 anfs report ls [--status=open]          # BUG STATUS PACKAGE TITLE AGE of the reports where they are filed
 anfs report wait <id> --timeout 3600    # until available (0) or the timeout (1)
 anfs report close <id> --commit <sha>   # whoever merges the fix: recorded, and the issue closed
@@ -54,10 +54,10 @@ notes a candidate for a structured exchange between agents or layers, one line i
 skill `anfs-interactions` tells an agent when (`psm install anfs/anfs-interactions`).
 
 `anfs notify "<title>" "<message>"` is the toolkit's one notifier: an OS notification to you at
-this host, through `ANFS_NOTIFY_CMD` when it is set (run by `sh`, the text in `ANFS_NOTIFY_TITLE`
+this machine, through `ANFS_NOTIFY_CMD` when it is set (run by `sh`, the text in `ANFS_NOTIFY_TITLE`
 and `ANFS_NOTIFY_MESSAGE`, never on its command line), else terminal-notifier when it is on PATH
 (preferred: osascript exits 0 even when macOS hides its notification) or osascript on macOS, and
-notify-send with your session bus on Linux. `ANFS_NOTIFY=off` drops them on this host. Each one
+notify-send with your session bus on Linux. `ANFS_NOTIFY=off` drops them on this machine. Each one
 sent, dropped or failed is a line of the log with the reason (`anfs log anfs`); `-n` says which
 notifier it would use. anfsd runs it for the bus's events a space turns on in its `rules:`
 (`- {on: report.filed, notify: person}`): none is on until a space does (anfs/anfsd's README).

@@ -36,7 +36,7 @@ in `anfs.env` (default `latest`), for both.
 | Who asks | Declared in | psm |
 | --- | --- | --- |
 | The person, everywhere | a stack in their user source (`stack.yml` `skills:`) | `anfs install` runs `psm install -y --by stack:<source>/<stack>`; `anfs remove` runs `psm remove -y --by stack:<source>/<stack>` |
-| By hand, this host | nothing: the record only | `psm add <addr>` (`install`'s alias), `psm rm <addr>` |
+| By hand, this machine | nothing: the record only | `psm add <addr>` (`install`'s alias), `psm rm <addr>` |
 | A space | `space.yml` `skills:` | wsm's, in the space's directory; not in psm's record |
 | A package | (plan step 5, not built) | |
 
@@ -117,7 +117,7 @@ canonical. What each harness reads, checked 2026-12-14:
 A linked skill is whatever branch its source's main checkout is on, in every session, as for a
 stowed package. Work is done in worktrees (chorus): a skill changes everywhere when its branch
 is merged into the checkout, not before. A source checked out on a feature branch serves that
-branch's skills to every agent on the host.
+branch's skills to every agent on this machine.
 
 ## What the skills CLI actually does
 

@@ -242,7 +242,7 @@ points at the source, never the clone.
 **A source's skill** (`<source>/<name>`, psm's addresses) is linked, never copied: its directory at
 `.agents/skills/<name>` and in each installed harness's project folder (`meta.skills.project`,
 e.g. `.claude/skills`), so an edit in the source is live. The links point at an absolute place on
-this host, so when the space's directory is inside a git repository wsm lists them in that
+this machine, so when the space's directory is inside a git repository wsm lists them in that
 repository's `.git/info/exclude`; `remove` takes the links and the lines.
 
 **Every other `skills:` entry** goes through the skills CLI (`npx skills`, without `-g`, run in the space's directory),

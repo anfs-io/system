@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # anfs: moving a source. `anfs organization migrate`'s relocation (a checkout from before the
 # organisations, sources/<label>, to sources/<org>/anfs or sources/<org>/<label>; anfs-25m4x) is
-# one engine: the checkout moves, and everything the host
+# one engine: the checkout moves, and everything this machine
 # keeps about it follows: the machine's list, every record and claim that names <old org>/<name>
 # (only when the organisation's label changes: an address never names a source, anfs-t0r8s), every
 # path into the checkout, and every link into it. Nothing is installed or removed (no package, no
@@ -379,7 +379,7 @@ _rn_step_wsm() {
 # --- Links --------------------------------------------------------------------------------------
 
 # Every link a move may have to make again, one path per line (the header's places; .git and
-# node_modules not entered, nor the sources' checkouts, whose own links are not the host's)
+# node_modules not entered, nor the sources' checkouts, whose own links are not this machine's)
 _rn_candidates() {
   local -a places=() shallow=() p
   for p in "$HOME/.local" "$HOME/.config" "$RN_ROOT"; do

@@ -34,10 +34,10 @@ ts_bin() {
 facts() {
   local ts json
   ts=$(ts_bin) || { say "no tailscale CLI here"; exit 69; }
-  json=$("$ts" status --json 2>/dev/null) || { say "tailscale status failed: is tailscaled running and this host logged in?"; exit 69; }
+  json=$("$ts" status --json 2>/dev/null) || { say "tailscale status failed: is tailscaled running and this machine logged in?"; exit 69; }
   command -v yq >/dev/null 2>&1 || { say "no yq"; exit 69; }
   yq -p json -o json -I0 '{"node": .Self.ID, "name": .Self.HostName, "os": .Self.OS} | select(.node != null and .node != "")' <<< "$json" | grep . \
-    || { say "tailscale status says no node for this host (logged out?)"; exit 69; }
+    || { say "tailscale status says no node for this machine (logged out?)"; exit 69; }
 }
 
 # The API key into KEY, or exit 69

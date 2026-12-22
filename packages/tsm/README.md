@@ -1,6 +1,6 @@
 # tsm
 
-An optional extension (not in the base install). Installs the Tailscale client and ships **`tsm`** — a tailnet manager that joins this host
+An optional extension (not in the base install). Installs the Tailscale client and ships **`tsm`** — a tailnet manager that joins this machine
 from a declarative config instead of a remembered `tailscale up` incantation.
 
 ```bash
@@ -44,7 +44,7 @@ The secret lives in your secrets tool (a vault's CLI or anything with the same t
 by `TSM_SECRETS_CMD` in `~/.config/tsm/tsm.env` (`tsm config set TSM_SECRETS_CMD=<command>`). The
 tool takes `get NAME`, which prints a secret's value, and `exec -- COMMAND...`, which runs a
 command with the secrets in its environment. `TSM_SECRETS_FILES` lists the file names, beside the
-config, that say the tool holds this host's secrets: when one is there, `tsm` re-execs itself
+config, that say the tool holds this machine's secrets: when one is there, `tsm` re-execs itself
 under `<tool> exec --`, so the key is present without ever being exported into your shell. With
 neither setting, `TS_AUTHKEY` comes from the environment. On a remote host, what the tool needs to
 reach its vault must be forwarded over the SSH connection (see the tool's own README).
@@ -102,7 +102,7 @@ pass `--yes`. Join without them first, then turn them on from a second path.
 | `tsm status` | `tailscale status` for this node. |
 | `tsm prereqs` | The manual tailnet setup, plus three checks that run locally. |
 | `tsm info` | Paths, binary, daemon state, credential kind, key-handoff mode. |
-| `tsm serve list` | Each URL this host serves on the tailnet (`tailscale serve`) and the local target it reaches. |
+| `tsm serve list` | Each URL this machine serves on the tailnet (`tailscale serve`) and the local target it reaches. |
 
 `join` and `set` take `-n/--dry-run` (print, touch nothing) and `-y/--yes` (skip confirmations),
 after the command. Like every anfs tool, `tsm` takes `-d/--debug` and `--trace` before the command,
@@ -111,7 +111,7 @@ tailscale's goes after a `--` (`tsm status -- --json`).
 
 ## The prerequisite gate
 
-The tailnet-side setup cannot be done from the host being joined, and a join missing any
+The tailnet-side setup cannot be done from the machine being joined, and a join missing any
 piece of it fails with an error that does not say which piece. So the first `tsm join` on a
 host asks you to confirm, and caches the answer in `~/.cache/tsm/prereqs-ack`.
 
@@ -133,7 +133,7 @@ TSM_AUTOJOIN=true
 `post_install` then runs `tsm join --yes` whenever a `config.yml` exists. It is idempotent:
 a second `anfs package install` reconciles settings rather than re-authenticating.
 
-## What this host serves
+## What this machine serves
 
 `tsm serve list` (`ls`) reads `tailscale serve status --json` (and `tailscale status --json` for
 this node's name and whether it is online): one row per URL, its target, and whether it is on
@@ -149,14 +149,14 @@ https://roberts-macbook-pro.beardie-kardashev.ts.net/  http://127.0.0.1:9292   f
 
 It is a read in the toolkit API (`tsm.serve.list`: its `cli_cmd --read`; package.yml's `meta: {rpc:
 true}` lets the API run tsm, its other commands under the write grant, but for `join`, `set` and
-`serve apply`: they change how this host is reached on the tailnet, so they are `cli_cmd
+`serve apply`: they change how this machine is reached on the tailnet, so they are `cli_cmd
 --terminal`, never run through the API, which answers 77, "run it in a terminal"): anfs-ui finds its own address there,
 the row whose `port` is the one it listens on, and shows it with a QR code to open it on a phone.
 
-### Declaring what this host serves
+### Declaring what this machine serves
 
 What a host serves is declared in `~/.config/tailscale/serve.yml` (`TSM_SERVE`) and applied by
-`tsm serve apply`, never by a hand-run `tailscale serve`. The file is the host's own: not the user
+`tsm serve apply`, never by a hand-run `tailscale serve`. The file is this machine's own: not the user
 repo's `config.yml`, which every host shares, because what one host serves is not another's.
 
 ```yaml
@@ -182,16 +182,16 @@ $ tsm serve apply
   changes, never removes. Undo one by hand-removing it from the file and
   `tailscale serve --https=<port> --set-path=<path> off`.
 - Tailnet only: tsm never runs `funnel`, and warns when a declared port is on it.
-- Targets are on this host. Serve adds the tailnet identity (`Tailscale-User-Login`, `-Name`,
+- Targets are on this machine. Serve adds the tailnet identity (`Tailscale-User-Login`, `-Name`,
   `-Profile-Pic`) for a user's device and replaces a copy the client sent, so an app behind it
-  may sign people in by that header; only an app that nothing but this host reaches can trust it.
-- A bad entry (a port, a path not starting with `/`, a target off this host, a `unix:` target
+  may sign people in by that header; only an app that nothing but this machine reaches can trust it.
+- A bad entry (a port, a path not starting with `/`, a target off this machine, a `unix:` target
   that fails a check below) refuses the whole file: nothing changes.
 - `anfs package install anfs/tsm` runs it when the file exists.
 
 #### A unix socket target
 
-A target may be a socket on this host, `unix:/abs/path`, so the app behind it needs no TCP port
+A target may be a socket on this machine, `unix:/abs/path`, so the app behind it needs no TCP port
 that every local process and container can reach:
 
 ```yaml
@@ -212,7 +212,7 @@ Before anything changes, tsm checks each `unix:` target:
 (`set ... (with sudo)`; `-n` prints the `sudo`). tailscaled takes a serve config holding a socket
 only from root, or from its operator when that user may also run `sudo tailscale`
 (`ipn/localapi/serve.go`): the operator alone is not enough. It checks the whole config each change
-sends, so once a socket is served every `tailscale serve` change on the host needs root, a loopback
+sends, so once a socket is served every `tailscale serve` change on this machine needs root, a loopback
 one too; apply uses sudo for all of them then.
 
 What the app behind the socket sees differs from a loopback target:

@@ -151,7 +151,7 @@ file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3")";
 }
 
 @test "implode removes ppm's own link in ~/.local/bin, never \$BIN_DIR's: a shell's BIN_DIR is the real one (anfs-ycgo)" {
-  # the host's zsh/bash rc exports BIN_DIR=~/.local/bin; here a decoy outside the test HOME
+  # this machine's zsh/bash rc exports BIN_DIR=~/.local/bin; here a decoy outside the test HOME
   mkdir -p "$BATS_TEST_TMPDIR/host-bin" "$HOME/.local/bin"
   ln -s /nonexistent/ppm "$BATS_TEST_TMPDIR/host-bin/ppm"
   ln -s /nonexistent/ppm "$HOME/.local/bin/ppm"
