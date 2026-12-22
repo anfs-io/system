@@ -52,7 +52,7 @@ say you filed**: the report and its events are the message; wait for it (below).
 ## Waiting for the fix
 
 Run `anfs report wait <id> [--timeout SECS]` as a **background command**, so your harness tells
-you when it exits: 0 means the fix is in this host's checkout of the source (`anfs report status
+you when it exits: 0 means the fix is in this machine's checkout of the source (`anfs report status
 <id>` says `available`), 1 a timeout. It waits on events, not on a timer: it looks again when the
 report is closed (`report.closed`) and when a source is updated (`source.updated`, from `anfs source
 update`), so it costs nothing while it waits. Meanwhile carry on with other work, or

@@ -174,7 +174,7 @@ cmd_remove() {
       [[ -n "$(project_containers "$dep")" ]] || continue
       run_hook unbind "$id" "$dep" "$spec" >&2 || { anfs_warn "unbinding $dep for $id failed"; rc=1; }
     done < <(service_deps "$id")
-    edges_unpublish "$id" || rc=1
+    edges_remove "$id" || rc=1
 
     remove_data_dir "$(svc_volumes "$id")" || { anfs_warn "could not delete $id's data"; rc=1; }
     rm -f "$(override_file "$id")" "$(ONEOFF=true override_file "$id")"

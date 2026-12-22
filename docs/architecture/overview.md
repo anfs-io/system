@@ -27,7 +27,7 @@ flowchart TB
   CAT --> wsm["wsm<br/>spaces/"]
   CAT --> anfs["anfs<br/>stacks/"]
 
-  ppm --> HOST["this host:<br/>software, dotfiles, services, VMs, skills"]
+  ppm --> HOST["this machine:<br/>software, dotfiles, services, VMs, skills"]
   pcm --> HOST
   pmm --> HOST
   psm --> HOST
@@ -146,7 +146,7 @@ anfs gives coding agents the same footing as people:
 - **Skills.** psm links a source's skills into every installed harness's skills folder; a space's
   `skills:` links them into that space.
 - **Bug reports.** `anfs report` files a bug with diagnostics, to GitHub or to a file, and
-  `anfs report wait` follows it until the fix is on the host.
+  `anfs report wait` follows it until the fix is on this machine.
 - **Dispatch.** A space's `space.yml` declares roles (`agents:`) and rules (`rules:`, each `on:`
   an event and `wake: <role>`): an event starts an agent CLI (claude, opencode, pi, antigravity) in a job of its own, supervised by anfsd.
   What it commits lands (merge, install, push) once the person approves in `anfs inbox`, or by
@@ -173,4 +173,4 @@ Each tool keeps to its own directories and the XDG layout:
 | data | `~/.local/share/<tool>/` | content: source clones, volumes, disks, image builds |
 | cache | `~/.cache/<tool>/` | what can be rebuilt: ISOs, compose overrides |
 
-`anfs implode` removes everything anfs installed and returns the host to where it started.
+`anfs implode` removes everything anfs installed and returns this machine to where it started.

@@ -199,7 +199,7 @@ user_message() {
   echo "${prefix}${msg}" >> "$PPM_MSG_FILE"
 }
 
-# user_message for what changed on the host outside the package (a system setting: systemd's
+# user_message for what changed on this machine outside the package (a system setting: systemd's
 # linger): queued the same way, and said under -q too, where notes are not (anfs install runs ppm
 # with -q: bp1 never saw that linger was turned on, anfs-bfq9). The line starts with a marker that
 # flush_user_messages strips.

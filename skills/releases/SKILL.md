@@ -1,6 +1,6 @@
 ---
 name: releases
-description: How to write and run a release with vrm. A release resource is releases/<name>/release.yml in a source, listing its parts (repos) in order, what each publishes and pins, the notes and the gate. A release runs cut, gate, freeze and record, and between releases the X.Y.0-dev.N pre-release is bumped on push. Use when asked to define a release, cut, gate, freeze or record one, resume a stopped freeze, see what a release would do (vrm cut -n), or fix a pre-push "bumped: push again"; not for writing the notes' report resource (rsm).
+description: How to write and run a release with vrm. A release resource is releases/<name>/release.yml in a source, listing its parts (repos) in order, where each releases to and what it pins, the notes and the gate. A release runs cut, gate, freeze and record, and between releases the X.Y.0-dev.N pre-release is bumped on push. Use when asked to define a release, cut, gate, freeze or record one, resume a stopped freeze, see what a release would do (vrm cut -n), or fix a pre-push "bumped: push again"; not for writing the notes' report resource (rsm).
 ---
 
 # Releases: vrm
@@ -16,9 +16,9 @@ source priority like every resource (`vrm list`, `vrm show <name>`) and read whe
 
 ```yaml
 version: 0.51.0-dev.3          # the release's; never hand-bump it (vrm bump, vrm freeze)
-parts:                         # in order; a later part may pin what an earlier publishes
+parts:                         # in order; a later part may pin what an earlier releases
   - {name: spec, repo: acme/spec}
-  - {name: daemon, repo: acme/daemon, publishes: acmed}
+  - {name: daemon, repo: acme/daemon, releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
   - {name: main, repo: acme/main, pins: [packages/acmed/pins.yml]}
 notes: {report: release-notes, publish: docs/releases/}
 gate: {waits: blocking}        # none | blocking | all
@@ -46,8 +46,8 @@ vrm record <release>        # the record in the docs store (releases/<release>-<
 
 - **A stopped freeze** says the part and the step. Fix the cause, then run `vrm freeze` again,
   and it resumes there. Never retag or force-push by hand: what was pushed stays.
-- **A part that publishes** waits for its `publishes.sums` URL to appear (`vrm help
-  publishes`). If it does not appear in `VRM_WAIT_TIMEOUT`, the freeze stops at that part and
+- **A part with `releases_to`** waits for its `releases_to.sums` URL to appear (`vrm help
+  releases-to`). If it does not appear in `VRM_WAIT_TIMEOUT`, the freeze stops at that part and
   says so; freeze again waits again.
 - **Pushing, tagging and releasing reach real remotes.** Run `cut -n` and show it to the person
   before a real freeze, unless they asked for the freeze.

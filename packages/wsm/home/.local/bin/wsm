@@ -1914,7 +1914,7 @@ _space_skills() {
 #
 # A source's skill is linked as its whole directory at <home>/.agents/skills/<name> and in each
 # installed harness's project folder (meta.skills.project: .claude/skills), relative, like the
-# space's other links. The links point at an absolute place on this host, so a space inside a git
+# space's other links. The links point at an absolute place on this machine, so a space inside a git
 # repository lists them in that repository's .git/info/exclude (no tracked file changes); a space
 # directory in no repository needs nothing.
 

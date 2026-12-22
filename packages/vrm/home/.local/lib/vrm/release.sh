@@ -53,7 +53,7 @@ _vr_check() {
     elif (.parts | map(.name) | unique | length) != (.parts | length) then "a part name is given twice"
     elif any(.parts[]; .repo | test("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$") | not) then "a part'\''s repo is owner/name"
     elif any(.parts[]; has("pins") and (.pins | type) != "array") then "a part'\''s pins: is a list of files"
-    elif any(.parts[]; has("publishes") and ((.publishes | type) != "object" or (.publishes.sums | str | not))) then "a part'\''s publishes: is {sums: <the URL its SHA256SUMS appears at, {web} {tag} {version} in it>}"
+    elif any(.parts[]; has("releases_to") and ((.releases_to | type) != "object" or (.releases_to.sums | str | not))) then "a part'\''s releases_to: is {sums: <the URL its SHA256SUMS appears at, {web} {tag} {version} in it>}"
     elif any(.parts[]; has("formula") and ((.formula | type) != "object" or (.formula.repo | str | not) or (.formula.file | str | not) or (.formula.url | str | not))) then "a part'\''s formula: is {repo: <the tap, owner/name>, file: <the formula in it>, url: <its tag'\''s tarball, {web} {tag} {version} in it>}"
     elif any(.parts[]; has("formula") and (.formula.repo | test("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$") | not)) then "a part'\''s formula.repo is owner/name"
     elif has("version") and ((.version | tostring) | test("^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$") | not) then "version: is X.Y.Z, or X.Y.Z-dev.N"
@@ -65,8 +65,8 @@ _vr_check() {
 }
 
 # The parts of VR_JSON into the VP_* arrays, in order: _NAME, _REPO, _REMOTE (origin), _BRANCH
-# (empty: the remote's default), _SUMS (publishes.sums: the URL template; empty when the part
-# publishes nothing) and _PINS (space-separated); the formula a part's release updates (formula:,
+# (empty: the remote's default), _SUMS (releases_to.sums: the URL template; empty when the part
+# releases nothing) and _PINS (space-separated); the formula a part's release updates (formula:,
 # empty when none) into VP_FREPO (the tap, owner/name), _FFILE, _FURL (the tarball's template),
 # _FREMOTE (origin), _FBRANCH (empty: the remote's default) and _FDIR (its checkout, found later)
 _vr_parts() {
@@ -78,7 +78,7 @@ _vr_parts() {
     VP_NAME+=("$n") VP_REPO+=("$r") VP_REMOTE+=("${rm:-origin}") VP_BRANCH+=("$b")
     VP_SUMS+=("$pu") VP_PINS+=("$pf") VP_DIR+=("")
     VP_FREPO+=("$fr") VP_FFILE+=("$ff") VP_FURL+=("$fu") VP_FREMOTE+=("${frm:-origin}") VP_FBRANCH+=("$fb") VP_FDIR+=("")
-  done < <(jq -r '.parts[] | [.name, .repo, (.remote // ""), (.branch // ""), (.publishes.sums // ""),
+  done < <(jq -r '.parts[] | [.name, .repo, (.remote // ""), (.branch // ""), (.releases_to.sums // ""),
       ((.pins // []) | join(" ")), (.formula.repo // ""), (.formula.file // ""), (.formula.url // ""),
       (.formula.remote // ""), (.formula.branch // "")] | join("\u001f")' <<< "$VR_JSON")
 }
@@ -104,7 +104,7 @@ _vr_settings() {
 # The tag of <version> into REPLY
 _vr_tag() { REPLY="${VR_TAG//\{version\}/$1}"; }
 
-# --- Where a part publishes -----------------------------------------------------------------------
+# --- Where a part releases to --------------------------------------------------------------------
 
 # The web address of a git remote <url> into REPLY: https://<host>/<path>, from the ssh forms
 # (git@host:path, ssh://[user@]host[:port]/path) and the http(s) and git:// ones, its user and
@@ -126,10 +126,10 @@ _vr_web_of() {
   REPLY="https://$host/$path"
 }
 
-# Where part <i>'s sums appear for <version>: its publishes.sums with {web}, {tag} and {version}
+# Where part <i>'s sums appear for <version>: its releases_to.sums with {web}, {tag} and {version}
 # filled in, into REPLY. 1 with REPLY why when {web} is in it and the part's remote has no web
 # address
-_vr_sums_url() { _vr_fill "$1" "$2" "${VP_SUMS[$1]}" publishes.sums; }
+_vr_sums_url() { _vr_fill "$1" "$2" "${VP_SUMS[$1]}" releases_to.sums; }
 
 # Where part <i>'s tag tarball is for <version>, for its formula: formula.url filled in, into REPLY
 _vr_tarball_url() { _vr_fill "$1" "$2" "${VP_FURL[$1]}" formula.url; }
@@ -148,7 +148,7 @@ _vr_fill() {
   REPLY="$t"
 }
 
-# The pins of <file> that part <j> publishes (their repo: is the part's), one name a line
+# The pins of <file> that part <j> releases (their repo: is the part's), one name a line
 _vr_pins_of() { R="${VP_REPO[$2]}" yq -r 'to_entries[] | select(.value.repo == strenv(R)) | .key' "$1" 2>/dev/null || true; }
 
 # --- The plugin seam (anfs-s1gc3 slice 2) --------------------------------------------------------

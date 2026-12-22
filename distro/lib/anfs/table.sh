@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # anfs: lists — one table for every tool, and its --json form
 #
-# A tool emits rows and names the columns; this decides how they are printed:
+# A tool adds rows and names the columns; this decides how they are printed:
 #
 #   on a terminal   headers, then the rows, columns aligned
 #   piped           the rows, tab-separated, no header

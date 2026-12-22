@@ -113,7 +113,7 @@ module Views
               "Turn it off: tailscale funnel --https=443 off")
       end
       unless @tailnet.online?
-        alert(:warning, "Tailscale is not running here", "The address answers once Tailscale is up on this host.")
+        alert(:warning, "Tailscale is not running here", "The address answers once Tailscale is up on this machine.")
       end
       return if @hosts.include?(mine.host)
 
@@ -128,13 +128,13 @@ module Views
       end
     end
 
-    # What else this host serves (a VM's ui): only listed
+    # What else this machine serves (a VM's ui): only listed
     def others
       return if @tailnet.others.empty?
 
       details(class: "mt-4 text-sm") do
         summary(class: "cursor-pointer text-muted-foreground") do
-          "Also served from this host (#{@tailnet.others.size})"
+          "Also served from this machine (#{@tailnet.others.size})"
         end
         ul(class: "m-0 mt-2 list-none space-y-1 p-0") do
           @tailnet.others.each do |served|
@@ -188,7 +188,7 @@ module Views
       p(class: "m-0 font-medium") { "This ui is not on your tailnet yet" }
       p(class: "m-0 mt-1 text-sm text-muted-foreground") do
         "Publish it to your own devices with Tailscale Serve (tailnet only, Tailscale's certificate; the ui " \
-          "stays on loopback). Run this on this host:"
+          "stays on loopback). Run this on this machine:"
       end
       command("tailscale serve --bg #{@tailnet.port}")
       p(class: "m-0 mt-2 text-xs text-muted-foreground") do

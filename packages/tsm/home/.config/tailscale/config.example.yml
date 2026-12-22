@@ -1,4 +1,4 @@
-# tsm — how this host joins the tailnet.
+# tsm — how this machine joins the tailnet.
 #
 # Copy to config.yml and edit. Every key is optional; an unset key is simply not passed
 # to tailscale. `tailscale up` does not persist flags between runs, so this file is the

@@ -24,7 +24,7 @@ images/debian-13-netinst/image.yml:ventoy anfs-6g8un # code or its comments
 images/fedora-44-netinst/image.yml:cim anfs-6g8un # code or its comments
 images/fedora-44-netinst/image.yml:ventoy anfs-6g8un # code or its comments
 packages/anfs/home/.config/anfs/anfs.env:ventoy anfs-6g8un # code or its comments
-packages/anfs/home/.config/sh/10-lib/anfs-events.sh:fnox anfs-6g8un # code or its comments
+packages/anfs/home/.config/sh/10-lib/anfs-hooks.sh:fnox anfs-6g8un # code or its comments
 packages/anfs/home/.config/sh/10-lib/anfs-shell.sh:fnox anfs-6g8un # code or its comments
 packages/anfs/home/.config/zsh/20-tools/anfs.zsh:cim anfs-6g8un # code or its comments
 packages/anfs/home/.local/bin/anfs-work:claude anfs-6g8un # code or its comments
@@ -78,7 +78,7 @@ packages/anfs/tests/rpc-declared.bats:1password anfs-6g8un # tests: a harness or
 packages/anfs/tests/rpc-declared.bats:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/rpc.bats:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/rpc.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/anfs/tests/shell-events.bats:fnox anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/anfs/tests/shell-hooks.bats:fnox anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/skill.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/skill.bats:claude-code anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/skill.bats:hermes anfs-6g8un # tests: a harness or stack name as sample data or env isolation

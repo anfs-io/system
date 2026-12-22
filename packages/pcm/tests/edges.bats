@@ -95,13 +95,13 @@ int.example.com: { provider: local }'
   [ "${PROVISIONED[0]}" = "PCM_INGRESS_URL=https://crm.example.com" ]
 }
 
-@test "edges_publish/unpublish: add/remove each published host with the origin and options" {
+@test "edges_add/edges_remove: add/remove each published host with the origin and options" {
   edges_yml 'example.com: { provider: fake, tunnel: home }'
   define_app
   echo 'APP_HOSTS=crm.example.com,app.localhost,www.example.com' > "$PCM_CONTAINERS_HOME/app/local.env"
   load_sources
-  edges_publish a/app 2>/dev/null
-  edges_unpublish a/app 2>/dev/null
+  edges_add a/app 2>/dev/null
+  edges_remove a/app 2>/dev/null
   [ "$(cat "$T/fake.calls")" = "add crm.example.com origin=http://traefik:80 tunnel=home
 add www.example.com origin=http://traefik:80 tunnel=home
 remove crm.example.com origin=http://traefik:80 tunnel=home

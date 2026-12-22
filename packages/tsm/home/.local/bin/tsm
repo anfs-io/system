@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tsm — tailscale manager: join a host to a tailnet from a declarative config.
 #
-# The config (~/.config/tailscale/config.yml) says what this host should be on the
+# The config (~/.config/tailscale/config.yml) says what this machine should be on the
 # tailnet; tsm translates it to tailscale flags. `tailscale up` does not persist flags
 # between runs, so the file is the single source of truth and tsm always passes the full
 # set — otherwise an omitted flag silently reverts to a default.
@@ -59,7 +59,7 @@ anfs_tool_paths tsm
 TSM_TAILSCALE_HOME="${TSM_TAILSCALE_HOME:-$XDG_CONFIG_HOME/tailscale}"
 TSM_CONFIG="${TSM_CONFIG:-$TSM_TAILSCALE_HOME/config.yml}"
 TSM_CACHE="${TSM_CACHE:-$TSM_CACHE_HOME}"
-# What this host serves on the tailnet (tsm serve apply): this host's own, never the user repo's
+# What this machine serves on the tailnet (tsm serve apply): this machine's own, never the user repo's
 TSM_SERVE="${TSM_SERVE:-$TSM_TAILSCALE_HOME/serve.yml}"
 
 # What the libraries read; cli_before_command fills them from the command's options
@@ -67,12 +67,12 @@ DRY_RUN=false
 ASSUME_YES=false
 
 CLI_TOOL=tsm
-CLI_DESCRIPTION="tailscale: this host joined to a tailnet, from config"
+CLI_DESCRIPTION="tailscale: this machine joined to a tailnet, from config"
 CLI_COMMON="join status show set"
 
-# join, set and serve apply need a person at a terminal (--grant terminal): they change this host's
+# join, set and serve apply need a person at a terminal (--grant terminal): they change this machine's
 # tailnet, the very way the toolkit API's callers reach it, so the API never runs them (77)
-cli_cmd join "Join this host to the tailnet using ~/.config/tailscale/config.yml" --grant terminal \
+cli_cmd join "Join this machine to the tailnet using ~/.config/tailscale/config.yml" --grant terminal \
   --opt "-n --dry-run: Print what would run; touch nothing" \
   --opt "-y --yes: Do not ask, the prerequisite acknowledgement included"
 cli_cmd set "Reconcile an already-joined node with the config (no re-auth)" --grant terminal \
@@ -82,8 +82,8 @@ cli_cmd status "Tailnet status for this node; what follows goes on to tailscale 
   --passthrough --arg "[word...]" --detail text --grant read
 cli_cmd show "Render the flags the config produces, secret masked" \
   --detail "hostname:Name config join set ownership tags[]:- join_flags[]:- set_flags[]:-" --grant read
-cli_group serve "What this host serves on the tailnet (tailscale serve)"
-cli_cmd "serve list" "Each URL this host serves on the tailnet and the local target it reaches" \
+cli_group serve "What this machine serves on the tailnet (tailscale serve)"
+cli_cmd "serve list" "Each URL this machine serves on the tailnet and the local target it reaches" \
   --alias ls \
   --table "URL:url TARGET:target FUNNEL:funnel? :port# :host :path :kind :online?" --grant read
 cli_cmd "serve apply" "Serve what ~/.config/tailscale/serve.yml declares (tailnet only; adds and changes, never removes)" --grant terminal \
@@ -119,7 +119,7 @@ topic_environment() {
   TSM_TAILSCALE_HOME  tailscale's config directory (default ~/.config/tailscale)
   TSM_CONFIG          Config file (default $TSM_TAILSCALE_HOME/config.yml)
   TSM_CACHE           Cache dir (default ~/.cache/tsm)
-  TSM_SERVE           What this host serves (default $TSM_TAILSCALE_HOME/serve.yml)
+  TSM_SERVE           What this machine serves (default $TSM_TAILSCALE_HOME/serve.yml)
   TAILSCALE_BIN       Path to the tailscale CLI
 
 The settings (TSM_AUTHKEY_MODE, TSM_AUTOJOIN, TSM_SECRETS_CMD, TSM_SECRETS_FILES) are ~/.config/tsm/tsm.env's: tsm
@@ -191,7 +191,7 @@ load_libs() {
 # ---------------------------------------------------------------------------
 
 # True when a secrets tool is set and installed, and one of TSM_SECRETS_FILES (file names, in the
-# config's directory or the current one) says it holds this host's secrets; the directory into
+# config's directory or the current one) says it holds this machine's secrets; the directory into
 # TSM_SECRETS_DIR. The tool takes `get NAME` and `exec -- COMMAND...` (tsm.env).
 uses_secrets() {
   local d n
@@ -297,11 +297,11 @@ cmd_info() {
   anfs_detail
 }
 
-# What `tailscale serve` (and funnel) publish from this host, one row per URL, from
+# What `tailscale serve` (and funnel) serve from this machine, one row per URL, from
 # `tailscale serve status --json`; a raw TCP forward's name from `tailscale status --json`.
 # A read for a program too (anfs-ui finds its own tailnet address here, through anfs rpc: its
 # cli_cmd --grant read, package.yml's meta: {rpc: true}), so it never fails: no tailscale, a daemon that does not answer, or
-# nothing served is an empty list. port is the target's local port, when it is on this host.
+# nothing served is an empty list. port is the target's local port, when it is on this machine.
 cmd_serve_list() {
   local serve="" status="" online=false dns=""
   if [[ -n "${TAILSCALE_BIN:-}" ]]; then
@@ -361,10 +361,10 @@ _serve_rows() {
 }
 
 # Serve what $TSM_SERVE declares: an HTTPS port, a path on it, the local target (README.md,
-# "Declaring what this host serves"). A declared entry missing or different from what is served is
+# "Declaring what this machine serves"). A declared entry missing or different from what is served is
 # set with `tailscale serve --bg`; one that matches is left alone; a served entry the file does not
 # declare is reported and left as is (another tool's, or a person's). Tailnet only: tsm never
-# runs funnel, and warns about a declared port that is on it. A target is on this host (127.0.0.1,
+# runs funnel, and warns about a declared port that is on it. A target is on this machine (127.0.0.1,
 # localhost or [::1]), or a unix: socket here (Linux, as root: _serve_unix_ok, ts_serve_admin):
 # serve's identity headers are worth something only to a target nothing else reaches.
 cmd_serve_apply() {
@@ -467,7 +467,7 @@ _serve_unix_ok() {
   fi
   ver="$(_ts_version)"
   if ! _version_ge "$ver" "$TSM_UNIX_SERVE_MIN"; then
-    warn "%s: %s: target %s needs tailscale >= %s (TS-2026-005, TS-2026-016); this host has %s" \
+    warn "%s: %s: target %s needs tailscale >= %s (TS-2026-005, TS-2026-016); this machine has %s" \
       "$file" "$at" "$target" "$TSM_UNIX_SERVE_MIN" "${ver:-no version tsm can read}"
     return 1
   fi

@@ -37,10 +37,10 @@ class PhoneServedTest < PhoneTest
     refute_has section, "ANFS_UI_HOSTS", "Funnel"
   end
 
-  test "lists what else the host serves (a VM's ui) apart, never as this ui's address" do
+  test "lists what else this machine serves (a VM's ui) apart, never as this ui's address" do
     get "/system"
 
-    assert_has section, "Also served from this host (1)", "https://box.tail.ts.net:8443/", "http://127.0.0.1:19292"
+    assert_has section, "Also served from this machine (1)", "https://box.tail.ts.net:8443/", "http://127.0.0.1:19292"
     refute_has section, 'aria-label="QR code for https://box.tail.ts.net:8443/"'
   end
 

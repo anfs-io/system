@@ -405,7 +405,7 @@ check_project_name() {
 PCM_PRIVILEGE_KEYS="privileged devices cap_add security_opt pid network_mode ipc userns_mode"
 
 # The elevated keys service $1's compose services use, one "key|compose-service" per line.
-# yq only reads the fields; the decisions are bash's (yq emits a literal even after an empty
+# yq only reads the fields; the decisions are bash's (yq prints a literal even after an empty
 # select, so `select(cond) | "key|" + $k` would report every key).
 service_privileges() {
   local k priv dev cap sec pid net ipc userns file

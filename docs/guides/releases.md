@@ -2,7 +2,7 @@
 
 Say your work ships from more than one repository: a spec, a daemon, the toolkit that pins the
 daemon. You want to release them together, as one version. That means every part gets tagged in
-order, what one part publishes gets pinned by the next, and the release notes are checked
+order, what one part releases gets pinned by the next, and the release notes are checked
 against what was actually done. **vrm**, the release manager, does this from a resource you
 write once. If a release stops partway, it says exactly where, and running it again picks up
 from that point.
@@ -37,7 +37,7 @@ The resource goes in one of your sources, at `releases/<name>/release.yml`:
 version: 0.1.0
 parts:
   - {name: spec, repo: you/spec}
-  - {name: daemon, repo: you/daemon, publishes: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
+  - {name: daemon, repo: you/daemon, releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
   - {name: main, repo: you/main, pins: [packages/yourd/pins.yml]}
 notes: {report: release-notes, publish: docs/releases/}
 gate: {waits: blocking}
@@ -70,11 +70,11 @@ that no commit backs. Fix them, or change what the gate waits on (`gate.waits`).
 If the freeze stops, it says which part and step. Fix the cause and run `vrm freeze <name>`
 again.
 
-A part that publishes something is built by its tag, somewhere vrm does not know. Its
-`publishes: {sums: ...}` says where the build's `SHA256SUMS` appears, as a URL such as
+A part that releases something is built by its tag, somewhere vrm does not know. Its
+`releases_to: {sums: ...}` says where the build's `SHA256SUMS` appears, as a URL such as
 `{web}/releases/download/{tag}/SHA256SUMS` (`{web}` is the part's web address, from its remote).
 vrm waits until that file appears, then pins its sums in the parts after it (`vrm help
-publishes`).
+releases-to`).
 
 A part people install with Homebrew can have its release set the formula in your tap. Its
 `formula: {repo: you/homebrew-tap, file: Formula/main.rb, url: "{web}/archive/refs/tags/{tag}.tar.gz"}`

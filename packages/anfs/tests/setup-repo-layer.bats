@@ -4,7 +4,7 @@
 # tracker, after the whole install (the base packages, the repo's -f install, `anfs install system`).
 # In a temp $HOME with the XDG variables inside it: --sources DIR links anfs/kernel (this checkout)
 # and an empty anfs/extensions (DIR/anfs/kernel, DIR/anfs/extensions); --repo is a file:// bare repo built here. Real git, yq, anfs and ppm; brew, mise and
-# the service managers are stubs that log (nothing reaches the host's Homebrew or launchd).
+# the service managers are stubs that log (nothing reaches this machine's Homebrew or launchd).
 # Run: bats packages/anfs/tests/setup-repo-layer.bats
 
 load not

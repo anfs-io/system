@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # anfs: detail views — one thing (show, info, a one-object status) and its --json form
 #
-# As table.sh is for lists: a command declares its keys once (cli_cmd --detail), emits fields and
+# As table.sh is for lists: a command declares its keys once (cli_cmd --detail), adds fields and
 # lists, and this decides how they are printed. No tool prints a detail view any other way.
 #
 #   cli_cmd show "A package" --arg package \
@@ -23,7 +23,7 @@
 #              []: a list of strings           [name,by_ppm?,...]: a list of objects, each the
 #                                              item's value under the first key, then its facts
 #              {}: an object; its members declared after it as <key>.<member>, or none: a map,
-#                  whose members are whatever the command emits (counts.<kind>)
+#                  whose members are whatever the command adds (counts.<kind>)
 #   Label      the text's label, _ for a space (Requested_by); default the key, sentence case
 #              (requested_by: Requested by). -: the key is in --json only
 #   text       (the whole declaration) exempt: a document as written, a prompt, a pass-through,
@@ -34,7 +34,7 @@
 #                                 the command's own (anfs agent show): anfs_detail prints nothing
 #                                 under --json
 #
-# EMITTING (for the thing being built; anfs_detail prints it and starts the next)
+# THE FIELD FUNCTIONS (for the thing being built; anfs_detail prints it and starts the next)
 #   anfs_field [--text T] [--label L] <key> <value> [<note>]
 #       one value. Text: `Label: value (note)`; T is shown in place of the value (the value
 #       stays the JSON's: `--text "not installed" status ""` is "status": null). The note is
@@ -60,7 +60,7 @@
 #   1. The header: single values, `Label: value`, one per line, no padding, no blank line. The
 #      first is the thing (`Name: anfs/pcm`)
 #   2. Whatever can hold several values is a list, however many it holds
-#   3. After the header each list, group, block, or a field emitted after one, is a section: a
+#   3. After the header each list, group, block, or a field added after one, is a section: a
 #      blank line, then it. An empty one is not printed
 #   4. An exception is marked on its item: `  - libyaml  (not installed by ppm: kept on remove)`
 #   5. A value at or under $HOME is shown with ~; an empty field is left out; Status's value is
@@ -69,10 +69,10 @@
 #   7. Several things: one after the other, a blank line between
 # THE JSON
 #   One object per thing, every declared key in it, in the declared order: a value a string,
-#   null when not emitted; a list an array ([]); an object an object. Paths whole. Nothing else
+#   null when not added; a list an array ([]); an object an object. Paths whole. Nothing else
 #   on stdout (06's A5); -q changes nothing (data still prints).
 #
-# A key emitted that is not declared, a fact not declared, or a command that declares no
+# A key added that is not declared, a fact not declared, or a command that declares no
 # --detail: the tool's bug, exit 70 with what is wrong.
 #
 # Like everything in lib/anfs/ but bash.sh: functions only, the bash floor (5.2). cli.sh sources
@@ -86,7 +86,7 @@ declare -p CLI_DETAIL_JSON &>/dev/null || declare -gA CLI_DETAIL_JSON=()
 
 # The thing being built: its text so far, whether a section has started, the list the last line
 # was in, the open group; the JSON of each key (a list's: its items, joined); a map's members in
-# the order emitted, and their kinds; how many things were printed
+# the order added, and their kinds; how many things were printed
 _AD_TEXT="" _AD_SECTIONED=false _AD_LAST="" _AD_GROUP="" _AD_PRINTED=0
 declare -gA _AD_V=() _AD_MAPKEYS=() _AD_MKIND=()
 # The declaration in use, parsed: for which command; key -> kind (field bool list objs obj map),
@@ -182,8 +182,8 @@ _anfs_detail_use() {
   _AD_FOR="$cmd"
 }
 
-# The kind of an emitted key (a group's member when a group is open), into REPLY (the key) and
-# _AD_K (the kind); a map's member is the kind the emitter says (<want>)
+# The kind of an added key (a group's member when a group is open), into REPLY (the key) and
+# _AD_K (the kind); a map's member is the kind the field function says (<want>)
 _anfs_detail_key() {
   local key="$1" want="$2"
   [[ -z "$_AD_GROUP" || "$key" == *.* ]] || key="$_AD_GROUP.$key"
@@ -229,7 +229,7 @@ _anfs_detail_open() {
   fi
 }
 
-# --- Emitting ----------------------------------------------------------------------------------
+# --- The field functions -------------------------------------------------------------------------
 
 anfs_field() {
   local text="" label="" has_text=false key value note k

@@ -152,7 +152,7 @@ TOPIC
 topic_records() {
   cat <<'TOPIC'
 Who asks sets the scope. The person's list is a stack's skills: (stack.yml in
-their user source; anfs install <stack>); psm add is this host's, by hand.
+their user source; anfs install <stack>); psm add is this machine's, by hand.
 psm records each install in $PSM_STATE_HOME/skills.yml: the address (and the
 ones it was asked for by), how (link or npx), the source's commit or npx's
 version, and who asked: manual, or the label a caller passed with --by

@@ -423,7 +423,7 @@ _upgrade_system_tool() {
   esac
 }
 
-# How many of the host's system packages have a newer version, read-only (apt's index as it is:
+# How many of this machine's system packages have a newer version, read-only (apt's index as it is:
 # refreshing it needs sudo)
 _upgrade_system_count() {
   case "$(platform)" in

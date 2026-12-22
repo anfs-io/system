@@ -88,7 +88,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
 }
 
 @test "{web} with no web address (a path remote): the freeze stops at the part, saying so" {
-  sed -i.bak 's|publishes: {sums: "[^"]*"}|publishes: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}|' $HOME/mine/releases/acme/release.yml
+  sed -i.bak 's|releases_to: {sums: "[^"]*"}|releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}|' $HOME/mine/releases/acme/release.yml
   vrm cut acme
   vrm gate acme
   run vrm freeze acme

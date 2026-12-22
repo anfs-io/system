@@ -256,8 +256,8 @@ anfs_service_remove() {
   return 0
 }
 
-# Send a signal to <spec>'s process: anfs_service_signal <spec> HUP
-anfs_service_signal() {
+# Send a POSIX signal to <spec>'s process: anfs_service_kill <spec> HUP
+anfs_service_kill() {
   local -n _sg="$1"
   if [[ "$(anfs_service_os)" == macos ]]; then
     _anfs_svc_launchctl kill "$2" "gui/$(id -u)/${_sg[label]}" >/dev/null 2>&1

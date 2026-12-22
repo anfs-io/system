@@ -19,7 +19,7 @@ declares, so you never hand-type a `tailscale serve` command.
 | Piece | Role | Reference |
 | --- | --- | --- |
 | anfs/telemetry | Grafana, published on 127.0.0.1 only; `GRAFANA_AUTH_PROXY` signs people in by a header | [its README, "On the tailnet"](https://github.com/anfs-io/stack/blob/main/containers/telemetry/README.md) |
-| anfs/tsm (`tsm`, an extension: `anfs package install anfs/tsm`) | `tsm serve apply` serves what `~/.config/tailscale/serve.yml` declares | [its README, "What this host serves"](../../packages/tsm/README.md) |
+| anfs/tsm (`tsm`, an extension: `anfs package install anfs/tsm`) | `tsm serve apply` serves what `~/.config/tailscale/serve.yml` declares | [its README, "What this machine serves"](../../packages/tsm/README.md) |
 | `tailscale serve` | tailnet-only HTTPS; adds `Tailscale-User-Login` for a user's device and replaces a copy the client sent | [kb/1312](https://tailscale.com/kb/1312/serve) |
 
 ```mermaid

@@ -58,7 +58,7 @@ runs the receiver and the stores:
 
 - `pcm up telemetry` runs it on a dev machine. On a site, cim's `pcm-telemetry` service kind runs
   it on the site host and points the hosts, the cluster and the NAS at it.
-- An app sends to it with OpenTelemetry. `pcm bind telemetry --as <app> host=localhost` prints
+- An app emits signals to it with OpenTelemetry. `pcm bind telemetry --as <app> host=localhost` prints
   the addresses (`OTLP_HTTP` is the one for `OTEL_EXPORTER_OTLP_ENDPOINT`); a pcm service that
   lists `telemetry` in its `x-pcm.depends_on` gets them as `PCM_TELEMETRY_*`.
 - Ingest has no authentication or TLS: it listens on `127.0.0.1` on a dev machine and on the
@@ -140,7 +140,7 @@ Work is written down where people and agents both find it:
   [Keep your work in a docs store](../guides/dsm.md).
 - **`anfs report`** for a bug in an anfs tool: it adds the diagnostics a fixer needs and files to
   GitHub or to a file (`ANFS_REPORT_TO`). It searches for duplicates first. `anfs report wait`
-  follows it until the fix is on the host.
+  follows it until the fix is on this machine.
 
 An agent files the work, and it dedupes: it checks the open items for the same cause before it
 files, and files one item per cause, not one per alert.

@@ -208,7 +208,7 @@ TUNNEL_TOKEN=tok-123" ]
   compose_flags() { FLAGS=(); }
   compose_run() { :; }
   export_podman_socket() { :; }
-  edges_unpublish() { :; }
+  edges_remove() { :; }
   run cli_run remove -y app
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"state        $PCM_STATE_HOME/containers/app/state.env  (deleted"* ]] || { echo "$output"; return 1; }

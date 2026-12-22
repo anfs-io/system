@@ -34,7 +34,7 @@
 #   interaction <note|list>           candidates for a structured exchange between agents or
 #                                      layers, noted as met (lib/anfs/interaction.sh)
 #   notify [--group G] [-n] <title> <message>
-#                                      an OS notification to the person at this host, the one
+#                                      an OS notification to the person at this machine, the one
 #                                      notifier (lib/anfs/notify.sh; ANFS_NOTIFY, ANFS_NOTIFY_CMD)
 #   event ls [spec...] [--all] [-f [--once]] [--type=G] [--subject=S] [--since D] [--by=A] [--after ID]
 #                                      the event log of every space and the machine scope, or of

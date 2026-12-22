@@ -155,7 +155,7 @@ compose_command() {
     if [[ "$subcmd" == "up" ]]; then
       check_not_running_elsewhere "$service" || { rc=1; ! $PCM_ITEMS || _pcm_item "$service" failed "another resource runs"; continue; }
       # Before its dependencies start: an edge's own service may need what add sets up
-      edges_publish "$service" || { rc=1; ! $PCM_ITEMS || _pcm_item "$service" failed "its edge"; continue; }
+      edges_add "$service" || { rc=1; ! $PCM_ITEMS || _pcm_item "$service" failed "its edge"; continue; }
       start_deps "$service" || { rc=1; ! $PCM_ITEMS || _pcm_item "$service" failed "a dependency"; continue; }
       ensure_mount_dirs "$service"
     elif [[ "$subcmd" == "down" && "$NAMED" != *" $service "* ]]; then

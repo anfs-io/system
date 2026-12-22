@@ -71,7 +71,7 @@ check_unknown_keys() {
 # Flag translation
 # ---------------------------------------------------------------------------
 
-# Flags shared by `up` and `set`. Booleans are always emitted explicitly rather than as
+# Flags shared by `up` and `set`. Booleans are always passed explicitly rather than as
 # bare switches: `tailscale up` does not persist flags between runs, so an omitted flag
 # silently reverts to its default and the config would not mean what it says.
 #
@@ -228,7 +228,7 @@ EOF
 # ---------------------------------------------------------------------------
 
 # The tailnet-side setup (tagOwners, the OAuth client, the ACL rule, the secret in the vault)
-# cannot be done from the host being joined, and a join missing any of it fails with a
+# cannot be done from the machine being joined, and a join missing any of it fails with a
 # Tailscale-side error that does not say which piece is absent. So tsm asks once per host.
 #
 # The ack carries a fingerprint of the tailnet-identifying part of the config — the tags —
@@ -272,10 +272,10 @@ require_prereq_ack() {
   # No tty: an install hook runs in a subshell of ppm, and `ssh host 'ppm install ...'`
   # has no tty at all. A read here would block forever on a prompt nobody can see.
   if [[ ! -t 0 ]]; then
-    die "the tailnet prerequisites have not been acknowledged on this host,\n     and there is no terminal to ask on.\n\n     Review them:   tsm prereqs\n     Then join:     tsm join --yes"
+    die "the tailnet prerequisites have not been acknowledged on this machine,\n     and there is no terminal to ask on.\n\n     Review them:   tsm prereqs\n     Then join:     tsm join --yes"
   fi
 
-  printf 'This host has not confirmed the tailnet prerequisites.\n'
+  printf 'This machine has not confirmed the tailnet prerequisites.\n'
   printf 'They are done once per tailnet, in the admin console — not on this machine.\n\n'
   printf 'Have you completed the tailnet prerequisites? [y/N] '
   local reply=""

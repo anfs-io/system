@@ -1,6 +1,6 @@
 # The guard every suite runs under (anfs-ycgo). bats loads setup_suite.bash from the directory of
 # the first file it is given; each packages/<tool>/tests/setup_suite.bash is a link to this file
-# (isolation.bats checks). A test moves HOME and the XDG dirs into its temp dir, but what the host's
+# (isolation.bats checks). A test moves HOME and the XDG dirs into its temp dir, but what this machine's
 # shell exported still names the real home: BIN_DIR (the zsh and bash packages' rc), PSM_CONFIG_HOME,
 # WSM_SPACES_HOME, PPM_FPATH... A library a test sources reads them as its own, and dirs.bats's
 # implode removed the real ~/.local/bin/ppm through BIN_DIR, twice, while agents ran it.
@@ -16,7 +16,7 @@
 #     (anfs-io's kernel and extensions, from GitHub: a source update would clone them), unless it
 #     names one itself
 # teardown_suite, after the last test: an entry of the real ~/.local/bin gone or changed since
-# setup_suite fails the run, naming it (a test escaped its temp HOME, or something else on the host
+# setup_suite fails the run, naming it (a test escaped its temp HOME, or something else on this machine
 # changed it meanwhile: either way, look).
 
 _anfs_suite_under() {

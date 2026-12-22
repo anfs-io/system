@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ppm check: every installed package's links, as they are on this host. Read-only.
+# ppm check: every installed package's links, as they are on this machine. Read-only.
 #
 # What a package placed is its tracker's (files: the links into its home/, a directory link as one
 # path; links: the links out of the tree, {dest, src}); copies (files: in package.yml) are the

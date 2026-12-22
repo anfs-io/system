@@ -3,7 +3,7 @@
 # together (anfs-s1gc3; "vrm" is a placeholder name)
 #
 # A release is a source resource, releases/<name>/release.yml (data only): its parts in order,
-# each a repo, what one publishes and what one pins, its notes and its gate. A release runs in
+# each a repo, where one releases to and what one pins, its notes and its gate. A release runs in
 # stages, each recorded in its state ($VRM_STATE_HOME/<release>/current.json) as it happens:
 #
 #   cut      the window: from where the last release ended (its record in the docs store, else
@@ -11,7 +11,7 @@
 #   gate     rsm's reconcile of the window (the notes' report resource): blocking findings stop
 #            it (the resource's gate.waits); then the release notes, written in the store
 #   freeze   part by part: the versions, the pins, the notes, the tag, the push, and for a part
-#            that publishes, the wait for its sums file over plain HTTP (publishes.sums); for a
+#            that releases, the wait for its sums file over plain HTTP (releases_to.sums); for a
 #            part with a formula (formula:), its tag's tarball and sum set in the tap's formula,
 #            committed and pushed. A failure stops it at that part and step; freeze again resumes
 #            there
@@ -105,7 +105,7 @@ the gate stops it." \
   --arg "release" \
   --opt "-n --dry-run: Say the findings; write nothing" \
   "${_VR_STORE_OPTS[@]}"
-cli_cmd freeze "Version, tag and push each part in order; wait for what one publishes
+cli_cmd freeze "Version, tag and push each part in order; wait for what one releases
 
 Part by part: versions, pins, notes, tag, push, artifacts, formula (vrm
 help freeze). A failure stops it there, saying the part and the step;
@@ -135,11 +135,11 @@ anfs_config_declare
 cli_standard
 
 cli_help_epilogue() {
-  echo "Resources: vrm help releases. Where a part publishes: vrm help publishes. A tap's formula: vrm help formula."
+  echo "Resources: vrm help releases. Where a part releases to: vrm help releases-to. A tap's formula: vrm help formula."
 }
 
 cli_topic releases "Release resources: parts, notes, gate, steps"
-cli_topic publishes "publishes.sums: where a part's published sums appear"
+cli_topic releases-to "releases_to.sums: where a part's released sums appear"
 cli_topic formula "formula: the tap formula a part's release sets to its tag's tarball"
 cli_topic freeze "The freeze's steps, and resuming one"
 
@@ -152,7 +152,7 @@ A release is a source resource: releases/<name>/release.yml, data only.
   parts:                     in order: each tagged after the one before
     - {name: spec, repo: acme/spec}
     - {name: daemon, repo: acme/daemon,
-       publishes: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
+       releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
     - {name: main, repo: acme/main, pins: [packages/acmed/pins.yml],
        formula: {repo: acme/homebrew-tap, file: Formula/acme.rb,
                  url: "{web}/archive/refs/tags/{tag}.tar.gz"}}
@@ -164,9 +164,9 @@ A release is a source resource: releases/<name>/release.yml, data only.
 A part's repo is owner/name: its checkout is the one whose remote (origin,
 or remote:) has that address, among the sources, the docs store's repos
 and VRM_CHECKOUTS. branch: defaults to the remote's default.
-publishes.sums: where its tag's build publishes its sums (vrm help
-publishes); a later part's pins: files have the pins whose repo: is this
-part's set to the tag and the published sums. formula: the formula in a
+releases_to.sums: where its tag's build puts its sums (vrm help
+releases-to); a later part's pins: files have the pins whose repo: is this
+part's set to the tag and the released sums. formula: the formula in a
 tap repo that the part's tag tarball goes into (vrm help formula). notes:
 the rsm report
 resource the gate runs (default release-notes), where freeze publishes
@@ -174,13 +174,13 @@ it in the notes' part (default the last), as <major>-<minor>.md.
 TOPIC
 }
 
-topic_publishes() {
+topic_releases_to() {
   cat <<'TOPIC'
-A part that publishes is built by its tag, somewhere vrm does not know.
+A part that releases to a forge is built by its tag, somewhere vrm does not know.
 Its resource says where the build's sums appear, as a URL template:
 
   - {name: daemon, repo: acme/daemon,
-     publishes: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
+     releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
 
 vrm fills in {web} (the part's web address, from its checkout's remote:
 git@host:owner/name.git and https://host/owner/name.git are both
@@ -209,7 +209,7 @@ its release sets, in which tap repo, and where its tag's tarball is:
 The tap's checkout is found as a part's is (its origin, or formula.remote:,
 is formula.repo), on its remote's default branch (or formula.branch:).
 After the part's tag is pushed, freeze's formula step fetches url ({web}
-{tag} {version} as publishes.sums fills them) every VRM_WAIT_INTERVAL
+{tag} {version} as releases_to.sums fills them) every VRM_WAIT_INTERVAL
 seconds until two fetches in a row give the same sha256, or
 VRM_WAIT_TIMEOUT runs out; then sets the formula's top-level url, sha256
 and (when it has that line) version, commits that file alone in the tap
@@ -228,14 +228,14 @@ Part by part, in the resource's order, the steps each needs:
   versions   every resource (package.yml, container.yml, image.yml,
              machine.yml, stack.yml) and the release resource set to
              the version; one commit
-  pins       a pins: file's pins of what an earlier part publishes: its
-             tag and the published sums; one commit
+  pins       a pins: file's pins of what an earlier part releases: its
+             tag and the released sums; one commit
   notes      the notes' part: the gate's notes at notes.publish; one
              written there by hand is kept
   tag        the tag (annotated) on the part's branch
   push       the branch and the tag to the remote (--no-verify)
-  artifacts  a part that publishes: its sums file, once it appears
-             (vrm help publishes)
+  artifacts  a part with releases_to: its sums file, once it appears
+             (vrm help releases-to)
   formula    a part with a formula: its tag's tarball's url and sum in
              the tap's formula, committed and pushed (vrm help formula)
 
@@ -272,7 +272,7 @@ cmd_show() {
   anfs_field tag "$VR_TAG"
   local i items=()
   for i in "${!VP_NAME[@]}"; do
-    items+=("${VP_NAME[$i]} ${VP_REPO[$i]}${VP_SUMS[$i]:+ publishes ${VP_SUMS[$i]}}${VP_PINS[$i]:+ pins ${VP_PINS[$i]}}${VP_FREPO[$i]:+ formula ${VP_FREPO[$i]}:${VP_FFILE[$i]} ${VP_FURL[$i]}}")
+    items+=("${VP_NAME[$i]} ${VP_REPO[$i]}${VP_SUMS[$i]:+ releases_to ${VP_SUMS[$i]}}${VP_PINS[$i]:+ pins ${VP_PINS[$i]}}${VP_FREPO[$i]:+ formula ${VP_FREPO[$i]}:${VP_FFILE[$i]} ${VP_FURL[$i]}}")
   done
   anfs_items parts "${items[@]}"
   anfs_group notes
@@ -375,7 +375,7 @@ _vr_plan() {
             [[ -n "${VP_SUMS[$f]}" ]] || continue
             for pf in ${VP_PINS[$i]}; do pins+="$(_vr_pins_of "${VP_DIR[$i]}/$pf" "$f" | sed 's/^/ /' | tr -d '\n')"; done
           done
-          anfs_item "${VP_NAME[$i]}" "would pin" "${VP_PINS[$i]}:${pins:- nothing an earlier part publishes} at $(_vr_tag "$VC_VERSION"; echo "$REPLY") and its sums" ;;
+          anfs_item "${VP_NAME[$i]}" "would pin" "${VP_PINS[$i]}:${pins:- nothing an earlier part releases} at $(_vr_tag "$VC_VERSION"; echo "$REPLY") and its sums" ;;
         notes)
           n="${VC_VERSION%.*}"
           if [[ -n "$VR_NOTES_PUBLISH" ]]; then anfs_item "${VP_NAME[$i]}" "would publish" "notes: ${VR_NOTES_PUBLISH%/}/${n//./-}.md (rsm's $VR_NOTES_REPORT)"

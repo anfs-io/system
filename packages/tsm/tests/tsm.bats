@@ -96,7 +96,7 @@ disp() { case "$1" in "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; *) printf '%s'
   [[ "$output" == *"--ssh=true"* ]]
 }
 
-@test "booleans are emitted explicitly, since tailscale up does not persist flags" {
+@test "booleans are passed explicitly, since tailscale up does not persist flags" {
   run "$TSM" show
   [[ "$output" == *"--accept-routes=false"* ]]
 }
@@ -516,7 +516,7 @@ hook() {
   [ "$output" = "argv" ]
 }
 
-# --- serve list: what this host serves on the tailnet ------------------------
+# --- serve list: what this machine serves on the tailnet ---------------------
 
 # A tailscale whose `serve status --json` and `status --json` are the named files
 stub_serve() {
@@ -576,7 +576,7 @@ JSON
   [ "$output" = "[]" ]
 }
 
-# --- serve apply: what this host declares it serves ---------------------------
+# --- serve apply: what this machine declares it serves ------------------------
 
 # A tailscale that answers status, `serve status --json` from serve.json, and records `serve --bg`
 # (failing it when STUB_SERVE_FAIL is set)
@@ -628,7 +628,7 @@ YAML
   [[ "$output" == *"(was http://127.0.0.1:9292)"* ]]
 }
 
-@test "serve apply: a target off this host, a bad port or path refuses the whole file" {
+@test "serve apply: a target off this machine, a bad port or path refuses the whole file" {
   stub_apply
   printf '443:\n  /a: http://10.0.0.5:80\n  b: http://127.0.0.1:1\n  /c: http://127.0.0.1:2\nhttps:\n  /: http://127.0.0.1:3\n' \
     > "$XDG_CONFIG_HOME/tailscale/serve.yml"
@@ -760,13 +760,13 @@ EOF2
   stub_unix
   STUB_VERSION=1.104.2 run "$TSM" serve apply </dev/null
   [ "$status" -ne 0 ]
-  [[ "$output" == *"needs tailscale >= 1.104.4 (TS-2026-005, TS-2026-016); this host has 1.104.2"* ]]
+  [[ "$output" == *"needs tailscale >= 1.104.4 (TS-2026-005, TS-2026-016); this machine has 1.104.2"* ]]
   ! grep -q 'serve --bg' "$TMP/argv.log"
   STUB_VERSION=1.110.0 run "$TSM" serve apply -n </dev/null
   [ "$status" -eq 0 ]
   STUB_VERSION=garbage run "$TSM" serve apply </dev/null
   [ "$status" -ne 0 ]
-  [[ "$output" == *"this host has no version tsm can read"* ]]
+  [[ "$output" == *"this machine has no version tsm can read"* ]]
 }
 
 @test "serve apply, macOS: a unix: target is refused with the reason, nothing run" {

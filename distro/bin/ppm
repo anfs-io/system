@@ -165,9 +165,9 @@ cli_cmd prune "Remove the packages nobody asks for any more" \
 cli_cmd show "A package: layers, dependencies, what is installed" \
   --opt "--files: Its files too: what is linked, and the package's home/" --arg "package" \
   --example "ppm show pcm" --example "ppm show --files anfs/pcm" --grant read
-cli_cmd check "Verify every installed package's links on this host; read-only
+cli_cmd check "Verify every installed package's links on this machine; read-only
 
-Verify every installed package's links on this host: each path its
+Verify every installed package's links on this machine: each path its
 tracker holds is ok, missing, wrong (a link elsewhere), in the way (a
 file or a directory there), missing src (the package no longer has the
 file) or gone (no source has the package). A higher installed layer's
