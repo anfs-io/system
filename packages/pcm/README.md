@@ -17,7 +17,8 @@ containers/<name>/
   README.md
 ```
 
-Any git repo with this layout is a pcm source: `anfs src add <git-url> [alias]`.
+Any git repo with this layout is a pcm source: `anfs source add <org>/<label> [<origin>]`, or an
+organisation's `.anfs` (`anfs organization add <name> [<origin>]`).
 
 ## Local overrides
 

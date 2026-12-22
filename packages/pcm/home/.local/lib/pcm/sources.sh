@@ -83,7 +83,7 @@ svc_find() {
   canon "${1:-}" || anfs_fail_next 1 "pcm list" "service '${1:-}' not found$(anfs_explicit_hint "${1:-}")"
 }
 
-# Where a resource is from, as pmm's FROM says it: local, or source/<alias>
+# Where a resource is from, as pmm's FROM says it: local, or source/<org>
 svc_from() {
   if is_project "$1"; then tilde "$PCM_PROJECT_FILE"
   elif [[ "$(svc_src "$1")" == "$PCM_LOCAL_SOURCE" ]]; then echo "$PCM_LOCAL_SOURCE"
@@ -102,7 +102,7 @@ svc_volumes() {
 
 # `pcm list`: CONTAINER (source/name) STATUS VERSION FROM, by name then priority. In a project
 # (project.sh) only its services, <project>/<service>, FROM its file; -a adds the catalog. VERSION is
-# container.yml's (- without one); FROM is local or source/<alias>, as in pmm list; --json also
+# container.yml's (- without one); FROM is local or source/<org>, as in pmm list; --json also
 # has its description, upstream, license, url, memory. STATUS: running or stopped when that
 # resource's containers exist (from the io.pcm.id label), shadowed when a higher-priority
 # source defines the name, explicit when its source is resolve: explicit and no other one defines the
@@ -122,7 +122,7 @@ cmd_list() {
     while IFS= read -r id; do win[$(svc_name "$id")]="$id"; done < <(effective_ids)
   fi
   if [[ ${#ids[@]} -eq 0 && -z "$PCM_PROJECT" ]] && ! compgen -G "$PCM_VOLUMES_HOME/*/" >/dev/null; then
-    echo "No services found; add a source with: anfs src add <git-url> [alias]" >&2
+    echo "No services found; add one with: anfs organization add <name> [<origin>], or anfs source add <org>/<label> [<origin>]" >&2
     anfs_table < /dev/null
     return 0
   fi
@@ -197,7 +197,7 @@ cmd_install() {
   for arg in "$@"; do
     if [[ "$arg" == */ ]]; then
       src="${arg%/}"
-      dir=$(source_dir "$src") || anfs_fail_next 1 "anfs src list" "'$src' is not an organisation with containers"
+      dir=$(source_dir "$src") || anfs_fail_next 1 "anfs source list" "'$src' is not an organisation with containers"
       anfs_confirm "install $arg starts every service $src defines" "Install them?"
       for id in $(all_ids); do
         [[ "$(svc_src "$id")" == "$src" ]] && services+=("$id")

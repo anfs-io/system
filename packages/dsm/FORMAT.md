@@ -190,7 +190,7 @@ keys there and its own file in the store, and dsm reads neither.
 repositories:
   - url: git@github.com:anfs-io/docs      # its name: docs (the URL's last part)
   - url: git@github.com:anfs-io/runtime   # in the tree
-  - source: core                          # an anfs source, linked into the space (wsm's): in the tree too
+  - source: anfs/kernel                   # an anfs source, linked into the space (wsm's): in the tree too
 stores:
   docs: docs                    # the space's docs store, by name
   register: docs                # optional: its register (2.12); default the parent space's, else the top's docs
@@ -219,7 +219,7 @@ docs:                           # optional: its documents (2.9)
 - **The tree.** A store's tree is the repositories of every space whose docs resolve to it: its
   own space's, and a child space's with no `stores: {docs:}` of its own (the nearest up the tree),
   but the stores themselves. A source the space works on is one of its repositories, `{source:
-  <alias>}` (wsm's, anfs-mtsyn: the source's clone, where anfs keeps it, linked into the space),
+  <org>/<label>}` (wsm's, anfs-mtsyn: the source's clone, where anfs keeps it, linked into the space),
   counted from the source's own clone even where the link is not made. Its items count the commits
   of the tree (their `Dsm-Item:` trailers, 7); a repo counts with every worktree of its clone (its
   git common directory), so a source counts the same from its link and from its own path. A tree
@@ -229,8 +229,8 @@ docs:                           # optional: its documents (2.9)
   docs its space's parent resolves to), up to the top: `dsm list --up`, `dsm search`, and `dsm
   show` of an id whose prefix is a store's above. So prefixes stay unique along a branch of the
   tree: an id's prefix says which store it is.
-- **Ids, never paths.** An id with a `/` is a wsm repository's, else a source's alias; each is
-  resolved through anfs (`anfs src ls`, `wsm repo list`), never by guessing a path.
+- **Ids, never paths.** An id is a source's (`<org>/<label>`; `<org>` for its default source) or a
+  wsm repository's (`<space>/<name>`); each is resolved through anfs (`anfs source ls`, `wsm repo list`), never by guessing a path.
 - **The name** of a store is its prefix (its label in `dsm store list` and `--store`); `dsm store
   list` says its space beside it, `dsm store spaces` each space's docs store and register.
 - **A register-only store** (anfs-4ysxi). The repository a space's `stores: {register:}` names is a

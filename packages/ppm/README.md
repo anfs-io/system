@@ -21,21 +21,24 @@ commands are for, not how to type them.
 
 ## Sources and Precedence
 
-Packages — like containers, skills and spaces — come from source repositories, read from three
-layers merged into one list (anfs/anfs README, "Source lists"):
+Packages — like containers, skills and spaces — come from the sources of the organisations, read
+from three layers merged into one list (core's [Sources and the
+catalog](../../docs/concepts/sources-and-the-catalog.md)):
 
-- the tool's own list (core and stack), inside the installed tool, read-only
-- each organisation's declaration, `~/.config/anfs/sources/<org>.yml`, linked from its `.anfs`
-- this machine's `~/.config/anfs/sources.yml`, written by `anfs src` only: it overrides the
-  others and holds the priorities
+- the tool's own list (the organisation `anfs`: `anfs/kernel`, `anfs/extensions`), inside the
+  installed tool, read-only
+- each organisation's `organization.yml`, linked as `~/.config/anfs/organizations/<org>.yml` from
+  its `.anfs`
+- this machine's `~/.config/anfs/organizations.yml`, written by `anfs organization` and `anfs
+  source` only: it overrides the others and holds the priorities
 
-A bare name (`ppm install git`) is every layer of it in the sources it may resolve to
-(`resolve: auto`, the default); a source listed with `resolve: explicit` is reached only by its
-full name (`ppm install lgat/solana`), so its layers are never installed by a bare one.
+A bare name (`ppm install git`) is every layer of it in the organisations it may resolve to
+(`resolve: auto`); an organisation with `resolve: explicit`, the default, is reached only by a full
+name (`ppm install lgat/solana`), so its layers are never installed by a bare one.
 
-The user list is read first, and within the merged result the order is the priority order. An alias
-that appears in both lists is taken from yours, which is how you replace a default repo with your
-own fork without editing a file ppm manages.
+Within the merged result the order is the priority order. A source's `origin` set in this
+machine's list (`anfs source set anfs/kernel origin <url>`) wins over the lower layers', which is
+how you replace a default repo with your own fork without editing a file ppm manages.
 
 Priority matters because **a package can exist in several repos at once, and each copy is a
 layer**. Installing `git` installs every `git` package in source order, sharing one ignore list, so
@@ -48,9 +51,9 @@ when you ask for exactly one layer.
 ## Your Own Repo
 
 `anfs onboard` creates a git repository for this machine's customizations, registers it at the
-top of your list under its name (your user name unless `--repo-name` says otherwise; never `user`,
-which is the layer, not an alias), and moves your source list into it (`anfs onboard repo`
-does only that). From then on your
+top of your list as your own organisation (your user name unless `--repo-name` says otherwise;
+never `user` or `local`), with an `organization.yml` naming it (`anfs onboard repo` does only
+that). From then on your
 configuration has somewhere to live that is yours, versioned, and portable to the next machine by
 URL.
 
@@ -117,7 +120,7 @@ A file that moves from one package to another is declared by the package it move
 `replaces: [dev]` (a package's name, any source's, or `<source>/<name>`). An install of it takes over
 that package's live link at the same path with no `-f`, and takes the path off that package's
 tracker, so the other package's next version (without the file) has nothing to clear (anfs/anfs's
-`anfs-work`, from anfs-dev/dev: anfs-7834). A dangling link into the sources is replaced anyway.
+`anfs-work`, from anfs/dev: anfs-7834). A dangling link into the sources is replaced anyway.
 
 `ppm check [pkg...]` verifies what is placed, host-wide and read-only: every path an installed
 package's tracker holds is `ok`, `missing`, `wrong` (a link elsewhere), `in the way`, `missing src`
@@ -129,7 +132,7 @@ link is ok for a lower one. A terminal lists what is not ok (`--all`: everything
 
 Each installed package's tracker (`~/.local/state/ppm/installed/<source>/<package>.yml`) says who
 asked for it, in `by:`: `manual` (you ran `ppm install`), the label a caller passed with
-`--by <claim>` (`anfs install` of a stack passes `stack:<source>/<stack>`; ppm stores it and
+`--by <claim>` (`anfs install` of a stack passes `stack:<org>/<stack>`; ppm stores it and
 matches it on remove, and never reads anything into it), `dep:<source>/<package>` (an installed
 package depends on it). A tracker written
 before `by:` existed reads as `manual`, so nothing installed already is ever pruned unasked. A
@@ -137,7 +140,7 @@ before `by:` existed reads as `manual`, so nothing installed already is ever pru
 
 - `ppm remove` lets go of your claim, and the package goes only when nobody else asks for it.
   Otherwise it stays and ppm says who still asks (`keep   anfs/node: still asked for by
-  stack:core/system`). Removing what an installed package depends on is refused, naming it;
+  stack:anfs/system`). Removing what an installed package depends on is refused, naming it;
   `-f` removes it anyway, saying what it breaks.
 - `ppm remove --by <claim>` lets go of that claim the same way (`anfs remove <stack>` does): what
   you also installed by hand stays.
@@ -151,7 +154,7 @@ before `by:` existed reads as `manual`, so nothing installed already is ever pru
 
 ## Updates
 
-`anfs src update` pulls every source repo, and **skips any repo with uncommitted changes**. That is
+`anfs source update` pulls every source repo, and **skips any repo with uncommitted changes**. That is
 the point rather than a limitation: a source repo is usually one you are editing, and silently
 merging into a dirty working tree is a good way to lose work. A skipped repo stays stale and is
 retried next time.
@@ -269,7 +272,7 @@ a band (core's AGENTS.md, "Shell Integration").
 
 This package's own snippet defines `ppm` as a shell function wrapping the script, for the two
 things a subprocess cannot do to the shell that started it: `ppm cd` changes your directory, and a
-successful `install`, `remove` or `src update` reloads your shell configuration, so a newly
+successful `install`, `remove` or `source update` reloads your shell configuration, so a newly
 installed package's aliases and completions work immediately instead of after the next login.
 
 The shell *rc* files themselves belong to a shell package (`anfs/zsh`, `anfs/bash`), never to this

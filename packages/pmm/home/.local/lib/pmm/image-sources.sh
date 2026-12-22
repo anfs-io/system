@@ -48,7 +48,7 @@ cmd_image_cd() {
 }
 
 # `pmm image new <name> [--from <image>] [--copy <image>] [--source <source>]`: a new resource,
-# in $PMM_IMAGES_HOME unless --source names a source (its id, anfs src list: <org> or
+# in $PMM_IMAGES_HOME unless --source names a source (its id, anfs source list: <org> or
 # <org>/<name>; the image is then <org>/<name>). --from: a child of that image (image.yml, an
 # empty provision/, a README). --copy: that image's whole directory under the new name, which is
 # how a root image is started (the answer file, the steps and the test are the image's own). It
@@ -70,9 +70,10 @@ cmd_image_new() {
   if [[ -z "$src" || "$src" == "$PMM_LOCAL_SOURCE" ]]; then
     src="$PMM_LOCAL_SOURCE" dest="$PMM_IMAGES_HOME/$name"
   else
-    # a source id (anfs src list: <org>, <org>/<name>); the image's id is its organisation's
+    # a source id (anfs source list: <org>/<label>; <org> alone its default source, <org>/anfs);
+    # the image's id is its organisation's
     gitsrc_collect
-    [[ " ${GITSRC_NAMES[*]} " == *" $src "* ]] || anfs_die_next "anfs src list" "no source '$src'"
+    [[ "$(gitsrc_index "$src")" != 9999 ]] || anfs_die_next "anfs source list" "no source '$src'"
     dest="$(gitsrc_dir "$src")/images/$name"
     org="${src%%/*}"
   fi

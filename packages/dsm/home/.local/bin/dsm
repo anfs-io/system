@@ -7,7 +7,7 @@
 # ~/.local/lib/dsm/stores.sh). Its own settings are its .anfs/store.yml (prefix, docs, planned,
 # priorities, format: FORMAT.md 2.6), beside .anfs/id, the repository's id, by which its index
 # ($XDG_CACHE_HOME/dsm/<id>.sqlite3) is named. Its items count the commits of its space's tree
-# (each repo by the nearest store up the tree; a source as a repositories entry {source: <alias>}),
+# (each repo by the nearest store up the tree; a source as a repositories entry {source: <org>/<label>}),
 # by their Dsm-Item: trailer and
 # the store's map of the commits from before dsm (.anfs/commits-map.tsv, dsm migrate). A reader
 # in a store reads every store above it too (its parent spaces' docs, up to the top).
@@ -631,8 +631,8 @@ parent space's (the directory above), up to the top; the store's items count
 its commits (a source's from its link and its own path alike; the old
 stores.also is read by nothing). Reading goes further: a reader in a store
 reads every store above it too, nearest first (dsm list --up, dsm search,
-dsm show of their ids; store show's Above:). An id is a source's alias (core)
-or a wsm repository id (anfs-dev/runtime), resolved through anfs src ls and
+dsm show of their ids; store show's Above:). An id is a source's (anfs/kernel)
+or a wsm repository id (anfs/runtime), resolved through anfs source ls and
 wsm repo list; one that names no repo is a dsm lint error and a warning
 elsewhere. The old shape (a repository's role: docs) is read for a while
 (wsm migrate).

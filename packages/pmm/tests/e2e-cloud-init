@@ -24,7 +24,7 @@ repo="$(cd "$here/../../.." && pwd)"
 mkdir -p "$HOME/.local/share/anfs/sources/core"
 ln -s "$repo" "$HOME/.local/share/anfs/sources/core/anfs"
 printf 'sources:\n  core: {url: "%s"}\n' "$repo" > "$HOME/.config/anfs/sources.yml"
-export ANFS_LOG=off ANFS_SOURCES_DEFAULT=
+export ANFS_LOG=off ANFS_ORGS_DEFAULT=
 export PMM_LIB_DIR="$here/../home/.local/lib/pmm"
 export PMM_CONFIG_HOME="$root/pmm/config" PMM_DATA_HOME="$root/pmm/data" PMM_STATE_HOME="$root/pmm/state"
 export PMM_CACHE_HOME="$root/pmm/cache"

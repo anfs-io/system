@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# A repositories entry with source: <id> (anfs-mtsyn; <org>, or <org>/<name>): the repository is
-# that anfs source, its clone where anfs keeps the sources (sources/<org>/anfs, sources/<org>/<name>),
+# A repositories entry with source: <id> (anfs-mtsyn; <org>, or <org>/<label>): the repository is
+# that anfs source, its clone where anfs keeps the sources (sources/<org>/anfs, sources/<org>/<label>),
 # and the space gets a link at the entry's path to it (by default the id's last segment). A source no list has is added and cloned from the entry's url first; a
 # re-install changes nothing; remove takes the link, never the clone; anything else at the path is
 # refused and never moved. links: went with it (an error naming what to do instead).
@@ -14,13 +14,13 @@ setup() {
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   SRCS="$HOME/.local/share/anfs/sources"
   H="$HOME/spaces/acme/tech"
-  # the organisation acme (its default source: the spaces) and its delegated source acme/lib (a
-  # git checkout), local directories in the machine's list
+  # the organisation acme (its default source: the spaces) and its source acme/lib (a git
+  # checkout), local directories in the machine's list
   mkdir -p "$T/srcs/acme/spaces" "$T/srcs/lib" "$HOME/.config/anfs" "$SRCS/acme"
   git -C "$T/srcs/lib" init -q -b main
   echo lib > "$T/srcs/lib/README"
   git -C "$T/srcs/lib" add -A && git -C "$T/srcs/lib" commit -q -m lib
-  printf 'sources:\n  acme: {url: %s}\n  acme/lib: {url: %s}\n' "$T/srcs/acme" "$T/srcs/lib" > "$HOME/.config/anfs/sources.yml"
+  printf 'organizations:\n  acme:\n    resolve: auto\n    sources:\n      anfs: {origin: "%s"}\n      lib: {origin: "%s"}\n' "$T/srcs/acme" "$T/srcs/lib" > "$HOME/.config/anfs/organizations.yml"
   ln -s "$T/srcs/acme" "$SRCS/acme/anfs"
   ln -s "$T/srcs/lib" "$SRCS/acme/lib"
   LIB="$SRCS/acme/lib"
@@ -78,13 +78,13 @@ EOF2
   [ -d "$SRCS/acme/fresh/.git" ] && [ ! -L "$SRCS/acme/fresh" ]
   points "$H/fr" "$SRCS/acme/fresh"
   [ "$(cat "$H/fr/README")" = fresh ]
-  [ "$(yq -r '.sources["acme/fresh"].url' "$HOME/.config/anfs/sources.yml")" = "file://$bare" ]
+  [ "$(yq -r '.organizations.acme.sources.fresh.origin' "$HOME/.config/anfs/organizations.yml")" = "file://$bare" ]
 }
 
 @test "a source listed but not cloned is cloned; one unknown with no url is invalid, the rest installed" {
   local bare
   bare=$(mkbare later)
-  printf '  later: {url: "file://%s"}\n' "$bare" >> "$HOME/.config/anfs/sources.yml"
+  printf '  later: {resolve: auto, sources: {anfs: {origin: "file://%s"}}}\n' "$bare" >> "$HOME/.config/anfs/organizations.yml"
   space_def acme tech <<'EOF2'
 repositories:
   - {source: later}
@@ -96,7 +96,7 @@ EOF2
   [[ "$output" == *"cloned source later"* ]]
   points "$H/later" "$SRCS/later/anfs"
   [[ "$output" == *"invalid repository acme/tech/anfs (source: acme/anfs): source: 'acme/anfs' is not a source's id"* ]]
-  [[ "$output" == *"invalid repository acme/tech/nowhere (source: nowhere): no source 'nowhere' here (anfs src ls) and no url"* ]]
+  [[ "$output" == *"invalid repository acme/tech/nowhere (source: nowhere): no source 'nowhere' here (anfs source ls) and no url"* ]]
   [ ! -e "$H/nowhere" ]
   run wsm validate acme/tech
   [ "$status" -eq 1 ]

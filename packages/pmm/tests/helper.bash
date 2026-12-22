@@ -111,12 +111,21 @@ network() {
   N="$1" V="$2" yq -i '.[strenv(N)] = (strenv(V) | from_yaml)' "$PMM_NETWORKS_FILE"
 }
 
+# Organisation <org> in the machine's organizations.yml, resolve: auto, its default source at
+# <origin> (a path or a URL)
+list_org() {
+  local f="$HOME/.config/anfs/organizations.yml"
+  mkdir -p "${f%/*}"
+  [[ -s "$f" ]] || echo organizations: > "$f"
+  printf '  %s: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$1" "$2" >> "$f"
+}
+
 # An organisation <org>'s default source holding machines/ and images/, listed and linked like
-# `anfs src update` does (at sources/<org>/anfs)
+# `anfs source update` does (at sources/<org>/anfs)
 add_source() {
   mkdir -p "$T/srcs/$1/machines" "$T/srcs/$1/images" "$HOME/.local/share/anfs/sources/$1"
   ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1/anfs"
-  { [[ -s "$HOME/.config/anfs/sources.yml" ]] || echo sources: > "$HOME/.config/anfs/sources.yml"; printf '  %s: {url: "%s"}\n' "$1" "$T/srcs/$1" >> "$HOME/.config/anfs/sources.yml"; }
+  list_org "$1" "$T/srcs/$1"
 }
 
 # machine <dir> <yaml>: write machines/<name>/machine.yml under a source dir (or $PMM_MACHINES_HOME)
@@ -149,7 +158,7 @@ deb_yml() {
 core_source() {
   mkdir -p "$HOME/.local/share/anfs/sources/core"
   ln -sfn "$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)" "$HOME/.local/share/anfs/sources/core/anfs"
-  { [[ -s "$HOME/.config/anfs/sources.yml" ]] || echo sources: > "$HOME/.config/anfs/sources.yml"; printf '  %s: {url: "%s"}\n' core "$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)" >> "$HOME/.config/anfs/sources.yml"; }
+  list_org core "$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
 }
 
 # An image <name> (a local resource) with a build <key> for arm64, as `pmm image build` leaves

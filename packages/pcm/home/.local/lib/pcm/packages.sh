@@ -66,7 +66,7 @@ pkg_dep_error() {
   if [[ -n "$above" ]]; then
     echo "'$spec' is $above, above $src: a dependency is in the service's own organisation or a lower-priority one"
   elif [[ "$spec" == */* ]] && ! $known; then
-    echo "'$spec': no organisation '${spec%%/*}' (anfs src list)"
+    echo "'$spec': no organisation '${spec%%/*}' (anfs source list)"
   else
     echo "unknown package '$spec'"
   fi

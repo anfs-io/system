@@ -293,7 +293,7 @@ mach_flat() {
   if [[ "$1" == */* ]]; then echo "${1#*/}.${1%%/*}"; else echo "$1"; fi
 }
 
-# Where a machine came from, for list and ps: source/<alias>, local, or its file's path.
+# Where a machine came from, for list and ps: source/<org>, local, or its file's path.
 # Nothing for a machine run from an image, or a catalog machine whose resource is gone.
 # Usage: mach_from <name> [id]
 mach_from() {

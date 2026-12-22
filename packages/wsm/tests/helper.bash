@@ -87,17 +87,20 @@ mkbare() {
   printf '%s\n' "$BATS_TEST_TMPDIR/bare/$name.git"
 }
 
-# An anfs source <id> (a local directory) listed in the test HOME's sources.yml and linked into
-# the sources dir where anfs keeps it: an organisation <org>'s default source at
-# sources/<org>/anfs, a delegated one <org>/<name> at sources/<org>/<name>. Prints its path
-# (srcs/<id>).
+# An anfs source <id> (a local directory) listed in the test HOME's organizations.yml and linked
+# into the sources dir where anfs keeps it: <org> is an organisation's default source, at
+# sources/<org>/anfs; <org>/<label> another of its sources, at sources/<org>/<label>. Its
+# organisation is resolve: auto. Prints its path (srcs/<id>).
 # Usage: mksource <id>
 mksource() {
   local dir="$BATS_TEST_TMPDIR/srcs/$1" at="$HOME/.local/share/anfs/sources/$1"
   [[ "$1" == */* ]] || at+=/anfs
   mkdir -p "$dir/spaces" "$HOME/.config/anfs" "${at%/*}"
   ln -sfn "$dir" "$at"
-  { [[ -s "$HOME/.config/anfs/sources.yml" ]] || echo sources: > "$HOME/.config/anfs/sources.yml"; printf '  %s: {url: "%s"}\n' "$1" "$dir" >> "$HOME/.config/anfs/sources.yml"; }
+  local f="$HOME/.config/anfs/organizations.yml" o="${1%%/*}" l=anfs
+  [[ "$1" != */* ]] || l="${1#*/}"
+  [[ -s "$f" ]] || echo 'organizations: {}' > "$f"
+  O="$o" L="$l" D="$dir" yq -i '.organizations[strenv(O)].resolve = "auto" | .organizations[strenv(O)].sources[strenv(L)].origin = strenv(D)' "$f"
   printf '%s\n' "$dir"
 }
 

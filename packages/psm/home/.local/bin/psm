@@ -401,7 +401,7 @@ _expand() {
     if [[ "$spec" == */ && "${spec%/}" != */* ]]; then
       src="${spec%/}"
       anfs_sources skills
-      anfs_is_source "$src" || die "'$src' is not an anfs source with skills (anfs src list)"
+      anfs_is_source "$src" || die "'$src' is not an anfs source with skills (anfs source list)"
       anfs_confirm "install $src/ installs every skill $src has" "Install them?"
       while IFS='|' read -r src name _d; do
         [[ -z "$name" ]] || ADDRS+=("$src/$name")

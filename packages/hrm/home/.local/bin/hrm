@@ -460,12 +460,12 @@ cmd_add() {
     anfs_warn "timezone '$tz' is not in /usr/share/zoneinfo: kept as written"
   gitsrc_collect
   if [[ -z "$src" ]]; then
-    gitsrc_own_repo || anfs_die_next "anfs src list" "no source of your own to write into: name one (--source S)"
+    gitsrc_own_repo || anfs_die_next "anfs source list" "no source of your own to write into: name one (--source S)"
     src="$REPLY"
   fi
-  [[ "$(gitsrc_index "$src")" != 9999 ]] || anfs_die_next "anfs src list" "source '$src' not found"
+  [[ "$(gitsrc_index "$src")" != 9999 ]] || anfs_die_next "anfs source list" "source '$src' not found"
   gitsrc_dir_reply "$src"
-  # the record's id is its organisation's (a delegated source <org>/<name> writes <org>/<handle>)
+  # the record's id is its organisation's (another source <org>/<label> writes <org>/<handle>)
   local pid="${src%%/*}/$handle"
   dir="$REPLY/people/$handle" file="$dir/person.yml"
   [[ ! -e "$file" ]] || anfs_fail_next 73 "hrm show $pid" "$pid has a record already: $(anfs_display "$file")"

@@ -87,7 +87,7 @@ stores:
 
 A store's items count the commits of every repository of its space (and of child spaces with no
 docs of their own), a source the space works on among them: a repositories entry `{source:
-<alias>}` (wsm's), counted from its link in the space and from its own path alike. The old
+<org>/<label>}` (wsm's), counted from its link in the space and from its own path alike. The old
 `stores.also` is read by nothing (`dsm lint` says so; `wsm migrate` rewrites it). A space with no `stores: {docs:}` reads its parent's.
 
 A register can be a store of its own with no items: a repository with `.anfs/id`,
@@ -168,7 +168,7 @@ and opens dsm to `anfs rpc` (`meta: {rpc: true}`): its reads (`list show search 
 docs decisions questions "store list" "store show" "store spaces" "notice list" "notice show"` and
 the like, each a `cli_cmd --read`) under either grant, every other command under the write grant
 only. The plugin reads and writes through the ui's Ruby SDK, by typed method
-(`plugin.read { it.dsm.list(repo:) }`; an action answers `anfs.dsm.state(id:, state:, repo:)`). Its routes are the Roda conventions' (anfs-dev's `standards/roda-apps.md`): a unit and the
+(`plugin.read { it.dsm.list(repo:) }`; an action answers `anfs.dsm.state(id:, state:, repo:)`). Its routes are the Roda conventions' (the anfs space's `standards/roda-apps.md`): a unit and the
 documents are top-level resources of their own (the plugin's branches), ids, units and documents'
 paths are Roda's named matchers (`:item_id`, `:unit`, `:doc_path`) and every URL one of Roda's
 paths (`item_path`, `unit_path`, `items_path`, `docs_path`, `decisions_path`, `doc_path`), both
@@ -241,7 +241,7 @@ job (Activity) running `dsm.state` (`dsm state <id> <state> --repo <repo>`) or `
 in an editor, never here.
 
 The project is a docs store, dsm's `--repo <wsm repository id>`: a setting per browser (the
-select, each store labelled by its space, `anfs-dev (anfs-dev/docs)`; a cookie; `?repo=anfs-dev/docs`
+select, each store labelled by its space, `anfs (anfs/docs)`; a cookie; `?repo=anfs/docs`
 too), by default the first store dsm found (`store list`) whose source is a wsm repository (its `source_id`, else its directory in `wsm repo list`); the
 page says which; the same setting for the Items, the units' and the documents' pages. A page that
 named its project (`?repo=`) keeps it in every link it has (the plugin's path declarations, and the

@@ -38,8 +38,8 @@ setup() {
 @test "an explicit source's space: its full id installs it, a bare path does not reach it" {
   mksource org >/dev/null
   # the sources, org explicit (anfs-xe2c)
-  printf 'sources:\n  acme: {url: %s}\n  org: {url: %s, resolve: explicit}\n' \
-    "$BATS_TEST_TMPDIR/srcs/acme" "$BATS_TEST_TMPDIR/srcs/org" > "$HOME/.config/anfs/sources.yml"
+  printf 'organizations:\n  acme: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n  org: {sources: {anfs: {origin: "%s"}}}\n' \
+    "$BATS_TEST_TMPDIR/srcs/acme" "$BATS_TEST_TMPDIR/srcs/org" > "$HOME/.config/anfs/organizations.yml"
   space_def org solana <<<'repositories: []'
   run wsm install solana
   [ "$status" -ne 0 ]
@@ -485,9 +485,9 @@ YML
   [[ "$output" == *"containers: and machines: are lists of names"* ]]
 }
 
-# --- organisations: a delegated source mounts at its own name (anfs-t0r8s) -----------------------
+# --- organisations: another source mounts at its own name (anfs-t0r8s) -----------------------
 
-# lgat: its default source (a root space, x) and its delegated source lgat/marketing (a root space,
+# lgat: its default source (a root space, x) and its source lgat/marketing (a root space,
 # social), each with a file
 _org_tree() {
   mksource lgat >/dev/null
@@ -499,7 +499,7 @@ _org_tree() {
   space_file lgat/marketing social/post.md
 }
 
-@test "a delegated source's spaces are <org>/<name>/<path>, installed at that path under the root" {
+@test "another source's spaces are <org>/<name>/<path>, installed at that path under the root" {
   _org_tree
   run wsm ls
   [ "$status" -eq 0 ]
@@ -508,13 +508,13 @@ _org_tree() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"space lgat/marketing/social -> ~/spaces/lgat/marketing/social"* ]]
   [ "$(cat "$HOME/spaces/lgat/marketing/social/post.md")" = social/post.md ]
-  # a prefix: the delegated source's spaces only; the organisation's: all four
+  # a prefix: the other source's spaces only; the organisation's: all four
   run wsm install -y lgat/marketing/
   [ "$(installed | tr '\n' ' ')" = "lgat/marketing lgat/marketing/social " ]
   run wsm install -y lgat/
   [ "$(ninstalled)" -eq 4 ]
   [ -L "$HOME/spaces/lgat/space.yml" ] && [ -L "$HOME/spaces/lgat/marketing/space.yml" ]
-  # the default source's leftovers walk does not take the delegated source's links for its own
+  # the default source's leftovers walk does not take the other source's links for its own
   run wsm ls lgat
   [[ "$output" == $'lgat\tok\t'* ]]
   # a bare path finds it in the organisation's tree
@@ -529,7 +529,7 @@ _org_tree() {
   [ ! -e "$HOME/spaces/lgat/marketing" ]
 }
 
-@test "the space at . in a delegated source's tree; wsm new under its name creates it in that source" {
+@test "the space at . in another source's tree; wsm new under its name creates it in that source" {
   _org_tree
   wsm install lgat/marketing/social >/dev/null
   cd "$HOME/spaces/lgat/marketing/social"
@@ -544,7 +544,7 @@ _org_tree() {
   [ -f "$BATS_TEST_TMPDIR/srcs/lgat/spaces/plain/space.yml" ]
 }
 
-@test "a default source's space under a delegated source's name is not served: warned, and validate's error" {
+@test "a default source's space under another source's label is not served: warned, and validate's error" {
   _org_tree
   space_def lgat marketing/old <<<'repositories: []'
   space_file lgat marketing/old/old.md
@@ -554,12 +554,12 @@ _org_tree() {
   [[ "$(cut -f1 <<< "$output")" != *lgat/marketing/old* ]]
   run wsm validate lgat/marketing/old
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'lgat/marketing/old\terror\tspace\tthe source lgat/marketing is mounted there'*"a delegated source's name may not be a space of the default source's"* ]]
+  [[ "$output" == *$'lgat/marketing/old\terror\tspace\tthe source lgat/marketing is mounted there'*"another source's label may not be a space of the default source's"* ]]
   # a prefix: the error row beside the served spaces' rows
   run wsm validate lgat/
   [ "$status" -eq 1 ]
   [[ "$output" == *$'lgat/marketing/social\tok'* && "$output" == *$'lgat/marketing/old\terror'* ]]
-  # nor may a default source's repository sit where the delegated source mounts
+  # nor may a default source's repository sit where the other source mounts
   space_def lgat <<<'repositories: [{url: "file:///x/r.git", path: marketing/r}]'
   run wsm validate lgat
   [ "$status" -eq 1 ]

@@ -541,7 +541,7 @@ cmd_validate() {
   fi
 
   # nothing to check is not a failure, as with pmm validate
-  [[ ${#services[@]} -gt 0 ]] || { anfs_info "No services to validate"; anfs_next "anfs src list"; return 0; }
+  [[ ${#services[@]} -gt 0 ]] || { anfs_info "No services to validate"; anfs_next "anfs source list"; return 0; }
 
   export_podman_socket "${services[@]}"
   if ! validate_services "${services[@]}"; then

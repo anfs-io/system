@@ -29,8 +29,8 @@ setup() {
   chmod +x "$T/bin/brew"
   SRC="$T/srcs/t"
   mkdir -p "$SRC/packages"
-  ln -s "$SRC" "$HOME/.local/share/anfs/sources/t"
-  printf 'sources:\n  t: {url: "%s"}\n' "$SRC" > "$HOME/.config/anfs/sources.yml"
+  mkdir -p "$HOME/.local/share/anfs/sources/t" && ln -s "$SRC" "$HOME/.local/share/anfs/sources/t/anfs"
+  printf 'organizations:\n  t: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$SRC" > "$HOME/.config/anfs/organizations.yml"
   ROOT="$HOME/.local/share/anfs/extensions"
   # tool: a command, its library, its shipped settings, a shell snippet
   pkg tool 'version: 1.0.0
@@ -50,11 +50,11 @@ put() { mkdir -p "$(dirname "$SRC/packages/$1/home/$2")"; printf '%s\n' "$3" > "
 # ppm in a clean environment: HOME the temp one, no XDG_* or *_HOME from the caller; the root
 # when ROOTED is set (the environment's ANFS_PACKAGE_ROOT, as `anfs setup` writes it in anfs.local.env)
 ppm() {
-  env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="$ANFS_LIB" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" TMPDIR="$T" \
+  env -i ANFS_ORGS_DEFAULT= ANFS_LIB="$ANFS_LIB" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" TMPDIR="$T" \
     ANFS_LOG=off ANFS_EVENTS=off ${ROOTED:+ANFS_PACKAGE_ROOT="$ROOT"} "$PPM" "$@" </dev/null
 }
 anfs() {
-  env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="$ANFS_LIB" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" TMPDIR="$T" \
+  env -i ANFS_ORGS_DEFAULT= ANFS_LIB="$ANFS_LIB" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" TMPDIR="$T" \
     ANFS_LOG=off ANFS_EVENTS=off ${ROOTED:+ANFS_PACKAGE_ROOT="$ROOT"} "$ANFS" "$@" </dev/null
 }
 

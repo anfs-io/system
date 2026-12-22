@@ -4,11 +4,11 @@
 # links them (~/.local/bin/rsm, ~/.local/lib/rsm), with every XDG_* directory inside it. anfs's
 # libraries and dsm (its library: the store finder rsm reads) are this checkout's
 # (../anfs, ../dsm), else ANFS_TEST_LIB's and DSM_TEST_PKG's. The sources are this checkout (core:
-# its reports/ resources) and the test's own (a source "mine"), listed and linked as anfs src
+# its reports/ resources) and the test's own (a source "mine"), listed and linked as anfs source
 # update does. anfs and wsm are stubs (dsm's helper: they print what the test registered); no
 # narrative command runs but the stub here, which never calls a model.
 
-# dsm's helper: not, file, repo, the stubs (anfs src ls, wsm repo list, wsm ls), wsm_repo, wsm_space
+# dsm's helper: not, file, repo, the stubs (anfs source ls, wsm repo list, wsm ls), wsm_repo, wsm_space
 _RSM_PKG=$(cd -P "$BATS_TEST_DIRNAME/.." && pwd -P)
 _RSM_DSM="${DSM_TEST_PKG:-$_RSM_PKG/../dsm}"
 # shellcheck source=/dev/null
@@ -35,13 +35,13 @@ rsm_setup() {
   export TZ='<+08>-8' RSM_NOW=$(( T0 + 6 * 3600 )) RSM_HOST=testhost COLUMNS=80
   RSM="$HOME/.local/bin/rsm"
   # the sources: the test's own organisation (mine) first, then this checkout as organisation
-  # anfs's core source (the tool's own list, a temp one: sources/anfs/core)
+  # anfs's kernel source (the tool's own list, a temp one: sources/anfs/kernel)
   mkdir -p "$HOME/mine/reports" "$HOME/.local/share/anfs/sources/mine" "$HOME/.local/share/anfs/sources/anfs"
-  printf 'org: {label: anfs, url: https://github.com/anfs-io/.anfs}\nsources:\n  core: {url: %s}\n' "$CORE" > "$HOME/default-sources.yml"
-  export ANFS_SOURCES_DEFAULT="$HOME/default-sources.yml"
-  printf 'sources:\n  mine: {url: %s}\n' "$HOME/mine" > "$HOME/.config/anfs/sources.yml"
+  printf 'organizations:\n  anfs: {origin: anfs-io, resolve: auto, sources: {kernel: {origin: "%s"}}}\n' "$CORE" > "$HOME/default-organizations.yml"
+  export ANFS_ORGS_DEFAULT="$HOME/default-organizations.yml"
+  printf 'organizations:\n  mine: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$HOME/mine" > "$HOME/.config/anfs/organizations.yml"
   ln -sfn "$HOME/mine" "$HOME/.local/share/anfs/sources/mine/anfs"
-  ln -sfn "$CORE" "$HOME/.local/share/anfs/sources/anfs/core"
+  ln -sfn "$CORE" "$HOME/.local/share/anfs/sources/anfs/kernel"
 }
 
 rsm() { "$RSM" "$@"; }

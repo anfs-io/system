@@ -62,7 +62,7 @@ repo() {
 }
 
 # --- The repositories anfs knows (dsm finds stores among them: anfs-daqw) --------------------
-# Stub anfs and wsm, reading what the test registered: `anfs src ls --json` prints
+# Stub anfs and wsm, reading what the test registered: `anfs source ls --json` prints
 # $STUB/src.json ({source, path}), `wsm repo list --json` $STUB/wsm.json (wsm's keys; filters
 # ignored: dsm filters), `anfs events ...` $STUB/events.jsonl
 stubs() {
@@ -73,7 +73,7 @@ stubs() {
   cat > "$BATS_TEST_TMPDIR/bin/anfs" <<STUBEOF
 #!/usr/bin/env bash
 case "\$1 \${2:-}" in
-  "src ls"|"src list") cat "$STUB/src.json" ;;
+  "source ls"|"source list") cat "$STUB/src.json" ;;
   events*) [[ ! -f "$STUB/events.jsonl" ]] || cat "$STUB/events.jsonl" ;;
   *) exit 64 ;;
 esac
@@ -96,7 +96,7 @@ STUBEOF
   export STUB
 }
 
-# A source anfs knows: <alias> <dir, ~-relative or absolute>
+# A source anfs knows: <id> (<org>/<label>) <dir, ~-relative or absolute>
 src() {
   local d="$2"
   [[ "$d" == /* ]] || d="$HOME/${d#\~/}"
@@ -158,8 +158,8 @@ repo_id() {
 # of role docs (the one at that directory, else <name>/<its directory's name>, in the space <name>
 # whose directory is the one above it), the space's space.yml naming it (stores: {docs: <its path>})
 # and the repos, each path a repo the stubs know (made a source when none): a source is one of the
-# space's repositories, {source: <alias>} (anfs-mtsyn), the stub wsm listing it as wsm does (the
-# space's <alias>, source: <alias>, not linked: no dir; the stub wsm still says role docs, as a wsm
+# space's repositories, {source: <id>} (anfs-mtsyn), the stub wsm listing it as wsm does (the
+# space's <id>, source: <id>, not linked: no dir; the stub wsm still says role docs, as a wsm
 # before 0.23 does), the store's .anfs/store.yml its prefix (default the name, its label).
 # project_v1 writes the old file instead
 project() {

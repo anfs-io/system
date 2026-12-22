@@ -171,7 +171,7 @@ YML
   [ "$status" -eq 0 ]
   [[ "$output" == *"the sources stack (at st) into repositories:"* ]]
   [[ "$output" == *"the sources core: a repositories entry already"* ]]
-  [[ "$output" == *"dropped, no source here (anfs src ls): acme/team/sub nope"* ]]
+  [[ "$output" == *"dropped, no source here (anfs source ls): acme/team/sub nope"* ]]
   [[ "$output" == *"links: ~/.local/share/anfs/sources dropped"* ]]
   [ "$(yq -r '. | has("links")' "$f")" = false ]
   [ "$(yq -r '.stores | has("also")' "$f")" = false ]

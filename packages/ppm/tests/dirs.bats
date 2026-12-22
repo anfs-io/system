@@ -24,13 +24,13 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   export ANFS_SOURCES_HOME="$XDG_DATA_HOME/anfs/sources"
-  GITSRC_LIST="$BATS_TEST_TMPDIR/sources.yml"
-  GITSRC_DEFAULT_LIST="$BATS_TEST_TMPDIR/default.yml"
+  GITSRC_LIST="$BATS_TEST_TMPDIR/organizations.yml"
+  GITSRC_DEFAULT_LIST=""
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false
   # user (the person's) first, then core: user layers over core
-  printf 'sources:\n  user: {url: "file:///x/user.git"}\n' > "$GITSRC_LIST"
-  printf 'sources:\n  core: {url: "file:///x/core.git"}\n' > "$GITSRC_DEFAULT_LIST"
+  printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n' > "$GITSRC_LIST"
+  printf '  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' >> "$GITSRC_LIST"
   PPM_STATE_HOME="$XDG_STATE_HOME/ppm"
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
@@ -60,7 +60,7 @@ setup() {
     REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
     REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
   }
-  is_repo_name() { [[ -d "$ANFS_SOURCES_HOME/$1/packages" ]]; }
+  is_repo_name() { _ppm_repos_loaded; anfs_is_source "$1"; }
   update_ppm_if_needed() { :; }
   update_brew_if_needed() { :; }
   brew_missing() { :; }
@@ -80,8 +80,8 @@ setup() {
   file core tools .config/sh/20-tools/tools.sh tools
 }
 
-pkg() { mkdir -p "$ANFS_SOURCES_HOME/$1/packages/$2"; echo "version: 0.1.0" > "$ANFS_SOURCES_HOME/$1/packages/$2/package.yml"; }
-file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3")"; echo "$4" > "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3"; }
+pkg() { mkdir -p "$ANFS_SOURCES_HOME/$1/anfs/packages/$2"; echo "version: 0.1.0" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/package.yml"; }
+file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3")"; echo "$4" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
 
 @test "install records the directories linking made; remove takes them away, not the base dirs" {
   cmd_install core/opm >/dev/null

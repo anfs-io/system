@@ -51,7 +51,7 @@ mach_names_load() {
     [[ -n "${PMM_NAME_ID[$n]:-}" ]] || PMM_NAME_ID[$n]="$id"
   done < <(all_ids)
 }
-# The source that defines <id>: its alias for a source's resource; nothing for a local, a
+# The source that defines <id>: its organisation for a source's resource; nothing for a local, a
 # project's or a run machine
 mach_source_of() {
   mach_is_run "$1" || mach_is_file "$1" || [[ "${1%%/*}" == "$PMM_LOCAL_SOURCE" || "$1" != */* ]] || echo "${1%%/*}"
@@ -117,7 +117,7 @@ mach_find() {
 # a project's is <project>/<name>. STATUS: running, stopped, defined (not made yet), shadowed (a
 # higher-priority source defines the name), orphan (a project's whose file is gone, moved, or no
 # longer has it), renamed (a project's made under the project's name before pmm 0.5: the
-# project's pmm up adopts it). FROM: source/<alias>, local, or the project's file. In a project only its
+# project's pmm up adopts it). FROM: source/<org>, local, or the project's file. In a project only its
 # machines are listed; -a lists all, the project's first. A tool that wants the names reads
 # `pmm list --json` (lib/anfs/table.sh).
 cmd_list() {
@@ -179,7 +179,7 @@ cmd_install() {
       src="${arg%/}"
       # machines/ and images/ (or the old machines/images/) are pmm's: a source with either
       anfs_source_kdir "$src" >/dev/null || ( load_images; anfs_source_kdir "$src" >/dev/null ) ||
-        anfs_die_next "anfs src list" "'$src' is not an organisation with machines/ or images/"
+        anfs_die_next "anfs source list" "'$src' is not an organisation with machines/ or images/"
       [[ "$PMM_INSTALL" == validate ]] ||
         anfs_confirm "install $arg builds, installs and makes everything $src defines" "Install it all?"
       # in a subshell: the images' catalog is loaded there, the machines' stays loaded here

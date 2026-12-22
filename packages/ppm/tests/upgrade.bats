@@ -25,12 +25,11 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   export ANFS_SOURCES_HOME="$XDG_DATA_HOME/anfs/sources"
-  GITSRC_LIST="$BATS_TEST_TMPDIR/sources.yml"
+  GITSRC_LIST="$BATS_TEST_TMPDIR/organizations.yml"
   GITSRC_DEFAULT_LIST="$BATS_TEST_TMPDIR/default.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false
-  printf 'sources:\n' > "$GITSRC_LIST"
-  printf 'sources:\n  core: {url: "file:///x/core.git"}\n' > "$GITSRC_DEFAULT_LIST"
+  printf 'organizations:\n  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' > "$GITSRC_LIST"
   PPM_STATE_HOME="$XDG_STATE_HOME/ppm"
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
@@ -116,7 +115,7 @@ STUB
     REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
     REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
   }
-  is_repo_name() { [[ -d "$ANFS_SOURCES_HOME/$1/packages" ]]; }
+  is_repo_name() { _ppm_repos_loaded; anfs_is_source "$1"; }
   update_ppm_if_needed() { echo "pull" >> "$LOG"; }
   update_brew_if_needed() { echo "brew update (if needed)" >> "$LOG"; }
   brew_missing() { :; }
@@ -157,11 +156,11 @@ cask:
 
 # pkg <repo> <name> <version> [package.yml lines]
 pkg() {
-  mkdir -p "$ANFS_SOURCES_HOME/$1/packages/$2"
-  printf 'version: %s\n%s\n' "$3" "${4:-}" > "$ANFS_SOURCES_HOME/$1/packages/$2/package.yml"
+  mkdir -p "$ANFS_SOURCES_HOME/$1/anfs/packages/$2"
+  printf 'version: %s\n%s\n' "$3" "${4:-}" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/package.yml"
 }
-file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3")"; printf '%s\n' "$4" > "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3"; }
-bump() { sed -i.bak "s/^version: .*/version: $3/" "$ANFS_SOURCES_HOME/$1/packages/$2/package.yml"; }
+file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3")"; printf '%s\n' "$4" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
+bump() { sed -i.bak "s/^version: .*/version: $3/" "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/package.yml"; }
 tracker() { cat "$PPM_INSTALLED_DIR/$1.yml"; }
 
 # brew outdated's answer: "kind name from to [pinned]"...
@@ -190,7 +189,7 @@ mise_outdated() {
 # A hook in core/<pkg>'s install.sh that upgrades "<thing>" from $STATE/<thing> to $STATE/<thing>.latest
 hook_pkg() {
   pkg core "$1" 0.1.0
-  cat > "$ANFS_SOURCES_HOME/core/packages/$1/install.sh" <<HOOK
+  cat > "$ANFS_SOURCES_HOME/core/anfs/packages/$1/install.sh" <<HOOK
 upgrade_check() {
   [ "\${CHECK_FAIL:-0}" = 1 ] && return 2
   local have want
@@ -440,7 +439,7 @@ E
 
 @test "an upgrade hook without upgrade_check (or whose check fails) runs every time, said as such" {
   pkg core plain 0.1.0
-  printf 'upgrade_%s() { echo "upgrade plain" >> "$LOG"; }\n' "$(os)" > "$ANFS_SOURCES_HOME/core/packages/plain/install.sh"
+  printf 'upgrade_%s() { echo "upgrade plain" >> "$LOG"; }\n' "$(os)" > "$ANFS_SOURCES_HOME/core/anfs/packages/plain/install.sh"
   run cmd_install core/plain
   : > "$LOG"
   dry_run=true run cmd_upgrade plain
@@ -459,14 +458,14 @@ E
 }
 
 @test "a package without an upgrade hook is left to its install: post_install is not run" {
-  echo 'post_install() { echo "post_install" >> "$LOG"; }' > "$ANFS_SOURCES_HOME/core/packages/other/install.sh"
+  echo 'post_install() { echo "post_install" >> "$LOG"; }' > "$ANFS_SOURCES_HOME/core/anfs/packages/other/install.sh"
   run cmd_upgrade other
   [ "$status" -eq 0 ]
   not grep -q post_install "$LOG"
 }
 
 @test "a package installed again: its hooks' notes are said after the summary, not left in the run's log (anfs-bfq9)" {
-  cat > "$ANFS_SOURCES_HOME/core/packages/base/install.sh" <<'HOOK'
+  cat > "$ANFS_SOURCES_HOME/core/anfs/packages/base/install.sh" <<'HOOK'
 post_install() { user_message "a note"; user_notice "linger enabled: the bus runs without a login"; }
 HOOK
   bump core base 0.1.1

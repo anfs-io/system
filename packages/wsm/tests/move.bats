@@ -55,7 +55,7 @@ inode() { ls -id "$1" | awk '{print $1}'; }
 
   run wsm move a/tech/web b
   [ "$status" -eq 0 ]
-  [[ "$output" == *"moved spaces/tech/web: a -> b, 1 commit replayed"* ]]
+  [[ "$output" == *"moved spaces/tech/web: a/anfs -> b/anfs, 1 commit replayed"* ]]
   [ ! -e "$ROOT/a/tech" ]
   [ ! -e "$ROOT/a" ]
   [ "$(git -C "$ROOT/b/tech/web/repos/app" rev-parse HEAD)" = "$head" ]
@@ -139,7 +139,7 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   before=$(heads) tree=$(spaces_tree)
   run wsm move -n a/tech/web b
   [ "$status" -eq 0 ]
-  [[ "$output" == *"ok"$'\t'"space"$'\t'"a/spaces/tech/web"* ]]
+  [[ "$output" == *"ok"$'\t'"space"$'\t'"a/anfs/spaces/tech/web"* ]]
   [[ "$output" == *"replay"$'\t'"ok"* ]]
   [[ "$output" == *"move     ~/spaces/a/tech/web -> ~/spaces/b/tech/web (1 clone inside, untouched)"* ]]
   [[ "$output" == *"relink   a/tech/web: "*" links; a/tech/web/api: 2 links"* ]]
@@ -148,8 +148,8 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   [ "$(spaces_tree)" = "$tree" ]
 }
 
-@test "into a delegated source and out again: the id follows its mount (a/mk/...), the directory too" {
-  # a's delegated source a/mk, its checkout beside a's files (not a's: excluded from a's git)
+@test "into another source and out again: the id follows its mount (a/mk/...), the directory too" {
+  # a's other source a/mk, its checkout beside a's files (not a's: excluded from a's git)
   echo /mk/ >> "$BATS_TEST_TMPDIR/srcs/a/.git/info/exclude"
   mksource a/mk >/dev/null
   commit_all a/mk
@@ -157,17 +157,17 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   echo mine > "$ROOT/a/tech/web/mine.txt"
   run wsm move a/tech/web a/mk
   [ "$status" -eq 0 ]
-  [[ "$output" == *"moved spaces/tech/web: a -> a/mk"* ]]
+  [[ "$output" == *"moved spaces/tech/web: a/anfs -> a/mk"* ]]
   [ -f "$BATS_TEST_TMPDIR/srcs/a/mk/spaces/tech/web/space.yml" ]
   [ ! -e "$BATS_TEST_TMPDIR/srcs/a/spaces/tech/web" ]
   [ ! -e "$ROOT/a/tech" ]
   [ "$(cat "$ROOT/a/mk/tech/web/mine.txt")" = mine ]
   [ "$(ls_field a/mk/tech/web status)" = ok ]
   [ "$(ls_field a/mk/tech/web/api status)" = ok ]
-  # out of it, to another organisation: the delegated source's name leaves the id
+  # out of it, to another organisation: the other source's label leaves the id
   run wsm move a/mk/tech/web b
   [ "$status" -eq 0 ]
-  [[ "$output" == *"moved spaces/tech/web: a/mk -> b"* ]]
+  [[ "$output" == *"moved spaces/tech/web: a/mk -> b/anfs"* ]]
   [ ! -e "$ROOT/a/mk/tech" ]
   [ "$(cat "$ROOT/b/tech/web/mine.txt")" = mine ]
   [ "$(ls_field b/tech/web status)" = ok ]

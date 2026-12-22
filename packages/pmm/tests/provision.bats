@@ -348,14 +348,14 @@ git_source() {
   echo one > "$T/srcs/$1/f"
   commit "$1" one
 }
-# A git source in the tool's own list (anfs/core and anfs/stack's place, delegated sources of the
-# organisation anfs, at sources/anfs/<name>): what every guest gets
+# A git source of the tool's own list (anfs/kernel's and anfs/extensions's place: sources of the
+# organisation anfs, at sources/anfs/<label>): what every guest gets
 git_sys_source() {
   mkdir -p "$T/srcs/$1" "$HOME/.local/share/anfs/sources/anfs"
   ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/anfs/$1"
-  export ANFS_SOURCES_DEFAULT="$T/default-sources.yml"
-  [[ -f "$ANFS_SOURCES_DEFAULT" ]] || printf 'org: {label: anfs, url: "file:///x/anfs-io/.anfs"}\nsources:\n' > "$ANFS_SOURCES_DEFAULT"
-  printf '  %s: {url: "%s"}\n' "$1" "$T/srcs/$1" >> "$ANFS_SOURCES_DEFAULT"
+  export ANFS_ORGS_DEFAULT="$T/default-organizations.yml"
+  [[ -f "$ANFS_ORGS_DEFAULT" ]] || printf 'organizations:\n  anfs: {origin: anfs-io, resolve: auto, sources: {}}\n' > "$ANFS_ORGS_DEFAULT"
+  yq -i ".organizations.anfs.sources.\"$1\" = {\"origin\": \"$T/srcs/$1\"}" "$ANFS_ORGS_DEFAULT"
   git -C "$T/srcs/$1" init -q
   echo one > "$T/srcs/$1/f"
   commit "$1" one
@@ -415,22 +415,22 @@ commit() { git -C "$T/srcs/$1" add -A && git -C "$T/srcs/$1" -c user.name=t -c u
   run anfs run "$T/50-kit.anfs"
   echo "$output"; cat "$FIX/guest" "$FIX/script"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"copying source anfs/s1"*"anfs install (host; sources: anfs/s1; anfs/zsh anfs/git)"* ]]
+  [[ "$output" == *"copying source anfs/s1"*"anfs install (host; sources: anfs/anfs anfs/s1; anfs/zsh anfs/git)"* ]]
   [[ "$output" != *"copying source u1"* ]]
   src=$(cd "$T/srcs/s1" && pwd -P)
   [ "$(cat "$FIX/guest")" = "exec sh -c echo ~u
 push $src /home/u/.local/share/anfs/host-sources/anfs/s1
 exec chown -R u: /home/u/.local
 exec su -l u -c bash -l -s" ]
-  # install.sh links what the lists name from the copies (--sources): no sources.yml is written
+  # install.sh links what the lists name from the copies (--sources): no organizations.yml is written
   # for a guest that gets no source of its own list
-  grep -qx "bash '/home/u/.local/share/anfs/host-sources/anfs/core/install.sh' --sources '/home/u/.local/share/anfs/host-sources' --repo 'git@x:me/dots.git' 'anfs/zsh' 'anfs/git'" "$FIX/script"
-  not grep -q 'sources.yml' "$FIX/script"
+  grep -qx "bash '/home/u/.local/share/anfs/host-sources/anfs/kernel/install.sh' --sources '/home/u/.local/share/anfs/host-sources' --repo 'git@x:me/dots.git' 'anfs/zsh' 'anfs/git'" "$FIX/script"
+  not grep -q 'organizations.yml' "$FIX/script"
   # repo: naming a host source is its copy, so an unpushed repo is what the guest gets
   printf 'sources: host\nrepo: u1\n' > "$T/50-kit.anfs"
   run anfs run "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
-  grep -qx "bash '/home/u/.local/share/anfs/host-sources/anfs/core/install.sh' --sources '/home/u/.local/share/anfs/host-sources' --repo '/home/u/.local/share/anfs/host-sources/u1/anfs'" "$FIX/script"
+  grep -qx "bash '/home/u/.local/share/anfs/host-sources/anfs/kernel/install.sh' --sources '/home/u/.local/share/anfs/host-sources' --repo '/home/u/.local/share/anfs/host-sources/u1/anfs'" "$FIX/script"
   printf 'sources: host\nrepo: git@x:me/dots.git\npackages: [anfs/zsh, anfs/git]\n' > "$T/50-kit.anfs"
   : > "$FIX/guest"
   [ "$(head -n1 "$FIX/script")" = 'set -euo pipefail' ]
@@ -464,14 +464,14 @@ exec su -l u -c bash -l -s" ]
 }
 
 @test "the anfs provisioner, what goes inside: a machine's organisation by convention, sources: overrides, never the person's own (anfs-j9p7)" {
-  git_sys_source core
-  git_sys_source stack
+  git_sys_source kernel
+  git_sys_source extensions
   git_source lgat
   git_source cnfs
   git_source me
-  # the person's own source: the highest-priority source of the machine's list a bare name reaches
-  printf 'sources:\n  me: {url: "%s", priority: 1}\n  lgat: {url: "git@github.com:lgat-io/anfs", resolve: explicit}\n  cnfs: {url: "%s", resolve: explicit}\n' \
-    "$T/srcs/me" "$T/srcs/cnfs" > "$HOME/.config/anfs/sources.yml"
+  # the person's own organisation: the highest-priority one of the machine's list a bare name reaches
+  printf 'organizations:\n  me: {priority: 1, resolve: auto, sources: {anfs: {origin: "%s"}}}\n  lgat: {sources: {anfs: {origin: "git@github.com:lgat-io/anfs"}}}\n  cnfs: {sources: {anfs: {origin: "%s"}}}\n' \
+    "$T/srcs/me" "$T/srcs/cnfs" > "$HOME/.config/anfs/organizations.yml"
   printf '%s\n' '#!/bin/sh' 'echo "exec $*" >> "$FIX/guest"' 'case "$*" in "sh -c echo ~u") echo /home/u ;; su*) cat > "$FIX/script" ;; esac' > "$T/gexec"
   printf '%s\n' '#!/bin/sh' 'echo "push $*" >> "$FIX/guest"' > "$T/gpush"
   chmod +x "$T/gexec" "$T/gpush"
@@ -479,57 +479,58 @@ exec su -l u -c bash -l -s" ]
   anfs() { env ANFS_IMAGE_GUEST_EXEC="$T/gexec" ANFS_IMAGE_GUEST_PUSH="$T/gpush" ANFS_IMAGE_GUEST_TRANSPORT=buildah \
     ANFS_IMAGE_USER=u ANFS_IMAGE_WORK="$T/work" ANFS_MACHINE_NAME=lgat-solana "$PMM_LIB_DIR/provisioners/anfs" "$@"; }
   pushes() { sed -n 's|^push [^ ]* /home/u/.local/share/anfs/host-sources/||p' "$FIX/guest" | paste -sd' ' -; }
-  # a machine lgat defines: lgat, with core and stack; not cnfs, not me
+  # a machine lgat defines: lgat, with anfs/kernel and anfs/extensions; not cnfs, not me
   printf 'sources: host\n' > "$T/50-kit.anfs"
   : > "$FIX/guest"
   ANFS_MACHINE_SOURCE=lgat run anfs run "$T/50-kit.anfs"
   echo "$output"; cat "$FIX/script"
   [ "$status" -eq 0 ]
-  [ "$(pushes)" = "lgat/anfs anfs/core anfs/stack" ]
-  [[ "$output" == *"anfs install (host; sources: anfs/core anfs/stack lgat)"* ]]
-  grep -qx '  lgat: {url: "/home/u/.local/share/anfs/host-sources/lgat/anfs"}' "$FIX/script"
-  not grep -q 'cnfs\|  me:' "$FIX/script"
-  grep -q 'anfs/sources.yml' "$FIX/script"
+  [ "$(pushes)" = "lgat/anfs anfs/kernel anfs/extensions" ]
+  [[ "$output" == *"anfs install (host; sources: anfs/anfs anfs/kernel anfs/extensions lgat/anfs)"* ]]
+  grep -qx '  lgat:' "$FIX/script"
+  grep -qx '      anfs: {origin: "/home/u/.local/share/anfs/host-sources/lgat/anfs"}' "$FIX/script"
+  not grep -q 'cnfs\|  me:\|resolve: auto' "$FIX/script"
+  grep -q 'anfs/organizations.yml' "$FIX/script"
   ANFS_MACHINE_SOURCE=lgat run anfs fingerprint "$T/50-kit.anfs"
-  [ "$(cut -d' ' -f1 "$T/work/sources" | paste -sd' ' -)" = "lgat anfs/core anfs/stack" ]
+  [ "$(cut -d' ' -f1 "$T/work/sources" | paste -sd' ' -)" = "lgat/anfs anfs/kernel anfs/extensions" ]
   # the script writes the guest's list
   g="$T/guest-home"; mkdir -p "$g"
   HOME="$g" XDG_CONFIG_HOME= bash -c "$(sed -n '/^f=/,/^PMM_USER_LIST$/p' "$FIX/script")"
-  yq -r '.sources | keys | .[]' "$g/.config/anfs/sources.yml" | grep -qx lgat
+  [ "$(yq -r '.organizations.lgat.sources.anfs.origin' "$g/.config/anfs/organizations.yml")" = /home/u/.local/share/anfs/host-sources/lgat/anfs ]
   # pushed: the guest clones lgat from its url
   printf 'sources: pushed\n' > "$T/50-kit.anfs"
   : > "$FIX/guest"
   ANFS_MACHINE_SOURCE=lgat run anfs run "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
   [ -z "$(pushes)" ]
-  grep -qx '  lgat: {url: "git@github.com:lgat-io/anfs"}' "$FIX/script"
+  grep -qx '      anfs: {origin: "git@github.com:lgat-io/anfs"}' "$FIX/script"
   # ...but not a source the host has at a local path
   ANFS_MACHINE_SOURCE=cnfs run anfs run "$T/50-kit.anfs"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"cnfs is at a local path on this host"*"sources: {host: [cnfs]}"* ]]
+  [[ "$output" == *"cnfs/anfs is at a local path on this host"*"sources: {host: [cnfs]}"* ]]
   # sources: overrides: a list (host mode), a one-key map, none
   printf 'sources: [cnfs]\n' > "$T/50-kit.anfs"
   : > "$FIX/guest"
   ANFS_MACHINE_SOURCE=lgat run anfs run "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
-  [ "$(pushes)" = "cnfs/anfs anfs/core anfs/stack" ]
+  [ "$(pushes)" = "cnfs/anfs anfs/kernel anfs/extensions" ]
   printf 'sources: {pushed: [lgat]}\n' > "$T/50-kit.anfs"
   run anfs run "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
-  grep -qx '  lgat: {url: "git@github.com:lgat-io/anfs"}' "$FIX/script"
+  grep -qx '      anfs: {origin: "git@github.com:lgat-io/anfs"}' "$FIX/script"
   printf 'sources: []\n' > "$T/50-kit.anfs"
   : > "$FIX/guest"
   ANFS_MACHINE_SOURCE=lgat run anfs run "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
-  [ "$(pushes)" = "anfs/core anfs/stack" ]
-  not grep -q 'sources.yml' "$FIX/script"
+  [ "$(pushes)" = "anfs/kernel anfs/extensions" ]
+  not grep -q 'organizations.yml' "$FIX/script"
   # the person's own source goes in no VM: by convention it is left out, named it is refused
   printf 'sources: host\n' > "$T/50-kit.anfs"
   : > "$FIX/guest"
   ANFS_MACHINE_SOURCE=me run anfs run "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
   [[ "$output" == *"me is your own organisation: it goes in no VM"* ]]
-  [ "$(pushes)" = "anfs/core anfs/stack" ]
+  [ "$(pushes)" = "anfs/kernel anfs/extensions" ]
   printf 'sources: [me]\n' > "$T/50-kit.anfs"
   run anfs run "$T/50-kit.anfs"
   [ "$status" -ne 0 ]
@@ -546,16 +547,16 @@ exec su -l u -c bash -l -s" ]
   : > "$FIX/guest"
   run anfs run "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
-  [ "$(pushes)" = "anfs/core anfs/stack" ]
+  [ "$(pushes)" = "anfs/kernel anfs/extensions" ]
 }
 
-@test "the anfs provisioner: an organisation goes in with its delegated sources, each at <org>/<name> (anfs-t0r8s)" {
-  git_sys_source core
+@test "the anfs provisioner: an organisation goes in with all its sources, each at <org>/<label> (anfs-t0r8s)" {
+  git_sys_source kernel
   git_source lgat
   mkdir -p "$T/srcs/mkt" "$HOME/.local/share/anfs/sources/lgat"
   git -C "$T/srcs/mkt" init -q; echo one > "$T/srcs/mkt/f"; commit mkt one
   ln -sfn "$T/srcs/mkt" "$HOME/.local/share/anfs/sources/lgat/marketing"
-  printf 'sources:\n  lgat: {url: "%s", resolve: explicit}\n  lgat/marketing: {url: "git@github.com:lgat-io/marketing"}\n' "$T/srcs/lgat" > "$HOME/.config/anfs/sources.yml"
+  printf 'organizations:\n  lgat: {priority: 2, sources: {anfs: {origin: "%s"}, marketing: {origin: "git@github.com:lgat-io/marketing"}}}\n' "$T/srcs/lgat" > "$HOME/.config/anfs/organizations.yml"
   printf '%s\n' '#!/bin/sh' 'echo "exec $*" >> "$FIX/guest"' 'case "$*" in "sh -c echo ~u") echo /home/u ;; su*) cat > "$FIX/script" ;; esac' > "$T/gexec"
   printf '%s\n' '#!/bin/sh' 'echo "push $*" >> "$FIX/guest"' > "$T/gpush"
   chmod +x "$T/gexec" "$T/gpush"
@@ -568,14 +569,15 @@ exec su -l u -c bash -l -s" ]
   run anfs run "$T/50-kit.anfs"
   echo "$output"; cat "$FIX/script"
   [ "$status" -eq 0 ]
-  [ "$(pushes)" = "lgat/anfs lgat/marketing anfs/core" ]
-  grep -qx '  lgat: {url: "/home/u/.local/share/anfs/host-sources/lgat/anfs"}' "$FIX/script"
-  grep -qx '  lgat/marketing: {url: "/home/u/.local/share/anfs/host-sources/lgat/marketing"}' "$FIX/script"
+  [ "$(pushes)" = "lgat/anfs lgat/marketing anfs/kernel" ]
+  grep -qx '    priority: 2' "$FIX/script"
+  grep -qx '      anfs: {origin: "/home/u/.local/share/anfs/host-sources/lgat/anfs"}' "$FIX/script"
+  grep -qx '      marketing: {origin: "/home/u/.local/share/anfs/host-sources/lgat/marketing"}' "$FIX/script"
   # pushed: each with its own url; a local path cannot be cloned
   printf 'sources: {pushed: [lgat]}\n' > "$T/50-kit.anfs"
   run anfs run "$T/50-kit.anfs"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"lgat is at a local path on this host"* ]]
+  [[ "$output" == *"lgat/anfs is at a local path on this host"* ]]
   # sources: lists organisations, never a source
   printf 'sources: [lgat/marketing]\n' > "$T/50-kit.anfs"
   run anfs fingerprint "$T/50-kit.anfs"

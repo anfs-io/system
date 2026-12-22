@@ -67,7 +67,7 @@ cli_cmd list "Every machine, defined, made or running
 Every machine, defined, made or running: MACHINE NAME STATUS IMAGE
 ADDRESS FROM. MACHINE is the resource (source/name), NAME the machine
 it makes: a source's is <source>-<name> (lgat/solana is lgat-solana)
-unless its machine.yml sets name:. FROM is source/<alias>, local, or a
+unless its machine.yml sets name:. FROM is source/<org>, local, or a
 project's pmm.yml. In a
 project, its own machines; -a, every one, the project's first. A
 project's machine whose file is gone, moved or no longer has it is

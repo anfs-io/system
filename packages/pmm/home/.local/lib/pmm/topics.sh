@@ -173,7 +173,7 @@ machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME:
                        a project's machine) too, ANFS_IMAGE_DIR being that
                        directory. An anfs step installs the machine's
                        organisation's sources in the guest, with the
-                       tool's own (anfs/core, anfs/stack)
+                       tool's own (anfs/kernel, anfs/extensions)
 
 Sizes: machines/sizes.yml in a source, a map of name to {cpus, memory, disk};
 a higher-priority source wins by name. A setting is the first of: the
@@ -344,7 +344,7 @@ provision/*
                        organisations' sources) | {pushed: [lgat]},
                        repo: <url> (host: or a host source's id),
                        packages: [...], installer: <url>. The guest gets
-                       anfs/core and anfs/stack, and a machine's step the
+                       anfs/kernel and anfs/extensions, and a machine's step the
                        organisation that defines it (ANFS_MACHINE_SOURCE)
                        unless sources: lists others; never the person's
                        own organisation

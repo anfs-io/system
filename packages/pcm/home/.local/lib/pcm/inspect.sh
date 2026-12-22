@@ -19,7 +19,7 @@ tilde() { anfs_display "$1"; }
 # `pcm ps`: what runs, a row per running container pcm made: CONTAINER (the service's name; a
 # project's <project>/<service>, and in a project only its own unless -a) STATUS
 # (podman's: Up 2 hours (healthy)) SERVICE (the compose service; a one-off's own name, which
-# `pcm logs -s` takes) IMAGE PORTS FROM (local or source/<alias>, as in pcm list and pmm ps);
+# `pcm logs -s` takes) IMAGE PORTS FROM (local or source/<org>, as in pcm list and pmm ps);
 # --json adds container (podman's name) and oneoff. The list flags (patterns over NAME, --<key>)
 # are the filters; for podman's own view, podman ps --filter label=io.pcm.id.
 cmd_ps() {

@@ -11,12 +11,12 @@ setup() {
 
   T="$BATS_TEST_TMPDIR"
   ANFS_SOURCES_HOME="$T/sources"
-  GITSRC_LIST="$T/sources.yml"
+  GITSRC_LIST="$T/organizations.yml"
   GITSRC_DEFAULT_LIST="$T/default.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false
   # Priority order: user, stack
-  printf 'sources:\n  user: {url: "file:///x/user.git"}\n  stack: {url: "file:///x/stack.git"}\n' > "$GITSRC_LIST"
+  printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n  stack: {resolve: auto, sources: {anfs: {origin: "file:///x/stack.git"}}}\n' > "$GITSRC_LIST"
 
   # shellcheck source=/dev/null
   source "$anfs/sources.sh"
@@ -40,7 +40,7 @@ setup() {
     REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
     REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
   }
-  is_repo_name() { [[ -d "$ANFS_SOURCES_HOME/$1/packages" ]]; }
+  is_repo_name() { _ppm_repos_loaded; anfs_is_source "$1"; }
 
   PPM_INSTALLED_DIR="$T/state/installed"
   mkdir -p "$PPM_INSTALLED_DIR"
@@ -55,8 +55,8 @@ list() { cli_call list "$@"; }
 
 # pkg <repo> <name> <version>: a package in a source
 pkg() {
-  mkdir -p "$ANFS_SOURCES_HOME/$1/packages/$2"
-  echo "version: $3" > "$ANFS_SOURCES_HOME/$1/packages/$2/package.yml"
+  mkdir -p "$ANFS_SOURCES_HOME/$1/anfs/packages/$2"
+  echo "version: $3" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/package.yml"
 }
 
 # installed <repo> <name> <version>: its install tracker
@@ -151,8 +151,8 @@ fixture() {
 @test "list --json: description and categories from package.yml, null and [] when none" {
   fixture
   printf 'version: 0.2.0\ndescription: "Git, with its config: aliases and hooks"\ncategories: [pde, ai]\n' \
-    > "$ANFS_SOURCES_HOME/stack/packages/git/package.yml"
-  printf 'version: 1.0.0\ncategories: pdt\n' > "$ANFS_SOURCES_HOME/stack/packages/nvim/package.yml"
+    > "$ANFS_SOURCES_HOME/stack/anfs/packages/git/package.yml"
+  printf 'version: 1.0.0\ncategories: pdt\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/nvim/package.yml"
   ANFS_TABLE=json run list
   [ "$status" -eq 0 ]
   [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["by","categories","description","latest","package","status","title","value","version"]]' ]
@@ -163,10 +163,10 @@ fixture() {
 
 @test "list --meta: only the packages declaring meta.<dotted key>, installed or not with --all, with its value" {
   fixture
-  printf 'version: 0.2.0\nmeta: {vsm: {backend: 1password}}\n' > "$ANFS_SOURCES_HOME/stack/packages/git/package.yml"
-  printf 'version: 1.0.0\nmeta: {vsm: {backend: [bitwarden, vaultwarden]}, agent: nvim}\n' > "$ANFS_SOURCES_HOME/stack/packages/nvim/package.yml"
+  printf 'version: 0.2.0\nmeta: {vsm: {backend: 1password}}\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/git/package.yml"
+  printf 'version: 1.0.0\nmeta: {vsm: {backend: [bitwarden, vaultwarden]}, agent: nvim}\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/nvim/package.yml"
   pkg user odd 0.1.0
-  printf 'version: 0.1.0\nmeta: {vsm: {backend: {kind: x}}}\n' > "$ANFS_SOURCES_HOME/user/packages/odd/package.yml"
+  printf 'version: 0.1.0\nmeta: {vsm: {backend: {kind: x}}}\n' > "$ANFS_SOURCES_HOME/user/anfs/packages/odd/package.yml"
   ANFS_TABLE=json run list --meta vsm.backend
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.[] | .package + "=" + .value' <<< "$output" | sort | paste -sd' ' -)" = 'stack/git=1password stack/nvim=bitwarden vaultwarden user/odd={"kind":"x"}' ]
@@ -187,8 +187,8 @@ fixture() {
 
 @test "list: title, a package's name for a person, in --json and --columns (onboarding's choices)" {
   fixture
-  printf 'version: 0.2.0\ntitle: 1Password\nmeta: {vsm: {backend: 1password}}\n' > "$ANFS_SOURCES_HOME/stack/packages/git/package.yml"
-  printf 'version: 1.0.0\nmeta: {vsm: {backend: bitwarden}}\n' > "$ANFS_SOURCES_HOME/stack/packages/nvim/package.yml"
+  printf 'version: 0.2.0\ntitle: 1Password\nmeta: {vsm: {backend: 1password}}\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/git/package.yml"
+  printf 'version: 1.0.0\nmeta: {vsm: {backend: bitwarden}}\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/nvim/package.yml"
   ANFS_TABLE=json run list --all
   [ "$(yq -p json -r '.[] | select(.package == "stack/git") | .title' <<< "$output")" = 1Password ]
   [ "$(yq -p json -r '.[] | select(.package == "stack/nvim") | .title' <<< "$output")" = null ]
@@ -199,29 +199,29 @@ fixture() {
 
 @test "list: the description stays out of the table a person reads" {
   fixture
-  printf 'version: 0.2.0\ndescription: Git and its config\n' > "$ANFS_SOURCES_HOME/stack/packages/git/package.yml"
+  printf 'version: 0.2.0\ndescription: Git and its config\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/git/package.yml"
   ANFS_TABLE=tsv run list
   [ "${lines[0]}" = "$(printf 'stack/git\tinstalled\t0.2.0\t0.2.0')" ]
 }
 
 @test "show: the description under the package's name; description is ppm's key, not an unknown one" {
-  mkdir -p "$ANFS_SOURCES_HOME/stack/packages/git"
-  printf 'version: 0.2.0\ndescription: Git and its config\n' > "$ANFS_SOURCES_HOME/stack/packages/git/package.yml"
-  run meta_extra_keys "$ANFS_SOURCES_HOME/stack/packages/git"
+  mkdir -p "$ANFS_SOURCES_HOME/stack/anfs/packages/git"
+  printf 'version: 0.2.0\ndescription: Git and its config\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/git/package.yml"
+  run meta_extra_keys "$ANFS_SOURCES_HOME/stack/anfs/packages/git"
   [ -z "$output" ]
   run cmd_show stack/git
   [ "$status" -eq 0 ]
   [ "$output" = $'Name: stack/git\nDescription: Git and its config\nVersion: 0.2.0\nStatus: not installed' ]
   # none: no line
-  printf 'version: 0.2.0\n' > "$ANFS_SOURCES_HOME/stack/packages/git/package.yml"
+  printf 'version: 0.2.0\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/git/package.yml"
   run cmd_show stack/git
   [ "$output" = $'Name: stack/git\nVersion: 0.2.0\nStatus: not installed' ]
 }
 
 @test "show: a header, then each list after a blank line, Requested by last; what ppm did not install marked" {
-  mkdir -p "$ANFS_SOURCES_HOME/stack/packages/op"
+  mkdir -p "$ANFS_SOURCES_HOME/stack/anfs/packages/op"
   printf '%s\n' 'version: 0.6.0' 'description: 1Password plumbing' 'categories: [pde]' 'depends: [ssh, vsm]' \
-    'brew: [gum, jq]' 'cask: [1password, 1password-cli]' > "$ANFS_SOURCES_HOME/stack/packages/op/package.yml"
+    'brew: [gum, jq]' 'cask: [1password, 1password-cli]' > "$ANFS_SOURCES_HOME/stack/anfs/packages/op/package.yml"
   mkdir -p "$PPM_INSTALLED_DIR/stack"
   printf '%s\n' 'version: "0.6.0"' 'by: [manual, "dep:stack/vsm"]' \
     'installed_deps: {brew: [gum, fzf], cask: [1password-cli]}' > "$PPM_INSTALLED_DIR/stack/op.yml"
@@ -242,9 +242,9 @@ fixture() {
 }
 
 @test "show --json: ppm list's keys first, then the sections; the exceptions as facts; an array" {
-  mkdir -p "$ANFS_SOURCES_HOME/stack/packages/op"
+  mkdir -p "$ANFS_SOURCES_HOME/stack/anfs/packages/op"
   printf '%s\n' 'version: 0.6.0' 'description: 1Password plumbing' 'categories: [pde]' 'depends: [ssh]' \
-    'brew: [gum, jq]' > "$ANFS_SOURCES_HOME/stack/packages/op/package.yml"
+    'brew: [gum, jq]' > "$ANFS_SOURCES_HOME/stack/anfs/packages/op/package.yml"
   mkdir -p "$PPM_INSTALLED_DIR/stack"
   printf '%s\n' 'version: "0.5.0"' 'by: [manual]' 'installed_deps: {brew: [gum, fzf]}' > "$PPM_INSTALLED_DIR/stack/op.yml"
   source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/record.sh"
@@ -270,8 +270,8 @@ fixture() {
 }
 
 @test "show: not installed, nothing is marked and no one requested it" {
-  mkdir -p "$ANFS_SOURCES_HOME/stack/packages/op"
-  printf '%s\n' 'version: 0.6.0' 'brew: [gum]' > "$ANFS_SOURCES_HOME/stack/packages/op/package.yml"
+  mkdir -p "$ANFS_SOURCES_HOME/stack/anfs/packages/op"
+  printf '%s\n' 'version: 0.6.0' 'brew: [gum]' > "$ANFS_SOURCES_HOME/stack/anfs/packages/op/package.yml"
   run cmd_show stack/op
   [ "$status" -eq 0 ]
   [ "$output" = $'Name: stack/op\nVersion: 0.6.0\nStatus: not installed\n\nBrew:\n  - gum' ]
@@ -279,8 +279,8 @@ fixture() {
 
 @test "show: list's status word (outdated), and no file tree unless --files (06's L8, 06-ux-review 11)" {
   fixture
-  mkdir -p "$ANFS_SOURCES_HOME/stack/packages/zsh/home/.config/zsh"
-  echo x > "$ANFS_SOURCES_HOME/stack/packages/zsh/home/.config/zsh/rc"
+  mkdir -p "$ANFS_SOURCES_HOME/stack/anfs/packages/zsh/home/.config/zsh"
+  echo x > "$ANFS_SOURCES_HOME/stack/anfs/packages/zsh/home/.config/zsh/rc"
   run cmd_show stack/zsh
   [ "$status" -eq 0 ]
   [[ "$output" == *"Status: outdated (v0.9.0)"* ]]

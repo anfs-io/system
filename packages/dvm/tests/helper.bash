@@ -82,7 +82,7 @@ host() {
       git clone -q "$T/remotes/$org.git" "$HOME/srcs/$org"
       mkdir -p "$HOME/.local/share/anfs/sources/$org"
       ln -sfn "$HOME/srcs/$org" "$HOME/.local/share/anfs/sources/$org/anfs"
-      { [[ -s "$HOME/.config/anfs/sources.yml" ]] || echo sources: > "$HOME/.config/anfs/sources.yml"; printf '  %s: {url: "%s"}\n' "$org" "$HOME/srcs/$org" >> "$HOME/.config/anfs/sources.yml"; }
+      { [[ -s "$HOME/.config/anfs/organizations.yml" ]] || echo organizations: > "$HOME/.config/anfs/organizations.yml"; printf '  %s: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$org" "$HOME/srcs/$org" >> "$HOME/.config/anfs/organizations.yml"; }
     done
   fi
   cd "$HOME" || return 1
@@ -96,7 +96,7 @@ jq_() { yq -p json -r "$1" <<< "$output"; }
 # A device's record as the current host's clone has it (pulled first): <org> <name> <yq path>
 rec() { git -C "$HOME/srcs/$1" pull -q --ff-only >/dev/null 2>&1 || true; yq -r "$3" "$HOME/srcs/$1/devices/$2/device.yml"; }
 
-# What the other hosts pushed: the current host's clones of <orgs...> pulled (anfs src update's)
+# What the other hosts pushed: the current host's clones of <orgs...> pulled (anfs source update's)
 pull() { local o; for o in "$@"; do git -C "$HOME/srcs/$o" pull -q --ff-only </dev/null >/dev/null 2>&1; done; }
 
 # The invitation's code from an invite's text output

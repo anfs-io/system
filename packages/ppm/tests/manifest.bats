@@ -17,11 +17,11 @@ setup() {
   mkdir -p "$BATS_TEST_TMPDIR/home"
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
-  GITSRC_LIST="$BATS_TEST_TMPDIR/sources.yml"
+  GITSRC_LIST="$BATS_TEST_TMPDIR/organizations.yml"
   GITSRC_DEFAULT_LIST="$BATS_TEST_TMPDIR/default.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false
-  printf 'sources:\n  user: {url: "file:///x/user.git"}\n  stack: {url: "file:///x/stack.git"}\n' > "$GITSRC_LIST"
+  printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n  stack: {resolve: auto, sources: {anfs: {origin: "file:///x/stack.git"}}}\n' > "$GITSRC_LIST"
   PPM_STATE_HOME="$HOME/.local/state/ppm"
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$HOME/.local/state/anfs"
@@ -50,7 +50,7 @@ setup() {
     REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
     REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
   }
-  is_repo_name() { [[ -d "$ANFS_SOURCES_HOME/$1/packages" ]]; }
+  is_repo_name() { _ppm_repos_loaded; anfs_is_source "$1"; }
   # no pull, no Homebrew, no real mise: mise's calls are logged
   update_ppm_if_needed() { :; }
   update_brew_if_needed() { :; }
@@ -66,15 +66,15 @@ setup() {
 }
 
 pkg() {
-  local d="$ANFS_SOURCES_HOME/$1/packages/$2"
+  local d="$ANFS_SOURCES_HOME/$1/anfs/packages/$2"
   mkdir -p "$d"
   shift 2
   { echo "version: 0.1.0"; printf '%s\n' "$@"; } > "$d/package.yml"
 }
-file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3")"; printf '%s\n' "$4" > "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3"; }
+file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3")"; printf '%s\n' "$4" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
 tracker() { cat "$PPM_INSTALLED_DIR/$1.yml"; }
 tracker_files() { yq -r '.files[]' "$PPM_INSTALLED_DIR/$1.yml"; }
-src_of() { echo "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3"; }
+src_of() { echo "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
 
 # --- directory links -------------------------------------------------------------------------
 
@@ -85,7 +85,7 @@ src_of() { echo "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3"; }
   run cmd_install stack/lib
   [ "$status" -eq 0 ]
   [ -L "$HOME/.local/lib/x" ]
-  [ "$(readlink "$HOME/.local/lib/x")" = ../../.local/share/anfs/sources/stack/packages/lib/home/.local/lib/x ]
+  [ "$(readlink "$HOME/.local/lib/x")" = ../../.local/share/anfs/sources/stack/anfs/packages/lib/home/.local/lib/x ]
   [ -L "$HOME/.local/bin/x" ]
   [ "$(tracker_files stack/lib | LC_ALL=C sort | tr '\n' ' ')" = ".local/bin/x .local/lib/x " ]
   file stack lib .local/lib/x/new.sh new
@@ -127,7 +127,7 @@ src_of() { echo "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3"; }
   pkg stack lib "links: [.local/lib/x/]"
   file stack lib .local/lib/x/a.sh a
   mkdir -p "$HOME/.local/lib/x"
-  ln -s ../../../.local/share/anfs/sources/stack/packages/lib/home/.local/lib/x/a.sh "$HOME/.local/lib/x/a.sh"
+  ln -s ../../../.local/share/anfs/sources/stack/anfs/packages/lib/home/.local/lib/x/a.sh "$HOME/.local/lib/x/a.sh"
   run cmd_install stack/lib
   [ "$status" -eq 1 ]
   [[ "$output" == *"existing target is in the way (a directory): .local/lib/x"* ]]
@@ -159,7 +159,7 @@ src_of() { echo "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3"; }
   [ -f "$(src_of stack lib .local/lib/x/a.sh)" ]
   cmd_install stack/lib >/dev/null
   rm "$PPM_INSTALLED_DIR/stack/lib.yml"
-  unstow_package "$ANFS_SOURCES_HOME/stack/packages/lib"
+  unstow_package "$ANFS_SOURCES_HOME/stack/anfs/packages/lib"
   [ ! -L "$HOME/.local/lib/x" ]
 }
 
@@ -222,8 +222,8 @@ op_pkg() {
 @test "a macos/ directory beside home/ is never linked, and PPM_GROUP_ID changes nothing; no warning" {
   pkg stack host
   file stack host .hostrc h
-  mkdir -p "$ANFS_SOURCES_HOME/stack/packages/host/macos/.config"
-  echo old > "$ANFS_SOURCES_HOME/stack/packages/host/macos/.config/old"
+  mkdir -p "$ANFS_SOURCES_HOME/stack/anfs/packages/host/macos/.config"
+  echo old > "$ANFS_SOURCES_HOME/stack/anfs/packages/host/macos/.config/old"
   PPM_GROUP_ID=macos run cmd_install stack/host
   [ "$status" -eq 0 ]
   [[ "$output" != *"macos/"* && "$output" != *arning* ]]

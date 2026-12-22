@@ -31,7 +31,7 @@ setup() {
   printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/bin/pcm" && chmod +x "$HOME/.local/bin/pcm"
   ln -s "$REPO/packages/nats/home/.config/nats/nats.env" "$HOME/.config/nats/nats.env"
   ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
-  printf '# Your anfs sources\n' > "$HOME/.config/anfs/sources.yml"
+  printf '# Your anfs organisations\norganizations: {}\n' > "$HOME/.config/anfs/organizations.yml"
   # curl -fsS -m 2 http://127.0.0.1:<port>/<path>: $STUB/http/<path before ?>, else exit 7
   cat > "$T/bin/curl" <<'STUB'
 #!/usr/bin/env bash
@@ -556,19 +556,19 @@ n2" ]
   ANFS_SERVICE_OS=macos bus status
   [[ "$output" != *post-merge* ]]
   P="$AS/post-merge"
-  mkdir -p "$P/anfs/core" "$P/anfs/stack" "$P/zeta"
+  mkdir -p "$P/anfs/kernel" "$P/anfs/extensions" "$P/zeta"
   sha=0123456789abcdef0123456789abcdef01234567
-  printf '{"source":"anfs/core","last":{"result":"passed","commit":"%s","ended":"2026-10-24T11:00:00Z","summary":"859 passed, 0 failed, 61 files, 8 at a time, 102s"}}\n' "$sha" > "$P/anfs/core/status.json"
-  printf '{"source":"anfs/stack","running":{"commit":"%s","started":"2026-10-24T12:00:00Z"},"queued":"fedcba9876543210fedcba9876543210fedcba98","last":{"result":"failed","commit":"%s","ended":"2026-10-24T11:00:00Z","summary":"","detail":"exit 64: all: unknown option --slow"}}\n' "$sha" "$sha" > "$P/anfs/stack/status.json"
+  printf '{"source":"anfs/kernel","last":{"result":"passed","commit":"%s","ended":"2026-10-24T11:00:00Z","summary":"859 passed, 0 failed, 61 files, 8 at a time, 102s"}}\n' "$sha" > "$P/anfs/kernel/status.json"
+  printf '{"source":"anfs/extensions","running":{"commit":"%s","started":"2026-10-24T12:00:00Z"},"queued":"fedcba9876543210fedcba9876543210fedcba98","last":{"result":"failed","commit":"%s","ended":"2026-10-24T11:00:00Z","summary":"","detail":"exit 64: all: unknown option --slow"}}\n' "$sha" "$sha" > "$P/anfs/extensions/status.json"
   ANFS_SERVICE_OS=macos bus status
-  [[ "$output" == *"post-merge anfs/core	ok	passed at 0123456 (2026-10-24T11:00:00Z): 859 passed, 0 failed, 61 files, 8 at a time, 102s"* ]] || { echo "$output"; false; }
-  [[ "$output" == *"post-merge anfs/stack	running	running 0123456 since 2026-10-24T12:00:00Z; last failed at 0123456 (2026-10-24T11:00:00Z): exit 64: all: unknown option --slow; fedcba9 queued"* ]] || { echo "$output"; false; }
-  printf '{"source":"anfs/core","last":{"result":"failed","commit":"%s","ended":"2026-10-24T13:00:00Z","summary":"858 passed, 1 failed, 61 files, 8 at a time, 99s","report":"r-20261024-3","noted":true}}\n' "$sha" > "$P/anfs/core/status.json"
-  echo '{"source":"anfs/stack"}' > "$P/anfs/stack/status.json"
+  [[ "$output" == *"post-merge anfs/kernel	ok	passed at 0123456 (2026-10-24T11:00:00Z): 859 passed, 0 failed, 61 files, 8 at a time, 102s"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"post-merge anfs/extensions	running	running 0123456 since 2026-10-24T12:00:00Z; last failed at 0123456 (2026-10-24T11:00:00Z): exit 64: all: unknown option --slow; fedcba9 queued"* ]] || { echo "$output"; false; }
+  printf '{"source":"anfs/kernel","last":{"result":"failed","commit":"%s","ended":"2026-10-24T13:00:00Z","summary":"858 passed, 1 failed, 61 files, 8 at a time, 99s","report":"r-20261024-3","noted":true}}\n' "$sha" > "$P/anfs/kernel/status.json"
+  echo '{"source":"anfs/extensions"}' > "$P/anfs/extensions/status.json"
   echo 'not json' > "$P/zeta/status.json"
   ANFS_SERVICE_OS=macos bus status
-  [[ "$output" == *"post-merge anfs/core	failed	failed at 0123456 (2026-10-24T13:00:00Z): 858 passed, 1 failed, 61 files, 8 at a time, 99s; report r-20261024-3 (noted)"* ]] || { echo "$output"; false; }
-  [[ "$output" == *"post-merge anfs/stack	ok	nothing run yet"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"post-merge anfs/kernel	failed	failed at 0123456 (2026-10-24T13:00:00Z): 858 passed, 1 failed, 61 files, 8 at a time, 99s; report r-20261024-3 (noted)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"post-merge anfs/extensions	ok	nothing run yet"* ]] || { echo "$output"; false; }
   [[ "$output" == *"post-merge zeta	fail	status.json unreadable: ~/.local/state/anfsd/post-merge/zeta/status.json"* ]] || { echo "$output"; false; }
   # only the unreadable one fails the exit
   rm "$P/zeta/status.json"
@@ -583,7 +583,8 @@ n2" ]
   ANFS_SERVICE_OS=macos bus status
   kill "$p"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [ "${lines[9]}" = "post-merge anfs/core	failed	failed at 0123456 (2026-10-24T13:00:00Z): 858 passed, 1 failed, 61 files, 8 at a time, 99s; report r-20261024-3 (noted)" ]
+  [ "${lines[9]}" = "post-merge anfs/extensions	ok	nothing run yet" ]
+  [ "${lines[10]}" = "post-merge anfs/kernel	failed	failed at 0123456 (2026-10-24T13:00:00Z): 858 passed, 1 failed, 61 files, 8 at a time, 99s; report r-20261024-3 (noted)" ]
 }
 
 @test "status: the links (remote-agents/03, anfs-u8krt): a hub's row per device (up, lag, last seen; down soft; not sourced a fail); one per hub joined; none alone" {

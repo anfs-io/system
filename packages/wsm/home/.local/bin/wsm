@@ -3,8 +3,9 @@
 #
 # A space is any directory of a source's spaces/ that holds a space.yml, at any depth. Its id is
 # <org>/<path> in its organisation's tree (anfs-t0r8s): an organisation's default source serves
-# the tree's top, and a delegated source mounts at its own name, so its spaces are
-# <org>/<name>/<path>. A source's id (sources.sh: <org>, <org>/<name>) is so its spaces' prefix:
+# the tree's top, and another source mounts at its own label, so its spaces are
+# <org>/<label>/<path>. A source's id as wsm keeps it (<org> for <org>/anfs, else
+# <org>/<label>) is so its spaces' prefix:
 # spaces/space.yml is the space <source>, spaces/tech/web/space.yml the space <source>/tech/web.
 # Directories without a space.yml are only directories.
 #
@@ -13,7 +14,7 @@
 #   lgat/marketing    spaces/space.yml              the space lgat/marketing
 #                     spaces/social/space.yml       the space lgat/marketing/social
 #
-# A default source's path under one of its delegated sources' names is not served (warned), so
+# A default source's path under one of its other sources' labels is not served (warned), so
 # two sources never serve one path.
 #
 # A file belongs to the nearest enclosing space: the closest directory above it with a space.yml.
@@ -349,7 +350,7 @@ topic_spaces() {
   cat <<'TOPIC'
 A space is any directory of a source's spaces/ with a space.yml, at any
 depth; its id is <org>/<path> in its organisation's tree: the default
-source's spaces/space.yml is the space <org>, and a delegated source mounts
+source's spaces/space.yml is the space <org>, and another source mounts
 at its own name (lgat's marketing source's spaces/social is the space
 lgat/marketing/social). A file belongs to the nearest space above it; a file
 under no space is not linked.
@@ -359,11 +360,11 @@ under no space is not linked.
       name: thing            # optional: the URL's last part; how the
                              # other tools name it (wsm repo ls --json)
       path: repos/thing      # optional: where; git's name for it
-    - source: anfs/core      # an anfs source by its id (anfs src ls): its
-      path: core             # clone stays where anfs keeps it, and the
+    - source: anfs/kernel      # an anfs source by its id (anfs source ls): its
+      path: kernel           # clone stays where anfs keeps it, and the
                              # space gets a link here to it (path: the
                              # id's last segment when left out); url: to
-                             # clone one no list has (anfs src add)
+                             # clone one no list has (anfs source add)
   skills:                    # installed into the space's directory, for
                              # this space only
     - anfs/pmm-images        # a source's skill (psm's addresses): linked,
@@ -426,8 +427,8 @@ topic_repositories() {
   cat <<'TOPIC'
 A repository is cloned when it is missing and never pulled or deleted: what
 is checked out is yours. A source: entry is the source's: cloned where anfs
-keeps it, linked into the space, pulled by anfs src update and pushed by
-anfs src push (repo ssh, push and id pass it over). repo ssh switches a clone's origin from GitHub https
+keeps it, linked into the space, pulled by anfs source update and pushed by
+anfs source push (repo ssh, push and id pass it over). repo ssh switches a clone's origin from GitHub https
 to ssh; repo push pushes the ones you name, those under a spec (repo push
 cnfs/) that are ahead, or every one ahead of its upstream (--all). repo list
 shows each one's state; its url is in --json (or --columns=repository,url).
@@ -547,18 +548,24 @@ _rmdir_empty_up() {
 
 # --- Sources ------------------------------------------------------------------------------
 
+# A source's id as wsm keeps it, into REPLY: an organisation's default source <org>/anfs is <org>
+# (its spaces are <org>/<path>), any other <org>/<label>; and back, the id anfs has
+_src_short() { REPLY="$1"; [[ "$1" != */"$GITSRC_DEFAULT_DIR" ]] || REPLY="${1%%/*}"; }
+_src_full() { gitsrc_subdir "$1"; }
+
 _is_registered() {
   [[ -n "${GITSRC_NAMES[*]+x}" ]] || gitsrc_collect
-  _in_list "$1" ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}
+  _src_full "$1"
+  _in_list "$REPLY" ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}
 }
 
-# The source whose checkout holds canonical <path>, or return 1
+# The source whose checkout holds canonical <path> (its id as wsm keeps it), or return 1
 _source_holding() {
   local n d
   [[ -n "${GITSRC_NAMES[*]+x}" ]] || gitsrc_collect
   for n in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
     d=$(_canon "$(gitsrc_dir "$n")") || continue
-    [[ "$1" == "$d" || "$1" == "$d"/* ]] && { printf '%s\n' "$n"; return 0; }
+    [[ "$1" == "$d" || "$1" == "$d"/* ]] && { _src_short "$n"; printf '%s\n' "$REPLY"; return 0; }
   done
   return 1
 }
@@ -581,7 +588,7 @@ _root_load() {
 #
 # Once per run: one find per source's spaces/. From it, in bash:
 #   SPACE_IDS             every space, the sources' priority order, then by path
-#   SPACE_SRC[id]         its source's id (<org>, <org>/<name>: the id's prefix); SPACE_PATH[id]
+#   SPACE_SRC[id]         its source's id (<org>, <org>/<label>: the id's prefix); SPACE_PATH[id]
 #                         its path below spaces/ (empty: the root space)
 #   SPACE_ORG[id]         its organisation; SPACE_REL[id] the id below it (the bare spec)
 #   SPACE_DIR[id]         its directory in the source
@@ -594,7 +601,7 @@ _root_load() {
 SPACE_IDS=()
 declare -A SPACE_SRC=() SPACE_PATH=() SPACE_DIR=() SPACE_FILES=() SRC_SD=() SRC_DIRS=() SRC_DIRSET=() SRC_OWNER=()
 declare -A SPACE_ORG=() SPACE_REL=() SRC_ORG=() SRC_MOUNTS=() MASKED_BY=()
-# a default source's spaces under a delegated source's name: not served (MASKED_BY: that source)
+# a default source's spaces under another source's label: not served (MASKED_BY: that source)
 SRC_IDS=() MASKED_IDS=()
 SPACES_LOADED=false UNOWNED_WARNED=false
 
@@ -606,10 +613,11 @@ _spaces_load() {
   local -a files=() starts=() rels=() paths=()
   local -A here=() src_of=() src_idx=()
   for i in ${ANFS_SRC_SOURCES[@]+"${!ANFS_SRC_SOURCES[@]}"}; do
-    src="${ANFS_SRC_SOURCES[$i]}" sd="${ANFS_SRC_DIRS[$i]}/spaces" org="${ANFS_SRC_NAMES[$i]}"
+    _src_short "${ANFS_SRC_SOURCES[$i]}"
+    src="$REPLY" sd="${ANFS_SRC_DIRS[$i]}/spaces" org="${ANFS_SRC_NAMES[$i]}"
     SRC_SD[$src]="$sd" SRC_DIRSET["$src|"]=1 SRC_DIRS[$src]=$'\n' SRC_ORG[$src]="$org"
     SRC_IDS+=("$src")
-    # an organisation's delegated sources' names, where they mount: " <name> ..."
+    # an organisation's other sources' labels, where they mount: " <name> ..."
     [[ -z "${ANFS_SRC_MOUNTS[$i]:-}" ]] || SRC_MOUNTS[$org]+=" ${ANFS_SRC_MOUNTS[$i]} "
     src_of[$sd]="$src" src_idx[$src]="$i"
     # The trailing / follows a local-path source's link; BSD find then prints <sd>//<rel>
@@ -632,7 +640,7 @@ _spaces_load() {
     fi
     rel="${f#"$cur"/}" rel="${rel#/}"
     [[ -n "$rel" ]] || continue
-    # a default source's path under a delegated source's name is that source's (resolve.sh warns)
+    # a default source's path under another source's label is that source's (resolve.sh warns)
     if [[ "$cursrc" != */* && "$rel" == */* ]]; then
       seg="${rel%%/*}"
       if [[ "${SRC_MOUNTS[${SRC_ORG[$cursrc]}]:-}" == *" $seg "* ]]; then
@@ -669,16 +677,16 @@ _spaces_load() {
   SPACES_ALL=(${files[@]+"${files[@]}"})
 }
 
-# A default source <src>'s spaces under <name>, where a delegated source of its organisation
+# A default source <src>'s spaces under <name>, where another source of its organisation
 # mounts, are not served: said once (wsm validate says it as a finding)
 declare -A _MOUNT_SAID=()
 _mount_warn() {
   [[ -z "${_MOUNT_SAID[$1/$2]:-}" ]] || return 0
   _MOUNT_SAID[$1/$2]=1
-  warn "$1/$2: the source $1/$2 is mounted there, so $1's spaces under $2/ are not served (a delegated source's name may not be a space of the default source's)"
+  warn "$1/$2: the source $1/$2 is mounted there, so $1's spaces under $2/ are not served (another source's label may not be a space of the default source's)"
 }
 
-# The source that serves <org>/<rest> (the first segment of <rest> a delegated source's name: that
+# The source that serves <org>/<rest> (the first segment of <rest> another source's label: that
 # source, else the organisation's default source), into REPLY; the path below it in SRC_REST
 SRC_REST=""
 _src_serving() {
@@ -799,7 +807,7 @@ _spec_parse() {
 }
 
 # Whether <src> <path> is what the parsed spec names: by id, so a prefix in an organisation's
-# tree takes the delegated sources mounted under it too (lgat/ is lgat/marketing/... as well)
+# tree takes the other sources mounted under it too (lgat/ is lgat/marketing/... as well)
 _spec_match_path() {
   [[ -n "$SP_SRC" ]] || return 1
   local want="$SP_SRC${SP_PATH:+/$SP_PATH}" have="$1${2:+/$2}"
@@ -1248,11 +1256,11 @@ _remove_vanished() {
 # so the longest prefix of an id that is a space is its space.
 #
 # An entry with source: is the anfs source of that id (anfs-mtsyn; sources.sh: <org> for an
-# organisation's default source, <org>/<name> for a delegated one: anfs, anfs/core): its clone
-# stays where anfs keeps the sources (gitsrc_dir, anfs src ls), cloned there from the entry's url
+# organisation's default source <org>/anfs, <org>/<label> for any other: anfs, anfs/kernel): its clone
+# stays where anfs keeps the sources (gitsrc_dir, anfs source ls), cloned there from the entry's url
 # when the source is missing, and the space gets a link at its path to it (_src_links). The space
 # depends on the source, never the reverse: a space moved or reorganised never breaks the tools
-# that run from the source. Its pulls are anfs src update's; nothing of wsm's removes, re-clones or
+# that run from the source. Its pulls are anfs source update's; nothing of wsm's removes, re-clones or
 # writes through the link (remove takes the link only).
 
 # A path from space.yml must stay inside its space
@@ -1268,7 +1276,7 @@ _repo_path_ok() {
 # The repositories a space.yml declares, four lines each: url, path, ref (always empty: ref: went
 # with units/machines/08, no space used it, and a space that has one is invalid), source (the
 # id of a source: entry, else empty). A path left out is the one git clone would use
-# (anfs_repo_name, lib/anfs/repo.sh), a source's the last segment of its id (anfs/core: core;
+# (anfs_repo_name, lib/anfs/repo.sh), a source's the last segment of its id (anfs/kernel: kernel;
 # anfs: anfs), and a trailing / is dropped.
 _repo_entries() {
   [[ -f "$1" ]] || return 0
@@ -1288,10 +1296,12 @@ _repo_entries() {
 _src_of() {
   local i
   [[ -n "${GITSRC_NAMES[*]+x}" ]] || gitsrc_collect
-  gitsrc_dir_reply "$1"
+  _src_full "$1"
+  local id="$REPLY"
+  gitsrc_dir_reply "$id"
   SRC_URL=""
   for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
-    [[ "${GITSRC_NAMES[$i]}" == "$1" ]] || continue
+    [[ "${GITSRC_NAMES[$i]}" == "$id" ]] || continue
     SRC_URL="${GITSRC_URLS[$i]}"
     return 0
   done
@@ -1305,7 +1315,7 @@ _repo_invalid() {
   REPLY=""
   _repo_path_ok "$path" || { REPLY="a path inside the space is needed"; return 0; }
   full="${SPACE_PATH[$id]:+${SPACE_PATH[$id]}/}$path"
-  # a default source's top-level path where a delegated source mounts is that source's
+  # a default source's top-level path where another source mounts is that source's
   if [[ "$src" != */* && "${SRC_MOUNTS[${SRC_ORG[$src]:-}]:-}" == *" ${full%%/*} "* ]]; then
     REPLY="inside the source $src/${full%%/*}"
     return 0
@@ -1642,29 +1652,29 @@ _home_ok() {
 
 # The links space <id>'s source: entries make (its repositories in the order declared): LK_SRC (the
 # source's directory, where anfs keeps it), LK_DEST (the entry's path, relative to the space's
-# directory), LK_ALIAS, LK_URL (the entry's url, else the source's), LK_STATE (anfs_link_src_state:
+# directory), LK_SOURCE, LK_URL (the entry's url, else the source's), LK_STATE (anfs_link_src_state:
 # ok, missing, missing src, wrong, in the way; invalid: an entry that cannot be, LK_WHY why) and
 # LK_LISTED (true when a source list has the id; false: install adds it, with the entry's url)
-LK_SRC=() LK_DEST=() LK_ALIAS=() LK_URL=() LK_STATE=() LK_WHY=() LK_LISTED=()
+LK_SRC=() LK_DEST=() LK_SOURCE=() LK_URL=() LK_STATE=() LK_WHY=() LK_LISTED=()
 _links_eval() {
   local id="$1" home url path ref rsrc listed seen=$'\n'
-  LK_SRC=() LK_DEST=() LK_ALIAS=() LK_URL=() LK_STATE=() LK_WHY=() LK_LISTED=()
+  LK_SRC=() LK_DEST=() LK_SOURCE=() LK_URL=() LK_STATE=() LK_WHY=() LK_LISTED=()
   _home_of "$id"
   home="$REPLY"
   while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
     if [[ -z "$rsrc" ]]; then seen+="$path"$'\n'; continue; fi
     listed=true
     _src_of "$rsrc" || listed=false
-    LK_SRC+=("$REPLY") LK_DEST+=("$path") LK_ALIAS+=("$rsrc") LK_URL+=("${url:-$SRC_URL}") LK_LISTED+=("$listed") LK_WHY+=("")
+    LK_SRC+=("$REPLY") LK_DEST+=("$path") LK_SOURCE+=("$rsrc") LK_URL+=("${url:-$SRC_URL}") LK_LISTED+=("$listed") LK_WHY+=("")
     _repo_invalid "$id" "$path"
     if [[ ! "$rsrc" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$ || "$rsrc" == local || "$rsrc" == */"$GITSRC_DEFAULT_DIR" ]]; then
-      LK_STATE+=(invalid) LK_WHY[-1]="source: '$rsrc' is not a source's id (<org>, or <org>/<name>: letters, digits, . _ -)"
+      LK_STATE+=(invalid) LK_WHY[-1]="source: '$rsrc' is not a source's id (<org>, or <org>/<label>: letters, digits, . _ -)"
     elif [[ -n "$REPLY" ]]; then
       LK_STATE+=(invalid) LK_WHY[-1]="$REPLY"
     elif [[ "$seen" == *$'\n'"$path"$'\n'* ]]; then
       LK_STATE+=(invalid) LK_WHY[-1]="two repositories in $path: give one of them a path"
     elif ! $listed && [[ -z "$url" ]]; then
-      LK_STATE+=(invalid) LK_WHY[-1]="no source '$rsrc' here (anfs src ls) and no url: to clone it from"
+      LK_STATE+=(invalid) LK_WHY[-1]="no source '$rsrc' here (anfs source ls) and no url: to clone it from"
     else
       LK_STATE+=("$(anfs_link_src_state "$home/$path" "${LK_SRC[-1]}")")
     fi
@@ -1673,8 +1683,9 @@ _links_eval() {
 }
 
 # Make the links of space <id>'s source: entries (or only the one at <only>): a source no list has
-# is added to the machine's list (anfs src add <url> <id>), and one not cloned is cloned where anfs
-# keeps it (anfs src update <id>); then a link at the entry's path, absolute, to the source's
+# of a known organisation is added to the machine's list (anfs source add <org>/<label> <url>), and
+# one not cloned is cloned where anfs
+# keeps it (anfs source update <id>); then a link at the entry's path, absolute, to the source's
 # directory. What is there and right stays; anything else at the path is refused, said, and never
 # moved (not even with -f): a clone or a directory there is the person's to move.
 # Usage: _space_links <id> <dry> [only]
@@ -1694,28 +1705,35 @@ _space_links() {
     case "$st" in
       ok) echo "  present $d -> $(_display "${LK_SRC[$i]}")"; continue ;;
       invalid)
-        warn "invalid repository $id/$d (source: ${LK_ALIAS[$i]}): ${LK_WHY[$i]}"
+        warn "invalid repository $id/$d (source: ${LK_SOURCE[$i]}): ${LK_WHY[$i]}"
         failed=$((failed + 1))
         continue
         ;;
       wrong|"in the way")
-        warn "$id/$d: $(_display "$home/$d") is $([[ "$st" == wrong ]] && echo "a link elsewhere" || echo "not a link to the source"): source ${LK_ALIAS[$i]} is $(_display "${LK_SRC[$i]}"); move what is there away, then wsm install $id"
+        warn "$id/$d: $(_display "$home/$d") is $([[ "$st" == wrong ]] && echo "a link elsewhere" || echo "not a link to the source"): source ${LK_SOURCE[$i]} is $(_display "${LK_SRC[$i]}"); move what is there away, then wsm install $id"
         failed=$((failed + 1))
         continue
         ;;
       "missing src")
         if $dry; then
-          if ${LK_LISTED[$i]}; then echo "  would clone source ${LK_ALIAS[$i]} (anfs src update ${LK_ALIAS[$i]})"
-          else echo "  would add and clone source ${LK_ALIAS[$i]} <- ${LK_URL[$i]}"; fi
+          if ${LK_LISTED[$i]}; then echo "  would clone source ${LK_SOURCE[$i]} (anfs source update ${LK_SOURCE[$i]})"
+          else echo "  would add and clone source ${LK_SOURCE[$i]} <- ${LK_URL[$i]}"; fi
         else
-          # sources.sh, in a subshell: it exits on what it refuses (a list it cannot write, an alias taken)
-          if ! ( { ${LK_LISTED[$i]} || gitsrc_add "${LK_URL[$i]}" "${LK_ALIAS[$i]}"; } && gitsrc_update "${LK_ALIAS[$i]}" ) >&2 ||
-             [[ ! -e "${LK_SRC[$i]}" ]]; then
-            warn "source ${LK_ALIAS[$i]} not cloned${LK_URL[$i]:+ from ${LK_URL[$i]}} (anfs src update ${LK_ALIAS[$i]})"
+          # sources.sh, in a subshell: it exits on what it refuses (a list it cannot write, an
+          # organisation not on this machine, a repository another source serves). An organisation
+          # is never added here: its name is its own, from its organization.yml
+          if ! ${LK_LISTED[$i]} && [[ "${LK_SOURCE[$i]}" != */* ]]; then
+            warn "source ${LK_SOURCE[$i]}: no organisation '${LK_SOURCE[$i]}' on this machine (anfs organization add ${LK_SOURCE[$i]} [<origin>])"
             failed=$((failed + 1))
             continue
           fi
-          echo "  cloned source ${LK_ALIAS[$i]}"
+          if ! ( { ${LK_LISTED[$i]} || gitsrc_src_add "${LK_SOURCE[$i]}" "${LK_URL[$i]}"; } && gitsrc_update "${LK_SOURCE[$i]}" ) >&2 ||
+             [[ ! -e "${LK_SRC[$i]}" ]]; then
+            warn "source ${LK_SOURCE[$i]} not cloned${LK_URL[$i]:+ from ${LK_URL[$i]}} (anfs source update ${LK_SOURCE[$i]})"
+            failed=$((failed + 1))
+            continue
+          fi
+          echo "  cloned source ${LK_SOURCE[$i]}"
           # the source is listed now: the next one reads the lists again
           unset GITSRC_NAMES
         fi
@@ -2253,7 +2271,7 @@ _target_check() {
   fi
 }
 
-# Where you are: inside the tree, <root>/<org>/... (a delegated source's at <root>/<org>/<name>/...),
+# Where you are: inside the tree, <root>/<org>/... (another source's at <root>/<org>/<label>/...),
 # or inside a source checkout, <source>/spaces/... CTX_REL is the path below the source's spaces/
 # (empty at its top, or outside spaces/ in a checkout: CTX_SPACES=false).
 CTX_SRC="" CTX_REL="" CTX_KIND="" CTX_SPACES=true
@@ -2533,7 +2551,7 @@ cmd_move() {
     return 0
   fi
 
-  # A move to another depth under the root (into or out of a delegated source's mount: a -> a/mk)
+  # A move to another depth under the root (into or out of another source's mount: a -> a/mk)
   # breaks the relative links: the files' own links go first (they dangle now, into the old
   # source), and are made again below
   local sl_from="${from//[^\/]/}" sl_to="${to//[^\/]/}" f
@@ -2968,7 +2986,7 @@ _mg_sources() {
   _anfs_link_canon "$GITSRC_REPOS_DIR"; srcs="$_ANFS_P"
   # each source by its directory, canonical (a local one's is a link to where it is)
   for e in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
-    gitsrc_dir_reply "$e"; _anfs_link_canon "$REPLY"; bydir[$_ANFS_P]="$e"
+    gitsrc_dir_reply "$e"; _anfs_link_canon "$REPLY"; _src_short "$e"; bydir[$_ANFS_P]="$REPLY"
   done
   mapfile -t ids < <(yq -r '[((.stores | select(tag == "!!map") | .also // []), (.guard | select(tag == "!!map") | .also // [])) | .[] | select(tag == "!!str")] | unique | .[]' "$out" 2>/dev/null)
   # the links: {src, dest}; one to a source's directory into ids as <id> TAB <dest>
@@ -2994,7 +3012,7 @@ _mg_sources() {
   for e in ${ids[@]+"${ids[@]}"}; do
     path=""
     [[ "$e" != *$'\t'* ]] || { path="${e#*$'\t'}"; e="${e%%$'\t'*}"; }
-    if ! _in_list "$e" ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; then
+    if ! _is_registered "$e"; then
       _in_list "$e" ${dropped[@]+"${dropped[@]}"} || dropped+=("$e")
       continue
     fi
@@ -3012,7 +3030,7 @@ _mg_sources() {
   done
   [[ ${#added[@]} -eq 0 ]] || MG_DID+="the sources ${added[*]} into repositories: (source:, linked into the space)"$'\n'
   [[ ${#kept[@]} -eq 0 ]] || MG_DID+="the sources ${kept[*]}: a repositories entry already"$'\n'
-  [[ ${#dropped[@]} -eq 0 ]] || MG_DID+="dropped, no source here (anfs src ls): ${dropped[*]} (another space's repository counts for its own space's store)"$'\n'
+  [[ ${#dropped[@]} -eq 0 ]] || MG_DID+="dropped, no source here (anfs source ls): ${dropped[*]} (another space's repository counts for its own space's store)"$'\n'
   if yq -e '(.stores | tag == "!!map") and .stores.also != null' "$out" >/dev/null 2>&1; then
     yq -i 'del(.stores.also)' "$out"; MG_DID+="stores.also removed"$'\n'
   fi
@@ -3173,12 +3191,12 @@ cmd_validate() {
   _spaces_load
   _files_load
   _root_load
-  # a default source's space under a delegated source's name (anfs-t0r8s: two sources may not
+  # a default source's space under another source's label (anfs-t0r8s: two sources may not
   # serve one path): an error, which no other check sees (the space is not served)
   pre="${spec%/}"
   for id in ${MASKED_IDS[@]+"${MASKED_IDS[@]}"}; do
     [[ "$id" == "$pre" ]] || { [[ "$spec" == */ ]] && [[ "$id" == "$pre"/* ]]; } || continue
-    rows+=$(anfs_row "$id" error space "the source ${MASKED_BY[$id]} is mounted there, so ${id%%/*}'s space ${id#*/} (spaces/${id#*/}) is not served: a delegated source's name may not be a space of the default source's" "")$'\n'
+    rows+=$(anfs_row "$id" error space "the source ${MASKED_BY[$id]} is mounted there, so ${id%%/*}'s space ${id#*/} (spaces/${id#*/}) is not served: another source's label may not be a space of the default source's" "")$'\n'
     failed=true
   done
   _spec_parse "$spec"
@@ -3210,7 +3228,7 @@ cmd_validate() {
     _links_eval "$id"
     for e in ${LK_STATE[@]+"${!LK_STATE[@]}"}; do
       [[ "${LK_STATE[$e]}" == invalid ]] || continue
-      _val_add "$id" error repositories "invalid repository $id/${LK_DEST[$e]} (source: ${LK_ALIAS[$e]}): ${LK_WHY[$e]}" "${SCH_DESC[repositories]:-}"
+      _val_add "$id" error repositories "invalid repository $id/${LK_DEST[$e]} (source: ${LK_SOURCE[$e]}): ${LK_WHY[$e]}" "${SCH_DESC[repositories]:-}"
     done
     # repositories that cannot be where they say, as install says it
     while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
@@ -4022,7 +4040,7 @@ cmd_repo_install() {
   [[ $failed -eq 0 ]]
 }
 
-# `wsm repo ssh [SPEC]`: as `anfs src ssh`, the origin of each clone under SPEC from GitHub https
+# `wsm repo ssh [SPEC]`: as `anfs source ssh`, the origin of each clone under SPEC from GitHub https
 # to ssh. space.yml is the source's and is not edited: an https URL in it is only noted.
 cmd_repo_ssh() {
   local spec="${1:-}" id url path ref rsrc rid new noted any=false
@@ -4036,7 +4054,7 @@ cmd_repo_ssh() {
     [[ -z "$spec" ]] || _spec_match "$id" || continue
     any=true
     while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
-      # a source's remote is anfs src ssh's
+      # a source's remote is anfs source ssh's
       [[ -n "$path" && -z "$rsrc" ]] || continue
       _repo_invalid "$id" "$path"
       [[ -z "$REPLY" ]] || continue
@@ -4074,7 +4092,7 @@ cmd_repo_push() {
   ANFS_PUSH_IDS=() ANFS_PUSH_DIRS=()
   for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
     while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
-      # a source is pushed by anfs src push
+      # a source is pushed by anfs source push
       [[ -n "$path" && -z "$rsrc" ]] || continue
       _repo_invalid "$id" "$path"
       [[ -z "$REPLY" ]] || continue
@@ -4153,7 +4171,7 @@ cmd_new() {
     src="$CTX_SRC" path="$spec"
     ! $CTX_SPACES || [[ -z "$CTX_REL" ]] || path="$CTX_REL/$spec"
   fi
-  # a path of the organisation's tree under a delegated source's name is that source's
+  # a path of the organisation's tree under another source's label is that source's
   if [[ "$src" != */* && -n "$path" ]]; then
     seg="${path%%/*}"
     if _is_registered "$src/$seg"; then
@@ -4163,7 +4181,7 @@ cmd_new() {
   fi
 
   srcdir=$(gitsrc_dir "$src")
-  [[ -d "$srcdir" ]] || anfs_fail_next "$EX_NOTFOUND" "anfs src update" "source '$src' is not cloned"
+  [[ -d "$srcdir" ]] || anfs_fail_next "$EX_NOTFOUND" "anfs source update" "source '$src' is not cloned"
   dir="$srcdir/spaces${path:+/$path}"
   id="$src${path:+/$path}"
   [[ ! -e "$dir/space.yml" ]] || fail "$EX_EXISTS" "already a space: $id ($(_display "$dir"))"
@@ -4625,7 +4643,8 @@ complete_spec() {
   local -A seen=()
   anfs_sources spaces 2>/dev/null
   for i in ${ANFS_SRC_SOURCES[@]+"${!ANFS_SRC_SOURCES[@]}"}; do
-    src="${ANFS_SRC_SOURCES[$i]}" sd="${ANFS_SRC_DIRS[$i]}/spaces"
+    _src_short "${ANFS_SRC_SOURCES[$i]}"
+    src="$REPLY" sd="${ANFS_SRC_DIRS[$i]}/spaces"
     while IFS= read -r f; do
       p="${f#"$sd"}" p="${p//\/\//\/}" p="${p#/}" p="${p%space.yml}" p="${p%/}"
       printf '%s\n' "$src${p:+/$p}"

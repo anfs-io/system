@@ -19,13 +19,13 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   export ANFS_SOURCES_HOME="$XDG_DATA_HOME/anfs/sources"
-  GITSRC_LIST="$BATS_TEST_TMPDIR/sources.yml"
-  GITSRC_DEFAULT_LIST="$BATS_TEST_TMPDIR/default.yml"
+  GITSRC_LIST="$BATS_TEST_TMPDIR/organizations.yml"
+  GITSRC_DEFAULT_LIST=""
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false
   # user (the person's) first, then core: user layers over core
-  printf 'sources:\n  user: {url: "file:///x/user.git"}\n' > "$GITSRC_LIST"
-  printf 'sources:\n  core: {url: "file:///x/core.git"}\n' > "$GITSRC_DEFAULT_LIST"
+  printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n' > "$GITSRC_LIST"
+  printf '  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' >> "$GITSRC_LIST"
   PPM_STATE_HOME="$XDG_STATE_HOME/ppm"
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
@@ -54,7 +54,7 @@ setup() {
     REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
     REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
   }
-  is_repo_name() { [[ -d "$ANFS_SOURCES_HOME/$1/packages" ]]; }
+  is_repo_name() { _ppm_repos_loaded; anfs_is_source "$1"; }
   update_ppm_if_needed() { :; }
   update_brew_if_needed() { :; }
   brew_missing() { :; }
@@ -70,9 +70,9 @@ setup() {
   chmod +x "$BATS_TEST_TMPDIR/bin/sudo"
   export PATH="$BATS_TEST_TMPDIR/bin:$PATH" ANFS_RPC=1
   unset SUDO_ASKPASS
-  mkdir -p "$ANFS_SOURCES_HOME/core/packages/pod/home/.config/pod"
-  printf 'version: 0.1.0\nsystem:\n  debian: [podman, uidmap]\n' > "$ANFS_SOURCES_HOME/core/packages/pod/package.yml"
-  echo x > "$ANFS_SOURCES_HOME/core/packages/pod/home/.config/pod/pod.env"
+  mkdir -p "$ANFS_SOURCES_HOME/core/anfs/packages/pod/home/.config/pod"
+  printf 'version: 0.1.0\nsystem:\n  debian: [podman, uidmap]\n' > "$ANFS_SOURCES_HOME/core/anfs/packages/pod/package.yml"
+  echo x > "$ANFS_SOURCES_HOME/core/anfs/packages/pod/home/.config/pod/pod.env"
 }
 
 @test "install: system packages need sudo nobody can give: 77, the ask said, nothing linked or tracked" {

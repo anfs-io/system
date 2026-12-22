@@ -4,12 +4,12 @@ Spaces from anfs sources, put in place the way ppm puts packages in place.
 
 A **space** is any directory of a source's `spaces/` that holds a `space.yml`, at any depth. Its
 id is `<org>/<path>` in its organisation's tree (anfs-t0r8s): in the organisation's default source
-`spaces/space.yml` is the space `lgat`, `spaces/tech/web/space.yml` the space `lgat/tech/web`. A
-delegated source mounts at its own name: lgat's marketing source's `spaces/social/space.yml` is the
+`spaces/space.yml` is the space `lgat`, `spaces/tech/web/space.yml` the space `lgat/tech/web`. Any
+other source mounts at its label: lgat's marketing source's `spaces/social/space.yml` is the
 space `lgat/marketing/social`, its `spaces/space.yml` the space `lgat/marketing`. A directory
 without a `space.yml` is only a directory, so `spaces/` can be organized any way you like.
 
-Two sources never serve one path: a default source's spaces under a delegated source's name
+Two sources never serve one path: a default source's spaces under another source's label
 (`lgat`'s `spaces/marketing/...` beside the source `lgat/marketing`) are not served, with a
 warning, and `wsm validate` reports each as an error.
 
@@ -41,7 +41,7 @@ There is one root, `WSM_SPACES_HOME` (default `~/spaces`). Set it in
 The tree you work in mirrors the source. `wsm new` and `wsm add` carry what you create there back
 into the source, and `wsm ls` shows what differs. The source then holds everything but the clones.
 
-wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs src install <source>` runs
+wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source install <source>` runs
 `wsm install <org>/` after the other tools.
 
 ## Commands
@@ -56,8 +56,8 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs src instal
 | `wsm role ls [SPEC]` | The old shape's roles (`role:`; a space in the new shape names its stores in `stores:`, dsm's: `dsm store spaces`): where each space's `docs` and `register` are: `SPACE ROLE REPOSITORY FROM` (FROM `own`, the ancestor space it comes from, or `default`: register is the top space's docs); `--json` adds `dir` and `parent` (the space's parent, null at the top) |
 | `wsm role show ROLE [SPACE]` | One: the repository a space's role resolves to (no SPACE: the space around `.`) |
 | `wsm repo install [SPEC\|REPOSITORY] [-n]` | Clones what the installed spaces under `SPEC` declare and is missing, or one repository, and links their `source:` entries; pulls nothing (the clone half of `install`) |
-| `wsm repo ssh [SPEC]` | Switches the clones under `SPEC` whose origin is a GitHub https URL to ssh (`<id>: origin -> git@...`), as `anfs src ssh`. `space.yml` is the source's and is not edited: an https URL in it is noted (`<id>: https in space.yml`) |
-| `wsm repo push [SPEC\|REPOSITORY...] [--all] [-n]` | Pushes the current branch of each named clone (as `repo ls` names it), of the clones under each SPEC (resolved as `repo ls` resolves it: `cnfs/partitia` that space's, `cnfs/` every space under it; ahead ones pushed, the rest `up to date`; a bare id with none of its own but children with some says `did you mean cnfs/?`), or of every one ahead of its upstream (`--all`), with plain `git push`: never forced, no `--set-upstream`; uncommitted changes stay and the commits still go. One row each, `REPOSITORY STATUS BRANCH UPSTREAM` (`pushed N`, `pushed N (after version bump)`: the pre-push hook bumped versions and refused with `bumped: push again`, so it was pushed once more; `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`); `-n` says what would be pushed. Exit 1 when one was not pushed. Neither names nor `--all` lists the ones ahead. As `anfs src push` |
+| `wsm repo ssh [SPEC]` | Switches the clones under `SPEC` whose origin is a GitHub https URL to ssh (`<id>: origin -> git@...`), as `anfs source ssh`. `space.yml` is the source's and is not edited: an https URL in it is noted (`<id>: https in space.yml`) |
+| `wsm repo push [SPEC\|REPOSITORY...] [--all] [-n]` | Pushes the current branch of each named clone (as `repo ls` names it), of the clones under each SPEC (resolved as `repo ls` resolves it: `cnfs/partitia` that space's, `cnfs/` every space under it; ahead ones pushed, the rest `up to date`; a bare id with none of its own but children with some says `did you mean cnfs/?`), or of every one ahead of its upstream (`--all`), with plain `git push`: never forced, no `--set-upstream`; uncommitted changes stay and the commits still go. One row each, `REPOSITORY STATUS BRANCH UPSTREAM` (`pushed N`, `pushed N (after version bump)`: the pre-push hook bumped versions and refused with `bumped: push again`, so it was pushed once more; `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`); `-n` says what would be pushed. Exit 1 when one was not pushed. Neither names nor `--all` lists the ones ahead. As `anfs source push` |
 | `wsm skill ls [SPEC]` | Each skill the spaces under `SPEC` declare, and its state in the space: `SKILL STATUS REPO` (`ok`, `partial`, `missing`, `waiting` for an agent, `*` for a whole remote repo; a linked one `replaced`, `missing src`; `-` while the space is not installed) |
 | `wsm skill show SPACE/NAME` | One skill a space declares: its state, how it is installed (`link`, `npx`), its directory, each place in the space it is linked or copied to with that one's state, and its `SKILL.md` |
 | `wsm skill install [SPEC] [-n]` | Installs the declared skills of the installed spaces under `SPEC` into their directories (the skills half of `install`) |
@@ -120,7 +120,7 @@ Nothing is recorded. What is installed is read off the links:
 
 There is no `repo update`: a space's repositories are never pulled (what is checked out is
 yours), and no `repo add`/`remove`: a repository is declared in the source's `space.yml`. Cloning
-and the states are `lib/anfs/repo.sh`, shared with `anfs src`, and so is `repo push` (`anfs src
+and the states are `lib/anfs/repo.sh`, shared with `anfs source`, and so is `repo push` (`anfs source
 push`): pushing is the one thing wsm does to a clone after it is made, and only when asked.
 
 ## Working in the tree
@@ -158,7 +158,7 @@ repositories:               # paths relative to the space's directory
     path: repos/app         # optional; left out, the name git clone would use (app)
   - url: git@github.com:lgat/docs    # cloned into docs
     name: docs              # optional; left out, the URL's last part
-  - source: anfs/core       # an anfs source by its id: its clone stays where anfs keeps it, linked here
+  - source: anfs/kernel       # an anfs source by its id: its clone stays where anfs keeps it, linked here
     path: core              # optional; left out, the id's last segment (url: clones one no list has)
 skills:                     # agent skills in the space's directory, for it alone
   - anfs/pmm-images                  # a source's skill: linked, live (git-excluded)
@@ -216,7 +216,7 @@ instead (install each space you need; keep the file in the space, where it is li
 what you want in the clone).
 
 **`containers:` and `machines:`** name what the space works with, as a stack's lists do: a name or
-`source/name`, references only (the resource is pcm's or pmm's). wsm checks their form (anything
+`<org>/<name>`, references only (the resource is pcm's or pmm's). wsm checks their form (anything
 else makes the space `invalid`) and shows them (`wsm ls <id> --json`: `containers`, `machines`);
 it never starts them: `pcm up` and `pmm up` do.
 
@@ -224,19 +224,19 @@ A repository's id is `<space id>/<path>` (`lgat/tech/web/app`). Its path may not
 lie inside a child space or hold one (`invalid`), so the longest prefix of an id that is a space is
 always its space. Two repositories of one `space.yml` may not share a path.
 
-**A `source:` entry** (anfs-mtsyn) is the anfs source of that id (`anfs/core`, `anfs/stack`, or
+**A `source:` entry** (anfs-mtsyn) is the anfs source of that id (`anfs/kernel`, `anfs/extensions`, or
 `anfs` for the organisation's default source), never a clone of the space's: its clone stays where
 anfs keeps the sources (`~/.local/share/anfs/sources/<org>/<name>`, a default source's at
 `<org>/anfs`), and `install` links the entry's path to it (absolute, so a moved space keeps it). A
-source no list has is added (`anfs src add <url> <id>`, the entry's `url:`) and one not cloned is
-cloned there (`anfs src update <id>`) first. Anything else at the path (a clone, a directory, a link
+source no list has is added (`anfs source add <id> <url>`, the entry's `url:`) and one not cloned is
+cloned there (`anfs source update <id>`) first. Anything else at the path (a clone, a directory, a link
 elsewhere) is refused, said, and never moved, `-f` or not. The space depends on the source, never
 the reverse: a space moved or reorganised never breaks the tools that run from the source. `wsm ls
 <id> --json`'s `links` has each one's state (`ok`, `missing`, `missing src`, `wrong`, `in the
 way`, `invalid`); `wsm repo ls` lists it (`source`, `source_dir`; its status the source's, `not
 linked` until the link is there), and the other tools count it as one of the space's repositories
-(dsm's store, chorus's guard, from either path). Its pulls are `anfs src update`'s and its pushes
-`anfs src push`'s (`repo ssh`, `push` and `id` pass it over); `remove` takes the link only while it
+(dsm's store, chorus's guard, from either path). Its pulls are `anfs source update`'s and its pushes
+`anfs source push`'s (`repo ssh`, `push` and `id` pass it over); `remove` takes the link only while it
 points at the source, never the clone.
 
 **A source's skill** (`<source>/<name>`, psm's addresses) is linked, never copied: its directory at

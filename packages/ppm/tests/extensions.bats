@@ -27,8 +27,8 @@ setup() {
   # The source t: a local path, linked where anfs keeps its sources
   SRC="$T/srcs/t"
   mkdir -p "$SRC/packages"
-  ln -s "$SRC" "$HOME/.local/share/anfs/sources/t"
-  printf 'sources:\n  t: {url: "%s"}\n' "$SRC" > "$HOME/.config/anfs/sources.yml"
+  mkdir -p "$HOME/.local/share/anfs/sources/t" && ln -s "$SRC" "$HOME/.local/share/anfs/sources/t/anfs"
+  printf 'organizations:\n  t: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$SRC" > "$HOME/.config/anfs/organizations.yml"
 }
 
 # ext: a package extending ppm with a command (ppm hello) and a function another package's hook calls
@@ -45,7 +45,7 @@ SH
 
 # ppm in a clean environment: HOME the temp one, no XDG_* or *_HOME from the caller
 ppm() {
-  env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
+  env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
     ANFS_LOG=off ANFS_EVENTS=off "$PPM" "$@" </dev/null
 }
 

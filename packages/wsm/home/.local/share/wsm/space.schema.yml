@@ -55,20 +55,20 @@ properties:
           title: URL
           description: >-
             What git clone takes (ssh or https; wsm repo ssh switches a GitHub clone to ssh). Needed
-            but for a source: entry whose source anfs has (anfs src ls).
+            but for a source: entry whose source anfs has (anfs source ls).
           type: string
           minLength: 1
           examples: ["git@github.com:you/thing"]
         source:
           title: Source
           description: >-
-            An anfs source's id (anfs src ls): <org> for an organisation's default source, <org>/<name>
-            for a delegated one. The repository is that source, its clone where anfs keeps it (cloned
-            there from url when missing), and the space gets a link at path to it. Pulled by anfs src
+            An anfs source's id (anfs source ls): <org> for an organisation's default source, <org>/<label>
+            for any other. The repository is that source, its clone where anfs keeps it (cloned
+            there from url when missing), and the space gets a link at path to it. Pulled by anfs source
             update, never by wsm; remove takes the link, never the clone.
           type: string
           pattern: "^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$"
-          examples: [anfs/core, anfs/stack, anfs]
+          examples: [anfs/kernel, anfs/extensions, anfs]
         name:
           title: Name
           description: >-
@@ -81,7 +81,7 @@ properties:
           title: Path
           description: >-
             Where it is cloned (a source's link), relative to the space's directory; left out, git's
-            name for it (a source's: the last segment of its id, core for anfs/core).
+            name for it (a source's: the last segment of its id, kernel for anfs/kernel).
             It stays inside the space, and neither lies in nor holds a child space.
           type: string
           examples: [repos/thing]

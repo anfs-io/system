@@ -40,7 +40,7 @@ pcm_setup() {
   source "$ANFS_LIB/config.sh"
   CLI_TOOL=pcm
   anfs_gitsrc_env
-  # Local sources are read where they are, so tests need no `anfs src update` to link them
+  # Local sources are read where they are, so tests need no `anfs source update` to link them
   GITSRC_LINK_LOCAL=true
   PCM_LOCAL_SOURCE=local
   RUNNER=(podman compose)
@@ -63,11 +63,12 @@ podman() {
   esac
 }
 
-# A local-path source <alias> at $T/src/<alias>, listed in anfs's sources.yml (in call order)
+# An organisation <org> (resolve: auto) whose default source is a local path, $T/src/<org>, in
+# anfs's organizations.yml (in call order)
 add_source() {
   mkdir -p "$T/src/$1/containers" "$ANFS_CONFIG_HOME"
-  [[ -s "$ANFS_SOURCES_LIST" ]] || echo sources: > "$ANFS_SOURCES_LIST"
-  printf '  %s: {url: "%s"}\n' "$1" "$T/src/$1" >> "$ANFS_SOURCES_LIST"
+  [[ -s "$ANFS_ORGS_LIST" ]] || echo organizations: > "$ANFS_ORGS_LIST"
+  printf '  %s: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$1" "$T/src/$1" >> "$ANFS_ORGS_LIST"
 }
 
 # A resource: define <dir> <name> [compose.yml content]

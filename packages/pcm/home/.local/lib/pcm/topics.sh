@@ -25,7 +25,7 @@ Sources:
          compose.yml is only settings, local.env, for a <name> defined
          elsewhere)
   anfs   ~/.local/share/anfs/sources/<org>/<source>/containers/<name>/compose.yml
-         (every anfs source with a containers/ directory: anfs src list; an
+         (every anfs source with a containers/ directory: anfs source list; an
          organisation's default source is its <org>/anfs)
 
 Runtime: every service runs as compose project <name> (a resource's

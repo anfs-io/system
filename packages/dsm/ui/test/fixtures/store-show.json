@@ -15,9 +15,9 @@
       "common": "/home/me/spaces/anfs-dev/runtime/.git"
     },
     {
-      "id": "anfs/core",
-      "path": "/home/me/.local/share/anfs/sources/anfs/core",
-      "common": "/home/me/.local/share/anfs/sources/anfs/core/.git"
+      "id": "anfs/kernel",
+      "path": "/home/me/.local/share/anfs/sources/anfs/kernel",
+      "common": "/home/me/.local/share/anfs/sources/anfs/kernel/.git"
     }
   ],
   "unresolved": [],

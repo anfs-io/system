@@ -22,12 +22,11 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   export ANFS_SOURCES_HOME="$XDG_DATA_HOME/anfs/sources"
-  GITSRC_LIST="$BATS_TEST_TMPDIR/sources.yml"
+  GITSRC_LIST="$BATS_TEST_TMPDIR/organizations.yml"
   GITSRC_DEFAULT_LIST="$BATS_TEST_TMPDIR/default.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false
-  printf 'sources:\n' > "$GITSRC_LIST"
-  printf 'sources:\n  core: {url: "file:///x/core.git"}\n' > "$GITSRC_DEFAULT_LIST"
+  printf 'organizations:\n  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' > "$GITSRC_LIST"
   PPM_STATE_HOME="$XDG_STATE_HOME/ppm"
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
@@ -102,7 +101,7 @@ STUB
     REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
     REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
   }
-  is_repo_name() { [[ -d "$ANFS_SOURCES_HOME/$1/packages" ]]; }
+  is_repo_name() { _ppm_repos_loaded; anfs_is_source "$1"; }
   update_ppm_if_needed() { :; }
   update_brew_if_needed() { :; }
   brew_missing() { :; }
@@ -142,10 +141,10 @@ cask:
 
 # pkg <repo> <name> <version> [package.yml lines]
 pkg() {
-  mkdir -p "$ANFS_SOURCES_HOME/$1/packages/$2"
-  printf 'version: %s\n%s\n' "$3" "${4:-}" > "$ANFS_SOURCES_HOME/$1/packages/$2/package.yml"
+  mkdir -p "$ANFS_SOURCES_HOME/$1/anfs/packages/$2"
+  printf 'version: %s\n%s\n' "$3" "${4:-}" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/package.yml"
 }
-file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3")"; printf '%s\n' "$4" > "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3"; }
+file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3")"; printf '%s\n' "$4" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
 sw() { cli_call "software list" "$@"; }
 
 # brew outdated's answer: "kind name from to [pinned]"...
@@ -166,9 +165,9 @@ brew_outdated() {
 hook_pkg() {
   pkg core "$1" 0.1.0
   if [[ "$2" == - ]]; then
-    printf 'upgrade() { :; }\n' > "$ANFS_SOURCES_HOME/core/packages/$1/install.sh"
+    printf 'upgrade() { :; }\n' > "$ANFS_SOURCES_HOME/core/anfs/packages/$1/install.sh"
   else
-    printf 'upgrade() { :; }\nupgrade_check() { echo "check $1" >> "$LOG"; printf "%%s" "%s"; }\n' "$2" > "$ANFS_SOURCES_HOME/core/packages/$1/install.sh"
+    printf 'upgrade() { :; }\nupgrade_check() { echo "check $1" >> "$LOG"; printf "%%s" "%s"; }\n' "$2" > "$ANFS_SOURCES_HOME/core/anfs/packages/$1/install.sh"
   fi
   run cmd_install "core/$1"
   [ "$status" -eq 0 ]
@@ -282,8 +281,8 @@ E
 other 2.0 2.0"
   hook_pkg quiet ""
   hook_pkg plain -
-  printf 'upgrade() { :; }\nupgrade_check() { return 3; }\n' > "$ANFS_SOURCES_HOME/core/packages/broken/install.sh" 2>/dev/null ||
-    { pkg core broken 0.1.0; printf 'upgrade() { :; }\nupgrade_check() { return 3; }\n' > "$ANFS_SOURCES_HOME/core/packages/broken/install.sh"; }
+  printf 'upgrade() { :; }\nupgrade_check() { return 3; }\n' > "$ANFS_SOURCES_HOME/core/anfs/packages/broken/install.sh" 2>/dev/null ||
+    { pkg core broken 0.1.0; printf 'upgrade() { :; }\nupgrade_check() { return 3; }\n' > "$ANFS_SOURCES_HOME/core/anfs/packages/broken/install.sh"; }
   run cmd_install core/broken
   run sw --kind=hook
   [ "$status" -eq 0 ]

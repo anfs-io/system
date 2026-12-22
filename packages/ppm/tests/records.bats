@@ -20,12 +20,11 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   export ANFS_SOURCES_HOME="$XDG_DATA_HOME/anfs/sources"
-  GITSRC_LIST="$BATS_TEST_TMPDIR/sources.yml"
+  GITSRC_LIST="$BATS_TEST_TMPDIR/organizations.yml"
   GITSRC_DEFAULT_LIST="$BATS_TEST_TMPDIR/default.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false
-  printf 'sources:\n  user: {url: "file:///x/user.git"}\n' > "$GITSRC_LIST"
-  printf 'sources:\n  core: {url: "file:///x/core.git"}\n' > "$GITSRC_DEFAULT_LIST"
+  printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' > "$GITSRC_LIST"
   PPM_STATE_HOME="$XDG_STATE_HOME/ppm"
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
@@ -57,7 +56,7 @@ setup() {
     REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
     REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
   }
-  is_repo_name() { [[ -d "$ANFS_SOURCES_HOME/$1/packages" ]]; }
+  is_repo_name() { _ppm_repos_loaded; anfs_is_source "$1"; }
   update_ppm_if_needed() { :; }
   update_brew_if_needed() { :; }
   brew_missing() { :; }
@@ -79,12 +78,12 @@ setup() {
   pkg core tool; file core tool .config/tool/rc tool; hooks core tool
 }
 
-meta() { echo "$ANFS_SOURCES_HOME/$1/packages/$2/package.yml"; }
-pkg() { mkdir -p "$ANFS_SOURCES_HOME/$1/packages/$2"; echo "version: 0.1.0" > "$(meta "$1" "$2")"; }
-file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3")"; echo "$4" > "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3"; }
+meta() { echo "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/package.yml"; }
+pkg() { mkdir -p "$ANFS_SOURCES_HOME/$1/anfs/packages/$2"; echo "version: 0.1.0" > "$(meta "$1" "$2")"; }
+file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3")"; echo "$4" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
 hooks() {
   printf 'post_install() { echo "install %s/%s" >> "%s"; }\npost_remove() { echo "remove %s/%s" >> "%s"; }\n' \
-    "$1" "$2" "$MARK" "$1" "$2" "$MARK" > "$ANFS_SOURCES_HOME/$1/packages/$2/install.sh"
+    "$1" "$2" "$MARK" "$1" "$2" "$MARK" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/install.sh"
 }
 tracker() { echo "$PPM_INSTALLED_DIR/$1.yml"; }
 by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
@@ -94,7 +93,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
 @test "remove: a package no source has any more is undone from its tracker, and list says gone" {
   cmd_install core/tool >/dev/null
   [ -L "$HOME/.config/tool/rc" ]
-  rm -rf "$ANFS_SOURCES_HOME/core/packages/tool"
+  rm -rf "$ANFS_SOURCES_HOME/core/anfs/packages/tool"
   ANFS_TABLE=tsv run cli_call list
   [[ "$output" == *"core/tool	gone	0.1.0"* ]]
   run cmd_remove core/tool
@@ -106,7 +105,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
 
 @test "remove: a gone package's link the person repointed elsewhere stays" {
   cmd_install core/tool >/dev/null
-  rm -rf "$ANFS_SOURCES_HOME/core/packages/tool"
+  rm -rf "$ANFS_SOURCES_HOME/core/anfs/packages/tool"
   rm "$HOME/.config/tool/rc"; echo mine > "$BATS_TEST_TMPDIR/mine"; ln -s "$BATS_TEST_TMPDIR/mine" "$HOME/.config/tool/rc"
   run cmd_remove tool
   [ "$status" -eq 0 ]
@@ -391,10 +390,10 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.cache/anfs/updated"
   export ANFS_LIB="$(cd "$(cd "$W/../distro/lib/anfs" && pwd)" && pwd)"
   ln -s "$(cd "$W/../distro/lib/ppm" && pwd)" "$HOME/.local/lib/ppm"
-  printf 'sources:\n  user: {url: "file:///x/user.git"}\n  core: {url: "file:///x/core.git"}\n' > "$HOME/.config/anfs/sources.yml"
+  printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' > "$HOME/.config/anfs/organizations.yml"
   touch "$HOME/.cache/anfs/updated/user" "$HOME/.cache/anfs/updated/core"
-  rm -f "$ANFS_SOURCES_HOME"/*/packages/*/install.sh
-  P() { env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$PATH" ANFS_LOG=off ANFS_EVENTS=off bash "$W/../distro/bin/ppm" "$@"; }
+  rm -f "$ANFS_SOURCES_HOME"/*/*/packages/*/install.sh
+  P() { env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$PATH" ANFS_LOG=off ANFS_EVENTS=off bash "$W/../distro/bin/ppm" "$@"; }
   run P install core/app
   [ "$status" -eq 0 ]
   run P remove -y base

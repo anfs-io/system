@@ -342,7 +342,7 @@ _dev_src_dir() {
 # source, where a new record is written
 _src_dir() {
   gitsrc_collect
-  [[ "$(gitsrc_index "$1")" != 9999 ]] || anfs_die_next "anfs src list" "source '$1' not found"
+  [[ "$(gitsrc_index "$1")" != 9999 ]] || anfs_die_next "anfs source list" "source '$1' not found"
   gitsrc_dir_reply "$1"
   local d="$REPLY"
   git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1 || anfs_die "source $1 is not a git checkout: $(anfs_display "$d")"
@@ -614,7 +614,7 @@ cmd_join() {
   _src_dir "$src"; dir="$REPLY"
   _src_pull "$dir"
   file="$dir/devices/$name/device.yml" id="$src/$name"
-  [[ -f "$file" ]] || anfs_die_next "anfs src update $src" "no record $id in $(anfs_display "$dir"): has the invitation been pushed?"
+  [[ -f "$file" ]] || anfs_die_next "anfs source update $src" "no record $id in $(anfs_display "$dir"): has the invitation been pushed?"
   D_FILE[$id]="$file"; _dev_read "$id"
   [[ -z "${D_ERR[$id]:-}" && "${D_TAG[$id]:-}" == map ]] || anfs_die_next "dvm lint" "$(anfs_display "$file") is not a record dvm can change"
   _joins "$id"
@@ -728,7 +728,7 @@ cmd_approve() {
     esac
   fi
   _bus_apply "$id"
-  anfs_next "on ${D_NAME[$id]}: anfs src update ${D_SRC[$id]}, then anfs bus reload nats (its link moves to its key)"
+  anfs_next "on ${D_NAME[$id]}: anfs source update ${D_SRC[$id]}, then anfs bus reload nats (its link moves to its key)"
 }
 
 cmd_revoke() {

@@ -15,7 +15,7 @@
 # The store's repos (whose commits count for its items: _fmt_progress, the index) are its tree:
 # every repository of the spaces that resolve their docs to it, but the stores themselves (and,
 # in the old shape, role: reference ones). A source the space works on is one of its repositories
-# too, an entry with `source: <alias>` (wsm's, anfs-mtsyn: the source's clone, linked into the
+# too, an entry with `source: <org>/<label>` (wsm's, anfs-mtsyn: the source's clone, linked into the
 # space), counted from the source's own directory even where the link is not made. The old
 # `stores.also` is read by nothing (dsm lint says so; `wsm migrate` turns it into source: entries).
 #
@@ -24,12 +24,12 @@
 # stores were found from spaces) is exactly the store's repos while its space has no stores:; a
 # file with `name:` in a repo no space calls a store is an old project, read too.
 #
-# A repo a store names is an id, never a path: a source's alias (`core`), a wsm repository id
-# (`anfs-dev/runtime`) or `<space>/<name>`, resolved through `anfs src ls --json` and `wsm repo
-# list --json`.
+# A repo a store names is an id, never a path: a source's (`anfs/kernel`; an organisation's
+# default source `<org>/anfs`, or `<org>`), a wsm repository id (`anfs/runtime`) or
+# `<space>/<name>`, resolved through `anfs source ls --json` and `wsm repo list --json`.
 #
 #   _pj_lists               the lists, into PJ_DIR[id] (its clone here; "" not cloned), PJ_SRC
-#                           (the source aliases), PJ_WSM (the wsm ids), PJ_ID_OF[canonical dir],
+#                           (the source ids), PJ_WSM (the wsm ids), PJ_ID_OF[canonical dir],
 #                           PJ_ROLE[id] (wsm's role, the old shape's), PJ_SPACE[id], PJ_NAME[id]
 #                           (its name in its space), PJ_SPDIR[space] (installed)
 #   _pj_roles               PJ_DOCS_OF[space] and PJ_REG_OF[space]: the stores each space resolves
@@ -69,17 +69,19 @@ _pj_lists() {
   sh="${WSM_SPACES_HOME:-}"
   if [[ -z "$sh" ]] && declare -F anfs_conf_value >/dev/null && anfs_conf_value wsm WSM_SPACES_HOME; then sh="$REPLY"; fi
   [[ -n "$sh" ]] || sh="$HOME/spaces"
-  PJ_WATCH+=("$ANFS_SOURCES_LIST" "$ANFS_SOURCES_ORGS" ${ANFS_SOURCES_DEFAULT:+"$ANFS_SOURCES_DEFAULT"} "$ANFS_SOURCES_HOME" "$sh")
+  PJ_WATCH+=("$ANFS_ORGS_LIST" "$ANFS_ORGS_DIR" ${ANFS_ORGS_DEFAULT:+"$ANFS_ORGS_DEFAULT"} "$ANFS_SOURCES_HOME" "$sh")
   if command -v anfs >/dev/null 2>&1; then
-    if out=$(anfs src ls --json </dev/null 2>/dev/null); then
+    if out=$(anfs source ls --json </dev/null 2>/dev/null); then
       while IFS=$'\t' read -r id dir; do
         [[ -n "$id" ]] || continue
         [[ -n "$dir" && -d "$dir" ]] || dir=""
         PJ_SRC+=("$id") PJ_KNOWN[$id]=src PJ_DIR[$id]="$dir"
+        # an organisation's default source, <org>/anfs, is named <org> too (a source: entry's id)
+        [[ "$id" != */anfs ]] || { PJ_KNOWN[${id%/anfs}]=src PJ_DIR[${id%/anfs}]="$dir"; }
         if [[ -n "$dir" ]]; then _canon "$dir"; PJ_ID_OF[$REPLY]="${PJ_ID_OF[$REPLY]:-$id}"; PJ_WATCH+=("$dir"); fi
       done < <(jq -r '.[] | [.source // "", .path // ""] | @tsv' <<< "$out" 2>/dev/null)
     else
-      $_DSM_HOT || anfs_warn "anfs src ls failed: the sources' repos are not found"
+      $_DSM_HOT || anfs_warn "anfs source ls failed: the sources' repos are not found"
     fi
   fi
   if command -v wsm >/dev/null 2>&1; then
@@ -91,7 +93,7 @@ _pj_lists() {
         [[ -n "$dir" && -d "$dir" ]] || dir=""
         # its name (wsm 0.23's name:; an older wsm's path, the same by default)
         [[ -n "$name" ]] || name="$path"
-        # a source: entry not linked into its space (yet): the source's own clone, by its alias
+        # a source: entry not linked into its space (yet): the source's own clone, by its id
         if [[ -z "$dir" && -n "$src" && -n "${PJ_DIR[$src]:-}" ]]; then
           PJ_WSM+=("$id") PJ_KNOWN[$id]=wsm PJ_DIR[$id]="${PJ_DIR[$src]}" PJ_ROLE[$id]="${role:-code}" PJ_SPACE[$id]="$space" PJ_NAME[$id]="$name"
           [[ -z "$space" || -z "$name" ]] || PJ_BYNAME["$space/$name"]="$id"
@@ -276,7 +278,7 @@ _pj_tree_ids() {
 }
 
 # Resolve one id into REPLY (its clone's directory); 1 and PJ_WHY (unknown, not cloned here, a
-# path) when it does not resolve. An id is a source's (anfs src ls: <org>, <org>/<name>) or a wsm
+# path) when it does not resolve. An id is a source's (anfs source ls: <org>, <org>/<label>) or a wsm
 # repository's (<space>/<path>, or <space>/<name>): <org>/<name> may be either
 _pj_resolve() {
   local id="$1"
@@ -286,14 +288,14 @@ _pj_resolve() {
   if [[ -z "${PJ_KNOWN[$id]:-}" ]]; then
     local s org=false
     for s in ${PJ_SRC[@]+"${PJ_SRC[@]}"}; do [[ "${s%%/*}" != "${id%%/*}" ]] || { org=true; break; }; done
-    if [[ "$id" != */* ]]; then PJ_WHY="no such source (anfs src ls)"
-    elif [[ "$id" != */*/* ]] && $org; then PJ_WHY="no such source or wsm repository (anfs src ls, wsm repo list)"
+    if [[ "$id" != */* ]]; then PJ_WHY="no such source (anfs source ls)"
+    elif [[ "$id" != */*/* ]] && $org; then PJ_WHY="no such source or wsm repository (anfs source ls, wsm repo list)"
     else PJ_WHY="no such wsm repository (wsm repo list)"; fi
     return 1
   fi
   if [[ -z "${PJ_DIR[$id]}" ]]; then
     if [[ "${PJ_KNOWN[$id]}" == wsm ]]; then PJ_WHY="not cloned here (wsm repo install $id)"
-    else PJ_WHY="not cloned here (anfs src update $id)"; fi
+    else PJ_WHY="not cloned here (anfs source update $id)"; fi
     return 1
   fi
   REPLY="${PJ_DIR[$id]}"

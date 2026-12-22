@@ -15,7 +15,7 @@ setup() {
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$HOME/.local/state/ppm/installed"
   export ANFS_LIB="$(cd "$pkgs/../distro/lib/anfs" && pwd)"
   ln -s "$pkgs/../distro/lib/ppm" "$HOME/.local/lib/ppm"
-  printf 'sources:\n' > "$HOME/.config/anfs/sources.yml"
+  printf 'organizations:\n' > "$HOME/.config/anfs/organizations.yml"
   export ANFS_LOG=off
 }
 
@@ -38,5 +38,5 @@ setup() {
   run "$PPM" help remove
   [[ "$output" == *"Do not ask before removing"* ]]
   run "$PPM" help install
-  [[ "$output" == *"Do not ask before installing a whole repo/ or @category"* ]]
+  [[ "$output" == *"Do not ask before installing a whole <org>/ or @category"* ]]
 }

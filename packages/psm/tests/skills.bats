@@ -42,12 +42,12 @@ STUB
   harness pi pi '~/.agents/skills' .agents/skills
 }
 
-# An anfs source <alias> at $T/srcs/<alias>, listed (with an optional URL) and linked like
-# `anfs src update` does
+# An organisation <org> (resolve: auto) whose default source is at $T/srcs/<org>, listed (with an
+# optional URL as its origin) and linked like `anfs source update` does
 source_dir() {
   mkdir -p "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
   ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1/anfs"
-  { [[ -s "$HOME/.config/anfs/sources.yml" ]] || echo sources: > "$HOME/.config/anfs/sources.yml"; printf '  %s: {url: "%s"}\n' "$1" "${2:-$T/srcs/$1}" >> "$HOME/.config/anfs/sources.yml"; }
+  { [[ -s "$HOME/.config/anfs/organizations.yml" ]] || echo organizations: > "$HOME/.config/anfs/organizations.yml"; printf '  %s: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$1" "${2:-$T/srcs/$1}" >> "$HOME/.config/anfs/organizations.yml"; }
 }
 
 # An installed ppm package ai/<pkg>: meta.agent <id>, meta.skills {user, project}

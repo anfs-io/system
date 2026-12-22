@@ -49,7 +49,7 @@ validate() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"depends: unknown package 'ghost'"* ]]
   [[ "$output" == *"depends: 'high' is a/high, above b: a dependency is in the service's own organisation or a lower-priority one"* ]]
-  [[ "$output" == *"depends: 'zz/nats': no organisation 'zz' (anfs src list)"* ]]
+  [[ "$output" == *"depends: 'zz/nats': no organisation 'zz' (anfs source list)"* ]]
 
   manifest b "depends: nats"
   validate b/ui

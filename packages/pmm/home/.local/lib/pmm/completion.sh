@@ -74,7 +74,7 @@ complete_image() {
   done | awk '!seen[$0]++'
 }
 # Every source there is a checkout of, by its id (image new --source): <org> for an
-# organisation's default source (<org>/anfs), <org>/<name> for a delegated one
+# organisation's default source (<org>/anfs), <org>/<label> for any other
 complete_source() {
   local d
   for d in "$ANFS_SOURCES_HOME"/*/*/; do

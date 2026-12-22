@@ -19,12 +19,12 @@ setup() {
   T="$BATS_TEST_TMPDIR"
   ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
   mkdir -p "$ANFS_SOURCES_HOME"
-  GITSRC_LIST="$T/sources.yml"
+  GITSRC_LIST="$T/organizations.yml"
   GITSRC_DEFAULT_LIST="$T/default.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false
   # Priority order: user, stack
-  printf 'sources:\n  user: {url: "file:///x/user.git"}\n  stack: {url: "file:///x/stack.git"}\n' > "$GITSRC_LIST"
+  printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n  stack: {resolve: auto, sources: {anfs: {origin: "file:///x/stack.git"}}}\n' > "$GITSRC_LIST"
 
   # shellcheck source=/dev/null
   source "$anfs/sources.sh"
@@ -55,7 +55,7 @@ check() { cli_call check "$@"; }
 
 # pkg <repo> <name> <file>...: a package in a source with those files under home/
 pkg() {
-  local d="$ANFS_SOURCES_HOME/$1/packages/$2" f
+  local d="$ANFS_SOURCES_HOME/$1/anfs/packages/$2" f
   mkdir -p "$d/home"
   echo "version: 1.0.0" > "$d/package.yml"
   shift 2
@@ -70,7 +70,7 @@ installed() {
 }
 
 # link <repo> <name> <file>: the link ppm makes
-link() { anfs_link_one "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3" "$HOME/$3"; }
+link() { anfs_link_one "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3" "$HOME/$3"; }
 
 # fixture: stack/git and stack/zsh installed, every link in place
 fixture() {
@@ -159,7 +159,7 @@ state() { yq -p json -r ".[] | select(.package == \"$1\" and .path == \"$HOME/$2
 
 @test "check: another package's link is wrong, not a layer" {
   fixture
-  rm "$HOME/.zshrc"; ln -s "$ANFS_SOURCES_HOME/stack/packages/git/home/.gitconfig" "$HOME/.zshrc"
+  rm "$HOME/.zshrc"; ln -s "$ANFS_SOURCES_HOME/stack/anfs/packages/git/home/.gitconfig" "$HOME/.zshrc"
   ANFS_TABLE=json run check
   [ "$status" -eq 1 ]
   [ "$(state stack/zsh .zshrc)" = "wrong -" ]
@@ -167,7 +167,7 @@ state() { yq -p json -r ".[] | select(.package == \"$1\" and .path == \"$HOME/$2
 
 @test "check: missing src (the package dropped the file) and gone (no source has the package)" {
   fixture
-  rm "$ANFS_SOURCES_HOME/stack/packages/zsh/home/.zshrc"
+  rm "$ANFS_SOURCES_HOME/stack/anfs/packages/zsh/home/.zshrc"
   installed old tool .toolrc
   ANFS_TABLE=json run check
   [ "$status" -eq 1 ]

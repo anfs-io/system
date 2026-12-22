@@ -249,7 +249,7 @@ setup() {
 
 @test "a source of the space (source:, anfs-mtsyn): its commits count from the link in the space and from its own path; stores.also is a lint warning" {
   repo lib
-  src lib "$HOME/lib"
+  src lib/anfs "$HOME/lib"
   # the space's link to the source, as wsm install makes it, and wsm's row for it
   ln -s "$HOME/lib" "$HOME/spacelib"
   jq --arg d "$HOME/spacelib" '. + [{repository: "acme/lib", status: "clean", space: "acme", path: "lib", dir: $d, role: "code", name: "lib", source: "lib"}]' \
@@ -272,7 +272,7 @@ setup() {
   printf 'repositories: []\nstores:\n  docs: docs\n  also: [lib]\n' > "$HOME/space.yml"
   rm -f "$HOME/.cache/dsm/stores.tsv"
   run dsm lint
-  [[ "$output" == *"stores.also is read by nothing now: a source the space works on is a repositories entry, {source: <alias>} (wsm migrate)"* ]]
+  [[ "$output" == *"stores.also is read by nothing now: a source the space works on is a repositories entry, {source: <org>/<label>} (wsm migrate)"* ]]
 }
 
 @test "list filters: the toolkit's list flags, comma lists; --needs, --assignee, --priority, --tags" {

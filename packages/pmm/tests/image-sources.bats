@@ -40,8 +40,8 @@ setup() { setup_images; }
   image "$T/srcs/both/images/new" "$(deb_yml)"
   image "$T/srcs/both/machines/images/stale" "$(deb_yml)"
   run load_images
-  [[ "$output" == *"old: machines/images/ is deprecated, read for one release: move it to images/"*"git mv machines/images images"* ]]
-  [[ "$output" == *"both: machines/images/ is not read beside images/"* ]]
+  [[ "$output" == *"old/anfs: machines/images/ is deprecated, read for one release: move it to images/"*"git mv machines/images images"* ]]
+  [[ "$output" == *"both/anfs: machines/images/ is not read beside images/"* ]]
   load_images 2>/dev/null
   [ "$(canon legacy)" = old/legacy ]
   [ "$(img_dir old/legacy)" = "$HOME/.local/share/anfs/sources/old/anfs/machines/images/legacy" ]

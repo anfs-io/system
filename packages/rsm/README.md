@@ -29,7 +29,7 @@ ppm install anfs/rsm
 
 | Command | What it does |
 | --- | --- |
-| `rsm list` | The report resources in the sources: `REPORT AUDIENCE DESCRIPTION`, the report its `source/name` (`--json`: `report`, `audience`, `description`, `path`, `shadowed`) |
+| `rsm list` | The report resources in the sources: `REPORT AUDIENCE DESCRIPTION`, the report its `<org>/<name>` (`--json`: `report`, `audience`, `description`, `path`, `shadowed`) |
 | `rsm show <report>` | One resource's settings, its source and the sources it shadows |
 | `rsm space` | The space's entries (`space.yml`'s `reports:`): `ENTRY REPORT AUDIENCE READS LAST` |
 | `rsm facts <entry> [--since] [--until]` | The facts of the entry's window, gathered with no AI: claims, evidence, findings, scores (`--json`: what the narrative is given) |

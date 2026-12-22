@@ -25,8 +25,8 @@ setup() {
   chmod +x "$T/bin/brew"
   SRC="$T/srcs/t"
   mkdir -p "$SRC/packages"
-  ln -s "$SRC" "$HOME/.local/share/anfs/sources/t"
-  printf 'sources:\n  t: {url: "%s"}\n' "$SRC" > "$HOME/.config/anfs/sources.yml"
+  mkdir -p "$HOME/.local/share/anfs/sources/t" && ln -s "$SRC" "$HOME/.local/share/anfs/sources/t/anfs"
+  printf 'organizations:\n  t: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$SRC" > "$HOME/.config/anfs/organizations.yml"
   # 1pkg: a digit first, a file, a tool extension directory and a hook
   local p="$SRC/packages/1pkg"
   mkdir -p "$p/home/.config/1pkg" "$p/home/.local/lib/tool.d/1pkg"
@@ -40,7 +40,7 @@ setup() {
 }
 
 ppm() {
-  env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
+  env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
     ANFS_LOG=off ANFS_EVENTS=off "$PPM" "$@" </dev/null
 }
 
@@ -62,7 +62,7 @@ ppm() {
   [[ "$output" == "Name: t/1pkg"$'\n'"Description: "*"starts with a digit"*$'\n'"Version: 0.6.0"$'\n'* ]]
   run ppm path 1pkg
   [ "$status" -eq 0 ]
-  [ "$output" = "$HOME/.local/share/anfs/sources/t/packages/1pkg" ]
+  [ "$output" = "$HOME/.local/share/anfs/sources/t/anfs/packages/1pkg" ]
   run ppm remove -y t/1pkg
   [ "$status" -eq 0 ]
   not test -e "$HOME/.config/1pkg/conf"
@@ -94,8 +94,8 @@ ppm() {
   echo org > "$org/packages/1pkg/home/.config/1pkg/org"
   printf 'version: 0.1.0\n' > "$org/packages/solo/package.yml"
   echo solo > "$org/packages/solo/home/.solo"
-  ln -s "$org" "$HOME/.local/share/anfs/sources/org"
-  printf 'sources:\n  org: {url: %s, resolve: explicit}\n  t: {url: %s}\n' "$org" "$SRC" > "$HOME/.config/anfs/sources.yml"
+  mkdir -p "$HOME/.local/share/anfs/sources/org" && ln -s "$org" "$HOME/.local/share/anfs/sources/org/anfs"
+  printf 'organizations:\n  org: {sources: {anfs: {origin: %s}}}\n  t: {resolve: auto, sources: {anfs: {origin: %s}}}\n' "$org" "$SRC" > "$HOME/.config/anfs/organizations.yml"
   run ppm install 1pkg
   [ "$status" -eq 0 ]
   [ -f "$HOME/.local/state/ppm/installed/t/1pkg.yml" ]

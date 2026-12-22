@@ -12,8 +12,9 @@ fi
 # A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
 [ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
 
-# Paths and sources come from anfs: one source list for every tool (`anfs src`), each source
-# cloned once under ~/.local/share/anfs/sources; pcm reads the containers/ directory of each
+# Paths and sources come from anfs: one view of the organisations and their sources for every
+# tool (`anfs organization`, `anfs source`), each source cloned once under
+# ~/.local/share/anfs/sources/<org>/<label>; pcm reads the containers/ directory of each
 if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
   echo "pcm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f anfs/anfs" >&2
   exit 1

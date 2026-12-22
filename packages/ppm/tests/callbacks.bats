@@ -21,12 +21,23 @@ setup() {
   # The mechanism is anfs's; ppm's part is in installer.sh: emitting, and how a handler runs
   # shellcheck source=/dev/null
   source "$anfs/log.sh"
+  source "$anfs/sources.sh"
+  source "$anfs/resolve.sh"
   source "$anfs/callbacks.sh"
   source "$lib/core.sh"
   source "$lib/packages.sh"
   source "$lib/installer.sh"
 
   CALLS="$BATS_TEST_TMPDIR/calls"
+  # the organisations the subscribers are of, in the machine's list (subscriber adds them)
+  GITSRC_LIST="$BATS_TEST_TMPDIR/organizations.yml" GITSRC_DEFAULT_LIST="" GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_LINK_LOCAL=false
+  printf 'organizations:\n' > "$GITSRC_LIST"
+  collect_repos() {
+    anfs_sources packages
+    REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
+    REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
+  }
 }
 
 messages() { cat "$PPM_MSG_FILE" 2>/dev/null; }
@@ -34,7 +45,8 @@ messages() { cat "$PPM_MSG_FILE" 2>/dev/null; }
 # An installed package whose install.sh defines <fn>, which logs its arguments to $CALLS
 # Usage: subscriber <repo> <pkg> <fn>
 subscriber() {
-  local dir="$ANFS_SOURCES_HOME/$1/packages/$2"
+  local dir="$ANFS_SOURCES_HOME/$1/anfs/packages/$2"
+  grep -q "^  $1:" "$GITSRC_LIST" || printf '  %s: {resolve: auto, sources: {anfs: {origin: "file:///x/%s.git"}}}\n' "$1" "$1" >> "$GITSRC_LIST"
   mkdir -p "$dir" "$PPM_INSTALLED_DIR/$1"
   echo "version: 0.1.0" > "$PPM_INSTALLED_DIR/$1/$2.yml"
   cat > "$dir/install.sh" <<EOF
@@ -53,7 +65,7 @@ register() {
 @test "a callback that exits is reported like one that fails" {
   subscriber ai psm a
   subscriber pde other c
-  echo 'a() { exit 4; }' >> "$ANFS_SOURCES_HOME/ai/packages/psm/install.sh"
+  echo 'a() { exit 4; }' >> "$ANFS_SOURCES_HOME/ai/anfs/packages/psm/install.sh"
   register ai/psm a
   register pde/other c
 
@@ -113,7 +125,7 @@ register() {
   subscriber ai psm a
   subscriber pde broken b
   subscriber pde other c
-  echo 'b() { return 3; }' >> "$ANFS_SOURCES_HOME/pde/packages/broken/install.sh"
+  echo 'b() { return 3; }' >> "$ANFS_SOURCES_HOME/pde/anfs/packages/broken/install.sh"
   register ai/psm missing_fn
   register pde/broken b
   register pde/other c

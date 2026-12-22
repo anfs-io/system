@@ -24,7 +24,7 @@ anfs bus restart anfsd
 anfs bus reload                     # the dispatch rules again (SIGHUP)
 anfs bus notify-test                # a notification through the running anfsd: sent, or why not
 anfs agents rules                   # RULE STATUS SPACE ON AS HARNESS TOOLS (what a run may use: tools:, else read-only)
-anfs agents match --type report.filed --space anfs-dev --subject r-1 --data to=file \
+anfs agents match --type report.filed --space anfs --subject r-1 --data to=file \
   --data package=anfs/pcm          # what the rules would do with that event; starts nothing
 anfs agents ls                      # the runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE
 anfs agents show <run>; anfs agents logs <run> -f; anfs agents stop <run>
@@ -106,8 +106,8 @@ rules:
 ```
 
 `on:` is what a `wake:` rule takes (a type glob, `subject`, `data`, `space`). anfsd's notify sink
-gathers a space's events for 10 s and tells you once (`anfs-dev: merge core +3 (r-20261024-2)`,
-`anfs-dev: 2 approvals waiting`; the message is what to run next, `anfs inbox` or `anfs events
+gathers a space's events for 10 s and tells you once (`anfs: merge core +3 (r-20261024-2)`,
+`anfs: 2 approvals waiting`; the message is what to run next, `anfs inbox` or `anfs events
 ls`), so an approval answered at once (`auto`) is not told; at most one a minute per space. It
 delivers through `anfs notify` (anfs/anfs: terminal-notifier when it is on PATH, else osascript, on
 macOS; notify-send on Linux, which needs your session bus; or `ANFS_NOTIFY_CMD`), and

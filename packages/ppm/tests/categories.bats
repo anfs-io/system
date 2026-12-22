@@ -11,12 +11,12 @@ setup() {
 
   T="$BATS_TEST_TMPDIR"
   ANFS_SOURCES_HOME="$T/sources"
-  GITSRC_LIST="$T/sources.yml"
+  GITSRC_LIST="$T/organizations.yml"
   GITSRC_DEFAULT_LIST="$T/default.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false
   # Priority order: user, stack
-  printf 'sources:\n  user: {url: "file:///x/user.git"}\n  stack: {url: "file:///x/stack.git"}\n' > "$GITSRC_LIST"
+  printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n  stack: {resolve: auto, sources: {anfs: {origin: "file:///x/stack.git"}}}\n' > "$GITSRC_LIST"
 
   # shellcheck source=/dev/null
   source "$anfs/sources.sh"
@@ -38,7 +38,7 @@ setup() {
     REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
     REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
   }
-  is_repo_name() { [[ -d "$ANFS_SOURCES_HOME/$1/packages" ]]; }
+  is_repo_name() { _ppm_repos_loaded; anfs_is_source "$1"; }
 
   # @category asks (anfs_confirm); -y is what the tests give
   force=false
@@ -55,7 +55,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
 
 # pkg <repo> <name> [package.yml lines...]
 pkg() {
-  local dir="$ANFS_SOURCES_HOME/$1/packages/$2"
+  local dir="$ANFS_SOURCES_HOME/$1/anfs/packages/$2"
   mkdir -p "$dir"
   shift 2
   { echo "version: 0.1.0"; printf '%s\n' "$@"; } > "$dir/package.yml"
@@ -130,7 +130,7 @@ pkg() {
 
 @test "categories is a key ppm owns, not an unknown one" {
   pkg stack claude 'categories: [ai]'
-  run meta_extra_keys "$ANFS_SOURCES_HOME/stack/packages/claude"
+  run meta_extra_keys "$ANFS_SOURCES_HOME/stack/anfs/packages/claude"
   [ -z "$output" ]
 }
 

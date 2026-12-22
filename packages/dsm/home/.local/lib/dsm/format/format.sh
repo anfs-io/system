@@ -670,7 +670,7 @@ _fmt_in() { [[ " $2 " == *" $1 "* ]]; }
 # the source; an item's own file is its item's page, a unit's file its unit's). Empty when
 # DSM_UI_URL is. The routes are the ui plugin's (ui/plugin.rb's path declarations), the mapping
 # FORMAT.md 2.9.7's: change them together. ?repo= names the project (the plugin's choice of
-# project: a wsm repository id, <space>/<path>), when its source is one; an anfs source's alias is
+# project: a wsm repository id, <space>/<path>), when its source is one; an anfs source's id is
 # not, and is left out (the ui's own choice then)
 _fmt_url() {
   local kind="$1" ref="$2" base="${DSM_UI_URL:-}" q=""
@@ -700,7 +700,7 @@ _fmt_url_only() {
 
 # The store's definition (FORMAT.md 2.6), [lint: project]: its settings unreadable or wrong (the
 # store is skipped); each id of its repos that resolves to no repo here, an error naming it (a
-# source's alias anfs does not know, a wsm repository wsm does not, a path); one not cloned here, a
+# source's id anfs does not know, a wsm repository wsm does not, a path); one not cloned here, a
 # warning. A store not migrated yet (no .anfs/store.yml: its progress is not read), [lint:
 # migrate]: an error naming dsm migrate. A store with no id (.anfs/id), the old keys it is still
 # read from, and an old project (name: in the old settings file, that no space calls a store):
@@ -718,7 +718,7 @@ _fmt_lint_project() {
   done
   if [[ -z "$pidx" ]]; then
     [[ -f "$FMT_SRC/$f" ]] || return 0
-    _lint "$f" 0 project warning "this repo is not one anfs knows here (anfs src ls, wsm repo list): no docs store is found from it"
+    _lint "$f" 0 project warning "this repo is not one anfs knows here (anfs source ls, wsm repo list): no docs store is found from it"
     return 0
   fi
   # where an old key is, its line
@@ -736,11 +736,11 @@ _fmt_lint_project() {
         name)  _fmt_lint_key_line name
                _lint "$f" "$ln" project warning "name: is deprecated: a store is named by its prefix: (and its space); remove it" ;;
         repos) _fmt_lint_key_line repos
-               _lint "$f" "$ln" project warning "repos: is deprecated: a store's repos are its space's tree (space.yml's repositories:, a source as {source: <alias>}); name the rest there, then remove it" ;;
+               _lint "$f" "$ln" project warning "repos: is deprecated: a store's repos are its space's tree (space.yml's repositories:, a source as {source: <org>/<label>}); name the rest there, then remove it" ;;
         repos-ignored) _fmt_lint_key_line repos
-               _lint "$f" "$ln" project warning "repos: is not read: the space's repositories: are (a source as {source: <alias>}); remove it" ;;
+               _lint "$f" "$ln" project warning "repos: is not read: the space's repositories: are (a source as {source: <org>/<label>}); remove it" ;;
         also)  ln=$(grep -n -m1 -E "^ *$DSM_ALSO_KEY:" "${P_FILE[$pidx]}" 2>/dev/null) && ln="${ln%%:*}" || ln=0
-               _lint "${P_FILE[$pidx]}" "$ln" project warning "stores.$DSM_ALSO_KEY is read by nothing now: a source the space works on is a repositories entry, {source: <alias>} (wsm migrate)" ;;
+               _lint "${P_FILE[$pidx]}" "$ln" project warning "stores.$DSM_ALSO_KEY is read by nothing now: a source the space works on is a repositories entry, {source: <org>/<label>} (wsm migrate)" ;;
         roles) ln=$(grep -n -m1 -E "^ *(- )?role:" "${P_FILE[$pidx]}" 2>/dev/null) && ln="${ln%%:*}" || ln=0
                _lint "${P_FILE[$pidx]}" "$ln" project warning "a repositories entry's role: is deprecated: the space names its stores in stores: {docs: <name>} (wsm migrate)" ;;
       esac

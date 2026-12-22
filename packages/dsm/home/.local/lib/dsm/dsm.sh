@@ -406,7 +406,7 @@ _cache_open() {
 # (its id), P_SPACE, P_DEP (the old keys it was read from; unmigrated: its old settings file), P_UP (the store above it: its parent space's docs, a wsm repository id; ""
 # at the top: anfs-hw0r8), P_AWAY (RS: the tree's repositories not cloned here, <space>/<name>).
 # From its cache, found again first when it is stale (wsm repo list,
-# wsm ls, anfs src ls, a yq per file). format/ and index/ read only these
+# wsm ls, anfs source ls, a yq per file). format/ and index/ read only these
 declare -a P_NAME=() P_FILE=() P_CFILE=() P_STATUS=() P_STYPE=() P_SPATH=()
 declare -a P_SCANON=() P_SCOMMON=() P_REPOS=() P_RCANON=() P_RCOMMON=() P_PREFIX=() P_SID=() P_IDS=() P_INAMES=() P_AWAY=()
 declare -a P_UNRES=() P_STORE=() P_SPACE=() P_DEP=() P_UP=()

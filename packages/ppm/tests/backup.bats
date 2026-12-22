@@ -38,7 +38,7 @@ setup() {
   source "$lib/installer.sh"
 
   BACKUP="$PPM_STATE_HOME/backup"
-  PKG="$ANFS_SOURCES_HOME/stack/packages/tool"
+  PKG="$ANFS_SOURCES_HOME/stack/anfs/packages/tool"
   mkdir -p "$PKG/home/.config/tool"
   echo "from the package" > "$PKG/home/.config/tool/rc"
   PPM_SKIP_FILE=""
@@ -103,7 +103,7 @@ mine() {
 }
 
 @test "a link into the sources is ppm's own: deleted, not backed up" {
-  local other="$ANFS_SOURCES_HOME/stack/packages/old/home/.config/tool"
+  local other="$ANFS_SOURCES_HOME/stack/anfs/packages/old/home/.config/tool"
   mkdir -p "$other" "$HOME/.config/tool"
   echo old > "$other/rc"
   ln -s "$other/rc" "$HOME/.config/tool/rc"
@@ -172,7 +172,7 @@ mine() {
 }
 
 @test "a backup that is a link into the sources is ppm's own: dropped, even when it resolves" {
-  local old="$ANFS_SOURCES_HOME/stack/packages/old/home/.config/tool"
+  local old="$ANFS_SOURCES_HOME/stack/anfs/packages/old/home/.config/tool"
   mkdir -p "$old" "$BACKUP/files/.config/tool"
   echo old > "$old/rc"
   ln -s "$old/rc" "$BACKUP/files/.config/tool/rc"
@@ -217,17 +217,17 @@ mine() {
 
 @test "a dangling link into the sources is replaced without -f (a file moved between packages)" {
   mkdir -p "$HOME/.config/tool"
-  ln -s ../../.local/share/anfs/sources/stack/packages/gone/home/.config/tool/rc "$HOME/.config/tool/rc"
+  ln -s ../../.local/share/anfs/sources/stack/anfs/packages/gone/home/.config/tool/rc "$HOME/.config/tool/rc"
   force=false stow_package "$PKG"
   [ "$(cat "$HOME/.config/tool/rc")" = "from the package" ]
 }
 
-# Another package's live link at .config/tool/rc, installed: <source>/<name>, its tracker holding it
+# Another package's live link at .config/tool/rc, installed: <org>/<name>, its tracker holding it
 other_pkg() {
-  local p="$ANFS_SOURCES_HOME/$1/packages/$2"
+  local p="$ANFS_SOURCES_HOME/$1/anfs/packages/$2"
   mkdir -p "$p/home/.config/tool" "$HOME/.config/tool" "$PPM_INSTALLED_DIR/$1"
   echo "from $1/$2" > "$p/home/.config/tool/rc"
-  ln -s "../../.local/share/anfs/sources/$1/packages/$2/home/.config/tool/rc" "$HOME/.config/tool/rc"
+  ln -s "../../.local/share/anfs/sources/$1/anfs/packages/$2/home/.config/tool/rc" "$HOME/.config/tool/rc"
   printf 'version: 1\nfiles:\n  - .config/tool/rc\n  - .config/tool/other\n' > "$PPM_INSTALLED_DIR/$1/$2.yml"
 }
 
@@ -247,13 +247,13 @@ other_pkg() {
   [[ "$output" == *"replace   ~/.config/tool/rc  (extra/dev's, which this package replaces)"* ]]
 }
 
-@test "replaces: <source>/<name> names only that source's; a package it does not name is still in the way" {
+@test "replaces: <org>/<name> names only that organisation's; a package it does not name is still in the way" {
   printf 'version: 0.1.0\nreplaces: [extra/dev]\n' > "$PKG/package.yml"
   other_pkg more dev
   force=false run stow_package "$PKG"
   [ "$status" -eq 1 ]
   [[ "$output" == *"existing target is stowed to a different package: .config/tool/rc"* ]]
-  [[ "$(readlink "$HOME/.config/tool/rc")" == */more/packages/dev/* ]]
+  [[ "$(readlink "$HOME/.config/tool/rc")" == */more/anfs/packages/dev/* ]]
   printf 'version: 0.1.0\nreplaces: [other]\n' > "$PKG/package.yml"
   force=false run stow_package "$PKG"
   [ "$status" -eq 1 ]
@@ -269,7 +269,7 @@ other_pkg() {
 }
 
 @test "layers: the higher layer's files are skipped by exact name, + and . included" {
-  local user="$ANFS_SOURCES_HOME/user/packages/tool"
+  local user="$ANFS_SOURCES_HOME/user/anfs/packages/tool"
   mkdir -p "$user/home/.config/tool"
   echo user > "$user/home/.config/tool/rc"
   echo user > "$user/home/.config/tool/a+b.c"
