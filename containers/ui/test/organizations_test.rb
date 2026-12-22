@@ -104,6 +104,20 @@ class OrganizationsTest < UiTest
     end
   end
 
+  test "reads a space's resources from the same file: each the ui's own or a plugin's, the ui's its own" do
+    skip "core's checkout is not here" unless CORE
+
+    resources = Anfs::ReservedNames.resource_words
+    assert_equal OrganizationRoutes::RESOURCES.sort, resources.select { |_, whose| whose == "core" }.keys.sort
+    assert_equal %w[docs items register units], resources.select { |_, whose| whose == "dsm" }.keys.sort
+    assert_empty resources.keys & Anfs::ReservedNames.all # a resource is a space's word, not the top's
+    Dir.mktmpdir do |dir|
+      File.write(file = File.join(dir, "words"), "admin\nhelp top\nitems resource dsm\nspaces  resource\n")
+      assert_equal %w[admin help], Anfs::ReservedNames.words(file)
+      assert_equal({ "items" => "dsm", "spaces" => "core" }, Anfs::ReservedNames.resource_words(file))
+    end
+  end
+
   test "places a plugin's path in Admin, or in an organisation; one already there as it is" do
     assert_equal "/admin/items/x", Anfs.place(nil, "/items/x")
     assert_equal "/lgat/items?repo=a", Anfs.place("lgat", "/items?repo=a")
@@ -191,6 +205,8 @@ module OrgPages
       next catalog_answer(params) if method == "anfs.catalog.list"
       next root if [method, params] == ["wsm.show", { "space" => "anfs" }]
       next shown("lgat/next") if [method, params] == ["wsm.show", { "space" => "lgat/next" }]
+      next shown("anfs/technical", "containers" => ["postgres"]) if params == { "space" => "anfs/technical" }
+      next shown("anfs/technical/web", "id" => "cccccccccc") if params == { "space" => "anfs/technical/web" }
 
       FakeTools.failure("wsm: nothing defined under #{params.values.last}")
     end
@@ -200,7 +216,11 @@ module OrgPages
     [{ "space" => "anfs", "status" => "ok", "dir" => "/s/anfs", "note" => nil, "id" => "aaaaaaaaaa", "holder" => nil },
      { "space" => "anfs/orig", "status" => nil, "dir" => nil, "note" => nil, "id" => nil, "holder" => nil },
      { "space" => "lgat/next", "status" => "ok", "dir" => "/s/lgat/next", "note" => nil, "id" => "bbbbbbbbbb",
-       "holder" => nil }]
+       "holder" => nil },
+     { "space" => "anfs/technical", "status" => "ok", "dir" => "/s/anfs/technical", "note" => nil, "id" => "dddddddddd",
+       "holder" => nil },
+     { "space" => "anfs/technical/web", "status" => "ok", "dir" => "/s/anfs/technical/web", "note" => nil,
+       "id" => "cccccccccc", "holder" => nil }]
   end
 
   def rail = last_response.body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
@@ -224,9 +244,9 @@ class OrganizationPagesTest < AppTest
 
     assert last_response.ok?
     body = last_response.body
-    assert_has body, "Organization", 'id="space"', "kernel", 'href="/anfs/spaces/orig"', 'href="/anfs/packages"',
+    assert_has body, "Organization", 'id="space"', "kernel", 'href="/anfs/orig"', 'href="/anfs/packages"',
                ">Events<"
-    refute_has body, 'href="/anfs/spaces/anfs"', 'href="/lgat/spaces/next"', 'aria-label="Breadcrumb"'
+    refute_has body, 'href="/anfs/anfs"', 'href="/lgat/next"', 'href="/anfs/spaces/', 'aria-label="Breadcrumb"'
     switcher = body[%r{<details[^>]*org-switcher.*?</details>}m]
     assert_has switcher, 'href="/lgat"', 'href="/anfs"', 'href="/new"', "New organization", 'href="/admin"'
     refute_has switcher, "All"
@@ -236,7 +256,7 @@ class OrganizationPagesTest < AppTest
     get "/lgat"
 
     assert last_response.ok?
-    assert_has last_response.body, "Organization", 'href="/lgat/spaces/next"', "Recent activity"
+    assert_has last_response.body, "Organization", 'href="/lgat/next"', "Recent activity"
     refute_has last_response.body, 'id="space"'
   end
 
@@ -292,17 +312,63 @@ class OrganizationCatalogPagesTest < AppTest
     refute_has last_response.body, "CF_TOKEN"
   end
 
-  test "lists its other spaces, and opens one in its pages; its root space is its Home" do
+  test "lists its other spaces, and opens one at its path; its root space is its Home" do
     get "/anfs/spaces"
-    assert_has last_response.body, 'href="/anfs/spaces/orig"'
-    refute_has last_response.body, "lgat/next", 'href="/anfs/spaces/anfs"'
+    assert_has last_response.body, 'href="/anfs/orig"'
+    refute_has last_response.body, "lgat/next", 'href="/anfs/anfs"', 'href="/anfs/spaces/'
 
-    get "/lgat/spaces/next"
+    get "/lgat/next"
     assert last_response.ok?
-    assert_has last_response.body, 'href="/lgat/spaces"'
-    get "/anfs/spaces/next"
+    crumbs = last_response.body[%r{<nav[^>]*breadcrumb.*?</nav>}mi]
+    assert_has crumbs, 'href="/lgat"', "next"
+    get "/anfs/next"
     assert_equal 404, last_response.status
-    get "/anfs/spaces/anfs"
+    get "/anfs/anfs"
+    assert_equal 404, last_response.status
+    # no compatibility route for the old form
+    get "/lgat/spaces/next"
+    assert_equal 404, last_response.status
+  end
+
+  test "reads a path segment by segment: a space, a space under it, then a resource of the last" do
+    get "/anfs/technical"
+    assert last_response.ok?
+    assert_has last_response.body, 'href="/anfs/technical/web"'
+    get "/anfs/technical/web"
+    assert last_response.ok?
+    crumbs = last_response.body[%r{<nav[^>]*breadcrumb.*?</nav>}mi]
+    assert_has crumbs, 'href="/anfs"', 'href="/anfs/technical"', "web"
+
+    get "/anfs/technical/spaces"
+    assert_has last_response.body, 'href="/anfs/technical/web"'
+    refute_has last_response.body, 'href="/anfs/orig"'
+    get "/anfs/technical/web/spaces"
+    assert last_response.ok?
+    get "/anfs/technical/nope"
+    assert_equal 404, last_response.status
+    get "/anfs/technical/web/nope/items"
+    assert_equal 404, last_response.status
+  end
+
+  test "a sub-space's containers are the ones it declares; the catalog's other kinds are the root's" do
+    get "/anfs/technical/containers"
+    assert last_response.ok?
+    assert_has last_response.body, 'href="/anfs/technical/containers/postgres"', "1 containers"
+    refute_has last_response.body, "anfs/redis"
+    get "/anfs/technical/containers/postgres"
+    assert_has last_response.body, "PostgreSQL"
+    get "/anfs/technical/containers/redis"
+    assert_equal 404, last_response.status
+    get "/anfs/technical/packages"
+    assert_equal 404, last_response.status
+    get "/anfs/containers"
+    assert_has last_response.body, "anfs/redis", "anfs/postgres"
+  end
+
+  test "a sub-space's events are its own" do
+    get "/anfs/technical/events"
+    assert last_response.ok?
+    get "/anfs/technical/events/01900000-0000-7000-8000-000000000000"
     assert_equal 404, last_response.status
   end
 

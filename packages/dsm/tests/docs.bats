@@ -231,9 +231,10 @@ setup() {
   [ "${#lines[@]}" -eq 2 ] && [[ "${lines[1]}" == next:* ]]
   run dsm config set DSM_UI_URL=https://ui.example.ts.net/
   [ "$status" -eq 0 ]
-  # a store is a wsm repository (its space's role: docs): ?repo=<its id>
-  [ "$(dsm store list --json | jq -r '.[0].source_id')" = acme/docs ]
-  local q="?repo=acme/docs"
+  # a store is a wsm repository (its space's role: docs), the docs store of space acme: its pages
+  # are at the space's path (anfs-r569a), with no ?repo= (the ui knows the store from the path)
+  [ "$(dsm store list --json | jq -r '.[0].source_id + " " + .[0].space')" = "acme/docs acme" ]
+  local q=""
   run dsm show acme-k3q7 --url
   [ "$status" -eq 0 ] && [ "$output" = "https://ui.example.ts.net/acme/items/acme-k3q7$q" ]
   run dsm show alpha --url

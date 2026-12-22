@@ -256,8 +256,31 @@ module Views
       end
     end
 
+    # The spaces right under a space, on its page in its organisation: each a link to its page (its
+    # path), its status; and the list of every space under it
+    class SubSpaces < Phlex::HTML
+      # spaces: [[row, href]]; all: the list of every space under it
+      def initialize(spaces:, all:)
+        @spaces = spaces
+        @all = all
+      end
+
+      def view_template
+        ul(class: "sub-spaces m-0 flex list-none flex-col gap-1 p-0 text-sm") do
+          @spaces.each do |row, href|
+            li(class: "flex min-w-0 items-baseline gap-2") do
+              a(href:, class: "min-w-0 flex-1 truncate font-medium") { row.space.split("/").last }
+              span(class: "shrink-0 text-xs #{MUTED}") { row.status.to_s }
+            end
+          end
+        end
+        a(href: @all, class: "mt-2 inline-block text-sm") { "Every space under it ›" }
+      end
+    end
+
     # A space's events, on its page in its organisation: the newest few, each a link to it, and the
-    # whole list of them (its organisation's Events, filtered to the space)
+    # whole list of them (the root space's: its organisation's Events, filtered to it; a sub-space's
+    # its own, /<org>/<path>/events)
     class SpaceEvents < Phlex::HTML
       include Views::Clock
 
@@ -276,18 +299,25 @@ module Views
         ul(class: "space-events m-0 flex list-none flex-col gap-1 p-0 text-sm") do
           @events.first(SHOWN).each do |entry|
             li(class: "flex min-w-0 items-baseline gap-2") do
-              a(href: @org.path("events", entry.id), class: "min-w-0 flex-1 truncate") do
+              a(href: "#{base}/#{entry.id}", class: "min-w-0 flex-1 truncate") do
                 Anfs::EventDescription.line(entry)
               end
               span(class: "shrink-0 text-xs #{MUTED}") { clock(entry.time, style: :day, now: @now) }
             end
           end
         end
-        values = @events.map(&:space).uniq
-        query = URI.encode_www_form(values.map { ["space", it] })
-        a(href: "#{@org.path("events")}?#{query}", class: "mt-2 inline-block text-sm") do
-          "All #{@events.size} events ›"
-        end
+        a(href: all_href, class: "mt-2 inline-block text-sm") { "All #{@events.size} events ›" }
+      end
+
+      private
+
+      def root? = @space == @org.name
+      def base = root? ? @org.path("events") : "/#{@space}/events"
+
+      def all_href
+        return base unless root?
+
+        "#{base}?#{URI.encode_www_form(@events.map(&:space).uniq.map { ["space", it] })}"
       end
     end
   end

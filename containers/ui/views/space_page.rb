@@ -4,12 +4,13 @@ require "yaml"
 require_relative "row_action"
 
 module Views
-  # One space (/spaces/<space>; anfs-iaonu, anfs-qen3r), over `wsm show <space> --json`: the way
+  # One space (/<org>/<space path>, Admin's /admin/spaces/<space>; anfs-iaonu, anfs-qen3r,
+  # anfs-r569a), over `wsm show <space> --json`: the way
   # back (Views::Crumbs over trail), its id, status and action; then, beside its repositories and
   # skills (each a list that scrolls on its own), its status in plain words with what puts it right
   # (SpaceStatus), its properties, what the plugins add (a section each: a package's view of the
   # space, as its stores and guard), and its space.yml (rendered, and as written, a line each a
-  # link's target). A skill opens its page under the space (/spaces/<space>/skills/<name>).
+  # link's target). A skill opens its page under the space (<space's page>/skills/<name>).
   #
   #   render Views::SpacePage.new(trail: [["Spaces", "/admin/spaces"], ["lgat/spikes", nil]], space: result.rows)
   #

@@ -26,10 +26,11 @@ module Views
 
       # org: Anfs::Organizations::Organization; key: the kind; rows: its rows in the organisation
       # (Anfs::CatalogFilters.rows); query: the page's; note: a line under the header (a source it
-      # could not read), or nil
-      def initialize(org:, key:, rows:, query: "", note: nil)
+      # could not read), or nil; path: the list's (a sub-space's: /lgat/technical/containers)
+      def initialize(org:, key:, rows:, query: "", note: nil, path: nil) # rubocop:disable Metrics/ParameterLists
         @org = org
         @key = key
+        @path = path || org.path(key)
         @rows = rows
         @query = query.to_s
         @note = note
@@ -39,11 +40,12 @@ module Views
         section(id: "org-#{@key}", class: "panel") do
           turbo_frame(id: FRAME, target: "_top") do
             filters = Anfs::CatalogFilters.for(@key).parse(@query, @rows)
-            sidebar = CatalogSidebar.new(filters:, path: @org.path(@key), key: @key)
+            sidebar = CatalogSidebar.new(filters:, path: @path, key: @key)
             label = Anfs::CatalogFilters.label(@key)
             render ListPage.new(filters:, sidebar:, title: label, noun: label.downcase, name: "org-catalog",
                                 below: (-> { note } if @note)) do
-              render CatalogTable.new(filters:, sidebar:, params: Rack::Utils.parse_query(@query), org: @org, key: @key)
+              render CatalogTable.new(filters:, sidebar:, params: Rack::Utils.parse_query(@query), org: @org, key: @key,
+                                      base: @path)
             end
           end
         end
@@ -92,9 +94,11 @@ module Views
                  Column.new(key: "tags", label: "Tags", sort: false, width: "w-40"),
                  Column.new(key: "status", label: "Status", width: "w-28")].freeze
 
-      def initialize(filters:, sidebar:, params:, org:, key:)
+      # base: the list's path, its rows' pages under it
+      def initialize(filters:, sidebar:, params:, org:, key:, base: nil) # rubocop:disable Metrics/ParameterLists
         @org = org
         @key = key
+        @base = base || org.path(key)
         label = Anfs::CatalogFilters.label(key).downcase
         super(filters:, sidebar:, params:, columns: COLUMNS, name: "org-catalog", noun: label)
       end
@@ -115,7 +119,7 @@ module Views
       end
 
       def name(record)
-        a(href: Anfs::Back.link(@org.path(@key, record.name), back), data: { turbo_frame: "_top" },
+        a(href: Anfs::Back.link("#{@base}/#{record.name}", back), data: { turbo_frame: "_top" },
           title: record.address,
           class: "block min-w-0 truncate font-medium hover:no-underline after:absolute after:inset-0") { record.name }
         span(class: "block truncate text-xs #{MUTED}") { record.address }

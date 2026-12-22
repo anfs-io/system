@@ -462,12 +462,16 @@ class App < Roda
     result = rpc.read { it.wsm.skill.show(skill: "#{space}/#{name}") }
     return if missing?(result)
 
-    back = list_back(Views::Spaces::PATH)
-    trail = [["Spaces", back], [space, space_path(space, back: (back unless back == Views::Spaces::PATH))],
-             [name, nil]]
+    # in its organisation: the space's crumbs (its path), then the skill
+    trail = organization ? org_skill_trail(space, name) : admin_skill_trail(space, name)
     content = Views::SkillPage.new(trail:, skill: (result.rows if result.ok?), error: (result unless result.ok?),
                                    command: "wsm skill show")
-    layout(name, "spaces", content)
+    layout(name, organization ? "org-space" : "spaces", content)
+  end
+
+  def admin_skill_trail(space, name)
+    back = list_back(Views::Spaces::PATH)
+    [["Spaces", back], [space, space_path(space, back: (back unless back == Views::Spaces::PATH))], [name, nil]]
   end
 
   # A read that found nothing (the tools' exit 1, EX_NOTFOUND): a 404, not a failure to show

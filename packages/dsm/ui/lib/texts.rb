@@ -43,7 +43,7 @@ module DsmUi
   # it is the list, else the list and then that page, named), then this page: [[label, href]]; list:
   # the list's link (items_path, with the project)
   def trail(back, here, list = "/items")
-    path = back.split("?").first.sub(%r{\A/(?!items|units)[^/]+(?=/(items|units)(/|\z))}, "")
+    path = back.split("?").first.sub(%r{\A(?:/(?!items/|units/)[^/]+)+?(?=/(items|units)(/|\z))}, "")
     middle = case path
              when "/items" then [["Items", back]]
              when "/items/board" then [["Items", list], ["Board", back]]

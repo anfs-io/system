@@ -286,6 +286,19 @@ module Anfs
       (Plugin::RESERVED + ReservedNames.all + @reserved).include?(prefix) || taken.include?(prefix)
     end
 
+    # Its organisation pages (/<org>/<space path>/items): each a space's resource in reserved-names,
+    # so no space can be named as one (anfs-r569a: a resource's name ends a space's path); not
+    # checked when the file is not there
+    def organization_pages_reserved(plugin)
+      return if ReservedNames.resources.empty? || !plugin.respond_to?(:organization_pages_declared)
+
+      word = plugin.organization_pages_declared.find { !ReservedNames.resource?(it) }
+      return unless word
+
+      raise Plugin::Error, "organization_pages #{word}: not a space's resource in the kernel's reserved-names " \
+                           "(a space could be named so): add `#{word} resource <package>` there"
+    end
+
     def changed_libs(before, now)
       now.select { |file, mtime| mtime && before[file] != mtime && file.include?("/lib/") }.keys
     end
@@ -303,6 +316,7 @@ module Anfs
     def load_one(dir)
       plugin = define(dir)
       prefixes_free(plugin)
+      organization_pages_reserved(plugin)
       names_free(plugin)
       @plugins[plugin.name] = plugin
       install(plugin)

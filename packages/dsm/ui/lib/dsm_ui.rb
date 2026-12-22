@@ -54,7 +54,9 @@ module DsmUi
     failed = [projects, repos].find { !it.ok? }
     return [[], failed] if failed
 
-    [of_org(addressable(projects.rows, repos.rows), org), nil]
+    all = addressable(projects.rows, repos.rows)
+    self.store_spaces = all
+    [of_org(all, org), nil]
   end
 
   def addressable(projects, repos)
@@ -83,21 +85,13 @@ module DsmUi
   # The one asked for (a repo id), else the first
   def choose(projects, repo) = projects.find { it.repo == repo } || projects.first
 
-  # The project setting, kept per browser for every page of the plugin
+  # The project setting, kept per browser for Admin's pages (an organisation's read their place's)
   COOKIE = "anfs_items_repo"
   # Where choosing a project goes back to: the page it was chosen on
-  # (an organisation's: /<org>/items)
-  ORG_PREFIX = "(?:/[A-Za-z0-9][A-Za-z0-9._-]*)?"
+  # (an organisation's or one of its spaces': /<org>/items, /<org>/<space path>/items)
+  ORG_PREFIX = "(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*"
   PROJECT_BACK = [%r{\A#{ORG_PREFIX}/items(/[a-z]+)?\z}, %r{\A#{ORG_PREFIX}/docs(/decisions)?\z},
                   %r{\A#{ORG_PREFIX}/units/#{UNIT_PATTERN}\z}, %r{\A#{ORG_PREFIX}/register\z}].freeze
-
-  # A request's projects, a failed read, and the one it is about (?repo=, else the cookie's, else
-  # the first): [projects, failed, project]
-  # In an organisation (scope: the app, its organization), its stores only
-  def context(plugin, request, scope = nil)
-    projects, failed = projects(plugin, org(scope)&.name)
-    [projects, failed, choose(projects, request.params["repo"] || request.cookies[COOKIE])]
-  end
 
   # Lower priority first (0 is the most urgent), none last; then the newest
   def sort(items)
@@ -195,3 +189,4 @@ require_relative "lists"
 require_relative "search"
 require_relative "space"
 require_relative "graph"
+require_relative "place"

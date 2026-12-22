@@ -70,7 +70,7 @@ machine() {
   [[ "$output" == *"  - dup-0001  (dup, prose, ambiguous prefix: Gamma one)"* ]]
   [[ "$output" == *$'Backlinks:\n  - alp-a2a2  (alp, link: Alpha follow-up)'* ]]
   DSM_UI_URL=http://ui.test run dsm show alp-a1a1 --repo alpha/docs --json
-  [ "$(jf "$output" '[.refs[0].url, .backlinks[1].url] | join(",")')" = "http://ui.test/beta/items/bet-b1b1?repo=beta/docs,http://ui.test/beta/items/bet-b1b1?repo=beta/docs" ]
+  [ "$(jf "$output" '[.refs[0].url, .backlinks[1].url] | join(",")')" = "http://ui.test/beta/items/bet-b1b1,http://ui.test/beta/items/bet-b1b1" ]
   # without the index: the refs still (read from the file), no backlinks
   DSM_INDEX=off run dsm show alp-a1a1 --repo alpha/docs --json
   [ "$(jf "$output" '.refs | length')" = 4 ] && [ "$(jf "$output" '.backlinks | length')" = 0 ]

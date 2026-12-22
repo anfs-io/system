@@ -975,7 +975,8 @@ class DsmIdsTest < DsmItemsBase
 end
 
 # In an organisation (anfs/ui's organisation pages, anfs-ky0g6): /rws/items is rws's stores only,
-# every link under /rws
+# every link under /rws; a store is known from the page's path (anfs-r569a): /rws/items the root
+# space's, /rws/infra/items infra's (its own, or the one above it it uses), no ?repo= in a link
 class DsmOrganizationTest < DsmItemsBase
   include RwsProject
 
@@ -986,6 +987,11 @@ class DsmOrganizationTest < DsmItemsBase
               "ui" => true, "sources" => [] }]
     ui.opts[:organizations] = Anfs::Organizations.new(rpc: FakeTools.new({ "anfs.organization.list" => orgs }),
                                                       reserved: [])
+    # rws/infra, a sub-space that uses its parent's store (dsm store show --space says the one above)
+    fixtures[["wsm.show", { "space" => "rws/infra" }]] = { "space" => "rws/infra", "status" => "ok", "repos" => [] }
+    fixtures[["dsm.store.show", { "space" => "rws/infra" }]] =
+      fixture("store-show.json").merge("space" => "rws", "for_space" => "rws/infra",
+                                       "source" => { "id" => rws, "path" => "/home/me/spaces/rws/docs" })
   end
 
   test "lists the organisation's stores' items only, every link in it" do
@@ -993,8 +999,40 @@ class DsmOrganizationTest < DsmItemsBase
 
     assert last_response.ok?
     assert_has(body, 'href="/rws/items/board"', 'data-href="/rws/items/', 'href="/rws/items"')
-    refute_has(body, "anfs-dev/docs", 'href="/admin/items')
+    refute_has(body, "anfs-dev/docs", 'href="/admin/items', "repo=")
+  end
+
+  test "knows the store from the path: no ?repo= in its links; an old link with ?repo= still opens" do
+    get "/rws/items/rws-udlp"
+    assert last_response.ok?
+    assert_has(body, '<a href="/rws/units/sites">sites</a>', '<a href="/rws/items/rws-a1b2">rws-a1b2</a>')
+    refute_has(body, "repo=")
+
     get "/rws/items/rws-udlp", repo: rws
-    assert_has(body, '<a href="/rws/units/sites?repo=rws/docs">sites</a>')
+    assert last_response.ok?
+    assert_has(body, '<a href="/rws/units/sites">sites</a>')
+    refute_has(body, "repo=rws")
+  end
+
+  test "a sub-space's pages read the store it uses, and link under its path" do
+    get "/rws/infra/items"
+
+    assert last_response.ok?
+    assert_has(body, 'href="/rws/infra/items/board"', 'data-href="/rws/infra/items/')
+    refute_has(body, "repo=")
+    tabs = body[%r{<nav[^>]*class="page-tabs.*?</nav>}m]
+    assert_has(tabs, 'href="/rws/infra/items/board"')
+    refute_has(tabs, 'href="/rws/items/board"') # the rail's are the organisation's (its root space's)
+    get "/rws/infra/items/rws-udlp"
+    assert_has(body, '<a href="/rws/infra/units/sites">sites</a>')
+    crumbs = body[%r{<nav aria-label="breadcrumb".*?</nav>}m]
+    assert_has(crumbs, 'href="/rws/infra/items"')
+  end
+
+  test "an attention line on the organisation's Home links to the record at its store's space" do
+    project = DsmUi.projects(ui.opts[:plugins].first).first.find { |row| row.repo == rws }
+    assert_equal "/rws/items/rws-a1b2", DsmUi.home_path("rws", project, "/items/rws-a1b2")
+    admin = DsmUi::Project.new(name: "rws", repo: rws, source: "/s")
+    assert_equal "/items/x?repo=rws/docs", DsmUi.home_path(nil, admin, "/items/x")
   end
 end

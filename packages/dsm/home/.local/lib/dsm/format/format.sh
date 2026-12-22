@@ -669,16 +669,15 @@ _fmt_in() { [[ " $2 " == *" $1 "* ]]; }
 # A record's page in the anfs ui into REPLY: item <id>, notice <id> (FORMAT.md 2.12), unit <unit>, or doc <path> (relative to
 # the source; an item's own file is its item's page, a unit's file its unit's). Empty when
 # DSM_UI_URL is. The routes are the ui plugin's (ui/plugin.rb's path declarations), the mapping
-# FORMAT.md 2.9.7's: change them together. ?repo= names the project (the plugin's choice of
-# project: a wsm repository id, <space>/<path>), when its source is one; an anfs source's id is
-# not, and is left out (the ui's own choice then)
+# FORMAT.md 2.9.7's: change them together. The page is at the store's space's path (_fmt_ui_base),
+# ?repo= only for a store no space has alone (a wsm repository id, <space>/<path>; an anfs source's
+# id is not one, and is left out)
 _fmt_url() {
   local kind="$1" ref="$2" base q=""
   REPLY=""
   [[ -n "${DSM_UI_URL:-}" ]] || return 0
-  _fmt_ui_base "${FMT_PI:+${P_SID[$FMT_PI]:-}}"; base="$REPLY"
+  _fmt_ui_base "${FMT_PI:-}"; base="$REPLY" q="$FMT_UI_Q"
   REPLY=""
-  [[ -z "${FMT_PI:-}" || "${P_SID[$FMT_PI]:-}" != */* ]] || q="?repo=${P_SID[$FMT_PI]}"
   if [[ "$kind" == doc ]]; then
     if [[ "$ref" =~ ^items/($FMT_ID_PAT)-[^./]+\.md$ ]]; then kind=item ref="${BASH_REMATCH[1]}"
     elif [[ "$ref" =~ ^units/([^/.]+)\.md$ ]]; then kind=unit ref="${BASH_REMATCH[1]}"
@@ -692,12 +691,27 @@ _fmt_url() {
   esac
 }
 
-# Where a project's pages are in the anfs ui, into REPLY: DSM_UI_URL, then its organisation's
-# place (/<org>: the first segment of its wsm repository id <space>/<path>), else Admin's (/admin,
-# every organisation's stores: anfs-ky0g6). Usage: _fmt_ui_base <the project's source id>
+# Where a project's pages are in the anfs ui, into REPLY, and the query its links carry into
+# FMT_UI_Q: DSM_UI_URL, then its space's path (anfs-r569a: /<org>/<space path>, the space whose docs
+# store it is, P_SPACE; the ui knows the store from the path: no query), else its organisation's
+# (/<org>: the first segment of its wsm repository id <space>/<path>) with ?repo= (a store no space
+# has alone: the ui's override), else Admin's (/admin, every organisation's stores: anfs-ky0g6).
+# Usage: _fmt_ui_base <the project's index, or empty>
 _fmt_ui_base() {
-  REPLY="${DSM_UI_URL%/}"
-  if [[ "$1" == */* ]]; then REPLY+="/${1%%/*}"; else REPLY+="/admin"; fi
+  local i="$1" sid="" space="" k n=0
+  REPLY="${DSM_UI_URL%/}" FMT_UI_Q=""
+  if [[ -n "$i" ]]; then sid="${P_SID[$i]:-}" space="${P_SPACE[$i]:-}"; fi
+  [[ "$space" != "-" ]] || space=""
+  if [[ -n "$space" ]]; then
+    for k in "${!P_SPACE[@]}"; do [[ "${P_SPACE[$k]}" != "$space" ]] || n=$((n + 1)); done
+  fi
+  if [[ "$sid" == */* && -n "$space" && "$n" -eq 1 ]]; then
+    REPLY+="/$space"
+  elif [[ "$sid" == */* ]]; then
+    REPLY+="/${sid%%/*}" FMT_UI_Q="?repo=$sid"
+  else
+    REPLY+="/admin"
+  fi
 }
 
 # dsm show --url: the link alone, or why there is none

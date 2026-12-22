@@ -19,6 +19,20 @@ the work and where to look; read those before writing.
   directory: `plugin.rb` (`Anfs::Plugin.define`), `views/`, `lib/`, `public/`, `test/`. Copy the
   shape of `packages/dsm/ui/` (Items, Documents, the Register). A plugin brings no gems.
 
+## Where a page is: its path
+
+A page belongs to Admin (`/admin/...`, the machine's) or to a space of an organisation:
+`/<org>/<space path>/<resource>[/<sub-resource>]` (anfs-r569a), no `/spaces/` segment. The root
+space's resources are the organisation's (`/anfs/items`, `/anfs/containers`), a sub-space's follow
+its path (`/anfs/technical/docs`, `/roteoh/clients/acme/items`); the path is read segment by
+segment and a resource's name ends the space path, so every resource name (core's
+`OrganizationRoutes::RESOURCES`, a plugin's `organization_pages`) is a `<word> resource <whose>`
+line of the kernel's `distro/lib/anfs/reserved-names` (wsm refuses it as a space's name; the ui
+refuses a plugin whose organisation page is not there). A new resource adds its line. Build links
+with the named paths only (`item_path(id)`; a plugin writes `/items/...` and the ui places it at
+the request's space: `place_path`), never by hand, and never with `?repo=` or another query that
+says which store or space the path already says.
+
 ## A list page
 
 Four pieces, never a hand-rolled sidebar, toolbar or table. The worked example is

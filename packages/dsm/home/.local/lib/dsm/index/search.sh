@@ -301,9 +301,7 @@ _sr_cmd() {
     dbs+=("$IDX_DB")
     _idx_q "$FMT_SRC/"; src="$REPLY"
     if [[ -n "${DSM_UI_URL:-}" ]]; then
-      _fmt_ui_base "${j:+${P_SID[$j]:-}}"; _idx_q "$REPLY"; bq="$REPLY"
-      q=""
-      [[ -z "$j" || "${P_SID[$j]:-}" != */* ]] || q="?repo=${P_SID[$j]}"
+      _fmt_ui_base "$j"; q="$FMT_UI_Q"; _idx_q "$REPLY"; bq="$REPLY"
       _idx_q "$q"; qq="$REPLY"
     else
       bq="NULL" qq="''"
@@ -546,8 +544,7 @@ _sr_grep_cmd() {
       fi
       local base="" q="" label="" sid=""
       if [[ -n "${DSM_UI_URL:-}" ]]; then
-        _fmt_ui_base "${j:+${P_SID[$j]:-}}"; base="$REPLY"
-        [[ -z "$j" || "${P_SID[$j]:-}" != */* ]] || q="?repo=${P_SID[$j]}"
+        _fmt_ui_base "$j"; base="$REPLY" q="$FMT_UI_Q"
       fi
       [[ -z "$j" ]] || label="${P_NAME[$j]}" sid="${P_STORE[$j]}"
       {

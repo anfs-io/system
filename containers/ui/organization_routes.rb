@@ -1,17 +1,31 @@
 # frozen_string_literal: true
 
-# An organisation's pages (anfs-ky0g6), included in App: /<org> its Home, /<org>/spaces and a
-# space, /<org>/events and an event, /<org>/<kind> its catalog (packages, containers, images,
-# skills, blueprints, targets) and one of them, and a plugin's organisation pages (/<org>/items:
-# Anfs::Plugin#organization_pages). Every read is the organisation's: its rows of the kinds the
-# poller keeps (its namespace: Anfs::Organizations.owns?), its events (about its spaces and its
-# resources), its catalog (anfs catalog list for blueprints and targets); a plugin's routes run with
-# organization set and keep to it.
+# An organisation's pages (anfs-ky0g6), included in App. A path is /<org>/<space path>/<resource>
+# (anfs-r569a): read segment by segment, a segment that is a resource's name (RESOURCES, and a
+# plugin's organisation pages: items, docs, ...) ends the space path, every other one is a space
+# under the one before it. So /<org> is its Home (its root space), /<org>/<resource> the root
+# space's (the organisation's: /anfs/items, /anfs/containers), /<org>/technical a sub-space's page,
+# /<org>/technical/docs its resource, /roteoh/clients/acme/items a nested one's. Resource names are
+# reserved for spaces at every level (the kernel's reserved-names; wsm new refuses them). A
+# space's resources: spaces (its sub-spaces), events (about it), skills/<name> (one it declares),
+# containers (the ones it declares, at the root the organisation's catalog), the catalog's other
+# kinds (the root's only) and a plugin's organisation pages (Anfs::Plugin#organization_pages),
+# whose routes run with organization and space set and keep to them (dsm: the space's docs store).
+# Every read is the organisation's: its rows of the kinds the poller keeps (its namespace:
+# Anfs::Organizations.owns?), its events (about its spaces and its resources), its catalog (anfs
+# catalog list for blueprints and targets).
 # The last organisation is remembered (a cookie) for /.
 module OrganizationRoutes
+  # The resources of a space that are the ui's own (a plugin's organisation pages are the others):
+  # each a `resource core` line of the kernel's reserved-names (a test holds them equal)
+  RESOURCES = %w[spaces events packages containers images skills blueprints targets].freeze
+
   # The organisation the request is in, nil outside one (Admin, Help): a plugin's routes and paths
   # read it
   attr_reader :organization
+  # The space the request is in, its id (lgat, the root space; lgat/technical): nil outside an
+  # organisation. A plugin's routes read it (dsm: the space's docs store)
+  attr_reader :space
 
   # Where an organisation's page refresh follows (the hub keys; page updates refresh it whole): by
   # its `show`
@@ -27,9 +41,14 @@ module OrganizationRoutes
 
   def organizations = opts[:organizations]
 
-  # A plugin's path (/items/x) where this request is: its organisation's (/lgat/items/x), else
-  # Admin's (/admin/items/x). Its path blocks give theirs so (Anfs::RouteNames::Mount)
-  def place_path(path) = Anfs.place(organization, path)
+  # A plugin's path (/items/x) where this request is: its space's (/lgat/items/x, the root space;
+  # /lgat/technical/items/x), else Admin's (/admin/items/x). Its path blocks give theirs so
+  # (Anfs::RouteNames::Mount)
+  def place_path(path) = Anfs.place(organization && (space || organization.name), path)
+
+  # A path of space id's (/<id>/items/x: its resource), the one a plugin's link to a record of
+  # another space's goes to (dsm: an item of a store above); Admin's path when there is no organisation
+  def space_place_path(id, path) = organization ? Anfs.place(id, path) : place_path(path)
   def catalog = opts[:catalog]
 
   # Where / goes: the organisation the cookie remembers, else the first, else Admin
@@ -42,34 +61,91 @@ module OrganizationRoutes
   def org_events_base = organization ? organization.path("events") : Views::Events::PATH
 
   # A space's page: in its organisation's pages when the request is in that organisation (its root
-  # space is its Home, /<org>; another at /<org>/spaces/<path>), else Admin's
+  # space is its Home, /<org>; another at its path, /<org>/<path>), else Admin's
   def space_href(space)
     org = organization
     return "#{Views::Spaces::PATH}/#{space}" unless org&.owns?(space)
     return org.path if space == org.name
 
-    org.path("spaces", space.delete_prefix("#{org.name}/"))
+    "/#{space}"
   end
 
   private
 
   def org_route(route, org)
     @organization = org
+    @space = org.name
     remember(org)
     route.is { route.get { org_layout(org.name, "org", org_home(org)) } }
-    route.on("spaces") { org_spaces(route, org) }
-    route.on("events") { org_events_routes(route, org) }
-    route.on(String) { |key| org_kind(route, org, key) }
+    space_route(route, org, org.name)
   end
 
-  # A plugin's organisation page (/<org>/items), else a kind of its catalog: the list, one of it
-  def org_kind(route, org, key)
-    found = plugins.at(key)
-    return plugin_route(route, *found) if found && organization_page?(found.first, key)
-    return unless Anfs::CatalogFilters::KINDS.include?(key)
+  # The rest of the path in space id: a resource of it, else a space under it (its page, and its
+  # own rest); nil, a 404, for a segment that is neither
+  def space_route(route, org, id)
+    route.on(String) do |segment|
+      next space_resource(route, org, id, segment) if resource?(segment)
 
-    route.get(true) { org_catalog(org, key) }
-    route.get(:org_name) { |name| org_resource(org, key, name) }
+      sub = "#{id}/#{segment}"
+      next unless space?(sub)
+
+      @space = sub
+      route.is { route.get { org_space_page(org, sub) } }
+      space_route(route, org, sub)
+    end
+  end
+
+  # A space's resource: the ui's own (RESOURCES), else a plugin's organisation page
+  def resource?(segment) = RESOURCES.include?(segment) || !org_plugin(segment).nil?
+
+  def org_plugin(key)
+    found = plugins.at(key)
+    found if found && organization_page?(found.first, key)
+  end
+
+  # Whether id is a space wsm defines: the Spaces kind's rows, else (not polled yet) wsm show
+  def space?(id)
+    return true if store.rows("spaces").any? { it.space == id }
+
+    result = rpc.read { it.wsm.show(space: id) }
+    result.ok? && result.rows.respond_to?(:space)
+  end
+
+  def root?(org, id) = id == org.name
+
+  # A resource of space id: its sub-spaces, its events, a skill it declares, its containers, the
+  # catalog's other kinds (the root's), a plugin's organisation page
+  def space_resource(route, org, id, key)
+    @space = id
+    return plugin_route(route, *org_plugin(key)) if org_plugin(key)
+
+    case key
+    when "spaces" then org_spaces(route, org, id)
+    when "events" then org_events_routes(route, org, id)
+    when "skills" then org_skills(route, org, id)
+    else org_kind(route, org, id, key)
+    end
+  end
+
+  # A kind of the catalog: the list, one of it. At the root the organisation's; in a sub-space only
+  # containers, the ones it declares (space.yml's containers:)
+  def org_kind(route, org, id, key)
+    return unless root?(org, id) || key == "containers"
+
+    route.get(true) { org_catalog(org, key, id) }
+    route.get(:org_name) { |name| org_resource(org, key, name, id) }
+  end
+
+  # Skills: at the root the catalog's (one of it, else a skill the root space declares); in a
+  # sub-space a skill it declares (its list is its page's)
+  def org_skills(route, org, id)
+    if root?(org, id)
+      route.get(true) { org_catalog(org, "skills", id) }
+      route.get(:org_name) { |name| org_resource(org, "skills", name, id) || space_skill_page(id, name) }
+    else
+      route.get(true) { route.redirect(space_href(id)) }
+      route.get(:space_skill) { |name| space_skill_page(id, name) }
+    end
   end
 
   def organization_page?(plugin, key) = plugin.respond_to?(:organization_page?) && plugin.organization_page?(key)
@@ -120,51 +196,89 @@ module OrganizationRoutes
 
   def catalog_rows(key, org) = Anfs::CatalogFilters.rows(key, org.name, store:, catalog:)
 
-  # The kind's snapshot with only the organisation's rows (nil until it is first read; a failure as it is)
-  def org_snapshot(key, org)
+  # The kind's snapshot with only the organisation's rows (nil until it is first read; a failure as
+  # it is); under: a space's id, only the spaces below it
+  def org_snapshot(key, org, under: org.name)
     snapshot = store[key]
     return snapshot unless snapshot&.result&.ok?
 
-    result = snapshot.result.with(rows: org_rows(key, org))
+    rows = org_rows(key, org)
+    rows = rows.select { it.space.start_with?("#{under}/") } unless under == org.name
+    result = snapshot.result.with(rows:)
     Anfs::Store::Snapshot.new(result:, changed_at: snapshot.changed_at)
   end
 
-  def org_spaces(route, org)
+  # Its sub-spaces (the root's: every space of the organisation but the root), and their list's path
+  def org_spaces(route, org, id)
     route.get(true) do
       org_layout("Spaces", "org-spaces",
-                 Views::Spaces.new(snapshot: org_snapshot("spaces", org), jobs: (jobs.latest("spaces") if may_act?),
-                                   query: request.query_string, path: org.path("spaces")))
+                 Views::Spaces.new(snapshot: org_snapshot("spaces", org, under: id),
+                                   jobs: (jobs.latest("spaces") if may_act?), query: request.query_string,
+                                   path: Anfs.place(id, "/spaces")))
     end
-    route.get(:space) { |rest| org_space_page(org, "#{org.name}/#{rest}") }
   end
 
-  # One of its spaces: the space's page (wsm show), its events beside what the plugins add
+  # One of its spaces: the space's page (wsm show), its events beside what the plugins add. Its
+  # crumbs are its path: the organisation, each space above it, then it (the list it was opened
+  # from after the organisation, when it was)
   def org_space_page(org, id)
     result = rpc.read { it.wsm.show(space: id) }
     return if missing?(result)
 
-    back = back_to(list = org.path("spaces"))
-    trail = [[org.name, org.path], ["Spaces", back], [id, nil]]
-    org_layout(id, "org-space", space_content(id, result, back, trail:, list:, extra: [space_events(org, id)]))
+    parent = id.rpartition("/").first
+    list = Anfs.place(parent, "/spaces")
+    back = back_to(list)
+    extra = [*sub_spaces(org, id), space_events(org, id)]
+    org_layout(id, "org-space", space_content(id, result, back, trail: space_trail(org, id, back, list), list:, extra:))
+  end
+
+  # The spaces right under it, a section of its page (none: no section): [label, component, error]
+  def sub_spaces(org, id)
+    rows = org_rows("spaces", org).select { it.space.match?(%r{\A#{Regexp.escape(id)}/[^/]+\z}) }
+    return [] if rows.empty?
+
+    spaces = rows.map { [it, space_href(it.space)] }
+    [["Spaces", Views::Org::SubSpaces.new(spaces:, all: "/#{id}/spaces"), nil]]
+  end
+
+  # A skill space id declares, in its organisation: the organisation, the space's path, the skill
+  def org_skill_trail(id, name)
+    org = organization
+    segments = id == org.name ? [] : id.delete_prefix("#{org.name}/").split("/")
+    [[org.name, org.path], *segments.each_index.map { |i| [segments[i], "/#{org.name}/#{segments[0..i].join("/")}"] },
+     [name, nil]]
+  end
+
+  def space_trail(org, id, back, list)
+    segments = id.delete_prefix("#{org.name}/").split("/")
+    above = segments[0...-1].each_with_index.map { |seg, i| [seg, "/#{org.name}/#{segments[0..i].join("/")}"] }
+    [[org.name, org.path], *([["Spaces", back]] unless back == list), *above, [segments.last, nil]]
   end
 
   # A space's events, a section of its page: [label, component, error]
   def space_events(org, id)
-    events = org_log(org).all.select { [id, space_id_of(id)].compact.include?(it.space) }
-    ["Events", Views::Org::SpaceEvents.new(org:, space: id, events:, now:), nil]
+    ["Events", Views::Org::SpaceEvents.new(org:, space: id, events: space_log(org, id).all, now:), nil]
   end
 
   def space_id_of(space) = store.rows("spaces").find { it.space == space }&.id
 
-  def org_events_routes(route, org)
+  # Its events: the organisation's at the root, a sub-space's about it
+  def org_events_routes(route, org, id)
+    log = root?(org, id) ? org_log(org) : space_log(org, id)
     route.get(true) do
-      org_layout("Events", "org-events", Views::Events.new(log: org_log(org), params: query_lists, now:))
+      org_layout("Events", "org-events", Views::Events.new(log:, params: query_lists, now:))
     end
-    route.get(:event_id) do |id|
-      next unless (entry = org_log(org).find(id))
+    route.get(:event_id) do |event|
+      next unless (entry = log.find(event))
 
-      org_layout(entry.type, "org-events", Views::EventPage.new(entry:, back: back_to(org.path("events"))))
+      org_layout(entry.type, "org-events", Views::EventPage.new(entry:, back: back_to(Anfs.place(id, "/events"))))
     end
+  end
+
+  # A sub-space's events: about it (its path, or its id)
+  def space_log(org, id)
+    ids = [id, space_id_of(id)].compact
+    OrgLog.new(entries: org_log(org).all.select { ids.include?(it.space) }, state: opts[:events].state)
   end
 
   def org_log(org)
@@ -182,18 +296,37 @@ module OrganizationRoutes
     entry.subject.to_s.include?("/") && org.owns?(entry.subject)
   end
 
-  def org_catalog(org, key)
-    rows = catalog_rows(key, org)
+  # A kind of its catalog; in a sub-space (containers), the ones it declares
+  def org_catalog(org, key, id = org.name)
+    rows = space_catalog_rows(key, org, id)
     error = (catalog.error(key) if Anfs::Catalog.kind?(key))
     note = ("Could not be read: #{error}" if error)
     org_layout(Anfs::CatalogFilters.label(key), "org-#{key}",
-               Views::Org::Catalog.new(org:, key:, rows:, query: request.query_string, note:))
+               Views::Org::Catalog.new(org:, key:, rows:, query: request.query_string, note:,
+                                       path: Anfs.place(id, "/#{key}")))
   end
 
-  def org_resource(org, key, name)
-    return unless (row = catalog_rows(key, org).find { it.name == name })
+  def org_resource(org, key, name, id = org.name)
+    return unless (row = space_catalog_rows(key, org, id).find { it.name == name })
 
-    org_layout(name, "org-#{key}", resource_content(org, key, row, back_to(org.path(key))))
+    org_layout(name, "org-#{key}", resource_content(org, key, row, back_to(Anfs.place(id, "/#{key}"))))
+  end
+
+  # The catalog's rows of a kind: the organisation's; a sub-space's, those its space.yml names
+  def space_catalog_rows(key, org, id)
+    rows = catalog_rows(key, org)
+    return rows if root?(org, id)
+
+    declared = space_declared(id, key)
+    rows.select { declared.include?(it.name) || declared.include?("#{org.name}/#{it.name}") }
+  end
+
+  # What space id's space.yml names of a kind (containers:), from wsm show
+  def space_declared(id, key)
+    result = rpc.read { it.wsm.show(space: id) }
+    return [] unless result.ok? && result.rows.respond_to?(key)
+
+    Array(result.rows.public_send(key)).map(&:to_s)
   end
 
   def resource_content(org, key, row, back)

@@ -421,6 +421,26 @@ class PluginOrganizationPagesTest < PluginTest
     refute_has last_response.body, "alpha"
   end
 
+  test "answers its pages in a space of the organisation too: /<org>/<space path>/<page>" do
+    ui.opts[:store] = store_with("spaces" => [{ "space" => "lgat/web", "status" => "ok", "dir" => "/s/lgat/web",
+                                                "note" => nil, "id" => "aaaaaaaaaa", "holder" => nil }])
+    get "/lgat/web/hello"
+    assert last_response.ok?
+    get "/lgat/nope/hello"
+    assert_equal 404, last_response.status
+  end
+
+  test "refuses an organisation page that is not a space's resource in the kernel's reserved-names" do
+    skip "core's checkout is not here" if Anfs::ReservedNames.resources.empty?
+
+    words = Anfs::ReservedNames.resources
+    Anfs::ReservedNames.instance_variable_set(:@resources, words.except("hello"))
+    plugins = Anfs::Plugins.new([hello], rpc: NO_TOOLS)
+    assert_has plugins.failures.first.error, "organization_pages hello: not a space's resource", "hello resource"
+  ensure
+    Anfs::ReservedNames.instance_variable_set(:@resources, words) if words
+  end
+
   test "refuses an organisation page that is not its name or a branch" do
     plugin = Anfs::Plugin.new("odd", label: "Odd", dir: hello, rpc: NO_TOOLS)
     error = assert_raises(Anfs::Plugin::Error) { plugin.organization_pages "elsewhere" }

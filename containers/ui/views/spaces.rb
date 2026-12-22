@@ -16,7 +16,8 @@ module Views
   # as the shared list page (Views::ListPage): the header (the title, the count, Clear; Filters on
   # a phone), the filters beside the list (Anfs::SpaceFilters: the words, the status, the source,
   # what the note says, the coordinator), each pane scrolling on its own, the filters folding away.
-  # A row opens the space's page (/spaces/<space>: Views::SpacePage); its action (Install,
+  # A row opens the space's page (its path in its organisation, /admin/spaces/<space> in Admin:
+  # Views::SpacePage); its action (Install,
   # Remove) is the kind's (Views::RowAction). The header, the sidebar and the table are one Turbo
   # frame; the page updates refresh the page (a morph) when wsm's list or a command run from
   # here changes.

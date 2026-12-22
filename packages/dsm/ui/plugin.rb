@@ -7,8 +7,10 @@
 # writes); written only by dsm.state, dsm.set, dsm.answer and dsm.notice.respond as the ui's jobs
 # (an action's typed call), and only by a viewer who may
 # act (the ui's may_act?: this machine, unless ANFS_UI_REMOTE_ACTIONS=1): elsewhere the pages read
-# only, and say so. The project is a setting per browser (a cookie, or ?repo=<id>, which every link
-# of the page then carries), the first docs store wsm knows the source of by default. Waiting on
+# only, and say so. The project (a docs store) is, in an organisation, the one the page's space
+# reads (anfs-r569a: /<org>/<space path>/items; DsmUi.context), its links naming none; in Admin a
+# setting per browser (a cookie, or ?repo=<id>, which every link of the page then carries), the
+# first docs store wsm knows the source of by default; ?repo= an override in both. Waiting on
 # you is every project's. A unit is its own top-level resource (/units/<unit>: its objective, its
 # items, its feature catalog in build order, its documents; anfs-n5llj), as the documents are
 # (/docs, /docs/decisions, /docs/<path>: dsm doc, decision and show <path>, format 2.1;
@@ -90,7 +92,7 @@ Anfs::Plugin.define("items", label: "Items") do
   attention "Waiting on you", "/items/waiting" do |org = nil|
     DsmUi::Counts.lines(self, "waiting", "/items/waiting", org:) do |project, item|
       Anfs::Plugin::Line.new(text: "#{item["id"]} #{item["title"]}",
-                             href: paths.item_path(item["id"], repo: project&.repo),
+                             href: DsmUi.home_path(org, project, "/items/#{item["id"]}"),
                              note: DsmUi.age(item["created"]))
     end
   end
@@ -98,7 +100,7 @@ Anfs::Plugin.define("items", label: "Items") do
   # Home's: the questions asked of you, the longest waiting first (anfs-nvjor), each at its form
   attention "Questions for you", "/items/questions" do |org = nil|
     DsmUi::Counts.lines(self, "questions", "/items/questions", org:) do |project, row|
-      href = paths.item_path(row["item"], repo: project&.repo)
+      href = DsmUi.home_path(org, project, "/items/#{row["item"]}")
       Anfs::Plugin::Line.new(text: "#{row["item"]} #{row["id"]}: #{row["prompt"]}",
                              href: "#{href}##{DsmUi::Questions.anchor(row)}",
                              note: DsmUi.age(DsmUi::Questions.asked_on(row)))
@@ -109,7 +111,7 @@ Anfs::Plugin.define("items", label: "Items") do
   attention "Notices for you", "/register" do |org = nil|
     DsmUi::Counts.lines(self, "notices", "/register", org:) do |project, row|
       Anfs::Plugin::Line.new(text: "#{row["id"]} #{row["title"]} (#{row["asker"]}: #{row["role"]})",
-                             href: paths.notice_path(row["id"], repo: project&.repo),
+                             href: DsmUi.home_path(org, project, "/register/#{row["id"]}"),
                              note: DsmUi.age(row["date"]))
     end
   end
@@ -135,6 +137,12 @@ Anfs::Plugin.define("items", label: "Items") do
 
     # The setting: which project, kept per browser
     r.get "project" do
+      # in an organisation the store is its space's: go to the page there (carry: the space's path,
+      # or ?repo= for a store no space has alone)
+      if project && DsmUi.org(self)
+        back = Anfs::Back.path(r.params["back"], allowed: DsmUi::PROJECT_BACK, fallback: DsmUi.at(self, "/items"))
+        r.redirect(DsmUi.carry(self, DsmUi.bare(self, back), project.repo))
+      end
       if project
         response.set_cookie(DsmUi::COOKIE, value: project.repo, path: "/", same_site: :strict,
                                            expires: Time.now + (365 * 86_400))
@@ -295,6 +303,8 @@ Anfs::Plugin.define("items", label: "Items") do
   end
 
   # Inside an organisation too (anfs/ui's organization_pages, anfs-ky0g6): /<org>/items and the rest,
-  # the same routes over its own stores only (DsmUi.context), every path under /<org> (DsmUi.carry)
+  # and in each of its spaces (/<org>/<space path>/items, anfs-r569a), the same routes over its own
+  # stores only, the space's store (DsmUi.context), every path at the space's (DsmUi.carry); each a
+  # `resource dsm` line of the kernel's reserved-names, so no space can be named as one
   organization_pages "items", "units", "docs", "register" if respond_to?(:organization_pages)
 end

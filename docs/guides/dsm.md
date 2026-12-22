@@ -195,9 +195,12 @@ its filters, a board, search, each item's page with its progress and dependencie
 (what agents have asked you) and **Waiting on you** (every `needs: person` item);
 **Documents** (`/myorg/docs`) and **Decisions** (`/myorg/docs/decisions`); the **Register**
 (`/myorg/register`) with its notices. The same pages over every organisation's stores together
-are in Admin: `/admin/items`, `/admin/docs` and `/admin/register`. With `DSM_UI_URL` set, dsm's
-links to the dashboard go to the item's organisation (`/myorg/items/<id>`). A space's page shows its docs store, its open items
-and the notices in force. Changes made from a page (a state, a priority, an answer, a response)
+are in Admin: `/admin/items`, `/admin/docs` and `/admin/register`. A space's own pages are at its path: `/myorg/mobile/items`
+is the items of the store `myorg/mobile` reads (its own, or the nearest one above it it uses); the
+page knows the store from the path, so a link names none (`?repo=<store>` still picks one, for a
+space with more than one store). With `DSM_UI_URL` set, dsm's links to the dashboard go to the
+record's space (`/myorg/items/<id>`, `/myorg/mobile/items/<id>`). A space's page shows its docs
+store, its open items and the notices in force. Changes made from a page (a state, a priority, an answer, a response)
 run dsm for you, and only for a viewer on the same machine.
 
 `dsm new item` and `dsm show <id> --url` print a record's page when the machine knows the

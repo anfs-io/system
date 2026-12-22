@@ -482,10 +482,13 @@ format.sh: change them together):
 | any other document, by its path in the source | `/<place>/docs/<path>` |
 | notice `<id>` | `/<place>/register/<id>` |
 
-`<place>` is the project's organisation, the first segment of its wsm repository id
-(`<space>/<path>`: `acme/docs` is `/acme`), else `admin` (the ui's Admin, every organisation's
-stores; `_fmt_ui_base`). `?repo=<id>` follows when the project's source is a wsm repository: the
-ui's choice of project. A link is always the one dsm prints, never built by hand.
+`<place>` is the path of the space whose docs store the project is (anfs-r569a: its id,
+`acme` for the root space's, `acme/technical` for a sub-space's: the ui reads
+`/<org>/<space path>/<resource>`, and knows the store from the path), with no query. A project no
+one space has alone (no space, or a space with more than one store) is at its organisation's, the
+first segment of its wsm repository id (`<space>/<path>`: `acme/docs` is `/acme`), with
+`?repo=<id>`, the ui's override; a project whose source is no wsm repository is at `admin` (the
+ui's Admin, every organisation's stores; `_fmt_ui_base`). A link is always the one dsm prints, never built by hand.
 
 ### 2.10 Questions: `items/<id>.qa.yml`
 

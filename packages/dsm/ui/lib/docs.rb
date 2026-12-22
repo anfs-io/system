@@ -14,14 +14,59 @@ module DsmUi
   end
 
   # path with the project: repo, else the one the request named when scope is the app answering a
-  # request (a view's paths, a route's); repo false, or outside a request (the plugin's paths), none
+  # request (a view's paths, a route's); repo false, or outside a request (the plugin's paths), none.
+  # In an organisation (anfs-r569a) a store's records are at its space's path, so a link names no
+  # ?repo=: the page's own store's at the page's place (/anfs/technical/items/x), another store's at
+  # its space's (/anfs/items/x); ?repo= only for a store no space names alone (a space with more
+  # than one store: the request's override)
   def self.carry(scope, path, repo = nil)
-    path = at(scope, path)
     repo = named(repo.nil? ? requested(scope) : repo)
+    placed = org(scope) && repo && placed_at_space(scope, path, repo)
+    return placed if placed
+
+    path = at(scope, path)
     return path if repo.nil? || path.match?(/[?&]repo=/)
 
+    repo_query(path, repo)
+  end
+
+  # A record's page on a Home (an attention's line, outside a request): in an organisation at its
+  # store's space's path (/anfs/items/x; anfs/ui leaves a path already in the organisation as it
+  # is), else with ?repo= (Admin's, which anfs/ui places under /admin)
+  def self.home_path(org, project, path)
+    space = project && store_space(project.repo)
+    return "/#{space}#{path}" if org && space
+
+    carry(nil, path, project&.repo)
+  end
+
+  def self.repo_query(path, repo)
     base, query = path.split("?", 2)
     query ? "#{base}?repo=#{repo}&#{query}" : "#{base}?repo=#{repo}"
+  end
+
+  # path at the place repo's records are, in an organisation: the page's when repo is the store
+  # its place reads by itself (DsmUi.context), else the store's space's when that space reads it by
+  # itself; nil when neither (the link carries ?repo=)
+  def self.placed_at_space(scope, path, repo)
+    return at(scope, path) if repo == place_default(scope)
+
+    space = store_space(repo)
+    scope.space_place_path(space, path) if space && scope.respond_to?(:space_place_path)
+  end
+
+  # The store the request's place reads when no ?repo= names one (DsmUi.context keeps it on the request)
+  def self.place_default(scope) = scope.respond_to?(:request) && scope.request&.env&.[](PLACE_STORE)
+
+  PLACE_STORE = "dsm_ui.place_store"
+
+  # The space whose own store repo is, the only store it has: nil for a store no space names, or one
+  # of a space's several (DsmUi.projects keeps the map, as it reads the stores)
+  def self.store_space(repo) = (@store_spaces || {})[repo]
+
+  def self.store_spaces=(projects)
+    by_space = projects.select(&:space).group_by(&:space)
+    @store_spaces = by_space.filter_map { |space, stores| [stores.first.repo, space] if stores.one? }.to_h.freeze
   end
 
   def self.requested(scope) = scope.respond_to?(:request) && scope.request&.params&.[]("repo")
@@ -29,6 +74,10 @@ module DsmUi
   # The organisation the request is in (anfs/ui's App#organization, anfs-ky0g6: /<org>/items), nil
   # in Admin (/admin/items, every organisation's stores), or outside a request
   def self.org(scope) = scope.respond_to?(:organization) ? scope.organization : nil
+
+  # The space the request is in (anfs/ui's App#space, anfs-r569a: /<org>/<space path>/items), nil
+  # in Admin, outside a request, or in an older ui
+  def self.space(scope) = org(scope) && scope.respond_to?(:space) ? scope.space : nil
 
   # A path of the plugin's (/items/x) where the request is: its organisation's (/lgat/items/x), else
   # Admin's (/admin/items/x), as anfs/ui places it (App#place_path); outside a request as it is
@@ -38,8 +87,8 @@ module DsmUi
   def self.of_org(projects, org) = org ? projects.select { owner(it.repo) == org.to_s } : projects
   def self.owner(id) = id.to_s.split("/", 2).first.to_s
 
-  # A path without where it is (/lgat/items/board, /admin/items/board: /items/board), what the
-  # views compare with their own
+  # A path without where it is (/lgat/items/board, /lgat/technical/items/board, /admin/items/board:
+  # /items/board), what the views compare with their own
   def self.bare(scope, path)
     path = path.to_s
     placed = at(scope, "/").chomp("/")

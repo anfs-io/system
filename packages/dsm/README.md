@@ -189,7 +189,7 @@ in an organisation, under it (`/acme/items`, its stores only; anfs-ky0g6).
 | Document | `/docs/<path>` | `dsm show <path>`: type, status, date, the title and its description, superseded by what, then its text on the left and its relations on the right, both ways (unit, attached to, items, decisions, justifies, supersedes, superseded by, linked from, links to: each a link to its page) |
 | Questions | `/items/questions` | every project's open questions (`dsm question`, FORMAT.md 2.10), the oldest asked first, beside the shared filter sidebar (state: open by default, project, unit, item, type, asked by) and sortable by question, item, type, asker and age; each opens its item's page at its form (`#qa-Q1`). Its count is the rail's under Items, and the questions are a section of Home (the plugin's `attention`). It reads the files through dsm now; the index once anfs-adru2 lands |
 | Register | `/register` | the register of the store's space (`dsm notice list --repo`, FORMAT.md 2.12): a row per notice, newest first, its state, poster, the space's role and status, beside the shared filter sidebar (state, posted by, my role) and sortable by each column. A notice's page (`/register/<id>`) is what it says, each addressed space's role and status with its response and the items acting on it, what names it, and the answer panel (the responses, posted as `dsm notice respond`). Its count, what the stores' spaces owe a response or an action, is the rail's under Work, and the notices are a section of Home ("Notices for you") |
-| On a space's page | `/spaces/<space>` | anfs/ui 0.33's `space_section`, Records (anfs-qen3r): the docs store the space reads (`dsm store show --space`: this space's, or inherited from the space above that has it), its prefix and id, its register, its open items and how many wait on you, the notices in force for the space (`dsm notice list --space <space> --in-force`), and links to Items, Register and Search on that store. None for a space with no docs store, here or above. A workflow above dsm adds its own section beside it |
+| On a space's page | `/<org>`, `/<org>/<space path>` | anfs/ui 0.33's `space_section`, Records (anfs-qen3r): the docs store the space reads (`dsm store show --space`: this space's, or inherited from the space above that has it), its prefix and id, its register, its open items and how many wait on you, the notices in force for the space (`dsm notice list --space <space> --in-force`), and links to Items, Register and Search on that store. None for a space with no docs store, here or above. A workflow above dsm adds its own section beside it |
 | Waiting on you | `/items/waiting` | every project's `needs: person` items not done or dropped, the longest waiting first, each with its whole ask; on a phone one at a time (`?at=`, Previous, Next); then `anfs inbox ls`. Its count is on the ui's Work place, and the items are the first section of Home (the plugin's `attention`); both count with the one `dsm counts` call for every store (anfs-tfja3), and a store's list is read again only when its version moved |
 
 **The filter sidebar** (List and Board, the same filters; anfs-oyg9s): beside the list, anfs/ui's
@@ -207,7 +207,7 @@ The filters are declared once (state, kind, unit, priority, needs, blocked: yes 
 params are read and a value must be one of its filter's choices (from the items; `none`: no value),
 so nothing else reaches a match or a link. **The URL is the view** (share it, bookmark it: saved
 views): `?state=ready&state=draft&unit=ui&not=unit&q=rpc&group=unit&sort=updated&dir=desc` (repeated or comma lists;
-`not=<key>` or dsm's leading `^` negates; filters AND), and the project the page named (`?repo=`)
+`not=<key>` or dsm's leading `^` negates; filters AND), and in Admin the project the page named (`?repo=`)
 rides along in the form and every link. The sidebar is a GET form reloading the page's Turbo frame
 with `data-turbo-action="advance"` (the address bar and Back follow); a box sends it as it is ticked,
 the search after a pause, and the focus comes back after; without JS its Apply button sends it.
@@ -243,13 +243,22 @@ job (Activity) running `dsm.state` (`dsm state <id> <state> --repo <repo>`) or `
 (`dsm set <id> priority <n> --repo <repo>`): one commit, with the trailer; the page refreshes when it ends. The body is edited
 in an editor, never here.
 
-The project is a docs store, dsm's `--repo <wsm repository id>`: a setting per browser (the
-select, each store labelled by its space, `anfs (anfs/docs)`; a cookie; `?repo=anfs/docs`
-too), by default the first store dsm found (`store list`) whose source is a wsm repository (its `source_id`, else its directory in `wsm repo list`); the
-page says which; the same setting for the Items, the units' and the documents' pages. A page that
-named its project (`?repo=`) keeps it in every link it has (the plugin's path declarations, and the
-filters, which keep it with the view), so another project's item opens that project's unit, list and
-documents; a page that named none links without it, the next page choosing the same project. Its tests
+The project is a docs store, dsm's `--repo <wsm repository id>`. **In an organisation it is known
+from the path** (anfs-r569a): the pages are a space's resources, `/<org>/<space path>/items` (the
+root space's at `/<org>/items`, a sub-space's at `/anfs/technical/items`, a nested one's at
+`/roteoh/clients/acme/items`), reading the store the space reads (`dsm store show --space`: its own,
+or the one above it it uses, as its space.yml says); every link the pages build names no store: a
+record of the page's store at the page's place, one of another store (an item of a store above)
+at that store's space's path (`/anfs/items/<id>`). `?repo=<id>` is only an override, for a space
+with more than one store: a page that names one keeps it in its links (`DsmUi.carry`), and an old
+link with it (`/anfs/items/<id>?repo=anfs/docs`) still opens. The select of stores goes to the
+chosen store's space. **In Admin** (`/admin/items`, every organisation's stores) it is a setting per
+browser (the select, each store labelled by its space, `anfs (anfs/docs)`; a cookie;
+`?repo=anfs/docs` too), by default the first store dsm found (`store list`) whose source is a wsm
+repository (its `source_id`, else its directory in `wsm repo list`); the page says which. A page
+there that named its project (`?repo=`) keeps it in every link it has (the plugin's path
+declarations, and the filters, which keep it with the view); a page that named none links without
+it, the next page choosing the same project. Its tests
 (Minitest: `items_test.rb`, `docs_test.rb`, `questions_test.rb`, ...), with the ui's bundle and recorded
 `dsm`/`wsm` JSON (`ui/test/fixtures`), each keyed by the read's method and params
 (`["dsm.list", { "repo" => repo }]`): `core/containers/ui/bin/plugin-test packages/dsm/ui` (the sidebar's JS is
