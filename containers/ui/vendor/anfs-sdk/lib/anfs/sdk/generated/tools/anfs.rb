@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.3) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.5) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -486,7 +486,7 @@ module Anfs
         # @param sources [String, Numeric] Link each source DIR has (DIR/<alias>) instead of cloning it; never
         #   pulled (DIR)
         # @param repo [String, Numeric] Your customization repo (a git URL or a path), highest priority (URL)
-        # @param as [String, Numeric] --repo's alias, whatever its user.yml says (ALIAS)
+        # @param as [String, Numeric] --repo's alias, whatever its sources.yml says (ALIAS)
         # @param base [Boolean] Only core and its base packages: no other source, no toolkit
         # @param dev [Boolean] Run core's checkout: its distro/ commands and library (ANFS_LIB)
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -583,34 +583,39 @@ module Anfs
           call("anfs.notify", params, &)
         end
 
-        # anfs src: 11 methods
+        # anfs src: 15 methods
         class Src < ::Anfs::SDK::Tool
-          # The result of anfs.src.list: a row with the fields active (Boolean, nil), ahead (Numeric, nil),
-          # behind (Numeric, nil), branch (String, nil), fetched (String, nil), fetched_ago (String, nil), list
-          # (String, nil), path (String, nil), provides (Array<String>), ref (String, nil), source (String,
-          # nil), status (String, nil), upstream (String, nil), url (String, nil).
+          # The result of anfs.src.list: a row with the fields ahead (Numeric, nil), behind (Numeric, nil),
+          # branch (String, nil), fetched (String, nil), fetched_ago (String, nil), layer (String, nil), org
+          # (String, nil), path (String, nil), priority (Numeric, nil), provides (Array<String>), ref (String,
+          # nil), resolve (String, nil), source (String, nil), status (String, nil), ui (Hash, nil), upstream
+          # (String, nil), url (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
-            active: nil,
             ahead: nil,
             behind: nil,
             branch: nil,
             fetched: nil,
             fetched_ago: nil,
-            list: nil,
+            layer: nil,
+            org: nil,
             path: nil,
+            priority: nil,
             provides: :array,
             ref: nil,
+            resolve: nil,
             source: nil,
             status: nil,
+            ui: nil,
             upstream: nil,
             url: nil
           )
 
-          # The result of anfs.src.show: the object with the fields active (Boolean, nil), ahead (Numeric, nil),
-          # behind (Numeric, nil), branch (String, nil), changed (Numeric, nil), commit (Hash), counts (Hash),
-          # fetched (String, nil), fetched_ago (String, nil), link (String, nil), linked (Boolean, nil), list
-          # (String, nil), path (String, nil), provides (Array<String>), ref (String, nil), source (String,
-          # nil), status (String, nil), untracked (Numeric, nil), upstream (String, nil), url (String, nil).
+          # The result of anfs.src.show: the object with the fields ahead (Numeric, nil), behind (Numeric, nil),
+          # branch (String, nil), changed (Numeric, nil), commit (Hash), counts (Hash), fetched (String, nil),
+          # fetched_ago (String, nil), layer (String, nil), link (String, nil), linked (Boolean, nil), org
+          # (String, nil), path (String, nil), priority (Numeric, nil), provides (Array<String>), ref (String,
+          # nil), resolve (String, nil), source (String, nil), status (String, nil), ui (String, nil), untracked
+          # (Numeric, nil), upstream (String, nil), url (String, nil).
           #
           # ShowResult::Commit: date (String, nil), sha (String, nil), subject (String, nil).
           #
@@ -618,7 +623,6 @@ module Anfs
           # (Numeric, nil), machines (Numeric, nil), packages (Numeric, nil), releases (Numeric, nil), reports
           # (Numeric, nil), skills (Numeric, nil), spaces (Numeric, nil), stacks (Numeric, nil).
           ShowResult = ::Anfs::SDK::Result.define(
-            active: nil,
             ahead: nil,
             behind: nil,
             branch: nil,
@@ -643,14 +647,18 @@ module Anfs
             ),
             fetched: nil,
             fetched_ago: nil,
+            layer: nil,
             link: nil,
             linked: nil,
-            list: nil,
+            org: nil,
             path: nil,
+            priority: nil,
             provides: :array,
             ref: nil,
+            resolve: nil,
             source: nil,
             status: nil,
+            ui: nil,
             untracked: nil,
             upstream: nil,
             url: nil
@@ -669,11 +677,14 @@ module Anfs
 
           # The sources in priority order, and where each stands
           #
-          # The sources in priority order, yours first: each one's state, branch,
-          # commits ahead of and behind its upstream, and when it last fetched (as
-          # of that fetch: --fetch makes it current, pulling nothing). The URL,
-          # the list, what it provides and its path are --json's (or --columns);
-          # anfs src show has everything about one
+          # The sources in priority order, the three layers merged (the tool's own
+          # list, the organisations' declarations, this machine's sources.yml):
+          # each one's state, branch, commits ahead of and behind its upstream,
+          # when it last fetched (as of that fetch: --fetch makes it current,
+          # pulling nothing), how a bare name reaches it (RESOLVE) and its
+          # priority. The URL, its layer and organisation, its ui: map, what it
+          # provides and its path are --json's (or --columns); anfs src show has
+          # everything about one
           #
           # Method anfs.src.list (anfs src list; aliases: ls). Grant: read.
           # Experimental: it may change or go in any release.
@@ -687,9 +698,13 @@ module Anfs
           # @param behind [String, Array<String>] Only the rows whose behind matches: globs (--behind=GLOBS)
           # @param fetched_ago [String, Array<String>] Only the rows whose fetched_ago matches: globs
           #   (--fetched_ago=GLOBS)
-          # @param active [String, Array<String>] Only the rows whose active matches: globs (--active=GLOBS)
+          # @param resolve [String, Array<String>] Only the rows whose resolve matches: globs (--resolve=GLOBS)
+          # @param priority [String, Array<String>] Only the rows whose priority matches: globs
+          #   (--priority=GLOBS)
           # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
-          # @param list [String, Array<String>] Only the rows whose list matches: globs (--list=GLOBS)
+          # @param layer [String, Array<String>] Only the rows whose layer matches: globs (--layer=GLOBS)
+          # @param org [String, Array<String>] Only the rows whose org matches: globs (--org=GLOBS)
+          # @param ui [String, Array<String>] Only the rows whose ui matches: globs (--ui=GLOBS)
           # @param provides [String, Array<String>] Only the rows whose provides matches: globs
           #   (--provides=GLOBS)
           # @param upstream [String, Array<String>] Only the rows whose upstream matches: globs
@@ -713,9 +728,12 @@ module Anfs
             ahead: nil,
             behind: nil,
             fetched_ago: nil,
-            active: nil,
+            resolve: nil,
+            priority: nil,
             url: nil,
-            list: nil,
+            layer: nil,
+            org: nil,
+            ui: nil,
             provides: nil,
             upstream: nil,
             fetched: nil,
@@ -735,9 +753,12 @@ module Anfs
               "ahead" => ahead,
               "behind" => behind,
               "fetched_ago" => fetched_ago,
-              "active" => active,
+              "resolve" => resolve,
+              "priority" => priority,
               "url" => url,
-              "list" => list,
+              "layer" => layer,
+              "org" => org,
+              "ui" => ui,
               "provides" => provides,
               "upstream" => upstream,
               "fetched" => fetched,
@@ -752,7 +773,7 @@ module Anfs
 
           # Everything about one source: where it stands, what it holds
           #
-          # One source: its list, URL and path (and whether it is a link to a
+          # One source: its layer, URL and path (and whether it is a link to a
           # checkout elsewhere), branch and upstream, commits ahead and behind,
           # when it last fetched, uncommitted changes, the last commit, what it
           # provides and how many of each. --fetch fetches it first (nothing is
@@ -781,38 +802,48 @@ module Anfs
             call("anfs.src.show", params, &)
           end
 
-          # Add a source to your list (a directory is linked at once)
+          # Add a source to this machine's list (a directory is linked at once)
           #
           # A git URL is cloned by the next src update; a directory is linked into
-          # the sources at once (and listed whole, never pulled). An inactive source
-          # is cloned and updated too, but a bare name never reaches what it defines
-          # (nor installs its package layers): only its full name, <alias>/<name>.
+          # the sources at once (and listed whole, never pulled). A single word (no
+          # scheme, host, : or /) that is no directory here is a GitHub owner: its
+          # organisation's anfs record, https://github.com/<owner>/.anfs, aliased
+          # <owner> unless [alias] says otherwise; once cloned, its declaration
+          # (sources.yml at its top) is linked as ~/.config/anfs/sources/<owner>.yml
+          # and the repos it names are sources too. An explicit source is cloned
+          # and updated too, but a bare name never reaches what it defines (nor
+          # installs its package layers): only its full name, <alias>/<name>.
           #
           # Method anfs.src.add (anfs src add). Grant: write.
           # Experimental: it may change or go in any release.
           #
-          # @param top [Boolean] Before your other sources (highest priority)
-          # @param inactive [Boolean] Listed with active: false (reached only by full name)
+          # @param top [Boolean] Before the other sources of this machine's list (among those of no priority)
+          # @param explicit [Boolean] Listed with resolve: explicit (reached only by full name)
           # @param ref [String, Numeric] Follow a tag or a branch (ref: REF; src update checks it out) (REF)
+          # @param priority [String, Numeric] Its priority, a plain number (1 wins over 2) (N)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param url [String, Numeric] (required; the argument url)
-          # @param alias [String, Numeric] (the argument [alias])
+          # @param url [String, Numeric] A git URL, a directory, or a GitHub owner (its <owner>/.anfs)
+          #   (required; the argument url)
+          # @param alias [String, Numeric] The source's name (default: the owner, or the repo's name) (the
+          #   argument [alias])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def add(
             url:,
             top: nil,
-            inactive: nil,
+            explicit: nil,
             ref: nil,
+            priority: nil,
             yes: nil,
             alias: nil,
             &
           )
             params = {
               "top" => top,
-              "inactive" => inactive,
+              "explicit" => explicit,
               "ref" => ref,
+              "priority" => priority,
               "yes" => yes,
               "url" => url,
               "alias" => binding.local_variable_get(:alias)
@@ -820,7 +851,7 @@ module Anfs
             call("anfs.src.add", params, &)
           end
 
-          # Take a source off your list
+          # Take a source (or an override) off this machine's list
           #
           # Method anfs.src.remove (anfs src remove; aliases: rm). Grant: write.
           # Experimental: it may change or go in any release.
@@ -842,14 +873,13 @@ module Anfs
             call("anfs.src.remove", params, &)
           end
 
-          # Give a source of your list another URL; its place stays
+          # Give a source another URL; its place stays
           #
-          # Your list's entry for the source takes the URL, in one write: its
-          # place (priority) and active: stay. A clone's origin follows a git URL;
-          # a source that is a link to a checkout elsewhere keeps its origin; a
-          # directory is linked, as src add links one. An old-format user.list is
-          # refused (convert it first); a source only system.yml lists is not
-          # edited (src add lists it in yours).
+          # This machine's list takes the URL for the source, in one write (its
+          # entry, or one over the tool's or an organisation's source): its place,
+          # priority and resolve: stay. A clone's origin follows a git URL; a
+          # source that is a link to a checkout elsewhere keeps its origin; a
+          # directory is linked, as src add links one.
           #
           # Method anfs.src.set-url (anfs src set-url). Grant: write.
           # Experimental: it may change or go in any release.
@@ -879,9 +909,10 @@ module Anfs
           # The ref a source follows: a tag (src update fetches the tags, pruning
           # those its remote deleted, and checks it out detached at it) or a branch
           # (checked out, tracking origin's, and pulled as any branch is). Written
-          # in your list, in one write; checked out by the next src update. A
-          # source only system.yml lists gets a ref-only entry in yours
-          # (<alias>: {ref: REF}), keeping its place. --unset takes the ref off:
+          # in this machine's list, in one write; checked out by the next src
+          # update. A source of a lower layer (the tool's, an organisation's) gets
+          # a ref-only entry there (<alias>: {ref: REF}), keeping its place.
+          # --unset takes the ref off:
           # the next src update puts the source back on its default branch.
           # src list's BRANCH shows the tag a source is at, src show its ref.
           #
@@ -909,6 +940,131 @@ module Anfs
               "ref" => ref
             }
             call("anfs.src.set-ref", params, &)
+          end
+
+          # Give a source a priority (--unset: none)
+          #
+          # A plain number, lower wins (1 over 2): the sources with one come
+          # first, lowest number first; the rest after them, by layer (this
+          # machine's list, the organisations', the tool's) and listed order.
+          # Written in this machine's list only (an override entry for a source of
+          # a lower layer).
+          #
+          # Method anfs.src.set-priority (anfs src set-priority). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param unset [Boolean] No priority: after every numbered source
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param source [String, Numeric] (required; the argument source)
+          # @param n [String, Numeric] (the argument [n])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def set_priority(
+            source:,
+            unset: nil,
+            yes: nil,
+            n: nil,
+            &
+          )
+            params = {
+              "unset" => unset,
+              "yes" => yes,
+              "source" => source,
+              "n" => n
+            }
+            call("anfs.src.set-priority", params, &)
+          end
+
+          # Whether a bare name may resolve to a source
+          #
+          # auto (the default): a bare name, and a dependency, may resolve to the
+          # source; explicit: only its full name (<alias>/<name>) reaches what it
+          # defines, and none of its package layers is installed by a bare name.
+          # Written in this machine's list (an override entry for a source of a
+          # lower layer).
+          #
+          # Method anfs.src.set-resolve (anfs src set-resolve). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param source [String, Numeric] (required; the argument source)
+          # @param mode [String, Numeric] auto or explicit (required; the argument mode)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def set_resolve(
+            source:,
+            mode:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "source" => source,
+              "mode" => mode
+            }
+            call("anfs.src.set-resolve", params, &)
+          end
+
+          # Give a source a ui: map (--unset: none)
+          #
+          # The source's ui: map (YAML or JSON), carried as it is: src list
+          # --json's ui, for the ui to read. Written in this machine's list (an
+          # override entry for a source of a lower layer).
+          #
+          # Method anfs.src.set-ui (anfs src set-ui). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param unset [Boolean] Take the ui: map off
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param source [String, Numeric] (required; the argument source)
+          # @param map [String, Numeric] (the argument [map])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def set_ui(
+            source:,
+            unset: nil,
+            yes: nil,
+            map: nil,
+            &
+          )
+            params = {
+              "unset" => unset,
+              "yes" => yes,
+              "source" => source,
+              "map" => map
+            }
+            call("anfs.src.set-ui", params, &)
+          end
+
+          # Turn the old user.yml and system.yml into this machine's sources.yml
+          #
+          # Once, on a machine set up before the layered sources.yml: user.yml's
+          # entries become ~/.config/anfs/sources.yml's, in their order as
+          # priorities 1..n, with their aliases, URLs, refs (active: false is
+          # resolve: explicit); system.yml's sources are the tool's own list now.
+          # Both files go (a link is taken away, a plain file kept under
+          # ~/.local/state/anfs/migrated/). Refused when sources.yml lists sources
+          # already; nothing to do without the old files. Neither is read any
+          # more: until this runs, every tool says so.
+          #
+          # Method anfs.src.migrate (anfs src migrate). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def migrate(
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes
+            }
+            call("anfs.src.migrate", params, &)
           end
 
           # Give a source another alias; everything about it follows

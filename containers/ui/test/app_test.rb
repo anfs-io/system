@@ -591,6 +591,11 @@ class AppActionsTest < AppPagesTest
     get "/sources" # dirty and clean: nothing to push
     refute_has last_response.body, '<form method="post"', '<form method="delete"'
   end
+
+  test "lists the sources with their layer, priority and resolve (anfs src list's)" do
+    get "/sources"
+    assert_has last_response.body, ">Layer<", ">Priority<", ">Resolve<", ">default<", ">machine<"
+  end
 end
 
 # What a row's action starts, and what the app refuses

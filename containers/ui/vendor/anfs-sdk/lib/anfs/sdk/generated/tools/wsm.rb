@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.3) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.5) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -69,7 +69,7 @@ module Anfs
         # ShowResult::RecordedItem: recorded (String, nil), wanted (String, nil), what (String, nil).
         #
         # ShowResult::ReposItem: ahead (String, nil), dir (String, nil), name (String, nil), path (String,
-        # nil), repository (String, nil), status (String, nil), url (String, nil).
+        # nil), repository (String, nil), source (String, nil), status (String, nil), url (String, nil).
         #
         # ShowResult::SkillsItem: name (String, nil), repo (String, nil), skill (String, nil), status (String,
         # nil).
@@ -100,6 +100,7 @@ module Anfs
             name: nil,
             path: nil,
             repository: nil,
+            source: nil,
             status: nil,
             url: nil
           ),
@@ -427,8 +428,10 @@ module Anfs
         # the top-level keys are the space's resources): a repository's role: docs or
         # register becomes stores: {docs:, register:} by its name, role: reference the
         # guard's except: of the space whose docs store reads it; policy: becomes
-        # guard: {level:, also:} (guard, governs), notices: and approvals: at the top;
-        # guard.also is copied to stores.also (the repos dsm counts) where there is none;
+        # guard: {level:} (guard), notices: and approvals: at the top; the sources
+        # stores.also, guard.also (and policy's governs) and links: name become
+        # repositories entries with source: (linked into the space; the rest is
+        # dropped and said), and those keys go;
         # dispatch: becomes rules: (as: is wake:); a file of two YAML documents (an id:
         # above a ---) one. Comments are kept where yq keeps them; nothing is
         # committed. A space already in the new shape is left as it is
@@ -599,8 +602,8 @@ module Anfs
         # wsm repo: 5 methods
         class Repo < ::Anfs::SDK::Tool
           # The result of wsm.repo.list: a row with the fields ahead (String, nil), dir (String, nil), name
-          # (String, nil), path (String, nil), repository (String, nil), role (String, nil), space (String,
-          # nil), status (String, nil), url (String, nil).
+          # (String, nil), path (String, nil), repository (String, nil), role (String, nil), source (String,
+          # nil), source_dir (String, nil), space (String, nil), status (String, nil), url (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             ahead: nil,
             dir: nil,
@@ -608,6 +611,8 @@ module Anfs
             path: nil,
             repository: nil,
             role: nil,
+            source: nil,
+            source_dir: nil,
             space: nil,
             status: nil,
             url: nil
@@ -651,6 +656,9 @@ module Anfs
           # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
           # @param role [String, Array<String>] Only the rows whose role matches: globs (--role=GLOBS)
           # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
+          # @param source [String, Array<String>] Only the rows whose source matches: globs (--source=GLOBS)
+          # @param source_dir [String, Array<String>] Only the rows whose source_dir matches: globs
+          #   (--source_dir=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param spec [String, Numeric] (the argument [spec])
@@ -668,6 +676,8 @@ module Anfs
             dir: nil,
             role: nil,
             name: nil,
+            source: nil,
+            source_dir: nil,
             sort: nil,
             columns: nil,
             spec: nil,
@@ -684,6 +694,8 @@ module Anfs
               "dir" => dir,
               "role" => role,
               "name" => name,
+              "source" => source,
+              "source_dir" => source_dir,
               "sort" => sort,
               "columns" => columns,
               "spec" => spec
@@ -694,7 +706,8 @@ module Anfs
           # Clone the repositories installed spaces declare
           #
           # Clone what the installed spaces under SPEC declare and is missing, or
-          # the one REPOSITORY (as repo list names it); nothing is linked, nothing is pulled
+          # the one REPOSITORY (as repo list names it); nothing is pulled. A source:
+          # entry's source is cloned where anfs keeps it, and linked
           #
           # Method wsm.repo.install (wsm repo install). Grant: write. Package: core/wsm.
           # Experimental: it may change or go in any release.

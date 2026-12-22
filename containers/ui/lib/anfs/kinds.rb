@@ -132,11 +132,13 @@ module Anfs
     Kind.new(key: "sources", label: "Sources", tool: "anfs", args: %w[src list], id: "source",
              subjects: { "push" => :source_arg },
              sourced: :self,
-             columns: { "Source" => "source", "List" => "list", "Provides" => "provides", "URL" => "url" },
+             # layer: the lowest list that declares it (default, org, machine: anfs src list)
+             columns: { "Source" => "source", "Layer" => "layer", "Priority" => "priority", "Resolve" => "resolve",
+                        "Provides" => "provides", "URL" => "url" },
              # Commits not on its upstream: `anfs src push` (a plain git push; uncommitted changes stay).
              action: ->(row) { ["push", row.source] if unpushed[row] },
              statuses: clone["Push sends them (git push, never forced)."].merge(
-               bad: { "missing" => "In your source lists, not cloned or linked yet: anfs src update <source>." },
+               bad: { "missing" => "In the source lists, not cloned or linked yet: anfs src update <source>." },
                mute: { "local" => "A local directory that is not a git clone: nothing to commit or push." }
              )),
     Kind.new(key: "stacks", label: "Stacks", tool: "anfs", args: %w[list], id: "stack",

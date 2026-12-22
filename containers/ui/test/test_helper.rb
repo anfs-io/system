@@ -19,10 +19,10 @@ require_relative "support/fake_jobs"
 # Rows shaped like the tools' real output.
 ROWS = {
   "sources" => [
-    { "source" => "stack", "url" => "git@example.com:anfs/stack", "list" => "system", "status" => "dirty",
-      "provides" => %w[packages containers] },
-    { "source" => "user", "url" => "git@example.com:me/anfs", "list" => "user", "status" => "clean",
-      "provides" => %w[spaces] }
+    { "source" => "stack", "url" => "git@example.com:anfs/stack", "layer" => "default", "priority" => nil,
+      "resolve" => "auto", "org" => nil, "ui" => nil, "status" => "dirty", "provides" => %w[packages containers] },
+    { "source" => "user", "url" => "git@example.com:me/.anfs", "layer" => "machine", "priority" => 1,
+      "resolve" => "auto", "org" => nil, "ui" => { "home" => true }, "status" => "clean", "provides" => %w[spaces] }
   ],
   "packages" => [
     { "package" => "stack/ruby", "status" => "installed", "version" => "0.1.1",

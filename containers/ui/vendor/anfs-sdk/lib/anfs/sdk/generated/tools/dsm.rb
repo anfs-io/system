@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.3) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.5) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -368,7 +368,7 @@ module Anfs
         # The store is DIR, --repo's or --space's, else the current directory's
         # (format 2: FORMAT.md). STATE is written (draft, ready, done,
         # dropped); PROGRESS is what git says, from the store's repos (the item's
-        # repos:, else its space's tree and stores.also, but the store): active (a branch
+        # repos:, else its space's tree, its sources too, but the store): active (a branch
         # named for it, or its Dsm-Item commits not merged), merged (all on a
         # default branch), - (nothing). Filter by any key, a comma list each:
         # --state ready,draft --kind bug --unit machines --needs person --assignee
@@ -1697,9 +1697,9 @@ module Anfs
         # README's old format line into store.yml; its units' generated lists given
         # dsm's markers; .anfs/commits-map.tsv, the commits for its items whose old
         # trailer names them (every branch here, in its repos and itself), so their
-        # progress is kept: from then commits carry Dsm-Item: <id>; and its space's
-        # stores.also (the repos beyond the tree) from guard.also, where it has none,
-        # written into the space.yml (commit that in its source). Run it again to map
+        # progress is kept: from then commits carry Dsm-Item: <id>; and, where its
+        # space.yml still has stores.also, guard.also or links:, wsm migrate makes
+        # their sources repositories entries with source: (commit that in its source). Run it again to map
         # what came with the old trailer since (another host, not updated yet).
         #
         # A source still in format 1, or --to 2: plans' directories moved with git mv
@@ -2549,7 +2549,7 @@ module Anfs
           # prefix (its .anfs/store.yml). KIND is docs, or register (a register that is
           # no space's docs: .anfs/id, .anfs/store.yml and notices/). REPOS are the
           # repos whose commits count for its items: its space's tree (each repository
-          # by the nearest store up the tree) and its space's stores.also. --json's up is
+          # by the nearest store up the tree), its source: entries among them. --json's up is
           # the store above it (its parent space's docs), above every one up to the top;
           # deprecated the old keys it is read from (unmigrated: no .anfs/store.yml yet,
           # dsm migrate). A store whose settings cannot be read is a warning naming it,
