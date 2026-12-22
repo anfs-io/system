@@ -96,6 +96,21 @@ findings and scores. The window starts where the entry's last report ended
   --opt "--repo id: The store as a repository id (anfs/docs)" \
   --detail text \
   --example "rsm facts weekly --json"
+cli_cmd activity "What a space did in a window, with no entry and no reconcile
+
+The facts rsm gathers for a report, of the whole space: its repos'
+commits grouped by their Dsm-Item: trailer, versions, branches not merged,
+the store's items done, dropped and added, decisions, documents, what
+waits on the owner, and the event log's. For other tools (cxm): --json.
+The window: --since (default 7d) to --until (default now)." \
+  --opt "--since when: The start (default 7d): 2026-12-15, 2d" \
+  --opt "--until when: The end (default now)" \
+  --opt "--repos names: Of the space's repos, comma-separated (default all)" \
+  --opt "--store name: The store, by its label (dsm store list)" \
+  --opt "--space id: The docs store of this space" \
+  --opt "--repo id: The store as a repository id (anfs/docs)" \
+  --detail text --grant read \
+  --example "rsm activity --since 14d --json"
 cli_cmd run "Write the reports of entries: facts, reconcile, narrative, checks
 
 Each since the last of its entry (rsm facts). The narrative is the command
@@ -323,6 +338,32 @@ cmd_facts() {
   _rs_gather "$tmp"
   if anfs_json_on; then cat -- "$tmp"; else jq -r "$_RS_JQ_FACTS_TEXT" "$tmp"; fi
   rm -f -- "$tmp"
+}
+
+cmd_activity() {
+  _rs_store_lib
+  _rs_store
+  local since="${CLI_OPT[since]:-7d}" until="${CLI_OPT[until]:-}" repos="${CLI_OPT[repos]:-}"
+  _rs_when "$since" || cli_usage_err "--since $since: not a time (now, 2d, 2026-12-15, 2026-12-15 13:05 +08)"
+  RS_START="$REPLY"
+  if [[ -n "$until" ]]; then
+    _rs_when "$until" || cli_usage_err "--until $until: not a time (now, 2d, 2026-12-15, 2026-12-15 13:05 +08)"
+    RS_END="$REPLY"
+  else
+    _rs_now; RS_END=$(( REPLY - REPLY % 60 ))
+  fi
+  (( RS_START < RS_END )) || anfs_fail 64 "the window is empty: its start is not before its end"
+  _rs_repos "$RS_I" "${repos//,/$'\x1e'}"
+  local out
+  out=$(_rs_space_facts "$RS_I" "$RS_START" "$RS_END" "{}") || anfs_fail 1 "the activity could not be gathered"
+  if anfs_json_on; then
+    printf '%s\n' "$out"
+  else
+    jq -r '"Space: \(.space)", "Window: \(.window.start) → \(.window.end)",
+      "Repos: " + ([.sources[] | "\(.repo) \(if .status == "ok" then (.commits|tostring) + " commits" else .status end)"] | join(", ")),
+      "Items: \(.docs.items_closed // [] | length) closed, \(.docs.items_added // [] | length) added; \(.docs.decisions // [] | length) decisions; \(.waits | length) waiting",
+      "Events: \(.events.items | length)"' <<< "$out"
+  fi
 }
 
 # The facts as text, for a person (facts without --json)

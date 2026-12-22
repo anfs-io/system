@@ -68,3 +68,19 @@ facts() { rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" "$@"; }
   [[ "$output" == *"blocking claim acme-n0ev"* ]]
   [[ "$output" == *"Scores: claim accuracy 0.5, coverage 0.67"* ]]
 }
+
+@test "activity: the space's window with no entry and no reconcile (cxm reads it); --repos narrows" {
+  run rsm activity --json --since "2026-12-15 00:00 +08"
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '"\(.window.start) \(.window.end)"')" = "2026-12-15T00:00:00+08:00 2026-12-15T06:00:00+08:00" ]
+  [ "$(jf "$output" '.sources | map("\(.repo):\(.commits)") | join(" ")')" = "app:2 docs:1" ]
+  [ "$(jf "$output" 'has("reconcile") or has("entry")')" = false ]
+  [ "$(jf "$output" '.groups[0].group')" = acme-d0n1 ]
+  run rsm activity --json --since "2026-12-15 00:00 +08" --repos app
+  [ "$(jf "$output" '.sources | map(.repo) | join(" ")')" = "app docs" ]
+  run rsm activity --since 2026-12-15
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Space: acme"* ]]
+  run rsm activity --since 2026-12-16 --until 2026-12-15
+  [ "$status" -eq 64 ]
+}
