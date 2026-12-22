@@ -58,7 +58,7 @@ runs the receiver and the stores:
 
 - `pcm up telemetry` runs it on a dev machine. On a site, cim's `pcm-telemetry` service kind runs
   it on the site host and points the hosts, the cluster and the NAS at it.
-- An app sends to it with OpenTelemetry. `pcm bind telemetry --as <app> host=localhost` prints
+- An app emits signals to it with OpenTelemetry. `pcm bind telemetry --as <app> host=localhost` prints
   the addresses (`OTLP_HTTP` is the one for `OTEL_EXPORTER_OTLP_ENDPOINT`); a pcm service that
   lists `telemetry` in its `x-pcm.depends_on` gets them as `PCM_TELEMETRY_*`.
 - Ingest has no authentication or TLS: it listens on `127.0.0.1` on a dev machine and on the

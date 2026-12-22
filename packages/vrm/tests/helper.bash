@@ -7,7 +7,7 @@
 # test's temp directory: nothing here reaches a real remote.
 #
 #   acme space, store prefix acme: events (~/spaces/acme/events), runtime (~/spaces/acme/runtime,
-#   publishes acmed: its sums at SUMS_URL, else the {web} template), core (~/mine, a source:
+#   releases acmed (releases_to:): its sums at SUMS_URL, else the {web} template), core (~/mine, a source:
 #   releases/acme/release.yml, packages/app, the pin packages/acmed/pins.yml); each tagged v0.1.0
 #   before the window and pushed; in the window (15 Dec 2026 00:00 to 06:00 +08) a commit in
 #   each, an item done that they name.
@@ -69,7 +69,7 @@ acme_release() {
   # core: the source mine, a part (acme/core) holding the release resource
   git init -q -b main "$HOME/mine"
   commit_at mine -7200 "start" \
-    releases/acme/release.yml "# acme's release\nversion: 0.2.0-dev.1\nparts:\n  - {name: events, repo: acme/events}\n  - {name: runtime, repo: acme/runtime, publishes: {sums: \"$sums\"}}\n  - {name: core, repo: acme/core, pins: [packages/acmed/pins.yml]$formula}\nnotes: {report: release-notes, publish: docs/releases/}\n${1:-}" \
+    releases/acme/release.yml "# acme's release\nversion: 0.2.0-dev.1\nparts:\n  - {name: events, repo: acme/events}\n  - {name: runtime, repo: acme/runtime, releases_to: {sums: \"$sums\"}}\n  - {name: core, repo: acme/core, pins: [packages/acmed/pins.yml]$formula}\nnotes: {report: release-notes, publish: docs/releases/}\n${1:-}" \
     packages/app/package.yml 'version: 0.2.0-dev.1\ndescription: "the app"\n' \
     packages/acmed/package.yml 'version: 0.2.0-dev.1\ndescription: "acmed, pinned"\n' \
     packages/acmed/pins.yml "acmed:\n  repo: acme/runtime\n  version: v0.1.0\n  asset: acmed-{version}-{os}-{arch}.tar.gz\n  bin: acmed\n  sha256:\n    darwin-arm64: $SUM_A\n    linux-amd64: $SUM_B\n" \

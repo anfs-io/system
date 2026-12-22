@@ -96,7 +96,7 @@ disp() { case "$1" in "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; *) printf '%s'
   [[ "$output" == *"--ssh=true"* ]]
 }
 
-@test "booleans are emitted explicitly, since tailscale up does not persist flags" {
+@test "booleans are passed explicitly, since tailscale up does not persist flags" {
   run "$TSM" show
   [[ "$output" == *"--accept-routes=false"* ]]
 }

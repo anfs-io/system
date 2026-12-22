@@ -71,7 +71,7 @@ check_unknown_keys() {
 # Flag translation
 # ---------------------------------------------------------------------------
 
-# Flags shared by `up` and `set`. Booleans are always emitted explicitly rather than as
+# Flags shared by `up` and `set`. Booleans are always passed explicitly rather than as
 # bare switches: `tailscale up` does not persist flags between runs, so an omitted flag
 # silently reverts to its default and the config would not mean what it says.
 #

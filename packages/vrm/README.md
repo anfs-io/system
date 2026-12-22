@@ -14,7 +14,7 @@ A release goes through four stages. vrm writes each one to the release's state a
    stop the release. That is a setting: the resource's `gate.waits`. When the gate passes, rsm
    writes the release notes into the store.
 3. **Freeze.** vrm goes through the parts in order. For each one it sets the versions, sets the
-   pins, publishes the notes, makes the tag and pushes it. For a part that publishes something,
+   pins, publishes the notes, makes the tag and pushes it. For a part that releases something,
    it then waits for the artifacts. For a part with a formula, it then sets the tap's formula to
    the tag's tarball and pushes the tap. A failure stops the freeze at that part and step, and says
    which. Running `vrm freeze` again resumes there. Nothing that was pushed is ever undone.
@@ -42,12 +42,12 @@ It depends on anfs/anfs and anfs/rsm, and reads the docs store through dsm.
 | `vrm status <release>` | The release under way: `STAGE PART STEP OUTCOME DETAIL` |
 | `vrm cut <release> [-n] [-f] [--version X.Y.Z]` | Start a release: its window and its version (default: the resource's, without its pre-release) |
 | `vrm gate <release> [-n]` | Reconcile the window (`rsm run`). Blocking findings stop it |
-| `vrm freeze <release> [-n]` | Version, tag and push each part in order, wait for what a part publishes, set a tap's formula. `-n` lists the steps left, and prints the formula as it would be |
+| `vrm freeze <release> [-n]` | Version, tag and push each part in order, wait for what a part releases, set a tap's formula. `-n` lists the steps left, and prints the formula as it would be |
 | `vrm record <release> [--no-commit]` | Write the release's record in the docs store, and commit it with the notes report |
 | `vrm bump [-n] [--pre-push]` | In a part's checkout: raise what its branch changed to the next pre-release |
 | `vrm config list \| set NAME=value` | vrm's settings |
 
-`vrm help releases`, `vrm help publishes`, `vrm help formula` and `vrm help freeze` are the manual.
+`vrm help releases`, `vrm help releases-to`, `vrm help formula` and `vrm help freeze` are the manual.
 
 `cut -n` changes nothing. It prints the window of each part and every step that freeze would
 take.
@@ -75,7 +75,7 @@ version: 0.51.0-dev.3      # the release's: vrm bump raises it, freeze sets X.Y.
 parts:                     # in order: each part is tagged after the one before it
   - {name: events, repo: anfs-io/events}
   - {name: runtime, repo: anfs-io/runtime,
-     publishes: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
+     releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
   - {name: core, repo: anfs-io/system, pins: [packages/anfsd/pins.yml],
      formula: {repo: anfs-io/homebrew-tap, file: Formula/anfs.rb,
                url: "{web}/archive/refs/tags/{tag}.tar.gz"}}
@@ -89,9 +89,9 @@ steps: {}                  # plugins by stage: not yet (see below)
 | --- | --- |
 | `parts[].repo` | `owner/name`. The part's checkout is the one whose remote (`origin`, or the part's `remote:`) has that address. vrm looks among the sources, the docs store's repos and `VRM_CHECKOUTS` |
 | `parts[].branch` | Defaults to the remote's default branch |
-| `parts[].publishes.sums` | Where the sums of what the part's tag builds appear, as a URL template (below). vrm waits for it after the push |
-| `parts[].pins` | Pin files in this part. Each pin whose `repo:` is an earlier publishing part's gets that part's tag and its published sums |
-| `parts[].formula` | A Homebrew formula the part's release sets to its tag's tarball: `repo` (the tap, `owner/name`, found like a part's checkout), `file`, `url` (a template, as `publishes.sums`); `remote:` and `branch:` as a part's (below) |
+| `parts[].releases_to.sums` | Where the sums of what the part's tag builds appear, as a URL template (below). vrm waits for it after the push |
+| `parts[].pins` | Pin files in this part. Each pin whose `repo:` is an earlier releasing part's gets that part's tag and its released sums |
+| `parts[].formula` | A Homebrew formula the part's release sets to its tag's tarball: `repo` (the tap, `owner/name`, found like a part's checkout), `file`, `url` (a template, as `releases_to.sums`); `remote:` and `branch:` as a part's (below) |
 | `notes.report` | The rsm report resource that the gate runs (default `release-notes`) |
 | `notes.publish` | Where freeze publishes the notes in the notes' part, as `<major>-<minor>.md`. A page already there that vrm did not write is kept |
 | `notes.part` | The part that holds the notes (default: the last part) |
@@ -107,16 +107,16 @@ The parts of the resource standard:
 | 5. Checked | `vrm show` checks the fields |
 | 6. Its manifest | the file itself |
 
-## Waiting for what a part publishes: `publishes.sums`
+## Waiting for what a part releases: `releases_to.sums`
 
-When a part publishes something, its tag builds it somewhere that vrm does not know about. The
+When a part releases something, its tag builds it somewhere that vrm does not know about. The
 part's resource says where the build's sums appear, as a URL template:
 
 ```yaml
 # GitHub, Gitea and Forgejo
-- {name: runtime, repo: anfs-io/runtime, publishes: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
+- {name: runtime, repo: anfs-io/runtime, releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
 # GitLab
-- {name: runtime, repo: acme/runtime, publishes: {sums: "{web}/-/releases/{tag}/downloads/SHA256SUMS"}}
+- {name: runtime, repo: acme/runtime, releases_to: {sums: "{web}/-/releases/{tag}/downloads/SHA256SUMS"}}
 ```
 
 vrm fills in:
@@ -151,7 +151,7 @@ The tap's checkout is found the way a part's is: the one whose `origin` (or `for
 `formula.repo`. It must be on its remote's default branch (or `formula.branch`), with no changes
 of its own to the formula. After the part's tag is pushed, the freeze's `formula` step:
 
-1. Fetches `url` (`{web}`, `{tag}` and `{version}` filled in as for `publishes.sums`) every
+1. Fetches `url` (`{web}`, `{tag}` and `{version}` filled in as for `releases_to.sums`) every
    `VRM_WAIT_INTERVAL` seconds. It stops when two fetches in a row give the same sha256, because
    a forge makes a tag's tarball on the first ask. If `VRM_WAIT_TIMEOUT` runs out first, the step
    stops and says what it got (an HTTP error, a file that is no gzipped tar, a sum that changed).

@@ -297,7 +297,7 @@ cmd_info() {
   anfs_detail
 }
 
-# What `tailscale serve` (and funnel) publish from this host, one row per URL, from
+# What `tailscale serve` (and funnel) serve from this host, one row per URL, from
 # `tailscale serve status --json`; a raw TCP forward's name from `tailscale status --json`.
 # A read for a program too (anfs-ui finds its own tailnet address here, through anfs rpc: its
 # cli_cmd --read, package.yml's meta: {rpc: true}), so it never fails: no tailscale, a daemon that does not answer, or

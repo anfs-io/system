@@ -25,7 +25,7 @@ setup() {
   validate_services() { return 0; }
   check_memory() { return 0; }
   check_ports_free() { return 0; }
-  edges_publish() { return 0; }
+  edges_add() { return 0; }
   start_deps() { return 0; }
   ensure_mount_dirs() { :; }
   compose_flags() { FLAGS=(); }

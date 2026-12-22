@@ -6,14 +6,14 @@
 #
 #   versions   every resource of the part (lib/anfs/meta.sh's kinds) and, in the part that holds
 #              it, the release resource itself, set to the release's version; one commit
-#   pins       the part's pins files (pins:): each pin whose repo: is an earlier publishing part's
-#              set to that part's tag and to the sums its artifacts were published with; one commit
+#   pins       the part's pins files (pins:): each pin whose repo: is an earlier releasing part's
+#              set to that part's tag and to the sums its artifacts were released with; one commit
 #   notes      in the notes' part: the gate's release notes published at notes.publish
 #              (<major>-<minor>.md); one written by hand there is kept
 #   tag        the release's tag on the part's branch (annotated)
 #   push       the branch and the tag to the part's remote (--no-verify: the versions are set)
-#   artifacts  for a part that publishes: its sums file (publishes.sums, {web} {tag} {version}
-#              filled in) asked for over plain HTTP until it appears (vrm help publishes)
+#   artifacts  for a part with releases_to: its sums file (releases_to.sums, {web} {tag} {version}
+#              filled in) asked for over plain HTTP until it appears (vrm help releases-to)
 #   formula    for a part with a formula: its tag's tarball (formula.url, filled in) fetched until
 #              it can be, twice, the same sum both times; the formula's url, sha256 (and version,
 #              when it has that line) set to it in the tap's checkout, one commit, the tap's branch
@@ -82,7 +82,7 @@ _vr_do_versions() {
   VR_DETAIL="$n resources set to $v"
 }
 
-# The pins of part <i>: each of its pins files' pins that an earlier part publishes (by repo:)
+# The pins of part <i>: each of its pins files' pins that an earlier part releases (by repo:)
 _vr_do_pins() {
   local i="$1" f j name tag sums plats p os arch asset v sha set=() done_names=() file
   for f in ${VP_PINS[$i]}; do
@@ -115,7 +115,7 @@ _vr_do_pins() {
       done
     done
   done
-  if [[ ${#done_names[@]} -eq 0 ]]; then VR_DETAIL="no pin of what an earlier part publishes"; return 0; fi
+  if [[ ${#done_names[@]} -eq 0 ]]; then VR_DETAIL="no pin of what an earlier part releases"; return 0; fi
   # shellcheck disable=SC2086
   _vr_commit "$i" "release $VR_NAME $VR_VERSION: pins $(IFS=,; echo "${done_names[*]}" | sed 's/,/, /g')" ${VP_PINS[$i]} ||
     { VR_DETAIL="the commit failed: $VR_OUT"; return 1; }
@@ -165,7 +165,7 @@ _vr_do_push() {
   VR_DETAIL="${VP_BRANCH[$i]} and $tag to ${VP_REMOTE[$i]}"
 }
 
-# The artifacts of part <i>: its sums file (publishes.sums, filled in), asked for over plain HTTP
+# The artifacts of part <i>: its sums file (releases_to.sums, filled in), asked for over plain HTTP
 # every VRM_WAIT_INTERVAL seconds until it appears or VRM_WAIT_TIMEOUT runs out; its
 # "<sha256>  <file>" lines into the state, for a later part's pins. Public files only
 _vr_do_artifacts() {

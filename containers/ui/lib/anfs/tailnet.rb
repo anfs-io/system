@@ -3,7 +3,7 @@
 module Anfs
   # Where this ui is on the person's tailnet, so a phone can open it (System's "Open on your
   # phone"): anfs/tsm's `tsm serve list`, a read (its cli_cmd --read) the toolkit API runs
-  # (its package opens tsm: meta: {rpc: true}), is every URL `tailscale serve` publishes from this
+  # (its package opens tsm: meta: {rpc: true}), is every URL `tailscale serve` serves from this
   # host and the local target it reaches. The ui's own are those whose target's port is the one
   # it is published on (ANFS_UI_PORT, pcm's; on the host PORT); the others (a VM's ui on :8443)
   # are listed as other things served.

@@ -1379,10 +1379,10 @@ remote's address. Its README has the commands and the fields.
   written to `$VRM_STATE_HOME/<release>/current.json` as it happens: a failure stops there and
   says the part and the step, and freeze again resumes at it. Pushed is never undone.
 - **Policy is the resource's**: the tags' form, the notes' report and place, what the gate
-  waits on, where a part publishes; vrm.env holds only this machine's (how long and how often
+  waits on, where a part releases to; vrm.env holds only this machine's (how long and how often
   the freeze waits for a part's sums, more checkouts).
-- **Where a part publishes is data**: `publishes: {sums: <URL template>}` (`vrm help
-  publishes`), `{web}` (from the checkout's remote: ssh and https forms to `https://host/path`),
+- **Where a part releases to is data**: `releases_to: {sums: <URL template>}` (`vrm help
+  releases-to`), `{web}` (from the checkout's remote: ssh and https forms to `https://host/path`),
   `{tag}`, `{version}` filled in; vrm asks for it over plain HTTP until it appears. vrm names no
   forge: the template is in the forge's own form. Public files only.
 - **Events**: `release.frozen` and `release.recorded`, subject `<release>/<version>`
@@ -1393,7 +1393,7 @@ remote's address. Its README has the commands and the fields.
 - **Plugins** (`steps:` by stage) are the next slice: `_vr_plugin_seam` is the seam, and a
   resource that names one stops its stage saying so.
 
-core's own release is `releases/anfs/release.yml` (events, runtime, core; runtime publishes
+core's own release is `releases/anfs/release.yml` (events, runtime, core; runtime releases
 its SHA256SUMS, core pins anfsd from it): `anfs rpc`'s version and the ui's About read its `version:`.
 
 ## Git hooks
@@ -2330,7 +2330,7 @@ callbacks, and packages call it directly. What ppm keeps is how a handler is run
 A tool **invokes callbacks** by calling `anfs_callback_invoke <tool> <event> <arg>...` at the end of a
 command; a **listener** is whatever registered a handler with that tool. The tool knows nothing
 about its listeners. A callback is named for its moment, `<thing>.<verb>ed`, as the event logged for it is (`package.installed`): synchronous, on this machine, never sent.
-These run in separate processes; the in-shell hooks of an rc (`anfs_on`/`anfs_emit`) are a
+These run in separate processes; the in-shell hooks of an rc (`anfs_hook_add`/`anfs_hook_run`) are a
 different thing.
 
 ```bash
@@ -2369,7 +2369,7 @@ anfs_callback_file       <tool>                    # the registrations file
 
 ### Lists and --json (lib/anfs/table.sh)
 
-Every list a tool prints goes through `anfs_table`: the tool emits rows (`anfs_row <field>...`)
+Every list a tool prints goes through `anfs_table`: the tool adds rows (`anfs_row <field>...`)
 and the library picks the form. A command whose output is one table declares its columns once,
 and calls `anfs_table` with no arguments (`:key`: in `--json` only, after the headed ones):
 
@@ -2542,7 +2542,7 @@ added there is colored in every list. Also only on a terminal:
 ### Detail views and --json (lib/anfs/detail.sh)
 
 A command that prints one thing (`show`, `info`, a `status` of one object) goes through
-`detail.sh`, as a list goes through `anfs_table`: it declares its keys once, emits fields and
+`detail.sh`, as a list goes through `anfs_table`: it declares its keys once, adds fields and
 lists, and the library prints the text, or with `--json` the object, from the same calls. No tool
 prints a detail view another way, and no tool writes a JSON branch for one.
 
@@ -2564,15 +2564,15 @@ cmd_show() {
   Shapes: none, one value; `?` a boolean; `#` a number (`ahead#`: `2` in the JSON, not `"2"`);
   `[]` a list of strings; `[name,fact,flag?]` a list of
   objects (the item under the first key, then its facts); `{}` an object, its members declared
-  as `<key>.<member>` after it, or none (a map: whatever the command emits). The label is the
-  key in sentence case unless given (`_` a space); `-` is `--json` only. A key emitted that is not
+  as `<key>.<member>` after it, or none (a map: whatever the command adds). The label is the
+  key in sentence case unless given (`_` a space); `-` is `--json` only. A key added that is not
   declared is exit 70. A library whose tests run `cmd_show` directly declares with
   `anfs_detail_declare <command> "<keys>" [array]` (ppm's `PPM_SHOW_DETAIL`).
 - `--detail-json array`: the command can show several things (a glob, a name in two sources):
   `--json` is always an array. `--detail-json records`: the text goes through the library, the
   JSON is the records as written (the command's own). `--detail text`: exempt, a document as
   written (`anfs report show`), a check whose answer is its exit code (`anfs report status`).
-- **The emitters**: `anfs_field [--text T] <key> <value> [<note>]`, `anfs_items [--header]
+- **The field functions**: `anfs_field [--text T] <key> <value> [<note>]`, `anfs_items [--header]
   [--none REASON] <key> <item>...`, `anfs_entry [--text T] <key> <value> [<note> [fact=v]...]`,
   `anfs_group <key>` … `anfs_group_end`, `anfs_block <key> <text> [--yaml|--json]`, each with
   `--label L`; then `anfs_detail` (and `anfs_detail_end` after several).
@@ -2586,7 +2586,7 @@ cmd_show() {
    column: `package`, `container`, `machine`). `Status:` holds the word the list gives (06's L8).
 2. **Whatever can hold several values is a list**, however many it holds: `Label:` alone, then
    `  - <item>` each. Never a repeated label, a continuation line, or values on one line.
-3. **Sections**: after the header each list, group, block, or a field emitted after one, follows
+3. **Sections**: after the header each list, group, block, or a field added after one, follows
    a blank line. An empty one is not printed. A group's members are indented two.
 4. **An exception is marked on its item**: `  - jq  (not installed by ppm: kept on remove)`. What
    is normal has no note. A note is made from facts, which are the JSON's (`by_ppm`), never the
@@ -3051,7 +3051,7 @@ to use it is `skills/anfs-bug-report` (it only runs `anfs report`, never `gh`).
 | `anfs report close <id> --reason T` | closed with no fix (not a bug; anfsd does it for a run's verdict `not-a-bug`, or `already-fixed` naming no commit): `Status: closed: <reason> (<date>)`; GitHub: a `Closed: <reason>` comment, then `gh issue close --reason "not planned"`. `status` says `closed` (1), `wait` returns 1 at once |
 | `anfs report note <id> --body-file F\|-` | a note added, in any state (anfsd's post-merge run: the same tests failed again on a later commit): the record gets `### Note (<date>)` and the text at its end, `report.noted`, the file's section rewritten from the record; GitHub: `gh issue comment --body-file` |
 | `anfs report reopen <id> [--reason T]` | open again (a close that was wrong): `Status: open`, `report.reopened` (data `reason`), rendered like a close; GitHub: `gh issue reopen` and a `Reopened: <reason>` comment |
-| `anfs report wait <id> [--timeout 3600]` | until `available` (0) or the timeout (1); 2 an unknown id. On events, not a timer: the state once, then the report's scope and the machine scope followed (events.sh's `anfs_event_follow`), the state read again only on this report's `report.closed` or a `source.updated` (one `git merge-base` per event, none per tick). A GitHub issue closed by hand emits nothing: seen at the next `source.updated`. An agent runs it in the background |
+| `anfs report wait <id> [--timeout 3600]` | until `available` (0) or the timeout (1); 2 an unknown id. On events, not a timer: the state once, then the report's scope and the machine scope followed (events.sh's `anfs_event_follow`), the state read again only on this report's `report.closed` or a `source.updated` (one `git merge-base` per event, none per tick). A GitHub issue closed by hand logs nothing: seen at the next `source.updated`. An agent runs it in the background |
 
 - **`ANFS_REPORT_TO`** (anfs.env, commented: `github`): `github`, or a path (a leading `~/`
   expanded; it must be absolute). Set per machine in `anfs.local.env`.
@@ -3800,7 +3800,7 @@ need not be up; a run is its id or the id's last 8 characters:
 - `~/.local/bin/<tool>` — each stowed from its package (`anfs/pcm`, `anfs/dsm`, ...); `anfs` and
   `ppm` are the installed anfs's (Homebrew's `bin`), or on a developer's machine links to the core
   checkout's `distro/bin` (`anfs setup --dev`)
-- `~/.config/sh/<band>/*.sh`, `~/.config/zsh/<band>/*.zsh`, `~/.config/bash/<band>/*.bash` — package-contributed shell snippets (see Shell Integration). `ppm.sh` and `mise.sh` come from `anfs/ppm`, `10-lib/anfs.sh`, `10-lib/anfs-events.sh` and `10-lib/anfs-shell.sh` from `anfs/anfs`
+- `~/.config/sh/<band>/*.sh`, `~/.config/zsh/<band>/*.zsh`, `~/.config/bash/<band>/*.bash` — package-contributed shell snippets (see Shell Integration). `ppm.sh` and `mise.sh` come from `anfs/ppm`, `10-lib/anfs.sh`, `10-lib/anfs-hooks.sh` and `10-lib/anfs-shell.sh` from `anfs/anfs`
 - `lib/anfs/` — what every tool sources (paths, sources, resolve, link, manifest, files,
   platform, the shell loader) and `lib/ppm/`, ppm's own libraries: the installed anfs's
   (`<prefix>/lib`, beside its `bin/`), never linked into `~/.local/lib` ("Where the library is").
@@ -3834,7 +3834,7 @@ The band says *when* the file loads, never whose it is:
 | Band | Holds |
 | --- | --- |
 | `00-env/` | exports, PATH (`ensure_path`), mise's activation; no `command -v` guards on what this band puts on PATH |
-| `10-lib/` | functions other snippets call as they load (`anfs_complete`, `load_conf`, `os`, `zsrc`, the in-shell events, `_anfs_cd`); definitions |
+| `10-lib/` | functions other snippets call as they load (`anfs_complete`, `load_conf`, `os`, `zsrc`, the in-shell hooks, `_anfs_cd`); definitions |
 | `20-tools/` | a tool's setup, guarded on `command -v`: wrappers, completions, its aliases (most files) |
 | `30-ui/` | keybindings, the prompt, fzf, the shell's own interactive aliases |
 | `80-user/` | redefines something a lower band did; runs after them |
@@ -3961,18 +3961,18 @@ Rules:
   complete), and source the loader from the library themselves when anfs cannot run; `zsrc`
   reloads through the loader. The rc is for bash 5.2+, the floor (below): `.bashrc` under an
   older bash sets the base environment and loads no snippets.
-- **In-shell events: `anfs_on` / `anfs_emit`** (`sh/10-lib/anfs-events.sh`, anfs/anfs, ADR
+- **In-shell hooks: `anfs_hook_add` / `anfs_hook_run`** (`sh/10-lib/anfs-hooks.sh`, anfs/anfs, ADR
   anfs-001). One package's snippet hooks into another's function without depending on load
-  order: `anfs_on <tool>.<event> <function>` registers (idempotent, called in registration
-  order), `anfs_off` unregisters, `anfs_emit <event> [args...]` calls each handler as a plain
-  function, so it can change the emitting function's locals. An `…ing` event (before the
+  order: `anfs_hook_add <tool>.<name> <function>` adds a handler (idempotent, called in the order
+  added), `anfs_hook_remove` removes it, `anfs_hook_run <hook> [args...]` calls each handler as a plain
+  function, so it can change the locals of the function that ran the hook. An `…ing` hook (before the
   action) stops at the first handler that returns non-zero and returns its status; any other
-  runs every handler and returns 0. `anfs_emit --once` remembers the event and its args, and a
-  later `anfs_on` for it is called at once: a tool fires `<tool>.loaded` that way at the end of
-  its snippet. Registering for a tool that is not installed needs no guard. `anfs_on --list`
-  shows what is registered. In-shell only: `anfs_event_log` writes the durable event log.
+  runs every handler and returns 0. `anfs_hook_run --once` remembers the hook and its args, and a
+  later `anfs_hook_add` for it is called at once: a tool runs `<tool>.loaded` that way at the end of
+  its snippet. Adding to a tool that is not installed needs no guard. `anfs_hook_add --list`
+  shows what is added. In-shell only: `anfs_event_log` writes the durable event log.
 - **The helpers are core's; nothing in core borrows from a package repo.** `anfs_complete`, `os`,
-  `load_conf` and the events are anfs/anfs's (`sh/10-lib/`), so core's snippets (`mconf`,
+  `load_conf` and the hooks are anfs/anfs's (`sh/10-lib/`), so core's snippets (`mconf`,
   `sconf`, `cconf`, the completions) work in bash and need no shell package. The one runtime call
   the other way is `_ppm_shell_reload` asking for anfs/zsh's `zsrc`, looked up when it runs
   (`command -v`). anfs/zsh knows nothing of ppm.
@@ -4751,7 +4751,7 @@ Unit tests are bats, no network (local bare repos over file://). The whole set, 
 - **The `slow` tag**: a test over ~10 s in the foreground carries `slow` in its `# bats test_tags=` (with `timing` when it is one too: `test_tags=slow,timing`). `tests/all` leaves the slow tests out (`--filter-tags '!slow'` on the files that have them) and says `slow tests left out (--slow runs them)` above the summary; `--slow` runs them (the full suite before a merge, the post-merge run). A `--changed` run has a file's slow tests when the change touches the file itself or a path its `# slow-when: <path or glob>...` line names (repo-relative, one line in the file's header), and says which; `tests/affected --slow` marks those files `<file> slow`. Today: `wsm/tests/listen-idle.bats` (the two idle-CPU tests; slow-when: wsm's bin, lease.sh, events.sh, listen.bash). `runner.bats` checks every file with slow tests has a slow-when line whose paths exist. A file whose every test a tag leaves out passes (`--allow-empty-suite`).
 - **Waiting, not sleeping**: a test of a follower (wsm listen, events follow) sets `ANFS_TEST=1` and `ANFS_EVENTS_TICK=0.05` (events.sh: the tick's length, 0.01 to 0.99 s; the real one is 1 s) and `ANFS_EVENTS_TICKS=<file>` (each tick writes its count there), and waits for a round of the follower (`a_round` in `wsm/tests/listen.bash`) instead of a fixed sleep; the fake clock (`ANFS_LEASE_NOW=@file`, written whole with a `mv`) drives TTLs, windows, `--max` and the backoff. A negated check mid-test is `not <command>` (listen.bash): bash's errexit ignores a bare `! command`, so it only counts as a test's last line.
 - **One full run at a time**: a run of every file (no tools, or a `--changed` that maps to everything) takes `${XDG_CACHE_HOME:-~/.cache}/anfs/tests.lock` (`anfs_lock`, lib/anfs/files.sh: the holder's pid inside, a dead holder's broken); a second waits, says `all: waiting for another full run (held by pid N, ...)`, and starts when it ends. Two full suites at once on 8 CPUs once took 20 minutes instead of 2. A run of some files takes no lock.
-- **The history**: each run of `tests/all` appends to `${XDG_STATE_HOME:-~/.local/state}/anfs/tests/<YYYY-MM>.jsonl` (the UTC month; bats runs with `--timing`), for audits, and removes the months before the last `ANFS_TESTS_KEEP_MONTHS` (12: this one and the 11 before); each line is one write to the file opened for appending, built by the runner's own escaping (no jq), strings cut at 500 bytes. A `test` line per test: `{"kind":"test","run":<id>,"file":<from the repo's root>,"n":N,"name":..,"ms":N or null,"ok":bool,"skip":bool}`; a `file` line per file: `{"kind":"file","run":<id>,"file":..,"secs":N,"passed":N,"failed":N,"timed_out":N}` (the last run of it: a rerun's when there was one; secs the first's); then the `run` line: `{"kind":"run","at":<UTC>,"id":<YYYYMMDDTHHMMSSZ-pid-random>,"repo":<the checkout's directory name>,"head":<sha or null>,"dirty":bool,"mode":"full|changed|files","base":<--changed's or null>,"selected":N,"total":N,"passed":N,"failed":N,"skipped":N,"flaky":[<files>, at most 20],"jobs":N,"secs":N,"slow":<--slow: bool>,"anfs_run":<ANFS_RUN or null>,"host":<hostname -s>}` (`passed` without the skipped; `total`: every file, pmm and pcm left out unless they are on). No event is emitted: that would load paths.sh, log.sh and events.sh into the runner and reach the bus from inside test runs. After the summary line, the 5 slowest files, as RSpec's `--profile` prints them. `runner.bats` covers it with a temp `XDG_STATE_HOME`.
+- **The history**: each run of `tests/all` appends to `${XDG_STATE_HOME:-~/.local/state}/anfs/tests/<YYYY-MM>.jsonl` (the UTC month; bats runs with `--timing`), for audits, and removes the months before the last `ANFS_TESTS_KEEP_MONTHS` (12: this one and the 11 before); each line is one write to the file opened for appending, built by the runner's own escaping (no jq), strings cut at 500 bytes. A `test` line per test: `{"kind":"test","run":<id>,"file":<from the repo's root>,"n":N,"name":..,"ms":N or null,"ok":bool,"skip":bool}`; a `file` line per file: `{"kind":"file","run":<id>,"file":..,"secs":N,"passed":N,"failed":N,"timed_out":N}` (the last run of it: a rerun's when there was one; secs the first's); then the `run` line: `{"kind":"run","at":<UTC>,"id":<YYYYMMDDTHHMMSSZ-pid-random>,"repo":<the checkout's directory name>,"head":<sha or null>,"dirty":bool,"mode":"full|changed|files","base":<--changed's or null>,"selected":N,"total":N,"passed":N,"failed":N,"skipped":N,"flaky":[<files>, at most 20],"jobs":N,"secs":N,"slow":<--slow: bool>,"anfs_run":<ANFS_RUN or null>,"host":<hostname -s>}` (`passed` without the skipped; `total`: every file, pmm and pcm left out unless they are on). No event is logged: that would load paths.sh, log.sh and events.sh into the runner and reach the bus from inside test runs. After the summary line, the 5 slowest files, as RSpec's `--profile` prints them. `runner.bats` covers it with a temp `XDG_STATE_HOME`.
 
 **pmm's and pcm's suites are off until further notice** (2026-10-19): too slow to run on every
 change. Their helpers skip every test and `tests/all` leaves them out; the person runs them by

@@ -154,7 +154,7 @@ start_deps() {
     if [[ -n "$(project_containers "$dep")" ]]; then
       check_not_running_elsewhere "$dep" || { _pcm_dep_failed "$dep" "another resource runs"; return 1; }
     else
-      edges_publish "$dep" || { _pcm_dep_failed "$dep" "its edge"; return 1; }
+      edges_add "$dep" || { _pcm_dep_failed "$dep" "its edge"; return 1; }
       start_deps "$dep" "$chain $service" || return 1
       ${PCM_ITEMS:-false} || anfs_note "starting $dep (required by $service)"
       compose_flags "$dep" || { _pcm_dep_failed "$dep" "its compose flags"; return 1; }

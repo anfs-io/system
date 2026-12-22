@@ -29,7 +29,7 @@ setup() { vrm_setup; acme_release; }
   [ ! -e "$XDG_STATE_HOME/vrm/acme/current.json" ]
 }
 
-@test "publishes.sums: {web} from the remote's ssh and https forms, {tag} and {version} filled in" {
+@test "releases_to.sums: {web} from the remote's ssh and https forms, {tag} and {version} filled in" {
   local r=$HOME/spaces/acme/runtime
   git -C "$r" remote set-url origin git@forge.example:acme/runtime.git
   run vrm cut acme -n
@@ -43,17 +43,17 @@ setup() { vrm_setup; acme_release; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"for https://forge.example/acme/runtime/releases/download/v0.2.0/SHA256SUMS"* ]]
   # a GitLab-style template, and {version}
-  sed -i.bak 's|publishes: {sums: "[^"]*"}|publishes: {sums: "{web}/-/releases/{tag}/downloads/acmed-{version}.sums"}|' $HOME/mine/releases/acme/release.yml
+  sed -i.bak 's|releases_to: {sums: "[^"]*"}|releases_to: {sums: "{web}/-/releases/{tag}/downloads/acmed-{version}.sums"}|' $HOME/mine/releases/acme/release.yml
   run vrm cut acme -n
   [ "$status" -eq 0 ]
   [[ "$output" == *"for https://forge.example/acme/runtime/-/releases/v0.2.0/downloads/acmed-0.2.0.sums"* ]]
 }
 
-@test "publishes: the old form (a name) is refused" {
-  sed -i.bak 's|publishes: {sums: "[^"]*"}|publishes: acmed|' $HOME/mine/releases/acme/release.yml
+@test "releases_to: a name is refused" {
+  sed -i.bak 's|releases_to: {sums: "[^"]*"}|releases_to: acmed|' $HOME/mine/releases/acme/release.yml
   run vrm show acme
   [ "$status" -eq 1 ]
-  [[ "$output" == *"publishes: is {sums: "* ]]
+  [[ "$output" == *"releases_to: is {sums: "* ]]
 }
 
 @test "cut: the release under way; again is 73 until -f; a branch behind its remote stops it" {

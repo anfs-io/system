@@ -620,7 +620,7 @@ cmd_reload() {
     *) cli_usage_err "reload: anfsd or nats, not '$1'" ;;
   esac
   _bus_need anfsd
-  anfs_service_signal ANFS_BUS_SVC_ANFSD HUP || anfs_die "anfsd is not running (anfs bus start anfsd)"
+  anfs_service_kill ANFS_BUS_SVC_ANFSD HUP || anfs_die "anfsd is not running (anfs bus start anfsd)"
   _bus_say anfsd reloaded
 }
 
@@ -658,7 +658,7 @@ _bus_reload_nats() {
     anfs_bus_nats_unit
     if anfs_bus_nats_load; then _bus_say nats "restarted (its leaf listener, feature flags or accounts changed)"; else _bus_say nats failed; return 1; fi
   else
-    anfs_service_signal ANFS_BUS_SVC_NATS HUP || anfs_die "NATS did not take the signal (anfs bus restart nats)"
+    anfs_service_kill ANFS_BUS_SVC_NATS HUP || anfs_die "NATS did not take the signal (anfs bus restart nats)"
     _bus_say nats reloaded
   fi
   [[ "$before" != "$after" ]] || return 0

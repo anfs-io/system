@@ -135,8 +135,8 @@ edges_apply() {
   return $rc
 }
 
-edges_publish()   { edges_apply "$1" add; }
-edges_unpublish() { edges_apply "$1" remove; }
+edges_add()    { edges_apply "$1" add; }
+edges_remove() { edges_apply "$1" remove; }
 
 # Every edges.yml provider must exist and have what it needs (check); hosts with a public name
 # but no edge are only routed locally, which is worth a warning
