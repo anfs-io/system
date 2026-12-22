@@ -335,7 +335,7 @@ that is still there (mise and its tools, the base formulas,
 Homebrew if it installed it)." \
   --opt "-y --yes: Do not ask before imploding" \
   --opt "--all: That too, and nothing that was on the machine before anfs"
-cli_group callback "Callbacks: who listens to which tool's"
+cli_group callback "The callbacks: who listens to which tool's, with which handler"
 cli_cmd "callback list" "Who listens to which tool's callbacks
 
 Who listens to which tool's callbacks (ppm invokes
