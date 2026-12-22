@@ -2,7 +2,7 @@
 # anfs inbox (anfs/anfsd's anfs-inbox, agents/04): ls and show from fixture records as anfsd
 # leaves them (approvals/<id>/approval.json and its files; runs/<id>/run.json for unhandled work),
 # with anfsd down; the answers through a stub anfsd that records its argv (the inbox path, whose
-# checks are anfsd's own Go tests); redispatch through a stub anfs-agent; the toolkit API's
+# checks are anfsd's own Go tests); redispatch through a stub agm; the toolkit API's
 # grants. A temp HOME; PATH is the stubs, yq, bash, git and the system's.
 # Run: bats packages/anfsd/tests </dev/null
 
@@ -31,12 +31,12 @@ printf '%s\n' "$*" >> "$STUB/anfsd.calls"
 [ ! -f "$STUB/rc" ] || exit "$(cat "$STUB/rc")"
 echo '{"status":"sent"}'
 SH
-  # anfs agent redispatch: its argv
-  cat > "$HOME/.local/bin/anfs-agent" <<'SH'
+  # agm redispatch: its argv
+  cat > "$HOME/.local/bin/agm" <<'SH'
 #!/bin/sh
 printf '%s\n' "$*" >> "$STUB/agents.calls"
 SH
-  chmod +x "$T/anfsd" "$HOME/.local/bin/anfs-agent"
+  chmod +x "$T/anfsd" "$HOME/.local/bin/agm"
   printf 'ANFSD_BIN=%s\n' "$T/anfsd" > "$HOME/.config/anfsd/anfsd.local.env"
   for t in yq bash git; do ln -s "$(command -v "$t")" "$T/sys/$t"; done
   export PATH="$T/sys:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -251,7 +251,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli --wait 60 --through push" ]
 }
 
-@test "refuse --reason; dismiss --reason; redispatch through anfs agent (--again for stale and loop); ask" {
+@test "refuse --reason; dismiss --reason; redispatch through agm (--again for stale and loop); ask" {
   approval "$A1" merge requested
   ib refuse 000a0001 --reason "not this way" -y
   [ "$status" -eq 0 ]

@@ -253,6 +253,21 @@ cli_cmd "skill install" "Install the skills of the installed spaces
 Install the skills of the installed spaces under SPEC into their
 directories, for every detected agent (wsm install does this too)" \
   --opt "-n --dry-run: Say what would be done" --arg "[spec]"
+cli_group mcp "The MCP servers the spaces declare, for their harnesses"
+cli_cmd "mcp list" "Each MCP server an installed space declares (mcp:)
+
+Each MCP server an installed space declares in its space.yml's mcp: SERVER
+SPACE KIND (stdio: a command; http: a url, its headers from a command). wsm
+hands them to each harness's adapter at wsm install and wsm mcp sync; what
+each harness has is agm check's" --alias ls --arg "[spec]" --opt "$WSM_ALL_OPT" \
+  --example "wsm mcp ls anfs" \
+  --table "SERVER:server SPACE:space KIND:kind :name :dir :entry{}" --grant read
+cli_cmd "mcp sync" "Hand the spaces' MCP servers to every harness's adapter
+
+Hand each installed space's MCP servers (mcp:) to every harness adapter
+(~/.local/lib/wsm.d/<package>/mcp), which writes them where its harness reads
+a project's (wsm install does this too)" \
+  --opt "-n --dry-run: Say what would be done" --arg "[spec]" --example "wsm mcp sync"
 cli_cmd "skill remove" "Remove a space's declared skills
 
 Remove a space's declared skills from it (a SPEC), or one of them
@@ -287,7 +302,7 @@ Check each space.yml SPEC names (none: the space at .) against its schema
 (~/.local/share/wsm/space.schema.yml): a row per finding, naming the field,
 with the schema's description; ok when there is none. Errors are what wsm
 refuses or the schema does not allow; warnings, what is kept and read as none
-or not read at all. anfsd's keys are anfsd's (anfs agent rules). Exit 1 on
+or not read at all. anfsd's keys are anfsd's (agm rules). Exit 1 on
 an error" --arg "[spec]" --example "wsm validate lgat/" \
   --table "SPACE:space LEVEL:level FIELD:field MESSAGE:message :description" --grant read
 anfs_event_cli "the space around . (no SPEC), or the spaces SPEC names: an id
@@ -5176,6 +5191,46 @@ cmd_skill_install() {
     [[ -n "${INSTALLED[$id]:-}" && -n "${META_SKILLS[$id]:-}" ]] || continue
     echo "$id"
     _space_skills "$id" "$dry" || failed=$((failed + 1))
+  done
+  [[ $failed -eq 0 ]]
+}
+
+# `wsm mcp ls [SPEC]`: each installed space's valid mcp: entries (_mcp_list), a row each
+cmd_mcp_list() {
+  local spec id json
+  ROWS=""
+  _spec_scope "${1:-}"; spec="$REPLY"
+  if $SCOPE_EMPTY; then anfs_table < /dev/null; return 0; fi
+  [[ -z "$spec" ]] || _spec_ok "$spec"
+  _require_yq
+  _spaces_load
+  _root_load
+  _state_load false
+  _skill_select "$spec"
+  for id in ${SEL[@]+"${SEL[@]}"}; do
+    [[ -n "${INSTALLED[$id]:-}" ]] || continue
+    _mcp_list "$id" 2>/dev/null
+    json="$REPLY"
+    [[ "$json" != '[]' ]] || continue
+    _home_of "$id"
+    ROWS+=$(ID="$id" DIR="$REPLY" US="$ANFS_US" yq -p json -r '.[] | [(strenv(ID) + "/" + .name), strenv(ID),
+      (if .url != null then "http" else "stdio" end), .name, strenv(DIR), (. | to_json(0))] | join(strenv(US))' <<< "$json")$'\n'
+  done
+  printf '%s' "$ROWS" | sed '/^$/d' | anfs_table
+}
+
+# `wsm mcp sync [SPEC]`: _space_mcp for each installed space
+cmd_mcp_sync() {
+  local dry=${CLI_OPT[dry-run]:-false} spec="${1:-}" id failed=0
+  [[ -z "$spec" ]] || _spec_ok "$spec"
+  _require_yq
+  _spaces_load
+  _root_load
+  _state_load false
+  _skill_select "$spec"
+  for id in ${SEL[@]+"${SEL[@]}"}; do
+    [[ -n "${INSTALLED[$id]:-}" ]] || continue
+    _space_mcp "$id" "$dry" || failed=$((failed + 1))
   done
   [[ $failed -eq 0 ]]
 }

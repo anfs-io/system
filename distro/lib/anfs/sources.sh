@@ -2193,10 +2193,10 @@ anfs_gitsrc_env() {
   local t
   GITSRC_DIRS=""
   for t in $ANFS_TOOLS; do GITSRC_DIRS="$GITSRC_DIRS $(anfs_tool_dir "$t")"; done
-  # rsm's reports/, vrm's releases/ and dvm's devices/, read where they are (not an install's
+  # rsm's reports/, vrm's releases/, dvm's devices/ and agm's agents/, read where they are (not an install's
   # tools); stacks/ and isos/ are anfs's own (lib/anfs/stacks.sh, lib/anfs/iso.sh), no tool's;
   # then the kinds no core tool owns (paths.sh's ANFS_CATALOG_KINDS)
-  GITSRC_DIRS="${GITSRC_DIRS# } $(anfs_tool_dir rsm) $(anfs_tool_dir vrm) $(anfs_tool_dir dvm) stacks isos${ANFS_CATALOG_KINDS:+ $ANFS_CATALOG_KINDS}"
+  GITSRC_DIRS="${GITSRC_DIRS# } $(anfs_tool_dir rsm) $(anfs_tool_dir vrm) $(anfs_tool_dir dvm) $(anfs_tool_dir agm) stacks isos${ANFS_CATALOG_KINDS:+ $ANFS_CATALOG_KINDS}"
   # the lists before the organisations (anfs-25m4x) are not read: said, until migrated
   local old
   for old in user.yml system.yml; do

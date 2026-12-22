@@ -366,7 +366,7 @@ _bus_spend() {
 _bus_status_dispatch() {
   local json loaded disabled off invalid unavail why working=0 queued=0 held=0 st f h bin v
   if ! anfs_bus_anfsd_bin; then _bus_row dispatch fail "no anfsd to read the rules"; return; fi
-  if ! json=$("$REPLY" rules --json 2>/dev/null); then _bus_row dispatch fail "anfsd rules failed (anfs agent rules)"; return; fi
+  if ! json=$("$REPLY" rules --json 2>/dev/null); then _bus_row dispatch fail "anfsd rules failed (agm rules)"; return; fi
   read -r loaded disabled off invalid unavail < <(yq -p json -oy -r '[([.[] | select(.status == "ok" or .status == "unenforced" or .status == "partial")] | length),
     ([.[] | select(.status == "disabled")] | length), ([.[] | select(.status == "off")] | length),
     ([.[] | select(.status == "invalid")] | length), ([.[] | select(.status == "unavailable")] | length)] | join(" ")' <<< "$json")
@@ -387,9 +387,9 @@ _bus_status_dispatch() {
   (( unavail == 0 )) || st=unavailable
   (( invalid == 0 )) || st=fail
   _bus_spend
-  _bus_row dispatch "$st" "$loaded rules loaded, $disabled disabled, $( (( off == 0 )) || echo "$off off (dispatcher: none), ")$( (( unavail == 0 )) || echo "$unavail unavailable here ($why), ")$invalid invalid$( (( invalid + unavail == 0 )) || echo ' (anfs agent rules)'); $working working, $queued queued, $held held${REPLY:+; $REPLY}"
-  # the pause flag (anfs agent pause, or anfsd's breaker): no run starts while it is there
-  [[ ! -f "$ANFSD_STATE_HOME/paused" ]] || _bus_row pause paused "$(head -n 1 "$ANFSD_STATE_HOME/paused") (anfs agent resume)"
+  _bus_row dispatch "$st" "$loaded rules loaded, $disabled disabled, $( (( off == 0 )) || echo "$off off (dispatcher: none), ")$( (( unavail == 0 )) || echo "$unavail unavailable here ($why), ")$invalid invalid$( (( invalid + unavail == 0 )) || echo ' (agm rules)'); $working working, $queued queued, $held held${REPLY:+; $REPLY}"
+  # the pause flag (agm pause, or anfsd's breaker): no run starts while it is there
+  [[ ! -f "$ANFSD_STATE_HOME/paused" ]] || _bus_row pause paused "$(head -n 1 "$ANFSD_STATE_HOME/paused") (agm resume)"
   while IFS= read -r h; do
     [[ -n "$h" ]] || continue
     bin="$h"

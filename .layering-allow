@@ -23,6 +23,8 @@ images/debian-13-netinst/image.yml:cim anfs-6g8un # code or its comments
 images/debian-13-netinst/image.yml:ventoy anfs-6g8un # code or its comments
 images/fedora-44-netinst/image.yml:cim anfs-6g8un # code or its comments
 images/fedora-44-netinst/image.yml:ventoy anfs-6g8un # code or its comments
+packages/agm/tests/runs.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/agm/tests/runs.bats:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/home/.config/anfs/anfs.env:ventoy anfs-6g8un # code or its comments
 packages/anfs/home/.config/sh/10-lib/anfs-hooks.sh:fnox anfs-6g8un # code or its comments
 packages/anfs/home/.config/sh/10-lib/anfs-shell.sh:fnox anfs-6g8un # code or its comments
@@ -104,10 +106,7 @@ packages/anfs/tests/work.bats:rpi-imager anfs-6g8un # tests: a harness or stack 
 packages/anfs/tests/work.bats:ssh-key anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/work.bats:ventoy anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfsd/home/.config/anfsd/anfsd.env:claude anfs-6g8un # code or its comments
-packages/anfsd/home/.local/bin/anfs-agent:claude anfs-6g8un # code or its comments
 packages/anfsd/home/.local/bin/anfs-bus:antigravity anfs-6g8un # code or its comments
-packages/anfsd/tests/agents.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/anfsd/tests/agents.bats:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfsd/tests/bus.bats:antigravity anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfsd/tests/bus.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfsd/tests/bus.bats:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation

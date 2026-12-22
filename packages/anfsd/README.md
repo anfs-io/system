@@ -1,7 +1,7 @@
 # anfsd
 
-anfsd, the anfs daemon (anfs-io/runtime, Go), as a service of yours, and `anfs bus`, `anfs
-agents` and `anfs inbox`. anfsd ships every line of the event log (`~/.local/state/anfs/events/`) to the NATS stream
+anfsd, the anfs daemon (anfs-io/runtime, Go), as a service of yours, and `anfs bus` and `anfs
+inbox` (the runs, rules and pause are agm's: `agm run ls`, `agm rules`, `agm pause`). anfsd ships every line of the event log (`~/.local/state/anfs/events/`) to the NATS stream
 `ANFS`, exactly once per event id; runs the dispatch rules of the installed spaces (`rules:` in
 `space.yml`, each `on:` an event and `wake: <role>`; the old `dispatch:` is read, with a warning,
 while a space has no `rules:`: `wsm migrate` rewrites it), each run an agent CLI in its own job, supervised, and lands what a run committed as
@@ -23,11 +23,11 @@ anfs bus logs anfsd -f
 anfs bus restart anfsd
 anfs bus reload                     # the dispatch rules again (SIGHUP)
 anfs bus test-notify                # a notification through the running anfsd: sent, or why not
-anfs agent rules                   # RULE STATUS SPACE ON AS HARNESS TOOLS (what a run may use: tools:, else read-only)
-anfs agent match --type report.created --space anfs --subject r-1 --data to=file \
-  --data package=anfs/pcm          # what the rules would do with that event; starts nothing
-anfs agent ls                      # the runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE
-anfs agent show <run>; anfs agent logs <run> -f; anfs agent stop <run>
+agm rules                           # RULE STATUS SPACE ON AS HARNESS TOOLS (what a run may use: tools:, else read-only)
+agm match --type report.created --space anfs --subject r-1 --data to=file \
+  --data package=anfs/pcm            # what the rules would do with that event; starts nothing
+agm run ls                          # the runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE
+agm run show <run>; agm run logs <run> -f; agm run stop <run>
 anfs inbox                          # what waits on you: approvals (merge, install, push, policy), unhandled work
                                     # (a verify: that failed again, a needs-decision: redispatch --note or dismiss)
 anfs inbox show <id>                # the commits, the diffstat, verify:, the exact commands approve runs
@@ -62,7 +62,7 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   `anfsd.log` (macOS), `runs/<run id>/` (`run.json`, `event.json`, `prompt.md`, the harness's
   settings file, `out.log`, `exit`, a `cancel` marker, `events/` the run's own spool and
   `cursors.json` how far anfsd moved it into the log; `verify.log`; `dismiss.json`, then
-  `dismissed.json`, an unhandled item dismissed), `redispatch/` (`anfs agent redispatch`'s
+  `dismissed.json`, an unhandled item dismissed), `redispatch/` (`agm redispatch`'s
   requests, removed once handled), `approvals/<id>/` (`approval.json`, `commits.txt`,
   `diffstat.txt`, `verify.log`, `step.log`, `answer.json`: `anfs inbox`), `policy/<space id>.json`
   (the `approvals:` in force, as the person last accepted it), `podman.json` (podman's state for `anfs

@@ -274,7 +274,7 @@ anfsd also runs **dispatch rules**: a space's `space.yml` names its roles (`agen
 may reach beyond their job (`access:`) and which event wakes which (`rules:`, each `on:` and
 `wake: <role>`), and anfsd starts
 that agent CLI (claude, opencode, pi, antigravity) in an `anfs work` job, supervised, with nobody
-watching; its life is `run.*` events. `anfs agent ls|unhandled|show|logs|stop|rules|match`. What a run commits lands (merge, install,
+watching; its life is `run.*` events. `agm run ls|show|logs|stop`, `agm rules|unhandled|redispatch|match|pause|resume`. What a run commits lands (merge, install,
 push) as the space's `approvals:` say, the person answering in `anfs inbox`. A `rules:` entry
 `{on: <type>, notify: person}` tells you of an event through `anfs notify`; none does until a
 space writes one (`ANFS_NOTIFY=off` turns them off on a host; `anfs bus test-notify` checks the

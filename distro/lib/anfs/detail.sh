@@ -31,7 +31,7 @@
 # cli_cmd --detail-json array     the command can show several things (a glob, several sources):
 #                                 --json is always an array, even of one or none
 # cli_cmd --detail-json records   the text goes through here; --json is the records as written,
-#                                 the command's own (anfs agent show): anfs_detail prints nothing
+#                                 the command's own (agm run show): anfs_detail prints nothing
 #                                 under --json
 #
 # THE FIELD FUNCTIONS (for the thing being built; anfs_detail prints it and starts the next)

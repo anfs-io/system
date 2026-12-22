@@ -107,17 +107,19 @@ anfs_kind() {
     devices) echo device ;;
     blueprints) echo blueprint ;;
     targets) echo target ;;
+    agents) echo agent ;;
     *) echo "$1" ;;
   esac
 }
 
-# The file a resource of a kind no core tool owns holds (paths.sh's ANFS_CATALOG_KINDS), into
-# REPLY; 1 for another kind. The tool outside core that applies the kind declares it to
+# The file a resource of a kind `anfs catalog list` reads holds (paths.sh's ANFS_CATALOG_LISTED:
+# the kinds no core tool owns, and agm's agents), into REPLY; 1 for another kind. The tool outside core that applies the kind declares it to
 # resource.sh with it: anfs_kind_marker blueprints && anfs_res_type blueprints "$REPLY" <tool>
 anfs_kind_marker() {
   case "$1" in
     blueprints) REPLY=blueprint.yml ;;
     targets) REPLY=target.yml ;;
+    agents) REPLY=agent.yml ;;
     *) REPLY=""; return 1 ;;
   esac
 }
@@ -565,7 +567,7 @@ anfs_complete_scoped() {
 # --- anfs catalog list: the kinds no core tool owns, read (anfs-ky0g6) ----------------------------
 
 # `anfs catalog list <kind>`: every resource of a kind paths.sh's
-# ANFS_CATALOG_KINDS names (blueprints, targets), each organisation's sources in priority order
+# ANFS_CATALOG_LISTED names (blueprints, targets, agents), each organisation's sources in priority order
 # (<organization>: only its own), one row each (anfs_row, for anfs_table): its id <org>/<name>, status (ok; refused: two of its
 # organisation's sources define the name, or its file cannot be read), the source it comes from,
 # what it says of itself, its organisation and name, categories, provider, directory, why it is
@@ -578,7 +580,7 @@ anfs_catalog_rows() {
   local kind="$1" org="${2:-}" marker i name entry base id
   local -A first=() also=()
   local -a ids=()
-  anfs_kind_marker "$kind" || anfs_fail 64 "$kind is not a kind the catalog lists (${ANFS_CATALOG_KINDS// /, })"
+  anfs_kind_marker "$kind" || anfs_fail 64 "$kind is not a kind the catalog lists (${ANFS_CATALOG_LISTED// /, })"
   marker="$REPLY"
   anfs_sources "$kind"
   for i in "${!ANFS_SRC_NAMES[@]}"; do

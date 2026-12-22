@@ -32,7 +32,7 @@
 #   ask merge|install|push --job J [--repo R]...
 #                              a request for a job worked in by hand (no run, no verify:), in the
 #                              space at . (its coordinator hears the outcome), else this machine's
-#   redispatch <id>... [--note T] [-y]  unhandled work: a run after all (anfs agent redispatch),
+#   redispatch <id>... [--note T] [-y]  unhandled work: a run after all (agm redispatch),
 #                              the note appended to its prompt
 #   dismiss <id>... [--reason T] [-y]  unhandled work: nobody will handle it
 #
@@ -95,7 +95,7 @@ cli_cmd show "One item: why it is yours, its run, its commits
 One item: the step and why it is yours, the trigger, the run and its summary,
 per repo the commits and the diffstat, verify:'s result, the exact commands approve
 runs, then what follows" \
-  --opt "--diff: The full diff" --opt "--log: The run's log (anfs agent logs)" --arg "id" \
+  --opt "--diff: The full diff" --opt "--log: The run's log (agm run logs)" --arg "id" \
   --detail-json records --detail "id:Name step terminal rule state space answered result asked_by trigger run \
 redispatched_by verdict summary policy{} policy.in_force policy.file policy.detail approve \
 repos[name] commits diffstat space_yml verify verify_log approve_runs by_hand[] then[] dismissed \
@@ -124,7 +124,7 @@ that space's: its events are in the space's log, where its coordinator listens" 
   --arg "step"
 cli_cmd redispatch "Unhandled work: a run of the event after all
 
-Unhandled work: a run of the event after all (anfs agent redispatch: stale,
+Unhandled work: a run of the event after all (agm redispatch: stale,
 rate and loop skipped; a run held for the rate leaves that hold; after a failed
 verify: or a decision, it continues in the job)" \
   --opt "--note TEXT: Appended to the run's prompt (what you decided)" \
@@ -352,7 +352,7 @@ cmd_show() {
   fi
   if ${CLI_OPT[log]:-false}; then
     [[ -n "$run" ]] || anfs_die "${q: -8} has no run (a request from anfs inbox ask)"
-    exec "$(anfs_tool_bin anfs-agent && printf %s "$REPLY")" logs "$run"
+    exec "$(anfs_tool_bin agm && printf %s "$REPLY")" run logs "$run"
   fi
   local id step state space policy term req ans r x
   IFS=$'\t' read -r id step state space policy term req < <(yq -p json -o tsv '[.id, .step, .state, .space, .policy,
@@ -448,7 +448,7 @@ _ib_show_item() {
       yq -p json -o json -I0 .
     return 0
   fi
-  if ${CLI_OPT[log]:-false}; then exec "$(anfs_tool_bin anfs-agent && printf %s "$REPLY")" logs "${d##*/}"; fi
+  if ${CLI_OPT[log]:-false}; then exec "$(anfs_tool_bin agm && printf %s "$REPLY")" run logs "${d##*/}"; fi
   anfs_field id "${d##*/}" "unhandled dispatch work"
   anfs_field rule "$(_ib_f .rule "$r")" "in $(_ib_f .space "$r")"
   anfs_field trigger "$(_ib_f .event_type "$r") $(_ib_f .subject "$r") by $(_ib_f .actor "$r")" "$(_ib_f .event "$r")"
@@ -571,7 +571,7 @@ cmd_redispatch() {
     [[ -z "${CLI_OPT[note]:-}" ]] || a+=(--note "${CLI_OPT[note]}")
     ! ${CLI_OPT[yes]:-false} || a+=(-y)
     ! anfs_json_on || a+=(--json)
-    "$(anfs_tool_bin anfs-agent && printf %s "$REPLY")" "${a[@]}" || rc=$?
+    "$(anfs_tool_bin agm && printf %s "$REPLY")" "${a[@]}" || rc=$?
   done
   return "$rc"
 }

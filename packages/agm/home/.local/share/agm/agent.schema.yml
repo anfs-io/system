@@ -1,0 +1,114 @@
+# agent.yml's schema: an agent's definition, a resource of the catalog kind agents/
+# (agents/<name>/agent.yml in a source; agm help agents). An agent is a role run on a harness:
+# what it is told, which harness and model run it, what it gets (skills, MCP servers), what wakes
+# it, what it may do, how long it runs and what it may spend.
+#
+# JSON Schema (draft 2020-12), written in YAML. `agm ls` and `agm show` check a definition against
+# it with lib/anfs/schema.sh (anfs_schema_check): type, enum, pattern, minLength, minItems,
+# properties, required, items, additionalProperties: false. Anything else is for forms and editors.
+# A space runs an agent by naming it in its space.yml's agents: (agent: <org>/<name>); what the
+# space says there wins over the definition (harness, model, budget_usd, run).
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://raw.githubusercontent.com/anfs-io/system/main/packages/agm/home/.local/share/agm/agent.schema.yml
+title: agent.yml
+description: "An agent's definition, a role run on a harness (agm help agents)."
+type: object
+additionalProperties: false
+required: [description, harness]
+properties:
+  description:
+    title: Description
+    description: What the agent is for, one line.
+    type: string
+    minLength: 1
+  role:
+    title: Role
+    description: >-
+      The role it holds in a space (its lease, its address <space>/<role>); default: the name the
+      space gives it in agents:.
+    type: string
+    pattern: "^[a-z0-9][a-z0-9._-]*$"
+    examples: [coordinator, operations]
+  instructions:
+    title: Instructions
+    description: >-
+      What the agent is told first, a file beside agent.yml (a relative path, no ..), handed to
+      its harness as its instructions.
+    type: string
+    pattern: "^[A-Za-z0-9_][A-Za-z0-9._/-]*$"
+    examples: [instructions.md]
+  harness:
+    title: Harness
+    description: The harness that runs it, by its name (agm harness ls).
+    type: string
+    pattern: "^[a-z0-9][a-z0-9-]*$"
+  model:
+    title: Model
+    description: The model, as its harness names it; left out, the harness's default.
+    type: string
+    minLength: 1
+  skills:
+    title: Skills
+    description: The skills it uses, psm's addresses (<org>/<name>), installed with the space's.
+    type: array
+    items:
+      type: string
+      pattern: "^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*$"
+  mcp:
+    title: MCP servers
+    description: >-
+      The MCP servers it gets, by name: the space's mcp: entries of those names (none: no MCP
+      server).
+    type: array
+    items:
+      type: string
+      pattern: "^[a-z0-9][a-z0-9_-]*$"
+  wake:
+    title: Wake on
+    description: The event types that wake it (globs, report.created, run.*); none, wsm wait's default set.
+    type: array
+    items:
+      type: string
+      pattern: "^[a-z0-9*][a-z0-9.*_-]*$"
+  tools:
+    title: Tools
+    description: What it may use, its harness's permission rules (Read, Bash(git commit:*)); none, read only.
+    type: array
+    items:
+      type: string
+      minLength: 1
+  toolkit:
+    title: Toolkit grant
+    description: The toolkit API's grant it gets (read or write); default read.
+    type: string
+    enum: [read, write]
+    default: read
+  run:
+    title: Runs
+    description: >-
+      always: kept running by anfsd (agm up), woken by its events; event: started for each event a
+      rule gives it (dispatch). Default event.
+    type: string
+    enum: [always, event]
+    default: event
+  session:
+    title: Session
+    description: >-
+      run always: interactive (its harness in a session on a session host, which a person can
+      join: agm attach) or headless (each wake one turn of its harness, its output a log: for a
+      box or an unwatched server). Default interactive.
+    type: string
+    enum: [interactive, headless]
+    default: interactive
+  where:
+    title: Where it runs
+    description: Where its harness runs; host only for now.
+    type: string
+    enum: [host]
+    default: host
+  budget_usd:
+    title: Budget (USD)
+    description: >-
+      Optional. What it may spend: run always, in any 24 hours (anfsd stops it until older spend
+      leaves the window); run event, per event (dispatch's budget).
+    type: number

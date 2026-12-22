@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-# anfs agent — the runs anfsd's dispatch started, and the rules that start them (anfs/anfsd)
+# agm's run commands: the runs anfsd's dispatch started and the rules that start them, read from
+# anfsd's run records (~/.local/state/anfsd/runs/<run id>/: run.json, event.json, prompt.md,
+# out.log), so they work with anfsd down; the rules come from `anfsd rules --json` (one parser:
+# anfsd's). They were `anfs agent` (anfs/anfsd's anfs-agent) until agm (anfs-1msga).
 #
-# Run as `anfs agent ...`: anfs runs anfs-<name> from ~/.local/bin for a command it does not
-# declare itself (the package seam). Everything is read from anfsd's run records
-# (~/.local/state/anfsd/runs/<run id>/: run.json, event.json, prompt.md, out.log), so it works with
-# anfsd down; the rules come from `anfsd rules --json` (one parser: anfsd's).
-#
-#   ls [--all]                 RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE: the runs not
+#   run list [--all]           RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE: the runs not
 #                              ended, and those that ended in the last day (--all: every one);
 #                              SPENT is the run's cost_usd in USD (~: estimated, its whole
 #                              allowance: its harness said nothing; -: none recorded); a held run's
@@ -14,98 +12,64 @@
 #                              auth-required (merge) waits on anfs inbox, working (verify)
 #   unhandled                  EVENT SUBJECT RULE REASON AGE: the events a rule rejected for its
 #                              queue or rate and never ran (what redispatch takes)
-#   show <run>                 the record, the trigger event, the command line (the prompt cut),
+#   run show <run>             the record, the trigger event, the command line (the prompt cut),
 #                              the job, its events (ingested, refused, bytes not ingested)
 #   redispatch <event> [rule]  a run for an event after all (stale, rate and loop skipped; a run
 #                              held for the rate leaves that hold): what would happen, then a
 #                              request to anfsd and SIGHUP. Asks first (-y does not); --again also
 #                              when the rule handled it; --note T appended to the run's prompt.
 #                              Refused with ANFS_RUN set
-#   logs <run> [-f]            out.log as text (claude's stream rendered; --json as it is)
-#   stop <run>|--all [-y]      the cancel marker, then SIGTERM to the run's process group,
+#   run logs <run> [-f]        out.log as text (its harness's stream rendered by anfsd; --json as it is)
+#   run stop <run>|--all [-y]  the cancel marker, then SIGTERM to the run's process group,
 #                              SIGKILL 30 s later; anfsd says run.canceled. Asks first. A run
 #                              waiting on an approval: the marker and SIGUSR1 (it expires)
-#   rules                      RULE STATUS SPACE ON AS HARNESS TOOLS (ok, invalid, disabled,
-#                              unavailable: this machine lacks its harness or anfs work, or the
-#                              harness cannot be held to a tool set; the reason in --json).
-#                              TOOLS: what a run may use (tools:, Claude Code's permission
-#                              rules; "(default)" after the read-only set of a rule with none)
-#   pause [--reason TEXT]      no run starts until resume; queued runs wait, working ones go on
+#   rules                      RULE STATUS SPACE ON AS HARNESS TOOLS, through anfsd rules --json
+#   match [event options]      what the rules would do with an event, starting nothing (anfsd match)
+#   pause [--reason TEXT]      no run starts until resume, and no long-running agent runs
 #                              (anfsd's pause flag, ~/.local/state/anfsd/paused; its breaker
 #                              writes it too, after ANFSD_BREAKER runs failing in a row)
 #   resume                     the flag removed, SIGHUP: what waits starts
-#   status                     paused or not, and why
+#   paused                     paused or not, and why
 #
-# The lists take the standard list flags (cli_cmd --table, lib/anfs/cli.sh): a space is
-# --space=lgat/web, a subtree --space='lgat,lgat/*'.
-#   match [event options]      what the rules would do with an event, starting nothing (a dry
-#                              check): anfsd match, e.g. --type report.created --space anfs-dev
-#                              --subject r-1 --data to=file --data package=anfs/pcm
-#
-# A run is named by its id or the id's last 8 characters (ANFS_ACTOR's part).
-set -euo pipefail
-# lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
-# <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
-_anfs_lib=${ANFS_LIB:-}
-if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
-  while [ ! -d "${_anfs_lib%/*/*}/lib/anfs" ] && [ -L "$_anfs_lib" ]; do
-    _anfs_l=$(readlink "$_anfs_lib"); case $_anfs_l in /*) _anfs_lib=$_anfs_l ;; *) _anfs_lib=${_anfs_lib%/*}/$_anfs_l ;; esac
-  done
-  _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
-fi
-# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
+# A run is named by its id or the id's last 8 characters (ANFS_ACTOR's part). Sourced by agm after
+# its libraries (log, cli, table, detail, events) and anfs_tool_paths anfsd (ANFSD_STATE_HOME).
 
-if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
-  echo "anfs agent: ${_anfs_lib:-the anfs library} is missing or out of date: install or upgrade anfs, or set ANFS_LIB" >&2
-  exit 69
-fi
-# The bash floor, first: re-execs under bash 5 when this is macOS's 3.2
-# shellcheck source=/dev/null
-source "$_anfs_lib/bash.sh"
-# shellcheck source=/dev/null
-source "$_anfs_lib/paths.sh"
-# The bus's definitions are anfs/nats's (anfsd depends on it)
-ANFS_BUS_LIB="$(anfs_lib_dir anfs.d/nats)/bus.sh"
-if [[ ! -f "$ANFS_BUS_LIB" ]]; then
-  echo "anfs agent: no ${ANFS_BUS_LIB/#$HOME/\~}: install anfs/nats again (ppm install -r anfs/nats)" >&2
-  exit 69
-fi
-for _lib in log cli table service events; do
-  # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/$_lib.sh"
-done
-# shellcheck source=/dev/null
-source "$ANFS_BUS_LIB"
-unset _lib
-
-CLI_TOOL="anfs agent"
-CLI_DESCRIPTION="the runs anfsd's dispatch started, and the rules that start them"
-anfs_bus_paths
 RUNS="$ANFSD_STATE_HOME/runs"
 # How long stop waits after SIGTERM before SIGKILL (a test hook; anfsd's is the same 30 s)
-: "${ANFS_AGENTS_GRACE:=30}"
+: "${AGM_STOP_GRACE:=30}"
 
-cli_cmd list "The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE
+# The bus's definitions are anfs/nats's (anfs_bus_anfsd_bin: where anfsd's binary is), loaded when a
+# command needs anfsd's binary; 69 when they are not here
+_ag_bus() {
+  declare -F anfs_bus_anfsd_bin >/dev/null && return 0
+  local lib
+  lib="$(anfs_lib_dir anfs.d/nats)/bus.sh"
+  [[ -f "$lib" ]] || anfs_fail_next 69 "ppm install anfs/anfsd" "no ${lib/#$HOME/\~}: anfsd is not installed (or anfs/nats is broken)"
+  # shellcheck source=/dev/null
+  source "$lib"
+}
+
+cli_group run "The runs anfsd's dispatch started"
+cli_cmd "run list" "The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE
 
 The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE. Without --all, the
 runs not ended and those that ended in the last day; a held run is held:rate or
-held:queue (anfs agent unhandled: the events no run took). SPENT is what the
+held:queue (agm unhandled: the events no run took). SPENT is what the
 run cost in USD (~: estimated, its whole allowance; -: nothing recorded)" --alias ls \
   --opt "-a --all: Every run" \
   --table "RUN:run STATUS:status RULE:rule ROLE:role SPACE:space HARNESS:harness JOB:job SPENT:spent AGE:age :id :state :reason :spent_usd" --grant read
 cli_cmd unhandled "The events a rule rejected for its queue or rate, never run
 
 The events a rule rejected for its queue or its rate and never ran: EVENT
-SUBJECT RULE (space/rule) REASON AGE (anfs agent redispatch takes them)" \
+SUBJECT RULE (space/rule) REASON AGE (agm redispatch takes them)" \
   --table "EVENT:event SUBJECT:subject RULE:rule REASON:reason AGE:age :space"
 # show's text through lib/anfs/detail.sh; its --json is the run's records as written
-cli_cmd show "A run: its record, the event that started it, its command line, its job" --arg "run" \
+cli_cmd "run show" "A run: its record, the event that started it, its command line, its job" --arg "run" \
   --detail-json records --detail "run:Name status rule as event job repos[] cwd submitted started ended spent pid \
 attempt held redispatch land landed[] events files approvals[] summary command event_record:Event_record" --grant read
-cli_cmd logs "A run's output as text (claude's stream rendered; --json: as written)" \
-  --opt "-f --follow: Keep printing" --arg "run" --grant read --result records --grant-write-if follow
-cli_cmd stop "Stop a run
+cli_cmd "run logs" "A run's output, or a long-running agent's session (<space>/<role>)" \
+  --opt "-f --follow: Keep printing" --arg "run" --example "agm run logs anfs/coordinator -f" --grant read --result records --grant-write-if follow
+cli_cmd "run stop" "Stop a run
 
 Stop a run: the cancel marker, SIGTERM to its process group (a run that is a
 systemd unit: to every process of the unit), SIGKILL 30 s later; anfsd says
@@ -130,15 +94,16 @@ its start" \
   --opt "--again: Also when the rule already handled the event (a failed run's second try)" \
   --opt "--note TEXT: Appended to the run's prompt" \
   --opt "-y --yes: Do not ask" --arg "event" --arg "[rule]"
-cli_cmd pause "Start no run until resume (queued runs wait; working ones go on)
+cli_cmd pause "Start no run and run no long-running agent until resume
 
-Pause dispatch: anfsd starts no run until anfs agent resume; what is queued
-waits, nothing is dropped, working runs go on (anfs agent stop for them). The
-flag is ~/.local/state/anfsd/paused; anfsd's breaker writes it too, after
+Pause dispatch: anfsd starts no run until agm resume; what is queued
+waits, nothing is dropped, working runs go on (agm run stop for them). The
+long-running agents stop, and start again on resume. The flag is
+~/.local/state/anfsd/paused; anfsd's breaker writes it too, after
 ANFSD_BREAKER runs failing in a row" \
   --opt "--reason TEXT: Why (said by anfs bus status and anfsd's log)"
 cli_cmd resume "Start runs again after a pause (or the breaker)"
-cli_cmd status "Whether dispatch is paused, and why" --detail "status paused?:- since by reason" --grant read
+cli_cmd paused "Whether dispatch is paused, and why" --detail "status paused?:- since by reason" --grant read
 cli_cmd match "What each rule would do with an event, writing nothing
 
 What each rule would do with an event, starting and writing nothing: an event
@@ -146,7 +111,6 @@ line (--event FILE, - for stdin) or one built from --type, --subject, --data K=V
 (again for more) and --space; the space.yml files to read instead of the installed
 spaces' may follow" \
   --passthrough --arg "[args...]" --grant read --result records
-cli_standard
 
 complete_run() {
   local d
@@ -159,6 +123,7 @@ complete_run() {
 
 # The anfsd binary (anfs bus's: ANFSD_BIN or the release), into REPLY; 69 when there is none
 _ag_anfsd() {
+  _ag_bus
   anfs_bus_anfsd_bin && return 0
   anfs_fail 69 "no anfsd${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN} (ppm install anfs/anfsd)"
 }
@@ -171,7 +136,7 @@ _ag_run() {
   for d in "$RUNS"/*"$q"; do [[ -f "$d/run.json" ]] && found+=("$d"); done
   case "${#found[@]}" in
     1) REPLY="${found[0]}" ;;
-    0) anfs_die "no run $q (anfs agent ls --all)" ;;
+    0) anfs_die "no run $q (agm run ls --all)" ;;
     *) anfs_fail 2 "$q names ${#found[@]} runs: give more of the id" ;;
   esac
 }
@@ -221,7 +186,7 @@ _ag_spent() {
   REPLY="$est$REPLY"
 }
 
-cmd_list() {
+cmd_run_list() {
   local all="${CLI_OPT[all]:-false}" id state reason rule role space h job sub ended held ev subj sid step cost now st spent usd
   now=$EPOCHSECONDS
   {
@@ -275,7 +240,7 @@ cmd_unhandled() {
   } | anfs_table
 }
 
-cmd_show() {
+cmd_run_show() {
   local d rec id state reason detail rule space sid addr h model etype subj actor ev job repos cwd sub st en ex pid pgid att ret
   _ag_run "$1"; d="$REPLY"
   if anfs_json_on; then
@@ -355,11 +320,14 @@ _ag_pending() {
   done
 }
 
-cmd_logs() {
+cmd_run_logs() {
   local d h follow="${CLI_OPT[follow]:-false}"
+  # a long-running agent (<space>/<role>): its session's, or its headless log (agm's)
+  if [[ "$1" == */* ]]; then _agm_agent_logs "$1" "$follow"; return; fi
   _ag_run "$1"; d="$REPLY"
   [[ -f "$d/out.log" ]] || { anfs_info "no output yet ($(yq -p json -oy -r '.state' "$d/run.json"))"; return 0; }
   h=$(yq -p json -oy -r '.harness' "$d/run.json")
+  _ag_bus
   if anfs_json_on || ! anfs_bus_anfsd_bin; then
     if $follow; then exec tail -n +1 -F "$d/out.log"; fi
     exec cat -- "$d/out.log"
@@ -395,12 +363,12 @@ _ag_stop_one() {
   unit=$(yq -p json -oy -r '.unit // ""' "$d/run.json")
   if [[ -n "$unit" ]]; then
     systemctl --user kill --kill-whom=all --signal=SIGTERM "$unit" 2>/dev/null || true
-    for (( i = 0; i < ANFS_AGENTS_GRACE * 5; i++ )); do
+    for (( i = 0; i < AGM_STOP_GRACE * 5; i++ )); do
       systemctl --user is-active --quiet "$unit" 2>/dev/null || { _ag_say "${d##*/}" stopped; return 0; }
       sleep 0.2
     done
     systemctl --user kill --kill-whom=all --signal=SIGKILL "$unit" 2>/dev/null || true
-    _ag_say "${d##*/}" "killed (SIGKILL after ${ANFS_AGENTS_GRACE}s)"
+    _ag_say "${d##*/}" "killed (SIGKILL after ${AGM_STOP_GRACE}s)"
     return 0
   fi
   # the recorded process, not one that took its pid since
@@ -411,19 +379,19 @@ _ag_stop_one() {
   fi
   _ag_group_alive "$pgid" || { _ag_say "${d##*/}" "its process is gone"; return 0; }
   kill -TERM -- "-$pgid" 2>/dev/null || true
-  for (( i = 0; i < ANFS_AGENTS_GRACE * 5; i++ )); do
+  for (( i = 0; i < AGM_STOP_GRACE * 5; i++ )); do
     _ag_group_alive "$pgid" || { _ag_say "${d##*/}" stopped; return 0; }
     sleep 0.2
   done
   kill -KILL -- "-$pgid" 2>/dev/null || true
-  _ag_say "${d##*/}" "killed (SIGKILL after ${ANFS_AGENTS_GRACE}s)"
+  _ag_say "${d##*/}" "killed (SIGKILL after ${AGM_STOP_GRACE}s)"
 }
 
 _ag_say() {
   if anfs_json_on; then anfs_result run "$1" status "$2"; else anfs_info "${1: -8}: $2"; fi
 }
 
-cmd_stop() {
+cmd_run_stop() {
   local q="${1:-}" all="${CLI_OPT[all]:-false}" id state rest d
   local -a dirs=()
   if $all; then
@@ -434,7 +402,7 @@ cmd_stop() {
     (( ${#dirs[@]} )) || { anfs_info "no run to stop"; return 0; }
     anfs_confirm "stop ends ${#dirs[@]} runs (their jobs stay)" "Stop ${#dirs[@]} runs?"
   else
-    [[ -n "$q" ]] || cli_usage_err "which run (anfs agent ls), or --all"
+    [[ -n "$q" ]] || cli_usage_err "which run (agm run ls), or --all"
     _ag_run "$q"; dirs=("$REPLY")
     anfs_confirm "stop ends run ${q: -8} (its job stays)" "Stop it?"
   fi
@@ -512,7 +480,7 @@ cmd_redispatch() {
   if _ag_anfsd_pid; then
     kill -HUP "$REPLY"
     if anfs_json_on; then anfs_result event "$id" request "$req" status sent
-    else anfs_info "asked anfsd (pid $REPLY): its log says what it did (anfs bus logs anfsd; anfs agent ls)"
+    else anfs_info "asked anfsd (pid $REPLY): its log says what it did (anfs bus logs anfsd; agm run ls)"
     fi
   else
     if anfs_json_on; then anfs_result event "$id" request "$req" status waiting
@@ -535,7 +503,7 @@ cmd_pause() {
   mkdir -p -- "$ANFSD_STATE_HOME"
   TZ=UTC printf 'since %(%Y-%m-%dT%H:%M:%SZ)T by %s: %s\n' -1 "$by" "$reason" > "$PAUSED.tmp" && mv -f -- "$PAUSED.tmp" "$PAUSED"
   if anfs_json_on; then anfs_result paused? true status paused
-  else anfs_info "paused: no run starts until anfs agent resume (working runs go on: anfs agent stop)"
+  else anfs_info "paused: no run starts and no long-running agent runs until agm resume (working runs go on: agm run stop)"
   fi
 }
 
@@ -551,7 +519,7 @@ cmd_resume() {
 }
 
 # The flag's first line is pause's: since <time> by <actor>: <reason> (anfsd's breaker writes it too)
-cmd_status() {
+cmd_paused() {
   local line
   if [[ -f "$PAUSED" ]]; then
     line="$(head -n 1 "$PAUSED")"
@@ -579,4 +547,3 @@ cmd_match() {
   exec "$REPLY" match ${args[@]+"${args[@]}"} "$@"
 }
 
-cli_dispatch "$@"

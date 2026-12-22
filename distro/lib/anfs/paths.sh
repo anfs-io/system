@@ -156,8 +156,8 @@ ANFS_TOOLS="ppm pcm pmm psm wsm"
 # The top-level directories (kinds) of a source each tool reads, space-separated: one each, but
 # pmm's two, machines/ and images/ (it builds the images, then makes the machines). The order it
 # installs them is the tool's own. `images/` was `machines/images/` until anfs/pmm 0.15.0. rsm's
-# reports/, vrm's releases/ and dvm's devices/ are read where they are (nothing of them
-# installed), so none is in ANFS_TOOLS
+# reports/, vrm's releases/, dvm's devices/ and agm's agents/ are read where they are (nothing of
+# them installed), so none is in ANFS_TOOLS
 anfs_tool_dir() {
   case "$1" in
     ppm) echo packages ;;
@@ -168,6 +168,7 @@ anfs_tool_dir() {
     rsm) echo reports ;;
     vrm) echo releases ;;
     dvm) echo devices ;;
+    agm) echo agents ;;
     *) return 1 ;;
   esac
 }
@@ -179,6 +180,10 @@ anfs_tool_dir() {
 # list` shows them, and names no tool for them. blueprints/<name>/blueprint.yml: what is made
 # outside this machine (OpenTofu); targets/<name>/target.yml: a place to make it and how to reach it
 ANFS_CATALOG_KINDS="blueprints targets"
+
+# The kinds `anfs catalog list` reads: those, and agm's agents/ (agents/<name>/agent.yml: a role
+# run on a harness), which agm owns and reads where they are, as rsm does its reports
+ANFS_CATALOG_LISTED="$ANFS_CATALOG_KINDS agents"
 
 # The prefix of a tool's variables, into REPLY: pcm is PCM, rpi-imager RPI_IMAGER
 _anfs_tool_upper() { REPLY="${1^^}"; REPLY="${REPLY//-/_}"; }

@@ -15,7 +15,7 @@
 #       declares it for the forms and validate says that reader's message, not a second one
 #   x-anfs-owner: anfsd | dsm | hrm | rsm | stack   another tool's key (anfs-pvkbg: each top-level key is a
 #       resource, read and checked by the one tool that manages it): wsm neither reads nor checks
-#       it; anfsd's one parser does (`anfs agent rules`), the records' and the workflow's theirs
+#       it; anfsd's one parser does (`agm rules`), the records' and the workflow's theirs
 #   x-wsm-check: old      the old shape (a repository's role:, policy:, dispatch:): still read by
 #       its tools, a warning in wsm validate naming wsm migrate
 #   deprecated: true      gone (wsm 0.17, units/machines/08): an error, named with what to do instead
@@ -334,13 +334,16 @@ properties:
     x-anfs-owner: anfsd
   agents:
     title: Agents
-    description: The roles the space runs, by name (harness, model, concurrency, queue, budget).
+    description: >-
+      The agents the space runs, by role: a definition from the sources (agent: <org>/<name>, agm
+      ls) or a harness, its model, and run: always (anfsd keeps it running: agm up) or event (the
+      rules wake it), with concurrency, queue, budget_usd and session (agm help agents).
     type: object
     x-anfs-owner: anfsd
   rules:
     title: Rules
     description: >-
-      What an event does: on: <event>, then wake: <role> (a dispatched run; anfs agent rules lists
+      What an event does: on: <event>, then wake: <role> (a dispatched run; agm rules lists
       them, and why one is invalid) or notify: person (you are told of it; none until a rule says so).
     type: array
     x-anfs-owner: anfsd

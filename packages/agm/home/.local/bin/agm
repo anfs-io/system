@@ -1,0 +1,1109 @@
+#!/usr/bin/env bash
+# agm — the agent manager: the agents a source defines, the harnesses that run them, what each
+# harness gets (instructions, skills, MCP servers, hooks), a space's long-running agents, and the
+# runs dispatch starts (anfs-1msga).
+#
+# Two things, kept apart (the person, 2026-12-23):
+#   - an AGENT is a role run on a harness: a definition in a source, agents/<name>/agent.yml (the
+#     catalog kind agents/, `anfs catalog list agents`; its schema ~/.local/share/agm/
+#     agent.schema.yml), declared by a space in its space.yml's agents: (agm help agents)
+#   - a HARNESS is software a package installs (ppm) that says it is one: its package.yml's
+#     meta.harness, and its adapter, ~/.local/lib/agm.d/<package>/adapter (agm help harnesses).
+#     agm shows them as a view of the installed packages, never a second catalog
+#
+# agm names no harness: everything about one comes from its package. The runs, rules, pause and
+# the long-running agents' supervision are anfsd's (anfs/anfsd, anfs-io/runtime): agm reads its
+# records and asks it (a file and SIGHUP), so it works with anfsd down.
+#
+# lib/agm/runs.sh: the run commands (run list|show|logs|stop, rules, unhandled, redispatch, match,
+# pause, resume, paused), which were `anfs agent` (anfs/anfsd's anfs-agent) until agm.
+set -euo pipefail
+# lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
+# <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
+_anfs_lib=${ANFS_LIB:-}
+if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
+  while [ ! -d "${_anfs_lib%/*/*}/lib/anfs" ] && [ -L "$_anfs_lib" ]; do
+    _anfs_l=$(readlink "$_anfs_lib"); case $_anfs_l in /*) _anfs_lib=$_anfs_l ;; *) _anfs_lib=${_anfs_lib%/*}/$_anfs_l ;; esac
+  done
+  _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
+fi
+# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
+
+if [[ ! -f "$_anfs_lib/schema.sh" ]]; then
+  echo "agm: ${_anfs_lib:-the anfs library} is missing or out of date: install or upgrade anfs, or set ANFS_LIB" >&2
+  exit 69
+fi
+# The bash floor, first: re-execs under bash 5 when this is macOS's 3.2 (lib/anfs/bash.sh)
+# shellcheck source=/dev/null
+source "$_anfs_lib/bash.sh"
+# shellcheck source=/dev/null
+source "$_anfs_lib/paths.sh"
+for _lib in log cli table config detail sources resolve scope schema events; do
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/$_lib.sh"
+done
+unset _lib
+
+# agm's own library (~/.local/lib/agm, one link): beside this script in the package, its links
+# followed
+_agm_self="${BASH_SOURCE[0]}"
+while [[ -L "$_agm_self" ]]; do
+  _agm_l=$(readlink "$_agm_self")
+  if [[ "$_agm_l" == /* ]]; then _agm_self="$_agm_l"; else _agm_self="$(dirname "$_agm_self")/$_agm_l"; fi
+done
+AGM_HOME_DIR=$(cd -P "$(dirname "$_agm_self")/.." && pwd -P)
+unset _agm_self _agm_l
+
+anfs_tool_paths agm
+# The sources (lib/anfs/sources.sh), where the agents are found: anfs's lists
+anfs_gitsrc_env
+# anfsd's state (its run records, the pause flag, the long-running agents' records): read and
+# written here as anfs agent did, so agm works with anfsd down
+anfs_tool_paths anfsd
+
+CLI_TOOL=agm
+CLI_DESCRIPTION="the agent manager: agents, harnesses, and what each runs"
+CLI_COMMON="list show harness sync status"
+
+# --- the declarations ---------------------------------------------------------------------------
+
+cli_cmd list "The agents the sources define, and whether each is valid
+
+The agents the sources define (agents/<name>/agent.yml, the catalog kind
+agents/): AGENT STATUS HARNESS RUN DESCRIPTION. STATUS is ok, invalid (it
+breaks its schema: agm show says where) or refused (two of an organisation's
+sources define it). RUN is always (kept running by anfsd) or event (started
+by a rule). Inside an organisation's folder with ANFS_SCOPE=directory, only
+its agents; --all, every one's" --alias ls --grant read \
+  --opt "-a --all: Every organisation's, wherever you are" \
+  --example "agm ls" --example "agm ls --status=invalid --json" \
+  --table "AGENT:agent STATUS:status HARNESS:harness RUN:run DESCRIPTION:description :organization :name :source :role :model :budget_usd# :path :error :spec{}"
+cli_cmd show "One agent: its definition, what it gets, the spaces that run it" --arg "agent" --grant read \
+  --example "agm show anfs/coordinator" \
+  --detail "agent:Name status description source role harness model run where toolkit budget_usd instructions \
+skills[] mcp[] wake[] tools[] spaces[] findings[] path"
+
+cli_group harness "The harnesses: the installed packages that are one"
+cli_cmd "harness list" "The harnesses installed, and whether agm can run each
+
+The harnesses: each installed package whose package.yml says it is one
+(meta.harness): HARNESS STATUS PACKAGE VERSION. STATUS is ok, no-adapter (agm
+can sync what it reads, not run its agents: its package ships no
+~/.local/lib/agm.d/<package>/adapter), missing (its command is not on PATH) or,
+with --all, available (a source has it, not installed)" --alias ls --grant read \
+  --opt "-a --all: Also those the sources have, not installed" \
+  --example "agm harness ls" \
+  --table "HARNESS:harness STATUS:status PACKAGE:package VERSION:version :title :command :adapter :skills{} :instructions{} :mcp{} :hooks{}"
+cli_cmd "harness show" "One harness: its package, its adapter, what it reads where" --arg "harness" --grant read \
+  --example "agm harness show <harness>" \
+  --detail "harness:Name status title package version command adapter skills{} instructions{} mcp{} hooks{} agents[]"
+
+cli_group host "The session hosts: where interactive agents' sessions live"
+cli_cmd "host list" "The session hosts installed, and whether agm can use each
+
+The session hosts: each installed package whose package.yml says it is one
+(meta.session_host): HOST STATUS PACKAGE. STATUS is ok, no-adapter (no
+~/.local/lib/agm.d/<package>/session-host) or, with --all, available.
+AGM_SESSION_HOST says which one agm uses when several are installed" --alias ls --grant read \
+  --opt "-a --all: Also those the sources have, not installed" \
+  --table "HOST:host STATUS:status PACKAGE:package :adapter"
+
+cli_cmd sync "Give every harness the instructions, skills and MCP servers declared
+
+Give every installed harness what is declared for it: your instructions file
+(AGM_INSTRUCTIONS, linked where each harness reads its user instructions; a
+file of yours there is left, said), the skills (psm sync: the user scope;
+wsm skill install: each installed space's), the spaces' MCP servers (wsm mcp
+sync, to each harness's adapter) and each adapter's hooks. -n says what it
+would do (agm check's rows)" \
+  --opt "-n --dry-run: Say what would be done (agm check)" \
+  --example "agm sync -n" --example "agm sync"
+cli_cmd check "Drift: what is declared against what each harness has
+
+What is declared against what each harness has: HARNESS PART SCOPE STATUS
+DETAIL, a row per harness and part (instructions, skills, mcp, hooks) and
+scope (user, or a space). STATUS is ok, missing (agm sync puts it there),
+partial, replaced (something else is there: yours, left as it is) or skipped
+(the harness cannot say). Exit 1 when anything is not ok" --grant read \
+  --example "agm check" --example "agm check --status=^ok" \
+  --table "HARNESS:harness PART:part SCOPE:scope STATUS:status DETAIL:detail :space"
+
+# the standard commands before the sections, so they list with the others
+anfs_config_declare
+cli_standard
+
+cli_section "A space's long-running agents"
+cli_cmd up "Start a space's long-running agents (anfsd keeps them running)
+
+Start a space's long-running agents (its agents: entries with run: always):
+anfsd starts each and keeps it running, restarting one that ends (a backoff;
+five ends in ten minutes: crashed, until agm up again), within its
+budget_usd per 24 h, and never while dispatch is paused. With anfsd down
+the wish waits for its start. SPACE: a wsm space; none, the one at ." \
+  --arg "[space]" --opt "--agent NAME: Only this one" \
+  --example "agm up anfs" --example "agm up anfs --agent coordinator"
+cli_cmd down "Stop a space's long-running agents, and keep them stopped" --arg "[space]" \
+  --opt "--agent NAME: Only this one" --opt "-y --yes: Do not ask" \
+  --example "agm down anfs"
+cli_cmd status "A space's long-running agents: running, stopped, and their spend
+
+The long-running agents the spaces declare (one space's, given one): AGENT
+STATUS HARNESS SPENT SINCE. STATUS is anfsd's: running, starting, backoff,
+crashed, budget (its budget_usd spent in 24 h: stopped until older spend
+leaves the window), paused (dispatch is paused), down (agm down), off
+(ANFSD_AGENTS=off, or the space's dispatcher: none), invalid, or not started
+(anfsd has not seen it). SPENT: USD in the last 24 h, of its budget" \
+  --arg "[space]" --grant read \
+  --example "agm status" --example "agm status anfs --json" \
+  --table "AGENT:agent STATUS:status HARNESS:harness SPENT:spent SINCE:since :space :space_id :role :definition :session :pid :restarts :reason :spent_usd :budget_usd :updated :dir"
+cli_cmd attach "Join a running agent's session at your terminal
+
+Join a long-running agent's session at your terminal, as its harness allows
+(its adapter says how): agm stops it (down), runs the harness on its session
+here, and starts it again when you leave (up). AGENT is <space>/<role>" \
+  --arg "agent" --grant terminal --opt "-y --yes: Do not ask" \
+  --example "agm attach anfs/coordinator"
+
+cli_section "Runs (anfsd's dispatch)"
+# shellcheck source=/dev/null
+source "$AGM_HOME_DIR/lib/agm/runs.sh"
+
+cli_topic agents "An agent's definition, and how a space runs one"
+cli_topic harnesses "What makes a package a harness: meta.harness and its adapter"
+cli_topic hosts "Session hosts: where an interactive agent's session lives"
+cli_help_epilogue() { echo "agm help agents: a definition; agm help harnesses: what makes a package one"; }
+
+# --- the definitions (agents/<name>/agent.yml) --------------------------------------------------
+
+# The schema: AGM_SCHEMA, else beside this script in the package (~/.local/share/agm)
+_agm_schema() { REPLY="${AGM_SCHEMA:-$AGM_HOME_DIR/share/agm/agent.schema.yml}"; }
+
+# The catalog's agents (anfs_catalog_rows agents: id status source description organization name
+# categories provider path error spec impls), each checked against the schema: the rows of agm ls
+# into AGM_ROWS (anfs_row lines), in priority order
+_agm_definitions() {
+  local org="${1:-}" line id st src desc o n cats prov path err spec impls f harness run role model budget
+  AGM_ROWS=()
+  _agm_schema
+  local schema="$REPLY"
+  while IFS= read -r line; do
+    IFS="$ANFS_US" read -r id st src desc o n cats prov path err spec impls <<< "$line"
+    [[ -n "$id" ]] || continue
+    harness="" run="" role="" model="" budget=""
+    if [[ "$st" == ok ]]; then
+      IFS=$'\t' read -r harness run role model budget < <(yq -p json -o tsv '[(.harness // "" | tostring),
+        (.run // "event" | tostring), (.role // "" | tostring), (.model // "" | tostring),
+        (.budget_usd // "" | tostring)] | map(sub("^$"; "-"))' <<< "$spec")
+      [[ "$harness" != - ]] || harness=""; [[ "$role" != - ]] || role=""; [[ "$model" != - ]] || model=""; [[ "$budget" != - ]] || budget=""
+      [[ "$run" != - ]] || run=""
+      _agm_findings "$schema" "$path/agent.yml"
+      if (( AGM_ERRORS > 0 )); then
+        st=invalid err="${AGM_FINDINGS[0]}"
+      fi
+    fi
+    AGM_ROWS+=("$(anfs_row "$id" "$st" "$harness" "$run" "$desc" "$o" "$n" "$src" "${role:-$n}" "$model" "$budget" "$path" "$err" "$spec")")
+  done < <(anfs_catalog_rows agents "$org" 2>/dev/null)
+}
+
+# A definition's schema findings, and the checks the schema cannot say (its instructions file is
+# there), into AGM_FINDINGS ("path: message", errors first) and AGM_ERRORS (how many are errors)
+_agm_findings() {
+  local schema="$1" file="$2" i ins dir
+  AGM_FINDINGS=() AGM_ERRORS=0
+  local -a warn=()
+  anfs_schema_check "$schema" "$file" . agent || true
+  for i in "${!ANFS_SCHEMA_F_PATH[@]}"; do
+    if [[ "${ANFS_SCHEMA_F_LEVEL[$i]}" == error ]]; then
+      AGM_FINDINGS+=("${ANFS_SCHEMA_F_PATH[$i]}: ${ANFS_SCHEMA_F_MSG[$i]}")
+      AGM_ERRORS=$((AGM_ERRORS + 1))
+    else
+      warn+=("${ANFS_SCHEMA_F_PATH[$i]}: ${ANFS_SCHEMA_F_MSG[$i]} (warning)")
+    fi
+  done
+  ins=$(yq -r '.instructions // ""' "$file" 2>/dev/null) || ins=""
+  dir="${file%/*}"
+  if [[ -n "$ins" && "$ins" != *..* && ! -f "$dir/$ins" ]]; then
+    AGM_FINDINGS+=("agent.instructions: no file $ins beside agent.yml")
+    AGM_ERRORS=$((AGM_ERRORS + 1))
+  fi
+  AGM_FINDINGS+=(${warn[@]+"${warn[@]}"})
+}
+
+cmd_list() {
+  local org="" r
+  ! anfs_scope_org "${CLI_OPT[all]:-false}" || org="$REPLY"
+  _agm_definitions "$org"
+  for r in ${AGM_ROWS[@]+"${AGM_ROWS[@]}"}; do printf '%s\n' "$r"; done | anfs_table
+}
+
+# The row of agent <spec> (an id, or a bare name: the highest source's), into REPLY; dies when none
+_agm_definition() {
+  local spec="$1" r id
+  _agm_definitions ""
+  # a bare name: the first in priority order (the rows' order)
+  for r in ${AGM_ROWS[@]+"${AGM_ROWS[@]}"}; do
+    id="${r%%"$ANFS_US"*}"
+    [[ "$id" == "$spec" || ( "$spec" != */* && "${id#*/}" == "$spec" ) ]] && { REPLY="$r"; return 0; }
+  done
+  anfs_die_next "agm ls --all" "no agent $1 in the sources"
+}
+
+cmd_show() {
+  local id st h run desc o n src role model budget path err spec f
+  _agm_definition "$1"
+  IFS="$ANFS_US" read -r id st h run desc o n src role model budget path err spec <<< "$REPLY"
+  _agm_schema
+  [[ "$st" == refused ]] || _agm_findings "$REPLY" "$path/agent.yml"
+  anfs_field agent "$id"
+  anfs_field status "$st"
+  anfs_field description "$desc"
+  anfs_field source "$src"
+  if [[ -n "$spec" ]]; then
+    anfs_field role "$role"
+    anfs_field harness "$h"
+    anfs_field model "$model"
+    anfs_field run "$run"
+    anfs_field where "$(yq -p json -oy -r '.where // "host"' <<< "$spec")"
+    anfs_field toolkit "$(yq -p json -oy -r '.toolkit // "read"' <<< "$spec")"
+    anfs_field budget_usd "$budget" "$( [[ -z "$budget" ]] || { [[ "$run" == always ]] && echo "in any 24 h" || echo "per event"; })"
+    f=$(yq -p json -oy -r '.instructions // ""' <<< "$spec")
+    anfs_field instructions "${f:+$path/$f}"
+    local -a l=()
+    mapfile -t l < <(yq -p json -oy -r '(.skills // [])[]' <<< "$spec"); anfs_items skills ${l[@]+"${l[@]}"}
+    mapfile -t l < <(yq -p json -oy -r '(.mcp // [])[]' <<< "$spec"); anfs_items mcp ${l[@]+"${l[@]}"}
+    mapfile -t l < <(yq -p json -oy -r '(.wake // [])[]' <<< "$spec"); anfs_items --none "wsm wait's default set" wake ${l[@]+"${l[@]}"}
+    mapfile -t l < <(yq -p json -oy -r '(.tools // [])[]' <<< "$spec"); anfs_items --none "read only" tools ${l[@]+"${l[@]}"}
+  fi
+  # the spaces that run it (their agents: entries naming it)
+  local s
+  while IFS=$'\t' read -r s _ _ role; do
+    [[ -n "$s" ]] && anfs_entry spaces "$s/$role" ""
+  done < <(_agm_declared "" | awk -F'\t' -v id="$id" -v n="$n" '$5 == id || $5 == n { print $1 "\t" $2 "\t" $3 "\t" $4 }')
+  [[ "$st" == refused ]] && AGM_FINDINGS=("$err")
+  anfs_items findings ${AGM_FINDINGS[@]+"${AGM_FINDINGS[@]}"}
+  anfs_field path "$path"
+  anfs_detail
+}
+
+complete_agent() {
+  ANFS_RESOLVE_MARKER=agent.yml anfs_complete_kind agents agent.yml 2>/dev/null || true
+}
+
+# --- the harnesses (packages with meta.harness, and their adapters) -----------------------------
+
+# The harness packages, a line each, tab-separated: name status package version title command
+# adapter skills instructions mcp hooks (the last four compact JSON; - for none). <all>: those not
+# installed too. From one `ppm list --meta harness --json`; meta.skills from a second (the folders
+# psm and wsm already read)
+_agm_harness_rows() {
+  local all="${1:-false}" json sk
+  json=$(ppm list --all --meta harness --json 2>/dev/null) || json='[]'
+  [[ -n "$json" ]] || json='[]'
+  sk=$(ppm list --all --meta skills --json 2>/dev/null) || sk='[]'
+  [[ -n "$sk" ]] || sk='[]'
+  ALL="$all" SK="$sk" US="$ANFS_US" yq -p json -oy -r '(strenv(SK) | from_json) as $sk | .[] |
+    select(strenv(ALL) == "true" or .status == "installed" or .status == "outdated") |
+    .package as $p | (.value | from_json) as $h |
+    [($h.name // ($p | sub(".*/"; ""))), (.status // "available"), $p, (.version // "-"), ($h.title // "-"),
+     ($h.command // "-"), ($p | sub(".*/"; "")),
+     (([$sk[] | select(.package == $p) | .value | from_json] | .[0]) // {} | to_json(0)),
+     (($h.instructions // {}) | to_json(0)), (($h.mcp // {}) | to_json(0)), (($h.hooks // {}) | to_json(0))] | join(strenv(US))' <<< "$json" 2>/dev/null || true
+}
+
+# A harness's adapter (~/.local/lib/agm.d/<package name>/adapter), into REPLY; 1 when there is none
+_agm_adapter() {
+  REPLY="${AGM_ADAPTERS:-$HOME/.local/lib/agm.d}/$1/adapter"
+  [[ -x "$REPLY" ]]
+}
+
+# Each harness as an anfs_row of harness list, into AGM_H (name -> row) and AGM_HN (names, in order)
+_agm_harnesses() {
+  local all="${1:-false}" name st pkg ver title cmd pn sk ins mcp hooks adapter
+  declare -gA AGM_H=() AGM_HPKG=() AGM_HCMD=()
+  AGM_HN=()
+  while IFS="$ANFS_US" read -r name st pkg ver title cmd pn sk ins mcp hooks; do
+    [[ -n "$name" ]] || continue
+    [[ "$title" != - ]] || title=""
+    [[ "$cmd" != - ]] || cmd=""
+    adapter=""
+    if [[ "$st" == installed || "$st" == outdated ]]; then
+      if _agm_adapter "$pn"; then adapter="$REPLY"; st=ok; else st=no-adapter; fi
+      if [[ -n "$cmd" ]] && ! command -v "$cmd" >/dev/null 2>&1; then st=missing; fi
+    fi
+    AGM_H[$name]=$(anfs_row "$name" "$st" "$pkg" "$ver" "$title" "$cmd" "$adapter" "$sk" "$ins" "$mcp" "$hooks")
+    AGM_HPKG[$name]="$pn" AGM_HCMD[$name]="$cmd"
+    AGM_HN+=("$name")
+  done < <(_agm_harness_rows "$all")
+}
+
+cmd_harness_list() {
+  local n
+  _agm_harnesses "${CLI_OPT[all]:-false}"
+  for n in ${AGM_HN[@]+"${AGM_HN[@]}"}; do printf '%s\n' "${AGM_H[$n]}"; done | anfs_table
+}
+
+cmd_harness_show() {
+  local name st pkg ver title cmd adapter sk ins mcp hooks r
+  _agm_harnesses true
+  [[ -n "${AGM_H[$1]:-}" ]] || anfs_die_next "agm harness ls --all" "no harness $1 (no package says it is one)"
+  IFS="$ANFS_US" read -r name st pkg ver title cmd adapter sk ins mcp hooks <<< "${AGM_H[$1]}"
+  anfs_field harness "$name"
+  anfs_field status "$st"
+  anfs_field title "$title"
+  anfs_field package "$pkg"
+  anfs_field version "$ver"
+  anfs_field command "$cmd" "$( [[ -z "$cmd" ]] || command -v "$cmd" 2>/dev/null || echo "not on PATH")"
+  anfs_field adapter "$adapter" "$( [[ -n "$adapter" ]] || echo "none: agm cannot run its agents")"
+  _agm_json_field skills "$sk"
+  _agm_json_field instructions "$ins"
+  _agm_json_field mcp "$mcp"
+  _agm_json_field hooks "$hooks"
+  _agm_definitions ""
+  for r in ${AGM_ROWS[@]+"${AGM_ROWS[@]}"}; do
+    IFS="$ANFS_US" read -r id _ h _ <<< "$r"
+    [[ "$h" != "$name" ]] || anfs_entry agents "$id" ""
+  done
+  anfs_detail
+}
+
+# An object {user, project} as a detail view's members (<key>.user, <key>.project)
+_agm_json_field() {
+  local key="$1" json="$2" k v
+  while IFS=$'\t' read -r k v; do
+    [[ -n "$k" ]] && anfs_field "$key.$k" "$v"
+  done < <(yq -p json -o tsv 'to_entries | .[] | [.key, (.value | tostring)]' <<< "${json:-null}" 2>/dev/null)
+}
+
+complete_harness() {
+  ppm list --all --meta harness --json 2>/dev/null | yq -p json -oy -r '.[] | (.value | from_json | .name) // (.package | sub(".*/"; ""))' 2>/dev/null || true
+}
+
+# --- sync and check -----------------------------------------------------------------------------
+
+# A path as a harness package writes it (~/x): expanded
+_agm_expand() { REPLY="$1"; [[ "$REPLY" != "~/"* ]] || REPLY="$HOME/${REPLY#\~/}"; [[ "$REPLY" != "~" ]] || REPLY="$HOME"; }
+
+# The person's instructions file, every harness's (AGM_INSTRUCTIONS), into REPLY
+_agm_instructions() { _agm_expand "${AGM_INSTRUCTIONS:-~/.config/agents/AGENTS.md}"; }
+
+# The state of harness instructions file <place> against the person's <file>, into REPLY: ok (a
+# link to it, or a file of its own that names it: an import), missing (nothing, or a link to
+# nothing), replaced (another file); AGM_DETAIL says what is there
+_agm_ins_state() {
+  local place="$1" file="$2" t tf ff tilde
+  AGM_DETAIL=""
+  if [[ -L "$place" && ! -e "$place" ]]; then REPLY=missing AGM_DETAIL="a link to nothing ($(readlink "$place"))"; return 0; fi
+  [[ -e "$place" ]] || { REPLY=missing AGM_DETAIL="$(anfs_display "$place") → $(anfs_display "$file")"; return 0; }
+  tf=$(cd -P "$(dirname "$place")" 2>/dev/null && printf '%s/%s' "$(pwd -P)" "$(basename "$(readlink "$place" 2>/dev/null || echo "$place")")") || tf=""
+  ff=$(cd -P "$(dirname "$file")" 2>/dev/null && printf '%s/%s' "$(pwd -P)" "${file##*/}") || ff="$file"
+  t=$(cd -P "$(dirname "$place")" 2>/dev/null && cd -P "$(dirname "$(readlink "$place" 2>/dev/null || echo "$place")")" 2>/dev/null && printf '%s/%s' "$(pwd -P)" "$(basename "$(readlink "$place" 2>/dev/null || echo "$place")")") || t="$tf"
+  if [[ "$t" == "$ff" ]]; then REPLY=ok AGM_DETAIL="→ $(anfs_display "$file")"; return 0; fi
+  tilde="~/${file#"$HOME"/}"
+  if grep -qF -e "$file" -e "$tilde" -- "$place" 2>/dev/null; then
+    REPLY=ok AGM_DETAIL="$(anfs_display "$place") imports it"
+    return 0
+  fi
+  REPLY=replaced AGM_DETAIL="$(anfs_display "$place") is a file of its own: left as it is"
+}
+
+# check's rows (anfs_row lines) for instructions, user skills, each space's MCP servers and hooks;
+# with <apply> true, sync's work as it goes (each a thing done, anfs_item)
+_agm_check_rows() {
+  local apply="$1" n name st pkg ver title cmd adapter sk ins mcp hooks place file rel s sid dir out
+  _agm_harnesses false
+  _agm_instructions; file="$REPLY"
+  for n in ${AGM_HN[@]+"${AGM_HN[@]}"}; do
+    IFS="$ANFS_US" read -r name st pkg ver title cmd adapter sk ins mcp hooks <<< "${AGM_H[$n]}"
+    # instructions: the person's file, where this harness reads a user's
+    rel=$(yq -p json -oy -r '.user // ""' <<< "${ins:-null}" 2>/dev/null) || rel=""
+    if [[ -z "$rel" ]]; then
+      anfs_row "$name" instructions user skipped "its package says nothing of instructions (meta.harness.instructions.user)"
+    elif [[ ! -f "$file" ]]; then
+      anfs_row "$name" instructions user skipped "no $(anfs_display "$file") (AGM_INSTRUCTIONS): nothing to give"
+    else
+      _agm_expand "$rel"; place="$REPLY"
+      _agm_ins_state "$place" "$file"
+      if [[ "$apply" == true && "$REPLY" == missing ]]; then
+        mkdir -p -- "$(dirname "$place")"
+        rm -f -- "$place"
+        ln -s -- "$file" "$place"
+        anfs_item "$name" linked "$(anfs_display "$place") → $(anfs_display "$file")" >&3
+        _agm_ins_state "$place" "$file"
+      fi
+      anfs_row "$name" instructions user "$REPLY" "$AGM_DETAIL"
+    fi
+    # hooks: the adapter's own check (hooks check; 69: it has none)
+    if [[ -n "$adapter" ]]; then
+      if [[ "$apply" == true ]]; then
+        out=$("$adapter" hooks sync </dev/null 2>&1) && anfs_item "$name" "hooks" "${out%%$'\n'*}" >&3 || true
+      fi
+      if out=$("$adapter" hooks check </dev/null 2>/dev/null); then
+        anfs_row "$name" hooks user ok "${out%%$'\n'*}"
+      else
+        case $? in
+          69) anfs_row "$name" hooks user skipped "its adapter has no hooks" ;;
+          *) anfs_row "$name" hooks user missing "${out%%$'\n'*}" ;;
+        esac
+      fi
+    else
+      anfs_row "$name" hooks user skipped "no adapter"
+    fi
+  done
+  # skills: psm's records (the user scope, every harness), each space's (wsm skill ls)
+  _agm_skill_rows
+  # MCP servers: each space's (wsm mcp list) against what each adapter says the space has
+  _agm_mcp_rows
+}
+
+# The skills rows: psm's and wsm's own states, a row per scope (user, a space) with the count of
+# each state; not ok when any is partial or missing
+_agm_skill_rows() {
+  local json st det
+  if json=$(psm ls --json 2>/dev/null) && [[ -n "$json" ]]; then
+    IFS=$'\t' read -r st det < <(yq -p json -o tsv '[(if length == 0 then "ok" elif ([.[] | select(.status != "ok")] | length) == 0 then "ok" elif ([.[] | select(.status == "ok")] | length) == 0 then "missing" else "partial" end),
+      ((group_by(.status) | map("\(length) \(.[0].status)") | join(", ")) // "" | sub("^$"; "none"))]' <<< "$json")
+    anfs_row "*" skills user "$st" "$det (psm ls)"
+  else
+    anfs_row "*" skills user skipped "psm ls failed"
+  fi
+  if json=$(wsm skill ls --all --json 2>/dev/null) && [[ -n "$json" ]]; then
+    while IFS=$'\t' read -r s st det; do
+      [[ -n "$s" ]] && anfs_row "*" skills "$s" "$st" "$det (wsm skill ls $s)" "$s"
+    done < <(yq -p json -o tsv 'group_by(.space) | .[] | [.[0].space,
+      (if ([.[] | select(.status != "ok")] | length) == 0 then "ok" elif ([.[] | select(.status == "ok")] | length) == 0 then "missing" else "partial" end),
+      (group_by(.status) | map("\(length) \(.[0].status)") | join(", "))]' <<< "$json")
+  fi
+}
+
+# The MCP rows: per harness with an adapter and space that declares servers, the names the space
+# declares against those the adapter finds (adapter mcp list <space dir>: one name a line)
+_agm_mcp_rows() {
+  local json s dir names n name st pkg ver title cmd adapter rest have miss
+  json=$(wsm mcp list --json 2>/dev/null) || return 0
+  [[ -n "$json" && "$json" != '[]' ]] || return 0
+  while IFS=$'\t' read -r s dir names; do
+    [[ -n "$s" ]] || continue
+    for n in ${AGM_HN[@]+"${AGM_HN[@]}"}; do
+      IFS="$ANFS_US" read -r name st pkg ver title cmd adapter rest <<< "${AGM_H[$n]}"
+      if [[ -z "$adapter" ]]; then anfs_row "$name" mcp "$s" skipped "no adapter" "$s"; continue; fi
+      if ! have=$("$adapter" mcp list "$dir" </dev/null 2>/dev/null); then
+        anfs_row "$name" mcp "$s" skipped "its adapter cannot list a space's servers" "$s"; continue
+      fi
+      miss=""
+      local x
+      for x in $names; do grep -qxF -- "$x" <<< "$have" || miss+="${miss:+, }$x"; done
+      if [[ -z "$miss" ]]; then anfs_row "$name" mcp "$s" ok "${names// /, }" "$s"
+      else anfs_row "$name" mcp "$s" missing "not there: $miss (wsm mcp sync)" "$s"
+      fi
+    done
+  done < <(yq -p json -o tsv 'group_by(.space) | .[] | [.[0].space, .[0].dir, (map(.name) | join(" "))]' <<< "$json")
+}
+
+cmd_check() {
+  local rows bad
+  rows=$(_agm_check_rows false)
+  printf '%s\n' "$rows" | sed '/^$/d' | anfs_table
+  bad=$(printf '%s\n' "$rows" | awk -F"$ANFS_US" 'NF > 3 && $4 != "ok" && $4 != "skipped"' | wc -l | tr -d ' ')
+  (( bad == 0 ))
+}
+
+cmd_sync() {
+  local failed=0
+  if ${CLI_OPT[dry-run]:-false}; then
+    cli_run check || true
+    return 0
+  fi
+  # instructions and hooks (said as they are done), then skills and MCP through their tools
+  _agm_check_rows true 3>&1 >/dev/null
+  if anfs_run "psm sync" -- psm sync; then anfs_item skills synced "the user scope (psm sync)"
+  else anfs_item skills failed "psm sync"; failed=1
+  fi
+  if anfs_run "wsm skill install" -- wsm skill install; then anfs_item "space skills" synced "every installed space (wsm skill install)"
+  else anfs_item "space skills" failed "wsm skill install"; failed=1
+  fi
+  if anfs_run "wsm mcp sync" -- wsm mcp sync; then anfs_item "MCP servers" synced "every installed space (wsm mcp sync)"
+  else anfs_item "MCP servers" failed "wsm mcp sync"; failed=1
+  fi
+  anfs_summary "Synced every harness"
+  anfs_next "agm check"
+  return $failed
+}
+
+# --- a space's long-running agents ----------------------------------------------------------------
+
+# The installed spaces (wsm ls --json), a line each: path id dir file. A space whose id is empty is
+# left out: anfsd files nothing of a space without one
+_agm_spaces() {
+  wsm ls --json 2>/dev/null | yq -p json -o tsv '.[] | select(.id != null and .id != "" and .dir != null) | [.space, .id, .dir, (.file // "")]' 2>/dev/null || true
+}
+
+# The agents: entries of the installed spaces (or of <space>), a line each: space id dir role
+# definition run harness model budget_usd session (- for what the entry does not say)
+_agm_declared() {
+  local want="${1:-}" s id dir f
+  while IFS=$'\t' read -r s id dir f; do
+    [[ -z "$want" || "$s" == "$want" ]] || continue
+    [[ -n "$f" && -f "$f" ]] || f="$dir/space.yml"
+    [[ -f "$f" ]] || continue
+    S="$s" I="$id" D="$dir" yq -o tsv '(.agents // {}) | to_entries | .[] | select(.value | tag == "!!map") |
+      [strenv(S), strenv(I), strenv(D), .key, (.value.agent // "-"), (.value.run // "-"), (.value.harness // "-"),
+       (.value.model // "-"), (.value.budget_usd // "-" | tostring), (.value.session // "-")]' "$f" 2>/dev/null || true
+  done < <(_agm_spaces)
+}
+
+# The definitions' ids, run and harness: id -> "run<TAB>harness<TAB>budget" (AGM_DEF)
+_agm_defs_load() {
+  local r id st h run rest
+  declare -gA AGM_DEF=()
+  _agm_definitions ""
+  for r in ${AGM_ROWS[@]+"${AGM_ROWS[@]}"}; do
+    IFS="$ANFS_US" read -r id st h run desc o n src role model budget rest <<< "$r"
+    [[ "$st" == ok ]] || continue
+    AGM_DEF[$id]="$run"$'\t'"$h"$'\t'"$budget"$'\t'"$(yq -p json -oy -r '.session // "interactive"' <<< "${r##*"$ANFS_US"}")"
+    [[ -n "${AGM_DEF[$n]:-}" ]] || AGM_DEF[$n]="${AGM_DEF[$id]}"
+  done
+}
+
+# The long-running agents (run: always, the entry's or its definition's) of the spaces, a line each:
+# space id dir role definition harness budget_usd session (interactive or headless)
+_agm_residents() {
+  local want="${1:-}" s id dir role def run h model budget mode dr dh db dm
+  _agm_defs_load
+  while IFS=$'\t' read -r s id dir role def run h model budget mode; do
+    [[ -n "$s" ]] || continue
+    dr="" dh="" db="" dm=""
+    if [[ "$def" != - && -n "${AGM_DEF[$def]:-}" ]]; then IFS=$'\t' read -r dr dh db dm <<< "${AGM_DEF[$def]}"; fi
+    [[ "$run" != - ]] || run="${dr:-event}"
+    [[ "$run" == always ]] || continue
+    [[ "$h" != - ]] || h="${dh:--}"
+    [[ "$budget" != - ]] || budget="${db:--}"
+    [[ "$mode" != - ]] || mode="${dm:-interactive}"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$s" "$id" "$dir" "$role" "$def" "$h" "$budget" "$mode"
+  done < <(_agm_declared "$want")
+}
+# A space from SPACE (a wsm space path, or a bare name the directory resolves), or the one at .,
+# into AGM_SPACE, AGM_SID, AGM_SDIR; dies when it is not installed (or has no id)
+_agm_space() {
+  local want="${1:-}" s id dir f
+  if [[ -z "$want" ]]; then
+    anfs_event_space_at "$PWD" || anfs_die_next "agm status" "no space at . (give one: agm up <space>)"
+    want="$ANFS_EV_SPATH"
+  elif anfs_scope_name "$want"; then
+    want="$REPLY"
+  fi
+  while IFS=$'\t' read -r s id dir f; do
+    [[ "$s" == "$want" ]] || continue
+    AGM_SPACE="$s" AGM_SID="$id" AGM_SDIR="$dir" AGM_SFILE="$f"
+    return 0
+  done < <(_agm_spaces)
+  anfs_die_next "wsm ls" "no installed space $want with an id (wsm install $want; wsm id --new)"
+}
+
+# A long-running agent's directory in anfsd's state: agents/<space id>/<role>
+_agm_rdir() { REPLY="$ANFSD_STATE_HOME/agents/$1/$2"; }
+
+# anfsd's pid when it runs, into REPLY; 1 when it does not
+_agm_anfsd_pid() {
+  local p
+  REPLY=""
+  [[ -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || return 1
+  p=$(tr -dc '0-9' < "$ANFSD_STATE_HOME/anfsd.pid")
+  [[ -n "$p" ]] && kill -0 "$p" 2>/dev/null || return 1
+  REPLY="$p"
+}
+
+# Tell anfsd to read its wishes again (SIGHUP); the line said for it, into REPLY
+_agm_tell_anfsd() {
+  if _agm_anfsd_pid; then
+    kill -HUP "$REPLY" 2>/dev/null || true
+    REPLY="anfsd (pid $REPLY) acts on it now"
+  else
+    REPLY="anfsd is not running: it acts on it at its start"
+  fi
+}
+
+# The residents of AGM_SPACE (or the one named by --agent), into AGM_R
+# (role<TAB>definition<TAB>harness<TAB>session)
+_agm_space_residents() {
+  local only="${CLI_OPT[agent]:-}" s id dir role def h budget mode
+  AGM_R=()
+  while IFS=$'\t' read -r s id dir role def h budget mode; do
+    [[ -n "$role" ]] || continue
+    [[ -z "$only" || "$role" == "$only" ]] || continue
+    AGM_R+=("$role"$'\t'"$def"$'\t'"$h"$'\t'"$mode")
+  done < <(_agm_residents "$AGM_SPACE")
+  if (( ${#AGM_R[@]} == 0 )); then
+    if [[ -n "$only" ]]; then anfs_die_next "agm status $AGM_SPACE" "$AGM_SPACE declares no long-running agent $only (agents: $only: {run: always})"; fi
+    anfs_die_next "agm help agents" "$AGM_SPACE declares no long-running agent (agents: <role>: {agent: <org>/<name>, run: always})"
+  fi
+}
+
+_agm_by() { REPLY="${ANFS_ACTOR:-shell:${USER:-$(id -un)}}"; }
+
+cmd_up() {
+  local r role def h d by
+  [[ -z "${ANFS_RUN:-}" ]] || anfs_fail 1 "refused: ANFS_RUN is set (run $ANFS_RUN): a run cannot start agents"
+  _agm_space "${1:-}"
+  _agm_space_residents
+  _agm_by; by="$REPLY"
+  for r in "${AGM_R[@]}"; do
+    IFS=$'\t' read -r role def h _ <<< "$r"
+    _agm_rdir "$AGM_SID" "$role"; d="$REPLY"
+    mkdir -p -- "$d" && chmod 700 "$ANFSD_STATE_HOME/agents" "$ANFSD_STATE_HOME/agents/$AGM_SID" "$d" 2>/dev/null || true
+    rm -f -- "$d/down"
+    # up again after a crash loop: anfsd starts it afresh (the marker read once)
+    TZ=UTC printf 'up %(%Y-%m-%dT%H:%M:%SZ)T by %s\n' -1 "$by" > "$d/up.tmp" && mv -f -- "$d/up.tmp" "$d/up"
+    anfs_item "$AGM_SPACE/$role" up "${def/#-/}${h:+ on $h}"
+  done
+  _agm_tell_anfsd
+  anfs_info "$REPLY"
+  if [[ -f "$ANFSD_STATE_HOME/paused" ]]; then
+    anfs_warn "dispatch is paused ($(head -n 1 "$ANFSD_STATE_HOME/paused")): nothing starts until agm resume"
+  fi
+  anfs_next "agm status $AGM_SPACE"
+}
+
+cmd_down() {
+  local r role def h d by
+  _agm_space "${1:-}"
+  _agm_space_residents
+  anfs_confirm "down stops ${#AGM_R[@]} long-running agent(s) of $AGM_SPACE and keeps them stopped" "Stop them?"
+  _agm_by; by="$REPLY"
+  for r in "${AGM_R[@]}"; do
+    IFS=$'\t' read -r role def h _ <<< "$r"
+    _agm_rdir "$AGM_SID" "$role"; d="$REPLY"
+    mkdir -p -- "$d"
+    rm -f -- "$d/up"
+    TZ=UTC printf 'down %(%Y-%m-%dT%H:%M:%SZ)T by %s\n' -1 "$by" > "$d/down.tmp" && mv -f -- "$d/down.tmp" "$d/down"
+    anfs_item "$AGM_SPACE/$role" down "stopped and kept stopped (agm up starts it)"
+  done
+  _agm_tell_anfsd
+  anfs_info "$REPLY"
+}
+
+# A spend in USD for a person (to the cent; under one: <0.01), into REPLY
+_agm_usd() {
+  [[ -n "$1" && "$1" != - && "$1" != null ]] || { REPLY=-; return 0; }
+  REPLY=$(awk -v c="$1" 'BEGIN { if (c > 0 && c < 0.005) print "<0.01"; else printf "%.2f\n", c }')
+}
+
+cmd_status() {
+  local want="" s id dir role def h budget mode d st pid rs reason spent upd since started sp bu
+  [[ -z "${1:-}" ]] || { _agm_space "$1"; want="$AGM_SPACE"; }
+  {
+    while IFS=$'\t' read -r s id dir role def h budget mode; do
+      [[ -n "$role" ]] || continue
+      _agm_rdir "$id" "$role"; d="$REPLY"
+      st="not started" pid="" rs="" reason="" spent="" upd="" started=""
+      if [[ -f "$d/state.json" ]]; then
+        IFS=$'\t' read -r st pid rs reason spent upd started < <(yq -p json -o tsv '[(.state // "-"), (.pid // "-" | tostring),
+          (.restarts // 0 | tostring), (.reason // "-"), (.spent_usd // "-" | tostring), (.updated // "-"),
+          (.since // .started // "-")]' "$d/state.json" 2>/dev/null) || st=unreadable
+        [[ "$pid" != - && "$pid" != 0 ]] || pid=""; [[ "$reason" != - ]] || reason=""
+        [[ "$spent" != - ]] || spent=""; [[ "$upd" != - ]] || upd=""; [[ "$started" != - ]] || started=""
+      fi
+      # the wish anfsd has not acted on yet
+      [[ ! -f "$d/down" || "$st" == down ]] || reason="down asked${reason:+; $reason}"
+      _agm_usd "$spent"; sp="$REPLY"
+      [[ "$budget" == - ]] || { _agm_usd "$budget"; sp+=" of $REPLY"; }
+      since="${started:--}"
+      [[ "$h" != - ]] || h=""
+      bu="$budget"; [[ "$bu" != - ]] || bu=""
+      anfs_row "$s/$role" "$st${reason:+ ($reason)}" "$h" "$sp" "$since" "$s" "$id" "$role" "${def/#-/}" "$mode" "$pid" "$rs" "$reason" "$spent" "$bu" "$upd" "$d"
+    done < <(_agm_residents "$want")
+  } | anfs_table
+  if [[ -f "$ANFSD_STATE_HOME/paused" ]] && ! anfs_json_on && ! anfs_quiet; then
+    echo "agm: dispatch is paused: $(head -n 1 "$ANFSD_STATE_HOME/paused") (agm resume)" >&2
+  fi
+  return 0
+}
+
+complete_space() { wsm ls --json 2>/dev/null | yq -p json -oy -r '.[] | select(.id != null) | .space' 2>/dev/null || true; }
+
+# --- session hosts: where an interactive agent's session lives --------------------------------
+#
+# A long-running agent runs interactively by default: its harness in a terminal session the
+# person can join (agm attach), on a SESSION HOST. agm names none: a package says it is one
+# (meta.session_host: {name, title}) and ships its adapter, ~/.local/lib/agm.d/<package>/
+# session-host (agm help hosts). A session is known by agm's id for it, <space>/<role> (its org
+# first), a label: the host's own name for it is the adapter's business.
+#   start <id> --cwd DIR --env-file FILE -- <argv...>   a session running argv, with FILE's
+#                              KEY=value lines as its whole environment (never the host's login
+#                              shell's)
+#   list                       the ids of the sessions it holds for agm, one a line
+#   status <id>                one word: running, idle, blocked, exited or unknown; exit 0 while
+#                              the session is there (all but exited), 1 when it is gone
+#   deliver <id>               stdin as the session's input, then Enter: 0 it went in, 75 not
+#                              taken (busy or blocked: agm keeps it and tries again), 1 failed
+#   attach <id>                join it at this terminal
+#   logs <id> [--follow]       what it shows (and, followed, what it will)
+#   stop <id>
+#   events <id>                optional (69: none): its state changes as lines, as they happen;
+#                              without it agm polls status, and after a restart re-lists and
+#                              takes over the sessions that are there
+# Which host: AGM_SESSION_HOST, else the one installed (several: the setting must say). An agent
+# whose session: is headless needs none: each wake is one turn of its harness, its output a log.
+
+# The session hosts installed, a line each: name package status adapter
+_agm_host_rows() {
+  local all="${1:-false}" json name st pkg pn adapter
+  json=$(ppm list --all --meta session_host --json 2>/dev/null) || json='[]'
+  [[ -n "$json" ]] || json='[]'
+  while IFS=$'\t' read -r name st pkg; do
+    [[ -n "$name" ]] || continue
+    pn="${pkg##*/}" adapter=""
+    if [[ "$st" == installed || "$st" == outdated ]]; then
+      if [[ -x "${AGM_ADAPTERS:-$HOME/.local/lib/agm.d}/$pn/session-host" ]]; then
+        adapter="${AGM_ADAPTERS:-$HOME/.local/lib/agm.d}/$pn/session-host" st=ok
+      else st=no-adapter
+      fi
+    elif [[ "$all" != true ]]; then continue
+    else st=available
+    fi
+    printf '%s\t%s\t%s\t%s\n' "$name" "$st" "$pkg" "${adapter:--}"
+  done < <(yq -p json -o tsv '.[] | [((.value | from_json | .name) // (.package | sub(".*/"; ""))), (.status // "available"), .package]' <<< "$json" 2>/dev/null)
+}
+
+cmd_host_list() {
+  local name st pkg adapter
+  while IFS=$'\t' read -r name st pkg adapter; do
+    [[ "$adapter" != - ]] || adapter=""
+    anfs_row "$name" "$st" "$pkg" "$adapter"
+  done < <(_agm_host_rows "${CLI_OPT[all]:-false}") | anfs_table
+}
+
+# The session host's adapter, into REPLY (and AGM_HOST, its name); 69 when there is none to use
+_agm_host() {
+  local want="${AGM_SESSION_HOST:-}" name st pkg adapter n=0 found="" names=""
+  while IFS=$'\t' read -r name st pkg adapter; do
+    [[ "$st" == ok ]] || continue
+    names+="${names:+, }$name"
+    n=$((n + 1))
+    if [[ -n "$want" && "$name" == "$want" ]]; then found="$name"$'\t'"$adapter"; fi
+    [[ -n "$want" || $n -gt 1 ]] || found="$name"$'\t'"$adapter"
+  done < <(_agm_host_rows false)
+  if [[ -z "$want" && $n -gt 1 ]]; then
+    anfs_fail_next 69 "agm config set AGM_SESSION_HOST=<name>" "several session hosts are installed ($names): AGM_SESSION_HOST says which"
+  fi
+  [[ -n "$found" ]] || anfs_fail_next 69 "agm host ls --all" "no session host${want:+ $want} is installed (an interactive agent runs in one; session: headless needs none)"
+  AGM_HOST="${found%%$'\t'*}" REPLY="${found#*$'\t'}"
+}
+
+# A long-running agent's session's id, agm's label for it on its host: <space>/<role>
+_agm_session_name() { REPLY="$1/$2"; }
+
+# agm attach <space>/<role>: an interactive agent's session, joined through its host; a headless
+# one has no session running between turns: agm stops it (two writers on one session is none),
+# runs its harness on the session here (its adapter's attach says how), and starts it again after
+cmd_attach() {
+  local spec="$1" sp role d h adapter by mode host
+  local -a argv=()
+  [[ "$spec" == */* ]] || anfs_fail 64 "'$spec' is <space>/<role> (agm status)"
+  sp="${spec%/*}" role="${spec##*/}"
+  _agm_space "$sp"
+  CLI_OPT[agent]="$role"
+  _agm_space_residents
+  IFS=$'\t' read -r _ _ h mode <<< "${AGM_R[0]}"
+  _agm_rdir "$AGM_SID" "$role"; d="$REPLY"
+  if [[ "$mode" != headless ]]; then
+    _agm_host; host="$REPLY"
+    _agm_session_name "$AGM_SPACE" "$role"
+    "$host" status "$REPLY" >/dev/null 2>&1 || anfs_die_next "agm status $AGM_SPACE" "$spec is not running on $AGM_HOST (agm up $AGM_SPACE)"
+    exec "$host" attach "$REPLY"
+  fi
+  [[ -f "$d/agent.json" ]] || anfs_die_next "agm up $AGM_SPACE --agent $role" "$spec has never run here: nothing to join"
+  _agm_harnesses false
+  [[ -n "${AGM_HPKG[$h]:-}" ]] && _agm_adapter "${AGM_HPKG[$h]}" || anfs_die_next "agm harness show $h" "harness $h has no adapter here"
+  adapter="$REPLY"
+  mapfile -t argv < <(AGM_AGENT_DIR="$d" "$adapter" attach "$d/agent.json" </dev/null) || true
+  (( ${#argv[@]} > 0 )) || anfs_die "harness $h cannot join a headless agent's session (its adapter's attach said nothing)"
+  anfs_confirm "attach stops $spec (agm down), runs ${argv[*]} here, and starts it again when you leave" "Join $spec?"
+  _agm_by; by="$REPLY"
+  mkdir -p -- "$d"
+  TZ=UTC printf 'down %(%Y-%m-%dT%H:%M:%SZ)T by %s (attach)\n' -1 "$by" > "$d/down"
+  rm -f -- "$d/up"
+  _agm_tell_anfsd
+  local i
+  for (( i = 0; i < 300; i++ )); do
+    [[ "$(yq -p json -oy -r '.state // ""' "$d/state.json" 2>/dev/null)" != running ]] && break
+    sleep 0.2
+  done
+  ( cd -- "$AGM_SDIR" && "${argv[@]}" ) || true
+  rm -f -- "$d/down"
+  TZ=UTC printf 'up %(%Y-%m-%dT%H:%M:%SZ)T by %s (attach)\n' -1 "$by" > "$d/up"
+  _agm_tell_anfsd
+  anfs_info "$spec: up again ($REPLY)"
+}
+
+# agm run logs <space>/<role> [-f] (runs.sh hands it here): an interactive agent's session through
+# its host, a headless one's out.log
+_agm_agent_logs() {
+  local spec="$1" follow="$2" sp role mode d host
+  sp="${spec%/*}" role="${spec##*/}"
+  _agm_space "$sp"
+  CLI_OPT[agent]="$role"
+  _agm_space_residents
+  IFS=$'\t' read -r _ _ _ mode <<< "${AGM_R[0]}"
+  _agm_rdir "$AGM_SID" "$role"; d="$REPLY"
+  if [[ "$mode" != headless ]]; then
+    _agm_host; host="$REPLY"
+    _agm_session_name "$AGM_SPACE" "$role"
+    if $follow; then exec "$host" logs "$REPLY" --follow; fi
+    exec "$host" logs "$REPLY"
+  fi
+  [[ -f "$d/out.log" ]] || { anfs_info "no output yet"; return 0; }
+  if $follow; then exec tail -n +1 -F "$d/out.log"; fi
+  exec cat -- "$d/out.log"
+}
+
+# --- agm __exec: what anfsd runs for a long-running agent (plumbing) ------------------------------
+#
+# anfsd starts `agm __exec <space>/<role>` with AGM_AGENT_DIR its directory in anfsd's state, in a
+# session of its own, and keeps it running. It resolves the space's entry and its definition into
+# agent.json (what the harness's adapter reads), holds the role's lease, and loops on the role's
+# wake events (wsm wait):
+#   interactive (the default): the harness runs in a session on the session host (its adapter's
+#     interactive <agent.json> says the command; an existing session of that name is taken over,
+#     so an anfsd or agm restart leaves the session be); each batch is delivered to it as input
+#     (host send). The session gone ends this (anfsd restarts it, with a backoff); stopped (SIGTERM,
+#     agm down), this stops the session. Its spend is the adapter's to append to spend.jsonl.
+#   headless: each batch is one turn of the harness (adapter turn agent.json, the prompt on stdin,
+#     the answer into out.log through anfsd), which appends what it cost to spend.jsonl.
+# The first input is the start.
+
+cmd___exec() {
+  local spec="${1:-}" sp role role2 d s id dir r def h mode budget adapter host="" name claim batch rc first=true
+  [[ "$spec" == */* ]] || anfs_fail 64 "usage: agm __exec <space>/<role>"
+  sp="${spec%/*}" role="${spec##*/}"
+  d="${AGM_AGENT_DIR:-}"
+  [[ -n "$d" && -d "$d" ]] || anfs_fail 64 "AGM_AGENT_DIR is not a directory (anfsd sets it)"
+  _agm_space "$sp"
+  r=""
+  while IFS=$'\t' read -r s id dir role2 def h budget mode; do
+    [[ "$role2" == "$role" ]] && r=1 && break
+  done < <(_agm_residents "$AGM_SPACE")
+  [[ -n "$r" ]] || anfs_fail 1 "$spec: no long-running agent $role in $AGM_SPACE's space.yml"
+  _agm_agent_json "$def" "$role" "$h" "$budget" "$mode" > "$d/agent.json.tmp" && mv -f -- "$d/agent.json.tmp" "$d/agent.json"
+  h=$(yq -p json -oy -r '.harness' "$d/agent.json")
+  _agm_harnesses false
+  [[ -n "${AGM_HPKG[$h]:-}" ]] || anfs_fail 69 "$spec: harness $h is not installed (agm harness ls)"
+  _agm_adapter "${AGM_HPKG[$h]}" || anfs_fail 69 "$spec: harness $h has no adapter (~/.local/lib/agm.d/${AGM_HPKG[$h]}/adapter)"
+  adapter="$REPLY"
+  [[ "$mode" == headless ]] || { _agm_host; host="$REPLY"; }
+  export AGM_AGENT_DIR="$d" ANFS_AS="$AGM_SPACE/$role"
+  cd -- "$AGM_SDIR"
+  # the role, held while it runs (a second session in the space names it instead)
+  claim=$(wsm lease claim --kind "$h" --pid "$$" --session "agm:$AGM_SID:$role" "$role" 2>/dev/null) || anfs_fail 75 "$spec: its lease is held by another (wsm lease holder $role)"
+  _agm_session_name "$AGM_SPACE" "$role"; name="$REPLY"
+  if [[ -n "$host" ]]; then
+    trap '"$host" stop "$name" >/dev/null 2>&1 || true; wsm lease release --claim "$claim" "$role" >/dev/null 2>&1 || true; exit 143' TERM INT
+    trap 'wsm lease release --claim "$claim" "$role" >/dev/null 2>&1 || true' EXIT
+    if "$host" status "$name" >/dev/null 2>&1; then
+      first=false
+    else
+      local -a argv=()
+      mapfile -t argv < <("$adapter" interactive "$d/agent.json" </dev/null) || true
+      (( ${#argv[@]} > 0 )) || anfs_fail 69 "$spec: harness $h cannot run interactively (its adapter's interactive said nothing): session: headless"
+      _agm_session_env > "$d/session.env"
+      "$host" start "$name" --cwd "$AGM_SDIR" --env-file "$d/session.env" -- "${argv[@]}" </dev/null || anfs_fail 1 "$spec: $AGM_HOST could not start its session"
+    fi
+  else
+    trap 'wsm lease release --claim "$claim" "$role" >/dev/null 2>&1 || true' EXIT
+  fi
+  local -a wake=()
+  mapfile -t wake < <(yq -p json -oy -r '(.wake // [])[] | "--type=" + .' "$d/agent.json")
+  while :; do
+    if $first; then
+      batch="You are $AGM_SPACE/$role, started by anfsd. Say in one line that you are up; then wait for events."
+      first=false
+    else
+      rc=0
+      batch=$(wsm wait --claim "$claim" --max "${AGM_POLL:-30s}" ${wake[@]+"${wake[@]}"} "$role" </dev/null) || rc=$?
+      # nothing yet (--max): the session must still be there
+      if (( rc == 3 )); then
+        [[ -z "$host" ]] || "$host" status "$name" >/dev/null 2>&1 || anfs_fail 1 "$spec: its session on $AGM_HOST is gone"
+        continue
+      fi
+      (( rc == 0 )) || anfs_fail "$rc" "$spec: wsm wait ended ($rc): the lease is no longer this agent's"
+    fi
+    if [[ -n "$host" ]]; then
+      "$host" status "$name" >/dev/null 2>&1 || anfs_fail 1 "$spec: its session on $AGM_HOST is gone"
+      _agm_deliver "$host" "$name" "$batch" || anfs_fail 1 "$spec: $AGM_HOST could not deliver its events"
+    else
+      printf '%s\n' "$batch" | "$adapter" turn "$d/agent.json" || anfs_fail $? "$spec: a turn of its harness failed"
+    fi
+    wsm lease renew --claim "$claim" "$role" >/dev/null 2>&1 || true
+  done
+}
+
+# Deliver <batch> to session <id>: tried again while the host says it was not taken (75: busy or
+# blocked), every AGM_RETRY seconds, as long as the session is there; 1 when it failed or is gone
+_agm_deliver() {
+  local host="$1" id="$2" batch="$3" rc
+  while :; do
+    rc=0
+    printf '%s\n' "$batch" | "$host" deliver "$id" || rc=$?
+    case $rc in
+      0) return 0 ;;
+      75) "$host" status "$id" >/dev/null 2>&1 || return 1; sleep "${AGM_RETRY:-5}" ;;
+      *) return 1 ;;
+    esac
+  done
+}
+
+# The whole environment an interactive session starts with (KEY=value lines; values without a
+# newline), given to the host explicitly: what a run gets from anfsd (its allow-list, which anfsd
+# gave agm __exec) and the agent's own names, so the harness inside knows who it is and where its
+# spend goes. Nothing of the host's login shell
+_agm_session_env() {
+  local v
+  for v in PATH HOME USER LOGNAME SHELL LANG LANGUAGE TZ TERM TMPDIR XDG_CONFIG_HOME XDG_DATA_HOME \
+    XDG_STATE_HOME XDG_CACHE_HOME XDG_RUNTIME_DIR $(compgen -v LC_) $(compgen -v ANFS_) AGM_AGENT_DIR; do
+    [[ -n "${!v:-}" && "${!v}" != *$'\n'* ]] && printf '%s=%s\n' "$v" "${!v}"
+  done
+  return 0
+}
+
+# agent.json, what an adapter reads: the definition (when the entry names one) with the entry's
+# own keys over it, its instructions as an absolute path, and the space's MCP servers it names
+_agm_agent_json() {
+  local def="$1" role="$2" h="$3" budget="$4" mode="$5" spec='{}' path="" mcp='[]' entry='{}' f id st
+  if [[ "$def" != - ]]; then
+    _agm_definition "$def"
+    IFS="$ANFS_US" read -r id st _ _ _ _ _ _ _ _ _ path _ spec <<< "$REPLY"
+    [[ "$st" == ok ]] || anfs_fail 1 "agent $def is $st: agm show $def"
+  fi
+  f="$AGM_SFILE"; [[ -n "$f" && -f "$f" ]] || f="$AGM_SDIR/space.yml"
+  entry=$(R="$role" yq -o json -I0 '.agents[strenv(R)] // {} | del(.agent)' "$f" 2>/dev/null) || entry='{}'
+  mcp=$(wsm mcp list "$AGM_SPACE" --json 2>/dev/null) || mcp='[]'
+  [[ -n "$mcp" ]] || mcp='[]'
+  SPEC="$spec" E="$entry" P="$path" MCP="$mcp" ROLE="$role" H="$h" B="$budget" M="$mode" SP="$AGM_SPACE" SID="$AGM_SID" DIR="$AGM_SDIR" DEF="$def" \
+    yq -n -o json -I2 '(strenv(SPEC) | from_json) as $d | (strenv(MCP) | from_json) as $m |
+    ($d * (strenv(E) | from_json)) | .space = strenv(SP) | .space_id = strenv(SID) | .dir = strenv(DIR) | .role = strenv(ROLE) |
+    .definition = (strenv(DEF) | sub("^-$"; "")) | .session = strenv(M) | .run = "always" |
+    .harness = (strenv(H) | select(. != "-") // $d.harness) |
+    .budget_usd = ((strenv(B) | select(. != "-") | from_json) // $d.budget_usd) |
+    (select($d.instructions != null) | .instructions) |= (strenv(P) + "/" + $d.instructions) |
+    (.mcp // []) as $want | .mcp_servers = [$m[] | select(.name as $s | $want | any_c(. == $s)) | .entry]' 2>/dev/null || true
+}
+
+# --- help topics --------------------------------------------------------------------------------
+
+topic_agents() {
+  cat <<'EOF'
+An agent is a role run on a harness. Its definition is a source's
+agents/<name>/agent.yml (the catalog kind agents/: anfs catalog list agents),
+checked against ~/.local/share/agm/agent.schema.yml:
+
+  description: The space's coordinator: handles what arrives on the bus
+  role: coordinator          # the role it holds (its lease); default its name
+  instructions: instructions.md   # beside agent.yml: what it is told first
+  harness: <name>            # agm harness ls
+  model: <the harness's name for one>      # optional
+  skills: [anfs/dsm]         # psm addresses
+  mcp: [grafana]             # the space's mcp: entries of those names
+  wake: [report.created, "run.*"]          # what wakes it; none: wsm wait's set
+  tools: [Read, "Bash(git status:*)"]      # its harness's permission rules
+  toolkit: read              # the toolkit API's grant: read or write
+  run: always                # always: anfsd keeps it running; event: dispatch
+  where: host                # host only for now
+  budget_usd: 5              # optional: per 24 h (always) or per event
+  session: interactive       # run: always: in a session you can join (a
+                             # session host: agm help hosts), or headless
+
+A space runs agents by naming them in its space.yml's agents: (anfsd's key;
+the roles dispatch's rules wake: are the same map):
+
+  agents:
+    coordinator: {agent: anfs/coordinator, run: always, budget_usd: 5}
+    maintainer: {harness: <name>, concurrency: 1, budget_usd: 10}
+
+What the entry says wins over the definition (harness, model, run,
+budget_usd, session). run: always agents are started by anfsd and kept
+running (agm up, agm down, agm status); each holds its role's lease while it
+runs. Interactive (the default), its harness runs in a session on a session
+host (agm attach joins it, agm run logs <space>/<role> -f follows it) and
+each batch of its wake events is delivered to it as input; an idle session
+spends nothing. Headless, each batch is one turn of its harness. What it
+spends counts against its budget_usd in any 24 h and the machine's
+ANFSD_DAILY_USD. While dispatch is paused (agm pause) none runs.
+EOF
+}
+
+topic_hosts() {
+  cat <<'EOF'
+An interactive long-running agent runs in a named session on a session host,
+software a package installs that says it is one and ships its adapter:
+
+  meta:
+    session_host: {name: <name>, title: <its product name>}
+  links: [.local/lib/agm.d/<package>/]
+
+agm uses AGM_SESSION_HOST, else the one installed. The adapter,
+~/.local/lib/agm.d/<package>/session-host, takes (69: one it does not have):
+
+  start <id> --cwd DIR --env-file FILE -- <argv...>
+                        a session running argv in DIR, with FILE's KEY=value
+                        lines as its whole environment (not the login shell's)
+  list                  the ids of the sessions it holds for agm, one a line
+  status <id>           running, idle, blocked, exited or unknown; exit 0
+                        while the session is there, 1 when it is gone
+  deliver <id>          stdin as the session's input, then Enter: 0 it went
+                        in, 75 not taken (busy or blocked: agm tries again)
+  attach <id>           join it at this terminal (agm attach)
+  logs <id> [--follow]  what it shows, and what it will (agm run logs)
+  stop <id>             end it
+  events <id>           optional: its state changes as they happen (without
+                        it agm polls status)
+
+<id> is agm's label for the session, <space>/<role> (anfs/coordinator); the
+host's own name for it is its adapter's. agm __exec, which anfsd keeps
+running, starts it (or takes over the one there after a restart), delivers
+each batch of wake events, and stops it when the agent is stopped.
+EOF
+}
+
+topic_harnesses() {
+  cat <<'EOF'
+A harness is software a package installs. The package says it is one in its
+package.yml, and ships its adapter:
+
+  meta:
+    agent: <the skills CLI's id>            # psm and wsm link skills for it
+    skills: {user: ~/<dir>/skills, project: .<dir>/skills}
+    harness:
+      name: <name>                          # what agent.yml's harness: names
+      title: <its product name>
+      command: <program on PATH>
+      instructions: {user: ~/<file>, project: <file>}
+      mcp: {project: <file>}
+      hooks: {user: ~/<file>}
+  links: [.local/lib/agm.d/<package>/]
+
+The adapter, ~/.local/lib/agm.d/<package>/adapter, is how agm hands the
+harness what it needs. Its commands (69: one it does not have):
+
+  adapter interactive <agent.json>  the command, one word a line, that runs
+                                the agent interactively (in a session host);
+                                its spend appended to AGM_AGENT_DIR/spend.jsonl
+  adapter turn <agent.json>     one turn of the agent's session: the prompt on
+                                stdin, the answer on stdout; it keeps the
+                                session (AGM_AGENT_DIR/session) and appends the
+                                turn's cost to AGM_AGENT_DIR/spend.jsonl
+                                ({"time":"<UTC>","usd":0.12})
+  adapter attach <agent.json>   the command, one word a line, that joins the
+                                agent's session at a terminal
+  adapter mcp list <dir>        the MCP servers the harness has for a space's
+                                directory, one name a line (agm check)
+  adapter hooks check|sync      its hooks: in place (0, one line) or not (1);
+                                sync puts them there
+
+agm sync links your instructions file (AGM_INSTRUCTIONS) where each harness
+reads a user's, and runs psm sync, wsm skill install and wsm mcp sync; agm
+check says what differs. A harness with no adapter is no-adapter: agm syncs
+what it reads, and cannot run its agents.
+EOF
+}
+
+cli_dispatch "$@"

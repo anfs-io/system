@@ -45,7 +45,7 @@ anfs's sources holding packages (anfs/kernel, anfs/extensions), this skill's ins
 A file report's record is its own file in the toolkit's state, one per report; the file
 `ANFS_REPORT_TO` names (a `BACKLOG.md`) shows them and is written by the toolkit: never edit a
 report's section there yourself. A report created in a space with dispatch rules may start an
-agent on it (`anfs agent ls`); under a rule with `land:` its fix waits in that person's `anfs
+agent on it (`agm run ls`); under a rule with `land:` its fix waits in that person's `anfs
 inbox`, and anfsd lands it and closes the report once they approve. **Do not message anyone to
 say you created it**: the report and its events are the message; wait for it (below).
 

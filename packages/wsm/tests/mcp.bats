@@ -83,3 +83,28 @@ EOF
   [[ "$output" == *"would declare 1 MCP server(s)"* ]]
   [ ! -e "$HOME/mcp.mcpspace03.in" ]
 }
+
+@test "mcp ls: each installed space's servers (SERVER SPACE KIND), --json the entry; mcp sync hands them again" {
+  space_def acme tech <<'EOF2'
+id: mcpspace01
+mcp:
+  - name: grafana
+    command: [bash, -c, 'exec mcp-grafana']
+  - name: glitchtip
+    url: http://localhost:8000/mcp
+EOF2
+  run wsm install acme/tech
+  [ "$status" -eq 0 ]
+  rm -f "$HOME/mcp.mcpspace01.in"
+  ANFS_TABLE=tsv run wsm mcp ls
+  [ "$status" -eq 0 ]
+  [ "$output" = $'acme/tech/grafana\tacme/tech\tstdio\nacme/tech/glitchtip\tacme/tech\thttp' ]
+  run wsm mcp ls acme/tech --json
+  [ "$(yq -p json -o json -I0 '[.[0].entry.command, .[1].entry.url, .[0].dir]' <<< "$output")" = "[[\"bash\",\"-c\",\"exec mcp-grafana\"],\"http://localhost:8000/mcp\",\"$HOME/spaces/acme/tech\"]" ]
+  run wsm mcp sync -n
+  [ "$status" -eq 0 ]
+  [ ! -f "$HOME/mcp.mcpspace01.in" ]
+  run wsm mcp sync
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -o json -I0 '[.[].name]' "$HOME/mcp.mcpspace01.in")" = '["grafana","glitchtip"]' ]
+}
