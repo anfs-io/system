@@ -8,9 +8,12 @@
 # org/product Consulted, and a proposal Consulting org/tech; read as org/tech's store).
 # Run: core/containers/ui/bin/plugin-test <this ui/>
 require "plugin_helper"
+require_relative "counts_support"
 
 # the Items plugin's register: what every test below shares
 class DsmRegisterBase < PluginTest
+  include CountsSupport
+
   def dir = (@dir ||= File.expand_path("..", __dir__))
 
   def repo = (@repo ||= "anfs-dev/docs")
@@ -23,6 +26,9 @@ class DsmRegisterBase < PluginTest
 
   def proposal = (@proposal ||= notices[2]["id"])
 
+  # dsm counts' rows have a date, as notice list's
+  def owed_notices = notices.map { it.merge("date" => it["published_at"][0, 10]) }
+
   def fixtures
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
@@ -32,6 +38,7 @@ class DsmRegisterBase < PluginTest
       ["dsm.notice.list", { "repo" => repo }] => notices,
       ["dsm.notice.show", { "id" => v2, "repo" => repo }] => fixture("notice-show.json"),
       ["dsm.notice.show", { "id" => proposal, "repo" => repo }] => fixture("notice-show-proposed.json"),
+      counts_key(repo) => [counts_for(repo, list: fixture("list.json"), notices: owed_notices)],
       "anfs.inbox.list" => []
     }
   end

@@ -35,8 +35,8 @@ module DsmUi
 
   # A docs store (dsm store list): name its label (its prefix), space the space it is the docs of
   # (none: a store no space names), the label people pick it by
-  Project = Data.define(:name, :repo, :source, :space) do
-    def initialize(name:, repo:, source:, space: nil) = super
+  Project = Data.define(:name, :repo, :source, :space, :above) do
+    def initialize(name:, repo:, source:, space: nil, above: []) = super
     def label = space || name
   end
 
@@ -60,8 +60,14 @@ module DsmUi
     by_dir = repos.to_h { [it.dir, it.repository] }
     projects.filter_map do |project|
       repo = ids.include?(project.source_id) ? project.source_id : by_dir[project.source]
-      repo && Project.new(name: project.store, repo:, source: project.source, space: space_of(project))
+      repo && project_of(project, repo)
     end
+  end
+
+  # The stores above it (its parent spaces' docs), whose changes its list shows too: none when dsm says none
+  def project_of(row, repo)
+    Project.new(name: row.store, repo:, source: row.source, space: space_of(row),
+                above: Array(row.respond_to?(:above) ? row.above : nil))
   end
 
   # A store's space (dsm store list's space; - or none: a store no space names)
@@ -69,15 +75,6 @@ module DsmUi
 
   # Every project's list read: [[project, result]]
   def lists(plugin, projects) = projects.map { |proj| [proj, plugin.read { it.dsm.list(repo: proj.repo) }] }
-
-  # What waits on the person in every project: [[project, item]], the longest waiting first
-  def waiting_everywhere(plugin)
-    projects, = self.projects(plugin)
-    pairs = lists(plugin, projects).flat_map do |project, result|
-      result.ok? ? waiting(Array(result.rows)).map { [project, it] } : []
-    end
-    pairs.sort_by { |_, item| [date(item.created), item.priority.nil? ? 9 : item.priority.to_i] }
-  end
 
   # The one asked for (a repo id), else the first
   def choose(projects, repo) = projects.find { it.repo == repo } || projects.first
@@ -186,6 +183,8 @@ require_relative "texts"
 require_relative "docs"
 require_relative "questions"
 require_relative "notices"
+require_relative "counts"
+require_relative "lists"
 require_relative "search"
 require_relative "space"
 require_relative "graph"

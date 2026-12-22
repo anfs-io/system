@@ -5,9 +5,12 @@
 # $HOME as /home/me), keyed by method and params; its writes a job's typed call (an
 # Anfs::Request). Run: core/containers/ui/bin/plugin-test <this ui/>
 require "plugin_helper"
+require_relative "counts_support"
 
 # the Items plugin: what every test below shares
 class DsmItemsBase < PluginTest
+  include CountsSupport
+
   def dir = (@dir ||= File.expand_path("..", __dir__))
 
   def repo = (@repo ||= "anfs-dev/docs")
@@ -30,6 +33,7 @@ class DsmItemsBase < PluginTest
                                                             "fields" => { "objective" => "Contacts and deals" },
                                                             "body" => "# crm\n\nThe CRM.\n", "documents" => [] },
       ["dsm.show", { "ref" => "toolkit-api", "repo" => repo }] => fixture("show-unit-toolkit-api.json"),
+      counts_key(repo) => [counts_for(repo, list: fixture("list.json"))],
       "anfs.inbox.list" => inbox
     }
   end
@@ -54,6 +58,7 @@ class DsmItemsBase < PluginTest
         fixtures.fetch([method, params.except("up")], missing)
       end
     end
+    DsmUi::Lists.forget
   end
 end
 

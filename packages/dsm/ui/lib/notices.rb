@@ -16,18 +16,6 @@ module DsmUi
 
     module_function
 
-    def results(plugin, projects) = projects.map { |proj| [proj, plugin.read { it.dsm.notice.list(repo: proj.repo) }] }
-
-    # What is owed by the space of each store: [[project, row]], the oldest first; a store whose read
-    # failed (an older dsm) gives none
-    def owed_everywhere(plugin)
-      projects, = DsmUi.projects(plugin)
-      pairs = results(plugin, projects).flat_map do |project, result|
-        result&.ok? ? Array(result.rows).select(&:owed).map { [project, it] } : []
-      end
-      pairs.uniq { |_, row| [row.asker, row.id] }.sort_by { |_, row| row.published_at.to_s }
-    end
-
     def role_label(role) = ROLE_LABELS.fetch(role.to_s, "-")
 
     # dsm.notice.respond, the typed call for the panel's form (params: subject, repo, q, act, value, note),

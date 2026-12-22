@@ -5,9 +5,12 @@
 # real --json (test/fixtures/questions-anfs-skck.json, recorded from dsm questions, its item
 # renamed to anfs-skck). Run: core/containers/ui/bin/plugin-test <this ui/>
 require "plugin_helper"
+require_relative "counts_support"
 
 # the Items plugin's questions: what every test below shares
 class DsmQuestionsBase < PluginTest
+  include CountsSupport
+
   def dir = (@dir ||= File.expand_path("..", __dir__))
 
   def repo = (@repo ||= "anfs-dev/docs")
@@ -22,6 +25,7 @@ class DsmQuestionsBase < PluginTest
       ["dsm.show", { "ref" => "anfs-skck", "repo" => repo }] => fixture("show-anfs-skck.json"),
       ["dsm.questions", { "id" => "anfs-skck", "repo" => repo }] => questions,
       ["dsm.questions", { "repo" => repo }] => questions,
+      counts_key(repo) => [counts_for(repo, list: fixture("list.json"), questions:)],
       "anfs.inbox.list" => []
     }
   end

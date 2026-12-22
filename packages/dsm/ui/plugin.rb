@@ -37,9 +37,9 @@ require_relative "lib/dsm_ui"
 Anfs::Plugin.define("items", label: "Items") do
   nav "Items", "/items", section: :work, icon: :work do
     nav "Board", "/items/board"
-    nav "Waiting on you", "/items/waiting", count: -> { DsmUi.waiting_everywhere(self).size }
+    nav "Waiting on you", "/items/waiting", count: -> { DsmUi::Counts.total(self, "waiting") }
     # Every project's open questions (anfs-nvjor: dsm questions; the inbox)
-    nav "Questions", "/items/questions", count: -> { DsmUi::Questions.open_everywhere(self).size }
+    nav "Questions", "/items/questions", count: -> { DsmUi::Counts.total(self, "questions") }
     # dsm search over the store and those above it (anfs-yntw1, anfs-hw0r8)
     nav "Search", "/items/search"
   end
@@ -51,7 +51,7 @@ Anfs::Plugin.define("items", label: "Items") do
   # The register (anfs-zil8n: dsm notice): what the organisation is expected to know; the count,
   # what the stores' spaces owe a response or an action (a megaphone, Lucide's)
   nav "Register", "/register", section: :work, icon: ["m3 11 18-5v12L3 14v-3z", "M11.6 16.8a3 3 0 1 1-5.8-1.6"],
-                               count: -> { DsmUi::Notices.owed_everywhere(self).size }
+                               count: -> { DsmUi::Counts.total(self, "notices") }
 
   # The docs store on a space's page (anfs/ui 0.33's space_section, anfs-qen3r; an older ui has none):
   # the store the space reads (dsm store show --space), its register, its open items, the notices in
@@ -82,19 +82,21 @@ Anfs::Plugin.define("items", label: "Items") do
   path(:notice) { |id, repo: nil| DsmUi.carry(self, "/register/#{id}", repo) }
   path(:responses) { |id, repo: nil| DsmUi.carry(self, "/register/#{id}/responses", repo) }
 
-  # Home's first section: what waits on you, across every project, the longest waiting first (each
-  # item's title: its ask is markdown, and on its page)
+  # Home's three sections read the one dsm counts call, as the rail's counts do (anfs-tfja3): the
+  # first rows of each store's list, the first few of them, then a line saying how many more.
+  # The first: what waits on you, across every project, the longest waiting first (each item's
+  # title: its ask is markdown, and on its page)
   attention "Waiting on you", "/items/waiting" do
-    DsmUi.waiting_everywhere(self).map do |project, item|
-      Anfs::Plugin::Line.new(text: "#{item.id} #{item.title}",
-                             href: paths.item_path(item.id, repo: project&.repo),
-                             note: DsmUi.age(item.created))
+    DsmUi::Counts.lines(self, "waiting", "/items/waiting") do |project, item|
+      Anfs::Plugin::Line.new(text: "#{item["id"]} #{item["title"]}",
+                             href: paths.item_path(item["id"], repo: project&.repo),
+                             note: DsmUi.age(item["created"]))
     end
   end
 
   # Home's: the questions asked of you, the longest waiting first (anfs-nvjor), each at its form
   attention "Questions for you", "/items/questions" do
-    DsmUi::Questions.open_everywhere(self).map do |project, row|
+    DsmUi::Counts.lines(self, "questions", "/items/questions") do |project, row|
       Anfs::Plugin::Line.new(text: "#{row["item"]} #{row["id"]}: #{row["prompt"]}",
                              href: "#{paths.item_path(row["item"], repo: project&.repo)}##{DsmUi::Questions.anchor(row)}",
                              note: DsmUi.age(DsmUi::Questions.asked_on(row)))
@@ -103,10 +105,10 @@ Anfs::Plugin.define("items", label: "Items") do
 
   # Home's: the notices the stores' spaces owe a response or an action, the oldest first
   attention "Notices for you", "/register" do
-    DsmUi::Notices.owed_everywhere(self).map do |project, row|
-      Anfs::Plugin::Line.new(text: "#{row.id} #{row.title} (#{row.asker}: #{row.role})",
-                             href: paths.notice_path(row.id, repo: project&.repo),
-                             note: DsmUi.age(row.date))
+    DsmUi::Counts.lines(self, "notices", "/register") do |project, row|
+      Anfs::Plugin::Line.new(text: "#{row["id"]} #{row["title"]} (#{row["asker"]}: #{row["role"]})",
+                             href: paths.notice_path(row["id"], repo: project&.repo),
+                             note: DsmUi.age(row["date"]))
     end
   end
 
@@ -118,7 +120,7 @@ Anfs::Plugin.define("items", label: "Items") do
     end
     # The store's items and those of each store above it (its parent spaces' docs: anfs-hw0r8), each
     # row its store's (a facet when there are two)
-    list = -> { project && plugin.read { it.dsm.list(repo: project.repo, up: true) } }
+    list = -> { project && DsmUi::Lists.read(plugin, project) }
     # The filter sidebar's view of the list (lib/filters.rb): the query string, over the items read
     filtered = lambda do |path, title, view|
       result = list.call

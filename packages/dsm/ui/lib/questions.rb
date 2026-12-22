@@ -29,12 +29,6 @@ module DsmUi
 
     def results(plugin, projects) = projects.map { |proj| [proj, plugin.read { it.dsm.questions(repo: proj.repo) }] }
 
-    # The open ones across every project, for the rail's count and Home
-    def open_everywhere(plugin)
-      projects, = DsmUi.projects(plugin)
-      everywhere(results(plugin, projects)).select { |_, row| OPEN.include?(row["state"]) }
-    end
-
     def number(row) = row["id"].to_s.delete_prefix("Q").to_i
 
     # A row with its project, for the inbox's facets and links
