@@ -1347,9 +1347,12 @@ gitsrc_set_ui() {
 gitsrc_migrate() {
   local from="${1:-${GITSRC_LIST%/*}}" list="$GITSRC_LIST" user sys rows out f n=0 name res ref url keep t
   user="$from/user.yml" sys="$from/system.yml"
+  # the renames, "old<TAB>new" lines, for the checkouts' relocation
+  local map=""
   if [[ ! -e "$user" && ! -L "$user" && ! -e "$sys" && ! -L "$sys" ]]; then
-    echo "Nothing to migrate: no user.yml or system.yml in $(_gitsrc_disp "$from")"
-    return 0
+    echo "No user.yml or system.yml in $(_gitsrc_disp "$from"): the lists are migrated"
+    _gitsrc_migrate_rest ""
+    return
   fi
   gitsrc_read_list "$list"
   if [[ ${#GITSRC_E_NAMES[@]} -gt 0 ]]; then
@@ -1378,12 +1381,19 @@ gitsrc_migrate() {
       [[ -n "$name" ]] || continue
       ref="${ref#=}"
       keep=""
+      local oname="$name"
       if [[ -n "$dorg" ]]; then
         du=""
         [[ -z "$url" ]] || { _gitsrc_url_key "$url"; du="$REPLY"; }
         if [[ -n "$du" && -n "$GITSRC_DEF_ORG_URL" ]] && _gitsrc_url_key "$GITSRC_DEF_ORG_URL" && [[ "$du" == "$REPLY" ]]; then
           [[ "$name" == "$dorg" ]] || echo "Renamed: $name -> $dorg (the organisation's label)"
           name="$dorg"
+          # the tool's own organisation: its sources (core, stack) were reached by bare names, and
+          # its default source is one of them now, so it is not explicit
+          if [[ "$res" == true ]]; then
+            echo "Not explicit: $dorg (the tool's own organisation, whose sources bare names reach)"
+            res=false
+          fi
         elif [[ -n "$du" && -n "${d_url[$du]+x}" ]]; then
           echo "Renamed: $name -> $dorg/${d_url[$du]} (a source of the organisation $dorg)"
           name="$dorg/${d_url[$du]}"
@@ -1407,6 +1417,7 @@ gitsrc_migrate() {
         [[ "$res" != true ]] || keep+=", resolve: explicit"
       fi
       out+=$'\n'"  $(_gitsrc_yaml_scalar "$name"): {$keep}"
+      [[ -z "$url" ]] || map+="$oname"$'\t'"$name"$'\n'
     done <<< "$rows"
   fi
   mkdir -p "${list%/*}"
@@ -1423,6 +1434,25 @@ gitsrc_migrate() {
         echo "Moved: $(_gitsrc_disp "$f") -> $(_gitsrc_disp "${GITSRC_STATE_DIR:-$from}/migrated/${f##*/}")"
     fi
   done
+  _gitsrc_migrate_rest "$map"
+}
+
+# The rest of a migration: the checkouts still at sources/<label> moved to their organisation's
+# (rename.sh's anfs_src_relocate_all: the tool's own sources' old labels, core and stack, as
+# <org>/<name>; <map>'s renames; every organisation's own), then the organisations' declarations
+# linked. Run again, it moves what is left.
+_gitsrc_migrate_rest() {
+  local map="$1" f k
+  _gitsrc_default_org
+  if [[ -n "$GITSRC_DEF_ORG_LABEL" ]]; then
+    gitsrc_read_list "$GITSRC_DEFAULT_LIST"
+    for k in ${GITSRC_E_NAMES[@]+"${GITSRC_E_NAMES[@]}"}; do
+      map+="$k"$'\t'"$GITSRC_DEF_ORG_LABEL/$k"$'\n'
+    done
+  fi
+  if declare -F anfs_src_relocate_all >/dev/null; then
+    anfs_src_relocate_all "$map" || return 1
+  fi
   gitsrc_collect
   for f in "${!GITSRC_NAMES[@]}"; do
     [[ "${GITSRC_MINE[$f]}" == url ]] || continue
@@ -1865,6 +1895,18 @@ gitsrc_update() {
     fi
 
     ref="${GITSRC_REFS[$i]:-}"
+    # an organisation's checkout from before the organisations (sources/<org> itself a clone of its
+    # url): moved into its place, sources/<org>/anfs, not cloned again
+    if [[ ! -d "$dir" && "$repo_name" != */* && -e "$GITSRC_REPOS_DIR/$repo_name/.git" ]]; then
+      if _gitsrc_clone_of "$GITSRC_REPOS_DIR/$repo_name" "$repo_url" && declare -F anfs_src_relocate >/dev/null; then
+        echo "Moving: $(_gitsrc_disp "$GITSRC_REPOS_DIR/$repo_name") -> $(_gitsrc_disp "$dir") (the organisation's default source)"
+        ( RN_DRY_SET=false anfs_src_relocate "$repo_name" "$repo_name" ) || { failed+=("$repo_name"); all_updated=false; continue; }
+      else
+        echo "Skipping $repo_name: $(_gitsrc_disp "$GITSRC_REPOS_DIR/$repo_name") is a checkout of another repo, in the way of $(_gitsrc_disp "$dir"): move it away"
+        failed+=("$repo_name"); all_updated=false
+        continue
+      fi
+    fi
     if [[ ! -d "$dir" ]]; then
       echo "Cloning: $repo_url${ref:+ ($ref)}"
       if anfs_repo_clone "$repo_url" "$dir"; then

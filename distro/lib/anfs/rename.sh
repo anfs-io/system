@@ -1,46 +1,54 @@
 #!/usr/bin/env bash
-# anfs: `anfs src rename <old> <new>` — a source takes another alias, and everything the host keeps
-# about it follows: the clone, your list, every record and claim that names <old>/<name>, and every
-# link into the clone. Nothing is installed or removed (no package, no brew/cask/mise software, no
-# file), and no hook runs: the content did not change, only its alias.
+# anfs: moving a source. `anfs src rename <old> <new>` (an organisation takes another label, or a
+# delegated source another name within its organisation) and `anfs src migrate`'s relocation (a
+# checkout from before the organisations, sources/<label>, to sources/<org>/anfs or
+# sources/<org>/<name>; anfs-25m4x) share one engine: the checkout moves, and everything the host
+# keeps about it follows: the machine's list, every record and claim that names <old org>/<name>
+# (only when the organisation's label changes: an address never names a source, anfs-t0r8s), every
+# path into the checkout, and every link into it. Nothing is installed or removed (no package, no
+# brew/cask/mise software, no file), and no hook runs: the content did not change, only where it
+# is kept and what it is called.
 #
-# What follows the alias, in this order:
-#   clone      sources/<old> to sources/<new>, and a link sources/<old> -> <new> while the rest
-#              runs (every path through the old name keeps working, and a run that stops half way
-#              is finished by running it again). A sources/<old> that is already a link to
-#              sources/<new> (a clone moved by hand) is that state. A local-path source (a link
-#              elsewhere) gets the same link at <new>
-#   cache      the clone's last-update stamp ($ANFS_CACHE_HOME/updated/<alias>)
-#   list       the machine's list's entry (sources.yml), its key renamed in place; a source of a
-#              lower layer (the tool's own list, an organisation's declaration, never edited) gets
-#              an entry with its url under the new alias there (a label override), any override
-#              entry of it moving along
-#   ppm        installed/<old>/<pkg>.yml to installed/<new>/ (a tracker <new> has already, from an
-#              install -f under the new name, is merged: who asks, files, links and
-#              software are the union, the rest the newer tracker's); in every tracker, the by:
-#              labels naming <old>/ (dep:<old>/x, stack:<old>/x, container:<old>/x, any --by
-#              label) and paths into the clone; claims.yml's claimant and owner; the backup
-#              manifest's owner
-#   callbacks  anfs's registrations ($ANFS_STATE_HOME/callbacks/<tool>.yml), keyed by package
-#   stacks     anfs's stack records: stacks/<old>/<name>.yml to stacks/<new>/, and in every record
-#              stack:, each resource and from:
-#   psm        skills.yml: a linked skill's address, asked and dir (an npx skill's owner/repo is
-#              GitHub's, not a source's: left alone); every entry's by:. An address <new> has
-#              already is merged (by and asked)
-#   pmm        each machine's state.yml: the image (<source>/<image>) and paths into the clone. A
-#              machine's name (<source>-<name>, a VM and its disk) stays: it is only a name
-#   wsm        the source's directory in the spaces root ($WSM_SPACES_HOME/<old> to <new>): wsm
-#              records nothing else, a space is installed when its link is there
-#   links      every link into sources/<old>/... becomes one into sources/<new>/..., in the form
-#              the tools write (relative, link.sh's anfs_link_text): each tracker's files and
-#              links: dests, claims.yml's files, the skills folders (anfs_skill_places) and the
-#              spaces root's mirror of the source's spaces/ (with each directory's .*/skills/)
-# Then the link sources/<old> is taken away, unless a link still goes through it (it is kept,
-# with a warning naming them). The event log is history and keeps the old alias.
+# A move is: the ids (RN_OLD -> RN_NEW, organisations' labels; the same when only a delegated
+# source's name changes), the checkout (RN_DOLD -> RN_DNEW) and its place in the spaces root
+# (RN_WOLD -> RN_WNEW). What follows, in this order:
+#   clone      RN_DOLD to RN_DNEW, and a link at RN_DOLD to it while the rest runs (every path
+#              through the old name keeps working, and a run that stops half way is finished by
+#              running it again); none when the new place is inside the old one (sources/lgat to
+#              sources/lgat/anfs), the links being made again in the same run. A clone's git
+#              worktrees elsewhere are repaired (git worktree repair). A local-path source (a link
+#              elsewhere) gets the same link at the new place
+#   cache      the clone's last-update stamp ($ANFS_CACHE_HOME/updated/<subdir>)
+#   list       (rename) the machine's list's entry, its key renamed in place, and an
+#              organisation's <old>/<name> keys with it; a source of a lower layer (the tool's own
+#              list, an organisation's declaration, never edited) gets an entry with its url under
+#              the new name there (a label override). An organisation's declaration link
+#              (~/.config/anfs/sources/<old>.yml) follows its label
+#   ppm        (ids) installed/<old>/<pkg>.yml to installed/<new>/ (a tracker <new> has already is
+#              merged: who asks, files, links and software are the union, the rest the newer
+#              tracker's); in every tracker the by: labels naming <old>/ (dep:<old>/x, stack:<old>/x,
+#              container:<old>/x, any --by label); claims.yml's claimant and owner; the backup
+#              manifest's owner. (always) paths into the clone, in every tracker
+#   callbacks  (ids) anfs's registrations ($ANFS_STATE_HOME/callbacks/<tool>.yml), keyed by package
+#   stacks     (ids) anfs's stack records: stacks/<old>/<name>.yml to stacks/<new>/, and in every
+#              record stack:, each resource and from:
+#   psm        skills.yml: (ids) a linked skill's address and asked, every entry's by:; (always) dir
+#   pmm        each machine's state.yml: (ids) the image (<org>/<image>); (always) paths into the
+#              clone. A machine's name (<org>-<name>, a VM and its disk) stays
+#   wsm        the spaces root's RN_WOLD to RN_WNEW (its spaces, clones and files): wsm records
+#              nothing else, a space is installed when its link is there
+#   links      every link under the home's places (~/.local, ~/.config and the spaces root whole,
+#              the home's other dot directories three levels deep, the home's own dotfile links;
+#              .git and node_modules not entered, the sources' checkouts neither) into the old
+#              checkout made one into the new checkout:
+#              relative in link.sh's form (anfs_link_text) when it was relative, absolute when it was
+# Then the link at RN_DOLD is taken away, unless a link still goes through it (kept, with a warning
+# naming them). The event log is history and keeps the old names.
 #
-# Refused (nothing changes): <new> is a different source (another clone at sources/<new>, or
-# listed with another URL), the names collide (a stack record both have), the system list alone
-# lists <old>, or nothing on the host names <old>. -n prints the plan and changes nothing.
+# Refused (nothing changes): <new> is a different source, an organisation renamed to a delegated
+# source or the other way, a delegated source moved to another organisation, the names collide (a
+# stack record both have), or nothing on the host names <old>. -n prints the plan and changes
+# nothing.
 #
 # Runs under ppm's and psm's run locks (no install or remove meanwhile). Requires paths.sh,
 # sources.sh, log.sh, link.sh, files.sh, record.sh and yq. Functions only; the bash floor (5.2).
@@ -82,21 +90,36 @@ _rn_edit() {
 # Where everything is, into RN_*: the tools' state, the clone in both forms, the spaces root
 _rn_env() {
   local old="$1" new="$2" d
-  RN_OLD="$old" RN_NEW="$new" RN_ORE="${old//./\\.}"
+  RN_KOLD="$old" RN_KNEW="$new"
+  RN_OLD="${old%%/*}" RN_NEW="${new%%/*}" RN_ORE="${RN_OLD//./\\.}"
+  RN_IDS=false
+  [[ "$RN_OLD" == "$RN_NEW" ]] || RN_IDS=true
   RN_S="$ANFS_SOURCES_HOME"
   _anfs_link_canon "$RN_S"; RN_SC="$_ANFS_P"
-  RN_P1="$RN_S/$old" RN_Q1="$RN_S/$new" RN_P2="$RN_SC/$old" RN_Q2="$RN_SC/$new"
-  export RN_OLD RN_NEW RN_ORE RN_P1 RN_Q1 RN_P2 RN_Q2
+  anfs_conf_value wsm WSM_SPACES_HOME || REPLY="$HOME/spaces"
+  d="$REPLY"
+  case "$d" in "~"|"~/"*) d="$HOME${d#\~}" ;; '$HOME'|'$HOME/'*) d="$HOME${d#\$HOME}" ;; esac
+  RN_ROOT="$d"
+  # the checkouts and spaces: an organisation's whole container, or one delegated source's
+  if [[ $# -ge 6 ]]; then
+    RN_DOLD="$3" RN_DNEW="$4" RN_WOLD="$5" RN_WNEW="$6"
+  elif [[ "$old" != */* ]]; then
+    RN_DOLD="$RN_S/$old" RN_DNEW="$RN_S/$new" RN_WOLD="$RN_ROOT/$old" RN_WNEW="$RN_ROOT/$new"
+  else
+    RN_DOLD="$RN_S/$old" RN_DNEW="$RN_S/$new" RN_WOLD="$RN_ROOT/$old" RN_WNEW="$RN_ROOT/$new"
+  fi
+  RN_NESTED=false
+  [[ "$RN_DNEW" != "$RN_DOLD"/* ]] || RN_NESTED=true
+  RN_P1="$RN_DOLD" RN_Q1="$RN_DNEW"
+  _anfs_link_canon "$RN_DOLD"; RN_P2="$_ANFS_P"
+  _anfs_link_canon "$RN_DNEW"; RN_Q2="$_ANFS_P"
+  export RN_OLD RN_NEW RN_ORE RN_P1 RN_Q1 RN_P2 RN_Q2 RN_KOLD RN_KNEW
   RN_PPM="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}"
   RN_INST="$RN_PPM/installed"
   RN_PSM="${PSM_STATE_HOME:-$XDG_STATE_HOME/psm}/skills.yml"
   RN_PMM="${PMM_DATA_HOME:-$XDG_DATA_HOME/pmm}/machines"
   RN_STACKS="$ANFS_STATE_HOME/stacks"
   RN_CB="$ANFS_STATE_HOME/callbacks"
-  anfs_conf_value wsm WSM_SPACES_HOME || REPLY="$HOME/spaces"
-  d="$REPLY"
-  case "$d" in "~"|"~/"*) d="$HOME${d#\~}" ;; '$HOME'|'$HOME/'*) d="$HOME${d#\$HOME}" ;; esac
-  RN_ROOT="$d"
 }
 
 # The URL list <file> gives <alias>, into REPLY; false when it does not list it
@@ -127,18 +150,20 @@ _rn_same_url() {
   fi
 }
 
-# The clone, into RN_CLONE: dir (a real directory at sources/<old>), alias (a link to
-# sources/<new>, after a move by hand or a stopped run), local (a link elsewhere: a local-path
-# source), none
+# The clone, into RN_CLONE: dir (a real directory at the old place), alias (a link to the new
+# place, after a move by hand or a stopped run), local (a link elsewhere: a local-path source), none
+# (nothing there, or the new place is there already and the old one holds only it: done)
 _rn_clone_kind() {
-  local o="$RN_S/$RN_OLD" n="$RN_S/$RN_NEW" co cn
+  local o="$RN_DOLD" n="$RN_DNEW" co cn
   RN_CLONE=none
   if [[ -L "$o" ]]; then
     co=$(cd -P -- "$o" 2>/dev/null && pwd -P) || co=""
     cn=$(cd -P -- "$n" 2>/dev/null && pwd -P) || cn=""
     if [[ -n "$co" && "$co" == "$cn" ]]; then RN_CLONE=alias; else RN_CLONE=local; fi
   elif [[ -d "$o" ]]; then
-    RN_CLONE=dir
+    if $RN_NESTED && [[ -e "$n" || -L "$n" ]] && [[ ! -e "$o/.git" ]]; then RN_CLONE=none
+    else RN_CLONE=dir
+    fi
   fi
 }
 
@@ -150,41 +175,66 @@ _rn_check() {
   local uold="" f
   RN_REFUSE=() RN_LIST=""
   [[ "$RN_OLD" != "$RN_NEW" ]] || RN_REFUSE+=("the names are the same")
-  for f in "$RN_OLD" "$RN_NEW"; do
-    [[ "$f" =~ ^[A-Za-z0-9._-]+$ && "$f" != . && "$f" != .. ]] || RN_REFUSE+=("'$f' is not an alias (letters, digits, . _ -)")
+  for f in "$RN_KOLD" "$RN_KNEW"; do
+    if [[ "$f" == */* ]]; then
+      [[ "$f" != */*/* ]] && gitsrc_name_ok "${f%%/*}" && gitsrc_name_ok "${f#*/}" ||
+        RN_REFUSE+=("'$f' is not a source (<org>, or <org>/<name>: letters, digits, . _ -)")
+    else
+      gitsrc_name_ok "$f" || RN_REFUSE+=("'$f' is not an organisation's label (letters, digits, . _ -)")
+    fi
   done
+  if [[ "$RN_KOLD" == */* || "$RN_KNEW" == */* ]]; then
+    [[ "$RN_KOLD" == */* && "$RN_KNEW" == */* ]] ||
+      RN_REFUSE+=("an organisation and a delegated source are not renamed into each other ($RN_KOLD, $RN_KNEW)")
+    [[ "$RN_OLD" == "$RN_NEW" ]] ||
+      RN_REFUSE+=("a delegated source stays in its organisation: ${RN_KNEW#*/} is to be $RN_OLD/${RN_KNEW#*/}")
+    [[ "${RN_KNEW#*/}" != "$GITSRC_DEFAULT_DIR" ]] || RN_REFUSE+=("'$GITSRC_DEFAULT_DIR' is the default source's own directory")
+  fi
   [[ "$RN_NEW" != local ]] || RN_REFUSE+=("'local' is reserved (each tool's own config directory)")
-  [[ "$RN_NEW" != user ]] || RN_REFUSE+=("'user' is never an alias: give the source its name (anfs-xyil)")
+  [[ "$RN_NEW" != user ]] || RN_REFUSE+=("'user' is never a label: give the organisation its name (anfs-xyil)")
   (( ${#RN_REFUSE[@]} == 0 )) || return 0
 
   local list="$GITSRC_LIST" url="" other="" i
   gitsrc_collect
-  if _gitsrc_at "$RN_OLD"; then url="${GITSRC_URLS[$REPLY]}"; fi
-  if _gitsrc_at "$RN_NEW"; then other="${GITSRC_URLS[$REPLY]}"; fi
+  if _gitsrc_at "$RN_KOLD"; then url="${GITSRC_URLS[$REPLY]}"; fi
+  if _gitsrc_at "$RN_KNEW"; then other="${GITSRC_URLS[$REPLY]}"; fi
   [[ -z "$other" || -z "$url" ]] || _rn_same_url "$url" "$other" ||
-    RN_REFUSE+=("$RN_NEW is a different source ($other; $RN_OLD is $url)")
-  if _rn_url_in "$list" "$RN_OLD" && [[ -n "$REPLY" ]]; then
+    RN_REFUSE+=("$RN_KNEW is a different source ($other; $RN_KOLD is $url)")
+  if [[ "$RN_KOLD" != */* && -z "$url" ]] && [[ " ${GITSRC_ORGS[*]} " == *" $RN_KOLD "* ]]; then
+    RN_REFUSE+=("the organisation $RN_KOLD has no default source on this machine (the tool's own list names it): list it first (anfs src add <owner> $RN_KOLD)")
+  fi
+  if _rn_url_in "$list" "$RN_KOLD" && [[ -n "$REPLY" ]]; then
     uold="$REPLY"
-    if _rn_url_in "$list" "$RN_NEW" && [[ -n "$REPLY" ]]; then RN_LIST=drop; else RN_LIST=rename; fi
+    if _rn_url_in "$list" "$RN_KNEW" && [[ -n "$REPLY" ]]; then RN_LIST=drop; else RN_LIST=rename; fi
   elif [[ -n "$url" ]]; then
     # a source of a lower layer (the tool's, an organisation's): the machine's list gives it the
     # new alias (a label override: an entry with its url), any override of it moving along
     RN_LIST=label RN_URL="$url"
   fi
 
-  _rn_clone_kind
-  if [[ "$RN_CLONE" == dir || "$RN_CLONE" == local ]] && [[ -e "$RN_S/$RN_NEW" || -L "$RN_S/$RN_NEW" ]]; then
-    RN_REFUSE+=("$(_rn_disp "$RN_S/$RN_NEW") is there already: a different source (move it away, or rename to another alias)")
-  fi
+  _rn_check_places
+}
 
+# The places the move needs (both kinds of move)
+_rn_check_places() {
+  local f
+  _rn_clone_kind
+  if [[ "$RN_CLONE" == dir || "$RN_CLONE" == local ]] && ! $RN_NESTED && [[ -e "$RN_DNEW" || -L "$RN_DNEW" ]]; then
+    RN_REFUSE+=("$(_rn_disp "$RN_DNEW") is there already: a different source (move it away, or choose another name)")
+  fi
+  $RN_IDS || { _rn_check_spaces; return 0; }
   # Names both have that cannot be merged
   for f in "$RN_STACKS/$RN_OLD"/*.yml; do
     [[ -f "$f" && -e "$RN_STACKS/$RN_NEW/${f##*/}" ]] || continue
     RN_REFUSE+=("both $RN_OLD/${f##*/} and $RN_NEW/${f##*/} are installed stacks ($(_rn_disp "$RN_STACKS")): anfs remove one first")
   done
-  if [[ -d "$RN_ROOT/$RN_OLD" && ! -L "$RN_ROOT/$RN_OLD" && -e "$RN_ROOT/$RN_NEW" ]] &&
-     [[ -n "$(ls -A -- "$RN_ROOT/$RN_OLD" 2>/dev/null)" ]]; then
-    RN_REFUSE+=("both $(_rn_disp "$RN_ROOT/$RN_OLD") and $(_rn_disp "$RN_ROOT/$RN_NEW") are there: move the spaces of one into the other first")
+  _rn_check_spaces
+}
+
+_rn_check_spaces() {
+  if [[ "$RN_WOLD" != "$RN_WNEW" && -d "$RN_WOLD" && ! -L "$RN_WOLD" && -e "$RN_WNEW" && "$RN_WNEW" != "$RN_WOLD"/* ]] &&
+     [[ -n "$(ls -A -- "$RN_WOLD" 2>/dev/null)" && -n "$(ls -A -- "$RN_WNEW" 2>/dev/null)" ]]; then
+    RN_REFUSE+=("both $(_rn_disp "$RN_WOLD") and $(_rn_disp "$RN_WNEW") are there: move the spaces of one into the other first")
   fi
   return 0
 }
@@ -195,40 +245,70 @@ _rn_step_list() {
   local f="$GITSRC_LIST"
   [[ -n "$RN_LIST" ]] || return 0
   if [[ "$RN_LIST" == drop ]]; then
-    $RN_DRY || A="$RN_OLD" _gitsrc_list_edit "$f" 'del(.sources[strenv(A)])' del "$RN_OLD" || return 1
-    _rn_item "$(_rn_disp "$f")" rewrite rewritten "$RN_OLD's entry dropped: $RN_NEW lists the same source"
+    $RN_DRY || A="$RN_KOLD" _gitsrc_list_edit "$f" 'del(.sources[strenv(A)])' del "$RN_KOLD" || return 1
+    _rn_item "$(_rn_disp "$f")" rewrite rewritten "$RN_KOLD's entry dropped: $RN_KNEW lists the same source"
   elif [[ "$RN_LIST" == label ]]; then
     if ! $RN_DRY; then
       gitsrc_list_writable "$f" || return 1
-      RN_U="$RN_URL" _gitsrc_list_edit "$f" '.sources[strenv(RN_NEW)] = ((.sources[strenv(RN_OLD)] // {}) + (.sources[strenv(RN_NEW)] // {}) + {"url": strenv(RN_U)})
-        | del(.sources[strenv(RN_OLD)]) | .sources[strenv(RN_NEW)] style="flow"' || return 1
+      RN_U="$RN_URL" _gitsrc_list_edit "$f" '.sources[strenv(RN_KNEW)] = ((.sources[strenv(RN_KOLD)] // {}) + (.sources[strenv(RN_KNEW)] // {}) + {"url": strenv(RN_U)})
+        | del(.sources[strenv(RN_KOLD)]) | .sources[strenv(RN_KNEW)] style="flow"' || return 1
     fi
-    _rn_item "$(_rn_disp "$f")" rewrite rewritten "$RN_NEW: {url: $RN_URL} (a label over $RN_OLD, a source of a lower layer)"
+    _rn_item "$(_rn_disp "$f")" rewrite rewritten "$RN_KNEW: {url: $RN_URL} (a label over $RN_KOLD, a source of a lower layer)"
   else
-    $RN_DRY || _gitsrc_list_edit "$f" '.sources |= with_entries(select(.key == strenv(RN_OLD)).key = strenv(RN_NEW))' \
-      rename "$RN_OLD" "$RN_NEW" || return 1
-    _rn_item "$(_rn_disp "$f")" rewrite rewritten "$RN_OLD: -> $RN_NEW:"
+    $RN_DRY || _gitsrc_list_edit "$f" '.sources |= with_entries(select(.key == strenv(RN_KOLD)).key = strenv(RN_KNEW))' \
+      rename "$RN_KOLD" "$RN_KNEW" || return 1
+    _rn_item "$(_rn_disp "$f")" rewrite rewritten "$RN_KOLD: -> $RN_KNEW:"
+  fi
+  # an organisation's delegated sources' keys go with it, and its declaration's link
+  if [[ "$RN_KOLD" != */* ]]; then
+    local k
+    while IFS= read -r k; do
+      [[ -n "$k" ]] || continue
+      $RN_DRY || K="$k" KN="$RN_KNEW/${k#*/}" _gitsrc_list_edit "$f" '.sources |= with_entries(select(.key == strenv(K)).key = strenv(KN))' \
+        rename "$k" "$RN_KNEW/${k#*/}" || return 1
+      _rn_item "$(_rn_disp "$f")" rewrite rewritten "$k: -> $RN_KNEW/${k#*/}:"
+    done < <(yq -r '.sources // {} | keys | .[]' "$f" 2>/dev/null | awk -v o="$RN_KOLD/" 'index($0, o) == 1')
+    if [[ -n "${GITSRC_ORGS_DIR:-}" && -L "$GITSRC_ORGS_DIR/$RN_KOLD.yml" ]]; then
+      $RN_DRY || rm -f -- "$GITSRC_ORGS_DIR/$RN_KOLD.yml"
+      _rn_item "$(_rn_disp "$GITSRC_ORGS_DIR/$RN_KOLD.yml")" unlink unlinked "-> $RN_KNEW.yml (made again by the next anfs src update)"
+    fi
   fi
 }
 
 _rn_step_clone() {
-  local o="$RN_S/$RN_OLD" n="$RN_S/$RN_NEW" t
+  local o="$RN_DOLD" n="$RN_DNEW" t tmp so sn
   case "$RN_CLONE" in
     dir)
       if ! $RN_DRY; then
-        mv -- "$o" "$n" || return 1
-        # the old name keeps working until every link is made again (and a stopped run resumes)
-        ln -s -- "$RN_NEW" "$o" || return 1
+        if $RN_NESTED; then
+          tmp="${o%/*}/.${o##*/}.moving.$$"
+          mv -- "$o" "$tmp" && mkdir -p -- "${n%/*}" && mv -- "$tmp" "$n" || return 1
+        else
+          mkdir -p -- "${n%/*}" && mv -- "$o" "$n" || return 1
+          # the old name keeps working until every link is made again (and a stopped run resumes)
+          ln -s -- "$n" "$o" || return 1
+        fi
       fi
       _rn_item "$(_rn_disp "$o")" move moved "-> $(_rn_disp "$n")" ;;
     local)
       t=$(readlink -- "$o")
-      $RN_DRY || ln -s -- "$t" "$n" || return 1
-      _rn_item "$(_rn_disp "$n")" link linked "-> $t (a local-path source, as $(_rn_disp "$o") is)" ;;
+      if ! $RN_DRY; then
+        if $RN_NESTED; then rm -f -- "$o" && mkdir -p -- "${n%/*}" || return 1
+        else mkdir -p -- "${n%/*}" || return 1
+        fi
+        ln -s -- "$t" "$n" || return 1
+      fi
+      _rn_item "$(_rn_disp "$n")" link linked "-> $t (a local-path source, as $(_rn_disp "$o") was)" ;;
   esac
-  if [[ -f "$GITSRC_CACHE_DIR/updated/$RN_OLD" ]]; then
-    $RN_DRY || mv -f -- "$GITSRC_CACHE_DIR/updated/$RN_OLD" "$GITSRC_CACHE_DIR/updated/$RN_NEW" || return 1
-    _rn_item "$(_rn_disp "$GITSRC_CACHE_DIR/updated/$RN_OLD")" move moved "-> updated/$RN_NEW"
+  # the last-update stamp: updated/<subdir> (the flat updated/<label> before the organisations)
+  so="$GITSRC_CACHE_DIR/updated/${RN_DOLD#"$RN_S"/}" sn="$GITSRC_CACHE_DIR/updated/${RN_DNEW#"$RN_S"/}"
+  if [[ -f "$so" ]]; then
+    if ! $RN_DRY; then
+      tmp="$so.moving.$$"
+      mv -f -- "$so" "$tmp" && mkdir -p -- "${sn%/*}" && mv -f -- "$tmp" "$sn" || return 1
+      [[ ! -f "$so.failed" ]] || mv -f -- "$so.failed" "$sn.failed" 2>/dev/null || true
+    fi
+    _rn_item "$(_rn_disp "$so")" move moved "-> updated/${RN_DNEW#"$RN_S"/}"
   fi
 }
 
@@ -255,6 +335,15 @@ _rn_merge_tracker() {
 _rn_step_ppm() {
   local t pkg into moved=0 merged=0 n=0 m="$RN_PPM/backup/manifest" c
   local -a names=()
+  if ! $RN_IDS; then
+    # only where the checkout is: the paths into it
+    for t in "$RN_INST"/*/*.yml; do
+      [[ -f "$t" ]] || continue
+      _rn_edit "$t" "$_RN_PATHS" && n=$((n + 1))
+    done
+    (( n == 0 )) || _rn_item "$(_rn_disp "$RN_INST")/*/*.yml" rewrite rewritten "$n tracker$( ((n == 1)) || echo s): paths into the checkout"
+    return 0
+  fi
   # the trackers of <old>: to installed/<new>/
   for t in "$RN_INST/$RN_OLD"/*.yml; do
     [[ -f "$t" ]] || continue
@@ -295,6 +384,7 @@ _rn_step_ppm() {
 
 _rn_step_callbacks() {
   local f k n expr
+  $RN_IDS || return 0
   for f in "$RN_CB"/*.yml; do
     [[ -s "$f" ]] || continue
     n=0 expr="."
@@ -316,6 +406,14 @@ _rn_step_callbacks() {
 
 _rn_step_stacks() {
   local f n=0 moved=0
+  if ! $RN_IDS; then
+    for f in "$RN_STACKS"/*/*.yml; do
+      [[ -f "$f" ]] || continue
+      _rn_edit "$f" "$_RN_PATHS" && n=$((n + 1))
+    done
+    (( n == 0 )) || _rn_item "$(_rn_disp "$RN_STACKS")/*/*.yml" rewrite rewritten "$n record$( ((n == 1)) || echo s): paths into the checkout"
+    return 0
+  fi
   for f in "$RN_STACKS/$RN_OLD"/*.yml; do
     [[ -f "$f" ]] || continue
     $RN_DRY || { mkdir -p -- "$RN_STACKS/$RN_NEW" && mv -- "$f" "$RN_STACKS/$RN_NEW/${f##*/}"; } || { RN_FAILED+=("$(_rn_disp "$f")"); continue; }
@@ -336,6 +434,11 @@ _rn_step_stacks() {
 _rn_step_psm() {
   local f="$RN_PSM" a dups="" expr
   [[ -s "$f" ]] || return 0
+  if ! $RN_IDS; then
+    _rn_edit "$f" "$_RN_PATHS" || return 0
+    _rn_item "$(_rn_disp "$f")" rewrite rewritten "dir: paths into the checkout"
+    return 0
+  fi
   # an address <new> has already: its by and asked take the old one's, which goes
   while IFS= read -r a; do
     [[ -n "$a" ]] || continue
@@ -359,67 +462,69 @@ _rn_step_psm() {
 }
 
 _rn_step_pmm() {
-  local f n=0
+  local f n=0 e="$_RN_PATHS"
+  $RN_IDS && e="(select(has(\"image\")) | .image | select(tag == \"!!str\")) |= $_RN_ID | $_RN_PATHS"
   for f in "$RN_PMM"/*/state.yml "$RN_PMM"/*/*/state.yml; do
     [[ -f "$f" ]] || continue
-    _rn_edit "$f" "(select(has(\"image\")) | .image | select(tag == \"!!str\")) |= $_RN_ID | $_RN_PATHS" && n=$((n + 1))
+    _rn_edit "$f" "$e" && n=$((n + 1))
   done
   (( n == 0 )) || _rn_item "$(_rn_disp "$RN_PMM")/*/state.yml" rewrite rewritten \
     "$n machine$( ((n == 1)) || echo s): image $RN_OLD/... -> $RN_NEW/... (machine names stay)"
 }
 
 _rn_step_wsm() {
-  local o="$RN_ROOT/$RN_OLD" n="$RN_ROOT/$RN_NEW"
-  [[ -d "$o" && ! -L "$o" ]] || return 0
-  if [[ -e "$n" ]]; then
-    # an empty one (checked): nothing to move
-    return 0
+  local o="$RN_WOLD" n="$RN_WNEW" tmp e
+  [[ "$o" != "$n" && -d "$o" && ! -L "$o" ]] || return 0
+  if [[ "$n" == "$o"/* ]]; then
+    # into itself (spaces/lgat to spaces/lgat/x): what it holds goes one level down
+    $RN_DRY || { tmp="${o%/*}/.${o##*/}.moving.$$"; mv -- "$o" "$tmp" && mkdir -p -- "${n%/*}" && mv -- "$tmp" "$n"; } ||
+      { RN_FAILED+=("$(_rn_disp "$o")"); return 1; }
+  elif [[ -e "$n" ]]; then
+    # one of them empty (checked): what the other holds stays or moves in
+    [[ -n "$(ls -A -- "$o" 2>/dev/null)" ]] || return 0
+    if ! $RN_DRY; then
+      for e in "$o"/* "$o"/.[!.]* "$o"/..?*; do
+        [[ -e "$e" || -L "$e" ]] || continue
+        mv -- "$e" "$n/" || { RN_FAILED+=("$(_rn_disp "$e")"); return 1; }
+      done
+      rmdir -- "$o" 2>/dev/null || true
+    fi
+  else
+    $RN_DRY || { mkdir -p -- "${n%/*}" && mv -- "$o" "$n"; } || { RN_FAILED+=("$(_rn_disp "$o")"); return 1; }
   fi
-  $RN_DRY || mv -- "$o" "$n" || { RN_FAILED+=("$(_rn_disp "$o")"); return 1; }
   _rn_item "$(_rn_disp "$o")" move moved "-> $(_rn_disp "$n") (its spaces, clones and files)"
 }
 
 # --- Links --------------------------------------------------------------------------------------
 
-# Every place a link into the old clone may be, one path per line (links or not; -n reads them
-# where they are now, a run where they are after the moves)
+# Every link a move may have to make again, one path per line (the header's places; .git and
+# node_modules not entered, nor the sources' checkouts, whose own links are not the host's)
 _rn_candidates() {
-  local t d rel m root c src
-  for t in "$RN_INST"/*/*.yml; do
-    [[ -f "$t" ]] || continue
-    yq -r '(.files[]? // ""), (.links[]?.dest // "")' "$t" 2>/dev/null | while IFS= read -r c; do
-      [[ -n "$c" ]] || continue
-      c="${c%/}"
-      [[ "$c" == /* ]] || c="$HOME/$c"
-      printf '%s\n' "$c"
-    done
+  local -a places=() shallow=() p
+  for p in "$HOME/.local" "$HOME/.config" "$RN_ROOT"; do
+    [[ -d "$p" ]] && places+=("$p")
   done
-  [[ ! -s "$RN_INST/claims.yml" ]] || yq -r 'keys | .[]' "$RN_INST/claims.yml" 2>/dev/null | sed "s|^|$HOME/|"
-  # the skills folders
+  if (( ${#places[@]} > 0 )); then
+    find -P "${places[@]}" \( -name .git -o -name node_modules -o -path "$RN_S" -o -path "$RN_SC" \) -prune \
+      -o -type l -print 2>/dev/null
+  fi
+  # every other dot directory of the home (an agent harness's, a shell's), three levels deep
+  for p in "$HOME"/.[!.]* "$HOME"/..?*; do
+    [[ -d "$p" && ! -L "$p" && "$p" != "$HOME/.local" && "$p" != "$HOME/.config" ]] && shallow+=("$p")
+  done
+  if (( ${#shallow[@]} > 0 )); then
+    find -P "${shallow[@]}" -maxdepth 3 \( -name .git -o -name node_modules \) -prune -o -type l -print 2>/dev/null
+  fi
+  find -P "$HOME" -mindepth 1 -maxdepth 1 -type l -print 2>/dev/null
+  # a skill place of a tool outside those (anfs_skill_places)
   if declare -F anfs_skill_places >/dev/null; then
     anfs_skill_places "$HOME" user 2>/dev/null || true
-    for d in ${ANFS_SKILL_PLACES[@]+"${ANFS_SKILL_PLACES[@]}"}; do
-      for c in "$d"/*; do [[ ! -L "$c" ]] || printf '%s\n' "$c"; done
+    for p in ${ANFS_SKILL_PLACES[@]+"${ANFS_SKILL_PLACES[@]}"}; do
+      [[ -d "$p" ]] || continue
+      find -P "$p" -mindepth 1 -maxdepth 1 -type l -print 2>/dev/null
     done
-  else
-    for c in "$HOME/.agents/skills"/*; do [[ ! -L "$c" ]] || printf '%s\n' "$c"; done
   fi
-  # the spaces root's mirror of the source's spaces/ (wsm walks only that, too)
-  for root in "$RN_ROOT/$RN_OLD" "$RN_ROOT/$RN_NEW"; do
-    [[ -d "$root" ]] || continue
-    for src in "$RN_S/$RN_NEW/spaces" "$RN_S/$RN_OLD/spaces"; do
-      [[ -d "$src" ]] || continue
-      while IFS= read -r d; do
-        rel="${d#"$src"}"
-        m="$root$rel"
-        [[ -d "$m" ]] || continue
-        for c in "$m"/* "$m"/.* "$m"/.*/skills/*; do
-          [[ "${c##*/}" != . && "${c##*/}" != .. && -L "$c" ]] && printf '%s\n' "$c"
-        done
-      done < <(find -H "$src" -name .git -prune -o -type d -print 2>/dev/null)
-      break
-    done
-  done
+  return 0
 }
 
 # Link <path>'s target, lexically (its directory canonical, the text applied without resolving,
@@ -435,13 +540,20 @@ _rn_target() {
   _anfs_link_norm "$t"
 }
 
-# The links into the old clone: "<link>\t<rest>" per line (rest: the path inside the clone)
+# The links into the old checkout: "<link>\t<rest>" per line (rest: the path inside it; empty
+# for a link to the checkout itself). A link into the new place that is under the old one
+# (nested) is not one.
 _rn_old_links() {
   local l
   _rn_candidates | awk '!seen[$0]++' | while IFS= read -r l; do
-    [[ -L "$l" ]] || continue
+    [[ -L "$l" && "$l" != "$RN_DOLD" ]] || continue
     _rn_target "$l" || continue
+    if $RN_NESTED; then
+      case "$_ANFS_P" in "$RN_Q2"|"$RN_Q2"/*|"$RN_Q1"|"$RN_Q1"/*) continue ;; esac
+    fi
     case "$_ANFS_P" in
+      "$RN_P2") printf '%s\t\n' "$l" ;;
+      "$RN_P1") printf '%s\t\n' "$l" ;;
       "$RN_P2"/*) printf '%s\t%s\n' "$l" "${_ANFS_P#"$RN_P2"/}" ;;
       "$RN_P1"/*) printf '%s\t%s\n' "$l" "${_ANFS_P#"$RN_P1"/}" ;;
     esac
@@ -455,17 +567,23 @@ _rn_step_links() {
     n=$((n + 1))
     $RN_DRY && continue
     dir=$(cd -P -- "${l%/*}" && pwd -P) || { bad=$((bad + 1)); RN_FAILED+=("$(_rn_disp "$l")"); continue; }
-    _anfs_link_text "$dir" "$RN_SC/$RN_NEW/$rest"
+    # absolute stays absolute (the new place as the old one was written), relative relative
+    if [[ "$(readlink -- "$l")" == /* ]]; then
+      _ANFS_P="$RN_Q1${rest:+/$rest}"
+    else
+      _anfs_link_text "$dir" "$RN_Q2${rest:+/$rest}"
+    fi
     ln -sfn -- "$_ANFS_P" "$l" || { bad=$((bad + 1)); RN_FAILED+=("$(_rn_disp "$l")"); }
   done < <(_rn_old_links)
   (( n == 0 )) || _rn_item "links" relink relinked \
-    "$((n - bad)) link$( ((n - bad == 1)) || echo s) into sources/$RN_OLD/... -> sources/$RN_NEW/... (relative)"
+    "$((n - bad)) link$( ((n - bad == 1)) || echo s) into $(_rn_disp "$RN_DOLD")/... -> $(_rn_disp "$RN_DNEW")/..."
 }
 
 # The link sources/<old> -> <new> goes, unless a link still goes through it
 _rn_step_alias() {
-  local o="$RN_S/$RN_OLD" left
+  local o="$RN_DOLD" left
   [[ "$RN_CLONE" == dir || "$RN_CLONE" == alias || "$RN_CLONE" == local ]] || return 0
+  $RN_NESTED && return 0
   if $RN_DRY; then
     _rn_item "$(_rn_disp "$o")" unlink unlinked "the old name (a link, once nothing goes through it)"
     return 0
@@ -474,10 +592,27 @@ _rn_step_alias() {
   [[ "$RN_CLONE" == alias ]] || return 0
   left=$(_rn_old_links | cut -f1)
   if [[ -n "$left" ]]; then
-    anfs_warn "kept $(_rn_disp "$o") -> $RN_NEW: these links still go through it: $(printf '%s ' $left)"
+    anfs_warn "kept $(_rn_disp "$o") -> $(_rn_disp "$RN_DNEW"): these links still go through it: $(printf '%s ' $left)"
     return 0
   fi
-  rm -f -- "$o" && _rn_item "$(_rn_disp "$o")" unlink unlinked "the old name (a link to $RN_NEW)"
+  rm -f -- "$o" && _rn_item "$(_rn_disp "$o")" unlink unlinked "the old place (a link to $(_rn_disp "$RN_DNEW"))"
+  # an organisation's container left empty by its last source moving out
+  rmdir -- "${o%/*}" 2>/dev/null || true
+}
+
+# The checkouts' git worktrees elsewhere made to point at them again (an organisation's container
+# holds several): once the old place is gone, so that no path through it is taken for good
+_rn_step_worktrees() {
+  local t
+  $RN_DRY && return 0
+  for t in "$RN_DNEW" "$RN_DNEW"/*; do
+    [[ -d "$t/.git" && -d "$t/.git/worktrees" ]] || continue
+    if git -C "$t" worktree repair >/dev/null 2>&1; then
+      _rn_item "$(_rn_disp "$t")" repair repaired "its git worktrees point at it"
+    else
+      anfs_warn "git worktree repair in $(_rn_disp "$t") did not finish: run it there"
+    fi
+  done
 }
 
 # --- The command ---------------------------------------------------------------------------------
@@ -520,7 +655,7 @@ anfs_src_rename() {
   fi
   if ! _rn_step_clone; then
     anfs_record_unlock "$psm_lock"; anfs_record_unlock "$ppm_lock"
-    anfs_fail 1 "could not move $(_rn_disp "$RN_S/$old"): nothing else changed"
+    anfs_fail 1 "could not move $(_rn_disp "$RN_DOLD"): nothing else changed"
   fi
   # your list is often a link into the clone: written once the clone is at its new name (the old
   # one a link to it meanwhile)
@@ -528,6 +663,7 @@ anfs_src_rename() {
   _rn_step_ppm; _rn_step_callbacks; _rn_step_stacks; _rn_step_psm; _rn_step_pmm; _rn_step_wsm
   _rn_step_links
   _rn_step_alias
+  _rn_step_worktrees
   anfs_record_unlock "$psm_lock"; anfs_record_unlock "$ppm_lock"
   if (( ${#RN_FAILED[@]} > 0 )); then
     anfs_summary "Renamed $old to $new, but not all of it: ${RN_FAILED[*]} (run it again)"
@@ -554,7 +690,7 @@ anfs_src_rename_auto() {
     return "$rc"
   fi
   [[ "$out" =~ :\ ([0-9]+)\ change ]] && n="${BASH_REMATCH[1]}"
-  f="$ANFS_SOURCES_HOME/$new"
+  gitsrc_subdir "$new"; f="$ANFS_SOURCES_HOME/$REPLY"
   if [[ -n "$(git -C "$f" status --porcelain -- "$GITSRC_OWN_LIST" 2>/dev/null)" ]]; then
     hint="; its list changed: commit $GITSRC_OWN_LIST in $new"
   fi
@@ -581,6 +717,92 @@ anfs_src_user_migrate() {
   fi
   anfs_src_rename_auto user "$new" || return 1
   # its own list may still name it `user` (when your list is not a link into it)
-  _gitsrc_own_rekey "$ANFS_SOURCES_HOME/$new" user "$new"
+  gitsrc_subdir "$new"
+  _gitsrc_own_rekey "$ANFS_SOURCES_HOME/$REPLY" user "$new"
   gitsrc_collect
+}
+
+# --- Relocation: the checkouts from before the organisations (anfs-25m4x) ----------------------
+#
+# A checkout at sources/<label> (one directory per source, before anfs-25m4x) moves to its place
+# in its organisation: sources/<org>/anfs for an organisation's default source, sources/<org>/<name>
+# for a delegated one; its spaces root's directory likewise ($WSM_SPACES_HOME/<label> to
+# <org>[/<name>]). When the label is not the organisation's (core and stack become anfs/core and
+# anfs/stack, anfs-dev the organisation anfs), every record naming <label>/<x> names <org>/<x>.
+# The same engine as a rename (above), with no list step: the list already names <new>.
+
+# Usage: anfs_src_relocate <old label> <new id>   (CLI_OPT[dry-run]: -n). 0: moved, or nothing to
+# move; 1: refused or failed (said)
+anfs_src_relocate() {
+  local old="$1" new="$2" r ppm_lock="" psm_lock="" sub
+  RN_DRY=${RN_DRY_SET:-${CLI_OPT[dry-run]:-false}} RN_CHANGES=0 RN_FAILED=() RN_LIST=""
+  gitsrc_subdir "$new"; sub="$REPLY"
+  _rn_env "$old" "$new" "$ANFS_SOURCES_HOME/$old" "$ANFS_SOURCES_HOME/$sub" "" ""
+  RN_WOLD="$RN_ROOT/$old" RN_WNEW="$RN_ROOT/$new"
+  # the ids: the label to the organisation's
+  RN_OLD="$old" RN_NEW="${new%%/*}" RN_ORE="${old//./\\.}"
+  RN_IDS=false
+  [[ "$RN_OLD" == "$RN_NEW" ]] || RN_IDS=true
+  export RN_OLD RN_NEW RN_ORE
+  [[ "$RN_DOLD" != "$RN_DNEW" ]] || return 0
+  _rn_clone_kind
+  [[ "$RN_CLONE" != none ]] || return 0
+  RN_REFUSE=()
+  _rn_check_places
+  if (( ${#RN_REFUSE[@]} > 0 )); then
+    for r in "${RN_REFUSE[@]}"; do anfs_item "$old" refused "$r"; done
+    _gitsrc_err "$(_rn_disp "$RN_DOLD") was not moved to $(_rn_disp "$RN_DNEW"): nothing of it changed"
+    return 1
+  fi
+  if ! $RN_DRY; then
+    ppm_lock="$RN_PPM/run.lock" psm_lock="${RN_PSM%/*}/run.lock"
+    anfs_record_lock "$ppm_lock" || { _gitsrc_err "ppm is running (${ANFS_LOCK_WHY:-its lock is held}): try again when it is done"; return 1; }
+    if ! anfs_record_lock "$psm_lock"; then
+      anfs_record_unlock "$ppm_lock"
+      _gitsrc_err "psm is running (${ANFS_LOCK_WHY:-its lock is held}): try again when it is done"
+      return 1
+    fi
+  fi
+  if $RN_DRY; then
+    _rn_step_clone; _rn_step_ppm; _rn_step_callbacks; _rn_step_stacks; _rn_step_psm; _rn_step_pmm
+    _rn_step_wsm; _rn_step_links; _rn_step_alias
+    return 0
+  fi
+  if ! _rn_step_clone; then
+    anfs_record_unlock "$psm_lock"; anfs_record_unlock "$ppm_lock"
+    _gitsrc_err "could not move $(_rn_disp "$RN_DOLD"): nothing else changed"
+    return 1
+  fi
+  _rn_step_ppm; _rn_step_callbacks; _rn_step_stacks; _rn_step_psm; _rn_step_pmm; _rn_step_wsm
+  _rn_step_links
+  _rn_step_alias
+  _rn_step_worktrees
+  anfs_record_unlock "$psm_lock"; anfs_record_unlock "$ppm_lock"
+  if (( ${#RN_FAILED[@]} > 0 )); then
+    _gitsrc_err "moved $old to $(_rn_disp "$RN_DNEW"), but not all of it: ${RN_FAILED[*]} (run anfs src migrate again)"
+    return 1
+  fi
+}
+
+# Every checkout of the machine's sources still at sources/<label> moved to its place:
+# <map> is "old<TAB>new" lines (gitsrc_migrate's renames); a source of the merged view whose flat
+# checkout (sources/<id>, a git checkout or a link) is there moves under its own id too.
+# Unlisted directories are left as they are.
+anfs_src_relocate_all() {
+  local map="${1:-}" old new rc=0 i id
+  local -A done_=()
+  while IFS=$'\t' read -r old new; do
+    [[ -n "$old" && -n "$new" ]] || continue
+    done_[$old]=1
+    [[ -e "$ANFS_SOURCES_HOME/$old/.git" || -L "$ANFS_SOURCES_HOME/$old" ]] || continue
+    anfs_src_relocate "$old" "$new" || rc=1
+  done <<< "$map"
+  gitsrc_collect
+  for i in "${!GITSRC_NAMES[@]}"; do
+    id="${GITSRC_NAMES[$i]}"
+    [[ "$id" != */* && -z "${done_[$id]:-}" ]] || continue
+    [[ -e "$ANFS_SOURCES_HOME/$id/.git" || -L "$ANFS_SOURCES_HOME/$id" ]] || continue
+    anfs_src_relocate "$id" "$id" || rc=1
+  done
+  return $rc
 }
