@@ -21,6 +21,9 @@ why something works the way it does.
 - [Signals, events and work](architecture/signals-events-work.md): how anfs notices that
   something happened on your machines, tells the people and agents who care, and turns a
   problem into a piece of work someone picks up.
+- [How the parts talk](architecture/communication.md): the few ways the tools, anfsd, the
+  dashboard and your agents pass word to each other, one name for each, and one flow from start
+  to finish.
 
 ## Concepts
 
