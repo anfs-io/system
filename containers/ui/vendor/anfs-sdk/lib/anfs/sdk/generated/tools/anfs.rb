@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.6) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.7) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -423,9 +423,9 @@ module Anfs
           call("anfs.onboard", params, &)
         end
 
-        # Who listens to which tool's events
+        # Who listens to which tool's callbacks
         #
-        # Who listens to which tool's events (ppm emits
+        # Who listens to which tool's callbacks (ppm invokes
         # package.installed and package.removed, wsm space.installed
         # and space.removed): tool, listener, ok or stale, handler,
         # the events it hears (-: every one)
@@ -491,7 +491,8 @@ module Anfs
         # @param sources [String, Numeric] Link each source DIR has (DIR/<org>/anfs, DIR/<org>/<name>) instead
         #   of cloning it; never pulled (DIR)
         # @param repo [String, Numeric] Your customization repo (a git URL or a path), highest priority (URL)
-        # @param as [String, Numeric] --repo's organisation label, whatever its sources.yml says (LABEL)
+        # @param as [String, Numeric] --repo's organisation name (default: its GitHub owner, or its
+        #   directory's name); the name its organization.yml declares (NAME)
         # @param base [Boolean] Only core and its base packages: no other source, no toolkit
         # @param dev [Boolean] Run core's checkout: its distro/ commands and library (ANFS_LIB)
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -606,7 +607,7 @@ module Anfs
           # The organisations in priority order
           #
           # The organisations in priority order, the layers merged (the tool's own
-          # list, this machine's organizations.yml): each by its name, the
+          # list, this machine's machine.yml): each by its name, the
           # namespace of an address (anfs/pcm), with its origin (its GitHub owner),
           # how a bare name reaches it (RESOLVE: auto, or explicit, the default),
           # its priority (lower wins; none: after every numbered one, the tool's
@@ -664,7 +665,7 @@ module Anfs
 
           # The merged view of the organisations, each value's layer named
           #
-          # The organisations as one organizations.yml would hold them, the layers
+          # The organisations as one machine.yml would hold them, the layers
           # merged: each value with a comment naming the layer it comes from
           # (default: the tool's own list; org: the organisation's organization.yml;
           # machine: this machine's list; implied: none states it). An organisation
@@ -795,7 +796,7 @@ module Anfs
           # Move a machine onto the organisations
           #
           # On a machine set up before the organisations: user.yml's entries become
-          # ~/.config/anfs/organizations.yml's organisations, in their order as
+          # ~/.config/anfs/machine.yml's organisations, in their order as
           # priorities 1..n, resolve: auto for each that was active; an entry for
           # anfs-io's .anfs, system or stack (or the names core and stack) is a
           # source of the tool's own organisation anfs (kernel, extensions), its
@@ -1458,8 +1459,8 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param package [String, Numeric] The package it is about (<org>/<name>, or an installed name); the
-          #   source holding it owns it (default core). report.filed's data has package and source (anfs/kernel)
-          #   (PACKAGE)
+          #   source holding it owns it (default anfs/kernel). report.filed's data has package and source
+          #   (anfs/kernel) (PACKAGE)
           # @param title [String, Numeric] One line (TEXT)
           # @param expected [String, Numeric] What was expected (TEXT)
           # @param actual [String, Numeric] What happened (TEXT)
@@ -1587,7 +1588,7 @@ module Anfs
           # STATUS as report status says. A file: its entries in order (AGE in days, from the
           # id). github: the issues of the package's source repo (gh issue list, read-only,
           # the newest 100), oldest first. --package=PKG (<org>/<name>, or a name): on the
-          # repo of the source holding it (default core's); --status=open: only the open ones
+          # repo of the source holding it (default anfs/kernel's); --status=open: only the open ones
           #
           # Method anfs.report.list (anfs report list; aliases: ls). Grant: read.
           # Experimental: it may change or go in any release.
@@ -1794,14 +1795,14 @@ module Anfs
             what: nil
           )
 
-          # Note one candidate
+          # Create one candidate
           #
-          # Note one candidate: a line appended to
+          # Create one candidate: a line appended to
           # ~/.local/state/anfs/interactions/<YYYY-MM>.jsonl, with the space and role it
           # is run from and the session. Changes nothing else and asks nobody. In a
           # dispatched run it prints the line instead (a warning, exit 0)
           #
-          # Method anfs.interaction.note (anfs interaction note). Grant: write.
+          # Method anfs.interaction.new (anfs interaction new). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param kind [String, Numeric] ask, dialogue, relay, workaround or other (required)
@@ -1819,7 +1820,7 @@ module Anfs
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
-          def note(
+          def new(
             kind: nil,
             layers: nil,
             what: nil,
@@ -1840,12 +1841,12 @@ module Anfs
               "link" => link && Array(link),
               "yes" => yes
             }
-            call("anfs.interaction.note", params, &)
+            call("anfs.interaction.new", params, &)
           end
 
-          # The candidates noted, newest last
+          # The candidates created, newest last
           #
-          # The candidates noted, newest last: INTERACTION (when it was noted) SPACE
+          # The candidates created, newest last: INTERACTION (when it was created) SPACE
           # KIND LAYERS ROT WHAT, then N candidates on a terminal. --json: the records
           # as written
           #
@@ -1919,7 +1920,7 @@ module Anfs
 
           # The event log's events, oldest first
           #
-          # The events of every space and the host scope (no SPEC, or --all), or the
+          # The events of every space and the machine scope (no SPEC, or --all), or the
           # spaces SPEC names (resolved by wsm: an id is that space, x/ the subtree), oldest first: EVENT (time,
           # type), SUBJECT,
           # SPACE, BY, and HOST (where it was written) when the events shown come
@@ -1946,7 +1947,7 @@ module Anfs
           #   exactly, whatever the ids (FILE)
           # @param follow [Boolean] Keep printing new events as they are appended
           # @param once [Boolean] With -f, print the first match and exit 0
-          # @param all [Boolean] Every space and the host scope (what no SPEC means)
+          # @param all [Boolean] Every space and the machine scope (what no SPEC means)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param event [String, Array<String>] Only the rows whose event matches: globs (--event=GLOBS)
           # @param subject [String, Array<String>] Only the rows whose subject matches: globs (--subject=GLOBS)
@@ -2015,7 +2016,7 @@ module Anfs
 
           # Check the event log against the event spec
           #
-          # Check the event log of every space and the host scope (no
+          # Check the event log of every space and the machine scope (no
           # argument, or --all), of the spaces SPEC names, against the event spec (anfs-io/events:
           # SPEC.md), every month file, the recorder's .bus.jsonl included, or the FILEs
           # given (- is stdin): FILE:LINE RULE message per problem, then a count. Exit 1
@@ -2025,7 +2026,7 @@ module Anfs
           # Method anfs.events.validate (anfs events validate). Grant: read.
           # Experimental: it may change or go in any release.
           #
-          # @param all [Boolean] Every space and the host scope (what no argument means)
+          # @param all [Boolean] Every space and the machine scope (what no argument means)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param spec_or_file [String, Numeric, Array<String, Numeric>] (the argument [spec-or-file...])
           # @return [String] as the JSON has it (no result declared)
@@ -2835,7 +2836,7 @@ module Anfs
           # Try a notification through the running anfsd
           #
           # Try a notification through the running anfsd: a notify.test event in
-          # the host scope goes through the shipper, the stream and anfsd's notify
+          # the machine scope goes through the shipper, the stream and anfsd's notify
           # sink to anfs notify, whatever the spaces' rules turn on. It waits for
           # what came of it: sent (exit 0), or dropped or failed and why (exit 1).
           # On a leaf the hub tells you: it is published, not waited for

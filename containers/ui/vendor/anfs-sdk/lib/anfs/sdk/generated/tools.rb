@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.6) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.7) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 require_relative "tools/rpc"
@@ -16,7 +16,7 @@ require_relative "tools/tsm"
 module Anfs
   module SDK
     # The anfs release the schema was exported from
-    SCHEMA_VERSION = "0.51.0-dev.6"
+    SCHEMA_VERSION = "0.51.0-dev.7"
 
     # Each method's grant (read, write or terminal), as rpc.discover says
     GRANTS = {
@@ -61,7 +61,7 @@ module Anfs
       "anfs.report.reopen" => "write",
       "anfs.report.note" => "write",
       "anfs.report.wait" => "write",
-      "anfs.interaction.note" => "write",
+      "anfs.interaction.new" => "write",
       "anfs.interaction.list" => "read",
       "anfs.notify" => "write",
       "anfs.events.list" => "read",
@@ -256,6 +256,7 @@ module Anfs
       "dsm.next" => "read",
       "dsm.graph" => "read",
       "dsm.search" => "read",
+      "dsm.counts" => "read",
       "dsm.index" => "write",
       "dsm.units.list" => "read",
       "dsm.units.sync" => "write",
@@ -269,7 +270,7 @@ module Anfs
       "dsm.answer" => "write",
       "dsm.wait" => "write",
       "dsm.questions" => "read",
-      "dsm.notice.publish" => "write",
+      "dsm.notice.post" => "write",
       "dsm.notice.list" => "read",
       "dsm.notice.show" => "read",
       "dsm.notice.respond" => "write",

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.6) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.7) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # the document store manager: a space's items, units, documents, questions and register
       #
-      # The tool dsm (anfs/dsm). dsm: 19 methods, the groups units, new, notice, format, store,
+      # The tool dsm (anfs/dsm). dsm: 20 methods, the groups units, new, notice, format, store,
       # config.
       class Dsm < ::Anfs::SDK::Tool
         # The dsm units commands
@@ -385,7 +385,7 @@ module Anfs
         #
         # @param unblocked [Boolean] Only what nothing open is in the way of (dsm next)
         # @param up [Boolean] The stores above it too, up to the top (each row's store)
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list), from
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list), from
         #   anywhere (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -546,7 +546,7 @@ module Anfs
         # @param url [Boolean] Print only its link in the anfs ui (DSM_UI_URL)
         # @param up [Boolean] Look for REF in the stores above too, nearest first
         # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param ref [String, Numeric] (required; the argument ref)
@@ -591,7 +591,7 @@ module Anfs
         # Experimental: it may change or go in any release.
         #
         # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param item [String, Array<String>] Only the rows whose item matches: globs (--item=GLOBS)
@@ -689,7 +689,7 @@ module Anfs
         # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Logs and transcripts too
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
@@ -810,7 +810,7 @@ module Anfs
         # Method dsm.decisions (dsm decisions). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
@@ -893,7 +893,7 @@ module Anfs
         # Method dsm.next (dsm next). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
@@ -977,7 +977,7 @@ module Anfs
         #
         # @param format [String, Numeric] text (the default: the rows) or mermaid (form)
         # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
@@ -1088,7 +1088,7 @@ module Anfs
         # @param since [String, Numeric] Only what is dated since: 2026-12-01, or an age (7d, 2w) (date)
         # @param limit [String, Numeric] At most this many (default 20; 0: all) (n)
         # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param ref [String, Array<String>] Only the rows whose ref matches: globs (--ref=GLOBS)
@@ -1164,6 +1164,47 @@ module Anfs
           call("dsm.search", params, &)
         end
 
+        # What waits on the person in many stores, in one call: STORE WAITING QUESTIONS NOTICES
+        #
+        # For each store given (--repo, once per store): the items waiting on the person
+        # (needs: person, not done or dropped), the open questions and the notices its
+        # space owes a response or an action (dsm notice list's owed), each as a count
+        # and its first --limit rows, with the store's version. The counts are count(*)
+        # on the store's index (brought current first), not its lists: what the ui's rail
+        # and Home read in place of every store's whole list, dsm list, questions and
+        # notice list. --json: an array, a store each, in the order asked: repo, store,
+        # version (src_head, then a hash of the working tree's changes and of the
+        # repos' branches: it moves whenever the store's records may have), src_head,
+        # dirty_hash, indexed_at (when the index was last brought current), waiting,
+        # questions and notices ({count, rows}: waiting's rows id, title, created,
+        # priority, unit; questions' item, id, prompt, asked_at, asked_by; notices' id,
+        # title, asker, role, date, posted_at, register), the oldest waiting first. A
+        # store that cannot be read is {repo, error}; the others are still counted.
+        #
+        # Method dsm.counts (dsm counts). Grant: read. Package: anfs/dsm.
+        # Experimental: it may change or go in any release.
+        #
+        # @param repo [String, Numeric, Array<String, Numeric>] A store, as a wsm repository id (anfs/docs);
+        #   once per store (id; repeatable)
+        # @param limit [String, Numeric] The first n rows of each list (default 5; 0: counts only) (n)
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def counts(
+          repo: nil,
+          limit: nil,
+          yes: nil,
+          &
+        )
+          params = {
+            "repo" => repo && Array(repo),
+            "limit" => limit,
+            "yes" => yes
+          }
+          call("dsm.counts", params, &)
+        end
+
         # Bring the source's index current: what changed since it was read
         #
         # The index (anfs-adru2) is a SQLite database of the source in dsm's cache
@@ -1190,7 +1231,7 @@ module Anfs
         # @param rebuild [Boolean] Build it from nothing
         # @param check [Boolean] Only say whether it is current: exit 1 when it is not
         # @param path [Boolean] Print its database's path
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list), from
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list), from
         #   anywhere (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1236,7 +1277,7 @@ module Anfs
         # Method dsm.state (dsm state). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs; default: the current
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
         #   directory's) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param no_commit [Boolean] Write the file; commit nothing
@@ -1287,7 +1328,7 @@ module Anfs
         # Method dsm.promote (dsm promote). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs; default: the current
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
         #   directory's) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param no_commit [Boolean] Write the file; commit nothing
@@ -1330,7 +1371,7 @@ module Anfs
         # Method dsm.verify (dsm verify). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs; default: the current
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
         #   directory's) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param no_commit [Boolean] Write the file; commit nothing
@@ -1380,7 +1421,7 @@ module Anfs
         # Method dsm.set (dsm set). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs; default: the current
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
         #   directory's) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param no_commit [Boolean] Write the file; commit nothing
@@ -1435,7 +1476,7 @@ module Anfs
         # Method dsm.ask (dsm ask). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs; default: the current
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
         #   directory's) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param no_commit [Boolean] Write the file; commit nothing
@@ -1498,7 +1539,7 @@ module Anfs
         # Method dsm.answer (dsm answer). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs; default: the current
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
         #   directory's) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param no_commit [Boolean] Write the file; commit nothing
@@ -1563,7 +1604,7 @@ module Anfs
         # Method dsm.wait (dsm wait). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs; default: the current
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
         #   directory's) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param answered [String, Numeric] all (the default) or any (which)
@@ -1604,7 +1645,7 @@ module Anfs
         # Method dsm.questions (dsm questions; aliases: qa). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs; default: the current
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
         #   directory's) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param state [String, Numeric] Only these: open, answered, discuss, withdrawn (comma-separated)
@@ -1642,7 +1683,7 @@ module Anfs
         # Experimental: it may change or go in any release.
         #
         # @param warn_ok [Boolean] Warnings alone exit 0
-        # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
@@ -1781,7 +1822,7 @@ module Anfs
           # Method dsm.units.list (dsm units list; aliases: ls). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
+          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
           # @param space [String, Numeric] The source: the docs store of this wsm space (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param unit [String, Array<String>] Only the rows whose unit matches: globs (--unit=GLOBS)
@@ -1841,7 +1882,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say which units would change; write nothing
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
+          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
           # @param space [String, Numeric] The source: the docs store of this wsm space (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param dir [String, Numeric] (the argument [dir])
@@ -1889,7 +1930,7 @@ module Anfs
           # @param after [String, Numeric] Items that must be done first (comma-separated) (ids)
           # @param needs [String, Numeric] person: a step only the person can take (who)
           # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
+          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
           # @param space [String, Numeric] The source: the docs store of this wsm space (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param title [String, Numeric, Array<String, Numeric>] (required; the argument title...)
@@ -1943,7 +1984,7 @@ module Anfs
           # @param items [String, Numeric] The items it concerns or came from (comma-separated) (ids)
           # @param description [String, Numeric] One sentence: what it says, or concluded (text)
           # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
+          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
           # @param space [String, Numeric] The source: the docs store of this wsm space (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param title [String, Numeric, Array<String, Numeric>] (required; the argument title...)
@@ -1982,11 +2023,10 @@ module Anfs
           # The result of dsm.notice.list: a row with the fields asker (String, nil), audience (Array<String>),
           # comment_by (String, nil), consulted (Array<String>), date (String, nil), document (String, nil),
           # expires (String, nil), id (String, nil), in_force (Boolean, nil), informed (Array<String>), owed
-          # (Boolean, nil), path (String, nil), pending (Numeric, nil), published_at (String, nil), publisher
-          # (String, nil), register (String, nil), responsible (Array<String>), role (String, nil), state
-          # (String, nil), status (String, nil), summary (String, nil), superseded_by (Array<String>),
-          # supersedes (String, nil), title (String, nil), url (String, nil), visible (Boolean, nil), written
-          # (String, nil).
+          # (Boolean, nil), path (String, nil), pending (Numeric, nil), posted_at (String, nil), poster (String,
+          # nil), register (String, nil), responsible (Array<String>), role (String, nil), state (String, nil),
+          # status (String, nil), summary (String, nil), superseded_by (Array<String>), supersedes (String,
+          # nil), title (String, nil), url (String, nil), visible (Boolean, nil), written (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             asker: nil,
             audience: :array,
@@ -2001,8 +2041,8 @@ module Anfs
             owed: nil,
             path: nil,
             pending: nil,
-            published_at: nil,
-            publisher: nil,
+            posted_at: nil,
+            poster: nil,
             register: nil,
             responsible: :array,
             role: nil,
@@ -2017,23 +2057,23 @@ module Anfs
             written: nil
           )
 
-          # Publish a notice to the register: what everyone is expected to know
+          # Post a notice to the register: what everyone is expected to know
           #
           # Written to the register the asking space resolves to (its stores.register,
           # up the tree; the top's docs store by default) as notices/<id>.yml, an id with
           # the register's prefix; one commit with Dsm-Item: <id>, then a
-          # notice.published event. --summary is what it says, enough to act on without
+          # notice.posted event. --summary is what it says, enough to act on without
           # the document; --document the canonical one, {store, id} (FORMAT.md 2.11).
           # --audience all (the default) or spaces; RACI: --responsible must act (an item
           # of theirs whose refs: names the notice), --consulted must respond (dsm
-          # notice respond), --informed are told; the publisher is accountable. Anyone
+          # notice respond), --informed are told; the poster is accountable. Anyone
           # may inform; naming a space Responsible or Consulted needs authority over it:
-          # the publisher is it or above it, or its space.yml (or one above it) grants it
+          # the poster is it or above it, or its space.yml (or one above it) grants it
           # (notices.demand). --comment-by (or --proposed): a proposal, final with
           # dsm notice final; else final now. --supersedes: an earlier notice, out of
           # force once this one is final. --expires: in force through that day.
           #
-          # Method dsm.notice.publish (dsm notice publish). Grant: write. Package: anfs/dsm.
+          # Method dsm.notice.post (dsm notice post). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
@@ -2058,7 +2098,7 @@ module Anfs
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
-          def publish(
+          def post(
             title:,
             space: nil,
             repo: nil,
@@ -2097,17 +2137,17 @@ module Anfs
               "yes" => yes,
               "title" => title
             }
-            call("dsm.notice.publish", params, &)
+            call("dsm.notice.post", params, &)
           end
 
-          # The register, in order: NOTICE STATE DATE PUBLISHER ROLE STATUS TITLE
+          # The register, in order: NOTICE STATE DATE POSTED_BY ROLE STATUS TITLE
           #
-          # Every notice of the asking space's register as published, oldest first:
+          # Every notice of the asking space's register as posted, oldest first:
           # proposals, final notices, withdrawals, supersessions. STATE is proposed,
           # final, withdrawn, superseded (a final notice supersedes it) or expired (past
           # its expires). ROLE and STATUS are the asking space's: responsible (pending,
           # acknowledged, commented, acting, done), consulted (pending, acknowledged,
-          # commented), informed, accountable (the publisher). --in-force: final, not
+          # commented), informed, accountable (the poster). --in-force: final, not
           # superseded or expired, and visible to the asking space (the audience is all,
           # or it, a space above it or below it is named): what a newcomer reads first.
           # --json adds summary, audience, responsible, consulted, informed, comment_by,
@@ -2127,14 +2167,13 @@ module Anfs
           # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
           # @param state [String, Array<String>] Only the rows whose state matches: globs (--state=GLOBS)
           # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
-          # @param publisher [String, Array<String>] Only the rows whose publisher matches: globs
-          #   (--publisher=GLOBS)
+          # @param poster [String, Array<String>] Only the rows whose poster matches: globs (--poster=GLOBS)
           # @param role [String, Array<String>] Only the rows whose role matches: globs (--role=GLOBS)
           # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
           # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
           # @param summary [String, Array<String>] Only the rows whose summary matches: globs (--summary=GLOBS)
-          # @param published_at [String, Array<String>] Only the rows whose published_at matches: globs
-          #   (--published_at=GLOBS)
+          # @param posted_at [String, Array<String>] Only the rows whose posted_at matches: globs
+          #   (--posted_at=GLOBS)
           # @param audience [String, Array<String>] Only the rows whose audience matches: globs
           #   (--audience=GLOBS)
           # @param responsible [String, Array<String>] Only the rows whose responsible matches: globs
@@ -2176,12 +2215,12 @@ module Anfs
             id: nil,
             state: nil,
             date: nil,
-            publisher: nil,
+            poster: nil,
             role: nil,
             status: nil,
             title: nil,
             summary: nil,
-            published_at: nil,
+            posted_at: nil,
             audience: nil,
             responsible: nil,
             consulted: nil,
@@ -2212,12 +2251,12 @@ module Anfs
               "id" => id,
               "state" => state,
               "date" => date,
-              "publisher" => publisher,
+              "poster" => poster,
               "role" => role,
               "status" => status,
               "title" => title,
               "summary" => summary,
-              "published_at" => published_at,
+              "posted_at" => posted_at,
               "audience" => audience,
               "responsible" => responsible,
               "consulted" => consulted,
@@ -2337,7 +2376,7 @@ module Anfs
 
           # Make a proposal final: in force from now
           #
-          # The publisher's (or a space above it). Held while its comment period is open
+          # The poster's (or a space above it). Held while its comment period is open
           # and a Consulted space has not responded. One commit, then notice.final.
           #
           # Method dsm.notice.final (dsm notice final). Grant: write. Package: anfs/dsm.
@@ -2376,7 +2415,7 @@ module Anfs
 
           # Withdraw a notice: out of force, kept in the register
           #
-          # The publisher's (or a space above it). One commit, then notice.withdrawn.
+          # The poster's (or a space above it). One commit, then notice.withdrawn.
           #
           # Method dsm.notice.withdraw (dsm notice withdraw). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
@@ -2558,7 +2597,7 @@ module Anfs
           # Method dsm.store.list (dsm store list; aliases: ls). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
-          # @param repo [String, Numeric] Only the store that is this wsm repository (anfs-dev/docs) (id)
+          # @param repo [String, Numeric] Only the store that is this wsm repository (anfs/docs) (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param store [String, Array<String>] Only the rows whose store matches: globs (--store=GLOBS)
           # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
@@ -2648,7 +2687,7 @@ module Anfs
           # Method dsm.store.show (dsm store show). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
-          # @param repo [String, Numeric] The store as a wsm repository (anfs-dev/docs: wsm repo list) (id)
+          # @param repo [String, Numeric] The store as a wsm repository (anfs/docs: wsm repo list) (id)
           # @param space [String, Numeric] The store the wsm space reads (its own, else the nearest up the tree)
           #   (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it

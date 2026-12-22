@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.6) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.7) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -192,7 +192,7 @@ module Anfs
         # running, stopped (its containers exist), shadowed (a higher-priority source
         # defines the name), explicit (only an explicit source defines it: pcm up
         # <source>/<name>), undefined (the host has its data or containers, no source
-        # defines it), or none (never started). FROM (source/<alias> or local)
+        # defines it), or none (never started). FROM (source/<org> or local)
         # is --columns or --json only: CONTAINER says it. In a project (a
         # compose.yml here or above, or -f) only its services, <project>/<service>;
         # -a, the catalog too. What runs is pcm ps
