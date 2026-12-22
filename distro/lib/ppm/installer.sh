@@ -124,13 +124,24 @@ _install_check_anfs_min() {
   for i in "${!RESOLVE_DIRS[@]}"; do
     min="${mins[$i]:-}"
     [[ -n "$min" && "$min" != null ]] || continue
-    [[ "$(anfs_version_cmp "$have" "$min")" == -1 ]] || continue
+    _ppm_version_cmp "$have" "$min"
+    [[ "$REPLY" == -1 ]] || continue
     old="$old"$'\n'"  ${RESOLVE_ORDER[$i]} needs anfs $min or later (meta.anfs.min)"
-    [[ -n "$top" && "$(anfs_version_cmp "$top" "$min")" != -1 ]] || top="$min"
+    [[ -z "$top" ]] || _ppm_version_cmp "$top" "$min"
+    [[ -n "$top" && "$REPLY" != -1 ]] || top="$min"
   done
   [[ -n "$old" ]] || return 0
   ! declare -F ppm_anfs_min_unmet >/dev/null || ppm_anfs_min_unmet "$have" "$top" "$old"
   anfs_die "this anfs is $have:$old"
+}
+
+# anfs_version_cmp <a> <b> into REPLY, failing closed: anything but -1, 0 or 1 (a subshell that
+# died: Homebrew's bash 5.3 on macOS segfaults now and then in a subshell's setlocale with no
+# locale set) stops the run, so a min check never passes on a compare that gave nothing
+_ppm_version_cmp() {
+  REPLY=$(anfs_version_cmp "$1" "$2" 2>/dev/null) || REPLY=""
+  case "$REPLY" in -1|0|1) return 0 ;; esac
+  anfs_die "could not compare anfs versions $1 and $2 (the compare gave '${REPLY}'); nothing was changed: run it again"
 }
 
 # Install one or more packages as requested by the user

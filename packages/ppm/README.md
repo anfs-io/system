@@ -169,16 +169,20 @@ install` stops before anything changes, naming each such package, and offers the
 version wanted is there, the way this anfs was installed:
 
 - Homebrew (the anfs on PATH is a keg under `brew --prefix`): when the tap's formula is new enough,
-  `brew upgrade anfs-io/tap/anfs` (Homebrew's owner only).
+  `brew upgrade anfs-io/tap/anfs` (Homebrew's owner only). A formula that looks too old is looked
+  at again after a `brew update` (asked; `-y` runs it). After the upgrade the source `anfs/kernel`,
+  when it follows a release's tag, moves to the new one (`anfs source set anfs/kernel ref
+  v<new>`, `anfs source update anfs/kernel`), so the packages are the installed anfs's.
 - A source checkout (core's `distro/` in a source anfs lists, `anfs/kernel`): when the source's
   upstream, after a fetch, carries it, `anfs source update anfs/kernel` then `ppm install
-  anfs/anfs`. A source that follows a ref (`ref: v<version>`) is not moved by it, so nothing is
-  offered.
+  anfs/anfs`, and only it: `next: ppm upgrade` brings the rest. A source that follows a ref (`ref:
+  v<version>`) is not moved by it, so nothing is offered.
 
 It asks at a terminal; `-y` upgrades without asking; with neither it exits 77 with the question.
 The new ppm then runs the same command line, once: if that anfs is still too old it stops. Where
 the upgrade cannot happen (`-n`, a version not there yet, an anfs installed some other way) it
-stops as before, saying why and, for Homebrew or a checkout, what to run.
+stops as before, saying why and, for Homebrew or a checkout, what to run. A version compare that
+gives no answer stops the install too (it fails closed), rather than letting the package through.
 
 ## Events
 
