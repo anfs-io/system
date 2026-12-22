@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # dsm format 2.1: a source's documents (FORMAT.md 2.9): typed by front matter or by their place,
-# dsm docs and decisions, show <path> with both directions of every relation, an item's and a
+# dsm doc and decision, show <path> with both directions of every relation, an item's and a
 # unit's documents, the 2.1 lint rules (opt-in), new doc, new item --attach, migrate --to 2.1, and
 # .anfs/store.yml's docs: (adr: its alias). The fixture is project acme's (prefix acme).
 # Run: bats packages/dsm/tests/docs.bats </dev/null
@@ -28,25 +28,25 @@ setup() {
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
   cd "$HOME/docs"
-  dsm units sync >/dev/null
+  dsm unit sync >/dev/null
   git -C "$HOME/docs" commit -qam sync
 }
 
 @test "docs: every document, typed by front matter or by its place; logs only when asked; --json's keys" {
-  run dsm docs
+  run dsm doc
   [ "$status" -eq 0 ]
   [[ "$output" == *$'items/acme-k3q7-build-the-one.research.md\tresearch\t2026-12-02\t-\talpha\tResearch: one'* ]]
   # an attachment with no front matter: its part name types it, its item gives its unit
   [[ "$output" == *$'items/acme-k3q7-build-the-one.review.md\treview\t-\t-\talpha\tReview of one'* ]]
   [[ "$output" == *$'standards/files.md\tstandard\t-\t-\talpha\tFiles'* ]]
   [[ "$output" != *".log.md"* ]]
-  run dsm docs --type log
+  run dsm doc --type log
   [[ "$output" == *$'items/acme-k3q7-build-the-one.log.md\tlog'* ]]
-  run dsm docs --type review,research --json
+  run dsm doc --type review,research --json
   [ "$(jf "$output" 'length')" = 2 ]
   [ "$(jf "$output" 'map(select(.type == "research"))[0] | "\(.description) \(.attached_to) \(.attached_kind) \(.typed)"')" = "Files win: three tools agree. acme-k3q7 item true" ]
   [ "$(jf "$output" 'map(select(.type == "review"))[0].typed')" = false ]
-  run dsm docs --json
+  run dsm doc --json
   [ "$(jf "$output" 'map(select(.path == "adr/acme-001-files.md"))[0] | "\(.superseded_by) \(.frozen)"')" = '["adr/acme-002-plain-files.md"] false' ]
   [ "$(jf "$output" 'map(select(.path == "adr/acme-002-plain-files.md"))[0] | "\(.justifies) \(.frozen)"')" = '["standards/files.md"] true' ]
   [ "$(jf "$output" 'map(select(.path == "standards/files.md"))[0] | "\(.linked_from) \(.items) \(.updated != null)"')" = '["items/acme-k3q7-build-the-one.md"] ["acme-k3q7"] true' ]
@@ -76,14 +76,14 @@ setup() {
 }
 
 @test "decisions: every ADR and every unit's D<n> (and a numbered list's), newest first; superseded ones said" {
-  run dsm decisions
+  run dsm decision
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "$(printf 'acme-002-plain-files\t2026-12-11\taccepted\talpha\tPlain files')" ]
   [ "${lines[1]}" = "$(printf 'D2\t2026-12-10\taccepted\talpha\tPlain files')" ]
   [ "${lines[2]}" = "$(printf 'acme-001-files\t2026-12-03\tsuperseded\t-\tFiles')" ]
   [ "${lines[3]}" = "$(printf 'D1\t2026-12-01\tsuperseded\talpha\tFiles, not a database')" ]
   [ "${lines[4]}" = "$(printf 'D1\t2026-11-20\taccepted\tbeta\tBeta waits')" ]
-  run dsm decisions --json
+  run dsm decision --json
   [ "$(jf "$output" 'map(select(.ref == "units/alpha.md#d2"))[0] | "\(.kind) \(.supersedes) \(.justifies) \(.line)"')" = 'unit ["units/alpha.md#d1"] ["standards/files.md"] 18' ]
   [ "$(jf "$output" 'map(select(.ref == "units/alpha.md#d1"))[0].superseded_by | tojson')" = '["units/alpha.md#d2"]' ]
 }
@@ -248,9 +248,9 @@ setup() {
   [[ "$output" == *"URL: https://ui.example.ts.net/items/acme-k3q7$q"* ]]
   run dsm list --json
   [ "$(jf "$output" '.[] | select(.id == "acme-x9z2") | .url')" = "https://ui.example.ts.net/items/acme-x9z2$q" ]
-  run dsm docs --json
+  run dsm doc --json
   [ "$(jf "$output" '.[] | select(.path == "standards/files.md") | .url')" = "https://ui.example.ts.net/docs/standards/files.md$q" ]
-  run dsm units list --json
+  run dsm unit list --json
   [ "$(jf "$output" '.[] | select(.unit == "beta") | .url')" = "https://ui.example.ts.net/units/beta$q" ]
   # new item, new doc, --attach: the path, then the link; --json: url
   run dsm new item --kind task "Linked"

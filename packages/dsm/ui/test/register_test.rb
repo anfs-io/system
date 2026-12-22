@@ -34,7 +34,7 @@ class DsmRegisterBase < PluginTest
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
       ["dsm.list", { "repo" => repo }] => fixture("list.json"),
-      ["dsm.questions", { "repo" => repo }] => [],
+      ["dsm.question", { "repo" => repo }] => [],
       ["dsm.notice.list", { "repo" => repo }] => notices,
       ["dsm.notice.show", { "id" => v2, "repo" => repo }] => fixture("notice-show.json"),
       ["dsm.notice.show", { "id" => proposal, "repo" => repo }] => fixture("notice-show-proposed.json"),

@@ -137,8 +137,8 @@ research; a document lists what links to it).
 ```sh
 dsm new doc --type adr "Invoices are immutable"          # adr/myapp-001-invoices-are-immutable.md
 dsm new item --attach research myapp-7k3q "PDFKit fits"  # the item's research; its description is the conclusion
-dsm docs --type research                                 # DOCUMENT TYPE DATE STATUS UNIT TITLE
-dsm decisions                                            # every ADR and unit decision, newest first
+dsm doc --type research                                 # DOCUMENT TYPE DATE STATUS UNIT TITLE
+dsm decision                                            # every ADR and unit decision, newest first
 ```
 
 ## 4. Questions for you
@@ -148,7 +148,7 @@ may never scroll back to:
 
 ```sh
 dsm ask myapp-7k3q --question "Paginate invoices?" --type bool
-dsm questions                 # every open question of the store: QUESTION ITEM STATE TYPE ANSWER PROMPT
+dsm question                  # every open question of the store: QUESTION ITEM STATE TYPE ANSWER PROMPT
 dsm answer myapp-7k3q Q1 yes  # or answer on the item's page in the dashboard
 ```
 

@@ -16,7 +16,7 @@ setup() {
   file docs/items/acme-x9z2-two.md "---\ntype: item\nid: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit: alpha\ncreated: 2026-12-02\n---\n\n# Two\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
-  dsm units sync >/dev/null
+  dsm unit sync >/dev/null
   git add -A && git commit -qm init
 }
 
@@ -134,20 +134,20 @@ ask_three() {
   dsm ask acme-x9z2 --question "And two?" >/dev/null
   dsm answer acme-k3q7 Q1 no >/dev/null
   dsm answer acme-k3q7 Q3 mac >/dev/null
-  run dsm --json questions
+  run dsm --json question
   [ "$status" -eq 0 ]
   [ "$(jq -r 'map(.item + ":" + .id) | join(",")' <<< "$output")" = "acme-k3q7:Q1,acme-k3q7:Q2,acme-k3q7:Q3,acme-x9z2:Q1" ]
   [ "$(jq -c '.[0].value' <<< "$output")" = false ]
   [ "$(jq -c '.[2].value' <<< "$output")" = '["mac"]' ]
   [ "$(jq -r '.[0].title + "|" + .[0].file + "|" + (.[0].round | tostring) + "|" + .[0].unit' <<< "$output")" = "Build the one|$QA|1|alpha" ]
-  run dsm --json questions --state open
+  run dsm --json question --state open
   [ "$(jq -r 'map(.item + ":" + .id) | join(",")' <<< "$output")" = "acme-k3q7:Q2,acme-x9z2:Q1" ]
-  run dsm --json questions acme-x9z2
+  run dsm --json question acme-x9z2
   [ "$(jq length <<< "$output")" = 1 ]
-  run dsm questions acme-k3q7
+  run dsm question acme-k3q7
   [ "$status" -eq 0 ]
   [[ "$output" == *"Q3"*"answered"*"multi"*"mac"*"Which hosts?"* ]]
-  run dsm questions --state nope
+  run dsm question --state nope
   [ "$status" -eq 64 ]
 }
 

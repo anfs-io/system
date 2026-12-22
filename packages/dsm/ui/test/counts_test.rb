@@ -99,7 +99,7 @@ class DsmCountsTest < DsmCountsBase
     get "/items"
     get "/"
 
-    assert_empty(reads.map(&:first) & %w[dsm.questions dsm.notice.list])
+    assert_empty(reads.map(&:first) & %w[dsm.question dsm.notice.list])
     # the page's own list, the selected store's alone
     assert_equal([["dsm.list", { "repo" => repo, "up" => true }]], lists)
   end

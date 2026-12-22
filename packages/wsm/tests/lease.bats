@@ -303,7 +303,7 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"one process at a time"* ]]
   [[ "$output" == *"claim [options] <role>"* || "$output" == *"claim "* ]]
-  run wsm help listen
+  run wsm help wait
   [ "$status" -eq 0 ]
   [[ "$output" == *"byte positions in the log, not event"* ]]
 }

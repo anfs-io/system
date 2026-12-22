@@ -11,7 +11,7 @@
 # of the page then carries), the first docs store wsm knows the source of by default. Waiting on
 # you is every project's. A unit is its own top-level resource (/units/<unit>: its objective, its
 # items, its feature catalog in build order, its documents; anfs-n5llj), as the documents are
-# (/docs, /docs/decisions, /docs/<path>: dsm docs, decisions and show <path>, format 2.1;
+# (/docs, /docs/decisions, /docs/<path>: dsm doc, decision and show <path>, format 2.1;
 # anfs-v19zc): the plugin's branches (anfs/ui's
 # Anfs::Plugin#branch). Ids, units and documents' paths are Roda's named matchers (:item_id, :unit,
 # :doc_path) and every URL is one of Roda's paths (item_path, unit_path, ...), both defined here
@@ -38,7 +38,7 @@ Anfs::Plugin.define("items", label: "Items") do
   nav "Items", "/items", section: :work, icon: :work do
     nav "Board", "/items/board"
     nav "Waiting on you", "/items/waiting", count: -> { DsmUi::Counts.total(self, "waiting") }
-    # Every project's open questions (anfs-nvjor: dsm questions; the inbox)
+    # Every project's open questions (anfs-nvjor: dsm question; the inbox)
     nav "Questions", "/items/questions", count: -> { DsmUi::Counts.total(self, "questions") }
     # dsm search over the store and those above it (anfs-yntw1, anfs-hw0r8)
     nav "Search", "/items/search"
@@ -179,7 +179,7 @@ Anfs::Plugin.define("items", label: "Items") do
     r.is :item_id do |id|
       r.get do
         item = project && plugin.read { it.dsm.show(ref: id, repo: project.repo) }
-        questions = project && plugin.read { it.dsm.questions(id:, repo: project.repo) }
+        questions = project && plugin.read { it.dsm.question(id:, repo: project.repo) }
         # its dependency graph both ways (anfs-rbv2c; dsm graph)
         graph = project && plugin.read { it.dsm.graph(id_arg: id, repo: project.repo) }
         page.call(id, Views::Items::Item.new(result: item, id:, back: DsmUi.back(r.params["back"], items_path),
@@ -191,7 +191,7 @@ Anfs::Plugin.define("items", label: "Items") do
   end
 
   # A unit's page: its objective and text (dsm show <unit>), its items (the list read, filtered to
-  # it, as the list filters), its feature catalog (dsm features <unit>; what each priority means:
+  # it, as the list filters), its feature catalog (dsm feature <unit>; what each priority means:
   # store show) and its documents
   branch "units" do |r|
     projects, failed, project = DsmUi.context(plugin, r)
@@ -203,7 +203,7 @@ Anfs::Plugin.define("items", label: "Items") do
       rows = list.ok? ? Array(list.rows).select { it.unit == unit }.map { DsmUi.with_repo(it) } : []
       filters = DsmUi::Filters.parse(r.query_string, rows)
       record = plugin.read { it.dsm.show(ref: unit, repo:) }
-      features = plugin.read { it.dsm.features(unit_arg: unit, repo:) }
+      features = plugin.read { it.dsm.feature(unit_arg: unit, repo:) }
       plugin_page(unit, Views::Units::Show.new(unit:, record:, list:, filters:, features:,
                                                detail: plugin.read { it.dsm.store.show(repo:) }, params: r.GET,
                                                graph: plugin.read { it.dsm.graph(unit:, repo:) }))
@@ -228,7 +228,7 @@ Anfs::Plugin.define("items", label: "Items") do
     end
   end
 
-  # The documents: the list (dsm docs), the decisions log (dsm decisions), a document (dsm
+  # The documents: the list (dsm doc), the decisions log (dsm decision), a document (dsm
   # show <path>), filtered here over the one read as the items are
   branch "docs" do |r|
     projects, failed, project = DsmUi.context(plugin, r)
@@ -236,12 +236,12 @@ Anfs::Plugin.define("items", label: "Items") do
       plugin_page(title, Views::Docs::Page.new(project:, projects:, failed:, view:, here:, may_act: may_act?))
     end
     r.is do
-      result = project && plugin.read { it.dsm.docs(repo: project.repo) }
+      result = project && plugin.read { it.dsm.doc(repo: project.repo) }
       filters = DsmUi::DocFilters.new(result&.ok? ? Array(result.rows) : [], r.query_string)
       page.call("Documents", "/docs", Views::Docs::List.new(result:, filters:, params: r.GET))
     end
     r.get "decisions" do
-      result = project && plugin.read { it.dsm.decisions(repo: project.repo) }
+      result = project && plugin.read { it.dsm.decision(repo: project.repo) }
       filters = DsmUi::DocFilters.new(result&.ok? ? Array(result.rows) : [], r.query_string,
                                       declared: DsmUi::DocFilters::DECISIONS)
       page.call("Decisions", "/docs/decisions", Views::Docs::Decisions.new(result:, filters:, params: r.GET))

@@ -261,7 +261,7 @@ _qa_cmd_answer() {
   local ref="$1" q="$2" has_value=false value="" vjson=null state="" note="${CLI_OPT[note]-}" set_note=false by at what out cur
   [[ $# -lt 3 ]] || { has_value=true value="$3"; }
   [[ -z "${CLI_OPT[note]+x}" ]] || set_note=true
-  [[ "$q" =~ ^[qQ][1-9][0-9]*$ ]] || cli_usage_err "a question is Q<n> (Q1), as dsm questions lists them"
+  [[ "$q" =~ ^[qQ][1-9][0-9]*$ ]] || cli_usage_err "a question is Q<n> (Q1), as dsm question lists them"
   q="Q${q:1}"
   if [[ "${CLI_OPT[withdraw]:-false}" == true ]]; then
     [[ "${CLI_OPT[discuss]:-false}" != true ]] || cli_usage_err "--withdraw or --discuss, not both"
@@ -278,7 +278,7 @@ _qa_cmd_answer() {
   _qa_lock
   _qa_read "$QA_FILE" "$QA_ID" || { _qa_unlock; anfs_fail 1 "$QA_REL: $QA_WHY"; }
   QQ_ID="$q"
-  _qa_question "$q" || { _qa_unlock; anfs_fail_next "$EX_NOTFOUND" "dsm questions $QA_ID" "$QA_ID has no question $q"; }
+  _qa_question "$q" || { _qa_unlock; anfs_fail_next "$EX_NOTFOUND" "dsm question $QA_ID" "$QA_ID has no question $q"; }
   if $has_value; then
     # a value that is none of its answers: 64, the lock let go first
     ( _qa_value "$value" >/dev/null 2>&1 ) || { _qa_unlock; _qa_value "$value"; }
@@ -316,7 +316,7 @@ _qa_cmd_answer() {
   [[ -z "$QA_COMMIT" ]] || anfs_info "committed $QA_COMMIT (Dsm-Item: $QA_ID)"
 }
 
-# --- dsm questions ------------------------------------------------------------------------
+# --- dsm question ------------------------------------------------------------------------
 
 # The questions of the sidecars <file>... (absolute), as a JSON array of rows (one per question:
 # its item's id, title and link, the round's asker), oldest asked first, into REPLY. A sidecar that
@@ -346,8 +346,8 @@ _qa_rows() {
     | sort_by(.asked_at // "", .item, (.id | ltrimstr("Q") | tonumber? // 0))' <<< "$docs") || REPLY="[]"
 }
 
-# dsm questions [id] [--state s,...]: every question of the source (or of one item)
-_qa_cmd_questions() {
+# dsm question [id] [--state s,...]: every question of the source (or of one item)
+_qa_cmd_question() {
   local ref="${1:-}" states="${CLI_OPT[state]:-}" s rows
   local -a files=()
   _qa_need

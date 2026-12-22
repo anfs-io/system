@@ -637,9 +637,9 @@ _doc_ready() {
   _DOC_READY=1
 }
 
-# dsm docs [dir]: the documents, DOCUMENT TYPE DATE STATUS UNIT TITLE; --json every key. Logs and
+# dsm doc [dir]: the documents, DOCUMENT TYPE DATE STATUS UNIT TITLE; --json every key. Logs and
 # transcripts (records, by the hundred) only when --type names them, or with --all
-_fmt_cmd_docs() {
+_fmt_cmd_doc() {
   local p rows=() all="${CLI_OPT[all]:-false}" want="${CLI_FILTER[type]:-}"
   _fmt_source "${1:-}"
   _fmt_require_v2
@@ -665,9 +665,9 @@ _doc_row() {
     "$FMT_SRC/$p" "$REPLY"
 }
 
-# dsm decisions [dir]: every ADR and every unit's D<n>, newest first: DECISION DATE STATUS UNIT
+# dsm decision [dir]: every ADR and every unit's D<n>, newest first: DECISION DATE STATUS UNIT
 # TITLE; --json adds ref, kind, path, line, by, supersedes, superseded_by, justifies
-_fmt_cmd_decisions() {
+_fmt_cmd_decision() {
   local k rows=() just
   _fmt_source "${1:-}"
   _fmt_require_v2
@@ -788,7 +788,7 @@ _fmt_cmd_new_doc() {
   _fmt_config
   _doc_homes
   _fmt_in "$type" "$FMT_DOC_NEW ${CFG_TYPES:-}" || cli_usage_err "--type: one of $FMT_DOC_NEW${CFG_TYPES:+ (or of the project: $CFG_TYPES)}"
-  [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next 1 "dsm units list" "$unit: no such unit"
+  [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next 1 "dsm unit list" "$unit: no such unit"
   ids="${ids//,/ }"
   for a in $ids; do [[ -n "${I_FILE[$a]:-}" || -n "${AKA[$a]:-}" ]] || anfs_fail_next 1 "dsm list" "--items $a: no such item"; done
   case "$type" in

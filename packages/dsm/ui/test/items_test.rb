@@ -25,9 +25,9 @@ class DsmItemsBase < PluginTest
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
       ["dsm.list", { "repo" => repo }] => fixture("list.json"),
       ["dsm.show", { "ref" => "anfs-skck", "repo" => repo }] => fixture("show-anfs-skck.json"),
-      # written for anfs-krnm (anfs's docs keep no catalog yet), in dsm features' and project show's keys
-      ["dsm.features", { "unit_arg" => "crm", "repo" => repo }] => fixture("features-crm.json"),
-      ["dsm.features", { "unit_arg" => "toolkit-api", "repo" => repo }] => [],
+      # written for anfs-krnm (anfs's docs keep no catalog yet), in dsm feature's and project show's keys
+      ["dsm.feature", { "unit_arg" => "crm", "repo" => repo }] => fixture("features-crm.json"),
+      ["dsm.feature", { "unit_arg" => "toolkit-api", "repo" => repo }] => [],
       ["dsm.store.show", { "repo" => repo }] => fixture("store-show.json"),
       ["dsm.show", { "ref" => "crm", "repo" => repo }] => { "id" => "crm", "kind" => "unit", "state" => "active",
                                                             "fields" => { "objective" => "Contacts and deals" },
@@ -682,7 +682,7 @@ class DsmFeaturesTest < DsmItemsBase
     get "/units/crm"
 
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["dsm.features", { "unit_arg" => "crm", "repo" => repo }])
+    assert_has(reads, ["dsm.feature", { "unit_arg" => "crm", "repo" => repo }])
     assert_has(body, "crm: features", "4 features, in build order: 1 done, 1 scheduled as items, 1 deferred.")
     features = body.scan(/<td class="title">(?:<a [^>]*>|<span>)([^<]+)</).flatten
     assert_equal(["Contacts", "Filters, sort | search", "Duplicate merge", "Deal outcome"], features)
@@ -841,7 +841,7 @@ class DsmOtherProjectTest < DsmItemsBase
     fixtures[["dsm.list", { "repo" => rws }]] = fixture("list.json").first(3).map { it.merge("unit" => "sites") }
     fixtures[["dsm.show", { "ref" => "sites", "repo" => rws }]] =
       fixtures[["dsm.show", { "ref" => "crm", "repo" => repo }]]
-    fixtures[["dsm.features", { "unit_arg" => "sites", "repo" => rws }]] = []
+    fixtures[["dsm.feature", { "unit_arg" => "sites", "repo" => rws }]] = []
     fixtures[["dsm.store.show", { "repo" => rws }]] = fixture("store-show.json")
   end
 

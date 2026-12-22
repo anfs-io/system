@@ -3,7 +3,7 @@
 # beside the role's lease (coordinator.policy, read by the harness's adapter: Claude Code's is
 # anfs/claude's), the default a coordinator; wsm ls notes an outdated one; remove deletes it. wsm
 # writes no Claude Code settings, the person's ~/.claude/settings.json or a space's. sh/20-tools/wsm.sh
-# exports WSM_SPACES_HOME (what the adapter compares with), in bash and zsh. wsm listen takes the
+# exports WSM_SPACES_HOME (what the adapter compares with), in bash and zsh. wsm wait takes the
 # wake set and window from coordinator:. Each space's anfs: (enabled|none) is recorded beside it
 # (anfs.policy), and lease.sh's anfs_space_enabled answers for every adapter, wsm's WSM_ANFS the
 # machine's default (agents/06's anfs-key, wsm-d).
@@ -98,7 +98,7 @@ EOF
   [ ! -e "$P" ]
 }
 
-@test "wsm listen: the coordinator's wake set and window from coordinator:, --type and --window still win" {
+@test "wsm wait: the coordinator's wake set and window from coordinator:, --type and --window still win" {
   PATH="$(dirname "$(command -v bash)"):$(dirname "$(command -v yq)"):/usr/bin:/bin:/usr/sbin:/sbin"
   export PATH USER=tester TMPDIR="$BATS_TEST_TMPDIR" ANFS_EVENTS=on
   space_def acme <<<$'id: acmeroot22\ncoordinator: {harness: claude, wake: [deploy.done], window: 1s}'
@@ -107,7 +107,7 @@ EOF
   sleep 1000 3>&- & local hp=$!
   local c
   c=$(wsm lease claim --pid "$hp" --session s1 coordinator)
-  wsm listen --claim "$c" --max 20s coordinator > "$BATS_TEST_TMPDIR/l.out" 2>&1 3>&- &
+  wsm wait --claim "$c" --max 20s coordinator > "$BATS_TEST_TMPDIR/l.out" 2>&1 3>&- &
   local lp=$!
   sleep 1.5
   # not in the space's set: does not wake; deploy.done does, the batch after a second

@@ -63,7 +63,7 @@ tree() {
   [ "$(jf "$output" '.[0].questions.rows | map("\(.item) \(.id) \(.prompt)") | join(",")')" = "mkt-aaaa Q1 Ship it?" ]
   # what the lists say
   [ "$(dsm list --repo org/marketing/docs --json | jq '[.[] | select(.needs == "person" and (.state | IN("done", "dropped") | not))] | length')" = 2 ]
-  [ "$(dsm questions --repo org/marketing/docs --state open --json | jq length)" = 1 ]
+  [ "$(dsm question --repo org/marketing/docs --state open --json | jq length)" = 1 ]
   # --limit: the counts stay, the rows are the first n (0: none)
   run dsm counts --repo org/marketing/docs --limit 1 --json
   [ "$(jf "$output" '.[0].waiting | "\(.count) \(.rows | length)"')" = "2 1" ]

@@ -163,7 +163,7 @@ module DsmUi
     "#{item.tasks_done.to_i} of #{total}" if total.positive?
   end
 
-  # A unit's feature catalog (dsm features <unit> --json): its rows in build order, and how many
+  # A unit's feature catalog (dsm feature <unit> --json): its rows in build order, and how many
   # are done (✓ or their item done), scheduled (an item) and deferred
   def catalog_counts(rows)
     { "features" => rows.size, "done" => rows.count { it.state == "done" },

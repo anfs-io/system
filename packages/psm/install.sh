@@ -89,7 +89,7 @@ psm_ppm_changed() {
       _psm_agents_record "$kept"
       for id in $ids; do
         grep -qxF -- "$id" <<< "$kept" && continue
-        psm agents rm "$id" || ppm_fail "psm agents rm $id failed — re-run it by hand" || true
+        psm agent rm "$id" || ppm_fail "psm agent rm $id failed — re-run it by hand" || true
       done
       # A package.yml gone: what it declared is unknown, so say only what is left without a
       # package (recorded before, declared by nobody now, and not unlinked above)
@@ -97,7 +97,7 @@ psm_ppm_changed() {
       for id in $seen; do
         grep -qxF -- "$id" <<< "$kept" && continue
         [[ " $ids " == *" $id "* ]] && continue
-        user_message "$id: no installed package declares this agent now ($gone is gone); unlink its skills with: psm agents rm $id"
+        user_message "$id: no installed package declares this agent now ($gone is gone); unlink its skills with: psm agent rm $id"
       done
       ;;
   esac

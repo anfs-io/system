@@ -38,11 +38,11 @@ clock() {
 now() { cat "$CLOCK"; }
 # claim [args]: a holder and its claim (C)
 claim() { holder; C=$(wsm lease claim --pid "$HP" --session s1 "$@" coordinator); }
-# listen <n> [args...]: wsm listen in the background; l<n>.out .err .rc .pid
+# listen <n> [args...]: wsm wait in the background; l<n>.out .err .rc .pid
 listen() {
   local n="$1"
   shift
-  ( "$WSM" listen "$@" > "$T/l$n.out" 2> "$T/l$n.err" 3>&- &
+  ( "$WSM" wait "$@" > "$T/l$n.out" 2> "$T/l$n.err" 3>&- &
     echo $! > "$T/l$n.pid"
     rc=0; wait $! || rc=$?
     echo "$rc" > "$T/l$n.rc" ) 3>&- &
