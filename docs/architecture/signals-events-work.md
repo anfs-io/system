@@ -127,8 +127,15 @@ every machine's events, so nothing comes twice. `anfs bus test-notify` checks th
 
 ### Alerting today
 
-- **There are no alert rules.** The telemetry stack has no vmalert and no Alertmanager, so no
-  signal becomes an event by itself. Grafana's Explore and its dashboards are how signals are read.
+- **Two alert rules, and new errors, become events.** The telemetry stack turns each request
+  into metrics and has two Grafana alert rules over them: a path slower than 1 s (its p95 over 5
+  minutes) and any 5xx answer. GlitchTip alerts on each new issue. Both post to anfsd's webhook
+  receiver (`ANFSD_HOOKS_PORT`, off by default), which puts them on the bus as `telemetry.alert`
+  and `error.created` in the machine scope, one per problem (deduped by fingerprint), with the
+  link to read the rest. No dispatch rule acts on them yet. See the telemetry container's
+  README ("Alerts") and [anfs/anfsd](../../packages/anfsd/README.md).
+- Everything else is read in Grafana's Explore and its dashboards: no other signal becomes an
+  event by itself.
 - Proxmox's notifications go to VictoriaLogs (cim sets the webhook), not to the bus.
 - What does reach the bus today is what the tools log (the table above).
 

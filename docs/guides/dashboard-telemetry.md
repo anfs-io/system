@@ -64,6 +64,23 @@ Press **Raise a test error**. The dashboard shows its failure page, on purpose. 
 - **Request log in Grafana** shows one line per page you opened; `trace_id:<id>` finds the
   test error's line.
 
+## 4. Alerts on the bus (optional)
+
+With anfsd's webhook receiver on, a new error and a slow or failing page also arrive on the bus,
+where agents and rules can see them:
+
+```sh
+echo 'ANFSD_HOOKS_PORT=4319' >> ~/.config/anfsd/anfsd.local.env
+anfs bus restart
+pcm up telemetry          # its alert rules turn on by themselves once there is a receiver
+pcm bind glitchtip --as anfs/ui project=anfs-ui org=anfs platform=ruby-rack webhook=anfsd
+```
+
+Then press **Raise a test error** again, and **Make a slow request** (it answers after 3 seconds):
+within a minute or two `anfs event list --type 'error.*'` shows the issue and
+`anfs event list --type 'telemetry.*'` the alerts (a server error, a slow route), each with its
+link.
+
 ## Turning it off
 
 Take the lines out of `~/.config/pcm/containers/ui/local.env` and run

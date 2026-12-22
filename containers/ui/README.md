@@ -181,6 +181,8 @@ pcm down ui && pcm up ui
 
 **The test error.** The page's **Raise a test error** posts to `/admin/telemetry/test-error`, guarded as a row's action (this machine, or `ANFS_UI_REMOTE_ACTIONS=1`; same origin; the session's CSRF token), which raises `Anfs::TelemetryTestError` (its own class, so its issue stays apart from real ones). The answer is the failure page; the request's trace is an error with its `exception` event, its log line carries the trace id, and GlitchTip has the issue.
 
+**The slow request.** **Make a slow request** posts to `/admin/telemetry/test-slow`, guarded the same way, and answers after 3 seconds (`Views::Telemetry::SLOW_SECONDS`), back to the page: a request over the telemetry stack's slow-route alert (its README, "Alerts"), to see that alert fire.
+
 **The collector down** costs a request nothing (measured with the endpoint on a closed port: 2.5 against 2.7 ms median for single requests, 3.0 against 4.0 ms under 16 concurrent clients, which is the span itself, collector or not; memory flat after the first load, about 25 MB more than off for the SDK and the queue; boot as usual):
 
 | | What happens |
@@ -288,7 +290,7 @@ assets; `broken` fails to load).
 | `lib/anfs/tailnet.rb`, `views/phone.rb` | Where the ui is on the tailnet (`tsm serve list`), and System's "Open on your phone" with its QR code |
 | `lib/anfs/telemetry.rb` | Traces and the request log to the telemetry stack, when `OTEL_EXPORTER_OTLP_ENDPOINT` is set ("Telemetry") |
 | `lib/anfs/error_reports.rb` | Errors to GlitchTip with Sentry's Ruby SDK, when `SENTRY_DSN` is set ("Telemetry") |
-| `lib/anfs/telemetry_status.rb`, `views/telemetry.rb` | Admin's Telemetry: what is configured, the links, the test error (`Anfs::TelemetryTestError`) |
+| `lib/anfs/telemetry_status.rb`, `views/telemetry.rb` | Admin's Telemetry: what is configured, the links, the test error (`Anfs::TelemetryTestError`) and the slow request |
 | `lib/anfs/jobs.rb` | Commands that change something, run in the background: a kind's row action, or any owner's argv (a plugin's) |
 | `lib/anfs/organizations.rb`, `organization_routes.rb`, `views/organization.rb`, `views/organization_home.rb` | The organisations (`anfs organization list`), their pages under `/<org>`, the switcher |
 | `lib/anfs/catalog.rb`, `catalog_filters.rb` | An organisation's catalog: blueprints and targets from `anfs.catalog.list`, every kind's list page |

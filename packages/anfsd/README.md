@@ -73,11 +73,22 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   `ANFSD_BIN`, the stream's `ANFSD_STREAM_MAX_AGE` (90d) and `ANFSD_STREAM_MAX_BYTES` (1GiB), the
   duplicate window `ANFSD_DUP_WINDOW` (24h), the shipper's `ANFSD_SHIP_RATE` (100/s per space)
   and `ANFSD_SHIP_BURST` (1000), `ANFSD_MAX_RUNS` (2: runs at once on this machine),
-  `ANFSD_PODMAN` (on; `off` never runs podman), `ANFSD_RUN_EVENTS_MAX` (1000: lines a run's spool
+  `ANFSD_PODMAN` (on; `off` never runs podman), `ANFSD_HOOKS_PORT` (empty: off; a port: the
+  webhook receiver, below), `ANFSD_RUN_EVENTS_MAX` (1000: lines a run's spool
   may put in the log), `ANFSD_CLAUDE_BARE` (off; `on` runs claude with `--bare`, for an API-key
   host only). Notifications have no setting here: they are `anfs notify`'s (`ANFS_NOTIFY`,
   `ANFS_NOTIFY_CMD` in `anfs.env`); `ANFSD_NOTIFY=off` is still read by anfsd v0.50.0, with a
   warning.
+
+## Webhooks
+
+With `ANFSD_HOOKS_PORT` set, anfsd listens on `127.0.0.1:<port>` for this machine's own services'
+alerts and writes each into the machine scope: GlitchTip's new issues as `error.created`, Grafana's
+alerts as `telemetry.alert` (anfs-io/events REGISTRY.md has their data), deduped by fingerprint. A
+container reaches it at `host.containers.internal`. Every address carries this machine's token:
+`anfsd hooks url glitchtip|grafana` prints one, for the service's own settings (glitchtip's bind
+`webhook=anfsd`, telemetry's alert webhook pick it up by themselves). The runtime's README has the
+detail.
 
 ## Podman
 
