@@ -399,7 +399,7 @@ _idx_apply() {
     _idx_repos_script
     _idx_events_script
     local k v
-    for k in src_head src_dirty repos_key repo_paths repo_list scopes event_files prefixes map built gen; do
+    for k in src_head src_dirty repos_key repo_paths repo_list scopes event_files prefixes map built indexed_at gen; do
       case "$k" in
         prefixes) _ref_prefixes; v="$REPLY" ;;
         map) _idx_map_key; v="$REPLY" ;;
@@ -410,7 +410,8 @@ _idx_apply() {
         repo_list) v=$(for r in "${IDX_R[@]}"; do [[ "${IDX_RCOUNTS[$r]}" != 1 ]] || printf '%s\t%s\t%s\n' "$r" "${IDX_RLABEL[$r]}" "${IDX_RCOMMON[$r]}"; done) ;;
         scopes) v="$IDX_SCOPES" ;;
         event_files) v=$(_idx_ev_list) ;;
-        built) _iso "${EPOCHSECONDS}"; v="$REPLY" ;;
+        # indexed_at: when the index was brought current (every change of it), what a read's version says
+        built|indexed_at) _iso "${EPOCHSECONDS}"; v="$REPLY" ;;
         gen) v="$gen" ;;
       esac
       _idx_q "$v"; printf "INSERT OR REPLACE INTO meta VALUES ('%s', %s);\n" "$k" "$REPLY"

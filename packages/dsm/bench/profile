@@ -24,7 +24,8 @@
 #
 # THE READS: list (text), list.json, list.ready (--json --state ready: a filtered list), list.up
 # (--json --up: the stores above it too, as the ui's item page asks), show,
-# show.json, search, search.json, questions, questions.json, notice (notice list), notice.json.
+# show.json, search, search.json, questions, questions.json, notice (notice list), notice.json,
+# counts.json (dsm counts: what the ui's rail and Home read in place of list, questions and notice).
 # Each with --repo, as the ui asks.
 #
 # HOW IT MEASURES. Per run of a read, three timings:
@@ -203,14 +204,14 @@ if [[ -z "$item" ]]; then
 fi
 
 # The reads: name, then its dsm arguments; RPC[name] its method and params
-READS=(list list.json list.ready list.up show show.json search search.json questions questions.json notice notice.json)
+READS=(list list.json list.ready list.up show show.json search search.json questions questions.json notice notice.json counts.json)
 declare -A ARGS=(
   [list]="list" [list.json]="list --json" [list.ready]="list --json --state ready"
   [list.up]="list --json --up"
   [show]="show $item" [show.json]="show $item --json"
   [search]="search $word" [search.json]="search $word --json"
   [questions]="questions" [questions.json]="questions --json"
-  [notice]="notice list" [notice.json]="notice list --json"
+  [notice]="notice list" [notice.json]="notice list --json" [counts.json]="counts --json"
 )
 rq() { local p="${2:-}"; [[ -n "$p" ]] || p='{}'; jq -nc --arg m "$1" --arg r "$repo" --argjson p "$p" '{jsonrpc: "2.0", id: 1, method: $m, params: ({repo: $r} + $p)}'; }
 declare -A RPC=(
@@ -219,6 +220,7 @@ declare -A RPC=(
   [show.json]=$(rq dsm.show "$(jq -nc --arg i "$item" '{ref: $i}')")
   [search.json]=$(rq dsm.search "$(jq -nc --arg w "$word" '{word: [$w]}')")
   [questions.json]=$(rq dsm.questions) [notice.json]=$(rq dsm.notice.list)
+  [counts.json]=$(rq dsm.counts "$(jq -nc --arg r "$repo" '{repo: [$r]}')")
 )
 if [[ -n "$only" ]]; then
   for r in ${only//,/ }; do [[ -n "${ARGS[$r]+x}" ]] || die "--only $r: a read of ${READS[*]}" 64; done

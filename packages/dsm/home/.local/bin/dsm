@@ -225,6 +225,25 @@ written, every one. ripgrep (rg) is needed then." \
   --opt "--repo id: The source as a wsm repository id (anfs-dev/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
   --table "MATCH:ref TYPE:type STORE:store SNIPPET:snippet :title :kind :state :unit :date :path :url :store_id" --read
+cli_cmd counts "What waits on the person in many stores, in one call: STORE WAITING QUESTIONS NOTICES
+
+For each store given (--repo, once per store): the items waiting on the person
+(needs: person, not done or dropped), the open questions and the notices its
+space owes a response or an action (dsm notice list's owed), each as a count
+and its first --limit rows, with the store's version. The counts are count(*)
+on the store's index (brought current first), not its lists: what the ui's rail
+and Home read in place of every store's whole list, dsm list, questions and
+notice list. --json: an array, a store each, in the order asked: repo, store,
+version (src_head, then a hash of the working tree's changes and of the
+repos' branches: it moves whenever the store's records may have), src_head,
+dirty_hash, indexed_at (when the index was last brought current), waiting,
+questions and notices ({count, rows}: waiting's rows id, title, created,
+priority, unit; questions' item, id, prompt, asked_at, asked_by; notices' id,
+title, asker, role, date, published_at, register), the oldest waiting first. A
+store that cannot be read is {repo, error}; the others are still counted." \
+  --opt "--repo id...: A store, as a wsm repository id (anfs-dev/docs); once per store" \
+  --opt "--limit n: The first n rows of each list (default 5; 0: counts only)" \
+  --example "dsm counts --repo anfs-dev/docs --repo rws/docs --json" --read --result records
 cli_cmd index "Bring the source's index current: what changed since it was read
 
 The index (anfs-adru2) is a SQLite database of the source in dsm's cache
@@ -736,6 +755,14 @@ TOPIC
 # --- Commands: the records (~/.local/lib/dsm/format/, index/) -------------------------------------
 
 cmd_list() { _format_lib; _fmt_cmd_list "$@"; }
+cmd_counts() {
+  _format_lib
+  _notice_lib
+  _index_lib || anfs_fail 69 "DSM_INDEX is off: dsm counts reads the index"
+  # shellcheck source=/dev/null
+  source "$DSM_LIB/index/counts.sh"
+  _cn_cmd
+}
 cmd_index() {
   local stats=false
   [[ "${1:-}" != stats ]] || { stats=true; shift; }
