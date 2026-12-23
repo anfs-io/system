@@ -23,7 +23,6 @@ packages/cxm/home/.local/lib/cxm/context.sh:dsm:docs anfs-860hm # their document
 packages/dsm/home/.local/lib/dsm/format/notice.sh:wsm:spaces anfs-860hm # dsm filters wsm ls --json for the space's id and sections (step 6)
 packages/dsm/home/.local/lib/dsm/index/index.sh:anfs:events anfs-860hm # dsm's index reads anfs event ls --after <cursor> --json (step 7)
 packages/dsm/home/.local/lib/dsm/index/index.sh:wsm:spaces anfs-860hm # dsm filters wsm ls --json for the space's id and sections (step 6)
-packages/fleet/home/.local/bin/fleet:pmm:machines anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
 packages/rsm/home/.local/bin/rsm:dsm:docs anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
 packages/rsm/home/.local/bin/rsm:dsm:library anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
 packages/rsm/home/.local/lib/rsm/facts.sh:dsm:items anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)

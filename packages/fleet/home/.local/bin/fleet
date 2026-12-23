@@ -514,8 +514,11 @@ cmd_node_show() {
   fi
   IFS="$ANFS_US" read -r node os arch host joined src this path <<< "$row"
   local -a orgs=()
+  # the node's machine.yml is core's machine list (not a pmm machine): its organisations by core's
+  # reader of it
   if [[ -f "$path/machine.yml" ]]; then
-    mapfile -t orgs < <(yq -r '.organizations // {} | keys | .[]' "$path/machine.yml" 2>/dev/null </dev/null)
+    gitsrc_read_list "$path/machine.yml" 2>/dev/null
+    orgs=(${GITSRC_E_O_NAMES[@]+"${GITSRC_E_O_NAMES[@]}"})
   fi
   anfs_field node "$node"
   anfs_field host "$host"
