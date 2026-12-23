@@ -14,7 +14,7 @@
 #
 # The installed packages' declarations are `ppm list --meta sections`'s, cached in
 # $ANFS_STATE_HOME/sections/declared (key<TAB>tool<TAB>package) and made again when ppm's tracker
-# has changed since, as anfs rpc caches meta: {rpc: true}. One tool owns a section: two packages
+# or a source's package.yml has changed since (a pull changes a linked package's declaration). One tool owns a section: two packages
 # declaring one key is a conflict, refused (no section is merged from two tools).
 #
 # The contributor's side. The tool sources this library, declares the command and defines three
@@ -83,11 +83,23 @@ _anfs_sections_build() {
   mv "$cache.$$" "$cache"
 }
 
+# Whether a package.yml of the sources is newer than <cache>: a source's packages are linked live, so
+# a declaration changes with a pull and no install (ppm's tracker unchanged)
+_anfs_sections_meta_newer() {
+  local d
+  for d in "$ANFS_SOURCES_HOME"/*/*/packages; do
+    [[ -d "$d" ]] || continue
+    [[ -z "$(find -L "$d" -mindepth 2 -maxdepth 2 -name package.yml -newer "$1" -print -quit 2>/dev/null)" ]] || return 0
+  done
+  return 1
+}
+
 anfs_sections_load() {
   local cache="$ANFS_STATE_HOME/sections/declared" tracker="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"
   local key tool pkg
   ANFS_SECTION_KEYS=() ANFS_SECTION_TOOL=() ANFS_SECTION_PKG=() ANFS_SECTIONS_ERR=""
-  if [[ ! -f "$cache" ]] || { [[ -d "$tracker" ]] && [[ -n "$(find "$tracker" -newer "$cache" -print -quit 2>/dev/null)" ]]; }; then
+  if [[ ! -f "$cache" ]] || { [[ -d "$tracker" ]] && [[ -n "$(find "$tracker" -newer "$cache" -print -quit 2>/dev/null)" ]]; } ||
+     _anfs_sections_meta_newer "$cache"; then
     _anfs_sections_build "$cache" "$tracker" || return 0
   fi
   while IFS=$'\t' read -r key tool pkg; do

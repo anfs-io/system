@@ -117,6 +117,13 @@ caller() { bash -c 'set -euo pipefail; source "$ANFS_LIB/bash.sh"; source "$ANFS
   sleep 1; touch "$SEC_TRACKER/acme/docsy.yml"
   run caller 'anfs_sections_load'
   [ "$(grep -c -- '--meta sections' "$SEC_CALLS")" -eq 2 ]
+  # and when a source's package.yml changes (a pull: no install, the tracker as it was)
+  mkdir -p "$HOME/.local/share/anfs/sources/acme/anfs/packages/docsy"
+  run caller 'anfs_sections_load'
+  [ "$(grep -c -- '--meta sections' "$SEC_CALLS")" -eq 2 ]
+  sleep 1; touch "$HOME/.local/share/anfs/sources/acme/anfs/packages/docsy/package.yml"
+  run caller 'anfs_sections_load'
+  [ "$(grep -c -- '--meta sections' "$SEC_CALLS")" -eq 3 ]
 }
 
 @test "two packages declaring one section: refused, naming both" {
