@@ -103,6 +103,7 @@ columns:
   - BY
   - CATALOG
   - CATEGORIES
+  - COORDINATOR
   - COVERAGE
   - CURRENT
   - DATE

@@ -106,6 +106,31 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   cat "$EVF"/*.jsonl | grep '"type":"io.anfs.lease.claimed"' | grep -q '"severity":"info"'
 }
 
+@test "wsm ls: COORDINATOR is a live coordinator lease's kind, - when it is free or dead; --json coordinator_holder" {
+  run wsm ls acme
+  [ "$status" -eq 0 ] && [ "$output" = $'acme\tok\t-\t-' ] || { echo "$output"; false; }
+  [ "$(wsm ls acme --json | yq -p json -r '.[0] | (.coordinator_kind | tag) + " " + (.coordinator_holder | tag)')" = '!!null !!null' ]
+  holder
+  wsm lease claim --pid "$HP" --session s1 --kind claude coordinator >/dev/null
+  run wsm ls acme
+  [ "$output" = $'acme\tok\tclaude\t-' ] || { echo "$output"; false; }
+  ANFS_TABLE=aligned run wsm ls acme
+  [[ "${lines[0]}" == "SPACE"*"STATUS"*"COORDINATOR"*"NOTE" ]]
+  run wsm ls acme --json
+  [ "$(yq -p json -r '.[0] | .coordinator_kind + " " + (.coordinator_holder | to_json(0))' <<< "$output")" = "claude {\"kind\":\"claude\",\"session\":\"s1\",\"pid\":$HP}" ] || { echo "$output"; false; }
+  # another role is not the coordinator
+  holder
+  wsm lease claim --pid "$HP" --session s2 --kind herdr writer >/dev/null
+  [ "$(wsm ls acme --columns=coordinator_kind)" = claude ]
+  # its holder gone: dead, as lease holder says
+  kill "${PIDS[0]}"; wait "${PIDS[0]}" 2>/dev/null || true
+  run wsm lease holder coordinator
+  [[ "$output" == *dead* ]]
+  run wsm ls acme
+  [ "$output" = $'acme\tok\t-\t-' ] || { echo "$output"; false; }
+  [ "$(wsm ls acme --json | yq -p json -r '.[0].coordinator_holder | tag')" = '!!null' ]
+}
+
 @test "a pid alive with another start time is not the holder: why=reused" {
   holder
   wsm lease claim --pid "$HP" --session s1 coordinator >/dev/null

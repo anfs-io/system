@@ -120,9 +120,14 @@ WSM_LEASE_TABLE="SPACE:space ROLE:role HOLDER:holder STATUS:status SINCE:since R
 # A list with no SPEC, inside an organisation's folder with ANFS_SCOPE=directory, is that
 # organisation's (lib/anfs/scope.sh; _spec_scope): --all is every one's
 WSM_ALL_OPT="-a --all: Every organisation's, wherever you are (ANFS_SCOPE=directory)"
-cli_cmd list "The spaces the sources define, and the state of each installed one" --alias ls --arg "[spec]" \
+cli_cmd list "The spaces the sources define, and the state of each installed one
+
+The spaces the sources define, and the state of each installed one:
+COORDINATOR is the kind of what holds its coordinator lease now (claude,
+herdr, firstmate, shell; - when free, expired or dead), NOTE what is not
+right. Each one's directory is in --json and wsm show" --alias ls --arg "[spec]" \
   --opt "$WSM_ALL_OPT" \
-  --table "SPACE:space STATUS:status DIR:dir NOTE:note :missing :wrong :in_the_way :leftover :id :coordinator :file" --grant read
+  --table "SPACE:space STATUS:status COORDINATOR:coordinator_kind NOTE:note :dir :missing :wrong :in_the_way :leftover :id :coordinator :coordinator_holder{} :file" --grant read
 cli_cmd show "One space: its state, its space.yml, its skills and repositories
 
 One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
@@ -1603,6 +1608,20 @@ _json() {
 # One row of a list into ROWS, as anfs_row makes it, in this shell
 ROWS=""
 _row() { local IFS="$ANFS_US"; ROWS+="$*"$'\n'; }
+
+# Who holds <id>'s coordinator lease at <now> (epoch), read off its file as lease holder reads
+# it, liveness judged the same way: CH_KIND the holder's kind, CH_OBJ {kind, session, pid}; both
+# empty when the space has no id or the lease is free, expired or dead
+_coord_holder() {
+  CH_KIND="" CH_OBJ=""
+  [[ -n "${SID[$1]:-}" ]] || return 0
+  anfs_lease_read "$ANFS_LEASES_HOME/${SID[$1]}/coordinator.json" || return 0
+  anfs_lease_status "$2"
+  [[ "$L_STATUS" == listening || "$L_STATUS" == working ]] || return 0
+  CH_KIND="$L_KIND"
+  _json "$L_SESSION"
+  CH_OBJ="{\"kind\":\"$L_KIND\",\"session\":$REPLY,\"pid\":$L_PID}"
+}
 
 # The counts of an installed space: C_MISSING C_WRONG C_WAY C_LEFT; and the NOTE in REPLY
 C_MISSING=0 C_WRONG=0 C_WAY=0 C_LEFT=0
@@ -4557,7 +4576,8 @@ cmd_list() {
   _coord_load ${inst[@]+"${inst[@]}"}
 
   _ids_load
-  local idnote coord
+  local idnote coord dir now
+  _anfs_lease_now; now="$REPLY"
   for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
     [[ -z "$spec" ]] || _spec_match "$id" || continue
     [[ -z "$spec" ]] || $SP_PREFIX || detail="$id"
@@ -4568,14 +4588,16 @@ cmd_list() {
     if [[ -n "${MF_ERR[$id]:-}" ]]; then
       note="${MF_ERR[$id]%%$'\n'*}"
       if [[ -n "${INSTALLED[$id]:-}" ]]; then _home_of "$id"; else REPLY=""; fi
-      _row "$id" invalid "$REPLY" "$note${idnote:+, $idnote}" "" "" "" "" "${SID[$id]:-}" "" "${SPACE_DIR[$id]}/space.yml"
+      dir="$REPLY"; _coord_holder "$id" "$now"
+      _row "$id" invalid "$CH_KIND" "$note${idnote:+, $idnote}" "$dir" "" "" "" "" "${SID[$id]:-}" "" "$CH_OBJ" "${SPACE_DIR[$id]}/space.yml"
       continue
     fi
     # not installed: said so; no id is an installed space's problem only (an id that is invalid
     # or another space's too is the source's, and noted still)
     if [[ -z "${INSTALLED[$id]:-}" ]]; then
       [[ "$idnote" != "no id" ]] || idnote=""
-      _row "$id" "not installed" "" "$idnote" "" "" "" "" "${SID[$id]:-}" "" "${SPACE_DIR[$id]}/space.yml"
+      _coord_holder "$id" "$now"
+      _row "$id" "not installed" "$CH_KIND" "$idnote" "" "" "" "" "" "${SID[$id]:-}" "" "$CH_OBJ" "${SPACE_DIR[$id]}/space.yml"
       continue
     fi
     _space_counts "$id"
@@ -4587,12 +4609,13 @@ cmd_list() {
     [[ "$coord" != outdated ]] || note+="${note:+, }coordinator outdated"
     _home_of "$id"
     if [[ -z "$note" ]]; then status=ok; else status=partial; fi
-    _row "$id" "$status" "$REPLY" "$note${note:+${idnote:+, }}$idnote" "$C_MISSING" "$C_WRONG" "$C_WAY" "$C_LEFT" "${SID[$id]:-}" "$coord" "${SPACE_DIR[$id]}/space.yml"
+    dir="$REPLY"; _coord_holder "$id" "$now"
+    _row "$id" "$status" "$CH_KIND" "$note${note:+${idnote:+, }}$idnote" "$dir" "$C_MISSING" "$C_WRONG" "$C_WAY" "$C_LEFT" "${SID[$id]:-}" "$coord" "$CH_OBJ" "${SPACE_DIR[$id]}/space.yml"
   done
   for id in ${VANISHED_IDS[@]+"${VANISHED_IDS[@]}"}; do
     [[ -z "$spec" ]] || _spec_match_path "${VANISHED_SRC[$id]}" "${VANISHED_PATH[$id]}" || continue
     _home_of "$id"
-    _row "$id" "not in the source" "$REPLY" "" "" "" "" "" "" "" ""
+    _row "$id" "not in the source" "" "" "$REPLY" "" "" "" "" "" "" "" ""
   done
   rows="$ROWS"
   [[ -n "$rows" || -z "$spec" ]] || $SCOPED || fail "$EX_NOTFOUND" "nothing defined under $spec"

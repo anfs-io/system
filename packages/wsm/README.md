@@ -83,7 +83,7 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 
 | Command | What it does |
 | --- | --- |
-| `wsm ls [SPEC]` | Every space the sources define, and the state of each installed one: `SPACE STATUS DIR NOTE` |
+| `wsm ls [SPEC]` | Every space the sources define, and the state of each installed one: `SPACE STATUS COORDINATOR NOTE`. COORDINATOR is the kind of what holds the space's `coordinator` lease now (`claude`, `herdr`, `firstmate`, `shell`; `-` when it is free, expired or dead, as `wsm lease holder` judges it); each space's directory is in `--json` (`dir`) and `wsm show` |
 | `wsm show SPACE` | One space (an id, not a prefix): `wsm ls`'s state and its files and links, each skill and repository it declares with its state and its name, its policy (`coordinator:` and `anfs:` merged, each value's layer in a comment: `# space.yml`, `# WSM_ANFS (wsm.local.env)` or `# wsm's default`; `--json`: `merged`, the values and their provenance), the policy install recorded against it, and its `space.yml` as written (anfs-ui's space page reads `--json`) |
 | `wsm repo ls [SPEC]` | The repositories the `space.yml` files under `SPEC` declare, and their state: `REPOSITORY STATUS URL` (`--json`: `name`, how the other tools name it, and the old shape's `role` too) |
 | `wsm migrate [-n] [SPEC]` | Rewrites each `space.yml` from the old shape (a repository's `role:`, `policy:`, `dispatch:`, two YAML documents, an `except` id of another space's repository) to the new (below); `-n` prints the diff. `--commit` commits them; without it nothing is committed |
@@ -142,12 +142,14 @@ Nothing is recorded. What is installed is read off the links:
 
 | STATUS | Meaning |
 | --- | --- |
-| `not installed` | `<root>/<id>/space.yml` is not a link to the space's `space.yml` (DIR `-`; NOTE has no `no id`, an installed space's problem only) |
+| `not installed` | `<root>/<id>/space.yml` is not a link to the space's `space.yml` (`dir` null in `--json`; NOTE has no `no id`, an installed space's problem only) |
 | `ok` | installed, and every file's link is right |
 | `partial` | installed, and NOTE counts what is not: `missing` (no link yet, e.g. a file new in the source: `wsm install`), `wrong` (a link to something else), `in the way` (a file or directory of yours where a link goes: `wsm add FILE` or `wsm install -f`), `leftover` (a link whose file left the source: `wsm install` removes it) |
 | `not in the source` | the tree has the space's `space.yml` link, the source no longer has the space (`wsm remove` takes it) |
 
-`wsm ls --json` has the counts as `missing`, `wrong`, `in_the_way` and `leftover`, and `wsm ls
+`wsm ls --json` has the counts as `missing`, `wrong`, `in_the_way` and `leftover`, the coordinator
+lease's holder as `coordinator_kind` and `coordinator_holder` (`{kind, session, pid}`; null when
+none is live; `coordinator` is the policy's state, `ok` or `outdated`), and `wsm ls
 <id> --json` adds `files`: each of the space's files and its state (`ok`, `missing`, `wrong`,
 `in the way`, `leftover`), relative to the space.
 

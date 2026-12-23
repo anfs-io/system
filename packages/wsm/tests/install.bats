@@ -193,8 +193,8 @@ setup() {
   WSM_SPACES_HOME='~/ws' run wsm install acme/a
   [ "$status" -eq 0 ]
   [ -L "$HOME/ws/acme/a/space.yml" ]
-  WSM_SPACES_HOME='~/ws' run wsm ls
-  [[ "$output" == *$'acme/a\tok\t~/ws/acme/a'* ]]
+  WSM_SPACES_HOME='~/ws' run wsm ls acme/a --json
+  [ "$(yq -p json -r '.[0] | .status + " " + .dir' <<< "$output")" = "ok $HOME/ws/acme/a" ]
 }
 
 @test "a root inside a source checkout is refused" {

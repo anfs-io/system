@@ -117,7 +117,7 @@ setup() {
   [ "$(ls_field acme/main/bare id)" = null ]
 }
 
-@test "wsm ls: a space not installed says not installed, DIR -, and no 'no id' (an installed space's problem only)" {
+@test "wsm ls: a space not installed says not installed, COORDINATOR -, and no 'no id' (an installed space's problem only)" {
   run wsm ls acme/main/bare
   [ "$status" -eq 0 ] && [ "$output" = $'acme/main/bare\tnot installed\t-\t-' ]
   run wsm ls acme/main/bare --json

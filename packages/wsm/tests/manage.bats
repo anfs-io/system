@@ -21,10 +21,10 @@ setup() {
   [ "$status" -eq 0 ]
   [ "$output" = $'acme/main/finance\tnot installed\t-\t-\nacme/main/tech\tnot installed\t-\t-\nacme/spikes/tech\tnot installed\t-\t-' ]
   ANFS_TABLE=aligned run wsm ls
-  [[ "${lines[0]}" == "SPACE"*"STATUS"*"DIR"*"NOTE" ]]
+  [[ "${lines[0]}" == "SPACE"*"STATUS"*"COORDINATOR"*"NOTE" && "${lines[0]}" != *DIR* ]]
   wsm install acme/main/tech >/dev/null
   run wsm ls
-  [[ "$output" == *$'acme/main/tech\tok\t~/spaces/acme/main/tech\t-'* ]]
+  [[ "$output" == *$'acme/main/tech\tok\t-\t-'* ]]
   # nothing is recorded
   [ ! -e "$XDG_STATE_HOME/wsm" ]
 }
@@ -35,7 +35,7 @@ setup() {
   [ "$status" -eq 0 ]
   local json="$output"
   run yq -p json -r '.[0] | keys | join(" ")' <<< "$json"
-  [ "$output" = "space status dir note missing wrong in_the_way leftover id coordinator file" ]
+  [ "$output" = "space status coordinator_kind note dir missing wrong in_the_way leftover id coordinator coordinator_holder file" ]
   run yq -p json -r '.[] | select(.space == "acme/main/tech") | .dir + " " + .status + " " + .missing' <<< "$json"
   [ "$output" = "$HOME/spaces/acme/main/tech ok 0" ]
   run yq -p json -r '.[] | select(.space == "acme/spikes/tech") | (.dir | tag) + " " + .status' <<< "$json"
@@ -62,10 +62,10 @@ setup() {
   wsm install acme/main/tech >/dev/null
   rm "$src/main/tech/gone.md"
   run wsm ls
-  [[ "$output" == *$'acme/main/tech\tpartial\t~/spaces/acme/main/tech\t1 leftover'* ]]
+  [[ "$output" == *$'acme/main/tech\tpartial\t-\t1 leftover'* ]]
   space_file acme main/tech/new.md
   run wsm ls acme/main/tech
-  [ "$output" = $'acme/main/tech\tpartial\t~/spaces/acme/main/tech\t1 missing, 1 leftover' ]
+  [ "$output" = $'acme/main/tech\tpartial\t-\t1 missing, 1 leftover' ]
   run wsm ls acme/main/tech --json
   [ "$(yq -p json -r '.[0].files[] | select(.status == "leftover") | .file' <<< "$output")" = gone.md ]
   wsm install acme/main/tech >/dev/null
@@ -81,7 +81,7 @@ setup() {
   echo mine > "$HOME/spaces/acme/main/tech/a.md"
   ln -s /etc/hosts "$HOME/spaces/acme/main/tech/b.md"
   run wsm ls acme/main/tech
-  [ "$output" = $'acme/main/tech\tpartial\t~/spaces/acme/main/tech\t1 wrong, 1 in the way' ]
+  [ "$output" = $'acme/main/tech\tpartial\t-\t1 wrong, 1 in the way' ]
 }
 
 @test "a space whose space.yml left the source is not in the source, one level below a mirror; remove takes it" {
@@ -92,7 +92,7 @@ setup() {
   mkdir -p "$HOME/spaces/acme/main/old/clone/.git"
   rm -r "$src/main/old"
   run wsm ls
-  [[ "$output" == *$'acme/main/old\tnot in the source\t~/spaces/acme/main/old'* ]]
+  [[ "$output" == *$'acme/main/old\tnot in the source\t-\t-'* ]]
   run wsm ls acme/main/old --json
   [ "$(yq -p json -r '.[0].status' <<< "$output")" = "not in the source" ]
   run wsm remove -y acme/main/old
