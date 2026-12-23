@@ -67,6 +67,13 @@ manager); another door is a package later.
 - Avoid: the anfs formula, the fleet formula
 - See: [Just the package manager, for your own machines](../guides/core-alone.md)
 
+### collection
+
+The tools one door brings (core, agents or fleet), shown on the dashboard as a section of the
+menu with an overview of its own.
+
+- See: [Overview](../architecture/overview.md)
+
 ### package
 
 Software or dotfiles that ppm installs: files linked into place, and the steps that set them up.
