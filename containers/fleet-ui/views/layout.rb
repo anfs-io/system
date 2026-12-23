@@ -28,6 +28,13 @@ module Views
     def rail_menu = (@rail_menu ||= FleetMenu.new(nav: @nav, show: @show))
 
     def brand_href = "/"
+
+    # The app's mark at the top left, as anfs's ui's About logo sits (its classes: the toolkit's CSS)
+    def logo
+      a(href: "/", class: "about-logo", title: "Home", aria_label: "Home") do
+        img(src: "/apple-touch-icon.png", alt: "", width: "28", height: "28", class: "about-logo-img")
+      end
+    end
   end
 
   # The fleet ui's rail

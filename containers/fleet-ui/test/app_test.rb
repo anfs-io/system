@@ -51,6 +51,7 @@ class NodesTest < AppTest
 
     assert last_response.ok?
     assert_has last_response.body, 'href="/nodes/roberts-mbp"', 'href="/nodes/nuc1"', "this node", "linux", "amd64"
+    refute_has last_response.body, "/updates?show=nodes" # read with the page: nothing follows it
   end
 
   test "shows a node's entry: its facts and its organisations" do

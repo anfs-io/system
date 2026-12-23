@@ -54,8 +54,9 @@ class App < Roda
 
     r.root { page("Home", "home") }
     r.on "nodes" do
-      r.get(true) { layout("Nodes", "nodes", Views::Nodes.new(result: nodes.list)) }
-      r.get(:node) { |name| layout(name, "node", Views::Node.new(name:, result: nodes.show(name))) }
+      # read when the page is (the fleet's clone changes by a command, not an event): no page updates
+      r.get(true) { layout("Nodes", "nodes", Views::Nodes.new(result: nodes.list), updates: false) }
+      r.get(:node) { |name| layout(name, "node", Views::Node.new(name:, result: nodes.show(name)), updates: false) }
     end
     r.get("commands", String) { |id| page("Command", "job:#{id}") }
 
