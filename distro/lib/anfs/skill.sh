@@ -116,24 +116,19 @@ anfs_skill_package_agents() {
   yq -r '[.meta.agent] | flatten | .[] | select(. != null)' "$meta" 2>/dev/null || true
 }
 
-# The package.yml of every installed ppm package, one per line in the trackers' order (those that
-# are gone left out): the sources are read once, in one subshell, not once per package
-_anfs_skill_installed_metas() {
-  local dir="${PPM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/ppm}/installed" f
-  # anfs_dir's lookup for each, unforked: anfs_find's lines then a blank one per package, its
-  # first line (the highest-priority source that has it) the one taken
-  while IFS= read -r f; do
-    [[ -f "$f" ]] && printf '%s\n' "$f"
-  done < <(
-    ANFS_RESOLVE_MARKER="" ANFS_NAME_NEST=false
-    anfs_sources packages 2>/dev/null || exit 0
-    for tracker in "$dir"/*/*.yml; do
-      [[ -f "$tracker" ]] || continue
-      repo="${tracker%/*}" repo="${repo##*/}" pkg="${tracker##*/}" pkg="${pkg%.yml}"
-      anfs_find "$ANFS_SRC_KIND" "$repo/$pkg" 0 -2 2>/dev/null
-      echo
-    done | awk -F '\t' '!NF { first = 1; next } first == 0 { next } { first = 0; if ($3 != "") print $3 "/package.yml" }' first=1
-  )
+# What is installed, ppm's to say (lib/ppm/installed.sh: its records are its own)
+_anfs_skill_ppm() { declare -F ppm_installed >/dev/null || source "${BASH_SOURCE[0]%/*}/../ppm/installed.sh"; }
+
+# meta.<key> of every installed ppm package that declares it (ppm_installed_meta: the package its
+# organisation's highest-priority source has, those that are gone left out), as one JSON array in
+# the records' order
+_anfs_skill_meta_values() {
+  local q v out=""
+  _anfs_skill_ppm
+  while IFS=$'\t' read -r q v; do
+    [[ -z "$v" ]] || out+="${out:+,}$v"
+  done < <(ppm_installed_meta "$1" 2>/dev/null)
+  printf '[%s]' "$out"
 }
 
 # yq <expr> over <files> in one run; when one of them does not parse (the whole run fails), each
@@ -150,12 +145,11 @@ _anfs_skill_yq_each() {
   for f in "$@"; do yq -r "$expr" "$f" 2>/dev/null || true; done
 }
 
-# The agent ids of every installed ppm package that declares meta.agent, csv. The package is read
-# from the tracker's path, so a package a higher-priority source overrides is the installed one.
+# The agent ids of every installed ppm package that declares meta.agent, csv: each the installed
+# layer's (its organisation's), so a package a higher-priority source overrides is the installed one.
 anfs_skill_agents() {
-  local -a metas=()
-  mapfile -t metas < <(_anfs_skill_installed_metas)
-  _anfs_skill_yq_each '[.meta.agent] | flatten | .[] | select(. != null)' "${metas[@]}" | sort -u | paste -sd, -
+  _anfs_skill_meta_values agent | yq -p json -r '.[] | [.] | flatten | .[] | select(. != null)' 2>/dev/null |
+    sort -u | paste -sd, -
 }
 
 # `skills list --json` names agents by display name, the command line by id. An unknown id is 1,
@@ -430,13 +424,13 @@ anfs_skill_folders() {
 # each skill calls it first, so the forks inherit it.
 declare -gA _ANFS_SKILL_FOLDERS=()
 _anfs_skill_folders() {
-  local key="$1|" t out
-  local -a metas=()
-  for t in "${PPM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/ppm}"/installed/*/*.yml; do key+="${t##*/installed/} "; done
+  local key="$1|" out
+  _anfs_skill_ppm
+  ppm_installed_names; key+="$REPLY"
   if [[ -n "${_ANFS_SKILL_FOLDERS[$key]+x}" ]]; then REPLY="${_ANFS_SKILL_FOLDERS[$key]}"; return 0; fi
   gitsrc_collect
-  mapfile -t metas < <(_anfs_skill_installed_metas)
-  out=$(ANFS_SKILL_SCOPE="$1" _anfs_skill_yq_each '[.meta.skills[strenv(ANFS_SKILL_SCOPE)]] | flatten | .[] | select(. != null)' ${metas[@]+"${metas[@]}"} \
+  out=$(_anfs_skill_meta_values skills | ANFS_SKILL_SCOPE="$1" yq -p json -r \
+      '.[] | select(tag == "!!map") | [.[strenv(ANFS_SKILL_SCOPE)]] | flatten | .[] | select(. != null)' 2>/dev/null \
     | awk 'NF && !seen[$0]++')
   _ANFS_SKILL_FOLDERS[$key]="$out"
   REPLY="$out"
