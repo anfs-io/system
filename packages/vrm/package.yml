@@ -15,4 +15,4 @@ links: [.local/lib/vrm/, .local/lib/anfs.d/vrm/]
 # The kind vrm owns (the kinds register, core's lib/anfs/kinds): releases/<name>/release.yml
 meta:
   kinds:
-    - {name: releases, noun: release, summary: "Releases: a reconciled state, versioned and tagged"}
+    - {name: releases, noun: release, summary: "Releases: a reconciled state, versioned"}
