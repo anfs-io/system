@@ -390,7 +390,7 @@ module Anfs
         # Running machines: MACHINE ARCH BACKEND PID SSH FROM. In a project, its
         # own; -a, every one
         #
-        # Method pmm.ps (pmm ps). Grant: write. Package: anfs/pmm.
+        # Method pmm.ps (pmm ps). Grant: read. Package: anfs/pmm.
         # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Every machine, in a project too
@@ -1572,12 +1572,12 @@ module Anfs
 
           # Print a setting's value; exit 1 when it has none
           #
-          # Method pmm.config.get (pmm config get). Grant: write. Package: anfs/pmm.
+          # Method pmm.config.get (pmm config get). Grant: read. Package: anfs/pmm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric] (required; the argument setting)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def get(

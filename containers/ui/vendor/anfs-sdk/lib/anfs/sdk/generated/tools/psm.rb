@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # skills: agent skills from your sources (linked, live) or npx
       #
-      # The tool psm (anfs/psm). psm: 8 methods, the groups agent.
+      # The tool psm (anfs/psm). psm: 9 methods, the groups agent.
       class Psm < ::Anfs::SDK::Tool
         # The psm agent commands
         def agent
@@ -273,6 +273,46 @@ module Anfs
             "yes" => yes
           }
           call("psm.cd", params, &)
+        end
+
+        # This tool's section of a new space's space.yml (skills)
+        #
+        # The space-sections contract (lib/anfs/sections.sh): wsm new calls it
+        # for its section; the ui's wizard calls it over RPC. --questions prints
+        # what it asks and the section its defaults make; otherwise it prints the
+        # section from --answers, or asked at the terminal with -i. It writes
+        # nothing.
+        #
+        # Method psm.section (psm section). Grant: read. Package: anfs/psm.
+        # Experimental: it may change or go in any release.
+        #
+        # @param space [String, Numeric] The new space's id (ID)
+        # @param defaults [String, Numeric] The default in force, the cascade's (null: the tool's own) (JSON)
+        # @param answers [String, Numeric] The answers, by question id (a JSON object) (JSON)
+        # @param questions [Boolean] Print the questions and the defaults' section
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param key [String, Numeric] (required; the argument key)
+        # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+        #   is then {"exit" => 0}
+        def section(
+          key:,
+          space: nil,
+          defaults: nil,
+          answers: nil,
+          questions: nil,
+          yes: nil,
+          &
+        )
+          params = {
+            "space" => space,
+            "defaults" => defaults,
+            "answers" => answers,
+            "questions" => questions,
+            "yes" => yes,
+            "key" => key
+          }
+          call("psm.section", params, &)
         end
 
         # psm agent: 2 methods

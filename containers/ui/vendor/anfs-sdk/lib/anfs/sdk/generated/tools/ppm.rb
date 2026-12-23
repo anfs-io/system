@@ -366,7 +366,7 @@ module Anfs
         # terminal only what is not ok is listed (--all: every path), then a
         # summary; --json is every path. Exit 1 when any is not ok.
         #
-        # Method ppm.check (ppm check). Grant: write.
+        # Method ppm.check (ppm check). Grant: read.
         # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Every path, the ok ones too
@@ -413,12 +413,12 @@ module Anfs
 
         # A package's dependency tree
         #
-        # Method ppm.deps (ppm deps). Grant: write.
+        # Method ppm.deps (ppm deps). Grant: read.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param package [String, Numeric, Array<String, Numeric>] (required; the argument package...)
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @return [Object] as the JSON has it (no result declared) (a Hash)
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def deps(
@@ -845,12 +845,12 @@ module Anfs
 
           # Print a setting's value; exit 1 when it has none
           #
-          # Method ppm.config.get (ppm config get). Grant: write.
+          # Method ppm.config.get (ppm config get). Grant: read.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric] (required; the argument setting)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def get(

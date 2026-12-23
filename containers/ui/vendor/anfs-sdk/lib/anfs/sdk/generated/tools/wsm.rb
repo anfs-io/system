@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # spaces: directories of your sources, linked into place with their repositories
       #
-      # The tool wsm (anfs/wsm). wsm: 13 methods, the groups repo, role, skill, mcp, event, lease,
+      # The tool wsm (anfs/wsm). wsm: 15 methods, the groups repo, role, skill, mcp, event, lease,
       # config.
       class Wsm < ::Anfs::SDK::Tool
         # The wsm repo commands
@@ -121,6 +121,20 @@ module Anfs
           space: nil,
           space_yml: nil,
           status: nil
+        )
+
+        # The result of wsm.sections: a row with the fields default (String, nil), from (String, nil), key
+        # (String, nil), package (String, nil), questions (Numeric, nil), section (Hash, nil), space (String,
+        # nil), tool (String, nil).
+        SectionsResult = ::Anfs::SDK::Result.define(
+          default: nil,
+          from: nil,
+          key: nil,
+          package: nil,
+          questions: nil,
+          section: nil,
+          space: nil,
+          tool: nil
         )
 
         # The result of wsm.id: a row with the fields id (String, nil), space (String, nil), status (String,
@@ -297,11 +311,21 @@ module Anfs
         # where you are. With ANFS_SCOPE=directory a bare NAME is a child of the
         # space you are in (anfs/marketing in ~/spaces/anfs), and show, path, cd,
         # install and remove take one the same way. Installed too when the space
-        # around it is. --commit commits its space.yml in the source
+        # around it is. --commit commits its space.yml in the source.
+        #
+        # Every tool that owns a section of space.yml (package.yml meta:
+        # sections:) gives its part: with -i each asks its questions at the
+        # terminal; without, each takes its defaults, from the machine's,
+        # the organisation's and the ancestors' sections: maps. wsm merges them,
+        # checks the result against the schema and writes the file once, silent
+        # but for what comes next (-v says which tool wrote what). wsm sections
+        # shows what would be asked; --answers gives the answers, by section
         #
         # Method wsm.new (wsm new). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
+        # @param answers [String, Numeric] The answers, a JSON object by section: {"stores": {"store": "own"}}
+        #   (JSON)
         # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
         # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -311,18 +335,78 @@ module Anfs
         #   is then {"exit" => 0}
         def new(
           space:,
+          answers: nil,
           commit: nil,
           no_commit: nil,
           yes: nil,
           &
         )
           params = {
+            "answers" => answers,
             "commit" => commit,
             "no_commit" => no_commit,
             "yes" => yes,
             "space" => space
           }
           call("wsm.new", params, &)
+        end
+
+        # What wsm new would ask for a space: each tool's section
+        #
+        # Each tool's section of a new space's space.yml: KEY TOOL FROM DEFAULT
+        # QUESTIONS, how many it asks (--json: them, for a form) and the default
+        # in force, with the layer it comes from (machine.yml, the organisation,
+        # an ancestor's sections:) or the tool's own. Nothing is written
+        #
+        # Method wsm.sections (wsm sections). Grant: read. Package: anfs/wsm.
+        # Experimental: it may change or go in any release.
+        #
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param key [String, Array<String>] Only the rows whose key matches: globs (--key=GLOBS)
+        # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+        # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
+        # @param default [String, Array<String>] Only the rows whose default matches: globs (--default=GLOBS)
+        # @param questions [String, Array<String>] Only the rows whose questions matches: globs
+        #   (--questions=GLOBS)
+        # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
+        # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
+        # @param section [String, Array<String>] Only the rows whose section matches: globs (--section=GLOBS)
+        # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+        # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param space_arg [String, Numeric] (required; the argument space)
+        # @return [Array<SectionsResult>] a row each: the fields are SectionsResult's
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+        #   is then {"exit" => 0}
+        def sections(
+          space_arg:,
+          yes: nil,
+          key: nil,
+          tool: nil,
+          from: nil,
+          default: nil,
+          questions: nil,
+          package: nil,
+          space: nil,
+          section: nil,
+          sort: nil,
+          columns: nil,
+          &
+        )
+          params = {
+            "yes" => yes,
+            "key" => key,
+            "tool" => tool,
+            "from" => from,
+            "default" => default,
+            "questions" => questions,
+            "package" => package,
+            "space" => space,
+            "section" => section,
+            "sort" => sort,
+            "columns" => columns,
+            "space_arg" => space_arg
+          }
+          call("wsm.sections", params, &)
         end
 
         # Move files from the spaces tree into the source and link them back
@@ -409,7 +493,7 @@ module Anfs
         # filed by it). No SPEC: the space around .; a prefix: SPACE STATUS ID rows
         # (STATUS ok, no id, invalid id, duplicate id; with --new kept, new, not written)
         #
-        # Method wsm.id (wsm id). Grant: write. Package: anfs/wsm.
+        # Method wsm.id (wsm id). Grant: read, write with new. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param new [Boolean] Write an id into each space SPEC names that has none (never changes one); an
@@ -638,6 +722,46 @@ module Anfs
             "source" => source
           }
           call("wsm.move", params, &)
+        end
+
+        # This tool's section of a new space's space.yml (mcp)
+        #
+        # The space-sections contract (lib/anfs/sections.sh): wsm new calls it
+        # for its section; the ui's wizard calls it over RPC. --questions prints
+        # what it asks and the section its defaults make; otherwise it prints the
+        # section from --answers, or asked at the terminal with -i. It writes
+        # nothing.
+        #
+        # Method wsm.section (wsm section). Grant: read. Package: anfs/wsm.
+        # Experimental: it may change or go in any release.
+        #
+        # @param space [String, Numeric] The new space's id (ID)
+        # @param defaults [String, Numeric] The default in force, the cascade's (null: the tool's own) (JSON)
+        # @param answers [String, Numeric] The answers, by question id (a JSON object) (JSON)
+        # @param questions [Boolean] Print the questions and the defaults' section
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param key [String, Numeric] (required; the argument key)
+        # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+        #   is then {"exit" => 0}
+        def section(
+          key:,
+          space: nil,
+          defaults: nil,
+          answers: nil,
+          questions: nil,
+          yes: nil,
+          &
+        )
+          params = {
+            "space" => space,
+            "defaults" => defaults,
+            "answers" => answers,
+            "questions" => questions,
+            "yes" => yes,
+            "key" => key
+          }
+          call("wsm.section", params, &)
         end
 
         # wsm repo: 6 methods
@@ -921,7 +1045,7 @@ module Anfs
           # id, uncommitted (in the working tree, not on the default branch yet),
           # invalid id, duplicate id, not cloned
           #
-          # Method wsm.repo.id (wsm repo id). Grant: write. Package: anfs/wsm.
+          # Method wsm.repo.id (wsm repo id). Grant: read, write with new. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param new [Boolean] Write an id into each clone named that has none (never changes one), to commit
@@ -1551,13 +1675,13 @@ module Anfs
           # Print the role's holder in the space at . (its actor, session, pid
           # and status); exit 0 when the lease is live, 1 when it is free, expired or dead
           #
-          # Method wsm.lease.holder (wsm lease holder). Grant: write. Package: anfs/wsm.
+          # Method wsm.lease.holder (wsm lease holder). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param space [String, Numeric] The space SPEC names instead of the one at . (SPEC)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param role [String, Numeric] (required; the argument role)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def holder(
@@ -1744,12 +1868,12 @@ module Anfs
 
           # Print a setting's value; exit 1 when it has none
           #
-          # Method wsm.config.get (wsm config get). Grant: write. Package: anfs/wsm.
+          # Method wsm.config.get (wsm config get). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric] (required; the argument setting)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def get(

@@ -554,7 +554,7 @@ module Anfs
         # project only its own, -a every one. Every resource, running or not, is
         # pcm list; podman's own view is podman ps --filter label=io.pcm.id
         #
-        # Method pcm.ps (pcm ps). Grant: write. Package: anfs/pcm.
+        # Method pcm.ps (pcm ps). Grant: read. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Every container, in a project too
@@ -804,7 +804,7 @@ module Anfs
         # upgrade installs, NEXT the newest major, SOURCE the source's own pin (the
         # schema's default; a note says when it is behind)
         #
-        # Method pcm.outdated (pcm outdated). Grant: write. Package: anfs/pcm.
+        # Method pcm.outdated (pcm outdated). Grant: read. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1103,11 +1103,11 @@ module Anfs
           # on a Mac without hardware virtualization (a VM), where podman's
           # machine can't start. Linux: always 0
           #
-          # Method pcm.machine.supported (pcm machine supported). Grant: write. Package: anfs/pcm.
+          # Method pcm.machine.supported (pcm machine supported). Grant: read. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def supported(
@@ -1185,12 +1185,12 @@ module Anfs
 
           # Print a setting's value; exit 1 when it has none
           #
-          # Method pcm.config.get (pcm config get). Grant: write. Package: anfs/pcm.
+          # Method pcm.config.get (pcm config get). Grant: read. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric] (required; the argument setting)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def get(

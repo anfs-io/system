@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # the agent manager: agents, harnesses, and what each runs
       #
-      # The tool agm (anfs/agm). agm: 15 methods, the groups harness, host, guard, skip, hook, config,
+      # The tool agm (anfs/agm). agm: 16 methods, the groups harness, host, guard, skip, hook, config,
       # run.
       class Agm < ::Anfs::SDK::Tool
         # The agm harness commands
@@ -357,6 +357,46 @@ module Anfs
           call("agm.check", params, &)
         end
 
+        # This tool's section of a new space's space.yml (agents)
+        #
+        # The space-sections contract (lib/anfs/sections.sh): wsm new calls it
+        # for its section; the ui's wizard calls it over RPC. --questions prints
+        # what it asks and the section its defaults make; otherwise it prints the
+        # section from --answers, or asked at the terminal with -i. It writes
+        # nothing.
+        #
+        # Method agm.section (agm section). Grant: read. Package: anfs/agm.
+        # Experimental: it may change or go in any release.
+        #
+        # @param space [String, Numeric] The new space's id (ID)
+        # @param defaults [String, Numeric] The default in force, the cascade's (null: the tool's own) (JSON)
+        # @param answers [String, Numeric] The answers, by question id (a JSON object) (JSON)
+        # @param questions [Boolean] Print the questions and the defaults' section
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param key [String, Numeric] (required; the argument key)
+        # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+        #   is then {"exit" => 0}
+        def section(
+          key:,
+          space: nil,
+          defaults: nil,
+          answers: nil,
+          questions: nil,
+          yes: nil,
+          &
+        )
+          params = {
+            "space" => space,
+            "defaults" => defaults,
+            "answers" => answers,
+            "questions" => questions,
+            "yes" => yes,
+            "key" => key
+          }
+          call("agm.section", params, &)
+        end
+
         # Start a space's long-running agents (anfsd keeps them running)
         #
         # Start a space's long-running agents (its agents: entries with run: always):
@@ -536,7 +576,7 @@ module Anfs
         # The events a rule rejected for its queue or its rate and never ran: EVENT
         # SUBJECT RULE (space/rule) REASON AGE (agm redispatch takes them)
         #
-        # Method agm.unhandled (agm unhandled). Grant: write. Package: anfs/agm.
+        # Method agm.unhandled (agm unhandled). Grant: read. Package: anfs/agm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1458,12 +1498,12 @@ module Anfs
 
           # Print a setting's value; exit 1 when it has none
           #
-          # Method agm.config.get (agm config get). Grant: write. Package: anfs/agm.
+          # Method agm.config.get (agm config get). Grant: read. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric] (required; the argument setting)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def get(

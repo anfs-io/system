@@ -163,7 +163,7 @@ module Anfs
                bad: { "missing" => "In the source lists, not cloned or linked yet: anfs source update <source>." },
                mute: { "local" => "A local directory that is not a git clone: nothing to commit or push." }
              )),
-    Kind.new(key: "stacks", label: "Stacks", tool: "anfs", args: %w[list], id: "stack",
+    Kind.new(key: "stacks", label: "Stacks", tool: "stm", args: %w[list], id: "stack",
              unset: "not installed",
              columns: { "Stack" => "stack", "Version" => "version" },
              statuses: {

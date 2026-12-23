@@ -40,18 +40,18 @@ class FakeTools < Anfs::RPC
     *[%w[packages package ppm package.yml installed], %w[containers container pcm compose.yml installed],
       %w[machines machine pmm machine.yml installed], %w[images image pmm image.yml installed],
       %w[skills skill psm SKILL.md installed], %w[spaces space wsm space.yml installed nested],
-      %w[stacks stack anfs stack.yml], %w[isos iso iso isos.yml entries]].map do |kind, noun, tool, manifest, *flags|
-      { "kind" => kind, "class" => "resource", "noun" => noun, "tool" => tool, "manifest" => manifest,
+      %w[stacks stack stm stack.yml], %w[isos iso iso isos.yml entries]].map do |kind, noun, tool, manifest, *flags|
+      { "kind" => kind, "type" => "resource", "noun" => noun, "tool" => tool, "manifest" => manifest,
         "package" => "core", "flags" => flags }
     end,
     *[%w[people person hrm person.yml], %w[reports report rsm report.md], %w[releases release vrm release.yml],
       %w[devices device dvm device.yml], %w[agents agent agm agent.yml], %w[blueprints blueprint pim blueprint.yml],
       %w[targets target pim target.yml]].map do |kind, noun, tool, manifest|
-      { "kind" => kind, "class" => "resource", "noun" => noun, "tool" => tool, "manifest" => manifest,
+      { "kind" => kind, "type" => "resource", "noun" => noun, "tool" => tool, "manifest" => manifest,
         "package" => tool, "flags" => [] }
     end,
     *[%w[items item], %w[units unit], %w[docs document], %w[register notice]].map do |kind, noun|
-      { "kind" => kind, "class" => "record", "noun" => noun, "tool" => "dsm", "manifest" => nil, "package" => "dsm",
+      { "kind" => kind, "type" => "record", "noun" => noun, "tool" => "dsm", "manifest" => nil, "package" => "dsm",
         "flags" => [] }
     end
   ].freeze

@@ -144,11 +144,11 @@ module Anfs
 
         # The manual tailnet setup, plus what can be checked from here
         #
-        # Method tsm.prereqs (tsm prereqs). Grant: write. Package: anfs/tsm.
+        # Method tsm.prereqs (tsm prereqs). Grant: read. Package: anfs/tsm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @return [String] as the JSON has it (no result declared)
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def prereqs(
@@ -163,7 +163,7 @@ module Anfs
 
         # Paths, binary, daemon state, credential and key-handoff mode
         #
-        # Method tsm.info (tsm info). Grant: write. Package: anfs/tsm.
+        # Method tsm.info (tsm info). Grant: read. Package: anfs/tsm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -337,12 +337,12 @@ module Anfs
 
           # Print a setting's value; exit 1 when it has none
           #
-          # Method tsm.config.get (tsm config get). Grant: write. Package: anfs/tsm.
+          # Method tsm.config.get (tsm config get). Grant: read. Package: anfs/tsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric] (required; the argument setting)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def get(

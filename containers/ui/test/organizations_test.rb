@@ -59,7 +59,7 @@ module OrgFixtures
     lists = { "blueprints" => BLUEPRINTS, "targets" => TARGETS, "people" => PEOPLE }
     return lists[kind] if lists.key?(kind)
 
-    resource = FakeTools::CATALOG_KINDS.any? { it["kind"] == kind && it["class"] == "resource" }
+    resource = FakeTools::CATALOG_KINDS.any? { it["kind"] == kind && it["type"] == "resource" }
     resource ? [] : FakeTools.failure("no such kind")
   end
 

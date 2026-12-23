@@ -40,6 +40,6 @@ module Anfs
     end
 
     # The row's text fields, in Kind's order
-    FIELDS = %w[kind class noun tool package].freeze
+    FIELDS = %w[kind type noun tool package].freeze
   end
 end

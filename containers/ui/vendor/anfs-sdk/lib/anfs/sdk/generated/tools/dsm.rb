@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # the document store manager: a space's items, units, documents, questions and register
       #
-      # The tool dsm (anfs/dsm). dsm: 20 methods, the groups unit, new, notice, format, store, config.
+      # The tool dsm (anfs/dsm). dsm: 21 methods, the groups unit, new, notice, format, store, config.
       class Dsm < ::Anfs::SDK::Tool
         # The dsm unit commands
         def unit
@@ -1676,12 +1676,17 @@ module Anfs
         #
         # FILE LINE RULE SEVERITY MESSAGE, a row per finding. Exit 0 clean, 1 an
         # error, 2 warnings only (0 with --warn-ok). With the project's repos (the
-        # source is a project's): done items whose commits are not merged.
+        # source is a project's): done items whose commits are not merged. The
+        # glossaries (GLOSSARY.md, the tree's docs/concepts/glossary.md): their shape,
+        # and each word they avoid in an open item, a unit, a standard, a guide or a
+        # consumers' page (vocabulary; info where glossary.vocabulary says so: counted,
+        # listed with --info, never an exit).
         #
-        # Method dsm.lint (dsm lint). Grant: write. Package: anfs/dsm.
+        # Method dsm.lint (dsm lint). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param warn_ok [Boolean] Warnings alone exit 0
+        # @param info [Boolean] List the info findings too
         # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1699,6 +1704,7 @@ module Anfs
         #   is then {"exit" => 0}
         def lint(
           warn_ok: nil,
+          info: nil,
           repo: nil,
           space: nil,
           yes: nil,
@@ -1714,6 +1720,7 @@ module Anfs
         )
           params = {
             "warn_ok" => warn_ok,
+            "info" => info,
             "repo" => repo,
             "space" => space,
             "yes" => yes,
@@ -1796,6 +1803,46 @@ module Anfs
             "dir" => dir
           }
           call("dsm.migrate", params, &)
+        end
+
+        # This tool's section of a new space's space.yml (stores)
+        #
+        # The space-sections contract (lib/anfs/sections.sh): wsm new calls it
+        # for its section; the ui's wizard calls it over RPC. --questions prints
+        # what it asks and the section its defaults make; otherwise it prints the
+        # section from --answers, or asked at the terminal with -i. It writes
+        # nothing.
+        #
+        # Method dsm.section (dsm section). Grant: read. Package: anfs/dsm.
+        # Experimental: it may change or go in any release.
+        #
+        # @param space [String, Numeric] The new space's id (ID)
+        # @param defaults [String, Numeric] The default in force, the cascade's (null: the tool's own) (JSON)
+        # @param answers [String, Numeric] The answers, by question id (a JSON object) (JSON)
+        # @param questions [Boolean] Print the questions and the defaults' section
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param key [String, Numeric] (required; the argument key)
+        # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+        #   is then {"exit" => 0}
+        def section(
+          key:,
+          space: nil,
+          defaults: nil,
+          answers: nil,
+          questions: nil,
+          yes: nil,
+          &
+        )
+          params = {
+            "space" => space,
+            "defaults" => defaults,
+            "answers" => answers,
+            "questions" => questions,
+            "yes" => yes,
+            "key" => key
+          }
+          call("dsm.section", params, &)
         end
 
         # dsm unit: 2 methods
@@ -1970,15 +2017,16 @@ module Anfs
           #
           # --type adr (adr/, or .anfs/store.yml's docs.adr: the next number, <prefix>-NNN-
           # <slug>.md or the project's pattern's, status proposed, today's date, MADR's
-          # sections), standard (standards/, status draft), guide (guides/), note
-          # (notes/), or one of the project's types (docs.types, at docs.<type>.dir).
+          # sections), standard (standards/, status draft), guide (guides/), glossary
+          # (GLOSSARY.md at the root, one a store: FORMAT.md 2.13), note (notes/), or one
+          # of the project's types (docs.types, at docs.<type>.dir).
           # Prints its path (FORMAT.md 2.9), then its link in the anfs ui when
           # DSM_UI_URL is set (--json: path, type, url).
           #
           # Method dsm.new.doc (dsm new doc). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
-          # @param type [String, Numeric] adr, standard, guide, note (or the project's) (type)
+          # @param type [String, Numeric] adr, standard, guide, glossary, note (or the project's) (type)
           # @param unit [String, Numeric] The unit it belongs to (a standard: its owner) (unit)
           # @param items [String, Numeric] The items it concerns or came from (comma-separated) (ids)
           # @param description [String, Numeric] One sentence: what it says, or concluded (text)
@@ -2823,12 +2871,12 @@ module Anfs
 
           # Print a setting's value; exit 1 when it has none
           #
-          # Method dsm.config.get (dsm config get). Grant: write. Package: anfs/dsm.
+          # Method dsm.config.get (dsm config get). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric] (required; the argument setting)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def get(
