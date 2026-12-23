@@ -344,6 +344,68 @@ cmd_session_watch() {
     anfs_item "${friendly:-$name}" "$ev" "$word${dir:+ in $dir}"
     [[ -z "$dir" || ! -d "$dir" ]] || ( cd -- "$dir" && "$0" hook run "$ev" --dir "$dir" </dev/null >/dev/null 2>&1 ) || true
     [[ "$ev" != idle || -z "$friendly" ]] || _agm_outbox_flush "$host" "$friendly" "$name"
+    # ended (the program quit, hc kill): what it left running goes with it
+    if [[ "$ev" == stop ]]; then _agm_session_sweep "$name"; [[ -z "$REPLY" ]] || anfs_item "${friendly:-$name}" swept "ended what it left running: $REPLY"; fi
   done < <("$host" watch ${find[@]+"${find[@]}"})
   return 1
+}
+
+# --- the end of a session: everything it started (anfs-zx2g6, shortfall 12) ---------------------
+#
+# A program's own daemons escape its terminal: OpenCode's `opencode serve --service` and its pty
+# daemon are re-parented to launchd and outlive `hc kill`. Every program a session host starts has
+# AGM_SESSION_NAME=<name> in its environment, and what it starts inherits it, so the processes of
+# a session are found by that variable, whatever their parent: harness-neutral, nothing to
+# declare. A harness whose daemon clears its environment would need its adapter to say more.
+
+# The pids whose environment has AGM_SESSION_NAME=<name>, one a line; never this process or its
+# ancestors (agm run from inside the session)
+_agm_session_pids() {
+  local name="$1" p f self=" $$ " q
+  [[ "$name" =~ ^[a-z0-9_-]{1,32}$ ]] || return 0
+  q=$$
+  while [[ -n "$q" && "$q" != 0 && "$q" != 1 ]]; do self+="$q "; q=$(ps -o ppid= -p "$q" 2>/dev/null | tr -d ' '); done
+  if [[ -d /proc/self ]]; then
+    for f in /proc/[0-9]*/environ; do
+      p="${f#/proc/}" p="${p%/environ}"
+      [[ "$self" != *" $p "* ]] || continue
+      tr '\0' '\n' < "$f" 2>/dev/null | grep -qxF "AGM_SESSION_NAME=$name" && printf '%s\n' "$p"
+    done
+  else
+    # macOS: ps -E shows each of your own processes' environment after its command
+    ps -A -E -ww -o pid= -o command= 2>/dev/null | awk -v n="AGM_SESSION_NAME=$name" -v self="$self" '
+      { for (i = 2; i <= NF; i++) if ($i == n) { if (index(self, " " $1 " ") == 0) print $1; break } }'
+  fi
+  return 0
+}
+
+# End what session <name> left running: TERM, then KILL after AGM_SWEEP_GRACE seconds (default 5);
+# the pids it ended, into REPLY
+_agm_session_sweep() {
+  local name="$1" i left pids
+  pids=$(_agm_session_pids "$name")
+  REPLY=""
+  [[ -n "$pids" ]] || return 0
+  REPLY=$(tr '\n' ' ' <<< "$pids"); REPLY="${REPLY% }"
+  # shellcheck disable=SC2086
+  kill -TERM $pids 2>/dev/null || true
+  for (( i = 0; i < ${AGM_SWEEP_GRACE:-5} * 5; i++ )); do
+    left=$(for p in $pids; do ! kill -0 "$p" 2>/dev/null || echo "$p"; done)
+    [[ -n "$left" ]] || return 0
+    sleep 0.2
+  done
+  # shellcheck disable=SC2086
+  kill -KILL $left 2>/dev/null || true
+}
+
+# agm session stop <session>: the host stops it, then what it started is ended too
+cmd_session_stop() {
+  local host name
+  _agm_host; host="$REPLY"
+  _agm_session_find "$host" "$1" || anfs_fail_next 1 "agm session ls" "no session $1"
+  name="$REPLY"
+  anfs_confirm "stop ends session $1 ($name) and every process it started" "Stop it?"
+  "$host" stop "$name" </dev/null || anfs_fail 1 "$AGM_HOST could not stop $name"
+  _agm_session_sweep "$name"
+  anfs_item "$1" stopped "$name${REPLY:+; also ended: $REPLY}"
 }

@@ -644,3 +644,42 @@ spike_spaces() {
   [[ "$(cat "$FX/sessions/mktid12345-aaaa.input")" != *two* ]]
   [ "$(yq -p json -oy -r '.text' "$XDG_STATE_HOME/agm/outbox/acme%mkt%writer.jsonl")" = two ]
 }
+
+# A daemon of session <name>: forked, its own session (setsid), re-parented to init, as OpenCode's
+# opencode serve is; its pid into the file <pidfile>
+daemon() {
+  FAKE_BASH=$(command -v bash) AGM_SESSION_NAME="$1" perl -e 'use POSIX; my $f = shift; fork and exit; POSIX::setsid(); fork and exit;
+    open(my $h, ">", $f); print $h "$$\n"; close $h; open(STDIN, "</dev/null"); open(STDOUT, ">/dev/null"); open(STDERR, ">/dev/null");
+    exec $ENV{FAKE_BASH}, "-c", "while :; do sleep 1; done"' "$2" 3>&-
+  local i; for i in $(seq 50); do [[ -s "$2" ]] && break; sleep 0.1; done
+}
+
+@test "session stop: the host stops it, and what it started that outlived it (a daemon, by AGM_SESSION_NAME) ends too; another session's stays" {
+  harnesses; host; spike_spaces
+  sess mktid12345-aaaa x org=acme space=mkt harness=h1 role=writer
+  daemon mktid12345-aaaa "$T/d1.pid"
+  daemon mktid12345-zzzz "$T/d2.pid"
+  d1=$(cat "$T/d1.pid") d2=$(cat "$T/d2.pid")
+  kill -0 "$d1" && kill -0 "$d2"
+  [ "$(ps -o ppid= -p "$d1" | tr -d ' ')" = 1 ]
+  AGM_SWEEP_GRACE=2 agm session stop acme/mkt/writer -y
+  [ "$status" -eq 0 ]
+  [ ! -f "$FX/sessions/mktid12345-aaaa" ]
+  [[ "$stderr$output" == *"also ended: $d1"* ]]
+  sleep 0.3
+  ! kill -0 "$d1" 2>/dev/null
+  kill -0 "$d2"
+  kill "$d2"
+}
+
+@test "session watch: a session that ended takes what it left running with it" {
+  harnesses; host; spike_spaces
+  sess mktid12345-aaaa x org=acme space=mkt harness=h1 role=writer
+  daemon mktid12345-aaaa "$T/d1.pid"
+  d1=$(cat "$T/d1.pid")
+  printf 'mktid12345-aaaa\texited\t%s\n' "$WSM_SPACES_HOME/acme/mkt" > "$FX/watch"
+  AGM_SWEEP_GRACE=2 agm session watch --space acme/mkt
+  [[ "$stderr$output" == *"swept"*"$d1"* ]]
+  sleep 0.3
+  ! kill -0 "$d1" 2>/dev/null
+}

@@ -14,6 +14,7 @@ agm check                    # the drift, one row a harness and part; exit 1 whe
 agm up|down|status [space]   # a space's run: always agents, which anfsd keeps running
 agm session ls|new           # sessions on the host: friendly name beside the raw one; start one here
 agm session read|wait|watch  # a session's screen; until it stops working; the lifecycle hooks from the host's events
+agm session stop <session>  # the host stops it, then every process still carrying its AGM_SESSION_NAME (a harness's own daemons, as opencode serve) is ended; so does watch at a session's exit
 agm send <to> <text>         # a message to a session: on the bus, in at its idle (queued while busy)
 agm attach <session>         # join one: anfs/marketing (its coordinator), anfs/marketing/writer, anfs/marketing/2
 agm hook ls|show|run         # lifecycle hooks: a space's agents.hooks, run by one runner

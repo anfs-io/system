@@ -176,6 +176,12 @@ shell's). anfs/herdr's hc template runs this for \`hc run claude\`" \
   --opt "--keep: The host keeps it after its stop (herdr: back as a shell in its folder)" \
   --opt "--shell: Through your interactive login shell (\$SHELL -lic), so its wrappers apply (pi's keys)" \
   --example "agm session new claude" --example "agm session new pi --shell --role writer"
+cli_cmd "session stop" "Stop a session, and every process it started
+
+The host stops it; then each process still carrying its name in its
+environment (AGM_SESSION_NAME: a harness's own daemons, as OpenCode's
+opencode serve, which outlive the terminal) is ended: TERM, then KILL" \
+  --arg "session" --opt "-y --yes: Do not ask" --example "agm session stop anfs/marketing/1"
 cli_cmd "session read" "A session's screen and history (the host's read)" --arg "session" --grant read \
   --opt "--lines n: Lines of history above the screen (default 200)" --detail text \
   --example "agm session read anfs/marketing/1"
@@ -1186,7 +1192,7 @@ cmd___exec() {
     # its session: the live one its labels find (taken over after an anfsd or agm restart), else
     # a new name, the space's id and a random suffix
     if _agm_session_name "$host" "$AGM_SPACE" "$role"; then name="$REPLY"; else _agm_sessions "$host"; _agm_session_names; _agm_name_new "$AGM_SID" "$REPLY"; name="$REPLY"; fi
-    trap '"$host" stop "$name" >/dev/null 2>&1 || true; wsm lease release --claim "$claim" "$role" >/dev/null 2>&1 || true; exit 143' TERM INT
+    trap '"$host" stop "$name" >/dev/null 2>&1 || true; _agm_session_sweep "$name"; wsm lease release --claim "$claim" "$role" >/dev/null 2>&1 || true; exit 143' TERM INT
     trap 'wsm lease release --claim "$claim" "$role" >/dev/null 2>&1 || true' EXIT
     if "$host" status "$name" >/dev/null 2>&1; then
       first=false
