@@ -1,0 +1,18 @@
+version: 0.1.0-dev.1
+author: rjayroach
+description: "The anfs door from the fleet one: the anfs formula, then the anfs layer's setup (the toolkit and its session host)"
+categories: [utils]
+# anfs/anfs-temp (anfs-k61py, the fleet door; the person's name, temporary until the post-cutover
+# rename). A machine that came in by the fleet door (install.sh --fleet) is set up as the anfs door
+# leaves one: the anfs formula (brew:, its setup file <prefix>/share/anfs/setup.d/anfs.yml), then
+# its post_install runs what that file names (stm install of its stacks, ppm install of its
+# packages: the toolkit's stack and agm's session host), as `anfs setup` does. Only what was not
+# there is installed and recorded ($ANFS_STATE_HOME/anfs-temp); `ppm remove anfs/anfs-temp`
+# removes exactly that, and ppm uninstalls the formula when it brewed it. Brewed only where anfs is
+# Homebrew's: from a checkout ppm leaves the formula out, said (lib/ppm/anfs.sh), and the
+# checkout's own anfs.yml is read.
+depends: [anfs]
+brew: [anfs-io/tap/anfs]
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: anfs
