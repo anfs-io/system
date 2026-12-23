@@ -1,4 +1,4 @@
-version: 0.2.0
+version: 0.2.1
 description: "The dashboard: the anfs ui, running, live on the bus"
 # The ui stack (anfs-1cmao: the dashboard out of the agents stack, a stack of its own so it is
 # installed and removed as one). anfs/ui's container runs; it depends on the bus (its
@@ -7,6 +7,8 @@ description: "The dashboard: the anfs ui, running, live on the bus"
 stacks: [anfs/agents]
 # anfs/ui, the package: what the container needs on the host (pcm, the bus) and its layer
 # (anfs-extensions, anfs-k61py task 6)
-packages: [anfs/ui]
+# anfs/pcm named itself: stm learns the containers kind from the packages a stack names, not from
+# their dependencies (a fresh machine has no pcm until this stack brings it; anfs-k61py task 7)
+packages: [anfs/pcm, anfs/ui]
 containers:
   - anfs/ui: { status: running }
