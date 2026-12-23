@@ -238,6 +238,56 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   [ "${#lines[@]}" -eq 5 ]
 }
 
+# loginctl and sudo stubs in the tools dir (never this machine's): show-user answers $ST/linger;
+# disable-linger works when $ST/polkit is allow; sudo always refuses
+linger_stubs() {
+  local tools="$BATS_TEST_TMPDIR/tools"
+  cat > "$tools/loginctl" <<'SH'
+#!/bin/sh
+echo "loginctl $*" >> "$ST/linger.log"
+case "$*" in
+  *show-user*) cat "$ST/linger" ;;
+  *disable-linger*) [ "$(cat "$ST/polkit" 2>/dev/null)" = allow ] || { echo "Access denied" >&2; exit 1; }; echo no > "$ST/linger" ;;
+esac
+SH
+  printf '#!/bin/sh
+echo "sudo $*" >> "$ST/linger.log"
+echo "sudo: a password is required" >&2
+exit 1
+' > "$tools/sudo"
+  chmod +x "$tools/loginctl" "$tools/sudo"
+  mkdir -p "$HOME/.local/state/anfs"
+}
+
+@test "implode: linger anfs turned on and no package's remove turned off goes off, said in the plan (anfs-fdl9a)" {
+  linger_stubs
+  echo yes > "$ST/linger"; echo allow > "$ST/polkit"
+  printf 'enabled\t1766000000\tloginctl\n' > "$HOME/.local/state/anfs/linger"
+  ANFS_SERVICE_OS=linux run "$ANFS" implode -y </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"systemd's linger: off, as anfs turned it on"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"linger disabled: anfs had turned it on"* ]] || { echo "$output"; false; }
+  [ "$(cat "$ST/linger")" = no ]
+  # after ppm implode, whose packages' removes go first
+  (( $(grep -n -m1 'ppm implode -y' "$LOG" | cut -d: -f1) > 0 ))
+}
+
+@test "implode: linger on before anfs (no record, or not anfs's) is left on; macOS never asks" {
+  linger_stubs
+  echo yes > "$ST/linger"; echo allow > "$ST/polkit"
+  ANFS_SERVICE_OS=linux run "$ANFS" implode -y </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"linger"* ]] || { echo "$output"; false; }
+  [ ! -e "$ST/linger.log" ]
+  mkdir -p "$HOME/.local/state/anfs"
+  printf 'enabled\t1766000000\tloginctl\n' > "$HOME/.local/state/anfs/linger"
+  ANFS_SERVICE_OS=macos run "$ANFS" implode -y </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"linger"* ]] || { echo "$output"; false; }
+  [ ! -e "$ST/linger.log" ]
+  [ "$(cat "$ST/linger")" = yes ]
+}
+
 @test "anfs source install works without a system record" {
   run "$ANFS" source install -y lgat </dev/null
   [ "$status" -eq 0 ]

@@ -1,0 +1,15 @@
+version: 0.1.0-dev.1
+author: rjayroach
+description: "systemd's linger for you (Linux), so your user services run without a login; removing it turns it off when anfs turned it on"
+# anfs/linger (anfs-fdl9a): the first case of core's rule, every change to the machine is shown and
+# reversible. systemd's linger was turned on inside whichever service's install came first
+# (lib/anfs/service.sh, anfs-bfq9): never in the plan, never undone. Now it is this package's
+# install, so it is in the plan (-n) and in ppm list, and its remove turns it off again when anfs
+# turned it on ($ANFS_STATE_HOME/linger says enabled); on before anfs, it stays on. nats, anfsd and
+# anfs/herdr depend on it. Every platform, so they need no per-platform depends: on macOS
+# (launchd's user agents need no linger) its hooks do nothing. ANFS_LINGER=false (anfs.env) leaves
+# linger alone.
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on): any user service's,
+  # the anfs layer's and the fleet's
+  layer: common

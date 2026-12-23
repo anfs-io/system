@@ -1,0 +1,1 @@
+../../anfs/tests/setup_suite.bash

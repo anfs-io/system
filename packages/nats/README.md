@@ -77,12 +77,13 @@ or revoked, a space added, since NATS's reload keeps a leaf on the account it wa
 old settings (`ANFS_NATS_LEAVES`, `ANFS_NATS_LEAF_URL`, `ANFS_NATS_HUB_NAME`, `ANFS_NATS_JOINS`)
 are no longer read: a warning names each.
 
-On Linux, a user service runs only while you are logged in unless systemd lingers for you. The
-install turns linger on when it is off (lib/anfs/service.sh): `loginctl enable-linger $USER`
-(polkit allows it from your own login), then `sudo -n`, else it prints
-`sudo loginctl enable-linger $USER` for you to run; it never prompts or fails. `ANFS_LINGER=false`
-in `~/.config/anfs/anfs.local.env` leaves it alone. `anfs bus status`'s `linger` row says whether
-it is on, and if not what the install tried and what refused it.
+On Linux, a user service runs only while you are logged in unless systemd lingers for you. That
+is the package anfs/linger, which anfs/nats depends on, so the plan shows it: its install turns
+linger on when it is off: `loginctl enable-linger $USER` (polkit allows it from your own login),
+then `sudo -n`, else it prints `sudo loginctl enable-linger $USER` for you to run; it never prompts
+or fails. Its remove (and `anfs implode`) turns linger off again only when anfs turned it on.
+`ANFS_LINGER=false` in `~/.config/anfs/anfs.local.env` leaves it alone. `anfs bus status`'s
+`linger` row says whether it is on, and if not what the install tried and what refused it.
 
 ## Bumping a version
 

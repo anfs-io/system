@@ -890,6 +890,7 @@ cmd_implode() {
   else
     echo "  ppm implode (no system stack recorded: it removes the toolkit)"
   fi
+  _implode_linger_said && echo "  systemd's linger: off, as anfs turned it on (anfs/linger's remove; else here, after ppm implode)"
   echo "then deletes the sources ($(_tilde "$ANFS_DATA_HOME")), $(_tilde "$ANFS_CONFIG_HOME") and $(_tilde "$ANFS_CACHE_HOME")."
   echo "Space contents are kept."
   if $all; then
@@ -923,6 +924,12 @@ cmd_implode() {
   fi
   # The packages left, and ppm itself; without a system record, the whole toolkit (the fallback)
   _implode_tool ppm || rc=1
+  # Linger anfs turned on that no package's remove turned off (an anfs before anfs/linger turned it
+  # on in a service's install, anfs-fdl9a): off now, on the record's word only
+  if _implode_linger_said; then
+    echo "== systemd's linger"
+    anfs_service_linger_off
+  fi
 
   local dir
   for dir in "$ANFS_DATA_HOME" "$ANFS_CONFIG_HOME" "$ANFS_CACHE_HOME"; do
@@ -946,6 +953,17 @@ cmd_implode() {
   fi
   [[ $rc -eq 0 ]] && echo "anfs imploded. Open a new shell."
   return $rc
+}
+
+# 0 when $ANFS_STATE_HOME/linger says anfs turned systemd's linger on (lib/anfs/service.sh, loaded
+# here: core's); Linux only
+_implode_linger_said() {
+  [[ -f "$ANFS_LIB_DIR/service.sh" && -f "$ANFS_STATE_HOME/linger" ]] || return 1
+  declare -F anfs_service_linger_off >/dev/null || source "$ANFS_LIB_DIR/service.sh"
+  [[ "$(anfs_service_os)" == linux ]] || return 1
+  local res=""
+  IFS=$'\t' read -r res _ < "$ANFS_STATE_HOME/linger" || true
+  [[ "$res" == enabled ]]
 }
 
 # <tool> implode -y, when the tool is installed; a missing one is never called

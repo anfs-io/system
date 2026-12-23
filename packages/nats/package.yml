@@ -5,6 +5,9 @@ description: NATS with JetStream, the anfs bus that anfsd publishes the event lo
 # (pins.yml), not brew's; a launchd agent or a systemd user unit (lib/anfs/service.sh) on
 # 127.0.0.1:47222. anfsd (anfs/anfsd) publishes the event log to it.
 platforms: [macos, linux]
+# systemd's linger (Linux), so the bus runs without a login: a package of its own, shown in the
+# plan and undone by its remove (anfs-fdl9a)
+depends: [linger]
 # ~/.local/lib/anfs.d/nats is one link: bus.sh, the bus's definitions anfs/anfsd and anfs bus share
 links: [.local/lib/anfs.d/nats/]
 # the nats CLI ships as a zip; macOS has unzip

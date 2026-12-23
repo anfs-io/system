@@ -46,6 +46,8 @@ STUB
 #!/bin/sh
 echo "systemctl $*" >> "$STUB/svc.log"
 if [ -f "$STUB/nomanager" ] && [ "$(cat "$STUB/linger" 2>/dev/null)" != yes ]; then exit 1; fi
+# and its first daemon-reload while $STUB/slow is there (a manager linger only just started)
+if [ -f "$STUB/slow" ] && [ "$1" = --user ] && [ "$2" = daemon-reload ] && [ ! -s "$STUB/slow" ]; then echo tried > "$STUB/slow"; exit 1; fi
 exit 0
 STUB
   chmod +x "$T/bin/"*
@@ -123,6 +125,17 @@ load_unit() {
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" != *"no systemd user manager"* ]]
   grep -qx 'systemctl --user enable anfs-test.service' "$STUB/svc.log"
+  grep -qx 'systemctl --user restart anfs-test.service' "$STUB/svc.log"
+}
+
+@test "no user manager yet, linger on already (anfs/linger's install, just before): the load waits for it (anfs-fdl9a)" {
+  echo yes > "$STUB/linger"
+  touch "$STUB/slow"
+  unset XDG_RUNTIME_DIR
+  run load_unit </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(grep -c 'daemon-reload' "$STUB/svc.log")" -eq 2 ]
+  not grep -q 'enable-linger' "$STUB/svc.log"
   grep -qx 'systemctl --user restart anfs-test.service' "$STUB/svc.log"
 }
 

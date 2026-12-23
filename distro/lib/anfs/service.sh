@@ -34,7 +34,10 @@
 # user. Loading a unit turns it on when it is off (anfs_service_linger): loginctl (polkit's
 # set-self-linger, allowed to an active session's user without a password), then sudo -n, else the
 # one-line command for the person; never a prompt, never a failure. ANFS_LINGER=false (anfs.env)
-# leaves it alone. What was tried is ~/.local/state/anfs/linger (anfs bus status says it).
+# leaves it alone. What was tried is ~/.local/state/anfs/linger (anfs bus status says it). The
+# package anfs/linger (anfs-fdl9a) is what turns it on, so the plan and ppm list show it (nats,
+# anfsd and herdr depend on it): its install calls anfs_service_linger, its remove (and anfs
+# implode) anfs_service_linger_off. Loading a unit still calls it, a no-op once linger is on.
 #
 # Functions only, the bash floor. Needs paths.sh.
 
@@ -189,6 +192,41 @@ anfs_service_linger() {
   return 0
 }
 
+# The reverse (anfs-fdl9a, anfs/linger's remove hook and anfs implode): turn linger off only when
+# $ANFS_STATE_HOME/linger says anfs turned it on (enabled); on before anfs (no record, or another
+# result) is left on, and ANFS_LINGER=false leaves it alone. The same tries (loginctl, sudo -n),
+# else the one line for the person; never a prompt, never a failure. REPLY: kept (not anfs's to
+# undo), optout, off (it is off already), disabled (now), refused. The record goes once linger is
+# off; a refusal keeps it, so the next remove or implode tries again.
+anfs_service_linger_off() {
+  local user v f="$ANFS_STATE_HOME/linger" res="" err1 err2 how=""
+  REPLY=kept
+  [[ "$(anfs_service_os)" == linux ]] && command -v loginctl >/dev/null 2>&1 || return 0
+  [[ -f "$f" ]] && IFS=$'\t' read -r res _ < "$f" || true
+  [[ "$res" == enabled ]] || return 0
+  if [[ "${ANFS_LINGER:-true}" == false ]]; then REPLY=optout; return 0; fi
+  user=$(id -un)
+  v=$(loginctl show-user "$user" -p Linger --value 2>/dev/null </dev/null) || v=""
+  if [[ "$v" != yes ]]; then
+    REPLY=off
+    rm -f -- "$f"
+    return 0
+  fi
+  if err1=$(loginctl --no-ask-password disable-linger "$user" 2>&1 </dev/null); then how=loginctl
+  elif command -v sudo >/dev/null 2>&1 && err2=$(sudo -n loginctl --no-ask-password disable-linger "$user" 2>&1 </dev/null); then how="sudo -n"
+  fi
+  if [[ -n "$how" ]]; then
+    REPLY=disabled
+    rm -f -- "$f"
+    _anfs_svc_say "linger disabled: anfs had turned it on ($user, $how)"
+    return 0
+  fi
+  REPLY=refused
+  err1="${err1%%$'\n'*}" err2="${err2:-no sudo}"; err2="${err2%%$'\n'*}"
+  _anfs_svc_say "linger is still on (anfs turned it on): sudo loginctl disable-linger $user (tried: loginctl: ${err1:-refused}; sudo -n: ${err2:-refused})"
+  return 0
+}
+
 # Whether launchd has <spec> loaded
 _anfs_svc_loaded() {
   local -n _sl="$1"
@@ -219,7 +257,9 @@ anfs_service_load() {
       # no user manager (su -l, a provision step: anfs-2y2l): linger starts one; wait for it
       anfs_service_linger
       local try ok=""
-      if [[ "$REPLY" == enabled ]]; then
+      # enabled now, or on already (anfs/linger's install, just before: the manager may still be
+      # starting, and su -l sets no XDG_RUNTIME_DIR)
+      if [[ "$REPLY" == enabled ]] || { [[ "$REPLY" == on ]] && command -v loginctl >/dev/null 2>&1; }; then
         [[ -n "${XDG_RUNTIME_DIR:-}" ]] || export XDG_RUNTIME_DIR="${_ANFS_RUNTIME_PARENT:-/run/user}/$UID"
         for try in 1 2 3 4 5 6 7 8 9 10; do
           _anfs_svc_systemctl daemon-reload 2>/dev/null && { ok=1; break; }
