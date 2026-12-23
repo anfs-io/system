@@ -152,8 +152,9 @@ _qa_event_log() {
 
 # Who: the agent (DSM_AGENT), else the person; --by's when given
 _qa_by() {
-  REPLY="${CLI_OPT[by]:-${DSM_AGENT:-human:${USER:-$(id -un)}}}"
-  [[ "$REPLY" =~ ^[A-Za-z0-9_][A-Za-z0-9_.:@/+-]*$ ]] || cli_usage_err "--by: an actor (human:<id>, <harness>)"
+  if [[ -z "${CLI_OPT[by]:-}" ]]; then _dsm_actor; return 0; fi
+  REPLY="${CLI_OPT[by]}"
+  [[ "$REPLY" =~ $_DSM_ACTOR_RE ]] || cli_usage_err "--by: an actor (human:<id>, <harness>)"
 }
 
 _qa_now() { _now; _rp_iso_now "$REPLY"; }

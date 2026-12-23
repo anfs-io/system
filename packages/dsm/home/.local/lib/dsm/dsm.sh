@@ -688,6 +688,31 @@ _now() { REPLY="${DSM_NOW:-$EPOCHSECONDS}"; }
 # <epoch> as ISO 8601, UTC, into REPLY
 _iso() { TZ=UTC printf -v REPLY '%(%Y-%m-%dT%H:%M:%SZ)T' "$1"; }
 
+# An actor's name is a YAML plain scalar: human:<id>, or a harness's name (claude-code)
+_DSM_ACTOR_RE='^[A-Za-z0-9_][A-Za-z0-9_.:@/+-]*$'
+
+# Who writes: the agent (DSM_AGENT), else the person (human:<user>), into REPLY. A DSM_AGENT that
+# is no actor (a comma, a space, a #: it would break the front matter it goes into) is refused
+_dsm_actor() {
+  if [[ -n "${DSM_AGENT:-}" ]]; then
+    [[ "$DSM_AGENT" =~ $_DSM_ACTOR_RE ]] ||
+      anfs_fail 64 "DSM_AGENT=$DSM_AGENT: not an actor's name (letters, digits and _.:@/+-, such as claude-code)"
+    REPLY="$DSM_AGENT"
+  else
+    REPLY="human:${USER:-$(id -un)}"
+  fi
+}
+
+# The front matter's generated: line for a record an agent writes, into REPLY ("" for the person's)
+_dsm_generated() {
+  REPLY=""
+  [[ -n "${DSM_AGENT:-}" ]] || return 0
+  _dsm_actor
+  local by="$REPLY"
+  _now; _rp_iso_now "$REPLY"
+  REPLY="generated: {by: $by, at: \"$REPLY\"}"
+}
+
 
 # <path> as a person reads it (anfs_display's ~), into REPLY: no fork, for the hot path
 _disp() {

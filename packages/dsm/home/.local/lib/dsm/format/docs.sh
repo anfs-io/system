@@ -894,10 +894,7 @@ _fmt_cmd_new_doc() {
   esac
   [[ -z "$unit" ]] || body+="unit: $unit"$'\n'
   [[ -z "$ids" ]] || body+="items: [${ids// /, }]"$'\n'
-  if [[ -n "${DSM_AGENT:-}" ]]; then
-    _now; _rp_iso_now "$REPLY"
-    body+="generated: {by: $DSM_AGENT, at: \"$REPLY\"}"$'\n'
-  fi
+  _dsm_generated; [[ -z "$REPLY" ]] || body+="$REPLY"$'\n'
   body+="---"$'\n\n'"# $title"$'\n'
   case "$type" in
     adr) body+=$'\n'"## Context and Problem Statement"$'\n\n'"## Considered Options"$'\n\n'"## Decision Outcome"$'\n\n'"### Consequences"$'\n' ;;
@@ -934,10 +931,7 @@ _fmt_cmd_new_attach() {
   _now; printf -v today '%(%Y-%m-%d)T' "$REPLY"
   body="---"$'\n'"type: $type"$'\n'"date: $today"$'\n'
   if [[ -n "${desc//[[:space:]]/}" ]]; then q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; body+="description: \"$q\""$'\n'; fi
-  if [[ -n "${DSM_AGENT:-}" ]]; then
-    _now; _rp_iso_now "$REPLY"
-    body+="generated: {by: $DSM_AGENT, at: \"$REPLY\"}"$'\n'
-  fi
+  _dsm_generated; [[ -z "$REPLY" ]] || body+="$REPLY"$'\n'
   local word="${type^}"
   [[ "$type" != findings ]] || word="Findings"
   body+="---"$'\n\n'"# $word: ${I_TITLE[$id]}"$'\n\n'"For [$id](${I_FILE[$id]#items/})."$'\n'

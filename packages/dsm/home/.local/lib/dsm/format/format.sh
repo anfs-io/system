@@ -1950,10 +1950,7 @@ _fmt_cmd_new_item() {
   [[ -z "$after" ]] || body+="after: [${after// /, }]"$'\n'
   [[ -z "$needs" ]] || body+="needs: person"$'\n'
   body+="created: $today"$'\n'
-  if [[ -n "${DSM_AGENT:-}" ]]; then
-    _now; _rp_iso_now "$REPLY"
-    body+="generated: {by: $DSM_AGENT, at: \"$REPLY\"}"$'\n'
-  fi
+  _dsm_generated; [[ -z "$REPLY" ]] || body+="$REPLY"$'\n'
   body+="---"$'\n\n'"# $title"$'\n'
   [[ -z "$needs" ]] || body+=$'\n'"**Needs the person:** "$'\n'
   mkdir -p -- "$FMT_SRC/items"

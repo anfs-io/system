@@ -368,7 +368,7 @@ _nt_find() {
 # --- Writing --------------------------------------------------------------------------------------
 
 # Who: the agent (DSM_AGENT), else the person
-_nt_by() { REPLY="${DSM_AGENT:-human:${USER:-$(id -un)}}"; }
+_nt_by() { _dsm_actor; }
 
 # A fresh notice id of the register into REPLY: its prefix, random characters, none an item's or
 # a notice's (items/ and notices/), nor an old name in MIGRATION.md

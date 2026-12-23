@@ -109,7 +109,7 @@ _fmt_log_add() {
 }
 
 # Who changes it: the agent (DSM_AGENT), else the person (human:<user>)
-_fmt_actor() { REPLY="${DSM_AGENT:-human:${USER:-$(id -un)}}"; }
+_fmt_actor() { _dsm_actor; }
 
 # The item <ref> names, into W_ID and W_FILE (absolute), its lines into FL; a failure when it is
 # none, or a unit
@@ -366,7 +366,7 @@ _fmt_promote_row() {
   [[ -z "$tags" ]] || FL+=("tags: [${tags// /, }]")
   FL+=("aka: [\"$ref\"]" "created: $today")
   [[ "$state" != done ]] || FL+=("closed: $today")
-  if [[ -n "${DSM_AGENT:-}" ]]; then _now; _rp_iso_now "$REPLY"; FL+=("generated: {by: $DSM_AGENT, at: \"$REPLY\"}"); fi
+  _dsm_generated; [[ -z "$REPLY" ]] || FL+=("$REPLY")
   FL+=("---" "" "# $title" "" "## Spec" "" "${R_WHAT[$r]:-(to write)}" "")
   [[ -z "${R_REF[$r]}" ]] || FL+=("Surveyed from: ${R_REF[$r]}." "")
   FL+=("Row ${R_N[$r]} of [$u's feature catalog](../${R_FILE[$r]}) (\`$ref\`)." ""
