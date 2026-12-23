@@ -23,7 +23,9 @@
 # The unit files are written, not stowed: they hold absolute paths and the PATH the tools need,
 # which launchd cannot expand. $ANFS_STATE_HOME/rpc/port is the port they were written with (pcm
 # reads it). launchctl and systemctl are called through _anfs_rpc_launchctl/_systemctl so a test
-# stubs them.
+# stubs them; from a HOME other than the user's own with the system's ones nothing is loaded or
+# unloaded (paths.sh's anfs_unit_home_ok: the label is the user's, not a HOME's; an install is
+# refused, exit 1, its files written; a remove deletes its files).
 
 : "${ANFS_RPC_PORT:=47100}"
 ANFS_RPC_HOME="$ANFS_STATE_HOME/rpc"
@@ -39,6 +41,13 @@ anfs_rpc_resident() { [[ -f "$ANFS_RPC_HOME/resident" ]]; }
 _anfs_rpc_os() { case "${ANFS_RPC_OS:-$OSTYPE}" in darwin*|macos) echo macos ;; *) echo linux ;; esac; }
 _anfs_rpc_launchctl() { launchctl "$@"; }
 _anfs_rpc_systemctl() { systemctl --user "$@"; }
+
+# Whether this HOME may touch the label or the sockets (anfs_unit_home_ok)
+_anfs_rpc_home_ok() {
+  if [[ "$(_anfs_rpc_os)" == macos ]]; then anfs_unit_home_ok launchctl "$ANFS_RPC_LABEL"
+  else anfs_unit_home_ok systemctl anfs-rpc.socket
+  fi
+}
 
 # token.read and token.write, 0600, each made once
 anfs_rpc_tokens() {
@@ -230,6 +239,7 @@ anfs_rpc_instances_end() {
 anfs_rpc_socket_install() {
   local had=false
   [[ -f "$ANFS_RPC_PLIST" || -f "$ANFS_RPC_UNIT_DIR/anfs-rpc.socket" ]] && had=true
+  _anfs_rpc_home_ok || { anfs_rpc_units_write; return 1; }
   anfs_rpc_socket_unload
   # resident: this HOME's old service's instances go too, so the port is anfsd's (macOS) and
   # every client is served by anfsd
@@ -253,8 +263,10 @@ anfs_rpc_socket_install() {
 anfs_rpc_socket_unload() {
   if [[ "$(_anfs_rpc_os)" == macos ]]; then
     [[ -f "$ANFS_RPC_PLIST" ]] || return 0
+    _anfs_rpc_home_ok || return 0
     _anfs_rpc_launchctl bootout "gui/$(id -u)/$ANFS_RPC_LABEL" >/dev/null 2>&1 || true
   elif [[ -f "$ANFS_RPC_UNIT_DIR/anfs-rpc.socket" ]]; then
+    _anfs_rpc_home_ok || return 0
     _anfs_rpc_systemctl disable --now anfs-rpc.socket anfs-rpc-write.socket >/dev/null 2>&1 || true
   fi
 }
@@ -270,7 +282,7 @@ anfs_rpc_socket_remove() {
     rm -f "$ANFS_RPC_UNIT_DIR/$u"
   done
   if $had; then
-    _anfs_rpc_systemctl daemon-reload >/dev/null 2>&1 || true
+    ! _anfs_rpc_home_ok 2>/dev/null || _anfs_rpc_systemctl daemon-reload >/dev/null 2>&1 || true
     anfs_unit_dir_prune "$ANFS_RPC_UNIT_DIR"
   fi
   return 0

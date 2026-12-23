@@ -23,7 +23,10 @@
 # Linux a unit that could not be enabled and started is a failure (exit 1, the reason on stderr):
 # with no systemd user manager nothing would ever start it, and an install that said installed
 # would be skipped by the next one (anfs-2y2l). Unloading is done only when this HOME's unit file exists
-# (the launchd label is per user, not per HOME: a test's HOME must not unload the real one).
+# (the launchd label is per user, not per HOME: a test's HOME must not unload the real one), and
+# nothing is loaded, unloaded or signalled from a HOME other than the user's own with the system's
+# launchctl or systemctl (paths.sh's anfs_unit_home_ok: a load refused is a failure, an unload a
+# warning; the unit file is still written or deleted).
 # launchctl and systemctl are called through _anfs_svc_launchctl/_systemctl, and the platform is
 # ANFS_SERVICE_OS (macos, linux) when set, so tests stub them.
 #
@@ -43,6 +46,14 @@ ANFS_SVC_UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 ANFS_SVC_AGENT_DIR="$HOME/Library/LaunchAgents"
 
 _anfs_svc_xml() { local s="${1//&/&amp;}"; s="${s//</&lt;}"; printf '%s' "${s//>/&gt;}"; }
+
+# launchctl or systemctl, <spec>'s label or unit: whether this HOME may touch it (anfs_unit_home_ok)
+_anfs_svc_home_ok() {
+  local -n _sh="$1"
+  if [[ "$(anfs_service_os)" == macos ]]; then anfs_unit_home_ok launchctl "${_sh[label]}"
+  else anfs_unit_home_ok systemctl "${_sh[unit]}"
+  fi
+}
 
 # The unit file of <spec> on this platform, into REPLY
 anfs_service_file() {
@@ -190,6 +201,7 @@ anfs_service_load() {
   local -n _sv="$1"
   anfs_service_file "$1"
   [[ -f "$REPLY" ]] || { echo "anfs: no unit file for ${_sv[desc]} ($(anfs_display "$REPLY"))" >&2; return 0; }
+  _anfs_svc_home_ok "$1" || return 1
   if [[ "$(anfs_service_os)" == macos ]]; then
     # a loaded agent keeps the plist it was loaded with: out, then in again (bootout returns
     # before launchd is done, so a bootstrap right after may be refused once or twice)
@@ -234,6 +246,7 @@ anfs_service_stop() {
   local -n _st="$1"
   anfs_service_file "$1"
   [[ -f "$REPLY" ]] || return 0
+  _anfs_svc_home_ok "$1" || return 0
   if [[ "$(anfs_service_os)" == macos ]]; then
     _anfs_svc_launchctl bootout "gui/$(id -u)/${_st[label]}" >/dev/null 2>&1 || true
   else
@@ -247,6 +260,7 @@ anfs_service_remove() {
   anfs_service_file "$1"
   local f="$REPLY"
   [[ -f "$f" ]] || return 0
+  _anfs_svc_home_ok "$1" || { rm -f -- "$f"; return 0; }
   if [[ "$(anfs_service_os)" == macos ]]; then
     _anfs_svc_launchctl bootout "gui/$(id -u)/${_sr[label]}" >/dev/null 2>&1 || true
     rm -f -- "$f"
@@ -262,6 +276,7 @@ anfs_service_remove() {
 # Send a POSIX signal to <spec>'s process: anfs_service_kill <spec> HUP
 anfs_service_kill() {
   local -n _sg="$1"
+  _anfs_svc_home_ok "$1" || return 1
   if [[ "$(anfs_service_os)" == macos ]]; then
     _anfs_svc_launchctl kill "$2" "gui/$(id -u)/${_sg[label]}" >/dev/null 2>&1
   else

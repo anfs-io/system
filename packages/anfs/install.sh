@@ -17,7 +17,8 @@ _anfs_pkg_rpc() {
 
 post_install() {
   _anfs_pkg_rpc
-  anfs_rpc_socket_install
+  # refused from a HOME other than the user's own (rpc.sh, anfs_unit_home_ok): the install fails
+  anfs_rpc_socket_install || return
   local by=""
   ! anfs_rpc_resident || by=" (anfsd's: anfs/anfsd serves it)"
   if [[ "$(_anfs_rpc_os)" == macos ]]; then

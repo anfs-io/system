@@ -135,6 +135,8 @@ load_unit() {
 }
 
 @test "macOS: linger never asked" {
+  printf '#!/bin/sh\nexit 0\n' > "$T/bin/launchctl"   # a stub: this HOME is not the user's own (anfs_unit_home_ok)
+  chmod +x "$T/bin/launchctl"
   ANFS_SERVICE_OS=macos run bash -c 'source "$1/paths.sh"; source "$1/service.sh"
     _anfs_svc_launchctl() { :; }
     declare -A S=([label]=io.anfs.test [desc]="a test" [by]=core/test [log]=/dev/null)

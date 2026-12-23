@@ -433,6 +433,33 @@ anfs_display() {
 # The canonical path of an existing directory: no symlinks, no dots. Returns 1 when there is none.
 anfs_canon() { (cd -P -- "$1" 2>/dev/null && pwd -P); }
 
+# Whether this HOME may load, unload, restart or signal the user's launchd agents or systemd user
+# units with <tool> (launchctl, systemctl): launchd's gui/<uid> domain and systemd's user manager
+# are the user's, not a HOME's, so a temp HOME's install would replace the person's own (a test's
+# HOME on a Mac bootstrapped io.anfs.rpc: anfs-k61py, task 7). Yes in the user's own home (the
+# password database's); yes when <tool> is not the system's (a test's stub on PATH) or there is
+# none; else no, saying why on stderr (<what>: the label or unit). Tests: _ANFS_UNIT_SYSTEM_DIRS
+# (where the system's tools are; /bin /usr/bin /sbin /usr/sbin) and _ANFS_UNIT_USER_HOME (the
+# user's own home). Usage: anfs_unit_home_ok <tool> <what>
+anfs_unit_home_ok() {
+  local bin dir user own here sys=0
+  bin=$(type -P "$1") || return 0
+  for dir in ${_ANFS_UNIT_SYSTEM_DIRS:-/bin /usr/bin /sbin /usr/sbin}; do
+    [[ "${bin%/*}" != "$dir" ]] || sys=1
+  done
+  ((sys)) || return 0
+  own="${_ANFS_UNIT_USER_HOME:-}"
+  if [[ -z "$own" ]]; then
+    user=$(id -un 2>/dev/null) && [[ "$user" =~ ^[A-Za-z0-9._][A-Za-z0-9._-]*$ ]] || return 0
+    eval "own=~$user"
+    [[ "$own" == /* ]] || return 0
+  fi
+  here=$(anfs_canon "$HOME") || here="$HOME"
+  [[ "$(anfs_canon "$own" || printf %s "$own")" != "$here" ]] || return 0
+  echo "anfs: $2 left alone: HOME is $HOME, not $(id -un)'s own home ($own), and $1's agents and units are the user's, not a HOME's (this would replace theirs); a test stubs $1" >&2
+  return 1
+}
+
 # A systemd user unit directory (~/.config/systemd/user) after its units are removed: the empty
 # *.wants and *.requires directories `systemctl enable` made in it (only empty ones: another
 # unit's links keep theirs), then it and each parent while empty, up to but never $XDG_CONFIG_HOME
