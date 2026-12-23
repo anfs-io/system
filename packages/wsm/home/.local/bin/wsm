@@ -7049,7 +7049,7 @@ _skill_list_rows() {
 # space, else a local path's own), each place in the space it is linked or copied to and that one's
 # state, and its SKILL.md as written. A read: anfs-ui's page of a space's skill reads it.
 cmd_skill_show() {
-  local arg="$1" id name row lname ldir laddr how="" repo="" dir="" home="" st="" names n p l lst
+  local arg="$1" id name row lname ldir laddr how="" repo="" dir="" home="" st="" names n p l lst md
   local -a list=()
   [[ "$arg" == ?*/?* && "$arg" != */ ]] || usage_err "a skill is <space id>/<name>: $arg (wsm skill ls)"
   id="${arg%/*}" name="${arg##*/}"
@@ -7115,7 +7115,11 @@ cmd_skill_show() {
       anfs_entry links "$l" "$lst" state="$lst"
     done
   fi
-  [[ -z "$dir" || ! -f "$dir/SKILL.md" ]] || anfs_block skill_md "$(cat -- "$dir/SKILL.md")"
+  # its SKILL.md as written: psm's to read (psm __skill_md), none without psm
+  if [[ -n "$dir" ]]; then
+    anfs_tool_bin psm
+    if [[ -x "$REPLY" ]] && md=$("$REPLY" __skill_md "$dir" </dev/null 2>/dev/null); then anfs_block skill_md "$md"; fi
+  fi
   anfs_detail
 }
 

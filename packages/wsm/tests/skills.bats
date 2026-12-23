@@ -371,8 +371,10 @@ EOF
   [ "$(ls_field acme/tech status)" = ok ]
 }
 
-@test "skill show: a linked one's directory, links and SKILL.md; an npx one's copy and state; one not declared is 1" {
+@test "skill show: a linked one's directory, links and SKILL.md (psm's to read); an npx one's copy and state; one not declared is 1" {
   claude_harness
+  mkdir -p "$HOME/.local/bin"
+  ln -s "$BATS_TEST_DIRNAME/../../psm/home/.local/bin/psm" "$HOME/.local/bin/psm"
   src_skill lib hello
   space_def acme tech <<'EOF'
 skills:

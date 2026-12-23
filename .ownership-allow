@@ -30,4 +30,3 @@ packages/vrm/home/.local/bin/vrm:dsm:docs anfs-860hm # their documents written w
 packages/vrm/home/.local/lib/vrm/release.sh:dsm:docs anfs-860hm # their documents written with dsm new doc --from -, read with dsm doc --json (step 5)
 packages/wsm/home/.local/bin/wsm:anfsd:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
 packages/wsm/home/.local/bin/wsm:dsm:section anfs-860hm # stores: from dsm store spaces --json or wsm ls --json; wsm's migrate and validate of it deleted (step 6)
-packages/wsm/home/.local/bin/wsm:psm:skills anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
