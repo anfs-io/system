@@ -271,17 +271,13 @@ properties:
     type: object
     x-anfs-owner: dsm
   guard:
-    title: Guard
+    title: Guard (the old shape)
     description: >-
-      The guard, an agent policy on the default branches of the space's repositories (agm's: agm
-      help guard): level (block, warn, off), except (repositories it leaves out: a name of this
-      space's, or a repository id). Cascades from the organisation's root space down; a space no
-      layer states a level for is not governed.
+      The old shape of the guard: {level, except}, now the before-edit hook's guard,
+      agents.hooks.before-edit.guard (agm help hooks). Still validated, a warning; wsm migrate
+      rewrites it.
     type: object
-    x-anfs-owner: agm
-    properties:
-      level: {title: Level, type: string, enum: [block, warn, off]}
-      except: {title: Except, type: array, items: {type: string}}
+    x-wsm-check: old
   reports:
     title: Reports
     description: >-
@@ -354,9 +350,21 @@ properties:
     description: >-
       The agents the space runs, by role: a definition from the sources (agent: <org>/<name>, agm
       ls) or a harness, its model, and run: always (anfsd keeps it running: agm up) or event (the
-      rules wake it), with concurrency, queue, budget_usd and session (agm help agents).
+      rules wake it), with concurrency, queue, budget_usd and session (agm help agents). Its key
+      hooks is no role: the space's lifecycle hooks (agm's: agm help hooks).
     type: object
     x-anfs-owner: anfsd
+    properties:
+      hooks:
+        title: Lifecycle hooks
+        description: >-
+          What runs at each point of an agent's session, by event (start, idle, waiting,
+          before-edit, stop), each a map of actions (read, run, deliver, notify, guard) and a
+          limit, or off. The guard is before-edit's: {guard: block} or {guard: {level, except}}.
+          Cascades: the machine's defaults, the organisation, each ancestor, the space, the
+          machine's overrides (agm hook show names each value's layer).
+        type: object
+        x-anfs-owner: agm
   rules:
     title: Rules
     description: >-

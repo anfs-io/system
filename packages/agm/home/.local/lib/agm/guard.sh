@@ -4,14 +4,18 @@
 # alone, with paths.sh, for `agm guard check` (the hot path every edit of every agent pays: one
 # git rev-parse, the cache read, no yq).
 #
-# The policy is space.yml's `guard:`, in the coordinator's cascade (anfs-1msga): the organisation
-# (its root space's space.yml), each ancestor space, the space, then this machine's
-# AGM_GUARD_LEVEL (agm.env), merged by lib/anfs/layers.sh, each value with the layer that said it:
+# The policy is the before-edit hook's guard action (hooks.sh: space.yml's agents.hooks, in the
+# hooks' cascade: the machine's defaults, the organisation, each ancestor, the space, the
+# machine's overrides; AGM_GUARD_LEVEL, agm.env, over them all), each value with its layer:
 #
-#   guard:
-#     level: block          block | warn | off; a space no layer states one for is not governed
-#     except: [events]      repositories left out: <name> (the stating space's) or a repository
-#                           id (<space>/<name>), a union down the tree
+#   agents:
+#     hooks:
+#       before-edit:
+#         guard: block          block | warn | off, or {level: block, except: [events]}: except,
+#                               repositories left out: <name> (the stating space's) or an id
+#                               (<space>/<name>), a union down the tree
+#
+# A space no layer states a level for is not governed; `before-edit: off` turns it off there.
 #
 # What it covers: each installed space's repositories (wsm repo ls: a clone, or a source linked
 # in, matched by its git common directory, so every worktree of a clone, from its link and its own
@@ -26,7 +30,7 @@
 #   #w <path> | #a <path>                        watched: there (not newer than the cache) | absent
 #   #s <space> US <dir> US <level> US <from>     each installed space; from: the layer (a space's
 #                                                name), or default (no layer states a level)
-#   #e <space> US <message>                      its guard: is wrong (the guard is skipped there)
+#   #e <space> US <message>                      its guard is wrong (the guard is skipped there)
 #   #u <space> US <id>                           its except: names no repository
 #   <common> US <repository> US <space> US <dir> a repository the guard covers
 #
@@ -138,51 +142,38 @@ _ag_discover() {
   done
   for s in "${!file[@]}"; do watch+=("${file[$s]}"); done
   for s in "${spaces[@]}"; do watch+=("${dir[$s]}"); done
-  # each space.yml's guard: and stores:, once (a yq each)
+  # each space.yml's agents.hooks and stores:, once (a yq each)
   for s in "${!file[@]}"; do
-    j=$(yq -o=json -I=0 '{"guard": (.guard // null), "stores": [(.stores // {}) | to_entries[] | .value | select(tag == "!!str")]}' "${file[$s]}" 2>/dev/null) || j='{"guard":null,"stores":[]}'
+    j=$(yq -o=json -I=0 '{"hooks": (.agents.hooks // null), "stores": [(.stores // {}) | to_entries[] | .value | select(tag == "!!str")]}' "${file[$s]}" 2>/dev/null) || j='{"hooks":null,"stores":[]}'
     gj[$s]="$j"
   done
-  declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
+  watch+=("$AGM_CONFIG_HOME/hooks.yml" "$AGM_CONFIG_HOME/hooks.local.yml" "$AGM_CONFIG_HOME/hooks.override.yml")
+  declare -F _ah_merge >/dev/null || source "$AGM_HOME_DIR/lib/agm/hooks.sh"
+  # the raw hooks of a space, from what was read above
+  _ag_hooks_of() { [[ -n "${gj[$1]:-}" ]] || return 1; REPLY=$(jq -c '.hooks' <<< "${gj[$1]}" 2>/dev/null) || REPLY=null; }
   for s in "${spaces[@]}"; do
-    # the chain: the organisation's root space, each ancestor, the space
-    local -a chain=() parts=()
-    local acc="" part sj
-    IFS=/ read -ra parts <<< "$s"
-    for part in "${parts[@]}"; do acc="${acc:+$acc/}$part"; chain+=("$acc"); done
+    local sj
     sj="${gj[$s]:-}"; [[ -n "$sj" ]] || sj='{}'
-    anfs_layers_reset
-    anfs_layers_rule .except union
-    for n in "${chain[@]}"; do
-      [[ -n "${gj[$n]:-}" ]] || continue
-      # its guard as a layer: a level that is one of the three; except's names made repository ids
-      j=$(jq -c --arg sp "$n" '.guard | if type == "object" then
-          ({} + (if (.level | type) == "string" and (.level == "block" or .level == "warn" or .level == "off") then {level} else {} end)
-              + (if (.except | type) == "array" then {except: [.except[] | select(type == "string") | if test("/") then . else $sp + "/" + . end]} else {} end))
-          else {} end' <<< "${gj[$n]}" 2>/dev/null) || j='{}'
-      anfs_layers_add "$n" --json "$j"
-      # what is wrong with it: said for the space that states it
-      if [[ "$n" == "$s" ]]; then
-        err=$(jq -r '.guard | if . == null then empty
-            elif type != "object" then "guard: a map ({level: block, except: [...]}), not \(type)"
-            else (if .level == null or (.level | IN("block", "warn", "off")) then empty else "guard.level: \(.level | tostring) is not block, warn or off" end),
-                 (if .except == null or (.except | type) == "array" then empty else "guard.except: not a list of names" end) end' <<< "${gj[$n]}" 2>/dev/null) || err=""
-        while IFS= read -r e; do [[ -z "$e" ]] || out+=("#e $s$AG_US$e"); done <<< "$err"
-      fi
-    done
-    anfs_layers_merge || true
+    # the before-edit hook's guard, in the hooks' cascade (hooks.sh)
+    _ah_merge "$s" _ag_hooks_of
+    # what is wrong with its guard (the rest of its hooks: agm hook show's)
+    while IFS= read -r e; do
+      case "$e" in "agents.hooks: "*|"agents.hooks.before-edit"*) out+=("#e $s$AG_US$e") ;; esac
+    done <<< "$AH_ERRS"
     lvl=off from=default
-    if anfs_layers_get .level; then lvl="${REPLY//\"/}" from="$ANFS_LAYERS_FROM"; fi
+    if anfs_layers_get .before-edit && [[ "$REPLY" == '"off"' ]]; then lvl=off from="$ANFS_LAYERS_FROM"
+    elif anfs_layers_get .before-edit.guard.level; then lvl="${REPLY//\"/}" from="$ANFS_LAYERS_FROM"
+    fi
     out+=("#s $s$AG_US${dir[$s]}$AG_US$lvl$AG_US$from")
     local -A exc=()
-    if anfs_layers_get .except; then
+    if anfs_layers_get .before-edit.guard.except; then
       while IFS= read -r e; do [[ -z "$e" ]] || exc[$e]=1; done < <(jq -r '.[]?' <<< "$REPLY" 2>/dev/null)
     fi
     # except's names this space states that name no repository
     while IFS= read -r e; do
       [[ -n "$e" ]] || continue
       [[ -n "${repo_seen[$e]:-}" ]] || out+=("#u $s$AG_US$e")
-    done < <(jq -r --arg sp "$s" '.guard.except? // [] | if type == "array" then .[] | select(type == "string") | if test("/") then . else $sp + "/" + . end else empty end' <<< "$sj" 2>/dev/null)
+    done < <(jq -r --arg sp "$s" '.hooks."before-edit".guard? | if type == "object" then (.except // []) else [] end | if type == "array" then .[] | select(type == "string") | if test("/") then . else $sp + "/" + . end else empty end' <<< "$sj" 2>/dev/null)
     stores[$s]=$(jq -r '.stores[]?' <<< "$sj" 2>/dev/null | paste -sd' ' -)
     # its repositories: cloned here, not a store, not left out
     while IFS="$AG_US" read -r id n d sdir; do
@@ -255,6 +246,12 @@ _ag_level() {
   [[ -n "${AG_SP_AT[$s]+x}" ]] || return 1
   i="${AG_SP_AT[$s]}"
   REPLY="${AG_SP_LEVEL[$i]}" AG_FROM="${AG_SP_FROM[$i]}"
+  # the machine's hooks off (hooks.sh: AGM_HOOKS=off, AGM_HOOKS_OFF naming before-edit)
+  if [[ "$AG_FROM" != default ]]; then
+    if [[ "${AGM_HOOKS:-on}" == off ]]; then REPLY=off AG_FROM=AGM_HOOKS
+    elif [[ " ${AGM_HOOKS_OFF:-} " == *" before-edit "* || " ${AGM_HOOKS_OFF:-} " == *",before-edit"* || " ${AGM_HOOKS_OFF:-} " == *"before-edit,"* ]]; then REPLY=off AG_FROM=AGM_HOOKS_OFF
+    fi
+  fi
   [[ -n "${AGM_GUARD_LEVEL:-}" ]] || return 0
   for w in ${AGM_GUARD_LEVEL//,/ }; do
     case "$w" in
@@ -351,7 +348,7 @@ _ag_judge() {
     V_REASON="no guard is stated for the space $V_SPACE or above it"; V_LEVEL=""; return 0
   fi
   if [[ -n "${AG_ERR[$V_SPACE]:-}" ]]; then
-    V_VERDICT=allowed V_REASON="the space $V_SPACE's guard: is wrong, so it is skipped (agm guard show $V_SPACE)"; return 0
+    V_VERDICT=allowed V_REASON="the space $V_SPACE's guard (agents.hooks.before-edit) is wrong, so it is skipped (agm guard show $V_SPACE)"; return 0
   fi
   if [[ -z "$L_BRANCH" ]]; then V_VERDICT=allowed V_REASON="a detached HEAD, not the default branch ($L_DEFAULT)"; return 0; fi
   if [[ "$L_BRANCH" != "$L_DEFAULT" ]]; then V_VERDICT=allowed V_REASON="on branch $L_BRANCH, not the default branch ($L_DEFAULT)"; return 0; fi
@@ -369,34 +366,70 @@ _ag_judge() {
 
 # agm guard check's output for <path>: a line, or --json's object (json true|false); 1 on block
 _ag_check() {
-  local path="$1" json="$2" j k v
+  local path="$1" json="$2"
   _ag_judge "$path"
   if [[ "$json" == true ]]; then
-    j="{"
-    _ag_json "$L_PATH"; j+="\"path\":$REPLY"
-    for k in space repo branch default level; do
-      case "$k" in
-        space) v="$V_SPACE" ;; repo) v="$V_REPO" ;; branch) v="$L_BRANCH" ;; default) v="$L_DEFAULT" ;; level) v="$V_LEVEL" ;;
-      esac
-      if [[ -n "$v" ]]; then _ag_json "$v"; j+=",\"$k\":$REPLY"; else j+=",\"$k\":null"; fi
-    done
-    _ag_json "$V_VERDICT"; j+=",\"verdict\":$REPLY"
-    _ag_json "$V_REASON"; j+=",\"reason\":$REPLY"
-    if [[ -n "$V_SKIP" ]]; then
-      _ag_json "${S_UNTIL[$V_SKIP]}"; local u="$REPLY"
-      _ag_json "${S_REASON[$V_SKIP]}"; local rs="$REPLY"
-      _ag_json "${S_BY[$V_SKIP]}"; local b="$REPLY"
-      _ag_json "${S_SPACE[$V_SKIP]}"
-      j+=",\"skip\":{\"space\":$REPLY,\"until\":$u,\"reason\":$rs,\"by\":$b}"
-    else
-      j+=",\"skip\":null"
-    fi
-    printf '%s}\n' "$j"
+    _ag_verdict_json; printf '%s\n' "$REPLY"
   else
     case "$V_VERDICT" in
       "not governed") ;;
       *) printf '%s: %s: %s\n' "$V_VERDICT" "$L_PATH" "$V_REASON" ;;
     esac
+  fi
+  [[ "$V_VERDICT" != block ]]
+}
+
+# The verdict _ag_judge reached, as agm guard check --json's object, into REPLY
+_ag_verdict_json() {
+  local j k v
+  j="{"
+  _ag_json "$L_PATH"; j+="\"path\":$REPLY"
+  for k in space repo branch default level; do
+    case "$k" in
+      space) v="$V_SPACE" ;; repo) v="$V_REPO" ;; branch) v="$L_BRANCH" ;; default) v="$L_DEFAULT" ;; level) v="$V_LEVEL" ;;
+    esac
+    if [[ -n "$v" ]]; then _ag_json "$v"; j+=",\"$k\":$REPLY"; else j+=",\"$k\":null"; fi
+  done
+  _ag_json "$V_VERDICT"; j+=",\"verdict\":$REPLY"
+  _ag_json "$V_REASON"; j+=",\"reason\":$REPLY"
+  if [[ -n "$V_SKIP" ]]; then
+    _ag_json "${S_UNTIL[$V_SKIP]}"; local u="$REPLY"
+    _ag_json "${S_REASON[$V_SKIP]}"; local rs="$REPLY"
+    _ag_json "${S_BY[$V_SKIP]}"; local b="$REPLY"
+    _ag_json "${S_SPACE[$V_SKIP]}"
+    j+=",\"skip\":{\"space\":$REPLY,\"until\":$u,\"reason\":$rs,\"by\":$b}"
+  else
+    j+=",\"skip\":null"
+  fi
+  REPLY="$j}"
+}
+
+# agm hook run before-edit -- <path> (the hot path: the guard is before-edit's only action): the
+# runner's object, the guard's verdict in it; a line on block or warn without json. 1 on block
+_ag_before_edit() {
+  local path="$1" json="$2" g dec=none text="" st=ok from
+  AG_FROM=""
+  _ag_judge "$path"
+  _ag_verdict_json; g="$REPLY"
+  case "$V_VERDICT" in
+    block) dec=deny text="agm guard: this change is blocked: $L_PATH is $V_REASON (or a job's worktree). Do not ask for a skip: tell the person, who decides." ;;
+    warn) dec=note text="agm guard: warning: $L_PATH is $V_REASON. The space's level is warn: the change is not stopped, but it is against how the space works; say so to the person." ;;
+    allowed) [[ -z "$V_SKIP" ]] || { dec=note text="agm guard: $L_PATH is $V_REASON. This is the person's exception, not the space's way of working."; } ;;
+  esac
+  from="${AG_FROM:-}"
+  [[ "$V_VERDICT" != "not governed" ]] || { st=off from=""; }
+  if [[ "$json" == true ]]; then
+    local j="{\"event\":\"before-edit\""
+    if [[ -n "$V_SPACE" ]]; then _ag_json "$V_SPACE"; j+=",\"space\":$REPLY"; else j+=",\"space\":null"; fi
+    _ag_json "$dec"; j+=",\"decision\":$REPLY"
+    _ag_json "$V_REASON"; j+=",\"reason\":$REPLY"
+    _ag_json "$text"; j+=",\"text\":$REPLY"
+    _ag_json "$from"; local f="$REPLY"
+    _ag_json "$V_VERDICT"
+    j+=",\"actions\":[{\"action\":\"guard\",\"from\":$f,\"status\":\"$st\",\"detail\":$REPLY}],\"guard\":$g}"
+    printf '%s\n' "$j"
+  elif [[ -n "$text" ]]; then
+    printf '%s\n' "$text"
   fi
   [[ "$V_VERDICT" != block ]]
 }

@@ -77,7 +77,7 @@ fixtures() {
 
 # The organisation acme: its root guarded (block), its docs store left out, a child space
 acme() {
-  space acme 'stores: {docs: docs}\nguard: {level: block, except: [spec]}\n'
+  space acme 'stores: {docs: docs}\nagents: {hooks: {before-edit: {guard: {level: block, except: [spec]}}}}\n'
   repository acme docs
   repository acme app
   repository acme spec
@@ -134,21 +134,21 @@ acme() {
   acme
   agm --json guard check "$S/acme/web/site/x"
   [ "$(jr "$output" '[.space, .level, .verdict] | join(" ")')" = "acme/web block block" ]
-  printf 'guard: {level: warn}\n' > "$S/acme/web/space.yml"
+  printf 'agents: {hooks: {before-edit: {guard: {level: warn}}}}\n' > "$S/acme/web/space.yml"
   agm --json guard check "$S/acme/web/site/x"
   [ "$status" -eq 0 ]
   [ "$(jr "$output" '[.level, .verdict] | join(" ")')" = "warn warn" ]
   agm guard show acme/web
   [[ "$output" == *"Level: warn"*"From: acme/web"* ]]
   # except: a union down the tree; the root names the child's repository by its id
-  printf 'stores: {docs: docs}\nguard: {level: block, except: [spec, acme/web/site]}\n' > "$S/acme/space.yml"
+  printf 'stores: {docs: docs}\nagents: {hooks: {before-edit: {guard: {level: block, except: [spec, acme/web/site]}}}}\n' > "$S/acme/space.yml"
   printf '\n' > "$S/acme/web/space.yml"
   agm --json guard check "$S/acme/web/site/x"
   [ "$(jr "$output" .verdict)" = "not governed" ]
 }
 
 @test "the organisation's root need not be installed: its space.yml is a layer" {
-  away acme 'guard: {level: block}\n'
+  away acme 'agents: {hooks: {before-edit: {guard: {level: block}}}}\n'
   space acme/web ''
   repository acme/web site
   fixtures
@@ -159,7 +159,7 @@ acme() {
 
 @test "a source linked into the space: guarded from its link and its own path" {
   repo "$T/sources/kit"
-  space acme 'guard: {level: block}\n'
+  space acme 'agents: {hooks: {before-edit: {guard: {level: block}}}}\n'
   ln -s "$T/sources/kit" "$S/acme/kit"
   repository acme kit "$S/acme/kit"
   fixtures
@@ -171,7 +171,7 @@ acme() {
   repo "$T/sources/tool"
   repository acme tool - "$T/sources/tool"
   fixtures
-  sleep 1; printf 'guard: {level: block}\nrepositories: [{source: acme/tool}]\n' > "$S/acme/space.yml"
+  sleep 1; printf 'agents: {hooks: {before-edit: {guard: {level: block}}}}\nrepositories: [{source: acme/tool}]\n' > "$S/acme/space.yml"
   agm guard check "$T/sources/tool/x"
   [ "$status" -eq 1 ]
 }
@@ -197,7 +197,7 @@ acme() {
 }
 
 @test "a guard: that is wrong is skipped there, and said: guard show, agm check" {
-  space acme 'guard: {level: loud, except: [nope]}\n'
+  space acme 'agents: {hooks: {before-edit: {guard: {level: loud, except: [nope]}}}}\n'
   repository acme app
   fixtures
   agm --json guard check "$S/acme/app/x"
@@ -213,7 +213,7 @@ acme() {
   [ "$status" -eq 1 ]
   [ -f "$XDG_CACHE_HOME/agm/guard.tsv" ]
   sleep 1
-  printf 'stores: {docs: docs}\nguard: {level: off}\n' > "$S/acme/space.yml"
+  printf 'stores: {docs: docs}\nagents: {hooks: {before-edit: {guard: {level: off}}}}\n' > "$S/acme/space.yml"
   agm --json guard check "$S/acme/app/x"
   [ "$(jr "$output" .verdict)" = allowed ]
   # cached: a few git and file reads (generous: a loaded machine, anfs-gc63c)
@@ -254,7 +254,7 @@ acme() {
 
 @test "skip: lets the space and those inheriting its level through, until it ends or expires" {
   acme
-  space acme/own 'guard: {level: block}\n'
+  space acme/own 'agents: {hooks: {before-edit: {guard: {level: block}}}}\n'
   repository acme/own lib
   fixtures
   export ANFS_TEST_TERMINAL=1 AGM_NOW=2000000000
@@ -308,7 +308,7 @@ acme() {
 
 @test "agm check: a row per governed space, and per harness whether its adapter enforces the guard" {
   acme
-  space acme/bad 'guard: [block]\n'
+  space acme/bad 'agents: {hooks: {before-edit: {guard: [block]}}}\n'
   fixtures
   # a harness whose adapter enforces it, one whose adapter cannot (69), one with none
   mkdir -p "$HOME/.local/lib/agm.d/h1" "$HOME/.local/lib/agm.d/h2"
@@ -326,7 +326,7 @@ STUB
   chmod +x "$T/bin/ppm" "$T/bin/psm"
   agm check
   [[ "$output" == *$'*\tguard\tacme\tok\tlevel block (acme)'* ]]
-  [[ "$output" == *$'*\tguard\tacme/bad\tinvalid\tguard: a map'* ]]
+  [[ "$output" == *$'*\tguard\tacme/bad\tinvalid\tagents.hooks.before-edit.guard: block, warn, off or {level, except}'* ]]
   [[ "$output" == *$'h1\tguard\tuser\tok\tpre-edit hook in place'* ]] || { echo "$output"; return 1; }
   [[ "$output" == *$'h2\tguard\tuser\tmissing'* ]]
 }

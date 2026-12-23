@@ -95,9 +95,12 @@ YML
 }
 
 @test "validate: the new shape is known; the old shape (role:, policy:, dispatch:) and two documents are warnings naming wsm migrate" {
-  printf 'id: acmeroot22\nrepositories: [{url: x, name: docs}]\nstores: {docs: docs}\nguard: {level: warn, except: [events]}\nnotices: {demand: [acme/other]}\napprovals: {merge: person}\nrules: [{name: r, on: report.created, wake: maintainer}]\n' > "$SD/space.yml"
+  printf 'id: acmeroot22\nrepositories: [{url: x, name: docs}]\nstores: {docs: docs}\nagents: {hooks: {before-edit: {guard: {level: warn, except: [events]}}}}\nnotices: {demand: [acme/other]}\napprovals: {merge: person}\nrules: [{name: r, on: report.created, wake: maintainer}]\n' > "$SD/space.yml"
   run wsm validate acme
   [ "$status" -eq 0 ] && [[ "$output" == *"ok"* && "$output" != *warning* ]]
+  printf 'id: acmeroot22\nguard: {level: block}\n' > "$SD/space.yml"
+  run wsm validate acme
+  [[ "$output" == *"warning"*"guard: is the old shape: the guard is the before-edit hook's"*"wsm migrate"* ]]
   printf 'id: acmeroot22\n---\nrepositories: [{url: x, role: docs}]\npolicy: {guard: warn, governs: [core]}\ndispatch: [{name: r, on: {type: report.created}, as: maintainer}]\n' > "$SD/space.yml"
   run wsm validate acme
   [ "$status" -eq 0 ]
@@ -143,12 +146,13 @@ YML
   [ "$(yq '[document_index] | unique | length' "$f")" = 1 ]
   [ "$(yq -r '.id' "$f")" = acmeroot22 ]
   [ "$(yq -r '.stores.docs' "$f")" = docs ]
-  [ "$(yq -r '.guard.level' "$f")" = warn ]
+  [ "$(yq -r '.agents.hooks."before-edit".guard.level' "$f")" = warn ]
+  [ "$(yq -r 'has("guard")' "$f")" = false ]
   # governs: [core] (a source) is a source: entry now; neither also: is written
-  [ "$(yq -r '.guard | has("also")' "$f")" = false ]
+  [ "$(yq -r '.agents.hooks."before-edit".guard | has("also")' "$f")" = false ]
   [ "$(yq -r '.stores | has("also")' "$f")" = false ]
   [ "$(yq -r '[.repositories[] | select(.source == "core")] | length' "$f")" = 1 ]
-  [ "$(yq -r '.guard.except | sort | join(",")' "$f")" = "acme/team/sub,code" ]
+  [ "$(yq -r '.agents.hooks."before-edit".guard.except | sort | join(",")' "$f")" = "acme/team/sub,code" ]
   [ "$(yq -r '.notices.demand[0]' "$f")" = acme/other ]
   [ "$(yq -r '.approvals.merge' "$f")" = auto ]
   [ "$(yq -r '.rules[0].wake' "$f")" = maintainer ]
@@ -175,7 +179,7 @@ YML
   [[ "$output" == *"links: ~/.local/share/anfs/sources dropped"* ]]
   [ "$(yq -r '. | has("links")' "$f")" = false ]
   [ "$(yq -r '.stores | has("also")' "$f")" = false ]
-  [ "$(yq -r '.guard | has("also")' "$f")" = false ]
+  [ "$(yq -r 'has("guard")' "$f")" = false ]
   [ "$(yq -r '[.repositories[] | select(has("source")) | .source + "=" + (.path // "")] | join(",")' "$f")" = "core=,stack=st" ]
   run wsm validate acme
   [[ "$output" != *"stores.also"* && "$output" != *"links"* ]]

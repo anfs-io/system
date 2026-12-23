@@ -1,0 +1,11 @@
+# agm's lifecycle hooks: the machine's defaults, shipped by its package (agm help hooks). The
+# lowest layer: the organisation, each ancestor and the space say otherwise in their space.yml's
+# agents.hooks; this machine's own defaults go in hooks.local.yml beside this file, its overrides
+# (over every space) in hooks.override.yml. The same shape as agents.hooks.
+#
+# start: what an agent reads as its session starts, from the space's directory: its context
+# (cxm, anfs-rcld0: CONTEXT.md beside space.yml, linked into the space; cxm show: the facts, the
+# store's newest open items, what needs the person, the latest reports)
+start:
+  read: [CONTEXT.md, {run: cxm show --json}]
+  limit: 8k

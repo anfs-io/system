@@ -291,7 +291,9 @@ guard: {level:} (guard), notices: and approvals: at the top; the sources
 stores.also, guard.also (and policy's governs) and links: name become
 repositories entries with source: (linked into the space; the rest is
 dropped and said), and those keys go;
-dispatch: becomes rules: (as: is wake:); a file of two YAML documents (an id:
+dispatch: becomes rules: (as: is wake:); guard: (with what the steps above
+put there) becomes the before-edit hook's guard, agents.hooks.before-edit.guard
+{level, except} (agm help hooks); a file of two YAML documents (an id:
 above a ---) one. Comments are kept where yq keeps them; --commit commits
 them in their sources. A space already in the new shape is left as it is" \
   --opt "-n --dry-run: Print each file's diff, write nothing" --arg "[spec]" --writes-source \
@@ -3285,6 +3287,29 @@ _mg_file() {
   return 0
 }
 
+# A space.yml's top-level guard: moved into agents.hooks.before-edit.guard ({level, except}: a
+# level there kept, except a union); 1 when it has none
+_mg_guard_hooks() {
+  local f="$1"
+  yq -e '.guard != null' "$f" >/dev/null 2>&1 || return 1
+  if yq -e '.agents.hooks."before-edit".guard | tag == "!!str"' "$f" >/dev/null 2>&1; then
+    yq -i '.agents.hooks."before-edit".guard = {"level": .agents.hooks."before-edit".guard}' "$f"
+  fi
+  if yq -e '.guard | tag == "!!map"' "$f" >/dev/null 2>&1; then
+    yq -i '.agents.hooks."before-edit".guard.level = (.agents.hooks."before-edit".guard.level // .guard.level)
+      | del(.agents.hooks."before-edit".guard.level | select(. == null))
+      | .agents.hooks."before-edit".guard.except = ((.agents.hooks."before-edit".guard.except // []) + (.guard.except // []) | unique)
+      | del(.agents.hooks."before-edit".guard.except | select(length == 0))
+      | del(.agents.hooks."before-edit".guard | select(length == 0))
+      | del(.agents.hooks."before-edit" | select(length == 0))
+      | del(.agents.hooks | select(length == 0))
+      | del(.agents | select(length == 0))' "$f"
+  elif yq -e '.guard | tag == "!!str"' "$f" >/dev/null 2>&1; then
+    yq -i '.agents.hooks."before-edit".guard.level = (.agents.hooks."before-edit".guard.level // .guard)' "$f"
+  fi
+  yq -i 'del(.guard)' "$f"
+}
+
 # `wsm migrate [-n] [SPEC]`
 cmd_migrate() {
   local spec="${1:-}" dry="${CLI_OPT[dry-run]:-false}" id f tmp owner e line n=0
@@ -3321,6 +3346,10 @@ cmd_migrate() {
       N="$e" yq -i '.guard.except = ((.guard.except // []) + [strenv(N)] | unique)' "${out[$owner]}"
     done <<< "${owe[$owner]}"
     echo "$owner:"; printf '  guard.except: %s\n' ${owe[$owner]}
+  done
+  # guard: (the steps above write it) into the before-edit hook's guard (agm's, anfs-1msga)
+  for id in "${!out[@]}"; do
+    if _mg_guard_hooks "${out[$id]}"; then echo "$id:"; echo "  guard: into agents.hooks.before-edit.guard"; fi
   done
   for id in "${!out[@]}"; do
     f="${SPACE_DIR[$id]}/space.yml"
@@ -3403,12 +3432,13 @@ cmd_validate() {
     if [[ "${nd:-0}" -gt 1 ]]; then
       _val_add "$id" warning space.yml "is $nd YAML documents (a --- inside it): a reader of one sees only the first; make it one (wsm migrate)" ""
     fi
-    old=$(yq ea '. as $d ireduce ({}; . * ($d // {})) | [([.repositories[]? | select(tag == "!!map" and .role != null)] | length > 0), (.policy != null), (.dispatch != null), (.rules != null), ((.stores | tag) == "!!map" and .stores.also != null), ((.guard | tag) == "!!map" and .guard.also != null)] | join(" ")' "${SPACE_DIR[$id]}/space.yml" 2>/dev/null) || old=""
+    old=$(yq ea '. as $d ireduce ({}; . * ($d // {})) | [([.repositories[]? | select(tag == "!!map" and .role != null)] | length > 0), (.policy != null), (.dispatch != null), (.rules != null), ((.stores | tag) == "!!map" and .stores.also != null), ((.guard | tag) == "!!map" and .guard.also != null), (.guard != null)] | join(" ")' "${SPACE_DIR[$id]}/space.yml" 2>/dev/null) || old=""
     read -r -a k <<< "$old"
     [[ "${k[0]:-}" != true ]] || _val_add "$id" warning "repositories[].role" "role: is the old shape: the stores are stores: {docs: <name>}, a reference repository guard: {except: [<name>]} (wsm migrate)" "${SCH_DESC[stores]:-}"
     [[ "${k[1]:-}" != true ]] || _val_add "$id" warning policy "policy: is the old shape: guard: {level:, except:}, notices:, approvals: at the top (wsm migrate)" "${SCH_DESC[guard]:-}"
     [[ "${k[4]:-}" != true ]] || _val_add "$id" warning stores.also "stores.also is not read: a source beyond the tree is a repositories entry with source: (wsm migrate)" "${SCH_DESC[repositories]:-}"
     [[ "${k[5]:-}" != true ]] || _val_add "$id" warning guard.also "guard.also is not read: a source beyond the tree is a repositories entry with source: (wsm migrate)" "${SCH_DESC[repositories]:-}"
+    [[ "${k[6]:-}" != true ]] || _val_add "$id" warning guard "guard: is the old shape: the guard is the before-edit hook's, agents.hooks.before-edit.guard (wsm migrate; agm help hooks)" "${SCH_DESC[agents]:-}"
     if [[ "${k[2]:-}" == true ]]; then
       if [[ "${k[3]:-}" == true ]]; then _val_add "$id" warning dispatch "dispatch: is not read beside rules:; remove it" "${SCH_DESC[rules]:-}"
       else _val_add "$id" warning dispatch "dispatch: is the old shape of rules: (as: is wake:) (wsm migrate)" "${SCH_DESC[rules]:-}"; fi

@@ -1529,13 +1529,14 @@ help` documents the commands.
   read by its own tool alone, which names a repository by its `name` (`wsm repo ls --json`'s:
   the entry's `name:`, default the URL's last part): wsm's `id`, `repositories` (`url`, `name`,
   `path`), `links`; psm's `skills`; the docs stores' `stores` (`docs:`, `register:`, by name),
-  `notices`; rsm's `reports`; agm's `guard` (`level`, `except`); anfsd's `rules`,
+  `notices`; rsm's `reports`; agm's `agents.hooks` (the lifecycle hooks; the guard is `before-edit`'s); anfsd's `rules`,
   `approvals` (and `access`, `agents`, ... below). wsm does not read the others' keys: `wsm
   show` has no roles or policy. The old shape (a repository's `role:`, `policy:`, `dispatch:`)
   is read by its tools for a while; `wsm validate` warns of it and **`wsm migrate [SPEC]
   [-n]`** rewrites it (`_mg_file`; yq, so comments are kept where yq keeps them): one document;
   `role: docs`/`register` to `stores:`, `role: reference` to the store's space's
-  `guard.except` (a child space's as `<space>/<name>`); `policy.guard` to `guard.level`,
+  `guard.except` (a child space's as `<space>/<name>`); `policy.guard` to `guard.level`, and then
+  `guard:` to the before-edit hook's guard (`agents.hooks.before-edit.guard`, `_mg_guard_hooks`),
   `policy.governs`, `stores.also`, `guard.also` and `links:` to `source:` repositories entries
   (anfs-mtsyn), `policy.notices`/`approvals` to the top; `dispatch:` to
   `rules:` (`as:` to `wake:`). `-n` prints the diff. The roles are still loaded from the old
@@ -3465,19 +3466,34 @@ with an adapter, found by its `meta:` key (Layering).
   status` reads `state.json`; `agm attach <space>/<role>` is the host's attach (`--grant
   terminal`); `agm run logs <space>/<role> -f` follows without attaching. An idle session spends
   nothing.
-- **The guard** (anfs-1cmao: chorus's, moved): an agent policy, space.yml's `guard: {level,
-  except}`, in the coordinator's cascade (the organisation's root space, each ancestor, the space;
-  lib/anfs/layers.sh, `except` a union), then `AGM_GUARD_LEVEL` (this machine's). A space no layer
-  states a level for is not governed. It covers each installed space's repositories (`wsm repo
+- **Lifecycle hooks** (anfs-1msga, lib/agm/hooks.sh, `agm help hooks`): space.yml's
+  `agents.hooks` (the key `hooks` is no role), by event (`start`, `idle`, `waiting`,
+  `before-edit`, `stop`), each a map of actions (`read`, `run`, `deliver`, `notify`, `guard`) and
+  a `limit`, or `off`. Five layers, through lib/anfs/layers.sh: the machine's defaults (agm's
+  shipped `~/.config/agm/hooks.yml`: start reads CONTEXT.md and `cxm show --json`; then
+  `hooks.local.yml`), the organisation, each ancestor, the space, the machine's overrides
+  (`hooks.override.yml`; `AGM_HOOKS=off`, `AGM_HOOKS_OFF`, `AGM_GUARD_LEVEL`). One runner, `agm
+  hook run <event> [--space S | --dir D] [--json] [-- path]` (read grant): `run` and `read`'s
+  `{run:}` only for an anfs tool's command whose `__grant` is read, the event's time
+  (`AGM_HOOK_TIMEOUT`) and size (`limit`, `AGM_HOOK_LIMIT`); `--json` is `{event, space, dir,
+  decision (deny|note|none), reason, text, actions: [{action, from, status, detail}]}`. `deliver`
+  and `notify` are recorded, not run (the adapters', the session host's). `agm hook ls|show`
+  (`show` names each value's layer). A harness says the events its adapter runs in
+  `meta.harness.hooks.events`; `agm check` reports a declared event one cannot run.
+- **The guard** (anfs-1cmao: chorus's, moved): the before-edit hook's `guard` action
+  (`agents.hooks.before-edit.guard`: a level, or `{level, except}`), in the hooks' cascade
+  (`except` a union), then `AGM_GUARD_LEVEL` (this machine's). A space no layer states a level for
+  is not governed. It covers each installed space's repositories (`wsm repo
   ls`), but its `stores:` and `except`, matched by git common directory (every worktree, a source
   from its link and its own path). `agm guard check <path>` (read grant) says `not governed`,
-  `allowed`, `warn` or `block` (exit 1); it is the hot path (bin/agm runs it before the command
-  line library: about 30 ms, from `$AGM_CACHE_HOME/guard.tsv`). `agm guard ls|show`; `agm skip
+  `allowed`, `warn` or `block` (exit 1); it and `agm hook run before-edit <path>` are the hot path
+  (bin/agm runs them before the command line library: about 30 ms, from
+  `$AGM_CACHE_HOME/guard.tsv`). `agm guard ls|show`; `agm skip
   [new] <reason> [--space S] [--for D]`, `skip ls`, `skip end`: `--grant terminal`, refused
   without a terminal and under `AGM_AGENT` or `DSM_AGENT` (77), recorded in
   `$AGM_STATE_HOME/skips.jsonl` with a `guard.skipped` event. Enforcement is the harnesses'
-  adapters' (`adapter guard check`, `agm help harnesses`): their pre-edit hook runs `agm guard
-  check --json`; `agm check` has a `guard` row per governed space and per harness.
+  adapters' (`adapter guard check`, `agm help harnesses`): their before-edit hook runs `agm hook
+  run before-edit --json`; `agm check` has a `guard` row per governed space and per harness.
 
 ## Leases (lib/anfs/lease.sh, `wsm lease`, `wsm wait`)
 

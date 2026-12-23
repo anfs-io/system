@@ -50,19 +50,22 @@ done
 AGM_HOME_DIR=$(cd -P "$(dirname "$_agm_self")/.." && pwd -P)
 unset _agm_self _agm_l
 
-# `agm guard check <path>`, the hot path (every agent's every edit, through the harnesses'
-# adapters): paths, agm's settings and the guard alone, no command line library (its help, its
-# grant and the API go the long way). Words before it: --json, -d, --debug
+# `agm hook run before-edit <path>` and `agm guard check <path>`, the hot path (every agent's
+# every edit, through the harnesses' adapters): paths, agm's settings and the guard alone, no
+# command line library (its help, its grant and the API go the long way). Words before it:
+# --json, -d, --debug
 _agm_hot() {
-  local a json=false n=0 path=""
+  local a json=false n=0 path="" what
   local -a w=("$@")
   for a in "$@"; do case "$a" in -h|--help|help|__*) return 1 ;; esac; done
   while [[ $n -lt ${#w[@]} ]]; do
     case "${w[$n]}" in --json) json=true ;; -d|--debug) ;; *) break ;; esac
     n=$(( n + 1 ))
   done
-  [[ "${w[$n]:-}" == guard && "${w[$((n + 1))]:-}" == check ]] || return 1
-  n=$(( n + 2 ))
+  if [[ "${w[$n]:-}" == guard && "${w[$((n + 1))]:-}" == check ]]; then what=check n=$(( n + 2 ))
+  elif [[ "${w[$n]:-}" == hook && "${w[$((n + 1))]:-}" == run && "${w[$((n + 2))]:-}" == before-edit ]]; then what=edit n=$(( n + 3 ))
+  else return 1
+  fi
   while [[ $n -lt ${#w[@]} ]]; do
     case "${w[$n]}" in
       --json) json=true ;;
@@ -76,7 +79,7 @@ _agm_hot() {
   anfs_tool_paths agm
   # shellcheck source=/dev/null
   source "$AGM_HOME_DIR/lib/agm/guard.sh"
-  _ag_check "$path" "$json"
+  if [[ "$what" == edit ]]; then _ag_before_edit "$path" "$json"; else _ag_check "$path" "$json"; fi
 }
 if _agm_hot "$@"; then exit 0; elif [[ -n "${V_VERDICT:-}" ]]; then exit 1; fi
 
@@ -162,23 +165,25 @@ toolkit API 0: the rows say it)" --grant read \
   --example "agm check" --example "agm check --status=^ok" \
   --table "HARNESS:harness PART:part SCOPE:scope STATUS:status DETAIL:detail :space"
 
-cli_section "The guard (an agent policy on default branches)"
+cli_section "Lifecycle hooks and the guard (space.yml's agents.hooks)"
 cli_group guard "The guard: a space's policy on its repositories' default branches" --default list
 cli_cmd "guard list" "Each installed space's guard: SPACE LEVEL FROM REPOS
 
-The guard in effect on each installed space (its space.yml's guard:, in the
-cascade organisation, ancestors, space, then AGM_GUARD_LEVEL): LEVEL block,
-warn or off (- when no layer states one: not governed), FROM the layer that
-says it (a space, or AGM_GUARD_LEVEL), REPOS the repositories it covers (the
-space's own, but its docs stores and guard.except). agm help guard" \
+The guard in effect on each installed space (the before-edit hook's guard
+action: agents.hooks.before-edit.guard, in the hooks' cascade, then
+AGM_GUARD_LEVEL): LEVEL block, warn or off (- when no layer states one: not
+governed), FROM the layer that says it (a space, the machine's, an
+environment variable), REPOS the repositories it covers (the space's own, but
+its docs stores and the guard's except). agm help guard" \
   --alias ls --grant read \
   --example "agm guard ls" --example "agm guard ls --json" \
   --table "SPACE:space LEVEL:level FROM:from REPOS:repos[] :dir :errors :unresolved[]"
-cli_cmd "guard show" "One space's guard: its level, each layer, the repos covered, a live skip
+cli_cmd "guard show" "One space's guard: its level, its layers, the repos, a live skip
 
 SPACE: a wsm space; none, the one at the current directory. Layers: what
-each of the cascade's space.yml files states (organisation first). Errors:
-what is wrong with the space's guard: (the guard is skipped there);
+each of the cascade's space.yml files states as before-edit's guard
+(organisation first), and the machine's. Errors: what is wrong with the
+space's guard (the guard is skipped there);
 Unresolved: except's names that are no repository" --arg "[space]" --grant read \
   --example "agm guard show anfs" \
   --detail "space level from level_from:- dir layers[space,guard] repos[] unresolved[] errors[] skip{} skip.until skip.reason skip.by skip.space"
@@ -192,7 +197,7 @@ will go. The harnesses' adapters run it before an agent's edit" \
   --arg "path" --grant read --detail text \
   --example "agm guard check ~/spaces/anfs/kernel/README.md"
 
-cli_group skip "Let changes on a space's default branches through, for a while: the person's" --default new
+cli_group skip "The person's skips: changes on default branches let through a while" --default new
 cli_cmd "skip new" "Let changes through for a while (default 1h, at most 24h), recorded
 
 The person's to run, at a terminal, never an agent's: refused over the API,
@@ -209,6 +214,36 @@ STATUS is live, ended (agm skip end) or expired" --alias ls --grant read \
   --table "SPACE:space STATUS:status UNTIL:until REASON:reason BY:by :at"
 cli_cmd "skip end" "End a space's live skip now" --grant terminal \
   --opt "--space space: The space (default: the current directory's)"
+
+cli_group hook "Lifecycle hooks: what runs at each point of a session" --default list
+cli_cmd "hook list" "Each installed space's hooks: SPACE EVENT ACTIONS FROM
+
+A row per event a space's cascade declares (start, idle, waiting, before-edit,
+stop): its actions (read, run, deliver, notify, guard; off when it is turned
+off) and the layer that says it. agm help hooks" \
+  --alias ls --grant read \
+  --example "agm hook ls" --example "agm hook ls --event=start" \
+  --table "SPACE:space EVENT:event ACTIONS:actions[] FROM:from :errors"
+cli_cmd "hook show" "One space's hooks merged, each value's layer beside it
+
+SPACE: a wsm space; none, the one at the current directory. As YAML in
+space.yml's shape, each value with a comment naming its layer (the machine's
+default, a space, the machine's override, the environment); --json: {values,
+provenance, layers, errors}" --arg "[space]" --grant read --detail text \
+  --example "agm hook show anfs"
+cli_cmd "hook run" "Run an event's hooks for a space: the runner every caller uses
+
+The harnesses' adapters run it (start, before-edit), the session host's
+(idle, waiting), cxm's (stop). The text the event adds to the session on
+stdout; --json: {event, space, dir, decision, reason, text, actions}
+(decision deny, note or none; each action's status ok, refused, failed,
+truncated, unsupported or off). before-edit takes the path to be changed:
+its guard (agm guard check); exit 1 on block. A directory in no installed
+space: nothing, exit 0" \
+  --arg "event" --arg "[path]" --grant read --detail text \
+  --opt "--space space: The space (default: --dir's, else the current directory's)" \
+  --opt "--dir dir: The session's directory (default: the current one)" \
+  --example "agm hook run start --dir ~/spaces/anfs" --example "agm hook run before-edit -- ~/spaces/anfs/kernel/README.md"
 
 # the standard commands before the sections, so they list with the others
 anfs_config_declare
@@ -254,6 +289,7 @@ cli_topic agents "An agent's definition, and how a space runs one"
 cli_topic harnesses "What makes a package a harness: meta.harness and its adapter"
 cli_topic hosts "Session hosts: where an interactive agent's session lives"
 cli_topic guard "The guard: what it covers, its cascade, skips, and the harnesses' part"
+cli_topic hooks "Lifecycle hooks: the events, the actions, the cascade, the runner"
 cli_help_epilogue() { echo "agm help agents: a definition; agm help harnesses: what makes a package one"; }
 
 # --- the definitions (agents/<name>/agent.yml) --------------------------------------------------
@@ -534,6 +570,8 @@ _agm_check_rows() {
   done
   # the guard: each governed space's settings, and each harness's part in enforcing it
   _agm_guard_rows
+  # the hooks: what is wrong with a space's, and the events a harness cannot run
+  _agm_hook_rows
   # skills: psm's records (the user scope, every harness), each space's (wsm skill ls)
   _agm_skill_rows
   # MCP servers: each space's (wsm mcp list) against what each adapter says the space has
@@ -619,7 +657,7 @@ cmd_check() {
   local rows bad
   rows=$(_agm_check_rows false)
   printf '%s\n' "$rows" | sed '/^$/d' | anfs_table
-  bad=$(printf '%s\n' "$rows" | awk -F"$ANFS_US" 'NF > 3 && $4 != "ok" && $4 != "skipped"' | wc -l | tr -d ' ')
+  bad=$(printf '%s\n' "$rows" | awk -F"$ANFS_US" 'NF > 3 && $4 != "ok" && $4 != "skipped" && $4 != "unsupported"' | wc -l | tr -d ' ')
   # through the toolkit API the rows are the answer (an exit 1 would be an error without them)
   [[ -z "${ANFS_RPC:-}" ]] || return 0
   (( bad == 0 ))
@@ -663,7 +701,7 @@ _agm_declared() {
     [[ -z "$want" || "$s" == "$want" ]] || continue
     [[ -n "$f" && -f "$f" ]] || f="$dir/space.yml"
     [[ -f "$f" ]] || continue
-    S="$s" I="$id" D="$dir" yq -o tsv '(.agents // {}) | to_entries | .[] | select(.value | tag == "!!map") |
+    S="$s" I="$id" D="$dir" yq -o tsv '(.agents // {}) | to_entries | .[] | select(.key != "hooks" and (.value | tag == "!!map")) |
       [strenv(S), strenv(I), strenv(D), .key, (.value.agent // "-"), (.value.run // "-"), (.value.harness // "-"),
        (.value.model // "-"), (.value.budget_usd // "-" | tostring), (.value.session // "-")]' "$f" 2>/dev/null || true
   done < <(_agm_spaces)
@@ -1221,11 +1259,16 @@ harness what it needs. Its commands (69: one it does not have):
                                 sync puts them there
   adapter guard check           whether its hooks enforce the guard (0, one
                                 line) or not (1): before an agent's edit a
-                                hook runs `agm guard check --json <path>` and
-                                refuses the edit on block (agm help guard),
-                                and the agent's shell has AGM_AGENT set (a
-                                skip is refused under it); hooks sync puts
-                                them there
+                                hook runs `agm hook run before-edit --json --
+                                <path>` and refuses the edit on its decision
+                                deny (agm help guard), and the agent's shell
+                                has AGM_AGENT set (a skip is refused under
+                                it); hooks sync puts them there
+
+A harness says which lifecycle events its adapter runs (agm help hooks) in
+its package.yml: meta.harness.hooks.events (start, idle, waiting,
+before-edit, stop); each it runs through `agm hook run <event>`. agm check
+reports an event a space declares that a harness cannot run (unsupported).
 
 agm sync links your instructions file (AGM_INSTRUCTIONS) where each harness
 reads a user's, and runs psm sync, wsm skill install and wsm mcp sync; agm
@@ -1291,7 +1334,7 @@ cmd_guard_show() {
   else
     anfs_field level "$lvl"
     anfs_field from "$from"
-    anfs_field level_from "$( [[ "$from" == AGM_GUARD_LEVEL ]] && echo machine || echo space.yml )"
+    anfs_field level_from "$(case "$from" in AGM_*|machine-*) echo machine ;; *) echo space.yml ;; esac)"
   fi
   anfs_field dir "${AG_SP_DIR[$i]}"
   # each layer of the cascade: what its space.yml states
@@ -1301,9 +1344,11 @@ cmd_guard_show() {
     acc="${acc:+$acc/}$p"
     f=$(wsm ls --all --json </dev/null 2>/dev/null | jq -r --arg s "$acc" '.[]? | select(.space == $s) | .file // empty' 2>/dev/null) || f=""
     [[ -n "$f" && -f "$f" ]] || continue
-    j=$(yq -o=json -I=0 '.guard // null' "$f" 2>/dev/null) || j=null
+    j=$(yq -o=json -I=0 '.agents.hooks."before-edit".guard // null' "$f" 2>/dev/null) || j=null
     [[ "$j" == null ]] || anfs_entry layers "$acc" "$j" guard="$j"
   done
+  [[ "$from" != machine-default && "$from" != machine-override ]] || anfs_entry layers "$from" "$lvl" guard="$lvl"
+  [[ "$from" != AGM_HOOKS && "$from" != AGM_HOOKS_OFF ]] || anfs_entry layers "$from" off guard=off
   [[ -z "${AGM_GUARD_LEVEL:-}" ]] || anfs_entry layers AGM_GUARD_LEVEL "$AGM_GUARD_LEVEL" guard="$AGM_GUARD_LEVEL"
   local -a rs=()
   if [[ "$from" != default ]]; then
@@ -1415,18 +1460,24 @@ topic_guard() {
   cat <<'EOF'
 The guard is an agent policy: an agent does not change a governed
 repository's default branch in place; it works on a branch (a job's
-worktrees). A space states it in its space.yml:
+worktrees). It is the before-edit hook's guard action (agm help hooks),
+stated in space.yml:
 
-  guard:
-    level: block          block | warn | off
-    except: [events]      left out: a repository's name (this space's) or
-                          its id (<space>/<name>)
+  agents:
+    hooks:
+      before-edit:
+        guard: block            block | warn | off, or a map:
+        # guard: {level: block, except: [events]}
+        #   except: left out: a repository's name (this space's) or its
+        #   id (<space>/<name>)
 
-It cascades as the coordinator's policy does: the organisation (its root
-space's space.yml), each ancestor, the space; a layer's level wins over the
-ones above it, except is a union. AGM_GUARD_LEVEL (agm.env: a bare level, or
-<space>=<level>) is this machine's, over them all. A space no layer states a
-level for is not governed.
+It cascades as every hook does: the machine's defaults, the organisation
+(its root space's space.yml), each ancestor, the space, the machine's
+overrides; a layer's level wins over the ones below it, except is a union.
+AGM_GUARD_LEVEL (agm.env: a bare level, or <space>=<level>) is this
+machine's, over them all; AGM_HOOKS=off (or AGM_HOOKS_OFF naming
+before-edit) turns it off. A space no layer states a level for is not
+governed.
 
 It covers each installed space's repositories (wsm repo ls; a source linked
 in too, from its link and its own path alike) but its docs stores (stores:)
@@ -1436,13 +1487,170 @@ else main, else master) agm guard check says block (exit 1) or warn, unless
 the person's skip is live (agm skip: at a terminal, never an agent's).
 
 The harnesses enforce it through their adapters (agm help harnesses): before
-an agent's edit the adapter's hook runs `agm guard check --json <path>` and
-refuses the edit on block; it sets AGM_AGENT in the agent's shell. agm check
-says, per harness, whether its hooks are in place.
+an agent's edit the adapter's hook runs `agm hook run before-edit --json --
+<path>` (or agm guard check) and refuses the edit on block; it sets
+AGM_AGENT in the agent's shell. agm check says, per harness, whether its
+hooks are in place.
 
 Files: the cache $XDG_CACHE_HOME/agm/guard.tsv (found again when a space.yml,
-a source list or a space's directory changes); skips
-$XDG_STATE_HOME/agm/skips.jsonl (a guard.skipped event each).
+a source list, the machine's hooks files or a space's directory changes);
+skips $XDG_STATE_HOME/agm/skips.jsonl (a guard.skipped event each).
+EOF
+}
+
+# --- lifecycle hooks (lib/agm/hooks.sh) ---------------------------------------------------------
+
+_agm_hooks_lib() {
+  declare -F _ah_merge >/dev/null && return 0
+  # shellcheck source=/dev/null
+  source "$AGM_HOME_DIR/lib/agm/hooks.sh"
+}
+
+# The space named, or the one at <dir> (the deepest installed space whose directory holds it), into
+# REPLY; 1 when none
+_agm_hook_space() {
+  local want="$1" dir="$2" s best="" d
+  _agm_hooks_lib; _ah_spaces
+  if [[ -n "$want" ]]; then [[ -n "${AH_DIR[$want]+x}${AH_FILE[$want]+x}" ]] && { REPLY="$want"; return 0; }; return 1; fi
+  d=$(cd "$dir" 2>/dev/null && pwd -P) || d="$dir"
+  for s in "${!AH_DIR[@]}"; do
+    local sd
+    sd=$(cd "${AH_DIR[$s]}" 2>/dev/null && pwd -P) || sd="${AH_DIR[$s]}"
+    case "$d/" in "$sd/"*) [[ ${#sd} -le ${#best} ]] || { best="$sd"; REPLY="$s"; } ;; esac
+  done
+  [[ -n "$best" ]]
+}
+
+# A space's events merged, a line each: event TAB actions (space-joined; off) TAB layer
+_agm_hook_events() {
+  local ev a acts from
+  for ev in $AH_EVENTS; do
+    anfs_layers_get ".$ev" || continue
+    if [[ "$REPLY" == '"off"' ]]; then printf '%s\t%s\t%s\n' "$ev" off "$ANFS_LAYERS_FROM"; continue; fi
+    acts="" from=""
+    for a in $AH_ACTIONS; do
+      anfs_layers_get ".$ev.$a" || continue
+      acts+="${acts:+ }$a"
+      [[ -n "$from" ]] || from="$ANFS_LAYERS_FROM"
+      [[ "$from" == "$ANFS_LAYERS_FROM" || -z "$ANFS_LAYERS_FROM" ]] || from="${from%% *} (and others)"
+    done
+    [[ -z "$acts" ]] || printf '%s\t%s\t%s\n' "$ev" "$acts" "$from"
+  done
+}
+
+cmd_hook_list() {
+  local s ev acts from errs
+  _agm_hooks_lib; _ah_spaces
+  for s in $(printf '%s\n' "${!AH_DIR[@]}" | sort); do
+    _ah_merge "$s"
+    errs="${AH_ERRS//$'\n'/; }"
+    while IFS=$'\t' read -r ev acts from; do
+      [[ -n "$ev" ]] && anfs_row "$s" "$ev" "$acts" "$from" "$errs"
+    done < <(_agm_hook_events)
+  done | anfs_table
+}
+
+cmd_hook_show() {
+  local s errs
+  _agm_hook_space "${1:-}" "$PWD" || anfs_die_next "agm hook ls" "$( [[ -n "${1:-}" ]] && echo "no installed space $1" || echo "$(anfs_display "$PWD") is in no installed space: name one")"
+  s="$REPLY"
+  _ah_merge "$s"
+  if anfs_json_on; then
+    errs=$(printf '%s\n' "$AH_ERRS" | jq -R . | jq -sc 'map(select(. != ""))')
+    anfs_layers_json | jq -c --arg s "$s" --argjson e "$errs" '{space: $s} + . + {errors: $e}'
+    return 0
+  fi
+  echo "# agm hook show $s: agents.hooks merged (agm help hooks)"
+  local v
+  v=$(anfs_layers_values 2>/dev/null) || v=""
+  if [[ -z "$v" || "$v" == "{}" || "$v" == null ]]; then echo "# none: no layer declares a hook"; else anfs_layers_yaml; fi
+  [[ -z "$AH_ERRS" ]] || printf '# wrong (left out): %s\n' "${AH_ERRS//$'\n'/; }"
+}
+
+cmd_hook_run() {
+  local ev="$1" path="${2:-}" json=false dir s
+  ! anfs_json_on || json=true
+  _agm_hooks_lib
+  [[ " $AH_EVENTS " == *" $ev "* ]] || cli_usage_err "$ev: not an event ($AH_EVENTS)"
+  if [[ "$ev" == before-edit ]]; then
+    [[ -n "$path" ]] || cli_usage_err "before-edit takes the path to be changed"
+    _agm_guard_lib
+    _ag_before_edit "$path" "$json" || exit 1
+    return 0
+  fi
+  dir="${CLI_OPT[dir]:-$PWD}"
+  if ! _agm_hook_space "${CLI_OPT[space]:-}" "$dir"; then
+    [[ -z "${CLI_OPT[space]:-}" ]] || anfs_die_next "agm hook ls" "no installed space ${CLI_OPT[space]}"
+    ! $json || printf '{"event":"%s","space":null,"dir":null,"decision":"none","reason":"in no installed space","text":"","actions":[]}\n' "$ev"
+    return 0
+  fi
+  s="$REPLY"
+  [[ -n "${CLI_OPT[dir]:-}" ]] || dir="${AH_DIR[$s]:-$PWD}"
+  _ah_merge "$s"
+  _ah_event "$ev" "$s" "$dir" "$json"
+}
+
+# agm check's hook rows: a space whose hooks are wrong; per harness with an adapter, each event a
+# space declares that the harness cannot run (its package.yml's meta.harness.hooks.events)
+_agm_hook_rows() {
+  local s ev acts from n name st pkg ver title cmd adapter sk ins mcp hooks evs
+  _agm_hooks_lib; _ah_spaces
+  for s in $(printf '%s\n' "${!AH_DIR[@]}" | sort); do
+    _ah_merge "$s"
+    [[ -z "$AH_ERRS" ]] || anfs_row "*" hooks "$s" invalid "${AH_ERRS//$'\n'/; } (left out; agm hook show $s)" "$s"
+    while IFS=$'\t' read -r ev acts from; do
+      [[ -n "$ev" && "$acts" != off ]] || continue
+      for n in ${AGM_HN[@]+"${AGM_HN[@]}"}; do
+        IFS="$ANFS_US" read -r name st pkg ver title cmd adapter sk ins mcp hooks <<< "${AGM_H[$n]}"
+        [[ -n "$adapter" ]] || continue
+        evs=$(jq -r '(.events // []) | join(" ")' <<< "${hooks:-{\}}" 2>/dev/null) || evs=""
+        [[ " $evs " == *" $ev "* ]] || anfs_row "$name" hooks "$s" unsupported "$ev ($acts, $from): $name cannot run it" "$s"
+      done
+    done < <(_agm_hook_events)
+  done
+}
+
+topic_hooks() {
+  cat <<'EOF'
+A space declares what runs at each point of an agent's session in its
+space.yml (anfs-1msga):
+
+  agents:
+    hooks:
+      start: {read: [CONTEXT.md, {run: dsm list --state ready}], limit: 8k}
+      idle: {deliver: wake}
+      waiting: {notify: person}
+      before-edit: {guard: block}
+      stop: {run: [cxm gather]}
+
+Events: start (the session started; its text goes into it), idle (a turn
+ended), waiting (blocked on the person), before-edit (inside a turn, before a
+file changes: the harnesses' adapters only), stop (the session finished).
+`<event>: off` turns one off.
+
+Actions: read (files, relative to the space's directory, and {run: ...}: their
+text, within the event's limit), run (an anfs tool's command whose grant is
+read: `<tool> __grant` says; any other is refused), deliver (wake: the
+harness adapter's), notify (person: the session host's), guard (block, warn,
+off or {level, except}: before-edit's only action; agm help guard). limit: the
+most text an event adds (8000, 8k; default AGM_HOOK_LIMIT, 8k); the runs share
+AGM_HOOK_TIMEOUT seconds (10).
+
+The cascade, lowest first: the machine's defaults (~/.config/agm/hooks.yml,
+agm's: start reads the space's context, CONTEXT.md and cxm show; then
+hooks.local.yml, yours; the events' map), the organisation (its root space's space.yml), each
+ancestor, the space, the machine's overrides (~/.config/agm/hooks.override.yml;
+AGM_HOOKS=off every event, AGM_HOOKS_OFF="start idle" some, AGM_GUARD_LEVEL
+the guard's level). A list overrides the one below; the guard's except is a
+union. agm hook show names each value's layer.
+
+The runner: agm hook run <event> [--space S | --dir D] [--json] [-- path].
+Every caller uses it: the harnesses' adapters (start, before-edit), the
+session host's (idle, waiting), cxm's (stop). Its --json: {event, space, dir,
+decision (deny, note, none), reason, text, actions: [{action, from, status,
+detail}]}. A harness says the events it runs in its package.yml
+(meta.harness.hooks.events); agm check reports a declared event a harness
+cannot run (unsupported).
 EOF
 }
 

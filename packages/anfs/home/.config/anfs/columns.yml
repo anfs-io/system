@@ -79,6 +79,7 @@ rows:
 # Every other column. The lifecycle column is STATE or STATUS, whichever word the record uses
 # (dsm's records say state:, so its lists say STATE; the others STATUS).
 columns:
+  - ACTIONS
   - ACTIVE
   - ACTUAL
   - ADDRESS

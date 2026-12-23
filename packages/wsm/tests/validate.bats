@@ -27,7 +27,8 @@ setup() {
     [ "$(yq -r ".properties.$k[\"x-anfs-owner\"]" "$SCHEMA")" = anfsd ]
   done
   for k in stores notices; do [ "$(yq -r ".properties.$k[\"x-anfs-owner\"]" "$SCHEMA")" = dsm ]; done
-  [ "$(yq -r '.properties.guard["x-anfs-owner"]' "$SCHEMA")" = agm ]
+  [ "$(yq -r '.properties.agents.properties.hooks["x-anfs-owner"]' "$SCHEMA")" = agm ]
+  [ "$(yq -r '.properties.guard["x-wsm-check"]' "$SCHEMA")" = old ]
   [ "$(yq -r '.properties.reports["x-anfs-owner"]' "$SCHEMA")" = rsm ]
   [ "$(yq -r '.properties.people["x-anfs-owner"]' "$SCHEMA")" = hrm ]
   # the old shape, still read: wsm validate warns about it (wsm migrate)
@@ -70,10 +71,9 @@ anfs: enabled
 dispatcher: anfsd
 stores: {docs: docs, register: docs}
 notices: {demand: [acme]}
-guard: {level: block, except: [events]}
 approvals: {merge: person}
 access: [{path: ~/x, mode: read}]
-agents: {maintainer: {harness: claude}}
+agents: {maintainer: {harness: claude}, hooks: {start: {read: [CONTEXT.md]}, before-edit: {guard: {level: block, except: [events]}}}}
 rules: [{name: a, on: report.created, wake: maintainer, prompt: hi}]
 notify: [approval.requested]
 post_merge: {core: [tests/all]}
