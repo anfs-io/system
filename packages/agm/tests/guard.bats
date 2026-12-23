@@ -75,7 +75,7 @@ fixtures() {
   done < "$FX/repos.tsv"
 }
 
-# The organisation acme: its root guarded (block), its docs store left out, a child space
+# The organisation acme: its root guarded (block), its docs store left out, a subspace
 acme() {
   space acme 'stores: {docs: docs}\nagents: {hooks: {before-edit: {guard: {level: block, except: [spec]}}}}\n'
   repository acme docs

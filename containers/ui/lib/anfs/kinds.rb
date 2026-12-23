@@ -71,7 +71,7 @@ module Anfs
                  "missing" => "Its space is installed and it is not cloned: Install clones it.",
                  "not a repo" => "Something that is not a git clone is at its path: move it aside, then Install.",
                  "no path" => "No path: in space.yml, and none follows from its URL: add one.",
-                 "invalid" => "Its path leaves the space, or is inside or holds a child space: fix its path:."
+                 "invalid" => "Its path leaves the space, or is inside or holds a subspace: fix its path:."
                },
                mute: { "not installed" => "Its space is not installed: install the space (Spaces)." }
              )),
