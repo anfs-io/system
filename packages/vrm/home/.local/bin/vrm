@@ -10,8 +10,11 @@
 #            the parts' last release tags) to each part's branch now; the version
 #   gate     rsm's reconcile of the window (the notes' report resource): blocking findings stop
 #            it (the resource's gate.waits), unless the person goes on past them (asked at a
-#            terminal; -y), which the record names; then the release notes, written in the store
-#   freeze   part by part: its CI at the cut's commit, the versions, the pins, the notes, the tag,
+#            terminal; -y), which the record names; then the release notes, written in the store;
+#            with perf: in the resource, the benchmark set timed and compared with the history's
+#            last release (releases/<name>/perf.tsv): over +100% stops it unless --perf-why
+#   freeze   part by part: its CI at the cut's commit, the versions, the perf rows (appended to
+#            the history, in the part that holds the resource), the pins, the notes, the tag,
 #            the push, and for a part that releases, the run its tag started, then the wait for
 #            its sums file over plain HTTP (releases_to.sums); for a
 #            part with a formula (formula:), its tag's tarball and sum set in the tap's formula,
@@ -67,7 +70,7 @@ source "$VRM_LIB/freeze.sh"
 
 CLI_TOOL=vrm
 CLI_DESCRIPTION="the release manager: a reconciled state, its parts versioned and tagged together"
-CLI_COMMON="list status cut gate freeze record"
+CLI_COMMON="list status cut gate freeze record perf"
 
 _VR_STORE_OPTS=(--opt "--store name: The docs store, by its label (dsm store list)"
   --opt "--space id: The docs store of this space"
@@ -104,10 +107,16 @@ rsm's facts for the cut's window, with the notes' report resource: the
 resource's gate.waits (none, blocking: the default, all) decides. On
 findings that stop it, it asks to go on at a terminal; -y goes on
 without one, and the record names the override and the findings. When
-it passes, the release notes are written in the docs store. Exit 1 when
-the gate stops it." \
+it passes, the release notes are written in the docs store. With perf:
+in the resource, the benchmark set is timed (minutes) and compared with
+the last release's rows (vrm perf): over +20% warns, over +100% stops
+the release, unless --perf-why says why it goes on (the record and the
+notes say it). A gate again keeps the cut's timings (--perf-again: time
+them again). Exit 1 when the gate stops it." \
   --arg "release" \
   --opt "-n --dry-run: Say the findings; write nothing" \
+  --opt "--perf-why text: Go on past a performance failure, saying why" \
+  --opt "--perf-again: Time the benchmark set again, not the cut's kept timings" \
   "${_VR_STORE_OPTS[@]}"
 cli_cmd freeze "Version, tag and push each part in order; wait for what one releases
 
@@ -127,6 +136,16 @@ outcome; the next release starts where it ends." \
   --arg "release" \
   --opt "--no-commit: Write it, commit nothing" \
   "${_VR_STORE_OPTS[@]}"
+cli_cmd perf "The performance history: RELEASE DATE HOST BENCHMARK SIZE MS
+
+releases/<release>/perf.tsv: one row a release, benchmark and size, in
+the order the releases appended them (each freeze's perf step). --last:
+the last release's rows only (anfs tool bench compares with them); with
+--host=<host>, the last release with rows of that host." \
+  --arg "release" \
+  --opt "--last: Only the last release's rows" \
+  --example "vrm perf anfs --last --host mac-arm64" \
+  --table "RELEASE:release DATE:date HOST:host BENCHMARK:benchmark SIZE:size MS:ms" --grant read
 cli_cmd head "Record a part's new head in the release under way
 
 Once its freeze has begun, a part's branch may move (a fix after its tag
@@ -328,6 +347,20 @@ cmd_status() {
     tr '\037' "$ANFS_US" | anfs_table
 }
 
+# vrm perf <release>: the history's rows (--last: the last release's, of --host's host when it
+# names one: the list's own filter does the rest)
+cmd_perf() {
+  local host="${CLI_FILTER[host]:-}" last=""
+  [[ "$host" != *[$'\n',*?[^]* ]] || host=""
+  _vr_def "$1"
+  if [[ "${CLI_OPT[last]:-false}" == true ]]; then
+    _vr_perf_last "$VR_DIR/perf.tsv" "$host"; last="$REPLY"
+    [[ -n "$last" ]] || { anfs_table < /dev/null; return 0; }
+  fi
+  _vr_perf_rows "$VR_DIR/perf.tsv" | awk -F'\t' -v r="$last" -v US="$ANFS_US" '
+    r == "" || $1 == r { print $1 US $2 US $3 US $4 US $5 US $6 }' | anfs_table
+}
+
 # --- Cut ----------------------------------------------------------------------------------------
 
 # The last release, into VC_FROM_ISO (when it ended), VC_FROM_V (its version) and VC_FROM (the commits,
@@ -399,6 +432,7 @@ _vr_plan() {
           while IFS= read -r f; do [[ -z "$f" || "$(anfs_meta_read "${VP_DIR[$i]}/$f" version)" == "$VC_VERSION" ]] || n=$(( n + 1 )); done < <(_vr_manifests "$i"; _vr_def_in "$i")
           if [[ $n -eq 0 ]]; then anfs_item "${VP_NAME[$i]}" "would set" "versions: nothing to set"
           else anfs_item "${VP_NAME[$i]}" "would set" "versions: $n resources to $VC_VERSION"; fi ;;
+        perf) f=$(_vr_def_in "$i"); anfs_item "${VP_NAME[$i]}" "would append" "perf: the gate's timings to ${f%/*}/perf.tsv" ;;
         pins)
           pins=""
           for (( f = 0; f < i; f++ )); do
@@ -524,7 +558,10 @@ cmd_gate() {
   anfs_item "$VR_NAME $VR_VERSION" "$outcome" "$nb blocking, $nm minor (gate.waits: $VR_WAITS)"
   jq -r '.reconcile.findings[] | "\(.severity) \(.check) \(.subject): \(.detail); \(.fix)"' <<< "$facts" |
     while IFS= read -r f; do anfs_info "  $f"; done
-  if $dry; then anfs_info "nothing written (a dry run)"; [[ "$outcome" == passed ]]; return; fi
+  if $dry; then
+    [[ "$VR_PERF" != true ]] || anfs_item "$VR_NAME $VR_VERSION" "would time" "perf: the benchmark set, against the last release's rows (warn +$VR_PERF_WARN%, fail +$VR_PERF_FAIL%)"
+    anfs_info "nothing written (a dry run)"; [[ "$outcome" == passed ]]; return
+  fi
   # Going on past them (anfs-ov2uo, the person's choice for a heavy development spell, instead of
   # editing gate.waits): asked at a terminal, -y without one; the record names it and the findings
   if [[ "$outcome" == stopped ]]; then
@@ -551,7 +588,64 @@ cmd_gate() {
     --arg at "$REPLY" --arg w "$VR_WAITS" --argjson b "$nb" --argjson m "$nm" --arg o "$outcome" --arg n "$notes" \
     --argjson f "$(jq -c '.reconcile.findings | map({check, severity, subject, detail, fix})' <<< "$facts")" --argjson ov "$override"
   [[ "$outcome" != stopped ]] || anfs_fail_next 1 "vrm gate $VR_NAME -y" "$VR_NAME: the gate stopped the release: fix the findings, then gate again; or go on past them (at a terminal, or -y), which the record names"
+  [[ "$VR_PERF" != true ]] || _vr_perf_gate
   anfs_next "vrm freeze $VR_NAME"
+}
+
+# The gate's perf (perf: in the resource; anfs-vez6n): the benchmark set of the part that holds
+# the resource (lib/anfs/bench.sh: each package's, its tools' -h and its bench/run), timed on
+# this machine, compared with the history's last release on this host. The gate's perf step:
+# ok, warned (over perf.warn), failed (over perf.fail: the release stops), or waived (failed, and
+# --perf-why says why it goes on). The timings are kept in the state (.perf) for the freeze to
+# append, and a gate again compares them again rather than time them again (--perf-again does).
+_vr_perf_gate() {
+  local i p="" rel="" dir hist host last t why="${CLI_OPT[perf-why]:-}" outcome detail n nw nf nn
+  local -a pkgs=()
+  for i in "${!VP_NAME[@]}"; do
+    rel=$(_vr_def_in "$i")
+    [[ -z "$rel" ]] || { p="$i"; break; }
+  done
+  [[ -n "$p" ]] || anfs_fail 1 "$VR_NAME: perf: no part holds the release resource, whose packages are the benchmark set"
+  dir="${VP_DIR[$p]}" hist="${VP_DIR[$p]}/${rel%/*}/perf.tsv"
+  [[ -f "$ANFS_LIB_DIR/bench.sh" && -f "$ANFS_LIB_DIR/tool.sh" ]] ||
+    anfs_fail_next 69 "anfs upgrade" "$VR_NAME: perf: $(anfs_display "$ANFS_LIB_DIR") has no bench.sh: upgrade anfs"
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/tool.sh"
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/bench.sh"
+  anfs_bench_host; host="$REPLY"
+  t=$(mktemp -d "${TMPDIR:-/tmp}/vrm-perf.XXXXXX")
+  if [[ "${CLI_OPT[perf-again]:-false}" != true ]] && jq -e --arg h "$host" '.perf.host == $h and (.perf.rows // "") != ""' <<< "$VST" >/dev/null; then
+    jq -r '.perf.rows' <<< "$VST" > "$t/now"
+    anfs_info "perf: the cut's timings, from $(jq -r .perf.at <<< "$VST") (--perf-again times them again)"
+  else
+    for i in "$dir"/packages/*/package.yml; do [[ -f "$i" ]] && pkgs+=("${i%/package.yml}"); done
+    anfs_info "perf: timing ${VP_NAME[$p]}'s benchmark set (${#pkgs[@]} packages, best of ${BENCH_RUNS:-3}): minutes"
+    anfs_bench_run "$t/now" ${pkgs[@]+"${pkgs[@]}"} || { rm -rf -- "$t"; anfs_fail 1 "$VR_NAME: perf: the benchmark set did not run"; }
+  fi
+  _vr_perf_last "$hist" "$host" "$VR_VERSION"; last="$REPLY"
+  _vr_perf_rows "$hist" | awk -F'\t' -v h="$host" -v r="$last" 'BEGIN { OFS = "\t" } r != "" && $3 == h && $1 == r { print $4, $5, $6 }' > "$t/last"
+  BENCH_WARN="$VR_PERF_WARN" BENCH_FAIL="$VR_PERF_FAIL" BENCH_FLOOR="$VR_PERF_FLOOR" anfs_bench_compare "$t/now" "$t/last" > "$t/cmp"
+  n=$(grep -c . "$t/cmp" || true) nw=$(awk -F'\t' '$6 == "warn"' "$t/cmp" | grep -c . || true)
+  nf=$(awk -F'\t' '$6 == "fail"' "$t/cmp" | grep -c . || true) nn=$(awk -F'\t' '$6 == "new"' "$t/cmp" | grep -c . || true)
+  awk -F'\t' '$6 == "warn" || $6 == "fail" { printf "  %s %s %s: %s ms, %s ms at the last (%s)\n", $6, $1, $2, $3, $4, $5 }' "$t/cmp" |
+    while IFS= read -r i; do anfs_info "$i"; done
+  detail="$n benchmarks on $host against ${last:-no release (all new)}: $nf over +$VR_PERF_FAIL%, $nw over +$VR_PERF_WARN%, $nn new"
+  case "$BENCH_WORST" in
+    fail) outcome=failed ;;
+    warn) outcome=warned ;;
+    *) outcome=ok ;;
+  esac
+  if [[ "$outcome" == failed && -n "$why" ]]; then outcome=waived detail+="; gone on past: $why"; fi
+  _vr_now; _vr_iso "$REPLY"
+  _vr_state_set '.perf = {at:(if .perf.host == $h and (.perf.rows // "") == $rows then .perf.at else $at end), host:$h, last:$l, outcome:$o, why:$w, rows:$rows, compared:$c, table:$tb}' \
+    --arg at "$REPLY" --arg h "$host" --arg l "$last" --arg o "$outcome" --arg w "$why" \
+    --arg rows "$(cat "$t/now")" --arg c "$(cat "$t/cmp")" --arg tb "$(anfs_bench_markdown "$t/cmp")"
+  rm -rf -- "$t"
+  _vr_step gate "${VP_NAME[$p]}" perf "$outcome" "$detail"
+  anfs_item "$VR_NAME $VR_VERSION" "perf $outcome" "$detail"
+  [[ "$outcome" != failed ]] ||
+    anfs_fail_next 1 "vrm gate $VR_NAME --perf-why '<why>'" "$VR_NAME: perf stopped the release: $nf benchmarks over +$VR_PERF_FAIL% (vrm status $VR_NAME); fix them and gate again (--perf-again), or go on past them saying why"
 }
 
 # --- Freeze -------------------------------------------------------------------------------------
@@ -567,6 +661,9 @@ cmd_freeze() {
   esac
   $dry || [[ "$(jq -r '.gate.outcome // ""' <<< "$VST")" != stopped ]] ||
     anfs_fail_next 1 "vrm gate $VR_NAME" "$VR_NAME $VR_VERSION: the gate has not passed"
+  # perf: the gate's perf step passed (ok, warned) or was gone past (waived)
+  [[ "$VR_PERF" != true ]] || jq -e '(.steps // []) | any(.stage == "gate" and .step == "perf" and (.outcome | IN("ok", "warned", "waived")))' <<< "$VST" >/dev/null ||
+    anfs_fail_next 1 "vrm gate $VR_NAME" "$VR_NAME $VR_VERSION: the gate's perf has not passed$(jq -r 'if .perf.outcome == "failed" then " (failed: --perf-why to go on past it)" else "" end' <<< "$VST")"
   _vr_plugin_seam freeze
   # the command's own stdin, for a question asked in a step (the steps' loop reads its own)
   exec 4<&0
@@ -671,6 +768,7 @@ Gone on past by %s at %s, past these findings:
       jq -r '.steps[] | select(.outcome == "waived") | "- \(.part) \(.step): \(.detail)"' <<< "$VST"
       printf '\n'
     fi
+    _vr_perf_md
     printf '## Parts\n\n| Part | Repo | From | Tagged |\n| --- | --- | --- | --- |\n'
     jq -r '.parts[] | "| \(.name) | \(.repo) | \(if .from == "" then "-" else .from[0:12] end) | \(.head[0:12]) |"' <<< "$VST"
     printf '\n## Steps\n\n| Stage | Part | Step | Outcome | Detail |\n| --- | --- | --- | --- | --- |\n'

@@ -9,6 +9,9 @@
 #              the step recorded waived); none found, or a forge vrm cannot read: said, not a stop
 #   versions   every resource of the part (lib/anfs/meta.sh's kinds) and, in the part that holds
 #              it, the release resource itself, set to the release's version; one commit
+#   perf       in the part that holds the release resource, with perf: in it: the gate's timings
+#              appended to the history (releases/<name>/perf.tsv beside it: release, date, host,
+#              benchmark, size, ms), never a row rewritten; one commit
 #   pins       the part's pins files (pins:): each pin whose repo: is an earlier releasing part's
 #              set to that part's tag and to the sums its artifacts were released with; one commit
 #   notes      in the notes' part: the gate's release notes published at notes.publish
@@ -221,6 +224,41 @@ _vr_do_versions() {
   VR_DETAIL="$n resources set to $v"
 }
 
+# The gate's timings appended to the history beside the resource in part <i> (its header first
+# when the file is new); the rows already there are never touched
+_vr_do_perf() {
+  local i="$1" rel file rows date host
+  rel=$(_vr_def_in "$i")
+  rel="${rel%/*}/perf.tsv" file="${VP_DIR[$i]}/$rel"
+  rows=$(jq -r '.perf.rows // ""' <<< "$VST")
+  host=$(jq -r '.perf.host // ""' <<< "$VST")
+  [[ -n "$rows" ]] || { VR_DETAIL="no rows: the gate timed nothing"; return 0; }
+  if [[ -f "$file" ]] && _vr_perf_rows "$file" | awk -F'\t' -v v="$VR_VERSION" -v h="$host" '$1 == v && $3 == h { f = 1 } END { exit !f }'; then
+    VR_DETAIL="$rel has $VR_VERSION's rows on $host already"; VR_OUTCOME=kept
+    _vr_commit "$i" "release $VR_NAME $VR_VERSION: perf" "$rel" || { VR_DETAIL="the commit failed: $VR_OUT"; return 1; }
+    return 0
+  fi
+  _vr_now; _vr_iso "$REPLY"; date="${REPLY:0:10}"
+  {
+    [[ -s "$file" ]] || printf 'release\tdate\thost\tbenchmark\tsize\tms\n'
+    # a file that does not end in a newline gets one, so the first row is its own line
+    [[ ! -s "$file" || -z "$(tail -c1 "$file")" ]] || printf '\n'
+    awk -F'\t' -v v="$VR_VERSION" -v d="$date" -v h="$host" 'BEGIN { OFS = "\t" } NF >= 3 { print v, d, h, $1, $2, $3 }' <<< "$rows"
+  } >> "$file" || { VR_DETAIL="cannot append to $rel"; return 1; }
+  _vr_commit "$i" "release $VR_NAME $VR_VERSION: perf" "$rel" || { VR_DETAIL="the commit failed: $VR_OUT"; return 1; }
+  VR_DETAIL="$rel: $(grep -c . <<< "$rows") rows of $VR_VERSION on $host"
+}
+
+# The perf section of the notes and the record (nothing without the gate's perf): the gate's
+# compare as a table, the release it was against, and why it went on past a failure
+_vr_perf_md() {
+  jq -e '.perf.table // empty' <<< "$VST" >/dev/null || return 0
+  printf '## Performance\n\n'
+  jq -r '"The benchmark set (anfs tool bench'"'"'s), timed on \(.perf.host) against \(if .perf.last == "" then "no earlier release" else .perf.last end): \(.perf.outcome)\(if .perf.why != "" then "; gone on past a failure: " + .perf.why else "" end).\n"' <<< "$VST"
+  jq -r '.perf.table' <<< "$VST"
+  printf '\n'
+}
+
 # The pins of part <i>: each of its pins files' pins that an earlier part releases (by repo:)
 _vr_do_pins() {
   local i="$1" f j name tag sums plats p os arch asset v sha set=() done_names=() file
@@ -279,6 +317,7 @@ _vr_do_notes() {
     printf '# %s %s\n' "$VR_NAME" "$VR_VERSION"
     # rsm's report less its front matter and its own title
     awk 'NR == 1 && /^---[ \t]*$/ { fm = 1; next } fm && /^---[ \t]*$/ { fm = 0; next } fm { next } !t && /^# / { t = 1; next } { print }' "$VS_DIR/$src"
+    if jq -e '.perf.table // empty' <<< "$VST" >/dev/null; then printf '\n'; _vr_perf_md; fi
   } > "$file.vrm" && mv -f -- "$file.vrm" "$file"
   _vr_commit "$i" "release $VR_NAME $VR_VERSION: notes" "$rel" || { VR_DETAIL="the commit failed: $VR_OUT"; return 1; }
   VR_DETAIL="$rel"
@@ -505,6 +544,7 @@ _vr_part_steps() {
   local i="$1"
   echo ci
   echo versions
+  [[ "$VR_PERF" != true || -z "$(_vr_def_in "$i")" ]] || echo perf
   [[ -z "${VP_PINS[$i]}" ]] || echo pins
   [[ "${VP_NAME[$i]}" != "$VR_NOTES_PART" ]] || echo notes
   echo tag

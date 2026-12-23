@@ -50,6 +50,7 @@ It depends on anfs/core and anfs/rsm, and reads the docs store through dsm.
 | `vrm cut <release> [-n] [-f] [--version X.Y.Z]` | Start a release: its window and its version (default: the resource's, without its pre-release) |
 | `vrm gate <release> [-n] [-y]` | Reconcile the window (`rsm run`). Blocking findings stop it, unless the person goes on past them (asked; `-y`) |
 | `vrm freeze <release> [-n] [-y]` | Check each part's CI, version, tag and push it in order, watch its tag's run and wait for what it releases, set a tap's formula. `-n` lists the steps left, and prints the formula as it would be; `-y` goes on past a failed CI or a stopped gate |
+| `vrm perf <release> [--last] [--host=H]` | The performance history: `RELEASE DATE HOST BENCHMARK SIZE MS`, `--last` the last release's rows (of `--host`'s host when it names one) |
 | `vrm head <release> <part> [commit]` | Record a part's new head (default: its branch's now) in the release under way, once its freeze has begun |
 | `vrm record <release> [--no-commit]` | Write the release's record in the docs store, and commit it with the notes report |
 | `vrm bump [-n] [--pre-push]` | In a part's checkout: raise what its branch changed to the next pre-release |
@@ -90,6 +91,7 @@ parts:                     # in order: each part is tagged after the one before 
 notes: {report: release-notes, publish: docs/releases/}
 gate: {waits: blocking}    # none, blocking (the default) or all
 tag: v{version}            # the form of the tags (the default)
+perf: {}                   # the gate's benchmark set and history (see below)
 steps: {}                  # plugins by stage: not yet (see below)
 ```
 
@@ -206,6 +208,30 @@ A repo that no release names as a part is left alone.
 vrm's piece of core's git hook runner does this on pre-push
 (`~/.local/lib/anfs.d/vrm/hooks/pre-push`). `anfs hook install <repo>` wires a repo to the
 runner, and `git config vrm.bump off` turns the piece off in a repo.
+
+## Performance: `perf`
+
+With `perf:` in the resource (`{}` for the defaults; `warn:` and `fail:` in percent, `floor:` in
+ms: 20, 100, 10), the gate times the benchmark set of the part that holds the resource, after the
+reconcile passes. The set is core's `lib/anfs/bench.sh`: each package's tools' `-h` (the best
+wall-clock time of three, `anfs tool check`'s help-time) and the rows its `bench/run` prints
+(the package's own tools timed with their `--time` on fixtures of known size: dsm's stores of
+1k, 5k and 20k items, wsm's spaces). Each time is compared with the history's last release of the
+same host (`mac-arm64`, `linux-x86_64`: the machine's kind and arch, never its name):
+
+- over `+warn%`: the gate's perf step is `warned`, and the release goes on
+- over `+fail%`: `failed`, and the release stops (freeze refuses it). The person goes on past it
+  with `vrm gate <release> --perf-why "<why>"` (`waived`, the reason in the record and the notes)
+- a change under `floor` ms is `ok` whatever its percent; a benchmark the last release did not
+  have is `new`
+
+The timings are kept in the release's state, so a gate again compares them again without timing
+them again (`--perf-again` times them again). The freeze's `perf` step, in the part that holds
+the resource, after `versions`, appends them to `releases/<name>/perf.tsv` (`release date host
+benchmark size ms`, tab-separated, a header; `#` lines are notes) in one commit. A row is never
+rewritten, so any two releases compare. The notes and the record get a Performance section with
+the table. `vrm perf <release>` reads the history; `anfs tool bench` (anfs/dev) runs the same set
+by hand and compares it with `vrm perf <release> --last`.
 
 ## Plugins
 

@@ -6,7 +6,7 @@
 # reaches this machine's stores). Dev tooling: not installed (ppm links home/ only).
 #
 #   packages/dsm/bench/scale [-n "1000 5000 20000"] [-r RUNS] [-d DIR] [--dsm PATH] [--reads R,..]
-#                            [--cache DIR] [--keep] [-o FILE]
+#                            [--cache DIR] [--keep] [-o FILE] [--ms]
 #
 #   -n LIST     the store sizes (default "1000 5000 20000")
 #   -r RUNS     runs of each read (default 3); the table shows the median, seconds
@@ -19,6 +19,11 @@
 #               two dsms of different index schemas timed on the same stores each keep their own
 #   --keep      keep the temp dir
 #   -o FILE     the results also appended as TSV (n, read, median s, runs, dsm commit)
+#   --ms        each run timed by dsm's own --time (its last stderr line, "dsm: time: <cmd> <ms>
+#               ms"), the best of the runs, one row a read and size on stdout: "dsm <read>" TAB
+#               <n> TAB <ms> (bench/run's, for anfs tool bench); no table, the progress quiet.
+#               The dsm runs on ANFS_LIB when it is set (the library of the checkout benched),
+#               not the one the store was made with
 #
 # THE READS (each with the index current first: one dsm index before the runs):
 #   show        dsm show <an open item with after:, commits, a branch>; show.json with --json
@@ -30,7 +35,7 @@ set -euo pipefail
 here=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 pkg="${here%/bench}"
 sizes="1000 5000 20000" runs=3 dir="" dsm_bin="$pkg/home/.local/bin/dsm" reads="show show.json list list.json search lint lint.again"
-keep=false out="" cache=""
+keep=false out="" cache="" ms=false lib="${ANFS_LIB:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -n) sizes="$2"; shift ;;
@@ -41,6 +46,7 @@ while [[ $# -gt 0 ]]; do
     --cache) cache="$2"; shift ;;
     --keep) keep=true ;;
     -o) out="$2"; shift ;;
+    --ms) ms=true ;;
     -h|--help) sed -n '3,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *) echo "scale: unknown argument $1 (--help)" >&2; exit 64 ;;
   esac
@@ -89,9 +95,10 @@ make_store() {
 # The median of the numbers on stdin
 median() { sort -g | awk '{ a[NR] = $1 } END { m = int((NR + 1) / 2); if (NR % 2) print a[m]; else printf "%.3f\n", (a[m] + a[m + 1]) / 2 }'; }
 
-# <n> <read>: one timed run, seconds
+# <n> <read>: one timed run, seconds (--ms: dsm's own --time, ms)
 run_read() {
-  local n="$1" r="$2" t0 t1 rc=0
+  local n="$1" r="$2" t0 t1 rc=0 tm=()
+  ! $ms || tm=(--time)
   local -a argv
   case "$r" in
     show) argv=(show "$SHOW_ID") ;;
@@ -103,9 +110,15 @@ run_read() {
   esac
   t0=$EPOCHREALTIME
   (cd "$dir/$n/home/syn/docs" && source "$dir/$n/env.sh" && { [[ -z "$cache" ]] || export DSM_CACHE_HOME="$cache/$n"; } &&
-    "$dsm_bin" "${argv[@]}" >/dev/null 2>"$dir/err") || rc=$?
+    { [[ -z "$lib" ]] || export ANFS_LIB="$lib"; } &&
+    "$dsm_bin" ${tm[@]+"${tm[@]}"} "${argv[@]}" >/dev/null 2>"$dir/err") || rc=$?
   t1=$EPOCHREALTIME
   (( rc == 0 || rc == 2 )) || { echo "scale: dsm ${argv[*]} at $n items failed ($rc): $(head -3 "$dir/err")" >&2; return 1; }
+  if $ms; then
+    sed -n 's/^dsm: time: .* \([0-9][0-9]*\) ms$/\1/p' "$dir/err" | tail -1 | grep . ||
+      { echo "scale: dsm --time ${argv[*]} at $n items said no time" >&2; return 1; }
+    return 0
+  fi
   awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.3f\n", b - a }'
 }
 
@@ -131,11 +144,16 @@ for n in $sizes; do
       [[ "$r" != lint.again ]] || run_read "$n" lint >/dev/null
       for (( k = 0; k < runs; k++ )); do run_read "$n" "$r" >> "$dir/times"; done
     fi
+    if $ms; then
+      printf 'dsm %s\t%s\t%s\n' "$r" "$n" "$(sort -n "$dir/times" | head -1)"
+      continue
+    fi
     MED[$n.$r]=$(median < "$dir/times")
     echo "scale: $n items, $r: ${MED[$n.$r]} s" >&2
     [[ -z "$out" ]] || printf '%s\t%s\t%s\t%s\t%s\n' "$n" "$r" "${MED[$n.$r]}" "$runs" "$commit" >> "$out"
   done
 done
+! $ms || exit 0
 {
   printf 'items'
   for r in $reads; do printf '\t%s' "$r"; done

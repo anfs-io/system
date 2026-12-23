@@ -22,6 +22,7 @@ parts:                         # in order; a later part may pin what an earlier 
   - {name: main, repo: acme/main, pins: [packages/acmed/pins.yml]}
 notes: {report: release-notes, publish: docs/releases/}
 gate: {waits: blocking}        # none | blocking | all
+perf: {}                       # the gate times the benchmark set: warn +20%, fail +100% (warn:, fail:, floor: ms)
 steps: {}                      # plugins: not yet; naming one stops its stage
 ```
 
@@ -49,6 +50,12 @@ vrm record <release>        # the record in the docs store (releases/<release>-<
 - **A part with `releases_to`** waits for its `releases_to.sums` URL to appear (`vrm help
   releases-to`). If it does not appear in `VRM_WAIT_TIMEOUT`, the freeze stops at that part and
   says so; freeze again waits again.
+- **perf** (`perf:` in the resource): the gate times the benchmark set of the part holding the
+  resource (lib/anfs/bench.sh; minutes) against the last release's rows of this host
+  (`releases/<name>/perf.tsv`, `vrm perf <release> --last`). Over `fail` stops it; only the
+  person releases past it, with the reason: `vrm gate <release> --perf-why "..."`. Never pass
+  `--perf-why` on your own. A gate again reuses the cut's timings (`--perf-again` times again).
+  `anfs tool bench [package]` runs the set by hand and writes nothing.
 - **Pushing, tagging and releasing reach real remotes.** Run `cut -n` and show it to the person
   before a real freeze, unless they asked for the freeze.
 

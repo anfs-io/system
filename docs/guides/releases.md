@@ -67,6 +67,15 @@ vrm record <name>
 The gate stops the release if the window has blocking findings, such as an item marked done
 that no commit backs. Fix them, or change what the gate waits on (`gate.waits`).
 
+With `perf: {}` in the resource, the gate also times the benchmark set of the part that holds
+the resource: each tool's `-h`, and what a package's `bench/run` times on fixtures of known size.
+It compares each time with the last release's on the same kind of machine, kept in
+`releases/<name>/perf.tsv` beside the resource. A benchmark over +20% is a warning; one over
++100% stops the release. To release past it, give the reason: `vrm gate <name> --perf-why
+"..."`. The freeze appends the times to the history (rows are never rewritten), and the notes
+and the record get the table. `vrm perf <name>` shows the history. `anfs tool bench` runs the
+same set by hand before you merge, and writes nothing.
+
 If the freeze stops, it says which part and step. Fix the cause and run `vrm freeze <name>`
 again.
 

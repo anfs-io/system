@@ -28,5 +28,10 @@ parts:
 notes: {report: release-notes, publish: docs/releases/}
 # Blocking findings of the reconcile stop the release (none, blocking, all)
 gate: {waits: blocking}
+# The performance history (anfs-vez6n): the gate times the benchmark set (lib/anfs/bench.sh: each
+# tool's -h, each package's bench/run) and compares it with perf.tsv's last release on this host:
+# over +20% warns, over +100% stops it (vrm gate --perf-why to go on, saying why); the freeze
+# appends the rows to perf.tsv, beside this file
+perf: {}
 # Plugins by stage (gate, freeze, act, record): none for anfs
 steps: {}

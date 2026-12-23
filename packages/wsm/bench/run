@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# run: wsm's benchmark set, for anfs tool bench and vrm's perf step (core's lib/anfs/bench.sh:
+# the contract; anfs-vez6n). Dev tooling: not installed (ppm links home/ only).
+#
+#   packages/wsm/bench/run [-r RUNS] [-d FIXTURES] [-s SIZES]
+#
+#   -r RUNS      runs of each, the best kept (default 3)
+#   -d FIXTURES  where the fixtures are kept, made once and used again (default a temp dir, gone
+#                after): each in a directory named for this file's sum, so a changed generator
+#                makes them again (and the old ones are removed)
+#   -s SIZES     the numbers of spaces (default "10 100")
+#
+# THE SET: wsm ls, timed by wsm's own --time ("wsm: time: list <ms> ms"), on an organisation of N
+# spaces (its root and N-1 below it, one source, every space installed by this checkout's wsm),
+# in a HOME of the fixture's own with every XDG directory inside it: nothing of this machine's
+# spaces is read. Rows on stdout, "wsm ls" TAB <spaces> TAB <ms>. The wsm runs on ANFS_LIB when
+# it is set (the library of the checkout benched), else this checkout's.
+set -euo pipefail
+
+here=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+pkg="${here%/bench}"
+wsm="$pkg/home/.local/bin/wsm"
+lib="${ANFS_LIB:-$(cd -P "$pkg/../../distro/lib/anfs" && pwd -P)}"
+runs=3 dir="" sizes="10 100"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -r) runs="$2"; shift ;;
+    -d) dir="$2"; shift ;;
+    -s) sizes="$2"; shift ;;
+    -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+    *) echo "run: unknown argument $1 (--help)" >&2; exit 64 ;;
+  esac
+  shift
+done
+[[ "$runs" =~ ^[1-9][0-9]*$ ]] || { echo "run: -r $runs: a number" >&2; exit 64; }
+
+if [[ -n "$dir" ]]; then
+  key=$(git hash-object "$0" | cut -c1-12)
+  mkdir -p "$dir"
+  for old in "$dir"/*/; do
+    [[ -d "$old" && "${old%/}" != "$dir/$key" ]] || continue
+    rm -rf -- "${old%/}"
+  done
+  dir="$dir/$key"
+else
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/wsm-bench.XXXXXX")
+  trap 'rm -rf -- "$dir"' EXIT
+fi
+mkdir -p "$dir"
+dir=$(cd -P "$dir" && pwd -P)
+
+# The environment of fixture <t>: its HOME, every XDG directory and wsm's homes inside it
+fixture_env() {
+  local t="$1"
+  export HOME="$t/home" XDG_CONFIG_HOME="$t/home/.config" XDG_DATA_HOME="$t/home/.local/share"
+  export XDG_STATE_HOME="$t/home/.local/state" XDG_CACHE_HOME="$t/home/.cache" XDG_RUNTIME_DIR="$t/run"
+  export WSM_SPACES_HOME="$t/home/spaces" ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_LIB="$lib" ANFS_MACHINE_DEFAULT=
+  export GIT_CONFIG_NOSYSTEM=1
+  unset ANFS_WORK ANFS_WORK_SAID WSM_ANFS ANFS_EVENT_SPOOL ANFS_RUN ANFS_ACTOR ANFS_AS ANFS_SPACE
+  unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ANFS_SOURCES_HOME
+  unset WSM_CONFIG_HOME WSM_DATA_HOME WSM_STATE_HOME WSM_CACHE_HOME
+}
+
+# Fixture <n>: the organisation syn, its source's spaces/ holding n spaces, all installed
+make_fixture() {
+  local n="$1" t="$dir/$1" src i
+  [[ ! -f "$t/made" ]] || return 0
+  rm -rf -- "$t"
+  mkdir -p "$t"
+  (
+    fixture_env "$t"
+    src="$t/src"
+    mkdir -p "$HOME/.config/anfs" "$XDG_RUNTIME_DIR" "$src/spaces" "$HOME/.local/share/anfs/sources/syn"
+    chmod 700 "$XDG_RUNTIME_DIR"
+    ln -s "$src" "$HOME/.local/share/anfs/sources/syn/anfs"
+    printf 'organizations:\n  syn:\n    resolve: auto\n    sources:\n      anfs: {origin: %s}\n' "$src" > "$HOME/.config/anfs/machine.yml"
+    printf 'id: synroot000\n' > "$src/spaces/space.yml"
+    local -a specs=(syn)
+    for (( i = 1; i < n; i++ )); do
+      mkdir -p "$src/spaces/s$i"
+      printf 'id: syn%07d\n' "$i" > "$src/spaces/s$i/space.yml"
+      specs+=("syn/s$i")
+    done
+    git -C "$src" init -q -b main
+    git -C "$src" add -A
+    git -C "$src" -c user.name=bench -c user.email=bench@example.invalid commit -q -m spaces
+    "$wsm" install -y "${specs[@]}" >/dev/null 2>"$t/err" </dev/null ||
+      { echo "run: wsm install of $n spaces failed: $(tail -1 "$t/err")" >&2; exit 1; }
+  )
+  : > "$t/made"
+  echo "run: made $n spaces" >&2
+}
+
+for n in $sizes; do
+  [[ "$n" =~ ^[1-9][0-9]*$ ]] || { echo "run: -s: $n is not a number of spaces" >&2; exit 64; }
+  make_fixture "$n"
+  best=""
+  for (( k = 0; k < runs; k++ )); do
+    ms=$(fixture_env "$dir/$n" && cd "$HOME" && "$wsm" --time ls 2>&1 >/dev/null </dev/null |
+      sed -n 's/^wsm: time: .* \([0-9][0-9]*\) ms$/\1/p' | tail -1)
+    [[ -n "$ms" ]] || { echo "run: wsm --time ls at $n spaces said no time" >&2; exit 1; }
+    [[ -n "$best" ]] && (( ms >= best )) || best=$ms
+  done
+  printf 'wsm ls\t%s\t%s\n' "$n" "$best"
+done

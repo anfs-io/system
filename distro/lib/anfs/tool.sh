@@ -323,6 +323,27 @@ _tc_run() {
     ${to[@]+"${to[@]}"} "$@" </dev/null >"$_TC_T/out" 2>"$_TC_T/err" || _TC_RC=$?
 }
 
+# The scripts of package <dir> (package.yml's meta.scripts: executables that are not tools), as
+# " a b " into REPLY: check skips them, and anfs tool bench (lib/anfs/bench.sh)
+_tc_scripts() {
+  REPLY=" $(yq -r '(.meta.scripts // [])[]' "$1/package.yml" 2>/dev/null | tr '\n' ' ') "
+}
+
+# The best wall-clock time of <runs> runs of <bin> <args...> (_tc_run's), ms, into REPLY: H3's
+# measure, and anfs tool bench's of each tool's -h (lib/anfs/bench.sh)
+_tc_best() {
+  local runs="$1" t0 t1 ms best=999999 k
+  shift
+  for (( k = 0; k < runs; k++ )); do
+    t0=${EPOCHREALTIME/[.,]/}
+    _tc_run "$@"
+    t1=${EPOCHREALTIME/[.,]/}
+    ms=$(( (t1 - t0) / 1000 ))
+    (( ms >= best )) || best=$ms
+  done
+  REPLY=$best
+}
+
 # True when the last run's help (a command's -h) lists -n, --dry-run: a command that previews
 _tc_previews() {
   grep -qE -- '(^|[[:space:]])-n, --dry-run([[:space:]]|$)' "$_TC_T/out" 2>/dev/null
@@ -744,7 +765,7 @@ _tc_measure() {
 
 # The run checks of tool <t> (its executable in the temp HOME)
 _tc_dynamic() {
-  local t="$1" id="$2" bin="$_TC_H/.local/bin/$1" bare short long w name sub kind t0 t1 ms best=999999 i c
+  local t="$1" id="$2" bin="$_TC_H/.local/bin/$1" bare short long w name sub kind best c
   local -a cmds=() lists=() previews=()
   _TC_WIDE=() _TC_LONG=() _TC_COLOR=() _TC_OUTS=0 _TC_ENV=()
   local cli_name="$t"
@@ -765,13 +786,7 @@ _tc_dynamic() {
   fi
 
   # H3: the bare help's time, the best of three (a SHOULD-sized budget on a loaded machine: warn)
-  for i in 1 2 3; do
-    t0=${EPOCHREALTIME/[.,]/}
-    _tc_run "$bin"
-    t1=${EPOCHREALTIME/[.,]/}
-    ms=$(( (t1 - t0) / 1000 ))
-    (( ms >= best )) || best=$ms
-  done
+  _tc_best 3 "$bin"; best=$REPLY
   if (( best < 200 )); then _tc_row "$t" help-time ok "${best} ms" "$id" H3
   else _tc_row "$t" help-time warn "${best} ms (200)" "$id" H3
   fi
@@ -1157,7 +1172,7 @@ anfs_tool_check() {
     pkg="${pkgs[$i]}" id="${ids[$i]}" _TC_PKG="${pkgs[$i]}"
     _tc_package "$pkg" "$id"
     _tc_home "$pkg"
-    scripts=" $(yq -r '(.meta.scripts // [])[]' "$pkg/package.yml" 2>/dev/null | tr '\n' ' ') "
+    _tc_scripts "$pkg"; scripts="$REPLY"
     for f in "$pkg"/home/.local/bin/*; do
       [[ -f "$f" && -x "$f" ]] || continue
       t="${f##*/}"

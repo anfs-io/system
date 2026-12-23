@@ -74,6 +74,12 @@ acme_release() {
     packages/acmed/package.yml 'version: 0.2.0-dev.1\ndescription: "acmed, pinned"\n' \
     packages/acmed/pins.yml "acmed:\n  repo: acme/runtime\n  version: v0.1.0\n  asset: acmed-{version}-{os}-{arch}.tar.gz\n  bin: acmed\n  sha256:\n    darwin-arm64: $SUM_A\n    linux-amd64: $SUM_B\n" \
     README.md 'core\n'
+  # a test's own files in core's first commit (ACME_START: a function run in ~/mine, then the
+  # commit amended at its own date, so they are before the window)
+  if [[ -n "${ACME_START:-}" ]]; then
+    (cd "$HOME/mine" && "$ACME_START") && git -C "$HOME/mine" add -A &&
+      GIT_AUTHOR_DATE="@$(( T0 - 7200 )) +0800" GIT_COMMITTER_DATE="@$(( T0 - 7200 )) +0800" git -C "$HOME/mine" commit -q --amend --no-edit
+  fi
   wsm_repo acme/core mine code acme
   local r
   for r in spaces/acme/events spaces/acme/runtime mine; do

@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# run: dsm's benchmark set, for anfs tool bench and vrm's perf step (core's lib/anfs/bench.sh:
+# the contract; anfs-vez6n). Dev tooling: not installed (ppm links home/ only).
+#
+#   packages/dsm/bench/run [-r RUNS] [-d FIXTURES] [-s SIZES]
+#
+#   -r RUNS      runs of each read, the best kept (default 3)
+#   -d FIXTURES  where the stores are kept, made once and used again (default a temp dir, gone
+#                after): each in a directory named for the generator's own sum, so a changed
+#                generator makes its stores again (and the old ones are removed)
+#   -s SIZES     the store sizes, every read at each ("1000" for a quick run)
+#
+# THE SET (bench/scale --ms: each read timed by dsm's own --time, on a synthetic store of
+# tests/synth.bash, the index current first): dsm show, list and search at 1k, 5k and 20k
+# items; dsm lint at 1k and 5k (at 20k a lint is a minute a run: bench/scale -n 20000 --reads
+# lint when it matters). Rows on stdout, "dsm <read>" TAB <items> TAB <ms>; the stores' making
+# on stderr. A first run makes the stores (20k: about two minutes); a later one with the same
+# -d only times.
+set -euo pipefail
+
+here=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+runs=3 dir="" sizes=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -r) runs="$2"; shift ;;
+    -d) dir="$2"; shift ;;
+    -s) sizes="$2"; shift ;;
+    -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+    *) echo "run: unknown argument $1 (--help)" >&2; exit 64 ;;
+  esac
+  shift
+done
+[[ "$runs" =~ ^[1-9][0-9]*$ ]] || { echo "run: -r $runs: a number" >&2; exit 64; }
+
+if [[ -n "$dir" ]]; then
+  # the generator's sum: what makes the stores (synth, the tests' helper, scale's making of them)
+  key=$(cat "$here/scale" "$here/../tests/synth.bash" "$here/../tests/helper.bash" | git hash-object --stdin | cut -c1-12)
+  mkdir -p "$dir"
+  for old in "$dir"/*/; do
+    [[ -d "$old" && "${old%/}" != "$dir/$key" ]] || continue
+    rm -rf -- "${old%/}"
+  done
+  set -- -d "$dir/$key"
+else
+  set --
+fi
+
+if [[ -n "$sizes" ]]; then
+  "$here/scale" --ms -r "$runs" -n "$sizes" --reads show,list,search,lint "$@"
+else
+  "$here/scale" --ms -r "$runs" -n "1000 5000" --reads show,list,search,lint "$@"
+  "$here/scale" --ms -r "$runs" -n 20000 --reads show,list,search "$@"
+fi

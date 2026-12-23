@@ -307,6 +307,11 @@ in its prompt, and a listed choice whose label is an id.
 
 ### MAY
 
+- A `bench/run` in the package (dev tooling, never installed) when a command's time matters: the
+  release's perf step and `anfs tool bench` call it as `bench/run -r RUNS -d FIXTURES [-s SIZES]`
+  and take its stdout, one `<benchmark> TAB <size> TAB <ms>` row each, the best of RUNS, each
+  timed by the tool's own `--time` on a fixture of known size it makes (and keeps in FIXTURES).
+  dsm's and wsm's are the examples (core's `lib/anfs/bench.sh` is the contract).
 - A `status` command that ends with a summary and `next:` lines, as stack's cim does (the shape
   stays cim's until a second tool wants it in the library).
 - `implode` (remove everything the tool put here).

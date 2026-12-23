@@ -1,0 +1,36 @@
+# The performance history of the release anfs (vrm perf anfs; anfs-vez6n): one row a release,
+# benchmark and size, appended by each release's freeze (its perf step), never rewritten.
+# baseline: the rows of 0.52.0-dev, measured on mac-arm64 before any release ran the step (anfs tool
+# bench of the kernel, its fixtures made, best of 3), so that 0.52.0's gate has a release to compare with
+release	date	host	benchmark	size	ms
+0.52.0-dev	2026-12-24	mac-arm64	agm -h	-	115
+0.52.0-dev	2026-12-24	mac-arm64	anfs -h	-	85
+0.52.0-dev	2026-12-24	mac-arm64	ppm -h	-	99
+0.52.0-dev	2026-12-24	mac-arm64	stm -h	-	41
+0.52.0-dev	2026-12-24	mac-arm64	cxm -h	-	44
+0.52.0-dev	2026-12-24	mac-arm64	dsm -h	-	74
+0.52.0-dev	2026-12-24	mac-arm64	dsm show	1000	488
+0.52.0-dev	2026-12-24	mac-arm64	dsm list	1000	456
+0.52.0-dev	2026-12-24	mac-arm64	dsm search	1000	155
+0.52.0-dev	2026-12-24	mac-arm64	dsm lint	1000	1942
+0.52.0-dev	2026-12-24	mac-arm64	dsm show	5000	431
+0.52.0-dev	2026-12-24	mac-arm64	dsm list	5000	1848
+0.52.0-dev	2026-12-24	mac-arm64	dsm search	5000	188
+0.52.0-dev	2026-12-24	mac-arm64	dsm lint	5000	10638
+0.52.0-dev	2026-12-24	mac-arm64	dsm show	20000	653
+0.52.0-dev	2026-12-24	mac-arm64	dsm list	20000	9984
+0.52.0-dev	2026-12-24	mac-arm64	dsm search	20000	326
+0.52.0-dev	2026-12-24	mac-arm64	dvm -h	-	64
+0.52.0-dev	2026-12-24	mac-arm64	fleet -h	-	61
+0.52.0-dev	2026-12-24	mac-arm64	hrm -h	-	62
+0.52.0-dev	2026-12-24	mac-arm64	iso -h	-	65
+0.52.0-dev	2026-12-24	mac-arm64	pcm -h	-	82
+0.52.0-dev	2026-12-24	mac-arm64	pmm -h	-	111
+0.52.0-dev	2026-12-24	mac-arm64	psm -h	-	64
+0.52.0-dev	2026-12-24	mac-arm64	rsm -h	-	62
+0.52.0-dev	2026-12-24	mac-arm64	tsm -h	-	57
+0.52.0-dev	2026-12-24	mac-arm64	anfs ui -h	-	39
+0.52.0-dev	2026-12-24	mac-arm64	vrm -h	-	72
+0.52.0-dev	2026-12-24	mac-arm64	wsm -h	-	109
+0.52.0-dev	2026-12-24	mac-arm64	wsm ls	10	273
+0.52.0-dev	2026-12-24	mac-arm64	wsm ls	100	510

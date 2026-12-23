@@ -60,6 +60,7 @@ _vr_check() {
     elif has("version") and ((.version | tostring) | test("^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$") | not) then "version: is X.Y.Z, or X.Y.Z-dev.N"
     elif has("notes") and (.notes | type) != "object" then "notes: is {report, publish, part}"
     elif has("gate") and ((.gate.waits // "blocking") | IN("none", "blocking", "all") | not) then "gate.waits: is none, blocking or all"
+    elif has("perf") and ((.perf | type) != "object" or any(.perf | to_entries[]; (.key | IN("warn", "fail", "floor") | not) or (.value | type) != "number" or .value < 0)) then "perf: is {warn: <percent>, fail: <percent>, floor: <ms>} (each optional: 20, 100, 10)"
     elif has("steps") and (.steps | type) != "object" then "steps: is {gate: [...], freeze: [...], act: [...], record: [...]}"
     else "" end' <<< "$1")
   [[ -z "$REPLY" ]]
@@ -101,6 +102,31 @@ _vr_settings() {
   VR_NOTES_PUBLISH=$(jq -r '.notes.publish // ""' <<< "$VR_JSON")
   VR_NOTES_PART=$(jq -r --arg l "$last" '.notes.part // $l' <<< "$VR_JSON")
   VR_WAITS=$(jq -r '.gate.waits // "blocking"' <<< "$VR_JSON")
+  VR_PERF=$(jq -r 'has("perf")' <<< "$VR_JSON")
+  VR_PERF_WARN=$(jq -r '.perf.warn // 20' <<< "$VR_JSON")
+  VR_PERF_FAIL=$(jq -r '.perf.fail // 100' <<< "$VR_JSON")
+  VR_PERF_FLOOR=$(jq -r '.perf.floor // 10' <<< "$VR_JSON")
+}
+
+# --- The performance history (anfs-vez6n) -----------------------------------------------------
+#
+# perf.tsv beside the resource (releases/<name>/perf.tsv, vrm's: package.yml keeps it): one row a
+# release, benchmark and size, "release date host benchmark size ms" tab-separated under a header
+# of those words; # lines are notes (the baseline's). Appended by each release's freeze (its perf
+# step), never rewritten, so any two releases compare. The rows are lib/anfs/bench.sh's set
+# (anfs tool bench runs it by hand), measured by the gate.
+
+# The rows of history <file>, header and notes left out: release TAB date TAB host TAB benchmark
+# TAB size TAB ms, in the file's order
+_vr_perf_rows() {
+  [[ -f "$1" ]] || return 0
+  awk -F'\t' '!/^#/ && $1 != "release" && NF >= 6' "$1"
+}
+
+# The last release in history <file> with rows of <host> (any host when empty), but <version>'s,
+# into REPLY (empty: none)
+_vr_perf_last() {
+  REPLY=$(_vr_perf_rows "$1" | awk -F'\t' -v h="${2:-}" -v n="${3:-}" '(h == "" || $3 == h) && $1 != n { r = $1 } END { print r }')
 }
 
 # The tag of <version> into REPLY
