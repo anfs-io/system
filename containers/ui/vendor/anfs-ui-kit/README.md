@@ -12,7 +12,8 @@ not confirmed by the person).
 | The Roda plugin: the guards (hosts, CSRF, same origin, local-only writes), CSP, the static files, the page updates, a plugin's assets, the stale banner's Restart, Telemetry, the error pages, a kind's row actions | `lib/anfs/ui_kit/roda.rb` (`plugin :anfs_ui_kit`) |
 | Per-process settings: name, brand, service, top, root, plugins variable | `lib/anfs/ui_kit/config.rb` (`Anfs::UIKit.configure`) |
 | The plugin host and loader: `Anfs::Plugin.define`, navs, sections, attentions, banners, branches, matchers, paths, a plugin's kinds (`kind ...`), reload in development | `lib/anfs/plugin*.rb`, `lib/anfs/plugin_routes.rb` |
-| The kinds register: `Anfs::Kind`, `Anfs::KINDS` (each key one owner: the app or a plugin) | `lib/anfs/kind.rb` |
+| The kinds register: `Anfs::Kind`, `Anfs::KINDS` (each key one owner: the app or a plugin); core's kinds (`Anfs::CoreKinds`: sources, stacks, packages), which an app registers when it shows them | `lib/anfs/kind.rb`, `lib/anfs/core_kinds.rb` |
+| The lister: the store kept current through the toolkit API alone, no bus (`Anfs::Lister`) | `lib/anfs/lister.rb` |
 | The RPC client: `Anfs::RPC` on the Ruby SDK (`../ruby`), with its read cache | `lib/anfs/rpc.rb`, `lib/anfs/read_cache.rb` |
 | List and show page parts: facets, the filter sidebar, sortable tables, the pager, crumbs, markdown, panels, row actions, jobs | `lib/anfs/{facets,sort,pager,store,jobs}.rb`, `lib/views/*` |
 | The layout: `Views::Shell` (top bar, tab bar, rail, keys help, theme) and its hooks; the rail (`Views::Rail`, `Rail::Menu`) and the plugins' nav (`Views::PluginNav`) | `lib/views/shell.rb`, `lib/views/rail.rb`, `lib/views/plugin_nav.rb` |

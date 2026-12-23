@@ -2,72 +2,17 @@
 
 module Anfs
   # anfs's ui's own kinds (the toolkit's Anfs::Kind, Anfs::KINDS): the core tools' lists it shows
-  # whatever is installed (sources, stacks, packages) and anfs's (spaces, repositories, skills). A
+  # whatever is installed (sources, stacks, packages: the toolkit's CoreKinds) and anfs's (spaces,
+  # repositories, skills). A
   # common tool's kinds are its package's ui plugin's (pcm's containers, pmm's images and machines:
   # Anfs::Plugin#kind), registered when it loads, absent when it is not installed (anfs-k61py).
-
-  # A clone's state (core AGENTS.md: `anfs_repo_status`), for Sources and Repositories: Push is
-  # offered on either (anfs source push, wsm repo push; anfs-8o1zw).
-  clone = lambda do |push|
-    {
-      good: { "clean" => "Nothing uncommitted and nothing unpushed (as of the last fetch: nothing is fetched)." },
-      warn: {
-        "dirty" => "Uncommitted or untracked changes in the clone: commit them there.",
-        "unpushed" => "Commits its upstream does not have yet: #{push}",
-        "no upstream" => "Its branch tracks no upstream, or HEAD is detached: set one in a terminal " \
-                         "(git push -u origin <branch>).",
-        "dirty, unpushed" => "Uncommitted changes and unpushed commits: a push sends the commits; the changes stay.",
-        "dirty, no upstream" => "Uncommitted changes, and a branch that tracks no upstream."
-      }
-    }
-  end
-
-  # Commits not on its upstream (dirty or not): its push. A branch with no upstream is not
-  # unpushed, so it is never offered: its status says to set one in a terminal.
-  unpushed = ->(row) { row.status.to_s.split(", ").include?("unpushed") }
 
   # What of a space's Note wsm install puts right (the kinds' Spaces Note help)
   SPACE_FIXES = /\A(\d+ (missing|wrong|leftovers?)|coordinator outdated)\z/
 
+  CoreKinds.register("sources", "stacks", "packages")
+
   [
-    Kind.new(key: "sources", label: "Sources", tool: "anfs", args: %w[source list], id: "source",
-             subjects: { "push" => :source_arg },
-             sourced: :self,
-             # organization: the organisation it is a source of (its default source is <org>/anfs);
-             # layer: the lowest list that declares it (default, org, machine: anfs source list)
-             columns: { "Source" => "source", "Organization" => "organization", "Layer" => "layer",
-                        "Priority" => "priority",
-                        "Resolve" => "resolve", "Provides" => "provides", "URL" => "url" },
-             # Commits not on its upstream: `anfs source push` (a plain git push; uncommitted changes stay).
-             action: ->(row) { ["push", row.source] if unpushed[row] },
-             statuses: clone["Push sends them (git push, never forced)."].merge(
-               bad: { "missing" => "In the source lists, not cloned or linked yet: anfs source update <source>." },
-               mute: { "local" => "A local directory that is not a git clone: nothing to commit or push." }
-             )),
-    Kind.new(key: "stacks", label: "Stacks", tool: "stm", args: %w[list], id: "stack",
-             unset: "not installed",
-             columns: { "Stack" => "stack", "Version" => "version" },
-             statuses: {
-               good: { "installed" => "Installed, and every resource it recorded is there." },
-               warn: { "partial" => "Installed, but a resource it recorded is gone: stm install <stack> again." },
-               mute: { "not installed" => "In a source, not installed: stm install <stack>." }
-             }),
-    # installed, outdated (the source's version is newer) or null.
-    Kind.new(key: "packages", label: "Packages", tool: "ppm", args: %w[list], id: "package",
-             subjects: { "install" => :package_spec, "remove" => :installed },
-             unset: "available",
-             columns: { "Package" => "package", "Categories" => "categories", "Version" => "version" },
-             grouped: true, tags: { "categories" => "category" }, tip: "description",
-             action: ->(row) { [row.status ? "remove" : "install", row.package] },
-             statuses: {
-               good: { "installed" => "Installed, at the source's version." },
-               warn: { "outdated" => "Installed, and its source has a newer version: ppm install <package> " \
-                                     "in a terminal brings it up to date.",
-                       "gone" => "Installed, and no source has the package any more: Remove takes it away." },
-               bad: { "failed" => "Its install hooks failed (its tracker's failed: says why): ppm install " \
-                                  "<package> in a terminal runs them again." },
-               mute: { "available" => "In a source, not installed: Install installs it." }
-             }),
     # ok, partial (Note says what is missing, wrong, in the way or left over) or not in the source;
     # not installed (null from a wsm before 3corl). An id is a path: the root space is its organisation alone.
     # Coordinator is the ui's own (Coordinators): wsm lease list's holder of the role, and status.
@@ -119,9 +64,9 @@ module Anfs
              action: lambda { |row|
                next ["install", row.repository] if row.status == "missing"
 
-               ["push", row.repository] if unpushed[row]
+               ["push", row.repository] if CoreKinds.unpushed?(row)
              },
-             statuses: clone["Push sends them (git push, never forced)."].merge(
+             statuses: CoreKinds.clone_statuses("Push sends them (git push, never forced).").merge(
                bad: {
                  "missing" => "Its space is installed and it is not cloned: Install clones it.",
                  "not a repo" => "Something that is not a git clone is at its path: move it aside, then Install.",
@@ -155,7 +100,4 @@ module Anfs
              })
   ].each { KINDS.register(it) }
 
-  # A Sources row's organisation (anfs source list's organization; its id's first segment when the
-  # row has none): the namespace of every resource the source holds (anfs/kernel holds anfs/pcm)
-  def self.org_of(row) = row.organization || row.source.split("/", 2).first
 end

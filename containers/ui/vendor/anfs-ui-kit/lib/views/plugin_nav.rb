@@ -65,9 +65,11 @@ module Views
     # The first organisation page of the plugins under /<org> (a phone's Work), or nil
     def organization_home(org) = organization_entries(org).first&.href
 
-    # [[section, Rail::Entry]], the plugins' in their order
+    # [[section, Rail::Entry]], the plugins' in their order; none for a plugin of kinds alone (pcm's:
+    # its kinds are the app's entries)
     def entries
       plugins.flat_map do |plugin|
+        next [] if plugin.entries.empty? && plugin.kinds.any?
         next [[:work, single(plugin)]] unless plugin.sectioned?
 
         plugin.entries.map { [it.section || :work, entry(plugin, it)] }

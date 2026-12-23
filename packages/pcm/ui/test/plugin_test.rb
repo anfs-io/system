@@ -43,9 +43,10 @@ class PcmPluginTest < PluginTest
     assert_equal 422, last_response.status
   end
 
-  test "adds no page of its own: Work stays the first plugin's with pages" do
-    get Anfs.place(nil, "/")
+  test "adds no page or rail entry of its own: its kind is the app's" do
+    get kind.path
 
-    refute_has last_response.body, 'href="/admin/pcm"', 'href="/pcm"'
+    refute_has last_response.body, "#{Anfs.place(nil, "/pcm")}\""
+    assert_has last_response.body, %(href="#{kind.path}" class="rail-link")
   end
 end
