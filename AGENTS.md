@@ -26,9 +26,9 @@ This holds for runtime (anfsd) too, and for core's code, comments, messages, tes
   `core` (the libraries, ppm, stm), `anfs` (dsm, wsm, anfsd and nats, agm, psm, cxm, rsm, ...),
   `common` (for either way in: pcm, pmm, iso, mise, ...), `anfs-extensions` (on an anfs tool: the
   harnesses, agents), `fleet`, `fleet-extensions` (on the fleet tool: tsm, ...) and
-  `person` (a person's own config: git, ssh, the shells). Repos do not move: the layer is a mark.
+  `person` (a person's own config: their git helpers, the shells). Repos do not move: the layer is a mark.
   `ppm validate [package...]` (lib/ppm/validate.sh) checks each against what it depends on: core
-  on core; anfs on core, anfs; common on core, common; anfs-extensions on those and anfs; fleet on
+  on core; anfs on core, common, anfs; common on core, common; anfs-extensions on those and anfs; fleet on
   core, common, fleet; fleet-extensions on those and fleet; person on anything. Unmarked or a
   dependency its layer may not use fails; a dependency with no layer, or an extension of nothing
   of its own layer's, warns. `packages/ppm/tests/validate.bats` (with `ANFS_TEST_EXTENSIONS` and

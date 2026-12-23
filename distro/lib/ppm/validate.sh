@@ -3,7 +3,7 @@
 # (anfs-k61py, task 2). Repos do not move: the layer is a mark, the rule what it may depend on.
 #
 #   core              the libraries, ppm, stm: depends on core only (names nothing above it)
-#   anfs              what agents need (dsm, wsm, anfsd, agm, psm, ...): core and anfs
+#   anfs              what agents need (dsm, wsm, anfsd, agm, psm, ...): core, common and anfs
 #   common            on core only, for either way in (pcm, pmm, iso, mise, ...): core and common
 #   anfs-extensions   on an anfs tool (the harnesses, agents): core, common, anfs and its own
 #   fleet             the fleet tool: core, common and fleet
@@ -17,7 +17,7 @@
 PPM_LAYERS="core anfs common anfs-extensions fleet fleet-extensions person"
 declare -gA PPM_LAYER_MAY=(
   [core]="core"
-  [anfs]="core anfs"
+  [anfs]="core common anfs"
   [common]="core common"
   [anfs-extensions]="core common anfs anfs-extensions"
   [fleet]="core common fleet"

@@ -12,4 +12,6 @@ depends:
   - anfs
 # Its lists and shows are reads in the toolkit API (anfs rpc), for the fleet's ui (CLI first)
 meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: fleet
   rpc: true

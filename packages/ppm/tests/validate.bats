@@ -54,8 +54,8 @@ row() { grep "^$1"$'\t' <<< "$output"; }
 
 @test "each layer may depend on what the rule says: ok rows, exit 0" {
   pkg anfs core1 core
-  pkg anfs agentsy anfs core1
   pkg anfs comm common core1
+  pkg anfs agentsy anfs core1 comm
   pkg anfs harness anfs-extensions agentsy comm
   pkg anfs fleety fleet comm
   pkg anfs node1 fleet-extensions fleety core1
@@ -111,7 +111,7 @@ row() { grep "^$1"$'\t' <<< "$output"; }
   [[ "$(row anfs/user)" == *$'\tok\t'* ]]
 }
 
-@test "this checkout's packages, and the extensions and anfs/anfs checkouts given, are all marked; only known debts fail" {
+@test "this checkout's packages, and the extensions and anfs/anfs checkouts given, are all marked and none fails" {
   local repo ext="${ANFS_TEST_EXTENSIONS:-}" top="${ANFS_TEST_ANFS:-}"
   repo="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   [[ -n "$ext" && -d "$ext/packages" ]] || skip "ANFS_TEST_EXTENSIONS: an extensions checkout"
@@ -124,8 +124,9 @@ row() { grep "^$1"$'\t' <<< "$output"; }
   printf "%s\n" "$output" > "${ANFS_TEST_VALIDATE_OUT:-/dev/null}"
   # no package unmarked
   [[ "$output" != *"no layer"* ]] || { grep 'no layer' <<< "$output"; false; }
-  # the fails are the person's to decide (anfs-k61py): packages that depend on the person's ssh or git
+  # no fails (anfs-k61py: git and ssh are common, the person's git helpers apart)
   local bad
-  bad=$(awk -F'\t' '$2 == "fail" && $4 !~ /depends on anfs\/(ssh|git) \(person\)/' <<< "$output")
+  bad=$(awk -F'\t' '$2 == "fail"' <<< "$output")
   [ -z "$bad" ] || { printf '%s\n' "$bad"; false; }
+  [ "$status" -eq 0 ]
 }
