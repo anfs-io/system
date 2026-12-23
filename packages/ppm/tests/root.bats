@@ -105,11 +105,13 @@ has_brew() { [ -x /opt/homebrew/bin/brew ] || [ -x /home/linuxbrew/.linuxbrew/bi
     anfs_tool_bin tool; echo "bin $REPLY"
     echo "lib $(anfs_lib_dir tool)"
     anfs_tool_paths tool; echo "greeting ${TOOL_GREETING:-}"
-    echo "state $PPM_STATE_HOME"'
+    source "'"$ANFS_LIB"'/../ppm/installed.sh"; ppm_installed t/tool && echo "installed in the root"
+    ppm_homes; echo "state $PPM_STATE_HOME"'
   [ "$status" -eq 0 ]
   [[ "$output" == *"bin $ROOT/.local/bin/tool"* ]]
   [[ "$output" == *"lib $ROOT/.local/lib/tool"* ]]
   [[ "$output" == *"greeting hello"* ]]
+  [[ "$output" == *"installed in the root"* ]]
   [[ "$output" == *"state $ROOT/.local/state/ppm"* ]]
   # the person's local settings stay in the home, over the shipped ones in the root
   mkdir -p "$HOME/.config/tool"

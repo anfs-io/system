@@ -542,14 +542,10 @@ export -n ANFS_CONF_LOADED
 anfs_load_conf
 
 # The package root, now that anfs's settings are read (above, at ANFS_BIN_DIR): $HOME when none is
-# set. Under another root the packages' records (ppm's state and cache) are the root's.
-# (ANFS_PACKAGE_ROOT_GIVEN: 1 when the environment or a settings file named one, $HOME included: the
-# old layout chosen, which anfs setup keeps)
+# set. Under another root the packages' records are the root's: ppm's to say (lib/ppm/installed.sh,
+# ppm_homes). (ANFS_PACKAGE_ROOT_GIVEN: 1 when the environment or a settings file named one, $HOME
+# included: the old layout chosen, which anfs setup keeps)
 ANFS_PACKAGE_ROOT_GIVEN="${ANFS_PACKAGE_ROOT:+1}"
 ANFS_PACKAGE_ROOT="${ANFS_PACKAGE_ROOT:-$HOME}"
 [[ "$ANFS_PACKAGE_ROOT" == / ]] || ANFS_PACKAGE_ROOT="${ANFS_PACKAGE_ROOT%/}"
 ANFS_PACKAGE_BIN="$ANFS_PACKAGE_ROOT/.local/bin"
-if [[ "$ANFS_PACKAGE_ROOT" != "$HOME" ]]; then
-  : "${PPM_STATE_HOME:=$ANFS_PACKAGE_ROOT/.local/state/ppm}"
-  : "${PPM_CACHE_HOME:=$ANFS_PACKAGE_ROOT/.cache/ppm}"
-fi

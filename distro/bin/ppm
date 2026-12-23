@@ -54,8 +54,10 @@ PPM_EXT_DIR="$ANFS_PACKAGE_ROOT/.local/lib/ppm.d"
 for lib_file in log.sh callbacks.sh table.sh events.sh; do
   if [[ -f "$ANFS_LIB_DIR/$lib_file" ]]; then source "$ANFS_LIB_DIR/$lib_file"; fi
 done
-# What is installed, asked in this process (core's libraries and the hooks call it too)
+# What is installed, asked in this process (core's libraries and the hooks call it too); under
+# another package root, the root's records (ppm_homes), before the home's XDG ones
 source "$PPM_LIB_DIR/installed.sh"
+ppm_homes
 anfs_tool_paths ppm
 # The root ppm places packages under (lib/anfs/paths.sh: ANFS_PACKAGE_ROOT, the parameter; $HOME
 # when none is set, the old layout). A package's home/ is linked into it as into a home, its
