@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # anfs: the kinds register (anfs-x11ls), read. Sourced by paths.sh, and by resolve.sh and
 # sources.sh when a caller sourced them without it; nothing but functions and variables. Needs
-# nothing else: ANFS_STATE_HOME, PPM_STATE_HOME and ANFS_DISTRO_BIN when paths.sh set them, else
-# XDG's defaults (and no package's declarations without ppm).
+# nothing else: ANFS_STATE_HOME and ANFS_DISTRO_BIN when paths.sh set them, else XDG's defaults,
+# and ppm's library beside it for what is installed (lib/ppm/installed.sh; no package's
+# declarations without ppm).
 [[ -z "${_ANFS_KINDS_SH:-}" ]] || return 0
 _ANFS_KINDS_SH=1
 
@@ -151,17 +152,20 @@ _anfs_kinds_read() {
   done
 }
 
-# Whether the cache is there and newer than ppm's tracker (a package installed or removed since
-# changes its folder's time) and than each installed package's package.yml (its `# watch` lines: a
-# pull that changes a declaration): no process, as every tool's start may ask. No tracker:
-# nothing to read again (none installed; a test's own cache)
+# ppm's library, for what is installed (its records are its own); false without it
+_anfs_kinds_ppm() {
+  declare -F ppm_installed >/dev/null || source "${BASH_SOURCE[0]%/*}/../ppm/installed.sh" 2>/dev/null
+}
+
+# Whether the cache is there and nothing was installed, upgraded or removed since
+# (ppm_installed_newer) and no installed package's package.yml changed (its `# watch` lines: a
+# pull that changes a declaration): no process, as every tool's start may ask. Nothing installed
+# and no cache: nothing to read again (a test's own cache)
 _anfs_kinds_fresh() {
-  local tracker="${PPM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/ppm}/installed" d w f
-  [[ -d "$tracker" ]] || return 0
-  [[ -f "$1" ]] || return 1
-  for d in "$tracker" "$tracker"/*/; do
-    [[ ! "${d%/}" -nt "$1" ]] || return 1
-  done
+  local w f
+  _anfs_kinds_ppm || return 0
+  if ppm_installed_newer "$1"; then return 1; fi
+  [[ -f "$1" ]] || return 0
   while read -r w f; do
     [[ "$w" == "#watch" ]] || break
     [[ ! "$f" -nt "$1" ]] || return 1
@@ -169,25 +173,19 @@ _anfs_kinds_fresh() {
 }
 
 # Write the cache from `ppm list --meta kinds`: first a `#watch <file>` line for each installed
-# package's package.yml (found through the first link its tracker records), then its
+# package's package.yml (ppm_installed_manifests: through the first link it made), then its
 # declarations, one line each in the register's format with package=<org>/<name>
 _anfs_kinds_build() {
-  local cache="$1" json tracker="${PPM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/ppm}/installed" f p
-  local -a trackers=()
+  local cache="$1" json f
   mkdir -p "${cache%/*}" 2>/dev/null || return 1
+  _anfs_kinds_ppm || return 1
   [[ -x "${ANFS_DISTRO_BIN:-}/ppm" ]] || return 1
   json=$(_ANFS_KINDS_BUILDING=1 ANFS_LOG=off ANFS_JSON= "$ANFS_DISTRO_BIN/ppm" list --meta kinds --json </dev/null 2>/dev/null) ||
     return 1
   (
-    shopt -s nullglob
-    trackers=("$tracker"/*/*.yml)
-    shopt -u nullglob
-    (( ${#trackers[@]} == 0 )) || while IFS= read -r f; do
-      [[ -n "$f" && -L "$HOME/$f" ]] || continue
-      p=$(readlink -f "$HOME/$f" 2>/dev/null) || continue
-      p="${p%/home/*}"
-      [[ ! -f "$p/package.yml" ]] || printf '#watch %s\n' "$p/package.yml"
-    done < <(yq -r '[.files[] | select(test("^\\.(local|config)/"))][0] // ""' "${trackers[@]}" 2>/dev/null)
+    while IFS= read -r f; do
+      [[ -z "$f" ]] || printf '#watch %s\n' "$f"
+    done < <(ppm_installed_manifests)
     [[ "$json" == *[![:space:]]* && "$json" != "[]" ]] || exit 0
     printf '%s' "$json" | yq -p json -r '.[] | select(.status == "installed" or .status == "outdated")
     | .package as $p | (.value | from_json) as $v | '"$_ANFS_KINDS_EXPR"' | sub(" -- "; " package=" + $p + " -- ") | (select(test(" package=")) // (. + " package=" + $p))'
