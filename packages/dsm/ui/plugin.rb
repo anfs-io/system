@@ -329,6 +329,7 @@ Anfs::Plugin.define("items", label: "Items") do
   # Inside an organisation too (anfs/ui's organization_pages, anfs-ky0g6): /<org>/items and the rest,
   # and in each of its spaces (/<org>/<space path>/items, anfs-r569a), the same routes over its own
   # stores only, the space's store (DsmUi.context), every path at the space's (DsmUi.carry); each a
-  # `resource dsm` line of the kernel's reserved-names, so no space can be named as one
+  # record type dsm declares in the kinds register (package.yml meta: kinds), so no space can be
+  # named as one
   organization_pages "items", "units", "docs", "register" if respond_to?(:organization_pages)
 end

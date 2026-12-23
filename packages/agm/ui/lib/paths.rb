@@ -5,8 +5,8 @@
 # the request is (anfs/ui's App#place_path: /admin/..., /<org>/<space path>/...); one that starts
 # with a space's path (/anfs/technical/agents/x) is as it is.
 #
-# A space's agents are its resource (anfs-r569a: /<org>/<space path>/agents, `agents resource agm`
-# in the kernel's reserved-names): /<org>/agents the root space's, /<org>/<space path>/agents a
+# A space's agents are its resource (anfs-r569a: /<org>/<space path>/agents, agm's kind agents/ in
+# the kinds register, agm's package.yml meta: kinds): /<org>/agents the root space's, /<org>/<space path>/agents a
 # sub-space's, an agent at .../agents/<role> (PATCH state=up|down). Admin's /admin/agents is every
 # space's, each agent linked to its space's page; one whose space is in no organisation the ui has
 # stays Admin's, /admin/agents/<space>/<role>. The definitions are the sources' (/agents/definitions,
