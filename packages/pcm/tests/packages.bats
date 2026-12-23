@@ -78,12 +78,12 @@ validate() {
 @test "ensure: no ppm install when each is installed and already claimed; only the unclaimed one otherwise" {
   manifest b "depends: [nats, anfsd]"
   load_sources
-  PPM_JSON='[{"package":"b/nats","by":["stack:b/chorus","container:b/ui"]},{"package":"b/anfsd","by":["container:b/ui"]}]'
+  PPM_JSON='[{"package":"b/nats","by":["stack:b/bus","container:b/ui"]},{"package":"b/anfsd","by":["container:b/ui"]}]'
   run ensure_packages b/ui
   [ "$status" -eq 0 ]
   not grep -q "ppm install" "$PPM_CALLS"
 
-  PPM_JSON='[{"package":"b/nats","by":["stack:b/chorus"]},{"package":"b/anfsd","by":["container:b/ui"]}]'
+  PPM_JSON='[{"package":"b/nats","by":["stack:b/bus"]},{"package":"b/anfsd","by":["container:b/ui"]}]'
   run ensure_packages b/ui
   grep -qxF "ppm install -y --if-missing --by container:b/ui nats" "$PPM_CALLS"
 }
@@ -186,7 +186,7 @@ services:
 @test "remove: lets go of the packages the container claimed, and says so first" {
   manifest b "depends: [nats, anfsd]"
   load_sources
-  PPM_JSON='[{"package":"b/nats","by":["stack:b/chorus","container:b/ui"]},{"package":"b/anfsd","by":["container:b/ui"]},{"package":"b/other","by":["manual"]}]'
+  PPM_JSON='[{"package":"b/nats","by":["stack:b/bus","container:b/ui"]},{"package":"b/anfsd","by":["container:b/ui"]},{"package":"b/other","by":["manual"]}]'
   project_objects_rm() { return 0; }
   compose_flags() { FLAGS=(); }
   CLI_OPT[yes]=true
