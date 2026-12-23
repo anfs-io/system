@@ -1257,15 +1257,19 @@ _rpc_error() {
 }
 _rpc_output() { printf '{"jsonrpc":"2.0","method":"call.output","params":{"id":%s,%s}}\n' "$RPC_ID" "$1"; }
 
+# What is installed, from ppm (lib/ppm/installed.sh, in this process: its records are its own)
+_rpc_ppm() { declare -F ppm_installed >/dev/null || source "${ANFS_LIB_DIR%/*}/ppm/installed.sh"; }
+
 # The declared tools (meta: {rpc: true}), into RPC_DECL: tool => its package. From the cache, made
-# again when ppm's tracker is newer.
+# again when something was installed, upgraded or removed since (ppm_installed_newer).
 _rpc_declared() {
   [[ -z "${RPC_DECL_LOADED:-}" ]] || return 0
   RPC_DECL_LOADED=1
   declare -gA RPC_DECL=()
-  local cache="$ANFS_STATE_HOME/rpc/declared" tracker="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"
+  local cache="$ANFS_STATE_HOME/rpc/declared"
   local tool pkg
-  if [[ ! -f "$cache" ]] || { [[ -d "$tracker" ]] && [[ -n "$(find "$tracker" -newer "$cache" -print -quit 2>/dev/null)" ]]; }; then
+  _rpc_ppm
+  if [[ ! -f "$cache" ]] || ppm_installed_newer "$cache"; then
     _rpc_declared_build "$cache" || return 0
   fi
   while IFS=$'\t' read -r tool pkg; do
@@ -1274,24 +1278,27 @@ _rpc_declared() {
   done < "$cache"
 }
 
-# Write the cache: one line per tool an installed package ships (its tracker, ppm's record of the
-# links it made, has .local/bin/<tool>: only one package can own that link) when the package
-# says meta: {rpc: true}, "tool<TAB>package". Which of its commands, and under which grant, is
-# the tool's own declaration (cli_cmd --grant read, <tool> __grant)
+# Write the cache: one line per tool an installed package ships (a command it linked into
+# .local/bin, ppm_installed_bins: only one package can own that link) when the package says meta:
+# {rpc: true} (ppm list --meta rpc), "tool<TAB>package". Which of its commands, and under which
+# grant, is the tool's own declaration (cli_cmd --grant read, <tool> __grant)
 _rpc_declared_build() {
-  local cache="$1" json pkg f tool
-  local tracker="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"
+  local cache="$1" json pkg tool
+  local -A bins=()
   [[ -x "$ANFS_DISTRO_BIN/ppm" ]] || return 1
   json=$(ANFS_LOG=off "$ANFS_DISTRO_BIN/ppm" list --meta rpc --json </dev/null 2>/dev/null) || return 1
+  _rpc_ppm
+  while IFS=$'\t' read -r tool pkg; do
+    [[ -z "$tool" ]] || bins[$pkg]+="$tool "
+  done < <(ppm_installed_bins)
   mkdir -p "${cache%/*}"
   {
     while IFS= read -r pkg; do
-      [[ "$pkg" == */* && "$pkg" != *..* && -f "$tracker/$pkg.yml" ]] || continue
-      while IFS= read -r f; do
-        tool=${f#.local/bin/}
+      [[ "$pkg" == */* ]] || continue
+      for tool in ${bins[$pkg]:-}; do
         [[ "$tool" =~ ^[a-z][a-z0-9-]*$ && " anfs $ANFS_TOOLS " != *" $tool "* ]] || continue
         printf '%s\t%s\n' "$tool" "$pkg"
-      done < <(yq '.files[] | select(test("^\\.local/bin/[^/]+$"))' "$tracker/$pkg.yml" 2>/dev/null)
+      done
     done < <(printf '%s' "$json" | yq -p json -o yaml -r '.[] | select(.status == "installed" or .status == "outdated")
       | select((.value | from_yaml) == true) | .package' 2>/dev/null)
   } > "$cache.$$" || { rm -f "$cache.$$"; return 1; }
@@ -1747,23 +1754,17 @@ _rpc_builtins() {
   REPLY+=',{"name":"anfs.detached","summary":"How a detached call went: running, ok or failed","paramStructure":"by-name","params":[{"name":"name","required":true,"schema":{"type":"string"}}],"result":{"name":"status","schema":{"type":"object","properties":{"detached":{"type":"string"},"status":{"enum":["running","ok","failed"]},"exit":{"type":"integer"},"ended":{"type":"integer"},"command":{"type":"array","items":{"type":"string"}},"error":{"type":"string"}}}},"x-anfs-grant":"read"}'
 }
 
-# Who installed each executable in ~/.local/bin, into RPC_OWNER: executable => <org>/<package>.
-# ppm's tracker records the links a package made (.local/bin/<tool>; only one package can own
-# that link): one grep over it
+# Who installed each executable in ~/.local/bin, into RPC_OWNER: executable => <org>/<package>
+# (ppm_installed_bins: the links a package made, .local/bin/<tool>; only one package can own one)
 _rpc_owners() {
   [[ -z "${RPC_OWNERS_LOADED:-}" ]] || return 0
   RPC_OWNERS_LOADED=1
   declare -gA RPC_OWNER=()
-  local tracker="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed" f line pkg exe
-  [[ -d "$tracker" ]] || return 0
-  while IFS= read -r line; do
-    f=${line%%:*} line=${line#*:}
-    pkg=${f#"$tracker"/} pkg=${pkg%.yml}
-    [[ "$pkg" == */* && "$pkg" != */*/* ]] || continue
-    exe=${line#*.local/bin/} exe=${exe%%[\"\' ]*}
-    [[ "$exe" =~ ^[a-z][a-z0-9-]*$ ]] || continue
-    RPC_OWNER[$exe]=$pkg
-  done < <(grep -rHE '^[[:space:]]*-[[:space:]]*["'"'"']?\.local/bin/[a-z][a-z0-9-]*["'"'"']?[[:space:]]*$' "$tracker" 2>/dev/null)
+  local pkg exe
+  _rpc_ppm
+  while IFS=$'\t' read -r exe pkg; do
+    [[ -z "$exe" ]] || RPC_OWNER[$exe]=$pkg
+  done < <(ppm_installed_bins)
 }
 
 # The id of the source holding package <org>/<name> (the one of the organisation's sources with
@@ -1879,7 +1880,7 @@ cmd___rpctable() {
     seen+=("$REPLY")
   done
   for f in "${ANFS_FROM_PACKAGE[@]}"; do _rpc_str "$f"; seen+=("$REPLY"); done
-  _rpc_str "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"; seen+=("$REPLY")
+  _rpc_ppm; ppm_installed_watch; _rpc_str "$REPLY"; seen+=("$REPLY")
   _rpc_str "$_CLI_LIB/cli.sh"; seen+=("$REPLY")
   _rpc_str "$_CLI_LIB/methods.sh"; seen+=("$REPLY")
   watch=$(IFS=,; printf '%s' "${seen[*]}")

@@ -159,9 +159,11 @@ err() { printf '{"jsonrpc":"2.0","id":1,"error":{"code":%s,"message":"%s' "$1" "
   [ "$(head -n 1 "$HOME/.local/state/anfs/rpc/declared")" = $'notes\tstack/notes' ]
   run rpc <<<"$(req notes.show '{"id":"x"}')"
   [ "$(grep -c -- '--meta rpc' "$CALLS")" -eq 1 ]
-  # notes removed: its tracker changes, its declaration goes
+  # notes removed: its tracker goes (ppm's records replaced or removed change their folder's
+  # time), its declaration goes
   printf '[]' > "$META"
-  touch -t 203001010000 "$TRACKER/stack/notes.yml"
+  rm "$TRACKER/stack/notes.yml"
+  touch -t 203001010000 "$TRACKER/stack"
   run rpc <<<"$(req notes.show '{"id":"x"}')"
   [[ "$output" == "$(err -32601 'no method notes.show: not a toolkit tool: notes')"* ]]
   [ "$(grep -c -- '--meta rpc' "$CALLS")" -eq 2 ]
