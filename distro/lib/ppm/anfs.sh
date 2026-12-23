@@ -8,9 +8,10 @@
 #   brew      the anfs on PATH is a Homebrew keg (<brew --prefix>/Cellar/...): anfs-core's, the
 #             formula of the libraries, ppm and stm (anfs-k61py). Its version in the tap (brew info;
 #             too old: brew update, asked, then again), then `brew upgrade anfs-io/tap/anfs-core`
-#             with the formulas above it that are installed (anfs-io/tap/anfs), and the source core
-#             is moved to the new tag when it follows one (`anfs source set <source> ref v<new>`,
-#             `anfs source update`); the new ppm is <brew --prefix>/opt/anfs-core/bin/ppm
+#             with the formulas above it that are installed (anfs-io/tap/anfs, anfs-io/tap/fleet:
+#             the doors), and the source core is moved to the new tag when it follows one (`anfs
+#             source set <source> ref v<new>`, `anfs source update`); the new ppm is <brew
+#             --prefix>/opt/anfs-core/bin/ppm
 #   checkout  the anfs is a source's checkout (core's distro/ in a clone anfs lists, as
 #             anfs/kernel): its upstream's releases/anfs/release.yml after a fetch, then
 #             `anfs source update <source>` and `ppm install anfs/anfs` (only it: next: ppm
@@ -22,7 +23,27 @@
 # when installed (<brew --prefix>/opt/<name>)
 PPM_ANFS_FORMULA=anfs-io/tap/anfs-core
 PPM_ANFS_KEG=anfs-core
-PPM_ANFS_ABOVE=(anfs-io/tap/anfs)
+PPM_ANFS_ABOVE=(anfs-io/tap/anfs anfs-io/tap/fleet)
+
+# The brew: names of <formula...> to install here, one per line into REPLY; PPM_ANFS_LEFT the ones
+# left out. anfs's own formulas (anfs-core and the doors on it: PPM_ANFS_FORMULA, PPM_ANFS_ABOVE),
+# which a package names to bring a door (anfs/fleet the fleet formula, anfs/anfs-temp the anfs
+# one), are Homebrew's to install only where this anfs is Homebrew's: a machine that runs anfs from
+# a checkout (a developer's, `anfs setup --dev`) has every layer's setup file in it already, the
+# formula would put a second anfs on PATH beside it, and its tap is not tapped there (anfs-k61py,
+# the fleet door). Every other name is kept.
+ppm_anfs_brew_own() {
+  local name keep="" left="" how=""
+  for name in "$@"; do
+    case " $PPM_ANFS_FORMULA ${PPM_ANFS_ABOVE[*]} " in
+      *" $name "*)
+        if [[ -z "$how" ]]; then ppm_anfs_how; how="${PPM_ANFS_HOW:-unknown}"; fi
+        if [[ "$how" != brew ]]; then left+="${left:+ }$name"; continue; fi ;;
+    esac
+    keep+="${keep:+$'\n'}$name"
+  done
+  REPLY="$keep" PPM_ANFS_LEFT="$left"
+}
 
 # How this anfs is installed, into PPM_ANFS_HOW (brew, checkout, or empty: not known), with
 # PPM_ANFS_BREW (brew's prefix) or PPM_ANFS_ROOT and PPM_ANFS_SOURCE (the checkout and its source id)

@@ -17,6 +17,17 @@ fleet leave                                 # machine.yml a file again; the entr
 
 Every list and show takes `--json` and is a read in the toolkit API (`anfs rpc`).
 
+## The two doors
+
+fleet is a front door of its own (anfs-k61py): `install.sh --fleet` installs Homebrew, the fleet
+formula (`anfs-io/tap/fleet`, on `anfs-core`) and runs `anfs setup`, which installs this package
+(the formula's `share/anfs/setup.d/fleet.yml`). From the anfs door, `ppm install anfs/fleet`
+brings the fleet formula with it (`brew:`), so either order ends with the same machine; the anfs
+door from this one is `ppm install anfs/anfs-temp`. `ppm remove anfs/fleet` uninstalls the formula
+when ppm installed it (from the anfs door); one install.sh installed is `anfs implode --all`'s.
+Where anfs runs from a checkout (`anfs setup --dev`), ppm leaves the formula out and says so: the
+checkout has the setup file already.
+
 ## The fleet's repository
 
 ```

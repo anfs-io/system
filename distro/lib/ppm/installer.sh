@@ -783,6 +783,13 @@ _install_declared_deps() {
     cask_all=$(_list_add "$cask_all" $(meta_deps "$dir" cask))
   done
   debug "Declared system: $(echo $system_all) | brew: $(echo $brew_all) | cask: $(echo $cask_all)"
+  # anfs's own formulas (a door's, lib/ppm/anfs.sh): only where this anfs is Homebrew's
+  if [[ -n "$brew_all" ]] && declare -F ppm_anfs_brew_own >/dev/null; then
+    ppm_anfs_brew_own $brew_all
+    brew_all="$REPLY"
+    [[ -z "$PPM_ANFS_LEFT" ]] ||
+      user_message "Not brewed: $PPM_ANFS_LEFT. This anfs runs from $(anfs_display "${ANFS_DISTRO_BIN%/bin}"), not Homebrew: its setup files are there already"
+  fi
 
   sys_missing=$(system_pkg_missing $system_all)
   brew_missing_now=$(brew_missing $brew_all)

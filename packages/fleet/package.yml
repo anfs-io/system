@@ -10,6 +10,10 @@ categories: [utils]
 # (the design's question 3). In kernel until the repos are split; then the fleet's own repo.
 depends:
   - anfs
+# The fleet door from the anfs one (anfs-k61py): the fleet formula, its setup file in
+# <prefix>/share/anfs/setup.d (fleet.yml), so this machine is set up as the fleet door leaves it.
+# Brewed only where anfs is Homebrew's; from a checkout ppm leaves it out, said (lib/ppm/anfs.sh)
+brew: [anfs-io/tap/fleet]
 # Its lists and shows are reads in the toolkit API (anfs rpc), for the fleet's ui (CLI first)
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)

@@ -85,6 +85,11 @@ _software_collect() {
   # by its own name)
   while IFS=$'\t' read -r meta kind name; do
     [[ -n "$name" && -n "${layer_of[$meta]:-}" ]] || continue
+    # anfs's own formulas, where install leaves them out (a checkout's anfs: lib/ppm/anfs.sh)
+    if [[ "$kind" == brew && "$name" == */*/* ]] && declare -F ppm_anfs_brew_own >/dev/null; then
+      ppm_anfs_brew_own "$name"
+      [[ -n "$REPLY" ]] || continue
+    fi
     name="${name##*/}"
     [[ " ${by[$kind:$name]:-} " == *" ${layer_of[$meta]} "* ]] ||
       by[$kind:$name]+="${by[$kind:$name]:+ }${layer_of[$meta]}"
