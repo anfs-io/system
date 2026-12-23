@@ -29,6 +29,13 @@ setup() {
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFS_RPC_PORT FAIL
   export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1
   printf '# Your anfs sources\nsources:\n' > "$HOME/.config/anfs/sources.yml"
+  # the processes anfs rpc's cutover sees (lib/anfs/rpc.sh's ANFS_RPC_PS): this file's lines,
+  # none by default, so a test never ends a real process
+  PS="$BATS_TEST_TMPDIR/ps"
+  : > "$PS"
+  printf '#!/bin/sh\ncat "%s"\n' "$PS" > "$tools/ps-stub"
+  chmod +x "$tools/ps-stub"
+  export ANFS_RPC_PS="$tools/ps-stub"
   RPC="$HOME/.local/state/anfs/rpc"
   PLIST="$HOME/Library/LaunchAgents/io.anfs.rpc.plist"
   UNITS="$HOME/.config/systemd/user"
@@ -211,7 +218,9 @@ resident() { mkdir -p "$RPC"; : > "$RPC/resident"; }
   done
   grep -qx 'FileDescriptorName=rpc-read' "$UNITS/anfs-rpc.socket"
   grep -qx 'FileDescriptorName=rpc-write' "$UNITS/anfs-rpc-write.socket"
+  # the old service's instances (a client's kept connection) stopped with their cgroups
   [ "$(cat "$CALLS")" = "systemctl --user disable --now anfs-rpc.socket anfs-rpc-write.socket
+systemctl --user stop anfs-rpc@*.service anfs-rpc-write@*.service
 systemctl --user daemon-reload
 systemctl --user enable --now anfs-rpc.socket anfs-rpc-write.socket" ]
 }
@@ -223,4 +232,44 @@ systemctl --user enable --now anfs-rpc.socket anfs-rpc-write.socket" ]
   ANFS_RPC_OS=linux run hook post_remove
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/.config/systemd" ]
+}
+
+# a process of its own (reparented, so it is reaped when it ends), its pid
+detached() { ( "$@" >/dev/null 2>&1 </dev/null & echo $! ) ; }
+alive() { local s; s=$(ps -o stat= -p "$1" 2>/dev/null) && [[ "$s" != Z* ]]; }
+
+@test "resident, macOS: the old agent's instances still serving a kept connection end (and what runs under them), so the port is anfsd's" {
+  ANFS_RPC_OS=macos hook post_install
+  local inst child stubborn other
+  inst=$(detached sleep 60)
+  child=$(detached sleep 60)
+  stubborn=$(detached bash -c 'trap "" TERM; while :; do sleep 1; done')
+  other=$(detached sleep 60)
+  # an instance, a tool under it, one that ignores TERM; anfsd's fallback (--grant) and another
+  # install's instance are not the old agent's
+  printf '%s 1 /opt/homebrew/bin/bash %s rpc --token\n%s %s sleep 60\n%s 1 bash %s rpc --token\n%s 1 bash %s rpc --grant read\n1 0 /sbin/launchd\n' \
+    "$inst" "$REPO/distro/bin/anfs" "$child" "$inst" "$stubborn" "$REPO/distro/bin/anfs" "$other" "$REPO/distro/bin/anfs" > "$PS"
+  printf '%s 1 bash /elsewhere/bin/anfs rpc --token\n' "$other" >> "$PS"
+  resident
+  ANFS_RPC_END_WAIT=1 ANFS_RPC_OS=macos run hook post_install
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ending 3 process(es) of anfs rpc's own socket"* ]] || { echo "$output"; return 1; }
+  sleep 0.2
+  ! alive "$inst" && ! alive "$child" && ! alive "$stubborn" || { ps -o pid,stat,command -p "$inst,$child,$stubborn"; return 1; }
+  alive "$other"
+  kill "$other"
+  # not resident, or no agent of this HOME's: never looked for
+  ANFS_RPC_OS=macos run hook post_install
+  [[ "$output" != *ending* ]]
+}
+
+@test "not resident: the old agent's instances are left alone (a reinstall of anfs/anfs)" {
+  ANFS_RPC_OS=macos hook post_install
+  local inst
+  inst=$(detached sleep 60)
+  printf '%s 1 bash %s rpc --token\n' "$inst" "$REPO/distro/bin/anfs" > "$PS"
+  ANFS_RPC_OS=macos run hook post_install
+  [ "$status" -eq 0 ]
+  alive "$inst"
+  kill "$inst"
 }

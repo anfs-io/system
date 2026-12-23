@@ -172,11 +172,68 @@ anfs_rpc_units_write() {
   fi
 }
 
+# The per-connection instances anfs rpc's own socket started on macOS that still run (a client's
+# kept connection: the ui's through gvproxy): `<this install's anfs> rpc --token` (only launchd's
+# agent runs --token; anfsd's fallback is --grant), with every process under them; this install's
+# only, and only when this HOME's agent was there (the caller checks). ANFS_RPC_PS lists the
+# processes (pid, ppid, command; tests: a stub, so a test never reaches a real one). The pids in
+# REPLY_PIDS.
+_anfs_rpc_instances() {
+  REPLY_PIDS=()
+  local bin="${ANFS_LIB_INSTALLED%/lib/anfs}/bin/anfs" pid ppid cmd p more=true
+  local -A mine=()
+  local -a table=()
+  mapfile -t table < <(${ANFS_RPC_PS:-ps -axo pid=,ppid=,command=} 2>/dev/null)
+  for p in "${table[@]}"; do
+    read -r pid ppid cmd <<<"$p"
+    [[ "$cmd" == "$bin rpc --token" || "$cmd" == *" $bin rpc --token" ]] && mine[$pid]=1
+  done
+  ((${#mine[@]})) || return 0
+  while $more; do
+    more=false
+    for p in "${table[@]}"; do
+      read -r pid ppid cmd <<<"$p"
+      [[ -n "${mine[$ppid]:-}" && -z "${mine[$pid]:-}" ]] && { mine[$pid]=1; more=true; }
+    done
+  done
+  REPLY_PIDS=("${!mine[@]}")
+}
+
+# End them, the cutover to a resident server: the old service's listener keeps its port (macOS)
+# while its instances run. macOS: TERM, then KILL what is left after ANFS_RPC_END_WAIT seconds
+# (5); Linux: the instance units stopped (anfs-rpc@*, anfs-rpc-write@*: their whole cgroups).
+# Their clients see the connection close and connect again, to anfsd.
+anfs_rpc_instances_end() {
+  if [[ "$(_anfs_rpc_os)" != macos ]]; then
+    command -v systemctl >/dev/null 2>&1 || return 0
+    _anfs_rpc_systemctl stop 'anfs-rpc@*.service' 'anfs-rpc-write@*.service' >/dev/null 2>&1 || true
+    return 0
+  fi
+  _anfs_rpc_instances
+  ((${#REPLY_PIDS[@]})) || return 0
+  local pids=("${REPLY_PIDS[@]}") n=0 p left=()
+  echo "anfs: ending ${#pids[@]} process(es) of anfs rpc's own socket (their clients connect again, to anfsd)" >&2
+  kill -TERM "${pids[@]}" 2>/dev/null || true
+  while ((n < ${ANFS_RPC_END_WAIT:-5} * 10)); do
+    left=()
+    for p in "${pids[@]}"; do kill -0 "$p" 2>/dev/null && left+=("$p"); done
+    ((${#left[@]})) || return 0
+    sleep 0.1
+    n=$((n + 1))
+  done
+  kill -KILL "${left[@]}" 2>/dev/null || true
+}
+
 # Unload what is loaded (a missing job is fine), write the units, load them. Never fails: a
 # machine without a launchd GUI session or a systemd user manager (ssh only, a container) gets a
 # warning and the files (launchd loads the agent at the next login; on Linux, enable them by hand).
 anfs_rpc_socket_install() {
+  local had=false
+  [[ -f "$ANFS_RPC_PLIST" || -f "$ANFS_RPC_UNIT_DIR/anfs-rpc.socket" ]] && had=true
   anfs_rpc_socket_unload
+  # resident: this HOME's old service's instances go too, so the port is anfsd's (macOS) and
+  # every client is served by anfsd
+  ! anfs_rpc_resident || ! $had || anfs_rpc_instances_end
   anfs_rpc_units_write
   if [[ "$(_anfs_rpc_os)" == macos ]]; then
     # resident: anfsd listens (it takes the port once this agent is out)

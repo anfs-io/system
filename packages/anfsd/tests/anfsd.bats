@@ -46,6 +46,8 @@ STUB
   printf '#!/bin/sh\necho "sudo: a password is required" >&2\nexit 1\n' > "$T/bin/sudo"
   chmod +x "$T/bin/"*
   export PATH="$T/bin:$PATH"
+  # the processes the cutover sees (lib/anfs/rpc.sh): none, so a test never ends a real one
+  export ANFS_RPC_PS=true
   PLIST="$HOME/Library/LaunchAgents/io.anfs.anfsd.plist"
   UNIT="$HOME/.config/systemd/user/anfsd.service"
   REL="$HOME/.local/share/anfsd/$V/anfsd"
@@ -145,7 +147,7 @@ hook() {
 @test "anfsd.env names the settings anfsd and anfs bus read" {
   local f="$REPO/packages/anfsd/home/.config/anfsd/anfsd.env"
   [ "$(sed -nE 's/^#?(ANFSD_[A-Z_]+)=.*/\1/p' "$f" | sort | tr '\n' ' ')" = \
-    "ANFSD_AGENTS ANFSD_AGENTS_TICK ANFSD_AGM ANFSD_BIN ANFSD_BREAKER ANFSD_CLAUDE_BARE ANFSD_DAILY_USD ANFSD_DUP_WINDOW ANFSD_HOOKS_PORT ANFSD_MAX_RUNS ANFSD_PODMAN ANFSD_RPC ANFSD_RPC_MAX ANFSD_RPC_PORT ANFSD_RUN_EVENTS_MAX ANFSD_RUN_UNITS ANFSD_SHIP_BURST ANFSD_SHIP_RATE ANFSD_STREAM_MAX_AGE ANFSD_STREAM_MAX_BYTES " ]
+    "ANFSD_AGENTS ANFSD_AGENTS_TICK ANFSD_AGM ANFSD_BIN ANFSD_BREAKER ANFSD_CLAUDE_BARE ANFSD_DAILY_USD ANFSD_DUP_WINDOW ANFSD_HOOKS_PORT ANFSD_MAX_RUNS ANFSD_PODMAN ANFSD_RPC ANFSD_RPC_MAX ANFSD_RPC_PORT ANFSD_RUN_EVENTS_MAX ANFSD_RUN_UNITS ANFSD_SCHEDULE ANFSD_SHIP_BURST ANFSD_SHIP_RATE ANFSD_STREAM_MAX_AGE ANFSD_STREAM_MAX_BYTES " ]
 }
 
 # An anfsd that serves the toolkit API (anfs-rgori): `anfsd rpc check` says "anfsd rpc: on"
@@ -178,12 +180,16 @@ RPCD="$BATS_TEST_TMPDIR/home/.local/state/anfs/rpc"
 @test "resident (Linux): systemd's two sockets given to anfsd.service (Sockets=), Accept=no" {
   pinned
   rpc_anfsd
+  # anfs/anfs's own socket there before (its per-connection service)
+  mkdir -p "$HOME/.config/systemd/user" && : > "$HOME/.config/systemd/user/anfs-rpc.socket"
   ANFS_SERVICE_OS=linux ANFS_RPC_OS=linux run hook post_install
   [[ "$output" != *FAIL* ]] || { echo "$output"; false; }
   grep -qx 'Sockets=anfs-rpc.socket anfs-rpc-write.socket' "$UNIT"
   grep -qx 'Service=anfsd.service' "$HOME/.config/systemd/user/anfs-rpc.socket"
   grep -qx 'Accept=no' "$HOME/.config/systemd/user/anfs-rpc-write.socket"
   [ ! -e "$HOME/.config/systemd/user/anfs-rpc@.service" ]
+  # the old service's instances stopped before anfsd starts
+  [ "$(grep -n 'stop anfs-rpc@\*.service anfs-rpc-write@\*.service' "$STUB/svc.log" | cut -d: -f1)" -lt "$(grep -n 'anfsd.service' "$STUB/svc.log" | head -1 | cut -d: -f1)" ] || { cat "$STUB/svc.log"; return 1; }
   # an anfs bus restart writes the unit again: still Sockets=
   ANFS_SERVICE_OS=linux ANFS_LIB_DIR="$REPO/distro/lib/anfs" bash -c 'source "$1/install.sh"; _anfsd_pkg; anfs_bus_anfsd_unit' _ "$PKG"
   grep -qx 'Sockets=anfs-rpc.socket anfs-rpc-write.socket' "$UNIT"

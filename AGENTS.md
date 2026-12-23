@@ -1933,8 +1933,15 @@ keep its connection and send several requests at once (the Ruby SDK's socket doe
 | | macOS | Linux |
 | --- | --- | --- |
 | anfs/anfs writes | no agent (the io.anfs.rpc one there is unloaded and deleted); the tokens and `rpc/port` still | `anfs-rpc{,-write}.socket` with `Accept=no`, `Service=anfsd.service`, `FileDescriptorName=rpc-read` / `rpc-write`; no `@.service` |
-| anfsd | binds `127.0.0.1:<rpc/port>` itself (again on the bus's backoff while it is in use) | `Sockets=` in anfsd.service (bus.sh's `anfs_bus_anfsd_unit`): the two sockets as `LISTEN_FDS` |
+| anfsd | binds `127.0.0.1:<rpc/port>` itself (while it is in use: again 1, 2, then every 5 s, said every minute) | `Sockets=` in anfsd.service (bus.sh's `anfs_bus_anfsd_unit`): the two sockets as `LISTEN_FDS` |
 
+- **The cutover ends the old instances**: an instance of anfs rpc's own socket still serving a
+  kept connection (the ui's, through gvproxy) keeps the old agent's listener on the port (macOS)
+  after its bootout. So installing the socket for a resident server, when this HOME had anfs
+  rpc's own, ends them before anfsd starts: macOS `<this install's anfs> rpc --token` and what
+  runs under it (TERM, then KILL after `ANFS_RPC_END_WAIT`, 5 s; never anfsd's fallback, which is
+  `--grant`), Linux `systemctl --user stop 'anfs-rpc@*.service' 'anfs-rpc-write@*.service'`.
+  Their clients connect again, to anfsd. `ANFS_RPC_PS` (tests: a stub) lists the processes.
 - **No logic of its own**: anfsd's table is the CLI's, from `anfs __rpctable` (plumbing: refused
   through rpc): `rpc.discover`'s document (with each param's `x-anfs-param` and an option's
   `x-anfs-option`, methods.sh's mapping), each tool's executable, anfs's forwarders (`aliases`:
