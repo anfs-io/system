@@ -99,5 +99,4 @@ module Anfs
                }
              })
   ].each { KINDS.register(it) }
-
 end

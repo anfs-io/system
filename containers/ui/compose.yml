@@ -54,9 +54,12 @@ services:
       OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=${ANFS_UI_ENVIRONMENT}"
       SENTRY_DSN: "${ANFS_UI_SENTRY_DSN}"
       SENTRY_ENVIRONMENT: "${ANFS_UI_ENVIRONMENT}"
-      # Where System's tiles and Telemetry link to: the browser's addresses of Grafana and GlitchTip
+      # Where Telemetry links to: the browser's addresses of Grafana and GlitchTip
       ANFS_UI_GRAFANA_URL: "${ANFS_UI_GRAFANA_URL}"
       ANFS_UI_GLITCHTIP_URL: "${ANFS_UI_GLITCHTIP_URL}"
+      # The fleet's ui (anfs-k61py: System's content), as the browser reaches it: Home's link and
+      # /admin/system go there; empty, neither
+      ANFS_UI_FLEET_URL: "${ANFS_UI_FLEET_URL}"
     ports:
       - "${ANFS_UI_BIND}:${ANFS_UI_PORT}:9292"
     volumes:

@@ -60,6 +60,10 @@ class AppHomeAndPlacesTest < AppPagesTest
       get "/admin"
       assert_match %r{<a href="http://localhost:9393" class="[^"]*">Fleet ›</a>}, last_response.body
     end
+    with_env("ANFS_UI_FLEET_URL" => "javascript:alert(1)") do
+      get "/admin/system"
+      assert_equal "/admin", last_response.location
+    end
   end
 
   test "has five places: a top bar on a desktop, a tab bar on a phone, Toolkit a menu of every kind" do

@@ -185,7 +185,8 @@ class App < Roda
   private
 
   # The fleet ui's address (its System page), when this machine has one
-  def fleet_url = ENV.fetch("ANFS_UI_FLEET_URL", "").then { it.empty? ? nil : it }
+  # The fleet's ui (ANFS_UI_FLEET_URL), an http(s) URL only; else nil
+  def fleet_url = ENV.fetch("ANFS_UI_FLEET_URL", "").then { it.match?(%r{\Ahttps?://\S+\z}) ? it : nil }
 
   def help = opts[:help]
   def rpc = opts[:rpc]
