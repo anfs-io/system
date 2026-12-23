@@ -341,10 +341,12 @@ library its values with `anfs_layers_set <path> <json> <layer>` and prints throu
   its active ones), the lower layers' files lowest, then the linked file's, local, env; FROM is
   the winning layer's kind (default, layer, shipped, local, env), as before. dsm's stores up
   the space tree (stores.sh's `_pj_cascade`): a default (register: the top's docs), then one
-  layer per distance up the tree, the farthest first, the space's own (up.0) highest.
-- Not on it yet, each with its own provenance: wsm's roles up the space tree (`wsm role ls`
-  FROM), ppm's package layers (a file whole from the highest layer), pmm's image `from:` chain (root-only keys, the child's
-  own), stacks (FROM), and the catalog's higher source wins (pcm, psm, resolve.sh: shadowed).
+  layer per distance up the tree, the farthest first, the space's own (up.0) highest. wsm's
+  roles up the tree (`_roles_up`, `wsm role ls` FROM) the same way.
+- Not on it, each with its own provenance: ppm's package layers (a file whole from the highest
+  layer, made as links: no document merged), pmm's image `from:` chain (root-only keys, the
+  child's own: no merge), stacks (FROM), and the catalog's higher source wins (pcm, psm,
+  resolve.sh: a lookup, shadowed).
 - The coordinator cascade (the organisation's policy, the ancestors' spaces: anfs-1msga) is
   layers below the space's in `_policy_merged`, when it is built.
 

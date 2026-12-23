@@ -795,7 +795,7 @@ _files_load() {
 
 # Forget what was loaded (wsm new, after it creates a space)
 _spaces_reset() {
-  SPACES_LOADED=false FILES_LOADED=false SPACE_IDS=() SPACES_ALL=()
+  SPACES_LOADED=false FILES_LOADED=false SPACE_IDS=() SPACES_ALL=() ROLE_UP=() ROLE_UP_FROM=() ROLE_UP_DONE=()
   SPACE_SRC=() SPACE_PATH=() SPACE_DIR=() SPACE_FILES=() SRC_SD=() SRC_DIRS=() SRC_DIRSET=() SRC_OWNER=()
   SPACE_ORG=() SPACE_REL=() SRC_ORG=() SRC_MOUNTS=() SRC_IDS=() MASKED_IDS=() MASKED_BY=()
   INSTALLED=() FSTATE=() FABS=() STATE_DONE=() SRC_LEFT=() VANISHED_IDS=() VANISHED_SRC=() VANISHED_PATH=()
@@ -1536,27 +1536,94 @@ _space_parent() {
 
 # What <role> resolves to for space <id>, into REPLY (a repository id, <space>/<path>; empty: none)
 # and ROLE_FROM: own (the space declares it), the ancestor's id it came from, or default (register:
-# the top's docs). After _roles_load
+# the top's docs). After _roles_load. A role of WSM_ROLES_UP is _roles_up's cascade
 ROLE_FROM=""
 _role_of() {
-  local id="$1" role="$2" s="$1" top
+  local id="$1" role="$2"
   REPLY="" ROLE_FROM=""
-  while :; do
-    if [[ -n "${ROLE_OWN["$s|$role"]:-}" ]]; then
-      REPLY="${ROLE_OWN["$s|$role"]}"
-      if [[ "$s" == "$id" ]]; then ROLE_FROM=own; else ROLE_FROM="$s"; fi
-      return 0
-    fi
-    [[ " $WSM_ROLES_UP " == *" $role "* ]] || return 0
-    top="$s"
-    _space_parent "$s" || break
-    s="$REPLY"
-  done
-  REPLY=""
-  if [[ "$role" == register && -n "${ROLE_OWN["$top|docs"]:-}" ]]; then
-    REPLY="${ROLE_OWN["$top|docs"]}" ROLE_FROM=default
+  if [[ " $WSM_ROLES_UP " != *" $role "* ]]; then
+    [[ -z "${ROLE_OWN["$id|$role"]:-}" ]] || { REPLY="${ROLE_OWN["$id|$role"]}" ROLE_FROM=own; }
+    return 0
   fi
+  [[ -n "${ROLE_UP_DONE[$id]:-}" ]] || _roles_up "$id"
+  REPLY="${ROLE_UP["$id|$role"]:-}" ROLE_FROM="${ROLE_UP_FROM["$id|$role"]:-}"
   return 0
+}
+
+# The roles looked up the tree (WSM_ROLES_UP) for spaces <id>... (none: every space loaded, and
+# <id> too when it is not one), on lib/anfs/layers.sh (anfs-of5oc): the layers lowest first are the
+# default (register: the top's docs), then each distance up the tree, the farthest first, to the
+# space's own (up.0): layer up.<k> holds, for every space, the roles the space <k> levels above it
+# declares; one layer a distance, so a yq call a level. Into ROLE_UP["<id>|<role>"] and
+# ROLE_UP_FROM (own, the ancestor's id, default); ROLE_UP_DONE[id]. _spaces_reset forgets them
+declare -A ROLE_UP=() ROLE_UP_FROM=() ROLE_UP_DONE=()
+_roles_up() {
+  local id s n k max=0 j v role key from q
+  local -a ids=()
+  local -A chain=() len=()
+  if [[ ${#ROLE_UP_DONE[@]} -eq 0 ]]; then ids=(${SPACE_IDS[@]+"${SPACE_IDS[@]}"}); fi
+  [[ $# -eq 0 || " ${ids[*]-} " == *" $1 "* ]] || ids+=("$@")
+  [[ ${#ids[@]} -gt 0 ]] || return 0
+  for id in "${ids[@]}"; do
+    ROLE_UP_DONE[$id]=1
+    s="$id" n=0
+    while :; do
+      chain[$id.$n]="$s" n=$((n + 1))
+      _space_parent "$s" || break
+      s="$REPLY"
+    done
+    len[$id]=$n
+    (( n <= max )) || max=$n
+  done
+  declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
+  anfs_layers_reset
+  j=""
+  if [[ " $WSM_ROLES_UP " == *" register "* ]]; then
+    for id in "${ids[@]}"; do
+      v="${ROLE_OWN["${chain[$id.$((len[$id] - 1))]}|docs"]:-}"
+      [[ -n "$v" ]] || continue
+      _role_json "$id"; q="$REPLY"
+      _role_json "$v"; j+=",$q:{\"register\":$REPLY}"
+    done
+  fi
+  [[ -z "$j" ]] || anfs_layers_add default --json "{${j#,}}"
+  for (( k = max - 1; k >= 0; k-- )); do
+    j=""
+    for id in "${ids[@]}"; do
+      s="${chain[$id.$k]:-}"
+      [[ -n "$s" ]] || continue
+      v=""
+      for role in $WSM_ROLES_UP; do
+        [[ -n "${ROLE_OWN["$s|$role"]:-}" ]] || continue
+        _role_json "${ROLE_OWN["$s|$role"]}"; v+=",\"$role\":$REPLY"
+      done
+      [[ -n "$v" ]] || continue
+      _role_json "$id"; j+=",$REPLY:{${v#,}}"
+    done
+    [[ -z "$j" ]] || anfs_layers_add "up.$k" --json "{${j#,}}"
+  done
+  anfs_layers_merge || { warn "the roles up the tree: $ANFS_LAYERS_ERR"; return 0; }
+  for id in "${ids[@]}"; do
+    anfs_layers_key "$id"; key="$REPLY"
+    for role in $WSM_ROLES_UP; do
+      anfs_layers_get "$key.$role" || continue
+      from="$ANFS_LAYERS_FROM"
+      if [[ "$from" == default ]]; then
+        ROLE_UP["$id|$role"]="${ROLE_OWN["${chain[$id.$((len[$id] - 1))]}|docs"]}" ROLE_UP_FROM["$id|$role"]=default
+      else
+        k="${from#up.}" s="${chain[$id.${from#up.}]}"
+        ROLE_UP["$id|$role"]="${ROLE_OWN["$s|$role"]}"
+        if (( k == 0 )); then ROLE_UP_FROM["$id|$role"]=own; else ROLE_UP_FROM["$id|$role"]="$s"; fi
+      fi
+    done
+  done
+}
+
+# A JSON string for <text>, quotes included, into REPLY (no fork)
+_role_json() {
+  local t="${1//\\/\\\\}"
+  t="${t//\"/\\\"}"
+  REPLY="\"$t\""
 }
 
 # A role's rows for space <id> (each of WSM_ROLES_UP), onto ROWS: space role repository from dir
