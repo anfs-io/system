@@ -90,8 +90,9 @@ properties:
         role:
           title: Role (the old shape)
           description: >-
-            The old shape: docs or register (now stores:), reference (now guard: {except:}),
-            code (the default; nothing). Still read, a warning; wsm migrate rewrites it.
+            The old shape: docs or register (now stores:), reference (now the before-edit hook's
+            guard except, agm's: wsm migrate drops it), code (the default; nothing). Still read,
+            a warning; wsm migrate rewrites it.
           type: string
           enum: [docs, register, reference, code]
           x-wsm-check: old
@@ -303,8 +304,7 @@ properties:
     title: Guard (the old shape)
     description: >-
       The old shape of the guard: {level, except}, now the before-edit hook's guard,
-      agents.hooks.before-edit.guard (agm help hooks). Still validated, a warning; wsm migrate
-      rewrites it.
+      agents.hooks.before-edit.guard (agm help hooks). Not read: wsm validate warns.
     type: object
     x-wsm-check: old
   reports:
@@ -355,8 +355,9 @@ properties:
   policy:
     title: Policy (the old shape)
     description: >-
-      The old shape: guard (now guard.level), governs (now a source: entry), notices (now
-      notices:), approvals (now approvals:). Still read, a warning; wsm migrate rewrites it.
+      The old shape: guard (now the before-edit hook's guard, agm's: wsm migrate drops it),
+      governs (now a source: entry), notices (now notices:), approvals (now approvals:). Still
+      read, a warning; wsm migrate rewrites it.
     type: object
     x-wsm-check: old
 
@@ -403,7 +404,7 @@ properties:
           before-edit, stop), each a map of actions (read, run, deliver, notify, guard) and a
           limit, or off. The guard is before-edit's: {guard: block} or {guard: {level, except}},
           except naming this space's own repositories only, by name (a subspace's are its own
-          space.yml's: wsm migrate moves an id there). Cascades: the machine's defaults, the
+          space.yml's: wsm validate names an id of one). Cascades: the machine's defaults, the
           organisation, each ancestor, the space, the machine's overrides (agm hook show names
           each value's layer); a subspace inherits what it does not state, and the guard's level is
           a policy (lib/anfs/policies): it tightens it, never loosens it.

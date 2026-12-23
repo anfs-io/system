@@ -86,7 +86,7 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 | `wsm ls [SPEC]` | The spaces at and below the current directory, as `ls` lists one (with `ANFS_SCOPE=directory`; `--all` every organisation's), each one's state and what fixes it: `SPACE STATE HARNESS LEASE NEXT` (below). SPEC is a space, a prefix (`lgat/`) or a directory (`.`, `../lgat`, resolved logically from `$PWD` as `cd` does); each space's directory is in `--json` (`dir`) and `wsm show` |
 | `wsm show SPACE` | One space (an id, not a prefix): `wsm ls`'s state and its files and links, each skill and repository it declares with its state and its name, its policy (`coordinator:` and `anfs:` merged, each value's layer in a comment: `# space.yml`, `# WSM_ANFS (wsm.local.env)` or `# wsm's default`; `--json`: `merged`, the values and their provenance), its settings (`wsm:`, merged down the spaces, each value's layer: `--json` `settings`), the policy install recorded against it, and its `space.yml` as written (anfs-ui's space page reads `--json`) |
 | `wsm repo ls [SPEC]` | The repositories the `space.yml` files under `SPEC` declare, and their state: `REPOSITORY STATUS URL` (`--json`: `name`, how the other tools name it, and the old shape's `role` too) |
-| `wsm migrate [-n] [SPEC]` | Rewrites each `space.yml` from the old shape (a repository's `role:`, `policy:`, `dispatch:`, two YAML documents, an `except` id of another space's repository) to the new (below); `-n` prints the diff. `--commit` commits them; without it nothing is committed |
+| `wsm migrate [-n] [SPEC]` | Rewrites each `space.yml` from the old shape (a repository's `role:`, `policy:`, `dispatch:`, two YAML documents) to the new (below); `-n` prints the diff. `--commit` commits them; without it nothing is committed |
 | `wsm repo id [SPEC\|REPOSITORY] [--new]` | Each clone's id, `.anfs/id` on its default branch (lib/anfs/repo.sh's `anfs_repo_id`): `REPOSITORY STATUS ID` (`ok`, `no id`, `uncommitted`, `invalid id`, `duplicate id`, `not cloned`); `--new` writes one into each clone that has none, never changes one, and says to commit it |
 | `wsm role ls [SPEC]` | The old shape's roles (`role:`; a space in the new shape names its stores in `stores:`, dsm's: `dsm store spaces`): where each space's `docs` and `register` are: `SPACE ROLE REPOSITORY FROM` (FROM `own`, the ancestor space it comes from, or `default`: register is the top space's docs); `--json` adds `dir` and `parent` (the space's parent, null at the top) |
 | `wsm role show ROLE [SPACE]` | One: the repository a space's role resolves to (no SPACE: the space around `.`) |
@@ -338,12 +338,12 @@ reading `repositories:`. A repository's id is `.anfs/id` on its default branch (
 
 **The old shape** (a repository's `role:`, `policy:`, `dispatch:`) is still read by the tools
 that read it, and `wsm validate` warns about it; `wsm migrate [SPEC]` rewrites a `space.yml` into
-the new one: `role: docs`/`register` into `stores:`, `role: reference` into the space's own
-`guard.except:`, `policy:` into `guard: {level}`, `notices:` and
+the new one: `role: docs`/`register` into `stores:`, `policy:` into `notices:` and
 `approvals:`, the sources `stores.also`, `guard.also` and `links:` name into `source:` entries
 (those keys go; an id that is no source here is dropped and said), `dispatch:` into `rules:`
-(`as:` is `wake:`), two YAML documents into one, and an `except` id of another space's
-repository into that space's own space.yml, by its name. Comments
+(`as:` is `wake:`), two YAML documents into one. The guard is agm's section (`agents.hooks`,
+`agm help hooks`): `role: reference`, `policy:`'s guard and a top-level `guard:` are not
+migrated (dropped and said; `wsm validate` warns of a `guard:` left). Comments
 stay where yq keeps them (a blank line between keys does not). `wsm role ls` still shows the old
 shape's roles.
 
@@ -351,9 +351,9 @@ shape's roles.
 parent space states (and so on up to the root space) and states only what it changes; a space
 delegates its subspaces' repositories to them, so the guard's `except` names only its own, by
 name. A setting a subspace changes freely; a policy (`lib/anfs/policies`: the guard's level,
-`approvals:`) it tightens, never loosens. `wsm validate` says an `except` naming another space's
-repository as an error (`wsm migrate` moves it), and a looser policy than a space above states as
-a warning: its reader holds to the stricter one (agm's guard in its own cascade; anfsd's
+`approvals:`) it tightens, never loosens. `wsm validate` says what agm finds wrong in its
+section (`agm __section_check`: an `except` naming another space's repository among it) as an
+error, and a looser policy than a space above states as a warning: its reader holds to the stricter one (agm's guard in its own cascade; anfsd's
 `approvals:` from `wsm policy ls`, anfs-30w1u). `wsm policy ls [SPEC]` shows each space's
 policies as the spaces above it merge them: the value in force, the space that states it, the
 space's own, and the tool that reads it.

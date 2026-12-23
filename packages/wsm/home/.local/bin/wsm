@@ -335,17 +335,13 @@ cli_cmd migrate "Rewrite space.yml from the old shape to the new
 Rewrite each space.yml SPEC names (none: the space at ., a prefix: every
 space under it) in its source, from the old shape to the new (anfs-pvkbg:
 the top-level keys are the space's resources): a repository's role: docs or
-register becomes stores: {docs:, register:} by its name, role: reference a
-name in the space's own guard.except; policy: becomes guard: {level:} (guard), notices: and approvals: at the top; the sources
+register becomes stores: {docs:, register:} by its name (role: reference is
+dropped and said); policy: becomes notices: and approvals: at the top (its
+guard is dropped and said: the guard is agm's, agm help hooks); the sources
 stores.also, guard.also (and policy's governs) and links: name become
 repositories entries with source: (linked into the space; the rest is
-dropped and said), and those keys go;
-dispatch: becomes rules: (as: is wake:); guard: (with what the steps above
-put there) becomes the before-edit hook's guard, agents.hooks.before-edit.guard
-{level, except} (agm help hooks); an except id of another space's repository
-(<space>/<name>: a space names only its own, anfs-r43pk) goes into that
-space's own space.yml, by its name, its keys created as needed; a file of
-two YAML documents (an id: above a ---) one. Comments are kept where yq
+dropped and said), and those keys go; dispatch: becomes rules: (as: is
+wake:); a file of two YAML documents (an id: above a ---) one. Comments are kept where yq
 keeps them; --commit commits them in their sources. A space already in the
 new shape is left as it is" \
   --opt "-n --dry-run: Print each file's diff, write nothing" --arg "[spec]" --writes-source \
@@ -4163,22 +4159,16 @@ _mg_file() {
       rm -f -- "$out.one"; warn "$id: space.yml is $nd YAML documents that are not one map together: left as they are"
     fi
   fi
-  # policy: -> guard: {level, also}, notices:, approvals: (the top's wins)
+  # policy: -> notices:, approvals: (the top's wins), its governs: sources (below, as guard.also);
+  # its guard level is not carried: the guard is agm's section (agm help hooks)
   if yq -e '.policy | tag == "!!map"' "$out" >/dev/null 2>&1; then
+    yq -e '.policy.guard != null' "$out" >/dev/null 2>&1 &&
+      MG_DID+="policy.guard dropped: the guard's level is the before-edit hook's (agm help hooks)"$'\n'
     yq -i '.notices = (.notices // .policy.notices) | del(.notices | select(. == null))
       | .approvals = (.approvals // .policy.approvals) | del(.approvals | select(. == null))
-      | del(.policy.notices) | del(.policy.approvals)' "$out"
-    if yq -e '.guard != null' "$out" >/dev/null 2>&1; then
-      yq -i '.guard.level = (.guard.level // .policy.guard) | del(.guard.level | select(. == null))
-        | .guard.also = ((.guard.also // []) + (.policy.governs // []) | unique) | del(.guard.also | select(length == 0))
-        | del(.policy)' "$out"
-    else
-      yq -i '(.policy | key) = "guard" | .guard.level = .guard.guard | del(.guard.guard)
-        | .guard.also = .guard.governs | del(.guard.governs)
-        | del(.guard.level | select(. == null)) | del(.guard.also | select(. == null))' "$out"
-    fi
-    yq -i 'del(.guard | select(length == 0))' "$out"
-    MG_DID+="policy: into guard: (level, also), notices:, approvals:"$'\n'
+      | (select(.policy.governs != null) | .guard.also) = ((.guard.also // []) + .policy.governs | unique)
+      | del(.policy)' "$out"
+    MG_DID+="policy: into notices:, approvals:"$'\n'
   fi
   # the sources beyond the tree (stores.also, guard.also) and the links out of it (links:): a
   # source becomes a repositories entry with source: (anfs-mtsyn), linked into the space
@@ -4204,10 +4194,8 @@ _mg_file() {
         N="$name" R="$role" yq -i '.stores[strenv(R)] = (.stores[strenv(R)] // strenv(N))' "$out"
         MG_DID+="role: $role ($name) into stores.$role"$'\n' ;;
       reference)
-        # left out by the space's own guard: a space governs its own repositories, never its
-        # parent (anfs-r43pk)
-        N="$name" yq -i '.guard.except = ((.guard.except // []) + [strenv(N)] | unique)' "$out"
-        MG_DID+="role: reference ($name) into guard.except"$'\n' ;;
+        # not carried: what the guard leaves out is agm's section's (agm help hooks)
+        MG_DID+="role: reference ($name) dropped: a repository the guard leaves out is the before-edit hook's except (agm help hooks)"$'\n' ;;
     esac
   done < <(WSM_SEP="$ANFS_US" yq -r '.repositories[]? | select(tag == "!!map") | select(.role != null) |
       [(.url // "" | tostring), (.path // "" | tostring), (.role | tostring), (.name // "" | tostring)] | join(strenv(WSM_SEP))' "$f" 2>/dev/null)
@@ -4215,64 +4203,6 @@ _mg_file() {
     yq -i 'del(.repositories[].role)' "$out"
   fi
   return 0
-}
-
-# A space.yml's top-level guard: moved into agents.hooks.before-edit.guard ({level, except}: a
-# level there kept, except a union); 1 when it has none
-_mg_guard_hooks() {
-  local f="$1"
-  yq -e '.guard != null' "$f" >/dev/null 2>&1 || return 1
-  if yq -e '.agents.hooks."before-edit".guard | tag == "!!str"' "$f" >/dev/null 2>&1; then
-    yq -i '.agents.hooks."before-edit".guard = {"level": .agents.hooks."before-edit".guard}' "$f"
-  fi
-  if yq -e '.guard | tag == "!!map"' "$f" >/dev/null 2>&1; then
-    yq -i '.agents.hooks."before-edit".guard.level = (.agents.hooks."before-edit".guard.level // .guard.level)
-      | del(.agents.hooks."before-edit".guard.level | select(. == null))
-      | .agents.hooks."before-edit".guard.except = ((.agents.hooks."before-edit".guard.except // []) + (.guard.except // []) | unique)
-      | del(.agents.hooks."before-edit".guard.except | select(length == 0))
-      | del(.agents.hooks."before-edit".guard | select(length == 0))
-      | del(.agents.hooks."before-edit" | select(length == 0))
-      | del(.agents.hooks | select(length == 0))
-      | del(.agents | select(length == 0))' "$f"
-  elif yq -e '.guard | tag == "!!str"' "$f" >/dev/null 2>&1; then
-    yq -i '.agents.hooks."before-edit".guard.level = (.agents.hooks."before-edit".guard.level // .guard)' "$f"
-  fi
-  yq -i 'del(.guard)' "$f"
-}
-
-# Delegation (anfs-r43pk): each except id in the files of <out> (the name of the map space ->
-# its migrated copy) that names another space's repository goes into that space's own
-# agents.hooks.before-edit.guard.except, by its bare name (its file copied in when it is not
-# there yet, its keys created as needed: a guard: <level> becomes {level: <level>}), and out of
-# the stating space's; said a line each. <n>: the next copy's number, into REPLY
-_mg_delegate() {
-  local -n _mo="$1"
-  local n="$2" id e whose name f
-  local -a ids=("${!_mo[@]}")
-  for id in "${ids[@]}"; do
-    while IFS= read -r e; do
-      [[ -n "$e" ]] || continue
-      whose="${e%/*}" name="${e##*/}"
-      [[ "$whose" != "$id" ]] || continue
-      if [[ -z "${SPACE_DIR[$whose]:-}" || ! -f "${SPACE_DIR[$whose]}/space.yml" ]]; then
-        warn "$id: except $e: no space $whose here (wsm ls): left as it is"; continue
-      fi
-      if [[ -z "${_mo[$whose]:-}" ]]; then
-        f="$WSM_TMP/migrate.$n.yml" n=$((n + 1))
-        cp -- "${SPACE_DIR[$whose]}/space.yml" "$f"; _mo[$whose]="$f"
-      fi
-      if yq -e '(.agents.hooks."before-edit" | tag) == "!!str" or .agents.hooks."before-edit" == false' "${_mo[$whose]}" >/dev/null 2>&1; then
-        warn "$id: except $e: $whose's before-edit is off, so its guard has no except: left as it is"; continue
-      fi
-      N="$name" yq -i '(.agents.hooks."before-edit".guard | select(tag == "!!str")) |= {"level": .}
-        | .agents.hooks."before-edit".guard.except = ((.agents.hooks."before-edit".guard.except // []) + [strenv(N)] | unique)' "${_mo[$whose]}"
-      E="$e" yq -i '.agents.hooks."before-edit".guard.except |= [.[] | select(. != strenv(E))]
-        | del(.agents.hooks."before-edit".guard.except | select(length == 0))' "${_mo[$id]}"
-      echo "$id:"
-      echo "  agents.hooks.before-edit.guard.except: $e into $whose's own, as $name (a space governs its own repositories)"
-    done < <(yq -r '.agents.hooks."before-edit".guard | select(tag == "!!map") | .except // [] | .[]? | select(tag == "!!str" and test("/"))' "${_mo[$id]}" 2>/dev/null)
-  done
-  REPLY="$n"
 }
 
 # `wsm migrate [-n] [SPEC]`
@@ -4295,12 +4225,6 @@ cmd_migrate() {
     out[$id]="$tmp"
     [[ -z "$MG_DID" ]] || printf '%s\n' "$MG_DID" | sed '/^$/d; s/^/  /' | { echo "$id:"; cat; }
   done
-  # guard: (the steps above write it) into the before-edit hook's guard (agm's, anfs-1msga)
-  for id in "${!out[@]}"; do
-    if _mg_guard_hooks "${out[$id]}"; then echo "$id:"; echo "  guard: into agents.hooks.before-edit.guard"; fi
-  done
-  # an except naming another space's repository into that space's own (anfs-r43pk)
-  _mg_delegate out "$n"; n="$REPLY"
   for id in "${!out[@]}"; do
     f="${SPACE_DIR[$id]}/space.yml"
     if cmp -s -- "$f" "${out[$id]}"; then continue; fi
@@ -4320,54 +4244,78 @@ cmd_migrate() {
 declare -A VAL_ROWS=()
 _val_add() { VAL_ROWS[$1]+=$(anfs_row "$1" "$2" "$3" "$4" "$5")$'\n'; }
 
-# Delegation (anfs-r43pk): a space governs its own repositories and delegates its subspaces' to
-# them, so its guard's except names only its own (a bare name). An id of another space's
-# repository is an error, naming the space whose space.yml states it (wsm migrate moves it); agm
-# leaves it out (agm help guard)
-_val_delegated() {
-  local id="$1" f="${SPACE_DIR[$1]}/space.yml" at e whose kind
-  while IFS=$'\t' read -r at e; do
+# What agm finds wrong in its section of space <id> (agm __section_check, by _pol_load): an error
+# each, an except naming another space's repository among them (a space governs its own)
+_val_agm() {
+  local id="$1" e
+  local -a errs=()
+  [[ -n "${POL_ERRS[$id]:-}" ]] || return 0
+  IFS=$'\x1e' read -r -a errs <<< "${POL_ERRS[$id]}"
+  for e in "${errs[@]}"; do
     [[ -n "$e" ]] || continue
-    whose="${e%/*}"
-    [[ "$whose" != "$id" ]] || continue
-    kind=space
-    [[ "$whose" != "$id/"* ]] || kind=subspace
-    _val_add "$id" error "$at" "$e is the $kind $whose's repository, not $id's: a space names only its own repositories (a bare name) and $whose governs its own; it goes in $whose's space.yml (wsm migrate)" "${SCH_DESC[agents]:-}"
-  done < <(yq ea -r '. as $d ireduce ({}; . * ($d // {})) |
-      ((.agents.hooks."before-edit".guard | select(tag == "!!map") | .except // [] | .[]? | select(tag == "!!str" and test("/")) | "agents.hooks.before-edit.guard.except\t" + .),
-       (.guard | select(tag == "!!map") | .except // [] | .[]? | select(tag == "!!str" and test("/")) | "guard.except\t" + .))' "$f" 2>/dev/null)
+    _val_add "$id" error "${e%%$'\x1f'*}" "${e#*$'\x1f'}" "${SCH_DESC[agents]:-}"
+  done
 }
 
 # Policies (anfs-r43pk, lib/anfs/policies): a space inherits each from the spaces above it and may
 # tighten it, never loosen it. _policies_merged <id>: the policies merged down the spaces from the
 # root space to <id> by lib/anfs/layers.sh (a layer each, named by its space; a directory between
 # with no space.yml is none), each policy at its one path, and left in the layers for the caller
-# (anfs_layers_get, ANFS_LAYERS_LOOSE, ANFS_POLICIES). A space's layer is read once (POL_LAYER),
-# however many spaces below it are merged. 1 when lib/anfs/policies names none
-declare -A POL_LAYER=()
+# (anfs_layers_get, ANFS_LAYERS_LOOSE, ANFS_POLICIES). A space's layer is read once (POL_LAYER,
+# _pol_load), however many spaces below it are merged. 1 when lib/anfs/policies names none
+declare -A POL_LAYER=() POL_ERRS=()
+
+# The policy layers of spaces <id>... and of the spaces above them, into POL_LAYER[<space>] (compact
+# JSON, each policy at its space.yml path as that space's own file states it), and what agm finds
+# wrong in its section into POL_ERRS[<space>] ("<field><US><message>", RS-joined); a space loaded
+# already is kept. Their sections are read once (wsm ls --json's, _ls_extra_*); approvals: are
+# taken here (anfsd reads them from wsm policy ls), agm's policies and errors from agm (agm
+# __section_check: one call; none without agm, whose guard there is then none)
+_pol_load() {
+  local id acc part bin in out="" sp layer errs
+  local -a parts=() ids=()
+  local -A want=()
+  for id in "$@"; do
+    acc=""
+    IFS=/ read -ra parts <<< "$id"
+    for part in "${parts[@]}"; do
+      acc="${acc:+$acc/}$part"
+      [[ -n "${SPACE_DIR[$acc]:-}" && -z "${want[$acc]:-}" && -z "${POL_LAYER[$acc]+set}" ]] || continue
+      want[$acc]=1 ids+=("$acc")
+    done
+  done
+  (( ${#ids[@]} > 0 )) || return 0
+  _ls_extra_start "${ids[@]}"
+  _ls_extra_load "${ids[@]}"
+  in=$(for id in "${ids[@]}"; do printf '%s\t%s\n' "$id" "${LS_SECT[$id]:-{\}}"; done |
+    jq -cRn '[inputs | index("\t") as $i | {space: .[:$i], sections: (.[$i + 1:] | fromjson? // {})}]') || in='[]'
+  anfs_tool_bin agm; bin="$REPLY"
+  if [[ -x "$bin" ]]; then
+    out=$("$bin" __section_check <<< "$in" 2>/dev/null) || { warn "agm __section_check failed: agm's section not checked"; out=""; }
+  fi
+  for id in "${ids[@]}"; do POL_LAYER[$id]="" POL_ERRS[$id]=""; done
+  while IFS=$'\t' read -r sp layer errs; do
+    [[ -n "$sp" && -n "${want[$sp]:-}" ]] || continue
+    POL_LAYER[$sp]="$layer" POL_ERRS[$sp]="$errs"
+  done < <(jq -rn --argjson in "$in" '([inputs | select(type == "object")] | map({key: .space, value: .}) | from_entries) as $a
+      | $in[] | .space as $s | ($a[$s] // {}) as $g
+      | [$s, ((($g.layer // {}) | if type == "object" then . else {} end)
+               * (if (.sections.approvals | type) == "object" then {approvals: .sections.approvals} else {} end) | tojson),
+         ([$g.errors[]? | (.field // "") + "\u001f" + (.message // "")] | join("\u001e"))] | join("\t")' <<< "$out" 2>/dev/null)
+}
+
 _policies_merged() {
-  local id="$1" part acc="" f
+  local id="$1" part acc=""
   local -a parts=()
   declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
   anfs_layers_reset
   anfs_layers_policies || return 1
   (( ${#ANFS_POLICIES[@]} > 0 )) || return 1
+  _pol_load "$id"
   IFS=/ read -ra parts <<< "$id"
   for part in "${parts[@]}"; do
     acc="${acc:+$acc/}$part"
-    [[ -n "${SPACE_DIR[$acc]:-}" ]] || continue
-    if [[ -z "${POL_LAYER[$acc]+set}" ]]; then
-      f="${SPACE_DIR[$acc]}/space.yml"
-      POL_LAYER[$acc]=""
-      # each policy at its one path: before-edit: off and guard: <level> are the guard's level
-      [[ ! -f "$f" ]] || POL_LAYER[$acc]=$(yq ea -o=json -I=0 '. as $d ireduce ({}; . * ($d // {})) | (.agents.hooks."before-edit" // null) as $b |
-          {"agents": {"hooks": {"before-edit": {"guard": {"level": (
-              if $b == "off" or $b == false then "off"
-              elif ($b | tag) == "!!map" then ($b.guard as $g | if ($g | tag) == "!!str" then $g elif ($g | tag) == "!!map" then ($g.level // null) else null end)
-              else null end)}}}},
-           "approvals": (.approvals | select(tag == "!!map") // null)}' "$f" 2>/dev/null) || POL_LAYER[$acc]=""
-    fi
-    [[ -n "${POL_LAYER[$acc]}" ]] || continue
+    [[ -n "${SPACE_DIR[$acc]:-}" && -n "${POL_LAYER[$acc]:-}" ]] || continue
     anfs_layers_add "$acc" --json "${POL_LAYER[$acc]}"
   done
   anfs_layers_merge || true
@@ -4419,8 +4367,13 @@ cmd_policy_list() {
   _root_load
   [[ -z "$spec" ]] || _spec_parse "$spec"
   _ids_load
+  local -a want=()
   for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
     [[ -z "$spec" ]] || _spec_match "$id" || continue
+    want+=("$id")
+  done
+  _pol_load ${want[@]+"${want[@]}"}
+  for id in ${want[@]+"${want[@]}"}; do
     _policies_merged "$id" || break
     for p in "${ANFS_POLICIES[@]}"; do
       path="${p%%"$us"*}" v="" from="" own=""
@@ -4849,6 +4802,7 @@ cmd_validate() {
   _meta_load "${EXPANDED[@]}"
   _coord_load "${EXPANDED[@]}"
   _schema_check "${EXPANDED[@]}"
+  _pol_load "${EXPANDED[@]}"
   for id in "${EXPANDED[@]}"; do
     # the space's id, as wsm id says it
     [[ "${SID_RC[$id]:-1}" != 2 ]] ||
@@ -4886,17 +4840,17 @@ cmd_validate() {
     fi
     old=$(yq ea '. as $d ireduce ({}; . * ($d // {})) | [([.repositories[]? | select(tag == "!!map" and .role != null)] | length > 0), (.policy != null), (.dispatch != null), (.rules != null), ((.stores | tag) == "!!map" and .stores.also != null), ((.guard | tag) == "!!map" and .guard.also != null), (.guard != null)] | join(" ")' "${SPACE_DIR[$id]}/space.yml" 2>/dev/null) || old=""
     read -r -a k <<< "$old"
-    [[ "${k[0]:-}" != true ]] || _val_add "$id" warning "repositories[].role" "role: is the old shape: the stores are stores: {docs: <name>}, a reference repository guard: {except: [<name>]} (wsm migrate)" "${SCH_DESC[stores]:-}"
-    [[ "${k[1]:-}" != true ]] || _val_add "$id" warning policy "policy: is the old shape: guard: {level:, except:}, notices:, approvals: at the top (wsm migrate)" "${SCH_DESC[guard]:-}"
+    [[ "${k[0]:-}" != true ]] || _val_add "$id" warning "repositories[].role" "role: is the old shape: the stores are stores: {docs: <name>}, a repository the guard leaves out the before-edit hook's except (wsm migrate; agm help hooks)" "${SCH_DESC[stores]:-}"
+    [[ "${k[1]:-}" != true ]] || _val_add "$id" warning policy "policy: is the old shape: notices: and approvals: at the top, the guard the before-edit hook's (wsm migrate; agm help hooks)" "${SCH_DESC[guard]:-}"
     [[ "${k[4]:-}" != true ]] || _val_add "$id" warning stores.also "stores.also is not read: a source beyond the tree is a repositories entry with source: (wsm migrate)" "${SCH_DESC[repositories]:-}"
     [[ "${k[5]:-}" != true ]] || _val_add "$id" warning guard.also "guard.also is not read: a source beyond the tree is a repositories entry with source: (wsm migrate)" "${SCH_DESC[repositories]:-}"
-    [[ "${k[6]:-}" != true ]] || _val_add "$id" warning guard "guard: is the old shape: the guard is the before-edit hook's, agents.hooks.before-edit.guard (wsm migrate; agm help hooks)" "${SCH_DESC[agents]:-}"
+    [[ "${k[6]:-}" != true ]] || _val_add "$id" warning guard "guard: is the old shape, not read: the guard is the before-edit hook's, agents.hooks.before-edit.guard (agm help hooks)" "${SCH_DESC[agents]:-}"
     if [[ "${k[2]:-}" == true ]]; then
       if [[ "${k[3]:-}" == true ]]; then _val_add "$id" warning dispatch "dispatch: is not read beside rules:; remove it" "${SCH_DESC[rules]:-}"
       else _val_add "$id" warning dispatch "dispatch: is the old shape of rules: (as: is wake:) (wsm migrate)" "${SCH_DESC[rules]:-}"; fi
     fi
-    # the guard's delegation and the policies down the tree (anfs-r43pk)
-    _val_delegated "$id"
+    # agm's section, as agm checks it, and the policies down the tree (anfs-r43pk)
+    _val_agm "$id"
     _val_policies "$id"
     # coordinator: and anfs:, as wsm install and ls warn
     _coord_parse "${CO_JSON[$id]:-}"
@@ -5448,7 +5402,7 @@ _ls_state() {
 
 # The sections of space.yml other tools read (anfs-860hm): wsm ls --json gives each space's values,
 # so no tool reads a space.yml itself (dsm stores: and notices:, agm agents:, anfsd the rest). The
-# current shapes only: the old ones (guard:, policy:, dispatch:, notify:) wsm migrate rewrites
+# current shapes only: the old ones (policy:, dispatch:) wsm migrate rewrites; guard: and notify: are not read
 WSM_LS_SECTIONS="stores notices agents approvals access dispatcher rules post_merge reports context people"
 # Each document's sections, merged by file (a space.yml of two documents is one object), a line each:
 # <file index> TAB <compact JSON>; a file with no mapping has no line
