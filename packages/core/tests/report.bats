@@ -1145,6 +1145,8 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   f="$DOCS/items/$(new_items)"
   iid="${f##*/}"; iid="${iid:0:9}"
   [ "$output" = "$(printf 'item\t%s\t%s\tcreated\tsunk\t%s' "$f" "$id" "$iid")" ]
+  # no --commit, no ANFS_COMMIT: where to commit it, said
+  [[ "$stderr" == *"commit it in"*"--commit does it"* ]]
   # not committed yet: said again (anfsd commits it then); committed: nothing
   sink "$ev"
   [ "$output" = "$(printf 'item\t%s\t%s\tcreated\tsunk\t%s' "$f" "$id" "$iid")" ]
@@ -1224,6 +1226,91 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   [ "$status" -eq 0 ] && [ -z "$output" ]
   [ ! -e "$HOME/notes/bugs.md" ]
   [ "$(cat "$DOCS/BACKLOG.md")" = "$BACKLOG0" ]
+}
+
+# anfs bug __sink --commit, as anfsd runs it (anfs-zf3vi): what it wrote committed by commit.sh
+sink_commit() {
+  run --separate-stderr bash -c 'printf "%s\n" "$1" | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off ANFS_EVENT_LOG=off GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t anfs bug __sink --commit' _ "$1" "$T/bin:$HOME/.local/bin:$SYSPATH"
+}
+
+@test "docs store, __sink --commit: the item committed alone (Dsm-Item:, anfsd's trailer), once; refused, exit 1 and the next try commits it" {
+  store_docs
+  t ANFS_EVENT_LOG=on bug new --title "a long title that goes on and on past sixty characters, to be cut" --actual a
+  [ "$status" -eq 0 ]
+  f="$DOCS/items/$(new_items)"
+  iid="${f##*/}"; iid="${iid:0:9}"
+  id="r-$DAY-1"
+  ev=$(last_event projspc234)
+  # someone else's change in the store stays as it is
+  echo dirt >> "$DOCS/README.md"
+  sink_commit "$ev"
+  [ "$status" -eq 0 ]
+  [[ "$output" == item$'\t'"$f"$'\t'"$id"$'\t'created$'\t'* ]]
+  [[ "$stderr" == *"committed "*" in "* ]]
+  [ "$(git -C "$DOCS" log -1 --format=%s)" = "$iid: $id created: a long title that goes on and on past sixty characters, to … (anfsd)" ]
+  [ "$(git -C "$DOCS" log -1 --format='%(trailers:key=Dsm-Item,valueonly)' | head -n 1)" = "$iid" ]
+  [ "$(git -C "$DOCS" log -1 --format='%(trailers:key=Generated-By,valueonly)' | head -n 1)" = "anfsd report sink" ]
+  [ "$(git -C "$DOCS" show --name-only --format= HEAD)" = "items/${f##*/}" ]
+  [ "$(git -C "$DOCS" status --porcelain)" = " M README.md" ]
+  # delivered again: nothing to write, nothing to commit
+  n=$(git -C "$DOCS" rev-list --count HEAD)
+  sink_commit "$ev"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  [ "$(git -C "$DOCS" rev-list --count HEAD)" -eq "$n" ]
+  # closed while the store is mid-merge: written, refused (exit 1), the next try commits it
+  t ANFS_EVENT_LOG=on bug close "$id" --reason "not a bug"
+  ev=$(last_event projspc234)
+  touch "$DOCS/.git/MERGE_HEAD"
+  sink_commit "$ev"
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"not committed in"*"a merge is under way"* ]]
+  [ "$(git -C "$DOCS" rev-list --count HEAD)" -eq "$n" ]
+  rm "$DOCS/.git/MERGE_HEAD"
+  sink_commit "$ev"
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$DOCS" log -1 --format=%s)" = "$iid: $id closed: not a bug (anfsd)" ]
+  [ "$(fm "$f" state)" = done ]
+  [ -z "$(git -C "$DOCS" status --porcelain -- items)" ]
+}
+
+@test "__sink --commit, a plain file: committed when git tracks it; one it does not track is left, said; in no repository, said" {
+  notes_space
+  to_file
+  git -C "$HOME/notes" init -q -b main
+  t ANFS_EVENT_LOG=on bug new --title "first" --actual a
+  ev=$(last_event notesspc22)
+  # untracked: rendered, not committed
+  : > "$HOME/notes/bugs.md"
+  sink_commit "$ev"
+  [ "$status" -eq 0 ]
+  [[ "$output" == rendered$'\t'* ]]
+  [[ "$stderr" == *"not committed: ~/notes/bugs.md is not tracked in ~/notes"* ]]
+  not git -C "$HOME/notes" rev-parse -q --verify HEAD
+  # tracked: the render committed, that path only
+  git -C "$HOME/notes" add bugs.md space.yml
+  git -C "$HOME/notes" -c user.name=t -c user.email=t@t commit -q -m start
+  : > "$HOME/notes/bugs.md"
+  git -C "$HOME/notes" -c user.name=t -c user.email=t@t commit -q -am empty
+  sink_commit "$ev"
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$HOME/notes" log -1 --format=%s)" = "bugs: r-$DAY-1 created: first (anfsd)" ]
+  [ -z "$(git -C "$HOME/notes" log -1 --format='%(trailers:key=Dsm-Item,valueonly)')" ]
+  [ -z "$(git -C "$HOME/notes" status --porcelain -- bugs.md)" ]
+  sha=$(git -C "$SRC/anfs/kernel" rev-parse --short HEAD)
+  t ANFS_EVENT_LOG=on bug close "r-$DAY-1" --commit "$sha"
+  sink_commit "$(last_event notesspc22)"
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$HOME/notes" log -1 --format=%s)" = "bugs: r-$DAY-1 fixed in anfs/kernel $sha (anfsd)" ]
+  # no repository around the file
+  rm -rf "$HOME/notes/.git"
+  t ANFS_EVENT_LOG=on bug new --title "second" --actual a
+  : > "$HOME/notes/bugs.md"
+  sink_commit "$(last_event notesspc22)"
+  [ "$status" -eq 0 ]
+  [[ "$stderr" == *"not committed: ~/notes/bugs.md is in no git repository"* ]]
+  # an option it does not take
+  run bash -c 'echo x | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$1" ANFS_LOG=off anfs bug __sink --push' _ "$HOME/.local/bin:$SYSPATH"
+  [ "$status" -eq 64 ]
 }
 
 @test "docs store: dsm new item allocates the id when dsm is installed" {

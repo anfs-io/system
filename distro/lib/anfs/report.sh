@@ -14,7 +14,7 @@
 #   anfs bug reopen <id> [--reason TEXT]             open again
 #   anfs bug note <id> --body-file F|-               a note added (anfsd's post-merge: failed again)
 #   anfs bug wait <id> [--timeout S]                 until available (0) or the timeout (1), on events
-#   anfs bug __sink                                  plumbing: render one report.* event (stdin)
+#   anfs bug __sink [--commit]                       plumbing: render one report.* event (stdin), commit it
 #
 # WHERE IT GOES is ANFS_REPORT_TO (anfs.env; a machine's in anfs.local.env), never the caller's
 # choice: `github` (the default) or a file (a leading ~/ is $HOME; it must then be absolute).
@@ -1143,18 +1143,67 @@ _anfs_report_item_render_locked() {
   _anfs_report_item_update "$file" "$st" "$closed" "$line" "$more"
 }
 
-# anfs bug __sink (plumbing, anfsd's consumer anfsd-sink-report): one event line on stdin.
-# report.created, report.closed, report.reopened and report.noted of a record are rendered into ANFS_REPORT_TO's file when the
-# record is in that file's space; anything else is nothing to do (exit 0). 1 when the render
-# fails (anfsd delivers it again). When the render wrote the file, one line on stdout for anfsd's
-# commit of it: rendered<TAB><file><TAB><id><TAB>created|closed|reopened|noted<TAB><title, the Status value, or noted>
-# A docs store's file (above): its item, written on the host that writes the project (not a
-# leaf), for this host's records and, on a hub, for another host's events of that space; the line
-# is then item<TAB><item file><TAB><id><TAB><kind><TAB><title, Status value, or noted><TAB><item id>,
-# also when nothing changed but the item is not committed yet (written while anfsd was down).
-# Another host's event is nothing to do for a plain file (its record is on that host).
+# anfs bug __sink [--commit] (plumbing, anfsd's consumer anfsd-sink-report): one event line on
+# stdin. report.created, report.closed, report.reopened and report.noted of a record are rendered
+# into ANFS_REPORT_TO's file when the record is in that file's space; anything else is nothing to
+# do (exit 0). 1 when the render fails (anfsd delivers it again). When the render wrote the file,
+# one line on stdout: rendered<TAB><file><TAB><id><TAB>created|closed|reopened|noted<TAB><title,
+# the Status value, or noted>. A docs store's file (above): its item, written on the host that
+# writes the project (not a leaf), for this host's records and, on a hub, for another host's
+# events of that space; the line is then item<TAB><item file><TAB><id><TAB><kind><TAB><title,
+# Status value, or noted><TAB><item id>, also when nothing changed but the item is not committed
+# yet (written while anfsd was down). Another host's event is nothing to do for a plain
+# file (its record is on that host).
+#
+# THE COMMIT (anfs-zf3vi): what it wrote is committed by core's commit.sh, as cxm and rsm commit,
+# so anfsd only delivers: with --commit (anfsd's), or ANFS_COMMIT=auto, that one path in the git
+# work tree around it (git commit --only; its hooks run; never pushed), the message `<item id or
+# file name>: <id> created: <title> (anfsd)` and the trailers Dsm-Item: <item id> (an item's) and
+# Generated-By: anfsd report sink. A new item is added; a plain file git does not track is not
+# (said, and left), nor one in no repository (said). A refused commit (the repository mid-rebase
+# or -merge, a detached HEAD, the path staged already, git's failure) is exit 1 with --commit, so
+# anfsd delivers the event again: the render changes nothing then, and the path, still not
+# committed, is committed by that try. Without either, it says where to commit it. All it says of
+# the commit is on stderr.
 cmd_bug___sink() {
-  local line rec kind what here foreign=false host rdir iid
+  local a
+  for a in "$@"; do
+    case "$a" in
+      --commit) CLI_OPT[commit]=true ;;
+      *) anfs_fail 64 "anfs bug __sink [--commit] (an event on stdin): no $a" ;;
+    esac
+  done
+  _R_SINK_PATH="" _R_SINK_MSG=""
+  _anfs_report_sink || return
+  [[ -n "$_R_SINK_PATH" ]] || return 0
+  anfs_wrote "$_R_SINK_PATH"
+  anfs_commit_message "$_R_SINK_MSG"
+  # what the commit says on stderr: stdout is the line
+  anfs_commit_end >&2
+}
+
+# The commit's message for one change (anfsd's words, unchanged from its own commit): <name>:
+# <id> created: <title, cut at 60> | <id> <Status value, its date left out> | <id> noted, then
+# (anfsd), the trailers after a blank line. Usage: _anfs_report_sink_message <name> <id> <kind>
+# <text> [<item id>]
+_anfs_report_sink_message() {
+  local name="$1" id="$2" kind="$3" text="$4" item="${5:-}" short
+  if [[ "$kind" == created ]]; then
+    (( ${#text} <= 60 )) || text="${text:0:59}…"
+    short="$id created${text:+: $text}"
+  elif [[ -n "$text" ]]; then
+    [[ ! "$text" =~ \ \([0-9]{4}-[0-9]{2}-[0-9]{2}\)$ ]] || text="${text% (*}"
+    short="$id $text"
+  else
+    short="$id $kind"
+  fi
+  REPLY="$name: $short (anfsd)"$'\n\n'"${item:+Dsm-Item: $item$'\n'}Generated-By: anfsd report sink"
+}
+
+# __sink's render: what it wrote, for its commit, into _R_SINK_PATH and _R_SINK_MSG (empty when
+# there is nothing to commit); the line on stdout. 1 when the render failed (said)
+_anfs_report_sink() {
+  local line rec kind what here foreign=false host rdir iid top name
   IFS= read -r line || [[ -n "$line" ]] || return 0
   _anfs_report_need _anfs_ev_parse events.sh
   _anfs_ev_parse "$line" || anfs_die "not an event: ${line:0:80}"
@@ -1183,13 +1232,14 @@ cmd_bug___sink() {
     iid="${_R_ITEM_FILE##*/}"
     [[ "$iid" =~ ^([a-z][a-z0-9]{0,11}-[0-9a-z]{4,8})- ]] && iid="${BASH_REMATCH[1]}"
     printf 'item\t%s\t%s\t%s\t%s\t%s\n' "$_R_ITEM_FILE" "$EV_SUBJECT" "$kind" "${_R_ITEM_WHAT//$'\t'/ }" "$iid"
+    _anfs_report_sink_message "$iid" "$EV_SUBJECT" "$kind" "$_R_ITEM_WHAT" "$iid"
+    _R_SINK_PATH="$_R_ITEM_FILE" _R_SINK_MSG="$REPLY"
     return 0
   fi
   $foreign && return 0
   rec="$rdir/$EV_SUBJECT.md"
   [[ -f "$rec" ]] || return 0
   _anfs_report_render "$kind" "$EV_SUBJECT" "$rec" "$_R_FILE" || anfs_die "$_R_WHY"
-  [[ -n "$_R_CHANGED" ]] || return 0
   if [[ "$kind" == created ]]; then
     IFS= read -r what < "$rec" || true
     what="${what#"## $EV_SUBJECT"}"; what="${what# }"
@@ -1198,7 +1248,23 @@ cmd_bug___sink() {
   else
     what=$(awk '/^Status: / { sub(/^Status: /, ""); print; exit }' "$rec")
   fi
-  printf 'rendered\t%s\t%s\t%s\t%s\n' "$_R_FILE" "$EV_SUBJECT" "$kind" "${what//$'\t'/ }"
+  [[ -z "$_R_CHANGED" ]] || printf 'rendered\t%s\t%s\t%s\t%s\n' "$_R_FILE" "$EV_SUBJECT" "$kind" "${what//$'\t'/ }"
+  # the file's commit: a file git tracks, changed now or still not committed (an earlier try's
+  # commit refused); one git does not track is the person's own, left as it is
+  top=$(git -C "${_R_FILE%/*}" rev-parse --show-toplevel 2>/dev/null) || top=""
+  if [[ -n "$top" ]]; then
+    git -C "${_R_FILE%/*}" ls-files --error-unmatch -- "${_R_FILE##*/}" >/dev/null 2>&1 || {
+      [[ -z "$_R_CHANGED" ]] || ! anfs_commit_wanted ||
+        anfs_info "not committed: $(anfs_display "$_R_FILE") is not tracked in $(anfs_display "$top")" >&2
+      return 0
+    }
+    [[ -n "$_R_CHANGED" || -n "$(git -C "${_R_FILE%/*}" status --porcelain -- "${_R_FILE##*/}" 2>/dev/null)" ]] || return 0
+  else
+    [[ -n "$_R_CHANGED" ]] || return 0
+  fi
+  name="${_R_FILE##*/}" name="${name%.*}"
+  _anfs_report_sink_message "$name" "$EV_SUBJECT" "$kind" "$what"
+  _R_SINK_PATH="$_R_FILE" _R_SINK_MSG="$REPLY"
 }
 
 # --- status, close, wait --------------------------------------------------------------------
