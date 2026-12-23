@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# anfs onboard: from a fresh install to a machine that is yours
+# anfs setup: from a fresh install to a machine that is yours
 #
 # install.sh leaves the tools and the shipped sources, and nothing about the person. onboard walks
 # through what makes the machine theirs, one step at a time. anfs itself knows two steps:
@@ -14,12 +14,12 @@
 # each through `ppm __onboard`.
 #
 # Every step is detect, propose, apply. Nothing is recorded: a step looks at the machine each
-# time, so a rerun does only what is still missing, and `anfs onboard --check` is the detects
+# time, so a rerun does only what is still missing, and `anfs setup --check` is the detects
 # alone. What steps learn (your name, your public key, the vault) they hand on through a facts
 # file that lasts for the run.
 #
 # A step declares its questions in package.yml (`questions:` under the step: a name, a type,
-# choices, a default, a check); every question is an option of `anfs onboard` too (--<name>), so
+# choices, a default, a check); every question is an option of `anfs setup` too (--<name>), so
 # the walk runs without a terminal. Before a step that is not done runs, the walk asks what its
 # questions still lack: a person at a terminal is asked (anfs_prompt), -y takes the defaults, and
 # a question nobody answered is the step's usage error. anfs's own steps are declared the same
@@ -317,7 +317,7 @@ _ob_q_spec() {
 }
 
 # The options the questions make, each once. From every package of every source, installed or
-# not, and anfs's own: `anfs onboard --install ssh --key local` must know --key before ssh is there.
+# not, and anfs's own: `anfs setup --install ssh --key local` must know --key before ssh is there.
 onboard_options() {
   local -a files=()
   local i
@@ -886,7 +886,7 @@ _onboard_repo_init() {
     "# sources, this repo (anfs) first; anfs source update links this file on every machine" \
     "name: $org" 'sources:' '  anfs: {origin: .anfs}' > "$dir/organization.yml"
   gitsrc_add_own "$dir" "$org" >/dev/null 2>&1 || { anfs_warn "could not list $dir as your organisation's repo"; return 1; }
-  _ob_commit "$dir" "anfs onboard: $org, your own organisation"
+  _ob_commit "$dir" "anfs setup: $org, your own organisation"
 }
 
 # A repo you already have: your own organisation, first in the machine's list under the name it
@@ -1018,14 +1018,14 @@ _ob_install_picks() {
 
 # --- collect, then apply ----------------------------------------------------------------------
 #
-# `anfs onboard --collect [-o FILE]` asks every question of the steps in play and acts on
+# `anfs setup --collect [-o FILE]` asks every question of the steps in play and acts on
 # nothing: it looks at the machine (each step's detect, which has no side effects; --fresh not
-# even that), runs the questions' read-only commands, and writes the answers. `anfs onboard
+# even that), runs the questions' read-only commands, and writes the answers. `anfs setup
 # --answers FILE` is then the walk with those answers given, as if typed (an option on the line
 # wins): -y for the rest's defaults, unattended; -i (or a terminal) to be asked what the file
 # lacks. A preseed for a person: the same file each time, on a VM.
 #
-#   # anfs onboard answers (anfs onboard --collect, <date>)
+#   # anfs setup answers (anfs setup --collect, <date>)
 #   answers:
 #     repo: local
 #     name: Ada Lovelace
@@ -1048,13 +1048,13 @@ _ob_answers_read() {
 _ob_answers_load() {
   local file="$1" into="${2:-CLI_OPT}" key value
   local -A given=()
-  [[ -f "$file" ]] || anfs_fail 66 "no answers file at $(anfs_display "$file") (anfs onboard --collect writes one)"
+  [[ -f "$file" ]] || anfs_fail 66 "no answers file at $(anfs_display "$file") (anfs setup --collect writes one)"
   yq -e '.answers | kind == "map"' "$file" >/dev/null 2>&1 ||
     anfs_fail 65 "$(anfs_display "$file") is not an answers file: no map under answers:"
   for key in "${!CLI_OPT[@]}"; do given[$key]=1; done
   while IFS=$'\t' read -r key value; do
     [[ -n "$key" ]] || continue
-    if [[ "${CLI_OPTSPEC[onboard]:-}" != *"$_CLI_US--$key$_CLI_US"* ]]; then
+    if [[ "${CLI_OPTSPEC[setup]:-}" != *"$_CLI_US--$key$_CLI_US"* ]]; then
       anfs_warn "$(anfs_display "$file"): '$key' is no question here; left out"
       continue
     fi
@@ -1148,8 +1148,8 @@ _ob_answers_write() {
   tmp=$(mktemp "$file.XXXXXX")
   chmod 600 "$tmp"
   {
-    printf '# anfs onboard answers (anfs onboard --collect, %s, %s)\n' "$(date +%Y-%m-%d)" "$(hostname -s 2>/dev/null || echo host)"
-    printf '# Apply them: anfs onboard --answers %s (-y: unattended; -i: asked what is missing)\n' "$(anfs_display "$file")"
+    printf '# anfs setup answers (anfs setup --collect, %s, %s)\n' "$(date +%Y-%m-%d)" "$(hostname -s 2>/dev/null || echo host)"
+    printf '# Apply them: anfs setup --answers %s (-y: unattended; -i: asked what is missing)\n' "$(anfs_display "$file")"
     printf 'answers: {}\n'
   } > "$tmp"
   for name in ${OB_ASKED[@]+"${OB_ASKED[@]}"}; do
@@ -1412,12 +1412,12 @@ _ob_collect_summary() {
   _ob_line "Saved $n answer$( (( n == 1 )) || echo s) to $(anfs_display "$file") (only you can read it)."
   _ob_line "Nothing on this computer was changed."
   _ob_line "When you are ready to set things up with these answers:"
-  anfs_next "anfs onboard --answers $(anfs_display "$file")"
+  anfs_next "anfs setup --answers $(anfs_display "$file")"
 }
 
 # --- a dry run: what applying would do ----------------------------------------------------------
 #
-# `anfs onboard --answers FILE -n` (or the answers as options) says what the walk would do with
+# `anfs setup --answers FILE -n` (or the answers as options) says what the walk would do with
 # them, step by step and package by package, and acts on nothing: no step runs but its detect
 # (side-effect free by contract, and only for what is installed), nothing is installed (not even
 # through ppm's own -n: `ppm install -n <package>` is that preview), nothing is asked. A step's
@@ -1645,7 +1645,7 @@ _ob_dry() {
 
   src="the answers given"
   [[ -z "${CLI_OPT[answers]:-}" ]] || src=$(anfs_display "${CLI_OPT[answers]}")
-  _ob_say "anfs onboard -n: what applying $src would do. Nothing is done: no step runs, nothing is installed or asked (a preview of one install: ppm install -n <package>)."
+  _ob_say "anfs setup -n: what applying $src would do. Nothing is done: no step runs, nothing is installed or asked (a preview of one install: ppm install -n <package>)."
 
   _ob_questions_load "$(_ob_own_yml)"
   [[ -z "${CLI_OPT[profile]:-}" ]] || _ob_profile_yml >/dev/null
@@ -1681,8 +1681,8 @@ _ob_dry() {
   _ob_say ""
   anfs_summary "dry run: $OB_DRY_STEPS steps, $OB_DRY_DONE done already; nothing done"
   if [[ -n "${CLI_OPT[answers]:-}" ]]; then
-    if ${CLI_OPT[yes]:-false}; then anfs_next "anfs onboard --answers $(anfs_display "${CLI_OPT[answers]}") -y"
-    else anfs_next "anfs onboard --answers $(anfs_display "${CLI_OPT[answers]}")"
+    if ${CLI_OPT[yes]:-false}; then anfs_next "anfs setup --answers $(anfs_display "${CLI_OPT[answers]}") -y"
+    else anfs_next "anfs setup --answers $(anfs_display "${CLI_OPT[answers]}")"
     fi
   fi
 }
@@ -1692,11 +1692,11 @@ complete_step() {
   printf '%s\n' packages ${OB_NAMES[@]+"${OB_NAMES[@]}"}
 }
 
-cmd_onboard() {
+anfs_onboard() {
   local check=${CLI_OPT[check]:-false} name pkg state said rows="" rc=0 i
   local -a want=("$@")
 
-  command -v yq >/dev/null 2>&1 || anfs_die "onboard needs yq, which install.sh installs (is Homebrew on your PATH?)"
+  command -v yq >/dev/null 2>&1 || anfs_die "setup's steps need yq, which install.sh installs (is Homebrew on your PATH?)"
   local -A OB_PREV=() OB_LEFT_OUT=()
   local collect=${CLI_OPT[collect]:-false} dry=${CLI_OPT[dry-run]:-false}
   if $dry; then

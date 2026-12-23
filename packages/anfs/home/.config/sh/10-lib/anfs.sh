@@ -43,18 +43,6 @@ _anfs_cd() {
   builtin cd -- "$_anfs_dir"
 }
 
-# iso src cd [source|id]: to a catalog's directory (iso src path); none: yours
-if command -v iso >/dev/null 2>&1; then
-  iso() {
-    if [ "${1:-}" = src ] && [ "${2:-}" = cd ]; then
-      shift 2
-      _anfs_cd -s src iso "${XDG_CONFIG_HOME:-$HOME/.config}/anfs" "$@"
-    else
-      command iso "$@"
-    fi
-  }
-fi
-
 command -v anfs >/dev/null 2>&1 || return 0
 
 # anfs installs packages too (anfs source install <source>; stm install <stack>, stm's own wrapper), and a source

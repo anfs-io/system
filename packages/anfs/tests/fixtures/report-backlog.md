@@ -1,6 +1,6 @@
 # Backlog
 
-Notes kept by hand above the reports; `anfs report list` reads only the `## r-<date>-<n>` entries.
+Notes kept by hand above the reports; `anfs bug list` reads only the `## r-<date>-<n>` entries.
 
 ## r-20261020-1 pcm up hangs
 

@@ -505,7 +505,7 @@ _ANFS_JL_ORDER=() _ANFS_JL_FAILED=0 _ANFS_JL_SUMMARY="" _ANFS_JL_AFTER=()
 # True when what an action says is JSON Lines: --json was given (ANFS_JSON, cli.sh) and the
 # running command (CLI_COMMAND) is not a list (--table) or a detail view (--detail), whose --json
 # is their own (a list's note stays on stderr, so its array is all of stdout). A command declared
-# a list that only acts in this run (anfs onboard -n: its list is the state, without -n) calls
+# a list that only acts in this run (anfs setup -n: its list is the state, without -n) calls
 # anfs_json_action first: its lines are JSON Lines.
 anfs_json_lines() {
   case "${ANFS_JSON:-}" in ""|0|false|no|off) return 1 ;; esac

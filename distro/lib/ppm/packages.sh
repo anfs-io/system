@@ -325,7 +325,7 @@ meta_deps() {
 # Top-level package.yml keys ppm owns. Any other key makes the package.yml invalid (installer.sh,
 # _pkg_key_errors): not installed, and `ppm show` says why.
 # `title:` is the package's name for a person, what a choice shows a newcomer (`title: 1Password`
-# for anfs/1password: anfs onboard's password managers); optional, the name otherwise.
+# for anfs/1password: anfs setup's password managers); optional, the name otherwise.
 # `meta:` is ppm's but ppm never reads it: a free-form map for other packages to read, such as the
 # `meta.agent` ids anfs/psm syncs skills to, or the `meta.fnox.wrap` commands and variables
 # anfs/fnox wraps. Put package metadata there, not in a top-level key.

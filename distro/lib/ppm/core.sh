@@ -9,7 +9,7 @@
 : "${PPM_ROOT:=$HOME}"
 PPM_ROOT_DISP="${PPM_ROOT_DISP:-"~"}"
 
-# Your customization repo: started by `anfs onboard` or registered by `anfs setup --repo <url>`,
+# Your customization repo: started by `anfs setup` or registered by `anfs setup --repo <url>`,
 # under its name (lib/anfs/sources.sh, gitsrc_add_own; there is no `user` organisation: anfs-xyil).
 # Highest priority, and the default repo for `ppm file claim`. Which source it is: ppm_user_repo
 # (the machine's highest-priority source a bare name reaches: gitsrc_own_repo).

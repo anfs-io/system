@@ -172,7 +172,7 @@ _file_claim() {
 
   local target_repo="${repo:-${PPM_DEFAULT_REPO%%/*}}" target_pkg="${package:-$owner_pkg}"
   [[ -n "$target_pkg" ]] || { ppm_fail "~/$rel is not managed by ppm; use --package NAME"; return 1; }
-  [[ -n "$target_repo" ]] || { ppm_fail "no repo of your own to claim ~/$rel into (anfs onboard repo), and no --repo"; return 1; }
+  [[ -n "$target_repo" ]] || { ppm_fail "no repo of your own to claim ~/$rel into (anfs setup repo), and no --repo"; return 1; }
   is_repo_name "$target_repo" || { ppm_fail "Unknown organisation '$target_repo' (none of its sources holds packages/)"; return 1; }
   [[ "$target_repo" == "$owner_repo" ]] && { ppm_fail "~/$rel already belongs to $owner"; return 1; }
 

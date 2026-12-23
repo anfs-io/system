@@ -182,7 +182,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [[ "$output" == *$'\nCommits:\n  core aaaaaaa..bbbbbbb\n  bbbbbbb fix it'* ]]
   [[ "$output" == *$'\nWARNING: this merge changes a space.yml (what agents may do, who answers):\n  core: spaces/space.yml (approvals)'* ]]
   [[ "$output" == *$'\nVerify: agm work run fix-r-1 core -- packages/anfs/tests/all: exit 0'*"747 passed"* ]]
-  [[ "$output" == *$'\nApprove runs:\n  git -C '"$T/origin merge --ff-only $H40"$'\n  then anfs report close r-1 --commit '"$H40"' --source core'* ]]
+  [[ "$output" == *$'\nApprove runs:\n  git -C '"$T/origin merge --ff-only $H40"$'\n  then anfs bug close r-1 --commit '"$H40"' --source core'* ]]
   [[ "$output" == *$'\nBy hand (anfsd does not):\n  - core: containers/ui changed'* ]]
   [[ "$output" == *$'\nThen (each its own approval):\n  - install: ppm install anfs/pcm -y'* ]]
   ib --json show 000a0001

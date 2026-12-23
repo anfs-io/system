@@ -217,7 +217,7 @@ Every other kind does not layer: the highest-priority resource is the one.
 ## Your own repo
 
 Your repo is the default source of your own organisation: the highest-priority organisation of
-this machine's list that a bare name reaches (`resolve: auto`, priority 1). `anfs onboard` makes
+this machine's list that a bare name reaches (`resolve: auto`, priority 1). `anfs setup` makes
 one (a local git repo with an `organization.yml` naming the organisation),
 and `install.sh --repo <url>` puts an existing one in place on a new machine. An `anfs` package
 in it is a layer of `anfs/anfs`, so the settings it ships win over the defaults; the list of

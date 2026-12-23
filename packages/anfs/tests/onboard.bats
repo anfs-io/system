@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# anfs onboard (lib/anfs/onboard.sh, lib/ppm/onboard.sh): the runner, with the real anfs and ppm
+# anfs setup (lib/anfs/onboard.sh, lib/ppm/onboard.sh): the runner, with the real anfs and ppm
 # commands in a temp $HOME. The steps come from a fixture source (demo) whose packages declare
 # them the way any package does; `ppm install` is stubbed (it records the package as installed and
 # records nothing else), `ppm __onboard` is the real one. No network.
@@ -246,7 +246,7 @@ package() {
   cat > "$SOURCES/demo/anfs/packages/$1/package.yml"
 }
 
-onboard() { run "$ANFS" onboard "$@" </dev/null; }
+onboard() { run "$ANFS" setup --steps "$@" </dev/null; }
 
 # One column of a step's row: 2 package, 3 state, 4 detail
 col() { awk -F'\t' -v s="$1" -v c="$2" '$1 == s { print $c }' <<< "$output"; }
@@ -384,11 +384,12 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
 }
 
 @test "help lists the options the questions make, anfs's own too" {
-  run "$ANFS" onboard --help
+  run "$ANFS" setup --steps --help
   [ "$status" -eq 0 ]
   [[ "$output" == *"--color"*"Your color"* ]]
   [[ "$output" == *"--install <PACKAGE>..."*"Packages to install too"*"(all; ask: pick"* ]]
-  [[ "$output" == *"--repo <REPO>"*"(local, new,"*"url, skip)"* ]]
+  # setup's own --repo, which is the repo step's question too
+  [[ "$output" == *"--repo <REPO>"*"a git URL or a path"*"local, new,"*"skip"* ]]
   [[ "$output" == *"--toppings <TOPPINGS>...  Toppings (nuts, fudge, sprinkles)"* ]]
   [[ "$output" == *"--cone <YES|NO>"* ]]
   [[ "$output" == *"--later"* ]]
@@ -417,7 +418,7 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
 @test "questions: a person at a terminal is asked what is missing, again when it is refused" {
   mkdir -p "$INSTALLED/demo"
   touch "$INSTALLED/demo/gamma.yml" "$INSTALLED/demo/alpha.yml"
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard pick first <<< $'Blue 2\nblue\n3\n1 3\ny\nwhy not\ns3cret\n'
+  ANFS_TEST_TERMINAL=1 run "$ANFS" setup --steps pick first <<< $'Blue 2\nblue\n3\n1 3\ny\nwhy not\ns3cret\n'
   [ "$(state pick)" = ok ]
   [ "$(cat "$HOME/pick.done")" = "other|nuts sprinkles|yes|why not|" ]
   [ "$(cat "$HOME/first.done")" = blue ]
@@ -430,11 +431,11 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
 @test "questions: -i asks only what the steps lack, not every option (cli_cmd --asks)" {
   mkdir -p "$INSTALLED/demo"
   touch "$INSTALLED/demo/alpha.yml"
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard -i first <<< 'teal'
+  ANFS_TEST_TERMINAL=1 run "$ANFS" setup --steps -i first <<< 'teal'
   [ "$(state first)" = ok ]
   [ "$(cat "$HOME/first.done")" = teal ]
   [[ "$output" != *"(PACKAGE)"* ]]
-  run "$ANFS" onboard -i first < /dev/null
+  run "$ANFS" setup --steps -i first < /dev/null
   [ "$status" -eq 77 ]
 }
 
@@ -481,7 +482,7 @@ answer() { yq -r ".answers[\"$1\"] | select(kind == \"seq\") |= join(\" \")" "${
   [ "$(yq -r '.answers | has("why")' "$(ANSWERS_DEFAULT)")" = false ]     # when: not met
   [[ "$output" == *"Saved 5 answers to ~/.config/anfs/answers.yml"* ]]
   [[ "$output" == *"Nothing on this computer was changed."* ]]
-  [[ "$output" == *"next: anfs onboard --answers ~/.config/anfs/answers.yml"* ]]
+  [[ "$output" == *"next: anfs setup --answers ~/.config/anfs/answers.yml"* ]]
   [ ! -s "$PPMLOG" ]
   [ ! -e "$USER_REPO" ]
   [ ! -e "$HOME/pick.done" ]
@@ -490,7 +491,7 @@ answer() { yq -r ".answers[\"$1\"] | select(kind == \"seq\") |= join(\" \")" "${
 
 @test "--collect at a terminal: asked, a pick's own steps join (not installed), -o elsewhere" {
   # packages (a power question: --install ask): alpha (its first step asks color); repo: url; repo-url
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --install ask -o "$ST/a.yml" <<< $'demo/alpha\nred\n3\nfile:///x/mine.git'
+  ANFS_TEST_TERMINAL=1 run "$ANFS" setup --steps --collect --install ask -o "$ST/a.yml" <<< $'demo/alpha\nred\n3\nfile:///x/mine.git'
   [ "$status" -eq 0 ]
   [ "$(answer install "$ST/a.yml")" = demo/alpha ]
   [ "$(answer repo "$ST/a.yml")" = url ]
@@ -508,10 +509,10 @@ answer() { yq -r ".answers[\"$1\"] | select(kind == \"seq\") |= join(\" \")" "${
   [[ "$output" == *"Already set up: Pick a color (color blue)"* ]]
   [ "$(yq -r '.answers | has("color")' "$(ANSWERS_DEFAULT)")" = false ]
   [ "$(yq -r '.done | join(" ")' "$(ANSWERS_DEFAULT)")" = first ]
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --fresh -y --repo skip
+  ANFS_TEST_TERMINAL=1 run "$ANFS" setup --steps --collect --fresh -y --repo skip
   [ "$status" -eq 0 ]
   [ "$(yq -r '.answers | has("color")' "$(ANSWERS_DEFAULT)")" = false ]  # no default, -y: none
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --fresh --repo skip --install demo/alpha <<< $'green\ny'
+  ANFS_TEST_TERMINAL=1 run "$ANFS" setup --steps --collect --fresh --repo skip --install demo/alpha <<< $'green\ny'
   [ "$(answer color)" = green ]
 }
 
@@ -534,14 +535,14 @@ YML
 
 @test "--answers -i: asked only what the file lacks" {
   printf 'answers:\n  install: [demo/alpha]\n  repo: skip\n' > "$ST/a.yml"
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --answers "$ST/a.yml" -i first repo <<< 'olive'
+  ANFS_TEST_TERMINAL=1 run "$ANFS" setup --steps --answers "$ST/a.yml" -i first repo <<< 'olive'
   [ "$(cat "$HOME/first.done")" = olive ]
   [ "$(state repo)" = skip ]
   [[ "$output" != *"Your own repo"*"Choice"* ]]
 }
 
 @test "collect, then apply: the answers --collect wrote are what --answers -y does" {
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --install ask <<< $'demo/alpha\nred\n1'
+  ANFS_TEST_TERMINAL=1 run "$ANFS" setup --steps --collect --install ask <<< $'demo/alpha\nred\n1'
   [ "$status" -eq 0 ]
   [ ! -s "$PPMLOG" ]
   onboard --answers "$(ANSWERS_DEFAULT)" -y
@@ -566,7 +567,7 @@ YML
 @test "--collect replaces the file only when told: -y, or a yes at the terminal" {
   onboard --collect -y --repo skip
   echo "# mine" >> "$(ANSWERS_DEFAULT)"
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --repo skip <<< $'\nn'
+  ANFS_TEST_TERMINAL=1 run "$ANFS" setup --steps --collect --repo skip <<< $'\nn'
   [ "$status" -eq 1 ]
   grep -q "# mine" "$(ANSWERS_DEFAULT)"
   onboard --collect -y --repo local
@@ -576,7 +577,7 @@ YML
 @test "--collect: a secret is asked hidden and never written; the file says it was left out" {
   mkdir -p "$INSTALLED/demo"
   touch "$INSTALLED/demo/gamma.yml"
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --repo skip pick <<< $'\n\ny\nhunter2\n'
+  ANFS_TEST_TERMINAL=1 run "$ANFS" setup --steps --collect --repo skip pick <<< $'\n\ny\nhunter2\n'
   [ "$status" -eq 0 ]
   [[ "$output" == *"Your token (hidden): "* ]]
   [[ "$output" != *hunter2* ]]
@@ -600,7 +601,7 @@ profiles() {
 
 @test "profile: --profile ask, the first question of --collect, by description; its packages' steps are asked, nothing installed" {
   profiles
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --profile ask -o "$ST/a.yml" <<< $'1\nred\n\n\n\n\n4\n'
+  ANFS_TEST_TERMINAL=1 run "$ANFS" setup --steps --collect --profile ask -o "$ST/a.yml" <<< $'1\nred\n\n\n\n\n4\n'
   [ "$status" -eq 0 ]
   [[ "$output" == *"Which setup do you want?"*"1) Big"*"2) Small"*"3) Only what is installed already"* ]]
   [[ "$output" != *"demo/onboard-"* ]]
@@ -645,7 +646,7 @@ line=\$(head -n 1 "$q"); tail -n +2 "$q" > "$q.t"; mv "$q.t" "$q"
 printf '%s\n' "\$line" | tr '|' '\n'
 SH
   chmod +x "$BATS_TEST_TMPDIR/tools/gum"
-  ANFS_TEST_TERMINAL=1 ANFS_TEST_GUM=1 run "$ANFS" onboard --collect --profile ask -o "$ST/a.yml" < /dev/null
+  ANFS_TEST_TERMINAL=1 ANFS_TEST_GUM=1 run "$ANFS" setup --steps --collect --profile ask -o "$ST/a.yml" < /dev/null
   [ "$status" -eq 0 ]
   [ "$(answer profile "$ST/a.yml")" = demo/onboard-small ]
   [ "$(answer color "$ST/a.yml")" = red ]
@@ -718,7 +719,7 @@ YML
   # -y: the defaults it would take
   onboard --answers "$ST/a.yml" -n -y
   [[ "$output" == *"shop: $(id -un)-dev (-y: the default)"* ]]
-  [[ "$output" == *"next: anfs onboard --answers "*" -y" ]]
+  [[ "$output" == *"next: anfs setup --answers "*" -y" ]]
 }
 
 @test "-n: a step already done says so; an answer it does not take is refused as applying refuses it" {
@@ -739,7 +740,7 @@ YML
   mkdir -p "$INSTALLED/demo"
   touch "$INSTALLED/demo/alpha.yml"
   echo blue > "$HOME/first.done"
-  run bash -c '"$1" onboard -n --repo skip --json 2>/dev/null </dev/null' _ "$ANFS"
+  run bash -c '"$1" setup -n --repo skip --json 2>/dev/null </dev/null' _ "$ANFS"
   [ "$status" -eq 0 ]
   # nothing but JSON on stdout, one object per line
   jq -e . <<< "$output" >/dev/null
@@ -805,7 +806,7 @@ YML
 
 @test "newcomer: onboard-full unless --profile names one, never asked; the intro says it plainly, and that nothing changes" {
   newcomer
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --repo skip -o "$ST/a.yml" <<< $'Ada\n2\n2 3\n'
+  ANFS_TEST_TERMINAL=1 run "$ANFS" setup --steps --collect --repo skip -o "$ST/a.yml" <<< $'Ada\n2\n2 3\n'
   [ "$status" -eq 0 ]
   [ "$(answer profile "$ST/a.yml")" = demo/onboard-full ]
   [[ "$output" != *"Which setup"* ]]
@@ -815,7 +816,7 @@ YML
   [[ "$output" == *"Nothing on this computer changes now"* ]]
   [[ "$output" != *"demo/onboard-full"* ]]
   # -v: the profile's id too
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect -v -y --repo skip -o "$ST/b.yml"
+  ANFS_TEST_TERMINAL=1 run "$ANFS" setup --steps --collect -v -y --repo skip -o "$ST/b.yml"
   [[ "$output" == *"(demo/onboard-full; --profile picks another)"* ]]
   # --profile names another, and none is the walk of what is installed
   onboard --collect -y --profile none --repo skip -o "$ST/c.yml"
@@ -826,7 +827,7 @@ YML
 
 @test "newcomer: topics with progress, help under each question, choices by their labels, the values written" {
   newcomer
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --repo skip -o "$ST/a.yml" <<< $'Ada\n2\n2 3\n'
+  ANFS_TEST_TERMINAL=1 run "$ANFS" setup --steps --collect --repo skip -o "$ST/a.yml" <<< $'Ada\n2\n2 3\n'
   [ "$status" -eq 0 ]
   [[ "$output" == *"About you (1 of 2)"*"What should we call you?"*"  It is how you are greeted."* ]]
   [[ "$output" == *"Your things (2 of 2)"*"  1) A cat — the usual"*"  2) A dog"* ]]
@@ -838,20 +839,20 @@ YML
   # the answers said back as given: labels, not values
   [[ "$output" == *"Your answers"*"Which pet do you have? A dog"*"Which tools do you use? Saw"* ]]
   [[ "$output" == *"Saved 5 answers to ~/stub-state/a.yml (only you can read it)."* ]]
-  [[ "$output" == *"next: anfs onboard --answers ~/stub-state/a.yml"* ]]
+  [[ "$output" == *"next: anfs setup --answers ~/stub-state/a.yml"* ]]
   # a pick that is none of those shown is refused, and asked again
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect -y --repo skip --nick A --pet cat -o "$ST/b.yml" <<< ''
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --fresh --repo skip --nick A --pet cat -o "$ST/b.yml" <<< $'9\n3\ny\n'
+  ANFS_TEST_TERMINAL=1 run "$ANFS" setup --steps --collect -y --repo skip --nick A --pet cat -o "$ST/b.yml" <<< ''
+  ANFS_TEST_TERMINAL=1 run "$ANFS" setup --steps --collect --fresh --repo skip --nick A --pet cat -o "$ST/b.yml" <<< $'9\n3\ny\n'
   [[ "$output" == *"'9' is not an answer this takes: pick from the list"* ]]
   [ "$(answer tools "$ST/b.yml")" = none ]
 }
 
 @test "power questions: the extra packages are asked only with --install ask; --install names them" {
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --repo skip -o "$ST/a.yml" <<< ''
+  ANFS_TEST_TERMINAL=1 run "$ANFS" setup --steps --collect --repo skip -o "$ST/a.yml" <<< ''
   [ "$status" -eq 0 ]
   [[ "$output" != *"Anything else to install"* ]]
   [ "$(yq -r '.answers | has("install")' "$ST/a.yml")" = false ]
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --install ask --repo skip -o "$ST/b.yml" <<< $'1\nred\n'
+  ANFS_TEST_TERMINAL=1 run "$ANFS" setup --steps --collect --install ask --repo skip -o "$ST/b.yml" <<< $'1\nred\n'
   [[ "$output" == *"Anything else to install?"*"  1) alpha — Alpha, the first one"* ]]
   [ "$(answer install "$ST/b.yml")" = demo/alpha ]
   onboard --collect -y --install demo/alpha --color red --repo skip -o "$ST/c.yml"

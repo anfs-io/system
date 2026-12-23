@@ -1,5 +1,4 @@
-# anfs.sh (20-tools) — anfs's and iso's completion, in either shell (anfs/anfs). The anfs() and
-# iso() wrappers are sh/10-lib/anfs.sh; zsh's noglob aliases are zsh/20-tools/anfs.zsh.
+# anfs.sh (20-tools) — anfs's completion, in either shell (anfs/anfs). The anfs() wrapper is
+# sh/10-lib/anfs.sh; zsh's noglob aliases are zsh/20-tools/anfs.zsh (iso's is anfs/iso's).
 
 anfs_complete anfs
-anfs_complete iso

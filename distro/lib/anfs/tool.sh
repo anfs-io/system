@@ -156,7 +156,7 @@ _anfs_tool_source() {
   gitsrc_collect
   if [[ -z "$s" ]]; then
     gitsrc_own_repo ||
-      anfs_die_next "anfs onboard repo" "no source of your own to write into (or name one: --source S)"
+      anfs_die_next "anfs setup repo" "no source of your own to write into (or name one: --source S)"
     s="$REPLY"
   fi
   # a source id (rjayroach, anfs/kernel), else a directory

@@ -1,6 +1,6 @@
 ---
 name: anfs-interactions
-description: Create a candidate for a structured exchange between agents or layers (anfs, a stack, a provider, another space, Claude Desktop) with `agm interaction new`, then carry on. Use when you are about to write a workaround for something another layer should offer; meet a design question or a hard-to-undo decision that affects another layer; see the person relay messages between sessions or tools to reach a design; find a report or request that is really a design question; find a protocol or contract between layers changed under you; or had to guess at another layer's intent or ask the person to ask. Not for bugs `anfs report` handles.
+description: Create a candidate for a structured exchange between agents or layers (anfs, a stack, a provider, another space, Claude Desktop) with `agm interaction new`, then carry on. Use when you are about to write a workaround for something another layer should offer; meet a design question or a hard-to-undo decision that affects another layer; see the person relay messages between sessions or tools to reach a design; find a report or request that is really a design question; find a protocol or contract between layers changed under you; or had to guess at another layer's intent or ask the person to ask. Not for bugs `anfs bug` handles.
 ---
 
 # Creating an interaction candidate
@@ -21,7 +21,7 @@ for its tokens in a better or faster result?
 - A protocol or contract between layers changed under you.
 - You had to guess at another layer's intent, or asked the person to ask.
 
-Not for a bug that `anfs report` handles well (the `anfs-bug-report` skill). Not twice for the
+Not for a bug that `anfs bug` handles well (the `anfs-bug-report` skill). Not twice for the
 same thing in one session.
 
 ## How

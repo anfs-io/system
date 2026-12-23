@@ -55,9 +55,9 @@ when you ask for exactly one layer.
 
 ## Your Own Repo
 
-`anfs onboard` creates a git repository for this machine's customizations, registers it at the
+`anfs setup` creates a git repository for this machine's customizations, registers it at the
 top of your list as your own organisation (your user name unless `--repo-name` says otherwise;
-never `user` or `local`), with an `organization.yml` naming it (`anfs onboard repo` does only
+never `user` or `local`), with an `organization.yml` naming it (`anfs setup repo` does only
 that). From then on your
 configuration has somewhere to live that is yours, versioned, and portable to the next machine by
 URL.

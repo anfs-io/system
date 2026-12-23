@@ -3,6 +3,8 @@ author: rjayroach
 description: The machine manager (pmm), VMs built from images and run on qemu or tart
 depends:
   - anfs
+  # the iso command over the ISO store pmm's media and cloud images come from (anfs-x11ls)
+  - iso
   - qemu
 # tart runs macOS guests (the tart backend); it is in OpenAI's tap, which ppm trusts because it is
 # declared here. Linux has no tart: tart images and the machines from them are macOS-only.

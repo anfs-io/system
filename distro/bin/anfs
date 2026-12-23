@@ -21,12 +21,13 @@
 #                                      their sources (each organisation's organization.yml)
 #   source push [source...|--all] [-n] push sources ahead of their upstream (lib/anfs/repo.sh)
 #   source install [-y] <source>...    every resource of each source, tool by tool
-#   onboard [--check] [step...]        from a fresh install to yours: what your sources offer,
-#                                      your own repo, and the steps installed packages bring
-#                                      (lib/anfs/onboard.sh; the contract is lib/ppm/onboard.sh)
-#   onboard --collect [-o FILE]        ask every question, write the answers; --answers FILE applies
-#                                      them, --answers FILE -n says what applying would do
-#   report [new|diag|check|status|show|close|wait]
+#   setup [--steps] [step...]          the install made yours: core, its packages, the sources, the
+#                                      toolkit, then (at a terminal, or -y) your steps: what your
+#                                      sources offer, your own repo, the steps installed packages
+#                                      bring (lib/anfs/setup.sh, onboard.sh; the contract is
+#                                      lib/ppm/onboard.sh); --steps, a step named, --check,
+#                                      --collect, --answers or -n: the steps only
+#   bug [new|diag|check|status|show|close|wait]
 #                                      a bug in an anfs tool as an issue, with its diagnostics,
 #                                      created where ANFS_REPORT_TO says (lib/anfs/report.sh)
 #   notify [--group G] [-n] <title> <message>
@@ -98,7 +99,7 @@ CLI_COMMON="setup source organization stack package"
 if [[ -f "$ANFS_LIB_DIR/config.sh" ]]; then source "$ANFS_LIB_DIR/config.sh"; fi
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/onboard.sh" ]]; then source "$ANFS_LIB_DIR/onboard.sh"; fi
-# anfs report (lib/anfs/report.sh), which sources platform.sh and skill.sh when it needs them
+# anfs bug (lib/anfs/report.sh), which sources platform.sh and skill.sh when it needs them
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/report.sh" ]]; then source "$ANFS_LIB_DIR/report.sh"; fi
 # The event log (lib/anfs/events.sh): anfs_event_log, and anfs event ls
@@ -290,36 +291,14 @@ address (<org>/<resource>). To pick single resources use the tool
 itself." --opt "-y --yes: Do not ask before installing whole sources" --arg "source..."
 # A step's options are its questions, declared by the package that owns it (package.yml
 # onboard.steps[].questions; anfs's own in anfs/anfs's), so they are read only when the line is
-# about onboard: one yq over the sources' package.yml files
+# about setup: one yq over the sources' package.yml files. The repo question is setup's own --repo
 _onboard_opts=()
-if [[ " $* " == *" onboard "* ]] && declare -F onboard_options >/dev/null; then
+if [[ " $* " == *" setup "* ]] && declare -F onboard_options >/dev/null; then
   while IFS= read -r _spec; do
-    [[ -z "$_spec" ]] || _onboard_opts+=(--opt "$_spec")
+    [[ -n "$_spec" && "$_spec" != "--repo "* ]] || continue
+    _onboard_opts+=(--opt "$_spec")
   done < <(onboard_options)
 fi
-cli_cmd onboard "Make a fresh install yours, step by step
-
-Make a fresh install yours, step by step: the steps of the profile
-onboard-full's packages (your name, an ssh key, GitHub, your repo, a
-password manager) unless --profile names another (ask: pick one), and
-of what is installed. Each looks at the machine first, so a rerun does
-only what is missing. No step named means all of them.
-
---collect asks the questions and writes the answers, acting on nothing;
---answers FILE applies them (-y: unattended; -n: says what it would do)." \
-  --opt "--check: Only report each step's state (exit 1: one is to do)" \
-  --opt "-n --dry-run: Say what applying would do; do nothing" \
-  --opt "-y --yes: Take every proposal and default without asking" \
-  --opt "--collect: Ask the questions, write the answers" \
-  --opt "-o --output FILE: Where --collect writes (~/.config/anfs/answers.yml)" \
-  --opt "--fresh: With --collect: ask every step, as if new" \
-  --opt "--answers FILE: Answers to apply (the line's options win)" \
-  --example "anfs onboard --collect  # ask, write ~/.config/anfs/answers.yml" \
-  --example "anfs onboard --answers ~/.config/anfs/answers.yml -n  # what applying them would do" \
-  --example "anfs onboard --answers ~/.config/anfs/answers.yml -y  # apply them" \
-  ${_onboard_opts[@]+"${_onboard_opts[@]}"} \
-  --arg "[step...]" --asks \
-  --table "STEP:step PACKAGE:package STATUS:status DETAIL:detail"
 cli_cmd implode "Remove everything the toolkit put on this machine
 
 Remove everything the toolkit put on this machine: the other
@@ -330,25 +309,47 @@ that is still there (mise and its tools, the base formulas,
 Homebrew if it installed it)." \
   --opt "-y --yes: Do not ask before imploding" \
   --opt "--all: That too, and nothing that was on the machine before anfs"
-cli_cmd setup "Make the installed anfs yours: core, its packages, the sources, the toolkit
+cli_cmd setup "Make the installed anfs yours: the install, then your steps
 
 Make the installed anfs yours (install.sh runs it after brew install
-anfs-io/tap/anfs; again is safe): GitHub's host keys, the source core
-(cloned at the tag of this anfs's release, so the packages and anfs are
-in step; a pre-release follows main), core's base packages (anfs/ppm,
-anfs/anfs), your repo (--repo), the other sources, then the toolkit
-(stm install system) and any packages named. --dev makes this a
-developer's machine: ~/.local/bin/{anfs,ppm} and ANFS_LIB are the core
-checkout's distro/, so a pull of core is live (an installed formula is
-then ignored). Writes nothing into your shell's config." \
+anfs-io/tap/anfs; again is safe), then ask your steps. The install:
+GitHub's host keys, the source core (cloned at the tag of this anfs's
+release, so the packages and anfs are in step; a pre-release follows
+main), core's base packages (anfs/ppm, anfs/anfs), your repo (--repo
+URL), the other sources, then the toolkit (stm install system) and what
+--install names. --dev makes this a developer's machine: ~/.local/bin/
+{anfs,ppm,stm} and ANFS_LIB are the core checkout's distro/, so a pull
+of core is live. Writes nothing into your shell's config.
+
+Your steps, at a terminal or with -y (without either, the install only):
+those of the profile onboard-full's packages (your name, an ssh key,
+GitHub, your repo, a password manager) unless --profile names another
+(ask: pick one), and of what is installed. Each looks at the machine
+first, so a rerun does only what is missing. --steps, a step named,
+--check, --collect, --answers or -n: the steps only, no install.
+--collect asks the questions and writes the answers, acting on nothing;
+--answers FILE applies them (-y: unattended; -n: says what it would do)." \
   --opt "--sources DIR: Link each source DIR has (DIR/<org>/anfs, DIR/<org>/<name>) instead of cloning it; never pulled" \
-  --opt "--repo URL: Your customization repo (a git URL or a path), highest priority" \
+  --opt "--repo REPO: Your own repo: a git URL or a path (the install registers it, highest priority), or local, new, skip (the repo step)" \
   --opt "--as NAME: --repo's organisation name (default: its GitHub owner, or its directory's name); the name its organization.yml declares" \
-  --opt "--base: Only core and its base packages: no other source, no toolkit" \
+  --opt "--base: Only core and its base packages: no other source, no toolkit, no steps" \
   --opt "--dev: Run core's checkout: its distro/ commands and library (ANFS_LIB)" \
-  --arg "[package...]" \
-  --example "anfs setup  # after brew install anfs-io/tap/anfs" \
-  --example "anfs setup --dev  # a developer's machine, on core's main"
+  --opt "--steps: Only the steps: the install is done" \
+  --opt "--check: Only report each step's state (exit 1: one is to do)" \
+  --opt "-n --dry-run: Say what applying the steps would do; do nothing" \
+  --opt "-y --yes: Take every proposal and default without asking" \
+  --opt "--collect: Ask the steps' questions, write the answers" \
+  --opt "-o --output FILE: Where --collect writes (~/.config/anfs/answers.yml)" \
+  --opt "--fresh: With --collect: ask every step, as if new" \
+  --opt "--answers FILE: Answers to apply (the line's options win)" \
+  ${_onboard_opts[@]+"${_onboard_opts[@]}"} \
+  --arg "[step...]" --asks \
+  --table "STEP:step PACKAGE:package STATUS:status DETAIL:detail" \
+  --example "anfs setup  # after brew install anfs-io/tap/anfs: the install, then your steps" \
+  --example "anfs setup --dev  # a developer's machine, on core's main" \
+  --example "anfs setup --check  # each step's state" \
+  --example "anfs setup --collect  # ask, write ~/.config/anfs/answers.yml" \
+  --example "anfs setup --answers ~/.config/anfs/answers.yml -y  # apply them"
 cli_group shell "What a shell needs from anfs"
 cli_cmd "shell init" "What a shell's rc evals: Homebrew, PATH and the tools' snippets
 
@@ -570,16 +571,39 @@ cmd_log() {
   fi
 }
 
-# anfs setup (lib/anfs/setup.sh)
+# anfs setup (lib/anfs/setup.sh: the install; lib/anfs/onboard.sh: the steps). The install runs
+# unless the line is about the steps only; the steps run after it at a terminal or with -y
 cmd_setup() {
-  local l
-  for l in version setup; do
-    if [[ -f "$ANFS_LIB_DIR/$l.sh" ]]; then source "$ANFS_LIB_DIR/$l.sh"; fi
-  done
-  _need_lib anfs_setup setup.sh
-  ANFS_SETUP_SOURCES="${CLI_OPT[sources]:-${ANFS_SETUP_SOURCES:-}}" ANFS_SETUP_REPO="${CLI_OPT[repo]:-}" \
-    ANFS_SETUP_AS="${CLI_OPT[as]:-}" ANFS_SETUP_BASE="${CLI_OPT[base]:-false}" ANFS_SETUP_DEV="${CLI_OPT[dev]:-false}" \
-    anfs_setup "$@"
+  local l steps=${CLI_OPT[steps]:-false} repo="${CLI_OPT[repo]:-}" o
+  local -a pkgs=()
+  if [[ $# -gt 0 || -n "${CLI_OPT[answers]:-}" ]] || ${CLI_OPT[check]:-false} || ${CLI_OPT[collect]:-false} ||
+    ${CLI_OPT[dry-run]:-false}; then
+    steps=true
+  fi
+  if $steps; then
+    for o in sources as base dev; do
+      [[ -z "${CLI_OPT[$o]:-}" || "${CLI_OPT[$o]}" == false ]] || cli_usage_err "--$o is the install's: not with the steps only"
+    done
+  else
+    for l in version setup; do
+      if [[ -f "$ANFS_LIB_DIR/$l.sh" ]]; then source "$ANFS_LIB_DIR/$l.sh"; fi
+    done
+    _need_lib anfs_setup setup.sh
+    # --repo local|new|url|skip is the repo step's answer, not a repo to register
+    case "$repo" in local|new|url|skip) repo="" ;; esac
+    # --install's packages, named (all, ask: the packages step's)
+    case "${CLI_OPT[install]:-}" in ""|all|ask) ;; *) read -ra pkgs <<< "${CLI_OPT[install]//,/ }" ;; esac
+    ANFS_SETUP_SOURCES="${CLI_OPT[sources]:-${ANFS_SETUP_SOURCES:-}}" ANFS_SETUP_REPO="$repo" \
+      ANFS_SETUP_AS="${CLI_OPT[as]:-}" ANFS_SETUP_BASE="${CLI_OPT[base]:-false}" ANFS_SETUP_DEV="${CLI_OPT[dev]:-false}" \
+      anfs_setup ${pkgs[@]+"${pkgs[@]}"}
+    ! ${CLI_OPT[base]:-false} || return 0
+    if ! ${CLI_OPT[yes]:-false} && ! _cli_terminal; then
+      anfs_next "anfs setup --steps at a terminal: your steps (your name, an ssh key, GitHub, your repo); --check: their state"
+      return 0
+    fi
+  fi
+  _need_lib anfs_onboard onboard.sh
+  anfs_onboard "$@"
 }
 
 # anfs shell init <zsh|bash>: the lines an rc evals. The library is named as a shell finds it

@@ -8,7 +8,6 @@ the installed anfs's (core's `distro/`, which the `anfs` formula installs: `<pre
 | Where | What |
 | --- | --- |
 | `anfs` (the installed anfs's) | `anfs setup` (clones the sources and installs the base: install.sh's last step), `anfs organization`, `anfs source` (and `anfs source install <source>`; `anfs source push [source...\|--all] [-n]` pushes the current branch of each source ahead of its upstream, plain `git push`, one row each, pushed once more when the pre-push hook bumped versions and said `bumped: push again`), the stacks (`stm list|show|install|remove|path`), `anfs implode`, `anfs iso` (the `iso` tool below) |
-| `~/.local/bin/iso` | the ISO catalog and the store every tool shares (`lib/anfs/iso.sh`): `iso ls\|pull\|rm\|path\|prune\|add\|update\|show`, and `iso catalog ls\|rm\|sources`; `ISO_ARCH` (amd64) is what an id means, in `~/.config/iso/iso.env`. pmm and ventoy call the library, not the command |
 | `lib/anfs/` (the installed anfs's) | the libraries every tool sources: `platform.sh` (`platform`, `os`), `link.sh`, `manifest.sh` and `files.sh` (how packages and spaces are placed: links, `links:`/`files:`/`platforms:`, copies), `paths.sh` (where everything lives, and every tool's settings: `anfs_load_conf`), `sources.sh` (the organisations and their sources), `rename.sh` (`anfs organization migrate`'s moves: a checkout's new place through every record and link), `repo.sh` (one clone at one path: clone, state, pull, ssh, push; and the `push` command `anfs source` and `wsm repo` share), `resolve.sh` (the one lookup library: finding resources in a tool's local origin and the sources, ordering them by dependency), `stacks.sh` (stacks: the manifest, install and remove, the record), `iso.sh` (the ISO store, its catalog and the `iso` commands) |
 | `~/.config/anfs/machine.yml` | this machine's organisations, written by `anfs organization` and `anfs source` only (below, "Organisations and sources"); `~/.config/anfs/organizations/<org>.yml`, their organization.yml files, links `anfs source update` makes; the tool's own list is `lib/anfs/machine.yml` (the installed anfs's, read-only) |
 | `~/.config/anfs/anfs.env` | anfs's own settings (`ANFS_*`, shared by the tools) and Homebrew's, each documented with its default; each tool ships its own `~/.config/<tool>/<tool>.env` |
@@ -16,8 +15,8 @@ the installed anfs's (core's `distro/`, which the `anfs` formula installs: `<pre
 | `~/.config/sh/10-lib/anfs.sh` | the shell wrapper that reloads the shell after `anfs source install` and `update` (stm's is anfs/stm's) |
 | `lib/anfs/shell.sh` | the shell loader, `anfs_shell_load <root> <shell> [band...]`: a root's `{sh,<shell>}/<band>/` snippets band by band (the one place the band order is written); `anfs shell init <zsh\|bash>` prints the line an rc evals to run it over `~/.config`, with Homebrew's environment and `~/.local/bin`. anfs writes into no rc |
 
-**Reporting a bug** in any anfs tool: `anfs report` (`lib/anfs/report.sh`). It builds the issue
-(title, what was expected, what happened, steps, and `anfs report diag`'s block: versions, each
+**Reporting a bug** in any anfs tool: `anfs bug` (`lib/anfs/report.sh`). It builds the issue
+(title, what was expected, what happened, steps, and `anfs bug diag`'s block: versions, each
 source's commit and state, installed packages, the log's recent failures) and files it where
 `ANFS_REPORT_TO` says: `github` (the default; the repo of the source owning `--package`, after a
 duplicate search and a yes) or a markdown file (appended as `## r-<date>-<n> <title>` with
@@ -25,26 +24,26 @@ duplicate search and a yes) or a markdown file (appended as `## r-<date>-<n> <ti
 and `units/`) is not appended to: each report is an item of the store (`items/<id>-<slug>.md`,
 kind bug, `report:` and `aka:` its id; the id from `dsm new item` when dsm is installed), its
 close, reopen and note the item's `state:` and a `## Log` line; a report already migrated is
-updated, not created again, and `anfs report ls` lists the store's items with a `report:` (dsm list)
+updated, not created again, and `anfs bug ls` lists the store's items with a `report:` (dsm list)
 beside this host's records. Only the hub of a bus (anfs/nats's link.env), or a host alone, writes
 into the store: a leaf's reports reach it as `report.created` events and the hub's anfsd writes
 them. It prints the report's id. Then:
 
 ```bash
-anfs report check                       # can this machine file one (ok/fail per item; exit 1 on a fail)
-anfs report status <id>                 # open, closed, fixed, or available (the fix is in this machine's checkout)
-anfs report ls [--status=open]          # BUG STATUS PACKAGE TITLE AGE of the reports where they are created
-anfs report wait <id> --timeout 3600    # until available (0) or the timeout (1)
-anfs report close <id> --commit <sha>   # whoever merges the fix: recorded, and the issue closed
-anfs report close <id> --reason TEXT    # closed with no fix (not a bug); status says closed
-anfs report reopen <id> [--reason TEXT] # a close that was wrong
-anfs report note <id> --body-file F|-   # a note added (anfsd: the same tests failed again on main)
+anfs bug check                       # can this machine file one (ok/fail per item; exit 1 on a fail)
+anfs bug status <id>                 # open, closed, fixed, or available (the fix is in this machine's checkout)
+anfs bug ls [--status=open]          # BUG STATUS PACKAGE TITLE AGE of the reports where they are created
+anfs bug wait <id> --timeout 3600    # until available (0) or the timeout (1)
+anfs bug close <id> --commit <sha>   # whoever merges the fix: recorded, and the issue closed
+anfs bug close <id> --reason TEXT    # closed with no fix (not a bug); status says closed
+anfs bug reopen <id> [--reason TEXT] # a close that was wrong
+anfs bug note <id> --body-file F|-   # a note added (anfsd: the same tests failed again on main)
 ```
 
 The core skill `anfs-bug-report` is how an agent uses it: it reproduces the bug minimally, runs
-`anfs report` with the fields (never choosing where it goes, never calling `gh`), keeps the id,
+`anfs bug` with the fields (never choosing where it goes, never calling `gh`), keeps the id,
 runs `wait` in the background; invoked with no bug in hand (`/anfs-bug-report check`) it runs
-`anfs report check`. Install it like the other core skills: `psm install anfs/anfs-bug-report`.
+`anfs bug check`. Install it like the other core skills: `psm install anfs/anfs-bug-report`.
 
 `anfs notify "<title>" "<message>"` is the toolkit's one notifier: an OS notification to you at
 this machine, through `ANFS_NOTIFY_CMD` when it is set (run by `sh`, the text in `ANFS_NOTIFY_TITLE`
@@ -78,7 +77,7 @@ It depends on `ppm` (what `anfs source install` and the stacks run) and nothing 
 the toolkit — `pcm`, `psm`, `wsm` and the `podman`, `varlock` and `node` they run on — is the stack
 `anfs/system`: `stm install system` installs it (install.sh does), `anfs implode` removes it.
 
-**Customizing it.** Your own repo's `anfs` package (`<you>/anfs`, which `anfs onboard` creates; `<you>` is its
+**Customizing it.** Your own repo's `anfs` package (`<you>/anfs`, which `anfs setup` creates; `<you>` is its
 name, never `user`) is
 a layer of this one: an `anfs.env` there would replace this one whole. Your sources are never in a
 package: they are `~/.config/anfs/machine.yml`, written by `anfs organization` and `anfs source`. This machine's values go in `~/.config/anfs/anfs.local.env` (each tool's in
@@ -156,7 +155,7 @@ core's (`lib/anfs/work.sh`).
 trips are in the anfs-dev source.
 
 **Events** (`lib/anfs/events.sh`): `anfs_event_log` appends one CloudEvent per line to
-`~/.local/state/anfs/events/<space id>/<YYYY-MM>.jsonl` (`host/` outside any space); `anfs report`
+`~/.local/state/anfs/events/<space id>/<YYYY-MM>.jsonl` (`host/` outside any space); `anfs bug`
 logs `report.created` and `report.closed`, `anfs organization` and `anfs source` `organization.added|removed|changed` and `source.added|removed|changed|updated` (the merged view, last seen in `$XDG_STATE_HOME/anfs/sources.view`), ppm `package.*`. `anfs event ls [SPEC...] [--all]` reads every space and
 the machine scope (SPECs resolved by wsm), with `--type`, `--subject`, `--since`, `--by`, `--after`,
 `--json`, and `-f [--once]` to follow or wait. `ANFS_EVENT_LOG=off` turns it off. AGENTS.md "Events".

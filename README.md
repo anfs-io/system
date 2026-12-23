@@ -132,7 +132,7 @@ are per project rather than per machine.
 **Then make it yours**
 
 ```bash
-anfs onboard
+anfs setup
 ```
 
 This offers the packages that take part in onboarding (git and GitHub, ssh, 1Password), walks
@@ -186,7 +186,7 @@ to ask the owner to run.
 
 ## A New Machine From Your Own Repo
 
-Once you have a customization repo (see [`anfs onboard`](packages/ppm/README.md#your-own-repo)),
+Once you have a customization repo (see [`anfs setup`](packages/ppm/README.md#your-own-repo)),
 pass its URL to the installer. It becomes the default source of your own organisation, the
 highest priority one (`resolve: auto`, priority 1 in `~/.config/anfs/machine.yml`), named for
 its GitHub owner (`you` below; `--as <name>` names it yourself), and its `anfs` package, when it
@@ -239,10 +239,10 @@ ppm install -f you/anfs
 
 ## Reporting a Bug
 
-`anfs report --title "..." --actual "..." [--package anfs/pcm]` creates an issue with the
+`anfs bug --title "..." --actual "..." [--package anfs/pcm]` creates an issue with the
 diagnostics a fixer needs (versions, each source's commit, the log's failures), on the owning
 repo's GitHub or in a file of your own (`ANFS_REPORT_TO` in `~/.config/anfs/anfs.local.env`).
-`anfs report check` says whether this machine can file one; `anfs report status <id>` and `wait`
+`anfs bug check` says whether this machine can file one; `anfs bug status <id>` and `wait`
 follow it until the fix is here. Agents use the `anfs-bug-report` skill, which runs it.
 
 `agm interaction new --kind relay --layers anfs,cnfs --what "..."` creates a candidate for a case where a
@@ -253,7 +253,7 @@ workaround, a guess at another layer's intent); `agm interaction ls` lists them.
 ## Events
 
 The tools write what happened to an event log per space (`~/.local/state/anfs/events/`, one
-CloudEvent per line): `anfs report` files `report.created` and `report.closed`, `anfs organization` and
+CloudEvent per line): `anfs bug` files `report.created` and `report.closed`, `anfs organization` and
 `anfs source` (update, add, remove, a change to the settings) `organization.added`, `.removed`,
 `.changed` and `source.updated`, `source.added`, `source.removed`, `source.changed`, `ppm install` and `remove` `package.installed`, `package.removed` and
 `package.failed`. `wsm event ls` reads the space you are in, `anfs event ls` every space; `-f

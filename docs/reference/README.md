@@ -65,7 +65,7 @@ both. Two of anfs's apply to every tool that writes into a source:
 | `rsm` | [packages/rsm](../../packages/rsm/README.md) | the report suite manager: a space's reports, its records checked against its repos, findings and counted scores |
 | `vrm` | [packages/vrm](../../packages/vrm/README.md) | the release manager: a set of repos versioned, tagged and recorded together, and the pre-release between releases |
 | `tsm` | [packages/tsm](../../packages/tsm/README.md) | an optional extension (`anfs package install anfs/tsm`): Tailscale, and tsm, which joins this machine to a tailnet from config and serves what a file declares |
-| `iso` | `iso help` (anfs/anfs) | the ISO catalog and store that images and machines install from |
+| `iso` | `iso help` (anfs/iso; pmm and ventoy depend on it) | the ISO catalog and store that images and machines install from |
 | nats | [packages/nats](../../packages/nats/README.md) | NATS with JetStream: the bus |
 | `agm` | [packages/agm](../../packages/agm/README.md) | the agent manager: the agents a source defines, the harnesses that run them, what each gets (instructions, skills, MCP servers, hooks), a space's long-running agents, and the runs dispatch starts |
 | anfsd | [packages/anfsd](../../packages/anfsd/README.md) | the daemon: ships events, dispatches agents, `anfs bus`, `anfs inbox` |

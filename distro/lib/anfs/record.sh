@@ -17,7 +17,7 @@
 #   stack:<id>        stm install|remove of a stack (stack:anfs/system)
 #   space:<id>        a space's (wsm; not built yet)
 #   package:<pkg>     a package asks for it (psm: a package's skills; not built yet)
-#   onboard           anfs onboard (not built yet)
+#   onboard           anfs setup (not built yet)
 #   dep:<pkg>         ppm's own: an installed package depends on it (dep:anfs/app)
 #
 # ("claims" in ppm also names `ppm file claim`'s claims.yml, which is about who owns a file. The

@@ -23,7 +23,7 @@
 #           [--table "<HEADER:key>..."] [--detail "<key[shape][:Label]>..." [--detail-json array|records]]
 #   cli_group <name> "<summary>"       a command that only holds sub-commands
 #     [--default <sub>]                options with no sub-command go to <name> <sub>
-#                                      (`anfs report --title x` is `anfs report new --title x`)
+#                                      (`anfs bug --title x` is `anfs bug new --title x`)
 #   cli_section "<title>" [--steps]    the commands declared after it, beside the next one (the
 #                                      top level's, or one group's), are listed under <title> in
 #                                      help, after the others (anfs: Tools; cim device: Add).
@@ -48,7 +48,7 @@
 #                                      with anfs_wrote, and cli_dispatch commits them once it
 #                                      returns 0 when asked (commit.sh; `anfs tool check`'s commit)
 #   --asks                             under -i the command asks for what it needs itself
-#                                      (anfs onboard: declared questions, anfs_prompt); cli.sh
+#                                      (anfs setup: declared questions, anfs_prompt); cli.sh
 #                                      only checks the terminal (77) and -y (64)
 #   --grant read                       the command only reads: the toolkit API (anfs rpc) runs it
 #                                      under the read grant. Without it a command is a write
@@ -131,7 +131,7 @@
 #                            (methods.sh)
 #
 # A cmd_ function nothing declared still runs: that is how a tool keeps plumbing (`psm path`,
-# `pcm __compose`) out of its help; in a group, a sub-command named __<name> (`anfs report
+# `pcm __compose`) out of its help; in a group, a sub-command named __<name> (`anfs bug
 # __sink`: cmd_report___sink). Only cmd_ functions run, so a tool's internals are never
 # reachable from its command line by accident.
 #
@@ -244,7 +244,7 @@ declare -gA CLI_GRANT=() CLI_WRITE_IF=()
 # (its kind declared with ...)
 declare -gA CLI_RESULT=() CLI_OPT_MANY=()
 # name -> 1 when the command asks for what it needs under -i itself (cli_cmd --asks): cli.sh
-# checks the terminal and -y, and asks nothing (anfs onboard: its questions are declared)
+# checks the terminal and -y, and asks nothing (anfs setup: its questions are declared)
 declare -gA CLI_ASKS=()
 # name -> 1 when its method in the toolkit API is stable (cli_cmd --stable); else it is experimental
 declare -gA CLI_STABLE=()
@@ -1005,7 +1005,7 @@ _cli_find() {
     fi
     [[ -n "$w2" && "$w2" != -* ]] || return 2
     w2="${CLI_ALIAS_TO[$w1 $w2]:-$w1 $w2}"
-    # a group's plumbing: a cmd_ function nothing declared (anfs report __sink)
+    # a group's plumbing: a cmd_ function nothing declared (anfs bug __sink)
     [[ -n "${CLI_KIND[$w2]:-}" ]] || { [[ "${w2#* }" == __* ]] && cli_has "$w2"; } || return 2
     _CLI_NAME="$w2" _CLI_SHIFT=2
     return 0

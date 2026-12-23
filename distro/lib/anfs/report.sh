@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# anfs: `anfs report`, a bug in an anfs tool as an issue in markdown, created where the machine says
+# anfs: `anfs bug`, a bug in an anfs tool as an issue in markdown, created where the machine says
 #
-#   anfs report [new] --title T [--package PKG] [--expected TEXT] [--actual TEXT] [--steps TEXT]
+#   anfs bug [new] --title T [--package PKG] [--expected TEXT] [--actual TEXT] [--steps TEXT]
 #                     [--body-file F|-] [-n] [-y]      build it, create it, print its id
-#   anfs report diag                                    the diagnostics block only
-#   anfs report check                                   can this machine create one: CHECK STATUS DETAIL
-#   anfs report status <id>                             open, fixed or available (exit 0, 1, 1; 2 unknown)
-#   anfs report list [id...] [--status=S] [--package=PKG]   BUG STATUS PACKAGE TITLE AGE of where they are created
-#   anfs report show <id> [--host H]                    the report (the record; GitHub: the issue;
+#   anfs bug diag                                    the diagnostics block only
+#   anfs bug check                                   can this machine create one: CHECK STATUS DETAIL
+#   anfs bug status <id>                             open, fixed or available (exit 0, 1, 1; 2 unknown)
+#   anfs bug list [id...] [--status=S] [--package=PKG]   BUG STATUS PACKAGE TITLE AGE of where they are created
+#   anfs bug show <id> [--host H]                    the report (the record; GitHub: the issue;
 #                                                       created on another host: from its event)
-#   anfs report close <id> --commit SHA [--source S] [--reason T]  the fix: recorded, closed
-#   anfs report close <id> --reason TEXT                closed with no fix (not a bug; anfsd's)
-#   anfs report reopen <id> [--reason TEXT]             open again
-#   anfs report note <id> --body-file F|-               a note added (anfsd's post-merge: failed again)
-#   anfs report wait <id> [--timeout S]                 until available (0) or the timeout (1), on events
-#   anfs report __sink                                  plumbing: render one report.* event (stdin)
+#   anfs bug close <id> --commit SHA [--source S] [--reason T]  the fix: recorded, closed
+#   anfs bug close <id> --reason TEXT                closed with no fix (not a bug; anfsd's)
+#   anfs bug reopen <id> [--reason TEXT]             open again
+#   anfs bug note <id> --body-file F|-               a note added (anfsd's post-merge: failed again)
+#   anfs bug wait <id> [--timeout S]                 until available (0) or the timeout (1), on events
+#   anfs bug __sink                                  plumbing: render one report.* event (stdin)
 #
 # WHERE IT GOES is ANFS_REPORT_TO (anfs.env; a machine's in anfs.local.env), never the caller's
 # choice: `github` (the default) or a file (a leading ~/ is $HOME; it must then be absolute).
@@ -28,7 +28,7 @@
 #           (set -C) as the next free r-<YYYYMMDD>-<n> of that space (its records and the file's
 #           headings both counted), so two sinks or two writers in one space never share an id.
 #           THE FILE is a view of the records: anfsd's consumer anfsd-sink-report runs
-#           `anfs report __sink` with each report.* event, which appends a record whose
+#           `anfs bug __sink` with each report.* event, which appends a record whose
 #           `## <id> ` heading is not there yet (report.created) or rewrites that section's Status
 #           line from the record (report.closed), or the whole section from it (report.noted),
 #           under a mkdir lock beside the file. When anfsd is
@@ -108,11 +108,11 @@ _anfs_report_need() {
 }
 
 anfs_report_cli() {
-  cli_group report "Report a bug in an anfs tool, and follow it until it is fixed
+  cli_group bug "Report a bug in an anfs tool, and follow it until it is fixed
 
 Report a bug in an anfs tool, where ANFS_REPORT_TO says (github or a file),
 and follow it until the fix is here" --default new
-  cli_cmd "report new" "Create a report and print its id
+  cli_cmd "bug new" "Create a report and print its id
 
 Build the report (title, expected, actual, steps, and the diagnostics),
 create it, and print its id. No sub-command: these options go here" \
@@ -124,18 +124,18 @@ create it, and print its id. No sub-command: these options go here" \
     --opt "--body-file FILE: More text, placed first (- reads stdin)" \
     --opt "-n --dry-run: Print the report and where it would go; file nothing (no gh call)" \
     --opt "-y --yes: Do not ask before creating it on GitHub"
-  cli_cmd "report diag" "Print the diagnostics block only
+  cli_cmd "bug diag" "Print the diagnostics block only
 
 Print the diagnostics block only: versions, sources, packages, the log's failures" --grant read --result text
-  cli_cmd "report check" "Can this machine create a report
+  cli_cmd "bug check" "Can this machine create a report
 
 Can this machine create a report: one ok or fail row per item; exit 1
 when one fails" --table "CHECK:check STATUS:status DETAIL:detail" --grant read
-  cli_cmd "report status" "A report's status: open, fixed or available
+  cli_cmd "bug status" "A report's status: open, fixed or available
 
 open, fixed (not yet in this host's checkout) or available; exit 0
 when available, 1 otherwise, 2 for an unknown id" --arg "id" --detail text --grant read
-  cli_cmd "report list" "The reports: BUG STATUS PACKAGE TITLE AGE
+  cli_cmd "bug list" "The reports: BUG STATUS PACKAGE TITLE AGE
 
 The reports where ANFS_REPORT_TO keeps them: BUG STATUS PACKAGE TITLE AGE,
 STATUS as report status says. A file: its entries in order (AGE in days, from the
@@ -144,14 +144,14 @@ the newest 100), oldest first. --package=PKG (<org>/<name>, or a name): on the
 repo of the source holding it (default anfs/kernel's); --status=open: only the open ones" --alias ls \
     --table "BUG:id STATUS:status PACKAGE:package TITLE:title AGE:age" --grant read
   # a document as written (detail.sh's exempt): the record, or gh's issue view
-  cli_cmd "report show" "Print a report: its record (a file's), or the GitHub issue
+  cli_cmd "bug show" "Print a report: its record (a file's), or the GitHub issue
 
 Print a report: its record (a file's), or the GitHub issue. A report created on
 another host (a bus joining hosts): from its report.created event in this host's
 log (the title, package and summary; the diagnostics stay on that host)" \
     --opt "--host HOST: The host it was created on (default: this one, else the one whose event names it)" \
     --arg "id" --detail text --grant read
-  cli_cmd "report close" "Record the commit that fixes a report and close it
+  cli_cmd "bug close" "Record the commit that fixes a report and close it
 
 Record the commit that fixes a report and close it; with --reason and no
 commit, close it with no fix (not a bug)" \
@@ -159,14 +159,14 @@ commit, close it with no fix (not a bug)" \
     --opt "--source SOURCE: The source the commit is in, its id (default: the report's repo's, or anfs/kernel)" \
     --opt "--reason TEXT: Why, one line (required without --commit)" \
     --arg "id"
-  cli_cmd "report reopen" "Open a closed report again (a close that was wrong)" \
+  cli_cmd "bug reopen" "Open a closed report again (a close that was wrong)" \
     --opt "--reason TEXT: Why, one line" --arg "id"
-  cli_cmd "report note" "Add a note to a report
+  cli_cmd "bug note" "Add a note to a report
 
 Add a note to a report: a file's record gets it at its end, under a
 dated heading; github: an issue comment" \
     --opt "--body-file FILE: The note (- reads stdin)" --arg "id"
-  cli_cmd "report wait" "Wait until a report's fix is available here
+  cli_cmd "bug wait" "Wait until a report's fix is available here
 
 Wait until the fix is available here (exit 0), or the timeout (1); 2 for
 an unknown id. Waits on events: the state is read again on the report's
@@ -373,7 +373,7 @@ anfs_report_diag() {
   fi
 }
 
-cmd_report_diag() {
+cmd_bug_diag() {
   local out
   out=$(anfs_report_diag)
   if anfs_json_on; then anfs_result diagnostics "$out"; else printf '%s\n' "$out"; fi
@@ -516,7 +516,7 @@ _anfs_report_json() {
   printf '}\n'
 }
 
-cmd_report_new() {
+cmd_bug_new() {
   local title="${CLI_OPT[title]:-}" bodyfile="${CLI_OPT[body-file]:-}" dry="${CLI_OPT[dry-run]:-false}"
   local text="" report id repo dups="" tmp url rdir
   [[ -n "$title" ]] || cli_usage_err "--title is required"
@@ -572,7 +572,7 @@ cmd_report_new() {
   anfs_require gh "brew install gh"
   dups=$(gh issue list --repo "$repo" --state all --search "$title in:title" --limit 10 \
     --json number,state,title,url --jq '.[] | [(.number|tostring), .state, .title, .url] | @tsv') ||
-    anfs_die "gh issue list on $repo failed (anfs report check)"
+    anfs_die "gh issue list on $repo failed (anfs bug check)"
   if [[ -n "$dups" ]]; then
     {
       echo "possible duplicates on $repo:"
@@ -796,7 +796,8 @@ _anfs_report_items() {
   done
 }
 
-# The line an item's Spec opens with, which names the host and the report: how its item is found
+# The line an item's Spec opens with, which names the host and the report: how its item is found.
+# Its words are a key the items already hold (anfs bug was anfs report until anfs-x11ls): unchanged
 _anfs_report_item_mark() { REPLY="Filed with \`anfs report\` on $1 as $2."; }
 
 # The item of report <rid> created on <host> in <src>, into REPLY (its path); 1 when none. An item
@@ -1105,7 +1106,7 @@ _anfs_report_item_render_locked() {
       if [[ -n "$_R_DSUM" ]]; then body+="$_R_DSUM"$'\n\n'
       else body+="(no summary in its event)"$'\n\n'
       fi
-      body+="The whole report, with its diagnostics$([[ "$_R_DC" != true ]] || echo " and the rest of its text"), is on $host: \`anfs report show $rid\` there."
+      body+="The whole report, with its diagnostics$([[ "$_R_DC" != true ]] || echo " and the rest of its text"), is on $host: \`anfs bug show $rid\` there."
     fi
     [[ -n "$title" ]] || title="$rid (created on $host)"
     [[ "$kind" != created ]] || _R_ITEM_WHAT="$title"
@@ -1135,14 +1136,14 @@ _anfs_report_item_render_locked() {
         while [[ "$more" == $'\n'* ]]; do more="${more#$'\n'}"; done
         while [[ "$more" == *$'\n' ]]; do more="${more%$'\n'}"; done
       else
-        line="- $rid: noted on $host ($EV_TIME); \`anfs report show $rid\` there"
+        line="- $rid: noted on $host ($EV_TIME); \`anfs bug show $rid\` there"
       fi ;;
     *) return 0 ;;
   esac
   _anfs_report_item_update "$file" "$st" "$closed" "$line" "$more"
 }
 
-# anfs report __sink (plumbing, anfsd's consumer anfsd-sink-report): one event line on stdin.
+# anfs bug __sink (plumbing, anfsd's consumer anfsd-sink-report): one event line on stdin.
 # report.created, report.closed, report.reopened and report.noted of a record are rendered into ANFS_REPORT_TO's file when the
 # record is in that file's space; anything else is nothing to do (exit 0). 1 when the render
 # fails (anfsd delivers it again). When the render wrote the file, one line on stdout for anfsd's
@@ -1152,7 +1153,7 @@ _anfs_report_item_render_locked() {
 # is then item<TAB><item file><TAB><id><TAB><kind><TAB><title, Status value, or noted><TAB><item id>,
 # also when nothing changed but the item is not committed yet (written while anfsd was down).
 # Another host's event is nothing to do for a plain file (its record is on that host).
-cmd_report___sink() {
+cmd_bug___sink() {
   local line rec kind what here foreign=false host rdir iid
   IFS= read -r line || [[ -n "$line" ]] || return 0
   _anfs_report_need _anfs_ev_parse events.sh
@@ -1321,7 +1322,7 @@ _anfs_report_judge() {
     return 1
   fi
   if [[ -n "${_R_NOFIX:-}" ]]; then
-    local why="${_R_NOFIX% (anfs report close, *)}"
+    local why="${_R_NOFIX% (anfs bug close, *)}"
     _R_STATUS=closed _R_DETAIL="closed with no fix: ${why% (????-??-??)}"
     return 1
   fi
@@ -1346,7 +1347,7 @@ _anfs_report_say_state() {
   fi
 }
 
-cmd_report_status() {
+cmd_bug_status() {
   local rc=0
   _anfs_report_state "$1" || rc=$?
   case "$rc" in
@@ -1482,7 +1483,7 @@ _anfs_report_store_entries() {
   done
 }
 
-cmd_report_list() {
+cmd_bug_list() {
   local id title st pkg rdir today num created fix repo state age hms out store here
   gitsrc_collect
   _anfs_report_dest
@@ -1527,7 +1528,7 @@ cmd_report_list() {
     --jq 'sort_by(.number) | .[] | [(.number|tostring), .state, .createdAt,
       (((.body // "") | capture("Package: `(?<p>[^`]+)`") | .p) // ""), .title,
       ([(.comments // [])[] | .body | split("\n")[0] | select(startswith("Fixed in "))] | last // "")] | join("\u001f")') ||
-    anfs_die "gh issue list on $repo failed (anfs report check)"
+    anfs_die "gh issue list on $repo failed (anfs bug check)"
   {
     while IFS="$ANFS_US" read -r num st created pkg title fix; do
       [[ -n "$num" ]] || continue
@@ -1544,7 +1545,7 @@ cmd_report_list() {
   } | anfs_table
 }
 
-cmd_report_show() {
+cmd_bug_show() {
   local id="$1" rec host="${CLI_OPT[host]:-}" here
   _anfs_report_parse_id "$id" || anfs_fail 2 "'$id' is no report id (r-<date>-<n>, or owner/repo#<n>)"
   if [[ "$_R_KIND" == file ]]; then
@@ -1606,7 +1607,7 @@ _anfs_report_show_event() {
     anfs_fail 2 "no report $id here: no record${_R_FILE:+ in $(anfs_display "$ANFS_STATE_HOME/reports")}, and no report.created of it in this host's log"
   fi
   if (( ${#created[@]} > 1 )); then
-    anfs_fail 2 "$id was created on more than one host ($(printf '%s\n' "${!created[@]}" | LC_ALL=C sort | paste -sd, - | sed 's/,/, /g')): anfs report show $id --host <host>"
+    anfs_fail 2 "$id was created on more than one host ($(printf '%s\n' "${!created[@]}" | LC_ALL=C sort | paste -sd, - | sed 's/,/, /g')): anfs bug show $id --host <host>"
   fi
   h="${!created[*]}" line="${created[$h]}"
   _anfs_ev_parse "$line"
@@ -1638,9 +1639,9 @@ _anfs_report_show_event() {
   if [[ -n "$summary" ]]; then printf '%s\n' "$summary"; else printf '(no summary: created by an anfs before remote-agents/03)\n'; fi
   printf '\n'
   if [[ "$cut" == true ]]; then
-    anfs_info "cut: the whole report, with its diagnostics, is on $h (anfs report show $id there)"
+    anfs_info "cut: the whole report, with its diagnostics, is on $h (anfs bug show $id there)"
   else
-    anfs_info "from its event; the diagnostics are on $h (anfs report show $id there)"
+    anfs_info "from its event; the diagnostics are on $h (anfs bug show $id there)"
   fi
 }
 _R_EV_LATER=()
@@ -1675,7 +1676,7 @@ _anfs_report_wait_event() {
 # The state once; then the report's scope and the machine scope followed (events.sh), the state read
 # again only on a report.closed of this id or a source.updated: one git merge-base per event, none
 # per tick. A GitHub issue closed by hand logs nothing: wait sees it at the next source.updated.
-cmd_report_wait() {
+cmd_bug_wait() {
   local id="$1" timeout="${CLI_OPT[timeout]:-3600}"
   [[ "$timeout" =~ ^[0-9]+$ ]] || cli_usage_err "--timeout is seconds"
   _anfs_report_need anfs_event_follow events.sh
@@ -1703,7 +1704,7 @@ cmd_report_wait() {
   return 1
 }
 
-cmd_report_close() {
+cmd_bug_close() {
   local id="$1" commit="${CLI_OPT[commit]:-}" src="${CLI_OPT[source]:-}" reason="${CLI_OPT[reason]:-}" day st s
   reason="${reason//[$'\n\r\t']/ }"
   [[ -n "$commit" || -n "$reason" ]] || cli_usage_err "--commit is required (or --reason, to close with no fix)"
@@ -1737,12 +1738,12 @@ cmd_report_close() {
   fi
   anfs_require gh "brew install gh"
   if [[ -n "$commit" ]]; then
-    gh issue comment "$_R_NUM" --repo "$_R_REPO" --body "Fixed in $src $commit (anfs report close, $day)${reason:+$'\n\n'$reason}" >/dev/null ||
+    gh issue comment "$_R_NUM" --repo "$_R_REPO" --body "Fixed in $src $commit (anfs bug close, $day)${reason:+$'\n\n'$reason}" >/dev/null ||
       anfs_die "gh issue comment on $id failed"
     gh issue close "$_R_NUM" --repo "$_R_REPO" >/dev/null || anfs_die "gh issue close on $id failed"
     data=("commit=$commit" "source=$src")
   else
-    gh issue comment "$_R_NUM" --repo "$_R_REPO" --body "Closed: $reason (anfs report close, $day)" >/dev/null ||
+    gh issue comment "$_R_NUM" --repo "$_R_REPO" --body "Closed: $reason (anfs bug close, $day)" >/dev/null ||
       anfs_die "gh issue comment on $id failed"
     gh issue close "$_R_NUM" --repo "$_R_REPO" --reason "not planned" >/dev/null || anfs_die "gh issue close on $id failed"
   fi
@@ -1754,7 +1755,7 @@ cmd_report_close() {
   fi
 }
 
-cmd_report_reopen() {
+cmd_bug_reopen() {
   local id="$1" reason="${CLI_OPT[reason]:-}"
   reason="${reason//[$'\n\r\t']/ }"
   _anfs_report_parse_id "$id" || anfs_fail 2 "'$id' is no report id (r-<date>-<n>, or owner/repo#<n>)"
@@ -1769,7 +1770,7 @@ cmd_report_reopen() {
   fi
   anfs_require gh "brew install gh"
   gh issue reopen "$_R_NUM" --repo "$_R_REPO" >/dev/null || anfs_die "gh issue reopen on $id failed"
-  gh issue comment "$_R_NUM" --repo "$_R_REPO" --body "Reopened${reason:+: $reason} (anfs report reopen)" >/dev/null ||
+  gh issue comment "$_R_NUM" --repo "$_R_REPO" --body "Reopened${reason:+: $reason} (anfs bug reopen)" >/dev/null ||
     anfs_die "gh issue comment on $id failed"
   _anfs_report_event_log --machine report.reopened "$id" ${data[@]+"${data[@]}"}
   if anfs_json_on; then anfs_result id "$id" status open reason "$reason"
@@ -1777,7 +1778,7 @@ cmd_report_reopen() {
   fi
 }
 
-cmd_report_note() {
+cmd_bug_note() {
   local id="$1" bodyfile="${CLI_OPT[body-file]:-}" text day rec tmp
   [[ -n "$bodyfile" ]] || cli_usage_err "--body-file is required (- reads stdin)"
   if [[ "$bodyfile" == - ]]; then
@@ -1805,7 +1806,7 @@ cmd_report_note() {
   fi
   anfs_require gh "brew install gh"
   tmp=$(mktemp "${TMPDIR:-/tmp}/anfs-report.XXXXXX")
-  printf '%s\n\n(anfs report note, %s)\n' "$text" "$day" > "$tmp"
+  printf '%s\n\n(anfs bug note, %s)\n' "$text" "$day" > "$tmp"
   if ! gh issue comment "$_R_NUM" --repo "$_R_REPO" --body-file "$tmp" >/dev/null; then
     rm -f "$tmp"
     anfs_die "gh issue comment on $id failed"
@@ -1918,7 +1919,7 @@ _anfs_report_check_skill() {
   esac
 }
 
-cmd_report_check() {
+cmd_bug_check() {
   local out s from
   _R_ROWS=() _R_FAILED=""
   gitsrc_collect

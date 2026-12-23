@@ -882,7 +882,7 @@ _anfs_ev_ls_line() {
 }
 
 # Position on each scope's newest month's files at their ends, so anfs_event_follow reads only what is
-# appended from now (anfs report wait: the state is read after this, so nothing falls between)
+# appended from now (anfs bug wait: the state is read after this, so nothing falls between)
 anfs_event_follow_init() {
   local d f
   local -a files got

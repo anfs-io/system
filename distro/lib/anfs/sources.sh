@@ -1569,7 +1569,7 @@ gitsrc_url_norm() {
 # else the GitHub owner's name, lower case (github.com/rjayroach/.anfs: rjayroach); else (another
 # host, a local path) the repo's name. A GitHub repo other than .anfs, another host and a local
 # path are its default source's origin. Messages on stderr; the label on stdout. What anfs setup
-# --repo and anfs onboard run.
+# --repo and anfs setup run.
 gitsrc_add_own() {
   local url="$1" as="${2:-}" label="" owner="" repo="" u i src_origin=""
   [[ "$url" != "~"* ]] || url="$HOME${url:1}"
@@ -1720,7 +1720,7 @@ gitsrc_stale() {
 # names it by URL): it is a checkout elsewhere, someone's working copy (gitsrc_linked). Sources with uncommitted changes are
 # skipped and stay stale. False if any was skipped or failed. Each source whose HEAD moved (a
 # clone, a pull that brought commits) is a source.updated event in the machine scope (subject the
-# id; from, to: the commits), when the tool has events.sh (anfs does): anfs report wait reads a
+# id; from, to: the commits), when the tool has events.sh (anfs does): anfs bug wait reads a
 # fix's state again on it.
 # --auto: skipped sources are reported in one line (via debug with GITSRC_QUIET_SKIPPED=true).
 gitsrc_update() {
@@ -2134,7 +2134,7 @@ gitsrc_link_local() {
   [[ "${GITSRC_LINK_LOCAL:-false}" == true ]] && return 0
   [[ "$path" == "~"* ]] && path="$HOME${path:1}"
   gitsrc_subdir "$name"; dir="$GITSRC_REPOS_DIR/$REPLY"
-  # The source may be the directory itself (a repo created in place, e.g. by anfs onboard)
+  # The source may be the directory itself (a repo created in place, e.g. by anfs setup)
   [[ "$path" == "$dir" ]] && return 0
   if [[ -d "$dir" && ! -L "$dir" && -d "$path" ]] && [[ "$(cd -P -- "$dir" && pwd -P)" == "$(cd -P -- "$path" && pwd -P)" ]]; then return 0; fi
   if [[ -L "$dir" ]]; then

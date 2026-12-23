@@ -1,6 +1,6 @@
 version: 0.50.0
 description: "The full setup: about you, your keys and GitHub, your settings and your passwords"
-# A profile for `anfs onboard`: the packages, and so the steps, in play. The default one (anfs
+# A profile for `anfs setup`: the packages, and so the steps, in play. The default one (anfs
 # onboard takes it unless --profile names another; --profile ask: pick one). Its description is
 # the line a newcomer reads first, so it is written for one (no tool names).
 # anfs/git: identity, github, publish; anfs/ssh: key, access; anfs/vsm: backend (its picks,

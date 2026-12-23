@@ -145,8 +145,8 @@ anfs gives coding agents the same footing as people:
 
 - **Skills.** psm links a source's skills into every installed harness's skills folder; a space's
   `skills:` links them into that space.
-- **Bug reports.** `anfs report` files a bug with diagnostics, to GitHub or to a file, and
-  `anfs report wait` follows it until the fix is on this machine.
+- **Bug reports.** `anfs bug` files a bug with diagnostics, to GitHub or to a file, and
+  `anfs bug wait` follows it until the fix is on this machine.
 - **Dispatch.** A space's `space.yml` declares roles (`agents:`) and rules (`rules:`, each `on:`
   an event and `wake: <role>`): an event starts an agent CLI (claude, opencode, pi, antigravity) in a job of its own, supervised by anfsd.
   What it commits lands (merge, install, push) once the person approves in `anfs inbox`, or by

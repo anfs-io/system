@@ -1301,7 +1301,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   [ "${lines[2]}" = 0 ]
 }
 
-@test "lists: sourcing anfs.sh again in zsh, with the noglob aliases set, still parses" {
+@test "lists: sourcing anfs.sh (and anfs/iso's iso.sh) again in zsh, with the noglob aliases set, still parses" {
   command -v zsh >/dev/null || skip "no zsh"
   local bin="$BATS_TEST_TMPDIR/bin"
   mkdir -p "$bin"
@@ -1310,7 +1310,9 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   chmod +x "$bin/anfs" "$bin/iso"
   # the rc files sourced again (zsrc, ppm install's reload) after the first prompt made the aliases
   run env PATH="$bin:$PATH" zsh -f -c "alias iso='noglob iso' anfs='noglob anfs' ll='ls -l'
-    source '$BATS_TEST_DIRNAME/../home/.config/sh/10-lib/anfs.sh' && whence -w iso anfs; alias ll"
+    anfs_complete() { :; }
+    source '$BATS_TEST_DIRNAME/../home/.config/sh/10-lib/anfs.sh' &&
+      source '$BATS_TEST_DIRNAME/../../iso/home/.config/sh/20-tools/iso.sh' && whence -w iso anfs; alias ll"
   [ "$status" -eq 0 ]
   [[ "$output" != *"parse error"* ]]
   [ "${lines[0]}" = "iso: function" ]

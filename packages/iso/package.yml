@@ -1,0 +1,7 @@
+version: 0.51.0-dev.7
+author: rjayroach
+description: "iso: the ISO catalog and the store pmm and ventoy share"
+# The iso command (anfs-x11ls: its own package, no longer anfs/anfs's), on core's lib/anfs/iso.sh,
+# which pmm and ventoy source too; they depend on this package so the catalog's commands are
+# there where the store is used. Its completion and iso src cd (sh/20-tools/iso.sh).
+depends: [anfs/anfs]

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Onboarding steps a package contributes to `anfs onboard` (lib/anfs/onboard.sh is the runner)
+# Onboarding steps a package contributes to `anfs setup` (lib/anfs/onboard.sh is the runner)
 #
 # A package joins the walk by declaring it in package.yml:
 #
@@ -11,7 +11,7 @@
 #         after: [key, pm]                 steps it follows; names no installed package has are
 #         before: [repo]                   ignored, so these never require another package
 #         questions:                       what the step needs from the person; each is an
-#           - name: name                   option of anfs onboard too (--name NAME), and the walk
+#           - name: name                   option of anfs setup too (--name NAME), and the walk
 #             prompt: Your name, for git   answers it before the step runs (asked, -y's default,
 #             default: {run: [git, config, --global, user.name]}   or an answers file)
 #
@@ -21,7 +21,7 @@
 # and defining, in its install.sh, for each step (a dash in the name is an underscore here):
 #
 #   onboard_<step>_detect   true when there is nothing to do. No side effects: it is all that
-#                           `anfs onboard --check` runs. It says what it found (onboard_detail)
+#                           `anfs setup --check` runs. It says what it found (onboard_detail)
 #                           and records what later steps need (onboard_set), done or not.
 #   onboard_<step>          detect, then do what is missing, asking first. True when done.
 #

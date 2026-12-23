@@ -44,6 +44,23 @@ setup() {
   export ANFS_PACKAGE_ROOT="$HOME"
 }
 
+@test "the steps only (--steps, a step named, --check, -n): no install, and the install's options refused" {
+  local o
+  for o in "--steps --base" "--check --dev" "-n --sources $DIR" "repo --as me"; do
+    run "$ANFS" setup $o </dev/null
+    [ "$status" -eq 64 ] || { echo "$o: $output"; return 1; }
+    [[ "$output" == *"is the install's: not with the steps only"* ]]
+  done
+  # nothing was set up: no source linked, no package installed
+  [ ! -e "$SOURCES/anfs/kernel" ] && [ ! -d "$HOME/.local/state/ppm/installed" ]
+}
+
+@test "--base: the install only, no steps; not at a terminal the steps wait, said" {
+  run "$ANFS" setup --base --sources "$DIR" </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" != *"== packages"* && "$output" != *"anfs setup --steps at a terminal"* ]]
+}
+
 @test "--base --sources: core linked from DIR, its base packages installed from there, core not cloned" {
   run "$ANFS" setup --base --sources "$DIR"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
@@ -51,7 +68,7 @@ setup() {
   [ "$(readlink "$SOURCES/anfs/kernel")" = "$DIR/anfs/kernel" ]
   # (ppm's install tries the stale sources DIR lacks, as it always does; core is not one)
   not grep -q "system.git" "$BATS_TEST_TMPDIR/calls"
-  [ -L "$HOME/.config/anfs/anfs.env" ] && [ -L "$HOME/.local/bin/iso" ]
+  [ -L "$HOME/.config/anfs/anfs.env" ] && [ -L "$HOME/.config/sh/20-tools/anfs.sh" ]
   # the installed anfs's commands are not linked into ~/.local/bin, nor its library into ~/.local/lib
   [ ! -e "$HOME/.local/bin/anfs" ] && [ ! -e "$HOME/.local/bin/ppm" ] && [ ! -e "$HOME/.local/lib/anfs" ]
   [ -f "$HOME/.local/state/ppm/installed/anfs/anfs.yml" ]
@@ -126,7 +143,7 @@ setup() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"packages"*"root"*"~/.local/share/anfs/extensions"* ]]
   grep -qx "ANFS_PACKAGE_ROOT=~/.local/share/anfs/extensions" "$HOME/.config/anfs/anfs.local.env"
-  [ -L "$root/.config/anfs/anfs.env" ] && [ -L "$root/.local/bin/iso" ]
+  [ -L "$root/.config/anfs/anfs.env" ] && [ -L "$root/.config/sh/20-tools/anfs.sh" ]
   [ -f "$root/.local/state/ppm/installed/anfs/anfs.yml" ] && [ -f "$root/.local/state/ppm/installed/anfs/ppm.yml" ]
   [ ! -e "$HOME/.config/anfs/anfs.env" ] && [ ! -e "$HOME/.local/bin" ] && [ ! -e "$HOME/.local/lib" ]
   [ ! -e "$HOME/.local/state/ppm" ] && [ ! -e "$HOME/.config/sh" ]
