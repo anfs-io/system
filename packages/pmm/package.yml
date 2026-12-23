@@ -1,4 +1,4 @@
-version: 0.51.0-dev.4
+version: 0.51.0-dev.5
 author: rjayroach
 description: The machine manager (pmm), VMs built from images and run on qemu or tart
 depends:
@@ -11,3 +11,17 @@ depends:
 brew:
   macos: [openai/tools/tart]
 links: [.local/lib/pmm/]
+# The kinds pmm owns (the kinds register, core's lib/anfs/kinds; anfs-k61py: core names none of
+# them): machines/<name>/machine.yml and images/<name>/image.yml. stack: what stm needs to hold
+# machines in a stack.yml (lib/anfs/stacks.sh): the status: values and pmm's verb for each, and
+# pmm list --json read as "<machine> TAB <state>" lines
+meta:
+  kinds:
+    - name: machines
+      installed: true
+      order: 30
+      summary: "Machines, their images and networks"
+      stack:
+        status: {running: up, stopped: stop}
+        have: '.[] | select(.status == "running" or .status == "stopped") | .machine + "\t" + .status'
+    - {name: images, installed: true, order: 31}

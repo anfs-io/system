@@ -219,6 +219,20 @@ op_pkg() {
   [ "$(cat "$MISELOG")" = "install mine extra" ]
 }
 
+@test "mise absent (anfs-k61py: core needs none): the package's links are made, its tools named, how to get mise said" {
+  pkg stack tool
+  file stack tool .config/mise/conf.d/tool.toml $'[tools]\nsome = "1"'
+  unset -f mise
+  local bin="$BATS_TEST_TMPDIR/nomise" t
+  mkdir -p "$bin"
+  for t in bash yq git jq; do ! command -v "$t" >/dev/null || ln -sf "$(command -v "$t")" "$bin/$t"; done
+  PATH="$bin:/usr/bin:/bin" run cmd_install tool
+  [ -L "$HOME/.config/mise/conf.d/tool.toml" ]
+  [[ "$output" == *"mise is not installed, so these tools were not: some"* ]]
+  [[ "$output" == *"ppm install mise"* ]]
+  [ ! -e "$MISELOG" ]
+}
+
 @test "a macos/ directory beside home/ is never linked, and PPM_GROUP_ID changes nothing; no warning" {
   pkg stack host
   file stack host .hostrc h

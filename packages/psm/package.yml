@@ -1,4 +1,4 @@
-version: 0.51.0-dev.5
+version: 0.51.0-dev.6
 author: rjayroach
 description: "Agent skills at the user scope: source skills linked live, the rest through npx"
 depends:
@@ -6,5 +6,21 @@ depends:
   - node
 # sections: its section of a new space.yml, skills: (psm section skills; the space-sections
 # contract, lib/anfs/sections.sh), which wsm new asks for
+# kinds: the kind psm owns (the kinds register, core's lib/anfs/kinds; anfs-k61py: core names none
+# of it): skills/<name>/SKILL.md. stack: what stm needs to hold skills in a stack.yml
+# (lib/anfs/stacks.sh): psm takes a stack's claim (install and remove --by stack:<id>), a --build
+# installs them, and psm list --json read as "<skill> TAB <state>" lines (a skill under each
+# address it was asked for by too: an npx address psm intercepted)
 meta:
   sections: {skills: psm}
+  kinds:
+    - name: skills
+      manifest: SKILL.md
+      installed: true
+      order: 15
+      summary: Agent skills
+      stack:
+        claims: true
+        build: true
+        have: '.[] | select(.status == "ok" or .status == "partial") | (.status | sub("^ok$"; "installed")) as $s | ([.skill] + (.asked // []) | unique | .[]) + "\t" + $s'
+

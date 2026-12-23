@@ -32,20 +32,117 @@
 
 # Lines of fields with empty ones in them are joined by this, not a tab (read folds tabs)
 _STACK_US=$'\x1f'
-STACK_KINDS="packages skills containers machines"
-STACK_BUILD_KINDS="packages skills"
-# The kinds whose tools record who asked (by:): a stack claims them, and lets go of them
-STACK_CLAIM_KINDS="packages skills"
-_stack_claims() { [[ " $STACK_CLAIM_KINDS " == *" $1 "* ]]; }
 ANFS_STACKS_STATE="$ANFS_STATE_HOME/stacks"
+
+# --- the kinds a stack holds ---------------------------------------------------------------------
+
+# The kinds a stack may hold (anfs-k61py: stm names none above core): core's packages (ppm's), then
+# every kind of the kinds register (lib/anfs/kinds.sh) whose declaration has stack:, in the
+# register's order. A declaration's stack: (its package.yml, meta.kinds[]):
+#   claims: true      its tool records who asked: install and remove --by stack:<id>
+#   build: true       installed by a --build too
+#   status: {<value>: <verb>}   the status: values an entry may have, and the tool's verb for each
+#   supported: [<word>...]      the tool's check whose 69 says this machine cannot run the kind
+#   have: <yq>        reads `<tool> list --json` as "<resource> TAB <state>" lines
+# STACK_KINDS, STACK_BUILD_KINDS, STACK_CLAIM_KINDS (space-separated, in order) and STACK_K_*[kind]
+# are set on first use (stack_kinds_load); a stack's packages can declare a kind their tool is not
+# installed yet for (_stack_kinds_pending).
+STACK_KINDS="" STACK_BUILD_KINDS="" STACK_CLAIM_KINDS=""
+declare -gA STACK_K_CLAIMS=() STACK_K_BUILD=() STACK_K_STATUS=() STACK_K_SUPPORTED=() STACK_K_HAVE=()
+_STACK_KINDS_LOADED=""
+stack_kinds_load() {
+  [[ -z "$_STACK_KINDS_LOADED" ]] || return 0
+  _STACK_KINDS_LOADED=1
+  local k
+  anfs_kinds_load
+  # packages: ppm's, core's own
+  STACK_KINDS=packages STACK_BUILD_KINDS=packages STACK_CLAIM_KINDS=packages
+  STACK_K_CLAIMS[packages]=true STACK_K_BUILD[packages]=true STACK_K_STATUS[packages]="" STACK_K_SUPPORTED[packages]=""
+  STACK_K_HAVE[packages]='.[] | select(.status != null) | .package + "\tinstalled"'
+  for k in "${ANFS_KINDS[@]}"; do
+    [[ "$k" != packages && "${ANFS_KIND_CLASS[$k]}" == resource && -n "${ANFS_KIND_STACK[$k]:-}" ]] || continue
+    _stack_kind_fields "$k" || continue
+    STACK_KINDS+=" $k"
+    [[ "${STACK_K_BUILD[$k]}" != true ]] || STACK_BUILD_KINDS+=" $k"
+    [[ "${STACK_K_CLAIMS[$k]}" != true ]] || STACK_CLAIM_KINDS+=" $k"
+  done
+}
+# Read again (a kind declared since: _stack_kinds_pending)
+stack_kinds_reload() { _STACK_KINDS_LOADED=""; stack_kinds_load; }
+
+# Kind <k>'s stack: fields into STACK_K_*; 1 when they do not read
+_stack_kind_fields() {
+  local k="$1" out c b st su h
+  out=$(B="${ANFS_KIND_STACK[$k]}" yq -n -r 'strenv(B) | @base64d | from_json | (
+    ((.claims // false) | tostring), ((.build // false) | tostring),
+    ((.status // {}) | to_entries | map(.key + "=" + .value) | join(" ")),
+    ((.supported // []) | join(" ")), (.have // ""))' 2>/dev/null) || return 1
+  { IFS= read -r c; IFS= read -r b; IFS= read -r st; IFS= read -r su; IFS= read -r h; } <<< "$out"
+  [[ -n "$h" ]] || return 1
+  STACK_K_CLAIMS[$k]="$c" STACK_K_BUILD[$k]="$b" STACK_K_STATUS[$k]="$st" STACK_K_SUPPORTED[$k]="$su" STACK_K_HAVE[$k]="$h"
+}
+
+_stack_claims() { stack_kinds_load; [[ " $STACK_CLAIM_KINDS " == *" $1 "* ]]; }
+_stack_is_kind() { stack_kinds_load; [[ " $STACK_KINDS " == *" $1 "* ]]; }
 
 # The tool that installs a kind
 stack_tool() {
-  case "$1" in
-    packages) echo ppm ;; skills) echo psm ;;
-    containers) echo pcm ;; machines) echo pmm ;;
-    *) return 1 ;;
-  esac
+  _stack_is_kind "$1" || return 1
+  echo "${ANFS_KIND_TOOL[$1]}"
+}
+
+# The package that declares kind <k> (what installs its tool), into REPLY: its address, else the
+# tool's name
+_stack_kind_package() {
+  REPLY="${ANFS_KIND_PACKAGE[$1]:-}"
+  [[ "$REPLY" == */* ]] || REPLY="${ANFS_KIND_TOOL[$1]:-$1}"
+}
+
+# The kinds the stacks resolved name that the register does not know: declared by the packages
+# they install (a tool a stack brings, not installed yet: its kind is its package.yml's). Then
+# every resource's kind and status is checked (64: an unknown key, a status its kind does not take)
+_stack_kinds_pending() {
+  local q k r s line missing="" dir
+  stack_kinds_load
+  for q in "${STACK_ORDER[@]}"; do
+    while IFS="$_STACK_US" read -r k r s; do
+      [[ -n "$k" ]] || continue
+      _stack_is_kind "$k" || [[ " $missing " == *" $k "* ]] || missing+=" $k"
+    done <<< "${STACK_RES[$q]}"
+  done
+  if [[ -n "$missing" ]]; then
+    local pkgs="" found
+    for q in "${STACK_ORDER[@]}"; do
+      while IFS="$_STACK_US" read -r k r s; do
+        [[ "$k" != packages || -z "$r" ]] || pkgs+="$r"$'\n'
+      done <<< "${STACK_RES[$q]}"
+    done
+    # each package's directory, the packages' sources read in a subshell (the stacks' are kept)
+    found=$(anfs_sources packages >/dev/null 2>&1
+      while IFS= read -r r; do
+        [[ -n "$r" ]] || continue
+        dir=$(anfs_find packages "$r" 0 2>/dev/null) || continue
+        dir="${dir%%$'\n'*}" dir="${dir##*$'\t'}"
+        [[ -f "$dir/package.yml" ]] && grep -q 'kinds:' "$dir/package.yml" 2>/dev/null && printf '%s\t%s\n' "$r" "$dir/package.yml"
+      done <<< "$pkgs")
+    while IFS=$'\t' read -r r dir; do
+      [[ -n "$r" ]] && anfs_kinds_declare "$r" "$dir"
+    done <<< "$found"
+    stack_kinds_reload
+  fi
+  local vals v
+  for q in "${STACK_ORDER[@]}"; do
+    while IFS="$_STACK_US" read -r k r s; do
+      [[ -n "$k" ]] || continue
+      _stack_is_kind "$k" ||
+        _stack_fail 64 "stack $q: unknown key '$k' (stack.yml takes version, description, stacks, ${STACK_KINDS// /, })"
+      [[ -n "$s" ]] || continue
+      [[ -n "${STACK_K_STATUS[$k]}" ]] || _stack_fail 64 "stack $q: $k: $r: $k take no status"
+      vals=""
+      for v in ${STACK_K_STATUS[$k]}; do vals+="${vals:+ or }${v%%=*}"; done
+      [[ " ${STACK_K_STATUS[$k]} " == *" $s="* ]] || _stack_fail 64 "stack $q: $k: $r: status '$s' ($vals)"
+    done <<< "${STACK_RES[$q]}"
+  done
 }
 
 # The executable of a kind's tool (stack_tool), printed: anfs_tool_bin's
@@ -81,11 +178,17 @@ _stack_load() {
   for key in $(yq -r 'keys | .[]' "$file"); do
     case "$key" in
       version|description) continue ;;
-      stacks|packages|skills|containers|machines) ;;
+      stacks) ;;
       spaces) _stack_fail 64 "stack $q: spaces: is no longer a stack's (a space is installed with wsm install)" ;;
-      *) _stack_fail 64 "stack $q: unknown key '$key' (stack.yml takes version, description, stacks, $STACK_KINDS)" ;;
+      # a kind: checked once the stacks are resolved (_stack_kinds_pending: a stack's packages
+      # may declare it)
+      *) [[ "$key" =~ ^[a-z][a-z0-9-]*$ ]] ||
+           _stack_fail 64 "stack $q: unknown key '$key' (stack.yml takes version, description, stacks and the kinds of resources)" ;;
     esac
     t=$(K="$key" yq -r '.[strenv(K)] | tag' "$file")
+    # a key that is no kind known yet, and no list: no kind at all
+    [[ "$key" == stacks || "$t" == '!!seq' || "$t" == '!!null' ]] || _stack_is_kind "$key" ||
+      _stack_fail 64 "stack $q: unknown key '$key' (stack.yml takes version, description, stacks, ${STACK_KINDS// /, })"
     [[ "$t" != '!!null' ]] || continue
     [[ "$t" == '!!seq' ]] || _stack_fail 64 "stack $q: $key is not a list"
     while IFS= read -r line; do
@@ -104,13 +207,7 @@ _stack_load() {
         *) _stack_fail 64 "stack $q: $key: an entry is a name or a one-key map" ;;
       esac
       [[ -n "$name" ]] || _stack_fail 64 "stack $q: $key: an empty entry"
-      if [[ -n "$status" ]]; then
-        case "$key:$status" in
-          containers:running|containers:stopped|machines:running|machines:stopped) ;;
-          containers:*|machines:*) _stack_fail 64 "stack $q: $key: $name: status '$status' (running or stopped)" ;;
-          *) _stack_fail 64 "stack $q: $key: $name: $key take no status" ;;
-        esac
-      fi
+      # a status: checked against its kind's (_stack_kinds_pending)
       if [[ "$key" == stacks ]]; then
         [[ -z "$status" ]] || _stack_fail 64 "stack $q: stacks: $name: stacks take no status"
         STACK_NEEDS[$q]+="$name"$'\n'
@@ -145,6 +242,7 @@ stack_resolve() {
     _stack_visit "$spec" 0 ""
     STACK_TOP+=("$_STACK_LAST")
   done
+  _stack_kinds_pending
 }
 
 _stack_visit() {
@@ -216,6 +314,7 @@ STACK_GONE_PACKAGES=""
 stack_have_load() {
   local kind bin json tmp
   local -a run=() pids=()
+  stack_kinds_load
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/anfs-have.XXXXXX") || tmp=""
   for kind in "$@"; do
     bin="$(stack_bin "$kind")"
@@ -233,16 +332,11 @@ stack_have_load() {
     if [[ -n "$tmp" ]]; then json=$(< "$tmp/$kind")
     else json=$(_stack_have_list "$kind" "$(stack_bin "$kind")" 2>/dev/null) || json=""
     fi
-    case "$kind" in
-      packages)
-        STACK_HAVE[$kind]=$(yq -p json -o yaml -r '.[] | select(.status != null) | .package + "\tinstalled"' <<< "$json" 2>/dev/null) || true
-        STACK_GONE_PACKAGES=$(yq -p json -o yaml -r '.[] | select(.status == "gone") | .package' <<< "$json" 2>/dev/null) || true ;;
-      containers) STACK_HAVE[$kind]=$(yq -p json -o yaml -r '.[] | select(.status != null and .status != "shadowed") | .container + "\t" + (.status | sub(", shadowed$"; ""))' <<< "$json" 2>/dev/null) || true ;;
-      machines) STACK_HAVE[$kind]=$(yq -p json -o yaml -r '.[] | select(.status == "running" or .status == "stopped") | .machine + "\t" + .status' <<< "$json" 2>/dev/null) || true ;;
-      # A skill under each address it was asked for by too (an npx address psm intercepted)
-      skills) STACK_HAVE[$kind]=$(yq -p json -o yaml -r '.[] | select(.status == "ok" or .status == "partial") | (.status | sub("^ok$"; "installed")) as $s |
-          ([.skill] + (.asked // []) | unique | .[]) + "\t" + $s' <<< "$json" 2>/dev/null) || true ;;
-    esac
+    # what its declaration's have: reads of the tool's list (packages: ppm's, and the gone ones)
+    [[ -z "${STACK_K_HAVE[$kind]:-}" ]] ||
+      STACK_HAVE[$kind]=$(yq -p json -o yaml -r "${STACK_K_HAVE[$kind]}" <<< "$json" 2>/dev/null) || true
+    [[ "$kind" != packages ]] ||
+      STACK_GONE_PACKAGES=$(yq -p json -o yaml -r '.[] | select(.status == "gone") | .package' <<< "$json" 2>/dev/null) || true
   done
   [[ -z "$tmp" ]] || rm -rf -- "$tmp"
 }
@@ -259,6 +353,7 @@ _stack_have_list() {
 _stack_record_kinds() {
   local -a files=("$ANFS_STACKS_STATE"/*/*.yml)
   local have k
+  stack_kinds_load
   REPLY=""
   [[ -f "${files[0]}" ]] || return 0
   have=" $(yq -N -r '.resources[]?.kind' "${files[@]}" 2>/dev/null | tr '\n' ' ') "
@@ -344,6 +439,7 @@ _stack_record_write() {
 _stack_migrate() {
   local f q k kk r fr b bin ok out loaded=false
   local -a mine=() theirs=() all=()
+  stack_kinds_load
   for f in "$ANFS_STACKS_STATE"/*/*.yml; do
     [[ -f "$f" ]] || continue
     [[ "$(yq -r '.claims // false' "$f" 2>/dev/null)" != true ]] || continue
@@ -372,10 +468,11 @@ _stack_migrate() {
           fi
           if [[ ${#theirs[@]} -gt 0 ]]; then "$bin" install -y --by "stack:$q" --if-missing "${theirs[@]}" </dev/null >&2 || ok=false; fi
           ;;
-        skills)
+        *)
           if [[ ${#theirs[@]} -gt 0 ]]; then "$bin" install -y "${theirs[@]}" </dev/null >&2 || ok=false; fi
           "$bin" install -y --by "stack:$q" "${all[@]}" </dev/null >&2 || ok=false
-          # psm 0.2 wrote a bare `stack` claim for every stack: the named one replaces it
+          # a record from before claims may have a bare `stack` claim (psm 0.2's): the named one
+          # replaces it
           $ok && { "$bin" remove -y --by stack "${all[@]}" </dev/null >/dev/null || ok=false; }
           ;;
       esac
@@ -384,7 +481,7 @@ _stack_migrate() {
       echo "${CLI_TOOL:-stm}: $q's record is not migrated yet (a tool failed or is missing); it is tried again next time" >&2
       continue
     fi
-    out=$(yq '.claims = true | (.resources[] | select(.kind == "packages" or .kind == "skills")) |= del(.before)' "$f") &&
+    out=$(CK=" $STACK_CLAIM_KINDS " yq '.claims = true | (.resources[] | select(strenv(CK) | contains(" " + .kind + " "))) |= del(.before)' "$f") &&
       printf '%s\n' "$out" > "$f.tmp" && mv "$f.tmp" "$f"
   done
 }
@@ -479,11 +576,12 @@ stack_install() {
   for k in $STACK_KINDS; do
     [[ -n "${need[$k]:-}" ]] || continue
     [[ ! -x "$(stack_bin "$k")" ]] || continue
-    if [[ -n "${need[packages]:-}" ]] && _stack_provides "$(stack_tool "$k")" "${rows[@]}"; then
+    if [[ -n "${need[packages]:-}" ]] && _stack_provides "$k" "${rows[@]}"; then
       later[$k]=1
       continue
     fi
-    _stack_fail 69 "$(stack_tool "$k") is not installed, and the stack has $k (ppm install anfs/$(stack_tool "$k"))"
+    _stack_kind_package "$k"
+    _stack_fail 69 "$(stack_tool "$k") is not installed, and the stack has $k (ppm install $REPLY)"
   done
   stack_have_load "${!need[@]}"
 
@@ -556,7 +654,8 @@ stack_install() {
         done
         [[ -z "$fp" ]] ||
           _stack_fail 1 "$t is not installed: $fp failed (said above), and ${STACK_TOP[*]} has $k; once that is fixed, run stm install ${STACK_TOP[*]} again"
-        _stack_fail 69 "$t is still not installed after the packages, and the stack has $k (ppm install anfs/$t)"
+        _stack_kind_package "$k"
+        _stack_fail 69 "$t is still not installed after the packages, and the stack has $k (ppm install $REPLY)"
       fi
       stack_have_load "$k"
       todo[$k]=""
@@ -572,17 +671,19 @@ stack_install() {
       done
     fi
     read -ra items <<< "${todo[$k]:-}"
-    # Containers on a machine that can't run them (a Mac VM: pcm machine supported is 69, and pcm
-    # says why): not installed, no status, a warning; the rest of the install goes on
-    if [[ "$k" == containers ]] && _stack_no_containers; then
-      local all=""
+    # A kind this machine can't run (its declaration's supported: check is 69, and its tool says
+    # why: containers on a Mac VM): not installed, no status, a warning; the rest goes on
+    if _stack_unsupported "$k"; then
+      local all="" up
       for line in "${rows[@]}"; do
         IFS="$_STACK_US" read -r kk r s f <<< "$line"
-        [[ "$kk" == containers ]] || continue
+        [[ "$kk" == "$k" ]] || continue
         all+="$r "
         nostatus[$kk|$r]=1
       done
-      echo "${CLI_TOOL:-stm}: containers need virtualization: on a host that has it, pcm up ${all% }" >&2
+      up=" ${STACK_K_STATUS[$k]} " up="${up#* running=}" up="${up%% *}"
+      [[ -n "$up" && "$up" != " "* ]] || up=install
+      echo "${CLI_TOOL:-stm}: $k cannot run on this machine ($(stack_tool "$k") ${STACK_K_SUPPORTED[$k]} said why): on a host that can, $(stack_tool "$k") $up ${all% }" >&2
       items=()
     fi
     if _stack_claims "$k"; then
@@ -666,23 +767,30 @@ _stack_report() {
   done
 }
 
-# Whether pcm says containers can't run on this machine: `pcm machine supported` is 69 (its
-# reason on stderr). Anything else, an older pcm's 64 for an unknown command included, is false:
-# pcm install then runs and fails as it would.
-_stack_no_containers() {
+# Whether kind <k>'s tool says it can't run on this machine: its declaration's supported: check
+# (pcm machine supported) is 69 (its reason on stderr). No check, or anything else (an older
+# tool's 64 for an unknown command included), is false: install then runs and fails as it would.
+_stack_unsupported() {
   local rc=0
-  anfs_tool_bin pcm
-  "$REPLY" machine supported </dev/null >/dev/null || rc=$?
+  local -a check
+  [[ -n "${STACK_K_SUPPORTED[$1]:-}" ]] || return 1
+  read -ra check <<< "${STACK_K_SUPPORTED[$1]}"
+  anfs_tool_bin "$(stack_tool "$1")"
+  "$REPLY" "${check[@]}" </dev/null >/dev/null || rc=$?
   [[ $rc -eq 69 ]]
 }
 
-# Whether the packages among <rows> install <tool> (a package of its name, from any source)
+# Whether the packages among <rows> install kind <k>'s tool: the package that declares it, or a
+# package of its tool's name, from any source
 _stack_provides() {
-  local tool="$1" line k r s f
+  local tool line k r s f pkg
+  tool=$(stack_tool "$1") || return 1
+  _stack_kind_package "$1"; pkg="$REPLY"
   shift
   for line in "$@"; do
     IFS="$_STACK_US" read -r k r s f <<< "$line"
-    [[ "$k" == packages && ( "$r" == "$tool" || "$r" == */"$tool" ) ]] && return 0
+    [[ "$k" == packages ]] || continue
+    [[ "$r" == "$tool" || "$r" == */"$tool" || "$r" == "$pkg" || "$r" == "${pkg##*/}" ]] && return 0
   done
   return 1
 }
@@ -729,23 +837,25 @@ _stack_claim_kind() {
   return $rc
 }
 
-# The status: entries: pcm up|stop, pmm up|stop, and a cloned space's repositories
+# The status: entries: each kind's tool's verb for the value (its declaration's status:; pcm up
+# for running, pcm stop for stopped), in the kinds' order
 _stack_apply_status() {
-  local line k r s f rc=0
+  local line k r s f rc=0 v verb
   local -A by=()
+  local -a cmds=()
   for line in "$@"; do
     IFS="$_STACK_US" read -r k r s f <<< "$line"
     [[ -n "$s" ]] || continue
-    case "$k:$s" in
-      containers:running) by[pcm up]+="$r " ;;
-      containers:stopped) by[pcm stop]+="$r " ;;
-      machines:running)   by[pmm up]+="$r " ;;
-      machines:stopped)   by[pmm stop]+="$r " ;;
-    esac
+    for v in ${STACK_K_STATUS[$k]:-}; do
+      [[ "${v%%=*}" == "$s" ]] || continue
+      verb="$(stack_tool "$k") ${v#*=}"
+      [[ -n "${by[$verb]:-}" ]] || cmds+=("$verb")
+      by[$verb]+="$r "
+    done
   done
   local cmd
   local -a items
-  for cmd in "pcm up" "pcm stop" "pmm up" "pmm stop"; do
+  for cmd in ${cmds[@]+"${cmds[@]}"}; do
     [[ -n "${by[$cmd]:-}" ]] || continue
     read -ra items <<< "${by[$cmd]}"
     local verb=started one=0
@@ -787,6 +897,7 @@ _stack_installed_name() {
 stack_remove() {
   local yes="$1" target="$2" spec q
   shift 2
+  stack_kinds_load
   _stack_target "$target"
   local -a names=()
   for spec in "$@"; do _stack_installed_name "$spec"; names+=("$REPLY"); done
@@ -900,6 +1011,7 @@ _stack_status() {
 # resource is gone
 stack_list() {
   local q f v
+  stack_kinds_load
   anfs_sources stacks
   # only the kinds an installed stack holds: a status reads no other (anfs-jk1v0)
   if [[ -d "$ANFS_STACKS_STATE" ]]; then

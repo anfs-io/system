@@ -401,6 +401,8 @@ _anfs_tool() {
   fi
 }
 if declare -F anfs_kind_tools >/dev/null; then
+  # in this shell, not the loop's subshell: it sets ANFS_TOOLS from the declared kinds too
+  anfs_kinds_load
   while IFS=$'\t' read -r _noun _tool _sum; do
     [[ -n "$_noun" && -z "${CLI_KIND[$_noun]:-}" && -z "${CLI_ALIAS_TO[$_noun]:-}" ]] || continue
     [[ "$_tool" == "$_noun" || ( -z "${CLI_KIND[$_tool]:-}" && -z "${CLI_ALIAS_TO[$_tool]:-}" ) ]] || continue

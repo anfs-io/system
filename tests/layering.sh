@@ -29,8 +29,10 @@ STACK_TOOLS=(chorus cim ctm vsm ovm opm fnox)
 # Stack resources whose names are also the software core is built on, or ordinary words: core
 # may run git or ssh, but never depend on stack's resource of them (`stack/git`): not checked
 # here, so review those by hand.
+# mise: ppm installs the tools a package's mise toml names (a software manager, as brew); the
+# common package that brings mise (anfs/mise, anfs-k61py) is never named by core.
 IGNORE=(git bash zsh ssh go ruby rails python rust node tmux mosh nfs ansible tailscale cli op amp
-  cursor)
+  cursor mise)
 # Paths never scanned: docs, vendored third-party code, the ui's vendored Ruby SDK (generated from
 # the toolkit API's schema, its tools' docs included: check the SDK's own repo), the vendored copy
 # of anfs-io/events' conformance examples (fix those in anfs-io/events), and this check itself.

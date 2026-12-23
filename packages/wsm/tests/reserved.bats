@@ -9,12 +9,15 @@
 # Run: bats packages/wsm/tests/reserved.bats
 
 load helper
+load ../../anfs/tests/kinds
 setup() {
   wsm_setup
   mksource acme >/dev/null
   mkdir -p "$ANFS_STATE_HOME/kinds"
   printf '%s\n' "items record item dsm - package=anfs/dsm" "docs record document dsm - package=anfs/dsm" \
     "register record notice dsm - package=anfs/dsm" > "$ANFS_STATE_HOME/kinds/declared"
+  # the kinds pcm, pmm, psm, wsm and iso declare, as if installed (anfs-k61py: core names none)
+  seed_kinds pcm pmm psm wsm iso
   SD="$BATS_TEST_TMPDIR/srcs/acme/spaces"
 }
 
@@ -26,10 +29,13 @@ setup() {
   [ ! -e "$SD/items" ]
   run wsm new acme/containers </dev/null
   [ "$status" -eq 64 ]
-  [[ "$output" == *"'containers' cannot be a space's name: /acme/.../containers is the ui's containers page"* ]]
-  # every kind of the register, core's (machines) as much as a package's, and the ui's events
+  [[ "$output" == *"'containers' cannot be a space's name: /acme/.../containers is pcm's containers page"* ]]
+  # every kind of the register, core's (stacks) as much as a package's (machines: pmm's, anfs-k61py), and the ui's events
   run wsm new acme/machines </dev/null
   [ "$status" -eq 64 ]
+  run wsm new acme/stacks </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"/acme/.../stacks is the ui's stacks page"* ]]
   run wsm new acme/events </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"/acme/.../events is the ui's events page"* ]]

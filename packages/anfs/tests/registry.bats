@@ -4,6 +4,7 @@
 # Run: bats packages/anfs/tests/
 
 load not
+load kinds
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -429,6 +430,8 @@ anfs_home() {
   export ANFS_LIB="$DISTRO/lib/anfs"
   ANFS="$DISTRO/bin/anfs"
   RAN="$BATS_TEST_TMPDIR/ran"
+  # the kinds pcm, pmm, psm, wsm and iso declare, as if installed (anfs-k61py: core names none)
+  seed_kinds pcm pmm psm wsm iso
 }
 stub() {
   local dir="$HOME/.local/bin"
@@ -508,7 +511,7 @@ SH
   stub anfs-x
   run "$ANFS" help
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\nTools:\n'*"package, ppm"*"machine, pmm"*"skill, psm"*"space, wsm"* ]]
+  [[ "$output" == *$'\nTools:\n'*"package, ppm"*"skill, psm"*"machine, pmm"*"space, wsm"* ]]
   [[ "$output" != *vault* && "$output" != *pvm* ]]
   [[ "$output" == *$'\nFrom packages:\n  x '* ]]
   [[ "$output" != *$'Commands:\n'*"  package, ppm"*$'\nTools:'* ]]
@@ -522,7 +525,7 @@ SH
   anfs_home
   run "$ANFS" help
   [[ "$output" == *$'\n  package, ppm '*"Packages: software and dotfiles (ppm <command>)"* ]]
-  [[ "$output" == *"machine, pmm"*"stack, stm"*$'\n  iso '*"ISOs: the catalog and the store (iso <command>)"* ]]
+  [[ "$output" == *"stack, stm"*"machine, pmm"*$'\n  iso '*"ISOs: the catalog and the store (iso <command>)"* ]]
   [[ "$output" != *"image,"* && "$output" != *"iso, iso"* && "$output" != *"item,"* ]]
   # a package's declarations (the register's cache: ppm's tracker absent, so read as it is); a
   # noun anfs declares itself (setup) keeps anfs's command; no summary: the name, capitalised

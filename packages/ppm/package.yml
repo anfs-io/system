@@ -1,13 +1,13 @@
-version: 0.51.0-dev.3
+version: 0.51.0-dev.4
 author: rjayroach
-description: "ppm's settings and shell helpers: the ppm function, ppm cd, mise's activation"
+description: "ppm's settings and shell helpers: the ppm function, ppm cd"
 # The ppm command and its libraries are the installed anfs's (core's distro/: bin/ppm, lib/ppm);
 # this package is what of it goes in your home. Other packages extend ppm in
 # ~/.local/lib/ppm.d/<package>/ (core AGENTS.md, "Linking")
-# The base tools anfs needs before ppm can run (yq to read a package.yml, mise, a modern bash on
-# macOS). Declared here only so `ppm upgrade` keeps them current: the anfs formula's dependencies
-# (with jq) install them first, and ppm records only what it installs itself (installed_deps), so
-# removing ppm never takes them away.
+# The base tools anfs needs before ppm can run (yq to read a package.yml, a modern bash on macOS).
+# Declared here only so `ppm upgrade` keeps them current: the anfs formula's dependencies (with jq)
+# install them first, and ppm records only what it installs itself (installed_deps), so removing
+# ppm never takes them away. mise is no longer core's (anfs-k61py): the common package anfs/mise
 brew:
-  macos: [yq, mise, bash]
-  linux: [yq, mise]
+  macos: [yq, bash]
+  linux: [yq]

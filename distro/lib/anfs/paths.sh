@@ -140,20 +140,63 @@ anfs_tool_bin() {
   esac
 }
 
-# PATH as a service's unit writes it (service.sh, rpc.sh), into REPLY: this run's, with the
-# package root's bin ahead of it when it is not the home's and PATH lacks it (a unit installed
-# from a shell that never ran anfs shell init still finds the packages' tools)
+# PATH as a service's unit writes it (service.sh, rpc.sh), into REPLY (anfs-k61py): never this
+# run's PATH, which is whatever shell installed the unit (mise's installs, an agent session's own
+# directories). The base is the setting ANFS_SERVICE_PATH (anfs.env) when set, else the fixed one:
+# the package root's bin (when it is not the home's), ~/.local/bin, the installed anfs's bin,
+# Homebrew's bin and sbin, the system's. Then the directories the installed packages declare
+# (package.yml meta: {service_path: [<dir>...]}, a leading ~/ is the home: a harness installed by
+# mise, its shims), each directory once, in that order.
 anfs_service_path() {
-  REPLY="$PATH"
-  [[ "${ANFS_PACKAGE_BIN:-$ANFS_BIN_DIR}" != "$ANFS_BIN_DIR" ]] || return 0
-  case ":$PATH:" in *":$ANFS_PACKAGE_BIN:"*) ;; *) REPLY="$ANFS_PACKAGE_BIN:$PATH" ;; esac
+  local base="" d out="" brew="${HOMEBREW_PREFIX:-}"
+  local -a dirs=()
+  if anfs_conf_value anfs ANFS_SERVICE_PATH 2>/dev/null && [[ -n "$REPLY" ]]; then base="$REPLY"; fi
+  if [[ -z "$base" ]]; then
+    if [[ -z "$brew" ]]; then
+      for d in /opt/homebrew /home/linuxbrew/.linuxbrew /usr/local; do
+        [[ ! -x "$d/bin/brew" ]] || { brew="$d"; break; }
+      done
+    fi
+    [[ "${ANFS_PACKAGE_BIN:-$ANFS_BIN_DIR}" == "$ANFS_BIN_DIR" ]] || dirs+=("$ANFS_PACKAGE_BIN")
+    dirs+=("$ANFS_BIN_DIR" "$ANFS_DISTRO_BIN")
+    [[ -z "$brew" ]] || dirs+=("$brew/bin" "$brew/sbin")
+    dirs+=(/usr/local/bin /usr/bin /bin /usr/sbin /sbin)
+  else
+    IFS=: read -ra dirs <<< "$base"
+  fi
+  _anfs_service_path_declared
+  dirs+=(${ANFS_SERVICE_PATH_DECLARED[@]+"${ANFS_SERVICE_PATH_DECLARED[@]}"})
+  for d in "${dirs[@]}"; do
+    [[ -n "$d" && ":$out:" != *":$d:"* ]] || continue
+    out+="${out:+:}$d"
+  done
+  REPLY="$out"
 }
 
-# The tools, in install order: ppm brings the software the others run on, pmm's images build after
-# the quick container installs, and wsm's spaces come last; stm, whose stacks apply the others,
-# last of all (anfs source install and implode leave it out: a stack is installed by its name).
-# Implode runs them in reverse.
-ANFS_TOOLS="ppm pcm pmm psm wsm stm"
+# The directories installed packages declare for the services' PATH (meta: service_path), into
+# ANFS_SERVICE_PATH_DECLARED; asked of ppm once a process (a unit is written at install, not on
+# every start). ANFS_SERVICE_PATH_DECLARED set already (a test, a caller that knows): kept
+_anfs_service_path_declared() {
+  [[ -z "${ANFS_SERVICE_PATH_DECLARED+x}" ]] || return 0
+  ANFS_SERVICE_PATH_DECLARED=()
+  local json d
+  [[ -x "${ANFS_DISTRO_BIN:-}/ppm" ]] || return 0
+  json=$(ANFS_LOG=off ANFS_JSON= "$ANFS_DISTRO_BIN/ppm" list --meta service_path --json </dev/null 2>/dev/null) || return 0
+  [[ "$json" == *[![:space:]]* && "$json" != "[]" ]] || return 0
+  while IFS= read -r d; do
+    [[ -n "$d" ]] || continue
+    case "$d" in "~") d="$HOME" ;; "~/"*) d="$HOME/${d#\~/}" ;; esac
+    [[ "$d" == /* ]] && ANFS_SERVICE_PATH_DECLARED+=("$d")
+  done < <(printf '%s' "$json" | yq -p json -r '.[] | select(.status == "installed" or .status == "outdated")
+    | (.value | from_json) as $v | ([$v] | flatten | .[]) | select(tag == "!!str")' 2>/dev/null)
+}
+
+# The tools, in install order: ppm brings the software the others run on, then the tools that
+# install a declared kind (the kinds register's order: kinds.sh sets this when it loads), and stm,
+# whose stacks apply the others, last of all (anfs source install and implode leave it out: a stack
+# is installed by its name). Implode runs them in reverse. Core names only its own two
+# (anfs-k61py): the others are their packages' declarations (meta: kinds)
+ANFS_TOOLS="ppm stm"
 
 # The kinds register (lib/anfs/kinds.sh): anfs_kinds_load, anfs_kinds, anfs_tool_dir
 # shellcheck source=/dev/null

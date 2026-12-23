@@ -843,8 +843,10 @@ _mise_install_declared() {
   done <<< "$PPM_MISE_TOMLS"
   [[ -n "$tools" ]] || return 0
 
+  # Core needs no mise (anfs-k61py): a package whose tools mise installs depends on the package
+  # that brings mise (a common one: mise), so it is there by now; when it is not, say what to do
   if ! command -v mise >/dev/null 2>&1; then
-    ppm_fail "mise is not installed; these tools were not installed: $(echo $tools)"
+    ppm_fail "mise is not installed, so these tools were not: $(echo $tools). A package that ships a mise config depends on the package that installs mise: ppm install mise (or brew install mise), then install again"
     return 0
   fi
   debug "mise install $(echo $tools)"

@@ -19,10 +19,23 @@ _ANFS_KINDS_SH=1
 #                                   register's order: <noun> TAB <tool> TAB <summary> (anfs -h's Tools)
 #   anfs_kinds [resource|record]    the names, one a line (of one class)
 #   anfs_kind_has <name> <flag>     whether the kind has a flag (installed, nested, entries)
+#   ANFS_KIND_ORDER[<name>]         its place among the declared kinds (order:, default 50): the
+#                                   install order of `anfs source install` and of a stack's kinds
+#   ANFS_KIND_STACK[<name>]         what stm needs of a kind a stack may hold (stack:, base64 of its
+#                                   JSON; lib/anfs/stacks.sh reads it); empty: none
+#   ANFS_TOOLS                      core's tools and those that install a kind (flag installed), in
+#                                   the register's order: ppm first, stm last (paths.sh's default
+#                                   until the register is loaded: core's two)
+#   anfs_kinds_declare <pkg> <yml>  a package.yml's declarations into the register, uncached: the
+#                                   running tool's own (a checkout's, before ppm installs it) and
+#                                   those of the packages a stack is about to install (stm)
+#
+# Core's kinds file names only core's own kinds (packages: ppm; stacks: stm). Every other kind is
+# its tool's package's declaration (anfs-k61py, task 1: core names nothing above it).
 ANFS_KINDS_FILE="${ANFS_KINDS_FILE:-${BASH_SOURCE[0]%/*}/kinds}"
 ANFS_KINDS=()
 declare -gA ANFS_KIND_CLASS=() ANFS_KIND_NOUN=() ANFS_KIND_TOOL=() ANFS_KIND_MANIFEST=() ANFS_KIND_FLAGS=() ANFS_KIND_PACKAGE=()
-declare -gA ANFS_KIND_SUMMARY=()
+declare -gA ANFS_KIND_SUMMARY=() ANFS_KIND_ORDER=() ANFS_KIND_STACK=() _ANFS_KIND_CORE=()
 _ANFS_KINDS_LOADED=""
 
 anfs_kinds_load() {
@@ -33,7 +46,76 @@ anfs_kinds_load() {
   # ppm, asked for the declarations, loads the register too: it reads the cache as it is
   [[ -n "${_ANFS_KINDS_BUILDING:-}" ]] || _anfs_kinds_fresh "$cache" || _anfs_kinds_build "$cache" || true
   [[ ! -f "$cache" ]] || _anfs_kinds_read "" < "$cache"
+  _anfs_kinds_self
+  _anfs_kinds_sort
 }
+
+# The running tool's own declarations, when the register has no kind of its: a tool run from its
+# package (a checkout, or before ppm recorded it) still knows the kinds it owns. Its package is
+# the one its executable is in (<package>/home/.local/bin/<tool>); its package.yml is read only
+# when it says kinds: (a bash read, no fork before that)
+_anfs_kinds_self() {
+  local self="${BASH_SOURCE[-1]:-$0}" tool n yml line
+  [[ -n "$self" ]] || return 0
+  tool="${self##*/}"
+  [[ "$tool" =~ ^[a-z][a-z0-9-]*$ ]] || return 0
+  for n in "${ANFS_KINDS[@]}"; do [[ "${ANFS_KIND_TOOL[$n]}" != "$tool" ]] || return 0; done
+  [[ ! -L "$self" ]] || self=$(readlink -f "$self" 2>/dev/null) || return 0
+  [[ "$self" == */home/.local/bin/"$tool" ]] || return 0
+  yml="${self%/home/.local/bin/*}/package.yml"
+  [[ -f "$yml" ]] || return 0
+  while IFS= read -r line; do
+    [[ "$line" != *kinds:* ]] || { line="${yml%/package.yml}"; anfs_kinds_declare "${line##*/}" "$yml"; return 0; }
+  done < "$yml"
+}
+
+# The register's order: core's kinds as its file has them, then the declared ones by order: (a
+# stable sort: the same order, the first declared first); ANFS_TOOLS from it
+_anfs_kinds_sort() {
+  local n o i
+  local -a core=() rest=()
+  for n in "${ANFS_KINDS[@]}"; do
+    if [[ -n "${_ANFS_KIND_CORE[$n]:-}" ]]; then core+=("$n"); else rest+=("$n"); fi
+  done
+  if (( ${#rest[@]} > 1 )); then
+    mapfile -t rest < <(i=0; for n in "${rest[@]}"; do
+      o="${ANFS_KIND_ORDER[$n]:-50}"; printf '%05d\t%05d\t%s\n' "$o" "$i" "$n"; i=$((i + 1)); done | LC_ALL=C sort | cut -f3)
+  fi
+  ANFS_KINDS=(${core[@]+"${core[@]}"} ${rest[@]+"${rest[@]}"})
+  local tools=" " t
+  for n in "${ANFS_KINDS[@]}"; do
+    t="${ANFS_KIND_TOOL[$n]}"
+    [[ "${ANFS_KIND_CLASS[$n]}" == resource && "$t" =~ ^[a-z][a-z0-9-]*$ && "$t" != ppm && "$t" != stm ]] || continue
+    [[ " ${ANFS_KIND_FLAGS[$n]} " == *" installed "* && "$tools" != *" $t "* ]] || continue
+    tools+="$t "
+  done
+  tools="${tools# }"
+  ANFS_TOOLS="ppm ${tools}stm"
+}
+
+# The declarations of package.yml <yml> (package <pkg>: an address or a directory, for
+# ANFS_KIND_PACKAGE) into the register, in the cache's line format; a kind already known is kept.
+# Usage: anfs_kinds_declare <pkg> <yml>
+anfs_kinds_declare() {
+  local pkg="$1" yml="$2" lines
+  [[ -f "$yml" ]] || return 1
+  lines=$(P="${pkg##*/}" yq -r '(.meta.kinds // []) as $v | strenv(P) as $p | '"$_ANFS_KINDS_EXPR" "$yml" 2>/dev/null) || return 1
+  [[ -n "$lines" ]] || return 0
+  _anfs_kinds_read "$pkg" <<< "$lines"
+  _anfs_kinds_sort
+}
+
+# One package's declarations ($v, its meta.kinds; $p, its name) as lines of the register's format:
+# the cache's (with package=<org>/<name> when the caller adds it), order= and stack= flags
+_ANFS_KINDS_EXPR='([$v] | flatten | .[]) | select(tag == "!!map")
+    | (.class // "resource") as $c | (.noun // (.name | sub("s$"; ""))) as $n
+    | (if $c == "resource" then $n + ".yml" else "-" end) as $m
+    | [.name, $c, $n, (.tool // ($p | sub("^.*/"; ""))), (.manifest // $m),
+       (if .installed == true then "installed" else "" end), (if .nested == true then "nested" else "" end),
+       (if .entries == true then "entries" else "" end),
+       (if (.order // "") != "" then "order=" + (.order | tostring) else "" end),
+       (if (.stack // "") != "" then "stack=" + (.stack | to_json(0) | @base64) else "" end),
+       (if (.summary // "") != "" then "-- " + .summary else "" end)] | map(select(. != "")) | join(" ")'
 
 # Lines of the register's format into the arrays; a name already known is kept as it was (core's
 # win, then the first package's). <package>: core, or empty (a cache line's package= flag)
@@ -50,9 +132,18 @@ _anfs_kinds_read() {
     elif [[ "$flags" == *" -- "* ]]; then sum="${flags#* -- }" flags="${flags%% -- *}"
     fi
     sum="${sum# }"
+    local o="" st=""
     for x in $flags; do
-      case "$x" in package=*) p="${x#package=}" ;; *) f+="${f:+ }$x" ;; esac
+      case "$x" in
+        package=*) p="${x#package=}" ;;
+        order=*) o="${x#order=}" ;;
+        stack=*) st="${x#stack=}" ;;
+        *) f+="${f:+ }$x" ;;
+      esac
     done
+    [[ "$o" =~ ^[0-9]{1,4}$ ]] || o=""
+    [[ "$pkg" != core ]] || _ANFS_KIND_CORE[$name]=1
+    ANFS_KIND_ORDER[$name]="${o:-50}" ANFS_KIND_STACK[$name]="$st"
     ANFS_KINDS+=("$name")
     ANFS_KIND_CLASS[$name]="$class" ANFS_KIND_NOUN[$name]="${noun:-${name%s}}" ANFS_KIND_TOOL[$name]="${tool:--}"
     ANFS_KIND_MANIFEST[$name]="${manifest:--}" ANFS_KIND_FLAGS[$name]="$f" ANFS_KIND_PACKAGE[$name]="${p:-core}"
@@ -99,13 +190,7 @@ _anfs_kinds_build() {
     done < <(yq -r '[.files[] | select(test("^\\.(local|config)/"))][0] // ""' "${trackers[@]}" 2>/dev/null)
     [[ "$json" == *[![:space:]]* && "$json" != "[]" ]] || exit 0
     printf '%s' "$json" | yq -p json -r '.[] | select(.status == "installed" or .status == "outdated")
-    | .package as $p | (.value | from_json) as $v | ([$v] | flatten | .[]) | select(tag == "!!map")
-    | (.class // "resource") as $c | (.noun // (.name | sub("s$"; ""))) as $n
-    | (if $c == "resource" then $n + ".yml" else "-" end) as $m
-    | [.name, $c, $n, (.tool // ($p | sub("^.*/"; ""))), (.manifest // $m), "package=" + $p,
-       (if .installed == true then "installed" else "" end), (if .nested == true then "nested" else "" end),
-       (if .entries == true then "entries" else "" end),
-       (if (.summary // "") != "" then "-- " + .summary else "" end)] | map(select(. != "")) | join(" ")'
+    | .package as $p | (.value | from_json) as $v | '"$_ANFS_KINDS_EXPR"' | sub(" -- "; " package=" + $p + " -- ") | (select(test(" package=")) // (. + " package=" + $p))'
   ) > "$cache.$$" 2>/dev/null || {
     # declarations that do not read are none until a package.yml or the tracker changes: kept
     # watched, never read again on every start

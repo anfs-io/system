@@ -1,4 +1,4 @@
-version: 0.51.0-dev.5
+version: 0.51.0-dev.6
 author: rjayroach
 description: The work space manager (wsm), puts spaces from sources in place
 # anfs: its library and shell helpers. Otherwise wsm is one bash script, and the yq and git it uses
@@ -7,5 +7,9 @@ depends:
   - anfs
 # The space-sections contract (lib/anfs/sections.sh): wsm's own section of a new space.yml is mcp:,
 # which wsm new asks of wsm section mcp, as of every tool that declares one
+# kinds: the kind wsm owns (the kinds register, core's lib/anfs/kinds; anfs-k61py: core names none
+# of it): spaces/<path>/space.yml, at any depth, installed last
 meta:
   sections: {mcp: wsm}
+  kinds:
+    - {name: spaces, installed: true, nested: true, order: 60, summary: Spaces}

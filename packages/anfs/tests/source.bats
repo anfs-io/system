@@ -15,6 +15,7 @@ bats_require_minimum_version 1.5.0
 
 load not
 load orgs
+load kinds
 
 setup() {
   local packages="$BATS_TEST_DIRNAME/../.." tools="$BATS_TEST_TMPDIR/tools" t
@@ -39,6 +40,8 @@ setup() {
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   export ORGS_REMOTES="$T/remotes" ANFS_MACHINE_DEFAULT=
   orgs_github
+  # the kinds pcm, pmm, psm, wsm and iso declare, as if installed (anfs-k61py: core names none)
+  seed_kinds pcm pmm psm wsm iso
 }
 
 # acme: its .anfs declaring the source tools, and tools' repository; the organisation on the
@@ -487,7 +490,7 @@ declared() {
     "reports resource report rsm report.md package=anfs/rsm" "releases resource release vrm release.yml package=anfs/vrm" \
     "blueprints resource blueprint pim blueprint.yml package=anfs/pim" \
     "targets resource target pim target.yml package=anfs/pim" "items record item dsm - package=anfs/dsm" \
-    > "$ANFS_STATE_HOME/kinds/declared"
+    >> "$ANFS_STATE_HOME/kinds/declared"
 }
 
 @test "show: every resource kind of the register (GITSRC_DIRS) is declared and counted, the packages' too" {
@@ -495,7 +498,8 @@ declared() {
   declared
   kinds=$(bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB/sources.sh"
     anfs_gitsrc_env; echo "$GITSRC_DIRS"')
-  [ "$kinds" = "packages containers machines images skills spaces stacks isos people reports releases blueprints targets" ]
+  # core's two, then the declared by their order: (anfs-k61py: pcm's, pmm's, psm's, wsm's, iso's too)
+  [ "$kinds" = "packages stacks skills containers machines images people reports releases blueprints targets spaces isos" ]
   cloned a
   for k in $kinds; do
     mkdir -p "$SOURCES/a/anfs/$k/x"
@@ -728,14 +732,15 @@ declared() {
   [ "$(yq -p json -r '[.[] | .spec.name // ""] | join(",")' <<< "$output")" = "One," ]
   run --separate-stderr "$ANFS" catalog list items </dev/null
   [ "$status" -eq 64 ]
-  [[ "$stderr" == *"items is not a resource kind (anfs catalog kinds: packages, containers,"*"targets)"* ]]
+  [[ "$stderr" == *"items is not a resource kind (anfs catalog kinds: packages, stacks,"*"isos)"* ]]
 }
 
 @test "catalog kinds: the register, core's then the installed packages' declarations" {
   declared
   run --separate-stderr "$ANFS" catalog kinds </dev/null
   [ "$status" -eq 0 ]
-  [ "$(head -2 <<< "$output")" = $'packages\tresource\tpackage\tppm\tpackage.yml\tcore\ncontainers\tresource\tcontainer\tpcm\tcompose.yml\tcore' ]
+  [ "$(head -2 <<< "$output")" = $'packages\tresource\tpackage\tppm\tpackage.yml\tcore\nstacks\tresource\tstack\tstm\tstack.yml\tcore' ]
+  [[ "$output" == *$'\ncontainers\tresource\tcontainer\tpcm\tcompose.yml\tanfs/pcm'* ]]
   [[ "$output" == *$'\nitems\trecord\titem\tdsm\t-\tanfs/dsm'* ]]
   run --separate-stderr json catalog kinds </dev/null
   [ "$(yq -p json -r '.[] | select(.kind == "spaces") | .flags | join(" ")' <<< "$output")" = "installed nested" ]

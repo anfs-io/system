@@ -6,6 +6,7 @@
 
 load not
 load orgs
+load kinds
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
@@ -459,15 +460,41 @@ kres() {
   anfs_kind_marker packages; [ "$REPLY" = package.yml ]
   not anfs_kind_marker items
   not anfs_kind_marker nothing
-  [ "$(anfs_kinds resource | tr '\n' ' ')" = "packages containers machines images skills spaces stacks isos blueprints targets " ]
+  # core's kinds file names only its own (anfs-k61py): pmm's, wsm's, iso's are declarations
+  [ "$(anfs_kinds resource | tr '\n' ' ')" = "packages stacks blueprints targets " ]
   [ "$(anfs_kinds record)" = items ]
-  [ "$(anfs_tool_dir pmm)" = "machines images" ]
+  not anfs_tool_dir pmm
   [ "$(anfs_tool_dir pim)" = "blueprints targets" ]
   not anfs_tool_dir dsm
-  anfs_kind_has spaces nested
-  anfs_kind_has isos entries
   not anfs_kind_has packages nested
   [ "${ANFS_KIND_PACKAGE[packages]} ${ANFS_KIND_PACKAGE[targets]}" = "core anfs/pim" ]
+  [ "$ANFS_TOOLS" = "ppm stm" ]
+}
+
+@test "kinds register: this checkout's packages declare pcm's, pmm's, psm's, wsm's and iso's kinds, in their order: (anfs-k61py)" {
+  declared
+  seed_kinds pcm pmm psm wsm iso
+  [ "$(anfs_kinds resource | tr '\n' ' ')" = "packages stacks skills containers machines images spaces isos " ]
+  [ "$(anfs_tool_dir pmm)" = "machines images" ]
+  anfs_kind_has spaces nested
+  anfs_kind_has isos entries
+  anfs_kind_marker containers; [ "$REPLY" = compose.yml ]
+  anfs_kind_marker skills; [ "$REPLY" = SKILL.md ]
+  [ -n "${ANFS_KIND_STACK[containers]}" ] && [ -z "${ANFS_KIND_STACK[spaces]}" ]
+  [ "${ANFS_KIND_PACKAGE[containers]}" = anfs/pcm ]
+  # the tools that install a kind, core's first and stm last; iso installs none
+  [ "$ANFS_TOOLS" = "ppm psm pcm pmm wsm stm" ]
+}
+
+@test "kinds register: a tool run from its own package knows its kinds, with no declaration installed" {
+  declared
+  mkdir -p "$T/pkg/zz/home/.local/bin"
+  printf 'version: 1\nmeta:\n  kinds:\n    - {name: zeds, installed: true, order: 5, summary: Zeds}\n' > "$T/pkg/zz/package.yml"
+  printf '#!/usr/bin/env bash\nsource "$1/kinds.sh"; anfs_kinds_load; echo "${ANFS_KINDS[*]} | ${ANFS_KIND_TOOL[zeds]} ${ANFS_KIND_PACKAGE[zeds]} | $ANFS_TOOLS"\n' > "$T/pkg/zz/home/.local/bin/zz"
+  chmod +x "$T/pkg/zz/home/.local/bin/zz"
+  mkdir -p "$T/bin2" && ln -s "$T/pkg/zz/home/.local/bin/zz" "$T/bin2/zz"
+  run "$T/bin2/zz" "$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
+  [ "$output" = "packages stacks zeds blueprints targets items | zz zz | ppm zz stm" ]
 }
 
 @test "kinds register: the declarations are read again from ppm's list when its tracker changed" {
@@ -492,7 +519,7 @@ SH
   anfs_kinds_load
   [ "$(grep '^#watch' "$ANFS_STATE_HOME/kinds/declared")" = "#watch $(cd -P "$T/src/packages/hrm" && pwd)/package.yml" ]
   [ "$(grep -v '^#watch' "$ANFS_STATE_HOME/kinds/declared")" = "$(printf '%s\n' "people resource person hrm person.yml package=anfs/hrm" \
-    "items record item dsm - package=anfs/dsm" "ys resource y yy y.yml package=anfs/y installed nested -- Ys: a summary")" ]
+    "items record item dsm - package=anfs/dsm" "ys resource y yy y.yml installed nested package=anfs/y -- Ys: a summary")" ]
   [ "${ANFS_KIND_MANIFEST[people]} ${ANFS_KIND_TOOL[people]} ${ANFS_KIND_PACKAGE[people]}" = "person.yml hrm anfs/hrm" ]
   [ "${ANFS_KIND_FLAGS[ys]}" = "installed nested" ] && [ "${ANFS_KIND_SUMMARY[ys]}" = "Ys: a summary" ]
   [ -z "${ANFS_KIND_CLASS[xs]:-}" ]

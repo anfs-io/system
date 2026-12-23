@@ -1,3 +1,8 @@
-version: 0.50.0
+version: 0.51.0
 author: rjayroach
-description: Node.js, installed by mise
+description: Node.js from Homebrew (npx, for the skills psm and wsm install from outside sources)
+# Homebrew's node on macOS and Linux (anfs-k61py: anfs needs no mise; the install is Homebrew on
+# Linux too). bats moved to the builder's anfs/dev; the clasp alias to the person's own config.
+brew:
+  macos: [node]
+  linux: [node]

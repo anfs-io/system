@@ -6,6 +6,7 @@
 
 load not
 load distro
+load kinds
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -47,6 +48,8 @@ containers: [anfs/db]'
 
   for t in ppm psm wsm pcm; do stub "$t"; done
   stub_distro
+  # the kinds pcm, pmm, psm, wsm and iso declare, as if installed (anfs-k61py: core names none)
+  seed_kinds pcm pmm psm wsm iso
 }
 
 stack() {
@@ -226,10 +229,11 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"no system stack recorded"* ]]
   run cat "$LOG"
+  # the register's tools in reverse (anfs-k61py: skills' psm installs before containers' pcm)
   [ "${lines[0]}" = "wsm implode -y" ]
-  [ "${lines[1]}" = "psm implode -y" ]
-  [ "${lines[2]}" = "pmm implode -y" ]
-  [ "${lines[3]}" = "pcm implode -y" ]
+  [ "${lines[1]}" = "pmm implode -y" ]
+  [ "${lines[2]}" = "pcm implode -y" ]
+  [ "${lines[3]}" = "psm implode -y" ]
   [ "${lines[4]}" = "ppm implode -y" ]
   [ "${#lines[@]}" -eq 5 ]
 }

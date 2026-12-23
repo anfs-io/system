@@ -70,12 +70,24 @@ and every tool's `implode` around it, then deletes the sources. Picking single
 resources is each tool's own `install` (`ppm install lgat/rails`, `pcm install lgat/postgres`,
 `psm install lgat/skill`, `wsm install lgat/tech`; `source/` means all of that kind).
 
-**The kinds register** (anfs-x11ls) is the one list of kinds: core's in the data file
+**The kinds register** (anfs-x11ls) is the one list of kinds: core's own in the data file
 `distro/lib/anfs/kinds` (`<name> <class> <noun> <tool> <manifest> [flags] [-- summary]`, its
-header the reference), then the kinds ppm's installed packages declare in `package.yml` (`meta:
+header the reference: only `packages` and `stacks`, ppm's and stm's; core names no tool above it,
+anfs-k61py), then the kinds ppm's installed packages declare in `package.yml` (`meta:
 {kinds: [{name: people, noun: person, summary: "People: ..."}]}`: class `resource`, tool the
-package's name and manifest `<noun>.yml` unless given; the summary is `anfs -h`'s Tools line), cached in `$ANFS_STATE_HOME/kinds/declared` and read again when ppm's
-tracker or an installed package's `package.yml` changes (`lib/anfs/kinds.sh`). Two classes: a **resource kind** (a definition, one folder
+package's name and manifest `<noun>.yml` unless given; the summary is `anfs -h`'s Tools line;
+`order:` its place in the install order, default 50; `stack:` what stm needs to hold it in a
+stack, below), cached in `$ANFS_STATE_HOME/kinds/declared` and read again when ppm's
+tracker or an installed package's `package.yml` changes (`lib/anfs/kinds.sh`). A tool run from its
+own package (a checkout, before ppm installs it) knows its own kinds, and stm reads the
+declarations of the packages a stack is about to install. pcm declares `containers/`, pmm
+`machines/` and `images/`, psm `skills/`, wsm `spaces/`, iso `isos/`; `ANFS_TOOLS` is ppm, the tools
+that install a declared kind (flag `installed`) in the register's order, then stm. A kind a stack
+may hold declares `stack:` (`claims: true`: its tool takes `--by stack:<id>`; `build: true`;
+`status: {running: up, stopped: stop}`: the status values and the tool's verb; `supported: [machine,
+supported]`: the check whose 69 says this machine cannot run it; `have:` the yq expression that
+reads `<tool> list --json` as `<resource> TAB <state>` lines), so `lib/anfs/stacks.sh` names none
+of them. Two classes: a **resource kind** (a definition, one folder
 each in a source's `<name>/`, holding its manifest) and a **record type** (a dsm type in a space's
 docs store: dsm's items, units, docs and register). Everything that lists kinds reads it:
 `anfs_tool_dir <tool>` (one tool, its top-level directories), `anfs_kind_marker` and `anfs_kind`
@@ -2337,7 +2349,7 @@ cask:
   otherwise refuses the formula's dependencies from the same tap.
 - `ppm install` refuses packages whose `platforms` exclude this machine (`ppm install repo/` and `@category` skip them), then installs what is missing in one batch per manager before any hook runs: system packages (one sudo prompt), brew formulas, casks (on macOS and Linux). Only the Homebrew owner installs brew/cask; other users get the command to ask for.
 - A `system` map with entries for other distros but not this one (and no `linux` key) is an error.
-- Mise tools: link `home/.config/mise/conf.d/<tool>.toml`; after linking, ppm runs `mise install` for the tools named in the toml files the run's layers actually linked (`PPM_MISE_TOMLS`): a toml another platform's entry leaves out (anfs/1password's Linux-only `op.toml` on macOS) or that a higher layer replaced is not read. mise itself is a **core ppm component** — the `anfs` formula depends on it (with yq and jq), and `anfs/anfs` ships its shell activation — so packages declare the *tools* they want and never `depends: [mise]`.
+- Mise tools: link `home/.config/mise/conf.d/<tool>.toml`; after linking, ppm runs `mise install` for the tools named in the toml files the run's layers actually linked (`PPM_MISE_TOMLS`): a toml another platform's entry leaves out (anfs/1password's Linux-only `op.toml` on macOS) or that a higher layer replaced is not read. mise is **not core's** (anfs-k61py): the common package `anfs/mise` (extensions) brings it and its shell activation, so a package that ships a mise toml `depends: [mise]`; without mise ppm links the package and says which tools were not installed and how to get mise.
 - Trackers record the formulas/casks ppm installed (`installed_deps`). `ppm remove` uninstalls them when no other installed package recorded or declares them. System packages are never removed, but under a package root, where ppm records the ones it installed and removes them with the last package declaring them ("The package root").
 - **`ppm upgrade [-n] [--greedy] [--system] [pkg...]`** (`lib/ppm/upgrade.sh`, units/ppm/01-upgrade)
   brings what the installed packages brought in up to date; install never upgrades. With names,
@@ -4127,7 +4139,7 @@ command needs it), from the run records, so anfsd need not be up; a run is its i
 - `~/.local/bin/<tool>` — each stowed from its package (`anfs/pcm`, `anfs/dsm`, ...); `anfs` and
   `ppm` are the installed anfs's (Homebrew's `bin`), or on a developer's machine links to the core
   checkout's `distro/bin` (`anfs setup --dev`)
-- `~/.config/sh/<band>/*.sh`, `~/.config/zsh/<band>/*.zsh`, `~/.config/bash/<band>/*.bash` — package-contributed shell snippets (see Shell Integration). `ppm.sh` and `mise.sh` come from `anfs/ppm`, `10-lib/anfs.sh`, `10-lib/anfs-hooks.sh` and `10-lib/anfs-shell.sh` from `anfs/anfs`
+- `~/.config/sh/<band>/*.sh`, `~/.config/zsh/<band>/*.zsh`, `~/.config/bash/<band>/*.bash` — package-contributed shell snippets (see Shell Integration). `ppm.sh` comes from `anfs/ppm` (`mise.sh` from the common `anfs/mise`), `10-lib/anfs.sh`, `10-lib/anfs-hooks.sh` and `10-lib/anfs-shell.sh` from `anfs/anfs`
 - `lib/anfs/` — what every tool sources (paths, sources, resolve, link, manifest, files,
   platform, the shell loader) and `lib/ppm/`, ppm's own libraries: the installed anfs's
   (`<prefix>/lib`, beside its `bin/`), never linked into `~/.local/lib` ("Where the library is").
@@ -4570,7 +4582,10 @@ way; the root is ppm's parameter.
   `anfs.local.env` before it installs core's base, so the packages' files stay in that one folder
   and nothing is linked into the rest of the home (as gh keeps its extensions in its data folder,
   krew in `~/.krew`). One bin, `<root>/.local/bin`, reaches PATH through `anfs shell init` (and
-  ahead of it `~/.local/bin`, so yours wins) and the services' units (`anfs_service_path`).
+  ahead of it `~/.local/bin`, so yours wins) and the services' units (`anfs_service_path`: a
+  fixed PATH, the package root's bin, `~/.local/bin`, anfs's bin, Homebrew's and the system's, or
+  the setting `ANFS_SERVICE_PATH`; then what installed packages declare, `meta: {service_path:
+  [~/.local/share/mise/shims]}`; never the installing shell's PATH, anfs-k61py).
 - **Not set, or set to `~`, is the home's layout**: every package linked into `~/.local` and
   `~/.config`, as before. `anfs setup` keeps it on a machine whose packages are there already.
 - **Everything that finds a package's file reads the home first, then the root**: a tool's

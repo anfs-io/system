@@ -6,6 +6,7 @@
 
 load ../../anfs/tests/not
 load ../../anfs/tests/distro
+load ../../anfs/tests/kinds
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -37,6 +38,7 @@ setup() {
 
   for t in ppm psm wsm pcm pmm; do stub "$t"; done
   stub_distro
+  seed_kinds
   printf 'lgat/main/tech\nlgat/main/org\n' > "$ST/wsm.spaces"
 
   stack acme base <<'YML'
@@ -409,7 +411,7 @@ YML
   run "$STM" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"pcm: this Mac has no hardware virtualization"* ]]
-  [[ "$output" == *"stm: containers need virtualization: on a host that has it, pcm up acme/ui acme/db"* ]]
+  [[ "$output" == *"stm: containers cannot run on this machine (pcm machine supported said why): on a host that can, pcm up acme/ui acme/db"* ]]
   run cat "$LOG"
   [ "${lines[1]}" = "ppm -q install -y --by stack:lgat/app --if-missing anfs/git anfs/ruby" ]
   [ "${lines[4]}" = "pmm -q install -y acme/vm" ]
