@@ -183,6 +183,10 @@ fixture() {
   [ "$output" = "[]" ]
   run list --meta 'vsm..x'
   [ "$status" -eq 64 ]
+  # a list of maps (meta: kinds) is JSON, as a map is: a list of scalars only is space-separated
+  printf 'version: 0.1.0\nmeta: {kinds: [{name: people, noun: person}, {name: units, class: record}]}\n' > "$ANFS_SOURCES_HOME/user/anfs/packages/odd/package.yml"
+  ANFS_TABLE=json run list --all --meta kinds
+  [ "$(yq -p json -r '.[0].value' <<< "$output")" = '[{"name":"people","noun":"person"},{"name":"units","class":"record"}]' ]
 }
 
 @test "list: title, a package's name for a person, in --json and --columns (onboarding's choices)" {

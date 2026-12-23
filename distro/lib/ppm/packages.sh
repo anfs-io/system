@@ -648,7 +648,8 @@ _list_by() {
 }
 
 # PPM_LIST_META["<org>/<pkg>"]: the value of meta.<key> (a dotted path) for every package of the
-# loaded sources that declares it: a scalar as it is, a list space-separated, a map as JSON. One
+# loaded sources that declares it: a scalar as it is, a list of scalars space-separated, a map or a
+# list of maps (meta: kinds) as JSON. One
 # yq call. ppm never reads meta itself: this is for the tools that do (vsm's backends).
 _list_meta() {
   local -a metas=()
@@ -658,7 +659,7 @@ _list_meta() {
   while IFS=$'\t' read -r meta value; do
     ppm_pkg_id_reply "$meta" || continue
     PPM_LIST_META["$REPLY"]="${value#=}"
-  done < <(_yq_metas "select(.meta$path != null) | .meta$path as \$v | filename + \"\\t=\" + ((\$v | select(kind == \"scalar\") | tostring) // (\$v | select(kind == \"seq\") | map(tostring) | join(\" \")) // (\$v | @json) | sub(\"[\\t\\n]+\", \" \"))" \
+  done < <(_yq_metas "select(.meta$path != null) | .meta$path as \$v | filename + \"\\t=\" + ((\$v | select(kind == \"scalar\") | tostring) // (\$v | select(kind == \"seq\" and (map(kind == \"scalar\") | all)) | map(tostring) | join(\" \")) // (\$v | @json) | sub(\"[\\t\\n]+\", \" \"))" \
     ${metas[@]+"${metas[@]}"})
 }
 

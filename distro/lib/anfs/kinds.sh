@@ -94,7 +94,12 @@ _anfs_kinds_build() {
     | [.name, $c, $n, (.tool // ($p | sub("^.*/"; ""))), (.manifest // $m), "package=" + $p,
        (if .installed == true then "installed" else "" end), (if .nested == true then "nested" else "" end),
        (if .entries == true then "entries" else "" end)] | join(" ")'
-  ) > "$cache.$$" 2>/dev/null || { rm -f "$cache.$$"; return 1; }
+  ) > "$cache.$$" 2>/dev/null || {
+    # declarations that do not read are none until a package.yml or the tracker changes: kept
+    # watched, never read again on every start
+    grep '^#watch ' "$cache.$$" > "$cache.$$.w" 2>/dev/null; mv -f "$cache.$$.w" "$cache"
+    rm -f "$cache.$$"; return 1
+  }
   mv "$cache.$$" "$cache"
 }
 
