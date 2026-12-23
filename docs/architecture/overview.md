@@ -89,7 +89,7 @@ A **stack** names resources of several kinds to install together:
 | --- | --- | --- |
 | `system` | core | the toolkit: `anfs`, `ppm`, `pcm`, `psm`, `wsm`, `dsm`, and podman, node, varlock. No background process. `install.sh` installs it |
 | `agents` | core | the bus (NATS, anfsd) and agm, with the agm, dsm and orient skills. Install it to scale up to several machines or agents |
-| `ui` | core | the agents stack and the dashboard running |
+| `ui` | core | the bus stack and the dashboard running |
 | `cim-lab` | stack | a lab host: pmm, qemu, pmm's networks, cim, fnox |
 
 `stm install <stack>` installs one, `stm remove <stack>` takes it away again, and

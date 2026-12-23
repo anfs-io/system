@@ -2057,7 +2057,7 @@ This repo (`anfs/kernel/`) contains:
   the `bus` stack installs them ("The bus")
 - `stacks/system/` — the toolkit as a stack, the base: `anfs/core`, `anfs/ppm`, `anfs/pcm`, `anfs/psm`,
   `anfs/wsm` and `podman`, `node`, `varlock`; no background process. Not pmm or qemu
-  (`ppm install anfs/pmm`), not the bus nor `anfs/ui` (the `agents` and `ui` stacks)
+  (`ppm install anfs/pmm`), not the bus nor `anfs/ui` (the `bus` and `ui` stacks)
 - `stacks/bus/`, `stacks/ui/` — the bus (NATS, anfsd, agm, their skills) and the
   dashboard on them
 - `packages/pmm-network` — the root-owned host setup pmm's networks need (Linux); not part of the
