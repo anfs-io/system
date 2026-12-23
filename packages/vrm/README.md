@@ -38,7 +38,7 @@ vrm publishes `release.frozen` and `release.recorded` on the bus. Both have the 
 ppm install anfs/vrm
 ```
 
-It depends on anfs/anfs and anfs/rsm, and reads the docs store through dsm.
+It depends on anfs/core and anfs/rsm, and reads the docs store through dsm.
 
 ## Commands
 
@@ -85,7 +85,7 @@ parts:                     # in order: each part is tagged after the one before 
   - {name: runtime, repo: anfs-io/runtime,
      releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
   - {name: core, repo: anfs-io/system, pins: [packages/anfsd/pins.yml],
-     formula: {repo: anfs-io/homebrew-tap, file: [Formula/anfs-core.rb, Formula/anfs.rb, Formula/fleet.rb],
+     formula: {repo: anfs-io/homebrew-tap, file: [Formula/anfs-core.rb, Formula/anfs-agents.rb, Formula/anfs-fleet.rb],
                url: "{web}/archive/refs/tags/{tag}.tar.gz"}}
 notes: {report: release-notes, publish: docs/releases/}
 gate: {waits: blocking}    # none, blocking (the default) or all
@@ -151,13 +151,13 @@ where its tag's tarball is:
 
 ```yaml
 - {name: core, repo: anfs-io/system,
-   formula: {repo: anfs-io/homebrew-tap, file: [Formula/anfs-core.rb, Formula/anfs.rb, Formula/fleet.rb],
+   formula: {repo: anfs-io/homebrew-tap, file: [Formula/anfs-core.rb, Formula/anfs-agents.rb, Formula/anfs-fleet.rb],
              url: "{web}/archive/refs/tags/{tag}.tar.gz"}}
 ```
 
 `file` is one formula or a list: one release, several formulas from the same tarball, each
-installing its part of it (anfs's: anfs-core, distro's bin and lib; anfs, the anfs layer's setup
-file, depending on anfs-core). Each is set to the same `url` and `sha256`, in one commit; a
+installing its part of it (anfs's: anfs-core, distro's bin and lib; anfs-agents and anfs-fleet,
+the doors' layer setup files, depending on anfs-core). Each is set to the same `url` and `sha256`, in one commit; a
 formula the tap does not have stops the step before any is written.
 
 The tap's checkout is found the way a part's is: the one whose `origin` (or `formula.remote`) is

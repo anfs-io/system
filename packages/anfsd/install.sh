@@ -8,7 +8,7 @@
 # ~/.local/state/anfsd (the cursors) stays.
 #
 # anfsd serves the toolkit API (anfs-rgori): post_install writes $ANFS_STATE_HOME/rpc/resident and
-# has anfs/anfs's lib/anfs/rpc.sh install the socket for it (macOS: its own agent out, anfsd takes
+# has anfs/core's lib/anfs/rpc.sh install the socket for it (macOS: its own agent out, anfsd takes
 # the port; Linux: the sockets given to anfsd.service) before the service is loaded; post_remove
 # deletes the marker and puts anfs rpc's per-connection socket back.
 
@@ -27,7 +27,7 @@ _anfsd_pkg() {
 }
 
 # Resident when this anfsd serves the API (`anfsd rpc check`: "anfsd rpc: on"; an older one, or
-# ANFSD_RPC=off, says otherwise): the marker, then anfs/anfs's socket for it; else the marker goes
+# ANFSD_RPC=off, says otherwise): the marker, then anfs/core's socket for it; else the marker goes
 # and anfs rpc's own socket is put back (when it was resident)
 _anfsd_rpc_resident() {
   local was=false

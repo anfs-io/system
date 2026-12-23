@@ -328,7 +328,7 @@ _aw_job_state() {
   esac
 }
 
-# The job's isolation variables, one NAME<TAB>value per line (anfs/anfs README.md, "Jobs: agm work"; AGENTS.md, "Jobs testing at once")
+# The job's isolation variables, one NAME<TAB>value per line (anfs/core README.md, "Jobs: agm work"; AGENTS.md, "Jobs testing at once")
 _aw_job_env() {
   local job="$1" n uid
   n=$(_aw_job_number "$job")

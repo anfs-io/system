@@ -236,7 +236,7 @@ toolkit_grant() { manifest_get "$1" toolkit; }
 
 _toolkit_macos() { [[ "${PCM_TOOLKIT_OS:-$OSTYPE}" == darwin* || "${PCM_TOOLKIT_OS:-}" == macos ]]; }
 
-# The socket's port, as anfs/anfs wrote it
+# The socket's port, as anfs/core wrote it
 toolkit_port() {
   local f="$ANFS_STATE_HOME/rpc/port"
   if [[ -s "$f" ]]; then cat "$f"; else echo "${ANFS_RPC_PORT:-47100}"; fi
@@ -249,13 +249,13 @@ toolkit_socket() {
   echo "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/anfs/$name"
 }
 
-# Service $1's grant's token (macOS), or fails with a warning when anfs/anfs made none
+# Service $1's grant's token (macOS), or fails with a warning when anfs/core made none
 toolkit_token() {
   local g f
   g=$(toolkit_grant "$1")
   [[ -n "$g" ]] && _toolkit_macos || return 1
   f="$ANFS_STATE_HOME/rpc/token.$g"
-  [[ -s "$f" ]] || { anfs_warn "$1 asks for toolkit: $g, but there is no $(tilde "$f") (ppm install anfs/anfs)"; return 1; }
+  [[ -s "$f" ]] || { anfs_warn "$1 asks for toolkit: $g, but there is no $(tilde "$f") (ppm install anfs/core)"; return 1; }
   cat "$f"
 }
 

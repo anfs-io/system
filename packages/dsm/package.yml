@@ -4,7 +4,7 @@ description: "dsm, the document store manager: a space's docs stores, their item
 categories: [ai]
 # anfs: its library and shell helpers; wsm: the spaces the stores are found through
 depends:
-  - anfs
+  - core
   - wsm
 # ~/.local/lib/dsm is one link: the library (dsm.sh, stores.sh, format/, index/), which a tool above
 # dsm sources to read the stores in process; ~/.local/lib/anfs.d/dsm is dsm's piece of core's git
@@ -26,7 +26,7 @@ system:
 # called: items, units, documents (docs) and the register's notices
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
-  layer: anfs
+  layer: agents
   ui: {plugin: ui}
   rpc: true
   sections: {stores: dsm}

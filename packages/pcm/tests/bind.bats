@@ -5,7 +5,7 @@
 # varlock is a script that records its arguments and runs the hook with a schema variable set.
 # Run: ANFS_TESTS_PMM_PCM=1 bats packages/pcm/tests/bind.bats
 
-load ../../anfs/tests/not  # not <command>: anfs/tests/not.bash
+load ../../core/tests/not  # not <command>: core/tests/not.bash
 
 load helper
 bats_require_minimum_version 1.5.0

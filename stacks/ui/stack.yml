@@ -6,7 +6,7 @@ description: "The dashboard: the anfs ui, running, live on the bus"
 # `stm remove ui` stops it; the agents stack stays while it is installed of its own.
 stacks: [anfs/agents]
 # anfs/ui, the package: what the container needs on the host (pcm, the bus) and its layer
-# (anfs-extensions, anfs-k61py task 6)
+# (agents-extensions, anfs-k61py task 6)
 # anfs/pcm named itself: stm learns the containers kind from the packages a stack names, not from
 # their dependencies (a fresh machine has no pcm until this stack brings it; anfs-k61py task 7)
 packages: [anfs/pcm, anfs/ui]

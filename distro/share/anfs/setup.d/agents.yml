@@ -1,0 +1,15 @@
+# The agents layer's setup (anfs-k61py; its name, anfs-mku3m): what `anfs setup` installs when the
+# anfs-agents formula is installed. The formula puts this file in <prefix>/share/anfs/setup.d
+# (anfs-core, the libraries, ppm and stm, has none of its own: alone it installs the base only); a
+# checkout has every layer's file here (this one and fleet.yml), so a checkout is set up as agents
+# and fleet (lib/anfs/setup.sh, _setup_layers). The agents door from another one: `ppm install
+# anfs/agents`.
+#   stacks:    stm install, in order: the toolkit (anfs/system)
+#   packages:  ppm install, after the stacks: herdr-core, agm's session host (the person,
+#              2026-12-23: herdr is a dependency of the anfs formula, anfs-agents since
+#              anfs-mku3m; no brew formula has it, its package runs its vendor installer),
+#              then the layer's door package, anfs/agents (anfs-0ha10: each door's package
+#              declares its layer's collection, so it is installed whichever door came first;
+#              its own hook skips itself and finds the rest there)
+stacks: [anfs/system]
+packages: [anfs/herdr, anfs/agents]

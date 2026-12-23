@@ -31,7 +31,7 @@
 # to be one (wsm calling this).
 #
 # Like everything in lib/anfs/: functions only, safe under `set -euo pipefail`, the bash floor
-# (5.2), no tool's code. Needs yq. Tests: packages/anfs/tests/schema.bats.
+# (5.2), no tool's code. Needs yq. Tests: packages/core/tests/schema.bats.
 
 # yq's rows are fields joined by the unit separator (table.sh's ANFS_US, without needing table.sh)
 _SCH_US=$'\x1f'

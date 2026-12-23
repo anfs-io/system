@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # vrm bump (the X.Y.0-dev.N pre-release between releases), and vrm's piece of core's git hook
-# runner (pre-push: the bump, in a repo a release names as a part; nothing elsewhere). anfs/anfs's
-# own pieces are packages/anfs/tests/hooks.bats's. Run: bats packages/vrm/tests/bump.bats </dev/null
+# runner (pre-push: the bump, in a repo a release names as a part; nothing elsewhere). anfs/core's
+# own pieces are packages/core/tests/hooks.bats's. Run: bats packages/vrm/tests/bump.bats </dev/null
 
 load helper
 setup() { vrm_setup; acme_release; }

@@ -1,5 +1,5 @@
 # iso.sh (20-tools) — iso's completion and iso src cd, in either shell (anfs/iso). _anfs_cd is
-# anfs/anfs's (sh/10-lib/anfs.sh); zsh's noglob alias is anfs/anfs's zsh/20-tools/anfs.zsh.
+# anfs/core's (sh/10-lib/anfs.sh); zsh's noglob alias is anfs/core's zsh/20-tools/anfs.zsh.
 
 command -v iso >/dev/null 2>&1 || return 0
 

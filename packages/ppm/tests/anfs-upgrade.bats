@@ -11,7 +11,7 @@ unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_RECORD_HELD $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 unset ANFS_LIB BIN_DIR ANFS_PACKAGE_ROOT "${!PPM_@}" "${!PCM_@}" "${!PSM_@}" "${!WSM_@}"
 
-load ../../anfs/tests/not
+load ../../core/tests/not
 
 setup() {
   DISTRO="$(cd "$BATS_TEST_DIRNAME/../../../distro" && pwd)"
@@ -28,14 +28,14 @@ setup() {
 
   # the kernel: anfs 0.50.0 here, 0.51.0 on its origin's main; anfs/pim needs 0.51.0
   git init -q -b main "$T/work"
-  mkdir -p "$T/work/releases/anfs" "$T/work/packages/anfs" "$T/work/packages/pim" "$T/work/distro/bin" "$T/work/distro/lib"
+  mkdir -p "$T/work/releases/anfs" "$T/work/packages/core" "$T/work/packages/pim" "$T/work/distro/bin" "$T/work/distro/lib"
   ln -s "$DISTRO/bin/ppm" "$T/work/distro/bin/ppm"
   ln -s "$DISTRO/lib/anfs" "$T/work/distro/lib/anfs"
   ln -s "$DISTRO/lib/ppm" "$T/work/distro/lib/ppm"
   printf '#!/bin/sh\necho "anfs $*" >> "%s"\n[ "$1 $2" != "source update" ] || git -C "%s" pull -q --ff-only\n' "$LOG" "$KERNEL" > "$T/work/distro/bin/anfs"
   chmod +x "$T/work/distro/bin/anfs"
   echo 'version: 0.50.0' > "$T/work/releases/anfs/release.yml"
-  echo 'version: 0.50.0' > "$T/work/packages/anfs/package.yml"
+  echo 'version: 0.50.0' > "$T/work/packages/core/package.yml"
   printf 'version: 1.0.0\nmeta: {anfs: {min: 0.51.0}}\n' > "$T/work/packages/pim/package.yml"
   git -C "$T/work" add -A && git -C "$T/work" -c user.name=t -c user.email=t@t commit -qm 0.50.0
   git -C "$T/work" tag v0.50.0
@@ -87,13 +87,13 @@ count() { grep -c "$1" "$LOG" || true; }
   not grep -q '^anfs source update' "$LOG"
 }
 
-@test "brew: the anfs formula installed over anfs-core is upgraded with it, in one brew upgrade" {
+@test "brew: the anfs-agents formula installed over anfs-core is upgraded with it, in one brew upgrade" {
   brew_keg
-  mkdir -p "$T/brew/Cellar/anfs/0.50.0" && ln -sfn ../Cellar/anfs/0.50.0 "$T/brew/opt/anfs"
+  mkdir -p "$T/brew/Cellar/anfs-agents/0.50.0" && ln -sfn ../Cellar/anfs-agents/0.50.0 "$T/brew/opt/anfs-agents"
   run_ppm "$BREW_PPM" install -y anfs/pim
   [ "$status" -eq 0 ]
-  [[ "$output" == *"(brew upgrade anfs-io/tap/anfs-core anfs-io/tap/anfs)"* ]]
-  [ "$(count '^brew upgrade anfs-io/tap/anfs-core anfs-io/tap/anfs$')" -eq 1 ]
+  [[ "$output" == *"(brew upgrade anfs-io/tap/anfs-core anfs-io/tap/anfs-agents)"* ]]
+  [ "$(count '^brew upgrade anfs-io/tap/anfs-core anfs-io/tap/anfs-agents$')" -eq 1 ]
   # the tap trusted, once, first: Homebrew refuses a new dependency from an untrusted tap
   [ "$(count '^brew trust anfs-io/tap$')" -eq 1 ]
   installed pim
@@ -132,6 +132,33 @@ count() { grep -c "$1" "$LOG" || true; }
   installed pim
 }
 
+@test "brew: a door's keg by its name before anfs-mku3m (opt/anfs, opt/fleet: not migrated yet) is upgraded by its new name" {
+  brew_keg
+  mkdir -p "$T/brew/Cellar/anfs/0.50.0" "$T/brew/Cellar/fleet/0.50.0"
+  ln -sfn ../Cellar/anfs/0.50.0 "$T/brew/opt/anfs" && ln -sfn ../Cellar/fleet/0.50.0 "$T/brew/opt/fleet"
+  run_ppm "$BREW_PPM" install -y anfs/pim
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(count '^brew upgrade anfs-io/tap/anfs-core anfs-io/tap/anfs-agents anfs-io/tap/anfs-fleet$')" -eq 1 ]
+  installed pim
+}
+
+@test "ppm upgrade, a brew upgrade by hand before: the source core moves from the older release's tag to the installed one's" {
+  printf 'organizations:\n  anfs: {resolve: auto, sources: {kernel: {origin: "file://%s/origin.git", ref: v0.50.0}}}\n' "$T" > "$HOME/.config/anfs/machine.yml"
+  "$T/mkkeg" 0.51.0
+  BREW_PPM="$T/brew/opt/anfs-core/bin/ppm"
+  run_ppm "$BREW_PPM" upgrade
+  grep -qx 'keg-anfs source set anfs/kernel ref v0.51.0' "$LOG" || { echo "$output"; cat "$LOG"; false; }
+  grep -qx 'keg-anfs source update anfs/kernel' "$LOG"
+  [[ "$output" == *"anfs/kernel follows v0.51.0 now (it followed v0.50.0)"* ]]
+  # a ref the person set to a branch, or a newer tag, is theirs
+  for ref in main v0.52.0; do
+    : > "$LOG"
+    printf 'organizations:\n  anfs: {resolve: auto, sources: {kernel: {origin: "file://%s/origin.git", ref: %s}}}\n' "$T" "$ref" > "$HOME/.config/anfs/machine.yml"
+    run_ppm "$BREW_PPM" upgrade
+    not grep -q 'source set' "$LOG"
+  done
+}
+
 @test "brew: the source core follows a tag: moved to the new release's after the upgrade" {
   printf 'organizations:\n  anfs: {resolve: auto, sources: {kernel: {origin: "file://%s/origin.git", ref: v0.50.0}}}\n' "$T" > "$HOME/.config/anfs/machine.yml"
   brew_keg
@@ -154,14 +181,14 @@ count() { grep -c "$1" "$LOG" || true; }
   not installed pim
 }
 
-@test "checkout: -y updates the source, installs anfs/anfs, then the new ppm installs the package, once" {
+@test "checkout: -y updates the source, installs anfs/core, then the new ppm installs the package, once" {
   run_ppm "$KERNEL/distro/bin/ppm" install -y anfs/pim
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Upgrading anfs 0.50.0 → 0.51.0 (anfs source update anfs/kernel && ppm install anfs/anfs)"* ]]
+  [[ "$output" == *"Upgrading anfs 0.50.0 → 0.51.0 (anfs source update anfs/kernel && ppm install anfs/core)"* ]]
   [[ "$output" == *"next: ppm upgrade"* ]]
   [ "$(count '^anfs source update anfs/kernel$')" -eq 1 ]
   grep -qx 'version: 0.51.0' "$KERNEL/releases/anfs/release.yml"
-  installed anfs
+  installed core
   installed pim
   not grep -q '^brew upgrade' "$LOG"
 }
@@ -169,11 +196,11 @@ count() { grep -c "$1" "$LOG" || true; }
 @test "checkout: the hint is never brew's; no terminal is 77; -n changes nothing" {
   run_ppm "$KERNEL/distro/bin/ppm" install anfs/pim
   [ "$status" -eq 77 ]
-  [[ "$output" == *"the upgrade to anfs 0.51.0 is: anfs source update anfs/kernel && ppm install anfs/anfs"* ]]
+  [[ "$output" == *"the upgrade to anfs 0.51.0 is: anfs source update anfs/kernel && ppm install anfs/core"* ]]
   [[ "$output" != *"brew upgrade"* ]]
   run_ppm "$KERNEL/distro/bin/ppm" install -n anfs/pim
   [ "$status" -eq 1 ]
-  [[ "$output" == *"anfs/pim needs anfs 0.51.0 or later"*"anfs source update anfs/kernel && ppm install anfs/anfs"* ]]
+  [[ "$output" == *"anfs/pim needs anfs 0.51.0 or later"*"anfs source update anfs/kernel && ppm install anfs/core"* ]]
   [[ "$output" != *"brew upgrade"* ]]
   [ "$(count '^anfs source update')" -eq 0 ]
 }

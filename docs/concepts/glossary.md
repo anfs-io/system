@@ -57,6 +57,15 @@ source's copy of a package, or one level of a list of settings.
 
 ## What you can install
 
+### door
+
+One of the three ways into anfs, each a formula from anfs's tap: the agents door
+(`anfs-agents`), the fleet door (`anfs-fleet`) or core alone (`anfs-core`, just the package
+manager); another door is a package later.
+
+- Avoid: the anfs formula, the fleet formula
+- See: [Just the package manager, for your own machines](../guides/core-alone.md)
+
 ### package
 
 Software or dotfiles that ppm installs: files linked into place, and the steps that set them up.

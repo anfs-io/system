@@ -850,7 +850,7 @@ cmd_notice_final() { _notice_lib; _nt_cmd_final "$@"; }
 cmd_notice_withdraw() { _notice_lib; _nt_cmd_withdraw "$@"; }
 cmd_migrate() {
   _format_lib
-  anfs_require jq "ppm install anfs/anfs"
+  anfs_require jq "ppm install anfs/core"
   # shellcheck source=/dev/null
   source "$DSM_LIB/format/migrate.sh"
   _mg_cmd "$@"

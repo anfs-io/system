@@ -72,7 +72,7 @@ podman-compose() {
 
 command -v pcm >/dev/null 2>&1 || return 0
 
-# Wrapper to handle `pcm cd` through _anfs_cd (anfs/anfs's sh/10-lib/anfs.sh); no service: the containers directory.
+# Wrapper to handle `pcm cd` through _anfs_cd (anfs/core's sh/10-lib/anfs.sh); no service: the containers directory.
 pcm() {
   if [ "${1:-}" = "cd" ]; then
     shift

@@ -28,7 +28,7 @@ EOF
   chmod +x "$BATS_TEST_TMPDIR/bin/wsm"
   local sh probe="$BATS_TEST_TMPDIR/probe" p="$BATS_TEST_TMPDIR/bin:/usr/bin:/bin"
   cat > "$probe" <<EOF
-. "$BATS_TEST_DIRNAME/../../anfs/home/.config/sh/10-lib/anfs-shell.sh"
+. "$BATS_TEST_DIRNAME/../../core/home/.config/sh/10-lib/anfs-shell.sh"
 . "$BATS_TEST_DIRNAME/../home/.config/sh/20-tools/wsm.sh"
 printf '%s|%s\n' "\${WSM_SPACES_HOME-unset}" "\$(env | grep -c '^WSM_SPACES_HOME=')"
 EOF
@@ -275,5 +275,5 @@ enabled() {
   # the old name, in anfs's files or the environment, is nothing
   echo 'ANFS_ENABLED=none' > "$ANFS_CONFIG_HOME/anfs.local.env"
   [ "$(ANFS_ENABLED=none enabled other00000)" = 0:enabled ]
-  not grep -q ANFS_ENABLED "$BATS_TEST_DIRNAME/../../anfs/home/.config/anfs/anfs.env"
+  not grep -q ANFS_ENABLED "$BATS_TEST_DIRNAME/../../core/home/.config/anfs/anfs.env"
 }

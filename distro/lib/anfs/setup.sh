@@ -9,17 +9,17 @@
 #      anfs follows its own tag (the source's ref: v<version>, `anfs source set <id> ref`), so the
 #      packages and the formula are in step; a pre-release (X.Y.Z-dev.N) or --dev follows the
 #      default branch (main)
-#   3. core's base packages: anfs/ppm and anfs/anfs (the settings, the shell helpers),
+#   3. core's base packages: anfs/ppm and anfs/core (the settings, the shell helpers),
 #      under the package root: on a new machine anfs's own, ~/.local/share/anfs/extensions
 #      (ANFS_PACKAGE_ROOT, written into anfs.local.env), so no package is linked into the rest of
 #      the home; a machine whose packages are in the home already (the old layout) keeps it
 #   4. --repo: your customization repo, your own organisation (priority 1 in the machine's
-#      machine.yml), and its anfs package
+#      machine.yml), and its layer of core's package (<org>/core: anfs_own_layer, sources.sh)
 #   5. the other sources (`anfs source update`; with --sources, DIR's linked first). DIR is laid out
 #      like the sources' directory: DIR/<org>/anfs for an organisation's default source,
 #      DIR/<org>/<label> for any other (sources.sh's gitsrc_subdir)
-#   6. the toolkit: each installed layer's stacks and packages (its setup file, below: the anfs
-#      formula's names the stack anfs/system and anfs/herdr, the fleet formula's anfs/fleet), then
+#   6. the toolkit: each installed layer's stacks and packages (its setup file, below: the
+#      anfs-agents formula's names the stack anfs/system and anfs/herdr, anfs-fleet's anfs/fleet), then
 #      any packages named; anfs-core alone has no layer: the base only (step 3)
 #   7. --dev: a developer's machine runs core's checkout: ~/.local/bin/{anfs,ppm} link to
 #      <core>/distro/bin, and ANFS_LIB (anfs.local.env) is <core>/distro/lib/anfs, so the
@@ -131,7 +131,7 @@ _setup_core() {
 # The package root for this machine (ANFS_PACKAGE_ROOT, lib/anfs/paths.sh): one set already (the
 # environment, anfs.local.env; ~ is the old layout, chosen) is kept; a machine with packages in the
 # home (ppm's records there: the old layout) stays as it is; otherwise anfs's own,
-# $ANFS_DATA_HOME/extensions, exported for this run and written once anfs/anfs (which declares the
+# $ANFS_DATA_HOME/extensions, exported for this run and written once anfs/core (which declares the
 # setting) is installed (_setup_root_save)
 _setup_root() {
   ANFS_SETUP_ROOT_NEW=false
@@ -157,27 +157,27 @@ _setup_root_save() {
 
 # 3. core's base packages, through the installer beside this anfs
 _setup_base() {
-  PPM_PULL=off "$ANFS_DISTRO_BIN/ppm" install -y anfs/ppm anfs/anfs </dev/null ||
-    anfs_die "installing core's base packages failed (ppm install anfs/ppm anfs/anfs)"
+  PPM_PULL=off "$ANFS_DISTRO_BIN/ppm" install -y anfs/ppm anfs/core </dev/null ||
+    anfs_die "installing core's base packages failed (ppm install anfs/ppm anfs/core)"
 }
 
 # 4. --repo <url> [--as <label>]: your repo (an organisation's default source, priority 1), and its
-# anfs package, when it has one (<org>/anfs)
+# layer of core's package, when it has one (<org>/core: your anfs.env)
 _setup_repo() {
-  local url="$1" as="${2:-}" id org pkg_dir
+  local url="$1" as="${2:-}" org name
   org=$("$ANFS_DISTRO_BIN/anfs" organization __own "$url" ${as:+"$as"} </dev/null) || anfs_die "could not add $url as your repo"
-  id="$org/anfs"
-  gitsrc_dir_reply "$id"
-  pkg_dir="$REPLY/packages/anfs"
-  [[ -d "$pkg_dir" ]] || return 0
+  gitsrc_dir_reply "$org/anfs"
+  anfs_own_layer "$REPLY" || return 0
+  name="$REPLY"
   # your own layer is your home's, whatever the package root (a later step's personal package
   # manager installs the rest of it): its anfs.env is where anfs reads it
-  ANFS_PACKAGE_ROOT="$HOME" "$ANFS_DISTRO_BIN/ppm" install -y -f -s "$org/anfs" </dev/null ||
-    anfs_die "installing $org/anfs failed"
+  ANFS_PACKAGE_ROOT="$HOME" "$ANFS_DISTRO_BIN/ppm" install -y -f -s "$org/$name" </dev/null ||
+    anfs_die "installing $org/$name failed"
 }
 
-# The layers installed with this anfs (anfs-k61py): a formula above anfs-core (the anfs formula,
-# the fleet formula: the two doors) puts its setup file in <prefix>/share/anfs/setup.d/<layer>.yml,
+
+# The layers installed with this anfs (anfs-k61py): a formula above anfs-core (anfs-agents,
+# anfs-fleet: the doors; anfs-core alone is the third) puts its setup file in <prefix>/share/anfs/setup.d/<layer>.yml,
 # beside the bin/ and lib/ of anfs-core's (Homebrew links them into its prefix); a checkout's distro/share/anfs/setup.d has
 # every layer's. A file says what setup installs for the layer: stacks: (stm install, in order)
 # and packages: (ppm install). ANFS_SETUP_LAYERS names another directory. Into SETUP_STACKS and

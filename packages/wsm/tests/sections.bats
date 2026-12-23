@@ -8,8 +8,8 @@
 # (dsm, psm, wsm, agm) in the last tests, from this checkout.
 # Run: bats packages/wsm/tests/sections.bats
 
-load ../../anfs/tests/not
-load ../../anfs/tests/sections
+load ../../core/tests/not
+load ../../core/tests/sections
 load helper
 
 bats_require_minimum_version 1.5.0

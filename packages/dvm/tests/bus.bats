@@ -20,7 +20,7 @@
 # is a free one on 127.0.0.1, every file in the temp HOMEs, every server stopped at the end.
 #   timeout 600 bats packages/dvm/tests/bus.bats </dev/null
 
-load ../../anfs/tests/not  # not <command>: anfs/tests/not.bash
+load ../../core/tests/not  # not <command>: core/tests/not.bash
 
 load helper
 

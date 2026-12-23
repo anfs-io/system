@@ -1,92 +1,14 @@
-version: 0.51.0
+version: 0.52.0-dev.1
 author: rjayroach
-description: "anfs's settings, shell helpers and git hook pieces"
-# anfs/anfs is what anfs puts in your home beside the installed anfs (core's distro/: the anfs
-# command, the library every tool shares and the package installer, from Homebrew or a checkout):
-# its settings, the shell helpers and the git hook pieces (since anfs-x11ls jobs, agm work, are
-# agm's, anfs hook, which wires the pieces, anfs/dev's, and iso anfs/iso's). It depends on ppm's package (its
-# settings and shell helpers). The toolkit (every tool and the software they run on) is the stack
-# anfs/system (stacks/system/stack.yml),
-# which anfs setup installs with `stm install system` and `anfs implode` removes. The tools don't
-# declare a dependency back on anfs: like yq it is base software, always present.
-depends: [ppm]
-# gum (Charm's) is how every tool's questions are asked at a terminal (cli.sh's anfs_prompt, -i,
-# anfs setup): pickers, filters, masked input. Without it, the plain prompts.
-brew: [gum]
-# ~/.local/lib/anfs.d/anfs is one link: anfs/anfs's own pieces of the git hook runner (the library's
-# git-hooks/, which a repo's core.hooksPath points at: anfs/dev's anfs hook): pre-commit (the manifests, the
-# bands, the layering check), pre-push (patch bumps where a repo asks for them)
-links: [.local/lib/anfs.d/anfs/]
-# anfs setup's own steps (lib/anfs/onboard.sh runs them; the questions are declared as any
-# package's are: core AGENTS.md, "Your Customization Repo"). profile, then packages, run first.
-# What a question says is for a newcomer (skills/anfs-tool, "Onboarding text"): the prompt is the
-# question as a person asks it, help says why, a choice shows a label; no tool names, no ids.
-onboard:
-  steps:
-    # first, when a source has a profile (a stack named onboard-*): which packages, so which
-    # steps. A power question: onboard-full unless --profile names one (ask: a list to pick from)
-    - name: profile
-      summary: Which setup to go through
-      questions:
-        - name: profile
-          type: select
-          kind: STACK
-          power: true
-          prompt: Which setup do you want?
-          help: The full setup suits most people; a shorter one asks less.
-          flag: "The profile: a stack onboard-* (default onboard-full; ask: pick one)"
-          choices: {run: [anfs, __profiles]}
-          default: {run: [anfs, __profiles, --default]}
-    # A power question too: nothing unless --install names packages (ask: a list to pick from)
-    - name: packages
-      summary: Extra software your sources offer
-      questions:
-        - name: install
-          type: multi
-          kind: PACKAGE
-          power: true
-          prompt: Anything else to install?
-          help: Extra software on offer; you can add any of it later too.
-          flag: "Packages to install too, of what the sources offer (all; ask: pick them)"
-          choices: {run: [anfs, __offers]}
-          # the step installs them itself (all, bare names); --collect puts their steps in play
-          installs: true
-    - name: repo
-      summary: Your settings repository
-      topic: Your settings
-      questions:
-        - name: repo
-          type: select
-          prompt: Where should your settings be kept?
-          help: >-
-            In a repository: a folder that keeps their history, so your next computer can be set
-            up the same way.
-          flag: "Your own repo, the user source (or a git URL)"
-          choices:
-            - {value: local, label: On this computer for now, help: you can put it online later}
-            - {value: new, label: On this computer and on GitHub, help: a private repository in your account}
-            - {value: url, label: I have one already, help: you give its address next}
-            - {value: skip, label: Not now}
-          default: local
-          # a git URL or a path is taken too, as --repo-url
-          check: '^(git@|https?://|ssh://|file://|/|~)'
-        - name: repo-url
-          kind: URL
-          prompt: What is your settings repository's address?
-          help: "On GitHub: its green Code button, then SSH (like git@github.com:you/settings.git)."
-          flag: Your repo's git URL (or a path)
-          check: '^(git@|https?://|ssh://|file://|/|~)'
-          when: {repo: url}
-        # an option only: the name of a repo started here (local, new), its source's alias, else
-        # this machine's user name (the step's own default); never user (anfs-xyil: that is the
-        # layer). One you have takes its own name
-        - name: repo-name
-          kind: NAME
-          collect: false
-          prompt: What should your settings repository be called on this computer?
-          help: A short name to tell it apart from the other sources; your user name by default.
-          flag: "The name of a repo started here, its source's alias (default: your user name; never user)"
-          check: '^[A-Za-z0-9._-]+$'
+description: "Renamed anfs/core (anfs-mku3m): this name stays for the upgrade from it"
+# anfs/anfs is anfs/core (anfs-mku3m: anfs is the umbrella's name, core's package is core). This
+# stub is the old name for the transition: an older ppm upgrades through it as through any
+# package (anfs/core comes as its dependency, its links over the old ones, which dangle into
+# where they were), and this ppm's upgrade folds an installed anfs/anfs into anfs/core (its
+# record and links; lib/ppm/rename.sh). Nothing to link, no hook. Goes in a later release.
+depends: [core]
 meta:
+  # the new name: ppm upgrade folds an installed anfs/anfs into it (lib/ppm/rename.sh)
+  renamed: core
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: core

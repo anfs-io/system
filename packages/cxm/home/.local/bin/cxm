@@ -160,8 +160,8 @@ TOPIC
 
 _cx_lib() {
   [[ -z "${_CX_LOADED:-}" ]] || return 0
-  anfs_require jq "ppm install anfs/anfs"
-  anfs_require yq "ppm install anfs/anfs"
+  anfs_require jq "ppm install anfs/core"
+  anfs_require yq "ppm install anfs/core"
   anfs_require git
   command -v dsm >/dev/null 2>&1 || anfs_fail_next 69 "ppm install anfs/dsm" "dsm is not installed: cxm reads the docs stores through it"
   command -v rsm >/dev/null 2>&1 || anfs_fail_next 69 "ppm install anfs/rsm" "rsm is not installed: cxm reads a space's activity through it"

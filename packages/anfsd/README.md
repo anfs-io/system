@@ -83,7 +83,7 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   webhook receiver, below), `ANFSD_RUN_EVENTS_MAX` (1000: lines a run's spool
   may put in the log), `ANFSD_CLAUDE_BARE` (off; `on` runs claude with `--bare`, for an API-key
   host only), `ANFSD_RPC` (on: anfsd serves the toolkit API, below), `ANFSD_RPC_MAX` (16 runs at
-  once), `ANFSD_RPC_PORT` (macOS; empty: anfs/anfs's `rpc/port`, 47100). Notifications have no setting here: they are `anfs notify`'s (`ANFS_NOTIFY`,
+  once), `ANFSD_RPC_PORT` (macOS; empty: anfs/core's `rpc/port`, 47100). Notifications have no setting here: they are `anfs notify`'s (`ANFS_NOTIFY`,
   `ANFS_NOTIFY_CMD` in `anfs.env`); `ANFSD_NOTIFY=off` is still read by anfsd v0.50.0, with a
   warning.
 
@@ -137,7 +137,7 @@ rules:
 gathers a space's events for 10 s and tells you once (`anfs: merge core +3 (r-20261024-2)`,
 `anfs: 2 approvals waiting`; the message is what to run next, `anfs inbox` or `anfs event
 ls`), so an approval answered at once (`auto`) is not told; at most one a minute per space. It
-delivers through `anfs notify` (anfs/anfs: terminal-notifier when it is on PATH, else osascript, on
+delivers through `anfs notify` (anfs/core: terminal-notifier when it is on PATH, else osascript, on
 macOS; notify-send on Linux, which needs your session bus; or `ANFS_NOTIFY_CMD`), and
 `ANFS_NOTIFY=off` in `anfs.local.env` turns them off on a host. Each one sent, dropped or failed
 is a line of anfsd's log and of anfs's (`anfs log anfs`).

@@ -1,0 +1,236 @@
+#!/usr/bin/env bats
+# lib/anfs/skill.sh: the skills CLI with a scope (-g or a directory), the agents ppm's trackers
+# declare, and what is installed. npx is a stub that logs its arguments and working directory.
+# Run: bats packages/core/tests/skill.bats
+
+unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+load not  # not <command>: tests/not.bash
+
+setup() {
+  LIB="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
+  T="$BATS_TEST_TMPDIR"
+  export HOME="$T/home"
+  export XDG_STATE_HOME="$HOME/.local/state" ANFS_LOG=off
+  unset PPM_STATE_HOME ANFS_SKILLS_CLI_VERSION ANFS_DATA_HOME XDG_DATA_HOME XDG_CONFIG_HOME
+  mkdir -p "$HOME" "$T/bin"
+  cat > "$T/bin/npx" <<'STUB'
+#!/usr/bin/env bash
+v="$2"; shift 2
+[[ "$1" == list ]] && { echo "${NPX_LIST:-[]}"; exit 0; }
+printf '%s|%s|%s\n' "$PWD" "$v" "$*" >> "$NPX_LOG"
+STUB
+  chmod +x "$T/bin/npx"
+  export NPX_LOG="$T/npx.log" PATH="$T/bin:$PATH"
+  # shellcheck source=/dev/null
+  source "$LIB/paths.sh"
+  source "$LIB/log.sh"
+  source "$LIB/skill.sh"
+}
+
+@test "cli -g: -g before the first option, the version from ANFS_SKILLS_CLI_VERSION" {
+  anfs_skill_cli -g add /x -y -s a -a pi
+  ANFS_SKILLS_CLI_VERSION=1.7.4 anfs_skill_cli -g remove a b -y -a pi
+  anfs_skill_cli -g update
+  run cat "$NPX_LOG"
+  [ "${lines[0]}" = "$PWD|skills@latest|add /x -g -y -s a -a pi" ]
+  [ "${lines[1]}" = "$PWD|skills@1.7.4|remove a b -g -y -a pi" ]
+  [ "${lines[2]}" = "$PWD|skills@latest|update -g" ]
+}
+
+@test "cli <dir>: no -g, run in that directory, the caller's cwd unchanged" {
+  mkdir -p "$T/space"
+  local here="$PWD"
+  anfs_skill_cli "$T/space" add /x -y -s a -a pi
+  [ "$PWD" = "$here" ]
+  run cat "$NPX_LOG"
+  [ "$output" = "$(cd "$T/space" && pwd)|skills@latest|add /x -y -s a -a pi" ]
+  anfs_skill_unlink "$T/space" claude-code a b
+  anfs_skill_remove "$T/space" a   # not installed (the list is empty): nothing run
+  run cat "$NPX_LOG"
+  [[ "${lines[1]}" == *"|remove a b -y -a claude-code" ]]
+  [ "${#lines[@]}" -eq 2 ]
+}
+
+@test "agents: meta.agent of installed ppm packages, one or a list, csv and sorted" {
+  src ai
+  addr_lib
+  local s="$T/srcs/ai/packages" t="$XDG_STATE_HOME/ppm/installed/ai"
+  mkdir -p "$s/pi" "$s/claude" "$s/two" "$s/none" "$t"
+  printf 'meta:\n  agent: pi\n' > "$s/pi/package.yml"
+  printf 'meta:\n  agent: [opencode, claude-code]\n' > "$s/two/package.yml"
+  echo 'version: 0.1.0' > "$s/none/package.yml"
+  run anfs_skill_agents
+  [ -z "$output" ]
+  for p in pi two none; do echo 'version: 0.1.0' > "$t/$p.yml"; done
+  run anfs_skill_agents
+  [ "$output" = "claude-code,opencode,pi" ]
+  run anfs_skill_package_agents ai/two
+  [ "$output" = $'opencode\nclaude-code' ]
+  run anfs_skill_package_agents ai/gone
+  [ -z "$output" ]
+}
+
+@test "status: ok for every agent, partial for some, missing; unknown ids are not ok" {
+  export NPX_LIST='[{"name":"a","agents":["Pi","Claude Code"],"source":""},{"name":"b","agents":["Pi"]}]'
+  anfs_skill_load -g
+  [ "$(anfs_skill_status a pi,claude-code)" = ok ]
+  [ "$(anfs_skill_status b pi,claude-code)" = partial ]
+  [ "$(anfs_skill_status c pi)" = missing ]
+  [ "$(anfs_skill_status a nosuch)" = partial ]
+}
+
+@test "sync_rows: adds what is missing, skips what is there, forces local paths, waits without agents" {
+  mkdir -p "$T/space"
+  export NPX_LIST='[{"name":"a","agents":["Pi"]}]'
+  anfs_skill_load "$T/space"
+  anfs_skill_sync_rows "$T/space" false pi < <(printf '%s\n' "x|/s|a,b|" "y|o/r|*|" "z|/l|a|")
+  [ "$ANFS_SKILL_SYNCED" = 2 ]
+  [ "$ANFS_SKILL_CURRENT" = 1 ]
+  run cat "$NPX_LOG"
+  [[ "${lines[0]}" == *"|add /s -y -s b -a pi" ]]
+  [[ "${lines[1]}" == *"|add o/r -y -s * -a pi" ]]
+  : > "$NPX_LOG"
+  anfs_skill_sync_rows "$T/space" true pi <<< "z|/l|a|"
+  [[ "$(cat "$NPX_LOG")" == *"|add /l -y -s a -a pi" ]]
+  anfs_skill_sync_rows "$T/space" true "" <<< "z|/l|a|"
+  [ "$ANFS_SKILL_WAITING" = 1 ]
+  [ "$ANFS_SKILL_SYNCED" = 0 ]
+}
+
+@test "cli: an empty, relative or missing scope is refused, nothing run" {
+  run anfs_skill_cli "" list --json
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not a directory to install skills in: ''"* ]]
+  run anfs_skill_cli relative add /x -y
+  [ "$status" -eq 1 ]
+  run anfs_skill_cli "$T/nope" add /x -y
+  [ "$status" -eq 1 ]
+  run anfs_skill_remove "" a
+  [ "$status" -eq 1 ]
+  [ ! -e "$NPX_LOG" ]
+}
+
+@test "has: a universal agent the list leaves out counts when the copy is in .agents/skills" {
+  export NPX_LIST='[{"name":"a","agents":["Claude Code"],"path":"/s/.agents/skills/a"},{"name":"b","agents":["Claude Code"],"path":"/s/.claude/skills/b"}]'
+  anfs_skill_load -g
+  [ "$(anfs_skill_status a pi,claude-code)" = ok ]
+  [ "$(anfs_skill_status a opencode)" = ok ]
+  [ "$(anfs_skill_status b pi,claude-code)" = partial ]
+  [ "$(anfs_skill_status a hermes-agent)" = partial ]
+}
+
+@test "remove: -a for the agents each is on, never unscoped; the shared copy and lock entry go, nothing else" {
+  mkdir -p "$T/space/.agents/skills/a" "$T/space/skills/a" "$HOME/.agents/skills/a" "$HOME/agent/skills/a"
+  printf '{"version":1,"skills":{"a":{},"keep":{}}}\n' > "$T/space/skills-lock.json"
+  printf '{"version":3,"skills":{"a":{},"keep":{}},"dismissed":{}}\n' > "$HOME/.agents/.skill-lock.json"
+  echo mine > "$T/space/skills/a/SKILL.md"
+  echo mine > "$HOME/agent/skills/a/SKILL.md"
+  export NPX_LIST='[{"name":"a","agents":["Claude Code","Pi"]}]'
+  anfs_skill_remove "$T/space" a gone
+  [ "${ANFS_SKILL_REMOVED[*]}" = a ]
+  anfs_skill_remove -g a
+  run cat "$NPX_LOG"
+  [[ "${lines[0]}" == *"|remove a -y -a claude-code pi" ]]
+  [[ "${lines[1]}" == *"|remove a -g -y -a claude-code pi" ]]
+  [ ! -e "$T/space/.agents/skills/a" ] && [ ! -e "$HOME/.agents/skills/a" ]
+  [ -f "$T/space/skills/a/SKILL.md" ]
+  [ -f "$HOME/agent/skills/a/SKILL.md" ]
+  [ "$(yq -p json -r '.skills | keys | join(",")' "$T/space/skills-lock.json")" = keep ]
+  [ "$(yq -p json -r '.skills | keys | join(",")' "$HOME/.agents/.skill-lock.json")" = keep ]
+  run anfs_skill_remove "" a
+  [ "$status" -eq 1 ]
+}
+
+# --- addresses and live links (plan resources/03-skills) ----------------------------------------
+
+# Sources for the address tests: the organisation <org> (resolve: auto), its default source at
+# $T/srcs/<org> (linked at sources/<org>/anfs); its origin <url> when given, else that directory
+src() {
+  local f="$HOME/.config/anfs/machine.yml"
+  mkdir -p "$T/srcs/$1" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources/$1"
+  ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1/anfs"
+  [[ -f "$f" ]] || echo 'organizations: {}' > "$f"
+  O="$1" U="${2:-$T/srcs/$1}" yq -i '.organizations[strenv(O)] = {"resolve": "auto", "sources": {"anfs": {"origin": strenv(U)}}}' "$f"
+}
+sk() { mkdir -p "$T/srcs/$1/skills/$2"; echo s > "$T/srcs/$1/skills/$2/SKILL.md"; }
+addr_lib() {
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+  unset ANFS_CONFIG_HOME ANFS_SOURCES_HOME
+  source "$LIB/paths.sh"
+  source "$LIB/sources.sh"
+  source "$LIB/resolve.sh"
+  anfs_gitsrc_env
+}
+
+@test "parse: source/name and a bare name link; owner/repo[:skill] is npx's; the interception" {
+  src top git@github.com:org/top.git
+  src low
+  sk top a
+  sk low a
+  sk low b
+  addr_lib
+  anfs_skill_parse top/a
+  [ "$ANFS_SKILL_HOW $ANFS_SKILL_NAME $ANFS_SKILL_ADDR $ANFS_SKILL_SHADOWED" = "link a top/a low" ]
+  [ "$ANFS_SKILL_DIR" = "$(cd -P "$T/srcs/top/skills/a" && pwd)" ]
+  anfs_skill_parse b
+  [ "$ANFS_SKILL_HOW $ANFS_SKILL_ADDR" = "link low/b" ]
+  anfs_skill_parse owner/repo
+  [ "$ANFS_SKILL_HOW|$ANFS_SKILL_NAME|$ANFS_SKILL_REPO|$ANFS_SKILL_ADDR" = "npx|*|owner/repo|owner/repo" ]
+  anfs_skill_parse git@gitlab.com:o/r:one
+  [ "$ANFS_SKILL_HOW|$ANFS_SKILL_NAME|$ANFS_SKILL_REPO" = "npx|one|git@gitlab.com:o/r" ]
+  # the repo is a source's, or the skill is one a source has: linked
+  anfs_skill_parse https://github.com/org/top.git:a
+  [ "$ANFS_SKILL_HOW $ANFS_SKILL_ADDR" = "link top/a" ]
+  anfs_skill_parse someone/else:b
+  [ "$ANFS_SKILL_HOW $ANFS_SKILL_ADDR" = "link low/b" ]
+  not anfs_skill_parse org/top
+  not anfs_skill_parse top/nope
+  [ "$ANFS_SKILL_ERR" = "no skill 'nope' in top" ]
+  not anfs_skill_parse nope
+  not anfs_skill_parse ""
+}
+
+@test "link, state, unlink: the directory linked in .agents and each declared folder; the shared folder once" {
+  src acme
+  sk acme a
+  addr_lib
+  local s="$T/srcs/ai/packages" t="$XDG_STATE_HOME/ppm/installed/ai"
+  src ai
+  mkdir -p "$T/srcs/ai/packages/claude" "$T/srcs/ai/packages/oc" "$t"
+  printf 'meta:\n  agent: claude-code\n  skills: {user: ~/.claude/skills, project: .claude/skills}\n' > "$T/srcs/ai/packages/claude/package.yml"
+  printf 'meta:\n  agent: opencode\n  skills: {user: [~/.agents/skills], project: [.agents/skills]}\n' > "$T/srcs/ai/packages/oc/package.yml"
+  echo 'version: 0.1.0' | tee "$t/claude.yml" > "$t/oc.yml"
+  local d; d=$(cd -P "$T/srcs/acme/skills/a" && pwd)
+  anfs_skill_places "$HOME" user
+  [ "${ANFS_SKILL_PLACES[*]}" = "$HOME/.agents/skills $HOME/.claude/skills" ]
+  [ "$(anfs_skill_link_state "$HOME" user a "$d")" = missing ]
+  anfs_skill_link "$HOME" user a "$d"
+  [ ${#ANFS_SKILL_MADE[@]} -eq 2 ]
+  [ "$(cd -P "$HOME/.claude/skills/a" && pwd)" = "$d" ]
+  [ "$(anfs_skill_link_state "$HOME" user a "$d")" = ok ]
+  # a project: below the base
+  mkdir -p "$T/space"
+  anfs_skill_link "$T/space" project a "$d"
+  [ -L "$T/space/.agents/skills/a" ] && [ -L "$T/space/.claude/skills/a" ]
+  # something else at the shared place: replaced; a link anywhere else stays on unlink
+  rm "$HOME/.agents/skills/a"; mkdir "$HOME/.agents/skills/a"
+  [ "$(anfs_skill_link_state "$HOME" user a "$d")" = replaced ]
+  not anfs_skill_link "$HOME" user a "$d"
+  [[ "${ANFS_SKILL_BLOCKED[0]}" == "$HOME/.agents/skills/a"$'\t'"in the way" ]]
+  anfs_skill_unlink_dir "$HOME" user a "$d"
+  [ ! -e "$HOME/.claude/skills/a" ] && [ -d "$HOME/.agents/skills/a" ]
+  # without a dir: any link into a source's skills/<name>, dangling too
+  rm -rf "$T/srcs/acme/skills/a"
+  anfs_skill_unlink_dir "$T/space" project a
+  [ ! -L "$T/space/.agents/skills/a" ] && [ ! -L "$T/space/.claude/skills/a" ]
+}
+
+@test "agent_folders: what the packages declaring an agent name, installed or not" {
+  src ai
+  mkdir -p "$T/srcs/ai/packages/claude"
+  printf 'meta:\n  agent: [claude-code, x]\n  skills: {user: ~/.claude/skills}\n' > "$T/srcs/ai/packages/claude/package.yml"
+  addr_lib
+  [ "$(anfs_skill_agent_folders claude-code user)" = "~/.claude/skills" ]
+  [ -z "$(anfs_skill_agent_folders pi user)" ]
+}

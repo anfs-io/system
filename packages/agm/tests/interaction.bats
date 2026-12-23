@@ -20,7 +20,7 @@ setup() {
   ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$PKGS/agm/home/.local/bin/agm" "$HOME/.local/bin/agm"
   ln -s "$PKGS/agm/home/.local/lib/agm" "$HOME/.local/lib/agm"
-  ln -s "$PKGS/anfs/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
+  ln -s "$PKGS/core/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
   ln -s "$PKGS/agm/home/.config/agm/agm.env" "$CFG/agm/agm.env"
   printf 'organizations: {}\n' > "$CFG/anfs/machine.yml"
   # a space with an id under the spaces root, and one without

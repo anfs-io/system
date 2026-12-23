@@ -6,7 +6,7 @@ categories: [ai]
 # space did in a window (rsm activity) and its reports (rsm history). cxm calls rsm's commands, never
 # its internals, and rsm never calls cxm (anfs-rcld0)
 depends:
-  - anfs
+  - core
   - dsm
   - rsm
 # ~/.local/lib/cxm is one link: the gathering and rendering (context.sh), the detectors (data)
@@ -15,6 +15,6 @@ links: [.local/lib/cxm/]
 # cxm gathers only the spaces whose context.schedule is due (none: nothing runs)
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
-  layer: anfs
+  layer: agents
   rpc: true
   schedule: {name: context, every: 15m, run: [cxm, gather, --due, -a, --commit], timeout: 10m}

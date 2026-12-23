@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # anfs library: the toolkit API (anfs rpc) behind a socket, socket-activated. Nothing runs between
 # connections; each connection starts one `anfs rpc` with the connection as stdin and stdout.
-# Sourced by anfs/anfs's install.sh (post_install, post_remove) and by `anfs implode`; needs
+# Sourced by anfs/core's install.sh (post_install, post_remove) and by `anfs implode`; needs
 # paths.sh. Defines functions only.
 #
 #   macOS  ~/Library/LaunchAgents/io.anfs.rpc.plist: TCP 127.0.0.1:$ANFS_RPC_PORT (47100),
@@ -78,7 +78,7 @@ _anfs_rpc_plist() {
   cat <<XML
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Written by anfs/anfs (lib/anfs/rpc.sh); removed by ppm remove anfs/anfs and anfs implode -->
+<!-- Written by anfs/core (lib/anfs/rpc.sh); removed by ppm remove anfs/core and anfs implode -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>$ANFS_RPC_LABEL</string>
@@ -129,7 +129,7 @@ _anfs_rpc_socket_unit() {
 Service=anfsd.service
 FileDescriptorName=rpc-$3"
   cat <<UNIT
-# Written by anfs/anfs (lib/anfs/rpc.sh); removed by ppm remove anfs/anfs and anfs implode
+# Written by anfs/core (lib/anfs/rpc.sh); removed by ppm remove anfs/core and anfs implode
 [Unit]
 Description=anfs toolkit API ($3)
 
@@ -146,7 +146,7 @@ UNIT
 
 _anfs_rpc_service() {
   cat <<UNIT
-# Written by anfs/anfs (lib/anfs/rpc.sh); removed by ppm remove anfs/anfs and anfs implode
+# Written by anfs/core (lib/anfs/rpc.sh); removed by ppm remove anfs/core and anfs implode
 [Unit]
 Description=anfs toolkit API connection ($1)
 CollectMode=inactive-or-failed

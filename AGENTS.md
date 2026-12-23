@@ -23,12 +23,12 @@ This holds for runtime (anfsd) too, and for core's code, comments, messages, tes
   line in `.layering-allow`, `<path>:<term> <item-id>`; a new one there needs an item saying how it
   goes away. Runtime: `tests/layering.sh <runtime checkout> go`, its own `.layering-allow`.
 - **Each package says its layer** (anfs-k61py): `meta: {layer: ...}` in its package.yml, one of
-  `core` (the libraries, ppm, stm), `anfs` (dsm, wsm, anfsd and nats, agm, psm, cxm, rsm, ...),
-  `common` (for either way in: pcm, pmm, iso, mise, ...), `anfs-extensions` (on an anfs tool: the
-  harnesses, agents), `fleet`, `fleet-extensions` (on the fleet tool: tsm, ...) and
+  `core` (the libraries, ppm, stm), `agents` (dsm, wsm, anfsd and nats, agm, psm, cxm, rsm, ...),
+  `common` (for either way in: pcm, pmm, iso, mise, ...), `agents-extensions` (on an agents tool:
+  the harnesses, agents), `fleet`, `fleet-extensions` (on the fleet tool: tsm, ...) and
   `person` (a person's own config: their git helpers, the shells). Repos do not move: the layer is a mark.
   `ppm validate [package...]` (lib/ppm/validate.sh) checks each against what it depends on: core
-  on core; anfs on core, common, anfs; common on core, common; anfs-extensions on those and anfs; fleet on
+  on core; agents on core, common, agents; common on core, common; agents-extensions on those and agents; fleet on
   core, common, fleet; fleet-extensions on those and fleet; person on anything. Unmarked or a
   dependency its layer may not use fails; a dependency with no layer, or an extension of nothing
   of its own layer's, warns. `packages/ppm/tests/validate.bats` (with `ANFS_TEST_EXTENSIONS` and
@@ -222,7 +222,7 @@ machines: []                             # running|stopped
 | `stm path <stack>` | the stack's directory |
 | `anfs source install <source>...` | every resource of a source, tool by tool (what `stm install <source>` was) |
 
-**`system`** (`stacks/system/stack.yml`) is the toolkit, **the base**: `anfs/anfs`, `ppm`, `pcm`,
+**`system`** (`stacks/system/stack.yml`) is the toolkit, **the base**: `anfs/core`, `ppm`, `pcm`,
 `psm`, `wsm` and `podman`, `node`, `varlock`, and the skills; **no background process** (no
 container, no machine, no service). `install.sh` ends with `stm install system -y` (then any extra
 packages). **Scaling up** (several machines, agents run for you) is the stack **`agents`**
@@ -238,13 +238,13 @@ library is anfs/nats's (`~/.local/lib/anfs.d/nats/bus.sh`). The dashboard depend
 (anfs/ui's `container.yml` `depends: [nats, anfsd]`), so `pcm up ui` on the base brings it too. pmm and qemu are not in it: `ppm install anfs/pmm`. `anfs implode`, in order:
 every other installed stack removed (last installed first, from the records' `installed_at`), each
 installed tool's implode but ppm's (wsm psm pmm pcm; a tool that is not installed is never
-called), `stm remove system` with `anfs/ppm` and `anfs/anfs` kept (`STACK_REMOVE_KEEP`), then
+called), `stm remove system` with `anfs/ppm` and `anfs/core` kept (`STACK_REMOVE_KEEP`), then
 `ppm implode` (those two, packages installed outside a stack, ppm's dirs), then the sources and
 anfs's dirs. A machine installed before stacks has no record: then `ppm implode` is what removes
 the toolkit, as before. `stm install system` once on such a machine writes the record (nothing is
 reinstalled: what is there is claimed by `stack:anfs/system`, and a tracker with no `by:` keeps
 `manual`, so `stm remove system` would keep it; implode removes it anyway). Tests:
-`packages/anfs/tests/system.bats`.
+`packages/core/tests/system.bats`.
 
 - Each claimless kind's tool runs once with every resource of that kind still missing (`pcm
   install`, `pmm install`); packages and skills, once per stack (below). One already there
@@ -573,7 +573,7 @@ requires: {postgres: "17-18"}               # the shared services' versions it s
   always supported. `pcm_hv_support` is the sysctl (tests stub it; `machine.bats`).
 - **`toolkit: read|write`** gives the service the toolkit API (`anfs rpc`, below) with that grant;
   absent, nothing. On macOS the override sets `ANFS_RPC_URL=tcp://host.containers.internal:<port>`
-  (the port anfs/anfs wrote, `$ANFS_STATE_HOME/rpc/port`) and `ANFS_RPC_TOKEN: "${ANFS_RPC_TOKEN:-}"`:
+  (the port anfs/core wrote, `$ANFS_STATE_HOME/rpc/port`) and `ANFS_RPC_TOKEN: "${ANFS_RPC_TOKEN:-}"`:
   the grant's token is only in the environment compose runs with (`compose_run`), never in a file
   pcm writes. On Linux the grant's socket (`$XDG_RUNTIME_DIR/anfs/rpc.sock` or `rpc-write.sock`)
   is mounted at `/run/anfs/rpc.sock` and `ANFS_RPC_URL=unix:///run/anfs/rpc.sock`. `pcm show` says
@@ -739,7 +739,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   argv as given (units/machines/09, 02's question 6): each word is quoted for the guest's shell
   (`shq`), so `pmm exec web1 -- printf '%s\n' 'a b' '$HOME'` prints `a b` and `$HOME`, and an
   agent never quotes twice; a shell line is `exec web1 -- sh -c '...'`. `shell web1 -- <words>`
-  is ssh's way: the words joined into a line the guest's shell parses (anfs/anfs's round trip
+  is ssh's way: the words joined into a line the guest's shell parses (anfs/core's round trip
   passes `'bash -s'` so). **Snapshots are a group**: `pmm snapshot list|create|remove`; `pmm reset <machine>
   [snapshot]` goes back to one.
 - **`pmm logs <machine> [-f] [-n N] [--provision]`** (units/machines/08): its logs live in
@@ -1542,11 +1542,11 @@ repo's own `.git/hooks/<hook>` first, then every package's piece, `~/.local/lib/
 `git config anfs.hook.<package> off` skips one. The runner names no tool; each piece decides
 whether it applies, so a repo none applies to is untouched.
 
-- anfs/anfs's pre-commit: a resource folder gets its manifest at 0.1.0 (`ANFS_META_KINDS`, lib/anfs/meta.sh;
+- anfs/core's pre-commit: a resource folder gets its manifest at 0.1.0 (`ANFS_META_KINDS`, lib/anfs/meta.sh;
   `anfs.manifests off`), a manifest is never deleted alone, a shell snippet is in a band, and
   where the repo has a `.layering-allow`, its layering check (`tests/layering.sh`;
   `anfs.layering warn|off`, `anfs.layeringCheck`).
-- anfs/anfs's pre-push: patch bumps of what a push changed, only where `git config anfs.bump
+- anfs/core's pre-push: patch bumps of what a push changed, only where `git config anfs.bump
   patch` asks for them.
 - anfs/dsm's commit-msg: in a repo a docs store counts (its source or one of its repos, a worktree
   included: `dsm store list`), a message with no `Dsm-Item:` trailer gets a warning, never a
@@ -1754,7 +1754,7 @@ help` documents the commands.
   since anfsd v0.8.1), which events you are told of (`rules:`'s `- {on: TYPE, notify: person}`,
   none by default; "Notifications" under "The bus"; the old top-level `notify:` list is not read
   from anfsd v0.10.0), and which source's suite anfsd runs on its main after main
-  moves (`post_merge: {core: [packages/anfs/tests/all, ...]}`; "Dispatch"). wsm links the file (and a rule's `prompt_file:`, as any file) and neither reads nor checks
+  moves (`post_merge: {core: [packages/core/tests/all, ...]}`; "Dispatch"). wsm links the file (and a rule's `prompt_file:`, as any file) and neither reads nor checks
   them: `agm rules` does, through anfsd.
 - **`space.yml`'s `coordinator:`** (agents/06b, 06b2) is wsm's: `claude` (the default when
   absent: every installed space has a coordinator) or `none`, or the long form `{harness:
@@ -1902,7 +1902,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   grant, is the tool's schema. The declarations are one `ppm list --meta rpc --json`, cached in
   `$ANFS_STATE_HOME/rpc/declared` (`tool<TAB>package`) and read again when anything in ppm's
   tracker (`$XDG_STATE_HOME/ppm/installed`) is newer: an install, upgrade or removal.
-  `packages/anfs/tests/rpc-declared.bats`.
+  `packages/core/tests/rpc-declared.bats`.
 - **Each call's run**: stdin `/dev/null`, `ANFS_RPC=1`, a timeout of `ANFS_RPC_TIMEOUT` seconds (60;
   error 124; a streaming call has none). Every run gets `--json` but a read's streaming call (its text, as a
   person reads it). A read also gets `ANFS_LOG=off` (a poll is not an event). anfs-ui shows a
@@ -1929,7 +1929,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   experimental method may change or go in any release, without a note. Adding a method, an
   optional param or a result field is compatible. The contract's version (below) is what a
   client checks.
-- **The contract's version** is anfs's release (`releases/anfs/release.yml`; anfs/anfs's own
+- **The contract's version** is anfs's release (`releases/anfs/release.yml`; anfs/core's own
   version when there is none): `rpc.discover`'s `info.version` and `anfs.version`'s `version`.
   An SDK records the version it was generated from and checks the server's before its first
   call: the same MAJOR.MINOR, a pre-release (`0.51.0-dev.3`) compared on its base (`0.51.0`).
@@ -1951,7 +1951,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
 ### The socket (lib/anfs/rpc.sh)
 
 Nothing runs between connections: each connection starts one `anfs rpc` with the connection as
-its stdin and stdout (unless anfsd serves it: resident, below). anfs/anfs's `post_install` writes and loads it, `post_remove` unloads and
+its stdin and stdout (unless anfsd serves it: resident, below). anfs/core's `post_install` writes and loads it, `post_remove` unloads and
 deletes it, and `anfs implode` does that first, before anything else, and deletes the tokens.
 The unit files are written (absolute paths and the install's `PATH`, which launchd cannot
 expand), not stowed.
@@ -1965,7 +1965,7 @@ expand), not stowed.
 
 - **The token (macOS)**: loopback is open to every local process, a container included (it sees
   `127.0.0.1`). `$ANFS_STATE_HOME/rpc/token.read` and `token.write`, 64 hex, 0600 in a 0700 dir,
-  made once (a reinstall keeps them; `ppm remove anfs/anfs` keeps them too, implode deletes
+  made once (a reinstall keeps them; `ppm remove anfs/core` keeps them too, implode deletes
   them). Under `--token` the first line must be `{"token":"..."}` (that key only); the token that
   matches is the grant, whatever `--grant` says; anything else is error `-32001`
   (unauthorized, id null) and closes (exit 1). Without `--token` (a unix socket, a pipe)
@@ -1991,7 +1991,7 @@ keep its connection and send several requests at once (the Ruby SDK's socket doe
 
 | | macOS | Linux |
 | --- | --- | --- |
-| anfs/anfs writes | no agent (the io.anfs.rpc one there is unloaded and deleted); the tokens and `rpc/port` still | `anfs-rpc{,-write}.socket` with `Accept=no`, `Service=anfsd.service`, `FileDescriptorName=rpc-read` / `rpc-write`; no `@.service` |
+| anfs/core writes | no agent (the io.anfs.rpc one there is unloaded and deleted); the tokens and `rpc/port` still | `anfs-rpc{,-write}.socket` with `Accept=no`, `Service=anfsd.service`, `FileDescriptorName=rpc-read` / `rpc-write`; no `@.service` |
 | anfsd | binds `127.0.0.1:<rpc/port>` itself (while it is in use: again 1, 2, then every 5 s, said every minute) | `Sockets=` in anfsd.service (bus.sh's `anfs_bus_anfsd_unit`): the two sockets as `LISTEN_FDS` |
 
 - **The cutover ends the old instances**: an instance of anfs rpc's own socket still serving a
@@ -2031,14 +2031,14 @@ Every source is cloned once under `~/.local/share/anfs/sources/`:
 ```
 
 This repo (`anfs/kernel/`) contains:
-- `distro/` — what is packaged, the installed anfs (the `anfs` formula installs it, and only it:
+- `distro/` — what is packaged, the installed anfs (the `anfs-core` formula installs it, and only it:
   `bin/` and `lib/` into Homebrew's prefix, the release in `lib/anfs/VERSION`): `bin/anfs`, the `anfs`
   command; `lib/anfs/`, the library every tool sources (paths, sources, resolve, link, manifest,
   ...); `bin/ppm` and `lib/ppm/`, the package installer (`anfs package` runs it). One tree: in a
   checkout it runs in place ("Where the library is"). Everything else in core is a package below.
 - `packages/iso/` — `iso`, the ISO catalog and store (on core's `lib/anfs/iso.sh`; pmm and
   extensions' ventoy depend on it).
-- `packages/anfs/` — what of anfs goes in your home: the settings
+- `packages/core/` — what of anfs goes in your home: the settings
   (`~/.config/anfs/anfs.env`), the shell helpers, the git hook pieces
   (`iso` is anfs/iso's; `anfs hook`, `anfs tool` and `anfs callback` are the builder package's,
   anfs/dev in the anfs/anfs source). The whole toolkit is the stack `anfs/system` (`stacks/system/`). Its
@@ -2054,7 +2054,7 @@ This repo (`anfs/kernel/`) contains:
   daemon, pinned or built from source), each a service of the user's, the bus's library
   (anfs/nats's `lib/anfs.d/nats/bus.sh`) and `anfs bus|agent|inbox` (anfs/anfsd). Not in the base:
   the `agents` stack installs them ("The bus")
-- `stacks/system/` — the toolkit as a stack, the base: `anfs/anfs`, `anfs/ppm`, `anfs/pcm`, `anfs/psm`,
+- `stacks/system/` — the toolkit as a stack, the base: `anfs/core`, `anfs/ppm`, `anfs/pcm`, `anfs/psm`,
   `anfs/wsm` and `podman`, `node`, `varlock`; no background process. Not pmm or qemu
   (`ppm install anfs/pmm`), not the bus nor `anfs/ui` (the `agents` and `ui` stacks)
 - `stacks/agents/`, `stacks/ui/` — the agents (the bus, anfsd, agm, their skills) and the
@@ -2066,7 +2066,7 @@ This repo (`anfs/kernel/`) contains:
   anfs/anfs's `anfs work` before): a dispatch rule's `job:` needs it on every host that runs
   anfsd, and anfs/anfsd depends on anfs/agm
 - `packages/vrm/` and `releases/anfs/release.yml` — the release manager and core's own release
-  ("vrm: releases"); the git hook runner is anfs/anfs's `lib/anfs/git-hooks` ("Git hooks")
+  ("vrm: releases"); the git hook runner is anfs/core's `lib/anfs/git-hooks` ("Git hooks")
 - `tests/layering.{sh,bats}` and `.layering-allow` — the layering ratchet over the whole repo
   ("Layering")
 - `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `orient`, `releases`, `agm`, `cxm`, `dsm`, `hrm`, `dvm`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
@@ -2105,14 +2105,15 @@ This repo (`anfs/kernel/`) contains:
   "Bus broken" (anfs/nats half-installed: `ppm install -r anfs/nats`), looked for every 60 s. `/events` shows the latest events.
   Each kind's `statuses:` (`lib/anfs/kinds.rb`) is what each status means, the Status column's `?` help: a status a list starts to give needs a meaning there, and the keys table in "Lists and --json" is what its spec holds it to
 - `install.sh` — bootstrap installer for new machines: Homebrew's prerequisites on Linux (apt,
-  dnf), Homebrew, then the `anfs` formula (`brew install anfs-io/tap/anfs`; `--tap <path>` taps a
-  local copy of the tap first), whose `depends_on` brings yq, jq, mise (and bash on macOS), then
-  `anfs setup`.
+  dnf), Homebrew, then a door's formula (anfs-mku3m's names: `brew install anfs-io/tap/anfs-agents`,
+  the default; `--fleet` anfs-io/tap/anfs-fleet; `--core` anfs-io/tap/anfs-core alone, just the
+  package manager; `--tap <path>` taps a local copy of the tap first), whose `depends_on` brings
+  yq, jq (and bash on macOS), then `anfs setup`.
 - `anfs setup [--sources <dir>] [--repo <url>] [--as <name>] [--base] [--dev] [package...]`
   (`lib/anfs/setup.sh`) — what makes a machine's anfs: clones core into the sources (or links it
   from `--sources`, as every source there), makes it follow the installed release's tag (a
   pre-release or `--dev`: the default branch), installs the base packages `anfs/ppm` and
-  `anfs/anfs` (`--base` stops there), then the known hosts, `--repo`, `anfs source update`, `anfs
+  `anfs/core` (`--base` stops there), then the known hosts, `--repo`, `anfs source update`, `anfs
   install system -y` and the packages named. `--dev` makes the machine run core's checkout
   (`~/.local/bin/{anfs,ppm}` to its `distro/bin`, `ANFS_LIB` in `anfs.local.env`: "Where the
   library is"). Neither writes into the person's shell config (`~/.zshrc`, `~/.bashrc`,
@@ -2155,7 +2156,7 @@ person declared.
   (anfs/pmm's `05-pmm.conf`: `Include ~/.local/state/pmm/ssh_config`).
 - **Accepted exceptions**, each with its reason:
   - platform locations the OS or another program dictates: the RPC socket's launchd plist and
-    systemd user units (anfs/anfs), the bus's (anfs/nats's `io.anfs.nats` / `anfs-nats.service`,
+    systemd user units (anfs/core), the bus's (anfs/nats's `io.anfs.nats` / `anfs-nats.service`,
     anfs/anfsd's `io.anfs.anfsd` / `anfsd.service`: lib/anfs/service.sh), podman's machine (`pcm
     up` on macOS);
   - anfs/ssh's one `Include config.d/*.conf` line appended to `~/.ssh/config` (it is what makes
@@ -2169,7 +2170,7 @@ person declared.
     runner is the installed anfs's `lib/anfs/git-hooks`, "Git hooks").
 - **How it is held**: a new write into a config directory in review is held to this table. The
   audit of every write (2026-10-22) is `units/config/05-xdg-rule/log.md` in anfs-io/docs; the
-  tests are `packages/anfs/tests/xdg.bats` (core's hooks), `pcm-local-env.bats` (the token),
+  tests are `packages/core/tests/xdg.bats` (core's hooks), `pcm-local-env.bats` (the token),
   `pmm-runtime.bats` (sockets, ssh) and `isolation.bats` (no suite names either live socket
   directory).
 
@@ -2181,7 +2182,7 @@ Each tool owns its settings, beside its other config (`lib/anfs/paths.sh`, "Sett
   setting the tool reads, each a comment saying what it does and then `#NAME=default` (the
   documented built-in default), or `NAME=value` where the package sets one
   (`ANFS_UPDATE_CACHE_DURATION`, Homebrew's two, `PPM_BREW_UPDATE_CACHE_DURATION`).
-  `packages/anfs/tests/settings.bats` holds each core tool to it: a `${<TOOL>_X:-…}` the code reads
+  `packages/core/tests/settings.bats` holds each core tool to it: a `${<TOOL>_X:-…}` the code reads
   with a default has its line, a line names something the code reads.
 - **`~/.config/<tool>/<tool>.local.env`** beside it: this machine's values. The person's file:
   nothing writes it as a side effect (install.sh seeds no settings file); `<tool> config set` is
@@ -2290,7 +2291,7 @@ depends:
 - `description` — optional, one short line (under ~80 characters) saying what the package is for, not how: `description: Neovim, with ripgrep and its plugin config`. `ppm show` prints it as `Description:`, under the package's name, `ppm list --json` has it as `description` (null: none), and the ui shows it when the package's name is hovered
 - `depends` — list of package names (resolved across repos in source order). A bare name must be
   found in the package's own source or a lower-priority one, and then means every layer of it, as
-  `ppm install <name>` does (anfs/pmm's `anfs` is the person's anfs layer and anfs/anfs); `<org>/<name>`
+  `ppm install <name>` does (anfs/pmm's `core` is the person's layer of core and anfs/core); `<org>/<name>`
   is that layer only. A dependency whose every layer is installed and current (the tracker's
   version is the source's) is left as it is: not linked again, no hooks; `-r` installs it again,
   and one layer missing or outdated installs the name whole
@@ -2426,6 +2427,19 @@ cask:
   thing upgraded is recorded in the trackers of the layers that declare it, `upgraded.<kind>.<name>:
   {version, at}` (kind `brew`, `cask`, `mise`, `hook`), which `meta_mark_installed` keeps and
   `ppm show` prints (`Upgraded:`).
+- **A package its source renames** (lib/ppm/rename.sh, anfs-mku3m: anfs/anfs is anfs/core,
+  anfs/anfs-temp anfs/agents): the directory moves (`git mv packages/<old> packages/<new>`) and the
+  old name stays a stub, `meta: {renamed: <new>}` and `depends: [<new>]`, nothing else, for a
+  release or more. An older ppm upgrades through the stub as through any package (the new one comes
+  in as its dependency; the old links dangle into the moved directory, the link plan's `replace`).
+  This ppm's tidy (`ppm upgrade`'s first step, `ppm __tidy`) folds an installed old name into the
+  new one with no hook: the tracker moves (or merges into the new one's: `by`, `files`, `links`,
+  `installed_deps`), its `dep:<old>` claims, the claims, callback registrations, backups and stack
+  records follow, and the old links are made again into the new package (`renamed` line). Another
+  organisation's layer of the old name (a person's `packages/anfs`) is folded once its own source
+  renames it; till then a `waits` line says how. A formula its tap renames (`formula_renames.json`;
+  `brew update` moves the keg) is renamed in the trackers' `installed_deps` (`_tidy_formulas`). A
+  stub is removed in a later release, when no supported ppm needs it.
 - **`ppm software list`** (`ls`; `lib/ppm/software.sh`, units/ppm/02-software): the software the
   installed layers bring in, one row per thing (keys in "Lists and --json"). The same read-only
   questions as `upgrade -n`, plus `dpkg-query`/`rpm` for system packages; while completion runs
@@ -2476,7 +2490,7 @@ install_check()    # optional, read-only: one line per change post_install would
 **The install check** (`install_check`): a post_install that changes the machine beyond the
 package's own files says so in the plan (core's rule: every change is shown). ppm calls it for
 `ppm install -n`, in a subshell with install.sh sourced, and shows each line it prints as a `hook`
-line under the package's links. It must change nothing. anfs/anfs-temp is the first: the anfs
+line under the package's links. It must change nothing. anfs/agents is the first: the agents
 layer's stack and packages it would install.
 
 **The upgrade hook** (`ppm upgrade`, above): ppm runs `upgrade_<os>`, else `upgrade`, once per
@@ -2660,7 +2674,7 @@ sort** (cli.sh and table.sh have the detail):
 
 **Every list has one shape, in one vocabulary**, so whoever reads one tool's lists reads them
 all (anfs-tq2dn, decided 2026-12-21). The vocabulary is configuration, not code: one file,
-`~/.config/anfs/columns.yml` (shipped by anfs/anfs, `packages/anfs/home/.config/anfs/`), lists
+`~/.config/anfs/columns.yml` (shipped by anfs/core, `packages/core/home/.config/anfs/`), lists
 every word a header may be. A list may use only its words; a new word, or a list that needs one,
 is a change to that file. No list is exempt:
 
@@ -2975,7 +2989,7 @@ cli_dispatch "$@"
   `anfs tool check`'s `commit` row holds a tool to it (below). Adopted by `anfs tool new`, `pmm
   image new`, `hrm add`, `seat` and `unseat`, `ppm file add`, `claim` and `reset`, `wsm new`,
   `add`, `id --new`, `migrate` and `repo move` (not `wsm repo id --new`: it writes into clones);
-  `packages/anfs/tests/commit.bats` is the library's.
+  `packages/core/tests/commit.bats` is the library's.
 - A `cmd_` function nothing declared still runs, with its arguments untouched: plumbing such as
   `psm path`; in a group, only a sub-command named `__<name>` does (`anfs bug __sink` is
   `cmd_report___sink`). *Only* `cmd_` functions run, so a tool's internals are never reachable from its
@@ -3025,7 +3039,7 @@ seam by which a package adds a command, and it is anfs's alone:
   command or alias always wins: no package can ship `anfs-src` or `anfs-package`.
 - The executable is a `cli.sh` tool like any other and sets `CLI_TOOL="anfs <name>"`, so its
   messages and usage lines read `anfs bus: ...`. It sources `bash.sh` first like every entry
-  point (`bash.bats` checks every `anfs-*` in core's packages; anfs/anfs checks its own).
+  point (`bash.bats` checks every `anfs-*` in core's packages; anfs/core checks its own).
 - `anfs help` lists them by name under "From packages", read from the file names (no process);
   `anfs help <name>` and `anfs <name> --help` are the executable's own. `anfs __complete <name>
   ...` asks `anfs-<name> __complete ...`; the name itself completes in anfs.
@@ -3139,7 +3153,7 @@ aliases of these; don't write another):
   makes sure someone is there (`_cli_terminal`); end of input is "nothing done", exit 1. A
   `select` takes a number or a value typed in its place, which the caller checks; `secret` is an
   input not shown. onboarding's questions use it.
-- **gum** (Charm's, `brew: [gum]` in anfs/anfs) is how a question is asked when it is on `PATH`
+- **gum** (Charm's, `brew: [gum]` in anfs/core) is how a question is asked when it is on `PATH`
   and a person is at a terminal (stdin and stderr; `_cli_gum`): `anfs_prompt`'s `select` is `gum
   choose` (`gum filter`, which narrows as you type, past `CLI_GUM_CHOOSE_MAX`, 5), `multi` the same with `--no-limit`, the
   default `--selected`; `input` is `gum input --value <default>`, `secret` `--password`, `confirm`
@@ -3302,7 +3316,7 @@ NOT, each pointing here.
   whose `-h` exits 69 (what it runs is not there: anfs's tool aliases) is skipped and counted.
 - **Where it runs**: a temp HOME (`$TMPDIR/anfs-tool-check.*`, removed after each package), every
   XDG directory and `XDG_RUNTIME_DIR` inside it, the package's `home/` linked in file by file as
-  ppm links it, anfs's libraries linked whole (the package's own when it is anfs/anfs), empty
+  ppm links it, anfs's libraries linked whole (the package's own when it is anfs/core), empty
   source lists, the caller's `~/.local/bin` off `PATH`, and `env -i`: none of the caller's
   settings, `ANFS_*` or colour reach the tool. Each run has 20 s (`timeout`, when there is one).
 - **The settings rule** (`anfs_tool_read_settings`, shared with `settings.bats`): a
@@ -3312,7 +3326,7 @@ NOT, each pointing here.
   line each, internal switches, per-run values and test hooks; `config list` does not show them);
   each is in `<tool>.env`, each name there (Internal ones too) is read and carries the prefix, and
   the file ships if and only if the tool calls `anfs_config_declare`.
-- **The template is kept honest by `packages/anfs/tests/tool.bats`**: a tool generated into a temp
+- **The template is kept honest by `packages/core/tests/tool.bats`**: a tool generated into a temp
   source, installed by the real ppm, its own bats file run against this clone's `lib/anfs`
   (`ANFS_TEST_LIB`), and `anfs tool check` on it, all passing. A change to cli.sh, table.sh or
   log.sh that a generated tool would trip on fails there first.
@@ -3402,7 +3416,7 @@ shipper sends each line as it is to NATS JetStream (the files are its spool). **
 event, every layer's types and sources, subjects, both ways in, delivery; language-neutral, with
 a JSON Schema and conformance examples) is **https://github.com/anfs-io/events** (`SPEC.md`,
 `REGISTRY.md`: the namespaces, the extensions, anfs's type catalog); its examples are vendored in
-`packages/anfs/tests/fixtures/events-spec/` (`VERSION` names the tag or commit; updating is
+`packages/core/tests/fixtures/events-spec/` (`VERSION` names the tag or commit; updating is
 copying a newer one), and the bats run them.
 
 ```
@@ -3838,7 +3852,7 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
   log line per change, never a loop; up 2 s (or a line read) is connected, up a minute resets the
   backoff. `ANFSD_PODMAN=off` (anfsd.local.env) never runs it. Tests use a fake podman printing
   recorded lines (anfs-io/runtime's `internal/testfake`), never the real one.
-- **Notifications** (anfs-hgiui): one notifier, `anfs notify "<title>" "<message>"` (anfs/anfs's
+- **Notifications** (anfs-hgiui): one notifier, `anfs notify "<title>" "<message>"` (anfs/core's
   `lib/anfs/notify.sh`): `ANFS_NOTIFY_CMD` (anfs.env; run by `sh`, the text in `ANFS_NOTIFY_TITLE`
   and `ANFS_NOTIFY_MESSAGE`, never on its command line), else terminal-notifier (preferred:
   osascript exits 0 when macOS hides its notification) or osascript on macOS, notify-send with the
@@ -3905,9 +3919,9 @@ dispatch:
     overflow: delay              # delay (default) | reject: what a full queue or a spent rate does
     hold: 20                     # most runs of this rule held at once (default 20, 0 to 200)
     land: [merge, install]       # optional: the steps after a run with commits (merge first; install, push)
-    verify: [anfs, work, run, "{{job}}", core, --, packages/anfs/tests/all, --changed, main, --rerun]   # required with land:
+    verify: [anfs, work, run, "{{job}}", core, --, packages/core/tests/all, --changed, main, --rerun]   # required with land:
 post_merge:                      # optional: a source's suite, run on its main each time main moves
-  core: [packages/anfs/tests/all, --slow, --rerun, --no-timing]   # a path in the checkout, or a program on anfsd's PATH
+  core: [packages/core/tests/all, --slow, --rerun, --no-timing]   # a path in the checkout, or a program on anfsd's PATH
 ```
 
 - **One parser, anfsd's**: `anfsd rules [--json] [space.yml...]`, read by `agm rules`. The
@@ -4169,7 +4183,7 @@ command needs it), from the run records, so anfsd need not be up; a run is its i
 - `<lib>/machine.yml` (`distro/lib/anfs/`, the installed anfs's) — the tool's own list: the
   organisation `anfs` and its sources `kernel`, `extensions`; the lowest layer, read-only (Source
   Precedence; `ANFS_MACHINE_DEFAULT` names another, empty none: tests)
-- `~/.config/anfs/columns.yml` — the vocabulary of every list's columns, linked from anfs/anfs
+- `~/.config/anfs/columns.yml` — the vocabulary of every list's columns, linked from anfs/core
   ("Lists and --json"; `anfs tool check`'s `columns` row reads it)
 - `~/.config/anfs/machine.yml` — this machine's organisations, the highest layer: written by
   `anfs organization` and `anfs source` only (add, remove, set, migrate), never linked from a repo
@@ -4183,7 +4197,7 @@ command needs it), from the run records, so anfsd need not be up; a run is its i
   `ANFS_UPDATE_CACHE_DURATION` (default 24h); a source skipped for uncommitted changes stays stale
   on its own and is rechecked next time. Install prints one `Not updated (uncommitted changes):
   <repos>` line for them; `ANFS_QUIET_SKIPPED_REPOS=true` in `anfs.local.env` moves it to `--debug`
-- `~/.config/anfs/anfs.env` — anfs's settings (`ANFS_*`, Homebrew's), linked from anfs/anfs (see
+- `~/.config/anfs/core.env` — anfs's settings (`ANFS_*`, Homebrew's), linked from anfs/core (see
   Configuration); `~/.config/<tool>/<tool>.env` each tool's, linked from its package
 - `~/.config/<tool>/<tool>.local.env` — this machine's values (yours, never shipped)
 - `~/.local/state/ppm/installed/<repo>/<pkg>.yml` — per-package install tracker (version, timestamp, `by` (who asked: Records), `config_only`, linked `files` — a directory link is one —, `links` out of the tree, `installed_deps`, `upgraded`); written atomically under `~/.local/state/ppm/run.lock`
@@ -4236,7 +4250,7 @@ The band says *when* the file loads, never whose it is:
 Within a band, load order must not matter: a file never calls, as it loads, a function another
 file of its band or a later one defines (`80-user/` and `90-local/` are exempt). A file that would
 is in the wrong band. A package that adds to another's shell code ships a file of its own, named
-for what it adds, in the band where that code runs. anfs/anfs's pre-commit piece refuses a
+for what it adds, in the band where that code runs. anfs/core's pre-commit piece refuses a
 snippet outside a band ("Git hooks").
 
 Rules:
@@ -4253,13 +4267,13 @@ Rules:
   (both shells expand aliases when the function is defined). stack's
   `packages/bash/tests/portable.bats` runs `bash -n` and `zsh -n` on every `sh/` file of core,
   stack, cnfs and rjayroach, and loads them all in both shells. What stays per-shell today:
-  anfs/anfs's noglob aliases (`zsh/20-tools/anfs.zsh`), anfs/nvim's `viall`, anfs/zsh's own
+  anfs/core's noglob aliases (`zsh/20-tools/anfs.zsh`), anfs/nvim's `viall`, anfs/zsh's own
   completion, history, options, keys and prompt, and anfs/oh-my-zsh.
 - **`ANFS_SHELL`** is `zsh` or `bash`, set by each rc in its base-environment block before any
   snippet: a shell variable, not exported, so a child shell of the other kind sets its own and a
   script never sees a stale one. It takes the one-word differences in one line:
   `eval "$(mise activate "$ANFS_SHELL")"`, `eval "$(fzf --"$ANFS_SHELL")"`, `fnox activate`.
-- **Completion is `anfs_complete <cmd> [args...]`** (anfs/anfs, `sh/10-lib/anfs-shell.sh`), in a
+- **Completion is `anfs_complete <cmd> [args...]`** (anfs/core, `sh/10-lib/anfs-shell.sh`), in a
   `20-tools/` file, in both shells. It runs `<cmd> <args...> $ANFS_SHELL` (no args:
   `<cmd> completion $ANFS_SHELL`), so a tool whose subcommand differs passes it
   (`anfs_complete varlock complete`, `anfs_complete solana completion --shell`). The output is
@@ -4281,7 +4295,7 @@ Rules:
   printed), returns any other status without moving, and with no ARG cds to DEFAULT (or, when it
   is empty, asks `path` with no arguments). The binary's `cmd_cd` only says the function is
   missing. Wrappers look `_anfs_cd` up at call time, so sourcing order does not matter.
-- **The rc file belongs to a shell package, never to `anfs/anfs`.** `anfs/zsh` owns
+- **The rc file belongs to a shell package, never to `anfs/core`.** `anfs/zsh` owns
   `.zshrc`/`.zshenv` and its sourcing loop; `anfs/bash` owns `.bashrc`/`.bash_profile`. With no
   shell package installed nothing sources anything — `ppm` still works, but `ppm cd` and mise
   activation are absent. A rc that adds the `sh/` tier must also add it to any reload helper it
@@ -4342,7 +4356,7 @@ Rules:
   not another directory.
 - **One loader, in core's library: `anfs_shell_load <root> <shell> [band...]`**
   (`lib/anfs/shell.sh`, portable: zsh and bash 5.2), the one place the band order is written
-  (`ANFS_SHELL_BANDS`; anfs/anfs's pre-commit piece checks a snippet's band against it). It
+  (`ANFS_SHELL_BANDS`; anfs/core's pre-commit piece checks a snippet's band against it). It
   sources `<root>/sh/<band>/*.sh` and then `<root>/<shell>/<band>/*.<shell>`, band by band; with
   no band, `00-env/` in every shell and the rest in an interactive one. The root is a parameter:
   `~/.config` where ppm links the snippets today, an installed tree's later. The files are
@@ -4354,7 +4368,7 @@ Rules:
   complete), and source the loader from the library themselves when anfs cannot run; `zsrc`
   reloads through the loader. The rc is for bash 5.2+, the floor (below): `.bashrc` under an
   older bash sets the base environment and loads no snippets.
-- **In-shell hooks: `anfs_hook_add` / `anfs_hook_run`** (`sh/10-lib/anfs-hooks.sh`, anfs/anfs, ADR
+- **In-shell hooks: `anfs_hook_add` / `anfs_hook_run`** (`sh/10-lib/anfs-hooks.sh`, anfs/core, ADR
   anfs-001). One package's snippet hooks into another's function without depending on load
   order: `anfs_hook_add <tool>.<name> <function>` adds a handler (idempotent, called in the order
   added), `anfs_hook_remove` removes it, `anfs_hook_run <hook> [args...]` calls each handler as a plain
@@ -4365,11 +4379,11 @@ Rules:
   its snippet. Adding to a tool that is not installed needs no guard. `anfs_hook_add --list`
   shows what is added. In-shell only: `anfs_event_log` writes the durable event log.
 - **The helpers are core's; nothing in core borrows from a package repo.** `anfs_complete`, `os`,
-  `load_conf` and the hooks are anfs/anfs's (`sh/10-lib/`), so core's snippets (`mconf`,
+  `load_conf` and the hooks are anfs/core's (`sh/10-lib/`), so core's snippets (`mconf`,
   `sconf`, `cconf`, the completions) work in bash and need no shell package. The one runtime call
   the other way is `_ppm_shell_reload` asking for anfs/zsh's `zsrc`, looked up when it runs
   (`command -v`). anfs/zsh knows nothing of ppm.
-- **Don't declare software the bootstrap owns.** `anfs/anfs` ships mise's activation but no
+- **Don't declare software the bootstrap owns.** `anfs/core` ships mise's activation but no
   `brew: [mise]`, and `anfs/bash` declares no `brew: macos: [bash]` — both are untracked
   `install.sh` bootstrap formulas, and declaring them would let `ppm remove` uninstall what ppm
   itself runs on.
@@ -4506,7 +4520,7 @@ the docs' `units/machines/06-lookup`):
   `ppm install anfs/git` after `you/git` keeps your files. The order is the sources listed in
   the run; a layer they do not place (its source not listed now, or install.sh's bootstrap, which
   reads no lists) owns its link when its tracker holds the path, and keeps it, `-f` or not
-  (anfs-d7ro: `ppm install -f anfs/anfs` and a rerun of install.sh leave your repo's anfs.env).
+  (anfs-d7ro: `ppm install -f anfs/core` and a rerun of install.sh leave your repo's anfs.env).
   Any other package's link is the
   plan's `other` and stops the install (`-f` removes it); a real file stays a conflict (`-f`
   moves it aside). Removing the higher layer takes its files away, as when both came in one run;
@@ -4554,7 +4568,7 @@ the reflog; that Mac's docs and runtime held weeks of unpushed commits nobody ha
   upstream (`origin/main`) while the branch has commits it lacks (`git log @{u}..HEAD`, `anfs source
   ls`'s AHEAD). Push them, or keep them on a branch (`git branch <name> <sha>`) first. A sync
   that would drop commits stops and asks the person; it never decides for them.
-- Tests: `packages/anfs/tests/src-update.bats` (the real anfs in a temp HOME, bare remotes over
+- Tests: `packages/core/tests/src-update.bats` (the real anfs in a temp HOME, bare remotes over
   file://), `repo.bats`.
 
 ## Linking (lib/anfs/link.sh)
@@ -4620,7 +4634,7 @@ directory into another, skipping a set, and says who a link points into.
   library and nothing else: there is no fallback to the clone.
 - **`~/.local/lib/<tool>/` is the tool's own and is always one directory link** (`links: [.local/lib/<tool>/]` in the tool's package.yml), so a library a pull brings is there at once, with no reinstall: `pcm`, `pmm`, stack's `ovm` (`anfs` and `ppm` are the installed anfs's, not linked). No other package puts anything in it.
 - **`~/.local/lib/<tool>.d/` is where other packages add to that tool**: a real directory holding one entry per contributing package, a directory named after that package and itself one directory link (`links: [.local/lib/<tool>.d/<package>/]` in the contributor's package.yml). Ownership is the path; every entry updates live. Only a tool that has extensions has one, never an empty `.d`: today `ppm.d`, libraries ppm sources after its own (`anfs_lib_ext ppm`: `anfs/ruby`'s `ppm.d/ruby/ruby.sh`, the `install_gem` hook helper; anfs/dev's `ppm.d/dev/{container,user,vm}.sh`), and `wsm.d`, harness adapters: executables that wsm never sources (`anfs/claude`'s Claude Code adapter, `wsm.d/claude/{hook,settings}`: anfs/claude's install.sh runs `settings install`, which writes the hooks through which Claude Code runs `hook`; the adapter implements wsm's contract, spaces, `wsm lease`, `wsm wait --hook`, the `coordinator:` and `anfs:` that `wsm install` records; it finds core's libraries at `<lib>/anfs` from `<lib>/wsm.d/claude/`; wsm, one script, has no `lib/wsm` beside it). `anfs.d` is anfs's: anfs/nats's `anfs.d/nats/bus.sh`, and the git hook runner's pieces, `anfs.d/<package>/hooks/<hook>` (anfs/anfs's, anfs/vrm's: "Git hooks"); the runner runs them, never sources them. An extension that sources a sibling of its own looks in its own `<tool>.d/<package>/`, never in the tool's directory.
-- Tests: `packages/anfs/tests/link.bats` (the library, under `/bin/bash` too; the stow comparison
+- Tests: `packages/core/tests/link.bats` (the library, under `/bin/bash` too; the stow comparison
   skips without stow), `manifest.bats`, `files.bats`, `packages/ppm/tests/backup.bats`,
   `plan.bats` and `manifest.bats`, `packages/wsm/tests/links.bats`.
 
@@ -4688,8 +4702,9 @@ organisations a bare name reaches.) Its name is an organisation's like any other
   - **Implemented** in the package's `install.sh` as `onboard_<step>_detect` (true when done, no side effects: it is all `--check` runs) and `onboard_<step>` (detect, then apply). The contract and the helper functions (`onboard_get/set`, `onboard_opt`, `onboard_detail/state`, `onboard_next` (what the person runs to finish a step it skipped, said as a `next:` line once the walk is over; ppm 0.7.2), `onboard_propose/confirm/ask/choose`, `onboard_user_repo`, `onboard_commit`) are in `lib/ppm/onboard.sh`.
   - **Run** by `ppm __onboard <repo/pkg> <function>`, one process per call, so steps share what they learn through a facts file that lasts for the run. Exit 0 is done, 1 is not done, anything else ends the walk (64: a question no option answered).
   - Nothing is recorded: a rerun does only what is missing. `-y` takes proposals but never installs an offer, authorizes a key, picks a vault or publishes a repo; those need their option.
-  - `anfs/git` (identity; github and publish, each a `confirm` question, `--github`/`--publish yes|no`: github's sign-in needs a browser, so with no terminal the step is skipped with a `next:` line and `-y` unattended goes on), `anfs/ssh` (key, access) and `anfs/vsm` (backend) use it. (`anfs/1password`'s 1Password steps, pm, pm-key and pm-github, were removed in the anfs space's secrets/03: secrets setup is vsm's; onboarding is being redesigned, `units/onboarding.md`.) Tests: `packages/anfs/tests/onboard.bats` (the runner, with a fixture source) and stack's `packages/git/tests/onboard.bats` (those steps, with `gh` and `ssh-add` stubbed).
-- Its `anfs` package, if it has one, is a layer of `anfs/anfs`, so files it ships win over the toolkit's defaults: an `anfs.env` of its own if it wants one (the list of organisations is never a package's: only `anfs organization` and `anfs source` write `~/.config/anfs/machine.yml`) (it replaces core's whole; a machine's values belong in `anfs.local.env`, a tool's in `~/.config/<tool>/<tool>.local.env`).
+  - `anfs/git` (identity; github and publish, each a `confirm` question, `--github`/`--publish yes|no`: github's sign-in needs a browser, so with no terminal the step is skipped with a `next:` line and `-y` unattended goes on), `anfs/ssh` (key, access) and `anfs/vsm` (backend) use it. (`anfs/1password`'s 1Password steps, pm, pm-key and pm-github, were removed in the anfs space's secrets/03: secrets setup is vsm's; onboarding is being redesigned, `units/onboarding.md`.) Tests: `packages/core/tests/onboard.bats` (the runner, with a fixture source) and stack's `packages/git/tests/onboard.bats` (those steps, with `gh` and `ssh-add` stubbed).
+- Its `core` package, if it has one, is a layer of `anfs/core` (`packages/anfs`, its name before
+  anfs-mku3m, is still installed, with a note to rename it), so files it ships win over the toolkit's defaults: an `anfs.env` of its own if it wants one (the list of organisations is never a package's: only `anfs organization` and `anfs source` write `~/.config/anfs/machine.yml`) (it replaces core's whole; a machine's values belong in `anfs.local.env`, a tool's in `~/.config/<tool>/<tool>.local.env`).
 - `install.sh --repo <url> [--as <name>]` (a git URL or a local path) and `anfs setup --repo
   <url>` add it with `gitsrc_add_own` (`anfs organization __own <url> [<name>]`, plumbing, prints
   the name): an organisation of the machine's list, `resolve: auto`, priority 1, its default source
@@ -4805,7 +4820,7 @@ around the two others. A tool without a `cmd_move` has no move (pcm, pmm and psm
      and the path is added again after them. If this commit fails, both are put back. What the
      origin ignores in the directory (`.DS_Store`) goes to the destination, so nothing left at the
      old path resolves as a resource.
-- **ppm** (`lib/ppm/move.sh`): `anfs/anfs` and `anfs/ppm` refused without `-f`; every link the
+- **ppm** (`lib/ppm/move.sh`): `anfs/core` and `anfs/ppm` refused without `-f`; every link the
   tracker lists must still be the package's (`anfs_link_plan` says `keep`), else nothing changes
   (`ppm install -f`, or `ppm file protect`, first); the tracker's files unlinked (no remove hooks;
   `links: {src}` links point outside and stay; copies are the user's); the tree; the tracker moved
@@ -4881,7 +4896,7 @@ code by path under a temp `HOME`, and `agm work run`/`env` and every test helper
 - A tool the job does not have runs as installed, with the job's `lib/anfs` when the job has core.
 - **Environment only**: `ANFS_WORK`, `ANFS_WORK_HOME` and `ANFS_WORK_TMP` in a settings file are
   ignored with a warning (`anfs_conf_env_only`).
-- A new entry script starts with the preamble (`packages/anfs/tests/work.bats` holds core's, and
+- A new entry script starts with the preamble (`packages/core/tests/work.bats` holds core's, and
   stack's, anfs/anfs's and user's `pjm` when they sit beside core).
 
 ## Development
@@ -5017,7 +5032,7 @@ distro/lib/anfs/     what every tool sources
   sources.sh   # gitsrc_*: source lists, the TTL and marks, linking local paths, provides, the
                # `src` command, over repo.sh (which it sources from where it really lives, its
                # link resolved: every tool that sources sources.sh has it, and a pull that brings
-               # repo.sh works before anfs/anfs is installed again); anfs_gitsrc_env points it at
+               # repo.sh works before anfs/core is installed again); anfs_gitsrc_env points it at
                # anfs's lists
   cli.sh       # the command line: cli_cmd / cli_group declarations, and from them help, the
                # check of the line (CLI_OPT), `__complete`, cli_run, anfs_confirm
@@ -5080,17 +5095,18 @@ core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_COR
   anfs/anfsd's anfsd, `lib/anfs/rpc.sh` for the API's socket; `anfs_conf_value`, the
   environment first), and `anfs shell init` exports it, so the daemons and the shell use the same
   library. launchd and systemd read no settings file, so a change takes effect when the units are
-  written again (`ppm install anfs/anfs anfs/nats anfs/anfsd`) and in a new shell. The units name
+  written again (`ppm install anfs/core anfs/nats anfs/anfsd`) and in a new shell. The units name
   the installed anfs's own command (`ANFS_LIB_INSTALLED`'s `bin/anfs`).
 - **The version**: `anfs --version` (and `ppm --version`) is the release's: `<prefix>/lib/anfs/VERSION`,
   which the formula writes, else, in a checkout, `releases/anfs/release.yml`'s (raised by the push
   hook: no version of its own to bump). A package that needs a newer anfs says so,
   `meta: {anfs: {min: X.Y.Z}}`; `ppm install` stops, before anything changes, on an older one,
   and offers the upgrade where the version is available (lib/ppm/anfs.sh): a Homebrew keg,
-  `brew upgrade anfs-io/tap/anfs-core` with `anfs-io/tap/anfs` when installed (anfs-k61py: two
-  formulas, one release; a formula too old: `brew update`, asked, then again), then
+  `brew upgrade anfs-io/tap/anfs-core` with the doors' formulas installed (`anfs-io/tap/anfs-agents`,
+  `anfs-io/tap/anfs-fleet`; by their names before anfs-mku3m, `anfs` and `fleet`, too; anfs-k61py:
+  the formulas of one release; a formula too old: `brew update`, asked, then again), then
   `anfs/kernel`'s ref moved to the new tag when it follows one; a source's checkout, `anfs source
-  update <source>` then `ppm install anfs/anfs` only (`next: ppm upgrade`). Asked at a terminal,
+  update <source>` then `ppm install anfs/core` only (`next: ppm upgrade`). Asked at a terminal,
   `-y` unasked, 77 without either; then the new ppm runs the same arguments, once
   (`PPM_ANFS_UPGRADED`). A compare that gives no answer refuses (`_ppm_version_cmp`). `ppm_anfs_upgrade_allowed` is where policy
   (anfs-m1y4f) may hold it. `anfs tool check` warns on a min above the anfs a package is developed
@@ -5099,7 +5115,7 @@ core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_COR
   of the installed anfs's release (`ref: v<version>`, `anfs source set anfs/kernel ref`); a pre-release or `--dev`
   follows the default branch.
 - **`ANFS_CORE_DIR`** (paths.sh) is core's directory, the one way the library reaches the rest of
-  core's tree (anfs/anfs's `package.yml` for `anfs setup`, the shipped `columns.yml` for `anfs
+  core's tree (anfs/core's `package.yml` for `anfs setup`, the shipped `columns.yml` for `anfs
   tool`): the source `anfs/kernel` (`$ANFS_SOURCES_HOME/anfs/kernel`), a job's worktree of it under
   `ANFS_WORK`, or the environment's value (a test, a tree run in place).
 
@@ -5128,7 +5144,7 @@ source "$_anfs_lib/bash.sh"
   `bash.sh`); `link.sh`, `manifest.sh`, `files.sh` and ppm's `file.sh` and `installer.sh` are
   kept 3.2-safe too.
   They run on a vanilla Mac before Homebrew's bash exists, so no bash 4+ syntax in them. Each says
-  so in its header, and `packages/anfs/tests/bash.bats` parses them under `/bin/bash`. They may
+  so in its header, and `packages/core/tests/bash.bats` parses them under `/bin/bash`. They may
   call functions from bash 5 libraries, as long as that only happens once the real `ppm` runs.
 - Code that predates the floor (wsm, ppm's `packages.sh`, pmm's `image.sh`) still uses parallel
   arrays. Convert it when it is next changed, not for its own sake.
@@ -5138,11 +5154,11 @@ its commands where it defines them: `anfs/dev`'s `container.sh` calls `cli_group
 `cli_cmd "container up" ...` next to `cmd_container_up`.
 
 Library sourcing in `ppm`: every `*.sh` in `$PPM_LIB_DIR` (`lib/ppm/` beside the `lib/anfs` it loaded: `distro/lib/ppm`), then every `*.sh` of each package's directory in `$PPM_EXT_DIR` (`~/.local/lib/ppm.d/<package>/`: package-contributed extensions, e.g. anfs/dev's `container.sh` and `vm.sh`), by package, then file (`anfs_lib_ext ppm`: under `ANFS_WORK`, the job's copies). A fresh machine gets ppm with the
-formula; `anfs setup` installs `anfs/ppm` and `anfs/anfs` with it.
+formula; `anfs setup` installs `anfs/ppm` and `anfs/core` with it.
 
 ### Testing
 
-Unit tests are bats, no network (local bare repos over file://). The whole set, several files at once, is `packages/anfs/tests/all`; while working, run only the file you touch (or `--changed`, below). It took about 2 minutes in the foreground before the `slow` tag (measured 2026-10-24, 8 at a time on an M-series Mac), most of it `wsm/tests/listen.bats`'s fixed sleeps (about 100 s); listen.bats now waits on conditions (about 15 s alone), and the floor is the git fixtures of `report.bats` and the move suites (slow-log.md in the docs' notes/dev-speed has the numbers). Run where anfsd's runs used to, under background QoS, it took about 19 minutes.
+Unit tests are bats, no network (local bare repos over file://). The whole set, several files at once, is `packages/core/tests/all`; while working, run only the file you touch (or `--changed`, below). It took about 2 minutes in the foreground before the `slow` tag (measured 2026-10-24, 8 at a time on an M-series Mac), most of it `wsm/tests/listen.bats`'s fixed sleeps (about 100 s); listen.bats now waits on conditions (about 15 s alone), and the floor is the git fixtures of `report.bats` and the move suites (slow-log.md in the docs' notes/dev-speed has the numbers). Run where anfsd's runs used to, under background QoS, it took about 19 minutes.
 
 - **The order**: each file's time goes to `${XDG_CACHE_HOME:-~/.cache}/anfs/test-times`
   (`<seconds> <file from the repo's root>`, merged with what is there, a file gone dropped), and
@@ -5153,8 +5169,8 @@ Unit tests are bats, no network (local bare repos over file://). The whole set, 
   waits the whole timeout (wait for your own pids: `wait "$pid"`); and a test that fails leaves
   its watchdog running, so a file with a failure ends up to the timeout late. `runner.bats` checks
   no suite has a bare `wait` or unsets `BATS_TEST_TIMEOUT`.
-- **`not`, not a bare `!`**: a line `! command` fails a test only as its last line (bash's errexit ignores a negated command), so a check that something did not happen is `not command` (`packages/anfs/tests/not.bash`: `load not` in anfs's suites, `load ../../anfs/tests/not` elsewhere; wsm's, pcm's and pmm's helpers load it), a pipeline through a process substitution (`not grep -q x < <(a | b)`); `runner.bats` flags a line that starts with `! ` (or has `&& ! `) in any suite, a `! a || b` guard and an `if` aside.
-- **The changed set**: `tests/all --changed [base]` (base `main`) runs only the files the change touches: `git diff --name-only <base>...HEAD` plus what is uncommitted, mapped by `packages/anfs/tests/affected` from the files' own `X.sh` words and `for v in ...; do ... $v.sh` lists, read at each run (comments left out), so there is no map to keep. A doc (`*.md`) is the smoke set (`system`, `cd`, `stacks`, `settings`, `rpc`, `work`, `isolation`, `registry`); a test file is itself; a helper, the files that load it; a library every tool loads (`bash`, `paths`, `work`, `log`, `cli`, `table`, `callbacks`, `sources`, `repo`), or one such a library loads, everything; another library, the tests of the tools that load it (through the libraries that load it), and the files that source it; a tool's file, its own suite (for anfs: the files of `anfs/tests` that run `anfs`) and the files elsewhere that run one of its commands (`anfs-<x>` also as `anfs <x>`) or name the file; a `package.yml` whose only change is its version, nothing; the runner itself, a path no rule fits, a rule that finds no file, or no merge base, everything. Every rule but the version adds the smoke set. `tests/all --changed --explain` prints each changed path, its rule and its files, and runs nothing: check the map with it. A `--changed` run prints `--changed <base>: N of M files` above the usual summary line, and a run without the timing tests says so there too. `affected.bats` covers each rule on a fake repo.
+- **`not`, not a bare `!`**: a line `! command` fails a test only as its last line (bash's errexit ignores a negated command), so a check that something did not happen is `not command` (`packages/core/tests/not.bash`: `load not` in anfs's suites, `load ../../anfs/tests/not` elsewhere; wsm's, pcm's and pmm's helpers load it), a pipeline through a process substitution (`not grep -q x < <(a | b)`); `runner.bats` flags a line that starts with `! ` (or has `&& ! `) in any suite, a `! a || b` guard and an `if` aside.
+- **The changed set**: `tests/all --changed [base]` (base `main`) runs only the files the change touches: `git diff --name-only <base>...HEAD` plus what is uncommitted, mapped by `packages/core/tests/affected` from the files' own `X.sh` words and `for v in ...; do ... $v.sh` lists, read at each run (comments left out), so there is no map to keep. A doc (`*.md`) is the smoke set (`system`, `cd`, `stacks`, `settings`, `rpc`, `work`, `isolation`, `registry`); a test file is itself; a helper, the files that load it; a library every tool loads (`bash`, `paths`, `work`, `log`, `cli`, `table`, `callbacks`, `sources`, `repo`), or one such a library loads, everything; another library, the tests of the tools that load it (through the libraries that load it), and the files that source it; a tool's file, its own suite (for anfs: the files of `anfs/tests` that run `anfs`) and the files elsewhere that run one of its commands (`anfs-<x>` also as `anfs <x>`) or name the file; a `package.yml` whose only change is its version, nothing; the runner itself, a path no rule fits, a rule that finds no file, or no merge base, everything. Every rule but the version adds the smoke set. `tests/all --changed --explain` prints each changed path, its rule and its files, and runs nothing: check the map with it. A `--changed` run prints `--changed <base>: N of M files` above the usual summary line, and a run without the timing tests says so there too. `affected.bats` covers each rule on a fake repo.
 - **--rerun**: a file that failed runs once more, alone, after the others; a pass then counts; its first run's failures are printed under `== <file> (flaky: its first run)` and the summary says `flaky: <file>`, so it stays seen. A dispatched verify runs `tests/all --changed main --rerun` (the anfs space's `space.yml`); the full suite stays the person's, before a merge.
 - **The `timing` tag**: the tests that measure CPU or a latency budget (`ps -o time=`, `cpu_5s` and the like, `EPOCHREALTIME`, `/proc/<pid>/stat`) carry `# bats test_tags=timing` on the line above the `@test`. They fail on a busy host, not on a bug, so `tests/all` leaves them out (`--filter-tags '!timing'`) when `ANFS_RUN` is set (a run anfsd dispatched) or with `--no-timing`, and runs them otherwise. `runner.bats` checks every such test is tagged.
 - **The `slow` tag**: a test over ~10 s in the foreground carries `slow` in its `# bats test_tags=` (with `timing` when it is one too: `test_tags=slow,timing`). `tests/all` leaves the slow tests out (`--filter-tags '!slow'` on the files that have them) and says `slow tests left out (--slow runs them)` above the summary; `--slow` runs them (the full suite before a merge, the post-merge run). A `--changed` run has a file's slow tests when the change touches the file itself or a path its `# slow-when: <path or glob>...` line names (repo-relative, one line in the file's header), and says which; `tests/affected --slow` marks those files `<file> slow`. Today: `wsm/tests/listen-idle.bats` (the two idle-CPU tests; slow-when: wsm's bin, lease.sh, events.sh, listen.bash). `runner.bats` checks every file with slow tests has a slow-when line whose paths exist. A file whose every test a tag leaves out passes (`--allow-empty-suite`).
@@ -5167,7 +5183,7 @@ change. Their helpers skip every test and `tests/all` leaves them out; the perso
 hand with `ANFS_TESTS_PMM_PCM=1` (ROADMAP.md, "Last"). Agents do not turn them back on.
 
 ```
-bats packages/anfs/tests     # lib/anfs: paths.sh's settings (conf.bats; settings.bats: each tool's <tool>.env
+bats packages/core/tests     # lib/anfs: paths.sh's settings (conf.bats; settings.bats: each tool's <tool>.env
                              # documents what it reads), sources.sh, repo.sh, skill.sh, resource.sh, resolve.sh, link.sh, manifest.sh, files.sh,
                              # bash.sh (the floor, the bootstrap set), install.sh --sources (install-sources.bats),
                              # log.sh, callbacks.sh, table.sh, cli.sh (registry.bats), anfs callback list/log,
@@ -5247,7 +5263,7 @@ packages/pmm/tests`); the tests use the variables when they are set:
 - tart allows two macOS guests in all: anfs/anfs's `roundtrip-macos` takes `$ANFS_STATE_HOME/work/tart.lock`
   (exit 75 while another run holds it, naming the pid and the job).
 - **No test may name `/tmp/pmm-<uid>` (or Linux's `$XDG_RUNTIME_DIR/pmm`), point a `*_HOME` at a real home, write under the real `~`,
-  or kill by pattern** (`pkill`, `killall`). `packages/anfs/tests/isolation.bats` greps every
+  or kill by pattern** (`pkill`, `killall`). `packages/core/tests/isolation.bats` greps every
   suite's bats files, helpers, stubs and e2e scripts for those; the round trips and the harness,
   whose `~` is a box's, are not covered. What no grep sees, a suite that never sets
   `PMM_SOCK_DIR`, pmm refuses itself: under bats (`BATS_TEST_TMPDIR` set) the live directory, set

@@ -68,7 +68,7 @@ case ":$PATH:" in *":$ANFS_PACKAGE_BIN:"*) ;; *) [[ "$PPM_ROOT" == "$HOME" ]] ||
 # The anfs repo's clone; ppm itself is its anfs/ppm package
 PPM_REPO_DIR="$ANFS_CORE_DIR"
 # The platform, the linker, the manifests (links:, files:, platforms:) and copies. lib/anfs is one
-# link into anfs/anfs (its links:), so a library a pull brings is there at once
+# link into anfs/core (its links:), so a library a pull brings is there at once
 # record.sh: the run lock, atomic tracker writes and by: (plan resources/05-records)
 for lib_file in platform.sh link.sh manifest.sh files.sh record.sh version.sh; do
   source "$ANFS_LIB_DIR/$lib_file"
@@ -179,19 +179,20 @@ terminal only what is not ok is listed (--all: every path), then a
 summary; --json is every path. Exit 1 when any is not ok." \
   --opt "-a --all: Every path, the ok ones too" \
   --example "ppm check  # what is not ok, and the summary" \
-  --example "ppm check pcm anfs/anfs  # those packages' links" \
+  --example "ppm check pcm anfs/core  # those packages' links" \
   --example "ppm check --json  # every path, for a program" \
   --table "PACKAGE:package STATUS:status PATH:path :layer :target" --grant read
 cli_cmd validate "Check each package's layer against what it depends on
 
 Each package says its layer in its package.yml (meta: {layer: ...}): core,
-anfs, common, anfs-extensions, fleet, fleet-extensions or person. A layer
-may depend on: core on core; anfs on core and anfs; common on core and
-common; anfs-extensions on those and anfs; fleet on core, common and fleet;
-fleet-extensions on those and fleet; person on anything. fail: no layer,
-an unknown one, or a dependency its layer may not use; warn: a dependency
-no source has or with no layer, an extensions package that depends on
-nothing of its own layer. Every package of every source, or those named
+agents, common, agents-extensions, fleet, fleet-extensions or person. A
+layer may depend on: core on core; agents on core, common and agents;
+common on core and common; agents-extensions on those and agents; fleet on
+core, common and fleet; fleet-extensions on those and fleet; person on
+anything. fail: no layer, an unknown one, or a dependency its layer may not
+use; warn: a dependency no source has or with no layer, an extensions
+package that depends on nothing of its own layer, a layer by its name
+before (anfs, anfs-extensions). Every package of every source, or those named
 (<org>/ for an organisation's). Exit 1 when any fails." \
   --arg "[package...]" --example "ppm validate" --example "ppm validate anfs/pcm" \
   --table "PACKAGE:package STATUS:status LAYER:layer DETAIL:detail" --grant read

@@ -2,7 +2,7 @@ version: 0.51.0
 author: rjayroach
 description: Podman and podman-compose, set up for rootless containers
 depends:
-  - anfs
+  - core
 # host.containers.internal reaches the host's loopback on Linux too (anfs-zwoc): macOS's gvproxy
 # does it already, and the podman client there must not read it
 links:

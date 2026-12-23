@@ -1,0 +1,322 @@
+#!/usr/bin/env bash
+# Every bats suite in this repo (packages/<tool>/tests/*.bats), one bats process per file, several
+# at once. What a person runs before a merge and an agent runs once at the end of a plan; while
+# working, run only the suites you touch (bats packages/<tool>/tests </dev/null).
+# Usage: packages/core/tests/all [-j N] [--changed [base] [--explain]] [--rerun] [--no-timing] [--slow] [tool...]
+#   (default: every tool; N: the CPUs less two)
+#   --changed [base]  only the files the change since base (main) touches, with what is uncommitted
+#                     (tests/affected: the map, read from the files at each run); --explain prints
+#                     each changed path, its rule and the files chosen, and runs nothing
+#   --rerun           a file that failed runs once more, alone; a pass then counts, said as flaky
+#   --no-timing       the tests tagged timing (CPU and latency budgets) are left out; so they are
+#                     when ANFS_RUN is set (a run anfsd dispatched)
+#   --slow            the tests tagged slow too (over ~10 s each), which are left out otherwise; a
+#                     --changed run has a file's when the change touches what they test (the file,
+#                     or what its `# slow-when:` line names: tests/affected)
+# Prints one line per file as it finishes, then the failing tests' output; exits 1 if any failed.
+# Nothing here boots a VM or a box: the e2e scripts and the round trips are not bats files.
+# pmm and pcm are left out until further notice; ANFS_TESTS_PMM_PCM=1 puts them back.
+# Each test has BATS_TEST_TIMEOUT seconds (60 unless set): a hanging test fails on its own, by
+# name. Each file's time goes to ${XDG_CACHE_HOME:-~/.cache}/anfs/test-times ("<seconds> <file>",
+# the file from the repo's root, merged with what is there), and the next run starts the longest
+# first. A run of every file takes ${XDG_CACHE_HOME:-~/.cache}/anfs/tests.lock (the holder's pid
+# inside; a dead holder's is broken): one at a time on a host, a second waits and says so.
+# Each run is appended to ${XDG_STATE_HOME:-~/.local/state}/anfs/tests/<YYYY-MM>.jsonl (a run
+# line, a line per file and per test; AGENTS.md, Testing), and the months before the last
+# ANFS_TESTS_KEEP_MONTHS (12: this one and the 11 before) are removed; the 5 slowest files end the
+# output.
+set -euo pipefail
+# the bash floor, from this tree (mapfile and the rest need 5)
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../distro/lib/anfs/bash.sh"
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="$(cd "$here/../../.." && pwd)"
+bats="${BATS:-$(command -v bats || echo /opt/homebrew/bin/bats)}"
+jobs=$(( $(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4) - 2 ))
+(( jobs > 0 )) || jobs=1
+changed="" base=main explain=0 rerun=0 timing=1 slow=0
+tools=()
+while (( $# )); do
+  case "$1" in
+    -j) jobs="$2"; shift 2 ;;
+    --changed)
+      changed=1; shift
+      if (( $# )) && [[ "$1" != -* ]]; then base="$1"; shift; fi ;;
+    --explain) explain=1; shift ;;
+    --rerun) rerun=1; shift ;;
+    --no-timing) timing=0; shift ;;
+    --slow) slow=1; shift ;;
+    -*) echo "all: unknown option $1" >&2; exit 64 ;;
+    *) tools+=("$1"); shift ;;
+  esac
+done
+[[ -z "$changed" || ${#tools[@]} -eq 0 ]] || { echo "all: --changed or tools, not both" >&2; exit 64; }
+(( ! explain )) || [[ -n "$changed" ]] || { echo "all: --explain goes with --changed" >&2; exit 64; }
+[[ -z "${ANFS_RUN:-}" ]] || timing=0
+
+files=()
+full=0
+declare -A slowin=()   # a --changed run's files whose slow tests the change touches
+if [[ -n "$changed" ]]; then
+  if (( explain )); then exec "$here/affected" --explain "$base"; fi
+  sel=$("$here/affected" --slow "$base") || { echo "all: tests/affected failed" >&2; exit 70; }
+  mapfile -t rel < <(printf '%s' "$sel" | grep . || true)
+  for f in ${rel[@]+"${rel[@]}"}; do
+    if [[ "$f" == *" slow" ]]; then f="${f% slow}"; slowin[$repo/$f]=1; fi
+    files+=("$repo/$f")
+  done
+  mapfile -t every < <(cd "$repo" && printf '%s\n' packages/*/tests/*.bats)
+  (( ${#rel[@]} != ${#every[@]} )) || full=1
+  (( ${#files[@]} )) || { echo "all: nothing to run for the change since $base"; exit 0; }
+elif (( ${#tools[@]} )); then
+  for t in "${tools[@]}"; do
+    [[ -d "$repo/packages/$t/tests" ]] || { echo "all: no suite packages/$t/tests" >&2; exit 64; }
+    files+=("$repo/packages/$t/tests/"*.bats)
+  done
+else
+  files=("$repo/packages/"*/tests/*.bats)
+  full=1
+fi
+# pmm's and pcm's suites are off until further notice (their helpers skip them too); the person
+# runs them by hand with ANFS_TESTS_PMM_PCM=1
+off=""
+if [[ "${ANFS_TESTS_PMM_PCM:-}" != 1 ]]; then
+  kept=()
+  for f in "${files[@]}"; do
+    case "$f" in "$repo"/packages/pmm/tests/*|"$repo"/packages/pcm/tests/*) ;; *) kept+=("$f") ;; esac
+  done
+  (( ${#kept[@]} )) || { echo "all: pmm and pcm tests are off (ANFS_TESTS_PMM_PCM=1 runs them)" >&2; exit 0; }
+  (( ${#kept[@]} == ${#files[@]} )) || off=" (pmm and pcm off)"
+  files=("${kept[@]}")
+fi
+
+# a hanging test fails in its own time, not the run's (bats 1.7+)
+export BATS_TEST_TIMEOUT="${BATS_TEST_TIMEOUT:-60}"
+bv=$("$bats" --version 2>/dev/null | awk '{print $2}')
+[[ "$bv" =~ ^([0-9]+)\.([0-9]+) ]] && (( BASH_REMATCH[1] > 1 || BASH_REMATCH[2] >= 7 )) ||
+  echo "all: bats ${bv:-?} has no per-test timeout (1.7+): a hanging test holds the run" >&2
+
+# The slow files first, so the run does not end on one long file: by the time each took last
+# (the times file), longest first. A file with no time yet goes before them, largest first (a new
+# file may be a long one; with no times at all that is the whole order).
+times="${XDG_CACHE_HOME:-$HOME/.cache}/anfs/test-times"
+declare -A took=()
+if [[ -f "$times" ]]; then
+  while read -r secs rel; do
+    if [[ "$secs" =~ ^[0-9]+$ && -n "$rel" ]]; then took[$rel]=$secs; fi
+  done < "$times"
+fi
+mapfile -t files < <(for f in "${files[@]}"; do
+    rel="${f#"$repo"/}"
+    if [[ -n "${took[$rel]:-}" ]]; then printf '0 %s %s\n' "${took[$rel]}" "$f"
+    else printf '1 %s %s\n' "$(wc -c < "$f" | tr -d ' ')" "$f"
+    fi
+  done | sort -k1,1nr -k2,2nr | cut -d' ' -f3-)
+
+# One full run at a time on this machine: a second waits for the first (a dead holder's lock is broken)
+lock="${XDG_CACHE_HOME:-$HOME/.cache}/anfs/tests.lock" locked=0
+if (( full )); then
+  source "$here/../../../distro/lib/anfs/files.sh"
+  mkdir -p "${lock%/*}" 2>/dev/null || true
+  said=0
+  until anfs_lock "$lock" 10; do
+    if [[ "$ANFS_LOCK_WHY" != held* ]]; then
+      echo "all: no lock ($lock: $ANFS_LOCK_WHY); running without it" >&2
+      break
+    fi
+    (( said )) || echo "all: waiting for another full run ($ANFS_LOCK_WHY, $lock)" >&2
+    said=1
+  done
+  [[ "$(cat "$lock/pid" 2>/dev/null)" != "${BASHPID:-$$}" ]] || locked=1
+  (( ! said || ! locked )) || echo "all: the other full run ended; starting" >&2
+fi
+
+out=$(mktemp -d "${TMPDIR:-/tmp}/anfs-tests.XXXXXX")
+trap 'rm -rf "$out"; (( ! locked )) || rm -rf -- "$lock"' EXIT
+t0=$(date +%s) at=$(date -u +%Y-%m-%dT%H:%M:%SZ) month=$(date -u +%Y-%m)
+
+# the timing tests (CPU and latency budgets) only in the foreground: not under anfsd, nor asked off;
+# the slow ones with --slow, or in a --changed run where the change touches them
+declare -A hasslow=()
+while IFS= read -r f; do [[ -z "$f" ]] || hasslow[$f]=1; done < <(grep -lE '^# bats (test|file)_tags=(.*,)?slow(,|$)' "${files[@]}" 2>/dev/null || true)
+slowout=0
+for f in "${files[@]}"; do
+  if [[ -n "${hasslow[$f]:-}" ]] && (( ! slow )) && [[ -z "${slowin[$f]:-}" ]]; then slowout=1; fi
+done
+# a file whose every test is filtered out is no failure (bats 1.13+ says "Found no tests" otherwise)
+empty=()
+! "$bats" --help 2>/dev/null | grep -q -- --allow-empty-suite || empty=(--allow-empty-suite)
+# the --filter-tags for file <f>, into filter
+filter_of() {
+  local tags=()
+  (( timing )) || tags+=('!timing')
+  [[ -z "${hasslow[$1]:-}" ]] || (( slow )) || [[ -n "${slowin[$1]:-}" ]] || tags+=('!slow')
+  filter=()
+  (( ! ${#tags[@]} )) || filter=(--filter-tags "$(IFS=,; printf '%s' "${tags[*]}")" ${empty[@]+"${empty[@]}"})
+}
+
+# One file's TAP to <tap>; its counts into pass and fail (a file that died before its plan line
+# counts as one more failure)
+bats_file() {
+  local filter
+  filter_of "$1"
+  "$bats" --tap --timing ${filter[@]+"${filter[@]}"} "$1" </dev/null >"$2" 2>&1 || true
+  pass=$(grep -c '^ok ' "$2" || true)
+  fail=$(grep -c '^not ok ' "$2" || true)
+  grep -q '^1\.\.' "$2" || fail=$(( fail + 1 ))
+}
+
+# One file: its TAP to <out>/<n>.tap, then a summary line on stdout
+run_one() {
+  local f="$1" n="$2" s=$(date +%s) rel="${1#"$repo"/}" pass fail
+  bats_file "$f" "$out/$n.tap"
+  s=$(( $(date +%s) - s ))
+  printf '%-4s %4d ok %3d failed %4ds  %s\n' "$([[ $fail == 0 ]] && echo ok || echo FAIL)" \
+    "$pass" "$fail" "$s" "$rel" | tee "$out/$n.sum"
+  printf '%d %s\n' "$s" "$rel" > "$out/$n.time"
+}
+
+i=0
+for f in "${files[@]}"; do
+  while (( $(jobs -rp | wc -l) >= jobs )); do sleep 0.2; done
+  run_one "$f" "$i" &
+  i=$(( i + 1 ))
+done
+wait
+
+# --rerun: each file that failed once more, alone; a pass counts, and is said as flaky
+flaky=()
+if (( rerun )); then
+  for n in $(seq 0 $(( i - 1 ))); do
+    grep -q '^FAIL' "$out/$n.sum" || continue
+    rel="${files[$n]#"$repo"/}" s=$(date +%s)
+    mv "$out/$n.tap" "$out/$n.first.tap"
+    bats_file "${files[$n]}" "$out/$n.tap"
+    s=$(( $(date +%s) - s ))
+    if (( fail == 0 )); then flaky+=("$n"); st=ok; else st=FAIL; fi
+    printf '%-4s %4d ok %3d failed %4ds  %s (rerun alone)\n' "$st" "$pass" "$fail" "$s" "$rel" | tee "$out/$n.sum"
+  done
+fi
+
+# this run's times over the old ones (a file not run keeps its time, a file gone is dropped),
+# written whole then moved
+for t in "$out"/*.time; do read -r secs rel < "$t"; took[$rel]=$secs; done
+if mkdir -p "${times%/*}" 2>/dev/null; then
+  for rel in "${!took[@]}"; do [[ ! -f "$repo/$rel" ]] || printf '%s %s\n' "${took[$rel]}" "$rel"; done |
+    sort -k2 > "$times.$$" &&
+    mv -f "$times.$$" "$times" || { rm -f "$times.$$"; echo "all: could not write $times" >&2; }
+fi
+
+pass=0 fail=0
+for s in "$out"/*.sum; do
+  read -r _ p _ f _ < "$s"
+  pass=$(( pass + p )); fail=$(( fail + f ))
+done
+if (( fail )); then
+  echo
+  for n in $(seq 0 $(( i - 1 ))); do
+    grep -q '^FAIL' "$out/$n.sum" || continue
+    echo "== ${files[$n]#"$repo"/}"
+    # each failing test and the diagnostics bats prints under it
+    awk '/^not ok /{p=1} /^ok /{p=0} p' "$out/$n.tap"
+    grep -q '^1\.\.' "$out/$n.tap" || tail -n 20 "$out/$n.tap"
+  done
+fi
+echo
+# a flaky file's first run: what failed, so it can be looked into
+for n in ${flaky[@]+"${flaky[@]}"}; do
+  echo "== ${files[$n]#"$repo"/} (flaky: its first run)"
+  awk '/^not ok /{p=1} /^ok /{p=0} p' "$out/$n.first.tap"
+  grep -q '^1\.\.' "$out/$n.first.tap" || tail -n 20 "$out/$n.first.tap"
+done
+(( ! ${#flaky[@]} )) || echo
+for n in ${flaky[@]+"${flaky[@]}"}; do echo "flaky: ${files[$n]#"$repo"/} (failed, then passed alone)"; done
+if [[ -n "$changed" ]]; then
+  of=0
+  for f in "${every[@]}"; do
+    [[ "${ANFS_TESTS_PMM_PCM:-}" == 1 || ! "$f" =~ ^packages/(pmm|pcm)/ ]] && of=$(( of + 1 ))
+  done
+  echo "--changed $base: ${#files[@]} of $of files"
+fi
+(( timing )) || echo "timing tests left out ($([[ -n "${ANFS_RUN:-}" ]] && echo "ANFS_RUN is set" || echo --no-timing))"
+if (( ${#slowin[@]} )); then
+  sl=""
+  for f in "${files[@]}"; do [[ -z "${slowin[$f]:-}" || -z "${hasslow[$f]:-}" ]] || sl+="${sl:+, }${f#"$repo"/}"; done
+  (( ! slowout )) || echo "slow tests left out (--slow runs them), but those of what the change touches: $sl"
+  (( slowout )) || echo "slow tests run where the change touches them: $sl"
+elif (( slowout )); then
+  echo "slow tests left out (--slow runs them)"
+fi
+secs=$(( $(date +%s) - t0 ))
+echo "$pass passed, $fail failed, ${#files[@]} files${off}, $jobs at a time, ${secs}s"
+
+# The run's history, for audits: ${XDG_STATE_HOME:-~/.local/state}/anfs/tests/<YYYY-MM>.jsonl (the
+# UTC month): a run line, a line per file and a line per test (AGENTS.md, Testing), each one
+# write to the file opened for appending
+# A JSON string: \ " and the control characters escaped (the rest of C0 dropped), at most 500 bytes
+js() {
+  local s="${1:0:500}"
+  local LC_ALL=C
+  s="${s//\\/\\\\}"; s="${s//\"/\\\"}"; s="${s//$'\t'/\\t}"; s="${s//$'\n'/\\n}"; s="${s//$'\r'/\\r}"
+  s="${s//[$'\001'-$'\037']/}"
+  printf '"%s"' "$s"
+}
+history() {
+  local dir="${XDG_STATE_HOME:-$HOME/.local/state}/anfs/tests" id head=null dirty=false mode=full b=null
+  local n rel l name ms ok skip tp tf to nfile skipped=0 total=0 f fl="" k=0
+  mkdir -p "$dir" 2>/dev/null && exec 9>>"$dir/$month.jsonl" || { echo "all: could not write $dir/$month.jsonl" >&2; return 0; }
+  # the months before the last ANFS_TESTS_KEEP_MONTHS (this one and those before it) go
+  local keep="${ANFS_TESTS_KEEP_MONTHS:-12}" m cut
+  [[ "$keep" =~ ^[1-9][0-9]*$ ]] || { echo "all: ANFS_TESTS_KEEP_MONTHS is a number of months (1 or more): keeping 12" >&2; keep=12; }
+  m=$(( 10#${month%-*} * 12 + 10#${month#*-} - 1 - (keep - 1) ))
+  printf -v cut '%04d-%02d' $(( m / 12 )) $(( m % 12 + 1 ))
+  for f in "$dir"/[0-9][0-9][0-9][0-9]-[0-9][0-9].jsonl; do
+    [[ -e "$f" ]] || continue
+    m="${f##*/}"; m="${m%.jsonl}"
+    [[ ! "$m" < "$cut" ]] || rm -f -- "$f"
+  done
+  id="$(date -u +%Y%m%dT%H%M%SZ)-$$-$RANDOM"
+  if git -C "$repo" rev-parse -q --verify HEAD >/dev/null 2>&1; then
+    head=$(js "$(git -C "$repo" rev-parse HEAD)")
+    [[ -z "$(git -C "$repo" status --porcelain 2>/dev/null)" ]] || dirty=true
+  fi
+  if [[ -n "$changed" ]]; then mode=changed b=$(js "$base"); elif (( ${#tools[@]} )); then mode=files; fi
+  for f in "$repo"/packages/*/tests/*.bats; do
+    [[ "${ANFS_TESTS_PMM_PCM:-}" == 1 || ! "$f" =~ /packages/(pmm|pcm)/tests/ ]] && total=$(( total + 1 ))
+  done
+  for n in $(seq 0 $(( i - 1 ))); do
+    rel="${files[$n]#"$repo"/}" tp=0 tf=0 to=0 nfile=0
+    while IFS= read -r l; do
+      [[ "$l" =~ ^(not\ )?ok\ ([0-9]+)\ (.*)$ ]] || continue
+      ok=true skip=false ms=null
+      [[ -z "${BASH_REMATCH[1]}" ]] || ok=false
+      nfile="${BASH_REMATCH[2]}" name="${BASH_REMATCH[3]}"
+      if [[ "$name" =~ ^(.*)\ \#\ skip(\ .*)?$ ]]; then skip=true name="${BASH_REMATCH[1]}"; skipped=$(( skipped + 1 )); fi
+      if [[ "$name" =~ ^(.*)\ \#\ timeout\ after\ .*$ ]]; then to=$(( to + 1 )) name="${BASH_REMATCH[1]}"; fi
+      if [[ "$name" =~ ^(.*)\ in\ ([0-9]+)ms$ ]]; then name="${BASH_REMATCH[1]}" ms="${BASH_REMATCH[2]}"; fi
+      if [[ "$ok" == true && "$skip" == false ]]; then tp=$(( tp + 1 )); elif [[ "$ok" == false ]]; then tf=$(( tf + 1 )); fi
+      printf '{"kind":"test","run":"%s","file":%s,"n":%d,"name":%s,"ms":%s,"ok":%s,"skip":%s}\n' \
+        "$id" "$(js "$rel")" "$nfile" "$(js "$name")" "$ms" "$ok" "$skip" >&9
+    done < "$out/$n.tap"
+    grep -q '^1\.\.' "$out/$n.tap" || tf=$(( tf + 1 ))
+    read -r f _ < "$out/$n.time"
+    printf '{"kind":"file","run":"%s","file":%s,"secs":%d,"passed":%d,"failed":%d,"timed_out":%d}\n' \
+      "$id" "$(js "$rel")" "$f" "$tp" "$tf" "$to" >&9
+  done
+  for n in ${flaky[@]+"${flaky[@]}"}; do
+    (( k++ < 20 )) || break
+    fl+="${fl:+,}$(js "${files[$n]#"$repo"/}")"
+  done
+  printf '{"kind":"run","at":"%s","id":"%s","repo":%s,"head":%s,"dirty":%s,"mode":"%s","base":%s,"selected":%d,"total":%d,"passed":%d,"failed":%d,"skipped":%d,"flaky":[%s],"jobs":%d,"secs":%d,"slow":%s,"anfs_run":%s,"host":%s}\n' \
+    "$at" "$id" "$(js "${repo##*/}")" "$head" "$dirty" "$mode" "$b" "${#files[@]}" "$total" \
+    "$(( pass - skipped ))" "$fail" "$skipped" "$fl" "$jobs" "$secs" "$( (( slow )) && echo true || echo false)" \
+    "$( [[ -n "${ANFS_RUN:-}" ]] && js "$ANFS_RUN" || echo null)" "$(js "$(hostname -s 2>/dev/null || hostname)")" >&9
+  exec 9>&-
+}
+history
+
+# the slowest files, as RSpec's --profile does
+echo
+echo "slowest files:"
+cat "$out"/*.time | sort -k1,1nr | head -n 5 | while read -r secs rel; do printf '%5ds  %s\n' "$secs" "$rel"; done
+(( fail == 0 ))

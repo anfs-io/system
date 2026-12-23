@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# anfs install script: Homebrew, a front door's formula (anfs's, or fleet's with --fleet: each
-# brings what anfs runs on, anfs-core), then `anfs setup`
+# anfs install script: Homebrew, a front door's formula (anfs-agents; anfs-fleet with --fleet;
+# anfs-core alone with --core: each door brings what anfs runs on, anfs-core), then `anfs setup`
 #
 # BOOTSTRAP SET: this runs under whatever bash started it, which on a vanilla Mac is 3.2, before
 # Homebrew's bash exists. It and the libraries it sources (PPM_BOOTSTRAP_LIBS, ANFS_BOOTSTRAP_LIBS)
@@ -14,18 +14,20 @@
 #      macOS: Xcode Command Line Tools), asking for sudo only when something is missing
 #   3. Installs Homebrew if the machine has none (this user becomes its owner), or uses
 #      the existing installation without writing to it when another user owns it
-#   4. Installs a front door, its formula (anfs-k61py): by default the anfs door, brew install
-#      anfs-io/tap/anfs; with --fleet the fleet door, anfs-io/tap/fleet instead. Each depends on
-#      anfs-io/tap/anfs-core (the anfs command, the library every tool shares and the package and
-#      stack installers, ppm and stm: core's distro/) and git, and adds its layer's setup file.
-#      The formulas declare what anfs runs on (yq, jq, and bash on macOS; mise comes with the
-#      packages that need it, through anfs/mise), so Homebrew installs those with it. The other
-#      door is a package later (ppm install anfs/fleet, or anfs/anfs-temp from fleet): either
-#      order ends with the same machine. --tap <path> taps a local checkout of the tap instead (a
-#      test machine's, unpushed work)
+#   4. Installs a front door, its formula (anfs-k61py; the names, anfs-mku3m): by default the
+#      agents door, brew install anfs-io/tap/anfs-agents; with --fleet the fleet door,
+#      anfs-io/tap/anfs-fleet instead; with --core core alone, anfs-io/tap/anfs-core: just the
+#      package manager, for your own machines. The doors depend on anfs-io/tap/anfs-core (the anfs
+#      command, the library every tool shares and the package and stack installers, ppm and stm:
+#      core's distro/) and git, and add their layer's setup file. The formulas declare what anfs
+#      runs on (yq, jq, and bash on macOS; mise comes with the packages that need it, through
+#      anfs/mise), so Homebrew installs those with it. Another door is a package later (ppm install
+#      anfs/fleet, or anfs/agents): any order ends with the same machine. --tap <path> taps a
+#      local checkout of the tap instead (a test machine's, unpushed work)
 #   5. Runs `anfs setup` (anfs help setup): the source anfs/kernel at the formula's release,
-#      its base packages, your repo (--repo), the other sources, the door's layer (anfs: stm
-#      install anfs/system, then herdr; fleet: ppm install anfs/fleet), then any packages named
+#      its base packages, your repo (--repo), the other sources, the door's layer (agents: stm
+#      install anfs/system, then herdr; fleet: ppm install anfs/fleet; core alone: none), then any
+#      packages named
 #   6. Writes nothing into your shell's config (~/.zshrc, ~/.bashrc, ~/.profile: they are yours).
 #      anfs setup prints the one optional line, eval "$(anfs shell init <shell>)"
 #
@@ -46,7 +48,8 @@
 #                      Fedora (and derivatives that declare ID_LIKE=fedora)
 #
 # OPTIONS (the rest go to anfs setup):
-#   --fleet         the fleet door: the fleet formula instead of anfs's (or set ANFS_INSTALL_FLEET=1)
+#   --fleet         the fleet door: anfs-fleet instead of anfs-agents (or set ANFS_INSTALL_FLEET=1)
+#   --core          core alone: anfs-core, the package manager, no door (or set ANFS_INSTALL_CORE=1)
 #   --tap <path>    tap anfs-io/tap from a local checkout (or set ANFS_INSTALL_TAP)
 #   --repo <url>    your customization repo (anfs setup --repo; or set ANFS_INSTALL_REPO)
 #   --as <name>     --repo's organisation name, when not its GitHub owner (anfs setup --as; or set ANFS_INSTALL_AS)
@@ -69,10 +72,11 @@ NC='\033[0m'
 XDG_STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/state}
 ANFS_RAW_URL=https://raw.githubusercontent.com/anfs-io/system/refs/heads/main
 ANFS_TAP=anfs-io/tap
-# the front doors' formulas (anfs-k61py): the anfs door's, the default, and the fleet door's
-# (--fleet); both depend on anfs-io/tap/anfs-core
-ANFS_FORMULA=anfs-io/tap/anfs
-ANFS_FLEET_FORMULA=anfs-io/tap/fleet
+# the front doors' formulas (anfs-k61py; their names, anfs-mku3m): the agents door's, the default,
+# the fleet door's (--fleet), both on anfs-io/tap/anfs-core, and anfs-core itself, core alone (--core)
+ANFS_FORMULA=anfs-io/tap/anfs-agents
+ANFS_FLEET_FORMULA=anfs-io/tap/anfs-fleet
+ANFS_CORE_FORMULA=anfs-io/tap/anfs-core
 
 # What this installer found and what it added, so `anfs implode --all` removes exactly that much
 ANFS_BOOTSTRAP_RECORD=$XDG_STATE_HOME/anfs/bootstrap
@@ -249,8 +253,8 @@ setup_brew() {
 }
 
 
-# A door's formula (ANFS_FORMULA, or ANFS_FLEET_FORMULA: the second argument): tapped (a local
-# checkout with --tap), installed with its dependencies, recorded
+# A door's formula (ANFS_FORMULA, ANFS_FLEET_FORMULA or ANFS_CORE_FORMULA: the second argument):
+# tapped (a local checkout with --tap), installed with its dependencies, recorded
 install_anfs() {
   local tap="$1" formula="${2:-$ANFS_FORMULA}" name
   name="${formula##*/}"
@@ -277,21 +281,25 @@ install_anfs() {
   # anfs-core, its dependency from the same tap, until the tap is (anfs-k61py, task 7)
   brew_trust_taps "$formula"
   brew install "$formula" </dev/null
-  # anfs-core too: its dependency, which an uninstall of the door's formula alone would leave
-  bootstrap_add formulas "$name" anfs-core
+  # anfs-core too: a door's dependency, which an uninstall of the door's formula alone would leave
+  if [[ "$name" == anfs-core ]]; then bootstrap_add formulas anfs-core
+  else bootstrap_add formulas "$name" anfs-core
+  fi
 }
 
 
 usage() {
   cat << "USAGE"
-Usage: install.sh [--fleet] [--tap <path>] [--repo <url> [--as <name>]] [--sources DIR] [--skip-deps] [package...]
+Usage: install.sh [--fleet | --core] [--tap <path>] [--repo <url> [--as <name>]] [--sources DIR] [--skip-deps] [package...]
 
 Installs Homebrew (when missing), a front door's formula, then runs `anfs setup`.
 
-  (default)       the anfs door: anfs-io/tap/anfs (spaces, docs stores, agents)
-  --fleet         the fleet door: anfs-io/tap/fleet (a fleet's machines; or ANFS_INSTALL_FLEET=1)
-                  The other door later is a package: ppm install anfs/fleet (from anfs),
-                  ppm install anfs/anfs-temp (from fleet)
+  (default)       the agents door: anfs-io/tap/anfs-agents (spaces, docs stores, agents)
+  --fleet         the fleet door: anfs-io/tap/anfs-fleet (a fleet's machines; or ANFS_INSTALL_FLEET=1)
+  --core          core alone: anfs-io/tap/anfs-core, just the package manager, for your own
+                  machines (or ANFS_INSTALL_CORE=1)
+                  Another door later is a package: ppm install anfs/fleet,
+                  ppm install anfs/agents
   --tap <path>    tap anfs-io/tap from a local checkout (or ANFS_INSTALL_TAP)
   --repo <url>    your customization repo (anfs setup --repo; or ANFS_INSTALL_REPO)
   --as <name>     --repo's organisation name, when not its GitHub owner (or ANFS_INSTALL_AS)
@@ -306,6 +314,7 @@ USAGE
 main() {
   local skip_deps=false tap="${ANFS_INSTALL_TAP:-}" anfs formula="$ANFS_FORMULA"
   [[ -z "${ANFS_INSTALL_FLEET:-}" || "${ANFS_INSTALL_FLEET}" == 0 ]] || formula="$ANFS_FLEET_FORMULA"
+  [[ -z "${ANFS_INSTALL_CORE:-}" || "${ANFS_INSTALL_CORE}" == 0 ]] || formula="$ANFS_CORE_FORMULA"
   local -a setup=() packages=()
   [[ -z "${ANFS_INSTALL_REPO:-}" ]] || setup+=(--repo "$ANFS_INSTALL_REPO")
   [[ -z "${ANFS_INSTALL_AS:-}" ]] || setup+=(--as "$ANFS_INSTALL_AS")
@@ -315,6 +324,7 @@ main() {
     case "$1" in
       --skip-deps) skip_deps=true ;;
       --fleet) formula="$ANFS_FLEET_FORMULA" ;;
+      --core) formula="$ANFS_CORE_FORMULA" ;;
       --tap)
         [[ $# -ge 2 ]] || die "--tap requires a path"
         tap="$2"

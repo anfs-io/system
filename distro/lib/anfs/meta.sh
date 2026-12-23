@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# anfs: resources' manifests and their versions, for the git hooks' pieces (anfs/anfs's
+# anfs: resources' manifests and their versions, for the git hooks' pieces (anfs/core's
 # manifest check and patch bumps, anfs/vrm's release bump) and for vrm's freeze. A resource is a
 # directory with a manifest named for its kind (the resource standard, core AGENTS.md):
 #

@@ -48,7 +48,7 @@ fi
 
 # Paths, sources and the command line come from anfs
 if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
-  echo "wsm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f anfs/anfs" >&2
+  echo "wsm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f anfs/core" >&2
   exit 69
 fi
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2
@@ -60,7 +60,7 @@ source "$_anfs_lib/paths.sh"
 source "$ANFS_LIB_DIR/log.sh"
 # The platform, the linker, the manifests (links:), the lock and atomic writes (files.sh),
 # agent skills, the event log (space ids, events ls), leases and space sections. lib/anfs is
-# one link into anfs/anfs, so a library a pull brings is there at once
+# one link into anfs/core, so a library a pull brings is there at once
 for _wsm_lib in platform link manifest files skill events lease scope sections; do
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_wsm_lib.sh"

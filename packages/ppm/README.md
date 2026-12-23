@@ -133,9 +133,10 @@ package's tracker holds is `ok`, `missing`, `wrong` (a link elsewhere), `in the 
 link is ok for a lower one. A terminal lists what is not ok (`--all`: everything) and a summary;
 `--json` is every path; exit 1 when any is not ok.
 
-`ppm validate [pkg...]` checks each package's layer (`meta: {layer: ...}`: core, anfs, common,
-anfs-extensions, fleet, fleet-extensions, person) against what it depends on: a layer depends on
-its own and those below it only (core's AGENTS.md, "Layering"). Exit 1 when any fails.
+`ppm validate [pkg...]` checks each package's layer (`meta: {layer: ...}`: core, agents, common,
+agents-extensions, fleet, fleet-extensions, person) against what it depends on: a layer depends on
+its own and those below it only (core's AGENTS.md, "Layering"). A mark by a layer's name before
+anfs-mku3m (`anfs`, `anfs-extensions`) is read as the new one and warns. Exit 1 when any fails.
 
 ## Who Asked: Removing and Pruning
 
@@ -178,14 +179,14 @@ install` stops before anything changes, naming each such package, and offers the
 version wanted is there, the way this anfs was installed:
 
 - Homebrew (the anfs on PATH is a keg under `brew --prefix`): when the tap's formula is new enough,
-  `brew upgrade anfs-io/tap/anfs-core`, with `anfs-io/tap/anfs` when it is installed (Homebrew's
-  owner only). A formula that looks too old is looked
+  `brew upgrade anfs-io/tap/anfs-core`, with the doors' formulas installed (`anfs-io/tap/anfs-agents`,
+  `anfs-io/tap/anfs-fleet`; Homebrew's owner only). A formula that looks too old is looked
   at again after a `brew update` (asked; `-y` runs it). After the upgrade the source `anfs/kernel`,
   when it follows a release's tag, moves to the new one (`anfs source set anfs/kernel ref
   v<new>`, `anfs source update anfs/kernel`), so the packages are the installed anfs's.
 - A source checkout (core's `distro/` in a source anfs lists, `anfs/kernel`): when the source's
   upstream, after a fetch, carries it, `anfs source update anfs/kernel` then `ppm install
-  anfs/anfs`, and only it: `next: ppm upgrade` brings the rest. A source that follows a ref (`ref:
+  anfs/core`, and only it: `next: ppm upgrade` brings the rest. A source that follows a ref (`ref:
   v<version>`) is not moved by it, so nothing is offered.
 
 It asks at a terminal; `-y` upgrades without asking; with neither it exits 77 with the question.
@@ -247,6 +248,14 @@ upgraded. Each upgrade is recorded in the tracker of the package that brought it
 
 First (not with `-n`), a run clears what an old host left, asking nothing, a line each (`ppm
 __tidy` is the same step, for install.sh's rerun):
+- A package its source renamed (anfs-mku3m: anfs/anfs is anfs/core, anfs/anfs-temp anfs/agents):
+  the old name is a stub (`meta: {renamed: <new>}`, `depends: [<new>]`), and the installed old
+  name is folded into the new one, no hook run: its tracker (merged into the new one's when an
+  older ppm already installed it through the stub), who asked for it, the records that name it
+  (claims, callbacks, backups, stacks') and its links, made again into the new package (`renamed`).
+  A layer of the old name in your own source waits (said, with the `git mv` that renames it)
+  until your source renames it too. A formula its tap renamed (`formula_renames.json`, which `brew
+  update` follows) is renamed in what the trackers say ppm installed.
 - A package installed whose source has it no more (`ppm list`'s `gone`: stack/op, renamed
   anfs/1password): its links that still point into where it was, dangling or not, and its tracker
   go; no hook runs, its software stays. A path another installed package records now is left, and

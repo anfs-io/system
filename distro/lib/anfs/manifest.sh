@@ -2,7 +2,7 @@
 # anfs: links:, files: and platforms: of a package.yml or a space.yml, read into one plan input
 #
 # BOOTSTRAP SET: install.sh sources this under whatever bash started it, which on a vanilla Mac is
-# 3.2 (anfs/anfs declares a directory link, and the bootstrap links anfs/anfs). Keep it parseable
+# 3.2 (anfs/core declares a directory link, and the bootstrap links anfs/core). Keep it parseable
 # and runnable there: no bash 4+ syntax (see bash.sh). Functions only. Needs yq, and link.sh
 # (sourced first: _anfs_link_norm).
 #

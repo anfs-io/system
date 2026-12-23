@@ -16,7 +16,7 @@ fi
 # tool (`anfs organization`, `anfs source`), each source cloned once under
 # ~/.local/share/anfs/sources/<org>/<label>; pcm reads the containers/ directory of each
 if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
-  echo "pcm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f anfs/anfs" >&2
+  echo "pcm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f anfs/core" >&2
   exit 1
 fi
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2

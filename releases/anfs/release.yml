@@ -14,15 +14,16 @@ version: 0.51.0
 # releases_to.sums ({web}: the checkout's remote as https://<host>/<path>), and core's tag carries
 # the pin of them (anfsd's repo: is runtime's). repo: is how vrm finds each part's checkout.
 # Last, core's tag tarball goes into the tap's formulas (formula:, vrm help formula), all from
-# the one tag (anfs-k61py): anfs-core (distro's bin and lib: the libraries, anfs, ppm, stm), and
-# the two doors on it: anfs (distro/share's anfs layer setup file, which `anfs setup` installs:
-# the toolkit and herdr) and fleet (the fleet layer's: the fleet tool). What `brew install
-# anfs-io/tap/anfs` (or anfs-io/tap/fleet) installs is the release's, pushed to the tap's main.
+# the one tag (anfs-k61py; the names, anfs-mku3m): anfs-core (distro's bin and lib: the libraries,
+# anfs, ppm, stm; core alone), and the two doors on it: anfs-agents (distro/share's agents layer
+# setup file, which `anfs setup` installs: the toolkit, herdr, anfs/agents) and anfs-fleet (the
+# fleet layer's: the fleet tool). What `brew install anfs-io/tap/anfs-agents` (or anfs-fleet, or
+# anfs-core) installs is the release's, pushed to the tap's main.
 parts:
   - {name: events, repo: anfs-io/events}      # the event spec core and runtime implement
   - {name: runtime, repo: anfs-io/runtime, releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
   - {name: core, repo: anfs-io/system, pins: [packages/anfsd/pins.yml],    # this repo, its docs/
-     formula: {repo: anfs-io/homebrew-tap, file: [Formula/anfs-core.rb, Formula/anfs.rb, Formula/fleet.rb], url: "{web}/archive/refs/tags/{tag}.tar.gz"}}
+     formula: {repo: anfs-io/homebrew-tap, file: [Formula/anfs-core.rb, Formula/anfs-agents.rb, Formula/anfs-fleet.rb], url: "{web}/archive/refs/tags/{tag}.tar.gz"}}
 # The notes: rsm's release-notes report of the window, published in core's docs/releases/
 notes: {report: release-notes, publish: docs/releases/}
 # Blocking findings of the reconcile stop the release (none, blocking, all)

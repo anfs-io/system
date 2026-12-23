@@ -5,11 +5,11 @@ description: "hrm, the human resource manager: people, their identities and a sp
 # space.yml people: (the seats) hrm reads and writes. Otherwise hrm is one bash script on the yq
 # and git that are base software.
 depends:
-  - anfs
+  - core
   - wsm
 # The kind hrm owns (the kinds register, core's lib/anfs/kinds): people/<handle>/person.yml
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
-  layer: anfs
+  layer: agents
   kinds:
     - {name: people, noun: person, summary: "People: their identities and a space's seats"}

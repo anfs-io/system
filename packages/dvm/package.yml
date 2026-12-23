@@ -9,12 +9,12 @@ categories: [utils]
 # not a dependency.
 # Otherwise dvm is one bash script on the yq and git that are base software.
 depends:
-  - anfs
+  - core
   - wsm
   - hrm
 # The kind dvm owns (the kinds register, core's lib/anfs/kinds): devices/<name>/device.yml
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
-  layer: anfs
+  layer: agents
   kinds:
     - {name: devices, noun: device, summary: "Devices: a device's record and its joins to a hub"}

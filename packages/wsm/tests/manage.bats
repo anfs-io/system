@@ -3,7 +3,7 @@
 # remove, new, add, repo, implode. Nothing is recorded: every test reads what the tree says.
 # Run: bats packages/wsm/tests/manage.bats
 
-load ../../anfs/tests/not  # not <command>: anfs/tests/not.bash
+load ../../core/tests/not  # not <command>: core/tests/not.bash
 
 load helper
 setup() {

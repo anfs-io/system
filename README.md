@@ -67,18 +67,24 @@ curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/inst
 ```
 
 Run it as your normal user, not root. It installs Homebrew (on Linux, with its prerequisites from
-apt or dnf), then anfs itself, the `anfs` formula (`brew install anfs-io/tap/anfs`), which brings
-`anfs-core` (the anfs command, ppm, stm and their library) and what they run on (yq, jq, git, and
-bash on macOS) as its dependencies, then runs `anfs setup`, which clones the sources and installs
-the base and the anfs layer: the stack `anfs/system` (the tools and what they run on, and nothing
-that keeps running in the background) and herdr-core. Open a new shell when it
+apt or dnf), then anfs itself through its agents door, the `anfs-agents` formula (`brew install
+anfs-io/tap/anfs-agents`), which brings `anfs-core` (the anfs command, ppm, stm and their library)
+and what they run on (yq, jq, git, and bash on macOS) as its dependencies, then runs `anfs setup`,
+which clones the sources and installs the base and the agents layer: the stack `anfs/system` (the
+tools and what they run on, and nothing that keeps running in the background), herdr-core and
+`anfs/agents`. Two other doors: `install.sh --fleet` (`anfs-io/tap/anfs-fleet`, a fleet's
+machines) and `install.sh --core` (`anfs-io/tap/anfs-core` alone: [just the package manager, for
+your own machines](docs/guides/core-alone.md)); from any door, another is a package later (`ppm
+install anfs/agents`, `ppm install anfs/fleet`). Open a new shell when it
 finishes, then `anfs source list` to see the sources, `ppm list` to see what packages are available,
 and `anfs` on its own for the commands.
 
 anfs is released as one version (core, anfsd and the event spec together): the formula is the
 release, and `anfs setup` makes the source `anfs/kernel` follow its tag (`ref: v<version>`), so
-the packages match the installed anfs. `brew upgrade anfs-io/tap/anfs-core anfs-io/tap/anfs` moves to the next release;
-`anfs source set anfs/kernel ref v<version>` then `anfs source update` moves the source with it
+the packages match the installed anfs. `brew upgrade` (anfs-core and the door's formula you have)
+then `ppm upgrade` moves to the next release: `ppm upgrade` moves the source `anfs/kernel` to the
+installed release's tag when it followed an older one (or by hand: `anfs source set anfs/kernel ref
+v<version>` then `anfs source update`)
 ([Sources and the catalog](docs/concepts/sources-and-the-catalog.md#following-a-release)). A
 package that needs a newer anfs says so (`meta.anfs.min`): `ppm install` offers the upgrade
 (`-y`: without asking) and carries on with the install on the new anfs.
@@ -153,7 +159,7 @@ installs the irreducible prerequisites and then hands over to ppm itself:
 - Homebrew, if the machine has none — then `yq` and `mise` from it, plus a current `bash`
   on macOS, where the system copy is still 3.2
 - GitHub's published SSH host keys, added to `~/.ssh/known_hosts`
-- anfs itself, by linking its two base packages, [`anfs`](packages/anfs/README.md) and
+- anfs itself, by linking its two base packages, [`anfs`](packages/core/README.md) and
   [`ppm`](packages/ppm/README.md), which is what puts `anfs` and `ppm` on your PATH and seeds
   `~/.config/anfs/` (your source list; each tool's settings are `~/.config/<tool>/<tool>.env`,
   with this machine's values in `<tool>.local.env` beside it)
@@ -219,7 +225,7 @@ ppm install -f you/anfs
 
 ## Advanced Installation
 
-- `anfs setup --base` (after the formula: `brew install anfs-io/tap/anfs`) clones anfs/kernel and installs
+- `anfs setup --base` (after a formula: `brew install anfs-io/tap/anfs-agents`) clones anfs/kernel and installs
   anfs's and ppm's base packages and stops, without the rest of the toolkit.
 - `--skip-deps` skips the prerequisites, for a machine where you manage them yourself; Homebrew is
   still needed for the formula.
@@ -290,7 +296,7 @@ stopped podman machine is retried with a backoff, never polled (`ANFSD_PODMAN=of
 
 ```bash
 anfs implode            # your other stacks, every tool's implode, the system stack, then the sources; asks first (-y to skip)
-anfs implode --all      # also what install.sh added: the anfs formula and the dependencies it brought (yq, jq, mise, bash on macOS), Homebrew if it installed it
+anfs implode --all      # also what install.sh added: anfs's formulas and the dependencies they brought (yq, jq, mise, bash on macOS), Homebrew if it installed it
 ```
 
 wsm unlinks its spaces (their contents are kept), psm removes every skill, pcm deletes its
@@ -302,7 +308,7 @@ also works on its own.
 
 | Package | What it is |
 | --- | --- |
-| [`anfs`](packages/anfs/README.md) | the anfs command, the libraries every tool shares, the source list and `anfs.env`; depends on everything below |
+| [`anfs`](packages/core/README.md) | the anfs command, the libraries every tool shares, the source list and `anfs.env`; depends on everything below |
 | [`ppm`](packages/ppm/README.md) | the package manager: its command, libraries and shell integration |
 | [`pcm`](packages/pcm/README.md) | Personal Container Manager |
 | `pmm` | the machine manager: VMs and their images (`pmm help`); `qemu` and, on Linux, `pmm-network` are what it runs on |

@@ -290,7 +290,7 @@ skills (psm) and spaces (wsm), in that order, each resource by its
 address (<org>/<resource>). To pick single resources use the tool
 itself." --opt "-y --yes: Do not ask before installing whole sources" --arg "source..."
 # A step's options are its questions, declared by the package that owns it (package.yml
-# onboard.steps[].questions; anfs's own in anfs/anfs's), so they are read only when the line is
+# onboard.steps[].questions; anfs's own in anfs/core's), so they are read only when the line is
 # about setup: one yq over the sources' package.yml files. The repo question is setup's own --repo
 _onboard_opts=()
 if [[ " $* " == *" setup "* ]] && declare -F onboard_options >/dev/null; then
@@ -312,10 +312,10 @@ Homebrew if it installed it)." \
 cli_cmd setup "Make the installed anfs yours: the install, then your steps
 
 Make the installed anfs yours (install.sh runs it after brew install
-anfs-io/tap/anfs; again is safe), then ask your steps. The install:
+anfs-io/tap/anfs-agents; again is safe), then ask your steps. The install:
 GitHub's host keys, the source core (cloned at the tag of this anfs's
 release, so the packages and anfs are in step; a pre-release follows
-main), core's base packages (anfs/ppm, anfs/anfs), your repo (--repo
+main), core's base packages (anfs/ppm, anfs/core), your repo (--repo
 URL), the other sources, then the toolkit (stm install system) and what
 --install names. --dev makes this a developer's machine: ~/.local/bin/
 {anfs,ppm,stm} and ANFS_LIB are the core checkout's distro/, so a pull
@@ -345,7 +345,7 @@ first, so a rerun does only what is missing. --steps, a step named,
   ${_onboard_opts[@]+"${_onboard_opts[@]}"} \
   --arg "[step...]" --asks \
   --table "STEP:step PACKAGE:package STATUS:status DETAIL:detail" \
-  --example "anfs setup  # after brew install anfs-io/tap/anfs: the install, then your steps" \
+  --example "anfs setup  # after brew install anfs-io/tap/anfs-agents: the install, then your steps" \
   --example "anfs setup --dev  # a developer's machine, on core's main" \
   --example "anfs setup --check  # each step's state" \
   --example "anfs setup --collect  # ask, write ~/.config/anfs/answers.yml" \
@@ -620,7 +620,7 @@ cmd_setup() {
 cmd_shell_init() {
   local shell="$1" brew="" p
   case "$shell" in zsh|bash) ;; *) anfs_fail 64 "shell init: zsh or bash, not '$shell'" ;; esac
-  printf '# anfs shell init %s (anfs/anfs: lib/anfs/shell.sh)\n' "$shell"
+  printf '# anfs shell init %s (anfs/core: lib/anfs/shell.sh)\n' "$shell"
   printf 'ANFS_SHELL=%s\n' "$shell"
   if [[ "$shell" == zsh ]]; then printf 'typeset +x ANFS_SHELL\n'; else printf 'export -n ANFS_SHELL\n'; fi
   for p in "${HOMEBREW_PREFIX:-}" /opt/homebrew /usr/local /home/linuxbrew/.linuxbrew; do
@@ -860,7 +860,7 @@ cmd_source_install() {
 #   1. every other installed stack, the last installed first, so none holds a toolkit resource
 #   2. each installed tool's implode but ppm's (wsm psm pmm pcm): their state, and what they hold
 #      outside a stack. A tool that is not installed is skipped (pmm on a default install).
-#   3. `stm remove system`: ppm removes the toolkit's packages, keeping anfs/ppm and anfs/anfs
+#   3. `stm remove system`: ppm removes the toolkit's packages, keeping anfs/ppm and anfs/core
 #   4. ppm implode: those two, the packages installed outside a stack, ppm's own dirs. With no
 #      system record (a machine installed before stacks) it is what removes the toolkit.
 #   5. the sources, anfs's dirs, the links; with --all the bootstrap
@@ -919,7 +919,7 @@ cmd_implode() {
   if [[ -n "$system" ]]; then
     echo "== stm remove $system"
     # ppm and anfs stay for ppm implode: removing ppm's package would leave its dirs behind
-    ( STACK_REMOVE_KEEP="packages|anfs/ppm packages|anfs/anfs" stack_remove true "" "$system" ) ||
+    ( STACK_REMOVE_KEEP="packages|anfs/ppm packages|anfs/core" stack_remove true "" "$system" ) ||
       { echo "anfs: remove $system failed; continuing" >&2; rc=1; }
   fi
   # The packages left, and ppm itself; without a system record, the whole toolkit (the fallback)
@@ -1630,7 +1630,7 @@ cmd___detached() {
   rm -f "$dir/err"
 }
 
-# The versions, into REPLY: the API's (version: anfs's release, else anfs/anfs's own; the contract
+# The versions, into REPLY: the API's (version: anfs's release, else anfs/core's own; the contract
 # an SDK checks, rpc.discover's info.version), anfs's, the release's and each installed tool's
 _rpc_versions() {
   local t v out="" release=null line

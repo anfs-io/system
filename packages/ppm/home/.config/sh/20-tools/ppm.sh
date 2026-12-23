@@ -4,7 +4,7 @@ command -v ppm >/dev/null 2>&1 || return 0
 
 anfs_complete ppm
 
-# Wrapper to handle `ppm cd` through _anfs_cd (anfs/anfs's sh/10-lib/anfs.sh); no package: the sources directory.
+# Wrapper to handle `ppm cd` through _anfs_cd (anfs/core's sh/10-lib/anfs.sh); no package: the sources directory.
 # After a successful install/remove the shell's own config is reloaded through _ppm_shell_reload.
 ppm() {
   if [ "${1:-}" = "cd" ]; then

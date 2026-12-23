@@ -1355,7 +1355,7 @@ _cli_choices_shown() {
   printf '%s\n' "${out:-none}"
 }
 
-# True when a question is asked with gum (Charm's: anfs/anfs declares it, brew: [gum]): gum is on
+# True when a question is asked with gum (Charm's: anfs/core declares it, brew: [gum]): gum is on
 # PATH and a person is at a terminal (stdin and stderr). Otherwise the plain prompts, which a test
 # drives by piping the answers in (ANFS_TEST_TERMINAL=1); ANFS_TEST_GUM=1 lets a test's stubbed
 # gum be used with them.

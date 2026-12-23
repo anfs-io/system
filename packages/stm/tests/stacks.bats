@@ -4,9 +4,9 @@
 # their argv and keep what they "installed" in a file, which their `list --json` answers from.
 # Run: bats packages/stm/tests/stacks.bats
 
-load ../../anfs/tests/not
-load ../../anfs/tests/distro
-load ../../anfs/tests/kinds
+load ../../core/tests/not
+load ../../core/tests/distro
+load ../../core/tests/kinds
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)

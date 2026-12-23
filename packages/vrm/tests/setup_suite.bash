@@ -1,1 +1,1 @@
-../../anfs/tests/setup_suite.bash
+../../core/tests/setup_suite.bash

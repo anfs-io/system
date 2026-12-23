@@ -7,4 +7,4 @@
 #   packages/nats/tests/pins --print    also print each asset's sha256 as fetched (for a bump)
 set -euo pipefail
 here=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-exec "$here/../../anfs/tests/pins-check" "$here/../pins.yml" "$@"
+exec "$here/../../core/tests/pins-check" "$here/../pins.yml" "$@"

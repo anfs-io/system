@@ -9,7 +9,7 @@ description: The anfs toolkit itself, what install.sh installs and anfs implode 
 # (anfs/ui's container.yml depends:), so `pcm up ui` installs anfs/nats and anfs/anfsd with it.
 # anfs/dsm, the docs stores' records, is the toolkit's (anfs bug writes through it), with
 # sqlite3 its dependency.
-packages: [anfs/anfs, anfs/ppm, anfs/stm, anfs/psm, anfs/wsm, anfs/dsm, anfs/node]
+packages: [anfs/core, anfs/ppm, anfs/stm, anfs/psm, anfs/wsm, anfs/dsm, anfs/node]
 # The skills every host's agents need to work with anfs (linked from this source, live). Until a
 # package can ask for its own skills (catalog/03-skills, step 5), the toolkit's stack asks: dsm's,
 # how to read and write a docs store, among them.

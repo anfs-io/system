@@ -212,8 +212,8 @@ TOPIC
 # rsm's library, once (the resources need nothing more)
 _rs_lib() {
   [[ -z "${_RS_LOADED:-}" ]] || return 0
-  anfs_require jq "ppm install anfs/anfs"
-  anfs_require yq "ppm install anfs/anfs"
+  anfs_require jq "ppm install anfs/core"
+  anfs_require yq "ppm install anfs/core"
   # shellcheck source=/dev/null
   source "$RSM_LIB/facts.sh"
   # shellcheck source=/dev/null

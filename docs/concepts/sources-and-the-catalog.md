@@ -181,7 +181,11 @@ anfs source set anfs/kernel ref ''         # back to main at the next source upd
 calls that detached); if you made commits on it that no branch holds, `source update` leaves it
 alone and tells you how to keep them. Between releases, main's versions are the next release's
 pre-releases (`0.51.0-dev.3`), which ppm orders below the release itself, so when 0.51.0 is out
-`ppm list` shows what it brings as outdated. See [anfs/anfs's README](../../packages/anfs/README.md).
+`ppm list` shows what it brings as outdated. See [anfs/core's README](../../packages/core/README.md).
+
+Installed with Homebrew, `anfs setup` sets this ref for you, to the tag of the release you
+installed. After `brew upgrade`, `ppm upgrade` moves it to the new release's tag, so the source
+and the installed anfs stay in step; a ref you set to a branch or a newer tag is left as it is.
 
 ## Resources, kinds and the catalog
 
@@ -243,9 +247,11 @@ Every other kind does not layer: the highest-priority resource is the one.
 Your repo is the default source of your own organisation: the highest-priority organisation of
 this machine's list that a bare name reaches (`resolve: auto`, priority 1). `anfs setup` makes
 one (a local git repo with an `organization.yml` naming the organisation),
-and `install.sh --repo <url>` puts an existing one in place on a new machine. An `anfs` package
-in it is a layer of `anfs/anfs`, so the settings it ships win over the defaults; the list of
-organisations is never in a repo, only in `~/.config/anfs/machine.yml`. See [anfs/anfs's README](../../packages/anfs/README.md)
+and `install.sh --repo <url>` puts an existing one in place on a new machine. A `core` package
+in it is a layer of `anfs/core`, so the settings it ships win over the defaults; the list of
+organisations is never in a repo, only in `~/.config/anfs/machine.yml`. (Before anfs 0.52 this
+package was called `anfs`; rename it with `git mv packages/anfs packages/core`, commit, then run
+`ppm upgrade`.) See [anfs/core's README](../../packages/core/README.md)
 and [ppm's README](../../packages/ppm/README.md).
 
 ## Stacks

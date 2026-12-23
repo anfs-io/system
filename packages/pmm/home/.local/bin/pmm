@@ -17,7 +17,7 @@ fi
 # ~/.local/share/anfs/sources/<org>/<label>; pmm reads two kinds of each, machines/ and
 # images/ (machines/images/ before 0.15, still read for one release)
 if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
-  echo "pmm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f anfs/anfs" >&2
+  echo "pmm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f anfs/core" >&2
   exit 1
 fi
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2

@@ -110,7 +110,7 @@ if [[ -z "${ANFS_CORE_DIR:-}" ]]; then
   fi
   ANFS_CORE_DIR="$ANFS_SOURCES_HOME/$_anfs_def_org/kernel"
   unset _anfs_def_org _anfs_l _anfs_in
-  if [[ -n "$ANFS_WORK_DIR" && -d "$ANFS_WORK_DIR/kernel/packages/anfs" ]]; then ANFS_CORE_DIR="$ANFS_WORK_DIR/kernel"; fi
+  if [[ -n "$ANFS_WORK_DIR" && -d "$ANFS_WORK_DIR/kernel/packages/core" ]]; then ANFS_CORE_DIR="$ANFS_WORK_DIR/kernel"; fi
 fi
 ANFS_BIN_DIR="$HOME/.local/bin"
 # The package root (ANFS_PACKAGE_ROOT, a setting: the environment or anfs.local.env; `anfs setup`

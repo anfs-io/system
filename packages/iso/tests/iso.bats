@@ -3,10 +3,10 @@
 # group every tool that uses ISOs adopts (anfs, pmm, ventoy). `curl` is a stub that serves files
 # from $WEB by their URL's path. Everything is under a temp HOME, the store included: `iso remove`
 # and `iso prune` delete from it.
-# Run: bats packages/anfs/tests/
+# Run: bats packages/core/tests/
 
-load ../../anfs/tests/not
-load ../../anfs/tests/kinds
+load ../../core/tests/not
+load ../../core/tests/kinds
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)

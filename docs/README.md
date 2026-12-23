@@ -45,6 +45,9 @@ The few ideas that every anfs tool shares. Learn them once and the tools all mak
 Step-by-step help for getting something done. Pick the one that matches what you are trying to
 do.
 
+- [Just the package manager, for your own machines](guides/core-alone.md): you want anfs's
+  package manager and your own config on your machines, and none of the agents or the fleet:
+  `install.sh --core`, and what to add later if you change your mind.
 - [A home lab, or a cluster you have](guides/home-lab.md): you have a few machines, or one big
   one, and want to run your own private cloud on them: your applications on your own hardware,
   set up from a blank machine to a working site, all of it written down so you can rebuild it.

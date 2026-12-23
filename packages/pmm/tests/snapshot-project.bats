@@ -6,7 +6,7 @@
 # a fake socat ($QMP_DIR: each socket's query-block, fail-<command> to make one fail); nothing
 # boots. Skipped when qemu-img or qemu-io is not installed.
 # Run: ANFS_TESTS_PMM_PCM=1 bats packages/pmm/tests/snapshot-project.bats </dev/null
-load ../../anfs/tests/not  # not <command>: anfs/tests/not.bash
+load ../../core/tests/not  # not <command>: core/tests/not.bash
 
 load helper
 

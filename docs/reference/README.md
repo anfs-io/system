@@ -53,7 +53,7 @@ both. Two of anfs's apply to every tool that writes into a source:
 
 | Tool or package | Reference | What it is |
 | --- | --- | --- |
-| `anfs` | [packages/anfs](../../packages/anfs/README.md) | the `anfs` command (sources, stacks, events, reports, the toolkit API) and the libraries every tool shares |
+| `anfs` | [packages/core](../../packages/core/README.md) | the `anfs` command (sources, stacks, events, reports, the toolkit API) and the libraries every tool shares |
 | `ppm` | [packages/ppm](../../packages/ppm/README.md) | the package manager: install and link packages from the sources |
 | `pcm` | [packages/pcm](../../packages/pcm/README.md) | the container manager: podman compose services with their settings and dependencies |
 | `pmm` | `pmm help`, and its topics: `machines`, `projects`, `resource`, `networks`, `images`, `provisioners`, `builds`, `user-data` | the machine manager: VMs built from images, run on qemu or tart |

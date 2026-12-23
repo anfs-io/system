@@ -398,7 +398,7 @@ redispatch_log() {
 }
 
 @test "landing (04): ls shows the step; show the land: steps and the approvals; stop on a waiting run is the marker and SIGUSR1" {
-  EXTRA='"step":"merge","land":["merge","install"],"verify":["agm","work","run","fix-r-1","core","--","packages/anfs/tests/all"],"approvals":["01a16b00-0000-7000-8000-0000000a0001"],"landed":[]' \
+  EXTRA='"step":"merge","land":["merge","install"],"verify":["agm","work","run","fix-r-1","core","--","packages/core/tests/all"],"approvals":["01a16b00-0000-7000-8000-0000000a0001"],"landed":[]' \
     fixture "$ID1" auth-required
   EXTRA='"step":"verify"' fixture "$ID2" working
   ag ls
@@ -406,7 +406,7 @@ redispatch_log() {
   [[ "${lines[1]}" == "0000bbb2	working (verify)	"* ]]
   ag show 0000aaa1
   [ -z "$stderr" ]  # yq 4.48+ warns on -p json of a .json file with no -o (r-20261024-3)
-  [[ "$output" == *$'\nLand: merge, install (verify: agm work run fix-r-1 core -- packages/anfs/tests/all; now: merge)\n'* ]]
+  [[ "$output" == *$'\nLand: merge, install (verify: agm work run fix-r-1 core -- packages/core/tests/all; now: merge)\n'* ]]
   [[ "$output" == *$'\nApprovals:\n  - 01a16b00-0000-7000-8000-0000000a0001  (anfs inbox show 000a0001)'* ]]
   # anfsd: a process that notes each SIGUSR1
   bash -c 'trap "echo usr1 >> \"$1\"" USR1; while :; do sleep 0.1; done' _ "$T/usr1" &

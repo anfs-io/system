@@ -560,8 +560,8 @@ class AppActionsTest < AppPagesTest
 
   test "offers each row the one thing that can be done to it" do
     get "/admin/packages", all: "1"
-    assert_has last_response.body, '<form method="delete" action="/admin/packages/anfs/ruby"',
-               '<form method="post" action="/admin/packages/anfs/node/install"',
+    assert_has last_response.body, '<form method="delete" action="/admin/packages/core/ruby"',
+               '<form method="post" action="/admin/packages/core/node/install"',
                'data-turbo-confirm="Remove anfs/ruby?"'
 
     get "/admin/containers", all: "1"
@@ -674,7 +674,7 @@ class AppActionsStartTest < AppPagesTest
     # no row is named so; remove is DELETE only
     act "packages", "install", "-f"
     assert_equal 404, last_response.status
-    post "/admin/packages/anfs/ruby/remove", {}, ORIGIN.merge("HTTP_X_CSRF_TOKEN" => csrf_token)
+    post "/admin/packages/core/ruby/remove", {}, ORIGIN.merge("HTTP_X_CSRF_TOKEN" => csrf_token)
     assert_equal 404, last_response.status
     assert_empty jobs.started
   end
@@ -735,11 +735,11 @@ class AppRunningJobTest < AppPagesTest
   test "shows a running job in place of the button, and a failed one beside it" do
     get "/admin/packages", all: "1"
     assert_has last_response.body, '<a href="/commands/ab12" class="busy">install…</a>'
-    refute_has last_response.body, 'action="/admin/packages/anfs/node/install"'
+    refute_has last_response.body, 'action="/admin/packages/core/node/install"'
 
     job.status = "failed"
     get "/admin/packages", all: "1"
-    assert_has last_response.body, "install failed", 'action="/admin/packages/anfs/node/install"',
+    assert_has last_response.body, "install failed", 'action="/admin/packages/core/node/install"',
                '<a href="/commands/ab12" class="reason">ppm: boom</a>'
   end
 end

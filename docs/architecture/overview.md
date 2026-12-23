@@ -137,7 +137,7 @@ before its first call. Its socket, socket-activated (launchd on macOS, systemd o
 containers. A container asks for it in its `container.yml` with `toolkit: read` or `toolkit:
 write`. The dashboard uses it to list and act; a request can also leave commands running after
 the connection ends (`anfs.detach`), which is how the dashboard's Restart restarts the dashboard
-itself. See [anfs/anfs's README](../../packages/anfs/README.md) and `anfs help rpc`.
+itself. See [anfs/core's README](../../packages/core/README.md) and `anfs help rpc`.
 
 ## Agents
 

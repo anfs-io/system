@@ -3,7 +3,7 @@
 # depends on. ppm's libs and anfs's are sourced from this clone, the sources in the temp dir.
 # Run: timeout 120 bats packages/ppm/tests/validate.bats </dev/null
 
-load ../../anfs/tests/not
+load ../../core/tests/not
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
@@ -55,29 +55,29 @@ row() { grep "^$1"$'\t' <<< "$output"; }
 @test "each layer may depend on what the rule says: ok rows, exit 0" {
   pkg anfs core1 core
   pkg anfs comm common core1
-  pkg anfs agentsy anfs core1 comm
-  pkg anfs harness anfs-extensions agentsy comm
+  pkg anfs agentsy agents core1 comm
+  pkg anfs harness agents-extensions agentsy comm
   pkg anfs fleety fleet comm
   pkg anfs node1 fleet-extensions fleety core1
   pkg me mine person harness node1 comm
   run validate
   [ "$status" -eq 0 ]
-  [ "$(cut -f1-3 <<< "$output" | sort)" = "$(printf '%s\n' "anfs/agentsy	ok	anfs" "anfs/comm	ok	common" \
-    "anfs/core1	ok	core" "anfs/fleety	ok	fleet" "anfs/harness	ok	anfs-extensions" \
+  [ "$(cut -f1-3 <<< "$output" | sort)" = "$(printf '%s\n' "anfs/agentsy	ok	agents" "anfs/comm	ok	common" \
+    "anfs/core1	ok	core" "anfs/fleety	ok	fleet" "anfs/harness	ok	agents-extensions" \
     "anfs/node1	ok	fleet-extensions" "me/mine	ok	person" | sort)" ]
 }
 
 @test "a dependency the layer may not use fails, naming it and the rule; exit 1" {
   pkg anfs core1 core
-  pkg anfs agentsy anfs core1
+  pkg anfs agentsy agents core1
   pkg anfs comm common agentsy
   pkg anfs core2 core comm
   pkg anfs fleety fleet-extensions agentsy
   run validate
   [ "$status" -eq 1 ]
-  [[ "$(row anfs/comm)" == *$'\tfail\tcommon\tdepends on anfs/agentsy (anfs): common may depend on core, common only' ]]
+  [[ "$(row anfs/comm)" == *$'\tfail\tcommon\tdepends on anfs/agentsy (agents): common may depend on core, common only' ]]
   [[ "$(row anfs/core2)" == *$'\tfail\tcore\tdepends on anfs/comm (common): core may depend on core only' ]]
-  [[ "$(row anfs/fleety)" == *$'\tfail\tfleet-extensions\tdepends on anfs/agentsy (anfs):'* ]]
+  [[ "$(row anfs/fleety)" == *$'\tfail\tfleet-extensions\tdepends on anfs/agentsy (agents):'* ]]
 }
 
 @test "no layer, or an unknown one, fails" {
@@ -102,18 +102,30 @@ row() { grep "^$1"$'\t' <<< "$output"; }
 @test "warnings: a dependency no source has or with no layer; an extension of nothing of its layer's" {
   pkg anfs bare -
   pkg anfs comm common
-  pkg anfs harness anfs-extensions comm
+  pkg anfs harness agents-extensions comm
   pkg anfs uses common bare nowhere
   run validate harness uses
   [ "$status" -eq 0 ]
-  [ "$(wc -l <<< "$output" | tr -d ' ')" = 2 ]
-  [[ "$(row anfs/harness)" == *$'\twarn\tanfs-extensions\tdepends on no anfs package: by the rule it is common' ]]
+  [ "$(wc -l <<< "$output" | tr -d " ")" = 2 ] || { echo "$output"; false; }
+  [[ "$(row anfs/harness)" == *$'\twarn\tagents-extensions\tdepends on no agents package: by the rule it is common' ]]
   [[ "$(row anfs/uses)" == *$'\twarn\tcommon\tdepends on anfs/bare, which has no layer; depends on nowhere, which no source has' ]]
+}
+
+@test "a layer by its name before anfs-mku3m (anfs, anfs-extensions) is read as the new one, and warns" {
+  pkg anfs core1 core
+  pkg anfs agentsy anfs core1
+  pkg anfs harness anfs-extensions agentsy
+  pkg anfs comm common agentsy
+  run validate
+  [ "$status" -eq 1 ]
+  [[ "$(row anfs/agentsy)" == *$'\twarn\tagents\tlayer \'anfs\' is \'agents\' now (anfs-mku3m): mark it so' ]]
+  [[ "$(row anfs/harness)" == *$'\twarn\tagents-extensions\tlayer \'anfs-extensions\' is \'agents-extensions\' now (anfs-mku3m): mark it so' ]]
+  [[ "$(row anfs/comm)" == *$'\tfail\tcommon\tdepends on anfs/agentsy (agents): common may depend on core, common only' ]]
 }
 
 @test "a bare dependency is the package's own organisation's first, else the first organisation's" {
   pkg anfs dep common
-  pkg me dep anfs
+  pkg me dep agents
   pkg anfs user common dep
   pkg me other person dep
   run validate anfs/user
@@ -121,7 +133,7 @@ row() { grep "^$1"$'\t' <<< "$output"; }
   [[ "$(row anfs/user)" == *$'\tok\t'* ]]
 }
 
-@test "this checkout's packages, and the extensions and anfs/anfs checkouts given, are all marked and none fails" {
+@test "this checkout's packages, and the extensions and anfs/anfs (the source) checkouts given, are all marked and none fails" {
   local repo ext="${ANFS_TEST_EXTENSIONS:-}" top="${ANFS_TEST_ANFS:-}"
   repo="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   [[ -n "$ext" && -d "$ext/packages" ]] || skip "ANFS_TEST_EXTENSIONS: an extensions checkout"

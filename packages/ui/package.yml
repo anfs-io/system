@@ -10,4 +10,4 @@ description: "The anfs ui: spaces, items, agents and the bus in a browser (the u
 depends: [pcm, anfsd]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
-  layer: anfs-extensions
+  layer: agents-extensions

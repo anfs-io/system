@@ -23,7 +23,7 @@
 # the walk runs without a terminal. Before a step that is not done runs, the walk asks what its
 # questions still lack: a person at a terminal is asked (anfs_prompt), -y takes the defaults, and
 # a question nobody answered is the step's usage error. anfs's own steps are declared the same
-# way, in anfs/anfs's package.yml.
+# way, in anfs/core's package.yml.
 #
 # Sourced by the anfs command, which provides tool() (the other tools, from ~/.local/bin),
 # _login_shell() and the gitsrc_* functions already set up for anfs's lists.
@@ -134,10 +134,10 @@ _ob_pkg_installed() {
   compgen -G "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed/*/${1##*/}.yml" >/dev/null
 }
 
-# anfs/anfs's package.yml, where anfs's own steps (packages, repo) are declared: in core's
+# anfs/core's package.yml, where anfs's own steps (packages, repo) are declared: in core's
 # directory (ANFS_CORE_DIR, paths.sh), never a path relative to this library
 _ob_own_yml() {
-  local f="$ANFS_CORE_DIR/packages/anfs/package.yml"
+  local f="$ANFS_CORE_DIR/packages/core/package.yml"
   [[ ! -f "$f" ]] || printf '%s\n' "$f"
 }
 
@@ -505,7 +505,7 @@ _ob_resolve() {
 }
 
 # The package.yml files whose steps are in play: anfs's own first, then every installed package's
-# (anfs/anfs's installed copy is anfs's own, not read twice) and those of OB_EXTRA_YMLS (a profile's
+# (anfs/core's installed copy is anfs's own, not read twice) and those of OB_EXTRA_YMLS (a profile's
 # packages, an installs: pick) with what they depend on, which installing them brings: anfs/git's
 # ssh. Only files that declare steps; dependencies first (a package's steps before those of the
 # packages depending on it), each once. `after:` and `before:` still order the steps themselves.
@@ -525,7 +525,7 @@ _ob_step_files() {
   # the ones with steps (one yq call), each once, never anfs's own
   while IFS= read -r file; do
     [[ -n "$file" && "$file" != "$own" && -z "${seen[$file]:-}" ]] || continue
-    [[ "$(_ob_qualified "$file")" != anfs/anfs ]] || continue
+    [[ "$(_ob_qualified "$file")" != anfs/core ]] || continue
     seen[$file]=1 inset[$file]=1
     stepped+=("$file")
   done < <(yq -N -r 'select(.onboard.steps != null) | filename' "${cands[@]}" 2>/dev/null)
@@ -891,13 +891,13 @@ _onboard_repo_init() {
 
 # A repo you already have: your own organisation, first in the machine's list under the name it
 # gives itself (name: in its organization.yml, else its owner's or the repo's name), cloned, and
-# its anfs package installed when it has one (what anfs setup --repo does)
+# its layer of core's package installed when it has one (what anfs setup --repo does)
 _onboard_repo_use() {
   local org url="$1" dir
   org=$(gitsrc_add_own "$url") || anfs_die "could not clone $url"
   gitsrc_dir_reply "$org/anfs"; dir="$REPLY"
-  if [[ -d "$dir/packages/anfs" ]]; then
-    tool ppm install --by manual -f "$org/anfs" || anfs_die "ppm install -f $org/anfs failed"
+  if anfs_own_layer "$dir"; then
+    tool ppm install --by manual -f "$org/$REPLY" || anfs_die "ppm install -f $org/$REPLY failed"
   fi
 }
 
@@ -1617,7 +1617,7 @@ _ob_dry_step() {
           if [[ -z "$url" ]]; then
             _ob_say "   would clone your repo: its URL asked at apply"
           else
-            _ob_say "   would clone $url, list it first (priority 1) as its organisation (its GitHub owner), and install its anfs package if it has one: ppm install --by manual -f <org>/anfs"
+            _ob_say "   would clone $url, list it first (priority 1) as its organisation (its GitHub owner), and install its layer of core's package if it has one: ppm install --by manual -f <org>/core"
           fi
           ;;
       esac

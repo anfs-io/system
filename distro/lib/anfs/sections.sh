@@ -54,7 +54,7 @@
 #                                   checked to be the key's. 1 and ANFS_SECTIONS_ERR when it failed
 #
 # Functions only, safe under `set -euo pipefail`, the bash floor; needs yq, paths.sh, and cli.sh
-# on the contributor's side. Tests: packages/anfs/tests/sections.bats.
+# on the contributor's side. Tests: packages/core/tests/sections.bats.
 
 ANFS_SECTIONS_ERR=""
 declare -ga ANFS_SECTION_KEYS=()

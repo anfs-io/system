@@ -4,8 +4,8 @@
 # network. In a temp HOME with the XDG variables inside it; ~/.local/lib/anfs is this checkout's.
 # Run: timeout 300 bats packages/agm/tests/work.bats </dev/null
 
-load ../../anfs/tests/not
-load ../../anfs/tests/orgs
+load ../../core/tests/not
+load ../../core/tests/orgs
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -476,9 +476,9 @@ docs_space() {
   # the binary's cd says the function is missing
   run "$HOME/.local/bin/agm" work cd one kernel
   [ "$status" -ne 0 ] && [[ "$output" == *"agm work cd needs agm's shell function"* ]]
-  # agm work cd, through _anfs_cd (anfs/anfs's sh/10-lib/anfs.sh) and agm's sh/20-tools/agm.sh
+  # agm work cd, through _anfs_cd (anfs/core's sh/10-lib/anfs.sh) and agm's sh/20-tools/agm.sh
   run bash -c 'PATH="$HOME/.local/bin:$PATH"; anfs_complete() { :; }; . "$1"; . "$2"; agm work cd one kernel && pwd' _ \
-    "$CORE/packages/anfs/home/.config/sh/10-lib/anfs.sh" "$CORE/packages/agm/home/.config/sh/20-tools/agm.sh"
+    "$CORE/packages/core/home/.config/sh/10-lib/anfs.sh" "$CORE/packages/agm/home/.config/sh/20-tools/agm.sh"
   [ "$status" -eq 0 ]
   [ "$output" = "$ANFS_WORK_HOME/one/kernel" ]
   run "$HOME/.local/bin/anfs" work list

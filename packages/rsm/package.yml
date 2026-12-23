@@ -5,7 +5,7 @@ categories: [ai]
 # anfs: its libraries (the sources, where report resources are found); dsm: the stores, their
 # spaces' repos and the spaces below, read in process through its library
 depends:
-  - anfs
+  - core
   - dsm
 # ~/.local/lib/rsm is one link: the facts (facts.sh), the reconcile, checks and writing
 # (report.sh) and the narrative's rules (prompt.md)
@@ -16,7 +16,7 @@ links: [.local/lib/rsm/]
 # and the narrative's prompt); a report's outputs are records in a store
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
-  layer: anfs
+  layer: agents
   schedule: {name: reports, every: 15m, run: [rsm, run, --due, -a, --commit], timeout: 1h}
   kinds:
     - {name: reports, noun: report, manifest: report.md, summary: "Reports: a space's, from its records and repos"}

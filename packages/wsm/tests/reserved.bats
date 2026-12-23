@@ -9,7 +9,7 @@
 # Run: bats packages/wsm/tests/reserved.bats
 
 load helper
-load ../../anfs/tests/kinds
+load ../../core/tests/kinds
 setup() {
   wsm_setup
   mksource acme >/dev/null

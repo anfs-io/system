@@ -6,7 +6,7 @@
 # launchctl and systemctl are stubs. Never the network, never a real service.
 # Run: bats packages/anfsd/tests </dev/null
 
-load ../../anfs/tests/not
+load ../../core/tests/not
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -23,7 +23,7 @@ setup() {
   mkdir -p "$HOME/.config/anfsd" "$STUB/assets" "$T/bin" "$T/core/packages" "$T/fx"
   ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
   cp -R "$REPO/packages/anfsd" "$T/core/packages/anfsd"
-  ln -s "$REPO/packages/anfs" "$T/core/packages/anfs"
+  ln -s "$REPO/packages/core" "$T/core/packages/core"
   ln -s "$REPO/packages/nats" "$T/core/packages/nats"  # its bus.sh
   PKG="$T/core/packages/anfsd"
   V="$(yq -r .anfsd.version "$PKG/pins.yml")"  # the pinned version, whatever it is: the fixture is named after it
@@ -180,7 +180,7 @@ RPCD="$BATS_TEST_TMPDIR/home/.local/state/anfs/rpc"
 @test "resident (Linux): systemd's two sockets given to anfsd.service (Sockets=), Accept=no" {
   pinned
   rpc_anfsd
-  # anfs/anfs's own socket there before (its per-connection service)
+  # anfs/core's own socket there before (its per-connection service)
   mkdir -p "$HOME/.config/systemd/user" && : > "$HOME/.config/systemd/user/anfs-rpc.socket"
   ANFS_SERVICE_OS=linux ANFS_RPC_OS=linux run hook post_install
   [[ "$output" != *FAIL* ]] || { echo "$output"; false; }

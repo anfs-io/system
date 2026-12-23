@@ -3,7 +3,7 @@
 # libs and anfs's are sourced from this clone, sources and trackers redirected into the temp dir.
 # Run: bats packages/ppm/tests/list.bats
 
-load ../../anfs/tests/not
+load ../../core/tests/not
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"

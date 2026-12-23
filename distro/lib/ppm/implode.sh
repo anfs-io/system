@@ -2,10 +2,10 @@
 # The implode command: remove everything ppm has put on this machine
 #
 # Removes every installed package the way `ppm remove` would (hooks, unlinking, the brew formulas and
-# casks ppm installed), dependents before their dependencies. anfs/anfs
+# casks ppm installed), dependents before their dependencies. anfs/core
 # depends on ppm, so it goes first; ppm keeps running from what it already loaded.
 # Then deletes ppm's own directories. Left alone:
-#   - the bootstrap software: Homebrew, the anfs formula and its dependencies (yq, jq, mise, bash)
+#   - the bootstrap software: Homebrew, anfs's formulas (anfs-core, a door's) and their dependencies (yq, jq, mise, bash)
 #   - system packages (apt/dnf), which ppm never removes
 #   - what other tools manage (pcm containers, psm skills, wsm spaces); run their implode first,
 #     or `anfs implode`, which does. A pcm with running containers refuses removal in its
@@ -30,7 +30,7 @@ cmd_implode() {
   for dir in "$PPM_STATE_HOME" "$PPM_DATA_HOME" "$PPM_CONFIG_HOME" "$PPM_CACHE_HOME" "$PPM_EXT_DIR"; do
     [[ -e "$dir" ]] && echo "  directory    ${dir/#$HOME/~}"
   done
-  echo "Kept: Homebrew, the anfs formula and its dependencies (yq, jq, mise), and system packages"
+  echo "Kept: Homebrew, anfs's formulas and their dependencies (yq, jq, mise), and system packages"
 
   $yes || anfs_confirm "implode deletes everything ppm installed" "Implode ppm?"
 

@@ -3,9 +3,9 @@
 # (anfs-k61py, task 2). Repos do not move: the layer is a mark, the rule what it may depend on.
 #
 #   core              the libraries, ppm, stm: depends on core only (names nothing above it)
-#   anfs              what agents need (dsm, wsm, anfsd, agm, psm, ...): core, common and anfs
+#   agents            what agents need (dsm, wsm, anfsd, agm, psm, ...): core, common and agents
 #   common            on core only, for either way in (pcm, pmm, iso, mise, ...): core and common
-#   anfs-extensions   on an anfs tool (the harnesses, agents): core, common, anfs and its own
+#   agents-extensions on an agents tool (the harnesses, agents): core, common, agents, its own
 #   fleet             the fleet tool: core, common and fleet
 #   fleet-extensions  on the fleet tool (tsm, a secrets manager): core, common, fleet, its own
 #   person            a person's own config, over anything: no rule
@@ -13,23 +13,27 @@
 # A package of anfs's own with no layer, or any with one not above, fails (another organisation's
 # with none warns: its packages are not marked yet, and nothing checks them); a dependency on a layer its own may not use
 # fails; a dependency no source has, or one with no layer, warns; an extensions package that
-# depends on nothing of its own layer's tool warns (by the rule it is common). Functions only.
+# depends on nothing of its own layer's tool warns (by the rule it is common). A mark by a layer's
+# name before anfs-mku3m (anfs, anfs-extensions) is read as the new one and warns, naming it.
+# Functions only.
 
-PPM_LAYERS="core anfs common anfs-extensions fleet fleet-extensions person"
+PPM_LAYERS="core agents common agents-extensions fleet fleet-extensions person"
 declare -gA PPM_LAYER_MAY=(
   [core]="core"
-  [anfs]="core common anfs"
+  [agents]="core common agents"
   [common]="core common"
-  [anfs-extensions]="core common anfs anfs-extensions"
+  [agents-extensions]="core common agents agents-extensions"
   [fleet]="core common fleet"
   [fleet-extensions]="core common fleet fleet-extensions"
   [person]="*"
 )
+# The layers' names before anfs-mku3m (anfs is the umbrella's name now)
+declare -gA PPM_LAYER_RENAMED=([anfs]=agents [anfs-extensions]=agents-extensions)
 
 cmd_validate() {
   local q dir f layer deps d dq dl status why warn n=0 bad=0 org
   local -a ids=() files=() want=("$@")
-  local -A L=() DEPS=() HAS=() FIRST=()
+  local -A L=() DEPS=() HAS=() FIRST=() OLD=()
   collect_packages
   for q in ${PACKAGES[@]+"${PACKAGES[@]}"}; do
     ppm_pkg_dir_reply "$q" || continue
@@ -45,7 +49,9 @@ cmd_validate() {
   while IFS=$'\t' read -r f layer deps; do
     q="${byfile[$f]:-}"
     [[ -n "$q" ]] || continue
-    L[$q]="${layer#=}" DEPS[$q]="${deps#=}"
+    layer="${layer#=}"
+    [[ -z "$layer" || -z "${PPM_LAYER_RENAMED[$layer]:-}" ]] || { OLD[$q]="$layer"; layer="${PPM_LAYER_RENAMED[$layer]}"; }
+    L[$q]="$layer" DEPS[$q]="${deps#=}"
   done < <(_yq_metas 'filename + "\t=" + ((.meta.layer // "") | tostring) + "\t=" + ([.depends // []] | flatten | join(" "))' \
     ${files[@]+"${files[@]}"})
 
@@ -74,14 +80,15 @@ cmd_validate() {
           if [[ -z "$dq" ]]; then warn+="${warn:+; }depends on $d, which no source has"; continue; fi
           dl="${L[$dq]:-}"
           if [[ -z "$dl" ]]; then warn+="${warn:+; }depends on $dq, which has no layer"; continue; fi
-          case "$layer:$dl" in anfs-extensions:anfs|anfs-extensions:anfs-extensions|fleet-extensions:fleet|fleet-extensions:fleet-extensions) own=true ;; esac
+          case "$layer:$dl" in agents-extensions:agents|agents-extensions:agents-extensions|fleet-extensions:fleet|fleet-extensions:fleet-extensions) own=true ;; esac
           [[ "${PPM_LAYER_MAY[$layer]}" == "*" || " ${PPM_LAYER_MAY[$layer]} " == *" $dl "* ]] ||
             why+="${why:+; }depends on $dq ($dl): $layer may depend on ${PPM_LAYER_MAY[$layer]// /, } only"
         done
         if [[ -n "$why" ]]; then status=fail
         else
+          [[ -z "${OLD[$q]:-}" ]] || warn+="${warn:+; }layer '${OLD[$q]}' is '$layer' now (anfs-mku3m): mark it so"
           case "$layer" in
-            anfs-extensions|fleet-extensions)
+            agents-extensions|fleet-extensions)
               $own || warn+="${warn:+; }depends on no ${layer%-extensions} package: by the rule it is common" ;;
           esac
           [[ -z "$warn" ]] || { status=warn why="$warn"; }

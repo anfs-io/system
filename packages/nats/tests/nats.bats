@@ -7,7 +7,7 @@
 # real service. ANFS_SERVICE_OS picks the platform, ANFS_PIN_PLATFORM the release's.
 # Run: bats packages/nats/tests </dev/null
 
-load ../../anfs/tests/not
+load ../../core/tests/not
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -23,9 +23,9 @@ setup() {
   export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_PIN_PLATFORM=darwin-arm64 STUB="$T/stub"
   mkdir -p "$HOME/.config/nats" "$STUB/assets" "$T/bin" "$T/core/packages"
   ln -s "$REPO/packages/nats/home/.config/nats/nats.env" "$HOME/.config/nats/nats.env"
-  # the package, beside anfs/anfs as in a source, with pins of the fixtures
+  # the package, beside anfs/core as in a source, with pins of the fixtures
   cp -R "$REPO/packages/nats" "$T/core/packages/nats"
-  ln -s "$REPO/packages/anfs" "$T/core/packages/anfs"
+  ln -s "$REPO/packages/core" "$T/core/packages/core"
   PKG="$T/core/packages/nats"
   fixtures
   # curl -fsSL --retry 3 -o <file> <url>: the asset named by the URL's last part, logged

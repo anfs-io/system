@@ -1,0 +1,17 @@
+version: 0.51.0
+author: rjayroach
+description: "The agents door from another one: the anfs-agents formula, then the agents layer's setup (the toolkit and its session host)"
+categories: [utils]
+# anfs/agents (anfs-k61py's anfs/anfs-temp, named by anfs-mku3m). A machine that came in by another
+# door (install.sh --fleet, --core) is set up as the agents door leaves one: the anfs-agents formula
+# (brew:, its setup file <prefix>/share/anfs/setup.d/agents.yml), then its post_install runs what
+# that file names (stm install of its stacks, ppm install of its packages: the toolkit's stack and
+# agm's session host), as `anfs setup` does. Only what was not there is installed and recorded
+# ($ANFS_STATE_HOME/agents); `ppm remove anfs/agents` removes exactly that, and ppm uninstalls the
+# formula when it brewed it. Brewed only where anfs is Homebrew's: from a checkout ppm leaves the
+# formula out, said (lib/ppm/anfs.sh), and the checkout's own agents.yml is read.
+depends: [core]
+brew: [anfs-io/tap/anfs-agents]
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: agents

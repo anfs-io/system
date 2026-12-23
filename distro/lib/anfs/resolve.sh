@@ -418,7 +418,7 @@ anfs_id() {
 # them in order can let higher layers win (ppm's shared skip list). A dependency on a sibling layer
 # (user/git depends on anfs/git) is satisfied by the group itself; a bare dependency found at or
 # below the dependent is then every layer of the name, the higher ones included (anfs/pmm's
-# `anfs` is user/anfs and anfs/anfs), as the name alone resolves.
+# `core` is user/core and anfs/core), as the name alone resolves.
 #
 # ANFS_NAME_NEST=true and ANFS_RESOLVE_MARKER (see _anfs_split, anfs_find) are for wsm, whose
 # names are paths of any depth: a resource is then source/path, or the source alone (its root).

@@ -52,7 +52,7 @@ declare -gA PJ_DIR=() PJ_ID_OF=() PJ_KNOWN=() PJ_ROLE=() PJ_SPACE=() PJ_NAME=() 
 declare -gA PJ_PARENT=() PJ_STORE_OF=() PJ_SPFILE=() PJ_OLD=() PJ_BYNAME=() PJ_REG_FROM=()
 declare -ga PJ_SRC=() PJ_WSM=() PJ_WATCH=() PJ_SPACE_LINES=()
 _PJ_LISTED=false _PJ_ROLES=false
-# The repository id of a docs store (lib/anfs/repo.sh, anfs/anfs 0.46.0): an older core has none
+# The repository id of a docs store (lib/anfs/repo.sh, anfs 0.46.0): an older core has none
 # Each space's stores up the tree: lib/anfs/layers.sh (_pj_cascade)
 declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
 if ! declare -F anfs_repo_id >/dev/null && [[ -f "$ANFS_LIB_DIR/repo.sh" ]]; then

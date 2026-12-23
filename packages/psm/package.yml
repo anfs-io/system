@@ -2,7 +2,7 @@ version: 0.51.0
 author: rjayroach
 description: "Agent skills at the user scope: source skills linked live, the rest through npx"
 depends:
-  - anfs
+  - core
   - node
 # sections: its section of a new space.yml, skills: (psm section skills; the space-sections
 # contract, lib/anfs/sections.sh), which wsm new asks for
@@ -13,7 +13,7 @@ depends:
 # address it was asked for by too: an npx address psm intercepted)
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
-  layer: anfs
+  layer: agents
   sections: {skills: psm}
   kinds:
     - name: skills

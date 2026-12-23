@@ -1327,7 +1327,7 @@ _skip_add_placed() {
 # (a lower layer installed before it in this run left its link) or a lower layer's (one placed
 # before it: the lists place that layer below) come off, so the plan keeps its own link and
 # replaces a lower one's (_pkg_layer_link). Resolve puts the layers of a name highest first, but
-# a layer named alone (anfs/anfs) comes before the ones a bare dependency adds later (anfs/podman's
+# a layer named alone (anfs/core) comes before the ones a bare dependency adds later (anfs/podman's
 # `anfs`: lcuser/anfs): the lower layer's skip then hid the higher's own link, its tracker lost it
 # and the stale-link cleanup removed it (anfs-ymo3, anfs-khyn's run 4). Protected paths stay.
 _skip_release() {

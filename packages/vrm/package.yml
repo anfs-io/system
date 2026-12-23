@@ -7,7 +7,7 @@ categories: [ai]
 # store, where the release's record is a document); curl and tar (the base's): the wait for a
 # part's published sums and its formula's tarball
 depends:
-  - anfs
+  - core
   - rsm
 # ~/.local/lib/vrm is one link (release.sh, freeze.sh); ~/.local/lib/anfs.d/vrm is vrm's piece of
 # core's git hook runner (hooks/pre-push: vrm bump, for a repo a release names as a part)
@@ -15,6 +15,6 @@ links: [.local/lib/vrm/, .local/lib/anfs.d/vrm/]
 # The kind vrm owns (the kinds register, core's lib/anfs/kinds): releases/<name>/release.yml
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
-  layer: anfs
+  layer: agents
   kinds:
     - {name: releases, noun: release, summary: "Releases: a reconciled state, versioned"}

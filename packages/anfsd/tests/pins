@@ -8,4 +8,4 @@
 #   packages/anfsd/tests/pins --print    print each platform's sha256 as fetched
 set -euo pipefail
 here=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-exec "$here/../../anfs/tests/pins-check" "$here/../pins.yml" "$@"
+exec "$here/../../core/tests/pins-check" "$here/../pins.yml" "$@"

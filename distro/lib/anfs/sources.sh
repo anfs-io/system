@@ -68,7 +68,7 @@
 # machine's list; a higher layer's value of a key wins. A value's layer is the layer that states
 # it; a source's layer the lowest that declares it.
 # One clone at one path (repo.sh), from the directory this file really lives in: its link resolved,
-# so a pull that brings repo.sh works before anfs/anfs is installed again
+# so a pull that brings repo.sh works before anfs/core is installed again
 _gitsrc_self="${BASH_SOURCE[0]}"
 [[ "$_gitsrc_self" == */* ]] || _gitsrc_self="./$_gitsrc_self"
 while [[ -L "$_gitsrc_self" ]]; do
@@ -2207,4 +2207,17 @@ anfs_gitsrc_env() {
     _gitsrc_warn "$(_gitsrc_disp "$ANFS_CONFIG_HOME/$old") is not read any more (the organisations are $(_gitsrc_disp "$ANFS_MACHINE_FILE")): anfs organization migrate"
     break
   done
+}
+
+# The name of a repo's layer of core's package, into REPLY: core (packages/core), or anfs, its
+# name before anfs-mku3m (packages/anfs: said, with the rename); false when it has none.
+# Usage: anfs_own_layer <repo dir>
+anfs_own_layer() {
+  REPLY=""
+  if [[ -d "$1/packages/core" ]]; then REPLY=core
+  elif [[ -d "$1/packages/anfs" ]]; then
+    REPLY=anfs
+    anfs_note "$(anfs_display "$1")'s packages/anfs is core's layer by its name before: rename it (git -C $(anfs_display "$1") mv packages/anfs packages/core, commit)"
+  else return 1
+  fi
 }

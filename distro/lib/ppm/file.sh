@@ -401,7 +401,7 @@ _file_rel_path() {
 }
 
 # Whether ~/<rel> lies inside a directory link into the sources (a package's links: <dir>/): REPLY
-# says whose ("inside anfs/anfs's directory link ~/.local/lib/anfs")
+# says whose ("inside anfs/core's directory link ~/.local/lib/anfs")
 _file_in_dir_link() {
   local rel="$1" p="$HOME" c rest="${1%/*}" owner pkg
   REPLY=""

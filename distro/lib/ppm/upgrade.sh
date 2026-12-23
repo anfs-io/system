@@ -42,6 +42,8 @@ cmd_upgrade() {
   if ! $dry; then
     update_ppm_if_needed
     update_brew_if_needed
+    # after a brew upgrade by hand: core's source to the installed anfs's release tag (lib/ppm/anfs.sh)
+    ! declare -F ppm_anfs_core_follow >/dev/null || ppm_anfs_core_follow
   fi
   collect_repos
   # what an old host left (gone packages, pre-psm skill dirs) first, as the sources now say
@@ -491,6 +493,10 @@ _upgrade_record() {
 # --- What an old host left (anfs-k1hm) ------------------------------------------------------------
 #
 # An upgrade clears it by itself, asking nothing, a line each:
+#   renamed an installed package its source renamed (a stub's meta.renamed: anfs/anfs is
+#           anfs/core): folded into the new name, its record and links (lib/ppm/rename.sh),
+#           before gone looks; a formula a tap renamed (its formula_renames.json), in what the
+#           trackers say ppm installed
 #   gone    an installed package no source has any more (anfs/op, renamed anfs/1password): its
 #           links that still point into where it was and its tracker go (_remove_gone_links, as
 #           ppm remove does it); no hook runs, its software and backups stay, a path another
@@ -501,6 +507,8 @@ _upgrade_record() {
 # Only a package whose source is here: a source not cloned or not listed is not its package gone.
 
 ppm_tidy() {
+  ! declare -F ppm_tidy_renamed >/dev/null || ppm_tidy_renamed
+  _tidy_formulas
   _tidy_gone
   _tidy_skills
 }
@@ -510,6 +518,46 @@ cmd___tidy() {
   collect_repos
   ppm_tidy
   flush_user_messages
+}
+
+# The formulas the trackers say ppm installed (installed_deps.brew) that their tap renamed since
+# (the tap's formula_renames.json: anfs-io/tap's anfs is anfs-agents, anfs-mku3m), named as the
+# tap names them now, so a remove uninstalls the keg by its name. Homebrew moves the keg itself
+# (brew update, brew upgrade: its migrator). Only a tap-qualified name (<user>/<tap>/<name>) of a
+# tap tapped here; a rename's rename is followed.
+_tidy_formulas() {
+  command -v brew >/dev/null 2>&1 || return 0
+  local -a trackers=()
+  local t names name tap root f old new i n
+  local -A map=()
+  for t in "$PPM_INSTALLED_DIR"/*/*.yml; do [[ -f "$t" ]] && trackers+=("$t"); done
+  (( ${#trackers[@]} )) || return 0
+  names=$(yq -N -r '.installed_deps.brew[]? // ""' "${trackers[@]}" 2>/dev/null | grep -E '^[^/ ]+/[^/ ]+/[^/ ]+$' | sort -u) || names=""
+  [[ -n "$names" ]] || return 0
+  root=$(brew --repository 2>/dev/null) || root=""
+  [[ -n "$root" ]] || return 0
+  while IFS= read -r name; do
+    tap="${name%/*}"
+    f="$root/Library/Taps/${tap%%/*}/homebrew-${tap#*/}/formula_renames.json"
+    [[ -f "$f" ]] || continue
+    old="${name##*/}" new="$old"
+    for (( i = 0; i < 5; i++ )); do
+      n=$(K="$new" yq -p json -r '.[strenv(K)] // ""' "$f" 2>/dev/null) || n=""
+      [[ -n "$n" && "$n" != "$new" ]] || break
+      new="$n"
+    done
+    [[ "$new" == "$old" ]] || map[$name]="$tap/$new"
+  done <<< "$names"
+  (( ${#map[@]} )) || return 0
+  for name in "${!map[@]}"; do
+    n=0
+    for t in "${trackers[@]}"; do
+      O="$name" yq -e '.installed_deps.brew[]? | select(. == strenv(O))' "$t" >/dev/null 2>&1 || continue
+      f=$(O="$name" N="${map[$name]}" yq '.installed_deps.brew |= (map(select(. == strenv(O)) = strenv(N)) | unique)' "$t") &&
+        _tracker_write "$t" "$f"$'\n' && n=$((n + 1)) || ppm_fail "could not rename $name in $t" || true
+    done
+    (( n == 0 )) || anfs_item "$name" renamed "-> ${map[$name]} (its tap renamed it), in $n $( ((n == 1)) && echo tracker || echo trackers)"
+  done
 }
 
 _tidy_gone() {

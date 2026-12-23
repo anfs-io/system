@@ -19,7 +19,7 @@ fi
 # the person by hand (`psm add`). The engine is lib/anfs/skill.sh, shared with wsm, over
 # lib/anfs/resource.sh (the resource standard's addresses, links and install record).
 if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
-  echo "psm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f anfs/anfs" >&2
+  echo "psm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f anfs/core" >&2
   exit 1
 fi
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2

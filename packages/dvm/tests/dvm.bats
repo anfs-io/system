@@ -5,7 +5,7 @@
 # (fixtures/), a stub nats CLI for the keys, stub tailnet and bus commands that log.
 #   timeout 600 bats packages/dvm/tests/dvm.bats </dev/null
 
-load ../../anfs/tests/not  # not <command>: anfs/tests/not.bash
+load ../../core/tests/not  # not <command>: core/tests/not.bash
 
 load helper
 setup() { dvm_setup; }

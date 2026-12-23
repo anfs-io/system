@@ -8,7 +8,7 @@
 # THE STANDARD is core's AGENTS.md ("The Command Line", "Lists and --json", "Messages, Debugging and
 # the Log", "Configuration") and units/cli/06-ux-review's rules; the anfs-tool skill (the kernel's skills/)
 # says what needs judgement. ppm is the reference for what a person sees; this generator's template
-# (lib/anfs/tool/template) is the reference for the code, small enough to read whole. anfs/anfs's
+# (lib/anfs/tool/template) is the reference for the code, small enough to read whole. anfs/core's
 # tests (tool.bats) generate a tool, install it, run its tests and this check on it, so the template
 # cannot fall behind cli.sh.
 #
@@ -50,7 +50,7 @@ _ANFS_TOOL_TEMPLATE="${BASH_SOURCE[0]%/*}/tool/template"
 # settings: the generic paths and switches every tool has (core's AGENTS.md, "Configuration":
 # *_HOME, *_DIR, *_LIB, *_BIN, *_DEBUG, *_IN_FNOX, *_BASH_REEXEC), and what the file lists under its
 # "Internal" heading (`# --- Internal ---`), one `# NAME: why` line each: internal switches,
-# per-run values, test hooks. packages/anfs/tests/settings.bats holds core's tools to the same rule.
+# per-run values, test hooks. packages/core/tests/settings.bats holds core's tools to the same rule.
 
 # The names <env> lists under its Internal heading (none without one, or without the file)
 # Usage: anfs_tool_internal_settings <env>
@@ -85,17 +85,17 @@ anfs_tool_file_settings() {
 # --- the columns rule ---------------------------------------------------------------------------
 
 # Every list's headers are words of one vocabulary (core's AGENTS.md, "Lists and --json"): the
-# file columns.yml, shipped by anfs/anfs in ~/.config/anfs/, lists them; adding a word is a change
+# file columns.yml, shipped by anfs/core in ~/.config/anfs/, lists them; adding a word is a change
 # to it. Its kinds: are the resources' (the first column of their lists, holding <org>/<name>),
-# its rows: what another list's row is, its columns: every other header. packages/anfs/tests/
+# its rows: what another list's row is, its columns: every other header. packages/core/tests/
 # registry.bats holds core's tools to it, and anfs tool check any package's (its columns row).
 
-# The vocabulary's file, in REPLY: ~/.config/anfs/columns.yml when there is one (anfs/anfs links
-# it there), else the one anfs/anfs ships, in core's directory (ANFS_CORE_DIR, paths.sh): never a
+# The vocabulary's file, in REPLY: ~/.config/anfs/columns.yml when there is one (anfs/core links
+# it there), else the one anfs/core ships, in core's directory (ANFS_CORE_DIR, paths.sh): never a
 # path relative to this library
 anfs_tool_columns_file() {
   REPLY="${XDG_CONFIG_HOME:-$HOME/.config}/anfs/columns.yml"
-  [[ -f "$REPLY" ]] || REPLY="$ANFS_CORE_DIR/packages/anfs/home/.config/anfs/columns.yml"
+  [[ -f "$REPLY" ]] || REPLY="$ANFS_CORE_DIR/packages/core/home/.config/anfs/columns.yml"
 }
 
 # A line for each list under <dir>s' home/ whose headers break the rule, nothing when none does:
@@ -226,7 +226,7 @@ anfs_tool_new() {
     cli_usage_err "the description has no \", \\, \$ or backquote"
   _TOOL_AUTHOR="${USER:-$(id -un 2>/dev/null || echo anfs)}"
   _TOOL_RECORDS="${CLI_OPT[records]:-false}"
-  [[ -d "$_ANFS_TOOL_TEMPLATE" ]] || anfs_fail 69 "$ANFS_LIB_DIR is out of date (no tool/template); install anfs/anfs again"
+  [[ -d "$_ANFS_TOOL_TEMPLATE" ]] || anfs_fail 69 "$ANFS_LIB_DIR is out of date (no tool/template); install anfs/core again"
 
   _anfs_tool_source "${CLI_OPT[source]:-}"
   src="$REPLY"

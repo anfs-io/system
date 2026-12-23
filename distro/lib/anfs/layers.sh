@@ -58,7 +58,7 @@
 # stated in, lowest layer first.
 #
 # Like everything in lib/anfs/: functions only, safe under `set -euo pipefail`, the bash floor
-# (5.2), no tool's code. Needs yq. Tests: packages/anfs/tests/layers.bats.
+# (5.2), no tool's code. Needs yq. Tests: packages/core/tests/layers.bats.
 
 _ALY_US=$'\x1f'
 
