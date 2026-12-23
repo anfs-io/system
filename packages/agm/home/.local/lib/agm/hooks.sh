@@ -38,7 +38,12 @@
 # organisation (its root space's space.yml), each ancestor, the space, the machine's overrides
 # ($AGM_CONFIG_HOME/hooks.override.yml; then AGM_HOOKS=off: every event off; AGM_HOOKS_OFF="<event>
 # ...": those off; AGM_GUARD_LEVEL: the guard's level, the hot path's, guard.sh). A list overrides
-# the one below it, but the guard's except, a union.
+# the one below it, but the guard's except, a union. A subspace inherits everything it does not
+# state; a policy (lib/anfs/policies: the guard's level) it may tighten and never loosen
+# (anfs-r43pk): a looser level than a space above states is not applied (ANFS_LAYERS_LOOSE says the
+# try), the machine's defaults bind no space, its overrides are the person's escape over them all.
+# A space names only its own repositories in except (a bare name): an id of another space's is left
+# out and said (AH_DELEGATED), for that space governs its own (delegate).
 #
 # The runner (agm hook run <event>, the one interface every caller uses: the harnesses' adapters,
 # the session host's, cxm's): it resolves the space (--space, else --dir's or the current
@@ -54,16 +59,19 @@ AH_ACTIONS="read run deliver notify guard"
 AH_LIMIT_DEFAULT=8192
 
 # The jq that makes one layer's hooks (the agents.hooks map as JSON, $sp the stating space) the
-# shape that is merged: each event a map of its actions (or "off"), guard {level, except} with
-# except's names made repository ids; what is wrong dropped (said by AH_JQ_ERR)
+# shape that is merged: each event a map of its actions (or "off"; before-edit's off is its guard's
+# level off, so the policy has one path), guard {level, except} with except's names made repository
+# ids (the stating space's own only); what is wrong dropped (said by AH_JQ_ERR)
 # shellcheck disable=SC2016 # jq's own $variables
 AH_JQ_NORM='def words: if type == "string" then [.] elif type == "array" then [.[] | select(type == "string" or (type == "object" and (.run | type) == "string"))] else [] end;
   def runs: words | map(if type == "object" then .run else . end);
   def lvl: if type == "string" and IN("block", "warn", "off") then . else null end;
+  def own: startswith($sp + "/") and (.[($sp | length) + 1:] | test("/") | not);
   if type != "object" then {} else
   with_entries(select(.key | IN("start", "idle", "waiting", "before-edit", "stop")) |
     .key as $e |
-    .value |= (if . == "off" or . == false then "off"
+    .value |= (if (. == "off" or . == false) and $e == "before-edit" then {guard: {level: "off"}}
+      elif . == "off" or . == false then "off"
       elif type != "object" then empty
       else with_entries(select(.key | IN("read", "run", "deliver", "notify", "guard", "limit")))
         | (if has("read") then .read |= (words | map(if type == "object" then {run} else . end)) else . end)
@@ -73,16 +81,21 @@ AH_JQ_NORM='def words: if type == "string" then [.] elif type == "array" then [.
         | (if has("guard") and $e == "before-edit" then
             .guard |= (if type == "object" then
                 ({} + (if (.level | lvl) then {level} else {} end)
-                    + (if (.except | type) == "array" then {except: [.except[] | select(type == "string") | if test("/") then . else $sp + "/" + . end]} else {} end))
+                    + (if (.except | type) == "array" then {except: [.except[] | select(type == "string") | if test("/") | not then $sp + "/" + . elif $sp == "" or own then . else empty end]} else {} end))
               elif lvl then {level: .} else {} end)
           else del(.guard) end)
         | (if $e == "before-edit" then with_entries(select(.key | IN("guard", "limit"))) else . end)
         | (if has("limit") and ((.limit | tostring) | test("^[0-9]+[kKmM]?$") | not) then del(.limit) else . end)
       end)) end'
 
-# What is wrong with one layer's hooks, a line each
+# What is wrong with one layer's hooks ($sp the stating space), a line each. An except that names
+# another space's repository is left out, the rest of the guard kept: its line starts
+# "agents.hooks.before-edit.guard.except: " and ends "(wsm migrate)" (guard.sh tells it so from a
+# wrong guard, which is skipped)
 # shellcheck disable=SC2016
 AH_JQ_ERR='def where: "agents.hooks.\(.)";
+  def own: startswith($sp + "/") and (.[($sp | length) + 1:] | test("/") | not);
+  def whose: sub("/[^/]*$"; "");
   if . == null then empty
   elif type != "object" then "agents.hooks: a map of events (start, idle, waiting, before-edit, stop), not \(type)"
   else to_entries[] | .key as $e | .value as $v |
@@ -97,7 +110,9 @@ AH_JQ_ERR='def where: "agents.hooks.\(.)";
         (if ($x | type) == "string" then (if ($x | IN("block", "warn", "off")) then empty else "\($e | where).guard: \($x) is not block, warn or off" end)
          elif ($x | type) == "object" then
            ((if $x.level == null or ($x.level | IN("block", "warn", "off")) then empty else "\($e | where).guard.level: \($x.level | tostring) is not block, warn or off" end),
-            (if $x.except == null or ($x.except | type) == "array" then empty else "\($e | where).guard.except: not a list of names" end))
+            (if $x.except == null or ($x.except | type) == "array" then empty else "\($e | where).guard.except: not a list of names" end),
+            (if ($x.except | type) == "array" and $sp != "" then ($x.except[] | select(type == "string" and test("/") and (own | not)) |
+              "\($e | where).guard.except: \(.) is the \(if startswith($sp + "/") then "subspace" else "space" end) \(whose)\u0027s repository, not \($sp)\u0027s: a space names only its own repositories (a bare name) and \(whose) governs its own; it goes in \(whose)\u0027s space.yml (wsm migrate)") else empty end))
          else "\($e | where).guard: block, warn, off or {level, except}" end)
       elif $a == "limit" then (if ($x | tostring | test("^[0-9]+[kKmM]?$")) then empty else "\($e | where).limit: \($x | tostring) is not a size (8000, 8k, 1m)" end)
       elif $a == "run" then
@@ -156,16 +171,18 @@ _ah_merge() {
   declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
   anfs_layers_reset
   anfs_layers_rule .before-edit.guard.except union
+  # the policies (lib/anfs/policies: the guard's level), tightened only down the spaces
+  anfs_layers_policies .agents.hooks
   AH_ERRS=""
   _ah_machine_file hooks.yml
   if [[ "$REPLY" != null ]]; then
     j=$(jq -c --arg sp "" "$AH_JQ_NORM" <<< "$REPLY" 2>/dev/null) || j='{}'
-    anfs_layers_add machine-default --json "$j" --file "$AGM_CONFIG_HOME/hooks.yml" --label "machine default (hooks.yml)"
+    anfs_layers_add machine-default --json "$j" --file "$AGM_CONFIG_HOME/hooks.yml" --label "machine default (hooks.yml)" --default
   fi
   _ah_machine_file hooks.local.yml
   if [[ "$REPLY" != null ]]; then
     j=$(jq -c --arg sp "" "$AH_JQ_NORM" <<< "$REPLY" 2>/dev/null) || j='{}'
-    anfs_layers_add machine-local --json "$j" --file "$AGM_CONFIG_HOME/hooks.local.yml" --label "machine default (hooks.local.yml)"
+    anfs_layers_add machine-local --json "$j" --file "$AGM_CONFIG_HOME/hooks.local.yml" --label "machine default (hooks.local.yml)" --default
   fi
   IFS=/ read -ra parts <<< "$s"
   for part in "${parts[@]}"; do acc="${acc:+$acc/}$part"; chain+=("$acc"); done
@@ -173,7 +190,7 @@ _ah_merge() {
     "$lookup" "$n" || continue
     [[ "$REPLY" != null && -n "$REPLY" ]] || continue
     if [[ "$n" == "$s" ]]; then
-      e=$(jq -r "$AH_JQ_ERR" <<< "$REPLY" 2>/dev/null) || e=""
+      e=$(jq -r --arg sp "$n" "$AH_JQ_ERR" <<< "$REPLY" 2>/dev/null) || e=""
       AH_ERRS="$e"
     fi
     j=$(jq -c --arg sp "$n" "$AH_JQ_NORM" <<< "$REPLY" 2>/dev/null) || j='{}'
@@ -182,7 +199,7 @@ _ah_merge() {
   _ah_machine_file hooks.override.yml
   if [[ "$REPLY" != null ]]; then
     j=$(jq -c --arg sp "" "$AH_JQ_NORM" <<< "$REPLY" 2>/dev/null) || j='{}'
-    anfs_layers_add machine-override --json "$j" --file "$AGM_CONFIG_HOME/hooks.override.yml" --label "machine override (hooks.override.yml)"
+    anfs_layers_add machine-override --json "$j" --file "$AGM_CONFIG_HOME/hooks.override.yml" --label "machine override (hooks.override.yml)" --override
   fi
   # the environment's overrides: every event off, some off
   local off="" ev
@@ -191,7 +208,7 @@ _ah_merge() {
     j="{"
     for ev in ${off//,/ }; do [[ " $AH_EVENTS " != *" $ev "* ]] || j+="\"$ev\":\"off\","; done
     j="${j%,}}"
-    [[ "$j" == "{}" ]] || anfs_layers_add env --json "$j" --label "$( [[ "${AGM_HOOKS:-on}" == off ]] && echo AGM_HOOKS=off || echo AGM_HOOKS_OFF)"
+    [[ "$j" == "{}" ]] || anfs_layers_add env --json "$j" --label "$( [[ "${AGM_HOOKS:-on}" == off ]] && echo AGM_HOOKS=off || echo AGM_HOOKS_OFF)" --override
   fi
   anfs_layers_merge || true
 }

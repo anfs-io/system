@@ -42,9 +42,14 @@ agm help agents|harnesses|hosts|guard|hooks|jobs
 - Lifecycle hooks (`agm help hooks`, lib/agm/hooks.sh): space.yml's `agents.hooks` (start, idle,
   waiting, before-edit, stop; actions read, run, deliver, notify, guard), cascading from the
   machine's defaults (`~/.config/agm/hooks.yml`, shipped) through the organisation and the space
-  to the machine's overrides; one runner, `agm hook run <event>`.
+  to the machine's overrides; one runner, `agm hook run <event>`. A subspace inherits what it
+  does not state.
 - The guard (`agm help guard`): the before-edit hook's `guard: {level, except}`; the harnesses'
-  adapters enforce it (`adapter guard check`).
+  adapters enforce it (`adapter guard check`). `except` names the space's own repositories only
+  (a subspace states its own: `wsm migrate` moves an id there); the level is a policy
+  (`lib/anfs/policies`): a subspace tightens it, never loosens it, and `agm guard show` says a
+  layer that tried. The machine's overrides (`AGM_GUARD_LEVEL`, `AGM_HOOKS=off`) are the person's
+  escape.
 - An upgrade (core's `anfs upgrade`, lib/agm/upgrade.sh; anfs-c1d9b): install.sh registers `agm
   __upgrade` for its callbacks. Before the upgrade's steps, dispatch is paused (unless it is
   already) and agm waits for the runs working to end, at most `AGM_DRAIN_TIMEOUT` seconds (still

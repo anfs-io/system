@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # lib/anfs/layers.sh: layers merged lowest first, each value with the layer it comes from; the
-# rules (merge, override, replace, union, refuse), values no layer states (implied), notes, and
-# the two renderings (YAML with a `# <layer>` comment per value; JSON: values, provenance, layers).
+# rules (merge, override, replace, union, refuse, tighten: a policy, lib/anfs/policies), values no
+# layer states (implied), notes, and the two renderings (YAML with a `# <layer>` comment per
+# value; JSON: values, provenance, layers).
 # Run: ANFS_TEST_UNSET=<a harness's variable prefix> timeout 120 bats packages/core/tests/layers.bats </dev/null
 
 load not
@@ -220,7 +221,7 @@ Y
   [[ "$output" == "d: $D/bad.yml cannot be read as YAML" ]]
   run L "anfs_layers_rule .a sometimes || { echo \"\$ANFS_LAYERS_ERR\"; exit 3; }"
   [ "$status" -eq 3 ]
-  [[ "$output" == *"not merge, override, replace, union or refuse"* ]]
+  [[ "$output" == *"not merge, override, replace, union, refuse or tighten"* ]]
   run L "anfs_layers_add d --path x || { echo \"\$ANFS_LAYERS_ERR\"; exit 3; }"
   [ "$status" -eq 3 ]
   run L "anfs_layers_set 'a b' 1 x || { echo \"\$ANFS_LAYERS_ERR\"; exit 3; }"
@@ -263,4 +264,37 @@ Y
   [ "$status" -ne 0 ]
   run L "anfs_layers_add a --json '{\"x\":1}'; anfs_layers_add b --json '{nope'; anfs_layers_merge || echo \"\$ANFS_LAYERS_ERR\""
   [ "$output" = "b: its JSON cannot be read" ]
+}
+
+@test "tighten: a policy's looser value is not applied and said; a --default layer binds none, an --override one may loosen" {
+  run L "anfs_layers_rule .g.level tighten off warn block
+    anfs_layers_add md --json '{\"g\":{\"level\":\"block\"}}' --default
+    anfs_layers_add root --json '{\"g\":{\"level\":\"warn\"}}'
+    anfs_layers_add sub --json '{\"g\":{\"level\":\"off\"}}'
+    anfs_layers_add deep --json '{\"g\":{\"level\":\"block\",\"x\":1}}'
+    anfs_layers_add deeper --json '{\"g\":{\"level\":\"warn\"}}'
+    anfs_layers_merge
+    anfs_layers_get .g.level; echo \"\$REPLY \$ANFS_LAYERS_FROM\"
+    printf '%s\n' \"\${ANFS_LAYERS_LOOSE[@]}\" | tr '\037' '|'"
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = '"block" deep' ]
+  [ "${lines[1]}" = '.g.level|sub|"off"|"warn"|root' ]
+  [ "${lines[2]}" = '.g.level|deeper|"warn"|"block"|deep' ]
+  run L "anfs_layers_rule .g.level tighten off warn block
+    anfs_layers_add root --json '{\"g\":{\"level\":\"block\"}}'
+    anfs_layers_add sub --json '{\"g\":{\"level\":\"loud\"}}'
+    anfs_layers_add over --json '{\"g\":{\"level\":\"off\"}}' --override
+    anfs_layers_merge
+    anfs_layers_get .g.level; echo \"\$REPLY \$ANFS_LAYERS_FROM \${#ANFS_LAYERS_LOOSE[@]}\""
+  [ "$output" = '"off" over 0' ]
+  run L "anfs_layers_rule .g tighten off"
+  [ "$status" -ne 0 ]
+}
+
+@test "policies: lib/anfs/policies, the one place; anfs_layers_policies declares a cascade's own, its prefix taken off" {
+  run L "anfs_policies_read; printf '%s\n' \"\${ANFS_POLICIES[@]}\" | tr '\037' '|'"
+  [[ "$output" == *'.agents.hooks.before-edit.guard.level|off warn block|agm'* ]]
+  [[ "$output" == *'.approvals.merge|auto person|-'* ]]
+  run L "anfs_layers_policies .agents.hooks; printf '%s=%s\n' \"\${_ALY_R_PAT[@]}\" \"\${_ALY_R_ORDER[@]}\""
+  [ "$output" = $'.before-edit.guard.level=off warn block' ] || [ "${lines[0]}" = '.before-edit.guard.level=off warn block' ]
 }

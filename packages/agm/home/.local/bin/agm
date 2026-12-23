@@ -248,10 +248,13 @@ cli_cmd "guard show" "One space's guard: its level, its layers, the repos, a liv
 SPACE: a wsm space; none, the one at the current directory. Layers: what
 each of the cascade's space.yml files states as before-edit's guard
 (organisation first), and the machine's. Errors: what is wrong with the
-space's guard (the guard is skipped there);
-Unresolved: except's names that are no repository" --arg "[space]" --grant read \
+space's guard (the guard is skipped there), or an except that names
+another space's repository (left out: that space's space.yml states it; wsm
+migrate moves it); Loosened: a layer that states a looser level than one
+above it (not applied: a policy is tightened only); Override: this machine's,
+the person's escape; Unresolved: except's names that are no repository" --arg "[space]" --grant read \
   --example "agm guard show anfs" \
-  --detail "space level from level_from:- dir layers[space,guard] repos[] unresolved[] errors[] skip{} skip.until skip.reason skip.by skip.space"
+  --detail "space level from level_from:- override:- dir layers[space,guard] repos[] unresolved[] errors[] loosened[] skip{} skip.until skip.reason skip.by skip.space"
 cli_cmd "guard check" "Whether <path> may be changed now, by its space's guard
 
 One line per finding (nothing when it is not governed or allowed on a
@@ -727,7 +730,8 @@ _agm_host_check_row() {
 }
 
 # The guard's rows: a row per governed space (its level and layer; invalid when its guard: is
-# wrong, partial when except names no repository), then a row per harness: whether its adapter's
+# wrong or its except names another space's repository, partial when except names no
+# repository), then a row per harness: whether its adapter's
 # hooks enforce it (adapter guard check: 0 and a line, in place; 1 not; 69 it cannot)
 _agm_guard_rows() {
   local i s n=0 name st pkg ver title cmd adapter rest out
@@ -738,6 +742,7 @@ _agm_guard_rows() {
     [[ "$AG_FROM" != default ]] || continue
     n=$(( n + 1 ))
     if [[ -n "${AG_ERR[$s]:-}" ]]; then anfs_row "*" guard "$s" invalid "${AG_ERR[$s]//$'\x1e'/; } (the guard is skipped there)" "$s"
+    elif [[ -n "${AG_DELEG[$s]:-}" ]]; then anfs_row "*" guard "$s" invalid "${AG_DELEG[$s]//$'\x1e'/; } (left out; the rest of the guard stands)" "$s"
     elif [[ -n "${AG_UNRES[$s]:-}" ]]; then anfs_row "*" guard "$s" partial "level $REPLY ($AG_FROM); except names no repository: ${AG_UNRES[$s]// /, }" "$s"
     else anfs_row "*" guard "$s" ok "level $REPLY ($AG_FROM)" "$s"
     fi
@@ -1540,7 +1545,7 @@ cmd_guard_list() {
     rs=""
     for r in "${!AG_R_ID[@]}"; do [[ "${AG_R_SPACE[$r]}" != "$s" ]] || rs+="${rs:+ }${AG_R_ID[$r]}"; done
     [[ -n "$from" ]] || rs=""
-    local errs="${AG_ERR[$s]:-}"
+    local errs="${AG_ERR[$s]:-}${AG_ERR[$s]:+${AG_DELEG[$s]:+$'\x1e'}}${AG_DELEG[$s]:-}"
     anfs_row "$s" "$lvl" "$from" "$rs" "${AG_SP_DIR[$i]}" "${errs//$'\x1e'/; }" "${AG_UNRES[$s]:-}"
   done | anfs_table
 }
@@ -1557,6 +1562,11 @@ cmd_guard_show() {
     anfs_field level "$lvl"
     anfs_field from "$from"
     anfs_field level_from "$(case "$from" in AGM_*|machine-*) echo machine ;; *) echo space.yml ;; esac)"
+    # the machine's override: the person's escape over the spaces' policy, said as such
+    case "$from" in
+      AGM_GUARD_LEVEL|AGM_HOOKS|AGM_HOOKS_OFF|machine-override)
+        anfs_field override "$from: this machine's override, the person's escape over every space's guard (a policy the spaces only tighten)" ;;
+    esac
   fi
   anfs_field dir "${AG_SP_DIR[$i]}"
   # each layer of the cascade: what its space.yml states
@@ -1581,7 +1591,19 @@ cmd_guard_show() {
   [[ -z "${AG_UNRES[$s]:-}" ]] || read -ra us <<< "${AG_UNRES[$s]}"
   anfs_items unresolved ${us[@]+"${us[@]}"}
   [[ -z "${AG_ERR[$s]:-}" ]] || IFS=$'\x1e' read -ra es <<< "${AG_ERR[$s]}"
+  # an except naming another space's repository: left out, the rest of the guard kept
+  local -a ds=() ls=() lo=()
+  [[ -z "${AG_DELEG[$s]:-}" ]] || IFS=$'\x1e' read -ra ds <<< "${AG_DELEG[$s]}"
+  for n in ${ds[@]+"${ds[@]}"}; do es+=("$n (left out; the rest of the guard stands)"); done
   anfs_items errors ${es[@]+"${es[@]}"}
+  # a layer that tried to loosen the level: not applied (a policy is tightened only)
+  [[ -z "${AG_LOOSE[$s]:-}" ]] || IFS=$'\x1e' read -ra lo <<< "${AG_LOOSE[$s]}"
+  for n in ${lo[@]+"${lo[@]}"}; do
+    local ly lv st sf
+    IFS="$AG_US" read -r ly lv st sf <<< "$n"
+    ls+=("$ly states $lv, looser than $sf's $st: not applied, $st stands (a policy is tightened only)")
+  done
+  anfs_items loosened ${ls[@]+"${ls[@]}"}
   if [[ "$from" != default ]] && _ag_skip_live "$s" "$from"; then
     n="$REPLY"
     anfs_field skip.space "${S_SPACE[$n]}"
@@ -1690,16 +1712,29 @@ stated in space.yml:
       before-edit:
         guard: block            block | warn | off, or a map:
         # guard: {level: block, except: [events]}
-        #   except: left out: a repository's name (this space's) or its
-        #   id (<space>/<name>)
+        #   except: left out: this space's own repositories, by name
 
 It cascades as every hook does: the machine's defaults, the organisation
 (its root space's space.yml), each ancestor, the space, the machine's
-overrides; a layer's level wins over the ones below it, except is a union.
-AGM_GUARD_LEVEL (agm.env: a bare level, or <space>=<level>) is this
-machine's, over them all; AGM_HOOKS=off (or AGM_HOOKS_OFF naming
-before-edit) turns it off. A space no layer states a level for is not
-governed.
+overrides. A subspace inherits its parent space's guard (and so on up to the
+root space) and states only what it changes; except is a union down the tree.
+The level is a policy (lib/anfs/policies): a subspace may tighten it (off <
+warn < block), never loosen it. A looser level is not applied: the stricter
+one stands, and agm guard show (Loosened) and wsm validate say which space
+tried. The machine's defaults bind no space. A space no layer states a level
+for is not governed.
+
+A space governs its own repositories and delegates its subspaces' to them:
+except names only the space's own (a bare name). An id of another space's
+repository (<space>/<name>) is wrong: it is left out (the rest of the guard
+stands, so that repository is guarded by its own space's cascade), and agm
+guard show, agm check and wsm validate name the space whose space.yml
+states it; wsm migrate moves it there.
+
+The person's escape, over every space's policy: this machine's overrides,
+AGM_GUARD_LEVEL (agm.env: a bare level, or <space>=<level>),
+AGM_HOOKS=off (or AGM_HOOKS_OFF naming before-edit), hooks.override.yml.
+agm guard show says when one is in force (Override).
 
 It covers each installed space's repositories (wsm repo ls; a source linked
 in too, from its link and its own path alike) but its docs stores (stores:)
@@ -1865,8 +1900,12 @@ agm's: start reads the space's context, CONTEXT.md and cxm show; then
 hooks.local.yml, yours; the events' map), the organisation (its root space's space.yml), each
 ancestor, the space, the machine's overrides (~/.config/agm/hooks.override.yml;
 AGM_HOOKS=off every event, AGM_HOOKS_OFF="start idle" some, AGM_GUARD_LEVEL
-the guard's level). A list overrides the one below; the guard's except is a
-union. agm hook show names each value's layer.
+the guard's level). A subspace inherits what it does not state. A list
+overrides the one below; the guard's except is a union, of each space's own
+repositories. A setting a space changes freely; a policy (lib/anfs/policies:
+the guard's level) it only tightens (agm help guard); the machine's overrides
+are the person's escape. before-edit: off is the guard's level off. agm hook
+show names each value's layer.
 
 The runner: agm hook run <event> [--space S | --dir D] [--json] [-- path].
 Every caller uses it: the harnesses' adapters (start, before-edit), the

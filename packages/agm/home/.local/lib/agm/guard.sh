@@ -12,10 +12,17 @@
 #     hooks:
 #       before-edit:
 #         guard: block          block | warn | off, or {level: block, except: [events]}: except,
-#                               repositories left out: <name> (the stating space's) or an id
-#                               (<space>/<name>), a union down the tree
+#                               repositories left out: the stating space's own, by name, a union
+#                               down the tree
 #
-# A space no layer states a level for is not governed; `before-edit: off` turns it off there.
+# A space no layer states a level for is not governed; `before-edit: off` is level off there. The
+# level is a policy (lib/anfs/policies, anfs-r43pk): a subspace inherits it and may tighten it
+# (off < warn < block), never loosen it: a looser level is not applied, the stricter stands, and
+# the space whose layer tried is said (#l; agm guard show). The machine's defaults bind no space;
+# its overrides (hooks.override.yml, AGM_HOOKS=off, AGM_HOOKS_OFF, AGM_GUARD_LEVEL) are the
+# person's escape over every space. A space delegates its subspaces' repositories to them: an except
+# naming another space's repository (an id, <space>/<name>) is wrong, left out (the rest of the
+# guard stands) and said, naming the space whose space.yml states it (#d; wsm migrate moves it).
 #
 # What it covers: each installed space's repositories (wsm repo ls: a clone, or a source linked
 # in, matched by its git common directory, so every worktree of a clone, from its link and its own
@@ -33,6 +40,10 @@
 #   #s <space> US <dir> US <level> US <from>     each installed space; from: the layer (a space's
 #                                                name), or default (no layer states a level)
 #   #e <space> US <message>                      its guard is wrong (the guard is skipped there)
+#   #d <space> US <message>                      its except names another space's repository
+#                                                (left out, the rest of its guard kept)
+#   #l <space> US <layer> US <level> US <stands> US <its layer>
+#                                                a layer of its cascade tried to loosen the level
 #   #u <space> US <id>                           its except: names no repository
 #   <common> US <repository> US <space> US <dir> a repository the guard covers
 #
@@ -40,7 +51,7 @@
 # {at, space, end: true}). A skip of a space covers its repositories and those of the spaces
 # below it whose level is inherited from it or above.
 
-AG_HEAD="#agm guard v2"
+AG_HEAD="#agm guard v3"
 AG_US=$'\x1f'
 AG_CACHE="$AGM_CACHE_HOME/guard.tsv"
 AG_SKIPS="$AGM_STATE_HOME/skips.jsonl"
@@ -179,8 +190,17 @@ _ag_discover() {
     _ah_merge "$s" _ag_hooks_of
     # what is wrong with its guard (the rest of its hooks: agm hook show's)
     while IFS= read -r e; do
-      case "$e" in "agents.hooks: "*|"agents.hooks.before-edit"*) out+=("#e $s$AG_US$e") ;; esac
+      case "$e" in
+        "agents.hooks.before-edit.guard.except: "*"(wsm migrate)") out+=("#d $s$AG_US$e") ;;
+        "agents.hooks: "*|"agents.hooks.before-edit"*) out+=("#e $s$AG_US$e") ;;
+      esac
     done <<< "$AH_ERRS"
+    # a layer that tried to loosen the level (a policy: not applied)
+    for e in ${ANFS_LAYERS_LOOSE[@]+"${ANFS_LAYERS_LOOSE[@]}"}; do
+      [[ "${e%%"$AG_US"*}" == .before-edit.guard.level ]] || continue
+      e="${e#*"$AG_US"}"
+      out+=("#l $s$AG_US${e//\"/}")
+    done
     lvl=off from=default
     if anfs_layers_get .before-edit && [[ "$REPLY" == '"off"' ]]; then lvl=off from="$ANFS_LAYERS_FROM"
     elif anfs_layers_get .before-edit.guard.level; then lvl="${REPLY//\"/}" from="$ANFS_LAYERS_FROM"
@@ -194,7 +214,7 @@ _ag_discover() {
     while IFS= read -r e; do
       [[ -n "$e" ]] || continue
       [[ -n "${repo_seen[$e]:-}" ]] || out+=("#u $s$AG_US$e")
-    done < <(jq -r --arg sp "$s" '.hooks."before-edit".guard? | if type == "object" then (.except // []) else [] end | if type == "array" then .[] | select(type == "string") | if test("/") then . else $sp + "/" + . end else empty end' <<< "$sj" 2>/dev/null)
+    done < <(jq -r --arg sp "$s" '.hooks."before-edit".guard? | if type == "object" then (.except // []) else [] end | if type == "array" then .[] | select(type == "string") | if test("/") | not then $sp + "/" + . elif startswith($sp + "/") and (.[($sp | length) + 1:] | test("/") | not) then . else empty end else empty end' <<< "$sj" 2>/dev/null)
     stores[$s]=$(jq -r '.stores[]?' <<< "$sj" 2>/dev/null | paste -sd' ' -)
     # its repositories: cloned here, not a store, not left out
     while IFS="$AG_US" read -r id n d sdir; do
@@ -224,10 +244,11 @@ _ag_discover() {
 }
 
 # The cache read (found again first when stale): AG_SP_NAME, AG_SP_DIR, AG_SP_LEVEL, AG_SP_FROM
-# (AG_SP_AT[<space>]: its index), AG_ERR[<space>] (RS-joined), AG_UNRES[<space>] (space-joined),
-# AG_R_COMMON, AG_R_ID, AG_R_SPACE, AG_R_DIR
+# (AG_SP_AT[<space>]: its index), AG_ERR[<space>] and AG_DELEG[<space>] (RS-joined),
+# AG_LOOSE[<space>] (RS-joined: layer US level US stands US its layer), AG_UNRES[<space>]
+# (space-joined), AG_R_COMMON, AG_R_ID, AG_R_SPACE, AG_R_DIR
 declare -ga AG_SP_NAME=() AG_SP_DIR=() AG_SP_LEVEL=() AG_SP_FROM=() AG_R_COMMON=() AG_R_ID=() AG_R_SPACE=() AG_R_DIR=()
-declare -gA AG_SP_AT=() AG_ERR=() AG_UNRES=()
+declare -gA AG_SP_AT=() AG_ERR=() AG_DELEG=() AG_LOOSE=() AG_UNRES=()
 _AG_LOADED=false
 _ag_load() {
   local lines="" src="" line a b c d fd
@@ -253,6 +274,8 @@ _ag_load() {
               AG_SP_AT[$a]=${#AG_SP_NAME[@]}
               AG_SP_NAME+=("$a") AG_SP_DIR+=("$b") AG_SP_LEVEL+=("$c") AG_SP_FROM+=("$d") ;;
       "#e "*) a="${line#\#e }"; b="${a#*"$AG_US"}"; a="${a%%"$AG_US"*}"; AG_ERR[$a]+="${AG_ERR[$a]:+$'\x1e'}$b" ;;
+      "#d "*) a="${line#\#d }"; b="${a#*"$AG_US"}"; a="${a%%"$AG_US"*}"; AG_DELEG[$a]+="${AG_DELEG[$a]:+$'\x1e'}$b" ;;
+      "#l "*) a="${line#\#l }"; b="${a#*"$AG_US"}"; a="${a%%"$AG_US"*}"; AG_LOOSE[$a]+="${AG_LOOSE[$a]:+$'\x1e'}$b" ;;
       "#u "*) a="${line#\#u }"; b="${a#*"$AG_US"}"; a="${a%%"$AG_US"*}"; AG_UNRES[$a]+="${AG_UNRES[$a]:+ }$b" ;;
       "#"*|"") ;;
       *) IFS="$AG_US" read -r a b c d <<< "$line"

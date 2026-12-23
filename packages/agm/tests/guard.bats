@@ -130,21 +130,86 @@ acme() {
   [ -z "$output" ]
 }
 
-@test "the cascade: a child inherits its organisation's level; its own level and except win" {
+@test "the cascade: a subspace inherits its organisation's level; it may tighten it, and its own except wins" {
   acme
   agm --json guard check "$S/acme/web/site/x"
   [ "$(jr "$output" '[.space, .level, .verdict] | join(" ")')" = "acme/web block block" ]
-  printf 'agents: {hooks: {before-edit: {guard: {level: warn}}}}\n' > "$S/acme/web/space.yml"
+  # tightened: a root at warn, the subspace at block
+  printf 'stores: {docs: docs}\nagents: {hooks: {before-edit: {guard: {level: warn, except: [spec]}}}}\n' > "$S/acme/space.yml"
+  printf 'agents: {hooks: {before-edit: {guard: {level: block}}}}\n' > "$S/acme/web/space.yml"
+  agm --json guard check "$S/acme/web/site/x"
+  [ "$status" -eq 1 ]
+  [ "$(jr "$output" '[.level, .verdict] | join(" ")')" = "block block" ]
+  agm guard show acme/web
+  [[ "$output" == *"Level: block"*"From: acme/web"* ]]
+  agm --json guard check "$S/acme/app/x"
+  [ "$(jr "$output" .verdict)" = warn ]
+}
+
+@test "a policy tightens only: a subspace's guard: off (or warn, or before-edit: off) under a root's block still blocks, and is said" {
+  acme
+  local f
+  for f in '{guard: off}' '{guard: {level: warn}}' 'off'; do
+    sleep 1
+    printf 'agents: {hooks: {before-edit: %s}}\n' "$f" > "$S/acme/web/space.yml"
+    agm --json guard check "$S/acme/web/site/x"
+    [ "$status" -eq 1 ] || { echo "$f: $output"; return 1; }
+    [ "$(jr "$output" '[.level, .verdict] | join(" ")')" = "block block" ]
+  done
+  agm --json guard show acme/web
+  [ "$(jr "$output" '[.level, .from] | join(" ")')" = "block acme" ]
+  [ "$(jr "$output" '.loosened[0]')" = "acme/web states off, looser than acme's block: not applied, block stands (a policy is tightened only)" ]
+  agm guard show acme/web
+  [[ "$output" == *"acme/web states off, looser than acme's block: not applied"* ]]
+  # a space below the one that tried: the root's block, the try said there too
+  space acme/web/deep ''
+  repository acme/web/deep lib
+  fixtures
+  agm --json guard check "$S/acme/web/deep/lib/x"
+  [ "$(jr "$output" '[.level, .verdict] | join(" ")')" = "block block" ]
+  # the machine's defaults bind no space: a space may loosen them
+  sleep 1
+  printf 'before-edit: {guard: block}\n' > "$HOME/.config/agm/hooks.yml"
+  space other 'agents: {hooks: {before-edit: {guard: warn}}}\n'
+  repository other code
+  fixtures
+  agm --json guard check "$S/other/code/x"
+  [ "$(jr "$output" '[.level, .verdict] | join(" ")')" = "warn warn" ]
+  # the machine's overrides are the person's escape, said as such
+  AGM_GUARD_LEVEL=off agm --json guard show acme/web
+  [ "$(jr "$output" '[.level, .from] | join(" ")')" = "off AGM_GUARD_LEVEL" ]
+  [[ "$(jr "$output" .override)" == "AGM_GUARD_LEVEL: this machine's override, the person's escape"* ]]
+  printf 'before-edit: {guard: off}\n' > "$HOME/.config/agm/hooks.override.yml"
+  agm --json guard check "$S/acme/web/site/x"
+  [ "$(jr "$output" '[.level, .verdict] | join(" ")')" = "off allowed" ]
+}
+
+@test "delegate: a subspace's own except of its own repository allows; a parent naming it is wrong, left out and said" {
+  acme
+  # the subspace states its own: its repository is left out, the root's level inherited
+  printf 'agents: {hooks: {before-edit: {guard: {except: [site]}}}}\n' > "$S/acme/web/space.yml"
   agm --json guard check "$S/acme/web/site/x"
   [ "$status" -eq 0 ]
-  [ "$(jr "$output" '[.level, .verdict] | join(" ")')" = "warn warn" ]
-  agm guard show acme/web
-  [[ "$output" == *"Level: warn"*"From: acme/web"* ]]
-  # except: a union down the tree; the root names the child's repository by its id
+  [ "$(jr "$output" .verdict)" = "not governed" ]
+  agm --json guard show acme/web
+  [ "$(jr "$output" '[.level, .from, (.errors | length)] | join(" ")')" = "block acme 0" ]
+  # the root names the subspace's repository by its id: left out, the rest of its guard kept,
+  # the subspace's repository guarded by its own cascade; said on the root, naming the subspace
+  sleep 1
   printf 'stores: {docs: docs}\nagents: {hooks: {before-edit: {guard: {level: block, except: [spec, acme/web/site]}}}}\n' > "$S/acme/space.yml"
   printf '\n' > "$S/acme/web/space.yml"
   agm --json guard check "$S/acme/web/site/x"
+  [ "$status" -eq 1 ]
+  [ "$(jr "$output" .verdict)" = block ]
+  agm --json guard check "$S/acme/spec/x"
   [ "$(jr "$output" .verdict)" = "not governed" ]
+  agm --json guard check "$S/acme/app/x"
+  [ "$(jr "$output" .verdict)" = block ]
+  agm --json guard show acme
+  [ "$(jr "$output" '.errors[0]')" = "agents.hooks.before-edit.guard.except: acme/web/site is the subspace acme/web's repository, not acme's: a space names only its own repositories (a bare name) and acme/web governs its own; it goes in acme/web's space.yml (wsm migrate) (left out; the rest of the guard stands)" ]
+  [ "$(jr "$output" '.unresolved | length')" = 0 ]
+  agm guard ls --columns=space,errors
+  [[ "$output" == *$'acme\tagents.hooks.before-edit.guard.except: acme/web/site is the subspace'*"acme/web's space.yml (wsm migrate)"* ]] || { echo "$output"; return 1; }
 }
 
 @test "the organisation's root need not be installed: its space.yml is a layer" {
@@ -347,6 +412,10 @@ STUB
   agm check
   [[ "$output" == *$'*\tguard\tacme\tok\tlevel block (acme)'* ]]
   [[ "$output" == *$'*\tguard\tacme/bad\tinvalid\tagents.hooks.before-edit.guard: block, warn, off or {level, except}'* ]]
+  space acme/sub 'agents: {hooks: {before-edit: {guard: {except: [acme/web/site]}}}}\n'
+  fixtures
+  agm check
+  [[ "$output" == *$'*\tguard\tacme/sub\tinvalid\tagents.hooks.before-edit.guard.except: acme/web/site is the space acme/web\'s repository, not acme/sub\'s'*"(left out; the rest of the guard stands)"* ]] || { echo "$output"; return 1; }
   [[ "$output" == *$'h1\tguard\tuser\tok\tpre-edit hook in place'* ]] || { echo "$output"; return 1; }
   [[ "$output" == *$'h2\tguard\tuser\tmissing'* ]]
 }

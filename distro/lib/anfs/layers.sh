@@ -10,6 +10,7 @@
 #
 #   anfs_layers_reset
 #   anfs_layers_add <name> [--file F | --json J | --pairs ARRAY] [--label L] [--at PATH]
+#                   [--default | --override]
 #       a layer, above those added before. --file: a YAML (or JSON) file, one document; a missing
 #       one states nothing. --json: the layer as JSON text (a value the caller read itself); with
 #       --file too, the JSON is the layer and the file is where it was read (in --json's layers).
@@ -17,19 +18,33 @@
 #       key, JSON scalar, key, JSON scalar... (a key has no \x1f; a value is no map or list).
 #       --label: what the YAML comment says (default the name: `# org`, `# space.yml`). --at:
 #       the layer's document sits at PATH in the merged one (an organisation's organization.yml at
-#       .organizations.acme)
-#   anfs_layers_rule <pattern> <rule>
+#       .organizations.acme). --default: its values are defaults (a tool's, the machine's), which
+#       bind no layer above: one may loosen a policy they state. --override: the person's escape
+#       (the machine's overrides): it may loosen a policy
+#   anfs_layers_rule <pattern> <rule> [<value>...]
 #       how the value at a path merges: merge (a map's keys, each by its own rule: the default for
 #       a map), override (the highest layer's value: the default for a scalar and a list),
 #       replace (a map, taken whole from the highest layer that has it), union (a list: every
-#       layer's items, each once, in the order first stated) or refuse (a layer may not change a
-#       value a lower one stated; a refused map refuses every value under it). A pattern is a
-#       path whose segments may be *: one key or index (.organizations.*.sources)
+#       layer's items, each once, in the order first stated), refuse (a layer may not change a
+#       value a lower one stated; a refused map refuses every value under it) or tighten (a
+#       policy's scalar, its values given loosest first, anfs-r43pk: a layer may state the same
+#       value or a stricter one, never a looser one than a lower layer's, unless that layer is a
+#       --default one or this one an --override one; a looser one is not applied, the stricter
+#       stands, and the try is kept in ANFS_LAYERS_LOOSE; a value not among them is not compared).
+#       A pattern is a path whose segments may be *: one key or index (.organizations.*.sources)
+#   anfs_layers_policies [<prefix>]
+#       a tighten rule for each policy in lib/anfs/policies (the one place a space.yml's policies
+#       are written) whose path is under <prefix> (a cascade mounted there: .agents.hooks), the
+#       prefix taken off; none: every one. anfs_policies_read: the file's lines, into
+#       ANFS_POLICIES (<path> US <values> US <by>)
 #   anfs_layers_merge
 #       merges the layers added, reading them with one yq for every --json layer and one for every
 #       --file layer (none for --pairs), whatever their number. 0; 1 when a layer could not be
 #       read or a refuse rule was broken (ANFS_LAYERS_ERR says what; the values merged so far are
-#       kept)
+#       kept). A policy's loosening is no failure: ANFS_LAYERS_LOOSE, an entry each, <path> US
+#       <the layer> US <its value> US <the value that stands> US <that value's layer> (values as
+#       JSON, layers by name). A caller makes a policy's every shape its one path (agm: a
+#       before-edit: off is {guard: {level: off}}), so no value above it clears it
 #   anfs_layers_set <path> <json> [<layer>]
 #       a value and its layer, for a caller that merged the value itself (anfs organization show:
 #       sources.sh's view); layer -: in the values only (--json), not in the YAML (a fact for
@@ -67,7 +82,11 @@ declare -ga _ALY_L_NAME=() _ALY_L_LABEL=() _ALY_L_FILE=() _ALY_L_JSON=() _ALY_L_
 # The rows of the --pairs layers, made when added; _ALY_L_PAIRS[i]: "<first> <count>" ("" none)
 declare -ga _ALY_PROWS=()
 # The rules: pattern, rule
-declare -ga _ALY_R_PAT=() _ALY_R_RULE=()
+declare -ga _ALY_R_PAT=() _ALY_R_RULE=() _ALY_R_ORDER=()
+# The layers whose values are defaults (--default), and those that may loosen a policy (--override)
+declare -gA _ALY_DEFAULT=() _ALY_OVERRIDE=()
+# A policy's loosenings, not applied (anfs_layers_merge)
+declare -ga ANFS_LAYERS_LOOSE=()
 # The values set, in the order set: path, path as a JSON array, JSON value, layer name; a slot
 # taken away is emptied (its path "-")
 declare -ga _ALY_V_PATH=() _ALY_V_ARR=() _ALY_V_JSON=() _ALY_V_LAYER=()
@@ -75,11 +94,11 @@ declare -gA _ALY_AT=() _ALY_LABEL=() _ALY_NOTE=()
 # How many values are set under each path (the whole document's not kept): _aly_clear and _aly_has
 # look only when there is something to find
 declare -gA _ALY_UNDER=()
-ANFS_LAYERS_ERR="" ANFS_LAYERS_FROM=""
+ANFS_LAYERS_ERR="" ANFS_LAYERS_FROM="" _ALY_ORDER=""
 
 anfs_layers_reset() {
   _ALY_L_NAME=() _ALY_L_LABEL=() _ALY_L_FILE=() _ALY_L_JSON=() _ALY_L_AT=() _ALY_L_PAIRS=() _ALY_PROWS=()
-  _ALY_R_PAT=() _ALY_R_RULE=()
+  _ALY_R_PAT=() _ALY_R_RULE=() _ALY_R_ORDER=() _ALY_DEFAULT=() _ALY_OVERRIDE=() ANFS_LAYERS_LOOSE=()
   _ALY_V_PATH=() _ALY_V_ARR=() _ALY_V_JSON=() _ALY_V_LAYER=()
   _ALY_AT=() _ALY_LABEL=() _ALY_NOTE=() _ALY_UNDER=()
   ANFS_LAYERS_ERR="" ANFS_LAYERS_FROM=""
@@ -114,7 +133,9 @@ anfs_layers_add() {
         _alyph=$(( ${#_ALY_PROWS[@]} - _alyps0 )) ;;
       --label) label="$2" ;;
       --at) at="$2" ;;
-      *) ANFS_LAYERS_ERR="anfs_layers_add: '$1' is not --file, --json, --label or --at"; return 1 ;;
+      --default) _ALY_DEFAULT[$name]=1; shift; continue ;;
+      --override) _ALY_OVERRIDE[$name]=1; shift; continue ;;
+      *) ANFS_LAYERS_ERR="anfs_layers_add: '$1' is not --file, --json, --pairs, --label, --at, --default or --override"; return 1 ;;
     esac
     shift 2
   done
@@ -127,9 +148,54 @@ anfs_layers_add() {
 anfs_layers_rule() {
   case "$2" in
     merge|override|replace|union|refuse) ;;
-    *) ANFS_LAYERS_ERR="anfs_layers_rule: '$2' is not merge, override, replace, union or refuse"; return 1 ;;
+    tighten) [[ $# -ge 4 ]] || { ANFS_LAYERS_ERR="anfs_layers_rule $1 tighten: its values, loosest first (two at least)"; return 1; } ;;
+    *) ANFS_LAYERS_ERR="anfs_layers_rule: '$2' is not merge, override, replace, union, refuse or tighten"; return 1 ;;
   esac
-  _ALY_R_PAT+=("$1") _ALY_R_RULE+=("$2")
+  _ALY_R_PAT+=("$1") _ALY_R_RULE+=("$2") _ALY_R_ORDER+=("${*:3}")
+}
+
+# lib/anfs/policies (beside this file), read once: ANFS_POLICIES, "<path> US <values> US <by>"
+declare -ga ANFS_POLICIES=()
+_ALY_POL_READ=false
+anfs_policies_read() {
+  local f="${BASH_SOURCE[0]%/*}/policies" line
+  local -a w=()
+  $_ALY_POL_READ && return 0
+  _ALY_POL_READ=true ANFS_POLICIES=()
+  [[ -f "$f" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%%#*}"
+    read -ra w <<< "$line"
+    # <path> <values...> <by>: the path, two values at least, and who applies it
+    (( ${#w[@]} >= 4 )) || continue
+    ANFS_POLICIES+=("${w[0]}$_ALY_US${w[*]:1:${#w[@]}-2}$_ALY_US${w[-1]}")
+  done < "$f"
+}
+
+anfs_layers_policies() {
+  local pre="${1:-}" e p v
+  anfs_policies_read
+  for e in ${ANFS_POLICIES[@]+"${ANFS_POLICIES[@]}"}; do
+    p="${e%%"$_ALY_US"*}" v="${e#*"$_ALY_US"}" v="${v%%"$_ALY_US"*}"
+    if [[ -n "$pre" ]]; then
+      [[ "$p" == "$pre."* || "$p" == "$pre["* ]] || continue
+      p="${p:${#pre}}"
+    fi
+    # shellcheck disable=SC2086 # the values, a word each
+    anfs_layers_rule "$p" tighten $v || return 1
+  done
+}
+
+# The rank of scalar <json> among <values> (loosest first, space-separated) into REPLY; 1 when it
+# is none of them
+_aly_rank() {
+  local v="$1" w i=0
+  [[ "$v" != \"*\" ]] || v="${v:1:${#v}-2}"
+  for w in $2; do
+    [[ "$w" == "$v" ]] && { REPLY=$i; return 0; }
+    i=$((i + 1))
+  done
+  return 1
 }
 
 anfs_layers_key() {
@@ -164,8 +230,10 @@ _aly_arr() {
 # declared winning; else refuse when a refused map holds it; else "" (the default for its kind)
 _aly_rule() {
   local p="$1" i a rule=""
+  _ALY_ORDER=""
   for i in "${!_ALY_R_PAT[@]}"; do
-    ! _aly_match "${_ALY_R_PAT[$i]}" "$p" || rule="${_ALY_R_RULE[$i]}"
+    _aly_match "${_ALY_R_PAT[$i]}" "$p" || continue
+    rule="${_ALY_R_RULE[$i]}" _ALY_ORDER="${_ALY_R_ORDER[$i]}"
   done
   REPLY="$rule"
   [[ -z "$rule" ]] || return 0
@@ -432,7 +500,19 @@ anfs_layers_merge() {
             _aly_put "$p" "$arr" "$json" "$name"
           fi
           ;;
-        *) _aly_put "$p" "$arr" "$json" "$name" ;;
+        *)
+          # a policy: a value looser than a binding layer's is not applied (anfs-r43pk)
+          if [[ "$rule" == tighten && -z "${_ALY_OVERRIDE[$name]:-}" && -n "${_ALY_AT[$p]+x}" ]]; then
+            q="${_ALY_AT[$p]}"
+            if [[ -z "${_ALY_DEFAULT[${_ALY_V_LAYER[$q]}]:-}" ]] && _aly_rank "$json" "$_ALY_ORDER"; then
+              n="$REPLY"
+              if _aly_rank "${_ALY_V_JSON[$q]}" "$_ALY_ORDER" && (( n < REPLY )); then
+                ANFS_LAYERS_LOOSE+=("$p$_ALY_US$name$_ALY_US$json$_ALY_US${_ALY_V_JSON[$q]}$_ALY_US${_ALY_V_LAYER[$q]}")
+                continue
+              fi
+            fi
+          fi
+          _aly_put "$p" "$arr" "$json" "$name" ;;
       esac
     done
   done

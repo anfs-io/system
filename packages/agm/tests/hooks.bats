@@ -191,8 +191,15 @@ acme() {
   [ "$status" -eq 0 ]
   agm --json hook run before-edit -- "$T/nowhere/x"
   [ "$status" -eq 0 ] && [ "$(jr "$output" '.decision + " " + .actions[0].status')" = "none off" ]
-  # before-edit: off in a layer turns the guard off there
+  # before-edit: off is the guard's level off: in a subspace under block, a loosening not applied
   printf 'agents: {hooks: {before-edit: off}}\n' > "$S/acme/web/space.yml"
+  agm --json guard check "$S/acme/web/site/x"
+  [ "$(jr "$output" '.verdict + " " + .level')" = "block block" ]
+  agm --json guard show acme/web
+  [ "$(jr "$output" '.from + " " + (.loosened | length | tostring)')" = "acme 1" ]
+  # in the root space, where nothing above states it: off there
+  sleep 1
+  printf 'agents: {hooks: {before-edit: off}}\n' > "$S/acme/space.yml"
   agm --json guard check "$S/acme/web/site/x"
   [ "$(jr "$output" '.verdict + " " + .level')" = "allowed off" ]
   agm --json guard show acme/web
