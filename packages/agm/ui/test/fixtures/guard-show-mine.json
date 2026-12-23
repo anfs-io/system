@@ -1,0 +1,1 @@
+{"space":"mine","level":"block","from":"mine","level_from":"space.yml","dir":"/home/me/spaces/mine","layers":[{"space":"mine","guard":"{\"level\":\"block\",\"except\":[\"events\"]}"}],"repos":[],"unresolved":["mine/events"],"errors":[],"skip":{"until":null,"reason":null,"by":null,"space":null}}

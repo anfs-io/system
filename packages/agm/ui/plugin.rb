@@ -3,10 +3,10 @@
 # agm's pages in anfs-ui (anfs-1msga): a space's long-running agents, the agents the sources
 # define, and this host's harnesses, session hosts and drift. Read only through the toolkit API,
 # with the Ruby SDK's typed methods (plugin.read { it.agm.status }; agm's package.yml opens it,
-# meta: {rpc: true}): agm.status, agm.run.list,
-# agm.list, agm.show, agm.harness.list, agm.harness.show, agm.host.list and agm.check, all --grant
-# read. Written only by agm.up and agm.down, as the ui's jobs (an action's call, with yes), by a
-# viewer who may act (the ui's may_act?); the toolkit API's grant decides the rest (a read grant
+# meta: {rpc: true}): agm.status, agm.run.list, agm.list, agm.show, agm.harness.list,
+# agm.harness.show, agm.host.list, agm.check, agm.hook.list and agm.guard.show (a space's Hooks
+# section), all --grant read. Written only by agm.up and agm.down, as the ui's jobs (an action's
+# call, with yes), by a viewer who may act (the ui's may_act?); the toolkit API's grant decides the rest (a read grant
 # refuses them). What needs a terminal (agm attach: --grant terminal) is shown as the command to
 # run, never called.
 #
@@ -40,6 +40,15 @@ Anfs::Plugin.define("agents", label: "Agents") do
       id = space.respond_to?(:space) ? space.space : space.to_h.transform_keys(&:to_s)["space"]
       agents = AgmUi.rows(read { it.agm.status }, AgmUi::Agent).select { it.space == id }
       Views::Agents::SpaceSection.new(space: id, agents:) unless agents.empty?
+    end
+
+    # Its lifecycle hooks (anfs-1msga: agm hook list, each event's actions and layer) and its guard
+    # (anfs-1cmao: agm guard show, the before-edit hook's level, repositories, a live skip; a skip
+    # is a terminal's, shown as the command)
+    space_section("Hooks") do |space|
+      id = space.respond_to?(:space) ? space.space : space.to_h.transform_keys(&:to_s)["space"]
+      hooks = AgmUi.rows(read { it.agm.hook.list }, AgmUi::Hook).select { it.space == id }
+      Views::Hooks::SpaceSection.new(space: id, hooks:, guard: read { it.agm.guard.show(space: id) })
     end
   end
 

@@ -31,12 +31,16 @@ module AgmUi
   Host = Data.define(:host, :status, :package, :current, :priority, :adapter)
   Drift = Data.define(:harness, :part, :scope, :status, :detail, :space)
 
+  # A space's event and its hooks (agm hook list)
+  Hook = Data.define(:space, :event, :actions, :from, :errors)
+
   # Each status's tone (Views::Badge: good, warn, bad, mute), the one language every page uses:
   # anfsd's states (agm help agents), a definition's, a run's, a harness's, a host's, a drift row's
   TONES = {
     "running" => :good, "starting" => :good, "ok" => :good, "completed" => :good, "working" => :good,
     "backoff" => :warn, "budget" => :warn, "paused" => :warn, "missing" => :warn, "partial" => :warn,
-    "replaced" => :warn, "no-adapter" => :warn, "held" => :warn,
+    "replaced" => :warn, "no-adapter" => :warn, "held" => :warn, "warn" => :warn, "unsupported" => :mute,
+    "block" => :good,
     "crashed" => :bad, "invalid" => :bad, "refused" => :bad, "failed" => :bad,
     "down" => :mute, "off" => :mute, "not started" => :mute, "skipped" => :mute, "available" => :mute
   }.freeze

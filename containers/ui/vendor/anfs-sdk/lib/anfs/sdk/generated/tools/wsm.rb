@@ -465,7 +465,9 @@ module Anfs
         # stores.also, guard.also (and policy's governs) and links: name become
         # repositories entries with source: (linked into the space; the rest is
         # dropped and said), and those keys go;
-        # dispatch: becomes rules: (as: is wake:); a file of two YAML documents (an id:
+        # dispatch: becomes rules: (as: is wake:); guard: (with what the steps above
+        # put there) becomes the before-edit hook's guard, agents.hooks.before-edit.guard
+        # {level, except} (agm help hooks); a file of two YAML documents (an id:
         # above a ---) one. Comments are kept where yq keeps them; --commit commits
         # them in their sources. A space already in the new shape is left as it is
         #

@@ -8,7 +8,8 @@ module Anfs
     module Tools
       # the agent manager: agents, harnesses, and what each runs
       #
-      # The tool agm (anfs/agm). agm: 15 methods, the groups harness, host, guard, skip, config, run.
+      # The tool agm (anfs/agm). agm: 15 methods, the groups harness, host, guard, skip, hook, config,
+      # run.
       class Agm < ::Anfs::SDK::Tool
         # The agm harness commands
         def harness
@@ -28,6 +29,11 @@ module Anfs
         # The agm skip commands
         def skip
           @skip ||= Skip.new(@client)
+        end
+
+        # The agm hook commands
+        def hook
+          @hook ||= Hook.new(@client)
         end
 
         # The agm config commands
@@ -1028,11 +1034,12 @@ module Anfs
 
           # Each installed space's guard: SPACE LEVEL FROM REPOS
           #
-          # The guard in effect on each installed space (its space.yml's guard:, in the
-          # cascade organisation, ancestors, space, then AGM_GUARD_LEVEL): LEVEL block,
-          # warn or off (- when no layer states one: not governed), FROM the layer that
-          # says it (a space, or AGM_GUARD_LEVEL), REPOS the repositories it covers (the
-          # space's own, but its docs stores and guard.except). agm help guard
+          # The guard in effect on each installed space (the before-edit hook's guard
+          # action: agents.hooks.before-edit.guard, in the hooks' cascade, then
+          # AGM_GUARD_LEVEL): LEVEL block, warn or off (- when no layer states one: not
+          # governed), FROM the layer that says it (a space, the machine's, an
+          # environment variable), REPOS the repositories it covers (the space's own, but
+          # its docs stores and the guard's except). agm help guard
           #
           # Method agm.guard.list (agm guard list; aliases: ls). Grant: read. Package: anfs/agm.
           # Experimental: it may change or go in any release.
@@ -1083,11 +1090,12 @@ module Anfs
             call("agm.guard.list", params, &)
           end
 
-          # One space's guard: its level, each layer, the repos covered, a live skip
+          # One space's guard: its level, its layers, the repos, a live skip
           #
           # SPACE: a wsm space; none, the one at the current directory. Layers: what
-          # each of the cascade's space.yml files states (organisation first). Errors:
-          # what is wrong with the space's guard: (the guard is skipped there);
+          # each of the cascade's space.yml files states as before-edit's guard
+          # (organisation first), and the machine's. Errors: what is wrong with the
+          # space's guard (the guard is skipped there);
           # Unresolved: except's names that are no repository
           #
           # Method agm.guard.show (agm guard show). Grant: read. Package: anfs/agm.
@@ -1256,6 +1264,133 @@ module Anfs
               "yes" => yes
             }
             call("agm.skip.end", params, &)
+          end
+        end
+
+        # agm hook: 3 methods
+        class Hook < ::Anfs::SDK::Tool
+          # The result of agm.hook.list: a row with the fields actions (Array<String>), errors (String, nil),
+          # event (String, nil), from (String, nil), space (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            actions: :array,
+            errors: nil,
+            event: nil,
+            from: nil,
+            space: nil
+          )
+
+          # Each installed space's hooks: SPACE EVENT ACTIONS FROM
+          #
+          # A row per event a space's cascade declares (start, idle, waiting, before-edit,
+          # stop): its actions (read, run, deliver, notify, guard; off when it is turned
+          # off) and the layer that says it. agm help hooks
+          #
+          # Method agm.hook.list (agm hook list; aliases: ls). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
+          # @param event [String, Array<String>] Only the rows whose event matches: globs (--event=GLOBS)
+          # @param actions [String, Array<String>] Only the rows whose actions matches: globs (--actions=GLOBS)
+          # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
+          # @param errors [String, Array<String>] Only the rows whose errors matches: globs (--errors=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            yes: nil,
+            space: nil,
+            event: nil,
+            actions: nil,
+            from: nil,
+            errors: nil,
+            sort: nil,
+            columns: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "space" => space,
+              "event" => event,
+              "actions" => actions,
+              "from" => from,
+              "errors" => errors,
+              "sort" => sort,
+              "columns" => columns,
+              "pattern" => pattern
+            }
+            call("agm.hook.list", params, &)
+          end
+
+          # One space's hooks merged, each value's layer beside it
+          #
+          # SPACE: a wsm space; none, the one at the current directory. As YAML in
+          # space.yml's shape, each value with a comment naming its layer (the machine's
+          # default, a space, the machine's override, the environment); --json: {values,
+          # provenance, layers, errors}
+          #
+          # Method agm.hook.show (agm hook show). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param space [String, Numeric] (the argument [space])
+          # @return [String, Hash] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            yes: nil,
+            space: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "space" => space
+            }
+            call("agm.hook.show", params, &)
+          end
+
+          # Run an event's hooks for a space: the runner every caller uses
+          #
+          # The harnesses' adapters run it (start, before-edit), the session host's
+          # (idle, waiting), cxm's (stop). The text the event adds to the session on
+          # stdout; --json: {event, space, dir, decision, reason, text, actions}
+          # (decision deny, note or none; each action's status ok, refused, failed,
+          # truncated, unsupported or off). before-edit takes the path to be changed:
+          # its guard (agm guard check); exit 1 on block. A directory in no installed
+          # space: nothing, exit 0
+          #
+          # Method agm.hook.run (agm hook run). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param space [String, Numeric] The space (default: --dir's, else the current directory's) (space)
+          # @param dir [String, Numeric] The session's directory (default: the current one) (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param event [String, Numeric] (required; the argument event)
+          # @param path [String, Numeric] (the argument [path])
+          # @return [String, Hash] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def run(
+            event:,
+            space: nil,
+            dir: nil,
+            yes: nil,
+            path: nil,
+            &
+          )
+            params = {
+              "space" => space,
+              "dir" => dir,
+              "yes" => yes,
+              "event" => event,
+              "path" => path
+            }
+            call("agm.hook.run", params, &)
           end
         end
 
