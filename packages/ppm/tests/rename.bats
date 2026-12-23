@@ -192,8 +192,9 @@ points() { readlink "$HOME/$1"; }
   [[ "$(points .config/old/rc)" == *"/packages/new/home/.config/old/rc" ]]
   : > "$MARK"
 
-  run ppm_tidy
-  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  # called, not run: under set -e, as ppm runs it (no links to make again is no failure)
+  ppm_tidy > "$BATS_TEST_TMPDIR/out" 2>&1
+  output=$(cat "$BATS_TEST_TMPDIR/out")
   [[ "$output" == *"core/old"*"renamed"*"-> core/new: its record (merged into the one installed)"* ]]
   [ ! -e "$(tracker core/old)" ]
   # the stub's own claim on it gone; the person's and core/app's kept

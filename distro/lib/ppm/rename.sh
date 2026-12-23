@@ -35,7 +35,7 @@ ppm_renames_load() {
   _ppm_repos_loaded
   for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
     for f in "${ANFS_SRC_KDIRS[$i]}"/*/package.yml; do
-      [[ -f "$f" ]] && metas+=("$f")
+      if [[ -f "$f" ]]; then metas+=("$f"); fi
     done
   done
   (( ${#metas[@]} )) || return 0
@@ -136,8 +136,12 @@ ppm_pkg_fold() {
       .files = ((if strenv(H) == "true" then (.files // []) else [] end) + (strenv(R) | split("\n") | map(select(. != ""))) | unique)
       | with(select((.files | length) == 0); del(.files))' "$nt") && _tracker_write "$nt" "$out"$'\n' ||
     ppm_fail "could not write $new's tracker" || true
-  fact="-> $new: its record$( ((n > 0)) && echo ", $n $( ((n == 1)) && echo link || echo links) made again")"
-  $had && fact+=" (merged into the one installed)"
+  # (no command substitution whose status is a test: under set -e an assignment fails with it)
+  fact="-> $new: its record"
+  if (( n == 1 )); then fact+=", 1 link made again"
+  elif (( n > 1 )); then fact+=", $n links made again"
+  fi
+  if $had; then fact+=" (merged into the one installed)"; fi
   if (( ${#PPM_GONE_LEFT[@]} )); then
     fact+="; left (not its links):"
     for rel in "${PPM_GONE_LEFT[@]}"; do fact+=" ~/$rel"; done
