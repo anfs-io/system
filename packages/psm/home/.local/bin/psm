@@ -798,6 +798,40 @@ cmd___adopt() {
   return $rc
 }
 
+# Plumbing for stm (lib/anfs/stacks.sh, stack_tidy_renamed: a stack core renamed): every skill's
+# claim <old> is <new> (by:, each label once). Prints how many skills had it, 0 when none; 75 when
+# another psm run holds the record. Usage: psm __reclaim <old claim> <new claim>
+cmd___reclaim() {
+  local old="${1:-}" new="${2:-}" n out
+  if [[ $# -ne 2 || -z "$old" || -z "$new" ]]; then
+    echo "psm: usage: psm __reclaim <old claim> <new claim>" >&2
+    return 64
+  fi
+  _rec_file
+  # nothing names it: no lock, no yq
+  [[ -f "$REC" ]] && grep -qF -- "$old" "$REC" || { echo 0; return 0; }
+  _psm_lock
+  n=$(O="$old" yq '[.skills[]? | select((.by // []) | any_c(. == strenv(O)))] | length' "$REC")
+  if (( n > 0 )); then
+    out=$(O="$old" N="$new" yq '(.skills[]? | select(.by != null) | .by) |= (map(select(. == strenv(O)) = strenv(N)) | unique)' "$REC") &&
+      anfs_record_write "$REC" "$out" || return 1
+  fi
+  echo "$n"
+}
+
+# The record's run lock for a plumbing command (cli_before_command takes it for the others): 75
+# when another psm run holds it; released at exit
+_psm_lock() {
+  [[ -z "$PSM_RUN_LOCK" ]] || return 0
+  PSM_RUN_LOCK="$PSM_STATE_HOME/run.lock"
+  mkdir -p "$PSM_STATE_HOME"
+  if ! anfs_record_lock "$PSM_RUN_LOCK"; then
+    PSM_RUN_LOCK=""
+    echo "psm: another psm run is changing the skills ($ANFS_LOCK_WHY); run this again once it is done" >&2
+    exit 75
+  fi
+}
+
 cmd_path() {
   echo "$PSM_CONFIG_HOME"
 }

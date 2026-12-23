@@ -575,3 +575,23 @@ git_source() {
   [[ $'\n'"$output"$'\n' == *$'\n'hello$'\n'c/hello$'\n'* ]]
   [[ "$output" != *extra* ]]
 }
+
+@test "__reclaim (stm's, a stack renamed): every skill's claim, each label once; 0 and the record untouched when none has it" {
+  mkdir -p "${REC%/*}"
+  printf 'skills:\n  - {address: a/x, by: [stack:o/a, stack:o/b]}\n  - {address: a/y, by: [stack:o/a]}\n  - {address: a/z}\n' > "$REC"
+  run psm __reclaim stack:o/a stack:o/b
+  [ "$status" -eq 0 ] && [ "$output" = 2 ]
+  [ "$(yq -r '[.skills[] | (.by // []) | join(",")] | join(" ")' "$REC")" = "stack:o/b stack:o/b " ]
+  before=$(cksum < "$REC")
+  run psm __reclaim stack:o/a stack:o/c
+  [ "$status" -eq 0 ] && [ "$output" = 0 ] && [ "$(cksum < "$REC")" = "$before" ]
+  run psm __reclaim stack:o/a
+  [ "$status" -eq 64 ]
+  # another psm run holds the record: 75, nothing changed
+  printf 'skills:\n  - {address: a/x, by: [stack:o/a]}\n' > "$REC"
+  mkdir -p "${REC%/*}/run.lock"
+  sleep 300 & echo $! > "${REC%/*}/run.lock/pid"
+  run psm __reclaim stack:o/a stack:o/b
+  kill %1 2>/dev/null || true
+  [ "$status" -eq 75 ] && [ "$(yq -r '.skills[0].by[0]' "$REC")" = stack:o/a ]
+}
