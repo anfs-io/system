@@ -14,6 +14,9 @@ module Anfs
     def needs_terminal? = exit_code == NEEDS_TERMINAL
 
     def refused? = code == REFUSED
+
+    # The toolkit API was not reached (no tool answered: a ConnectionError), not a tool's error
+    def unreachable? = !ok? && code.nil? && exit_code.nil?
   end
 
   # A confirm or a sudo the toolkit API cannot respond to: the command has to be run by a person.
