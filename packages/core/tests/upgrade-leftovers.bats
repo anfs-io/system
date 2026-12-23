@@ -65,21 +65,21 @@ pkg() {
 # The host bp1's upgrade met: the toolkit; anfs/op installed (its 5 files), then renamed in its
 # source to anfs/1password, which now has ~/.config/zsh/op.zsh and is installed; a harness whose
 # skills folder is ~/.claude/skills; three skill dirs there from before psm, a copy of stack's
-# chorus-hello, core's pmm-images as it was on 2026-11-29 (bp1's, old psm's copy), a copy of
+# probe-hello, core's pmm-images as it was on 2026-11-29 (bp1's, old psm's copy), a copy of
 # core's pcm-containers the person changed; the person's own opm.env
 old_host() {
   pkg op .local/bin/opm .config/mise/conf.d/op.toml .config/zsh/op.zsh .config/zsh/ssh/op.zsh .config/opm/opm.env
   pkg harness
   printf 'version: 0.1.0\nmeta:\n  agent: claude-code\n  skills:\n    user: "~/.claude/skills"\n' > "$DIR/anfs/extensions/packages/harness/package.yml"
-  mkdir -p "$DIR/anfs/extensions/skills/chorus-hello"
-  printf -- '---\nname: chorus-hello\ndescription: test\n---\nhello\n' > "$DIR/anfs/extensions/skills/chorus-hello/SKILL.md"
+  mkdir -p "$DIR/anfs/extensions/skills/probe-hello"
+  printf -- '---\nname: probe-hello\ndescription: test\n---\nhello\n' > "$DIR/anfs/extensions/skills/probe-hello/SKILL.md"
   run setup_anfs
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   run timeout 120 ppm install -y anfs/op anfs/harness </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ -L "$HOME/.config/zsh/op.zsh" ] && [ -f "$ST/ppm/installed/anfs/op.yml" ]
   mkdir -p "$HOME/.claude/skills"
-  cp -R "$DIR/anfs/extensions/skills/chorus-hello" "$HOME/.claude/skills/chorus-hello"
+  cp -R "$DIR/anfs/extensions/skills/probe-hello" "$HOME/.claude/skills/probe-hello"
   cp -R "$REPO/skills/pcm-containers" "$HOME/.claude/skills/pcm-containers"
   git -C "$REPO" archive 00c99a7 skills/pmm-images | tar -x -C "$T"
   not diff -rq "$T/skills/pmm-images" "$REPO/skills/pmm-images" >/dev/null
@@ -113,10 +113,10 @@ cleared() {
     [[ "$(readlink "$HOME/.config/zsh/op.zsh")" == *packages/1password/* ]] || { echo "1password's op.zsh touched"; return 1; }
   run timeout 120 ppm check </dev/null
   [ "$status" -eq 0 ] || { echo "ppm check: $output"; return 1; }
-  [ -L "$HOME/.claude/skills/chorus-hello" ] || { echo "chorus-hello not linked"; return 1; }
-  [ "$(cd -P "$HOME/.claude/skills/chorus-hello" && pwd)" = "$DIR/anfs/extensions/skills/chorus-hello" ]
-  [ "$(cat "$ST"/psm/backup/*/.claude/skills/chorus-hello/SKILL.md)" = "$(cat "$DIR/anfs/extensions/skills/chorus-hello/SKILL.md")" ] ||
-    { echo "chorus-hello not in psm's backup"; return 1; }
+  [ -L "$HOME/.claude/skills/probe-hello" ] || { echo "probe-hello not linked"; return 1; }
+  [ "$(cd -P "$HOME/.claude/skills/probe-hello" && pwd)" = "$DIR/anfs/extensions/skills/probe-hello" ]
+  [ "$(cat "$ST"/psm/backup/*/.claude/skills/probe-hello/SKILL.md)" = "$(cat "$DIR/anfs/extensions/skills/probe-hello/SKILL.md")" ] ||
+    { echo "probe-hello not in psm's backup"; return 1; }
   [ "$(cd -P "$HOME/.claude/skills/pmm-images" && pwd)" = "$(cd -P "$REPO/skills/pmm-images" && pwd)" ] || { echo "pmm-images not linked"; return 1; }
   [ "$(git -C "$REPO" show 00c99a7:skills/pmm-images/SKILL.md)" = "$(cat "$ST"/psm/backup/*/.claude/skills/pmm-images/SKILL.md)" ] ||
     { echo "pmm-images not in psm's backup"; return 1; }
@@ -128,7 +128,7 @@ cleared() {
 said() {
   [ "$(grep -c 'anfs/op' <<<"$1")" -eq 1 ] || { echo "anfs/op's lines: $1"; return 1; }
   grep 'anfs/op' <<<"$1" | grep -q 'opm.env' || { echo "opm.env not named: $1"; return 1; }
-  [ "$(grep -c 'chorus-hello' <<<"$1")" -eq 1 ] || { echo "chorus-hello's lines: $1"; return 1; }
+  [ "$(grep -c 'probe-hello' <<<"$1")" -eq 1 ] || { echo "probe-hello's lines: $1"; return 1; }
   [ "$(grep -c 'pmm-images' <<<"$1")" -eq 1 ] || { echo "pmm-images' lines: $1"; return 1; }
   [ "$(grep -c 'pcm-containers' <<<"$1")" -eq 1 ] || { echo "pcm-containers' lines: $1"; return 1; }
 }
@@ -141,7 +141,7 @@ said() {
   cleared
   # a rerun: nothing left to clear, nothing said of them
   run timeout 300 ppm upgrade </dev/null
-  [[ "$output" != *anfs/op* && "$output" != *chorus-hello* && "$output" != *pmm-images* ]] || { echo "$output"; return 1; }
+  [[ "$output" != *anfs/op* && "$output" != *probe-hello* && "$output" != *pmm-images* ]] || { echo "$output"; return 1; }
   # the changed copy is still named, every time, until the person moves it
   [ "$(grep -c 'pcm-containers' <<<"$output")" -eq 1 ]
 }

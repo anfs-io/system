@@ -525,7 +525,6 @@ stdin: {}" ]
   run --separate-stderr ev validate
   [ "$status" -eq 69 ]
   [[ "$stderr" == *"event validate runs anfsd validate, the validator anfs/anfsd ships"*"next: ppm install anfs/anfsd"* ]]
-  [[ "$stderr" != *"install chorus"* ]]
   # no core/nats either (the base): the same, without its bus.sh
   rm "$HOME/.local/lib/anfs.d/nats"
   run --separate-stderr ev ANFSD_BIN="$T/anfsd" validate

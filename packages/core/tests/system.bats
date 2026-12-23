@@ -106,7 +106,7 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   for p in anfs ppm psm wsm dsm node; do [[ "$output" == *"anfs/$p"* ]]; done
   # nor the extensions: containers (pcm, with podman and varlock) and machines are anfs package's
   [[ "$output" != *pmm* && "$output" != *qemu* && "$output" != *anfs/pcm* && "$output" != *anfs/podman* ]]
-  # the base (units/chorus.md decision 20): no container, no machine, not the bus nor the dashboard
+  # the base (the person, 2026-12-15): no container, no machine, not the bus nor the dashboard
   [[ "$output" != *anfs/ui* && "$output" != *anfs/nats* && "$output" != *anfs/anfsd* ]]
   [ "$(yq -r '(.containers // []) + (.machines // []) | length' "$REPO/stacks/system/stack.yml")" = 0 ]
 }
@@ -134,12 +134,6 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   # a plain volume (allowed), not pcm 0.13's optional x-pcm.mounts source:, which is gone
   yq -r '.services.ui.volumes[]' "$REPO/containers/ui/compose.yml" | grep -qx '${HOME}/.local/state/nats/users/reader:/run/secrets/anfs-bus-reader:ro'
   [ "$(yq -r '.["x-pcm"].mounts // [] | length' "$REPO/containers/ui/compose.yml")" = 0 ]
-  not grep -rEq "(anfs|stm) install chorus" "$REPO/containers/ui/lib" "$REPO/containers/ui/views"
-}
-
-@test "core's code names no stack of another source: no 'stm install chorus' (events validate names anfs/anfsd)" {
-  [ -d "$REPO/packages/core/home" ]
-  not grep -rEIq "(anfs|stm) install chorus" "$REPO"/packages/*/home
 }
 
 @test "the base has no bus commands: anfs --help names none, anfs bus is unknown, anfs/core ships no bus.sh" {

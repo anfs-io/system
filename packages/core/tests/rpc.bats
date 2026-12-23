@@ -52,7 +52,7 @@ cli_cmd quiet "Prints nothing"
 cli_cmd validate "A read that says what it did" --grant read
 cli_cmd implode "Removes everything" --opt "-y --yes: Do not ask"
 cmd_list() {
-  # RPC_TEST_BIG: a large result (chorus's list), after a blank line, past any pipe's buffer
+  # RPC_TEST_BIG: a large result (a records tool's list), after a blank line, past any pipe's buffer
   if [[ -n "\${RPC_TEST_BIG:-}" ]] && anfs_json_on; then
     printf '\n  ['; local i; for ((i = 0; i < 3000; i++)); do printf '{"name":"core/p%05d","pad":"%0100d"},' "\$i" 0; done
     printf '{"name":"last"}]\n'; return
