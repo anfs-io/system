@@ -180,6 +180,10 @@ setup_fns() {
   source "$REPO/distro/lib/anfs/setup.sh"
   ANFS_DISTRO_BIN="$BATS_TEST_TMPDIR/stubs/bin"
   mkdir -p "$ANFS_DISTRO_BIN"
+  # the stubs' prefix as a checkout's distro/ (every layer's setup file); a test of anfs-core
+  # alone removes it
+  mkdir -p "$BATS_TEST_TMPDIR/stubs/share/anfs/setup.d"
+  cp "$REPO/distro/share/anfs/setup.d/"*.yml "$BATS_TEST_TMPDIR/stubs/share/anfs/setup.d/"
 }
 stub() {  # stub <cmd> <body>
   printf '#!/bin/bash\n%s\n' "$2" > "$ANFS_DISTRO_BIN/$1"
@@ -246,4 +250,38 @@ stub() {  # stub <cmd> <body>
   stub stm 'exit 3'
   run _setup_toolkit
   [ "$status" -eq 3 ]
+}
+
+@test "_setup_toolkit: the anfs layer (its formula's setup file, a checkout's): its stacks, then its packages, then the ones named" {
+  setup_fns
+  stub stm "echo \"stm \$*\" >> '$BATS_TEST_TMPDIR/calls'"
+  stub ppm "echo \"ppm \$*\" >> '$BATS_TEST_TMPDIR/calls'"
+  run _setup_toolkit acme/extra
+  [ "$status" -eq 0 ] || { echo "$status: $output"; return 1; }
+  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'stm install anfs/system -y' 'ppm __tidy' 'ppm install -y anfs/herdr' 'ppm install -y acme/extra')" ]
+}
+
+@test "_setup_toolkit: anfs-core alone (no layer's setup file): no stack, only the packages named" {
+  setup_fns
+  rm -rf "$BATS_TEST_TMPDIR/stubs/share"
+  stub stm "echo \"stm \$*\" >> '$BATS_TEST_TMPDIR/calls'"
+  stub ppm "echo \"ppm \$*\" >> '$BATS_TEST_TMPDIR/calls'"
+  run _setup_toolkit acme/extra
+  [ "$status" -eq 0 ] || { echo "$status: $output"; return 1; }
+  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'ppm __tidy' 'ppm install -y acme/extra')" ]
+}
+
+@test "_setup_layers: the files in name order, ANFS_SETUP_LAYERS another directory; one that is not YAML stops, naming it" {
+  setup_fns
+  local d="$BATS_TEST_TMPDIR/layers"
+  mkdir -p "$d"
+  printf 'stacks: [anfs/system]\npackages: [anfs/herdr]\n' > "$d/anfs.yml"
+  printf 'stacks: [acme/nodes]\n' > "$d/fleet.yml"
+  ANFS_SETUP_LAYERS="$d" _setup_layers
+  [ "${SETUP_STACKS[*]}" = "anfs/system acme/nodes" ]
+  [ "${SETUP_PACKAGES[*]}" = "anfs/herdr" ]
+  printf 'stacks: [\n' > "$d/zz.yml"
+  ANFS_SETUP_LAYERS="$d" run _setup_layers
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"zz.yml: not a layer's setup file"* ]]
 }

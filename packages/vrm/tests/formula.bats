@@ -126,5 +126,56 @@ tap_remote() { git --git-dir="$REMOTES/acme/homebrew-tap.git" "$@"; }
   sed -i.bak 's|formula: {repo: acme/nowhere, file: Formula/acme.rb, |formula: {repo: acme/nowhere, |' "$HOME/mine/releases/acme/release.yml"
   run vrm show acme
   [ "$status" -eq 1 ]
-  [[ "$output" == *"a part's formula: is {repo: <the tap, owner/name>, file: <the formula in it>, url: "* ]]
+  [[ "$output" == *"a part's formula: is {repo: <the tap, owner/name>, file: <the formula in it, or a list of them>, url: "* ]]
+}
+
+@test "file: a list: one release sets each formula to the same tarball, one commit, one push; -n prints each" {
+  # a second formula in the tap (as anfs's anfs-core and anfs, from one tag)
+  sed 's/class Acme /class AcmeCore /' "$TAP/Formula/acme.rb" > "$TAP/Formula/acme-core.rb"
+  git -C "$TAP" add Formula/acme-core.rb && git -C "$TAP" commit -qm acme-core && git -C "$TAP" push -q origin main
+  TAP_HEAD=$(git -C "$TAP" rev-parse HEAD)
+  sed -i.bak 's|file: Formula/acme.rb,|file: [Formula/acme-core.rb, Formula/acme.rb],|' "$HOME/mine/releases/acme/release.yml"
+  git -C "$HOME/mine" commit -qam "two formulas"
+  git -C "$HOME/mine" push -q origin main
+  publish_sums v0.2.0
+  vrm cut acme
+  vrm gate acme
+  run vrm freeze acme -n
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"--- Formula/acme-core.rb, as it would be:"*"--- Formula/acme.rb, as it would be:"* ]]
+  [[ "$output" == *"--only -- Formula/acme-core.rb Formula/acme.rb"* ]]
+  [ "$(git -C "$TAP" rev-parse HEAD)" = "$TAP_HEAD" ]
+  # the tag first (the tarball is not there yet: stopped at the formula, the tap untouched), then
+  # the tarball, then the freeze again
+  run vrm freeze acme
+  [ "$status" -eq 1 ]
+  [ "$(git -C "$TAP" rev-parse HEAD)" = "$TAP_HEAD" ]
+  publish_tarball v0.2.0
+  sha="$REPLY"
+  run vrm freeze acme
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"core"*"formula"*"acme/homebrew-tap Formula/acme-core.rb, Formula/acme.rb: $SUMS_BASE/v0.2.0.tar.gz, sha256 ${sha:0:12}, pushed to origin main"* ]]
+  local f
+  for f in Formula/acme-core.rb Formula/acme.rb; do
+    tap_remote show "main:$f" | grep -qx "  url \"$SUMS_BASE/v0.2.0.tar.gz\""
+    tap_remote show "main:$f" | grep -qx "  sha256 \"$sha\""
+    tap_remote show "main:$f" | grep -qx '  version "0.2.0"'
+  done
+  [ "$(git -C "$TAP" rev-list --count "$TAP_HEAD"..main)" = 1 ]
+  [ "$(git -C "$TAP" log -1 --format=%s)" = "release acme 0.2.0: Formula/acme-core.rb, Formula/acme.rb" ]
+  [ "$(git -C "$TAP" diff --name-only "$TAP_HEAD" main | sort | tr '\n' ' ')" = "Formula/acme-core.rb Formula/acme.rb " ]
+}
+
+@test "file: a list with a formula the tap does not have stops the step before any is written" {
+  sed -i.bak 's|file: Formula/acme.rb,|file: [Formula/acme.rb, Formula/nope.rb],|' "$HOME/mine/releases/acme/release.yml"
+  git -C "$HOME/mine" commit -qam "a missing formula"
+  git -C "$HOME/mine" push -q origin main
+  publish_sums v0.2.0
+  vrm cut acme
+  vrm gate acme
+  run vrm freeze acme
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"core"*"failed"*"formula: Formula/nope.rb: no such file in acme/homebrew-tap"* ]]
+  [ "$(git -C "$TAP" rev-parse HEAD)" = "$TAP_HEAD" ]
+  [ -z "$(git -C "$TAP" status --porcelain)" ]
 }

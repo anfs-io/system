@@ -197,3 +197,6 @@ stacks/system/stack.yml:chorus anfs-6g8un # code or its comments
 packages/dsm/home/.local/lib/dsm/dsm.sh:chorus anfs-hgiui # the old names a store had before dsm (chorus.yml, its trailer and markers), read until dsm migrate has run on every store, then dropped
 packages/dsm/tests/helper.bash:chorus anfs-hgiui # tests: a store in the old file, for dsm migrate
 packages/dsm/tests/store-migrate.bats:chorus anfs-hgiui # tests: dsm migrate off the old names
+distro/lib/anfs/setup.sh:herdr anfs-k61py # the anfs layer's setup file (comment): goes with the repo split (the anfs layer's own repo)
+distro/share/anfs/setup.d/anfs.yml:herdr anfs-k61py # the anfs formula's setup installs herdr (decided): the anfs layer's file, moves with the repo split
+packages/anfs/tests/setup.bats:herdr anfs-k61py # tests the anfs layer's setup file

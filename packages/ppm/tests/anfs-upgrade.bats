@@ -46,7 +46,7 @@ setup() {
   git -C "$T/work" push -q "$T/origin.git" main
 
   # the Homebrew keg of anfs 0.50.0, and the one brew upgrade makes (0.51.0)
-  printf '#!/bin/sh\nk="%s/brew/Cellar/anfs/$1"\nmkdir -p "$k/bin" "$k/lib/anfs"\nln -s "%s/bin/ppm" "$k/bin/ppm"\nln -s "%s/lib/ppm" "$k/lib/ppm"\nfor f in "%s"/lib/anfs/*; do ln -s "$f" "$k/lib/anfs/"; done\necho "$1" > "$k/lib/anfs/VERSION"\nprintf '"'"'#!/bin/sh\\necho "keg-anfs $*" >> "%s"\\n'"'"' > "$k/bin/anfs"\nchmod +x "$k/bin/anfs"\nln -sfn "../Cellar/anfs/$1" "%s/brew/opt/anfs"\n' \
+  printf '#!/bin/sh\nk="%s/brew/Cellar/anfs-core/$1"\nmkdir -p "$k/bin" "$k/lib/anfs"\nln -s "%s/bin/ppm" "$k/bin/ppm"\nln -s "%s/lib/ppm" "$k/lib/ppm"\nfor f in "%s"/lib/anfs/*; do ln -s "$f" "$k/lib/anfs/"; done\necho "$1" > "$k/lib/anfs/VERSION"\nprintf '"'"'#!/bin/sh\\necho "keg-anfs $*" >> "%s"\\n'"'"' > "$k/bin/anfs"\nchmod +x "$k/bin/anfs"\nln -sfn "../Cellar/anfs-core/$1" "%s/brew/opt/anfs-core"\n' \
     "$T" "$DISTRO" "$DISTRO" "$DISTRO" "$LOG" "$T" > "$T/mkkeg"
   chmod +x "$T/mkkeg"
   echo 0.51.0 > "$T/tap-version"
@@ -70,7 +70,7 @@ run_ppm() {
 # upgrade's own runs one
 brew_keg() {
   "$T/mkkeg" 0.50.0
-  BREW_PPM="$T/brew/opt/anfs/bin/ppm"
+  BREW_PPM="$T/brew/opt/anfs-core/bin/ppm"
   mkdir -p "$HOME/.cache/ppm" && date +%s > "$HOME/.cache/ppm/brew_last_update"
 }
 installed() { [ -f "$HOME/.local/state/ppm/installed/anfs/$1.yml" ]; }
@@ -80,18 +80,28 @@ count() { grep -c "$1" "$LOG" || true; }
   brew_keg
   run_ppm "$BREW_PPM" install -y anfs/pim
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Upgrading anfs 0.50.0 → 0.51.0 (brew upgrade anfs-io/tap/anfs)"* ]]
-  [ "$(count '^brew upgrade anfs-io/tap/anfs$')" -eq 1 ]
+  [[ "$output" == *"Upgrading anfs 0.50.0 → 0.51.0 (brew upgrade anfs-io/tap/anfs-core)"* ]]
+  [ "$(count '^brew upgrade anfs-io/tap/anfs-core$')" -eq 1 ]
   installed pim
-  [ "$(readlink "$T/brew/opt/anfs")" = ../Cellar/anfs/0.51.0 ]
+  [ "$(readlink "$T/brew/opt/anfs-core")" = ../Cellar/anfs-core/0.51.0 ]
   not grep -q '^anfs source update' "$LOG"
+}
+
+@test "brew: the anfs formula installed over anfs-core is upgraded with it, in one brew upgrade" {
+  brew_keg
+  mkdir -p "$T/brew/Cellar/anfs/0.50.0" && ln -sfn ../Cellar/anfs/0.50.0 "$T/brew/opt/anfs"
+  run_ppm "$BREW_PPM" install -y anfs/pim
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"(brew upgrade anfs-io/tap/anfs-core anfs-io/tap/anfs)"* ]]
+  [ "$(count '^brew upgrade anfs-io/tap/anfs-core anfs-io/tap/anfs$')" -eq 1 ]
+  installed pim
 }
 
 @test "brew: no terminal and no -y is 77 with the question; nothing upgraded" {
   brew_keg
   run_ppm "$BREW_PPM" install anfs/pim
   [ "$status" -eq 77 ]
-  [[ "$output" == *"anfs/pim needs anfs 0.51.0 or later"*"the upgrade to anfs 0.51.0 is: brew upgrade anfs-io/tap/anfs"*"pass -y"* ]]
+  [[ "$output" == *"anfs/pim needs anfs 0.51.0 or later"*"the upgrade to anfs 0.51.0 is: brew upgrade anfs-io/tap/anfs-core"*"pass -y"* ]]
   not grep -q '^brew upgrade' "$LOG"
   not installed pim
 }
@@ -102,7 +112,7 @@ count() { grep -c "$1" "$LOG" || true; }
   run_ppm "$BREW_PPM" install -y anfs/pim
   [ "$status" -eq 1 ]
   [[ "$output" == *"this anfs is 0.50.0"*"anfs/pim needs anfs 0.51.0 or later"*"no upgrade: the newest anfs there is 0.50.5 (the tap's formula, after brew update)"* ]]
-  [[ "$output" == *"brew upgrade anfs-io/tap/anfs"* ]]
+  [[ "$output" == *"brew upgrade anfs-io/tap/anfs-core"* ]]
   grep -qx 'brew update' "$LOG"
   not grep -q '^brew upgrade' "$LOG"
 }
@@ -116,7 +126,7 @@ count() { grep -c "$1" "$LOG" || true; }
   [[ "$output" == *"the tap's formula is 0.50.5; a brew update may bring a newer one"*"pass -y"* ]]
   run_ppm "$BREW_PPM" install -y anfs/pim
   [ "$status" -eq 0 ]
-  [ "$(count '^brew upgrade anfs-io/tap/anfs$')" -eq 1 ]
+  [ "$(count '^brew upgrade anfs-io/tap/anfs-core$')" -eq 1 ]
   installed pim
 }
 

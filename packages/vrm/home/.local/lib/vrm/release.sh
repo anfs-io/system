@@ -54,7 +54,8 @@ _vr_check() {
     elif any(.parts[]; .repo | test("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$") | not) then "a part'\''s repo is owner/name"
     elif any(.parts[]; has("pins") and (.pins | type) != "array") then "a part'\''s pins: is a list of files"
     elif any(.parts[]; has("releases_to") and ((.releases_to | type) != "object" or (.releases_to.sums | str | not))) then "a part'\''s releases_to: is {sums: <the URL its SHA256SUMS appears at, {web} {tag} {version} in it>}"
-    elif any(.parts[]; has("formula") and ((.formula | type) != "object" or (.formula.repo | str | not) or (.formula.file | str | not) or (.formula.url | str | not))) then "a part'\''s formula: is {repo: <the tap, owner/name>, file: <the formula in it>, url: <its tag'\''s tarball, {web} {tag} {version} in it>}"
+    elif any(.parts[]; has("formula") and ((.formula | type) != "object" or (.formula.repo | str | not) or ((.formula.file | str) or ((.formula.file | type) == "array" and (.formula.file | length) > 0 and all(.formula.file[]; str and (test("\\s") | not))) | not) or (.formula.url | str | not))) then "a part'\''s formula: is {repo: <the tap, owner/name>, file: <the formula in it, or a list of them>, url: <its tag'\''s tarball, {web} {tag} {version} in it>}"
+    elif any(.parts[]; has("formula") and (.formula.file | type) == "string" and (.formula.file | test("\\s"))) then "a part'\''s formula.file has no spaces"
     elif any(.parts[]; has("formula") and (.formula.repo | test("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$") | not)) then "a part'\''s formula.repo is owner/name"
     elif has("version") and ((.version | tostring) | test("^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$") | not) then "version: is X.Y.Z, or X.Y.Z-dev.N"
     elif has("notes") and (.notes | type) != "object" then "notes: is {report, publish, part}"
@@ -67,7 +68,8 @@ _vr_check() {
 # The parts of VR_JSON into the VP_* arrays, in order: _NAME, _REPO, _REMOTE (origin), _BRANCH
 # (empty: the remote's default), _SUMS (releases_to.sums: the URL template; empty when the part
 # releases nothing) and _PINS (space-separated); the formula a part's release updates (formula:,
-# empty when none) into VP_FREPO (the tap, owner/name), _FFILE, _FURL (the tarball's template),
+# empty when none) into VP_FREPO (the tap, owner/name), _FFILE (its formulas, space-separated: one
+# release sets each to the same tarball, anfs-k61py's anfs-core and anfs), _FURL (the tarball's template),
 # _FREMOTE (origin), _FBRANCH (empty: the remote's default) and _FDIR (its checkout, found later)
 _vr_parts() {
   local n r rm b pu pf fr ff fu frm fb
@@ -79,7 +81,7 @@ _vr_parts() {
     VP_SUMS+=("$pu") VP_PINS+=("$pf") VP_DIR+=("")
     VP_FREPO+=("$fr") VP_FFILE+=("$ff") VP_FURL+=("$fu") VP_FREMOTE+=("${frm:-origin}") VP_FBRANCH+=("$fb") VP_FDIR+=("")
   done < <(jq -r '.parts[] | [.name, .repo, (.remote // ""), (.branch // ""), (.releases_to.sums // ""),
-      ((.pins // []) | join(" ")), (.formula.repo // ""), (.formula.file // ""), (.formula.url // ""),
+      ((.pins // []) | join(" ")), (.formula.repo // ""), ([.formula.file // empty] | flatten | join(" ")), (.formula.url // ""),
       (.formula.remote // ""), (.formula.branch // "")] | join("\u001f")' <<< "$VR_JSON")
 }
 

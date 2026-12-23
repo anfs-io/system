@@ -88,3 +88,16 @@ install_fns() {
   # the formula declares them (the tap's Formula/anfs.rb); install.sh names none of them to install
   not grep -nE 'brew install .*(yq|mise)|base_formulas' "$REPO/install.sh"
 }
+
+@test "install_anfs: brew install anfs-io/tap/anfs (it brings anfs-core); both recorded, so implode --all takes both" {
+  mkdir -p "$P/bin"
+  printf '#!/bin/sh\necho "brew $*" >> "%s/calls"\n[ "$1" != list ] || exit 1\n' "$BATS_TEST_TMPDIR" > "$TOOLS/brew"
+  chmod +x "$TOOLS/brew"
+  install_fns
+  brew_is_owner() { return 0; }
+  run install_anfs ""
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qx "brew install anfs-io/tap/anfs" "$BATS_TEST_TMPDIR/calls"
+  not grep -q "brew install anfs-io/tap/anfs-core" "$BATS_TEST_TMPDIR/calls"
+  grep -qx "formulas=anfs anfs-core" "$HOME/.local/state/anfs/bootstrap"
+}

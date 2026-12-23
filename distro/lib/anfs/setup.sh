@@ -18,7 +18,9 @@
 #   5. the other sources (`anfs source update`; with --sources, DIR's linked first). DIR is laid out
 #      like the sources' directory: DIR/<org>/anfs for an organisation's default source,
 #      DIR/<org>/<label> for any other (sources.sh's gitsrc_subdir)
-#   6. the toolkit: `stm install system` (the stack anfs/system), then any packages named
+#   6. the toolkit: each installed layer's stacks and packages (its setup file, below: the anfs
+#      formula's names the stack anfs/system and anfs/herdr), then any packages named; anfs-core
+#      alone has no layer: the base only (step 3)
 #   7. --dev: a developer's machine runs core's checkout: ~/.local/bin/{anfs,ppm} link to
 #      <core>/distro/bin, and ANFS_LIB (anfs.local.env) is <core>/distro/lib/anfs, so the
 #      services use it too. An installed formula is then ignored
@@ -174,18 +176,41 @@ _setup_repo() {
     anfs_die "installing $org/anfs failed"
 }
 
-# 6. the toolkit (the stack anfs/system), then the packages named. 77 (a step needs sudo nobody
-# here can give) is setup's 77, said
+# The layers installed with this anfs (anfs-k61py): a formula above anfs-core (the anfs formula)
+# puts its setup file in <prefix>/share/anfs/setup.d/<layer>.yml, beside the bin/ and lib/ of
+# anfs-core's (Homebrew links both into its prefix); a checkout's distro/share/anfs/setup.d has
+# every layer's. A file says what setup installs for the layer: stacks: (stm install, in order)
+# and packages: (ppm install). ANFS_SETUP_LAYERS names another directory. Into SETUP_STACKS and
+# SETUP_PACKAGES, the files in name order; none (anfs-core alone): both empty
+_setup_layers() {
+  local dir="${ANFS_SETUP_LAYERS:-${ANFS_DISTRO_BIN%/bin}/share/anfs/setup.d}" f out kind name
+  SETUP_STACKS=() SETUP_PACKAGES=()
+  [[ -d "$dir" ]] || return 0
+  for f in "$dir"/*.yml; do
+    [[ -f "$f" ]] || continue
+    out=$(yq -r '((.stacks // [])[] | "stack " + .), ((.packages // [])[] | "package " + .)' "$f" 2>/dev/null) ||
+      anfs_die "$(anfs_display "$f"): not a layer's setup file (stacks: [...], packages: [...])"
+    while read -r kind name; do
+      case "$kind" in stack) SETUP_STACKS+=("$name") ;; package) SETUP_PACKAGES+=("$name") ;; esac
+    done <<< "$out"
+  done
+}
+
+# 6. the toolkit: the installed layers' stacks, then their packages and the packages named. 77 (a
+# step needs sudo nobody here can give) is setup's 77, said
 _setup_toolkit() {
-  local rc=0 pkg
-  "$ANFS_DISTRO_BIN/stm" install system -y </dev/null || rc=$?
-  if (( rc == 77 )); then
-    anfs_warn "the toolkit needs sudo for a step (said above): once an admin has done it, or in a terminal, run anfs setup again"
-    exit 77
-  fi
-  (( rc == 0 )) || exit "$rc"
+  local rc=0 pkg stack
+  _setup_layers
+  for stack in ${SETUP_STACKS[@]+"${SETUP_STACKS[@]}"}; do
+    "$ANFS_DISTRO_BIN/stm" install "$stack" -y </dev/null || rc=$?
+    if (( rc == 77 )); then
+      anfs_warn "the toolkit needs sudo for a step (said above): once an admin has done it, or in a terminal, run anfs setup again"
+      exit 77
+    fi
+    (( rc == 0 )) || exit "$rc"
+  done
   "$ANFS_DISTRO_BIN/ppm" __tidy </dev/null || anfs_warn "clearing what an old install left failed: run ppm upgrade"
-  for pkg in "$@"; do
+  for pkg in ${SETUP_PACKAGES[@]+"${SETUP_PACKAGES[@]}"} "$@"; do
     "$ANFS_DISTRO_BIN/ppm" install -y "$pkg" </dev/null || rc=1
   done
   return "$rc"

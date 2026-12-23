@@ -14,14 +14,16 @@
 #      macOS: Xcode Command Line Tools), asking for sudo only when something is missing
 #   3. Installs Homebrew if the machine has none (this user becomes its owner), or uses
 #      the existing installation without writing to it when another user owns it
-#   4. Installs anfs itself, the formula: brew install anfs-io/tap/anfs (the anfs command, the
-#      library every tool shares and the package installer, ppm: core's distro/). The formula
-#      declares what anfs runs on (yq, jq, mise, and bash on macOS), so Homebrew installs those
-#      with it. --tap <path> taps a local checkout of the tap instead (a test machine's,
-#      unpushed work)
+#   4. Installs anfs itself, the formula: brew install anfs-io/tap/anfs, which depends on
+#      anfs-io/tap/anfs-core (the anfs command, the library every tool shares and the package and
+#      stack installers, ppm and stm: core's distro/) and git; anfs itself adds the anfs layer's
+#      setup file (anfs-k61py). The formulas declare what anfs runs on (yq, jq, and bash on
+#      macOS; mise comes with the packages that need it, through anfs/mise), so Homebrew
+#      installs those with it. --tap <path> taps a local checkout of the tap instead (a test
+#      machine's, unpushed work)
 #   5. Runs `anfs setup` (anfs help setup): the source anfs/kernel at the formula's release,
-#      its base packages, your repo (--repo), the other sources, the toolkit (stm install
-#      system), then any packages named
+#      its base packages, your repo (--repo), the other sources, the anfs layer (stm install
+#      anfs/system, then herdr), then any packages named
 #   6. Writes nothing into your shell's config (~/.zshrc, ~/.bashrc, ~/.profile: they are yours).
 #      anfs setup prints the one optional line, eval "$(anfs shell init <shell>)"
 #
@@ -264,7 +266,8 @@ install_anfs() {
   brew_is_owner || die "Homebrew is owned by $(brew_owner); ask them to run: brew install $ANFS_FORMULA"
   info "Installing anfs ($ANFS_FORMULA)"
   brew install "$ANFS_FORMULA" </dev/null
-  bootstrap_add formulas anfs
+  # anfs-core too: its dependency, which an uninstall of anfs alone would leave
+  bootstrap_add formulas anfs anfs-core
 }
 
 

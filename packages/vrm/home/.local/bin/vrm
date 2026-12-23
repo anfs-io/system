@@ -167,7 +167,8 @@ and VRM_CHECKOUTS. branch: defaults to the remote's default.
 releases_to.sums: where its tag's build puts its sums (vrm help
 releases-to); a later part's pins: files have the pins whose repo: is this
 part's set to the tag and the released sums. formula: the formula in a
-tap repo that the part's tag tarball goes into (vrm help formula). notes:
+tap repo that the part's tag tarball goes into, or a list of them
+(vrm help formula). notes:
 the rsm report
 resource the gate runs (default release-notes), where freeze publishes
 it in the notes' part (default the last), as <major>-<minor>.md.
@@ -206,13 +207,16 @@ its release sets, in which tap repo, and where its tag's tarball is:
      formula: {repo: acme/homebrew-tap, file: Formula/acme.rb,
                url: "{web}/archive/refs/tags/{tag}.tar.gz"}}
 
+file: may be a list: one release, several formulas from the same tarball,
+each installing its part of it (anfs's: Formula/anfs-core.rb and
+Formula/anfs.rb), all set to the same url and sha256 in one commit.
 The tap's checkout is found as a part's is (its origin, or formula.remote:,
 is formula.repo), on its remote's default branch (or formula.branch:).
 After the part's tag is pushed, freeze's formula step fetches url ({web}
 {tag} {version} as releases_to.sums fills them) every VRM_WAIT_INTERVAL
 seconds until two fetches in a row give the same sha256, or
-VRM_WAIT_TIMEOUT runs out; then sets the formula's top-level url, sha256
-and (when it has that line) version, commits that file alone in the tap
+VRM_WAIT_TIMEOUT runs out; then sets each formula's top-level url, sha256
+and (when it has that line) version, commits those files alone in the tap
 and pushes the tap's branch (no tag). A release only: a pre-release
 (X.Y.Z-dev.N) is never set. freeze -n prints the formula as it would be
 and the commands; a stop says why, and freeze again tries again.
