@@ -688,6 +688,15 @@ _now() { REPLY="${DSM_NOW:-$EPOCHSECONDS}"; }
 # <epoch> as ISO 8601, UTC, into REPLY
 _iso() { TZ=UTC printf -v REPLY '%(%Y-%m-%dT%H:%M:%SZ)T' "$1"; }
 
+# A temporary file of dsm's own, made by mktemp in its cache's tmp/ (mode 700), into REPLY: never
+# a name another user of a shared /tmp can guess and make first (search's SQL is run by sqlite3's
+# shell, .shell included). <name> starts its name
+_dsm_tmp() {
+  local d="$DSM_CACHE_HOME/tmp"
+  [[ -d "$d" ]] || mkdir -p -m 700 -- "$d" || anfs_fail 1 "cannot make $(anfs_display "$d")"
+  REPLY=$(mktemp "$d/$1.XXXXXX") || anfs_fail 1 "no temporary file in $(anfs_display "$d")"
+}
+
 # An actor's name is a YAML plain scalar: human:<id>, or a harness's name (claude-code)
 _DSM_ACTOR_RE='^[A-Za-z0-9_][A-Za-z0-9_.:@/+-]*$'
 

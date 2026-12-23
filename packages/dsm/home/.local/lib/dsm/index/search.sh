@@ -319,7 +319,8 @@ _sr_cmd() {
   _sr_filter_sql; where="$REPLY"
   if $SR_BASHF; then filtering=true sqllimit="$SR_FILTER_MAX"; fi
   [[ "$sqllimit" != 0 ]] || sqllimit=-1
-  local tmp="${TMPDIR:-/tmp}/dsm-search.$$.sql"
+  local tmp
+  _dsm_tmp dsm-search; tmp="$REPLY"
   {
     printf '.bail on\n.timeout 10000\n'
     for k in "${!dbs[@]}"; do
@@ -534,7 +535,7 @@ _sr_grep_cmd() {
   [[ ${#chain[@]} -gt 0 ]] || chain=("${FMT_PI:-}")
   local -a mark=()
   for w in "${pats[@]}"; do mark+=(-e "$w"); done
-  err="${TMPDIR:-/tmp}/dsm-grep.$$.err"
+  _dsm_tmp dsm-grep; err="$REPLY"
   out=$(
     for k in "${!chain[@]}"; do
       j="${chain[$k]}"

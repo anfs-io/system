@@ -121,6 +121,28 @@ small() {
   [ "$status" -eq 0 ]
 }
 
+@test "temporary files: mktemp in dsm's own cache (tmp/, mode 700), never a guessable name in TMPDIR; none left (anfs-2qwi5)" {
+  command -v rg >/dev/null || skip "no rg"
+  small
+  cd "$HOME/s"
+  dsm index >/dev/null
+  # a TMPDIR dsm cannot write: search and --grep never touch it
+  mkdir -p "$HOME/shared"
+  chmod 555 "$HOME/shared"
+  TMPDIR="$HOME/shared" run dsm search --here --json kit
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '[.[].ref] | index("tst-a1b2") != null')" = true ]
+  TMPDIR="$HOME/shared" run dsm search --here --json --grep 'lo[g]o'
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.[0].ref')" = tst-a1b2 ]
+  chmod 755 "$HOME/shared"
+  [ -z "$(ls -A "$HOME/shared")" ]
+  local t="$XDG_CACHE_HOME/dsm/tmp"
+  [ -d "$t" ]
+  [ "$(stat -f %Lp "$t" 2>/dev/null || stat -c %a "$t")" = 700 ]
+  [ -z "$(ls -A "$t")" ]
+}
+
 @test "--grep: a regex over the stores' files, each row its file's keys; no index: the files read so" {
   command -v rg >/dev/null || skip "no rg"
   small
