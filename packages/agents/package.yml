@@ -15,3 +15,18 @@ brew: [anfs-io/tap/anfs-agents]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
+  # The agents' collection in the dashboard (anfs/ui, anfs-0ha10): its section of the menu, its
+  # members every installed package of these layers, and its overview's tiles, each a read of the
+  # toolkit API (`anfs ui collections` lists them)
+  ui:
+    collection:
+      key: agents
+      label: Agents
+      icon: work
+      order: 10
+      layers: [agents, agents-extensions]
+      dashboard:
+        - {label: Spaces, read: wsm.list, where: {status: [ok, partial]}, of: true, href: /spaces}
+        - {label: Coordinators outdated, read: wsm.list, where: {coordinator: [outdated]}, tone: warn, note: "wsm install updates them", href: /spaces}
+        - {label: Runs, read: agm.run.list, note: "agm run list"}
+        - {label: Items, counts: true}

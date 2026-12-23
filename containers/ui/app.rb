@@ -38,6 +38,9 @@ class App < Roda
   # Other packages' pages (ANFS_UI_PLUGINS, pcm's plugins: ui.plugin), their views reloaded in
   # development as the ui's are
   opts[:plugins] = Anfs::Plugins.new(reloader: defined?(Unreloader) ? Unreloader : nil)
+  # The collections (anfs-0ha10): Admin's menu by the layers' door packages, each with its
+  # overview; what `anfs ui` told it at its start (none in the container: the menu as it was)
+  opts[:collections] = Anfs::Collections.from_env
   # The organisations declared on this machine (anfs organization list): the first level of the
   # pages (/<org>/..., anfs-ky0g6)
   opts[:organizations] = Anfs::Organizations.new(rpc: opts[:rpc])
@@ -148,6 +151,12 @@ class App < Roda
           r.post(%w[test-error test-slow]) { |trial| r.redirect("#{Views::Telemetry.path}/#{trial}", 308) }
         end
       end
+      # A collection's overview (anfs-0ha10): its tiles, from its door package's reads, and what is in it
+      r.get "collections", String do |key|
+        next unless (collection = collections[key])
+
+        layout(collection.label, "collection-#{key}", collection_page(collection), updates: false)
+      end
       r.on "events" do
         r.get(true) { layout("Events", "events", events_page) }
         r.get(:event_id) { |id| event_page(id) }
@@ -189,6 +198,21 @@ class App < Roda
   def fleet_url = ENV.fetch("ANFS_UI_FLEET_URL", "").then { it.match?(%r{\Ahttps?://\S+\z}) ? it : nil }
 
   def help = opts[:help]
+  def collections = opts[:collections]
+
+  # A collection's page: its dashboard's figures (each a read of the toolkit API, at once), its
+  # section's entries but its overview
+  def collection_page(collection)
+    nav = plugin_nav
+    figures = Anfs::Dashboard.new(collection:, rpc:, plugins: nav.plugins_in(collections, collection.key)).figures
+    Views::CollectionPage.new(collection:, figures:, entries: collection_entries(nav, collection))
+  end
+
+  def collection_entries(nav, collection)
+    menu = Views::AnfsMenu.new(nav:, show: "collection-#{collection.key}", collections:)
+    menu.sections.find { it.key == collection.key.to_sym }&.entries.to_a.drop(1)
+  end
+
   def rpc = opts[:rpc]
   def bus = opts[:bus_status].current
 
@@ -372,7 +396,7 @@ class App < Roda
     nonce = page_nonce
     Views::Layout.new(title:, show:, nonce:, content:, bus:, nav: plugin_nav, query: request.query_string,
                       stale: stale_banner, updates:, hub: help.contents, org:, switcher: switcher(org),
-                      space: sub_space(org), catalog: (org_catalog_keys if org))
+                      space: sub_space(org), catalog: (org_catalog_keys if org), collections:)
   end
 
   # The space under org's root the request is in (anfs/technical), nil at the root or outside one

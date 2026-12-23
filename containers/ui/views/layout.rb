@@ -19,8 +19,10 @@ module Views
     # space under the organisation's root the page is in (anfs/technical, anfs-r569a), whose pages its
     # work's places are, or nil; catalog: the kinds the organisation's catalog lists
     # (OrganizationRoutes#org_catalog_keys), its rail's Catalog. The rest are the Shell's.
-    def initialize(bus: nil, hub: [], org: nil, switcher: nil, space: nil, catalog: nil, **) # rubocop:disable Metrics/ParameterLists
+    # collections: Admin's menu's (Anfs::Collections; empty: its sections as before)
+    def initialize(bus: nil, hub: [], org: nil, switcher: nil, space: nil, catalog: nil, collections: nil, **) # rubocop:disable Metrics/ParameterLists
       super(**)
+      @collections = collections
       @bus = bus
       @hub = hub
       @org = org
@@ -34,7 +36,7 @@ module Views
     # Toolkit's place (Catalog)
     def self.place_of(show)
       case show.to_s
-      when "overview", "org" then :home
+      when "overview", "org", /\Acollection-/ then :home
       when /\Aplugin:/, "spaces", "space", "org-spaces", "org-space" then :work
       when "events", /\Ajob:/, "org-events" then :events
       else :system
@@ -44,7 +46,8 @@ module Views
     private
 
     def rail_menu
-      @rail_menu ||= AnfsMenu.new(nav: @nav, show: @show, hub: @hub, org: @org, space: @space, catalog: @catalog)
+      @rail_menu ||= AnfsMenu.new(nav: @nav, show: @show, hub: @hub, org: @org, space: @space, catalog: @catalog,
+                                  collections: @collections)
     end
 
     def logo = render(About::Logo.new)

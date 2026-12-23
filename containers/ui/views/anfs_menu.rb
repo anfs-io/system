@@ -16,7 +16,8 @@ module Views
     # organisation the page is in (its own menu: anfs-ky0g6), nil for Admin's; space: the space
     # under its root the page is in (anfs/technical: anfs-r569a), whose pages its work's are;
     # catalog: the kinds its catalog lists (its polled ones when not given)
-    def initialize(nav:, show:, hub: [], org: nil, space: nil, catalog: nil) # rubocop:disable Metrics/ParameterLists
+    # collections: Admin's sections are those (Anfs::Collections, anfs-0ha10) when it has any
+    def initialize(nav:, show:, hub: [], org: nil, space: nil, catalog: nil, collections: nil) # rubocop:disable Metrics/ParameterLists
       foot = [Rail::Entry.new(label: HelpPages::TITLE, href: Anfs::Help.path, key: "help", icon: :help,
                               children: hub.map { Rail::Entry.new(label: it.title, href: Anfs::Help.path(it.key)) })]
       home, sections = if org
@@ -24,7 +25,7 @@ module Views
                           organization(nav, org, space || org.name, catalog || Anfs::CatalogFilters.kinds)]
                        else
                          [Rail::Entry.new(label: "Admin", href: Anfs::ADMIN, key: "overview", icon: :home),
-                          admin(nav.entries)]
+                          collections.to_a.any? ? by_collection(nav, collections) : admin(nav.entries)]
                        end
       # A command's page is Events' (Layout.place_of)
       super(home:, sections:, foot:, path: nav.path, show:,
@@ -53,6 +54,30 @@ module Views
       Rail::Menu.sections(plugin_entries, first: { work: "Work", toolkit: "Toolkit" }, last: { observe: "Observe" },
                                           own: { work: Rail.kind_entries(WORK), toolkit: Rail.kind_entries(toolkit),
                                                  observe: observed })
+    end
+
+    # Admin's sections by collection (anfs-0ha10): each installed one in its order, labelled by it,
+    # its overview first, then its kinds (a kind's tool's package's collection: Spaces wsm's,
+    # Packages ppm's), its plugins' pages; Events and Telemetry, and whatever is in none, core's
+    # (or the first's)
+    def by_collection(nav, collections)
+      fallback = collections.fallback
+      kinds = Anfs::KINDS.values.group_by { collections.of_tool(it.tool) || fallback }
+      pages = nav.collection_entries(collections).group_by { it.first || fallback }
+      collections.map do |collection|
+        key = collection.key
+        Rail::Section.new(key: key.to_sym, label: collection.label,
+                          entries: [overview(collection), *kind_entries(kinds[key]), *pages.fetch(key, []).map(&:last),
+                                    *(key == fallback ? observed : [])])
+      end
+    end
+
+    # Kinds' entries, Work's (Spaces) first
+    def kind_entries(kinds) = Rail.kind_entries(kinds.to_a.map(&:key)).sort_by { WORK.include?(it.key) ? 0 : 1 }
+
+    def overview(collection)
+      Rail::Entry.new(label: "Overview", href: collection.path, key: "collection-#{collection.key}",
+                      icon: collection.icon || :dot)
     end
 
     def observed

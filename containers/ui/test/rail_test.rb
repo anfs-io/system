@@ -124,3 +124,47 @@ class RailTest < UiTest
     assert_match(%r{<a href="/admin" class="rail-link" aria-current="page" title="Admin" aria-label="Admin"}, html)
   end
 end
+
+# Admin's menu by collection (anfs-0ha10)
+class CollectionMenuTest < UiTest
+  def labels(section) = section.entries.map(&:label)
+
+  def items
+    @items ||= Anfs::Plugin.new("items", label: "Items", dir: Dir.mktmpdir, rpc: NO_TOOLS).tap do |plugin|
+      plugin.instance_eval do
+        nav "Items", "/items", section: :work, icon: :work
+        nav "Documents", "/docs", section: :work, icon: :docs
+      end
+    end
+  end
+
+  # The collections `anfs ui` tells the app (anfs-0ha10): agents and core installed, fleet not;
+  # the plugin items's directory in agents
+  def collections(dir)
+    Anfs::Collections.new(
+      [{ "collection" => "core", "label" => "Core", "order" => 90, "icon" => "system" },
+       { "collection" => "agents", "label" => "Agents", "order" => 10, "icon" => "work" }],
+      [{ "package" => "anfs/items", "collection" => "agents", "dir" => dir }],
+      { "anfs/wsm" => "agents", "anfs/psm" => "agents", "anfs/ppm" => "core", "anfs/stm" => "core",
+        "anfs/core" => "core", "anfs/pcm" => "core", "anfs/pmm" => "core" }
+    )
+  end
+
+  test "by collection (anfs-0ha10): a section each, in their order, its overview, its kinds and plugins' pages" do
+    cols = collections(items.dir)
+    m = Views::AnfsMenu.new(nav: Views::PluginNav.new(plugins: [items], path: "/admin/collections/agents"),
+                            show: "collection-agents", collections: cols)
+
+    assert_equal %w[Agents Core], m.sections.map(&:label)
+    assert_equal %w[Overview Spaces Repositories Skills Items Documents], labels(m.sections[0])
+    assert_equal %w[Overview Packages Containers Images Machines Sources Stacks Events Telemetry], labels(m.sections[1])
+    assert_equal "/admin/collections/agents", m.current.href
+  end
+
+  test "no collections (the container): Admin's sections as they were" do
+    m = Views::AnfsMenu.new(nav: Views::PluginNav.new(plugins: [items], path: "/"), show: "overview",
+                            collections: Anfs::Collections.new)
+
+    assert_equal %w[Work Toolkit Observe], m.sections.map(&:label)
+  end
+end

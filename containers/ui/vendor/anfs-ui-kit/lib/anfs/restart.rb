@@ -3,7 +3,8 @@
 require "securerandom"
 
 module Anfs
-  # The stale banner's Restart (anfs-zpilh): `pcm down ui`, then `pcm up ui`, run on the host as one
+  # The stale banner's Restart (anfs-zpilh): `pcm down ui`, then `pcm up ui` (natively, anfs-0ha10:
+  # `anfs ui restart`, Anfs::UIKit's restart_calls), run on the host as one
   # detached call of the toolkit API (`anfs.detach`, core AGENTS.md "Detached calls"; the SDK's anfs.detach), each call
   # a method (pcm.down, pcm.up). The request
   # that starts it is responded to at once, and the calls go on outside it: the down stops this very
@@ -19,9 +20,9 @@ module Anfs
     # The app's container (Anfs::UIKit.service: ui, fleet-ui), down then up
     def self.name_for(service = UIKit.service) = "#{service}-restart"
 
-    def self.calls(service = UIKit.service)
-      [{ method: "pcm.down", params: { service: } }, { method: "pcm.up", params: { service: } }]
-    end
+    # The calls (Anfs::UIKit's restart_calls: the container's pcm down and up, or the native app's
+    # anfs.ui.restart, anfs-0ha10)
+    def self.calls = UIKit.config.restart_calls
     # A failure this long before the process started is still its own: pcm up's last step ends
     # after the container it started is up
     SLACK = 5
@@ -47,7 +48,9 @@ module Anfs
       @checked_at = nil
     end
 
-    def available? = @rpc.socket?
+    # The container's through the socket pcm gives it (on the host the container is not this
+    # process); the native app's through either (the pipe's detached call outlives this process)
+    def available? = UIKit.native? || @rpc.socket?
 
     # Starts it: the state is running, or failed with why it could not start (the API's error)
     def start

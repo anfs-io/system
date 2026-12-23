@@ -13,14 +13,33 @@ module Anfs
     # an app with no organisations: ""); root: the app's directory (its container.yml, public/,
     # views/: Anfs::Stale, Anfs::Styles); plugins_env: the variable pcm lists the app's plugins in
     # (container.yml's plugins: <meta path>: ANFS_<FIRST>_PLUGINS)
-    Config = Data.define(:name, :brand, :service, :top, :root, :plugins_env) do
+    #
+    # How it runs (anfs-0ha10): as a container through pcm (the default: the Restart is `pcm down`
+    # then `pcm up` of its service, its version container.yml's), or natively as a user service
+    # (native: true, anfs/ui: the Restart is restart_with, the toolkit API's methods, its words
+    # restart_says, and its version version_at's, a package.yml). settings_at: where a person sets
+    # the app's settings, as the pages say it
+    Config = Data.define(:name, :brand, :service, :top, :root, :plugins_env, :native, :restart_with,
+                         :restart_says, :version_at, :settings_at) do
       def initialize(name: "anfs-ui", brand: "anfs", service: "ui", top: "/admin", root: Dir.pwd, # rubocop:disable Metrics/ParameterLists
-                     plugins_env: "ANFS_UI_PLUGINS")
+                     plugins_env: "ANFS_UI_PLUGINS", native: false, restart_with: nil, restart_says: nil,
+                     version_at: nil, settings_at: nil)
         super
       end
 
       # The app's own static files (its icons, its manifest), served before the toolkit's
       def public_dir = File.join(root, "public")
+
+      # The Restart's calls: the native app's own (restart_with), else its container's down and up
+      def restart_calls
+        restart_with || [{ method: "pcm.down", params: { service: } }, { method: "pcm.up", params: { service: } }]
+      end
+
+      # What a person runs to restart it, as a page says it
+      def restart_command = restart_says || "pcm down #{service} && pcm up #{service}"
+
+      # Where its settings are set, as a page says it
+      def settings = settings_at || "~/.config/pcm/containers/#{service}/local.env"
     end
 
     # The toolkit's own files: its static files (the scripts, styles, vendored Turbo, Stimulus and
@@ -42,6 +61,11 @@ module Anfs
       def service = config.service
       def top = config.top
       def root = config.root
+      def native? = config.native
+
+      # Whether this process runs in a container (podman's /run/.containerenv, docker's /.dockerenv):
+      # every request then comes from its forwarder, never loopback (the guard, roda.rb)
+      def in_container?(files = ["/run/.containerenv", "/.dockerenv"]) = files.any? { File.exist?(it) }
 
       # Where a page's static files are looked for, in order: the app's public/, then the toolkit's
       def public_dirs = [config.public_dir, PUBLIC].uniq.select { File.directory?(it) }

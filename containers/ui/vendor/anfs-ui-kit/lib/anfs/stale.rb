@@ -12,7 +12,7 @@ module Anfs
   # the files' names, sizes and times. Read again at most every `every` seconds.
   class Stale
     FILES = %w[app.rb config.ru page_updates.rb plugin_routes.rb container.yml lib/**/*.rb].freeze
-    def self.restart(service = UIKit.service) = "pcm down #{service} && pcm up #{service}"
+    def self.restart = UIKit.config.restart_command
 
     attr_reader :started_version
 
@@ -37,7 +37,7 @@ module Anfs
     end
 
     def version
-      YAML.safe_load_file(File.join(@root, "container.yml"))&.fetch("version", nil)&.to_s
+      YAML.safe_load_file(version_file)&.fetch("version", nil)&.to_s
     rescue StandardError
       nil
     end
@@ -54,9 +54,16 @@ module Anfs
       "#{what}: restart it (#{self.class.restart}) to run it"
     end
 
+    # Where the version is: the app's (UIKit.config.version_at: the native app's package.yml), else
+    # its root's container.yml
+    def version_file = UIKit.config.version_at || File.join(@root, "container.yml")
+
+    # The files' names, sizes and times, and the version file's (natively a package.yml outside
+    # the app's directory: anfs-0ha10)
     def fingerprint
-      Dir.glob(FILES, base: @root).sort.map do |path|
-        stat = File.stat(File.join(@root, path))
+      paths = Dir.glob(FILES, base: @root).sort.map { File.join(@root, it) }
+      (paths | [version_file]).map do |path|
+        stat = File.stat(path)
         [path, stat.size, stat.mtime.to_f]
       rescue SystemCallError
         [path]

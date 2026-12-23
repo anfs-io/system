@@ -7,8 +7,15 @@ module Views
   # (app.rb, the ui's lib/) or a gem the plugin needs and the image lacks takes a restart (or a
   # rebuild).
   class Failure < Phlex::HTML
-    def self.restart = "pcm down #{Anfs::UIKit.service} && pcm up #{Anfs::UIKit.service}"
-    def self.rebuild = "pcm build #{Anfs::UIKit.service} && pcm up #{Anfs::UIKit.service}"
+    def self.restart = Anfs::UIKit.config.restart_command
+
+    # A gem missing: the container's image built again; natively the restart, which checks the
+    # bundle first (anfs ui restart)
+    def self.rebuild
+      return restart if Anfs::UIKit.native?
+
+      "pcm build #{Anfs::UIKit.service} && pcm up #{Anfs::UIKit.service}"
+    end
 
     # plugin: the Anfs::Plugin whose page this was, or nil
     def initialize(error:, plugin: nil)
@@ -37,7 +44,13 @@ module Views
     def missing_gem? = @error.is_a?(LoadError)
 
     def what_to_do
-      return "A gem is missing from the ui's image (its Gemfile changed). Rebuild it and start again:" if missing_gem?
+      if missing_gem?
+        if Anfs::UIKit.native?
+          return "A gem is missing from the ui's bundle (its Gemfile changed). Restart it: its bundle is checked first:"
+        end
+
+        return "A gem is missing from the ui's image (its Gemfile changed). Rebuild it and start again:"
+      end
 
       "Its code may have changed in a way the ui cannot reload while it runs. Restart the ui:"
     end

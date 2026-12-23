@@ -102,8 +102,12 @@ class Roda
         app.opts[:remote_actions] = ENV["ANFS_UI_REMOTE_ACTIONS"] == "1"
         # In a container every request comes from podman's forwarder, never loopback, so the
         # address it is published on decides instead: published on loopback, only this machine
-        # reaches it. Unset on the host (bundle exec puma), where REMOTE_ADDR is real.
-        app.opts[:local_only] = Anfs::UIKit::LOOPBACK.include?(ENV.fetch("ANFS_UI_BIND", nil))
+        # reaches it. Natively (and on the host, bundle exec puma) REMOTE_ADDR is real: never.
+        app.opts[:local_only] = Anfs::UIKit.in_container? &&
+                                Anfs::UIKit::LOOPBACK.include?(ENV.fetch("ANFS_UI_BIND", nil))
+        # Who may change things through the tailnet's serve (Anfs::Writers: tsm's policy, else
+        # ANFS_UI_WRITERS); an app may set its own (opts[:writers]) after the plugin
+        app.opts[:writers] = Anfs::Writers.new(rpc: Anfs::RPC.new)
       end
 
       module ClassMethods
@@ -328,7 +332,22 @@ class Roda
           request.halt
         end
 
-        def may_act? = opts[:remote_actions] || opts[:local_only] || Anfs::UIKit::LOOPBACK.include?(env["REMOTE_ADDR"])
+        # Whether this request may change things (anfs-0ha10). One the tailnet's serve passed on
+        # (its Tailscale-User-Login header) is someone on the tailnet, whatever its address: only a
+        # login Anfs::Writers lists may, and only through the serve, which proxies from this
+        # computer (a header from anywhere else is not the serve's). Else this computer's own
+        # browser may (loopback; in a container, published on loopback only), and another only
+        # when ANFS_UI_REMOTE_ACTIONS=1.
+        def may_act?
+          local = Anfs::UIKit::LOOPBACK.include?(env["REMOTE_ADDR"])
+          login = env["HTTP_TAILSCALE_USER_LOGIN"].to_s
+          return local && opts[:writers]&.include?(login) == true unless login.empty?
+
+          local || opts[:local_only] || opts[:remote_actions]
+        end
+
+        # The tailnet login this request came with (the serve's header), or nil
+        def tailnet_login = env["HTTP_TAILSCALE_USER_LOGIN"].to_s.then { it.empty? ? nil : it }
 
         # A form on another site can post here too; the browser says where from.
         def same_origin? = env["HTTP_ORIGIN"] == "#{request.scheme}://#{env["HTTP_HOST"]}"

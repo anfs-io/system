@@ -98,7 +98,7 @@ class AppHomeAndPlacesTest < AppPagesTest
     assert_match %r{<a href="/admin/events" class="rail-link" aria-current="page"}, rail
     foot = rail[%r{<div class="rail-foot" data-rail-foot="">.*?</div>}m]
     assert_has foot, '<a href="/help" class="rail-link"', 'title="Help"' # the profile, later
-    assert_has body, '<body data-controller="keys link-status" class="md:pl-14">'
+    assert_has body, '<body data-controller="keys link-status" class="md:pl-14 lg:pl-60">'
     history = body[%r{<div class="app-history".*?</div>}m]
     assert_has history, 'data-controller="history"'
     assert_equal [["Back", "Back (⌘[)", "back"], ["Forward", "Forward (⌘])", "forward"],
@@ -763,6 +763,41 @@ class AppActivityTest < AppPagesTest
     assert_match %r{<a href="/admin/events" class="[^"]*" aria-current="page">Events</a>}, last_response.body
 
     get "/commands/ffff"
+    assert_equal 404, last_response.status
+  end
+end
+
+# A collection's overview (anfs-0ha10): /admin/collections/<key>, its tiles from the toolkit API's
+# reads, the rail by collection
+class AppCollectionsTest < AppPagesTest
+  ROWS = [{ "package" => "anfs/ppm", "status" => "installed" },
+          { "package" => "anfs/pcm", "status" => "outdated" }].freeze
+  TILES = [{ "label" => "Packages", "read" => "ppm.list", "where" => { "status" => %w[installed outdated] },
+             "href" => "/packages" },
+           { "label" => "Updates", "read" => "ppm.list", "where" => { "status" => ["outdated"] },
+             "tone" => "warn" }].freeze
+
+  def app_opts
+    { collections: Anfs::Collections.new(
+      [{ "collection" => "core", "label" => "Core", "order" => 90, "icon" => "system", "dashboard" => TILES }],
+      [], { "anfs/ppm" => "core" }
+    ), rpc: FakeTools.new(socket: false) { |method, _| method == "ppm.list" ? ROWS : FakeTools.failure("no") } }
+  end
+
+  test "its overview: its tiles, each a read's count, then what is in it; the rail's section is its" do
+    get "/admin/collections/core"
+
+    assert last_response.ok?, last_response.status.to_s
+    body = last_response.body
+    assert_has body, "<title>Core · anfs</title>", ">Core</h1>", 'data-tile="packages"', 'data-tile="updates"',
+               'href="/admin/packages"', "In Core"
+    assert_has rail, 'id="rail-section-core"', ">Overview<",
+               'href="/admin/collections/core" class="rail-link" aria-current="page"'
+  end
+
+  test "a collection that is not installed is not there" do
+    get "/admin/collections/fleet"
+
     assert_equal 404, last_response.status
   end
 end

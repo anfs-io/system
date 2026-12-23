@@ -77,7 +77,7 @@ module Views
       doctype
       html(lang: "en") do
         head { head_tags }
-        body(data: { controller: "keys link-status" }, class: rail_menu ? "md:pl-14" : nil) do
+        body(data: { controller: "keys link-status" }, class: rail_menu ? "md:pl-14 lg:pl-60" : nil) do
           a(href: "#main", class: "skip-link") { "Skip to content" }
           top_bar
           rail
