@@ -57,11 +57,12 @@ setup() {
   # ppm: the real one for the plumbing; install only records
   cat > "$HOME/.local/bin/ppm" <<SH
 #!/bin/bash
-if [ "\$1" = __onboard ]; then exec "$packages/../distro/bin/ppm" "\$@"; fi
+# the plumbing, and the declarations the kinds register reads (lib/anfs/kinds.sh): the real one
+if [ "\$1" = __onboard ] || [ "\$1 \$2" = "list --meta" ]; then exec "$packages/../distro/bin/ppm" "\$@"; fi
 echo "\$*" >> "$PPMLOG"
-# ppm's own options before the command (anfs install runs ppm -q install)
+# ppm's own options before the command (stm install runs ppm -q install)
 while [ "\${1#-}" != "\$1" ]; do shift; done
-# list --json: what install recorded, the way ppm lists it (anfs install reads it back after an
+# list --json: what install recorded, the way ppm lists it (stm install reads it back after an
 # install, and a package not there is failed: anfs-p81v)
 if [ "\$1" = list ]; then
   case " \$* " in *" --json "*) ;; *) exit 0 ;; esac
@@ -702,7 +703,7 @@ left_out: [token]
 YML
   onboard --answers "$ST/a.yml" -n
   [ "$status" -eq 0 ]
-  [[ "$output" == *"would install the stack demo/onboard-big (anfs install -y demo/onboard-big), claiming:"* ]]
+  [[ "$output" == *"would install the stack demo/onboard-big (stm install -y demo/onboard-big), claiming:"* ]]
   [[ "$output" == *"demo/alpha  by: stack:demo/onboard-big"*"demo/gamma  by: stack:demo/onboard-big"* ]]
   [[ "$output" == *"demo/alpha (not installed: installed first, then its steps run)"*"== first"*"color: red"* ]]
   [[ "$output" == *"== pick"*"flavor: mint"*"cone: yes"*"token: asked at apply (left out of the answers file)"*"shop: asked at apply (default: "* ]]

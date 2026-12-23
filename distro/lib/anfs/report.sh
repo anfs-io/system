@@ -126,7 +126,7 @@ create it, and print its id. No sub-command: these options go here" \
     --opt "-y --yes: Do not ask before creating it on GitHub"
   cli_cmd "report diag" "Print the diagnostics block only
 
-Print the diagnostics block only: versions, sources, packages, the log's failures" --grant read
+Print the diagnostics block only: versions, sources, packages, the log's failures" --grant read --result text
   cli_cmd "report check" "Can this machine create a report
 
 Can this machine create a report: one ok or fail row per item; exit 1
