@@ -33,11 +33,12 @@ STACK_TOOLS=(chorus cim ctm vsm ovm opm fnox)
 # common package that brings mise (anfs/mise, anfs-k61py) is never named by core.
 IGNORE=(git bash zsh ssh go ruby rails python rust node tmux mosh nfs ansible tailscale cli op amp
   cursor mise)
-# Paths never scanned: docs, vendored third-party code, the ui's vendored Ruby SDK (generated from
-# the toolkit API's schema, its tools' docs included: check the SDK's own repo), the vendored copy
+# Paths never scanned: docs, vendored third-party code, the uis' vendored Ruby SDK (generated from
+# the toolkit API's schema, its tools' docs included) and ui toolkit (anfs-ui-kit, anfs-k61py):
+# check them in the SDK's own repo; the vendored copy
 # of anfs-io/events' conformance examples (fix those in anfs-io/events), and this check itself.
-EXCLUDE=(':(exclude,glob)**/*.md' ':(exclude,glob)containers/ui/public/vendor/**'
-  ':(exclude,glob)containers/ui/vendor/anfs-sdk/**'
+EXCLUDE=(':(exclude,glob)**/*.md' ':(exclude,glob)containers/*/public/vendor/**'
+  ':(exclude,glob)containers/*/vendor/**'
   ':(exclude,glob)**/testdata/spec/**' ':(exclude,glob)**/fixtures/events-spec/**'
   ':(exclude,glob)tests/layering.*' ':(exclude).layering-allow')
 

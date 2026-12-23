@@ -3,15 +3,12 @@
 # delete its line (the check says which lines no longer match). Never add a line without an item
 # that says how it goes away: precedent is not permission.
 containers/ui/lib/anfs/coordinators.rb:claude anfs-6g8un # ui
-containers/ui/lib/anfs/plugin_navs.rb:cim anfs-6g8un # ui
 containers/ui/lib/anfs/space_filters.rb:claude anfs-6g8un # ui
 containers/ui/test/anfs/bus_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/test/anfs/facets_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/anfs/poller_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/app_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/app_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/event_description_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/test/markdown_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/plugin_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/rail_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/rail_test.rb:cim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
