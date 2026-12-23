@@ -1,0 +1,13 @@
+version: 0.1.0
+author: rjayroach
+description: "The anfs ui: spaces, items, agents and the bus in a browser (the ui container, on pcm)"
+# Optional (anfs-k61py, the person 2026-12-23: the CLI does everything; the ui only shows it). It
+# brings what its container needs: pcm (and with it podman and varlock) and the bus it follows
+# (anfs/anfsd, which brings anfs/nats). The container itself is anfs/ui (containers/ui), run by the
+# ui stack: `stm install ui`. Its pages are the anfs tools' (RPC, read and write methods with their
+# grants); a common tool's pages (pcm's, pmm's) are plugins those packages ship (meta: ui.plugin),
+# shown only when they are installed.
+depends: [pcm, anfsd]
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: anfs-extensions

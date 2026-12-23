@@ -1,0 +1,13 @@
+version: 0.1.0
+author: rjayroach
+description: "The fleet ui: this node, its fleet, Tailscale, packages and the common tools in a browser (the fleet-ui container, on pcm)"
+# Optional (anfs-k61py, the person 2026-12-23): what was anfs's ui's System page, on the same Ruby
+# toolkit (anfs-ui-kit). It brings pcm (and podman, varlock) and the fleet tool whose pages it shows
+# (fleet show, fleet node list|show over RPC). No bus: it talks to the tools through `anfs rpc`
+# (core), never NATS. The container is anfs/fleet-ui (containers/fleet-ui), run by the fleet-ui
+# stack: `stm install fleet-ui`. A common tool's pages are plugins its package ships (meta:
+# fleet.plugin), shown only when it is installed.
+depends: [pcm, fleet]
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: fleet-extensions
