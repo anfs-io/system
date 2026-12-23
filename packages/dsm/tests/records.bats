@@ -340,6 +340,10 @@ setup() {
 stub_wsm() {
   cat > "$BATS_TEST_TMPDIR/bin/wsm" <<STUB
 #!/usr/bin/env bash
+if [[ "\$1" == ls ]]; then
+  printf '%s\n' '[{"space":"acme","dir":"$HOME","file":"$HOME/space.yml","parent":null,"sections":{"stores":{"docs":"docs"}}},{"space":"two","dir":null,"parent":null,"sections":{}}]'
+  exit 0
+fi
 [[ "\$1 \$2" == "repo list" ]] || exit 64
 printf '%s\n' '[{"repository":"acme/docs","status":"clean","space":"acme","path":"docs","dir":"$HOME/docs","role":"docs"},
  {"repository":"acme/code","status":"clean","space":"acme","path":"code","dir":"$HOME/code"},

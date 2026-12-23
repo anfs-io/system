@@ -186,14 +186,12 @@ _nt_under() {
 }
 
 # The spaces space <s>'s space.yml grants authority to name it (and the spaces below it)
-# Responsible or Consulted, space-separated into REPLY: its notices.demand (the old shape's
-# policy.notices.demand, read for a while)
+# Responsible or Consulted, space-separated into REPLY: its notices.demand, as wsm ls --json's
+# sections give it (dsm reads no space.yml, anfs-860hm)
 _nt_grants() {
-  local d="${NT_DIR[$1]:-}"
-  REPLY=""
-  [[ -n "$d" && -f "$d/space.yml" ]] || return 0
-  REPLY=$(yq ea -o=json -I=0 '. as $d ireduce ({}; . * ($d // {})) | .notices.demand // .policy.notices.demand // []' "$d/space.yml" 2>/dev/null |
-    jq -r 'if type == "array" then map(select(type == "string")) | join(" ") elif type == "string" then . else "" end' 2>/dev/null) || REPLY=""
+  _dsm_ls
+  REPLY=$(jq -r --arg s "$1" 'first(.[]? | select(.space == $s) | (.sections // {}).notices.demand // []) // [] |
+    if type == "array" then map(select(type == "string")) | join(" ") elif type == "string" then . else "" end' <<< "$REPLY" 2>/dev/null) || REPLY=""
 }
 
 # 0 when space <p> may name space <t> Responsible or Consulted (see the header); NT_GRANT: the

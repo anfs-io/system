@@ -47,7 +47,7 @@ tree() {
   wsm_role org/product org/docs org org
   local s
   for s in org org/marketing org/tech org/product; do wsm_space "$s" "spaces/$s"; done
-  file spaces/org/space.yml 'repositories: []\npolicy: {guard: block, notices: {demand: [org/marketing]}}\n'
+  file spaces/org/space.yml 'repositories: []\nnotices: {demand: [org/marketing]}\n'
   for s in org/marketing org/tech org/product; do file "spaces/$s/space.yml" 'repositories: []\n'; done
   rm -f .cache/dsm/projects.tsv .cache/dsm/stores.tsv
 }

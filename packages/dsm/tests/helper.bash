@@ -6,6 +6,9 @@
 # (../../distro/lib/anfs), else ANFS_TEST_LIB's, else the installed ones, linked in. PATH is the stubs', bash's, git's, yq's and jq's directories and the system's. Git
 # repositories are made in the test (repo, worktree); none has a remote but the one a test adds.
 
+# this helper's directory (rsm's and cxm's helpers source it from theirs)
+_DSM_TESTS=$(cd -P "${BASH_SOURCE[0]%/*}" && pwd -P)
+
 # not <command> [args...]: succeeds when the command fails. A bare `! command` fails a test only as
 # its last line (bash's errexit ignores a negated command); a call to not fails it anywhere.
 not() { ! "$@"; }
@@ -83,7 +86,10 @@ STUBEOF
 case "\$1 \${2:-}" in
   "repo list") cat "$STUB/wsm.json" ;;
   "role list") [[ -f "$STUB/roles.json" ]] || exit 64; cat "$STUB/roles.json" ;;
-  "ls "*|"list "*) [[ -f "$STUB/spaces.json" ]] || exit 64; cat "$STUB/spaces.json" ;;
+  # wsm ls --json: what the test registered (and the spaces of the repos it registered), with each
+  # space's id, sections and parent read from its space.yml at the call, as wsm gives them
+  # (tests/ls-sections)
+  "ls "*|"list "*) "$_DSM_TESTS/ls-sections" "$STUB/spaces.json" "$STUB/wsm.json" ;;
   # wsm migrate <space>: said in migrate.log; the file \$STUB/migrate.file names rewritten as wsm
   # does it (stores.also and guard.also into a source: entry each)
   "migrate "*) echo "\$*" >> "$STUB/migrate.log"

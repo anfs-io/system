@@ -304,12 +304,20 @@ _idx_now_events() {
     IDX_SCOPES="${IDX_M[scopes]}"
   else
     IDX_SCOPES=""
+    # each space's directory and id: (wsm ls --json's; dsm reads no space.yml, anfs-860hm)
+    local -A sid=()
+    local sd
+    _dsm_ls
+    while IFS=$'\t' read -r sd id; do
+      [[ -n "$sd" && -d "$sd" ]] || continue
+      _canon "$sd"; sid[$REPLY]="$id"
+    done < <(jq -r '.[]? | select((.dir // "") != "") | [.dir, (.id // "")] | @tsv' <<< "$REPLY" 2>/dev/null)
     for d in "$FMT_SRC" "${IDX_R[@]}"; do
       id=machine
+      _canon "$d"; d="$REPLY"
       while [[ -n "$d" ]]; do
-        if [[ -f "$d/space.yml" ]]; then
-          # its top-level id: (lib/anfs/events.sh's anfs_space_id_read)
-          id=$(awk '/^id:[ \t]*/ { v = $0; sub(/^id:[ \t]*["'"'"']?/, "", v); sub(/["'"'"']?[ \t]*(#.*)?$/, "", v); print v; exit }' "$d/space.yml")
+        if [[ -n "${sid[$d]+x}" ]]; then
+          id="${sid[$d]}"
           [[ "$id" =~ ^[a-z0-9]{10}$ ]] || id=machine
           break
         fi

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# The stub wsm's ls --json (helper.bash): the spaces a test registered (<spaces.json>), each with
+# what wsm ls --json gives beside them read from its space.yml at the call (so a test that rewrites
+# one sees it at once): id (its id:), sections (stores and notices, its documents merged) and
+# parent (the nearest space registered whose id is a proper prefix of its own; null at the top).
+# An entry that has one of them keeps it: what dsm takes is wsm's, not the file's.
+# A space only wsm repo list knows (<wsm.json>: a repository of it cloned) is listed too, as wsm ls
+# lists every space: its directory the repository's less its path, its space.yml there when it
+# has one.
+#   ls-sections <spaces.json> [<wsm.json>]
+sp='[]' rp='[]'
+[[ ! -f "${1:-}" ]] || sp=$(cat "$1")
+[[ ! -f "${2:-}" ]] || rp=$(cat "$2")
+list=$(jq -c --argjson r "$rp" '. as $s | ($s | map(.space)) as $have |
+  $s + ([$r[] | select((.space // "") != "" and (.dir // "") != "" and (.path // "") != "") | . as $e |
+    select($e.dir | endswith("/" + $e.path)) | {space, dir: ($e.dir | .[0:(length - ($e.path | length) - 1)])}] | map(select(.space as $x | $have | index([$x]) | not)) |
+    group_by(.space) | map(.[0] | . + {status: "installed"}))' <<< "$sp")
+list=$(jq -c '.[] | if has("file") or (.dir // "") == "" then . else . + {file: (.dir + "/space.yml")} end' <<< "$list" |
+  while IFS= read -r e; do
+    f=$(jq -r '.file // ""' <<< "$e")
+    if [[ -n "$f" && ! -f "$f" ]] && ! jq -e '.file_given' >/dev/null <<< "$e"; then jq -c 'del(.file)' <<< "$e"; else printf '%s\n' "$e"; fi
+  done | jq -s -c .)
+all=$(jq -c '[.[].space]' <<< "$list")
+jq -c '.[]' <<< "$list" | while IFS= read -r e; do
+  f=$(jq -r '.file // ""' <<< "$e") s='{}' id=null
+  if [[ -f "$f" ]]; then
+    m=$(yq ea -o json -I0 '[select(tag == "!!map")] | (.[] as $x ireduce ({}; . * $x))' "$f" 2>/dev/null) || m='{}'
+    [[ -n "$m" ]] || m='{}'
+    s=$(jq -c 'with_entries(select(.key == ("stores", "notices")))' <<< "$m")
+    id=$(jq -c '.id // null | if type == "string" then . else null end' <<< "$m")
+  fi
+  jq -c --argjson s "$s" --argjson id "$id" --argjson all "$all" '
+    .space as $me |
+    (if has("sections") then . else . + {sections: $s} end) |
+    (if has("id") then . else . + {id: $id} end) |
+    (if has("parent") then . else . + {parent: ([$all[] | select(. as $c | $c != $me and ($me | startswith($c + "/")))] | max_by(length))} end)' <<< "$e"
+done | jq -s -c .

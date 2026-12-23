@@ -688,6 +688,18 @@ _now() { REPLY="${DSM_NOW:-$EPOCHSECONDS}"; }
 # <epoch> as ISO 8601, UTC, into REPLY
 _iso() { TZ=UTC printf -v REPLY '%(%Y-%m-%dT%H:%M:%SZ)T' "$1"; }
 
+# wsm ls --json, once a process, into REPLY ("[]" when wsm is missing or fails): each space's
+# parent, id, dir, file and sections (stores, notices, as written: wsm's, anfs-860hm), so dsm reads
+# no space.yml itself
+_dsm_ls() {
+  if [[ -z "${_DSM_LS+x}" ]]; then
+    _DSM_LS='[]'
+    if command -v wsm >/dev/null 2>&1; then _DSM_LS=$(wsm ls --json </dev/null 2>/dev/null) || _DSM_LS='[]'; fi
+    [[ -n "$_DSM_LS" ]] || _DSM_LS='[]'
+  fi
+  REPLY="$_DSM_LS"
+}
+
 # A temporary file of dsm's own, made by mktemp in its cache's tmp/ (mode 700), into REPLY: never
 # a name another user of a shared /tmp can guess and make first (search's SQL is run by sqlite3's
 # shell, .shell included). <name> starts its name

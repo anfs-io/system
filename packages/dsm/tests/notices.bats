@@ -43,7 +43,7 @@ tree() {
   local s
   for s in org org/marketing org/tech org/product; do wsm_space "$s" "spaces/$s"; done
   # the top grants marketing the right to demand of every department
-  file spaces/org/space.yml 'repositories: []\npolicy: {guard: block, notices: {demand: [org/marketing]}}\n'
+  file spaces/org/space.yml 'repositories: []\nnotices: {demand: [org/marketing]}\n'
   for s in org/marketing org/tech org/product; do file "spaces/$s/space.yml" 'repositories: []\n'; done
   rm -f .cache/dsm/projects.tsv .cache/dsm/stores.tsv
 }
@@ -154,7 +154,7 @@ acts() {
   run dsm notice post 'Quarterly plans' --summary 'x' --space org --responsible org/tech,org/marketing --consulted org/product
   [ "$status" -eq 0 ]
   # a grant in the target's own policy (or one above it)
-  file spaces/org/marketing/space.yml 'repositories: []\npolicy: {notices: {demand: [org/tech]}}\n'
+  file spaces/org/marketing/space.yml 'repositories: []\nnotices: {demand: [org/tech]}\n'
   run dsm notice post 'Use our API' --summary 'x' --space org/tech --consulted org/marketing
   [ "$status" -eq 0 ]
   # a space named twice, or no such space: usage

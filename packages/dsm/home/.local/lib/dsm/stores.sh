@@ -139,57 +139,38 @@ _pj_by_name() {
   return 1
 }
 
-# The parent of space <s> among the spaces known (the nearest whose id is a proper prefix of its
-# own), into REPLY; "" at the top
-_pj_parent_of() {
-  local p="$1"
-  REPLY=""
-  while [[ "$p" == */* ]]; do
-    p="${p%/*}"
-    if [[ -n "${_PJ_SPACES[$p]+x}" ]]; then REPLY="$p"; return 0; fi
-  done
-}
-
-# Each space's stores (see the header). With a wsm that says each space's space.yml (wsm ls
-# --json's file, wsm 0.23), read here, one yq for them all: `stores:` (docs, register: names),
-# else the old shape's role: (wsm's role field). An older wsm: wsm role list --json --role=docs, as
-# before. _PJ_ROLES_OK false when neither can say (a wsm before 0.20.0): a store then reads its
-# own space's code repos only
+# Each space's stores (see the header), from wsm ls --json (wsm 0.24's sections: each space's
+# stores: as written, its parent; dsm reads no space.yml, anfs-860hm): `stores:` (docs, register:
+# names), else the old shape's role: (wsm's role field). An older wsm: wsm role list --json
+# --role=docs, as before. _PJ_ROLES_OK false when neither can say (a wsm before 0.20.0): a store
+# then reads its own space's code repos only
 _PJ_ROLES_OK=false
-declare -gA _PJ_SPACES=()
+declare -gA _PJ_SPACES=() PJ_HASST=() PJ_ALSO=()
 _pj_roles() {
-  local out space repo parent f i d r k v
+  local out space repo parent f i d r k v hs also
   $_PJ_ROLES && return 0
   _PJ_ROLES=true
-  PJ_DOCS_OF=() PJ_REG_OF=() PJ_REG_FROM=() PJ_PARENT=() PJ_STORE_OF=() PJ_SPFILE=() PJ_OLD=() _PJ_SPACES=()
+  PJ_DOCS_OF=() PJ_REG_OF=() PJ_REG_FROM=() PJ_PARENT=() PJ_STORE_OF=() PJ_SPFILE=() PJ_OLD=() _PJ_SPACES=() PJ_HASST=() PJ_ALSO=()
   _pj_lists
   command -v wsm >/dev/null 2>&1 || return 0
-  local -a files=() fspaces=()
-  if out=$(wsm ls --json </dev/null 2>/dev/null) && jq -e 'any(.[]?; has("file"))' >/dev/null 2>&1 <<< "$out"; then
-    while IFS=$'\t' read -r space f; do
-      [[ -n "$space" ]] || continue
-      _PJ_SPACES[$space]=1
-      [[ -n "$f" && -f "$f" ]] || continue
-      PJ_SPFILE[$space]="$f" files+=("$f") fspaces+=("$space")
-      PJ_WATCH+=("$f")
-    done < <(jq -r '.[]? | [.space // "", .file // ""] | @tsv' <<< "$out" 2>/dev/null)
+  _dsm_ls; out="$REPLY"
+  if jq -e 'any(.[]?; has("sections"))' >/dev/null 2>&1 <<< "$out"; then
     _PJ_ROLES_OK=true
     local -A own_docs=() own_reg=() has_stores=()
-    if [[ ${#files[@]} -gt 0 ]]; then
-      # every document of each file, merged (anfs-a14pw's two-document files)
-      while IFS=$'\t' read -r i k v; do
-        [[ "$i" =~ ^[0-9]+$ && -n "${fspaces[$i]:-}" ]] || continue
-        space="${fspaces[$i]}"
-        case "$k" in
-          S) has_stores[$space]=1 ;;
-          D) [[ -n "$v" ]] && _pj_by_name "$space" "$v" && own_docs[$space]="$REPLY" ;;
-          R) [[ -n "$v" ]] && _pj_by_name "$space" "$v" && own_reg[$space]="$REPLY" ;;
-        esac
-      done < <(yq ea -o=json -I=0 'select(tag == "!!map") | {"i": fileIndex, "s": has("stores"), "st": .stores}' "${files[@]}" 2>/dev/null |
-        jq -r '.i as $i | (select(.s) | [.i, "S", ""]), (select(.st | type == "object") | .st |
-          ((.docs // "" | select(type == "string" and . != "") | [$i, "D", .]), (.register // "" | select(type == "string" and . != "") | [$i, "R", .])))
-          | @tsv' 2>/dev/null)
-    fi
+    # fields joined by US: an empty one is kept
+    while IFS="$US" read -r space f parent hs d r also; do
+      [[ -n "$space" ]] || continue
+      _PJ_SPACES[$space]=1 PJ_PARENT[$space]="$parent"
+      if [[ -n "$f" ]]; then PJ_SPFILE[$space]="$f"; PJ_WATCH+=("$f"); fi
+      [[ "$hs" != true ]] || has_stores[$space]=1 PJ_HASST[$space]=1
+      [[ "$also" != true ]] || PJ_ALSO[$space]=1
+      [[ -z "$d" ]] || ! _pj_by_name "$space" "$d" || own_docs[$space]="$REPLY"
+      [[ -z "$r" ]] || ! _pj_by_name "$space" "$r" || own_reg[$space]="$REPLY"
+    done < <(jq -r '.[]? | (.sections // {}) as $x | ($x.stores // null) as $st |
+      [.space // "", .file // "", .parent // "", ($x | has("stores")),
+       (if ($st | type) == "object" then ($st.docs // "" | if type == "string" then . else "" end) else "" end),
+       (if ($st | type) == "object" then ($st.register // "" | if type == "string" then . else "" end) else "" end),
+       (($st | type) == "object" and $st.also != null)] | map(tostring) | join("\u001f")' <<< "$out" 2>/dev/null)
     # the old shape: a repository of the space with role: docs (register), as wsm says it
     for r in ${PJ_WSM[@]+"${PJ_WSM[@]}"}; do
       space="${PJ_SPACE[$r]:-}"
@@ -200,11 +181,7 @@ _pj_roles() {
         reference) PJ_OLD[$space]=1 ;;
       esac
     done
-    for r in "${own_docs[@]}"; do PJ_STORE_OF[$r]=1; done
-    # each space's, up the tree
-    for space in "${!_PJ_SPACES[@]}"; do
-      _pj_parent_of "$space"; PJ_PARENT[$space]="$REPLY"
-    done
+    for r in ${own_docs[@]+"${own_docs[@]}"}; do PJ_STORE_OF[$r]=1; done
     _pj_cascade
     return 0
   fi
@@ -361,15 +338,13 @@ _pj_label() {
   REPLY="${l:0:12}"
 }
 
-# What store <space>'s space.yml says of the store: PJ_HAS_STORES (true when it has stores:, the new
-# shape) and PJ_ALSO_OLD (true when it still has stores.also, read by nothing now: dsm lint says so)
+# What store <space>'s space.yml says of the store (wsm ls --json's sections, read by _pj_roles):
+# PJ_HAS_STORES (true when it has stores:, the new shape) and PJ_ALSO_OLD (true when it still has
+# stores.also, read by nothing now: dsm lint says so)
 _pj_spacefile() {
-  local f="$1" out
   PJ_HAS_STORES=false PJ_ALSO_OLD=false
-  [[ -n "$f" && -f "$f" ]] || return 0
-  out=$(yq ea -r '. as $d ireduce ({}; . * ($d // {})) | [has("stores"), ((.stores | tag) == "!!map" and .stores.also != null)] | join(" ")' "$f" 2>/dev/null) || return 0
-  [[ "$out" != "true "* ]] || PJ_HAS_STORES=true
-  [[ "$out" != *" true" ]] || PJ_ALSO_OLD=true
+  [[ -z "${PJ_HASST[${1:-}]:-}" ]] || PJ_HAS_STORES=true
+  [[ -z "${PJ_ALSO[${1:-}]:-}" ]] || PJ_ALSO_OLD=true
 }
 
 # Read a store (or an old project: <mode> project; a register only: <mode> register) into the
@@ -413,7 +388,7 @@ _pj_line() {
   if [[ "$mode" == store ]]; then
     space="${PJ_SPACE[$sid]:-}" spfile="${PJ_SPFILE[$space]:-}"
     if [[ -z "$spfile" ]]; then spfile="${PJ_SPDIR[$space]:-}"; [[ -z "$spfile" ]] || spfile="$spfile/space.yml"; fi
-    _pj_spacefile "$spfile"
+    _pj_spacefile "$space"
     ! $PJ_ALSO_OLD || dep+="${dep:+ }also"
     # its stores named by role: (the old shape), not stores:
     $PJ_HAS_STORES || [[ -z "${PJ_OLD[$space]:-}" && "${PJ_ROLE[$sid]:-code}" != docs ]] || dep+="${dep:+ }roles"
@@ -564,7 +539,8 @@ _pj_space_dirs() {
   PJ_SPACE_LINES=()
   for s in "${!PJ_SPDIR[@]}"; do dirs[$s]="${PJ_SPDIR[$s]}" known[$s]=1; done
   for s in "${!PJ_PARENT[@]}" "${!PJ_DOCS_OF[@]}"; do known[$s]=1; done
-  if command -v wsm >/dev/null 2>&1 && out=$(wsm ls --json </dev/null 2>/dev/null); then
+  if command -v wsm >/dev/null 2>&1; then
+    _dsm_ls; out="$REPLY"
     while IFS=$'\t' read -r s d; do
       [[ -n "$s" ]] || continue
       known[$s]=1
