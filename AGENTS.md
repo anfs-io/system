@@ -1561,7 +1561,11 @@ remote's address. Its README has the commands and the fields.
   resource that names one stops its stage saying so.
 
 core's own release is `releases/anfs/release.yml` (events, runtime, core; runtime releases
-its SHA256SUMS, core pins anfsd from it): `anfs rpc`'s version and the ui's About read its `version:`.
+its SHA256SUMS, core pins anfsd from it). Its version is core's own too: core's part names
+`version_file: distro/lib/anfs/VERSION` (a part's file of one line, which `vrm bump` and freeze's
+`versions` step set with the resources, in the same commit), the one file anfs's readers read
+(`anfs --version`, `anfs_installed_version`, `anfs rpc`'s version, the upgrade check's upstream),
+at the same path in a checkout as in an install (anfs-3l4nz); none parses the release resource.
 
 ## Machine care: anfs upgrade (lib/anfs/upgrade.sh)
 
@@ -1582,7 +1586,7 @@ anfs-0ha10's, calls `anfs upgrade` through RPC.
   valid, or an unknown key, is warned about and the default used. No key installs unasked.
 - **The check** (`anfs upgrade`) fetches, then lists what is ready and what it brings: anfs
   itself (ppm's `lib/ppm/anfs.sh`: Homebrew's tap after `brew update`, its owner only, or a
-  checkout's upstream `release.yml`; the release's notes, `docs/releases/<major>-<minor>.md`), each
+  checkout's upstream `distro/lib/anfs/VERSION`; the release's notes, `docs/releases/<major>-<minor>.md`), each
   source behind its upstream (the commits' subjects), and `ppm upgrade -n`'s packages and
   software. A set not said before is `upgrade.available`. `-n` reads what is known and fetches
   nothing; with `--json` the check is one object (`ready`, `checked`, `scheduled`, `last`,
@@ -2073,8 +2077,8 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   experimental method may change or go in any release, without a note. Adding a method, an
   optional param or a result field is compatible. The contract's version (below) is what a
   client checks.
-- **The contract's version** is anfs's release (`releases/anfs/release.yml`; anfs/core's own
-  version when there is none): `rpc.discover`'s `info.version` and `anfs.version`'s `version`.
+- **The contract's version** is anfs's release (core's `distro/lib/anfs/VERSION`, which vrm sets
+  with `releases/anfs/release.yml`; anfs/core's own version when there is none): `rpc.discover`'s `info.version` and `anfs.version`'s `version`.
   An SDK records the version it was generated from and checks the server's before its first
   call: the same MAJOR.MINOR, a pre-release (`0.51.0-dev.3`) compared on its base (`0.51.0`).
   The Ruby SDK raises `Anfs::SDK::Incompatible`; `version_check: false` or
@@ -5268,8 +5272,8 @@ core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_COR
   written again (`ppm install anfs/core anfs/nats anfs/anfsd`) and in a new shell. The units name
   the installed anfs's own command (`ANFS_LIB_INSTALLED`'s `bin/anfs`).
 - **The version**: `anfs --version` (and `ppm --version`) is the release's: `<prefix>/lib/anfs/VERSION`,
-  which the formula writes, else, in a checkout, `releases/anfs/release.yml`'s (raised by the push
-  hook: no version of its own to bump). A package that needs a newer anfs says so,
+  core's own, tracked in a checkout (`distro/lib/anfs/VERSION`, core's `version_file`: vrm's push
+  hook raises it with the release resource) and written by the formula in an install. A package that needs a newer anfs says so,
   `meta: {anfs: {min: X.Y.Z}}`; `ppm install` stops, before anything changes, on an older one,
   and offers the upgrade where the version is available (lib/ppm/anfs.sh): a Homebrew keg,
   `brew upgrade anfs-io/tap/anfs-core` with the doors' formulas installed (`anfs-io/tap/anfs-agents`,
