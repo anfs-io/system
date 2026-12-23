@@ -14,8 +14,8 @@ class RailMenuTest < UiTest
 
   def labels(section) = section.entries.map(&:label)
 
-  def chorus
-    @chorus ||= plugin do
+  def records
+    @records ||= plugin do
       nav "Items", "/items", section: :work, icon: :work do
         nav "Board", "/items/board"
         nav "Waiting on you", "/items/waiting", count: -> { 3 }
@@ -27,7 +27,7 @@ class RailMenuTest < UiTest
   end
 
   test "has Home, then Work (Spaces, then the plugins'), Toolkit's other kinds in their order, and Observe" do
-    sections = menu(chorus).sections
+    sections = menu(records).sections
 
     assert_equal %w[Work Toolkit Observe], sections.map(&:label)
     assert_equal %w[Spaces Items Documents], labels(sections[0])
@@ -36,28 +36,28 @@ class RailMenuTest < UiTest
   end
 
   test "nests a nav's block as its children, any depth, and keeps every nav for the counts and the home" do
-    assert_equal %w[Items Documents], chorus.entries.map(&:label)
-    assert_equal ["Items", "Board", "Waiting on you", "Documents", "Decisions"], chorus.navs.map(&:label)
-    assert_equal "/items", chorus.home
-    assert_equal 3, Views::PluginNav.new(plugins: [chorus]).count
+    assert_equal %w[Items Documents], records.entries.map(&:label)
+    assert_equal ["Items", "Board", "Waiting on you", "Documents", "Decisions"], records.navs.map(&:label)
+    assert_equal "/items", records.home
+    assert_equal 3, Views::PluginNav.new(plugins: [records]).count
 
-    items = menu(chorus).sections.first.entries.find { it.label == "Items" }
+    items = menu(records).sections.first.entries.find { it.label == "Items" }
     assert_equal ["Board", "Waiting on you"], items.children.map(&:label)
     assert_equal 3, items.total
   end
 
   test "marks the deepest entry the path is at or under, and the entries above it as its branch" do
-    m = menu(chorus, path: "/admin/docs/decisions/adr-1", show: "plugin:items")
+    m = menu(records, path: "/admin/docs/decisions/adr-1", show: "plugin:items")
 
     assert_equal "Decisions", m.current.label
     assert_equal ["Documents"], m.branch.map(&:label)
-    assert_equal "Items", menu(chorus, path: "/admin/items/anfs-abcd").current.label
-    assert_equal "Admin", menu(chorus, path: "/admin").current.label
+    assert_equal "Items", menu(records, path: "/admin/items/anfs-abcd").current.label
+    assert_equal "Admin", menu(records, path: "/admin").current.label
   end
 
   test "falls back on the page's show: a plugin's other branch is its first entry, a command's page Events" do
-    assert_equal "Items", menu(chorus, path: "/admin/units/ui", show: "plugin:items").current.label
-    assert_equal "Events", menu(chorus, path: "/commands/12", show: "job:12").current.label
+    assert_equal "Items", menu(records, path: "/admin/units/ui", show: "plugin:items").current.label
+    assert_equal "Events", menu(records, path: "/commands/12", show: "job:12").current.label
   end
 
   test "puts a plugin's own section after Toolkit, and its Toolkit or Observe entries in those" do
@@ -69,7 +69,7 @@ class RailMenuTest < UiTest
       end
       nav "Billing", "/billing", section: :money
     end
-    sections = menu(chorus, cim, path: "/admin/clusters/networks/hosts").sections
+    sections = menu(records, cim, path: "/admin/clusters/networks/hosts").sections
 
     assert_equal %w[Work Toolkit Money Observe], sections.map(&:label)
     assert_equal "Clusters", labels(sections[1]).last

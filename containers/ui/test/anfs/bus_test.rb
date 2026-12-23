@@ -157,7 +157,6 @@ class BusTest < UiTest
     assert_equal :broken, status.current.state
     assert_equal "no reader password at #{password_file}: anfs/nats is broken or half-installed: reinstall it " \
                  "(ppm install -r anfs/nats), then pcm down ui && pcm up ui", status.current.detail
-    refute_has status.current.detail, "chorus"
     assert_equal [60, 60], @sleeps
     assert_equal ["anfs-ui: bus broken: #{status.current.detail}"], @lines
   end

@@ -9,10 +9,10 @@ class SkillsTest < AppTest
     { "skill" => "anfs/pmm-images", "status" => "ok", "how" => "link", "by" => "stack:anfs/system,manual",
       "name" => "pmm-images", "path" => "/src/anfs/kernel/skills/pmm-images", "asked" => ["anfs/pmm-images"],
       "ref" => "4db0536" },
-    { "skill" => "anfs/anfs-ui-page", "status" => "partial", "how" => "link", "by" => "stack:anfs/chorus",
+    { "skill" => "anfs/anfs-ui-page", "status" => "partial", "how" => "link", "by" => "stack:anfs/bus",
       "name" => "anfs-ui-page", "path" => "/src/anfs/kernel/skills/anfs-ui-page", "asked" => [], "ref" => nil },
-    { "skill" => "acme/chorus", "status" => "missing src", "how" => "link", "by" => "manual", "name" => "chorus",
-      "path" => "/src/acme/chorus/skills/chorus", "asked" => [], "ref" => nil },
+    { "skill" => "acme/board", "status" => "missing src", "how" => "link", "by" => "manual", "name" => "board",
+      "path" => "/src/acme/board/skills/board", "asked" => [], "ref" => nil },
     { "skill" => "owner/repo:find", "status" => "ok", "how" => "npx", "by" => "manual", "name" => "find",
       "path" => "owner/repo", "asked" => [], "ref" => nil }
   ].freeze
@@ -71,10 +71,10 @@ class SkillsListTest < SkillsTest
 
   test "puts what needs attention first, by name within a status; a header sorts the whole list" do
     get "/admin/skills"
-    assert_equal %w[acme/chorus anfs/anfs-ui-page owner/repo:find anfs/pmm-images], listed
+    assert_equal %w[acme/board anfs/anfs-ui-page owner/repo:find anfs/pmm-images], listed
 
     get "/admin/skills", sort: "skill", dir: "desc"
-    assert_equal %w[anfs/pmm-images owner/repo:find acme/chorus anfs/anfs-ui-page], listed
+    assert_equal %w[anfs/pmm-images owner/repo:find acme/board anfs/anfs-ui-page], listed
   end
 
   test "filters by a facet (the count says so, Clear clears it, the order kept) and by Home's q tokens" do
@@ -84,7 +84,7 @@ class SkillsListTest < SkillsTest
     assert_equal %w[anfs/anfs-ui-page anfs/pmm-images], listed
 
     get "/admin/skills", q: "status:missing-src"
-    assert_equal %w[acme/chorus], listed
+    assert_equal %w[acme/board], listed
 
     get "/admin/skills", "how" => "npx"
     assert_equal %w[owner/repo:find], listed

@@ -413,14 +413,14 @@ class AppEventsPageTest < AppPagesTest
                "No events yet"
   end
 
-  test "says the bus is broken, how to put anfs/nats right, and never to install chorus" do
+  test "says the bus is broken and how to put anfs/nats right" do
     bus.broken("no reader password at /run/secrets/anfs-bus-reader: anfs/nats is broken or half-installed: " \
                "reinstall it (ppm install -r anfs/nats), then pcm down ui && pcm up ui", 60)
 
     get "/admin/events"
 
     assert_has last_response.body, "Bus broken", "ppm install -r anfs/nats", "every 5 minutes"
-    refute_has last_response.body, "Bus off", "install chorus"
+    refute_has last_response.body, "Bus off"
   end
 
   test "shows the bus as the top bar's dot: its state and since when on hover, and in a popover on a click or " \

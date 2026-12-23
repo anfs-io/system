@@ -15,8 +15,8 @@ class PluginsTest < UiTest
   include HelloPlugin
 
   test "loads the plugins ANFS_UI_PLUGINS lists, colon-separated" do
-    assert_equal %w[/plugins/stack/chorus /plugins/a/b],
-                 Anfs::Plugins.dirs({ "ANFS_UI_PLUGINS" => "/plugins/stack/chorus:/plugins/a/b" })
+    assert_equal %w[/plugins/stack/board /plugins/a/b],
+                 Anfs::Plugins.dirs({ "ANFS_UI_PLUGINS" => "/plugins/stack/board:/plugins/a/b" })
     assert_equal [], Anfs::Plugins.dirs({})
   end
 
