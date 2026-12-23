@@ -3526,7 +3526,12 @@ with an adapter, found by its `meta:` key (Layering).
   `events <name>` (else polled; after a reconnect agm lists again). People use friendly names,
   resolved through the labels (`agm session ls`, `agm attach anfs/marketing`, `.../writer`,
   `.../2`); `agm session new` starts one only inside an organisation's spaces. herdr-core runs
-  everything of agm's on one core, `HC_SESSION=anfs`.
+  everything of agm's on one core, `HC_SESSION=anfs`. The herdr spike: agm wraps the host's own
+  capabilities (`agm session read|wait`, optional host commands `wait` and `watch [--label]`),
+  `agm send <to> <text>` (recorded as `agent.message` in the recipient's space; delivered only
+  while it is idle, else queued in `$AGM_STATE_HOME/outbox/` and delivered at its next idle by `agm
+  session watch`, which also runs the idle, waiting and stop hooks from the host's events); every
+  program gets `AGM_SESSION_NAME`, its sender's identity.
   `AGM_SESSION_HOST` chooses one; empty, the highest `priority` installed. `agm host ls`.
 - **`agm sync`** gives every harness what the spaces declare, through the tools that own each
   part: the person's instructions (`AGM_INSTRUCTIONS`, linked to each harness's

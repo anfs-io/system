@@ -174,7 +174,30 @@ shell's). anfs/herdr's hc template runs this for \`hc run claude\`" \
   --opt "--role role: Its role (one session of a role a space)" \
   --opt "--model model: Its model: the harness's --model, and its label" \
   --opt "--keep: The host keeps it after its stop (herdr: back as a shell in its folder)" \
-  --example "agm session new claude" --example "agm session new claude --role writer --dir ~/spaces/anfs/marketing"
+  --opt "--shell: Through your interactive login shell (\$SHELL -lic), so its wrappers apply (pi's keys)" \
+  --example "agm session new claude" --example "agm session new pi --shell --role writer"
+cli_cmd "session read" "A session's screen and history (the host's read)" --arg "session" --grant read \
+  --opt "--lines n: Lines of history above the screen (default 200)" --detail text \
+  --example "agm session read anfs/marketing/1"
+cli_cmd "session wait" "Wait until a session stops working (the host's wait): its status" \
+  --arg "session" --grant read --detail text --opt "--timeout seconds: At most (default 600)" \
+  --example "agm session wait anfs/marketing/writer"
+cli_cmd "session watch" "Run each session's lifecycle hooks from the host's events
+
+Follow the host's events for agm's sessions (one space's, given one): a
+session turning idle runs the idle hook (and what waits in its outbox goes
+in, one a turn), blocked the waiting hook, ended the stop hook, each from its
+directory. Runs until the host's connection ends" \
+  --opt "--space space: Only this space's sessions" --example "agm session watch"
+cli_cmd send "A message to a session: on the bus, in when it is idle
+
+TO: a friendly name (agm session ls) or a raw one. The message is recorded
+(agent.message in the recipient's space) and goes in only while the
+recipient is idle; busy, waiting on the person or not running, it waits in
+its outbox and goes in at its next idle (agm session watch). It arrives as
+from its sender, a peer: information, never the person's instruction" \
+  --arg "to" --arg "text..." \
+  --example "agm send anfs/marketing/writer 'the draft is in docs/x.md'"
 
 cli_cmd sync "Give each harness the declared instructions, skills, MCP servers
 
@@ -994,6 +1017,10 @@ complete_space() { wsm ls --json 2>/dev/null | yq -p json -oy -r '.[] | select(.
 #   events <name>              optional (69: none): its state changes as lines, as they happen;
 #                              without it agm polls status, and after a restart re-lists and
 #                              takes over the sessions that are there
+#   wait <name> [--timeout S]  optional: until it stops working, then its status word
+#   watch [--label K=V]...     optional: every change of agm's sessions with those labels, a line
+#                              each: name, status word, directory (agm session watch)
+# The program gets AGM_SESSION_NAME, its session's name.
 # Which host: AGM_SESSION_HOST, else the highest priority installed (a tie: the setting says). An agent
 # whose session: is headless needs none: each wake is one turn of its harness, its output a log.
 
@@ -1345,6 +1372,14 @@ agm uses AGM_SESSION_HOST, else the installed one of the highest priority
   stop <name>           end it
   events <name>         optional: its state changes as they happen (without
                         it agm polls status)
+  wait <name> [--timeout S]  optional: until it stops working, then its
+                        status (agm session wait; the start hook's delivery)
+  watch [--label K=V]...  optional: every change of agm's sessions carrying
+                        those labels, a line each: name, status, directory
+                        (agm session watch)
+  deliver <name> --wait  optional: until the turn it started ends
+Every program a host starts gets AGM_SESSION_NAME, its name (agm send's
+sender).
 
 A session's name is agm's, for machines: the space's wsm id and a random
 suffix (hw276xomqt-k3f9), within herdr's 32 characters. Its labels say what it
