@@ -735,6 +735,7 @@ DVM
   echo "$p" > "$AS/anfsd.pid"
   echo '{"state":"connected","since":"2026-10-23T18:00:00Z"}' > "$AS/podman.json"
   notify_ok
+  printf '{"state":"running","pid":%s,"since":"2026-12-23T03:00:00Z","restarts":0}\n' "$p" > "$AS/session-watch.json"
   # agm status --json (agm's reader of anfsd's state.json): $T/agm.json
   printf '#!/bin/sh\n[ "$1" = status ] && [ "$ANFS_TABLE" = json ] || exit 64\ncat "%s/agm.json"\n' "$T" > "$HOME/.local/bin/agm"
   chmod +x "$HOME/.local/bin/agm"
@@ -756,4 +757,38 @@ JSON
   kill "$p"
   [ "$status" -eq 1 ]
   [ "${lines[9]}" = "agents acme	fail	coordinator backoff (ended (exit 1)), 0.10 USD; writer crashed (5 ends in 10m0s) (agm status acme)" ]
+}
+
+@test "status: session watch, with agm installed: running (its pid), backoff (soft), off (soft), missing and a gone pid fail, no state, anfsd down" {
+  installed
+  nats_up
+  running io.anfs.nats 111
+  sleep 30 & local p=$!
+  sleep 30 & local w=$!
+  running io.anfs.anfsd "$p"
+  echo "$p" > "$AS/anfsd.pid"
+  echo '{"state":"connected","since":"2026-10-23T18:00:00Z"}' > "$AS/podman.json"
+  notify_ok
+  printf '#!/bin/sh\n[ "$1" = status ] || exit 64\necho "[]"\n' > "$HOME/.local/bin/agm"
+  chmod +x "$HOME/.local/bin/agm"
+  row() { ANFS_SERVICE_OS=macos bus status; ROW=$(printf '%s\n' "${lines[@]}" | grep '^session watch' || true); }
+  printf '{"state":"running","pid":%s,"since":"2026-12-23T03:00:00Z","restarts":2}\n' "$w" > "$AS/session-watch.json"
+  row; [ "$ROW" = "session watch	ok	agm session watch, pid $w, since 2026-12-23T03:00:00Z, 2 restarts" ]
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  echo '{"state":"backoff","since":"2026-12-23T03:00:00Z","restarts":1,"error":"another agm session watch runs (agm keeps one a machine)","next":"2026-12-23T03:01:00Z"}' > "$AS/session-watch.json"
+  row; [ "$ROW" = "session watch	backoff	another agm session watch runs (agm keeps one a machine); next start 2026-12-23T03:01:00Z" ]
+  [ "$status" -eq 0 ]
+  echo '{"state":"off","error":"ANFSD_WATCH=off"}' > "$AS/session-watch.json"
+  row; [[ "$ROW" == "session watch	off	ANFSD_WATCH=off (anfsd.local.env)"* ]]
+  [ "$status" -eq 0 ]
+  echo '{"state":"missing","error":"agm not found on PATH (ppm install anfs/agm)"}' > "$AS/session-watch.json"
+  row; [ "$ROW" = "session watch	fail	agm not found on PATH (ppm install anfs/agm)" ]
+  [ "$status" -eq 1 ]
+  kill "$w"; wait "$w" 2>/dev/null || true
+  printf '{"state":"running","pid":%s,"since":"x","restarts":0}\n' "$w" > "$AS/session-watch.json"
+  row; [[ "$ROW" == "session watch	fail	pid $w is gone"* ]]
+  rm "$AS/session-watch.json"
+  row; [[ "$ROW" == "session watch	fail	anfsd has written no session-watch.json"* ]]
+  kill "$p"; wait "$p" 2>/dev/null || true
+  row; [ "$ROW" = "session watch	stopped	anfsd is not running" ]
 }

@@ -70,7 +70,9 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   requests, removed once handled), `approvals/<id>/` (`approval.json`, `commits.txt`,
   `diffstat.txt`, `verify.log`, `step.log`, `answer.json`: `anfs inbox`), `policy/<space id>.json`
   (the `approvals:` in force, as the person last accepted it), `podman.json` (podman's state for `anfs
-  bus status`: connected, away with the error and the next try, or off), `notify.json` (the
+  bus status`: connected, away with the error and the next try, or off), `session-watch.json` and
+  `session-watch.log` (the `agm session watch` anfsd keeps running, `ANFSD_WATCH`: its state for
+  `anfs bus status` and its output), `notify.json` (the
   notifier's: ok with which and how many today, off, unavailable with why, failing; the notify
   rules loaded; the last `anfs bus test-notify`'s result). Kept by `ppm remove anfs/anfsd`.
 - Settings: `~/.config/anfsd/anfsd.env` (linked; `anfsd.local.env` for this machine):

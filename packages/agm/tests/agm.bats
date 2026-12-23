@@ -683,3 +683,20 @@ daemon() {
   sleep 0.3
   ! kill -0 "$d1" 2>/dev/null
 }
+
+@test "session watch: one a machine; a live watch's pid refuses another (75), a dead one's is taken over" {
+  harnesses; host; spike_spaces
+  mkdir -p "$XDG_STATE_HOME/agm"
+  bash -c 'sleep 30; :' "agm session watch" </dev/null >/dev/null 2>&1 &
+  w=$!
+  echo "$w" > "$XDG_STATE_HOME/agm/watch.pid"
+  : > "$FX/watch"
+  agm session watch
+  kill "$w"
+  [ "$status" -eq 75 ]
+  [[ "$stderr" == *"already runs (pid $w"* ]]
+  wait "$w" 2>/dev/null || true
+  agm session watch
+  [ "$status" -eq 1 ]
+  [ ! -f "$XDG_STATE_HOME/agm/watch.pid" ]
+}

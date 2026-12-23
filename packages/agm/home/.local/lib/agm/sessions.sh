@@ -318,6 +318,25 @@ _agm_outbox_flush() {
   if [[ -z "${rest//[$'\n ']/}" ]]; then rm -f -- "$f"; else printf '%s' "$rest" > "$f.tmp" && mv -f -- "$f.tmp" "$f"; fi
 }
 
+# One watch a machine (anfsd keeps it, ANFSD_WATCH): two would each deliver at the same idle.
+# AGM_STATE_HOME/watch.pid holds the watcher's pid; a live one is a refusal (75: anfsd tries again
+# later), a dead one is taken over. mkdir is the atomic step, on macOS and Linux alike
+_agm_watch_lock() {
+  local f="$AGM_STATE_HOME/watch.pid" d="$AGM_STATE_HOME/watch.lock" pid="" i
+  mkdir -p "$AGM_STATE_HOME"
+  for (( i = 0; i < 50; i++ )); do mkdir "$d" 2>/dev/null && break; sleep 0.1; done
+  (( i < 50 )) || rmdir "$d" 2>/dev/null || true
+  [[ ! -f "$f" ]] || pid=$(< "$f")
+  if [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$$" ]] && kill -0 "$pid" 2>/dev/null \
+     && ps -o command= -p "$pid" 2>/dev/null | grep -q 'session watch'; then
+    rmdir "$d" 2>/dev/null || true
+    anfs_fail 75 "agm session watch already runs (pid $pid; anfsd keeps one: ANFSD_WATCH)"
+  fi
+  echo "$$" > "$f"
+  rmdir "$d" 2>/dev/null || true
+  anfs_on_exit "[[ \"\$(cat '$f' 2>/dev/null)\" != $$ ]] || rm -f '$f'"
+}
+
 # agm session watch [--space S]: the lifecycle from the host's events, for every harness: each
 # session's change runs the space's hooks (idle: agm hook run idle; blocked: waiting; exited: stop)
 # from the session's directory, and at its idle what waits in its outbox goes in. Runs until the
@@ -327,6 +346,7 @@ cmd_session_watch() {
   local -a find=()
   _agm_host; host="$REPLY"
   if [[ -n "$space" ]]; then _agm_find_labels "$space"; find=("${AGM_FIND[@]}"); fi
+  _agm_watch_lock
   declare -A PREV=()
   while IFS=$'\t' read -r name word dir; do
     [[ "$name" != resync ]] || continue

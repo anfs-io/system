@@ -193,7 +193,9 @@ cli_cmd "session watch" "Run each session's lifecycle hooks from the host's even
 Follow the host's events for agm's sessions (one space's, given one): a
 session turning idle runs the idle hook (and what waits in its outbox goes
 in, one a turn), blocked the waiting hook, ended the stop hook, each from its
-directory. Runs until the host's connection ends" \
+directory; a session's end ends what it left running. One a machine: anfsd
+keeps it running (ANFSD_WATCH); a second is refused (75). Runs until the
+host's connection ends" \
   --opt "--space space: Only this space's sessions" --example "agm session watch"
 cli_cmd send "A message to a session: on the bus, in when it is idle
 

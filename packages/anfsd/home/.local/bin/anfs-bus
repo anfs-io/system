@@ -579,6 +579,40 @@ _bus_status_linger() {
   _bus_row linger off "sudo loginctl enable-linger $u: without it the bus stops when you log out ($said)"
 }
 
+# session watch: what anfsd last wrote in session-watch.json (anfs-k61py; ANFSD_WATCH): the agm
+# session watch it keeps running (state running, starting, backoff, missing, off, stopped; pid,
+# since, restarts, error, next). Only with agm installed, and only while anfsd runs, as podman's
+_bus_status_watch() {
+  local f="$ANFSD_STATE_HOME/session-watch.json" pid="" state wpid since n err next
+  anfs_tool_bin agm
+  [[ -x "$REPLY" ]] || return 0
+  [[ ! -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFSD_STATE_HOME/anfsd.pid")
+  if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then
+    _bus_row "session watch" stopped "anfsd is not running"
+    return
+  fi
+  if [[ ! -f "$f" ]]; then
+    _bus_row "session watch" fail "anfsd has written no session-watch.json (an anfsd before anfs-k61py: anfs bus start anfsd)"
+    return
+  fi
+  # never an empty field: read would join two tabs into one
+  IFS=$'\t' read -r state wpid since n err next < <(yq -p json -oy -r '[.state // "-", .pid // 0, .since // "-", .restarts // 0, .error // "-", .next // "-"] | @tsv' "$f" 2>/dev/null) || state=""
+  case "$state" in
+    running)
+      if kill -0 "$wpid" 2>/dev/null; then
+        _bus_row "session watch" ok "agm session watch, pid $wpid, since $since$( (( n == 0 )) || echo ", $n restarts")"
+      else
+        _bus_row "session watch" fail "pid $wpid is gone, and anfsd has not said why: $(anfs_display "$ANFSD_STATE_HOME/session-watch.log")"
+      fi ;;
+    starting) _bus_row "session watch" ok "starting (since $since)" ;;
+    off)      _bus_row "session watch" off "ANFSD_WATCH=off (anfsd.local.env): no queued agm send goes in, no session hook runs" soft ;;
+    # backoff is soft: a watch of the person's, or one restarting
+    backoff)  _bus_row "session watch" backoff "$err; next start $next" soft ;;
+    missing)  _bus_row "session watch" fail "$err" ;;
+    *)        _bus_row "session watch" fail "session-watch.json unreadable: $(anfs_display "$f")" ;;
+  esac
+}
+
 cmd_status() {
   local r
   _BUS_ROWS=() _BUS_BAD=()
@@ -595,6 +629,7 @@ cmd_status() {
   _bus_status_inbox
   _bus_status_postmerge
   _bus_status_agents
+  _bus_status_watch
   printf '%s\n' "${_BUS_ROWS[@]}" | anfs_table
   # a row not ok fails the status when it is shown (the list flags: anfs bus status nats)
   for r in ${_BUS_BAD[@]+"${_BUS_BAD[@]}"}; do ! anfs_list_match "$r" || return 1; done
