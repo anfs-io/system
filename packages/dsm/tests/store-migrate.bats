@@ -14,7 +14,7 @@ setup() {
   repo docs
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
-  # the store as chorus 0.33 left it: chorus.yml, the README's line, the old markers, guard.also
+  # the store as it was before dsm: the old file chorus.yml, the README's line, the old markers, guard.also
   rm .anfs/store.yml
   printf '# the store'"'"'s settings\nprefix: acme\nreport:\n  repos: [code]\n' > chorus.yml
   printf '# Docs\n\nchorus-format: 2.1\n' > README.md

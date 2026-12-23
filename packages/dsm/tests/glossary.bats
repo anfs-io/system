@@ -41,11 +41,11 @@ setup() {
 }
 
 @test "lint glossary: no definition, more than two sentences, more than a glossary holds, a consumers' term with history" {
-  printf '\n### chorus\n\n### section\n\nA machine. Its agents sit together. On one host.\n\nAnd a second paragraph.\n' >> GLOSSARY.md
+  printf '\n### ensemble\n\n### section\n\nA machine. Its agents sit together. On one host.\n\nAnd a second paragraph.\n' >> GLOSSARY.md
   printf '\n### kind\n\nA resource'"'"'s type, e.g. a package.\n\n- Decided: acme-k3q7\n' >> "$HOME/kernel/docs/concepts/glossary.md"
   run dsm lint
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'GLOSSARY.md\t'*$'\tglossary\terror\tchorus: no definition'* ]]
+  [[ "$output" == *$'GLOSSARY.md\t'*$'\tglossary\terror\tensemble: no definition'* ]]
   [[ "$output" == *$'glossary\twarning\tsection: its definition is 3 sentences: at most two'* ]]
   [[ "$output" == *$'glossary\twarning\tsection: more than its definition and its fields'* ]]
   # e.g. is no sentence's end
