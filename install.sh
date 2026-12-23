@@ -265,6 +265,9 @@ install_anfs() {
   fi
   brew_is_owner || die "Homebrew is owned by $(brew_owner); ask them to run: brew install $ANFS_FORMULA"
   info "Installing anfs ($ANFS_FORMULA)"
+  # the tap trusted (ppm's platform.sh): Homebrew trusts only the formula named, and refuses
+  # anfs-core, its dependency from the same tap, until the tap is (anfs-k61py, task 7)
+  brew_trust_taps "$ANFS_FORMULA"
   brew install "$ANFS_FORMULA" </dev/null
   # anfs-core too: its dependency, which an uninstall of anfs alone would leave
   bootstrap_add formulas anfs anfs-core

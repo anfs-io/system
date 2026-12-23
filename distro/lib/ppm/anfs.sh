@@ -176,6 +176,9 @@ _ppm_anfs_upgrade_brew() {
   _ppm_anfs_formulas; fs="$REPLY"
   read -r -a formulas <<< "$fs"
   _ppm_anfs_brew_owner || anfs_die "Homebrew is $PPM_ANFS_WHY; ask them to run: brew upgrade $fs"
+  # the tap trusted (platform.sh): a formula installed by name is trusted alone, and Homebrew
+  # refuses a dependency new to this upgrade from the same tap until the tap is (anfs-k61py)
+  brew_trust_taps "${formulas[@]}"
   anfs_run "brew upgrade" -- brew upgrade "${formulas[@]}" </dev/null ||
     anfs_die "brew upgrade $fs failed (anfs log has its output)"
   anfs_installed_version "$keg"; v="$REPLY"

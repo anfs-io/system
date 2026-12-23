@@ -89,7 +89,7 @@ install_fns() {
   not grep -nE 'brew install .*(yq|mise)|base_formulas' "$REPO/install.sh"
 }
 
-@test "install_anfs: brew install anfs-io/tap/anfs (it brings anfs-core); both recorded, so implode --all takes both" {
+@test "install_anfs: the tap trusted, then brew install anfs-io/tap/anfs (it brings anfs-core); both recorded, so implode --all takes both" {
   mkdir -p "$P/bin"
   printf '#!/bin/sh\necho "brew $*" >> "%s/calls"\n[ "$1" != list ] || exit 1\n' "$BATS_TEST_TMPDIR" > "$TOOLS/brew"
   chmod +x "$TOOLS/brew"
@@ -99,5 +99,7 @@ install_fns() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   grep -qx "brew install anfs-io/tap/anfs" "$BATS_TEST_TMPDIR/calls"
   not grep -q "brew install anfs-io/tap/anfs-core" "$BATS_TEST_TMPDIR/calls"
+  # the tap trusted first: Homebrew refuses anfs-core, the dependency, from an untrusted tap
+  [ "$(grep -n "brew trust anfs-io/tap$" "$BATS_TEST_TMPDIR/calls" | cut -d: -f1)" -lt "$(grep -n "brew install" "$BATS_TEST_TMPDIR/calls" | cut -d: -f1)" ]
   grep -qx "formulas=anfs anfs-core" "$HOME/.local/state/anfs/bootstrap"
 }

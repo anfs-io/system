@@ -94,6 +94,8 @@ count() { grep -c "$1" "$LOG" || true; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"(brew upgrade anfs-io/tap/anfs-core anfs-io/tap/anfs)"* ]]
   [ "$(count '^brew upgrade anfs-io/tap/anfs-core anfs-io/tap/anfs$')" -eq 1 ]
+  # the tap trusted, once, first: Homebrew refuses a new dependency from an untrusted tap
+  [ "$(count '^brew trust anfs-io/tap$')" -eq 1 ]
   installed pim
 }
 
