@@ -1585,7 +1585,9 @@ cmd_hook_run() {
     return 0
   fi
   s="$REPLY"
-  [[ -n "${CLI_OPT[dir]:-}" ]] || dir="${AH_DIR[$s]:-$PWD}"
+  # the actions run from the space's directory (its files, its tools' current space), wherever in
+  # it the session is
+  dir="${AH_DIR[$s]:-$dir}"
   _ah_merge "$s"
   _ah_event "$ev" "$s" "$dir" "$json"
 }

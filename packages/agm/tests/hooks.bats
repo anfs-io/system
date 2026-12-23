@@ -131,8 +131,10 @@ acme() {
   agm hook run start
   [ "$status" -eq 0 ]
   [[ "$output" == "the web space"$'\n\n'*"acme"*"block"* ]] || { echo "$output"; false; }
-  agm --json hook run start --dir "$S/acme/web"
+  mkdir -p "$S/acme/web/deep"
+  agm --json hook run start --dir "$S/acme/web/deep"
   [ "$(jr "$output" '.space + " " + .decision')" = "acme/web note" ]
+  [ "$(jr "$output" .dir)" = "$S/acme/web" ]
   [ "$(jr "$output" '[.actions[] | .action + ":" + .status + ":" + .from] | join(" ")')" = "read:ok:acme/web read:ok:acme/web" ]
   # a command that writes is refused, the rest runs; a tool that is none of anfs's too
   printf 'agents:\n  hooks:\n    start: {read: [README.md, {run: agm skip end}, {run: ls /}], run: [agm sync]}\n' > "$S/acme/web/space.yml"
