@@ -625,6 +625,26 @@ docs), as wsm repository ids. What a space page shows of its stores, and
 where a tool asks which repository is a space's docs or register
 (--space: one space's)." \
   --table "SPACE:space DOCS:docs REGISTER:register DIR:dir" --grant read
+# dsm's section of a new space.yml, stores: (the space-sections contract, lib/anfs/sections.sh;
+# package.yml meta: sections:): its own docs store, or the parent's (left out: read up the tree)
+# shellcheck source=/dev/null
+source "$ANFS_LIB_DIR/sections.sh"
+anfs_section_declare stores
+section_stores_default() { echo null; }
+section_stores_questions() {
+  D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '(strenv(D) | from_json) as $d |
+    [{"id": "store", "type": "select", "prompt": "Its docs store (stores:)",
+      "help": "Its own: its items and documents in a repository of its own; the parent: it reads and writes the nearest store up the tree",
+      "default": (if ($d.docs // "") != "" then "own" else "parent" end),
+      "choices": [{"value": "parent", "label": "the parent'"'"'s, up the tree"}, {"value": "own", "label": "its own"}]},
+     {"id": "docs", "type": "input", "prompt": "Its docs store'"'"'s repository (a name in its repositories:)",
+      "default": ($d.docs // "docs"), "when": {"store": "own"}}]'
+}
+section_stores_value() {
+  A="$1" D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '(strenv(A) | from_json) as $a | (strenv(D) | from_json) as $d |
+    if $a.store == "own" then {"docs": ($a.docs // "docs")} + (if ($d.register // "") != "" then {"register": $d.register} else {} end)
+    else null end'
+}
 ! declare -F anfs_config_declare >/dev/null || anfs_config_declare
 cli_standard
 

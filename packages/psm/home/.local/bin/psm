@@ -109,6 +109,11 @@ leaving it in place for the others" --alias rm \
   --opt "-y --yes: Do not ask before unlinking" --arg "agent..."
 cli_cmd cd "Change to the config directory (requires the psm shell function)"
 cli_cmd implode "Remove every skill and psm's config and record" --opt "-y --yes: Do not ask before imploding"
+# psm's section of a new space.yml, skills: (the space-sections contract, lib/anfs/sections.sh;
+# package.yml meta: sections:): which skills the space installs, offered from the sources' skills
+# shellcheck source=/dev/null
+source "$ANFS_LIB_DIR/sections.sh"
+anfs_section_declare skills
 cli_standard
 
 # Who asks (--by: an opaque label, stored in by: and matched on remove, never interpreted; else the
@@ -803,6 +808,27 @@ complete_skill() {
   sed -n 's/^ *- *{*address: *\([^,}]*\).*/\1/p; s/^ *address: *//p' "$PSM_STATE_HOME/skills.yml" | tr -d '"'
 }
 complete_agent() { _installed_agents | tr ',' '\n'; }
+
+# The section's three functions (sections.sh): the choices are the sources' skills, by address
+# (<org>/<name>); a default's entries that are not an address (the {repo:, skills:} form) are kept
+section_skills_default() { echo null; }
+section_skills_questions() {
+  local org name dir list=""
+  gitsrc_collect
+  while IFS='|' read -r org name dir; do
+    [[ -n "$name" ]] && list+="$org/$name"$'\n'
+  done < <(anfs_skill_source_skills 2>/dev/null)
+  L="$list" D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '((strenv(D) | from_json) // []) as $d |
+    [{"id": "skills", "type": "multi", "prompt": "Skills installed into it (skills:)",
+      "help": "A source'"'"'s skill by its address (<org>/<name>), linked live; any other address goes to npx skills. None: only the skills of the user scope",
+      "default": [$d[] | select(tag == "!!str")],
+      "choices": [strenv(L) | split("\n") | .[] | select(. != "") | {"value": .}] }]'
+}
+section_skills_value() {
+  A="$1" D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '((strenv(D) | from_json) // []) as $d |
+    ((strenv(A) | from_json | .skills // []) + [$d[] | select(tag != "!!str")]) |
+    if length == 0 then null else . end'
+}
 
 # `psm implode [-y]`: every recorded link and every global npx skill (npx's ~/.agents/skills and
 # each agent's links; skills added with npx by hand go too: implode means a machine with none),

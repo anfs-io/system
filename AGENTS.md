@@ -1712,6 +1712,17 @@ help` documents the commands.
     organisation only an organisation's own name is taken. `show`, `path`/`cd`, `install` and
     `remove` take a bare name the same way when that child is a space (`_spec_named`), else as
     always.
+  - **Its sections** (anfs-01amm, lib/anfs/sections.sh, docs/concepts/space-sections.md): every
+    tool that declares a section of space.yml (`package.yml` `meta: {sections: {<key>: <tool>}}`,
+    cached from `ppm list --meta sections` in `$ANFS_STATE_HOME/sections/declared`) is called for
+    its part (`<tool> section <key>`, a read): with `-i` each asks at the terminal, without each
+    takes its default, from the `sections:` maps of machine.yml, the organisation's file and the
+    ancestors' space.yml (layers.sh), else its own. wsm merges, validates against the schema and
+    writes once; a tool's failure, a key declared twice or one of wsm's own (`id`, `repositories`,
+    `sections`), or a result that does not validate writes nothing. Silent but for `next:`; `-v`
+    says which tool wrote which section and from where. `wsm sections SPACE` is the read the ui's
+    wizard calls, `wsm new --answers JSON` its write. wsm names none of the tools (its own `mcp:`
+    is declared the same way): dsm `stores:`, psm `skills:`, wsm `mcp:`, agm `agents:`.
   - `wsm add` moves files from the tree into the source and links them back, relative
     (`anfs_link_one`), so the next install's plan keeps them. The file's space (its nearest) must be
     installed. It never takes clones, repository paths, what the source's `.gitignore` ignores, or

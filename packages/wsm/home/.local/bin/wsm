@@ -59,9 +59,9 @@ source "$_anfs_lib/paths.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/log.sh"
 # The platform, the linker, the manifests (links:), the lock and atomic writes (files.sh),
-# agent skills, the event log (space ids, events ls) and leases. lib/anfs is
+# agent skills, the event log (space ids, events ls), leases and space sections. lib/anfs is
 # one link into anfs/anfs, so a library a pull brings is there at once
-for _wsm_lib in platform link manifest files skill events lease scope; do
+for _wsm_lib in platform link manifest files skill events lease scope sections; do
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_wsm_lib.sh"
 done
@@ -148,7 +148,24 @@ Create a space in a source: SOURCE/PATH anywhere, or a PATH below
 where you are. With ANFS_SCOPE=directory a bare NAME is a child of the
 space you are in (anfs/marketing in ~/spaces/anfs), and show, path, cd,
 install and remove take one the same way. Installed too when the space
-around it is. --commit commits its space.yml in the source" --arg "space" --writes-source
+around it is. --commit commits its space.yml in the source.
+
+Every tool that owns a section of space.yml (package.yml meta:
+sections:) gives its part: with -i each asks its questions at the
+terminal; without, each takes its defaults, from the machine's,
+the organisation's and the ancestors' sections: maps. wsm merges them,
+checks the result against the schema and writes the file once, silent
+but for what comes next (-v says which tool wrote what). wsm sections
+shows what would be asked; --answers gives the answers, by section" --arg "space" --writes-source --asks \
+  --opt "--answers JSON: The answers, a JSON object by section: {\"stores\": {\"store\": \"own\"}}" \
+  --example "wsm new -i acme/marketing" --example "wsm sections acme/marketing --json"
+cli_cmd sections "What wsm new would ask for a space: each tool's section
+
+Each tool's section of a new space's space.yml: KEY TOOL FROM DEFAULT
+QUESTIONS, how many it asks (--json: them, for a form) and the default
+in force, with the layer it comes from (machine.yml, the organisation,
+an ancestor's sections:) or the tool's own. Nothing is written" --arg "space" --grant read \
+  --table "KEY:key TOOL:tool FROM:from DEFAULT:default QUESTIONS:questions# :package :space :section{}"
 cli_cmd add "Move files from the spaces tree into the source and link them back" --arg "file..." --writes-source
 cli_cmd cd "Change to an installed space (requires the wsm shell function)" \
   --opt "-s --source: Its directory in the source" --arg "[query]"
@@ -371,6 +388,9 @@ holder took over, or the holder process ended (nothing printed); 2 the
   --arg "role"
 anfs_move_cli space spec
 anfs_config_declare
+# wsm's own section, mcp: (the space-sections contract, lib/anfs/sections.sh; package.yml meta:
+# sections:). A contributor is called by name from the declarations, wsm too: wsm new names none
+anfs_section_declare mcp
 cli_standard
 
 cmd_cd() {
@@ -4859,11 +4879,157 @@ _space_name_reserved() {
   return 1
 }
 
-# `wsm new SPACE`: SOURCE/PATH anywhere, or a PATH below where you are (in the tree, or in a source
-# checkout: below its spaces/). The space is created in the source, and installed when the space
-# around it is.
-cmd_new() {
-  local u="wsm new [ORG/]PATH" spec="$1" src="" path here srcdir dir id enc seg
+# --- space sections: each tool's part of a new space.yml (lib/anfs/sections.sh, anfs-01amm) -------
+#
+# wsm new asks every tool that declares a section (package.yml meta: sections:) for its part: the
+# declarations come from ppm, so wsm names none of them (wsm's own mcp: is one of them). Without -i
+# each tool takes its defaults, the cascade's (sections: in machine.yml, the organisation's file,
+# then each ancestor's space.yml) else its own; with -i each asks at the terminal. The parts are
+# merged into one space.yml, checked against the schema, and written once.
+
+# The keys wsm writes itself: no tool may declare one
+WSM_SECTIONS_OWN="id repositories sections"
+
+# The declarations and the cascade for the new space <id> (src <src>, <path> in it; NEW_SRCDIR):
+# ANFS_SECTION_KEYS and the layers (anfs_sections_default), SEC_LABEL by layer name
+declare -A SEC_LABEL=()
+_sections_prepare() {
+  local id="$1" src="$2" path="$3" org="${1%%/*}" k f acc="" part n=0
+  local -a anc=() parts=()
+  anfs_sections_load || fail 1 "$ANFS_SECTIONS_ERR; nothing done"
+  for k in ${ANFS_SECTION_KEYS[@]+"${ANFS_SECTION_KEYS[@]}"}; do
+    [[ " $WSM_SECTIONS_OWN " != *" $k "* ]] ||
+      fail 1 "${ANFS_SECTION_PKG[$k]} declares the section $k:, which is wsm's own; nothing done"
+  done
+  # the ancestors, root first: the organisation's root space (its default source's), when the
+  # space is in another of its sources; then each directory above it in its own source
+  if [[ "$src" == */* ]]; then
+    f="$(gitsrc_dir "$org")/spaces/space.yml"
+    [[ ! -f "$f" ]] || anc+=("$f")
+  fi
+  if [[ -n "$path" ]]; then
+    f="$NEW_SRCDIR/spaces/space.yml"
+    [[ ! -f "$f" ]] || anc+=("$f")
+    IFS=/ read -r -a parts <<< "$path"
+    unset 'parts[-1]'
+    for part in ${parts[@]+"${parts[@]}"}; do
+      acc="${acc:+$acc/}$part"
+      f="$NEW_SRCDIR/spaces/$acc/space.yml"
+      [[ ! -f "$f" ]] || anc+=("$f")
+    done
+  fi
+  SEC_LABEL=([machine]="machine.yml" [organization]="the organisation $org")
+  for f in ${anc[@]+"${anc[@]}"}; do n=$((n + 1)); SEC_LABEL[ancestor$n]="$(_display "$f")"; done
+  anfs_sections_cascade "$org" ${anc[@]+"${anc[@]}"}
+}
+
+# Each section's value for the new space <id>, asked (-i), answered (<answers>: a JSON object by
+# key) or defaulted: SEC_YAML (the merged sections, YAML, empty for none) and SEC_SAID (-v's lines)
+SEC_YAML="" SEC_SAID=""
+_sections_collect() {
+  local id="$1" src="$2" path="$3" answers="${4:-}" k a def from how merged='{}' val tool
+  local -a args=()
+  SEC_YAML="" SEC_SAID=""
+  _sections_prepare "$id" "$src" "$path"
+  if [[ -n "$answers" ]]; then
+    [[ "$(yq -p json -r 'tag' <<< "$answers" 2>/dev/null)" == '!!map' ]] ||
+      usage_err "--answers is a JSON object by section ({\"stores\": {\"store\": \"own\"}}), not: $answers"
+    while IFS= read -r k; do
+      [[ -z "$k" || -n "${ANFS_SECTION_TOOL[$k]:-}" ]] ||
+        usage_err "--answers: no tool here owns the section $k: (wsm sections $id)"
+    done < <(yq -p json -r 'keys | .[]' <<< "$answers")
+  fi
+  for k in ${ANFS_SECTION_KEYS[@]+"${ANFS_SECTION_KEYS[@]}"}; do
+    tool="${ANFS_SECTION_TOOL[$k]}"
+    anfs_sections_default "$k"; def="$REPLY" from="$ANFS_LAYERS_FROM"
+    args=(--space "$id" --defaults "$def")
+    a=""
+    [[ -z "$answers" ]] || a=$(K="$k" yq -p json -o json -I=0 '.[strenv(K)] // ""' <<< "$answers")
+    [[ -z "$a" || "$a" == '""' ]] || args+=(--answers "$a")
+    ! ${CLI_OPT[interactive]:-false} || args+=(-i)
+    anfs_section_call "$k" "${args[@]}" || fail 1 "$ANFS_SECTIONS_ERR; nothing done"
+    val=$(yq -p json -o json -I=0 '.value' <<< "$REPLY")
+    if ${CLI_OPT[interactive]:-false}; then how="asked"
+    elif [[ -n "$a" && "$a" != '""' ]]; then how="answered"
+    elif [[ -n "$from" ]]; then how="the default of ${SEC_LABEL[$from]:-$from}"
+    else how="$tool's default"; fi
+    if [[ "$val" == null ]]; then
+      SEC_SAID+=$(printf '%-8s %s: by %s (%s)' left "$k" "$tool" "$how")$'\n'
+      continue
+    fi
+    merged=$(K="$k" V="$val" yq -p json -o json -I=0 '.[strenv(K)] = (strenv(V) | from_json)' <<< "$merged")
+    SEC_SAID+=$(printf '%-8s %s: by %s (%s)' wrote "$k" "$tool" "$how")$'\n'
+  done
+  [[ "$merged" == '{}' ]] || SEC_YAML=$(yq -p json -o yaml -P '.' <<< "$merged")
+}
+
+# The space.yml <body> for <id> checked against the schema before it is written: its errors, and
+# nothing written, when it fails
+_sections_validate() {
+  local id="$1" body="$2" row lvl fld msg errs=""
+  _wsm_tmp
+  mkdir -p "$WSM_TMP/new"
+  printf '%s\n' "$body" > "$WSM_TMP/new/space.yml"
+  SPACE_DIR[__new]="$WSM_TMP/new" VAL_ROWS[__new]=""
+  _schema_check __new
+  while IFS= read -r row; do
+    [[ -n "$row" ]] || continue
+    IFS="$ANFS_US" read -r _ lvl fld msg _ <<< "$row"
+    [[ "$lvl" == error ]] || continue
+    errs+="  $fld: $msg"$'\n'
+  done <<< "${VAL_ROWS[__new]:-}"
+  unset 'SPACE_DIR[__new]' 'VAL_ROWS[__new]'
+  [[ -z "$errs" ]] || fail 1 "$id's space.yml, from its tools' sections, does not validate; nothing done:"$'\n'"${errs%$'\n'}"
+}
+
+# `wsm sections SPACE`: each section's questions and default, as wsm new would ask them (a read:
+# the ui's wizard's)
+cmd_sections() {
+  local id k def from tool out asks how
+  _new_resolve "wsm sections [ORG/]PATH" "$1"
+  id="$NEW_ID"
+  _sections_prepare "$id" "$NEW_SRC" "$NEW_PATH"
+  for k in ${ANFS_SECTION_KEYS[@]+"${ANFS_SECTION_KEYS[@]}"}; do
+    tool="${ANFS_SECTION_TOOL[$k]}"
+    anfs_sections_default "$k"; def="$REPLY" from="$ANFS_LAYERS_FROM"
+    anfs_section_call "$k" --space "$id" --defaults "$def" --questions </dev/null || fail 1 "$ANFS_SECTIONS_ERR"
+    out="$REPLY"
+    if [[ -n "$from" ]]; then how="${SEC_LABEL[$from]:-$from}"; else how="$tool's own"; fi
+    asks=$(yq -p json -r '.questions | length' <<< "$out")
+    out=$(H="$how" P="${ANFS_SECTION_PKG[$k]}" yq -p json -o json -I=0 '.from = strenv(H) | .package = strenv(P)' <<< "$out")
+    anfs_row "$k" "$tool" "$how" "$(yq -p json -o json -I=0 '.default' <<< "$out")" "$asks" "${ANFS_SECTION_PKG[$k]}" "$id" "$out"
+  done | anfs_table
+}
+
+# wsm's own section, mcp: (a contributor like any other). Its choices: the servers the installed
+# spaces declare (wsm mcp ls), and those of the default in force; its value, the picked ones' entries
+_wsm_mcp_known() {
+  local known
+  known=$(ANFS_JSON=1 "${BASH_SOURCE[0]}" mcp list --all --json </dev/null 2>/dev/null) || known='[]'
+  [[ -n "$known" ]] || known='[]'
+  D="${ANFS_SECTION_DEFAULT:-null}" yq -p json -o json -I=0 '(((strenv(D) | from_json) // []) | map({"name": .name, "entry": ., "space": "the default"})) + map({"name": .name, "entry": .entry, "space": .space}) | unique_by(.name)' <<< "$known"
+}
+section_mcp_default() { echo null; }
+section_mcp_questions() {
+  local known
+  known=$(_wsm_mcp_known)
+  D="${ANFS_SECTION_DEFAULT:-null}" yq -p json -o json -I=0 '[{"id": "servers", "type": "multi",
+    "prompt": "MCP servers for its agent sessions (mcp:)",
+    "help": "Each is handed to every harness at wsm install; none: its sessions get none",
+    "default": [((strenv(D) | from_json) // []) | .[] | .name],
+    "choices": [.[] | {"value": .name, "label": ("from " + .space)}]}]' <<< "$known"
+}
+section_mcp_value() {
+  local known
+  known=$(_wsm_mcp_known)
+  A="$1" yq -p json -o json -I=0 '. as $k | (strenv(A) | from_json | .servers // []) as $p |
+    [$p[] as $n | $k[] | select(.name == $n) | .entry] | if length == 0 then null else . end' <<< "$known"
+}
+
+# Where `wsm new SPACE` makes it, into NEW_SRC, NEW_PATH, NEW_DIR, NEW_ID, NEW_SRCDIR (refused when
+# it is a space already, or a reserved name)
+_new_resolve() {
+  local u="$1" spec="$2" src="" path here srcdir dir id seg
   [[ "$spec" != */ ]] && _valid_spec "$spec" || usage_err "$u"
   _spaces_load
   _root_load
@@ -4903,9 +5069,21 @@ cmd_new() {
   id="$src${path:+/$path}"
   [[ ! -e "$dir/space.yml" ]] || fail "$EX_EXISTS" "already a space: $id ($(_display "$dir"))"
   ! _space_name_reserved "$id" || fail "$EX_USAGE" "$REPLY"
+  NEW_SRC="$src" NEW_PATH="$path" NEW_DIR="$dir" NEW_ID="$id" NEW_SRCDIR="$srcdir"
+}
+
+# `wsm new SPACE`: SOURCE/PATH anywhere, or a PATH below where you are (in the tree, or in a source
+# checkout: below its spaces/). The space is created in the source, and installed when the space
+# around it is.
+cmd_new() {
+  local u="wsm new [ORG/]PATH" src path dir id enc srcdir body
+  _new_resolve "$u" "$1"
+  src="$NEW_SRC" path="$NEW_PATH" dir="$NEW_DIR" id="$NEW_ID" srcdir="$NEW_SRCDIR"
+  # each tool's section (the space-sections contract), asked or defaulted, before anything is made
+  _sections_collect "$id" "$src" "$path" "${CLI_OPT[answers]:-}"
   mkdir -p -- "$dir"
   _id_unique
-  cat > "$dir/space.yml" <<EOF
+  body=$(cat <<EOF
 # $id: \`wsm install $id\` links this directory's files into \$WSM_SPACES_HOME/$id
 id: $REPLY                 # this space's id: never change it (wsm id; the event log is filed by it)
 repositories: []
@@ -4922,7 +5100,15 @@ repositories: []
 #containers: [postgres]    # what the space works with, by name (pcm's); pcm up starts them
 #machines: [debian-13]     # the same for machines (pmm's); pmm up starts them
 EOF
-  printf 'created %s\n' "$(_display "$dir/space.yml")"
+)
+  [[ -z "$SEC_YAML" ]] || body+=$'\n'"# Each tool's section (wsm new asked or defaulted it: wsm sections $id)"$'\n'"$SEC_YAML"
+  _sections_validate "$id" "$body"
+  printf '%s\n' "$body" > "$dir/space.yml"
+  # silent but for what comes next; -v says what it wrote, and from which tool
+  if anfs_verbose; then
+    printf 'created %s\n' "$(_display "$dir/space.yml")"
+    [[ -z "$SEC_SAID" ]] || printf '%s' "$SEC_SAID"
+  fi
   anfs_wrote "$dir/space.yml"
   anfs_commit_message "wsm new $id"
 

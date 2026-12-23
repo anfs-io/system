@@ -19,6 +19,9 @@ system:
 # a unit's, an item's and a document's pages, and the Records section of a space's page): ui/ is
 # the plugin pcm mounts into anfs/ui (container.yml plugins: ui.plugin). rpc: true lets anfs rpc
 # run dsm (the tool this package ships); which commands are reads is dsm's cli_cmd --grant read
+# sections: its section of a new space.yml, stores: (dsm section stores; the space-sections contract,
+# lib/anfs/sections.sh), which wsm new asks for
 meta:
   ui: {plugin: ui}
   rpc: true
+  sections: {stores: dsm}

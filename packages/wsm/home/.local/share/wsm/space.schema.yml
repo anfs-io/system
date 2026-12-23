@@ -13,6 +13,8 @@
 #   x-wsm-check: manifest | coordinator | anfs | id | old   wsm's own reader checks it, with the message
 #       it always gave (wsm ls's invalid, install's errors, the coordinator: warnings); the schema
 #       declares it for the forms and validate says that reader's message, not a second one
+#   x-wsm-check: sections   checked when wsm new uses it: each value by its section's tool, the
+#       space made from it against this schema (lib/anfs/sections.sh)
 #   x-anfs-owner: anfsd | cxm | dsm | hrm | rsm | stack   another tool's key (anfs-pvkbg: each top-level key is a
 #       resource, read and checked by the one tool that manages it): wsm neither reads nor checks
 #       it; anfsd's one parser does (`agm rules`), the records' and the workflow's theirs
@@ -304,6 +306,16 @@ properties:
       schedule: {title: Schedule, type: string, examples: [none, "daily 06:00", "every 6h", "weekly mon 06:00"]}
       since: {title: Window, type: string, examples: [14d]}
       max_lines: {title: Lines at most, type: integer, examples: [60]}
+  sections:
+    title: Sections for the spaces below
+    description: >-
+      The defaults wsm new gives a space made below this one, by section (the space-sections
+      contract: stores, skills, mcp, agents, context), over the machine's and the organisation's;
+      this space's own keys stay its own. Each value is checked by its section's tool when a space
+      is made.
+    type: object
+    x-wsm-check: sections
+    examples: [{skills: [acme/brand], mcp: [{name: crm, url: "https://crm.example/mcp"}]}]
   people:
     title: People
     description: >-

@@ -4,3 +4,7 @@ description: "Agent skills at the user scope: source skills linked live, the res
 depends:
   - anfs
   - node
+# sections: its section of a new space.yml, skills: (psm section skills; the space-sections
+# contract, lib/anfs/sections.sh), which wsm new asks for
+meta:
+  sections: {skills: psm}

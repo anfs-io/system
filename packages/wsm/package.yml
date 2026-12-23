@@ -5,3 +5,7 @@ description: The work space manager (wsm), puts spaces from sources in place
 # are base software.
 depends:
   - anfs
+# The space-sections contract (lib/anfs/sections.sh): wsm's own section of a new space.yml is mcp:,
+# which wsm new asks of wsm section mcp, as of every tool that declares one
+meta:
+  sections: {mcp: wsm}

@@ -245,6 +245,36 @@ space: nothing, exit 0" \
   --opt "--dir dir: The session's directory (default: the current one)" \
   --example "agm hook run start --dir ~/spaces/anfs" --example "agm hook run before-edit -- ~/spaces/anfs/kernel/README.md"
 
+# agm's section of a new space.yml, agents: (the space-sections contract, lib/anfs/sections.sh;
+# package.yml meta: sections:): which of the sources' agents the space runs, each by its role; what
+# the default has that is no agent definition's (hooks:, a role by harness) is kept as it is
+# shellcheck source=/dev/null
+source "$ANFS_LIB_DIR/sections.sh"
+anfs_section_declare agents
+section_agents_default() { echo null; }
+# The valid definitions, agm ls's rows (JSON); the one call both functions make
+_agm_section_defs() {
+  local j
+  j=$(ANFS_JSON=1 "${BASH_SOURCE[0]}" list --all --json </dev/null 2>/dev/null) || j='[]'
+  printf '%s' "${j:-[]}"
+}
+section_agents_questions() {
+  D="${ANFS_SECTION_DEFAULT:-null}" yq -p json -o json -I=0 '((strenv(D) | from_json) // {}) as $d |
+    [{"id": "agents", "type": "multi", "prompt": "Agents it runs (agents:)",
+      "help": "Each by its role (a coordinator, a reviewer): anfsd keeps one with run: always running (agm up); none: it runs none of its own",
+      "default": [$d | to_entries | .[] | .value.agent | select(. != null)],
+      "choices": [.[] | select(.status == "ok") | {"value": .agent, "label": (.description // "")}]}]' <<< "$(_agm_section_defs)"
+}
+section_agents_value() {
+  A="$1" D="${ANFS_SECTION_DEFAULT:-null}" yq -p json -o json -I=0 '. as $defs | ((strenv(D) | from_json) // {}) as $d |
+    [(strenv(A) | from_json | .agents // [])[] as $a |
+      ([$d | to_entries | .[] | select(.value.agent == $a)] | .[0]) as $kept |
+      if $kept != null then {"key": $kept.key, "value": $kept.value}
+      else {"key": (([$defs[] | select(.agent == $a) | .role // .name] | .[0]) // ($a | sub(".*/"; ""))), "value": {"agent": $a}} end] +
+    [$d | to_entries | .[] | select((.value | tag) != "!!map" or .value.agent == null)] |
+    if length == 0 then null else from_entries end' <<< "$(_agm_section_defs)"
+}
+
 # the standard commands before the sections, so they list with the others
 anfs_config_declare
 cli_standard

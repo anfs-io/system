@@ -50,6 +50,11 @@ records or state. One thing can be both: a report's definition is a resource, it
 records. Every resource kind MUST have one manifest: `<kind>.yml`, or a standard format with an
 `x-` extension where one exists (pcm's `compose.yml` with `x-pcm`).
 
+A tool that owns a section of space.yml (a top-level key: dsm's `stores:`, psm's `skills:`) MUST
+provide its contributor, so `wsm new` (and `-i`) and the ui's wizard fill it in: declared in
+`package.yml` (`meta: {sections: {<key>: <tool>}}`), built on `lib/anfs/sections.sh`
+(`anfs_section_declare`, `section_<key>_default|questions|value`; docs/concepts/space-sections.md).
+
 ## 2. Ask the tools first
 
 MUST inspect anfs state with anfs's own tools before writing your own commands: the sources

@@ -176,6 +176,7 @@ columns:
   - PROMPT
   - PROVISIONED
   - PURPOSE
+  - QUESTIONS
   - RANK
   - READS
   - REASON

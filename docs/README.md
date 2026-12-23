@@ -37,6 +37,8 @@ The few ideas that every anfs tool shares. Learn them once and the tools all mak
   to change one that ships or build on it, and how a change reaches everywhere it is used.
 - [Glossary](concepts/glossary.md): the words anfs uses, one for each idea, what each one
   means, and the words it avoids; and how your organisation keeps its own.
+- [Space sections](concepts/space-sections.md): how a new space's space.yml is filled in, each
+  tool asking for its own part, and how to set the defaults for the spaces you make.
 
 ## Guides
 

@@ -14,6 +14,9 @@ depends:
 links: [.local/lib/agm/]
 # rpc: true lets anfs rpc run agm (the tool this package ships); which commands are reads is agm's
 # cli_cmd --grant read. ui/ is its plugin for anfs/ui (the agents of a space, the harnesses)
+# sections: its section of a new space.yml, agents: (agm section agents; the space-sections
+# contract, lib/anfs/sections.sh), which wsm new asks for
 meta:
   ui: {plugin: ui}
   rpc: true
+  sections: {agents: agm}
