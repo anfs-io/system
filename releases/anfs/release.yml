@@ -26,6 +26,6 @@ parts:
 # The notes: rsm's release-notes report of the window, published in core's docs/releases/
 notes: {report: release-notes, publish: docs/releases/}
 # Blocking findings of the reconcile stop the release (none, blocking, all)
-gate: {waits: none}  # waived once for 0.51.0 (the person, 2026-12-23, anfs-ov2uo): back to blocking after the freeze
+gate: {waits: blocking}
 # Plugins by stage (gate, freeze, act, record): none for anfs
 steps: {}
