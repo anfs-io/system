@@ -3,7 +3,7 @@
 # is anfs/bus): an installed one's record moves to the new name, every record's from: and the
 # claims on what it installed (ppm's trackers', psm's skills' by:) follow, nothing installed or
 # removed; stm's install and remove run it first, ppm upgrade's tidy through `stm __tidy`. The real
-# stm (and ppm's tidy) in a temp $HOME; no tool is called.
+# stm (and ppm's tidy) in a temp $HOME, psm (`psm __reclaim`, the skills' claims) the checkout's.
 # Run: timeout 300 bats packages/stm/tests/rename.bats </dev/null
 
 load ../../core/tests/not
@@ -19,7 +19,8 @@ setup() {
   RECORDS="$HOME/.local/state/anfs/stacks"
   TRACKERS="$HOME/.local/state/ppm/installed"
   SKILLS="$HOME/.local/state/psm/skills.yml"
-  mkdir -p "$HOME/.config/anfs" "$tools" "$RECORDS/anfs" "$TRACKERS/anfs" "${SKILLS%/*}"
+  mkdir -p "$HOME/.config/anfs" "$HOME/.local/bin" "$tools" "$RECORDS/anfs" "$TRACKERS/anfs" "${SKILLS%/*}"
+  ln -s "$(cd "$packages/psm/home/.local/bin" && pwd)/psm" "$HOME/.local/bin/psm"
   export ANFS_LIB="$(cd "$packages/../distro/lib/anfs" && pwd)"
   for t in bash yq git; do ln -s "$(command -v "$t")" "$tools/$t"; done
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -86,6 +87,28 @@ by_of() { yq -r '.by | join(" ")' "$TRACKERS/anfs/$1.yml"; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"anfs/agents"*"waits"*"both are installed: stm remove anfs/agents"* ]]
   [ -f "$RECORDS/anfs/agents.yml" ] && [ "$(by_of nats)" = "stack:anfs/agents stack:anfs/ui" ]
+}
+
+@test "psm running: the rename waits, nothing of it moved; then it is the next run's" {
+  mkdir -p "${SKILLS%/*}/run.lock"
+  sleep 300 & echo $! > "${SKILLS%/*}/run.lock/pid"
+  run timeout 60 "$STM" __tidy </dev/null
+  kill %1 2>/dev/null || true
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"anfs/agents"*"waits"*"psm is running: its rename to anfs/bus is the next run's"* ]]
+  [ -f "$RECORDS/anfs/agents.yml" ] && [ ! -e "$RECORDS/anfs/bus.yml" ] && [ "$(by_of nats)" = "stack:anfs/agents stack:anfs/ui" ]
+  [ "$(yq -r '.skills[0].by[0]' "$SKILLS")" = stack:anfs/agents ]
+  rm -rf "${SKILLS%/*}/run.lock"
+  run timeout 60 "$STM" __tidy </dev/null
+  [[ "$output" == *"the claims of 2 packages and 1 skill"* ]]
+}
+
+@test "psm not installed: the record and the trackers move, no skill's claim" {
+  rm "$HOME/.local/bin/psm"
+  run timeout 60 "$STM" __tidy </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"the claims of 2 packages and 0 skills"* ]]
+  [ "$(yq -r '.skills[0].by[0]' "$SKILLS")" = stack:anfs/agents ]
 }
 
 @test "ppm upgrade's tidy runs it (ppm __tidy): the record moved, the trackers' claims with it" {

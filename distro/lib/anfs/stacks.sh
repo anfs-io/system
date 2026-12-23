@@ -393,11 +393,12 @@ declare -gA STACK_RENAMED=([anfs/agents]=anfs/bus)
 # An installed stack by its old name becomes the new one's, nothing installed or removed and no
 # hook run: its record moves (stacks/<org>/<new>.yml, stack: and every from: the new name), every
 # other record's from:, and the claims on what it installed (ppm's trackers' and psm's skills'
-# by: stack:<old>). A line each (renamed); both installed is said and left. Run by stm before an
-# install or a remove and by ppm upgrade's tidy (stm __tidy), under ppm's and psm's run locks.
+# by: stack:<old>; psm's by psm, `psm __reclaim`, first, so that a psm run holding its record
+# leaves the whole rename to the next run). A line each (renamed); both installed is said and
+# left. Run by stm before an install or a remove and by ppm upgrade's tidy (stm __tidy), under
+# ppm's run lock.
 stack_tidy_renamed() {
-  local old new of nf f n s psm_lock psm_file out
-  local psm_dir="${PSM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/psm}"
+  local old new of nf f n s=0 psm rc out
   for old in "${!STACK_RENAMED[@]}"; do
     new="${STACK_RENAMED[$old]}" of="$ANFS_STACKS_STATE/$old.yml" nf="$ANFS_STACKS_STATE/$new.yml"
     [[ -f "$of" ]] || continue
@@ -407,12 +408,19 @@ stack_tidy_renamed() {
     fi
     # ppm's records are ppm's (lib/ppm/installed.sh: its lock, its claims)
     declare -F ppm_lock >/dev/null || source "${BASH_SOURCE[0]%/*}/../ppm/installed.sh"
-    psm_lock="$psm_dir/run.lock"
     ppm_lock || { anfs_item "$old" waits "ppm is running: its rename to $new is the next run's"; continue; }
-    if ! anfs_record_lock "$psm_lock"; then
-      ppm_unlock
-      anfs_item "$old" waits "psm is running: its rename to $new is the next run's"
-      continue
+    # psm's skills' claims, by psm (not installed: none)
+    s=0
+    anfs_tool_bin psm; psm="$REPLY"
+    if [[ -x "$psm" ]]; then
+      rc=0 s=$("$psm" __reclaim "stack:$old" "stack:$new" </dev/null) || rc=$?
+      if (( rc != 0 )); then
+        ppm_unlock
+        if (( rc == 75 )); then anfs_item "$old" waits "psm is running: its rename to $new is the next run's"
+        else anfs_item "$old" waits "psm __reclaim failed (exit $rc): its rename to $new is the next run's"
+        fi
+        continue
+      fi
     fi
     export STACK_RN_OLD="$old" STACK_RN_NEW="$new"
     # its record, then every record's from:
@@ -423,15 +431,8 @@ stack_tidy_renamed() {
       out=$(yq '(.resources[]? | select(.from == strenv(STACK_RN_OLD)) | .from) = strenv(STACK_RN_NEW)' "$f") &&
         anfs_record_write "$f" "$out"
     done
-    # the claims: ppm's records', psm's skills
+    # the claims: ppm's records'
     ppm_claims_rename "stack:$old" "stack:$new"; n=$REPLY
-    s=0 psm_file="$psm_dir/skills.yml"
-    if [[ -f "$psm_file" ]] && grep -qF -- "stack:$old" "$psm_file"; then
-      s=$(yq '[.skills[]? | select((.by // []) | any_c(. == "stack:" + strenv(STACK_RN_OLD)))] | length' "$psm_file")
-      out=$(yq '(.skills[]? | select(.by != null) | .by) |= (map(select(. == "stack:" + strenv(STACK_RN_OLD)) = "stack:" + strenv(STACK_RN_NEW)) | unique)' "$psm_file") &&
-        anfs_record_write "$psm_file" "$out"
-    fi
-    anfs_record_unlock "$psm_lock"
     ppm_unlock
     anfs_item "$old" renamed "-> $new (the stack): its record, the claims of $n package$( ((n == 1)) || echo s) and $s skill$( ((s == 1)) || echo s)"
   done
