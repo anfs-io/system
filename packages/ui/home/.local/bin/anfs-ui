@@ -371,6 +371,8 @@ _ui_bundle() {
 # The service's program: the app in the foreground, on its Ruby and bundle, with its settings and
 # its plugins (the installed packages', as `anfs ui plugins` lists them, in ANFS_UI_PLUGINS)
 cmd___serve() {
+  # launchd and systemd start it with no LANG: Ruby would read text as ASCII (anfs-0ha10)
+  export LANG="${LANG:-en_US.UTF-8}" LC_ALL="${LC_ALL:-${LANG:-en_US.UTF-8}}"
   local app ruby pkg dirs=""
   _ui_app || anfs_fail 69 "no app at $(anfs_display "$REPLY") (ANFS_UI_APP, or the source's containers/ui)"
   app="$REPLY"
