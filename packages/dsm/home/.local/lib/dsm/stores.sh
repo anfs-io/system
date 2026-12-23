@@ -52,6 +52,8 @@ declare -gA PJ_PARENT=() PJ_STORE_OF=() PJ_SPFILE=() PJ_OLD=() PJ_BYNAME=() PJ_R
 declare -ga PJ_SRC=() PJ_WSM=() PJ_WATCH=() PJ_SPACE_LINES=()
 _PJ_LISTED=false _PJ_ROLES=false
 # The repository id of a docs store (lib/anfs/repo.sh, anfs/anfs 0.46.0): an older core has none
+# Each space's stores up the tree: lib/anfs/layers.sh (_pj_cascade)
+declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
 if ! declare -F anfs_repo_id >/dev/null && [[ -f "$ANFS_LIB_DIR/repo.sh" ]]; then
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/repo.sh"
@@ -203,24 +205,7 @@ _pj_roles() {
     for space in "${!_PJ_SPACES[@]}"; do
       _pj_parent_of "$space"; PJ_PARENT[$space]="$REPLY"
     done
-    local top s n
-    for space in "${!_PJ_SPACES[@]}"; do
-      s="$space" n=0 top="$space"
-      while [[ -n "$s" ]] && (( n++ < 64 )); do
-        if [[ -n "${own_docs[$s]:-}" ]]; then PJ_DOCS_OF[$space]="${own_docs[$s]}"; break; fi
-        top="$s" s="${PJ_PARENT[$s]:-}"
-      done
-      s="$space" n=0 top="$space"
-      while [[ -n "$s" ]] && (( n++ < 64 )); do
-        if [[ -n "${own_reg[$s]:-}" ]]; then
-          PJ_REG_OF[$space]="${own_reg[$s]}"
-          if [[ "$s" == "$space" ]]; then PJ_REG_FROM[$space]=own; else PJ_REG_FROM[$space]="$s"; fi
-          break
-        fi
-        top="$s" s="${PJ_PARENT[$s]:-}"
-      done
-      [[ -n "${PJ_REG_OF[$space]:-}" || -z "${own_docs[$top]:-}" ]] || { PJ_REG_OF[$space]="${own_docs[$top]}"; PJ_REG_FROM[$space]=default; }
-    done
+    _pj_cascade
     return 0
   fi
   # an older wsm: the stores are its repos of role docs (the old shape)
@@ -237,6 +222,69 @@ _pj_roles() {
     [[ -n "$repo" ]] || continue
     PJ_DOCS_OF[$space]="$repo"
   done < <(jq -r '.[] | select(.role == "docs") | [.space // "", .repository // "", .parent // ""] | map(tostring) | join("\u001f")' <<< "$out" 2>/dev/null)
+}
+
+# Each space's docs and register, the nearest up the tree that names one, on lib/anfs/layers.sh
+# (anfs-of5oc): the layers lowest first are the default (register: the top space's docs), then
+# each distance up the tree, the farthest first, to the space's own (up.0): layer up.<k> holds,
+# for every space, what the space <k> levels above it names. One layer per distance, not per
+# space, so the merge is a yq call a level. Into PJ_DOCS_OF, PJ_REG_OF and PJ_REG_FROM (own, the
+# ancestor's id, default). Reads _pj_roles' own_docs and own_reg.
+_pj_cascade() {
+  local space s n k max=0 key j v from q
+  local -A chain=() len=()
+  for space in "${!_PJ_SPACES[@]}"; do
+    s="$space" n=0
+    while [[ -n "$s" ]] && (( n < 64 )); do chain[$space.$n]="$s" n=$((n + 1)) s="${PJ_PARENT[$s]:-}"; done
+    len[$space]=$n
+    (( n <= max )) || max=$n
+  done
+  anfs_layers_reset
+  j=""
+  for space in "${!_PJ_SPACES[@]}"; do
+    v="${own_docs[${chain[$space.$((len[$space] - 1))]}]:-}"
+    [[ -n "$v" ]] || continue
+    _pj_json "$space"; q="$REPLY"
+    _pj_json "$v"; j+=",$q:{\"register\":$REPLY}"
+  done
+  [[ -z "$j" ]] || anfs_layers_add default --json "{${j#,}}"
+  for (( k = max - 1; k >= 0; k-- )); do
+    j=""
+    for space in "${!_PJ_SPACES[@]}"; do
+      s="${chain[$space.$k]:-}"
+      [[ -n "$s" ]] || continue
+      v=""
+      if [[ -n "${own_docs[$s]:-}" ]]; then _pj_json "${own_docs[$s]}"; v+=",\"docs\":$REPLY"; fi
+      if [[ -n "${own_reg[$s]:-}" ]]; then _pj_json "${own_reg[$s]}"; v+=",\"register\":$REPLY"; fi
+      [[ -n "$v" ]] || continue
+      _pj_json "$space"; j+=",$REPLY:{${v#,}}"
+    done
+    [[ -z "$j" ]] || anfs_layers_add "up.$k" --json "{${j#,}}"
+  done
+  anfs_layers_merge || { anfs_warn "the stores up the tree: $ANFS_LAYERS_ERR"; return 0; }
+  for space in "${!_PJ_SPACES[@]}"; do
+    anfs_layers_key "$space"; key="$REPLY"
+    if anfs_layers_get "$key.docs"; then
+      k="${ANFS_LAYERS_FROM#up.}"
+      PJ_DOCS_OF[$space]="${own_docs[${chain[$space.$k]}]}"
+    fi
+    anfs_layers_get "$key.register" || continue
+    from="$ANFS_LAYERS_FROM"
+    if [[ "$from" == default ]]; then
+      PJ_REG_OF[$space]="${own_docs[${chain[$space.$((len[$space] - 1))]}]}" PJ_REG_FROM[$space]=default
+    else
+      k="${from#up.}"
+      PJ_REG_OF[$space]="${own_reg[${chain[$space.$k]}]}"
+      if (( k == 0 )); then PJ_REG_FROM[$space]=own; else PJ_REG_FROM[$space]="${chain[$space.$k]}"; fi
+    fi
+  done
+}
+
+# A JSON string for <text>, quotes included, into REPLY (no fork)
+_pj_json() {
+  local s="${1//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  REPLY="\"$s\""
 }
 
 # The store above store <sid> (a wsm repository id) into REPLY: the docs its space's parent
