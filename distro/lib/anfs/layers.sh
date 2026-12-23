@@ -9,10 +9,12 @@
 # provenance beside them.
 #
 #   anfs_layers_reset
-#   anfs_layers_add <name> [--file F | --json J] [--label L] [--at PATH]
+#   anfs_layers_add <name> [--file F | --json J | --pairs ARRAY] [--label L] [--at PATH]
 #       a layer, above those added before. --file: a YAML (or JSON) file, one document; a missing
 #       one states nothing. --json: the layer as JSON text (a value the caller read itself); with
 #       --file too, the JSON is the layer and the file is where it was read (in --json's layers).
+#       --pairs: a flat map the caller holds, read with no yq: ARRAY names an indexed array of
+#       key, JSON scalar, key, JSON scalar... (a key has no \x1f; a value is no map or list).
 #       --label: what the YAML comment says (default the name: `# org`, `# space.yml`). --at:
 #       the layer's document sits at PATH in the merged one (an organisation's organization.yml at
 #       .organizations.acme)
@@ -24,8 +26,10 @@
 #       value a lower one stated; a refused map refuses every value under it). A pattern is a
 #       path whose segments may be *: one key or index (.organizations.*.sources)
 #   anfs_layers_merge
-#       merges the layers added. 0; 1 when a layer could not be read or a refuse rule was broken
-#       (ANFS_LAYERS_ERR says what; the values merged so far are kept)
+#       merges the layers added, reading them with one yq for every --json layer and one for every
+#       --file layer (none for --pairs), whatever their number. 0; 1 when a layer could not be
+#       read or a refuse rule was broken (ANFS_LAYERS_ERR says what; the values merged so far are
+#       kept)
 #   anfs_layers_set <path> <json> [<layer>]
 #       a value and its layer, for a caller that merged the value itself (anfs organization show:
 #       sources.sh's view); layer -: in the values only (--json), not in the YAML (a fact for
@@ -59,30 +63,55 @@
 _ALY_US=$'\x1f'
 
 # The layers: name, label, file (or ""), JSON (or ""), mount path
-declare -ga _ALY_L_NAME=() _ALY_L_LABEL=() _ALY_L_FILE=() _ALY_L_JSON=() _ALY_L_AT=()
+declare -ga _ALY_L_NAME=() _ALY_L_LABEL=() _ALY_L_FILE=() _ALY_L_JSON=() _ALY_L_AT=() _ALY_L_PAIRS=()
+# The rows of the --pairs layers, made when added; _ALY_L_PAIRS[i]: "<first> <count>" ("" none)
+declare -ga _ALY_PROWS=()
 # The rules: pattern, rule
 declare -ga _ALY_R_PAT=() _ALY_R_RULE=()
 # The values set, in the order set: path, path as a JSON array, JSON value, layer name; a slot
 # taken away is emptied (its path "-")
 declare -ga _ALY_V_PATH=() _ALY_V_ARR=() _ALY_V_JSON=() _ALY_V_LAYER=()
 declare -gA _ALY_AT=() _ALY_LABEL=() _ALY_NOTE=()
+# How many values are set under each path (the whole document's not kept): _aly_clear and _aly_has
+# look only when there is something to find
+declare -gA _ALY_UNDER=()
 ANFS_LAYERS_ERR="" ANFS_LAYERS_FROM=""
 
 anfs_layers_reset() {
-  _ALY_L_NAME=() _ALY_L_LABEL=() _ALY_L_FILE=() _ALY_L_JSON=() _ALY_L_AT=()
+  _ALY_L_NAME=() _ALY_L_LABEL=() _ALY_L_FILE=() _ALY_L_JSON=() _ALY_L_AT=() _ALY_L_PAIRS=() _ALY_PROWS=()
   _ALY_R_PAT=() _ALY_R_RULE=()
   _ALY_V_PATH=() _ALY_V_ARR=() _ALY_V_JSON=() _ALY_V_LAYER=()
-  _ALY_AT=() _ALY_LABEL=() _ALY_NOTE=()
+  _ALY_AT=() _ALY_LABEL=() _ALY_NOTE=() _ALY_UNDER=()
   ANFS_LAYERS_ERR="" ANFS_LAYERS_FROM=""
 }
 
 anfs_layers_add() {
-  local name="$1" file="" json="" label="" at=""
+  local name="$1" file="" json="" label="" at="" _alyps0=0 _alyph=""
   shift
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --file) file="$2" ;;
       --json) json="$2" ;;
+      --pairs)
+        # its rows made here, once: _ALY_PROWS from _alyps0, _alyph of them
+        local -n _alyp="$2"
+        local _k _v _i _q _seg _kind
+        _alyps0=${#_ALY_PROWS[@]}
+        for (( _i = 0; _i + 1 < ${#_alyp[@]}; _i += 2 )); do
+          _k="${_alyp[_i]}" _v="${_alyp[_i + 1]}"
+          [[ "$_k" != *"$_ALY_US"* && "$_v" != [\{\[]* && -n "$_v" ]] ||
+            { ANFS_LAYERS_ERR="anfs_layers_add $name: --pairs: '$_k' is no key with a JSON scalar"; return 1; }
+          if [[ -n "$_k" && "$_k" != *[!A-Za-z0-9_-]* ]]; then
+            _seg=".$_k" _q="$_k"
+          else
+            _q="${_k//\\/\\\\}" _q="${_q//\"/\\\"}" _q="${_q//$'\t'/\\t}" _q="${_q//$'\n'/\\n}" _q="${_q//$'\r'/\\r}"
+            _seg="[\"$_q\"]"
+          fi
+          _kind='!!str'
+          [[ "$_v" != null ]] || _kind='!!null'
+          _ALY_PROWS+=("$_kind$_ALY_US$_seg$_ALY_US[\"$_q\"]$_ALY_US$_v")
+        done
+        _alyph=$(( ${#_ALY_PROWS[@]} - _alyps0 )) ;;
       --label) label="$2" ;;
       --at) at="$2" ;;
       *) ANFS_LAYERS_ERR="anfs_layers_add: '$1' is not --file, --json, --label or --at"; return 1 ;;
@@ -90,6 +119,7 @@ anfs_layers_add() {
     shift 2
   done
   _ALY_L_NAME+=("$name") _ALY_L_LABEL+=("${label:-$name}") _ALY_L_FILE+=("$file") _ALY_L_JSON+=("$json")
+  _ALY_L_PAIRS+=("${_alyph:+$_alyps0 $_alyph}")
   _ALY_L_AT+=("$at")
   _ALY_LABEL[$name]="${label:-$name}"
 }
@@ -176,6 +206,8 @@ _aly_head() {
 _aly_parent() {
   local p="$1" last=""
   [[ -n "$p" ]] || return 1
+  # keys only, none quoted: the last .key off (no regex walk)
+  if [[ "$p" != *[\[\]\"]* ]]; then REPLY="${p%.*}"; return 0; fi
   local rest="$p"
   while _aly_head "$rest"; do last="$REPLY" rest="${rest:${#REPLY}}"; done
   REPLY="${p:0:${#p}-${#last}}"
@@ -186,12 +218,33 @@ _aly_under() { [[ "$1" == "$2" || "$1" == "$2."* || "$1" == "$2["* || -z "$2" ]]
 
 # Take away every value at or under <path>, and any at a path above it (a scalar where a map is, into REPLY the first slot emptied ("" none): the value put there keeps the key's place
 _aly_clear() {
-  local p="$1" i q first=""
+  local p="$1" i q first="" a hit=false
+  REPLY=""
+  if [[ -z "$p" ]]; then
+    [[ ${#_ALY_AT[@]} -eq 0 ]] || hit=true
+  elif [[ -n "${_ALY_AT[$p]+x}" ]] || (( ${_ALY_UNDER[$p]:-0} > 0 )); then
+    hit=true
+  elif [[ "$p" != *[\[\]\"]* ]]; then
+    # keys only: the paths above by expansion
+    a="${p%.*}"
+    while [[ -n "$a" ]]; do
+      [[ -z "${_ALY_AT[$a]+x}" ]] || { hit=true; break; }
+      a="${a%.*}"
+    done
+  else
+    a="$p"
+    while _aly_parent "$a" && [[ -n "$REPLY" ]]; do
+      a="$REPLY"
+      [[ -z "${_ALY_AT[$a]+x}" ]] || { hit=true; break; }
+    done
+  fi
+  $hit || { REPLY=""; return 0; }
   for i in "${!_ALY_V_PATH[@]}"; do
     q="${_ALY_V_PATH[$i]}"
     [[ "$q" != - ]] || continue
     if _aly_under "$q" "$p" || { [[ "$q" != "$p" ]] && _aly_under "$p" "$q"; }; then
       unset "_ALY_AT[$q]"
+      _aly_count "$q" -1
       _ALY_V_PATH[i]=- _ALY_V_ARR[i]="" _ALY_V_JSON[i]="" _ALY_V_LAYER[i]=""
       first="${first:-$i}"
     fi
@@ -216,17 +269,29 @@ _aly_put() {
     _ALY_V_PATH+=("$p") _ALY_V_ARR+=("$arr") _ALY_V_JSON+=("$json") _ALY_V_LAYER+=("$layer")
   fi
   _ALY_AT[$p]=$i
+  _aly_count "$p" 1
+}
+
+# Add <delta> to the count under each path above <path> (the whole document's not kept)
+_aly_count() {
+  local a="$1"
+  if [[ "$a" != *[\[\]\"]* ]]; then
+    a="${a%.*}"
+    while [[ -n "$a" ]]; do _ALY_UNDER[$a]=$(( ${_ALY_UNDER[$a]:-0} + $2 )) a="${a%.*}"; done
+    return 0
+  fi
+  while _aly_parent "$a" && [[ -n "$REPLY" ]]; do
+    a="$REPLY"
+    _ALY_UNDER[$a]=$(( ${_ALY_UNDER[$a]:-0} + $2 ))
+  done
 }
 
 # A value is set at <path> or under it
 _aly_has() {
-  local p="$1" q
+  local p="$1"
+  if [[ -z "$p" ]]; then [[ ${#_ALY_AT[@]} -gt 0 ]]; return; fi
   [[ -z "${_ALY_AT[$p]+x}" ]] || return 0
-  for q in "${_ALY_V_PATH[@]}"; do
-    [[ "$q" != - ]] || continue
-    _aly_under "$q" "$p" && return 0
-  done
-  return 1
+  (( ${_ALY_UNDER[$p]:-0} > 0 ))
 }
 
 anfs_layers_set() {
@@ -259,18 +324,71 @@ _aly_rows() {
   [[ -z "$out" ]] || mapfile -t _ALY_ROWS <<< "$out"
 }
 
+# Every layer's rows at once, into _ALY_LROWS[<layer index>] (its rows, one a line; none: unset):
+# one yq for the layers given as JSON (one stream, a document each: documentIndex), one for those
+# read from files (fileIndex). 1 when either call fails: _aly_rows, a layer at a time, then says
+# which layer cannot be read
+_aly_rows_all() {
+  local i j f out idx row stream="" expr
+  local -a jl=() fl=() files=()
+  _ALY_LROWS=()
+  for i in "${!_ALY_L_NAME[@]}"; do
+    j="${_ALY_L_JSON[$i]}" f="${_ALY_L_FILE[$i]}"
+    [[ -z "${_ALY_L_PAIRS[$i]}" ]] || continue
+    if [[ -n "$j" ]]; then jl+=("$i") stream+="$j"$'\n'
+    elif [[ -n "$f" && -f "$f" ]]; then fl+=("$i") files+=("$f")
+    fi
+  done
+  expr='.. | [INDEX, tag, (path | map(select(tag == "!!int") |= "[" + tostring + "]" | select(tag == "!!str" and test("^\[") | not) |= (select(test("^[A-Za-z0-9_-]+$")) | "." + .) // ("[" + (. | @json) + "]")) | join("")), (path | @json), (. | @json)] | join(strenv(ALY_US))'
+  if (( ${#jl[@]} )); then
+    out=$(ALY_US="$_ALY_US" yq -p json -o json -I0 -r "${expr/INDEX/(documentIndex | tostring)}" <<< "$stream" 2>/dev/null) || return 1
+    _aly_rows_split jl "$out" || return 1
+  fi
+  if (( ${#fl[@]} )); then
+    out=$(ALY_US="$_ALY_US" yq -o json -I0 -r "${expr/INDEX/(fileIndex | tostring)}" "${files[@]}" 2>/dev/null) || return 1
+    _aly_rows_split fl "$out" || return 1
+  fi
+}
+
+# The rows of one yq call (each led by its document's or file's index in <map>, the name of an
+# array of layer indexes) into _ALY_LROWS
+_aly_rows_split() {
+  local -n _m="$1"
+  local row idx i
+  [[ -n "$2" ]] || return 0
+  while IFS= read -r row; do
+    idx="${row%%"$_ALY_US"*}"
+    [[ "$idx" =~ ^[0-9]+$ && -n "${_m[$idx]:-}" ]] || return 1
+    i="${_m[$idx]}"
+    _ALY_LROWS[$i]+="${row#*"$_ALY_US"}"$'\n'
+  done <<< "$2"
+}
+
 anfs_layers_merge() {
-  local i r kind p arr json at atarr skip name rule bad=false n q k
+  local i r kind p arr json at atarr skip name rule bad=false n q k batched=true
   local -a _ALY_ROWS=()
+  local -A _ALY_LROWS=()
   ANFS_LAYERS_ERR=""
+  _aly_rows_all || batched=false
   for i in "${!_ALY_L_NAME[@]}"; do
     name="${_ALY_L_NAME[$i]}" at="${_ALY_L_AT[$i]}"
-    _aly_rows "$i" || { bad=true; continue; }
+    if [[ -n "${_ALY_L_PAIRS[$i]}" ]]; then
+      _ALY_ROWS=("${_ALY_PROWS[@]:${_ALY_L_PAIRS[$i]% *}:${_ALY_L_PAIRS[$i]#* }}")
+    elif $batched; then
+      _ALY_ROWS=()
+      [[ -z "${_ALY_LROWS[$i]:-}" ]] || mapfile -t _ALY_ROWS <<< "${_ALY_LROWS[$i]%$'\n'}"
+    else
+      _aly_rows "$i" || { bad=true; continue; }
+    fi
     atarr="[]"
     if [[ -n "$at" ]]; then _aly_arr "$at" || { ANFS_LAYERS_ERR="$name: --at '$at' is not a path"; bad=true; continue; }; atarr="$REPLY"; fi
     skip=""
     for r in ${_ALY_ROWS[@]+"${!_ALY_ROWS[@]}"}; do
-      IFS="$_ALY_US" read -r kind p arr json <<< "${_ALY_ROWS[$r]}"
+      # split by expansion, not read <<<: no here-document a row
+      json="${_ALY_ROWS[$r]}"
+      kind="${json%%"$_ALY_US"*}" json="${json#*"$_ALY_US"}"
+      p="${json%%"$_ALY_US"*}" json="${json#*"$_ALY_US"}"
+      arr="${json%%"$_ALY_US"*}" json="${json#*"$_ALY_US"}"
       [[ -z "$skip" ]] || ! _aly_under "$p" "$skip" || continue
       skip=""
       # mounted: the path inside the merged document
@@ -280,7 +398,8 @@ anfs_layers_merge() {
       fi
       [[ -n "$p" || "$kind" == '!!map' ]] || { ANFS_LAYERS_ERR="$name: not a map"; bad=true; break; }
       [[ "$kind" != '!!null' ]] || continue
-      _aly_rule "$p"; rule="$REPLY"
+      rule=""
+      if (( ${#_ALY_R_PAT[@]} )); then _aly_rule "$p"; rule="$REPLY"; fi
       if [[ "$rule" == refuse ]] && [[ "$kind" != '!!map' || "$json" == "{}" ]] && _aly_has "$p"; then
         q="${_ALY_AT[$p]:-}"
         if [[ -z "$q" || "${_ALY_V_JSON[$q]}" != "$json" ]]; then

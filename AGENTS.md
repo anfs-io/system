@@ -338,7 +338,10 @@ catalog/05-records). The tools share how they write one, not its layout:
 Where documents, settings or policies cascade (a tool's default, an organisation's file, the
 machine's, a space's space.yml), the merged view is made and shown one way (the person,
 2026-12-23; anfs-io/docs anfs-5pzvj): `lib/anfs/layers.sh`. The caller names its layers lowest
-first (`anfs_layers_add <name> --file F | --json J [--label L] [--at PATH]`), any rule a key
+first (`anfs_layers_add <name> --file F | --json J | --pairs ARRAY [--label L] [--at PATH]`;
+`--pairs` a flat map the caller holds, read with no yq; the merge reads every --json layer in one
+yq and every file in another, so a caller adds all its layers, several tools' at once with --at,
+and merges once), any rule a key
 needs (`anfs_layers_rule <pattern> merge|override|replace|union|refuse`; the defaults: a map's
 keys merge, a scalar or a list is the highest layer's), and `anfs_layers_merge`. Every value
 keeps the layer that stated it; a value no layer states is `anfs_layers_imply`'s (`implied`),
@@ -353,7 +356,8 @@ library its values with `anfs_layers_set <path> <json> <layer>` and prints throu
   (wsm show's Recorded at install) is its own section, saying what it compares, never a layer.
   config.sh's settings (anfs-of5oc): each settings file two layers (its commented lines below
   its active ones), the lower layers' files lowest, then the linked file's, local, env; FROM is
-  the winning layer's kind (default, layer, shipped, local, env), as before. dsm's stores up
+  the winning layer's kind (default, layer, shipped, local, env), as before. `list` (--all too)
+  merges every tool's layers (--pairs, each at .<tool>) in one merge, with no yq. dsm's stores up
   the space tree (stores.sh's `_pj_cascade`): a default (register: the top's docs), then one
   layer per distance up the tree, the farthest first, the space's own (up.0) highest. wsm's
   roles up the tree (`_roles_up`, `wsm role ls` FROM) the same way.

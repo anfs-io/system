@@ -241,3 +241,26 @@ Y
   run L "anfs_layers_add s --file $D/default.yml --json '{\"a\":1}'; anfs_layers_merge; anfs_layers_json"
   [ "$(yq -p json -o json -I0 '[.values, .layers[0].file]' <<< "$output")" = "[{\"a\":1},\"$D/default.yml\"]" ]
 }
+
+@test "pairs: a flat map the caller holds, no yq; with --json and --file layers, one yq each kind, the same merge" {
+  run L "p=(x '\"1\"' 'y.z' 2 n null); q=(x '\"3\"')
+    anfs_layers_add lo --pairs p
+    anfs_layers_add hi --pairs q --at .t
+    anfs_layers_add f --json '{\"t\":{\"w\":true}}'
+    anfs_layers_add g --json '{\"x\":\"4\"}'
+    anfs_layers_add m --file $D/machine.yml
+    anfs_layers_merge
+    anfs_layers_yaml; anfs_layers_json"
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = 'x: "4"  # g' ]
+  [ "${lines[1]}" = 'y.z: 2  # lo' ]
+  [ "${lines[2]}" = 't:' ]
+  [ "${lines[3]}" = '  x: "3"  # hi' ]
+  [ "${lines[4]}" = '  w: true  # f' ]
+  [ "$(yq -p json -o json -I0 '.provenance' <<< "${lines[-1]}")" = '{".x":"g","[\"y.z\"]":"lo",".t.x":"hi",".t.w":"f",".organizations.acme.priority":"m",".organizations.anfs.resolve":"m",".organizations.anfs.ui":"m"}' ]
+  # a map or a list is no pair; a layer that cannot be read is still named, the batch notwithstanding
+  run L "p=(k '{\"a\":1}'); anfs_layers_add bad --pairs p"
+  [ "$status" -ne 0 ]
+  run L "anfs_layers_add a --json '{\"x\":1}'; anfs_layers_add b --json '{nope'; anfs_layers_merge || echo \"\$ANFS_LAYERS_ERR\""
+  [ "$output" = "b: its JSON cannot be read" ]
+}
