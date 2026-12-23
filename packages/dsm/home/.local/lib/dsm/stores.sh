@@ -36,7 +36,8 @@
 #                           to; PJ_PARENT[space]: its parent ("" at the top); PJ_STORE_OF[id] (1: a
 #                           space's own docs); PJ_SPFILE[space] (its space.yml); PJ_OLD[space] (its
 #                           stores are the old shape's role:)
-#   _pj_space_dirs          PJ_SPACE_LINES: each installed space's directory and its store (#d)
+#   _pj_space_dirs          PJ_SPACE_LINES: each installed space's directory and its store (#d),
+#                           and every space's place in the tree (#t: dsm notice's)
 #   _pj_discover            the cache's content (dsm.sh's _stores_load: STORES_HEAD, the
 #                           watched paths, a line per store), on stdout
 #
@@ -554,15 +555,21 @@ _pj_discover() {
 # Each installed space's directory and the docs store it resolves to (wsm ls, the stores), for
 # the cache: PJ_SPACE_LINES, "#d <dir> US <the store's wsm id> US <space> US <its register's>" each, and each one's
 # space.yml watched. A space's directory is its store's even when no repo of it is in it (a space
-# with no docs and no repos of its own reads its parent's: anfs-kkeka)
+# with no docs and no repos of its own reads its parent's: anfs-kkeka). Then every space known
+# (the stores', wsm ls's), "#t <space> US <parent> US <docs> US <register> US <register from> US
+# <dir>" each (its directory as found, "" not installed): the tree dsm notice reads (notice.sh's
+# _nt_tree), which would cost it wsm and a yq per space.yml every time
 _pj_space_dirs() {
   local out s d
-  local -A dirs=()
+  local -A dirs=() known=()
   PJ_SPACE_LINES=()
-  for s in "${!PJ_SPDIR[@]}"; do dirs[$s]="${PJ_SPDIR[$s]}"; done
+  for s in "${!PJ_SPDIR[@]}"; do dirs[$s]="${PJ_SPDIR[$s]}" known[$s]=1; done
+  for s in "${!PJ_PARENT[@]}" "${!PJ_DOCS_OF[@]}"; do known[$s]=1; done
   if command -v wsm >/dev/null 2>&1 && out=$(wsm ls --json </dev/null 2>/dev/null); then
     while IFS=$'\t' read -r s d; do
-      [[ -n "$s" && -n "$d" && -d "$d" ]] || continue
+      [[ -n "$s" ]] || continue
+      known[$s]=1
+      [[ -n "$d" && -d "$d" ]] || continue
       dirs[$s]="$d"
     done < <(jq -r '.[]? | [.space // "", .dir // ""] | @tsv' <<< "$out" 2>/dev/null)
   fi
@@ -571,5 +578,8 @@ _pj_space_dirs() {
     _canon "${dirs[$s]}"
     PJ_WATCH+=("$REPLY/space.yml")
     PJ_SPACE_LINES+=("#d $REPLY$US${PJ_DOCS_OF[$s]}$US$s$US${PJ_REG_OF[$s]:-}")
+  done
+  for s in "${!known[@]}"; do
+    PJ_SPACE_LINES+=("#t $s$US${PJ_PARENT[$s]:-}$US${PJ_DOCS_OF[$s]:-}$US${PJ_REG_OF[$s]:-}$US${PJ_REG_FROM[$s]:-}$US${dirs[$s]:-}")
   done
 }

@@ -413,11 +413,16 @@ declare -a P_UNRES=() P_STORE=() P_SPACE=() P_DEP=() P_UP=()
 # each installed space's directory (canonical), the store its docs resolve to (a wsm repository
 # id), its name and its register (a wsm repository id): the cache's #d lines (anfs-kkeka)
 declare -a P_SPDIR=() P_SPSID=() P_SPNAME=() P_SPREG=()
+# every space known: its id, parent ("" at the top), docs and register (wsm repository ids), where
+# its register comes from (own, a space above, default) and its directory ("" not installed): the
+# cache's #t lines (the register's tree, notice.sh's _nt_tree)
+declare -a P_TSPACE=() P_TPARENT=() P_TDOCS=() P_TREG=() P_TFROM=() P_TDIR=()
 _STORES_LOADED=false
 _stores_reset() {
   P_NAME=() P_FILE=() P_CFILE=() P_STATUS=() P_STYPE=() P_SPATH=() P_SCANON=() P_SCOMMON=() P_REPOS=() P_RCANON=()
   P_RCOMMON=() P_PREFIX=() P_SID=() P_IDS=() P_INAMES=() P_AWAY=() P_UNRES=() P_STORE=() P_SPACE=() P_DEP=() P_UP=()
   P_SPDIR=() P_SPSID=() P_SPNAME=() P_SPREG=()
+  P_TSPACE=() P_TPARENT=() P_TDOCS=() P_TREG=() P_TFROM=() P_TDIR=()
 }
 _stores_discover() { _project_lib; _pj_discover; }
 _stores_load() {
@@ -430,6 +435,10 @@ _stores_load() {
   _stores_reset
   while IFS="$US" read -r -u "$fd" name file status stype spath scanon scommon repos rcanon rcommon prefix sid ids inames unres store space dep up cfile away; do
     if [[ "$name" == "#d "* ]]; then P_SPDIR+=("${name#\#d }") P_SPSID+=("$file") P_SPNAME+=("$status") P_SPREG+=("$stype"); continue; fi
+    if [[ "$name" == "#t "* ]]; then
+      P_TSPACE+=("${name#\#t }") P_TPARENT+=("$file") P_TDOCS+=("$status") P_TREG+=("$stype") P_TFROM+=("$spath") P_TDIR+=("$scanon")
+      continue
+    fi
     [[ -n "$name" && "$name" != "#"* ]] || continue
     P_NAME[i]="$name" P_FILE[i]="$file" P_CFILE[i]="$cfile" P_STATUS[i]="$status" P_STYPE[i]="$stype"
     P_SPATH[i]="$spath" P_SCANON[i]="$scanon" P_SCOMMON[i]="$scommon"
@@ -439,6 +448,15 @@ _stores_load() {
     i=$(( i + 1 ))
   done
   exec {fd}<&-
+  # a cache from before the #t lines (a space's #d line, no #t): found again, once
+  if [[ ${#P_SPDIR[@]} -gt 0 && ${#P_TSPACE[@]} -eq 0 && -n "$CACHE_SRC" && -z "${_STORES_AGAIN:-}" ]]; then
+    _STORES_AGAIN=1
+    rm -f -- "$STORES_CACHE"
+    _STORES_LOADED=false
+    _stores_reset
+    _stores_load
+    return 0
+  fi
   # a repo that was no git repo when the cache was made and is one now: found again
   for i in "${!P_NAME[@]}"; do
     [[ "${P_STATUS[$i]}" == ok && -n "${P_REPOS[$i]}" ]] || continue

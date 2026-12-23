@@ -209,3 +209,39 @@ acts() {
   run dsm notice list --space org/tech --in-force --state proposed --json
   [ "$output" = "[]" ]
 }
+
+@test "the register's reads come from its index (each refreshed first), and print what the files print" {
+  tree
+  local v1 v2 tech db="$HOME/.cache/dsm/a1b2c3d4e5.sqlite3" r a b
+  v1=$(DSM_NOW=$(( DSM_NOW - 180 )) dsm notice post --json 'Brand guideline' --summary $'v1\nwith a second line' --space org/marketing | jq -r .result.id)
+  tech=$(DSM_NOW=$(( DSM_NOW - 120 )) dsm notice post --json 'Deploy freeze' --summary 'Tech only.' --space org --audience org/tech --responsible org/tech | jq -r .result.id)
+  v2=$(DSM_NOW=$(( DSM_NOW - 60 )) dsm notice post --json 'Brand guideline v2' --summary 'v2' --space org/marketing --supersedes "$v1" --comment-by 2027-01-20 --consulted org/product | jq -r .result.id)
+  dsm notice respond "$v2" --space org/product --comment 'Fine.' >/dev/null
+  # the spaces' tree is the store finder's cache's (#t lines), not wsm's each read
+  grep -q $'^#t org/product\x1forg\x1forg/docs\x1f' .cache/dsm/stores.tsv
+  # every read, from the index and from the files (DSM_INDEX=off), the same
+  for r in "notice list --space org/product --json" "notice list --space org/tech --in-force --json" "notice list --space org/product" \
+      "notice show $v2 --space org/product --json" "notice show $v2 --space org/product" "notice show $tech --space org/tech"; do
+    # shellcheck disable=SC2086
+    a=$(dsm $r 2>&1) b=$(DSM_INDEX=off dsm $r 2>&1)
+    [ -n "$a" ] && [ "$a" = "$b" ] || { echo "$r: index and files differ"; diff <(echo "$a") <(echo "$b"); return 1; }
+  done
+  # the index holds each notice whole, and the responses' sidecars
+  [ "$(sqlite3 "$db" "SELECT count(*) FROM notices WHERE doc IS NOT NULL; SELECT group_concat(id) FROM notice_qa;" | tr '\n' ' ')" = "3 $tech,$v2 " ]
+  # a response not committed yet is read (the working tree's), as dsm list reads an item's
+  dsm notice respond "$tech" --space org/tech --no-commit >/dev/null
+  [ -n "$(git -C spaces/org/docs status --porcelain -- "notices/$tech.qa.yml")" ]
+  [ "$(dsm notice show "$tech" --space org/tech --json | jq -r '.statuses[0].status')" = acknowledged ]
+  # a notice changed by hand in the working tree: the index follows it
+  yq -i '.title = "Deploy freeze, extended"' "spaces/org/docs/notices/$tech.yml"
+  [ "$(dsm notice list --space org/tech --json | jq -r --arg t "$tech" '.[] | select(.id == $t) | .title')" = "Deploy freeze, extended" ]
+  [ "$(sqlite3 "$db" "SELECT json_extract(doc, '\$.title') FROM notices WHERE id = '$tech';")" = "Deploy freeze, extended" ]
+  # counts' notices are the register's, from the index too
+  run dsm counts --repo org/tech/docs --json
+  [ "$(jf "$output" '.[0].notices.count')" = 0 ]
+  # a cache from before the tree's lines is found again, once
+  grep -v '^#t ' .cache/dsm/stores.tsv > stores.old && mv stores.old .cache/dsm/stores.tsv
+  touch -t 203001010000 .cache/dsm/stores.tsv
+  [ "$(dsm notice list --space org/product --in-force --json | jq -r 'map(.id) | join(",")')" = "$v1" ]
+  grep -q '^#t org/product' .cache/dsm/stores.tsv
+}

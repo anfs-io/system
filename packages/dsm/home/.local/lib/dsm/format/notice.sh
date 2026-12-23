@@ -133,33 +133,45 @@ _nt_today() { _now; printf -v REPLY '%(%Y-%m-%d)T' "$REPLY"; }
 # --- The tree -----------------------------------------------------------------------------------
 
 # The spaces here, once: NT_PARENT[space] (its parent; "" at the top), NT_DOCS[space] (the docs
-# store it resolves to, a wsm repository id), NT_DIR[space] (its directory, installed), NT_TREE (a
-# JSON map space -> parent), NT_DOCSMAP (space -> docs). From the store finder (the spaces'
-# stores:) and wsm ls
+# store it resolves to, a wsm repository id), NT_DIR[space] (its directory, installed), NT_REG and
+# NT_REGFROM[space] (its register, and where that comes from), NT_TREE (a JSON map space ->
+# parent), NT_DOCSMAP (space -> docs). From the store finder's cache (its #t lines: found again
+# when a space.yml, a space or a source changes, as every read's stores are), else (a store finder
+# that wrote none) from the store finder itself (the spaces' stores:) and wsm ls
 _nt_tree() {
-  local out s d
+  local out s d k
   [[ -z "${_NT_TREE_DONE:-}" ]] || return 0
   _NT_TREE_DONE=1
-  _project_lib
-  _pj_lists
-  _pj_roles
-  declare -gA NT_PARENT=() NT_DOCS=() NT_DIR=()
-  for s in "${!PJ_PARENT[@]}"; do NT_PARENT[$s]="${PJ_PARENT[$s]}"; done
-  for s in "${!PJ_DOCS_OF[@]}"; do NT_DOCS[$s]="${PJ_DOCS_OF[$s]}"; [[ -n "${NT_PARENT[$s]+x}" ]] || NT_PARENT[$s]=""; done
-  declare -gA NT_REG=()
-  declare -gA NT_REGFROM=()
-  for s in "${!PJ_REG_OF[@]}"; do NT_REG[$s]="${PJ_REG_OF[$s]}" NT_REGFROM[$s]="${PJ_REG_FROM[$s]:-}"; done
-  for s in "${!PJ_SPDIR[@]}"; do NT_DIR[$s]="${PJ_SPDIR[$s]}"; [[ -n "${NT_PARENT[$s]+x}" ]] || NT_PARENT[$s]=""; done
-  if out=$(wsm ls --json </dev/null 2>/dev/null); then
-    while IFS=$'\t' read -r s d; do
-      [[ -n "$s" ]] || continue
-      [[ -n "${NT_PARENT[$s]+x}" ]] || NT_PARENT[$s]=""
-      [[ -z "$d" || ! -d "$d" ]] || NT_DIR[$s]="$d"
-    done < <(jq -r '.[]? | [.space // "", .dir // ""] | @tsv' <<< "$out" 2>/dev/null)
+  declare -gA NT_PARENT=() NT_DOCS=() NT_DIR=() NT_REG=() NT_REGFROM=()
+  _stores_load
+  if (( ${#P_TSPACE[@]} )); then
+    for k in "${!P_TSPACE[@]}"; do
+      s="${P_TSPACE[$k]}"
+      NT_PARENT[$s]="${P_TPARENT[$k]}"
+      [[ -z "${P_TDOCS[$k]}" ]] || NT_DOCS[$s]="${P_TDOCS[$k]}"
+      [[ -z "${P_TREG[$k]}" ]] || NT_REG[$s]="${P_TREG[$k]}" NT_REGFROM[$s]="${P_TFROM[$k]}"
+      [[ -z "${P_TDIR[$k]}" ]] || NT_DIR[$s]="${P_TDIR[$k]}"
+    done
+  else
+    _project_lib
+    _pj_lists
+    _pj_roles
+    for s in "${!PJ_PARENT[@]}"; do NT_PARENT[$s]="${PJ_PARENT[$s]}"; done
+    for s in "${!PJ_DOCS_OF[@]}"; do NT_DOCS[$s]="${PJ_DOCS_OF[$s]}"; [[ -n "${NT_PARENT[$s]+x}" ]] || NT_PARENT[$s]=""; done
+    for s in "${!PJ_REG_OF[@]}"; do NT_REG[$s]="${PJ_REG_OF[$s]}" NT_REGFROM[$s]="${PJ_REG_FROM[$s]:-}"; done
+    for s in "${!PJ_SPDIR[@]}"; do NT_DIR[$s]="${PJ_SPDIR[$s]}"; [[ -n "${NT_PARENT[$s]+x}" ]] || NT_PARENT[$s]=""; done
+    if out=$(wsm ls --json </dev/null 2>/dev/null); then
+      while IFS=$'\t' read -r s d; do
+        [[ -n "$s" ]] || continue
+        [[ -n "${NT_PARENT[$s]+x}" ]] || NT_PARENT[$s]=""
+        [[ -z "$d" || ! -d "$d" ]] || NT_DIR[$s]="$d"
+      done < <(jq -r '.[]? | [.space // "", .dir // ""] | @tsv' <<< "$out" 2>/dev/null)
+    fi
   fi
-  NT_TREE=$(for s in "${!NT_PARENT[@]}"; do printf '%s\t%s\n' "$s" "${NT_PARENT[$s]}"; done |
+  # in the spaces' order: a notice's uptake names its spaces in it
+  NT_TREE=$(for s in "${!NT_PARENT[@]}"; do printf '%s\t%s\n' "$s" "${NT_PARENT[$s]}"; done | LC_ALL=C sort |
     jq -Rsc 'split("\n") | map(select(length > 0) | split("\t") | {(.[0]): (if (.[1] // "") == "" then null else .[1] end)}) | add // {}')
-  NT_DOCSMAP=$(for s in "${!NT_DOCS[@]}"; do printf '%s\t%s\n' "$s" "${NT_DOCS[$s]}"; done |
+  NT_DOCSMAP=$(for s in "${!NT_DOCS[@]}"; do printf '%s\t%s\n' "$s" "${NT_DOCS[$s]}"; done | LC_ALL=C sort |
     jq -Rsc 'split("\n") | map(select(length > 0) | split("\t") | {(.[0]): .[1]}) | add // {}')
 }
 
@@ -215,7 +227,8 @@ _nt_asker() {
   elif [[ -n "${CLI_OPT[repo]:-}" ]]; then
     _wsm_source
     _project_of_source "$REPLY" && NT_AS="${P_SPACE[$REPLY]}"
-    [[ -n "$NT_AS" ]] || NT_AS="${PJ_SPACE[${CLI_OPT[repo]}]:-}"
+    # a repository that is no store: its space, as wsm lists it
+    if [[ -z "$NT_AS" ]]; then _project_lib; _pj_lists; NT_AS="${PJ_SPACE[${CLI_OPT[repo]}]:-}"; fi
   else
     _canon "$PWD"; here="$REPLY"
     for s in "${!NT_DIR[@]}"; do
@@ -256,8 +269,18 @@ _nt_register() {
 
 # --- Reading the register -----------------------------------------------------------------------
 
+# What a notice and a sidecar of responses are, read ({file, doc} each, a stream): jq
+# shellcheck disable=SC2016
+NT_JQ_ALL='[.[] | select(.doc | type == "object") | .doc + {file: (.file | ltrimstr($src))}
+  | select(.id | type == "string")] | sort_by(.posted_at // "", .id)'
+# shellcheck disable=SC2016
+NT_JQ_QA='[.[] | select(.doc | type == "object") | {(.file | sub(".*/"; "") | rtrimstr(".qa.yml")):
+  [.doc.rounds[]? as $r | $r.questions[]? | . + {round: $r.round, asked_by: ($r.asked_by.harness // null), asked_at: ($r.asked_at // null)}]}] | add // {}'
+
 # Every notice of the register (FMT_SRC) into NT_ALL (a JSON array, each with its file), their
-# responses into NT_QA ({id: [questions, each with its round's asker]})
+# responses into NT_QA ({id: [questions, each with its round's asker]}): from the register's
+# index (index.sh's notices and notice_qa, brought current first, as dsm list's), else (no index:
+# DSM_INDEX=off, no sqlite3) from the files. A register with no notice reads nothing
 _nt_load() {
   local f
   local -a files=() qas=()
@@ -267,16 +290,28 @@ _nt_load() {
   done
   shopt -u nullglob
   NT_ALL="[]" NT_QA="{}" NT_UP="[]"
-  if (( ${#files[@]} )); then
-    NT_ALL=$(yq -o=json -I=0 '{"file": filename, "doc": .}' "${files[@]}" 2>/dev/null |
-      jq -sc --arg src "$FMT_SRC/" '[.[] | select(.doc | type == "object") | .doc + {file: (.file | ltrimstr($src))}
-        | select(.id | type == "string")] | sort_by(.posted_at // "", .id)') || NT_ALL="[]"
-  fi
+  (( ${#files[@]} )) || return 0
+  ! _nt_load_index || return 0
+  NT_ALL=$(yq -o=json -I=0 '{"file": filename, "doc": .}' "${files[@]}" 2>/dev/null |
+    jq -sc --arg src "$FMT_SRC/" "$NT_JQ_ALL") || NT_ALL="[]"
   if (( ${#qas[@]} )); then
     NT_QA=$(yq -o=json -I=0 '{"file": filename, "doc": .}' "${qas[@]}" 2>/dev/null |
-      jq -sc '[.[] | select(.doc | type == "object") | {(.file | sub(".*/"; "") | rtrimstr(".qa.yml")):
-          [.doc.rounds[]? as $r | $r.questions[]? | . + {round: $r.round, asked_by: ($r.asked_by.harness // null), asked_at: ($r.asked_at // null)}]}] | add // {}') || NT_QA="{}"
+      jq -sc "$NT_JQ_QA") || NT_QA="{}"
   fi
+}
+
+# _nt_load's from the register's index: 1 when there is none here or it cannot be brought current
+# (the files are read then)
+_nt_load_index() {
+  local out
+  _index_lib 2>/dev/null || return 1
+  _idx_usable || return 1
+  _idx_refresh 2>/dev/null || return 1
+  out=$(_idx_sql "SELECT json_object(
+      'all', (SELECT json_group_array(json(r)) FROM (SELECT json_object('file', path, 'doc', json(doc)) AS r FROM notices WHERE doc IS NOT NULL ORDER BY path)),
+      'qa', (SELECT json_group_array(json(r)) FROM (SELECT json_object('file', path, 'doc', json(doc)) AS r FROM notice_qa ORDER BY path)));" 2>/dev/null) || return 1
+  out=$(jq -c --arg src "$FMT_SRC/" "(.all | $NT_JQ_ALL), (.qa | $NT_JQ_QA)" <<< "$out" 2>/dev/null) || return 1
+  { IFS= read -r NT_ALL && IFS= read -r NT_QA; } <<< "$out" || { NT_ALL="[]" NT_QA="{}"; return 1; }
 }
 
 # The backlinks of every notice (refs.sh's _ref_backlinks: each store's index ATTACHed), as a JSON

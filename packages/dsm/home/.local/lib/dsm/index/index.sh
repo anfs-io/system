@@ -27,7 +27,9 @@
 #   questions    the Q&A sidecars' questions (items/<id>.qa.yml, FORMAT.md 2.10), each answer
 #                (FTS5 over prompt and note)
 #   notices      the register's notices (notices/<id>.yml, FORMAT.md 2.12): id, title, summary
-#                (FTS5), poster, state as written, when; their responses are not indexed
+#                (FTS5), poster, state as written, when, and the whole notice as read (doc: JSON);
+#                notice_qa their responses (notices/<id>.qa.yml), each sidecar whole (JSON):
+#                dsm notice and dsm counts read the register from these (notice.sh's _nt_load)
 #   repos        the project's code repos (progress counts their commits) and the source itself
 #   commits      every commit of their default branches, and of their other branches (merged 0),
 #                its subject in FTS5; commit_items its Dsm-Item trailers; branches and
@@ -47,7 +49,7 @@
 #
 # DSM_INDEX=off: no index; dsm list reads the files (what the index is tested against).
 
-IDX_SCHEMA=6
+IDX_SCHEMA=7
 # What a row's field may not hold: a newline, a list's separator
 IDX_NLRS=$'\n'$'\x1e'
 # The event log's month files (lib/anfs/events.sh): <scope>/<YYYY-MM>[.bus].jsonl
@@ -114,8 +116,9 @@ CREATE TABLE questions(n INTEGER PRIMARY KEY, path TEXT, k INTEGER, item TEXT, r
   asked_at TEXT, answered_by TEXT, answered_at TEXT, blob TEXT, "commit" TEXT, UNIQUE(path, k));
 CREATE INDEX questions_item ON questions(item);
 CREATE TABLE notices(n INTEGER PRIMARY KEY, path TEXT UNIQUE, id TEXT, title TEXT, summary TEXT, poster TEXT,
-  state TEXT, posted_at TEXT, supersedes TEXT, expires TEXT, blob TEXT, "commit" TEXT);
+  state TEXT, posted_at TEXT, supersedes TEXT, expires TEXT, doc TEXT, blob TEXT, "commit" TEXT);
 CREATE INDEX notices_id ON notices(id);
+CREATE TABLE notice_qa(path TEXT PRIMARY KEY, id TEXT, doc TEXT, blob TEXT, "commit" TEXT);
 CREATE TABLE repos(path TEXT PRIMARY KEY, ord INTEGER, label TEXT, common TEXT, counts INTEGER,
   def TEXT, def_sha TEXT, refs TEXT);
 CREATE TABLE commits(n INTEGER PRIMARY KEY, repo TEXT, sha TEXT, short TEXT, merged INTEGER, pos INTEGER,
@@ -435,8 +438,8 @@ _idx_apply() {
 }
 
 # What a path of the source is to the index: item (an item's own file), unit (a unit's), qa (a
-# Q&A sidecar), attachment (any other file of items/), notice (notices/<id>.yml; its responses,
-# <id>.qa.yml, none), doc (any other .md), into REPLY ("" none)
+# Q&A sidecar), attachment (any other file of items/), notice (notices/<id>.yml), notice_qa (its
+# responses, notices/<id>.qa.yml), doc (any other .md), into REPLY ("" none)
 _idx_kind() {
   local p="$1" base="${1##*/}"
   REPLY=""
@@ -447,7 +450,8 @@ _idx_kind() {
     items/*) REPLY=attachment ;;
     units/*/*) [[ "$p" != *.md ]] || REPLY=doc ;;
     units/*.md) if [[ "${base%.md}" != *.* ]]; then REPLY=unit; else REPLY=doc; fi ;;
-    notices/*/*|notices/*.qa.yml) ;;
+    notices/*/*) ;;
+    notices/*.qa.yml) REPLY=notice_qa ;;
     notices/*.yml) REPLY=notice ;;
     *.md) REPLY=doc ;;
   esac
@@ -458,13 +462,13 @@ _idx_kind() {
 # catalogs) all read again when any of units/ changed
 _idx_src_script() {
   local old="${IDX_M[src_head]:-}" p line full=false units=false f
-  local -a paths=() reread=() items=() docs=() atts=() qas=() notices=()
+  local -a paths=() reread=() items=() docs=() atts=() qas=() notices=() nqas=()
   local -A seen=()
   $IDX_OK || full=true
   if ! $full && [[ -n "$old" ]] && ! git -C "$FMT_SRC" cat-file -e "$old^{commit}" 2>/dev/null; then full=true; fi
   IDX_FULL="$full"
   if $full; then
-    printf 'DELETE FROM items; DELETE FROM units; DELETE FROM features; DELETE FROM docs; DELETE FROM attachments; DELETE FROM questions; DELETE FROM notices; DELETE FROM links;\n'
+    printf 'DELETE FROM items; DELETE FROM units; DELETE FROM features; DELETE FROM docs; DELETE FROM attachments; DELETE FROM questions; DELETE FROM notices; DELETE FROM notice_qa; DELETE FROM links;\n'
     mapfile -d '' -t paths < <(git -C "$FMT_SRC" -c core.quotepath=off ls-files -z --cached --others --exclude-standard 2>/dev/null)
   else
     if [[ -n "$IDX_NOW_HEAD" && "$old" != "$IDX_NOW_HEAD" ]]; then
@@ -490,6 +494,7 @@ _idx_src_script() {
       attachment) atts+=("$p"); [[ "$p" != *.md ]] || docs+=("$p") ;;
       doc) docs+=("$p") ;;
       notice) notices+=("$p") ;;
+      notice_qa) nqas+=("$p") ;;
     esac
   done
   [[ ${#reread[@]} -gt 0 ]] || return 0
@@ -503,8 +508,9 @@ _idx_src_script() {
   printf 'DELETE FROM attachments WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM questions WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM notices WHERE path IN (SELECT path FROM chg);\n'
+  printf 'DELETE FROM notice_qa WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM links WHERE path IN (SELECT path FROM chg);\n'
-  _idx_stamps "$full" "${items[@]}" "${docs[@]}" "${atts[@]}" "${notices[@]}"
+  _idx_stamps "$full" "${items[@]}" "${docs[@]}" "${atts[@]}" "${notices[@]}" "${nqas[@]}"
   local -a ufiles=()
   if $units; then
     printf 'DELETE FROM links WHERE path IN (SELECT path FROM units); DELETE FROM units; DELETE FROM features;\n'
@@ -522,6 +528,7 @@ _idx_src_script() {
   [[ ${#atts[@]} -eq 0 ]] || _idx_atts_script "${atts[@]}"
   [[ ${#qas[@]} -eq 0 ]] || _idx_qa_script "${qas[@]}"
   [[ ${#notices[@]} -eq 0 ]] || _idx_notices_script "${notices[@]}"
+  [[ ${#nqas[@]} -eq 0 ]] || _idx_notice_qa_script "${nqas[@]}"
   _idx_links_script ${ufiles[@]+"${ufiles[@]}"} -- ${items[@]+"${items[@]}"} ${docs[@]+"${docs[@]}"}
 }
 
@@ -843,8 +850,9 @@ _idx_qa_script() {
   done
 }
 
-# The register's notices <path>... (FORMAT.md 2.12): a row each, as written. One that is not YAML
-# is left out (lint names it)
+# The register's notices <path>... (FORMAT.md 2.12): a row each, as written, the notice whole in
+# doc (yq's JSON of it, as _nt_load reads the files). One that is not YAML is left out (lint names
+# it)
 _idx_notices_script() {
   local rel json
   command -v yq >/dev/null 2>&1 || return 0
@@ -855,10 +863,29 @@ _idx_notices_script() {
     _idx_q "${IDX_BLOB[$rel]:-}"; local nblob="$REPLY"
     _idx_q "${IDX_COMMIT[$rel]:-}"; local ncommit="$REPLY"
     _idx_q "$json"
-    printf "INSERT INTO notices(path, id, title, summary, poster, state, posted_at, supersedes, expires, blob, \"commit\")
+    printf "INSERT INTO notices(path, id, title, summary, poster, state, posted_at, supersedes, expires, doc, blob, \"commit\")
   SELECT %s, json_extract(j, '\$.id'), json_extract(j, '\$.title'), json_extract(j, '\$.summary'), json_extract(j, '\$.poster'),
-    json_extract(j, '\$.state'), json_extract(j, '\$.posted_at'), json_extract(j, '\$.supersedes'), json_extract(j, '\$.expires'), %s, NULLIF(%s, '')
-  FROM (SELECT %s AS j) WHERE json_type(j, '\$.id') = 'text';\n" "$nrel" "$nblob" "$ncommit" "$REPLY"
+    json_extract(j, '\$.state'), json_extract(j, '\$.posted_at'), json_extract(j, '\$.supersedes'), json_extract(j, '\$.expires'), j, %s, NULLIF(%s, '')
+  FROM (SELECT %s AS j) WHERE json_valid(j) AND json_type(j, '\$.id') = 'text';\n" "$nrel" "$nblob" "$ncommit" "$REPLY"
+  done
+}
+
+# The notices' responses <path>... (notices/<id>.qa.yml, FORMAT.md 2.12, 2.10's shape): a row a
+# sidecar, whole (yq's JSON of it). One that is not a YAML mapping is left out (lint names it)
+_idx_notice_qa_script() {
+  local rel json id
+  command -v yq >/dev/null 2>&1 || return 0
+  for rel in "$@"; do
+    json=$(yq -o=json -I=0 '.' "$FMT_SRC/$rel" 2>/dev/null) || continue
+    [[ "$json" == "{"* && "$json" != *$'\n'* ]] || continue
+    id="${rel##*/}" id="${id%.qa.yml}"
+    _idx_q "$rel"; local qrel="$REPLY"
+    _idx_q "$id"; local qid="$REPLY"
+    _idx_q "${IDX_BLOB[$rel]:-}"; local qblob="$REPLY"
+    _idx_q "${IDX_COMMIT[$rel]:-}"; local qcommit="$REPLY"
+    _idx_q "$json"
+    printf "INSERT INTO notice_qa(path, id, doc, blob, \"commit\") SELECT %s, %s, j, %s, NULLIF(%s, '') FROM (SELECT %s AS j) WHERE json_valid(j);\n" \
+      "$qrel" "$qid" "$qblob" "$qcommit" "$REPLY"
   done
 }
 
