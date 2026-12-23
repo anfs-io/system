@@ -50,7 +50,7 @@ ROWS = {
   ],
   "spaces" => [
     { "space" => "user/dev/gems", "status" => "ok", "dir" => "#{Dir.home}/spaces/user/dev/gems", "note" => nil,
-      "id" => "tkj76y3nfx", "holder" => "claude:5a52b1c0 (listening)" },
+      "id" => "tkj76y3nfx", "holder" => "claude (live)" },
     { "space" => "user/dev/old", "status" => nil, "dir" => nil, "note" => nil, "id" => nil, "holder" => nil }
   ]
 }.freeze

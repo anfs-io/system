@@ -2,11 +2,11 @@
 
 module Anfs
   # Spaces' filters (anfs-iaonu), an Anfs::Facets over `wsm list`'s rows (core AGENTS.md's keys
-  # table) with the ui's coordinator (Anfs::Coordinators: holder, "claude:5a52b1c0 (listening)"):
+  # table) with the ui's coordinator (Anfs::Coordinators: holder, "claude (live)"):
   # the status (null: not installed), the source (the id's first segment), what the note says is
   # wrong (each part of it, its count dropped: missing, leftover, coordinator outdated, no id; an
   # invalid space's note is its space.yml's first error, not one of these) and the coordinator's
-  # lease (listening, working, expired; none). q is words, each in the id, the directory, the note,
+  # lease (live, expired, dead; none). q is words, each in the id, the directory, the note,
   # the holder, or a token Home's lines link with (status:partial, source:lgat).
   #
   #   /spaces?status=partial&source=cnfs&note=coordinator+outdated&q=apps&sort=space&dir=asc
@@ -29,7 +29,7 @@ module Anfs
       end
     end
 
-    # The coordinator lease's state, from the holder ("claude:5a52b1c0 (listening)"); none: free
+    # The coordinator lease's state, from the holder ("claude (live)"); none: free
     def self.lease(row) = row.holder.to_s[/\(([^)]+)\)\z/, 1] || NONE
 
     def self.attention(row)

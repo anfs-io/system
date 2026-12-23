@@ -131,30 +131,26 @@ class PollerContainersTest < UiTest
   end
 end
 
-# Each space's coordinator: wsm lease list with Spaces, lease.* events in between
+# Each space's coordinator: wsm list's harness and lease with Spaces, lease.* events in between
 class PollerCoordinatorsTest < UiTest
   include PollerHelpers
 
-  SPACES = [{ "space" => "anfs", "status" => "ok", "id" => "tkj76y3nfx" },
-            { "space" => "lgat", "status" => "ok", "id" => "m2vq7cfr4k" },
+  SPACES = [{ "space" => "anfs", "status" => "ok", "id" => "tkj76y3nfx", "harness" => "claude",
+              "lease" => { "state" => "live", "last" => "2026-12-24T03:00:00Z", "kind" => "claude" } },
+            { "space" => "lgat", "status" => "ok", "id" => "m2vq7cfr4k", "harness" => nil, "lease" => nil },
+            { "space" => "cnfs", "status" => "ok", "id" => "uv73o3ltzq", "harness" => "herdr",
+              "lease" => { "state" => "dead", "last" => "2026-12-24T01:00:00Z", "kind" => "herdr" } },
             { "space" => "old", "status" => nil, "id" => nil }].freeze
-  LEASES = [{ "space" => "anfs", "id" => "tkj76y3nfx", "role" => "coordinator", "holder" => "claude:5a52b1c0",
-              "status" => "listening" },
-            { "space" => "anfs", "id" => "tkj76y3nfx", "role" => "reviewer", "holder" => "shell:rob",
-              "status" => "working" },
-            { "space" => "lgat", "id" => "m2vq7cfr4k", "role" => "coordinator", "holder" => "claude:77aa01bc",
-              "status" => "free" }].freeze
 
   def setup
     @store = Anfs::Store.new
     @hub = Anfs::Hub.new
     @spaces = Anfs::KINDS.fetch("spaces")
-    # what wsm lease list answers next (a lambda: run it, mid-list)
-    @leases = -> { LEASES }
+    # what wsm list answers next (a lambda: run it, mid-list)
+    @list = -> { SPACES }
     @tools = FakeTools.new do |method, _|
       case method
-      when "wsm.list" then SPACES
-      when "wsm.lease.list" then @leases.call
+      when "wsm.list" then @list.call
       else flunk method
       end
     end
@@ -168,26 +164,24 @@ class PollerCoordinatorsTest < UiTest
 
   def holder(space) = @store.rows("spaces").find { it.space == space }.holder
 
-  def lease_lists = @tools.reads.count(["wsm.lease.list", {}])
-
-  test "lists the leases with the spaces: the coordinator's holder and status, none when free" do
-    assert_equal "claude:5a52b1c0 (listening)", holder("anfs")
+  test "the coordinator from wsm list's rows: its harness and its lease's state, none when free; no lease list" do
+    assert_equal "claude (live)", holder("anfs")
     assert_nil holder("lgat")
+    assert_equal "herdr (dead)", holder("cnfs")
     assert_nil holder("old")
-    assert_equal 1, lease_lists
+    assert_equal 0, @tools.reads.count(["wsm.lease.list", {}])
   end
 
-  test "follows lease.* events with no command: claimed is its actor, working; released is free" do
+  test "follows lease.* events with no command: claimed is its actor, live; released is free" do
     queue = @hub.follow
     @poller.apply(lease("expired", "tkj76y3nfx", "claude:9f3e2d1c"))
     @poller.apply(lease("claimed", "tkj76y3nfx"))
-    assert_equal "claude:9f3e2d1c (working)", holder("anfs")
+    assert_equal "claude:9f3e2d1c (live)", holder("anfs")
 
     @poller.apply(lease("claimed", "m2vq7cfr4k", "shell:rob"))
     @poller.apply(lease("released", "tkj76y3nfx"))
     assert_nil holder("anfs")
-    assert_equal "shell:rob (working)", holder("lgat")
-    assert_equal 1, lease_lists
+    assert_equal "shell:rob (live)", holder("lgat")
     assert_includes keys(queue), "spaces"
   end
 
@@ -204,23 +198,14 @@ class PollerCoordinatorsTest < UiTest
   test "the reconcile's list wins over older events; one that came while it ran is applied again" do
     @poller.apply(lease("claimed", "tkj76y3nfx"))
     @poller.refresh(@spaces)
-    assert_equal "claude:5a52b1c0 (listening)", holder("anfs")
+    assert_equal "claude (live)", holder("anfs")
 
-    @leases = lambda do
+    @list = lambda do
       @poller.apply(lease("released", "tkj76y3nfx")) # the session ended mid-list
-      LEASES
+      SPACES
     end
     @poller.refresh(@spaces)
     assert_nil holder("anfs")
-  end
-
-  test "keeps the last leases when wsm lease list fails, and says nothing changed when nothing did" do
-    @leases = -> { FakeTools.failure("wsm: no lease", exit: 64) }
-    queue = @hub.follow
-    @poller.refresh(@spaces)
-
-    assert_equal "claude:5a52b1c0 (listening)", holder("anfs")
-    assert_equal 0, queue.size
   end
 end
 

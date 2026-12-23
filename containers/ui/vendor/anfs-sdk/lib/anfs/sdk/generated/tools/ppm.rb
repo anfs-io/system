@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.7) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # packages: your tools and their config, from the anfs sources
       #
-      # The tool ppm. ppm: 11 methods, the groups software, category, file, container, user, vm,
+      # The tool ppm. ppm: 13 methods, the groups software, category, file, container, user, vm,
       # config.
       class Ppm < ::Anfs::SDK::Tool
         # The ppm software commands
@@ -47,12 +47,13 @@ module Anfs
         end
 
         # The result of ppm.list: a row with the fields by (Array<String>), categories (Array<String>),
-        # description (String, nil), latest (String, nil), package (String, nil), status (String, nil), title
-        # (String, nil), value (String, nil), version (String, nil).
+        # description (String, nil), dir (String, nil), latest (String, nil), package (String, nil), status
+        # (String, nil), title (String, nil), value (String, nil), version (String, nil).
         ListResult = ::Anfs::SDK::Result.define(
           by: :array,
           categories: :array,
           description: nil,
+          dir: nil,
           latest: nil,
           package: nil,
           status: nil,
@@ -129,6 +130,25 @@ module Anfs
           target: nil
         )
 
+        # The result of ppm.changed: a row with the fields files (Numeric, nil), note (String, nil), package
+        # (String, nil), source (String, nil), status (String, nil).
+        ChangedResult = ::Anfs::SDK::Result.define(
+          files: nil,
+          note: nil,
+          package: nil,
+          source: nil,
+          status: nil
+        )
+
+        # The result of ppm.validate: a row with the fields detail (String, nil), layer (String, nil), package
+        # (String, nil), status (String, nil).
+        ValidateResult = ::Anfs::SDK::Result.define(
+          detail: nil,
+          layer: nil,
+          package: nil,
+          status: nil
+        )
+
         # Available packages, and the version installed
         #
         # Available packages, and the version installed; an installed package no
@@ -145,8 +165,8 @@ module Anfs
         # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Every package the sources have, installed or not; every organisation's
-        # @param meta [String, Numeric] Only packages declaring meta.KEY (dotted), with its value (VALUE)
-        #   (KEY)
+        # @param meta [String, Numeric] Only packages declaring meta.KEY (dotted), with its value (VALUE);
+        #   --json adds each one's directory (dir) (KEY)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
         # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
@@ -159,6 +179,7 @@ module Anfs
         # @param by [String, Array<String>] Only the rows whose by matches: globs (--by=GLOBS)
         # @param value [String, Array<String>] Only the rows whose value matches: globs (--value=GLOBS)
         # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
+        # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
@@ -179,6 +200,7 @@ module Anfs
           by: nil,
           value: nil,
           title: nil,
+          dir: nil,
           sort: nil,
           columns: nil,
           pattern: nil,
@@ -197,6 +219,7 @@ module Anfs
             "by" => by,
             "value" => value,
             "title" => title,
+            "dir" => dir,
             "sort" => sort,
             "columns" => columns,
             "pattern" => pattern
@@ -425,6 +448,114 @@ module Anfs
             "pattern" => pattern
           }
           call("ppm.check", params, &)
+        end
+
+        # The installed packages a commit range of a source touches
+        #
+        # The installed packages a commit range of a source touches, for the
+        # install after a merge: each packages/<name>/ the range changes whose
+        # package is installed here. <repo> is a source (anfs/kernel; anfs: its
+        # default source) or a directory in its clone or a worktree of it; the
+        # range is what <head> changes since its merge base with <base>. STATUS:
+        # install (ppm install it), by hand (its package.yml says meta: {install:
+        # {by_hand: <why>}}: installing it restarts the bus, anfsd or nats; the
+        # person does it), gone (<head> no longer has it). Read-only.
+        #
+        # Method ppm.changed (ppm changed). Grant: read.
+        # Experimental: it may change or go in any release.
+        #
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
+        # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+        # @param note [String, Array<String>] Only the rows whose note matches: globs (--note=GLOBS)
+        # @param source [String, Array<String>] Only the rows whose source matches: globs (--source=GLOBS)
+        # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+        # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+        # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param repo [String, Numeric] A source (anfs/kernel) or a directory in its clone or a worktree
+        #   (required; the argument repo)
+        # @param range [String, Numeric] <base>..<head>: what <head> changes since its merge base with <base>
+        #   (required; the argument range)
+        # @return [Array<ChangedResult>] a row each: the fields are ChangedResult's
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+        #   is then {"exit" => 0}
+        def changed(
+          repo:,
+          range:,
+          yes: nil,
+          package: nil,
+          status: nil,
+          note: nil,
+          source: nil,
+          files: nil,
+          sort: nil,
+          columns: nil,
+          &
+        )
+          params = {
+            "yes" => yes,
+            "package" => package,
+            "status" => status,
+            "note" => note,
+            "source" => source,
+            "files" => files,
+            "sort" => sort,
+            "columns" => columns,
+            "repo" => repo,
+            "range" => range
+          }
+          call("ppm.changed", params, &)
+        end
+
+        # Check each package's layer against what it depends on
+        #
+        # Each package says its layer in its package.yml (meta: {layer: ...}): core,
+        # agents, common, agents-extensions, fleet, fleet-extensions or person. A
+        # layer may depend on: core on core; agents on core, common and agents;
+        # common on core and common; agents-extensions on those and agents; fleet on
+        # core, common and fleet; fleet-extensions on those and fleet; person on
+        # anything. fail: no layer, an unknown one, or a dependency its layer may not
+        # use; warn: a dependency no source has or with no layer, an extensions
+        # package that depends on nothing of its own layer, a layer by its name
+        # before (anfs, anfs-extensions). Every package of every source, or those named
+        # (<org>/ for an organisation's). Exit 1 when any fails.
+        #
+        # Method ppm.validate (ppm validate). Grant: read.
+        # Experimental: it may change or go in any release.
+        #
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
+        # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+        # @param layer [String, Array<String>] Only the rows whose layer matches: globs (--layer=GLOBS)
+        # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+        # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+        # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param package_arg [String, Numeric, Array<String, Numeric>] (the argument [package...])
+        # @return [Array<ValidateResult>] a row each: the fields are ValidateResult's
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+        #   is then {"exit" => 0}
+        def validate(
+          yes: nil,
+          package: nil,
+          status: nil,
+          layer: nil,
+          detail: nil,
+          sort: nil,
+          columns: nil,
+          package_arg: nil,
+          &
+        )
+          params = {
+            "yes" => yes,
+            "package" => package,
+            "status" => status,
+            "layer" => layer,
+            "detail" => detail,
+            "sort" => sort,
+            "columns" => columns,
+            "package_arg" => package_arg
+          }
+          call("ppm.validate", params, &)
         end
 
         # A package's dependency tree

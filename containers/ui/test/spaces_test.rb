@@ -8,10 +8,11 @@ module SpacesData
   # `wsm list --json`'s shape (core AGENTS.md's keys table), with the ui's holder
   ROWS_LISTED =
     [
-      { "space" => "lgat/spikes", "status" => "ok", "dir" => "#{Dir.home}/spaces/lgat/spikes", "note" => nil,
-        "id" => "7angykwsww", "coordinator" => "ok", "holder" => "claude:5a52b1c0 (listening)" },
-      { "space" => "lgat/next", "status" => "partial", "dir" => "#{Dir.home}/spaces/lgat/next",
+      { "space" => "lgat/spikes", "state" => "ok", "status" => "ok", "dir" => "#{Dir.home}/spaces/lgat/spikes",
+        "note" => nil, "id" => "7angykwsww", "coordinator" => "ok", "holder" => "claude (live)" },
+      { "space" => "lgat/next", "state" => "incomplete", "status" => "partial", "dir" => "#{Dir.home}/spaces/lgat/next",
         "note" => "2 missing, 1 leftover, coordinator outdated", "id" => "m7d35btpfe", "coordinator" => "outdated",
+        "next" => "wsm install lgat/next", "reason" => "2 missing, 1 leftover, coordinator setup changed",
         "holder" => nil },
       { "space" => "cnfs/apps", "status" => nil, "dir" => nil, "note" => nil, "id" => "uv73o3ltzq",
         "coordinator" => nil, "holder" => nil },
@@ -52,8 +53,9 @@ module SpacesData
   # `wsm show lgat/next --json` (wsm 0.23): partial, its coordinator policy changed since install; its
   # repositories by name (spec's path not its name)
   NEXT_SHOWN =
-    { "space" => "lgat/next", "status" => "partial", "dir" => "#{Dir.home}/spaces/lgat/next",
+    { "space" => "lgat/next", "state" => "incomplete", "status" => "partial", "dir" => "#{Dir.home}/spaces/lgat/next",
       "note" => "2 missing, coordinator outdated", "id" => "m7d35btpfe", "coordinator" => "outdated",
+      "next" => "wsm install lgat/next", "reason" => "2 missing, coordinator setup changed",
       "files" => [], "links" => [], "containers" => [], "machines" => [], "skills" => [],
       "repos" => [{ "repository" => "lgat/next/app", "status" => "missing", "url" => "git@github.com:lgat-io/app",
                     "ahead" => nil, "path" => "app", "dir" => "#{Dir.home}/spaces/lgat/next/app", "name" => "app" },
@@ -125,10 +127,10 @@ class SpacesListTest < SpacesTest
     assert_match(/name="status" value="not installed" .*?>2</m, sidebar)
     assert_match(/name="note" value="missing" .*?>1</m, sidebar)
     assert_match(/name="note" value="coordinator outdated" .*?>1</m, sidebar)
-    assert_match(/name="coordinator" value="listening" .*?>1</m, sidebar)
+    assert_match(/name="coordinator" value="live" .*?>1</m, sidebar)
     assert_match(/name="coordinator" value="none" .*?>3</m, sidebar)
     assert_has body, 'data-sort-key="space"', 'data-sort-key="coordinator"', 'data-sort-key="status"',
-               'href="/admin/spaces?sort=space&dir=asc"', "claude:5a52b1c0 (listening)"
+               'href="/admin/spaces?sort=space&dir=asc"', "claude (live)"
   end
 
   test "puts what needs attention first, by id within a status; a header sorts the whole list" do
@@ -193,7 +195,7 @@ class SpacePageTest < SpacesTest
     assert last_response.ok?
     assert_equal [["wsm.show", { "space" => "lgat/spikes" }]], reads
     assert_has body, "<title>lgat/spikes · anfs</title>"
-    assert_has page, "7angykwsww", "claude:5a52b1c0 (listening)", "web", "notes.md", ">missing<"
+    assert_has page, "7angykwsww", "claude (live)", "web", "notes.md", ">missing<"
     config = page[%r{<dl class="space-config-keys.*?</dl>\s*<details}m]
     assert_has config, ">repositories</dt>", "<th", ">url</th>", "git@github.com:lgat-io/spikes-anchor",
                "teach, wayfinder", ">window</dt>", "5s"
@@ -236,12 +238,13 @@ class SpacePageTest < SpacesTest
                  Anfs::KINDS.fetch("spaces").action_call("install", "lgat/next")
   end
 
-  test "offers Reinstall only where wsm install puts the note right, and only to a viewer who may act" do
+  test "offers Reinstall only where NEXT is wsm install (incomplete, stale), and only to a viewer who may act" do
     kind = Anfs::KINDS.fetch("spaces")
     row = typed_rows("spaces", ROWS_LISTED).find { it.space == "lgat/next" }
-    assert_equal ["install", "lgat/next", "Reinstall"], kind.fix[row]
-    assert_nil kind.fix[row.with(note: "1 in the way")]
-    assert_nil kind.fix[row.with(status: "ok", note: nil)]
+    assert_equal [%w[install lgat/next Reinstall]] * 2,
+                 [row, row.with(state: "stale", next: "wsm install lgat/next; wsm id --new lgat/next")].map(&kind.fix)
+    assert_equal [nil] * 4, [row.with(next: "wsm install -f lgat/next"), row.with(next: "wsm id --new lgat/next"),
+                             row.with(state: "ok", next: nil), row.with(state: "invalid")].map(&kind.fix)
     assert kind.offers?(row, "install", "lgat/next")
     assert kind.offers?(row, "remove", "lgat/next")
 
@@ -340,13 +343,33 @@ class SpaceConfigTest < UiTest
   end
 end
 
+# A space's Status, by its state (wsm show's state and reason)
+class SpaceStatusTest < UiTest
+  def status(fields) = Views::SpaceStatus.new(space: row_of("spaces", { "space" => "rws" }.merge(fields))).call
+
+  test "an incomplete space: a row per reason, the repos and skill links too; ok and not installed: none" do
+    html = status("state" => "incomplete", "status" => "partial", "next" => "wsm install rws; wsm id --new rws",
+                  "reason" => "1 repo missing, 2 skill links missing; no id")
+    assert_has html, "1 repo(s) not cloned or not linked", "2 skill link(s) missing", "No id in space.yml",
+               "wsm id --new rws", "wsm install rws"
+    refute_has status("state" => "ok", "status" => "ok"), "space-problem"
+    refute_has status("state" => "not installed", "status" => "not installed", "reason" => "to use it here"),
+               "space-problem"
+  end
+
+  test "an invalid space: its first error, and wsm validate" do
+    html = status("state" => "invalid", "status" => "invalid", "reason" => "repositories: must be a list")
+    assert_has html, "space.yml is refused", "repositories: must be a list", "wsm validate rws"
+  end
+end
+
 class SpaceFiltersTest < UiTest
   test "reads the note's troubles without their counts, and the coordinator's lease" do
     assert_equal ["missing", "leftover", "duplicate id", "no id"],
                  Anfs::SpaceFilters.troubles(row_of("spaces",
                                                     "note" => "2 missing, 3 leftovers, duplicate id (also a/b), no id"))
     assert_equal [], Anfs::SpaceFilters.troubles(row_of("spaces", "status" => "invalid", "note" => "links: refused"))
-    assert_equal "working", Anfs::SpaceFilters.lease(row_of("spaces", "holder" => "claude:1 (working)"))
+    assert_equal "live", Anfs::SpaceFilters.lease(row_of("spaces", "holder" => "claude:1 (live)"))
     assert_equal "none", Anfs::SpaceFilters.lease(row_of("spaces", "holder" => nil))
   end
 

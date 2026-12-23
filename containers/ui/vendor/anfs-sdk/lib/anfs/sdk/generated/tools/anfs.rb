@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.7) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # the toolkit: stacks of packages, containers, VMs, skills and spaces
       #
-      # The tool anfs. anfs: 6 methods, the groups organization, catalog, source, shell, bug, event,
+      # The tool anfs. anfs: 7 methods, the groups organization, catalog, source, shell, bug, event,
       # config, bus, inbox.
       class Anfs < ::Anfs::SDK::Tool
         # The anfs organization commands
@@ -141,10 +141,10 @@ module Anfs
         # Make the installed anfs yours: the install, then your steps
         #
         # Make the installed anfs yours (install.sh runs it after brew install
-        # anfs-io/tap/anfs; again is safe), then ask your steps. The install:
+        # anfs-io/tap/anfs-agents; again is safe), then ask your steps. The install:
         # GitHub's host keys, the source core (cloned at the tag of this anfs's
         # release, so the packages and anfs are in step; a pre-release follows
-        # main), core's base packages (anfs/ppm, anfs/anfs), your repo (--repo
+        # main), core's base packages (anfs/ppm, anfs/core), your repo (--repo
         # URL), the other sources, then the toolkit (stm install system) and what
         # --install names. --dev makes this a developer's machine: ~/.local/bin/
         # {anfs,ppm,stm} and ANFS_LIB are the core checkout's distro/, so a pull
@@ -301,6 +301,55 @@ module Anfs
             "message" => message
           }
           call("anfs.notify", params, &)
+        end
+
+        # What is ready to upgrade, and the upgrade when you say
+        #
+        # What is ready to upgrade on this machine and what each brings, after a
+        # fetch: anfs itself (Homebrew's tap, or a checkout's upstream; the
+        # release's notes), the sources behind their upstream, the packages and
+        # software ppm upgrade would bring. Nothing is installed unless you say:
+        # --now upgrades (before hooks, brew where anfs is Homebrew's, anfs source
+        # update, ppm upgrade, a health check, after hooks; on a failure the way
+        # back, said and recorded), --tonight once in the policy's window (the
+        # timer, anfs/updates, runs it). -n says what --now would do. The policy
+        # is machine.yml's updates: (check, download, window, notify): --policy
+        # shows it with each value's layer, --set writes it
+        #
+        # Method anfs.upgrade (anfs upgrade). Grant: write.
+        # Experimental: it may change or go in any release.
+        #
+        # @param now [Boolean] Upgrade now
+        # @param tonight [Boolean] Upgrade once, in tonight's window (the timer runs it)
+        # @param cancel [Boolean] Drop the upgrade --tonight scheduled
+        # @param dry_run [Boolean] Say what --now would do, from what is known: fetch and change nothing
+        # @param policy [Boolean] The policy, each value with the layer it comes from
+        # @param set [String, Numeric, Array<String, Numeric>] Set a key of the policy in machine.yml (an
+        #   empty value: the default) (KEY=VALUE; repeatable)
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+        #   is then {"exit" => 0}
+        def upgrade(
+          now: nil,
+          tonight: nil,
+          cancel: nil,
+          dry_run: nil,
+          policy: nil,
+          set: nil,
+          yes: nil,
+          &
+        )
+          params = {
+            "now" => now,
+            "tonight" => tonight,
+            "cancel" => cancel,
+            "dry_run" => dry_run,
+            "policy" => policy,
+            "set" => set && Array(set),
+            "yes" => yes
+          }
+          call("anfs.upgrade", params, &)
         end
 
         # anfs organization: 6 methods
@@ -758,9 +807,9 @@ module Anfs
           # ShowResult::Commit: date (String, nil), sha (String, nil), subject (String, nil).
           #
           # ShowResult::Counts: agents (Numeric, nil), blueprints (Numeric, nil), containers (Numeric, nil),
-          # images (Numeric, nil), isos (Numeric, nil), machines (Numeric, nil), packages (Numeric, nil), people
-          # (Numeric, nil), releases (Numeric, nil), reports (Numeric, nil), skills (Numeric, nil), spaces
-          # (Numeric, nil), stacks (Numeric, nil), targets (Numeric, nil).
+          # images (Numeric, nil), isos (Numeric, nil), machines (Numeric, nil), nodes (Numeric, nil), packages
+          # (Numeric, nil), people (Numeric, nil), releases (Numeric, nil), reports (Numeric, nil), skills
+          # (Numeric, nil), spaces (Numeric, nil), stacks (Numeric, nil), targets (Numeric, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             ahead: nil,
             behind: nil,
@@ -779,6 +828,7 @@ module Anfs
               images: nil,
               isos: nil,
               machines: nil,
+              nodes: nil,
               packages: nil,
               people: nil,
               releases: nil,

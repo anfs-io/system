@@ -168,20 +168,32 @@ module Views
     end
   end
 
-  # A space's status in plain words, one row per thing its Note says, each with what it means, the
-  # command that puts it right in a terminal, and the button that runs it here (the kind's fix,
-  # Reinstall: wsm install, through the toolkit API, confirmed first) on the first row it puts right.
-  # The coordinator's row says what changed: what install recorded against what space.yml asks now
-  # (wsm show's recorded).
+  # What the reasons Note has no word for mean (SpaceStatus::PARTS)
+  REASON_HELP = {
+    "N repos missing" => "Repositories space.yml declares that are not in the space: a clone not made, or a " \
+                         "source's link: wsm install <space> clones and links them.",
+    "N skill links missing" => "Skills space.yml declares whose links are not where the harnesses read them: " \
+                               "wsm install <space>."
+  }.freeze
+
+  # A space's status in plain words, by its state (wsm show's state, wsm ls's STATE): one row per
+  # reason its NEXT gives (wsm show's reason: "1 missing, 1 leftover, coordinator setup changed; no
+  # id"; an invalid space's, its first error), each with what it means, the command that puts it
+  # right in a terminal, and the button that runs it here (the kind's fix, Reinstall: wsm install,
+  # through the toolkit API, confirmed first) on the first row it puts right. The coordinator's row
+  # says what changed: what install recorded against what space.yml asks now (wsm show's recorded).
   class SpaceStatus < Phlex::HTML
     Problem = Data.define(:title, :detail, :command, :fixes, :changes)
     NOTE_HELP = -> { Spaces::KIND.help.fetch("Note") }
-    # What a part of Note is: [pattern, title, help key, command (its id in %s), wsm install fixes it]
+    # What a reason is: [pattern, title, help key (Note's, else REASON_HELP's), command (its id in
+    # %s), wsm install fixes it]
     PARTS = [
       [/\A(\d+) missing\z/, "%d link(s) or copies missing", "N missing", "wsm install %s", true],
       [/\A(\d+) wrong\z/, "%d link(s) pointing somewhere else", "N wrong", "wsm install %s", true],
       [/\A(\d+) in the way\z/, "%d file(s) in the way of a link", "N in the way", "wsm install -f %s", false],
       [/\A(\d+) leftovers?\z/, "%d leftover link(s) into the source", "N leftover(s)", "wsm install %s", true],
+      [/\A(\d+) repos? missing\z/, "%d repo(s) not cloned or not linked", "N repos missing", "wsm install %s", true],
+      [/\A(\d+) skill links? missing\z/, "%d skill link(s) missing", "N skill links missing", "wsm install %s", true],
       [/\Ano id\z/, "No id in space.yml", "no id", "wsm id --new %s", false],
       [/\Ainvalid id\z/, "Its id is not a valid id", "invalid id", nil, false],
       [/\Aduplicate id/, "Another space has the same id", "duplicate id (also <space>)", nil, false]
@@ -261,29 +273,27 @@ module Views
       end
     end
 
-    # Each part of Note as a problem; an invalid space's note is its first error
+    # Each reason as a problem, by the state; an invalid space's reason is its first error
     def problems
-      note = @space.note.to_s
-      return [] if note.empty? && status != "invalid"
-      return [invalid(note)] if status == "invalid"
-
-      note.split(", ").map { problem(it) }
+      case @space.state.to_s
+      when "invalid"
+        [Problem.new(title: "space.yml is refused", detail: @space.reason.to_s, command: "wsm validate #{id}",
+                     fixes: false, changes: nil)]
+      when "incomplete", "stale" then @space.reason.to_s.split(/; |, /).reject(&:empty?).map { problem(it) }.uniq
+      else []
+      end
     end
 
-    def invalid(note)
-      Problem.new(title: "space.yml is refused", detail: note, command: "wsm validate #{id}", fixes: false,
-                  changes: nil)
-    end
-
+    # A reason as a problem: coordinator setup changed, anfs: changed (stale) are the coordinator's
     def problem(part)
-      return coordinator if part == "coordinator outdated"
+      return coordinator if part.end_with?(" changed")
 
       pattern, title, key, command, fixes = PARTS.find { |pattern, *| pattern.match?(part) }
       return Problem.new(title: part, detail: nil, command: nil, fixes: false, changes: nil) unless pattern
 
       count = part[/\A\d+/].to_i
-      Problem.new(title: format(title, count), detail: NOTE_HELP.call[key], command: command && format(command, id),
-                  fixes:, changes: nil)
+      Problem.new(title: format(title, count), detail: NOTE_HELP.call[key] || REASON_HELP[key],
+                  command: command && format(command, id), fixes:, changes: nil)
     end
 
     def coordinator

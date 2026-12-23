@@ -1,13 +1,12 @@
 # frozen_string_literal: true
 
 module Anfs
-  # Each space's coordinator (agents/06c): the holder and status of its `coordinator` lease, as
-  # the Spaces table's Coordinator column (the row's `holder`, "claude:5a52b1c0 (listening)"; nil
-  # when the role is free). `wsm lease list` is read with every list of Spaces (at start, the
-  # 5-minute reconcile, after a command run from here), and lease.* events change it in between
-  # with no command: claimed is its actor, working; released is free; expired is followed by the
-  # taker's claimed. A renewal is no event, so a holder that went on to listen reads working until
-  # the next list.
+  # Each space's coordinator (agents/06c): the holder and state of its `coordinator` lease, as
+  # the Spaces table's Coordinator column (the row's `holder`, "claude (live)"; nil when none or
+  # free). wsm list gives it with every list of Spaces (at start, the 5-minute reconcile, after a
+  # command run from here): its harness (the holder's kind) and lease ({state, last, kind}: live,
+  # expired or dead). lease.* events change it in between with no command: claimed is its actor,
+  # live; released is free; expired is followed by the taker's claimed.
   class Coordinators
     KEY = "spaces"
     ROLE = "coordinator"
@@ -20,8 +19,8 @@ module Anfs
     def initialize(store:)
       @store = store
       @mutex = Mutex.new
-      @listed = {} # space id => [holder, status], from the last list
-      @events = {} # space id => [[holder, status], at], since it
+      @listed = {} # space id => [holder, state], from the last list
+      @events = {} # space id => [[holder, state], at], since it
     end
 
     # verb: the lease.* type's last word. True when a row changed.
@@ -30,7 +29,7 @@ module Anfs
 
       id = event["source"].to_s[SOURCE, 1]
       lease = case verb
-              when "claimed" then [event["actor"], "working"]
+              when "claimed" then [event["actor"], "live"]
               when "released" then [nil, "free"]
               when "expired" then [nil, "expired"]
               end
@@ -40,12 +39,12 @@ module Anfs
       update
     end
 
-    # A list of Spaces that began at `since`, with `wsm lease list`'s result: the spaces' rows with
-    # their coordinator. Events from before the list are in it; those that came while it ran are
-    # applied again over it. A lease list that failed keeps the last one.
-    def listed(spaces, leases, since)
+    # A list of Spaces that began at `since`: its rows with their coordinator, each row's harness and
+    # lease. Events from before the list are in it; those that came while it ran are applied again
+    # over it. A list that failed keeps the last one.
+    def listed(spaces, since)
       @mutex.synchronize do
-        @listed = leases.rows.select { it.role == ROLE }.to_h { [it.id, [it.holder, it.status]] } if leases&.ok?
+        @listed = spaces.rows.select(&:id).to_h { [it.id, [it.harness, lease_state(it.lease)]] } if spaces.ok?
         @events.reject! { |_, (_, at)| at < since }
       end
       spaces.ok? ? spaces.with(rows: spaces.rows.map { with_holder(it) }) : spaces
@@ -65,6 +64,9 @@ module Anfs
     private
 
     def with_holder(row) = Row.from(row.to_h.merge(COLUMN.to_sym => holder(row.id)))
+
+    # wsm list's lease: an object ({state, last, kind}), or nil when none is held
+    def lease_state(lease) = lease.is_a?(Hash) ? lease["state"] || lease[:state] : lease&.state
 
     def holder(id)
       holder, status = @mutex.synchronize { @events[id]&.first || @listed[id] }

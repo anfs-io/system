@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.7) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -9,7 +9,7 @@ module Anfs
       # spaces: directories of your sources, linked into place with their repositories
       #
       # The tool wsm (anfs/wsm). wsm: 15 methods, the groups repo, role, skill, mcp, event, lease,
-      # config.
+      # config, home.
       class Wsm < ::Anfs::SDK::Tool
         # The wsm repo commands
         def repo
@@ -46,28 +46,45 @@ module Anfs
           @config ||= Config.new(@client)
         end
 
-        # The result of wsm.list: a row with the fields coordinator (String, nil), dir (String, nil), file
-        # (String, nil), id (String, nil), in_the_way (String, nil), leftover (String, nil), missing (String,
-        # nil), note (String, nil), space (String, nil), status (String, nil), wrong (String, nil).
+        # The wsm home commands
+        def home
+          @home ||= Home.new(@client)
+        end
+
+        # The result of wsm.list: a row with the fields coordinator (String, nil), coordinator_holder (Hash,
+        # nil), coordinator_kind (String, nil), dir (String, nil), file (String, nil), harness (String, nil),
+        # id (String, nil), in_the_way (String, nil), lease (Hash, nil), lease_summary (String, nil), leftover
+        # (String, nil), missing (String, nil), next (String, nil), next_summary (String, nil), note (String,
+        # nil), reason (String, nil), space (String, nil), state (String, nil), status (String, nil), wrong
+        # (String, nil).
         ListResult = ::Anfs::SDK::Result.define(
           coordinator: nil,
+          coordinator_holder: nil,
+          coordinator_kind: nil,
           dir: nil,
           file: nil,
+          harness: nil,
           id: nil,
           in_the_way: nil,
+          lease: nil,
+          lease_summary: nil,
           leftover: nil,
           missing: nil,
+          next: nil,
+          next_summary: nil,
           note: nil,
+          reason: nil,
           space: nil,
+          state: nil,
           status: nil,
           wrong: nil
         )
 
         # The result of wsm.show: the object with the fields containers (Array<String>), coordinator (String,
         # nil), dir (String, nil), files (Array<Hash>), id (String, nil), links (Array<Hash>), machines
-        # (Array<String>), merged (String, nil), note (String, nil), recorded (Array<Hash>), repos
-        # (Array<Hash>), skills (Array<Hash>), space (String, nil), space_yml (String, nil), status (String,
-        # nil).
+        # (Array<String>), merged (String, nil), next (String, nil), note (String, nil), reason (String, nil),
+        # recorded (Array<Hash>), repos (Array<Hash>), skills (Array<Hash>), space (String, nil), space_yml
+        # (String, nil), state (String, nil), status (String, nil).
         #
         # ShowResult::FilesItem: file (String, nil), status (String, nil).
         #
@@ -96,7 +113,9 @@ module Anfs
           ),
           machines: :array,
           merged: nil,
+          next: nil,
           note: nil,
+          reason: nil,
           recorded: ::Anfs::SDK::Result.many(
             recorded: nil,
             wanted: nil,
@@ -120,6 +139,7 @@ module Anfs
           ),
           space: nil,
           space_yml: nil,
+          state: nil,
           status: nil
         )
 
@@ -155,7 +175,25 @@ module Anfs
           space: nil
         )
 
-        # The spaces the sources define, and the state of each installed one
+        # The spaces at and below here: each one's state, and what fixes it
+        #
+        # The spaces the sources define, at and below the current directory (as ls: in
+        # a space, it and its subspaces; outside every organisation, all; --all, all).
+        # HARNESS is the kind of the coordinator lease's holder (claude, herdr,
+        # firstmate, shell), LEASE that lease: live and its last renewal, expired and
+        # when, dead (its holder's process is gone), - (never held, or free). NEXT is
+        # the command that fixes the row, why in parentheses. STATE:
+        #   ok             installed as space.yml says
+        #   not installed  not in the spaces home: wsm install SPACE
+        #   incomplete     installed, and something space.yml declares is missing or
+        #                  wrong on disk (a link, a clone, a source's or a skill's link,
+        #                  a leftover, a path in the way, no id): wsm install (-f moves
+        #                  what is in the way aside), wsm id --new for an id
+        #   stale          installed from an older space.yml: what install records
+        #                  beside it (coordinator policy, anfs:) differs: wsm install
+        #   invalid        space.yml does not validate: wsm validate SPACE says why
+        #   not in the source  installed, its source dropped it: wsm remove SPACE
+        # Incomplete and stale: incomplete, NEXT naming both (wsm help spaces)
         #
         # Method wsm.list (wsm list; aliases: ls). Grant: read. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
@@ -163,9 +201,17 @@ module Anfs
         # @param all [Boolean] Every organisation's, wherever you are (ANFS_SCOPE=directory)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
+        # @param state [String, Array<String>] Only the rows whose state matches: globs (--state=GLOBS)
+        # @param harness [String, Array<String>] Only the rows whose harness matches: globs (--harness=GLOBS)
+        # @param lease_summary [String, Array<String>] Only the rows whose lease_summary matches: globs
+        #   (--lease_summary=GLOBS)
+        # @param next_summary [String, Array<String>] Only the rows whose next_summary matches: globs
+        #   (--next_summary=GLOBS)
         # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-        # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
+        # @param coordinator_kind [String, Array<String>] Only the rows whose coordinator_kind matches: globs
+        #   (--coordinator_kind=GLOBS)
         # @param note [String, Array<String>] Only the rows whose note matches: globs (--note=GLOBS)
+        # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
         # @param missing [String, Array<String>] Only the rows whose missing matches: globs (--missing=GLOBS)
         # @param wrong [String, Array<String>] Only the rows whose wrong matches: globs (--wrong=GLOBS)
         # @param in_the_way [String, Array<String>] Only the rows whose in_the_way matches: globs
@@ -175,10 +221,16 @@ module Anfs
         # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
         # @param coordinator [String, Array<String>] Only the rows whose coordinator matches: globs
         #   (--coordinator=GLOBS)
+        # @param coordinator_holder [String, Array<String>] Only the rows whose coordinator_holder matches:
+        #   globs (--coordinator_holder=GLOBS)
         # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+        # @param lease [String, Array<String>] Only the rows whose lease matches: globs (--lease=GLOBS)
+        # @param next [String, Array<String>] Only the rows whose next matches: globs (--next=GLOBS)
+        # @param reason [String, Array<String>] Only the rows whose reason matches: globs (--reason=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-        # @param spec [String, Numeric] (the argument [spec])
+        # @param spec [String, Numeric] A space, a prefix (lgat/), or a directory (., ../lgat) as ls takes one
+        #   (the argument [spec])
         # @return [Array<ListResult>] a row each: the fields are ListResult's
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
@@ -186,16 +238,25 @@ module Anfs
           all: nil,
           yes: nil,
           space: nil,
+          state: nil,
+          harness: nil,
+          lease_summary: nil,
+          next_summary: nil,
           status: nil,
-          dir: nil,
+          coordinator_kind: nil,
           note: nil,
+          dir: nil,
           missing: nil,
           wrong: nil,
           in_the_way: nil,
           leftover: nil,
           id: nil,
           coordinator: nil,
+          coordinator_holder: nil,
           file: nil,
+          lease: nil,
+          next: nil,
+          reason: nil,
           sort: nil,
           columns: nil,
           spec: nil,
@@ -205,16 +266,25 @@ module Anfs
             "all" => all,
             "yes" => yes,
             "space" => space,
+            "state" => state,
+            "harness" => harness,
+            "lease_summary" => lease_summary,
+            "next_summary" => next_summary,
             "status" => status,
-            "dir" => dir,
+            "coordinator_kind" => coordinator_kind,
             "note" => note,
+            "dir" => dir,
             "missing" => missing,
             "wrong" => wrong,
             "in_the_way" => in_the_way,
             "leftover" => leftover,
             "id" => id,
             "coordinator" => coordinator,
+            "coordinator_holder" => coordinator_holder,
             "file" => file,
+            "lease" => lease,
+            "next" => binding.local_variable_get(:next),
+            "reason" => reason,
             "sort" => sort,
             "columns" => columns,
             "spec" => spec
@@ -309,7 +379,7 @@ module Anfs
         #
         # Create a space in a source: SOURCE/PATH anywhere, or a PATH below
         # where you are. With ANFS_SCOPE=directory a bare NAME is a child of the
-        # space you are in (anfs/marketing in ~/spaces/anfs), and show, path, cd,
+        # space you are in (anfs/marketing in wsm path anfs), and show, path, cd,
         # install and remove take one the same way. Installed too when the space
         # around it is. --commit commits its space.yml in the source.
         #
@@ -543,17 +613,20 @@ module Anfs
         # Rewrite each space.yml SPEC names (none: the space at ., a prefix: every
         # space under it) in its source, from the old shape to the new (anfs-pvkbg:
         # the top-level keys are the space's resources): a repository's role: docs or
-        # register becomes stores: {docs:, register:} by its name, role: reference the
-        # guard's except: of the space whose docs store reads it; policy: becomes
-        # guard: {level:} (guard), notices: and approvals: at the top; the sources
+        # register becomes stores: {docs:, register:} by its name, role: reference a
+        # name in the space's own guard.except; policy: becomes guard: {level:} (guard), notices: and
+        # approvals: at the top; the sources
         # stores.also, guard.also (and policy's governs) and links: name become
         # repositories entries with source: (linked into the space; the rest is
         # dropped and said), and those keys go;
         # dispatch: becomes rules: (as: is wake:); guard: (with what the steps above
         # put there) becomes the before-edit hook's guard, agents.hooks.before-edit.guard
-        # {level, except} (agm help hooks); a file of two YAML documents (an id:
-        # above a ---) one. Comments are kept where yq keeps them; --commit commits
-        # them in their sources. A space already in the new shape is left as it is
+        # {level, except} (agm help hooks); an except id of another space's repository
+        # (<space>/<name>: a space names only its own, anfs-r43pk) goes into that
+        # space's own space.yml, by its name, its keys created as needed; a file of
+        # two YAML documents (an id: above a ---) one. Comments are kept where yq
+        # keeps them; --commit commits them in their sources. A space already in the
+        # new shape is left as it is
         #
         # Method wsm.migrate (wsm migrate). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
@@ -590,8 +663,13 @@ module Anfs
         # (~/.local/share/wsm/space.schema.yml): a row per finding, naming the field,
         # with the schema's description; ok when there is none. Errors are what wsm
         # refuses or the schema does not allow; warnings, what is kept and read as none
-        # or not read at all. anfsd's keys are anfsd's (agm rules). Exit 1 on
-        # an error
+        # or not read at all. anfsd's keys are anfsd's (agm rules). Two checks
+        # down the tree (anfs-r43pk): the guard's except names only the space's own
+        # repositories (another space's is an error: its own space.yml states it, wsm
+        # migrate moves it), and a policy (lib/anfs/policies: the guard's level,
+        # approvals) a subspace tightens only: a looser value than a space above
+        # states is a warning where it is not applied, an error where its reader takes
+        # each space's own yet (approvals, anfsd's). Exit 1 on an error
         #
         # Method wsm.validate (wsm validate). Grant: read. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
@@ -1930,6 +2008,138 @@ module Anfs
               "setting" => setting
             }
             call("wsm.config.unset", params, &)
+          end
+        end
+
+        # wsm home: 3 methods
+        class Home < ::Anfs::SDK::Tool
+          # The result of wsm.home.list: a row with the fields default (String, nil), home (String, nil), path
+          # (String, nil), previous (String, nil), status (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            default: nil,
+            home: nil,
+            path: nil,
+            previous: nil,
+            status: nil
+          )
+
+          # Each home: where it is and why
+          #
+          # spaces is where wsm installs the spaces (WSM_SPACES_HOME), work where agm
+          # makes its jobs (ANFS_WORK_HOME). STATUS: default (XDG: ~/.local/share/anfs/),
+          # setting (wsm config), environment, or old: the files are still at ~/spaces
+          # or ~/work, where the tools used to put them (wsm home move moves them)
+          #
+          # Method wsm.home.list (wsm home list; aliases: ls). Grant: read. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param home [String, Array<String>] Only the rows whose home matches: globs (--home=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
+          # @param default [String, Array<String>] Only the rows whose default matches: globs (--default=GLOBS)
+          # @param previous [String, Array<String>] Only the rows whose previous matches: globs
+          #   (--previous=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            yes: nil,
+            home: nil,
+            status: nil,
+            path: nil,
+            default: nil,
+            previous: nil,
+            sort: nil,
+            columns: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "home" => home,
+              "status" => status,
+              "path" => path,
+              "default" => default,
+              "previous" => previous,
+              "sort" => sort,
+              "columns" => columns,
+              "pattern" => pattern
+            }
+            call("wsm.home.list", params, &)
+          end
+
+          # Print a home's path: spaces (the default) or work
+          #
+          # Method wsm.home.path (wsm home path). Grant: read. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param home [String, Numeric] (the argument [home])
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def path(
+            yes: nil,
+            home: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "home" => home
+            }
+            call("wsm.home.path", params, &)
+          end
+
+          # Move the homes to where they belong, and point everything at them
+          #
+          # Move each HOME (spaces, work; default both) from where its files are to where
+          # it belongs: its setting, else its default (~/.local/share/anfs/spaces and
+          # .../work). One rename each, then the links in it and into it, the git
+          # worktrees (git worktree repair), the jobs' records, anfsd's and agm's, and the
+          # harnesses' (each adapter's own) point at the new place, and nothing at the old.
+          # --to DIR moves the spaces' home to DIR and sets WSM_SPACES_HOME. Recorded:
+          # --back moves each back where the last move found it. Refused when something is
+          # at the new place, or it is on another filesystem. As mv: silent when it is
+          # done, -v says each step, -n each step it would take; -i asks first
+          #
+          # Method wsm.home.move (wsm home move). Grant: write. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param to [String, Numeric] The spaces' home goes to DIR (WSM_SPACES_HOME is set to it) (DIR)
+          # @param back [Boolean] Move each home back where the last move found it
+          # @param dry_run [Boolean] Say every step, change nothing
+          # @param verbose [Boolean] Say each step as it is done
+          # @param interactive [Boolean] Ask before moving (as mv -i)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param home [String, Numeric, Array<String, Numeric>] (the argument [home...])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def move(
+            to: nil,
+            back: nil,
+            dry_run: nil,
+            verbose: nil,
+            interactive: nil,
+            yes: nil,
+            home: nil,
+            &
+          )
+            params = {
+              "to" => to,
+              "back" => back,
+              "dry_run" => dry_run,
+              "verbose" => verbose,
+              "interactive" => interactive,
+              "yes" => yes,
+              "home" => home
+            }
+            call("wsm.home.move", params, &)
           end
         end
       end

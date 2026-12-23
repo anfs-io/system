@@ -1,25 +1,27 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.7) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 require_relative "tools/rpc"
 require_relative "tools/anfs"
+require_relative "tools/anfs_ui"
 require_relative "tools/ppm"
+require_relative "tools/psm"
 require_relative "tools/pcm"
 require_relative "tools/pmm"
-require_relative "tools/psm"
 require_relative "tools/wsm"
 require_relative "tools/stm"
 require_relative "tools/agm"
 require_relative "tools/cxm"
 require_relative "tools/dsm"
+require_relative "tools/fleet"
 require_relative "tools/tsm"
 
 module Anfs
   module SDK
     # The anfs release the schema was exported from
-    SCHEMA_VERSION = "0.51.0-dev.7"
+    SCHEMA_VERSION = "0.51.0"
 
     # Each method's grant (read, write or terminal), as rpc.discover says
     GRANTS = {
@@ -58,6 +60,7 @@ module Anfs
       "anfs.bug.note" => "write",
       "anfs.bug.wait" => "write",
       "anfs.notify" => "write",
+      "anfs.upgrade" => "write",
       "anfs.event.list" => "read",
       "anfs.event.validate" => "read",
       "anfs.config.list" => "read",
@@ -79,6 +82,17 @@ module Anfs
       "anfs.inbox.ask" => "write",
       "anfs.inbox.redispatch" => "write",
       "anfs.inbox.dismiss" => "write",
+      "anfs-ui.status" => "read",
+      "anfs-ui.start" => "write",
+      "anfs-ui.stop" => "write",
+      "anfs-ui.restart" => "write",
+      "anfs-ui.logs" => "read",
+      "anfs-ui.plugins" => "read",
+      "anfs-ui.collections" => "read",
+      "anfs-ui.config.list" => "read",
+      "anfs-ui.config.get" => "read",
+      "anfs-ui.config.set" => "write",
+      "anfs-ui.config.unset" => "write",
       "ppm.list" => "read",
       "ppm.software.list" => "read",
       "ppm.category.list" => "read",
@@ -88,6 +102,8 @@ module Anfs
       "ppm.prune" => "write",
       "ppm.show" => "read",
       "ppm.check" => "read",
+      "ppm.changed" => "read",
+      "ppm.validate" => "read",
       "ppm.deps" => "read",
       "ppm.path" => "read",
       "ppm.cd" => "write",
@@ -125,6 +141,17 @@ module Anfs
       "ppm.config.get" => "read",
       "ppm.config.set" => "write",
       "ppm.config.unset" => "write",
+      "psm.install" => "write",
+      "psm.list" => "read",
+      "psm.show" => "read",
+      "psm.remove" => "write",
+      "psm.sync" => "write",
+      "psm.update" => "write",
+      "psm.prune" => "write",
+      "psm.agent.list" => "read",
+      "psm.agent.remove" => "write",
+      "psm.cd" => "write",
+      "psm.section" => "read",
       "pcm.list" => "read",
       "pcm.show" => "read",
       "pcm.path" => "read",
@@ -199,17 +226,6 @@ module Anfs
       "pmm.config.get" => "read",
       "pmm.config.set" => "write",
       "pmm.config.unset" => "write",
-      "psm.install" => "write",
-      "psm.list" => "read",
-      "psm.show" => "read",
-      "psm.remove" => "write",
-      "psm.sync" => "write",
-      "psm.update" => "write",
-      "psm.prune" => "write",
-      "psm.agent.list" => "read",
-      "psm.agent.remove" => "write",
-      "psm.cd" => "write",
-      "psm.section" => "read",
       "wsm.list" => "read",
       "wsm.show" => "read",
       "wsm.install" => "write",
@@ -249,6 +265,9 @@ module Anfs
       "wsm.config.set" => "write",
       "wsm.config.unset" => "write",
       "wsm.section" => "read",
+      "wsm.home.list" => "read",
+      "wsm.home.path" => "read",
+      "wsm.home.move" => "write",
       "stm.list" => "read",
       "stm.show" => "read",
       "stm.install" => "write",
@@ -261,6 +280,11 @@ module Anfs
       "agm.host.list" => "read",
       "agm.session.list" => "read",
       "agm.session.new" => "write",
+      "agm.session.stop" => "write",
+      "agm.session.read" => "read",
+      "agm.session.wait" => "read",
+      "agm.session.watch" => "write",
+      "agm.send" => "write",
       "agm.sync" => "write",
       "agm.check" => "read",
       "agm.guard.list" => "read",
@@ -300,6 +324,7 @@ module Anfs
       "agm.work.cd" => "write",
       "agm.work.env" => "write",
       "agm.work.run" => "write",
+      "agm.work.merge" => "write",
       "agm.work.remove" => "write",
       "agm.interaction.new" => "write",
       "agm.interaction.list" => "read",
@@ -356,6 +381,16 @@ module Anfs
       "dsm.config.get" => "read",
       "dsm.config.set" => "write",
       "dsm.config.unset" => "write",
+      "fleet.join" => "write",
+      "fleet.leave" => "write",
+      "fleet.show" => "read",
+      "fleet.path" => "read",
+      "fleet.node.list" => "read",
+      "fleet.node.show" => "read",
+      "fleet.config.list" => "read",
+      "fleet.config.get" => "read",
+      "fleet.config.set" => "write",
+      "fleet.config.unset" => "write",
       "tsm.join" => "terminal",
       "tsm.set" => "terminal",
       "tsm.status" => "read",
@@ -389,12 +424,21 @@ module Anfs
       "anfs.config.list" => [Tools::Anfs::Config::ListResult],
       "anfs.bus.status" => [Tools::Anfs::Bus::StatusResult],
       "anfs.inbox.list" => [Tools::Anfs::Inbox::ListResult],
+      "anfs-ui.status" => Tools::AnfsUi::StatusResult,
+      "anfs-ui.plugins" => [Tools::AnfsUi::PluginsResult],
+      "anfs-ui.collections" => [Tools::AnfsUi::CollectionsResult],
+      "anfs-ui.config.list" => [Tools::AnfsUi::Config::ListResult],
       "ppm.list" => [Tools::Ppm::ListResult],
       "ppm.software.list" => [Tools::Ppm::Software::ListResult],
       "ppm.category.list" => [Tools::Ppm::Category::ListResult],
       "ppm.show" => [Tools::Ppm::ShowResult],
       "ppm.check" => [Tools::Ppm::CheckResult],
+      "ppm.changed" => [Tools::Ppm::ChangedResult],
+      "ppm.validate" => [Tools::Ppm::ValidateResult],
       "ppm.config.list" => [Tools::Ppm::Config::ListResult],
+      "psm.list" => [Tools::Psm::ListResult],
+      "psm.show" => Tools::Psm::ShowResult,
+      "psm.agent.list" => [Tools::Psm::Agent::ListResult],
       "pcm.list" => [Tools::Pcm::ListResult],
       "pcm.show" => Tools::Pcm::ShowResult,
       "pcm.ps" => [Tools::Pcm::PsResult],
@@ -409,9 +453,6 @@ module Anfs
       "pmm.network.list" => [Tools::Pmm::Network::ListResult],
       "pmm.network.show" => Tools::Pmm::Network::ShowResult,
       "pmm.config.list" => [Tools::Pmm::Config::ListResult],
-      "psm.list" => [Tools::Psm::ListResult],
-      "psm.show" => Tools::Psm::ShowResult,
-      "psm.agent.list" => [Tools::Psm::Agent::ListResult],
       "wsm.list" => [Tools::Wsm::ListResult],
       "wsm.show" => Tools::Wsm::ShowResult,
       "wsm.sections" => [Tools::Wsm::SectionsResult],
@@ -428,6 +469,7 @@ module Anfs
       "wsm.event.list" => [Tools::Wsm::Event::ListResult],
       "wsm.lease.list" => [Tools::Wsm::Lease::ListResult],
       "wsm.config.list" => [Tools::Wsm::Config::ListResult],
+      "wsm.home.list" => [Tools::Wsm::Home::ListResult],
       "stm.list" => [Tools::Stm::ListResult],
       "stm.show" => [Tools::Stm::ShowResult],
       "agm.list" => [Tools::Agm::ListResult],
@@ -449,6 +491,7 @@ module Anfs
       "agm.paused" => Tools::Agm::PausedResult,
       "agm.work.list" => [Tools::Agm::Work::ListResult],
       "agm.work.show" => Tools::Agm::Work::ShowResult,
+      "agm.work.merge" => [Tools::Agm::Work::MergeResult],
       "agm.interaction.list" => [Tools::Agm::Interaction::ListResult],
       "cxm.list" => [Tools::Cxm::ListResult],
       "cxm.validate" => [Tools::Cxm::ValidateResult],
@@ -470,6 +513,10 @@ module Anfs
       "dsm.store.show" => Tools::Dsm::Store::ShowResult,
       "dsm.store.spaces" => [Tools::Dsm::Store::SpacesResult],
       "dsm.config.list" => [Tools::Dsm::Config::ListResult],
+      "fleet.show" => Tools::Fleet::ShowResult,
+      "fleet.node.list" => [Tools::Fleet::Node::ListResult],
+      "fleet.node.show" => Tools::Fleet::Node::ShowResult,
+      "fleet.config.list" => [Tools::Fleet::Config::ListResult],
       "tsm.show" => Tools::Tsm::ShowResult,
       "tsm.serve.list" => [Tools::Tsm::Serve::ListResult],
       "tsm.info" => Tools::Tsm::InfoResult,
@@ -485,17 +532,20 @@ module Anfs
         # The anfs tool's methods
         def anfs = tool(:anfs, Tools::Anfs)
 
+        # The anfs-ui tool's methods
+        def anfs_ui = tool(:anfs_ui, Tools::AnfsUi)
+
         # The ppm tool's methods
         def ppm = tool(:ppm, Tools::Ppm)
+
+        # The psm tool's methods
+        def psm = tool(:psm, Tools::Psm)
 
         # The pcm tool's methods
         def pcm = tool(:pcm, Tools::Pcm)
 
         # The pmm tool's methods
         def pmm = tool(:pmm, Tools::Pmm)
-
-        # The psm tool's methods
-        def psm = tool(:psm, Tools::Psm)
 
         # The wsm tool's methods
         def wsm = tool(:wsm, Tools::Wsm)
@@ -511,6 +561,9 @@ module Anfs
 
         # The dsm tool's methods
         def dsm = tool(:dsm, Tools::Dsm)
+
+        # The fleet tool's methods
+        def fleet = tool(:fleet, Tools::Fleet)
 
         # The tsm tool's methods
         def tsm = tool(:tsm, Tools::Tsm)

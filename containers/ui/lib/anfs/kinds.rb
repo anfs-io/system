@@ -7,24 +7,23 @@ module Anfs
   # common tool's kinds are its package's ui plugin's (pcm's containers, pmm's images and machines:
   # Anfs::Plugin#kind), registered when it loads, absent when it is not installed (anfs-k61py).
 
-  # What of a space's Note wsm install puts right (the kinds' Spaces Note help)
-  SPACE_FIXES = /\A(\d+ (missing|wrong|leftovers?)|coordinator outdated)\z/
-
   CoreKinds.register("sources", "stacks", "packages")
 
   [
     # ok, partial (Note says what is missing, wrong, in the way or left over) or not in the source;
     # not installed (null from a wsm before 3corl). An id is a path: the root space is its organisation alone.
-    # Coordinator is the ui's own (Coordinators): wsm lease list's holder of the role, and status.
+    # Coordinator is the ui's own (Coordinators): wsm list's harness and lease, and lease.* events.
     Kind.new(key: "spaces", label: "Spaces", tool: "wsm", args: %w[list], id: "space",
              subjects: { "install" => :spec, "remove" => :space },
              unset: "not installed", sourced: :first,
              columns: { "Space" => "space", "Directory" => "dir", "Coordinator" => "holder", "Note" => "note" },
              action: ->(row) { [row.dir ? "remove" : "install", row.space] },
-             # wsm install puts right what Note says it can (SPACE_FIXES); in the way needs -f, by hand
+             # Reinstall where wsm ls's NEXT is wsm install <space> (incomplete or stale): its state and
+             # commands, never Note's words; -f (something in the way) is the person's, by hand
              fix: lambda { |row|
-               ["install", row.space, "Reinstall"] if row.dir && row.status == "partial" &&
-                                                         row.note.to_s.split(", ").any? { SPACE_FIXES.match?(it) }
+               next unless row.dir && %w[incomplete stale].include?(row.state)
+
+               ["install", row.space, "Reinstall"] if row.next.to_s.split("; ").include?("wsm install #{row.space}")
              },
              statuses: {
                good: { "ok" => "Installed, every link and file in place." },

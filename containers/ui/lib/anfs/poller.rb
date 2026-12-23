@@ -71,12 +71,13 @@ module Anfs
 
     private
 
-    # Spaces are read with their leases (wsm lease list), for the Coordinator column.
+    # Spaces' rows carry their coordinator lease (wsm list's harness and lease), for the Coordinator
+    # column.
     def read(kind, since)
       result = @rpc.list(kind.list_method)
       return result unless kind.key == Coordinators::KEY
 
-      @rows["lease"].listed(result, @rpc.list { it.wsm.lease.list }, since)
+      @rows["lease"].listed(result, since)
     end
 
     # After a list is put: what came while it ran, applied again over it. True when a row changed.

@@ -1,6 +1,6 @@
 # The Ruby SDK as the ui vendors it (bin/vendor-sdk): do not edit these files; vendor again.
 repository: anfs-io/sdk
-commit: 4ddeab85306da45f2f6efb7a0164ec0cde1d25c7
-committed: 2026-12-23T10:40:43+08:00
-version: 0.51.0-dev.7
-schema: 0.51.0-dev.7
+commit: 82cc59d041dbdb09a4d4251a1e34dc3c629b463b
+committed: 2026-12-24T04:11:14+08:00
+version: 0.51.0
+schema: 0.51.0

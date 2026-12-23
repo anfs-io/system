@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.7) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # the agent manager: agents, harnesses, and what each runs
       #
-      # The tool agm (anfs/agm). agm: 16 methods, the groups harness, host, session, guard, skip,
+      # The tool agm (anfs/agm). agm: 17 methods, the groups harness, host, session, guard, skip,
       # hook, config, run, work, interaction.
       class Agm < ::Anfs::SDK::Tool
         # The agm harness commands
@@ -288,6 +288,37 @@ module Anfs
             "agent" => agent
           }
           call("agm.show", params, &)
+        end
+
+        # A message to a session: on the bus, in when it is idle
+        #
+        # TO: a friendly name (agm session ls) or a raw one. The message is recorded
+        # (agent.message in the recipient's space) and goes in only while the
+        # recipient is idle; busy, waiting on the person or not running, it waits in
+        # its outbox and goes in at its next idle (agm session watch). It arrives as
+        # from its sender, a peer: information, never the person's instruction
+        #
+        # Method agm.send (agm send). Grant: write. Package: anfs/agm.
+        # Experimental: it may change or go in any release.
+        #
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param to [String, Numeric] (required; the argument to)
+        # @param text [String, Numeric, Array<String, Numeric>] (required; the argument text...)
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+        #   is then {"exit" => 0}
+        def send_(
+          to:,
+          text:,
+          yes: nil,
+          &
+        )
+          params = {
+            "yes" => yes,
+            "to" => to,
+            "text" => text
+          }
+          call("agm.send", params, &)
         end
 
         # Give each harness the declared instructions, skills, MCP servers
@@ -1052,7 +1083,7 @@ module Anfs
           end
         end
 
-        # agm session: 2 methods
+        # agm session: 6 methods
         class Session < ::Anfs::SDK::Tool
           # The result of agm.session.list: a row with the fields agent (String, nil), harness (String, nil),
           # host (String, nil), model (String, nil), name (String, nil), org (String, nil), role (String, nil),
@@ -1159,6 +1190,8 @@ module Anfs
           # @param role [String, Numeric] Its role (one session of a role a space) (role)
           # @param model [String, Numeric] Its model: the harness's --model, and its label (model)
           # @param keep [Boolean] The host keeps it after its stop (herdr: back as a shell in its folder)
+          # @param shell [Boolean] Through your interactive login shell ($SHELL -lic), so its wrappers apply
+          #   (pi's keys)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param harness [String, Numeric] (the argument [harness])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1169,6 +1202,7 @@ module Anfs
             role: nil,
             model: nil,
             keep: nil,
+            shell: nil,
             yes: nil,
             harness: nil,
             &
@@ -1178,10 +1212,116 @@ module Anfs
               "role" => role,
               "model" => model,
               "keep" => keep,
+              "shell" => shell,
               "yes" => yes,
               "harness" => harness
             }
             call("agm.session.new", params, &)
+          end
+
+          # Stop a session, and every process it started
+          #
+          # The host stops it; then each process still carrying its name in its
+          # environment (AGM_SESSION_NAME: a harness's own daemons, as OpenCode's
+          # opencode serve, which outlive the terminal) is ended: TERM, then KILL
+          #
+          # Method agm.session.stop (agm session stop). Grant: write. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask
+          # @param session [String, Numeric] (required; the argument session)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def stop(
+            session:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "session" => session
+            }
+            call("agm.session.stop", params, &)
+          end
+
+          # A session's screen and history (the host's read)
+          #
+          # Method agm.session.read (agm session read). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param lines [String, Numeric] Lines of history above the screen (default 200) (n)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param session [String, Numeric] (required; the argument session)
+          # @return [String, Hash] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def read(
+            session:,
+            lines: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "lines" => lines,
+              "yes" => yes,
+              "session" => session
+            }
+            call("agm.session.read", params, &)
+          end
+
+          # Wait until a session stops working (the host's wait): its status
+          #
+          # Method agm.session.wait (agm session wait). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param timeout [String, Numeric] At most (default 600) (seconds)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param session [String, Numeric] (required; the argument session)
+          # @return [String, Hash] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def wait(
+            session:,
+            timeout: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "timeout" => timeout,
+              "yes" => yes,
+              "session" => session
+            }
+            call("agm.session.wait", params, &)
+          end
+
+          # Run each session's lifecycle hooks from the host's events
+          #
+          # Follow the host's events for agm's sessions (one space's, given one): a
+          # session turning idle runs the idle hook (and what waits in its outbox goes
+          # in, one a turn), blocked the waiting hook, ended the stop hook, each from its
+          # directory; a session's end ends what it left running. One a machine: anfsd
+          # keeps it running (ANFSD_WATCH); a second is refused (75). Runs until the
+          # host's connection ends
+          #
+          # Method agm.session.watch (agm session watch). Grant: write. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param space [String, Numeric] Only this space's sessions (space)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def watch(
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "space" => space,
+              "yes" => yes
+            }
+            call("agm.session.watch", params, &)
           end
         end
 
@@ -1201,8 +1341,9 @@ module Anfs
           )
 
           # The result of agm.guard.show: the object with the fields dir (String, nil), errors (Array<String>),
-          # from (String, nil), layers (Array<Hash>), level (String, nil), level_from (String, nil), repos
-          # (Array<String>), skip (Hash), space (String, nil), unresolved (Array<String>).
+          # from (String, nil), layers (Array<Hash>), level (String, nil), level_from (String, nil), loosened
+          # (Array<String>), override (String, nil), repos (Array<String>), skip (Hash), space (String, nil),
+          # unresolved (Array<String>).
           #
           # ShowResult::LayersItem: guard (String, nil), space (String, nil).
           #
@@ -1217,6 +1358,8 @@ module Anfs
             ),
             level: nil,
             level_from: nil,
+            loosened: :array,
+            override: nil,
             repos: :array,
             skip: ::Anfs::SDK::Result.one(
               by: nil,
@@ -1291,8 +1434,11 @@ module Anfs
           # SPACE: a wsm space; none, the one at the current directory. Layers: what
           # each of the cascade's space.yml files states as before-edit's guard
           # (organisation first), and the machine's. Errors: what is wrong with the
-          # space's guard (the guard is skipped there);
-          # Unresolved: except's names that are no repository
+          # space's guard (the guard is skipped there), or an except that names
+          # another space's repository (left out: that space's space.yml states it; wsm
+          # migrate moves it); Loosened: a layer that states a looser level than one
+          # above it (not applied: a policy is tightened only); Override: this machine's,
+          # the person's escape; Unresolved: except's names that are no repository
           #
           # Method agm.guard.show (agm guard show). Grant: read. Package: anfs/agm.
           # Experimental: it may change or go in any release.
@@ -1895,7 +2041,7 @@ module Anfs
           end
         end
 
-        # agm work: 9 methods
+        # agm work: 10 methods
         class Work < ::Anfs::SDK::Tool
           # The result of agm.work.list: a row with the fields branch (String, nil), job (String, nil), number
           # (String, nil), repos (Array<String>), status (String, nil).
@@ -1929,6 +2075,21 @@ module Anfs
               state: nil
             ),
             status: nil
+          )
+
+          # The result of agm.work.merge: a row with the fields ahead (Numeric, nil), base (String, nil), from
+          # (String, nil), head (String, nil), main (String, nil), repo (String, nil), source (String, nil),
+          # status (String, nil), to (String, nil).
+          MergeResult = ::Anfs::SDK::Result.define(
+            ahead: nil,
+            base: nil,
+            from: nil,
+            head: nil,
+            main: nil,
+            repo: nil,
+            source: nil,
+            status: nil,
+            to: nil
           )
 
           # Make a job: a worktree of each repo on a new branch <job>
@@ -2166,6 +2327,68 @@ module Anfs
               "passthrough" => passthrough
             }
             call("agm.work.run", params, &)
+          end
+
+          # Fast-forward the job's branch into each repo's main, checked first
+          #
+          # Every repo is checked before any is merged: its worktree committed and at the
+          # branch's tip, the clone it came from on main with a clean tracked tree, and the
+          # branch a fast-forward of main (else: rebase it on main). Then git merge
+          # --ff-only of each repo with commits; a source that moved is a source.updated
+          # event (the machine scope, from and to). A repo with nothing to merge is left
+          # alone. Never pushes: that stays the person's (anfs source push)
+          #
+          # Method agm.work.merge (agm work merge). Grant: write. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param repo [String, Array<String>] Only the rows whose repo matches: globs (--repo=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param ahead [String, Array<String>] Only the rows whose ahead matches: globs (--ahead=GLOBS)
+          # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
+          # @param to [String, Array<String>] Only the rows whose to matches: globs (--to=GLOBS)
+          # @param source [String, Array<String>] Only the rows whose source matches: globs (--source=GLOBS)
+          # @param main [String, Array<String>] Only the rows whose main matches: globs (--main=GLOBS)
+          # @param base [String, Array<String>] Only the rows whose base matches: globs (--base=GLOBS)
+          # @param head [String, Array<String>] Only the rows whose head matches: globs (--head=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param job [String, Numeric] (required; the argument job)
+          # @return [Array<MergeResult>] a row each: the fields are MergeResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def merge(
+            job:,
+            yes: nil,
+            repo: nil,
+            status: nil,
+            ahead: nil,
+            from: nil,
+            to: nil,
+            source: nil,
+            main: nil,
+            base: nil,
+            head: nil,
+            sort: nil,
+            columns: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "repo" => repo,
+              "status" => status,
+              "ahead" => ahead,
+              "from" => from,
+              "to" => to,
+              "source" => source,
+              "main" => main,
+              "base" => base,
+              "head" => head,
+              "sort" => sort,
+              "columns" => columns,
+              "job" => job
+            }
+            call("agm.work.merge", params, &)
           end
 
           # Remove the worktrees, the branches merged into main, and the directory

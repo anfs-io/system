@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.7) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -1270,7 +1270,8 @@ module Anfs
         # Writes state:, closed: (done, dropped; taken out otherwise) and a line in
         # its ## Log (the date, who, the note); rewrites its unit's list of items;
         # commits the files (git commit --only) with Dsm-Item: <id>. done is refused
-        # while the item's commits are on a branch not merged (it names the branch).
+        # while the item's commits are on a branch not merged (it names the branch),
+        # and warned of when no commit in the space's repos names it yet.
         # --json: the result {id, path, field, from, to, commit, units}.
         #
         # Method dsm.state (dsm state). Grant: write. Package: anfs/dsm.

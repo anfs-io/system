@@ -248,7 +248,7 @@ class AppKindPagesTest < AppPagesTest
   test "shows each space's coordinator, its holder and status" do
     get "/admin/spaces"
 
-    assert_has last_response.body, 'data-sort-key="coordinator"', "claude:5a52b1c0 (listening)"
+    assert_has last_response.body, 'data-sort-key="coordinator"', "claude (live)"
   end
 
   test "shows a tool's error in place of its table" do
