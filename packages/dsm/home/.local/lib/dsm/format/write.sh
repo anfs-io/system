@@ -211,6 +211,11 @@ _fmt_cmd_state() {
       _fmt_unmerged_branches "$W_ID"
       anfs_fail 1 "$W_ID: not done: ${PG_OPEN[$W_ID]} of its commits are on a branch not merged (${REPLY:-unknown}); merge it first (dsm lint's unmerged rule)"
     fi
+    # No commit backs it (anfs-ov2uo): said now, not on release day, when the gate's claim check
+    # stops on it. A warning: work done elsewhere (another organisation's repo) is still done
+    if [[ -n "$FMT_PI" ]] && (( ${PG_MERGED[$W_ID]:-0} == 0 )); then
+      anfs_warn "$W_ID: no commit in the space's repos names it yet (Dsm-Item: $W_ID): the release's gate will find it unbacked; add the trailer to the commit that did the work, one line per item it serves"
+    fi
   fi
   _now; printf -v today '%(%Y-%m-%d)T' "$REPLY"
   _fmt_fm_set state "state: $to"

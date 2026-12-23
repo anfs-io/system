@@ -335,7 +335,8 @@ cli_cmd state "Set an item's state: draft, ready, done or dropped
 Writes state:, closed: (done, dropped; taken out otherwise) and a line in
 its ## Log (the date, who, the note); rewrites its unit's list of items;
 commits the files (git commit --only) with Dsm-Item: <id>. done is refused
-while the item's commits are on a branch not merged (it names the branch).
+while the item's commits are on a branch not merged (it names the branch),
+and warned of when no commit in the space's repos names it yet.
 --json: the result {id, path, field, from, to, commit, units}." \
   --arg "id" --arg "state" "${_DSM_WRITE_OPTS[@]}" \
   --opt "--note text: Why, in one line (into the log)" \

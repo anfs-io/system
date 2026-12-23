@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# anfs/dsm's commit-msg piece (lib/anfs/git-hooks/run runs it; core AGENTS.md, "Git hooks"): in a
+# repo a docs store counts (its source, or one of its repos: dsm store list), a commit whose
+# message has no Dsm-Item: trailer gets a warning, at the time it is made rather than on release
+# day, when the gate's reconcile finds it untrailered (anfs-ov2uo). A warning only: this piece
+# never refuses a commit, and anything it cannot read (no dsm, no store, a message it cannot
+# open) leaves it silent. A repo no store counts is untouched.
+#
+#   skipped  a merge's, a fixup!/squash!/amend! commit's, an empty message's
+#   git config anfs.hook.dsm off  (the runner's) skips it
+set -uo pipefail
+msg="${1:-}"
+[[ -n "$msg" && -r "$msg" ]] || exit 0
+command -v dsm >/dev/null 2>&1 || exit 0
+
+# The message as git will keep it: comments and the scissors' tail dropped
+text=$(git stripspace --strip-comments < "$msg" 2>/dev/null) || exit 0
+[[ -n "$text" ]] || exit 0
+case "$text" in "Merge "* | "fixup! "* | "squash! "* | "amend! "*) exit 0 ;; esac
+# a trailer, in any case git reads one (Dsm-Item: or dsm-item:)
+if git interpret-trailers --parse <<< "$text" 2>/dev/null | grep -qi '^Dsm-Item: *[^ ]'; then exit 0; fi
+
+# This repo's common git directory: a worktree's is its main checkout's
+here=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || exit 0
+here=$(cd -P "$here" 2>/dev/null && pwd -P) || exit 0
+
+# The stores, and the repos each counts: the first whose source or repo is this repo
+stores=$(dsm store list --json </dev/null 2>/dev/null) || exit 0
+store=""
+while IFS=$'\t' read -r name dir; do
+  [[ -n "$dir" && -d "$dir" ]] || continue
+  c=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || continue
+  c=$(cd -P "$c" 2>/dev/null && pwd -P) || continue
+  if [[ "$c" == "$here" ]]; then store="$name"; break; fi
+done < <(jq -r '.[] | select((.kind // "docs") == "docs") | .store as $s | ([.source] + (.repos // []))[] | select(. != null) | [$s, .] | @tsv' <<< "$stores" 2>/dev/null)
+[[ -n "$store" ]] || exit 0
+
+{
+  printf 'warning: dsm: this commit names no item: no Dsm-Item: trailer (this repo is one the store %s counts).\n' "$store"
+  printf '  Add one line per item it serves, Dsm-Item: <id>, then git commit --amend; the release gate looks for them.\n'
+} >&2
+exit 0

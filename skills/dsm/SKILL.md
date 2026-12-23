@@ -91,9 +91,12 @@ to know.
 ## Commits carry the item
 
 Every commit for an item, in any repository of the space, carries the trailer `Dsm-Item: <id>`:
-that is how its progress is known. Work on a catalog row with no item carries the row's slug,
+that is how its progress is known. A commit that serves two items carries two lines, one
+`Dsm-Item:` per item: naming the second only in the message leaves it unbacked, and the release's
+gate stops on it. Work on a catalog row with no item carries the row's slug,
 `Dsm-Item: <unit>#<slug>`. In the docs store, commit only your paths: `git commit --only -m ...
--- <paths>`, never `-a`.
+-- <paths>`, never `-a`. In a repo the space governs, a commit with no trailer gets a warning
+(dsm's commit-msg piece), and `dsm state <id> done` warns when no commit names the item yet.
 
 ## Links
 

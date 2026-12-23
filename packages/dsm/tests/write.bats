@@ -84,6 +84,24 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 0 ]
 }
 
+@test "state done warns when no commit in the space's repos names the item yet; says nothing when one does (anfs-ov2uo)" {
+  # a commit naming it only in its message, its trailer another item's: unbacked
+  git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'acme-k3q7 and acme-x9z2\n\nDsm-Item: acme-x9z2')"
+  run dsm state acme-k3q7 done
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"warning:"*"acme-k3q7: no commit in the space's repos names it yet (Dsm-Item: acme-k3q7)"* ]]
+  grep -q '^state: done$' items/acme-k3q7-build-the-one.md
+  # a commit with both trailers backs both
+  git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'both\n\nDsm-Item: acme-x9z2\nDsm-Item: acme-k3q7')"
+  dsm state acme-k3q7 ready >/dev/null 2>&1
+  run dsm state acme-k3q7 done
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"no commit"* ]]
+  # dropped is never warned of
+  run dsm state acme-x9z2 dropped
+  [[ "$output" != *"no commit"* ]]
+}
+
 @test "state: used wrongly is 64; no such item is 1; --json is the result object" {
   run dsm state acme-k3q7 started
   [ "$status" -eq 64 ]
@@ -93,6 +111,8 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 1 ]
   run dsm state alpha done
   [ "$status" -eq 1 ]
+  # a commit backs it: no warning on stderr beside the JSON
+  git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'one\n\nDsm-Item: acme-k3q7')"
   run dsm state alpha/01 done --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.result | "\(.id) \(.field) \(.from) \(.to) \(.units | length)"')" = "acme-k3q7 state ready done 1" ]
