@@ -193,9 +193,12 @@ _anfs_config_layers() {
   pkg="${rel%%/*}" rel="${rel#*/}"
   # the tool's own organisation: the kernel's (sources/<org>/kernel)
   own="${ANFS_CORE_DIR%/*}" own="${own##*/}"
-  for rec in "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"/*/"$pkg.yml"; do
-    org="${rec%/*}" org="${org##*/}"
-    [[ "$org" != "$linked" && -f "$rec" ]] || continue
+  # the organisations that have it installed (ppm's to say: lib/ppm/installed.sh)
+  declare -F ppm_installed >/dev/null || source "${BASH_SOURCE[0]%/*}/../ppm/installed.sh"
+  ppm_installed_names "$pkg"
+  for rec in $REPLY; do
+    org="${rec%%/*}"
+    [[ "$org" != "$linked" ]] || continue
     fs=()
     for f in "$ANFS_SOURCES_HOME/$org"/*/packages/"$pkg/$rel"; do [[ ! -f "$f" ]] || fs+=("$f"); done
     [[ ${#fs[@]} -eq 1 ]] || continue
