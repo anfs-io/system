@@ -22,6 +22,8 @@
 #   file.sh        file (add, claim, reset, protect, unprotect)
 #   move.sh        move (a package to another source, with its history: lib/anfs/move.sh)
 #   completion.sh  completion
+#   installed.sh   what is installed, for code that asks in its own process (core's libraries, a
+#                  package's hooks): ppm_installed, ppm_installed_list, ppm_installed_meta, ...
 # core.sh holds the functions package hooks can call (install_dep, user_message, ...)
 # platform.sh locates Homebrew and its owner (platform() and os() are lib/anfs/platform.sh's)
 set -euo pipefail
@@ -52,6 +54,8 @@ PPM_EXT_DIR="$ANFS_PACKAGE_ROOT/.local/lib/ppm.d"
 for lib_file in log.sh callbacks.sh table.sh events.sh; do
   if [[ -f "$ANFS_LIB_DIR/$lib_file" ]]; then source "$ANFS_LIB_DIR/$lib_file"; fi
 done
+# What is installed, asked in this process (core's libraries and the hooks call it too)
+source "$PPM_LIB_DIR/installed.sh"
 anfs_tool_paths ppm
 # The root ppm places packages under (lib/anfs/paths.sh: ANFS_PACKAGE_ROOT, the parameter; $HOME
 # when none is set, the old layout). A package's home/ is linked into it as into a home, its
