@@ -103,6 +103,17 @@ SH
   [ "$output" = "ok thing.removed x" ]
 }
 
+@test "ANFS_CALLBACK_FAILED counts the handlers that failed (a gone one is not a failure)" {
+  anfs_callback_register toola bad "false"
+  anfs_callback_register toola gone "no-such-command x"
+  anfs_callback_register toola good "listener ok"
+  anfs_callback_invoke toola thing.removed x 2>/dev/null
+  [ "$ANFS_CALLBACK_FAILED" = 1 ]
+  anfs_callback_unregister toola bad
+  anfs_callback_invoke toola thing.removed x
+  [ "$ANFS_CALLBACK_FAILED" = 0 ]
+}
+
 @test "a listener whose command is gone is skipped quietly, and reads as stale" {
   anfs_callback_register toola gone "no-such-command x"
   anfs_callback_register toola good "listener ok"

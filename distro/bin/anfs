@@ -33,6 +33,10 @@
 #   notify [--group G] [-n] <title> <message>
 #                                      an OS notification to the person at this machine, the one
 #                                      notifier (lib/anfs/notify.sh; ANFS_NOTIFY, ANFS_NOTIFY_CMD)
+#   upgrade [--now|--tonight|--cancel|-n|--policy|--set K=V]
+#                                      what is ready to upgrade and what it brings; the upgrade
+#                                      only when the person says (lib/anfs/upgrade.sh; the policy:
+#                                      machine.yml's updates:, the timer: anfs/updates)
 #   event ls [spec...] [--all] [-f [--once]] [--type=G] [--subject=S] [--since D] [--by=A] [--after ID]
 #                                      the event log of every space and the machine scope, or of
 #                                      the spaces named (lib/anfs/events.sh; wsm event ls too)
@@ -108,6 +112,9 @@ if [[ -f "$ANFS_LIB_DIR/events.sh" ]]; then source "$ANFS_LIB_DIR/events.sh"; fi
 # anfs notify (lib/anfs/notify.sh): the one notifier
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/notify.sh" ]]; then source "$ANFS_LIB_DIR/notify.sh"; fi
+# anfs upgrade (lib/anfs/upgrade.sh): the care of the machine, and its timer's tick
+# shellcheck source=/dev/null
+if [[ -f "$ANFS_LIB_DIR/upgrade.sh" ]]; then source "$ANFS_LIB_DIR/upgrade.sh"; fi
 cli_group organization "The organisations: the namespaces every address names"
 cli_cmd "organization list" "The organisations in priority order
 
@@ -376,6 +383,7 @@ command that needs a terminal (cli_cmd --grant terminal) is error 77" \
   --opt "--token: The first line must be {\"token\":\"...\"}; the token is the grant (the socket's TCP mode)"
 ! declare -F anfs_report_cli >/dev/null || anfs_report_cli
 ! declare -F anfs_notify_cli >/dev/null || anfs_notify_cli
+! declare -F anfs_upgrade_cli >/dev/null || anfs_upgrade_cli
 ! declare -F anfs_event_cli >/dev/null ||
   anfs_event_cli "every space and the machine scope (no SPEC, or --all), or the
 spaces SPEC names (resolved by wsm: an id is that space, x/ the subtree)" \

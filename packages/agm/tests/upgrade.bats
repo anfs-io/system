@@ -1,0 +1,135 @@
+#!/usr/bin/env bats
+# agm's part of an upgrade (lib/agm/upgrade.sh, install.sh; anfs-c1d9b): install.sh registers
+# `agm __upgrade` for core's anfs upgrade callbacks (remove takes it away); the before hook pauses
+# dispatch (unless it is paused already), waits for the working runs (AGM_DRAIN_TIMEOUT: still
+# working, exit 1); the after hook restarts anfsd when its binary changed (and nothing restarted
+# it), and resumes only a pause it made: one the person made stays. A temp HOME; anfsd's run
+# records are fixtures, its binary and `anfs bus` are stubs: never this machine's dispatch.
+#   bats packages/agm/tests/upgrade.bats </dev/null
+
+unset ANFS_WORK ANFS_WORK_SAID
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+
+load ../../core/tests/not
+
+bats_require_minimum_version 1.5.0
+
+setup() {
+  REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
+  T="$BATS_TEST_TMPDIR"
+  export HOME="$T/home"
+  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFSD_BIN ANFS_ACTOR AGM_DRAIN_TIMEOUT
+  export ANFS_LOG=off ANFS_EVENT_LOG=off STUB="$T/stub" AGM_DRAIN_POLL=1 LANG=C
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/anfs.d" "$HOME/.config/anfs" "$HOME/.config/anfsd" "$STUB" "$T/bin"
+  export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
+  ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
+  ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
+  ln -s "$REPO/packages/agm/home/.local/bin/agm" "$HOME/.local/bin/agm"
+  ln -s "$REPO/packages/agm/home/.local/lib/agm" "$HOME/.local/lib/agm"
+  printf 'organizations: {}\n' > "$HOME/.config/anfs/machine.yml"
+  # anfsd's binary (a file whose mtime is its fingerprint) and anfs bus (what it was asked)
+  printf '#!/bin/sh\n' > "$T/anfsd"
+  printf '#!/bin/sh\necho "anfs bus $*" >> "$STUB/calls"\n' > "$HOME/.local/bin/anfs-bus"
+  chmod +x "$T/anfsd" "$HOME/.local/bin/anfs-bus"
+  printf 'ANFSD_BIN=%s\n' "$T/anfsd" > "$HOME/.config/anfsd/anfsd.local.env"
+  export PATH="$HOME/.local/bin:$PATH"
+  RUNS="$HOME/.local/state/anfsd/runs"
+  PAUSED="$HOME/.local/state/anfsd/paused"
+  REC="$HOME/.local/state/agm/upgrade"
+}
+
+# A run record of <id> in <state>
+fixture() {
+  mkdir -p "$RUNS/$1"
+  printf '{"id":"%s","rule":"r","space":"s","role":"maintainer","harness":"h","state":"%s","submitted":"2026-12-23T00:00:00.000Z"}\n' "$1" "$2" > "$RUNS/$1/run.json"
+}
+
+up() { run --separate-stderr agm __upgrade "$@" </dev/null; }
+
+@test "install registers agm __upgrade for the upgrade's callbacks; remove takes it away" {
+  run bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/callbacks.sh"; PPM_CURRENT_PACKAGE=anfs/agm
+               source "$2/install.sh"; post_install; anfs_callback_list anfs' _ "$ANFS_LIB" "$REPO/packages/agm"
+  [ "$status" -eq 0 ]
+  [ "$output" = "anfs	anfs/agm	ok	agm __upgrade	upgrade.started,upgrade.completed,upgrade.failed,upgrade.rolled-back" ] || { echo "$output"; false; }
+  run bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/callbacks.sh"; PPM_CURRENT_PACKAGE=anfs/agm
+               source "$2/install.sh"; post_remove; anfs_callback_list anfs' _ "$ANFS_LIB" "$REPO/packages/agm"
+  [ "$status" -eq 0 ]
+  [ "$output" = "" ]
+}
+
+@test "before: paused for the upgrade, no run working: on at once; after: resumed, the record gone" {
+  fixture 01a16a00-0000-7000-8000-00000000aaa1 completed
+  up upgrade.started u-1
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"agm: dispatch paused for the upgrade"*"agm: no run working: the upgrade may go on"* ]] || { echo "$output"; echo "$stderr"; false; }
+  [[ "$(cat "$PAUSED")" == *": upgrade u-1 (anfs upgrade): resumed after it" ]]
+  grep -qx 'paused=yes' "$REC"
+  up upgrade.completed u-1
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"agm: dispatch resumed"* ]]
+  [ ! -e "$PAUSED" ]
+  [ ! -e "$REC" ]
+}
+
+@test "a pause the person made stays paused after the upgrade" {
+  mkdir -p "${PAUSED%/*}"
+  echo "since 2026-12-16T00:00:00Z by shell:rob: paused by hand" > "$PAUSED"
+  up upgrade.started u-2
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"dispatch was paused already (since 2026-12-16T00:00:00Z by shell:rob: paused by hand): it stays paused after"* ]] || { echo "$output"; false; }
+  up upgrade.failed u-2
+  [ "$status" -eq 0 ]
+  [ "$(cat "$PAUSED")" = "since 2026-12-16T00:00:00Z by shell:rob: paused by hand" ]
+  not grep -q resumed <<< "$output"
+}
+
+@test "a run still working at the timeout: exit 1, so the upgrade stops; the after hook still resumes" {
+  fixture 01a16a00-0000-7000-8000-00000000aaa1 working
+  AGM_DRAIN_TIMEOUT=2 up upgrade.started u-3
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"agm: 1 run still working after 2s: the upgrade waits for none (agm run ls; agm run stop)"* ]] || { echo "$stderr"; false; }
+  [ -f "$PAUSED" ]
+  up upgrade.failed u-3
+  [ "$status" -eq 0 ]
+  [ ! -e "$PAUSED" ]
+}
+
+@test "a run that ends while waiting: the upgrade goes on" {
+  fixture 01a16a00-0000-7000-8000-00000000aaa1 working
+  ( sleep 2; sed -i.bak 's/"working"/"completed"/' "$RUNS/01a16a00-0000-7000-8000-00000000aaa1/run.json" ) &
+  AGM_DRAIN_TIMEOUT=30 up upgrade.started u-4
+  wait
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"no run working"* ]]
+}
+
+@test "after: anfsd restarted when its binary changed and its process is the one before; not when unchanged" {
+  # anfsd: a process resume's SIGHUP leaves running
+  bash -c 'trap "" HUP; sleep 30' &
+  pid=$!
+  mkdir -p "$HOME/.local/state/anfsd"
+  echo "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
+  touch -t 202612200000 "$T/anfsd"
+  up upgrade.started u-5
+  [ "$status" -eq 0 ]
+  up upgrade.completed u-5
+  not grep -q 'anfs bus' "$STUB/calls"
+  up upgrade.started u-6
+  touch -t 202612230000 "$T/anfsd"
+  up upgrade.completed u-6
+  [ "$status" -eq 0 ]
+  grep -qx 'anfs bus restart anfsd' "$STUB/calls"
+  [[ "$output" == *"agm: anfsd restarted (it changed)"* ]]
+  kill "$pid" 2>/dev/null || true
+}
+
+@test "other callbacks and a record of another upgrade are left alone" {
+  up package.installed x
+  [ "$status" -eq 0 ]
+  up upgrade.started u-7
+  up upgrade.completed u-8
+  [ "$status" -eq 0 ]
+  [[ "$stderr" == *"the record is of upgrade u-7, not u-8: left as it is"* ]]
+  [ -f "$PAUSED" ]
+  [ -f "$REC" ]
+}

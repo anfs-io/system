@@ -344,3 +344,130 @@ anfs_service_state() {
   fi
   if [[ -n "$pid" ]]; then REPLY="running $pid"; else REPLY="loaded"; fi
 }
+
+# --- Timers (anfs-c1d9b) -------------------------------------------------------------------------
+# A timer runs its program every [every] seconds, each run to its end (never kept alive): a launchd
+# agent with StartInterval (macOS: a run missed while asleep runs at the wake), a oneshot systemd
+# user service and its timer (Linux: the [unit]'s name with .timer, OnBootSec and
+# OnUnitActiveSec). The same spec as a service's ([label], [unit], [desc], [by], [log]) plus
+# [every]; anfs/updates's is the first (its install writes and loads it, its remove takes it away).
+# On Linux it runs without a login only while linger is on (anfs/linger, which the bus brings).
+
+# The file that says a timer is installed, into REPLY: the plist, or the .timer unit
+anfs_timer_file() {
+  local -n _tf="$1"
+  if [[ "$(anfs_service_os)" == macos ]]; then REPLY="$ANFS_SVC_AGENT_DIR/${_tf[label]}.plist"
+  else REPLY="$ANFS_SVC_UNIT_DIR/${_tf[unit]%.service}.timer"
+  fi
+}
+
+# Write <spec>'s timer for <argv...> (replacing what is there)
+anfs_timer_write() {
+  local spec="$1" a k v exec=""
+  local -n _tw="$1"
+  shift
+  [[ "${_tw[every]:-}" =~ ^[1-9][0-9]*$ ]] || { echo "anfs: ${_tw[desc]}: a timer needs [every] (seconds)" >&2; return 1; }
+  anfs_timer_file "$spec"
+  mkdir -p -- "${REPLY%/*}"
+  if [[ "$(anfs_service_os)" == macos ]]; then
+    {
+      cat <<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Written by ${_tw[by]} (lib/anfs/service.sh): ${_tw[desc]}. Removed by ppm remove ${_tw[by]}; never edit -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>${_tw[label]}</string>
+  <key>ProgramArguments</key>
+  <array>
+XML
+      for a in "$@"; do printf '    <string>%s</string>\n' "$(_anfs_svc_xml "$a")"; done
+      printf '  </array>\n  <key>EnvironmentVariables</key>\n  <dict>\n'
+      while IFS=$'\t' read -r k v; do
+        printf '    <key>%s</key><string>%s</string>\n' "$k" "$(_anfs_svc_xml "$v")"
+      done < <(_anfs_svc_env)
+      cat <<XML
+  </dict>
+  <key>StartInterval</key><integer>${_tw[every]}</integer>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>$(_anfs_svc_xml "${_tw[log]}")</string>
+  <key>StandardErrorPath</key><string>$(_anfs_svc_xml "${_tw[log]}")</string>
+</dict>
+</plist>
+XML
+    } > "$REPLY"
+  else
+    for a in "$@"; do exec+="${exec:+ }$(_anfs_svc_word "$a")"; done
+    {
+      printf '# Written by %s (lib/anfs/service.sh). Removed by ppm remove %s; never edit\n[Unit]\nDescription=%s\n' \
+        "${_tw[by]}" "${_tw[by]}" "${_tw[desc]}"
+      printf '\n[Service]\nType=oneshot\nExecStart=%s\n' "$exec"
+      while IFS=$'\t' read -r k v; do printf 'Environment="%s=%s"\n' "$k" "$v"; done < <(_anfs_svc_env)
+    } > "$ANFS_SVC_UNIT_DIR/${_tw[unit]}"
+    printf '# Written by %s (lib/anfs/service.sh). Removed by ppm remove %s; never edit\n[Unit]\nDescription=%s (its timer)\n\n[Timer]\nOnBootSec=%ss\nOnUnitActiveSec=%ss\nAccuracySec=1min\n\n[Install]\nWantedBy=timers.target\n' \
+      "${_tw[by]}" "${_tw[by]}" "${_tw[desc]}" "${_tw[every]}" "${_tw[every]}" > "$REPLY"
+  fi
+}
+
+# Load <spec>'s timer (one loaded is loaded again: a new plist). macOS: never fails (a warning).
+# Linux: 1 when it could not be enabled, saying why
+anfs_timer_load() {
+  local -n _tl="$1"
+  anfs_timer_file "$1"
+  local f="$REPLY" timer="${_tl[unit]%.service}.timer"
+  [[ -f "$f" ]] || { echo "anfs: no timer for ${_tl[desc]} ($(anfs_display "$f"))" >&2; return 0; }
+  _anfs_svc_home_ok "$1" || return 1
+  if [[ "$(anfs_service_os)" == macos ]]; then
+    ! _anfs_svc_loaded "$1" || _anfs_svc_launchctl bootout "gui/$(id -u)/${_tl[label]}" >/dev/null 2>&1 || true
+    local try
+    for try in 1 2 3; do
+      _anfs_svc_launchctl bootstrap "gui/$(id -u)" "$f" 2>/dev/null && return 0
+      [[ "$try" == 3 ]] || sleep 1
+    done
+    echo "anfs: could not load ${_tl[label]} (no GUI session?); it loads at the next login" >&2
+    return 0
+  fi
+  command -v systemctl >/dev/null 2>&1 || { echo "anfs: could not enable $timer: no systemd user manager (no systemctl)" >&2; return 1; }
+  if ! _anfs_svc_systemctl daemon-reload 2>/dev/null || ! _anfs_svc_systemctl enable --now "$timer" 2>/dev/null; then
+    echo "anfs: could not enable $timer (systemctl --user status $timer)" >&2
+    return 1
+  fi
+}
+
+# Unload <spec>'s timer and delete its files (Linux: the timer and its service)
+anfs_timer_remove() {
+  local -n _tr="$1"
+  anfs_timer_file "$1"
+  local f="$REPLY" timer="${_tr[unit]%.service}.timer"
+  [[ -f "$f" || -f "$ANFS_SVC_UNIT_DIR/${_tr[unit]}" ]] || return 0
+  if ! _anfs_svc_home_ok "$1"; then
+    rm -f -- "$f"
+    [[ "$(anfs_service_os)" == macos ]] || rm -f -- "$ANFS_SVC_UNIT_DIR/${_tr[unit]}"
+    return 0
+  fi
+  if [[ "$(anfs_service_os)" == macos ]]; then
+    _anfs_svc_launchctl bootout "gui/$(id -u)/${_tr[label]}" >/dev/null 2>&1 || true
+    rm -f -- "$f"
+  else
+    _anfs_svc_systemctl disable --now "$timer" >/dev/null 2>&1 || true
+    rm -f -- "$f" "$ANFS_SVC_UNIT_DIR/${_tr[unit]}"
+    _anfs_svc_systemctl daemon-reload >/dev/null 2>&1 || true
+    anfs_unit_dir_prune "$ANFS_SVC_UNIT_DIR"
+  fi
+  return 0
+}
+
+# <spec>'s timer state into REPLY: "loaded", "not loaded", or "not installed" (no file in this HOME)
+anfs_timer_state() {
+  local -n _ts="$1"
+  local out
+  anfs_timer_file "$1"
+  [[ -f "$REPLY" ]] || { REPLY="not installed"; return 0; }
+  if [[ "$(anfs_service_os)" == macos ]]; then
+    _anfs_svc_launchctl print "gui/$(id -u)/${_ts[label]}" >/dev/null 2>&1 && REPLY=loaded || REPLY="not loaded"
+  else
+    out=$(_anfs_svc_systemctl is-active "${_ts[unit]%.service}.timer" 2>/dev/null) || out=""
+    [[ "$out" == active ]] && REPLY=loaded || REPLY="not loaded"
+  fi
+}

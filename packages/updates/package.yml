@@ -1,0 +1,16 @@
+version: 0.1.0-dev.1
+author: rjayroach
+description: "anfs's updates timer: tells you what is ready, upgrades only when you said"
+# anfs/updates (anfs-c1d9b): the timer of core's machine care, a package of its own so it is shown
+# (ppm install -n, ppm list) and its remove takes it away (core AGENTS.md, "Every change to the
+# machine is shown and reversible"). Its install writes and loads a launchd agent (macOS) or a
+# systemd user timer (Linux) that runs `anfs __upgrade_tick` every 15 minutes
+# (lib/anfs/upgrade.sh): an upgrade the person scheduled (anfs upgrade --tonight) runs in the
+# policy's window; else, when the policy's check is due, the check (and the download, when the
+# policy allows), and the person is told (anfs notify) when what is ready is new. It never installs
+# on its own. The policy is machine.yml's updates: (anfs upgrade --policy). It runs core's anfs
+# and its libraries (lib/anfs/upgrade.sh, service.sh): anfs/core (anfs/anfs before anfs-mku3m).
+depends: [anfs/core]
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: core

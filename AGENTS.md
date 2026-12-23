@@ -1532,6 +1532,67 @@ remote's address. Its README has the commands and the fields.
 core's own release is `releases/anfs/release.yml` (events, runtime, core; runtime releases
 its SHA256SUMS, core pins anfsd from it): `anfs rpc`'s version and the ui's About read its `version:`.
 
+## Machine care: anfs upgrade (lib/anfs/upgrade.sh)
+
+Core owns the care of a machine (anfs-io/docs anfs-c1d9b; the person, 2026-12-23), because a
+machine with core alone (ppm for a person's own packages) needs upgrades too. **It behaves like
+macOS**: it tells the person an update is ready and what it brings, downloads it ahead when the
+policy allows, and **installs only when the person says** (`--now`, or `--tonight`: once, in the
+window). Nothing installs on its own. Its fleet half (a release on the bus, a breaking one
+upgraded together after a stand-down) is anfs-ewjz8, on the same policy and hooks; its ui page,
+anfs-0ha10's, calls `anfs upgrade` through RPC.
+
+- **The policy** is `updates:` in `machine.yml` (`~/.config/anfs/machine.yml`), merged over
+  core's defaults through layers.sh (`anfs upgrade --policy`, each value's layer; `--set
+  KEY=VALUE`, an empty value the default again). `check` (`never`, `hourly`, `daily`, `weekly`
+  or a schedule.sh schedule; default `daily`), `download` (`brew fetch` ahead; default `false`),
+  `window` (`HH:MM`, two hours, or `HH:MM-HH:MM`, local; default `03:00`), `notify` (`anfs
+  notify` when a new set is ready and when a scheduled upgrade ends; default `true`). A value not
+  valid, or an unknown key, is warned about and the default used. No key installs unasked.
+- **The check** (`anfs upgrade`) fetches, then lists what is ready and what it brings: anfs
+  itself (ppm's `lib/ppm/anfs.sh`: Homebrew's tap after `brew update`, its owner only, or a
+  checkout's upstream `release.yml`; the release's notes, `docs/releases/<major>-<minor>.md`), each
+  source behind its upstream (the commits' subjects), and `ppm upgrade -n`'s packages and
+  software. A set not said before is `upgrade.available`. `-n` reads what is known and fetches
+  nothing; with `--json` the check is one object (`ready`, `checked`, `scheduled`, `last`,
+  `policy`), what is said on the way on stderr.
+- **The sequence** (`--now`; the timer runs the same for `--tonight`): `upgrade.started` (event,
+  then callback: the layers' before hooks; one that fails stops the upgrade before anything
+  changed), brew (anfs's formulas, where anfs is Homebrew's, the old kegs kept with
+  `HOMEBREW_NO_INSTALL_CLEANUP`, then the source core moved to the new tag when it follows one;
+  skipped from a checkout, as ppm does), `anfs source update`, `ppm upgrade`, a health check
+  (anfs, ppm and stm run; anfs not older), then the outcome (event, then the callback of the same
+  name): `upgrade.completed`, `upgrade.failed` or `upgrade.rolled-back`.
+- **The way back** on a failure: each source that moved goes back to the commit it was at (its
+  ref set back, or `git reset --keep` when it is clean: every commit it had is still in it; one
+  with changes of its own is kept, its command said), then each package whose version changed is
+  installed again (`ppm install -r`). Homebrew has no way back: an upgraded formula stays, and the
+  source core with it at its tag. What went back and what stayed is said, recorded
+  (`$ANFS_STATE_HOME/upgrade/last.json`, with `way_back`) and `upgrade.rolled-back`'s data;
+  what stayed is the `next:` lines.
+- **Core names nothing above it**: the hooks are callbacks (`anfs_callback_invoke anfs <callback>
+  <run id>`; `ANFS_CALLBACK_FAILED` counts the handlers that failed). The anfs layer's are
+  anfs/agm's (its install.sh registers `agm __upgrade`, lib/agm/upgrade.sh): before, `agm pause`
+  unless dispatch is paused already, then a wait for the runs working to end
+  (`AGM_DRAIN_TIMEOUT`, default 30 minutes; still working: it fails, so nothing changes); after,
+  anfsd restarted when its binary changed and nothing restarted it, and `agm resume` only when
+  the before hook made the pause (a pause the person made stays: this Mac's, since 2026-12-16).
+- **The timer** is the package anfs/updates (layer core): a launchd agent with `StartInterval`
+  or a oneshot systemd user service and its `.timer` (service.sh's timers: `anfs_timer_write`,
+  `_load`, `_remove`, `_state`; the spec `ANFS_UPGRADE_TIMER`), every 15 minutes running `anfs
+  __upgrade_tick`: an upgrade scheduled for the window runs when it has come (one missed, the
+  machine asleep, moves to the next night); else the check when the policy's `check` is due (the
+  download, and the person told of a new set). Its remove takes the timer away and drops a
+  scheduled upgrade; `--tonight` is refused without it (69, `next: ppm install anfs/updates`).
+- **State**, `$ANFS_STATE_HOME/upgrade/`: `checked`, `ready.tsv`, `available` (the set last
+  said), `scheduled` (at, until, by), `before.tsv` (the run's snapshot), `last.json`, `lock`
+  (one upgrade at a time; a tick during one does nothing).
+- **No locale** (a unit's environment, `env -i`): the command exports `LANG=C`, what an unset one
+  means: Homebrew's bash 5.3 on macOS segfaults, now and then, in a subshell whose function
+  unwinds a `local LC_ALL=C` with neither set (an empty `$(anfs_version_cmp ...)`).
+- Tests: `packages/core/tests/upgrade.bats` (the command), `packages/updates/tests/updates.bats`
+  (the timer), `packages/agm/tests/upgrade.bats` (the hooks).
+
 ## Git hooks
 
 core ships a thin git hook runner, the installed anfs's `lib/anfs/git-hooks/` (`run`, and `pre-commit`,
@@ -2596,7 +2657,10 @@ anfs_callback_file       <tool>                    # the registrations file
   `lgat/tech/web`, no trailing `/`). wsm's are tied to the outcome, not the command: `wsm new`
   invokes `space.installed` for a space it installs, a re-install of what is installed invokes
   nothing, `--dry-run` invokes nothing, and `implode` invokes `space.removed` for every space.
-  psm, pcm and pmm invoke none yet: add a callback when there is a listener.
+  anfs (`anfs upgrade`, "Machine care": `upgrade.started` before its steps, a handler's failure
+  stopping it, then `upgrade.completed`, `upgrade.failed` or `upgrade.rolled-back`, each with the
+  run's id; `ANFS_CALLBACK_FAILED` is how many handlers failed). psm, pcm and pmm invoke none yet:
+  add a callback when there is a listener.
 - A package that listens to another tool registers from its own `install.sh` (stack's
   `obsidian`, for `ovm`):
 
@@ -3528,6 +3592,11 @@ copying a newer one), and the bats run them.
   package's tracker undone by `implode`); `package.failed` (`step` `manifest`, `link` or
   `pre_remove`; `error`). Nothing for `-n` or a layer that was not installed; a failing hook stops
   the run with no event. `ppm move` and `ppm file` log nothing.
+  `anfs upgrade` ("Machine care"): into the machine scope, subject the host's short name:
+  `upgrade.available` (`ready`, `anfs`, `to`) for a set not said before, `upgrade.started`
+  (`run`, `by`: person or window, `ready`, `from`, `to`), `upgrade.completed` (`run`, `from`,
+  `to`, `seconds`), `upgrade.failed` (`run`, `step`, `error`, `seconds`), `upgrade.rolled-back`
+  (`run`, `rolled`, `kept`: comma-separated).
 
 **`events ls`**, one helper (`anfs_event_cli`, `anfs_event_ls`), two commands, as `repo push`:
 
@@ -4436,6 +4505,9 @@ sources:
   extensions: {origin: stack}
 ```
 
+Beside `organizations:`, the machine's `machine.yml` holds the update policy, `updates:` ("Machine
+care"): written by `anfs upgrade --set`, read by `anfs upgrade`; the sources' code ignores it.
+
 Keys of an organisation: `origin` (its GitHub owner; default its name), `resolve`, `priority`,
 `ui` (a boolean: the ui shows it), `sources`. Keys of a source: `origin` (a repository's name at
 the organisation's owner, default its label; with a `:` or `/`, a git URL or a local path), `ref`
@@ -4957,7 +5029,11 @@ distro/lib/anfs/     what every tool sources
                # and wsm source it. See "Events"
   service.sh   # a user's long-running service: a launchd agent or a systemd user unit, written (absolute
                # paths, PATH, HOME), loaded, stopped, removed, asked (anfs_service_*; ANFS_SERVICE_OS for
-               # tests). The bus's two; rpc.sh (socket-activated) stays as it is
+               # tests). The bus's two; rpc.sh (socket-activated) stays as it is. Timers too
+               # (anfs_timer_*: StartInterval, or a oneshot unit and its .timer): anfs/updates's
+  upgrade.sh   # anfs upgrade (anfs_upgrade_cli): the policy (machine.yml's updates:), the check, the
+               # sequence with its callbacks and events, the way back, the timer's __upgrade_tick.
+               # See "Machine care"
   layers.sh    # cascades: layers merged lowest first with per-key rules, each value's layer kept,
                # shown as YAML with a `# <layer>` comment per value or JSON (values, provenance,
                # layers). anfs organization show, wsm show's Policy. See "Cascades: one library"

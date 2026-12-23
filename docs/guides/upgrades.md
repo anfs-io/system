@@ -1,0 +1,69 @@
+# Keep your machine up to date
+
+You want your machine to tell you when a new anfs, a source's changes or newer software for your
+packages is ready, and to upgrade only when you say: now, or tonight while you sleep. This is how
+anfs looks after a machine. It works like macOS: you are told an update is ready and what it
+brings, it can be downloaded ahead, and nothing is installed until you say so.
+
+## See what is ready
+
+```sh
+anfs upgrade
+```
+
+It looks for what is new, then lists what is ready and what each brings:
+
+- **anfs itself**: the newer release, with the first lines of its release notes.
+- **Your sources**: each one with commits you do not have yet, and what they are.
+- **Your packages**: the packages, and the software they brought in, that have newer versions.
+
+Nothing is installed. `anfs upgrade -n` says what an upgrade would do, step by step, without
+looking for anything new or changing anything.
+
+## Upgrade now, or tonight
+
+```sh
+anfs upgrade --now       # upgrade now
+anfs upgrade --tonight   # upgrade once, in tonight's window
+anfs upgrade --cancel    # drop the upgrade planned for tonight
+```
+
+An upgrade goes in this order: anything that must be ready first (if you run agents, their
+dispatch is paused and the work they are doing is allowed to finish), anfs itself where Homebrew
+installed it, your sources, your packages, then a check that the tools still run. Afterwards
+what was paused for the upgrade starts again; a pause you made yourself stays.
+
+If a step fails, anfs puts back what it can: your sources go back to where they were and the
+packages that changed are installed again. Homebrew cannot go back to an older version, so anfs
+itself stays upgraded; anfs says so, and says the commands for anything it could not put back.
+`anfs upgrade` shows how the last upgrade went.
+
+## The timer
+
+`--tonight` needs the updates timer, which also looks for updates for you:
+
+```sh
+ppm install anfs/updates
+```
+
+Every 15 minutes it runs an upgrade you planned for tonight once its window has come, and, as
+often as your policy says, looks for what is ready and tells you with a notification when
+something new is. `ppm remove anfs/updates` takes it away again.
+
+## Your policy
+
+How often to look, whether to download ahead, when tonight's window is and whether to tell you are
+yours to choose, in `~/.config/anfs/machine.yml`:
+
+```yaml
+updates:
+  check: daily      # never, hourly, daily, weekly, or a time: daily 09:00, weekly mon 09:00, every 6h
+  download: false   # download what an upgrade needs ahead, so it is quick
+  window: "03:00"   # when a planned upgrade runs: 03:00 (for two hours), or 02:00-05:00
+  notify: true      # tell me when something new is ready, and how a planned upgrade went
+```
+
+Each key is optional: what you leave out keeps its default, shown above. `anfs upgrade
+--policy` shows your policy and where each value comes from; `anfs upgrade --set
+download=true` changes one, and `anfs upgrade --set download=` puts it back to its default.
+There is no setting that installs on its own: an upgrade always waits for you.

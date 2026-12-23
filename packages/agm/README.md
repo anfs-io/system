@@ -45,14 +45,20 @@ agm help agents|harnesses|hosts|guard|hooks|jobs
   to the machine's overrides; one runner, `agm hook run <event>`.
 - The guard (`agm help guard`): the before-edit hook's `guard: {level, except}`; the harnesses'
   adapters enforce it (`adapter guard check`).
+- An upgrade (core's `anfs upgrade`, lib/agm/upgrade.sh; anfs-c1d9b): install.sh registers `agm
+  __upgrade` for its callbacks. Before the upgrade's steps, dispatch is paused (unless it is
+  already) and agm waits for the runs working to end, at most `AGM_DRAIN_TIMEOUT` seconds (still
+  working: the upgrade stops before it changed anything); after, anfsd is restarted when its
+  binary changed, and dispatch resumed only when that pause was the upgrade's: one you made stays.
 - Settings: `~/.config/agm/agm.env` (`AGM_INSTRUCTIONS`, `AGM_SESSION_HOST`, `AGM_POLL`,
-  `AGM_RETRY`, `AGM_HOOKS`, `AGM_HOOKS_OFF`, `AGM_HOOK_LIMIT`, `AGM_HOOK_TIMEOUT`, `AGM_GUARD_LEVEL`); this machine's values in `agm.local.env`.
+  `AGM_RETRY`, `AGM_HOOKS`, `AGM_HOOKS_OFF`, `AGM_HOOK_LIMIT`, `AGM_HOOK_TIMEOUT`, `AGM_GUARD_LEVEL`,
+  `AGM_DRAIN_TIMEOUT`); this machine's values in `agm.local.env`.
 - Interaction candidates (lib/agm/interaction.sh; core's `anfs interaction` until anfs-x11ls):
   `agm interaction new --kind relay --layers anfs,cnfs --what "..." [--why --cost --rot --link]`
   appends one line to `~/.local/state/agm/interactions/<YYYY-MM>.jsonl`; `agm interaction ls`
   lists them. The core skill `anfs-interactions` tells an agent when.
 - Tests: `bats tests/agm.bats tests/runs.bats tests/guard.bats tests/hooks.bats tests/work.bats
-  tests/interaction.bats </dev/null` (a temp HOME, stub ppm, psm, wsm, harness adapter and session
+  tests/interaction.bats tests/upgrade.bats </dev/null` (a temp HOME, stub ppm, psm, wsm, harness adapter and session
   host; work.bats: sources cloned from local bare repos, the real wsm).
 - `anfs tool check agm`.
 

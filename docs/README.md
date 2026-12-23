@@ -51,6 +51,8 @@ do.
 - [A home lab, or a cluster you have](guides/home-lab.md): you have a few machines, or one big
   one, and want to run your own private cloud on them: your applications on your own hardware,
   set up from a blank machine to a working site, all of it written down so you can rebuild it.
+- [Keep your machine up to date](guides/upgrades.md): you want to be told when a new anfs, your
+  sources' changes or newer software is ready, and to upgrade only when you say: now, or tonight.
 - [Keep your work in a docs store](guides/dsm.md): you want your project's plans, tasks and
   decisions written down where you and your AI agents both find them, with the questions agents
   ask you beside the work, and all of it on the dashboard.
