@@ -91,8 +91,8 @@
 # from its creation; --status=open asks gh for the open ones only. The filters, patterns and
 # --sort are the standard list flags (cli_cmd --table, lib/anfs/cli.sh).
 #
-# Another tool's state is read as files: ppm's trackers ($PPM_STATE_HOME/installed/<src>/<pkg>.yml),
-# as onboard.sh does; running ppm would fail when ppm is what is broken.
+# What is installed is ppm's, asked in this process (lib/ppm/installed.sh: ppm_installed,
+# _names, _version), not by running ppm: that would fail when ppm is what is broken.
 #
 # Functions only, the bash floor. Needs paths.sh, log.sh, cli.sh, table.sh, sources.sh and
 # config.sh (check's FROM), which anfs sources; platform.sh (diag), skill.sh (check's skill row)
@@ -178,14 +178,11 @@ The bare form: wsm event ls -f --once --type report.closed --subject <id>" \
     --arg "id"
 }
 
-# The installed packages' names, for --package (file names only)
+# The installed packages' names, for --package (ppm's, in-process: no process on a tab press)
+_anfs_report_ppm() { declare -F ppm_installed >/dev/null || source "${BASH_SOURCE[0]%/*}/../ppm/installed.sh"; }
 complete_package() {
-  local t
-  for t in "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}"/installed/*/*.yml; do
-    [[ -f "$t" ]] || continue
-    t="${t%.yml}"
-    printf '%s\n' "${t#*/installed/}"
-  done
+  _anfs_report_ppm
+  ppm_installed_list
 }
 
 # --- Where it goes --------------------------------------------------------------------------
@@ -273,9 +270,9 @@ _anfs_report_pkg_source() {
 
 # --package into _R_SOURCE (the owner: the id of the source holding it, anfs/kernel) and _R_PKG
 # (<org>/<name>; empty for none). A bare name: the first organisation, in priority order, that has
-# it installed (ppm's tracker installed/<org>/<name>.yml), else that has it
+# it installed (ppm_installed <org>/<name>), else that has it
 _anfs_report_owner() {
-  local p="$1" i o dir="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"
+  local p="$1" i o
   local -a orgs=()
   local -A seen=()
   _anfs_report_core; _R_SOURCE="$REPLY" _R_PKG=""
@@ -293,8 +290,9 @@ _anfs_report_owner() {
     [[ -z "${seen[$o]:-}" ]] || continue
     seen[$o]=1 orgs+=("$o")
   done
+  _anfs_report_ppm
   for o in ${orgs[@]+"${orgs[@]}"}; do
-    [[ -f "$dir/$o/$p.yml" ]] || continue
+    ppm_installed "$o/$p" || continue
     _anfs_report_pkg_source "$o" "$p" || continue
     _R_SOURCE="$REPLY" _R_PKG="$o/$p"
     return 0
@@ -354,14 +352,11 @@ anfs_report_diag() {
     done
   fi
   local -a rows=()
-  for t in "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}"/installed/*/*.yml; do
-    [[ -f "$t" ]] || continue
-    name="${t%.yml}" name="${name#*/installed/}" v="-"
-    while IFS= read -r s; do
-      [[ "$s" == version:* ]] || continue
-      v="${s#version:}" v="${v//[ \"\']/}"
-      break
-    done < "$t"
+  _anfs_report_ppm
+  ppm_installed_names
+  for name in $REPLY; do
+    ppm_installed_version "$name" || continue
+    v="$REPLY"; [[ "$v" != "?" ]] || v="-"
     rows+=("| $name | $v |")
   done
   if (( ${#rows[@]} )); then
