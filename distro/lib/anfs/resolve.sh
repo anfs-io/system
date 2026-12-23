@@ -87,7 +87,8 @@
 #
 # Requires sources.sh (and log.sh for anfs_warn). Functions only; written for the bash floor
 # (5.2, see bash.sh).
-# the kinds register (kinds.sh), when the caller did not source paths.sh
+
+# the kinds register (kinds.sh), when the caller sourced neither paths.sh nor sources.sh
 # shellcheck source=/dev/null
 declare -F anfs_kinds_load >/dev/null || source "${BASH_SOURCE[0]%/*}/kinds.sh"
 

@@ -67,10 +67,6 @@
 # The merge, lowest layer first: the tool's own list, each organisation's organization.yml, the
 # machine's list; a higher layer's value of a key wins. A value's layer is the layer that states
 # it; a source's layer the lowest that declares it.
-# the kinds register (kinds.sh), when the caller did not source paths.sh
-# shellcheck source=/dev/null
-declare -F anfs_kinds_load >/dev/null || source "${BASH_SOURCE[0]%/*}/kinds.sh"
-
 # One clone at one path (repo.sh), from the directory this file really lives in: its link resolved,
 # so a pull that brings repo.sh works before anfs/anfs is installed again
 _gitsrc_self="${BASH_SOURCE[0]}"
@@ -82,6 +78,9 @@ while [[ -L "$_gitsrc_self" ]]; do
 done
 # shellcheck source=/dev/null
 source "${_gitsrc_self%/*}/repo.sh"
+# the kinds register (kinds.sh), when the caller did not source paths.sh
+# shellcheck source=/dev/null
+declare -F anfs_kinds_load >/dev/null || source "${_gitsrc_self%/*}/kinds.sh"
 # The words the ui keeps (reserved-names, below): the data file beside this library
 GITSRC_RESERVED_FILE="${GITSRC_RESERVED_FILE:-${_gitsrc_self%/*}/reserved-names}"
 unset _gitsrc_self _gitsrc_link
