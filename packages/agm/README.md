@@ -30,7 +30,9 @@ agm help agents|harnesses|hosts|guard|hooks|jobs
 - A definition: `agents/<name>/agent.yml` in a source, checked against
   `~/.local/share/agm/agent.schema.yml` (`agm help agents`).
 - A harness or session host is a package with an adapter in `~/.local/lib/agm.d/<package>/`
-  (`adapter`, `session-host`); agm names none of them.
+  (`adapter`, `session-host`), or the package root's (`<root>/.local/lib/agm.d/<package>/`, a
+  machine set up with anfs's own root) when the home has none; agm names none of them. `agm
+  check` has a row for the session host in use: its adapter's `check` (herdr on Linux: linger).
 - Sessions (`agm help hosts`, lib/agm/sessions.sh): a session's name is for machines, the space's
   wsm id and a random suffix (`hw276xomqt-k3f9`); its labels (org, space, harness, agent, role,
   model) carry the meaning, and agm finds sessions through the host's own label filter. People use

@@ -275,6 +275,22 @@ JSON
   [ "$output" = $'sh1\tok\tmine/sh1\tfalse\nsh2\tok\tmine/sh2\tfalse' ]
 }
 
+@test "adapters in the package root (a machine set up with anfs's own root): hosts and harnesses are found there" {
+  host; harnesses
+  export ANFS_PACKAGE_ROOT="$HOME/.local/share/anfs/extensions"
+  mkdir -p "$ANFS_PACKAGE_ROOT/.local/lib"
+  mv "$HOME/.local/lib/agm.d" "$ANFS_PACKAGE_ROOT/.local/lib/agm.d"
+  ANFS_TABLE= agm --json host ls
+  [ "$status" -eq 0 ]
+  [ "$(jq_ "$output" '[.[] | [.host, .status, .adapter]]')" = "[[\"sh1\",\"ok\",\"$ANFS_PACKAGE_ROOT/.local/lib/agm.d/sh1/session-host\"]]" ]
+  agm harness ls
+  [[ "$output" == h1$'\t'ok$'\t'* ]] || { echo "$output"; false; }
+  # the home's wins where both have one
+  mkdir -p "$HOME/.local/lib/agm.d/sh1"; cp "$ANFS_PACKAGE_ROOT/.local/lib/agm.d/sh1/session-host" "$HOME/.local/lib/agm.d/sh1/"
+  ANFS_TABLE= agm --json host ls
+  [ "$(jq_ "$output" '.[0].adapter')" = "\"$HOME/.local/lib/agm.d/sh1/session-host\"" ]
+}
+
 # --- sync and check -------------------------------------------------------------------------------
 
 @test "check: instructions missing, replaced or imported; hooks; skills (psm, wsm); a space's MCP servers; exit 1" {
@@ -302,6 +318,23 @@ JSON
   echo "@~/.config/agents/AGENTS.md" > "$HOME/.h2/RULES.md"
   agm check
   [[ "$output" == *$'h2\tinstructions\tuser\tok\t~/.h2/RULES.md imports it'* ]]
+}
+
+@test "check: the session host agm uses, its adapter's check (herdr: linger); none, or no check, says so" {
+  harnesses
+  agm check
+  [[ "$output" != *$'\thost\t'* ]]
+  host
+  agm check
+  [[ "$output" == *$'sh1\thost\tuser\tskipped\tits adapter has no check'* ]] || { echo "$output"; false; }
+  perl -pi -e 's/^  \*\) exit 69 ;;$/  check) [[ -f "\$FX\/kept" ]] && echo "outlives your logins" || { echo "linger off"; exit 1; } ;;\n  *) exit 69 ;;/' "$HOME/.local/lib/agm.d/sh1/session-host"
+  grep -q '^  check)' "$HOME/.local/lib/agm.d/sh1/session-host"
+  agm check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'sh1\thost\tuser\tmissing\tlinger off'* ]] || { echo "$output"; false; }
+  touch "$FX/kept"
+  agm check
+  [[ "$output" == *$'sh1\thost\tuser\tok\toutlives your logins'* ]]
 }
 
 @test "sync: links the instructions, writes the hooks, runs psm sync, wsm skill install, wsm mcp sync; -n is check's rows" {
@@ -666,6 +699,8 @@ daemon() {
   [ "$status" -eq 0 ]
   [ ! -f "$FX/sessions/mktid12345-aaaa" ]
   [[ "$stderr$output" == *"also ended: $d1"* ]]
+  # Linux: other users' processes (/proc/<pid>/environ, 0400) and ones gone meanwhile say nothing
+  [[ "$stderr" != *"/proc/"* ]] || { echo "$stderr"; false; }
   sleep 0.3
   ! kill -0 "$d1" 2>/dev/null
   kill -0 "$d2"

@@ -389,7 +389,10 @@ _agm_session_pids() {
     for f in /proc/[0-9]*/environ; do
       p="${f#/proc/}" p="${p%/environ}"
       [[ "$self" != *" $p "* ]] || continue
-      tr '\0' '\n' < "$f" 2>/dev/null | grep -qxF "AGM_SESSION_NAME=$name" && printf '%s\n' "$p"
+      # another user's (0400) is unreadable, one that ended meanwhile is gone: said by nothing
+      # (the input's redirection fails before a later 2> applies, so it comes first)
+      [[ -r "$f" ]] || continue
+      tr '\0' '\n' 2>/dev/null < "$f" | grep -qxF "AGM_SESSION_NAME=$name" && printf '%s\n' "$p"
     done
   else
     # macOS: ps -E shows each of your own processes' environment after its command

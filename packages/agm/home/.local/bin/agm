@@ -544,9 +544,16 @@ _agm_harness_rows() {
      (($h.instructions // {}) | to_json(0)), (($h.mcp // {}) | to_json(0)), (($h.hooks // {}) | to_json(0))] | join(strenv(US))' <<< "$json" 2>/dev/null || true
 }
 
+# A package's adapters' directory, into REPLY: AGM_ADAPTERS/<package> when set, else
+# ~/.local/lib/agm.d/<package>, the package root's (<root>/.local/lib/agm.d/<package>: a machine
+# set up with anfs's own root, ANFS_PACKAGE_ROOT) when the home has none (anfs_lib_dir)
+_agm_adapter_dir() {
+  if [[ -n "${AGM_ADAPTERS:-}" ]]; then REPLY="$AGM_ADAPTERS/$1"; else REPLY=$(anfs_lib_dir "agm.d/$1"); fi
+}
+
 # A harness's adapter (~/.local/lib/agm.d/<package name>/adapter), into REPLY; 1 when there is none
 _agm_adapter() {
-  REPLY="${AGM_ADAPTERS:-$HOME/.local/lib/agm.d}/$1/adapter"
+  _agm_adapter_dir "$1"; REPLY+=/adapter
   [[ -x "$REPLY" ]]
 }
 
@@ -694,6 +701,24 @@ _agm_check_rows() {
   _agm_skill_rows
   # MCP servers: each space's (wsm mcp list) against what each adapter says the space has
   _agm_mcp_rows
+  # the session host agm uses: whether this machine keeps its sessions running after you log out
+  _agm_host_check_row
+}
+
+# The session host's row: the one agm uses (none: no row), its adapter's check, a line why (herdr
+# on Linux: linger); ok on 0, skipped on 69 (an adapter without a check), else missing
+_agm_host_check_row() {
+  local h adapter out
+  h=$(_agm_host 2>/dev/null && printf '%s\t%s' "$AGM_HOST" "$REPLY") || return 0
+  adapter="${h#*$'\t'}" h="${h%%$'\t'*}"
+  if out=$("$adapter" check </dev/null 2>/dev/null); then
+    anfs_row "$h" host user ok "${out%%$'\n'*}"
+  else
+    case $? in
+      69) anfs_row "$h" host user skipped "its adapter has no check" ;;
+      *) anfs_row "$h" host user missing "${out%%$'\n'*}" ;;
+    esac
+  fi
 }
 
 # The guard's rows: a row per governed space (its level and layer; invalid when its guard: is
@@ -1041,8 +1066,8 @@ _agm_host_rows() {
     [[ -n "$name" ]] || continue
     pn="${pkg##*/}" adapter=""
     if [[ "$st" == installed || "$st" == outdated ]]; then
-      if [[ -x "${AGM_ADAPTERS:-$HOME/.local/lib/agm.d}/$pn/session-host" ]]; then
-        adapter="${AGM_ADAPTERS:-$HOME/.local/lib/agm.d}/$pn/session-host" st=ok
+      _agm_adapter_dir "$pn"
+      if [[ -x "$REPLY/session-host" ]]; then adapter="$REPLY/session-host" st=ok
       else st=no-adapter
       fi
     elif [[ "$all" != true ]]; then continue
@@ -1386,6 +1411,9 @@ agm uses AGM_SESSION_HOST, else the installed one of the highest priority
                         those labels, a line each: name, status, directory
                         (agm session watch)
   deliver <name> --wait  optional: until the turn it started ends
+  check                 optional: whether this machine keeps its sessions
+                        running after you log out, a line why; 0 yes, 1 no
+                        (agm check's host row)
 Every program a host starts gets AGM_SESSION_NAME, its name (agm send's
 sender).
 
