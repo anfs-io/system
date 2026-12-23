@@ -102,8 +102,8 @@ not change their `rank`: it is their order among themselves that counts.
 
 `anfs event ls` reads them (`-f` follows). With the bus installed (the `bus` stack), anfsd
 ships each line to NATS JetStream, where programs subscribe: the dashboard's Events pages,
-anfsd's dispatch rules, its notifications. Another layer may also publish to the bus directly as
-its own NATS user. See [anfs/anfsd](../../packages/anfsd/README.md) and
+anfsd's dispatch rules, its notifications. Another organisation may also publish to the bus directly
+as its own NATS user. See [anfs/anfsd](../../packages/anfsd/README.md) and
 [anfs/nats](../../packages/nats/README.md).
 
 ### Notifications
@@ -120,8 +120,8 @@ rules:
 anfsd then tells you through `anfs notify`, the toolkit's one notifier: terminal-notifier (or
 osascript) on macOS, notify-send on Linux, or your own command (`ANFS_NOTIFY_CMD`, for example a
 phone through ntfy). It gathers a space's events for a few seconds into one notification, and
-sends at most one a minute per space. With several machines on one bus, the hub tells you of
-every machine's events, so nothing comes twice. `anfs bus test-notify` checks the whole path, and
+sends at most one a minute per space. With several hosts on one bus, the hub tells you of
+every host's events, so nothing comes twice. `anfs bus test-notify` checks the whole path, and
 `ANFS_NOTIFY=off` turns notifications off on one machine. See
 [anfs/anfsd](../../packages/anfsd/README.md#notifications).
 

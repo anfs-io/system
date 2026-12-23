@@ -90,7 +90,7 @@ cim site use home
 
 What cim learns and keeps (records, discovery, logs, credentials it makes) is in
 `~/.local/state/cim/sites/<site>/`, never in the site's repo. Edit `ip_blocks` in
-`inventory/group_vars/all.yml` to your LAN's plan before you define devices.
+`inventory/group_vars/all.yml` to your LAN's plan before you define the machines (`cim device define`).
 
 ## 3a. Real machines
 

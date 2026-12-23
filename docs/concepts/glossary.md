@@ -211,9 +211,10 @@ A message a space posts to its register for other spaces, which they answer or a
 
 ### callback
 
-A handler one tool runs for another, at once and on the same machine, when something happens.
+A handler one tool runs for another, at once and on the same machine, when something happens: a
+tool invokes its callbacks, and a listener registers a handler.
 
-- Avoid: emit a callback
+- Avoid: emit a callback, fire a callback, send a callback
 - See: [How the parts talk](../architecture/communication.md)
 
 ### event
@@ -221,7 +222,7 @@ A handler one tool runs for another, at once and on the same machine, when somet
 A record of something that happened, which a tool logs to its space's event log or to this
 machine's.
 
-- Avoid: emit an event, emits an event, emitted an event
+- Avoid: emit an event, emits an event, emitted an event, fire an event
 - See: [How the parts talk](../architecture/communication.md)
 
 ### the event log
@@ -232,27 +233,109 @@ The record of a space's events, or of this machine's, which anfsd shares on the 
 
 ### the bus
 
-The event log shared across processes and machines, to which anfsd publishes events.
+The event log shared across processes and hosts: anfsd publishes events to it, and a program
+subscribes to the ones it wants.
 
+- Avoid: emit to the bus, log to the bus, listen to the bus
 - See: [How the parts talk](../architecture/communication.md)
+
+### anfsd
+
+The anfs daemon, one on each host with the bus: it moves events between the event log and the
+bus, and wakes the agent a space's rules say an event is for.
+
+- See: [How the parts talk](../architecture/communication.md#several-hosts-one-bus)
+
+### host
+
+A computer running anfs, as the bus sees it: alone (the default), a hub, or a leaf of the hubs it
+joined.
+
+- See: [How the parts talk](../architecture/communication.md#several-hosts-one-bus)
+
+### hub
+
+A host other hosts have joined: it gathers the events of the spaces each join shares, and is the
+one host that tells you of them.
+
+- See: [How the parts talk](../architecture/communication.md#several-hosts-one-bus)
+
+### leaf
+
+A host that joined a hub, sharing with it the events of the spaces its join names; a host can be
+a leaf of one hub and the hub of others.
+
+- Avoid: device
+- See: [How the parts talk](../architecture/communication.md#several-hosts-one-bus)
+
+### join
+
+The link between a leaf and a hub for the spaces it names. The hub invites the leaf, the leaf
+joins on its own key, and the hub approves the join, until it revokes it.
+
+- See: [How the parts talk](../architecture/communication.md#several-hosts-one-bus)
 
 ### the toolkit API
 
-The way a program asks anfs to do something: it calls a method and gets back a result or an
+The way a program asks anfs to do something: a client calls a method and gets back a result or an
 error.
 
+- Avoid: invoke a method, run a method
+- See: [How the parts talk](../architecture/communication.md)
+
+### request
+
+What a client sends to call a method of the toolkit API: the method's name and its params.
+
+- See: [How the parts talk](../architecture/communication.md)
+
+### response
+
+What the toolkit API sends back for a request: its result, or an error.
+
+- See: [How the parts talk](../architecture/communication.md)
+
+### streaming call
+
+A request whose output comes back while it runs, line by line, before its response.
+
+- See: [How the parts talk](../architecture/communication.md)
+
+### grant
+
+What a client may call on the toolkit API: the read grant lets it look, and the write grant lets
+it change things too.
+
+- See: [How the parts talk](../architecture/communication.md)
+
+### task
+
+On the dashboard, one streaming call followed from start to end: its output as it grows, and how
+it ended.
+
+- Avoid: the dashboard's job
 - See: [How the parts talk](../architecture/communication.md)
 
 ### signals
 
 The logs, metrics and traces a service emits, which you see in Grafana.
 
+- Avoid: publish signals, log signals
 - See: [How the parts talk](../architecture/communication.md)
 
 ### hook
 
 A script a program runs at a fixed point of its own lifecycle, such as pcm's bind and upgrade
 hooks.
+
+- Avoid: invoke a hook, fire a hook, call a hook
+- See: [How the parts talk](../architecture/communication.md)
+
+### notification
+
+A message telling you of something, sent by `anfs notify`, the toolkit's one notifier: an OS
+notification on this host, or your own command's. Which of the bus's events reach you is each
+space's rules.
 
 - See: [How the parts talk](../architecture/communication.md)
 

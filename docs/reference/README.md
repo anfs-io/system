@@ -61,7 +61,7 @@ both. Two of anfs's apply to every tool that writes into a source:
 | `wsm` | [packages/wsm](../../packages/wsm/README.md) | the work space manager: spaces from sources, linked into `~/.local/share/anfs/spaces` |
 | `dsm` | [packages/dsm](../../packages/dsm/README.md), [FORMAT.md](../../packages/dsm/FORMAT.md) | the document store manager: a space's docs store, its items, documents, questions and register; their pages in the dashboard |
 | `hrm` | [packages/hrm](../../packages/hrm/README.md) | the human resource manager: people's records, their identities and levels, and the seats they fill in a space |
-| `dvm` | [packages/dvm](../../packages/dvm/README.md) | the device manager: a device's record, its public keys and its joins to the hubs it shares spaces through (`anfs device`) |
+| `dvm` | [packages/dvm](../../packages/dvm/README.md) | a host's record, its public keys and its joins to the hubs it shares spaces through, as their leaf (`anfs device`) |
 | `rsm` | [packages/rsm](../../packages/rsm/README.md) | the report suite manager: a space's reports, its records checked against its repos, findings and counted scores |
 | `vrm` | [packages/vrm](../../packages/vrm/README.md) | the release manager: a set of repos versioned, tagged and recorded together, and the pre-release between releases |
 | `tsm` | [packages/tsm](../../packages/tsm/README.md) | an optional extension (`anfs package install anfs/tsm`): Tailscale, and tsm, which joins this machine to a tailnet from config and serves what a file declares |
@@ -83,7 +83,7 @@ both. Two of anfs's apply to every tool that writes into a source:
 
 The tools' own skills are in [skills/](../../skills): `pcm-containers`, `pmm-images`,
 `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `dsm` (reading and writing a docs store),
-`hrm` (writing people's records and a space's seats), `dvm` (joining a device to a hub),
+`hrm` (writing people's records and a space's seats), `dvm` (joining a host to a hub),
 `anfs-ui-page` (a page of the ui), `orient` (learning a space: its store, the stores above it,
 then search), `agm` (the hooks, the guard) and `cxm` (a space's context). The `system` stack links `anfs-bug-report`, `anfs-interactions` and `dsm`;
 the `bus` stack links `agm`, `dsm` and `orient` (a space that builds ui pages or reviews

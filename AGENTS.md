@@ -86,7 +86,7 @@ everything installable. A source may hold any of:
 | `spaces/` | `wsm` | spaces (`spaces/**/space.yml`: any directory with one, at any depth; see wsm) |
 | `stacks/` | `stm` | stacks: manifests of the others, applied together (`stacks/<name>/stack.yml`; see "Stacks") |
 | `people/` | `hrm` | people: a person's record (`people/<handle>/person.yml`), read in place, never installed; see hrm |
-| `devices/` | `dvm` | devices: a device's record (`devices/<name>/device.yml`: its owner, public identities, joins to hubs), read in place, never installed; see dvm |
+| `devices/` | `dvm` | hosts' records (`devices/<name>/device.yml`: its owner, public identities, joins to hubs), read in place, never installed; see dvm |
 | `reports/` | `rsm` | report resources (`reports/<name>/report.md`), read where they are, the highest-priority source's winning; nothing installed (see "rsm: reports") |
 | `releases/` | `vrm` | release resources (`releases/<name>/release.yml`: its parts in order, notes, gate), read where they are; nothing installed (see "vrm: releases") |
 | `images/` | `pmm` (builds them) | the VM images machines run from (`images/<name>/image.yml`); `machines/images/` before anfs/pmm 0.15.0, still read for one release (see Images) |
@@ -1431,18 +1431,18 @@ revoke. The plan is anfs/docs anfs-u8krt.
   key a NATS user nkey's public half}; `joins` [{`hub`, `spaces`, `state`:
   `invited|joined|active|revoked`}]; `posture`, facts that gate nothing yet; never a secret).
   Found with resolve.sh (`anfs_sources devices`, marker `device.yml`), read in place, never
-  installed. The name is the device's host name on the bus (`ANFS_HOST`).
-- **The identity is the device's; the spaces are each join's.** One record per organisation, in
+  installed. The name is the host's name on the bus (`ANFS_HOST`).
+- **The identity is the host's; the spaces are each join's.** One record per organisation, in
   the source of the spaces it shares there; one source per join. The inviter is the hub.
 - **Git is the channel**: `anfs device invite|join|approve|revoke` (dvm underneath) each commit to
   the source and push; the other host pulls. The invitation's code is a one-time nonce whose
-  hash only is recorded; the bus key's private half stays on the device
+  hash only is recorded; the bus key's private half stays on the host
   (`~/.local/state/dvm/bus.nk`, 0600).
 - **The tailnet is an adapter's**: `~/.local/lib/dvm.d/<package>/tailnet` (`facts`, `approve
   <node>`, `remove <node>`; 69 unavailable), found by dvm, `DVM_TAILNET` overriding; dvm names no
   provider (`dvm help tailnet`).
 - **The bus is anfs/nats's**: it renders from `dvm __bus` (plumbing: this host's key and seed
-  path, the devices of its active joins, the hubs it joined), each device its own NATS account
+  path, the leaves of its active joins, the hubs it joined), each leaf its own NATS account
   on the hub; "The bus", below.
 - Tests: `packages/dvm/tests/{dvm,bus}.bats` on made-up organisations (`tests/fixtures`): the
   flow between temp-HOME hosts, and on real nats-server processes on loopback (two hubs, a space
@@ -3504,13 +3504,13 @@ copying a newer one), and the bats run them.
 - **Where**: STATE, `$XDG_STATE_HOME/anfs/events/<space id>/<YYYY-MM>.jsonl` (the UTC month);
   `events/machine/` for the machine scope (the directory, `source` `/anfs/machine`, the subject `anfs.machine.*`; a line written before the spec's 0.51.0 has `/anfs/host`, read as the machine scope). Beside it,
   **`<YYYY-MM>.bus.jsonl`** is anfsd's recorder's (below): never written by a tool, never shipped.
-- **Every layer's events** (the spec): a type is `io.<namespace>.…` (`io.anfs.report.created`,
+- **Every organisation's events** (the spec): a type is `io.<namespace>.…` (`io.anfs.report.created`,
   `io.cnfs.partitia.report.filed`), a source `/<layer>/spaces/<space id>[/…]` or `/<layer>/machine[/…]`
-  (the scope is the space id or `machine`, whatever the layer; `/<layer>/host` is read as `machine`), `data` any JSON object for other
-  layers (anfs's own: flat strings). **The short type** drops `io.anfs.` from anfs's types and `io.`
-  from another layer's (`report.created`, `cnfs.partitia.report.filed`): what `--type` and rules'
+  (the scope is the space id or `machine`, whatever the organisation; `/<layer>/host` is read as `machine`), `data` any JSON object for other
+  organisations (anfs's own: flat strings). **The short type** drops `io.anfs.` from anfs's types and `io.`
+  from another organisation's (`report.created`, `cnfs.partitia.report.filed`): what `--type` and rules'
   `on.type` take. **Two ways in**: append to the spool (any language, no NATS client; anfsd ships
-  it), or publish to NATS directly as the layer's publisher user ("The bus"), which anfsd's
+  it), or publish to NATS directly as the organisation's publisher user ("The bus"), which anfsd's
   **recorder** writes into `<scope>/<YYYY-MM>.bus.jsonl`, so the files stay the complete record.
 - **A space's id** is `id:` in its `space.yml`: 10 of `a-z0-9` (generated from `a-z2-7`), written
   once (`wsm new`, `wsm id --new`), never changed, moved with the file (`wsm move`). The log is
@@ -3552,7 +3552,7 @@ copying a newer one), and the bats run them.
   `ANFS_EVENT_LOG=off` (anfs.env) writes nothing; **the test helpers set it**, and a test about events
   turns it on for one command.
 - The envelope is built in one function (`_anfs_ev_envelope`) and read through one accessor
-  (`_anfs_ev_parse`: any layer's event in the spec's canonical form, attributes before
+  (`_anfs_ev_parse`: any organisation's event in the spec's canonical form, attributes before
   `,"data":`): a change to the profile is one place.
 - **Who logs** (01): `anfs bug` (`report.created`: package, title, `to` (`file` or `github`),
   `repo`; `report.closed`: commit, source, reason; `report.reopened`: reason; `report.noted`: none), into the report file's space, or the machine scope for
@@ -3843,34 +3843,34 @@ address, never a wildcard) or a leaf of the hubs it joined, in nats.env. **A hos
 only through an approved join, on its own key**: no shared password, no other leaf user (the
 old `ANFS_NATS_LEAVES`, `ANFS_NATS_LEAF_URL`, `ANFS_NATS_HUB_NAME` and `ANFS_NATS_JOINS` are read
 no more, a warning each). Each host's NATS is its own JetStream domain, named after the host. **A
-star**: each host keeps its own `ANFS`; the hub stages each device's (anfsd's `ANFS_SRC_<device>`,
+star**: each host keeps its own `ANFS`; the hub stages each leaf's (anfsd's `ANFS_SRC_<device>`,
 from link.env's `ANFS_NATS_SOURCES` and `ANFS_NATS_SOURCE_SPACES`) and its `ANFS` takes the
-device's spaces from there, on the hub (a leaf may name any subject for a delivery: the second,
-local filter is the one that counts); a device's anfsd records each hub it joined by space
+leaf's spaces from there, on the hub (a leaf may name any subject for a delivery: the second,
+local filter is the one that counts); a leaf's anfsd records each hub it joined by space
 (durable `anfsd-recorder-<device>-<space id>` on the hub, inbox prefix `_INBOX.<device>`) into
 its own `.bus.jsonl`, its own events skipped by id. No stream sources one that sources it, so
-nothing loops; the device's remote denies `anfs.>` both ways.
-**On the hub each device is its own NATS account** (anfs-u8krt, proposal 12; config-file
-accounts, nothing new to run): the hub's users and streams are in its account `HOST`, a device
+nothing loops; the leaf's remote denies `anfs.>` both ways.
+**On the hub each leaf is its own NATS account** (anfs-u8krt, proposal 12; config-file
+accounts, nothing new to run): the hub's users and streams are in its account `HOST`, a leaf
 with an active join in `DEVICE_<device>` (its record's `identities.bus` as its nkey, leaf
-connections only; the local users STANDARD only, so a hub without devices takes no leaf), and
+connections only; the local users STANDARD only, so a hub without leaves takes no leaf connection), and
 nothing crosses between them but what they export and import (`anfs_bus_device_names`), all
-named after the device's spaces or itself: `HOST` gives the device its recorder's consumers on
-`ANFS` (create filtered to the space, fetch, info) and their acks; the device gives `HOST` its
+named after the leaf's spaces or itself: `HOST` gives the leaf its recorder's consumers on
+`ANFS` (create filtered to the space, fetch, info) and their acks; the leaf gives `HOST` its
 stream's API (`$JS.<device>.API.>`), its source's deliveries (`$JS.S.<device>.>`, anfsd's
-deliver prefix) and their flow control (`$JS.FC.<device>.>`: the device renders NATS's
+deliver prefix) and their flow control (`$JS.FC.<device>.>`: the leaf renders NATS's
 `js_ack_fc_v2`, which names them by its domain); `NONE` gives it a `$JS.API.INFO` that nothing
 answers (else NATS adds JetStream's default import, whose "not enabled" races `HOST`'s answers).
-So a device reaches no other consumer's acks (NATS checks no permission on a leaf's `$JS.ACK.>`:
-why accounts), no other device's deliveries, no inbox or subject of the hub's. Not its spaces'
+So a leaf reaches no other consumer's acks (NATS checks no permission on a leaf's `$JS.ACK.>`:
+why accounts), no other leaf's deliveries, no inbox or subject of the hub's. Not its spaces'
 subjects either: a leaf may name another subject than the one sent (a `$JS.ACK` reply's
 `@<subject>`), so its events reach the hub only by the sourcing, and the staging stream's local
-filter still counts. A hub with no devices renders only `HOST`; a host that is no hub has no
+filter still counts. A hub with no leaves renders only `HOST`; a host that is no hub has no
 accounts (NATS's `$G`): its store moves between `jetstream/$G` and `jetstream/HOST`, NATS
 stopped, when it becomes a hub or stops being one (`anfs_bus_nats_load`: the install, `anfs bus
 start|restart|reload nats`). `packages/dvm/tests/bus.bats` proves it against a leaf that obeys
 no rules of its own (`rawleaf.py`): ack, nak, term and `+NXT` of the hub's recorder and of
-another device's consumer reach nothing. A device's NATS has a remote per hub it
+another leaf's consumer reach nothing. A leaf's NATS has a remote per hub it
 joined, signed with its key (`ANFS_NATS_HUBS`). Rendered from `dvm __bus` (`anfs_bus_joins`). A
 host may be a leaf in one join and the hub of another. `anfs bus reload nats`: render, then
 SIGHUP; a restart when the leaf listener, the feature flags or the accounts changed (NATS's
@@ -3878,7 +3878,7 @@ reload keeps a leaf on the account it was bound to, even a revoked one).
 `link.env` (0600, beside server.conf) is what anfsd and `anfs bus` read: `ANFS_NATS_ROLE`,
 `ANFS_NATS_HOST`, `ANFS_NATS_DOMAIN`, `ANFS_NATS_SOURCES`, `ANFS_NATS_SOURCE_SPACES` and
 `ANFS_NATS_LEAF_ADDR` (hub), `ANFS_NATS_HUB_DOMAIN` and `ANFS_NATS_HUB_URL` (a leaf: its first
-hub), `ANFS_NATS_HUBS`. `anfs bus status` has link rows: a hub's per device (up or down, its
+hub), `ANFS_NATS_HUBS`. `anfs bus status` has link rows: a hub's per leaf (up or down, its
 staging stream's source lag, last seen from /jsz's `active`), one per hub joined (up or down,
 last seen up). Dispatch and the report sink act only on this host's events.
 **Severity** (the event spec 0.50.0, the `severity` extension): `debug`, `info`, `warn` or `error`.
@@ -3898,10 +3898,10 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
 
 | | |
 | --- | --- |
-| Subjects | `anfs.<scope>.<type without io.>`, one shape for every layer (the spec, "Subjects on NATS"): `anfs.tkj76y3nfx.anfs.report.created`, `anfs.machine.anfs.source.updated`, `anfs.m2vq7cfr4k.cnfs.partitia.report.filed`. Filters: a space `anfs.<id>.>`, a layer `anfs.*.cnfs.>` (anfs's own `anfs.*.anfs.>`), a kind `anfs.*.anfs.report.>`. Structured mode only: the body is the event, `Content-Type: application/cloudevents+json`, `Nats-Msg-Id: <id>` |
-| Stream | `ANFS`, subjects `anfs.>` (every layer's), file storage, limits retention, discard old, `max_age` 90 days, `max_bytes` 1 GiB, duplicate window 24 h (anfsd.env), a max message size that refuses a body over 4095 bytes with the two standard headers (anfsd sets it: NATS counts headers in it; the recorder checks the body itself). A bounded window: the files keep everything |
-| NATS | `127.0.0.1:47222` (not 4222, which apps in containers publish), monitoring `47223` (nats.env). Users `anfsd` (publishes, manages the stream), `admin` (the person, through `anfs bus nats`), `reader` (subscribes `anfs.>`, its own consumers on `ANFS`; never publishes `anfs.>`; the ui's, consumer `ui`), and **a publisher per layer** in `ANFS_BUS_LAYERS` (nats.env; none by default: `cnfs`, `lgat`), named after its namespace: publishes `anfs.*.<layer>.>` only (never `anfs.*.anfs.>` or another layer's), reads as `reader` does, never manages a stream |
-| STATE | `~/.local/state/nats/` (0700): `server.conf` (0600, rendered: never edit), `users/<user>` (a password each, 64 hex, made once; a layer's too), `port`, `jetstream/`, `nats-server.log` (macOS). `~/.local/state/anfsd/`: `cursors.json` (`{"<scope>/<YYYY-MM>.jsonl": <byte offset>}`), `anfsd.pid`, `anfsd.log` (macOS), `runs/<run id>/` ("Dispatch"), `podman.json` (podman's state), `session-watch.json` and `session-watch.log` (the agm session watch anfsd keeps), `post-merge/<source>/` (the suite after a merge: `status.json`, `reports.json`, `<commit>/output.log`, `<commit>/result.json`) |
+| Subjects | `anfs.<scope>.<type without io.>`, one shape for every organisation (the spec, "Subjects on NATS"): `anfs.tkj76y3nfx.anfs.report.created`, `anfs.machine.anfs.source.updated`, `anfs.m2vq7cfr4k.cnfs.partitia.report.filed`. Filters: a space `anfs.<id>.>`, an organisation `anfs.*.cnfs.>` (anfs's own `anfs.*.anfs.>`), a kind `anfs.*.anfs.report.>`. Structured mode only: the body is the event, `Content-Type: application/cloudevents+json`, `Nats-Msg-Id: <id>` |
+| Stream | `ANFS`, subjects `anfs.>` (every organisation's), file storage, limits retention, discard old, `max_age` 90 days, `max_bytes` 1 GiB, duplicate window 24 h (anfsd.env), a max message size that refuses a body over 4095 bytes with the two standard headers (anfsd sets it: NATS counts headers in it; the recorder checks the body itself). A bounded window: the files keep everything |
+| NATS | `127.0.0.1:47222` (not 4222, which apps in containers publish), monitoring `47223` (nats.env). Users `anfsd` (publishes, manages the stream), `admin` (the person, through `anfs bus nats`), `reader` (subscribes `anfs.>`, its own consumers on `ANFS`; never publishes `anfs.>`; the ui's, consumer `ui`), and **a publisher per organisation** in `ANFS_BUS_LAYERS` (nats.env; none by default: `cnfs`, `lgat`), named after its namespace: publishes `anfs.*.<organisation>.>` only (never `anfs.*.anfs.>` or another organisation's), reads as `reader` does, never manages a stream |
+| STATE | `~/.local/state/nats/` (0700): `server.conf` (0600, rendered: never edit), `users/<user>` (a password each, 64 hex, made once; an organisation's too), `port`, `jetstream/`, `nats-server.log` (macOS). `~/.local/state/anfsd/`: `cursors.json` (`{"<scope>/<YYYY-MM>.jsonl": <byte offset>}`), `anfsd.pid`, `anfsd.log` (macOS), `runs/<run id>/` ("Dispatch"), `podman.json` (podman's state), `session-watch.json` and `session-watch.log` (the agm session watch anfsd keeps), `post-merge/<source>/` (the suite after a merge: `status.json`, `reports.json`, `<commit>/output.log`, `<commit>/result.json`) |
 | DATA | `~/.local/share/nats/<version>/{nats-server,nats}`, `~/.local/share/anfsd/<version>/anfsd`, linked from `~/.local/bin`; the downloads in `~/.cache/{nats,anfsd}/<version>/` |
 | Services | `lib/anfs/service.sh`: launchd `io.anfs.nats`, `io.anfs.anfsd` (`KeepAlive`, `ThrottleInterval` 10); systemd user `anfs-nats.service`, `anfsd.service` (`Requires=`/`After=` NATS, `KillMode=process`: a stop leaves its runs alone; `Restart=on-failure`, `RestartSec=5`; its long-running agents are not in its control group at all: anfsd starts each in a transient scope of its own, `systemd-run --user --scope`, so they survive any stop or restart of the unit and are adopted, as on macOS; anfs-1msga, proved on Debian 13). Normal priority on both (no `ProcessType`, `Nice=` or IO class): anfsd's runs inherit it. Written by the packages' `post_install` (absolute paths, the install's PATH and HOME), removed by `post_remove`. On Linux, running without a login needs systemd's linger: the package anfs/linger (anfs-fdl9a; nats, anfsd and herdr depend on it, so it is in their plans, with a `hook` line when it would turn linger on, and in `ppm list`) turns it on in its install, and loading a unit still does when it is off (a no-op once the package has; `anfs_service_linger`, anfs-bfq9): `loginctl --no-ask-password enable-linger $USER` (polkit's `set-self-linger`, allowed to an active session's user), then `sudo -n` the same, else the one-line `sudo loginctl enable-linger $USER`; either outcome (`linger enabled: the bus runs without a login`, or that line) said through ppm's `user_notice`, so `stm install`'s `-q` run says it too; never a prompt, never a failed install. `ANFS_LINGER=false` (anfs.env) leaves it alone. What was tried is `~/.local/state/anfs/linger` (`<enabled|refused|optout> TAB <epoch> TAB <how, or what refused>`; a refusal in the last minute is not tried again, so the second hook of an install is quiet), and `anfs bus status`'s `linger` row says it. With no user manager at all (`su -l`), the load turns linger on first and waits up to 10s for the manager it starts, then goes on: an install from `su -l` works when `sudo -n` does (polkit refuses a session that is not active). The reverse is `anfs_service_linger_off` (anfs/linger's `post_remove`, so `ppm remove` and `ppm implode`, and `anfs implode` after ppm's for a record no package undid): only when the record says `enabled`, the same tries with `disable-linger`, else the one line `sudo loginctl disable-linger $USER`; linger on before anfs stays on, `ANFS_LINGER=false` leaves it, a reinstall changes nothing, and the record goes once it is off (a refusal keeps it for the next try). With no user manager yet and linger on already (the package's install, just before), the load waits for the manager the same way. A unit systemd could not enable and start (no user manager: an install from `su -l`) fails the package's install (anfs-2y2l): its tracker says `failed:`, `ppm list` says `failed`, and the next install (a dependency, `--if-missing`, a stack's) does it again; `anfs bus start`/`restart` say `failed`, exit 1. macOS with no GUI session is a warning (launchd loads it at the next login) |
 
@@ -3921,7 +3921,7 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
   awaiting acks, 100 events/s per scope (burst 1000). A line that is not an event is logged once
   and stepped past. NATS down: backoff 1, 2, 5, 10, 30 s, one log line per change, logging
   unaffected. It reads only `<YYYY-MM>.jsonl`, never the recorder's `.bus.jsonl`.
-- **Publishing directly** (another layer, the spec's "The publish contract"): as its layer's user,
+- **Publishing directly** (another organisation, the spec's "The publish contract"): as its organisation's user,
   on `anfs.<scope>.<type without io.>` agreeing with the event's source and type, the event as the
   body (at most 4095 bytes, the canonical form), `Content-Type: application/cloudevents+json` and
   `Nats-Msg-Id: <id>`, a JetStream publish that waits for its ack.
@@ -3958,7 +3958,7 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
 
 | Command | Does |
 | --- | --- |
-| `anfs bus status` | `SERVICE STATUS DETAIL`: `nats` (healthz, the version, the ports, the layer users), `jetstream` (the stream ANFS: messages, size, first and last; another stream on `anfs.>` is a fail), `anfsd` (the service, its pid, its version, `release` or `from source`), `shipper` (a `lag` row per scope with lines past the cursor), `recorder` (the consumer `anfsd-recorder`: pending and awaiting ack; missing while anfsd runs is a fail: an anfsd before v0.4.0), `dispatch` (the rules loaded, disabled, `off` (`dispatcher: none`, said only when there are some) and invalid, from `anfsd rules --json`; the runs working, queued and held, from their records; an invalid rule is a fail), `harness <name>` (one per harness a rule uses: found on PATH, its `--version`; agy's is never asked: it hangs), `podman` (from `~/.local/state/anfsd/podman.json`, while anfsd runs: `ok` connected, `away` with podman's error and the next try, `off` for `ANFSD_PODMAN=off`; neither `away` nor `off` fails the exit: on macOS a stopped podman machine is normal), `notify` (from `notify.json`, while anfsd runs: `ok` with the notifier, how many were sent today and the notify rules loaded (`no space turns any on` for none), `off` with why (`ANFS_NOTIFY=off`, a leaf: the hub notifies), `unavailable` with why (no notify-send), neither failing the exit; `failing` with the notifier's error is a fail), `linger` (Linux: `ok`, or `off` with `sudo loginctl enable-linger <user>` and what the install tried: `install tried <when>: loginctl: <why>; sudo -n: <why>`, `install turned it on <when> through <how>; it is off now`, or `install has not tried`; `off` and soft when `ANFS_LINGER=false`), `inbox`, and `post-merge <source>` (one per `~/.local/state/anfsd/post-merge/<source>/status.json`: `ok` with the last pass's commit and summary line, `failed` with the summary or the detail and the report, `running` with the commit, the last and what is queued; `failed` and `running` do not fail the exit, an unreadable file does), and with agm installed `agents <space>` (one per space with long-running agents, from `agm status --json`: each agent's state and its spend of its budget in 24 h, `coordinator running, 0.73 of 2.00 USD; writer not started`; `ok` while each is running, not started, down or off; `warn`, soft, for backoff, budget, paused or waiting on the person; `fail` for crashed, invalid or unreadable; one `agents ok none declared` when no space has any), and with agm installed `session watch` (from `~/.local/state/anfsd/session-watch.json`, while anfsd runs: the `agm session watch` anfsd keeps running, `ANFSD_WATCH`, anfs-k61py: `ok` with its pid, since and restarts; `backoff` with why and the next start, soft (a watch of the person's: agm keeps one a machine); `off`, soft; `fail` for agm missing, a gone pid or no file). Exit 1 when one is not `ok`. `--json` |
+| `anfs bus status` | `SERVICE STATUS DETAIL`: `nats` (healthz, the version, the ports, the organisations' publisher users), `jetstream` (the stream ANFS: messages, size, first and last; another stream on `anfs.>` is a fail), `anfsd` (the service, its pid, its version, `release` or `from source`), `shipper` (a `lag` row per scope with lines past the cursor), `recorder` (the consumer `anfsd-recorder`: pending and awaiting ack; missing while anfsd runs is a fail: an anfsd before v0.4.0), `dispatch` (the rules loaded, disabled, `off` (`dispatcher: none`, said only when there are some) and invalid, from `anfsd rules --json`; the runs working, queued and held, from their records; an invalid rule is a fail), `harness <name>` (one per harness a rule uses: found on PATH, its `--version`; agy's is never asked: it hangs), `podman` (from `~/.local/state/anfsd/podman.json`, while anfsd runs: `ok` connected, `away` with podman's error and the next try, `off` for `ANFSD_PODMAN=off`; neither `away` nor `off` fails the exit: on macOS a stopped podman machine is normal), `notify` (from `notify.json`, while anfsd runs: `ok` with the notifier, how many were sent today and the notify rules loaded (`no space turns any on` for none), `off` with why (`ANFS_NOTIFY=off`, a leaf: the hub notifies), `unavailable` with why (no notify-send), neither failing the exit; `failing` with the notifier's error is a fail), `linger` (Linux: `ok`, or `off` with `sudo loginctl enable-linger <user>` and what the install tried: `install tried <when>: loginctl: <why>; sudo -n: <why>`, `install turned it on <when> through <how>; it is off now`, or `install has not tried`; `off` and soft when `ANFS_LINGER=false`), `inbox`, and `post-merge <source>` (one per `~/.local/state/anfsd/post-merge/<source>/status.json`: `ok` with the last pass's commit and summary line, `failed` with the summary or the detail and the report, `running` with the commit, the last and what is queued; `failed` and `running` do not fail the exit, an unreadable file does), and with agm installed `agents <space>` (one per space with long-running agents, from `agm status --json`: each agent's state and its spend of its budget in 24 h, `coordinator running, 0.73 of 2.00 USD; writer not started`; `ok` while each is running, not started, down or off; `warn`, soft, for backoff, budget, paused or waiting on the person; `fail` for crashed, invalid or unreadable; one `agents ok none declared` when no space has any), and with agm installed `session watch` (from `~/.local/state/anfsd/session-watch.json`, while anfsd runs: the `agm session watch` anfsd keeps running, `ANFSD_WATCH`, anfs-k61py: `ok` with its pid, since and restarts; `backoff` with why and the next start, soft (a watch of the person's: agm keeps one a machine); `off`, soft; `fail` for agm missing, a gone pid or no file). Exit 1 when one is not `ok`. `--json` |
 | `anfs bus start\|stop\|restart [nats\|anfsd]` | load, unload (it starts again at the next login), or write again and load; both when none is named, NATS first up and last down. `restart nats` renders `server.conf` from nats.env first; `restart anfsd` writes `ANFSD_BIN` or the release into the unit |
 | `anfs bus reload` | SIGHUP to anfsd: it reads the dispatch rules again (a `source.updated` does too) |
 | `anfs bus test-notify [--wait S]` | a `notify.test` in the machine scope, through the shipper, the stream and anfsd's notify sink to `anfs notify`, whatever the rules; waits (30 s) for `notify.json`'s `test`: `sent` exit 0, `dropped` or `failed` with why exit 1, no answer a fail naming the likely cause; on a leaf published, not waited for (the hub tells you); anfsd down 69 |
@@ -4053,7 +4053,7 @@ post_merge:                      # optional: a source's suite, run on its main e
 - **Templates** in `job.name` and the prompt: `{{id}}`, `{{type}}`, `{{subject}}`, `{{time}}`,
   `{{space}}`, `{{actor}}`, `{{data.<key>}}`, `{{run}}`, `{{job}}` (the last two not in
   `job.name`); in `job.name` a value is lowered and anything outside `[a-z0-9-]` becomes `-`.
-- **Another layer's events** (`on.type: cnfs.*`, the short type): `on.data` and `{{data.<key>}}`
+- **Another organisation's events** (`on.type: cnfs.*`, the short type): `on.data` and `{{data.<key>}}`
   read top-level string values only; a key whose value is not a string (another layer's data is
   any JSON object) never matches and renders empty.
 - **A run**: the durable consumer `anfsd-dispatch` (filters: each rule's `anfs.<space id>.` plus

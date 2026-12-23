@@ -56,7 +56,7 @@ anfs_tool_paths dvm
 anfs_res_type devices device.yml dvm device
 
 CLI_TOOL=dvm
-CLI_DESCRIPTION="devices: a device's record, and its joins to the hubs it shares spaces through"
+CLI_DESCRIPTION="the hosts that join hubs: a host's record, and its joins to the hubs it shares spaces through"
 CLI_COMMON="list show invite join approve revoke lint"
 
 # A device's name: a host's name on the bus (its JetStream domain, events.sh's anfs_event_host)
@@ -71,60 +71,60 @@ DVM_KINDS="tailscale ssh bus"
 # A key that names a secret: a record never holds one
 DVM_SECRET_RE='(^|_)(password|passwd|secret|secrets|token|tokens|apikey|api_key|private_key|privatekey|seed|credential|credentials|otp)($|_)'
 
-cli_cmd list "The devices: every record in the sources, and its joins
+cli_cmd list "The hosts' records: every record in the sources, and its joins
 
-Every devices/<name>/device.yml in the sources. A device in two
+Every devices/<name>/device.yml in the sources. A host in two
 organisations has a record in each (source/name); each record's joins are
 its organisation's own. JOINS is each join as hub:state. --json has the
 identities, the joins with their spaces, and the path." --alias ls \
   --example "dvm ls" --example "dvm ls --owner=jdoe --json" \
   --table "DEVICE:device STATUS:status OWNER:owner OS:os JOINS:joins[] :name :source :tailscale :ssh :bus :path" --grant read
-cli_cmd show "One device: its record, its identities and its joins" --arg "device" \
+cli_cmd show "One host: its record, its identities and its joins" --arg "device" \
   --example "dvm show third" --example "dvm show acme/third --json" \
   --detail "device:Name status owner os name:- source tailscale:Tailscale ssh:SSH bus:Bus_key path joins[hub,spaces,state] posture{}" --grant read
-cli_cmd invite "Invite a device to join this host for spaces (on the hub)
+cli_cmd invite "Invite a host to join this one as a leaf for spaces (on the hub)
 
-Write the device's record in the source of the spaces (one source: a join
+Write the host's record in the source of the spaces (one source: a join
 shares the spaces of one organisation) with a join to this host, invited,
-commit and push it, and print the one line to run on the device: anfs
-device join <code>. The code names the source, the device and a one-time
+commit and push it, and print the one line to run on the leaf: anfs
+device join <code>. The code names the source, the host and a one-time
 nonce; it is not a credential (the record keeps only its hash). The owner
 is an hrm handle, or the organisation itself for its own hosts. The name
-is the device's host name on the bus (its ANFS_HOST)." --arg "device" \
-  --opt "--owner HANDLE: Who the device belongs to (an hrm handle, or the source's name)" \
+is the host's name on the bus (its ANFS_HOST)." --arg "device" \
+  --opt "--owner HANDLE: Who the host belongs to (an hrm handle, or the source's name)" \
   --opt "--spaces LIST...: The spaces to share, as wsm names them (comma-separated, or repeated)" \
   --opt "--hub NAME: The hub, when it is not this host" \
   --opt "--no-push: Commit, do not push" \
   --opt "-f --force: Invite again over a join that is not revoked" \
   --example "dvm invite third --owner jdoe --spaces acme/ops" \
   --example "anfs device invite sapphire --owner acme --spaces acme,acme/web"
-cli_cmd join "Join the hub an invitation names (on the device)
+cli_cmd join "Join the hub an invitation names (on the leaf)
 
-Pull the source the code names, gather this device's facts (its OS, its
+Pull the source the code names, gather this host's facts (its OS, its
 tailnet node through the tailnet adapter, its SSH host key's fingerprint, the
 first posture facts, which gate nothing yet), make its bus key pair if it
 has none (the private half stays here, 0600), write the public facts into
 its record with the join joined, commit and push. The hub's approve
 makes it active." --arg "code" \
   --opt "--no-push: Commit, do not push" \
-  --opt "-f --force: Take over a record whose bus key is not this device's" \
+  --opt "-f --force: Take over a record whose bus key is not this host's" \
   --example "anfs device join acme/third/5f0c..."
-cli_cmd approve "Approve a joined device (on the hub)
+cli_cmd approve "Approve a joined leaf (on the hub)
 
 Check the record (its bus key, its owner, its spaces) and show its
 posture (which gates nothing yet), set the join active, commit and push,
 approve its node on the tailnet (dvm help tailnet) and apply the bus
-(DVM_BUS_RELOAD: this host's NATS takes the device's key in an
+(DVM_BUS_RELOAD: this host's NATS takes the leaf's key in an
 account of its own, given the join's spaces only). Each step is an event." --arg "device" \
   --opt "--hub NAME: The join's hub, when it is not this host (the record only)" \
   --opt "--no-push: Commit, do not push" \
   --opt "--no-reload: Do not apply the bus (anfs bus reload nats later)" \
   --example "anfs device approve third"
-cli_cmd revoke "Revoke a device's join (on the hub), or every join of its record
+cli_cmd revoke "Revoke a leaf's join (on the hub), or every join of its record
 
 Set the join revoked, commit and push, and apply the bus: its key and its
 permissions leave this host's NATS. Its node leaves the tailnet when no
-join of the device is active any more in any record here (DVM_NODE_REMOVE;
+join of the host is active any more in any record here (DVM_NODE_REMOVE;
 --keep-node keeps it). --all revokes every join of the record; a join
 whose hub is another host is applied there when it reads the source." --arg "device" \
   --opt "--hub NAME: The join's hub, when it is not this host" \
@@ -133,13 +133,13 @@ whose hub is another host is applied there when it reads the source." --arg "dev
   --opt "--no-push: Commit, do not push" \
   --opt "--no-reload: Do not apply the bus (anfs bus reload nats later)" \
   --example "anfs device revoke third"
-cli_cmd lint "Check the device records
+cli_cmd lint "Check the hosts' records
 
 A row per finding: RECORD (source/name), LEVEL (error or warning),
 RULE and MESSAGE. Errors: a record that does not parse, a bad name, no
 owner or one hrm does not know, a bad bus key, a key that names a secret,
 a join with no hub, no spaces, spaces of another source or an unknown
-state, a bus key two devices claim. Warnings: an unknown key, a space
+state, a bus key two hosts claim. Warnings: an unknown key, a space
 with no id, an invite left on a join past invited. Exit 1 on an error" \
   --example "dvm lint" --example "dvm lint --level=error --json" \
   --table "RECORD:what LEVEL:level RULE:rule MESSAGE:message :file" --grant read

@@ -77,8 +77,8 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   rules loaded; the last `anfs bus test-notify`'s result). Kept by `ppm remove anfs/anfsd`.
 - Settings: `~/.config/anfsd/anfsd.env` (linked; `anfsd.local.env` for this machine):
   `ANFSD_BIN`, the stream's `ANFSD_STREAM_MAX_AGE` (90d) and `ANFSD_STREAM_MAX_BYTES` (1GiB), a hub's
-  `ANFSD_STAGING_MAX_BYTES` (16MiB: each device's staging stream; with ANFS it must fit in anfs/nats's
-  `ANFS_NATS_MAX_FILE`, so 64 devices at the defaults), the
+  `ANFSD_STAGING_MAX_BYTES` (16MiB: each leaf's staging stream; with ANFS it must fit in anfs/nats's
+  `ANFS_NATS_MAX_FILE`, so 64 leaves at the defaults), the
   duplicate window `ANFSD_DUP_WINDOW` (24h), the shipper's `ANFSD_SHIP_RATE` (100/s per space)
   and `ANFSD_SHIP_BURST` (1000), `ANFSD_MAX_RUNS` (2: runs at once on this machine),
   `ANFSD_PODMAN` (on; `off` never runs podman), `ANFSD_HOOKS_PORT` (empty: off; a port: the

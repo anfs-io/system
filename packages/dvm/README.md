@@ -1,11 +1,12 @@
 # dvm
 
-dvm, the device manager: a device's record, its public keys, and its joins to the hubs it shares
-spaces through. `anfs device <verb>` is dvm.
+dvm keeps the record of a host that joins hubs: its public keys, and its joins to the hubs it
+shares spaces through, where it is a leaf. `anfs device <verb>` is dvm (the command and the
+record's kind, `devices/`, keep their names for now).
 
 ```bash
-anfs device invite third --owner jdoe --spaces acme/ops   # on the hub: prints the line for the device
-anfs device join acme/third/5f0c...                       # on the device: its facts and key, joined
+anfs device invite third --owner jdoe --spaces acme/ops   # on the hub: prints the line for the leaf
+anfs device join acme/third/5f0c...                       # on the leaf: its facts and key, joined
 anfs device approve third                                 # on the hub: active; the bus takes its key
 anfs device revoke third                                  # on the hub: revoked; the key leaves the bus
 anfs device list                                          # DEVICE STATUS OWNER OS JOINS
@@ -18,20 +19,20 @@ The `dvm` skill (core's `skills/dvm`) tells agents how to use it.
 
 ## The model
 
-- **The identity is the device's; the spaces are each join's.** A device has one record per
+- **The identity is the host's; the spaces are each join's.** A host has one record per
   organisation, in the source of the spaces it shares there (a laptop that works for two
   organisations has a record in each), and one bus key pair, its own.
-- **The inviter is the hub.** A join names its hub (the host whose NATS the device's leaf
+- **The inviter is the hub.** A join names its hub (the host whose NATS the leaf
   connects to), the spaces it shares (one source per join: one organisation's spaces), and its
   state: `invited` → `joined` → `active` → `revoked`.
 - **Git is the channel, public keys only.** Every step is a commit to the organisation's source,
   pushed; the other host pulls it. Nothing secret is ever in a record: the private half of the
-  bus key stays on the device (`~/.local/state/dvm/bus.nk`, 0600), the invitation's code is a
+  bus key stays on the host (`~/.local/state/dvm/bus.nk`, 0600), the invitation's code is a
   one-time nonce whose hash only is recorded, and the tailnet's credential is the adapter's.
 - **The bus is filtered by space, per join.** anfs/nats renders a hub's NATS from the active
-  joins (`dvm __bus`): each device its own NATS account on the hub, given only the consumers
+  joins (`dvm __bus`): each leaf its own NATS account on the hub, given only the consumers
   anfsd's recorder makes for its joins' spaces and their acks, and giving the hub only its own
-  stream's API and deliveries. A device's NATS gets a remote to each hub it joined, signed with
+  stream's API and deliveries. A leaf's NATS gets a remote to each hub it joined, signed with
   its key. A host can be a leaf in one join and the hub of another.
 
 ## Records: `devices/<name>/device.yml`
@@ -55,7 +56,7 @@ posture:                        # the first facts, from join: they gate nothing 
   os_version: "15.2"
 ```
 
-The name is the device's host name on the bus (its `ANFS_HOST`); `join` refuses an invitation for
+The name is the host's name on the bus (its `ANFS_HOST`); `join` refuses an invitation for
 another name. A resource like any other (core's AGENTS.md, "Resources: the standard"): found
 across the sources by priority, a bare name the highest-priority source's, a lower one shadowed
 and reached by `<org>/<name>`.
@@ -65,18 +66,18 @@ and reached by `<org>/<name>`.
 1. **invite** (on the hub): checks the owner (`hrm show`, or the source's own name) and the
    spaces (`wsm ls --json`: they must have ids), writes the join `invited` with the nonce's
    hash, commits and pushes, and prints `anfs device join <source>/<device>/<nonce>`. Pass that
-   line to the device's person.
-2. **join** (on the device): pulls, matches the code, gathers the facts (the OS, the tailnet node
+   line to the leaf's person.
+2. **join** (on the leaf): pulls, matches the code, gathers the facts (the OS, the tailnet node
    from the adapter, the SSH host key's fingerprint, posture), makes the bus key pair once (the
    nats CLI), writes the public half and the facts, sets `joined`, drops the hash, commits and
    pushes.
 3. **approve** (on the hub): pulls, checks the record (the key, the owner, the spaces' ids),
    shows the posture, sets `active`, commits and pushes, approves the node on the tailnet, and
-   applies the bus (`DVM_BUS_RELOAD`, `anfs bus reload nats`: the device's account added; the
+   applies the bus (`DVM_BUS_RELOAD`, `anfs bus reload nats`: the leaf's account added; the
    hub's NATS restarts). The
-   device then pulls and runs `anfs bus reload nats`: its remote moves to its key.
+   leaf then pulls and runs `anfs bus reload nats`: its remote moves to its key.
 4. **revoke** (on the hub): sets `revoked`, commits and pushes, applies the bus (its account gone; the hub's
-   NATS restarts, so its leaf connection goes), and removes the node from the tailnet when no join of the device is active
+   NATS restarts, so its leaf connection goes), and removes the node from the tailnet when no join of the host is active
    any more in any record here (`--keep-node` keeps it). `--all` revokes every join of the
    record.
 
@@ -86,24 +87,24 @@ Each step logs an event in the machine scope: `io.anfs.device.{invited,joined,ap
 ## The bus (anfs/nats)
 
 `dvm __bus` (plumbing) prints what anfs/nats's `bus.sh` renders from: this host's key and seed
-path, the devices whose active joins name this host (`leaves`, merged by device: key and space
-ids), and the hubs this device joined (`hubs`: records named this host whose key is this
-device's). An approved join is the only way onto a hub: there are no shared-password leaves. On
-the hub each device may use only its own names and its spaces' consumers (anfs/nats's README);
-a hub stages each device's stream and takes only its spaces from it.
+path, the leaves whose active joins name this host (`leaves`, merged by host: key and space
+ids), and the hubs this host joined (`hubs`: records named this host whose key is this
+host's). An approved join is the only way onto a hub: there are no shared-password leaves. On
+the hub each leaf may use only its own names and its spaces' consumers (anfs/nats's README);
+a hub stages each leaf's stream and takes only its spaces from it.
 
 ## The tailnet adapter
 
 dvm names no provider. A provider's package puts an executable at
 `~/.local/lib/dvm.d/<package>/tailnet` (`links:` in its package.yml), which dvm finds; `dvm help
-tailnet` is the contract: `facts` (this device's node as JSON), `approve <node>`, `remove
+tailnet` is the contract: `facts` (this host's node as JSON), `approve <node>`, `remove
 <node>`; 69 when it cannot reach the tailnet (dvm warns and goes on; the record is written).
 `DVM_TAILNET` overrides it; `off` takes none.
 
 ## Lint
 
 `dvm lint`: an owner hrm does not know, a bus key that is not a user nkey, one key claimed by two
-devices, a field or identity that names a secret, a join's space in another source, an unknown
+hosts, a field or identity that names a secret, a join's space in another source, an unknown
 state, a hub that is not a host's name, an active join with no key (errors, exit 1); a space with
 no id here, an invite left on a join past invited, a key dvm does not read (warnings).
 
@@ -138,7 +139,7 @@ offboarding a person across hrm and dvm.
 `timeout 600 bats tests/<file>.bats </dev/null` with `PCM_*` unset: `dvm` (the flow between
 made-up hosts in temp HOMEs, the fixture organisations in `tests/fixtures` as bare remotes; stub
 nats, tailnet and reload) and `bus` (the same flow on real nats-server processes on loopback ports
-in the test's temp directory: two hubs, a space not shared does not pass; a device's key on a
-leaf that obeys no permissions of its own, `tests/rawleaf.py`, refused all but its own; skipped
+in the test's temp directory: two hubs, a space not shared does not pass; a leaf's key on a
+leaf connection that obeys no permissions of its own, `tests/rawleaf.py`, refused all but its own; skipped
 without the pinned nats-server and nats CLI). `anfs tool check dvm` checks the
 tool against the standard.

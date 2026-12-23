@@ -86,7 +86,7 @@ Packages and skills keep this record today.
 
 Some kinds come with a skill that teaches your coding agent how to write a good one:
 `pcm-containers` for containers, `pmm-images` for machine images, `hrm` for the records of
-the people you work with and `dvm` for joining your devices to a hub. Install it with
+the people you work with and `dvm` for joining your hosts to a hub. Install it with
 `psm install pcm-containers` and ask your agent for the container you want.
 
 ## Which kinds have which
@@ -100,7 +100,7 @@ the people you work with and `dvm` for joining your devices to a hub. Install it
 | Skills (psm) | yes | no | yes | linked | yes | no |
 | Spaces (wsm) | yes | no | no | linked | no | no |
 | People (hrm) | yes | no | no | read in place | not installed | `hrm` |
-| Devices (dvm) | yes | no | no | read in place | not installed | `dvm` |
+| Hosts' records (dvm's `devices/`) | yes | no | no | read in place | not installed | `dvm` |
 | Blueprints (a tool outside core) | yes | no | no | read in place | not installed | its tool's |
 | Targets (the same tool) | yes | no | no | read in place | not installed | no |
 

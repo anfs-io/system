@@ -3,11 +3,11 @@
 So you want to see how your machines are doing from your phone or another laptop, wherever you
 are, without opening anything to the internet or keeping one more password. This guide puts
 Grafana, the charts and dashboards, on your tailnet (the private network Tailscale makes between
-your own devices) and signs you in by your Tailscale account.
+your own computers and phones) and signs you in by your Tailscale account.
 
-**At the end**, `https://<host>.<tailnet>.ts.net/grafana/` opens Grafana on any of your devices
-on the tailnet, signed in as you. There is no Grafana password and no anonymous access, and the
-people you name as operators are Grafana Admins.
+**At the end**, `https://<host>.<tailnet>.ts.net/grafana/` opens Grafana on any of your
+computers or phones on the tailnet, signed in as you. There is no Grafana password and no
+anonymous access, and the people you name as operators are Grafana Admins.
 
 **What you need first:** a machine that runs telemetry and already serves the anfs ui on its
 tailnet name, with Tailscale signed in.
