@@ -518,6 +518,27 @@ SH
   [[ "$output" != *"From packages"* ]]
 }
 
+@test "Tools is the kinds register's: a tool per resource kind's first noun, its summary; a package's kind with no kernel edit" {
+  anfs_home
+  run "$ANFS" help
+  [[ "$output" == *$'\n  package, ppm '*"Packages: software and dotfiles (ppm <command>)"* ]]
+  [[ "$output" == *"machine, pmm"*"stack, stm"*$'\n  iso '*"ISOs: the catalog and the store (iso <command>)"* ]]
+  [[ "$output" != *"image,"* && "$output" != *"iso, iso"* && "$output" != *"item,"* ]]
+  # a package's declarations (the register's cache: ppm's tracker absent, so read as it is); a
+  # noun anfs declares itself (setup) keeps anfs's command; no summary: the name, capitalised
+  mkdir -p "$XDG_STATE_HOME/anfs/kinds"
+  printf '%s\n' "people resource person hrm person.yml package=anfs/hrm -- People: who they are" \
+    "widgets resource widget wdm widget.yml package=x/wdm" "setups resource setup stx setup.yml package=x/stx" \
+    "notes record note dsm - package=anfs/dsm -- Notes" > "$XDG_STATE_HOME/anfs/kinds/declared"
+  run "$ANFS" help
+  [[ "$output" == *"person, hrm "*"People: who they are (hrm <command>)"* ]]
+  [[ "$output" == *"widget, wdm "*"Widgets (wdm <command>)"* ]]
+  [[ "$output" != *"setup, stx"* && "$output" != *"note,"* ]]
+  stub hrm
+  run "$ANFS" person list
+  [ "$output" = "hrm: list" ]
+}
+
 @test "completion: the names start no process; after the name the executable is asked" {
   anfs_home
   stub anfs-x

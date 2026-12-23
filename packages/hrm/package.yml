@@ -10,4 +10,4 @@ depends:
 # The kind hrm owns (the kinds register, core's lib/anfs/kinds): people/<handle>/person.yml
 meta:
   kinds:
-    - {name: people, noun: person}
+    - {name: people, noun: person, summary: "People: their identities and a space's seats"}

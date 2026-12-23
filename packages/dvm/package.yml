@@ -15,4 +15,4 @@ depends:
 # The kind dvm owns (the kinds register, core's lib/anfs/kinds): devices/<name>/device.yml
 meta:
   kinds:
-    - {name: devices, noun: device}
+    - {name: devices, noun: device, summary: "Devices: a device's record and its joins to a hub"}

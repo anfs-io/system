@@ -71,10 +71,10 @@ resources is each tool's own `install` (`ppm install lgat/rails`, `pcm install l
 `psm install lgat/skill`, `wsm install lgat/tech`; `source/` means all of that kind).
 
 **The kinds register** (anfs-x11ls) is the one list of kinds: core's in the data file
-`distro/lib/anfs/kinds` (`<name> <class> <noun> <tool> <manifest> [flags]`, its header the
-reference), then the kinds ppm's installed packages declare in `package.yml` (`meta: {kinds:
-[{name: people, noun: person}]}`: class `resource`, tool the package's name and manifest
-`<noun>.yml` unless given), cached in `$ANFS_STATE_HOME/kinds/declared` and read again when ppm's
+`distro/lib/anfs/kinds` (`<name> <class> <noun> <tool> <manifest> [flags] [-- summary]`, its
+header the reference), then the kinds ppm's installed packages declare in `package.yml` (`meta:
+{kinds: [{name: people, noun: person, summary: "People: ..."}]}`: class `resource`, tool the
+package's name and manifest `<noun>.yml` unless given; the summary is `anfs -h`'s Tools line), cached in `$ANFS_STATE_HOME/kinds/declared` and read again when ppm's
 tracker or an installed package's `package.yml` changes (`lib/anfs/kinds.sh`). Two classes: a **resource kind** (a definition, one folder
 each in a source's `<name>/`, holding its manifest) and a **record type** (a dsm type in a space's
 docs store: dsm's items, units, docs and register). Everything that lists kinds reads it:
@@ -2924,7 +2924,12 @@ cli_dispatch "$@"
 
 **The tools as `anfs <kind>`.** anfs declares one command per tool, named for what it manages,
 with the tool's name as an alias, and execs the tool with the rest of the line (output, exit status
-and all):
+and all). The list is the kinds register's (anfs-x11ls: `anfs_kind_tools`, `lib/anfs/kinds.sh`):
+each tool that owns a resource kind, under its first kind's noun, the kind's summary (`-- <text>`
+in core's `kinds`, `summary:` in a package's `meta: kinds`; none: the name, capitalised) its line
+in "Tools", core's kinds first, then the installed packages' (`anfs person` is hrm only where
+anfs/hrm is installed); a noun or tool name anfs declares itself keeps anfs's command. So a
+package that declares a kind is under `anfs <noun>` with no kernel edit. Core's:
 
 | Command | Alias | Runs |
 | --- | --- | --- |
@@ -2933,6 +2938,8 @@ and all):
 | `anfs machine` | `anfs pmm` | `pmm` |
 | `anfs skill` | `anfs psm` | `psm` |
 | `anfs space` | `anfs wsm` | `wsm` |
+| `anfs stack` | `anfs stm` | `stm` |
+| `anfs iso` | | `iso` |
 
 - `anfs machine image build debian-13` is `pmm image build debian-13`; `anfs help machine` is
   `pmm help`; `anfs __complete machine ...` is `pmm __complete ...`. They are listed under "Tools"

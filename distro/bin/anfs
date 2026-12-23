@@ -387,22 +387,27 @@ argument, or --all), of the spaces SPEC names," \
 ! declare -F anfs_config_declare >/dev/null || anfs_config_declare
 cli_standard
 
-# The tools, by what each manages: the whole line goes to the tool (_anfs_forward)
+# The tools, by what each manages: the whole line goes to the tool (_anfs_forward). Generated from
+# the kinds register (lib/anfs/kinds.sh, anfs-x11ls): each tool that owns a resource kind, under its
+# first kind's noun (anfs package: ppm) with the tool's name an alias (anfs ppm), the kind's
+# summary its line; core's kinds, then the installed packages' (anfs person: hrm, where it is). A
+# noun anfs declares itself keeps anfs's command
 declare -A ANFS_TOOL_OF=()
 cli_section Tools
 _anfs_tool() {
   ANFS_TOOL_OF[$1]="$2"
-  cli_cmd "$1" "$3 ($2 <command>)" --alias "$2"
+  if [[ "$1" == "$2" ]]; then cli_cmd "$1" "$3 ($2 <command>)"
+  else cli_cmd "$1" "$3 ($2 <command>)" --alias "$2"
+  fi
 }
-_anfs_tool package   ppm "Packages: software and dotfiles"
-_anfs_tool container pcm "Containers: podman compose services"
-_anfs_tool machine   pmm "Machines, their images and networks"
-_anfs_tool skill     psm "Agent skills"
-_anfs_tool space     wsm "Spaces"
-_anfs_tool device    dvm "Devices: a device's record and its joins to a hub"
-_anfs_tool stack     stm "Stacks: resources applied together"
-ANFS_TOOL_OF[iso]=iso
-cli_cmd iso "ISOs: the catalog and the store (iso <command>)"
+if declare -F anfs_kind_tools >/dev/null; then
+  while IFS=$'\t' read -r _noun _tool _sum; do
+    [[ -n "$_noun" && -z "${CLI_KIND[$_noun]:-}" && -z "${CLI_ALIAS_TO[$_noun]:-}" ]] || continue
+    [[ "$_tool" == "$_noun" || ( -z "${CLI_KIND[$_tool]:-}" && -z "${CLI_ALIAS_TO[$_tool]:-}" ) ]] || continue
+    _anfs_tool "$_noun" "$_tool" "$_sum"
+  done < <(anfs_kind_tools)
+fi
+unset _noun _tool _sum
 
 # Commands from packages: an executable anfs-<name> in ~/.local/bin, for a name anfs does not
 # declare. Read from the file names alone, so help and completion start no process.

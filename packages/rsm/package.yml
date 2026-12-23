@@ -17,4 +17,4 @@ links: [.local/lib/rsm/]
 meta:
   schedule: {name: reports, every: 15m, run: [rsm, run, --due, -a, --commit], timeout: 1h}
   kinds:
-    - {name: reports, noun: report, manifest: report.md}
+    - {name: reports, noun: report, manifest: report.md, summary: "Reports: a space's, from its records and repos"}

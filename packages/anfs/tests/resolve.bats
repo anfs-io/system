@@ -479,7 +479,7 @@ kres() {
 printf '%s' '[{"package":"anfs/hrm","status":"installed","value":"[{\"name\":\"people\",\"noun\":\"person\"}]"},
  {"package":"anfs/dsm","status":"outdated","value":"[{\"name\":\"items\",\"class\":\"record\",\"noun\":\"item\"}]"},
  {"package":"anfs/x","status":"missing","value":"[{\"name\":\"xs\"}]"},
- {"package":"anfs/y","status":"installed","value":"{\"name\":\"ys\",\"tool\":\"yy\",\"installed\":true,\"nested\":true}"}]'
+ {"package":"anfs/y","status":"installed","value":"{\"name\":\"ys\",\"tool\":\"yy\",\"installed\":true,\"nested\":true,\"summary\":\"Ys: a summary\"}"}]'
 SH
   chmod +x "$ANFS_DISTRO_BIN/ppm"
   # an installed package: its tracker's first link leads to its package.yml, watched
@@ -491,10 +491,10 @@ SH
   printf 'files:\n  - ".config/hrm/hrm.env"\n' > "$PPM_STATE_HOME/installed/anfs/hrm.yml"
   anfs_kinds_load
   [ "$(grep '^#watch' "$ANFS_STATE_HOME/kinds/declared")" = "#watch $(cd -P "$T/src/packages/hrm" && pwd)/package.yml" ]
-  [ "$(grep -v '^#watch' "$ANFS_STATE_HOME/kinds/declared")" = "$(printf '%s\n' "people resource person hrm person.yml package=anfs/hrm   " \
-    "items record item dsm - package=anfs/dsm   " "ys resource y yy y.yml package=anfs/y installed nested ")" ]
+  [ "$(grep -v '^#watch' "$ANFS_STATE_HOME/kinds/declared")" = "$(printf '%s\n' "people resource person hrm person.yml package=anfs/hrm" \
+    "items record item dsm - package=anfs/dsm" "ys resource y yy y.yml package=anfs/y installed nested -- Ys: a summary")" ]
   [ "${ANFS_KIND_MANIFEST[people]} ${ANFS_KIND_TOOL[people]} ${ANFS_KIND_PACKAGE[people]}" = "person.yml hrm anfs/hrm" ]
-  [ "${ANFS_KIND_FLAGS[ys]}" = "installed nested" ]
+  [ "${ANFS_KIND_FLAGS[ys]}" = "installed nested" ] && [ "${ANFS_KIND_SUMMARY[ys]}" = "Ys: a summary" ]
   [ -z "${ANFS_KIND_CLASS[xs]:-}" ]
   # fresh: not read again (the stub would now fail)
   printf 'touch "%s/called"; exit 1\n' "$T" > "$ANFS_DISTRO_BIN/ppm"

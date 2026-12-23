@@ -27,4 +27,4 @@ meta:
   rpc: true
   sections: {agents: agm}
   kinds:
-    - {name: agents, noun: agent}
+    - {name: agents, noun: agent, summary: "Agents: harnesses, and what each runs"}

@@ -13,12 +13,16 @@ _ANFS_KINDS_SH=1
 # Every list of kinds reads it, never a list of its own. Loaded once a process, on first use:
 #   ANFS_KINDS                      every kind's name, core's first, in the register's order
 #   ANFS_KIND_CLASS[<name>]         resource or record
-#   ANFS_KIND_NOUN, _TOOL, _MANIFEST, _FLAGS (space-separated), _PACKAGE (core for core's)
+#   ANFS_KIND_NOUN, _TOOL, _MANIFEST, _FLAGS (space-separated), _PACKAGE (core for core's),
+#   _SUMMARY (the text after --; empty: none)
+#   anfs_kind_tools                 the tools that own a resource kind, one a line in the
+#                                   register's order: <noun> TAB <tool> TAB <summary> (anfs -h's Tools)
 #   anfs_kinds [resource|record]    the names, one a line (of one class)
 #   anfs_kind_has <name> <flag>     whether the kind has a flag (installed, nested, entries)
 ANFS_KINDS_FILE="${ANFS_KINDS_FILE:-${BASH_SOURCE[0]%/*}/kinds}"
 ANFS_KINDS=()
 declare -gA ANFS_KIND_CLASS=() ANFS_KIND_NOUN=() ANFS_KIND_TOOL=() ANFS_KIND_MANIFEST=() ANFS_KIND_FLAGS=() ANFS_KIND_PACKAGE=()
+declare -gA ANFS_KIND_SUMMARY=()
 _ANFS_KINDS_LOADED=""
 
 anfs_kinds_load() {
@@ -34,18 +38,25 @@ anfs_kinds_load() {
 # Lines of the register's format into the arrays; a name already known is kept as it was (core's
 # win, then the first package's). <package>: core, or empty (a cache line's package= flag)
 _anfs_kinds_read() {
-  local pkg="$1" name class noun tool manifest flags f p x
+  local pkg="$1" name class noun tool manifest flags f p x sum
   while read -r name class noun tool manifest flags; do
     [[ -n "$name" && "$name" != \#* ]] || continue
     [[ "$name" =~ ^[a-z][a-z0-9-]*$ && ( "$class" == resource || "$class" == record ) ]] || continue
     [[ -z "${ANFS_KIND_CLASS[$name]:-}" ]] || continue
-    p="$pkg" f=""
+    p="$pkg" f="" sum=""
+    # the summary: what follows -- (the manifest's place when a kind has no flags either)
+    if [[ "$manifest" == -- ]]; then sum="$flags" manifest="" flags=""
+    elif [[ "$flags" == "-- "* || "$flags" == -- ]]; then sum="${flags#--}" flags=""
+    elif [[ "$flags" == *" -- "* ]]; then sum="${flags#* -- }" flags="${flags%% -- *}"
+    fi
+    sum="${sum# }"
     for x in $flags; do
       case "$x" in package=*) p="${x#package=}" ;; *) f+="${f:+ }$x" ;; esac
     done
     ANFS_KINDS+=("$name")
     ANFS_KIND_CLASS[$name]="$class" ANFS_KIND_NOUN[$name]="${noun:-${name%s}}" ANFS_KIND_TOOL[$name]="${tool:--}"
     ANFS_KIND_MANIFEST[$name]="${manifest:--}" ANFS_KIND_FLAGS[$name]="$f" ANFS_KIND_PACKAGE[$name]="${p:-core}"
+    ANFS_KIND_SUMMARY[$name]="$sum"
   done
 }
 
@@ -93,7 +104,8 @@ _anfs_kinds_build() {
     | (if $c == "resource" then $n + ".yml" else "-" end) as $m
     | [.name, $c, $n, (.tool // ($p | sub("^.*/"; ""))), (.manifest // $m), "package=" + $p,
        (if .installed == true then "installed" else "" end), (if .nested == true then "nested" else "" end),
-       (if .entries == true then "entries" else "" end)] | join(" ")'
+       (if .entries == true then "entries" else "" end),
+       (if (.summary // "") != "" then "-- " + .summary else "" end)] | map(select(. != "")) | join(" ")'
   ) > "$cache.$$" 2>/dev/null || {
     # declarations that do not read are none until a package.yml or the tracker changes: kept
     # watched, never read again on every start
@@ -110,6 +122,19 @@ anfs_kinds() {
     [[ -z "${1:-}" || "${ANFS_KIND_CLASS[$n]}" == "$1" ]] && printf '%s\n' "$n"
   done
   return 0
+}
+
+anfs_kind_tools() {
+  local n t seen=" " s
+  anfs_kinds_load
+  for n in "${ANFS_KINDS[@]}"; do
+    t="${ANFS_KIND_TOOL[$n]}"
+    [[ "${ANFS_KIND_CLASS[$n]}" == resource && "$t" =~ ^[a-z][a-z0-9-]*$ && "$seen" != *" $t "* ]] || continue
+    seen+="$t "
+    s="${ANFS_KIND_SUMMARY[$n]:-}"
+    [[ -n "$s" ]] || s="${n^}"
+    printf '%s\t%s\t%s\n' "${ANFS_KIND_NOUN[$n]}" "$t" "$s"
+  done
 }
 
 anfs_kind_has() {

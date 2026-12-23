@@ -1,6 +1,6 @@
 # The kinds register (anfs-x11ls): every kind of thing anfs keeps, core's here, one a line:
 #
-#   <name> <class> <noun> <tool> <manifest> [<flag>...]
+#   <name> <class> <noun> <tool> <manifest> [<flag>...] [-- <summary>]
 #
 # name      the kind's folder in a source (resource) or its word in a docs store and the ui's
 #           URLs (record): packages, items. A space's resource in the ui's URLs, so no space, at
@@ -13,6 +13,8 @@
 # manifest  the file each resource's folder holds (package.yml): <noun>.yml, or a standard format
 #           with an x- extension where one exists (compose.yml with x-pcm)
 # flags     installed: its tool installs them (anfs source install runs it); nested: at any depth
+# -- text   its summary, the line of its tool in anfs -h's Tools (the tool's first kind's; none:
+#           the name, capitalised)
 #           (spaces); entries: one file of entries, <name>/<manifest>, not a folder each (isos)
 #
 # A package declares the kinds its tool owns in its package.yml, the same fields as a mapping
@@ -24,11 +26,11 @@
 # names, the ui's kinds (anfs catalog kinds). The order is the install order: ppm brings the
 # software the others run on, pmm's images build after the quick container installs, wsm's spaces
 # come last; implode runs them in reverse.
-packages    resource  package    ppm   package.yml  installed
-containers  resource  container  pcm   compose.yml  installed
-machines    resource  machine    pmm   machine.yml  installed
+packages    resource  package    ppm   package.yml  installed         -- Packages: software and dotfiles
+containers  resource  container  pcm   compose.yml  installed         -- Containers: podman compose services
+machines    resource  machine    pmm   machine.yml  installed         -- Machines, their images and networks
 images      resource  image      pmm   image.yml    installed
-skills      resource  skill      psm   SKILL.md     installed
-spaces      resource  space      wsm   space.yml    installed nested
-stacks      resource  stack      stm   stack.yml
-isos        resource  iso        iso   isos.yml     entries
+skills      resource  skill      psm   SKILL.md     installed         -- Agent skills
+spaces      resource  space      wsm   space.yml    installed nested  -- Spaces
+stacks      resource  stack      stm   stack.yml                      -- Stacks: resources applied together
+isos        resource  iso        iso   isos.yml     entries           -- ISOs: the catalog and the store
