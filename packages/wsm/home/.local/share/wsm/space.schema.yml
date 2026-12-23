@@ -104,7 +104,8 @@ properties:
   skills:
     title: Skills
     description: >-
-      Agent skills installed into the space's directory, for this space only (wsm skill install).
+      Agent skills installed into the space's directory (wsm skill install), and into each subspace's
+      that inherits them (wsm.inherit_skills).
     type: array
     default: []
     items:
@@ -272,6 +273,14 @@ properties:
         type: string
         enum: [auto, ask, "off"]
         default: ask
+      inherit_skills:
+        title: Inherit the skills above
+        description: >-
+          Whether the space has the skills of the space above it (as that one has them, up to the
+          root space) beside its own skills:, installed in its directory when it is installed or
+          entered. false: its own alone. Left out, the space above's, else true.
+        type: boolean
+        default: true
 
   stores:
     title: Stores

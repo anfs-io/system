@@ -64,16 +64,24 @@ EOF
   [ -L "$HOME/spaces/acme/tech/skills/hello/SKILL.md" ]
 }
 
-@test "a child space's install does not run its parent's skills, nor the parent's its child's" {
+@test "a child space inherits its parent's skills, in its own directory, at its own install; the parent's install never runs the child's" {
   skill_file org/skills hello
   space_def acme org <<<'skills: [{repo: ./skills}]'
   space_def acme org/team <<<'repositories: []'
+  local dir; dir=$(cd -P "$SD/org/skills" && pwd)
   wsm install acme/org/team >/dev/null
-  [ ! -s "$NPX_LOG" ]
+  run cat "$NPX_LOG"
+  [ "$output" = "$HOME/spaces/acme/org/team|add $dir -y -s hello -a pi" ] || { echo "$output"; false; }
+  : > "$NPX_LOG"
   wsm install acme/org >/dev/null
   run cat "$NPX_LOG"
   [ "${#lines[@]}" -eq 1 ]
   [[ "$output" == "$HOME/spaces/acme/org|add "* ]]
+  # inherit_skills: false, its own alone
+  space_def acme org/team <<<$'repositories: []\nwsm: {inherit_skills: false}'
+  : > "$NPX_LOG"
+  wsm install acme/org/team >/dev/null
+  [ ! -s "$NPX_LOG" ]
 }
 
 @test "no agent yet: waiting, exit 0, nothing run" {
@@ -490,4 +498,84 @@ EOF
   run wsm skill install -n acme/tech
   [ "$status" -eq 0 ]
   [[ "$output" == *"would link skill lib/hello"* ]]
+}
+
+# --- The cascade (anfs-49rxo): a space's skills reach its subspaces, as a setting ---------------
+
+@test "cascade: a root space's source skill reaches every subspace below it; each subspace adds its own" {
+  claude_harness
+  src_skill lib hello
+  src_skill lib bye
+  space_def acme <<<'skills: [lib/hello]'
+  space_def acme team <<<'skills: [lib/bye]'
+  space_def acme team/web <<<'{}'
+  wsm install acme acme/team acme/team/web >/dev/null
+  local d; d=$(cd -P "$BATS_TEST_TMPDIR/srcs/lib/skills/hello" && pwd)
+  for h in acme acme/team acme/team/web; do
+    [ "$(cd -P "$HOME/spaces/$h/.agents/skills/hello" && pwd)" = "$d" ] || { echo "$h"; false; }
+    [ "$(cd -P "$HOME/spaces/$h/.claude/skills/hello" && pwd)" = "$d" ] || { echo "$h"; false; }
+  done
+  # team's own reaches web, never the root
+  [ -L "$HOME/spaces/acme/team/.agents/skills/bye" ] && [ -L "$HOME/spaces/acme/team/web/.agents/skills/bye" ]
+  [ ! -e "$HOME/spaces/acme/.agents/skills/bye" ]
+  run wsm skill ls acme/team/web --json
+  [ "$(yq -p json -r '[.[] | .skill + "<" + .from] | join(" ")' <<< "$output")" = "acme/team/web/bye<acme/team acme/team/web/hello<acme" ] || { echo "$output"; false; }
+  [ "$(ls_field acme/team/web state)" = ok ]
+}
+
+@test "cascade: a subspace turns it off (wsm.inherit_skills: false), and below it inherits that; one below states true again" {
+  src_skill lib hello
+  space_def acme <<<'skills: [lib/hello]'
+  space_def acme team <<<'wsm: {inherit_skills: false}'
+  space_def acme team/web <<<'{}'
+  space_def acme team/api <<<'wsm: {inherit_skills: true}'
+  wsm install acme acme/team acme/team/web acme/team/api >/dev/null
+  [ -L "$HOME/spaces/acme/.agents/skills/hello" ]
+  [ ! -e "$HOME/spaces/acme/team/.agents/skills/hello" ]
+  [ ! -e "$HOME/spaces/acme/team/web/.agents/skills/hello" ]
+  # api inherits team's, and team has its own alone: nothing
+  [ ! -e "$HOME/spaces/acme/team/api/.agents/skills/hello" ]
+  run wsm show acme/team/web --json
+  [ "$(yq -p json -r '(.settings.values.wsm.inherit_skills | tostring) + " " + .settings.provenance[".wsm.inherit_skills"]' <<< "$output")" = "false acme/team" ] || { echo "$output"; false; }
+  # team inherits again: web and api with it
+  space_def acme team <<<'{}'
+  wsm install acme/team acme/team/web acme/team/api >/dev/null
+  [ -L "$HOME/spaces/acme/team/.agents/skills/hello" ] && [ -L "$HOME/spaces/acme/team/web/.agents/skills/hello" ] && [ -L "$HOME/spaces/acme/team/api/.agents/skills/hello" ]
+}
+
+@test "cascade: a skill the root space drops leaves the subspace at its install or entering (ls says it); a link of the person's stays" {
+  src_skill lib hello
+  src_skill lib bye
+  space_def acme <<<'skills: [lib/hello, lib/bye]'
+  space_def acme team <<<'{}'
+  wsm install acme acme/team >/dev/null
+  [ -L "$HOME/spaces/acme/team/.agents/skills/bye" ]
+  ln -s "$BATS_TEST_TMPDIR" "$HOME/spaces/acme/team/.agents/skills/mine"
+  space_def acme <<<'skills: [lib/hello]'
+  run wsm ls acme/team
+  [ "$output" = $'acme/team\tincomplete\t-\t-\twsm install acme/team (1 skill link no longer declared)' ] || { echo "$output"; false; }
+  cd "$HOME/spaces/acme/team"
+  run wsm enter </dev/null
+  [ "$output" = "wsm: acme/team: unlinked 1 skill link no longer declared" ] || { echo "$output"; false; }
+  [ ! -e "$HOME/spaces/acme/team/.agents/skills/bye" ] && [ -L "$HOME/spaces/acme/team/.agents/skills/hello" ]
+  [ -L "$HOME/spaces/acme/team/.agents/skills/mine" ]
+  [ "$(ls_field acme/team state)" = ok ]
+  # and by install: the root drops hello too
+  space_def acme <<<'repositories: []'
+  run wsm install acme/team
+  [[ "$output" == *"unlinked skill hello from .agents/skills/hello (no longer declared)"* ]] || { echo "$output"; false; }
+  [ ! -e "$HOME/spaces/acme/team/.agents/skills/hello" ]
+}
+
+@test "cascade: a skill the root space adds makes the subspace incomplete; entering links it" {
+  src_skill lib hello
+  space_def acme <<<'{}'
+  space_def acme team <<<'{}'
+  wsm install acme acme/team >/dev/null
+  space_def acme <<<'skills: [lib/hello]'
+  [ "$(ls_field acme/team state)" = incomplete ]
+  cd "$HOME/spaces/acme/team"
+  run wsm enter </dev/null
+  [ "$output" = "wsm: acme/team: linked 1 skill" ] || { echo "$output"; false; }
+  [ -L "$HOME/spaces/acme/team/.agents/skills/hello" ]
 }

@@ -1873,7 +1873,12 @@ help` documents the commands.
   `off`): what `wsm enter` does, which completes the space you are in (what `wsm ls` calls
   `incomplete` or `stale`) by install's own steps for that space: the links silently, a clone or
   the coordinator's setup by `on_enter` (auto does it, ask asks at a terminal and names it without
-  one), what is in the way never; `space.completed` when it did something. The shell's `wsm cd`
+  one), what is in the way never; `space.completed` when it did something. The second is
+  `inherit_skills` (anfs-49rxo; true by default): a space's skills (`_skill_rows`) are its own and,
+  while it inherits, its parent's as that one has them (`_skill_chain`, up to the root space or the
+  first that does not); installed in the subspace's directory at its install or entering, and a
+  link into a source's `skills/` no space of the chain declares any more is taken then
+  (`_skill_undeclared`; `wsm ls`: `N skill links no longer declared`). The shell's `wsm cd`
   runs it once there; every harness's start hook (agm's: anfs/claude's
   `~/.local/lib/agm.d/claude/hook start`) runs it in the session's directory with no terminal and
   puts what it said first in the session's context. agm's runner (`agm hook run start`) does not:

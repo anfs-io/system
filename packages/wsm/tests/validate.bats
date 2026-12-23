@@ -96,7 +96,7 @@ E
   [ "$status" -eq 1 ]
   [[ "$output" == *$'acme/tech\terror\trepositories\tinvalid repository acme/tech/repos/thing: a url is needed, or a source: (an anfs source\'s id)'* ]]
   [[ "$output" == *$'acme/tech\terror\trepositories[1]\thas no key branch (it takes url, source, name, path, role)'* ]]
-  [[ "$output" == *$'acme/tech\terror\tskills[1]\tis a number: it takes a string or a map (Agent skills installed into the space\'s directory, for this space only (wsm skill install))'* ]]
+  [[ "$output" == *$'acme/tech\terror\tskills[1]\tis a number: it takes a string or a map (Agent skills installed into the space\'s directory (wsm skill install), and into each subspace\'s that inherits them (wsm.inherit_skills))'* ]]
   [[ "$output" == *$'acme/tech\terror\tskills[2].repo\tis required'* ]]
   [[ "$output" != *"skills[0]"* ]]
 }
@@ -191,7 +191,7 @@ E
   run wsm validate acme/c --json </dev/null
   [ "$status" -eq 1 ]
   [ "$(yq -p json -r '.[0].field' <<< "$output")" = 'skills[0]' ]
-  [ "$(yq -p json -r '.[0].description' <<< "$output")" = "Agent skills installed into the space's directory, for this space only (wsm skill install)." ]
+  [ "$(yq -p json -r '.[0].description' <<< "$output")" = "Agent skills installed into the space's directory (wsm skill install), and into each subspace's that inherits them (wsm.inherit_skills)." ]
   cd "$BATS_TEST_TMPDIR"
   run wsm validate </dev/null
   [ "$status" -eq 64 ]

@@ -151,7 +151,7 @@ and anfs:, each value's layer named: space.yml, WSM_ANFS or wsm's default;
 --json merged: values, provenance, layers), its settings (wsm:, inherited
 down the spaces, each value's layer named; --json settings), the policy wsm
 install recorded beside that policy, and its space.yml as written. Its stores and its guard are not wsm's (stores:, guard:)" --arg "space" \
-  --detail "space:Name state status dir:Directory note id coordinator next:Next reason files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy settings:Settings recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml" --grant read
+  --detail "space:Name state status dir:Directory note id coordinator next:Next reason files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name,from] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy settings:Settings recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml" --grant read
 cli_cmd install "Link spaces and clone their repositories
 
 Link spaces into \$WSM_SPACES_HOME/<id> and clone their repositories,
@@ -283,9 +283,13 @@ where it came from (own, the ancestor's id, default) and its clone here
 cli_group skill "The agent skills the spaces declare
 
 The agent skills the spaces' space.yml files declare, installed into each space"
-cli_cmd "skill list" "Each skill an installed space declares, and its state there" --alias ls --arg "[spec]" \
+cli_cmd "skill list" "Each skill an installed space has, and its state there
+
+Each skill a space has, its own and those of the spaces above it while it
+inherits them (wsm.inherit_skills, a setting: true unless a space says
+false), and its state there; --json from names the space that states it" --alias ls --arg "[spec]" \
   --opt "$WSM_ALL_OPT" \
-  --table "SKILL:skill STATUS:status REPO:repo :space :name" --grant read
+  --table "SKILL:skill STATUS:status REPO:repo :space :name :from" --grant read
 cli_cmd "skill show" "One skill a space declares: its state, where it is, its SKILL.md
 
 One skill a space declares (<space id>/<name>, as skill ls names it): its
@@ -992,8 +996,8 @@ under no space is not linked.
                              # space gets a link here to it (path: the
                              # id's last segment when left out); url: to
                              # clone one no list has (anfs source add)
-  skills:                    # installed into the space's directory, for
-                             # this space only
+  skills:                    # installed into the space's directory, and
+                             # each subspace's that inherits them
     - anfs/pmm-images        # a source's skill (psm's addresses): linked,
                              # live, git-excluded
     - owner/repo:a-skill     # anything else: npx skills (owner/repo
@@ -1004,6 +1008,11 @@ under no space is not linked.
   containers: [postgres]     # what the space works with: references
   machines: [debian-13]      # (pcm's, pmm's names), shown by wsm show;
                              # pcm up and pmm up start them
+  wsm:                       # wsm's settings: inherited down the spaces,
+    on_enter: ask            # any space changes one (wsm show says
+    inherit_skills: true     # where each is from): what entering it does
+                             # (wsm help enter); the skills of the space
+                             # above too (false: its own alone)
 
 depends:, files:, a repository's ref:, a directory link (docs/) and
 platforms: went in wsm 0.17 (no space used them), links: in 0.51 (a source
@@ -2602,56 +2611,162 @@ _remove_links() {
 
 # --- skills: ---
 #
-# Only the declaring space: a subspace's directory is never a scope for its parent's skills.
+# A space's skills are its own skills: and, while its setting wsm.inherit_skills is true (the
+# default; anfs-49rxo), the skills of the space above it, as that one has them: up the spaces to
+# the root space, or to the first that does not inherit (_skill_chain). A subspace adds its own; an
+# inherited one it also states is its own once; inherit_skills: false is its own alone. A parent's
+# skills are installed in the subspace's directory when the subspace is installed or entered,
+# never by the parent's install; one the spaces above no longer state leaves it then
+# (_skill_undeclared: a link into a source's skills/ that no space of the chain declares).
 
-# The install rows of space <id> (lib/anfs/skill.sh's <label>|<repo>|<skills csv>|<agents csv>)
-# into SK_ROWS, each repo as the CLI takes it: a path resolved through links (cd -P: the CLI does
-# not follow linked directories), a relative one from the space.yml's directory in the source;
-# every skill of a path by name (a real status for each), "*" for a remote. SK_BAD counts the
-# entries that cannot be.
+# Whether space <id> inherits the skills of the space above it: its inherit_skills (SK_INHERIT,
+# once a space). The cascade as _settings_merged's, read straight (it has no machine layer, and wsm
+# ls asks it of every space): the nearest space at or above that states it, else wsm's default
+SK_CHAIN=()
+declare -A SK_INHERIT=()
+_skill_inherits() {
+  local s="$1" k v
+  if [[ -z "${SK_INHERIT[$1]+x}" ]]; then
+    SK_INHERIT[$1]="${WSM_SET_DEFAULT[inherit_skills]}"
+    while :; do
+      _meta_load "$s"
+      while IFS="$ANFS_US" read -r k v; do
+        [[ "$k" == inherit_skills && ( "$v" == true || "$v" == false ) ]] && SK_INHERIT[$1]="$v" && break 2
+      done <<< "${META_WSM[$s]:-}"
+      [[ -z "${SK_INHERIT[$s]+x}" || "$s" == "$1" ]] || { SK_INHERIT[$1]="${SK_INHERIT[$s]}"; break; }
+      _space_parent "$s" || break
+      s="$REPLY"
+    done
+  fi
+  [[ "${SK_INHERIT[$1]}" == true ]]
+}
+# The spaces whose skills: space <id> has, into SK_CHAIN: <id>, then each space above while the one
+# below inherits
+_skill_chain() {
+  local s="$1"
+  SK_CHAIN=("$s")
+  while _skill_inherits "$s" && _space_parent "$s"; do
+    s="$REPLY"
+    SK_CHAIN+=("$s")
+  done
+}
+
+# The install rows of space <id> (lib/anfs/skill.sh's <label>|<repo>|<skills csv>|<agents csv>,
+# the label the space that states it) into SK_ROWS, each repo as the CLI takes it: a path resolved
+# through links (cd -P: the CLI does not follow linked directories), a relative one from the
+# stating space.yml's directory in the source; every skill of a path by name (a real status for
+# each), "*" for a remote. SK_BAD counts the space's own entries that cannot be (an inherited one is
+# its own space's to say: left out quietly). Its own first, then each space's of SK_CHAIN, each
+# once.
 # An address (a string entry, psm's syntax: lib/anfs/skill.sh) that names a source's skill goes to
-# SK_LINKS instead, "<name>|<dir>|<address>": linked, never through the CLI.
-SK_ROWS=() SK_LINKS=() SK_BAD=0
+# SK_LINKS instead, "<name>|<dir>|<address>": linked, never through the CLI; SK_LINKS_FROM the
+# space that states each.
+SK_ROWS=() SK_LINKS=() SK_LINKS_FROM=() SK_BAD=0
 _skill_rows() {
-  local id="$1" repo names tag d
-  SK_ROWS=() SK_LINKS=() SK_BAD=0
+  local id="$1" repo names tag d st own have=$'\n'
+  SK_ROWS=() SK_LINKS=() SK_LINKS_FROM=() SK_BAD=0
   _meta_load "$id"
-  while IFS="$ANFS_US" read -r repo names tag; do
-    [[ -n "$repo$names$tag" ]] || continue
-    [[ -n "$repo" ]] || { warn "a skills: entry of $id has no repo"; SK_BAD=$((SK_BAD + 1)); continue; }
-    if [[ "$tag" == '!!addr' ]]; then
-      if ! anfs_skill_parse "$repo"; then
-        warn "$id: skills: $ANFS_SKILL_ERR"
-        SK_BAD=$((SK_BAD + 1))
-        continue
+  _skill_chain "$id"
+  _meta_load "${SK_CHAIN[@]}"
+  for st in "${SK_CHAIN[@]}"; do
+    own=false
+    [[ "$st" != "$id" ]] || own=true
+    while IFS="$ANFS_US" read -r repo names tag; do
+      [[ -n "$repo$names$tag" ]] || continue
+      if [[ -z "$repo" ]]; then
+        $own || continue
+        warn "a skills: entry of $id has no repo"; SK_BAD=$((SK_BAD + 1)); continue
       fi
-      if [[ "$ANFS_SKILL_HOW" == link ]]; then
-        SK_LINKS+=("$ANFS_SKILL_NAME|$ANFS_SKILL_DIR|$ANFS_SKILL_ADDR")
-      else
-        SK_ROWS+=("$id|$ANFS_SKILL_REPO|$ANFS_SKILL_NAME|")
-      fi
-      continue
-    fi
-    case "$repo" in
-      .|./*|../*|/*|"~"|"~/"*)
-        d=$(anfs_skill_expand "$repo")
-        [[ "$d" == /* ]] || d="${SPACE_DIR[$id]}/$d"
-        if ! d=$(cd -P -- "$d" 2>/dev/null && pwd -P); then
-          warn "no such skills directory in $id: $repo"
+      if [[ "$tag" == '!!addr' ]]; then
+        if ! anfs_skill_parse "$repo"; then
+          $own || continue
+          warn "$id: skills: $ANFS_SKILL_ERR"
           SK_BAD=$((SK_BAD + 1))
           continue
         fi
-        repo="$d"
-        if [[ "$tag" == '!!null' ]]; then
-          names=$(anfs_skill_dir_skills "$d" | paste -sd, -)
-          [[ -n "$names" ]] || { warn "no <skill>/SKILL.md in $(_display "$d") ($id)"; SK_BAD=$((SK_BAD + 1)); continue; }
+        if [[ "$ANFS_SKILL_HOW" == link ]]; then
+          [[ "$have" != *$'\n'"L|$ANFS_SKILL_NAME"$'\n'* ]] || continue
+          have+="L|$ANFS_SKILL_NAME"$'\n'
+          SK_LINKS+=("$ANFS_SKILL_NAME|$ANFS_SKILL_DIR|$ANFS_SKILL_ADDR") SK_LINKS_FROM+=("$st")
+        else
+          [[ "$have" != *$'\n'"R|$ANFS_SKILL_REPO|$ANFS_SKILL_NAME"$'\n'* ]] || continue
+          have+="R|$ANFS_SKILL_REPO|$ANFS_SKILL_NAME"$'\n'
+          SK_ROWS+=("$st|$ANFS_SKILL_REPO|$ANFS_SKILL_NAME|")
         fi
-        ;;
-      *) [[ "$tag" != '!!null' ]] || names='*' ;;
-    esac
-    [[ -n "$names" ]] || continue
-    SK_ROWS+=("$id|$repo|$names|")
-  done <<< "${META_SKILLS[$id]:-}"
+        continue
+      fi
+      case "$repo" in
+        .|./*|../*|/*|"~"|"~/"*)
+          d=$(anfs_skill_expand "$repo")
+          [[ "$d" == /* ]] || d="${SPACE_DIR[$st]}/$d"
+          if ! d=$(cd -P -- "$d" 2>/dev/null && pwd -P); then
+            $own || continue
+            warn "no such skills directory in $id: $repo"
+            SK_BAD=$((SK_BAD + 1))
+            continue
+          fi
+          repo="$d"
+          if [[ "$tag" == '!!null' ]]; then
+            names=$(anfs_skill_dir_skills "$d" | paste -sd, -)
+            if [[ -z "$names" ]]; then
+              $own || continue
+              warn "no <skill>/SKILL.md in $(_display "$d") ($id)"; SK_BAD=$((SK_BAD + 1)); continue
+            fi
+          fi
+          ;;
+        *) [[ "$tag" != '!!null' ]] || names='*' ;;
+      esac
+      [[ -n "$names" ]] || continue
+      [[ "$have" != *$'\n'"R|$repo|$names"$'\n'* ]] || continue
+      have+="R|$repo|$names"$'\n'
+      SK_ROWS+=("$st|$repo|$names|")
+    done <<< "${META_SKILLS[$st]:-}"
+  done
+}
+
+# The links in <home>'s skill places into a source's skills/ that space <id> no longer has (after
+# _skill_rows: not in SK_LINKS; a skill its own space.yml, or a space above it, dropped), into
+# SK_UNDECL (each link's path). Only wsm makes such links: a link elsewhere, or a copy, is not one
+SK_UNDECL=()
+_skill_undeclared() {
+  local home="$1" p l name want=$'\n' row i
+  local -a links=() texts=()
+  SK_UNDECL=()
+  # wsm links a source's skill into .agents/skills and each harness's folder: none there, none
+  [[ -d "$home/.agents/skills" ]] || return 0
+  _home_ok "$home" || return 0
+  anfs_skill_places "$home" project
+  for row in ${SK_LINKS[@]+"${SK_LINKS[@]}"}; do want+="${row%%|*}"$'\n'; done
+  for p in "${ANFS_SKILL_PLACES[@]}"; do
+    [[ -d "$p" ]] || continue
+    links=()
+    for l in "$p"/*; do
+      [[ -L "$l" && "$want" != *$'\n'"${l##*/}"$'\n'* ]] && links+=("$l")
+    done
+    (( ${#links[@]} )) || continue
+    # their texts in one readlink: only one that names a skills/<name> (not the skills CLI's own
+    # link to its copy in .agents/skills) is resolved, in this process
+    mapfile -t texts < <(readlink -- "${links[@]}" 2>/dev/null)
+    (( ${#texts[@]} == ${#links[@]} )) || continue
+    for i in "${!links[@]}"; do
+      l="${links[$i]}" name="${links[$i]##*/}"
+      [[ "${texts[$i]}" == */skills/"$name" && "${texts[$i]}" != *.agents/skills/"$name" ]] || continue
+      anfs_link_owner "$l" >/dev/null || continue
+      [[ "$_ANFS_P" == */skills/"$name" ]] || continue
+      SK_UNDECL+=("$l")
+    done
+  done
+}
+
+# Unlink them (SK_UNDECL, after _skill_undeclared) and their exclude lines; with <dry>, say so
+_skill_unlink_undeclared() {
+  local id="$1" home="$2" dry="$3" l
+  for l in ${SK_UNDECL[@]+"${SK_UNDECL[@]}"}; do
+    if $dry; then echo "  would unlink skill ${l##*/} (no longer declared)"; continue; fi
+    rm -f -- "$l"
+    _skill_exclude - "$home" "$l"
+    echo "  unlinked skill ${l##*/} from ${l#"$home"/} (no longer declared)"
+  done
 }
 
 # The names the CLI recorded in a space's skills-lock.json, "<name><US><source>" a line each (yq,
@@ -2708,9 +2823,12 @@ _agents() { $AGENTS_DONE || { AGENTS=$(anfs_skill_agents); AGENTS_DONE=true; }; 
 _space_skills() {
   local id="$1" dry="$2" row home rc=0
   _skill_rows "$id"
-  [[ ${#SK_ROWS[@]} -gt 0 || ${#SK_LINKS[@]} -gt 0 || $SK_BAD -gt 0 ]] || return 0
   _home_of "$id"
   home="$REPLY"
+  # what no space of its chain declares any more goes first (anfs-49rxo)
+  _skill_undeclared "$home"
+  _skill_unlink_undeclared "$id" "$home" "$dry"
+  [[ ${#SK_ROWS[@]} -gt 0 || ${#SK_LINKS[@]} -gt 0 || $SK_BAD -gt 0 ]] || return 0
   if $dry; then
     for row in ${SK_LINKS[@]+"${SK_LINKS[@]}"}; do
       echo "  would link skill ${row##*|}"
@@ -4295,15 +4413,15 @@ cmd_policy_list() {
 # A setting (the glossary's) is inherited down the spaces from the root space, and any space
 # changes it by stating its own: unlike a policy, never held to a direction. wsm's are scalars
 # under space.yml's wsm: (WSM_SETTINGS: each one's choices, wsm's default, the machine's default
-# and override settings). _settings_merged <id> merges them by lib/anfs/layers.sh, lowest first:
+# and override settings): on_enter (anfs-7lsa5, below), inherit_skills (anfs-49rxo, skills:). _settings_merged <id> merges them by lib/anfs/layers.sh, lowest first:
 # wsm's default, the machine's default (WSM_ON_ENTER), each space from the root space down to <id>
 # (a directory between with no space.yml is none), the machine's override (WSM_ON_ENTER_OVERRIDE),
 # each value with its layer, at .wsm.<name> (anfs_layers_get after it; the caller resets). A value
 # not among its choices is warned about and left out: the layer below it stands. No yq of its
 # own: each space's wsm: comes with its manifest (_meta_load: META_WSM).
-WSM_SETTINGS="on_enter"
-declare -A WSM_SET_CHOICES=([on_enter]="auto ask off")
-declare -A WSM_SET_DEFAULT=([on_enter]=ask)
+WSM_SETTINGS="on_enter inherit_skills"
+declare -A WSM_SET_CHOICES=([on_enter]="auto ask off" [inherit_skills]="true false")
+declare -A WSM_SET_DEFAULT=([on_enter]=ask [inherit_skills]=true)
 declare -A WSM_SET_MACHINE=([on_enter]=WSM_ON_ENTER)
 declare -A WSM_SET_OVERRIDE=([on_enter]=WSM_ON_ENTER_OVERRIDE)
 
@@ -4435,10 +4553,10 @@ _enter_ask() {
 # EN_NFILES and EN_NLEFT (its files to link, its leftovers to unlink), EN_SRCLINK and EN_SRCCLONE
 # (source: entries' paths), EN_CLONES (repositories' paths), EN_SKILLS, EN_COORD. 1 when there is
 # nothing to do (ok, invalid)
-EN_LINK=() EN_REST=() EN_LEFT=() EN_SRCLINK=() EN_SRCCLONE=() EN_CLONES=() EN_NFILES=0 EN_NLEFT=0 EN_SKILLS=false EN_COORD=false
+EN_LINK=() EN_REST=() EN_LEFT=() EN_SRCLINK=() EN_SRCCLONE=() EN_CLONES=() EN_NFILES=0 EN_NLEFT=0 EN_NSKILLS=0 EN_SKILLS=false EN_COORD=false
 _enter_plan() {
   local id="$1" src="${SPACE_SRC[$1]}" p="${SPACE_PATH[$1]}" coord f n=0 way=0 i home row lname ldir laddr pl miss=0
-  EN_LINK=() EN_REST=() EN_LEFT=() EN_SRCLINK=() EN_SRCCLONE=() EN_CLONES=() EN_NFILES=0 EN_NLEFT=0 EN_SKILLS=false EN_COORD=false
+  EN_LINK=() EN_REST=() EN_LEFT=() EN_SRCLINK=() EN_SRCCLONE=() EN_CLONES=() EN_NFILES=0 EN_NLEFT=0 EN_NSKILLS=0 EN_SKILLS=false EN_COORD=false
   LS_ST=invalid
   _state_load true "$src"
   _meta_load "$id"
@@ -4494,7 +4612,12 @@ _enter_plan() {
         [[ -L "$pl/$lname" || -e "$pl/$lname" ]] || { miss=$((miss + 1)); break; }
       done
     done
-    (( miss == 0 )) || { EN_SKILLS=true; EN_LINK+=("$miss skill$( (( miss == 1 )) || echo s)"); }
+    (( miss == 0 )) || { EN_SKILLS=true EN_NSKILLS=$miss; EN_LINK+=("$miss skill$( (( miss == 1 )) || echo s)"); }
+  fi
+  # a skill no space of its chain declares any more (anfs-49rxo): its links go
+  if (( R_SKLEFT > 0 )); then
+    EN_SKILLS=true
+    EN_LINK+=("unlink $R_SKLEFT skill link$( (( R_SKLEFT == 1 )) || echo s) no longer declared")
   fi
   if [[ "$coord" == outdated ]]; then
     EN_COORD=true
@@ -4620,7 +4743,13 @@ cmd_enter() {
   done
   if $EN_SKILLS; then
     _skill_rows "$id" 2>/dev/null
-    if _space_skill_links "$id" "$home" >/dev/null; then EO_DID+=("linked its skills"); else rc=1 EO_BAD+=("its skills' links"); fi
+    _skill_undeclared "$home"
+    d=${#SK_UNDECL[@]}
+    _skill_unlink_undeclared "$id" "$home" false >/dev/null
+    (( d == 0 )) || EO_DID+=("unlinked $d skill link$( (( d == 1 )) || echo s) no longer declared")
+    if (( EN_NSKILLS > 0 )); then
+      if _space_skill_links "$id" "$home" >/dev/null; then EO_DID+=("linked $EN_NSKILLS skill$( (( EN_NSKILLS == 1 )) || echo s)"); else rc=1 EO_BAD+=("its skills' links"); fi
+    fi
   fi
   # the rest: auto does it; ask asks at a terminal, names it without one
   if (( ${#EN_REST[@]} )); then
@@ -5191,7 +5320,7 @@ _ls_invalid() {
 # skills' links not in place
 _ls_disk() {
   local id="$1" home i p row lname ldir laddr
-  R_CLONES=0 R_SRCS=0 R_LINKED=0 R_SKILLS=0
+  R_CLONES=0 R_SRCS=0 R_LINKED=0 R_SKILLS=0 R_SKLEFT=0
   _home_of "$id"; home="$REPLY"
   for i in ${LK_CLONES[@]+"${!LK_CLONES[@]}"}; do
     [[ -e "$home/${LK_CLONES[$i]}" || -L "$home/${LK_CLONES[$i]}" ]] || R_CLONES=$((R_CLONES + 1))
@@ -5205,8 +5334,11 @@ _ls_disk() {
     esac
   done
   # a skill's link as skill ls judges it (missing, partial, missing src; replaced is yours), with
-  # no fork: its source's directory, then a link (or anything) at each place the harnesses read
+  # no fork: its source's directory, then a link (or anything) at each place the harnesses read;
+  # and R_SKLEFT, a link to a skill no space of its chain declares any more (anfs-49rxo)
   { _skill_rows "$id"; } 2>/dev/null
+  _skill_undeclared "$home"
+  R_SKLEFT=${#SK_UNDECL[@]}
   [[ ${#SK_LINKS[@]} -gt 0 ]] || return 0
   anfs_skill_places "$home" project
   for row in "${SK_LINKS[@]}"; do
@@ -5245,6 +5377,7 @@ _ls_state() {
     _ls_count why "$C_LEFT" leftover s
     _ls_count why "$(( R_CLONES + R_SRCS ))" repo s missing
     _ls_count why "$R_SKILLS" "skill link" s missing
+    _ls_count why "$R_SKLEFT" "skill link" s "no longer declared"
     case "${SID_RC[$id]:-1}" in
       1) idwhy="no id" ;;
       0)
@@ -5511,8 +5644,8 @@ cmd_show() {
     _meta_load "$id"
     ROWS=""
     _skill_list_rows "$id"
-    while IFS="$sep" read -r a b c d e; do
-      [[ -z "$a" ]] || anfs_entry skills "$a" "$b" status="$b" repo="$c" name="$e"
+    while IFS="$sep" read -r a b c d e f; do
+      [[ -z "$a" ]] || anfs_entry skills "$a" "$b" status="$b" repo="$c" name="$e" from="$f"
     done <<< "$ROWS"
     ROWS=""
     _roles_load
@@ -6811,11 +6944,12 @@ _skill_list_rows() {
   if [[ ${#SK_LINKS[@]} -gt 0 ]]; then
     local lrow lname ldir laddr
     _home_of "$id"
-    for lrow in "${SK_LINKS[@]}"; do
-      IFS='|' read -r lname ldir laddr <<< "$lrow"
+    local li
+    for li in "${!SK_LINKS[@]}"; do
+      IFS='|' read -r lname ldir laddr <<< "${SK_LINKS[$li]}"
       if [[ -z "${INSTALLED[$id]:-}" ]]; then st=""
       else st=$(anfs_skill_link_state "$REPLY" project "$lname" "$ldir"); fi
-      _row "$id/$lname" "$st" "$laddr" "$id" "$lname"
+      _row "$id/$lname" "$st" "$laddr" "$id" "$lname" "${SK_LINKS_FROM[$li]}"
     done
   fi
   [[ ${#SK_ROWS[@]} -gt 0 ]] || return 0
@@ -6836,7 +6970,7 @@ _skill_list_rows() {
       elif [[ -z "$AGENTS" ]]; then st=waiting
       elif [[ "$n" == '*' ]]; then st='*'
       else st=$(anfs_skill_status "$n" "$AGENTS"); fi
-      _row "$id/$n" "$st" "$repo" "$id" "$n"
+      _row "$id/$n" "$st" "$repo" "$id" "$n" "${row%%|*}"
     done
   done
 }

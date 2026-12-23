@@ -94,7 +94,7 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 | `wsm repo ssh [SPEC]` | Switches the clones under `SPEC` whose origin is a GitHub https URL to ssh (`<id>: origin -> git@...`), as `anfs source ssh`. `space.yml` is the source's and is not edited: an https URL in it is noted (`<id>: https in space.yml`) |
 | `wsm repo push [SPEC\|REPOSITORY...] [--all] [-n]` | Pushes the current branch of each named clone (as `repo ls` names it), of the clones under each SPEC (resolved as `repo ls` resolves it: `cnfs/partitia` that space's, `cnfs/` every space under it; ahead ones pushed, the rest `up to date`; a bare id with none of its own but children with some says `did you mean cnfs/?`), or of every one ahead of its upstream (`--all`), with plain `git push`: never forced, no `--set-upstream`; uncommitted changes stay and the commits still go. One row each, `REPOSITORY STATUS BRANCH UPSTREAM` (`pushed N`, `pushed N (after version bump)`: the pre-push hook bumped versions and refused with `bumped: push again`, so it was pushed once more; `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`); `-n` says what would be pushed. Exit 1 when one was not pushed. Neither names nor `--all` lists the ones ahead. As `anfs source push` |
 | `wsm repo move REPOSITORY SPACE [-n] [-v] [-i]` | Moves a repository to another space (any source's): its entry leaves the one `space.yml` for the other with its comments and keys, and its clone moves in one rename, its uncommitted changes, stashes, branches and worktrees with it (the worktrees elsewhere are repaired, a job's record of it as `anfs work`'s origin follows). A `source:` entry's link moves; the source stays where anfs keeps it. REPOSITORY as `repo ls` names it, `<space>/<name>`, a bare name from the directory, or the end of one id; SPACE as `show` takes one. Refused, with nothing changed, when something is at the new place, it is on another filesystem, the space it goes to is not installed (while there is a clone to move), or either `space.yml` cannot be edited as text without changing more than the entry (a list on one line: write one entry a line). What else in the `space.yml` names it (`stores:`, `guard:`) is said (with `-v` or `-n`), not edited. As `mv`: silent when it is done, `-v` says each step as it is done (`moved`, `edited`, `repaired`), `-n` each step it would take; it does not ask, `-i` asks first. Nothing is committed but with `--commit`: it says which sources to commit in |
-| `wsm skill ls [SPEC]` | Each skill the spaces under `SPEC` declare, and its state in the space: `SKILL STATUS REPO` (`ok`, `partial`, `missing`, `waiting` for an agent, `*` for a whole remote repo; a linked one `replaced`, `missing src`; `-` while the space is not installed) |
+| `wsm skill ls [SPEC]` | Each skill the spaces under `SPEC` have (their own, and those of the spaces above that they inherit: `--json` `from`, the space that states it), and its state in the space: `SKILL STATUS REPO` (`ok`, `partial`, `missing`, `waiting` for an agent, `*` for a whole remote repo; a linked one `replaced`, `missing src`; `-` while the space is not installed) |
 | `wsm skill show SPACE/NAME` | One skill a space declares: its state, how it is installed (`link`, `npx`), its directory, each place in the space it is linked or copied to with that one's state, and its `SKILL.md` |
 | `wsm skill install [SPEC] [-n]` | Installs the declared skills of the installed spaces under `SPEC` into their directories (the skills half of `install`) |
 | `wsm skill rm [-y] SPEC...` | Asks, then removes a space's declared skills from it, or one (`<space id>/<name>`); skills it does not declare stay |
@@ -170,6 +170,21 @@ space, each space down to this one, the machine's override (`WSM_ON_ENTER_OVERRI
 off on this machine). `wsm show SPACE` has the settings merged, each value with its layer (`--json`:
 `settings`, layers.sh's values and provenance); a value that is not one of the choices is warned
 about and left out (the layer below stands), and `wsm validate` says it.
+
+## Skills down the spaces
+
+A space's skills are its own `skills:` and, while its setting `wsm.inherit_skills` is true (the
+default; anfs-49rxo), the skills of the space above it as that one has them: up the spaces to the
+root space, or to the first that does not inherit. A subspace adds its own; a skill it states that
+a space above states too is installed once; `inherit_skills: false` is its own alone, and the
+subspaces below it inherit that unless one says `true` again (a setting: the cascade as
+`on_enter`'s). An inherited skill is installed in the subspace's own directory when the subspace is
+installed or entered (`wsm install acme/team`, `wsm cd acme/team`), never by the parent's install:
+`wsm ls` says `incomplete` (`1 skill link missing`) until then. One the spaces above no longer state
+leaves it the same way (`N skill links no longer declared`): a link in its skill places into a
+source's `skills/` that no space of its chain declares is wsm's, and goes; a link or copy of
+yours stays. An inherited entry that cannot be (no such skill) is its own space's to say: the
+subspace leaves it out quietly.
 
 ## The state: wsm ls
 
@@ -282,7 +297,7 @@ repositories:               # paths relative to the space's directory
     name: docs              # optional; left out, the URL's last part
   - source: anfs/kernel       # an anfs source by its id: its clone stays where anfs keeps it, linked here
     path: core              # optional; left out, the id's last segment (url: clones one no list has)
-skills:                     # agent skills in the space's directory, for it alone
+skills:                     # agent skills in the space's directory, and each subspace's that inherits them
   - anfs/pmm-images                  # a source's skill: linked, live (git-excluded)
   - vercel-labs/agent-skills:deploy-to-vercel   # anything else: npx skills (no :skill: all)
   - repo: ./skills                   # the older form, npx's: a repo or a path relative to
@@ -297,6 +312,7 @@ containers: [postgres, anfs/valkey] # what the space works with: references (pcm
 machines: [debian-13]                #   and pmm's; never started by wsm
 wsm:                        # wsm's settings: inherited down the spaces, any space changes one
   on_enter: ask                      #   auto | ask | off: what entering it does ("Entering a space")
+  inherit_skills: true               #   the skills of the space above too ("Skills down the spaces")
 ```
 
 **The top-level keys are the space's resources** (anfs-pvkbg), each read by the one tool that
