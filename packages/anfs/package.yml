@@ -3,9 +3,10 @@ author: rjayroach
 description: "anfs's settings, shell helpers, git hooks and iso"
 # anfs/anfs is what anfs puts in your home beside the installed anfs (core's distro/: the anfs
 # command, the library every tool shares and the package installer, from Homebrew or a checkout):
-# its settings, the shell helpers, the git hook pieces, anfs hook and iso (jobs, agm work, are
-# agm's since anfs-x11ls). It depends on ppm's package (its settings and shell helpers). The
-# toolkit (every tool and the software they run on) is the stack anfs/system (stacks/system/stack.yml),
+# its settings, the shell helpers, the git hook pieces and iso (jobs, agm work, are agm's, and
+# anfs hook, which wires the pieces, anfs/dev's, since anfs-x11ls). It depends on ppm's package (its
+# settings and shell helpers). The toolkit (every tool and the software they run on) is the stack
+# anfs/system (stacks/system/stack.yml),
 # which anfs setup installs with `stm install system` and `anfs implode` removes. The tools don't
 # declare a dependency back on anfs: like yq it is base software, always present.
 depends: [ppm]
@@ -13,7 +14,7 @@ depends: [ppm]
 # anfs onboard): pickers, filters, masked input. Without it, the plain prompts.
 brew: [gum]
 # ~/.local/lib/anfs.d/anfs is one link: anfs/anfs's own pieces of the git hook runner (the library's
-# git-hooks/, which a repo's core.hooksPath points at: anfs hook): pre-commit (the manifests, the
+# git-hooks/, which a repo's core.hooksPath points at: anfs/dev's anfs hook): pre-commit (the manifests, the
 # bands, the layering check), pre-push (patch bumps where a repo asks for them)
 links: [.local/lib/anfs.d/anfs/]
 # anfs onboard's own steps (lib/anfs/onboard.sh runs them; the questions are declared as any

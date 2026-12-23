@@ -459,16 +459,15 @@ SH
 
 @test "a declared command wins over anfs-<its name>, an alias too; an unknown name is still 64" {
   anfs_home
-  stub anfs-callback
+  stub anfs-log
   stub anfs-ppm
   stub ppm
-  run "$ANFS" callback list
-  [ "$status" -eq 0 ]
-  [ "$output" = "no callbacks registered" ]
+  run "$ANFS" log
+  [[ "$output" != *"anfs-log:"* ]]
   run "$ANFS" ppm --version
   [ "$output" = "ppm: --version" ]
   run "$ANFS" help
-  [[ "$output" != *"anfs-callback"* && "$output" != *"anfs-ppm"* ]]
+  [[ "$output" != *"anfs-log"* && "$output" != *"anfs-ppm"* ]]
   run "$ANFS" bogus
   [ "$status" -eq 64 ]
   [[ "$output" == *"anfs: unknown command 'bogus'"* ]]

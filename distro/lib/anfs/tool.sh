@@ -509,7 +509,8 @@ _tc_onboard() {
   _tc_row "$name" onboard ok "$n question$( (( n == 1 )) || echo s), each with a prompt and a help; no tool names or ids; choices named" "$id" ""
 }
 
-# The code of tool <t> in package <dir>: its command and its libraries (lib/<t>/), one per line;
+# The code of tool <t> in package <dir>: its command, its libraries (lib/<t>/) and the core
+# libraries it sources by name, one per line;
 # with <all>, every library the package ships (a tool declared in a shared one: iso's lib/anfs/iso.sh)
 _tc_code() {
   printf '%s\n' "$1/home/.local/bin/$2"
@@ -519,6 +520,13 @@ _tc_code() {
     # every file, as settings.bats reads it (pcm's edges/cloudflare-tunnel has no .sh)
     [[ ! -d "$1/home/.local/lib/$2" ]] || find "$1/home/.local/lib/$2" -type f ! -path '*/template/*'
   fi
+  # a core library the command sources by name for its own work (anfs/dev's anfs-tool: tool.sh),
+  # beyond the bootstrap's loop: its code too
+  local l
+  [[ ! -f "$1/home/.local/bin/$2" ]] ||
+    while IFS= read -r l; do
+      [[ ! -f "$ANFS_LIB_DIR/$l" ]] || printf '%s\n' "$ANFS_LIB_DIR/$l"
+    done < <(sed -n 's|^[[:space:]]*source "\$ANFS_LIB_DIR/\([a-z0-9_-]*\.sh\)".*|\1|p' "$1/home/.local/bin/$2" | sort -u)
 }
 
 # The static checks of tool <t>; true when it is a cli.sh tool (the run checks follow)
@@ -548,7 +556,8 @@ _tc_static() {
   env="$pkg/home/.config/$t/$t.env"
   up="${t^^}"; up="${up//-/_}"
   local declares=false
-  grep -q 'anfs_config_declare' "${code[@]}" 2>/dev/null && declares=true
+  # a call, not a mention (a comment, a message: this file's own)
+  grep -Eq '^[^#]*(^|[;|&! ]|\|\|)[[:space:]]*anfs_config_declare([[:space:]]*$|[[:space:];])' "${code[@]}" 2>/dev/null && declares=true
   if [[ -f "$env" ]]; then
     for n in $(anfs_tool_read_settings "$t" "$env" "${code[@]}"); do
       anfs_tool_file_settings "$env" | grep -qx "$n" || undoc+=" $n"

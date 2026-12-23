@@ -38,9 +38,6 @@
 #   event validate [spec-or-file...] [--all]
 #                                      the log (or files) against the event spec, through
 #                                      anfsd validate (anfs/anfsd)
-#   tool new <name> [--source S] [--description TEXT] [--records]
-#                                      a new tool, to the standard (lib/anfs/tool.sh, tool/template)
-#   tool check <package>...            tools against the standard's mechanical rules: CHECK STATUS DETAIL
 #   implode [-y] [--all]               the other stacks, the tools' implodes, the system stack,
 #                                      then anfs itself; --all also what
 #                                      install.sh added (Homebrew when it installed it)
@@ -50,8 +47,8 @@
 #   iso (iso: the ISO catalog and store, lib/anfs/iso.sh)
 #
 # From packages: `anfs <name>`, when anfs declares no such command, execs ~/.local/bin/anfs-<name>
-# with the rest of the line (anfs/anfsd's anfs bus, anfs/anfs's anfs hook). Nothing of a package is
-# sourced into anfs, and a declared command always wins.
+# with the rest of the line (anfs/anfsd's anfs bus; anfs/dev's anfs tool, callback and hook).
+# Nothing of a package is sourced into anfs, and a declared command always wins.
 #
 # Cherry-picking within a source is each tool's business: ppm install lgat/rails,
 # pcm install lgat/postgres, wsm install lgat/tech.
@@ -333,14 +330,6 @@ that is still there (mise and its tools, the base formulas,
 Homebrew if it installed it)." \
   --opt "-y --yes: Do not ask before imploding" \
   --opt "--all: That too, and nothing that was on the machine before anfs"
-cli_group callback "The callbacks: who listens to which tool's, with which handler"
-cli_cmd "callback list" "Who listens to which tool's callbacks
-
-Who listens to which tool's callbacks (ppm invokes
-package.installed and package.removed, wsm space.installed
-and space.removed): tool, listener, ok or stale, handler,
-the callbacks it hears (-: every one)" \
-  --table "TOOL:tool LISTENER:listener STATUS:status HANDLER:handler ON:on" --grant read
 cli_cmd setup "Make the installed anfs yours: core, its packages, the sources, the toolkit
 
 Make the installed anfs yours (install.sh runs it after brew install
@@ -384,33 +373,6 @@ the toolkit's tools, never a shell; a write needs --grant write, and a
 command that needs a terminal (cli_cmd --grant terminal) is error 77" \
   --opt "--grant GRANT: read (the default) or write" \
   --opt "--token: The first line must be {\"token\":\"...\"}; the token is the grant (the socket's TCP mode)"
-cli_group tool "Write a new tool to the standard, and check tools against it"
-cli_cmd "tool new" "Write a new tool: a package that installs and passes its tests
-
-Write a new tool into a source's packages/<name>/ (the package
-<org>/<name>): package.yml, the
-command on core's libraries (a list, show, the config group; with
---records install and remove that record who asked, --by), its
-<name>.env, completion, tests/<name>.bats and a README. It installs and
-passes its tests as written; replace its example items with what it
-manages. The anfs-tool skill has the rules. Refuses a package that is
-there (73). --commit commits it in the source." --writes-source \
-  --opt "--source SOURCE: The source to write into: its id (rjayroach, anfs/kernel), or a directory (default: your own)" \
-  --opt "--description TEXT: One line, under 80 characters, for package.yml and the help" \
-  --opt "--records: With install and remove that record who asked (record.sh, --by)" \
-  --arg "name" \
-  --example "anfs tool new notes --description 'notes: a note per file, listed'" \
-  --example "anfs tool new notes --source ~/src/mine  # a source by its directory"
-cli_cmd "tool check" "Check tools against the standard: CHECK STATUS DETAIL
-
-Check packages' tools against the standard's mechanical rules, each
-tool run in a temp HOME: package.yml, the description, the libraries,
-settings, tests, completion, no Error: lines, the help's levels and
-widths, the bare help's time, an unknown command, --json, a list in
-80 columns, no colour piped. ok, fail, warn, skip; exit 1 on a fail." \
-  --arg "package...: A package (a name, <org>/<name>, or its directory)" \
-  --example "anfs tool check ppm" --example "anfs tool check --status=fail anfs/pcm anfs/tsm" \
-  --table "CHECK:check STATUS:status DETAIL:detail :package :rule" --grant read
 ! declare -F anfs_report_cli >/dev/null || anfs_report_cli
 ! declare -F anfs_notify_cli >/dev/null || anfs_notify_cli
 ! declare -F anfs_event_cli >/dev/null ||
@@ -587,29 +549,10 @@ complete_spec() {
   "$REPLY" __complete event ls "" 2>/dev/null | cut -f1
 }
 
-# --- callbacks, log (lib/anfs/callbacks.sh, log.sh) ----------------------------------------------
+# --- log (log.sh) ---------------------------------------------------------------------------------
 
 _need_lib() {
   declare -F "$1" >/dev/null || die "$ANFS_LIB_DIR is out of date (no ${2}): upgrade anfs, or set ANFS_LIB"
-}
-
-# ppm's handlers are functions of a package's install.sh, not commands: ok while the package that
-# registered is installed. (anfs_callback_list asks <tool>_callback_state when there is one.)
-ppm_callback_state() {
-  [[ -f "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed/${1%%/*}/${1#*/}.yml" ]] && echo ok || echo stale
-}
-
-# Read-only: why did my listener not run? To watch an event happen, run the tool with -d.
-cmd_callback_list() {
-  _need_lib anfs_callback_list callbacks.sh
-  local out
-  out=$(anfs_callback_list)
-  if [[ -z "$out" ]]; then
-    if declare -F anfs_json_on >/dev/null && anfs_json_on; then echo '[]'; else echo "no callbacks registered"; fi
-    return 0
-  fi
-  _need_lib anfs_table table.sh
-  printf '%s\n' "${out//$'\t'/$ANFS_US}" | anfs_table
 }
 
 cmd_log() {
@@ -781,14 +724,6 @@ complete_source() { gitsrc_collect 2>/dev/null; printf '%s\n' "${GITSRC_NAMES[@]
 complete_organization() { gitsrc_collect 2>/dev/null; printf '%s\n' "${GITSRC_O_NAMES[@]}"; }
 complete_tool()   { printf '%s\n' $ANFS_TOOLS; }
 
-# anfs tool (lib/anfs/tool.sh): sourced only for these commands
-_tool_lib() {
-  # shellcheck source=/dev/null
-  if [[ -f "$ANFS_LIB_DIR/tool.sh" ]]; then source "$ANFS_LIB_DIR/tool.sh"; fi
-  _need_lib "$1" tool.sh
-}
-cmd_tool_new()   { _tool_lib anfs_tool_new; anfs_tool_new "$@"; }
-cmd_tool_check() { _tool_lib anfs_tool_check; anfs_tool_check "$@"; }
 
 
 # True when <source> (an organisation: any of its sources) holds <kind>/

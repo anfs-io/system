@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # lib/anfs/callbacks.sh: registering with a tool, and the tool invoking the callbacks of whoever did.
-# Also `anfs callback list` and `anfs log`, the commands over this and log.sh.
+# Also `anfs log`, the command over log.sh (anfs callback list is anfs/dev's).
 # Run: bats packages/anfs/tests/
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
@@ -211,22 +211,6 @@ anfs_cmd() {
     "$BATS_TEST_DIRNAME/../../../distro/bin/anfs" "$@"
 }
 
-@test "anfs callback list: every registration; ppm's are ok while the package is installed" {
-  run anfs_cmd callback list
-  [ "$output" = "no callbacks registered" ]
-  anfs_callback_register wsm stack/obsidian "listener x" --on space.installed space.removed
-  anfs_callback_register ppm core/psm psm_ppm_changed
-  anfs_callback_register ppm core/gone old_fn
-  mkdir -p "$XDG_STATE_HOME/ppm/installed/core"
-  echo "version: 0.1.0" > "$XDG_STATE_HOME/ppm/installed/core/psm.yml"
-  run anfs_cmd callback list
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"ppm"$'\t'"core/psm"$'\t'"ok"$'\t'"psm_ppm_changed"* ]]
-  [[ "$output" == *"ppm"$'\t'"core/gone"$'\t'"stale"$'\t'"old_fn"* ]]
-  [[ "$output" == *"wsm"$'\t'"stack/obsidian"$'\t'"ok"$'\t'"listener x"$'\t'"space.installed,space.removed"* ]]
-  run anfs_cmd callback list wsm
-  [ "${#lines[@]}" -eq 1 ]
-}
 
 @test "anfs log: the whole log, or one tool's" {
   CLI_TOOL=wsm anfs_warn "from wsm"

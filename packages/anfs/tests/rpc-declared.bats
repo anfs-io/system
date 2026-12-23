@@ -241,8 +241,6 @@ SH
   g() { "$@" | tr '\0' ' ' | cut -d' ' -f1; }
   [ "$(g "$d/anfs" __grant config get X)" = read ]
   [ "$(g "$d/anfs" __grant log)" = read ]
-  [ "$(g "$d/anfs" __grant callback list)" = read ]
-  [ "$(g "$d/anfs" __grant tool check ppm)" = read ]
   [ "$(g "$d/anfs" __grant report diag)" = read ]
   [ "$(g "$d/anfs" __grant report check)" = read ]
   [ "$(g "$d/ppm" __grant check)" = read ]

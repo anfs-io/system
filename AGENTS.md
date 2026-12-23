@@ -1480,7 +1480,8 @@ its SHA256SUMS, core pins anfsd from it): `anfs rpc`'s version and the ui's Abou
 
 core ships a thin git hook runner, the installed anfs's `lib/anfs/git-hooks/` (`run`, and `pre-commit`,
 `commit-msg`, `pre-push` links to it); a repo uses it through its own `core.hooksPath`, set by
-`anfs hook install <repo>` (or `ANFS_HOOKS_REPOS`), never the global one. The runner runs the
+`anfs hook install <repo>` (anfs/dev's, the builder package: its `ANFS_HOOKS_REPOS`, the repos it
+wires when none is named), never the global one. The runner runs the
 repo's own `.git/hooks/<hook>` first, then every package's piece, `~/.local/lib/anfs.d/<package>/hooks/<hook>`
 (`ANFS_HOOKS_PIECES` in tests), all of them, exiting with the first failure;
 `git config anfs.hook.<package> off` skips one. The runner names no tool; each piece decides
@@ -1978,8 +1979,9 @@ This repo (`anfs/kernel/`) contains:
   ...); `bin/ppm` and `lib/ppm/`, the package installer (`anfs package` runs it). One tree: in a
   checkout it runs in place ("Where the library is"). Everything else in core is a package below.
 - `packages/anfs/` — what of anfs goes in your home: the settings
-  (`~/.config/anfs/anfs.env`), the shell helpers, the git hook pieces,
-  `anfs hook` and `iso`. The whole toolkit is the stack `anfs/system` (`stacks/system/`). Its
+  (`~/.config/anfs/anfs.env`), the shell helpers, the git hook pieces
+  and `iso` (`anfs hook`, `anfs tool` and `anfs callback` are the builder package's, anfs/dev in
+  the anfs/anfs source). The whole toolkit is the stack `anfs/system` (`stacks/system/`). Its
   `tests/` hold the shared-lib and the `anfs` command's bats suites (Testing; the round trips are
   anfs/anfs's).
 - `packages/ppm/` — ppm's settings (`~/.config/ppm/ppm.env`) and shell integration
@@ -2519,7 +2521,7 @@ anfs_callback_file       <tool>                    # the registrations file
   post_install() { anfs_callback_register wsm "$PPM_CURRENT_PACKAGE" "ovm space apply --callback"; }
   post_remove()  { anfs_callback_unregister wsm "$PPM_CURRENT_PACKAGE"; }
   ```
-- `anfs callback list [pattern...]` lists them. It invokes nothing; run the invoking command with `-d`.
+- `anfs callback list [pattern...]` (anfs/dev's, a builder's) lists them. It invokes nothing; run the invoking command with `-d`.
 
 ### Lists and --json (lib/anfs/table.sh)
 
@@ -2958,7 +2960,7 @@ seam by which a package adds a command, and it is anfs's alone:
   into `lib/ppm.d/<package>/` (`anfs/ruby`'s `install_gem`). The `cmd_`
   functions anfs/dev still links there (`ppm container`, `ppm vm`, `ppm user`) are
   the last of that use, until the anfs space's plan 03 replaces them.
-- anfs/anfsd's `anfs bus` and `anfs inbox`, and anfs/anfs's `anfs hook` use it (jobs, `anfs work`
+- anfs/anfsd's `anfs bus` and `anfs inbox`, and anfs/dev's `anfs tool`, `anfs callback` and `anfs hook` use it (jobs, `anfs work`
   until anfs-x11ls, are agm's `agm work`).
 
 **The verbs are the same everywhere.** `list` (alias `ls`), `remove` (alias `rm`), `install`,
@@ -3176,7 +3178,9 @@ is the state, prints its plan as `info` lines, each step an `item` (`would run`,
 
 ### Writing a tool: anfs tool (lib/anfs/tool.sh)
 
-A new tool starts from the generator, and any tool can be held to the standard's mechanical
+`anfs tool` is anfs/dev's (the builder package, in the anfs/anfs source: `anfs-tool`, with `anfs
+callback` and `anfs hook`; anfs-x11ls), on a builder's machine (`ppm install anfs/dev`), not a
+consumer's; the work is this library's. A new tool starts from the generator, and any tool can be held to the standard's mechanical
 rules (units/cli/07; the rules are units/cli/06-ux-review's and the sections above). The
 `skills/anfs-tool` skill is the rest: the rules that need judgement, as MUST, SHOULD, MAY and MUST
 NOT, each pointing here.
