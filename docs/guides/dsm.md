@@ -211,5 +211,5 @@ dashboard's address: `dsm config set DSM_UI_URL=<its URL>`.
 Give your agents the `dsm` skill (`psm install anfs/dsm`, and `anfs/orient` for learning a space
 they have never seen): it tells them to find the item before changing code, to file what they
 find as new items, to ask you questions beside the item, and to put `Dsm-Item: <id>` on their
-commits. A workflow that guards your branches and briefs each session is a layer on top: see
-[Set up chorus](chorus.md).
+commits. Hooks that guard your branches and give each session the space's context are a layer
+on top: see [Set up your agents](agents.md).

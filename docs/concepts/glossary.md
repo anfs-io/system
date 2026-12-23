@@ -215,7 +215,7 @@ event starts it.
 
 The program an agent runs in and acts through, such as Claude Code, OpenCode or Pi.
 
-- See: [Set up chorus for your work](../guides/chorus.md)
+- See: [Set up your agents to follow your work](../guides/agents.md)
 
 ### dispatch
 

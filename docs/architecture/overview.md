@@ -113,7 +113,7 @@ Every tool appends what it did to an event log, one CloudEvent per line, per spa
 `anfs event ls` reads it. The format is a standalone spec,
 [anfs-io/events](https://github.com/anfs-io/events).
 
-The **bus** is optional. The `chorus` stack adds:
+The **bus** is optional. The `agents` stack adds:
 
 | Piece | Package | Does |
 | --- | --- | --- |
@@ -158,9 +158,9 @@ anfs gives coding agents the same footing as people:
 - **Docs stores.** `dsm` keeps a space's work as Markdown in a git repo of its own: items, units,
   documents, the questions agents ask you, and the register's notices. Commits carry `Dsm-Item:
   <id>`, which is how an item's progress is known. See [Keep your work in a docs store](../guides/dsm.md).
-- **chorus.** stack's `chorus` package is a workflow over a docs store: a guard on the default
-  branches of a space's repos, a brief for each session, skips and reports. See
-  [Set up chorus](../guides/chorus.md).
+- **Lifecycle hooks.** agm runs what a space's `space.yml` declares at each point of an agent's
+  session (`agents.hooks`): the space's context at its start, the guard on the default branches of
+  the space's repos before each edit. See [Set up your agents](../guides/agents.md).
 
 ## Where things go on disk
 

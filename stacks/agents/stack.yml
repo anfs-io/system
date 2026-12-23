@@ -1,0 +1,17 @@
+version: 0.51.0-dev.7
+description: "Agents run for you: the bus, anfsd, agm and their skills"
+# The agents stack (anfs-1cmao, the person, 2026-12-23; its name "for now").
+# The base, anfs/system, is the toolkit with no background process; install this when agents run
+# for you or you work on more than one machine: NATS with JetStream (anfs/nats) and anfsd
+# (anfs/anfsd) run as user services and put every event of every space on the bus, and agm
+# (anfs/agm) runs the agents, their harnesses and a space's lifecycle hooks (its guard among them).
+# The dashboard is its own stack (ui). Every tool records its events in the per-space log files
+# whether this is installed or not; installed later, anfsd ships the history already on disk.
+# `anfs remove agents` stops and removes them again; the toolkit stays.
+stacks: [anfs/system]
+packages: [anfs/nats, anfs/anfsd, anfs/agm]
+# The skills an agent working here needs, linked from this source (live), not copies: agm's (the
+# hooks, the guard, skips), dsm's (the records; anfs/system asks for it too) and orient (how an
+# agent learns a space: its store, the stores above it, then dsm search: anfs-hw0r8). A skill only
+# some spaces use (anfs-ui-page, project-eval) is the space's: its space.yml's skills:.
+skills: [anfs/agm, anfs/dsm, anfs/orient]

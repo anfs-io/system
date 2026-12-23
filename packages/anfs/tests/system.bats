@@ -108,14 +108,22 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   [ "$(yq -r '(.containers // []) + (.machines // []) | length' "$REPO/stacks/system/stack.yml")" = 0 ]
 }
 
-@test "the chorus stack (stack's, beside this checkout): the bus, the dashboard running, chorus" {
-  local chorus="$REPO/../stack/stacks/chorus/stack.yml"
-  [ -f "$chorus" ] || skip "no stack checkout beside core"
-  run yq -r '.packages | join(" ")' "$chorus"
-  [ "$output" = "anfs/nats anfs/anfsd anfs/chorus" ]
-  [ "$(yq -r '.containers[0]["anfs/ui"].status' "$chorus")" = running ]
-  [ "$(yq -r '.stacks | join(" ")' "$chorus")" = anfs/system ]
-  [ -n "$(yq -r '.description // ""' "$chorus")" ]
+@test "the agents stack: the bus, anfsd, agm and their skills, on the base; the ui stack: the dashboard on it" {
+  local agents="$REPO/stacks/agents/stack.yml" ui="$REPO/stacks/ui/stack.yml"
+  [ "$(yq -r '.packages | join(" ")' "$agents")" = "anfs/nats anfs/anfsd anfs/agm" ]
+  [ "$(yq -r '.skills | join(" ")' "$agents")" = "anfs/agm anfs/dsm anfs/orient" ]
+  [ "$(yq -r '.stacks | join(" ")' "$agents")" = anfs/system ]
+  [ "$(yq -r '(.containers // []) | length' "$agents")" = 0 ]
+  [ "$(yq -r '.stacks | join(" ")' "$ui")" = anfs/agents ]
+  [ "$(yq -r '.containers[0]["anfs/ui"].status' "$ui")" = running ]
+  for f in "$agents" "$ui"; do [ -n "$(yq -r '.description // ""' "$f")" ]; done
+  # both resolve from this source, on the base (a stack depends on its own source or a lower one)
+  mkdir -p "$SOURCES/anfs/kernel/stacks/agents" "$SOURCES/anfs/kernel/stacks/ui"
+  cp "$agents" "$SOURCES/anfs/kernel/stacks/agents/stack.yml"
+  cp "$ui" "$SOURCES/anfs/kernel/stacks/ui/stack.yml"
+  run "$ANFS" show anfs/ui
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"anfs/system"* && "$output" == *"anfs/agents"* && "$output" == *"anfs/agm"* && "$output" == *"anfs/ui"* ]]
 }
 
 @test "the dashboard depends on the bus: anfs/ui's container.yml depends: nats and anfsd; its reader mount is required" {
@@ -139,7 +147,7 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   run "$ANFS" bus status
   [ "$status" -eq 64 ]
   [ ! -e "$REPO/distro/lib/anfs/bus.sh" ]
-  # they are anfs/anfsd's, found once it is installed (the chorus stack)
+  # they are anfs/anfsd's, found once it is installed (the agents stack)
   ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-bus" "$HOME/.local/bin/anfs-bus"
   run "$ANFS" --help
   grep -qE '^  bus ' <<< "$output"

@@ -65,9 +65,10 @@ both. Two of anfs's apply to every tool that writes into a source:
 The tools' own skills are in [skills/](../../skills): `pcm-containers`, `pmm-images`,
 `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `dsm` (reading and writing a docs store),
 `hrm` (writing people's records and a space's seats), `dvm` (joining a device to a hub),
-`anfs-ui-page` (a page of the ui) and `orient` (learning a space: its store, the stores above
-it, then search). The `system` stack links `anfs-bug-report`, `anfs-interactions` and `dsm`;
-stack's `chorus` stack links `dsm`, `anfs-ui-page` and `orient`.
+`anfs-ui-page` (a page of the ui), `orient` (learning a space: its store, the stores above it,
+then search), `agm` (the hooks, the guard) and `cxm` (a space's context). The `system` stack links `anfs-bug-report`, `anfs-interactions` and `dsm`;
+the `agents` stack links `agm`, `dsm` and `orient` (a space that builds ui pages or reviews
+outside projects declares `anfs-ui-page` or `project-eval` in its `space.yml`).
 ## The extensions source (`anfs/extensions`)
 
 [anfs-io/stack](https://github.com/anfs-io/stack) groups its packages by category:
@@ -126,10 +127,10 @@ any package, README or not. The packages with a README:
 | [`solana-dev`](https://github.com/anfs-io/stack/blob/main/images/solana-dev/README.md) | debian-13 with anfs/solana (Agave, cargo-build-sbf, Anchor), pinned by the package |
 | [`truenas`](https://github.com/anfs-io/stack/blob/main/images/truenas/README.md) | TrueNAS 27 installed through its installer's API; the lab's NAS, amd64 |
 
-Stack's stacks: `chorus` (the bus, the dashboard and chorus: scaling up to several machines and
-agents) and `cim-lab` (a lab host). `anfs show <stack>` lists what one installs. Stack's skills
-are in [skills/](https://github.com/anfs-io/stack/tree/main/skills): `chorus`, `project-eval`,
-`ruby-ui`, `ux-design`, `chorus-hello`.
+Stack's stacks: `cim-lab` (a lab host); the agents and the dashboard are core's `agents` and
+`ui` stacks. `anfs show <stack>` lists what one installs. Stack's skills
+are in [skills/](https://github.com/anfs-io/stack/tree/main/skills): `project-eval`, `ruby-ui`,
+`ux-design`.
 
 ## Specs
 

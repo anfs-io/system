@@ -5,7 +5,7 @@ NATS with JetStream, the anfs bus: `nats-server` and the `nats` CLI at pinned ve
 yours. anfsd (anfs/anfsd) publishes the event log to it; programs subscribe. AGENTS.md, "The bus".
 
 ```bash
-anfs install chorus          # the chorus stack: with anfs/anfsd, the dashboard and chorus
+anfs install agents          # the agents stack: with anfs/anfsd and agm (anfs install ui: the dashboard)
 ppm install anfs/nats        # alone, or with anfs/anfsd: ppm install anfs/nats anfs/anfsd
 anfs bus status
 anfs bus nats -- stream info ANFS

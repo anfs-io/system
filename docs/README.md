@@ -52,7 +52,7 @@ do.
 - [Reorganise your spaces](guides/reorganise-spaces.md): your organisation's work has
   outgrown one space and you want to split it, moving each repository where it belongs with
   everything in progress in it kept as it is.
-- [Set up chorus for your work](guides/chorus.md): you want your AI agents to follow that work
+- [Set up your agents to follow your work](guides/agents.md): you want your AI agents to follow that work
   the way a team would: nothing changed on your main code without a plan behind it, and a brief
   for every session.
 - [Get reports of what your space did](guides/reports.md): you want to be told what actually got

@@ -52,10 +52,10 @@ That is why the spaces that matter most run Claude Code. For the others, the lis
 agent may not do is still in what it is told, and a well-behaved agent follows it; a misbehaving
 one is not stopped.
 
-## Your default branches: chorus's guard
+## Your default branches: the guard
 
-If you use chorus (see [Set up chorus](../guides/chorus.md)), its guard covers the default
-branches of a space's repositories: at `level: block` an agent's edit there is refused, so work
+agm's guard (see [Set up your agents](../guides/agents.md)) covers the default branches of a
+space's repositories: at `block` an agent's edit there is refused, so work
 happens on a branch; at `warn` it goes through with a warning. Protect the default branch on your
 git host too: that holds whatever command pushed, and however.
 

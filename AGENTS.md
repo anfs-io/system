@@ -166,10 +166,12 @@ machines: []                             # running|stopped
 **`system`** (`stacks/system/stack.yml`) is the toolkit, **the base**: `anfs/anfs`, `ppm`, `pcm`,
 `psm`, `wsm` and `podman`, `node`, `varlock`, and the skills; **no background process** (no
 container, no machine, no service). `install.sh` ends with `anfs install system -y` (then any extra
-packages). **Scaling up** (several machines, agents run for you) is the stack `chorus`, in the
-source `anfs/extensions` (its `stacks/chorus`: core can name none of its resources, "Layering"): `stacks: [anfs/system]`, anfs/nats
-and anfs/anfsd (the bus), `anfs/ui` running and `anfs/chorus` (anfs-io/docs `units/chorus.md`
-decision 20). Nothing in the base needs it: every tool writes its events to the per-space log files,
+packages). **Scaling up** (several machines, agents run for you) is the stack **`agents`**
+(`stacks/agents`, anfs-1cmao: chorus's stack renamed and moved here, its resources all core's):
+`stacks: [anfs/system]`, anfs/nats and anfs/anfsd (the bus), anfs/agm, and the skills agm, dsm
+and orient. The dashboard is the stack **`ui`** (`stacks/ui`: `stacks: [anfs/agents]`, `anfs/ui`
+running). A skill only some spaces use (`anfs-ui-page`, extensions' `project-eval`) is the
+space's (its `space.yml`'s `skills:`). Nothing in the base needs it: every tool writes its events to the per-space log files,
 and anfsd ships what is on disk when it first starts (a file with no cursor is read from its
 start). The bus's commands (`anfs bus`, `anfs inbox`) are anfs/anfsd's `anfs-<name>`
 executables (agm, a base tool, reads the run records and names anfs/anfsd when the bus is missing), so the base has none (`anfs bus` is an unknown command there), and the bus's
@@ -190,7 +192,7 @@ reinstalled: what is there is claimed by `stack:anfs/system`, and a tracker with
   is not reinstalled.
 - A tool not installed for a kind the stack has is 69 (`ppm install core/<tool>`), checked with
   the plan, before anything runs, unless the packages it installs (its own or its stacks') hold
-  the tool (a package of its name: `system`'s `anfs/pcm` for `chorus`'s `anfs/ui`); that tool is checked
+  the tool (a package of its name: `system`'s `anfs/pcm` for `ui`'s `anfs/ui`); that tool is checked
   once the packages have run, before its kind (69 if it is still missing), and what it has is
   read then.
 - A tool that exits 77 (a step needs sudo and nobody here can give it: no terminal, no
@@ -1949,10 +1951,12 @@ This repo (`anfs/kernel/`) contains:
 - `packages/{nats,anfsd}` — the bus: NATS with JetStream (pinned binaries) and anfsd (anfs-io/runtime's
   daemon, pinned or built from source), each a service of the user's, the bus's library
   (anfs/nats's `lib/anfs.d/nats/bus.sh`) and `anfs bus|agent|inbox` (anfs/anfsd). Not in the base:
-  the stack source's `chorus` stack installs them ("The bus")
+  the `agents` stack installs them ("The bus")
 - `stacks/system/` — the toolkit as a stack, the base: `anfs/anfs`, `anfs/ppm`, `anfs/pcm`, `anfs/psm`,
   `anfs/wsm` and `podman`, `node`, `varlock`; no background process. Not pmm or qemu
-  (`ppm install anfs/pmm`), not the bus nor `anfs/ui` (the `chorus` stack)
+  (`ppm install anfs/pmm`), not the bus nor `anfs/ui` (the `agents` and `ui` stacks)
+- `stacks/agents/`, `stacks/ui/` — the agents (the bus, anfsd, agm, their skills) and the
+  dashboard on them
 - `packages/pmm-network` — the root-owned host setup pmm's networks need (Linux); not part of the
   base install
 - dev/test tooling (`ppm container`, `ppm vm`, `ppm user`), the round trips and the test boxes are the anfs/anfs source's
@@ -1962,14 +1966,14 @@ This repo (`anfs/kernel/`) contains:
   ("vrm: releases"); the git hook runner is anfs/anfs's `lib/anfs/git-hooks` ("Git hooks")
 - `tests/layering.{sh,bats}` and `.layering-allow` — the layering ratchet over the whole repo
   ("Layering")
-- `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `orient`, `releases`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
+- `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `orient`, `releases`, `agm`, `cxm`, `dsm`, `hrm`, `dvm`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
 - `isos/isos.yml` — the ISOs the base images install from: the catalog entries their `image.yml`
   names by id, each with a pinned sha256 (`iso pull`)
 - `images/` — the base VM images (`debian-13`, `fedora-44`), each with its answer file,
   steps, test and README; other sources build on them with `from:`. Core has no machine
   resources: the test boxes are anfs/anfs's
 - `containers/ui/` — anfs-ui, the toolkit's dashboard (Roda, Phlex, Puma), a pcm service the
-  `chorus` stack runs (`pcm up ui` on the base). Its `Containerfile` has a `dev` target (Ruby and the gems; compose mounts the
+  `ui` stack runs (`pcm up ui` on the base). Its `Containerfile` has a `dev` target (Ruby and the gems; compose mounts the
   directory read-only at `/app` and `views/` reload) and a `release` one (the source copied in).
   Styled by Tailwind 4 (the `tailwindcss-ruby` gem's standalone binary, no Node) and ruby_ui's Phlex
   components (`include RubyUI`, `lib/anfs/ruby_ui.rb`), beside app.css (in the lowest cascade layer,
@@ -3580,11 +3584,11 @@ the same command (anfs's tool alias).
 
 ## The bus (anfs/nats, anfs/anfsd)
 
-**Not in the base** (`anfs/system`): the `chorus` stack (the stack source's) installs it, with the
-dashboard running. `lib/anfs.d/nats/bus.sh` (anfs/nats's, one link) holds the bus's definitions,
+**Not in the base** (`anfs/system`): the `agents` stack installs it (the `ui` stack, the
+dashboard running on it). `lib/anfs.d/nats/bus.sh` (anfs/nats's, one link) holds the bus's definitions,
 shared by anfs/nats's and anfs/anfsd's hooks, `anfs bus|agent|inbox` and `anfs event validate`
 (which finds anfsd through it, 69 without it, `next: ppm install anfs/anfsd`: core's code names
-no stack of another source, so not the chorus stack; `system.bats` holds it to that): the service specs, NATS's users and server.conf
+no stack of another source; `system.bats` holds it to that): the service specs, NATS's users and server.conf
 (`anfs_bus_nats_*`), anfsd's binary (`anfs_bus_anfsd_bin`: ANFSD_BIN or the release).
 
 **Several hosts, one bus** (anfs-io/docs `units/remote-agents/03-one-bus/`, the event spec 0.50.0;

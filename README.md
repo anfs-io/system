@@ -46,7 +46,7 @@ anfs manages itself as a package, so it updates like anything else it installs.
 | What's new | [What's new in 0.50](docs/releases/0-50.md) |
 | Architecture | [Overview](docs/architecture/overview.md) · [Signals, events and work](docs/architecture/signals-events-work.md) |
 | Concepts | [Sources and the catalog](docs/concepts/sources-and-the-catalog.md) |
-| Guides | [A home lab, or a cluster you have](docs/guides/home-lab.md) · [Keep your work in a docs store](docs/guides/dsm.md) · [Set up chorus for your work](docs/guides/chorus.md) · [Grafana on your tailnet](docs/guides/grafana-on-the-tailnet.md) |
+| Guides | [A home lab, or a cluster you have](docs/guides/home-lab.md) · [Keep your work in a docs store](docs/guides/dsm.md) · [Set up your agents to follow your work](docs/guides/agents.md) · [Grafana on your tailnet](docs/guides/grafana-on-the-tailnet.md) |
 | Reference | [Every tool's README](docs/reference/README.md) |
 
 ## Quick Start
@@ -82,9 +82,10 @@ the packages match the installed anfs. `brew upgrade anfs-io/tap/anfs` moves to 
 package that needs a newer anfs says so (`meta.anfs.min`): `ppm install` offers the upgrade
 (`-y`: without asking) and carries on with the install on the new anfs.
 
-**Scaling up** (several machines, agents working for you): `anfs install chorus` adds the bus (NATS
-and anfsd, as services of yours), the dashboard running at http://localhost:9292 and chorus, the
-workflow your agents follow over a space's docs store; `anfs remove chorus` takes them away again. Nothing in the base
+**Scaling up** (several machines, agents working for you): `anfs install agents` adds the bus (NATS
+and anfsd, as services of yours) and agm, which runs your agents and the hooks each space declares
+(its context at a session's start, the guard on its main branches); `anfs install ui` adds the
+dashboard running at http://localhost:9292. `anfs remove ui agents` takes them away again. Nothing in the base
 needs it: your events stay in the log files, and the bus picks up their history when it starts.
 
 ## Getting Started
@@ -263,7 +264,7 @@ is `id:` in its `space.yml` (`wsm id`).
 
 ## The bus
 
-The `chorus` stack (`anfs install chorus`, or `ppm install anfs/nats anfs/anfsd` alone) puts every event on NATS JetStream as well (the stream `ANFS`,
+The `agents` stack (`anfs install agents`, or `ppm install anfs/nats anfs/anfsd` alone) puts every event on NATS JetStream as well (the stream `ANFS`,
 subjects `anfs.<space id|host>.<type without io.>`, e.g. `anfs.<id>.anfs.report.created`, 90 days or
 1 GiB; the files keep everything; the event spec is https://github.com/anfs-io/events), for programs
 to subscribe to: NATS on `127.0.0.1:47222` and anfsd, which ships the files, each a service of
@@ -308,7 +309,7 @@ also works on its own.
 | [`wsm`](packages/wsm/README.md) | work space manager |
 | [`dsm`](packages/dsm/README.md) | document store manager: a space's docs stores, their items, documents, questions and register (and their pages in the dashboard); sqlite3 is what it runs on |
 | `podman`, `varlock`, `node` | what pcm and psm run on |
-| [`nats`](packages/nats/README.md), [`anfsd`](packages/anfsd/README.md) | the bus and its daemon; not in the base: stack's `chorus` stack installs them |
+| [`nats`](packages/nats/README.md), [`anfsd`](packages/anfsd/README.md) | the bus and its daemon; not in the base: the `agents` stack installs them |
 
 The repo's `skills/` holds the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `dsm`, `orient`). The tooling for
 working on anfs (`anfs work`, the git hooks, the test boxes and the end-to-end round trips) is the

@@ -22,7 +22,7 @@ setup() {
   export HOME="$T/home"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$T/out"
   export ANFS_LIB="$(cd "$PKGS/../distro/lib/anfs" && pwd)"
-  # core/nats's bus.sh (anfs event validate finds anfsd through it): the chorus stack's
+  # core/nats's bus.sh (anfs event validate finds anfsd through it): the agents stack's
   mkdir -p "$HOME/.local/lib/anfs.d"
   ln -s "$PKGS/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
