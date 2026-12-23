@@ -219,10 +219,10 @@ acme() {
   agm --json guard check "$S/acme/app/x"
   [ "$(jr "$output" .verdict)" = block ]
   agm --json guard show acme
-  [ "$(jr "$output" '.errors[0]')" = "agents.hooks.before-edit.guard.except: acme/web/site is the subspace acme/web's repository, not acme's: a space names only its own repositories (a bare name) and acme/web governs its own; it goes in acme/web's space.yml (wsm migrate) (left out; the rest of the guard stands)" ]
+  [ "$(jr "$output" '.errors[0]')" = "agents.hooks.before-edit.guard.except: acme/web/site is the subspace acme/web's repository, not acme's: a space names only its own repositories (a bare name) and acme/web governs its own; it goes in acme/web's space.yml (left out; the rest of the guard stands)" ]
   [ "$(jr "$output" '.unresolved | length')" = 0 ]
   agm guard ls --columns=space,errors
-  [[ "$output" == *$'acme\tagents.hooks.before-edit.guard.except: acme/web/site is the subspace'*"acme/web's space.yml (wsm migrate)"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *$'acme\tagents.hooks.before-edit.guard.except: acme/web/site is the subspace'*"acme/web's space.yml"* ]] || { echo "$output"; return 1; }
 }
 
 @test "the organisation's root need not be installed: its space.yml is a layer" {

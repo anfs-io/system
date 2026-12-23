@@ -247,3 +247,25 @@ STUB
   agm --json hook show acme
   [ "$(jr "$output" '.values.start.read | join(",")')" = NOTES.md ]
 }
+
+@test "__section_check: each space's own guard level as a policy layer and what is wrong, from stdin; no wsm called" {
+  local in='[{"space":"a","sections":{"agents":{"hooks":{"before-edit":{"guard":{"level":"warn","except":["x","a/d","b/c"]}}}}}},
+    {"space":"a/e","sections":{"agents":{"maintainer":{},"hooks":{"before-edit":"off","idle":{"bogus":1}}}}},
+    {"space":"b","sections":{}}]'
+  printf '#!/usr/bin/env bash\ntouch "%s/wsm-called"\n' "$FX" > "$T/bin/wsm"
+  run --separate-stderr "$HOME/.local/bin/agm" __section_check <<< "$in"
+  [ "$status" -eq 0 ]
+  [ "$(wc -l <<< "$output" | tr -d ' ')" = 3 ]
+  local a e b
+  a=$(grep '"space":"a"' <<< "$output") e=$(grep '"space":"a/e"' <<< "$output") b=$(grep '"space":"b"' <<< "$output")
+  [ "$(jr "$a" '.layer.agents.hooks."before-edit".guard.level')" = warn ]
+  # an id of its own is its own; another space's is wrong, naming that space
+  [ "$(jr "$a" '.errors | length')" = 1 ]
+  [ "$(jr "$a" '.errors[0].field')" = agents.hooks.before-edit.guard.except ]
+  [[ "$(jr "$a" '.errors[0].message')" == "b/c is the space b's repository, not a's: "*"it goes in b's space.yml" ]]
+  # before-edit: off is the level off
+  [ "$(jr "$e" '.layer.agents.hooks."before-edit".guard.level')" = off ]
+  [ "$(jr "$e" '.errors[0].field + " " + .errors[0].message')" = "agents.hooks.idle.bogus not an action (read, run, deliver, notify, guard)" ]
+  [ "$(jr "$b" '.layer | length')" = 0 ] && [ "$(jr "$b" '.errors | length')" = 0 ]
+  [ ! -e "$FX/wsm-called" ]
+}

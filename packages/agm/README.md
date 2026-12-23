@@ -46,7 +46,7 @@ agm help agents|harnesses|hosts|guard|hooks|jobs
   does not state.
 - The guard (`agm help guard`): the before-edit hook's `guard: {level, except}`; the harnesses'
   adapters enforce it (`adapter guard check`). `except` names the space's own repositories only
-  (a subspace states its own: `wsm migrate` moves an id there); the level is a policy
+  (a subspace states its own; `wsm validate` names one that is not); the level is a policy
   (`lib/anfs/policies`): a subspace tightens it, never loosens it, and `agm guard show` says a
   layer that tried. The machine's overrides (`AGM_GUARD_LEVEL`, `AGM_HOOKS=off`) are the person's
   escape.

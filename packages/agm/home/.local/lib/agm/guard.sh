@@ -22,7 +22,7 @@
 # its overrides (hooks.override.yml, AGM_HOOKS=off, AGM_HOOKS_OFF, AGM_GUARD_LEVEL) are the
 # person's escape over every space. A space delegates its subspaces' repositories to them: an except
 # naming another space's repository (an id, <space>/<name>) is wrong, left out (the rest of the
-# guard stands) and said, naming the space whose space.yml states it (#d; wsm migrate moves it).
+# guard stands) and said, naming the space whose space.yml states it (#d).
 #
 # What it covers: each installed space's repositories (wsm repo ls: a clone, or a source linked
 # in, matched by its git common directory, so every worktree of a clone, from its link and its own
@@ -191,7 +191,7 @@ _ag_discover() {
     # what is wrong with its guard (the rest of its hooks: agm hook show's)
     while IFS= read -r e; do
       case "$e" in
-        "agents.hooks.before-edit.guard.except: "*"(wsm migrate)") out+=("#d $s$AG_US$e") ;;
+        "agents.hooks.before-edit.guard.except: "*"governs its own; it goes in "*"'s space.yml") out+=("#d $s$AG_US$e") ;;
         "agents.hooks: "*|"agents.hooks.before-edit"*) out+=("#e $s$AG_US$e") ;;
       esac
     done <<< "$AH_ERRS"
