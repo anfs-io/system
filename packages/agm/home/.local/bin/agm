@@ -89,6 +89,28 @@ _agm_hot() {
 }
 if _agm_hot "$@"; then exit 0; elif [[ -n "${V_VERDICT:-}" ]]; then exit 1; fi
 
+# `agm __section_check` (plumbing, wsm validate's and wsm policy ls's): agm's section of each
+# space given, read on stdin as wsm ls --json gives them ([{space, sections}]: agents: is agm's),
+# checked by agm alone: a JSON line each, {space, layer, errors}. layer: agm's policies
+# (lib/anfs/policies, by agm) as that space's own space.yml states them, at their space.yml paths
+# ({} when it states none), for the caller to merge down the spaces with the others; errors: what is
+# wrong in its agents.hooks, each {field, message} (an except naming another space's repository
+# among them). One jq for them all; no space.yml read, no wsm called. Its own hot path: hooks.sh's
+# jq programs only, before agm's libraries load (wsm validate pays for it each run).
+cmd___section_check() {
+  # shellcheck source=/dev/null
+  [[ -n "${AH_JQ_ERR:-}" ]] || source "$AGM_HOME_DIR/lib/agm/hooks.sh"
+  # shellcheck disable=SC2016 # jq's own $variables
+  jq -c '.[]? | select(type == "object" and (.space | type) == "string") | .space as $sp
+    | ((.sections // {}).agents | if type == "object" then .hooks else null end) as $h
+    | ($h | ('"$AH_JQ_NORM"') | ."before-edit".guard.level // null) as $lvl
+    | {space: $sp,
+       layer: (if $lvl == null then {} else {agents: {hooks: {"before-edit": {guard: {level: $lvl}}}}} end),
+       errors: [$h | ('"$AH_JQ_ERR"') | capture("^(?<field>[^:]*): (?<message>.*)$"; "s")]}'
+}
+
+if [[ "${1:-}" == __section_check && $# -eq 1 ]]; then cmd___section_check; exit; fi
+
 for _lib in log cli table config detail sources resolve scope schema events; do
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_lib.sh"
@@ -1872,24 +1894,6 @@ cmd_hook_show() {
   v=$(anfs_layers_values 2>/dev/null) || v=""
   if [[ -z "$v" || "$v" == "{}" || "$v" == null ]]; then echo "# none: no layer declares a hook"; else anfs_layers_yaml; fi
   [[ -z "$AH_ERRS" ]] || printf '# wrong (left out): %s\n' "${AH_ERRS//$'\n'/; }"
-}
-
-# `agm __section_check` (plumbing, wsm validate's and wsm policy ls's): agm's section of each
-# space given, read on stdin as wsm ls --json gives them ([{space, sections}]: agents: is agm's),
-# checked by agm alone: a JSON line each, {space, layer, errors}. layer: agm's policies
-# (lib/anfs/policies, by agm) as that space's own space.yml states them, at their space.yml paths
-# ({} when it states none), for the caller to merge down the spaces with the others; errors: what is
-# wrong in its agents.hooks, each {field, message} (an except naming another space's repository
-# among them). One jq for them all; no space.yml read, no wsm called.
-cmd___section_check() {
-  _agm_hooks_lib
-  # shellcheck disable=SC2016 # jq's own $variables
-  jq -c '.[]? | select(type == "object" and (.space | type) == "string") | .space as $sp
-    | ((.sections // {}).agents | if type == "object" then .hooks else null end) as $h
-    | ($h | ('"$AH_JQ_NORM"') | ."before-edit".guard.level // null) as $lvl
-    | {space: $sp,
-       layer: (if $lvl == null then {} else {agents: {hooks: {"before-edit": {guard: {level: $lvl}}}}} end),
-       errors: [$h | ('"$AH_JQ_ERR"') | capture("^(?<field>[^:]*): (?<message>.*)$"; "s")]}'
 }
 
 cmd_hook_run() {
