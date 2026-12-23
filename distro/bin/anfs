@@ -1701,17 +1701,12 @@ _rpc_versions() {
     _rpc_str "${v##* }"
     out+=",\"anfsd\":$REPLY"
   fi
-  # anfs's release (core's release resource, releases/anfs/release.yml: anfs-lje1i, anfs/vrm):
-  # 0.50.0, or 0.51.0-dev.N on main
-  local rel="$ANFS_CORE_DIR/releases/anfs/release.yml"
-  if [[ -f "$rel" ]]; then
-    while IFS= read -r line; do
-      [[ "$line" == version:* ]] || continue
-      line="${line#version:}"
-      _rpc_str "${line//[ \"\']/}"
-      release="$REPLY"
-      break
-    done < "$rel"
+  # anfs's release (core's distro/lib/anfs/VERSION, which vrm sets with its release resource:
+  # anfs-lje1i, anfs-3l4nz): 0.50.0, or 0.51.0-dev.N on main
+  local rel="$ANFS_CORE_DIR/distro/lib/anfs/VERSION"
+  if [[ -f "$rel" ]] && IFS= read -r line < "$rel" && [[ -n "$line" ]]; then
+    _rpc_str "$line"
+    release="$REPLY"
   fi
   _rpc_str "${CLI_VERSION:-unknown}"
   local version=$release

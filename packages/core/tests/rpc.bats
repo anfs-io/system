@@ -122,12 +122,12 @@ EOF
   [ "${lines[2]}" = "$(ok '"/x/core/x"' 3)" ]
 }
 
-@test "anfs.version: the API's (the release's, else anfs's), anfs's, the release's (core's releases/anfs/release.yml; null without one) and each installed tool's" {
+@test "anfs.version: the API's (the release's, else anfs's), anfs's, the release's (core's distro/lib/anfs/VERSION; null without one) and each installed tool's" {
   run rpc <<<"$(req anfs.version)"
   [[ "$output" =~ ^\{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\{\"version\":\"([0-9a-z.-]+)\",\"anfs\":\"([0-9a-z.-]+)\",\"release\":null,\"tools\":\{\"ppm\":\"0.2.5\"\}\}\}$ ]]
   [ "${BASH_REMATCH[1]}" = "${BASH_REMATCH[2]}" ]
-  mkdir -p "$HOME/.local/share/anfs/sources/anfs/kernel/releases/anfs"
-  printf '# the release\nversion: 0.51.0-dev.3\n' > "$HOME/.local/share/anfs/sources/anfs/kernel/releases/anfs/release.yml"
+  mkdir -p "$HOME/.local/share/anfs/sources/anfs/kernel/distro/lib/anfs"
+  echo 0.51.0-dev.3 > "$HOME/.local/share/anfs/sources/anfs/kernel/distro/lib/anfs/VERSION"
   printf '#!/bin/sh\necho v0.50.0\n' > "$BIN/anfsd"; chmod +x "$BIN/anfsd"
   run rpc <<<"$(req anfs.version)"
   [[ "$output" =~ \"release\":\"0.51.0-dev.3\",\"tools\":\{\"ppm\":\"0.2.5\",\"anfsd\":\"v0.50.0\"\}\}\}$ ]]

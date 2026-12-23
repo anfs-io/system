@@ -28,7 +28,7 @@
 #
 # THE CHECK (`anfs upgrade`): fetches, then lists what is ready, each with what it brings:
 #   anfs     the installed anfs against the newest there is: Homebrew's tap (brew update first,
-#            when this user owns Homebrew) or, from a checkout, its upstream's release.yml; what
+#            when this user owns Homebrew) or, from a checkout, its upstream's VERSION; what
 #            it brings is the release's notes (core's docs/releases/<major>-<minor>.md)
 #   source   each source behind its upstream (anfs source list --fetch), the commits' subjects
 #   package  what `ppm upgrade -n` says waits: packages, and the software they brought
@@ -353,7 +353,7 @@ _anfs_up_add() {
 # anfs itself: the newest there is (ppm's anfs.sh: the tap as brew knows it, or the checkout's
 # upstream after a fetch), and the release's notes
 _anfs_up_anfs() {
-  local fetch="$1" up out line notes="" rev="" dir="" detail n
+  local fetch="$1" up out notes="" rev="" dir="" detail n
   [[ -n "$UP_HOW" ]] || return 0
   if [[ "$UP_HOW" == checkout ]] && ! $fetch; then
     # what is known: the upstream as the last fetch left it (ppm_anfs_available fetches)
@@ -361,10 +361,8 @@ _anfs_up_anfs() {
     [[ -z "$REPLY" ]] || return 0
     up=$(git -C "$PPM_ANFS_ROOT" rev-parse -q --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null) || up=""
     [[ -n "$up" ]] || up=origin/main
-    out=$(git -C "$PPM_ANFS_ROOT" show "$up:releases/anfs/release.yml" 2>/dev/null) || return 0
-    while IFS= read -r line; do
-      case "$line" in version:*) line="${line#version:}"; UP_AVAIL="${line//[ \"\']/}"; break ;; esac
-    done <<< "$out"
+    out=$(git -C "$PPM_ANFS_ROOT" show "$up:distro/lib/anfs/VERSION" 2>/dev/null) || return 0
+    UP_AVAIL="${out%%$'\n'*}"
   elif ppm_anfs_available; then
     UP_AVAIL="$REPLY"
   else

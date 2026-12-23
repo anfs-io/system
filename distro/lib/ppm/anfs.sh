@@ -14,7 +14,7 @@
 #             source set <source> ref v<new>`, `anfs source update`); the new ppm is <brew
 #             --prefix>/opt/anfs-core/bin/ppm
 #   checkout  the anfs is a source's checkout (core's distro/ in a clone anfs lists, as
-#             anfs/kernel): its upstream's releases/anfs/release.yml after a fetch, then
+#             anfs/kernel): its upstream's distro/lib/anfs/VERSION after a fetch, then
 #             `anfs source update <source>` and `ppm install anfs/core` (only it: next: ppm
 #             upgrade); the new ppm is the same path
 # Anything else (a job's worktree, a tree run in place) is refused as before, saying why.
@@ -100,10 +100,10 @@ ppm_anfs_upgrade_cmd() {
 }
 
 # The anfs version the upgrade would bring, into REPLY; 1 when it cannot say, why in PPM_ANFS_WHY.
-# brew: the tap's formula as brew knows it now; checkout: the upstream's release.yml after a fetch
+# brew: the tap's formula as brew knows it now; checkout: the upstream's VERSION after a fetch
 # (none when the source follows a ref: `anfs source update` brings it to that, not the branch)
 ppm_anfs_available() {
-  local out up line
+  local out up
   REPLY="" PPM_ANFS_WHY=""
   case "$PPM_ANFS_HOW" in
     brew)
@@ -121,11 +121,9 @@ ppm_anfs_available() {
       anfs_repo_fetch "$PPM_ANFS_ROOT" || { PPM_ANFS_WHY="$PPM_ANFS_SOURCE: $REPLY"; REPLY=""; return 1; }
       up=$(git -C "$PPM_ANFS_ROOT" rev-parse -q --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null) || up=""
       [[ -n "$up" ]] || up=origin/main
-      out=$(git -C "$PPM_ANFS_ROOT" show "$up:releases/anfs/release.yml" 2>/dev/null) ||
+      out=$(git -C "$PPM_ANFS_ROOT" show "$up:distro/lib/anfs/VERSION" 2>/dev/null) ||
         { PPM_ANFS_WHY="$PPM_ANFS_SOURCE has no $up"; return 1; }
-      while IFS= read -r line; do
-        case "$line" in version:*) line="${line#version:}"; REPLY="${line//[ \"\']/}"; break ;; esac
-      done <<< "$out"
+      REPLY="${out%%$'\n'*}"
       [[ -n "$REPLY" ]] || { PPM_ANFS_WHY="$PPM_ANFS_SOURCE's $up names no anfs version"; return 1; }
       ;;
     *) PPM_ANFS_WHY="how this anfs is installed is not known (${ANFS_DISTRO_BIN%/bin})"; return 1 ;;

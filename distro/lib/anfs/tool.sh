@@ -442,7 +442,7 @@ _tc_package() {
 # The anfs.min row (a package's meta.anfs.min, which ppm install holds against the installed anfs):
 # a warn when it is above the anfs the package is developed against, which then refuses it (a
 # dev version sorts below its release: 0.51.0-dev.7 < 0.51.0). That anfs is the package's own
-# source's when it is core (releases/anfs/release.yml beside its packages/), else core's
+# source's when it is core (distro/lib/anfs/VERSION beside its packages/), else core's
 # (ANFS_CORE_DIR), else the running one's. No row without a min.
 _tc_anfs_min() {
   local pkg="$1" id="$2" name="${1##*/}" min have root="${1%/packages/*}"
@@ -450,7 +450,7 @@ _tc_anfs_min() {
   [[ -n "$min" && "$min" != null ]] || return 0
   declare -F anfs_version_cmp >/dev/null || source "$ANFS_LIB_DIR/version.sh"
   REPLY=""
-  [[ ! -f "$root/releases/anfs/release.yml" ]] || anfs_installed_version "$root/distro"
+  anfs_installed_version "$root/distro"
   [[ -n "$REPLY" || -z "${ANFS_CORE_DIR:-}" ]] || anfs_installed_version "$ANFS_CORE_DIR/distro"
   [[ -n "$REPLY" ]] || anfs_installed_version
   have="$REPLY"
