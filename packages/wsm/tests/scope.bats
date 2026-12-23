@@ -19,13 +19,17 @@ setup() {
 
 spaces() { cut -f1 <<< "$output" | grep -v 'from the current directory' | sort | xargs; }
 
-@test "ls: inside an organisation's folder, its spaces and one line on stderr; outside, every one" {
+@test "ls: inside an organisation's folder, its spaces at and below it and one line on stderr; outside, every one" {
   wsm install acme acme/tech >/dev/null
   cd "$HOME/spaces/acme/tech"
   run --separate-stderr wsm ls
   [ "$status" -eq 0 ]
+  [ "$(cut -f1 <<< "$output" | xargs)" = "acme/tech" ]
+  [ "$stderr" = "acme/tech and below (from the current directory); --all for every organisation" ]
+  cd "$HOME/spaces/acme"
+  run --separate-stderr wsm ls
   [ "$(cut -f1 <<< "$output" | xargs)" = "acme acme/tech" ]
-  [ "$stderr" = "acme (from the current directory); --all for every organisation" ]
+  [ "$stderr" = "acme and below (from the current directory); --all for every organisation" ]
   run --separate-stderr wsm ls --all
   [ "$(cut -f1 <<< "$output" | sort | xargs)" = "acme acme/tech beta/web" ]
   [ -z "$stderr" ]
@@ -52,7 +56,7 @@ spaces() { cut -f1 <<< "$output" | grep -v 'from the current directory' | sort |
   run --separate-stderr wsm ls
   [ "$status" -eq 0 ]
   [ -z "$output" ]
-  [[ "$stderr" == "gamma (from the current directory)"* ]]
+  [[ "$stderr" == "gamma and below (from the current directory)"* ]]
 }
 
 @test "ls: ANFS_SCOPE=all (the default), anfs.local.env's value, and a run by another tool" {

@@ -136,8 +136,10 @@ E
   [ "$(grep -c 'ref:' <<< "$output")" -eq 1 ]
   [[ "$output" == *$'acme/tech\terror\tspace.yml\tnot in the tree: docs'* ]]
   # wsm ls's note is still the first of the manifest's
+  run wsm ls acme/tech --columns=status,note </dev/null
+  [[ "$output" == $'invalid\tnot in the tree: docs'* ]]
   run wsm ls acme/tech </dev/null
-  [[ "$output" == *$'\tinvalid\t-\tnot in the tree: docs'* ]]
+  [[ "$output" == $'acme/tech\tinvalid\t-\t-\twsm validate acme/tech (not in the tree: docs'* ]]
 }
 
 @test "validate: coordinator: and anfs: are warned about with today's words; an invalid id is an error" {

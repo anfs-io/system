@@ -106,29 +106,49 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   cat "$EVF"/*.jsonl | grep '"type":"io.anfs.lease.claimed"' | grep -q '"severity":"info"'
 }
 
-@test "wsm ls: COORDINATOR is a live coordinator lease's kind, - when it is free or dead; --json coordinator_holder" {
+@test "wsm ls: HARNESS and LEASE: - never held; live, its last renewal; expired, when; dead; - released" {
+  # none: never held
   run wsm ls acme
-  [ "$status" -eq 0 ] && [ "$output" = $'acme\tok\t-\t-' ] || { echo "$output"; false; }
-  [ "$(wsm ls acme --json | yq -p json -r '.[0] | (.coordinator_kind | tag) + " " + (.coordinator_holder | tag)')" = '!!null !!null' ]
-  holder
-  wsm lease claim --pid "$HP" --session s1 --kind claude coordinator >/dev/null
-  run wsm ls acme
-  [ "$output" = $'acme\tok\tclaude\t-' ] || { echo "$output"; false; }
+  [ "$status" -eq 0 ] && [ "$output" = $'acme\tok\t-\t-\t-' ] || { echo "$output"; false; }
+  [ "$(wsm ls acme --json | yq -p json -r '.[0] | [.harness, .lease, .coordinator_kind, .coordinator_holder] | map(tag) | join(" ")')" = '!!null !!null !!null !!null' ]
   ANFS_TABLE=aligned run wsm ls acme
-  [[ "${lines[0]}" == "SPACE"*"STATUS"*"COORDINATOR"*"NOTE" ]]
+  [[ "${lines[0]}" == "SPACE"*"STATE"*"HARNESS"*"LEASE"*"NEXT" ]] || { echo "$output"; false; }
+  # live: its kind, and its last renewal
+  clock 1792000000
+  holder
+  claim=$(wsm lease claim --pid "$HP" --session s1 --kind claude --ttl 90s --work-ttl 10m coordinator)
+  renewed=$(yq -p json -r .renewed "$L/coordinator.json")
+  clock 1792000150
+  run wsm ls acme
+  [ "$output" = $'acme\tok\tclaude\tlive, 2m ago\t-' ] || { echo "$output"; false; }
   run wsm ls acme --json
-  [ "$(yq -p json -r '.[0] | .coordinator_kind + " " + (.coordinator_holder | to_json(0))' <<< "$output")" = "claude {\"kind\":\"claude\",\"session\":\"s1\",\"pid\":$HP}" ] || { echo "$output"; false; }
+  [ "$(yq -p json -r '.[0].lease | to_json(0)' <<< "$output")" = "{\"state\":\"live\",\"last\":\"$renewed\",\"kind\":\"claude\"}" ] || { echo "$output"; false; }
+  # coordinator_kind and coordinator_holder as before: the live holder
+  [ "$(yq -p json -r '.[0] | .harness + " " + .coordinator_kind + " " + (.coordinator_holder | to_json(0))' <<< "$output")" = "claude claude {\"kind\":\"claude\",\"session\":\"s1\",\"pid\":$HP}" ] || { echo "$output"; false; }
   # another role is not the coordinator
   holder
   wsm lease claim --pid "$HP" --session s2 --kind herdr writer >/dev/null
-  [ "$(wsm ls acme --columns=coordinator_kind)" = claude ]
-  # its holder gone: dead, as lease holder says
+  [ "$(wsm ls acme --columns=harness)" = claude ]
+  # expired: working, its 10 minutes lapsed 3 hours ago; its kind still said
+  clock $(( 1792000000 + 600 + 3 * 3600 + 30 ))
+  run wsm ls acme
+  [ "$output" = $'acme\tok\tclaude\texpired 3h ago\t-' ] || { echo "$output"; false; }
+  [ "$(wsm ls acme --json | yq -p json -r '.[0] | .lease.state + " " + (.coordinator_kind | tag)')" = 'expired !!null' ]
+  # dead: its holder's process gone, as lease holder says
+  clock 1792000150
   kill "${PIDS[0]}"; wait "${PIDS[0]}" 2>/dev/null || true
   run wsm lease holder coordinator
   [[ "$output" == *dead* ]]
   run wsm ls acme
-  [ "$output" = $'acme\tok\t-\t-' ] || { echo "$output"; false; }
-  [ "$(wsm ls acme --json | yq -p json -r '.[0].coordinator_holder | tag')" = '!!null' ]
+  [ "$output" = $'acme\tok\tclaude\tdead\t-' ] || { echo "$output"; false; }
+  [ "$(wsm ls acme --json | yq -p json -r '.[0] | .lease.state + " " + .lease.last + " " + (.coordinator_holder | tag)')" = "dead $renewed !!null" ]
+  # released: free, -
+  holder
+  claim=$(wsm lease claim --pid "$HP" --session s3 --kind shell coordinator)
+  wsm lease release --claim "$claim" coordinator >/dev/null
+  run wsm ls acme
+  [ "$output" = $'acme\tok\t-\t-\t-' ] || { echo "$output"; false; }
+  [ "$(wsm ls acme --json | yq -p json -r '.[0].lease | tag')" = '!!null' ]
 }
 
 @test "a pid alive with another start time is not the holder: why=reused" {

@@ -83,7 +83,7 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 
 | Command | What it does |
 | --- | --- |
-| `wsm ls [SPEC]` | Every space the sources define, and the state of each installed one: `SPACE STATUS COORDINATOR NOTE`. COORDINATOR is the kind of what holds the space's `coordinator` lease now (`claude`, `herdr`, `firstmate`, `shell`; `-` when it is free, expired or dead, as `wsm lease holder` judges it); each space's directory is in `--json` (`dir`) and `wsm show` |
+| `wsm ls [SPEC]` | The spaces at and below the current directory, as `ls` lists one (with `ANFS_SCOPE=directory`; `--all` every organisation's), each one's state and what fixes it: `SPACE STATE HARNESS LEASE NEXT` (below). SPEC is a space, a prefix (`lgat/`) or a directory (`.`, `../lgat`, resolved logically from `$PWD` as `cd` does); each space's directory is in `--json` (`dir`) and `wsm show` |
 | `wsm show SPACE` | One space (an id, not a prefix): `wsm ls`'s state and its files and links, each skill and repository it declares with its state and its name, its policy (`coordinator:` and `anfs:` merged, each value's layer in a comment: `# space.yml`, `# WSM_ANFS (wsm.local.env)` or `# wsm's default`; `--json`: `merged`, the values and their provenance), the policy install recorded against it, and its `space.yml` as written (anfs-ui's space page reads `--json`) |
 | `wsm repo ls [SPEC]` | The repositories the `space.yml` files under `SPEC` declare, and their state: `REPOSITORY STATUS URL` (`--json`: `name`, how the other tools name it, and the old shape's `role` too) |
 | `wsm migrate [-n] [SPEC]` | Rewrites each `space.yml` from the old shape (a repository's `role:`, `policy:`, `dispatch:`, two YAML documents, an `except` id of another space's repository) to the new (below); `-n` prints the diff. `--commit` commits them; without it nothing is committed |
@@ -138,20 +138,40 @@ directory, so the binary prints the path and the shell does the `cd`.
 
 ## The state: wsm ls
 
-Nothing is recorded. What is installed is read off the links:
+Nothing is recorded: `wsm ls` reads each space's state off the disk, `SPACE STATE HARNESS LEASE
+NEXT`. With no SPEC it lists from the current directory down, as `ls` does (`ANFS_SCOPE=directory`):
+in a space, it and its subspaces; in a directory between spaces (no `space.yml`), the spaces under
+it; in an organisation's root space, the organisation; outside every organisation, all of them
+(as `--all`). Its first line on stderr says which (`lgat/spikes and below (from the current
+directory); --all for every organisation`). A directory as SPEC (`.`, `..`, `../lgat`, an absolute
+path) is taken the same way, resolved logically from `$PWD` (`../lgat` from `lgat/next` is `lgat`,
+wherever `lgat/next` is on disk), whatever `ANFS_SCOPE` says.
 
-| STATUS | Meaning |
-| --- | --- |
-| `not installed` | `<root>/<id>/space.yml` is not a link to the space's `space.yml` (`dir` null in `--json`; NOTE has no `no id`, an installed space's problem only) |
-| `ok` | installed, and every file's link is right |
-| `partial` | installed, and NOTE counts what is not: `missing` (no link yet, e.g. a file new in the source: `wsm install`), `wrong` (a link to something else), `in the way` (a file or directory of yours where a link goes: `wsm add FILE` or `wsm install -f`), `leftover` (a link whose file left the source: `wsm install` removes it) |
-| `not in the source` | the tree has the space's `space.yml` link, the source no longer has the space (`wsm remove` takes it) |
+| STATE | What causes it | NEXT |
+| --- | --- | --- |
+| `ok` | installed, and everything `space.yml` declares is in place | `-` |
+| `not installed` | `<root>/<id>/space.yml` is not a link to the space's `space.yml` | `wsm install <space>` |
+| `incomplete` | installed, and something `space.yml` declares is missing or wrong on disk: a file's or `links:` link (`missing`, `wrong`), a repository not cloned or a source's link not made (`N repos missing`), a skill's link, a `leftover` (a link whose file left the source), a path `in the way` (a file or directory of yours where a link goes: `wsm add FILE` keeps it), no id | `wsm install <space>` (`-f` when something is in the way: it is moved to wsm's backup directory), `wsm id --new <space>` for the id (a duplicate's: delete the copy's `id:` line first) |
+| `stale` | installed from an older `space.yml`: what install records beside the space, not in it (the coordinator's policy and `anfs:`, for the agent's adapter), is not what `space.yml` says now, and only a re-install applies it | `wsm install <space>` (`coordinator setup changed`, `anfs: changed`) |
+| `invalid` | `space.yml` does not validate: the schema, a refused `links:` or `files:` entry, a dropped key, an invalid id, a repository that cannot be; installed or not | `wsm validate <space>` (the first error) |
+| `not in the source` | the tree has the space's `space.yml` link, the source no longer has the space | `wsm remove <space>` |
 
-`wsm ls --json` has the counts as `missing`, `wrong`, `in_the_way` and `leftover`, the coordinator
-lease's holder as `coordinator_kind` and `coordinator_holder` (`{kind, session, pid}`; null when
-none is live; `coordinator` is the policy's state, `ok` or `outdated`), and `wsm ls
-<id> --json` adds `files`: each of the space's files and its state (`ok`, `missing`, `wrong`,
-`in the way`, `leftover`), relative to the space.
+A space both incomplete and stale is `incomplete`, its NEXT naming both (`wsm install lgat/next (1
+repo missing, coordinator setup changed)`); with no id, two commands (`wsm install rws (1 repo
+missing); wsm id --new rws (no id)`). HARNESS is the kind of what holds the space's `coordinator`
+lease (`claude`, `herdr`, `firstmate`, `shell`; `-` none), LEASE that lease as `wsm lease holder`
+judges it: `live, 2m ago` (its last renewal), `expired 3h ago` (when it lapsed), `dead` (its
+holder's process is gone), `-` (never held, or released).
+
+`wsm ls --json` keeps every key it had: `status` (`ok`, `partial`, `invalid`, `not in the source`,
+`not installed`) and `note` (`1 missing, 1 leftover, coordinator outdated, no id`) as they were,
+the counts as `missing`, `wrong`, `in_the_way` and `leftover`, `coordinator` (the policy's state,
+`ok` or `outdated`), `coordinator_kind` and `coordinator_holder` (`{kind, session, pid}`; null
+when none is live). It adds `state`, `harness`, `lease` (`{state, last, kind}`: `live`, `expired`
+or `dead`, its last renewal, its holder's kind; null never held or free), `next` (the commands,
+`; `-separated) and `reason` (theirs), and the cells `lease_summary` and `next_summary`. `wsm ls
+<id> --json` adds `files`: each of the space's files and its state (`ok`, `missing`, `wrong`, `in
+the way`, `leftover`), relative to the space. `wsm show` has `state`, `next` and `reason` too.
 
 `repo ls` reports each repository as `clean`, `dirty`, `unpushed`, `no upstream` (both may follow
 `dirty, `), `missing`, `not a repo`, `not installed`, `no path` or `invalid`; its `--json` adds

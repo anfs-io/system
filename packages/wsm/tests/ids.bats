@@ -105,21 +105,24 @@ setup() {
   [ "$(cat "$SD/main/bare/space.yml")" = "id: Not-An-Id" ]
 }
 
-@test "wsm ls: NOTE says no id, invalid id and duplicate id (STATUS unchanged); --json has id" {
+@test "wsm ls: NOTE says no id, invalid id and duplicate id (STATUS unchanged); STATE incomplete, NEXT wsm id --new; --json has id" {
   space_def acme dup <<<'id: acmetech22'
   wsm install acme/main/tech acme/main/bare >/dev/null
+  run wsm ls --columns=space,status,note
+  [[ "$output" == *$'acme/main/bare\tok\tno id'* ]]
+  [[ "$output" == *$'acme/main/tech\tok\tduplicate id (also acme/dup)'* ]]
+  [[ "$output" == *$'acme/dup\tnot installed\tduplicate id (also acme/main/tech)'* ]]
+  [[ "$output" == *$'acme\tnot installed\t-'* ]]
   run wsm ls
-  [[ "$output" == *$'acme/main/bare\tok\t'*$'\tno id'* ]]
-  [[ "$output" == *$'acme/main/tech\tok\t'*$'\tduplicate id (also acme/dup)'* ]]
-  [[ "$output" == *$'acme/dup\tnot installed\t-\tduplicate id (also acme/main/tech)'* ]]
-  [[ "$output" == *$'acme\tnot installed\t-\t-'* ]]
+  [[ "$output" == *$'acme/main/bare\tincomplete\t-\t-\twsm id --new acme/main/bare (no id)'* ]] || { echo "$output"; false; }
+  [[ "$output" == *$'acme/main/tech\tincomplete\t-\t-\twsm id --new acme/main/tech (duplicate id (also acme/dup): delete one\'s id: line first)'* ]] || { echo "$output"; false; }
   [ "$(ls_field acme/main/tech id)" = acmetech22 ]
   [ "$(ls_field acme/main/bare id)" = null ]
 }
 
-@test "wsm ls: a space not installed says not installed, COORDINATOR -, and no 'no id' (an installed space's problem only)" {
+@test "wsm ls: a space not installed says not installed, HARNESS -, and no 'no id' (an installed space's problem only)" {
   run wsm ls acme/main/bare
-  [ "$status" -eq 0 ] && [ "$output" = $'acme/main/bare\tnot installed\t-\t-' ]
+  [ "$status" -eq 0 ] && [ "$output" = $'acme/main/bare\tnot installed\t-\t-\twsm install acme/main/bare (to use it here)' ]
   run wsm ls acme/main/bare --json
   [ "$(yq -p json -r '.[0] | [.status, (.dir | tag), (.note | tag), (.id | tag)] | join(" ")' <<< "$output")" = "not installed !!null !!null !!null" ]
   run wsm ls --status='not installed' --columns=space
@@ -130,8 +133,7 @@ setup() {
   run wsm show acme/main/bare
   [[ "$output" == *"not installed"* && "$output" != *"no id"* ]]
   wsm install acme/main/bare >/dev/null
-  run wsm ls acme/main/bare
-  [[ "$output" == $'acme/main/bare\tok\t'*$'\tno id' ]]
+  [ "$(ls_field acme/main/bare status) $(ls_field acme/main/bare note) $(ls_field acme/main/bare state)" = "ok no id incomplete" ]
 }
 
 # --- wsm event ls --------------------------------------------------------------------------

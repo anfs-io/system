@@ -213,7 +213,12 @@ _anfs_res_parse() {
     local d="$ANFS_RES_DIR"
     _anfs_res_by_name "$kind" "$rest" || true
     ANFS_RES_SRC="$first" ANFS_RES_DIR="$d"
-    ANFS_RES_SHADOWED=$(tr ' ' '\n' <<< "$ANFS_RES_SHADOWED" | grep -vxF -- "$first" | paste -sd' ' -) || true
+    # the others, in bash (no fork: wsm ls parses every space's skills)
+    local -a _sh=()
+    local _s
+    read -ra _sh <<< "$ANFS_RES_SHADOWED"
+    ANFS_RES_SHADOWED=""
+    for _s in ${_sh[@]+"${_sh[@]}"}; do [[ "$_s" == "$first" ]] || ANFS_RES_SHADOWED+="${ANFS_RES_SHADOWED:+ }$_s"; done
     return 0
   fi
   # Outside any source: <repo>[:<name>], the name after the last : when it holds no /

@@ -19,12 +19,12 @@ setup() {
 @test "ls lists every space, not installed when not installed, ok when every link is right" {
   run wsm ls
   [ "$status" -eq 0 ]
-  [ "$output" = $'acme/main/finance\tnot installed\t-\t-\nacme/main/tech\tnot installed\t-\t-\nacme/spikes/tech\tnot installed\t-\t-' ]
+  [ "$(cut -f1,2 <<< "$output")" = $'acme/main/finance\tnot installed\nacme/main/tech\tnot installed\nacme/spikes/tech\tnot installed' ]
   ANFS_TABLE=aligned run wsm ls
-  [[ "${lines[0]}" == "SPACE"*"STATUS"*"COORDINATOR"*"NOTE" && "${lines[0]}" != *DIR* ]]
+  [[ "${lines[0]}" == "SPACE"*"STATE"*"HARNESS"*"LEASE"*"NEXT" && "${lines[0]}" != *DIR* ]]
   wsm install acme/main/tech >/dev/null
   run wsm ls
-  [[ "$output" == *$'acme/main/tech\tok\t-\t-'* ]]
+  [[ "$output" == *$'acme/main/tech\tok\t-\t-\t-'* ]]
   # nothing is recorded
   [ ! -e "$XDG_STATE_HOME/wsm" ]
 }
@@ -35,7 +35,7 @@ setup() {
   [ "$status" -eq 0 ]
   local json="$output"
   run yq -p json -r '.[0] | keys | join(" ")' <<< "$json"
-  [ "$output" = "space status coordinator_kind note dir missing wrong in_the_way leftover id coordinator coordinator_holder file" ]
+  [ "$output" = "space state harness lease_summary next_summary status coordinator_kind note dir missing wrong in_the_way leftover id coordinator coordinator_holder file lease next reason" ]
   run yq -p json -r '.[] | select(.space == "acme/main/tech") | .dir + " " + .status + " " + .missing' <<< "$json"
   [ "$output" = "$HOME/spaces/acme/main/tech ok 0" ]
   run yq -p json -r '.[] | select(.space == "acme/spikes/tech") | (.dir | tag) + " " + .status' <<< "$json"
@@ -61,11 +61,11 @@ setup() {
   space_file acme main/tech/gone.md
   wsm install acme/main/tech >/dev/null
   rm "$src/main/tech/gone.md"
-  run wsm ls
-  [[ "$output" == *$'acme/main/tech\tpartial\t-\t1 leftover'* ]]
+  [ "$(ls_field acme/main/tech status) $(ls_field acme/main/tech note)" = "partial 1 leftover" ]
   space_file acme main/tech/new.md
+  [ "$(ls_field acme/main/tech status) $(ls_field acme/main/tech note)" = "partial 1 missing, 1 leftover" ]
   run wsm ls acme/main/tech
-  [ "$output" = $'acme/main/tech\tpartial\t-\t1 missing, 1 leftover' ]
+  [ "$output" = $'acme/main/tech\tincomplete\t-\t-\twsm install acme/main/tech (1 missing, 1 leftover)' ]
   run wsm ls acme/main/tech --json
   [ "$(yq -p json -r '.[0].files[] | select(.status == "leftover") | .file' <<< "$output")" = gone.md ]
   wsm install acme/main/tech >/dev/null
@@ -80,8 +80,9 @@ setup() {
   rm "$HOME/spaces/acme/main/tech/a.md" "$HOME/spaces/acme/main/tech/b.md"
   echo mine > "$HOME/spaces/acme/main/tech/a.md"
   ln -s /etc/hosts "$HOME/spaces/acme/main/tech/b.md"
+  [ "$(ls_field acme/main/tech status) $(ls_field acme/main/tech note)" = "partial 1 wrong, 1 in the way" ]
   run wsm ls acme/main/tech
-  [ "$output" = $'acme/main/tech\tpartial\t-\t1 wrong, 1 in the way' ]
+  [ "$output" = $'acme/main/tech\tincomplete\t-\t-\twsm install -f acme/main/tech (1 wrong, 1 in the way)' ]
 }
 
 @test "a space whose space.yml left the source is not in the source, one level below a mirror; remove takes it" {
@@ -92,7 +93,7 @@ setup() {
   mkdir -p "$HOME/spaces/acme/main/old/clone/.git"
   rm -r "$src/main/old"
   run wsm ls
-  [[ "$output" == *$'acme/main/old\tnot in the source\t-\t-'* ]]
+  [[ "$output" == *$'acme/main/old\tnot in the source\t-\t-\twsm remove acme/main/old'* ]]
   run wsm ls acme/main/old --json
   [ "$(yq -p json -r '.[0].status' <<< "$output")" = "not in the source" ]
   run wsm remove -y acme/main/old
@@ -227,7 +228,7 @@ YML
   run wsm show acme/main/tech --json
   [ "$status" -eq 0 ]
   local json="$output"
-  [ "$(yq -p json -r 'keys | join(" ")' <<< "$json")" = "space status dir note id coordinator files links containers machines skills repos merged recorded space_yml" ]
+  [ "$(yq -p json -r 'keys | join(" ")' <<< "$json")" = "space state status dir note id coordinator next reason files links containers machines skills repos merged recorded space_yml" ]
   [ "$(yq -p json -r '[.space, .status, .containers[0], (.repos | map(.repository + "=" + .status) | join(","))] | join(" ")' <<< "$json")" = "acme/main/tech not installed web acme/main/tech/alpha=not installed" ]
   [[ "$(yq -p json -r '.space_yml' <<< "$json")" == "id: "*$'\n# a comment kept\n'* ]]
   wsm install acme/main/tech >/dev/null

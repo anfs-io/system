@@ -120,14 +120,28 @@ WSM_LEASE_TABLE="SPACE:space ROLE:role HOLDER:holder STATUS:status SINCE:since R
 # A list with no SPEC, inside an organisation's folder with ANFS_SCOPE=directory, is that
 # organisation's (lib/anfs/scope.sh; _spec_scope): --all is every one's
 WSM_ALL_OPT="-a --all: Every organisation's, wherever you are (ANFS_SCOPE=directory)"
-cli_cmd list "The spaces the sources define, and the state of each installed one
+cli_cmd list "The spaces at and below here: each one's state, and what fixes it
 
-The spaces the sources define, and the state of each installed one:
-COORDINATOR is the kind of what holds its coordinator lease now (claude,
-herdr, firstmate, shell; - when free, expired or dead), NOTE what is not
-right. Each one's directory is in --json and wsm show" --alias ls --arg "[spec]" \
+The spaces the sources define, at and below the current directory (as ls: in
+a space, it and its subspaces; outside every organisation, all; --all, all).
+HARNESS is the kind of the coordinator lease's holder (claude, herdr,
+firstmate, shell), LEASE that lease: live and its last renewal, expired and
+when, dead (its holder's process is gone), - (never held, or free). NEXT is
+the command that fixes the row, why in parentheses. STATE:
+  ok             installed as space.yml says
+  not installed  not in the spaces home: wsm install SPACE
+  incomplete     installed, and something space.yml declares is missing or
+                 wrong on disk (a link, a clone, a source's or a skill's link,
+                 a leftover, a path in the way, no id): wsm install (-f moves
+                 what is in the way aside), wsm id --new for an id
+  stale          installed from an older space.yml: what install records
+                 beside it (coordinator policy, anfs:) differs: wsm install
+  invalid        space.yml does not validate: wsm validate SPACE says why
+  not in the source  installed, its source dropped it: wsm remove SPACE
+Incomplete and stale: incomplete, NEXT naming both (wsm help spaces)" --alias ls \
+  --arg "[spec]: A space, a prefix (lgat/), or a directory (., ../lgat) as ls takes one" \
   --opt "$WSM_ALL_OPT" \
-  --table "SPACE:space STATUS:status COORDINATOR:coordinator_kind NOTE:note :dir :missing :wrong :in_the_way :leftover :id :coordinator :coordinator_holder{} :file" --grant read
+  --table "SPACE:space STATE:state HARNESS:harness LEASE:lease_summary NEXT:next_summary :status :coordinator_kind :note :dir :missing :wrong :in_the_way :leftover :id :coordinator :coordinator_holder{} :file :lease{} :next :reason" --grant read
 cli_cmd show "One space: its state, its space.yml, its skills and repositories
 
 One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
@@ -136,7 +150,7 @@ and repo ls list them, a repository by its name), its policy (coordinator:
 and anfs:, each value's layer named: space.yml, WSM_ANFS or wsm's default;
 --json merged: values, provenance, layers), the policy wsm install recorded beside
 that policy, and its space.yml as written. Its stores and its guard are not wsm's (stores:, guard:)" --arg "space" \
-  --detail "space:Name status dir:Directory note id coordinator files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml" --grant read
+  --detail "space:Name state status dir:Directory note id coordinator next:Next reason files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml" --grant read
 cli_cmd install "Link spaces and clone their repositories
 
 Link spaces into \$WSM_SPACES_HOME/<id> and clone their repositories,
@@ -987,8 +1001,34 @@ Every key, anfsd's too, is declared in space.yml's schema
 label, help, default and choices); wsm validate [SPEC] checks a space.yml
 against it.
 
-Nothing is recorded: list reads the state off the links (ok, partial with
-what is missing, wrong, in the way or left over, or not in the source).
+Nothing is recorded: wsm ls reads each space's STATE off the disk, and
+its NEXT is the command that fixes it, the reason in parentheses:
+  ok             installed, everything space.yml declares in place.
+  not installed  no link in the spaces home: wsm install SPACE links it,
+                 clones its repositories, links its sources and skills.
+  incomplete     installed, and something space.yml declares is missing or
+                 wrong on disk: a file's or links: link (missing, wrong), a
+                 repository not cloned or a source's link not made (N repos
+                 missing), a skill's link, a leftover (a link whose file left
+                 the source), a path in the way (a file of yours where a link
+                 goes: wsm add FILE keeps it, wsm install -f moves it aside),
+                 or no id (wsm id --new SPACE). wsm install puts the rest right.
+  stale          installed from an older space.yml: what install records
+                 beside the space, not in it (the coordinator's policy and
+                 anfs:, for the agent's adapter), is not what space.yml says
+                 now; only a re-install, wsm install SPACE, applies it.
+  invalid        space.yml does not validate (the schema, a refused links: or
+                 files:, an invalid id, a repository that cannot be): wsm
+                 validate SPACE says every error. Installed or not.
+  not in the source  installed, and its source no longer defines it:
+                 wsm remove SPACE takes the link (clones and your files stay).
+A space both incomplete and stale is incomplete, its NEXT naming both
+reasons. HARNESS is the kind of what holds the space's coordinator lease
+(claude, herdr, firstmate, shell; - none); LEASE its state as wsm lease
+holder judges it: live and its last renewal (live, 2m ago), expired and
+when (expired 3h ago), dead (its holder's process is gone), - (never held,
+or released). --json keeps STATUS (ok, partial, ...) and NOTE as they were,
+and adds state, harness, lease {state, last, kind}, next and reason.
 TOPIC
 }
 
@@ -1539,7 +1579,9 @@ _leftovers_scan() {
         cand+=("$e/space.yml") crel+=("$rel/space.yml")
       fi
     done
-  done <<< "${SRC_DIRS[$src]}"
+  # its last newline off: the here-string adds one, and spaces/ itself (the first, empty line)
+  # read twice counted its leftovers twice
+  done <<< "${SRC_DIRS[$src]%$'\n'}"
   [[ ${#cand[@]} -gt 0 ]] || return 0
 
   while IFS= read -r t; do texts[$n]="$t"; n=$((n + 1)); done < <(printf '%s\0' "${cand[@]}" | xargs -0 readlink -- 2>/dev/null)
@@ -1611,13 +1653,36 @@ _row() { local IFS="$ANFS_US"; ROWS+="$*"$'\n'; }
 
 # Who holds <id>'s coordinator lease at <now> (epoch), read off its file as lease holder reads
 # it, liveness judged the same way: CH_KIND the holder's kind, CH_OBJ {kind, session, pid}; both
-# empty when the space has no id or the lease is free, expired or dead
+# empty when the space has no id or the lease is free, expired or dead. And wsm ls's HARNESS and
+# LEASE: LS_STATE live (listening or working), expired or dead ("" never held, or free), LS_KIND
+# its holder's kind, LS_SAID the cell (live, 2m ago: its last renewal; expired 3h ago: when it
+# lapsed; dead: its holder's process is gone), LS_OBJ {state, last (the last renewal), kind}
 _coord_holder() {
-  CH_KIND="" CH_OBJ=""
+  CH_KIND="" CH_OBJ="" LS_STATE="" LS_KIND="" LS_SAID="" LS_OBJ=""
   [[ -n "${SID[$1]:-}" ]] || return 0
   anfs_lease_read "$ANFS_LEASES_HOME/${SID[$1]}/coordinator.json" || return 0
   anfs_lease_status "$2"
-  [[ "$L_STATUS" == listening || "$L_STATUS" == working ]] || return 0
+  local e ttl last=null kind=null
+  case "$L_STATUS" in
+    listening|working) LS_STATE=live ;;
+    expired|dead) LS_STATE="$L_STATUS" ;;
+    *) return 0 ;;
+  esac
+  LS_KIND="$L_KIND" LS_SAID="$LS_STATE"
+  if [[ -n "$L_RENEWED" ]] && _anfs_lease_epoch "$L_RENEWED"; then
+    e="$REPLY"
+    _json "$L_RENEWED"; last="$REPLY"
+    if [[ "$LS_STATE" == live ]]; then
+      _lease_ago "$e" "$2"; LS_SAID="live, $REPLY"
+    elif [[ "$LS_STATE" == expired ]]; then
+      ttl="$L_TTL"
+      [[ "$L_STATE" != working ]] || ttl="$L_WTTL"
+      _lease_ago "$(( e + ${ttl:-0} ))" "$2"; LS_SAID="expired $REPLY"
+    fi
+  fi
+  [[ -z "$L_KIND" ]] || { _json "$L_KIND"; kind="$REPLY"; }
+  LS_OBJ="{\"state\":\"$LS_STATE\",\"last\":$last,\"kind\":$kind}"
+  [[ "$LS_STATE" == live ]] || return 0
   CH_KIND="$L_KIND"
   _json "$L_SESSION"
   CH_OBJ="{\"kind\":\"$L_KIND\",\"session\":$REPLY,\"pid\":$L_PID}"
@@ -1892,6 +1957,29 @@ _repo_entries() {
     while [[ "$path" == */ ]]; do path="${path%/}"; done
     printf '%s\n%s\n%s\n%s\n' "$url" "$path" "$ref" "$rsrc"
   done < <(yq -r '.repositories[]? | [(.url // ""), (.path // ""), "", (.source // "")] | .[]' "$1" 2>/dev/null)
+}
+
+# _repo_entries of the spaces <id>... in one yq, into REPO_ENTRIES (wsm ls; LK_CACHE). A yq that
+# fails (a space.yml it cannot read) leaves each to be read alone
+_repo_entries_load() {
+  local id f out idx url path rsrc
+  local -a files=()
+  for id in "$@"; do
+    f="${SPACE_DIR[$id]:-}/space.yml"
+    [[ -n "${SPACE_DIR[$id]:-}" && -f "$f" && -z "${REPO_ENTRIES[$f]+x}" ]] || continue
+    files+=("$f")
+  done
+  [[ ${#files[@]} -gt 0 ]] || return 0
+  out=$(WSM_SEP="$ANFS_US" yq -r '.repositories[]? | [(fileIndex | tostring), (.url // ""), (.path // ""), (.source // "")] | join(strenv(WSM_SEP))' "${files[@]}" 2>/dev/null) || return 0
+  for f in "${files[@]}"; do REPO_ENTRIES[$f]=""; done
+  while IFS="$ANFS_US" read -r idx url path rsrc; do
+    [[ "$idx" =~ ^[0-9]+$ && -n "$url$path$rsrc" ]] || continue
+    if [[ -z "$path" ]]; then
+      if [[ -n "$rsrc" ]]; then path="${rsrc##*/}"; else anfs_repo_name_reply "$url"; path="$REPLY"; fi
+    fi
+    while [[ "$path" == */ ]]; do path="${path%/}"; done
+    REPO_ENTRIES[${files[$idx]}]+="$url"$'\n'"$path"$'\n\n'"$rsrc"$'\n'
+  done <<< "$out"
 }
 
 # A source: entry's source, into REPLY (its directory, where anfs keeps it: gitsrc_dir) and
@@ -2325,14 +2413,25 @@ _home_ok() {
 # directory), LK_SOURCE, LK_URL (the entry's url, else the source's), LK_STATE (anfs_link_src_state:
 # ok, missing, missing src, wrong, in the way; invalid: an entry that cannot be, LK_WHY why) and
 # LK_LISTED (true when a source list has the id; false: install adds it, with the entry's url)
-LK_SRC=() LK_DEST=() LK_SOURCE=() LK_URL=() LK_STATE=() LK_WHY=() LK_LISTED=()
+# LK_CLONES: the paths of its other repositories, the clones (wsm ls's). REPO_ENTRIES: each
+# space.yml's _repo_entries, by its path, kept with LK_CACHE=true (wsm ls)
+declare -A REPO_ENTRIES=()
+LK_CACHE=false
+LK_SRC=() LK_DEST=() LK_SOURCE=() LK_URL=() LK_STATE=() LK_WHY=() LK_LISTED=() LK_CLONES=()
 _links_eval() {
   local id="$1" home url path ref rsrc listed seen=$'\n'
-  LK_SRC=() LK_DEST=() LK_SOURCE=() LK_URL=() LK_STATE=() LK_WHY=() LK_LISTED=()
+  LK_SRC=() LK_DEST=() LK_SOURCE=() LK_URL=() LK_STATE=() LK_WHY=() LK_LISTED=() LK_CLONES=()
+  local f="${SPACE_DIR[$id]}/space.yml"
+  # once a run in wsm ls (LK_CACHE), which evaluates a space twice and writes no space.yml
+  if ! $LK_CACHE || [[ -z "${REPO_ENTRIES[$f]+x}" ]]; then
+    # its last empty lines kept (the . after them): a source: of "" is a line
+    REPO_ENTRIES[$f]=$(_repo_entries "$f"; echo .)
+    REPO_ENTRIES[$f]="${REPO_ENTRIES[$f]%.}"
+  fi
   _home_of "$id"
   home="$REPLY"
   while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
-    if [[ -z "$rsrc" ]]; then seen+="$path"$'\n'; continue; fi
+    if [[ -z "$rsrc" ]]; then seen+="$path"$'\n'; LK_CLONES+=("$path"); continue; fi
     listed=true
     _src_of "$rsrc" || listed=false
     LK_SRC+=("$REPLY") LK_DEST+=("$path") LK_SOURCE+=("$rsrc") LK_URL+=("${url:-$SRC_URL}") LK_LISTED+=("$listed") LK_WHY+=("")
@@ -2349,7 +2448,7 @@ _links_eval() {
       LK_STATE+=("$(anfs_link_src_state "$home/$path" "${LK_SRC[-1]}")")
     fi
     seen+="$path"$'\n'
-  done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
+  done <<< "${REPO_ENTRIES[$f]%$'\n'}"
 }
 
 # Make the links of space <id>'s source: entries (or only the one at <only>): a source no list has
@@ -4551,12 +4650,219 @@ cmd_wait() {
   esac
 }
 
+# wsm ls's STATE, one meaning each (the person's, 2026-12-24), with NEXT, what fixes the row:
+#   invalid        space.yml does not validate (the schema, its manifest, its id, a repository
+#                  that cannot be): wsm validate says why
+#   not installed  wsm install puts it in place
+#   incomplete     installed, and something space.yml declares is missing or wrong on disk: a
+#                  file or links: link, a clone, a source's link, a skill's link, a path in the
+#                  way, a leftover, its id: wsm install (-f for what is in the way), wsm id --new
+#   stale          installed from an older space.yml: what install writes elsewhere (the
+#                  coordinator's policy, anfs:) differs, and only a re-install applies it
+#   ok             none of these
+# Both incomplete and stale: incomplete, NEXT naming both. A space the tree has and its source no
+# longer defines is not in the source (wsm remove). STATUS (ok, partial, ...) and NOTE stay in
+# --json as they were, for their readers.
+
+# Why space <id>'s space.yml does not validate, its first reason, into INV_REASON ("" when it
+# does): its manifest refused, its id malformed, a repository that cannot be, the schema's first
+# error (after _schema_check). wsm validate says them all
+INV_REASON=""
+_ls_invalid() {
+  local id="$1" i sev field msg line
+  INV_REASON=""
+  _mf_plan "$id"
+  if [[ -n "${MF_ERR[$id]:-}" ]]; then INV_REASON="${MF_ERR[$id]%%$'\n'*}"; return 0; fi
+  if [[ "${SID_RC[$id]:-1}" == 2 ]]; then INV_REASON="invalid id"; return 0; fi
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    IFS="$ANFS_US" read -r _ sev field msg _ <<< "$line"
+    [[ "$sev" == error ]] || continue
+    INV_REASON="$field $msg"
+    return 0
+  done <<< "${VAL_ROWS[$id]:-}"
+  _links_eval "$id"
+  for i in ${LK_STATE[@]+"${!LK_STATE[@]}"}; do
+    [[ "${LK_STATE[$i]}" == invalid ]] || continue
+    INV_REASON="repository ${LK_DEST[$i]}: ${LK_WHY[$i]}"
+    return 0
+  done
+  for i in ${LK_CLONES[@]+"${!LK_CLONES[@]}"}; do
+    _repo_invalid "$id" "${LK_CLONES[$i]}"
+    [[ -z "$REPLY" ]] || { INV_REASON="repository ${LK_CLONES[$i]}: $REPLY"; return 0; }
+  done
+}
+
+# What of installed space <id> is missing or wrong on disk beyond its files' and links:' counts
+# (after _space_counts, whose _links_eval it reads): R_CLONES its repositories not cloned,
+# R_SRCS its sources' links not in place (R_LINKED of them counted in C_MISSING), R_SKILLS its
+# skills' links not in place
+_ls_disk() {
+  local id="$1" home i p row lname ldir laddr
+  R_CLONES=0 R_SRCS=0 R_LINKED=0 R_SKILLS=0
+  _home_of "$id"; home="$REPLY"
+  for i in ${LK_CLONES[@]+"${!LK_CLONES[@]}"}; do
+    [[ -e "$home/${LK_CLONES[$i]}" || -L "$home/${LK_CLONES[$i]}" ]] || R_CLONES=$((R_CLONES + 1))
+  done
+  # a source's link not there (missing; missing src: the source not cloned here either) is a
+  # repository missing, not a file (_space_counts counts the first in C_MISSING)
+  for i in ${LK_STATE[@]+"${!LK_STATE[@]}"}; do
+    case "${LK_STATE[$i]}" in
+      missing) R_SRCS=$((R_SRCS + 1)) R_LINKED=$((R_LINKED + 1)) ;;
+      "missing src") R_SRCS=$((R_SRCS + 1)) ;;
+    esac
+  done
+  # a skill's link as skill ls judges it (missing, partial, missing src; replaced is yours), with
+  # no fork: its source's directory, then a link (or anything) at each place the harnesses read
+  { _skill_rows "$id"; } 2>/dev/null
+  [[ ${#SK_LINKS[@]} -gt 0 ]] || return 0
+  anfs_skill_places "$home" project
+  for row in "${SK_LINKS[@]}"; do
+    IFS='|' read -r lname ldir laddr <<< "$row"
+    if [[ ! -d "$ldir" ]]; then R_SKILLS=$((R_SKILLS + 1)); continue; fi
+    for p in ${ANFS_SKILL_PLACES[@]+"${ANFS_SKILL_PLACES[@]}"}; do
+      [[ -L "$p/$lname" || -e "$p/$lname" ]] || { R_SKILLS=$((R_SKILLS + 1)); break; }
+    done
+  done
+}
+
+# <n> <thing>, plural when it is not 1, onto the reasons <var>
+_ls_count() {
+  local -n _to="$1"
+  (( $2 > 0 )) || return 0
+  _to+="${_to:+, }$2 $3"
+  [[ $2 -eq 1 ]] || _to+="$4"
+  _to+="${5:+ $5}"
+}
+
+# Space <id>'s STATE, NEXT and why (LS_ST, LS_NEXT, LS_WHY; LS_NEXT_SAID the cell: each command
+# and its reason in parentheses, "; "-joined), from its old <status> (after _ls_invalid and, for
+# an installed one, _space_counts and _coord_state)
+_ls_state() {
+  local id="$1" status="$2" coord="$3" fix="" why="" idwhy="" o other=""
+  LS_ST="" LS_NEXT="" LS_WHY="" LS_NEXT_SAID=""
+  if [[ -n "$INV_REASON" ]]; then
+    LS_ST=invalid LS_NEXT="wsm validate $id" LS_WHY="$INV_REASON"
+  elif [[ "$status" == "not installed" ]]; then
+    LS_ST="not installed" LS_NEXT="wsm install $id" LS_WHY="to use it here"
+  else
+    _ls_disk "$id"
+    _ls_count why "$(( C_MISSING - R_LINKED ))" missing
+    _ls_count why "$C_WRONG" wrong
+    _ls_count why "$C_WAY" "in the way"
+    _ls_count why "$C_LEFT" leftover s
+    _ls_count why "$(( R_CLONES + R_SRCS ))" repo s missing
+    _ls_count why "$R_SKILLS" "skill link" s missing
+    case "${SID_RC[$id]:-1}" in
+      1) idwhy="no id" ;;
+      0)
+        while IFS= read -r o; do
+          [[ -z "$o" || "$o" == "$id" ]] || other+="${other:+, }$o"
+        done <<< "${SID_OWNERS[${SID[$id]}]}"
+        [[ -z "$other" ]] || idwhy="duplicate id (also $other): delete one's id: line first" ;;
+    esac
+    if [[ -n "$why$idwhy" ]]; then LS_ST=incomplete
+    elif [[ "$coord" == outdated ]]; then LS_ST=stale
+    else LS_ST=ok
+    fi
+    if [[ "$coord" == outdated ]]; then
+      if [[ "$CS_CUR" != "$CS_WANT" && "$CS_AN_CUR" != "$CS_AN_WANT" ]]; then o="coordinator setup and anfs: changed"
+      elif [[ "$CS_CUR" != "$CS_WANT" ]]; then o="coordinator setup changed"
+      else o="anfs: changed"
+      fi
+      why+="${why:+, }$o"
+    fi
+    if [[ -n "$why" ]]; then
+      fix="wsm install $id"
+      (( C_WAY == 0 )) || fix="wsm install -f $id"
+      LS_NEXT="$fix" LS_WHY="$why" LS_NEXT_SAID="$fix ($why)"
+    fi
+    if [[ -n "$idwhy" ]]; then
+      LS_NEXT+="${LS_NEXT:+; }wsm id --new $id" LS_WHY+="${LS_WHY:+; }$idwhy"
+      LS_NEXT_SAID+="${LS_NEXT_SAID:+; }wsm id --new $id ($idwhy)"
+    fi
+    return 0
+  fi
+  LS_NEXT_SAID="$LS_NEXT ($LS_WHY)"
+}
+
+# One row of wsm ls: <id> <status> <note> <dir> <missing> <wrong> <in the way> <leftover>
+# <coordinator>, with the lease's (_coord_holder) and the STATE's (_ls_state)
+_ls_row() {
+  local id="$1"
+  _ls_state "$id" "$2" "$9"
+  _row "$id" "$LS_ST" "$LS_KIND" "$LS_SAID" "$LS_NEXT_SAID" "$2" "$CH_KIND" "$3" "$4" "$5" "$6" "$7" "$8" \
+    "${SID[$id]:-}" "$9" "$CH_OBJ" "${SPACE_DIR[$id]}/space.yml" "$LS_OBJ" "$LS_NEXT" "$LS_WHY"
+}
+
+# No SPEC: the spaces at and below the current directory, as ls lists a directory (with
+# ANFS_SCOPE=directory and no --all; lib/anfs/scope.sh): in a space, it and its subspaces; in a
+# directory between spaces, the spaces under it; in an organisation's root space, the
+# organisation; in a space's own directory with no space under it (a clone's), that space.
+# Outside every organisation, every space. A SPEC that is a directory (., .., /..., ./..., ../...,
+# ~...) is that directory the same way, whatever ANFS_SCOPE says, resolved logically from $PWD as
+# cd does (../lgat from lgat/next is lgat, wherever lgat/next is on disk). As a prefix
+# (lgat/spikes/) into REPLY, its line on stderr (not with --json or -q); SCOPED and SCOPE_EMPTY as
+# _spec_scope's; any other SPEC as it is
+_ls_scope() {
+  local arg="${1:-}" dir="$PWD" from="the current directory" org p c
+  REPLY="$arg" SCOPED=false SCOPE_EMPTY=false
+  case "$arg" in
+    "")
+      [[ "${CLI_OPT[all]:-false}" != true ]] || return 0
+      _anfs_scope_on || { REPLY=""; return 0; } ;;
+    .|..|/*|./*|../*|"~"|"~/"*)
+      _ls_dir "$arg"; dir="$REPLY" from="$arg" ;;
+    *) return 0 ;;
+  esac
+  anfs_scope_at "$dir" || { REPLY=""; return 0; }
+  org="$ANFS_SCOPE_ORG"
+  SCOPED=true
+  _spaces_load
+  _anfs_ev_path_of "$dir"; p="${REPLY%/}"
+  [[ "$p" == "$org" || "$p" == "$org"/* ]] || p="$org"
+  # an organisation with no spaces: none (said, as any other)
+  if ! anfs_is_source "$org"; then p="$org" SCOPE_EMPTY=true
+  elif [[ "$p" != "$org" ]]; then
+    for c in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+      [[ "$c" == "$p" || "$c" == "$p"/* ]] && break
+      c=""
+    done
+    [[ -n "${c:-}" ]] || p="${ANFS_SCOPE_SPACE:-$org}"
+  fi
+  if ! anfs_json_on; then
+    case "${ANFS_QUIET:-}" in ""|0|false|no|off) printf '%s and below (from %s); --all for every organisation\n' "$p" "$from" >&2 ;; esac
+  fi
+  REPLY="$p/"
+  ! $SCOPE_EMPTY || REPLY=""
+}
+
+# Directory <arg> resolved logically from $PWD, as cd -L does (.. drops the last name, never
+# following a link), into REPLY; one that is not there fails
+_ls_dir() {
+  local d="$1" part out=""
+  local -a parts=()
+  [[ "$d" != "~" ]] || d="$HOME"
+  [[ "$d" != "~/"* ]] || d="$HOME/${d#"~/"}"
+  [[ "$d" == /* ]] || d="$PWD/$d"
+  IFS=/ read -ra parts <<< "$d"
+  for part in ${parts[@]+"${parts[@]}"}; do
+    case "$part" in
+      ""|.) ;;
+      ..) out="${out%/*}" ;;
+      *) out+="/$part" ;;
+    esac
+  done
+  REPLY="${out:-/}"
+  [[ -d "$REPLY" ]] || fail "$EX_NOTFOUND" "no directory $1"
+}
+
 # `wsm ls [SPEC]`: every space the sources define (under SPEC), its state when installed, then the
 # spaces the tree still has that the sources no longer define. `wsm ls <id> --json` adds the files.
 cmd_list() {
   local spec id rows="" json=false detail="" f note status
   ROWS=""
-  _spec_scope "${1:-}"; spec="$REPLY"
+  _ls_scope "${1:-}"; spec="$REPLY"
   if $SCOPE_EMPTY; then anfs_table < /dev/null; return 0; fi
   [[ -z "$spec" ]] || _spec_ok "$spec"
   anfs_json_on && json=true
@@ -4569,35 +4875,42 @@ cmd_list() {
   fi
   [[ -z "$spec" || ${#srcs[@]} -gt 0 ]] || fail "$EX_NOTFOUND" "nothing defined under $spec"
   _state_load true ${srcs[@]+"${srcs[@]}"}
-  # Every installed space's links: in one yq
-  local -a inst=()
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do [[ -z "${INSTALLED[$id]:-}" ]] || inst+=("$id"); done
-  _meta_load ${inst[@]+"${inst[@]}"}
-  _coord_load ${inst[@]+"${inst[@]}"}
-
-  _ids_load
-  local idnote coord dir now
-  _anfs_lease_now; now="$REPLY"
+  # Every listed space's links, coordinator: and anfs:, in one yq each; their space.yml against
+  # the schema in one more (STATE invalid)
+  local -a inst=() sel=()
   for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
     [[ -z "$spec" ]] || _spec_match "$id" || continue
+    sel+=("$id")
+    [[ -z "${INSTALLED[$id]:-}" ]] || inst+=("$id")
+  done
+  _meta_load ${sel[@]+"${sel[@]}"}
+  _coord_load ${inst[@]+"${inst[@]}"}
+  VAL_ROWS=() LK_CACHE=true
+  _repo_entries_load ${sel[@]+"${sel[@]}"}
+  [[ ${#sel[@]} -eq 0 ]] || _schema_check "${sel[@]}" 2>/dev/null || true
+
+  _ids_load
+  local idnote coord dir now skills=false
+  _anfs_lease_now; now="$REPLY"
+  for id in ${sel[@]+"${sel[@]}"}; do
     [[ -z "$spec" ]] || $SP_PREFIX || detail="$id"
     # the space's id: missing, malformed or another space's too is a problem, in NOTE (not STATUS)
     _id_note "$id"; idnote="$REPLY"
+    _coord_holder "$id" "$now"
+    _ls_invalid "$id"
     # a refused manifest (links:, files:): invalid, its first error the note
-    _mf_plan "$id"
     if [[ -n "${MF_ERR[$id]:-}" ]]; then
       note="${MF_ERR[$id]%%$'\n'*}"
       if [[ -n "${INSTALLED[$id]:-}" ]]; then _home_of "$id"; else REPLY=""; fi
-      dir="$REPLY"; _coord_holder "$id" "$now"
-      _row "$id" invalid "$CH_KIND" "$note${idnote:+, $idnote}" "$dir" "" "" "" "" "${SID[$id]:-}" "" "$CH_OBJ" "${SPACE_DIR[$id]}/space.yml"
+      dir="$REPLY"
+      _ls_row "$id" invalid "$note${idnote:+, $idnote}" "$dir" "" "" "" "" ""
       continue
     fi
     # not installed: said so; no id is an installed space's problem only (an id that is invalid
     # or another space's too is the source's, and noted still)
     if [[ -z "${INSTALLED[$id]:-}" ]]; then
       [[ "$idnote" != "no id" ]] || idnote=""
-      _coord_holder "$id" "$now"
-      _row "$id" "not installed" "$CH_KIND" "$idnote" "" "" "" "" "" "${SID[$id]:-}" "" "$CH_OBJ" "${SPACE_DIR[$id]}/space.yml"
+      _ls_row "$id" "not installed" "$idnote" "" "" "" "" "" ""
       continue
     fi
     _space_counts "$id"
@@ -4609,13 +4922,15 @@ cmd_list() {
     [[ "$coord" != outdated ]] || note+="${note:+, }coordinator outdated"
     _home_of "$id"
     if [[ -z "$note" ]]; then status=ok; else status=partial; fi
-    dir="$REPLY"; _coord_holder "$id" "$now"
-    _row "$id" "$status" "$CH_KIND" "$note${note:+${idnote:+, }}$idnote" "$dir" "$C_MISSING" "$C_WRONG" "$C_WAY" "$C_LEFT" "${SID[$id]:-}" "$coord" "$CH_OBJ" "${SPACE_DIR[$id]}/space.yml"
+    dir="$REPLY"
+    $skills || { _anfs_skill_folders project; skills=true; }
+    _ls_row "$id" "$status" "$note${note:+${idnote:+, }}$idnote" "$dir" "$C_MISSING" "$C_WRONG" "$C_WAY" "$C_LEFT" "$coord"
   done
   for id in ${VANISHED_IDS[@]+"${VANISHED_IDS[@]}"}; do
     [[ -z "$spec" ]] || _spec_match_path "${VANISHED_SRC[$id]}" "${VANISHED_PATH[$id]}" || continue
     _home_of "$id"
-    _row "$id" "not in the source" "" "" "$REPLY" "" "" "" "" "" "" "" ""
+    _row "$id" "not in the source" "" "" "wsm remove $id (its source no longer has it)" "not in the source" \
+      "" "" "$REPLY" "" "" "" "" "" "" "" "" "" "wsm remove $id" "its source no longer has it"
   done
   rows="$ROWS"
   [[ -n "$rows" || -z "$spec" ]] || $SCOPED || fail "$EX_NOTFOUND" "nothing defined under $spec"
@@ -4667,28 +4982,31 @@ cmd_list() {
 # --json, read back), then the skills and repositories it declares as skill ls and repo ls list
 # them, and its space.yml as written. A read: anfs-ui's space page reads it through the toolkit API.
 cmd_show() {
-  local spec="$1" out id="" tag a b c d e f sep="$ANFS_US"
+  local spec="$1" out id="" tag a b c d e f g h i sep="$ANFS_US"
   _spec_named "$spec"; spec="$REPLY"
   _spec_ok "$spec"
   [[ "$spec" != */ ]] || usage_err "show takes one space, not a prefix: $spec (wsm ls $spec)"
   out=$(ANFS_JSON=1 ANFS_TABLE= CLI_COMMAND=list cmd_list "$spec") || exit $?
-  while IFS="$sep" read -r tag a b c d e f; do
+  while IFS="$sep" read -r tag a b c d e f g h i; do
     case "$tag" in
       h)
         id="$a"
         anfs_field space "$a"
+        anfs_field state "$g"
         anfs_field status "$b"
         anfs_field dir "$c"
         anfs_field note "$d"
         anfs_field id "$e"
         anfs_field coordinator "$f"
+        anfs_field next "$h"
+        anfs_field reason "$i"
         ;;
       f) anfs_entry files "$a" "$b" status="$b" ;;
       l) anfs_entry links "$a" "$c" src="$b" status="$c" ;;
       c) anfs_entry containers "$a" ;;
       m) anfs_entry machines "$a" ;;
     esac
-  done < <(WSM_SEP="$sep" yq -p json -o yaml -r '.[0] | ((["h", .space, .status, .dir, .note, .id, .coordinator] | map(. // "") | join(strenv(WSM_SEP))),
+  done < <(WSM_SEP="$sep" yq -p json -o yaml -r '.[0] | ((["h", .space, .status, .dir, .note, .id, .coordinator, .state, .next, .reason] | map(. // "") | join(strenv(WSM_SEP))),
     (.files[]? | ["f", .file, .status] | map(. // "") | join(strenv(WSM_SEP))),
     (.links[]? | ["l", .dest, .src, .status] | map(. // "") | join(strenv(WSM_SEP))),
     (.containers[]? | "c" + strenv(WSM_SEP) + .), (.machines[]? | "m" + strenv(WSM_SEP) + .))' <<< "$out")

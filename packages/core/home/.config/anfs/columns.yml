@@ -143,6 +143,7 @@ columns:
   - LAST
   - LATEST
   - LAYERS
+  - LEASE
   - LEVEL
   - LINE
   - LINK
