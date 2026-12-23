@@ -225,10 +225,11 @@ machines: []                             # running|stopped
 **`system`** (`stacks/system/stack.yml`) is the toolkit, **the base**: `anfs/core`, `ppm`, `pcm`,
 `psm`, `wsm` and `podman`, `node`, `varlock`, and the skills; **no background process** (no
 container, no machine, no service). `install.sh` ends with `stm install system -y` (then any extra
-packages). **Scaling up** (several machines, agents run for you) is the stack **`agents`**
-(`stacks/agents`, anfs-1cmao: chorus's stack renamed and moved here, its resources all core's):
+packages). **Scaling up** (several machines, agents run for you) is the stack **`bus`**
+(`stacks/bus`, anfs-1cmao: chorus's stack renamed and moved here, its resources all core's; the
+`agents` stack until anfs-mku3m, its record moved by stm and ppm upgrade, `stack_tidy_renamed`):
 `stacks: [anfs/system]`, anfs/nats and anfs/anfsd (the bus), anfs/agm, and the skills agm, dsm
-and orient. The dashboard is the stack **`ui`** (`stacks/ui`: `stacks: [anfs/agents]`, `anfs/ui`
+and orient. The dashboard is the stack **`ui`** (`stacks/ui`: `stacks: [anfs/bus]`, `anfs/ui`
 running). A skill only some spaces use (`anfs-ui-page`, extensions' `project-eval`) is the
 space's (its `space.yml`'s `skills:`). Nothing in the base needs it: every tool writes its events to the per-space log files,
 and anfsd ships what is on disk when it first starts (a file with no cursor is read from its
@@ -2053,11 +2054,11 @@ This repo (`anfs/kernel/`) contains:
 - `packages/{nats,anfsd}` — the bus: NATS with JetStream (pinned binaries) and anfsd (anfs-io/runtime's
   daemon, pinned or built from source), each a service of the user's, the bus's library
   (anfs/nats's `lib/anfs.d/nats/bus.sh`) and `anfs bus|agent|inbox` (anfs/anfsd). Not in the base:
-  the `agents` stack installs them ("The bus")
+  the `bus` stack installs them ("The bus")
 - `stacks/system/` — the toolkit as a stack, the base: `anfs/core`, `anfs/ppm`, `anfs/pcm`, `anfs/psm`,
   `anfs/wsm` and `podman`, `node`, `varlock`; no background process. Not pmm or qemu
   (`ppm install anfs/pmm`), not the bus nor `anfs/ui` (the `agents` and `ui` stacks)
-- `stacks/agents/`, `stacks/ui/` — the agents (the bus, anfsd, agm, their skills) and the
+- `stacks/bus/`, `stacks/ui/` — the bus (NATS, anfsd, agm, their skills) and the
   dashboard on them
 - `packages/pmm-network` — the root-owned host setup pmm's networks need (Linux); not part of the
   base install
@@ -3743,7 +3744,7 @@ the same command (anfs's tool alias).
 
 ## The bus (anfs/nats, anfs/anfsd)
 
-**Not in the base** (`anfs/system`): the `agents` stack installs it (the `ui` stack, the
+**Not in the base** (`anfs/system`): the `bus` stack installs it (the `ui` stack, the
 dashboard running on it). `lib/anfs.d/nats/bus.sh` (anfs/nats's, one link) holds the bus's definitions,
 shared by anfs/nats's and anfs/anfsd's hooks, `anfs bus|agent|inbox` and `anfs event validate`
 (which finds anfsd through it, 69 without it, `next: ppm install anfs/anfsd`: core's code names

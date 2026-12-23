@@ -4,8 +4,8 @@ description: The anfs toolkit itself, what install.sh installs and anfs implode 
 # Not the extensions: containers (anfs/pcm, which brings podman and varlock) and machines (pmm,
 # pmm-network, qemu) are `anfs package install anfs/pcm` (or a stack that names them), shown with
 # the software they bring before it is installed. Not the bus (anfs/nats, anfs/anfsd) nor the
-# dashboard (anfs/ui): scaling up to several machines and orchestrated agents is the `agents`
-# stack (stacks/agents), the dashboard the `ui` stack (stacks/ui). The dashboard depends on the bus
+# dashboard (anfs/ui): scaling up to several machines and orchestrated agents is the `bus`
+# stack (stacks/bus), the dashboard the `ui` stack (stacks/ui). The dashboard depends on the bus
 # (anfs/ui's container.yml depends:), so `pcm up ui` installs anfs/nats and anfs/anfsd with it.
 # anfs/dsm, the docs stores' records, is the toolkit's (anfs bug writes through it), with
 # sqlite3 its dependency.

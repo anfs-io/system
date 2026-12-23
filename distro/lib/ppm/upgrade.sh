@@ -508,9 +508,21 @@ _upgrade_record() {
 
 ppm_tidy() {
   ! declare -F ppm_tidy_renamed >/dev/null || ppm_tidy_renamed
+  _tidy_stacks
   _tidy_formulas
   _tidy_gone
   _tidy_skills
+}
+
+# A stack core renamed, installed by its old name (anfs-mku3m: anfs/agents is anfs/bus): stm's
+# tidy (lib/anfs/stacks.sh, stack_tidy_renamed) moves its record and the claims on what it
+# installed, these trackers' among them, under this run's lock. The stm beside this ppm
+ppm_tidy_stacks_bin() { REPLY="$ANFS_DISTRO_BIN/stm"; }
+_tidy_stacks() {
+  [[ -d "${ANFS_STATE_HOME:-}/stacks" ]] || return 0
+  ppm_tidy_stacks_bin
+  [[ -x "$REPLY" ]] || return 0
+  "$REPLY" __tidy </dev/null || true
 }
 
 # install.sh's rerun (plumbing: not in the help)

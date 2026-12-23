@@ -113,7 +113,7 @@ Every tool appends what it did to an event log, one CloudEvent per line, per spa
 `anfs event ls` reads it. The format is a standalone spec,
 [anfs-io/events](https://github.com/anfs-io/events).
 
-The **bus** is optional. The `agents` stack adds:
+The **bus** is optional. The `bus` stack adds:
 
 | Piece | Package | Does |
 | --- | --- | --- |

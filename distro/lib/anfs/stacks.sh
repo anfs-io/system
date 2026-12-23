@@ -372,6 +372,65 @@ stack_actual() {
   return 1
 }
 
+# --- a stack core renamed ------------------------------------------------------------------------
+
+# The stacks core renamed: <org>/<old> -> <org>/<new> (anfs-mku3m: the stack anfs/agents is
+# anfs/bus, the person, 2026-12-24). stack.yml takes no key for it (an older stm refuses a key it
+# does not know, so a stub stack would break it), so the renames are here, core's own stacks only.
+declare -gA STACK_RENAMED=([anfs/agents]=anfs/bus)
+
+# An installed stack by its old name becomes the new one's, nothing installed or removed and no
+# hook run: its record moves (stacks/<org>/<new>.yml, stack: and every from: the new name), every
+# other record's from:, and the claims on what it installed (ppm's trackers' and psm's skills'
+# by: stack:<old>). A line each (renamed); both installed is said and left. Run by stm before an
+# install or a remove and by ppm upgrade's tidy (stm __tidy), under ppm's and psm's run locks.
+stack_tidy_renamed() {
+  local old new of nf f n t s ppm_lock psm_lock psm_file out
+  local ppm_dir="${PPM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/ppm}"
+  local psm_dir="${PSM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/psm}"
+  for old in "${!STACK_RENAMED[@]}"; do
+    new="${STACK_RENAMED[$old]}" of="$ANFS_STACKS_STATE/$old.yml" nf="$ANFS_STACKS_STATE/$new.yml"
+    [[ -f "$of" ]] || continue
+    if [[ -e "$nf" ]]; then
+      anfs_item "$old" waits "the stack is $new now, and both are installed: stm remove $old"
+      continue
+    fi
+    ppm_lock="$ppm_dir/run.lock" psm_lock="$psm_dir/run.lock"
+    anfs_record_lock "$ppm_lock" || { anfs_item "$old" waits "ppm is running: its rename to $new is the next run's"; continue; }
+    if ! anfs_record_lock "$psm_lock"; then
+      anfs_record_unlock "$ppm_lock"
+      anfs_item "$old" waits "psm is running: its rename to $new is the next run's"
+      continue
+    fi
+    export STACK_RN_OLD="$old" STACK_RN_NEW="$new"
+    # its record, then every record's from:
+    out=$(yq '.stack = strenv(STACK_RN_NEW)' "$of") && anfs_record_write "$nf" "$out" && rm -f -- "$of"
+    rmdir -- "${of%/*}" 2>/dev/null || true
+    for f in "$ANFS_STACKS_STATE"/*/*.yml; do
+      [[ -f "$f" ]] && grep -qF "\"$old\"" "$f" || continue
+      out=$(yq '(.resources[]? | select(.from == strenv(STACK_RN_OLD)) | .from) = strenv(STACK_RN_NEW)' "$f") &&
+        anfs_record_write "$f" "$out"
+    done
+    # the claims: ppm's trackers, psm's skills
+    n=0
+    for t in "$ppm_dir"/installed/*/*.yml; do
+      [[ -f "$t" ]] && grep -qF -- "stack:$old" "$t" || continue
+      out=$(yq '.by |= (map(select(. == "stack:" + strenv(STACK_RN_OLD)) = "stack:" + strenv(STACK_RN_NEW)) | unique)' "$t") &&
+        anfs_record_write "$t" "$out" && n=$((n + 1))
+    done
+    s=0 psm_file="$psm_dir/skills.yml"
+    if [[ -f "$psm_file" ]] && grep -qF -- "stack:$old" "$psm_file"; then
+      s=$(yq '[.skills[]? | select((.by // []) | any_c(. == "stack:" + strenv(STACK_RN_OLD)))] | length' "$psm_file")
+      out=$(yq '(.skills[]? | select(.by != null) | .by) |= (map(select(. == "stack:" + strenv(STACK_RN_OLD)) = "stack:" + strenv(STACK_RN_NEW)) | unique)' "$psm_file") &&
+        anfs_record_write "$psm_file" "$out"
+    fi
+    anfs_record_unlock "$psm_lock"
+    anfs_record_unlock "$ppm_lock"
+    anfs_item "$old" renamed "-> $new (the stack): its record, the claims of $n package$( ((n == 1)) || echo s) and $s skill$( ((s == 1)) || echo s)"
+  done
+  return 0
+}
+
 # --- the record -----------------------------------------------------------------------------------
 
 stack_record_file() { echo "$ANFS_STACKS_STATE/$1.yml"; }

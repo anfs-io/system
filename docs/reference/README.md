@@ -86,7 +86,7 @@ The tools' own skills are in [skills/](../../skills): `pcm-containers`, `pmm-ima
 `hrm` (writing people's records and a space's seats), `dvm` (joining a device to a hub),
 `anfs-ui-page` (a page of the ui), `orient` (learning a space: its store, the stores above it,
 then search), `agm` (the hooks, the guard) and `cxm` (a space's context). The `system` stack links `anfs-bug-report`, `anfs-interactions` and `dsm`;
-the `agents` stack links `agm`, `dsm` and `orient` (a space that builds ui pages or reviews
+the `bus` stack links `agm`, `dsm` and `orient` (a space that builds ui pages or reviews
 outside projects declares `anfs-ui-page` or `project-eval` in its `space.yml`).
 ## The extensions source (`anfs/extensions`)
 

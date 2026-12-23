@@ -89,10 +89,10 @@ v<version>` then `anfs source update`)
 package that needs a newer anfs says so (`meta.anfs.min`): `ppm install` offers the upgrade
 (`-y`: without asking) and carries on with the install on the new anfs.
 
-**Scaling up** (several machines, agents working for you): `stm install agents` adds the bus (NATS
+**Scaling up** (several machines, agents working for you): `stm install bus` adds the bus (NATS
 and anfsd, as services of yours) and agm, which runs your agents and the hooks each space declares
 (its context at a session's start, the guard on its main branches); `stm install ui` adds the
-dashboard running at http://localhost:9292. `stm remove ui agents` takes them away again. Nothing in the base
+dashboard running at http://localhost:9292. `stm remove ui bus` takes them away again. Nothing in the base
 needs it: your events stay in the log files, and the bus picks up their history when it starts.
 
 ## Getting Started
@@ -271,7 +271,7 @@ is `id:` in its `space.yml` (`wsm id`).
 
 ## The bus
 
-The `agents` stack (`stm install agents`, or `ppm install anfs/nats anfs/anfsd` alone) puts every event on NATS JetStream as well (the stream `ANFS`,
+The `bus` stack (`stm install bus`, or `ppm install anfs/nats anfs/anfsd` alone) puts every event on NATS JetStream as well (the stream `ANFS`,
 subjects `anfs.<space id|host>.<type without io.>`, e.g. `anfs.<id>.anfs.report.created`, 90 days or
 1 GiB; the files keep everything; the event spec is https://github.com/anfs-io/events), for programs
 to subscribe to: NATS on `127.0.0.1:47222` and anfsd, which ships the files, each a service of
@@ -316,7 +316,7 @@ also works on its own.
 | [`wsm`](packages/wsm/README.md) | work space manager |
 | [`dsm`](packages/dsm/README.md) | document store manager: a space's docs stores, their items, documents, questions and register (and their pages in the dashboard); sqlite3 is what it runs on |
 | `podman`, `varlock`, `node` | what pcm and psm run on |
-| [`nats`](packages/nats/README.md), [`anfsd`](packages/anfsd/README.md) | the bus and its daemon; not in the base: the `agents` stack installs them |
+| [`nats`](packages/nats/README.md), [`anfsd`](packages/anfsd/README.md) | the bus and its daemon; not in the base: the `bus` stack installs them |
 
 The repo's `skills/` holds the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `dsm`, `orient`). The tooling for
 working on anfs (the git hooks, the test boxes and the end-to-end round trips; jobs are agm's `agm

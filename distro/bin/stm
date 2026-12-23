@@ -35,7 +35,7 @@ for _lib in log.sh callbacks.sh table.sh sources.sh; do
   source "$ANFS_LIB_DIR/$_lib"
 done
 anfs_gitsrc_env
-for _lib in resolve.sh stacks.sh cli.sh; do
+for _lib in resolve.sh files.sh record.sh stacks.sh cli.sh; do
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_lib"
 done
@@ -61,14 +61,14 @@ entries. Recorded, for remove." \
   --opt "-y --yes: Do not ask before installing the plan" \
   --opt "-t --target TARGET: Where: host (the default; the only one for now)" \
   --opt "--build: Only what belongs in an image: packages and skills" --arg "stack..." \
-  --example "stm install anfs/agents"
+  --example "stm install anfs/bus"
 cli_cmd remove "Undo stacks: what their install added
 
 Undo stacks: what their install put here that was not here before
 and no other installed stack holds, in reverse order" --alias rm \
   --opt "-y --yes: Do not ask before removing" \
   --opt "-t --target TARGET: Where: host (the default; the only one for now)" --arg "stack..." \
-  --example "stm remove anfs/agents"
+  --example "stm remove anfs/bus"
 cli_cmd path "Print a stack's directory" --arg "stack" --example "stm path anfs/system" \
   --grant read --result text
 cli_standard
@@ -77,12 +77,16 @@ cli_standard
 complete_stack() { anfs_complete_kind stacks; }
 
 cmd_list() { stack_list; }
+# A stack core renamed, its record moved (stack_tidy_renamed): ppm upgrade's tidy runs it
+# (plumbing: not in the help)
+cmd___tidy() { stack_tidy_renamed; }
 cmd_show() { stack_show "$1"; }
 cmd_path() { stack_path "$1"; }
 cmd_install() {
   gitsrc_update_stale >/dev/null 2>&1 || true
+  stack_tidy_renamed
   stack_install "${CLI_OPT[yes]:-false}" "${CLI_OPT[build]:-false}" "${CLI_OPT[target]:-}" "$@"
 }
-cmd_remove() { stack_remove "${CLI_OPT[yes]:-false}" "${CLI_OPT[target]:-}" "$@"; }
+cmd_remove() { stack_tidy_renamed; stack_remove "${CLI_OPT[yes]:-false}" "${CLI_OPT[target]:-}" "$@"; }
 
 cli_dispatch "$@"

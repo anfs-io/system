@@ -100,7 +100,7 @@ command that edits, so a list you edited by hand is told too, one event for each
 The first time, it only records the view and logs nothing. One added ahead of the others does
 not change their `rank`: it is their order among themselves that counts.
 
-`anfs event ls` reads them (`-f` follows). With the bus installed (the `agents` stack), anfsd
+`anfs event ls` reads them (`-f` follows). With the bus installed (the `bus` stack), anfsd
 ships each line to NATS JetStream, where programs subscribe: the dashboard's Events pages,
 anfsd's dispatch rules, its notifications. Another layer may also publish to the bus directly as
 its own NATS user. See [anfs/anfsd](../../packages/anfsd/README.md) and
