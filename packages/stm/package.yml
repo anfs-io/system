@@ -1,4 +1,4 @@
-version: 0.51.0-dev.7
+version: 0.51.0
 author: rjayroach
 description: "stm's shell integration: completion, the shell reloaded after an install"
 # The stm command is the installed anfs's (core's distro/bin/stm, beside ppm; the stacks' work is

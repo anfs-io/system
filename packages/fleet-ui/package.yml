@@ -1,4 +1,4 @@
-version: 0.1.0
+version: 0.51.0
 author: rjayroach
 description: "The fleet ui: this node, its fleet, Tailscale, packages and the common tools in a browser (the fleet-ui container, on pcm)"
 # Optional (anfs-k61py, the person 2026-12-23): what was anfs's ui's System page, on the same Ruby

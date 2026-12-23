@@ -2,7 +2,7 @@
 # What machines run from: a machine's user_data: is its first boot (units/machines/09).
 # Everything the build reads is in this directory: provision/, test.sh. `pmm image show
 # fedora-44` lists it. The installer build, for exports and hardware, is fedora-44-netinst.
-version: 0.50.0
+version: 0.51.0
 description: Fedora 44 base image (Fedora Cloud Base)
 distro: fedora
 arch: [arm64, amd64]

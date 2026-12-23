@@ -3,7 +3,7 @@
 # a machine's user_data: is its first boot (units/machines/09).
 # Everything the build reads is in this directory: provision/, test.sh. `pmm image show debian-13`
 # lists it. The installer build, for exports and hardware, is debian-13-netinst.
-version: 0.50.0
+version: 0.51.0
 description: Debian 13 base image (Debian's generic cloud image)
 distro: debian
 arch: [arm64, amd64]

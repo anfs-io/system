@@ -1,4 +1,4 @@
-version: 0.1.0
+version: 0.51.0
 author: rjayroach
 description: "The anfs ui: spaces, items, agents and the bus in a browser (the ui container, on pcm)"
 # Optional (anfs-k61py, the person 2026-12-23: the CLI does everything; the ui only shows it). It

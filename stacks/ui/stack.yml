@@ -1,4 +1,4 @@
-version: 0.2.1
+version: 0.51.0
 description: "The dashboard: the anfs ui, running, live on the bus"
 # The ui stack (anfs-1cmao: the dashboard out of the agents stack, a stack of its own so it is
 # installed and removed as one). anfs/ui's container runs; it depends on the bus (its

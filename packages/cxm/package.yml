@@ -1,4 +1,4 @@
-version: 0.1.0
+version: 0.51.0
 author: rjayroach
 description: "cxm, the context manager: a space's context, from its records and repos"
 categories: [ai]

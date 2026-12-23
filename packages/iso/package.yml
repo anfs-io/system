@@ -1,4 +1,4 @@
-version: 0.51.0-dev.8
+version: 0.51.0
 author: rjayroach
 description: "iso: the ISO catalog and the store pmm and ventoy share"
 # The iso command (anfs-x11ls: its own package, no longer anfs/anfs's), on core's lib/anfs/iso.sh,

@@ -1,4 +1,4 @@
-version: 0.1.0-dev.1
+version: 0.51.0
 author: rjayroach
 description: "The anfs door from the fleet one: the anfs formula, then the anfs layer's setup (the toolkit and its session host)"
 categories: [utils]

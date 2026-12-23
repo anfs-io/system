@@ -1,4 +1,4 @@
-version: 0.51.0-dev.12
+version: 0.51.0
 author: rjayroach
 description: "agm, the agent manager: agents, harnesses, and what each runs"
 categories: [ai]

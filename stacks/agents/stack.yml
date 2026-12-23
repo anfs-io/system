@@ -1,4 +1,4 @@
-version: 0.7.0
+version: 0.51.0
 description: "Agents run for you: the bus, anfsd, agm and their skills"
 # The agents stack (anfs-1cmao, the person, 2026-12-23; its name "for now").
 # The base, anfs/system, is the toolkit with no background process; install this when agents run

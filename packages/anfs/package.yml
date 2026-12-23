@@ -1,4 +1,4 @@
-version: 0.51.0-dev.5
+version: 0.51.0
 author: rjayroach
 description: "anfs's settings, shell helpers and git hook pieces"
 # anfs/anfs is what anfs puts in your home beside the installed anfs (core's distro/: the anfs

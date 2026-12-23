@@ -1,4 +1,4 @@
-version: 0.51.0-dev.5
+version: 0.51.0
 author: rjayroach
 description: "dsm, the document store manager: a space's docs stores, their items, documents, questions and register"
 categories: [ai]
