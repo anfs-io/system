@@ -230,6 +230,42 @@ _fmt_cmd_state() {
   _fmt_write_said "state $from → $to" state "$from" "$to"
 }
 
+# dsm log <id> <text...> [--more FILE|-]: a line in the item's ## Log, under today's entry (made
+# when it is not the newest), --more's text indented under it; nothing changed when the log has
+# the line already (a retry). One commit, as state's
+_fmt_cmd_log() {
+  local ref="$1" text line more="" j src="${CLI_OPT[more]:-}" m
+  shift
+  text="$*"
+  [[ -n "${text//[[:space:]]/}" ]] || cli_usage_err "a log line needs its text"
+  [[ "$text" != *$'\n'* ]] || cli_usage_err "the line is one line: the rest goes in --more"
+  if [[ "$src" == - ]]; then more=$(cat)
+  elif [[ -n "$src" ]]; then
+    [[ -f "$src" ]] || cli_usage_err "--more: no file $src"
+    more=$(< "$src")
+  fi
+  while [[ "$more" == $'\n'* ]]; do more="${more#$'\n'}"; done
+  while [[ "$more" == *$'\n' ]]; do more="${more%$'\n'}"; done
+  line="$text"
+  [[ "$line" == "- "* ]] || line="- $line"
+  _fmt_write_open "$ref"
+  for (( j = FL_END + 1; j < ${#FL[@]}; j++ )); do
+    if [[ "${FL[$j]}" == "$line" ]]; then
+      anfs_info "$W_ID: its log has the line already: nothing changed"
+      if anfs_json_on; then anfs_result id "$W_ID" path "$W_FILE" field log from "" to "$text" commit "" "units[]" ""; fi
+      return 0
+    fi
+  done
+  if [[ -n "$more" ]]; then
+    while IFS= read -r m; do
+      if [[ -z "${m//[[:space:]]/}" ]]; then line+=$'\n'; else line+=$'\n'"  $m"; fi
+    done <<< "$more"
+  fi
+  _fmt_log_add "$line"
+  _fmt_write_close "$W_ID: log: $text"
+  _fmt_write_said "logged" log "" "$text"
+}
+
 # dsm promote <id>: kind plan, and the plan's sections it lacks, below its body. A catalog's
 # row (<unit>#<slug>) with no item: _fmt_promote_row
 _fmt_cmd_promote() {

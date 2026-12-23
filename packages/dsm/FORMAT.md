@@ -128,9 +128,9 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 | `created` | date | SHOULD | |
 | `closed` | date | no | when it became `done` or `dropped` |
 | `repos` | list of repo names | no | where its commits are expected |
-| `report` | an `anfs bug` id (`r-20261022-1`) | no | a bug created by `anfs bug` |
+| `report` | an `anfs bug` id (`r-20261022-1`) | no | a bug created by `anfs bug` before 2.5; read as one of its `aka` (a new one is an `aka`) |
 | `issue` | `<owner>/<repo>#<n>` | no | the GitHub issue it came from or was filed as (6.1); one item per issue |
-| `aka` | list | no | the names it had before (format 1's `machines/09`); `dsm show` and the report resolve them |
+| `aka` | list | no | the names it is found by: those it had before (format 1's `machines/09`), an `anfs bug` id; `dsm show`, `dsm list --aka` and the report resolve them; one item's only (`dsm new item --aka` refuses one another item has) |
 | `objective` | one sentence | no | |
 | `priority` | 0 (highest) to 4 | no | beads' scale; Backlog.md's high, medium, low are 1, 2, 3 |
 | `assignee` | an actor | no | who has it, when someone does |
@@ -362,9 +362,9 @@ attachment's directory, or in the directory beside a document of the same name (
 | snapshot | `research` | an evaluation, a survey, a comparison, an inventory: things outside, options | `<id>-<slug>.research.md`; a unit's `<unit>.research-<topic>.md` | **attached** |
 | snapshot | `review` | an assessment of something of ours: a review, an audit, a critique | `<id>-<slug>.review.md` (`.critique.md`, `.audit-<x>.md`); `<unit>.review-<topic>-<date>.md` | **attached** |
 | snapshot | `findings` | what a piece of work turned up: residue, a bug hunt's results | `<id>-<slug>.findings.md` (`.inventory.md`, `.residue.md`) | attached |
-| snapshot | `report` | a report's output (rsm's: anfs/rsm) | `reports/` | standalone, generated |
-| record | `release` | a release's record: its window, its gate, every step's outcome (vrm's: anfs/vrm) | `releases/` | standalone, generated |
-| record | `context` | a space's context: the facts of its window and their digest, its summary (cxm's: anfs/cxm) | `context/` | standalone, generated |
+| snapshot | `report` | a report's output (rsm's: anfs/rsm, written through `dsm new doc --from`) | `reports/` | standalone, generated |
+| record | `release` | a release's record: its window, its gate, every step's outcome (vrm's: anfs/vrm, written through `dsm new doc --from`) | `releases/` | standalone, generated |
+| record | `context` | a space's context: the facts of its window and their digest, its summary (cxm's: anfs/cxm, written through `dsm new doc --from`) | `context/` | standalone, generated |
 | record | `log` | what happened, newest first (2.5) | `.log.md`, `-log.md` | attached; no front matter (OKF) |
 | record | `transcript` | raw evidence (sessions, interviews) | an attachment directory | attached; untyped files inside |
 | loose | `note` | a working note, a legacy proposal or plan, anything not yet one of the above | `notes/` | standalone |
@@ -964,6 +964,12 @@ in a 2.1 source, `doc-type`, `doc-required`, `frozen`, `superseded` and `untyped
 
 ## 11. Changes
 
+- **2.5**, 2026-12-24 (anfs-860hm: dsm keeps the store, other tools use its commands): an item's
+  `report:` is read as one of its `aka` (`dsm show r-...`, `dsm list --aka`); a new report's item
+  has its id in `aka` only. The documents rsm, vrm and cxm write (`report`, `release`, `context`)
+  are written through `dsm new doc --type <t> --from -`, their front matter theirs as before;
+  anfs bug's item through `dsm new item --body - --aka <id> --commit`, its close and notes through
+  `dsm state` and `dsm log`. Nothing in a store changes.
 - **2.5**, 2026-12-23 (anfs-ix0ql): glossaries (2.13): the builders' `GLOSSARY.md` (type
   `glossary`, `dsm new doc --type glossary`), the consumers' in a repository of the tree
   (`glossary.consumers`), `[lint: glossary]`, `[lint: vocabulary]` (`glossary.vocabulary`; the

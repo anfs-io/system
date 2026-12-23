@@ -181,6 +181,8 @@ _fmt_load_read() {
       v="${DOC_VAL["$i$US"after]:-}"; I_AFTER[$id]="${v//$RS/ }"
       v="${DOC_VAL["$i$US"needs]:-}"; I_NEEDS[$id]="${v//$RS/ }"
       v="${DOC_VAL["$i$US"aka]:-}"; I_AKA[$id]="${v//$RS/ }"
+      # report: (an anfs bug id) is a name it is found by too, as aka's
+      v="${DOC_VAL["$i$US"report]:-}"; [[ -z "$v" || " ${I_AKA[$id]} " == *" $v "* ]] || I_AKA[$id]+="${I_AKA[$id]:+ }$v"
       for v in ${I_AKA[$id]}; do AKA[$v]="$id"; done
     fi
   done
@@ -295,6 +297,71 @@ _fmt_progress() {
       done
     done < <(git -C "$r" for-each-ref refs/heads --format='%(refname:short)' 2>/dev/null)
   done
+}
+
+# dsm commits [--since T] [--until T] [--item id]: the commits of the store's repos (its space's
+# tree, its sources: the repos whose commits count for its items) and of the store itself, on
+# each one's default branch, no merges, made in [since, until): REPOSITORY ID DATE ITEMS
+# SUBJECT, newest first. ITEMS: the items its Dsm-Item: trailers name, as progress reads them (an
+# id; a catalog's row as its item; the store's map of its commits from before dsm); none: no
+# trailer. A time is git's (2026-12-01, "2 weeks ago", @<epoch>)
+_fmt_cmd_commits() {
+  local since="${CLI_OPT[since]:-}" until="${CLI_OPT[until]:-}" want="${CLI_OPT[item]:-}" lo=0 hi=99999999999 r label def
+  local sha short ct an subj ids files rec id items isstore
+  local -a repos=() idl=()
+  _fmt_source "${CLI_OPT[source]:-}"
+  _fmt_require_v2
+  [[ -n "$FMT_PI" ]] || anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC"): no store dsm finds: it has no repos"
+  [[ -z "$since" ]] || { _fmt_git_time "$since" since; lo="$REPLY"; }
+  [[ -z "$until" ]] || { _fmt_git_time "$until" until; hi="$REPLY"; }
+  _fmt_load
+  _fmt_rows_load
+  if [[ -n "$want" ]]; then _fmt_find "$want" && [[ "$FOUND" == item ]] || anfs_fail_next 1 "dsm list" "--item $want: no such item"; want="$REPLY"; fi
+  IFS="$RS" read -ra repos <<< "${P_RCANON[$FMT_PI]}"
+  local seen=""
+  {
+    for r in "$FMT_SRC" "${repos[@]}"; do
+      [[ -n "$r" && -d "$r" ]] || continue
+      _locate "$r" || continue
+      [[ " $seen " != *" $L_COMMON "* ]] || continue
+      seen+=" $L_COMMON"
+      isstore=false label="${r##*/}"
+      [[ "$r" != "$FMT_SRC" ]] || { isstore=true; label="${P_SID[$FMT_PI]##*/}"; }
+      def="$L_DEFAULT"
+      git -C "$r" show-ref -q --verify "refs/heads/$def" 2>/dev/null || def=HEAD
+      [[ "$isstore" != true ]] || _fmt_map_load
+      # each commit: a record (RS) of its fields (US), its files after them
+      while IFS= read -r -d "$RS" rec; do
+        rec="${rec#$'\n'}"
+        [[ -n "$rec" ]] || continue
+        IFS="$US" read -r sha short ct an subj ids files <<< "${rec//$'\n'/$GS}" || true
+        [[ "$ct" =~ ^[0-9]+$ ]] && (( ct >= lo && ct < hi )) || continue
+        items=""
+        ids="${ids//$GS/ }"
+        if [[ "$isstore" == true && -n "${FMT_MAP[$sha]:-}" ]]; then ids+=" ${FMT_MAP[$sha]//$RS/ }"; fi
+        for id in ${ids//,/ }; do
+          _fmt_trailer_key "$id" || continue
+          _fmt_in "$REPLY" "$items" || items+="${items:+ }$REPLY"
+        done
+        [[ -z "$want" ]] || _fmt_in "$want" "$items" || continue
+        while [[ "$files" == "$GS"* ]]; do files="${files#"$GS"}"; done
+        while [[ "$files" == *"$GS" ]]; do files="${files%"$GS"}"; done
+        printf -v REPLY '%(%Y-%m-%dT%H:%M)T' "$ct"
+        anfs_row "$label" "$short" "$REPLY" "$items" "$subj" "$sha" "$ct" "$an" "$isstore" "${files//$GS/ }"
+      done < <(git -C "$r" log "$def" --no-merges --no-color \
+        --format="%x1e%H%x1f%h%x1f%ct%x1f%an%x1f%s%x1f%(trailers:key=$DSM_TRAILER,valueonly,separator=%x1d)%x1f" --name-only 2>/dev/null; printf '%s' "$RS")
+    done
+  } | anfs_table
+}
+
+# <time> as git reads it (git rev-parse --since), as epoch seconds into REPLY; <what> names it in
+# the error
+_fmt_git_time() {
+  local out
+  if [[ "$1" =~ ^@?([0-9]+)$ ]]; then REPLY="${BASH_REMATCH[1]}"; return 0; fi
+  out=$(git rev-parse --since="$1" 2>/dev/null) || out=""
+  [[ "$out" =~ ^--max-age=([0-9]+)$ ]] || cli_usage_err "--$2 $1: no time git reads (2026-12-01, \"2 weeks ago\", @<epoch>)"
+  REPLY="${BASH_REMATCH[1]}"
 }
 
 # The store's map of the commits from before dsm (DSM_MAP_FILE, written by dsm migrate: <sha> TAB
@@ -1475,6 +1542,7 @@ _fmt_cmd_list() {
   # --unblocked: the derived blocked false (graph.sh), as --blocked false would
   if [[ "${CLI_OPT[unblocked]:-false}" == true ]]; then CLI_FILTER[blocked]="${CLI_FILTER[blocked]:+${CLI_FILTER[blocked]}$'\n'}false"; fi
   _fmt_needs_filter
+  if [[ -n "${CLI_OPT[at]:-}" ]]; then _fmt_list_at; return; fi
   if [[ "${CLI_OPT[up]:-false}" == true ]]; then _fmt_list_up; return; fi
   # from the source's index when it can be (index/index.sh, anfs-adru2): the same rows
   ! _index_lib || ! _idx_list || return 0
@@ -1503,6 +1571,32 @@ _fmt_needs_filter() {
     out+="${out:+$'\n'}$neg$alts"
   done <<< "${CLI_FILTER[needs]}"
   CLI_FILTER[needs]="$out"
+}
+
+# dsm list --at <rev>: the items as the store's commit <rev> held them, read from its files then
+# (git archive of items/, units/ and .anfs/), every key but what git says now: no progress,
+# commits or branches. Each path is the item's path in the store
+_fmt_list_at() {
+  local at="${CLI_OPT[at]}" sha real="$FMT_SRC" tmp rows f
+  local -a paths=()
+  [[ "${CLI_OPT[up]:-false}" != true ]] || cli_usage_err "--at reads one store's past: not with --up"
+  git -C "$FMT_SRC" rev-parse --is-inside-work-tree >/dev/null 2>&1 || anfs_fail 1 "$(anfs_display "$FMT_SRC") is not a git repository: no past to read"
+  sha=$(git -C "$FMT_SRC" rev-parse -q --verify "$at^{commit}" 2>/dev/null) ||
+    anfs_fail_next 1 "git -C $(anfs_display "$FMT_SRC") log" "--at $at: no commit of the store"
+  _dsm_tmpdir dsm-at; tmp="$REPLY"
+  while IFS= read -r f; do paths+=("$f"); done < <(git -C "$FMT_SRC" ls-tree --name-only "$sha" -- items units .anfs 2>/dev/null)
+  if [[ ${#paths[@]} -gt 0 ]]; then
+    git -C "$FMT_SRC" archive "$sha" -- "${paths[@]}" | tar -x -C "$tmp" ||
+      { rm -rf -- "$tmp"; anfs_fail 1 "--at $at: its files could not be read"; }
+  fi
+  FMT_SRC="$tmp"
+  declare -gA PG_MERGED=() PG_OPEN=() PG_BRANCH=() PG_COMMITS=()
+  FMT_PG_DONE=1
+  rows=$(_fmt_list_rows)
+  rm -rf -- "$tmp"
+  FMT_SRC="$real"
+  [[ -n "$rows" ]] || return 0
+  printf '%s\n' "${rows//"$tmp/"/"$real/"}" | anfs_table
 }
 
 # dsm list --up: the rows of the source's store and of each store above it (_store_chain), read
@@ -1963,16 +2057,26 @@ _fmt_cmd_unit_sync() {
 # dsm new item <title...>: a file with a fresh id
 _fmt_cmd_new_item() {
   local title="$*" kind="${CLI_OPT[kind]:-idea}" state="${CLI_OPT[state]:-draft}" unit="${CLI_OPT[unit]:-}"
-  local after="${CLI_OPT[after]:-}" needs="${CLI_OPT[needs]:-}" id file body today a
+  local after="${CLI_OPT[after]:-}" needs="${CLI_OPT[needs]:-}" id file body today a text="" akas="" commit=false
+  local -a fkeys=() fvals=()
   [[ -n "${title//[[:space:]]/}" ]] || cli_usage_err "an item needs a title"
-  [[ ${#title} -le 100 ]] || cli_usage_err "a title is one line of at most 100 characters"
+  [[ "$title" != *$'\n'* && ${#title} -le 100 ]] || cli_usage_err "a title is one line of at most 100 characters"
   _fmt_in "$kind" "$FMT_KINDS" || cli_usage_err "--kind: one of $FMT_KINDS"
   _fmt_in "$state" "$FMT_STATES" || cli_usage_err "--state: one of $FMT_STATES"
   [[ -z "$needs" || "$needs" == person ]] || cli_usage_err "--needs: person"
+  [[ "${CLI_OPT[commit]:-false}" != true ]] || commit=true
+  $commit || [[ -z "${CLI_OPT[message]:-}${CLI_OPT[trailer]:-}" ]] || cli_usage_err "-m and --trailer are --commit's"
+  _fmt_new_item_input
   _fmt_source "${CLI_OPT[source]:-}"
   _fmt_require_v2
   _fmt_load
   [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next 1 "dsm unit list" "$unit: no such unit"
+  # an alias names one item: one that another item has is refused, naming it (a retry finds it)
+  for a in $akas; do
+    if [[ -n "${AKA[$a]:-}" || -n "${I_FILE[$a]:-}" ]]; then
+      anfs_fail_next "$EX_EXISTS" "dsm show $a" "--aka $a: ${AKA[$a]:-$a} has it already"
+    fi
+  done
   after="${after//,/ }"
   local aa=""
   for a in $after; do _gr_after_entry "$a"; _fmt_in "$REPLY" "$aa" || aa+="${aa:+ }$REPLY"; done
@@ -1984,19 +2088,96 @@ _fmt_cmd_new_item() {
   local q="${title//\\/\\\\}"; q="${q//\"/\\\"}"
   body="---"$'\n'"type: item"$'\n'"id: $id"$'\n'"title: \"$q\""$'\n'"kind: $kind"$'\n'"state: $state"$'\n'
   [[ -z "$unit" ]] || body+="unit: $unit"$'\n'
+  _fmt_new_item_fields "priority assignee"
   [[ -z "$after" ]] || body+="after: [${after// /, }]"$'\n'
   [[ -z "$needs" ]] || body+="needs: person"$'\n'
-  body+="created: $today"$'\n'
+  _fmt_new_item_fields "repos tags report issue objective"
+  [[ -z "$akas" ]] || body+="aka: [${akas// /, }]"$'\n'
+  _fmt_new_item_fields created
+  _fmt_in created "${fkeys[*]:-}" || body+="created: $today"$'\n'
   _dsm_generated; [[ -z "$REPLY" ]] || body+="$REPLY"$'\n'
   body+="---"$'\n\n'"# $title"$'\n'
-  [[ -z "$needs" ]] || body+=$'\n'"**Needs the person:** "$'\n'
+  [[ -z "$needs" || "$text" == *"**Needs the person:**"* ]] || body+=$'\n'"**Needs the person:** "$'\n'
+  [[ -z "$text" ]] || body+=$'\n'"$text"$'\n'
   mkdir -p -- "$FMT_SRC/items"
   anfs_write_atomic "$file" "$body" || anfs_fail 1 "cannot write $(anfs_display "$file")"
+  W_COMMIT=""
+  if $commit; then
+    _write_lib
+    W_ID="$id" W_FILE="$file" W_UNITS=() W_EXTRA=()
+    FL_END=0
+    mapfile -t FL < "$file"
+    _fmt_write_close "$id: new $kind: $title" "$unit"
+  fi
   _fmt_url item "$id"
-  if anfs_json_on; then anfs_result id "$id" path "$file" url "$REPLY"; return 0; fi
+  if anfs_json_on; then
+    if $commit; then anfs_result id "$id" path "$file" url "$REPLY" commit "$W_COMMIT"; else anfs_result id "$id" path "$file" url "$REPLY"; fi
+    return 0
+  fi
   printf '%s\n' "$(anfs_display "$file")"
   [[ -z "$REPLY" ]] || printf '%s\n' "$REPLY"
-  anfs_next "git add -- $(anfs_display "$file") && git commit --only -m \"...\" -- <paths> (Dsm-Item: $id)"
+  if $commit; then anfs_info "committed $W_COMMIT (Dsm-Item: $id)"
+  else anfs_next "git add -- $(anfs_display "$file") && git commit --only -m \"...\" -- <paths> (Dsm-Item: $id)"
+  fi
+}
+
+# new item's --body (its text: the caller's text), --aka (akas: its names, space-joined) and
+# --field (fkeys, fvals: the keys and their YAML values), checked
+FMT_NEW_FIELDS="priority assignee repos tags report issue objective created"
+_fmt_new_item_input() {
+  local src="${CLI_OPT[body]:-}" line k v w
+  local -a ws=()
+  if [[ "$src" == - ]]; then text=$(cat)
+  elif [[ -n "$src" ]]; then
+    [[ -f "$src" ]] || cli_usage_err "--body: no file $src"
+    text=$(< "$src")
+  fi
+  # the body is Markdown under the title: no front matter of its own
+  [[ "$text" != "---"$'\n'* ]] || cli_usage_err "--body: the text under the title, not a document with front matter"
+  while [[ "$text" == $'\n'* ]]; do text="${text#$'\n'}"; done
+  while IFS= read -r line; do
+    IFS=', ' read -ra ws <<< "$line"
+    for w in ${ws[@]+"${ws[@]}"}; do
+      [[ "$w" =~ $FMT_WORD_RE_NEW ]] || cli_usage_err "--aka $w: a name with no spaces, quotes, brackets or #"
+      _fmt_in "$w" "$akas" || akas+="${akas:+ }$w"
+    done
+  done <<< "${CLI_OPT[aka]:-}"
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    [[ "$line" == *=* ]] || cli_usage_err "--field $line: key=value"
+    k="${line%%=*}" v="${line#*=}"
+    _fmt_in "$k" "$FMT_NEW_FIELDS" || cli_usage_err "--field $k: one of $FMT_NEW_FIELDS (the others have their own options)"
+    ! _fmt_in "$k" "${fkeys[*]:-}" || cli_usage_err "--field $k: given twice"
+    [[ "$v" != *$'\n'* && -n "$v" ]] || cli_usage_err "--field $k: a value, one line"
+    case "$k" in
+      priority) [[ "$v" =~ ^[0-4]$ ]] || cli_usage_err "--field priority: 0 (highest) to 4" ;;
+      created) [[ "$v" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || cli_usage_err "--field created: a date, YYYY-MM-DD" ;;
+      report) [[ "$v" =~ ^r-[0-9]{8}-[0-9]+$ ]] || cli_usage_err "--field report: an anfs bug id (r-20261022-1)" ;;
+    esac
+    if [[ "$k" == tags || "$k" == repos ]]; then
+      local out=""
+      IFS=', ' read -ra ws <<< "$v"
+      for w in "${ws[@]}"; do
+        [[ -n "$w" ]] || continue
+        [[ "$w" =~ $FMT_WORD_RE_NEW ]] || cli_usage_err "--field $k: '$w': no spaces, quotes, brackets or #"
+        out+="${out:+, }$w"
+      done
+      v="[$out]"
+    elif [[ ! "$v" =~ ^[A-Za-z0-9_][A-Za-z0-9_./@:+#-]*$ || "${v,,}" =~ ^(true|false|null|yes|no|on|off)$ ]] || [[ "$k" == objective ]]; then
+      v="${v//\\/\\\\}"; v="${v//\"/\\\"}"; v="\"$v\""
+    fi
+    fkeys+=("$k") fvals+=("$v")
+  done <<< "${CLI_OPT[field]:-}"
+}
+# An item of a list (aka, tags, repos): no space, quote, bracket, brace, # or comma
+FMT_WORD_RE_NEW='^[^][:space:]"'"'"'[{}#,]+$'
+
+# The --field lines of <keys> (in that order) onto body
+_fmt_new_item_fields() {
+  local k j
+  for k in $1; do
+    for j in "${!fkeys[@]}"; do [[ "${fkeys[$j]}" != "$k" ]] || body+="$k: ${fvals[$j]}"$'\n'; done
+  done
 }
 
 # <epoch> as ISO 8601 with the local offset into REPLY

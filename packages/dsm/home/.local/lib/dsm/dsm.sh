@@ -697,6 +697,13 @@ _dsm_tmp() {
   REPLY=$(mktemp "$d/$1.XXXXXX") || anfs_fail 1 "no temporary file in $(anfs_display "$d")"
 }
 
+# A temporary directory of dsm's own (as _dsm_tmp), into REPLY
+_dsm_tmpdir() {
+  local d="$DSM_CACHE_HOME/tmp"
+  [[ -d "$d" ]] || mkdir -p -m 700 -- "$d" || anfs_fail 1 "cannot make $(anfs_display "$d")"
+  REPLY=$(mktemp -d "$d/$1.XXXXXX") || anfs_fail 1 "no temporary directory in $(anfs_display "$d")"
+}
+
 # An actor's name is a YAML plain scalar: human:<id>, or a harness's name (claude-code)
 _DSM_ACTOR_RE='^[A-Za-z0-9_][A-Za-z0-9_.:@/+-]*$'
 

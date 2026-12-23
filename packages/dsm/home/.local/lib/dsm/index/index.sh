@@ -54,7 +54,7 @@
 #
 # DSM_INDEX=off: no index; dsm list reads the files (what the index is tested against).
 
-IDX_SCHEMA=8
+IDX_SCHEMA=9
 # What a row's field may not hold: a newline, a list's separator
 IDX_NLRS=$'\n'$'\x1e'
 # The event log's month files (lib/anfs/events.sh): <scope>/<YYYY-MM>[.bus].jsonl
@@ -671,6 +671,7 @@ _idx_items_script() {
       v="${DOC_VAL["$i$US"after]:-}"; after="${v//$RS/ }"
       v="${DOC_VAL["$i$US"needs]:-}"; needs="${v//$RS/ }"
       v="${DOC_VAL["$i$US"aka]:-}"; aka="${v//$RS/ }"
+      v="${DOC_VAL["$i$US"report]:-}"; [[ -z "$v" || " $aka " == *" $v "* ]] || aka+="${aka:+ }$v"
       _idx_json_words "$after"; aj="$REPLY"
       _idx_json_words "$aka"; fj="$REPLY"
       _idx_json_words "$tags"; tj="$REPLY"

@@ -81,10 +81,11 @@ unmerged, branches, commits, tasks_done, tasks_total, url (its page in the
 anfs ui: DSM_UI_URL; empty when that is), store (the docs store's label),
 blocked, blocked_by, depth and unblocks (derived from after:, FORMAT.md 7.1).
 --up: the stores above too (its parent spaces' docs, up to the top), nearest
-first, STORE after ID." \
+first, STORE after ID; --at: as a commit held them." \
   --alias ls --arg "[dir]" \
   --opt "--unblocked: Only what nothing open is in the way of (dsm next)" \
-  --opt "--up: The stores above it too, up to the top (each row's store)" \
+  --opt "--up: The stores above it too, to the top (each row's store)" \
+  --opt "--at rev: The items at the store's commit rev (no progress)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list), from anywhere" \
   --opt "--space id: The source: the docs store of this wsm space" \
   --table "ITEM:id KIND:kind STATE:state PROGRESS:progress UNIT:unit TITLE:title :path :needs :needs_line :after[] :blocks[] :aka[] :created :closed :priority# :assignee :tags[] :repos[] :merged# :unmerged# :branches[] :commits[] :tasks_done# :tasks_total# :url :store :blocked? :blocked_by[] :depth# :unblocks#" --grant read
@@ -270,6 +271,24 @@ word, ranked, the top 20 with snippets); --json." \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list), from anywhere" \
   --opt "--space id: The source: the docs store of this wsm space"
 cli_group unit "The units of the project's source" --default list
+cli_cmd commits "The commits of a store's repos: REPOSITORY ID DATE ITEMS SUBJECT, newest first
+
+The repos whose commits count for its items (its space's tree, its sources:
+dsm store show's Repos) and the store itself, each on its default branch,
+no merges, made in [--since, --until): ITEMS are the items its Dsm-Item:
+trailers name, as progress reads them (an id; a catalog's row, <unit>#<slug>,
+as its item; the store's map of its commits from before dsm), none when it
+has no trailer. --item: only the commits naming it. --json also: sha, time
+(epoch), author, store (the store's own commit), files. A time is git's: 2026-12-01, \"2 weeks ago\",
+@<epoch>." \
+  --arg "[dir]" \
+  --opt "--since time: Made at or after it" \
+  --opt "--until time: Made before it" \
+  --opt "--item id: Only the commits whose trailer names it" \
+  --opt "--source dir: The source (default: the current directory's project's)" \
+  --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
+  --opt "--space id: The source: the docs store of this wsm space" \
+  --table "REPOSITORY:repository ID:short DATE:date ITEMS:items[] SUBJECT:subject :sha :time# :author :store? :files[]" --grant read
 cli_cmd "unit list" "The units: UNIT STATE ITEMS OPEN DONE OBJECTIVE
 
 OPEN counts the items draft or ready; DONE those done or dropped." --alias ls --arg "[dir]" \
@@ -286,7 +305,8 @@ cli_cmd "new item" "A new item with a fresh id: items/<id>-<slug>.md
 
 Prints its path, then its link in the anfs ui when DSM_UI_URL is set
 (--json: id, path, url). Commit it with your other paths: git add -- <file>, then
-git commit --only -- <paths>, the commit carrying Dsm-Item: <id>.
+git commit --only -- <paths>, the commit carrying Dsm-Item: <id>; or --commit.
+An --aka another item has is refused (73).
 --attach research|review|findings <id> [description]: a typed attachment of
 item <id> instead, items/<id>-<slug>.<type>.md, its front matter written
 (type, date, the description: one sentence, what it concluded)." \
@@ -296,11 +316,18 @@ item <id> instead, items/<id>-<slug>.<type>.md, its front matter written
   --opt "--state state: draft (the default), ready, done or dropped" \
   --opt "--after ids: Items that must be done first (comma-separated)" \
   --opt "--needs who: person: a step only the person can take" \
+  --opt "--body file: Its Markdown under the title (- is stdin)" \
+  --opt "--aka name...: A name it is found by; once each" \
+  --opt "--field key=value...: priority assignee repos tags issue created" \
+  --opt "--commit: Commit it and its unit's list (Dsm-Item: <id>)" \
+  --opt "-m --message text: The commit's subject (--commit)" \
+  --opt "--trailer text...: Another trailer for the commit (--commit)" \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
   --arg "title..." \
   --example "dsm new item --kind bug --unit machines 'pmm show misses snapshots'" \
+  --example "dsm new item --kind bug --aka r-20261224-1 --body - --commit 'x' < s.md" \
   --example "dsm new item --attach research anfs-7k3q 'Adopt X: it covers our gaps'"
 cli_cmd "new doc" "A new document at its type's home, its front matter written
 
@@ -308,18 +335,27 @@ cli_cmd "new doc" "A new document at its type's home, its front matter written
 <slug>.md or the project's pattern's, status proposed, today's date, MADR's
 sections), standard (standards/, status draft), guide (guides/), glossary
 (GLOSSARY.md at the root, one a store: FORMAT.md 2.13), note (notes/), or one
-of the project's types (docs.types, at docs.<type>.dir).
+of the project's types (docs.types, at docs.<type>.dir). --from: the whole
+document as a tool writes it (also report, release, context: reports/,
+releases/, context/), checked; --name its file (default: the title's slug).
 Prints its path (FORMAT.md 2.9), then its link in the anfs ui when
-DSM_UI_URL is set (--json: path, type, url)." \
-  --opt "--type type: adr, standard, guide, glossary, note (or the project's)" \
+DSM_UI_URL is set (--json: path, type, url, commit)." \
+  --opt "--type type: adr standard guide glossary note, the project's" \
+  --opt "--from file: The whole document, front matter too (- is stdin)" \
+  --opt "--name name: Its file's name at its type's home (<name>.md)" \
+  --opt "--replace: Write over the document of that name" \
+  --opt "--commit: Commit it, a Dsm-Item: per --items id" \
+  --opt "-m --message text: The commit's subject (--commit)" \
+  --opt "--trailer text...: Another trailer for the commit (--commit)" \
   --opt "--unit unit: The unit it belongs to (a standard: its owner)" \
   --opt "--items ids: The items it concerns or came from (comma-separated)" \
   --opt "--description text: One sentence: what it says, or concluded" \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --arg "title..." \
+  --arg "[title...]" \
   --example "dsm new doc --type adr 'Sessions are leases'" \
+  --example "dsm new doc --type report --from - --name weekly.md < r.md" \
   --example "dsm new doc --type standard --unit toolkit-api 'Roda apps'"
 
 # An item's lifecycle, one commit each (anfs-zr85; ~/.local/lib/dsm/format/write.sh)
@@ -341,6 +377,15 @@ and warned of when no commit in the space's repos names it yet.
   --arg "id" --arg "state" "${_DSM_WRITE_OPTS[@]}" \
   --opt "--note text: Why, in one line (into the log)" \
   --example "dsm state anfs-7k3q done --note 'merged in stack 0.9.0'"
+cli_cmd log "Add a line to an item's log: what happened
+
+The line goes in its ## Log (FORMAT.md 2.5) under today's entry, newest
+first (the section and the entry made when missing), --more's text indented
+under it; a line its log has already changes nothing (a retry). One commit,
+as state's. Its prose is yours to write by hand; its state is dsm state's." \
+  --arg "id" --arg "text..." "${_DSM_WRITE_OPTS[@]}" \
+  --opt "--more file: More text under the line (- is stdin)" \
+  --example "dsm log anfs-7k3q 'r-20261224-1: fixed in anfs/kernel 1a2b3c4 (2026-12-24)'"
 cli_cmd promote "Make an item a plan: kind plan, and the plan's sections it lacks
 
 Spec (an acceptance line to write), Plan and Tasks go below its body (before
@@ -614,7 +659,9 @@ its git common directory; Unresolved: the ids that name no repo here;
 Planned: the repos to come (planned:); Priorities: what each priority means
 (priorities:); adr: where its decision records are (FORMAT.md 2.6);
 Deprecated: the old keys it is read from. --repo or --space in place of
-STORE: the store that is that repository, or that the space reads." --arg "[store]" \
+STORE: the store that is that repository, or that the space reads; --path:
+the store a file is in (exit 1 when none)." --arg "[store]" \
+  --opt "--path file: The store this file is in (it need not exist yet)" \
   --opt "--repo id: The store as a wsm repository (anfs/docs: wsm repo list)" \
   --opt "--space id: The store the wsm space reads (its own, else the nearest up the tree)" \
   --detail "store:Name id space for_space:- docs:- register:- kind file settings prefix project?:- source{} source.id:Source_id source.path:Source above[store,space,id,source_id,path]:Above repos[id,path,common] unresolved[id,severity] deprecated[] planned[] priorities{} adr{} adr.dir:ADR_directory adr.pattern:ADR_names" --grant read
@@ -785,6 +832,7 @@ TOPIC
 # --- Commands: the records (~/.local/lib/dsm/format/, index/) -------------------------------------
 
 cmd_list() { _format_lib; _fmt_cmd_list "$@"; }
+cmd_commits() { _format_lib; CLI_OPT[source]="${1:-${CLI_OPT[source]:-}}"; _fmt_cmd_commits; }
 cmd_counts() {
   _format_lib
   _notice_lib
@@ -836,6 +884,7 @@ cmd_lint() { _format_lib; _fmt_cmd_lint "$@"; }
 cmd_format_github() { _format_lib; _fmt_cmd_github "$@"; }
 cmd_state() { _write_lib; _fmt_cmd_state "$@"; }
 cmd_promote() { _write_lib; _fmt_cmd_promote "$@"; }
+cmd_log() { _write_lib; _fmt_cmd_log "$@"; }
 cmd_set() { _write_lib; _fmt_cmd_set "$@"; }
 cmd_verify() { _write_lib; _fmt_cmd_verify "$@"; }
 cmd_ask() { _qa_lib; _qa_cmd_ask "$@"; }
@@ -909,11 +958,19 @@ cmd_store_show() {
   local i n u k c sev
   local -a us
   _stores_load
-  if _wsm_source; then
+  if [[ -n "${CLI_OPT[path]:-}" ]]; then
+    [[ -z "${1:-}${CLI_OPT[repo]:-}${CLI_OPT[space]:-}" ]] || cli_usage_err "give a store, --repo, --space or --path: one"
+    # the store whose files the path is among (its work tree, or a worktree of it): never a store
+    # a space around it reads
+    _locate "${CLI_OPT[path]}" || true
+    _canon "$L_DIR"
+    _project_of_dir "$REPLY" && [[ "$WHERE" == source ]] ||
+      anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$(anfs_display "$L_PATH"): in no docs store"
+  elif _wsm_source; then
     [[ -z "${1:-}" ]] || cli_usage_err "give a store, or --repo or --space, not both"
     _project_of_source "$REPLY" || anfs_fail_next "$EX_NOTFOUND" "dsm store spaces" "$(anfs_display "$REPLY"): no docs store (no space's stores: names it)"
   else
-    [[ -n "${1:-}" ]] || cli_usage_err "give a store (dsm store list), or --repo or --space"
+    [[ -n "${1:-}" ]] || cli_usage_err "give a store (dsm store list), or --repo, --space or --path"
     _project_index "$1" || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$1: no such store"
   fi
   i="$REPLY"

@@ -857,15 +857,29 @@ _doc_adr_name() {
 # glossary: GLOSSARY.md at the root, its shape's first lines, FORMAT.md 2.13)
 _fmt_cmd_new_doc() {
   local title="$*" type="${CLI_OPT[type]:-}" unit="${CLI_OPT[unit]:-}" ids="${CLI_OPT[items]:-}"
-  local desc="${CLI_OPT[description]:-}" dir file today body q a name
-  [[ -n "${title//[[:space:]]/}" ]] || cli_usage_err "a document needs a title"
+  local desc="${CLI_OPT[description]:-}" dir file today body q a name from="${CLI_OPT[from]:-}" text="" commit=false
   [[ -n "$type" ]] || cli_usage_err "--type: one of $FMT_DOC_NEW"
+  [[ "${CLI_OPT[commit]:-false}" != true ]] || commit=true
+  $commit || [[ -z "${CLI_OPT[message]:-}${CLI_OPT[trailer]:-}" ]] || cli_usage_err "-m and --trailer are --commit's"
+  if [[ -n "$from" ]]; then
+    if [[ "$from" == - ]]; then text=$(cat)
+    else [[ -f "$from" ]] || cli_usage_err "--from: no file $from"; text=$(< "$from"); fi
+    [[ -n "${text//[[:space:]]/}" ]] || cli_usage_err "--from: no document"
+    [[ -z "$unit$ids$desc" ]] || cli_usage_err "--from: its front matter says unit, items and description"
+  else
+    [[ -z "${CLI_OPT[replace]:-}" ]] || cli_usage_err "--replace is --from's"
+    [[ -n "${title//[[:space:]]/}" ]] || cli_usage_err "a document needs a title"
+  fi
   _fmt_source "${CLI_OPT[source]:-}"
   _fmt_require_v2
   _fmt_load
   _fmt_config
   _doc_homes
-  _fmt_in "$type" "$FMT_DOC_NEW ${CFG_TYPES:-}" || cli_usage_err "--type: one of $FMT_DOC_NEW${CFG_TYPES:+ (or of the project: $CFG_TYPES)}"
+  if [[ -n "$from" ]]; then
+    _fmt_in "$type" "$FMT_DOC_NEW $FMT_DOC_TOOLS ${CFG_TYPES:-}" || cli_usage_err "--type: one of $FMT_DOC_NEW $FMT_DOC_TOOLS${CFG_TYPES:+ (or of the project: $CFG_TYPES)}"
+  else
+    _fmt_in "$type" "$FMT_DOC_NEW ${CFG_TYPES:-}" || cli_usage_err "--type: one of $FMT_DOC_NEW${CFG_TYPES:+ (or of the project: $CFG_TYPES)} ($FMT_DOC_TOOLS: --from)"
+  fi
   [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next 1 "dsm unit list" "$unit: no such unit"
   ids="${ids//,/ }"
   for a in $ids; do [[ -n "${I_FILE[$a]:-}" || -n "${AKA[$a]:-}" ]] || anfs_fail_next 1 "dsm list" "--items $a: no such item"; done
@@ -875,41 +889,127 @@ _fmt_cmd_new_doc() {
     guide) dir=guides ;;
     glossary) dir=. ;;
     note) dir=notes ;;
+    report) dir=reports ;;
+    release) dir=releases ;;
+    context) dir=context ;;
     *) dir="${CFG_HOME[$type]:-notes}" ;;
   esac
-  _fmt_slug "$title"
-  if [[ "$type" == adr ]]; then _doc_adr_name "$REPLY" "$dir"; name="$REPLY"
-  elif [[ "$type" == glossary ]]; then name=GLOSSARY.md
-  else name="$REPLY.md"; fi
+  _now; printf -v today '%(%Y-%m-%d)T' "$REPLY"
+  if [[ -n "$from" ]]; then
+    _doc_from "$text" "$type" "$title"; body="$REPLY"
+    [[ -n "$title" ]] || title="$DOC_FROM_TITLE"
+  fi
+  if [[ -n "${CLI_OPT[name]:-}" ]]; then
+    name="${CLI_OPT[name]}"
+    [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.md$ ]] || cli_usage_err "--name $name: a file name, <name>.md (letters, digits, . _ -)"
+    [[ "$type" != glossary || "$name" == GLOSSARY.md ]] || cli_usage_err "--name: the glossary is GLOSSARY.md"
+  else
+    _fmt_slug "$title"
+    if [[ "$type" == adr ]]; then _doc_adr_name "$REPLY" "$dir"; name="$REPLY"
+    elif [[ "$type" == glossary ]]; then name=GLOSSARY.md
+    else name="$REPLY.md"; fi
+  fi
   file="$FMT_SRC/$dir/$name"
   [[ "$dir" != . ]] || file="$FMT_SRC/$name"
-  [[ ! -e "$file" ]] || anfs_fail 73 "$(anfs_display "$file") exists"
-  _now; printf -v today '%(%Y-%m-%d)T' "$REPLY"
-  q="${title//\\/\\\\}"; q="${q//\"/\\\"}"
-  body="---"$'\n'"type: $type"$'\n'"title: \"$q\""$'\n'
-  if [[ -n "$desc" ]]; then q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; body+="description: \"$q\""$'\n'; fi
-  case "$type" in
-    adr) body+="date: $today"$'\n'"status: proposed"$'\n' ;;
-    standard|guide) body+="status: draft"$'\n' ;;
-  esac
-  [[ -z "$unit" ]] || body+="unit: $unit"$'\n'
-  [[ -z "$ids" ]] || body+="items: [${ids// /, }]"$'\n'
-  _dsm_generated; [[ -z "$REPLY" ]] || body+="$REPLY"$'\n'
-  body+="---"$'\n\n'"# $title"$'\n'
-  case "$type" in
-    adr) body+=$'\n'"## Context and Problem Statement"$'\n\n'"## Considered Options"$'\n\n'"## Decision Outcome"$'\n\n'"### Consequences"$'\n' ;;
-    standard) body+=$'\n'"For <who follows it>: <what it rules, in one line>."$'\n' ;;
-    glossary) body+=$'\n'"For <who reads it>: the words <the store's work> uses, one per concept."$'\n\n'"## <a group of terms>"$'\n\n'"### <term>"$'\n\n'"<What it is, in one or two sentences.>"$'\n\n'"- Avoid: <the words not to use for it>"$'\n'"- Decided: <the item or decision that settled it>"$'\n' ;;
-  esac
+  [[ ! -e "$file" || "${CLI_OPT[replace]:-false}" == true ]] || anfs_fail_next 73 "dsm new doc --replace" "$(anfs_display "$file") exists"
+  if [[ -z "$from" ]]; then
+    q="${title//\\/\\\\}"; q="${q//\"/\\\"}"
+    body="---"$'\n'"type: $type"$'\n'"title: \"$q\""$'\n'
+    if [[ -n "$desc" ]]; then q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; body+="description: \"$q\""$'\n'; fi
+    case "$type" in
+      adr) body+="date: $today"$'\n'"status: proposed"$'\n' ;;
+      standard|guide) body+="status: draft"$'\n' ;;
+    esac
+    [[ -z "$unit" ]] || body+="unit: $unit"$'\n'
+    [[ -z "$ids" ]] || body+="items: [${ids// /, }]"$'\n'
+    _dsm_generated; [[ -z "$REPLY" ]] || body+="$REPLY"$'\n'
+    body+="---"$'\n\n'"# $title"$'\n'
+    case "$type" in
+      adr) body+=$'\n'"## Context and Problem Statement"$'\n\n'"## Considered Options"$'\n\n'"## Decision Outcome"$'\n\n'"### Consequences"$'\n' ;;
+      standard) body+=$'\n'"For <who follows it>: <what it rules, in one line>."$'\n' ;;
+      glossary) body+=$'\n'"For <who reads it>: the words <the store's work> uses, one per concept."$'\n\n'"## <a group of terms>"$'\n\n'"### <term>"$'\n\n'"<What it is, in one or two sentences.>"$'\n\n'"- Avoid: <the words not to use for it>"$'\n'"- Decided: <the item or decision that settled it>"$'\n' ;;
+    esac
+  fi
   mkdir -p -- "$FMT_SRC/$dir"
   anfs_write_atomic "$file" "$body" || anfs_fail 1 "cannot write $(anfs_display "$file")"
-  local at="$dir/$name"
+  local at="$dir/$name" sha=""
   [[ "$dir" != . ]] || at="$name"
+  if $commit; then _doc_commit "$at" "${CLI_OPT[message]:-$type: $title}" $ids; sha="$REPLY"; fi
   _fmt_url doc "$at"
-  if anfs_json_on; then anfs_result path "$file" type "$type" url "$REPLY"; return 0; fi
+  if anfs_json_on; then
+    if $commit; then anfs_result path "$file" type "$type" url "$REPLY" commit "$sha"; else anfs_result path "$file" type "$type" url "$REPLY"; fi
+    return 0
+  fi
   printf '%s\n' "$(anfs_display "$file")"
   [[ -z "$REPLY" ]] || printf '%s\n' "$REPLY"
-  anfs_next "git add -- $(anfs_display "$file") && git commit --only -m \"...\" -- <paths>"
+  if $commit; then anfs_info "committed $sha"
+  else anfs_next "git add -- $(anfs_display "$file") && git commit --only -m \"...\" -- <paths>"
+  fi
+}
+
+# The types a tool writes whole (dsm new doc --from): rsm's report, vrm's release, cxm's context
+FMT_DOC_TOOLS="report release context"
+
+# A document given whole (new doc --from), checked, into REPLY: <text> <type> [<title>]. Its front
+# matter must be YAML, a map; its type: is <type> (written first when missing); a dated type's
+# date: is today when missing; one of the types a person writes (FMT_DOC_NEW) holds only the
+# format's fields (FMT_DOC_FIELDS), a tool's its own too (FORMAT.md 2.9.2). No front matter: one is
+# made (type, title, date, generated). The title: <title>, else its title:, else its first # heading,
+# into DOC_FROM_TITLE
+_doc_from() {
+  local text="$1" type="$2" title="$3" fm="" rest json t k bad="" q
+  DOC_FROM_TITLE=""
+  if [[ "$text" == "---"$'\n'* ]]; then
+    rest="${text#---$'\n'}"
+    [[ "$rest" == *$'\n'"---"$'\n'* || "$rest" == *$'\n'"---" ]] || anfs_fail 65 "--from: its front matter does not close (---)"
+    fm="${rest%%$'\n'---*}"
+    rest="${rest#"$fm"$'\n'---}"
+    json=$(yq -p yaml -o json -I=0 '.' <<< "$fm" 2>/dev/null) || anfs_fail 65 "--from: its front matter is not YAML"
+    [[ "$(jq -r 'type' <<< "$json")" == object ]] || anfs_fail 65 "--from: its front matter is not a map of fields"
+    t=$(jq -r '.type // ""' <<< "$json")
+    [[ -z "$t" || "$t" == "$type" ]] || cli_usage_err "--from: its type: is $t, not --type's $type"
+    if _fmt_in "$type" "$FMT_DOC_NEW"; then
+      for k in $(jq -r 'keys[]' <<< "$json"); do _fmt_in "$k" "$FMT_DOC_FIELDS" || bad+="${bad:+, }$k"; done
+      [[ -z "$bad" ]] || anfs_fail 65 "--from: $bad: no field of a $type (FORMAT.md 2.9.2: $FMT_DOC_FIELDS)"
+    fi
+    DOC_FROM_TITLE=$(jq -r '.title // "" | tostring' <<< "$json")
+    [[ -n "$t" ]] || fm="type: $type"$'\n'"$fm"
+    if _fmt_in "$type" "$FMT_DOC_DATED" && [[ "$(jq -r 'has("date")' <<< "$json")" != true ]]; then
+      _now; printf -v t '%(%Y-%m-%d)T' "$REPLY"; fm+=$'\n'"date: $t"
+    fi
+  else
+    rest="$text"
+  fi
+  while [[ "$rest" == $'\n'* ]]; do rest="${rest#$'\n'}"; done
+  [[ -n "$title$DOC_FROM_TITLE" ]] || DOC_FROM_TITLE=$(awk '/^# / { sub(/^# +/, ""); print; exit }' <<< "$rest")
+  [[ -n "$title" ]] || title="$DOC_FROM_TITLE"
+  [[ -n "${title//[[:space:]]/}" ]] || cli_usage_err "--from: no title (give one, or a title: or a # heading in it)"
+  if [[ -z "$fm" ]]; then
+    q="${title//\\/\\\\}"; q="${q//\"/\\\"}"
+    fm="type: $type"$'\n'"title: \"$q\""
+    if _fmt_in "$type" "$FMT_DOC_DATED"; then _now; printf -v t '%(%Y-%m-%d)T' "$REPLY"; fm+=$'\n'"date: $t"; fi
+    _dsm_generated; [[ -z "$REPLY" ]] || fm+=$'\n'"$REPLY"
+  fi
+  while [[ "$rest" == *$'\n' ]]; do rest="${rest%$'\n'}"; done
+  REPLY="---"$'\n'"$fm"$'\n'"---"$'\n'
+  [[ -z "$rest" ]] || REPLY+=$'\n'"$rest"$'\n'
+}
+
+# Commit document <rel> of the source (git commit --only) with <message>, a Dsm-Item: per <id>
+# (its items:), --trailer's after; its short hash into REPLY
+_doc_commit() {
+  local rel="$1" msg="$2" tr="" t
+  shift 2
+  for t in "$@"; do tr+="${tr:+$'\n'}Dsm-Item: $t"; done
+  if [[ -n "${CLI_OPT[trailer]:-}" ]]; then
+    while IFS= read -r t; do [[ -z "$t" ]] || tr+="${tr:+$'\n'}$t"; done <<< "${CLI_OPT[trailer]}"
+  fi
+  git -C "$FMT_SRC" rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
+    anfs_fail 1 "$(anfs_display "$FMT_SRC") is not a git repository: written, not committed"
+  git -C "$FMT_SRC" add -- "$rel" || anfs_fail 1 "git add failed in $(anfs_display "$FMT_SRC")"
+  git -C "$FMT_SRC" commit -q --only -m "$msg" ${tr:+-m "$tr"} -- "$rel" >/dev/null ||
+    anfs_fail 1 "git commit failed in $(anfs_display "$FMT_SRC"): $rel is written, not committed"
+  REPLY=$(git -C "$FMT_SRC" rev-parse --short HEAD)
 }
 
 # dsm new item --attach research|review|findings <id> [description...]: a typed attachment of
