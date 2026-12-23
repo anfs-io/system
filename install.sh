@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# anfs install script: Homebrew, the anfs formula (which brings what anfs runs on), then
-# `anfs setup`
+# anfs install script: Homebrew, a front door's formula (anfs's, or fleet's with --fleet: each
+# brings what anfs runs on, anfs-core), then `anfs setup`
 #
 # BOOTSTRAP SET: this runs under whatever bash started it, which on a vanilla Mac is 3.2, before
 # Homebrew's bash exists. It and the libraries it sources (PPM_BOOTSTRAP_LIBS, ANFS_BOOTSTRAP_LIBS)
@@ -14,20 +14,22 @@
 #      macOS: Xcode Command Line Tools), asking for sudo only when something is missing
 #   3. Installs Homebrew if the machine has none (this user becomes its owner), or uses
 #      the existing installation without writing to it when another user owns it
-#   4. Installs anfs itself, the formula: brew install anfs-io/tap/anfs, which depends on
+#   4. Installs a front door, its formula (anfs-k61py): by default the anfs door, brew install
+#      anfs-io/tap/anfs; with --fleet the fleet door, anfs-io/tap/fleet instead. Each depends on
 #      anfs-io/tap/anfs-core (the anfs command, the library every tool shares and the package and
-#      stack installers, ppm and stm: core's distro/) and git; anfs itself adds the anfs layer's
-#      setup file (anfs-k61py). The formulas declare what anfs runs on (yq, jq, and bash on
-#      macOS; mise comes with the packages that need it, through anfs/mise), so Homebrew
-#      installs those with it. --tap <path> taps a local checkout of the tap instead (a test
-#      machine's, unpushed work)
+#      stack installers, ppm and stm: core's distro/) and git, and adds its layer's setup file.
+#      The formulas declare what anfs runs on (yq, jq, and bash on macOS; mise comes with the
+#      packages that need it, through anfs/mise), so Homebrew installs those with it. The other
+#      door is a package later (ppm install anfs/fleet, or anfs/anfs-temp from fleet): either
+#      order ends with the same machine. --tap <path> taps a local checkout of the tap instead (a
+#      test machine's, unpushed work)
 #   5. Runs `anfs setup` (anfs help setup): the source anfs/kernel at the formula's release,
-#      its base packages, your repo (--repo), the other sources, the anfs layer (stm install
-#      anfs/system, then herdr), then any packages named
+#      its base packages, your repo (--repo), the other sources, the door's layer (anfs: stm
+#      install anfs/system, then herdr; fleet: ppm install anfs/fleet), then any packages named
 #   6. Writes nothing into your shell's config (~/.zshrc, ~/.bashrc, ~/.profile: they are yours).
 #      anfs setup prints the one optional line, eval "$(anfs shell init <shell>)"
 #
-# FILES CREATED: Homebrew's (the anfs formula and its dependencies), ~/.local/state/anfs/bootstrap (what this found and
+# FILES CREATED: Homebrew's (the door's formula and its dependencies), ~/.local/state/anfs/bootstrap (what this found and
 # added, for anfs implode --all); the rest is anfs setup's (anfs help setup)
 #
 # EXTERNAL FETCHES:
@@ -44,6 +46,7 @@
 #                      Fedora (and derivatives that declare ID_LIKE=fedora)
 #
 # OPTIONS (the rest go to anfs setup):
+#   --fleet         the fleet door: the fleet formula instead of anfs's (or set ANFS_INSTALL_FLEET=1)
 #   --tap <path>    tap anfs-io/tap from a local checkout (or set ANFS_INSTALL_TAP)
 #   --repo <url>    your customization repo (anfs setup --repo; or set ANFS_INSTALL_REPO)
 #   --as <name>     --repo's organisation name, when not its GitHub owner (anfs setup --as; or set ANFS_INSTALL_AS)
@@ -66,7 +69,10 @@ NC='\033[0m'
 XDG_STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/state}
 ANFS_RAW_URL=https://raw.githubusercontent.com/anfs-io/system/refs/heads/main
 ANFS_TAP=anfs-io/tap
+# the front doors' formulas (anfs-k61py): the anfs door's, the default, and the fleet door's
+# (--fleet); both depend on anfs-io/tap/anfs-core
 ANFS_FORMULA=anfs-io/tap/anfs
+ANFS_FLEET_FORMULA=anfs-io/tap/fleet
 
 # What this installer found and what it added, so `anfs implode --all` removes exactly that much
 ANFS_BOOTSTRAP_RECORD=$XDG_STATE_HOME/anfs/bootstrap
@@ -243,9 +249,11 @@ setup_brew() {
 }
 
 
-# The formula: tapped (a local checkout with --tap), installed with its dependencies, recorded
+# A door's formula (ANFS_FORMULA, or ANFS_FLEET_FORMULA: the second argument): tapped (a local
+# checkout with --tap), installed with its dependencies, recorded
 install_anfs() {
-  local tap="$1"
+  local tap="$1" formula="${2:-$ANFS_FORMULA}" name
+  name="${formula##*/}"
   command -v brew >/dev/null 2>&1 || die "Homebrew is needed to install anfs (drop --skip-deps)"
   if [[ -n "$tap" ]]; then
     [[ -d "$tap" ]] || die "--tap: $tap is not a directory"
@@ -259,23 +267,45 @@ install_anfs() {
       bootstrap_add taps "$ANFS_TAP"
     fi
   fi
-  if brew list --formula "$ANFS_FORMULA" >/dev/null 2>&1; then
-    info "anfs is installed: $(brew list --versions "$ANFS_FORMULA")"
+  if brew list --formula "$formula" >/dev/null 2>&1; then
+    info "$name is installed: $(brew list --versions "$formula")"
     return 0
   fi
-  brew_is_owner || die "Homebrew is owned by $(brew_owner); ask them to run: brew install $ANFS_FORMULA"
-  info "Installing anfs ($ANFS_FORMULA)"
+  brew_is_owner || die "Homebrew is owned by $(brew_owner); ask them to run: brew install $formula"
+  info "Installing $name ($formula)"
   # the tap trusted (ppm's platform.sh): Homebrew trusts only the formula named, and refuses
   # anfs-core, its dependency from the same tap, until the tap is (anfs-k61py, task 7)
-  brew_trust_taps "$ANFS_FORMULA"
-  brew install "$ANFS_FORMULA" </dev/null
-  # anfs-core too: its dependency, which an uninstall of anfs alone would leave
-  bootstrap_add formulas anfs anfs-core
+  brew_trust_taps "$formula"
+  brew install "$formula" </dev/null
+  # anfs-core too: its dependency, which an uninstall of the door's formula alone would leave
+  bootstrap_add formulas "$name" anfs-core
+}
+
+
+usage() {
+  cat << "USAGE"
+Usage: install.sh [--fleet] [--tap <path>] [--repo <url> [--as <name>]] [--sources DIR] [--skip-deps] [package...]
+
+Installs Homebrew (when missing), a front door's formula, then runs `anfs setup`.
+
+  (default)       the anfs door: anfs-io/tap/anfs (spaces, docs stores, agents)
+  --fleet         the fleet door: anfs-io/tap/fleet (a fleet's machines; or ANFS_INSTALL_FLEET=1)
+                  The other door later is a package: ppm install anfs/fleet (from anfs),
+                  ppm install anfs/anfs-temp (from fleet)
+  --tap <path>    tap anfs-io/tap from a local checkout (or ANFS_INSTALL_TAP)
+  --repo <url>    your customization repo (anfs setup --repo; or ANFS_INSTALL_REPO)
+  --as <name>     --repo's organisation name, when not its GitHub owner (or ANFS_INSTALL_AS)
+  --sources DIR   local checkouts for the sources (anfs setup --sources; or ANFS_INSTALL_SOURCES)
+  --skip-deps     skip prerequisites and Homebrew's setup (you manage them)
+  <package...>    packages to install too (or ANFS_INSTALL_PACKAGES)
+  -h, --help      this help
+USAGE
 }
 
 
 main() {
-  local skip_deps=false tap="${ANFS_INSTALL_TAP:-}" anfs
+  local skip_deps=false tap="${ANFS_INSTALL_TAP:-}" anfs formula="$ANFS_FORMULA"
+  [[ -z "${ANFS_INSTALL_FLEET:-}" || "${ANFS_INSTALL_FLEET}" == 0 ]] || formula="$ANFS_FLEET_FORMULA"
   local -a setup=() packages=()
   [[ -z "${ANFS_INSTALL_REPO:-}" ]] || setup+=(--repo "$ANFS_INSTALL_REPO")
   [[ -z "${ANFS_INSTALL_AS:-}" ]] || setup+=(--as "$ANFS_INSTALL_AS")
@@ -284,6 +314,7 @@ main() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --skip-deps) skip_deps=true ;;
+      --fleet) formula="$ANFS_FLEET_FORMULA" ;;
       --tap)
         [[ $# -ge 2 ]] || die "--tap requires a path"
         tap="$2"
@@ -294,7 +325,8 @@ main() {
         setup+=("$1" "$2")
         shift
         ;;
-      -*) die "Unknown option: $1" ;;
+      -h|--help) usage; exit 0 ;;
+      -*) die "Unknown option: $1 (install.sh --help)" ;;
       *) packages+=("$1") ;;
     esac
     shift
@@ -325,7 +357,7 @@ BANNER
     setup_prereqs
     setup_brew
   fi
-  install_anfs "$tap"
+  install_anfs "$tap" "$formula"
   hash -r
   anfs=$(command -v anfs) || die "anfs is installed but not on PATH (brew --prefix: $(brew --prefix))"
 

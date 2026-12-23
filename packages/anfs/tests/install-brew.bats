@@ -103,3 +103,65 @@ install_fns() {
   [ "$(grep -n "brew trust anfs-io/tap$" "$BATS_TEST_TMPDIR/calls" | cut -d: -f1)" -lt "$(grep -n "brew install" "$BATS_TEST_TMPDIR/calls" | cut -d: -f1)" ]
   grep -qx "formulas=anfs anfs-core" "$HOME/.local/state/anfs/bootstrap"
 }
+
+@test "install_anfs, --fleet: the fleet formula instead of anfs's (it brings anfs-core); fleet and anfs-core recorded" {
+  printf '#!/bin/sh\necho "brew $*" >> "%s/calls"\n[ "$1" != list ] || exit 1\n' "$BATS_TEST_TMPDIR" > "$TOOLS/brew"
+  chmod +x "$TOOLS/brew"
+  install_fns
+  brew_is_owner() { return 0; }
+  run install_anfs "" "$ANFS_FLEET_FORMULA"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Installing fleet (anfs-io/tap/fleet)"* ]]
+  grep -qx "brew install anfs-io/tap/fleet" "$BATS_TEST_TMPDIR/calls"
+  not grep -q "brew install anfs-io/tap/anfs$" "$BATS_TEST_TMPDIR/calls"
+  [ "$(grep -n "brew trust anfs-io/tap$" "$BATS_TEST_TMPDIR/calls" | cut -d: -f1)" -lt "$(grep -n "brew install" "$BATS_TEST_TMPDIR/calls" | cut -d: -f1)" ]
+  grep -qx "formulas=fleet anfs-core" "$HOME/.local/state/anfs/bootstrap"
+  # installed already: said, nothing brewed
+  printf '#!/bin/sh\necho "brew $*" >> "%s/calls"\n[ "$1" != list ] || { [ "$2" = --versions ] && echo "fleet 0.51.0"; exit 0; }\n' "$BATS_TEST_TMPDIR" > "$TOOLS/brew"
+  : > "$BATS_TEST_TMPDIR/calls"
+  run install_anfs "" "$ANFS_FLEET_FORMULA"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"fleet is installed: fleet 0.51.0"* ]]
+  not grep -q "brew install" "$BATS_TEST_TMPDIR/calls"
+}
+
+# install.sh's functions, with what main calls before anfs setup stubbed: main_door [args...] runs
+# main --skip-deps, logging the formula it installs and the setup it runs
+main_fns() {
+  install_fns
+  source_libs() { :; }
+  record_existing_homes() { :; }
+  install_anfs() { echo "install_anfs [$1] $2" >> "$BATS_TEST_TMPDIR/calls"; }
+  printf '#!/bin/sh\necho "anfs $*" >> "%s/calls"\n' "$BATS_TEST_TMPDIR" > "$TOOLS/anfs"
+  chmod +x "$TOOLS/anfs"
+}
+main_door() { main --skip-deps "$@"; }
+
+@test "main: the anfs door by default; --fleet (or ANFS_INSTALL_FLEET=1) the fleet door; then anfs setup either way" {
+  [ "$(id -u)" -ne 0 ] || skip "main refuses root"
+  main_fns
+  run main_door
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'install_anfs [] anfs-io/tap/anfs' 'anfs setup')" ]
+  : > "$BATS_TEST_TMPDIR/calls"
+  run main_door --fleet --tap /x acme/extra
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'install_anfs [/x] anfs-io/tap/fleet' 'anfs setup acme/extra')" ]
+  : > "$BATS_TEST_TMPDIR/calls"
+  ANFS_INSTALL_FLEET=1 run main_door
+  [ "$status" -eq 0 ]
+  grep -qx 'install_anfs \[\] anfs-io/tap/fleet' "$BATS_TEST_TMPDIR/calls"
+}
+
+@test "install.sh --help: both doors and the other door's package; parses and runs under macOS's bash 3.2 (the bootstrap rule)" {
+  run "$BASH" "$REPO/install.sh" --help
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"--fleet"*"anfs-io/tap/fleet"* ]]
+  [[ "$output" == *"ppm install anfs/fleet"*"ppm install anfs/anfs-temp"* ]]
+  run "$BASH" "$REPO/install.sh" --nope
+  [ "$status" -eq 1 ] && [[ "$output" == *"Unknown option: --nope (install.sh --help)"* ]]
+  [ -x /bin/bash ] && [[ "$(/bin/bash -c 'echo $BASH_VERSION')" == 3.* ]] || skip "no bash 3.2 at /bin/bash"
+  /bin/bash -n "$REPO/install.sh"
+  run /bin/bash "$REPO/install.sh" --help
+  [ "$status" -eq 0 ] && [[ "$output" == *"--fleet"* ]]
+}
