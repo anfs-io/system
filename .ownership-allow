@@ -36,7 +36,6 @@ distro/lib/anfs/upgrade.sh:dsm:docs anfs-860hm # not a store's: the kernel's doc
 distro/lib/anfs/version.sh:vrm:releases anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
 packages/agm/home/.local/bin/agm:anfsd:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
 packages/agm/home/.local/lib/agm/runs.sh:anfsd:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
-packages/anfsd/home/.local/bin/anfs-bus:nats:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
 packages/cxm/home/.local/bin/cxm:dsm:docs anfs-860hm # their documents written with dsm new doc --from -, read with dsm doc --json (step 5)
 packages/cxm/home/.local/lib/cxm/context.sh:dsm:docs anfs-860hm # their documents written with dsm new doc --from -, read with dsm doc --json (step 5)
 packages/dsm/home/.local/lib/dsm/format/notice.sh:wsm:spaces anfs-860hm # dsm filters wsm ls --json for the space's id and sections (step 6)

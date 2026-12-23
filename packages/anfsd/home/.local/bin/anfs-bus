@@ -247,7 +247,7 @@ _bus_status_store() {
   (( pct >= 80 || room == 0 )) || return 0
   _bus_size "${_BUS_STORE[0]}"; local r="$REPLY"; _bus_size "${_BUS_STORE[1]}"; local c="$REPLY"
   _bus_size "$staging"
-  _bus_row "jetstream store" near "$r of $c reserved ($pct%)$( (( room < 0 )) || echo ", room for $room more device(s) at $REPLY each")$( (( room != 0 )) || echo ": the next join's staging stream will be refused, and anfsd then ships nothing"); raise ANFS_NATS_MAX_FILE (~/.config/nats/nats.local.env, then anfs bus restart nats), or lower ANFSD_STREAM_MAX_BYTES or ANFSD_STAGING_MAX_BYTES (anfsd.local.env)" soft
+  _bus_row "jetstream store" near "$r of $c reserved ($pct%)$( (( room < 0 )) || echo ", room for $room more device(s) at $REPLY each")$( (( room != 0 )) || echo ": the next join's staging stream will be refused, and anfsd then ships nothing"); raise ANFS_NATS_MAX_FILE ($ANFS_BUS_NATS_SETTINGS, then anfs bus restart nats), or lower ANFSD_STREAM_MAX_BYTES or ANFSD_STAGING_MAX_BYTES (anfsd.local.env)" soft
 }
 
 # The recorder (anfsd's durable consumer anfsd-recorder on ANFS): the events published to NATS
@@ -288,7 +288,7 @@ _bus_ago() {
 # A host that joined hubs: a row per hub, up or down; last seen is when anfs bus status last saw
 # it up (link.seen.<hub>). Down is not a failure
 _bus_status_link() {
-  local role leafz names h w up lag active now seen f
+  local role leafz names h w up lag active now seen
   anfs_bus_link_read || return 0
   role="${ANFS_BUS_LINK_IN[ANFS_NATS_ROLE]:-alone}"
   [[ "$role" == hub || "$role" == leaf ]] || return 0
@@ -317,14 +317,13 @@ _bus_status_link() {
   fi
   # the hubs this host joined: a leaf connection to each (named anfs-<hub>)
   for w in ${ANFS_BUS_LINK_IN[ANFS_NATS_HUBS]:-}; do
-    h="${w%%=*}" f="$NATS_STATE_HOME/link.seen.${w%%=*}"
+    h="${w%%=*}"
     if [[ "$names" == *" anfs-$h "* ]]; then
       now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-      printf '%s\n' "$now" > "$f" 2>/dev/null || true
+      anfs_bus_link_seen "$h" "$now"
       _bus_row "link $h" ok "up: joined to $h for ${w#*=}; this host's ANFS is sourced there"
     else
-      seen="never"
-      [[ ! -s "$f" ]] || seen=$(< "$f")
+      anfs_bus_link_seen "$h"; seen="${REPLY:-never}"
       _bus_row "link $h" down "not connected to $h (off, asleep, or the join not approved yet: anfs bus logs nats); last seen $seen; events wait here" soft
     fi
   done
@@ -709,7 +708,7 @@ cmd_restart() {
   for s in "${SVCS[@]}"; do
     if [[ "$s" == nats ]]; then
       anfs_bus_nats_users
-      anfs_bus_nats_conf || anfs_die "server.conf not written: fix the settings in ~/.config/nats/nats.local.env"
+      anfs_bus_nats_conf || anfs_die "server.conf not written: fix the settings in $ANFS_BUS_NATS_SETTINGS"
       anfs_bus_nats_unit
     else
       anfs_bus_anfsd_unit || anfs_die "no anfsd to run${ANFSD_BIN:+: ANFSD_BIN=$ANFSD_BIN is not an executable file} (ppm install anfs/anfsd)"
@@ -730,28 +729,17 @@ cmd_reload() {
   _bus_say anfsd reloaded
 }
 
-# What of server.conf NATS is restarted for rather than told by SIGHUP, into REPLY: the leaf
-# listener's address, the feature flags (a device's first join turns js_ack_fc_v2 on), and the
-# accounts and what crosses between them (a hub's devices, each one's spaces: NATS's reload keeps a
-# leaf connection on the account it was bound to, even one revoked)
-_bus_leaf_shape() {
-  REPLY=""
-  [[ -f "$NATS_STATE_HOME/server.conf" ]] || return 0
-  REPLY=$(sed -n -e '/^leafnodes {/,/^}/p' -e '/^feature_flags {/,/^}/p' -e '/^accounts {/,/^}/p' "$NATS_STATE_HOME/server.conf" |
-    grep -E '^  (listen:|js_|[A-Z][A-Za-z0-9_-]*: \{)|^accounts \{|nkey:|\{(service|stream): ' || true)
-}
-
 # server.conf and link.env rendered again, NATS told (SIGHUP: its connections stay), anfsd
 # restarted when link.env changed
 _bus_reload_nats() {
   local before="" after="" shape0 shape1
   _bus_need nats
-  [[ ! -f "$NATS_STATE_HOME/link.env" ]] || before=$(< "$NATS_STATE_HOME/link.env")
-  _bus_leaf_shape; shape0="$REPLY"
+  anfs_bus_link_text; before="$REPLY"
+  anfs_bus_nats_shape; shape0="$REPLY"
   anfs_bus_nats_users
-  anfs_bus_nats_conf || anfs_die "server.conf not written: fix the settings in ~/.config/nats/nats.local.env"
-  [[ ! -f "$NATS_STATE_HOME/link.env" ]] || after=$(< "$NATS_STATE_HOME/link.env")
-  _bus_leaf_shape; shape1="$REPLY"
+  anfs_bus_nats_conf || anfs_die "server.conf not written: fix the settings in $ANFS_BUS_NATS_SETTINGS"
+  anfs_bus_link_text; after="$REPLY"
+  anfs_bus_nats_shape; shape1="$REPLY"
   anfs_service_state ANFS_BUS_SVC_NATS
   if [[ "$REPLY" != running\ * ]]; then
     _bus_say nats "rendered (not running: anfs bus start nats)"
@@ -839,7 +827,7 @@ cmd_nats() {
   local bin
   anfs_tool_bin nats; bin="$REPLY"
   [[ "${1:-}" != -- ]] || shift
-  anfs_bus_nats_admin || anfs_fail 69 "NATS is not set up here (no $(anfs_display "$NATS_STATE_HOME")/port or users/admin): ppm install anfs/nats"
+  anfs_bus_nats_admin || anfs_fail 69 "NATS is not set up here (no port or admin user rendered): ppm install anfs/nats"
   [[ -x "$bin" ]] || bin=$(command -v nats 2>/dev/null) || anfs_fail 69 "no nats CLI (ppm install anfs/nats)"
   NATS_URL="$NATS_URL_FOR" NATS_USER=admin NATS_PASSWORD="$NATS_ADMIN_PW" exec "$bin" "$@"
 }

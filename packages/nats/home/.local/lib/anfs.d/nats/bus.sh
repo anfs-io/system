@@ -282,6 +282,8 @@ anfs_bus_paths() {
   anfs_tool_paths anfsd
   : "${ANFS_NATS_PORT:=47222}" "${ANFS_NATS_HTTP_PORT:=47223}"
   : "${ANFS_NATS_MAX_FILE:=2GiB}" "${ANFS_NATS_MAX_MEM:=64MiB}"
+  # where the person changes NATS's settings, for a message (anfs bus's)
+  ANFS_BUS_NATS_SETTINGS="$(anfs_display "$NATS_CONFIG_HOME/nats.local.env")"
   declare -gA ANFS_BUS_SVC_NATS=(
     [label]=io.anfs.nats [unit]=anfs-nats.service [by]=anfs/nats
     [desc]="NATS with JetStream, the anfs bus" [log]="$NATS_STATE_HOME/nats-server.log"
@@ -517,6 +519,37 @@ anfs_bus_link_read() {
     [[ "$line" =~ ^([A-Z_]+)=(.*)$ ]] || continue
     ANFS_BUS_LINK_IN[${BASH_REMATCH[1]}]="${BASH_REMATCH[2]}"
   done < "$NATS_STATE_HOME/link.env"
+}
+
+# link.env as rendered, its text into REPLY ("" when there is none): what anfs bus reload nats
+# compares before and after rendering
+anfs_bus_link_text() {
+  REPLY=""
+  [[ ! -f "$NATS_STATE_HOME/link.env" ]] || REPLY=$(< "$NATS_STATE_HOME/link.env")
+}
+
+# When anfs bus status last saw the hub <name> up, into REPLY ("" never); with <time>, that time
+# recorded instead (link.seen.<name>)
+anfs_bus_link_seen() {
+  local f="$NATS_STATE_HOME/link.seen.$1"
+  if [[ -n "${2:-}" ]]; then
+    REPLY="$2"
+    printf '%s\n' "$2" > "$f" 2>/dev/null || true
+    return 0
+  fi
+  REPLY=""
+  [[ ! -s "$f" ]] || REPLY=$(< "$f")
+}
+
+# What of server.conf NATS is restarted for rather than told by SIGHUP, into REPLY: the leaf
+# listener's address, the feature flags (a device's first join turns js_ack_fc_v2 on), and the
+# accounts and what crosses between them (a hub's devices, each one's spaces: NATS's reload keeps a
+# leaf connection on the account it was bound to, even one revoked). "" with no server.conf
+anfs_bus_nats_shape() {
+  REPLY=""
+  [[ -f "$NATS_STATE_HOME/server.conf" ]] || return 0
+  REPLY=$(sed -n -e '/^leafnodes {/,/^}/p' -e '/^feature_flags {/,/^}/p' -e '/^accounts {/,/^}/p' "$NATS_STATE_HOME/server.conf" |
+    grep -E '^  (listen:|js_|[A-Z][A-Za-z0-9_-]*: \{)|^accounts \{|nkey:|\{(service|stream): ' || true)
 }
 
 # The client URL and the admin password (for anfs bus nats), into NATS_URL_FOR and NATS_ADMIN_PW;
