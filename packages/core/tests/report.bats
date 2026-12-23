@@ -24,6 +24,15 @@ setup() {
   export ANFS_LIB="$(cd "$LIB" && pwd)"
   ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$PKGS/core/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
+  # anfs bus (anfs/anfsd's), a stub: status --json's anfsd pid and nats role from $T/bus (bus_up,
+  # bus_role); none: anfsd down, alone
+  mkdir -p "$T/bus"
+  cat > "$HOME/.local/bin/anfs-bus" <<STUB
+#!/bin/sh
+pid=\$(cat "$T/bus/pid" 2>/dev/null) role=\$(cat "$T/bus/role" 2>/dev/null)
+printf '[{"service":"nats","status":"ok","detail":"stub","pid":null,"role":"%s"},{"service":"anfsd","status":"ok","detail":"stub","pid":%s,"role":null}]\\n' "\${role:-alone}" "\${pid:-null}"
+STUB
+  chmod +x "$HOME/.local/bin/anfs-bus"
   # two sources of the organisation anfs, anfs/kernel and anfs/extensions: local repos at
   # sources/anfs/<label>, one commit each, origins that name GitHub repos (acme/core, acme/stack)
   printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: stack}\n' > "$CFG/anfs/machine.yml"
@@ -625,9 +634,7 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   notes_space
   to_file
   # anfsd is up (a live pid) and events are on: new leaves the file to the sink
-  mkdir -p "$HOME/.local/state/anfsd"
-  sleep 300 </dev/null >/dev/null 2>&1 & local pid=$!
-  echo "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
+  bus_up
   t ANFS_EVENT_LOG=on bug new --title "sunk" --actual a
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/notes/bugs.md" ]
@@ -654,7 +661,7 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   [ "$(grep -c '^Status: ' "$HOME/notes/bugs.md")" -eq 1 ]
   grep -qx "Status: fixed in anfs/kernel $sha ($(date +%Y-%m-%d))" "$HOME/notes/bugs.md"
   # anfsd gone: new renders itself again
-  kill "$pid"; wait "$pid" 2>/dev/null || true
+  bus_down
   t ANFS_EVENT_LOG=on bug new --title "self" --actual a
   grep -qx "## r-$DAY-2 self" "$HOME/notes/bugs.md"
   # what is not the sink's: another type, another space's record, GitHub ids, not an event
@@ -940,9 +947,7 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   # the sink: nothing more to render (new rendered itself); after a second note from stdin, it renders once
   run bash -c 'printf "%s\n" "$1" | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs bug __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
   [ "$status" -eq 0 ] && [ -z "$output" ]
-  mkdir -p "$HOME/.local/state/anfsd"
-  sleep 300 </dev/null >/dev/null 2>&1 & local pid=$!
-  echo "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
+  bus_up
   t ANFS_EVENT_LOG=on bug note "r-$DAY-1" --body-file - <<< "and again"
   [ "$status" -eq 0 ]
   [ "$(grep -c '^### Note' "$HOME/notes/bugs.md")" -eq 1 ]
@@ -953,7 +958,7 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
     if [ "$i" -eq 1 ]; then [ "$output" = "$(printf 'rendered\t%s\t%s\tnoted\tnoted' "$HOME/notes/bugs.md" "r-$DAY-1")" ]
     else [ -z "$output" ]; fi
   done
-  kill "$pid"; wait "$pid" 2>/dev/null || true
+  bus_down
   [ "$(grep -c '^### Note' "$HOME/notes/bugs.md")" -eq 2 ]
   grep -qx "and again" "$HOME/notes/bugs.md"
   grep -qx "## r-$DAY-2 second" "$HOME/notes/bugs.md"
@@ -1066,8 +1071,12 @@ store_docs() {
   BACKLOG0=$(cat "$DOCS/BACKLOG.md")
 }
 
-# This host's part on the bus (anfs/nats's link.env)
-bus_role() { mkdir -p "$HOME/.local/state/nats"; printf 'ANFS_NATS_ROLE=%s\nANFS_NATS_HOST=mbp2\n' "$1" > "$HOME/.local/state/nats/link.env"; }
+# This host's part on the bus (anfs bus status's role)
+bus_role() { echo "$1" > "$T/bus/role"; }
+
+# anfsd running here (anfs bus status's pid)
+bus_up() { echo 4242 > "$T/bus/pid"; }
+bus_down() { rm -f "$T/bus/pid"; }
 
 # anfs bug __sink with one event line, as anfsd runs it
 sink() {
@@ -1134,9 +1143,7 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
 
 @test "docs store, __sink: the item once however often it runs, its line names the item; committed, nothing; a migrated report is updated, not created again" {
   store_docs
-  mkdir -p "$HOME/.local/state/anfsd"
-  sleep 300 </dev/null >/dev/null 2>&1 3>&- & local pid=$!
-  echo "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
+  bus_up
   t ANFS_EVENT_LOG=on bug new --title "sunk" --actual a
   [ "$status" -eq 0 ]
   # the item is new's, anfsd up or not, so report.created names it (anfs-6o1zb)
@@ -1186,7 +1193,7 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000009","source":"/anfs/spaces/projspc234","type":"io.anfs.report.created","subject":"r-20261022-4","actor":"x","host":"mbp2","anfsv":1,"data":{"title":"old","to":"file"}}'
   [ -z "$output" ]
   [ "$(cat "$DOCS/BACKLOG.md")" = "$BACKLOG0" ]
-  kill "$pid"; wait "$pid" 2>/dev/null || true
+  bus_down
 }
 
 @test "docs store, the one bus: a leaf writes nothing there; the hub writes another host's report from its events; a plain file takes this host's only" {

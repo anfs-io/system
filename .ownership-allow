@@ -17,10 +17,8 @@ distro/lib/anfs/rename.sh:pmm:state anfs-3l4nz # through the keeper's commands (
 distro/lib/anfs/rename.sh:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
 distro/lib/anfs/rename.sh:psm:section anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
 distro/lib/anfs/rename.sh:psm:state anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
-distro/lib/anfs/report.sh:anfsd:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
 distro/lib/anfs/report.sh:dsm:items anfs-860hm # anfs bug's store target: the item made, closed and noted by dsm's commands (step 3)
 distro/lib/anfs/report.sh:dsm:store anfs-860hm # anfs bug's store target: the item made, closed and noted by dsm's commands (step 3)
-distro/lib/anfs/report.sh:nats:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
 distro/lib/anfs/report.sh:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
 distro/lib/anfs/sections.sh:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
 distro/lib/anfs/setup.sh:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml

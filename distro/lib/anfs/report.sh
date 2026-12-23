@@ -647,12 +647,25 @@ _anfs_report_event_log() {
 
 # --- the file as a view of the records ---------------------------------------------------------
 
-# True when anfsd is running here (a live pid in anfsd.pid) and events are on: its sink renders
+# anfsd and this host's part on the bus as anfs bus status says them (anfs/anfsd's command; no
+# bus here: neither), read once: _R_BUS_PID (anfsd's while it runs, else -) and _R_BUS_ROLE (hub,
+# leaf or alone)
+_anfs_report_bus() {
+  local out
+  [[ -z "${_R_BUS_READ:-}" ]] || return 0
+  _R_BUS_READ=1 _R_BUS_PID=- _R_BUS_ROLE=alone
+  out=$(anfs bus status anfsd nats --json </dev/null 2>/dev/null) || [[ -n "$out" ]] || return 0
+  IFS=$'\t' read -r _R_BUS_PID _R_BUS_ROLE < <(yq -p json -o tsv '[([.[] | select(.service == "anfsd") | .pid][0] // "-"),
+    ([.[] | select(.service == "nats") | .role][0] // "alone")]' <<< "$out" 2>/dev/null) || true
+  [[ "$_R_BUS_PID" =~ ^[0-9]+$ ]] || _R_BUS_PID=-
+  case "$_R_BUS_ROLE" in hub|leaf|alone) ;; *) _R_BUS_ROLE=alone ;; esac
+}
+
+# True when anfsd is running here (anfs bus status: its pid) and events are on: its sink renders
 _anfs_report_anfsd_up() {
-  local f="${ANFSD_STATE_HOME:-$XDG_STATE_HOME/anfsd}/anfsd.pid" pid
-  [[ "${ANFS_EVENT_LOG:-}" != off && -f "$f" ]] || return 1
-  pid=$(< "$f") || return 1
-  [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null
+  [[ "${ANFS_EVENT_LOG:-}" != off ]] || return 1
+  _anfs_report_bus
+  [[ "$_R_BUS_PID" != - ]]
 }
 
 # The render, by new and close themselves when anfsd will not (it is down, or events are off)
@@ -796,17 +809,8 @@ _anfs_report_store_at() {
   return 1
 }
 
-# This host's part on the bus, into REPLY: hub, leaf or alone (anfs/nats's link.env; none: alone)
-_anfs_report_bus_role() {
-  local f="$XDG_STATE_HOME/nats/link.env" l
-  REPLY=alone
-  [[ -f "$f" ]] || return 0
-  while IFS= read -r l; do
-    [[ "$l" == ANFS_NATS_ROLE=* ]] || continue
-    l="${l#ANFS_NATS_ROLE=}" l="${l//[\"\']/}"
-    case "$l" in hub|leaf|alone) REPLY="$l" ;; esac
-  done < "$f"
-}
+# This host's part on the bus, into REPLY: hub, leaf or alone (anfs bus status's role; no bus: alone)
+_anfs_report_bus_role() { _anfs_report_bus; REPLY="$_R_BUS_ROLE"; }
 
 # True when this machine writes into a docs store: not a leaf
 _anfs_report_writes_project() { _anfs_report_bus_role; [[ "$REPLY" != leaf ]]; }

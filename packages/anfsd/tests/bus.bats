@@ -298,7 +298,34 @@ JSON
   ANFS_TABLE= ANFS_SERVICE_OS=macos bus status --json
   [ "$status" -eq 1 ]
   run yq -p json -o json -I0 '.[1]' <<< "$output"
-  [ "$output" = '{"service":"jetstream","status":"fail","detail":"no stream ANFS yet (anfsd makes it when it starts)"}' ]
+  [ "$output" = '{"service":"jetstream","status":"fail","detail":"no stream ANFS yet (anfsd makes it when it starts)","pid":null,"role":null}' ]
+}
+
+@test "status: service names alone read only their rows; --json's pid (anfsd running) and role (nats's: link.env's, else alone)" {
+  installed
+  nats_up
+  running io.anfs.nats 111
+  sleep 30 & local p=$!
+  running io.anfs.anfsd "$p"
+  echo "$p" > "$AS/anfsd.pid"
+  ANFS_TABLE= ANFS_SERVICE_OS=macos bus status anfsd nats --json
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(yq -p json -o tsv '.[] | [.service, .pid // "-", .role // "-"]' <<< "$output")" = "$(printf 'nats\t-\talone\nanfsd\t%s\t-' "$p")" ]
+  # none of the other groups was read: not the rules (anfsd rules), not jetstream's /jsz
+  : > "$STUB/curl.log"
+  printf '#!/bin/sh\necho called >> "%s/rules.called"; echo v0.1.0\n' "$STUB" > "$HOME/.local/share/anfsd/v0.1.0/anfsd"
+  ANFS_TABLE= ANFS_SERVICE_OS=macos bus status anfsd --json
+  [ ! -e "$STUB/rules.called" ] || [ "$(grep -c . "$STUB/rules.called")" -le 1 ]
+  ! grep -q jsz "$STUB/curl.log"
+  kill "$p"
+  # anfsd gone (its pid dead): no pid; a leaf's link.env
+  printf 'ANFS_NATS_ROLE=leaf\n' > "$NS/link.env"
+  ANFS_TABLE= ANFS_SERVICE_OS=macos bus status anfsd nats --json
+  [ "$(yq -p json -o tsv '.[] | [.service, .pid // "-", .role // "-"]' <<< "$output")" = "$(printf 'nats\t-\tleaf\nanfsd\t-\t-')" ]
+  # a glob reads every group, as before
+  fake_anfsd "$HOME/.local/share/anfsd/v0.1.0/anfsd" v0.1.0
+  ANFS_TABLE= ANFS_SERVICE_OS=macos bus status 'ship*' --json
+  [ "$(yq -p json -o tsv '.[].service' <<< "$output")" = shipper ]
 }
 
 @test "status: ANFSD_BIN is from source; on Linux the units through systemctl, and linger" {

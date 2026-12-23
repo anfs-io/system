@@ -35,6 +35,9 @@
 #                                  a hub's per device (up or down, its stream's lag, last seen),
 #                                  one per hub this host joined (up or down); down is not a
 #                                  failure
+#                                  Service names alone (status anfsd nats) read only their rows;
+#                                  --json adds pid (anfsd's, while it runs) and role (nats's
+#                                  row: hub, leaf or alone, link.env's): what anfs bug asks
 #   start|stop|restart [nats|anfsd]  load, unload, or write again and load (both when none named;
 #                                  restart nats renders server.conf from nats.env first)
 #   reload [anfsd|nats]            SIGHUP to anfsd: it reads the dispatch rules again (the
@@ -100,8 +103,11 @@ shipper's lag, the recorder (direct publishes into the log), dispatch (rules, ru
 when pcm is installed (its events followed), notify (OS notifications), linger on Linux, the inbox (what waits on you), and a
 post-merge row per source (the suite on main after it moved: running, the last result, its report); exit 1
 when one is not ok (podman off or away, notify off or unavailable, a failed post-merge suite, and items
-waiting, are not failures; only the rows shown count: anfs bus status nats)" \
-  --table "SERVICE:service STATUS:status DETAIL:detail" --grant read
+waiting, are not failures; only the rows shown count: anfs bus status nats). Service
+names alone read only their rows (anfs bus status anfsd nats: fast). --json adds pid
+(anfsd's row: its pid while it runs) and role (nats's row: this host's part on the
+bus, hub, leaf or alone)" \
+  --table "SERVICE:service STATUS:status DETAIL:detail :pid :role" --grant read
 cli_cmd start "Start NATS and anfsd, or the one named" --arg "[service]"
 cli_cmd stop "Stop anfsd and NATS, or the one named
 
@@ -179,9 +185,11 @@ _bus_size() {
   fi
 }
 
+# nats's row; its role (in --json) this host's part on the bus: hub, leaf or alone (link.env's)
 _bus_status_nats() {
-  local state varz version
+  local state varz version role=alone
   anfs_service_state ANFS_BUS_SVC_NATS; state="$REPLY"
+  ! anfs_bus_link_read || role="${ANFS_BUS_LINK_IN[ANFS_NATS_ROLE]:-alone}"
   NATS_UP=false
   if _bus_http healthz >/dev/null; then
     NATS_UP=true
@@ -189,13 +197,14 @@ _bus_status_nats() {
     version=$(yq -p json -oy -r '.version // ""' <<< "$varz" 2>/dev/null) || version=""
     anfs_bus_layers
     _bus_row nats ok "${version:+v$version, }127.0.0.1:$ANFS_NATS_PORT (monitoring $ANFS_NATS_HTTP_PORT)${state:+; $state}${ANFS_BUS_LAYER_USERS[*]:+; layer users ${ANFS_BUS_LAYER_USERS[*]}}"
-    return
+  else
+    case "$state" in
+      "not installed") _bus_row nats "not installed" "ppm install anfs/nats" ;;
+      "not loaded")    _bus_row nats stopped "anfs bus start nats" ;;
+      *)               _bus_row nats fail "$state, but nothing answers on 127.0.0.1:$ANFS_NATS_HTTP_PORT (anfs bus logs nats)" ;;
+    esac
   fi
-  case "$state" in
-    "not installed") _bus_row nats "not installed" "ppm install anfs/nats" ;;
-    "not loaded")    _bus_row nats stopped "anfs bus start nats" ;;
-    *)               _bus_row nats fail "$state, but nothing answers on 127.0.0.1:$ANFS_NATS_HTTP_PORT (anfs bus logs nats)" ;;
-  esac
+  _BUS_ROWS[-1]+="$ANFS_US$ANFS_US$role"
 }
 
 _BUS_JSZ=""
@@ -349,15 +358,18 @@ _bus_status_anfsd() {
     detail="no anfsd binary${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN} (ppm install anfs/anfsd)"
   fi
   [[ ! -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFSD_STATE_HOME/anfsd.pid")
+  [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null || pid=""
   case "$state" in
     "not installed") _bus_row anfsd "not installed" "ppm install anfs/anfsd" ;;
     "not loaded")    _bus_row anfsd stopped "$detail; anfs bus start anfsd" ;;
     running\ *)
-      if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then _bus_row anfsd ok "pid $pid, $detail"
+      if [[ -n "$pid" ]]; then _bus_row anfsd ok "pid $pid, $detail"
       else _bus_row anfsd ok "${state#running }, $detail"
       fi ;;
     *) _bus_row anfsd fail "$state, not running: $detail (anfs bus logs anfsd)" ;;
   esac
+  # its pid (in --json) when one runs: anfsd.pid's, alive
+  _BUS_ROWS[-1]+="$ANFS_US$pid"
 }
 
 # What is past each cursor, per scope: rows "shipper lag <scope>: N lines, size" (the log is
@@ -649,25 +661,51 @@ _bus_status_watch() {
   esac
 }
 
+# The rows' groups in their order, <function>:<the services of its rows> (a trailing * any rest)
+_BUS_GROUPS=(nats:nats jetstream:jetstream "store:jetstream store" "link:link *" anfsd:anfsd
+  shipper:shipper recorder:recorder "dispatch:dispatch,pause,harness *" podman:podman
+  notify:notify linger:linger inbox:inbox "postmerge:post-merge *" agents:agents
+  "watch:session watch")
+
+# The groups status reads, into _BUS_WANT: each one, unless the patterns are service names only
+# (anfs bus status anfsd nats: those groups alone, and nats's and jetstream's when a row needs what
+# they read), so a caller asking for one row does not wait for all
+_bus_want() {
+  local g p n all=false need=false
+  local -a names=()
+  _BUS_WANT=()
+  anfs_list_filtering || all=true
+  for p in ${CLI_PATTERNS[@]+"${CLI_PATTERNS[@]}"}; do [[ "$p" != *[][*?]* ]] || all=true; done
+  for n in "${!CLI_FILTER[@]}"; do all=true; done
+  for g in "${_BUS_GROUPS[@]}"; do
+    if $all; then _BUS_WANT+=("${g%%:*}"); continue; fi
+    IFS=, read -ra names <<< "${g#*:}"
+    for n in "${names[@]}"; do
+      for p in "${CLI_PATTERNS[@]}"; do
+        if [[ "${p,,}" == "$n" || ( "$n" == *" *" && "${p,,}" == "${n% *} "* ) ]]; then
+          _BUS_WANT+=("${g%%:*}"); continue 3
+        fi
+      done
+    done
+  done
+  for g in ${_BUS_WANT[@]+"${_BUS_WANT[@]}"}; do
+    case "$g" in jetstream|store|link|recorder) need=true ;; esac
+  done
+  $need && _BUS_WANT=(nats jetstream "${_BUS_WANT[@]}")
+  return 0
+}
+
 cmd_status() {
-  local r
+  local r g
+  local -A done=()
   _BUS_ROWS=() _BUS_BAD=()
-  _bus_status_nats
-  _bus_status_jetstream
-  _bus_status_store
-  _bus_status_link
-  _bus_status_anfsd
-  _bus_status_shipper
-  _bus_status_recorder
-  _bus_status_dispatch
-  _bus_status_podman
-  _bus_status_notify
-  _bus_status_linger
-  _bus_status_inbox
-  _bus_status_postmerge
-  _bus_status_agents
-  _bus_status_watch
-  printf '%s\n' "${_BUS_ROWS[@]}" | anfs_table
+  _bus_want
+  for g in ${_BUS_WANT[@]+"${_BUS_WANT[@]}"}; do
+    [[ -z "${done[$g]:-}" ]] || continue
+    done[$g]=1
+    "_bus_status_$g"
+  done
+  printf '%s\n' ${_BUS_ROWS[@]+"${_BUS_ROWS[@]}"} | anfs_table
   # a row not ok fails the status when it is shown (the list flags: anfs bus status nats)
   for r in ${_BUS_BAD[@]+"${_BUS_BAD[@]}"}; do ! anfs_list_match "$r" || return 1; done
 }
