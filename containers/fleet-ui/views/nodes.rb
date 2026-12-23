@@ -6,7 +6,8 @@ module Views
     include Sortable
 
     PATH = "/nodes"
-    COLUMNS = { "Node" => "node", "OS" => "os", "Arch" => "arch", "Host" => "host", "Since" => "joined" }.freeze
+    COLUMNS = { "Node" => "node", "OS" => "os", "Arch" => "arch", "Host" => "host", "Since" => "joined",
+                "Source" => "source" }.freeze
 
     def self.path(node) = "#{PATH}/#{node}"
 
@@ -48,15 +49,16 @@ module Views
     def failed
       p(class: "tone-bad [overflow-wrap:anywhere]") { @result.error.to_s.lines.first }
       p(class: "text-sm") do
-        plain "This machine joins its owner's fleet with "
-        code { "fleet join <owner>" }
+        plain "This machine joins its organisation's fleet with "
+        code { "fleet join <organization>" }
       end
     end
   end
 
   # One node's entry (fleet node show): its facts, its organisations, where the entry is
   class Node < Phlex::HTML
-    FIELDS = { "host" => "Host", "os" => "OS", "arch" => "Arch", "joined" => "Joined", "path" => "Entry" }.freeze
+    FIELDS = { "host" => "Host", "os" => "OS", "arch" => "Arch", "joined" => "Joined", "source" => "Source",
+               "path" => "Entry" }.freeze
 
     def initialize(name:, result:)
       @name = name

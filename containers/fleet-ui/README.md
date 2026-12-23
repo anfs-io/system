@@ -1,6 +1,6 @@
 # fleet-ui
 
-The fleet's dashboard (anfs-k61py): this node in its owner's fleet, the fleet's nodes, this
+The fleet's dashboard (anfs-k61py): this node in its organisation's fleet, the fleet's nodes, this
 machine's tools' kinds, its tailnet, the ui's performance. What anfs's ui's System page was, on
 the same toolkit (anfs-ui-kit, the sdk's `ui-kit/`, vendored at `vendor/anfs-ui-kit`). An optional
 package (`anfs/fleet-ui`, layer fleet-extensions; the stack `anfs/fleet-ui`), which brings pcm.
@@ -13,7 +13,7 @@ anfsd: a node with core and the fleet tool can run it. Pages fed by events are a
 
 | Path | What it is |
 |---|---|
-| `/` | Home: the fleet (`fleet show`: its owner, this node, how many, its repository; how to join when it is in none), a tile per kind, the ui's performance (Grafana, GlitchTip), Open on your phone (`tsm serve list`), the sources against the kinds |
+| `/` | Home: the fleet (`fleet show`: its organisation, this node, how many, the source of this node's entry; how to join when it is in none), a tile per kind, the ui's performance (Grafana, GlitchTip), Open on your phone (`tsm serve list`), the sources against the kinds |
 | `/nodes`, `/nodes/<node>` | The fleet's nodes (`fleet node list`), a node's entry (`fleet node show`: its facts, its organisations) |
 | `/packages`, `/sources` | Core's kinds (ppm, anfs source), each a list with its row actions |
 | `/containers`, `/images`, `/machines`, ... | A common tool's kinds, from its package's plugin (pcm's, pmm's): shown when the package is installed, absent when not |

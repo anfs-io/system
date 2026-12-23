@@ -10,17 +10,18 @@ class HomeTest < AppTest
 
     assert last_response.ok?, last_response.status.to_s
     fleet = last_response.body[%r{<section id="fleet".*?</section>}m]
-    assert_has fleet, "rjayroach", 'href="/nodes/roberts-mbp"', 'href="/nodes"', "git@github.com:rjayroach/.fleet.git"
+    assert_has fleet, "rjayroach", 'href="/nodes/roberts-mbp"', 'href="/nodes"',
+               "git@github.com:rjayroach/.anfs-private.git", "rjayroach/private"
     assert_has last_response.body, "<title>Home · fleet</title>", "This node"
   end
 
   test "says how to join a fleet when this machine is in none" do
     App.opts[:nodes] = Fleet::Nodes.new(rpc: FakeTools.new(socket: false) do
-      FakeTools.failure("fleet: this machine is in no fleet: fleet join <owner>", exit: 1)
+      FakeTools.failure("fleet: this machine is in no fleet: fleet join <organization>", exit: 1)
     end)
     get "/"
 
-    assert_has last_response.body, "This machine is in no fleet", "fleet join &lt;owner&gt;"
+    assert_has last_response.body, "This machine is in no fleet", "fleet join &lt;organization&gt;"
   ensure
     App.opts[:nodes] = Fleet::Nodes.new(rpc: FLEET_TOOLS)
   end

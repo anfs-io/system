@@ -1,11 +1,11 @@
 # frozen_string_literal: true
 
 module Views
-  # This machine's fleet (fleet show): its owner, the node it is, how many nodes, the fleet's
-  # repository; when it is in none, fleet's message and how to join one
+  # This machine's fleet (fleet show): its organisation, the node it is, how many nodes, the source
+  # holding this node's entry; when it is in none, fleet's message and how to join one
   class FleetCard < Phlex::HTML
-    FIELDS = { "fleet" => "Fleet", "node" => "This node", "nodes" => "Nodes", "origin" => "Repository",
-               "path" => "Clone" }.freeze
+    FIELDS = { "fleet" => "Fleet", "node" => "This node", "nodes" => "Nodes", "source" => "Source",
+               "origin" => "Repository", "path" => "Clone" }.freeze
 
     def initialize(result:) = @result = result
 
@@ -41,8 +41,8 @@ module Views
       p(class: "m-0 font-medium") { "This machine is in no fleet" }
       p(class: "m-0 mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]") { @result.error.to_s.lines.first }
       p(class: "m-0 mt-2 text-sm") do
-        plain "Join its owner's fleet in a terminal: "
-        code { "fleet join <owner>" }
+        plain "Join its organisation's fleet in a terminal: "
+        code { "fleet join <organization>" }
       end
     end
   end

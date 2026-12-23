@@ -12,13 +12,17 @@ require_relative "../app"
 require "anfs/ui_kit/testing"
 
 # What the fleet tool answers (its --json: fleet show, fleet node list, fleet node show)
-FLEET = { "fleet" => "rjayroach", "origin" => "git@github.com:rjayroach/.fleet.git",
-          "path" => "/home/me/.local/share/fleet/rjayroach", "node" => "roberts-mbp", "nodes" => 2 }.freeze
+FLEET = { "fleet" => "rjayroach", "source" => "rjayroach/private",
+          "origin" => "git@github.com:rjayroach/.anfs-private.git",
+          "path" => "/home/me/.local/share/anfs/sources/rjayroach/private",
+          "node" => "roberts-mbp", "nodes" => 2 }.freeze
 NODES = [
   { "node" => "roberts-mbp", "os" => "macos", "arch" => "arm64", "host" => "roberts-mbp", "joined" => "2026-12-20",
-    "this" => true, "path" => "/home/me/.local/share/fleet/rjayroach/nodes/roberts-mbp" },
+    "source" => "rjayroach/private", "this" => true,
+    "path" => "/home/me/.local/share/anfs/sources/rjayroach/private/nodes/roberts-mbp" },
   { "node" => "nuc1", "os" => "linux", "arch" => "amd64", "host" => "nuc1", "joined" => "2026-12-21",
-    "this" => false, "path" => "/home/me/.local/share/fleet/rjayroach/nodes/nuc1" }
+    "source" => "rjayroach/private", "this" => false,
+    "path" => "/home/me/.local/share/anfs/sources/rjayroach/private/nodes/nuc1" }
 ].freeze
 NODE = NODES.first.merge("organizations" => %w[anfs rjayroach]).freeze
 
