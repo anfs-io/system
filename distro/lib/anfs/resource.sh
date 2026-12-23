@@ -6,7 +6,7 @@
 #
 # A type is a top-level folder of a source (<kind>: skills), the file each resource's folder
 # holds (<marker>: SKILL.md) and the tool that owns it. Names are one path segment (flat types;
-# wsm's nested spaces are resolve.sh's own). Every caller has sourced sources.sh and resolve.sh;
+# wsm's subspaces are resolve.sh's own). Every caller has sourced sources.sh and resolve.sh;
 # link.sh and record.sh are sourced here when they are not yet.
 #
 #   anfs_res_type <kind> <marker> <tool> [word]

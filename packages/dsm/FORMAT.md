@@ -221,7 +221,7 @@ glossary:                       # optional: its glossaries (2.13)
 ```
 
 - **The tree.** A store's tree is the repositories of every space whose docs resolve to it: its
-  own space's, and a child space's with no `stores: {docs:}` of its own (the nearest up the tree),
+  own space's, and a subspace's with no `stores: {docs:}` of its own (the nearest up the tree),
   but the stores themselves. A source the space works on is one of its repositories, `{source:
   <org>/<label>}` (wsm's, anfs-mtsyn: the source's clone, where anfs keeps it, linked into the space),
   counted from the source's own clone even where the link is not made. Its items count the commits
@@ -492,7 +492,7 @@ format.sh: change them together):
 | notice `<id>` | `/<place>/register/<id>` |
 
 `<place>` is the path of the space whose docs store the project is (anfs-r569a: its id,
-`acme` for the root space's, `acme/technical` for a sub-space's: the ui reads
+`acme` for the root space's, `acme/technical` for a subspace's: the ui reads
 `/<org>/<space path>/<resource>`, and knows the store from the path), with no query: no link
 names a store. A project of no space is at its organisation's, the first segment of its wsm
 repository id (`<space>/<path>`: `acme/docs` is `/acme`); a project whose source is no wsm
@@ -705,7 +705,7 @@ term in one of them only:
   words a person using what the store's space makes meets in its docs, its commands and its ui;
   no history, no item ids (a consumers' page has none).
 - A store with no user docs yet keeps one glossary, `GLOSSARY.md`, and moves its consumers'
-  terms out when it has them. A sub-space's store holds only the terms that differ from its
+  terms out when it has them. A subspace's store holds only the terms that differ from its
   organisation's, read on top of them (2.6, read up the tree).
 
 The shape, the same in both (upstream: Matt Pocock's `domain-modeling`, MIT):

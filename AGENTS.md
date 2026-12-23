@@ -1631,7 +1631,7 @@ help` documents the commands.
   space, `lgat/a/b/c`); hidden directories are content like any other, and a `space.yml` in one
   makes it a space. There are no levels and no other constraint on how `spaces/` is organized.
 - **A file belongs to the nearest enclosing space**: the closest directory above it with a
-  `space.yml`. A child space's files are its own, not its parent's. A file under no space is not
+  `space.yml`. A subspace's files are its own, not its parent's. A file under no space is not
   linked, and is warned about once per run (`not in any space, not linked: <source>/<path> (and N
   more)`).
 - **Specs are ids or prefixes.** `lgat/tech` is that space only; `lgat/` or `lgat/tech/` (a
@@ -1644,7 +1644,7 @@ help` documents the commands.
   never the spaces above it. A spec that names
   nothing fails before anything is touched.
 - **`space.yml`**: `repositories: [{url, path?}]`, cloned into the space's directory (a path left out is git's name for it). A
-  repository's id is `<space id>/<path>`; a path that leaves the space, lies inside a child space or
+  repository's id is `<space id>/<path>`; a path that leaves the space, lies inside a subspace or
   holds one is `invalid` (warned, counted as failed), so the longest prefix of an id that is a
   space is its space (`_repo_split`). Cloned with `anfs_repo_clone` (`lib/anfs/repo.sh`; a failed
   clone leaves nothing). Install never pulls (wsm never calls
@@ -1682,9 +1682,11 @@ help` documents the commands.
   show` has no roles or policy. The old shape (a repository's `role:`, `policy:`, `dispatch:`)
   is read by its tools for a while; `wsm validate` warns of it and **`wsm migrate [SPEC]
   [-n]`** rewrites it (`_mg_file`; yq, so comments are kept where yq keeps them): one document;
-  `role: docs`/`register` to `stores:`, `role: reference` to the store's space's
-  `guard.except` (a child space's as `<space>/<name>`); `policy.guard` to `guard.level`, and then
-  `guard:` to the before-edit hook's guard (`agents.hooks.before-edit.guard`, `_mg_guard_hooks`),
+  `role: docs`/`register` to `stores:`, `role: reference` to the space's own `guard.except`;
+  `policy.guard` to `guard.level`, and then
+  `guard:` to the before-edit hook's guard (`agents.hooks.before-edit.guard`, `_mg_guard_hooks`);
+  an `except` id of another space's repository into that space's own space.yml, by its name
+  (`_mg_delegate`, anfs-r43pk: a space governs its own repositories, a parent never names them);
   `policy.governs`, `stores.also`, `guard.also` and `links:` to `source:` repositories entries
   (anfs-mtsyn), `policy.notices`/`approvals` to the top; `dispatch:` to
   `rules:` (`as:` to `wake:`). `-n` prints the diff. The roles are still loaded from the old
@@ -1732,7 +1734,7 @@ help` documents the commands.
   skills` without `-g`): `owner/repo:<skill>` is one skill, `owner/repo` all. A map's `repo` is what the CLI takes (`owner/repo`, a URL, a path); a relative
   path is from the `space.yml`'s directory in the source, resolved with `cd -P`. `skills` left out
   is every skill: a path's by name (each gets a real status), a remote's as `*`. The agents are the
-  detected ones (ppm packages with `meta.agent`). **Only the declaring space**: a child space's
+  detected ones (ppm packages with `meta.agent`). **Only the declaring space**: a subspace's
   directory is never a scope for its parent's skills (Claude Code itself loads `.claude/skills`
   from parent directories up to the repository root: `packages/psm/AGENTS.md`).
   - Install ends with them (after files, clones, `links:`): a path's skills are copied again every
@@ -1892,7 +1894,7 @@ help` documents the commands.
     two `space.yml` files and commits them only with `--commit` (commit.sh).
 - `remove` takes, per space: its files' links that are still `ok`, its leftovers, then
   `space.yml` last (an interrupted remove leaves it `partial`), then the directories that leaves
-  empty up to `<root>/<source>`; clones, the user's files and a child space's links keep a
+  empty up to `<root>/<source>`; clones, the user's files and a subspace's links keep a
   directory alive. A `not in the source` space is removed by walking its directory for dangling
   links into the source (not into clones or live spaces). `implode` does that for every space,
   then deletes `$WSM_STATE_HOME`, backups included.
@@ -2849,7 +2851,7 @@ added there is colored in every list. Also only on a terminal:
   organisation's, `--json` too, and say so in one line on stderr (`lgat (from the current
   directory); --all for every organisation`; not under `--json` or `-q`). `--all`, or an
   organisation named on the line (`wsm ls cnfs/`), wins: where a list takes one, the directory
-  only fills its default. A sub-space's folder scopes to its organisation. **Only the command
+  only fills its default. A subspace's folder scopes to its organisation. **Only the command
   typed follows it**: `cli_dispatch` exports `ANFS_SCOPE_RUN` (the run's first tool's pid), and a
   tool another tool runs lists everything; a program that is not a tool passes `--all`.
   `lib/anfs/scope.sh`: `anfs_scope_at [dir]` (the organisation and space a directory is in, from
@@ -3200,7 +3202,7 @@ cannot go stale.
   checkout layout and the explicit organisations live in one place; `anfs_complete_origins`
   (install's `<org>/`) and `anfs_complete_sources` (source ids) beside it. Its view of the source
   lists is kept in `$ANFS_CACHE_HOME/sources-view`, keyed by their text, so a tab press runs no yq.
-  wsm's nested spaces are the exception (above).
+  wsm's spaces and subspaces are the exception (above).
 - One tool may complete another's things by asking it: stack's ovm's `--to` runs
   `wsm __complete install ""`.
 
@@ -3730,7 +3732,11 @@ with an adapter, found by its `meta:` key (Layering).
   `meta.harness.hooks.events`; `agm check` reports a declared event one cannot run.
 - **The guard** (anfs-1cmao: chorus's, moved): the before-edit hook's `guard` action
   (`agents.hooks.before-edit.guard`: a level, or `{level, except}`), in the hooks' cascade
-  (`except` a union), then `AGM_GUARD_LEVEL` (this machine's). A space no layer states a level for
+  (`except` a union, each space naming only its own repositories: another space's id is left out
+  and said, anfs-r43pk), then `AGM_GUARD_LEVEL` (this machine's). The level is a policy
+  (`lib/anfs/policies`, layers.sh's `tighten`): a subspace inherits it and only tightens it; a
+  looser one is not applied and said (`agm guard show`'s Loosened, `wsm validate`); the
+  machine's overrides are the person's escape. A space no layer states a level for
   is not governed. It covers each installed space's repositories (`wsm repo
   ls`), but its `stores:` and `except`, matched by git common directory (every worktree, a source
   from its link and its own path). `agm guard check <path>` (read grant) says `not governed`,

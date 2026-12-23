@@ -50,7 +50,7 @@ _agm_labels() {
 
 # The labels that find space <path>'s sessions through the host's filter (--label words), into
 # AGM_FIND: org, and space but for the root space (whose sessions have none: the root's are told
-# from its sub-spaces' by the path after)
+# from its subspaces' by the path after)
 _agm_find_labels() {
   local path="$1" rest
   rest="${path#*/}"; [[ "$path" == */* ]] || rest=""

@@ -81,7 +81,7 @@
 # (pmm) loads one, uses it, then loads the other.
 #
 # ANFS_RESOLVE_MARKER names a file a resource must hold (compose.yml, image.yml, space.yml), so
-# a plain directory (a directory on the way to a nested space, an old machines/images beside the
+# a plain directory (a directory on the way to a subspace, an old machines/images beside the
 # machines) is not one. ANFS_NAME_NEST=true is for a kind whose names nest to any depth (wsm's
 # spaces); otherwise a name is one path segment.
 #

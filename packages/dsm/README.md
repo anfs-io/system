@@ -97,7 +97,7 @@ stores:
   register: docs      # where its notices go (default: the parent space's, else the top's docs)
 ```
 
-A store's items count the commits of every repository of its space (and of child spaces with no
+A store's items count the commits of every repository of its space (and of subspaces with no
 docs of their own), a source the space works on among them: a repositories entry `{source:
 <org>/<label>}` (wsm's), counted from its link in the space and from its own path alike. The old
 `stores.also` is read by nothing (`dsm lint` says so; `wsm migrate` rewrites it). A space with no `stores: {docs:}` reads its parent's.
@@ -256,7 +256,7 @@ in an editor, never here.
 
 The project is a docs store, dsm's `--repo <wsm repository id>`. **In an organisation it is known
 from the path** (anfs-r569a): the pages are a space's resources, `/<org>/<space path>/items` (the
-root space's at `/<org>/items`, a sub-space's at `/anfs/technical/items`, a nested one's at
+root space's at `/<org>/items`, a subspace's at `/anfs/technical/items`, a nested one's at
 `/roteoh/clients/acme/items`), reading the store the space reads (`dsm store show --space`: its own,
 or the one above it it uses, as its space.yml says); every link the pages build names no store: a
 record of the page's store at the page's place, one of another store (an item of a store above)

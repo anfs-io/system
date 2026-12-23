@@ -43,7 +43,7 @@
 #                         in, its parent, ... up to the organisation (after a 0 of anfs_scope_at);
 #                         completion offers <name> for each id a level is, or is the parent of
 #
-# A sub-space's folder (~/spaces/lgat/marketing/web) scopes to its organisation, not to the space:
+# A subspace's folder (~/spaces/lgat/marketing/web) scopes to its organisation, not to the space:
 # ANFS_SCOPE_SPACE is there for a space-level scope later.
 #
 # ONLY THE COMMAND TYPED: cli_dispatch exports ANFS_SCOPE_RUN, the pid of the first tool of a run

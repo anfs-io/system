@@ -204,7 +204,7 @@ worktree the walk stops at the worktree root. The page does not say what the
 walk does outside any git repository (where a space's directory under
 `~/spaces` usually is), and does not mention `.agents/skills`.
 
-So: started in a child space that is not in a repository, whether a parent
+So: started in a subspace that is not in a repository, whether a parent
 space's `.claude/skills` loads is undocumented; started inside a clone in a
 space (a repository), the walk stops at the clone's root and the space's own
 skills above it are not loaded from there. Nothing is built for either (unit

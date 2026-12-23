@@ -30,7 +30,7 @@ to look; read those before writing.
 
 A page belongs to Admin (`/admin/...`, the machine's) or to a space of an organisation:
 `/<org>/<space path>/<resource>[/<sub-resource>]` (anfs-r569a), no `/spaces/` segment. The root
-space's resources are the organisation's (`/anfs/items`, `/anfs/containers`), a sub-space's follow
+space's resources are the organisation's (`/anfs/items`, `/anfs/containers`), a subspace's follow
 its path (`/anfs/technical/docs`, `/roteoh/clients/acme/items`); the path is read segment by
 segment and a resource's name ends the space path, so every resource name (core's
 `OrganizationRoutes::RESOURCES`, a plugin's `organization_pages`) is a kind of the kinds register

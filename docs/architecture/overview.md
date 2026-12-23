@@ -103,9 +103,47 @@ for. A space is where people and agents work on a project: its events are filed 
 Each top-level key of its `space.yml` is one resource, read by the tool that manages it:
 `repositories:` and `links:` wsm's, `skills:` psm's, `stores:` (which repository is the docs
 store) dsm's, `rules:` (what an event starts, or tells you of) and `approvals:` (who says yes to
-what a run lands) anfsd's, `guard:` the workflow's. A `space.yml` written in the older shape (a
-repository's `role:`, `policy:`, `dispatch:`) still works, with a warning; `wsm migrate` rewrites
-it (`-n` shows the change first). See [wsm's README](../../packages/wsm/README.md).
+what a run lands) anfsd's, `agents.hooks:` (what runs in an agent's session, the guard among it)
+agm's. A `space.yml` written in the older shape (a repository's `role:`, `policy:`, `dispatch:`)
+still works, with a warning; `wsm migrate` rewrites it (`-n` shows the change first). See
+[wsm's README](../../packages/wsm/README.md).
+
+### Root space, subspaces and what they inherit
+
+Spaces nest as directories do. The **root space** is the one at the top of an organisation's
+spaces. A **subspace** is a space inside another space's directory, with a `space.yml` of its
+own; its **parent space** is the nearest space above it. A directory between them with no
+`space.yml` is a directory, not a space. An organisation `acme`, for example:
+
+```text
+acme/               the root space (its space.yml)
+  marketing/        a subspace (its own space.yml): its parent space is acme
+  technical/        a directory (no space.yml): not a space
+    frontend/       a subspace: its parent space is acme
+    backend/        a subspace: its parent space is acme
+```
+
+A subspace **inherits** whatever it does not state: its parent space's, and so on up to the root
+space; your machine's own defaults come under them all and its overrides over them all. So
+`frontend` with a `space.yml` that states nothing but its id has the root space's guard, docs
+store and hooks.
+
+A space governs its own repositories and **delegates** its subspaces' to them: it never names a
+subspace's repository. To leave `backend`'s `api` repository out of the guard, `backend`'s
+`space.yml` says so (`agents.hooks.before-edit.guard: {except: [api]}`), not the root's. A root
+that names `acme/technical/backend/api` is wrong: that name is left out of its guard, `agm guard
+show` and `wsm validate` say so, naming `backend`, and `wsm migrate` moves it there.
+
+What a space inherits is a **setting** or a **policy**. A setting a subspace may change freely by
+stating its own: which harness an agent runs in, what a session reads at its start. A policy is a
+value about what is allowed, such as the guard's level or who approves a merge: a subspace may
+tighten it, never loosen it. Under a root space whose guard is `block`, `frontend` may not make it
+`warn` or `off`: the looser level is not applied, `block` stands, and `agm guard show` and `wsm
+validate` say that `frontend` tried. Which keys are policies is written in one place,
+`lib/anfs/policies`: the guard's level (`off`, `warn`, `block`, loosest first) and the steps of
+`approvals:` (`auto`, `person`; anfsd reads each space's own `approvals:` for now, so `wsm
+validate` refuses a looser one). Your machine's overrides (`AGM_GUARD_LEVEL`, `AGM_HOOKS=off`)
+stay your escape over every space's policy, and `agm guard show` says when one is in force.
 
 ## The event log and the bus
 
