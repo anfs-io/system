@@ -107,12 +107,14 @@ _ob_org_yml() {
   [[ -n "$REPLY" ]]
 }
 
-# The package.yml of every installed package (ppm's trackers are installed/<org>/<pkg>.yml)
+# What is installed, ppm's to say (lib/ppm/installed.sh: its records are its own)
+declare -F ppm_installed >/dev/null || source "${BASH_SOURCE[0]%/*}/../ppm/installed.sh"
+
+# The package.yml of every installed package (ppm_installed_names: <org>/<pkg> each)
 _ob_installed_ymls() {
-  local tracker q
-  for tracker in "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}"/installed/*/*.yml; do
-    [[ -f "$tracker" ]] || continue
-    q="${tracker%.yml}" q="${q%/*}" q="${q##*/}/${tracker##*/}" q="${q%.yml}"
+  local q
+  ppm_installed_names
+  for q in $REPLY; do
     ! _ob_org_yml "$q" || printf '%s\n' "$REPLY"
   done
   return 0
@@ -131,7 +133,8 @@ _ob_qualified() {
 }
 
 _ob_pkg_installed() {
-  compgen -G "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed/*/${1##*/}.yml" >/dev/null
+  ppm_installed_names "${1##*/}"
+  [[ -n "$REPLY" ]]
 }
 
 # anfs/core's package.yml, where anfs's own steps (packages, repo) are declared: in core's
@@ -482,8 +485,8 @@ _ob_offers() {
   done < <(yq -N -r 'select(.onboard.offer != null) | [filename, ((.title // "") | sub("[|]", "/")), .onboard.offer] | join("|")' "${files[@]}" 2>/dev/null)
 }
 
-# What a package dir depends on, one name per line (anfs_resolve's deps function)
-_ob_deps() { yq -r '.depends[]? // ""' "$1/package.yml" 2>/dev/null; }
+# What a package dir depends on, one name per line (anfs_resolve's deps function: ppm's)
+_ob_deps() { ppm_depends "$1"; }
 
 # The packages these specs name and everything they depend on, dependencies first (anfs_resolve,
 # as ppm orders an install), one "<org>/<pkg><TAB>package.yml" per line. Nothing when a name cannot
@@ -1472,7 +1475,7 @@ _ob_dry_claims() {
       [[ "${deps_of[$d]}" == *" $q "* || "${deps_of[$d]}" == *" $name "* ]] || continue
       by+="${by:+, }dep:$d"
     done
-    if [[ -f "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed/$q.yml" ]]; then
+    if ppm_installed "$q"; then
       _ob_say "     $q  by: $by (installed already: the claim is added)"
     elif [[ -n "${OB_DRY_WILL[$q]:-}" ]]; then
       _ob_say "     $q  by: $by (installed by then: the claim is added)"
@@ -1553,13 +1556,13 @@ _ob_dry_step() {
     OB_DRY_PKG="$pkg"
     _ob_say ""
     if [[ -z "$pkg" ]]; then _ob_say "anfs's own steps"
-    elif [[ -f "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed/$pkg.yml" ]]; then _ob_say "$pkg (installed)"
+    elif ppm_installed "$pkg"; then _ob_say "$pkg (installed)"
     else _ob_say "$pkg (not installed: installed first, then its steps run)"
     fi
   fi
   _ob_say "== $name${summary:+: $summary}"
   OB_DRY_STEPS=$((OB_DRY_STEPS + 1))
-  if [[ -z "$pkg" || -f "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed/$pkg.yml" ]]; then
+  if [[ -z "$pkg" ]] || ppm_installed "$pkg"; then
     _ob_step "$name" "$pkg" detect || rc=$?
     state=$(_ob_get _state) detail=$(_ob_get _detail)
     if [[ "$state" == skip ]]; then

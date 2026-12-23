@@ -6,8 +6,6 @@
 containers/ui/compose.yml:anfs:events anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
 containers/ui/compose.yml:nats:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
 distro/lib/anfs/cli.sh:vrm:releases anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
-distro/lib/anfs/onboard.sh:ppm:packages anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
-distro/lib/anfs/onboard.sh:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
 distro/lib/anfs/paths.sh:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
 distro/lib/anfs/rename.sh:pmm:state anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
 distro/lib/anfs/rename.sh:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
