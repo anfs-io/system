@@ -7,15 +7,22 @@ description: Add or change a page of the anfs ui (anfs/ui, the dashboard), in co
 
 The rules are the standard **Roda apps** (the anfs space's docs, `standards/roda-apps.md`: paths,
 matchers, Phlex views, the shared list page, the rail). The parts are documented where they live:
-core's `containers/ui/README.md` ("One list page", "Plugins", "Test"). This skill is the order of
-the work and where to look; read those before writing.
+core's `containers/ui/README.md` ("One list page", "Plugins", "Test") and the toolkit's README
+(anfs-ui-kit, the sdk's `ui-kit/`, vendored at `containers/ui/vendor/anfs-ui-kit`: the shared
+parts, the plugin host, the rail, the Shell layout). This skill is the order of the work and where
+to look; read those before writing.
 
 ## Core or a plugin
 
-- **Core** (`containers/ui/`): pages of the toolkit's own (a kind, Events, System). Routes in
-  `app.rb`, views in `views/`, models in `lib/anfs/`. A kind's rail entry comes from
-  `lib/anfs/kinds.rb` (Toolkit); Observe's are `Views::Rail`'s.
-- **A plugin**: a package's own pages. `meta: {ui: {plugin: ui}}` in its package.yml, and the
+- **anfs's ui** (`containers/ui/`): anfs's own pages (a kind, Events, Spaces). Routes in `app.rb`,
+  views in `views/`, models in `lib/anfs/`. A kind's rail entry comes from `lib/anfs/kinds.rb`
+  (Toolkit); Observe's are `Views::AnfsMenu`'s. The shared parts (`Anfs::Facets`, the list page,
+  the rail, `Anfs::Plugin`) are the toolkit's: change them in the sdk's `ui-kit/`, then vendor
+  it again (`bin/vendor-ui-kit`).
+- **The fleet's ui** (`containers/fleet-ui/`, anfs-k61py): the node, its fleet, its tools (what was
+  System). The same toolkit, its pages at the top (`/nodes`, `/packages`), no bus.
+- **A plugin**: a package's own pages. `meta: {ui: {plugin: ui}}` in its package.yml (and
+  `fleet: {plugin: ui}` for the fleet's ui too), and the
   directory: `plugin.rb` (`Anfs::Plugin.define`), `views/`, `lib/`, `public/`, `test/`. Copy the
   shape of `packages/dsm/ui/` (Items, Documents, the Register). A plugin brings no gems.
 
@@ -42,13 +49,13 @@ Four pieces, never a hand-rolled sidebar, toolbar or table. The worked example i
 `containers/ui/test/list_page_test.rb`; the real ones are Events (`views/events.rb`,
 `lib/anfs/event_filters.rb`) and dsm's Items (`packages/dsm/ui/views/items_list.rb`, `ui/lib/filters.rb`).
 
-1. **The model**: subclass `Anfs::Facets` (`lib/anfs/facets.rb`, its header is the reference):
+1. **The model**: subclass `Anfs::Facets` (the toolkit's `lib/anfs/facets.rb`, its header is the reference):
    `facet` per filter, `sorts` its columns (`Anfs::Sort::Column`), `text` for the search;
    `parse(request.query_string, rows)` in the route. Every choice is in the query string.
-2. **The sidebar**: subclass `Views::FilterSidebar` (`views/filter_sidebar.rb`) with an id, path
+2. **The sidebar**: subclass `Views::FilterSidebar` (the toolkit's `lib/views/filter_sidebar.rb`) with an id, path
    and Turbo frame; `sections` from `search` and one `facet_list(Filters["key"])` per facet;
    `hidden_fields` calls `not_fields` and `order_fields`.
-3. **The table**: subclass `Views::ListTable` (`views/list_page.rb`): `COLUMNS` of `Column`
+3. **The table**: subclass `Views::ListTable` (the toolkit's `lib/views/list_page.rb`): `COLUMNS` of `Column`
    (a sortable one gets its `SortHead`; `sort: false` for one that is not), and `row(record)`.
    Paging, the phone's Sort select, the fold arrow and "nothing matches" with Clear come with it.
 4. **The page**: `Views::ListPage.new(filters:, sidebar:, title:, noun:) { render Table }`,
@@ -68,7 +75,7 @@ dsm's `ui/views/items_item.rb` is one.
 
 ## The rail entry
 
-In a plugin, `nav label, path, section:, icon:` (`lib/anfs/plugin_navs.rb`): `section:` is
+In a plugin, `nav label, path, section:, icon:` (the toolkit's `lib/anfs/plugin_navs.rb`; a plugin may also declare kinds, `kind key: ...`, as pcm's does): `section:` is
 `:work`, `:toolkit`, `:observe` or a name of its own (after Toolkit); `icon:` a key of
 `Views::Rail::ICONS` or SVG path data; `count: -> { n }` for a number; a `nav` in its block is a
 child (any depth), `children: -> { [...] }` a tree read when the page is drawn. See dsm's
