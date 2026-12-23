@@ -17,11 +17,15 @@ require_relative "support/manual_clock"
 require_relative "support/fake_jobs"
 require_relative "support/latch"
 
-# The hello fixture plugin's organisation page (/<org>/hello), a space's resource as a real plugin's
-# are in the kernel's reserved-names (Anfs::Plugins refuses one that is not; no check without the file)
-unless Anfs::ReservedNames.resources.empty?
-  Anfs::ReservedNames.instance_variable_set(:@resources, Anfs::ReservedNames.resources.merge("hello" => "hello").freeze)
-end
+# A space's resources, read once as the ui reads them (the kinds register's, FakeTools::CATALOG_KINDS,
+# and reserved-names' lines), and the hello fixture plugin's organisation page (/<org>/hello), a
+# space's resource as a real plugin's is a kind its package declares (Anfs::Plugins refuses one that
+# is not)
+Anfs::ReservedNames.instance_variable_set(
+  :@resources,
+  Anfs::ReservedNames.space_resources(FakeTools.new({ "anfs.catalog.kinds" => FakeTools::CATALOG_KINDS }))
+                     .merge("hello" => "hello").freeze
+)
 
 # Rows shaped like the tools' real output.
 ROWS = {
@@ -91,6 +95,7 @@ App.opts[:tailnet] = Anfs::Tailnet.new(rpc: NO_TOOLS)
 App.opts[:restart] = Anfs::Restart.new(rpc: NO_TOOLS)
 App.opts[:about] = Anfs::About.new(rpc: NO_TOOLS, help: App.opts[:help])
 App.opts[:organizations] = Anfs::Organizations.new(rpc: NO_TOOLS)
+App.opts[:catalog] = Anfs::Catalog.new(rpc: NO_TOOLS)
 
 # A Tailnet whose `tsm serve list` is the answer the block gives (FakeTools: never the real tool),
 # read at once

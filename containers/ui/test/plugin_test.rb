@@ -434,13 +434,36 @@ class PluginOrganizationPagesTest < PluginTest
     assert_equal 404, last_response.status
   end
 
-  test "refuses an organisation page that is not a space's resource in the kernel's reserved-names" do
-    skip "core's checkout is not here" if Anfs::ReservedNames.resources.empty?
+  test "a kind of the register its plugin offers is its page, not the catalog's" do
+    hello_kind = { "kind" => "hello", "class" => "resource", "noun" => "hello", "tool" => "hello",
+                   "manifest" => "hello.yml", "package" => "hello", "flags" => [] }
+    tools = FakeTools.new({ "anfs.catalog.kinds" => [*FakeTools::CATALOG_KINDS, hello_kind] })
+    ui.opts[:catalog] = Anfs::Catalog.new(rpc: tools)
+    get "/lgat/hello"
 
+    assert last_response.ok?
+    rail = last_response.body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
+    assert_equal 1, rail.scan('href="/lgat/hello"').size
+    assert_has rail, 'href="/lgat/people"'
+    refute_includes tools.calls, ["anfs.catalog.list", { "kind" => "hello" }]
+  end
+
+  test "refuses an organisation page that is not a space's resource: a kind of the register, or reserved-names'" do
     words = Anfs::ReservedNames.resources
     Anfs::ReservedNames.instance_variable_set(:@resources, words.except("hello"))
     plugins = Anfs::Plugins.new([hello], rpc: NO_TOOLS)
     assert_has plugins.failures.first.error, "organization_pages hello: not a space's resource", "hello resource"
+  ensure
+    Anfs::ReservedNames.instance_variable_set(:@resources, words) if words
+  end
+
+  test "takes a kind of the register for an organisation page, and checks none when the register cannot be read" do
+    words = Anfs::ReservedNames.resources
+    assert_equal "dsm", words["items"]
+    assert_equal "agm", words["agents"]
+    Anfs::ReservedNames.instance_variable_set(:@resources, nil)
+    plugins = Anfs::Plugins.new([hello], rpc: NO_TOOLS) # the register cannot be read: no check
+    assert_empty plugins.failures
   ensure
     Anfs::ReservedNames.instance_variable_set(:@resources, words) if words
   end

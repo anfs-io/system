@@ -7,32 +7,36 @@ require_relative "skill_filters"
 
 module Anfs
   # An organisation's catalog lists (anfs-ky0g6: /<org>/packages, /<org>/containers, /<org>/images,
-  # /<org>/skills, /<org>/blueprints, /<org>/targets), one model for each kind: an Anfs::Facets over
-  # the kind's rows in the organisation's namespace (a polled kind's, Anfs::KINDS; the catalog's
-  # own kinds read in place, Anfs::Catalog), each as a Row: its name (the address without the
-  # organisation), its status, what it says of itself, its tags (a package's or a blueprint's
-  # categories, a target's provider).
+  # /<org>/skills, then a list per resource kind of the kinds register the ui has no page of its
+  # own for: /<org>/blueprints, /<org>/targets, /<org>/people, ...), one model for each kind: an
+  # Anfs::Facets over the kind's rows in the organisation's namespace (a polled kind's, KINDS here:
+  # Anfs::KINDS; any other read in place, Anfs::Catalog), each as a Row: its name (the address
+  # without the organisation), its status, what it says of itself, its tags (a package's or a
+  # resource's categories, a target's provider).
   #
   #   rows = Anfs::CatalogFilters.rows("packages", "anfs", store:, catalog:)
   #   filters = Anfs::CatalogFilters.for("packages").parse(request.query_string, rows)
   #
   #   /anfs/packages?status=installed&tag=pde&q=ruby&sort=name&dir=asc
   class CatalogFilters < Facets
-    # The kinds an organisation's pages list (in the rail's order), and the facet each has for its tags
-    KINDS = %w[packages containers images skills blueprints targets].freeze
+    # The polled kinds an organisation's pages list (in the rail's order, the catalog's after them),
+    # and the facet a kind has for its tags
+    KINDS = %w[packages containers images skills].freeze
     TAGS = { "packages" => "Category", "blueprints" => "Category", "targets" => "Provider" }.freeze
 
     # name: its address without the organisation; address: the whole (anfs/ruby); record: the
     # kind's row (a polled kind's) or the catalog's Resource
     Row = Data.define(:key, :name, :address, :status, :description, :tags, :record)
 
-    # The kind's label and the noun of one row
-    def self.label(key) = Catalog::LABELS[key]&.first || Anfs::KINDS.fetch(key).label
-    def self.noun(key) = Catalog::LABELS[key]&.last || label(key).downcase.delete_suffix("s")
+    # The kind's label: a polled kind's, else its name capitalised (the register's kinds)
+    def self.label(key) = KINDS.include?(key) ? Anfs::KINDS.fetch(key).label : key.capitalize
+
+    # Whether the kind is read in place (Anfs::Catalog), not polled
+    def self.catalog?(key) = !KINDS.include?(key)
 
     # The organisation's rows of a kind
     def self.rows(key, org, store:, catalog:)
-      return catalog.list(key, org).map { of_resource(it) } if Catalog.kind?(key)
+      return catalog.list(key, org).map { of_resource(it) } if catalog?(key)
 
       store.rows(key).filter_map { of_row(key, it, org.to_s) if owner(key, it) == org.to_s }
     end

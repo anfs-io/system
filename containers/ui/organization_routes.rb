@@ -6,19 +6,22 @@
 # under the one before it. So /<org> is its Home (its root space), /<org>/<resource> the root
 # space's (the organisation's: /anfs/items, /anfs/containers), /<org>/technical a sub-space's page,
 # /<org>/technical/docs its resource, /roteoh/clients/acme/items a nested one's. Resource names are
-# reserved for spaces at every level (the kernel's reserved-names; wsm new refuses them). A
-# space's resources: spaces (its sub-spaces), events (about it), skills/<name> (one it declares),
-# containers (the ones it declares, at the root the organisation's catalog), the catalog's other
-# kinds (the root's only) and a plugin's organisation pages (Anfs::Plugin#organization_pages),
-# whose routes run with organization and space set and keep to them (dsm: the space's docs store).
+# reserved for spaces at every level (every kind of the kinds register, and the kernel's
+# reserved-names' resource lines; wsm new refuses them). A space's resources: spaces (its
+# sub-spaces), events (about it), skills/<name> (one it declares), containers (the ones it
+# declares, at the root the organisation's catalog), the catalog's other kinds (the root's only:
+# the polled ones, then every resource kind of the register the ui has no page of its own for,
+# catalog_keys) and a plugin's organisation pages (Anfs::Plugin#organization_pages), whose routes
+# run with organization and space set and keep to them (dsm: the space's docs store).
 # Every read is the organisation's: its rows of the kinds the poller keeps (its namespace:
 # Anfs::Organizations.owns?), its events (about its spaces and its resources), its catalog (anfs
-# catalog list for blueprints and targets).
+# catalog list <kind> for the register's kinds).
 # The last organisation is remembered (a cookie) for /.
 module OrganizationRoutes
-  # The resources of a space that are the ui's own (a plugin's organisation pages are the others):
-  # each a `resource core` line of the kernel's reserved-names (a test holds them equal)
-  RESOURCES = %w[spaces events packages containers images skills blueprints targets].freeze
+  # The resources of a space that are the ui's own pages (the register's other resource kinds, the
+  # catalog's generic pages, and a plugin's organisation pages are the others): each a core kind of
+  # the kinds register or a `resource core` line of the kernel's reserved-names (a test holds them so)
+  RESOURCES = %w[spaces events packages containers images skills].freeze
   # A space's row actions but Remove (its DELETE): Install, Reinstall (row_request)
   SPACE_VERBS = /(#{(Anfs::KINDS.fetch("spaces").subjects.keys - [Anfs::REMOVE]).join("|")})/
 
@@ -30,9 +33,8 @@ module OrganizationRoutes
   attr_reader :space
 
   # Where an organisation's page refresh follows (the hub keys; page updates refresh it whole): by
-  # its `show`
-  ORG_WATCHES = { "org-spaces" => %w[spaces repos], "org-space" => %w[spaces repos], "org-events" => %w[events],
-                  "org-blueprints" => %w[sources], "org-targets" => %w[sources] }.freeze
+  # its `show` (a catalog kind's list its sources: org_keys)
+  ORG_WATCHES = { "org-spaces" => %w[spaces repos], "org-space" => %w[spaces repos], "org-events" => %w[events] }.freeze
 
   # Its events: about one of its spaces (a space's path, or a space's id the Spaces kind has), or a
   # resource in its namespace (lgat/postgres)
@@ -48,6 +50,17 @@ module OrganizationRoutes
   # (Anfs::RouteNames::Mount)
   def place_path(path) = Anfs.place(organization && (space || organization.name), path)
   def catalog = opts[:catalog]
+
+  # The register's resource kinds the catalog lists in place (Anfs::Catalog: blueprints, targets,
+  # people, ...): every one the ui has no page of its own for (RESOURCES) and no plugin offers
+  # inside an organisation (agm's agents), in the register's order
+  def catalog_keys
+    @catalog_keys ||= catalog.resource_kinds(except: RESOURCES + plugin_organization_pages).map(&:key)
+  end
+
+  # Every kind an organisation's catalog lists: the polled ones, then the register's (the rail's,
+  # Home's counts)
+  def org_catalog_keys = Anfs::CatalogFilters::KINDS + catalog_keys
 
   # Where / goes: the organisation the cookie remembers, else the first, else Admin
   def root_path
@@ -114,8 +127,13 @@ module OrganizationRoutes
     end
   end
 
-  # A space's resource: the ui's own (RESOURCES), else a plugin's organisation page
-  def resource?(segment) = RESOURCES.include?(segment) || !org_plugin(segment).nil?
+  # A space's resource: the ui's own (RESOURCES), a plugin's organisation page, else a kind the
+  # catalog lists (catalog_keys)
+  def resource?(segment) = RESOURCES.include?(segment) || !org_plugin(segment).nil? || catalog_keys.include?(segment)
+
+  def plugin_organization_pages
+    plugins.flat_map { it.respond_to?(:organization_pages_declared) ? it.organization_pages_declared : [] }
+  end
 
   def org_plugin(key)
     found = plugins.at(key)
@@ -199,7 +217,11 @@ module OrganizationRoutes
   # What each plugin says waits on the person in the organisation, the plugins at once
   def org_needs(org) = Anfs::Concurrent.map(plugins) { it.needs_you(org.name) }.flatten(1)
 
-  def catalog_counts(org) = Anfs::CatalogFilters::KINDS.to_h { [it, catalog_rows(it, org).size] }
+  # Each kind's count, the catalog's kinds read at once
+  def catalog_counts(org)
+    keys = org_catalog_keys
+    keys.zip(Anfs::Concurrent.map(keys) { catalog_rows(it, org).size }).to_h
+  end
 
   # The root space's page (wsm show <org>), without its own crumbs; nil when it has none
   def root_space(org)
@@ -328,7 +350,7 @@ module OrganizationRoutes
   # A kind of its catalog; in a sub-space (containers), the ones it declares
   def org_catalog(org, key, id = org.name)
     rows = space_catalog_rows(key, org, id)
-    error = (catalog.error(key) if Anfs::Catalog.kind?(key))
+    error = (catalog.error(key) if Anfs::CatalogFilters.catalog?(key))
     note = ("Could not be read: #{error}" if error)
     org_layout(Anfs::CatalogFilters.label(key), "org-#{key}",
                Views::Org::Catalog.new(org:, key:, rows:, query: request.query_string, note:,
@@ -363,6 +385,7 @@ module OrganizationRoutes
     when "blueprints" then Views::Org::Blueprint.new(org:, resource: row.record, back:)
     when "targets" then Views::Org::Target.new(org:, resource: row.record, back:)
     when "skills" then org_skill(org, row, back)
+    when *catalog_keys then Views::Org::CatalogResource.new(org:, resource: row.record, back:)
     else
       action = Views::RowAction.for(kind: Anfs::KINDS.fetch(key), row: row.record, refresh: true,
                                     jobs: (jobs.latest(key) if may_act?))
@@ -382,7 +405,12 @@ module OrganizationRoutes
   # What an organisation's page follows (its page updates refresh it whole when one changes): its
   # Home every kind and plugin, a list its kind
   def org_keys(show)
-    ORG_WATCHES.fetch(show) { show == "org" ? [*Anfs::KINDS.keys, *plugins.map(&:key)] : [show.delete_prefix("org-")] }
+    ORG_WATCHES.fetch(show) do
+      next [*Anfs::KINDS.keys, *plugins.map(&:key)] if show == "org"
+
+      key = show.delete_prefix("org-")
+      catalog_keys.include?(key) ? %w[sources] : [key]
+    end
   end
 
   # The top bar's switcher: every organisation the ui can show, the one the page is in

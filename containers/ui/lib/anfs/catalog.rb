@@ -3,25 +3,27 @@
 require_relative "rpc"
 require_relative "clock"
 require_relative "read_cache"
+require_relative "register"
 
 module Anfs
-  # The catalog's kinds no core tool owns (core AGENTS.md: `blueprints/` and `targets/`, paths.sh's
-  # ANFS_CATALOG_KINDS), read through the toolkit API: `anfs catalog list <kind>` (anfs.catalog.list),
-  # core's read of every organisation's sources, resolved as core resolves any kind (by <org>/<name>
-  # across the organisation's sources in their order; a name two of them define refused). Read
-  # only: the tool that applies them is not core's.
+  # The kinds of the kinds register (Anfs::Register: core's and the installed packages') and their
+  # resources, read through the toolkit API: `anfs catalog kinds` (anfs.catalog.kinds) and `anfs
+  # catalog list <kind>` (anfs.catalog.list, one kind a call), core's read of every organisation's
+  # sources, resolved as core resolves any kind (by <org>/<name> across the organisation's sources
+  # in their order; a name two of them define refused). Read only: the tool that applies them is
+  # not core's. The ui lists in place every resource kind it has no page of its own for
+  # (OrganizationRoutes#catalog_keys: blueprints, targets, people, reports, ...).
   #
   #   catalog = Anfs::Catalog.new(rpc:)
+  #   catalog.kinds                                  # [Register::Kind], the register's order
   #   catalog.list("blueprints", "anfs")             # [Resource], by name
   #   catalog.find("blueprints", "anfs", "static-site")
   #
   # A blueprint is its contract (blueprint.yml: description, categories, inputs, outputs) beside one
   # implementation folder per provider (cloudflare/main.tf); a target its target.yml (description,
-  # provider, account, config, inputs, credentials: references, shown by name only).
+  # provider, account, config, inputs, credentials: references, shown by name only); any other
+  # kind its manifest, as it says.
   class Catalog
-    KINDS = %w[blueprints targets].freeze
-    # What a page says of each, by kind: its label, the noun of one
-    LABELS = { "blueprints" => %w[Blueprints blueprint], "targets" => %w[Targets target] }.freeze
     NAME = /\A[a-z0-9][a-z0-9._-]*\z/
     # A list is read again after TTL seconds (core reads the sources' files: a fraction of a second),
     # served meanwhile (Anfs::ReadCache: stale while revalidate, as every read of a page's)
@@ -40,14 +42,20 @@ module Anfs
       def map(key) = spec[key].is_a?(Hash) ? spec[key] : {}
     end
 
-    def self.kind?(key) = KINDS.include?(key)
-
     def initialize(rpc: RPC.new, clock: Clock::REAL)
       @rpc = rpc
       @cache = ReadCache.new(clock:)
       @mutex = Mutex.new
-      @last = {} # kind => [Resource]: the last good list
+      @last = {} # kind => [Resource]: the last good list (:kinds, the register's)
     end
+
+    # The register's kinds (the last good list while it cannot be read; none before)
+    def kinds = @cache.cached([:kinds], TTL) { fresh_kinds }.first
+
+    # Its resource kinds, but those given (the ui's own pages)
+    def resource_kinds(except: []) = kinds.select { it.resource? && !except.include?(it.key) }
+
+    def kind(key) = kinds.find { it.key == key.to_s }
 
     # An organisation's resources of a kind, by name
     def list(kind, org) = read(kind).first.select { it.org == org.to_s }.sort_by(&:name)
@@ -61,6 +69,14 @@ module Anfs
 
     # [rows, error]
     def read(kind) = @cache.cached([:catalog, kind], TTL) { fresh(kind) }
+
+    def fresh_kinds
+      kinds, error = Register.read(@rpc)
+      return [@mutex.synchronize { @last[:kinds] } || [], error] if error
+
+      @mutex.synchronize { @last[:kinds] = kinds }
+      [kinds, nil]
+    end
 
     # [rows, error]: core's list, else the last good one (none) and why
     def fresh(kind)

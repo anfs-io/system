@@ -34,6 +34,28 @@ class FakeTools < Anfs::RPC
     Fake.streaming(lines, error: (failure(error.to_s, exit:, command:, code:) unless exit&.zero?))
   end
 
+  # What `anfs catalog kinds --json` answers (the kinds register: core's, then the installed
+  # packages'), as on a machine with hrm, rsm, vrm, dvm, agm, pim and dsm
+  CATALOG_KINDS = [
+    *[%w[packages package ppm package.yml installed], %w[containers container pcm compose.yml installed],
+      %w[machines machine pmm machine.yml installed], %w[images image pmm image.yml installed],
+      %w[skills skill psm SKILL.md installed], %w[spaces space wsm space.yml installed nested],
+      %w[stacks stack anfs stack.yml], %w[isos iso iso isos.yml entries]].map do |kind, noun, tool, manifest, *flags|
+      { "kind" => kind, "class" => "resource", "noun" => noun, "tool" => tool, "manifest" => manifest,
+        "package" => "core", "flags" => flags }
+    end,
+    *[%w[people person hrm person.yml], %w[reports report rsm report.md], %w[releases release vrm release.yml],
+      %w[devices device dvm device.yml], %w[agents agent agm agent.yml], %w[blueprints blueprint pim blueprint.yml],
+      %w[targets target pim target.yml]].map do |kind, noun, tool, manifest|
+      { "kind" => kind, "class" => "resource", "noun" => noun, "tool" => tool, "manifest" => manifest,
+        "package" => tool, "flags" => [] }
+    end,
+    *[%w[items item], %w[units unit], %w[docs document], %w[register notice]].map do |kind, noun|
+      { "kind" => kind, "class" => "record", "noun" => noun, "tool" => "dsm", "manifest" => nil, "package" => "dsm",
+        "flags" => [] }
+    end
+  ].freeze
+
   attr_reader :transport
 
   # socket: whether it is the toolkit API's socket (the ui in its container: the Restart is

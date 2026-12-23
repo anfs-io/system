@@ -39,10 +39,10 @@ module Views
         section(aria_label: "Catalog", class: "org-catalog-counts") do
           h2(class: H2) { "Catalog" }
           nav(class: "flex flex-wrap gap-x-4 gap-y-1 text-sm #{MUTED}") do
-            Anfs::CatalogFilters::KINDS.each do |key|
+            @counts.each do |key, count|
               a(href: @org.path(key), class: "inline-flex min-h-8 items-center gap-1 hover:text-foreground") do
                 plain Anfs::CatalogFilters.label(key)
-                strong(class: "font-semibold text-foreground tabular-nums") { @counts.fetch(key, 0).to_s }
+                strong(class: "font-semibold text-foreground tabular-nums") { count.to_s }
               end
             end
           end

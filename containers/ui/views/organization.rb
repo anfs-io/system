@@ -297,6 +297,53 @@ module Views
       end
     end
 
+    # One resource of a kind the ui has no page of its own for (/<org>/people/rob: a kind of the
+    # kinds register, read in place), read only: its heading, then what its manifest says, a line a
+    # key (a mapping's keys only, a list's items or their count: never a nested value), and its implementations
+    # (the folders beside its manifest) when it has any
+    class CatalogResource < Phlex::HTML
+      include Trail
+
+      # Shown in its heading already
+      SHOWN = %w[description categories].freeze
+
+      def initialize(org:, resource:, back:)
+        @org = org
+        @res = resource
+        @back = back
+      end
+
+      def view_template
+        section(id: "catalog-resource", class: "panel") do
+          org_crumbs(@org, [Anfs::CatalogFilters.label(@res.kind), @back], [@res.name, nil])
+          render ResourceHead.new(resource: @res)
+          dl(class: "org-facts mt-4 grid max-w-3xl grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm") do
+            @res.spec.each { |key, value| fact(key.to_s, value) unless SHOWN.include?(key.to_s) }
+            fact("Implementations", @res.implementations.map(&:first))
+          end
+        end
+      end
+
+      private
+
+      def fact(term, value)
+        text = summary(value)
+        return if text.empty?
+
+        dt(class: MUTED) { term }
+        dd(class: "m-0 min-w-0 [overflow-wrap:anywhere]") { text }
+      end
+
+      def summary(value)
+        case value
+        when Hash then value.keys.join(", ")
+        when Array
+          value.any? { it.is_a?(Hash) || it.is_a?(Array) } ? "#{value.size} entries" : value.join(", ")
+        else value.to_s
+        end
+      end
+    end
+
     # A catalog resource's heading: its name and status, what it says of itself, its categories,
     # where it is; why it is refused
     class ResourceHead < Phlex::HTML

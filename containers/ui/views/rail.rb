@@ -45,10 +45,12 @@ module Views
       attr_reader :home, :sections, :foot
 
       # org: the organisation the page is in (its own menu: anfs-ky0g6), nil for Admin's; space: the
-      # space under its root the page is in (anfs/technical: anfs-r569a), whose pages its work's are
-      def initialize(nav:, show:, hub: [], org: nil, space: nil)
+      # space under its root the page is in (anfs/technical: anfs-r569a), whose pages its work's are;
+      # catalog: the kinds its catalog lists (its polled ones when not given)
+      def initialize(nav:, show:, hub: [], org: nil, space: nil, catalog: nil) # rubocop:disable Metrics/ParameterLists
         @show = show.to_s
         @path = nav.path
+        @catalog = catalog || Anfs::CatalogFilters::KINDS
         if org
           @home = Entry.new(label: "Home", href: org.path, key: "org", icon: :home)
           @sections = organization(nav, org, space || org.name)
@@ -71,12 +73,12 @@ module Views
 
       # An organisation's: its spaces, the plugins' pages under it (Items), its events, each the
       # page's space's (place: /anfs/technical/items in anfs/technical, else /anfs/items); then its
-      # catalog, a kind each (the organisation's)
+      # catalog, a kind each (the organisation's: its polled kinds, then the register's it lists)
       def organization(nav, org, place)
         work = [Entry.new(label: "Spaces", href: Anfs.place(place, "/spaces"), key: "org-spaces", icon: :spaces),
                 *nav.organization_entries(place),
                 Entry.new(label: "Events", href: Anfs.place(place, "/events"), key: "org-events", icon: :events)]
-        catalog = Anfs::CatalogFilters::KINDS.map do |key|
+        catalog = @catalog.map do |key|
           Entry.new(label: Anfs::CatalogFilters.label(key), href: org.path(key), key: "org-#{key}",
                     icon: ICONS.key?(key.to_sym) ? key.to_sym : :dot)
         end

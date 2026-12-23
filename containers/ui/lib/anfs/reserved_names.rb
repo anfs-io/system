@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "register"
+
 module Anfs
   # The words the ui keeps in its URLs: the kernel's data file distro/lib/anfs/reserved-names, the
   # one list bash reads too. Its lines are `<word> <where> [<whose>]`:
@@ -7,7 +9,9 @@ module Anfs
   #   can start; `anfs organization add` refuses them. A line with no <where> is one too.
   # - resource (anfs-r569a): a space's resources (/<org>/<space path>/<resource>: a segment that
   #   is one ends the space path), <whose> the ui's (core) or a plugin's; `wsm new` refuses a space
-  #   named as one, and the ui answers no organisation page that is not one (Anfs::Plugins).
+  #   named as one, and the ui answers no organisation page that is not one (Anfs::Plugins). Every
+  #   kind of the kinds register is one too (Anfs::Register, read over the toolkit API: whose
+  #   core's, else the kind's tool's); the file's lines are the rest (events).
   # Read from core as installed: beside its docs (the container mounts it at
   # /core/distro/lib/anfs/reserved-names, the docs at /core/docs), or on the host this checkout's
   # own; # a comment; none when the file is not there.
@@ -41,9 +45,18 @@ module Anfs
       lines(file).select { it.where == "resource" }.to_h { [it.word, it.whose] }
     end
 
-    # Read once: the ui keeps its words while it runs
+    # A space's resources: the file's lines merged with the register's kinds ({word => whose});
+    # none when the register cannot be read (nothing is checked then)
+    def self.space_resources(rpc, file = self.file)
+      kinds, error = Register.read(rpc)
+      return {}.freeze if error
+
+      resource_words(file).merge(kinds.to_h { [it.key, it.whose] }).freeze
+    end
+
+    # Read once: the ui keeps its words while it runs (the register's on the first ask, through rpc)
     def self.all = (@all ||= words)
-    def self.resources = (@resources ||= resource_words)
-    def self.resource?(word) = resources.key?(word.to_s)
+    def self.resources(rpc: nil) = (@resources ||= space_resources(rpc || RPC.new))
+    def self.resource?(word, rpc: nil) = resources(rpc:).key?(word.to_s)
   end
 end

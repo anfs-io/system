@@ -261,17 +261,21 @@ module Anfs
       (Plugin::RESERVED + ReservedNames.all + @reserved).include?(prefix) || taken.include?(prefix)
     end
 
-    # Its organisation pages (/<org>/<space path>/items): each a space's resource in reserved-names,
-    # so no space can be named as one (anfs-r569a: a resource's name ends a space's path); not
-    # checked when the file is not there
+    # Its organisation pages (/<org>/<space path>/items): each a space's resource (a kind of the
+    # kinds register, or a resource line of reserved-names: Anfs::ReservedNames), so no space can
+    # be named as one (anfs-r569a: a resource's name ends a space's path); not checked when the
+    # register cannot be read
     def organization_pages_reserved(plugin)
-      return if ReservedNames.resources.empty? || !plugin.respond_to?(:organization_pages_declared)
+      pages = plugin.respond_to?(:organization_pages_declared) ? plugin.organization_pages_declared : []
+      return if pages.empty?
 
-      word = plugin.organization_pages_declared.find { !ReservedNames.resource?(it) }
+      words = ReservedNames.resources(rpc: @rpc)
+      word = pages.find { !words.key?(it) } unless words.empty?
       return unless word
 
-      raise Plugin::Error, "organization_pages #{word}: not a space's resource in the kernel's reserved-names " \
-                           "(a space could be named so): add `#{word} resource <package>` there"
+      raise Plugin::Error, "organization_pages #{word}: not a space's resource (a space could be named so): " \
+                           "declare it a kind in its package.yml (meta: kinds), or add `#{word} resource " \
+                           "<package>` to the kernel's reserved-names"
     end
 
     def changed_libs(before, now)

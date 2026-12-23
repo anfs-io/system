@@ -68,7 +68,8 @@ class App < Roda
   # The organisations declared on this machine (anfs organization list): the first level of the
   # pages (/<org>/..., anfs-ky0g6)
   opts[:organizations] = Anfs::Organizations.new(rpc: opts[:rpc])
-  # The catalog's kinds no core tool owns (blueprints, targets: anfs catalog list)
+  # The kinds register and the resources of the kinds the ui has no page of its own for, read in
+  # place (anfs catalog kinds, anfs catalog list <kind>: blueprints, targets, people, ...)
   opts[:catalog] = Anfs::Catalog.new(rpc: opts[:rpc])
   # Where this ui is on the tailnet (tsm serve list, through the toolkit API): System's "Open on
   # your phone", and a line on Home
@@ -536,7 +537,7 @@ class App < Roda
     content_security_policy.add_script_src(:self, [:nonce, nonce]) # the import map (Anfs::Assets)
     Views::Layout.new(title:, show:, nonce:, content:, bus:, nav: plugin_nav, query: request.query_string,
                       stale: stale_banner, updates:, hub: help.contents, org:, switcher: switcher(org),
-                      space: sub_space(org))
+                      space: sub_space(org), catalog: (org_catalog_keys if org))
   end
 
   # The space under org's root the request is in (anfs/technical), nil at the root or outside one

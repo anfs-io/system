@@ -63,10 +63,12 @@ module Views
     # sections (the rail's children of it); org: the organisation the page is in (its rail and
     # places, anfs-ky0g6), nil for Admin's and Help's; switcher: the top bar's organisation switcher
     # (Org::Switcher), or nil; space: the space under the organisation's root the page is in
-    # (anfs/technical, anfs-r569a), whose pages its work's places are, or nil
+    # (anfs/technical, anfs-r569a), whose pages its work's places are, or nil; catalog: the kinds the
+    # organisation's catalog lists (OrganizationRoutes#org_catalog_keys), its rail's Catalog
     def initialize(title:, show:, nonce:, content:, nav: PluginNav.new, bus: nil, query: "", stale: nil, updates: true, # rubocop:disable Metrics/ParameterLists
-                   hub: [], org: nil, switcher: nil, space: nil)
+                   hub: [], org: nil, switcher: nil, space: nil, catalog: nil)
       @hub = hub
+      @catalog = catalog
       @org = org
       @space = space
       @switcher = switcher
@@ -398,7 +400,10 @@ module Views
     end
 
     # The rail: the places in sections, a menu on hover or focus (Views::Rail)
-    def rail = render(Rail.new(menu: Rail::Menu.new(nav: @nav, show: @show, hub: @hub, org: @org, space: @space)))
+    def rail
+      menu = Rail::Menu.new(nav: @nav, show: @show, hub: @hub, org: @org, space: @space, catalog: @catalog)
+      render(Rail.new(menu:))
+    end
   end
 
   # ruby_ui's DropdownMenuContent without its style attribute (the CSP allows no inline style; the

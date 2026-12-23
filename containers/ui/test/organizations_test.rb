@@ -45,8 +45,22 @@ module OrgFixtures
                                         "credentials" => { "api_token" => { "env" => "CF_TOKEN" } } })
   ].freeze
 
+  # hrm's people: a kind of the register the ui has no page of its own for (its generic pages)
+  PEOPLE = [
+    catalog_row("anfs/rob", source: "anfs/extensions",
+                            spec: { "description" => "Rob, who runs anfs", "email" => "rob@example.com",
+                                    "roles" => %w[owner maintainer], "links" => { "github" => "rob" } })
+  ].freeze
+
+  # A resource kind of the register's with none of the organisations' is an empty list; any other
+  # kind, core's refusal
   def catalog_answer(params)
-    { "blueprints" => BLUEPRINTS, "targets" => TARGETS }.fetch(params["kind"]) { FakeTools.failure("no such kind") }
+    kind = params["kind"]
+    lists = { "blueprints" => BLUEPRINTS, "targets" => TARGETS, "people" => PEOPLE }
+    return lists[kind] if lists.key?(kind)
+
+    resource = FakeTools::CATALOG_KINDS.any? { it["kind"] == kind && it["class"] == "resource" }
+    resource ? [] : FakeTools.failure("no such kind")
   end
 
   def org_tools(orgs = ORGS) = FakeTools.new({ "anfs.organization.list" => orgs })
@@ -104,19 +118,38 @@ class OrganizationsTest < UiTest
     end
   end
 
-  test "reads a space's resources from the same file: each the ui's own or a plugin's, the ui's its own" do
+  test "reads a space's resources from the same file: what is no kind, the ui's own or a plugin's" do
     skip "core's checkout is not here" unless CORE
 
-    resources = Anfs::ReservedNames.resource_words
-    assert_equal OrganizationRoutes::RESOURCES.sort, resources.select { |_, whose| whose == "core" }.keys.sort
-    assert_equal %w[docs items register units], resources.select { |_, whose| whose == "dsm" }.keys.sort
-    assert_equal %w[agents], resources.select { |_, whose| whose == "agm" }.keys
-    assert_empty resources.keys & Anfs::ReservedNames.all # a resource is a space's word, not the top's
+    assert_equal({ "events" => "core" }, Anfs::ReservedNames.resource_words)
     Dir.mktmpdir do |dir|
       File.write(file = File.join(dir, "words"), "admin\nhelp top\nitems resource dsm\nspaces  resource\n")
       assert_equal %w[admin help], Anfs::ReservedNames.words(file)
       assert_equal({ "items" => "dsm", "spaces" => "core" }, Anfs::ReservedNames.resource_words(file))
     end
+  end
+
+  test "a space's resources are every kind of the register too, whose its tool's (core for core's)" do
+    tools = FakeTools.new({ "anfs.catalog.kinds" => FakeTools::CATALOG_KINDS })
+    Dir.mktmpdir do |dir|
+      File.write(file = File.join(dir, "words"), "admin\nevents resource core\n")
+      resources = Anfs::ReservedNames.space_resources(tools, file)
+
+      assert_equal %w[containers events images isos machines packages skills spaces stacks],
+                   resources.select { |_, whose| whose == "core" }.keys.sort
+      assert_equal %w[docs items register units], resources.select { |_, whose| whose == "dsm" }.keys.sort
+      assert_equal %w[agents], resources.select { |_, whose| whose == "agm" }.keys
+      assert_equal %w[blueprints targets], resources.select { |_, whose| whose == "pim" }.keys.sort
+      assert_equal [["anfs.catalog.kinds", {}]], tools.calls
+      # a register that cannot be read: none, so nothing is checked
+      assert_equal({}, Anfs::ReservedNames.space_resources(FakeTools.new { FakeTools.failure("no API") }, file))
+    end
+  end
+
+  test "every page of a space the ui has is a space's resource: a core kind of the register or a core line" do
+    core = Anfs::ReservedNames.resources.select { |_, whose| whose == "core" }.keys
+    assert_empty OrganizationRoutes::RESOURCES - core
+    assert_empty Anfs::ReservedNames.resources.keys & Anfs::ReservedNames.all # a space's word, not the top's
   end
 
   test "places a plugin's path in Admin, or in an organisation; one already there as it is" do
@@ -212,7 +245,8 @@ module OrgPages
   def page_tools = FakeTools.new { |method, params| (@answer || method(:page_answer)).call(method, params) }
 
   def page_answer(method, params)
-    return ORGS if method == "anfs.organization.list"
+    fixed = { "anfs.organization.list" => ORGS, "anfs.catalog.kinds" => FakeTools::CATALOG_KINDS }
+    return fixed[method] if fixed.key?(method)
     return catalog_answer(params) if method == "anfs.catalog.list"
     return root_shown if [method, params] == ["wsm.show", { "space" => "anfs" }]
     return shown("lgat/next") if [method, params] == ["wsm.show", { "space" => "lgat/next" }]
@@ -279,8 +313,8 @@ class OrganizationPagesTest < AppTest
     get "/anfs"
 
     assert_has rail, 'href="/anfs"', 'href="/anfs/spaces"', 'href="/anfs/events"', 'href="/anfs/packages"',
-               'href="/anfs/blueprints"', 'href="/anfs/targets"'
-    refute_has rail, 'href="/admin/system"'
+               'href="/anfs/blueprints"', 'href="/anfs/targets"', 'href="/anfs/people"', 'href="/anfs/stacks"'
+    refute_has rail, 'href="/admin/system"', 'href="/anfs/items"', 'href="/anfs/spaces/'
   end
 
   test "a reserved word or an unknown organisation is no organisation's page" do
@@ -427,6 +461,39 @@ class OrganizationSubSpaceTest < AppTest
                  org_jobs.started.map { |kind, verb, subject| [kind.key, verb, subject] })
     post "/anfs/technical/web/remove", {}, env # Remove is a DELETE: no POST of it
     assert_equal 404, last_response.status
+  end
+end
+
+# A kind of the register the ui has no page of its own for: the catalog's generic pages
+class OrganizationKindPagesTest < AppTest
+  include OrgPages
+
+  test "lists a kind of the register the ui has no page of its own for, and shows one of it, read only" do
+    get "/anfs/people"
+    assert last_response.ok?
+    body = last_response.body
+    assert_has body, "People", 'href="/anfs/people/rob"', "Rob, who runs anfs", "1 people"
+    assert_includes @tools.calls, ["anfs.catalog.list", { "kind" => "people" }]
+
+    get "/anfs/people/rob"
+    assert last_response.ok?
+    body = last_response.body
+    assert_has body, 'id="catalog-resource"', "Rob, who runs anfs", "anfs/rob", "rob@example.com",
+               "owner, maintainer", "github", 'href="/anfs/people"'
+    get "/anfs/people/nobody"
+    assert_equal 404, last_response.status
+    get "/anfs/reports"
+    assert_has last_response.body, "Reports", "0 reports"
+  end
+
+  test "a record type or a kind the register lacks has no catalog page; a kind no plugin offers has" do
+    %w[/anfs/items /anfs/nope].each do |path|
+      get path
+      assert_equal 404, last_response.status, path
+    end
+    refute_includes @tools.calls.map(&:last), { "kind" => "items" }
+    get "/anfs/agents" # agm's plugin is not loaded here: its kind is the catalog's
+    assert_has last_response.body, "Agents", "0 agents"
   end
 end
 
