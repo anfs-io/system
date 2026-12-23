@@ -118,6 +118,50 @@ repositories, skills and settings it has.
 
 - See: [Overview](../architecture/overview.md#spaces)
 
+### root space
+
+The space at the top of an organisation's spaces: what its `space.yml` states, every space below
+it inherits.
+
+- See: [Overview](../architecture/overview.md#spaces)
+
+### subspace
+
+A space inside another space's directory, with a `space.yml` of its own; subspaces nest. Its
+parent space is the nearest one above it: a directory between them with no `space.yml` (a
+`technical/` holding `frontend/` and `backend/`) is a directory, not a space.
+
+- Avoid: sub-space, child space, nested space
+- See: [Overview](../architecture/overview.md#spaces)
+
+### inherit
+
+What a subspace gets for anything it does not state: its parent space's, and so on up to the
+root space; your machine's own settings come under them all and its overrides over them all.
+
+- See: [Overview](../architecture/overview.md#spaces)
+
+### delegate
+
+A space governs its own repositories and delegates its subspaces' to them: it never names a
+subspace's repository, which that subspace's `space.yml` governs.
+
+- See: [Overview](../architecture/overview.md#spaces)
+
+### setting
+
+A value a space inherits and may change freely by stating its own, such as which harness an agent
+runs in.
+
+- See: [Overview](../architecture/overview.md#spaces)
+
+### policy
+
+A value about what is allowed, such as the guard's level or who approves a merge: a space
+inherits it and may tighten it, never loosen it.
+
+- See: [Overview](../architecture/overview.md#spaces)
+
 ### docs store
 
 A git repository of Markdown where a space's plans, tasks, decisions and questions are kept, for
