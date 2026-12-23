@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 # fleet: join, leave, show, path, node list|show and the help, run as a person runs them, in a
 # temp HOME with every XDG directory inside it; a fleet's origin is a bare repo in the test's
-# directory, never GitHub. anfs's libraries: ANFS_TEST_LIB's (a core checkout's distro/lib/anfs),
-# else ANFS_LIB's, else the installed anfs's (beside the anfs on PATH), given to the tool as ANFS_LIB.
+# directory, never GitHub. anfs's libraries: this checkout's distro/lib/anfs (ANFS_TEST_LIB's when
+# set), given to the tool as ANFS_LIB.
 #   bats tests/fleet.bats </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
@@ -10,15 +10,11 @@ unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib
 setup() {
   PKG="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   TOOL="$PKG/home/.local/bin/fleet"
-  local lib="${ANFS_TEST_LIB:-${ANFS_LIB:-}}" a
-  if [[ -z "$lib" ]] && a=$(command -v anfs); then
-    a=$(cd -P "${a%/*}" && pwd -P)/${a##*/}
-    while [[ ! -d "${a%/*/*}/lib/anfs" && -L "$a" ]]; do
-      a=$(cd -P "${a%/*}" && cd -P "$(dirname "$(readlink "$a")")" && pwd -P)/$(basename "$(readlink "$a")")
-    done
-    lib="${a%/*/*}/lib/anfs"
-  fi
-  [[ -f "$lib/bash.sh" && -f "$lib/table.sh" ]] || skip "anfs's libraries are not at ${lib:-(no anfs)}"
+  # anfs's libraries: ANFS_TEST_LIB's, else this checkout's (../../distro/lib/anfs). The suite
+  # guard (setup_suite.bash) unsets what names the real home, so the checkout's is computed here;
+  # no library is a failure, never a skip
+  local lib="${ANFS_TEST_LIB:-$PKG/../../distro/lib/anfs}"
+  [[ -f "$lib/bash.sh" && -f "$lib/table.sh" ]] || { echo "anfs's libraries are not at $lib" >&2; return 1; }
   lib=$(cd -P "$lib" && pwd -P)
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   # nothing of the caller's: its settings, its directories, its colour, an agent harness's
@@ -136,7 +132,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   machine_yml
   "$TOOL" join acme/n1 --origin "$ORIGIN"
   local anfs="${ANFS_LIB%/lib/anfs}/bin/anfs"
-  [ -x "$anfs" ] || skip "no anfs beside the library ($anfs)"
+  [ -x "$anfs" ] || { echo "no anfs beside the library ($anfs)" >&2; return 1; }
   ANFS_MACHINE_DEFAULT=/dev/null run "$anfs" organization set acme priority 3
   [ "$status" -eq 0 ]
   [ -L "$MF" ]
