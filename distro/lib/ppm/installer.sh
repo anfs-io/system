@@ -1253,9 +1253,9 @@ _collect_mise_tomls() {
 }
 
 # Unlink a package from $HOME: the tracker's files (a directory link is one of them) and its links
-# out of the tree, each only while it still points into the package or at its src; without a
-# tracker, what the manifest links; with neither, every file under home/. Copies (files:) stay:
-# they are the user's.
+# out of the tree, each only while it still points into the package (its home/, there or not) or
+# at its src; without a tracker, what the manifest links; with neither, every file under home/.
+# Copies (files:) stay: they are the user's.
 unstow_package() {
   local pkg_dir="$1" files="" srcs="" repo pkg dest src
   pkg="${pkg_dir##*/}"
@@ -1273,7 +1273,9 @@ unstow_package() {
   elif [[ -d "$pkg_dir/home" ]]; then
     anfs_unlink_tree "$pkg_dir/home" "$PPM_ROOT"
   fi
-  if [[ -n "$files" && -d "$pkg_dir/home" ]]; then
+  # the tracker's files even when the package ships no home/ any more (a version emptied to its
+  # install.sh): its links into where home/ was still go, dangling as they are
+  if [[ -n "$files" ]]; then
     anfs_unlink "$pkg_dir/home" "$PPM_ROOT" <(printf '%s\n' "$files")
   fi
   while IFS=$'\t' read -r dest src; do

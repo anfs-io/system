@@ -4,7 +4,7 @@
 
 **Core never calls or names anything in stack, and core knows no specific agent.** Coding agents
 and their harnesses (Claude Code, OpenCode, Pi, Codex, herdr, Firstmate, ...) are stack's, and so
-are stack's tools (chorus, cim, vsm, fnox, ...). Stack may use core; core never uses stack.
+are stack's tools (cim, vsm, ovm, fnox, ...). Stack may use core; core never uses stack.
 This holds for runtime (anfsd) too, and for core's code, comments, messages, tests and fixtures.
 
 - **Core defines the contract; stack provides the adapter, which core discovers.** A contract is
@@ -172,7 +172,7 @@ project's BACKLOG (what you asked, what was missing), then fall back to your own
   tools, each introduced in plain words the first time ("pcm, which runs containers for you")
   before any table of them. An index entry (`docs/README.md`, a section's README) describes the
   goal, never in tool names.
-- **anfs-io/docs** (the anfs space's chorus source) is for **builders**, who build or extend anfs: its
+- **anfs-io/docs** (the anfs space's docs store) is for **builders**, who build or extend anfs: its
   conventions and standards (how to write a tool, a Roda app, a ui plugin), internals, and how it
   got here: plans, findings, decisions and why, the work in progress.
 - **A change that alters how something works updates `docs/` in the same commit**, or its message
@@ -1450,8 +1450,8 @@ revoke. The plan is anfs/docs anfs-u8krt.
 
 ## rsm: reports
 
-rsm (packages/rsm, plan anfs-esvxe) accounts for what a space did, after the work: chorus acts
-before and during it, dsm holds the record. Its README has the commands, the settings and the
+rsm (packages/rsm, plan anfs-esvxe) accounts for what a space did, after the work: agm's hooks act
+before and during it (the guard, a session's start), dsm holds the record. Its README has the commands, the settings and the
 front matter.
 
 - **A report is a resource** of a source's `reports/` (`<name>/report.md`: settings in the
@@ -1630,7 +1630,7 @@ help` documents the commands.
   shape (`_roles_load`: one yq over every space.yml; `docs` and `register` found up the tree,
   `register` at the top defaulting to the top's `docs`), for `wsm role ls [SPEC]` (`SPACE ROLE
   REPOSITORY FROM :dir`), `wsm role show ROLE [SPACE]` and `wsm repo ls`'s `role`, until no
-  space has them. `wsm ls --json`'s `file` is each space's space.yml (chorus reads `stores:`
+  space has them. `wsm ls --json`'s `file` is each space's space.yml (dsm reads `stores:`
   from it). A repository's id is `.anfs/id` on its default branch
   (lib/anfs/repo.sh: `anfs_repo_id <dir>` 0 id / 1 none / 2 invalid, `anfs_repo_id_file`,
   `anfs_repo_id_new`, `anfs_repo_id_write`, never changing one); `wsm repo id [SPEC] [--new]`
@@ -2315,7 +2315,7 @@ depends:
   adds those not installed, as for any list, and `--json` is every one. That is the one query for
   "the packages that provide X to tool Y", from the sources rather than what is installed: vsm's
   onboarding offers its backends with it (`ppm list --all --meta vsm.backend
-  --columns=package,value`); chorus's harnesses, psm's skill folders, pdm's providers and pmm's
+  --columns=package,value`); agm's harnesses, psm's skill folders, pdm's providers and pmm's
   provisioners can ask it the same way. Two such keys are read by core: `meta: {ui: {plugin:
   <dir>}}`, pages the package adds to anfs/ui (pcm's `plugins:`, the ui's README "Plugins"), and
   `meta: {rpc: true}`, the package's opt-in that `anfs rpc` may run the tools it ships, the
@@ -3574,7 +3574,7 @@ copying a newer one), and the bats run them.
 
 agm (anfs/agm, a base tool; anfs-io/docs anfs-1msga) manages the agents: what each is, the
 harness that runs it, what that harness gets, a space's long-running agents and the runs dispatch
-starts (Dispatch, below). It never names a harness, a session host or chorus: each is a package
+starts (Dispatch, below). It never names a harness or a session host: each is a package
 with an adapter, found by its `meta:` key (Layering).
 
 - **Definitions** are the catalog kind `agents/`: `agents/<name>/agent.yml` in a source (`anfs
@@ -3649,7 +3649,7 @@ with an adapter, found by its `meta:` key (Layering).
   `agents.hooks` (the key `hooks` is no role), by event (`start`, `idle`, `waiting`,
   `before-edit`, `stop`), each a map of actions (`read`, `run`, `deliver`, `notify`, `guard`) and
   a `limit`, or `off`. Five layers, through lib/anfs/layers.sh: the machine's defaults (agm's
-  shipped `~/.config/agm/hooks.yml`: start reads CONTEXT.md and `cxm show --json`; then
+  shipped `~/.config/agm/hooks.yml`: start reads `agm guard show`, CONTEXT.md and `cxm show --json`; then
   `hooks.local.yml`), the organisation, each ancestor, the space, the machine's overrides
   (`hooks.override.yml`; `AGM_HOOKS=off`, `AGM_HOOKS_OFF`, `AGM_GUARD_LEVEL`). One runner, `agm
   hook run <event> [--space S | --dir D] [--json] [-- path]` (read grant): `run` and `read`'s
@@ -5073,7 +5073,7 @@ core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_COR
 #### Where the library is (ANFS_LIB, ANFS_CORE_DIR)
 
 - **One way, for every tool**: core's and stack's commands, their package hooks, the harness
-  hooks (anfs/claude's, anfs/chorus's), the git hook runner and its pieces find `lib/anfs` as
+  hooks (anfs/claude's, anfs/opencode's, anfs/pi's), the git hook runner and its pieces find `lib/anfs` as
   `ANFS_LIB` when it is set (as Ruby finds a library through `RUBYLIB`: a checkout's
   `distro/lib/anfs`, for live changes), else the installed anfs's: `<prefix>/lib/anfs` beside the
   `anfs` on PATH (`<prefix>/bin/anfs`), its links followed until a prefix has one. That is

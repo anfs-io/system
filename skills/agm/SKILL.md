@@ -9,8 +9,9 @@ agm runs a space's lifecycle hooks (`agm help hooks`): what its `space.yml` decl
 `agents.hooks`, in a cascade from the machine's defaults through the organisation and its
 ancestors to the space. Your harness's adapter calls agm's runner at two points of your session:
 
-- **start**: what the space wants you to know, added to your session (by default its context:
-  cxm's `CONTEXT.md` and `cxm show`; load the `cxm` skill for what it holds).
+- **start**: what the space wants you to know, added to your session (by default its guard,
+  `agm guard show`: the level and the repositories it covers; then its context: cxm's
+  `CONTEXT.md` and `cxm show`; load the `cxm` skill for what it holds).
 - **before-edit**: the guard, on every file you change (below).
 
 `agm hook show [space]` says what a space's hooks are, each value with the layer that says it;

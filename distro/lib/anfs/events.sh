@@ -355,7 +355,7 @@ anfs_event_host() {
   if ! $_ANFS_EV_HOST_DONE; then
     local raw set="${ANFS_HOST:-}"
     _ANFS_EV_HOST_DONE=true
-    # anfs's setting where anfs's settings are not loaded (anfs/nats's hooks, anfs bus, chorus)
+    # anfs's setting where anfs's settings are not loaded (anfs/nats's hooks, anfs bus, agm's hooks)
     if [[ -z "$set" ]] && declare -F anfs_conf_value >/dev/null && anfs_conf_value anfs ANFS_HOST; then set="$REPLY"; fi
     for raw in "$set" "${HOSTNAME:-}"; do
       _anfs_ev_hostname "$raw"

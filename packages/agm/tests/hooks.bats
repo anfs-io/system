@@ -223,7 +223,7 @@ STUB
   [[ "$output" != *$'h1\thooks\tacme\tunsupported\tstart'* ]]
 }
 
-@test "the shipped defaults: start reads the space's context (CONTEXT.md, cxm show) under every space" {
+@test "the shipped defaults: start reads the space's guard (agm guard show) and context (CONTEXT.md, cxm show) under every space" {
   acme
   ln -s "$PKG/home/.config/agm/hooks.yml" "$HOME/.config/agm/hooks.yml"
   printf '#!/usr/bin/env bash\ncase "$1" in __grant) printf "read\\0show\\0" ;; show) echo "{\\"facts\\":1}" ;; esac\n' > "$T/bin/cxm"
@@ -233,7 +233,8 @@ STUB
   fixtures
   cp "$S/acme/CONTEXT.md" "$S/other/CONTEXT.md"
   agm --json hook run start --space other
-  [ "$(jr "$output" .text)" = $'# the context of acme\n\n{"facts":1}' ] || { echo "$output"; false; }
+  [[ "$(jr "$output" .text)" == "Space: other"*"Level: none"*$'\n\n# the context of acme\n\n{"facts":1}' ]] || { echo "$output"; false; }
+  [ "$(jr "$output" '[.actions[] | .status] | join(" ")')" = "ok ok ok" ]
   [ "$(jr "$output" '[.actions[] | .from] | unique | join(" ")')" = machine-default ]
   # a space's own start replaces the read list (a list overrides), keeps the limit
   agm --json hook show acme

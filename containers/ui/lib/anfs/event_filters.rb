@@ -4,7 +4,7 @@ require_relative "event_log"
 
 module Anfs
   # Events' filters over the event log (anfs-krb5q), an Anfs::Facets (anfs-8fdma: the base the
-  # Items list's ChorusUi::Filters shares): each filter declared once, its choices taken from the
+  # Items list's DsmUi::Filters shares): each filter declared once, its choices taken from the
   # events, every filter in the GET query string, so a filtered view is a link.
   #
   #   /events?severity=warn+&domain=package&since=1d&not=host&host=sapphire&q=core&sort=type&dir=asc

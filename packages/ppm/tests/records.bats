@@ -113,6 +113,20 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   [ ! -e "$(tracker core/tool)" ]
 }
 
+@test "remove: a package whose source ships no home/ any more still unlinks what its tracker records, then runs its hook" {
+  # a version emptied to its install.sh (anfs-ov2uo): the older version's links dangle
+  cmd_install core/tool >/dev/null
+  [ -L "$HOME/.config/tool/rc" ]
+  rm -rf "$ANFS_SOURCES_HOME/core/anfs/packages/tool/home"
+  rm -f "$MARK"
+  run cmd_remove core/tool
+  [ "$status" -eq 0 ]
+  [ ! -L "$HOME/.config/tool/rc" ]
+  [ ! -e "$HOME/.config/tool" ]
+  [ "$(cat "$MARK")" = "remove core/tool" ]
+  [ ! -e "$(tracker core/tool)" ]
+}
+
 @test "remove: a bare name takes only the layers installed, and runs only their hooks" {
   cmd_install core/base >/dev/null
   rm -f "$MARK"

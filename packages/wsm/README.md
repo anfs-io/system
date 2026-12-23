@@ -271,7 +271,7 @@ the reverse: a space moved or reorganised never breaks the tools that run from t
 <id> --json`'s `links` has each one's state (`ok`, `missing`, `missing src`, `wrong`, `in the
 way`, `invalid`); `wsm repo ls` lists it (`source`, `source_dir`; its status the source's, `not
 linked` until the link is there), and the other tools count it as one of the space's repositories
-(dsm's store, chorus's guard, from either path). Its pulls are `anfs source update`'s and its pushes
+(dsm's store, agm's guard, from either path). Its pulls are `anfs source update`'s and its pushes
 `anfs source push`'s (`repo ssh`, `push` and `id` pass it over); `remove` takes the link only while it
 points at the source, never the clone.
 

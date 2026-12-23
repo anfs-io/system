@@ -684,7 +684,7 @@ stack_install() {
     while IFS=$'\t' read -r k r f b; do [[ -n "$k" ]] && old[$q|$k|$r]=1; done <<< "${REC_LINES[$q]}"
   done
   _stack_let_go_dropped "${rows[@]}"
-  # A resource any record holds (these stacks' too: anfs/system's anfs/ui, when the chorus stack
+  # A resource any record holds (these stacks' too: anfs/system's anfs/ui, when the ui stack
   # takes it over) is anfs's, never "there before"
   local held_any
   held_any=$(_stack_held_elsewhere)

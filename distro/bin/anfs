@@ -1165,7 +1165,7 @@ _tilde() { anfs_display "$1"; }
 # request's, without the --json. Every run has stdin /dev/null, ANFS_RPC=1 (no terminal: confirm
 # and sudo exit 77) and ANFS_RPC_TIMEOUT seconds (60; a streaming call has none).
 #
-# A tool outside the toolkit (stack's chorus) is reachable when the package that ships it says
+# A tool outside the toolkit (an extensions' tool, as ovm) is reachable when the package that ships it says
 # so: meta: {rpc: true}. Its tools are the links its ppm tracker records, .local/bin/<tool> (one
 # package alone can own a link: anfs/tsm's tsm); never anfs or a toolkit tool. Which of its
 # commands, and under which grant, is its declarations', as for every tool. The declarations are
@@ -1401,7 +1401,7 @@ _rpc_run() {
   else
     local data first
     # the first character that is not white space, read without a pipe: `tr | head -c 1` kills tr
-    # with SIGPIPE on a large output (chorus's list), and pipefail ended the API without a response
+    # with SIGPIPE on a large output (a long dsm list), and pipefail ended the API without a response
     first=$(awk 'match($0, /[^ \t\r]/) { print substr($0, RSTART, 1); exit }' "$dir/out")
     # a read's one JSON value (a list, a view) is the data; several (JSON Lines: an action's, or
     # a read that says what it did, validate) are an array of them, in order

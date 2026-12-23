@@ -3,9 +3,11 @@
 # agents.hooks; this machine's own defaults go in hooks.local.yml beside this file, its overrides
 # (over every space) in hooks.override.yml. The same shape as agents.hooks.
 #
-# start: what an agent reads as its session starts, from the space's directory: its context
-# (cxm, anfs-rcld0: CONTEXT.md beside space.yml, linked into the space; cxm show: the facts, the
-# store's newest open items, what needs the person, the latest reports)
+# start: what an agent reads as its session starts, from the space's directory: the space's guard
+# (agm guard show: its level, the repositories it covers, a live skip; chorus's brief said it,
+# anfs-ov2uo), then its context (cxm, anfs-rcld0: CONTEXT.md beside space.yml, linked into the
+# space; cxm show: the facts, the store's newest open items, what needs the person, the latest
+# reports)
 start:
-  read: [CONTEXT.md, {run: cxm show --json}]
+  read: [{run: agm guard show}, CONTEXT.md, {run: cxm show --json}]
   limit: 8k

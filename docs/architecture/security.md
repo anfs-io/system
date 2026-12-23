@@ -14,7 +14,7 @@ anfs does about that today, how far each part holds, and what it does not do yet
 | --- | --- |
 | What a dispatched agent may not run | a fixed list anfsd hands each agent, as far as that kind of agent can be held to it (below); a guard against mistakes, not a wall |
 | What it may not read or write | Claude Code: enforced by its sandbox; the other kinds: little or nothing (below) |
-| Your default branches | chorus's guard, if you use chorus, and your git host's branch protection |
+| Your default branches | agm's guard (a space's before-edit hook), if you use agm, and your git host's branch protection |
 | Programs calling your tools | the toolkit API's grants: read, write, and commands only you at a terminal may run |
 | Secrets | resolved when a command runs (fnox, from the extensions), never written into your files |
 | The dashboard | on this machine only (`127.0.0.1`), or on your tailnet, never the open internet |
