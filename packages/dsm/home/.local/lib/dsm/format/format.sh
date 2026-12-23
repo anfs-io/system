@@ -595,6 +595,7 @@ _fmt_trailer_key() {
 _fmt_config() {
   local kind a b json
   CFG_PLANNED="" CFG_ADR_DIR="" CFG_ADR_PATTERN="" CFG_STD_DIR="" CFG_TYPES="" CFG_ERR=""
+  CFG_GLOSS_VOCAB="" CFG_GLOSS_CONSUMERS=""
   declare -gA CFG_PRIO=() CFG_STATUS=() CFG_HOME=()
   _fmt_store_file || return 0
   json=$(yq -o=json -I=0 '.' "$FMT_SRC/$REPLY" 2>/dev/null) || return 0
@@ -609,6 +610,8 @@ _fmt_config() {
       T) CFG_TYPES+="${CFG_TYPES:+ }$a" ;;
       W) CFG_STATUS[$a]="$b" ;;
       H) CFG_HOME[$a]="$b" ;;
+      V) CFG_GLOSS_VOCAB="$a" ;;
+      C) CFG_GLOSS_CONSUMERS="$a" ;;
       E) CFG_ERR+="${CFG_ERR:+$RS}$a $b" ;;
     esac
   done < <(jq -r '
@@ -641,6 +644,14 @@ _fmt_config() {
           else "E\tdocs\tstatus: \(.key): a list of words" end end),
        ((.docs | keys[]) as $k | select(["adr","standard","types","status"] | index($k) | not)
         | if (.docs[$k]|type) == "object" then dir("X"; .docs[$k].dir) | sub("^X\t"; "H\t\($k)\t") else empty end)
+     end),
+    # glossary (2.13): the severity of [lint: vocabulary], where the tree keeps the consumers glossary
+    (if .glossary == null then empty elif (.glossary|type) != "object" then "E\tglossary\tnot a map ({vocabulary: warning, consumers: docs/concepts/glossary.md})"
+     else
+       (if .glossary.vocabulary == null then empty elif (.glossary.vocabulary|type) == "string" and (.glossary.vocabulary|test("^(warning|info|off)$"))
+          then "V\t\(.glossary.vocabulary)" else "E\tglossary\tvocabulary: warning, info or off" end),
+       (if .glossary.consumers == null then empty elif (.glossary.consumers|type) == "string" and (.glossary.consumers|test("^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\\.md$")) and (.glossary.consumers|test("(^|/)\\.\\.(/|$)")|not)
+          then "C\t\(.glossary.consumers)" else "E\tglossary\tconsumers: a .md file of a repository, relative" end)
      end)
     end' <<< "$json" 2>/dev/null)
 }
@@ -951,6 +962,10 @@ _fmt_lint() {
   # references across stores (FORMAT.md 2.11; refs.sh)
   _ref_lint
 
+  # the glossaries (FORMAT.md 2.13; glossary.sh): their shape, and the words they avoid
+  # shellcheck source=/dev/null
+  declare -F _gl_lint >/dev/null || source "$DSM_LIB/format/glossary.sh"
+
   # git: ids never change, and done is merged
   _fmt_lint_git
 
@@ -960,6 +975,7 @@ _fmt_lint() {
     _doc_ready
     _doc_lint
   fi
+  _gl_lint
 }
 
 # The feature catalogs (FORMAT.md 2.7), [lint: features]: an item a row names exists, belongs to
@@ -1822,23 +1838,29 @@ _rp_iso_now() {
 
 # dsm lint [dir]: exit 0 clean, 1 an error, 2 warnings only
 _fmt_cmd_lint() {
-  local row file ln rule sev msg errors=0 warnings=0 rows=()
+  local row file ln rule sev msg errors=0 warnings=0 infos=0 rows=() also=""
   _fmt_source "${1:-}"
   _fmt_lint
   for row in "${LINT[@]}"; do
     IFS="$US" read -r file ln rule sev msg <<< "$row"
-    if [[ "$sev" == error ]]; then errors=$(( errors + 1 )); else warnings=$(( warnings + 1 )); fi
+    # info (a rule a store set to it: glossary.vocabulary): counted, listed with --info, never
+    # an exit of its own
+    if [[ "$sev" == info ]]; then
+      infos=$(( infos + 1 ))
+      [[ "${CLI_OPT[info]:-false}" == true ]] || continue
+    elif [[ "$sev" == error ]]; then errors=$(( errors + 1 )); else warnings=$(( warnings + 1 )); fi
     rows+=("$(anfs_row "$file" "$ln" "$rule" "$sev" "$msg")")
   done
+  (( infos == 0 )) || also=", $infos info$([[ "${CLI_OPT[info]:-false}" == true ]] || printf ': dsm lint --info')"
   if [[ ${#rows[@]} -gt 0 ]]; then
     printf '%s\n' "${rows[@]}" | LC_ALL=C sort -t"$US" -k1,1 -k2,2n | anfs_table
   elif anfs_json_on; then
     anfs_table < /dev/null
   else
-    anfs_info "$(anfs_display "$FMT_SRC"): format ${FMT_DECLARED:-$FMT_VERSION}, clean (${#UNITS[@]} units, ${#ITEMS[@]} items$($FMT_V21 && _doc_count && printf ', %s documents' "$REPLY"))"
+    anfs_info "$(anfs_display "$FMT_SRC"): format ${FMT_DECLARED:-$FMT_VERSION}, clean (${#UNITS[@]} units, ${#ITEMS[@]} items$($FMT_V21 && _doc_count && printf ', %s documents' "$REPLY")$also)"
   fi
   if ! anfs_json_on && [[ ${#rows[@]} -gt 0 ]]; then
-    anfs_summary "$(anfs_display "$FMT_SRC"): $errors errors, $warnings warnings (${#UNITS[@]} units, ${#ITEMS[@]} items)"
+    anfs_summary "$(anfs_display "$FMT_SRC"): $errors errors, $warnings warnings$also (${#UNITS[@]} units, ${#ITEMS[@]} items)"
   fi
   (( errors == 0 )) || return 1
   (( warnings == 0 )) || [[ "${CLI_OPT[warn-ok]:-false}" == true ]] || return 2

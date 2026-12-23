@@ -52,6 +52,7 @@ matter, 2.9):
   releases/                       releases' records vrm writes (type release)
   notes/ guides/                  loose documents: notes, guides; anywhere else the project's own (2.9)
   ROADMAP.md DELIVERABLE.md       optional: the order, the milestones (5)
+  GLOSSARY.md                     optional: the builders' glossary, one a store (2.13)
   notices/<id>.yml                a notice, in a store that is a register: written by dsm notice only (2.12)
   notices/<id>.qa.yml             its responses (2.12, 2.10's shape)
   MIGRATION.md                    written once by `dsm migrate`: old path → id
@@ -214,6 +215,9 @@ docs:                           # optional: its documents (2.9)
   types: [canon]                # its own document types
   status: {canon: [ground-truth, decided, draft, proposed, superseded]}   # its own words, per type
   canon: {dir: canon}           # a home for one of its own types
+glossary:                       # optional: its glossaries (2.13)
+  vocabulary: warning           # [lint: vocabulary]'s severity: warning (default), info or off
+  consumers: docs/concepts/glossary.md   # where a repo of its tree keeps its consumers' glossary (default)
 ```
 
 - **The tree.** A store's tree is the repositories of every space whose docs resolve to it: its
@@ -364,6 +368,7 @@ attachment's directory, or in the directory beside a document of the same name (
 | record | `log` | what happened, newest first (2.5) | `.log.md`, `-log.md` | attached; no front matter (OKF) |
 | record | `transcript` | raw evidence (sessions, interviews) | an attachment directory | attached; untyped files inside |
 | loose | `note` | a working note, a legacy proposal or plan, anything not yet one of the above | `notes/` | standalone |
+| norm | `glossary` | the builders' words: one per concept, what it is, the words to avoid, where it was settled (2.13) | `GLOSSARY.md` at the root, one a store | standalone, living |
 | project | `roadmap`, `deliverable` | 5 | `ROADMAP*.md`, `DELIVERABLE.md` | |
 
 - **A snapshot attaches to its work**: research (an evaluation, a survey) and a review are an
@@ -419,6 +424,7 @@ matter is what dsm and the ui read. There is no single `docs/` directory.
 | adr | proposed → accepted or rejected; accepted → deprecated or superseded (a newer ADR's `supersedes`) | **its body frozen once accepted**: only `status` (and the front matter) may change; a correction is a new ADR that supersedes it |
 | standard | draft → stable → deprecated (`supersedes` on its replacement) | **living**: edited in place, each change a commit with the trailer of the item that changed it, so `git log` is its history. A change of substance is a unit's `D<n>` or an ADR, named in `decisions` |
 | guide | draft → stable → deprecated | living |
+| glossary | living | edited in place the moment a term is settled, in the commit of the item that settled it (its trailer), so `git log` is the history of the words |
 | research, review, findings | none of their own: written once, dated, then read-only | a correction is a log entry on the item, or a second dated review |
 | report | generated, never edited | |
 | release | generated, never edited | |
@@ -461,9 +467,9 @@ Agents find standards by `dsm doc --type standard`.
   under `## Decisions` before format 2) as one log, newest first.
 - `dsm show <path>`: a document, its fields and both directions of every relation; `dsm show
   <item|unit>` lists its `documents`.
-- `dsm new doc --type adr|standard|guide|note "<title>"` writes the front matter at the type's
-  home; an ADR gets the next `<prefix>-NNN` (or the project's `docs.adr.pattern` numbering) and
-  `status: proposed`. `dsm new item --attach research|review|findings <id>` writes a typed
+- `dsm new doc --type adr|standard|guide|glossary|note "<title>"` writes the front matter at the
+  type's home; an ADR gets the next `<prefix>-NNN` (or the project's `docs.adr.pattern` numbering)
+  and `status: proposed`; the glossary is `GLOSSARY.md` at the root, its shape's first lines (2.13). `dsm new item --attach research|review|findings <id>` writes a typed
   attachment of an item.
 - The ui's Documents pages: `/docs`, every document, filtered by type, status,
   unit, tags and date, the description its second line; `/docs/decisions`; a document's page with
@@ -685,6 +691,59 @@ a notice of this register, not itself; `document` a `{store, id}` that resolves 
 a warning); a withdrawn notice has `withdrawn.at`. A sidecar belongs to a notice and is 2.10's
 shape (`[lint: qa]`'s checks, `item:` the notice).
 
+### 2.13 Glossaries (format 2.5)
+
+A store's words are written down for the people who read them, one glossary per audience, each
+term in one of them only:
+
+- **The builders' glossary** is the store's `GLOSSARY.md`, at its root (type `glossary`, one a
+  store): the words of the store's own work, its internals and its format, each with where it was
+  settled and its old names. A word a consumer meets is not defined here: it links the consumers'
+  glossary.
+- **The consumers' glossary** is a page of the user docs of a repository the store counts (its
+  tree, 2.6): `docs/concepts/glossary.md`, or the path the store's `glossary.consumers` names. The
+  words a person using what the store's space makes meets in its docs, its commands and its ui;
+  no history, no item ids (a consumers' page has none).
+- A store with no user docs yet keeps one glossary, `GLOSSARY.md`, and moves its consumers'
+  terms out when it has them. A sub-space's store holds only the terms that differ from its
+  organisation's, read on top of them (2.6, read up the tree).
+
+The shape, the same in both (upstream: Matt Pocock's `domain-modeling`, MIT):
+
+```md
+# Glossary
+
+For <who reads it>: one or two lines.
+
+## <a group of terms>
+
+### <term>
+
+<What it is, in one or two sentences: never what it does, never how it is built.>
+
+- Avoid: <the words not to use for it, comma-separated>
+- Old names: <what it was called, builders' only>
+- Decided: <where it was settled: an item's id, units/<unit>.md#d<n>, an ADR; builders' only>
+- See: <the page that explains it, a link>
+```
+
+- One word per concept, the others under `Avoid`. Only the project's own words, never general
+  programming ones. A glossary and nothing else: the why stays in the decision it names.
+- A term is settled by a person: an agent proposes it (a question, 2.10) and writes it once it is
+  answered, in the commit of the item that settled it.
+- **[lint: glossary]** in each glossary: a term is defined once (error), and in one glossary only
+  (error); it has a definition (error) of at most two sentences (warning) and nothing but its
+  fields after it (warning); an avoided word is never a term of either glossary (error); a
+  `Decided` link, path or id of the store resolves (error: a unit's `### D<n>.` too), a `See` link
+  resolves from the glossary's directory (error); a consumers' term has no `Decided` and no `Old
+  names` (warning). Fenced code is not read.
+- **[lint: vocabulary]** a word either glossary avoids (whole words, any case, a plural `s`
+  too), in an open item, a unit, a standard or a guide of the store, or a page of a consumers'
+  docs (the directory its glossary is in, `docs/` for the default path): outside code, links,
+  quotes, quoted blocks and front matter. Done and dropped items are history, as for [retired].
+  Its severity is `glossary.vocabulary` (2.6): `warning` by default, `info` (counted, listed by
+  `dsm lint --info`, never an exit of its own) or `off`.
+
 ## 3. Decisions
 
 - In a unit, under `## Decisions`: `### D<n>. <title>`, n allocated as the highest + 1 and never
@@ -897,13 +956,18 @@ RULE SEVERITY MESSAGE`; `--json` an array of `{file, line, rule, severity, messa
 clean, 1 an error, 2 warnings only (0 with `--warn-ok`). The rules: `frontmatter`, `type`, `id`,
 `required`, `enum`, `field`, `title`, `ref`, `attachment`, `path`, `renamed`, `needs`, `blocked`,
 `marker`, `retired`, `link`, `xref` (2.11), `cycle` and `after` (7.1), `decisions`, `items-list`, `project` (`.anfs/store.yml`, 2.6), `migrate` (2.6), `adr`
-(2.6), `features` (2.7), `tags` (2.8), `qa` (2.10), `notice` (2.12), `unmerged` (the last only
-when the source is a store dsm finds: it reads the store's repos);
+(2.6), `features` (2.7), `tags` (2.8), `qa` (2.10), `notice` (2.12), `glossary` and `vocabulary`
+(2.13), `unmerged` (the last only when the source is a store dsm finds: it reads the store's
+repos); `info` is a severity a store may give a rule (2.13's vocabulary): `--info` lists it;
 in a 2.1 source, `doc-type`, `doc-required`, `frozen`, `superseded` and `untyped`, and `enum`,
 `ref` and `field` over documents too (2.9.5).
 
 ## 11. Changes
 
+- **2.5**, 2026-12-23 (anfs-ix0ql): glossaries (2.13): the builders' `GLOSSARY.md` (type
+  `glossary`, `dsm new doc --type glossary`), the consumers' in a repository of the tree
+  (`glossary.consumers`), `[lint: glossary]`, `[lint: vocabulary]` (`glossary.vocabulary`; the
+  `info` severity, `dsm lint --info`). Additive: a store without a glossary is unchanged.
 - **2.5**, 2026-12-23 (anfs/cxm, anfs-rcld0): a space's context (type `context`, `context/`) is a
   document cxm writes; its fields beyond 2.9.2's are cxm's, and `[lint: field]` leaves them alone.
   Nothing in a store changes.

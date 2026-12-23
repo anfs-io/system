@@ -306,11 +306,12 @@ cli_cmd "new doc" "A new document at its type's home, its front matter written
 
 --type adr (adr/, or .anfs/store.yml's docs.adr: the next number, <prefix>-NNN-
 <slug>.md or the project's pattern's, status proposed, today's date, MADR's
-sections), standard (standards/, status draft), guide (guides/), note
-(notes/), or one of the project's types (docs.types, at docs.<type>.dir).
+sections), standard (standards/, status draft), guide (guides/), glossary
+(GLOSSARY.md at the root, one a store: FORMAT.md 2.13), note (notes/), or one
+of the project's types (docs.types, at docs.<type>.dir).
 Prints its path (FORMAT.md 2.9), then its link in the anfs ui when
 DSM_UI_URL is set (--json: path, type, url)." \
-  --opt "--type type: adr, standard, guide, note (or the project's)" \
+  --opt "--type type: adr, standard, guide, glossary, note (or the project's)" \
   --opt "--unit unit: The unit it belongs to (a standard: its owner)" \
   --opt "--items ids: The items it concerns or came from (comma-separated)" \
   --opt "--description text: One sentence: what it says, or concluded" \
@@ -531,8 +532,13 @@ cli_cmd lint "Check the source against format 2 (FORMAT.md)
 
 FILE LINE RULE SEVERITY MESSAGE, a row per finding. Exit 0 clean, 1 an
 error, 2 warnings only (0 with --warn-ok). With the project's repos (the
-source is a project's): done items whose commits are not merged." --arg "[dir]" \
+source is a project's): done items whose commits are not merged. The
+glossaries (GLOSSARY.md, the tree's docs/concepts/glossary.md): their shape,
+and each word they avoid in an open item, a unit, a standard, a guide or a
+consumers' page (vocabulary; info where glossary.vocabulary says so: counted,
+listed with --info, never an exit)." --arg "[dir]" \
   --opt "--warn-ok: Warnings alone exit 0" \
+  --opt "--info: List the info findings too" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
   --table "FILE:file LINE:line RULE:rule SEVERITY:severity MESSAGE:message"
@@ -719,7 +725,10 @@ research, review, findings, report, note, ...), with a description (what it
 concluded), a date, a status by type, and relations (unit, items, decisions,
 supersedes) whose other side dsm derives. A review or an evaluation is an
 attachment of its item (<id>-<slug>.research.md, .review.md); ADRs live in
-adr/, standards in standards/; the rest where the project puts them.
+adr/, standards in standards/, the builders' glossary in GLOSSARY.md (one
+term a heading, its words to avoid, where it was decided; the consumers' is
+docs/concepts/glossary.md of a repo of the tree: FORMAT.md 2.13); the rest
+where the project puts them.
 
 Progress is not written: git says it. A commit for an item carries the
 trailer Dsm-Item: <id>; a branch named for it (anfs-7k3q-cloud-init) is

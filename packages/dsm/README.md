@@ -52,7 +52,7 @@ the index off, use it.
 | `dsm question [id] [--state s]` | The open (or any) questions of the store or an item |
 | `dsm notice post\|list\|show\|respond\|final\|withdraw` | The register's notices: what the organisation is expected to know (FORMAT.md 2.12) |
 | `dsm store list \| show \| spaces` | The stores found here (`STORE SPACE KIND SOURCE REPOS`); one store; each installed space's docs store and register |
-| `dsm lint [dir]` | Check a store against the format: `FILE LINE RULE SEVERITY MESSAGE`; exit 0 clean, 1 an error, 2 warnings only |
+| `dsm lint [dir] [--info]` | Check a store against the format: `FILE LINE RULE SEVERITY MESSAGE`; exit 0 clean, 1 an error, 2 warnings only; the glossaries' shape and the words they avoid (`--info` lists a rule the store made info) |
 | `dsm format github --out <dir>` | GitHub issue forms from the format |
 | `dsm migrate [dir]` | Move a store onto dsm's files (below); `--to 2.1`, documents typed by front matter |
 | `dsm config list \| set NAME=value` | dsm's settings |
@@ -68,6 +68,7 @@ address a store from anywhere.
   .anfs/id                 the store's id (wsm repo id --new <repo>, then commit it)
   .anfs/store.yml          its settings: prefix, format, planned, priorities, docs
   .anfs/commits-map.tsv    written by dsm migrate: older commits, to their items
+  GLOSSARY.md              the builders' glossary (FORMAT.md 2.13): one word per concept
   units/  items/  adr/  standards/  notes/  guides/  notices/
 ```
 
@@ -75,7 +76,17 @@ address a store from anywhere.
 # .anfs/store.yml
 format: 2.1
 prefix: anfs          # its items' ids are anfs-<hash>, and it is named anfs
+glossary:             # optional (FORMAT.md 2.13)
+  vocabulary: info    # an avoided word in open work: warning (default), info or off
 ```
+
+**Glossaries** (FORMAT.md 2.13): one per audience, each term in one only. The builders' is the
+store's `GLOSSARY.md` (`dsm new doc --type glossary`); the consumers' is a page of the user docs
+of a repository in the store's tree, `docs/concepts/glossary.md` (or `glossary.consumers`). `dsm
+lint` checks their shape (`glossary`: one or two sentences a term, `- Avoid:`, `- Old names:`,
+`- Decided:`, `- See:`, a term defined once, in one glossary, no avoided word a term) and warns
+when an open item, a unit, a standard, a guide or a consumers' page uses a word they avoid
+(`vocabulary`).
 
 ## A space's stores
 
@@ -266,6 +277,10 @@ anfs/ui's, tested there).
 
 ## Changes
 
+- **0.51.0-dev.5**, 2026-12-23 (anfs-ix0ql): glossaries (FORMAT.md 2.13): the type `glossary`
+  (`GLOSSARY.md` at a store's root, `dsm new doc --type glossary`), the consumers' glossary of the
+  tree (`glossary.consumers`), `[lint: glossary]` and `[lint: vocabulary]`
+  (`glossary.vocabulary`); the `info` severity and `dsm lint --info`.
 - **0.51.0-dev.4**, 2026-12-22 (anfs-lpqdz): `bench/profile`; `dsm list --json` with filters and
   with `--up` made by SQLite, as the unfiltered list was (the same bytes); the graph's blocked,
   depth and unblocks for the list go from SQLite through graph.sh's awk to SQL with no bash loop

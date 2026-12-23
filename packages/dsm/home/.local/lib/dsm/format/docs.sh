@@ -11,14 +11,14 @@
 #
 # A document is a .md file of the source that is not a unit's or an item's own file, with a type:
 # its front matter's, else the one its place gives it (an attachment's part name, adr/, standards/,
-# reports/, releases/, context/, notes/, guides/, ROADMAP*.md, DELIVERABLE.md). A file in an attachment's directory, or
+# reports/, releases/, context/, notes/, guides/, ROADMAP*.md, DELIVERABLE.md, GLOSSARY.md). A file in an attachment's directory, or
 # in the directory beside a document of the same name (notes/dev-speed/ beside notes/dev-speed.md),
 # is part of that one, never a document of its own. Its path, relative to the source, is its id.
 
 # shellcheck disable=SC2034 # the globals here are read by format.sh, migrate.sh and dsm
-FMT_DOC_TYPES="adr standard guide research review findings report release context log transcript note roadmap deliverable"
+FMT_DOC_TYPES="adr standard guide glossary research review findings report release context log transcript note roadmap deliverable"
 # The types a person or an agent writes with dsm new doc, at their homes
-FMT_DOC_NEW="adr standard guide note"
+FMT_DOC_NEW="adr standard guide glossary note"
 # The snapshots: dated, read-only, no status (their item's state is their lifecycle)
 FMT_DOC_SNAPSHOTS="research review findings"
 FMT_DOC_DATED="adr research review findings report release context"
@@ -100,6 +100,7 @@ _doc_place() {
     case "$base" in
       ROADMAP*.md) REPLY=roadmap ;;
       DELIVERABLE.md) REPLY=deliverable ;;
+      GLOSSARY.md) REPLY=glossary ;;
     esac
     return 0
   fi
@@ -515,6 +516,9 @@ _doc_lint() {
       fi
       [[ "$t" != adr || "$place" == adr ]] || _lint "$p" 1 doc-type error "type: adr outside $DOC_ADR_DIR/: an ADR lives there"
       [[ "$t" != standard || "$place" == standard ]] || _lint "$p" 1 doc-type error "type: standard outside $DOC_STD_DIR/: a standard lives there"
+      # a store's glossary is one, its builders': GLOSSARY.md at its root (FORMAT.md 2.13)
+      [[ "$t" != glossary || "$p" == GLOSSARY.md ]] || _lint "$p" 1 doc-type error "type: glossary: a store's glossary is GLOSSARY.md at its root, one a store"
+      [[ "$p" != GLOSSARY.md || "$t" == glossary ]] || _lint "$p" 1 doc-type error "type: $t: GLOSSARY.md is the store's glossary (type: glossary)"
     fi
     # [lint: untyped]
     if [[ -z "${D_FM[$p]}" && -z "${D_ATTKIND[$p]}" ]]; then
@@ -776,8 +780,9 @@ _doc_adr_name() {
   printf -v REPLY '%s%0*d-%s.md' "$pre" "$width" $(( max + 1 )) "$slug"
 }
 
-# dsm new doc --type adr|standard|guide|note <title...>: the document at its type's home, its
-# front matter written (an ADR: the next number, status proposed, and MADR's sections)
+# dsm new doc --type adr|standard|guide|glossary|note <title...>: the document at its type's home,
+# its front matter written (an ADR: the next number, status proposed, and MADR's sections; the
+# glossary: GLOSSARY.md at the root, its shape's first lines, FORMAT.md 2.13)
 _fmt_cmd_new_doc() {
   local title="$*" type="${CLI_OPT[type]:-}" unit="${CLI_OPT[unit]:-}" ids="${CLI_OPT[items]:-}"
   local desc="${CLI_OPT[description]:-}" dir file today body q a name
@@ -796,12 +801,16 @@ _fmt_cmd_new_doc() {
     adr) dir="$DOC_ADR_DIR" ;;
     standard) dir="$DOC_STD_DIR" ;;
     guide) dir=guides ;;
+    glossary) dir=. ;;
     note) dir=notes ;;
     *) dir="${CFG_HOME[$type]:-notes}" ;;
   esac
   _fmt_slug "$title"
-  if [[ "$type" == adr ]]; then _doc_adr_name "$REPLY" "$dir"; name="$REPLY"; else name="$REPLY.md"; fi
+  if [[ "$type" == adr ]]; then _doc_adr_name "$REPLY" "$dir"; name="$REPLY"
+  elif [[ "$type" == glossary ]]; then name=GLOSSARY.md
+  else name="$REPLY.md"; fi
   file="$FMT_SRC/$dir/$name"
+  [[ "$dir" != . ]] || file="$FMT_SRC/$name"
   [[ ! -e "$file" ]] || anfs_fail 73 "$(anfs_display "$file") exists"
   _now; printf -v today '%(%Y-%m-%d)T' "$REPLY"
   q="${title//\\/\\\\}"; q="${q//\"/\\\"}"
@@ -821,10 +830,13 @@ _fmt_cmd_new_doc() {
   case "$type" in
     adr) body+=$'\n'"## Context and Problem Statement"$'\n\n'"## Considered Options"$'\n\n'"## Decision Outcome"$'\n\n'"### Consequences"$'\n' ;;
     standard) body+=$'\n'"For <who follows it>: <what it rules, in one line>."$'\n' ;;
+    glossary) body+=$'\n'"For <who reads it>: the words <the store's work> uses, one per concept."$'\n\n'"## <a group of terms>"$'\n\n'"### <term>"$'\n\n'"<What it is, in one or two sentences.>"$'\n\n'"- Avoid: <the words not to use for it>"$'\n'"- Decided: <the item or decision that settled it>"$'\n' ;;
   esac
   mkdir -p -- "$FMT_SRC/$dir"
   anfs_write_atomic "$file" "$body" || anfs_fail 1 "cannot write $(anfs_display "$file")"
-  _fmt_url doc "$dir/$name"
+  local at="$dir/$name"
+  [[ "$dir" != . ]] || at="$name"
+  _fmt_url doc "$at"
   if anfs_json_on; then anfs_result path "$file" type "$type" url "$REPLY"; return 0; fi
   printf '%s\n' "$(anfs_display "$file")"
   [[ -z "$REPLY" ]] || printf '%s\n' "$REPLY"
