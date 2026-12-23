@@ -92,9 +92,8 @@ _rn_env() {
   [[ "$RN_OLD" == "$RN_NEW" ]] || RN_IDS=true
   RN_S="$ANFS_SOURCES_HOME"
   _anfs_link_canon "$RN_S"; RN_SC="$_ANFS_P"
-  anfs_conf_value wsm WSM_SPACES_HOME || REPLY="$HOME/spaces"
+  anfs_spaces_home
   d="$REPLY"
-  case "$d" in "~"|"~/"*) d="$HOME${d#\~}" ;; '$HOME'|'$HOME/'*) d="$HOME${d#\$HOME}" ;; esac
   RN_ROOT="$d"
   RN_DOLD="$3" RN_DNEW="$4" RN_WOLD="$5" RN_WNEW="$6"
   RN_NESTED=false

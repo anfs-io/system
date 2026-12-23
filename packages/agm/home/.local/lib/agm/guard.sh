@@ -169,7 +169,7 @@ _ag_discover() {
   while IFS= read -r id; do [[ -z "$id" ]] || repo_seen[$id]=1; done < <(jq -r '.[]? | .repository // empty' <<< "$rl" 2>/dev/null)
   # what the cache is found from
   for w in "$XDG_CONFIG_HOME/anfs/machine.yml" "$XDG_CONFIG_HOME/anfs/organizations" "$XDG_DATA_HOME/anfs/sources" \
-           ${WSM_SPACES_HOME:+"$WSM_SPACES_HOME"}; do
+           "$(anfs_spaces_home; printf '%s' "$REPLY")"; do
     watch+=("$w")
   done
   for s in "${!file[@]}"; do watch+=("${file[$s]}"); done

@@ -899,8 +899,17 @@ cmd_implode() {
     echo "  ppm implode (no system stack recorded: it removes the toolkit)"
   fi
   _implode_linger_said && echo "  systemd's linger: off, as anfs turned it on (anfs/linger's remove; else here, after ppm implode)"
+  # The spaces' home and the work home are under ANFS_DATA_HOME by default (anfs-46eb9): what is
+  # in them (clones, your files, the jobs' worktrees) is the person's work, kept as it was in
+  # ~/spaces and ~/work. Read now: wsm's implode and settings go before the delete
+  local -a kept=()
+  _implode_kept_homes
   echo "then deletes the sources ($(_tilde "$ANFS_DATA_HOME")), $(_tilde "$ANFS_CONFIG_HOME") and $(_tilde "$ANFS_CACHE_HOME")."
-  echo "Space contents are kept."
+  if [[ ${#kept[@]} -gt 0 ]]; then
+    for q in "${kept[@]}"; do echo "Kept: $(_tilde "$q") (the spaces' contents, the jobs: yours)"; done
+  else
+    echo "Space contents are kept."
+  fi
   if $all; then
     echo "--all: then everything anfs's installer added to this machine:"
     _bootstrap_summary "  "
@@ -939,9 +948,26 @@ cmd_implode() {
     anfs_service_linger_off
   fi
 
-  local dir
+  local dir e k keep
+  # the homes read at the start that still hold something (wsm's implode took its links out)
+  local -a held=()
+  for k in ${kept[@]+"${kept[@]}"}; do
+    [[ -z "$(find "$k" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]] || held+=("$k")
+  done
+  kept=(${held[@]+"${held[@]}"})
   for dir in "$ANFS_DATA_HOME" "$ANFS_CONFIG_HOME" "$ANFS_CACHE_HOME"; do
     [[ -e "$dir" ]] || continue
+    if [[ "$dir" == "$ANFS_DATA_HOME" && ${#kept[@]} -gt 0 ]]; then
+      # all of it but the homes that hold something: each kept entry is the top one holding a home
+      echo "Deleting $(_tilde "$dir"), but $(for k in "${kept[@]}"; do printf '%s ' "$(_tilde "$k")"; done | sed 's/ $//')"
+      for e in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
+        [[ -e "$e" || -L "$e" ]] || continue
+        keep=false
+        for k in "${kept[@]}"; do [[ "$k" != "$e" && "$k" != "$e"/* ]] || keep=true; done
+        $keep || rm -rf "${e:?}"
+      done
+      continue
+    fi
     echo "Deleting $(_tilde "$dir")"
     rm -rf "${dir:?}"
   done
@@ -961,6 +987,18 @@ cmd_implode() {
   fi
   [[ $rc -eq 0 ]] && echo "anfs imploded. Open a new shell."
   return $rc
+}
+
+# The spaces' home and the work home that are inside ANFS_DATA_HOME and hold anything, into the
+# caller's kept[] (anfs implode keeps them: the person's clones, files and jobs)
+_implode_kept_homes() {
+  local h
+  for h in spaces work; do
+    if [[ "$h" == spaces ]]; then anfs_spaces_home; else anfs_work_home; fi
+    [[ "$REPLY" == "$ANFS_DATA_HOME"/* && -d "$REPLY" ]] || continue
+    [[ -n "$(find "$REPLY" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]] || continue
+    kept+=("$REPLY")
+  done
 }
 
 # 0 when $ANFS_STATE_HOME/linger says anfs turned systemd's linger on (lib/anfs/service.sh, loaded

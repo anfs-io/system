@@ -4,7 +4,7 @@
 # BOOTSTRAP SET: this file must parse and run under bash 3.2, the version macOS ships. Every entry
 # script sources it before bash.sh, so it runs under whatever bash started the tool.
 #
-# With ANFS_WORK naming a job (~/work/<job>/, agm's `agm work`), a tool installed from the
+# With ANFS_WORK naming a job (<work home>/<job>/, agm's `agm work`), a tool installed from the
 # sources runs the job's copy of itself instead, against the live install's sources, settings and
 # data. Every entry script's first line after `set -euo pipefail` is the preamble:
 #
@@ -13,7 +13,7 @@
 # The rules (anfs_work_handover):
 #   - Only the installed copy hands over: the one run as ~/.local/bin/<tool>. A job's copy, a
 #     test's copy and a checkout run by path never do, so there is no loop and no marker.
-#   - The job is ${ANFS_WORK_HOME:-~/work}/$ANFS_WORK, and has a .job.yml. A missing job, or a name
+#   - The job is <the work home>/$ANFS_WORK (anfs_work_home), and has a .job.yml. A missing job, or a name
 #     with a / or starting with a dot: `anfs: no job <job> in <dir> (agm work list)`, exit 64.
 #   - `anfs: running job <job>` on stderr, once per run: ANFS_WORK_SAID is exported, so the tools
 #     this one runs stay quiet. Said whether or not this tool has a copy: its libraries may still
@@ -30,15 +30,42 @@
 # paths.sh sources this file for the functions alone (_ANFS_WORK_LOAD_ONLY=1), to map the library
 # directories (anfs_lib_dir, anfs_lib_ext) and to hand over to the job's paths.sh.
 
+# The work home (anfs-46eb9): the directory agm's jobs are in, into REPLY, and where that came from
+# into ANFS_WORK_HOME_FROM:
+#   environment  ANFS_WORK_HOME (read from the environment only; a leading ~ is $HOME)
+#   old          none set, and the jobs are still at the old default, ~/work (a job's .job.yml
+#                there, none at the default, and ~/work no link): `wsm home move` moves them
+#   default      $XDG_DATA_HOME/anfs/work (ANFS_DATA_HOME's work/), beside the sources
+# Read only: nothing is made or moved. Bash 3.2, as the rest of this file.
+anfs_work_home() {
+  local d f
+  ANFS_WORK_HOME_FROM=environment
+  case "${ANFS_WORK_HOME:-}" in
+    "")    ;;
+    "~")   REPLY="$HOME"; return 0 ;;
+    "~/"*) REPLY="$HOME/${ANFS_WORK_HOME#\~/}"; return 0 ;;
+    *)     REPLY="$ANFS_WORK_HOME"; return 0 ;;
+  esac
+  d="${XDG_DATA_HOME:-}"
+  [ -n "$d" ] || d="$HOME/.local/share"
+  d="${ANFS_DATA_HOME:-$d/anfs}/work"
+  REPLY="$d" ANFS_WORK_HOME_FROM=default
+  [ -d "$HOME/work" ] && [ ! -L "$HOME/work" ] || return 0
+  for f in "$d"/*/.job.yml; do [ ! -f "$f" ] || return 0; done
+  for f in "$HOME"/work/*/.job.yml; do
+    [ -f "$f" ] || continue
+    REPLY="$HOME/work" ANFS_WORK_HOME_FROM=old
+    return 0
+  done
+  return 0
+}
+
 # The job's directory into REPLY, and ANFS_WORK_DIR when it is a job. Returns 1 when ANFS_WORK is
 # not a job's name or there is no such job; REPLY is then the directory jobs are in.
 anfs_work_job() {
-  local home="${ANFS_WORK_HOME:-$HOME/work}"
-  case "$home" in
-    "~")   home="$HOME" ;;
-    "~/"*) home="$HOME/${home#\~/}" ;;
-  esac
-  REPLY="$home"
+  local home
+  anfs_work_home
+  home="$REPLY"
   case "${ANFS_WORK:-}" in
     ""|*/*|.*) return 1 ;;
   esac

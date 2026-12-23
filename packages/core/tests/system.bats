@@ -238,6 +238,23 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   [ "${#lines[@]}" -eq 5 ]
 }
 
+@test "implode keeps the spaces' home and the work home in its data directory: they hold your work (anfs-46eb9)" {
+  local d="$HOME/.local/share/anfs"
+  mkdir -p "$d/spaces/lgat/web/.git" "$d/work/j1" "$d/empty-of-ours"
+  echo mine > "$d/spaces/lgat/web/notes.md"
+  echo 'branch: j1' > "$d/work/j1/.job.yml"
+  run "$ANFS" implode -y </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Kept: ~/.local/share/anfs/spaces"* && "$output" == *"Kept: ~/.local/share/anfs/work"* ]]
+  [ -f "$d/spaces/lgat/web/notes.md" ] && [ -f "$d/work/j1/.job.yml" ]
+  [ ! -e "$SOURCES" ] && [ ! -e "$d/empty-of-ours" ]
+  # empty homes are not kept
+  rm -rf "$d/spaces" "$d/work"; mkdir -p "$d/spaces" "$SOURCES"
+  run "$ANFS" implode -y </dev/null
+  [ "$status" -eq 0 ]
+  [ ! -e "$d" ]
+}
+
 # loginctl and sudo stubs in the tools dir (never this machine's): show-user answers $ST/linger;
 # disable-linger works when $ST/polkit is allow; sudo always refuses
 linger_stubs() {

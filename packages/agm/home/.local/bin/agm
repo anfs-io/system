@@ -263,7 +263,7 @@ skip}. verdict is \"not governed\", \"allowed\", \"warn\" or \"block\". Exit 1
 for block, else 0. A path that does not exist yet is checked by where it
 will go. The harnesses' adapters run it before an agent's edit" \
   --arg "path" --grant read --detail text \
-  --example "agm guard check ~/spaces/anfs/kernel/README.md"
+  --example "agm guard check \"\$(wsm path anfs)/kernel/README.md\""
 
 cli_group skip "The person's skips: default-branch changes let through a while" --default new
 cli_cmd "skip new" "Let changes through for a while (default 1h, at most 24h), recorded
@@ -311,7 +311,7 @@ space: nothing, exit 0" \
   --arg "event" --arg "[path]" --grant read --detail text \
   --opt "--space space: The space (default: --dir's, else the current directory's)" \
   --opt "--dir dir: The session's directory (default: the current one)" \
-  --example "agm hook run start --dir ~/spaces/anfs" --example "agm hook run before-edit -- ~/spaces/anfs/kernel/README.md"
+  --example "agm hook run start --dir \"\$(wsm path anfs)\"" --example "agm hook run before-edit -- kernel/README.md  # in wsm cd anfs"
 
 # agm's section of a new space.yml, agents: (the space-sections contract, lib/anfs/sections.sh;
 # package.yml meta: sections:): which of the sources' agents the space runs, each by its role; what

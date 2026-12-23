@@ -2,10 +2,11 @@
 # agm's jobs (agm work): one piece of work on the toolkit, in its own git worktrees. They were
 # `anfs work` (anfs/anfs's anfs-work) until agm took them (anfs-x11ls: jobs are agents' work);
 # anfsd's dispatch (a rule's job:) runs agm work new, path and env, and anfs/anfsd depends on agm,
-# so every host that runs anfsd has them. A job is a directory under $ANFS_WORK_HOME (default
-# ~/work) holding a worktree of every repo the work touches, all on one branch named for the job:
+# so every host that runs anfsd has them. A job is a directory under the work home (ANFS_WORK_HOME,
+# default ~/.local/share/anfs/work: core's anfs_work_home) holding a worktree of every repo the
+# work touches, all on one branch named for the job:
 #
-#   ~/work/<job>/
+#   <work home>/<job>/
 #     kernel/  extensions/  anfs/   worktrees of the clones under ~/.local/share/anfs/sources/
 #     docs/                      a worktree of a repository an installed space clones
 #     .job.yml                   the job: its branch, its number, its repos and where each came from
@@ -21,8 +22,10 @@
 #
 # Sourced by agm after its libraries (log, cli, table, sources: anfs_gitsrc_env).
 
-: "${ANFS_WORK_HOME:=$HOME/work}"
-[[ "$ANFS_WORK_HOME" != "~/"* ]] || ANFS_WORK_HOME="$HOME/${ANFS_WORK_HOME#\~/}"
+# The work home: ANFS_WORK_HOME, else its default (core's anfs_work_home: the XDG default, or
+# ~/work while the jobs are still there); set here for this run, never exported
+anfs_work_home
+ANFS_WORK_HOME="$REPLY"
 # Where a job's per-number directories go (the sockets, TMPDIR). /tmp, not $TMPDIR: macOS's is
 # too long for a socket's path. Tests point it elsewhere.
 : "${ANFS_WORK_TMP:=/tmp}"
@@ -74,8 +77,10 @@ are none)" --alias rm \
 cli_topic jobs "Jobs: worktrees on one branch, their numbers, and ANFS_WORK"
 topic_jobs() {
   cat <<'EOF'
-A job is ~/work/<job>/ ($ANFS_WORK_HOME): a git worktree per repo, all on the branch <job>, and
-.job.yml. The checkouts under ~/.local/share/anfs/sources/ stay on main. Each job has a number,
+A job is <work home>/<job>/: a git worktree per repo, all on the branch <job>, and .job.yml.
+The work home is ANFS_WORK_HOME (from the environment only), else ~/.local/share/anfs/work
+($XDG_DATA_HOME/anfs/work); agm work cd <job> goes there, wsm home list says where it is and
+wsm home move moves it from the old ~/work. The checkouts under ~/.local/share/anfs/sources/ stay on main. Each job has a number,
 and its variables (agm work env) keep its tests apart from other jobs' and from the live
 install: PMM_SOCK_DIR, PMM_SSH_PORT_BASE, TMPDIR, ROUNDTRIP_SRC_ROOT.
 

@@ -8,6 +8,8 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   unset ANFS_SCOPE ANFS_SCOPE_RUN ANFS_SOURCES_HOME WSM_SPACES_HOME ANFS_WORK ANFS_WORK_SAID
+  # the tree is plain files in ~/spaces: named, as the old default no longer is one (anfs-46eb9)
+  T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P); export WSM_SPACES_HOME="$T/home/spaces"
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_JSON ANFS_QUIET
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_DATA_HOME="$T/home/.local/share"

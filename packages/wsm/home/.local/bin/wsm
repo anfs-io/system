@@ -146,7 +146,7 @@ cli_cmd new "Create a space in a source
 
 Create a space in a source: SOURCE/PATH anywhere, or a PATH below
 where you are. With ANFS_SCOPE=directory a bare NAME is a child of the
-space you are in (anfs/marketing in ~/spaces/anfs), and show, path, cd,
+space you are in (anfs/marketing in wsm path anfs), and show, path, cd,
 install and remove take one the same way. Installed too when the space
 around it is. --commit commits its space.yml in the source.
 
@@ -217,7 +217,7 @@ commits the two space.yml in their sources" \
   --opt "-i --interactive: Ask before moving (as mv -i)" \
   --arg "repository" --arg "space" --writes-source \
   --example "wsm repo move anfs/website anfs/marketing  # silent when done, as mv" \
-  --example "wsm repo move website marketing -n  # the plan, from ~/spaces/anfs"
+  --example "wsm repo move website marketing -n  # the plan, from wsm cd anfs"
 cli_cmd "repo id" "A repository's id: .anfs/id on its default branch
 
 Each repository under SPEC, or the one REPOSITORY (as repo list names it),
@@ -398,6 +398,513 @@ anfs_config_declare
 # wsm's own section, mcp: (the space-sections contract, lib/anfs/sections.sh; package.yml meta:
 # sections:). A contributor is called by name from the declarations, wsm too: wsm new names none
 anfs_section_declare mcp
+# --- The homes: the spaces' and the work home (anfs-46eb9) -----------------------------------
+#
+# Two directories hold a person's work: the spaces' home (WSM_SPACES_HOME: every installed space,
+# its clones and files) and the work home (ANFS_WORK_HOME: agm's jobs, each a directory of git
+# worktrees, and any worktree made there by hand). Both default to XDG, beside the sources:
+# $XDG_DATA_HOME/anfs/spaces and $XDG_DATA_HOME/anfs/work (paths.sh's anfs_spaces_home, work.sh's
+# anfs_work_home). They were ~/spaces and ~/work: a machine whose files are still there keeps
+# using them (the old place, read only) until `wsm home move` moves them.
+#
+# One command moves both, because each names the other: a job's worktrees are of clones in the
+# spaces (their .git files, and the clones' .git/worktrees, name each other's paths), and a job's
+# .job.yml records its clones' paths. A move is one rename per home (refused across filesystems:
+# it would be a copy), then everything that named the old place is pointed at the new one:
+#   - the links inside a moved home that are relative and point out of it (a space's links into
+#     the sources: their text is recomputed from the new place), or absolute into a moved home
+#   - the links elsewhere that point into a moved home (the XDG config and state, ~/.local/bin and
+#     ~/.local/lib: mise's trusted configs, a person's own link), their text kept relative or
+#     absolute as it was
+#   - git: every worktree in a moved home (git worktree repair in its repository, given its new
+#     path) and every repository in one that has worktrees (git worktree repair, for the worktrees
+#     elsewhere)
+#   - the records that hold paths: each job's .job.yml, wsm's, agm's and anfsd's state files
+#     (JSON and YAML; never a log, never a run's directory: history stays as it happened)
+#   - the harnesses' own records, by each harness adapter that has a `home` script
+#     (~/.local/lib/wsm.d/<package>/home): `home plan <old> <new>` prints "<from><TAB><to>" for
+#     each thing it would move, `home move <old> <new>` moves them and prints the same; wsm knows
+#     no harness
+#   - the setting: WSM_SPACES_HOME in wsm.local.env, unset for the default, set for another
+#     place (--to); ANFS_WORK_HOME is read from the environment only, so the work home goes to
+#     what it says, else its default
+# Each move is recorded in $WSM_STATE_HOME/home.moves (home, from, to, the setting before, when):
+# `wsm home move --back` moves each home back where the last move found it and restores the
+# setting, the same way. As mv: silent when done, -v each step as it is done, -n each step it
+# would take; -i asks first.
+
+cli_group home "The spaces' home and the work home: where each is, and moving them"
+cli_cmd "home list" "Each home: where it is and why
+
+spaces is where wsm installs the spaces (WSM_SPACES_HOME), work where agm
+makes its jobs (ANFS_WORK_HOME). STATUS: default (XDG: ~/.local/share/anfs/),
+setting (wsm config), environment, or old: the files are still at ~/spaces
+or ~/work, where the tools used to put them (wsm home move moves them)" \
+  --alias ls --table "HOME:home STATUS:status PATH:path :default :previous" --grant read \
+  --example "wsm home ls"
+cli_cmd "home path" "Print a home's path: spaces (the default) or work" --arg "[home]" \
+  --grant read --result text --example "wsm home path work"
+cli_cmd "home move" "Move the homes to where they belong, and point everything at them
+
+Move each HOME (spaces, work; default both) from where its files are to where
+it belongs: its setting, else its default (~/.local/share/anfs/spaces and
+.../work). One rename each, then the links in it and into it, the git
+worktrees (git worktree repair), the jobs' records, anfsd's and agm's, and the
+harnesses' (each adapter's own) point at the new place, and nothing at the old.
+--to DIR moves the spaces' home to DIR and sets WSM_SPACES_HOME. Recorded:
+--back moves each back where the last move found it. Refused when something is
+at the new place, or it is on another filesystem. As mv: silent when it is
+done, -v says each step, -n each step it would take; -i asks first" \
+  --opt "--to DIR: The spaces' home goes to DIR (WSM_SPACES_HOME is set to it)" \
+  --opt "--back: Move each home back where the last move found it" \
+  --opt "-n --dry-run: Say every step, change nothing" \
+  --opt "-v --verbose: Say each step as it is done" \
+  --opt "-i --interactive: Ask before moving (as mv -i)" \
+  --arg "[home...]" \
+  --example "wsm home move -n  # the plan: ~/spaces and ~/work to ~/.local/share/anfs/" \
+  --example "wsm home move --back"
+
+complete_home() { printf '%s\n' spaces work; }
+
+_hm_valid() {
+  case "$1" in spaces|work) ;; *) usage_err "'$1' is not a home: spaces or work" ;; esac
+}
+
+# Where the tools look for <home> now, into REPLY, and why into HM_FROM (default, setting,
+# environment, old)
+_hm_now() {
+  if [[ "$1" == spaces ]]; then anfs_spaces_home; HM_FROM="$ANFS_SPACES_HOME_FROM"
+  else anfs_work_home; HM_FROM="$ANFS_WORK_HOME_FROM"; fi
+}
+
+# Where <home> belongs, into REPLY: what its setting (or the environment) says, else its default;
+# never the old place
+_hm_wanted() {
+  _hm_now "$1"
+  if [[ "$HM_FROM" == old ]]; then REPLY="$ANFS_DATA_HOME/$1"
+  elif [[ "$1" == spaces && "$HM_FROM" == environment && "${REPLY%/}" == "$HOME/spaces" ]] &&
+       ! WSM_SPACES_HOME="" anfs_conf_value wsm WSM_SPACES_HOME; then
+    # the old default, exported by wsm's shell snippet before the spaces had a home of their own
+    # (and no setting says it): the default, as a new shell's would be
+    REPLY="$ANFS_DATA_HOME/spaces"
+  fi
+}
+
+# Whether directory <dir> holds something of <home>'s: a space wsm linked (spaces), a job or a
+# git worktree (work), at the first or second level
+_hm_holds() {
+  local f
+  if [[ "$1" == spaces ]]; then
+    for f in "$2"/*/space.yml "$2"/*/*/space.yml; do [[ ! -L "$f" ]] || return 0; done
+  else
+    for f in "$2"/*/.job.yml "$2"/*/.git "$2"/*/*/.git; do [[ ! -e "$f" ]] || return 0; done
+  fi
+  return 1
+}
+
+# Where <home>'s files are, into REPLY, and HM_STATUS: the place the tools look (HM_FROM's word),
+# or the old place (~/<home>, a directory, no link) when it still holds something of the home's
+# and the tools look elsewhere (old)
+_hm_where() {
+  local now old="$HOME/$1"
+  _hm_now "$1"
+  now="$REPLY" HM_STATUS="$HM_FROM"
+  [[ "$HM_FROM" != old ]] || return 0
+  if [[ "$now" != "$old" && -d "$old" && ! -L "$old" ]] && _hm_holds "$1" "$old"; then
+    REPLY="$old" HM_STATUS=old
+  fi
+}
+
+HM_RECORD="$WSM_STATE_HOME/home.moves"
+
+# <home>'s last move from the record: HM_LAST_FROM, HM_LAST_TO, HM_LAST_SETTING (the setting
+# before it, "-" for none); 1 when there is none
+_hm_last() {
+  local h f t s a
+  HM_LAST_FROM="" HM_LAST_TO="" HM_LAST_SETTING=""
+  [[ -f "$HM_RECORD" ]] || return 1
+  while IFS=$'\t' read -r h f t s a; do
+    [[ "$h" == "$1" ]] || continue
+    HM_LAST_FROM="$f" HM_LAST_TO="$t" HM_LAST_SETTING="$s"
+  done < "$HM_RECORD"
+  [[ -n "$HM_LAST_FROM" ]]
+}
+
+cmd_home_list() {
+  local h path def prev
+  for h in spaces work; do
+    _hm_where "$h"; path="$REPLY"
+    def="$ANFS_DATA_HOME/$h"
+    prev=""
+    ! _hm_last "$h" || prev="$HM_LAST_FROM"
+    printf '%s\n' "$h$ANFS_US$HM_STATUS$ANFS_US$(_display "$path")$ANFS_US$def$ANFS_US$prev"
+  done | anfs_table
+}
+
+cmd_home_path() {
+  local h="${1:-spaces}"
+  _hm_valid "$h"
+  _hm_now "$h"
+  printf '%s\n' "$REPLY"
+}
+
+# The setting WSM_SPACES_HOME as wsm.local.env has it ("" for none), into REPLY
+_hm_setting() {
+  local i
+  REPLY=""
+  _anfs_conf_parse "$WSM_CONFIG_HOME/wsm.local.env"
+  for i in "${!_ANFS_CONF_NAMES[@]}"; do
+    [[ "${_ANFS_CONF_NAMES[$i]}" != WSM_SPACES_HOME ]] || REPLY="${_ANFS_CONF_VALUES[$i]}"
+  done
+}
+
+# Write WSM_SPACES_HOME into wsm.local.env (empty: take its line out)
+_hm_setting_write() {
+  declare -gA _CF_SET=() _CF_FOUND=()
+  _CF_ORDER=(WSM_SPACES_HOME)
+  local v="$1"
+  [[ "$v" != "$HOME" && "$v" != "$HOME"/* ]] || v="~${v#"$HOME"}"
+  if [[ -n "$1" ]]; then _CF_SET[WSM_SPACES_HOME]="WSM_SPACES_HOME=$v"; else _CF_SET[WSM_SPACES_HOME]=""; fi
+  [[ -n "$1" || -f "$WSM_CONFIG_HOME/wsm.local.env" ]] || return 0
+  _anfs_config_write "$WSM_CONFIG_HOME/wsm.local.env" \
+    "# wsm settings for this machine (wsm config set and unset write here; the defaults are in wsm.env)"
+}
+
+# <path> with the first moved home it is in (HM_F[i] -> HM_T[i]) mapped, into REPLY, and
+# HM_MAPPED (true, or false when it is in none: REPLY is <path>). Both a home's path and its
+# canonical form count.
+_hm_map() {
+  local i f p="$1"
+  HM_MAPPED=true
+  for i in "${!HM_F[@]}"; do
+    for f in "${HM_F[$i]}" "${HM_FC[$i]}"; do
+      if [[ "$p" == "$f" ]]; then REPLY="${HM_T[$i]}"; return 0; fi
+      if [[ "$p" == "$f"/* ]]; then REPLY="${HM_T[$i]}${p#"$f"}"; return 0; fi
+    done
+  done
+  REPLY="$p" HM_MAPPED=false
+}
+
+# The text of <line> with every moved home's path (and canonical form) replaced by its new one,
+# where a path is the whole of it or followed by /, a quote or the line's end; into REPLY
+_hm_map_text() {
+  local s="$1" i f t
+  for i in "${!HM_F[@]}"; do
+    t="${HM_T[$i]}"
+    for f in "${HM_F[$i]}" "${HM_FC[$i]}"; do
+      s="${s//"$f/"/"$t/"}"
+      s="${s//"$f\""/"$t\""}"
+      s="${s//"$f'"/"$t'"}"
+      [[ "$s" != *"$f" ]] || s="${s%"$f"}$t"
+    done
+  done
+  REPLY="$s"
+}
+
+# A link's target, lexically: its text, from its directory when relative; into REPLY
+_hm_target() {
+  local t="$2"
+  [[ "$t" == /* ]] || t="${1%/*}/$t"
+  _anfs_link_norm "$t"
+  REPLY="$_ANFS_P"
+}
+
+# Collect what a move changes, before anything moves: HM_LINKS ("<link><US><new text>", the
+# link's old path), HM_WTS (a worktree's old path), HM_REPOS (a repository with worktrees, old
+# path), HM_RECS (a record file holding an old path), HM_ADAPT ("<adapter><US><from><US><to>")
+_hm_collect() {
+  local i f d l t tgt nt nl own
+  HM_LINKS=() HM_WTS=() HM_REPOS=() HM_RECS=() HM_ADAPT=()
+  # the links inside each moved home
+  for i in "${!HM_F[@]}"; do
+    while IFS= read -r -d '' l; do
+      t=$(readlink -- "$l") || continue
+      _hm_target "$l" "$t"; tgt="$REPLY"
+      _hm_map "$l"; nl="$REPLY"
+      if [[ "$t" == /* ]]; then
+        _hm_map "$t"; $HM_MAPPED || continue
+        HM_LINKS+=("$l$ANFS_US$REPLY")
+      else
+        # relative inside its own home: it moves with it
+        [[ "$tgt" != "${HM_F[$i]}" && "$tgt" != "${HM_F[$i]}"/* ]] || continue
+        _hm_map "$tgt"
+        $HM_MAPPED || { _anfs_link_canon "$tgt"; REPLY="$_ANFS_P"; }
+        nt="$REPLY"
+        _anfs_link_canon "${nl%/*}"; d="$_ANFS_P"
+        # the new link's directory, canonical once the move is done: its home's new canonical path
+        _anfs_link_text "$d" "$nt"
+        [[ "$_ANFS_P" != "$t" ]] || continue
+        HM_LINKS+=("$l$ANFS_US$_ANFS_P")
+      fi
+    done < <(find "${HM_F[$i]}" -type l -print0 2>/dev/null)
+  done
+  # the links elsewhere that point into a moved home
+  local -a roots=()
+  for d in "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$HOME/.local/bin" "$HOME/.local/lib"; do
+    [[ -d "$d" ]] && roots+=("$d")
+  done
+  if [[ ${#roots[@]} -gt 0 ]]; then
+    while IFS= read -r -d '' l; do
+      t=$(readlink -- "$l") || continue
+      _hm_target "$l" "$t"; tgt="$REPLY"
+      _hm_map "$l"; ! $HM_MAPPED || continue   # inside a moved home: done above
+      _hm_map "$tgt"; $HM_MAPPED || continue
+      nt="$REPLY"
+      if [[ "$t" == /* ]]; then HM_LINKS+=("$l$ANFS_US$nt")
+      else
+        _anfs_link_canon "${l%/*}"; d="$_ANFS_P"
+        _anfs_link_text "$d" "$nt"
+        HM_LINKS+=("$l$ANFS_US$_ANFS_P")
+      fi
+    done < <(find "${roots[@]}" -maxdepth 6 -type l -print0 2>/dev/null)
+  fi
+  # git: the worktrees in a moved home (a .git file) and its repositories with worktrees
+  for i in "${!HM_F[@]}"; do
+    while IFS= read -r f; do
+      [[ -n "$f" ]] || continue
+      if [[ -f "$f" ]]; then HM_WTS+=("${f%/.git}")
+      elif [[ -d "$f/worktrees" && -n "$(ls -A "$f/worktrees" 2>/dev/null)" ]]; then HM_REPOS+=("${f%/.git}")
+      fi
+    done < <(find "${HM_F[$i]}" \( -name node_modules -prune \) -o \( -name .git -type d -prune -print \) -o \( -name .git -type f -print \) 2>/dev/null)
+  done
+  # the records: the jobs' .job.yml (in the work home, moved or not), wsm's, agm's and anfsd's
+  # state files that name an old path (never a log or a run's directory)
+  local wh
+  anfs_work_home; wh="$REPLY"
+  local -a files=()
+  for d in "$wh" "$HOME/work" ${HM_F[@]+"${HM_F[@]}"}; do
+    for f in "$d"/*/.job.yml; do [[ -f "$f" ]] && files+=("$f"); done
+  done
+  for d in "$WSM_STATE_HOME" "${AGM_STATE_HOME:-$XDG_STATE_HOME/agm}" "${ANFSD_STATE_HOME:-$XDG_STATE_HOME/anfsd}"; do
+    [[ -d "$d" ]] || continue
+    while IFS= read -r -d '' f; do files+=("$f"); done < <(find "$d" \( -name runs -prune \) -o -type f \
+      \( -name '*.json' -o -name '*.yml' -o -name '*.yaml' -o -name workspaces \) ! -name home.moves -print0 2>/dev/null)
+  done
+  local -A seen=()
+  for f in ${files[@]+"${files[@]}"}; do
+    [[ -z "${seen[$f]:-}" ]] || continue
+    seen[$f]=1
+    for i in "${!HM_F[@]}"; do
+      if grep -qF -- "${HM_F[$i]}" "$f" 2>/dev/null || grep -qF -- "${HM_FC[$i]}" "$f" 2>/dev/null; then
+        HM_RECS+=("$f"); break
+      fi
+    done
+  done
+  # the harnesses' records, from each adapter's plan
+  local a out from to
+  for a in "$HOME"/.local/lib/wsm.d/*/home; do
+    [[ -x "$a" ]] || continue
+    own="${a%/home}"; own="${own##*/}"
+    for i in "${!HM_F[@]}"; do
+      out=$("$a" plan "${HM_F[$i]}" "${HM_T[$i]}" </dev/null 2>/dev/null) || { warn "$own: its home plan failed: its records stay where they are"; continue; }
+      while IFS=$'\t' read -r from to; do
+        [[ -n "$from" && -n "$to" ]] && HM_ADAPT+=("$own$ANFS_US$from$ANFS_US$to")
+      done <<< "$out"
+    done
+  done
+}
+
+# One step: under -n its plan word, under -v its done word, else nothing (as mv)
+_hm_step() {
+  local w="$1" thing="$3"
+  shift 3
+  if $HM_DRY; then anfs_item "$thing" "$w" "$@"
+  elif anfs_verbose; then anfs_item "$thing" "$HM_DONE_WORD" "$@"
+  fi
+}
+_hm_say() { HM_DONE_WORD="$2"; _hm_step "$@"; }
+
+cmd_home_move() {
+  local back=${CLI_OPT[back]:-false} to="${CLI_OPT[to]:-}" h f t c d i x rc=0
+  HM_DRY=${CLI_OPT[dry-run]:-false}
+  local -a homes=("$@") moving=() settings=()
+  [[ ${#homes[@]} -gt 0 ]] || homes=(spaces work)
+  for h in "${homes[@]}"; do _hm_valid "$h"; done
+  if [[ -n "$to" ]]; then
+    ! $back || usage_err "--to and --back: one or the other"
+    [[ "${homes[*]}" == spaces ]] ||
+      usage_err "--to moves the spaces' home only (wsm home move spaces --to DIR): the work home is ANFS_WORK_HOME, read from the environment only (export it, then wsm home move work)"
+    [[ "$to" == /* || "$to" == "~"* ]] || to="$PWD/$to"
+    anfs_conf_expand "$to"; to="${REPLY%/}"
+  fi
+
+  # From where to where, each home
+  HM_F=() HM_FC=() HM_T=() HM_H=()
+  for h in "${homes[@]}"; do
+    if $back; then
+      if ! _hm_last "$h"; then
+        if $HM_DRY || anfs_verbose; then anfs_item "$h" skipped "no move recorded to go back from"; fi
+        continue
+      fi
+      f="$HM_LAST_TO" t="$HM_LAST_FROM"
+    else
+      _hm_where "$h"; f="$REPLY"
+      if [[ -n "$to" ]]; then t="$to"; else _hm_wanted "$h"; t="$REPLY"; fi
+    fi
+    _anfs_link_canon "$f"; c="$_ANFS_P"
+    _anfs_link_canon "$t"
+    if [[ "$c" == "$_ANFS_P" ]]; then
+      if $HM_DRY || anfs_verbose; then anfs_item "$h" kept "at $(_display "$t") already"; fi
+      continue
+    fi
+    if [[ ! -d "$f" ]]; then
+      # nothing of it anywhere yet: it starts at its place when first used
+      if $HM_DRY || anfs_verbose; then anfs_item "$h" kept "nothing at $(_display "$f") to move"; fi
+      continue
+    fi
+    [[ "$_ANFS_P" != "$c"/* ]] || fail 1 "$h: $(_display "$t") is inside $(_display "$f")"
+    [[ "$c" != "$_ANFS_P"/* ]] || fail 1 "$h: $(_display "$f") is inside $(_display "$t")"
+    if [[ -L "$t" || ( -e "$t" && ! -d "$t" ) ]] || { [[ -d "$t" ]] && [[ -n "$(ls -A "$t" 2>/dev/null)" ]]; }; then
+      fail "$EX_EXISTS" "$h: $(_display "$t") is there already and not empty: nothing moved"
+    fi
+    [[ "$(_rm_dev "$f")" == "$(_rm_dev "$t")" ]] ||
+      fail 1 "$h: $(_display "$f") and $(_display "$t") are on different filesystems: a move would copy it, and wsm only renames (move it by hand: mv, then wsm home move)"
+    HM_F+=("$f") HM_FC+=("$c") HM_T+=("$t") HM_H+=("$h")
+  done
+  for i in "${!HM_F[@]}"; do
+    for x in "${!HM_F[@]}"; do
+      [[ "$i" != "$x" ]] || continue
+      [[ "${HM_T[$i]}" != "${HM_F[$x]}"/* ]] || fail 1 "${HM_H[$i]}: $(_display "${HM_T[$i]}") is inside the ${HM_H[$x]} home being moved"
+    done
+  done
+  [[ ${#HM_F[@]} -gt 0 ]] || return 0
+
+  _hm_collect
+
+  # The setting: spaces' to the place it goes (none for the default), and what it was
+  local before="" want=""
+  _hm_setting; before="$REPLY"
+  for i in "${!HM_H[@]}"; do
+    [[ "${HM_H[$i]}" == spaces ]] || continue
+    if $back; then
+      _hm_last spaces; want="$HM_LAST_SETTING"; [[ "$want" != - ]] || want=""
+    elif [[ "${HM_T[$i]}" != "$ANFS_DATA_HOME/spaces" ]]; then want="${HM_T[$i]}"
+    else want=""
+    fi
+    anfs_conf_expand "$before"
+    if [[ "$REPLY" != "$want" ]]; then settings+=("$want"); fi
+  done
+
+  # The steps, in the order they are done
+  _hm_plan() {
+    local e l n w o fr tt
+    for i in "${!HM_F[@]}"; do
+      _hm_say move moved "${HM_H[$i]}" "$(_display "${HM_F[$i]}") -> $(_display "${HM_T[$i]}") (one rename)"
+    done
+    for e in ${HM_LINKS[@]+"${HM_LINKS[@]}"}; do
+      l="${e%%"$ANFS_US"*}" n="${e#*"$ANFS_US"}"
+      _hm_map "$l"
+      _hm_say link relinked "$(_display "$REPLY")" "-> $n"
+    done
+    for w in ${HM_WTS[@]+"${HM_WTS[@]}"}; do
+      _hm_map "$w"; _hm_say repair repaired "$(_display "$REPLY")" "(a worktree: git worktree repair)"
+    done
+    for w in ${HM_REPOS[@]+"${HM_REPOS[@]}"}; do
+      _hm_map "$w"; _hm_say repair repaired "$(_display "$REPLY")" "(its worktrees: git worktree repair)"
+    done
+    for o in ${HM_RECS[@]+"${HM_RECS[@]}"}; do
+      _hm_map "$o"; _hm_say edit edited "$(_display "$REPLY")" "(its paths)"
+    done
+    for e in ${HM_ADAPT[@]+"${HM_ADAPT[@]}"}; do
+      fr="${e#*"$ANFS_US"}" tt="${fr#*"$ANFS_US"}" fr="${fr%%"$ANFS_US"*}"
+      _hm_say move moved "$(_display "$fr")" "-> $(_display "$tt") (${e%%"$ANFS_US"*}'s)"
+    done
+    for w in ${settings[@]+"${settings[@]}"}; do
+      if [[ -n "$w" ]]; then _hm_say set set WSM_SPACES_HOME "$(_display "$w") (wsm.local.env)"
+      else _hm_say unset unset WSM_SPACES_HOME "(wsm.local.env: the default)"; fi
+    done
+  }
+  if $HM_DRY; then _hm_plan; return 0; fi
+
+  ! ${CLI_OPT[interactive]:-false} || anfs_confirm "home move moves ${HM_H[*]}" "Move ${HM_H[*]}?"
+
+  # The renames first, each undone when a later one fails: a failure leaves them as they were
+  local -a done_=()
+  for i in "${!HM_F[@]}"; do
+    mkdir -p -- "${HM_T[$i]%/*}" || rc=1
+    [[ ! -d "${HM_T[$i]}" ]] || rmdir -- "${HM_T[$i]}" 2>/dev/null || rc=1
+    if (( rc == 0 )) && mv -- "${HM_F[$i]}" "${HM_T[$i]}"; then done_+=("$i"); continue; fi
+    for x in ${done_[@]+"${done_[@]}"}; do
+      mv -- "${HM_T[$x]}" "${HM_F[$x]}" || warn "${HM_H[$x]} is at $(_display "${HM_T[$x]}"): mv it back to $(_display "${HM_F[$x]}")"
+    done
+    fail 1 "mv $(_display "${HM_F[$i]}") $(_display "${HM_T[$i]}") failed: nothing moved"
+  done
+  # canonical forms of the new places, now they exist (a link's text is computed against them)
+  local -a canon_t=()
+  for i in "${!HM_T[@]}"; do canon_t+=("$(_canon "${HM_T[$i]}" || printf '%s' "${HM_T[$i]}")"); done
+
+  # The links
+  local e l n tmpl
+  for e in ${HM_LINKS[@]+"${HM_LINKS[@]}"}; do
+    l="${e%%"$ANFS_US"*}" n="${e#*"$ANFS_US"}"
+    _hm_map "$l"; l="$REPLY"
+    if ln -sfn -- "$n" "$l.anfs-home" && mv -f -- "$l.anfs-home" "$l"; then
+      _hm_say link relinked "$(_display "$l")" "-> $n"
+    else rm -f -- "$l.anfs-home"; warn "$(_display "$l") not relinked: ln -sfn $n it"; rc=1; fi
+  done
+  # Git: each worktree in a moved home from its repository (both moved, or the repository in the
+  # sources), then each repository in one for its worktrees elsewhere
+  local w g common
+  for w in ${HM_WTS[@]+"${HM_WTS[@]}"}; do
+    _hm_map "$w"; w="$REPLY"
+    g=$(sed -n 's/^gitdir: //p' "$w/.git" 2>/dev/null | head -n 1)
+    [[ -n "$g" ]] || { warn "$(_display "$w")/.git names no gitdir: not repaired"; rc=1; continue; }
+    [[ "$g" == /* ]] || g="$w/$g"
+    _hm_map "$g"; g="$REPLY"
+    common="${g%/worktrees/*}"
+    if [[ "$common" != "$g" ]] && git --git-dir="$common" worktree repair "$w" >/dev/null 2>&1 &&
+       git -C "$w" rev-parse --git-dir >/dev/null 2>&1; then
+      _hm_say repair repaired "$(_display "$w")" "(a worktree)"
+    else warn "worktree $(_display "$w") not repaired: git --git-dir=$(_display "$common") worktree repair $(_display "$w")"; rc=1; fi
+  done
+  for w in ${HM_REPOS[@]+"${HM_REPOS[@]}"}; do
+    _hm_map "$w"; w="$REPLY"
+    if git -C "$w" worktree repair >/dev/null 2>&1; then _hm_say repair repaired "$(_display "$w")" "(its worktrees)"
+    else warn "$(_display "$w"): its worktrees not repaired: git -C $(_display "$w") worktree repair"; rc=1; fi
+  done
+  # The records
+  local o line out
+  for o in ${HM_RECS[@]+"${HM_RECS[@]}"}; do
+    _hm_map "$o"; o="$REPLY"
+    out=""
+    while IFS= read -r line || [[ -n "$line" ]]; do _hm_map_text "$line"; out+="$REPLY"$'\n'; done < "$o"
+    if anfs_write_atomic "$o" "$out" "$(_rm_mode "$o")"; then _hm_say edit edited "$(_display "$o")" "(its paths)"
+    else warn "$(_display "$o") still names the old place: edit it"; rc=1; fi
+  done
+  # The harnesses'
+  local a own fr tt
+  for a in "$HOME"/.local/lib/wsm.d/*/home; do
+    [[ -x "$a" ]] || continue
+    own="${a%/home}"; own="${own##*/}"
+    for i in "${!HM_F[@]}"; do
+      if out=$("$a" move "${HM_F[$i]}" "${HM_T[$i]}" </dev/null); then
+        while IFS=$'\t' read -r fr tt; do
+          [[ -n "$fr" ]] && _hm_say move moved "$(_display "$fr")" "-> $(_display "$tt") ($own's)"
+        done <<< "$out"
+      else warn "$own: its records still name $(_display "${HM_F[$i]}") (its home script failed)"; rc=1; fi
+    done
+  done
+  # The setting, then the record
+  for w in ${settings[@]+"${settings[@]}"}; do
+    _hm_setting_write "$w"
+    if [[ -n "$w" ]]; then _hm_say set set WSM_SPACES_HOME "$(_display "$w") (wsm.local.env)"
+    else _hm_say unset unset WSM_SPACES_HOME "(wsm.local.env: the default)"; fi
+  done
+  mkdir -p -- "$WSM_STATE_HOME"
+  local at
+  at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  for i in "${!HM_F[@]}"; do
+    printf '%s\t%s\t%s\t%s\t%s\n' "${HM_H[$i]}" "${HM_F[$i]}" "${HM_T[$i]}" "${before:--}" "$at" >> "$HM_RECORD"
+    if [[ "${HM_H[$i]}" == spaces && -n "${WSM_SPACES_HOME:-}" && "${WSM_SPACES_HOME%/}" == "${HM_F[$i]}" ]]; then
+      anfs_note "this shell's WSM_SPACES_HOME is $(_display "${HM_F[$i]}"): open a new shell (or zsrc), and restart the coding agents' sessions opened before the move"
+    fi
+    if [[ "${HM_H[$i]}" == work && "$PWD" == "${HM_F[$i]}"* ]]; then
+      anfs_note "the current directory was in the work home: cd $(_display "${HM_T[$i]}${PWD#"${HM_F[$i]}"}")"
+    fi
+  done
+  return $rc
+}
+
 cli_standard
 
 cmd_cd() {
@@ -408,7 +915,11 @@ cmd_cd() {
 # The manual is in help topics (wsm help topics); --help only points there (units/cli/06, H4)
 cli_help_epilogue() {
   echo "A space is a source's directory with a space.yml (wsm help spaces)."
-  printf 'Spaces home: %s\n' "$(_display "$(_spaces_home)")"
+  local h
+  h=$(_display "$(_spaces_home)")
+  # a long one (a home outside ~) is said by its command, so the help stays in 80 columns
+  (( ${#h} <= 66 )) || h="wsm home path"
+  printf 'Spaces home: %s\n' "$h"
 }
 
 cli_topic spaces "What a space is, and its space.yml"
@@ -570,14 +1081,11 @@ _canon_file() {
   printf '%s/%s\n' "${d%/}" "$(basename -- "$1")"
 }
 
-# $WSM_SPACES_HOME, read from wsm.env (or wsm.local.env) unexpanded, so ~ and $HOME are ours
+# The spaces' home: $WSM_SPACES_HOME, else its default (paths.sh's anfs_spaces_home: the XDG
+# default, or ~/spaces while the spaces are still there)
 _spaces_home() {
-  local d="${WSM_SPACES_HOME:-$HOME/spaces}"
-  case "$d" in
-    "~"|"~/"*)          d="$HOME${d#\~}" ;;
-    '$HOME'|'$HOME/'*)  d="$HOME${d#\$HOME}" ;;
-  esac
-  printf '%s\n' "$d"
+  anfs_spaces_home
+  printf '%s\n' "$REPLY"
 }
 
 _require_yq() { anfs_require yq "https://github.com/mikefarah/yq"; }
@@ -649,11 +1157,9 @@ _source_holding() {
 ROOT=""
 _root_load() {
   [[ -z "$ROOT" ]] || return 0
-  local d="${WSM_SPACES_HOME:-$HOME/spaces}"
-  case "$d" in
-    "~"|"~/"*)          d="$HOME${d#\~}" ;;
-    '$HOME'|'$HOME/'*)  d="$HOME${d#\$HOME}" ;;
-  esac
+  local d
+  anfs_spaces_home
+  d="$REPLY"
   [[ "$d" == /* ]] || d="$PWD/$d"
   _anfs_link_canon "$d"
   ROOT="$_ANFS_P"
@@ -4650,11 +5156,12 @@ _rm_exists() { [[ -n "${RM_IDS[$1]:-}" ]]; }
 # The working trees of clone <dir> other than its own, one path a line
 _rm_worktrees() { git -C "$1" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | tail -n +2; }
 
-# The jobs (anfs work: $ANFS_WORK_HOME/<job>/.job.yml) with a repo whose origin is <dir> or its
+# The jobs (agm work: <the work home>/<job>/.job.yml, anfs_work_home) with a repo whose origin is <dir> or its
 # canonical form <canon>: "<file> US <origin as recorded>" a line
 _rm_jobs() {
-  local f o home="${ANFS_WORK_HOME:-$HOME/work}"
-  [[ "$home" != "~/"* ]] || home="$HOME/${home#\~/}"
+  local f o home
+  anfs_work_home
+  home="$REPLY"
   for f in "$home"/*/.job.yml; do
     [[ -f "$f" ]] && { grep -qF -- "$1" "$f" || grep -qF -- "$2" "$f"; } 2>/dev/null || continue
     while IFS= read -r o; do
@@ -5828,6 +6335,12 @@ cmd_implode() {
     done
     echo "  state        $(_display "$WSM_STATE_HOME") (the backups install -f made included)"
     echo "Kept: everything else in the spaces (cloned repos, your files)"
+    # the record of a home move goes with the state: say where the homes came from
+    local h
+    for h in spaces work; do
+      _hm_last "$h" || continue
+      echo "Kept: the $h home at $(_display "$HM_LAST_TO"), moved from $(_display "$HM_LAST_FROM") (wsm home move --back first puts it back)"
+    done
   } >&2
 
   $yes || anfs_confirm "implode unlinks every space" "Implode wsm?"

@@ -69,9 +69,8 @@ _pj_lists() {
   PJ_DIR=() PJ_ID_OF=() PJ_KNOWN=() PJ_SRC=() PJ_WSM=() PJ_WATCH=() PJ_ROLE=() PJ_SPACE=() PJ_NAME=() PJ_SPDIR=() PJ_BYNAME=()
   # what the lists are made from, for the cache: the source lists and their clones' directory,
   # the spaces' directory and, below, each installed space's and each clone
-  sh="${WSM_SPACES_HOME:-}"
-  if [[ -z "$sh" ]] && declare -F anfs_conf_value >/dev/null && anfs_conf_value wsm WSM_SPACES_HOME; then sh="$REPLY"; fi
-  [[ -n "$sh" ]] || sh="$HOME/spaces"
+  if declare -F anfs_spaces_home >/dev/null; then anfs_spaces_home; sh="$REPLY"
+  else sh="${WSM_SPACES_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/anfs/spaces}"; fi
   PJ_WATCH+=("$ANFS_MACHINE_FILE" "$ANFS_ORGS_DIR" ${ANFS_MACHINE_DEFAULT:+"$ANFS_MACHINE_DEFAULT"} "$ANFS_SOURCES_HOME" "$sh")
   if command -v anfs >/dev/null 2>&1; then
     if out=$(anfs source ls --json </dev/null 2>/dev/null); then

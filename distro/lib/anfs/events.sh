@@ -168,19 +168,13 @@ anfs_space_id_write() {
 
 # --- where a space is -------------------------------------------------------------------------
 
-# The root wsm installs into, as written (WSM_SPACES_HOME: the environment, else wsm's settings
-# files, else ~/spaces), into REPLY
+# The root wsm installs into, as written (paths.sh's anfs_spaces_home: WSM_SPACES_HOME, else its
+# default), into REPLY
 _ANFS_EV_ROOT=""
 _anfs_ev_root() {
   if [[ -z "$_ANFS_EV_ROOT" ]]; then
-    local d
-    anfs_conf_value wsm WSM_SPACES_HOME || true
-    d="${REPLY:-$HOME/spaces}"
-    case "$d" in
-      "~"|"~/"*)          d="$HOME${d#\~}" ;;
-      '$HOME'|'$HOME/'*)  d="$HOME${d#\$HOME}" ;;
-    esac
-    _ANFS_EV_ROOT="${d%/}"
+    anfs_spaces_home
+    _ANFS_EV_ROOT="${REPLY%/}"
   fi
   REPLY="$_ANFS_EV_ROOT"
 }
