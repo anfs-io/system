@@ -595,3 +595,41 @@ git_source() {
   kill %1 2>/dev/null || true
   [ "$status" -eq 75 ] && [ "$(yq -r '.skills[0].by[0]' "$REC")" = stack:o/a ]
 }
+
+@test "__relocate (anfs organization migrate's): ids and paths into the checkout follow it, a skill <new> has merged; -n says it, changes nothing" {
+  local o="$T/sources/core" n="$T/sources/anfs/kernel"
+  mkdir -p "${REC%/*}" "$o" "$n"
+  cat > "$REC" <<YML
+skills:
+  - {address: core/sk, asked: [core/sk, "x/y:sk"], name: sk, how: link, dir: $o/skills/sk, by: [manual, "stack:core/s"]}
+  - {address: core/dup, asked: [core/dup], name: dup, how: link, dir: $o/skills/dup, by: [stack:core/s]}
+  - {address: anfs/dup, asked: [anfs/dup], name: dup, how: link, dir: $n/skills/dup, by: [manual]}
+  - {address: owner/repo, name: "*", how: npx, repo: owner/repo, by: [stack:core/s]}
+YML
+  before=$(cksum < "$REC")
+  run psm __relocate -n core anfs "$o" "$n"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '~/.local/state/psm/skills.yml\trewrite\taddress, asked, dir and by: core/... -> anfs/...')" ]
+  [ "$(cksum < "$REC")" = "$before" ]
+  run psm __relocate core anfs "$o" "$n"
+  [ "$status" -eq 0 ]
+  [ "$(cut -f2 <<< "$output")" = rewritten ]
+  [ "$(yq -r '.skills | length' "$REC")" = 3 ]
+  [ "$(yq -r '.skills[0] | [.address, (.asked | join(",")), .dir, (.by | join(","))] | join(" ")' "$REC")" = "anfs/sk anfs/sk,x/y:sk $n/skills/sk manual,stack:anfs/s" ]
+  [ "$(yq -r '.skills[] | select(.address == "anfs/dup") | [(.asked | join(",")), (.by | join(","))] | join(" ")' "$REC")" = "anfs/dup stack:anfs/s,manual" ]
+  [ "$(yq -r '.skills[] | select(.how == "npx") | .address + " " + (.by | join(","))' "$REC")" = "owner/repo stack:anfs/s" ]
+  # again: nothing to do, nothing said
+  run psm __relocate core anfs "$o" "$n"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  # the same organisation (a delegated source's name): only the paths
+  cat > "$REC" <<YML
+skills:
+  - {address: mine/sk, asked: [mine/sk], name: sk, how: link, dir: $o/skills/sk, by: [manual]}
+YML
+  run psm __relocate mine mine "$o" "$n"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '~/.local/state/psm/skills.yml\trewritten\tdir: paths into the checkout')" ]
+  [ "$(yq -r '.skills[0] | .address + " " + .dir' "$REC")" = "mine/sk $n/skills/sk" ]
+  run psm __relocate core anfs "$o"
+  [ "$status" -eq 64 ]
+}

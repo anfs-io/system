@@ -22,13 +22,17 @@ setup() {
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home"
   S="$HOME/.local/share/anfs/sources"
-  mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$tools" "$S"
+  mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/anfs" "$tools" "$S"
+  # the keepers a relocation has rewrite their own records (psm __relocate, pmm __relocate)
+  for t in psm pmm; do ln -s "$W/$t/home/.local/bin/$t" "$HOME/.local/bin/$t"; done
+  ln -s "$W/pmm/home/.local/lib/pmm" "$HOME/.local/lib/pmm"
   export ANFS_LIB="$(cd "$W/../distro/lib/anfs" && pwd)"
   for t in bash git yq perl; do ln -s "$(command -v "$t")" "$tools/$t"; done
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
   unset ANFS_JSON ANFS_TABLE COLUMNS PPM_STATE_HOME PSM_STATE_HOME PMM_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
   export XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" WSM_SPACES_HOME="$HOME/spaces"
+  export PMM_SOCK_DIR="$T/pmm-sock"
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
   export ANFS_LOG=off GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
@@ -391,12 +395,14 @@ YML
   checkout stack < /dev/null >/dev/null
   printf 'organization.yml\tname: mine\npackages/lib/home/.config/lib/rc\tlib\nspaces/space.yml\tid: abcdefghij\n' | checkout mine >/dev/null
   ln -s "$T/notes" "$S/notes"
-  # what ppm, psm and anfs recorded, as each writes it
+  # what ppm, psm, pmm and anfs recorded, as each writes it
   mkdir -p "$ST/ppm/installed/core" "$ST/ppm/installed/mine" "$ST/psm" "$ST/anfs/stacks/core" "$HOME/.cache/anfs/updated"
   printf 'version: 0.1.0\nby: [manual]\n' > "$ST/ppm/installed/core/consumer.yml"
   printf 'version: 0.1.0\nby: ["dep:core/consumer"]\nsource: %s/mine\n' "$S" > "$ST/ppm/installed/mine/lib.yml"
   printf 'stack: core/s\nversion: "0.1.0"\nresources:\n  - { kind: packages, resource: "core/consumer", from: "core/s" }\n' > "$ST/anfs/stacks/core/s.yml"
   printf 'skills:\n  - {address: core/sk, asked: [core/sk], name: sk, how: link, scope: user, dir: %s/core/skills/sk, by: [manual]}\n' "$S" > "$ST/psm/skills.yml"
+  mkdir -p "$XDG_DATA_HOME/pmm/machines/m"
+  printf 'image: core/deb\nsource: %s/core/machines/m\n' "$S" > "$XDG_DATA_HOME/pmm/machines/m/state.yml"
   ln -s ../../.local/share/anfs/sources/core/packages/consumer/home/.config/consumer/rc "$HOME/.config/consumer/rc"
   ln -s ../../.local/share/anfs/sources/mine/packages/lib/home/.config/lib/rc "$HOME/.config/lib/rc"
   ln -s ../../.local/share/anfs/sources/core/skills/sk "$HOME/.agents/skills/sk"
@@ -436,6 +442,7 @@ Y
   [ "$(yq -r '.source' "$ST/ppm/installed/mine/lib.yml")" = "$S/mine/anfs" ]
   [ "$(yq -r '.stack + " " + .resources[0].resource' "$ST/anfs/stacks/anfs/s.yml")" = "anfs/s anfs/consumer" ]
   [ "$(yq -r '.skills[0] | .address + " " + .dir' "$ST/psm/skills.yml")" = "anfs/sk $S/anfs/kernel/skills/sk" ]
+  [ "$(yq -r '.image + " " + .source' "$XDG_DATA_HOME/pmm/machines/m/state.yml")" = "anfs/deb $S/anfs/kernel/machines/m" ]
   [ -f "$HOME/.cache/anfs/updated/anfs/kernel" ]
   # the links: relative still, and resolving into the new places
   [ "$(readlink "$HOME/.config/consumer/rc")" = ../../.local/share/anfs/sources/anfs/kernel/packages/consumer/home/.config/consumer/rc ]

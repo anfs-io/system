@@ -3,7 +3,7 @@
 # lib/anfs/rename.sh, anfs_src_relocate; anfs-y7xwg: ppm's records are its own, so the step that
 # rewrites them is ppm's). Run in the engine's process, under ppm's lock (ppm_lock), with its
 # variables and helpers: RN_IDS (the organisation's label changes), RN_OLD, RN_NEW, RN_DRY (-n),
-# RN_FAILED, the yq filters _RN_ID and _RN_PATHS, and _rn_edit, _rn_item, _rn_disp.
+# RN_FAILED, the yq filters ANFS_RN_ID and ANFS_RN_PATHS, and anfs_relocate_edit, _rn_item, _rn_disp.
 #
 #   ppm_relocate   (ids) installed/<old>/<pkg>.yml to installed/<new>/ (a record <new> has already
 #                  is merged: who asks, files, links and software are the union, the rest the newer
@@ -44,7 +44,7 @@ ppm_relocate() {
     # only where the checkout is: the paths into it
     for t in "$RN_INST"/*/*.yml; do
       [[ -f "$t" ]] || continue
-      _rn_edit "$t" "$_RN_PATHS" && n=$((n + 1))
+      anfs_relocate_edit "$t" "$ANFS_RN_PATHS" && n=$((n + 1))
     done
     (( n == 0 )) || _rn_item "$(_rn_disp "$RN_INST")/*/*.yml" rewrite rewritten "$n tracker$( ((n == 1)) || echo s): paths into the checkout"
     return 0
@@ -68,11 +68,11 @@ ppm_relocate() {
   # in every tracker: who asks, and paths into the clone
   for t in "$RN_INST"/*/*.yml; do
     [[ -f "$t" ]] || continue
-    _rn_edit "$t" "(select(has(\"by\")) | .by[] | select(tag == \"!!str\")) |= $_RN_ID | $_RN_PATHS" && n=$((n + 1))
+    anfs_relocate_edit "$t" "(select(has(\"by\")) | .by[] | select(tag == \"!!str\")) |= $ANFS_RN_ID | $ANFS_RN_PATHS" && n=$((n + 1))
   done
   (( n == 0 )) || _rn_item "$(_rn_disp "$RN_INST")/*/*.yml" rewrite rewritten \
     "$n tracker$( ((n == 1)) || echo s): by: labels $RN_OLD/... -> $RN_NEW/..., paths into the clone"
-  if _rn_edit "$RN_INST/claims.yml" "(.[] | select(has(\"claimant\")) | .claimant) |= $_RN_ID | (.[] | select(has(\"owner\")) | .owner) |= $_RN_ID"; then
+  if anfs_relocate_edit "$RN_INST/claims.yml" "(.[] | select(has(\"claimant\")) | .claimant) |= $ANFS_RN_ID | (.[] | select(has(\"owner\")) | .owner) |= $ANFS_RN_ID"; then
     _rn_item "$(_rn_disp "$RN_INST/claims.yml")" rewrite rewritten "claimant and owner $RN_OLD/... -> $RN_NEW/..."
   fi
   if [[ -f "$m" ]]; then

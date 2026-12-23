@@ -391,3 +391,27 @@ teardown() {
   [ "$status" -eq 69 ]
   [ "$(ls -la "$live" 2>/dev/null || echo none)" = "$before" ]
 }
+
+@test "__relocate (anfs organization migrate's): each machine's image and paths into the checkout follow it, a project's too; -n says it, changes nothing" {
+  local o="$T/sources/core" n="$T/sources/anfs/kernel" m="$PMM_DATA_HOME/machines"
+  mkdir -p "$m/web1" "$m/proj/db" "$m/other"
+  printf 'image: core/deb\nkey: k\nsettings:\n  volumes: ["%s/src:/src"]\n' "$o" > "$m/web1/state.yml"
+  printf 'image: core/deb\nsource: %s/machines/db\n' "$o" > "$m/proj/db/state.yml"
+  printf 'image: mine/deb\n' > "$m/other/state.yml"
+  before=$(cat "$m"/*/state.yml "$m"/*/*/state.yml | cksum)
+  run "$PMM" __relocate -n core anfs "$o" "$n"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\trewrite\t2 machines: image core/... -> anfs/... (machine names stay)' "$(anfs_display "$m")/*/state.yml")" ]
+  [ "$(cat "$m"/*/state.yml "$m"/*/*/state.yml | cksum)" = "$before" ]
+  run "$PMM" __relocate core anfs "$o" "$n"
+  [ "$status" -eq 0 ]
+  [ "$(cut -f2 <<< "$output")" = rewritten ]
+  [ "$(yq -r '.image + " " + .settings.volumes[0]' "$m/web1/state.yml")" = "anfs/deb $n/src:/src" ]
+  [ "$(yq -r '.image + " " + .source' "$m/proj/db/state.yml")" = "anfs/deb $n/machines/db" ]
+  [ "$(yq -r '.image' "$m/other/state.yml")" = mine/deb ]
+  [ -d "$m/web1" ]
+  run "$PMM" __relocate core anfs "$o" "$n"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  run "$PMM" __relocate core
+  [ "$status" -eq 64 ]
+}

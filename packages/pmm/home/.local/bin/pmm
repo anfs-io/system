@@ -146,7 +146,7 @@ fi
 # One kind loaded per process (lib/anfs/resolve.sh): images for the image commands, machines for
 # the rest. A tab press reads file names only and loads neither.
 case "$cmd" in
-  completion|__complete|help|-h|--help|--version|iso|config|init) ;;
+  completion|__complete|__relocate|help|-h|--help|--version|iso|config|init) ;;
   image) load_images ;;
   *) load_machines ;;
 esac

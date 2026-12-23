@@ -781,3 +781,32 @@ cmd_remove() {
   # a project's own networks go with the last of its machines on them
   project_nets_gc
 }
+
+# Plumbing for a relocation (lib/anfs/rename.sh, anfs organization migrate: a checkout moved to
+# its place in its organisation): each machine's record follows it, a project's too. When the
+# organisation's label changes, the image it was made from (<old org>/x is <new org>/x); always,
+# each path into the old checkout. A machine's name (<org>-<name>, a VM and its disk) stays. One
+# line, "<records>\t<verb>\t<what>", when any changed (rename.sh's anfs_relocate_args); -n says it
+# and changes nothing.
+# Usage: pmm __relocate [-n] <old org> <new org> <old checkout> <new checkout>
+cmd___relocate() {
+  local f n=0 e
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/files.sh"
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/link.sh"
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/rename.sh"
+  anfs_relocate_args "$@" || return
+  e="$ANFS_RN_PATHS"
+  $RN_IDS && e="(select(has(\"image\")) | .image | select(tag == \"!!str\")) |= $ANFS_RN_ID | $ANFS_RN_PATHS"
+  for f in "$PMM_DATA_HOME"/machines/*/state.yml "$PMM_DATA_HOME"/machines/*/*/state.yml; do
+    [[ -f "$f" ]] || continue
+    anfs_relocate_edit "$f" "$e" && n=$((n + 1))
+  done
+  if (( n > 0 )); then
+    printf '%s\t%s\t%s\n' "$(anfs_display "$PMM_DATA_HOME/machines")/*/state.yml" "$($RN_DRY && echo rewrite || echo rewritten)" \
+      "$n machine$( ((n == 1)) || echo s): image $RN_OLD/... -> $RN_NEW/... (machine names stay)"
+  fi
+  (( ${#RN_FAILED[@]} == 0 ))
+}

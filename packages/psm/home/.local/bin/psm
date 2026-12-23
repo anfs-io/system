@@ -819,6 +819,53 @@ cmd___reclaim() {
   echo "$n"
 }
 
+# Plumbing for a relocation (lib/anfs/rename.sh, anfs organization migrate: a checkout moved to
+# its place in its organisation): the record follows it. When the organisation's label changes, a
+# linked skill's address and asked (<old org>/x is <new org>/x; an address <new org> has already
+# takes the old one's by and asked, and the old entry goes), every entry's by:; always, each path
+# into the old checkout (dir:). One line, "<record>\t<verb>\t<what>", when it changed (rename.sh's
+# anfs_relocate_args); -n says it and changes nothing. 75 when another psm run holds the record.
+# Usage: psm __relocate [-n] <old org> <new org> <old checkout> <new checkout>
+cmd___relocate() {
+  local a dups="" expr
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/rename.sh"
+  anfs_relocate_args "$@" || return
+  _rec_file
+  [[ -s "$REC" ]] || return 0
+  $RN_DRY || _psm_lock
+  if ! $RN_IDS; then
+    anfs_relocate_edit "$REC" "$ANFS_RN_PATHS" || { _psm_relocated_failed; return; }
+    printf '%s\t%s\tdir: paths into the checkout\n' "$(_abbreviate "$REC")" "$($RN_DRY && echo rewrite || echo rewritten)"
+    return 0
+  fi
+  # an address <new> has already: its by and asked take the old one's, which goes
+  while IFS= read -r a; do
+    [[ -n "$a" ]] || continue
+    dups+="${a#"$RN_OLD"/} "
+  done < <(yq -r '.skills[]? | select(.how == "link") | .address' "$REC" 2>/dev/null | awk -v o="$RN_OLD/" 'index($0, o) == 1')
+  expr="."
+  for a in $dups; do
+    if N="$RN_NEW/$a" yq -e '[.skills[]? | select(.address == strenv(N))] | length > 0' "$REC" >/dev/null 2>&1; then
+      expr+=" | (.skills[] | select(.address == \"$RN_NEW/$a\")) as \$n
+        | (.skills[] | select(.address == \"$RN_NEW/$a\") | .by) = (([.skills[] | select(.address == \"$RN_OLD/$a\" or .address == \"$RN_NEW/$a\") | .by[]?]) | unique)
+        | (.skills[] | select(.address == \"$RN_NEW/$a\") | .asked) = (([.skills[] | select(.address == \"$RN_OLD/$a\" or .address == \"$RN_NEW/$a\") | .asked[]?]) | unique)
+        | del(.skills[] | select(.address == \"$RN_OLD/$a\"))"
+    fi
+  done
+  expr+=" | (select(has(\"skills\")) | .skills[] | select(.how == \"link\") | .address) |= $ANFS_RN_ID
+    | (select(has(\"skills\")) | .skills[] | select(.how == \"link\" and has(\"asked\")) | .asked[] | select(test(\":\") | not)) |= $ANFS_RN_ID
+    | (select(has(\"skills\")) | .skills[] | select(.how == \"link\" and has(\"asked\")) | .asked) |= unique
+    | (select(has(\"skills\")) | .skills[] | select(has(\"by\")) | .by[] | select(tag == \"!!str\")) |= $ANFS_RN_ID
+    | $ANFS_RN_PATHS"
+  anfs_relocate_edit "$REC" "$expr" || { _psm_relocated_failed; return; }
+  printf '%s\t%s\taddress, asked, dir and by: %s/... -> %s/...\n' "$(_abbreviate "$REC")" \
+    "$($RN_DRY && echo rewrite || echo rewritten)" "$RN_OLD" "$RN_NEW"
+}
+
+# anfs_relocate_edit changed nothing: 0, unless the write failed
+_psm_relocated_failed() { (( ${#RN_FAILED[@]} == 0 )); }
+
 # The record's run lock for a plumbing command (cli_before_command takes it for the others): 75
 # when another psm run holds it; released at exit
 _psm_lock() {

@@ -4656,10 +4656,12 @@ holding its directory.
 checkout moves (a link at the old place while it runs), and everything this machine keeps about it
 follows: `$ANFS_CACHE_HOME/updated/<org>/<label>`; when the organisation's name changes, every
 record that names `<old>/<x>` (ppm's trackers, `claims.yml`, the backup manifest, anfs's callbacks
-and stack records, psm's `skills.yml`, pmm's `state.yml`); every path into the checkout; wsm's
-spaces root; and every link into it, made again in link.sh's form. It installs, removes and runs
-nothing else (no hook), under ppm's and psm's run locks. The event log keeps the old names
-(history). A new record that stores an `<org>/<name>` id belongs in rename.sh too.
+and stack records; psm's skills and pmm's machines by their keepers, `psm __relocate` and `pmm
+__relocate` over rename.sh's `anfs_relocate_args`); every path into the checkout; wsm's spaces
+root; and every link into it, made again in link.sh's form. It installs, removes and runs nothing
+else (no hook), under ppm's run lock (psm's command takes psm's); a step that fails leaves the old
+name a link, for the run again. The event log keeps the old names (history). A new record that
+stores an `<org>/<name>` id gets its keeper's `__relocate`, which rename.sh runs.
 
 **One rule for every kind** (`lib/anfs/resolve.sh`, the one lookup library; decided 2026-12-15,
 the docs' `units/machines/06-lookup`):
