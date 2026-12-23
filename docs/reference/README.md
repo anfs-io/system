@@ -147,8 +147,9 @@ any package, README or not. The packages with a README:
 
 Stack's stacks: `cim-lab` (a lab host); the agents and the dashboard are core's `agents` and
 `ui` stacks. `stm show <stack>` lists what one installs. Stack's skills
-are in [skills/](https://github.com/anfs-io/stack/tree/main/skills): `project-eval`, `ruby-ui`,
-`ux-design`.
+are in [skills/](https://github.com/anfs-io/stack/tree/main/skills): `bug-fix` (a space's
+coordinator fixing a bug report through a subagent in a job), `domain-modeling`, `pim-blueprints`,
+`project-eval`, `ruby-ui`, `ux-design`.
 
 ## Specs
 
