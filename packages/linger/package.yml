@@ -11,5 +11,5 @@ description: "systemd's linger for you (Linux), so your user services run withou
 # linger alone.
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on): any user service's,
-  # the anfs layer's and the fleet's
+  # the agents layer's and the fleet's
   layer: common
