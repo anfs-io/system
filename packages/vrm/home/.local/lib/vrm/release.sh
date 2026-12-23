@@ -303,15 +303,16 @@ _vr_store() {
 _vr_rsm_store_args() { VR_RSM_ARGS=(--repo "$(jq -r .source_id <<< "$VS_JSON")"); }
 
 # The store's last record of the release: its front matter as JSON (nothing with none), the
-# highest version's
+# highest version's: the store's release documents (dsm doc --type release), each one's front
+# matter (dsm show --front-matter)
 _vr_last_record() {
-  local f fm
-  shopt -s nullglob
-  for f in "$VS_DIR/releases/$VR_NAME"-*.md; do
-    fm=$(yq --front-matter=extract -o=json -I=0 '. // {}' "$f" 2>/dev/null) || continue
-    jq -ce --arg n "$VR_NAME" --arg f "$f" 'select(.type == "release" and .release == $n and (.window.to.at // null) != null) | . + {file: $f}' <<< "$fm" 2>/dev/null || true
-  done | jq -sc 'sort_by(.version | split("-")[0] | split(".") | map(tonumber? // 0)) | last // empty'
-  shopt -u nullglob
+  local f
+  (cd "$VS_DIR" && dsm doc --type release --json 2>/dev/null) | jq -r '.[] | .file // .path // empty' 2>/dev/null |
+    while IFS= read -r f; do
+      [[ -n "$f" ]] || continue
+      (cd "$VS_DIR" && dsm show "$f" --front-matter 2>/dev/null) |
+        jq -ce --arg n "$VR_NAME" --arg f "$f" 'select(.type == "release" and .release == $n and (.window.to.at // null) != null) | . + {file: $f}' 2>/dev/null || true
+    done | jq -sc 'sort_by(.version | split("-")[0] | split(".") | map(tonumber? // 0)) | last // empty'
 }
 
 # --- The state ----------------------------------------------------------------------------------

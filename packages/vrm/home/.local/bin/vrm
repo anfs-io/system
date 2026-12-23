@@ -719,7 +719,7 @@ _vr_stop() {
 # --- Record -------------------------------------------------------------------------------------
 
 cmd_record() {
-  local commit=true rel file date at title tag nb nm notes items paths=()
+  local commit=true rel file date at title tag nb nm notes items out doc
   [[ "${CLI_OPT[no-commit]:-false}" != true ]] || commit=false
   _vr_load "$1"
   [[ "$(jq -r '.frozen.at // ""' <<< "$VST")" != "" ]] ||
@@ -728,16 +728,17 @@ cmd_record() {
   _vr_plugin_seam record
   _vr_tag "$VR_VERSION"; tag="$REPLY"
   _vr_now; _vr_iso "$REPLY"; at="$REPLY" date="${REPLY:0:10}"
-  rel="releases/$VR_NAME-$VR_VERSION.md" file="$VS_DIR/$rel"
   notes=$(jq -r '.gate.notes // ""' <<< "$VST")
   nb=$(jq -r .gate.blocking <<< "$VST") nm=$(jq -r .gate.minor <<< "$VST")
   title="$VR_NAME $VR_VERSION"
-  # the items the notes' report counted (done and dropped in the window): dsm lists the record beside them
+  # the items the notes' report counted (done and dropped in the window): dsm lists the record
+  # beside them (the notes' front matter: dsm show --front-matter)
   items='[]'
   if [[ -n "$notes" && -f "$VS_DIR/$notes" ]]; then
-    items=$(yq --front-matter=extract -o=json -I=0 '.items // []' "$VS_DIR/$notes" 2>/dev/null) || items='[]'
+    items=$(cd "$VS_DIR" && dsm show "$VS_DIR/$notes" --front-matter 2>/dev/null | jq -c '.items // []' 2>/dev/null) || items='[]'
+    [[ -n "$items" ]] || items='[]'
   fi
-  mkdir -p -- "$VS_DIR/releases" || anfs_fail 1 "cannot make $(anfs_display "$VS_DIR/releases")"
+  doc=$(
   {
     printf -- '---\n'
     jq --arg at "$at" --arg date "$date" --arg tag "$tag" --arg title "$title" --argjson items "$items" '
@@ -780,15 +781,21 @@ Gone on past by %s at %s, past these findings:
     printf '\n## Steps\n\n| Stage | Part | Step | Outcome | Detail |\n| --- | --- | --- | --- | --- |\n'
     jq -r '.steps[] | "| \(.stage) | \(.part) | \(.step) | \(.outcome) | \(.detail | gsub("\\|"; "/")) |"' <<< "$VST"
     if [[ -n "$notes" ]]; then printf '\n## Notes\n\nThe release notes: [%s](../%s).\n' "${notes##*/}" "$notes"; fi
-  } > "$file.vrm" && mv -f -- "$file.vrm" "$file" || anfs_fail 1 "cannot write $(anfs_display "$file")"
-  anfs_item "$rel" written "$title"
-  if $commit; then
-    paths=("$rel")
-    [[ -z "$notes" || ! -f "$VS_DIR/$notes" ]] || paths+=("$notes")
-    git -C "$VS_DIR" add -- "${paths[@]}" &&
-      git -C "$VS_DIR" commit -q -m "release: $title" --only -- "${paths[@]}" ||
-      anfs_warn "$rel: written, not committed (git commit failed)"
+  }) || anfs_fail 1 "the record of $title: not made"
+  # the notes first (rsm's report, when the gate's write left it uncommitted), then the record,
+  # dsm's: a document of the store at its type's home, written again when it is there
+  if $commit && [[ -n "$notes" && -f "$VS_DIR/$notes" && -n "$(git -C "$VS_DIR" status --porcelain -- "$notes")" ]]; then
+    git -C "$VS_DIR" add -- "$notes" && git -C "$VS_DIR" commit -q -m "release: $title: notes" --only -- "$notes" ||
+      anfs_warn "$notes: written, not committed (git commit failed)"
   fi
+  local -a dargs=(--type release --name "$VR_NAME-$VR_VERSION.md" --replace --from - --json)
+  ! $commit || dargs+=(--commit -m "release: $title")
+  out=$(cd "$VS_DIR" && DSM_AGENT=process:vrm dsm new doc "${dargs[@]}" -- "$title" <<< "$doc") ||
+    anfs_fail 1 "the record of $title: dsm new doc failed"
+  file=$(jq -r '.result.path // .path // ""' <<< "$out")
+  [[ -n "$file" ]] || anfs_fail 1 "the record of $title: dsm new doc named no file"
+  rel="${file#"$VS_DIR"/}"
+  anfs_item "$rel" written "$title"
   anfs_event_log --at "$VS_DIR" release.recorded "$VR_NAME/$VR_VERSION" release="$VR_NAME" version="$VR_VERSION" tag="$tag" record="$rel" || true
   _vr_state_file
   mv -f -- "$REPLY" "${REPLY%/*}/$VR_VERSION.json"
