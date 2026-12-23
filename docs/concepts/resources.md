@@ -64,7 +64,7 @@ shipped one whole.
 ## Installing one from outside your sources
 
 Skills can also come from a repo that is not one of your sources:
-`psm install owner/repo:<skill>`. psm fetches a copy, and writes down that you asked for it. If
+`psm install <account>/<repo>:<skill>`. psm fetches a copy, and writes down that you asked for it. If
 the repo or the skill name turns out to be one of your sources', you get your source's instead.
 Other kinds install only from your sources today.
 

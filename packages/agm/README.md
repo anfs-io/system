@@ -80,7 +80,9 @@ directory holding a git worktree of every repo the work touches, all on one bran
 job:
 
 ```
-~/work/                       $ANFS_WORK_HOME (the environment only, never a settings file), default ~/work
+<work home>/                  $ANFS_WORK_HOME (the environment only, never a settings file), default
+                              ~/.local/share/anfs/work (~/work while a machine's jobs are still there:
+                              wsm home move moves them)
   <job>/                      the job's name is the branch's name
     kernel/  extensions/  anfs/  worktrees of the clones under sources/, named by label
     docs/                     a worktree of a repository a space clones
@@ -131,7 +133,7 @@ and `run` derive from it, and core's test helpers and e2e scripts use these when
 | --- | --- | --- |
 | `ANFS_WORK_JOB` | the job's name | so a helper can tell it runs inside a job |
 | `ANFS_WORK_NUMBER` | the job's number | names that must differ per job (the harness's containers) |
-| `ROUNDTRIP_SRC_ROOT` | `~/work/<job>` | the round trips test this job's trees |
+| `ROUNDTRIP_SRC_ROOT` | `<work>/<job>` | the round trips test this job's trees |
 | `PMM_SOCK_DIR` | `/tmp/pmm-work-<uid>-<n>` | never the live `/tmp/pmm-<uid>` |
 | `PMM_SSH_PORT_BASE` | `2222 + 100 × n` | two jobs' machines never want the same port |
 | `TMPDIR` | `/tmp/anfs-work-<uid>-<n>` | temp homes are found and cleaned per job |

@@ -11,7 +11,7 @@ folder, and everything in it is exactly as you left it.
 ## What you need
 
 - The space it goes to. If it is new, create it first: `wsm new marketing`, run inside your
-  organisation's folder (`~/spaces/<org>`), makes the space `<org>/marketing` and installs it.
+  organisation's folder (`wsm cd <org>`), makes the space `<org>/marketing` and installs it.
   wsm is the tool that keeps your spaces: folders made from your sources, with the repositories
   each one declares cloned into them.
 - The repository and the space on one disk. A move is a rename, never a copy, so it is instant
@@ -22,7 +22,7 @@ folder, and everything in it is exactly as you left it.
 From your organisation's folder, say what would happen first:
 
 ```
-cd ~/spaces/acme
+wsm cd acme
 wsm repo move website marketing -n
 ```
 
@@ -30,8 +30,8 @@ wsm repo move website marketing -n
 repo     acme/website -> acme/marketing/website
 edit     ~/.local/share/anfs/sources/acme/anfs/spaces/space.yml: its entry out (1 line)
 edit     ~/.local/share/anfs/sources/acme/anfs/spaces/marketing/space.yml: the entry in
-move     ~/spaces/acme/website -> ~/spaces/acme/marketing/website (one rename: its changes, stashes and branches with it)
-repair   ~/work/new-pages/website (a worktree of it: git worktree repair)
+move     ~/.local/share/anfs/spaces/acme/website -> ~/.local/share/anfs/spaces/acme/marketing/website (one rename: its changes, stashes and branches with it)
+repair   ~/.local/share/anfs/work/new-pages/website (a worktree of it: git worktree repair)
 commit   ~/.local/share/anfs/sources/acme/anfs (not committed: --commit does it)
 ```
 

@@ -9,9 +9,10 @@ something else. Each entry links the page that explains it.
 
 ### organisation
 
-A namespace that owns sources: every address of a resource starts with one (`anfs/pcm`,
-`lgat/solana`).
+A namespace that holds sources: every address of a resource starts with one (`anfs/pcm`,
+`lgat/solana`), a person's or a group's alike.
 
+- Avoid: owner (where GitHub keeps its repositories is its GitHub account)
 - See: [Sources and the catalog](sources-and-the-catalog.md#organisations-and-sources)
 
 ### source
@@ -23,8 +24,8 @@ priority among the others.
 
 ### default source
 
-The one source every organisation has: its GitHub owner's `.anfs` repository, which lists the
-organisation's other sources.
+The one source every organisation has: the `.anfs` repository of its GitHub account, which lists
+the organisation's other sources.
 
 - See: [Sources and the catalog](sources-and-the-catalog.md#organisations-and-sources)
 

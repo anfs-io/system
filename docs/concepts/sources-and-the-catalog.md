@@ -23,10 +23,10 @@ flowchart LR
 ## Organisations and sources
 
 An **organisation** is a namespace: every address names one (`anfs/pcm`, `lgat/solana`). It is
-known by its own name everywhere: `name:` in its `organization.yml`, else its GitHub owner. A
+known by its own name everywhere: `name:` in its `organization.yml`, else the GitHub account its repositories are in. A
 **source** is one repository of an organisation, `<org>/<label>`, checked out at
 `~/.local/share/anfs/sources/<org>/<label>`. Every organisation has its **default source**
-`<org>/anfs`, its GitHub owner's `.anfs` repository. anfs-io's are `anfs/anfs`, `anfs/kernel`
+`<org>/anfs`, the `.anfs` repository of its GitHub account. anfs-io's are `anfs/anfs`, `anfs/kernel`
 (the repository `system`) and `anfs/extensions` (the repository `stack`). An address never names
 a source: a resource in any of an organisation's sources is `<org>/<name>`.
 
@@ -60,9 +60,9 @@ sources:
   extensions: {origin: stack}
 ```
 
-An organisation's keys: `origin` (its GitHub owner; default its name), `resolve`, `priority`,
+An organisation's keys: `origin` (its GitHub account; default its name), `resolve`, `priority`,
 `ui` (`true`: the ui shows it; for now the dashboard lists every organisation), `sources`. A source's keys: `origin` (a repository's name at the
-organisation's owner, default its label; with a `:` or `/`, a git URL or a directory), `ref`,
+organisation's GitHub account, default its label; with a `:` or `/`, a git URL or a directory), `ref`,
 `clone` (`false`: declared, not cloned here). The URL is
 `https://github.com/<organisation's origin>/<source's origin>` (`ANFS_GITHUB` for another host,
 `ANFS_GITHUB_SSH=true` for ssh). The machine's key for an organisation must be the name it
@@ -104,7 +104,7 @@ takes only its name:
 
 ```sh
 anfs organization add acme                  # github.com/acme/.anfs, at sources/acme/anfs
-anfs organization add roteoh maxcole        # name roteoh, GitHub owner maxcole
+anfs organization add roteoh maxcole        # name roteoh, GitHub account maxcole
 anfs source add acme/tools                  # github.com/acme/tools, at sources/acme/tools
 anfs source update acme/tools
 ```

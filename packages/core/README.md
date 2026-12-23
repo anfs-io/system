@@ -155,7 +155,7 @@ flat checkout to its place (`sources/core` to `sources/anfs/kernel`, `sources/<x
 `sources/<x>/anfs`) with every link and record naming it following (`lib/anfs/rename.sh`), and
 links each `organization.yml`. A second run moves what is left.
 
-Jobs (`agm work`: worktrees under `~/work/<job>/`, on one branch) are agm's since anfs-x11ls
+Jobs (`agm work`: worktrees under `<work>/<job>/`, on one branch) are agm's since anfs-x11ls
 (anfs/agm's README, "Jobs: agm work"); `ANFS_WORK=<job> <tool>` (a job's copy of a tool) stays
 core's (`lib/anfs/work.sh`).
 

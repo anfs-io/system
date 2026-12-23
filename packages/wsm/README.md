@@ -34,9 +34,44 @@ link per file (so the directories stay real and what you put in them stays yours
 repositories its `space.yml` declares. It installs only the spaces named, not the spaces above
 it.
 
-There is one root, `WSM_SPACES_HOME` (default `~/spaces`). Set it in
-`~/.config/wsm/wsm.local.env` (`wsm.env` beside it documents it), or with `wsm config set WSM_SPACES_HOME=<dir>`; `wsm help` prints the value in use. A source's spaces are always under
-`<root>/<id>/` (`~/spaces/lgat/marketing/social`; org anfs's root space is `~/spaces/anfs`).
+There is one root, the spaces' home: `WSM_SPACES_HOME`, default `$XDG_DATA_HOME/anfs/spaces`
+(`~/.local/share/anfs/spaces`, beside the sources; wsm writes nothing in your home outside XDG).
+Set it in `~/.config/wsm/wsm.local.env` (`wsm.env` beside it documents it), with `wsm config set
+WSM_SPACES_HOME=<dir>`, or by moving the spaces there (`wsm home move spaces --to <dir>`); `wsm
+help` and `wsm home ls` print the value in use. A source's spaces are always under `<root>/<id>/`
+(`<root>/lgat/marketing/social`; org anfs's root space is `<root>/anfs`): `wsm cd <space>` goes
+there. A shorter path is your own link (`ln -s ~/.local/share/anfs/spaces ~/spaces`).
+
+### The homes: wsm home
+
+Two folders hold your work: the spaces' home and the work home (agm's jobs, `ANFS_WORK_HOME`,
+read from the environment only; default `$XDG_DATA_HOME/anfs/work`). They were `~/spaces` and
+`~/work`: a machine whose files are still there keeps using them (`old`; read only, nothing is
+moved behind your back) until `wsm home move` moves both.
+
+| Command | What |
+| --- | --- |
+| `wsm home ls` | `HOME STATUS PATH`: `spaces` and `work`, each `default`, `setting`, `environment` or `old` (the files at `~/spaces` or `~/work`); `--json` adds `default` and `previous` |
+| `wsm home path [spaces\|work]` | the path the tools use (the shell snippet exports the spaces' from it) |
+| `wsm home move [home...] [-n] [-v] [-i]` | each home (default both) from where its files are to where it belongs: its setting, else its default; one rename each (refused across filesystems, or onto a folder that is not empty) |
+| `wsm home move spaces --to DIR` | the spaces' home to DIR, `WSM_SPACES_HOME` set to it in `wsm.local.env` (the work home's place is `ANFS_WORK_HOME`'s: export it, then `wsm home move work`) |
+| `wsm home move --back` | each home back where the last move found it, the setting as it was |
+
+After the renames a move points everything that named the old place at the new one: the links
+in a home that are relative and point out of it (a space's links into the sources) or absolute
+into it; the links that point into a home from `~/.config`, `~/.local/state`, `~/.local/bin` and
+`~/.local/lib` (mise's trusted configs); every git worktree in a home (`git worktree repair`, in
+its repository, with its new path) and every repository in one with worktrees elsewhere; the
+records that hold paths (each job's `.job.yml`, wsm's, agm's and anfsd's state files; never a log
+or a run's directory); and each harness adapter's own records, through its
+`~/.local/lib/wsm.d/<package>/home` (`home plan <old> <new>` prints `<from><TAB><to>` lines and
+changes nothing, `home move <old> <new>` moves them and prints the same; wsm knows no harness).
+Each move is a line of `$WSM_STATE_HOME/home.moves` (home, from, to, the setting before, when),
+which `--back` reads; `wsm implode` says where a moved home came from. The shell snippet exports
+`WSM_SPACES_HOME` marked (`WSM_SPACES_HOME_SHELL`, the same value): the tools read a marked
+export, or an export of `~/spaces` once that is gone and the default is there, as no setting, so a
+shell or a terminal multiplexer opened before a move still finds the spaces. `anfs implode` keeps
+both homes when they hold anything. Tests: `tests/home.bats`.
 
 The tree you work in mirrors the source. `wsm new` and `wsm add` carry what you create there back
 into the source, and `wsm ls` shows what differs. The source then holds everything but the clones.
@@ -130,22 +165,22 @@ push`): pushing is the one thing wsm does to a clone after it is made, and only 
 
 With `ANFS_SCOPE=directory` (anfs's setting, `~/.config/anfs/anfs.local.env`; default `all`),
 `wsm ls`, `wsm repo ls` and `wsm skill ls` with no SPEC, run inside an organisation's folder
-(`~/spaces/lgat`, anything below it, or a source checkout of it), are that organisation's:
-`wsm ls` in `~/spaces/lgat/next/docs` is `wsm ls lgat/`, and says so on stderr (`lgat (from the
+(`<spaces>/lgat`, anything below it, or a source checkout of it), are that organisation's:
+`wsm ls` in `<spaces>/lgat/next/docs` is `wsm ls lgat/`, and says so on stderr (`lgat (from the
 current directory); --all for every organisation`). A subspace's folder scopes to its
 organisation, not to the space. A SPEC (`wsm ls cnfs/`) or `-a`/`--all` lists as before; `--json`
 is scoped the same, with no line. Outside any organisation's folder (`~`), every space. A wsm run
 by another tool lists everything (core AGENTS.md, "Lists and --json").
 
-A bare name (no `/`) follows the directory the same way: `wsm new marketing` in `~/spaces/anfs`
-creates `anfs/marketing`, and in `~/spaces/anfs/technical` (a subspace) `wsm new frontend` creates
+A bare name (no `/`) follows the directory the same way: `wsm new marketing` in `<spaces>/anfs`
+creates `anfs/marketing`, and in `<spaces>/anfs/technical` (a subspace) `wsm new frontend` creates
 `anfs/technical/frontend`, a child of the space you are in; with `-v` or `-n` it says what it took
 the name as (`wsm: new anfs/marketing (from the current directory)`). Outside every organisation's
 folder a bare name is refused (`wsm new <org>/<name>`), except an organisation's own name (its root
 space, as before). `show`, `path`, `cd`, `install` and `remove` take a bare name as the first space
 (installed, for `path`, `cd` and `remove`) of the walk up from the space you are in: a child of it,
 the space itself when the name is its last segment (`wsm show marketing` in
-`~/spaces/anfs/marketing`), a sibling, and so on up to the organisation's; with `-v` or `-n` they
+`<spaces>/anfs/marketing`), a sibling, and so on up to the organisation's; with `-v` or `-n` they
 say which (`wsm: anfs/marketing (from the current directory)`). None: a space the name is as written
 (another organisation's root, `wsm cd rws`), else exit 1 naming what was tried, never the space
 around you. Tab completion offers the same bare names, for every one of them (resolve.sh's
@@ -156,7 +191,7 @@ around you. Tab completion offers the same bare names, for every one of them (re
 `wsm new` takes a path from where you are:
 
 - **`SOURCE/PATH`** works anywhere (`wsm new lgat/tech/api`).
-- **`PATH`** is below where you are: inside the tree (`wsm new web` in `~/spaces/lgat/tech` is
+- **`PATH`** is below where you are: inside the tree (`wsm new web` in `<spaces>/lgat/tech` is
   `lgat/tech/web`), or below `spaces/` in a source checkout (anywhere else in the checkout, under
   `spaces/`, which is created if missing).
 

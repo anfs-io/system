@@ -10,7 +10,7 @@ tools that share one idea of where things come from:
 | [`pcm`](packages/pcm/README.md) | `containers/` | podman compose services, with their configuration schema and dependencies |
 | `pmm` | `machines/`, `images/` | virtual machines, and the images they run from (qemu, tart) |
 | `psm` | `skills/` | agent skills, synced to every AI agent installed |
-| [`wsm`](packages/wsm/README.md) | `spaces/` | spaces (any directory with a `space.yml`): linked into `~/spaces`, what they depend on, the repos inside them |
+| [`wsm`](packages/wsm/README.md) | `spaces/` | spaces (any directory with a `space.yml`): linked into the spaces' home (`~/.local/share/anfs/spaces`; `wsm cd <space>`), what they depend on, the repos inside them |
 | `anfs` | — | the organisations and sources every tool reads, and the commands that span them |
 
 A **source** is one repo that may hold any of those directories, and an **organisation** is the

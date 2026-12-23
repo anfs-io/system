@@ -1775,9 +1775,17 @@ help` documents the commands.
     `$WSM_STATE_HOME/backup/<source>/<path>` (`.1`, `.2` when taken). Nothing restores it, not
     `remove` (there is no record). An obstacle on the way (a file where a directory goes) is never
     moved.
-- **One root**: `WSM_SPACES_HOME` (`wsm.env`, default `~/spaces`, `~` and `$HOME` expanded). A
+- **One root**: `WSM_SPACES_HOME` (`wsm.env`, default `$XDG_DATA_HOME/anfs/spaces`, `~` and
+  `$HOME` expanded; paths.sh's `anfs_spaces_home`, which every reader calls: the old default
+  `~/spaces` while a machine's spaces are still there, until `wsm home move`; anfs-46eb9). A
   source's spaces are always under `<root>/<source>/`; there is no DIR argument. A root inside a
   source checkout is refused.
+- **Nothing in home outside XDG** (anfs-46eb9): the spaces' home and the work home default to
+  `$XDG_DATA_HOME/anfs/{spaces,work}`, beside the sources; `wsm home move` moves an old machine's
+  `~/spaces` and `~/work` there (wsm's README, "The homes"). A path another program reads only
+  from its own place (`~/.ssh`, a shell's rc files, a harness's folder, `~/Library/LaunchAgents`)
+  is that program's: only the package that needs it writes it, its plan says so, its remove takes
+  it out.
 - **Nothing is recorded.** The sources' `spaces/` say what exists (one `find` per source per run,
   `_spaces_load`); the links say what is installed. `$WSM_STATE_HOME` holds only `backup/`.
   - A space is **installed** when `<root>/<source>/<path>/space.yml` is a link to its
@@ -1847,7 +1855,7 @@ help` documents the commands.
     nearest space around it is; a space made inside one takes the files below it, whose links are
     already right. With `ANFS_SCOPE=directory` a bare name (no `/`) is a child of the space the
     directory is in, else of its organisation (scope.sh's `anfs_scope_name`; `wsm new marketing` in
-    `~/spaces/anfs` is `anfs/marketing`), said with `-v` or `-n` (`anfs_scope_note`); outside every
+    `<spaces>/anfs` is `anfs/marketing`), said with `-v` or `-n` (`anfs_scope_note`); outside every
     organisation only an organisation's own name is taken. `show`, `path`/`cd`, `install` and
     `remove` take a bare name the same way when that child is a space (`_spec_named`), else as
     always.
@@ -2846,7 +2854,7 @@ added there is colored in every list. Also only on a terminal:
 - A list of a person's things shows what they have, and `--all` what they could have (`ppm
   list`; units/cli/06's L5); `--json` stays every row, for its readers.
 - **A list follows the directory** with `ANFS_SCOPE=directory` (anfs.env; default `all`;
-  anfs-xt1ee): inside an organisation's folder (`~/spaces/lgat` or below, or a source checkout of
+  anfs-xt1ee): inside an organisation's folder (`<spaces>/lgat` or below, or a source checkout of
   it) `wsm ls`, `wsm repo ls`, `wsm skill ls`, `psm ls`, `pcm ls` and `ppm list` list only that
   organisation's, `--json` too, and say so in one line on stderr (`lgat (from the current
   directory); --all for every organisation`; not under `--json` or `-q`). `--all`, or an
@@ -3708,7 +3716,8 @@ with an adapter, found by its `meta:` key (Layering).
   `anfs bus status` has an `agents <space>` row per space.
 - **Jobs** (lib/agm/work.sh, `agm help jobs`; anfs/anfs's `anfs work` until anfs-x11ls: jobs
   are agents' work): `agm work new|add|ls|show|path|cd|env|run|rm`, methods `agm.work.*`. A job is
-  `$ANFS_WORK_HOME/<job>/` (default `~/work`): a worktree of each repo on the branch `<job>` and
+  `$ANFS_WORK_HOME/<job>/` (default `$XDG_DATA_HOME/anfs/work`, work.sh's `anfs_work_home`; `~/work`
+  while a machine's jobs are still there): a worktree of each repo on the branch `<job>` and
   `.job.yml`; its number gives its isolation variables ("Jobs testing at once"). anfsd's dispatch
   runs `agm work new|path|env` for a rule's `job:` (anfs/anfsd depends on anfs/agm); `agm work
   cd` is agm's shell function (`20-tools/agm.sh`, through `_anfs_cd`). `ANFS_WORK=<job> <tool>`
@@ -4929,7 +4938,7 @@ are the ones it wrote).
 
 ## Running a job's code: ANFS_WORK
 
-`ANFS_WORK=<job> <tool> ...` runs a job's copy of the tool (`~/work/<job>/`, anfs/anfs's `anfs
+`ANFS_WORK=<job> <tool> ...` runs a job's copy of the tool (`<work>/<job>/`, anfs/anfs's `anfs
 work`), with the job's libraries, on **live data**: this machine's sources, settings, state and
 machines. It is how a person tries a branch before it merges (`ANFS_WORK=config-03 pcm list`);
 anything the command changes, it changes for real. Tests never use it: they run a checkout's
@@ -4955,8 +4964,8 @@ code by path under a temp `HOME`, and `agm work run`/`env` and every test helper
 
 - **`lib/anfs/work.sh`** (bootstrap set): only the copy run as `~/.local/bin/<tool>` hands over
   (`$HOME` as given or canonical), so a job's copy, a test's or a checkout run by path never does:
-  no loop, no marker. The job is `${ANFS_WORK_HOME:-~/work}/$ANFS_WORK` with a `.job.yml`; none, or
-  a name with a `/` or a leading dot: `anfs: no job <job> in ~/work (agm work list)`, exit 64. The
+  no loop, no marker. The job is `<work home>/$ANFS_WORK` (`anfs_work_home`) with a `.job.yml`; none, or
+  a name with a `/` or a leading dot: `anfs: no job <job> in <work home> (agm work list)`, exit 64. The
   copy: the installed link's text reads `.../sources/<org>/<label>/<rest>`, the copy is
   `<job>/<label>/<rest>` (`<job>/<org>/<rest>` for a default source, `<label>` anfs) when the job
   has that worktree and the file; then `exec`, arguments
@@ -4981,7 +4990,7 @@ code by path under a temp `HOME`, and `agm work run`/`env` and every test helper
 ## Development
 
 The work is in the anfs space's docs store, [anfs-io/docs](https://github.com/anfs-io/docs)
-(cloned as `~/spaces/anfs/docs`): units (`units/<unit>.md`), items (`items/<id>-<slug>.md`)
+(cloned as `<spaces>/anfs/docs`): units (`units/<unit>.md`), items (`items/<id>-<slug>.md`)
 and documents, written to dsm's [FORMAT.md](packages/dsm/FORMAT.md) (the `dsm` skill is the short
 form):
 1. Read the unit for its objective and decisions (`dsm show <unit>`), then the item you work on
@@ -5328,7 +5337,7 @@ It runs the working tree's pmm under a temp `HOME` with its own `PMM_SOCK_DIR` a
 the source `anfs/kernel` (its images, and the catalog their ISOs are in); only the ISO store is the
 real one.
 
-**Jobs testing at once** (agm's `agm work`: a job is `~/work/<job>/`, worktrees on one
+**Jobs testing at once** (agm's `agm work`: a job is `<work>/<job>/`, worktrees on one
 branch). `agm work run <job> [repo] -- <cmd>` sets the job's variables, from its number `n`, and
 runs the command in the job's directory or that repo's worktree (`agm work run a core -- bats
 packages/pmm/tests`); the tests use the variables when they are set:
@@ -5336,7 +5345,7 @@ packages/pmm/tests`); the tests use the variables when they are set:
 | Variable | Value | Used by |
 | --- | --- | --- |
 | `ANFS_WORK_JOB`, `ANFS_WORK_NUMBER` | the job's name and number | the harness's box names (`anfs-test-<distro>-<n>`), the tart lock's holder |
-| `ROUNDTRIP_SRC_ROOT` | `~/work/<job>` | the round trips: the job's trees |
+| `ROUNDTRIP_SRC_ROOT` | `<work>/<job>` | the round trips: the job's trees |
 | `PMM_SOCK_DIR` | `/tmp/pmm-work-<uid>-<n>` | pmm's helper (`<dir>/bats`) and e2e (a fresh `<dir>/e2e.*`) |
 | `PMM_SSH_PORT_BASE` | `2222 + 100 × n` | pmm's helper (machine suites from it, image suites 50 above) and e2e |
 | `TMPDIR` | `/tmp/anfs-work-<uid>-<n>` | every `mktemp` |

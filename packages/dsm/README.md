@@ -139,9 +139,9 @@ A store kept before dsm has its settings in `chorus.yml` and its commits trailer
 progress is not counted until it is:
 
 ```bash
-dsm migrate ~/spaces/<space>/docs -n     # what it would do
-dsm migrate ~/spaces/<space>/docs --commit --item <id>   # each commit: Dsm-Item: <id>
-dsm lint ~/spaces/<space>/docs
+dsm migrate <spaces>/<space>/docs -n     # what it would do
+dsm migrate <spaces>/<space>/docs --commit --item <id>   # each commit: Dsm-Item: <id>
+dsm lint <spaces>/<space>/docs
 ```
 
 It writes `.anfs/store.yml` from the old settings (keys that are not dsm's stay in the old file),
