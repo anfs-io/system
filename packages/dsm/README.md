@@ -134,8 +134,8 @@ loading, deriving, the query, formatting), the median of `-n` runs, one TSV line
 
 ## Moving a store onto dsm
 
-A store kept before dsm has its settings in `chorus.yml` and its commits trailered
-`Chorus-Item:`. dsm reads such a store, but `dsm lint` reports it as not migrated and its items'
+A store kept before dsm has its settings in the old file, `chorus.yml`, and its commits under
+the old trailer, `Chorus-Item:`. dsm reads such a store, but `dsm lint` reports it as not migrated and its items'
 progress is not counted until it is:
 
 ```bash

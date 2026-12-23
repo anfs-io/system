@@ -226,7 +226,7 @@ machines: []                             # running|stopped
 `psm`, `wsm` and `podman`, `node`, `varlock`, and the skills; **no background process** (no
 container, no machine, no service). `install.sh` ends with `stm install system -y` (then any extra
 packages). **Scaling up** (several machines, agents run for you) is the stack **`bus`**
-(`stacks/bus`, anfs-1cmao: chorus's stack renamed and moved here, its resources all core's; the
+(`stacks/bus`, anfs-1cmao: its resources all core's; the
 `agents` stack until anfs-mku3m, its record moved by stm and ppm upgrade, `stack_tidy_renamed`):
 `stacks: [anfs/system]`, anfs/nats and anfs/anfsd (the bus), anfs/agm, and the skills agm, dsm
 and orient. The dashboard is the stack **`ui`** (`stacks/ui`: `stacks: [anfs/bus]`, `anfs/ui`
@@ -493,7 +493,7 @@ requires: {postgres: "17-18"}               # the shared services' versions it s
   package goes once nobody else asks for it; its summary lists them), `pcm implode` lets go of
   every `container:` claim. `pcm show` says them (`packages`). A container depends on what it
   needs, never says "install X": anfs/ui `depends: [nats, anfsd]`, so the bus comes with it by any
-  route (chorus decision 20, the person 2026-12-15). (pcm 0.13's optional `x-pcm.mounts`
+  route (the person, 2026-12-15). (pcm 0.13's optional `x-pcm.mounts`
   `source:`, a host path mounted only when it existed, is gone with it: a mount a service needs
   is required; pcm 0.14.)
 - **`plugins:` is the code other packages add to the service** (`lib/pcm/plugins.sh`, anfs-skck):
@@ -3739,7 +3739,7 @@ with an adapter, found by its `meta:` key (Layering).
   and `notify` are recorded, not run (the adapters', the session host's). `agm hook ls|show`
   (`show` names each value's layer). A harness says the events its adapter runs in
   `meta.harness.hooks.events`; `agm check` reports a declared event one cannot run.
-- **The guard** (anfs-1cmao: chorus's, moved): the before-edit hook's `guard` action
+- **The guard** (anfs-1cmao): the before-edit hook's `guard` action
   (`agents.hooks.before-edit.guard`: a level, or `{level, except}`), in the hooks' cascade
   (`except` a union, each space naming only its own repositories: another space's id is left out
   and said, anfs-r43pk), then `AGM_GUARD_LEVEL` (this machine's). The level is a policy

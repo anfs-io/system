@@ -2008,7 +2008,7 @@ _in_repository() {
 
 # --- Roles: what a repository is to its space (anfs-49apq) ------------------------------------
 #
-# A repositories entry's role: (space.schema.yml): docs (the space's docs store, chorus's), register
+# A repositories entry's role: (space.schema.yml): docs (the space's docs store, dsm's), register
 # (where the space publishes notices and reads them), reference (read, never governed: a spec, a
 # vendored repo) or code (the default: what a docs store governs). Some roles are looked up the
 # tree (WSM_ROLES_UP): a space without one asks its parent, the nearest space whose id is a prefix

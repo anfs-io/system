@@ -160,7 +160,7 @@ ensure_packages() {
 }
 
 # `pcm remove`: let go of what service $1 asked ppm for. ppm removes each package nobody else
-# asks for, and says what it keeps (`keep   anfs/nats: still asked for by stack:anfs/chorus`).
+# asks for, and says what it keeps (`keep   anfs/nats: still asked for by stack:anfs/bus`).
 release_packages() {
   local claim
   local -a pkgs=()

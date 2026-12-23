@@ -563,7 +563,7 @@ _stack_target() {
 }
 
 # A container or a machine a stack's record holds that its manifest no longer declares (anfs/ui,
-# which anfs/system 0.2.0 dropped for the chorus stack: units/chorus.md decision 20) is let go of
+# which anfs/system 0.2.0 dropped: the base runs nothing, the person 2026-12-15) is let go of
 # at the next install: left on the machine as it is, out of the record, so `stm remove` of the
 # stack never removes it and a stack that declares it now holds it. Said, one line each. Packages
 # and skills dropped from a manifest keep their claims (BACKLOG) while they are installed; one

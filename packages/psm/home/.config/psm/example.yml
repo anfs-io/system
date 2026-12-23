@@ -15,7 +15,7 @@
 #       description: My agent skills
 #       skills:
 #         - anfs/pmm-images                  # a source's skill: linked, live
-#         - anfs/chorus
+#         - anfs/dsm
 #         - mattpocock/skills:grill-with-docs   # npx's, one skill
 #         - obra/superpowers                 # npx's, every skill of the repo
 #

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # anfs: the bus, NATS with JetStream and anfsd, as their packages (anfs/nats, anfs/anfsd) install
 # them and `anfs bus` (anfs/anfsd's anfs-bus) runs them. anfs/nats's, ~/.local/lib/anfs.d/nats/
-# (one link): the base (anfs/system) has no bus and ships nothing of it (units/chorus.md decision
-# 20); the chorus stack installs anfs/nats and anfs/anfsd. One definition of each service, of NATS's
+# (one link): the base (anfs/system) has no bus and ships nothing of it (the person,
+# 2026-12-15); the bus stack installs anfs/nats and anfs/anfsd. One definition of each service, of NATS's
 # rendered config and of where anfsd's binary is, so the hooks and anfs bus never disagree.
 #
 #   NATS     ~/.local/state/nats/ (0700): server.conf (0600, rendered from nats.env: never edit),
@@ -211,7 +211,7 @@ anfs_bus_nats_load() {
 
 # The JetStream API a consumer of ANFS needs (its own durable consumers, fetch, ack): reader's and
 # every layer's publisher's; never stream management. The $JS.*.API forms reach another domain's
-# ANFS over a leaf connection (a leaf reading its hub's: chorus-notify)
+# ANFS over a leaf connection (a leaf reading its hub's: anfsd's notify)
 ANFS_BUS_CONSUMER_API='"$JS.API.INFO", "$JS.API.STREAM.INFO.ANFS",
           "$JS.API.CONSUMER.*.ANFS.>", "$JS.API.CONSUMER.DURABLE.CREATE.ANFS.>",
           "$JS.API.CONSUMER.MSG.NEXT.ANFS.>", "$JS.ACK.ANFS.>", "$JS.ACK.*.*.ANFS.>",
