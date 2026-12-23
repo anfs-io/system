@@ -8,8 +8,8 @@ module Anfs
     module Tools
       # the agent manager: agents, harnesses, and what each runs
       #
-      # The tool agm (anfs/agm). agm: 16 methods, the groups harness, host, guard, skip, hook, config,
-      # run.
+      # The tool agm (anfs/agm). agm: 16 methods, the groups harness, host, session, guard, skip,
+      # hook, config, run, work, interaction.
       class Agm < ::Anfs::SDK::Tool
         # The agm harness commands
         def harness
@@ -19,6 +19,11 @@ module Anfs
         # The agm host commands
         def host
           @host ||= Host.new(@client)
+        end
+
+        # The agm session commands
+        def session
+          @session ||= Session.new(@client)
         end
 
         # The agm guard commands
@@ -44,6 +49,16 @@ module Anfs
         # The agm run commands
         def run
           @run ||= Run.new(@client)
+        end
+
+        # The agm work commands
+        def work
+          @work ||= Work.new(@client)
+        end
+
+        # The agm interaction commands
+        def interaction
+          @interaction ||= Interaction.new(@client)
         end
 
         # The result of agm.list: a row with the fields agent (String, nil), budget_usd (Numeric, nil),
@@ -106,16 +121,17 @@ module Anfs
         )
 
         # The result of agm.status: a row with the fields agent (String, nil), budget_usd (String, nil),
-        # definition (String, nil), dir (String, nil), harness (String, nil), pid (String, nil), reason
-        # (String, nil), restarts (String, nil), role (String, nil), session (String, nil), since (String,
-        # nil), space (String, nil), space_id (String, nil), spent (String, nil), spent_usd (String, nil),
-        # status (String, nil), updated (String, nil).
+        # definition (String, nil), dir (String, nil), harness (String, nil), name (String, nil), pid (String,
+        # nil), reason (String, nil), restarts (String, nil), role (String, nil), session (String, nil), since
+        # (String, nil), space (String, nil), space_id (String, nil), spent (String, nil), spent_usd (String,
+        # nil), status (String, nil), updated (String, nil).
         StatusResult = ::Anfs::SDK::Result.define(
           agent: nil,
           budget_usd: nil,
           definition: nil,
           dir: nil,
           harness: nil,
+          name: nil,
           pid: nil,
           reason: nil,
           restarts: nil,
@@ -274,7 +290,7 @@ module Anfs
           call("agm.show", params, &)
         end
 
-        # Give every harness the instructions, skills and MCP servers declared
+        # Give each harness the declared instructions, skills, MCP servers
         #
         # Give every installed harness what is declared for it: your instructions file
         # (AGM_INSTRUCTIONS, linked where each harness reads its user instructions; a
@@ -460,7 +476,8 @@ module Anfs
         # crashed, budget (its budget_usd spent in 24 h: stopped until older spend
         # leaves the window), paused (dispatch is paused), down (agm down), off
         # (ANFSD_AGENTS=off, or the space's dispatcher: none), invalid, or not started
-        # (anfsd has not seen it). SPENT: USD in the last 24 h, of its budget
+        # (anfsd has not seen it). SPENT: USD in the last 24 h, of its budget. NAME:
+        # its session's on the session host (agm session ls), when it has one
         #
         # Method agm.status (agm status). Grant: read. Package: anfs/agm.
         # Experimental: it may change or go in any release.
@@ -471,6 +488,7 @@ module Anfs
         # @param harness [String, Array<String>] Only the rows whose harness matches: globs (--harness=GLOBS)
         # @param spent [String, Array<String>] Only the rows whose spent matches: globs (--spent=GLOBS)
         # @param since [String, Array<String>] Only the rows whose since matches: globs (--since=GLOBS)
+        # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
         # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
         # @param space_id [String, Array<String>] Only the rows whose space_id matches: globs
         #   (--space_id=GLOBS)
@@ -501,6 +519,7 @@ module Anfs
           harness: nil,
           spent: nil,
           since: nil,
+          name: nil,
           space: nil,
           space_id: nil,
           role: nil,
@@ -525,6 +544,7 @@ module Anfs
             "harness" => harness,
             "spent" => spent,
             "since" => since,
+            "name" => name,
             "space" => space,
             "space_id" => space_id,
             "role" => role,
@@ -548,7 +568,10 @@ module Anfs
         #
         # Join a long-running agent's session at your terminal, as its harness allows
         # (its adapter says how): agm stops it (down), runs the harness on its session
-        # here, and starts it again when you leave (up). AGENT is <space>/<role>
+        # here, and starts it again when you leave (up). AGENT is a session's
+        # friendly name (agm session ls): the space for its coordinator
+        # (anfs/marketing), <space>/<role>, <space>/<n> for an ad-hoc one; or its raw
+        # name. On herdr-core, C-\ detaches
         #
         # Method agm.attach (agm attach). Grant: terminal (it needs a person at a terminal: raises
         # NeedsTerminal). Package: anfs/agm.
@@ -1026,6 +1049,139 @@ module Anfs
               "pattern" => pattern
             }
             call("agm.host.list", params, &)
+          end
+        end
+
+        # agm session: 2 methods
+        class Session < ::Anfs::SDK::Tool
+          # The result of agm.session.list: a row with the fields agent (String, nil), harness (String, nil),
+          # host (String, nil), model (String, nil), name (String, nil), org (String, nil), role (String, nil),
+          # session (String, nil), since (String, nil), space (String, nil), status (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            agent: nil,
+            harness: nil,
+            host: nil,
+            model: nil,
+            name: nil,
+            org: nil,
+            role: nil,
+            session: nil,
+            since: nil,
+            space: nil,
+            status: nil
+          )
+
+          # agm's sessions on the session host, by friendly name
+          #
+          # Each session agm started (or an hc template, through agm session new) on the
+          # session host: SESSION its friendly name (the space's path for its coordinator,
+          # the path and the role for another role, the path and a number, by start
+          # order, for one with no role: anfs/marketing, anfs/marketing/writer,
+          # anfs/marketing/2), NAME the host's (the space's id and a random suffix),
+          # STATUS running, idle, blocked, exited or unknown (the host's word). Its labels
+          # (org, space, harness, agent, role, model) are the meaning; agm attach takes
+          # either name
+          #
+          # Method agm.session.list (agm session list; aliases: ls). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param session [String, Array<String>] Only the rows whose session matches: globs (--session=GLOBS)
+          # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param harness [String, Array<String>] Only the rows whose harness matches: globs (--harness=GLOBS)
+          # @param role [String, Array<String>] Only the rows whose role matches: globs (--role=GLOBS)
+          # @param since [String, Array<String>] Only the rows whose since matches: globs (--since=GLOBS)
+          # @param org [String, Array<String>] Only the rows whose org matches: globs (--org=GLOBS)
+          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
+          # @param agent [String, Array<String>] Only the rows whose agent matches: globs (--agent=GLOBS)
+          # @param model [String, Array<String>] Only the rows whose model matches: globs (--model=GLOBS)
+          # @param host [String, Array<String>] Only the rows whose host matches: globs (--host=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            yes: nil,
+            session: nil,
+            name: nil,
+            status: nil,
+            harness: nil,
+            role: nil,
+            since: nil,
+            org: nil,
+            space: nil,
+            agent: nil,
+            model: nil,
+            host: nil,
+            sort: nil,
+            columns: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "session" => session,
+              "name" => name,
+              "status" => status,
+              "harness" => harness,
+              "role" => role,
+              "since" => since,
+              "org" => org,
+              "space" => space,
+              "agent" => agent,
+              "model" => model,
+              "host" => host,
+              "sort" => sort,
+              "columns" => columns,
+              "pattern" => pattern
+            }
+            call("agm.session.list", params, &)
+          end
+
+          # Start a session of a harness in the space here, named and labelled
+          #
+          # Start the harness's command (default claude) in a session on the session
+          # host, in the space at --dir (default the current directory): named by the
+          # space's id and a random suffix, labelled org, space, harness, role and model
+          # (when given; --model also goes to the harness). Refused outside an organisation's spaces. Without
+          # --role it is
+          # ad-hoc, numbered in its space. Its environment is the host's (your login
+          # shell's). anfs/herdr's hc template runs this for `hc run claude`
+          #
+          # Method agm.session.new (agm session new). Grant: write. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dir [String, Numeric] The session's directory (default: the current one) (dir)
+          # @param role [String, Numeric] Its role (one session of a role a space) (role)
+          # @param model [String, Numeric] Its model: the harness's --model, and its label (model)
+          # @param keep [Boolean] The host keeps it after its stop (herdr: back as a shell in its folder)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param harness [String, Numeric] (the argument [harness])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def new(
+            dir: nil,
+            role: nil,
+            model: nil,
+            keep: nil,
+            yes: nil,
+            harness: nil,
+            &
+          )
+            params = {
+              "dir" => dir,
+              "role" => role,
+              "model" => model,
+              "keep" => keep,
+              "yes" => yes,
+              "harness" => harness
+            }
+            call("agm.session.new", params, &)
           end
         end
 
@@ -1736,6 +1892,427 @@ module Anfs
               "run" => run
             }
             call("agm.run.stop", params, &)
+          end
+        end
+
+        # agm work: 9 methods
+        class Work < ::Anfs::SDK::Tool
+          # The result of agm.work.list: a row with the fields branch (String, nil), job (String, nil), number
+          # (String, nil), repos (Array<String>), status (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            branch: nil,
+            job: nil,
+            number: nil,
+            repos: :array,
+            status: nil
+          )
+
+          # The result of agm.work.show: the object with the fields created (String, nil), dir (String, nil),
+          # env (Array<String>), job (String, nil), number (Numeric, nil), repos (Array<Hash>), status (String,
+          # nil).
+          #
+          # ShowResult::ReposItem: ahead (String, nil), branch (String, nil), main (String, nil), name (String,
+          # nil), origin (String, nil), path (String, nil), state (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            created: nil,
+            dir: nil,
+            env: :array,
+            job: nil,
+            number: nil,
+            repos: ::Anfs::SDK::Result.many(
+              ahead: nil,
+              branch: nil,
+              main: nil,
+              name: nil,
+              origin: nil,
+              path: nil,
+              state: nil
+            ),
+            status: nil
+          )
+
+          # Make a job: a worktree of each repo on a new branch <job>
+          #
+          # The branches are cut from REF (default: each repo's main). A repo is a source,
+          # by its id (anfs/kernel, rjayroach/anfs) or by its label alone when one source
+          # has it (kernel), or a repository an installed space clones (docs). A source's
+          # worktree is named for it: its label (kernel), its organisation's name for an
+          # organisation's default source (rjayroach). With no repo: anfs/kernel
+          #
+          # Method agm.work.new (agm work new). Grant: write. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param from [String, Numeric] Cut the branches from REF (REF)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param job [String, Numeric] (required; the argument job)
+          # @param repo [String, Numeric, Array<String, Numeric>] (the argument [repo...])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def new(
+            job:,
+            from: nil,
+            yes: nil,
+            repo: nil,
+            &
+          )
+            params = {
+              "from" => from,
+              "yes" => yes,
+              "job" => job,
+              "repo" => repo
+            }
+            call("agm.work.new", params, &)
+          end
+
+          # Another repo joins a job: a worktree on the job's branch
+          #
+          # Method agm.work.add (agm work add). Grant: write. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param job [String, Numeric] (required; the argument job)
+          # @param repo [String, Numeric, Array<String, Numeric>] (required; the argument repo...)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def add(
+            job:,
+            repo:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "job" => job,
+              "repo" => repo
+            }
+            call("agm.work.add", params, &)
+          end
+
+          # Every job: its branch, repos, status and number
+          #
+          # A job's status is the worst of its repos': missing, dirty, ahead N, clean, merged
+          #
+          # Method agm.work.list (agm work list; aliases: ls). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param job [String, Array<String>] Only the rows whose job matches: globs (--job=GLOBS)
+          # @param branch [String, Array<String>] Only the rows whose branch matches: globs (--branch=GLOBS)
+          # @param repos [String, Array<String>] Only the rows whose repos matches: globs (--repos=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param number [String, Array<String>] Only the rows whose number matches: globs (--number=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            yes: nil,
+            job: nil,
+            branch: nil,
+            repos: nil,
+            status: nil,
+            number: nil,
+            sort: nil,
+            columns: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "job" => job,
+              "branch" => branch,
+              "repos" => repos,
+              "status" => status,
+              "number" => number,
+              "sort" => sort,
+              "columns" => columns,
+              "pattern" => pattern
+            }
+            call("agm.work.list", params, &)
+          end
+
+          # One job: its repos' worktrees and branches, its number and variables
+          #
+          # Each repo: its worktree, branch, commits ahead of main and whether it is dirty.
+          #
+          # Method agm.work.show (agm work show). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param job [String, Numeric] (required; the argument job)
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            job:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "job" => job
+            }
+            call("agm.work.show", params, &)
+          end
+
+          # The job's directory, or one repo's worktree in it
+          #
+          # Method agm.work.path (agm work path). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param job [String, Numeric] (required; the argument job)
+          # @param repo [String, Numeric] (the argument [repo])
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def path(
+            job:,
+            yes: nil,
+            repo: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "job" => job,
+              "repo" => repo
+            }
+            call("agm.work.path", params, &)
+          end
+
+          # Go to the job's directory, or a repo's worktree
+          #
+          # It needs agm's shell function (~/.config/sh/20-tools/agm.sh).
+          #
+          # Method agm.work.cd (agm work cd). Grant: write. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param job [String, Numeric] (required; the argument job)
+          # @param repo [String, Numeric] (the argument [repo])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def cd(
+            job:,
+            yes: nil,
+            repo: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "job" => job,
+              "repo" => repo
+            }
+            call("agm.work.cd", params, &)
+          end
+
+          # The job's isolation variables as export lines
+          #
+          # After unset ANFS_WORK ANFS_WORK_SAID ANFS_EVENT_SPOOL:
+          # eval "$(agm work env <job>)"
+          #
+          # Method agm.work.env (agm work env). Grant: write. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param job [String, Numeric] (required; the argument job)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def env(
+            job:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "job" => job
+            }
+            call("agm.work.env", params, &)
+          end
+
+          # Run a command with the job's variables set
+          #
+          # In the job's directory, or in one repo's worktree; the command's exit status is
+          # run's: agm work run <job> [repo] -- <cmd...>
+          #
+          # Method agm.work.run (agm work run). Grant: write. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param job [String, Numeric] (required; the argument job)
+          # @param cmd [String, Numeric, Array<String, Numeric>] (required; the argument cmd...)
+          # @param passthrough [Array<String>] Words the command passes on, appended as given
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def run(
+            job:,
+            cmd:,
+            yes: nil,
+            passthrough: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "job" => job,
+              "cmd" => cmd,
+              "passthrough" => passthrough
+            }
+            call("agm.work.run", params, &)
+          end
+
+          # Remove the worktrees, the branches merged into main, and the directory
+          #
+          # Refuses a dirty worktree, a branch with commits not in main, or files in the job's
+          # directory that are in no worktree (empty directories and Claude Code's .claude/.cc-writes
+          # are none)
+          #
+          # Method agm.work.remove (agm work remove; aliases: rm). Grant: write. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param force [Boolean] Remove anyway, after saying what would be lost
+          # @param yes [Boolean] With -f, do not ask before losing the work
+          # @param job [String, Numeric] (required; the argument job)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def remove(
+            job:,
+            force: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "force" => force,
+              "yes" => yes,
+              "job" => job
+            }
+            call("agm.work.remove", params, &)
+          end
+        end
+
+        # agm interaction: 2 methods
+        class Interaction < ::Anfs::SDK::Tool
+          # The result of agm.interaction.list: a row with the fields at (String, nil), kind (String, nil),
+          # layers (Array<String>), rot (String, nil), space (String, nil), what (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            at: nil,
+            kind: nil,
+            layers: :array,
+            rot: nil,
+            space: nil,
+            what: nil
+          )
+
+          # Create one candidate
+          #
+          # Create one candidate: a line appended to
+          # ~/.local/state/agm/interactions/<YYYY-MM>.jsonl, with the space and role it
+          # is run from and the session. Changes nothing else and asks nobody. In a
+          # dispatched run it prints the line instead (a warning, exit 0)
+          #
+          # Method agm.interaction.new (agm interaction new). Grant: write. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param kind [String, Numeric] ask, dialogue, relay, workaround or other (required)
+          #   (INTERACTION-KIND)
+          # @param layers [String, Numeric] The layers it is between, comma-separated: anfs,cnfs (required)
+          #   (LAYERS)
+          # @param what [String, Numeric] What happened, one line (required) (TEXT)
+          # @param why [String, Numeric] Why a structured exchange would pay (TEXT)
+          # @param cost [String, Numeric] What it cost as it happened: person relays, days waiting, tokens,
+          #   rework (TEXT)
+          # @param rot [String, Numeric] Return on tokens of a structured exchange: high, medium or low (ROT)
+          # @param link [String, Numeric, Array<String, Numeric>] A path, URL or id it is about; may be repeated
+          #   (REF; repeatable)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def new(
+            kind: nil,
+            layers: nil,
+            what: nil,
+            why: nil,
+            cost: nil,
+            rot: nil,
+            link: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "kind" => kind,
+              "layers" => layers,
+              "what" => what,
+              "why" => why,
+              "cost" => cost,
+              "rot" => rot,
+              "link" => link && Array(link),
+              "yes" => yes
+            }
+            call("agm.interaction.new", params, &)
+          end
+
+          # The candidates created, newest last
+          #
+          # The candidates created, newest last: INTERACTION (when it was created) SPACE
+          # KIND LAYERS ROT WHAT, then N candidates on a terminal. --json: the records
+          # as written
+          #
+          # Method agm.interaction.list (agm interaction list; aliases: ls). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param since [String, Numeric] Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)
+          #   (WHEN)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param at [String, Array<String>] Only the rows whose at matches: globs (--at=GLOBS)
+          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
+          # @param kind [String, Array<String>] Only the rows whose kind matches: globs (--kind=GLOBS)
+          # @param layers [String, Array<String>] Only the rows whose layers matches: globs (--layers=GLOBS)
+          # @param rot [String, Array<String>] Only the rows whose rot matches: globs (--rot=GLOBS)
+          # @param what [String, Array<String>] Only the rows whose what matches: globs (--what=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            since: nil,
+            yes: nil,
+            at: nil,
+            space: nil,
+            kind: nil,
+            layers: nil,
+            rot: nil,
+            what: nil,
+            sort: nil,
+            columns: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "since" => since,
+              "yes" => yes,
+              "at" => at,
+              "space" => space,
+              "kind" => kind,
+              "layers" => layers,
+              "rot" => rot,
+              "what" => what,
+              "sort" => sort,
+              "columns" => columns,
+              "pattern" => pattern
+            }
+            call("agm.interaction.list", params, &)
           end
         end
       end

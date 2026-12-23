@@ -333,7 +333,7 @@ module Anfs
         # Validate and start services
         #
         # Validate and start services; <org>/ is every service that
-        # organisation defines (`anfs install` uses this)
+        # organisation defines (`anfs source install` uses this)
         #
         # Method pcm.install (pcm install). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.

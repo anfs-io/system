@@ -8,7 +8,8 @@ module Anfs
     module Tools
       # packages: your tools and their config, from the anfs sources
       #
-      # The tool ppm. ppm: 11 methods, the groups software, category, file, config.
+      # The tool ppm. ppm: 11 methods, the groups software, category, file, container, user, vm,
+      # config.
       class Ppm < ::Anfs::SDK::Tool
         # The ppm software commands
         def software
@@ -23,6 +24,21 @@ module Anfs
         # The ppm file commands
         def file
           @file ||= File.new(@client)
+        end
+
+        # The ppm container commands
+        def container
+          @container ||= Container.new(@client)
+        end
+
+        # The ppm user commands
+        def user
+          @user ||= User.new(@client)
+        end
+
+        # The ppm vm commands
+        def vm
+          @vm ||= Vm.new(@client)
         end
 
         # The ppm config commands
@@ -778,6 +794,586 @@ module Anfs
               "file" => file
             }
             call("ppm.file.unprotect", params, &)
+          end
+        end
+
+        # ppm container: 9 methods
+        class Container < ::Anfs::SDK::Tool
+          # The boxes and their snapshots
+          #
+          # Method ppm.container.list (ppm container list; aliases: ls). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes
+            }
+            call("ppm.container.list", params, &)
+          end
+
+          # Build the box's image (up builds it when missing); options go to podman build
+          #
+          # Method ppm.container.build (ppm container build). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param distro [String, Numeric] (required; the argument distro)
+          # @param passthrough [Array<String>] Words the command passes on, appended as given
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def build(
+            distro:,
+            yes: nil,
+            passthrough: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "distro" => distro,
+              "passthrough" => passthrough
+            }
+            call("ppm.container.build", params, &)
+          end
+
+          # Start it: pcm up anfs-test-<distro>
+          #
+          # Method ppm.container.up (ppm container up; aliases: start). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param distro [String, Numeric] (required; the argument distro)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def up(
+            distro:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "distro" => distro
+            }
+            call("ppm.container.up", params, &)
+          end
+
+          # Stop it
+          #
+          # Method ppm.container.down (ppm container down; aliases: stop). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param distro [String, Numeric] (required; the argument distro)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def down(
+            distro:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "distro" => distro
+            }
+            call("ppm.container.down", params, &)
+          end
+
+          # Login shell as a test user (owner or other)
+          #
+          # Method ppm.container.shell (ppm container shell). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param distro [String, Numeric] (required; the argument distro)
+          # @param user [String, Numeric] (the argument [user])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def shell(
+            distro:,
+            yes: nil,
+            user: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "distro" => distro,
+              "user" => user
+            }
+            call("ppm.container.shell", params, &)
+          end
+
+          # Run install.sh from the working tree: [owner|other] [--pushed] [installer args]
+          #
+          # (--pushed: from GitHub)
+          #
+          # Method ppm.container.install (ppm container install). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param distro [String, Numeric] (required; the argument distro)
+          # @param word [String, Numeric, Array<String, Numeric>] (the argument [word...])
+          # @param passthrough [Array<String>] Words the command passes on, appended as given
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def install(
+            distro:,
+            yes: nil,
+            word: nil,
+            passthrough: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "distro" => distro,
+              "word" => word,
+              "passthrough" => passthrough
+            }
+            call("ppm.container.install", params, &)
+          end
+
+          # Save the box (no name lists its snapshots)
+          #
+          # Method ppm.container.snapshot (ppm container snapshot). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask before replacing a snapshot of that name
+          # @param distro [String, Numeric] (required; the argument distro)
+          # @param snapshot [String, Numeric] (the argument [snapshot])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def snapshot(
+            distro:,
+            yes: nil,
+            snapshot: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "distro" => distro,
+              "snapshot" => snapshot
+            }
+            call("ppm.container.snapshot", params, &)
+          end
+
+          # Recreate it from a snapshot, or from scratch
+          #
+          # Method ppm.container.reset (ppm container reset). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask before replacing its data
+          # @param distro [String, Numeric] (required; the argument distro)
+          # @param snapshot [String, Numeric] (the argument [snapshot])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def reset(
+            distro:,
+            yes: nil,
+            snapshot: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "distro" => distro,
+              "snapshot" => snapshot
+            }
+            call("ppm.container.reset", params, &)
+          end
+
+          # Remove it and its snapshots
+          #
+          # Method ppm.container.remove (ppm container remove; aliases: rm). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask before deleting
+          # @param distro [String, Numeric] (required; the argument distro)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def remove(
+            distro:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "distro" => distro
+            }
+            call("ppm.container.remove", params, &)
+          end
+        end
+
+        # ppm user: 5 methods
+        class User < ::Anfs::SDK::Tool
+          # Create a user with your authorized_keys
+          #
+          # Method ppm.user.add (ppm user add). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param sudo [Boolean] With passwordless sudo
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param user [String, Numeric] (required; the argument user)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def add(
+            user:,
+            sudo: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "sudo" => sudo,
+              "yes" => yes,
+              "user" => user
+            }
+            call("ppm.user.add", params, &)
+          end
+
+          # Remove a non-system user and its home directory
+          #
+          # Method ppm.user.remove (ppm user remove; aliases: rm). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param user [String, Numeric] (required; the argument user)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def remove(
+            user:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "user" => user
+            }
+            call("ppm.user.remove", params, &)
+          end
+
+          # Open a login shell as the user
+          #
+          # Method ppm.user.login (ppm user login). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param ssh [Boolean] Share your ssh agent
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param user [String, Numeric] (required; the argument user)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def login(
+            user:,
+            ssh: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "ssh" => ssh,
+              "yes" => yes,
+              "user" => user
+            }
+            call("ppm.user.login", params, &)
+          end
+
+          # Run the ppm bootstrap installer as the user
+          #
+          # Method ppm.user.install (ppm user install). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param user [String, Numeric] (required; the argument user)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def install(
+            user:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "user" => user
+            }
+            call("ppm.user.install", params, &)
+          end
+
+          # add --sudo (if needed), install, then login --ssh
+          #
+          # Method ppm.user.setup (ppm user setup). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param user [String, Numeric] (required; the argument user)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def setup(
+            user:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "user" => user
+            }
+            call("ppm.user.setup", params, &)
+          end
+        end
+
+        # ppm vm: 10 methods
+        class Vm < ::Anfs::SDK::Tool
+          # Running boxes
+          #
+          # Method ppm.vm.list (ppm vm list; aliases: ls). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes
+            }
+            call("ppm.vm.list", params, &)
+          end
+
+          # Build the box's image (pmm image build; a first pull is ~25GB)
+          #
+          # Method ppm.vm.build (ppm vm build). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param force [Boolean] Rebuild
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param target [String, Numeric] (required; the argument target)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def build(
+            target:,
+            force: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "force" => force,
+              "yes" => yes,
+              "target" => target
+            }
+            call("ppm.vm.build", params, &)
+          end
+
+          # Start it: pmm up anfs-test-<target>; options go to pmm up (--volume H:G)
+          #
+          # Method ppm.vm.up (ppm vm up; aliases: start). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param target [String, Numeric] (required; the argument target)
+          # @param passthrough [Array<String>] Words the command passes on, appended as given
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def up(
+            target:,
+            yes: nil,
+            passthrough: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "target" => target,
+              "passthrough" => passthrough
+            }
+            call("ppm.vm.up", params, &)
+          end
+
+          # Shut it down
+          #
+          # Method ppm.vm.down (ppm vm down; aliases: stop). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param target [String, Numeric] (required; the argument target)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def down(
+            target:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "target" => target
+            }
+            call("ppm.vm.down", params, &)
+          end
+
+          # Login shell as a test user (owner or other)
+          #
+          # Method ppm.vm.shell (ppm vm shell). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param target [String, Numeric] (required; the argument target)
+          # @param user [String, Numeric] (the argument [user])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def shell(
+            target:,
+            yes: nil,
+            user: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "target" => target,
+              "user" => user
+            }
+            call("ppm.vm.shell", params, &)
+          end
+
+          # Run install.sh from the mounted sources: [owner|other] [--pushed] [installer args]
+          #
+          # (--pushed: from GitHub)
+          #
+          # Method ppm.vm.install (ppm vm install). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param target [String, Numeric] (required; the argument target)
+          # @param word [String, Numeric, Array<String, Numeric>] (the argument [word...])
+          # @param passthrough [Array<String>] Words the command passes on, appended as given
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def install(
+            target:,
+            yes: nil,
+            word: nil,
+            passthrough: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "target" => target,
+              "word" => word,
+              "passthrough" => passthrough
+            }
+            call("ppm.vm.install", params, &)
+          end
+
+          # Save the box (no name lists its snapshots)
+          #
+          # Method ppm.vm.snapshot (ppm vm snapshot). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask before replacing a snapshot of that name
+          # @param target [String, Numeric] (required; the argument target)
+          # @param snapshot [String, Numeric] (the argument [snapshot])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def snapshot(
+            target:,
+            yes: nil,
+            snapshot: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "target" => target,
+              "snapshot" => snapshot
+            }
+            call("ppm.vm.snapshot", params, &)
+          end
+
+          # Recreate it from a snapshot, or from its image's current build
+          #
+          # Method ppm.vm.reset (ppm vm reset). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask before replacing its disk
+          # @param target [String, Numeric] (required; the argument target)
+          # @param snapshot [String, Numeric] (the argument [snapshot])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def reset(
+            target:,
+            yes: nil,
+            snapshot: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "target" => target,
+              "snapshot" => snapshot
+            }
+            call("ppm.vm.reset", params, &)
+          end
+
+          # Remove it and its snapshots (the image's build stays: pmm image remove)
+          #
+          # Method ppm.vm.remove (ppm vm remove; aliases: rm). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask before deleting
+          # @param target [String, Numeric] (required; the argument target)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def remove(
+            target:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "target" => target
+            }
+            call("ppm.vm.remove", params, &)
+          end
+
+          # The box's address
+          #
+          # Method ppm.vm.ip (ppm vm ip). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param target [String, Numeric] (required; the argument target)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def ip(
+            target:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "target" => target
+            }
+            call("ppm.vm.ip", params, &)
           end
         end
 
