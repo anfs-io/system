@@ -25,7 +25,7 @@ This holds for runtime (anfsd) too, and for core's code, comments, messages, tes
 - **Each package says its layer** (anfs-k61py): `meta: {layer: ...}` in its package.yml, one of
   `core` (the libraries, ppm, stm), `anfs` (dsm, wsm, anfsd and nats, agm, psm, cxm, rsm, ...),
   `common` (for either way in: pcm, pmm, iso, mise, ...), `anfs-extensions` (on an anfs tool: the
-  harnesses, agents, chorus), `fleet`, `fleet-extensions` (on the fleet tool: tsm, fnox, ...) and
+  harnesses, agents), `fleet`, `fleet-extensions` (on the fleet tool: tsm, ...) and
   `person` (a person's own config: git, ssh, the shells). Repos do not move: the layer is a mark.
   `ppm validate [package...]` (lib/ppm/validate.sh) checks each against what it depends on: core
   on core; anfs on core, anfs; common on core, common; anfs-extensions on those and anfs; fleet on

@@ -3,11 +3,11 @@
 # (anfs-k61py, task 2). Repos do not move: the layer is a mark, the rule what it may depend on.
 #
 #   core              the libraries, ppm, stm: depends on core only (names nothing above it)
-#   anfs              what agents need (dsm, wsm, anfsd, agm, herdr, psm, ...): core and anfs
+#   anfs              what agents need (dsm, wsm, anfsd, agm, psm, ...): core and anfs
 #   common            on core only, for either way in (pcm, pmm, iso, mise, ...): core and common
-#   anfs-extensions   on an anfs tool (harnesses, agents, chorus): core, common, anfs and its own
+#   anfs-extensions   on an anfs tool (the harnesses, agents): core, common, anfs and its own
 #   fleet             the fleet tool: core, common and fleet
-#   fleet-extensions  on the fleet tool (tsm, fnox, 1Password, Ansible): core, common, fleet, its own
+#   fleet-extensions  on the fleet tool (tsm, a secrets manager): core, common, fleet, its own
 #   person            a person's own config, over anything: no rule
 #
 # A package with no layer, or one not above, fails; a dependency on a layer its own may not use

@@ -34,7 +34,7 @@ STUB
 
 # anfs_service_path, printed, run under a PATH no service should get
 spath() {
-  PATH="/the/shell/mise/installs:$HOME/.claude/rm-guard/abc:$PATH" bash -c 'source "$ANFS_LIB/paths.sh"; anfs_service_path; printf "%s\n" "$REPLY"'
+  PATH="/the/shell/mise/installs:$HOME/.agent/rm-guard/abc:$PATH" bash -c 'source "$ANFS_LIB/paths.sh"; anfs_service_path; printf "%s\n" "$REPLY"'
 }
 
 @test "the fixed PATH: ~/.local/bin, anfs's bin, the system's; nothing of the installing shell's" {
@@ -59,8 +59,8 @@ spath() {
 
 @test "what installed packages declare comes after it (~ is the home), each directory once" {
   cat > "$T/declared" <<'JSON'
-[{"package":"anfs/claude","status":"installed","value":"[\"~/.local/share/mise/shims\"]"},
- {"package":"anfs/pi","status":"installed","value":"[\"~/.local/share/mise/shims\", \"/opt/x/bin\"]"},
+[{"package":"acme/harness-a","status":"installed","value":"[\"~/.local/share/mise/shims\"]"},
+ {"package":"acme/harness-b","status":"installed","value":"[\"~/.local/share/mise/shims\", \"/opt/x/bin\"]"},
  {"package":"anfs/gone","status":"gone","value":"[\"/nope\"]"}]
 JSON
   run spath
@@ -70,7 +70,7 @@ JSON
 
 @test "the setting ANFS_SERVICE_PATH replaces the fixed one; the declared still follow" {
   printf 'ANFS_SERVICE_PATH=/a/bin:/b/bin\n' > "$HOME/.config/anfs/anfs.local.env"
-  printf '[{"package":"anfs/claude","status":"installed","value":"[\\"/opt/x/bin\\"]"}]\n' > "$T/declared"
+  printf '[{"package":"acme/harness-a","status":"installed","value":"[\\"/opt/x/bin\\"]"}]\n' > "$T/declared"
   run spath
   [ "$output" = "/a/bin:/b/bin:/opt/x/bin" ]
 }
