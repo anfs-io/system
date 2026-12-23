@@ -163,6 +163,25 @@ bogus: 1'
   [ ! -s "$LOG" ]
 }
 
+@test "a kind a stack's package declares, not installed yet, is known: its meta.kinds as ppm gives it" {
+  mkdir -p "$SOURCES/acme/anfs/packages/widgety"
+  echo 'version: 0.1.0' > "$SOURCES/acme/anfs/packages/widgety/package.yml"
+  stack lgat w <<<'packages: [acme/widgety]
+widgets: [acme/w1]'
+  run "$STM" show lgat/w
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"unknown key 'widgets'"* ]]
+  # ppm list --all --meta kinds --json: the package's declaration, matched by its directory
+  P="$(cd -P "$SOURCES/acme/anfs/packages/widgety" && pwd)" yq -n -o json -I=0 \
+    '[{"package": "acme/widgety", "status": null, "dir": strenv(P), "value": "[{\"name\":\"widgets\",\"tool\":\"widgety\",\"stack\":{\"have\":\"list\"}}]"}]' > "$ST/ppm.kinds"
+  sed -i.bak '2a\
+case "$*" in "list --all --meta kinds --json") cat "$ST/ppm.kinds"; exit 0 ;; esac
+' "$HOME/.local/bin/ppm"
+  run "$STM" show lgat/w
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"acme/w1"* ]]
+}
+
 @test "vaults are not a kind: a stack.yml with vaults: is 64" {
   stack lgat notes <<<'packages: [a/b]
 vaults: [x/y]'

@@ -117,17 +117,28 @@ _stack_kinds_pending() {
         [[ "$k" != packages || -z "$r" ]] || pkgs+="$r"$'\n'
       done <<< "${STACK_RES[$q]}"
     done
-    # each package's directory, the packages' sources read in a subshell (the stacks' are kept)
+    # each package's directory, the packages' sources read in a subshell (the stacks' are kept),
+    # and its meta.kinds as ppm gives it (ppm list --all --meta kinds: every package's that
+    # declares one, with its directory), matched by directory
     found=$(anfs_sources packages >/dev/null 2>&1
       while IFS= read -r r; do
         [[ -n "$r" ]] || continue
         dir=$(anfs_find packages "$r" 0 2>/dev/null) || continue
         dir="${dir%%$'\n'*}" dir="${dir##*$'\t'}"
-        [[ -f "$dir/package.yml" ]] && grep -q 'kinds:' "$dir/package.yml" 2>/dev/null && printf '%s\t%s\n' "$r" "$dir/package.yml"
+        dir=$(cd -P -- "$dir" 2>/dev/null && pwd) && printf '%s\t%s\n' "$r" "$dir"
       done <<< "$pkgs")
-    while IFS=$'\t' read -r r dir; do
-      [[ -n "$r" ]] && anfs_kinds_declare "$r" "$dir"
-    done <<< "$found"
+    if [[ -n "$found" && -x "${ANFS_DISTRO_BIN:-}/ppm" ]]; then
+      local json v
+      local -A kinds_of=()
+      json=$(ANFS_LOG=off ANFS_JSON= "$ANFS_DISTRO_BIN/ppm" list --all --meta kinds --json </dev/null 2>/dev/null) || json="[]"
+      while IFS=$'\t' read -r dir v; do
+        [[ -z "$dir" ]] || kinds_of[$dir]="$v"
+      done < <(printf '%s' "$json" | yq -p json -r '.[] | select(.dir != null and .value != null) | .dir + "\t" + .value' 2>/dev/null)
+      while IFS=$'\t' read -r r dir; do
+        [[ -n "$r" && -n "${kinds_of[$dir]:-}" ]] || continue
+        anfs_kinds_declare_json "$r" "${kinds_of[$dir]}" || true
+      done <<< "$found"
+    fi
     stack_kinds_reload
   fi
   local vals v
@@ -385,8 +396,7 @@ declare -gA STACK_RENAMED=([anfs/agents]=anfs/bus)
 # by: stack:<old>). A line each (renamed); both installed is said and left. Run by stm before an
 # install or a remove and by ppm upgrade's tidy (stm __tidy), under ppm's and psm's run locks.
 stack_tidy_renamed() {
-  local old new of nf f n t s ppm_lock psm_lock psm_file out
-  local ppm_dir="${PPM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/ppm}"
+  local old new of nf f n s psm_lock psm_file out
   local psm_dir="${PSM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/psm}"
   for old in "${!STACK_RENAMED[@]}"; do
     new="${STACK_RENAMED[$old]}" of="$ANFS_STACKS_STATE/$old.yml" nf="$ANFS_STACKS_STATE/$new.yml"
@@ -395,10 +405,12 @@ stack_tidy_renamed() {
       anfs_item "$old" waits "the stack is $new now, and both are installed: stm remove $old"
       continue
     fi
-    ppm_lock="$ppm_dir/run.lock" psm_lock="$psm_dir/run.lock"
-    anfs_record_lock "$ppm_lock" || { anfs_item "$old" waits "ppm is running: its rename to $new is the next run's"; continue; }
+    # ppm's records are ppm's (lib/ppm/installed.sh: its lock, its claims)
+    declare -F ppm_lock >/dev/null || source "${BASH_SOURCE[0]%/*}/../ppm/installed.sh"
+    psm_lock="$psm_dir/run.lock"
+    ppm_lock || { anfs_item "$old" waits "ppm is running: its rename to $new is the next run's"; continue; }
     if ! anfs_record_lock "$psm_lock"; then
-      anfs_record_unlock "$ppm_lock"
+      ppm_unlock
       anfs_item "$old" waits "psm is running: its rename to $new is the next run's"
       continue
     fi
@@ -411,13 +423,8 @@ stack_tidy_renamed() {
       out=$(yq '(.resources[]? | select(.from == strenv(STACK_RN_OLD)) | .from) = strenv(STACK_RN_NEW)' "$f") &&
         anfs_record_write "$f" "$out"
     done
-    # the claims: ppm's trackers, psm's skills
-    n=0
-    for t in "$ppm_dir"/installed/*/*.yml; do
-      [[ -f "$t" ]] && grep -qF -- "stack:$old" "$t" || continue
-      out=$(yq '.by |= (map(select(. == "stack:" + strenv(STACK_RN_OLD)) = "stack:" + strenv(STACK_RN_NEW)) | unique)' "$t") &&
-        anfs_record_write "$t" "$out" && n=$((n + 1))
-    done
+    # the claims: ppm's records', psm's skills
+    ppm_claims_rename "stack:$old" "stack:$new"; n=$REPLY
     s=0 psm_file="$psm_dir/skills.yml"
     if [[ -f "$psm_file" ]] && grep -qF -- "stack:$old" "$psm_file"; then
       s=$(yq '[.skills[]? | select((.by // []) | any_c(. == "stack:" + strenv(STACK_RN_OLD)))] | length' "$psm_file")
@@ -425,7 +432,7 @@ stack_tidy_renamed() {
         anfs_record_write "$psm_file" "$out"
     fi
     anfs_record_unlock "$psm_lock"
-    anfs_record_unlock "$ppm_lock"
+    ppm_unlock
     anfs_item "$old" renamed "-> $new (the stack): its record, the claims of $n package$( ((n == 1)) || echo s) and $s skill$( ((s == 1)) || echo s)"
   done
   return 0

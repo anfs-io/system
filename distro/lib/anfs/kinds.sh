@@ -30,6 +30,9 @@ _ANFS_KINDS_SH=1
 #   anfs_kinds_declare <pkg> <yml>  a package.yml's declarations into the register, uncached: the
 #                                   running tool's own (a checkout's, before ppm installs it) and
 #                                   those of the packages a stack is about to install (stm)
+#   anfs_kinds_declare_json <pkg> <json>
+#                                   the same from a package's meta.kinds as JSON (ppm list --meta
+#                                   kinds --json's value): a package not installed yet (stm)
 #
 # Core's kinds file names only core's own kinds (packages: ppm; stacks: stm). Every other kind is
 # its tool's package's declaration (anfs-k61py, task 1: core names nothing above it).
@@ -101,6 +104,15 @@ anfs_kinds_declare() {
   local pkg="$1" yml="$2" lines
   [[ -f "$yml" ]] || return 1
   lines=$(P="${pkg##*/}" yq -r '(.meta.kinds // []) as $v | strenv(P) as $p | '"$_ANFS_KINDS_EXPR" "$yml" 2>/dev/null) || return 1
+  [[ -n "$lines" ]] || return 0
+  _anfs_kinds_read "$pkg" <<< "$lines"
+  _anfs_kinds_sort
+}
+
+# Usage: anfs_kinds_declare_json <pkg> <meta.kinds as JSON>
+anfs_kinds_declare_json() {
+  local pkg="$1" lines
+  lines=$(P="${pkg##*/}" V="$2" yq -n -r '(strenv(V) | from_json) as $v | strenv(P) as $p | '"$_ANFS_KINDS_EXPR" 2>/dev/null) || return 1
   [[ -n "$lines" ]] || return 0
   _anfs_kinds_read "$pkg" <<< "$lines"
   _anfs_kinds_sort
