@@ -35,7 +35,7 @@ in `anfs.env` (default `latest`), for both.
 
 | Who asks | Declared in | psm |
 | --- | --- | --- |
-| The person, everywhere | a stack in their user source (`stack.yml` `skills:`) | `anfs install` runs `psm install -y --by stack:<source>/<stack>`; `anfs remove` runs `psm remove -y --by stack:<source>/<stack>` |
+| The person, everywhere | a stack in their user source (`stack.yml` `skills:`) | `stm install` runs `psm install -y --by stack:<source>/<stack>`; `stm remove` runs `psm remove -y --by stack:<source>/<stack>` |
 | By hand, this machine | nothing: the record only | `psm add <addr>` (`install`'s alias), `psm rm <addr>` |
 | A space | `space.yml` `skills:` | wsm's, in the space's directory; not in psm's record |
 | A package | (plan step 5, not built) | |

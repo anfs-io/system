@@ -27,7 +27,7 @@ cli_cmd cd "Change to a container resource (requires the pcm shell function)" --
 cli_cmd install "Validate and start services
 
 Validate and start services; <org>/ is every service that
-organisation defines (\`anfs install\` uses this)" \
+organisation defines (\`anfs source install\` uses this)" \
   --opt "-y --yes: Do not ask before installing a whole source/" --arg "service-spec..." \
   --example "pcm install postgres" --example "pcm install anfs/  # every service anfs defines (asks)"
 cli_cmd up "Start services
