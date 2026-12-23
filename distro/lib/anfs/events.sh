@@ -68,6 +68,7 @@
 # consumed. A file not in the map is read from its start when its month is the newest the map has
 # for its scope (or, with none, the month of "at") or newer, and is done when older. An offset past
 # a file's end is warned about once and that file is read from 0: a duplicate, never a gap.
+# anfs_event_backlog (what a shipper's offsets leave unread, per scope),
 # anfs_event_cursor_init (the ends of the current files), anfs_event_from <cursor> <fn> (the
 # backlog from the positions, file by file, in log order), anfs_event_follow_from <cursor> <fn>
 # (then following), anfs_event_cursor_save <file> [claim] (the positions reached, through
@@ -963,6 +964,30 @@ _anfs_ev_drain() {
 _anfs_ev_blen() { local LC_ALL=C; REPLY=${#1}; }
 
 # --- cursors (see the header) -------------------------------------------------------------------
+
+# What byte offsets leave unread in the log's month files (never a recorder's .bus.jsonl: it is
+# not shipped), per scope: <scope> TAB <lines> TAB <bytes>, a line per scope with any, sorted. The
+# offsets on stdin, <scope>/<file> TAB <offset> a line (a shipper's cursor map: anfsd's
+# cursors.json, anfs bus status's shipper row); a file with none is unread from its start.
+# Usage: anfs_event_backlog < offsets
+anfs_event_backlog() {
+  local key off f scope size n
+  local -A cursor=() lines=() bytes=()
+  while IFS=$'\t' read -r key off; do
+    [[ -n "$key" && "$off" =~ ^[0-9]+$ ]] && cursor[$key]="$off"
+  done
+  for f in "$ANFS_EVENT_HOME"/*/*.jsonl; do
+    [[ -f "$f" && "$f" != *.bus.jsonl ]] || continue
+    key="${f#"$ANFS_EVENT_HOME"/}" scope="${key%%/*}"
+    size=$(wc -c < "$f") size="${size//[!0-9]/}"
+    off="${cursor[$key]:-0}"
+    (( size > off )) || continue
+    n=$(tail -c +"$(( off + 1 ))" "$f" | wc -l) n="${n//[!0-9]/}"
+    lines[$scope]=$(( ${lines[$scope]:-0} + n ))
+    bytes[$scope]=$(( ${bytes[$scope]:-0} + size - off ))
+  done
+  for scope in "${!lines[@]}"; do printf '%s\t%s\t%s\n' "$scope" "${lines[$scope]}" "${bytes[$scope]}"; done | LC_ALL=C sort
+}
 
 # Read a cursor file: _EV_CMAP[<scope>/<file>]=offset, _EV_CAT (its "at"), _EV_CLAST, _EV_CCLAIM.
 # 0 read; 1 no file; 2 a file that does not parse (warned about)

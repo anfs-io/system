@@ -352,31 +352,18 @@ _bus_status_anfsd() {
   esac
 }
 
-# What is past each cursor, per scope: rows "shipper lag <scope>: N lines, size"
+# What is past each cursor, per scope: rows "shipper lag <scope>: N lines, size" (the log is
+# anfs's: anfs_event_backlog reads it against anfsd's cursors.json)
 _bus_status_shipper() {
-  local ev="$ANFS_STATE_HOME/events" cur="$ANFSD_STATE_HOME/cursors.json" f key scope size off n lagged=false
-  local -A cursor=() lines=() bytes=()
-  if [[ -f "$cur" ]]; then
-    while IFS=$'\t' read -r key off; do
-      [[ -n "$key" ]] && cursor[$key]="$off"
-    done < <(yq -p json -oy -r 'to_entries[] | [.key, .value] | @tsv' "$cur" 2>/dev/null)
-  fi
-  for f in "$ev"/*/*.jsonl; do
-    # the recorder's <YYYY-MM>.bus.jsonl is never shipped
-    [[ -f "$f" && "$f" != *.bus.jsonl ]] || continue
-    key="${f#"$ev"/}" scope="${key%%/*}"
-    size=$(wc -c < "$f") size="${size//[!0-9]/}"
-    off="${cursor[$key]:-0}"
-    (( size > off )) || continue
-    n=$(tail -c +"$(( off + 1 ))" "$f" | wc -l) n="${n//[!0-9]/}"
-    lines[$scope]=$(( ${lines[$scope]:-0} + n ))
-    bytes[$scope]=$(( ${bytes[$scope]:-0} + size - off ))
-  done
-  for scope in $(printf '%s\n' "${!lines[@]}" | LC_ALL=C sort); do
+  local cur="$ANFSD_STATE_HOME/cursors.json" scope n b lagged=false
+  # shellcheck source=/dev/null
+  declare -F anfs_event_backlog >/dev/null || source "$ANFS_LIB_DIR/events.sh"
+  while IFS=$'\t' read -r scope n b; do
+    [[ -n "$scope" ]] || continue
     lagged=true
-    _bus_size "${bytes[$scope]}"
-    _bus_row shipper lag "$scope: ${lines[$scope]} lines, $REPLY not shipped"
-  done
+    _bus_size "$b"
+    _bus_row shipper lag "$scope: $n lines, $REPLY not shipped"
+  done < <(if [[ -f "$cur" ]]; then yq -p json -oy -r 'to_entries[] | [.key, .value] | @tsv' "$cur" 2>/dev/null; fi | anfs_event_backlog)
   $lagged || _bus_row shipper ok "nothing to ship"
 }
 
