@@ -44,6 +44,9 @@
 #
 # Runs under ppm's and psm's run locks (no install or remove meanwhile). Requires paths.sh,
 # sources.sh, log.sh, link.sh, files.sh, record.sh and yq. Functions only; the bash floor (5.2).
+# The ppm step is ppm's (its records are its own): lib/ppm/relocate.sh's ppm_relocate, with its
+# lock (ppm_lock), sourced here.
+declare -F ppm_relocate >/dev/null || source "${BASH_SOURCE[0]%/*}/../ppm/relocate.sh"
 
 # --- Names --------------------------------------------------------------------------------------
 
@@ -102,8 +105,6 @@ _rn_env() {
   _anfs_link_canon "$RN_DOLD"; RN_P2="$_ANFS_P"
   _anfs_link_canon "$RN_DNEW"; RN_Q2="$_ANFS_P"
   export RN_OLD RN_NEW RN_ORE RN_P1 RN_Q1 RN_P2 RN_Q2 RN_KOLD RN_KNEW
-  RN_PPM="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}"
-  RN_INST="$RN_PPM/installed"
   RN_PSM="${PSM_STATE_HOME:-$XDG_STATE_HOME/psm}/skills.yml"
   RN_PMM="${PMM_DATA_HOME:-$XDG_DATA_HOME/pmm}/machines"
   RN_STACKS="$ANFS_STATE_HOME/stacks"
@@ -192,75 +193,8 @@ _rn_step_clone() {
   fi
 }
 
-# One tracker merged into another (both ppm's): who asks, files, links and software are
-# the union; the rest is <into>'s. -n: nothing. Usage: _rn_merge_tracker <from> <into>
-_rn_merge_tracker() {
-  local out
-  $RN_DRY && return 0
-  out=$(yq eval-all '
-    select(fileIndex == 0) as $a | select(fileIndex == 1) as $b
-    | ($a * $b)
-    | .by = ((($a.by // []) + ($b.by // [])) | unique)
-    | .files = ((($a.files // []) + ($b.files // [])) | unique)
-    | .links = ((($a.links // []) + ($b.links // [])) | unique_by(.dest))
-    | .installed_deps = (($a.installed_deps // {}) *+ ($b.installed_deps // {}) | map_values(unique))
-    | with(select((.by | length) == 0); del(.by)) | with(select((.files | length) == 0); del(.files))
-    | with(select((.links | length) == 0); del(.links))
-    | with(select((.installed_deps | length) == 0); del(.installed_deps))
-  ' "$1" "$2") || { RN_FAILED+=("$(_rn_disp "$2")"); return 1; }
-  anfs_write_atomic "$2" "$out"$'\n' || { RN_FAILED+=("$(_rn_disp "$2")"); return 1; }
-  rm -f -- "$1"
-}
-
-_rn_step_ppm() {
-  local t pkg into moved=0 merged=0 n=0 m="$RN_PPM/backup/manifest" c
-  local -a names=()
-  if ! $RN_IDS; then
-    # only where the checkout is: the paths into it
-    for t in "$RN_INST"/*/*.yml; do
-      [[ -f "$t" ]] || continue
-      _rn_edit "$t" "$_RN_PATHS" && n=$((n + 1))
-    done
-    (( n == 0 )) || _rn_item "$(_rn_disp "$RN_INST")/*/*.yml" rewrite rewritten "$n tracker$( ((n == 1)) || echo s): paths into the checkout"
-    return 0
-  fi
-  # the trackers of <old>: to installed/<new>/
-  for t in "$RN_INST/$RN_OLD"/*.yml; do
-    [[ -f "$t" ]] || continue
-    pkg="${t##*/}" into="$RN_INST/$RN_NEW/$pkg"
-    if [[ -f "$into" ]]; then
-      _rn_merge_tracker "$t" "$into" && merged=$((merged + 1)) && names+=("${pkg%.yml}")
-    else
-      $RN_DRY || { mkdir -p -- "$RN_INST/$RN_NEW" && mv -- "$t" "$into"; } || { RN_FAILED+=("$(_rn_disp "$t")"); continue; }
-      moved=$((moved + 1))
-    fi
-  done
-  $RN_DRY || rmdir -- "$RN_INST/$RN_OLD" 2>/dev/null || true
-  if (( moved + merged > 0 )); then
-    _rn_item "$(_rn_disp "$RN_INST/$RN_OLD")/" move moved \
-      "$moved tracker$( ((moved == 1)) || echo s) -> installed/$RN_NEW/$( ((merged == 0)) || echo ", $merged merged into the one $RN_NEW has (${names[*]})")"
-  fi
-  # in every tracker: who asks, and paths into the clone
-  for t in "$RN_INST"/*/*.yml; do
-    [[ -f "$t" ]] || continue
-    _rn_edit "$t" "(select(has(\"by\")) | .by[] | select(tag == \"!!str\")) |= $_RN_ID | $_RN_PATHS" && n=$((n + 1))
-  done
-  (( n == 0 )) || _rn_item "$(_rn_disp "$RN_INST")/*/*.yml" rewrite rewritten \
-    "$n tracker$( ((n == 1)) || echo s): by: labels $RN_OLD/... -> $RN_NEW/..., paths into the clone"
-  if _rn_edit "$RN_INST/claims.yml" "(.[] | select(has(\"claimant\")) | .claimant) |= $_RN_ID | (.[] | select(has(\"owner\")) | .owner) |= $_RN_ID"; then
-    _rn_item "$(_rn_disp "$RN_INST/claims.yml")" rewrite rewritten "claimant and owner $RN_OLD/... -> $RN_NEW/..."
-  fi
-  if [[ -f "$m" ]]; then
-    c=$(awk -F'\t' -v o="$RN_OLD/" 'index($1, o) == 1 { n++ } END { print n + 0 }' "$m")
-    if (( c > 0 )); then
-      if ! $RN_DRY; then
-        awk -F'\t' -v OFS='\t' -v o="$RN_OLD/" -v n="$RN_NEW/" 'index($1, o) == 1 { $1 = n substr($1, length(o) + 1) } { print }' "$m" > "$m.tmp" &&
-          mv -- "$m.tmp" "$m" || RN_FAILED+=("$(_rn_disp "$m")")
-      fi
-      _rn_item "$(_rn_disp "$m")" rewrite rewritten "$c owner$( ((c == 1)) || echo s) $RN_OLD/... -> $RN_NEW/..."
-    fi
-  fi
-}
+# ppm's records: ppm's own step (lib/ppm/relocate.sh, ppm_relocate), in this process
+_rn_step_ppm() { ppm_relocate; }
 
 _rn_step_callbacks() {
   local f k n expr
@@ -509,7 +443,7 @@ _rn_step_worktrees() {
 # Usage: anfs_src_relocate <old label> <new id>   (CLI_OPT[dry-run]: -n). 0: moved, or nothing to
 # move; 1: refused or failed (said)
 anfs_src_relocate() {
-  local old="$1" new="$2" r ppm_lock="" psm_lock="" sub
+  local old="$1" new="$2" r psm_lock="" sub
   RN_DRY=${RN_DRY_SET:-${CLI_OPT[dry-run]:-false}} RN_CHANGES=0 RN_FAILED=() RN_LIST=""
   gitsrc_subdir "$new"; sub="$REPLY"
   _rn_env "$old" "$new" "$ANFS_SOURCES_HOME/$old" "$ANFS_SOURCES_HOME/$sub" "" ""
@@ -532,10 +466,10 @@ anfs_src_relocate() {
     return 1
   fi
   if ! $RN_DRY; then
-    ppm_lock="$RN_PPM/run.lock" psm_lock="${RN_PSM%/*}/run.lock"
-    anfs_record_lock "$ppm_lock" || { _gitsrc_err "ppm is running (${ANFS_LOCK_WHY:-its lock is held}): try again when it is done"; return 1; }
+    psm_lock="${RN_PSM%/*}/run.lock"
+    ppm_lock || { _gitsrc_err "ppm is running (${ANFS_LOCK_WHY:-its lock is held}): try again when it is done"; return 1; }
     if ! anfs_record_lock "$psm_lock"; then
-      anfs_record_unlock "$ppm_lock"
+      ppm_unlock
       _gitsrc_err "psm is running (${ANFS_LOCK_WHY:-its lock is held}): try again when it is done"
       return 1
     fi
@@ -546,7 +480,7 @@ anfs_src_relocate() {
     return 0
   fi
   if ! _rn_step_clone; then
-    anfs_record_unlock "$psm_lock"; anfs_record_unlock "$ppm_lock"
+    anfs_record_unlock "$psm_lock"; ppm_unlock
     _gitsrc_err "could not move $(_rn_disp "$RN_DOLD"): nothing else changed"
     return 1
   fi
@@ -554,7 +488,7 @@ anfs_src_relocate() {
   _rn_step_links
   _rn_step_alias
   _rn_step_worktrees
-  anfs_record_unlock "$psm_lock"; anfs_record_unlock "$ppm_lock"
+  anfs_record_unlock "$psm_lock"; ppm_unlock
   if (( ${#RN_FAILED[@]} > 0 )); then
     _gitsrc_err "moved $old to $(_rn_disp "$RN_DNEW"), but not all of it: ${RN_FAILED[*]} (run anfs organization migrate again)"
     return 1
