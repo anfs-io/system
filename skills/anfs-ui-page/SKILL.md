@@ -26,9 +26,12 @@ A page belongs to Admin (`/admin/...`, the machine's) or to a space of an organi
 space's resources are the organisation's (`/anfs/items`, `/anfs/containers`), a sub-space's follow
 its path (`/anfs/technical/docs`, `/roteoh/clients/acme/items`); the path is read segment by
 segment and a resource's name ends the space path, so every resource name (core's
-`OrganizationRoutes::RESOURCES`, a plugin's `organization_pages`) is a `<word> resource <whose>`
-line of the kernel's `distro/lib/anfs/reserved-names` (wsm refuses it as a space's name; the ui
-refuses a plugin whose organisation page is not there). A new resource adds its line. Build links
+`OrganizationRoutes::RESOURCES`, a plugin's `organization_pages`) is a kind of the kinds register
+(`anfs catalog kinds`: core's `distro/lib/anfs/kinds`, a package's `package.yml` `meta: kinds`),
+or a `<word> resource <whose>` line of the kernel's `distro/lib/anfs/reserved-names` for a page of
+no kind (`events`); wsm refuses it as a space's name, the ui a plugin whose organisation page is
+neither. A new kind declares itself in its package; a resource kind with no page of its own gets
+the ui's generic catalog pages (`/<org>/<kind>`, `/<org>/<kind>/<name>`) from the register. Build links
 with the named paths only (`item_path(id)`; a plugin writes `/items/...` and the ui places it at
 the request's space: `place_path`), never by hand, and never with `?repo=` or another query that
 says which store or space the path already says.
