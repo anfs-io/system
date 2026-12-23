@@ -8,8 +8,10 @@
 # resource: a space's resources (anfs-r569a): a path is /<org>/<space path>/<resource>, read
 # segment by segment, and a segment that is a resource's name ends the space path. No space, at
 # any level, may be called one: `wsm new` and `wsm validate` refuse them (wsm), and the ui answers
-# no organisation page whose name is not here (core's own, and a plugin's organization_pages; its
-# tests hold the two equal). <whose>: the ui's (core) or the plugin's that mounts it.
+# no organisation page whose name is not one (core's own, and a plugin's organization_pages).
+# Every kind of the kinds register (the file kinds beside this one, and the kinds the installed
+# packages declare: anfs catalog kinds) is one, the kind's tool's (core for core's); the lines
+# here are the rest, the ui's pages of what is no kind. <whose>: the ui's (core) or a plugin's.
 about       top
 admin       top
 commands    top
@@ -22,16 +24,4 @@ restart     top
 updates     top
 vendor      top
 
-spaces      resource  core
 events      resource  core
-packages    resource  core
-containers  resource  core
-images      resource  core
-skills      resource  core
-blueprints  resource  core
-targets     resource  core
-items       resource  dsm
-units       resource  dsm
-docs        resource  dsm
-register    resource  dsm
-agents      resource  agm

@@ -1,6 +1,6 @@
 ---
 name: releases
-description: How to write and run a release with vrm. A release resource is releases/<name>/release.yml in a source, listing its parts (repos) in order, where each releases to and what it pins, the notes and the gate. A release runs cut, gate, freeze and record, and between releases the X.Y.0-dev.N pre-release is bumped on push. Use when asked to define a release, cut, gate, freeze or record one, resume a stopped freeze, see what a release would do (vrm cut -n), or fix a pre-push "bumped: push again"; not for writing the notes' report resource (rsm).
+description: "How to write and run a release with vrm. A release resource is releases/<name>/release.yml in a source, listing its parts (repos) in order, where each releases to and what it pins, the notes and the gate. A release runs cut, gate, freeze and record, and between releases the X.Y.0-dev.N pre-release is bumped on push. Use when asked to define a release, cut, gate, freeze or record one, resume a stopped freeze, see what a release would do (vrm cut -n), or fix a pre-push \"bumped: push again\"; not for writing the notes' report resource (rsm)."
 ---
 
 # Releases: vrm

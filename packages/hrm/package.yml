@@ -7,3 +7,7 @@ description: "hrm, the human resource manager: people, their identities and a sp
 depends:
   - anfs
   - wsm
+# The kind hrm owns (the kinds register, core's lib/anfs/kinds): people/<handle>/person.yml
+meta:
+  kinds:
+    - {name: people, noun: person}

@@ -67,6 +67,9 @@
 # The merge, lowest layer first: the tool's own list, each organisation's organization.yml, the
 # machine's list; a higher layer's value of a key wins. A value's layer is the layer that states
 # it; a source's layer the lowest that declares it.
+# the kinds register (kinds.sh), when the caller did not source paths.sh
+# shellcheck source=/dev/null
+declare -F anfs_kinds_load >/dev/null || source "${BASH_SOURCE[0]%/*}/kinds.sh"
 
 # One clone at one path (repo.sh), from the directory this file really lives in: its link resolved,
 # so a pull that brings repo.sh works before anfs/anfs is installed again
@@ -654,7 +657,7 @@ _gitsrc_fail() {
 # --- source show -------------------------------------------------------------------------------
 
 # show's keys (--detail): the fixed ones, then counts.<kind> for each kind in GITSRC_DIRS (the
-# registered kinds: paths.sh's anfs_tool_dir and anfs_gitsrc_env), so a kind added there is
+# kinds register's resource kinds: paths.sh, anfs_gitsrc_env), so a kind added there is
 # declared and counted by the same list. `cli_cmd ... --detail "$(gitsrc_show_detail)"`
 # shellcheck disable=SC2034 # the command's declaration
 GITSRC_SHOW_DETAIL="source:Name status branch ahead# behind# fetched_ago:- url:URL origin ref clone? layer organization resolve priority# ui? provides[] upstream \
@@ -667,10 +670,10 @@ gitsrc_show_detail() {
 }
 
 # How many resources of kind <kind> source dir <dir> holds, into REPLY; false when it holds no
-# <kind>/. By the file each holds (what its tool reads): a known kind's marker; spaces at any
-# depth; isos/ the entries of its catalog; any other kind, its folders (one per resource).
+# <kind>/. By the file each holds, its manifest in the kinds register (what its tool reads): at
+# any depth for a nested kind (spaces), the entries of its one file for an entries kind (isos)
 _gitsrc_count_kind() {
-  local d="$1" k="$2"
+  local d="$1" k="$2" m
   case "$k" in
     images) # images/; machines/images/ before anfs/pmm 0.15.0, still read for one release
       if [[ -d "$d/images" ]]; then _gitsrc_count "$d/images" image.yml; return 0; fi
@@ -678,22 +681,16 @@ _gitsrc_count_kind() {
       _gitsrc_count "$d/machines/images" image.yml; return 0 ;;
   esac
   [[ -d "$d/$k" ]] || return 1
-  case "$k" in
-    packages) _gitsrc_count "$d/$k" package.yml ;;
-    containers) _gitsrc_count "$d/$k" compose.yml ;;
-    machines) _gitsrc_count "$d/$k" machine.yml ;;
-    skills) _gitsrc_count "$d/$k" SKILL.md ;;
-    spaces) REPLY=$(find "$d/$k" -name space.yml -type f 2>/dev/null | wc -l); REPLY="${REPLY//[[:space:]]/}" ;;
-    stacks) _gitsrc_count "$d/$k" stack.yml ;;
-    reports) _gitsrc_count "$d/$k" report.md ;;
-    releases) _gitsrc_count "$d/$k" release.yml ;;
-    devices) _gitsrc_count "$d/$k" device.yml ;;
-    blueprints) _gitsrc_count "$d/$k" blueprint.yml ;;
-    targets) _gitsrc_count "$d/$k" target.yml ;;
-    isos) REPLY=0; [[ ! -f "$d/$k/isos.yml" ]] || REPLY=$(yq 'length' "$d/$k/isos.yml" 2>/dev/null) || REPLY=0
-      [[ "$REPLY" =~ ^[0-9]+$ ]] || REPLY=0 ;;
-    *) _gitsrc_count "$d/$k" . ;;
-  esac
+  anfs_kind_marker "$k" || REPLY=.
+  m="${REPLY:-.}"
+  if anfs_kind_has "$k" entries; then
+    REPLY=0; [[ ! -f "$d/$k/$m" ]] || REPLY=$(yq 'length' "$d/$k/$m" 2>/dev/null) || REPLY=0
+    [[ "$REPLY" =~ ^[0-9]+$ ]] || REPLY=0
+  elif anfs_kind_has "$k" nested; then
+    REPLY=$(find "$d/$k" -name "$m" -type f 2>/dev/null | wc -l); REPLY="${REPLY//[[:space:]]/}"
+  else
+    _gitsrc_count "$d/$k" "$m"
+  fi
 }
 
 # The resources under <dir> whose directory holds <marker>, one level down; into REPLY
@@ -893,11 +890,18 @@ _gitsrc_reserved_words() {
   done < "$GITSRC_RESERVED_FILE"
 }
 
-# Whether NAME is a space's resource in the ui's URLs (reserved-names' `resource` lines): 0, and
-# whose page it is in REPLY (core: the ui's; else the plugin's, dsm), when it is; 1 when not
+# Whether NAME is a space's resource in the ui's URLs (a kind of the kinds register, paths.sh, or
+# one of reserved-names' `resource` lines): 0, and whose page it is in REPLY (core: the ui's; else
+# the tool's or plugin's, dsm), when it is; 1 when not
 gitsrc_reserved_resource() {
   local word where whose
   REPLY=""
+  anfs_kinds_load
+  if [[ -n "${ANFS_KIND_CLASS[$1]:-}" ]]; then
+    REPLY=core
+    [[ "${ANFS_KIND_PACKAGE[$1]}" == core ]] || REPLY="${ANFS_KIND_TOOL[$1]}"
+    return 0
+  fi
   [[ -f "$GITSRC_RESERVED_FILE" ]] || return 1
   while read -r word where whose; do
     [[ "$where" == resource && "$word" == "$1" ]] || continue
@@ -2190,13 +2194,13 @@ anfs_gitsrc_env() {
   GITSRC_CACHE_DIR="$ANFS_CACHE_HOME"
   GITSRC_STATE_DIR="$ANFS_STATE_HOME"
   GITSRC_LINK_LOCAL=false
-  local t
+  # every resource kind of the kinds register (paths.sh), core's and the installed packages'
+  local k
   GITSRC_DIRS=""
-  for t in $ANFS_TOOLS; do GITSRC_DIRS="$GITSRC_DIRS $(anfs_tool_dir "$t")"; done
-  # rsm's reports/, vrm's releases/, dvm's devices/ and agm's agents/, read where they are (not an install's
-  # tools); stacks/ and isos/ are anfs's own (lib/anfs/stacks.sh, lib/anfs/iso.sh), no tool's;
-  # then the kinds no core tool owns (paths.sh's ANFS_CATALOG_KINDS)
-  GITSRC_DIRS="${GITSRC_DIRS# } $(anfs_tool_dir rsm) $(anfs_tool_dir vrm) $(anfs_tool_dir dvm) $(anfs_tool_dir agm) stacks isos${ANFS_CATALOG_KINDS:+ $ANFS_CATALOG_KINDS}"
+  anfs_kinds_load
+  for k in "${ANFS_KINDS[@]}"; do
+    [[ "${ANFS_KIND_CLASS[$k]}" != resource ]] || GITSRC_DIRS+="${GITSRC_DIRS:+ }$k"
+  done
   # the lists before the organisations (anfs-25m4x) are not read: said, until migrated
   local old
   for old in user.yml system.yml; do

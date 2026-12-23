@@ -4862,7 +4862,8 @@ cmd_repo_move() {
 
 # A space whose id has a segment, after its organisation's, that is a resource's name in the ui's
 # URLs (/<org>/<space path>/<resource>: a resource's name ends the space path, anfs-r569a): why,
-# into REPLY, naming the clash (reserved-names' `resource` lines, sources.sh); 1 when none does
+# into REPLY, naming the clash (a kind of the kinds register, or reserved-names' `resource` lines:
+# sources.sh's gitsrc_reserved_resource); 1 when none does
 _space_name_reserved() {
   local id="$1" seg whose
   local -a segs
@@ -4873,7 +4874,7 @@ _space_name_reserved() {
     gitsrc_reserved_resource "$seg" || continue
     whose="$REPLY"
     if [[ "$whose" == core ]]; then whose="the ui's"; else whose="$whose's"; fi
-    REPLY="'$seg' cannot be a space's name: /${id%%/*}/.../$seg is $whose $seg page in the anfs ui (a resource's name, reserved at every level: lib/anfs/reserved-names)"
+    REPLY="'$seg' cannot be a space's name: /${id%%/*}/.../$seg is $whose $seg page in the anfs ui (a kind's or the ui's name, reserved at every level: anfs catalog kinds)"
     return 0
   done
   return 1

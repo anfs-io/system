@@ -34,6 +34,9 @@ setup() {
   export ANFS_MACHINE_DEFAULT="$HOME/default-machine.yml"
   printf 'organizations:\n  mine: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$HOME/mine" > "$HOME/.config/anfs/machine.yml"
   ln -sfn "$HOME/mine" "$HOME/.local/share/anfs/sources/mine/anfs"
+  # agm's kind, agents/, as the kinds register has it when the package is installed (its cache)
+  mkdir -p "$XDG_STATE_HOME/anfs/kinds"
+  echo "agents resource agent agm agent.yml package=anfs/agm" > "$XDG_STATE_HOME/anfs/kinds/declared"
   # the stubs: each prints the fixture file its arguments name (fx/<tool>-<words>.json), else []
   local t
   for t in ppm psm wsm; do
@@ -175,7 +178,7 @@ space() {
   coordinator
   run --separate-stderr "$REPO/distro/bin/anfs" catalog list agents </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == "mine/coordinator	ok	mine/anfs	The coordinator"* ]]
+  [[ "$output" == "agents	mine/coordinator	ok	mine/anfs	The coordinator"* ]]
 }
 
 @test "show: the definition, what it gets, the spaces that run it, its findings; a bare name; none is 1" {

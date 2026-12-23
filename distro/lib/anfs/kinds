@@ -1,0 +1,34 @@
+# The kinds register (anfs-x11ls): every kind of thing anfs keeps, core's here, one a line:
+#
+#   <name> <class> <noun> <tool> <manifest> [<flag>...]
+#
+# name      the kind's folder in a source (resource) or its word in a docs store and the ui's
+#           URLs (record): packages, items. A space's resource in the ui's URLs, so no space, at
+#           any level, may be called one (wsm new refuses it; anfs-r569a)
+# class     resource: a definition, written deliberately, in a source's <name>/ folder, one
+#           folder each holding its manifest; record: what happened or is known, a dsm type in a
+#           space's docs store (manifest -). State (a machine's, XDG) is never a kind
+# noun      one of them, for messages and `anfs <noun>` (package)
+# tool      the tool that owns the kind (ppm)
+# manifest  the file each resource's folder holds (package.yml): <noun>.yml, or a standard format
+#           with an x- extension where one exists (compose.yml with x-pcm)
+# flags     installed: its tool installs them (anfs source install runs it); nested: at any depth
+#           (spaces); entries: one file of entries, <name>/<manifest>, not a folder each (isos)
+#
+# A package declares the kinds its tool owns in its package.yml, the same fields as a mapping
+# (meta: {kinds: [{name: people, noun: person, manifest: person.yml}]}: class resource, tool the
+# package's name and manifest <noun>.yml unless given); ppm's installed packages' declarations are
+# read after these (lib/anfs/kinds.sh), so a kind is a declaration, never a kernel edit. Every
+# list of kinds reads this register: the resolver's markers and nouns (anfs_tool_dir,
+# anfs_kind_marker, anfs_kind), `anfs source show`'s counts, `anfs catalog list`, the reserved
+# names, the ui's kinds (anfs catalog kinds). The order is the install order: ppm brings the
+# software the others run on, pmm's images build after the quick container installs, wsm's spaces
+# come last; implode runs them in reverse.
+packages    resource  package    ppm   package.yml  installed
+containers  resource  container  pcm   compose.yml  installed
+machines    resource  machine    pmm   machine.yml  installed
+images      resource  image      pmm   image.yml    installed
+skills      resource  skill      psm   SKILL.md     installed
+spaces      resource  space      wsm   space.yml    installed nested
+stacks      resource  stack      anfs  stack.yml
+isos        resource  iso        iso   isos.yml     entries

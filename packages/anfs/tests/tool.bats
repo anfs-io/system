@@ -174,6 +174,29 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   [[ "$output" == *$'demo detail\tfail\tno --detail: show; anfs_result in a cmd_*show*: .local/bin/demo:'* ]]
 }
 
+@test "check: kinds: a declared kind needs its manifest, a list and a show; none owned is a skip" {
+  run anfs tool new demo
+  run anfs tool check "$SRC/packages/demo"
+  [[ "$output" == *$'demo kinds\tskip\towns no kind'* ]]
+  printf 'meta:\n  kinds:\n    - {name: demos, noun: demo}\n' >> "$SRC/packages/demo/package.yml"
+  run anfs tool check "$SRC/packages/demo"
+  [[ "$output" == *$'demo kinds\tok\tdemos (list, show)'* ]]
+  # a second kind: its own <noun> list and show, which demo has not
+  printf '    - {name: gadgets, noun: gadget, manifest: gadget.md}\n    - {name: logs, class: record, noun: log}\n' \
+    >> "$SRC/packages/demo/package.yml"
+  run anfs tool check "$SRC/packages/demo"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'demo kinds\tfail\tgadgets: no list (gadget list), logs: no list (log list)'* ]]
+  # another tool's kind is not demo's
+  yq -i '.meta.kinds = [{"name": "demos", "noun": "demo"}, {"name": "others", "tool": "other", "manifest": "-"}]' \
+    "$SRC/packages/demo/package.yml"
+  run anfs tool check "$SRC/packages/demo"
+  [[ "$output" == *$'demo kinds\tok\tdemos (list, show)'* ]]
+  yq -i '.meta.kinds = [{"name": "demos", "noun": "demo", "manifest": "demo.md"}]' "$SRC/packages/demo/package.yml"
+  run anfs tool check "$SRC/packages/demo"
+  [[ "$output" == *$'demo kinds\twarn\tdemos: demo.md is not YAML'* ]]
+}
+
 @test "new --records: install and remove with --by on record.sh; its tests and the check pass" {
   [[ -x "$T/bin/bats" ]] || skip "no bats"
   run anfs tool new rec --records

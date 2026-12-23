@@ -480,16 +480,27 @@ evdata() { cat "$ANFS_STATE_HOME"/events/machine/*.jsonl | yq -p json -r "select
   [ -z "$(comm -23 <(echo "$lk") <(echo "$sk"))" ]
 }
 
-@test "show: every registered kind (GITSRC_DIRS) is declared and counted, reports/, releases/, blueprints/ and targets/ too" {
+# declared: the installed packages' kinds, as ppm's declarations' cache holds them (kinds.sh)
+declared() {
+  mkdir -p "$ANFS_STATE_HOME/kinds"
+  printf '%s\n' "people resource person hrm person.yml package=anfs/hrm" \
+    "reports resource report rsm report.md package=anfs/rsm" "releases resource release vrm release.yml package=anfs/vrm" \
+    "blueprints resource blueprint pim blueprint.yml package=anfs/pim" \
+    "targets resource target pim target.yml package=anfs/pim" "items record item dsm - package=anfs/dsm" \
+    > "$ANFS_STATE_HOME/kinds/declared"
+}
+
+@test "show: every resource kind of the register (GITSRC_DIRS) is declared and counted, the packages' too" {
   local kinds k m n=0
+  declared
   kinds=$(bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB/sources.sh"
     anfs_gitsrc_env; echo "$GITSRC_DIRS"')
-  [[ "$kinds" == *reports* && "$kinds" == *releases* && "$kinds" == *" blueprints targets" ]]
+  [ "$kinds" = "packages containers machines images skills spaces stacks isos people reports releases blueprints targets" ]
   cloned a
   for k in $kinds; do
     mkdir -p "$SOURCES/a/anfs/$k/x"
     for m in package.yml compose.yml machine.yml image.yml SKILL.md space.yml stack.yml report.md \
-      release.yml device.yml blueprint.yml target.yml; do : > "$SOURCES/a/anfs/$k/x/$m"; done
+      release.yml device.yml blueprint.yml target.yml person.yml; do : > "$SOURCES/a/anfs/$k/x/$m"; done
     n=$(( n + 1 ))
   done
   printf -- '- id: one\n' > "$SOURCES/a/anfs/isos/isos.yml"
@@ -660,9 +671,10 @@ evdata() { cat "$ANFS_STATE_HOME"/events/machine/*.jsonl | yq -p json -r "select
   [ -z "$(evs)" ]
 }
 
-# --- anfs catalog list: blueprints and targets read from the sources (anfs-ky0g6) ----------------
+# --- anfs catalog: every resource kind read from the sources (anfs-ky0g6, anfs-x11ls) ------------
 
 @test "catalog list: each organisation's blueprints, their file as JSON and their implementations" {
+  declared
   cloned a
   mkdir -p "$SOURCES/a/anfs/blueprints/site/cloudflare" "$SOURCES/a/anfs/blueprints/site/notes" \
     "$SOURCES/a/anfs/blueprints/bad" "$SOURCES/a/anfs/blueprints/none"
@@ -672,7 +684,7 @@ evdata() { cat "$ANFS_STATE_HOME"/events/machine/*.jsonl | yq -p json -r "select
   printf 'description: [unclosed\n' > "$SOURCES/a/anfs/blueprints/bad/blueprint.yml"
   run --separate-stderr "$ANFS" catalog list blueprints </dev/null
   [ "$status" -eq 0 ]
-  [ "$output" = $'a/bad\trefused\ta/anfs\t-\na/site\tok\ta/anfs\tA site' ]
+  [ "$output" = $'blueprints\ta/bad\trefused\ta/anfs\t-\nblueprints\ta/site\tok\ta/anfs\tA site' ]
   run --separate-stderr json catalog list blueprints --organization=a </dev/null
   [ "$status" -eq 0 ]
   [ "$(yq -p json -o json -I0 '.[1] | [.categories, .spec.inputs.hostname.required, .implementations]' <<< "$output")" = \
@@ -684,6 +696,7 @@ evdata() { cat "$ANFS_STATE_HOME"/events/machine/*.jsonl | yq -p json -r "select
 }
 
 @test "catalog list: a name two of an organisation's sources define is refused, naming both" {
+  declared
   cloned a
   src a/more
   mkdir -p "$SOURCES/a/anfs/targets/prod" "$SOURCES/a/more/targets/prod"
@@ -697,8 +710,34 @@ evdata() { cat "$ANFS_STATE_HOME"/events/machine/*.jsonl | yq -p json -r "select
   [ "$(yq -p json -r 'length' <<< "$output")" = 1 ]
 }
 
-@test "catalog list: only the kinds no core tool owns" {
-  run --separate-stderr "$ANFS" catalog list packages </dev/null
+@test "catalog list: every resource kind, or those named; a nested kind at any depth, an entries kind's entries; no record type" {
+  declared
+  cloned a
+  mkdir -p "$SOURCES/a/anfs/packages/p" "$SOURCES/a/anfs/spaces/top/sub" "$SOURCES/a/anfs/isos" "$SOURCES/a/anfs/skills/s"
+  printf 'description: "A package"\n' > "$SOURCES/a/anfs/packages/p/package.yml"
+  printf '{}\n' > "$SOURCES/a/anfs/spaces/top/space.yml"
+  printf 'description: Sub\n' > "$SOURCES/a/anfs/spaces/top/sub/space.yml"
+  printf -- '---\nname: s\ndescription: "A skill"\n---\n# S\n' > "$SOURCES/a/anfs/skills/s/SKILL.md"
+  printf -- '- id: one\n  name: One\n  description: The first\n- id: two\n' > "$SOURCES/a/anfs/isos/isos.yml"
+  run --separate-stderr "$ANFS" catalog list </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1-3,5 <<< "$output" | grep -E $'\ta/(p|s|top|top/sub|one|two)\t')" = "$(printf '%s\t%s\t%s\t%s\n' \
+    packages a/p ok "A package" skills a/s ok "A skill" spaces a/top ok - spaces a/top/sub ok Sub \
+    isos a/one ok "The first" isos a/two ok -)" ]
+  run --separate-stderr json catalog list isos </dev/null
+  [ "$(yq -p json -r '[.[] | .spec.name // ""] | join(",")' <<< "$output")" = "One," ]
+  run --separate-stderr "$ANFS" catalog list items </dev/null
   [ "$status" -eq 64 ]
-  [[ "$stderr" == *"not a kind the catalog lists (blueprints, targets)"* ]]
+  [[ "$stderr" == *"items is not a resource kind (anfs catalog kinds: packages, containers,"*"targets)"* ]]
+}
+
+@test "catalog kinds: the register, core's then the installed packages' declarations" {
+  declared
+  run --separate-stderr "$ANFS" catalog kinds </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(head -2 <<< "$output")" = $'packages\tresource\tpackage\tppm\tpackage.yml\tcore\ncontainers\tresource\tcontainer\tpcm\tcompose.yml\tcore' ]
+  [[ "$output" == *$'\nitems\trecord\titem\tdsm\t-\tanfs/dsm'* ]]
+  run --separate-stderr json catalog kinds </dev/null
+  [ "$(yq -p json -r '.[] | select(.kind == "spaces") | .flags | join(" ")' <<< "$output")" = "installed nested" ]
+  [ "$(yq -p json -r '.[] | select(.kind == "items") | .manifest' <<< "$output")" = null ]
 }

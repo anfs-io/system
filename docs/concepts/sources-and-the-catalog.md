@@ -117,21 +117,28 @@ items and events, and its catalog (packages, containers, images, skills, bluepri
 Its home is its root space, the space named as it is, and the root space's pages follow its name
 (`/acme/items`, `/acme/containers`). Every other space is at its path, and its pages after it:
 `/acme/technical`, `/acme/technical/docs`, `/acme/clients/bigco/items`; `/acme/spaces` lists them.
-A page's name ends a space's path, so no space may be named as one: `items`, `units`, `docs`,
-`register`, `spaces`, `events`, `packages`, `containers`, `images`, `skills`, `blueprints` and
-`targets` (the same file, below). `wsm new` and `wsm validate` say so if you try one.
+A page's name ends a space's path, so no space may be named as one: the name of every kind anfs
+knows (`packages`, `containers`, `images`, `skills`, `spaces`, `items`, `docs`, `register`,
+`blueprints`, `targets` and the rest: `anfs catalog kinds` lists them) and `events`. `wsm new`
+and `wsm validate` say so if you try one.
 Pick one from the switcher beside the brand; the dashboard remembers it and opens there next time.
 So a few words cannot be an organisation's name, because the dashboard's own pages sit there:
 `about`, `admin`, `commands`, `controllers`, `help`, `jobs`, `new`, `plugins`, `restart`,
 `updates` and `vendor` (the list is core's `distro/lib/anfs/reserved-names`). `anfs organization
 add` says so if you try one.
 
-To see an organisation's blueprints or targets from a terminal, run `anfs catalog list`:
+To see what your sources hold from a terminal, of every kind or of the ones you name, run `anfs
+catalog list`; `anfs catalog kinds` lists the kinds themselves, with the tool for each:
 
 ```sh
 anfs catalog list blueprints --organization=acme
+anfs catalog list packages skills
 anfs catalog list targets --json
+anfs catalog kinds
 ```
+
+The catalog is what your sources hold; what is on this machine (installed, running) is each
+kind's tool's own list (`ppm list`, `pcm list`).
 
 ## Following a release
 

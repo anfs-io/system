@@ -327,16 +327,16 @@ cli_help_epilogue() { echo "agm help agents: a definition; agm help harnesses: w
 # The schema: AGM_SCHEMA, else beside this script in the package (~/.local/share/agm)
 _agm_schema() { REPLY="${AGM_SCHEMA:-$AGM_HOME_DIR/share/agm/agent.schema.yml}"; }
 
-# The catalog's agents (anfs_catalog_rows agents: id status source description organization name
-# categories provider path error spec impls), each checked against the schema: the rows of agm ls
+# The catalog's agents (anfs_catalog_rows agents: kind id status source description organization
+# name categories provider path error spec impls), each checked against the schema: the rows of agm ls
 # into AGM_ROWS (anfs_row lines), in priority order
 _agm_definitions() {
-  local org="${1:-}" line id st src desc o n cats prov path err spec impls f harness run role model budget
+  local org="${1:-}" line kind id st src desc o n cats prov path err spec impls f harness run role model budget
   AGM_ROWS=()
   _agm_schema
   local schema="$REPLY"
   while IFS= read -r line; do
-    IFS="$ANFS_US" read -r id st src desc o n cats prov path err spec impls <<< "$line"
+    IFS="$ANFS_US" read -r kind id st src desc o n cats prov path err spec impls <<< "$line"
     [[ -n "$id" ]] || continue
     harness="" run="" role="" model="" budget=""
     if [[ "$st" == ok ]]; then
@@ -351,7 +351,7 @@ _agm_definitions() {
       fi
     fi
     AGM_ROWS+=("$(anfs_row "$id" "$st" "$harness" "$run" "$desc" "$o" "$n" "$src" "${role:-$n}" "$model" "$budget" "$path" "$err" "$spec")")
-  done < <(anfs_catalog_rows agents "$org" 2>/dev/null)
+  done < <(anfs_catalog_rows agents ${org:+--organization "$org"} 2>/dev/null)
 }
 
 # A definition's schema findings, and the checks the schema cannot say (its instructions file is

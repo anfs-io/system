@@ -430,7 +430,17 @@ orgs() {
   [ "$(anfs_id other)" = lo/other ]
 }
 
-# --- the kinds no core tool owns: blueprints/ and targets/ (paths.sh's ANFS_CATALOG_KINDS) ------
+# --- the kinds register (kinds.sh): core's, then the installed packages' (pim's blueprints/ and
+# targets/, as its declarations' cache holds them) -------------------------------------------------
+
+# declared: the cache of the installed packages' kinds, as ppm's declarations make it
+declared() {
+  export ANFS_STATE_HOME="$T/state"
+  mkdir -p "$ANFS_STATE_HOME/kinds"
+  printf '%s\n' "blueprints resource blueprint pim blueprint.yml package=anfs/pim" \
+    "targets resource target pim target.yml package=anfs/pim" "items record item dsm - package=anfs/dsm" \
+    "packages resource pkg other p.yml package=x/other" > "$ANFS_STATE_HOME/kinds/declared"
+}
 
 # kres <source> <kind> <name>: a resource of <kind> holding its marker (anfs_kind_marker)
 kres() {
@@ -441,16 +451,56 @@ kres() {
   echo "description: $3" > "$dir/$2/$3/$REPLY"
 }
 
-@test "catalog kinds: blueprints and targets have a word and a marker; other kinds have none" {
-  [ "$(anfs_kind blueprints) $(anfs_kind targets)" = "blueprint target" ]
+@test "kinds register: core's kinds, then the packages' declared; a record type has no marker; core's win a name" {
+  declared
+  [ "$(anfs_kind blueprints) $(anfs_kind targets) $(anfs_kind packages)" = "blueprint target package" ]
   anfs_kind_marker blueprints; [ "$REPLY" = blueprint.yml ]
   anfs_kind_marker targets; [ "$REPLY" = target.yml ]
-  not anfs_kind_marker packages
-  source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/paths.sh"
-  [ "$ANFS_CATALOG_KINDS" = "blueprints targets" ]
+  anfs_kind_marker packages; [ "$REPLY" = package.yml ]
+  not anfs_kind_marker items
+  not anfs_kind_marker nothing
+  [ "$(anfs_kinds resource | tr '\n' ' ')" = "packages containers machines images skills spaces stacks isos blueprints targets " ]
+  [ "$(anfs_kinds record)" = items ]
+  [ "$(anfs_tool_dir pmm)" = "machines images" ]
+  [ "$(anfs_tool_dir pim)" = "blueprints targets" ]
+  not anfs_tool_dir dsm
+  anfs_kind_has spaces nested
+  anfs_kind_has isos entries
+  not anfs_kind_has packages nested
+  [ "${ANFS_KIND_PACKAGE[packages]} ${ANFS_KIND_PACKAGE[targets]}" = "core anfs/pim" ]
 }
 
-@test "catalog kinds: <org>/<name> across an organisation's sources, the higher organisation wins, defined twice is refused" {
+@test "kinds register: the declarations are read again from ppm's list when its tracker changed" {
+  export ANFS_STATE_HOME="$T/state" PPM_STATE_HOME="$T/ppm" ANFS_DISTRO_BIN="$T/bin"
+  mkdir -p "$PPM_STATE_HOME/installed/anfs" "$ANFS_DISTRO_BIN"
+  cat > "$ANFS_DISTRO_BIN/ppm" <<'SH'
+#!/usr/bin/env bash
+[ -z "${_ANFS_KINDS_BUILDING:-}" ] && exit 9
+printf '%s' '[{"package":"anfs/hrm","status":"installed","value":"[{\"name\":\"people\",\"noun\":\"person\"}]"},
+ {"package":"anfs/dsm","status":"outdated","value":"[{\"name\":\"items\",\"class\":\"record\",\"noun\":\"item\"}]"},
+ {"package":"anfs/x","status":"missing","value":"[{\"name\":\"xs\"}]"},
+ {"package":"anfs/y","status":"installed","value":"{\"name\":\"ys\",\"tool\":\"yy\",\"installed\":true,\"nested\":true}"}]'
+SH
+  chmod +x "$ANFS_DISTRO_BIN/ppm"
+  anfs_kinds_load
+  [ "$(cat "$ANFS_STATE_HOME/kinds/declared")" = "$(printf '%s\n' "people resource person hrm person.yml package=anfs/hrm   " \
+    "items record item dsm - package=anfs/dsm   " "ys resource y yy y.yml package=anfs/y installed nested ")" ]
+  [ "${ANFS_KIND_MANIFEST[people]} ${ANFS_KIND_TOOL[people]} ${ANFS_KIND_PACKAGE[people]}" = "person.yml hrm anfs/hrm" ]
+  [ "${ANFS_KIND_FLAGS[ys]}" = "installed nested" ]
+  [ -z "${ANFS_KIND_CLASS[xs]:-}" ]
+  # fresh: not read again (the stub would now fail)
+  printf 'touch "%s/called"; exit 1\n' "$T" > "$ANFS_DISTRO_BIN/ppm"
+  bash -c 'source "$1/kinds.sh"; anfs_kinds_load; echo "${ANFS_KIND_CLASS[people]}"' _ "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" > "$T/out"
+  [ "$(cat "$T/out")" = resource ]
+  [ ! -e "$T/called" ]
+  # a package installed since: read again
+  sleep 1; touch "$PPM_STATE_HOME/installed/anfs"
+  bash -c 'source "$1/kinds.sh"; anfs_kinds_load' _ "$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
+  [ -e "$T/called" ]
+}
+
+@test "kinds register: <org>/<name> across an organisation's sources, the higher organisation wins, defined twice is refused" {
+  declared
   orgs
   local k
   for k in blueprints targets; do

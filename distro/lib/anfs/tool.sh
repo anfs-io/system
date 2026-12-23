@@ -838,6 +838,7 @@ _tc_dynamic() {
   fi
   _tc_commit "$t" "$id" "$bin"
   _tc_detail "$t" "$id" "$bin"
+  _tc_kinds "$t" "$id" "$bin"
   if [[ ${#_TC_COLOR[@]} -gt 0 ]]; then
     _tc_row "$t" color fail "escape codes piped: $(_tc_some "${_TC_COLOR[@]}")" "$id" C1
   else
@@ -882,6 +883,70 @@ _tc_commit() {
 # object (an array when declared so), its keys those declared and the list's among them;
 # detail-text, the same shown as text: no label padded into a column, no label twice in a block,
 # no colour piped, the same under -q. skip: nothing to show (no list rows in an empty HOME)
+# The kinds the tool owns (the kinds register, lib/anfs/kinds.sh): core's (lib/anfs/kinds) and its
+# package's declared (package.yml meta: kinds, the tool the package's name unless given), each
+# held to the contract: a resource kind has a manifest, YAML (<noun>.yml, or a standard format
+# with an x- extension: a Markdown one is a warn), and every kind a list with a table and a show:
+# `<noun> list` (or <name>, or <name> less its s: pmm image list, dsm unit list; the group itself
+# when it is the list: dsm doc), the tool's first kind's also `list`, an entries kind its
+# catalog's (iso catalog list); a show likewise, or the tool's one `show` (dsm show)
+# Usage: _tc_kinds <tool> <id> <bin>
+_tc_kinds() {
+  local t="$1" id="$2" bin="$3" name class noun tool manifest flags first="" k
+  local -a kinds=() bad=() warn=() ok=()
+  local -A cmds=() tables=() km=() kc=() kn=()
+  while read -r name class noun tool manifest flags; do
+    [[ -n "$name" && "$name" != \#* && "$tool" == "$t" ]] || continue
+    kinds+=("$name") km[$name]="$manifest" kc[$name]="$class" kn[$name]="$noun"
+  done < "$ANFS_KINDS_FILE"
+  if [[ -f "${_TC_PKG:-}/package.yml" ]]; then
+    while IFS=$'\t' read -r name class noun tool manifest; do
+      [[ -n "$name" && "$tool" == "$t" && -z "${kc[$name]:-}" ]] || continue
+      kinds+=("$name") km[$name]="$manifest" kc[$name]="$class" kn[$name]="$noun"
+    done < <(yq -r '[.meta.kinds // []] | flatten | .[] | select(tag == "!!map")
+      | (.class // "resource") as $c | (.noun // (.name | sub("s$"; ""))) as $n
+      | [.name, $c, $n, (.tool // "'"${_TC_PKG##*/}"'"), (.manifest // (if $c == "resource" then $n + ".yml" else "-" end))] | @tsv' \
+      "$_TC_PKG/package.yml" 2>/dev/null)
+  fi
+  if (( ${#kinds[@]} == 0 )); then
+    _tc_row "$t" kinds skip "owns no kind (the kinds register; package.yml meta: kinds)" "$id" ""
+    return 0
+  fi
+  _tc_run "$bin" __summaries
+  while IFS=$'\t' read -r -d '' name _; do cmds[$name]=1; done < "$_TC_T/out"
+  _tc_run "$bin" __tables
+  while IFS=$'\t' read -r -d '' name _; do tables[$name]=1; done < "$_TC_T/out"
+  for k in "${kinds[@]}"; do
+    if [[ "${kc[$k]}" == resource ]]; then
+      case "${km[$k]}" in
+        ""|-) bad+=("$k: no manifest"); continue ;;
+        *.yml|*.yaml) ;;
+        *) warn+=("$k: ${km[$k]} is not YAML") ;;
+      esac
+    fi
+    local l="" sh="" g c
+    local -a groups=("${kn[$k]}" "$k" "${k%s}" catalog) miss=()
+    [[ -n "$first" ]] || groups=("" "${groups[@]}")
+    first=1
+    for g in "${groups[@]}"; do
+      c="${g:+$g }list"; [[ -n "$l" || -z "${tables[$c]:-}" ]] || l="$c"
+      [[ -n "$l" || -z "$g" || -z "${tables[$g]:-}" ]] || l="$g"
+      c="${g:+$g }show"; [[ -n "$sh" || -z "${cmds[$c]:-}" ]] || sh="$c"
+    done
+    # one show for every kind of the tool (dsm show: an item, a unit or a document)
+    [[ -n "$sh" || -z "${cmds[show]:-}" ]] || sh=show
+    [[ -n "$l" ]] || miss+=("list (${kn[$k]} list)")
+    [[ -n "$sh" ]] || miss+=("show (${kn[$k]} show)")
+    if (( ${#miss[@]} )); then bad+=("$k: no $(_tc_join "${miss[@]}")")
+    else ok+=("$k ($l, $sh)")
+    fi
+  done
+  if (( ${#bad[@]} )); then _tc_row "$t" kinds fail "$(_tc_some "${bad[@]}")" "$id" ""
+  elif (( ${#warn[@]} )); then _tc_row "$t" kinds warn "$(_tc_some "${warn[@]}") (the manifest SHOULD be <noun>.yml)" "$id" ""
+  else _tc_row "$t" kinds ok "$(_tc_some "${ok[@]}")" "$id" ""
+  fi
+}
+
 # Usage: _tc_detail <tool> <id> <bin>
 _tc_detail() {
   local t="$1" id="$2" bin="$3" name decl mode key list first
@@ -1019,7 +1084,7 @@ anfs_tool_check() {
   _TC_ROWS=() _TC_FAILED=0
   local i
   for i in "${!pkgs[@]}"; do
-    pkg="${pkgs[$i]}" id="${ids[$i]}"
+    pkg="${pkgs[$i]}" id="${ids[$i]}" _TC_PKG="${pkgs[$i]}"
     _tc_package "$pkg" "$id"
     _tc_home "$pkg"
     scripts=" $(yq -r '(.meta.scripts // [])[]' "$pkg/package.yml" 2>/dev/null | tr '\n' ' ') "

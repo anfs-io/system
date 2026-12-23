@@ -50,6 +50,23 @@ records or state. One thing can be both: a report's definition is a resource, it
 records. Every resource kind MUST have one manifest: `<kind>.yml`, or a standard format with an
 `x-` extension where one exists (pcm's `compose.yml` with `x-pcm`).
 
+A tool MUST declare each kind it owns in its package's `package.yml`, never in a list of its own
+or the kernel's (core AGENTS.md, "The kinds register"):
+
+```yaml
+meta:
+  kinds:
+    - {name: people, noun: person}                  # people/<handle>/person.yml, the tool hrm
+    - {name: items, class: record, noun: item}      # a dsm type (record types), no manifest
+```
+
+`class` is `resource` unless given, `tool` the package's name, `manifest` `<noun>.yml`; `installed:
+true` when the tool installs them, `nested: true` at any depth. Declared, the kind resolves and is
+counted (`anfs source show`), listed by `anfs catalog list <kind>` and `anfs catalog kinds`, and
+reserved as a space's name. Its tool MUST have a `list` and a `show` for it (the tool's first
+kind's are `list` and `show`, another's `<noun> list`, as `pmm image list`): `anfs tool check`'s
+`kinds` row.
+
 A tool that owns a section of space.yml (a top-level key: dsm's `stores:`, psm's `skills:`) MUST
 provide its contributor, so `wsm new` (and `-i`) and the ui's wizard fill it in: declared in
 `package.yml` (`meta: {sections: {<key>: <tool>}}`), built on `lib/anfs/sections.sh`
@@ -60,8 +77,8 @@ provide its contributor, so `wsm new` (and `-i`) and the ui's wizard fill it in:
 MUST inspect anfs state with anfs's own tools before writing your own commands: the sources
 (`anfs source ls [--fetch]`, `anfs source show <source>`: branch, ahead, behind, last fetch, changes),
 packages (`ppm list`, `ppm show`), containers, machines, skills, spaces, stacks (`pcm`, `pmm`,
-`psm`, `wsm`, `anfs ls`/`show`) and events (`anfs event ls`), with `--json` when a program
-reads it. When no tool can answer, note the gap in the project's BACKLOG (the question, what is
+`psm`, `wsm`, `anfs ls`/`show`), what every kind's sources hold (`anfs catalog list [kind...]`,
+`anfs catalog kinds`) and events (`anfs event ls`), with `--json` when a program reads it. When no tool can answer, note the gap in the project's BACKLOG (the question, what is
 missing), then fall back to git, find or yq. A gap is a list or a show to add, the way `anfs source
 show` came from a git loop over the sources (core AGENTS.md, "What This Is").
 
@@ -96,8 +113,8 @@ the description is one string under 80 characters (quoted: a SHOULD, a `warn`), 
 `cli_cmd`, every setting the code reads is in `<name>.env` (and the config group with it), tests,
 completion, the claims rules below (`claims`, `stack-blind`, `calls`), onboarding's text (`onboard`: below), no `Error:` lines, the help's sizes per level and its 80 columns, the bare help's time, an unknown command,
 `--json` valid (every list; every command that previews, run `-n --json`, prints JSON only), a
-list in 80 columns, the detail views (`detail`, `detail-json`, `detail-text`), no colour when
-piped. Run it after every change to the
+list in 80 columns, the detail views (`detail`, `detail-json`, `detail-text`), the kinds it owns
+(`kinds`: a manifest, a list and a show each), no colour when piped. Run it after every change to the
 tool; a `fail` is not done. A script in `bin/` that is not a tool is named in `package.yml`'s
 `meta.scripts: [<name>]`; the check skips it, and takes everything else in `bin/` as a tool.
 

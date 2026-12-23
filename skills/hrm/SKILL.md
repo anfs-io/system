@@ -1,6 +1,6 @@
 ---
 name: hrm
-description: How to write and read people with hrm - a person's record (people/<handle>/person.yml in a source: name, identities, level, timezone, never a secret), a space's seats (space.yml's people:, a role and a person, one owner), and resolving a git email, GitHub or Tailscale login to a handle. Use when asked to add a person, give someone a seat or role in a space, make someone a space's owner, find who a commit's author or a login is, say who you are working for, or fix what `hrm lint` reports; not for granting access (invite and revoke are not built).
+description: "How to write and read people with hrm - a person's record (people/<handle>/person.yml in a source: name, identities, level, timezone, never a secret), a space's seats (space.yml's people:, a role and a person, one owner), and resolving a git email, GitHub or Tailscale login to a handle. Use when asked to add a person, give someone a seat or role in a space, make someone a space's owner, find who a commit's author or a login is, say who you are working for, or fix what `hrm lint` reports; not for granting access (invite and revoke are not built)."
 ---
 
 # hrm: people and the seats they fill

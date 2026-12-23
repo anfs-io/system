@@ -87,6 +87,9 @@
 #
 # Requires sources.sh (and log.sh for anfs_warn). Functions only; written for the bash floor
 # (5.2, see bash.sh).
+# the kinds register (kinds.sh), when the caller did not source paths.sh
+# shellcheck source=/dev/null
+declare -F anfs_kinds_load >/dev/null || source "${BASH_SOURCE[0]%/*}/kinds.sh"
 
 # What anfs_sources filled last (see the header)
 ANFS_SRC_NAMES=() ANFS_SRC_SOURCES=() ANFS_SRC_MOUNTS=() ANFS_SRC_DIRS=() ANFS_SRC_KDIRS=() ANFS_SRC_RESOLVE=() ANFS_SRC_KIND=""
@@ -95,33 +98,30 @@ declare -gA _ANFS_DUP_SAID=()
 ANFS_SRC_OLD_DIR=""
 declare -gA _ANFS_SRC_OLD_SAID=()
 
-# The word for one resource of a kind, for messages
+# The word for one resource of a kind, for messages: its noun in the kinds register (paths.sh)
 anfs_kind() {
-  case "$1" in
-    packages) echo package ;;
-    containers) echo container ;;
-    machines) echo machine ;;
-    skills) echo skill ;;
-    spaces) echo space ;;
-    releases) echo release ;;
-    devices) echo device ;;
-    blueprints) echo blueprint ;;
-    targets) echo target ;;
-    agents) echo agent ;;
-    *) echo "$1" ;;
-  esac
+  anfs_kinds_load
+  echo "${ANFS_KIND_NOUN[$1]:-$1}"
 }
 
-# The file a resource of a kind `anfs catalog list` reads holds (paths.sh's ANFS_CATALOG_LISTED:
-# the kinds no core tool owns, and agm's agents), into REPLY; 1 for another kind. The tool outside core that applies the kind declares it to
-# resource.sh with it: anfs_kind_marker blueprints && anfs_res_type blueprints "$REPLY" <tool>
+# The file a resource of a kind holds, its manifest in the kinds register (paths.sh), into REPLY;
+# 1 for a name that is no resource kind. A tool outside core declares its kind to resource.sh
+# with it: anfs_kind_marker blueprints && anfs_res_type blueprints "$REPLY" <tool>
 anfs_kind_marker() {
-  case "$1" in
-    blueprints) REPLY=blueprint.yml ;;
-    targets) REPLY=target.yml ;;
-    agents) REPLY=agent.yml ;;
-    *) REPLY=""; return 1 ;;
-  esac
+  anfs_kinds_load
+  REPLY=""
+  [[ "${ANFS_KIND_CLASS[$1]:-}" == resource ]] || return 1
+  REPLY="${ANFS_KIND_MANIFEST[$1]}"
+}
+
+# The resource kinds as a person reads them in a message: "packages, containers, ..."
+anfs_kinds_said() {
+  local k
+  REPLY=""
+  anfs_kinds_load
+  for k in "${ANFS_KINDS[@]}"; do
+    [[ "${ANFS_KIND_CLASS[$k]}" != resource ]] || REPLY+="${REPLY:+, }$k"
+  done
 }
 
 # Fill ANFS_SRC_NAMES, ANFS_SRC_DIRS and ANFS_SRC_KDIRS with the local origin, when given, then
@@ -564,64 +564,165 @@ anfs_complete_scoped() {
   done
 }
 
-# --- anfs catalog list: the kinds no core tool owns, read (anfs-ky0g6) ----------------------------
+# --- anfs catalog: every resource kind, read from the sources (anfs-ky0g6, anfs-x11ls) ---------
 
-# `anfs catalog list <kind>`: every resource of a kind paths.sh's
-# ANFS_CATALOG_LISTED names (blueprints, targets, agents), each organisation's sources in priority order
-# (<organization>: only its own), one row each (anfs_row, for anfs_table): its id <org>/<name>, status (ok; refused: two of its
-# organisation's sources define the name, or its file cannot be read), the source it comes from,
-# what it says of itself, its organisation and name, categories, provider, directory, why it is
-# refused, the file as JSON (spec), and its implementations: {<folder>: [<file>...]} for each
-# folder of it that holds files (a blueprint's, one per provider). Nothing is applied or checked
-# beyond reading: the tool that applies a kind is not core's, and is not named here.
-ANFS_CATALOG_TABLE="ID:id STATUS:status SOURCE:source DESCRIPTION:description :organization :name \
+# `anfs catalog list [kind...]`: every resource of the kinds named (none: every resource kind of
+# the kinds register, paths.sh, in its order), each organisation's sources in priority order
+# (<organization>: only its own), one row each (anfs_row, for anfs_table): its kind, id
+# <org>/<name> (a nested kind's, spaces', its path: <org>/<a>/<b>; the root space's <org>), status (ok; refused: two of
+# its organisation's sources define the name, or its manifest cannot be read), the source it comes
+# from, what it says of itself, its organisation and name, categories, provider, directory, why it
+# is refused, the manifest as JSON (spec: a Markdown manifest's front matter; an entries kind's
+# entry), and its implementations: {<folder>: [<file>...]} for each folder of it that holds files
+# (a blueprint's, one per provider). What the sources hold, nothing of this machine's: installed,
+# running and the verbs are the kind's tool's list. Nothing is applied or checked beyond reading.
+ANFS_CATALOG_TABLE="KIND:kind ID:id STATUS:status SOURCE:source DESCRIPTION:description :organization :name \
 :categories[] :provider :path :error :spec{} :implementations{}"
 anfs_catalog_rows() {
-  local kind="$1" org="${2:-}" marker i name entry base id
-  local -A first=() also=()
-  local -a ids=()
-  anfs_kind_marker "$kind" || anfs_fail 64 "$kind is not a kind the catalog lists (${ANFS_CATALOG_LISTED// /, })"
-  marker="$REPLY"
-  anfs_sources "$kind"
-  for i in "${!ANFS_SRC_NAMES[@]}"; do
-    name="${ANFS_SRC_NAMES[$i]}"
-    [[ -z "$org" || "$name" == "$org" ]] || continue
-    for entry in "${ANFS_SRC_KDIRS[$i]}"/*/; do
-      [[ -f "$entry$marker" ]] || continue
-      base="${entry%/}" base="${base##*/}" id="$name/$base"
-      if [[ -n "${first[$id]+x}" ]]; then also[$id]+=" ${ANFS_SRC_SOURCES[$i]}"; continue; fi
-      first[$id]="$i"
-      ids+=("$id")
-    done
+  local org="" k
+  local -a kinds=()
+  while (( $# )); do
+    case "$1" in --organization) org="$2"; shift 2 ;; *) kinds+=("$1"); shift ;; esac
   done
-  for id in ${ids[@]+"${ids[@]}"}; do
-    _anfs_catalog_row "$id" "${first[$id]}" "$marker" "${also[$id]:-}"
+  if (( ${#kinds[@]} == 0 )); then mapfile -t kinds < <(anfs_kinds resource); fi
+  for k in "${kinds[@]}"; do
+    anfs_kind_marker "$k" || { anfs_kinds_said; anfs_fail 64 "$k is not a resource kind (anfs catalog kinds: $REPLY)"; }
   done
+  for k in "${kinds[@]}"; do _anfs_catalog_kind "$k" "$org"; done
   return 0
 }
 
-# One row of anfs_catalog_rows: <id>, the index of the source it is first found in, the marker
-# file, the other sources that define it too
+# One kind's rows of anfs_catalog_rows: <kind> [<organization>]
+_anfs_catalog_kind() {
+  local kind="$1" org="${2:-}" marker i name entry base id rel
+  local -A first=() also=() dirof=()
+  local -a ids=() files=()
+  anfs_kind_marker "$kind"
+  marker="$REPLY"
+  ANFS_SRC_OLD_DIR="" anfs_sources "$kind"
+  for i in "${!ANFS_SRC_NAMES[@]}"; do
+    name="${ANFS_SRC_NAMES[$i]}"
+    [[ -z "$org" || "$name" == "$org" ]] || continue
+    [[ -d "${ANFS_SRC_KDIRS[$i]}" ]] || continue
+    if anfs_kind_has "$kind" entries; then
+      [[ -f "${ANFS_SRC_KDIRS[$i]}/$marker" ]] || continue
+      while IFS= read -r base; do
+        [[ -n "$base" && "$base" != null ]] || continue
+        _anfs_catalog_seen "$name/$base" "$i" "${ANFS_SRC_KDIRS[$i]}"
+      done < <(yq -r '.[] | (.id // .name)' "${ANFS_SRC_KDIRS[$i]}/$marker" 2>/dev/null)
+      continue
+    fi
+    if anfs_kind_has "$kind" nested; then
+      # the organisation's root space is <name>/<marker> itself: its id the organisation's (wsm's)
+      while IFS= read -r entry; do
+        rel="${entry#"${ANFS_SRC_KDIRS[$i]}"}" rel="${rel#/}"
+        _anfs_catalog_seen "$name${rel:+/$rel}" "$i" "$entry"
+      done < <(find "${ANFS_SRC_KDIRS[$i]}" -name "$marker" -type f 2>/dev/null | sed 's|/[^/]*$||' | LC_ALL=C sort)
+      continue
+    fi
+    for entry in "${ANFS_SRC_KDIRS[$i]}"/*/; do
+      [[ -f "$entry$marker" ]] || continue
+      base="${entry%/}" base="${base##*/}"
+      _anfs_catalog_seen "$name/$base" "$i" "${entry%/}"
+    done
+  done
+  (( ${#ids[@]} )) || return 0
+  _anfs_catalog_specs "$kind" "$marker"
+  for id in "${ids[@]}"; do
+    _anfs_catalog_row "$kind" "$id" "${first[$id]}" "$marker" "${also[$id]:-}" "${dirof[$id]}"
+  done
+}
+
+# A resource found (its id, the index of its source, its directory): the first is kept, a later
+# source of the same organisation that has it too is one that also defines it
+_anfs_catalog_seen() {
+  if [[ -n "${first[$1]+x}" ]]; then
+    [[ "${ANFS_SRC_NAMES[${first[$1]}]}" != "${ANFS_SRC_NAMES[$2]}" ]] || also[$1]+=" ${ANFS_SRC_SOURCES[$2]}"
+    return 0
+  fi
+  first[$1]="$2" dirof[$1]="$3"
+  ids+=("$1")
+}
+
+# Every manifest of the kind's ids read at once, into _AC_SPEC (dir, or dir#id for an entries
+# kind's entry => its JSON; none: it cannot be read) and _AC_ABOUT (its description, categories
+# and provider, ANFS_US between): one yq for them all, each file on its own when one does not
+# parse. A Markdown manifest's front matter
+declare -gA _AC_SPEC=() _AC_ABOUT=()
+_ANFS_CATALOG_ABOUT='(.description // "" | tostring | sub("[\n\t]"; " ")) + "@US@" +
+  ((.categories // []) | [.[] | tostring] | join(" ")) + "@US@" + (.provider // "" | tostring) + "@US@" + (. | to_json(0))'
+_anfs_catalog_specs() {
+  local kind="$1" marker="$2" id f
+  local -a fm=() list=()
+  local -A seen=()
+  _AC_SPEC=() _AC_ABOUT=()
+  [[ "$marker" != *.md ]] || fm=(--front-matter=extract)
+  for id in "${ids[@]}"; do
+    f="${dirof[$id]}/$marker"
+    [[ -z "${seen[$f]:-}" ]] || continue
+    seen[$f]=1
+    list+=("$f")
+  done
+  if anfs_kind_has "$kind" entries; then
+    for f in "${list[@]}"; do
+      _anfs_catalog_specs_read "${f%/*}#" '.[] | select(tag == "!!map") | (.id // .name | tostring) + "@US@" + '"$_ANFS_CATALOG_ABOUT" "$f" || true
+    done
+    return 0
+  fi
+  if ! _anfs_catalog_specs_read "" '(filename | sub("/[^/]*$"; "")) + "@US@" + ((. // {}) | '"$_ANFS_CATALOG_ABOUT"')' "${list[@]}"; then
+    for f in "${list[@]}"; do
+      _anfs_catalog_specs_read "" '(filename | sub("/[^/]*$"; "")) + "@US@" + ((. // {}) | '"$_ANFS_CATALOG_ABOUT"')' "$f" || true
+    done
+  fi
+}
+# <key prefix> <expr: key@US@desc@US@cats@US@prov@US@json> <file>...
+_anfs_catalog_specs_read() {
+  local prefix="$1" expr="${2//@US@/$ANFS_US}" out key desc cats prov json
+  shift 2
+  out=$(yq "${fm[@]}" -r "$expr" "$@" 2>/dev/null) || return 1
+  while IFS="$ANFS_US" read -r key desc cats prov json; do
+    [[ -n "$key" ]] || continue
+    key="$prefix$key"
+    [[ -z "${_AC_SPEC[$key]+x}" || "${_AC_SPEC[$key]}" == "{}" ]] || continue
+    _AC_SPEC[$key]="$json" _AC_ABOUT[$key]="$desc$ANFS_US$cats$ANFS_US$prov"
+  done <<< "$out"
+}
+
+# One row of anfs_catalog_rows: <kind> <id>, the index of the source it is first found in, the
+# manifest, the other sources that define it too, its directory
 _anfs_catalog_row() {
-  local id="$1" i="$2" marker="$3" also="$4" dir spec="" error="" status=ok desc="" cats="" prov=""
-  dir="${ANFS_SRC_KDIRS[$i]}/${id#*/}"
-  if ! spec=$(yq -o=json -I=0 '. // {}' "$dir/$marker" 2>/dev/null) || [[ "$spec" != "{"* ]]; then
+  local kind="$1" id="$2" i="$3" marker="$4" also="$5" dir="$6" spec="" error="" status=ok desc="" cats="" prov="" key
+  key="$dir"
+  ! anfs_kind_has "$kind" entries || key="$dir#${id#*/}"
+  spec="${_AC_SPEC[$key]:-}"
+  if [[ "$spec" != "{"* ]]; then
     spec="" status=refused
     error=$(yq '.' "$dir/$marker" 2>&1 >/dev/null | head -1) || true
     error="its $marker cannot be read as a mapping${error:+ (yq: $error)}"
+  else
+    IFS="$ANFS_US" read -r desc cats prov <<< "${_AC_ABOUT[$key]}"
   fi
   if [[ -n "$also" ]]; then
     status=refused
     error="defined by two of ${id%%/*}'s sources (${ANFS_SRC_SOURCES[$i]},${also// /, }): refused until one of them drops it"
     error="${error//(${ANFS_SRC_SOURCES[$i]},, /(${ANFS_SRC_SOURCES[$i]}, }"
   fi
-  if [[ -n "$spec" ]]; then
-    desc=$(yq -p json -r '.description // ""' <<< "$spec")
-    cats=$(yq -p json -r '(.categories // []) | join(" ")' <<< "$spec" 2>/dev/null) || cats=""
-    prov=$(yq -p json -r '.provider // ""' <<< "$spec")
-  fi
-  anfs_row "$id" "$status" "${ANFS_SRC_SOURCES[$i]}" "${desc//$'\n'/ }" "${id%%/*}" "${id#*/}" "$cats" "$prov" \
-    "$dir" "$error" "$spec" "$(_anfs_catalog_impls "$dir")"
+  anfs_row "$kind" "$id" "$status" "${ANFS_SRC_SOURCES[$i]}" "$desc" "${id%%/*}" "${id#*/}" "$cats" "$prov" \
+    "$dir" "$error" "$spec" "$(anfs_kind_has "$kind" entries && printf '{}' || _anfs_catalog_impls "$dir")"
+}
+
+# `anfs catalog kinds`: the kinds register (paths.sh), one row each: its name, class, noun, the
+# tool that owns it, its manifest, the package that declares it (core for core's) and its flags
+ANFS_CATALOG_KINDS_TABLE="KIND:kind CLASS:class NOUN:noun TOOL:tool MANIFEST:manifest PACKAGE:package :flags[]"
+anfs_catalog_kind_rows() {
+  local k m
+  anfs_kinds_load
+  for k in "${ANFS_KINDS[@]}"; do
+    m="${ANFS_KIND_MANIFEST[$k]}"
+    [[ "$m" != - ]] || m=""
+    anfs_row "$k" "${ANFS_KIND_CLASS[$k]}" "${ANFS_KIND_NOUN[$k]}" "${ANFS_KIND_TOOL[$k]}" "$m" \
+      "${ANFS_KIND_PACKAGE[$k]}" "${ANFS_KIND_FLAGS[$k]}"
+  done
 }
 
 # Its folders that hold files, as compact JSON: {"cloudflare":["main.tf"]}

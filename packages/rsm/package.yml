@@ -11,6 +11,10 @@ depends:
 # (report.sh) and the narrative's rules (prompt.md)
 links: [.local/lib/rsm/]
 # anfsd's clock (anfs-qn379): every 15 minutes it asks rsm to run the entries whose schedule: is
-# due, in every store; nothing runs for an entry with no schedule:
+# due, in every store; nothing runs for an entry with no schedule:. kinds: the kind rsm owns (the
+# kinds register, core's lib/anfs/kinds): reports/<name>/report.md, its definition (front matter
+# and the narrative's prompt); a report's outputs are records in a store
 meta:
   schedule: {name: reports, every: 15m, run: [rsm, run, --due, -a, --commit], timeout: 1h}
+  kinds:
+    - {name: reports, noun: report, manifest: report.md}

@@ -183,22 +183,36 @@ sources/anfs/kernel, sources/anfs/extensions), and the links and
 records that name the old place or label follow it. Safe to run again:
 a second run moves what is left." \
   --example "anfs organization migrate"
-cli_group catalog "The catalog's kinds read in place: blueprints, targets, agents"
-cli_cmd "catalog list" "Every blueprint, target or agent, read from the sources
+cli_group catalog "The catalog: every kind's resources, read from the sources"
+cli_cmd "catalog list" "Every resource of every kind, or of the kinds named
 
-Every resource of <kind> (blueprints, targets, agents) in each
-organisation's sources, in priority order (--organization=<org>: one's only): its id
+Every resource of each kind named (none: every resource kind of the
+kinds register, anfs catalog kinds) in each organisation's sources, in
+priority order (--organization=<org>: one's only): its kind, its id
 <org>/<name>, its status (refused: two of its organisation's sources
-define the name, or its file cannot be read), the source it comes from
-and what it says of itself. --json has its file as JSON (spec), its
-directory, why it is refused, and its implementations (each folder of
-it that holds files, with them). Read only: applying them is another
-tool's (agents: agm ls checks them)" \
-  --arg "kind: blueprints, targets or agents" \
+define the name, or its manifest cannot be read), the source it comes
+from and what it says of itself. --json has its manifest as JSON (spec),
+its directory, why it is refused, and its implementations (each folder
+of it that holds files, with them). What the sources hold: installed,
+running or deployed is the kind's tool's list (ppm list, pcm list)" \
+  --arg "[kind...]: Resource kinds (anfs catalog kinds); none: every one" \
   --example "anfs catalog list blueprints" \
   --example "anfs catalog list targets --organization=lgat --json" \
-  --example "anfs catalog list agents" \
+  --example "anfs catalog list packages skills" \
   --table "$ANFS_CATALOG_TABLE" --grant read
+cli_cmd "catalog kinds" "The kinds register: every kind, its class, tool and manifest
+
+Every kind anfs keeps, core's (lib/anfs/kinds) then those the installed
+packages declare (package.yml meta: kinds): its name (a source's folder,
+or a docs store's word), its class (resource: a definition in a source,
+one folder each holding its manifest; record: a dsm type in a space's
+docs store), the noun of one, the tool that owns it, its manifest, its
+flags (installed, nested, entries) and the package that declares it.
+Every name is a space's resource in the ui's URLs: no space may be
+called one" \
+  --example "anfs catalog kinds" \
+  --example "anfs catalog kinds --json" \
+  --table "$ANFS_CATALOG_KINDS_TABLE" --grant read
 cli_group source "The sources: the repos an organisation's resources come from"
 cli_cmd "source list" "The sources in priority order, and where each stands
 
@@ -735,8 +749,15 @@ cmd_organization___own() { _rename_libs; gitsrc_add_own "$@"; }
 
 cmd_catalog_list() {
   _need_lib anfs_table table.sh
-  anfs_kind_marker "$1" || anfs_fail 64 "$1 is not a kind the catalog lists (${ANFS_CATALOG_LISTED// /, })"
-  anfs_catalog_rows "$1" | anfs_table
+  local k
+  for k in "$@"; do
+    anfs_kind_marker "$k" || { anfs_kinds_said; anfs_fail 64 "$k is not a resource kind (anfs catalog kinds: $REPLY)"; }
+  done
+  anfs_catalog_rows "$@" | anfs_table
+}
+cmd_catalog_kinds() {
+  _need_lib anfs_table table.sh
+  anfs_catalog_kind_rows | anfs_table
 }
 cmd_source_list() {
   local rc=0

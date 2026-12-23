@@ -71,18 +71,30 @@ and every tool's `implode` around it, then deletes the sources. Picking single
 resources is each tool's own `install` (`ppm install lgat/rails`, `pcm install lgat/postgres`,
 `psm install lgat/skill`, `wsm install lgat/tech`; `source/` means all of that kind).
 
-**One tool, one top-level directory** (`anfs_tool_dir <tool>` in `paths.sh`); `isos/` is anfs's,
-shared, and `roles/` is a shared library no tool owns (each applies it through its own
-sub-commands; there is no `anfs role`). **`blueprints/` and `targets/` are the catalog's kinds no
-core tool owns** (`ANFS_CATALOG_KINDS` in `paths.sh`, each one's file `anfs_kind_marker` in
-`resolve.sh`): core resolves them as any kind (`<org>/<name>` across an organisation's sources,
-the higher source winning, a name two of one organisation's sources define refused), counts them
-in `anfs source list|show`, and names no tool for them; the tool outside core that applies them
-declares them to resource.sh (`anfs_kind_marker blueprints && anfs_res_type blueprints "$REPLY"
-<tool>`). There is no `anfs blueprint`. pmm is the one tool
-with two kinds, `machines/` and `images/` (`anfs_tool_dir pmm` says both), and `pmm install
-source/` does images, then machines, itself. `anfs source list`'s `provides` lists each kind a
-source has, and `isos` and `stacks` for anfs's own.
+**The kinds register** (anfs-x11ls) is the one list of kinds: core's in the data file
+`distro/lib/anfs/kinds` (`<name> <class> <noun> <tool> <manifest> [flags]`, its header the
+reference), then the kinds ppm's installed packages declare in `package.yml` (`meta: {kinds:
+[{name: people, noun: person}]}`: class `resource`, tool the package's name and manifest
+`<noun>.yml` unless given), cached in `$ANFS_STATE_HOME/kinds/declared` and read again when ppm's
+tracker changes (`lib/anfs/kinds.sh`). Two classes: a **resource kind** (a definition, one folder
+each in a source's `<name>/`, holding its manifest) and a **record type** (a dsm type in a space's
+docs store: dsm's items, units, docs and register). Everything that lists kinds reads it:
+`anfs_tool_dir <tool>` (one tool, its top-level directories), `anfs_kind_marker` and `anfs_kind`
+(resolve.sh: the manifest and the noun), `anfs source list|show` (`provides`, the counts),
+`anfs catalog list` (every resource kind's resources, from the sources), the reserved names (every
+kind is a space's resource in the ui's URLs: no space may be called one) and `anfs catalog kinds`
+(the register itself, for the ui and a program). A kind is a declaration, never a kernel edit: pim
+declares `blueprints/` and `targets/`, hrm `people/`, agm `agents/`. `isos/` is one file of
+entries (`isos/isos.yml`, iso's), `roles/` a shared library no tool owns. pmm is the one tool with
+two kinds, `machines/` and `images/` (`anfs_tool_dir pmm` says both), and `pmm install source/`
+does images, then machines, itself. `anfs tool check`'s `kinds` row holds a tool to its kinds: a
+resource kind has its manifest (YAML: `<noun>.yml`, or a standard format with an `x-` extension
+such as pcm's `compose.yml`), every kind a list and a show.
+
+**The catalog and the tools, layered**: `anfs catalog list [kind...]` is what the sources hold, for
+every resource kind, in one shape (KIND ID STATUS SOURCE DESCRIPTION; `--json` the manifest as
+`spec`), nothing of this machine's, needing no tool installed; the kind's tool's `list` is the
+kind on this machine (installed, running, deployed, its verbs).
 
 What the tools share lives in `lib/anfs/` and nothing else does: paths (`paths.sh`), the
 source lists and clones (`sources.sh`), and finding resources in the catalog plus ordering them by
@@ -381,10 +393,10 @@ the skills type over it (the harnesses' folders, npx), and psm's `_rec_*` are ca
 
 **A new type joins** by, in one change:
 
-1. a top-level folder and a marker file; one tool owns it (`anfs_tool_dir` in `paths.sh`, and
-   `ANFS_TOOLS` when `anfs source install` should install it), with the word for one
-   (`anfs_kind`, resolve.sh), in the table in "What This Is" and in core/docs's concept pages
-   (Sources and the catalog, Resources);
+1. a top-level folder and a manifest; one tool owns it, declared in the kinds register (its
+   package's `meta: kinds`, or core's `distro/lib/anfs/kinds` for core's own; `ANFS_TOOLS` when
+   `anfs source install` should install it), with the noun for one, in the table in "What This
+   Is" and in core/docs's concept pages (Sources and the catalog, Resources);
 2. finding resources through resolve.sh with the marker, and declaring the type to
    resource.sh (`anfs_res_type`) for addresses, links and the record, rather than its own copies;
 3. recording installs with `by:` and `--by` (record.sh, `anfs_res_claim`; `anfs tool check`'s
@@ -2619,6 +2631,8 @@ The keys, which are the interface:
 | `wsm repo list` | `repository` (`<space id>/<path>`), `status` (a clone's state, below; `missing`, `not a repo`, `not installed`, `no path`, `invalid`), `url`, `ahead`, `space`, `path`, `dir` (the clone's path; null while its space is not installed), `role` (the old shape's), `name` (how the other tools name it: `name:`, default the URL's last part) (the last six `--json` only) |
 | `anfs list` | `stack` (`<org>/<name>`), `status` (`installed`; `partial`: a record whose resources are not all there; null: not installed), `version` (the source's stack.yml) |
 | `anfs show <stack>` | `kind` (`stacks`, then the resource kinds in install order), `resource`, `declared` (the manifest's `status:`, null when none), `actual` (the tool's word: `installed`, `running`, `stopped`, `partial`; null: not there), `from` (the stack that brought it in) |
+| `anfs catalog list [kind...]` | `kind` (a resource kind of the register), `id` (`<org>/<name>`; a nested kind's its path, the root space `<org>`), `status` (`ok`; `refused`: two of its organisation's sources define it, or its manifest cannot be read), `source`, `description`, `organization`, `name`, `categories`, `provider`, `path`, `error`, `spec` (the manifest as JSON: a Markdown one's front matter, an entries kind's entry), `implementations` (`{<folder>: [<file>...]}`) |
+| `anfs catalog kinds` | `kind` (its name: a source's folder, or a docs store's word), `class` (`resource`, `record`), `noun`, `tool`, `manifest` (null for a record type), `package` (`core` for core's, else the declaring package), `flags` (`installed`, `nested`, `entries`) |
 | `anfs source list` | `source` (its id, `<org>/<label>`), `status` (a clone's state, below; `local`: not a git repo; `missing`), `branch` (null: detached, or not a clone), `ahead`, `behind` (commits HEAD lacks that its upstream has; both as of the last fetch, numbers, as `source show`'s, null: no upstream or not a clone), `fetched_ago` (`3h ago`; null: never known), `resolve`, `priority` (its organisation's), then `--json` only (and `--columns`): `url` (the clone's `origin`; a linked source's target; the list's URL when it is not cloned), `layer` (`default`, `org`, `machine`), `organization`, `origin`, `clone` (a boolean), `ui` (a boolean, its organisation's), `provides` (a list), `upstream` (`origin/main`), `fetched` (ISO 8601 UTC: git's FETCH_HEAD, or `source update`'s last clone or pull, the later), `path` (the source's directory), `ref` (null: none). The terminal's columns are where each stands, in 80 columns; the long values are `anfs source show`'s. `--fetch` fetches every clone first (linked ones too; with patterns, those they match), all at once, and pulls nothing: a fetch that fails is a warning (`<source>: fetch failed: <git's line>`) and exit 1, the list still printed. It is a flag of the read commands, not a verb: `source update` pulls (moves the branch, skips a dirty clone, never drops a commit: "Syncing a source"), a fetch moves only the remote-tracking refs, so it is safe on a working copy |
 | `anfs source push`, `wsm repo push` | `source` / `repository` (as the tool's list names it), `status` (`pushed N`, `pushed N (uncommitted changes left)`, `pushed N (after version bump)`, `rejected (after version bump)`, `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`; `-n`: `would push N`), `branch`, `upstream` (null: none), `commits` (ahead of the upstream), `error` (git's first error line when rejected) (the last two `--json` only). Exit 1 when one was not pushed (`up to date` is not a failure). `lib/anfs/repo.sh`'s `anfs_repo_push_cli` is both commands: names (resolved before anything is pushed) or `--all` (every one ahead), neither is a usage error that lists the ones ahead. `anfs_repo_push` pushes once more, once, when the push failed with the line `error: bumped: push again` (a pre-push piece committed the version bumps: "Git hooks") and HEAD moved; a second failure is `rejected (after version bump)`, never a third push |
 | `iso list [pattern...] [--status=…]` (the store; the same columns as `iso catalog list`) | `iso` (`<source>/<id>`, as `ppm list`'s `package`: the id whose entry names the file, its source the catalog whose entry counts, `local` for yours; one row for each that does; else the one it was fetched for, from `<file>.id`, or one whose `file:` template it fits; null: none), `architecture` (the entry's, else what the file name says; null: neither), `version` (null: an entry with none), `status` (`verified`: its sum recorded; `unverified`; `outdated`: a release its entry has moved on from; `unlisted`: no entry names it; `unknown`: a catalog cannot be read; `partial`: a download not finished), `file`, `size` (bytes in JSON) |
@@ -2751,7 +2765,7 @@ in the detail. Nothing but the JSON on stdout (06's A5); `-q` changes nothing.
 | `pmm network show` | `pmm network list`'s `network`, `status`, `kind`, `subnet`, `machines` (comma-separated, as the list's); then `resource`, `bridge`, `interface` (bridged), `host`, `dhcp`, `dhcp_from`, `dhcp_to`, `machines_from`, `domain`, `members` (`[{machine, mac, address}]`: the text's Machines) |
 | `pmm image show` | `--detail-json records`: `_image_show_json`'s keys, unchanged: `id`, `resource`, `from`, `backend`, `distro`, `arch`, `user`, `answer`, `vars`, `iso` (arch -> `{id, file, state}`), `base`, `provision` (`[{step, image, file, provisioner}]`), `test`, `logs`, `builds` |
 | `iso catalog show` | always an array: `iso`, `status`, `architecture`, `version`, `file`, `size`, `name`, `catalog` (catalog list's), `checksum`, `url`, `checksum_url` (lists), `same_file`, `sha256`, `product`, `architectures` (`[{architecture, publisher}]`), `find` (`[{from, match}]`), `releases` (`[{architecture, version, found, file, state, size, sha256}]`); a product none of whose releases is found yet is `unresolved` |
-| `anfs source show` | `anfs source list`'s keys (`ahead` and `behind` numbers, as there), then `linked` (boolean: the source's directory is a link to a checkout elsewhere, `install.sh --sources`), `link` (its target; the text's Links to), `changed`, `untracked` (numbers: files), `commit` (`{sha, subject, date}`: the last commit, short sha, the committer's ISO date), `counts` (numbers per kind, null for one it does not provide: one key per kind of `GITSRC_DIRS`, the registered kinds (`anfs_tool_dir`, `anfs_gitsrc_env`), declared from that list (`gitsrc_show_detail`) so a new kind cannot go undeclared; each by the file its resources hold (`_gitsrc_count_kind`: spaces at any depth, isos the entries of `isos/isos.yml`, a kind it knows no marker for its folders); the text's Resources). Status's note is `N changed, N untracked` when dirty. `--fetch` fetches it first (as `source list --fetch`); 69 for no such source |
+| `anfs source show` | `anfs source list`'s keys (`ahead` and `behind` numbers, as there), then `linked` (boolean: the source's directory is a link to a checkout elsewhere, `install.sh --sources`), `link` (its target; the text's Links to), `changed`, `untracked` (numbers: files), `commit` (`{sha, subject, date}`: the last commit, short sha, the committer's ISO date), `counts` (numbers per kind, null for one it does not provide: one key per kind of `GITSRC_DIRS`, the kinds register's resource kinds (`anfs_gitsrc_env`), declared from that list (`gitsrc_show_detail`) so a new kind cannot go undeclared; each by its manifest (`_gitsrc_count_kind`: a nested kind's at any depth, spaces; an entries kind's entries, isos); the text's Resources). Status's note is `N changed, N untracked` when dirty. `--fetch` fetches it first (as `source list --fetch`); 69 for no such source |
 | `agm run show`, `anfs inbox show` | `--detail-json records`: the run's (and approval's) records as written; the text through the library |
 | `anfs report status`, `anfs report show` | `--detail text`: a check, and a document as written |
 

@@ -1,15 +1,20 @@
 #!/usr/bin/env bats
 # A space may not be named as one of a space's resources in the anfs ui's URLs (anfs-r569a): a path
 # is /<org>/<space path>/<resource>, read segment by segment, and a resource's name (items, docs,
-# containers, ...) ends the space path. The names are the kernel's reserved-names' `resource`
-# lines (distro/lib/anfs/reserved-names, which the ui reads too); wsm new refuses one at any level
-# of the path, wsm validate says it of a space already there.
+# containers, ...) ends the space path. The names are the kinds register's (core's
+# distro/lib/anfs/kinds, then the installed packages' declarations: dsm's items, docs, register
+# here, as its cache holds them) and the kernel's reserved-names' `resource` lines (the ui's pages
+# of no kind: events); wsm new refuses one at any level of the path, wsm validate says it of a
+# space already there.
 # Run: bats packages/wsm/tests/reserved.bats
 
 load helper
 setup() {
   wsm_setup
   mksource acme >/dev/null
+  mkdir -p "$ANFS_STATE_HOME/kinds"
+  printf '%s\n' "items record item dsm - package=anfs/dsm" "docs record document dsm - package=anfs/dsm" \
+    "register record notice dsm - package=anfs/dsm" > "$ANFS_STATE_HOME/kinds/declared"
   SD="$BATS_TEST_TMPDIR/srcs/acme/spaces"
 }
 
@@ -17,11 +22,17 @@ setup() {
   run wsm new acme/items </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"'items' cannot be a space's name: /acme/.../items is dsm's items page in the anfs ui"* ]]
-  [[ "$output" == *"reserved-names"* ]]
+  [[ "$output" == *"anfs catalog kinds"* ]]
   [ ! -e "$SD/items" ]
   run wsm new acme/containers </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"'containers' cannot be a space's name: /acme/.../containers is the ui's containers page"* ]]
+  # every kind of the register, core's (machines) as much as a package's, and the ui's events
+  run wsm new acme/machines </dev/null
+  [ "$status" -eq 64 ]
+  run wsm new acme/events </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"/acme/.../events is the ui's events page"* ]]
 }
 
 @test "wsm new: refused at any level of the path; a name that only contains one is not" {

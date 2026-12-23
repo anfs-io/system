@@ -12,3 +12,7 @@ depends:
   - anfs
   - wsm
   - hrm
+# The kind dvm owns (the kinds register, core's lib/anfs/kinds): devices/<name>/device.yml
+meta:
+  kinds:
+    - {name: devices, noun: device}

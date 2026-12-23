@@ -19,8 +19,10 @@ your-repo/
   skills/rails-conventions/SKILL.md  a skill your agents read, for psm (which installs skills)
 ```
 
-For containers, images, skills and spaces, a folder without its marker file is not a
-resource, so you can keep notes or drafts beside them. Everything a resource needs sits in its folder.
+For every kind, a folder without its marker file (the kind's manifest) is not a resource, so you
+can keep notes or drafts beside them. Everything a resource needs sits in its folder.
+`anfs catalog kinds` lists every kind and its manifest; a package that brings a tool of its own
+can add a kind to that list.
 
 ## Resources, records and state
 
