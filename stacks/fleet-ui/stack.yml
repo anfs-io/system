@@ -1,5 +1,8 @@
 version: 0.51.0
 description: "The fleet's dashboard: this node, its fleet, Tailscale and packages, in a browser"
+# ON HOLD (anfs-0ha10, the person 2026-12-23): its pages are anfs/fleet's plugin in the one
+# dashboard now (anfs/ui, its Fleet section). This container way is deprecated: kept, not
+# developed further, not removed yet.
 # The fleet-ui stack (anfs-k61py task 6): what was anfs's ui's System page, now the fleet's own
 # app. The base, anfs/system, is the toolkit; anfs/fleet-ui (the package) brings pcm and the fleet
 # tool, and its container runs. No bus: it reaches the tools through `anfs rpc` alone, so it runs

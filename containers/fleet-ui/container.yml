@@ -1,6 +1,9 @@
 version: 0.51.0
 description: "fleet-ui, the fleet's dashboard (Roda, Phlex, Puma): this node, its fleet, its tools"
 upstream: docker.io/library/ruby:4.0.7-slim
+# ON HOLD (anfs-0ha10, the person 2026-12-23): its pages are anfs/fleet's plugin in the one
+# dashboard now (anfs/ui, its Fleet section). This container way is deprecated: kept, not
+# developed further, not removed yet.
 # The tools through the toolkit API, `anfs rpc` alone (launchd's io.anfs.rpc, or anfsd's server
 # when it runs): no bus, no anfsd. write: a row's Install, Remove, Up and Down (local only, as
 # anfs's ui's).

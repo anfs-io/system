@@ -23,3 +23,21 @@ meta:
   # nodes/<node>/node.yml in any source of the organisation, a node in one source only
   kinds:
     - {name: nodes, noun: node, summary: "Nodes: a fleet's machines, in its organisation's sources"}
+  # The fleet's collection in the dashboard (anfs/ui, anfs-0ha10): its section of the menu, its
+  # members every installed package of these layers, and its overview's tiles, each a read of the
+  # toolkit API (`anfs ui collections` lists them)
+  ui:
+    # Its pages (the fleet ui's, moved): the fleet's nodes, one node's entry, how to open the ui on
+    # a phone (ui/plugin.rb), in its collection
+    plugin: ui
+    collection:
+      key: fleet
+      label: Fleet
+      icon: hosts
+      order: 20
+      layers: [fleet, fleet-extensions]
+      dashboard:
+        - {label: Fleet, read: fleet.show, field: fleet}
+        - {label: Nodes, read: fleet.node.list, href: /nodes}
+        - {label: Joins, read: anfs.bus.status, params: {service: link}, where: {status: [ok]}, of: true, note: up}
+        - {label: Hub (NATS), read: anfs.bus.status, params: {service: nats}, row: {service: nats}}

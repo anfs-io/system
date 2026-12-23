@@ -7,6 +7,9 @@ description: "The fleet ui: this node, its fleet, Tailscale, packages and the co
 # (core), never NATS. The container is anfs/fleet-ui (containers/fleet-ui), run by the fleet-ui
 # stack: `stm install fleet-ui`. A common tool's pages are plugins its package ships (meta:
 # fleet.plugin), shown only when it is installed.
+# ON HOLD (anfs-0ha10, the person 2026-12-23): its pages are anfs/fleet's plugin in the one
+# dashboard now (anfs/ui, its Fleet section). This container way is deprecated: kept, not
+# developed further, not removed yet.
 depends: [pcm, fleet]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)

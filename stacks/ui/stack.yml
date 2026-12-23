@@ -1,14 +1,17 @@
 version: 0.51.0
 description: "The dashboard: the anfs ui, running, live on the bus"
+# ON HOLD (anfs-0ha10, the person 2026-12-23): the dashboard is the native package anfs/ui now (a
+# user service on Homebrew's Ruby: `ppm install anfs/ui`, `anfs ui status`). This container way is
+# deprecated: kept, not developed further, not removed yet. Never run both: each listens on 9292.
 # The ui stack (anfs-1cmao: the dashboard out of the bus stack, a stack of its own so it is
 # installed and removed as one). anfs/ui's container runs; it depends on the bus (its
 # container.yml's depends: nats and anfsd), so this stack is the bus stack and the container.
 # `stm remove ui` stops it; the bus stack stays while it is installed of its own.
 stacks: [anfs/bus]
-# anfs/ui, the package: what the container needs on the host (pcm, the bus) and its layer
-# (agents-extensions, anfs-k61py task 6)
+# Not anfs/ui, the package: that is the native dashboard now, which would listen on 9292 beside
+# this container; the container's own depends (container.yml: nats, anfsd) are what it needs
 # anfs/pcm named itself: stm learns the containers kind from the packages a stack names, not from
 # their dependencies (a fresh machine has no pcm until this stack brings it; anfs-k61py task 7)
-packages: [anfs/pcm, anfs/ui]
+packages: [anfs/pcm]
 containers:
   - anfs/ui: { status: running }

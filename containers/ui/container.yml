@@ -1,6 +1,10 @@
 version: 0.51.0
 description: anfs-ui, the toolkit's dashboard (Roda, Phlex, Puma)
 upstream: docker.io/library/ruby:4.0.7-slim
+# ON HOLD (anfs-0ha10, the person 2026-12-23): the dashboard is the native package anfs/ui now (a
+# user service on Homebrew's Ruby: `ppm install anfs/ui`, `anfs ui status`). This container way is
+# deprecated: kept, not developed further, not removed yet. Its code is the native package's too
+# (packages/ui runs this directory): one copy. Never run both: each listens on 9292.
 toolkit: write
 # The bus it follows: pcm installs these (ppm install --if-missing --by container:core/ui) before
 # the ui starts. anfs/nats makes the reader password compose.yml mounts; anfs/anfsd makes the stream.

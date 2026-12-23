@@ -1,0 +1,1 @@
+[{"url":"https://box.tail.ts.net/","target":"http://127.0.0.1:9292","funnel":false,"port":9292,"host":"box.tail.ts.net","path":"/","kind":"proxy","online":true},{"url":"https://box.tail.ts.net:8443/","target":"http://127.0.0.1:19292","funnel":false,"port":19292,"host":"box.tail.ts.net","path":"/","kind":"proxy","online":true}]
