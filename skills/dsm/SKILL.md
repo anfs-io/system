@@ -15,6 +15,14 @@ The rules of the files are dsm's FORMAT.md
 unit, a decision or a document by hand. `dsm help <topic>` (`stores`, `documents`, `notices`)
 explains the ideas; every command has `--help`.
 
+## Before changing anything
+
+1. Find the item for what you are asked to change (`dsm list --unit <unit>`, `dsm show <id>`)
+   and read it before changing code; when there is none, say so to the person rather than
+   inventing one. Asked to pick work, take it from `dsm next`.
+2. What the stores above say holds here too: `dsm notice list --in-force` first, then `dsm list
+   --up` and `dsm search <words>`. In a space you have not seen, load the orient skill first.
+
 ## Reading
 
 - `dsm list [--unit u] [--state s] [--kind k] [--needs person] [--up]`: the items (`ITEM KIND
@@ -92,6 +100,17 @@ that is how its progress is known. Work on a catalog row with no item carries th
 `dsm new item` and `dsm new doc` print the record's ui link; `dsm show <id|path> --url` prints it
 alone (`url` in `--json`). Give the person that link, never one built by hand. None printed: the
 machine has no `DSM_UI_URL` (`dsm config list`); give the path, and say so.
+
+## Reports
+
+Reports of what was done are rsm's (anfs/rsm): `rsm space` lists the space's, `rsm facts <entry>`
+says what one would state, `rsm history` the ones written. A report is written when the person
+asks: do not start one on your own.
+
+## The method
+
+[references/method.md](references/method.md) is how a plan is sized, written and handed over:
+the maturity units, a plan's parts, its size.
 
 ## Lint
 

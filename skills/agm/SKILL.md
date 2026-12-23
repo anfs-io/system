@@ -1,0 +1,47 @@
+---
+name: agm
+description: How agents work under agm's lifecycle hooks and its guard - what a session's start reads, the guard on a space's repositories' default branches, skips (never an agent's), and never dropping a commit when syncing. Use for any change in a space whose guard covers it, whenever a session starts with a space's context or an edit is refused by "agm guard", when asked why an edit was blocked, which repositories a space guards, or what a space's hooks do.
+---
+
+# agm: hooks and the guard
+
+agm runs a space's lifecycle hooks (`agm help hooks`): what its `space.yml` declares under
+`agents.hooks`, in a cascade from the machine's defaults through the organisation and its
+ancestors to the space. Your harness's adapter calls agm's runner at two points of your session:
+
+- **start**: what the space wants you to know, added to your session (by default its context:
+  cxm's `CONTEXT.md` and `cxm show`; load the `cxm` skill for what it holds).
+- **before-edit**: the guard, on every file you change (below).
+
+`agm hook show [space]` says what a space's hooks are, each value with the layer that says it;
+`agm hook run start` shows what a session starting there reads.
+
+## The guard
+
+- A space's guard covers its repositories (`wsm repo ls`: its clones, and the sources it works
+  on, from their link and their own path alike), but its docs stores and the guard's `except:`.
+  Every worktree of a covered clone is covered too. `agm guard show [space]` lists them, with the
+  level (block, warn or off) and the layer that set it.
+- **Work off the default branch**: on a branch, or in a job's worktrees. A covered repository's
+  default branch is not changed in place. `agm guard check <path>` says whether a path may be
+  changed now, and why. A warn does not stop the change, but it is against how the space works:
+  say so to the person.
+- **Never ask for a skip, and never run one** (`agm skip`). It is the person's way past the guard,
+  at their terminal; agm refuses it from an agent's shell (AGM_AGENT). When a change is blocked,
+  tell the person what was blocked and why, and offer to do it on a branch.
+- Shell commands are not checked: a `git commit` on a default branch is yours not to make.
+
+## Records
+
+The space's records (items, questions, notices, reports) are dsm's: load the `dsm` skill. Commits
+for an item carry `Dsm-Item: <id>`; findings go to the store as new items, not only into the
+conversation.
+
+## Never drop a commit when you sync
+
+Never `git reset --hard` or `git reset --keep` a clone onto its upstream (a source, a worktree,
+the docs store, a repository of the space) while its branch has commits the upstream lacks (`git
+log @{u}..HEAD`; `anfs source ls`'s AHEAD): push them, or keep them on a branch (`git branch
+<name> <sha>`) first. When a sync would drop commits, stop and ask the person. `anfs source
+update` keeps them itself (it rebases only when that is clean) and ends with `<source>: N
+unpushed`: say those to the person.
