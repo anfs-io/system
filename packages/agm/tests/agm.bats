@@ -737,3 +737,29 @@ daemon() {
   [ "$status" -eq 1 ]
   [ ! -f "$XDG_STATE_HOME/agm/watch.pid" ]
 }
+
+@test "__home_move: agm's records name the new place (wsm home move's part); -n says which, changes nothing" {
+  local A="$XDG_STATE_HOME/agm" O="$HOME/spaces" N="$HOME/.local/share/anfs/spaces"
+  mkdir -p "$A/interactions" "$A/x"
+  printf '{"links":["%s/acme/notes.md","%s-other/x"]}\n' "$O" "$O" > "$A/x/r.json"
+  printf 'file: %s\n' "$O" > "$A/x.yml"
+  # a log stays as it happened
+  printf '{"links":["%s/acme"]}\n' "$O" > "$A/interactions/2026-12.jsonl"
+  agm __home_move -n "$O" "$N"
+  [ "$status" -eq 0 ]
+  [ "$(sort <<< "$output")" = "$A/x.yml"$'\n'"$A/x/r.json" ]
+  grep -qF "\"$O/acme/notes.md\"" "$A/x/r.json"
+  agm __home_move "$O" "$N" /nowhere /else
+  [ "$status" -eq 0 ]
+  [ "$(sort <<< "$output")" = "$A/x.yml"$'\n'"$A/x/r.json" ]
+  [ "$(jr "$(cat "$A/x/r.json")" '.links | join(" ")')" = "$N/acme/notes.md $O-other/x" ]
+  [ "$(cat "$A/x.yml")" = "file: $N" ]
+  grep -qF "$O/acme" "$A/interactions/2026-12.jsonl"
+  # again: nothing names the old place
+  agm __home_move "$O" "$N"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  agm __home_move "$O"
+  [ "$status" -eq 64 ]
+  agm __home_move relative "$N"
+  [ "$status" -eq 64 ]
+}
