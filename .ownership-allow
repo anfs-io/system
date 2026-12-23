@@ -29,7 +29,7 @@ packages/rsm/home/.local/lib/rsm/facts.sh:dsm:items anfs-860hm # rsm reads the s
 packages/rsm/home/.local/lib/rsm/facts.sh:dsm:library anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
 packages/rsm/home/.local/lib/rsm/facts.sh:dsm:units anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
 packages/rsm/home/.local/lib/rsm/facts.sh:ppm:packages anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
-packages/rsm/home/.local/lib/rsm/facts.sh:stm:stacks anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
+packages/rsm/home/.local/lib/rsm/facts.sh:stm:stacks anfs-3l4nz # a git pathspec of git log -p (the versions a window's commits changed): history, which stm does not keep; needs the person (anfs-3l4nz log)
 packages/rsm/home/.local/lib/rsm/report.sh:dsm:docs anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
 packages/rsm/home/.local/lib/rsm/report.sh:dsm:library anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
 packages/rsm/home/.local/lib/rsm/report.sh:dsm:units anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
