@@ -1404,8 +1404,20 @@ plan_package() {
   while IFS=$'\t' read -r p plats; do
     [[ -z "$p" ]] || printf '  %-9s %s  (%s)\n' off "$PPM_ROOT_DISP/$p" "$plats"
   done <<< "$ANFS_MF_OFF"
+  _plan_install_check "$pkg_dir"
   _skip_add_placed
   ! $stop
+}
+
+# What a layer's post_install would change beyond its files (a stack, another package), in the
+# plan: its install.sh's install_check, optional and read-only like upgrade_check (it runs for
+# -n), one line per change, each shown as a `hook` line. A non-zero exit shows nothing more.
+_plan_install_check() {
+  local line
+  [[ -f "$1/install.sh" ]] || return 0
+  while IFS= read -r line; do
+    [[ -z "$line" ]] || printf '  %-9s %s\n' hook "$line"
+  done < <( source "$1/install.sh"; ! type install_check >/dev/null 2>&1 || install_check 2>/dev/null )
 }
 
 # List the files of a package directory, relative to it (.DS_Store is never linked)

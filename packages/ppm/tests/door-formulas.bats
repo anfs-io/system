@@ -126,3 +126,16 @@ owns_brew() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" != *'"anfs"'* ]] || { echo "$output"; return 1; }
 }
+
+@test "ppm install -n: a layer's install_check lines are the plan's hook lines; nothing runs, nothing changes" {
+  mkdir -p "$SRC/packages/hooked"
+  printf 'version: 1.0.0\n' > "$SRC/packages/hooked/package.yml"
+  printf 'install_check() { echo "stm install t/stack (its post_install)"; }\npost_install() { touch "%s/ran"; }\n' "$T" > "$SRC/packages/hooked/install.sh"
+  run_ppm "$DISTRO/bin/ppm" install -n t/hooked
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Install t/hooked"*"hook      stm install t/stack (its post_install)"* ]]
+  [ ! -e "$T/ran" ] && [ ! -e "$HOME/.local/state/ppm/installed/t/hooked.yml" ]
+  # none: no hook line
+  run_ppm "$DISTRO/bin/ppm" install -n t/other
+  [ "$status" -eq 0 ] && [[ "$output" != *"hook "* ]]
+}

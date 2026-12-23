@@ -2456,7 +2456,15 @@ post_remove()      # runs after unstow
 upgrade_macos()    # ppm upgrade: what only this package's code brings up to date (a vendor
 upgrade_linux()    #   installer); upgrade() when there is no OS one. None: ppm upgrade leaves it
 upgrade_check()    # optional, read-only: "<thing> <from> <to>" per thing upgrade would change
+install_check()    # optional, read-only: one line per change post_install would make beyond the
+                   #   package's files (a stack, another package): `ppm install -n` shows each
 ```
+
+**The install check** (`install_check`): a post_install that changes the machine beyond the
+package's own files says so in the plan (core's rule: every change is shown). ppm calls it for
+`ppm install -n`, in a subshell with install.sh sourced, and shows each line it prints as a `hook`
+line under the package's links. It must change nothing. anfs/anfs-temp is the first: the anfs
+layer's stack and packages it would install.
 
 **The upgrade hook** (`ppm upgrade`, above): ppm runs `upgrade_<os>`, else `upgrade`, once per
 layer, in a subshell with install.sh sourced, its output in the run's log. With `upgrade_check`,

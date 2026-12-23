@@ -45,6 +45,7 @@ SH
   meta_is_installed() { [[ -f "$INSTALLED/$1/$2.yml" ]]; }
   ppm_fail() { echo "fail: $*" >&2; return 1; }
   user_message() { echo "note: $*" >> "$T/notes"; }
+  user_notice() { echo "notice: $*" >> "$T/notes"; }
   anfs_display() { echo "${1/#$HOME/~}"; }
   declare -gA CLI_OPT=()
   source "$PKG/install.sh"
@@ -57,7 +58,7 @@ calls() { cat "$LOG"; }
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(calls)" = "$(printf '%s\n' 'stm install anfs/system -y' 'ppm install -y anfs/host')" ]
   [ "$(cat "$ANFS_STATE_HOME/anfs-temp")" = "$(printf '%s\n' 'stack anfs/system' 'package anfs/host')" ]
-  grep -q "installed stack anfs/system, package anfs/host (ppm remove anfs/anfs-temp removes them)" "$T/notes"
+  grep -q "notice: the anfs layer: installed stack anfs/system, package anfs/host (ppm remove anfs/anfs-temp removes them)" "$T/notes"
 }
 
 @test "the anfs layer there already (the anfs door, the person's): nothing installed, nothing recorded" {
@@ -147,4 +148,21 @@ calls() { cat "$LOG"; }
   run post_install
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(calls)" = "$want" ]
+}
+
+@test "install_check (ppm install -n): one line per change, nothing changed; what is there is not listed" {
+  run install_check
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '%s\n' "stm install anfs/system (the anfs layer's; ppm remove anfs/anfs-temp removes it)" "ppm install anfs/host (the anfs layer's; ppm remove anfs/anfs-temp removes it)")" ]
+  [ -z "$(calls)" ] && [ ! -e "$ANFS_STATE_HOME/anfs-temp" ]
+  mkdir -p "$INSTALLED/anfs" && : > "$INSTALLED/anfs/host.yml"
+  run install_check
+  [ "$output" = "stm install anfs/system (the anfs layer's; ppm remove anfs/anfs-temp removes it)" ]
+  # no formula brewed yet (a Homebrew anfs): core's source's file says
+  rm -f "$T/prefix/share/anfs/setup.d/anfs.yml"
+  ANFS_CORE_DIR="$T/core"
+  mkdir -p "$T/core/distro/share/anfs/setup.d"
+  printf 'stacks: [anfs/other]\n' > "$T/core/distro/share/anfs/setup.d/anfs.yml"
+  run install_check
+  [ "$output" = "stm install anfs/other (the anfs layer's; ppm remove anfs/anfs-temp removes it)" ]
 }
