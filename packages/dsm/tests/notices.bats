@@ -54,6 +54,24 @@ acts() {
   git -C spaces/org/tech/docs add -A && git -C spaces/org/tech/docs commit -q -m "tech: the brand"
 }
 
+@test "ids: a store that is a docs store and the register both gives an item no notice's id, a notice no item's (anfs-2qwi5)" {
+  tree
+  cd spaces/org/docs
+  DSM_ID_TRY=aaaa run dsm notice post --json 'A notice' --summary 'Its summary.' --responsible org/tech
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" .result.id)" = org-aaaa ]
+  [ -f notices/org-aaaa.yml ]
+  # the item's id skips the notice's
+  DSM_ID_TRY="aaaa bbbb" run dsm new item --json --kind task 'An item'
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" .result.id)" = org-bbbb ]
+  git add -A && git commit -qm item
+  # and the notice's the item's
+  DSM_ID_TRY="bbbb cccc" run dsm notice post --json 'Another' --summary 'Its summary.' --responsible org/tech
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" .result.id)" = org-cccc ]
+}
+
 @test "post: a child's notice with Responsible and Consulted peers, in the top's register, one commit" {
   tree
   cd spaces/org/marketing/docs

@@ -370,28 +370,6 @@ _nt_find() {
 # Who: the agent (DSM_AGENT), else the person
 _nt_by() { _dsm_actor; }
 
-# A fresh notice id of the register into REPLY: its prefix, random characters, none an item's or
-# a notice's (items/ and notices/), nor an old name in MIGRATION.md
-_nt_new_id() {
-  local p="${P_PREFIX[$NT_RI]:-${P_NAME[$NT_RI]}}" id n c len=4 count tries=0
-  local -a all=()
-  shopt -s nullglob
-  all=("$FMT_SRC"/items/*.md "$FMT_SRC"/notices/*.yml)
-  shopt -u nullglob
-  count=${#all[@]}
-  (( count <= 500 )) || len=5
-  (( count <= 1500 )) || len=6
-  while :; do
-    id="$p-"
-    for (( n = 0; n < len; n++ )); do c=$(( SRANDOM % 36 )); id+="${FMT_ALPHABET:$c:1}"; done
-    if ! compgen -G "$FMT_SRC/items/${id}[-.]*" >/dev/null && ! compgen -G "$FMT_SRC/notices/$id.*" >/dev/null &&
-       ! { [[ -f "$FMT_SRC/MIGRATION.md" ]] && grep -q -- "$id" "$FMT_SRC/MIGRATION.md"; }; then
-      REPLY="$id"; return 0
-    fi
-    (( ++tries < 100 )) || anfs_fail 1 "no free id after 100 tries"
-  done
-}
-
 # <json> as YAML under <head> into <file>, its keys with no value left out
 _nt_write() {
   local file="$1" json="$2" head="$3" yaml
@@ -520,7 +498,7 @@ _nt_cmd_post() {
   fi
   _nt_by; by="$REPLY"
   _now; _rp_iso_now "$REPLY"; at="$REPLY"
-  _nt_new_id; id="$REPLY"
+  _fmt_new_id "${P_PREFIX[$NT_RI]:-${P_NAME[$NT_RI]}}"; id="$REPLY"
   file="$FMT_SRC/notices/$id.yml" qafile="$FMT_SRC/notices/$id.qa.yml"
   local jr jc ji ja
   _nt_jarr "$resp"; jr="$REPLY"

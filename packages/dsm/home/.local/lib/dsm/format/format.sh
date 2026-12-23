@@ -367,24 +367,39 @@ _fmt_prefix() {
   FMT_PREFIX="$p"
 }
 
-# A fresh id into REPLY: <prefix>- and random characters of FMT_ALPHABET (the usual lengths: 4, 5
-# past 500 items, 6 past 1500), none an item of the source has (a file in items/ starting with
-# it), nor an old name in MIGRATION.md
+# A fresh id into REPLY: <prefix>- (the store's, _fmt_prefix, unless one is given: the register's
+# for a notice) and random characters of FMT_ALPHABET (4; 5 past 500 records, 6 past 1500: items
+# and notices together), none an item's (a file in items/ starting with it), a notice's
+# (notices/<id>.*: a store can be a docs store and the register both) nor an old name in
+# MIGRATION.md. DSM_ID_TRY (tests): the random parts to try first, space-separated
 _fmt_new_id() {
-  local n c id tries=0 len=4 count
-  _fmt_prefix
-  count=${#ITEMS[@]}
-  (( count + ${FMT_NEW_COUNT:-0} <= 500 )) || len=5
-  (( count + ${FMT_NEW_COUNT:-0} <= 1500 )) || len=6
+  local p="${1:-}" n c id tries=0 len=4 count items=0
+  local -a tried=() files=()
+  if [[ -z "$p" ]]; then _fmt_prefix; p="$FMT_PREFIX"; fi
+  # the items loaded (_fmt_load), else the store's files (a notice's post loads none)
+  if declare -p ITEMS &>/dev/null; then items=${#ITEMS[@]}; fi
+  shopt -s nullglob
+  files=("$FMT_SRC"/notices/*.yml)
+  (( items > 0 )) || files+=("$FMT_SRC"/items/*.md)
+  shopt -u nullglob
+  count=$(( items + ${#files[@]} + ${FMT_NEW_COUNT:-0} ))
+  (( count <= 500 )) || len=5
+  (( count <= 1500 )) || len=6
+  read -ra tried <<< "${DSM_ID_TRY:-}"
   while :; do
-    id="$FMT_PREFIX-"
-    for (( n = 0; n < len; n++ )); do c=$(( SRANDOM % 36 )); id+="${FMT_ALPHABET:$c:1}"; done
-    if ! compgen -G "$FMT_SRC/items/$id[-.]*" >/dev/null && [[ -z "${I_FILE[$id]:-}" ]] &&
+    if (( tries < ${#tried[@]} )); then
+      id="$p-${tried[$tries]}"
+    else
+      id="$p-"
+      for (( n = 0; n < len; n++ )); do c=$(( SRANDOM % 36 )); id+="${FMT_ALPHABET:$c:1}"; done
+    fi
+    if ! { declare -p I_FILE &>/dev/null && [[ -n "${I_FILE[$id]:-}" ]]; } && ! compgen -G "$FMT_SRC/items/$id[-.]*" >/dev/null &&
+       ! compgen -G "$FMT_SRC/notices/$id.*" >/dev/null &&
        ! { [[ -f "$FMT_SRC/MIGRATION.md" ]] && grep -q -- "$id" "$FMT_SRC/MIGRATION.md"; }; then
       REPLY="$id"; return 0
     fi
     tries=$(( tries + 1 ))
-    (( tries < 100 )) || anfs_fail 1 "no free id after 100 tries: the source holds too many items for 4 characters"
+    (( tries < 100 + ${#tried[@]} )) || anfs_fail 1 "no free id after 100 tries: the store holds too many records for $len characters"
   done
 }
 
