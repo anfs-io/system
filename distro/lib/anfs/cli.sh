@@ -1451,7 +1451,7 @@ _cli_prompt_read() {
 # file the formula writes into the library (lib/anfs/VERSION), else, in a checkout of core, its release resource's
 # (releases/anfs/release.yml, which the push hook raises on every push).
 cli_package_version() {
-  local path="${BASH_SOURCE[-1]}" dir line
+  local path="${BASH_SOURCE[-1]}" dir line pkg_dir
   while [[ -L "$path" ]]; do
     dir=$(cd -P -- "$(dirname -- "$path")" && pwd)
     path=$(readlink -- "$path")
@@ -1468,8 +1468,9 @@ cli_package_version() {
     fi
     return 0
   fi
-  dir=$(cd -P -- "$dir/../.." 2>/dev/null && pwd) || return 0
-  [[ -f "$dir/package.yml" ]] || return 0
+  # the tool's own package (its own manifest: no other tool's records)
+  pkg_dir=$(cd -P -- "$dir/../.." 2>/dev/null && pwd) || return 0
+  [[ -f "$pkg_dir/package.yml" ]] || return 0
   while IFS= read -r line; do
     case "$line" in
       version:*)
@@ -1482,7 +1483,7 @@ cli_package_version() {
         _CLI_PKG_DESCRIPTION="$line"
         ;;
     esac
-  done < "$dir/package.yml"
+  done < "$pkg_dir/package.yml"
 }
 
 # --- Help ----------------------------------------------------------------------------------
