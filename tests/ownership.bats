@@ -82,13 +82,14 @@ EOF
   [[ "$output" != *"zzuse:4:"* ]]
 }
 
-@test "not hits: the keeper's own code, comments, messages, help, docs, tests, untracked files" {
+@test "not hits: the keeper's own code, comments, messages, help, a package.yml's meta key, docs, tests, untracked files" {
   cat >> "$U" <<'EOF'
 # reads $ZZKEEP_STATE_HOME/zzrecs/x.md
 echo "see $XDG_STATE_HOME/zzkeep"
   "Each is zzrecs/<name>.md in its store"
 cli_cmd show "a zzrecs/<id>.md, by its id"
 grep -q x "$dir/zzthing.yml"   # zzthing.yml as a word in a comment after code: still a hit
+yq -r '.meta.zzsec.x // ""' "$pkg/package.yml"
 EOF
   mkdir -p "$R/packages/zzuse/tests"
   echo 'cat "$ZZKEEP_STATE_HOME/x"' > "$R/packages/zzuse/tests/t.bats"

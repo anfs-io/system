@@ -44,7 +44,7 @@
 #     a redirect from it ...)                                                [<kind>]
 #   - a kept file (a glob as above)                       [its group's name, or files]
 #   - a kept trailer, with a parser on the line (grep, awk, sed, trailers, =~) [trailers]
-#   - a kept section, read with yq (.stores)                                 [section]
+#   - a kept section, read with yq (.stores; a package.yml's .meta.stores is not)   [section]
 #   - a private function of a kept library, in a package that sources it   [library]
 # Never a hit: a comment, a message (echo, printf, warn, ... with no redirect or pipe; a line of a
 # string that starts with a capital), a package reading its own manifest (BASH_SOURCE, pkg_dir, its
@@ -241,6 +241,8 @@ anfs_ownership_scan() {
           if (rm[i] == "parse" && (self || text !~ parse)) continue
           if (rm[i] == "trailer" && text !~ tparse) continue
           if (rm[i] == "yq" && (text !~ /(^|[^A-Za-z0-9_])yq([^A-Za-z0-9_]|$)/ || text ~ /-p[ =]?json|<<</)) continue
+          # a meta key of the same name in a package.yml (.meta.skills) is not the section
+          if (rm[i] == "yq") { t2 = text; gsub(/[.]meta[.][A-Za-z0-9_-]+/, "", t2); if (t2 !~ re[i]) continue }
           # a path in <placeholders> is a description (help, a message), not code
           if (match(text, re[i]) && substr(text, RSTART, RLENGTH) ~ /</) continue
           k = path SUBSEP rt[i] SUBSEP rw[i] SUBSEP lno
