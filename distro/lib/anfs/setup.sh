@@ -19,8 +19,8 @@
 #      like the sources' directory: DIR/<org>/anfs for an organisation's default source,
 #      DIR/<org>/<label> for any other (sources.sh's gitsrc_subdir)
 #   6. the toolkit: each installed layer's stacks and packages (its setup file, below: the anfs
-#      formula's names the stack anfs/system and anfs/herdr), then any packages named; anfs-core
-#      alone has no layer: the base only (step 3)
+#      formula's names the stack anfs/system and anfs/herdr, the fleet formula's anfs/fleet), then
+#      any packages named; anfs-core alone has no layer: the base only (step 3)
 #   7. --dev: a developer's machine runs core's checkout: ~/.local/bin/{anfs,ppm} link to
 #      <core>/distro/bin, and ANFS_LIB (anfs.local.env) is <core>/distro/lib/anfs, so the
 #      services use it too. An installed formula is then ignored
@@ -176,9 +176,9 @@ _setup_repo() {
     anfs_die "installing $org/anfs failed"
 }
 
-# The layers installed with this anfs (anfs-k61py): a formula above anfs-core (the anfs formula)
-# puts its setup file in <prefix>/share/anfs/setup.d/<layer>.yml, beside the bin/ and lib/ of
-# anfs-core's (Homebrew links both into its prefix); a checkout's distro/share/anfs/setup.d has
+# The layers installed with this anfs (anfs-k61py): a formula above anfs-core (the anfs formula,
+# the fleet formula: the two doors) puts its setup file in <prefix>/share/anfs/setup.d/<layer>.yml,
+# beside the bin/ and lib/ of anfs-core's (Homebrew links them into its prefix); a checkout's distro/share/anfs/setup.d has
 # every layer's. A file says what setup installs for the layer: stacks: (stm install, in order)
 # and packages: (ppm install). ANFS_SETUP_LAYERS names another directory. Into SETUP_STACKS and
 # SETUP_PACKAGES, the files in name order; none (anfs-core alone): both empty

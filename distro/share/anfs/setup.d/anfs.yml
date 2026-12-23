@@ -1,7 +1,8 @@
 # The anfs layer's setup (anfs-k61py): what `anfs setup` installs when the anfs formula is
 # installed. The formula puts this file in <prefix>/share/anfs/setup.d (anfs-core, the libraries,
-# ppm and stm, has none of its own: alone it installs the base only); a checkout has it here, so
-# a checkout is set up as anfs (lib/anfs/setup.sh, _setup_layers).
+# ppm and stm, has none of its own: alone it installs the base only); a checkout has every layer's
+# file here (this one and fleet.yml), so a checkout is set up as anfs and fleet (lib/anfs/setup.sh,
+# _setup_layers). The anfs door from the fleet one: `ppm install anfs/anfs-temp`.
 #   stacks:    stm install, in order: the toolkit (anfs/system)
 #   packages:  ppm install, after the stacks: herdr-core, agm's session host (the person,
 #              2026-12-23: herdr is a dependency of the anfs formula; no brew formula has it, its

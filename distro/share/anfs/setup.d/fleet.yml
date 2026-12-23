@@ -1,0 +1,8 @@
+# The fleet layer's setup (anfs-k61py, the fleet door): what `anfs setup` installs when the fleet
+# formula is installed. The formula puts this file in <prefix>/share/anfs/setup.d beside the anfs
+# formula's anfs.yml (anfs-core has none of its own); a checkout has every layer's file here, so a
+# checkout is set up as both (lib/anfs/setup.sh, _setup_layers).
+#   packages:  ppm install: the fleet tool (anfs/fleet: fleet join, the fleet's nodes)
+# The anfs door from here is a package: `ppm install anfs/anfs-temp` (the anfs formula and the
+# anfs layer's setup); from the anfs door, `ppm install anfs/fleet` brings this formula
+packages: [anfs/fleet]

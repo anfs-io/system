@@ -77,7 +77,7 @@ parts:                     # in order: each part is tagged after the one before 
   - {name: runtime, repo: anfs-io/runtime,
      releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
   - {name: core, repo: anfs-io/system, pins: [packages/anfsd/pins.yml],
-     formula: {repo: anfs-io/homebrew-tap, file: [Formula/anfs-core.rb, Formula/anfs.rb],
+     formula: {repo: anfs-io/homebrew-tap, file: [Formula/anfs-core.rb, Formula/anfs.rb, Formula/fleet.rb],
                url: "{web}/archive/refs/tags/{tag}.tar.gz"}}
 notes: {report: release-notes, publish: docs/releases/}
 gate: {waits: blocking}    # none, blocking (the default) or all
@@ -143,7 +143,7 @@ where its tag's tarball is:
 
 ```yaml
 - {name: core, repo: anfs-io/system,
-   formula: {repo: anfs-io/homebrew-tap, file: [Formula/anfs-core.rb, Formula/anfs.rb],
+   formula: {repo: anfs-io/homebrew-tap, file: [Formula/anfs-core.rb, Formula/anfs.rb, Formula/fleet.rb],
              url: "{web}/archive/refs/tags/{tag}.tar.gz"}}
 ```
 

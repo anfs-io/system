@@ -252,13 +252,54 @@ stub() {  # stub <cmd> <body>
   [ "$status" -eq 3 ]
 }
 
-@test "_setup_toolkit: the anfs layer (its formula's setup file, a checkout's): its stacks, then its packages, then the ones named" {
+@test "_setup_toolkit: a checkout (every layer's setup file: anfs and fleet): the stacks, then the packages, then the ones named" {
   setup_fns
   stub stm "echo \"stm \$*\" >> '$BATS_TEST_TMPDIR/calls'"
   stub ppm "echo \"ppm \$*\" >> '$BATS_TEST_TMPDIR/calls'"
   run _setup_toolkit acme/extra
   [ "$status" -eq 0 ] || { echo "$status: $output"; return 1; }
-  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'stm install anfs/system -y' 'ppm __tidy' 'ppm install -y anfs/herdr' 'ppm install -y acme/extra')" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'stm install anfs/system -y' 'ppm __tidy' 'ppm install -y anfs/herdr' 'ppm install -y anfs/fleet' 'ppm install -y acme/extra')" ]
+}
+
+# The prefix's setup.d with only the named layers' files (core's), as the formulas installed leave it
+layers_only() {
+  local l d="$BATS_TEST_TMPDIR/stubs/share/anfs/setup.d"
+  rm -rf "$d" && mkdir -p "$d"
+  for l in "$@"; do cp "$REPO/distro/share/anfs/setup.d/$l.yml" "$d/"; done
+}
+
+@test "_setup_layers: the fleet door alone (fleet.yml): no stack, the fleet tool; the anfs door alone (anfs.yml): anfs/system and herdr" {
+  setup_fns
+  layers_only fleet
+  _setup_layers
+  [ "${#SETUP_STACKS[@]}" -eq 0 ]
+  [ "${SETUP_PACKAGES[*]}" = "anfs/fleet" ]
+  layers_only anfs
+  _setup_layers
+  [ "${SETUP_STACKS[*]}" = "anfs/system" ]
+  [ "${SETUP_PACKAGES[*]}" = "anfs/herdr" ]
+}
+
+@test "_setup_layers: both doors (anfs.yml and fleet.yml, either order installed): one machine, anfs's then fleet's" {
+  setup_fns
+  layers_only fleet anfs
+  _setup_layers
+  [ "${SETUP_STACKS[*]}" = "anfs/system" ]
+  [ "${SETUP_PACKAGES[*]}" = "anfs/herdr anfs/fleet" ]
+  layers_only anfs fleet
+  _setup_layers
+  [ "${SETUP_STACKS[*]}" = "anfs/system" ]
+  [ "${SETUP_PACKAGES[*]}" = "anfs/herdr anfs/fleet" ]
+}
+
+@test "_setup_toolkit: the fleet door alone: no stack, ppm install anfs/fleet, then the ones named" {
+  setup_fns
+  layers_only fleet
+  stub stm "echo \"stm \$*\" >> '$BATS_TEST_TMPDIR/calls'"
+  stub ppm "echo \"ppm \$*\" >> '$BATS_TEST_TMPDIR/calls'"
+  run _setup_toolkit acme/extra
+  [ "$status" -eq 0 ] || { echo "$status: $output"; return 1; }
+  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'ppm __tidy' 'ppm install -y anfs/fleet' 'ppm install -y acme/extra')" ]
 }
 
 @test "_setup_toolkit: anfs-core alone (no layer's setup file): no stack, only the packages named" {

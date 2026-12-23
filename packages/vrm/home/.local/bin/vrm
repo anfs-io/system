@@ -208,8 +208,9 @@ its release sets, in which tap repo, and where its tag's tarball is:
                url: "{web}/archive/refs/tags/{tag}.tar.gz"}}
 
 file: may be a list: one release, several formulas from the same tarball,
-each installing its part of it (anfs's: Formula/anfs-core.rb and
-Formula/anfs.rb), all set to the same url and sha256 in one commit.
+each installing its part of it (anfs's: Formula/anfs-core.rb,
+Formula/anfs.rb and Formula/fleet.rb), all set to the same url and sha256
+in one commit.
 The tap's checkout is found as a part's is (its origin, or formula.remote:,
 is formula.repo), on its remote's default branch (or formula.branch:).
 After the part's tag is pushed, freeze's formula step fetches url ({web}
