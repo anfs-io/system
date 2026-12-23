@@ -21,9 +21,13 @@
 #                                  unhandled work waiting on the person, the oldest, a policy
 #                                  change named); a post-merge row per source a space's
 #                                  post_merge: ran (the suite on main after it moved: running,
-#                                  queued, the last result and its report). Exit 1 when one is
-#                                  not ok (off, podman's away, notify unavailable and a failed
-#                                  post-merge suite are not; waiting items are not)
+#                                  queued, the last result and its report); with agm installed,
+#                                  an agents row per space with long-running agents (agm status:
+#                                  each one's state and spend of its budget; warn for backoff,
+#                                  budget, paused or waiting on the person, fail for crashed or
+#                                  invalid). Exit 1 when one is not ok (off, podman's away, notify
+#                                  unavailable, a failed post-merge suite and agents' warn are
+#                                  not; waiting items are not)
 #                                  A link row (several hosts, one bus: anfs/nats's link.env):
 #                                  a hub's per device (up or down, its stream's lag, last seen),
 #                                  one per hub this host joined (up or down); down is not a
@@ -517,6 +521,43 @@ _bus_status_postmerge() {
   done
 }
 
+# agents: a row per space with long-running agents (agm status --json, agm's own reader of
+# anfsd's state.json): each agent's state and its spend of its budget in 24 h, as agm status shows
+# them. ok while every one is running, not started (no agm up yet: consent), down or off; warn
+# (soft) when one is in backoff, over its budget, paused or waiting on the person; fail when one
+# crashed, is invalid or unreadable. No row without agm; one "none declared" when no space has any
+_bus_status_agents() {
+  local json sp role st spent base worst d rank=0 r
+  local -A det=() bad=()
+  local -a order=()
+  anfs_tool_bin agm
+  [[ -x "$REPLY" ]] || return 0
+  if ! json=$(ANFS_TABLE=json ANFS_LOG=off "$REPLY" status 2>/dev/null); then _bus_row agents fail "agm status failed (agm status)"; return; fi
+  while IFS=$'\t' read -r sp role st spent; do
+    [[ -n "$role" ]] || continue
+    [[ -n "${det[$sp]+x}" ]] || { order+=("$sp"); det[$sp]="" bad[$sp]=0; }
+    base="${st%% (*}"
+    case "$base" in
+      running) r=0; [[ "$st" != *"waiting on the person"* ]] || r=1 ;;
+      "not started" | down | off) r=0 ;;
+      backoff | budget | paused | starting) r=1 ;;
+      *) r=2 ;;
+    esac
+    [[ "$r" -le "${bad[$sp]}" ]] || bad[$sp]=$r
+    d="$role $st"
+    [[ "$spent" == - ]] || d+=", ${spent/#-/0.00} USD"
+    det[$sp]+="${det[$sp]:+; }$d"
+  done < <(yq -p json -oy -r '.[] | [.space, .role, .status, (.spent // "-")] | map((. // "-") | tostring) | @tsv' <<< "$json" 2>/dev/null)
+  if (( ${#order[@]} == 0 )); then _bus_row agents ok "none declared (a space.yml's agents: <role>: {run: always}; agm up)"; return; fi
+  for sp in "${order[@]}"; do
+    case "${bad[$sp]}" in
+      0) _bus_row "agents $sp" ok "${det[$sp]}" ;;
+      1) _bus_row "agents $sp" warn "${det[$sp]} (agm status $sp)" soft ;;
+      *) _bus_row "agents $sp" fail "${det[$sp]} (agm status $sp)" ;;
+    esac
+  done
+}
+
 _bus_status_linger() {
   [[ "$(anfs_service_os)" == linux ]] || return 0
   local v u="${USER:-$(id -un)}" res="" when="" how="" said
@@ -553,6 +594,7 @@ cmd_status() {
   _bus_status_linger
   _bus_status_inbox
   _bus_status_postmerge
+  _bus_status_agents
   printf '%s\n' "${_BUS_ROWS[@]}" | anfs_table
   # a row not ok fails the status when it is shown (the list flags: anfs bus status nats)
   for r in ${_BUS_BAD[@]+"${_BUS_BAD[@]}"}; do ! anfs_list_match "$r" || return 1; done

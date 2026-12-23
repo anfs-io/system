@@ -57,7 +57,11 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
 ## What it puts where
 
 - The service: `io.anfs.anfsd` (launchd) or `anfsd.service` (systemd user: after
-  `anfs-nats.service`, `KillMode=process`), running `<anfsd> run`.
+  `anfs-nats.service`, `KillMode=process`), running `<anfsd> run`. On Linux the long-running
+  agents (agm) are not in its control group: anfsd starts each in a transient scope of its own
+  (`systemd-run --user --scope`, `anfs-agent-<space id>-<role>-<epoch>.scope`), so a stop or
+  restart of the unit leaves them running and the next anfsd adopts them. `anfs bus status` has
+  an `agents <space>` row per space that has some (agm status: state, spend of budget).
 - `~/.local/state/anfsd/`: `cursors.json` (how far each month file is shipped), `anfsd.pid`,
   `anfsd.log` (macOS), `runs/<run id>/` (`run.json`, `event.json`, `prompt.md`, the harness's
   settings file, `out.log`, `exit`, a `cancel` marker, `events/` the run's own spool and

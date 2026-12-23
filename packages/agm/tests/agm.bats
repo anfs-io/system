@@ -115,7 +115,7 @@ JSON
 s="$FX/sessions/\${2//\//%}"
 case "\$1" in
   start) shift 2; while [[ "\$1" != -- ]]; do shift; done; shift; printf '%s\n' "\$*" > "\$s" ;;
-  status) [[ -f "\$s" ]] || { echo exited; exit 1; }; echo idle ;;
+  status) [[ -f "\$s" ]] || { echo exited; exit 1; }; if [[ -f "\$s.blocked" ]]; then echo blocked; cat "\$s.blocked"; else echo idle; fi ;;
   deliver) if [[ -f "\$s.busy" ]]; then rm -f "\$s.busy"; exit 75; fi; cat >> "\$s.input" ;;
   stop) rm -f "\$s" ;;
   logs) echo "logs of \$2 \${3:-}" ;;
@@ -405,6 +405,27 @@ event two" ]
   [[ "$stderr" == *"wsm wait ended (1)"* ]]
   [ "$(cat "$FX/sessions/acme%coordinator")" = "h1cmd --old" ]
   [ "$(cat "$FX/sessions/acme%coordinator.input")" = "event one" ]
+}
+
+@test "__exec: the session's status kept in session.json (blocked, and why) for anfsd; status says waiting on the person" {
+  coordinator; harnesses; host
+  space acme abcde23456 'agents:\n  coordinator: {agent: mine/coordinator, run: always}\n'
+  local d="$STATE/agents/abcde23456/coordinator"
+  mkdir -p "$d"
+  echo "h1cmd" > "$FX/sessions/acme%coordinator"
+  echo permission > "$FX/sessions/acme%coordinator.blocked"
+  printf 'event one\n' > "$FX/batch-1"
+  touch "$FX/sessions/acme%coordinator.busy"
+  AGM_RETRY=0 AGM_AGENT_DIR="$d" agm __exec acme/coordinator
+  [ "$status" -eq 1 ]
+  [ "$(yq -p json -o json -I0 '[.status, .reason, (.time | test("^[0-9-]+T[0-9:]+Z$"))]' "$d/session.json")" = '["blocked","permission",true]' ]
+  # anfsd's record of it (state.json's session and waiting): agm status says so
+  printf '{"state":"running","pid":4242,"restarts":0,"spent_usd":0,"session":"blocked","waiting":"permission","since":"2026-12-23T01:00:00Z"}\n' > "$d/state.json"
+  agm status acme
+  [ "$output" = $'acme/coordinator\trunning (waiting on the person: permission)\th1\t0.00 of 5.00\t2026-12-23T01:00:00Z' ] || { echo "$output"; false; }
+  printf '{"state":"running","pid":4242,"session":"idle","since":"2026-12-23T01:00:00Z"}\n' > "$d/state.json"
+  agm status acme
+  [[ "$output" == $'acme/coordinator\trunning\t'* ]]
 }
 
 @test "__exec, headless: each batch one turn of the harness, its spend appended; no session host needed" {

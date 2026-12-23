@@ -844,19 +844,21 @@ _agm_usd() {
 }
 
 cmd_status() {
-  local want="" s id dir role def h budget mode d st pid rs reason spent upd since started sp bu
+  local want="" s id dir role def h budget mode d st pid rs reason spent upd since started sp bu ss wt
   [[ -z "${1:-}" ]] || { _agm_space "$1"; want="$AGM_SPACE"; }
   {
     while IFS=$'\t' read -r s id dir role def h budget mode; do
       [[ -n "$role" ]] || continue
       _agm_rdir "$id" "$role"; d="$REPLY"
-      st="not started" pid="" rs="" reason="" spent="" upd="" started=""
+      st="not started" pid="" rs="" reason="" spent="" upd="" started="" ss="" wt=""
       if [[ -f "$d/state.json" ]]; then
-        IFS=$'\t' read -r st pid rs reason spent upd started < <(yq -p json -o tsv '[(.state // "-"), (.pid // "-" | tostring),
+        IFS=$'\t' read -r st pid rs reason spent upd started ss wt < <(yq -p json -o tsv '[(.state // "-"), (.pid // "-" | tostring),
           (.restarts // 0 | tostring), (.reason // "-"), (.spent_usd // "-" | tostring), (.updated // "-"),
-          (.since // .started // "-")]' "$d/state.json" 2>/dev/null) || st=unreadable
+          (.since // .started // "-"), (.session // "-"), (.waiting // "-")]' "$d/state.json" 2>/dev/null) || st=unreadable
         [[ "$pid" != - && "$pid" != 0 ]] || pid=""; [[ "$reason" != - ]] || reason=""
         [[ "$spent" != - ]] || spent=""; [[ "$upd" != - ]] || upd=""; [[ "$started" != - ]] || started=""
+        # its session blocked on the person (the session host's status, through session.json)
+        [[ "$st" != running || "$ss" != blocked ]] || { [[ "$wt" != - ]] || wt=""; reason="waiting on the person${wt:+: $wt}"; }
       fi
       # the wish anfsd has not acted on yet
       [[ ! -f "$d/down" || "$st" == down ]] || reason="down asked${reason:+; $reason}"
@@ -1080,13 +1082,13 @@ cmd___exec() {
       batch=$(wsm wait --claim "$claim" --max "${AGM_POLL:-30s}" ${wake[@]+"${wake[@]}"} "$role" </dev/null) || rc=$?
       # nothing yet (--max): the session must still be there
       if (( rc == 3 )); then
-        [[ -z "$host" ]] || "$host" status "$name" >/dev/null 2>&1 || anfs_fail 1 "$spec: its session on $AGM_HOST is gone"
+        [[ -z "$host" ]] || _agm_seen "$host" "$name" || anfs_fail 1 "$spec: its session on $AGM_HOST is gone"
         continue
       fi
       (( rc == 0 )) || anfs_fail "$rc" "$spec: wsm wait ended ($rc): the lease is no longer this agent's"
     fi
     if [[ -n "$host" ]]; then
-      "$host" status "$name" >/dev/null 2>&1 || anfs_fail 1 "$spec: its session on $AGM_HOST is gone"
+      _agm_seen "$host" "$name" || anfs_fail 1 "$spec: its session on $AGM_HOST is gone"
       _agm_deliver "$host" "$name" "$batch" || anfs_fail 1 "$spec: $AGM_HOST could not deliver its events"
     else
       printf '%s\n' "$batch" | "$adapter" turn "$d/agent.json" || anfs_fail $? "$spec: a turn of its harness failed"
@@ -1104,10 +1106,29 @@ _agm_deliver() {
     printf '%s\n' "$batch" | "$host" deliver "$id" || rc=$?
     case $rc in
       0) return 0 ;;
-      75) "$host" status "$id" >/dev/null 2>&1 || return 1; sleep "${AGM_RETRY:-5}" ;;
+      75) _agm_seen "$host" "$id" || return 1; sleep "${AGM_RETRY:-5}" ;;
       *) return 1 ;;
     esac
   done
+}
+
+# The session's status, asked of the host (its first line a word: running, idle, blocked, exited,
+# unknown; an optional second, why it is blocked: permission, question, auth, error), kept for
+# anfsd in $AGM_AGENT_DIR/session.json ({"status":...,"reason":...,"time":...}) when it changed:
+# anfsd's agent.waiting and agm status read it. Returns the host's exit status (1: gone)
+_AGM_SEEN=""
+_agm_seen() {
+  local out rc=0 w="" r="" f
+  out=$("$1" status "$2" 2>/dev/null) || rc=$?
+  { IFS= read -r w; IFS= read -r r; } <<< "$out" || true
+  [[ "$w" =~ ^[a-z]{1,16}$ ]] || w=unknown
+  [[ "$r" =~ ^[a-z0-9-]{1,32}$ ]] || r=""
+  if [[ -n "${AGM_AGENT_DIR:-}" && "$w/$r" != "$_AGM_SEEN" ]]; then
+    f="$AGM_AGENT_DIR/session.json"
+    printf '{"status":"%s"%s,"time":"%s"}\n' "$w" "${r:+,\"reason\":\"$r\"}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$f.tmp" &&
+      mv -f -- "$f.tmp" "$f" && _AGM_SEEN="$w/$r"
+  fi
+  return "$rc"
 }
 
 # The whole environment an interactive session starts with (KEY=value lines; values without a
@@ -1207,7 +1228,9 @@ agm uses AGM_SESSION_HOST, else the installed one of the highest priority
                         lines as its whole environment (not the login shell's)
   list                  the ids of the sessions it holds for agm, one a line
   status <id>           running, idle, blocked, exited or unknown; exit 0
-                        while the session is there, 1 when it is gone
+                        while the session is there, 1 when it is gone.
+                        Blocked may have a second line, why: permission,
+                        question, auth or error (anfsd's agent.waiting)
   deliver <id>          stdin as the session's input, then Enter: 0 it went
                         in, 75 not taken (busy or blocked: agm tries again)
   attach <id>           join it at this terminal (agm attach)
@@ -1219,7 +1242,10 @@ agm uses AGM_SESSION_HOST, else the installed one of the highest priority
 <id> is agm's label for the session, <space>/<role> (anfs/coordinator); the
 host's own name for it is its adapter's. agm __exec, which anfsd keeps
 running, starts it (or takes over the one there after a restart), delivers
-each batch of wake events, and stops it when the agent is stopped.
+each batch of wake events, and stops it when the agent is stopped. What it
+last heard of status is session.json in the agent's directory: anfsd writes
+agent.waiting when it turns blocked, and agm status says "waiting on the
+person".
 EOF
 }
 
