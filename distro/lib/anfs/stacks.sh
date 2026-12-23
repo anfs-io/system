@@ -209,31 +209,60 @@ stack_resources() {
 
 # STACK_HAVE[kind] holds "resource<TAB>actual" lines for what the kind's tool has installed. A tool
 # that is not installed has nothing. STACK_GONE_PACKAGES: the installed packages no source has any
-# more (ppm's gone), one per line.
+# more (ppm's gone), one per line. The tools' lists run at once, side by side (each is a second or
+# so: anfs-jk1v0), then are read in the order given.
 declare -gA STACK_HAVE=()
 STACK_GONE_PACKAGES=""
 stack_have_load() {
-  local kind bin json
+  local kind bin json tmp
+  local -a run=() pids=()
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/anfs-have.XXXXXX") || tmp=""
   for kind in "$@"; do
     bin="$(stack_bin "$kind")"
     STACK_HAVE[$kind]=""
     [[ "$kind" != packages ]] || STACK_GONE_PACKAGES=""
     [[ -x "$bin" ]] || continue
+    run+=("$kind")
+    if [[ -n "$tmp" ]]; then
+      _stack_have_list "$kind" "$bin" > "$tmp/$kind" 2>/dev/null &
+      pids+=("$!")
+    fi
+  done
+  [[ ${#pids[@]} -eq 0 ]] || wait "${pids[@]}" || true
+  for kind in ${run[@]+"${run[@]}"}; do
+    if [[ -n "$tmp" ]]; then json=$(< "$tmp/$kind")
+    else json=$(_stack_have_list "$kind" "$(stack_bin "$kind")" 2>/dev/null) || json=""
+    fi
     case "$kind" in
       packages)
-        json=$("$bin" list --status=installed,outdated,gone --json </dev/null 2>/dev/null) || json=""
         STACK_HAVE[$kind]=$(yq -p json -o yaml -r '.[] | select(.status != null) | .package + "\tinstalled"' <<< "$json" 2>/dev/null) || true
         STACK_GONE_PACKAGES=$(yq -p json -o yaml -r '.[] | select(.status == "gone") | .package' <<< "$json" 2>/dev/null) || true ;;
-      containers) STACK_HAVE[$kind]=$("$bin" list --json </dev/null 2>/dev/null |
-        yq -p json -o yaml -r '.[] | select(.status != null and .status != "shadowed") | .container + "\t" + (.status | sub(", shadowed$"; ""))') || true ;;
-      machines) STACK_HAVE[$kind]=$("$bin" list --json </dev/null 2>/dev/null |
-        yq -p json -o yaml -r '.[] | select(.status == "running" or .status == "stopped") | .machine + "\t" + .status') || true ;;
+      containers) STACK_HAVE[$kind]=$(yq -p json -o yaml -r '.[] | select(.status != null and .status != "shadowed") | .container + "\t" + (.status | sub(", shadowed$"; ""))' <<< "$json" 2>/dev/null) || true ;;
+      machines) STACK_HAVE[$kind]=$(yq -p json -o yaml -r '.[] | select(.status == "running" or .status == "stopped") | .machine + "\t" + .status' <<< "$json" 2>/dev/null) || true ;;
       # A skill under each address it was asked for by too (an npx address psm intercepted)
-      skills) STACK_HAVE[$kind]=$("$bin" list --json </dev/null 2>/dev/null |
-        yq -p json -o yaml -r '.[] | select(.status == "ok" or .status == "partial") | (.status | sub("^ok$"; "installed")) as $s |
-          ([.skill] + (.asked // []) | unique | .[]) + "\t" + $s') || true ;;
+      skills) STACK_HAVE[$kind]=$(yq -p json -o yaml -r '.[] | select(.status == "ok" or .status == "partial") | (.status | sub("^ok$"; "installed")) as $s |
+          ([.skill] + (.asked // []) | unique | .[]) + "\t" + $s' <<< "$json" 2>/dev/null) || true ;;
     esac
   done
+  [[ -z "$tmp" ]] || rm -rf -- "$tmp"
+}
+
+# A kind's tool's list, --json, on stdout (empty when it fails). Usage: _stack_have_list <kind> <bin>
+_stack_have_list() {
+  case "$1" in
+    packages) "$2" list --status=installed,outdated,gone --json </dev/null || true ;;
+    *) "$2" list --json </dev/null || true ;;
+  esac
+}
+
+# The kinds the installed stacks' records hold, in STACK_KINDS' order, space-separated, into REPLY
+_stack_record_kinds() {
+  local -a files=("$ANFS_STACKS_STATE"/*/*.yml)
+  local have k
+  REPLY=""
+  [[ -f "${files[0]}" ]] || return 0
+  have=" $(yq -N -r '.resources[]?.kind' "${files[@]}" 2>/dev/null | tr '\n' ' ') "
+  for k in $STACK_KINDS; do [[ "$have" != *" $k "* ]] || REPLY+="${REPLY:+ }$k"; done
 }
 
 # The actual state of <resource> of <kind> into REPLY (a bare name matches any source's); false
@@ -872,7 +901,11 @@ _stack_status() {
 stack_list() {
   local q f v
   anfs_sources stacks
-  [[ ! -d "$ANFS_STACKS_STATE" ]] || stack_have_load $STACK_KINDS
+  # only the kinds an installed stack holds: a status reads no other (anfs-jk1v0)
+  if [[ -d "$ANFS_STACKS_STATE" ]]; then
+    _stack_record_kinds
+    [[ -z "$REPLY" ]] || stack_have_load $REPLY
+  fi
   local -A listed=()
   {
     while IFS= read -r q; do

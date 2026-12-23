@@ -5351,8 +5351,31 @@ cmd_skill_list() {
   _state_load false
   _skill_select "$spec"
   _meta_load ${SEL[@]+"${SEL[@]}"}
+  # each link's state is read in a fork: the harnesses' folders read here once, inherited; and the
+  # spaces' `skills list` side by side (anfs-jk1v0)
+  _anfs_skill_folders project
+  _skill_list_prefetch
   for id in ${SEL[@]+"${SEL[@]}"}; do _skill_list_rows "$id"; done
   printf '%s' "$ROWS" | anfs_table
+}
+
+# The CLI's list of every selected installed space that has npx skills, fetched at once
+# (anfs_skill_prefetch) for _skill_list_rows' anfs_skill_load of each. Its rows are read again
+# there, with their warnings: here quietly.
+_skill_list_prefetch() {
+  local id
+  local -a homes=()
+  for id in ${SEL[@]+"${SEL[@]}"}; do
+    [[ -n "${INSTALLED[$id]:-}" ]] || continue
+    _skill_rows "$id" 2>/dev/null
+    [[ ${#SK_ROWS[@]} -gt 0 ]] || continue
+    _home_of "$id"
+    homes+=("$REPLY")
+  done
+  [[ ${#homes[@]} -gt 1 ]] || return 0
+  _agents
+  [[ -n "$AGENTS" ]] && anfs_skill_require 2>/dev/null || return 0
+  anfs_skill_prefetch "${homes[@]}"
 }
 
 # Space <id>'s skills as skill ls lists them, onto ROWS (after _state_load and _meta_load)

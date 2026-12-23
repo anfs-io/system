@@ -51,6 +51,8 @@
 #                                               (package.yml meta.skills.<scope>), one per line
 #   anfs_skill_agent_folders <id> <scope>       the folders the package(s) declaring agent <id> name,
 #                                               installed or not (for a harness being removed)
+#   anfs_skill_prefetch   <dir>...              the CLI's list of each project, side by side, for
+#                                               the next anfs_skill_load of each (once)
 #   anfs_skill_places     <base> <scope>        ANFS_SKILL_PLACES: <base>/.agents/skills, then each
 #                                               harness folder that is another directory
 #   anfs_skill_link       <base> <scope> <name> <dir>   a link to <dir> at <place>/<name> in every
@@ -208,8 +210,34 @@ anfs_skill_is_local() {
 # A failed lookup gives nothing, so nothing is skipped.
 ANFS_SKILL_INSTALLED=""
 anfs_skill_load() {
-  ANFS_SKILL_INSTALLED=$(anfs_skill_cli "$1" list --json 2>/dev/null \
-    | yq -p json -o yaml -r '.[] | [.name, ((.agents // []) | join(",")), (.source // ""), (.path // "")] | join("|")' 2>/dev/null) || true
+  local json
+  if [[ -n "${_ANFS_SKILL_PREFETCHED[$1]+x}" ]]; then
+    json="${_ANFS_SKILL_PREFETCHED[$1]}"
+    unset '_ANFS_SKILL_PREFETCHED[$1]'
+  else
+    json=$(anfs_skill_cli "$1" list --json 2>/dev/null) || true
+  fi
+  ANFS_SKILL_INSTALLED=$(yq -p json -o yaml -r '.[] | [.name, ((.agents // []) | join(",")), (.source // ""), (.path // "")] | join("|")' <<< "$json" 2>/dev/null) || true
+}
+
+# The CLI's list of each <dir>, all at once, side by side, for the next anfs_skill_load of each
+# (taken once: a load after that asks the CLI again, so a list never outlives a change). For a
+# read-only list over many projects, where `skills list` is most of the time (anfs-jk1v0).
+# Usage: anfs_skill_prefetch <dir>...
+declare -gA _ANFS_SKILL_PREFETCHED=()
+anfs_skill_prefetch() {
+  local tmp d i
+  local -a pids=() dirs=()
+  (( $# )) || return 0
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/anfs-skills.XXXXXX") || return 0
+  for d in "$@"; do
+    [[ "$d" == /?* && -d "$d" ]] || continue
+    anfs_skill_cli "$d" list --json > "$tmp/${#dirs[@]}" 2>/dev/null &
+    pids+=("$!") dirs+=("$d")
+  done
+  [[ ${#pids[@]} -eq 0 ]] || wait "${pids[@]}" 2>/dev/null || true
+  for i in "${!dirs[@]}"; do _ANFS_SKILL_PREFETCHED[${dirs[$i]}]=$(< "$tmp/$i"); done
+  rm -rf -- "$tmp"
 }
 
 # The agent display names <name> is installed for (after load); 1 when it is not installed
@@ -392,11 +420,26 @@ _anfs_skill_package_folders() {
 }
 
 anfs_skill_folders() {
+  _anfs_skill_folders "$1"
+  [[ -z "$REPLY" ]] || printf '%s\n' "$REPLY"
+}
+
+# anfs_skill_folders' lines into REPLY, computed once per process for each scope and set of
+# installed packages (their trackers' names): a list that looks at every skill's links (psm ls,
+# wsm skill ls) reads the packages once, not once per skill (anfs-jk1v0). A caller that forks for
+# each skill calls it first, so the forks inherit it.
+declare -gA _ANFS_SKILL_FOLDERS=()
+_anfs_skill_folders() {
+  local key="$1|" t out
   local -a metas=()
+  for t in "${PPM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/ppm}"/installed/*/*.yml; do key+="${t##*/installed/} "; done
+  if [[ -n "${_ANFS_SKILL_FOLDERS[$key]+x}" ]]; then REPLY="${_ANFS_SKILL_FOLDERS[$key]}"; return 0; fi
   gitsrc_collect
   mapfile -t metas < <(_anfs_skill_installed_metas)
-  ANFS_SKILL_SCOPE="$1" _anfs_skill_yq_each '[.meta.skills[strenv(ANFS_SKILL_SCOPE)]] | flatten | .[] | select(. != null)' "${metas[@]}" \
-    | awk 'NF && !seen[$0]++'
+  out=$(ANFS_SKILL_SCOPE="$1" _anfs_skill_yq_each '[.meta.skills[strenv(ANFS_SKILL_SCOPE)]] | flatten | .[] | select(. != null)' ${metas[@]+"${metas[@]}"} \
+    | awk 'NF && !seen[$0]++')
+  _ANFS_SKILL_FOLDERS[$key]="$out"
+  REPLY="$out"
 }
 
 anfs_skill_agent_folders() {
@@ -433,6 +476,7 @@ anfs_skill_places() {
   local -a seen=()
   _anfs_skill_link_lib
   ANFS_SKILL_PLACES=()
+  _anfs_skill_folders "$scope"
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     p=$(_anfs_skill_place "$base" "$scope" "$f") || continue
@@ -440,7 +484,7 @@ anfs_skill_places() {
     [[ " ${seen[*]-} " != *" $c "* ]] || continue
     seen+=("$c")
     ANFS_SKILL_PLACES+=("$p")
-  done < <(printf '%s\n' .agents/skills; anfs_skill_folders "$scope")
+  done <<< ".agents/skills"$'\n'"$REPLY"
 }
 
 ANFS_SKILL_MADE=() ANFS_SKILL_BLOCKED=()

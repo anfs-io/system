@@ -118,7 +118,13 @@ _ah_spaces() {
     [[ -n "$s" ]] || continue
     [[ -z "$f" ]] || AH_FILE[$s]="$f"
     [[ -z "$d" ]] || AH_DIR[$s]="$d"
-  done < <(wsm ls --all --json </dev/null 2>/dev/null | jq -r '.[]? | [.space // "", .dir // "", .file // ""] | join("\u001f")' 2>/dev/null)
+  done < <(_agm_wsm_spaces_json; jq -r '.[]? | [.space // "", .dir // "", .file // ""] | join("\u001f")' <<< "$REPLY" 2>/dev/null)
+}
+
+# `wsm ls --all --json`, once a process (guard.sh's, when it is not sourced)
+declare -F _agm_wsm_spaces_json >/dev/null || _agm_wsm_spaces_json() {
+  [[ -n "${_AGM_WSM_LS+x}" ]] || { _AGM_WSM_LS=$(wsm ls --all --json </dev/null 2>/dev/null) || _AGM_WSM_LS='[]'; }
+  REPLY="$_AGM_WSM_LS"
 }
 
 # A space.yml's agents.hooks as JSON (null: none), once a file, into REPLY

@@ -28,6 +28,8 @@
 # space.yml files, the source lists, the spaces' and repos' directories: stats only):
 #   #agm guard v1
 #   #w <path> | #a <path>                        watched: there (not newer than the cache) | absent
+#   #x <path>                                    watched: there, however new (a clone's .git
+#                                                directory, which every git command touches)
 #   #s <space> US <dir> US <level> US <from>     each installed space; from: the layer (a space's
 #                                                name), or default (no layer states a level)
 #   #e <space> US <message>                      its guard is wrong (the guard is skipped there)
@@ -38,7 +40,7 @@
 # {at, space, end: true}). A skip of a space covers its repositories and those of the spaces
 # below it whose level is inherited from it or above.
 
-AG_HEAD="#agm guard v1"
+AG_HEAD="#agm guard v2"
 AG_US=$'\x1f'
 AG_CACHE="$AGM_CACHE_HOME/guard.tsv"
 AG_SKIPS="$AGM_STATE_HOME/skips.jsonl"
@@ -108,6 +110,7 @@ _ag_fresh() {
     case "$line" in
       "#w "*) [[ -e "${line#\#w }" && ! "${line#\#w }" -nt "$AG_CACHE" ]] || return 1 ;;
       "#a "*) [[ ! -e "${line#\#a }" ]] || return 1 ;;
+      "#x "*) [[ -e "${line#\#x }" ]] || return 1 ;;
       *) return 0 ;;
     esac
   done < "$AG_CACHE"
@@ -121,13 +124,31 @@ _ag_json() {
   REPLY="\"$t\""
 }
 
-# The cache's content, found from wsm (ls, repo ls) and each space.yml (a yq each): printed
+# `wsm ls --all --json`, once a process, into REPLY (hooks.sh's _ah_spaces reads it too: agm
+# check reads both; anfs-jk1v0)
+_agm_wsm_spaces_json() {
+  [[ -n "${_AGM_WSM_LS+x}" ]] || { _AGM_WSM_LS=$(wsm ls --all --json </dev/null 2>/dev/null) || _AGM_WSM_LS='[]'; }
+  REPLY="$_AGM_WSM_LS"
+}
+
+# The cache's content, found from wsm (ls, repo ls: side by side) and each space.yml (a yq each):
+# printed
 _ag_discover() {
-  local ls rl line s d f n w lvl from j err ex e id st sdir common
+  local ls rl line s d f n w lvl from j err ex e id st sdir common tmp pid=""
   local -A file=() dir=() gj=() stores=() repo_seen=()
   local -a spaces=() watch=() out=()
-  ls=$(wsm ls --all --json </dev/null 2>/dev/null) || ls='[]'
-  rl=$(wsm repo ls --all --json </dev/null 2>/dev/null) || rl='[]'
+  if tmp=$(mktemp "${TMPDIR:-/tmp}/agm-rl.XXXXXX" 2>/dev/null); then
+    wsm repo ls --all --json </dev/null >"$tmp" 2>/dev/null &
+    pid=$!
+  fi
+  _agm_wsm_spaces_json; ls="$REPLY"
+  if [[ -n "$pid" ]]; then
+    wait "$pid" 2>/dev/null || true
+    rl=$(< "$tmp"); rm -f -- "$tmp"
+  else
+    rl=$(wsm repo ls --all --json </dev/null 2>/dev/null) || rl='[]'
+  fi
+  [[ -n "$rl" ]] || rl='[]'
   while IFS="$AG_US" read -r s d f; do
     [[ -n "$s" ]] || continue
     [[ -z "$f" ]] || file[$s]="$f"
@@ -194,7 +215,10 @@ _ag_discover() {
   printf '%s\n' "$AG_HEAD"
   for w in "${watch[@]}"; do
     [[ -n "$w" ]] || continue
-    if [[ -e "$w" ]]; then printf '#w %s\n' "$w"; else printf '#a %s\n' "$w"; fi
+    # a .git directory: only that it is there (git touches it on every command: the cache would
+    # never be fresh in a repository being worked in; anfs-jk1v0); a worktree's .git file as any
+    if [[ "$w" == */.git && -d "$w" ]]; then printf '#x %s\n' "$w"
+    elif [[ -e "$w" ]]; then printf '#w %s\n' "$w"; else printf '#a %s\n' "$w"; fi
   done
   [[ ${#out[@]} -eq 0 ]] || printf '%s\n' "${out[@]}"
 }
@@ -212,6 +236,8 @@ _ag_load() {
   if _ag_fresh; then
     src="$AG_CACHE"
   else
+    # wsm's spaces read here, so the fork has them and hooks.sh's _ah_spaces reads them again
+    _agm_wsm_spaces_json
     lines=$(_ag_discover)
     if mkdir -p -- "${AG_CACHE%/*}" 2>/dev/null && printf '%s\n' "$lines" > "$AG_CACHE.$$" 2>/dev/null &&
        mv -f -- "$AG_CACHE.$$" "$AG_CACHE" 2>/dev/null; then

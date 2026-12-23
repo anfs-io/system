@@ -478,6 +478,9 @@ cmd_list() {
     agents=$(_installed_agents)
     _load_installed
   fi
+  # each skill's state is read in a fork: the sources and the harnesses' folders read here once,
+  # so every fork inherits them (anfs-jk1v0)
+  _anfs_skill_folders user
   {
     while IFS='|' read -r addr name how where by asked ref; do
       [[ -n "$addr" ]] || continue

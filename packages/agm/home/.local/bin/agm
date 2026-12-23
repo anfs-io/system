@@ -445,10 +445,20 @@ complete_agent() {
 # installed too. From one `ppm list --meta harness --json`; meta.skills from a second (the folders
 # psm and wsm already read)
 _agm_harness_rows() {
-  local all="${1:-false}" json sk
-  json=$(ppm list --all --meta harness --json 2>/dev/null) || json='[]'
+  local all="${1:-false}" json sk tmp pid=""
+  # the two lists side by side (each is most of a second: anfs-jk1v0)
+  if tmp=$(mktemp "${TMPDIR:-/tmp}/agm-sk.XXXXXX" 2>/dev/null); then
+    ppm list --all --meta skills --json </dev/null >"$tmp" 2>/dev/null &
+    pid=$!
+  fi
+  json=$(ppm list --all --meta harness --json </dev/null 2>/dev/null) || json='[]'
   [[ -n "$json" ]] || json='[]'
-  sk=$(ppm list --all --meta skills --json 2>/dev/null) || sk='[]'
+  if [[ -n "$pid" ]]; then
+    wait "$pid" 2>/dev/null || true
+    sk=$(< "$tmp"); rm -f -- "$tmp"
+  else
+    sk=$(ppm list --all --meta skills --json 2>/dev/null) || sk='[]'
+  fi
   [[ -n "$sk" ]] || sk='[]'
   ALL="$all" SK="$sk" US="$ANFS_US" yq -p json -oy -r '(strenv(SK) | from_json) as $sk | .[] |
     select(strenv(ALL) == "true" or .status == "installed" or .status == "outdated") |
@@ -598,6 +608,9 @@ _agm_check_rows() {
       anfs_row "$name" hooks user skipped "no adapter"
     fi
   done
+  # sync (apply) wants only what it did above: the rows below are the check's, and it discards
+  # them (skills and MCP servers it syncs through their tools)
+  [[ "$apply" != true ]] || return 0
   # the guard: each governed space's settings, and each harness's part in enforcing it
   _agm_guard_rows
   # the hooks: what is wrong with a space's, and the events a harness cannot run
@@ -1717,7 +1730,7 @@ _agm_skip_shorthand() {
   local -a a=("$@")
   local n=0
   while [[ $n -lt ${#a[@]} ]]; do
-    case "${a[$n]}" in -d|--debug|--trace|--json) n=$(( n + 1 )) ;; *) break ;; esac
+    case "${a[$n]}" in -d|--debug|--trace|--time|--json) n=$(( n + 1 )) ;; *) break ;; esac
   done
   if [[ "${a[$n]:-}" == skip && $(( n + 1 )) -lt ${#a[@]} ]]; then
     case "${a[$(( n + 1 ))]}" in

@@ -224,6 +224,26 @@ acme() {
   awk -v a="$t0" -v b="$t1" 'BEGIN { exit !((b - a) < 0.5) }'
 }
 
+@test "git working in a repository keeps the cache; a clone that goes is found again (anfs-jk1v0)" {
+  acme
+  agm guard check "$S/acme/app/x"
+  [ -f "$XDG_CACHE_HOME/agm/guard.tsv" ]
+  grep -qx "#x $S/acme/app/.git" "$XDG_CACHE_HOME/agm/guard.tsv"
+  sleep 1
+  # a commit touches the repository's .git: the cache stays (not written again: the same file)
+  local before
+  before=$(ls -i "$XDG_CACHE_HOME/agm/guard.tsv")
+  git -C "$S/acme/app" commit -q --allow-empty -m two
+  agm guard check "$S/acme/app/x"
+  [ "$status" -eq 1 ]
+  [ "$(ls -i "$XDG_CACHE_HOME/agm/guard.tsv")" = "$before" ]
+  # the clone gone: found again
+  rm -rf "$S/acme/app/.git"
+  agm guard ls
+  [[ "$output" != *"acme/app"* ]]
+  [ "$(ls -i "$XDG_CACHE_HOME/agm/guard.tsv")" != "$before" ]
+}
+
 @test "guard list and show: each installed space, its level, its layer, the repos covered" {
   acme
   agm guard ls
