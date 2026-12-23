@@ -111,10 +111,11 @@ caller() { bash -c 'set -euo pipefail; source "$ANFS_LIB/bash.sh"; source "$ANFS
   run caller 'anfs_sections_load; for k in "${ANFS_SECTION_KEYS[@]}"; do echo "$k ${ANFS_SECTION_TOOL[$k]} ${ANFS_SECTION_PKG[$k]}"; done'
   [ "$status" -eq 0 ]
   [ "$output" = $'stores docsy acme/docsy\ntags taggy acme/taggy' ]
-  # cached: asked of ppm once, again when the tracker changes
+  # cached: asked of ppm once, again when the tracker changes (ppm replaces a record: its folder's
+  # time changes)
   run caller 'anfs_sections_load'
   [ "$(grep -c -- '--meta sections' "$SEC_CALLS")" -eq 1 ]
-  sleep 1; touch "$SEC_TRACKER/acme/docsy.yml"
+  sleep 1; cp "$SEC_TRACKER/acme/docsy.yml" "$SEC_TRACKER/acme/.docsy.yml" && mv "$SEC_TRACKER/acme/.docsy.yml" "$SEC_TRACKER/acme/docsy.yml"
   run caller 'anfs_sections_load'
   [ "$(grep -c -- '--meta sections' "$SEC_CALLS")" -eq 2 ]
   # and when a source's package.yml changes (a pull: no install, the tracker as it was)

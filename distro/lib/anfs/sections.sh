@@ -63,18 +63,23 @@ declare -gA ANFS_SECTION_TOOL=() ANFS_SECTION_PKG=()
 # --- the caller's side -------------------------------------------------------------------------
 
 # Write the cache from ppm: one line per key an installed package declares whose tool is a link it
-# made (.local/bin/<tool> in its tracker)
+# made (.local/bin/<tool>: ppm_installed_bins)
 _anfs_sections_build() {
-  local cache="$1" tracker="$2" json pkg val key tool
+  local cache="$1" json pkg val key tool
+  local -A owner=()
   [[ -x "$ANFS_DISTRO_BIN/ppm" ]] || return 1
   json=$(ANFS_LOG=off "$ANFS_DISTRO_BIN/ppm" list --meta sections --json </dev/null 2>/dev/null) || return 1
+  # who ships each command (ppm_installed_bins: the package that linked .local/bin/<tool>)
+  while IFS=$'\t' read -r tool pkg; do
+    [[ -z "$tool" ]] || owner[$tool]=$pkg
+  done < <(ppm_installed_bins)
   mkdir -p "${cache%/*}"
   {
     while IFS=$'\t' read -r pkg val; do
-      [[ "$pkg" == */* && "$pkg" != *..* && -f "$tracker/$pkg.yml" ]] || continue
+      [[ "$pkg" == */* ]] || continue
       while IFS=$'\t' read -r key tool; do
         [[ "$key" =~ ^[a-z][a-z0-9_-]*$ && "$tool" =~ ^[a-z][a-z0-9-]*$ ]] || continue
-        T=".local/bin/$tool" yq -e '.files[] | select(. == strenv(T))' "$tracker/$pkg.yml" >/dev/null 2>&1 </dev/null || continue
+        [[ "${owner[$tool]:-}" == "$pkg" ]] || continue
         printf '%s\t%s\t%s\n' "$key" "$tool" "$pkg"
       done < <(yq -p json -r 'to_entries | .[] | .key + "\t" + (.value | tostring)' <<< "$val" 2>/dev/null)
     done < <(printf '%s' "$json" | yq -p json -r '.[] | select(.status == "installed" or .status == "outdated")
@@ -95,12 +100,13 @@ _anfs_sections_meta_newer() {
 }
 
 anfs_sections_load() {
-  local cache="$ANFS_STATE_HOME/sections/declared" tracker="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"
+  local cache="$ANFS_STATE_HOME/sections/declared"
   local key tool pkg
   ANFS_SECTION_KEYS=() ANFS_SECTION_TOOL=() ANFS_SECTION_PKG=() ANFS_SECTIONS_ERR=""
-  if [[ ! -f "$cache" ]] || { [[ -d "$tracker" ]] && [[ -n "$(find "$tracker" -newer "$cache" -print -quit 2>/dev/null)" ]]; } ||
-     _anfs_sections_meta_newer "$cache"; then
-    _anfs_sections_build "$cache" "$tracker" || return 0
+  # what is installed is ppm's to say (lib/ppm/installed.sh)
+  declare -F ppm_installed >/dev/null || source "${BASH_SOURCE[0]%/*}/../ppm/installed.sh"
+  if [[ ! -f "$cache" ]] || ppm_installed_newer "$cache" || _anfs_sections_meta_newer "$cache"; then
+    _anfs_sections_build "$cache" || return 0
   fi
   while IFS=$'\t' read -r key tool pkg; do
     [[ -n "$key" ]] || continue
