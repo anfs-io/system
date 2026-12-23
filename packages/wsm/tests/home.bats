@@ -177,3 +177,15 @@ wt_ok() {
   [ "$status" -eq 73 ]
   [ -d "$HOME/spaces/acme" ] && [ -d "$HOME/work/j1" ]
 }
+
+@test "home move -n: an adapter with nothing to move for a home is no failure" {
+  cat > "$HOME/.local/lib/wsm.d/fake/home" <<'SH'
+#!/usr/bin/env bash
+# plans nothing for either home (the real claude adapter for a work home no session used)
+exit 0
+SH
+  chmod +x "$HOME/.local/lib/wsm.d/fake/home"
+  run wsm home move -n
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"work"*"move"*"~/work -> ~/.local/share/anfs/work"* ]]
+}

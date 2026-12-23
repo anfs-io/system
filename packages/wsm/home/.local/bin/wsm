@@ -698,10 +698,11 @@ _hm_collect() {
     for i in "${!HM_F[@]}"; do
       out=$("$a" plan "${HM_F[$i]}" "${HM_T[$i]}" </dev/null 2>/dev/null) || { warn "$own: its home plan failed: its records stay where they are"; continue; }
       while IFS=$'\t' read -r from to; do
-        [[ -n "$from" && -n "$to" ]] && HM_ADAPT+=("$own$ANFS_US$from$ANFS_US$to")
+        if [[ -n "$from" && -n "$to" ]]; then HM_ADAPT+=("$own$ANFS_US$from$ANFS_US$to"); fi
       done <<< "$out"
     done
   done
+  return 0
 }
 
 # One step: under -n its plan word, under -v its done word, else nothing (as mv)
