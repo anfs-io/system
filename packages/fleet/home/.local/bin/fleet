@@ -217,7 +217,11 @@ cmd_join() {
       anfs_info "link $(anfs_display "$mf") to the entry's machine.yml (the entry wins)"
     else
       anfs_info "write the entry nodes/$node/node.yml"
-      anfs_info "move $(anfs_display "$mf") into nodes/$node/machine.yml and link it back"
+      if [[ -f "$mf" ]]; then
+        anfs_info "move $(anfs_display "$mf") into nodes/$node/machine.yml and link it back"
+      else
+        anfs_info "write nodes/$node/machine.yml (this machine has none: no organisations) and link $(anfs_display "$mf") to it"
+      fi
     fi
     return 0
   fi

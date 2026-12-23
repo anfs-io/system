@@ -118,6 +118,10 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 }
 
 @test "join with no machine.yml: the entry's has no organisations; the node defaults to the host name" {
+  run "$TOOL" join acme --origin "$ORIGIN" -n
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"this machine has none"* ]]
+  [[ "$output" != *"move "* ]]
   run "$TOOL" join acme --origin "$ORIGIN"
   [ "$status" -eq 0 ]
   local node

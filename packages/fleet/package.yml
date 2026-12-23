@@ -1,4 +1,4 @@
-version: 0.1.0-dev.1
+version: 0.1.0-dev.2
 author: rjayroach
 description: "fleet: a fleet's nodes, and this machine's place in its owner's .fleet repo"
 categories: [utils]
