@@ -42,7 +42,6 @@ packages/dsm/home/.local/lib/dsm/format/notice.sh:wsm:spaces anfs-860hm # dsm fi
 packages/dsm/home/.local/lib/dsm/index/index.sh:anfs:events anfs-860hm # dsm's index reads anfs event ls --after <cursor> --json (step 7)
 packages/dsm/home/.local/lib/dsm/index/index.sh:wsm:spaces anfs-860hm # dsm filters wsm ls --json for the space's id and sections (step 6)
 packages/fleet/home/.local/bin/fleet:pmm:machines anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
-packages/nats/home/.local/lib/anfs.d/nats/bus.sh:anfsd:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
 packages/pcm/legacy/compose.sh:ppm:state anfs-3l4nz # pcm's legacy/ (psm's old names) deleted
 packages/pcm/legacy/compose.sh:psm:state anfs-3l4nz # pcm's legacy/ (psm's old names) deleted
 packages/pcm/legacy/quadlet.sh:ppm:state anfs-3l4nz # pcm's legacy/ (psm's old names) deleted

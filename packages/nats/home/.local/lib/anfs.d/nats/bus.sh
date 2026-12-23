@@ -18,8 +18,8 @@
 #            anfs-io/events SPEC.md "The publisher user per layer"). Subjects are
 #            anfs.<scope>.<type without io.>: anfs.<id>.anfs.report.created, anfs.<id>.cnfs.<...>.
 #   anfsd    ~/.local/share/anfsd/<version>/anfsd (the pinned release, linked from ~/.local/bin),
-#            or ANFSD_BIN (anfsd.local.env: one built from source); ~/.local/state/anfsd/
-#            (cursors.json, anfsd.pid, anfsd.log on macOS).
+#            or ANFSD_BIN (anfsd.local.env: one built from source). Its state (cursors.json,
+#            anfsd.pid, anfsd.log on macOS) is its own: anfs/anfsd's code gives the unit its log.
 #   LINK     several hosts, one bus (remote-agents/03; the event spec 0.50.0, "Several hosts";
 #            anfs/dvm's joins, anfs-u8krt): alone (the default), a hub (ANFS_NATS_HUB=true: a
 #            leaf node listener on ANFS_NATS_LEAF_LISTEN:ANFS_NATS_LEAF_PORT only, never a
@@ -276,7 +276,8 @@ anfs_bus_link() {
 }
 
 # The paths and settings of both (NATS_*_HOME, ANFSD_*_HOME; nats.env, anfsd.env), and the two
-# service specs: ANFS_BUS_SVC_NATS, ANFS_BUS_SVC_ANFSD
+# service specs: ANFS_BUS_SVC_NATS, ANFS_BUS_SVC_ANFSD (its [log] is anfs/anfsd's to give, from its
+# own state: anfs bus and its install set it before anfs_bus_anfsd_unit or a log is read)
 anfs_bus_paths() {
   anfs_tool_paths nats
   anfs_tool_paths anfsd
@@ -290,7 +291,7 @@ anfs_bus_paths() {
   )
   declare -gA ANFS_BUS_SVC_ANFSD=(
     [label]=io.anfs.anfsd [unit]=anfsd.service [by]=anfs/anfsd
-    [desc]="anfsd, the anfs daemon (the shipper)" [log]="$ANFSD_STATE_HOME/anfsd.log"
+    [desc]="anfsd, the anfs daemon (the shipper)"
     [after]=anfs-nats.service [killmode]=process
   )
 }
@@ -583,11 +584,10 @@ anfs_bus_anfsd_bin() {
   [[ -x "$REPLY" ]]
 }
 
-# Write anfsd's unit (for the anfsd anfs_bus_anfsd_bin names); 1 when there is none
+# Write anfsd's unit (for the anfsd anfs_bus_anfsd_bin names); 1 when there is none. Its state
+# directory and its spec's [log] are anfs/anfsd's, made and set by the caller (anfs bus, its install)
 anfs_bus_anfsd_unit() {
   anfs_bus_anfsd_bin || return 1
-  mkdir -p -- "$ANFSD_STATE_HOME"
-  chmod 700 "$ANFSD_STATE_HOME"
   # anfsd serves the toolkit API (anfs-rgori; lib/anfs/rpc.sh, resident): on Linux systemd's two
   # sockets are given to it, so they outlive its restarts
   if [[ -f "$ANFS_STATE_HOME/rpc/resident" ]]; then

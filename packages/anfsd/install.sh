@@ -24,6 +24,8 @@ _anfsd_pkg() {
   source "$here/../nats/home/.local/lib/anfs.d/nats/bus.sh"
   ANFSD_PKG_DIR="$here"
   anfs_bus_paths
+  # anfsd's log is in its own state (nats's bus.sh gives the unit's shape)
+  ANFS_BUS_SVC_ANFSD[log]="$ANFSD_STATE_HOME/anfsd.log"
 }
 
 # Resident when this anfsd serves the API (`anfsd rpc check`: "anfsd rpc: on"; an older one, or
@@ -53,6 +55,8 @@ post_install() {
     return
   fi
   _anfsd_rpc_resident
+  mkdir -p -- "$ANFSD_STATE_HOME"
+  chmod 700 "$ANFSD_STATE_HOME"
   if ! anfs_bus_anfsd_unit; then
     ppm_fail "ANFSD_BIN=$ANFSD_BIN is not an executable file"
     return

@@ -90,6 +90,8 @@ unset _lib
 CLI_TOOL="anfs bus"
 CLI_DESCRIPTION="the bus: NATS with JetStream and anfsd, as services of yours"
 anfs_bus_paths
+# anfsd's log is in its own state (nats's bus.sh gives the unit's shape, not anfsd's files)
+ANFS_BUS_SVC_ANFSD[log]="$ANFSD_STATE_HOME/anfsd.log"
 
 cli_cmd status "Each part of the bus and whether it is ok
 
@@ -141,6 +143,13 @@ _bus_svcs() {
 }
 
 _bus_spec() { case "$1" in nats) REPLY=ANFS_BUS_SVC_NATS ;; anfsd) REPLY=ANFS_BUS_SVC_ANFSD ;; esac; }
+
+# anfsd's unit written (bus.sh's anfs_bus_anfsd_unit) after its state directory is made (0700)
+_bus_anfsd_unit() {
+  mkdir -p -- "$ANFSD_STATE_HOME"
+  chmod 700 "$ANFSD_STATE_HOME"
+  anfs_bus_anfsd_unit
+}
 
 _bus_need() {
   local pkg="anfs/$1"
@@ -711,7 +720,7 @@ cmd_restart() {
       anfs_bus_nats_conf || anfs_die "server.conf not written: fix the settings in $ANFS_BUS_NATS_SETTINGS"
       anfs_bus_nats_unit
     else
-      anfs_bus_anfsd_unit || anfs_die "no anfsd to run${ANFSD_BIN:+: ANFSD_BIN=$ANFSD_BIN is not an executable file} (ppm install anfs/anfsd)"
+      _bus_anfsd_unit || anfs_die "no anfsd to run${ANFSD_BIN:+: ANFSD_BIN=$ANFSD_BIN is not an executable file} (ppm install anfs/anfsd)"
     fi
     if _bus_load "$s"; then _bus_say "$s" restarted; else _bus_say "$s" failed; rc=1; fi
   done
@@ -758,7 +767,7 @@ _bus_reload_nats() {
   [[ "$before" != "$after" ]] || return 0
   anfs_service_state ANFS_BUS_SVC_ANFSD
   [[ "$REPLY" == running\ * ]] || return 0
-  anfs_bus_anfsd_unit || anfs_die "no anfsd to run (ppm install anfs/anfsd)"
+  _bus_anfsd_unit || anfs_die "no anfsd to run (ppm install anfs/anfsd)"
   if anfs_service_load ANFS_BUS_SVC_ANFSD; then _bus_say anfsd "restarted (link.env changed)"; else _bus_say anfsd failed; return 1; fi
 }
 
