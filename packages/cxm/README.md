@@ -57,9 +57,11 @@ context:
   max_lines: 60           # CONTEXT.md's length at most
 ```
 
-The schedule is run by anfsd (`cxm gather --due -a --commit`): `--due` decides from each
-definition and its last run on this machine (`$XDG_STATE_HOME/cxm/runs/<space>`, else the latest
-record's time), so the caller can be frequent and plain.
+The schedule is run by anfsd: cxm's package.yml declares `meta: {schedule: {name: context, every:
+15m, run: [cxm, gather, --due, -a, --commit]}}` and anfsd runs that every 15 minutes (anfs-qn379,
+`ANFSD_SCHEDULE`). `--due` decides from each definition (lib/anfs/schedule.sh) and its last run on
+this machine (`$XDG_STATE_HOME/cxm/runs/<space>`, else the latest record's time), so the caller
+can be frequent and plain.
 
 ## The record
 
@@ -103,5 +105,6 @@ repos, stubs for anfs and wsm), this checkout's dsm and rsm; no agent or model r
 ## Not yet
 
 Recommendations (deferred), the cascade of `context:` and detectors from packages (deferred), a
-space below another reading its parent's context, anfsd's schedule runner, and the agent (agm's
-definition that wakes on `context.gathered`).
+space below another reading its parent's context, and the ui plugin. The agent is defined
+(extensions' `agents/context-keeper`: one headless turn per `context.gathered` with `changed:
+true`, writing `cxm summary set`; the `cxm` skill) but no space runs it.
