@@ -110,6 +110,7 @@ REF up the tree. refs: what it names (its refs: front matter, the ids in its
 text, its links to items), backlinks: what names it, from every store's index
 (FORMAT.md 2.11)." --arg "ref" \
   --opt "--url: Print only its link in the anfs ui (DSM_UI_URL)" \
+  --opt "--front-matter: Print only a document's front matter, as JSON" \
   --opt "--up: Look for REF in the stores above too, nearest first" \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
@@ -291,7 +292,9 @@ has no trailer. --item: only the commits naming it. --json also: sha, time
   --table "REPOSITORY:repository ID:short DATE:date ITEMS:items[] SUBJECT:subject :sha :time# :author :store? :files[]" --grant read
 cli_cmd "unit list" "The units: UNIT STATE ITEMS OPEN DONE OBJECTIVE
 
-OPEN counts the items draft or ready; DONE those done or dropped." --alias ls --arg "[dir]" \
+OPEN counts the items draft or ready; DONE those done or dropped. --at: as
+a commit of the store held them." --alias ls --arg "[dir]" \
+  --opt "--at rev: The units at the store's commit rev" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
   --table "UNIT:unit STATE:state ITEMS:items OPEN:open DONE:done OBJECTIVE:objective :path :url" --grant read

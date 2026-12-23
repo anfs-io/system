@@ -112,7 +112,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 64 ]
 }
 
-@test "new doc --from: a tool's document whole, at its type's home by --name; checked; --replace; --commit" {
+@test "new doc --from: a tool's document whole, at its type's home by --name; checked; --replace; --commit; show --front-matter reads it back" {
   doc=$'---\ntitle: acme 1.0\ndescription: "acme 1.0: 2 parts"\nrelease: acme\nversion: "1.0"\nparts: [{name: a, commit: abc}]\n---\n\n# acme 1.0\n\nFrozen.\n'
   run dsm new doc --json --type release --name acme-1.0.md --from - <<< "$doc"
   [ "$status" -eq 0 ]
@@ -121,6 +121,10 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   # its type: first, the date (a dated type's) added; the rest as written
   [ "$(cat "$f")" = "$(printf -- '---\ntype: release\ntitle: acme 1.0\ndescription: "acme 1.0: 2 parts"\nrelease: acme\nversion: "1.0"\nparts: [{name: a, commit: abc}]\ndate: 2026-12-15\n---\n\n# acme 1.0\n\nFrozen.')" ]
   [ "$(dsm show "$f" --json | jq -r '.type + " " + .title')" = "release acme 1.0" ]
+  # read back whole, its own keys nested (show --front-matter: a document's only)
+  [ "$(dsm show "$f" --front-matter | jq -c '[.version, .parts]')" = '["1.0",[{"name":"a","commit":"abc"}]]' ]
+  run dsm show acme-k3q7 --front-matter
+  [ "$status" -eq 64 ]
   # there already: refused; --replace writes over it; --commit commits it with its trailers
   run dsm new doc --type release --name acme-1.0.md --from - <<< "$doc"
   [ "$status" -eq 73 ]
@@ -151,7 +155,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 0 ]
 }
 
-@test "list --at: the items as a past commit held them, from its files; no progress; each path the store's" {
+@test "list --at, unit list --at: the items and units as a past commit held them, from its files; no progress; each path the store's" {
   first=$(git rev-parse HEAD)
   dsm state acme-k3q7 done --note x >/dev/null
   dsm new item --kind task --commit 'Later' >/dev/null
@@ -162,6 +166,12 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(jf "$output" '.[] | select(.id == "acme-k3q7") | .path')" = "$HOME/docs/items/acme-k3q7-build-the-one.md" ]
   [ "$(jf "$output" '[.[].progress] | unique | join(",")')" = "" ]
   [ "$(dsm list --json | jq -r '.[] | select(.id == "acme-k3q7") | .state')" = done ]
+  # the units then: alpha's counts as its items were
+  file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: Later\nstate: active\n---\n\n# Beta\n"
+  git add units/beta.md && git commit -qm beta
+  [ "$(dsm unit list --at "$first" --json | jq -c '[.[] | [.unit, .open, .done]]')" = '[["alpha","1","0"]]' ]
+  [ "$(dsm unit list --at "$first" --json | jq -r '.[0].path')" = "$HOME/docs/units/alpha.md" ]
+  [ "$(dsm unit list --json | jq -r '[.[].unit] | join(",")')" = "alpha,beta" ]
   run dsm list --at nosuchrev
   [ "$status" -eq 1 ]
   [ -z "$(ls -A "$XDG_CACHE_HOME/dsm/tmp")" ]

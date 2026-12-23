@@ -1573,30 +1573,45 @@ _fmt_needs_filter() {
   CLI_FILTER[needs]="$out"
 }
 
-# dsm list --at <rev>: the items as the store's commit <rev> held them, read from its files then
-# (git archive of items/, units/ and .anfs/), every key but what git says now: no progress,
-# commits or branches. Each path is the item's path in the store
-_fmt_list_at() {
-  local at="${CLI_OPT[at]}" sha real="$FMT_SRC" tmp rows f
+# --at <rev>: the store's items, units and settings as that commit held them (git archive into a
+# temp tree), FMT_SRC that tree (FMT_AT_REAL the store), no progress (git's of now is not then);
+# _fmt_at_end puts it back. 1 (said) when the store is no repository or has no such commit
+_fmt_at_begin() {
+  local at="${CLI_OPT[at]}" sha f
   local -a paths=()
-  [[ "${CLI_OPT[up]:-false}" != true ]] || cli_usage_err "--at reads one store's past: not with --up"
   git -C "$FMT_SRC" rev-parse --is-inside-work-tree >/dev/null 2>&1 || anfs_fail 1 "$(anfs_display "$FMT_SRC") is not a git repository: no past to read"
   sha=$(git -C "$FMT_SRC" rev-parse -q --verify "$at^{commit}" 2>/dev/null) ||
     anfs_fail_next 1 "git -C $(anfs_display "$FMT_SRC") log" "--at $at: no commit of the store"
-  _dsm_tmpdir dsm-at; tmp="$REPLY"
+  _dsm_tmpdir dsm-at; FMT_AT_TMP="$REPLY" FMT_AT_REAL="$FMT_SRC"
   while IFS= read -r f; do paths+=("$f"); done < <(git -C "$FMT_SRC" ls-tree --name-only "$sha" -- items units .anfs 2>/dev/null)
   if [[ ${#paths[@]} -gt 0 ]]; then
-    git -C "$FMT_SRC" archive "$sha" -- "${paths[@]}" | tar -x -C "$tmp" ||
-      { rm -rf -- "$tmp"; anfs_fail 1 "--at $at: its files could not be read"; }
+    git -C "$FMT_SRC" archive "$sha" -- "${paths[@]}" | tar -x -C "$FMT_AT_TMP" ||
+      { rm -rf -- "$FMT_AT_TMP"; anfs_fail 1 "--at $at: its files could not be read"; }
   fi
-  FMT_SRC="$tmp"
+  FMT_SRC="$FMT_AT_TMP"
   declare -gA PG_MERGED=() PG_OPEN=() PG_BRANCH=() PG_COMMITS=()
   FMT_PG_DONE=1
-  rows=$(_fmt_list_rows)
-  rm -rf -- "$tmp"
-  FMT_SRC="$real"
+}
+
+# Rows read at --at (stdin) to stdout, each path the store's; the temp tree removed
+_fmt_at_end() {
+  local rows
+  rows=$(cat)
+  rm -rf -- "$FMT_AT_TMP"
+  FMT_SRC="$FMT_AT_REAL"
   [[ -n "$rows" ]] || return 0
-  printf '%s\n' "${rows//"$tmp/"/"$real/"}" | anfs_table
+  printf '%s\n' "${rows//"$FMT_AT_TMP/"/"$FMT_AT_REAL/"}"
+}
+
+# dsm list --at <rev>: the items as that commit of the store held them (_fmt_at_begin)
+_fmt_list_at() {
+  local rows
+  [[ "${CLI_OPT[up]:-false}" != true ]] || cli_usage_err "--at reads one store's past: not with --up"
+  _fmt_at_begin
+  rows=$(_fmt_list_rows | _fmt_at_end)
+  FMT_SRC="$FMT_AT_REAL"
+  [[ -n "$rows" ]] || return 0
+  printf '%s\n' "$rows" | anfs_table
 }
 
 # dsm list --up: the rows of the source's store and of each store above it (_store_chain), read
@@ -1773,6 +1788,13 @@ _fmt_cmd_show() {
       _doc_ready
       if _doc_find "$ref"; then
         local dp="$REPLY"
+        # its front matter whole, as JSON: a tool's document's own keys (a report's, a release's,
+        # a context's), nested ones too
+        if [[ "${CLI_OPT[front-matter]:-false}" == true ]]; then
+          yq --front-matter=extract -o=json -I=0 '. // {}' "$FMT_SRC/$dp" 2>/dev/null ||
+            fail 65 "$dp: its front matter is not YAML"
+          return 0
+        fi
         _fmt_url doc "$dp"
         if [[ "${CLI_OPT[url]:-false}" == true ]]; then _fmt_url_only "$REPLY"; return 0; fi
         _doc_show "$dp" "$REPLY"
@@ -1786,6 +1808,7 @@ _fmt_cmd_show() {
     fail "$EX_NOTFOUND" "$ref: no item, unit or document of $(anfs_display "$src0")$( [[ ${#chain[@]} -eq 0 ]] || echo " or a store above it or elsewhere with its prefix") has that id, old name or path"
   fi
   id="$REPLY"
+  [[ "${CLI_OPT[front-matter]:-false}" != true ]] || cli_usage_err "--front-matter: a document's (dsm show <path>); $ref is a$( [[ "$FOUND" == item ]] && echo "n" ) $FOUND"
   # a bare id whose prefix is several stores' (anfs-ivt4w): found in more than one, say so
   if [[ "$FOUND" == item && "$up" != true && ${#chain[@]} -gt 0 ]]; then
     local fpi="$FMT_PI" fsrc="$FMT_SRC"
@@ -2016,9 +2039,10 @@ _fmt_cmd_feature() {
 
 # dsm unit list [dir]
 _fmt_cmd_unit_list() {
-  local u id n o d rows=()
+  local u id n o d rows=() at=false
   _fmt_source "${1:-}"
   _fmt_require_v2
+  if [[ -n "${CLI_OPT[at]:-}" ]]; then at=true; _fmt_at_begin; fi
   _fmt_load
   local -A cn=() co=() cd=()
   for id in "${ITEMS[@]}"; do
@@ -2031,6 +2055,14 @@ _fmt_cmd_unit_list() {
     _fmt_url unit "$u"
     rows+=("$(anfs_row "$u" "${U_STATE[$u]}" "${cn[$u]:-0}" "${co[$u]:-0}" "${cd[$u]:-0}" "${U_OBJ[$u]}" "$FMT_SRC/${U_FILE[$u]}" "$REPLY")")
   done
+  if $at; then
+    local out
+    out=$(printf '%s\n' ${rows[@]+"${rows[@]}"} | _fmt_at_end)
+    FMT_SRC="$FMT_AT_REAL"
+    [[ -n "$out" ]] || return 0
+    printf '%s\n' "$out" | anfs_table
+    return 0
+  fi
   [[ ${#rows[@]} -gt 0 ]] || return 0
   printf '%s\n' "${rows[@]}" | anfs_table
 }
