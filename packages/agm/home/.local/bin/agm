@@ -15,6 +15,7 @@
 # the long-running agents' supervision are anfsd's (anfs/anfsd, anfs-io/runtime): agm reads its
 # records and asks it (a file and SIGHUP), so it works with anfsd down.
 #
+# lib/agm/sessions.sh: the sessions' names and labels, agm session list|new.
 # lib/agm/runs.sh: the run commands (run list|show|logs|stop, rules, unhandled, redispatch, match,
 # pause, resume, paused), which were `anfs agent` (anfs/anfsd's anfs-agent) until agm.
 # lib/agm/work.sh: jobs (agm work: worktrees on one branch; anfsd's dispatch runs new, path and
@@ -147,7 +148,35 @@ CURRENT is the one agm uses: AGM_SESSION_HOST's, else the highest priority
   --opt "-a --all: Also those the sources have, not installed" \
   --table "HOST:host STATUS:status PACKAGE:package CURRENT:current? :priority# :adapter"
 
-cli_cmd sync "Give every harness the instructions, skills and MCP servers declared
+cli_group session "The sessions on the session host: agm's, by friendly name"
+cli_cmd "session list" "agm's sessions on the session host, by friendly name
+
+Each session agm started (or an hc template, through agm session new) on the
+session host: SESSION its friendly name (the space's path for its coordinator,
+the path and the role for another role, the path and a number, by start
+order, for one with no role: anfs/marketing, anfs/marketing/writer,
+anfs/marketing/2), NAME the host's (the space's id and a random suffix),
+STATUS running, idle, blocked, exited or unknown (the host's word). Its labels
+(org, space, harness, agent, role, model) are the meaning; agm attach takes
+either name" --alias ls --grant read \
+  --example "agm session ls" --example "agm session ls --json" \
+  --table "SESSION:session NAME:name STATUS:status HARNESS:harness ROLE:role SINCE:since :org :space :agent :model :host"
+cli_cmd "session new" "Start a session of a harness in the space here, named and labelled
+
+Start the harness's command (default claude) in a session on the session
+host, in the space at --dir (default the current directory): named by the
+space's id and a random suffix, labelled org, space, harness, role and model
+(when given; --model also goes to the harness). Refused outside an organisation's spaces. Without --role it is
+ad-hoc, numbered in its space. Its environment is the host's (your login
+shell's). anfs/herdr's hc template runs this for \`hc run claude\`" \
+  --arg "[harness]" \
+  --opt "--dir dir: The session's directory (default: the current one)" \
+  --opt "--role role: Its role (one session of a role a space)" \
+  --opt "--model model: Its model: the harness's --model, and its label" \
+  --opt "--keep: The host keeps it after its stop (herdr: back as a shell in its folder)" \
+  --example "agm session new claude" --example "agm session new claude --role writer --dir ~/spaces/anfs/marketing"
+
+cli_cmd sync "Give each harness the declared instructions, skills, MCP servers
 
 Give every installed harness what is declared for it: your instructions file
 (AGM_INSTRUCTIONS, linked where each harness reads its user instructions; a
@@ -200,7 +229,7 @@ will go. The harnesses' adapters run it before an agent's edit" \
   --arg "path" --grant read --detail text \
   --example "agm guard check ~/spaces/anfs/kernel/README.md"
 
-cli_group skip "The person's skips: changes on default branches let through a while" --default new
+cli_group skip "The person's skips: default-branch changes let through a while" --default new
 cli_cmd "skip new" "Let changes through for a while (default 1h, at most 24h), recorded
 
 The person's to run, at a terminal, never an agent's: refused over the API,
@@ -302,17 +331,24 @@ STATUS HARNESS SPENT SINCE. STATUS is anfsd's: running, starting, backoff,
 crashed, budget (its budget_usd spent in 24 h: stopped until older spend
 leaves the window), paused (dispatch is paused), down (agm down), off
 (ANFSD_AGENTS=off, or the space's dispatcher: none), invalid, or not started
-(anfsd has not seen it). SPENT: USD in the last 24 h, of its budget" \
+(anfsd has not seen it). SPENT: USD in the last 24 h, of its budget. NAME:
+its session's on the session host (agm session ls), when it has one" \
   --arg "[space]" --grant read \
   --example "agm status" --example "agm status anfs --json" \
-  --table "AGENT:agent STATUS:status HARNESS:harness SPENT:spent SINCE:since :space :space_id :role :definition :session :pid :restarts :reason :spent_usd :budget_usd :updated :dir"
+  --table "AGENT:agent STATUS:status HARNESS:harness SPENT:spent SINCE:since NAME:name :space :space_id :role :definition :session :pid :restarts :reason :spent_usd :budget_usd :updated :dir"
 cli_cmd attach "Join a running agent's session at your terminal
 
 Join a long-running agent's session at your terminal, as its harness allows
 (its adapter says how): agm stops it (down), runs the harness on its session
-here, and starts it again when you leave (up). AGENT is <space>/<role>" \
+here, and starts it again when you leave (up). AGENT is a session's
+friendly name (agm session ls): the space for its coordinator
+(anfs/marketing), <space>/<role>, <space>/<n> for an ad-hoc one; or its raw
+name. On herdr-core, C-\\ detaches" \
   --arg "agent" --grant terminal --opt "-y --yes: Do not ask" \
-  --example "agm attach anfs/coordinator"
+  --example "agm attach anfs/marketing" --example "agm attach anfs/marketing/2"
+
+# shellcheck source=/dev/null
+source "$AGM_HOME_DIR/lib/agm/sessions.sh"
 
 cli_section "Runs and jobs (anfsd's dispatch; agents' work)"
 # shellcheck source=/dev/null
@@ -895,8 +931,10 @@ _agm_usd() {
 }
 
 cmd_status() {
-  local want="" s id dir role def h budget mode d st pid rs reason spent upd since started sp bu ss wt
+  local want="" s id dir role def h budget mode d st pid rs reason spent upd since started sp bu ss wt nm host
   [[ -z "${1:-}" ]] || { _agm_space "$1"; want="$AGM_SPACE"; }
+  AGM_SESS=""
+  if host=$(_agm_host 2>/dev/null && printf %s "$REPLY"); then _agm_sessions "$host"; fi
   {
     while IFS=$'\t' read -r s id dir role def h budget mode; do
       [[ -n "$role" ]] || continue
@@ -918,7 +956,8 @@ cmd_status() {
       since="${started:--}"
       [[ "$h" != - ]] || h=""
       bu="$budget"; [[ "$bu" != - ]] || bu=""
-      anfs_row "$s/$role" "$st${reason:+ ($reason)}" "$h" "$sp" "$since" "$s" "$id" "$role" "${def/#-/}" "$mode" "$pid" "$rs" "$reason" "$spent" "$bu" "$upd" "$d"
+      nm=""; [[ "$mode" == headless ]] || { _agm_session_of_role "$s" "$role" && nm="$REPLY"; } || true
+      anfs_row "$s/$role" "$st${reason:+ ($reason)}" "$h" "$sp" "$since" "${nm:--}" "$s" "$id" "$role" "${def/#-/}" "$mode" "$pid" "$rs" "$reason" "$spent" "$bu" "$upd" "$d"
     done < <(_agm_residents "$want")
   } | anfs_table
   if [[ -f "$ANFSD_STATE_HOME/paused" ]] && ! anfs_json_on && ! anfs_quiet; then
@@ -934,20 +973,25 @@ complete_space() { wsm ls --json 2>/dev/null | yq -p json -oy -r '.[] | select(.
 # A long-running agent runs interactively by default: its harness in a terminal session the
 # person can join (agm attach), on a SESSION HOST. agm names none: a package says it is one
 # (meta.session_host: {name, title}) and ships its adapter, ~/.local/lib/agm.d/<package>/
-# session-host (agm help hosts). A session is known by agm's id for it, <space>/<role> (its org
-# first), a label: the host's own name for it is the adapter's business.
-#   start <id> --cwd DIR --env-file FILE -- <argv...>   a session running argv, with FILE's
-#                              KEY=value lines as its whole environment (never the host's login
-#                              shell's)
-#   list                       the ids of the sessions it holds for agm, one a line
-#   status <id>                one word: running, idle, blocked, exited or unknown; exit 0 while
+# session-host (agm help hosts). A session is known by its NAME, agm's: the space's id and a random
+# suffix (lib/agm/sessions.sh), and carries LABELS (org, space, harness, agent, role, model) that say what
+# it is; people use friendly names resolved through them (agm session ls).
+#   start <name> [--cwd DIR] [--env-file FILE] [--label K=V]... [--keep] -- <argv...>
+#                              a session running argv, with FILE's KEY=value lines as its whole
+#                              environment (never the host's login shell's; without FILE, the
+#                              host's own: an ad-hoc session), labelled; --keep: the host keeps it
+#                              after its stop (herdr: back as a shell)
+#   list [--label K=V]...      agm's live sessions (those labelled org) carrying those labels (the
+#                              host's own filter), a line each, tab-separated: name, status
+#                              word, created (ms), then each label as K=V
+#   status <name>              one word: running, idle, blocked, exited or unknown; exit 0 while
 #                              the session is there (all but exited), 1 when it is gone
-#   deliver <id>               stdin as the session's input, then Enter: 0 it went in, 75 not
+#   deliver <name>             stdin as the session's input, then Enter: 0 it went in, 75 not
 #                              taken (busy or blocked: agm keeps it and tries again), 1 failed
-#   attach <id>                join it at this terminal
-#   logs <id> [--follow]       what it shows (and, followed, what it will)
-#   stop <id>
-#   events <id>                optional (69: none): its state changes as lines, as they happen;
+#   attach <name>              join it at this terminal
+#   logs <name> [--follow]     what it shows (and, followed, what it will)
+#   stop <name>
+#   events <name>              optional (69: none): its state changes as lines, as they happen;
 #                              without it agm polls status, and after a restart re-lists and
 #                              takes over the sessions that are there
 # Which host: AGM_SESSION_HOST, else the highest priority installed (a tie: the setting says). An agent
@@ -1001,16 +1045,21 @@ _agm_host() {
   AGM_HOST="${found%%$'\t'*}" REPLY="${found#*$'\t'}"
 }
 
-# A long-running agent's session's id, agm's label for it on its host: <space>/<role>
-_agm_session_name() { REPLY="$1/$2"; }
+# A long-running agent's session on host <adapter>: space <path>'s <role>, by its labels, into
+# REPLY; 1 when it has none live
+_agm_session_name() { _agm_find_labels "$2"; _agm_sessions "$1" "${AGM_FIND[@]}" --label "role=$3"; _agm_session_of_role "$2" "$3"; }
 
 # agm attach <space>/<role>: an interactive agent's session, joined through its host; a headless
 # one has no session running between turns: agm stops it (two writers on one session is none),
 # runs its harness on the session here (its adapter's attach says how), and starts it again after
 cmd_attach() {
-  local spec="$1" sp role d h adapter by mode host
+  local spec="${1%/}" sp role d h adapter by mode host
   local -a argv=()
-  [[ "$spec" == */* ]] || anfs_fail 64 "'$spec' is <space>/<role> (agm status)"
+  # a live session by its friendly name or its raw one
+  if host=$(_agm_host 2>/dev/null && printf %s "$REPLY"); then
+    if _agm_session_find "$host" "$spec"; then exec "$host" attach "$REPLY"; fi
+  fi
+  [[ "$spec" == */* ]] || anfs_fail_next 1 "agm session ls" "no session $spec"
   sp="${spec%/*}" role="${spec##*/}"
   _agm_space "$sp"
   CLI_OPT[agent]="$role"
@@ -1019,8 +1068,7 @@ cmd_attach() {
   _agm_rdir "$AGM_SID" "$role"; d="$REPLY"
   if [[ "$mode" != headless ]]; then
     _agm_host; host="$REPLY"
-    _agm_session_name "$AGM_SPACE" "$role"
-    "$host" status "$REPLY" >/dev/null 2>&1 || anfs_die_next "agm status $AGM_SPACE" "$spec is not running on $AGM_HOST (agm up $AGM_SPACE)"
+    _agm_session_name "$host" "$AGM_SPACE" "$role" || anfs_die_next "agm status $AGM_SPACE" "$spec is not running on $AGM_HOST (agm up $AGM_SPACE)"
     exec "$host" attach "$REPLY"
   fi
   [[ -f "$d/agent.json" ]] || anfs_die_next "agm up $AGM_SPACE --agent $role" "$spec has never run here: nothing to join"
@@ -1059,7 +1107,7 @@ _agm_agent_logs() {
   _agm_rdir "$AGM_SID" "$role"; d="$REPLY"
   if [[ "$mode" != headless ]]; then
     _agm_host; host="$REPLY"
-    _agm_session_name "$AGM_SPACE" "$role"
+    _agm_session_name "$host" "$AGM_SPACE" "$role" || anfs_die_next "agm status $AGM_SPACE" "$spec has no session on $AGM_HOST"
     if $follow; then exec "$host" logs "$REPLY" --follow; fi
     exec "$host" logs "$REPLY"
   fi
@@ -1106,8 +1154,11 @@ cmd___exec() {
   cd -- "$AGM_SDIR"
   # the role, held while it runs (a second session in the space names it instead)
   claim=$(wsm lease claim --kind "$h" --pid "$$" --session "agm:$AGM_SID:$role" "$role" 2>/dev/null) || anfs_fail 75 "$spec: its lease is held by another (wsm lease holder $role)"
-  _agm_session_name "$AGM_SPACE" "$role"; name="$REPLY"
+  name=""
   if [[ -n "$host" ]]; then
+    # its session: the live one its labels find (taken over after an anfsd or agm restart), else
+    # a new name, the space's id and a random suffix
+    if _agm_session_name "$host" "$AGM_SPACE" "$role"; then name="$REPLY"; else _agm_sessions "$host"; _agm_session_names; _agm_name_new "$AGM_SID" "$REPLY"; name="$REPLY"; fi
     trap '"$host" stop "$name" >/dev/null 2>&1 || true; wsm lease release --claim "$claim" "$role" >/dev/null 2>&1 || true; exit 143' TERM INT
     trap 'wsm lease release --claim "$claim" "$role" >/dev/null 2>&1 || true' EXIT
     if "$host" status "$name" >/dev/null 2>&1; then
@@ -1117,7 +1168,8 @@ cmd___exec() {
       mapfile -t argv < <("$adapter" interactive "$d/agent.json" </dev/null) || true
       (( ${#argv[@]} > 0 )) || anfs_fail 69 "$spec: harness $h cannot run interactively (its adapter's interactive said nothing): session: headless"
       _agm_session_env > "$d/session.env"
-      "$host" start "$name" --cwd "$AGM_SDIR" --env-file "$d/session.env" -- "${argv[@]}" </dev/null || anfs_fail 1 "$spec: $AGM_HOST could not start its session"
+      _agm_labels "$AGM_SPACE" "$h" "$def" "$role" "$(yq -p json -oy -r '.model // ""' "$d/agent.json")"
+      "$host" start "$name" --cwd "$AGM_SDIR" --env-file "$d/session.env" "${AGM_LABELS[@]}" -- "${argv[@]}" </dev/null || anfs_fail 1 "$spec: $AGM_HOST could not start its session"
     fi
   else
     trap 'wsm lease release --claim "$claim" "$role" >/dev/null 2>&1 || true' EXIT
@@ -1274,28 +1326,45 @@ agm uses AGM_SESSION_HOST, else the installed one of the highest priority
 (0 when absent; a tie needs the setting). The adapter,
 ~/.local/lib/agm.d/<package>/session-host, takes (69: one it does not have):
 
-  start <id> --cwd DIR --env-file FILE -- <argv...>
-                        a session running argv in DIR, with FILE's KEY=value
-                        lines as its whole environment (not the login shell's)
-  list                  the ids of the sessions it holds for agm, one a line
-  status <id>           running, idle, blocked, exited or unknown; exit 0
+  start <name> [--cwd DIR] [--env-file FILE] [--label K=V]... [--keep]
+        -- <argv...>    a session running argv in DIR, with FILE's KEY=value
+                        lines as its whole environment (not the login shell's;
+                        no FILE: the host's own), labelled; --keep: kept by the
+                        host after its stop
+  list [--label K=V]...  agm's live sessions (labelled org) carrying those
+                        labels: name, status, created (ms), each label as
+                        K=V, tab-separated
+  status <name>         running, idle, blocked, exited or unknown; exit 0
                         while the session is there, 1 when it is gone.
                         Blocked may have a second line, why: permission,
                         question, auth or error (anfsd's agent.waiting)
-  deliver <id>          stdin as the session's input, then Enter: 0 it went
+  deliver <name>        stdin as the session's input, then Enter: 0 it went
                         in, 75 not taken (busy or blocked: agm tries again)
-  attach <id>           join it at this terminal (agm attach)
-  logs <id> [--follow]  what it shows, and what it will (agm run logs)
-  stop <id>             end it
-  events <id>           optional: its state changes as they happen (without
+  attach <name>         join it at this terminal (agm attach)
+  logs <name> [--follow]  what it shows, and what it will (agm run logs)
+  stop <name>           end it
+  events <name>         optional: its state changes as they happen (without
                         it agm polls status)
 
-<id> is agm's label for the session, <space>/<role> (anfs/coordinator); the
-host's own name for it is its adapter's. agm __exec, which anfsd keeps
-running, starts it (or takes over the one there after a restart), delivers
-each batch of wake events, and stops it when the agent is stopped. What it
-last heard of status is session.json in the agent's directory: anfsd writes
-agent.waiting when it turns blocked, and agm status says "waiting on the
+A session's name is agm's, for machines: the space's wsm id and a random
+suffix (hw276xomqt-k3f9), within herdr's 32 characters. Its labels say what it
+is: org (the space's organisation), space (the rest of its wsm path; none for
+the root space), harness, agent (its definition, when one), role (when one),
+model (when one is chosen); never the harness or model in the name, so many
+sessions of one harness share a space. A session is found by its labels
+through the host's own filter (list --label K=V), never an index of agm's.
+People use friendly names, resolved through the labels (agm session ls, agm
+attach): anfs/marketing (its coordinator), anfs/marketing/writer (a role),
+anfs/marketing/2 (one with no role: its number in the space, by start order
+among the live ones). agm starts sessions only in an organisation's spaces
+(agm session new refuses elsewhere). On herdr-core everything agm runs is in
+one session of the core, HC_SESSION=anfs.
+
+agm __exec, which anfsd keeps running, starts a long-running agent's session
+(or takes over the one its labels find after a restart), delivers each batch
+of wake events, and stops it when the agent is stopped. What it last heard of
+status is session.json in the agent's directory: anfsd writes agent.waiting
+when it turns blocked, and agm status says "waiting on the
 person".
 EOF
 }

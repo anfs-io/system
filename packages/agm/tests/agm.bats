@@ -107,7 +107,8 @@ STUB
   chmod +x "$HOME/.local/lib/agm.d/h1/adapter"
 }
 
-# A session host package (sh1) and its adapter: sessions are files in $FX/sessions/<name with / as %>
+# A session host package (sh1) and its adapter: a session is $FX/sessions/<name> (its command;
+# <name>.labels its labels, a K=V a line; .created its start order)
 host() {
   cat > "$FX/ppm-list-meta-session_host.json" <<JSON
 [{"package":"mine/sh1","status":"installed","version":"1.0.0","value":"{\"name\":\"sh1\",\"title\":\"Session host one\"}"}]
@@ -115,20 +116,35 @@ JSON
   mkdir -p "$HOME/.local/lib/agm.d/sh1" "$FX/sessions"
   cat > "$HOME/.local/lib/agm.d/sh1/session-host" <<STUB
 #!/usr/bin/env bash
-s="$FX/sessions/\${2//\//%}"
+s="$FX/sessions/\${2:-none}"
 case "\$1" in
-  start) shift 2; while [[ "\$1" != -- ]]; do shift; done; shift; printf '%s\n' "\$*" > "\$s" ;;
+  start) printf '%s\n' "\$*" >> "$FX/starts"; shift 2; : > "\$s.labels"
+         while [[ "\$1" != -- ]]; do [[ "\$1" != --label ]] || printf '%s\n' "\$2" >> "\$s.labels"; shift; done; shift
+         printf '%s\n' "\$*" > "\$s"; q=\$(( \$(cat "$FX/seq" 2>/dev/null || echo 0) + 1 )); echo "\$q" > "$FX/seq"; echo "\$q" > "\$s.created" ;;
   status) [[ -f "\$s" ]] || { echo exited; exit 1; }; if [[ -f "\$s.blocked" ]]; then echo blocked; cat "\$s.blocked"; else echo idle; fi ;;
   deliver) if [[ -f "\$s.busy" ]]; then rm -f "\$s.busy"; exit 75; fi; cat >> "\$s.input" ;;
   stop) rm -f "\$s" ;;
   logs) echo "logs of \$2 \${3:-}" ;;
   attach) echo "attached \$2" ;;
-  list) ls "$FX/sessions" | tr % / ;;
+  list) printf '%s\n' "\$*" >> "$FX/lists"; shift; want=(); while (( \$# )); do want+=("\$2"); shift 2; done
+        for f in "$FX"/sessions/*.labels; do [[ -f "\$f" ]] || continue; n="\${f##*/}"; n="\${n%.labels}"; [[ -f "$FX/sessions/\$n" ]] || continue
+          ok=1; for w in \${want[@]+"\${want[@]}"}; do grep -qxF -- "\$w" "\$f" || ok=0; done; (( ok )) || continue
+          printf '%s\tidle\t%s' "\$n" "\$(cat "$FX/sessions/\$n.created" 2>/dev/null || echo 0)"; while IFS= read -r l; do printf '\t%s' "\$l"; done < "\$f"; echo; done ;;
   *) exit 69 ;;
 esac
 STUB
   chmod +x "$HOME/.local/lib/agm.d/sh1/session-host"
 }
+
+# A live session <name> on sh1 running <command>, with labels <K=V>...
+sess() {
+  local n="$1" c="$2"; shift 2
+  printf '%s\n' "$c" > "$FX/sessions/$n"; printf '%s\n' "$@" > "$FX/sessions/$n.labels"
+  local q=$(( $(cat "$FX/seq" 2>/dev/null || echo 0) + 1 )); echo "$q" > "$FX/seq"; echo "$q" > "$FX/sessions/$n.created"
+}
+
+# The session agm started (its name), the only one there
+the_session() { local f; for f in "$FX"/sessions/*.labels; do f="${f##*/}"; echo "${f%.labels}"; done | head -n 1; }
 
 # An installed space <path> (id <sid>) at ~/spaces/<path> whose space.yml is <text> (\n-escaped)
 space() {
@@ -155,7 +171,8 @@ space() {
   agm help harnesses
   [[ "$output" == *"meta:"* && "$output" == *"adapter turn <agent.json>"* ]]
   agm help hosts
-  [[ "$output" == *"deliver <id>"* && "$output" == *"attach <id>"* && "$output" == *"unknown"* ]]
+  [[ "$output" == *"deliver <name>"* && "$output" == *"attach <name>"* && "$output" == *"unknown"* ]]
+  [[ "$output" == *"anfs/marketing/2"* && "$output" == *"HC_SESSION=anfs"* ]]
 }
 
 @test "ls: the sources' agents, ok or invalid (the schema; an instructions file missing); --json the spec" {
@@ -327,7 +344,7 @@ JSON
   [[ "$stderr$output" == *"anfsd (pid $SLEEPER) acts on it now"* ]]
   [ ! -e "$STATE/agents/abcde23456/maintainer" ]
   agm status acme
-  [ "$output" = $'acme/coordinator\tnot started\th1\t- of 5.00\t-' ]
+  [ "$output" = $'acme/coordinator\tnot started\th1\t- of 5.00\t-\t-' ]
   agm down acme
   [ "$status" -eq 77 ]
   agm down acme -y
@@ -353,7 +370,7 @@ JSON
   mkdir -p "$d"
   printf '{"state":"running","pid":4242,"restarts":1,"spent_usd":0.731,"since":"2026-12-23T01:00:00Z","updated":"2026-12-23T01:05:00Z"}\n' > "$d/state.json"
   agm status acme
-  [ "$output" = $'acme/coordinator\trunning\th1\t0.73 of 2.00\t2026-12-23T01:00:00Z\nacme/writer\tnot started\th1\t-\t-' ]
+  [ "$output" = $'acme/coordinator\trunning\th1\t0.73 of 2.00\t2026-12-23T01:00:00Z\t-\nacme/writer\tnot started\th1\t-\t-\t-' ]
   ANFS_TABLE= agm --json status
   [ "$(jq_ "$output" '[.[0].pid, .[0].restarts, .[0].spent_usd, .[0].budget_usd, .[0].session, .[1].session]')" = '["4242","1","0.731","2","interactive","headless"]' ]
   echo "since 2026-12-16T00:00:00Z by shell:p: paused by hand" > "$STATE/paused"
@@ -375,7 +392,7 @@ JSON
   echo 3 > "$FX/batch-2.rc"            # --max passed: nothing yet, the session still there
   printf 'event two\n' > "$FX/batch-3"
   # the fourth wait: the session is gone (the stub's 4th wait removes it, then has nothing)
-  printf '#!/bin/sh\nrm -f "%s/sessions/acme%%coordinator"; exit 3\n' "$FX" > "$FX/rm-session"; chmod +x "$FX/rm-session"
+  printf '#!/bin/sh\nfor f in "%s"/sessions/abcde23456-????; do rm -f "$f"; done; exit 3\n' "$FX" > "$FX/rm-session"; chmod +x "$FX/rm-session"
   echo 3 > "$FX/batch-4.rc"
   # make the 4th wait remove the session first
   sed -i.bak 's|"wait "\*) n=|"wait "*) [[ "$(cat "'"$FX"'/waits" 2>/dev/null)" == 3 ]] \&\& "'"$FX"'/rm-session" \&\& { echo 4 > "'"$FX"'/waits"; exit 3; }; n=|' "$T/bin/wsm"
@@ -388,8 +405,14 @@ JSON
   grep -q "^wsm lease claim --kind h1 --pid [0-9]* --session agm:abcde23456:coordinator coordinator$" "$FX/calls"
   grep -q "^wsm wait --claim claim-1 --max 30s --type=report.created --type=run.\* coordinator$" "$FX/calls"
   grep -q "^wsm lease release --claim claim-1 coordinator$" "$FX/calls"
-  # the session: started with the adapter's interactive command, given the start, then the two batches
-  [ "$(cat "$FX/sessions/acme%coordinator.input")" = "You are acme/coordinator, started by anfsd. Say in one line that you are up; then wait for events.
+  # the session: named by the space's id and a random suffix, labelled, started with the adapter's
+  # interactive command, given the start, then the two batches
+  n=$(the_session)
+  [[ "$n" =~ ^abcde23456-[a-z0-9]{4}$ ]]
+  [ "$(cat "$FX/sessions/$n.labels")" = $'org=acme\nharness=h1\nagent=mine/coordinator\nrole=coordinator\nmodel=small' ]
+  # found through the host's filter, by its labels
+  grep -q '^list --label org=acme --label role=coordinator$' "$FX/lists"
+  [ "$(cat "$FX/sessions/$n.input")" = "You are acme/coordinator, started by anfsd. Say in one line that you are up; then wait for events.
 event one
 event two" ]
   [ "$(grep -c '^AGM_AGENT_DIR=' "$d/session.env")" = 1 ] && grep -q '^PATH=' "$d/session.env" && grep -q '^ANFS_AS=acme/coordinator$' "$d/session.env"
@@ -400,14 +423,19 @@ event two" ]
   space acme abcde23456 'agents:\n  coordinator: {agent: mine/coordinator, run: always}\n'
   local d="$STATE/agents/abcde23456/coordinator"
   mkdir -p "$d"
-  echo "h1cmd --old" > "$FX/sessions/acme%coordinator"
+  # found by its labels (another space's coordinator, and an ad-hoc one here, are not it)
+  sess abcde23456-old1 "h1cmd --old" org=acme harness=h1 role=coordinator
+  sess zzzzz23456-oth1 "other" org=acme space=sub role=coordinator
+  sess abcde23456-adh1 "adhoc" org=acme harness=h1
   printf 'event one\n' > "$FX/batch-1"
-  touch "$FX/sessions/acme%coordinator.busy"   # busy: not taken the first time, delivered the next
+  touch "$FX/sessions/abcde23456-old1.busy"   # busy: not taken the first time, delivered the next
   AGM_RETRY=0 AGM_AGENT_DIR="$d" agm __exec acme/coordinator
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"wsm wait ended (1)"* ]]
-  [ "$(cat "$FX/sessions/acme%coordinator")" = "h1cmd --old" ]
-  [ "$(cat "$FX/sessions/acme%coordinator.input")" = "event one" ]
+  [ ! -f "$FX/starts" ]
+  [ "$(cat "$FX/sessions/abcde23456-old1")" = "h1cmd --old" ]
+  [ "$(cat "$FX/sessions/abcde23456-old1.input")" = "event one" ]
+  [ ! -f "$FX/sessions/abcde23456-adh1.input" ]
 }
 
 @test "__exec: the session's status kept in session.json (blocked, and why) for anfsd; status says waiting on the person" {
@@ -415,17 +443,17 @@ event two" ]
   space acme abcde23456 'agents:\n  coordinator: {agent: mine/coordinator, run: always}\n'
   local d="$STATE/agents/abcde23456/coordinator"
   mkdir -p "$d"
-  echo "h1cmd" > "$FX/sessions/acme%coordinator"
-  echo permission > "$FX/sessions/acme%coordinator.blocked"
+  sess abcde23456-k3f9 h1cmd org=acme harness=h1 role=coordinator
+  echo permission > "$FX/sessions/abcde23456-k3f9.blocked"
   printf 'event one\n' > "$FX/batch-1"
-  touch "$FX/sessions/acme%coordinator.busy"
+  touch "$FX/sessions/abcde23456-k3f9.busy"
   AGM_RETRY=0 AGM_AGENT_DIR="$d" agm __exec acme/coordinator
   [ "$status" -eq 1 ]
   [ "$(yq -p json -o json -I0 '[.status, .reason, (.time | test("^[0-9-]+T[0-9:]+Z$"))]' "$d/session.json")" = '["blocked","permission",true]' ]
   # anfsd's record of it (state.json's session and waiting): agm status says so
   printf '{"state":"running","pid":4242,"restarts":0,"spent_usd":0,"session":"blocked","waiting":"permission","since":"2026-12-23T01:00:00Z"}\n' > "$d/state.json"
   agm status acme
-  [ "$output" = $'acme/coordinator\trunning (waiting on the person: permission)\th1\t0.00 of 5.00\t2026-12-23T01:00:00Z' ] || { echo "$output"; false; }
+  [ "$output" = $'acme/coordinator\trunning (waiting on the person: permission)\th1\t0.00 of 5.00\t2026-12-23T01:00:00Z\tabcde23456-k3f9' ] || { echo "$output"; false; }
   printf '{"state":"running","pid":4242,"session":"idle","since":"2026-12-23T01:00:00Z"}\n' > "$d/state.json"
   agm status acme
   [[ "$output" == $'acme/coordinator\trunning\t'* ]]
@@ -457,18 +485,90 @@ event two" ]
   [[ "$stderr" == *"harness h2 has no adapter"* ]]
 }
 
-@test "attach and run logs: an interactive agent's session through its host" {
+@test "attach and run logs: an interactive agent's session through its host, by its labels" {
   coordinator; harnesses; host
   space acme abcde23456 'agents:\n  coordinator: {agent: mine/coordinator, run: always}\n'
   agm attach acme/coordinator
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"acme/coordinator is not running on sh1"* ]]
-  echo x > "$FX/sessions/acme%coordinator"
+  sess abcde23456-k3f9 x org=acme harness=h1 role=coordinator
+  # the friendly name (the space, for its coordinator), the older <space>/<role>, the raw name
+  agm attach acme
+  [ "$output" = "attached abcde23456-k3f9" ]
   agm attach acme/coordinator
   [ "$status" -eq 0 ]
-  [ "$output" = "attached acme/coordinator" ]
+  [ "$output" = "attached abcde23456-k3f9" ]
+  agm attach abcde23456-k3f9
+  [ "$output" = "attached abcde23456-k3f9" ]
+  agm attach nosuch
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"no session nosuch"* ]]
   agm run logs acme/coordinator
-  [ "$output" = "logs of acme/coordinator " ]
+  [ "$output" = "logs of abcde23456-k3f9 " ]
   agm run logs acme/coordinator -f
-  [ "$output" = "logs of acme/coordinator --follow" ]
+  [ "$output" = "logs of abcde23456-k3f9 --follow" ]
+}
+
+# --- sessions: names, labels, friendly names ------------------------------------------------------
+
+@test "session ls: friendly names from the labels (coordinator, role, ad-hoc by start order), raw names beside" {
+  harnesses; host
+  sess hw276xomqt-aaaa x org=anfs space=marketing harness=h1 role=coordinator agent=anfs/coordinator
+  sess hw276xomqt-bbbb x org=anfs space=marketing harness=h1
+  sess hw276xomqt-cccc x org=anfs space=marketing harness=h1 role=writer
+  sess tkj76y3nfx-dddd x org=anfs harness=h1
+  sess hw276xomqt-eeee x org=anfs space=marketing harness=h1
+  agm session ls
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1,2 <<< "$output")" = $'anfs/marketing\thw276xomqt-aaaa\nanfs/marketing/1\thw276xomqt-bbbb\nanfs/marketing/writer\thw276xomqt-cccc\nanfs/1\ttkj76y3nfx-dddd\nanfs/marketing/2\thw276xomqt-eeee' ] || { echo "$output"; false; }
+  ANFS_TABLE= agm --json session ls
+  [ "$(jq_ "$output" '.[0] | [.session, .name, .status, .harness, .role, .org, .space, .agent, .host]')" = '["anfs/marketing","hw276xomqt-aaaa","idle","h1","coordinator","anfs","anfs/marketing","anfs/coordinator","sh1"]' ]
+  agm attach anfs/marketing/2
+  [ "$output" = "attached hw276xomqt-eeee" ]
+  agm attach anfs/marketing/writer
+  [ "$output" = "attached hw276xomqt-cccc" ]
+  # the first ad-hoc one ends: the numbers follow the start order of the live ones
+  rm "$FX/sessions/hw276xomqt-bbbb"
+  agm attach anfs/marketing/1
+  [ "$output" = "attached hw276xomqt-eeee" ]
+}
+
+@test "session new: in the space here, named by its id and a random suffix, labelled; refused outside the spaces" {
+  harnesses; host
+  printf 'organizations:\n  acme: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$HOME/mine" > "$HOME/.config/anfs/machine.yml"
+  mkdir -p "$HOME/.local/share/anfs/sources/acme" && ln -sfn "$HOME/mine" "$HOME/.local/share/anfs/sources/acme/anfs"
+  export WSM_SPACES_HOME="$T/elsewhere"
+  mkdir -p "$WSM_SPACES_HOME/acme/marketing/web"
+  printf 'id: acmeid1234\n' > "$WSM_SPACES_HOME/acme/space.yml"
+  printf 'id: mktid12345\n' > "$WSM_SPACES_HOME/acme/marketing/space.yml"
+  cd "$WSM_SPACES_HOME/acme/marketing/web"
+  agm session new h1
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  n=$(the_session)
+  [[ "$n" =~ ^mktid12345-[a-z0-9]{4}$ ]]
+  [ "$(cat "$FX/sessions/$n.labels")" = $'org=acme\nspace=marketing\nharness=h1' ]
+  [ "$(cat "$FX/sessions/$n")" = "$T/bin/h1cmd" ]   # by its path: hc takes a bare name of a template for it
+  grep -q "^start $n --cwd $WSM_SPACES_HOME/acme/marketing/web --label" "$FX/starts"
+  [[ "$stderr$output" == *"acme/marketing/1"* && "$stderr$output" == *"agm attach acme/marketing/1"* ]]
+  # a second: another name, number 2; --keep and --role go to the host
+  agm session new h1 --keep --role writer --dir "$WSM_SPACES_HOME/acme"
+  [ "$status" -eq 0 ]
+  grep -q -- "--keep --label org=acme --label harness=h1 --label role=writer -- $T/bin/h1cmd$" "$FX/starts"
+  # --model: its label, and the harness's --model; never in the name
+  agm session new h1 --model big-1 --dir "$WSM_SPACES_HOME/acme"
+  [ "$status" -eq 0 ]
+  grep -q -- "--label org=acme --label harness=h1 --label model=big-1 -- $T/bin/h1cmd --model big-1$" "$FX/starts"
+  grep -q "^start acmeid1234-[a-z0-9]\\{4\\} --cwd .* --label model=big-1 " "$FX/starts"
+  grep -q "^start acmeid1234-[a-z0-9]\{4\} --cwd $WSM_SPACES_HOME/acme " "$FX/starts"
+  # one session of a role a space
+  agm session new h1 --role writer --dir "$WSM_SPACES_HOME/acme"
+  [ "$status" -eq 75 ]
+  # outside an organisation's spaces: refused, nothing started
+  cd "$T"
+  agm session new h1
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"in no organisation's space"* ]]
+  [ "$(wc -l < "$FX/starts" | tr -d ' ')" = 3 ]
+  agm session new nope --dir "$WSM_SPACES_HOME/acme"
+  [ "$status" -eq 69 ]
 }

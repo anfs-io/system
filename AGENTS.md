@@ -3506,12 +3506,18 @@ with an adapter, found by its `meta:` key (Layering).
   69 for what it does not do. `agm harness ls|show` is a view of ppm's packages (ok, no-adapter,
   missing, available), not a second catalog.
 - **Session hosts** are packages with `meta.session_host: {name, title, priority}` and
-  `~/.local/lib/agm.d/<package>/session-host`, keyed by agm's id `<space>/<role>` (a label: the
-  host's own name is the adapter's business): `start <id> --cwd DIR --env-file FILE -- argv...`
-  (the file is the whole environment, never the login shell's), `list`, `status <id>` (`running`,
-  `idle`, `blocked`, `exited`, `unknown`; exit 1 when gone), `deliver <id>` (stdin; 0 taken, 75 not
-  taken now: agm retries every `AGM_RETRY` s, 1 failed), `attach <id>`, `logs <id> [--follow]`,
-  `stop <id>`, optionally `events <id>` (else polled; after a reconnect agm lists again).
+  `~/.local/lib/agm.d/<package>/session-host`, keyed by a name agm gives (the space's wsm id and a
+  random suffix, `hw276xomqt-k3f9`: for machines) with labels that carry the meaning (`org`,
+  `space`, `harness`, `agent`, `role`, `model`; lib/agm/sessions.sh): `start <name> [--cwd DIR]
+  [--env-file FILE] [--label K=V]... [--keep] -- argv...` (the file is the whole environment, never
+  the login shell's; none: the host's, an ad-hoc session), `list [--label K=V]...` (the host's own
+  filter: agm keeps no index), `status <name>` (`running`, `idle`, `blocked`, `exited`, `unknown`;
+  exit 1 when gone), `deliver <name>` (stdin; 0 taken, 75 not taken now: agm retries every
+  `AGM_RETRY` s, 1 failed), `attach <name>`, `logs <name> [--follow]`, `stop <name>`, optionally
+  `events <name>` (else polled; after a reconnect agm lists again). People use friendly names,
+  resolved through the labels (`agm session ls`, `agm attach anfs/marketing`, `.../writer`,
+  `.../2`); `agm session new` starts one only inside an organisation's spaces. herdr-core runs
+  everything of agm's on one core, `HC_SESSION=anfs`.
   `AGM_SESSION_HOST` chooses one; empty, the highest `priority` installed. `agm host ls`.
 - **`agm sync`** gives every harness what the spaces declare, through the tools that own each
   part: the person's instructions (`AGM_INSTRUCTIONS`, linked to each harness's
@@ -3525,7 +3531,7 @@ with an adapter, found by its `meta:` key (Layering).
   budget from `spend.jsonl`, the pause flag; `state.json` is anfsd's). `__exec` holds the role's
   lease (`wsm lease`), starts the session on the host (interactive) and delivers each wake batch
   (`wsm wait`), or runs the adapter's `turn` per batch (headless). `agm down` writes `down`; `agm
-  status` reads `state.json`; `agm attach <space>/<role>` is the host's attach (`--grant
+  status` reads `state.json`; `agm attach <space>[/<role>]` is the host's attach (`--grant
   terminal`); `agm run logs <space>/<role> -f` follows without attaching. An idle session spends
   nothing. Each time `__exec` asks the host for the session's status it keeps the answer in
   `session.json` (`{"status":"blocked","reason":"permission"}`: a blocked status's second line is

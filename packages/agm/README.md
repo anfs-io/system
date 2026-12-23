@@ -12,7 +12,8 @@ agm host ls                  # the session hosts (meta.session_host), the one in
 agm sync [-n]                # every harness gets the instructions, skills, MCP servers, hooks
 agm check                    # the drift, one row a harness and part; exit 1 when not ok
 agm up|down|status [space]   # a space's run: always agents, which anfsd keeps running
-agm attach <space>/<role>    # join the running session (the session host's attach)
+agm session ls|new           # sessions on the host: friendly name beside the raw one; start one here
+agm attach <session>         # join one: anfs/marketing (its coordinator), anfs/marketing/writer, anfs/marketing/2
 agm hook ls|show|run         # lifecycle hooks: a space's agents.hooks, run by one runner
 agm guard ls|show|check      # the guard: a space's policy on its repos' default branches
 agm skip <reason>|ls|end     # the person's way past it, at a terminal (never an agent's)
@@ -27,6 +28,12 @@ agm help agents|harnesses|hosts|guard|hooks|jobs
   `~/.local/share/agm/agent.schema.yml` (`agm help agents`).
 - A harness or session host is a package with an adapter in `~/.local/lib/agm.d/<package>/`
   (`adapter`, `session-host`); agm names none of them.
+- Sessions (`agm help hosts`, lib/agm/sessions.sh): a session's name is for machines, the space's
+  wsm id and a random suffix (`hw276xomqt-k3f9`); its labels (org, space, harness, agent, role,
+  model) carry the meaning, and agm finds sessions through the host's own label filter. People use
+  friendly names: the space for its coordinator, `<space>/<role>`, `<space>/<n>` for an ad-hoc
+  one. agm starts none outside an organisation's spaces. On herdr-core, everything in one core,
+  `HC_SESSION=anfs`; anfs/herdr's `claude` template makes `hc run claude` an `agm session new`.
 - Lifecycle hooks (`agm help hooks`, lib/agm/hooks.sh): space.yml's `agents.hooks` (start, idle,
   waiting, before-edit, stop; actions read, run, deliver, notify, guard), cascading from the
   machine's defaults (`~/.config/agm/hooks.yml`, shipped) through the organisation and the space

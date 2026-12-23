@@ -64,6 +64,7 @@ rows:
   - SECRET
   - SERVER
   - SERVICE
+  - SESSION
   - SETTING
   - SITE
   - SNAPSHOT
@@ -189,7 +190,6 @@ columns:
   - SCHEDULE
   - SEATS
   - SERVICE_ACCOUNT
-  - SESSION
   - SEVERITY
   - SHARED
   - SINCE
