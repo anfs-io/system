@@ -110,7 +110,7 @@ YML
   [[ "$output" == *"warning"*"dispatch: is the old shape of rules:"* ]]
 }
 
-@test "migrate: role:, policy:, dispatch: and two documents into the new shape; a child's reference into its store's guard.except; -n writes nothing" {
+@test "migrate: role:, policy:, dispatch: and two documents into the new shape; a subspace's reference into its own guard's except; -n writes nothing" {
   mksource core >/dev/null
   space_def acme <<YML
 id: acmeroot22
@@ -152,7 +152,9 @@ YML
   [ "$(yq -r '.agents.hooks."before-edit".guard | has("also")' "$f")" = false ]
   [ "$(yq -r '.stores | has("also")' "$f")" = false ]
   [ "$(yq -r '[.repositories[] | select(.source == "core")] | length' "$f")" = 1 ]
-  [ "$(yq -r '.agents.hooks."before-edit".guard.except | sort | join(",")' "$f")" = "acme/team/sub,code" ]
+  [ "$(yq -r '.agents.hooks."before-edit".guard.except | sort | join(",")' "$f")" = "code" ]
+  # a space governs its own repositories (anfs-r43pk): the subspace's reference is its own except
+  [ "$(yq -r '.agents.hooks."before-edit".guard.except | join(",")' "$SD/team/space.yml")" = sub ]
   [ "$(yq -r '.notices.demand[0]' "$f")" = acme/other ]
   [ "$(yq -r '.approvals.merge' "$f")" = auto ]
   [ "$(yq -r '.rules[0].wake' "$f")" = maintainer ]
@@ -183,4 +185,87 @@ YML
   [ "$(yq -r '[.repositories[] | select(has("source")) | .source + "=" + (.path // "")] | join(",")' "$f")" = "core=,stack=st" ]
   run wsm validate acme
   [[ "$output" != *"stores.also"* && "$output" != *"links"* ]]
+}
+
+@test "migrate: an except id of a subspace's repository into that subspace's space.yml, key by key; -n shows both diffs; --commit commits each source" {
+  mksource other >/dev/null
+  space_def acme <<'YML'
+id: acmeroot22
+# the root's guard
+agents:
+  hooks:
+    before-edit:
+      guard:
+        level: block
+        except: [docs, acme/team/sub, acme/other/x, other/y]
+YML
+  space_def acme team <<'YML'
+id: acmeteam22
+# the team
+agents: {maintainer: {harness: claude}}
+YML
+  space_def acme other <<'YML'
+id: acmeothr22
+agents: {hooks: {before-edit: {guard: warn}}}
+YML
+  local f="$SD/space.yml" before; before=$(cat "$f")
+  run wsm migrate -n acme
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"acme/team/sub into acme/team's own, as sub"* ]]
+  [[ "$output" == *"+        except: [docs, other/y]"* ]]
+  [[ "$output" == *"+agents: {maintainer: {harness: claude}, hooks: {before-edit: {guard: {except: [sub]}}}}"* ]] || { echo "$output"; return 1; }
+  [ "$(cat "$f")" = "$before" ]
+  # a space that is none here: left as it is, said
+  [[ "$output" == *"acme: except other/y: no space other here (wsm ls): left as it is"* ]]
+  run wsm migrate acme
+  [ "$status" -eq 0 ]
+  [ "$(yq -r '.agents.hooks."before-edit".guard.except | join(",")' "$f")" = "docs,other/y" ]
+  [ "$(yq -r '.agents.hooks."before-edit".guard.level' "$f")" = block ]
+  [ "$(yq -r '.agents.hooks."before-edit".guard.except | join(",")' "$SD/team/space.yml")" = sub ]
+  [ "$(yq -r '.agents.maintainer.harness' "$SD/team/space.yml")" = claude ]
+  grep -q '^# the team' "$SD/team/space.yml"
+  # a guard: <level> becomes {level, except}
+  [ "$(yq -o=json -I=0 '.agents.hooks."before-edit".guard' "$SD/other/space.yml")" = '{"level":"warn","except":["x"]}' ]
+  # again: nothing to do
+  before=$(cat "$f")
+  run wsm migrate acme
+  [ "$(cat "$f")" = "$before" ]
+  # --commit: each source's file committed there
+  git -C "$BATS_TEST_TMPDIR/srcs/acme" init -q 2>/dev/null || true
+  git -C "$BATS_TEST_TMPDIR/srcs/acme" -c user.email=t@t -c user.name=t add -A
+  git -C "$BATS_TEST_TMPDIR/srcs/acme" -c user.email=t@t -c user.name=t commit -q -m base
+  yq -i '.agents.hooks."before-edit".guard.except += ["acme/team/lib"]' "$f"
+  git -C "$BATS_TEST_TMPDIR/srcs/acme" -c user.email=t@t -c user.name=t commit -q -am again
+  GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t run wsm migrate --commit acme
+  [ "$status" -eq 0 ]
+  [ -z "$(git -C "$BATS_TEST_TMPDIR/srcs/acme" status --porcelain)" ] || { git -C "$BATS_TEST_TMPDIR/srcs/acme" status --porcelain; return 1; }
+  [ "$(yq -r '.agents.hooks."before-edit".guard.except | join(",")' "$SD/team/space.yml")" = "sub,lib" ]
+}
+
+@test "validate: an except naming another space's repository is an error naming that space and wsm migrate; a policy a subspace loosens is said" {
+  space_def acme <<'YML'
+id: acmeroot22
+approvals: {merge: person}
+agents: {hooks: {before-edit: {guard: {level: block, except: [docs, acme/team/sub, acme/x]}}}}
+YML
+  space_def acme team <<'YML'
+id: acmeteam22
+approvals: {merge: auto, push: auto}
+agents: {hooks: {before-edit: {guard: off}}}
+YML
+  space_def acme team/deep <<'YML'
+id: acmedeep22
+agents: {hooks: {before-edit: {guard: {level: block, except: [lib]}}}}
+YML
+  run wsm validate acme/
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'acme\terror\tagents.hooks.before-edit.guard.except\tacme/team/sub is the subspace acme/team\'s repository, not acme\'s: a space names only its own repositories (a bare name) and acme/team governs its own; it goes in acme/team\'s space.yml (wsm migrate)'* ]] || { echo "$output"; return 1; }
+  # an id of its own is its own
+  [[ "$output" != *"acme/x is"* ]]
+  [[ "$output" == *$'acme/team\twarning\tagents.hooks.before-edit.guard.level\toff is looser than acme\'s block: not applied, block stands (a policy is tightened only; agm help guard)'* ]]
+  [[ "$output" == *$'acme/team\terror\tapprovals.merge\tauto is looser than acme\'s person: a policy is tightened only, and its reader takes each space\'s own (not the cascade yet): state person, or leave it out'* ]]
+  # push: no space above states it: the subspace's to state
+  [[ "$output" != *"approvals.push"* ]]
+  # a subspace tightening, its own except: ok; one below a loosening says nothing of it
+  [[ "$output" == *$'acme/team/deep\tok'* ]]
 }

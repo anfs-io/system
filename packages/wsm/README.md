@@ -51,7 +51,7 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 | `wsm ls [SPEC]` | Every space the sources define, and the state of each installed one: `SPACE STATUS DIR NOTE` |
 | `wsm show SPACE` | One space (an id, not a prefix): `wsm ls`'s state and its files and links, each skill and repository it declares with its state and its name, its policy (`coordinator:` and `anfs:` merged, each value's layer in a comment: `# space.yml`, `# WSM_ANFS (wsm.local.env)` or `# wsm's default`; `--json`: `merged`, the values and their provenance), the policy install recorded against it, and its `space.yml` as written (anfs-ui's space page reads `--json`) |
 | `wsm repo ls [SPEC]` | The repositories the `space.yml` files under `SPEC` declare, and their state: `REPOSITORY STATUS URL` (`--json`: `name`, how the other tools name it, and the old shape's `role` too) |
-| `wsm migrate [-n] [SPEC]` | Rewrites each `space.yml` from the old shape (a repository's `role:`, `policy:`, `dispatch:`, two YAML documents) to the new (below); `-n` prints the diff. `--commit` commits them; without it nothing is committed |
+| `wsm migrate [-n] [SPEC]` | Rewrites each `space.yml` from the old shape (a repository's `role:`, `policy:`, `dispatch:`, two YAML documents, an `except` id of another space's repository) to the new (below); `-n` prints the diff. `--commit` commits them; without it nothing is committed |
 | `wsm repo id [SPEC\|REPOSITORY] [--new]` | Each clone's id, `.anfs/id` on its default branch (lib/anfs/repo.sh's `anfs_repo_id`): `REPOSITORY STATUS ID` (`ok`, `no id`, `uncommitted`, `invalid id`, `duplicate id`, `not cloned`); `--new` writes one into each clone that has none, never changes one, and says to commit it |
 | `wsm role ls [SPEC]` | The old shape's roles (`role:`; a space in the new shape names its stores in `stores:`, dsm's: `dsm store spaces`): where each space's `docs` and `register` are: `SPACE ROLE REPOSITORY FROM` (FROM `own`, the ancestor space it comes from, or `default`: register is the top space's docs); `--json` adds `dir` and `parent` (the space's parent, null at the top) |
 | `wsm role show ROLE [SPACE]` | One: the repository a space's role resolves to (no SPACE: the space around `.`) |
@@ -68,7 +68,7 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 | `wsm new [ORG/]PATH` | Creates a space in the source that serves the path (`lgat/marketing/x`: lgat's marketing source), with a new id; installs it when the space around it is installed. Each tool that owns a section of space.yml gives its part: `-i` asks, else each takes its default (docs/concepts/space-sections.md); silent but for `next:`, `-v` says which tool wrote what |
 | `wsm sections [ORG/]PATH` | What `wsm new` would ask for it: each section, its tool, its default and where that comes from; `--json` the questions (the ui's wizard) |
 | `wsm id [SPEC] [--new]` | Prints a space's id (`id:` in its `space.yml`; no `SPEC`: the space around `.`; a prefix: `SPACE STATUS ID` rows, STATUS `ok`, `no id`, `invalid id` or `duplicate id`). `--new` writes one into each space `SPEC` names that has none, and never changes one. `wsm ls` notes `no id` (of an installed space) and `duplicate id` |
-| `wsm validate [SPEC]` | Checks each `space.yml` `SPEC` names (none: the space at `.`) against its schema: `SPACE LEVEL FIELD MESSAGE`, a row per finding naming the field with the schema's description (`--json`: `description`, the whole of it), or `ok`. Errors are what wsm refuses (the manifest's, with `wsm ls`'s and install's words) or the schema does not allow; warnings, what is kept and read as `none` (`coordinator:`, `anfs:`) or not read at all (a key the schema does not know). Exit 1 on an error. "The schema" below |
+| `wsm validate [SPEC]` | Checks each `space.yml` `SPEC` names (none: the space at `.`) against its schema: `SPACE LEVEL FIELD MESSAGE`, a row per finding naming the field with the schema's description (`--json`: `description`, the whole of it), or `ok`. Errors are what wsm refuses (the manifest's, with `wsm ls`'s and install's words) or the schema does not allow; warnings, what is kept and read as `none` (`coordinator:`, `anfs:`) or not read at all (a key the schema does not know). Down the tree: an `except` naming another space's repository, a policy a subspace loosens ("A space governs its own repositories" below). Exit 1 on an error. "The schema" below |
 | `wsm event ls [SPEC...] [-f [--once]] [--type G] [--subject S] [--since D] [--by A] [--after ID]` | The event log of the space around `.`, or of the spaces `SPEC` names: `EVENT SUBJECT SPACE BY`, oldest first; `--json` the CloudEvent lines. `-f --once` waits for a match (lib/anfs/events.sh; AGENTS.md "Events") |
 | `wsm event ls ... --cursor FILE` | Reads from the log positions FILE holds and saves the ones reached: resumes exactly, whatever the ids (`--after` is id order, and a line can arrive late with an older id) |
 | `wsm lease ls\|holder\|claim\|renew\|release` | Leases: a role held in the space at `.` by one process at a time (`$ANFS_STATE_HOME/leases/<space id>/<role>.json`), live while its pid runs and its renewal is younger than its TTL; `lease.claimed`, `lease.released`, `lease.expired` events. A dispatched run cannot claim (77) (lib/anfs/lease.sh; AGENTS.md "Leases") |
@@ -132,13 +132,13 @@ With `ANFS_SCOPE=directory` (anfs's setting, `~/.config/anfs/anfs.local.env`; de
 `wsm ls`, `wsm repo ls` and `wsm skill ls` with no SPEC, run inside an organisation's folder
 (`~/spaces/lgat`, anything below it, or a source checkout of it), are that organisation's:
 `wsm ls` in `~/spaces/lgat/next/docs` is `wsm ls lgat/`, and says so on stderr (`lgat (from the
-current directory); --all for every organisation`). A sub-space's folder scopes to its
+current directory); --all for every organisation`). A subspace's folder scopes to its
 organisation, not to the space. A SPEC (`wsm ls cnfs/`) or `-a`/`--all` lists as before; `--json`
 is scoped the same, with no line. Outside any organisation's folder (`~`), every space. A wsm run
 by another tool lists everything (core AGENTS.md, "Lists and --json").
 
 A bare name (no `/`) follows the directory the same way: `wsm new marketing` in `~/spaces/anfs`
-creates `anfs/marketing`, and in `~/spaces/anfs/technical` (a sub-space) `wsm new frontend` creates
+creates `anfs/marketing`, and in `~/spaces/anfs/technical` (a subspace) `wsm new frontend` creates
 `anfs/technical/frontend`, a child of the space you are in; with `-v` or `-n` it says what it took
 the name as (`wsm: new anfs/marketing (from the current directory)`). Outside every organisation's
 folder a bare name is refused (`wsm new <org>/<name>`), except an organisation's own name (its root
@@ -217,13 +217,23 @@ reading `repositories:`. A repository's id is `.anfs/id` on its default branch (
 
 **The old shape** (a repository's `role:`, `policy:`, `dispatch:`) is still read by the tools
 that read it, and `wsm validate` warns about it; `wsm migrate [SPEC]` rewrites a `space.yml` into
-the new one: `role: docs`/`register` into `stores:`, `role: reference` into the `guard.except:` of
-the space whose docs store reads it, `policy:` into `guard: {level}`, `notices:` and
+the new one: `role: docs`/`register` into `stores:`, `role: reference` into the space's own
+`guard.except:`, `policy:` into `guard: {level}`, `notices:` and
 `approvals:`, the sources `stores.also`, `guard.also` and `links:` name into `source:` entries
 (those keys go; an id that is no source here is dropped and said), `dispatch:` into `rules:`
-(`as:` is `wake:`), two YAML documents into one. Comments
+(`as:` is `wake:`), two YAML documents into one, and an `except` id of another space's
+repository into that space's own space.yml, by its name. Comments
 stay where yq keeps them (a blank line between keys does not). `wsm role ls` still shows the old
 shape's roles.
+
+**A space governs its own repositories** (anfs-r43pk). A subspace inherits everything its
+parent space states (and so on up to the root space) and states only what it changes; a space
+delegates its subspaces' repositories to them, so the guard's `except` names only its own, by
+name. A setting a subspace changes freely; a policy (`lib/anfs/policies`: the guard's level,
+`approvals:`) it tightens, never loosens. `wsm validate` says an `except` naming another space's
+repository as an error (`wsm migrate` moves it), and a looser policy than a space above states: a
+warning where its reader holds to the stricter one (agm's guard), an error where it reads each
+space's own yet (anfsd's `approvals:`).
 
 **One YAML document.** A `space.yml` is one document: `wsm id --new` writes the id after a
 leading `---`, never before it; `wsm validate` warns about a file of two.
@@ -257,7 +267,7 @@ else makes the space `invalid`) and shows them (`wsm ls <id> --json`: `container
 it never starts them: `pcm up` and `pmm up` do.
 
 A repository's id is `<space id>/<path>` (`lgat/tech/web/app`). Its path may not leave the space,
-lie inside a child space or hold one (`invalid`), so the longest prefix of an id that is a space is
+lie inside a subspace or hold one (`invalid`), so the longest prefix of an id that is a space is
 always its space. Two repositories of one `space.yml` may not share a path.
 
 **A `source:` entry** (anfs-mtsyn) is the anfs source of that id (`anfs/kernel`, `anfs/extensions`, or
@@ -287,7 +297,7 @@ for the agents ppm installed (packages that declare `meta.agent`). The CLI write
 `skills-lock.json`; `wsm add` steps around them. A path's skills are copied again on every
 install (edits in the source arrive that way); a remote's when missing for an agent. No agent yet
 is `waiting` and no npx a warning: neither fails an install, and a space without `skills:` never
-runs npx. A space's skills are its own: a child space's install never installs its parent's.
+runs npx. A space's skills are its own: a subspace's install never installs its parent's.
 Installing an agent package (`ppm install`) installs every installed space's skills for it;
 removing one unlinks them from it. `remove` takes a space's declared skills first, never one you
 added by hand. The CLI version is `ANFS_SKILLS_CLI_VERSION` in `anfs.env`.
@@ -326,7 +336,7 @@ and repositories added since, and drops the links to files the source no longer 
   other tools' links in the tree (ovm's) are never listed, changed or removed.
 - **remove and implode only take links** still pointing at the space's files, the leftovers, and
   `space.yml` last (an interrupted remove leaves the space `partial`), then the directories that
-  leaves empty. Clones, your own files and a child space's links keep a directory alive. `implode`
+  leaves empty. Clones, your own files and a subspace's links keep a directory alive. `implode`
   also deletes `$WSM_STATE_HOME`, the backups included.
 
 **Exit codes.** `0` success, `1` not found or failed, `2` ambiguous, `64` usage, `69` yq or git

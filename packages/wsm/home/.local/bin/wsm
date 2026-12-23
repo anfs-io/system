@@ -302,17 +302,19 @@ cli_cmd migrate "Rewrite space.yml from the old shape to the new
 Rewrite each space.yml SPEC names (none: the space at ., a prefix: every
 space under it) in its source, from the old shape to the new (anfs-pvkbg:
 the top-level keys are the space's resources): a repository's role: docs or
-register becomes stores: {docs:, register:} by its name, role: reference the
-guard's except: of the space whose docs store reads it; policy: becomes
-guard: {level:} (guard), notices: and approvals: at the top; the sources
+register becomes stores: {docs:, register:} by its name, role: reference a
+name in the space's own guard.except; policy: becomes guard: {level:} (guard), notices: and approvals: at the top; the sources
 stores.also, guard.also (and policy's governs) and links: name become
 repositories entries with source: (linked into the space; the rest is
 dropped and said), and those keys go;
 dispatch: becomes rules: (as: is wake:); guard: (with what the steps above
 put there) becomes the before-edit hook's guard, agents.hooks.before-edit.guard
-{level, except} (agm help hooks); a file of two YAML documents (an id:
-above a ---) one. Comments are kept where yq keeps them; --commit commits
-them in their sources. A space already in the new shape is left as it is" \
+{level, except} (agm help hooks); an except id of another space's repository
+(<space>/<name>: a space names only its own, anfs-r43pk) goes into that
+space's own space.yml, by its name, its keys created as needed; a file of
+two YAML documents (an id: above a ---) one. Comments are kept where yq
+keeps them; --commit commits them in their sources. A space already in the
+new shape is left as it is" \
   --opt "-n --dry-run: Print each file's diff, write nothing" --arg "[spec]" --writes-source \
   --example "wsm migrate anfs/" --example "wsm migrate -n rws"
 cli_cmd validate "Check space.yml against its schema
@@ -321,8 +323,13 @@ Check each space.yml SPEC names (none: the space at .) against its schema
 (~/.local/share/wsm/space.schema.yml): a row per finding, naming the field,
 with the schema's description; ok when there is none. Errors are what wsm
 refuses or the schema does not allow; warnings, what is kept and read as none
-or not read at all. anfsd's keys are anfsd's (agm rules). Exit 1 on
-an error" --arg "[spec]" --example "wsm validate lgat/" \
+or not read at all. anfsd's keys are anfsd's (agm rules). Two checks
+down the tree (anfs-r43pk): the guard's except names only the space's own
+repositories (another space's is an error: its own space.yml states it, wsm
+migrate moves it), and a policy (lib/anfs/policies: the guard's level,
+approvals) a subspace tightens only: a looser value than a space above
+states is a warning where it is not applied, an error where its reader takes
+each space's own yet (approvals, anfsd's). Exit 1 on an error" --arg "[spec]" --example "wsm validate lgat/" \
   --table "SPACE:space LEVEL:level FIELD:field MESSAGE:message :description" --grant read
 anfs_event_cli "the space around . (no SPEC), or the spaces SPEC names: an id
 is that space, x/ the subtree"
@@ -660,7 +667,7 @@ _root_load() {
 #                         its path below spaces/ (empty: the root space)
 #   SPACE_ORG[id]         its organisation; SPACE_REL[id] the id below it (the bare spec)
 #   SPACE_DIR[id]         its directory in the source
-#   SPACE_FILES[id]       its own files, relative to it, one per line (not a child space's)
+#   SPACE_FILES[id]       its own files, relative to it, one per line (not a subspace's)
 #   SRC_SD[src]           <source dir>/spaces
 #   SRC_DIRS[src]         the source's directories below spaces/, one per line (the first, empty,
 #                         is spaces/ itself); SRC_DIRSET["src|dir"] the same as a set
@@ -1250,7 +1257,7 @@ _install_space() {
 
 # Unlink an installed space: its files that still point at their source file, its leftovers, then
 # its space.yml last (an interrupted remove leaves it partial, not invisible), then the directories
-# that leaves empty, up to <root>/<source>. Clones, the user's files and a child space's links keep
+# that leaves empty, up to <root>/<source>. Clones, the user's files and a subspace's links keep
 # a directory alive.
 _remove_space() {
   local id="$1" src="${SPACE_SRC[$1]}" p="${SPACE_PATH[$1]}" r dir f
@@ -1322,7 +1329,7 @@ _remove_vanished() {
 #
 # A space's space.yml lists the repositories to clone into its directory:
 #   repositories: [{url, path?, name?}, {source: <id>, url?, path?, name?}]
-# A repository's id is <space id>/<path>. A path may not lie inside a child space or contain one,
+# A repository's id is <space id>/<path>. A path may not lie inside a subspace or contain one,
 # so the longest prefix of an id that is a space is its space.
 #
 # An entry with source: is the anfs source of that id (anfs-mtsyn; sources.sh: <org> for an
@@ -1379,7 +1386,7 @@ _src_of() {
 }
 
 # Why repository <path> of space <id> cannot be, into REPLY (empty when it can): a path that
-# leaves the space, or one inside a child space or holding one
+# leaves the space, or one inside a subspace or holding one
 _repo_invalid() {
   local id="$1" path="$2" c cp full src="${SPACE_SRC[$1]}"
   REPLY=""
@@ -1721,7 +1728,7 @@ _meta_load() {
 
 # The plan of space <id>'s manifest for this platform, into MF_*[id] (once): its own files are the
 # candidates (_files_load first), and what only wsm knows is refused too: a directory link that is,
-# holds or lies in a child space or a repository, a directory link where the skills CLI writes (a
+# holds or lies in a subspace or a repository, a directory link where the skills CLI writes (a
 # hidden directory, when the space declares skills:), and space.yml in files: or a path entry (it
 # is how wsm knows the space is installed: always linked).
 _mf_plan() {
@@ -1909,7 +1916,7 @@ _remove_links() {
 
 # --- skills: ---
 #
-# Only the declaring space: a child space's directory is never a scope for its parent's skills.
+# Only the declaring space: a subspace's directory is never a scope for its parent's skills.
 
 # The install rows of space <id> (lib/anfs/skill.sh's <label>|<repo>|<skills csv>|<agents csv>)
 # into SK_ROWS, each repo as the CLI takes it: a path resolved through links (cd -P: the CLI does
@@ -3302,10 +3309,10 @@ _mg_sources() {
 
 # Space <id>'s space.yml migrated into <out> (a copy, the source untouched): its two YAML
 # documents made one, its policy:, dispatch: and repositories' roles moved; what was done into
-# MG_DID (lines), the excepts it owes another space into MG_OWE ("<space>\t<space>/<name>" lines)
+# MG_DID (lines)
 _mg_file() {
-  local id="$1" out="$2" f="${SPACE_DIR[$1]}/space.yml" nd url path role name rid owner
-  MG_DID="" MG_OWE=""
+  local id="$1" out="$2" f="${SPACE_DIR[$1]}/space.yml" nd url path role name rid
+  MG_DID=""
   cp -- "$f" "$out"
   # two documents (an id: above a ---): the --- lines out, when the rest is still one map
   nd=$(yq '[document_index] | .[]' "$out" 2>/dev/null | sort -u | grep -c . || true)
@@ -3358,20 +3365,10 @@ _mg_file() {
         N="$name" R="$role" yq -i '.stores[strenv(R)] = (.stores[strenv(R)] // strenv(N))' "$out"
         MG_DID+="role: $role ($name) into stores.$role"$'\n' ;;
       reference)
-        # left out by the guard of the store that reads the space: its space's guard.except
-        _role_of "$id" docs
-        if [[ -n "$REPLY" ]] && _repo_split "$REPLY"; then
-          owner="$REPO_SPACE"
-          if [[ "$owner" == "$id" ]]; then
-            N="$name" yq -i '.guard.except = ((.guard.except // []) + [strenv(N)] | unique)' "$out"
-            MG_DID+="role: reference ($name) into guard.except"$'\n'
-          else
-            MG_OWE+="$owner"$'\t'"$id/$name"$'\n'
-            MG_DID+="role: reference ($name) into $owner's guard.except, as $id/$name"$'\n'
-          fi
-        else
-          MG_DID+="role: reference ($name) dropped: no docs store reads the space"$'\n'
-        fi ;;
+        # left out by the space's own guard: a space governs its own repositories, never its
+        # parent (anfs-r43pk)
+        N="$name" yq -i '.guard.except = ((.guard.except // []) + [strenv(N)] | unique)' "$out"
+        MG_DID+="role: reference ($name) into guard.except"$'\n' ;;
     esac
   done < <(WSM_SEP="$ANFS_US" yq -r '.repositories[]? | select(tag == "!!map") | select(.role != null) |
       [(.url // "" | tostring), (.path // "" | tostring), (.role | tostring), (.name // "" | tostring)] | join(strenv(WSM_SEP))' "$f" 2>/dev/null)
@@ -3404,10 +3401,45 @@ _mg_guard_hooks() {
   yq -i 'del(.guard)' "$f"
 }
 
+# Delegation (anfs-r43pk): each except id in the files of <out> (the name of the map space ->
+# its migrated copy) that names another space's repository goes into that space's own
+# agents.hooks.before-edit.guard.except, by its bare name (its file copied in when it is not
+# there yet, its keys created as needed: a guard: <level> becomes {level: <level>}), and out of
+# the stating space's; said a line each. <n>: the next copy's number, into REPLY
+_mg_delegate() {
+  local -n _mo="$1"
+  local n="$2" id e whose name f
+  local -a ids=("${!_mo[@]}")
+  for id in "${ids[@]}"; do
+    while IFS= read -r e; do
+      [[ -n "$e" ]] || continue
+      whose="${e%/*}" name="${e##*/}"
+      [[ "$whose" != "$id" ]] || continue
+      if [[ -z "${SPACE_DIR[$whose]:-}" || ! -f "${SPACE_DIR[$whose]}/space.yml" ]]; then
+        warn "$id: except $e: no space $whose here (wsm ls): left as it is"; continue
+      fi
+      if [[ -z "${_mo[$whose]:-}" ]]; then
+        f="$WSM_TMP/migrate.$n.yml" n=$((n + 1))
+        cp -- "${SPACE_DIR[$whose]}/space.yml" "$f"; _mo[$whose]="$f"
+      fi
+      if yq -e '(.agents.hooks."before-edit" | tag) == "!!str" or .agents.hooks."before-edit" == false' "${_mo[$whose]}" >/dev/null 2>&1; then
+        warn "$id: except $e: $whose's before-edit is off, so its guard has no except: left as it is"; continue
+      fi
+      N="$name" yq -i '(.agents.hooks."before-edit".guard | select(tag == "!!str")) |= {"level": .}
+        | .agents.hooks."before-edit".guard.except = ((.agents.hooks."before-edit".guard.except // []) + [strenv(N)] | unique)' "${_mo[$whose]}"
+      E="$e" yq -i '.agents.hooks."before-edit".guard.except |= [.[] | select(. != strenv(E))]
+        | del(.agents.hooks."before-edit".guard.except | select(length == 0))' "${_mo[$id]}"
+      echo "$id:"
+      echo "  agents.hooks.before-edit.guard.except: $e into $whose's own, as $name (a space governs its own repositories)"
+    done < <(yq -r '.agents.hooks."before-edit".guard | select(tag == "!!map") | .except // [] | .[]? | select(tag == "!!str" and test("/"))' "${_mo[$id]}" 2>/dev/null)
+  done
+  REPLY="$n"
+}
+
 # `wsm migrate [-n] [SPEC]`
 cmd_migrate() {
-  local spec="${1:-}" dry="${CLI_OPT[dry-run]:-false}" id f tmp owner e line n=0
-  local -A owe=() out=()
+  local spec="${1:-}" dry="${CLI_OPT[dry-run]:-false}" id f tmp line n=0
+  local -A out=()
   [[ -n "$spec" ]] || spec=$(_spec_here migrate)
   _spec_ok "$spec"
   _require_yq
@@ -3422,29 +3454,14 @@ cmd_migrate() {
     tmp="$WSM_TMP/migrate.$n.yml" n=$((n + 1))
     _mg_file "$id" "$tmp"
     out[$id]="$tmp"
-    while IFS=$'\t' read -r owner e; do
-      [[ -n "$owner" ]] && owe[$owner]+="$e"$'\n'
-    done <<< "$MG_OWE"
     [[ -z "$MG_DID" ]] || printf '%s\n' "$MG_DID" | sed '/^$/d; s/^/  /' | { echo "$id:"; cat; }
-  done
-  # the excepts owed to a store's space (its own file, in this run or not)
-  for owner in "${!owe[@]}"; do
-    if [[ -z "${out[$owner]:-}" ]]; then
-      f="${SPACE_DIR[$owner]:-}/space.yml"
-      [[ -f "$f" ]] || { warn "$owner: no space.yml for its guard.except (${owe[$owner]//$'\n'/ })"; continue; }
-      tmp="$WSM_TMP/migrate.$n.yml" n=$((n + 1))
-      cp -- "$f" "$tmp"; out[$owner]="$tmp"
-    fi
-    while IFS= read -r e; do
-      [[ -n "$e" ]] || continue
-      N="$e" yq -i '.guard.except = ((.guard.except // []) + [strenv(N)] | unique)' "${out[$owner]}"
-    done <<< "${owe[$owner]}"
-    echo "$owner:"; printf '  guard.except: %s\n' ${owe[$owner]}
   done
   # guard: (the steps above write it) into the before-edit hook's guard (agm's, anfs-1msga)
   for id in "${!out[@]}"; do
     if _mg_guard_hooks "${out[$id]}"; then echo "$id:"; echo "  guard: into agents.hooks.before-edit.guard"; fi
   done
+  # an except naming another space's repository into that space's own (anfs-r43pk)
+  _mg_delegate out "$n"; n="$REPLY"
   for id in "${!out[@]}"; do
     f="${SPACE_DIR[$id]}/space.yml"
     if cmp -s -- "$f" "${out[$id]}"; then continue; fi
@@ -3463,6 +3480,66 @@ cmd_migrate() {
 # A finding of wsm validate: <id> <level> <field> <message> <help>
 declare -A VAL_ROWS=()
 _val_add() { VAL_ROWS[$1]+=$(anfs_row "$1" "$2" "$3" "$4" "$5")$'\n'; }
+
+# Delegation (anfs-r43pk): a space governs its own repositories and delegates its subspaces' to
+# them, so its guard's except names only its own (a bare name). An id of another space's
+# repository is an error, naming the space whose space.yml states it (wsm migrate moves it); agm
+# leaves it out (agm help guard)
+_val_delegated() {
+  local id="$1" f="${SPACE_DIR[$1]}/space.yml" at e whose kind
+  while IFS=$'\t' read -r at e; do
+    [[ -n "$e" ]] || continue
+    whose="${e%/*}"
+    [[ "$whose" != "$id" ]] || continue
+    kind=space
+    [[ "$whose" != "$id/"* ]] || kind=subspace
+    _val_add "$id" error "$at" "$e is the $kind $whose's repository, not $id's: a space names only its own repositories (a bare name) and $whose governs its own; it goes in $whose's space.yml (wsm migrate)" "${SCH_DESC[agents]:-}"
+  done < <(yq ea -r '. as $d ireduce ({}; . * ($d // {})) |
+      ((.agents.hooks."before-edit".guard | select(tag == "!!map") | .except // [] | .[]? | select(tag == "!!str" and test("/")) | "agents.hooks.before-edit.guard.except\t" + .),
+       (.guard | select(tag == "!!map") | .except // [] | .[]? | select(tag == "!!str" and test("/")) | "guard.except\t" + .))' "$f" 2>/dev/null)
+}
+
+# Policies (anfs-r43pk, lib/anfs/policies): a space inherits each from the spaces above it and may
+# tighten it, never loosen it. A value of this space's looser than one a space above states: a
+# warning where its reader holds to the stricter (agm: the guard's level), an error where its reader
+# reads each space's own yet (by -: anfsd's approvals)
+_val_policies() {
+  local id="$1" part acc="" f j e path ly v st sf by m us=$'\x1f'
+  local -a parts=()
+  declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
+  anfs_layers_reset
+  anfs_layers_policies || return 0
+  IFS=/ read -ra parts <<< "$id"
+  for part in "${parts[@]}"; do
+    acc="${acc:+$acc/}$part"
+    [[ -n "${SPACE_DIR[$acc]:-}" ]] || continue
+    f="${SPACE_DIR[$acc]}/space.yml"
+    [[ -f "$f" ]] || continue
+    # each policy at its one path: before-edit: off and guard: <level> are the guard's level
+    j=$(yq ea -o=json -I=0 '. as $d ireduce ({}; . * ($d // {})) | (.agents.hooks."before-edit" // null) as $b |
+        {"agents": {"hooks": {"before-edit": {"guard": {"level": (
+            if $b == "off" or $b == false then "off"
+            elif ($b | tag) == "!!map" then ($b.guard as $g | if ($g | tag) == "!!str" then $g elif ($g | tag) == "!!map" then ($g.level // null) else null end)
+            else null end)}}}},
+         "approvals": (.approvals | select(tag == "!!map") // null)}' "$f" 2>/dev/null) || continue
+    anfs_layers_add "$acc" --json "$j"
+  done
+  anfs_layers_merge || true
+  for e in ${ANFS_LAYERS_LOOSE[@]+"${ANFS_LAYERS_LOOSE[@]}"}; do
+    IFS="$us" read -r path ly v st sf <<< "$e"
+    # each space says its own try (one below it inherits the stricter value)
+    [[ "$ly" == "$id" ]] || continue
+    v="${v//\"/}" st="${st//\"/}"
+    by=-
+    for m in "${ANFS_POLICIES[@]}"; do [[ "${m%%"$us"*}" != "$path" ]] || by="${m##*"$us"}"; done
+    if [[ "$by" == - ]]; then
+      _val_add "$id" error "${path#.}" "$v is looser than $sf's $st: a policy is tightened only, and its reader takes each space's own (not the cascade yet): state $st, or leave it out" "${SCH_DESC[${path#.}]:-${SCH_DESC[approvals]:-}}"
+    else
+      _val_add "$id" warning "${path#.}" "$v is looser than $sf's $st: not applied, $st stands (a policy is tightened only; $by help guard)" "${SCH_DESC[agents]:-}"
+    fi
+  done
+  anfs_layers_reset
+}
 
 # `wsm validate [SPEC]`
 cmd_validate() {
@@ -3537,6 +3614,9 @@ cmd_validate() {
       if [[ "${k[3]:-}" == true ]]; then _val_add "$id" warning dispatch "dispatch: is not read beside rules:; remove it" "${SCH_DESC[rules]:-}"
       else _val_add "$id" warning dispatch "dispatch: is the old shape of rules: (as: is wake:) (wsm migrate)" "${SCH_DESC[rules]:-}"; fi
     fi
+    # the guard's delegation and the policies down the tree (anfs-r43pk)
+    _val_delegated "$id"
+    _val_policies "$id"
     # coordinator: and anfs:, as wsm install and ls warn
     _coord_parse "${CO_JSON[$id]:-}"
     [[ -z "$CO_WARN" ]] || _val_add "$id" warning coordinator "$CO_WARN" "${SCH_DESC[coordinator]:-}"
@@ -5689,7 +5769,7 @@ complete_space() {
 }
 # The clones in the installed spaces (repo push), as <space id>/<path>: a <path>/.git up to three
 # levels below the space's directory, no part of <path> a link (a links: entry out of the tree is
-# not the space's clone). A clone in a child space is the same id from either. repo move takes a
+# not the space's clone). A clone in a subspace is the same id from either. repo move takes a
 # source: entry's link too (a link whose target is a git repository), and a bare name from the
 # directory (anfs_complete_scoped)
 complete_repository() {
