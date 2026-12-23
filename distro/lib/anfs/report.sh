@@ -47,7 +47,8 @@
 # the id of the source that holds it, e.g. anfs/kernel: an organisation's sources share its
 # namespace, so a dispatch rule tells their packages apart by source; title, to, and repo for
 # GitHub; for a file's report also summary, its text without the diagnostics, cut to at most
-# 2048 bytes as JSON, and summary_cut=true when it was cut: spec 0.50.0's REGISTRY), `close` report.closed (data: commit, source, reason), `reopen` report.reopened
+# 2048 bytes as JSON, and summary_cut=true when it was cut: spec 0.50.0's REGISTRY; item, the dsm id,
+# when it is a docs store's item: new makes it first, anfs-6o1zb), `close` report.closed (data: commit, source, reason), `reopen` report.reopened
 # (data: reason) and `note` report.noted, into the file's space, or the machine
 # scope for GitHub; -n logs nothing. `wait` waits on events: it reads the state once, then
 # follows the report's scope and the machine scope and reads it again only on this report's
@@ -550,10 +551,16 @@ cmd_bug_new() {
     mkdir -p "${_R_FILE%/*}" || anfs_die "cannot make $(anfs_display "${_R_FILE%/*}")"
     _anfs_report_new_record "$rdir" "$_R_FILE" "$title" "$report" || anfs_die "could not write the record in $(anfs_display "$rdir")"
     id="$REPLY"
+    # a docs store's report is its item, made here before the event (the host that writes the
+    # store: not a leaf), so report.created names it (item) for the coordinator it wakes
+    local item=""
+    if _anfs_report_store_at "$_R_FILE"; then
+      _anfs_report_new_item "$id" "$_R_RECORD" "$rdir" && item="$REPLY"
+    fi
     _anfs_report_summary "$text" "$title"
     _anfs_report_event_log --at "${_R_FILE%/*}" report.created "$id" ${_R_PKG:+"package=$_R_PKG" "source=$_R_SOURCE"} "title=$title" to=file \
-      ${REPLY:+"summary=$REPLY"} ${_R_CUT:+summary_cut=true}
-    _anfs_report_render_unless_anfsd created "$id" "$_R_RECORD" "$_R_FILE"
+      ${REPLY:+"summary=$REPLY"} ${_R_CUT:+summary_cut=true} ${item:+"item=$item"}
+    _anfs_report_store_at "$_R_FILE" || _anfs_report_render_unless_anfsd created "$id" "$_R_RECORD" "$_R_FILE"
     if anfs_json_on; then _anfs_report_json "$id" "" "$_R_FILE" "" true "" "$report" "$title"
     elif _anfs_report_store_at "$_R_FILE"; then anfs_info "$id: created, as an item of $(anfs_display "$_R_STORE")"
     else anfs_info "$id: created in $(anfs_display "$_R_FILE")"
@@ -661,6 +668,25 @@ _anfs_report_render_unless_anfsd() {
     return 0
   fi
   _anfs_report_render "$@" || anfs_warn "$(anfs_display "$4") not updated: $_R_WHY (the record is $(anfs_display "$3"))"
+}
+
+# The item of a new report in the docs store around ANFS_REPORT_TO's file (_R_STORE), written by
+# new itself whether anfsd is up or not, on the host that writes the store (not a leaf: the hub's
+# sink makes it from the event). Its id into REPLY; 1 (a warning, the report stands) when it was
+# not made. The sink, given the report.created, finds it and commits it (__sink --commit)
+_anfs_report_new_item() {
+  local id="$1" rec="$2" rdir="$3" iid
+  REPLY=""
+  _anfs_report_writes_project || return 1
+  _anfs_report_need anfs_event_host events.sh
+  anfs_event_host
+  if ! _anfs_report_item_render created "$id" "$_R_STORE" "${REPLY:-host}" "$rec" "" "$rdir"; then
+    anfs_warn "$(anfs_display "$_R_STORE") not updated: $_R_WHY (the record is $(anfs_display "$rec"))"
+    return 1
+  fi
+  iid="${_R_ITEM_FILE##*/}"
+  [[ "$iid" =~ ^([a-z][a-z0-9]{0,11}-[0-9a-z]{4,8})- ]] || return 1
+  REPLY="${BASH_REMATCH[1]}"
 }
 
 # A mkdir lock beside <file> (.<name>.lock), its holder's pid inside; one held by a dead pid is
@@ -1152,7 +1178,7 @@ _anfs_report_item_render_locked() {
 # writes the project (not a leaf), for this host's records and, on a hub, for another host's
 # events of that space; the line is then item<TAB><item file><TAB><id><TAB><kind><TAB><title,
 # Status value, or noted><TAB><item id>, also when nothing changed but the item is not committed
-# yet (written while anfsd was down). Another host's event is nothing to do for a plain
+# yet (written by new, or while anfsd was down). Another host's event is nothing to do for a plain
 # file (its record is on that host).
 #
 # THE COMMIT (anfs-zf3vi): what it wrote is committed by core's commit.sh, as cxm and rsm commit,

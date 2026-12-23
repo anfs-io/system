@@ -1107,6 +1107,8 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   grep -qx '### Diagnostics' "$f"
   not grep -q '^Status: ' "$f"
   [ "$(sed -n '/^## Log$/,$p' "$f")" = "$(printf '## Log\n\n### %s\n\n- %s created on mbp2.' "$(date +%Y-%m-%d)" "$id")" ]
+  # report.created names its item (anfs-6o1zb): the coordinator it wakes reads it
+  [ "$(last_event projspc234 | yq -p json -r '.data.item')" = "$iid" ]
   # the record is as before
   grep -qx 'Status: open' "$HOME/.local/state/anfs/reports/projspc234/$id.md"
   # closed: done, closed:, a line under today's entry
@@ -1137,13 +1139,16 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   echo "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
   t ANFS_EVENT_LOG=on bug new --title "sunk" --actual a
   [ "$status" -eq 0 ]
-  [ -z "$(new_items)" ]
-  id="r-$DAY-1"
-  ev=$(last_event projspc234)
-  sink "$ev"
-  [ "$status" -eq 0 ]
+  # the item is new's, anfsd up or not, so report.created names it (anfs-6o1zb)
+  [ "$(new_items | wc -l | tr -d ' ')" -eq 1 ]
   f="$DOCS/items/$(new_items)"
   iid="${f##*/}"; iid="${iid:0:9}"
+  id="r-$DAY-1"
+  ev=$(last_event projspc234)
+  [ "$(yq -p json -r '.data.item' <<< "$ev")" = "$iid" ]
+  sink "$ev"
+  [ "$status" -eq 0 ]
+  [ "$(new_items | wc -l | tr -d ' ')" -eq 1 ]
   [ "$output" = "$(printf 'item\t%s\t%s\tcreated\tsunk\t%s' "$f" "$id" "$iid")" ]
   # no --commit, no ANFS_COMMIT: where to commit it, said
   [[ "$stderr" == *"commit it in"*"--commit does it"* ]]
@@ -1190,6 +1195,7 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   t ANFS_EVENT_LOG=on bug new --title "on a leaf" --actual a
   [ "$status" -eq 0 ]
   ev=$(last_event projspc234)
+  [ "$(yq -p json -r '.data.item // "none"' <<< "$ev")" = none ]
   sink "$ev"
   [ "$status" -eq 0 ] && [ -z "$output" ]
   [ -z "$(new_items)" ]
