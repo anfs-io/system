@@ -178,7 +178,8 @@ install` stops before anything changes, naming each such package, and offers the
 version wanted is there, the way this anfs was installed:
 
 - Homebrew (the anfs on PATH is a keg under `brew --prefix`): when the tap's formula is new enough,
-  `brew upgrade anfs-io/tap/anfs` (Homebrew's owner only). A formula that looks too old is looked
+  `brew upgrade anfs-io/tap/anfs-core`, with `anfs-io/tap/anfs` when it is installed (Homebrew's
+  owner only). A formula that looks too old is looked
   at again after a `brew update` (asked; `-y` runs it). After the upgrade the source `anfs/kernel`,
   when it follows a release's tag, moves to the new one (`anfs source set anfs/kernel ref
   v<new>`, `anfs source update anfs/kernel`), so the packages are the installed anfs's.

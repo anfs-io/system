@@ -68,15 +68,16 @@ curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/inst
 
 Run it as your normal user, not root. It installs Homebrew (on Linux, with its prerequisites from
 apt or dnf), then anfs itself, the `anfs` formula (`brew install anfs-io/tap/anfs`), which brings
-what anfs runs on (yq, jq, mise, and bash on macOS) as its dependencies, then runs `anfs setup`,
-which clones the sources and installs the base, the stack `anfs/system`: the tools and
-what they run on, and nothing that keeps running in the background. Open a new shell when it
+`anfs-core` (the anfs command, ppm, stm and their library) and what they run on (yq, jq, git, and
+bash on macOS) as its dependencies, then runs `anfs setup`, which clones the sources and installs
+the base and the anfs layer: the stack `anfs/system` (the tools and what they run on, and nothing
+that keeps running in the background) and herdr-core. Open a new shell when it
 finishes, then `anfs source list` to see the sources, `ppm list` to see what packages are available,
 and `anfs` on its own for the commands.
 
 anfs is released as one version (core, anfsd and the event spec together): the formula is the
 release, and `anfs setup` makes the source `anfs/kernel` follow its tag (`ref: v<version>`), so
-the packages match the installed anfs. `brew upgrade anfs-io/tap/anfs` moves to the next release;
+the packages match the installed anfs. `brew upgrade anfs-io/tap/anfs-core anfs-io/tap/anfs` moves to the next release;
 `anfs source set anfs/kernel ref v<version>` then `anfs source update` moves the source with it
 ([Sources and the catalog](docs/concepts/sources-and-the-catalog.md#following-a-release)). A
 package that needs a newer anfs says so (`meta.anfs.min`): `ppm install` offers the upgrade

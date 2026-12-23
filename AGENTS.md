@@ -5044,7 +5044,8 @@ core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_COR
   hook: no version of its own to bump). A package that needs a newer anfs says so,
   `meta: {anfs: {min: X.Y.Z}}`; `ppm install` stops, before anything changes, on an older one,
   and offers the upgrade where the version is available (lib/ppm/anfs.sh): a Homebrew keg,
-  `brew upgrade anfs-io/tap/anfs` (a formula too old: `brew update`, asked, then again), then
+  `brew upgrade anfs-io/tap/anfs-core` with `anfs-io/tap/anfs` when installed (anfs-k61py: two
+  formulas, one release; a formula too old: `brew update`, asked, then again), then
   `anfs/kernel`'s ref moved to the new tag when it follows one; a source's checkout, `anfs source
   update <source>` then `ppm install anfs/anfs` only (`next: ppm upgrade`). Asked at a terminal,
   `-y` unasked, 77 without either; then the new ppm runs the same arguments, once
