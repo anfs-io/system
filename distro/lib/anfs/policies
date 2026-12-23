@@ -16,7 +16,10 @@
 # that applies the stricter value in its cascade; - when none does yet (wsm validate says a
 # loosening as an error then: the value is not held to by its reader).
 #
-# Named by the item, not here until they exist: tsm's checks, the update policy.
+# Named by the item, not here yet: tsm's checks (none in a space.yml today); the update policy
+# (machine.yml's updates:, anfs upgrade: core's defaults and this machine's, no space or
+# organisation layer to loosen it yet; its keys come here with the organisation's layer,
+# anfs-ewjz8).
 
 .agents.hooks.before-edit.guard.level  off warn block  agm
 .approvals.merge                       auto person     -
