@@ -141,7 +141,7 @@ _rn_check_places() {
   # Names both have that cannot be merged
   for f in "$RN_STACKS/$RN_OLD"/*.yml; do
     [[ -f "$f" && -e "$RN_STACKS/$RN_NEW/${f##*/}" ]] || continue
-    RN_REFUSE+=("both $RN_OLD/${f##*/} and $RN_NEW/${f##*/} are installed stacks ($(_rn_disp "$RN_STACKS")): anfs remove one first")
+    RN_REFUSE+=("both $RN_OLD/${f##*/} and $RN_NEW/${f##*/} are installed stacks ($(_rn_disp "$RN_STACKS")): stm remove one first")
   done
   _rn_check_spaces
 }

@@ -243,10 +243,10 @@ machines: []
 
 | Command | Does |
 | --- | --- |
-| `anfs list` | every stack, and whether it is installed |
-| `anfs show <stack>` | what it declares, and what is there |
-| `anfs install <stack>` | prints the plan, asks, installs kind by kind: packages, skills, containers, machines |
-| `anfs remove <stack>` | the reverse; a package or skill another stack or you asked for stays |
+| `stm list` | every stack, and whether it is installed |
+| `stm show <stack>` | what it declares, and what is there |
+| `stm install <stack>` | prints the plan, asks, installs kind by kind: packages, skills, containers, machines |
+| `stm remove <stack>` | the reverse; a package or skill another stack or you asked for stays |
 
 A stack's install is recorded (`~/.local/state/anfs/stacks/`), and each package and skill it
 installed is claimed by it (`stack:<org>/<name>`). A thing is removed only when nobody asks

@@ -17,7 +17,7 @@
 # The order is anfs's, not the manifest's: the stacks depended on (depth-first, each once), then
 # STACK_KINDS. Each kind is installed by its tool, once, with all of that kind's resources.
 #
-# The record, $ANFS_STATE_HOME/stacks/<org>/<name>.yml, is what anfs remove reads: every resource
+# The record, $ANFS_STATE_HOME/stacks/<org>/<name>.yml, is what stm remove reads: every resource
 # the install touched and which stack brought it in. Packages and skills are claimed in their
 # tool's own record (by: stack:<org>/<name>, lib/anfs/record.sh): install passes
 # `--by stack:<id> --if-missing` to ppm (psm: --by; it has no --if-missing, installing again only
@@ -58,7 +58,7 @@ stack_bin() {
 
 _stack_fail() {
   ! declare -F anfs_fail >/dev/null || anfs_fail "$@"
-  echo "anfs: ${*:2}" >&2
+  echo "${CLI_TOOL:-stm}: ${*:2}" >&2
   exit "$1"
 }
 
@@ -151,7 +151,7 @@ _stack_visit() {
   local spec="$1" min="$2" chain="$3" idx src dir q need
   if ! stack_find "$spec" "$min"; then
     [[ -z "$chain" ]] || _stack_fail 1 "stack '$spec' not found (needed by ${chain##* -> }: a stack depends on its own source or a lower-priority one)"
-    _stack_fail 1 "stack '$spec' not found (anfs list)"
+    _stack_fail 1 "stack '$spec' not found (stm list)"
   fi
   IFS=$'\t' read -r idx src dir <<< "$REPLY"
   _anfs_split "$spec"
@@ -307,7 +307,7 @@ _stack_record_write() {
 # each package and skill still there is claimed by the stack in its tool's record (--by). One
 # that was there before the stack (before: true) keeps the person's claim (ppm: a tracker with no
 # by: is manual; psm: manual added). One the stack installed itself (before: false) is the stack's
-# alone (ppm: PPM_MISSING_BY=none), so anfs remove still removes it. Then the record is written
+# alone (ppm: PPM_MISSING_BY=none), so stm remove still removes it. Then the record is written
 # again without before: for them. A claimed package no source has any more (ppm's gone: renamed,
 # dropped) cannot be installed to claim it: it is skipped with a warning and the rest migrates
 # (anfs-9q1t; its tracker stays as it is: `ppm list --status=gone`). A tool that fails leaves the
@@ -327,7 +327,7 @@ _stack_migrate() {
       while IFS=$'\t' read -r kk r fr b; do
         [[ "$kk" == "$k" ]] && stack_actual "$k" "$r" || continue
         if [[ "$k" == packages ]] && _stack_gone_package "$r"; then
-          echo "anfs: $q claims $r, which no source has any more: skipped (ppm list --status=gone; ppm remove $r when nothing needs it)" >&2
+          echo "${CLI_TOOL:-stm}: $q claims $r, which no source has any more: skipped (ppm list --status=gone; ppm remove $r when nothing needs it)" >&2
           continue
         fi
         all+=("$r")
@@ -352,7 +352,7 @@ _stack_migrate() {
       esac
     done
     if ! $ok; then
-      echo "anfs: $q's record is not migrated yet (a tool failed or is missing); it is tried again next time" >&2
+      echo "${CLI_TOOL:-stm}: $q's record is not migrated yet (a tool failed or is missing); it is tried again next time" >&2
       continue
     fi
     out=$(yq '.claims = true | (.resources[] | select(.kind == "packages" or .kind == "skills")) |= del(.before)' "$f") &&
@@ -379,7 +379,7 @@ _stack_target() {
 
 # A container or a machine a stack's record holds that its manifest no longer declares (anfs/ui,
 # which anfs/system 0.2.0 dropped for the chorus stack: units/chorus.md decision 20) is let go of
-# at the next install: left on the machine as it is, out of the record, so `anfs remove` of the
+# at the next install: left on the machine as it is, out of the record, so `stm remove` of the
 # stack never removes it and a stack that declares it now holds it. Said, one line each. Packages
 # and skills dropped from a manifest keep their claims (BACKLOG) while they are installed; one
 # installed no more (anfs/op, renamed anfs/1password: ppm upgrade's tidy cleared it, no source
@@ -411,7 +411,7 @@ _stack_let_go_dropped() {
       if $found; then
         kept+="$k"$'\t'"$r"$'\t'"$f"$'\t'"$b"$'\n'
       else
-        echo "anfs: $q no longer has $k $r: left as it is, no longer $q's to remove" >&2
+        echo "${CLI_TOOL:-stm}: $q no longer has $k $r: left as it is, no longer $q's to remove" >&2
         unset "old[$q|$k|$r]"
       fi
     done <<< "${REC_LINES[$q]}"
@@ -419,7 +419,7 @@ _stack_let_go_dropped() {
   done
 }
 
-# `anfs install <stack>...`
+# `stm install <stack>...`
 stack_install() {
   local yes="$1" build="$2" target="$3"
   shift 3
@@ -461,7 +461,7 @@ stack_install() {
   # The plan
   local deps=() q
   for q in "${STACK_ORDER[@]}"; do [[ " ${STACK_TOP[*]} " == *" $q "* ]] || deps+=("$q"); done
-  printf 'anfs install %s%s%s:\n' "${STACK_TOP[*]}" "${deps[*]:+ (with ${deps[*]})}" "$($build && echo ', --build')"
+  printf 'stm install %s%s%s:\n' "${STACK_TOP[*]}" "${deps[*]:+ (with ${deps[*]})}" "$($build && echo ', --build')"
   local -a there=()
   local -A todo=()
   for k in $STACK_KINDS; do
@@ -526,7 +526,7 @@ stack_install() {
           [[ "$r" == "$t" || "$r" == */"$t" ]] && { fp="$r"; break; }
         done
         [[ -z "$fp" ]] ||
-          _stack_fail 1 "$t is not installed: $fp failed (said above), and ${STACK_TOP[*]} has $k; once that is fixed, run anfs install ${STACK_TOP[*]} again"
+          _stack_fail 1 "$t is not installed: $fp failed (said above), and ${STACK_TOP[*]} has $k; once that is fixed, run stm install ${STACK_TOP[*]} again"
         _stack_fail 69 "$t is still not installed after the packages, and the stack has $k (ppm install anfs/$t)"
       fi
       stack_have_load "$k"
@@ -553,7 +553,7 @@ stack_install() {
         all+="$r "
         nostatus[$kk|$r]=1
       done
-      echo "anfs: containers need virtualization: on a host that has it, pcm up ${all% }" >&2
+      echo "${CLI_TOOL:-stm}: containers need virtualization: on a host that has it, pcm up ${all% }" >&2
       items=()
     fi
     if _stack_claims "$k"; then
@@ -590,7 +590,7 @@ stack_install() {
     # so the install stops here with 77, which install.sh and a remote caller pass on (anfs-d29d)
     if $STACK_NEEDS_SUDO; then
       anfs_summary "Installed $STACK_DONE of $(( STACK_DONE + ${#STACK_FAILED[@]} )) resources of ${STACK_TOP[*]}"
-      _stack_fail 77 "installing ${STACK_TOP[*]} needs sudo (said above): have an admin run that, or run anfs install ${STACK_TOP[*]} in a terminal; then run it again"
+      _stack_fail 77 "installing ${STACK_TOP[*]} needs sudo (said above): have an admin run that, or run stm install ${STACK_TOP[*]} in a terminal; then run it again"
     fi
   done
 
@@ -608,7 +608,7 @@ stack_install() {
     # pcm install that exited 0 with no container), so a provision step stops on it
     rc=1
     anfs_summary "Installed $STACK_DONE of $n resources of ${STACK_TOP[*]}"
-    anfs_next "anfs install -v ${STACK_TOP[*]}"
+    anfs_next "stm install -v ${STACK_TOP[*]}"
   elif (( n > 0 )); then
     anfs_summary "Installed ${STACK_TOP[*]}: $n resources"
   fi
@@ -741,18 +741,18 @@ _stack_installed_name() {
   local spec="$1" f
   local -a hits=()
   if [[ "$spec" == */* ]]; then
-    [[ -f "$(stack_record_file "$spec")" ]] || _stack_fail 1 "stack $spec is not installed (anfs list)"
+    [[ -f "$(stack_record_file "$spec")" ]] || _stack_fail 1 "stack $spec is not installed (stm list)"
     REPLY="$spec"
     return 0
   fi
   for f in "$ANFS_STACKS_STATE"/*/"$spec".yml; do [[ -f "$f" ]] && hits+=("$f"); done
-  [[ ${#hits[@]} -gt 0 ]] || _stack_fail 1 "stack $spec is not installed (anfs list)"
+  [[ ${#hits[@]} -gt 0 ]] || _stack_fail 1 "stack $spec is not installed (stm list)"
   [[ ${#hits[@]} -eq 1 ]] || _stack_fail 64 "more than one stack $spec is installed: name it source/$spec"
   f="${hits[0]#"$ANFS_STACKS_STATE"/}"
   REPLY="${f%.yml}"
 }
 
-# `anfs remove <stack>...`: what the records say these installed, that was not there before and
+# `stm remove <stack>...`: what the records say these installed, that was not there before and
 # no other record holds; in reverse order. STACK_REMOVE_KEEP ("kind|resource" words) is kept too:
 # implode's, for ppm and anfs, which ppm implode removes after
 stack_remove() {
@@ -789,7 +789,7 @@ stack_remove() {
     done < <(stack_record_resources "$(stack_record_file "$q")")
   done
 
-  echo "anfs remove ${names[*]}:"
+  echo "stm remove ${names[*]}:"
   local -A todo=()
   for line in "${rows[@]}"; do
     IFS=$'\t' read -r k r <<< "$line"
@@ -839,7 +839,7 @@ stack_remove() {
       rmdir "$(dirname "$(stack_record_file "$q")")" 2>/dev/null || true
     done
   else
-    echo "anfs: a tool failed; the records are kept (remove again once it is fixed)" >&2
+    echo "${CLI_TOOL:-stm}: a tool failed; the records are kept (remove again once it is fixed)" >&2
   fi
   return $rc
 }
@@ -867,7 +867,7 @@ _stack_status() {
   echo installed
 }
 
-# `anfs list`: STACK STATUS VERSION, every stack in every source, and installed ones whose
+# `stm list`: STACK STATUS VERSION, every stack in every source, and installed ones whose
 # resource is gone
 stack_list() {
   local q f v
@@ -894,7 +894,7 @@ stack_list() {
   } | anfs_table
 }
 
-# `anfs show <stack>`: its resources through its stacks, in install order, declared vs actual
+# `stm show <stack>`: its resources through its stacks, in install order, declared vs actual
 stack_show() {
   stack_resolve "$1"
   local q="${STACK_TOP[0]}" line k r s f
@@ -922,9 +922,9 @@ stack_show() {
   } | anfs_table
 }
 
-# `anfs path <stack>`
+# `stm path <stack>`
 stack_path() {
   anfs_sources stacks
-  stack_find "$1" || _stack_fail 1 "stack '$1' not found (anfs list)"
+  stack_find "$1" || _stack_fail 1 "stack '$1' not found (stm list)"
   printf '%s\n' "${REPLY##*$'\t'}"
 }

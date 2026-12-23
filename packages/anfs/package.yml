@@ -6,7 +6,7 @@ description: "anfs's settings, shell helpers, git hooks, anfs work and iso"
 # its settings, the shell helpers, the git hook pieces, anfs work, anfs hook and
 # iso. It depends on ppm's package (its settings and shell helpers). The toolkit
 # (every tool and the software they run on) is the stack anfs/system (stacks/system/stack.yml),
-# which anfs setup installs with `anfs install system` and `anfs implode` removes. The tools don't
+# which anfs setup installs with `stm install system` and `anfs implode` removes. The tools don't
 # declare a dependency back on anfs: like yq it is base software, always present.
 depends: [ppm]
 # gum (Charm's) is how every tool's questions are asked at a terminal (cli.sh's anfs_prompt, -i,

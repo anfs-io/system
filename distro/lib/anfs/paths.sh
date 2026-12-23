@@ -131,7 +131,7 @@ ANFS_BOOTSTRAP_RECORD="$ANFS_STATE_HOME/bootstrap"
 # (~/.local/bin's, else the package root's: ANFS_PACKAGE_BIN), the home's path when neither has it
 anfs_tool_bin() {
   case "$1" in
-    anfs|ppm) REPLY="$ANFS_DISTRO_BIN/$1" ;;
+    anfs|ppm|stm) REPLY="$ANFS_DISTRO_BIN/$1" ;;
     *)
       REPLY="$ANFS_BIN_DIR/$1"
       [[ -x "$REPLY" || "${ANFS_PACKAGE_BIN:-$ANFS_BIN_DIR}" == "$ANFS_BIN_DIR" || ! -x "$ANFS_PACKAGE_BIN/$1" ]] ||
@@ -150,8 +150,10 @@ anfs_service_path() {
 }
 
 # The tools, in install order: ppm brings the software the others run on, pmm's images build after
-# the quick container installs, and wsm's spaces come last. Implode runs them in reverse.
-ANFS_TOOLS="ppm pcm pmm psm wsm"
+# the quick container installs, and wsm's spaces come last; stm, whose stacks apply the others,
+# last of all (anfs source install and implode leave it out: a stack is installed by its name).
+# Implode runs them in reverse.
+ANFS_TOOLS="ppm pcm pmm psm wsm stm"
 
 # The kinds register (lib/anfs/kinds.sh): anfs_kinds_load, anfs_kinds, anfs_tool_dir
 # shellcheck source=/dev/null

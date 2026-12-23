@@ -30,5 +30,5 @@ machines    resource  machine    pmm   machine.yml  installed
 images      resource  image      pmm   image.yml    installed
 skills      resource  skill      psm   SKILL.md     installed
 spaces      resource  space      wsm   space.yml    installed nested
-stacks      resource  stack      anfs  stack.yml
+stacks      resource  stack      stm   stack.yml
 isos        resource  iso        iso   isos.yml     entries

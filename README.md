@@ -21,7 +21,7 @@ spaces — as a single repo:
 ```bash
 anfs organization add lgat lgat-io   # github.com/lgat-io/.anfs, cloned at sources/lgat/anfs
 anfs source install lgat      # its packages, containers, skills and spaces, in that order
-anfs install lgat/rails    # a stack: the resources its stacks/rails/stack.yml declares
+stm install lgat/rails    # a stack: the resources its stacks/rails/stack.yml declares
 ```
 
 Each tool still picks single resources on its own: `ppm install lgat/rails`,
@@ -82,10 +82,10 @@ the packages match the installed anfs. `brew upgrade anfs-io/tap/anfs` moves to 
 package that needs a newer anfs says so (`meta.anfs.min`): `ppm install` offers the upgrade
 (`-y`: without asking) and carries on with the install on the new anfs.
 
-**Scaling up** (several machines, agents working for you): `anfs install agents` adds the bus (NATS
+**Scaling up** (several machines, agents working for you): `stm install agents` adds the bus (NATS
 and anfsd, as services of yours) and agm, which runs your agents and the hooks each space declares
-(its context at a session's start, the guard on its main branches); `anfs install ui` adds the
-dashboard running at http://localhost:9292. `anfs remove ui agents` takes them away again. Nothing in the base
+(its context at a session's start, the guard on its main branches); `stm install ui` adds the
+dashboard running at http://localhost:9292. `stm remove ui agents` takes them away again. Nothing in the base
 needs it: your events stay in the log files, and the bus picks up their history when it starts.
 
 ## Getting Started
@@ -156,7 +156,7 @@ installs the irreducible prerequisites and then hands over to ppm itself:
   [`ppm`](packages/ppm/README.md), which is what puts `anfs` and `ppm` on your PATH and seeds
   `~/.config/anfs/` (your source list; each tool's settings are `~/.config/<tool>/<tool>.env`,
   with this machine's values in `<tool>.local.env` beside it)
-- `anfs source update`, then `anfs install
+- `anfs source update`, then `stm install
   system`: the stack that is the rest of the toolkit — `pcm`, `psm`, `wsm` — and the software
   they run on (podman, varlock, node), then any packages you named. pmm (VMs) is not in it:
   `ppm install anfs/pmm`. On macOS
@@ -264,7 +264,7 @@ is `id:` in its `space.yml` (`wsm id`).
 
 ## The bus
 
-The `agents` stack (`anfs install agents`, or `ppm install anfs/nats anfs/anfsd` alone) puts every event on NATS JetStream as well (the stream `ANFS`,
+The `agents` stack (`stm install agents`, or `ppm install anfs/nats anfs/anfsd` alone) puts every event on NATS JetStream as well (the stream `ANFS`,
 subjects `anfs.<space id|host>.<type without io.>`, e.g. `anfs.<id>.anfs.report.created`, 90 days or
 1 GiB; the files keep everything; the event spec is https://github.com/anfs-io/events), for programs
 to subscribe to: NATS on `127.0.0.1:47222` and anfsd, which ships the files, each a service of

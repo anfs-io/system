@@ -1,11 +1,11 @@
 #!/usr/bin/env bats
-# anfs's stacks (lib/anfs/stacks.sh): the manifest, list, show, install, remove, path, and
+# stm's stacks (lib/anfs/stacks.sh): the manifest, list, show, install, remove, path, and
 # `anfs source install`. The real anfs in a temp $HOME; ppm, psm, wsm, pcm and pmm are stubs that log
 # their argv and keep what they "installed" in a file, which their `list --json` answers from.
-# Run: bats packages/anfs/tests/stacks.bats
+# Run: bats packages/stm/tests/stacks.bats
 
-load not
-load distro
+load ../../anfs/tests/not
+load ../../anfs/tests/distro
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -15,6 +15,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   local packages="$BATS_TEST_DIRNAME/../.." tools="$BATS_TEST_TMPDIR/tools" t
   ANFS="$packages/../distro/bin/anfs"
+  STM="$packages/../distro/bin/stm"
   export HOME="$BATS_TEST_TMPDIR/home"
   ST="$HOME/stub"
   SOURCES="$HOME/.local/share/anfs/sources"
@@ -152,10 +153,10 @@ have() { echo "$2 ${3:-ok}" >> "$ST/$1.have"; }
 @test "an unknown key is 64, naming it" {
   stack lgat bad <<<'packages: [a/b]
 bogus: 1'
-  run "$ANFS" show lgat/bad
+  run "$STM" show lgat/bad
   [ "$status" -eq 64 ]
   [[ "$output" == *"unknown key 'bogus'"* ]]
-  run "$ANFS" install -y lgat/bad </dev/null
+  run "$STM" install -y lgat/bad </dev/null
   [ "$status" -eq 64 ]
   [ ! -s "$LOG" ]
 }
@@ -163,7 +164,7 @@ bogus: 1'
 @test "vaults are not a kind: a stack.yml with vaults: is 64" {
   stack lgat notes <<<'packages: [a/b]
 vaults: [x/y]'
-  run "$ANFS" show lgat/notes
+  run "$STM" show lgat/notes
   [ "$status" -eq 64 ]
   [[ "$output" == *"unknown key 'vaults'"* ]]
   [[ "$output" != *"vaults, "* ]]
@@ -172,16 +173,16 @@ vaults: [x/y]'
 @test "a status that is not the kind's is 64; a kind without status takes none" {
   stack lgat bad <<<'containers:
   - a/b: { status: installed }'
-  run "$ANFS" show lgat/bad
+  run "$STM" show lgat/bad
   [ "$status" -eq 64 ]
   [[ "$output" == *"status 'installed' (running or stopped)"* ]]
   stack lgat bad2 <<<'packages:
   - a/b: { status: running }'
-  run "$ANFS" show lgat/bad2
+  run "$STM" show lgat/bad2
   [ "$status" -eq 64 ]
   stack lgat bad3 <<<'containers:
   - a/b: { status: running, port: 1 }'
-  run "$ANFS" show lgat/bad3
+  run "$STM" show lgat/bad3
   [ "$status" -eq 64 ]
   [[ "$output" == *"only status:"* ]]
 }
@@ -190,14 +191,14 @@ vaults: [x/y]'
   stack lgat c1 <<<'stacks: [c2]'
   stack lgat c2 <<<'stacks: [c3]'
   stack lgat c3 <<<'stacks: [lgat/c1]'
-  run "$ANFS" show lgat/c1
+  run "$STM" show lgat/c1
   [ "$status" -eq 1 ]
   [[ "$output" == *"circular stack dependency: lgat/c1 -> lgat/c2 -> lgat/c3 -> lgat/c1"* ]]
 }
 
 @test "a stack depends only on its own source or a lower-priority one" {
   stack acme up <<<'stacks: [lgat/app]'
-  run "$ANFS" show acme/up
+  run "$STM" show acme/up
   [ "$status" -eq 1 ]
   [[ "$output" == *"lower-priority"* ]]
 }
@@ -208,7 +209,7 @@ vaults: [x/y]'
 packages: [p/b]'
   stack lgat c <<<'stacks: [acme/b, a]
 packages: [p/c]'
-  run "$ANFS" show lgat/c
+  run "$STM" show lgat/c
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "lgat/c" ]
   [ "${lines[1]}" = $'acme/a\tstacks\t-\t-\tacme/b' ]
@@ -221,9 +222,9 @@ packages: [p/c]'
 # --- install -------------------------------------------------------------------------------------
 
 @test "install: the tools in kind order, a kind's resources at once, then the statuses" {
-  run "$ANFS" install -y lgat/app </dev/null
+  run "$STM" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"anfs install lgat/app (with acme/base):"* ]]
+  [[ "$output" == *"stm install lgat/app (with acme/base):"* ]]
   # a line per resource, as it is now that its tool ran quietly (-q), then a summary
   [[ "$output" =~ $'\n'"  anfs/git "\ +installed\ +package ]]
   [[ "$output" =~ $'\n'"  acme/ui "\ +installed\ +container ]]
@@ -252,7 +253,7 @@ packages: [p/c]'
 
 @test "install: before is true for what was there, and never flips to false on a re-run (the claimless kinds)" {
   have pcm acme/ui running
-  run "$ANFS" install -y lgat/app </dev/null
+  run "$STM" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"already installed: acme/ui"* ]]
   grep -qx "pcm -q install -y acme/db" "$LOG"
@@ -260,7 +261,7 @@ packages: [p/c]'
   [ "$(b lgat/app acme/ui)" = true ]
   [ "$(b lgat/app acme/db)" = false ]
   : > "$LOG"
-  run "$ANFS" install -y lgat/app </dev/null
+  run "$STM" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
   # nothing missing: no install but the claims (ppm and psm leave what is there), the statuses again
   not grep -q "^\(wsm\|pcm\|pmm\) install" "$LOG"
@@ -272,17 +273,17 @@ packages: [p/c]'
 
 @test "install: what another stack's record holds is not 'before'" {
   stack acme one <<<'containers: [acme/db]'
-  run "$ANFS" install -y acme/one </dev/null
+  run "$STM" install -y acme/one </dev/null
   [ "$status" -eq 0 ]
   stack lgat other <<<'containers: [acme/db]'
-  run "$ANFS" install -y lgat/other </dev/null
+  run "$STM" install -y lgat/other </dev/null
   [ "$status" -eq 0 ]
   [ "$(yq -r '.resources[0].before' "$RECORDS/lgat/other.yml")" = false ]
 }
 
 @test "install: a tool that is not installed is 69, before anything runs" {
   rm "$HOME/.local/bin/pmm"
-  run "$ANFS" install -y lgat/app </dev/null
+  run "$STM" install -y lgat/app </dev/null
   [ "$status" -eq 69 ]
   [[ "$output" == *"ppm install anfs/pmm"* ]]
   [ ! -s "$LOG" ]
@@ -305,7 +306,7 @@ packages: [acme/pcm, anfs/git]
 containers:
   - acme/ui: { status: running }
 YML
-  run "$ANFS" install -y acme/sys </dev/null
+  run "$STM" install -y acme/sys </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
   [ "${lines[0]}" = "ppm -q install -y --by stack:acme/sys --if-missing acme/pcm anfs/git" ]
@@ -323,7 +324,7 @@ YML
 stacks: [acme/tools]
 containers: [acme/ui, acme/db]
 YML
-  run "$ANFS" install -y lgat/top </dev/null
+  run "$STM" install -y lgat/top </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
   [ "${lines[0]}" = "ppm -q install -y --by stack:acme/tools --if-missing acme/pcm" ]
@@ -342,7 +343,7 @@ YML
 packages: [acme/pcm]
 containers: [acme/ui]
 YML
-  run "$ANFS" install -y acme/sys </dev/null
+  run "$STM" install -y acme/sys </dev/null
   [ "$status" -eq 69 ]
   [[ "$output" == *"pcm is still not installed after the packages"* ]]
   run cat "$LOG"
@@ -361,11 +362,11 @@ case " $* " in *" install "*) echo "ERROR: Failed to install system packages: po
 packages: [acme/pcm, anfs/git]
 containers: [acme/ui]
 YML
-  run "$ANFS" install -y acme/sys </dev/null
+  run "$STM" install -y acme/sys </dev/null
   [ "$status" -eq 1 ] || { echo "$status: $output"; return 1; }
   [[ "$output" == *"Failed to install system packages: podman"* ]]
   [[ "$output" == *"acme/pcm"*"failed"* ]]
-  [[ "$output" == *"anfs: pcm is not installed: acme/pcm failed (said above), and acme/sys has containers; once that is fixed, run anfs install acme/sys again"* ]] ||
+  [[ "$output" == *"stm: pcm is not installed: acme/pcm failed (said above), and acme/sys has containers; once that is fixed, run stm install acme/sys again"* ]] ||
     { echo "$output"; return 1; }
   [[ "$output" != *"still not installed"* ]]
 }
@@ -380,10 +381,10 @@ packages: [acme/pcm, anfs/git]
 skills: [acme/s1]
 containers: [acme/ui]
 YML
-  run "$ANFS" install -y acme/sys </dev/null
+  run "$STM" install -y acme/sys </dev/null
   [ "$status" -eq 77 ] || { echo "$status: $output"; return 1; }
   [[ "$output" == *"needs sudo; ask an admin to install: podman uidmap"* ]]
-  [[ "$output" == *"anfs: installing acme/sys needs sudo"* ]]
+  [[ "$output" == *"stm: installing acme/sys needs sudo"* ]]
   [[ "$output" != *"still not installed"* ]]
   [ ! -s "$LOG" ] || { cat "$LOG"; return 1; }   # no psm, no pcm (the ppm stub exits before its log line)
 }
@@ -396,7 +397,7 @@ packages: [acme/pcm]
 containers: [acme/ui]
 machines: [acme/vm]
 YML
-  run "$ANFS" install -y acme/sys </dev/null
+  run "$STM" install -y acme/sys </dev/null
   [ "$status" -eq 69 ]
   [[ "$output" == *"pmm is not installed"* ]]
   [ ! -s "$LOG" ]
@@ -405,10 +406,10 @@ YML
 
 @test "install: containers on a machine that can't run them are a warning, not a failure; partial" {
   touch "$ST/pcm.nomachine"
-  run "$ANFS" install -y lgat/app </dev/null
+  run "$STM" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"pcm: this Mac has no hardware virtualization"* ]]
-  [[ "$output" == *"anfs: containers need virtualization: on a host that has it, pcm up acme/ui acme/db"* ]]
+  [[ "$output" == *"stm: containers need virtualization: on a host that has it, pcm up acme/ui acme/db"* ]]
   run cat "$LOG"
   [ "${lines[1]}" = "ppm -q install -y --by stack:lgat/app --if-missing anfs/git anfs/ruby" ]
   [ "${lines[4]}" = "pmm -q install -y acme/vm" ]
@@ -417,13 +418,13 @@ YML
   grep -qx "pmm -q stop acme/vm" "$LOG"
   # recorded, not there: the stack is partial
   [ "$(yq -r '[.resources[] | select(.kind == "containers") | .resource] | join(" ")' "$RECORDS/lgat/app.yml")" = "acme/ui acme/db" ]
-  run "$ANFS" list </dev/null
+  run "$STM" list </dev/null
   [[ "$output" == *"lgat/app"$'\t'"partial"* ]]
 }
 
 @test "install: a container that fails to install is still fatal, and gets no pcm up" {
   echo acme/ui > "$ST/pcm.fail"
-  run "$ANFS" install -y lgat/app </dev/null
+  run "$STM" install -y lgat/app </dev/null
   [ "$status" -eq 1 ]
   grep -qx "pcm -q install -y acme/ui acme/db" "$LOG"
   not grep -q "^pcm up" "$LOG"
@@ -442,7 +443,7 @@ fi
 [ "$2" != install ] || touch "$ST/pcm.done"
 echo "pcm $*" >> "$LOG"
 SH
-  run "$ANFS" install -y lgat/app </dev/null
+  run "$STM" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
   grep -qx "pcm -q install -y acme/ui acme/db" "$LOG"
   grep -qx "pcm -q up acme/ui" "$LOG"
@@ -450,7 +451,7 @@ SH
 
 @test "install --build: only ppm and psm, no status; recorded" {
   rm "$HOME/.local/bin/pmm" "$HOME/.local/bin/pcm"
-  run "$ANFS" install -y --build lgat/app </dev/null
+  run "$STM" install -y --build lgat/app </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
   [ "${lines[1]}" = "ppm -q install -y --by stack:lgat/app --if-missing anfs/git anfs/ruby" ]
@@ -461,19 +462,19 @@ SH
 }
 
 @test "install: a source is 64, with the hint; -t takes only host" {
-  run "$ANFS" install -y lgat </dev/null
+  run "$STM" install -y lgat </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"did you mean anfs source install lgat"* ]]
-  run "$ANFS" install -y -t container:web lgat/app </dev/null
+  run "$STM" install -y -t container:web lgat/app </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"plan 04"* ]]
-  run "$ANFS" install -y -t host acme/base </dev/null
+  run "$STM" install -y -t host acme/base </dev/null
   [ "$status" -eq 0 ]
 }
 
 @test "install: a failed tool leaves the record of what ran" {
   printf '#!/bin/bash\n[ "$1" = list ] && { echo "[]"; exit 0; }\necho "pcm $*" >> "$LOG"; exit 1\n' > "$HOME/.local/bin/pcm"
-  run "$ANFS" install -y lgat/app </dev/null
+  run "$STM" install -y lgat/app </dev/null
   [ "$status" -eq 1 ]
   [ "$(yq -r '.resources[] | select(.kind == "packages") | .resource' "$RECORDS/lgat/app.yml" | wc -l | tr -d ' ')" = 2 ]
 }
@@ -482,7 +483,7 @@ SH
   # pcm install exits 0 and pcm up too, but nothing runs (anfs-p81v): the resource failed
   printf '#!/bin/bash\n[ "$1" = -q ] && shift\ncase "$1" in list) echo "[]" ;; *) echo "pcm $*" >> "$LOG" ;; esac\nexit 0\n' > "$HOME/.local/bin/pcm"
   chmod +x "$HOME/.local/bin/pcm"
-  run "$ANFS" install -y lgat/app </dev/null
+  run "$STM" install -y lgat/app </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"acme/db"*"failed"* ]]
   [[ "$output" == *"Installed "*" of "*" resources of lgat/app"* ]]
@@ -490,7 +491,7 @@ SH
 
 @test "install: yq not on PATH says so (69), not that stack.yml is not a map (anfs-5if9)" {
   rm "$BATS_TEST_TMPDIR/tools/yq"
-  run "$ANFS" install -y lgat/app </dev/null
+  run "$STM" install -y lgat/app </dev/null
   [ "$status" -eq 69 ]
   [[ "$output" == *"yq is required (not on PATH"* ]]
   [[ "$output" != *"not a map"* ]]
@@ -500,7 +501,7 @@ SH
   stack lgat sp <<'YML'
 spaces: [lgat/]
 YML
-  run "$ANFS" show lgat/sp </dev/null
+  run "$STM" show lgat/sp </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"stack lgat/sp: spaces: is no longer a stack's (a space is installed with wsm install)"* ]]
 }
@@ -511,20 +512,20 @@ packages: [anfs/git]
 containers:
   - acme/ui: { status: running }
 YML
-  run "$ANFS" install -y acme/sys </dev/null
+  run "$STM" install -y acme/sys </dev/null
   [ "$status" -eq 0 ]
   [ "$(yq -r '[.resources[] | select(.kind == "containers") | .resource] | join(" ")' "$RECORDS/acme/sys.yml")" = acme/ui ]
   # acme/system 0.2.0's change: the dashboard leaves the base
   stack acme sys <<<'packages: [anfs/git]'
   : > "$LOG"
-  run "$ANFS" install -y acme/sys </dev/null
+  run "$STM" install -y acme/sys </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"anfs: acme/sys no longer has containers acme/ui: left as it is, no longer acme/sys's to remove"* ]]
+  [[ "$output" == *"stm: acme/sys no longer has containers acme/ui: left as it is, no longer acme/sys's to remove"* ]]
   not grep -q '^pcm' "$LOG"
   [ "$(yq -r '[.resources[] | select(.kind == "containers")] | length' "$RECORDS/acme/sys.yml")" = 0 ]
   grep -qx 'acme/ui running' "$ST/pcm.have"
   : > "$LOG"
-  run "$ANFS" remove -y acme/sys </dev/null
+  run "$STM" remove -y acme/sys </dev/null
   [ "$status" -eq 0 ]
   not grep -q '^pcm' "$LOG"
 }
@@ -533,19 +534,19 @@ YML
   # lc-base's upgrade: its old record holds anfs/op, which its manifest renamed anfs/1password
   # and ppm upgrade's tidy cleared (no source has it)
   stack acme sys <<<'packages: [anfs/git, anfs/op]'
-  run "$ANFS" install -y acme/sys </dev/null
+  run "$STM" install -y acme/sys </dev/null
   [ "$status" -eq 0 ]
   stack acme sys <<<'packages: [anfs/git, anfs/1password]'
   sed -i.bak '/^anfs\/op /d' "$ST/ppm.have"
-  run "$ANFS" install -y acme/sys </dev/null
+  run "$STM" install -y acme/sys </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(yq -r '[.resources[] | select(.kind == "packages") | .resource] | join(" ")' "$RECORDS/acme/sys.yml")" = "anfs/git anfs/1password" ] ||
     { cat "$RECORDS/acme/sys.yml"; return 1; }
-  run "$ANFS" list </dev/null
+  run "$STM" list </dev/null
   [[ "$output" == *"acme/sys"$'\t'"installed"* ]] || { echo "$output"; return 1; }
   # one still installed keeps its claim, and its place in the record (BACKLOG)
   stack acme sys <<<'packages: [anfs/1password]'
-  run "$ANFS" install -y acme/sys </dev/null
+  run "$STM" install -y acme/sys </dev/null
   [ "$status" -eq 0 ]
   [ "$(yq -r '[.resources[] | select(.kind == "packages") | .resource] | join(" ")' "$RECORDS/acme/sys.yml")" = "anfs/git anfs/1password" ]
 }
@@ -557,7 +558,7 @@ packages: [anfs/git]
 containers:
   - acme/ui: { status: running }
 YML
-  "$ANFS" install -y acme/sys </dev/null
+  "$STM" install -y acme/sys </dev/null
   stack acme sys <<<'packages: [anfs/git]'
   stack lgat bus <<'YML'
 stacks: [acme/sys]
@@ -566,14 +567,14 @@ containers:
   - acme/ui: { status: running }
 YML
   : > "$LOG"
-  run "$ANFS" install -y lgat/bus </dev/null
+  run "$STM" install -y lgat/bus </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"acme/sys no longer has containers acme/ui"* ]]
   [ "$(yq -r '.resources[] | select(.resource == "acme/ui") | .before' "$RECORDS/lgat/bus.yml")" = false ]
   [ "$(yq -r '[.resources[] | select(.kind == "containers")] | length' "$RECORDS/acme/sys.yml")" = 0 ]
   # so removing the bus's stack removes the dashboard it now holds
   : > "$LOG"
-  run "$ANFS" remove -y lgat/bus </dev/null
+  run "$STM" remove -y lgat/bus </dev/null
   [ "$status" -eq 0 ]
   grep -qx "pcm remove -y acme/ui" "$LOG"
 }
@@ -582,10 +583,10 @@ YML
 
 @test "remove: the claimless kinds this stack installed and no other record holds; ppm and psm let go; reverse order" {
   have pcm acme/ui running
-  run "$ANFS" install -y lgat/app </dev/null
+  run "$STM" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
   : > "$LOG"
-  run "$ANFS" remove -y lgat/app </dev/null
+  run "$STM" remove -y lgat/app </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"keep   containers acme/ui: there before lgat/app"* ]]
   [[ "$output" == *"let go packages    ppm anfs/ruby anfs/git (stack:lgat/app: each removed once nobody else asks)"* ]]
@@ -600,10 +601,10 @@ YML
 }
 
 @test "remove: a resource removed by hand is skipped" {
-  run "$ANFS" install -y acme/base </dev/null
+  run "$STM" install -y acme/base </dev/null
   "$HOME/.local/bin/psm" remove acme/s1
   : > "$LOG"
-  run "$ANFS" remove -y base </dev/null
+  run "$STM" remove -y base </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"keep   skills acme/s1: already gone"* ]]
   run cat "$LOG"
@@ -612,9 +613,9 @@ YML
 }
 
 @test "remove: psm and ppm let go of the stack's claim only (--by stack:<id>)" {
-  run "$ANFS" install -y acme/base </dev/null
+  run "$STM" install -y acme/base </dev/null
   : > "$LOG"
-  run "$ANFS" remove -y base </dev/null
+  run "$STM" remove -y base </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
   [ "${lines[0]}" = "psm remove -y --by stack:acme/base acme/s1" ]
@@ -622,9 +623,9 @@ YML
 }
 
 @test "remove: STACK_REMOVE_KEEP (implode's) keeps a package from ppm's let go" {
-  run "$ANFS" install -y acme/base </dev/null
+  run "$STM" install -y acme/base </dev/null
   : > "$LOG"
-  STACK_REMOVE_KEEP="packages|anfs/git" run "$ANFS" remove -y base </dev/null
+  STACK_REMOVE_KEEP="packages|anfs/git" run "$STM" remove -y base </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"keep   packages anfs/git: removed last"* ]]
   not grep -q "^ppm remove" "$LOG"
@@ -648,7 +649,7 @@ resources:
   - { kind: containers, resource: "acme/db", from: "lgat/old", before: true }
 YML
   stack lgat old <<<'packages: [anfs/git]'
-  run "$ANFS" remove -y lgat/old </dev/null
+  run "$STM" remove -y lgat/old </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
   [ "${lines[0]}" = "PPM_MISSING_BY=none ppm install -y --by stack:lgat/old --if-missing anfs/ruby" ]
@@ -673,7 +674,7 @@ resources:
   - { kind: packages, resource: "anfs/git", from: "rws/backplane", before: true }
   - { kind: packages, resource: "anfs/op", from: "rws/backplane", before: false }
 ' > "$RECORDS/rws/backplane.yml"
-  run "$ANFS" install -y acme/base </dev/null
+  run "$STM" install -y acme/base </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"rws/backplane claims anfs/op, which no source has any more: skipped"* ]]
   [[ "$output" != *"not migrated yet"* ]]
@@ -682,7 +683,7 @@ resources:
   [ "$(yq -r '.claims' "$RECORDS/rws/backplane.yml")" = true ]
   # once: the next run does not migrate it again
   : > "$LOG"
-  run "$ANFS" install -y acme/base </dev/null
+  run "$STM" install -y acme/base </dev/null
   [[ "$output" != *"anfs/op"* ]]
 }
 
@@ -696,17 +697,17 @@ resources:
   - { kind: packages, resource: "anfs/git", from: "acme/base", before: true }
   - { kind: containers, resource: "acme/db", from: "acme/base", before: true }
 ' > "$RECORDS/acme/base.yml"
-  run "$ANFS" install -y acme/base </dev/null
+  run "$STM" install -y acme/base </dev/null
   [ "$status" -eq 0 ]
   [ "$(yq -r '.claims' "$RECORDS/acme/base.yml")" = true ]
   [ "$(yq -r '.resources[] | select(.resource == "anfs/git") | has("before")' "$RECORDS/acme/base.yml")" = false ]
   : > "$LOG"
-  run "$ANFS" install -y acme/base </dev/null
+  run "$STM" install -y acme/base </dev/null
   not grep -q "migrated\|PPM_MISSING_BY" "$LOG"
 }
 
 @test "remove: a stack that is not installed is 1" {
-  run "$ANFS" remove -y lgat/app </dev/null
+  run "$STM" remove -y lgat/app </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"not installed"* ]]
 }
@@ -714,15 +715,15 @@ resources:
 # --- list, show, path ----------------------------------------------------------------------------
 
 @test "list: every stack, installed, partial or -" {
-  run "$ANFS" list
+  run "$STM" list
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = $'lgat/app\t-\t0.2.0' ]
   [ "${lines[1]}" = $'acme/base\t-\t0.1.0' ]
-  "$ANFS" install -y acme/base </dev/null >/dev/null
-  run "$ANFS" ls
+  "$STM" install -y acme/base </dev/null >/dev/null
+  run "$STM" ls
   [ "${lines[1]}" = $'acme/base\tinstalled\t0.1.0' ]
   "$HOME/.local/bin/ppm" remove anfs/git
-  ANFS_TABLE= run "$ANFS" list --json
+  ANFS_TABLE= run "$STM" list --json
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.[] | select(.stack == "acme/base") | .status' <<< "$output")" = partial ]
   [ "$(yq -p json -r '.[] | select(.stack == "lgat/app") | .status' <<< "$output")" = null ]
@@ -730,25 +731,25 @@ resources:
 }
 
 @test "list on a terminal: the header" {
-  ANFS_TABLE=aligned run "$ANFS" list
+  ANFS_TABLE=aligned run "$STM" list
   [[ "${lines[0]}" == "STACK"*"STATUS"*"VERSION" ]]
 }
 
 @test "show: declared and actual, who brought it in; --json keys" {
   have pcm acme/ui stopped
-  run "$ANFS" show app
+  run "$STM" show app
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "lgat/app 0.2.0: the app" ]
   [[ "$output" == *$'acme/ui\tcontainers\trunning\tstopped\tlgat/app'* ]]
   [[ "$output" == *$'acme/s1\tskills\t-\t-\tacme/base'* ]]
-  ANFS_TABLE= run "$ANFS" show --json lgat/app
+  ANFS_TABLE= run "$STM" show --json lgat/app
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.[0] | keys | join(" ")' <<< "$output")" = "resource kind declared actual from" ]
   [ "$(yq -p json -r '.[] | select(.resource == "acme/ui") | .actual' <<< "$output")" = stopped ]
 }
 
 @test "path: the stack's directory" {
-  run "$ANFS" path base
+  run "$STM" path base
   [ "$status" -eq 0 ]
   [ "$output" = "$SOURCES/acme/anfs/stacks/base" ]
 }
@@ -769,17 +770,17 @@ resources:
 }
 
 @test "install and remove both ask: a stack is a group" {
-  run "$ANFS" install lgat/app </dev/null
+  run "$STM" install lgat/app </dev/null
   [ "$status" -eq 77 ]
   [[ "$output" == *"pass -y"* ]]
   [ ! -s "$LOG" ]
-  run "$ANFS" install -y lgat/app </dev/null
+  run "$STM" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
   grep -qx "ppm -q install -y --by stack:lgat/app --if-missing anfs/git anfs/ruby" "$LOG"
-  run "$ANFS" install --help
+  run "$STM" install --help
   [[ "$output" == *"--yes"* ]]
   : > "$LOG"
-  run "$ANFS" remove lgat/app </dev/null
+  run "$STM" remove lgat/app </dev/null
   [ "$status" -eq 77 ]
   [[ "$output" == *"pass -y"* ]]
   [ ! -s "$LOG" ]
@@ -836,7 +837,7 @@ resources:
   printf '  c: {resolve: auto, sources: {extra: {origin: "/nowhere"}}}\n' >> "$HOME/.config/anfs/machine.yml"
   mkdir -p "$SOURCES/c/extra/stacks/cdstack"
   printf 'version: 0.1.0\n' > "$SOURCES/c/extra/stacks/cdstack/stack.yml"
-  run "$ANFS" __complete path ''
+  run "$STM" __complete path ''
   [ "$status" -eq 0 ]
   [[ $'\n'"$output"$'\n' == *$'\n'cdstack$'\n'c/cdstack$'\n'* ]]
   [[ $'\n'"$output"$'\n' == *$'\n'app$'\n'lgat/app$'\n'* ]]

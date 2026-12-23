@@ -91,8 +91,8 @@ A **stack** names resources of several kinds to install together:
 | `chorus` | stack | the bus (NATS, anfsd), the dashboard running, and chorus. Install it to scale up to several machines or agents |
 | `cim-lab` | stack | a lab host: pmm, qemu, pmm's networks, cim, fnox |
 
-`anfs install <stack>` installs one, `anfs remove <stack>` takes it away again, and
-`anfs show <stack>` says what is declared and what is there.
+`stm install <stack>` installs one, `stm remove <stack>` takes it away again, and
+`stm show <stack>` says what is declared and what is there.
 
 ## Spaces
 

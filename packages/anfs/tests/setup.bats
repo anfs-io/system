@@ -216,9 +216,9 @@ stub() {  # stub <cmd> <body>
   [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "ppm install -y -f -s rws/anfs" ]
 }
 
-@test "_setup_toolkit: anfs install system's 77 (sudo nobody here can give) is setup's 77, said; no extra package tried (anfs-d29d)" {
+@test "_setup_toolkit: stm install system's 77 (sudo nobody here can give) is setup's 77, said; no extra package tried (anfs-d29d)" {
   setup_fns
-  stub anfs 'echo "anfs: installing anfs/system needs sudo (said above)" >&2; exit 77'
+  stub stm 'echo "anfs: installing anfs/system needs sudo (said above)" >&2; exit 77'
   stub ppm "echo \"ppm \$*\" >> '$BATS_TEST_TMPDIR/calls'"
   run _setup_toolkit acme/extra
   [ "$status" -eq 77 ] || { echo "$status: $output"; return 1; }
@@ -226,7 +226,7 @@ stub() {  # stub <cmd> <body>
   [[ "$output" == *"run anfs setup again"* ]]
   [ ! -e "$BATS_TEST_TMPDIR/calls" ]
   # any other failure is the same as before: the run stops with it
-  stub anfs 'exit 3'
+  stub stm 'exit 3'
   run _setup_toolkit
   [ "$status" -eq 3 ]
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # anfs setup --repo, run for real end to end (anfs-ymo3, anfs-khyn's lifecycle run 4): a user source
 # whose anfs package ships anfs.env (a layer of anfs/anfs's) keeps that link, recorded in its
-# tracker, after the whole install (the base packages, the repo's -f install, `anfs install system`).
+# tracker, after the whole install (the base packages, the repo's -f install, `stm install system`).
 # In a temp $HOME with the XDG variables inside it: --sources DIR links anfs/kernel (this checkout)
 # and an empty anfs/extensions (DIR/anfs/kernel, DIR/anfs/extensions); --repo is a file:// bare repo built here. Real git, yq, anfs and ppm; brew, mise and
 # the service managers are stubs that log (nothing reaches this machine's Homebrew or launchd).
@@ -58,7 +58,7 @@ setup() {
 
 tracks() { yq -e ".files[] | select(. == \"$2\")" "$HOME/.local/state/ppm/installed/$1.yml" >/dev/null; }
 
-@test "anfs setup --repo, then anfs install system: the repo's anfs.env stays linked and tracked (anfs-ymo3)" {
+@test "anfs setup --repo, then stm install system: the repo's anfs.env stays linked and tracked (anfs-ymo3)" {
   run timeout 300 anfs setup --sources "$DIR" --repo "$URL" </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ -L "$HOME/.config/anfs/anfs.env" ] || { ls -l "$HOME/.config/anfs"; return 1; }

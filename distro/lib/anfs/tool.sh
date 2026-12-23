@@ -474,7 +474,7 @@ _tc_onboard() {
   # <org>/<name> id in a prompt: a newcomer has never heard of them. A tool's name counts as written
   # (case-sensitive: "Bitwarden", the product, is not the command bitwarden) or in backticks (any
   # case); a word that is a package's title (title: in its source's packages) is a product's name.
-  local tools="anfs ppm pcm pmm psm wsm" titles="" f
+  local tools="anfs ppm pcm pmm psm wsm stm" titles="" f
   for f in "$pkg"/home/.local/bin/*; do [[ ! -f "$f" ]] || tools+=" ${f##*/}"; done
   for f in "${pkg%/*}"/*/package.yml; do
     [[ ! -f "$f" ]] || titles+="$(yq -r '.title // ""' "$f" 2>/dev/null)"$'\x1f'

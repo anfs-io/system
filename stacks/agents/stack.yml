@@ -7,7 +7,7 @@ description: "Agents run for you: the bus, anfsd, agm and their skills"
 # (anfs/agm) runs the agents, their harnesses and a space's lifecycle hooks (its guard among them).
 # The dashboard is its own stack (ui). Every tool records its events in the per-space log files
 # whether this is installed or not; installed later, anfsd ships the history already on disk.
-# `anfs remove agents` stops and removes them again; the toolkit stays.
+# `stm remove agents` stops and removes them again; the toolkit stays.
 stacks: [anfs/system]
 packages: [anfs/nats, anfs/anfsd, anfs/agm]
 # The skills an agent working here needs, linked from this source (live), not copies: agm's (the

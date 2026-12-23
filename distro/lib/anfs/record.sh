@@ -14,7 +14,7 @@
 #   manual            the person, by hand (ppm install, psm add). `hand`, its name before
 #                     2026-12-14, reads as manual (a claim, a <missing>, a record's by:) and is
 #                     written back as manual
-#   stack:<id>        anfs install|remove of a stack (stack:anfs/system)
+#   stack:<id>        stm install|remove of a stack (stack:anfs/system)
 #   space:<id>        a space's (wsm; not built yet)
 #   package:<pkg>     a package asks for it (psm: a package's skills; not built yet)
 #   onboard           anfs onboard (not built yet)

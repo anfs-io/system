@@ -136,7 +136,7 @@ anfs_service_write() {
 # Records in $ANFS_STATE_HOME/linger one line: <result> TAB <epoch> TAB <how, or what refused>; a
 # refusal recorded in the last minute is not tried again (the next hook of the same install).
 # What happened is said through ppm's user_notice when a hook runs it (a note even under -q, which
-# anfs install runs ppm with: a changed host setting is never silent), user_message with an older
+# stm install runs ppm with: a changed host setting is never silent), user_message with an older
 # ppm, else on stderr.
 _anfs_svc_say() {
   if declare -F user_notice >/dev/null; then user_notice "$1"

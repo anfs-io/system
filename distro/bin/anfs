@@ -9,9 +9,9 @@
 #   machines/    pmm   machines, the images they run from and the networks they are on
 #   skills/      psm   agent skills
 #   spaces/      wsm   spaces (any directory with a space.yml)
-#   stacks/      anfs  stacks: manifests of the others, applied together (lib/anfs/stacks.sh)
-# and the tools each read their own directory of every source. anfs's own resource is the stack;
-# it adds the commands that span the tools: install a whole source, and implode the whole toolkit.
+#   stacks/      stm   stacks: manifests of the others, applied together (lib/anfs/stacks.sh)
+# and the tools each read their own directory of every source. anfs adds the commands that span
+# the tools: install a whole source, and implode the whole toolkit.
 #
 # Commands (<source> is a source id: anfs/anfs, anfs/kernel):
 #   organization <add|remove|list|show|set|migrate>
@@ -20,8 +20,6 @@
 #   source <add|remove|list|show|set|ssh|update>
 #                                      their sources (each organisation's organization.yml)
 #   source push [source...|--all] [-n] push sources ahead of their upstream (lib/anfs/repo.sh)
-#   list | show | install | remove | path   stacks (lib/anfs/stacks.sh): the manifest, applied
-#                                      tool by tool, and its record for remove
 #   source install [-y] <source>...    every resource of each source, tool by tool
 #   onboard [--check] [step...]        from a fresh install to yours: what your sources offer,
 #                                      your own repo, and the steps installed packages bring
@@ -99,7 +97,7 @@ if [[ -f "$ANFS_LIB_DIR/rpc.sh" ]]; then source "$ANFS_LIB_DIR/rpc.sh"; fi
 source "$ANFS_LIB_DIR/cli.sh"
 CLI_TOOL=anfs
 CLI_DESCRIPTION="the toolkit: stacks of packages, containers, VMs, skills and spaces"
-CLI_COMMON="list install remove show organization source"
+CLI_COMMON="setup source organization stack package"
 # The config group (lib/anfs/config.sh): anfs's own settings, and --all for every tool's
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/config.sh" ]]; then source "$ANFS_LIB_DIR/config.sh"; fi
@@ -298,31 +296,6 @@ Install everything a source (<org>/<label>) or a whole organisation
 skills (psm) and spaces (wsm), in that order, each resource by its
 address (<org>/<resource>). To pick single resources use the tool
 itself." --opt "-y --yes: Do not ask before installing whole sources" --arg "source..."
-# Stacks, anfs's own resource (lib/anfs/stacks.sh)
-cli_cmd list "Every stack in every source: STACK STATUS VERSION
-
-Every stack in every source: STACK STATUS VERSION (installed, partial, -)" --alias ls \
-  --table "STACK:stack STATUS:status VERSION:version" --grant read
-cli_cmd show "A stack's resources, in install order, and their status
-
-A stack's resources through the stacks it depends on, in install
-order: declared and actual status, and the stack that brought each in" --arg "stack" \
-  --table "RESOURCE:resource KIND:kind DECLARED:declared ACTUAL:actual FROM:from" --grant read
-cli_cmd install "Install stacks, and the stacks they depend on
-
-Install stacks: the stacks they depend on, then packages, skills,
-spaces, containers and machines, each kind by its tool,
-then the status: entries. Recorded, for remove." \
-  --opt "-y --yes: Do not ask before installing the plan" \
-  --opt "-t --target TARGET: Where: host (the default; the only one for now)" \
-  --opt "--build: Only what belongs in an image: packages and skills" --arg "stack..."
-cli_cmd remove "Undo stacks: what their install added
-
-Undo stacks: what their install put here that was not here before
-and no other installed stack holds, in reverse order" --alias rm \
-  --opt "-y --yes: Do not ask before removing" \
-  --opt "-t --target TARGET: Where: host (the default; the only one for now)" --arg "stack..."
-cli_cmd path "Print a stack's directory" --arg "stack" --grant read --result text
 # A step's options are its questions, declared by the package that owns it (package.yml
 # onboard.steps[].questions; anfs's own in anfs/anfs's), so they are read only when the line is
 # about onboard: one yq over the sources' package.yml files
@@ -380,7 +353,7 @@ anfs-io/tap/anfs; again is safe): GitHub's host keys, the source core
 (cloned at the tag of this anfs's release, so the packages and anfs are
 in step; a pre-release follows main), core's base packages (anfs/ppm,
 anfs/anfs), your repo (--repo), the other sources, then the toolkit
-(anfs install system) and any packages named. --dev makes this a
+(stm install system) and any packages named. --dev makes this a
 developer's machine: ~/.local/bin/{anfs,ppm} and ANFS_LIB are the core
 checkout's distro/, so a pull of core is live (an installed formula is
 then ignored). Writes nothing into your shell's config." \
@@ -405,7 +378,7 @@ package carry it" \
   --arg "shell" --grant read --result text \
   --example 'eval "$(anfs shell init zsh)"  # in ~/.zshrc'
 cli_cmd log "Print the log every tool writes; of one tool when named" \
-  --opt "-f --follow: Keep printing as it grows" --arg "[tool]" --grant read
+  --opt "-f --follow: Keep printing as it grows" --arg "[tool]" --grant read --result text
 cli_cmd rpc "The toolkit's API: JSON-RPC 2.0 on stdin, responses on stdout
 
 The toolkit's API: a JSON-RPC 2.0 request per line on stdin, its
@@ -470,6 +443,7 @@ _anfs_tool machine   pmm "Machines, their images and networks"
 _anfs_tool skill     psm "Agent skills"
 _anfs_tool space     wsm "Spaces"
 _anfs_tool device    dvm "Devices: a device's record and its joins to a hub"
+_anfs_tool stack     stm "Stacks: resources applied together"
 ANFS_TOOL_OF[iso]=iso
 cli_cmd iso "ISOs: the catalog and the store (iso <command>)"
 
@@ -812,9 +786,7 @@ cmd_source_push() {
 complete_source() { gitsrc_collect 2>/dev/null; printf '%s\n' "${GITSRC_NAMES[@]}"; }
 complete_organization() { gitsrc_collect 2>/dev/null; printf '%s\n' "${GITSRC_O_NAMES[@]}"; }
 complete_tool()   { printf '%s\n' $ANFS_TOOLS; }
-complete_stack()  { anfs_complete_kind stacks; }
 
-# Stacks: the work is lib/anfs/stacks.sh's
 # anfs tool (lib/anfs/tool.sh): sourced only for these commands
 _tool_lib() {
   # shellcheck source=/dev/null
@@ -824,18 +796,6 @@ _tool_lib() {
 cmd_tool_new()   { _tool_lib anfs_tool_new; anfs_tool_new "$@"; }
 cmd_tool_check() { _tool_lib anfs_tool_check; anfs_tool_check "$@"; }
 
-cmd_list()    { _need_lib stack_list stacks.sh; stack_list; }
-cmd_show()    { _need_lib stack_show stacks.sh; stack_show "$1"; }
-cmd_path()    { _need_lib stack_path stacks.sh; stack_path "$1"; }
-cmd_install() {
-  _need_lib stack_install stacks.sh
-  gitsrc_update_stale >/dev/null 2>&1 || true
-  stack_install "${CLI_OPT[yes]:-false}" "${CLI_OPT[build]:-false}" "${CLI_OPT[target]:-}" "$@"
-}
-cmd_remove() {
-  _need_lib stack_remove stacks.sh
-  stack_remove "${CLI_OPT[yes]:-false}" "${CLI_OPT[target]:-}" "$@"
-}
 
 # True when <source> (an organisation: any of its sources) holds <kind>/
 _src_install_has() {
@@ -867,6 +827,8 @@ cmd_source_install() {
     dir=$(gitsrc_dir "$src")
     [[ -d "$dir" ]] || anfs_die_next "anfs source update $src" "source '$src' is not cloned yet"
     for t in $ANFS_TOOLS; do
+      # a stack is installed by its name (stm install), never with all of its source's
+      [[ "$t" != stm ]] || continue
       for tld in $(anfs_tool_dir "$t"); do
         _src_install_has "$src" "$tld" && plan="$plan  $src: $tld ($t)"$'\n'
       done
@@ -874,15 +836,15 @@ cmd_source_install() {
   done
   [[ -n "$plan" ]] || die "nothing to install: ${srcs[*]} hold none of: $GITSRC_DIRS"
 
-  printf 'anfs install:\n%s' "$plan"
+  printf 'anfs source install:\n%s' "$plan"
   $yes || confirm "install changes this machine" "Install?"
 
   # One tool at a time across all the sources: packages bring the software containers and skills
   # run on, and spaces come last so whatever they open has been installed. Each runs quietly
   # (-q: only what failed), and anfs says a line for each (units/cli/06's A)
   local rc=0 n=0 failed=""
-  anfs_item_width $ANFS_TOOLS
-  for t in $ANFS_TOOLS; do
+  anfs_item_width ${ANFS_TOOLS% stm}
+  for t in ${ANFS_TOOLS% stm}; do
     local -a specs=()
     tld=""
     for src in "${srcs[@]}"; do
@@ -934,11 +896,11 @@ cmd_source_install() {
   return $rc
 }
 
-# Implode is `anfs remove system` and what comes after the tools. In order:
+# Implode is `stm remove system` and what comes after the tools. In order:
 #   1. every other installed stack, the last installed first, so none holds a toolkit resource
 #   2. each installed tool's implode but ppm's (wsm psm pmm pcm): their state, and what they hold
 #      outside a stack. A tool that is not installed is skipped (pmm on a default install).
-#   3. `anfs remove system`: ppm removes the toolkit's packages, keeping anfs/ppm and anfs/anfs
+#   3. `stm remove system`: ppm removes the toolkit's packages, keeping anfs/ppm and anfs/anfs
 #   4. ppm implode: those two, the packages installed outside a stack, ppm's own dirs. With no
 #      system record (a machine installed before stacks) it is what removes the toolkit.
 #   5. the sources, anfs's dirs, the links; with --all the bootstrap
@@ -956,14 +918,15 @@ cmd_implode() {
     done < <(stack_installed_reverse)
   fi
   local tools=""
-  for t in $ANFS_TOOLS; do [[ "$t" == ppm ]] || tools="$t $tools"; done
+  # stm has no implode: its stacks are step 1's and 3's
+  for t in $ANFS_TOOLS; do [[ "$t" == ppm || "$t" == stm ]] || tools="$t $tools"; done
 
   echo "anfs implode runs, in order:"
   declare -F anfs_rpc_socket_remove >/dev/null && echo "  the toolkit API's socket: unloaded, its unit files and tokens deleted"
-  [[ ${#others[@]} -eq 0 ]] || echo "  anfs remove ${others[*]} (the other installed stacks, last installed first)"
+  [[ ${#others[@]} -eq 0 ]] || echo "  stm remove ${others[*]} (the other installed stacks, last installed first)"
   echo "  ${tools% } implode (each installed tool's; each lists what it removes)"
   if [[ -n "$system" ]]; then
-    echo "  anfs remove $system (the toolkit's packages), then ppm implode"
+    echo "  stm remove $system (the toolkit's packages), then ppm implode"
   else
     echo "  ppm implode (no system stack recorded: it removes the toolkit)"
   fi
@@ -985,7 +948,7 @@ cmd_implode() {
   fi
   # A stack's remove exits on failure: each in a subshell, so the rest still runs
   for q in ${others[@]+"${others[@]}"}; do
-    echo "== anfs remove $q"
+    echo "== stm remove $q"
     ( stack_remove true "" "$q" ) || { echo "anfs: remove $q failed; continuing" >&2; rc=1; }
   done
   # Spaces, skills and containers before the software under them
@@ -993,7 +956,7 @@ cmd_implode() {
     _implode_tool "$t" || rc=1
   done
   if [[ -n "$system" ]]; then
-    echo "== anfs remove $system"
+    echo "== stm remove $system"
     # ppm and anfs stay for ppm implode: removing ppm's package would leave its dirs behind
     ( STACK_REMOVE_KEEP="packages|anfs/ppm packages|anfs/anfs" stack_remove true "" "$system" ) ||
       { echo "anfs: remove $system failed; continuing" >&2; rc=1; }

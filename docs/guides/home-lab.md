@@ -28,14 +28,14 @@ editing a file, and can rebuild it from nothing.
 
 | Tool | Role here | Reference |
 | --- | --- | --- |
-| ppm, `anfs install` | install the tools on the machine you drive the lab from | [ppm](../../packages/ppm/README.md) |
+| ppm, `stm install` | install the tools on the machine you drive the lab from | [ppm](../../packages/ppm/README.md) |
 | pmm | virtual metal: the lab's nodes as VMs, their networks, snapshots | `pmm help`, [the proxmox image](https://github.com/anfs-io/stack/blob/main/images/proxmox/README.md) |
 | pcm | the site's services on the site host: telemetry, DNS, OpenBao | [pcm](../../packages/pcm/README.md) |
 | cim | the site: hosts, cluster, network, services, converged in layers | [cim](https://github.com/anfs-io/stack/blob/main/packages/cloud-infrastructure-manager/README.md) |
 
 ```mermaid
 flowchart TB
-  A["install anfs<br/>install.sh"] --> B["anfs install cim-lab<br/>pmm, qemu, pmm-network, cim, fnox"]
+  A["install anfs<br/>install.sh"] --> B["stm install cim-lab<br/>pmm, qemu, pmm-network, cim, fnox"]
   B --> C{"real machines<br/>or a lab?"}
   C -->|a lab| D["pmm: nodes as VMs<br/>pmm.yml, pmm up"]
   C -->|real machines| E["cim device discover / define<br/>prepare, enroll"]
@@ -55,7 +55,7 @@ the VMs run on: amd64 Linux with KVM, and nested virtualization on for Proxmox n
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh | bash
-anfs install cim-lab
+stm install cim-lab
 ```
 
 The `cim-lab` stack installs pmm and qemu (the machines), `anfs/pmm-network` (libvirt and

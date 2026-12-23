@@ -1,0 +1,6 @@
+version: 0.51.0-dev.7
+author: rjayroach
+description: "stm's shell integration: completion, the shell reloaded after an install"
+# The stm command is the installed anfs's (core's distro/bin/stm, beside ppm; the stacks' work is
+# lib/anfs/stacks.sh); this package is what of it goes in your home (core AGENTS.md, "Stacks")
+depends: [anfs/anfs]

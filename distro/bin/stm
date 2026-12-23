@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# stm — the stack manager: stacks, manifests of the other resources, applied together
+#
+# A stack is stacks/<name>/stack.yml in a source, resolved like any resource (<org>/<name>, or a
+# bare name through the priority order). stm installs one tool by tool (ppm, psm, pcm, pmm: each
+# kind by its own tool, claiming with --by stack:<id>), records what it touched, and removes what
+# that record says it added. The work is lib/anfs/stacks.sh's; `anfs stack <command>` is this
+# line (anfs's Tools section). Its records stay anfs's: $ANFS_STATE_HOME/stacks/<org>/<name>.yml.
+#
+# Commands:
+#   list | show <stack> | path <stack>      every stack, one's resources, its directory
+#   install [-y] [-t host] [--build] <stack>...
+#   remove [-y] [-t host] <stack>...        undo what the record says the install added
+set -euo pipefail
+# lib/anfs: ANFS_LIB when set, else this command's own: <prefix>/lib/anfs beside its <prefix>/bin,
+# its links followed until one has it (core AGENTS.md, "Where the library is")
+_anfs_lib=${ANFS_LIB:-}
+if [ -z "$_anfs_lib" ]; then
+  case $0 in /*) _anfs_lib=$0 ;; *) _anfs_lib=$PWD/$0 ;; esac
+  while [ ! -d "${_anfs_lib%/*/*}/lib/anfs" ] && [ -L "$_anfs_lib" ]; do
+    _anfs_l=$(readlink "$_anfs_lib"); case $_anfs_l in /*) _anfs_lib=$_anfs_l ;; *) _anfs_lib=${_anfs_lib%/*}/$_anfs_l ;; esac
+  done
+  _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
+fi
+# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
+
+# The bash floor, first: re-execs under bash 5 when this is macOS's 3.2 (lib/anfs/bash.sh)
+# shellcheck source=/dev/null
+source "$_anfs_lib/bash.sh"
+# shellcheck source=/dev/null
+source "$_anfs_lib/paths.sh"
+for _lib in log.sh callbacks.sh table.sh sources.sh; do
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/$_lib"
+done
+anfs_gitsrc_env
+for _lib in resolve.sh stacks.sh cli.sh; do
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/$_lib"
+done
+
+CLI_TOOL=stm
+CLI_DESCRIPTION="stacks: manifests of packages, skills, containers and machines, applied together"
+CLI_COMMON="list show install remove"
+cli_cmd list "Every stack in every source: STACK STATUS VERSION
+
+Every stack in every source: STACK STATUS VERSION (installed, partial, -)" --alias ls \
+  --table "STACK:stack STATUS:status VERSION:version" --grant read
+cli_cmd show "A stack's resources, in install order, and their status
+
+A stack's resources through the stacks it depends on, in install
+order: declared and actual status, and the stack that brought each in" --arg "stack" \
+  --example "stm show anfs/system" \
+  --table "RESOURCE:resource KIND:kind DECLARED:declared ACTUAL:actual FROM:from" --grant read
+cli_cmd install "Install stacks, and the stacks they depend on
+
+Install stacks: the stacks they depend on, then packages, skills,
+containers and machines, each kind by its tool, then the status:
+entries. Recorded, for remove." \
+  --opt "-y --yes: Do not ask before installing the plan" \
+  --opt "-t --target TARGET: Where: host (the default; the only one for now)" \
+  --opt "--build: Only what belongs in an image: packages and skills" --arg "stack..." \
+  --example "stm install anfs/agents"
+cli_cmd remove "Undo stacks: what their install added
+
+Undo stacks: what their install put here that was not here before
+and no other installed stack holds, in reverse order" --alias rm \
+  --opt "-y --yes: Do not ask before removing" \
+  --opt "-t --target TARGET: Where: host (the default; the only one for now)" --arg "stack..." \
+  --example "stm remove anfs/agents"
+cli_cmd path "Print a stack's directory" --arg "stack" --example "stm path anfs/system" \
+  --grant read --result text
+cli_standard
+
+# What cli.sh asks for on a tab press (complete_<kind>)
+complete_stack() { anfs_complete_kind stacks; }
+
+cmd_list() { stack_list; }
+cmd_show() { stack_show "$1"; }
+cmd_path() { stack_path "$1"; }
+cmd_install() {
+  gitsrc_update_stale >/dev/null 2>&1 || true
+  stack_install "${CLI_OPT[yes]:-false}" "${CLI_OPT[build]:-false}" "${CLI_OPT[target]:-}" "$@"
+}
+cmd_remove() { stack_remove "${CLI_OPT[yes]:-false}" "${CLI_OPT[target]:-}" "$@"; }
+
+cli_dispatch "$@"

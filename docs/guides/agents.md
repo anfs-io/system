@@ -39,8 +39,8 @@ flowchart LR
 
 | Command | Brings |
 | --- | --- |
-| `anfs install agents` | the `agents` stack: agm, the bus (NATS, anfsd) for several machines or agents, and the skills (`agm`, `dsm`, `orient`) |
-| `anfs install ui` | the `ui` stack: the dashboard, running, on the agents stack |
+| `stm install agents` | the `agents` stack: agm, the bus (NATS, anfsd) for several machines or agents, and the skills (`agm`, `dsm`, `orient`) |
+| `stm install ui` | the `ui` stack: the dashboard, running, on the agents stack |
 
 Then `agm sync` puts agm's hooks into each harness you have installed. `agm check` says how each
 one is; after you install a harness later, run `agm sync` again.

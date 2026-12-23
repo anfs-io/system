@@ -12,7 +12,7 @@ zsh or bash, makes its shell the login shell; `none`: neither). `ppm config list
 reads and writes them.
 
 That is deliberate. ppm has no separate update mechanism, no self-updater and no special case in
-the installer beyond the first bootstrap: `ppm install anfs/ppm` (or `anfs install system`, the whole toolkit) is how ppm updates itself, and a
+the installer beyond the first bootstrap: `ppm install anfs/ppm` (or `stm install system`, the whole toolkit) is how ppm updates itself, and a
 higher-priority repo can override any single file it ships — its default configuration, its shell
 snippets — the same way it would override a file from any other package.
 
@@ -137,7 +137,7 @@ link is ok for a lower one. A terminal lists what is not ok (`--all`: everything
 
 Each installed package's tracker (`~/.local/state/ppm/installed/<source>/<package>.yml`) says who
 asked for it, in `by:`: `manual` (you ran `ppm install`), the label a caller passed with
-`--by <claim>` (`anfs install` of a stack passes `stack:<org>/<stack>`; ppm stores it and
+`--by <claim>` (`stm install` of a stack passes `stack:<org>/<stack>`; ppm stores it and
 matches it on remove, and never reads anything into it), `dep:<source>/<package>` (an installed
 package depends on it). A tracker written
 before `by:` existed reads as `manual`, so nothing installed already is ever pruned unasked. A
@@ -147,10 +147,10 @@ before `by:` existed reads as `manual`, so nothing installed already is ever pru
   Otherwise it stays and ppm says who still asks (`keep   anfs/node: still asked for by
   stack:anfs/system`). Removing what an installed package depends on is refused, naming it;
   `-f` removes it anyway, saying what it breaks.
-- `ppm remove --by <claim>` lets go of that claim the same way (`anfs remove <stack>` does): what
+- `ppm remove --by <claim>` lets go of that claim the same way (`stm remove <stack>` does): what
   you also installed by hand stays.
 - `ppm install --if-missing` leaves a package already installed as it is (any version) and only
-  adds the claim; what is missing is installed. `anfs install` passes it for a stack.
+  adds the claim; what is missing is installed. `stm install` passes it for a stack.
 - `ppm prune` removes what nobody asks for any more, such as the dependencies of a package you
   removed (`-n` lists them).
 - A package whose source no longer has it (`gone` in `ppm list`) is removed from its tracker.

@@ -18,7 +18,7 @@
 #   5. the other sources (`anfs source update`; with --sources, DIR's linked first). DIR is laid out
 #      like the sources' directory: DIR/<org>/anfs for an organisation's default source,
 #      DIR/<org>/<label> for any other (sources.sh's gitsrc_subdir)
-#   6. the toolkit: `anfs install system` (the stack anfs/system), then any packages named
+#   6. the toolkit: `stm install system` (the stack anfs/system), then any packages named
 #   7. --dev: a developer's machine runs core's checkout: ~/.local/bin/{anfs,ppm} link to
 #      <core>/distro/bin, and ANFS_LIB (anfs.local.env) is <core>/distro/lib/anfs, so the
 #      services use it too. An installed formula is then ignored
@@ -178,7 +178,7 @@ _setup_repo() {
 # here can give) is setup's 77, said
 _setup_toolkit() {
   local rc=0 pkg
-  "$ANFS_DISTRO_BIN/anfs" install system -y </dev/null || rc=$?
+  "$ANFS_DISTRO_BIN/stm" install system -y </dev/null || rc=$?
   if (( rc == 77 )); then
     anfs_warn "the toolkit needs sudo for a step (said above): once an admin has done it, or in a terminal, run anfs setup again"
     exit 77
@@ -197,7 +197,7 @@ _setup_dev() {
   local core="$ANFS_CORE_DIR" t
   [[ -x "$core/distro/bin/anfs" ]] || anfs_die "--dev: $(anfs_display "$core") has no distro/bin/anfs"
   mkdir -p "$ANFS_BIN_DIR"
-  for t in anfs ppm; do
+  for t in anfs ppm stm; do
     ln -sfn "$core/distro/bin/$t" "$ANFS_BIN_DIR/$t"
   done
   "$core/distro/bin/anfs" config set "ANFS_LIB=$core/distro/lib/anfs" </dev/null >/dev/null ||

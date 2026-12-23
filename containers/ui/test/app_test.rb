@@ -422,7 +422,7 @@ class AppEventsPageTest < AppPagesTest
     get "/admin/events"
 
     assert_has last_response.body, "Bus broken", "ppm install -r anfs/nats", "every 5 minutes"
-    refute_has last_response.body, "Bus off", "anfs install chorus"
+    refute_has last_response.body, "Bus off", "install chorus"
   end
 
   test "shows the bus as the top bar's dot: its state and since when on hover, and in a popover on a click or " \

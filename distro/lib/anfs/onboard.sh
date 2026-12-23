@@ -625,7 +625,7 @@ _ob_discover() {
 #
 # A profile is a stack named onboard-* in a source (core's onboard-minimal, onboard-full). Its
 # packages' steps are in play though nothing is installed yet (--collect asks them); applying it
-# is `anfs install -y <profile>` (the packages claimed by the stack, as any stack's: `anfs remove
+# is `stm install -y <profile>` (the packages claimed by the stack, as any stack's: `stm remove
 # <profile>` is its undoing). Only a stack's own packages: not those of the stacks it names. When
 # no source has a profile, there is no question; `none` (-y's default) keeps today's walk, the
 # steps of what is installed.
@@ -758,15 +758,16 @@ _onboard_profile_detect() {
   return 1
 }
 
-# The profile, installed as the stack it is (anfs install -y: the plan is the walk's)
+# The profile, installed as the stack it is (stm install -y: the plan is the walk's)
 _onboard_profile() {
-  local yml rel bin="$ANFS_DISTRO_BIN/anfs"
+  local yml rel bin="$ANFS_DISTRO_BIN/stm"
   ! _onboard_profile_detect || return 0
   [[ -n "${CLI_OPT[profile]:-}" ]] || return 1
   yml=$(_ob_profile_yml)
   _ob_stack_id "$yml"; rel="$REPLY"
-  [[ -x "$0" ]] && bin="$0"
-  "$bin" install -y "$rel" || anfs_die "anfs install $rel failed"
+  # the stm beside the anfs that runs (a checkout's, a job's)
+  [[ ! -x "${0%/*}/stm" ]] || bin="${0%/*}/stm"
+  "$bin" install -y "$rel" || anfs_die "stm install $rel failed"
   hash -r
   _onboard_profile_detect
 }
@@ -1586,7 +1587,7 @@ _ob_dry_step() {
       fi
       _ob_stack_id "$(_ob_profile_yml)"; rel="$REPLY"
       mapfile -t picks < <(yq -r '.packages[]? | ((select(kind == "scalar")) // (keys | .[0]))' "$(_ob_profile_yml)" 2>/dev/null)
-      _ob_say "   would install the stack $rel (anfs install -y $rel), claiming:"
+      _ob_say "   would install the stack $rel (stm install -y $rel), claiming:"
       [[ ${#picks[@]} -eq 0 ]] || _ob_dry_claims "stack:$rel" "${picks[@]}"
       ;;
     packages:)

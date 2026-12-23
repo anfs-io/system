@@ -21,12 +21,12 @@ anfs does about that today, how far each part holds, and what it does not do yet
 
 ## What a dispatched agent may not run
 
-When anfsd starts an agent for you (a rule's run), it hands it a fixed list of commands it may
-not run: `git push`; installing or removing packages and spaces (`ppm install`, `anfs install`,
-`wsm install`, their removes, `anfs implode`); changing the organisations and sources (`anfs
-source add|remove|set|update`, `anfs organization add|remove|set`); closing reports; `gh`,
-`sudo`, `launchctl`, `systemctl`; and the bus, the agents and your inbox (`anfs bus`, `anfs
-agent`, `anfs inbox`). Merging, installing and pushing what an agent made are yours: anfsd waits
+When anfsd starts an agent for you (a rule's run), the agent may not run `git push`, `gh`,
+`sudo`, `launchctl`, `systemctl` or the toolkit's API, nor any command of the toolkit that
+changes something (installing or removing packages, stacks and spaces, changing the
+organisations and sources, closing reports, the bus, the agents, your inbox) unless the rule
+that started it names that command. The list is read from the commands themselves, so a new or
+renamed command is denied until a rule names it. Reading is allowed. Merging, installing and pushing what an agent made are yours: anfsd waits
 for your answer in `anfs inbox`, or lands it by itself only where a space's `approvals:` say
 `auto`.
 

@@ -128,7 +128,7 @@ any package, README or not. The packages with a README:
 | [`truenas`](https://github.com/anfs-io/stack/blob/main/images/truenas/README.md) | TrueNAS 27 installed through its installer's API; the lab's NAS, amd64 |
 
 Stack's stacks: `cim-lab` (a lab host); the agents and the dashboard are core's `agents` and
-`ui` stacks. `anfs show <stack>` lists what one installs. Stack's skills
+`ui` stacks. `stm show <stack>` lists what one installs. Stack's skills
 are in [skills/](https://github.com/anfs-io/stack/tree/main/skills): `project-eval`, `ruby-ui`,
 `ux-design`.
 
