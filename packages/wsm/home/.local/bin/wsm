@@ -2246,9 +2246,16 @@ _mcp_list() {
   REPLY='[]'
   [[ -f "$f" ]] || return 0
   local ok='((.name | tag) == "!!str") and (.name // "" | tostring | test("^[a-z0-9][a-z0-9_-]*$")) and ((((.command | tag) == "!!seq") and (.command | length) > 0 and ([.command[] | select(tag != "!!str")] | length) == 0 and .url == null and .headers == null) or (((.url | tag) == "!!str") and (.url // "" | tostring | test("^https?://[^[:space:]]+$")) and .command == null and (.headers == null or (((.headers | tag) == "!!seq") and (.headers | length) > 0 and ([.headers[] | select(tag != "!!str")] | length) == 0))))'
-  bad=$(yq -r '[.mcp[]? | select(('"$ok"') | not) | (.name // "(no name)") | tostring] | join(", ")' "$f" 2>/dev/null) || bad=""
+  # every document of the file at once (eval-all), so the list is one array however many there
+  # are: a space.yml that is two (a --- below its first lines, as an old wsm id --new left one,
+  # anfs-jk1v0) is said, and its entries still go as one list
+  local docs
+  bad=$(yq ea -r '[.] | (length | tostring) + "	" + ([.[] | .mcp[]? | select(('"$ok"') | not) | (.name // "(no name)") | tostring] | join(", "))' "$f" 2>/dev/null) || bad=""
+  docs="${bad%%$'\t'*}" bad="${bad#*$'\t'}"
+  [[ ! "$docs" =~ ^[0-9]+$ ]] || (( docs <= 1 )) ||
+    warn "$id: $(anfs_display "$f") is $docs YAML documents (a --- below its first line): read as one; take the --- out"
   [[ -z "$bad" ]] || warn "$id: mcp: left out (a name, and command: [...] or url: with optional headers: [...]): $bad"
-  REPLY=$(yq -o json -I0 '[.mcp[]? | select('"$ok"') | pick(["name", "command", "url", "headers"])]' "$f" 2>/dev/null) || REPLY='[]'
+  REPLY=$(yq ea -o json -I0 '[.mcp[]? | select('"$ok"') | pick(["name", "command", "url", "headers"])]' "$f" 2>/dev/null) || REPLY='[]'
   [[ -n "$REPLY" ]] || REPLY='[]'
 }
 

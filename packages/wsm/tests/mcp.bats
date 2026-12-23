@@ -73,6 +73,26 @@ EOF
   [[ "$output" == *"MCP servers: "*"refused them"* ]]
 }
 
+@test "install: a space.yml of two documents (id: above a ---) hands one list, and says so (anfs-jk1v0)" {
+  space_def acme tech <<'EOF'
+id: mcpspace05
+---
+skills: []
+EOF
+  run wsm install acme/tech
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"is 2 YAML documents"*"take the --- out"* ]]
+  [ "$(cat "$HOME/mcp.mcpspace05.in")" = '[]' ]
+  space_def acme tech <<'EOF'
+id: mcpspace05
+---
+mcp: [{name: g, command: [g]}]
+EOF
+  run wsm mcp sync acme/tech
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/mcp.mcpspace05.in")" = '[{"name":"g","command":["g"]}]' ]
+}
+
 @test "install -n: says how many, hands nothing" {
   space_def acme tech <<'EOF'
 id: mcpspace03
