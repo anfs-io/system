@@ -136,7 +136,10 @@ _setup_core() {
 _setup_root() {
   ANFS_SETUP_ROOT_NEW=false
   [[ -z "${ANFS_PACKAGE_ROOT_GIVEN:-}" ]] || return 0
-  if compgen -G "$XDG_STATE_HOME/ppm/installed/*/*.yml" >/dev/null; then
+  # what ppm installed into the home (lib/ppm/installed.sh: the home's records, not a root's)
+  declare -F ppm_installed >/dev/null || source "${BASH_SOURCE[0]%/*}/../ppm/installed.sh"
+  ANFS_PACKAGE_ROOT="$HOME" ppm_installed_names
+  if [[ -n "$REPLY" ]]; then
     anfs_note "this machine's packages are linked into your home (the old layout): they stay there"
     return 0
   fi
