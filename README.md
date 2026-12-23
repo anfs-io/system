@@ -245,9 +245,9 @@ repo's GitHub or in a file of your own (`ANFS_REPORT_TO` in `~/.config/anfs/anfs
 `anfs report check` says whether this machine can file one; `anfs report status <id>` and `wait`
 follow it until the fix is here. Agents use the `anfs-bug-report` skill, which runs it.
 
-`anfs interaction new --kind relay --layers anfs,cnfs --what "..."` creates a candidate for a case where a
+`agm interaction new --kind relay --layers anfs,cnfs --what "..."` creates a candidate for a case where a
 structured exchange between agents or layers would have paid (a relay through the person, a
-workaround, a guess at another layer's intent); `anfs interaction ls` lists them. Agents use the
+workaround, a guess at another layer's intent); `agm interaction ls` lists them. Agents use the
 `anfs-interactions` skill.
 
 ## Events
@@ -274,7 +274,7 @@ yours. `anfs bus status` says how each part is; `anfs bus start|stop|restart|log
 anfsd also runs **dispatch rules**: a space's `space.yml` names its roles (`agents:`), what they
 may reach beyond their job (`access:`) and which event wakes which (`rules:`, each `on:` and
 `wake: <role>`), and anfsd starts
-that agent CLI (claude, opencode, pi, antigravity) in an `anfs work` job, supervised, with nobody
+that agent CLI (claude, opencode, pi, antigravity) in an `agm work` job, supervised, with nobody
 watching; its life is `run.*` events. `agm run ls|show|logs|stop`, `agm rules|unhandled|redispatch|match|pause|resume`. What a run commits lands (merge, install,
 push) as the space's `approvals:` say, the person answering in `anfs inbox`. A `rules:` entry
 `{on: <type>, notify: person}` tells you of an event through `anfs notify`; none does until a
@@ -312,8 +312,8 @@ also works on its own.
 | [`nats`](packages/nats/README.md), [`anfsd`](packages/anfsd/README.md) | the bus and its daemon; not in the base: the `agents` stack installs them |
 
 The repo's `skills/` holds the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `dsm`, `orient`). The tooling for
-working on anfs (`anfs work`, the git hooks, the test boxes and the end-to-end round trips) is the
-`dev` package of the `anfs/anfs` source ([anfs-io/.anfs](https://github.com/anfs-io/.anfs)).
+working on anfs (the git hooks, the test boxes and the end-to-end round trips; jobs are agm's `agm
+work`) is the `dev` package of the `anfs/anfs` source ([anfs-io/.anfs](https://github.com/anfs-io/.anfs)).
 
 ## Sources
 

@@ -685,7 +685,7 @@ _anfs_ev_tick() {
 }
 
 # --since's WHEN (30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]][Z], UTC) as the UTC time a record's
-# time is compared with as a string, into REPLY; 1 when it is neither (anfs interaction ls too)
+# time is compared with as a string, into REPLY; 1 when it is neither (agm interaction ls too)
 anfs_event_since() {
   REPLY=""
   if [[ "$1" =~ ^([0-9]+)([smhd])$ ]]; then

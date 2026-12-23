@@ -51,7 +51,7 @@ setup() {
   [ "$(readlink "$SOURCES/anfs/kernel")" = "$DIR/anfs/kernel" ]
   # (ppm's install tries the stale sources DIR lacks, as it always does; core is not one)
   not grep -q "system.git" "$BATS_TEST_TMPDIR/calls"
-  [ -L "$HOME/.config/anfs/anfs.env" ] && [ -L "$HOME/.local/bin/anfs-work" ]
+  [ -L "$HOME/.config/anfs/anfs.env" ] && [ -L "$HOME/.local/bin/iso" ]
   # the installed anfs's commands are not linked into ~/.local/bin, nor its library into ~/.local/lib
   [ ! -e "$HOME/.local/bin/anfs" ] && [ ! -e "$HOME/.local/bin/ppm" ] && [ ! -e "$HOME/.local/lib/anfs" ]
   [ -f "$HOME/.local/state/ppm/installed/anfs/anfs.yml" ]
@@ -126,7 +126,7 @@ setup() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"packages"*"root"*"~/.local/share/anfs/extensions"* ]]
   grep -qx "ANFS_PACKAGE_ROOT=~/.local/share/anfs/extensions" "$HOME/.config/anfs/anfs.local.env"
-  [ -L "$root/.config/anfs/anfs.env" ] && [ -L "$root/.local/bin/anfs-work" ]
+  [ -L "$root/.config/anfs/anfs.env" ] && [ -L "$root/.local/bin/iso" ]
   [ -f "$root/.local/state/ppm/installed/anfs/anfs.yml" ] && [ -f "$root/.local/state/ppm/installed/anfs/ppm.yml" ]
   [ ! -e "$HOME/.config/anfs/anfs.env" ] && [ ! -e "$HOME/.local/bin" ] && [ ! -e "$HOME/.local/lib" ]
   [ ! -e "$HOME/.local/state/ppm" ] && [ ! -e "$HOME/.config/sh" ]

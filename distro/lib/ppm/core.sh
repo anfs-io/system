@@ -158,7 +158,7 @@ debug() {
 }
 
 # User message aggregation — packages call user_message() during install. In $TMPDIR (a job's own
-# under anfs work run), /tmp when it is unset
+# under agm work run), /tmp when it is unset
 PPM_MSG_FILE=$(mktemp "${TMPDIR:-/tmp}/ppm-messages.XXXXXX")
 # (and the installer's skip list, installer.sh, and the run lock bin/ppm takes: lib/anfs/record.sh).
 # Chained with the EXIT trap already set (bats's, when a suite sources this file: replacing it

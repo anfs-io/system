@@ -4,7 +4,7 @@
 # BOOTSTRAP SET: this file must parse and run under bash 3.2, the version macOS ships. Every entry
 # script sources it before bash.sh, so it runs under whatever bash started the tool.
 #
-# With ANFS_WORK naming a job (~/work/<job>/, anfs-dev's `anfs work`), a tool installed from the
+# With ANFS_WORK naming a job (~/work/<job>/, agm's `agm work`), a tool installed from the
 # sources runs the job's copy of itself instead, against the live install's sources, settings and
 # data. Every entry script's first line after `set -euo pipefail` is the preamble:
 #
@@ -14,13 +14,13 @@
 #   - Only the installed copy hands over: the one run as ~/.local/bin/<tool>. A job's copy, a
 #     test's copy and a checkout run by path never do, so there is no loop and no marker.
 #   - The job is ${ANFS_WORK_HOME:-~/work}/$ANFS_WORK, and has a .job.yml. A missing job, or a name
-#     with a / or starting with a dot: `anfs: no job <job> in <dir> (anfs work list)`, exit 64.
+#     with a / or starting with a dot: `anfs: no job <job> in <dir> (agm work list)`, exit 64.
 #   - `anfs: running job <job>` on stderr, once per run: ANFS_WORK_SAID is exported, so the tools
 #     this one runs stay quiet. Said whether or not this tool has a copy: its libraries may still
 #     be the job's (paths.sh).
 #   - The job's copy (anfs_work_map): the link at ~/.local/bin/<tool> reads
 #     .../sources/<org>/<label>/<rest> (<label> anfs for an organisation's default source); the
-#     copy is <job>/<wt>/<rest>, <wt> the job's worktree of that source (anfs work: the source's
+#     copy is <job>/<wt>/<rest>, <wt> the job's worktree of that source (agm work: the source's
 #     label, kernel for anfs/kernel; the organisation's name for its default source), when the
 #     job has that worktree and the file. Then exec, arguments intact. No copy: the installed
 #     tool goes on.
@@ -121,7 +121,7 @@ anfs_work_handover() {
       "$HOME"/*) home="~/${REPLY#"$HOME"/}" ;;
       *)         home="$REPLY" ;;
     esac
-    echo "anfs: no job $ANFS_WORK in $home (anfs work list)" >&2
+    echo "anfs: no job $ANFS_WORK in $home (agm work list)" >&2
     exit 64
   fi
   if [ "${ANFS_WORK_SAID:-}" != "$ANFS_WORK" ]; then

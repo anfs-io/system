@@ -64,7 +64,7 @@ EOF
 }
 
 # The clone's work: an uncommitted change, an untracked file, a stash, a branch not pushed, and a
-# worktree of it in a job (anfs work's .job.yml recording the clone as its origin)
+# worktree of it in a job (agm work's .job.yml recording the clone as its origin)
 dirty_clone() {
   echo changed >> "$W/README"
   echo stashed > "$W/stash.txt"

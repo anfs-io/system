@@ -17,6 +17,9 @@
 #
 # lib/agm/runs.sh: the run commands (run list|show|logs|stop, rules, unhandled, redispatch, match,
 # pause, resume, paused), which were `anfs agent` (anfs/anfsd's anfs-agent) until agm.
+# lib/agm/work.sh: jobs (agm work: worktrees on one branch; anfsd's dispatch runs new, path and
+# env); lib/agm/interaction.sh: interaction candidates (agm interaction new|list). They were
+# `anfs work` (anfs/anfs's anfs-work) and `anfs interaction` (core's) until anfs-x11ls.
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
@@ -311,9 +314,14 @@ here, and starts it again when you leave (up). AGENT is <space>/<role>" \
   --arg "agent" --grant terminal --opt "-y --yes: Do not ask" \
   --example "agm attach anfs/coordinator"
 
-cli_section "Runs (anfsd's dispatch)"
+cli_section "Runs and jobs (anfsd's dispatch; agents' work)"
 # shellcheck source=/dev/null
 source "$AGM_HOME_DIR/lib/agm/runs.sh"
+
+# shellcheck source=/dev/null
+source "$AGM_HOME_DIR/lib/agm/work.sh"
+# shellcheck source=/dev/null
+source "$AGM_HOME_DIR/lib/agm/interaction.sh"
 
 cli_topic agents "An agent's definition, and how a space runs one"
 cli_topic harnesses "What makes a package a harness: meta.harness and its adapter"

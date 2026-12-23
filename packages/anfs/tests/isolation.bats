@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # What a test may share with this machine: nothing that belongs to the live install. Two jobs run their
-# suites at once on one machine (anfs work, in the anfs-dev source), and a pmm really running
+# suites at once on one machine (agm work), and a pmm really running
 # machines there keeps their sockets in /tmp/pmm-<uid>, which a pmm implode deletes. So no suite
 # may name that directory, point a *_HOME at a real home, write under the real ~, or kill by
 # pattern.

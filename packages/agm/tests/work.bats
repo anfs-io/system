@@ -1,12 +1,11 @@
 #!/usr/bin/env bats
-# anfs work (home/.local/bin/anfs-work): jobs made of git worktrees, against sources that are
+# agm work (lib/agm/work.sh; anfs work, anfs/anfs's anfs-work, until anfs-x11ls): jobs made of git worktrees, against sources that are
 # clones of local bare repos, and a space's repository cloned by the real wsm (this checkout's). No
 # network. In a temp HOME with the XDG variables inside it; ~/.local/lib/anfs is this checkout's.
-# Moved here from anfs-dev/dev (anfs-7834).
-# Run: timeout 300 bats packages/anfs/tests/anfs-work.bats </dev/null
+# Run: timeout 300 bats packages/agm/tests/work.bats </dev/null
 
-load not
-load orgs
+load ../../anfs/tests/not
+load ../../anfs/tests/orgs
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -28,14 +27,14 @@ setup() {
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/anfs" "$SOURCES" "$T/bare" "$T/seed"
   export ANFS_LIB="$(cd "$CORE/distro/lib/anfs" && pwd)"
   export ANFS_GITHUB="file://$T/bare"
-  WORK="$CORE/packages/anfs/home/.local/bin/anfs-work"
+  AGM="$CORE/packages/agm/home/.local/bin/agm"
   # anfs-io's organisation as the tool's own list has it, on this machine's list
   org anfs origin=anfs-io
   CORE_SRC=$(mksource anfs/kernel system)
   STACK_SRC=$(mksource anfs/extensions stack)
 }
 
-work() { "$WORK" "$@"; }
+work() { "$AGM" work "$@"; }
 
 # A bare repo <owner>/<repo> with one commit on main, where ANFS_GITHUB reaches it (no .git, as
 # an origin names it). Prints its URL.
@@ -251,7 +250,7 @@ docs_space() {
   [ "$status" -eq 0 ]
   [ "$output" = "unset unset one" ]
   # and env's lines, eval'd, take it away
-  ANFS_WORK=one run bash -c 'eval "$("$1" env one)"; echo "${ANFS_WORK-unset}"' _ "$WORK"
+  ANFS_WORK=one run bash -c 'eval "$("$1" work env one)"; echo "${ANFS_WORK-unset}"' _ "$AGM"
   [ "$output" = unset ]
 }
 
@@ -260,7 +259,7 @@ docs_space() {
   ANFS_EVENT_SPOOL="$BATS_TEST_TMPDIR/spool" run work run one -- bash -c 'echo "${ANFS_EVENT_SPOOL-unset}"'
   [ "$status" -eq 0 ]
   [ "$output" = unset ]
-  ANFS_EVENT_SPOOL="$BATS_TEST_TMPDIR/spool" run bash -c 'eval "$("$1" env one)"; echo "${ANFS_EVENT_SPOOL-unset}"' _ "$WORK"
+  ANFS_EVENT_SPOOL="$BATS_TEST_TMPDIR/spool" run bash -c 'eval "$("$1" work env one)"; echo "${ANFS_EVENT_SPOOL-unset}"' _ "$AGM"
   [ "$output" = unset ]
 }
 
@@ -304,7 +303,7 @@ docs_space() {
   [[ "$output" == *"d"$'\t'"d"$'\t'"kernel"$'\t'"dirty"$'\t'"2"* ]]
   [[ "$output" == *"a"$'\t'"a"$'\t'"kernel extensions"$'\t'"ahead 2"$'\t'"3"* ]]
   [[ "$output" == *"m"$'\t'"m"$'\t'"kernel"$'\t'"merged"$'\t'"4"* ]]
-  run env -u ANFS_TABLE "$WORK" --json list
+  run env -u ANFS_TABLE "$AGM" --json work list
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | yq -p json -r '.[] | select(.job == "a") | .repos | join(",")')" = "kernel,extensions" ]
   [ "$(printf '%s' "$output" | yq -p json -r '.[0] | keys | sort | join(" ")')" = "branch job number repos status" ]
@@ -458,27 +457,30 @@ docs_space() {
 
 @test "completion: jobs from the file names" {
   work new one kernel >/dev/null
-  run work __complete show ""
+  run "$AGM" __complete work show ""
   [ "$output" = one ]
-  run work __complete new j ""
+  run "$AGM" __complete work new j ""
   [[ "$output" == *kernel* && "$output" == *extensions* ]]
 }
 
-@test "through anfs: anfs work is anfs-work, its help is listed, and the shell function's cd" {
+@test "agm work and its cd, through agm's shell function; anfs work is gone" {
   ln -s "$CORE/distro/bin/anfs" "$HOME/.local/bin/anfs"
-  ln -s "$WORK" "$HOME/.local/bin/anfs-work"
-  local anfs="$HOME/.local/bin/anfs"
-  run "$anfs" work new one kernel
+  ln -s "$AGM" "$HOME/.local/bin/agm"
+  run "$HOME/.local/bin/agm" work new one kernel
   [ "$status" -eq 0 ]
-  run "$anfs" work path one kernel
+  run "$HOME/.local/bin/agm" work path one kernel
   [ "$output" = "$ANFS_WORK_HOME/one/kernel" ]
-  run "$anfs" help
-  [[ "$output" == *$'From packages:\n  work'* ]]
-  run "$anfs" work bogus
+  run "$HOME/.local/bin/agm" work bogus
   [ "$status" -eq 64 ]
-  [[ "$output" == *"anfs work: unknown command 'bogus'"* ]]
-  # anfs work cd, through core's sh/10-lib/anfs.sh
-  run bash -c 'PATH="$HOME/.local/bin:$PATH"; . "$1"; anfs work cd one kernel && pwd' _ "$CORE/packages/anfs/home/.config/sh/10-lib/anfs.sh"
+  [[ "$output" == *"agm: unknown command 'work bogus'"* ]]
+  # the binary's cd says the function is missing
+  run "$HOME/.local/bin/agm" work cd one kernel
+  [ "$status" -ne 0 ] && [[ "$output" == *"agm work cd needs agm's shell function"* ]]
+  # agm work cd, through _anfs_cd (anfs/anfs's sh/10-lib/anfs.sh) and agm's sh/20-tools/agm.sh
+  run bash -c 'PATH="$HOME/.local/bin:$PATH"; anfs_complete() { :; }; . "$1"; . "$2"; agm work cd one kernel && pwd' _ \
+    "$CORE/packages/anfs/home/.config/sh/10-lib/anfs.sh" "$CORE/packages/agm/home/.config/sh/20-tools/agm.sh"
   [ "$status" -eq 0 ]
   [ "$output" = "$ANFS_WORK_HOME/one/kernel" ]
+  run "$HOME/.local/bin/anfs" work list
+  [ "$status" -eq 64 ]
 }

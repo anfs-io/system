@@ -328,13 +328,13 @@ JSON
 
 @test "rules: TOOLS, each rule's tool set: the rule's or role's as declared, (default) after the read-only set (anfs-f03d)" {
   cat > "$STUB/rules.json" <<'JSON'
-[{"rule":"fix","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"report.created","as":"maintainer","harness":"claude","job":"fix-{{subject}}","reason":"","tools":["Read","Edit","Bash(anfs work run:*)"],"tools_from":"role","disallowed_tools":[]},
+[{"rule":"fix","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"report.created","as":"maintainer","harness":"claude","job":"fix-{{subject}}","reason":"","tools":["Read","Edit","Bash(agm work run:*)"],"tools_from":"role","disallowed_tools":[]},
  {"rule":"look","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"x.y","as":"maintainer","harness":"claude","job":"","reason":"","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]},
  {"rule":"oc","status":"unavailable","space":"anfs-dev","space_id":"abcde23456","on":"x.y","as":"o","harness":"opencode","job":"","reason":"tools: opencode cannot be held to a tool set","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]}]
 JSON
   ag rules
   [ "$status" -eq 0 ]
-  [ "$(cut -f1,7 <<< "$output")" = $'fix\tRead Edit Bash(anfs work run:*)\nlook\tRead Grep Glob (default)\noc\tRead Grep Glob (default)' ]
+  [ "$(cut -f1,7 <<< "$output")" = $'fix\tRead Edit Bash(agm work run:*)\nlook\tRead Grep Glob (default)\noc\tRead Grep Glob (default)' ]
   ANFS_TABLE= ag --json rules
   run yq -p json -r '.[0].tools_from + " " + .[2].reason' <<< "$output"
   [ "$output" = "role tools: opencode cannot be held to a tool set" ]
@@ -398,7 +398,7 @@ redispatch_log() {
 }
 
 @test "landing (04): ls shows the step; show the land: steps and the approvals; stop on a waiting run is the marker and SIGUSR1" {
-  EXTRA='"step":"merge","land":["merge","install"],"verify":["anfs","work","run","fix-r-1","core","--","packages/anfs/tests/all"],"approvals":["01a16b00-0000-7000-8000-0000000a0001"],"landed":[]' \
+  EXTRA='"step":"merge","land":["merge","install"],"verify":["agm","work","run","fix-r-1","core","--","packages/anfs/tests/all"],"approvals":["01a16b00-0000-7000-8000-0000000a0001"],"landed":[]' \
     fixture "$ID1" auth-required
   EXTRA='"step":"verify"' fixture "$ID2" working
   ag ls
@@ -406,7 +406,7 @@ redispatch_log() {
   [[ "${lines[1]}" == "0000bbb2	working (verify)	"* ]]
   ag show 0000aaa1
   [ -z "$stderr" ]  # yq 4.48+ warns on -p json of a .json file with no -o (r-20261024-3)
-  [[ "$output" == *$'\nLand: merge, install (verify: anfs work run fix-r-1 core -- packages/anfs/tests/all; now: merge)\n'* ]]
+  [[ "$output" == *$'\nLand: merge, install (verify: agm work run fix-r-1 core -- packages/anfs/tests/all; now: merge)\n'* ]]
   [[ "$output" == *$'\nApprovals:\n  - 01a16b00-0000-7000-8000-0000000a0001  (anfs inbox show 000a0001)'* ]]
   # anfsd: a process that notes each SIGUSR1
   bash -c 'trap "echo usr1 >> \"$1\"" USR1; while :; do sleep 0.1; done' _ "$T/usr1" &

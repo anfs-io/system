@@ -29,7 +29,7 @@ _setup_home() {
   mkdir -p "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$HOME/.local/lib"
   export PMM_HOST_OS=darwin PMM_HOST_ARCH=arm64
   # never the default: a pmm really running machines on this host has their sockets there, and
-  # implode deletes the directory. Short, for macOS's limit on a socket's path. Under `anfs work
+  # implode deletes the directory. Short, for macOS's limit on a socket's path. Under `agm work
   # run` the job has a directory of its own, and the suites use one inside it.
   if [[ -n "${PMM_SOCK_DIR:-}" ]]; then
     export PMM_SOCK_DIR="${PMM_SOCK_DIR%/}/bats"

@@ -132,10 +132,10 @@ said() { grep -c '^anfs: running job j$' <<< "$output" || true; }
 @test "a job that does not exist, or a name that is a path: 64, and nothing runs" {
   ANFS_WORK=nosuch run "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
-  [ "$output" = "anfs: no job nosuch in ~/work (anfs work list)" ]
+  [ "$output" = "anfs: no job nosuch in ~/work (agm work list)" ]
   ANFS_WORK=../x run "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
-  [ "$output" = "anfs: no job ../x in ~/work (anfs work list)" ]
+  [ "$output" = "anfs: no job ../x in ~/work (agm work list)" ]
   ANFS_WORK=.hidden run "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
   # ANFS_WORK_HOME moves the jobs (a leading ~/ is $HOME)

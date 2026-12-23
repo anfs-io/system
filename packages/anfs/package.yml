@@ -1,11 +1,11 @@
 version: 0.51.0-dev.5
 author: rjayroach
-description: "anfs's settings, shell helpers, git hooks, anfs work and iso"
+description: "anfs's settings, shell helpers, git hooks and iso"
 # anfs/anfs is what anfs puts in your home beside the installed anfs (core's distro/: the anfs
 # command, the library every tool shares and the package installer, from Homebrew or a checkout):
-# its settings, the shell helpers, the git hook pieces, anfs work, anfs hook and
-# iso. It depends on ppm's package (its settings and shell helpers). The toolkit
-# (every tool and the software they run on) is the stack anfs/system (stacks/system/stack.yml),
+# its settings, the shell helpers, the git hook pieces, anfs hook and iso (jobs, agm work, are
+# agm's since anfs-x11ls). It depends on ppm's package (its settings and shell helpers). The
+# toolkit (every tool and the software they run on) is the stack anfs/system (stacks/system/stack.yml),
 # which anfs setup installs with `stm install system` and `anfs implode` removes. The tools don't
 # declare a dependency back on anfs: like yq it is base software, always present.
 depends: [ppm]
@@ -16,9 +16,6 @@ brew: [gum]
 # git-hooks/, which a repo's core.hooksPath points at: anfs hook): pre-commit (the manifests, the
 # bands, the layering check), pre-push (patch bumps where a repo asks for them)
 links: [.local/lib/anfs.d/anfs/]
-# anfs work (~/.local/bin/anfs-work) moved here from anfs-dev/dev (anfs-7834): a host with dev's
-# old version installed has its link there; this install takes it over and off dev's tracker
-replaces: [dev]
 # anfs onboard's own steps (lib/anfs/onboard.sh runs them; the questions are declared as any
 # package's are: core AGENTS.md, "Your Customization Repo"). profile, then packages, run first.
 # What a question says is for a newcomer (skills/anfs-tool, "Onboarding text"): the prompt is the

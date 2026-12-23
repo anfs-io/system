@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# anfs work — jobs: one piece of work on the toolkit, in its own git worktrees (anfs/anfs)
-#
-# Run as `anfs work ...`: anfs runs anfs-<name> from ~/.local/bin for a command it does not
-# declare itself (the package seam). anfs/anfs ships it, so anfsd's dispatch (a rule's job:) finds
-# it on every host; it came from anfs-dev/dev (anfs-7834). A job is a directory under
-# $ANFS_WORK_HOME (default ~/work) holding a worktree of every repo the work touches, all on one
-# branch named for the job:
+# agm's jobs (agm work): one piece of work on the toolkit, in its own git worktrees. They were
+# `anfs work` (anfs/anfs's anfs-work) until agm took them (anfs-x11ls: jobs are agents' work);
+# anfsd's dispatch (a rule's job:) runs agm work new, path and env, and anfs/anfsd depends on agm,
+# so every host that runs anfsd has them. A job is a directory under $ANFS_WORK_HOME (default
+# ~/work) holding a worktree of every repo the work touches, all on one branch named for the job:
 #
 #   ~/work/<job>/
 #     kernel/  extensions/  anfs/   worktrees of the clones under ~/.local/share/anfs/sources/
@@ -13,49 +11,15 @@
 #     .job.yml                   the job: its branch, its number, its repos and where each came from
 #
 # The checkouts under sources/ are the live install (the tools on PATH are linked from them) and
-# stay on main. A job's number keeps two jobs' tests apart on one host: `anfs work env` and `run`
-# derive a socket directory, an ssh port range and a TMPDIR from it (see _job_env).
+# stay on main. A job's number keeps two jobs' tests apart on one host: `agm work env` and `run`
+# derive a socket directory, an ssh port range and a TMPDIR from it (_aw_job_env). ANFS_WORK=<job>
+# <tool> (a job's copy of a tool, on live data) is core's: lib/anfs/work.sh, which reads the same
+# ANFS_WORK_HOME.
 #
 # Never pushes, never commits. `remove` refuses to lose work: a dirty worktree or a branch with
 # commits that are not in main, unless -f (which asks first).
-set -euo pipefail
-# lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
-# <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
-_anfs_lib=${ANFS_LIB:-}
-if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
-  while [ ! -d "${_anfs_lib%/*/*}/lib/anfs" ] && [ -L "$_anfs_lib" ]; do
-    _anfs_l=$(readlink "$_anfs_lib"); case $_anfs_l in /*) _anfs_lib=$_anfs_l ;; *) _anfs_lib=${_anfs_lib%/*}/$_anfs_l ;; esac
-  done
-  _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
-fi
-# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
-
-if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
-  echo "anfs work: ${_anfs_lib:-the anfs library} is missing or out of date: install or upgrade anfs, or set ANFS_LIB" >&2
-  exit 69
-fi
-# The bash floor, first: re-execs under bash 5 when this is macOS's 3.2
-# shellcheck source=/dev/null
-source "$_anfs_lib/bash.sh"
-# shellcheck source=/dev/null
-source "$_anfs_lib/paths.sh"
-if [[ ! -f "$ANFS_LIB_DIR/cli.sh" || ! -f "$ANFS_LIB_DIR/table.sh" ]]; then
-  echo "anfs work: $ANFS_LIB_DIR is out of date: upgrade anfs, or set ANFS_LIB" >&2
-  exit 69
-fi
-# shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/log.sh"
-# shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/sources.sh"
-# shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/cli.sh"
-# shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/table.sh"
-anfs_gitsrc_env
-
-CLI_TOOL="anfs work"
-CLI_DESCRIPTION="jobs: one piece of work on the toolkit, in its own git worktrees"
+#
+# Sourced by agm after its libraries (log, cli, table, sources: anfs_gitsrc_env).
 
 : "${ANFS_WORK_HOME:=$HOME/work}"
 [[ "$ANFS_WORK_HOME" != "~/"* ]] || ANFS_WORK_HOME="$HOME/${ANFS_WORK_HOME#\~/}"
@@ -67,7 +31,11 @@ CLI_DESCRIPTION="jobs: one piece of work on the toolkit, in its own git worktree
 ANFS_WORK_HOOKS_DIR="$ANFS_LIB_INSTALLED/git-hooks"
 ANFS_WORK_HOOKS_OLD="$XDG_CONFIG_HOME/git/ppm-hooks"
 
-cli_cmd new "Make a job: a worktree of each repo on a new branch <job>
+cli_group work "Jobs: one piece of work in its own git worktrees, on one branch
+
+Jobs: one piece of work in its own git worktrees, all on one branch named for
+the job (agm help jobs)"
+cli_cmd "work new" "Make a job: a worktree of each repo on a new branch <job>
 
 The branches are cut from REF (default: each repo's main). A repo is a source,
 by its id (anfs/kernel, rjayroach/anfs) or by its label alone when one source
@@ -75,41 +43,40 @@ has it (kernel), or a repository an installed space clones (docs). A source's
 worktree is named for it: its label (kernel), its organisation's name for an
 organisation's default source (rjayroach). With no repo: anfs/kernel" \
   --opt "--from REF: Cut the branches from REF" --arg "job" --arg "[repo...]"
-cli_cmd add "Another repo joins a job: a worktree on the job's branch" --arg "job" --arg "repo..."
-cli_cmd list "Every job: its branch, repos, status and number
+cli_cmd "work add" "Another repo joins a job: a worktree on the job's branch" --arg "job" --arg "repo..."
+cli_cmd "work list" "Every job: its branch, repos, status and number
 
 A job's status is the worst of its repos': missing, dirty, ahead N, clean, merged" --alias ls \
   --table "JOB:job BRANCH:branch REPOS:repos[] STATUS:status NUMBER:number" --grant read
-cli_cmd show "One job: its repos' worktrees and branches, its number and variables
+cli_cmd "work show" "One job: its repos' worktrees and branches, its number and variables
 
 Each repo: its worktree, branch, commits ahead of main and whether it is dirty." --arg "job" \
   --detail "job:Name number# dir created status repos[name,path,branch,ahead,main,state,origin] env[]" --grant read
-cli_cmd path "The job's directory, or one repo's worktree in it" --arg "job" --arg "[repo]" --grant read --result text
-cli_cmd cd "Go to the job's directory, or a repo's worktree
+cli_cmd "work path" "The job's directory, or one repo's worktree in it" --arg "job" --arg "[repo]" --grant read --result text
+cli_cmd "work cd" "Go to the job's directory, or a repo's worktree
 
-It needs the anfs shell function (~/.config/sh/10-lib/anfs.sh)." --arg "job" --arg "[repo]"
-cli_cmd env "The job's isolation variables as export lines
+It needs agm's shell function (~/.config/sh/20-tools/agm.sh)." --arg "job" --arg "[repo]"
+cli_cmd "work env" "The job's isolation variables as export lines
 
 After unset ANFS_WORK ANFS_WORK_SAID ANFS_EVENT_SPOOL:
-eval \"\$(anfs work env <job>)\"" --arg "job"
-cli_cmd run "Run a command with the job's variables set
+eval \"\$(agm work env <job>)\"" --arg "job"
+cli_cmd "work run" "Run a command with the job's variables set
 
 In the job's directory, or in one repo's worktree; the command's exit status is
-run's: anfs work run <job> [repo] -- <cmd...>" --passthrough --arg "job" --arg "cmd..."
-cli_cmd remove "Remove the worktrees, the branches merged into main, and the directory
+run's: agm work run <job> [repo] -- <cmd...>" --passthrough --arg "job" --arg "cmd..."
+cli_cmd "work remove" "Remove the worktrees, the branches merged into main, and the directory
 
 Refuses a dirty worktree, a branch with commits not in main, or files in the job's
 directory that are in no worktree (empty directories and Claude Code's .claude/.cc-writes
 are none)" --alias rm \
   --opt "-f --force: Remove anyway, after saying what would be lost" \
   --opt "-y --yes: With -f, do not ask before losing the work" --arg "job"
-cli_cmd help "Show this help, or a command's" --arg "[command...]"
-
-cli_help_epilogue() {
+cli_topic jobs "Jobs: worktrees on one branch, their numbers, and ANFS_WORK"
+topic_jobs() {
   cat <<'EOF'
 A job is ~/work/<job>/ ($ANFS_WORK_HOME): a git worktree per repo, all on the branch <job>, and
 .job.yml. The checkouts under ~/.local/share/anfs/sources/ stay on main. Each job has a number,
-and its variables (anfs work env) keep its tests apart from other jobs' and from the live
+and its variables (agm work env) keep its tests apart from other jobs' and from the live
 install: PMM_SOCK_DIR, PMM_SSH_PORT_BASE, TMPDIR, ROUNDTRIP_SRC_ROOT.
 
 ANFS_WORK=<job> <tool> ... runs the job's copy of an installed tool, with the job's libraries,
@@ -135,16 +102,16 @@ complete_repo() {
   return 0
 }
 
-_require_yq() { anfs_require yq "brew install yq"; }
+_aw_require_yq() { anfs_require yq "brew install yq"; }
 
 # --- a job on disk ------------------------------------------------------------------------------
 
-_job_dir() { printf '%s\n' "$ANFS_WORK_HOME/$1"; }
-_job_file() { printf '%s\n' "$ANFS_WORK_HOME/$1/.job.yml"; }
+_aw_job_dir() { printf '%s\n' "$ANFS_WORK_HOME/$1"; }
+_aw_job_file() { printf '%s\n' "$ANFS_WORK_HOME/$1/.job.yml"; }
 
 # A job's name is its branch's: a valid branch name, and one directory (no /). Not main or master:
 # such a job would take over the branch its work merges into, and remove would delete it.
-_valid_job() {
+_aw_valid_job() {
   [[ -n "$1" && "$1" != */* && "$1" != -* ]] && git check-ref-format --branch "$1" >/dev/null 2>&1 ||
     cli_usage_err "'$1' is not a job name: a branch name with no /"
   case "$1" in
@@ -152,20 +119,20 @@ _valid_job() {
   esac
 }
 
-_job_exists() {
-  _valid_job "$1"
-  [[ -f "$(_job_file "$1")" ]] || anfs_die "no job '$1' in $(anfs_display "$ANFS_WORK_HOME") (anfs work list)"
+_aw_job_exists() {
+  _aw_valid_job "$1"
+  [[ -f "$(_aw_job_file "$1")" ]] || anfs_die "no job '$1' in $(anfs_display "$ANFS_WORK_HOME") (agm work list)"
 }
 
-_job_number() { yq -r '.number' "$(_job_file "$1")"; }
+_aw_job_number() { yq -r '.number' "$(_aw_job_file "$1")"; }
 
 # The job's repos, one per line: name<TAB>origin<TAB>base<TAB>main
-_job_repos() {
-  yq -r '.repos[] | [.name, .origin, .base, .main] | @tsv' "$(_job_file "$1")"
+_aw_job_repos() {
+  yq -r '.repos[] | [.name, .origin, .base, .main] | @tsv' "$(_aw_job_file "$1")"
 }
 
 # The lowest number no job has, from 1
-_free_number() {
+_aw_free_number() {
   local f n=1 taken=" "
   for f in "$ANFS_WORK_HOME"/*/.job.yml; do
     [[ -f "$f" ]] || continue
@@ -177,15 +144,15 @@ _free_number() {
 
 # Between choosing a number and writing it to .job.yml: a directory (mkdir is atomic) holding the
 # pid of the `new` that took it. One whose pid is gone is taken over; one held for 10 s is 75.
-_NUMBERS_LOCK=""
-_lock_numbers() {
+_AW_NUMBERS_LOCK=""
+_aw_lock_numbers() {
   local lock="$ANFS_WORK_HOME/.numbers.lock" i pid
   mkdir -p "$ANFS_WORK_HOME"
   for (( i = 0; i < 100; i++ )); do
     if mkdir "$lock" 2>/dev/null; then
       echo $$ > "$lock/pid"
-      _NUMBERS_LOCK="$lock"
-      trap _unlock_numbers EXIT
+      _AW_NUMBERS_LOCK="$lock"
+      trap _aw_unlock_numbers EXIT
       return 0
     fi
     pid=$(cat "$lock/pid" 2>/dev/null || true)
@@ -195,18 +162,18 @@ _lock_numbers() {
     fi
     sleep 0.1
   done
-  anfs_fail 75 "another anfs work new holds $(anfs_display "$lock")${pid:+ (pid $pid)}"
+  anfs_fail 75 "another agm work new holds $(anfs_display "$lock")${pid:+ (pid $pid)}"
 }
-_unlock_numbers() {
-  [[ -z "$_NUMBERS_LOCK" ]] || rm -rf "$_NUMBERS_LOCK"
-  _NUMBERS_LOCK=""
+_aw_unlock_numbers() {
+  [[ -z "$_AW_NUMBERS_LOCK" ]] || rm -rf "$_AW_NUMBERS_LOCK"
+  _AW_NUMBERS_LOCK=""
 }
 
 # --- the repos a job can hold -------------------------------------------------------------------
 
 # Source <name> by its id (<org> alone: <org>/anfs), or by its label alone (kernel for
 # anfs/kernel) when exactly one source has it, into REPLY (the id); 1 for none, 2 (said) for several
-_source_id() {
+_aw_source_id() {
   local i n="" c=0
   gitsrc_collect
   if [[ "$(gitsrc_index "$1")" != 9999 ]]; then gitsrc_subdir "$1"; return 0; fi
@@ -225,11 +192,11 @@ _source_id() {
 # source's clone (REPO_WT its label: kernel for anfs/kernel; the organisation's name for its
 # default source), or a clone an installed space made (REPO_WT <name>). Refuses a source that is a local
 # path (a link, not a clone) or has no git.
-_repo_origin() {
+_aw_repo_origin() {
   local name="$1" i url dir
   REPO_WT="$name"
   gitsrc_collect
-  if _source_id "$name"; then
+  if _aw_source_id "$name"; then
     name="$REPLY" REPO_WT="${REPLY##*/}"
     [[ "$REPO_WT" != anfs ]] || REPO_WT="${name%%/*}"
     i=$(gitsrc_index "$name")
@@ -241,7 +208,7 @@ _repo_origin() {
     REPLY="$dir"
     return 0
   fi
-  _space_repo "$name" && return 0
+  _aw_space_repo "$name" && return 0
   anfs_die "'$name' is neither a source (anfs source list) nor a repository an installed space clones (wsm repo ls)"
 }
 
@@ -249,12 +216,12 @@ _repo_origin() {
 # Read from `wsm repo list --json` (never by column): each row has the clone's path, `dir`, null
 # while its space is not installed. ANFS_TABLE=json: a reader gets JSON whatever this process was
 # told.
-_space_repo() {
+_aw_space_repo() {
   local name="$1" wsm path dir
   local -a found=()
   anfs_tool_bin wsm; wsm="$REPLY"
   [[ -x "$wsm" ]] || return 1
-  _require_yq
+  _aw_require_yq
   while IFS=$'\t' read -r path dir; do
     [[ -n "$path" && "${path##*/}" == "$name" && -n "$dir" && -e "$dir/.git" ]] && found+=("$dir")
   done < <(ANFS_TABLE=json "$wsm" repo list --json 2>/dev/null |
@@ -267,7 +234,7 @@ _space_repo() {
 }
 
 # The branch a repository's work merges into: main, else master, else what it has checked out
-_main_of() {
+_aw_main_of() {
   local b
   for b in main master; do
     git -C "$1" show-ref --verify -q "refs/heads/$b" && { echo "$b"; return 0; }
@@ -277,7 +244,7 @@ _main_of() {
 
 # A worktree of <origin> at <path> on <branch>: the branch as it is when the repo has it, else
 # cut from <from>
-_worktree_add() {
+_aw_worktree_add() {
   local origin="$1" path="$2" branch="$3" from="$4"
   if git -C "$origin" show-ref --verify -q "refs/heads/$branch"; then
     git -C "$origin" worktree add -q "$path" "$branch"
@@ -289,7 +256,7 @@ _worktree_add() {
 # A worktree shares its repository's config, so a job's worktree has its repo's hooks as they are:
 # a repo is wired by `anfs hook install`, never by making a job. One still wired to anfs-dev/dev's
 # old hooks is moved to core's runner, as `anfs hook install` would.
-_wire_hooks() {
+_aw_wire_hooks() {
   local wt="$1"
   [[ "$(git -C "$wt" config --local --get core.hooksPath 2>/dev/null)" == "$ANFS_WORK_HOOKS_OLD" ]] || return 0
   git -C "$wt" config --local core.hooksPath "$ANFS_WORK_HOOKS_DIR" 2>/dev/null ||
@@ -297,26 +264,26 @@ _wire_hooks() {
 }
 
 # A source's worktree name, rather than a space's repository (only sources get the hooks)
-_is_source() {
-  _source_id "$1" >/dev/null 2>&1
+_aw_is_source() {
+  _aw_source_id "$1" >/dev/null 2>&1
 }
 
 # Add <name> (from <origin>) to a job: the worktree, then its entry in .job.yml. Returns 1, having
 # said why, when the worktree could not be made.
-_join() {
+_aw_join() {
   local job="$1" name="$2" origin="$3" from="$4" dir wt main base
-  dir=$(_job_dir "$job")
+  dir=$(_aw_job_dir "$job")
   wt="$dir/$name"
-  main=$(_main_of "$origin")
+  main=$(_aw_main_of "$origin")
   [[ "$job" != "$main" ]] || { anfs_warn "$name: '$job' is the branch its work merges into, not a job"; return 1; }
   [[ -n "$from" ]] || from="$main"
   git -C "$origin" rev-parse --verify -q "$from^{commit}" >/dev/null ||
     { anfs_warn "$name: no commit '$from' to cut the branch from"; return 1; }
-  _worktree_add "$origin" "$wt" "$job" "$from" || { anfs_warn "$name: git worktree add failed"; return 1; }
+  _aw_worktree_add "$origin" "$wt" "$job" "$from" || { anfs_warn "$name: git worktree add failed"; return 1; }
   base=$(git -C "$wt" rev-parse HEAD)
   N="$name" O="$origin" B="$base" M="$main" \
     yq -i '.repos += [{"name": strenv(N), "origin": strenv(O), "base": strenv(B), "main": strenv(M)}]' "$dir/.job.yml"
-  ! _is_source "$name" || _wire_hooks "$wt"
+  ! _aw_is_source "$name" || _aw_wire_hooks "$wt"
 }
 
 # --- state --------------------------------------------------------------------------------------
@@ -325,7 +292,7 @@ _join() {
 # commits are in main). AHEAD is the count of commits not in main on the job's branch, read in the
 # origin so that a worktree that is gone, or on another branch, still counts it, and at the
 # worktree's HEAD. AHEAD_REVS is what was counted, for `git log`.
-_repo_state() {
+_aw_repo_state() {
   local wt="$1" origin="$2" base="$3" main="$4" job="$5" tip=""
   AHEAD=0 AHEAD_REVS=()
   if git -C "$origin" show-ref --verify -q "refs/heads/$job"; then
@@ -343,33 +310,33 @@ _repo_state() {
 }
 
 # A job's state, the worst of its repos': missing, dirty, ahead (the sum), clean, merged
-_job_state() {
+_aw_job_state() {
   local job="$1" dir name origin base main rank=0 r ahead=0
-  dir=$(_job_dir "$job")
+  dir=$(_aw_job_dir "$job")
   while IFS=$'\t' read -r name origin base main; do
     [[ -n "$name" ]] || continue
-    _repo_state "$dir/$name" "$origin" "$base" "$main" "$job"
+    _aw_repo_state "$dir/$name" "$origin" "$base" "$main" "$job"
     ahead=$((ahead + AHEAD))
     case "$REPLY" in
       missing) r=5 ;; dirty) r=4 ;; ahead*) r=3 ;; clean) r=2 ;; *) r=1 ;;
     esac
     (( r <= rank )) || rank=$r
-  done < <(_job_repos "$job")
+  done < <(_aw_job_repos "$job")
   case $rank in
     5) REPLY=missing ;; 4) REPLY=dirty ;; 3) REPLY="ahead $ahead" ;; 2) REPLY=clean ;; 1) REPLY=merged ;;
     *) REPLY=clean ;;
   esac
 }
 
-# The job's isolation variables, one NAME<TAB>value per line (anfs/anfs README.md, "Jobs: anfs work"; AGENTS.md, "Jobs testing at once")
-_job_env() {
+# The job's isolation variables, one NAME<TAB>value per line (anfs/anfs README.md, "Jobs: agm work"; AGENTS.md, "Jobs testing at once")
+_aw_job_env() {
   local job="$1" n uid
-  n=$(_job_number "$job")
+  n=$(_aw_job_number "$job")
   uid=$(id -u)
   printf '%s\t%s\n' \
     ANFS_WORK_JOB "$job" \
     ANFS_WORK_NUMBER "$n" \
-    ROUNDTRIP_SRC_ROOT "$(_job_dir "$job")" \
+    ROUNDTRIP_SRC_ROOT "$(_aw_job_dir "$job")" \
     PMM_SOCK_DIR "$ANFS_WORK_TMP/pmm-work-$uid-$n" \
     PMM_SSH_PORT_BASE "$((2222 + 100 * n))" \
     TMPDIR "$ANFS_WORK_TMP/anfs-work-$uid-$n"
@@ -377,161 +344,161 @@ _job_env() {
 
 # --- the commands -------------------------------------------------------------------------------
 
-cmd_new() {
+cmd_work_new() {
   local job="$1" from="${CLI_OPT[from]:-}" dir name i
   shift
-  _valid_job "$job"
-  _require_yq
-  dir=$(_job_dir "$job")
+  _aw_valid_job "$job"
+  _aw_require_yq
+  dir=$(_aw_job_dir "$job")
   [[ ! -e "$dir" ]] || anfs_fail 73 "job '$job' exists ($(anfs_display "$dir"))"
   local -a names=() origins=()
   [[ $# -gt 0 ]] || set -- anfs/kernel
   for name in "$@"; do
     [[ " ${names[*]} " != *" $name "* ]] || continue
-    _repo_origin "$name"
+    _aw_repo_origin "$name"
     [[ " ${names[*]} " != *" $REPO_WT "* ]] || continue
     names+=("$REPO_WT") origins+=("$REPLY")
   done
 
   # The number is taken under a lock: two `new` at once must not both get the lowest free one
-  _lock_numbers
-  [[ ! -e "$dir" ]] || { _unlock_numbers; anfs_fail 73 "job '$job' exists ($(anfs_display "$dir"))"; }
+  _aw_lock_numbers
+  [[ ! -e "$dir" ]] || { _aw_unlock_numbers; anfs_fail 73 "job '$job' exists ($(anfs_display "$dir"))"; }
   mkdir -p "$dir"
-  J="$job" NUM="$(_free_number)" C="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  J="$job" NUM="$(_aw_free_number)" C="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     yq -n '.branch = strenv(J) | .number = (strenv(NUM) | tonumber) | .created = strenv(C) | .repos = []' > "$dir/.job.yml"
-  _unlock_numbers
+  _aw_unlock_numbers
   for i in "${!names[@]}"; do
-    if ! _join "$job" "${names[$i]}" "${origins[$i]}" "$from"; then
+    if ! _aw_join "$job" "${names[$i]}" "${origins[$i]}" "$from"; then
       # Nothing half made: take back the worktrees already added, then the directory
-      _undo_new "$job" "$i" names origins
+      _aw_undo_new "$job" "$i" names origins
       exit 1
     fi
   done
-  _new_report "$job" "${names[@]}"
+  _aw_new_report "$job" "${names[@]}"
 }
 
 # Undo the first <count> worktrees of a new job that failed part way, and its directory
-_undo_new() {
+_aw_undo_new() {
   local job="$1" count="$2" i
   local -n _n="$3" _o="$4"
   for (( i = 0; i < count; i++ )); do
-    git -C "${_o[$i]}" worktree remove --force "$(_job_dir "$job")/${_n[$i]}" 2>/dev/null || true
+    git -C "${_o[$i]}" worktree remove --force "$(_aw_job_dir "$job")/${_n[$i]}" 2>/dev/null || true
     # -d: only a branch nothing was committed on yet
     git -C "${_o[$i]}" branch -q -d "$job" >/dev/null 2>&1 || true
   done
-  rm -rf "$(_job_dir "$job")"
+  rm -rf "$(_aw_job_dir "$job")"
 }
 
-_new_report() {
+_aw_new_report() {
   local job="$1" dir
   shift
-  dir=$(_job_dir "$job")
+  dir=$(_aw_job_dir "$job")
   if anfs_json_on; then
-    anfs_result job "$job" dir "$dir" branch "$job" number "$(_job_number "$job")"
+    anfs_result job "$job" dir "$dir" branch "$job" number "$(_aw_job_number "$job")"
     return 0
   fi
-  anfs_info "Job $job (number $(_job_number "$job")) in $(anfs_display "$dir"), branch $job:"
+  anfs_info "Job $job (number $(_aw_job_number "$job")) in $(anfs_display "$dir"), branch $job:"
   local name
   for name in "$@"; do anfs_info "  $name"; done
 }
 
-cmd_add() {
+cmd_work_add() {
   local job="$1" name dir
   shift
-  _job_exists "$job"
-  _require_yq
-  dir=$(_job_dir "$job")
+  _aw_job_exists "$job"
+  _aw_require_yq
+  dir=$(_aw_job_dir "$job")
   local -a added=()
   for name in "$@"; do
-    _repo_origin "$name"
+    _aw_repo_origin "$name"
     if [[ -n "$(N="$REPO_WT" yq -r '.repos[] | select(.name == strenv(N)) | .name' "$dir/.job.yml")" ]]; then
       anfs_info "$REPO_WT is in job $job already"
       continue
     fi
-    _join "$job" "$REPO_WT" "$REPLY" "" || exit 1
+    _aw_join "$job" "$REPO_WT" "$REPLY" "" || exit 1
     added+=("$REPO_WT")
   done
-  [[ ${#added[@]} -eq 0 ]] || _new_report "$job" "${added[@]}"
+  [[ ${#added[@]} -eq 0 ]] || _aw_new_report "$job" "${added[@]}"
 }
 
-cmd_list() {
+cmd_work_list() {
   local f job repos
-  _require_yq
+  _aw_require_yq
   {
     for f in "$ANFS_WORK_HOME"/*/.job.yml; do
       [[ -f "$f" ]] || continue
       job=$(basename "$(dirname "$f")")
       repos=$(yq -r '[.repos[].name] | join(" ")' "$f")
-      _job_state "$job"
+      _aw_job_state "$job"
       anfs_row "$job" "$(yq -r '.branch' "$f")" "$repos" "$REPLY" "$(yq -r '.number' "$f")"
     done
   } | anfs_table
 }
 
-cmd_show() {
+cmd_work_show() {
   local job="$1" dir name origin base main k v branch
-  _job_exists "$job"
-  _require_yq
-  dir=$(_job_dir "$job")
-  _job_state "$job"
+  _aw_job_exists "$job"
+  _aw_require_yq
+  dir=$(_aw_job_dir "$job")
+  _aw_job_state "$job"
   anfs_field job "$job"
-  anfs_field number "$(_job_number "$job")"
+  anfs_field number "$(_aw_job_number "$job")"
   anfs_field dir "$dir"
   anfs_field created "$(yq -r '.created' "$dir/.job.yml")"
   anfs_field status "$REPLY"
   while IFS=$'\t' read -r name origin base main; do
     [[ -n "$name" ]] || continue
-    _repo_state "$dir/$name" "$origin" "$base" "$main" "$job"
+    _aw_repo_state "$dir/$name" "$origin" "$base" "$main" "$job"
     branch=$(git -C "$dir/$name" symbolic-ref --short HEAD 2>/dev/null || echo -)
     anfs_entry --text "$(printf '%-10s %s  branch %s, %s ahead of %s, %s  (from %s)' "$name" "$(anfs_display "$dir/$name")" \
       "$branch" "$AHEAD" "$main" "$REPLY" "$(anfs_display "$origin")")" \
       repos "$name" "" path="$dir/$name" branch="$branch" ahead="$AHEAD" main="$main" state="$REPLY" origin="$origin"
-  done < <(_job_repos "$job")
-  while IFS=$'\t' read -r k v; do anfs_entry env "$k=$v"; done < <(_job_env "$job")
+  done < <(_aw_job_repos "$job")
+  while IFS=$'\t' read -r k v; do anfs_entry env "$k=$v"; done < <(_aw_job_env "$job")
   anfs_detail
   anfs_json_on || echo "run its tools on live data: ANFS_WORK=$job <tool> ..."
 }
 
-cmd_path() {
+cmd_work_path() {
   local job="$1" repo="${2:-}" dir
-  _job_exists "$job"
-  dir=$(_job_dir "$job")
+  _aw_job_exists "$job"
+  dir=$(_aw_job_dir "$job")
   if [[ -n "$repo" ]]; then
     [[ -n "$(N="$repo" yq -r '.repos[] | select(.name == strenv(N)) | .name' "$dir/.job.yml")" ]] ||
-      anfs_die "job $job has no repo '$repo' (anfs work add $job $repo)"
+      anfs_die "job $job has no repo '$repo' (agm work add $job $repo)"
     dir="$dir/$repo"
   fi
   printf '%s\n' "$dir"
 }
 
-cmd_cd() {
-  anfs_die "anfs work cd needs the anfs shell function (source ~/.config/sh/10-lib/anfs.sh); or: cd \"\$(anfs work path $*)\""
+cmd_work_cd() {
+  anfs_die "agm work cd needs agm's shell function (source ~/.config/sh/20-tools/agm.sh, or open a new shell); or: cd \"\$(agm work path $*)\""
 }
 
-cmd_env() {
+cmd_work_env() {
   local k v
-  _job_exists "$1"
+  _aw_job_exists "$1"
   # A job's tests run its code by path, never through the switch (lib/anfs/work.sh), and never
   # log into a dispatched run's spool (anfsd reads only the export lines)
   echo "unset ANFS_WORK ANFS_WORK_SAID ANFS_EVENT_SPOOL"
   while IFS=$'\t' read -r k v; do
     printf 'export %s=%q\n' "$k" "$v"
-  done < <(_job_env "$1")
+  done < <(_aw_job_env "$1")
 }
 
-cmd_run() {
+cmd_work_run() {
   local job="$1" k v dir
   shift
-  _job_exists "$job"
-  dir=$(_job_dir "$job")
+  _aw_job_exists "$job"
+  dir=$(_aw_job_dir "$job")
   # run <job> <repo> -- <cmd...>: in that repo's worktree
   if [[ $# -ge 2 && "$1" != -- && "$2" == -- ]]; then
-    dir=$(cmd_path "$job" "$1")
+    dir=$(cmd_work_path "$job" "$1")
     shift
   fi
   [[ "${1:-}" != -- ]] || shift
-  [[ $# -gt 0 ]] || cli_usage_err "run needs a command: anfs work run $job [repo] -- <cmd...>"
-  while IFS=$'\t' read -r k v; do export "$k=$v"; done < <(_job_env "$job")
+  [[ $# -gt 0 ]] || cli_usage_err "run needs a command: agm work run $job [repo] -- <cmd...>"
+  while IFS=$'\t' read -r k v; do export "$k=$v"; done < <(_aw_job_env "$job")
   # A job's tests run its code by path, never through the switch (lib/anfs/work.sh), and never
   # log into a dispatched run's spool (lib/anfs/events.sh)
   unset ANFS_WORK ANFS_WORK_SAID ANFS_EVENT_SPOOL
@@ -543,15 +510,15 @@ cmd_run() {
 
 # What a harness leaves in a job's directory that is no one's work, relative to it: Claude Code's
 # .claude/.cc-writes (anfs-u4nx)
-JOB_SCRATCH=(.claude/.cc-writes)
+AW_JOB_SCRATCH=(.claude/.cc-writes)
 
 # What is in a job's directory besides .job.yml and its repos' worktrees, one per line. A directory
-# that holds no file (only directories, or only harness scratch: JOB_SCRATCH) is nothing.
-_job_extras() {
+# that holds no file (only directories, or only harness scratch: AW_JOB_SCRATCH) is nothing.
+_aw_job_extras() {
   local dir="$1" f n s
   local -A repo=()
   local -a prune=()
-  for s in "${JOB_SCRATCH[@]}"; do prune+=(-path "$dir/$s" -prune -o); done
+  for s in "${AW_JOB_SCRATCH[@]}"; do prune+=(-path "$dir/$s" -prune -o); done
   while IFS= read -r n; do [[ -z "$n" ]] || repo[$n]=1; done < <(yq -r '.repos[].name' "$dir/.job.yml")
   for f in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
     [[ -e "$f" || -L "$f" ]] || continue
@@ -564,15 +531,15 @@ _job_extras() {
   done
 }
 
-cmd_remove() {
+cmd_work_remove() {
   local job="$1" force=${CLI_OPT[force]:-false} dir name origin base main extras
   local -a problems=() lost=()
-  _job_exists "$job"
-  _require_yq
-  dir=$(_job_dir "$job")
+  _aw_job_exists "$job"
+  _aw_require_yq
+  dir=$(_aw_job_dir "$job")
   while IFS=$'\t' read -r name origin base main; do
     [[ -n "$name" ]] || continue
-    _repo_state "$dir/$name" "$origin" "$base" "$main" "$job"
+    _aw_repo_state "$dir/$name" "$origin" "$base" "$main" "$job"
     case "$REPLY" in
       dirty) problems+=("$name: uncommitted changes"); lost+=("$(git -C "$dir/$name" status --short | sed "s|^|  $name: |")") ;;
     esac
@@ -580,8 +547,8 @@ cmd_remove() {
       problems+=("$name: $AHEAD commits not in $main")
       lost+=("$(git -C "$origin" log --oneline "${AHEAD_REVS[@]}" --not "$main" -- | sed "s|^|  $name: |")")
     fi
-  done < <(_job_repos "$job")
-  extras=$(_job_extras "$dir")
+  done < <(_aw_job_repos "$job")
+  extras=$(_aw_job_extras "$dir")
   if [[ -n "$extras" ]]; then
     problems+=("files in $(anfs_display "$dir") that are in no worktree")
     lost+=("$(sed 's|^|  |' <<< "$extras")")
@@ -611,14 +578,13 @@ cmd_remove() {
         git -C "$origin" branch -q -D "$job" || anfs_warn "$name: could not delete the branch $job"
       fi
     fi
-  done < <(_job_repos "$job")
+  done < <(_aw_job_repos "$job")
   # The job's per-number directories go with it, so the next job of that number starts empty
   local k v
   while IFS=$'\t' read -r k v; do
     case "$k" in TMPDIR|PMM_SOCK_DIR) [[ -z "$v" ]] || rm -rf "${v:?}" ;; esac
-  done < <(_job_env "$job")
+  done < <(_aw_job_env "$job")
   rm -rf "${dir:?}"
   if anfs_json_on; then anfs_result job "$job" removed true; else anfs_info "Removed job $job"; fi
 }
 
-cli_dispatch "$@"

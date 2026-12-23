@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # ppm's message file (lib/ppm/core.sh, user_message) is RUNTIME: in $TMPDIR, so a job's run
-# (anfs work run sets TMPDIR) keeps it to itself; /tmp only when TMPDIR is unset.
+# (agm work run sets TMPDIR) keeps it to itself; /tmp only when TMPDIR is unset.
 # Run: bats packages/ppm/tests/messages.bats
 
 load ../../anfs/tests/not

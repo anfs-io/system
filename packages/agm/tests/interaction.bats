@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
-# lib/anfs/interaction.sh: anfs interaction new and list. A candidate is one JSON line appended to
-# $XDG_STATE_HOME/anfs/interactions/<YYYY-MM>.jsonl with where it was run from (the space, ANFS_AS's
+# lib/agm/interaction.sh: agm interaction new and list (anfs interaction until anfs-x11ls). A
+# candidate is one JSON line appended to $XDG_STATE_HOME/agm/interactions/<YYYY-MM>.jsonl with where it was run from (the space, ANFS_AS's
 # role), the actor and the session; in a dispatched run (ANFS_RUN) it is printed, not written.
-# Run: bats packages/anfs/tests/interaction.bats
+# Run: bats packages/agm/tests/interaction.bats </dev/null
 
 bats_require_minimum_version 1.5.0
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
@@ -15,10 +15,13 @@ setup() {
   mkdir -p "$T/home"
   export HOME=$(cd -P "$T/home" && pwd -P)
   CFG="$HOME/.config"
-  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.local/share/anfs/sources" "$CFG/anfs" "$T/bin"
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.local/share/anfs/sources" "$CFG/anfs" "$CFG/agm" "$T/bin"
   export ANFS_LIB="$(cd "$LIB" && pwd)"
   ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
+  ln -s "$PKGS/agm/home/.local/bin/agm" "$HOME/.local/bin/agm"
+  ln -s "$PKGS/agm/home/.local/lib/agm" "$HOME/.local/lib/agm"
   ln -s "$PKGS/anfs/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
+  ln -s "$PKGS/agm/home/.config/agm/agm.env" "$CFG/agm/agm.env"
   printf 'organizations: {}\n' > "$CFG/anfs/machine.yml"
   # a space with an id under the spaces root, and one without
   SPACES="$T/spaces"
@@ -28,10 +31,10 @@ setup() {
   SYSPATH="$(dirname "$(command -v yq)"):$(dirname "$(command -v bash)"):/usr/bin:/bin"
   STATE="$HOME/.local/state"
   MONTH=$(TZ=UTC date +%Y-%m)
-  FILE="$STATE/anfs/interactions/$MONTH.jsonl"
+  FILE="$STATE/agm/interactions/$MONTH.jsonl"
 }
 
-# anfs in a clean environment (every state path under the test HOME), from directory $CWD (the
+# agm in a clean environment (every state path under the test HOME), from directory $CWD (the
 # test HOME by default), NAME=value given first
 t() {
   local -a vars=()
@@ -40,7 +43,7 @@ t() {
   run --separate-stderr env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" TMPDIR="$T" \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" \
     XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" WSM_SPACES_HOME="$SPACES" \
-    ANFS_LOG=off ANFS_EVENT_LOG=off USER=tester ${vars[@]+"${vars[@]}"} anfs "$@"
+    ANFS_LOG=off ANFS_EVENT_LOG=off USER=tester ${vars[@]+"${vars[@]}"} agm "$@"
 }
 
 # A relay note: NAME=value first (to t), then what, then more options
@@ -50,10 +53,17 @@ note() {
   t ${vars[@]+"${vars[@]}"} interaction new --kind relay --layers anfs,claude-desktop --what "${1:-the bus design}" "${@:2}"
 }
 
-@test "anfs interaction alone is the group's help" {
+@test "agm interaction alone is the group's help" {
   t interaction
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Usage: anfs interaction <COMMAND>"*"new"*"list"* ]]
+  [[ "$output" == *"Usage: agm interaction <COMMAND>"*"new"*"list"* ]]
+}
+
+@test "anfs interaction is gone: an unknown command (anfs-x11ls)" {
+  run --separate-stderr env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="$ANFS_LIB" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" \
+    XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" XDG_CACHE_HOME="$HOME/.cache" \
+    ANFS_LOG=off ANFS_EVENT_LOG=off anfs interaction ls
+  [ "$status" -eq 64 ]
 }
 
 @test "note: --kind, --layers and --what are required; kind and rot are checked (64)" {
@@ -75,14 +85,14 @@ note() {
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--what is one line"* ]]
   t interaction new --kind ask --layers a --what $'a\tb'
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--what has a control character"* ]]
-  [ ! -e "$STATE/anfs/interactions" ]
+  [ ! -e "$STATE/agm/interactions" ]
 }
 
 @test "note outside a space: one line in the month's file, the machine scope, the fields given" {
   note "the bus design" --why 'a "contract" would pay' --cost "3 relays, 2 days" --rot high \
     --link docs/notes/x.md --link r-20261022-4
   [ "$status" -eq 0 ]
-  [[ "$output" =~ ^created\ [0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\ in\ ~/.local/state/anfs/interactions/$MONTH.jsonl$ ]]
+  [[ "$output" =~ ^created\ [0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\ in\ ~/.local/state/agm/interactions/$MONTH.jsonl$ ]]
   [ "$(wc -l < "$FILE" | tr -d ' ')" = 1 ]
   line=$(cat "$FILE")
   [[ "$line" =~ ^\{\"at\":\"$MONTH-[0-9]{2}T[0-9:]{8}\.[0-9]{3}Z\",\"id\":\"[0-9a-f-]{36}\",\"actor\":\"shell:tester\",\"kind\":\"relay\",\"layers\":\[\"anfs\",\"claude-desktop\"\],\"what\":\"the\ bus\ design\",\"why\":\"a\ \\\"contract\\\"\ would\ pay\",\"cost\":\"3\ relays,\ 2\ days\",\"rot\":\"high\",\"links\":\[\"docs/notes/x.md\",\"r-20261022-4\"\]\}$ ]]
@@ -118,7 +128,7 @@ note() {
   [ "$status" -eq 0 ]
   [[ "$output" == '{"at":'*'"what":"x"}' ]]
   [[ "$stderr" == *"in a dispatched run (ANFS_RUN): not created"* ]]
-  [ ! -e "$STATE/anfs/interactions" ]
+  [ ! -e "$STATE/agm/interactions" ]
 }
 
 @test "note: a line over 4096 bytes is refused; --json prints the record" {
@@ -131,11 +141,11 @@ note() {
 }
 
 @test "list: INTERACTION SPACE KIND LAYERS ROT WHAT, newest last; N candidates on a terminal; the list flags" {
-  mkdir -p "$STATE/anfs/interactions"
-  cat > "$STATE/anfs/interactions/2026-09.jsonl" <<'EOF'
+  mkdir -p "$STATE/agm/interactions"
+  cat > "$STATE/agm/interactions/2026-09.jsonl" <<'EOF'
 {"at":"2026-09-30T10:00:00.000Z","id":"a","kind":"ask","layers":["anfs","cnfs"],"what":"old one"}
 EOF
-  cat > "$STATE/anfs/interactions/2026-10.jsonl" <<'EOF'
+  cat > "$STATE/agm/interactions/2026-10.jsonl" <<'EOF'
 {"at":"2026-10-22T09:00:00.000Z","id":"b","space":"abcdefgh23","spacepath":"acme/dev","role":"coordinator","kind":"relay","layers":["anfs","claude-desktop"],"what":"the \"bus\" relays","rot":"high"}
 not json
 {"at":"2026-10-23T09:00:00.000Z","id":"c","space":"abcdefgh23","kind":"workaround","layers":["cnfs"],"what":"a profile","rot":"low"}

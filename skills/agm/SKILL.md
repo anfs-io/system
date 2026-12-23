@@ -22,8 +22,10 @@ ancestors to the space. Your harness's adapter calls agm's runner at two points 
   on, from their link and their own path alike), but its docs stores and the guard's `except:`.
   Every worktree of a covered clone is covered too. `agm guard show [space]` lists them, with the
   level (block, warn or off) and the layer that set it.
-- **Work off the default branch**: on a branch, or in a job's worktrees. A covered repository's
-  default branch is not changed in place. `agm guard check <path>` says whether a path may be
+- **Work off the default branch**: on a branch, or in a job's worktrees (`agm work new <job>
+  <repo...>`: a worktree of each repo on the branch `<job>` under `~/work/<job>/`; `agm work run
+  <job> [repo] -- <cmd>` runs tests with the job's own variables; `agm help jobs`). A covered
+  repository's default branch is not changed in place. `agm guard check <path>` says whether a path may be
   changed now, and why. A warn does not stop the change, but it is against how the space works:
   say so to the person.
 - **Never ask for a skip, and never run one** (`agm skip`). It is the person's way past the guard,

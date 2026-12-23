@@ -124,8 +124,8 @@ AGENTS.md, "package.yml".
 A file that moves from one package to another is declared by the package it moves to:
 `replaces: [dev]` (a package's name, any source's, or `<source>/<name>`). An install of it takes over
 that package's live link at the same path with no `-f`, and takes the path off that package's
-tracker, so the other package's next version (without the file) has nothing to clear (anfs/anfs's
-`anfs-work`, from anfs/dev: anfs-7834). A dangling link into the sources is replaced anyway.
+tracker, so the other package's next version (without the file) has nothing to clear (anfs-7834
+was the first: `anfs-work`, from anfs-dev/dev). A dangling link into the sources is replaced anyway.
 
 `ppm check [pkg...]` verifies what is placed, host-wide and read-only: every path an installed
 package's tracker holds is `ok`, `missing`, `wrong` (a link elsewhere), `in the way`, `missing src`

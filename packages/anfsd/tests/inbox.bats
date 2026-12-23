@@ -165,10 +165,10 @@ A4=01a16b00-0000-7000-8000-0000000a0004
 
 @test "show: why it is yours, the trigger, the run, the repos, verify, the exact commands, what follows" {
   git init -q -b main "$T/origin"
-  approval "$A1" merge requested "$NOW" '"close":["anfs","report","close","r-1","--commit","'"$H40"'","--source","core"],"then":["install: ppm install anfs/pcm -y"],"by_hand":["core: containers/ui changed: pcm down ui && pcm up ui, by hand"],"space_yml":["core: spaces/space.yml (approvals)"],"verify":{"argv":["anfs","work","run","fix-r-1","core","--","packages/anfs/tests/all"],"exit":0,"log":"verify.log"}'
+  approval "$A1" merge requested "$NOW" '"close":["anfs","report","close","r-1","--commit","'"$H40"'","--source","core"],"then":["install: ppm install anfs/pcm -y"],"by_hand":["core: containers/ui changed: pcm down ui && pcm up ui, by hand"],"space_yml":["core: spaces/space.yml (approvals)"],"verify":{"argv":["agm","work","run","fix-r-1","core","--","packages/anfs/tests/all"],"exit":0,"log":"verify.log"}'
   printf 'core aaaaaaa..bbbbbbb\nbbbbbbb fix it\n' > "$ST/approvals/$A1/commits.txt"
   printf 'core\n x | 2 +-\n' > "$ST/approvals/$A1/diffstat.txt"
-  printf '$ anfs work run fix-r-1 core\n747 passed\nexit 0\n' > "$ST/approvals/$A1/verify.log"
+  printf '$ agm work run fix-r-1 core\n747 passed\nexit 0\n' > "$ST/approvals/$A1/verify.log"
   runrec "$RUN1" auth-required
   ib show 000a0001
   [ "$status" -eq 0 ]
@@ -181,7 +181,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [[ "$output" == *$'\nRepos:\n  - core aaaaaaa..bbbbbbb  3 commits, 7 files  ('*"source core; would expire: gone (no branch fix-r-1))"* ]]
   [[ "$output" == *$'\nCommits:\n  core aaaaaaa..bbbbbbb\n  bbbbbbb fix it'* ]]
   [[ "$output" == *$'\nWARNING: this merge changes a space.yml (what agents may do, who answers):\n  core: spaces/space.yml (approvals)'* ]]
-  [[ "$output" == *$'\nVerify: anfs work run fix-r-1 core -- packages/anfs/tests/all: exit 0'*"747 passed"* ]]
+  [[ "$output" == *$'\nVerify: agm work run fix-r-1 core -- packages/anfs/tests/all: exit 0'*"747 passed"* ]]
   [[ "$output" == *$'\nApprove runs:\n  git -C '"$T/origin merge --ff-only $H40"$'\n  then anfs report close r-1 --commit '"$H40"' --source core'* ]]
   [[ "$output" == *$'\nBy hand (anfsd does not):\n  - core: containers/ui changed'* ]]
   [[ "$output" == *$'\nThen (each its own approval):\n  - install: ppm install anfs/pcm -y'* ]]
@@ -307,7 +307,7 @@ JSON
 
 @test "outcomes: a verify: that failed again and a needs-decision are dispatch items (failed, decide); a redispatched or closed one is not; show tails verify.log; redispatch --note with --again; dismiss" {
   outrec 01a16a00-0000-7000-8000-0000000000c1 failed verify inbox "verify failed again: exit 3: the tests broke" 01a169de-e9bb-7000-8000-0000000000f1 r-7
-  printf '$ anfs work run fix-r-7 core -- packages/anfs/tests/all\nnot ok 3 it\n12 passed, 1 failed\nexit 3\n' > "$ST/runs/01a16a00-0000-7000-8000-0000000000c1/verify.log"
+  printf '$ agm work run fix-r-7 core -- packages/anfs/tests/all\nnot ok 3 it\n12 passed, 1 failed\nexit 3\n' > "$ST/runs/01a16a00-0000-7000-8000-0000000000c1/verify.log"
   outrec 01a16a00-0000-7000-8000-0000000000c2 completed "" inbox "needs-decision: keep the flag?" 01a169de-e9bb-7000-8000-0000000000f2 r-8
   outrec 01a16a00-0000-7000-8000-0000000000c3 failed verify redispatched "verify failed: exit 3" 01a169de-e9bb-7000-8000-0000000000f3 r-9
   outrec 01a16a00-0000-7000-8000-0000000000c4 completed "" closed "closed r-10" 01a169de-e9bb-7000-8000-0000000000f4 r-10

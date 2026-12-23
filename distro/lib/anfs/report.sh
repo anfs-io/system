@@ -1227,7 +1227,7 @@ _anfs_report_file_status() {
 }
 
 # The checkouts a commit counts in for source <id>: the live one, and with ANFS_WORK the job's
-# (anfs work names its worktree by the source's label, <job>/kernel for anfs/kernel; by the
+# (agm work names its worktree by the source's label, <job>/kernel for anfs/kernel; by the
 # organisation's name for its default source, <job>/lgat for lgat/anfs)
 _anfs_report_checkouts() {
   local sub="${1##*/}"

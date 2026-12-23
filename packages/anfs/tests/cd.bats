@@ -15,7 +15,7 @@ setup() {
            "$T/cfg/pmm/machines" "$T/cfg/pmm/images" "$T/data/anfs/sources" "$T/psmcfg" "$T/wsroot"
   # A stub prints a path for `[sub] path ARG`: ok -> target (exit 0), stale -> stale (exit 3),
   # anything else -> exit 4, nothing printed. No ARG: the tool's own no-argument answer.
-  for tool in ppm pcm pmm psm wsm anfs; do
+  for tool in ppm pcm pmm psm wsm agm anfs; do
     cat > "$T/bin/$tool" <<STUB
 #!/bin/sh
 [ "\$1" = path ] || { [ "\$2" = path ] && shift; } || { echo "$tool: \$*"; exit 0; }
@@ -29,8 +29,8 @@ esac
 STUB
     chmod +x "$T/bin/$tool"
   done
-  # anfs <name> cd needs ~/.local/bin/anfs-<name>
-  ln -s "$T/bin/anfs" "$T/home/.local/bin/anfs-work"
+  # anfs <name> cd needs ~/.local/bin/anfs-<name> (a package's command: anfs-demo here)
+  ln -s "$T/bin/anfs" "$T/home/.local/bin/anfs-demo"
   # anfs.sh last: the wrappers look _anfs_cd up at call time
   SCRIPT="$T/probe"
   cat > "$SCRIPT" <<PROBE
@@ -40,7 +40,8 @@ unset PCM_CONTAINERS_HOME PMM_CONFIG_HOME CDPATH
 . "$PKGS"/anfs/home/.config/sh/10-lib/anfs-shell.sh
 for f in "$PKGS"/ppm/home/.config/sh/20-tools/ppm.sh "$PKGS"/pcm/home/.config/sh/20-tools/pcm.sh \
          "$PKGS"/pmm/home/.config/sh/20-tools/pmm.sh "$PKGS"/psm/home/.config/sh/20-tools/psm.sh \
-         "$PKGS"/wsm/home/.config/sh/20-tools/wsm.sh "$PKGS"/anfs/home/.config/sh/10-lib/anfs.sh; do
+         "$PKGS"/wsm/home/.config/sh/20-tools/wsm.sh "$PKGS"/agm/home/.config/sh/20-tools/agm.sh \
+         "$PKGS"/anfs/home/.config/sh/10-lib/anfs.sh; do
   . "\$f"
 done
 try() { cd "$T/home"; "\$@"; rc=\$?; echo "\$rc \$(pwd)"; }
@@ -49,7 +50,8 @@ try pcm cd ok;   try pcm cd stale;   try pcm cd nope;   try pcm cd
 try pmm cd ok;   try pmm cd stale;   try pmm cd nope;   try pmm cd
 try pmm image cd ok; try pmm image cd stale; try pmm image cd nope; try pmm image cd
 try wsm cd ok;   try wsm cd stale;   try wsm cd nope;   try wsm cd
-try anfs work cd ok; try anfs work cd stale; try anfs work cd nope
+try agm work cd ok; try agm work cd stale; try agm work cd nope
+try anfs demo cd ok; try anfs demo cd stale; try anfs demo cd nope
 try psm cd
 try anfs package cd ok; try anfs space cd
 PROBE
@@ -67,6 +69,7 @@ expected() {
       wsm) echo "0 $T/wsroot" ;;
     esac
   done
+  echo "0 $T/target"; echo "0 $T/stale"; echo "4 $h"
   echo "0 $T/target"; echo "0 $T/stale"; echo "4 $h"
   echo "0 $T/psmcfg"
   echo "0 $T/target"; echo "0 $T/wsroot"

@@ -1087,7 +1087,7 @@ _pkg_layer_keep() {
 
 # Whether <why>, the owner of a live link in the way (link.sh's other: "<org>/<path in its source>"), is
 # the same path <rel> of a package <pkg_dir>'s package.yml `replaces:` names: a file that moved
-# here from that package (anfs-7834: anfs-work, from anfs-dev/dev to anfs/anfs). An entry is a
+# here from that package (anfs-7834 was the first: anfs-work, from anfs-dev/dev). An entry is a
 # package's name (any source's) or <org>/<name>. REPLY is "<org>\t<name>": the link is taken
 # over with no -f, and the path comes off that package's tracker, so its next install (the version
 # without the file) has nothing to clear and `ppm check` nothing to miss. False for anything else.

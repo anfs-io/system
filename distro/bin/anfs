@@ -29,8 +29,6 @@
 #   report [new|diag|check|status|show|close|wait]
 #                                      a bug in an anfs tool as an issue, with its diagnostics,
 #                                      created where ANFS_REPORT_TO says (lib/anfs/report.sh)
-#   interaction <note|list>           candidates for a structured exchange between agents or
-#                                      layers, noted as met (lib/anfs/interaction.sh)
 #   notify [--group G] [-n] <title> <message>
 #                                      an OS notification to the person at this machine, the one
 #                                      notifier (lib/anfs/notify.sh; ANFS_NOTIFY, ANFS_NOTIFY_CMD)
@@ -52,7 +50,7 @@
 #   iso (iso: the ISO catalog and store, lib/anfs/iso.sh)
 #
 # From packages: `anfs <name>`, when anfs declares no such command, execs ~/.local/bin/anfs-<name>
-# with the rest of the line (anfs/anfs's anfs work and anfs hook). Nothing of a package is
+# with the rest of the line (anfs/anfsd's anfs bus, anfs/anfs's anfs hook). Nothing of a package is
 # sourced into anfs, and a declared command always wins.
 #
 # Cherry-picking within a source is each tool's business: ppm install lgat/rails,
@@ -109,9 +107,6 @@ if [[ -f "$ANFS_LIB_DIR/report.sh" ]]; then source "$ANFS_LIB_DIR/report.sh"; fi
 # The event log (lib/anfs/events.sh): anfs_event_log, and anfs event ls
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/events.sh" ]]; then source "$ANFS_LIB_DIR/events.sh"; fi
-# anfs interaction (lib/anfs/interaction.sh), on events.sh's space, actor and id
-# shellcheck source=/dev/null
-if [[ -f "$ANFS_LIB_DIR/interaction.sh" ]]; then source "$ANFS_LIB_DIR/interaction.sh"; fi
 # anfs notify (lib/anfs/notify.sh): the one notifier
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/notify.sh" ]]; then source "$ANFS_LIB_DIR/notify.sh"; fi
@@ -417,7 +412,6 @@ widths, the bare help's time, an unknown command, --json, a list in
   --example "anfs tool check ppm" --example "anfs tool check --status=fail anfs/pcm anfs/tsm" \
   --table "CHECK:check STATUS:status DETAIL:detail :package :rule" --grant read
 ! declare -F anfs_report_cli >/dev/null || anfs_report_cli
-! declare -F anfs_interaction_cli >/dev/null || anfs_interaction_cli
 ! declare -F anfs_notify_cli >/dev/null || anfs_notify_cli
 ! declare -F anfs_event_cli >/dev/null ||
   anfs_event_cli "every space and the machine scope (no SPEC, or --all), or the
@@ -1159,7 +1153,7 @@ _tilde() { anfs_display "$1"; }
 # from JSON-RPC 2.0, deliberate (core AGENTS.md, The toolkit API).
 #   rpc.discover                   the OpenRPC document: these methods and every tool's, each
 #                                  with its grant, tool, package, source and result schema
-#   <tool>.<command words>         a command (pmm.image.list, anfs.work.run), its params mapped to
+#   <tool>.<command words>         a command (pmm.image.list, agm.work.run), its params mapped to
 #                                  its argv from its cli_cmd declaration (<tool> __argv,
 #                                  methods.sh); streaming: true is the API's, every method takes it
 #   anfs.version                   {"version":"0.51.0","anfs":"0.51.0","release":..,"tools":{..}}:
@@ -1703,8 +1697,8 @@ _rpc_versions() {
 # it breaks only with a release note, then only in a major release) or experimental (anything
 # else, and the API's own methods for now; it may change in any release).
 #
-# Each method names the tool that runs it, "x-anfs-tool" (its __schema's tool: "anfs work" for
-# anfs.work.*; the API's own methods are anfs's), and the package that ships that executable and
+# Each method names the tool that runs it, "x-anfs-tool" (its __schema's tool: "anfs bus" for
+# anfs.bus.*; the API's own methods are anfs's), and the package that ships that executable and
 # its source, "x-anfs-package" (anfs/dsm) and "x-anfs-source" (the id of the source holding it,
 # anfs/kernel: one organisation's sources share its namespace): ppm's record of who made the
 # link ~/.local/bin/<executable> (its tracker), null for one no package installed. The document's
