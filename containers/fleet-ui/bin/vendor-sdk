@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Vendor the Ruby SDK (anfs-io/sdk's gem anfs-sdk) into the ui: its ruby/lib, README.md and
+# gemspec at a commit of an sdk checkout (default: its main), into vendor/anfs-sdk/, with
+# vendor/anfs-sdk/VENDORED saying which (the commit, the gem's version, the schema's). Replaces
+# what is there; nothing else is touched. The ui requires it from there (lib/anfs/rpc.rb), so no
+# gem is installed and the dev image is not rebuilt for it.
+#
+#   bin/vendor-sdk <sdk checkout> [<ref>]      e.g. bin/vendor-sdk ~/src/sdk main
+set -euo pipefail
+[[ $# -ge 1 && -d "$1/ruby/lib/anfs/sdk" ]] || { echo "usage: vendor-sdk <sdk checkout> [<ref>]" >&2; exit 64; }
+sdk=$(cd "$1" && pwd)
+ref=${2:-main}
+ui=$(cd "$(dirname "$0")/.." && pwd)
+commit=$(git -C "$sdk" rev-parse --verify "$ref^{commit}")
+out="$ui/vendor/anfs-sdk"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git -C "$sdk" archive "$commit" ruby/lib ruby/README.md ruby/anfs-sdk.gemspec | tar -x -C "$tmp"
+version=$(sed -n 's/^ *VERSION = "\(.*\)"$/\1/p' "$tmp/ruby/lib/anfs/sdk/version.rb")
+schema=$(sed -n 's/^ *SCHEMA_VERSION = "\(.*\)"$/\1/p' "$tmp/ruby/lib/anfs/sdk/generated/tools.rb")
+rm -rf "$out"
+mkdir -p "$out"
+cp -R "$tmp/ruby/." "$out/"
+cat > "$out/VENDORED" <<VENDORED
+# The Ruby SDK as the ui vendors it (bin/vendor-sdk): do not edit these files; vendor again.
+repository: anfs-io/sdk
+commit: $commit
+committed: $(git -C "$sdk" show -s --format=%cI "$commit")
+version: $version
+schema: $schema
+VENDORED
+echo "vendored anfs-sdk $version (sdk@${commit:0:7}, schema $schema) into ${out#"$ui/"}"

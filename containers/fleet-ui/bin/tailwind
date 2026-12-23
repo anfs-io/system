@@ -1,0 +1,14 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Builds the fleet ui's Tailwind CSS (the toolkit's Anfs::UIKit::Tailwind: Tailwind 4's standalone binary
+# over the toolkit's assets/app.tailwind.css, scanning the toolkit's views, this app, ruby_ui's
+# components and every plugin in ANFS_FLEET_PLUGINS) into Anfs::Styles.built, or --out.
+#
+#   bin/tailwind                    build once (bin/serve does, before Puma)
+#   bin/tailwind --watch            and again on every change (development)
+#   bin/tailwind --out public/tailwind.css   (the release image's fallback)
+require "bundler/setup"
+require_relative "../lib/kit"
+
+Anfs::UIKit::Tailwind.exec(ARGV)

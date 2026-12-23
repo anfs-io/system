@@ -1,0 +1,14 @@
+/* The ui's stylesheet (Views::Layout links it first, then the built Tailwind, /tailwind.css?v=):
+   it names the cascade layers in their order, and puts app.css, the hand-written styles, in the
+   lowest, so a Tailwind utility class (a ruby_ui component's) wins over an element rule of app.css
+   (button, table, th). Without a built Tailwind the pages keep app.css. A plugin's plugin.css
+   stays outside the layers: it wins over both. */
+@layer app, theme, base, components, utilities;
+@import url("/app.css") layer(app);
+
+/* A border has the page's line colour unless a rule says otherwise (ruby_ui's components draw
+   `border` and leave the colour to this, as Tailwind's preflight would); in the app layer at no
+   specificity, so app.css's own borders and every utility win over it. */
+@layer app {
+  *, ::before, ::after { border-color: var(--line); }
+}

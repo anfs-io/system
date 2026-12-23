@@ -1,0 +1,92 @@
+# frozen_string_literal: true
+
+# A ui plugin's tests against the fleet ui (as anfs's ui's, anfs-skck): `require "plugin_helper"` in
+# the plugin's test/, a class of PluginTest, and run them with this ui's bundle:
+# containers/fleet-ui/bin/plugin-test <plugin dir> (the dev image, the plugin mounted). It gives:
+#
+#   plugin_app(dir) { |method, params| ... }  a rack-test app with the plugin loaded, its reads
+#                                             answered by FakeTools (the ui's seam to the tools,
+#                                             over the SDK): the block gets each read's method and
+#                                             params (string keys) and returns the data, or a Hash
+#                                             with "exit"/"error" for a failure
+#   fixture(path)                             a JSON file under the plugin's test/fixtures, parsed
+#   plugin_jobs                               what its writes started: [{request:, subject:, verb:}]
+#                                             (request: an Anfs::Request, its method and params)
+#   write(path, params, method: :patch)       PATCH (or :post, :delete) <path> as a same-origin form
+#                                             from this machine, with the session's CSRF token
+#   csrf_token                                that token (the plugin's first page's meta)
+#
+# The ui's own reads go to the same FakeTools.
+#
+# The fixtures are the tool's real --json output (recorded), so the plugin and the tool stay in
+# step: the tool's own tests hold the shape.
+require_relative "test_helper"
+
+class PluginTest < UiTest
+  include Rack::Test::Methods
+
+  # Records the jobs an action starts, in place of Anfs::Jobs (nothing runs)
+  class RecordingJobs
+    attr_reader :started
+
+    def initialize = @started = []
+    def latest(_key) = {}
+    def all = []
+    def [](_id) = nil
+
+    # A kind's row action (a plugin's kind: pcm's containers), recorded as start_call records
+    def start(kind, verb, subject) = start_call(request: kind.action_call(verb, subject), subject:, verb:)
+
+    def start_call(request:, subject:, verb:, **)
+      @started << { request:, subject:, verb: }
+      Anfs::Jobs::Job.new("feed", "plugin", subject, verb, request.words, "running", nil, [], Time.now, nil, request)
+    end
+  end
+
+  def plugin_jobs = (@plugin_jobs ||= RecordingJobs.new)
+
+  # The app with the plugin in dir loaded; its reads are the block's answers
+  def plugin_app(dir, &answer)
+    # the block's answer is the data; one with an exit (a failed run: "exit", "error") is the error
+    @plugin_tools = FakeTools.new do |method, params|
+      data = answer.call(method, params)
+      failed = data.is_a?(Hash) && data.key?("exit")
+      failed ? FakeTools.failure(data["error"].to_s, exit: data["exit"], command: method.split(".")) : data
+    end
+    rpc = @plugin_tools
+    plugins = Anfs::Plugins.new([File.expand_path(dir)], rpc:)
+    raise "plugin did not load: #{plugins.failures.map(&:error).join("; ")}" unless plugins.failures.empty?
+
+    jobs = plugin_jobs
+    @ui = Class.new(App) do
+      opts.merge!(plugins:, jobs:, rpc:, store: store_with({}), local_only: true)
+      plugins.mount(self)
+    end
+    header "Host", "localhost"
+    @ui
+  end
+
+  # What the plugin's pages read, each [method, params]
+  def plugin_reads = @plugin_tools.reads
+
+  # The app's class, for its opts (ui.opts[:local_only] = false)
+  def ui = @ui || raise("call plugin_app(dir) { |method, params| ... } first")
+
+  def app = ui.app
+
+  # A JSON fixture of the plugin's test (test/fixtures/<path>)
+  def fixture(path, dir: plugin_test_dir) = JSON.parse(File.read(File.join(dir, "fixtures", path)))
+
+  def plugin_test_dir = File.dirname(caller_locations.find { it.path.end_with?("_test.rb") }.path)
+
+  # The session's CSRF token, as a page gives it (its <meta name="csrf-token">: Turbo sends it)
+  def csrf_token(page = Anfs.place(nil, ui.opts[:plugins].first.home))
+    get page
+    last_response.body[/<meta name="csrf-token" content="([^"]+)"/, 1] or raise "no csrf-token on #{page}"
+  end
+
+  def write(path, params, method: :patch, token: csrf_token)
+    custom_request(method.to_s.upcase, path, params,
+                   { "HTTP_ORIGIN" => "http://localhost", "HTTP_X_CSRF_TOKEN" => token })
+  end
+end

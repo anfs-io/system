@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Run a ui plugin's tests with the ui's bundle (anfs-skck): its test/**/*_test.rb (Minitest) against
+# this ui (the fleet's), as its own tests run, then RuboCop over the plugin (its own .rubocop.yml; none: the
+# ui's rules). In the ui's dev image (podman; ANFS_UI_IMAGE, default localhost/anfs-ui:dev: the fleet ui's Gemfile is anfs's ui's, built by
+# `pcm up ui` or `podman build --target dev -t localhost/anfs-ui:dev .`), the ui mounted read-only at
+# /app and the plugin at /plugin; with --host, here (the ui's gems installed on the host: bundle
+# install). Minitest's own options after the directory (-i NAME: only the tests matching it).
+#
+#   bin/plugin-test ~/.local/share/anfs/sources/anfs/kernel/packages/dsm/ui [minitest options...]
+#   bin/plugin-test --host <plugin dir> [minitest options...]
+set -euo pipefail
+ui=$(cd "$(dirname "$0")/.." && pwd)
+host=false
+[[ "${1:-}" != --host ]] || { host=true; shift; }
+[[ $# -ge 1 && -d "$1/test" ]] || { echo "usage: plugin-test [--host] <plugin dir with test/> [minitest options...]" >&2; exit 64; }
+plugin=$(cd "$1" && pwd)
+shift
+if $host; then
+  cd "$ui"
+  config="$plugin/.rubocop.yml"; [[ -f "$config" ]] || config="$ui/.rubocop.yml"
+  BUNDLE_GEMFILE="$ui/Gemfile" bundle exec ruby -I "$ui/test" "$ui/test/run_plugin.rb" "$plugin" "$@"
+  exec env BUNDLE_GEMFILE="$ui/Gemfile" bundle exec rubocop -c "$config" "$plugin"
+fi
+exec podman run --rm -v "$ui:/app:ro" -v "$plugin:/plugin:ro" -w /app "${ANFS_UI_IMAGE:-localhost/anfs-ui:dev}" \
+  sh -c 'bundle exec ruby -I /app/test /app/test/run_plugin.rb /plugin "$@" &&
+         config=/plugin/.rubocop.yml && { [ -f $config ] || config=/app/.rubocop.yml; } &&
+         bundle exec rubocop --cache false -c $config /plugin' plugin-test "$@"

@@ -1,0 +1,16 @@
+# frozen_string_literal: true
+
+require "minitest/test_task"
+require "rubocop/rake_task"
+
+# The fleet ui's tests (test/**/*_test.rb: Minitest, as Ruby ships it), test/js under node among them
+Minitest::TestTask.create(:test) do |t|
+  t.libs = %w[test .]
+  t.warning = false
+  t.test_globs = ["test/**/*_test.rb"]
+end
+
+# --cache false: /app is read-only in the dev image
+RuboCop::RakeTask.new(:rubocop) { it.options = %w[--cache false] }
+
+task default: %i[test rubocop]

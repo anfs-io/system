@@ -1,0 +1,125 @@
+# frozen_string_literal: true
+
+require "securerandom"
+
+module Anfs
+  # Commands that change something, run in the background so the page does
+  # not wait on them. Held in memory: a restart forgets the history, and the
+  # tools' own log keeps the record.
+  class Jobs
+    RUNNING = "running"
+    FAILED = "failed"
+    NEEDS_TERMINAL_STATUS = "needs a terminal"
+    # A command's status once it has ended, by its exit code; any other is FAILED.
+    FINISHED = { 0 => "ok", NEEDS_TERMINAL => NEEDS_TERMINAL_STATUS }.freeze
+    # Every status a job can have, by tone, with what it means (its badge's tone: Anfs.tone).
+    STATUSES = {
+      good: {
+        RUNNING => "Running now: its output grows as it prints.",
+        "ok" => "Ended, and it worked (exit 0)."
+      },
+      warn: { NEEDS_TERMINAL_STATUS => "It asked for a confirmation or a password the dashboard can't give: " \
+                                       "run the command it shows in a terminal." },
+      bad: { FAILED => "Ended with an error, or could not start: the last line of its output says why." }
+    }.freeze
+    REFUSED = "This dashboard may only read: its container.yml says toolkit: read, or the token is the read one."
+    # The latest kept, newest first
+    KEEP = 200
+    MAX_LINES = 2000
+
+    # key: the hub key its owner's page follows (a kind's key, plugin:<name>); back: [href, label],
+    # where its page links back to; command: its words, as its page shows them (the request's:
+    # Anfs::Request#words); request: what it runs (an Anfs::Request).
+    Job = Struct.new(:id, :key, :subject, :verb, :command, :status, :exit_code, :output, :started_at, :back,
+                     :request) do
+      def running? = status == RUNNING
+      def title = command.join(" ")
+    end
+
+    # on_finish is called with the owner (a kind, a plugin) once its command has ended; rpc: what
+    # makes the streaming call (Anfs::RPC#call_streaming)
+    def initialize(hub:, rpc: RPC.new, on_finish: nil)
+      @hub = hub
+      @rpc = rpc
+      @on_finish = on_finish
+      @mutex = Mutex.new
+      @jobs = []
+    end
+
+    # A kind's row action. Nil when the subject already has a command running.
+    def start(kind, verb, subject) = start_call(owner: kind, verb:, subject:, request: kind.action_call(verb, subject))
+
+    # A streaming call for an owner (a kind; a plugin's action, the request as the plugin made it): its
+    # key is the hub key the owner's page follows, its back where the job's page links. Nil when
+    # owner's subject already has a command running.
+    def start_call(owner:, verb:, subject:, request:)
+      return unless (job = claim(owner, verb, subject, request))
+
+      Thread.new { run(job, owner) }
+      announce(job)
+      job
+    end
+
+    def all = @mutex.synchronize { @jobs.dup }
+
+    def [](id) = all.find { it.id == id }
+
+    # The newest job for each subject of a kind: what a row needs to show.
+    def latest(key) = all.reverse.select { it.key == key }.to_h { [it.subject, it] }
+
+    private
+
+    def claim(owner, verb, subject, request)
+      @mutex.synchronize do
+        next if @jobs.any? { it.running? && it.key == owner.key && it.subject == subject }
+
+        job = Job.new(SecureRandom.hex(4), owner.key, subject, verb, request.words, RUNNING, nil, [], Time.now,
+                      owner.back, request)
+        @jobs.unshift(job).slice!(KEEP..)
+        job
+      end
+    end
+
+    def run(job, owner)
+      result = @rpc.call_streaming(job.request) { append(job, it) }
+      explain(job, result)
+      finish(job, result.exit_code)
+    rescue StandardError => e # whatever happens, the job must not stay "running"
+      append(job, e.message)
+      finish(job, nil)
+    ensure
+      # The owner first (a plugin forgets what it read), then its page hears the job ended
+      @on_finish&.call(owner)
+      announce(job)
+    end
+
+    # What the lines did not say: the command a person runs, the API's message, a refusal's why
+    def explain(job, result)
+      return if result.ok?
+
+      if result.needs_terminal?
+        append(job, "Run this in a terminal: #{Array(result.command).join(" ")}")
+      else
+        append(job, result.error)
+        append(job, REFUSED) if result.refused? && result.error.start_with?("refused: a write")
+      end
+    end
+
+    def append(job, line)
+      @mutex.synchronize do
+        job.output << line.chomp.gsub(/\e\[[\d;]*m/, "")
+        job.output.shift while job.output.size > MAX_LINES
+      end
+      @hub.changed("job:#{job.id}")
+    end
+
+    def finish(job, exit_code)
+      @mutex.synchronize do
+        job.exit_code = exit_code
+        job.status = FINISHED.fetch(exit_code, FAILED)
+      end
+    end
+
+    def announce(job) = ["job:#{job.id}", "jobs", job.key].each { @hub.changed(it) }
+  end
+end

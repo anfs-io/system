@@ -1,0 +1,41 @@
+# fleet-ui — the fleet's dashboard (Roda, Phlex, Puma; anfs-k61py): this node in its fleet, the
+# fleet's nodes, this machine's tools' kinds, its tailnet, the ui's performance.
+#
+# pcm service: `pcm up fleet-ui`, then http://localhost:9393. Every variable, with its default,
+# lives in .env.schema. Built from the Containerfile's dev target: Ruby and the gems (anfs's ui's
+# Gemfile: one set of gems for both), with this directory mounted read-only at /app. It reaches
+# the tools through the toolkit API alone (container.yml's toolkit: write has pcm add ANFS_RPC_URL,
+# and on macOS ANFS_RPC_TOKEN, or on Linux the socket's mount): `anfs rpc` per connection, or
+# anfsd's server; no bus. Inside, the toolkit reads the ANFS_UI_* names (its contract for every
+# app on it); outside they are the fleet ui's own (ANFS_FLEET_UI_*).
+
+services:
+  fleet-ui:
+    build:
+      context: .
+      target: dev
+    image: localhost/anfs-fleet-ui:dev
+    restart: unless-stopped
+    environment:
+      RACK_ENV: development
+      HOST: 0.0.0.0
+      PORT: "9292"
+      ANFS_UI_BIND: "${ANFS_FLEET_UI_BIND}"
+      # The host port it is published on: its tailnet address is the Serve entry that reaches it
+      ANFS_UI_PORT: "${ANFS_FLEET_UI_PORT}"
+      ANFS_UI_HOSTS: "${ANFS_FLEET_UI_HOSTS}"
+      ANFS_UI_REMOTE_ACTIONS: "${ANFS_FLEET_UI_REMOTE_ACTIONS}"
+      # Traces and the request log (anfs/telemetry's collector), errors (anfs/glitchtip): off while
+      # empty, and neither an x-pcm.depends_on
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${ANFS_FLEET_UI_OTLP_ENDPOINT}"
+      OTEL_SERVICE_NAME: fleet-ui
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=${ANFS_FLEET_UI_ENVIRONMENT}"
+      SENTRY_DSN: "${ANFS_FLEET_UI_SENTRY_DSN}"
+      SENTRY_ENVIRONMENT: "${ANFS_FLEET_UI_ENVIRONMENT}"
+      # Where Home's tiles and Telemetry link to: the browser's addresses of Grafana and GlitchTip
+      ANFS_UI_GRAFANA_URL: "${ANFS_FLEET_UI_GRAFANA_URL}"
+      ANFS_UI_GLITCHTIP_URL: "${ANFS_FLEET_UI_GLITCHTIP_URL}"
+    ports:
+      - "${ANFS_FLEET_UI_BIND}:${ANFS_FLEET_UI_PORT}:9292"
+    volumes:
+      - .:/app:ro

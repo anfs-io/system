@@ -1,0 +1,11 @@
+version: 0.1.0
+description: fleet-ui, the fleet's dashboard (Roda, Phlex, Puma): this node, its fleet, its tools
+upstream: docker.io/library/ruby:4.0.7-slim
+# The tools through the toolkit API, `anfs rpc` alone (launchd's io.anfs.rpc, or anfsd's server
+# when it runs): no bus, no anfsd. write: a row's Install, Remove, Up and Down (local only, as
+# anfs's ui's).
+toolkit: write
+# The installed common tools' pages (anfs-k61py): pcm mounts every installed package's
+# meta.fleet.plugin directory read-only at /plugins/<source>/<package> and lists them in
+# ANFS_FLEET_PLUGINS (anfs/pcm: Containers; anfs/pmm: Images and Machines).
+plugins: fleet.plugin

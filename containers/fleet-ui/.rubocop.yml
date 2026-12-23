@@ -1,0 +1,50 @@
+AllCops:
+  TargetRubyVersion: 3.4
+  NewCops: enable
+  SuggestExtensions: false
+  Exclude:
+    - "public/vendor/**/*"
+    - "vendor/**/*"
+
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
+
+Style/StringLiteralsInInterpolation:
+  EnforcedStyle: double_quotes
+
+Style/Documentation:
+  Enabled: false
+
+Metrics/BlockLength:
+  Exclude:
+    - "test/**/*"
+    - "app.rb"
+
+# The Roda app is the route tree and what its pages are made of; a plugin's side is plugin_routes.rb,
+# an organisation's pages organization_routes.rb.
+Metrics/ClassLength:
+  Exclude:
+    - "app.rb"
+    - "views/home.rb" # the page whole (anfs's ui's System before anfs-k61py)
+
+# Views are HTML and the kinds table is data; their length reads better whole.
+Metrics/MethodLength:
+  Exclude:
+    - "views/**/*"
+    - "test/**/*"
+
+Metrics/AbcSize:
+  Exclude:
+    - "views/**/*"
+    - "test/**/*"
+
+Metrics/ModuleLength:
+  Exclude:
+    - "lib/anfs/kinds.rb"
+    - "organization_routes.rb"
+
+# Phlex components take their own arguments; Phlex::HTML#initialize takes none.
+Lint/MissingSuper:
+  Exclude:
+    - "views/**/*"
+    - "test/fixtures/plugins/*/views/**/*"
