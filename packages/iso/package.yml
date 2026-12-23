@@ -13,5 +13,7 @@ replaces: [anfs/anfs]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: common
+  # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
+  keeps: {state: [iso]}
   kinds:
     - {name: isos, manifest: isos.yml, entries: true, order: 70, summary: "ISOs: the catalog and the store"}

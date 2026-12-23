@@ -91,6 +91,12 @@ onboard:
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: core
+  # keeps: what only anfs reads and writes (core AGENTS.md, "One tool keeps each kind";
+  # lib/anfs/ownership.sh): the event log's files (anfs event ls, anfs event log)
+  keeps:
+    tool: anfs
+    files:
+      events: [ANFS_STATE_HOME/events, "ANFS_STATE_HOME}/events", "anfs}/events", .local/state/anfs/events]
   # Core's collection in the dashboard (anfs/ui, anfs-0ha10): its section of the menu, its members
   # every installed package of these layers (common's too: the tools agents and fleets share), and
   # its overview's tiles, each a read of the toolkit API (`anfs ui collections` lists them;

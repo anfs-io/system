@@ -16,5 +16,7 @@ links: [.local/lib/cxm/]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
+  # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
+  keeps: {state: [cxm]}
   rpc: true
   schedule: {name: context, every: 15m, run: [cxm, gather, --due, -a, --commit], timeout: 10m}

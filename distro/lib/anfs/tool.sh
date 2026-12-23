@@ -37,6 +37,8 @@
 # lists'). Onboarding: a question names no tool and shows no id in its prompt. Columns: every
 # list's headers are words of columns.yml (the columns rule, below). anfs.min: a package's
 # meta.anfs.min above the anfs it is developed against warns (ppm install would refuse it there).
+# Keeps (core AGENTS.md, "One tool keeps each kind"): no code of the package reads or writes what
+# another package keeps (lib/anfs/ownership.sh), but for its checkout's .ownership-allow.
 #
 # Like everything in lib/anfs/ but bash.sh: functions only, the bash floor (5.2). Needs log.sh,
 # cli.sh, table.sh, sources.sh (the anfs command has them).
@@ -406,6 +408,7 @@ _tc_package() {
   _tc_onboard "$pkg" "$id"
   _tc_anfs_min "$pkg" "$id"
   _tc_columns "$pkg" "$id"
+  _tc_keeps "$pkg" "$id"
   local -a bats=()
   [[ ! -d "$pkg/tests" ]] || mapfile -t bats < <(find "$pkg/tests" -maxdepth 1 -name '*.bats' | sort)
   if [[ ${#bats[@]} -gt 0 ]]; then
@@ -453,6 +456,64 @@ _tc_columns() {
     _tc_row "$name" columns fail "$(_tc_some "${bad[@]#*/home/}")" "$id" ""
   else
     _tc_row "$name" columns ok "every list's headers are words of columns.yml" "$id" ""
+  fi
+}
+
+# The keeps row (core AGENTS.md, "One tool keeps each kind"; lib/anfs/ownership.sh, anfs-860hm):
+# the package's code against what every package declares it keeps (its checkout's, the library's
+# checkout's, every source's); a hit its checkout's .ownership-allow does not list fails. A warn
+# when a package that keeps a kind hands out a path in a list's or a detail's --json (a key file,
+# manifest or <x>_file): its callers then read the file, past it; hand out what they need instead
+_tc_keeps() {
+  local pkg="$1" id="$2" name="${1##*/}" repo rel tmp d f t w l key
+  local -a decl=() new=() hand=()
+  local -A allowed=() known=()
+  if ! repo=$(git -C "$pkg" rev-parse --show-toplevel 2>/dev/null); then
+    _tc_row "$name" keeps skip "not in a git checkout (the ratchet is a checkout's .ownership-allow)" "$id" ""
+    return 0
+  fi
+  repo=$(anfs_canon "$repo") rel=$(anfs_canon "$pkg")
+  rel="${rel#"$repo"/}"
+  # shellcheck source=ownership.sh
+  source "$ANFS_LIB_DIR/ownership.sh"
+  d=$(anfs_canon "$ANFS_LIB_DIR")
+  decl=("$repo" "${d%/distro/lib/anfs}")
+  for d in "$ANFS_SOURCES_HOME"/*/*/; do [[ ! -d "${d}packages" ]] || decl+=("${d%/}"); done
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/anfs-keeps.XXXXXX")
+  anfs_ownership_rules "${decl[@]}" > "$tmp/rules"
+  anfs_ownership_scan "$repo" "$tmp/rules" "$rel" > "$tmp/hits"
+  if [[ -f "$repo/.ownership-allow" ]]; then
+    while read -r key _; do [[ -z "$key" || "$key" == \#* ]] || allowed[$key]=1; done < "$repo/.ownership-allow"
+  fi
+  while IFS=$'\t' read -r f t w l; do
+    key="$f:$t:$w"
+    if [[ -n "${allowed[$key]:-}" ]]; then known[$key]=1
+    else new+=("${f#"$rel"/}:$l $t's $w")
+    fi
+  done < "$tmp/hits"
+  rm -rf "$tmp"
+  # a path handed out: the keys of its --table and --detail declarations
+  if [[ -n "$(yq -r '[.meta.kinds // []] | flatten | .[0].name // ""' "$pkg/package.yml" 2>/dev/null)" ]]; then
+    for f in "$pkg"/home/.local/bin/*; do
+      [[ -f "$f" ]] || continue
+      while IFS= read -r l; do hand+=("$l"); done < <(awk '
+        /^[[:space:]]*cli_cmd[[:space:]]/ {
+          c = $0; sub(/^[[:space:]]*cli_cmd[[:space:]]+/, "", c)
+          if (c ~ /^"/) { sub(/^"/, "", c); sub(/".*/, "", c) } else sub(/[[:space:]].*/, "", c) }
+        /--(table|detail) "/ {
+          s = $0; sub(/.*--(table|detail) "/, "", s); sub(/".*/, "", s); n = split(s, k, " ")
+          for (i = 1; i <= n; i++)
+            if (k[i] ~ /^([A-Z][A-Z_]*:|:)?(file|manifest|[a-z_]+_file)(:[A-Za-z_-]+)?$/) {
+              x = k[i]; sub(/^[A-Z_]*:/, "", x); sub(/:.*/, "", x); print c ": " x; break }
+        }' "$f" | sort -u)
+    done
+  fi
+  if (( ${#new[@]} )); then
+    _tc_row "$name" keeps fail "touches what another tool keeps: $(_tc_some "${new[@]}") (its commands, or .ownership-allow with an item)" "$id" ""
+  elif (( ${#hand[@]} )); then
+    _tc_row "$name" keeps warn "hands out a path in --json ($(_tc_some "${hand[@]}")): its callers read the file; hand out what they need (SHOULD)" "$id" ""
+  else
+    _tc_row "$name" keeps ok "no other tool's files$( (( ${#known[@]} == 0 )) || echo "; ${#known[@]} known debt$( (( ${#known[@]} == 1 )) || echo s) in .ownership-allow")" "$id" ""
   fi
 }
 

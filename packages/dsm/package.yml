@@ -30,8 +30,23 @@ meta:
   ui: {plugin: ui}
   rpc: true
   sections: {stores: dsm}
+  # files, fields and keeps: what only dsm reads and writes (core AGENTS.md, "One tool keeps each
+  # kind"; lib/anfs/ownership.sh): every other tool goes through dsm's commands
   kinds:
-    - {name: items, class: record, noun: item}
-    - {name: units, class: record, noun: unit}
-    - {name: docs, class: record, noun: document}
-    - {name: register, class: record, noun: notice}
+    - name: items
+      class: record
+      noun: item
+      files: ["items/*.md", "items/*.qa.yml"]
+      fields: [state, needs, aka, closed]
+    - {name: units, class: record, noun: unit, files: ["units/*.md", "units/*/*.md"]}
+    - name: docs
+      class: record
+      noun: document
+      files: ["adr/*.md", "standards/*.md", "guides/*.md", "notes/*.md", "reports/*.md",
+        "releases/*.md", "context/*.md", GLOSSARY.md]
+    - {name: register, class: record, noun: notice, files: ["notices/*.md"]}
+  keeps:
+    state: [dsm]
+    files: {store: [.anfs/store.yml]}
+    trailers: [Dsm-Item]
+    library: .local/lib/dsm

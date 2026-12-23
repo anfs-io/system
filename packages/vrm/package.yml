@@ -16,5 +16,7 @@ links: [.local/lib/vrm/, .local/lib/anfs.d/vrm/]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
+  # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
+  keeps: {state: [vrm]}
   kinds:
     - {name: releases, noun: release, summary: "Releases: a reconciled state, versioned"}

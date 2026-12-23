@@ -30,3 +30,6 @@ meta:
   sections: {agents: agm}
   kinds:
     - {name: agents, noun: agent, summary: "Agents: harnesses, and what each runs"}
+  # keeps: what only it reads and writes, its jobs and leases among them (core AGENTS.md, "One
+  # tool keeps each kind")
+  keeps: {state: [agm]}

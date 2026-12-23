@@ -18,6 +18,8 @@ brew: [anfs-io/tap/anfs-fleet]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: fleet
+  # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
+  keeps: {state: [fleet]}
   rpc: true
   # The kind fleet owns (the kinds register, core's lib/anfs/kinds; anfs-e1qgw):
   # nodes/<node>/node.yml in any source of the organisation, a node in one source only

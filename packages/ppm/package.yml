@@ -14,3 +14,5 @@ brew:
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: core
+  # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
+  keeps: {state: [ppm]}

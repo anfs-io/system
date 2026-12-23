@@ -14,4 +14,6 @@ meta:
   layer: agents
   sections: {mcp: wsm}
   kinds:
-    - {name: spaces, installed: true, nested: true, order: 60, summary: Spaces}
+    - {name: spaces, manifest: space.yml, installed: true, nested: true, order: 60, summary: Spaces}
+  # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
+  keeps: {state: [wsm]}

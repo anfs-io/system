@@ -11,5 +11,7 @@ depends:
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
+  # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
+  keeps: {state: [hrm]}
   kinds:
     - {name: people, noun: person, summary: "People: their identities and a space's seats"}

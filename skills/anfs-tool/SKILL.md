@@ -117,7 +117,8 @@ the description is one string under 80 characters (quoted: a SHOULD, a `warn`), 
 completion, the claims rules below (`claims`, `stack-blind`, `calls`), onboarding's text (`onboard`: below), no `Error:` lines, the help's sizes per level and its 80 columns, the bare help's time, an unknown command,
 `--json` valid (every list; every command that previews, run `-n --json`, prints JSON only), a
 list in 80 columns, the detail views (`detail`, `detail-json`, `detail-text`), the kinds it owns
-(`kinds`: a manifest, a list and a show each), no colour when piped. Run it after every change to the
+(`kinds`: a manifest, a list and a show each), no other tool's files (`keeps`: below), no colour
+when piped. Run it after every change to the
 tool; a `fail` is not done. A script in `bin/` that is not a tool is named in `package.yml`'s
 `meta.scripts: [<name>]`; the check skips it, and takes everything else in `bin/` as a tool.
 
@@ -267,6 +268,19 @@ in its prompt, and a listed choice whose label is an id.
   says the function is missing: `ppm install` reloads the shell it runs in, any other open shell
   needs `zsrc` (zsh) or `. ~/.bashrc`; say so when you add or change a wrapper, and test `cd` in a
   fresh shell (`zsh -ic '<tool> cd <name> && pwd'`), never the one you started in.
+
+### What it keeps (AGENTS.md "One tool keeps each kind")
+
+- MUST keep only what its package declares (`meta.kinds[]`'s `files:` and `fields:`, `meta.keeps`,
+  its XDG directories) and read another tool's records or state through that tool's `--json`
+  commands, never its files, even to read them. If the command you need is missing, file it on
+  that tool (an item) rather than reading around it.
+- MUST declare in package.yml what the tool keeps, so the check can hold others to it: a record
+  kind's `files:` and `fields:`, and `keeps:` for its store files, trailers and library.
+- SHOULD NOT hand out a path to its own files in `--json` when the caller wants what is in them
+  (a `file` key): hand out the fields.
+- `anfs tool check`'s `keeps` row and core's `tests/ownership.sh` find a hit; a known debt is a line
+  of the checkout's `.ownership-allow` with the item that removes it, never a precedent.
 
 ### Claims: who asked (catalog/05-records; tools stay stack-blind)
 

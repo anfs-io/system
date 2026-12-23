@@ -1,0 +1,70 @@
+# The ownership ratchet's known debts (core's tests/ownership.sh; core AGENTS.md, "One tool keeps
+# each kind"): one `<path>:<tool>:<what> <item-id> # why` a line, <what> the kind or kept thing of
+# <tool>'s that the file's code reads or writes (lib/anfs/ownership.sh says what a hit is). Only a
+# hit not listed here fails. Pay a debt, then delete its line (the check says which lines no longer
+# match). Never add a line without an item that says how it goes away: precedent is not permission.
+containers/ui/compose.yml:anfs:events anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
+containers/ui/compose.yml:nats:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
+distro/bin/anfs:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
+distro/lib/anfs/cli.sh:ppm:packages anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
+distro/lib/anfs/cli.sh:vrm:releases anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
+distro/lib/anfs/config.sh:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
+distro/lib/anfs/kinds.sh:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
+distro/lib/anfs/onboard.sh:ppm:packages anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
+distro/lib/anfs/onboard.sh:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
+distro/lib/anfs/paths.sh:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
+distro/lib/anfs/rename.sh:pmm:state anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
+distro/lib/anfs/rename.sh:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
+distro/lib/anfs/rename.sh:psm:section anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
+distro/lib/anfs/rename.sh:psm:state anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
+distro/lib/anfs/report.sh:anfsd:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
+distro/lib/anfs/report.sh:dsm:items anfs-860hm # anfs bug's store target: the item made, closed and noted by dsm's commands (step 3)
+distro/lib/anfs/report.sh:dsm:store anfs-860hm # anfs bug's store target: the item made, closed and noted by dsm's commands (step 3)
+distro/lib/anfs/report.sh:nats:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
+distro/lib/anfs/report.sh:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
+distro/lib/anfs/sections.sh:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
+distro/lib/anfs/setup.sh:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
+distro/lib/anfs/skill.sh:ppm:packages anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
+distro/lib/anfs/skill.sh:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
+distro/lib/anfs/skill.sh:psm:section anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
+distro/lib/anfs/stacks.sh:ppm:packages anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
+distro/lib/anfs/stacks.sh:ppm:state anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
+distro/lib/anfs/stacks.sh:psm:section anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
+distro/lib/anfs/stacks.sh:psm:state anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
+distro/lib/anfs/tool.sh:ppm:packages anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
+distro/lib/anfs/upgrade.sh:dsm:docs anfs-860hm # not a store's: the kernel's docs/releases notes, which the docs glob cannot tell from a store's
+distro/lib/anfs/version.sh:vrm:releases anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
+packages/agm/home/.local/bin/agm:anfsd:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
+packages/agm/home/.local/lib/agm/guard.sh:dsm:section anfs-860hm # stores: from dsm store spaces --json or wsm ls --json; wsm's migrate and validate of it deleted (step 6)
+packages/agm/home/.local/lib/agm/runs.sh:anfsd:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
+packages/anfsd/home/.local/bin/anfs-bus:anfs:events anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
+packages/anfsd/home/.local/bin/anfs-bus:nats:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
+packages/cxm/home/.local/bin/cxm:dsm:docs anfs-860hm # their documents written with dsm new doc --from -, read with dsm doc --json (step 5)
+packages/cxm/home/.local/lib/cxm/context.sh:dsm:docs anfs-860hm # their documents written with dsm new doc --from -, read with dsm doc --json (step 5)
+packages/dsm/home/.local/lib/dsm/format/notice.sh:wsm:spaces anfs-860hm # dsm filters wsm ls --json for the space's id and sections (step 6)
+packages/dsm/home/.local/lib/dsm/index/index.sh:anfs:events anfs-860hm # dsm's index reads anfs event ls --after <cursor> --json (step 7)
+packages/dsm/home/.local/lib/dsm/index/index.sh:wsm:spaces anfs-860hm # dsm filters wsm ls --json for the space's id and sections (step 6)
+packages/fleet/home/.local/bin/fleet:pmm:machines anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
+packages/nats/home/.local/lib/anfs.d/nats/bus.sh:anfsd:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
+packages/pcm/legacy/compose.sh:ppm:state anfs-3l4nz # pcm's legacy/ (psm's old names) deleted
+packages/pcm/legacy/compose.sh:psm:state anfs-3l4nz # pcm's legacy/ (psm's old names) deleted
+packages/pcm/legacy/quadlet.sh:ppm:state anfs-3l4nz # pcm's legacy/ (psm's old names) deleted
+packages/pcm/legacy/quadlet.sh:psm:state anfs-3l4nz # pcm's legacy/ (psm's old names) deleted
+packages/pcm/legacy/scope.sh:ppm:state anfs-3l4nz # pcm's legacy/ (psm's old names) deleted
+packages/rsm/home/.local/bin/rsm:dsm:docs anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
+packages/rsm/home/.local/bin/rsm:dsm:library anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
+packages/rsm/home/.local/lib/rsm/facts.sh:dsm:items anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
+packages/rsm/home/.local/lib/rsm/facts.sh:dsm:library anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
+packages/rsm/home/.local/lib/rsm/facts.sh:dsm:units anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
+packages/rsm/home/.local/lib/rsm/facts.sh:ppm:packages anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
+packages/rsm/home/.local/lib/rsm/facts.sh:stm:stacks anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
+packages/rsm/home/.local/lib/rsm/report.sh:dsm:docs anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
+packages/rsm/home/.local/lib/rsm/report.sh:dsm:library anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
+packages/rsm/home/.local/lib/rsm/report.sh:dsm:units anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
+packages/vrm/home/.local/bin/vrm:dsm:docs anfs-860hm # their documents written with dsm new doc --from -, read with dsm doc --json (step 5)
+packages/vrm/home/.local/lib/vrm/release.sh:dsm:docs anfs-860hm # their documents written with dsm new doc --from -, read with dsm doc --json (step 5)
+packages/wsm/home/.local/bin/wsm:agm:section anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
+packages/wsm/home/.local/bin/wsm:agm:state anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
+packages/wsm/home/.local/bin/wsm:anfsd:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
+packages/wsm/home/.local/bin/wsm:dsm:section anfs-860hm # stores: from dsm store spaces --json or wsm ls --json; wsm's migrate and validate of it deleted (step 6)
+packages/wsm/home/.local/bin/wsm:psm:skills anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)

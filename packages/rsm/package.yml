@@ -17,6 +17,8 @@ links: [.local/lib/rsm/]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
+  # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
+  keeps: {state: [rsm]}
   schedule: {name: reports, every: 15m, run: [rsm, run, --due, -a, --commit], timeout: 1h}
   kinds:
     - {name: reports, noun: report, manifest: report.md, summary: "Reports: a space's, from its records and repos"}

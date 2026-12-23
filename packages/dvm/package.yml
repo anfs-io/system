@@ -16,5 +16,7 @@ depends:
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
+  # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
+  keeps: {state: [dvm]}
   kinds:
     - {name: devices, noun: device, summary: "Devices: a device's record and its joins to a hub"}

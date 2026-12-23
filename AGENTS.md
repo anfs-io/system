@@ -34,6 +34,37 @@ This holds for runtime (anfsd) too, and for core's code, comments, messages, tes
   of its own layer's, warns. `packages/ppm/tests/validate.bats` (with `ANFS_TEST_EXTENSIONS` and
   `ANFS_TEST_ANFS` set to those checkouts) holds every shipped package to it.
 
+## One tool keeps each kind
+
+Every kind of thing has one tool, the kinds register's (`anfs catalog kinds`), which alone reads
+and writes its files, its state and its formats. Every other tool goes through that tool's
+commands (`--json`), its library's public functions, or the toolkit API, never the files, even to
+read them; a tool that needs something the commands do not give asks for the command (an item on
+that tool), rather than reading around it. People and agents edit a record's prose by hand; its
+fields change through its tool. (The person, 2026-12-24; anfs-io/docs item anfs-860hm.)
+
+- **What a tool keeps is declared** in its package.yml's `meta:`: a kind's `files:` (globs, as a
+  path segment: `items/*.md`) and `fields:` (front matter: `state`), a resource kind's manifest
+  (`manifest:`, else `<noun>.yml`), and `keeps:` for what is no kind: `state:` (the XDG
+  directories `$XDG_{STATE,CONFIG,DATA,CACHE}_HOME/<name>` and their `<NAME>_*_HOME`; a package with
+  `home/.local/bin/<its name>` keeps its own without saying so), `files:` (by what they are:
+  `{store: [.anfs/store.yml]}`), `trailers:` (parsing one is its tool's; writing one is everyone's)
+  and `library:` (its `_` functions are private; the others public). `sections:` names a space.yml
+  section's tool (wsm's file, that tool's section). The rules: `lib/anfs/ownership.sh`.
+- **Not a violation:** a drop-in its tool runs (`home/.local/lib/<tool>.d/`: an adapter is its
+  tool's code), a container's hooks (pcm's), a package reading its own manifest, git history (the
+  store's medium), core's public libraries.
+- **Hand out the data, not the path.** A `--json` key that is a path to a tool's own file (`file`,
+  `manifest`) invites its callers to read the file, where grep cannot follow; give them the fields
+  they need instead (`anfs tool check` warns).
+- **Checked:** `tests/ownership.sh` (and `bats tests/ownership.bats </dev/null`) fails when a
+  tracked file's code (comments, messages, docs and tests left out) reads or writes what another
+  package declares it keeps; extensions: `tests/ownership.sh <extensions checkout>`. A known debt is
+  a line in `.ownership-allow`, `<path>:<tool>:<what> <item-id>`, the item the one that removes it;
+  the file only shrinks: a new hit fails, a fixed one's line is reported until it is deleted.
+  `anfs tool check <package>` has the same scan as its `keeps` row. What grep cannot see (a path in
+  a variable, one from another tool's JSON) is still a violation.
+
 ## Policy is configuration, not code
 
 **A choice that one person, space or host could reasonably make differently is a setting, never a
@@ -2180,6 +2211,8 @@ This repo (`anfs/kernel/`) contains:
   ("vrm: releases"); the git hook runner is anfs/core's `lib/anfs/git-hooks` ("Git hooks")
 - `tests/layering.{sh,bats}` and `.layering-allow` — the layering ratchet over the whole repo
   ("Layering")
+- `tests/ownership.{sh,bats}`, `lib/anfs/ownership.sh` and `.ownership-allow` — the ownership
+  ratchet ("One tool keeps each kind")
 - `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `orient`, `releases`, `agm`, `cxm`, `dsm`, `hrm`, `dvm`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
 - `isos/isos.yml` — the ISOs the base images install from: the catalog entries their `image.yml`
   names by id, each with a pinned sha256 (`iso pull`)

@@ -14,6 +14,8 @@ depends:
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
+  # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
+  keeps: {state: [psm]}
   sections: {skills: psm}
   kinds:
     - name: skills
