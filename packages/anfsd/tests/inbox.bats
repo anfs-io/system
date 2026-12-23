@@ -369,3 +369,22 @@ JSON
   # the API runs a command under --json, which the answer passes on to anfsd
   [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli --wait 60 --json" ]
 }
+
+@test "summary: anfsd's summary.json as it is (--json, the prompt hook's fast read, and ANFS_JSON), the empty one without; text per space" {
+  ib summary --json
+  [ "$status" -eq 0 ] && [ "$output" = '{"v":1,"total":0,"spaces":{}}' ]
+  mkdir -p "$ST/inbox"
+  printf '%s\n' '{"v":1,"total":3,"spaces":{"abcde23456":{"space":"acme","approvals":2,"unhandled":1,"oldest":"2026-10-24T09:00:00Z","items":["merge core +3","install anfs/pcm"]}}}' > "$ST/inbox/summary.json"
+  ib summary --json
+  [ "$output" = "$(cat "$ST/inbox/summary.json")" ]
+  ANFS_JSON=1 ib summary
+  [ "$output" = "$(cat "$ST/inbox/summary.json")" ]
+  ANFS_JSON= ib summary
+  [ "$status" -eq 0 ]
+  [[ "$output" == *acme*"2 approval(s), 1 unhandled"*"since 2026-10-24T09:00:00Z: merge core +3, install anfs/pcm"* ]]
+  [[ "$output$stderr" == *"3 waiting"* ]]
+  # a summary that is not anfsd's line reads as empty
+  echo 'nope' > "$ST/inbox/summary.json"
+  ib summary --json
+  [ "$output" = '{"v":1,"total":0,"spaces":{}}' ]
+}

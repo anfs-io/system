@@ -35,6 +35,8 @@
 #   redispatch <id>... [--note T] [-y]  unhandled work: a run after all (agm redispatch),
 #                              the note appended to its prompt
 #   dismiss <id>... [--reason T] [-y]  unhandled work: nobody will handle it
+#   summary                    what waits, counted per space: anfsd's inbox/summary.json (--json: its
+#                              line as written, the prompt hook's read)
 #
 # An answer goes only through `anfsd inbox answer` (the inbox path: refused inside a run, the
 # answer.json it writes is what anfsd acts on, with the actor resolved here). Never from a spool
@@ -61,6 +63,21 @@ fi
 source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
+# summary --json, the prompt hook's read on every prompt (anfs/claude's hook): the line before any
+# other library is loaded (about 15 ms, not 40); its other forms below, through cli_cmd
+# anfsd's summary.json (runtime's internal/land: one compact line, rewritten by rename), or the
+# empty one when it wrote none, into REPLY
+_ib_summary() {
+  REPLY=""
+  { IFS= read -r REPLY < "$ANFSD_STATE_HOME/inbox/summary.json"; } 2>/dev/null || REPLY=""
+  [[ "$REPLY" == '{"v":1,'* ]] || REPLY='{"v":1,"total":0,"spaces":{}}'
+}
+if [[ "$#" -eq 2 && "$1" == summary && "$2" == --json ]]; then
+  anfs_tool_paths anfsd
+  _ib_summary
+  printf '%s\n' "$REPLY"
+  exit 0
+fi
 # The bus's definitions are anfs/nats's (anfsd depends on it)
 ANFS_BUS_LIB="$(anfs_lib_dir anfs.d/nats)/bus.sh"
 if [[ ! -f "$ANFS_BUS_LIB" ]]; then
@@ -134,6 +151,13 @@ cli_cmd dismiss "Unhandled work: nobody will handle it
 Unhandled work: nobody will handle it (recorded with you; a held run is
 canceled)" \
   --opt "--reason TEXT: Why" --opt "--via VIA: cli or ui" --opt "-y --yes: Do not ask" --arg "id..."
+cli_cmd summary "What waits, counted per space (anfsd's summary of the inbox)
+
+What waits on you, counted per space: the total, and per space its
+approvals, its unhandled work, the oldest and the first two items. --json is
+anfsd's summary as it keeps it, one line: {\"v\":1,\"total\":N,\"spaces\":{\"<space id>\":
+{\"space\",\"approvals\",\"unhandled\",\"oldest\",\"items\"}}}, its keys in that order (a
+session's prompt hook reads it without a JSON parser)" --grant read --result records
 cli_standard
 
 complete_id() {
@@ -497,6 +521,19 @@ _ib_answer() {
   [[ -z "$IB_AS" ]] || a+=(--as "$IB_AS")
   ! anfs_json_on || a+=(--json)
   _ib_call "${a[@]}" "$@"
+}
+
+# anfsd's summary of the inbox (_ib_summary): --json as it is, else a line per space
+cmd_summary() {
+  local line sid space ap un old items
+  _ib_summary; line="$REPLY"
+  if anfs_json_on; then printf '%s\n' "$line"; return 0; fi
+  while IFS=$'\t' read -r sid space ap un old items; do
+    [[ -n "$sid" ]] || continue
+    anfs_item "$space" "$ap approval(s), $un unhandled" "since $old${items:+: $items}"
+  done < <(yq -p json -o tsv '.spaces // {} | to_entries[] | [.key, .value.space, .value.approvals, .value.unhandled,
+    .value.oldest, ((.value.items // []) | join(", "))]' <<< "$line" 2>/dev/null)
+  anfs_info "$(yq -p json '.total // 0' <<< "$line" 2>/dev/null || echo 0) waiting"
 }
 
 cmd_approve() {
