@@ -26,10 +26,10 @@ _CN_SQL="SELECT json_object(
   'indexed_at', coalesce((SELECT value FROM meta WHERE key = 'indexed_at'), (SELECT value FROM meta WHERE key = 'built')),
   'refs', (SELECT coalesce(group_concat(def_sha || ' ' || refs, char(10)), '') FROM (SELECT * FROM repos ORDER BY path)),
   'waiting', json_object(
-    'count', (SELECT count(*) FROM items WHERE needs = 'person' AND state NOT IN ('done', 'dropped')),
+    'count', (SELECT count(*) FROM items WHERE instr(' ' || needs || ' ', ' person ') > 0 AND state NOT IN ('done', 'dropped')),
     'rows', json((SELECT coalesce(json_group_array(json(r)), '[]') FROM (
       SELECT json_object('id', id, 'title', title, 'created', created, 'priority', priority, 'unit', unit) AS r
-      FROM items WHERE needs = 'person' AND state NOT IN ('done', 'dropped')
+      FROM items WHERE instr(' ' || needs || ' ', ' person ') > 0 AND state NOT IN ('done', 'dropped')
       ORDER BY created, CASE WHEN priority GLOB '[0-9]' THEN cast(priority AS integer) ELSE 9 END, id LIMIT __LIMIT__)))),
   'questions', json_object(
     'count', (SELECT count(*) FROM questions WHERE state = 'open'),

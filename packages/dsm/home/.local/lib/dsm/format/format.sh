@@ -1474,6 +1474,7 @@ _fmt_cmd_list() {
   _fmt_require_v2
   # --unblocked: the derived blocked false (graph.sh), as --blocked false would
   if [[ "${CLI_OPT[unblocked]:-false}" == true ]]; then CLI_FILTER[blocked]="${CLI_FILTER[blocked]:+${CLI_FILTER[blocked]}$'\n'}false"; fi
+  _fmt_needs_filter
   if [[ "${CLI_OPT[up]:-false}" == true ]]; then _fmt_list_up; return; fi
   # from the source's index when it can be (index/index.sh, anfs-adru2): the same rows
   ! _index_lib || ! _idx_list || return 0
@@ -1481,6 +1482,27 @@ _fmt_cmd_list() {
   rows=$(_fmt_list_rows)
   [[ -n "$rows" ]] || return 0
   printf '%s\n' "$rows" | anfs_table
+}
+
+# --needs <who>: needs: is person or a list holding it (FORMAT.md 2.3), its field the list's words
+# space-joined, so each value (a line of the filter, its commas or) also matches as one word of
+# several
+_fmt_needs_filter() {
+  [[ -n "${CLI_FILTER[needs]:-}" ]] || return 0
+  local line w neg out="" alts
+  local -a ws=()
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    neg="" alts=""
+    [[ "$line" != ^* ]] || { neg="^"; line="${line#^}"; }
+    IFS=, read -ra ws <<< "$line"
+    for w in "${ws[@]}"; do
+      alts+="${alts:+,}$w"
+      [[ "$w" == *[\*\?\[]* ]] || alts+=",$w *,* $w,* $w *"
+    done
+    out+="${out:+$'\n'}$neg$alts"
+  done <<< "${CLI_FILTER[needs]}"
+  CLI_FILTER[needs]="$out"
 }
 
 # dsm list --up: the rows of the source's store and of each store above it (_store_chain), read
