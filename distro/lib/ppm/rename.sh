@@ -27,11 +27,21 @@
 
 # The renames the sources declare: PPM_RENAMED[<org>/<old>]=<org>/<new> (the stubs), and
 # PPM_RENAMED_NAME[<old>]=<new> (the names, for the other organisations' layers)
-declare -gA PPM_RENAMED=() PPM_RENAMED_NAME=()
+declare -gA PPM_RENAMED=() PPM_RENAMED_NAME=() PPM_RENAMED_RANK=()
+
+# The priority rank of organisation <org> (its first source's place in the priority order, 0 the
+# highest) into REPLY; false when no source here is its
+_ppm_org_rank() {
+  local i
+  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+    if [[ "${ANFS_SRC_NAMES[$i]%%/*}" == "$1" ]]; then REPLY=$i; return 0; fi
+  done
+  return 1
+}
 ppm_renames_load() {
   local i f new id
   local -a metas=()
-  PPM_RENAMED=() PPM_RENAMED_NAME=()
+  PPM_RENAMED=() PPM_RENAMED_NAME=() PPM_RENAMED_RANK=()
   _ppm_repos_loaded
   for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
     for f in "${ANFS_SRC_KDIRS[$i]}"/*/package.yml; do
@@ -47,12 +57,15 @@ ppm_renames_load() {
     [[ "$new" != "$id" ]] || continue
     PPM_RENAMED[$id]="$new"
     PPM_RENAMED_NAME[${id#*/}]="${new#*/}"
+    # the stub's place: the name's rename is a layer's only above it (a person's layer of core's
+    # package, never core's package of the name a person's source renamed)
+    if _ppm_org_rank "${id%%/*}"; then PPM_RENAMED_RANK[${id#*/}]=$REPLY; fi
   done < <(_yq_metas 'select(.meta.renamed != null) | filename + "\t" + (.meta.renamed | tostring)' "${metas[@]}")
 }
 
 # The fold each installed package needs, as the sources now say (ppm_tidy's renamed lines)
 ppm_tidy_renamed() {
-  local t q org pkg new dir
+  local t q org pkg new dir rank
   ppm_renames_load
   (( ${#PPM_RENAMED_NAME[@]} )) || return 0
   for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
@@ -61,6 +74,9 @@ ppm_tidy_renamed() {
     new="${PPM_RENAMED[$q]:-}"
     if [[ -z "$new" ]]; then
       [[ -n "${PPM_RENAMED_NAME[$pkg]:-}" ]] || continue
+      # only a layer above the stub's source (a higher priority) is a layer of the renamed one
+      rank="${PPM_RENAMED_RANK[$pkg]:-}"
+      [[ -n "$rank" ]] && _ppm_org_rank "$org" && (( REPLY < rank )) || continue
       new="$org/${PPM_RENAMED_NAME[$pkg]}"
       if ! ppm_pkg_gone "$q"; then
         # a layer of the old name its source still has: the person's to rename

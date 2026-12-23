@@ -224,6 +224,20 @@ points() { readlink "$HOME/$1"; }
   [[ "$(points .config/old/mine)" == *"/me/anfs/packages/new/home/.config/old/mine" ]]
 }
 
+@test "a higher source's stub (the person's own rename): another organisation's package of the old name is never named, nor folded" {
+  # me (the higher) renames its x to x-conf; core's x, a lower package of the same name, is core's
+  pkg core x 0.1.0
+  run cmd_install core/x
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  pkg me x-conf 0.1.0
+  pkg me x 0.2.0 "depends: [x-conf]
+meta: {renamed: x-conf}"
+  run ppm_tidy
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" != *"core/x"* ]]
+  [ -f "$(tracker core/x)" ] && [ ! -e "$(tracker core/x-conf)" ]
+}
+
 @test "a link the person repointed is left, said, and is no file of the new one" {
   rename_src core old new
   rm "$HOME/.config/old/more" && echo mine > "$HOME/.config/old/more"
