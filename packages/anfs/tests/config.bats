@@ -5,6 +5,8 @@
 # --export is for eval; anfs config list --all is every installed tool's (TOOL says whose).
 # Run: bats packages/anfs/tests/config.bats
 
+load kinds
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
@@ -289,6 +291,8 @@ t() {
 @test "pcm: its own settings; PMM_INSTALL is refused; anfs container config list is pcm config list" {
   mkdir -p "$CFG/pcm"
   ln -s "$PKGS/pcm/home/.config/pcm/pcm.env" "$CFG/pcm/pcm.env"
+  # containers is pcm's declared kind (anfs-k61py), as ppm's installed pcm gives it
+  seed_kinds pcm
   t pcm config set PCM_HEALTH_TIMEOUT=300
   [ "$status" -eq 0 ]
   grep -qx PCM_HEALTH_TIMEOUT=300 "$CFG/pcm/pcm.local.env"

@@ -58,7 +58,9 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   grep -q '<key>SockNodeName</key><string>127.0.0.1</string>' "$PLIST"
   grep -q '<key>SockServiceName</key><string>47100</string>' "$PLIST"
   tr -d ' \n' < "$PLIST" | grep -q '<key>inetdCompatibility</key><dict><key>Wait</key><false/></dict>'
-  grep -q "<key>PATH</key><string>$BATS_TEST_TMPDIR/tools:" "$PLIST"
+  # the fixed service PATH (anfs_service_path, anfs-k61py), never the installing shell's
+  grep -q "<key>PATH</key><string>[^<]*:/usr/bin:/bin:/usr/sbin:/sbin</string>" "$PLIST"
+  ! grep -q "<key>PATH</key><string>[^<]*$BATS_TEST_TMPDIR/tools" "$PLIST" || false
   [ "$(cat "$CALLS")" = "launchctl bootstrap gui/$(id -u) $PLIST" ]
   [ "$(cat "$RPC/port")" = 47100 ]
   [ ! -e "$UNITS" ]
