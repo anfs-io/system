@@ -347,11 +347,26 @@ down the tree (anfs-r43pk): the guard's except names only the space's own
 repositories (another space's is an error: its own space.yml states it, wsm
 migrate moves it), and a policy (lib/anfs/policies: the guard's level,
 approvals) a subspace tightens only: a looser value than a space above
-states is a warning where it is not applied, an error where its reader takes
-each space's own yet (approvals, anfsd's). Exit 1 on an error" --arg "[spec]" --example "wsm validate lgat/" \
+states is a warning (not applied: the stricter stands, wsm policy ls), an
+error where its reader takes each space's own yet. Exit 1 on an error" --arg "[spec]" --example "wsm validate lgat/" \
   --table "SPACE:space LEVEL:level FIELD:field MESSAGE:message :description" --grant read
 anfs_event_cli "the space around . (no SPEC), or the spaces SPEC names: an id
 is that space, x/ the subtree"
+cli_group policy "The policies of the spaces: inherited, tightened only
+
+A policy (lib/anfs/policies: the guard's level, approvals:) is a value about
+what is allowed: a space inherits it from the spaces above it, up to the root
+space, and may tighten it, never loosen it (anfs-r43pk)" --default list
+cli_cmd "policy list" "Each space's policies, as the spaces above it merge them
+
+Each policy of each space under SPEC (none: every space the sources define),
+merged down the spaces from the root space: FIELD its path in space.yml, VALUE
+the one in force (none: no space states it, its reader's default), FROM the
+space that states it, DECLARED the space's own (one that differs from VALUE is
+looser, not applied: the stricter stands), BY the tool that reads it (agm: the guard's level, with its machine's defaults and
+overrides on top, agm guard show; anfsd: approvals:, from here)" --alias ls --arg "[spec]" \
+  --example "wsm policy ls anfs/" --example "wsm policy ls anfs/marketing --json" \
+  --table "SPACE:space FIELD:field VALUE:value FROM:from DECLARED:declared BY:by :id" --grant read
 cli_group lease "Leases: a role held in a space by one process at a time
 
 Leases: a role held in a space by one process at a time, in
@@ -4125,45 +4140,108 @@ _val_delegated() {
 }
 
 # Policies (anfs-r43pk, lib/anfs/policies): a space inherits each from the spaces above it and may
-# tighten it, never loosen it. A value of this space's looser than one a space above states: a
-# warning where its reader holds to the stricter (agm: the guard's level), an error where its reader
-# reads each space's own yet (by -: anfsd's approvals)
-_val_policies() {
-  local id="$1" part acc="" f j e path ly v st sf by m us=$'\x1f'
+# tighten it, never loosen it. _policies_merged <id>: the policies merged down the spaces from the
+# root space to <id> by lib/anfs/layers.sh (a layer each, named by its space; a directory between
+# with no space.yml is none), each policy at its one path, and left in the layers for the caller
+# (anfs_layers_get, ANFS_LAYERS_LOOSE, ANFS_POLICIES). A space's layer is read once (POL_LAYER),
+# however many spaces below it are merged. 1 when lib/anfs/policies names none
+declare -A POL_LAYER=()
+_policies_merged() {
+  local id="$1" part acc="" f
   local -a parts=()
   declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
   anfs_layers_reset
-  anfs_layers_policies || return 0
+  anfs_layers_policies || return 1
+  (( ${#ANFS_POLICIES[@]} > 0 )) || return 1
   IFS=/ read -ra parts <<< "$id"
   for part in "${parts[@]}"; do
     acc="${acc:+$acc/}$part"
     [[ -n "${SPACE_DIR[$acc]:-}" ]] || continue
-    f="${SPACE_DIR[$acc]}/space.yml"
-    [[ -f "$f" ]] || continue
-    # each policy at its one path: before-edit: off and guard: <level> are the guard's level
-    j=$(yq ea -o=json -I=0 '. as $d ireduce ({}; . * ($d // {})) | (.agents.hooks."before-edit" // null) as $b |
-        {"agents": {"hooks": {"before-edit": {"guard": {"level": (
-            if $b == "off" or $b == false then "off"
-            elif ($b | tag) == "!!map" then ($b.guard as $g | if ($g | tag) == "!!str" then $g elif ($g | tag) == "!!map" then ($g.level // null) else null end)
-            else null end)}}}},
-         "approvals": (.approvals | select(tag == "!!map") // null)}' "$f" 2>/dev/null) || continue
-    anfs_layers_add "$acc" --json "$j"
+    if [[ -z "${POL_LAYER[$acc]+set}" ]]; then
+      f="${SPACE_DIR[$acc]}/space.yml"
+      POL_LAYER[$acc]=""
+      # each policy at its one path: before-edit: off and guard: <level> are the guard's level
+      [[ ! -f "$f" ]] || POL_LAYER[$acc]=$(yq ea -o=json -I=0 '. as $d ireduce ({}; . * ($d // {})) | (.agents.hooks."before-edit" // null) as $b |
+          {"agents": {"hooks": {"before-edit": {"guard": {"level": (
+              if $b == "off" or $b == false then "off"
+              elif ($b | tag) == "!!map" then ($b.guard as $g | if ($g | tag) == "!!str" then $g elif ($g | tag) == "!!map" then ($g.level // null) else null end)
+              else null end)}}}},
+           "approvals": (.approvals | select(tag == "!!map") // null)}' "$f" 2>/dev/null) || POL_LAYER[$acc]=""
+    fi
+    [[ -n "${POL_LAYER[$acc]}" ]] || continue
+    anfs_layers_add "$acc" --json "${POL_LAYER[$acc]}"
   done
   anfs_layers_merge || true
+}
+
+# The reader of policy <path> (lib/anfs/policies' <by>: agm, anfsd; - none), into REPLY
+_policy_by() {
+  local m us=$'\x1f'
+  REPLY=-
+  for m in ${ANFS_POLICIES[@]+"${ANFS_POLICIES[@]}"}; do [[ "${m%%"$us"*}" != "$1" ]] || REPLY="${m##*"$us"}"; done
+}
+
+# A value of this space's looser than one a space above states: a warning where its reader holds
+# to the stricter (agm: the guard's level; anfsd: approvals, read from wsm policy ls), an error
+# where none does yet (by -)
+_val_policies() {
+  local id="$1" e path ly v st sf hint us=$'\x1f'
+  _policies_merged "$id" || { anfs_layers_reset; return 0; }
   for e in ${ANFS_LAYERS_LOOSE[@]+"${ANFS_LAYERS_LOOSE[@]}"}; do
     IFS="$us" read -r path ly v st sf <<< "$e"
     # each space says its own try (one below it inherits the stricter value)
     [[ "$ly" == "$id" ]] || continue
     v="${v//\"/}" st="${st//\"/}"
-    by=-
-    for m in "${ANFS_POLICIES[@]}"; do [[ "${m%%"$us"*}" != "$path" ]] || by="${m##*"$us"}"; done
-    if [[ "$by" == - ]]; then
-      _val_add "$id" error "${path#.}" "$v is looser than $sf's $st: a policy is tightened only, and its reader takes each space's own (not the cascade yet): state $st, or leave it out" "${SCH_DESC[${path#.}]:-${SCH_DESC[approvals]:-}}"
-    else
-      _val_add "$id" warning "${path#.}" "$v is looser than $sf's $st: not applied, $st stands (a policy is tightened only; $by help guard)" "${SCH_DESC[agents]:-}"
-    fi
+    _policy_by "$path"
+    case "$REPLY" in
+      -) _val_add "$id" error "${path#.}" "$v is looser than $sf's $st: a policy is tightened only, and its reader takes each space's own (not the cascade yet): state $st, or leave it out" "${SCH_DESC[${path#.}]:-${SCH_DESC[approvals]:-}}"
+         continue ;;
+      agm) hint="agm help guard" ;;
+      *) hint="wsm policy ls" ;;
+    esac
+    _val_add "$id" warning "${path#.}" "$v is looser than $sf's $st: not applied, $st stands (a policy is tightened only; $hint)" "${SCH_DESC[${path#.}]:-${SCH_DESC[agents]:-}}"
   done
   anfs_layers_reset
+}
+
+# `wsm policy ls [SPEC]`: each policy of each space under SPEC (none: every space the sources
+# define), as the spaces from the root space down merge it (_policies_merged): FIELD its path,
+# VALUE the one in force ("" when no space states it: its reader's default), FROM the space that
+# states it, DECLARED the space's own (a looser one is not applied: it differs from VALUE), BY its
+# reader. The spaces' layers only: a
+# reader's own (agm's machine defaults and overrides) are its own (agm guard show). anfsd reads
+# approvals here (anfs-30w1u)
+cmd_policy_list() {
+  local spec="${1:-}" id e p path v from own lp ly lv st sf us=$'\x1f'
+  ROWS=""
+  [[ -z "$spec" ]] || _spec_ok "$spec"
+  _require_yq
+  _spaces_load
+  _root_load
+  [[ -z "$spec" ]] || _spec_parse "$spec"
+  _ids_load
+  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+    [[ -z "$spec" ]] || _spec_match "$id" || continue
+    _policies_merged "$id" || break
+    for p in "${ANFS_POLICIES[@]}"; do
+      path="${p%%"$us"*}" v="" from="" own=""
+      if anfs_layers_get "$path"; then
+        v="$REPLY" from="$ANFS_LAYERS_FROM"
+        [[ "$v" != \"*\" ]] || v="${v:1:${#v}-2}"
+        [[ "$v" != null ]] || { v=""; from=""; }
+      fi
+      for e in ${ANFS_LAYERS_LOOSE[@]+"${ANFS_LAYERS_LOOSE[@]}"}; do
+        IFS="$us" read -r lp ly lv st sf <<< "$e"
+        [[ "$lp" == "$path" && "$ly" == "$id" ]] || continue
+        own="${lv//\"/}"
+      done
+      [[ "$from" != "$id" ]] || own="$v"
+      _policy_by "$path"
+      _row "$id" "${path#.}" "$v" "$from" "$own" "$REPLY" "${SID[$id]:-}"
+    done
+  done
+  anfs_layers_reset
+  printf '%s' "$ROWS" | anfs_table
 }
 
 # `wsm validate [SPEC]`

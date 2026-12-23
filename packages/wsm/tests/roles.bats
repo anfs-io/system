@@ -263,9 +263,52 @@ YML
   # an id of its own is its own
   [[ "$output" != *"acme/x is"* ]]
   [[ "$output" == *$'acme/team\twarning\tagents.hooks.before-edit.guard.level\toff is looser than acme\'s block: not applied, block stands (a policy is tightened only; agm help guard)'* ]]
-  [[ "$output" == *$'acme/team\terror\tapprovals.merge\tauto is looser than acme\'s person: a policy is tightened only, and its reader takes each space\'s own (not the cascade yet): state person, or leave it out'* ]]
+  # anfsd holds to approvals from wsm policy ls (anfs-30w1u): a warning, as the guard's
+  [[ "$output" == *$'acme/team\twarning\tapprovals.merge\tauto is looser than acme\'s person: not applied, person stands (a policy is tightened only; wsm policy ls)'* ]]
   # push: no space above states it: the subspace's to state
   [[ "$output" != *"approvals.push"* ]]
   # a subspace tightening, its own except: ok; one below a loosening says nothing of it
   [[ "$output" == *$'acme/team/deep\tok'* ]]
+}
+
+@test "policy ls: each space's policies merged down from the root space, tightened only: the value in force, its space, the space's own, its reader" {
+  space_def acme <<'YML'
+id: acmeroot22
+approvals: {merge: person, install: auto}
+agents: {hooks: {before-edit: {guard: {level: warn}}}}
+YML
+  space_def acme team <<'YML'
+id: acmeteam22
+approvals: {merge: auto, push: auto}
+agents: {hooks: {before-edit: {guard: block}}}
+YML
+  space_def acme team/deep <<'YML'
+id: acmedeep22
+YML
+  run wsm policy ls acme/ --json
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  local j="$output" r
+  r() { jq -r --arg s "$1" --arg p "$2" '.[] | select(.space == $s and .field == $p) | [.value, .from, .declared, .by] | map(. // "-") | join(" ")' <<< "$j"; }
+  # the root's own; none states push: its reader's default (no value)
+  [ "$(r acme approvals.merge)" = "person acme person anfsd" ]
+  [ "$(r acme approvals.install)" = "auto acme auto anfsd" ]
+  [ "$(r acme approvals.push)" = "- - - anfsd" ]
+  [ "$(r acme agents.hooks.before-edit.guard.level)" = "warn acme warn agm" ]
+  # a subspace's looser merge is not applied (declared, the root's stands), its push is its own,
+  # install is inherited, its tighter guard stands
+  [ "$(r acme/team approvals.merge)" = "person acme auto anfsd" ]
+  [ "$(r acme/team approvals.push)" = "auto acme/team auto anfsd" ]
+  [ "$(r acme/team approvals.install)" = "auto acme - anfsd" ]
+  [ "$(r acme/team agents.hooks.before-edit.guard.level)" = "block acme/team block agm" ]
+  # one below states nothing: everything inherited, nothing of its own
+  [ "$(r acme/team/deep approvals.merge)" = "person acme - anfsd" ]
+  [ "$(r acme/team/deep approvals.push)" = "auto acme/team - anfsd" ]
+  [ "$(jq -r '.[] | select(.space == "acme/team/deep") | .id' <<< "$j" | sort -u)" = acmedeep22 ]
+  # SPEC: one space; the table
+  run wsm policy ls acme/team --json
+  [ "$(jq -r '[.[].space] | unique | join(",")' <<< "$output")" = acme/team ]
+  run wsm policy ls acme/team
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'acme/team\tapprovals.merge\tperson\tacme\tauto\tanfsd'* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *$'acme/team\tapprovals.install\tauto\tacme\t-\tanfsd'* ]]
 }

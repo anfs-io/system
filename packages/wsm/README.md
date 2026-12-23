@@ -104,6 +104,7 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 | `wsm sections [ORG/]PATH` | What `wsm new` would ask for it: each section, its tool, its default and where that comes from; `--json` the questions (the ui's wizard) |
 | `wsm id [SPEC] [--new]` | Prints a space's id (`id:` in its `space.yml`; no `SPEC`: the space around `.`; a prefix: `SPACE STATUS ID` rows, STATUS `ok`, `no id`, `invalid id` or `duplicate id`). `--new` writes one into each space `SPEC` names that has none, and never changes one. `wsm ls` notes `no id` (of an installed space) and `duplicate id` |
 | `wsm validate [SPEC]` | Checks each `space.yml` `SPEC` names (none: the space at `.`) against its schema: `SPACE LEVEL FIELD MESSAGE`, a row per finding naming the field with the schema's description (`--json`: `description`, the whole of it), or `ok`. Errors are what wsm refuses (the manifest's, with `wsm ls`'s and install's words) or the schema does not allow; warnings, what is kept and read as `none` (`coordinator:`, `anfs:`) or not read at all (a key the schema does not know). Down the tree: an `except` naming another space's repository, a policy a subspace loosens ("A space governs its own repositories" below). Exit 1 on an error. "The schema" below |
+| `wsm policy ls [SPEC]` | Each space's policies (`lib/anfs/policies`: the guard's level, `approvals:`) as the spaces from the root space down merge them, tightened only: `SPACE FIELD VALUE FROM DECLARED BY` (FIELD its path in `space.yml`; VALUE the one in force, none when no space states it; FROM the space that states it; DECLARED the space's own, which when it differs from VALUE is looser and not applied; BY its reader, agm or anfsd); `--json` adds `id`. anfsd reads `approvals:` from it (anfs-30w1u) |
 | `wsm event ls [SPEC...] [-f [--once]] [--type G] [--subject S] [--since D] [--by A] [--after ID]` | The event log of the space around `.`, or of the spaces `SPEC` names: `EVENT SUBJECT SPACE BY`, oldest first; `--json` the CloudEvent lines. `-f --once` waits for a match (lib/anfs/events.sh; AGENTS.md "Events") |
 | `wsm event ls ... --cursor FILE` | Reads from the log positions FILE holds and saves the ones reached: resumes exactly, whatever the ids (`--after` is id order, and a line can arrive late with an older id) |
 | `wsm lease ls\|holder\|claim\|renew\|release` | Leases: a role held in the space at `.` by one process at a time (`$ANFS_STATE_HOME/leases/<space id>/<role>.json`), live while its pid runs and its renewal is younger than its TTL; `lease.claimed`, `lease.released`, `lease.expired` events. A dispatched run cannot claim (77) (lib/anfs/lease.sh; AGENTS.md "Leases") |
@@ -288,9 +289,11 @@ parent space states (and so on up to the root space) and states only what it cha
 delegates its subspaces' repositories to them, so the guard's `except` names only its own, by
 name. A setting a subspace changes freely; a policy (`lib/anfs/policies`: the guard's level,
 `approvals:`) it tightens, never loosens. `wsm validate` says an `except` naming another space's
-repository as an error (`wsm migrate` moves it), and a looser policy than a space above states: a
-warning where its reader holds to the stricter one (agm's guard), an error where it reads each
-space's own yet (anfsd's `approvals:`).
+repository as an error (`wsm migrate` moves it), and a looser policy than a space above states as
+a warning: its reader holds to the stricter one (agm's guard in its own cascade; anfsd's
+`approvals:` from `wsm policy ls`, anfs-30w1u). `wsm policy ls [SPEC]` shows each space's
+policies as the spaces above it merge them: the value in force, the space that states it, the
+space's own, and the tool that reads it.
 
 **One YAML document.** A `space.yml` is one document: `wsm id --new` writes the id after a
 leading `---`, never before it; `wsm validate` warns about a file of two.

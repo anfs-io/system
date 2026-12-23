@@ -142,8 +142,9 @@ tighten it, never loosen it. Under a root space whose guard is `block`, `fronten
 `warn` or `off`: the looser level is not applied, `block` stands, and `agm guard show` and `wsm
 validate` say that `frontend` tried. Which keys are policies is written in one place,
 `lib/anfs/policies`: the guard's level (`off`, `warn`, `block`, loosest first) and the steps of
-`approvals:` (`auto`, `person`; anfsd reads each space's own `approvals:` for now, so `wsm
-validate` refuses a looser one). Your machine's overrides (`AGM_GUARD_LEVEL`, `AGM_HOOKS=off`)
+`approvals:` (`auto`, `person`: anfsd holds a subspace to the stricter step the same way, and a
+subspace that states none inherits its parent's). `wsm policy ls` shows each space's policies as
+the spaces above it merge them. Your machine's overrides (`AGM_GUARD_LEVEL`, `AGM_HOOKS=off`)
 stay your escape over every space's policy, and `agm guard show` says when one is in force.
 
 ## The event log and the bus

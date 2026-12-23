@@ -345,8 +345,9 @@ properties:
     title: Approvals
     description: >-
       Who answers each step that lands a run's work: person, or auto (anfsd). In force only once
-      the person accepts it at a terminal. A policy (lib/anfs/policies): a subspace may tighten a
-      step a space above states (auto to person), never loosen it (wsm validate: an error).
+      the person accepts it at a terminal. A policy (lib/anfs/policies): a subspace inherits each
+      step a space above states and may tighten it (auto to person), never loosen it (a looser
+      one is not applied: wsm policy ls, wsm validate).
     type: object
     x-anfs-owner: anfsd
     properties:

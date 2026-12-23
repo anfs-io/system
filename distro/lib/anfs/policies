@@ -1,20 +1,21 @@
 # The policies of a space.yml (anfs-r43pk), one a line: <path> <values, loosest first> [<by>];
 # # a comment. The one place the tools read which keys are policies (layers.sh's
-# anfs_layers_policies: agm's guard, wsm validate).
+# anfs_layers_policies: agm's guard, wsm validate, wsm policy ls: anfsd's approvals).
 #
 # A space inherits everything (the glossary's inherit: a subspace that states nothing gets its
 # parent space's, and so on up to the root space). A setting it may change freely; a policy (the
 # glossary's policy) it may tighten and never loosen: a value looser than the one in force from a
 # space above is not applied, the stricter one stands, and the tool says which layer tried
-# (agm guard show, wsm validate). The machine's defaults bind no space (a space may state a
+# (agm guard show, wsm validate, wsm policy ls). The machine's defaults bind no space (a space may state a
 # looser value over them); the machine's overrides (hooks.override.yml, AGM_HOOKS=off,
 # AGM_HOOKS_OFF, AGM_GUARD_LEVEL) are the person's escape, over every space's policy.
 #
 # <path>: yq's, in space.yml (a tool whose cascade is mounted deeper takes its own part: agm's
 # hooks cascade is agents.hooks, so .before-edit.guard.level). <values>: a scalar's, loosest
 # first; any other value is not compared (the key's own check says it is wrong). <by>: the tool
-# that applies the stricter value in its cascade; - when none does yet (wsm validate says a
-# loosening as an error then: the value is not held to by its reader).
+# that applies the stricter value: agm in its own cascade; anfsd from wsm policy ls (the spaces'
+# layers merged here, anfs-30w1u); - when none does yet (wsm validate says a loosening as an error
+# then: the value is not held to by its reader).
 #
 # Named by the item, not here yet: tsm's checks (none in a space.yml today); the update policy
 # (machine.yml's updates:, anfs upgrade: core's defaults and this machine's, no space or
@@ -22,6 +23,6 @@
 # anfs-ewjz8).
 
 .agents.hooks.before-edit.guard.level  off warn block  agm
-.approvals.merge                       auto person     -
-.approvals.install                     auto person     -
-.approvals.push                        auto person     -
+.approvals.merge                       auto person     anfsd
+.approvals.install                     auto person     anfsd
+.approvals.push                        auto person     anfsd

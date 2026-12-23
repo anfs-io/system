@@ -294,7 +294,7 @@ Y
 @test "policies: lib/anfs/policies, the one place; anfs_layers_policies declares a cascade's own, its prefix taken off" {
   run L "anfs_policies_read; printf '%s\n' \"\${ANFS_POLICIES[@]}\" | tr '\037' '|'"
   [[ "$output" == *'.agents.hooks.before-edit.guard.level|off warn block|agm'* ]]
-  [[ "$output" == *'.approvals.merge|auto person|-'* ]]
+  [[ "$output" == *'.approvals.merge|auto person|anfsd'* ]]
   run L "anfs_layers_policies .agents.hooks; printf '%s=%s\n' \"\${_ALY_R_PAT[@]}\" \"\${_ALY_R_ORDER[@]}\""
   [ "$output" = $'.before-edit.guard.level=off warn block' ] || [ "${lines[0]}" = '.before-edit.guard.level=off warn block' ]
 }
