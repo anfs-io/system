@@ -323,7 +323,7 @@ _cx_gather_one() {
   _cx_digest "$facts"; digest="$REPLY"
   if _cx_last; then last_digest=$(jq -r '.digest // ""' <<< "$CX_LAST_FM"); fi
   [[ "$digest" == "$last_digest" ]] || changed=true
-  _cx_fmt_minute "$now"; rel="context/$REPLY-$CX_SLUG.md"
+  _cx_fmt_minute "$now"; rel="$REPLY-$CX_SLUG.md"
   if $dry; then
     if $changed; then anfs_item "$CX_SPACE" "would write" "$rel"; else anfs_item "$CX_SPACE" unchanged "${CX_LAST:-}"; fi
     if anfs_json_on; then jq -c --arg d "$digest" --argjson c "$changed" --arg r "$rel" '. + {digest:$d, changed:$c, record:$r}' <<< "$wf"; fi
@@ -335,10 +335,9 @@ _cx_gather_one() {
     summary=$(jq -cn --arg t "$para" '{by:"cxm", text:$t}')
     fm=$(_cx_record_fm "$wf" "$digest" "$summary" "$now")
     doc=$(_cx_record_doc "$fm")
-    mkdir -p -- "$CX_STORE_DIR/context" || { anfs_unlock "$lock"; anfs_fail 1 "cannot make $(anfs_display "$CX_STORE_DIR/context")"; }
-    anfs_write_atomic "$CX_STORE_DIR/$rel" "$doc"$'\n' || { anfs_unlock "$lock"; anfs_fail 1 "cannot write $(anfs_display "$CX_STORE_DIR/$rel")"; }
-    _cx_store_commit "$rel" "context: $CX_SPACE, $(jq -r .generated.at <<< "$fm")"
-    CX_WROTE="$rel"
+    _cx_store_write "$rel" "$doc" "context: $CX_SPACE, $(jq -r .generated.at <<< "$fm")" ||
+      { anfs_unlock "$lock"; anfs_fail 1 "$CX_SPACE: its record not written"; }
+    rel="$REPLY" CX_WROTE="$REPLY"
     anfs_item "$CX_SPACE" written "$rel"
   else
     anfs_item "$CX_SPACE" unchanged "$CX_LAST"
@@ -432,8 +431,8 @@ cmd_summary_set() {
   _cx_now; now="$REPLY"; _cx_iso "$now"; iso="$REPLY"
   fm=$(jq -c --arg t "$text" --arg by "$by" --arg at "$iso" '.summary = {by:$by, at:$at, text:$t}' <<< "$CX_LAST_FM")
   doc=$(_cx_record_doc "$fm")
-  anfs_write_atomic "$CX_STORE_DIR/$CX_LAST" "$doc"$'\n' || anfs_fail 1 "cannot write $(anfs_display "$CX_STORE_DIR/$CX_LAST")"
-  _cx_store_commit "$CX_LAST" "context: $CX_SPACE, the summary ($by)"
+  _cx_store_write "${CX_LAST##*/}" "$doc" "context: $CX_SPACE, the summary ($by)" ||
+    anfs_fail 1 "$CX_SPACE: the summary not written"
   anfs_item "$CX_SPACE" summary "$CX_LAST ($by)"
   _cx_render_one false
 }

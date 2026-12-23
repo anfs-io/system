@@ -151,16 +151,18 @@ _cx_with_context() {
 
 # --- The records ----------------------------------------------------------------------------------
 
-# The records of CX_SPACE in its store, oldest first, one path (relative to the store) a line
+# The records of CX_SPACE in its store, oldest first, one path (relative to the store) a line:
+# the store's context documents as dsm lists them (dsm doc --type context), this space's by name
 _cx_records() {
   local f b re
   re="^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{4}-${CX_SLUG}\\.md$"
-  for f in "$CX_STORE_DIR"/context/*.md; do
-    [[ -f "$f" ]] || continue
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
     b="${f##*/}"
     [[ "$b" =~ $re ]] || continue
-    printf 'context/%s\n' "$b"
-  done
+    printf '%s\n' "${f#"$CX_STORE_DIR"/}"
+  done < <(cd "$CX_STORE_DIR" 2>/dev/null && dsm doc --type context --json 2>/dev/null |
+    jq -r '.[] | .file // .path // empty' 2>/dev/null | sort)
 }
 
 # The latest record into CX_LAST (relative) and CX_LAST_FM (its front matter, JSON); 1 when none
@@ -168,10 +170,11 @@ _cx_last() {
   CX_LAST=$(_cx_records | tail -n 1) CX_LAST_FM='{}'
   [[ -n "$CX_LAST" ]] || return 1
   CX_LAST_FM=$(_cx_fm "$CX_STORE_DIR/$CX_LAST") || CX_LAST_FM='{}'
+  [[ -n "$CX_LAST_FM" ]] || CX_LAST_FM='{}'
 }
 
-# A document's front matter as JSON on stdout
-_cx_fm() { yq --front-matter=extract -o=json -I=0 '.' "$1" 2>/dev/null; }
+# A document's front matter as JSON on stdout (dsm show --front-matter)
+_cx_fm() { (cd "$CX_STORE_DIR" && dsm show "$1" --front-matter 2>/dev/null); }
 
 # The last run of CX_SPACE on this machine (epoch; 0: never) into REPLY: its state file, else the
 # latest record's time
@@ -411,16 +414,20 @@ _cx_context_md() {
 
 # --- Writing --------------------------------------------------------------------------------------
 
-# Commit <rel> in the store CX_STORE_DIR with <message> (a record is a commit by design, as dsm's
-# writes are); a warning when git refuses, the file left as written
-_cx_store_commit() {
-  local rel="$1" msg="$2" g
-  g=$(git -C "$CX_STORE_DIR" rev-parse --git-dir 2>/dev/null) || { anfs_warn "$rel: written; the store is no git repository"; return 0; }
-  [[ "$g" == /* ]] || g="$CX_STORE_DIR/$g"
-  if [[ -e "$g/MERGE_HEAD" || -d "$g/rebase-merge" || -d "$g/rebase-apply" || -e "$g/CHERRY_PICK_HEAD" ]]; then
-    anfs_warn "$rel: written, not committed: the store is in a merge or rebase"; return 0
+# Write a record, <name> its file at the context documents' home, from <doc> (front matter and
+# body), committed with <message>: dsm's (dsm new doc --type context --from -), a record a
+# commit by design, as dsm's writes are. Its path (relative to the store) into REPLY; a warning
+# when the commit is refused (the file left as written), 1 when dsm wrote nothing
+_cx_store_write() {
+  local name="$1" doc="$2" msg="$3" out rc=0 f
+  out=$(cd "$CX_STORE_DIR" && DSM_AGENT=process:cxm dsm new doc --type context --name "$name" --replace \
+    --from - --commit -m "$msg" --json <<< "$doc" 2>&1) || rc=$?
+  f=$(jq -r '.result.path // empty' <<< "${out##*$'\n'}" 2>/dev/null) || f=""
+  if [[ -z "$f" ]]; then
+    f=$(cd "$CX_STORE_DIR" && dsm doc --type context --json 2>/dev/null | jq -r --arg n "$name" '.[] | (.file // .path // empty) | select(endswith("/" + $n))' 2>/dev/null | head -n 1) || f=""
+    [[ -n "$f" ]] || { anfs_warn "$name: not written (${out##*$'\n'})"; return 1; }
   fi
-  git -C "$CX_STORE_DIR" add -- "$rel" 2>/dev/null &&
-    git -C "$CX_STORE_DIR" commit -q -m "$msg" --only -- "$rel" >/dev/null 2>&1 ||
-    anfs_warn "$rel: written, not committed (git commit failed)"
+  REPLY="${f#"$CX_STORE_DIR"/}"
+  (( rc == 0 )) || anfs_warn "$REPLY: written, not committed (${out##*$'\n'})"
+  return 0
 }
