@@ -9,5 +9,7 @@ depends:
   - wsm
 # The kind hrm owns (the kinds register, core's lib/anfs/kinds): people/<handle>/person.yml
 meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: anfs
   kinds:
     - {name: people, noun: person, summary: "People: their identities and a space's seats"}

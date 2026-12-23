@@ -16,6 +16,8 @@ links: [.local/lib/pmm/]
 # machines in a stack.yml (lib/anfs/stacks.sh): the status: values and pmm's verb for each, and
 # pmm list --json read as "<machine> TAB <state>" lines
 meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: common
   kinds:
     - name: machines
       installed: true

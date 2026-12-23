@@ -24,6 +24,8 @@ system:
 # core's lib/anfs/kinds), each a word of the ui's URLs (/<org>/<space path>/items) no space may be
 # called: items, units, documents (docs) and the register's notices
 meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: anfs
   ui: {plugin: ui}
   rpc: true
   sections: {stores: dsm}

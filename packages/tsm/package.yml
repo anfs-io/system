@@ -28,6 +28,8 @@ links: [.local/lib/tsm/, .local/lib/dvm.d/tsm/]
 # anfs-ui reads this machine's tailnet address through the toolkit API (anfs rpc, tsm.serve.list): rpc:
 # true lets the API run tsm, its reads being its cli_cmd --grant read declarations
 meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: fleet-extensions
   anfs:
     min: 0.45.0
   rpc: true

@@ -8,3 +8,6 @@ description: What a Linux host needs for pmm's networks (libvirt, dnsmasq)
 depends: [pmm]
 system:
   debian: [libvirt-daemon-system, libvirt-clients, libnss-libvirt, dnsmasq-base]
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: common

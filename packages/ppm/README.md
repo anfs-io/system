@@ -133,6 +133,10 @@ package's tracker holds is `ok`, `missing`, `wrong` (a link elsewhere), `in the 
 link is ok for a lower one. A terminal lists what is not ok (`--all`: everything) and a summary;
 `--json` is every path; exit 1 when any is not ok.
 
+`ppm validate [pkg...]` checks each package's layer (`meta: {layer: ...}`: core, anfs, common,
+anfs-extensions, fleet, fleet-extensions, person) against what it depends on: a layer depends on
+its own and those below it only (core's AGENTS.md, "Layering"). Exit 1 when any fails.
+
 ## Who Asked: Removing and Pruning
 
 Each installed package's tracker (`~/.local/state/ppm/installed/<source>/<package>.yml`) says who

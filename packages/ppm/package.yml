@@ -1,4 +1,4 @@
-version: 0.51.0-dev.4
+version: 0.51.0-dev.5
 author: rjayroach
 description: "ppm's settings and shell helpers: the ppm function, ppm cd"
 # The ppm command and its libraries are the installed anfs's (core's distro/: bin/ppm, lib/ppm);
@@ -11,3 +11,6 @@ description: "ppm's settings and shell helpers: the ppm function, ppm cd"
 brew:
   macos: [yq, bash]
   linux: [yq]
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: core

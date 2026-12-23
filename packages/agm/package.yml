@@ -23,6 +23,8 @@ links: [.local/lib/agm/]
 # contract, lib/anfs/sections.sh), which wsm new asks for. kinds: the kind agm owns (the kinds
 # register, core's lib/anfs/kinds): agents/<name>/agent.yml
 meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: anfs
   ui: {plugin: ui}
   rpc: true
   sections: {agents: agm}

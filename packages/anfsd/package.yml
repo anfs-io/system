@@ -5,3 +5,6 @@ description: The anfs daemon (anfsd) as a user service, and anfs bus and inbox
 # source (ANFSD_BIN), run as a launchd agent or a systemd user unit after NATS; and anfs bus.
 platforms: [macos, linux]
 depends: [nats, agm]
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: anfs

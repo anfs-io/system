@@ -182,6 +182,19 @@ summary; --json is every path. Exit 1 when any is not ok." \
   --example "ppm check pcm anfs/anfs  # those packages' links" \
   --example "ppm check --json  # every path, for a program" \
   --table "PACKAGE:package STATUS:status PATH:path :layer :target" --grant read
+cli_cmd validate "Check each package's layer against what it depends on
+
+Each package says its layer in its package.yml (meta: {layer: ...}): core,
+anfs, common, anfs-extensions, fleet, fleet-extensions or person. A layer
+may depend on: core on core; anfs on core and anfs; common on core and
+common; anfs-extensions on those and anfs; fleet on core, common and fleet;
+fleet-extensions on those and fleet; person on anything. fail: no layer,
+an unknown one, or a dependency its layer may not use; warn: a dependency
+no source has or with no layer, an extensions package that depends on
+nothing of its own layer. Every package of every source, or those named
+(<org>/ for an organisation's). Exit 1 when any fails." \
+  --arg "[package...]" --example "ppm validate" --example "ppm validate anfs/pcm" \
+  --table "PACKAGE:package STATUS:status LAYER:layer DETAIL:detail" --grant read
 cli_cmd deps "A package's dependency tree" --arg "package..." --example "ppm deps pcm" --grant read
 cli_cmd path "Print a package's directory" --opt "-a --all: Say every layer that has it (stderr)" \
   --arg "package" --example "ppm path pcm" --grant read --result text

@@ -14,5 +14,7 @@ depends:
 links: [.local/lib/vrm/, .local/lib/anfs.d/vrm/]
 # The kind vrm owns (the kinds register, core's lib/anfs/kinds): releases/<name>/release.yml
 meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: anfs
   kinds:
     - {name: releases, noun: release, summary: "Releases: a reconciled state, versioned"}

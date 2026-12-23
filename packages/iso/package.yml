@@ -11,5 +11,7 @@ replaces: [anfs/anfs]
 # The kind iso owns (the kinds register, core's lib/anfs/kinds; anfs-k61py: core names none of it):
 # isos/isos.yml, one file of entries in a source
 meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: common
   kinds:
     - {name: isos, manifest: isos.yml, entries: true, order: 70, summary: "ISOs: the catalog and the store"}

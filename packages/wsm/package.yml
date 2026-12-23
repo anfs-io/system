@@ -10,6 +10,8 @@ depends:
 # kinds: the kind wsm owns (the kinds register, core's lib/anfs/kinds; anfs-k61py: core names none
 # of it): spaces/<path>/space.yml, at any depth, installed last
 meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: anfs
   sections: {mcp: wsm}
   kinds:
     - {name: spaces, installed: true, nested: true, order: 60, summary: Spaces}

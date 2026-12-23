@@ -12,6 +12,8 @@ depends:
 # installs them, and psm list --json read as "<skill> TAB <state>" lines (a skill under each
 # address it was asked for by too: an npx address psm intercepted)
 meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: anfs
   sections: {skills: psm}
   kinds:
     - name: skills

@@ -6,3 +6,6 @@ description: Node.js from Homebrew (npx, for the skills psm and wsm install from
 brew:
   macos: [node]
   linux: [node]
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: anfs

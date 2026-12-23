@@ -87,3 +87,6 @@ onboard:
           help: A short name to tell it apart from the other sources; your user name by default.
           flag: "The name of a repo started here, its source's alias (default: your user name; never user)"
           check: '^[A-Za-z0-9._-]+$'
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: core

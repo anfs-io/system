@@ -9,3 +9,6 @@ brew:
 system:
   debian: [qemu-system-arm, qemu-system-x86, qemu-utils, qemu-efi-aarch64, ovmf, libarchive-tools, socat, openssh-client]
   fedora: [qemu-system-aarch64, qemu-system-x86, qemu-img, edk2-aarch64, edk2-ovmf, bsdtar, socat, openssh-clients]
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: common

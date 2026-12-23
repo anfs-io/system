@@ -11,6 +11,8 @@ links: [.local/lib/pcm/]
 # (lib/anfs/stacks.sh): the status: values and pcm's verb for each, the check whose 69 says this
 # machine cannot run them, and pcm list --json read as "<container> TAB <state>" lines
 meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: common
   kinds:
     - name: containers
       manifest: compose.yml

@@ -19,3 +19,6 @@ system:
   # start, and container DNS is off (found running podman nested in a test container).
   debian: [podman, podman-compose, uidmap, passt, dbus-user-session, nftables, aardvark-dns]
   linux: [podman, podman-compose]
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: common
