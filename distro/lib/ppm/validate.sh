@@ -10,7 +10,8 @@
 #   fleet-extensions  on the fleet tool (tsm, a secrets manager): core, common, fleet, its own
 #   person            a person's own config, over anything: no rule
 #
-# A package with no layer, or one not above, fails; a dependency on a layer its own may not use
+# A package of anfs's own with no layer, or any with one not above, fails (another organisation's
+# with none warns: its packages are not marked yet, and nothing checks them); a dependency on a layer its own may not use
 # fails; a dependency no source has, or one with no layer, warns; an extensions package that
 # depends on nothing of its own layer's tool warns (by the rule it is common). Functions only.
 
@@ -56,7 +57,9 @@ cmd_validate() {
         $hit || continue
       fi
       layer="${L[$q]:-}" status=ok why="" warn=""
-      if [[ -z "$layer" ]]; then
+      if [[ -z "$layer" && "${q%%/*}" != anfs ]]; then
+        status=warn why="no layer: unchecked (package.yml meta: {layer: ...}; one of: $PPM_LAYERS)"
+      elif [[ -z "$layer" ]]; then
         status=fail why="no layer (package.yml meta: {layer: ...}; one of: $PPM_LAYERS)"
       elif [[ -z "${PPM_LAYER_MAY[$layer]:-}" ]]; then
         status=fail why="layer '$layer' is not one of: $PPM_LAYERS"

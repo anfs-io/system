@@ -89,6 +89,16 @@ row() { grep "^$1"$'\t' <<< "$output"; }
   [[ "$(row anfs/odd)" == *$'\tfail\tsideways\tlayer \'sideways\' is not one of:'* ]]
 }
 
+@test "another organisation's package with no layer warns, unchecked; anfs's fails" {
+  pkg me mine -
+  pkg anfs bare -
+  run validate me/mine
+  [ "$status" -eq 0 ]
+  [[ "$(row me/mine)" == *$'\twarn\t-\tno layer: unchecked (package.yml meta: {layer: ...};'* ]]
+  run validate anfs/bare
+  [ "$status" -eq 1 ]
+}
+
 @test "warnings: a dependency no source has or with no layer; an extension of nothing of its layer's" {
   pkg anfs bare -
   pkg anfs comm common
