@@ -94,11 +94,11 @@ sources have that is not installed. --json is every package, always. Inside
 an organisation's folder with ANFS_SCOPE=directory, only its packages; --all,
 every one's." --alias ls \
   --opt "-a --all: Every package the sources have, installed or not; every organisation's" \
-  --opt "--meta KEY: Only packages declaring meta.KEY (dotted), with its value (VALUE)" \
+  --opt "--meta KEY: Only packages declaring meta.KEY (dotted), with its value (VALUE); --json adds each one's directory (dir)" \
   --example "ppm ls  # what is installed" --example "ppm ls --all 'node*'  # every node package" \
   --example "ppm ls --status=outdated  # what has a newer version" \
   --example "ppm ls --all --meta vsm.backend  # vsm's backends, installed or not" \
-  --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[] :value :title" --grant read
+  --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[] :value :title :dir" --grant read
 cli_group software "The software packages bring in: brew formulas, casks, mise tools, hooks"
 cli_cmd "software list" "The software the installed packages bring in, and what waits
 

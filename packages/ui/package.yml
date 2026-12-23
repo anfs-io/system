@@ -1,13 +1,20 @@
-version: 0.51.0
+version: 0.52.0-dev.1
 author: rjayroach
-description: "The anfs ui: spaces, items, agents and the bus in a browser (the ui container, on pcm)"
-# Optional (anfs-k61py, the person 2026-12-23: the CLI does everything; the ui only shows it). It
-# brings what its container needs: pcm (and with it podman and varlock) and the bus it follows
-# (anfs/anfsd, which brings anfs/nats). The container itself is anfs/ui (containers/ui), run by the
-# ui stack: `stm install ui`. Its pages are the anfs tools' (RPC, read and write methods with their
-# grants); a common tool's pages (pcm's, pmm's) are plugins those packages ship (meta: ui.plugin),
-# shown only when they are installed.
-depends: [pcm, anfsd]
+description: "anfs's dashboard: core's app in a browser, each tool's pages its plugin"
+# anfs/ui (anfs-0ha10): one app, core's, the framework and its menu, no pages of its own beyond
+# them: every tool's pages are a plugin its package adds (meta: {ui: {plugin: <dir>}}), the menu's
+# sections the collections the layers' door packages declare (meta: {ui: {collection: ...}}:
+# anfs/core, anfs/agents, anfs/fleet). Native (the person, 2026-12-23): Homebrew's Ruby (brew:
+# below), its gems in a bundle of its own (~/.local/share/anfs-ui/bundle), run as a user service
+# through core's lib/anfs/service.sh (io.anfs.ui, anfs-ui.service) on 127.0.0.1:9292; `anfs ui`
+# (home/.local/bin/anfs-ui) asks, starts, stops and restarts it. The install writes and loads the
+# service; the remove takes it, the bundle and its state away, and ppm uninstalls the Ruby when
+# it brewed it and nothing else needs it. Nothing but core: it reaches every tool through the
+# toolkit API (`anfs rpc`), so any machine can install it, with no pcm, podman, anfsd or NATS.
+# The container way (containers/ui, the ui stack) is on hold: deprecated, not developed further,
+# not removed yet. The app's code stays in containers/ui meanwhile, one copy both ways run.
+depends: [core]
+brew: [ruby]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
-  layer: agents-extensions
+  layer: core

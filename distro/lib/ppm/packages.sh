@@ -712,10 +712,17 @@ _list_status() {
 }
 
 # One row of ppm list for "<org>/<pkg>" (_list_status; an empty status is - on a terminal, null in
-# JSON). The version is the installed one when installed, else the source's; latest is the
+# JSON); with --meta, its directory (dir). The version is the installed one when installed, else the source's; latest is the
 # source's (null: gone).
 _list_row() {
-  local m="$ANFS_US${PPM_LIST_META[$1]:-}$ANFS_US${PPM_LIST_TITLE[$1]:-}" by="" version
+  local m="$ANFS_US${PPM_LIST_META[$1]:-}$ANFS_US${PPM_LIST_TITLE[$1]:-}" by="" version dir=""
+  # With --meta (cmd_list's meta_key), the package's directory in its source's clone, links
+  # followed: a reader joins it to a value that is a path inside the package (anfs/ui's plugins:
+  # meta.ui.plugin), never reading the sources itself (anfs-0ha10)
+  if [[ -n "${meta_key:-}" ]] && ppm_pkg_dir_reply "$1" 2>/dev/null; then
+    dir=$(cd -P -- "$REPLY" 2>/dev/null && pwd) || dir=""
+  fi
+  m+="$ANFS_US$dir"
   _list_status "$1"
   [[ -z "$PPM_LS_STATUS" ]] || by="${PPM_LIST_BY[$1]:-}"
   version="$PPM_LS_HAVE"

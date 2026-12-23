@@ -46,7 +46,7 @@ setup() {
   mkdir -p "$PPM_INSTALLED_DIR"
   force=false yes=true
   cli_cmd list "Packages" --alias ls --opt "-a --all: Every package" --opt "--meta KEY: meta.KEY" \
-    --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[] :value :title"
+    --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[] :value :title :dir"
   # completion's cache, kept in the test's directories
   export XDG_CACHE_HOME="$T/cache"
 }
@@ -140,7 +140,7 @@ fixture() {
   fixture
   ANFS_TABLE=json run list
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["by","categories","description","latest","package","status","title","value","version"]]' ]
+  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["by","categories","description","dir","latest","package","status","title","value","version"]]' ]
   [ "$(yq -p json -r '.[] | select(.package == "stack/nvim") | .status' <<< "$output")" = "null" ]
   [ "$(yq -p json -r '.[] | select(.package == "stack/zsh") | .status + " " + .version' <<< "$output")" = "outdated 0.9.0" ]
   # latest: the source's version (what ppm upgrade installs)
@@ -155,7 +155,7 @@ fixture() {
   printf 'version: 1.0.0\ncategories: pdt\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/nvim/package.yml"
   ANFS_TABLE=json run list
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["by","categories","description","latest","package","status","title","value","version"]]' ]
+  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["by","categories","description","dir","latest","package","status","title","value","version"]]' ]
   [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/git") | [.description, .categories]' <<< "$output")" = '["Git, with its config: aliases and hooks",["pde","ai"]]' ]
   [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/nvim") | [.description, .categories]' <<< "$output")" = '[null,["pdt"]]' ]
   [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/zsh") | [.description, .categories]' <<< "$output")" = '[null,[]]' ]
@@ -187,6 +187,22 @@ fixture() {
   printf 'version: 0.1.0\nmeta: {kinds: [{name: people, noun: person}, {name: units, class: record}]}\n' > "$ANFS_SOURCES_HOME/user/anfs/packages/odd/package.yml"
   ANFS_TABLE=json run list --all --meta kinds
   [ "$(yq -p json -r '.[0].value' <<< "$output")" = '[{"name":"people","noun":"person"},{"name":"units","class":"record"}]' ]
+}
+
+@test "list --meta --json: each package's directory, links followed, for a value that is a path in it (anfs-0ha10)" {
+  fixture
+  printf 'version: 0.2.0\nmeta: {ui: {plugin: ui}}\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/git/package.yml"
+  mkdir -p "$T/real"
+  mv "$ANFS_SOURCES_HOME/stack/anfs/packages/zsh" "$T/real/zsh"
+  ln -s "$T/real/zsh" "$ANFS_SOURCES_HOME/stack/anfs/packages/zsh"
+  printf 'version: 0.10.0\nmeta: {ui: {plugin: ui}}\n' > "$T/real/zsh/package.yml"
+  ANFS_TABLE=json run list --meta ui.plugin
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '.[] | select(.package == "stack/git") | .dir' <<< "$output")" = "$(cd -P "$ANFS_SOURCES_HOME/stack/anfs/packages/git" && pwd)" ]
+  [ "$(yq -p json -r '.[] | select(.package == "stack/zsh") | .dir' <<< "$output")" = "$(cd -P "$T/real/zsh" && pwd)" ]
+  # without --meta, none
+  ANFS_TABLE=json run list
+  [ "$(yq -p json -r '.[] | select(.package == "stack/git") | .dir' <<< "$output")" = null ]
 }
 
 @test "list: title, a package's name for a person, in --json and --columns (onboarding's choices)" {
