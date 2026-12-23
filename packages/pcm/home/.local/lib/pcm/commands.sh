@@ -86,7 +86,7 @@ IMAGE PORTS FROM (as pcm list's). A project's are <project>/<service>; in a
 project only its own, -a every one. Every resource, running or not, is
 pcm list; podman's own view is podman ps --filter label=io.pcm.id" \
   --opt "-a --all: Every container, in a project too" \
-  --table "CONTAINER:name STATUS:status SERVICE:service IMAGE:image PORTS:ports[] FROM:from :container :oneoff"
+  --table "CONTAINER:name STATUS:status SERVICE:service IMAGE:image PORTS:ports[] FROM:from :container :oneoff" --grant read
 cli_cmd exec "Run a command in a running service's container
 
 Run a command in a running service's container: <service> -- <cmd>..." --passthrough \
@@ -147,7 +147,7 @@ asked). PINNED is what runs (local.env over the schema), TARGET what pcm
 upgrade installs, NEXT the newest major, SOURCE the source's own pin (the
 schema's default; a note says when it is behind)" --arg "[service...]" \
   --example "pcm outdated" --example "pcm outdated postgres --json" \
-  --table "SERVICE:service STATUS:status PINNED:pinned TARGET:target NEXT:next SOURCE:source :source_behind? :variable :image :latest :dependents[] :blocked_by[]"
+  --table "SERVICE:service STATUS:status PINNED:pinned TARGET:target NEXT:next SOURCE:source :source_behind? :variable :image :latest :dependents[] :blocked_by[]" --grant read
 cli_cmd upgrade "Upgrade a service's image, carrying its data over
 
 Upgrade a service to a newer image tag: the newest its dependents'
@@ -188,7 +188,7 @@ cli_cmd "machine supported" "Whether containers can run here (exit 69 when not)
 
 Exit 0 when containers can run on this machine; 69, saying why,
 on a Mac without hardware virtualization (a VM), where podman's
-machine can't start. Linux: always 0"
+machine can't start. Linux: always 0" --grant read
 cli_cmd implode "Delete every container, network, volume and directory pcm created
 
 Delete every container, network, volume and directory pcm

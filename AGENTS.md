@@ -1818,6 +1818,9 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   <long>` a read that is a write with that option (`logs --follow`), anything else a write.
   `<tool> __grant <argv>` prints it, and both the schema (`x-anfs-grant`) and the API read it;
   nothing is guessed from a verb's name. A write is refused under `--grant read` (the default).
+  A command that changes nothing MUST declare `--grant read` (a check, a lint, a `config get`, a
+  `ps`): anfsd denies a dispatched run every write its rule does not name (anfs-x11ls), so a read
+  left a write is a read the run cannot do.
 - **Never through the API: `cli_cmd ... --grant terminal`**, a command that needs a person at a
   terminal whatever it is given (it signs in, opens a browser, or changes how the API itself is
   reached: anfs/tsm's `join`, `set`, `serve apply`). Its grant is `terminal`: `__grant` prints
@@ -2177,7 +2180,7 @@ set ...`, through the seam) writes `~/.config/pcm/pcm.local.env`.
 - `set` refuses (64) a malformed name, `ANFS_WORK` and the environment-only `*_HOME` names, and a
   value with a single quote (the reader strips one pair of quotes and has no escapes) or a newline.
 - `anfs config list` also has `ANFS_WORK` when it is set (FROM `env`; never in a file).
-- Through `anfs rpc` only `config list` is a read (its `cli_cmd --grant read`); `set` and `unset` are
+- Through `anfs rpc` `config list` and `config get` are reads (their `cli_cmd --grant read`); `set` and `unset` are
   writes, refused under `--grant read`.
 
 ## Package Structure

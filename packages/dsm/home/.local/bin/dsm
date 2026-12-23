@@ -541,7 +541,7 @@ listed with --info, never an exit)." --arg "[dir]" \
   --opt "--info: List the info findings too" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "FILE:file LINE:line RULE:rule SEVERITY:severity MESSAGE:message"
+  --table "FILE:file LINE:line RULE:rule SEVERITY:severity MESSAGE:message" --grant read
 
 cli_group format "Format 2 for other tools"
 cli_cmd "format github" "Write GitHub issue forms from the format: bug, idea or task, plan

@@ -61,7 +61,7 @@ cli_cmd ps "Running machines: MACHINE ARCH BACKEND PID SSH FROM
 
 Running machines: MACHINE ARCH BACKEND PID SSH FROM. In a project, its
 own; -a, every one" --opt "-a --all: Every machine, in a project too" \
-  --table "MACHINE:name ARCH:arch BACKEND:backend PID:pid SSH:ssh FROM:from"
+  --table "MACHINE:name ARCH:arch BACKEND:backend PID:pid SSH:ssh FROM:from" --grant read
 cli_cmd list "Every machine, defined, made or running
 
 Every machine, defined, made or running: MACHINE NAME STATUS IMAGE

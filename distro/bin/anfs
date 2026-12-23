@@ -372,7 +372,7 @@ Who listens to which tool's callbacks (ppm invokes
 package.installed and package.removed, wsm space.installed
 and space.removed): tool, listener, ok or stale, handler,
 the callbacks it hears (-: every one)" \
-  --table "TOOL:tool LISTENER:listener STATUS:status HANDLER:handler ON:on"
+  --table "TOOL:tool LISTENER:listener STATUS:status HANDLER:handler ON:on" --grant read
 cli_cmd setup "Make the installed anfs yours: core, its packages, the sources, the toolkit
 
 Make the installed anfs yours (install.sh runs it after brew install
@@ -405,7 +405,7 @@ package carry it" \
   --arg "shell" --grant read --result text \
   --example 'eval "$(anfs shell init zsh)"  # in ~/.zshrc'
 cli_cmd log "Print the log every tool writes; of one tool when named" \
-  --opt "-f --follow: Keep printing as it grows" --arg "[tool]"
+  --opt "-f --follow: Keep printing as it grows" --arg "[tool]" --grant read
 cli_cmd rpc "The toolkit's API: JSON-RPC 2.0 on stdin, responses on stdout
 
 The toolkit's API: a JSON-RPC 2.0 request per line on stdin, its
@@ -442,7 +442,7 @@ widths, the bare help's time, an unknown command, --json, a list in
 80 columns, no colour piped. ok, fail, warn, skip; exit 1 on a fail." \
   --arg "package...: A package (a name, <org>/<name>, or its directory)" \
   --example "anfs tool check ppm" --example "anfs tool check --status=fail anfs/pcm anfs/tsm" \
-  --table "CHECK:check STATUS:status DETAIL:detail :package :rule"
+  --table "CHECK:check STATUS:status DETAIL:detail :package :rule" --grant read
 ! declare -F anfs_report_cli >/dev/null || anfs_report_cli
 ! declare -F anfs_interaction_cli >/dev/null || anfs_interaction_cli
 ! declare -F anfs_notify_cli >/dev/null || anfs_notify_cli

@@ -235,3 +235,32 @@ SH
   [ "$status" -eq 3 ]
   [ "$stderr" = "both: cli_cmd x: --grant is read or terminal, not 'write'" ]
 }
+
+@test "the reads that changed nothing but carried the write grant are reads (anfs-x11ls: anfsd denies every write to a run)" {
+  local d="$BATS_TEST_DIRNAME/../../../distro/bin" p="$BATS_TEST_DIRNAME/../.."
+  g() { "$@" | tr '\0' ' ' | cut -d' ' -f1; }
+  [ "$(g "$d/anfs" __grant config get X)" = read ]
+  [ "$(g "$d/anfs" __grant log)" = read ]
+  [ "$(g "$d/anfs" __grant callback list)" = read ]
+  [ "$(g "$d/anfs" __grant tool check ppm)" = read ]
+  [ "$(g "$d/anfs" __grant report diag)" = read ]
+  [ "$(g "$d/anfs" __grant report check)" = read ]
+  [ "$(g "$d/ppm" __grant check)" = read ]
+  [ "$(g "$d/ppm" __grant config get X)" = read ]
+  [ "$(g "$p/agm/home/.local/bin/agm" __grant unhandled)" = read ]
+  [ "$(g "$p/dsm/home/.local/bin/dsm" __grant lint)" = read ]
+  [ "$(g "$p/tsm/home/.local/bin/tsm" __grant info)" = read ]
+  [ "$(g "$p/tsm/home/.local/bin/tsm" __grant prereqs)" = read ]
+  [ "$(g "$d/ppm" __grant deps x)" = read ]
+  [ "$(g "$p/wsm/home/.local/bin/wsm" __grant lease holder r)" = read ]
+  [ "$(PCM_LIB_DIR="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant ps)" = read ]
+  [ "$(PCM_LIB_DIR="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant outdated)" = read ]
+  [ "$(PCM_LIB_DIR="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant machine supported)" = read ]
+  [ "$(PMM_SOCK_DIR="$BATS_TEST_TMPDIR/sock" PMM_LIB_DIR="$p/pmm/home/.local/lib/pmm" g "$p/pmm/home/.local/bin/pmm" __grant ps)" = read ]
+  # a read with a flag that writes is a write with it (wsm id --new)
+  [ "$(g "$p/wsm/home/.local/bin/wsm" __grant id)" = read ]
+  [ "$(g "$p/wsm/home/.local/bin/wsm" __grant id --new)" = write ]
+  [ "$(g "$p/wsm/home/.local/bin/wsm" __grant repo id --new)" = write ]
+  # a write stays one
+  [ "$(g "$d/anfs" __grant config set X=1)" = write ]
+}

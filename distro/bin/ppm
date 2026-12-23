@@ -181,8 +181,8 @@ summary; --json is every path. Exit 1 when any is not ok." \
   --example "ppm check  # what is not ok, and the summary" \
   --example "ppm check pcm anfs/anfs  # those packages' links" \
   --example "ppm check --json  # every path, for a program" \
-  --table "PACKAGE:package STATUS:status PATH:path :layer :target"
-cli_cmd deps "A package's dependency tree" --arg "package..." --example "ppm deps pcm"
+  --table "PACKAGE:package STATUS:status PATH:path :layer :target" --grant read
+cli_cmd deps "A package's dependency tree" --arg "package..." --example "ppm deps pcm" --grant read
 cli_cmd path "Print a package's directory" --opt "-a --all: Say every layer that has it (stderr)" \
   --arg "package" --example "ppm path pcm" --grant read --result text
 cli_cmd cd "Change to a package directory (requires the ppm shell function)" --arg "[package]"

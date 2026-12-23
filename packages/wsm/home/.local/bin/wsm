@@ -227,7 +227,7 @@ id, uncommitted (in the working tree, not on the default branch yet),
 invalid id, duplicate id, not cloned" \
   --opt "--new: Write an id into each clone named that has none (never changes one), to commit there" \
   --arg "[spec-or-repository]" --example "wsm repo id anfs/docs" --example "wsm repo id --new rws/docs" \
-  --table "REPOSITORY:repository STATUS:status ID:id :dir"
+  --table "REPOSITORY:repository STATUS:status ID:id :dir" --grant read --grant-write-if new
 cli_group role "The old shape's roles: what each repository is to its space
 
 A repositories entry's role: in space.yml, the old shape (wsm migrate
@@ -296,7 +296,7 @@ Print a space's id (id: in its space.yml, never changed; the event log is
 filed by it). No SPEC: the space around .; a prefix: SPACE STATUS ID rows
 (STATUS ok, no id, invalid id, duplicate id; with --new kept, new, not written)" \
   --opt "--new: Write an id into each space SPEC names that has none (never changes one); an installed one's coordinator policy is recorded too" \
-  --arg "[spec]" --table "SPACE:space STATUS:status ID:id" --writes-source
+  --arg "[spec]" --table "SPACE:space STATUS:status ID:id" --writes-source --grant read --grant-write-if new
 cli_cmd migrate "Rewrite space.yml from the old shape to the new
 
 Rewrite each space.yml SPEC names (none: the space at ., a prefix: every
@@ -343,7 +343,7 @@ cli_cmd "lease holder" "Print the role's holder in the space at .
 
 Print the role's holder in the space at . (its actor, session, pid
 and status); exit 0 when the lease is live, 1 when it is free, expired or dead" \
-  --opt "--space SPEC: The space SPEC names instead of the one at ." --arg "role"
+  --opt "--space SPEC: The space SPEC names instead of the one at ." --arg "role" --grant read
 cli_cmd "lease claim" "Take the role in the space at .
 
 Take the role in the space at . when it is free, released, expired or

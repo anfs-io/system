@@ -62,7 +62,7 @@ cli_cmd unhandled "The events a rule rejected for its queue or rate, never run
 
 The events a rule rejected for its queue or its rate and never ran: EVENT
 SUBJECT RULE (space/rule) REASON AGE (agm redispatch takes them)" \
-  --table "EVENT:event SUBJECT:subject RULE:rule REASON:reason AGE:age :space"
+  --table "EVENT:event SUBJECT:subject RULE:rule REASON:reason AGE:age :space" --grant read
 # show's text through lib/anfs/detail.sh; its --json is the run's records as written
 cli_cmd "run show" "A run: its record, the event that started it, its command line, its job" --arg "run" \
   --detail-json records --detail "run:Name status rule as event job repos[] cwd submitted started ended spent pid \
