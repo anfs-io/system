@@ -482,8 +482,16 @@ printf '%s' '[{"package":"anfs/hrm","status":"installed","value":"[{\"name\":\"p
  {"package":"anfs/y","status":"installed","value":"{\"name\":\"ys\",\"tool\":\"yy\",\"installed\":true,\"nested\":true}"}]'
 SH
   chmod +x "$ANFS_DISTRO_BIN/ppm"
+  # an installed package: its tracker's first link leads to its package.yml, watched
+  export HOME="$T/h"
+  mkdir -p "$T/src/packages/hrm/home/.config/hrm" "$HOME/.config/hrm"
+  echo 'version: 1' > "$T/src/packages/hrm/package.yml"
+  : > "$T/src/packages/hrm/home/.config/hrm/hrm.env"
+  ln -s "$T/src/packages/hrm/home/.config/hrm/hrm.env" "$HOME/.config/hrm/hrm.env"
+  printf 'files:\n  - ".config/hrm/hrm.env"\n' > "$PPM_STATE_HOME/installed/anfs/hrm.yml"
   anfs_kinds_load
-  [ "$(cat "$ANFS_STATE_HOME/kinds/declared")" = "$(printf '%s\n' "people resource person hrm person.yml package=anfs/hrm   " \
+  [ "$(grep '^#watch' "$ANFS_STATE_HOME/kinds/declared")" = "#watch $(cd -P "$T/src/packages/hrm" && pwd)/package.yml" ]
+  [ "$(grep -v '^#watch' "$ANFS_STATE_HOME/kinds/declared")" = "$(printf '%s\n' "people resource person hrm person.yml package=anfs/hrm   " \
     "items record item dsm - package=anfs/dsm   " "ys resource y yy y.yml package=anfs/y installed nested ")" ]
   [ "${ANFS_KIND_MANIFEST[people]} ${ANFS_KIND_TOOL[people]} ${ANFS_KIND_PACKAGE[people]}" = "person.yml hrm anfs/hrm" ]
   [ "${ANFS_KIND_FLAGS[ys]}" = "installed nested" ]
@@ -493,8 +501,12 @@ SH
   bash -c 'source "$1/kinds.sh"; anfs_kinds_load; echo "${ANFS_KIND_CLASS[people]}"' _ "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" > "$T/out"
   [ "$(cat "$T/out")" = resource ]
   [ ! -e "$T/called" ]
+  # a pull that changed an installed package's package.yml: read again
+  sleep 1; echo 'version: 2' > "$T/src/packages/hrm/package.yml"
+  bash -c 'source "$1/kinds.sh"; anfs_kinds_load' _ "$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
+  [ -e "$T/called" ]
   # a package installed since: read again
-  sleep 1; touch "$PPM_STATE_HOME/installed/anfs"
+  rm "$T/called"; touch "$ANFS_STATE_HOME/kinds/declared"; sleep 1; touch "$PPM_STATE_HOME/installed/anfs"
   bash -c 'source "$1/kinds.sh"; anfs_kinds_load' _ "$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   [ -e "$T/called" ]
 }

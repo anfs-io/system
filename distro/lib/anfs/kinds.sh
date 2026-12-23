@@ -8,7 +8,8 @@ _ANFS_KINDS_SH=1
 
 # The kinds register (anfs-x11ls): the data file kinds beside this library (core's kinds, its
 # format and fields), then the kinds ppm's installed packages declare (package.yml meta: kinds),
-# cached in $ANFS_STATE_HOME/kinds/declared and read again when ppm's tracker has changed since.
+# cached in $ANFS_STATE_HOME/kinds/declared and read again when ppm's tracker, or an installed
+# package's package.yml (a pull), has changed since.
 # Every list of kinds reads it, never a list of its own. Loaded once a process, on first use:
 #   ANFS_KINDS                      every kind's name, core's first, in the register's order
 #   ANFS_KIND_CLASS[<name>]         resource or record
@@ -49,34 +50,51 @@ _anfs_kinds_read() {
 }
 
 # Whether the cache is there and newer than ppm's tracker (a package installed or removed since
-# changes its folder's time): no process, as every tool's start may ask. No tracker: nothing to
-# read again (none installed; a test's own cache)
+# changes its folder's time) and than each installed package's package.yml (its `# watch` lines: a
+# pull that changes a declaration): no process, as every tool's start may ask. No tracker:
+# nothing to read again (none installed; a test's own cache)
 _anfs_kinds_fresh() {
-  local tracker="${PPM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/ppm}/installed" d
+  local tracker="${PPM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/ppm}/installed" d w f
   [[ -d "$tracker" ]] || return 0
   [[ -f "$1" ]] || return 1
   for d in "$tracker" "$tracker"/*/; do
     [[ ! "${d%/}" -nt "$1" ]] || return 1
   done
+  while read -r w f; do
+    [[ "$w" == "#watch" ]] || break
+    [[ ! "$f" -nt "$1" ]] || return 1
+  done < "$1"
 }
 
-# Write the cache from `ppm list --meta kinds`: each installed package's declarations, one line
-# each in the register's format with package=<org>/<name>
+# Write the cache from `ppm list --meta kinds`: first a `#watch <file>` line for each installed
+# package's package.yml (found through the first link its tracker records), then its
+# declarations, one line each in the register's format with package=<org>/<name>
 _anfs_kinds_build() {
-  local cache="$1" json
+  local cache="$1" json tracker="${PPM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/ppm}/installed" f p
+  local -a trackers=()
   mkdir -p "${cache%/*}" 2>/dev/null || return 1
   [[ -x "${ANFS_DISTRO_BIN:-}/ppm" ]] || return 1
   json=$(_ANFS_KINDS_BUILDING=1 ANFS_LOG=off ANFS_JSON= "$ANFS_DISTRO_BIN/ppm" list --meta kinds --json </dev/null 2>/dev/null) ||
     return 1
-  [[ "$json" == *[![:space:]]* && "$json" != "[]" ]] || { : > "$cache"; return 0; }
-  printf '%s' "$json" | yq -p json -r '.[] | select(.status == "installed" or .status == "outdated")
+  (
+    shopt -s nullglob
+    trackers=("$tracker"/*/*.yml)
+    shopt -u nullglob
+    (( ${#trackers[@]} == 0 )) || while IFS= read -r f; do
+      [[ -n "$f" && -L "$HOME/$f" ]] || continue
+      p=$(readlink -f "$HOME/$f" 2>/dev/null) || continue
+      p="${p%/home/*}"
+      [[ ! -f "$p/package.yml" ]] || printf '#watch %s\n' "$p/package.yml"
+    done < <(yq -r '[.files[] | select(test("^\\.(local|config)/"))][0] // ""' "${trackers[@]}" 2>/dev/null)
+    [[ "$json" == *[![:space:]]* && "$json" != "[]" ]] || exit 0
+    printf '%s' "$json" | yq -p json -r '.[] | select(.status == "installed" or .status == "outdated")
     | .package as $p | (.value | from_json) as $v | ([$v] | flatten | .[]) | select(tag == "!!map")
     | (.class // "resource") as $c | (.noun // (.name | sub("s$"; ""))) as $n
     | (if $c == "resource" then $n + ".yml" else "-" end) as $m
     | [.name, $c, $n, (.tool // ($p | sub("^.*/"; ""))), (.manifest // $m), "package=" + $p,
        (if .installed == true then "installed" else "" end), (if .nested == true then "nested" else "" end),
-       (if .entries == true then "entries" else "" end)] | join(" ")' > "$cache.$$" 2>/dev/null ||
-    { rm -f "$cache.$$"; return 1; }
+       (if .entries == true then "entries" else "" end)] | join(" ")'
+  ) > "$cache.$$" 2>/dev/null || { rm -f "$cache.$$"; return 1; }
   mv "$cache.$$" "$cache"
 }
 

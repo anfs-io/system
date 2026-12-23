@@ -76,7 +76,7 @@ resources is each tool's own `install` (`ppm install lgat/rails`, `pcm install l
 reference), then the kinds ppm's installed packages declare in `package.yml` (`meta: {kinds:
 [{name: people, noun: person}]}`: class `resource`, tool the package's name and manifest
 `<noun>.yml` unless given), cached in `$ANFS_STATE_HOME/kinds/declared` and read again when ppm's
-tracker changes (`lib/anfs/kinds.sh`). Two classes: a **resource kind** (a definition, one folder
+tracker or an installed package's `package.yml` changes (`lib/anfs/kinds.sh`). Two classes: a **resource kind** (a definition, one folder
 each in a source's `<name>/`, holding its manifest) and a **record type** (a dsm type in a space's
 docs store: dsm's items, units, docs and register). Everything that lists kinds reads it:
 `anfs_tool_dir <tool>` (one tool, its top-level directories), `anfs_kind_marker` and `anfs_kind`
