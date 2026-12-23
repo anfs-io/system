@@ -45,6 +45,28 @@ Code holds the mechanism and the default, not the decision.
 - **The default is the safe one** (anfs-zzmqe): secure by default, easy to lower.
 - **Hard-coding one is a finding,** like a layering debt: say so in an item rather than copying it.
 
+## Every change to the machine is shown and reversible
+
+**Any change anfs makes to a person's machine or settings MUST be reversible, and SHOULD be made
+by a package, so it is shown when it is made** (the person, 2026-12-23, anfs-fdl9a). `anfs
+implode` promises the machine back as it was: a change nothing undoes breaks that promise.
+
+- **Reversible:** each change has its reverse in the same package or tool: its remove hook, its
+  tool's `implode`, and so `anfs implode`. That covers a system or user setting (systemd's linger,
+  a login item, `defaults`), a service unit, a line in a file the person owns, a link, and a
+  directory made outside the tool's own. Record what was there before (the state file, as
+  `$ANFS_STATE_HOME/linger` tells "it was on" from "anfs turned it on"), and restore that: never
+  undo what the person had before anfs came.
+- **Shown:** the change is a package's install (or a step a stack lists), so it appears in the
+  plan (`-n`), in `ppm list` and in the install's summary, and its remove is one command. A tool
+  that changes a setting as a side effect of something else (a service's install turning linger
+  on) hides it: give it a package of its own that the others depend on.
+- **Never at run time:** a command that runs (a dispatch, a session, a page of the ui) never
+  changes a setting the person did not ask for; it says what is missing and the command that
+  sets it (`anfs bus status`'s rows, `next:` lines).
+- **What cannot be undone asks first** (`anfs_confirm`, the CLI rules), and says so; a change that
+  cannot be undone and is not confirmed is a finding, filed as an item.
+
 ## What This Is
 
 anfs is a toolkit of bash tools that share one model of where things come from: **sources**.

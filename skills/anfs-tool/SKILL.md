@@ -144,6 +144,13 @@ tool; a `fail` is not done. A script in `bin/` that is not a tool is named in `p
   as it is done, `-n` the plan (scope.sh's `anfs_scope_note`: a bare name's note likewise). A
   reversible change does not ask (`-i` asks first, as `wsm repo move -i`); an irreversible one
   confirms (`anfs_confirm`, as `wsm rm`).
+- MUST make every change to the machine or the person's settings reversible, and SHOULD make it
+  a package's install so it is shown (AGENTS.md "Every change to the machine is shown and
+  reversible"): its reverse in the package's remove hook or the tool's `implode`, what was there
+  before recorded and restored, never undone beyond it. A setting changed as a side effect of
+  something else (linger turned on by a service's install, anfs-fdl9a) is a package of its own
+  that the others depend on: then it is in the plan, in `ppm list`, and `ppm remove` undoes it.
+  A command that runs never changes a setting the person did not ask for: it names the command.
 - MUST ask (`anfs_confirm`) before what destroys or replaces something, or acts on more than was
   named; `-y` skips it. MUST keep the exit codes AGENTS.md lists (64 usage, 69 missing, 73 exists,
   77 needs a terminal).
