@@ -6,7 +6,10 @@
 # rendered is anfs/nats's lib/anfs.d/nats/bus.sh's; how a service is written, loaded and asked is lib/anfs/service.sh's.
 #
 #   status                         SERVICE STATUS DETAIL: nats (its health on the monitoring
-#                                  port), jetstream (the stream ANFS), anfsd (the service, its
+#                                  port), jetstream (the stream ANFS; what the streams reserve
+#                                  of JetStream's store, and a jetstream store row, near, at 80%
+#                                  or when another device's staging stream would not fit),
+#                                  anfsd (the service, its
 #                                  pid, its version: release or from source), shipper (what is
 #                                  not shipped yet, per scope), recorder (anfsd's consumer
 #                                  anfsd-recorder: what was published to NATS directly, into
@@ -193,13 +196,14 @@ _bus_status_jetstream() {
   if ! $NATS_UP; then _bus_row jetstream fail "NATS is not answering"; return; fi
   jsz=$(_bus_http 'jsz?streams=true&config=true&consumers=true') || { _bus_row jetstream fail "no JetStream answer (/jsz)"; return; }
   _BUS_JSZ="$jsz"
+  _bus_store_read "$jsz"
   while IFS=$'\t' read -r name subjects msgs bytes first last; do
     [[ -n "$name" ]] || continue
     if [[ "$name" == ANFS ]]; then
       found=true
       _bus_size "${bytes:-0}"
       first="${first%Z}" last="${last%Z}"
-      _bus_row jetstream ok "stream ANFS: $msgs messages, $REPLY${first:+, first ${first%%.*}Z}${last:+, last ${last%%.*}Z}"
+      _bus_row jetstream ok "stream ANFS: $msgs messages, $REPLY${first:+, first ${first%%.*}Z}${last:+, last ${last%%.*}Z}$_BUS_STORE_DETAIL"
     elif [[ " $subjects " == *" anfs."* || " $subjects " == *" > "* ]]; then
       foreign+="${foreign:+, }$name ($subjects)"
     fi
@@ -209,6 +213,41 @@ _bus_status_jetstream() {
   [[ -z "$foreign" ]] || _bus_row jetstream fail "another stream holds anfs.>: $foreign (anfsd cannot make ANFS)"
   $found || [[ -n "$foreign" ]] || _bus_row jetstream fail "no stream ANFS yet (anfsd makes it when it starts)"
   $found || _BUS_JSZ=""
+}
+
+# JetStream's store (/jsz): what the streams reserve of its cap (anfs/nats's ANFS_NATS_MAX_FILE).
+# JetStream reserves a stream's max_bytes when it is made, so a hub's ANFS and its devices'
+# staging streams (ANFS_SRC_<device>, ANFSD_STAGING_MAX_BYTES each) must fit in it together:
+# anfsd cannot make a stream past it, and its shipper then ships nothing (anfs-ytxbm).
+# _bus_store_read <jsz>: _BUS_STORE (reserved, cap, the percent, room for more devices or -1 when
+# no staging stream says their size, the staging size, how many) and _BUS_STORE_DETAIL ("; store:
+# <reserved> of <cap> reserved[, N device(s) staged, room for M more]"); both empty without the
+# figures
+_BUS_STORE=() _BUS_STORE_DETAIL=""
+_bus_store_read() {
+  local reserved cap staging n room=-1 r
+  _BUS_STORE=() _BUS_STORE_DETAIL=""
+  read -r reserved cap staging n < <(yq -p json -oy -r '[(.reserved_storage // 0), (.config.max_storage // 0),
+      (([(.account_details // [])[] | (.stream_detail // [])[] | select(.name | test("^ANFS_SRC_")) | .config.max_bytes // 0] | max) // 0),
+      ([(.account_details // [])[] | (.stream_detail // [])[] | select(.name | test("^ANFS_SRC_"))] | length)] | join(" ")' <<< "$1" 2>/dev/null) || return 0
+  [[ "$cap" =~ ^[0-9]+$ && "$reserved" =~ ^[0-9]+$ ]] && (( cap > 0 )) || return 0
+  (( ${staging:-0} > 0 )) && room=$(( (cap - reserved) / staging ))
+  _BUS_STORE=("$reserved" "$cap" $(( reserved * 100 / cap )) "$room" "${staging:-0}" "${n:-0}")
+  _bus_size "$reserved"; r="$REPLY"; _bus_size "$cap"
+  _BUS_STORE_DETAIL="; store: $r of $REPLY reserved"
+  (( room < 0 )) || _BUS_STORE_DETAIL+=", ${n:-0} device(s) staged, room for $room more"
+}
+
+# A row when the store is near its cap: 80% reserved, or a hub with no room for one more device's
+# staging stream (the next join's would be refused). Soft: what runs is fine until then
+_bus_status_store() {
+  local pct room staging
+  (( ${#_BUS_STORE[@]} )) || return 0
+  pct="${_BUS_STORE[2]}" room="${_BUS_STORE[3]}" staging="${_BUS_STORE[4]}"
+  (( pct >= 80 || room == 0 )) || return 0
+  _bus_size "${_BUS_STORE[0]}"; local r="$REPLY"; _bus_size "${_BUS_STORE[1]}"; local c="$REPLY"
+  _bus_size "$staging"
+  _bus_row "jetstream store" near "$r of $c reserved ($pct%)$( (( room < 0 )) || echo ", room for $room more device(s) at $REPLY each")$( (( room != 0 )) || echo ": the next join's staging stream will be refused, and anfsd then ships nothing"); raise ANFS_NATS_MAX_FILE (~/.config/nats/nats.local.env, then anfs bus restart nats), or lower ANFSD_STREAM_MAX_BYTES or ANFSD_STAGING_MAX_BYTES (anfsd.local.env)" soft
 }
 
 # The recorder (anfsd's durable consumer anfsd-recorder on ANFS): the events published to NATS
@@ -265,7 +304,9 @@ _bus_status_link() {
           [(.lag // ""), (.active // "")] | join(" ")' <<< "$_BUS_JSZ" 2>/dev/null) || lag=""
       seen="never"
       if [[ -n "$active" && "$active" != -1 ]]; then _bus_ago "$active"; seen="$REPLY ago"; fi
-      if [[ "$up" == up ]]; then
+      if [[ "$up" == up && -z "$lag" ]]; then
+        _bus_row "link $h" fail "up, but ANFS does not source it: no staging stream ANFS_SRC_$h (anfsd could not make it, or reads ANFS_NATS_SOURCES at its start: anfs bus logs anfsd, anfs bus restart anfsd)"
+      elif [[ "$up" == up ]]; then
         _bus_row "link $h" ok "up: a device of this hub, its ANFS sourced${lag:+, $lag behind}; last seen $seen"
       elif [[ -z "$lag" ]]; then
         _bus_row "link $h" fail "down, and ANFS does not source it (anfsd reads ANFS_NATS_SOURCES at its start: anfs bus restart anfsd)"
@@ -618,6 +659,7 @@ cmd_status() {
   _BUS_ROWS=() _BUS_BAD=()
   _bus_status_nats
   _bus_status_jetstream
+  _bus_status_store
   _bus_status_link
   _bus_status_anfsd
   _bus_status_shipper

@@ -33,7 +33,9 @@ subscribes to `anfs.>` and keeps its own consumers on `ANFS` (the ui's: `ui`, wi
 
 `~/.config/nats/nats.env` (linked) documents them; this machine's values go in
 `nats.local.env`, then `anfs bus restart nats`: `ANFS_NATS_PORT`, `ANFS_NATS_HTTP_PORT`,
-`ANFS_NATS_MAX_FILE` (JetStream's disk cap), `ANFS_NATS_MAX_MEM`, `ANFS_BUS_LAYERS` (the layers
+`ANFS_NATS_MAX_FILE` (JetStream's disk cap, 2GiB: every stream's size is reserved out of it when
+the stream is made, so a hub's ANFS and its devices' staging streams must fit in it together;
+`anfs bus status` says what is reserved), `ANFS_NATS_MAX_MEM`, `ANFS_BUS_LAYERS` (the layers
 that publish directly: a user each; none by default).
 
 ## Several hosts, one bus

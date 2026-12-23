@@ -619,6 +619,46 @@ n2" ]
   [[ "$output" == *$'link mini\tok'* ]]
 }
 
+# JetStream reserves a stream's max_bytes when it is made (anfs-ytxbm): the jetstream row says what
+# the streams reserve of the store's cap, and how many more devices' staging streams fit; a row
+# jetstream store, near (soft), at 80% or with no room for another; a device up whose staging
+# stream is missing (anfsd could not make it) is a fail, not "sourced"
+@test "status: the store's reservations (anfs-ytxbm): reserved of the cap, room for devices, near; up but not staged" {
+  installed
+  nats_up
+  # no figures (an older /jsz): the row as before
+  ANFS_SERVICE_OS=macos bus status
+  [[ "$output" == *$'jetstream\tok\tstream ANFS: 42 messages, 5.0 KiB, first 2026-10-01T10:00:00Z, last 2026-10-23T17:00:00Z\n'* ]] || { echo "$output"; false; }
+  # a hub at the defaults with two devices staged at 16MiB: room for 62 more
+  printf 'ANFS_NATS_ROLE=hub\nANFS_NATS_DOMAIN=mini\nANFS_NATS_SOURCES=mbp2 air\n' > "$NS/link.env"
+  echo '{"leafnodes":2,"leafs":[{"name":"anfs-mbp2"},{"name":"anfs-air"}]}' > "$STUB/http/leafz"
+  yq -p json -o json -i '.reserved_storage = 1107296256 | .config.max_storage = 2147483648 | .account_details[0].stream_detail += [
+      {"name":"ANFS_SRC_mbp2","config":{"max_bytes":16777216},"sources":[{"name":"ANFS","external":{"api":"$JS.mbp2.API"},"lag":0,"active":4000000000}]},
+      {"name":"ANFS_SRC_air","config":{"max_bytes":16777216},"sources":[{"name":"ANFS","external":{"api":"$JS.air.API"},"lag":0,"active":4000000000}]}]' "$STUB/http/jsz"
+  ANFS_SERVICE_OS=macos bus status
+  [[ "$output" == *$'jetstream\tok\tstream ANFS: 42 messages, 5.0 KiB, first 2026-10-01T10:00:00Z, last 2026-10-23T17:00:00Z; store: 1.0 GiB of 2.0 GiB reserved, 2 device(s) staged, room for 62 more\n'* ]] || { echo "$output"; false; }
+  [[ "$output" != *"jetstream store"* ]]
+  [[ "$output" == *$'link air\tok\tup: a device of this hub, its ANFS sourced, 0 behind'* ]]
+  # an anfsd before anfs-ytxbm: one device staged at ANFS's 1GiB, no room for another; air's
+  # staging stream refused, so air is up and not sourced
+  yq -p json -o json -i '.reserved_storage = 2147483648 | del(.account_details[0].stream_detail[] | select(.name == "ANFS_SRC_air")) |
+      (.account_details[0].stream_detail[] | select(.name == "ANFS_SRC_mbp2") | .config.max_bytes) = 1073741824' "$STUB/http/jsz"
+  ANFS_SERVICE_OS=macos bus status
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'store: 2.0 GiB of 2.0 GiB reserved, 1 device(s) staged, room for 0 more'* ]] || { echo "$output"; false; }
+  [[ "$output" == *$'jetstream store\tnear\t2.0 GiB of 2.0 GiB reserved (100%), room for 0 more device(s) at 1.0 GiB each: the next join\'s staging stream will be refused, and anfsd then ships nothing; raise ANFS_NATS_MAX_FILE'* ]]
+  [[ "$output" == *$'link air\tfail\tup, but ANFS does not source it: no staging stream ANFS_SRC_air'* ]]
+  [[ "$output" == *$'link mbp2\tok'* ]]
+  # the store row alone is soft: with air staged (and room for none), nothing fails because of it
+  printf 'ANFS_NATS_ROLE=hub\nANFS_NATS_DOMAIN=mini\nANFS_NATS_SOURCES=mbp2\n' > "$NS/link.env"
+  ANFS_SERVICE_OS=macos bus status jetstream
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  # 80% reserved and room left: near, with the room
+  yq -p json -o json -i '.reserved_storage = 1718000000 | (.account_details[0].stream_detail[] | select(.name == "ANFS_SRC_mbp2") | .config.max_bytes) = 16777216' "$STUB/http/jsz"
+  ANFS_SERVICE_OS=macos bus status
+  [[ "$output" == *$'jetstream store\tnear\t1.6 GiB of 2.0 GiB reserved (80%), room for 25 more device(s) at 16.0 MiB each; raise'* ]] || { echo "$output"; false; }
+}
+
 # anfs bus test-notify: a notify.test event in the machine scope's log (the shipper's to take), then
 # notify.json's test until it names that subject (a stand-in anfsd answers here); sent is 0,
 # dropped or failed 1 with why; no answer in --wait is a fail saying why; anfsd down, 69; a leaf
