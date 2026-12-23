@@ -148,9 +148,10 @@ One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
 its files and links, then each skill and repository it declares (as skill ls
 and repo ls list them, a repository by its name), its policy (coordinator:
 and anfs:, each value's layer named: space.yml, WSM_ANFS or wsm's default;
---json merged: values, provenance, layers), the policy wsm install recorded beside
-that policy, and its space.yml as written. Its stores and its guard are not wsm's (stores:, guard:)" --arg "space" \
-  --detail "space:Name state status dir:Directory note id coordinator next:Next reason files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml" --grant read
+--json merged: values, provenance, layers), its settings (wsm:, inherited
+down the spaces, each value's layer named; --json settings), the policy wsm
+install recorded beside that policy, and its space.yml as written. Its stores and its guard are not wsm's (stores:, guard:)" --arg "space" \
+  --detail "space:Name state status dir:Directory note id coordinator next:Next reason files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy settings:Settings recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml" --grant read
 cli_cmd install "Link spaces and clone their repositories
 
 Link spaces into \$WSM_SPACES_HOME/<id> and clone their repositories,
@@ -188,6 +189,14 @@ an ancestor's sections:) or the tool's own. Nothing is written" --arg "space" --
 cli_cmd add "Move files from the spaces tree into the source and link them back" --arg "file..." --writes-source
 cli_cmd cd "Change to an installed space (requires the wsm shell function)" \
   --opt "-s --source: Its directory in the source" --arg "[query]"
+cli_cmd enter "Complete the space you are in, as its on_enter says
+
+What entering a space does (wsm cd runs it, as an agent session's start
+does): what wsm ls calls incomplete or stale is completed by wsm install's
+own steps, as the space's wsm.on_enter says: auto, all of it; ask, the links,
+and at a terminal it asks before a clone or the coordinator's setup; off,
+nothing. No SPACE: the installed space containing . (wsm help enter)" \
+  --opt "-n --dry-run: Say what it would do" --arg "[space]" --example "wsm enter -n"
 cli_cmd path "Print that path; no QUERY means the installed space containing ." \
   --opt "-s --source: Its directory in the source" --arg "[query]" --grant read --result text
 cli_cmd implode "Unlink every installed space and delete wsm's state" --opt "-y --yes: Do not ask before imploding"
@@ -962,6 +971,7 @@ cli_topic install "What install links and clones; what remove takes"
 cli_topic repositories "A space's clones: never pulled, ssh, push, move"
 cli_topic move "Moving a space to another source"
 cli_topic query "What cd and path take: an id, its end, a source"
+cli_topic enter "Entering a space: on_enter auto, ask or off, a setting"
 
 topic_spaces() {
   cat <<'TOPIC'
@@ -1096,6 +1106,39 @@ topic_query() {
   cat <<'TOPIC'
 QUERY (cd, path) is an installed id, or the end of one (web, tech/web);
 failing those, a source names its directory. An ambiguous query exits 2.
+TOPIC
+}
+
+topic_enter() {
+  cat <<'TOPIC'
+Entering a space completes it: wsm enter, which wsm cd runs once it is
+there, and an agent session's start (agm's start hook, its harness's
+adapter) in the space's directory. What wsm ls would call incomplete or
+stale is done then, by wsm install's own steps for that space alone, as its
+setting wsm.on_enter says:
+
+  wsm:
+    on_enter: ask            # auto | ask | off
+
+  auto  all of it, and says what it did ("cloned infra").
+  ask   the links (its files, its sources' links, its skills') silently; a
+        clone (a repository, a source not cloned here) or the coordinator's
+        setup (what install records for the harness) it shows and asks
+        about at a terminal; with none (an agent's start) it names them,
+        and wsm install SPACE does them.
+  off   nothing: wsm ls shows what is missing.
+
+What is in the way is never moved (wsm install -f does that), nothing is
+pulled, and the person's files are never touched: it only adds what is
+missing and re-applies what changed. Each completion that did something is
+an event, space.completed (its data: on_enter, did, left).
+
+on_enter is a setting: a space inherits it from the spaces above it, up to
+the root space, and any space changes it by stating its own. The cascade,
+lowest first: wsm's default (ask), the machine's default (WSM_ON_ENTER, wsm
+config), the root space, each space down to this one, the machine's override
+(WSM_ON_ENTER_OVERRIDE: off turns it off on this machine). wsm show SPACE
+says each value and the layer it is from (settings).
 TOPIC
 }
 
@@ -2326,10 +2369,12 @@ WSM_MF_EXTRA+=', (.repositories[]? | select(tag == "!!map") | select(.ref != nul
 # (yq: one select per case; values, not has(): reading a key, as manifest.sh does, makes it)
 # links: went with anfs-mtsyn: a source in the space is a repositories entry with source:
 WSM_MF_EXTRA+=', (select(.links != null) | [fileIndex, "E", "links: is gone: a source in the space is a repositories entry, {source: <id>, path: <name>}, linked to it (wsm migrate)"] | join(strenv(ANFS_MF_SEP)))'
+# wsm's settings (wsm:, each a scalar): "<i>\x1fX\x1f%wsm\x1f<name>\x1f<value>", META_WSM's
+WSM_MF_EXTRA+=', (.wsm | select(tag == "!!map") | to_entries[] | select((.value | tag) != "!!map" and (.value | tag) != "!!seq") | [fileIndex, "X", "%wsm", .key, (.value | tostring)] | join(strenv(ANFS_MF_SEP)))'
 WSM_MF_EXTRA+=', ((.containers, .machines) | select(tag != "!!null") | select(tag != "!!seq") | [fileIndex, "E", "containers: and machines: are lists of names"] | join(strenv(ANFS_MF_SEP)))'
 WSM_MF_EXTRA+=', (.containers[]? | ((select((tag == "!!str") | not)), (select(tag == "!!str") | select(test("^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$") | not))) | [fileIndex, "E", "containers: an entry is a name or source/name (a reference: the resource is pcm'"'"'s)"] | join(strenv(ANFS_MF_SEP)))'
 WSM_MF_EXTRA+=', (.machines[]? | ((select((tag == "!!str") | not)), (select(tag == "!!str") | select(test("^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$") | not))) | [fileIndex, "E", "machines: an entry is a name or source/name (a reference: the resource is pmm'"'"'s)"] | join(strenv(ANFS_MF_SEP)))'
-declare -A MF_ROWS=() META_SKILLS=() META_DONE=() MF_DONE=()
+declare -A MF_ROWS=() META_SKILLS=() META_WSM=() META_DONE=() MF_DONE=()
 declare -A MF_LINKS=() MF_SRCS=() MF_OFF=() MF_DIRS=() MF_ERR=() MF_INVALID=()
 WSM_PLATFORM=""
 _meta_load() {
@@ -2337,7 +2382,7 @@ _meta_load() {
   local -a files=() ids=()
   for id in "$@"; do
     [[ -z "${META_DONE[$id]:-}" && -n "${SPACE_DIR[$id]:-}" ]] || continue
-    META_DONE[$id]=1 MF_ROWS[$id]="" META_SKILLS[$id]=""
+    META_DONE[$id]=1 MF_ROWS[$id]="" META_SKILLS[$id]="" META_WSM[$id]=""
     files+=("${SPACE_DIR[$id]}/space.yml") ids+=("$id")
   done
   [[ ${#files[@]} -gt 0 ]] || return 0
@@ -2349,6 +2394,7 @@ _meta_load() {
     id="${ids[$i]:-}"
     [[ -n "$id" ]] || continue
     case "$rest" in
+      extra$'\t'"%wsm$sep"*) META_WSM[$id]+="${rest#extra$'\t'%wsm"$sep"}"$'\n' ;;
       extra$'\t'*) META_SKILLS[$id]+="${rest#extra$'\t'}"$'\n' ;;
       *) MF_ROWS[$id]+="$line"$'\n' ;;
     esac
@@ -4244,6 +4290,374 @@ cmd_policy_list() {
   printf '%s' "$ROWS" | anfs_table
 }
 
+# --- Settings: wsm's, under space.yml's wsm: (anfs-7lsa5) --------------------------------------
+#
+# A setting (the glossary's) is inherited down the spaces from the root space, and any space
+# changes it by stating its own: unlike a policy, never held to a direction. wsm's are scalars
+# under space.yml's wsm: (WSM_SETTINGS: each one's choices, wsm's default, the machine's default
+# and override settings). _settings_merged <id> merges them by lib/anfs/layers.sh, lowest first:
+# wsm's default, the machine's default (WSM_ON_ENTER), each space from the root space down to <id>
+# (a directory between with no space.yml is none), the machine's override (WSM_ON_ENTER_OVERRIDE),
+# each value with its layer, at .wsm.<name> (anfs_layers_get after it; the caller resets). A value
+# not among its choices is warned about and left out: the layer below it stands. No yq of its
+# own: each space's wsm: comes with its manifest (_meta_load: META_WSM).
+WSM_SETTINGS="on_enter"
+declare -A WSM_SET_CHOICES=([on_enter]="auto ask off")
+declare -A WSM_SET_DEFAULT=([on_enter]=ask)
+declare -A WSM_SET_MACHINE=([on_enter]=WSM_ON_ENTER)
+declare -A WSM_SET_OVERRIDE=([on_enter]=WSM_ON_ENTER_OVERRIDE)
+
+# Where setting <NAME>'s value comes from (paths.sh's order), into REPLY: the environment,
+# wsm.local.env or wsm.env; "" when it is not set
+_conf_from() {
+  local n="$1"
+  REPLY=""
+  [[ -n "${!n:-}" ]] || return 0
+  if [[ " $ANFS_CONF_LOADED " != *" $n "* ]]; then REPLY="the environment"; return 0; fi
+  _anfs_conf_dir wsm
+  _anfs_conf_parse "$REPLY/wsm.local.env"
+  REPLY=wsm.env
+  [[ " ${_ANFS_CONF_NAMES[*]-} " != *" $n "* ]] || REPLY=wsm.local.env
+}
+
+# Setting <name>'s value <v> as stated by <layer>, made one of its choices (YAML's false is off),
+# into REPLY as JSON; 1, warned about, when it is none of them
+_setting_value() {
+  local layer="$1" k="$2" v="$3"
+  [[ "$k" != on_enter || "$v" != false ]] || v=off
+  if [[ -z "${WSM_SET_CHOICES[$k]+x}" ]]; then
+    warn "$layer: wsm.$k is not a setting of wsm ($WSM_SETTINGS): left out (wsm validate)"
+    return 1
+  fi
+  if [[ " ${WSM_SET_CHOICES[$k]} " != *" $v "* ]]; then
+    warn "$layer: wsm.$k: $v is not one of ${WSM_SET_CHOICES[$k]// /, }: left out (wsm validate)"
+    return 1
+  fi
+  case "$v" in true|false) REPLY="$v" ;; *) REPLY="\"$v\"" ;; esac
+}
+
+# The machine's layer <name> (default or override) from the settings the map <var> names
+_settings_machine() {
+  local name="$1" flag="$2" k n label=""
+  local -n _sm="$3"
+  local -a pairs=()
+  for k in $WSM_SETTINGS; do
+    n="${_sm[$k]:-}"
+    [[ -n "$n" && -n "${!n:-}" ]] || continue
+    _setting_value "$n" "$k" "${!n}" || continue
+    pairs+=("$k" "$REPLY")
+    _conf_from "$n"
+    label+="${label:+, }$n ($REPLY)"
+  done
+  (( ${#pairs[@]} )) || return 0
+  anfs_layers_add "$name" --label "$label" "$flag" --at .wsm --pairs pairs
+}
+
+_settings_merged() {
+  local id="$1" part acc="" k v
+  local -a parts=() chain=() pairs=()
+  declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
+  IFS=/ read -ra parts <<< "$id"
+  for part in "${parts[@]}"; do
+    acc="${acc:+$acc/}$part"
+    [[ -z "${SPACE_DIR[$acc]:-}" ]] || chain+=("$acc")
+  done
+  _meta_load ${chain[@]+"${chain[@]}"}
+  anfs_layers_reset
+  for k in $WSM_SETTINGS; do _setting_value default "$k" "${WSM_SET_DEFAULT[$k]}" && pairs+=("$k" "$REPLY"); done
+  anfs_layers_add default --label "wsm's default" --default --at .wsm --pairs pairs
+  _settings_machine machine --default WSM_SET_MACHINE
+  for acc in ${chain[@]+"${chain[@]}"}; do
+    pairs=()
+    while IFS="$ANFS_US" read -r k v; do
+      [[ -n "$k" ]] || continue
+      _setting_value "$acc" "$k" "$v" || continue
+      pairs+=("$k" "$REPLY")
+    done <<< "${META_WSM[$acc]:-}"
+    (( ${#pairs[@]} )) || continue
+    anfs_layers_add "$acc" --at .wsm --pairs pairs
+  done
+  _settings_machine override --override WSM_SET_OVERRIDE
+  anfs_layers_merge || warn "$id: $ANFS_LAYERS_ERR"
+}
+
+# Setting <name> of space <id>, after _settings_merged: its value (a word) into REPLY, its layer
+# into SET_FROM
+SET_FROM=""
+_setting_get() {
+  SET_FROM=""
+  anfs_layers_get ".wsm.$1" || { REPLY=""; return 1; }
+  REPLY="${REPLY//\"/}" SET_FROM="$ANFS_LAYERS_FROM"
+}
+
+# --- Entering a space: on_enter (anfs-7lsa5) -------------------------------------------------
+#
+# `wsm enter [SPACE]` completes a space as its wsm.on_enter says (wsm help enter): run by the
+# shell's wsm cd once there, and by agm's start hook (each harness's adapter,
+# ~/.local/lib/agm.d/<harness>/hook) in the session's directory, with no terminal. What it
+# completes is what wsm ls's STATE calls incomplete or stale (_ls_state, its counts), by install's
+# own steps for that one space: the links (its files and leftovers, _install_space; a source's
+# link, _space_links; a skill's, _space_skill_links) and the rest (a clone, _space_repositories; a
+# source not cloned here, _space_links; the coordinator's setup, _space_coordinator). What is in
+# the way is never moved. One run per space at a time (a lock): one that finds it held does
+# nothing, so two sessions starting at once never race. Not installed, invalid or ok: nothing.
+
+# The deepest installed space containing the current directory, into REPLY; 1 when none
+_space_here_installed() {
+  local here id d best=""
+  here=$(_canon "$PWD") || here="$PWD"
+  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+    [[ -n "${INSTALLED[$id]:-}" ]] || continue
+    _home_of "$id"
+    d="$REPLY"
+    [[ "$here" == "$d" || "$here" == "$d"/* ]] || continue
+    [[ ${#id} -le ${#best} ]] || best="$id"
+  done
+  REPLY="$best"
+  [[ -n "$best" ]]
+}
+
+# Yes or no at the terminal (gum's when there), the question on stderr
+_enter_ask() {
+  local answer=""
+  if _cli_gum; then
+    anfs_prompt confirm "$1" no
+    answer="$REPLY"
+  else
+    printf '%s [y/N] ' "$1" >&2
+    IFS= read -r answer || answer=""
+  fi
+  [[ "$answer" == [yY]* ]]
+}
+
+# Space <id>'s state as wsm ls reads it, and what entering would do: EN_LINK (the links: what is
+# said, a line each) and EN_REST (the rest), EN_LEFT (what entering never does: in the way),
+# EN_NFILES and EN_NLEFT (its files to link, its leftovers to unlink), EN_SRCLINK and EN_SRCCLONE
+# (source: entries' paths), EN_CLONES (repositories' paths), EN_SKILLS, EN_COORD. 1 when there is
+# nothing to do (ok, invalid)
+EN_LINK=() EN_REST=() EN_LEFT=() EN_SRCLINK=() EN_SRCCLONE=() EN_CLONES=() EN_NFILES=0 EN_NLEFT=0 EN_SKILLS=false EN_COORD=false
+_enter_plan() {
+  local id="$1" src="${SPACE_SRC[$1]}" p="${SPACE_PATH[$1]}" coord f n=0 way=0 i home row lname ldir laddr pl miss=0
+  EN_LINK=() EN_REST=() EN_LEFT=() EN_SRCLINK=() EN_SRCCLONE=() EN_CLONES=() EN_NFILES=0 EN_NLEFT=0 EN_SKILLS=false EN_COORD=false
+  LS_ST=invalid
+  _state_load true "$src"
+  _meta_load "$id"
+  _coord_load "$id"
+  VAL_ROWS=() LK_CACHE=true
+  _repo_entries_load "$id"
+  _schema_check "$id" 2>/dev/null || true
+  _ids_load
+  _ls_invalid "$id"
+  [[ -z "$INV_REASON" ]] || return 1
+  _space_counts "$id"
+  _coord_state "$id"; coord="$REPLY"
+  _anfs_skill_folders project
+  _ls_state "$id" installed "$coord"
+  [[ "$LS_ST" == incomplete || "$LS_ST" == stale ]] || return 1
+  # its files (missing, wrong) and leftovers: all or none (in the way fails the space's links)
+  _files_of "$id"
+  for f in ${FILES[@]+"${FILES[@]}"}; do
+    case "${FSTATE["$src|${p:+$p/}$f"]:-missing}" in
+      missing|wrong) n=$((n + 1)) ;;
+      "in the way") way=$((way + 1)) ;;
+    esac
+  done
+  if (( way > 0 )); then
+    EN_LEFT+=("$way in the way (wsm install -f $id moves it aside)")
+  elif (( n + C_LEFT > 0 )); then
+    EN_NFILES=$n EN_NLEFT=$C_LEFT
+    (( n == 0 )) || EN_LINK+=("$n file$( (( n == 1 )) || echo s)")
+    (( C_LEFT == 0 )) || EN_LINK+=("unlink $C_LEFT leftover$( (( C_LEFT == 1 )) || echo s)")
+  fi
+  # its source: entries (after _space_counts' _links_eval)
+  for i in ${LK_STATE[@]+"${!LK_STATE[@]}"}; do
+    case "${LK_STATE[$i]}" in
+      missing) EN_SRCLINK+=("${LK_DEST[$i]}"); EN_LINK+=("the source ${LK_SOURCE[$i]} at ${LK_DEST[$i]}") ;;
+      "missing src") EN_SRCCLONE+=("${LK_DEST[$i]}"); EN_REST+=("clone the source ${LK_SOURCE[$i]}") ;;
+      wrong|"in the way") EN_LEFT+=("${LK_DEST[$i]} is in the way of the source ${LK_SOURCE[$i]}") ;;
+    esac
+  done
+  # its repositories not cloned (_ls_disk's)
+  _home_of "$id"; home="$REPLY"
+  for i in ${LK_CLONES[@]+"${!LK_CLONES[@]}"}; do
+    [[ ! -e "$home/${LK_CLONES[$i]}" && ! -L "$home/${LK_CLONES[$i]}" ]] || continue
+    EN_CLONES+=("${LK_CLONES[$i]}")
+    EN_REST+=("clone ${LK_CLONES[$i]}")
+  done
+  # its source skills' links (_ls_disk's: a skill whose directory is there, a place without it)
+  if (( R_SKILLS > 0 )); then
+    anfs_skill_places "$home" project
+    for row in ${SK_LINKS[@]+"${SK_LINKS[@]}"}; do
+      IFS='|' read -r lname ldir laddr <<< "$row"
+      [[ -d "$ldir" ]] || continue
+      for pl in ${ANFS_SKILL_PLACES[@]+"${ANFS_SKILL_PLACES[@]}"}; do
+        [[ -L "$pl/$lname" || -e "$pl/$lname" ]] || { miss=$((miss + 1)); break; }
+      done
+    done
+    (( miss == 0 )) || { EN_SKILLS=true; EN_LINK+=("$miss skill$( (( miss == 1 )) || echo s)"); }
+  fi
+  if [[ "$coord" == outdated ]]; then
+    EN_COORD=true
+    EN_REST+=("record the coordinator's setup (${CS_WANT:-none}${CS_AN_WANT:+, anfs: $CS_AN_WANT})")
+  fi
+  (( ${#EN_LINK[@]} + ${#EN_REST[@]} + ${#EN_LEFT[@]} > 0 ))
+}
+
+# <items...> joined with ", " into REPLY
+_enter_join() {
+  local out="" x
+  for x in "$@"; do out+="${out:+, }$x"; done
+  REPLY="$out"
+}
+
+# <items...> as a JSON array of strings, into REPLY
+_enter_jarr() {
+  local out="" x
+  for x in "$@"; do _json "$x"; out+="${out:+,}$REPLY"; done
+  REPLY="[$out]"
+}
+
+# What wsm enter says (EO_*: the space, its on_enter and where from, its state; the lists): text,
+# a line each that has something, or with --json one object (null space: outside every installed
+# one): {space, on_enter, from, state, dry_run, link, rest, did, left, failed, never}
+EO_ID="" EO_MODE="" EO_FROM="" EO_ST="" EO_DRY=false EO_LINK=() EO_REST=() EO_DID=() EO_LEFT=() EO_BAD=() EO_NEVER=()
+_enter_out() {
+  local j k
+  if anfs_json_on; then
+    j="{"
+    if [[ -n "$EO_ID" ]]; then _json "$EO_ID"; j+="\"space\":$REPLY"; else j+="\"space\":null"; fi
+    for k in EO_MODE:on_enter EO_FROM:from EO_ST:state; do
+      local -n _v="${k%%:*}"
+      if [[ -n "$_v" ]]; then _json "$_v"; j+=",\"${k#*:}\":$REPLY"; else j+=",\"${k#*:}\":null"; fi
+      unset -n _v
+    done
+    j+=",\"dry_run\":$EO_DRY"
+    for k in EO_LINK:link EO_REST:rest EO_DID:did EO_LEFT:left EO_BAD:failed EO_NEVER:never; do
+      local -n _a="${k%%:*}"
+      _enter_jarr ${_a[@]+"${_a[@]}"}; j+=",\"${k#*:}\":$REPLY"
+      unset -n _a
+    done
+    printf '%s}\n' "$j"
+    return 0
+  fi
+  if $EO_DRY; then
+    if [[ -z "$EO_ID" ]]; then echo "not inside an installed space: nothing to enter"; return 0; fi
+    if [[ "$EO_MODE" == off ]]; then echo "$EO_ID: on_enter off ($EO_FROM): nothing (wsm ls says what is missing)"; return 0; fi
+    if (( ${#EO_LINK[@]} + ${#EO_REST[@]} + ${#EO_NEVER[@]} == 0 )); then echo "$EO_ID: on_enter $EO_MODE ($EO_FROM): nothing to complete ($EO_ST)"; return 0; fi
+    echo "$EO_ID: on_enter $EO_MODE ($EO_FROM)"
+    if (( ${#EO_LINK[@]} )); then _enter_join "${EO_LINK[@]}"; echo "  would link: $REPLY"; fi
+    if (( ${#EO_REST[@]} )); then
+      _enter_join "${EO_REST[@]}"
+      if [[ "$EO_MODE" == auto ]]; then echo "  would: $REPLY"; else echo "  would ask at a terminal (name without one): $REPLY"; fi
+    fi
+    if (( ${#EO_NEVER[@]} )); then _enter_join "${EO_NEVER[@]}"; echo "  never: $REPLY"; fi
+    return 0
+  fi
+  if (( ${#EO_DID[@]} )); then _enter_join "${EO_DID[@]}"; echo "wsm: $EO_ID: $REPLY"; fi
+  if (( ${#EO_LEFT[@]} )); then
+    _enter_join "${EO_LEFT[@]}"
+    echo "wsm: $EO_ID: not done (on_enter $EO_MODE$(_cli_terminal || echo ", no terminal")): $REPLY; wsm install $EO_ID does it"
+  fi
+  if (( ${#EO_BAD[@]} )); then _enter_join "${EO_BAD[@]}"; echo "wsm: $EO_ID: failed: $REPLY (wsm install $EO_ID says why)"; fi
+  if (( ${#EO_NEVER[@]} )); then _enter_join "${EO_NEVER[@]}"; echo "wsm: $EO_ID: never on entering: $REPLY"; fi
+  return 0
+}
+
+cmd_enter() {
+  local q="${1:-}" id home lock d rc=0 go=false sid
+  EO_ID="" EO_MODE="" EO_FROM="" EO_ST="" EO_DRY=${CLI_OPT[dry-run]:-false} EO_LINK=() EO_REST=() EO_DID=() EO_LEFT=() EO_BAD=() EO_NEVER=()
+  _require_yq
+  _spaces_load
+  _root_load
+  _state_load false
+  if [[ -n "$q" ]]; then
+    _spec_ok "$q"
+    _spec_named "$q" true; id="$REPLY"
+    [[ -n "${SPACE_DIR[$id]:-}" ]] || fail "$EX_NOTFOUND" "no space $id (wsm ls)"
+    [[ -n "${INSTALLED[$id]:-}" ]] || fail "$EX_NOTFOUND" "not installed: $id (wsm install $id)"
+  else
+    # outside every installed space (a source's checkout, a job's worktree): nothing
+    _space_here_installed || { $EO_DRY || anfs_json_on && _enter_out; return 0; }
+    id="$REPLY"
+  fi
+  EO_ID="$id"
+  _settings_merged "$id"
+  _setting_get on_enter; EO_MODE="${REPLY:-ask}" EO_FROM="${SET_FROM:-default}"
+  anfs_layers_reset
+  [[ "$EO_FROM" != default ]] || EO_FROM="wsm's default"
+  if [[ "$EO_MODE" == off ]]; then
+    ! $EO_DRY && ! anfs_json_on || _enter_out
+    return 0
+  fi
+  if ! _enter_plan "$id"; then
+    EO_ST="$LS_ST"
+    ! $EO_DRY && ! anfs_json_on || _enter_out
+    return 0
+  fi
+  EO_ST="$LS_ST" EO_NEVER=(${EN_LEFT[@]+"${EN_LEFT[@]}"})
+  if $EO_DRY; then
+    EO_LINK=(${EN_LINK[@]+"${EN_LINK[@]}"}) EO_REST=(${EN_REST[@]+"${EN_REST[@]}"})
+    _enter_out
+    return 0
+  fi
+  _home_of "$id"; home="$REPLY"
+  # one run per space at a time: another holding it does it
+  sid="${SID[$id]:-${id//\//%}}"
+  lock="$WSM_STATE_HOME/enter/$sid.lock"
+  mkdir -p -- "${lock%/*}" 2>/dev/null || true
+  anfs_lock "$lock" 1 || return 0
+  # the links: silently, in every mode but off
+  if (( EN_NFILES + EN_NLEFT > 0 )); then
+    if _install_space "$id" false false >/dev/null; then
+      (( EN_NFILES == 0 )) || EO_DID+=("linked $EN_NFILES file$( (( EN_NFILES == 1 )) || echo s)")
+      (( EN_NLEFT == 0 )) || EO_DID+=("unlinked $EN_NLEFT leftover$( (( EN_NLEFT == 1 )) || echo s)")
+    else
+      rc=1 EO_BAD+=("its files' links")
+    fi
+  fi
+  for d in ${EN_SRCLINK[@]+"${EN_SRCLINK[@]}"}; do
+    if _space_links "$id" false "$d" >/dev/null; then EO_DID+=("linked the source at $d"); else rc=1 EO_BAD+=("the source's link at $d"); fi
+  done
+  if $EN_SKILLS; then
+    _skill_rows "$id" 2>/dev/null
+    if _space_skill_links "$id" "$home" >/dev/null; then EO_DID+=("linked its skills"); else rc=1 EO_BAD+=("its skills' links"); fi
+  fi
+  # the rest: auto does it; ask asks at a terminal, names it without one
+  if (( ${#EN_REST[@]} )); then
+    _enter_join "${EN_REST[@]}"
+    if [[ "$EO_MODE" == auto ]]; then go=true
+    elif _cli_terminal && ! anfs_json_on; then
+      echo "$id is incomplete (wsm ls): $REPLY" >&2
+      if _enter_ask "Complete $id?"; then go=true; else EO_LEFT+=("${EN_REST[@]}"); fi
+    else
+      EO_LEFT+=("${EN_REST[@]}")
+    fi
+  fi
+  if $go; then
+    if (( ${#EN_CLONES[@]} )); then
+      if _space_repositories "$id" false >/dev/null; then
+        for d in "${EN_CLONES[@]}"; do EO_DID+=("cloned $d"); done
+      else rc=1 EO_BAD+=("a clone"); fi
+    fi
+    for d in ${EN_SRCCLONE[@]+"${EN_SRCCLONE[@]}"}; do
+      if _space_links "$id" false "$d" >/dev/null; then EO_DID+=("cloned and linked the source at $d"); else rc=1 EO_BAD+=("the source at $d"); fi
+    done
+    if $EN_COORD; then
+      if _space_coordinator "$id" false >/dev/null; then EO_DID+=("recorded the coordinator's setup"); else rc=1 EO_BAD+=("the coordinator's setup"); fi
+    fi
+  fi
+  anfs_unlock "$lock"
+  _enter_out
+  # a completion that did something is an event: what it did, and what it left (on_enter's own)
+  if (( ${#EO_DID[@]} )); then
+    local dj lj=""
+    _enter_join "${EO_DID[@]}"; dj="$REPLY"
+    if (( ${#EO_LEFT[@]} )); then _enter_join "${EO_LEFT[@]}"; lj="$REPLY"; fi
+    anfs_event_log --at "$home" space.completed "$id" on_enter="$EO_MODE" did="$dj" ${lj:+left="$lj"}
+  fi
+  return "$rc"
+}
+
 # `wsm validate [SPEC]`
 cmd_validate() {
   local spec="${1:-}" id e f url path ref rsrc src why rows="" failed=false any=false pre
@@ -5110,6 +5524,10 @@ cmd_show() {
     # the policy, merged: each value with its layer (space.yml, or wsm's default)
     _policy_merged "$id"
     anfs_block --text "$POL_YAML" merged "$POL_JSON" --json
+    # its settings (wsm:), merged down the spaces: each value with its layer (anfs-7lsa5)
+    _settings_merged "$id"
+    anfs_block --text "$(anfs_layers_yaml)" settings "$(anfs_layers_json)" --json
+    anfs_layers_reset
     # the drift check, apart: the policy files wsm install recorded for the adapter, against the
     # policy above (an installed space with an id: wsm ls's coordinator outdated is these differing)
     if [[ -n "${INSTALLED[$id]:-}" ]]; then

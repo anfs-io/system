@@ -28,11 +28,13 @@ if [ -z "${WSM_SPACES_HOME:-}" ] || [ "${WSM_SPACES_HOME:-}" = "${WSM_SPACES_HOM
 fi
 
 # Wrapper to handle `wsm cd` through _anfs_cd (anfs/core's sh/10-lib/anfs.sh). No argument: what `wsm path` says, the
-# deepest installed space containing the current directory.
+# deepest installed space containing the current directory. Once there, entering it completes it
+# as its wsm.on_enter says (wsm help enter); not into a source's directory (-s)
 wsm() {
   if [ "${1:-}" = "cd" ]; then
     shift
-    _anfs_cd wsm "" "$@"
+    _anfs_cd wsm "" "$@" || return
+    case " $* " in *" -s "*|*" --source "*) ;; *) command wsm enter || true ;; esac
   elif [ "${1:-}" = "home" ] && [ "${2:-}" = "move" ]; then
     # this shell's export follows the move (one it did not make, the person's own, stays)
     command wsm "$@" || return

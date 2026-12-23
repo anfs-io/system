@@ -84,7 +84,7 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 | Command | What it does |
 | --- | --- |
 | `wsm ls [SPEC]` | The spaces at and below the current directory, as `ls` lists one (with `ANFS_SCOPE=directory`; `--all` every organisation's), each one's state and what fixes it: `SPACE STATE HARNESS LEASE NEXT` (below). SPEC is a space, a prefix (`lgat/`) or a directory (`.`, `../lgat`, resolved logically from `$PWD` as `cd` does); each space's directory is in `--json` (`dir`) and `wsm show` |
-| `wsm show SPACE` | One space (an id, not a prefix): `wsm ls`'s state and its files and links, each skill and repository it declares with its state and its name, its policy (`coordinator:` and `anfs:` merged, each value's layer in a comment: `# space.yml`, `# WSM_ANFS (wsm.local.env)` or `# wsm's default`; `--json`: `merged`, the values and their provenance), the policy install recorded against it, and its `space.yml` as written (anfs-ui's space page reads `--json`) |
+| `wsm show SPACE` | One space (an id, not a prefix): `wsm ls`'s state and its files and links, each skill and repository it declares with its state and its name, its policy (`coordinator:` and `anfs:` merged, each value's layer in a comment: `# space.yml`, `# WSM_ANFS (wsm.local.env)` or `# wsm's default`; `--json`: `merged`, the values and their provenance), its settings (`wsm:`, merged down the spaces, each value's layer: `--json` `settings`), the policy install recorded against it, and its `space.yml` as written (anfs-ui's space page reads `--json`) |
 | `wsm repo ls [SPEC]` | The repositories the `space.yml` files under `SPEC` declare, and their state: `REPOSITORY STATUS URL` (`--json`: `name`, how the other tools name it, and the old shape's `role` too) |
 | `wsm migrate [-n] [SPEC]` | Rewrites each `space.yml` from the old shape (a repository's `role:`, `policy:`, `dispatch:`, two YAML documents, an `except` id of another space's repository) to the new (below); `-n` prints the diff. `--commit` commits them; without it nothing is committed |
 | `wsm repo id [SPEC\|REPOSITORY] [--new]` | Each clone's id, `.anfs/id` on its default branch (lib/anfs/repo.sh's `anfs_repo_id`): `REPOSITORY STATUS ID` (`ok`, `no id`, `uncommitted`, `invalid id`, `duplicate id`, `not cloned`); `--new` writes one into each clone that has none, never changes one, and says to commit it |
@@ -112,7 +112,8 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 | The coordinator (06b, 06b2) | Every installed space has a coordinator unless its `space.yml` says `coordinator: none`: a session of a coding agent that holds the space's `coordinator` lease and waits for its events (`wsm wait --hook`). `wsm install` (and `wsm id --new`) records that policy beside the lease for the agent's adapter, and `wsm ls` notes `coordinator outdated` when space.yml has changed since (`wsm show` has both: Policy, the policy now with each value's layer, and Recorded at install, what was recorded against it; `wsm install <space>` records it again). A space's `anfs: enabled|none` (absent: the machine's `WSM_ANFS`, wsm's setting: `wsm config set WSM_ANFS=none`, default `enabled`) says whether anfs acts for agent sessions there at all; `none`: no coordinator, no inbox line, no status line. wsm records it beside the policy (`anfs.policy`), and a value that is neither is warned about and taken as `none`. The adapter is the harness's package, extending wsm in `~/.local/lib/wsm.d/<package>/`: Claude Code's is anfs/claude's (`~/.local/lib/wsm.d/claude/hook`, with the hooks and status line it puts into `~/.claude/settings.json`; its README) |
 | `wsm add FILE...` | Moves files (or every file under a directory) into the source, then links them back |
 | `wsm move [-n] [-f] ORG/PATH TO-SOURCE` | Moves a space (to a source id: `lgat/marketing` takes `lgat/x` to `lgat/marketing/x`) and the spaces under it to another source with its history (commits in both, nothing pushed); when installed, its directory under the root moves too (clones and your files inside untouched) and its links are made again. Ids that name it are not rewritten: the check lists them |
-| `wsm cd [-s] [QUERY]` | Jumps to an installed space; with no `QUERY`, to the deepest one you are in. `-s`, `--source`: to its directory in the source instead |
+| `wsm cd [-s] [QUERY]` | Jumps to an installed space; with no `QUERY`, to the deepest one you are in, then enters it (`wsm enter`, below). `-s`, `--source`: to its directory in the source instead (nothing entered) |
+| `wsm enter [-n] [SPACE]` | Completes the space you are in (or SPACE) as its `wsm.on_enter` says: what `wsm ls` calls `incomplete` or `stale`, done by install's own steps for that space (below, "Entering a space"). `wsm cd` runs it once there, and so does an agent session's start (agm's start hook, the harness's adapter). `-n` says what it would do; `--json` one object (`space`, `on_enter`, `from`, `state`, `dry_run`, and the lists `link`, `rest`, `did`, `left`, `failed`, `never`) |
 | `wsm path [-s] [QUERY]` | Prints that path (what `cd` is built on) |
 | `wsm implode [-y]` | Unlinks every installed space and deletes wsm's state; contents are kept |
 
@@ -136,6 +137,39 @@ lists the candidates and exits 2. With `-s`, a source-qualified query needs noth
 
 `wsm cd` needs the shell function in `~/.config/sh/20-tools/wsm.sh`: a subshell cannot change its parent's
 directory, so the binary prints the path and the shell does the `cd`.
+
+## Entering a space: on_enter
+
+Entering a space completes it (anfs-7lsa5): `wsm enter`, which `wsm cd` runs once it is there and
+an agent session's start runs in the session's directory with no terminal (agm's start hook:
+anfs/claude's `~/.local/lib/agm.d/claude/hook start`, what it says first in the session's
+context). What `wsm ls` would call `incomplete` or `stale` is done then, by `wsm install`'s own
+steps for that space alone, as its setting `wsm.on_enter` says:
+
+```yaml
+wsm:
+  on_enter: ask        # auto | ask | off
+```
+
+| Value | What entering does |
+| --- | --- |
+| `auto` | all of it, and says what it did (`wsm: rws: linked 1 file, cloned infra`) |
+| `ask` (the default) | the links (its files and leftovers, a source's link, a skill's link) silently; a clone (a repository, a source not cloned here) or the coordinator's setup (what install records for the harness's adapter) it shows and asks about at a terminal, and with none names them (`not done (on_enter ask, no terminal): clone infra; wsm install rws does it`) |
+| `off` | nothing (`wsm ls` shows what is missing) |
+
+What is in the way is never moved (`wsm install -f` does that, said as `never on entering`),
+nothing is pulled, and the person's files are never touched: it only adds what is missing and
+re-applies what changed. One run per space at a time (a lock under `$WSM_STATE_HOME/enter/`), so
+two sessions starting at once never race. Each completion that did something is an event,
+`space.completed` (data `on_enter`, `did`, `left`; the registry's "Spaces").
+
+`on_enter` is a setting (the glossary's): a space inherits it from the spaces above it, up to the
+root space, and any space changes it by stating its own. The cascade, lowest first: wsm's default
+(`ask`), the machine's default (`WSM_ON_ENTER`, `wsm config set WSM_ON_ENTER=auto`), the root
+space, each space down to this one, the machine's override (`WSM_ON_ENTER_OVERRIDE`: `off` turns it
+off on this machine). `wsm show SPACE` has the settings merged, each value with its layer (`--json`:
+`settings`, layers.sh's values and provenance); a value that is not one of the choices is warned
+about and left out (the layer below stands), and `wsm validate` says it.
 
 ## The state: wsm ls
 
@@ -261,10 +295,12 @@ mcp:                        # MCP servers for the space's agent sessions (a run 
     headers: [bash, -c, 'exec "$(pcm path glitchtip)/mcp-headers" project=app']
 containers: [postgres, anfs/valkey] # what the space works with: references (pcm's names)
 machines: [debian-13]                #   and pmm's; never started by wsm
+wsm:                        # wsm's settings: inherited down the spaces, any space changes one
+  on_enter: ask                      #   auto | ask | off: what entering it does ("Entering a space")
 ```
 
 **The top-level keys are the space's resources** (anfs-pvkbg), each read by the one tool that
-manages it: `id`, `repositories` are wsm's, `skills` psm's addresses; `stores:` (which
+manages it: `id`, `repositories` and `wsm` (its settings) are wsm's, `skills` psm's addresses; `stores:` (which
 repository is the docs store and the register, by name: `{docs: docs, register: docs}`) and `notices:`
 dsm's (`dsm store spaces` says which store each space reads); `guard:` (`{level: block, except: [<name>]}`) the workflow's;
 `reports:` (the reports the space runs: `[{name: weekly, report: weekly-summary}]`) rsm's; `people:` (the seats: `[{role: CEO, person: jdoe, owner: true}]`)

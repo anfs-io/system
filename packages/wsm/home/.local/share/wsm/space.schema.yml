@@ -254,6 +254,24 @@ properties:
     type: string
     enum: [enabled, none]
     x-wsm-check: anfs
+  wsm:
+    title: wsm's settings
+    description: >-
+      Settings: each inherited down the spaces from the root space, any space changing it by
+      stating its own (wsm show SPACE says each value's layer).
+    type: object
+    additionalProperties: false
+    properties:
+      on_enter:
+        title: On entering the space
+        description: >-
+          What entering the space does (wsm cd, an agent session's start): what wsm ls calls
+          incomplete or stale is completed by wsm install's own steps. auto: all of it, said; ask:
+          the links silently, a clone or the coordinator's setup asked at a terminal and named
+          without one; off: nothing. Left out, the space above's, else the machine's WSM_ON_ENTER.
+        type: string
+        enum: [auto, ask, "off"]
+        default: ask
 
   stores:
     title: Stores
