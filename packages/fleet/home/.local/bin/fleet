@@ -1,0 +1,381 @@
+#!/usr/bin/env bash
+# fleet — a fleet's nodes, and this machine's place in its owner's .fleet repo (anfs-k61py,
+# task 5; the design: the docs store's items/anfs-k61py-*.fleet.md)
+#
+# A fleet is the fleet nodes one owner holds (an account: a person or an organisation), declared in
+# the owner's .fleet repository; a machine is in one fleet. The repository:
+#
+#   fleet.yml                  the fleet's own file (owner:)
+#   nodes/<node>/node.yml      a node's entry: its facts (host, os, arch, joined). References only
+#   nodes/<node>/machine.yml   its machine.yml, anfs's format, adopted at join and linked back
+#
+# `fleet join` clones it into ~/.local/share/fleet/<owner>, writes the node's entry, moves
+# ~/.config/anfs/machine.yml into it and links it back: anfs's own commands (anfs organization,
+# anfs source) then write the fleet's copy, since they write that file in place. The link is the
+# membership: no other record of it. Core names no fleet; fleet uses core's libraries only.
+set -euo pipefail
+# lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
+# <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
+_anfs_lib=${ANFS_LIB:-}
+if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
+  while [ ! -d "${_anfs_lib%/*/*}/lib/anfs" ] && [ -L "$_anfs_lib" ]; do
+    _anfs_l=$(readlink "$_anfs_lib"); case $_anfs_l in /*) _anfs_lib=$_anfs_l ;; *) _anfs_lib=${_anfs_lib%/*}/$_anfs_l ;; esac
+  done
+  _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
+fi
+# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
+
+if [[ ! -f "$_anfs_lib/table.sh" ]]; then
+  echo "fleet: ${_anfs_lib:-the anfs library} is missing or out of date: install or upgrade anfs, or set ANFS_LIB" >&2
+  exit 69
+fi
+# The bash floor, first: re-execs under bash 5 when this is macOS's 3.2 (lib/anfs/bash.sh)
+# shellcheck source=/dev/null
+source "$_anfs_lib/bash.sh"
+# shellcheck source=/dev/null
+source "$_anfs_lib/paths.sh"
+# Messages and the log, the command line, lists, the config group, the platform
+for _lib in log.sh cli.sh table.sh config.sh platform.sh; do
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/$_lib"
+done
+unset _lib
+
+# fleet's directories (FLEET_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its
+# settings (~/.config/fleet/fleet.env, then fleet.local.env, the environment over both)
+anfs_tool_paths fleet
+
+CLI_TOOL=fleet
+CLI_DESCRIPTION="the fleet tool: a fleet's nodes, and this machine's place in its fleet"
+CLI_COMMON="join show node config"
+
+cli_cmd join "Join this machine to its owner's fleet, adopting its machine.yml
+
+Clone the owner's .fleet repository (github.com/<owner>/.fleet, from
+ANFS_GITHUB and ANFS_GITHUB_SSH; --origin a git URL or a directory) into
+~/.local/share/fleet/<owner>, or use the clone that is there. Write the
+node's entry, nodes/<node>/node.yml (its host name, OS, architecture and the
+day it joined), move ~/.config/anfs/machine.yml into it as
+nodes/<node>/machine.yml and link it back. An empty repository is a new
+fleet: its fleet.yml is written too. <node> defaults to the short host
+name. An entry already there wins: a local machine.yml that differs is
+kept as machine.yml.before-fleet (asked first; -y). Never pushes." \
+  --arg "owner: The fleet's owner, or <owner>/<node> to name this node" \
+  --opt "--origin URL: The fleet's repository, when it is not the owner's .fleet on GitHub" \
+  --opt "-n --dry-run: Say what would be done" \
+  --opt "-y --yes: Keep a differing local machine.yml aside without asking" \
+  --writes-source \
+  --example "fleet join rjayroach  # this machine, by its host name" \
+  --example "fleet join rjayroach/roberts-mbp --commit" \
+  --example "fleet join acme/node1 --origin ~/src/acme-fleet"
+cli_cmd leave "Take this machine out of its fleet: machine.yml a file again
+
+The link ~/.config/anfs/machine.yml becomes a copy of the node's
+machine.yml. The node's entry stays in the fleet's repository: removing it
+is a change to that repository." \
+  --opt "-n --dry-run: Say what would be done" \
+  --example "fleet leave"
+cli_cmd show "This machine's fleet: its owner, its repository, this node" --grant read \
+  --example "fleet show" \
+  --detail "fleet:Name origin path node:This_node nodes#"
+cli_cmd path "The fleet's clone, for cd \"\$(fleet path)\"" --grant read --result text \
+  --example 'cd "$(fleet path)"'
+cli_group node "The fleet's nodes: their entries in the fleet's repository"
+cli_cmd "node list" "The fleet's nodes: NODE OS ARCH HOST SINCE" --alias ls --grant read \
+  --example "fleet node ls" --example "fleet node ls --os=linux" \
+  --table "NODE:node OS:os ARCH:arch HOST:host SINCE:joined :this? :path"
+cli_cmd "node show" "One node's entry: its facts and its organisations" --arg "[node]" --grant read \
+  --example "fleet node show  # this node" --example "fleet node show roberts-mbp" \
+  --detail "node:Name host os:OS arch joined this?:This_node organizations[] path"
+anfs_config_declare
+cli_standard
+
+cli_help_epilogue() {
+  echo "One fleet a machine: its membership is the link ~/.config/anfs/machine.yml."
+}
+
+# --- the fleet: where it is, whether this machine is in it -------------------------------------
+
+FLEET_HEAD_FLEET="# The fleet's own file (fleet, anfs-k61py). References only: never a secret."
+FLEET_HEAD_NODE="# A node's entry (fleet join, anfs-k61py). References only: never a secret."
+
+# A directory's canonical path, into REPLY
+_fleet_canon() { REPLY=$(cd -P -- "$1" 2>/dev/null && pwd -P) || return 1; }
+
+# The clones' directory, canonical when it is there (a link compared with it is resolved)
+_fleet_home() {
+  REPLY="$FLEET_DATA_HOME"
+  [[ ! -d "$FLEET_DATA_HOME" ]] || _fleet_canon "$FLEET_DATA_HOME"
+}
+
+# Whether this machine is in a fleet: machine.yml a link to <clones>/<owner>/nodes/<node>/machine.yml.
+# Sets FLEET_OWNER, FLEET_NODE, FLEET_DIR (the clone); 1 when it is not (FLEET_LINK: where the
+# link leads, when it is one into somewhere else)
+_fleet_joined() {
+  local f="$ANFS_MACHINE_FILE" t d rest
+  FLEET_OWNER="" FLEET_NODE="" FLEET_DIR="" FLEET_LINK=""
+  [[ -L "$f" ]] || return 1
+  t=$(readlink -- "$f")
+  [[ "$t" == /* ]] || t="${f%/*}/$t"
+  FLEET_LINK="$t"
+  _fleet_canon "${t%/*}" || return 1
+  d="$REPLY"
+  _fleet_home
+  [[ "$d" == "$REPLY"/* && "${t##*/}" == machine.yml ]] || return 1
+  rest="${d#"$REPLY"/}"                 # <owner>/nodes/<node>
+  [[ "$rest" =~ ^([a-z0-9][a-z0-9-]*)/nodes/([a-z0-9][a-z0-9-]*)$ ]] || return 1
+  FLEET_OWNER="${BASH_REMATCH[1]}" FLEET_NODE="${BASH_REMATCH[2]}" FLEET_DIR="$REPLY/$FLEET_OWNER"
+}
+
+# The fleet this machine is in, or an error that says how to join one
+_fleet_need() {
+  _fleet_joined && return 0
+  [[ -z "$FLEET_LINK" ]] || anfs_die "$(anfs_display "$ANFS_MACHINE_FILE") is a link into no fleet ($FLEET_LINK)"
+  anfs_die_next "fleet join <owner>" "this machine is in no fleet"
+}
+
+# The default origin of <owner>'s fleet, into REPLY: core's GitHub settings, as anfs organization
+# add makes .anfs's
+_fleet_origin_default() {
+  local gh="${ANFS_GITHUB:-https://github.com}"
+  gh="${gh%/}"
+  if [[ "${ANFS_GITHUB_SSH:-false}" == true && "$gh" == https://github.com ]]; then
+    REPLY="git@github.com:$1/.fleet.git"
+  else
+    REPLY="$gh/$1/.fleet"
+  fi
+}
+
+# The clone's origin, into REPLY ("" when it has none)
+_fleet_remote() { REPLY=$(git -C "$1" remote get-url origin 2>/dev/null) || REPLY=""; }
+
+# An origin as written, for comparison: a directory canonical, a URL as it is
+_fleet_origin_norm() {
+  local o="$1"
+  [[ "$o" != "~/"* ]] || o="$HOME/${o#\~/}"
+  if [[ -d "$o" ]]; then _fleet_canon "$o"; else REPLY="${o%/}"; fi
+}
+
+# The short host name as a node id, into REPLY: lower case, any other character a -
+_fleet_node_default() {
+  local h
+  h=$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo node)
+  h="${h%%.*}"
+  h="${h,,}"
+  h="${h//[!a-z0-9-]/-}"
+  h="${h##-}"
+  REPLY="${h:-node}"
+}
+
+# This machine's architecture: arm64 or amd64, else what uname says
+_fleet_arch() {
+  REPLY=$(uname -m)
+  case "$REPLY" in aarch64|arm64) REPLY=arm64 ;; x86_64|amd64) REPLY=amd64 ;; esac
+}
+
+# --- join, leave --------------------------------------------------------------------------------
+
+cmd_join() {
+  local arg="$1" owner node origin dir entry mf="$ANFS_MACHINE_FILE" dry="${CLI_OPT[dry-run]:-false}"
+  local remote want host os arch kept=""
+  owner="${arg%%/*}" node=""
+  [[ "$arg" != */* ]] || node="${arg#*/}"
+  [[ "$owner" =~ ^[a-z0-9][a-z0-9-]*$ ]] ||
+    anfs_fail_next 64 "fleet join -h" "'$owner' is not an owner (a GitHub account's name: a-z, 0-9, -)"
+  if [[ -z "$node" ]]; then _fleet_node_default; node="$REPLY"; fi
+  [[ "$node" =~ ^[a-z0-9][a-z0-9-]*$ ]] ||
+    anfs_fail_next 64 "fleet join -h" "'$node' is not a node's id (a-z, 0-9, -)"
+  origin="${CLI_OPT[origin]:-}"
+  if [[ -n "$origin" ]]; then
+    [[ "$origin" != "~/"* ]] || origin="$HOME/${origin#\~/}"
+    if [[ "$origin" != *:* && ! -e "$origin" ]]; then
+      anfs_fail 69 "--origin $origin: no such directory (a git URL, or a repository's directory)"
+    fi
+  else
+    _fleet_origin_default "$owner"; origin="$REPLY"
+  fi
+
+  # one fleet a machine
+  if _fleet_joined; then
+    if [[ "$FLEET_OWNER" == "$owner" && "$FLEET_NODE" == "$node" ]]; then
+      anfs_debug "already node $node of $owner's fleet"
+      return 0
+    fi
+    anfs_die_next "fleet leave" "this machine is node $FLEET_NODE of $FLEET_OWNER's fleet: leave it first"
+  fi
+  [[ -z "$FLEET_LINK" ]] ||
+    anfs_die "$(anfs_display "$mf") is a link ($FLEET_LINK): fleet adopts a file, not a link"
+
+  _fleet_home
+  dir="$REPLY/$owner" entry="$REPLY/$owner/nodes/$node"
+  if $dry; then
+    if [[ -d "$dir/.git" ]]; then anfs_info "use the clone $(anfs_display "$dir")"
+    else anfs_info "clone $origin into $(anfs_display "$dir")"
+    fi
+    if [[ -f "$entry/machine.yml" ]]; then
+      anfs_info "link $(anfs_display "$mf") to the entry's machine.yml (the entry wins)"
+    else
+      anfs_info "write the entry nodes/$node/node.yml"
+      anfs_info "move $(anfs_display "$mf") into nodes/$node/machine.yml and link it back"
+    fi
+    return 0
+  fi
+
+  # the clone
+  if [[ -d "$dir/.git" ]]; then
+    if [[ -n "${CLI_OPT[origin]:-}" ]]; then
+      _fleet_remote "$dir"; remote="$REPLY"
+      _fleet_origin_norm "$remote"; remote="$REPLY"
+      _fleet_origin_norm "$origin"; want="$REPLY"
+      [[ "$remote" == "$want" ]] ||
+        anfs_die "$(anfs_display "$dir") is a clone of ${remote:-no origin}, not $origin"
+    fi
+    anfs_debug "the clone is there: $dir"
+  elif [[ -e "$dir" ]]; then
+    anfs_die "$(anfs_display "$dir") is there and is not a git clone"
+  else
+    mkdir -p "${dir%/*}"
+    anfs_run "git clone $origin" -- git clone -q -- "$origin" "$dir" ||
+      anfs_die "could not clone $origin (the owner's .fleet: --origin names another)"
+  fi
+
+  # the fleet's file: written into an empty repository; another owner's refused
+  if [[ -f "$dir/fleet.yml" ]]; then
+    local said
+    said=$(yq -r '.owner // ""' "$dir/fleet.yml" 2>/dev/null) || anfs_die "$(anfs_display "$dir/fleet.yml") does not parse"
+    [[ -z "$said" || "$said" == "$owner" ]] || anfs_die "$(anfs_display "$dir") is $said's fleet, not $owner's"
+  else
+    printf '%s\nowner: %s\n' "$FLEET_HEAD_FLEET" "$owner" > "$dir/fleet.yml"
+    anfs_wrote "$dir/fleet.yml"
+  fi
+
+  # the node's entry
+  mkdir -p "$entry"
+  if [[ ! -f "$entry/node.yml" ]]; then
+    _fleet_node_default; host=$(hostname 2>/dev/null || echo "$REPLY"); host="${host%%.*}"
+    os=$(os); _fleet_arch; arch="$REPLY"
+    printf '%s\nhost: %s\nos: %s\narch: %s\njoined: %s\n' "$FLEET_HEAD_NODE" "$host" "$os" "$arch" \
+      "$(date +%Y-%m-%d)" > "$entry/node.yml"
+    anfs_wrote "$entry/node.yml"
+  fi
+  if [[ -f "$entry/machine.yml" ]]; then
+    # the entry wins; a local file that differs is kept aside
+    if [[ -f "$mf" ]]; then
+      if cmp -s -- "$mf" "$entry/machine.yml"; then
+        rm -f -- "$mf"
+      else
+        ${CLI_OPT[yes]:-false} || anfs_confirm \
+          "node $node's entry has a machine.yml: it replaces this machine's, kept as machine.yml.before-fleet" \
+          "Use the entry's machine.yml?"
+        mv -f -- "$mf" "$mf.before-fleet"
+        kept=1
+      fi
+    fi
+  else
+    mkdir -p "${mf%/*}"
+    if [[ -f "$mf" ]]; then
+      cp -p -- "$mf" "$entry/machine.yml"
+    else
+      # no machine.yml yet: anfs's header, no organisations (the tool's own are below it)
+      printf '%s\norganizations: {}\n' \
+        "# This machine's organisations and their sources, written by anfs organization and anfs source only." \
+        > "$entry/machine.yml"
+    fi
+    anfs_wrote "$entry/machine.yml"
+    rm -f -- "$mf"
+  fi
+  mkdir -p "${mf%/*}"
+  ln -s -- "$entry/machine.yml" "$mf"
+  anfs_commit_message "fleet join $owner/$node"
+  anfs_debug "node $node of $owner's fleet: $(anfs_display "$mf") -> $entry/machine.yml"
+  [[ -z "$kept" ]] || anfs_note "this machine's own machine.yml is kept as $(anfs_display "$mf.before-fleet")"
+  return 0
+}
+
+cmd_leave() {
+  local mf="$ANFS_MACHINE_FILE" src tmp
+  _fleet_need
+  src="$FLEET_DIR/nodes/$FLEET_NODE/machine.yml"
+  if ${CLI_OPT[dry-run]:-false}; then
+    anfs_info "replace the link $(anfs_display "$mf") with a copy of nodes/$FLEET_NODE/machine.yml"
+    return 0
+  fi
+  tmp=$(mktemp "${mf%/*}/.machine.yml.XXXXXX")
+  if [[ -f "$src" ]]; then cp -- "$src" "$tmp"; else : > "$tmp"; fi
+  chmod 644 "$tmp"
+  mv -f -- "$tmp" "$mf"
+  anfs_debug "left $FLEET_OWNER's fleet: $(anfs_display "$mf") is a file again"
+}
+
+# --- show, path ---------------------------------------------------------------------------------
+
+cmd_show() {
+  local n=0 d origin
+  _fleet_need
+  _fleet_remote "$FLEET_DIR"; origin="$REPLY"
+  for d in "$FLEET_DIR"/nodes/*/; do [[ -f "$d/node.yml" ]] && n=$((n + 1)); done
+  anfs_field fleet "$FLEET_OWNER"
+  anfs_field origin "$origin"
+  anfs_field path "$FLEET_DIR"
+  anfs_field node "$FLEET_NODE"
+  anfs_field nodes "$n"
+  anfs_detail
+}
+
+cmd_path() {
+  _fleet_need
+  printf '%s\n' "$FLEET_DIR"
+}
+
+# --- nodes --------------------------------------------------------------------------------------
+
+# Every node of the fleet in <dir>, a row each: node, os, arch, host, joined, this, path. One yq.
+_fleet_node_rows() {
+  local dir="$1" this="${2:-}" f node os arch host joined
+  local -a files=()
+  for f in "$dir"/nodes/*/node.yml; do [[ -f "$f" ]] && files+=("$f"); done
+  (( ${#files[@]} )) || return 0
+  while IFS=$'\t' read -r f host os arch joined; do
+    node="${f%/node.yml}" node="${node##*/}"
+    anfs_row "$node" "$os" "$arch" "$host" "$joined" "$([[ "$node" == "$this" ]] && echo true || echo false)" "${f%/node.yml}"
+  done < <(yq -N '[filename, .host // "", .os // "", .arch // "", (.joined // "" | tostring)] | join("	")' "${files[@]}" </dev/null)
+}
+
+cmd_node_list() {
+  _fleet_need
+  _fleet_node_rows "$FLEET_DIR" "$FLEET_NODE" | anfs_table
+}
+
+cmd_node_show() {
+  local want="${1:-}" row="" line node os arch host joined this path org
+  _fleet_need
+  [[ -n "$want" ]] || want="$FLEET_NODE"
+  while IFS= read -r line; do
+    [[ "${line%%"$ANFS_US"*}" != "$want" ]] || { row="$line"; break; }
+  done < <(_fleet_node_rows "$FLEET_DIR" "$FLEET_NODE")
+  [[ -n "$row" ]] || anfs_die_next "fleet node list" "node '$want' is not in $FLEET_OWNER's fleet"
+  IFS="$ANFS_US" read -r node os arch host joined this path <<< "$row"
+  local -a orgs=()
+  if [[ -f "$path/machine.yml" ]]; then
+    mapfile -t orgs < <(yq -r '.organizations // {} | keys | .[]' "$path/machine.yml" 2>/dev/null </dev/null)
+  fi
+  anfs_field node "$node"
+  anfs_field host "$host"
+  anfs_field os "$os"
+  anfs_field arch "$arch"
+  anfs_field joined "$joined"
+  anfs_field this "$this"
+  anfs_items organizations ${orgs[@]+"${orgs[@]}"}
+  anfs_field path "$path"
+  anfs_detail
+}
+
+# Completion: the nodes' folders, no fork
+complete_node() {
+  _fleet_joined || return 0
+  local d
+  for d in "$FLEET_DIR"/nodes/*/; do [[ -f "$d/node.yml" ]] && { d="${d%/}"; printf '%s\n' "${d##*/}"; }; done
+}
+
+cli_dispatch "$@"

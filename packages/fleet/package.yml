@@ -1,0 +1,15 @@
+version: 0.1.0-dev.1
+author: rjayroach
+description: "fleet: a fleet's nodes, and this machine's place in its owner's .fleet repo"
+categories: [utils]
+# fleet (anfs-k61py, task 5): the fleet tool's first version. A fleet is the fleet nodes one owner
+# holds, in the owner's .fleet repository (fleet.yml, nodes/<node>/node.yml and the node's adopted
+# machine.yml); `fleet join` links ~/.config/anfs/machine.yml to its node's entry. Core's
+# libraries only (cli, table, detail, config, commit, platform), with git and yq, base software.
+# No kind yet: the fleet's repository is no source, so a declared nodes kind would count nothing
+# (the design's question 3). In kernel until the repos are split; then the fleet's own repo.
+depends:
+  - anfs
+# Its lists and shows are reads in the toolkit API (anfs rpc), for the fleet's ui (CLI first)
+meta:
+  rpc: true
