@@ -1,0 +1,97 @@
+# anfs-ui-kit
+
+The toolkit anfs's uis are built on (anfs-k61py): anfs's ui (kernel `containers/ui`: spaces,
+items, agents, the bus) and the fleet's (kernel `containers/fleet-ui`: the node, its tools). Roda
+and Phlex 2, ruby_ui on Tailwind 4, Turbo and Stimulus. The name is provisional (Claude's choice,
+not confirmed by the person).
+
+## What is in it
+
+| Part | Where |
+|---|---|
+| The Roda plugin: the guards (hosts, CSRF, same origin, local-only writes), CSP, the static files, the page updates, a plugin's assets, the stale banner's Restart, Telemetry, the error pages, a kind's row actions | `lib/anfs/ui_kit/roda.rb` (`plugin :anfs_ui_kit`) |
+| Per-process settings: name, brand, service, top, root, plugins variable | `lib/anfs/ui_kit/config.rb` (`Anfs::UIKit.configure`) |
+| The plugin host and loader: `Anfs::Plugin.define`, navs, sections, attentions, banners, branches, matchers, paths, a plugin's kinds (`kind ...`), reload in development | `lib/anfs/plugin*.rb`, `lib/anfs/plugin_routes.rb` |
+| The kinds register: `Anfs::Kind`, `Anfs::KINDS` (each key one owner: the app or a plugin) | `lib/anfs/kind.rb` |
+| The RPC client: `Anfs::RPC` on the Ruby SDK (`../ruby`), with its read cache | `lib/anfs/rpc.rb`, `lib/anfs/read_cache.rb` |
+| List and show page parts: facets, the filter sidebar, sortable tables, the pager, crumbs, markdown, panels, row actions, jobs | `lib/anfs/{facets,sort,pager,store,jobs}.rb`, `lib/views/*` |
+| The layout: `Views::Shell` (top bar, tab bar, rail, keys help, theme) and its hooks; the rail (`Views::Rail`, `Rail::Menu`) and the plugins' nav (`Views::PluginNav`) | `lib/views/shell.rb`, `lib/views/rail.rb`, `lib/views/plugin_nav.rb` |
+| The theme and the scripts: Tailwind's entry, app.css, the Stimulus controllers, Turbo, the vendored libraries | `assets/app.tailwind.css`, `public/` |
+| Health and telemetry: the request log, OpenTelemetry traces and logs, GlitchTip's errors, the Telemetry page | `lib/anfs/telemetry*.rb`, `lib/anfs/error_reports.rb`, `lib/views/telemetry.rb` |
+| The reloader's side: what is stale (`Anfs::Stale`), the restart (`Anfs::Restart`) | `lib/anfs/stale.rb`, `lib/anfs/restart.rb` |
+| Test support: FakeTools, ManualClock, FakeJobs, Latch, UiTest | `lib/anfs/ui_kit/testing.rb` |
+
+## The RPC client works against either server
+
+`Anfs::RPC` talks to the toolkit API through the SDK's client, and the protocol is one: core's
+`anfs rpc` (a process per connection: launchd's `io.anfs.rpc` on macOS, TCP 127.0.0.1:47100, or
+the pipe to `anfs rpc` on the host) and anfsd's resident server (faster: several requests in
+flight on one connection, each answered as it is ready). `ANFS_RPC_URL` (tcp or unix, with
+`ANFS_RPC_TOKEN`) picks the socket; with none it execs `anfs rpc`. The app does not know which
+server it has, and needs neither anfsd nor NATS for it: the fleet's ui runs on `anfs rpc` alone.
+`test/anfs/rpc_servers_test.rb` holds it against both kinds of server.
+
+The bus (NATS) is not the toolkit's: pages fed by events are anfs's ui's own, shown when the bus
+is installed.
+
+## An app on it
+
+```ruby
+# lib/kit.rb: the SDK and the toolkit, vendored (bin/vendor-sdk, bin/vendor-ui-kit)
+$LOAD_PATH.unshift(File.expand_path("../vendor/anfs-sdk/lib", __dir__),
+                   File.expand_path("../vendor/anfs-ui-kit/lib", __dir__))
+require "anfs/ui_kit"
+Anfs::UIKit.configure(name: "fleet-ui", brand: "fleet", service: "fleet-ui", top: "",
+                      root: File.expand_path("..", __dir__), plugins_env: "ANFS_FLEET_PLUGINS")
+
+# app.rb
+class App < Roda
+  plugin :anfs_ui_kit
+  opts[:store] = Anfs::Store.new
+  opts[:hub] = Anfs::Hub.new
+  opts[:jobs] = Anfs::Jobs.new(hub: opts[:hub])
+  opts[:plugins] = Anfs::Plugins.new.mount(self)
+
+  route do |r|
+    check_host_authorization!
+    kit_routes(r)
+    # ... the app's pages, then its plugins': plugin_route(r, *plugins.at(segment))
+  end
+
+  def layout(title, show, content, updates: true) = MyLayout.new(title:, show:, nonce: page_nonce, content:, ...)
+  def watch(show, params) = nil # the page updates a page follows (Anfs::UIKit::Watch)
+end
+```
+
+The layout subclasses `Views::Shell` and overrides its hooks: `places`, `rail_menu`, `logo`,
+`after_brand`, `indicators`, `top_place`, `place_count`, `tab_href`, `brand_href`, `search`.
+`test/support/mini_app.rb` is the smallest such app; kernel's `containers/fleet-ui` a real one.
+
+The app's `public/` is served before the toolkit's: its icons and manifest are its own.
+
+## Plugins
+
+A package's ui plugin is a directory pcm mounts at `/plugins/<source>/<package>` and lists in the
+app's variable (`ANFS_UI_PLUGINS` for `plugins: ui.plugin` in container.yml, `ANFS_FLEET_PLUGINS`
+for `fleet.plugin`), from the package's `meta: {ui: {plugin: ui}, fleet: {plugin: ui}}`. Installed:
+shown; absent: hidden. A plugin may declare kinds, which the app then lists as its own:
+
+```ruby
+Anfs::Plugin.define("pcm", label: "Containers") do
+  kind key: "containers", label: "Containers", tool: "pcm", args: %w[list], id: "container",
+       columns: { "Container" => "container" }, action: Anfs::Kind.toggle("container"),
+       statuses: { good: { "running" => "Running: Down stops it." } }
+end
+```
+
+## Using it
+
+The apps vendor it, as they vendor the SDK (no gem install, no image rebuild):
+`containers/ui/bin/vendor-ui-kit ~/spaces/anfs/sdk [<ref>|--worktree]`, which writes
+`vendor/anfs-ui-kit/VENDORED`. `anfs-ui-kit.gemspec` is there for a bundler install later.
+
+## Tests
+
+`bin/test` runs Minitest and RuboCop in anfs's ui's dev image (`localhost/anfs-ui:dev`, which has
+every gem), the SDK beside it at `../ruby`; `bin/test --host` with this machine's bundle.
+`test/js` holds the scripts' tests under node (`node --test test/js`).

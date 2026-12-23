@@ -5,8 +5,6 @@ require "yaml"
 # Its model is Anfs::SkillFilters, at load: development loads the views before lib/ (config.ru)
 require_relative "../lib/anfs/skill_filters"
 # Its page, sidebar and table are the shared ones
-require_relative "list_page"
-require_relative "row_action"
 
 module Views
   # Skills (anfs-ewljy): psm's recorded skills (`psm list`, the kind's rows) as the shared list

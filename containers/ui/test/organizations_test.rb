@@ -425,7 +425,7 @@ class OrganizationCatalogPagesTest < AppTest
     get "/admin/packages"
 
     assert_has last_response.body, "acme/ppm"
-    assert_has rail, 'href="/admin/system"'
+    assert_has rail, 'href="/admin/telemetry"'
   end
 end
 

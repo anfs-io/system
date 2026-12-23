@@ -280,7 +280,7 @@ class EventsSidebarTest < EventsTest
     # the arrow stays beside the header row as the list scrolls: a sticky line of no height
     assert_match(/<div class="filter-fold-line[^"]*md:sticky md:top-0"><button[^>]*class="filter-fold /, html)
     # the page's height goes to the panes, the table's header stays at the list's top (CSS, no script)
-    css = File.read(File.expand_path("../assets/app.tailwind.css", __dir__))
+    css = File.read(File.expand_path("../vendor/anfs-ui-kit/assets/app.tailwind.css", __dir__))
     assert_has css, "body:has(.filter-layout) { display: flex;", "main :has(.filter-layout) {",
                ".filter-main thead th { position: sticky; top: 0;"
   end

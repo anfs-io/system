@@ -142,7 +142,7 @@ class TelemetryRouteTest < AppTest
   end
 
   test "names the span by the route's pattern: literals as they are, a named matcher by its name" do
-    { "/admin/system/telemetry" => "/admin/system/telemetry",
+    { "/admin/telemetry" => "/admin/telemetry",
       "/admin/events/01a17ef9-2490-7d18-adf2-7beeedff1261" => "/admin/events/:event_id",
       "/admin/packages" => "/admin/packages",
       "/commands/abc123" => "/commands/:id" }.each do |path, route|
@@ -193,7 +193,7 @@ class TelemetryRequestLogTest < AppTest
     assert_match %r{\A\S+ - - \[[^\]]+\] "GET /no-such-page HTTP/1.0" 404 \S+ [\d.]+\n\z}, log.string
     # this request's (the exporters are the suite's: another test's may be in them too)
     span = spans.reverse.find { it.attributes["url.path"] == "/no-such-page" }
-    record = log_records.find { it.trace_id.unpack1("H*") == span.hex_trace_id }
+    record = log_records.find { it.trace_id&.unpack1("H*") == span.hex_trace_id }
     assert_equal log.string, record.body
     assert_equal "INFO", record.severity_text
     assert_equal span.hex_trace_id, record.trace_id.unpack1("H*")

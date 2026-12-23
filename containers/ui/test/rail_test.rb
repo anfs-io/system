@@ -9,7 +9,7 @@ class RailMenuTest < UiTest
   end
 
   def menu(*plugins, path: "/", show: "overview")
-    Views::Rail::Menu.new(nav: Views::PluginNav.new(plugins:, path:), show:)
+    Views::AnfsMenu.new(nav: Views::PluginNav.new(plugins:, path:), show:)
   end
 
   def labels(section) = section.entries.map(&:label)
@@ -32,7 +32,7 @@ class RailMenuTest < UiTest
     assert_equal %w[Work Toolkit Observe], sections.map(&:label)
     assert_equal %w[Spaces Items Documents], labels(sections[0])
     assert_equal %w[Packages Containers Images Machines Sources Stacks Repositories Skills], labels(sections[1])
-    assert_equal %w[Events System], labels(sections[2])
+    assert_equal %w[Events Telemetry], labels(sections[2])
   end
 
   test "nests a nav's block as its children, any depth, and keeps every nav for the counts and the home" do
@@ -88,7 +88,7 @@ class RailMenuTest < UiTest
     end
     observe = menu(hosts).sections.last
 
-    assert_equal %w[Hosts Broken Events System], labels(observe)
+    assert_equal %w[Hosts Broken Events Telemetry], labels(observe)
     assert_equal %w[mini sapphire], observe.entries.first.children.map(&:label)
     assert_equal ["Packages"], observe.entries.first.children.first.children.map(&:label)
     assert_equal [], observe.entries[1].children
@@ -114,8 +114,8 @@ class RailTest < UiTest
     plugin.instance_eval do
       nav("Items", "/items", section: :work) { nav "Board", "/items/board" }
     end
-    html = Views::Rail.new(menu: Views::Rail::Menu.new(nav: Views::PluginNav.new(plugins: [plugin], path: "/"),
-                                                       show: "overview")).call
+    html = Views::Rail.new(menu: Views::AnfsMenu.new(nav: Views::PluginNav.new(plugins: [plugin], path: "/"),
+                                                     show: "overview")).call
 
     assert_has html, '<button type="button" class="rail-twist" aria-expanded="false" ' \
                      'aria-controls="rail-tree-1" aria-label="Pages under Items" data-action="rail#twist">',

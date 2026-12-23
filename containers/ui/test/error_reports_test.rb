@@ -72,7 +72,7 @@ class ErrorReportsTest < AppTest
   end
 
   test "reports nothing for a page that answers, or a 404" do
-    get "/admin/system/telemetry"
+    get "/admin/telemetry"
     get "/no-such-page"
 
     assert_empty events

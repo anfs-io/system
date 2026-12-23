@@ -1,8 +1,5 @@
 # frozen_string_literal: true
 
-require_relative "facets"
-require_relative "kinds"
-
 module Anfs
   # Spaces' filters (anfs-iaonu), an Anfs::Facets over `wsm list`'s rows (core AGENTS.md's keys
   # table) with the ui's coordinator (Anfs::Coordinators: holder, "claude:5a52b1c0 (listening)"):

@@ -7,9 +7,10 @@
 if ENV["RACK_ENV"] == "development"
   require "phlex"
   require "rack/unreloader"
-  # ruby_ui's components before the views (one subclasses one), and outside the reloader: loaded
-  # by a view, they would be taken for that view's classes and removed when it reloads
-  require_relative "lib/anfs/ruby_ui"
+  # The toolkit (its views, ruby_ui's components) before the views (they subclass its classes), and
+  # outside the reloader: loaded by a view, they would be taken for that view's classes and removed
+  # when it reloads
+  require_relative "lib/anfs/kit"
   Unreloader = Rack::Unreloader.new(subclasses: %w[Phlex::HTML], reload: true) { App.app }
   Unreloader.require(File.expand_path("views", __dir__))
 end

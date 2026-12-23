@@ -118,7 +118,7 @@ class RestartAppTest < AppTest
   test "shows Restart on the stale banner, confirmed, to a viewer who may act" do
     get "/admin"
     assert_has last_response.body, MESSAGE, '<form method="post" action="/restart"',
-               %(data-turbo-confirm="#{Views::StaleBanner::CONFIRM}")
+               %(data-turbo-confirm="#{Views::StaleBanner.confirm}")
   end
 
   test "shows no Restart to a viewer who may not act, nor without the toolkit API, nor when not stale" do

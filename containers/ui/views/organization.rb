@@ -4,8 +4,6 @@ require "uri"
 require "yaml"
 # Its models, at load: development loads the views before lib/ (config.ru)
 require_relative "../lib/anfs/catalog_filters"
-require_relative "list_page"
-require_relative "row_action"
 
 module Views
   # An organisation's pages (anfs-ky0g6): /<org> its Home, /<org>/<kind> its catalog's lists and

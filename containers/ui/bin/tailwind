@@ -1,32 +1,14 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Builds the ui's Tailwind CSS with Tailwind 4's standalone binary (the tailwindcss-ruby gem: no
-# Node) from assets/app.tailwind.css, plus the sources only known now: ruby_ui's components (the
-# installed gem) and every plugin in ANFS_UI_PLUGINS (in the container, /plugins/<source>/<package>,
-# mounted at run time). Writes Anfs::Styles.built (ANFS_UI_TAILWIND_CSS, default
-# $TMPDIR/anfs-ui/tailwind.css), or --out.
+# Builds the ui's Tailwind CSS (the toolkit's Anfs::UIKit::Tailwind: Tailwind 4's standalone binary
+# over the toolkit's assets/app.tailwind.css, scanning the toolkit's views, this app, ruby_ui's
+# components and every plugin in ANFS_UI_PLUGINS) into Anfs::Styles.built, or --out.
 #
 #   bin/tailwind                    build once (bin/serve does, before Puma)
 #   bin/tailwind --watch            and again on every change (development)
 #   bin/tailwind --out public/tailwind.css   (the release image's fallback)
 require "bundler/setup"
-require "fileutils"
-require "tailwindcss/ruby"
-require_relative "../lib/anfs/styles"
+require_relative "../lib/anfs/kit"
 
-ui = File.expand_path("..", __dir__)
-watch = ARGV.delete("--watch")
-out = (index = ARGV.index("--out")) ? File.expand_path(ARGV.fetch(index + 1)) : Anfs::Styles.built
-FileUtils.mkdir_p(File.dirname(out))
-
-gem_dir = File.join(Gem::Specification.find_by_name("ruby_ui").gem_dir, "lib", "ruby_ui")
-plugins = ENV.fetch("ANFS_UI_PLUGINS", "").split(":").map(&:strip).reject(&:empty?)
-entry = File.join(File.dirname(out), "#{File.basename(out, ".css")}.entry.css")
-File.write(entry, [%(@import "#{ui}/assets/app.tailwind.css";),
-                   %(@source "#{gem_dir}";),
-                   *plugins.map { %(@source "#{File.expand_path(it)}";) }].join("\n") << "\n")
-
-argv = [Tailwindcss::Ruby.executable, "-i", entry, "-o", out, "--minify"]
-argv << "--watch=always" if watch # always: its stdin is not a terminal in the container
-exec(*argv)
+Anfs::UIKit::Tailwind.exec(ARGV)

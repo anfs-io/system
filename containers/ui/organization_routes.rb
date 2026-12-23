@@ -60,7 +60,7 @@ module OrganizationRoutes
 
   # Every kind an organisation's catalog lists: the polled ones, then the register's (the rail's,
   # Home's counts)
-  def org_catalog_keys = Anfs::CatalogFilters::KINDS + catalog_keys
+  def org_catalog_keys = Anfs::CatalogFilters.kinds + catalog_keys
 
   # Where / goes: the organisation the cookie remembers, else the first, else Admin
   def root_path

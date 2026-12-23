@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require_relative "rpc"
-
 module Anfs
   # The kinds register (anfs-x11ls): every kind anfs knows, core's (the kernel's
   # distro/lib/anfs/kinds) and the ones the installed packages declare (package.yml's meta: kinds),

@@ -108,7 +108,7 @@ end
 
 class AboutPageTest < AboutPage
   test "every page has the logo in the top bar: a button that opens About anfs, whose frame loads lazily" do
-    %w[/admin /admin/events /admin/system /help].each do |path|
+    %w[/admin /admin/events /admin/telemetry /help].each do |path|
       get path
 
       body = last_response.body

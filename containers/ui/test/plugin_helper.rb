@@ -35,6 +35,9 @@ class PluginTest < UiTest
     def all = []
     def [](_id) = nil
 
+    # A kind's row action (a plugin's kind: pcm's containers), recorded as start_call records
+    def start(kind, verb, subject) = start_call(request: kind.action_call(verb, subject), subject:, verb:)
+
     def start_call(request:, subject:, verb:, **)
       @started << { request:, subject:, verb: }
       Anfs::Jobs::Job.new("feed", "plugin", subject, verb, request.words, "running", nil, [], Time.now, nil, request)

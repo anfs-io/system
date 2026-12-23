@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require_relative "facets"
-require_relative "kinds"
 require_relative "catalog"
 require_relative "skill_filters"
 
@@ -20,8 +18,10 @@ module Anfs
   #   /anfs/packages?status=installed&tag=pde&q=ruby&sort=name&dir=asc
   class CatalogFilters < Facets
     # The polled kinds an organisation's pages list (in the rail's order, the catalog's after them),
-    # and the facet a kind has for its tags
-    KINDS = %w[packages containers images skills].freeze
+    # those of them this ui has (a plugin's, pcm's containers and pmm's images, only when its package
+    # is installed), and the facet a kind has for its tags
+    POLLED = %w[packages containers images skills].freeze
+    def self.kinds = POLLED.select { Anfs::KINDS.key?(it) }
     TAGS = { "packages" => "Category", "blueprints" => "Category", "targets" => "Provider" }.freeze
 
     # name: its address without the organisation; address: the whole (anfs/ruby); record: the
@@ -29,10 +29,10 @@ module Anfs
     Row = Data.define(:key, :name, :address, :status, :description, :tags, :record)
 
     # The kind's label: a polled kind's, else its name capitalised (the register's kinds)
-    def self.label(key) = KINDS.include?(key) ? Anfs::KINDS.fetch(key).label : key.capitalize
+    def self.label(key) = kinds.include?(key) ? Anfs::KINDS.fetch(key).label : key.capitalize
 
     # Whether the kind is read in place (Anfs::Catalog), not polled
-    def self.catalog?(key) = !KINDS.include?(key)
+    def self.catalog?(key) = !kinds.include?(key)
 
     # The organisation's rows of a kind
     def self.rows(key, org, store:, catalog:)

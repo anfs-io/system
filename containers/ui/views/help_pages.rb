@@ -38,7 +38,7 @@ module Views
       end
     end
 
-    # The hub on System: the rail's foot on a desktop; on a phone, here (the System tab)
+    # The hub on Home, for a phone (the rail's foot on a desktop)
     # and its sections (hub: Anfs::Help#contents), as the rail has them
     class Entry < Phlex::HTML
       def initialize(hub: [])

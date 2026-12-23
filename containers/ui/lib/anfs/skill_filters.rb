@@ -1,8 +1,5 @@
 # frozen_string_literal: true
 
-require_relative "facets"
-require_relative "kinds"
-
 module Anfs
   # Skills' filters (anfs-ewljy), an Anfs::Facets over `psm list`'s rows (core AGENTS.md's keys
   # table): the status, the source (a linked skill's organisation, an npx skill's repo), how it

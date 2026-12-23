@@ -59,7 +59,7 @@ class StylesTest < AppTest
   end
 
   test "puts app.css in the lowest cascade layer, under Tailwind's" do
-    css = File.read(File.expand_path("../public/styles.css", __dir__))
+    css = File.read(File.expand_path("../vendor/anfs-ui-kit/public/styles.css", __dir__))
 
     assert_has css, "@layer app, theme, base, components, utilities;", '@import url("/app.css") layer(app);'
   end

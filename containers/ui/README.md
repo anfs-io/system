@@ -1,5 +1,12 @@
 # anfs-ui
 
+anfs's ui (anfs-k61py): spaces, items, agents, the bus, reports and contexts, on the toolkit
+anfs-ui-kit ("Layout"). An optional package (`anfs/ui`, the stack `anfs/ui`), which brings pcm.
+System's content (the node, Tailscale, the sources against the kinds, the secrets backends) is the
+fleet's ui's (`containers/fleet-ui`); where this README still says System, read the fleet's ui for
+it and Toolkit for the top place (its menu: anfs's kinds, Telemetry and Help). pcm's and pmm's
+kinds (Containers, Images, Machines) are their packages' plugins: installed, shown; absent, hidden.
+
 A local dashboard over the anfs tools. It runs each tool's list command with `--json`, shows the results, and updates open pages as they change. Packages can be installed and removed, containers and machines brought up and down, images built, spaces installed and removed, missing repositories cloned, skills synced, and sources and a space's repositories with unpushed commits pushed (`anfs source push`, `wsm repo push`), from their rows. Each runs as a background command; its row links its output (`/commands/<id>`, Events › the command), and so do Home (commands that failed today) and a plugin's flash. They are held in memory (the latest 200), so a restart of the ui clears them; the list of them is gone (anfs-pl69r: commands are events). A row's action is the verb on the row (anfs's standard "Roda apps"; anfs-1kqgu): `POST /<kind>/<subject>/<verb>` (`POST /packages/stack/node/install`), and Remove `DELETE /<kind>/<subject>`, sent by Turbo with the session's CSRF token; the same checks as a plugin's write (same origin, the token, local unless `ANFS_UI_REMOTE_ACTIONS=1`: else 403), then the verb and subject must be what the kind offers a row it lists (else 422). `Anfs::Kind#action_request` is the one definition of the request, the app's `:row` and `:row_verb` matchers its routes.
 
 Push is a plain `git push` (never forced) of the current branch to its upstream, for a source or a space's repository whose status says `unpushed` (`dirty, unpushed` too: only the commits go), on Sources, Repositories and a space's page (anfs-8o1zw). A branch with no upstream is `no upstream`, never offered Push: its status says to set one in a terminal. It asks first ("Push <source>?"), as Remove does. It runs where every command does: through the toolkit API, on the host, unattended (stdin `/dev/null`), so it succeeds only with credentials git can use without asking (an ssh agent's key, a credential helper). Otherwise it fails, and the row (and the command's page) shows the failure with what git printed.
@@ -12,7 +19,7 @@ Push is a plain `git push` (never forced) of the current branch to its upstream,
 
 **Installed on a phone's home screen** it is a web app: `public/manifest.webmanifest` (`minimal-ui` where the browser has it, e.g. Chrome's installed app on a desktop: its title bar gets back and reload; `standalone` elsewhere, as on iOS, which has no `minimal-ui`), `icon-192.png`, `icon-512.png` (also maskable), `apple-touch-icon.png` (180 px; all made from `public/icon.svg`), `theme-color` per scheme, `viewport-fit=cover` with the safe-area insets on the bars. On a touch screen every input is 16 px (iOS zooms on a smaller one), there is no double-tap delay or tap flash, and `prefers-reduced-motion` turns transitions off. Colours: muted text is 4.8:1 on the page (WCAG AA), a bar's neutral segment 3:1; one accent (indigo: `--accent`, ruby_ui's `primary` and `ring`) marks selection, focus, links in text and the current place, never a status; green, amber and red are only for status. A status is a badge only when it needs attention (warn, bad) or is alive (running); a normal state (clean, installed, ok) is quiet text (`Views::Badge`). Every page starts with a skip link to `main`.
 
-**Open on your phone** (anfs-cy0m): System has a section (`/admin/system#phone`; also the last entry of System's menu) with this ui's tailnet address, a QR code of it (`Views::QRCode`: the [rqrcode](https://github.com/whomwah/rqrcode) gem's modules as one inline SVG path, black on white in either theme), a Copy button (the `copy` controller; `public/phone.js`) and how to add it to the Home Screen (iPhone in Safari, Android in Chrome). Home has a one-line version, closed for good by its × (the `dismiss` controller, `localStorage`). The address is anfs/tsm's `tsm serve list` (what `tailscale serve` serves from this machine, a read that package declares for the toolkit API: `meta.rpc`), through `Anfs::Tailnet` (`lib/anfs/tailnet.rb`: read on the first page that asks, kept 60 s, then read again behind the page, which re-renders when it changed): the ui's own URLs are the entries whose target is the port it is published on (`ANFS_UI_PORT`, else `PORT`), the rest (a VM's ui on `:8443`) are listed apart, folded. It warns when the address is on Funnel (the internet), when Tailscale is stopped, and when `ANFS_UI_HOSTS` lacks the name (the ui would refuse the phone). Not served, it says how (`tailscale serve --bg <port>`, tailnet only, never funnel; anfs-c0gi automates it); no tsm, `anfs package install anfs/tsm`. The ui only reads: it never changes tailscale (who may write from the tailnet is anfs-4ojg's). **From a terminal**: `tsm serve ls` prints the same URLs (`tsm serve ls --json`: each with its target's `port`).
+**Open on your phone** (anfs-cy0m) is the fleet's ui's now (anfs-k61py: its Home, with this machine's tailnet address, its QR code and how to add it to a phone's Home Screen); a phone's Help stays on Home here.
 
 A kind's page lists the rows that need attention first (bad, then warn), then the healthy, then the rest; the **absent** ones (not created, not installed, available) are hidden until **Show all N** (`?all=1`, kept in the address), or a `status:` filter asks for them, and the count says "1 of 17".
 
@@ -154,7 +161,7 @@ Reads and re-renders an event causes are coalesced: the first at once, then at m
 
 ## Telemetry
 
-Off by default; each part is one setting in `~/.config/pcm/containers/ui/local.env`, then `pcm down ui && pcm up ui`. Neither is an `x-pcm.depends_on`: the ui never starts telemetry or GlitchTip. System's **Telemetry** page (`/admin/system/telemetry`, under System in the rail and in the System menu; the old `/admin/telemetry` answers 301, its trials' posts 308) says what is on, where it goes (the endpoint; for errors only GlitchTip's host and the project, never the DSN's key), links to Grafana and GlitchTip, and has the test error's button.
+Off by default; each part is one setting in `~/.config/pcm/containers/ui/local.env`, then `pcm down ui && pcm up ui`. Neither is an `x-pcm.depends_on`: the ui never starts telemetry or GlitchTip. The **Telemetry** page (`/admin/telemetry`, under Observe in the rail and in the Toolkit menu; the old `/admin/system/telemetry` answers 301, its trials' posts 308) says what is on, where it goes (the endpoint; for errors only GlitchTip's host and the project, never the DSN's key), links to Grafana and GlitchTip, and has the test error's button.
 
 | Setting | Default | What |
 |---|---|---|
@@ -224,7 +231,7 @@ Gems are in the image (`/usr/local/bundle`) and puma writes only under `/tmp`, s
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | none | Telemetry: the collector's OTLP/HTTP base URL (compose sets it from `ANFS_UI_OTLP_ENDPOINT`); unset, off |
 | `SENTRY_DSN` | none | Errors: GlitchTip's DSN (compose sets it from `ANFS_UI_SENTRY_DSN`); unset, off |
 | `SENTRY_ENVIRONMENT` | `local` | The errors' environment (compose: `ANFS_UI_ENVIRONMENT`) |
-| `ANFS_UI_GRAFANA_URL`, `ANFS_UI_GLITCHTIP_URL` | none | System's tiles and Telemetry's links (an http(s) URL; none: no link) |
+| `ANFS_UI_GRAFANA_URL`, `ANFS_UI_GLITCHTIP_URL` | none | The fleet ui's tiles and Telemetry's links (an http(s) URL; none: no link) |
 | `ANFS_BUS_PASSWORD_FILE` | `~/.local/state/nats/users/reader` | The file holding its password (in the container `/run/secrets/anfs-bus-reader`) |
 
 ## Test
@@ -275,35 +282,41 @@ assets; `broken` fails to load).
 
 ## Layout
 
+The common ui is the toolkit's (anfs-ui-kit, the sdk's `ui-kit/`, vendored at `vendor/anfs-ui-kit`
+by `bin/vendor-ui-kit`, as `bin/vendor-sdk` vendors the SDK): the Roda plugin, the plugin host,
+the kinds register, the RPC client, the list and show page parts, the Shell layout and the rail,
+the theme and the scripts (`public/`), telemetry, the stale banner and the restart, and the tests'
+support. Its README says what is where. What is this app's own:
+
 | Path | What it is |
 |---|---|
-| `app.rb` | Roda app: plugins and every route |
+| `app.rb` | Roda app on the toolkit (`plugin :anfs_ui_kit`): anfs's routes |
 | `config.ru` | Starts the bus and the poller; reloads `views/` in development |
 | `Containerfile`, `compose.yml`, `container.yml` | The pcm service: image targets, how pcm runs it, its manifest |
-| `page_updates.rb` | The page updates: the SSE connection that pushes Turbo Streams |
-| `lib/anfs/kinds.rb` | The table of asset kinds: command, interval, status and what each means, source, columns, grouping |
-| `lib/anfs/rpc.rb` | The ui's one way to the tools: a read, a job's streaming call, the API's own methods, each a `Result` |
-| `lib/anfs/store.rb`, `hub.rb`, `poller.rb` | Cache, fan-out, and the refresh threads; what an event updates |
+| `lib/anfs/kit.rb` | The SDK and the toolkit on the load path, and this app's settings (`Anfs::UIKit.configure`) |
+| `lib/anfs/kinds.rb` | anfs's kinds (sources, stacks, packages, spaces, repos, skills); pcm's and pmm's are their plugins' (`packages/pcm/ui`, `packages/pmm/ui`) |
+| `lib/anfs/poller.rb` | The refresh threads; what an event updates |
 | `lib/anfs/bus.rb`, `bus_config.rb`, `bus_status.rb` | The bus: the consumer, its backoff, its state for the pages |
 | `lib/anfs/container_rows.rb` | Containers kept current from container.* events |
 | `lib/anfs/coordinators.rb` | Each space's coordinator (Spaces' Coordinator column) from `wsm lease list` and lease.* events |
-| `lib/anfs/coalescer.rb`, `event_log.rb` | The 2 s guard for re-renders; the event log for Events (the files at start, then the bus) |
+| `lib/anfs/event_log.rb` | The event log for Events (the files at start, then the bus) |
 | `lib/anfs/event_filters.rb` | Events' filters, facets and links (`/admin/events?severity=warn+&domain=package&since=1d`) |
 | `lib/anfs/help.rb`, `views/help_pages.rb` | Help: core's docs as installed, their links and their origin (`/help`) |
-| `lib/anfs/tailnet.rb`, `views/phone.rb` | Where the ui is on the tailnet (`tsm serve list`), and System's "Open on your phone" with its QR code |
-| `lib/anfs/telemetry.rb` | Traces and the request log to the telemetry stack, when `OTEL_EXPORTER_OTLP_ENDPOINT` is set ("Telemetry") |
-| `lib/anfs/error_reports.rb` | Errors to GlitchTip with Sentry's Ruby SDK, when `SENTRY_DSN` is set ("Telemetry") |
-| `lib/anfs/telemetry_status.rb`, `views/telemetry.rb` | System's Telemetry, and System's tiles to Grafana and GlitchTip (`Views::TelemetryTiles`): what is configured, the links, the test error (`Anfs::TelemetryTestError`) and the slow request |
-| `lib/anfs/jobs.rb` | Commands that change something, run in the background: a kind's row action, or any owner's argv (a plugin's) |
+| `lib/anfs/home_banners.rb` | Home's banners: core's, the bus down, the ui outdated |
 | `lib/anfs/organizations.rb`, `organization_routes.rb`, `views/organization.rb`, `views/organization_home.rb` | The organisations (`anfs organization list`), their pages under `/<org>`, the switcher |
 | `lib/anfs/register.rb` | The kinds register, from `anfs.catalog.kinds`: the reserved names' kinds, the catalog's kinds |
 | `lib/anfs/catalog.rb`, `catalog_filters.rb` | An organisation's catalog: the register's kinds the ui has no page for, from `anfs.catalog.list`; every kind's list page |
 | `lib/anfs/reserved_names.rb` | The words the ui keeps in a URL: the top's and a space's resources, from core's `distro/lib/anfs/reserved-names` and the kinds register |
-| `lib/anfs/plugin.rb`, `plugin_routes.rb` | Plugins: the loader, `Anfs::Plugin.define`, and the app's side (routes, pages, actions) |
+| `views/layout.rb`, `views/anfs_menu.rb` | anfs's layout on the toolkit's Shell (Admin, Work, Toolkit, Events; the switcher, the bus dot) and its rail |
+| `views/overview.rb` | Home: what needs you, the counts, the link to the fleet's ui (`ANFS_UI_FLEET_URL`) |
 | `bin/plugin-test`, `test/plugin_helper.rb` | A plugin's tests, with the ui's bundle |
-| `bin/serve`, `bin/tailwind`, `assets/app.tailwind.css`, `lib/anfs/styles.rb`, `lib/anfs/ruby_ui.rb` | Styles: how the ui starts, the Tailwind build, where it is, ruby_ui's components ("Styles") |
-| `lib/anfs/assets.rb` | the page's modules and stylesheets by their content: `?v=<digest>` paths and the import map ("Modules by their content") |
-| `views/` | Phlex components (`Views::Markdown`, `Views::PluginNav`, `Views::PluginFlash` for plugins); `Views::SortHead` and `Views::SortSelect` (sorting.rb) a long list's server sort (`Anfs::Sort`, `lib/anfs/sort.rb`); `Views::Crumbs` a detail page's breadcrumb (`Anfs::Back`, `lib/anfs/back.rb`, its way back); `Views::FilterSidebar` (filter_sidebar.rb) a list's filters beside it, with `FilterLayout`, `FilterFold`, `FilterOpen`; `Views::ListPage`, `ListToolbar` and `ListTable` (list_page.rb) a filtered list's page over an `Anfs::Facets`; `Views::Sortable` (components.rb) makes a small table sortable in the browser: `sortable_table(key)`, `sort_header(label, type:, help:)`, cells' `data-sort-value`; `Views::Help` a column's popover; `Views::Clock#clock(time)` writes a time for the browser to show in its zone |
-| `public/` | CSS (`styles.css`: the layers; `app.css`), the Stimulus controllers (filter, sort, sort-form, local-time, accordion, help, tip, keys, link-status, history, copy, dismiss, search-clear; ruby_ui's in `controllers/ruby_ui/`), `keys.js` (what a key is called), `sort.js` (how values compare), `local_time.js` (how times show), `place.js` (where a popover or tooltip goes), `link_status.js` (a link's address as shown), `phone.js` (copy, a hint closed), vendored Turbo 8.0.23, Stimulus 3.2.2, Floating UI 1.8.0 (`vendor/floating-ui/`, ruby_ui's popovers) and mermaid 13.0.0 (MIT, with its LICENSE and THIRD_PARTY_NOTICES; `vendor/mermaid/13.0.0/`: `dist/mermaid.esm.min.mjs` and `dist/chunks/*.mjs` of the npm tarball `registry.npmjs.org/mermaid/-/mermaid-13.0.0.tgz`, integrity `sha512-0Uk8PJOpT+swi1Pl+tuja0rpeBFNpC8KXNQwFqyBvggxR3ywmM6fA4JJDSJCTjFvPHSjlly7dsuedjHZR4GGIQ==` checked, unchanged; 3.5 MB on disk, of which a page with a flowchart loads about 340 KB (25 files); `vendor/mermaid.js` points at it) |
+| `bin/serve`, `bin/tailwind` | How the ui starts; the Tailwind build (the toolkit's `Anfs::UIKit::Tailwind`) |
+| `public/` | This app's icons and manifest (served before the toolkit's `public/`) |
 
-To add a kind of asset, add an entry to `KINDS`. To give its rows a button, give the entry an `action`. Nothing else needs to change.
+System (the node, its sources against the kinds, Tailscale's "Open on your phone", the tiles to
+Grafana and GlitchTip) is the fleet's ui's (`containers/fleet-ui`, anfs-k61py): `/admin/system`
+goes there when `ANFS_UI_FLEET_URL` is set, else to Admin. Telemetry is `/admin/telemetry`
+(`/admin/system/telemetry` answers with it).
+
+To add a kind of asset, add an entry to `lib/anfs/kinds.rb`, or declare it in a package's ui plugin
+(`kind key: ...`, the toolkit's README). To give its rows a button, give the entry an `action`.

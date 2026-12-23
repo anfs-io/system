@@ -1,14 +1,11 @@
 # frozen_string_literal: true
 
-# Anfs::ADMIN (System's path), at load: development loads the views before lib/ (config.ru)
-require_relative "../lib/anfs/kinds"
-
 module Views
   # Home (anfs-xhlj S2 B): what needs you, in order: what waits on you (the plugins' attention:
   # Items' Waiting on you), what is broken (a status in a bad tone, the bus down, a plugin that did
   # not load, a command that failed today), what is behind (a status in a warn tone: outdated,
   # unpushed, dirty); each a line linking to the filtered list. Then one compact row of counts per
-  # kind. On a quiet day it is short, and says so. The inventory itself is System's.
+  # kind. On a quiet day it is short, and says so. The machine's inventory is the fleet ui's (anfs-k61py).
   class Overview < Phlex::HTML
     # A line of Broken or Behind: how many, of what, the link
     Line = Data.define(:count, :text, :href)
@@ -18,17 +15,18 @@ module Views
 
     # plugin_failures: the plugins that did not load (Anfs::Plugins#failures); needs: the plugins'
     # attention ([[Anfs::Plugin::Attention, [Anfs::Plugin::Line]]]); jobs: the commands run from here
-    # tailnet: where the ui is on the tailnet (Anfs::Tailnet::Snapshot), for the phone's line;
-    # banners: the plugins' (Anfs::Plugin#banners), after the ui's own; dismissed: the banner ids this
-    # browser dismissed (Views::Banner)
-    def initialize(store:, bus:, plugin_failures: [], needs: [], jobs: [], tailnet: nil, banners: [], # rubocop:disable Metrics/ParameterLists
+    # fleet: the fleet ui's address (ANFS_UI_FLEET_URL), its link after the counts, or nil; hub:
+    # Help's sections (a phone's Help, below); banners: the plugins' (Anfs::Plugin#banners), after
+    # the ui's own; dismissed: the banner ids this browser dismissed (Views::Banner)
+    def initialize(store:, bus:, plugin_failures: [], needs: [], jobs: [], fleet: nil, hub: [], banners: [], # rubocop:disable Metrics/ParameterLists
                    dismissed: [])
       @store = store
       @bus = bus
       @plugin_failures = plugin_failures
       @needs = needs
       @jobs = jobs
-      @tailnet = tailnet
+      @fleet = fleet
+      @hub = hub
       @banners = Anfs::Banners.ordered(Anfs::Banners.core(store:, bus:, plugin_failures:, jobs:) + banners)
       @dismissed = dismissed
     end
@@ -44,7 +42,8 @@ module Views
         shown.each { |title, lines, tone| card(title, lines, tone:) }
         quiet if waiting.empty? && shown.empty?
         counts
-        render PhoneHint.new(tailnet: @tailnet)
+        # Help, a phone's way to it (the rail's foot on a desktop: anfs-nqwgb 6)
+        div(class: "pt-4 md:hidden") { render HelpPages::Entry.new(hub: @hub) }
       end
     end
 
@@ -100,7 +99,7 @@ module Views
       end
     end
 
-    # Every kind's count, one compact row, each a link (System has the rest)
+    # Every kind's count, one compact row, each a link; then the fleet ui's, when there is one
     def counts
       nav(aria_label: "Counts", class: "flex flex-wrap gap-x-4 gap-y-1 px-1 pt-2 text-sm text-muted-foreground") do
         Anfs::KINDS.each_value do |kind|
@@ -112,7 +111,7 @@ module Views
             end
           end
         end
-        a(href: System::PATH, class: "inline-flex min-h-8 items-center font-medium text-primary") { "System ›" }
+        a(href: @fleet, class: "inline-flex min-h-8 items-center font-medium text-primary") { "Fleet ›" } if @fleet
       end
     end
   end
@@ -127,7 +126,7 @@ module Views
       lines = []
       lines << Line.new(count: 1, text: "Bus #{@bus.state}: #{@bus.detail}", href: Events::PATH) if bus_down?
       @plugin_failures.each do |failure|
-        lines << Line.new(count: 1, text: "Plugin not loaded: #{failure.dir} (#{failure.error})", href: System::PATH)
+        lines << Line.new(count: 1, text: "Plugin not loaded: #{failure.dir} (#{failure.error})", href: Anfs::ADMIN)
       end
       failed = @jobs.select { it.status == Anfs::Jobs::FAILED && it.started_at > Time.now - DAY }
       if failed.any? # the latest's output (the list of them is gone: anfs-pl69r)
@@ -150,135 +149,5 @@ module Views
         end
       end
     end
-  end
-
-  # System: every kind at a glance (a card each: its count, a bar of its statuses, each status a
-  # link to them), then organisations against kinds. On a phone it is the menu of kinds the tab bar opens.
-  # System's page (Admin's)
-  class System < Phlex::HTML
-    PATH = "#{Anfs::ADMIN}/system".freeze
-  end
-
-  class System < Phlex::HTML
-    include Sortable
-
-    TONE_TEXT = { warn: "text-warning", bad: "text-destructive" }.freeze
-
-    # tailnet, hosts: the phone section's (Views::Phone); hub: Help's sections; tiles: the ui's
-    # performance's (Anfs::TelemetryStatus#tiles)
-    def initialize(store:, plugin_failures: [], tailnet: nil, hosts: [], hub: [], tiles: []) # rubocop:disable Metrics/ParameterLists
-      @store = store
-      @plugin_failures = plugin_failures
-      @entries = [TelemetryTiles.new(tiles:), Phone.new(tailnet:, hosts:), HelpPages::Entry.new(hub:)]
-    end
-
-    def view_template
-      div(id: "system") do
-        header(class: "page-head") { h1 { "System" } }
-        plugin_failures
-        section(class: "tiles mb-7 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3") do
-          Anfs::KINDS.each_value { |kind| tile(kind, @store[kind.key]) }
-        end
-        # the ui's performance, the phone's QR code, and Help (a phone's way to it: anfs-nqwgb 6)
-        @entries.each { render it }
-        h2(class: "mb-2 text-sm font-semibold") { "Sources and what they provide" }
-        matrix
-      end
-    end
-
-    private
-
-    def plugin_failures
-      @plugin_failures.each do |failure|
-        p(class: "plugin-failure tone-bad") do
-          plain "Plugin not loaded: "
-          code { failure.dir }
-          plain " (#{failure.error})"
-        end
-      end
-    end
-
-    # A kind as a card (ruby_ui's): its count, a bar of its statuses, each status a link to them
-    def tile(kind, snapshot)
-      render RubyUI::Card.new(class: "tile rounded-lg px-4 py-3 shadow-xs transition-colors hover:border-ring") do
-        a(href: kind.path, class: "tile-head flex min-h-8 items-baseline justify-between hover:no-underline") do
-          span(class: "font-medium") { kind.label }
-          strong(class: "text-xl leading-none font-semibold tabular-nums") do
-            snapshot&.result&.ok? ? snapshot.result.rows.size.to_s : "–"
-          end
-        end
-        if snapshot.nil?
-          render Loading.new(lines: 2)
-        elsif snapshot.result.ok?
-          breakdown(kind, Anfs.tally(kind, snapshot.result.rows))
-        else
-          p(class: "tone-bad m-0 text-xs [overflow-wrap:anywhere]") { snapshot.result.error.lines.first }
-        end
-      end
-    end
-
-    def breakdown(kind, tally)
-      render Bar.new(tally) unless tally.empty?
-      ul(class: "legend m-0 mt-2 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-xs") do
-        tally.each do |status, count|
-          tone = Anfs.tone(status)
-          li do
-            a(href: filter_href(kind, "status", status),
-              class: "inline-flex min-h-6 items-center #{TONE_TEXT.fetch(tone, "text-muted-foreground")}") do
-              span(class: "mr-1 font-semibold tabular-nums") { count.to_s }
-              plain status
-            end
-          end
-        end
-      end
-    end
-
-    # Kinds whose rows belong to a source, as columns; organisations as rows (a resource's
-    # address names its organisation, never one of its sources: anfs/pcm), each with its sources.
-    def matrix
-      kinds = Anfs::KINDS.values.select { it.sourced == true }
-      by_source = kinds.to_h { |kind| [kind.key, @store.rows(kind.key).group_by(&kind.source)] }
-      sources = @store.rows("sources").group_by { Anfs.org_of(it) }
-      aliases = sources.keys | by_source.values.flat_map(&:keys).compact.sort
-
-      div(class: "scroll") do
-        sortable_table("overview", class: "matrix") do
-          thead do
-            tr do
-              sort_header("Source")
-              kinds.each { sort_header(it.label, type: "number") }
-            end
-          end
-          tbody do
-            aliases.each { |name| matrix_row(name, sources[name], kinds, by_source) }
-          end
-        end
-      end
-    end
-
-    # <sources>: the organisation's rows of Sources (nil: none, "not a source"); a badge each, its
-    # title the source's id
-    def matrix_row(name, sources, kinds, by_source)
-      tr do
-        th(scope: "row", data: { sort_value: name }) do
-          plain name
-          whitespace
-          sources&.each { render Badge.new(it.status, title: it.source) } || span(class: "muted") { "not a source" }
-        end
-        kinds.each do |kind|
-          rows = by_source.dig(kind.key, name)
-          td(data: { sort_value: rows&.size.to_s }) { rows ? cell(kind, name, rows) : span(class: "muted") { "·" } }
-        end
-      end
-    end
-
-    def cell(kind, name, rows)
-      a(href: filter_href(kind, "source", name)) do
-        plain rows.size.to_s
-        render Bar.new(Anfs.tally(kind, rows))
-      end
-    end
-
-    def filter_href(kind, field, value) = "#{kind.path}?q=#{field}:#{value.tr(" ", "-")}"
   end
 end

@@ -8,14 +8,9 @@ ENV["RACK_ENV"] = "test"
 ENV.delete("ANFS_RPC_URL")
 ENV.delete("ANFS_RPC_TOKEN")
 
-require "minitest/autorun"
-require "rack/test"
-require "tmpdir"
 require_relative "../app"
-require_relative "support/fake_tools"
-require_relative "support/manual_clock"
-require_relative "support/fake_jobs"
-require_relative "support/latch"
+# FakeTools, ManualClock, FakeJobs, Latch and UiTest: the toolkit's (vendor/anfs-ui-kit)
+require "anfs/ui_kit/testing"
 
 # A space's resources, read once as the ui reads them (the kinds register's, FakeTools::CATALOG_KINDS,
 # and reserved-names' lines), and the hello fixture plugin's organisation page (/<org>/hello), a
@@ -60,10 +55,6 @@ ROWS = {
   ]
 }.freeze
 
-# What `tsm serve list --json` answers on a host whose ui (9292) and a VM's (19292, on :8443) are
-# served (tsm's real output, the host renamed)
-SERVE_LIST = JSON.parse(File.read(File.join(__dir__, "fixtures/tsm/serve-list.json"))).freeze
-
 # core's checkout: beside the ui (containers/ui), or where the test command mounts it (/core, the
 # docs at ANFS_UI_DOCS_DIR=/core/docs); nil when neither has it
 docs = ENV.fetch("ANFS_UI_DOCS_DIR", nil)
@@ -91,71 +82,16 @@ end
 NO_TOOLS = FakeTools.new(socket: false) { FakeTools.failure("no tools in the tests") }
 App.opts[:rpc] = NO_TOOLS
 App.opts[:jobs] = Anfs::Jobs.new(hub: App.opts[:hub], rpc: NO_TOOLS)
-App.opts[:tailnet] = Anfs::Tailnet.new(rpc: NO_TOOLS)
 App.opts[:restart] = Anfs::Restart.new(rpc: NO_TOOLS)
 App.opts[:about] = Anfs::About.new(rpc: NO_TOOLS, help: App.opts[:help])
 App.opts[:organizations] = Anfs::Organizations.new(rpc: NO_TOOLS)
 App.opts[:catalog] = Anfs::Catalog.new(rpc: NO_TOOLS)
 
-# A Tailnet whose `tsm serve list` is the answer the block gives (FakeTools: never the real tool),
-# read at once
-module TailnetAnswering
-  def tailnet_answering(port: 9292, &answer)
-    tools = FakeTools.new { |method, _| method == "tsm.serve.list" ? answer.call : FakeTools.failure("not tsm") }
-    Anfs::Tailnet.new(rpc: tools, port:).tap(&:refresh)
-  end
-end
-
-# The base of every test: `test "what it does" do ... end` names a test as the behaviour it holds,
-# and a few assertions read as the pages are checked (every part of a body, none of them).
-class UiTest < Minitest::Test
-  make_my_diffs_pretty!
-
-  def self.test(name, &)
-    method = "test_#{name.gsub(/\s+/, "_")}"
-    raise ArgumentError, "#{self}: a second test named #{name.inspect}" if method_defined?(method)
-
-    define_method(method, &)
-  end
-
-  # Every part is in text
-  def assert_has(text, *parts)
-    refute_nil text, "expected text, got nil"
-    parts.each { assert_includes text, it }
-  end
-
-  # None of the parts is in text
-  def refute_has(text, *parts)
-    parts.each { refute_includes text.to_s, it }
-  end
-
-  # The object's attributes are these (RSpec's have_attributes)
-  def assert_attributes(object, **attributes)
-    attributes.each do |name, value|
-      actual = object.public_send(name)
-      value.nil? ? assert_nil(actual, name.to_s) : assert_equal(value, actual, name.to_s)
-    end
-  end
-
-  # ENV with these values while the block runs (nil: unset)
-  def with_env(values)
-    saved = values.keys.to_h { [it, ENV.fetch(it, nil)] }
-    values.each { |key, value| value.nil? ? ENV.delete(key) : ENV.store(key, value) }
-    yield
-  ensure
-    saved.each { |key, value| value.nil? ? ENV.delete(key) : ENV.store(key, value) }
-  end
-
-  # object's method name answers with the block while the block given last runs, then is itself again
-  def replacing(object, name, implementation)
-    original = object.method(name)
-    object.define_singleton_method(name, &implementation)
-    yield
-  ensure
-    object.singleton_class.send(:remove_method, name)
-    object.define_singleton_method(name, original) unless object.respond_to?(name)
-  end
-end
+# pcm's and pmm's kinds (containers, images, machines) are their packages' ui plugins' (anfs-k61py):
+# the ui's own tests load them from core's checkout, as pcm mounts them when they are installed
+COMMON_PLUGINS = (CORE ? %w[pcm pmm] : []).map { File.join(CORE, "packages", it, "ui") }
+failed = Anfs::Plugins.new(COMMON_PLUGINS, rpc: NO_TOOLS).failures
+raise failed.map { "#{it.dir}: #{it.error}" }.join("; ") unless failed.empty?
 
 # A test of the app through rack-test: app is App's, or the one a test builds
 class AppTest < UiTest

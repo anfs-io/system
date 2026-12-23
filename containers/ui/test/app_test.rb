@@ -36,7 +36,9 @@ class AppHomeAndPlacesTest < AppPagesTest
     assert last_response.ok?
     body = last_response.body
     assert_has body, 'id="overview"', "<h1", "Behind", "packages outdated", "/admin/packages?q=status:outdated"
-    assert_has body, 'aria-label="Counts"', 'href="/admin/containers"', 'href="/admin/system"'
+    assert_has body, 'aria-label="Counts"', 'href="/admin/containers"'
+    # System is the fleet ui's (anfs-k61py): Home links it only when its address is set
+    refute_has body, 'href="/admin/system"', "Fleet ›"
     refute_has body, "1 not created" # the absent are not news
   end
 
@@ -48,35 +50,28 @@ class AppHomeAndPlacesTest < AppPagesTest
     assert_has last_response.body, "Nothing needs you."
   end
 
-  test "shows a tile per kind and a row per source on System" do
+  test "sends System to the fleet ui, when this machine has one, else Admin (anfs-k61py)" do
     get "/admin/system"
+    assert_equal [302, "/admin"], [last_response.status, last_response.location]
 
-    assert last_response.ok?
-    assert_has last_response.body, 'id="system"', "1 running", "1 not created", "/admin/containers?q=source:anfs"
-    assert_has last_response.body, "local", "not a source"
+    with_env("ANFS_UI_FLEET_URL" => "http://localhost:9393") do
+      get "/admin/system"
+      assert_equal "http://localhost:9393", last_response.location
+      get "/admin"
+      assert_match %r{<a href="http://localhost:9393" class="[^"]*">Fleet ›</a>}, last_response.body
+    end
   end
 
-  test "has a row per organisation on System, a badge per source of it, titled with its id" do
-    rows = [{ "source" => "anfs/anfs", "organization" => "anfs", "status" => "clean" },
-            { "source" => "anfs/kernel", "organization" => "anfs", "status" => "dirty" }]
-    store.put("sources", rows_result("sources", rows))
-    get "/admin/system"
-
-    row = last_response.body[%r{<th scope="row" data-sort-value="anfs">.*?</th>}m]
-    assert_has row, 'title="anfs/anfs">clean<', 'title="anfs/kernel">dirty<'
-    refute_has last_response.body, 'data-sort-value="anfs/kernel"'
-  end
-
-  test "has five places: a top bar on a desktop, a tab bar on a phone, System a menu of every kind" do
+  test "has five places: a top bar on a desktop, a tab bar on a phone, Toolkit a menu of every kind" do
     get "/admin/containers"
 
     body = last_response.body
     top = body[%r{<header class="site-nav.*?</header>}m]
     tabs = body[%r{<nav aria-label="Places" class="tab-bar.*?</nav>}m]
-    assert_has top, ">Admin<", ">System", ">Events<", 'href="/admin/packages"', 'href="/admin/system"'
-    refute_has top, "Activity", "Commands"
-    assert_equal %w[/admin /admin/system /admin/events], tabs.scan(/<a href="([^"]+)"/).flatten
-    assert_match %r{<a href="/admin/system" class="[^"]*" aria-current="page">}, tabs
+    assert_has top, ">Admin<", ">Toolkit", ">Events<", 'href="/admin/packages"', 'href="/admin/telemetry"'
+    refute_has top, "Activity", "Commands", 'href="/admin/system"'
+    assert_equal %w[/admin /admin/packages /admin/events], tabs.scan(/<a href="([^"]+)"/).flatten
+    assert_match %r{<a href="/admin/packages" class="[^"]*" aria-current="page">}, tabs
     assert_has body, '<a href="#main" class="skip-link">', '<main id="main"'
   end
 
@@ -91,7 +86,7 @@ class AppHomeAndPlacesTest < AppPagesTest
     assert_equal [["/admin", "Admin"], ["/admin/spaces", "Spaces"], ["/admin/packages", "Packages"],
                   ["/admin/containers", "Containers"], ["/admin/images", "Images"], ["/admin/machines", "Machines"],
                   ["/admin/sources", "Sources"], ["/admin/stacks", "Stacks"], ["/admin/repos", "Repositories"],
-                  ["/admin/skills", "Skills"], ["/admin/events", "Events"], ["/admin/system", "System"],
+                  ["/admin/skills", "Skills"], ["/admin/events", "Events"], ["/admin/telemetry", "Telemetry"],
                   ["/help", "Help"]],
                  rail.scan(/<a href="([^"]+)" class="rail-link"[^>]* title="([^"]+)"/)
     headings = rail.scan(/<p id="rail-section-[a-z]+" class="rail-heading">([^<]+)</).flatten
@@ -116,14 +111,13 @@ class AppHomeAndPlacesTest < AppPagesTest
     assert_has top, '<nav aria-label="Places" class="ml-3 hidden items-center gap-1 sm:flex md:hidden">', ">Events<"
   end
 
-  test "marks a kind's page on the rail, and opens System's tree on System" do
+  test "marks a kind's page on the rail, and Telemetry's on Telemetry; no System (the fleet ui's)" do
     get "/admin/packages"
     assert_match %r{<a href="/admin/packages" class="rail-link" aria-current="page"}, rail
-    assert_has rail, 'aria-expanded="false"'
 
-    get "/admin/system"
-    assert_match %r{<li class="rail-item" data-open="" data-tree="">.{0,400}href="/admin/system"}m, rail
-    assert_has rail, 'aria-expanded="true"', 'href="/admin/system#phone"'
+    get "/admin/telemetry"
+    assert_match %r{<a href="/admin/telemetry" class="rail-link" aria-current="page"}, rail
+    refute_has rail, "/admin/system"
   end
 
   test "is a web app on a phone's home screen: manifest, icons, theme colour" do
@@ -354,8 +348,8 @@ class AppResourceHubTest < AppPagesTest
     end
   end
 
-  test "is in System on a phone, and in the System menu between a phone and the rail" do
-    get "/admin/system"
+  test "is on Home on a phone, and in the Toolkit menu between a phone and the rail" do
+    get "/admin"
 
     body = last_response.body
     assert_has body, 'id="help-link"', '<a href="/help">core&#39;s documentation</a>'
@@ -463,7 +457,7 @@ class AppWithNoToolsTest < AppPagesTest
   end
 
   test "serves every page, saying the tools are not reachable" do
-    ["/admin/system", *Anfs::KINDS.values.map(&:path)].each do |path|
+    Anfs::KINDS.values.map(&:path).each do |path|
       get path
 
       assert last_response.ok?, "#{path}: #{last_response.status}"

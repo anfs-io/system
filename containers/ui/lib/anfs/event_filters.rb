@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require_relative "facets"
 require_relative "event_log"
 
 module Anfs

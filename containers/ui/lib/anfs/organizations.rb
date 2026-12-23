@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require_relative "rpc"
-require_relative "clock"
 require_relative "help"
 require_relative "reserved_names"
 

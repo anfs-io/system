@@ -1,8 +1,5 @@
 # frozen_string_literal: true
 
-require_relative "rpc"
-require_relative "clock"
-require_relative "read_cache"
 require_relative "register"
 
 module Anfs

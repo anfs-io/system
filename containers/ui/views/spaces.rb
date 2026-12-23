@@ -5,8 +5,6 @@ require "yaml"
 # Its model is Anfs::SpaceFilters, at load: development loads the views before lib/ (config.ru)
 require_relative "../lib/anfs/space_filters"
 # Its page, sidebar and table are the shared ones; a space's skill is a skill's page
-require_relative "list_page"
-require_relative "row_action"
 require_relative "skills"
 # A space's page: Views::SpacePage and its parts
 require_relative "space_page"

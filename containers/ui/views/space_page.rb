@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "yaml"
-require_relative "row_action"
 
 module Views
   # One space (/<org>/<space path>, Admin's /admin/spaces/<space>; anfs-iaonu, anfs-qen3r,

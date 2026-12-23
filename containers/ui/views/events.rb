@@ -6,7 +6,6 @@ require_relative "../lib/anfs/event_log"
 require_relative "../lib/anfs/event_filters"
 require_relative "../lib/anfs/event_description"
 # Its page, sidebar and table are the shared ones
-require_relative "list_page"
 
 module Views
   # One line on the bus: connected, connecting, unreachable (down) with why and the next try, or

@@ -84,7 +84,7 @@ class HelloPluginTest < PluginTest
     top = last_response.body[%r{<header class="site-nav.*?</header>}m]
     tabs = last_response.body[%r{<nav aria-label="Places" class="tab-bar.*?</nav>}m]
     assert_match %r{<a href="/admin/hello" class="[^"]*" aria-current="page">Work<span class="count [^"]*" aria-label="2 waiting on you">2</span></a>}, top # rubocop:disable Layout/LineLength
-    assert_equal %w[/admin /admin/hello/waiting /admin/system /admin/events], tabs.scan(/<a href="([^"]+)"/).flatten
+    assert_equal %w[/admin /admin/hello/waiting /admin/packages /admin/events], tabs.scan(/<a href="([^"]+)"/).flatten
   end
 
   test "is an entry in the rail's Work, its other navs its tree, the page's branch open, its count (anfs-nqwgb)" do

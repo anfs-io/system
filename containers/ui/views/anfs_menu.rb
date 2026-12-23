@@ -1,0 +1,63 @@
+# frozen_string_literal: true
+
+module Views
+  # anfs's rail (the toolkit's Views::Rail draws it): Admin's sections, or an organisation's.
+  #
+  # Admin's: Home on its own; Work (Spaces, where the person's work is, then each plugin's entries:
+  # Items, Documents); Toolkit (every other kind, a plugin's too: pcm's Containers); a plugin's own
+  # section; Observe (Events, Telemetry). The foot: Help (anfs-nqwgb 6, core's docs). System, the
+  # machine's page (node, Tailscale, packages), is the fleet ui's now (anfs-k61py).
+  class AnfsMenu < Rail::Menu
+    # The kinds that are Work's, not Toolkit's (anfs-qen3r), before the plugins' entries
+    WORK = %w[spaces].freeze
+
+    # nav: PluginNav (the plugins' entries, the request's path); show: the page's `show` (Layout);
+    # hub: Help's sections, its children (Anfs::Help#contents, anfs-a4jut: one level); org: the
+    # organisation the page is in (its own menu: anfs-ky0g6), nil for Admin's; space: the space
+    # under its root the page is in (anfs/technical: anfs-r569a), whose pages its work's are;
+    # catalog: the kinds its catalog lists (its polled ones when not given)
+    def initialize(nav:, show:, hub: [], org: nil, space: nil, catalog: nil) # rubocop:disable Metrics/ParameterLists
+      foot = [Rail::Entry.new(label: HelpPages::TITLE, href: Anfs::Help.path, key: "help", icon: :help,
+                              children: hub.map { Rail::Entry.new(label: it.title, href: Anfs::Help.path(it.key)) })]
+      home, sections = if org
+                         [Rail::Entry.new(label: "Home", href: org.path, key: "org", icon: :home),
+                          organization(nav, org, space || org.name, catalog || Anfs::CatalogFilters.kinds)]
+                       else
+                         [Rail::Entry.new(label: "Admin", href: Anfs::ADMIN, key: "overview", icon: :home),
+                          admin(nav.entries)]
+                       end
+      # A command's page is Events' (Layout.place_of)
+      super(home:, sections:, foot:, path: nav.path, show:,
+            place: (Layout.place_of(show) == :events ? "events" : nil))
+    end
+
+    private
+
+    # An organisation's: its spaces, the plugins' pages under it (Items), its events, each the
+    # page's space's (place: /anfs/technical/items in anfs/technical, else /anfs/items); then its
+    # catalog, a kind each (the organisation's: its polled kinds, then the register's it lists)
+    def organization(nav, org, place, catalog)
+      work = [Rail::Entry.new(label: "Spaces", href: Anfs.place(place, "/spaces"), key: "org-spaces", icon: :spaces),
+              *nav.organization_entries(place),
+              Rail::Entry.new(label: "Events", href: Anfs.place(place, "/events"), key: "org-events", icon: :events)]
+      entries = catalog.map do |key|
+        Rail::Entry.new(label: Anfs::CatalogFilters.label(key), href: org.path(key), key: "org-#{key}",
+                        icon: Rail::ICONS.key?(key.to_sym) ? key.to_sym : :dot)
+      end
+      [Rail::Section.new(key: :work, label: org.name, entries: work),
+       Rail::Section.new(key: :catalog, label: "Catalog", entries:)]
+    end
+
+    def admin(plugin_entries)
+      toolkit = Anfs::KINDS.keys - WORK
+      Rail::Menu.sections(plugin_entries, first: { work: "Work", toolkit: "Toolkit" }, last: { observe: "Observe" },
+                                          own: { work: Rail.kind_entries(WORK), toolkit: Rail.kind_entries(toolkit),
+                                                 observe: observed })
+    end
+
+    def observed
+      [Rail::Entry.new(label: "Events", href: Events::PATH, key: "events", icon: :events),
+       Rail::Entry.new(label: "Telemetry", href: Telemetry.path, key: "telemetry", icon: :system)]
+    end
+  end
+end
