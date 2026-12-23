@@ -344,6 +344,137 @@ docs_space() {
   done
 }
 
+# The machine scope's events this month, one type<TAB>subject<TAB>from<TAB>to a line
+machine_events() {
+  local f="$XDG_STATE_HOME/anfs/events/machine/$(date -u +%Y-%m).jsonl"
+  [[ -f "$f" ]] || return 0
+  yq -p json -o tsv '[.type, .subject, .data.from, .data.to]' "$f"
+}
+
+@test "merge: fast-forwards each repo with commits, leaves the others; source.updated for each source that moved (anfs-591ku)" {
+  export ANFS_EVENT_LOG=on
+  work new f kernel extensions >/dev/null
+  commit "$ANFS_WORK_HOME/f/kernel"
+  commit "$ANFS_WORK_HOME/f/kernel" other
+  local before tip
+  before=$(git -C "$CORE_SRC" rev-parse main)
+  tip=$(git -C "$ANFS_WORK_HOME/f/kernel" rev-parse HEAD)
+  run work merge f
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"kernel"$'\t'"merged"$'\t'"2"$'\t'"${before:0:7}"$'\t'"${tip:0:7}"$'\t'"anfs/kernel"* ]]
+  [[ "$output" == *"extensions"$'\t'"nothing to merge"* ]]
+  [[ "$output" == *"not pushed"* ]]
+  [ "$(git -C "$CORE_SRC" rev-parse main)" = "$tip" ]
+  [ "$(git -C "$CORE_SRC" symbolic-ref --short HEAD)" = main ]
+  # a fast-forward: no merge commit
+  [ "$(git -C "$CORE_SRC" rev-list --merges --count "$before..main")" = 0 ]
+  [ "$(machine_events)" = "io.anfs.source.updated"$'\t'"anfs/kernel"$'\t'"$before"$'\t'"$tip" ]
+  # again: nothing to merge, no event
+  run work merge f
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"kernel"$'\t'"nothing to merge"* ]]
+  [[ "$output" != *"not pushed"* ]]
+  [ "$(machine_events | wc -l | tr -d ' ')" = 1 ]
+  # merged: remove takes it, the branches with it
+  run work remove f
+  [ "$status" -eq 0 ]
+  not git -C "$CORE_SRC" show-ref --verify -q refs/heads/f
+}
+
+@test "merge --json: one row a repo, the full commits" {
+  work new j kernel >/dev/null
+  commit "$ANFS_WORK_HOME/j/kernel"
+  local before tip
+  before=$(git -C "$CORE_SRC" rev-parse main)
+  tip=$(git -C "$ANFS_WORK_HOME/j/kernel" rev-parse HEAD)
+  run env -u ANFS_TABLE "$AGM" --json work merge j
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | yq -p json -r '.[0] | [.repo, .status, .ahead, .source, .main, .base, .head, .from, .to] | join(" ")')" = "kernel merged 1 anfs/kernel main $before $tip ${before:0:7} ${tip:0:7}" ]
+}
+
+@test "merge: a space's repository merges with no event; it is no source" {
+  export ANFS_EVENT_LOG=on
+  docs_space
+  work new s docs >/dev/null
+  commit "$ANFS_WORK_HOME/s/docs"
+  run work merge s
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"docs"$'\t'"merged"$'\t'"1"$'\t'*$'\t'"-"* ]]
+  [ "$(git -C "$T/spaces/anfs-dev/docs" rev-parse main)" = "$(git -C "$ANFS_WORK_HOME/s/docs" rev-parse HEAD)" ]
+  [ -z "$(machine_events | grep source.updated || true)" ]
+}
+
+@test "merge: a merge that fails after the checks names what was merged before it" {
+  work new p extensions kernel >/dev/null
+  commit "$ANFS_WORK_HOME/p/extensions"
+  commit "$ANFS_WORK_HOME/p/kernel" clash
+  # an untracked file the fast-forward would overwrite: git refuses, after the checks
+  echo mine > "$CORE_SRC/clash"
+  run work merge p
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"kernel: git merge --ff-only failed"*"(merged: extensions="*"; nothing rolled back)"* ]]
+  [ "$(git -C "$STACK_SRC" rev-parse main)" = "$(git -C "$ANFS_WORK_HOME/p/extensions" rev-parse HEAD)" ]
+  [ "$(cat "$CORE_SRC/clash")" = mine ]
+}
+
+@test "merge: every repo checked first; one that may not merge merges none (anfs-591ku)" {
+  local main0
+  main0=$(git -C "$CORE_SRC" rev-parse main)
+  # a dirty worktree
+  work new d kernel extensions >/dev/null
+  commit "$ANFS_WORK_HOME/d/kernel"
+  echo x > "$ANFS_WORK_HOME/d/extensions/new-file"
+  run work merge d
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"nothing merged"*"extensions: uncommitted changes"* ]]
+  [ "$(git -C "$CORE_SRC" rev-parse main)" = "$main0" ]
+  rm "$ANFS_WORK_HOME/d/extensions/new-file"
+
+  # the clone not on main
+  git -C "$CORE_SRC" checkout -q -b elsewhere
+  run work merge d
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"kernel: "*"is not on main (on elsewhere)"* ]]
+  git -C "$CORE_SRC" checkout -q main
+
+  # the clone's tracked tree changed
+  echo y >> "$CORE_SRC/README"
+  run work merge d
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"kernel: "*"has uncommitted changes"* ]]
+  git -C "$CORE_SRC" checkout -q -- README
+
+  # the worktree on another commit than the branch's tip
+  git -C "$ANFS_WORK_HOME/d/kernel" checkout -q --detach HEAD~1
+  run work merge d
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"kernel: its worktree is not at the branch d's tip"* ]]
+  git -C "$ANFS_WORK_HOME/d/kernel" checkout -q d
+
+  # main moved on: no fast-forward, rebase it
+  commit "$CORE_SRC" moved
+  run work merge d
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"kernel: main moved on"*"agm work run d kernel -- git rebase main"* ]]
+  [ "$(git -C "$CORE_SRC" rev-list --count "$main0..main")" = 1 ]
+  agm_rebase() { "$AGM" work run d kernel -- git rebase -q main; }
+  agm_rebase
+  run work merge d
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$CORE_SRC" rev-parse main)" = "$(git -C "$ANFS_WORK_HOME/d/kernel" rev-parse HEAD)" ]
+
+  # the branch gone
+  work new g kernel >/dev/null
+  git -C "$CORE_SRC" worktree remove "$ANFS_WORK_HOME/g/kernel"
+  git -C "$CORE_SRC" branch -q -D g
+  run work merge g
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"kernel: no branch g in"* ]]
+  run work merge nosuch
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no job 'nosuch'"* ]]
+}
+
 @test "remove -f: asks, says what would be lost, then removes" {
   work new u kernel >/dev/null
   commit "$ANFS_WORK_HOME/u/kernel" lost-file

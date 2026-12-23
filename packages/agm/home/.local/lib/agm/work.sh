@@ -17,7 +17,8 @@
 # <tool> (a job's copy of a tool, on live data) is core's: lib/anfs/work.sh, which reads the same
 # ANFS_WORK_HOME.
 #
-# Never pushes, never commits. `remove` refuses to lose work: a dirty worktree or a branch with
+# Never pushes, never commits; `merge` fast-forwards each repo's main to the job's branch, after
+# checking every repo (anfsd's land/perform.go's checks, moved here: anfs-591ku). `remove` refuses to lose work: a dirty worktree or a branch with
 # commits that are not in main, unless -f (which asks first).
 #
 # Sourced by agm after its libraries (log, cli, table, sources: anfs_gitsrc_env).
@@ -67,6 +68,15 @@ cli_cmd "work run" "Run a command with the job's variables set
 
 In the job's directory, or in one repo's worktree; the command's exit status is
 run's: agm work run <job> [repo] -- <cmd...>" --passthrough --arg "job" --arg "cmd..."
+cli_cmd "work merge" "Fast-forward the job's branch into each repo's main, checked first
+
+Every repo is checked before any is merged: its worktree committed and at the
+branch's tip, the clone it came from on main with a clean tracked tree, and the
+branch a fast-forward of main (else: rebase it on main). Then git merge
+--ff-only of each repo with commits; a source that moved is a source.updated
+event (the machine scope, from and to). A repo with nothing to merge is left
+alone. Never pushes: that stays the person's (anfs source push)" \
+  --table "REPO:repo STATUS:status AHEAD:ahead# FROM:from TO:to SOURCE:source :main :base :head" --arg "job"
 cli_cmd "work remove" "Remove the worktrees, the branches merged into main, and the directory
 
 Refuses a dirty worktree, a branch with commits not in main, or files in the job's
@@ -83,6 +93,11 @@ The work home is ANFS_WORK_HOME (from the environment only), else ~/.local/share
 wsm home move moves it from the old ~/work. The checkouts under ~/.local/share/anfs/sources/ stay on main. Each job has a number,
 and its variables (agm work env) keep its tests apart from other jobs' and from the live
 install: PMM_SOCK_DIR, PMM_SSH_PORT_BASE, TMPDIR, ROUNDTRIP_SRC_ROOT.
+
+agm work merge <job> lands it: every repo checked first (its worktree committed and at the
+branch's tip; the clone on main, its tracked tree clean; the branch a fast-forward of main), then
+git merge --ff-only in each, and source.updated for each source that moved. Push stays the
+person's (anfs source push); agm work remove <job> then takes the job away.
 
 ANFS_WORK=<job> <tool> ... runs the job's copy of an installed tool, with the job's libraries,
 on live data (lib/anfs/work.sh); env and run unset it, so a job's tests never see it. They
@@ -511,6 +526,92 @@ cmd_work_run() {
   chmod 700 "$TMPDIR"
   cd "$dir"
   exec "$@"
+}
+
+# --- merge ---------------------------------------------------------------------------------------
+
+# The source whose clone is <origin>, into REPLY (its id), "" when it is none (a space's repository)
+_aw_origin_source() {
+  local want i
+  REPLY=""
+  want=$(cd "$1" 2>/dev/null && pwd -P) || return 0
+  gitsrc_collect 2>/dev/null || return 0
+  for i in "${!GITSRC_NAMES[@]}"; do
+    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+    [[ "$(cd "$REPLY" 2>/dev/null && pwd -P)" == "$want" ]] || continue
+    REPLY="${GITSRC_NAMES[$i]}"
+    return 0
+  done
+  REPLY=""
+}
+
+# One repo's check before a merge (land/perform.go's): "" into REPLY when it may be merged, else why
+# not; TIP the branch's commit, MAIN_AT main's, TODO true when the branch has commits main lacks
+_aw_merge_check() {
+  local job="$1" name="$2" origin="$3" main="$4" wt head
+  wt="$(_aw_job_dir "$job")/$name"
+  REPLY="" TODO=false
+  TIP=$(git -C "$origin" rev-parse -q --verify "refs/heads/$job^{commit}" 2>/dev/null) ||
+    { REPLY="$name: no branch $job in $(anfs_display "$origin")"; return 0; }
+  if [[ -e "$wt/.git" ]]; then
+    [[ -z "$(git -C "$wt" status --porcelain 2>/dev/null)" ]] ||
+      { REPLY="$name: uncommitted changes in $(anfs_display "$wt"): commit them or drop them"; return 0; }
+    [[ "$(git -C "$wt" rev-parse HEAD)" == "$TIP" ]] ||
+      { REPLY="$name: its worktree is not at the branch $job's tip ($(git -C "$wt" rev-parse --short HEAD), not $(git -C "$origin" rev-parse --short "$TIP"))"; return 0; }
+  fi
+  head=$(git -C "$origin" symbolic-ref -q HEAD 2>/dev/null || echo "a detached HEAD")
+  [[ "$head" == "refs/heads/$main" ]] ||
+    { REPLY="$name: $(anfs_display "$origin") is not on $main (on ${head#refs/heads/})"; return 0; }
+  [[ -z "$(git -C "$origin" status --porcelain --untracked-files=no 2>/dev/null)" ]] ||
+    { REPLY="$name: $(anfs_display "$origin") has uncommitted changes"; return 0; }
+  MAIN_AT=$(git -C "$origin" rev-parse "refs/heads/$main")
+  # Merged already (or nothing done): main has the branch's commits
+  git -C "$origin" merge-base --is-ancestor "$TIP" "$MAIN_AT" && return 0
+  git -C "$origin" merge-base --is-ancestor "$MAIN_AT" "$TIP" ||
+    { REPLY="$name: $main moved on ($(git -C "$origin" rev-parse --short "$MAIN_AT")) and $job is no fast-forward of it: rebase it (agm work run $job $name -- git rebase $main)"; return 0; }
+  TODO=true
+}
+
+cmd_work_merge() {
+  local job="$1" name origin base main n=0 i
+  local -a names=() origins=() mains=() tips=() froms=() todo=() problems=() rows=() landed=()
+  _aw_job_exists "$job"
+  _aw_require_yq
+  while IFS=$'\t' read -r name origin base main; do
+    [[ -n "$name" ]] || continue
+    _aw_merge_check "$job" "$name" "$origin" "$main"
+    if [[ -n "$REPLY" ]]; then problems+=("$REPLY"); continue; fi
+    names+=("$name") origins+=("$origin") mains+=("$main") tips+=("$TIP") froms+=("$MAIN_AT") todo+=("$TODO")
+  done < <(_aw_job_repos "$job")
+  if [[ ${#problems[@]} -gt 0 ]]; then
+    local msg
+    msg=$(printf '%s; ' "${problems[@]}")
+    anfs_die "not merging job $job, nothing merged: ${msg%; }"
+  fi
+
+  for i in "${!names[@]}"; do
+    name="${names[$i]}" origin="${origins[$i]}" main="${mains[$i]}"
+    _aw_origin_source "$origin"
+    local src="$REPLY" range commits
+    if [[ "${todo[$i]}" != true ]]; then
+      range=$(git -C "$origin" rev-parse --short "${froms[$i]}")
+      rows+=("$(anfs_row "$name" "nothing to merge" 0 "$range" "$range" "${src:--}" "$main" "${froms[$i]}" "${froms[$i]}")")
+      continue
+    fi
+    commits=$(git -C "$origin" rev-list --count "${froms[$i]}..${tips[$i]}")
+    # The commit checked, not the branch's name: a commit since the check is not merged unseen
+    if ! git -C "$origin" merge --ff-only -q "${tips[$i]}" >/dev/null; then
+      anfs_die "$name: git merge --ff-only failed in $(anfs_display "$origin") (${landed[*]:+merged: ${landed[*]}; }nothing rolled back)"
+    fi
+    range="$(git -C "$origin" rev-parse --short "${froms[$i]}")..$(git -C "$origin" rev-parse --short "${tips[$i]}")"
+    landed+=("$name=$range")
+    n=$((n + 1))
+    [[ -z "$src" ]] || anfs_event_log --machine source.updated "$src" "from=${froms[$i]}" "to=${tips[$i]}"
+    rows+=("$(anfs_row "$name" merged "$commits" "${range%%..*}" "${range##*..}" "${src:--}" "$main" "${froms[$i]}" "${tips[$i]}")")
+  done
+  local r
+  for r in ${rows[@]+"${rows[@]}"}; do printf '%s\n' "$r"; done | anfs_table
+  anfs_json_on || (( n == 0 )) || anfs_info "Merged job $job into main: not pushed (anfs source push), agm work remove $job when done"
 }
 
 # What a harness leaves in a job's directory that is no one's work, relative to it: Claude Code's

@@ -101,6 +101,10 @@ agm work cd <job> [repo]                    the same, through agm's shell functi
 agm work env <job>                          the isolation variables, as export lines
 agm work run <job> [repo] -- <cmd...>       a command with them set, in the job's directory or
                                             a repo's worktree (run a kernel -- bats packages/...)
+agm work merge <job>                        fast-forward each repo's main to the branch, checked
+                                            first (REPO STATUS AHEAD FROM TO SOURCE; keys: repo,
+                                            status, ahead, from, to, source, main, base, head:
+                                            from and to short, base and head whole)
 agm work remove [-f] [-y] <job>             worktrees, merged branches, the directory
 ```
 
@@ -116,6 +120,17 @@ agm work remove [-f] [-y] <job>             worktrees, merged branches, the dire
   (commits not in main, summed), `clean` (nothing done yet), `merged` (its commits are in main).
   Commits are counted on the branch `<job>` in the origin as well as at the worktree's HEAD, so a
   worktree that is gone or was switched to another branch does not hide them.
+- `merge` lands a job (anfsd's `land/perform.go` checks, moved here: anfs-591ku). Every repo is
+  checked before any is merged, and one that fails a check merges none: its worktree has no
+  uncommitted changes and is at the branch's tip; the clone it came from is on its main with a
+  clean tracked tree; the branch is a fast-forward of main (else it says to rebase: `agm work run
+  <job> <repo> -- git rebase main`). Then `git merge --ff-only` of the commit checked, in each
+  repo with commits (one with none is `nothing to merge`); a merge that still fails names the
+  repos merged before it (nothing is rolled back). Each source whose main moved is a
+  `source.updated` event in the machine scope (subject the source's id, `from` and `to` the
+  commits), as `anfs source update` writes it; a space's repository is no source and has none. It
+  never pushes (the person's: `anfs source push`) and reads no approvals policy yet: who may run
+  it is the caller's to know until agm's inbox (anfs-iwpr3).
 - `remove` refuses a dirty worktree, a branch with commits not in main, and files in the job's
   directory that are in no worktree (notes, logs; not an empty directory, nor Claude Code's `.claude/.cc-writes`). `-f` lists what would be lost and asks
   (`anfs_confirm`; `-y` does not ask). It deletes each branch that is merged into main (with

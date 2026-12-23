@@ -3718,7 +3718,9 @@ with an adapter, found by its `meta:` key (Layering).
   starts each in a scope of its own (`systemd-run --user --scope`), outside `anfsd.service`.
   `anfs bus status` has an `agents <space>` row per space.
 - **Jobs** (lib/agm/work.sh, `agm help jobs`; anfs/anfs's `anfs work` until anfs-x11ls: jobs
-  are agents' work): `agm work new|add|ls|show|path|cd|env|run|rm`, methods `agm.work.*`. A job is
+  are agents' work): `agm work new|add|ls|show|path|cd|env|run|merge|rm`, methods `agm.work.*`; `merge`
+  fast-forwards a job into its repos' main after anfsd's lander's checks, with `source.updated`
+  (anfs-591ku; never pushes). A job is
   `$ANFS_WORK_HOME/<job>/` (default `$XDG_DATA_HOME/anfs/work`, work.sh's `anfs_work_home`; `~/work`
   while a machine's jobs are still there): a worktree of each repo on the branch `<job>` and
   `.job.yml`; its number gives its isolation variables ("Jobs testing at once"). anfsd's dispatch
