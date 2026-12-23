@@ -133,6 +133,14 @@ package's tracker holds is `ok`, `missing`, `wrong` (a link elsewhere), `in the 
 link is ok for a lower one. A terminal lists what is not ok (`--all`: everything) and a summary;
 `--json` is every path; exit 1 when any is not ok.
 
+`ppm changed <repo> <base>..<head>` says what to install after a merge: the installed packages
+whose `packages/<name>/` the range changes (what `<head>` changes since its merge base with
+`<base>`), read-only. `<repo>` is a source (`anfs/kernel`; `anfs`, its default source) or a
+directory in its clone or a worktree of it (a job's). Each is `install` (`ppm install <org>/<name>
+-y` brings it), `by hand` (its `package.yml` at `<head>` says `meta: {install: {by_hand: <why>}}`:
+anfs/anfsd and anfs/nats, whose install restarts the bus the caller runs under) or `gone` (`<head>`
+no longer has it). `--json` adds the source and the number of paths changed.
+
 `ppm validate [pkg...]` checks each package's layer (`meta: {layer: ...}`: core, agents, common,
 agents-extensions, fleet, fleet-extensions, person) against what it depends on: a layer depends on
 its own and those below it only (core's AGENTS.md, "Layering"). A mark by a layer's name before

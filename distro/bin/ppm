@@ -17,6 +17,7 @@
 #   software.sh    software list (what the packages brought in: brew, cask, mise, hooks, system)
 #   upgrade.sh     upgrade (brings what software list says is outdated up to date; --system)
 #   check.sh       check (every installed package's links, read-only: lib/anfs/link.sh)
+#   changed.sh     changed (the installed packages a source's commit range touches, read-only)
 #   by.sh          who asked for each package (by:), the dependents guard on remove, prune
 #   file.sh        file (add, claim, reset, protect, unprotect)
 #   move.sh        move (a package to another source, with its history: lib/anfs/move.sh)
@@ -182,6 +183,22 @@ summary; --json is every path. Exit 1 when any is not ok." \
   --example "ppm check pcm anfs/core  # those packages' links" \
   --example "ppm check --json  # every path, for a program" \
   --table "PACKAGE:package STATUS:status PATH:path :layer :target" --grant read
+cli_cmd changed "The installed packages a commit range of a source touches
+
+The installed packages a commit range of a source touches, for the
+install after a merge: each packages/<name>/ the range changes whose
+package is installed here. <repo> is a source (anfs/kernel; anfs: its
+default source) or a directory in its clone or a worktree of it; the
+range is what <head> changes since its merge base with <base>. STATUS:
+install (ppm install it), by hand (its package.yml says meta: {install:
+{by_hand: <why>}}: installing it restarts the bus, anfsd or nats; the
+person does it), gone (<head> no longer has it). Read-only." \
+  --arg "repo: A source (anfs/kernel) or a directory in its clone or a worktree" \
+  --arg "range: <base>..<head>: what <head> changes since its merge base with <base>" \
+  --example "ppm changed anfs/kernel ORIG_HEAD..main  # what the merge just made changes" \
+  --example "ppm changed ~/work/cmkek-kernel main..cmkek  # what a job's branch would change" \
+  --example "ppm changed --json anfs/kernel v0.51.0..main  # for a program: source, files" \
+  --table "PACKAGE:package STATUS:status NOTE:note :source :files#" --grant read
 cli_cmd validate "Check each package's layer against what it depends on
 
 Each package says its layer in its package.yml (meta: {layer: ...}): core,

@@ -16,3 +16,6 @@ system:
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
+  # ppm changed lists it as by hand after a merge, not as an install (anfs-cmkek)
+  install:
+    by_hand: "installing it restarts NATS, the bus under anfsd: the person installs it"
