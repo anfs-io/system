@@ -87,9 +87,10 @@ setup() { vrm_setup; acme_release; }
   [[ "$output" == *"stopped"*"1 blocking"* ]]
   [[ "$output" == *"blocking claim acme-n0ev"* ]]
   [ "$(jq -r .gate.outcome "$XDG_STATE_HOME/vrm/acme/current.json")" = stopped ]
+  # freeze gates again, which asks to go on: no terminal and no -y, it stops
   run vrm freeze acme
   [ "$status" -eq 1 ]
-  [[ "$output" == *"the gate has not passed"* ]]
+  [[ "$output" == *"the gate stopped the release"*"or -y"* ]]
   [ ! -e reports/2026-12-15T0700-release-notes.md ]
   # the resource's setting: findings do not hold it
   printf 'gate: {waits: none}\n' >> $HOME/mine/releases/acme/release.yml

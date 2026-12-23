@@ -9,9 +9,11 @@
 #   cut      the window: from where the last release ended (its record in the docs store, else
 #            the parts' last release tags) to each part's branch now; the version
 #   gate     rsm's reconcile of the window (the notes' report resource): blocking findings stop
-#            it (the resource's gate.waits); then the release notes, written in the store
-#   freeze   part by part: the versions, the pins, the notes, the tag, the push, and for a part
-#            that releases, the wait for its sums file over plain HTTP (releases_to.sums); for a
+#            it (the resource's gate.waits), unless the person goes on past them (asked at a
+#            terminal; -y), which the record names; then the release notes, written in the store
+#   freeze   part by part: its CI at the cut's commit, the versions, the pins, the notes, the tag,
+#            the push, and for a part that releases, the run its tag started, then the wait for
+#            its sums file over plain HTTP (releases_to.sums); for a
 #            part with a formula (formula:), its tag's tarball and sum set in the tap's formula,
 #            committed and pushed. A failure stops it at that part and step; freeze again resumes
 #            there
@@ -99,7 +101,9 @@ would do, and writes nothing." \
 cli_cmd gate "Reconcile the window (rsm); blocking findings stop the release
 
 rsm's facts for the cut's window, with the notes' report resource: the
-resource's gate.waits (none, blocking: the default, all) decides. When
+resource's gate.waits (none, blocking: the default, all) decides. On
+findings that stop it, it asks to go on at a terminal; -y goes on
+without one, and the record names the override and the findings. When
 it passes, the release notes are written in the docs store. Exit 1 when
 the gate stops it." \
   --arg "release" \
@@ -107,10 +111,12 @@ the gate stops it." \
   "${_VR_STORE_OPTS[@]}"
 cli_cmd freeze "Version, tag and push each part in order; wait for what one releases
 
-Part by part: versions, pins, notes, tag, push, artifacts, formula (vrm
-help freeze). A failure stops it there, saying the part and the step;
-freeze again resumes at it. -n says the steps left, and a formula's step
-the formula as it would be and the commands." \
+Part by part: ci, versions, pins, notes, tag, push, artifacts, formula
+(vrm help freeze). A failure stops it there, saying the part and the step;
+freeze again resumes at it. A failed CI, or a gate that stopped, is asked
+about at a terminal; -y goes on, and the record says so. -n says the
+steps left, and a formula's step the formula as it would be and the
+commands." \
   --arg "release" \
   --opt "-n --dry-run: Say the steps left; do none" \
   "${_VR_STORE_OPTS[@]}"
@@ -121,6 +127,15 @@ outcome; the next release starts where it ends." \
   --arg "release" \
   --opt "--no-commit: Write it, commit nothing" \
   "${_VR_STORE_OPTS[@]}"
+cli_cmd head "Record a part's new head in the release under way
+
+Once its freeze has begun, a part's branch may move (a fix after its tag
+failed): freeze stops on a branch that moved. This records the commit
+(default: the branch's head now), which must hold the one recorded, so
+freeze goes on from it; before the freeze, cut -f instead. A tag already
+made is not moved: that is the person's to do." \
+  --arg "release" --arg "part" --arg "[commit]" \
+  --example "vrm head anfs runtime"
 cli_cmd bump "Raise what a part's branch changed to the next pre-release, X.Y.0-dev.N
 
 In a repo a release names as a part: the resources changed since the
@@ -230,6 +245,11 @@ topic_freeze() {
   cat <<'TOPIC'
 Part by part, in the resource's order, the steps each needs:
 
+  ci         the last CI run at the commit cut found on the part's branch
+             (GitHub Actions'; GH_TOKEN when set): a failure stops the
+             freeze before the part is changed, asked first at a terminal;
+             -y tags anyway (the step waived, in the record). No run, or
+             another forge: unknown, said
   versions   every resource (package.yml, container.yml, image.yml,
              machine.yml, stack.yml) and the release resource set to
              the version; one commit
@@ -239,14 +259,18 @@ Part by part, in the resource's order, the steps each needs:
              written there by hand is kept
   tag        the tag (annotated) on the part's branch
   push       the branch and the tag to the remote (--no-verify)
-  artifacts  a part with releases_to: its sums file, once it appears
-             (vrm help releases-to)
+  artifacts  a part with releases_to: the run its tag started, watched
+             until it ends (a failure stops at once: its job, step and
+             link); then its sums file, once it appears (vrm help
+             releases-to). No run in VRM_RUN_APPEAR (120) seconds: the
+             sums are waited for alone
   formula    a part with a formula: its tag's tarball's url and sum in
              the tap's formula, committed and pushed (vrm help formula)
 
 Each outcome is recorded as it happens (vrm status). A failed step stops
 the freeze: fix what it says, then vrm freeze again, which skips the steps
-done. A branch that moved since the cut stops it too.
+done. A branch that moved since the cut stops it too: put it back, or
+record its new head (vrm head <release> <part>).
 TOPIC
 }
 
@@ -369,6 +393,7 @@ _vr_plan() {
   for i in "${!VP_NAME[@]}"; do
     while IFS= read -r s; do
       case "$s" in
+        ci) anfs_item "${VP_NAME[$i]}" "would check" "ci: the last CI run at $(git -C "${VP_DIR[$i]}" rev-parse --short=12 "refs/heads/${VP_BRANCH[$i]}" 2>/dev/null) on ${VP_BRANCH[$i]}" ;;
         versions)
           n=0
           while IFS= read -r f; do [[ -z "$f" || "$(anfs_meta_read "${VP_DIR[$i]}/$f" version)" == "$VC_VERSION" ]] || n=$(( n + 1 )); done < <(_vr_manifests "$i"; _vr_def_in "$i")
@@ -480,7 +505,7 @@ _vr_load() {
 }
 
 cmd_gate() {
-  local dry=${CLI_OPT[dry-run]:-false} facts nb nm since until outcome notes="" rc=0 f
+  local dry=${CLI_OPT[dry-run]:-false} facts nb nm since until outcome notes="" rc=0 f override=null
   command -v rsm >/dev/null 2>&1 || anfs_fail_next 69 "ppm install anfs/rsm" "rsm is not installed: the gate is its reconcile"
   _vr_load "$1"
   jq -e '(.steps // []) | any(.stage == "freeze" and .outcome != "failed")' <<< "$VST" >/dev/null &&
@@ -500,7 +525,19 @@ cmd_gate() {
   jq -r '.reconcile.findings[] | "\(.severity) \(.check) \(.subject): \(.detail); \(.fix)"' <<< "$facts" |
     while IFS= read -r f; do anfs_info "  $f"; done
   if $dry; then anfs_info "nothing written (a dry run)"; [[ "$outcome" == passed ]]; return; fi
-  if [[ "$outcome" == passed ]]; then
+  # Going on past them (anfs-ov2uo, the person's choice for a heavy development spell, instead of
+  # editing gate.waits): asked at a terminal, -y without one; the record names it and the findings
+  if [[ "$outcome" == stopped ]]; then
+    exec 4<&0
+    if _vr_go_on "$VR_NAME $VR_VERSION: the gate found $nb blocking, $nm minor (gate.waits: $VR_WAITS)" "Go on past them, and release?"; then
+      outcome=overridden
+      _vr_iso "$EPOCHSECONDS"
+      override=$(jq -c --arg by "$VR_BY" --arg at "$REPLY" --arg w "$VR_WAITS" \
+        '{by:$by, at:$at, findings:(.reconcile.findings | map(select($w == "all" or .severity == "blocking")) | map({check, severity, subject, detail}))}' <<< "$facts")
+      anfs_warn "$VR_NAME $VR_VERSION: the gate overridden ($VR_BY), past $(jq '.findings | length' <<< "$override") findings: the record names them"
+    fi
+  fi
+  if [[ "$outcome" != stopped ]]; then
     # The notes: rsm's report of the window, in the store (1 is written with findings)
     rsm run "$VR_NOTES_REPORT" --since "$since" --until "$until" -f "${VR_RSM_ARGS[@]}" </dev/null >/dev/null 2>&1 || rc=$?
     [[ $rc -le 1 ]] || anfs_fail 1 "$VR_NAME: rsm run $VR_NOTES_REPORT failed (exit $rc)"
@@ -510,10 +547,10 @@ cmd_gate() {
     anfs_item "$VR_NAME $VR_VERSION" notes "${notes:-none: nothing done in the window}"
   fi
   _vr_iso "$EPOCHSECONDS"
-  _vr_state_set '.gate = {at:$at, waits:$w, blocking:$b, minor:$m, outcome:$o, notes:(if $n == "" then null else $n end), findings:$f}' \
+  _vr_state_set '.gate = {at:$at, waits:$w, blocking:$b, minor:$m, outcome:$o, notes:(if $n == "" then null else $n end), findings:$f} + (if $ov == null then {} else {override:$ov} end)' \
     --arg at "$REPLY" --arg w "$VR_WAITS" --argjson b "$nb" --argjson m "$nm" --arg o "$outcome" --arg n "$notes" \
-    --argjson f "$(jq -c '.reconcile.findings | map({check, severity, subject, detail, fix})' <<< "$facts")"
-  [[ "$outcome" == passed ]] || anfs_fail_next 1 "vrm gate $VR_NAME" "$VR_NAME: the gate stopped the release: fix the findings (or set gate.waits), then gate again"
+    --argjson f "$(jq -c '.reconcile.findings | map({check, severity, subject, detail, fix})' <<< "$facts")" --argjson ov "$override"
+  [[ "$outcome" != stopped ]] || anfs_fail_next 1 "vrm gate $VR_NAME -y" "$VR_NAME: the gate stopped the release: fix the findings, then gate again; or go on past them (at a terminal, or -y), which the record names"
   anfs_next "vrm freeze $VR_NAME"
 }
 
@@ -522,9 +559,17 @@ cmd_gate() {
 cmd_freeze() {
   local dry=${CLI_OPT[dry-run]:-false} i s tag
   _vr_load "$1"
-  [[ "$(jq -r '.gate.outcome // ""' <<< "$VST")" == passed ]] ||
+  case "$(jq -r '.gate.outcome // ""' <<< "$VST")" in
+    passed | overridden) ;;
+    # a gate that stopped: gated again, which asks to go on (-y goes on)
+    stopped) $dry || { cmd_gate "$1"; _vr_state; } ;;
+    *) anfs_fail_next 1 "vrm gate $VR_NAME" "$VR_NAME $VR_VERSION: the gate has not passed" ;;
+  esac
+  $dry || [[ "$(jq -r '.gate.outcome // ""' <<< "$VST")" != stopped ]] ||
     anfs_fail_next 1 "vrm gate $VR_NAME" "$VR_NAME $VR_VERSION: the gate has not passed"
   _vr_plugin_seam freeze
+  # the command's own stdin, for a question asked in a step (the steps' loop reads its own)
+  exec 4<&0
   if $dry; then
     for i in "${!VP_NAME[@]}"; do
       while IFS= read -r s; do
@@ -544,7 +589,7 @@ cmd_freeze() {
     now=$(git -C "${VP_DIR[$i]}" rev-parse -q --verify "refs/heads/${VP_BRANCH[$i]}" 2>/dev/null) || now=""
     if [[ "$now" != "$REPLY" ]]; then
       anfs_item "${VP_NAME[$i]}" failed "${VP_BRANCH[$i]} moved: ${REPLY:0:12} expected, ${now:0:12} found"
-      anfs_fail_next 1 "vrm cut $VR_NAME -f" "$VR_NAME $VR_VERSION: ${VP_NAME[$i]}'s ${VP_BRANCH[$i]} moved since the cut$( (( i == 0 )) && ! _vr_step_done freeze "${VP_NAME[0]}" versions && echo ": cut it again" || echo ": put it back, then freeze again")"
+      anfs_fail_next 1 "vrm cut $VR_NAME -f" "$VR_NAME $VR_VERSION: ${VP_NAME[$i]}'s ${VP_BRANCH[$i]} moved since the cut$( (( i == 0 )) && ! _vr_step_done freeze "${VP_NAME[0]}" versions && echo ": cut it again" || echo ": put it back, or record its new head (vrm head $VR_NAME ${VP_NAME[$i]}), then freeze again")"
     fi
     _vr_clean "$i" || _vr_stop "$i" check "$REPLY"
     while IFS= read -r s; do
@@ -600,7 +645,8 @@ cmd_record() {
        release:.release, version:.version, tag:$tag, resource:.resource,
        window:{from:.cut.from, to:{at:.cut.to.at, commits:(.parts | map({key:.name, value:.head}) | from_entries)}},
        parts:(.parts | map({name, repo, branch, from, cut, tag:$tag, commit:.head})),
-       gate:{waits:.gate.waits, outcome:.gate.outcome, blocking:.gate.blocking, minor:.gate.minor, findings:.gate.findings, notes:.gate.notes},
+       gate:({waits:.gate.waits, outcome:.gate.outcome, blocking:.gate.blocking, minor:.gate.minor, findings:.gate.findings, notes:.gate.notes}
+         + (if .gate.override then {override:.gate.override} else {} end)),
        artifacts:(.artifacts // {}),
        steps:(.steps | map({stage, part, step, outcome, detail, at})),
        frozen:.frozen.at}' <<< "$VST" | yq -p=json -o=yaml -P '.'
@@ -608,6 +654,23 @@ cmd_record() {
     printf 'Frozen %s: %s, each tagged `%s`. The gate (rsm'\''s reconcile of the window, `gate.waits: %s`) %s with %s blocking and %s minor findings.\n\n' \
       "$(jq -r '.frozen.at' <<< "$VST")" "$(jq -r '[.parts[].name] | join(", ")' <<< "$VST")" "$tag" "$(jq -r .gate.waits <<< "$VST")" \
       "$(jq -r .gate.outcome <<< "$VST")" "$nb" "$nm"
+    if jq -e '.gate.override' <<< "$VST" >/dev/null; then
+      printf '## The gate overridden
+
+Gone on past by %s at %s, past these findings:
+
+' \
+        "$(jq -r .gate.override.by <<< "$VST")" "$(jq -r .gate.override.at <<< "$VST")"
+      jq -r '.gate.override.findings[] | "- \(.severity) \(.check) \(.subject): \(.detail)"' <<< "$VST"
+      printf '\n'
+    fi
+    if jq -e '.steps | any(.outcome == "waived")' <<< "$VST" >/dev/null; then
+      printf '## Gone on past
+
+'
+      jq -r '.steps[] | select(.outcome == "waived") | "- \(.part) \(.step): \(.detail)"' <<< "$VST"
+      printf '\n'
+    fi
     printf '## Parts\n\n| Part | Repo | From | Tagged |\n| --- | --- | --- | --- |\n'
     jq -r '.parts[] | "| \(.name) | \(.repo) | \(if .from == "" then "-" else .from[0:12] end) | \(.head[0:12]) |"' <<< "$VST"
     printf '\n## Steps\n\n| Stage | Part | Step | Outcome | Detail |\n| --- | --- | --- | --- | --- |\n'
@@ -626,6 +689,36 @@ cmd_record() {
   _vr_state_file
   mv -f -- "$REPLY" "${REPLY%/*}/$VR_VERSION.json"
   anfs_result file "$file" release "$VR_NAME" version "$VR_VERSION"
+}
+
+# --- Head ---------------------------------------------------------------------------------------
+
+# vrm head <release> <part> [commit]: the part's new head into the state, once its freeze has
+# begun (before it, cut -f is the way); the commit holds the one recorded, so nothing the window
+# had is lost. A step in the state says it (stage cut, step head), and so the record
+cmd_head() {
+  local part="$2" want="${3:-}" i old new n tag at
+  _vr_load "$1"
+  _vr_part_index "$part" || anfs_fail_next 1 "vrm show $VR_NAME" "$VR_NAME has no part $part (its parts: ${VP_NAME[*]})"
+  i="$REPLY"
+  jq -e '(.steps // []) | any(.stage == "freeze")' <<< "$VST" >/dev/null ||
+    anfs_fail_next 1 "vrm cut $VR_NAME -f" "$VR_NAME $VR_VERSION: its freeze has not begun: cut it again to take the new head"
+  [[ -n "$want" ]] || want="refs/heads/${VP_BRANCH[$i]}"
+  new=$(git -C "${VP_DIR[$i]}" rev-parse -q --verify "$want^{commit}" 2>/dev/null) ||
+    anfs_fail 1 "$part: no commit $want in $(anfs_display "${VP_DIR[$i]}")"
+  _vr_head "$part"; old="$REPLY"
+  if [[ "$new" == "$old" ]]; then anfs_info "$part: its head is ${new:0:12} already: nothing changed"; return 0; fi
+  git -C "${VP_DIR[$i]}" merge-base --is-ancestor "$old" "$new" 2>/dev/null ||
+    anfs_fail 1 "$part: ${new:0:12} does not hold ${old:0:12}, the head recorded: the release would lose commits"
+  n=$(git -C "${VP_DIR[$i]}" rev-list --count "$old..$new")
+  _vr_state_set '.parts |= map(if .name == $n then .head = $h else . end)' --arg n "$part" --arg h "$new"
+  _vr_step cut "$part" head ok "${old:0:12}..${new:0:12}: $n commits, recorded by vrm head"
+  anfs_item "$part" head "${old:0:12} → ${new:0:12} ($n commits)"
+  _vr_tag "$VR_VERSION"; tag="$REPLY"
+  if at=$(git -C "${VP_DIR[$i]}" rev-parse -q --verify "refs/tags/$tag^{commit}" 2>/dev/null) && [[ "$at" != "$new" ]]; then
+    anfs_warn "$part: $tag is on ${at:0:12}, not ${new:0:12}: the tag is not moved here (move it, or the record names a head the tag is not on)"
+  fi
+  anfs_next "vrm freeze $VR_NAME"
 }
 
 # --- Bump ---------------------------------------------------------------------------------------

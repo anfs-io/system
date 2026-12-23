@@ -11,13 +11,20 @@ A release goes through four stages. vrm writes each one to the release's state a
    to each part's branch now. The last release's end is its record in the docs store or, failing
    that, the parts' last release tags.
 2. **Gate.** rsm reconciles the window, using the notes' report resource. Blocking findings
-   stop the release. That is a setting: the resource's `gate.waits`. When the gate passes, rsm
-   writes the release notes into the store.
-3. **Freeze.** vrm goes through the parts in order. For each one it sets the versions, sets the
-   pins, publishes the notes, makes the tag and pushes it. For a part that releases something,
-   it then waits for the artifacts. For a part with a formula, it then sets the tap's formula to
+   stop the release. That is a setting: the resource's `gate.waits`. The person may go on past
+   them: the gate asks at a terminal, and `-y` goes on without one; the release's record names the
+   override and the findings it passed. When the gate passes, rsm writes the release notes into
+   the store.
+3. **Freeze.** vrm goes through the parts in order. For each one it first reads the part's last
+   CI run at the commit the cut found (GitHub Actions'): a failure stops the freeze before the
+   part is changed, asked first at a terminal, and `-y` tags anyway (the step `waived`, in the
+   record). Then it sets the versions, sets the pins, publishes the notes, makes the tag and
+   pushes it. For a part that releases something, it then watches the run its tag started,
+   stopping at once when it fails (its job, step and link), and waits for the artifacts. For a part with a formula, it then sets the tap's formula to
    the tag's tarball and pushes the tap. A failure stops the freeze at that part and step, and says
-   which. Running `vrm freeze` again resumes there. Nothing that was pushed is ever undone.
+   which. Running `vrm freeze` again resumes there. Nothing that was pushed is ever undone. A
+   part's branch that moved since the cut (a fix after its tag) stops it: put the branch back, or
+   record its new head with `vrm head <release> <part> [commit]`.
 4. **Record.** vrm writes the release's record, a document in the docs store
    (`releases/<release>-<version>.md`, type `release`), with the outcome of every step. The next
    release's window starts from it.
@@ -41,8 +48,9 @@ It depends on anfs/anfs and anfs/rsm, and reads the docs store through dsm.
 | `vrm show <release>` | One resource: its parts, notes and gate, and where each part's checkout is |
 | `vrm status <release>` | The release under way: `STAGE PART STEP OUTCOME DETAIL` |
 | `vrm cut <release> [-n] [-f] [--version X.Y.Z]` | Start a release: its window and its version (default: the resource's, without its pre-release) |
-| `vrm gate <release> [-n]` | Reconcile the window (`rsm run`). Blocking findings stop it |
-| `vrm freeze <release> [-n]` | Version, tag and push each part in order, wait for what a part releases, set a tap's formula. `-n` lists the steps left, and prints the formula as it would be |
+| `vrm gate <release> [-n] [-y]` | Reconcile the window (`rsm run`). Blocking findings stop it, unless the person goes on past them (asked; `-y`) |
+| `vrm freeze <release> [-n] [-y]` | Check each part's CI, version, tag and push it in order, watch its tag's run and wait for what it releases, set a tap's formula. `-n` lists the steps left, and prints the formula as it would be; `-y` goes on past a failed CI or a stopped gate |
+| `vrm head <release> <part> [commit]` | Record a part's new head (default: its branch's now) in the release under way, once its freeze has begun |
 | `vrm record <release> [--no-commit]` | Write the release's record in the docs store, and commit it with the notes report |
 | `vrm bump [-n] [--pre-push]` | In a part's checkout: raise what its branch changed to the next pre-release |
 | `vrm config list \| set NAME=value` | vrm's settings |
@@ -175,7 +183,10 @@ it can be fetched already, and a placeholder before the tag is pushed.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `VRM_WAIT_TIMEOUT` | 3600 | Seconds a freeze waits for a part's sums, or its formula's tarball, to appear before it stops there |
-| `VRM_WAIT_INTERVAL` | 30 | Seconds between asks for them |
+| `VRM_WAIT_INTERVAL` | 30 | Seconds between asks for them, and between reads of a part's CI runs |
+| `VRM_RUN_APPEAR` | 120 | Seconds the artifacts step waits for the run a tag started to show, before it waits for the sums alone |
+| `VRM_GITHUB_HOST` | github.com | A part whose remote is on this host has its CI runs read |
+| `VRM_GITHUB_API` | https://api.github.com | Where they are read; no login for a public repo, `GH_TOKEN` (else `GITHUB_TOKEN`) sent when set |
 | `VRM_CHECKOUTS` | (none) | More directories, colon-separated, where a part's checkout may be |
 
 ## Between releases: `vrm bump`

@@ -114,3 +114,79 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   [ "$status" -eq 1 ]
   [[ "$output" == *"steps.freeze names wrangler-build: vrm runs no plugins yet"* ]]
 }
+
+@test "gate -y goes on past blocking findings: overridden, the notes written; the record names the override and its findings (anfs-ov2uo)" {
+  publish_sums v0.2.0
+  commit_at spaces/acme/docs 9000 "done too" items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit: core\n')"
+  export RSM_NOW=$(( T0 + 7 * 3600 )) VRM_NOW=$(( T0 + 7 * 3600 ))
+  vrm cut acme
+  run vrm gate acme -y
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"the gate overridden (-y), past 1 findings"* ]]
+  st="$XDG_STATE_HOME/vrm/acme/current.json"
+  [ "$(jq -r '"\(.gate.outcome) \(.gate.override.by) \(.gate.override.findings | map(.subject) | join(","))"' "$st")" = "overridden -y acme-n0ev" ]
+  [ -f reports/2026-12-15T0700-release-notes.md ]
+  run vrm freeze acme
+  [ "$status" -eq 0 ]
+  run vrm record acme
+  [ "$status" -eq 0 ]
+  f=releases/acme-0.2.0.md
+  fm=$(yq --front-matter=extract -o=json -I=0 . "$f")
+  [ "$(jq -r '"\(.gate.outcome) \(.gate.override.by) \(.gate.override.findings[0].check) \(.gate.override.findings[0].subject)"' <<< "$fm")" = "overridden -y claim acme-n0ev" ]
+  grep -q '^## The gate overridden$' "$f"
+  grep -q '^- blocking claim acme-n0ev: ' "$f"
+}
+
+@test "freeze -y on a gate that stopped: gated again and gone on past, then frozen" {
+  publish_sums v0.2.0
+  commit_at spaces/acme/docs 9000 "done too" items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit: core\n')"
+  export RSM_NOW=$(( T0 + 7 * 3600 )) VRM_NOW=$(( T0 + 7 * 3600 ))
+  vrm cut acme
+  run vrm gate acme
+  [ "$status" -eq 1 ]
+  run vrm freeze acme -y
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"the gate overridden (-y)"*"frozen, 3 parts tagged v0.2.0"* ]]
+  [ "$(jq -r .gate.outcome "$XDG_STATE_HOME/vrm/acme/current.json")" = overridden ]
+}
+
+@test "head: a part's new head recorded once its freeze has begun (a fix after its tag); refused before, and for a commit without the one recorded (anfs-ov2uo)" {
+  rt="$HOME/spaces/acme/runtime"
+  vrm cut acme
+  vrm gate acme
+  run vrm head acme runtime
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"its freeze has not begun: cut it again"* ]]
+  run vrm freeze acme
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"stopped at runtime's artifacts"* ]]
+  old=$(git -C "$rt" rev-parse main)
+  # the fix, on main after the tag: freeze stops on the branch that moved, naming the way on
+  commit_at spaces/acme/runtime 7300 "$(printf 'runtime: the fix\n\nDsm-Item: acme-d0n1')" fix.go 'package main\n'
+  new=$(git -C "$rt" rev-parse main)
+  run vrm freeze acme
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"record its new head (vrm head acme runtime)"* ]]
+  run vrm head acme nope
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no part nope"* ]]
+  run vrm head acme runtime "$old~1"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"does not hold ${old:0:12}"* ]]
+  run vrm head acme runtime
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"runtime"*"head"*"${old:0:12} → ${new:0:12} (1 commits)"* ]]
+  [[ "$output" == *"v0.2.0 is on ${old:0:12}, not ${new:0:12}: the tag is not moved here"* ]]
+  [ "$(jq -r '.parts[] | select(.name == "runtime") | .head' "$XDG_STATE_HOME/vrm/acme/current.json")" = "$new" ]
+  run vrm head acme runtime
+  [[ "$output" == *"nothing changed"* ]]
+  # the person moves the tag; the freeze goes on from the new head
+  git -C "$rt" tag -f -a v0.2.0 -m "acme 0.2.0" "$new" >/dev/null
+  git -C "$rt" push -q -f origin main refs/tags/v0.2.0
+  publish_sums v0.2.0
+  run vrm freeze acme
+  [ "$status" -eq 0 ]
+  vrm record acme
+  grep -q "| cut | runtime | head | ok | ${old:0:12}..${new:0:12}: 1 commits, recorded by vrm head |" releases/acme-0.2.0.md
+  [ "$(yq --front-matter=extract -r '.window.to.commits.runtime' releases/acme-0.2.0.md)" = "$new" ]
+}

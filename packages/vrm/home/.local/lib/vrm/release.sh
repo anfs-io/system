@@ -318,9 +318,10 @@ _vr_step() {
     --arg s "$1" --arg p "$2" --arg t "$3" --arg o "$4" --arg d "$5" --arg at "$REPLY"
 }
 
-# True when <stage> <part> <step> is done (ok, or nothing to do)
+# True when <stage> <part> <step> is done (ok, nothing to do, kept, or waived: gone on past by -y
+# or the person)
 _vr_step_done() {
-  jq -e --arg s "$1" --arg p "$2" --arg t "$3" '(.steps // []) | any(.stage == $s and .part == $p and .step == $t and (.outcome == "ok" or .outcome == "none" or .outcome == "kept"))' <<< "$VST" >/dev/null
+  jq -e --arg s "$1" --arg p "$2" --arg t "$3" '(.steps // []) | any(.stage == $s and .part == $p and .step == $t and (.outcome | IN("ok", "none", "kept", "waived")))' <<< "$VST" >/dev/null
 }
 
 # The parts' checkouts and branches from the state into VP_DIR, VP_BRANCH (the resource's parts

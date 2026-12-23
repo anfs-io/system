@@ -1499,17 +1499,25 @@ remote's address. Its README has the commands and the fields.
 
 - **Stages**: cut (the window: the last release's record in the store, else the parts' tags, to
   each branch now), gate (rsm's run of the notes' report over the window; `gate.waits` says what
-  stops it), freeze (per part: versions, pins, notes, tag, push, artifacts), record (a `release`
-  document of the store, `releases/<release>-<version>.md`, every step's outcome). Each step is
-  written to `$VRM_STATE_HOME/<release>/current.json` as it happens: a failure stops there and
-  says the part and the step, and freeze again resumes at it. Pushed is never undone.
+  stops it; the person may go on past its findings, at a terminal or `-y`, and the record names
+  the override and the findings), freeze (per part: ci, versions, pins, notes, tag, push,
+  artifacts), record (a `release` document of the store, `releases/<release>-<version>.md`, every
+  step's outcome). Each step is written to `$VRM_STATE_HOME/<release>/current.json` as it happens:
+  a failure stops there and says the part and the step, and freeze again resumes at it. Pushed is
+  never undone; a part's branch that moved after its tag is recorded with `vrm head`.
+- **CI before the tag, and the tag's run** (anfs-ov2uo): `ci` reads the last CI run at the
+  cut's commit (a failure stops before the part is changed; asked first, `-y` tags anyway, the
+  step `waived`), and `artifacts` watches the run the tag started, stopping at once on a failure
+  with its job, step and link, before it waits for the sums. The runs are GitHub Actions'
+  (`VRM_GITHUB_HOST`, `VRM_GITHUB_API`; `GH_TOKEN` when set): the one forge vrm reads; another's
+  are unknown, said, never a stop.
 - **Policy is the resource's**: the tags' form, the notes' report and place, what the gate
   waits on, where a part releases to; vrm.env holds only this machine's (how long and how often
   the freeze waits for a part's sums, more checkouts).
 - **Where a part releases to is data**: `releases_to: {sums: <URL template>}` (`vrm help
   releases-to`), `{web}` (from the checkout's remote: ssh and https forms to `https://host/path`),
-  `{tag}`, `{version}` filled in; vrm asks for it over plain HTTP until it appears. vrm names no
-  forge: the template is in the forge's own form. Public files only.
+  `{tag}`, `{version}` filled in; vrm asks for it over plain HTTP until it appears. The template
+  names no forge: it is in the forge's own form. Public files only.
 - **Events**: `release.frozen` and `release.recorded`, subject `<release>/<version>`
   (`anfs_event_log --at` the store). Their catalog entry in anfs-io/events is proposed in
   anfs-s1gc3, not yet in REGISTRY.md.
@@ -1538,6 +1546,9 @@ whether it applies, so a repo none applies to is untouched.
   `anfs.layering warn|off`, `anfs.layeringCheck`).
 - anfs/anfs's pre-push: patch bumps of what a push changed, only where `git config anfs.bump
   patch` asks for them.
+- anfs/dsm's commit-msg: in a repo a docs store counts (its source or one of its repos, a worktree
+  included: `dsm store list`), a message with no `Dsm-Item:` trailer gets a warning, never a
+  refusal; merges and fixups are skipped, and a dsm it cannot run leaves it silent.
 - anfs/vrm's pre-push: `vrm bump --pre-push`, in a repo a release names as a part
   (`vrm.bump off`). A bump commits `versions: ...` and refuses the push with `bumped: push
   again`; `anfs source push` and `wsm repo push` push once more.

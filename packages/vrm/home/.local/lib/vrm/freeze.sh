@@ -4,6 +4,9 @@
 #
 # The freeze runs, part by part in the resource's order, the steps each needs:
 #
+#   ci         the last CI run at the commit cut found on the part's branch: a failure stops the
+#              freeze before anything is changed there (asked first at a terminal; -y goes on,
+#              the step recorded waived); none found, or a forge vrm cannot read: said, not a stop
 #   versions   every resource of the part (lib/anfs/meta.sh's kinds) and, in the part that holds
 #              it, the release resource itself, set to the release's version; one commit
 #   pins       the part's pins files (pins:): each pin whose repo: is an earlier releasing part's
@@ -12,8 +15,10 @@
 #              (<major>-<minor>.md); one written by hand there is kept
 #   tag        the release's tag on the part's branch (annotated)
 #   push       the branch and the tag to the part's remote (--no-verify: the versions are set)
-#   artifacts  for a part with releases_to: its sums file (releases_to.sums, {web} {tag} {version}
-#              filled in) asked for over plain HTTP until it appears (vrm help releases-to)
+#   artifacts  for a part with releases_to: the workflow run its tag started, watched until it
+#              ends (a failure stops the freeze at once, naming the job, the step and the run's
+#              link); then its sums file (releases_to.sums, {web} {tag} {version} filled in) asked
+#              for over plain HTTP until it appears (vrm help releases-to)
 #   formula    for a part with a formula: its tag's tarball (formula.url, filled in) fetched until
 #              it can be, twice, the same sum both times; each formula's (file: one, or a list:
 #              one release, several formulas) url, sha256 (and version, when it has that line) set
@@ -66,7 +71,141 @@ _vr_def_in() {
   return 0
 }
 
+# --- CI: the runs a part's forge reports ----------------------------------------------------------
+#
+# GitHub Actions' runs, read from its REST API (VRM_GITHUB_API, https://api.github.com): no login
+# for a public repo; GH_TOKEN (else GITHUB_TOKEN), when set, is sent, for a private one and a
+# higher rate limit. A part is read when its remote's web address is on VRM_GITHUB_HOST
+# (github.com); any other forge's runs are unknown to vrm, and said so.
+
+# Part <i>'s repo on GitHub into VR_CI_REPO (owner/name) and VR_CI_WEB; 1 when it is not there
+_vr_ci_repo() {
+  local i="$1" u
+  VR_CI_REPO="" VR_CI_WEB=""
+  u=$(git -C "${VP_DIR[$i]}" remote get-url "${VP_REMOTE[$i]}" 2>/dev/null) || return 1
+  _vr_web_of "$u" || return 1
+  [[ "$REPLY" == "https://${VRM_GITHUB_HOST:-github.com}/"*/* ]] || return 1
+  VR_CI_WEB="$REPLY" VR_CI_REPO="${REPLY#https://*/}"
+}
+
+# GET <path> (and query) of the API into REPLY (its JSON); 1 with REPLY why (the HTTP status, a
+# rate limit named)
+_vr_ci_get() {
+  local url="${VRM_GITHUB_API:-https://api.github.com}/$1" out hdr="" code tok="${GH_TOKEN:-${GITHUB_TOKEN:-}}" body
+  local -a auth=()
+  out=$(mktemp "${TMPDIR:-/tmp}/vrm-ci.XXXXXX")
+  # the token from a file only this user reads (mktemp's), never in curl's arguments (ps shows those)
+  if [[ -n "$tok" ]]; then
+    hdr=$(mktemp "${TMPDIR:-/tmp}/vrm-ci-h.XXXXXX")
+    printf 'Authorization: Bearer %s\n' "$tok" > "$hdr"
+    auth=(-H "@$hdr")
+  fi
+  code=$(curl -sS -L --connect-timeout 10 --max-time 30 -H 'Accept: application/vnd.github+json' \
+    -H 'X-GitHub-Api-Version: 2022-11-28' ${auth[@]+"${auth[@]}"} -o "$out" -w '%{http_code}' -- "$url" 2>/dev/null) || code="${code:-000}"
+  body=$(< "$out"); rm -f -- "$out" ${hdr:+"$hdr"}
+  if [[ "$code" == 200 ]] && jq -e . >/dev/null 2>&1 <<< "$body"; then REPLY="$body"; return 0; fi
+  case "$code" in
+    000) REPLY="GitHub's API did not answer" ;;
+    403 | 429) REPLY="GitHub's API said HTTP $code$(jq -r '.message // "" | if test("rate limit"; "i") then " (its rate limit: set GH_TOKEN)" else "" end' <<< "$body" 2>/dev/null)" ;;
+    404) REPLY="GitHub's API has no $VR_CI_REPO (HTTP 404: private? set GH_TOKEN)" ;;
+    *) REPLY="GitHub's API said HTTP $code" ;;
+  esac
+  return 1
+}
+
+# The runs at <sha> whose head is <ref> (a branch, or the tag a tag's push started them for), the
+# last of each workflow, into REPLY (a JSON list); 1 with REPLY why
+_vr_ci_runs() {
+  _vr_ci_get "repos/$VR_CI_REPO/actions/runs?head_sha=$2&per_page=100" || return 1
+  REPLY=$(jq -c --arg r "$1" '[(.workflow_runs // [])[] | select(.head_branch == $r)] | group_by(.workflow_id) | map(max_by(.id))' <<< "$REPLY")
+}
+
+# What failed in run <id> (<its JSON>), into REPLY: its workflow, the first failed job and its
+# first failed step, and the run's link
+_vr_ci_failure() {
+  local id="$1" run="$2" what="" url name
+  url=$(jq -r '.html_url // ""' <<< "$run") name=$(jq -r '.name // "the run"' <<< "$run")
+  if _vr_ci_get "repos/$VR_CI_REPO/actions/runs/$id/jobs?filter=latest&per_page=100"; then
+    what=$(jq -r 'def bad: . != null and (IN("success", "skipped", "neutral") | not);
+      [(.jobs // [])[] | select(.conclusion | bad)] | first // empty |
+      "job \(.name), step \([(.steps // [])[] | select(.conclusion | bad)] | first // {name: "?"} | .name)"' <<< "$REPLY")
+  fi
+  REPLY="$name $(jq -r '.conclusion' <<< "$run")${what:+: $what}${url:+ ($url)}"
+}
+
+# Watch part <i>'s runs at <sha> for <ref> until they end: 0 all passed, 1 one failed, 2 none seen
+# in <appear> seconds or the API not read (unknown), 3 still running at VRM_WAIT_TIMEOUT. Each
+# says itself in VR_CI_WHY. Polled every VRM_WAIT_INTERVAL seconds
+_vr_ci_watch() {
+  local i="$1" ref="$2" sha="$3" appear="$4" limit="${VRM_WAIT_TIMEOUT:-3600}" every="${VRM_WAIT_INTERVAL:-30}" start runs bad run
+  [[ "$limit" =~ ^[0-9]+$ ]] || limit=3600
+  [[ "$every" =~ ^[0-9]+$ && "$every" -gt 0 ]] || every=30
+  start=$EPOCHSECONDS VR_CI_WHY=""
+  while :; do
+    _vr_ci_runs "$ref" "$sha" || { VR_CI_WHY="$REPLY: its runs are unknown"; return 2; }
+    runs="$REPLY"
+    if [[ "$(jq length <<< "$runs")" -gt 0 ]]; then
+      bad=$(jq -c 'map(select(.status == "completed" and (.conclusion | IN("success", "skipped", "neutral") | not))) | first // empty' <<< "$runs")
+      if [[ -n "$bad" ]]; then
+        _vr_ci_failure "$(jq -r .id <<< "$bad")" "$bad"; VR_CI_WHY="$REPLY"; return 1
+      fi
+      if jq -e 'all(.status == "completed")' <<< "$runs" >/dev/null; then
+        VR_CI_WHY="$(jq -r 'map(.name) | join(", ")' <<< "$runs") passed ($(jq -r 'first.html_url // ""' <<< "$runs"))"
+        return 0
+      fi
+      run=$(jq -r 'map(select(.status != "completed")) | first | "\(.name) (\(.html_url // ""))"' <<< "$runs")
+      if (( EPOCHSECONDS - start + every > limit )); then
+        VR_CI_WHY="$run still running after ${limit}s (VRM_WAIT_TIMEOUT): freeze again to wait again"; return 3
+      fi
+    elif (( EPOCHSECONDS - start + every > appear )); then
+      VR_CI_WHY="no run at ${sha:0:12} for $ref on GitHub: unknown"; return 2
+    fi
+    sleep "$every"
+  done
+}
+
+# Ask to go on past <what> (one line, said first): 0 with -y (VR_BY "-y"), or when the person says
+# y at a terminal (fd 4: the command's own stdin, saved by freeze and gate; VR_BY "the person, at
+# a terminal"); 1 otherwise: no terminal and no -y, --json, or another answer
+_vr_go_on() {
+  local what="$1" question="$2" answer=""
+  VR_BY=""
+  if ${CLI_OPT[yes]:-false}; then VR_BY="-y"; return 0; fi
+  ! _cli_json_on || return 1
+  [[ -t 4 ]] 2>/dev/null || return 1
+  anfs_warn "$what"
+  read -r -p "$question [y/N] " answer <&4 || return 1
+  [[ "$answer" == [yY]* ]] || return 1
+  VR_BY="the person, at a terminal"
+}
+
 # --- The steps ----------------------------------------------------------------------------------
+
+# Part <i>'s CI at the commit cut found on its branch (its head then: vrm's own commits come later,
+# never pushed before the tag): a failure stops the freeze unless the person goes on (_vr_go_on)
+_vr_do_ci() {
+  local i="$1" part="${VP_NAME[$1]}" sha rc
+  if _vr_step_done freeze "$part" tag; then VR_DETAIL="no check: tagged already"; return 0; fi
+  sha=$(jq -r --arg n "$part" '.parts[] | select(.name == $n) | .cut // .head' <<< "$VST")
+  if ! _vr_ci_repo "$i"; then
+    VR_DETAIL="no CI read: ${VP_REMOTE[$i]} is not on ${VRM_GITHUB_HOST:-github.com} (vrm reads GitHub Actions' runs only): unknown"
+    return 0
+  fi
+  _vr_ci_watch "$i" "${VP_BRANCH[$i]}" "$sha" 0; rc=$?
+  case $rc in
+    0) VR_DETAIL="${VP_BRANCH[$i]} at ${sha:0:12}: $VR_CI_WHY"; return 0 ;;
+    2) VR_DETAIL="no CI known: $VR_CI_WHY"; return 0 ;;
+    3) VR_DETAIL="${VP_BRANCH[$i]} at ${sha:0:12}: $VR_CI_WHY"; return 1 ;;
+  esac
+  VR_DETAIL="${VP_BRANCH[$i]} at ${sha:0:12}: $VR_CI_WHY"
+  if _vr_go_on "$part: its CI failed: $VR_DETAIL" "Tag $part anyway?"; then
+    VR_OUTCOME=waived VR_DETAIL+="; tagged anyway ($VR_BY)"
+    return 0
+  fi
+  VR_DETAIL+=": fix it and push (then vrm head), rerun it, or freeze -y to tag anyway"
+  return 1
+}
+
 
 _vr_do_versions() {
   local i="$1" v="$VR_VERSION" f n=0
@@ -169,13 +308,30 @@ _vr_do_push() {
 # every VRM_WAIT_INTERVAL seconds until it appears or VRM_WAIT_TIMEOUT runs out; its
 # "<sha256>  <file>" lines into the state, for a later part's pins. Public files only
 _vr_do_artifacts() {
-  local i="$1" limit="${VRM_WAIT_TIMEOUT:-3600}" every="${VRM_WAIT_INTERVAL:-30}" url out start left code last="" sums n
+  local i="$1" limit="${VRM_WAIT_TIMEOUT:-3600}" every="${VRM_WAIT_INTERVAL:-30}" url out start left code last="" sums n tag sha rc run=""
   [[ "$limit" =~ ^[0-9]+$ ]] || limit=3600
   [[ "$every" =~ ^[0-9]+$ && "$every" -gt 0 ]] || every=30
   _vr_sums_url "$i" "$VR_VERSION" || { VR_DETAIL="$REPLY"; return 1; }
   url="$REPLY"
-  out=$(mktemp "${TMPDIR:-/tmp}/vrm-sums.XXXXXX")
   start=$EPOCHSECONDS
+  # The run the tag started, on a forge vrm reads (anfs-ov2uo): its failure stops the freeze at
+  # once; the sums are waited for once it passed, or when no run is known (VRM_RUN_APPEAR)
+  _vr_tag "$VR_VERSION"; tag="$REPLY"
+  if _vr_ci_repo "$i"; then
+    sha=$(git -C "${VP_DIR[$i]}" rev-parse -q --verify "refs/tags/$tag^{commit}" 2>/dev/null) || sha=""
+    local appear="${VRM_RUN_APPEAR:-120}"
+    [[ "$appear" =~ ^[0-9]+$ ]] || appear=120
+    if [[ -n "$sha" ]]; then
+      _vr_ci_watch "$i" "$tag" "$sha" "$appear"; rc=$?
+      case $rc in
+        0) run="the run $VR_CI_WHY" ;;
+        1) VR_DETAIL="the run $tag started failed: $VR_CI_WHY: fix it, then rerun it (or move the tag), then freeze again"; return 1 ;;
+        2) run="$VR_CI_WHY" ;;
+        3) VR_DETAIL="the run $tag started: $VR_CI_WHY"; return 1 ;;
+      esac
+    fi
+  fi
+  out=$(mktemp "${TMPDIR:-/tmp}/vrm-sums.XXXXXX")
   while :; do
     left=$(( start + limit - EPOCHSECONDS ))
     (( left > 0 )) || left=1
@@ -195,8 +351,7 @@ _vr_do_artifacts() {
   n=$(jq length <<< "$sums")
   [[ "$n" -gt 0 ]] || { VR_DETAIL="$url holds no sums (<sha256>  <file> a line)"; return 1; }
   _vr_state_set '.artifacts[$p] = $s' --arg p "${VP_NAME[$i]}" --argjson s "$sums"
-  _vr_tag "$VR_VERSION"
-  VR_DETAIL="$n artifacts of $REPLY"
+  VR_DETAIL="$n artifacts of $tag${run:+; $run}"
 }
 
 # --- The formula ---------------------------------------------------------------------------------
@@ -348,6 +503,7 @@ _vr_run_step() {
 # The steps part <i> needs, in order, one a line
 _vr_part_steps() {
   local i="$1"
+  echo ci
   echo versions
   [[ -z "${VP_PINS[$i]}" ]] || echo pins
   [[ "${VP_NAME[$i]}" != "$VR_NOTES_PART" ]] || echo notes
