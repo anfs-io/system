@@ -43,7 +43,7 @@ fi
 source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
-for _lib in log.sh cli.sh table.sh files.sh config.sh sources.sh resolve.sh; do
+for _lib in log.sh cli.sh table.sh files.sh config.sh sources.sh resolve.sh schedule.sh; do
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_lib"
 done
@@ -118,8 +118,11 @@ RSM_NARRATIVE names (rsm help narrative); with none, rsm writes the counted
 sections only. Written to the store's reports/<YYYY-MM-DD>THHMM-<entry>.md,
 its front matter the window, the counts, the findings and the scores.
 Nothing done in the window: nothing written. Exit 1 when it has findings,
-or is held by them (waits:)." \
-  --arg "entry..." \
+or is held by them (waits:). --due: the entries whose schedule: says so
+(what anfsd runs), of the store or, with -a, of every store." \
+  --arg "[entry...]" \
+  --opt "--due: Only the entries whose schedule: is due (none given: all of them)" \
+  --opt "-a --all: With --due: every store dsm finds" \
   --opt "--since when: The start (default: where the last report ended)" \
   --opt "--until when: The end (default now)" \
   --opt "--store name: The store, by its label (dsm store list)" \
@@ -178,7 +181,8 @@ Settings, in the resource or again in an entry (the entry's win):
   blocking, all: whether findings hold the report), since (the first
   window's start, default 7d), appendix (findings, counts, none),
   severity ({claim: blocking, untrailered: minor, ...}), subspace_report,
-  schedule (kept; schedules come with anfsd's rules).
+  schedule (daily 06:00, weekly mon 06:00, every 6h: rsm run --due,
+  which anfsd runs).
 
 The reconcile's findings: claim (done, and no commit names the item),
 untrailered (commits with no Dsm-Item:), unknown-item (a trailer naming no
@@ -390,8 +394,11 @@ p("Scores: claim accuracy \($R.scores.claim_accuracy // "-"), coverage \($R.scor
 
 cmd_run() {
   _rs_store_lib
-  _rs_store
   local dry=${CLI_OPT[dry-run]:-false} name rc=0 failed=0 written=0
+  if ${CLI_OPT[due]:-false}; then _rs_run_due "$@"; return; fi
+  ${CLI_OPT[all]:-false} && cli_usage_err "-a is for --due: rsm run --due -a"
+  [[ $# -gt 0 ]] || cli_usage_err "give an entry (rsm space), or --due"
+  _rs_store
   for name in "$@"; do _rs_entry_or_fail "$name"; done
   anfs_item_width 56
   for name in "$@"; do
@@ -501,6 +508,52 @@ _rs_run_one() {
   ! $notify || _rs_notify "rsm: ${P_SPACE[$RS_I]:-${P_NAME[$RS_I]}}" "The $RE_NAME report is written"
   anfs_result file "$file" entry "$RE_NAME" findings# 0
   return 0
+}
+
+# rsm run --due [-a] [entry...]: each entry of the store (or every store) whose schedule: is due,
+# its last run this machine's (RSM_STATE_HOME/runs/<store>/<entry>) or its last report's end
+_rs_run_due() {
+  local -a stores=()
+  local i e name sched last f now n=0 bad=0
+  if ${CLI_OPT[all]:-false}; then
+    [[ $# -eq 0 ]] || cli_usage_err "-a and entries: one or the other"
+    _stores_load
+    for i in "${!P_NAME[@]}"; do
+      [[ "${P_STATUS[$i]}" == ok && "${P_STYPE[$i]:-docs}" != register ]] && stores+=("$i")
+    done
+  else
+    _rs_store
+    stores=("$RS_I")
+  fi
+  anfs_item_width 56
+  _rs_now; now="$REPLY"
+  for RS_I in ${stores[@]+"${stores[@]}"}; do
+    while IFS= read -r e; do
+      [[ -n "$e" ]] || continue
+      name=$(jq -r .name <<< "$e") sched=$(jq -r '.schedule // "" | tostring' <<< "$e")
+      [[ $# -eq 0 ]] || [[ " $* " == *" $name "* ]] || continue
+      [[ -n "$sched" && "$sched" != none ]] || continue
+      if ! anfs_schedule_valid "$sched"; then
+        anfs_warn "${P_SPACE[$RS_I]:-${P_NAME[$RS_I]}}: $name: schedule: $sched: $ANFS_SCHEDULE_HELP"; bad=1; continue
+      fi
+      f="$RSM_STATE_HOME/runs/${P_SID[$RS_I]//\//-}/$name"
+      last=0
+      [[ ! -f "$f" ]] || IFS= read -r last < "$f" || true
+      [[ "$last" =~ ^[0-9]+$ ]] || last=0
+      local end
+      end=$(_rs_written "${P_SCANON[$RS_I]}" "$name" | tail -n 1 | jq -r '.fm.window.to.at // ""' 2>/dev/null) || end=""
+      if [[ -n "$end" ]] && _rs_when "$end" && (( REPLY > last )); then last="$REPLY"; fi
+      anfs_schedule_due "$sched" "$now" "$last" || continue
+      _rs_entry "$RS_I" "$name" || { anfs_warn "$name: its report is in no source (rsm list)"; bad=1; continue; }
+      n=$(( n + 1 ))
+      local rc=0
+      _rs_run_one || rc=$?
+      case "$rc" in 0|1) ;; *) bad=1 ;; esac
+      if ! $dry; then mkdir -p -- "${f%/*}" && printf '%s\n' "$now" > "$f"; fi
+    done < <(_rs_entries "$RS_I" | jq -c '.[]')
+  done
+  [[ $n -gt 0 ]] || anfs_info "nothing is due"
+  return "$bad"
 }
 
 cmd_check() {

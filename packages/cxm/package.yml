@@ -11,6 +11,8 @@ depends:
   - rsm
 # ~/.local/lib/cxm is one link: the gathering and rendering (context.sh), the detectors (data)
 links: [.local/lib/cxm/]
-# rpc: true lets anfs rpc run cxm; which commands are reads is cxm's cli_cmd --grant read
+# rpc: true lets anfs rpc run cxm; schedule: anfsd's clock (anfs-qn379) asks every 15 minutes, and
+# cxm gathers only the spaces whose context.schedule is due (none: nothing runs)
 meta:
   rpc: true
+  schedule: {name: context, every: 15m, run: [cxm, gather, --due, -a, --commit], timeout: 10m}

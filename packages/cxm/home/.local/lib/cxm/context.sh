@@ -36,47 +36,8 @@ _cx_secs() {
   REPLY=$(( 10#${BASH_REMATCH[1]} * u ))
 }
 
-# The latest time <schedule> fell due at or before <now> into REPLY (epoch); 1 for none (none, or
-# a schedule this does not read):
-#   every <n>m|h|d       REPLY: <last> + n (0 when it never ran)
-#   daily HH:MM          every day at that local time
-#   weekly <day> HH:MM   mon .. sun, at that local time
-_cx_due_at() {
-  local s="$1" now="$2" last="${3:-0}" h m s0 mid wd want back
-  case "$s" in
-    none|"") return 1 ;;
-    "every "*)
-      _cx_secs "${s#every }" || return 1
-      REPLY=$(( last > 0 ? last + REPLY : 0 )); return 0 ;;
-  esac
-  local re='^(daily|weekly (mon|tue|wed|thu|fri|sat|sun)) ([0-2][0-9]):([0-5][0-9])$'
-  [[ "$s" =~ $re ]] || return 1
-  local kind="${BASH_REMATCH[1]}" day="${BASH_REMATCH[2]}"
-  h=$(( 10#${BASH_REMATCH[3]} )) m=$(( 10#${BASH_REMATCH[4]} ))
-  local LC_ALL=C th tm ts
-  printf -v th '%(%H)T' "$now"; printf -v tm '%(%M)T' "$now"; printf -v ts '%(%S)T' "$now"
-  mid=$(( now - 10#$th * 3600 - 10#$tm * 60 - 10#$ts ))
-  s0=$(( mid + h * 3600 + m * 60 ))
-  if [[ "$kind" == daily ]]; then
-    (( s0 <= now )) || s0=$(( s0 - 86400 ))
-  else
-    printf -v wd '%(%u)T' "$now"
-    case "$day" in mon) want=1 ;; tue) want=2 ;; wed) want=3 ;; thu) want=4 ;; fri) want=5 ;; sat) want=6 ;; sun) want=7 ;; esac
-    back=$(( (wd - want + 7) % 7 ))
-    s0=$(( s0 - back * 86400 ))
-    (( s0 <= now )) || s0=$(( s0 - 7 * 86400 ))
-  fi
-  REPLY="$s0"
-}
-
-# True when <schedule> is due at <now>, the last run at <last> (0: never): never run, or the
-# latest time it fell due is after the last run (every: that long has passed since it)
-_cx_is_due() {
-  local s="$1" now="$2" last="$3"
-  _cx_due_at "$s" "$now" "$last" || return 1
-  (( last == 0 )) && return 0
-  if [[ "$s" == "every "* ]]; then (( now >= REPLY )); else (( REPLY > last )); fi
-}
+# Whether <schedule> is due at <now>, the last run at <last> (lib/anfs/schedule.sh)
+_cx_is_due() { anfs_schedule_due "$@"; }
 
 # --- The definition -------------------------------------------------------------------------------
 
@@ -87,7 +48,7 @@ CX_KEYS="schedule since repos events composition reports max_lines"
 # jq: the problems of a definition (. the context: value), one string each
 # shellcheck disable=SC2016
 _CX_JQ_PROBLEMS='
-def sched: test("^(none|every [0-9]+[mhd]|daily [0-2][0-9]:[0-5][0-9]|weekly (mon|tue|wed|thu|fri|sat|sun) [0-2][0-9]:[0-5][0-9])$");
+def sched: test("^(none|every [0-9]+[mhd]|daily ([01][0-9]|2[0-3]):[0-5][0-9]|weekly (mon|tue|wed|thu|fri|sat|sun) ([01][0-9]|2[0-3]):[0-5][0-9])$");
 if type != "object" then ["context: is a map of settings (cxm help contexts)"] else
   [ (keys[] | select(. as $k | $keys | index([$k]) | not) | "context.\(.): not a setting cxm reads"),
     (select(has("schedule") and ((.schedule | type) != "string" or (.schedule | sched | not))) |

@@ -198,3 +198,19 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
   run cxm show nope
   [ "$status" -eq 1 ]
 }
+
+@test "anfsd's job (package.yml meta.schedule): cxm gather --due -a --commit, every 15m; nothing due is exit 0" {
+  [ "$(yq -o=json -I=0 '.meta.schedule' "$CPKG/package.yml")" = '{"name":"context","every":"15m","run":["cxm","gather","--due","-a","--commit"],"timeout":"10m"}' ]
+  run cxm $(yq -r '.meta.schedule.run[1:] | join(" ")' "$CPKG/package.yml")
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"acme"*"written"* ]]
+  [ "$(git -C "$HOME/src" log -1 --format=%s)" = "cxm: CONTEXT.md of acme" ]
+  run cxm gather --due -a --commit
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nothing is due"* ]]
+  yq -i '.context.schedule = "none"' "$HOME/src/spaces/acme/space.yml"
+  export CXM_NOW=$(( CXM_NOW + 7 * 86400 ))
+  run cxm gather --due -a --commit
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nothing is due"* ]]
+}

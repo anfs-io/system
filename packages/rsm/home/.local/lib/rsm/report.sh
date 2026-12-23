@@ -32,7 +32,8 @@
 #                source: entries) narrowed to these (default all, and the store)
 #   subspaces    (an entry's) the spaces below it reads, by name (default all)
 #   subspace_report  the resource whose reports a rollup reads in the subspaces (default any)
-#   schedule     kept for when schedules run from anfsd's rules; rsm does not act on it yet
+#   schedule     when the entry is due (lib/anfs/schedule.sh: daily 06:00, weekly mon 06:00, every 6h):
+#                rsm run --due, which anfsd runs (rsm's meta.schedule)
 
 RS_KIND=reports RS_MARKER=report.md
 # shellcheck disable=SC2016

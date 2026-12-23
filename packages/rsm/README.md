@@ -34,7 +34,7 @@ ppm install anfs/rsm
 | `rsm space` | The space's entries (`space.yml`'s `reports:`): `ENTRY REPORT AUDIENCE READS LAST` |
 | `rsm facts <entry> [--since] [--until]` | The facts of the entry's window, gathered with no AI: claims, evidence, findings, scores (`--json`: what the narrative is given) |
 | `rsm activity [--since] [--until] [--repos a,b]` | What the space did in a window, with no entry and no reconcile: its repos' commits by trailer, versions, branches, the store's items and decisions, the events (`--json`: what other tools read; cxm does) |
-| `rsm run <entry>... [-n] [-f] [--commit] [--notify]` | Write the reports: `reports/<YYYY-MM-DD>THHMM-<entry>.md` in the store |
+| `rsm run <entry>... [-n] [-f] [--commit] [--notify]`; `rsm run --due [-a]` | Write the reports: `reports/<YYYY-MM-DD>THHMM-<entry>.md` in the store |
 | `rsm check <file>` | Check a report's narrative against its window's facts, gathered again: `CHECK DETAIL` |
 | `rsm history [entry]` | The reports written in the store: `DOCUMENT ENTRY END FINDINGS COVERAGE` (DOCUMENT: the written report) |
 | `rsm config list \| set NAME=value` | rsm's settings |
@@ -109,7 +109,7 @@ A name with no entry, that a resource has, runs that resource as it is (`rsm run
 | `appendix` | `findings` | what rsm adds below the narrative: `findings` (each, with its fix), `counts`, `none` |
 | `severity` | claim blocking, the rest minor | a finding's weight, by its check |
 | `repos`, `subspaces`, `subspace_report` | all, all, any | an entry's narrowing |
-| `schedule` | none | kept; schedules come with anfsd's rules |
+| `schedule` | none | when the entry is due: `daily 06:00`, `weekly mon 06:00`, `every 6h` (lib/anfs/schedule.sh); `rsm run --due -a`, which anfsd runs every 15 minutes (rsm's `meta.schedule`), runs those due |
 
 The repos are the space's (`repositories`, its `source:` entries too, as dsm finds them for the store) and
 the store itself, never a guard's coverage.
@@ -199,6 +199,5 @@ checkout's anfs and dsm, the stubs of dsm's helper; the narrative is a stub, no 
 
 ## Not yet
 
-`from:` and `rsm add <address>` (the resource standard's engine), the rsm skill, schedules
-through anfsd's rules, the judge, and the docs-checking step (`docs_accuracy`, `docs_checked`):
-plan anfs-esvxe's slices 2 to 4.
+`from:` and `rsm add <address>` (the resource standard's engine), the rsm skill, the judge, and
+the docs-checking step (`docs_accuracy`, `docs_checked`): plan anfs-esvxe's slices 2 to 4.

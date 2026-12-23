@@ -137,3 +137,22 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
   [ "$(git show --name-only --format= HEAD)" = "$F" ]
   [ "$(git status --porcelain)" = "?? stray.txt" ]
 }
+
+@test "run --due: the entries whose schedule: is due, once (anfsd runs it); -a every store; a wrong schedule warned" {
+  printf 'reports:\n  - {name: weekly, report: weekly-summary, schedule: "daily 06:00", since: 6h}\n  - {name: never, report: weekly-summary}\n  - {name: odd, report: weekly-summary, schedule: hourly}\n' >> "$HOME/spaces/acme/space.yml"
+  rm -f "$HOME/.cache/dsm/stores.tsv"
+  run rsm run --due
+  [ "$status" -eq 1 ]   # odd's schedule
+  [[ "$output" == *"odd: schedule: hourly"* ]]
+  [[ "$output" == *"reports/2026-12-15T0600-weekly.md"*"written"* ]]
+  [[ "$output" != *"never"* ]]
+  run rsm run --due -a
+  [[ "$output" == *"nothing is due"* ]]
+  export RSM_NOW=$(( RSM_NOW + 86400 ))
+  run rsm run --due -a -n
+  [[ "$output" == *"reports/2026-12-16T0600-weekly.md"*"nothing done"* ]]   # due; its window empty
+  run rsm run
+  [ "$status" -eq 64 ]
+  run rsm run weekly -a
+  [ "$status" -eq 64 ]
+}

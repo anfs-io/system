@@ -37,7 +37,7 @@ source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
 # Messages and the log, the command line, lists, the config group, writing a file, events
-for _lib in log.sh cli.sh table.sh detail.sh files.sh config.sh events.sh; do
+for _lib in log.sh cli.sh table.sh detail.sh files.sh config.sh events.sh schedule.sh; do
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_lib"
 done
