@@ -79,6 +79,14 @@ wt_ok() {
   [ "$(wsm home path)" = "$NEWS" ] && [ "$(wsm home path work)" = "$NEWW" ]
 }
 
+@test "a fresh machine: wsm install puts the spaces in XDG data, and nothing in home outside XDG" {
+  rm -rf "$HOME/spaces" "$HOME/work" "$HOME/.local/lib/wsm.d"
+  run wsm install -y acme/
+  [ "$status" -eq 0 ]
+  [ -L "$NEWS/acme/space.yml" ] && [ -d "$NEWS/acme/web/.git" ] && [ -f "$NEWS/acme/mkt/space.yml" ]
+  [ -z "$(ls -A "$HOME" | grep -vxE '\.config|\.local|\.cache')" ]
+}
+
 @test "the environment wins; wsm's own shell export, and a stale ~/spaces, do not" {
   [ "$(WSM_SPACES_HOME=/x wsm home path)" = /x ]
   [ "$(WSM_SPACES_HOME=/x WSM_SPACES_HOME_SHELL=/x wsm home path)" = "$HOME/spaces" ]

@@ -484,3 +484,12 @@ docs_space() {
   run "$HOME/.local/bin/anfs" work list
   [ "$status" -eq 64 ]
 }
+
+@test "no ANFS_WORK_HOME: a job is in XDG data (anfs/work), and nothing else appears in home outside XDG (anfs-46eb9)" {
+  unset ANFS_WORK_HOME
+  run work new one kernel
+  [ "$status" -eq 0 ]
+  [ -f "$XDG_DATA_HOME/anfs/work/one/.job.yml" ]
+  [ "$("$AGM" work path one)" = "$XDG_DATA_HOME/anfs/work/one" ]
+  [ -z "$(ls -A "$HOME" | grep -vxE '\.config|\.local|\.cache')" ]
+}
