@@ -714,6 +714,9 @@ SH
   [ "$(q '.bins.ppm')" = "\"$BATS_TEST_TMPDIR/distro/bin/ppm\"" ]
   [ "$(q '.bins.anfs')" = "\"$BATS_TEST_TMPDIR/distro/bin/anfs\"" ]
   [ "$(q '.bins | has("pmm")')" = false ]
+  # anfs's forwarders: anfs package is ppm (anfsd denies a write in both forms)
+  [ "$(q '.aliases.package')" = '"ppm"' ]
+  [ "$(q '.aliases.iso')" = '"iso"' ]
   [ "$(q '[.watch[] | select(. == "'"$BIN/pcm"'" or . == "'"$ANFS_LIB/methods.sh"'" or . == "'"$HOME/.local/state/ppm/installed"'")] | length')" = 3 ]
   run rpc <<<"$(req anfs.__rpctable)"
   [ "$output" = "$(fail -32601 '"no method anfs.__rpctable (rpc.discover lists them)"')" ]

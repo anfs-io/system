@@ -1930,8 +1930,11 @@ keep its connection and send several requests at once (the Ruby SDK's socket doe
 
 - **No logic of its own**: anfsd's table is the CLI's, from `anfs __rpctable` (plumbing: refused
   through rpc): `rpc.discover`'s document (with each param's `x-anfs-param` and an option's
-  `x-anfs-option`, methods.sh's mapping), each tool's executable, and the files whose change makes
-  it stale (the tools, `lib/anfs/cli.sh`, `methods.sh`, ppm's tracker). A tool's method whose
+  `x-anfs-option`, methods.sh's mapping), each tool's executable, anfs's forwarders (`aliases`:
+  `anfs package` is ppm), and the files whose change makes it stale (the tools, `lib/anfs/cli.sh`,
+  `methods.sh`, ppm's tracker). The same table is what a run may not run: every command whose
+  grant is not read, in both forms, unless the run's rule names it (runtime's `harness.Denied`:
+  a hand list no more, so a command renamed or added is denied, never missed). A tool's method whose
   params map, under a grant that allows it, is one process: the tool with `--json`, the argv
   `__argv` would make, the environment and timeout `anfs rpc` gives it, its JSON passed through.
   Everything else (the built-ins, `anfs.detach`, a refusal, bad params, a value yq writes its own

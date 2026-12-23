@@ -1870,13 +1870,14 @@ _rpc_discover() {
 
 # The method table of a resident server (plumbing, never through anfs rpc: anfsd's toolkit API,
 # anfs-rgori): one JSON object, {"discover": rpc.discover's document, "bins": {<executable>: its
-# path}, "watch": [paths]}. bins are what a method's x-anfs-tool's first word runs (anfs_tool_bin:
+# path}, "aliases": {<noun>: <tool>}, "watch": [paths]}. aliases are the Tools section's forwarders
+# (anfs package: ppm; anfsd denies a write in both forms). bins are what a method's x-anfs-tool's first word runs (anfs_tool_bin:
 # anfs's own from the distro, the rest from ANFS_BIN_DIR or the package root); watch the files
 # whose change makes the table stale (each executable, anfs's commands from packages, ppm's
 # tracker, the libraries that build __schema). The server runs only what anfs rpc would; anything
 # else it hands to anfs rpc.
 cmd___rpctable() {
-  local doc t bins="" watch="" f
+  local doc t bins="" watch="" f aliases="" n
   local -a seen=()
   RPC_ID=null
   doc=$(_rpc_discover)
@@ -1895,7 +1896,12 @@ cmd___rpctable() {
   _rpc_str "$_CLI_LIB/cli.sh"; seen+=("$REPLY")
   _rpc_str "$_CLI_LIB/methods.sh"; seen+=("$REPLY")
   watch=$(IFS=,; printf '%s' "${seen[*]}")
-  printf '{"discover":%s,"bins":{%s},"watch":[%s]}\n' "$doc" "$bins" "$watch"
+  # the Tools section's forwarders, `anfs <noun>` for a tool's own line (anfsd denies both forms)
+  for n in $(printf '%s\n' "${!ANFS_TOOL_OF[@]}" | sort); do
+    _rpc_str "$n"; aliases+="${aliases:+,}$REPLY:"
+    _rpc_str "${ANFS_TOOL_OF[$n]}"; aliases+="$REPLY"
+  done
+  printf '{"discover":%s,"bins":{%s},"aliases":{%s},"watch":[%s]}\n' "$doc" "$bins" "$aliases" "$watch"
 }
 
 # The token of a {"token":"..."} line (a map whose only key is token, a string); fails otherwise
