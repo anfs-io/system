@@ -17,7 +17,7 @@ tool's help or the code says one of these words, it means that channel and no ot
 A few words follow from the table:
 
 - **Publish** is the bus's word only. A tool logs an event; anfsd publishes it.
-- **Emit** is the word for signals only. A tool never emits an event or a callback.
+- **Emit** is the word for signals only: events are logged and callbacks invoked, never emitted.
 - A callback and an event can share a name, `package.installed` say, because they tell the same
   moment two ways: one runs the listeners now, the other keeps the record. A callback is never
   sent anywhere.

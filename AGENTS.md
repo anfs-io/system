@@ -119,6 +119,11 @@ project's BACKLOG (what you asked, what was missing), then fall back to your own
   got here: plans, findings, decisions and why, the work in progress.
 - **A change that alters how something works updates `docs/` in the same commit**, or its message
   says why not.
+- **The words: one glossary per audience, each term in one only.** A consumer's word (one they
+  meet in `docs/`, a command's help or the ui) is in `docs/concepts/glossary.md`; a builder's (the
+  internals, the format, the workflow) in anfs-io/docs's `GLOSSARY.md`, with where it was decided.
+  A change that names or renames such a word updates its glossary in the same commit; `dsm lint`
+  checks both (dsm's FORMAT.md 2.13), and the `domain-modeling` skill settles new ones.
 
 ## Stacks (lib/anfs/stacks.sh)
 

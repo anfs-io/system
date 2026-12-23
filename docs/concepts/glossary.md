@@ -1,0 +1,253 @@
+# Glossary
+
+So you have met a word in anfs, in these pages, a command's help or the dashboard, and want to
+know what it means. Each word below is the one anfs uses for one idea, everywhere; the words
+under "Avoid" are ones it does not use for that idea, so if you read one of them, it means
+something else. Each entry links the page that explains it.
+
+## Where things come from
+
+### organisation
+
+A namespace that owns sources: every address of a resource starts with one (`anfs/pcm`,
+`lgat/solana`).
+
+- See: [Sources and the catalog](sources-and-the-catalog.md#organisations-and-sources)
+
+### source
+
+One git repository of an organisation (or a local directory) that holds resources, with a
+priority among the others.
+
+- See: [Sources and the catalog](sources-and-the-catalog.md)
+
+### default source
+
+The one source every organisation has: its GitHub owner's `.anfs` repository, which lists the
+organisation's other sources.
+
+- See: [Sources and the catalog](sources-and-the-catalog.md#organisations-and-sources)
+
+### the catalog
+
+Everything installable: the resources of every source on this machine, merged by priority.
+
+- See: [Sources and the catalog](sources-and-the-catalog.md#resources-kinds-and-the-catalog)
+
+### resource
+
+One thing in the catalog, written down as a folder in a source: a package, a container, a
+machine image, a skill and so on.
+
+- See: [Resources](resources.md)
+
+### kind
+
+What sort of resource something is, which is the folder it sits in at the top of a source and
+the tool that looks after it (`containers/`, for pcm).
+
+- See: [Resources](resources.md)
+
+### layer
+
+One of several copies of the same thing, merged in an order where the higher one wins: a
+source's copy of a package, or one level of a list of settings.
+
+- See: [Sources and the catalog](sources-and-the-catalog.md#layering-packages-only)
+
+## What you can install
+
+### package
+
+Software or dotfiles that ppm installs: files linked into place, and the steps that set them up.
+
+- See: [Resources](resources.md)
+
+### container
+
+A service that pcm runs for you in podman, described by a compose file.
+
+- See: [Resources](resources.md)
+
+### machine
+
+A virtual machine that pmm runs, of a standard size, from an image.
+
+- See: [Resources](resources.md)
+
+### image
+
+The disk a machine starts from, which pmm builds from a distribution's cloud image or installer.
+
+- See: [Resources](resources.md)
+
+### skill
+
+Instructions for your AI agents on one kind of task, which they read when the task comes up.
+
+- See: [Resources](resources.md)
+
+### stack
+
+A list of resources installed together, in one command.
+
+- See: [Sources and the catalog](sources-and-the-catalog.md#stacks)
+
+### blueprint
+
+Something made outside your machines, such as a DNS record or a static site, by a tool such as
+OpenTofu, with one way of making it for each provider.
+
+- See: [Sources and the catalog](sources-and-the-catalog.md#resources-kinds-and-the-catalog)
+
+## Where you work
+
+### space
+
+A directory where you and your agents work on one project, with a `space.yml` that says which
+repositories, skills and settings it has.
+
+- See: [Overview](../architecture/overview.md#spaces)
+
+### docs store
+
+A git repository of Markdown where a space's plans, tasks, decisions and questions are kept, for
+you and your agents alike.
+
+- See: [Keep your work in a docs store](../guides/dsm.md)
+
+### item
+
+One piece of work in a docs store, such as a plan, a bug, an idea or a task, in a file of its
+own.
+
+- See: [Keep your work in a docs store](../guides/dsm.md)
+
+### unit
+
+A group of items that share one objective, with the decisions made along the way.
+
+- See: [Keep your work in a docs store](../guides/dsm.md)
+
+### document
+
+Anything in a docs store that is not work: a decision record, a standard, a review, a note.
+
+- See: [Keep your work in a docs store](../guides/dsm.md)
+
+### question
+
+Something an agent asks you about an item, answered beside it on the dashboard.
+
+- See: [Keep your work in a docs store](../guides/dsm.md)
+
+### register
+
+The docs store that holds an organisation's notices: what everyone is expected to know.
+
+- See: [Keep your work in a docs store](../guides/dsm.md)
+
+### notice
+
+A message a space posts to its register for other spaces, which they answer or act on.
+
+- See: [Keep your work in a docs store](../guides/dsm.md)
+
+## How the parts talk
+
+### callback
+
+A handler one tool runs for another, at once and on the same machine, when something happens.
+
+- Avoid: emit a callback
+- See: [How the parts talk](../architecture/communication.md)
+
+### event
+
+A record of something that happened, which a tool logs to its space's event log or to this
+machine's.
+
+- Avoid: emit an event, emits an event, emitted an event
+- See: [How the parts talk](../architecture/communication.md)
+
+### the event log
+
+The record of a space's events, or of this machine's, which anfsd shares on the bus.
+
+- See: [How the parts talk](../architecture/communication.md)
+
+### the bus
+
+The event log shared across processes and machines, to which anfsd publishes events.
+
+- See: [How the parts talk](../architecture/communication.md)
+
+### the toolkit API
+
+The way a program asks anfs to do something: it calls a method and gets back a result or an
+error.
+
+- See: [How the parts talk](../architecture/communication.md)
+
+### signals
+
+The logs, metrics and traces a service emits, which you see in Grafana.
+
+- See: [How the parts talk](../architecture/communication.md)
+
+### hook
+
+A script a program runs at a fixed point of its own lifecycle, such as pcm's bind and upgrade
+hooks.
+
+- See: [How the parts talk](../architecture/communication.md)
+
+## Agents
+
+### agent
+
+An AI model working on your behalf in a harness: in a session with you, or by itself when an
+event starts it.
+
+- See: [Overview](../architecture/overview.md#agents)
+
+### harness
+
+The program an agent runs in and acts through, such as Claude Code, OpenCode or Pi.
+
+- See: [Set up chorus for your work](../guides/chorus.md)
+
+### dispatch
+
+An event starting an agent by itself, as a space's rules say, with what it changes waiting for
+your approval.
+
+- See: [Overview](../architecture/overview.md#agents)
+
+### lease
+
+The hold one process has on a role in a space, so that two of them never act as it at once.
+
+- See: [Overview](../architecture/overview.md#agents)
+
+## The dashboard
+
+### Help
+
+These pages, on the dashboard: its sections are this documentation's sections.
+
+- Avoid: Resource hub
+- See: [anfs documentation](../README.md)
+
+## Your organisation's own words
+
+These are anfs's words. Your organisation keeps its own the same way, one glossary for each
+audience. The people who use what it makes (your product's users, your tenants) get theirs in
+your product's user documentation, as this page is anfs's. The people who build it get theirs
+in your docs store, as `GLOSSARY.md` at its root, with where each word was decided and what it
+used to be called. Each word lives in one of the two. A space inside another keeps only the words
+that differ from its organisation's. Until you have user documentation, keep one glossary in
+your docs store. `dsm lint` checks both: their shape, and that your open work and your
+documentation do not use a word a glossary avoids. The `domain-modeling` skill helps you and
+your agents settle the words as you go: it asks which audience each word is for and writes it
+into the right glossary.
