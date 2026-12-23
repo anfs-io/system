@@ -72,17 +72,11 @@ _anfs_version_ident() {
 }
 
 # The installed anfs's version, into REPLY (empty: unknown): the release its commands are, as
-# `anfs --version` says it (cli.sh's cli_package_version): <prefix>/lib/anfs/VERSION, which the
-# formula writes, else a checkout of core's releases/anfs/release.yml. <prefix> is ANFS_DISTRO_BIN's
-# parent (paths.sh), or the one given.
+# `anfs --version` says it (cli.sh's cli_package_version): <prefix>/lib/anfs/VERSION, core's own,
+# in a checkout (distro/lib/anfs/VERSION, which vrm sets with the release) as in an install (the
+# formula's). <prefix> is ANFS_DISTRO_BIN's parent (paths.sh), or the one given.
 anfs_installed_version() {
-  local prefix="${1:-${ANFS_DISTRO_BIN%/bin}}" line
+  local prefix="${1:-${ANFS_DISTRO_BIN%/bin}}"
   REPLY=""
-  if [[ -f "$prefix/lib/anfs/VERSION" ]]; then
-    IFS= read -r REPLY < "$prefix/lib/anfs/VERSION" || true
-  elif [[ -f "$prefix/../releases/anfs/release.yml" ]]; then
-    while IFS= read -r line; do
-      case "$line" in version:*) line="${line#version:}"; REPLY="${line//[ \"\']/}"; break ;; esac
-    done < "$prefix/../releases/anfs/release.yml"
-  fi
+  [[ ! -f "$prefix/lib/anfs/VERSION" ]] || IFS= read -r REPLY < "$prefix/lib/anfs/VERSION" || true
 }

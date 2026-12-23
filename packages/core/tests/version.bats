@@ -66,3 +66,14 @@ cmp() {
   [ "$status" -eq 0 ]
   [ "$output" = "anfs $v" ]
 }
+
+@test "anfs_installed_version: <prefix>/lib/anfs/VERSION, the same in a checkout's distro/ as in a keg; a release resource alone is no version" {
+  local p="$BATS_TEST_TMPDIR/distro"
+  mkdir -p "$p/lib/anfs" "$BATS_TEST_TMPDIR/releases/anfs"
+  echo 'version: 0.51.0-dev.4' > "$BATS_TEST_TMPDIR/releases/anfs/release.yml"
+  anfs_installed_version "$p"
+  [ -z "$REPLY" ]
+  echo 0.51.0-dev.5 > "$p/lib/anfs/VERSION"
+  anfs_installed_version "$p"
+  [ "$REPLY" = 0.51.0-dev.5 ]
+}

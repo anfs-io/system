@@ -9,7 +9,6 @@ distro/lib/anfs/report.sh:dsm:items anfs-860hm # anfs bug's store target: the it
 distro/lib/anfs/report.sh:dsm:store anfs-860hm # anfs bug's store target: the item made, closed and noted by dsm's commands (step 3)
 distro/lib/anfs/tool.sh:ppm:packages anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
 distro/lib/anfs/upgrade.sh:dsm:docs anfs-860hm # not a store's: the kernel's docs/releases notes, which the docs glob cannot tell from a store's
-distro/lib/anfs/version.sh:vrm:releases anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
 packages/agm/home/.local/bin/agm:anfsd:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
 packages/agm/home/.local/lib/agm/runs.sh:anfsd:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
 packages/cxm/home/.local/bin/cxm:dsm:docs anfs-860hm # their documents written with dsm new doc --from -, read with dsm doc --json (step 5)
