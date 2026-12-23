@@ -11,6 +11,25 @@ Every tool reads its command line the same way, so these work everywhere: `-h` a
 warnings and data), `-v` (the output of what it runs), `-y` (asks nothing), `-i` (asks for what
 you left out), `-n` where a command can say what it would do, and `--color=auto|always|never`.
 
+Before the command, `-d` (debug output), `--trace` (every line the tool runs) and `--time`: how
+long the command took, in milliseconds, and how long each step it reports took, on stderr (so
+`--json` stays clean), and so does every tool it runs:
+
+```
+$ agm --time sync
+  claude        hooks      claude settings: up to date (~/.claude/settings.json)  702 ms
+  skills        synced     the user scope (psm sync)  685 ms
+  space skills  synced     every installed space (wsm skill install)  2098 ms
+  MCP servers   synced     every installed space (wsm mcp sync)  941 ms
+Synced every harness in 5s
+next: agm check
+agm: time: sync 4689 ms
+```
+
+On a terminal a step's time ends its line; piped, it is a line of its own (`agm: time: skills
+synced 685 ms`). To keep it on, `anfs config set ANFS_TIME=1` (anfs.local.env); without it,
+nothing is added. The summary's "in 4s" is the same either way.
+
 A command that writes into a source (a new resource, a record, a space: `wsm new`, `wsm add`,
 `wsm repo move`, `anfs tool new`, `pmm image new --source`, `hrm add`, `hrm seat`, `ppm file add`
 and `claim`) also takes `--commit`: once it has

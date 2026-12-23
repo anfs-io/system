@@ -2880,7 +2880,8 @@ cli_dispatch "$@"
 - `--color=auto|always|never`, before the command (`--color WHEN` too) or anywhere as
   `--color=WHEN`: it beats the environment, and a tool this one runs follows it (cli.sh sets
   `NO_COLOR`/`CLICOLOR_FORCE` for it).
-- Every tool also takes `-d`/`--debug` and `--trace` before the command, `--json` anywhere,
+- Every tool also takes `-d`/`--debug`, `--trace` and `--time` (each step's and the command's
+  time in ms, on stderr; `ANFS_TIME=1` keeps it on: log.sh) before the command, `--json` anywhere,
   `--version` (the package's `package.yml` version unless the tool sets `CLI_VERSION`), `-h`/
   `--help`, `<command> --help` and `help <command>`.
 - **`--commit`, for a command that writes into a source** (anfs-cgaui; `lib/anfs/commit.sh`,

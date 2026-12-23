@@ -21,6 +21,7 @@
 #                                A secret in <cmd>: anfs_run <label> -- anfs_run_masked VAR... --
 #                                <cmd>... (mask.sh), its output and its command line masked
 #   anfs_summary <line>          the closing line ("Installed 2 packages in 41s")
+#   anfs_time_on                 true with --time (ANFS_TIME): the timings below are printed
 #   anfs_next [--err] <cmd>      "next: <cmd>", the command coloured
 #   anfs_verbose                 true with -v/--verbose (ANFS_VERBOSE)
 #   anfs_quiet                   true with -q/--quiet (ANFS_QUIET): anfs_info, anfs_item (but a
@@ -58,6 +59,19 @@
 # tool run by another (a callback) debugs too. ANFS_TRACE (--trace) is `set -x` with a PS4 that
 # says where each command is.
 #
+# Timing is on with --time (cli.sh exports ANFS_TIME, so a tool run by this one times itself too)
+# or ANFS_TIME=1 (anfs.local.env keeps it on). It adds two things, on stderr only (--json's stdout
+# stays the action's objects), and nothing without it; the clock is EPOCHREALTIME from when this
+# library was sourced:
+#
+#   each anfs_item line      its step's time: since the item before it, or since the start
+#                            ("  claude        hooks      ...  412 ms"; on the same line when
+#                            stdout and stderr are both a terminal, else "<tool>: time: <thing>
+#                            <verb> 412 ms" on a line of its own)
+#   the end of the run       "<tool>: time: <command> 14012 ms", the whole command (EXIT trap)
+#
+# anfs_summary's "in Ns" is the same as without it (whole seconds, a second or more).
+#
 # The log: $ANFS_STATE_HOME/anfs.log, one file for every tool, so `tail -f` (or `anfs log -f`)
 # follows a run across tools. Everything but anfs_info is appended whether or not debugging is on:
 # the flag only decides what reaches the terminal. One line each:
@@ -81,6 +95,59 @@
 
 _anfs_truthy() {
   case "${1:-}" in ""|0|false|no|off) return 1 ;; *) return 0 ;; esac
+}
+
+# --- Timing (--time) -------------------------------------------------------------------------
+
+# The run's clock: when the library was first sourced (not exported: each process its own), and
+# the last step's end
+[[ -n "${_ANFS_T0:-}" ]] || _ANFS_T0="$EPOCHREALTIME" _ANFS_TSTEP="$EPOCHREALTIME"
+
+# True with --time or ANFS_TIME=1
+anfs_time_on() { _anfs_truthy "${ANFS_TIME:-}"; }
+
+# Microseconds since the epoch, into REPLY, from an EPOCHREALTIME value (the decimal point is
+# the locale's). Usage: _anfs_usec <EPOCHREALTIME value>
+_anfs_usec() {
+  local t="$1" s u
+  s="${t%%[.,]*}" u="${t#*[.,]}"
+  [[ "$u" != "$t" ]] || u=0
+  u="${u}000000" u="${u:0:6}"
+  REPLY=$(( s * 1000000 + 10#$u ))
+}
+
+# Milliseconds from <start> (an EPOCHREALTIME value) to now, into REPLY. Usage: anfs_ms_since <start>
+anfs_ms_since() {
+  local now="$EPOCHREALTIME" a
+  _anfs_usec "$1"; a=$REPLY
+  _anfs_usec "$now"
+  REPLY=$(( (REPLY - a) / 1000 ))
+}
+
+# A step's time after an anfs_item line (--time): since the last step. open: the item's line was
+# left without its newline (both are a terminal), this ends it; line: a line of its own.
+# Usage: _anfs_time_step open|line <label>
+_anfs_time_step() {
+  anfs_ms_since "$_ANFS_TSTEP"
+  local ms="$REPLY"
+  _ANFS_TSTEP="$EPOCHREALTIME"
+  if [[ "$1" == open ]]; then
+    anfs_paint 2 dim "$ms ms"
+    printf '  %s\n' "$REPLY" >&2
+  else
+    anfs_log_tool
+    printf '%s: time: %s %s ms\n' "$ANFS_LOG_TOOL" "$2" "$ms" >&2
+  fi
+}
+
+# The whole command's time, at the end of the run (_anfs_log_end, the tool's own process)
+_anfs_time_total() {
+  anfs_time_on || return 0
+  anfs_ms_since "$_ANFS_T0"
+  local ms="$REPLY" cmd="${CLI_COMMAND:-}"
+  anfs_log_tool
+  # never fails: stderr may be gone
+  printf '%s: time: %s%s ms\n' "$ANFS_LOG_TOOL" "${cmd:+$cmd }" "$ms" >&2 2>/dev/null || true
 }
 
 anfs_log_tool() {
@@ -157,6 +224,7 @@ _anfs_log_end() {
   local rc=$?
   [[ "$BASHPID" != "$$" ]] || _anfs_jl_flush "$rc"
   [[ "$BASHPID" != "$$" ]] || _anfs_log end "$ANFS_LOG_ID $rc"
+  [[ "$BASHPID" != "$$" ]] || _anfs_time_total
   if [[ -n "$_ANFS_EXIT_PREV" ]]; then eval "$_ANFS_EXIT_PREV"; fi
   return "$rc"
 }
@@ -320,18 +388,27 @@ anfs_item() {
     _ANFS_JL_N[$verb]=$(( ${_ANFS_JL_N[$verb]:-0} + 1 ))
     [[ "$tone" != error ]] || _ANFS_JL_FAILED=1
     printf '%s\n' "$j"
+    ! anfs_time_on || _anfs_time_step line "$thing $verb"
     anfs_run_report
     return 0
   fi
   # -q: only what failed (06's A; the run's tail and log still follow it)
-  if anfs_quiet && [[ "$tone" != error ]]; then ANFS_RUN_TAIL=""; return 0; fi
+  if anfs_quiet && [[ "$tone" != error ]]; then
+    ANFS_RUN_TAIL=""
+    ! anfs_time_on || _anfs_time_step line "$thing $verb"
+    return 0
+  fi
   printf -v pad '%-*s' 10 "$verb"
   [[ -z "$tone" ]] || { anfs_paint 1 "$tone" "$verb"; pad="$REPLY${pad#"$verb"}"; }
+  # --time on a terminal: the step's time ends the same line (from stderr), so the line is left open
+  local nl=$'\n' open=line
+  if anfs_time_on && [[ -t 1 && -t 2 ]]; then nl="" open=open; fi
   if [[ $# -gt 0 ]]; then
-    printf '  %-*s  %s %s\n' "$ANFS_ITEM_WIDTH" "$thing" "$pad" "$*"
+    printf '  %-*s  %s %s%s' "$ANFS_ITEM_WIDTH" "$thing" "$pad" "$*" "$nl"
   else
-    printf '  %-*s  %s\n' "$ANFS_ITEM_WIDTH" "$thing" "${pad%"${pad##*[! ]}"}"
+    printf '  %-*s  %s%s' "$ANFS_ITEM_WIDTH" "$thing" "${pad%"${pad##*[! ]}"}" "$nl"
   fi
+  ! anfs_time_on || _anfs_time_step "$open" "$thing $verb"
   anfs_run_report
 }
 

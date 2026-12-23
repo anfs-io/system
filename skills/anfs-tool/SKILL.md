@@ -199,7 +199,9 @@ in its prompt, and a listed choice whose label is an id.
 - MUST say an action as ppm install does: what is about to happen (when more than was named), one
   `anfs_item` per thing, `anfs_summary` when more than one or one failed, `anfs_next` when a next
   step is obvious. MUST run a child (brew, git, podman, npm) through `anfs_run`: its output never
-  reaches the terminal at default verbosity.
+  reaches the terminal at default verbosity. Each `anfs_item` is a step for `--time` (the global
+  flag; `ANFS_TIME=1`): it gets the time since the step before, and the run its total, on stderr,
+  with no code of the tool's; so a slow step shows when the tool says each thing as it does it.
 - MUST relay the output of a command a tool passes a secret to (an argument, the environment, a
   file descriptor) through `anfs_run_masked VAR... -- <cmd>...` (`lib/anfs/mask.sh`, loaded with
   cli.sh), never as it is: a CLI's hints and errors quote its command line, the secret included

@@ -103,6 +103,8 @@
 #
 # EVERY TOOL ALSO TAKES
 #   -d/--debug, --trace      before the command (log.sh)
+#   --time                   before the command: each step's time and the command's, on stderr
+#                            (log.sh; ANFS_TIME=1 in anfs.local.env keeps it on)
 #   --json                   anywhere on the line up to a `--` (table.sh; an action's: log.sh).
 #                            It asks nothing: a question without -y is 77 (_cli_json_asks)
 #   -y/--yes                 after any command: anfs_confirm does not ask. A command that asks
@@ -464,7 +466,7 @@ cli_topic() {
 cli_wants_help() {
   local a
   while [[ $# -gt 0 ]]; do
-    case "$1" in -d|--debug|--trace|-v|--verbose|-q|--quiet|--json|--color=*) shift ;; --color) shift 2 ;; *) break ;; esac
+    case "$1" in -d|--debug|--trace|--time|-v|--verbose|-q|--quiet|--json|--color=*) shift ;; --color) shift 2 ;; *) break ;; esac
   done
   [[ $# -gt 0 && "$1" != help ]] || return 0
   # plumbing (__complete, __schema, __argv, ...) asks for no work either
@@ -607,7 +609,7 @@ cli_has() {
 
 # --- Reading the line ----------------------------------------------------------------------
 
-# The options every tool takes. Sets ANFS_DEBUG / ANFS_TRACE (exported, so a tool run by this one
+# The options every tool takes. Sets ANFS_DEBUG / ANFS_TRACE / ANFS_TIME (exported, so a tool run by this one
 # follows) and ANFS_JSON (not exported: a tool run by this one decides for itself), and leaves
 # the remaining arguments in CLI_ARGS.
 cli_globals() {
@@ -618,6 +620,7 @@ cli_globals() {
       -v|--verbose) export ANFS_VERBOSE=true ;;
       -q|--quiet)   export ANFS_QUIET=true ;;
       --trace)      export ANFS_TRACE=true ;;
+      --time)       export ANFS_TIME=true ;;
       --color)      [[ $# -ge 2 ]] || cli_usage_err "--color takes auto, always or never"
                     cli_color "$2"; shift ;;
       *) break ;;
@@ -1670,7 +1673,8 @@ _cli_s_globals() {
   rows+=("$_CS_N-v$_CS_0, $_CS_N--verbose$_CS_0${_CLI_US}13${_CLI_US}Show what the tool runs, as it runs (else: in the run's log)")
   rows+=("$_CS_N-q$_CS_0, $_CS_N--quiet$_CS_0${_CLI_US}11${_CLI_US}Only errors, warnings and data: no progress, summary or next:")
   rows+=("    $_CS_N--color$_CS_0 $_CS_P<WHEN>$_CS_0${_CLI_US}18${_CLI_US}auto (a terminal), always or never; beats NO_COLOR, CLICOLOR_FORCE")
-  rows+=("    $_CS_N--trace$_CS_0${_CLI_US}11${_CLI_US}Trace every command the tool runs")
+  # one row for both (the help's line limits): --time is its own flag
+  rows+=("    $_CS_N--trace$_CS_0/$_CS_N--time$_CS_0${_CLI_US}18${_CLI_US}Trace what it runs / time each step (ms)")
   rows+=("    $_CS_N--json$_CS_0${_CLI_US}10${_CLI_US}Lists as JSON")
   rows+=("$_CS_N-i$_CS_0, $_CS_N--interactive$_CS_0${_CLI_US}17${_CLI_US}Ask for what is not given")
   [[ -n "$name" && $'\n'"${CLI_OPTSPEC[$name]:-}" == *$'\n'-y"$_CLI_US"* ]] ||
@@ -2007,12 +2011,13 @@ _cli_complete() {
   [[ $# -eq 0 ]] || { cur="${*: -1}"; words=("${@:1:$#-1}"); }
   # The options before the command are not the command's
   while [[ ${#words[@]} -gt 0 ]]; do
-    case "${words[0]}" in -d|--debug|--trace|--json) words=("${words[@]:1}") ;; *) break ;; esac
+    case "${words[0]}" in -d|--debug|--trace|--time|--json) words=("${words[@]:1}") ;; *) break ;; esac
   done
 
   if [[ ${#words[@]} -eq 0 ]]; then
     if [[ "$cur" == -* ]]; then
       printf '%s\t%s\n' -d "Show debug output" --debug "Show debug output" --trace "Trace every command" \
+        --time "Time each step and the command" \
         --json "Lists as JSON" --help "Show help"
       printf '%s\t%s\n' --version "Print the version"
     else

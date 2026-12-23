@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # lib/anfs/log.sh: what a tool says and the log every tool writes; and the options cli.sh gives
-# every tool before its command (-d/--debug, --trace).
+# every tool before its command (-d/--debug, --trace, --time).
 # Run: bats packages/anfs/tests/
 
 load not
@@ -11,7 +11,7 @@ setup() {
   LIB="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   export ANFS_STATE_HOME="$BATS_TEST_TMPDIR/state"
   LOG="$ANFS_STATE_HOME/anfs.log"
-  unset ANFS_DEBUG ANFS_TRACE ANFS_LOG DEMO_DEBUG NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR ANFS_QUIET ANFS_VERBOSE
+  unset ANFS_DEBUG ANFS_TRACE ANFS_TIME ANFS_LOG DEMO_DEBUG NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR ANFS_QUIET ANFS_VERBOSE
   # A tool the way the real ones are built: the library, cli.sh, one command
   TOOL="$BATS_TEST_TMPDIR/demo"
   cat > "$TOOL" <<SH
@@ -418,4 +418,36 @@ SH
   # control characters escaped
   run bash -c "source '$LIB/log.sh'; ANFS_JSON=true; anfs_note \$'a\tb\x01c'"
   [ "$output" = '{"note":"a\tb\u0001c"}' ]
+}
+
+@test "--time: each item's step and the command's total in ms on stderr; --json's stdout unchanged; nothing without it (anfs-jk1v0)" {
+  _jl_tool
+  run --separate-stderr "$TOOL.jl" --time install a old
+  [ "$status" -eq 0 ]
+  [ "${lines[1]}" = "  a             installed" ]
+  [ "${lines[2]}" = "  old           kept       still asked for by \"manual\"" ]
+  [[ "$stderr" =~ demo:\ time:\ a\ installed\ [0-9]+\ ms ]]
+  [[ "$stderr" =~ demo:\ time:\ old\ kept\ [0-9]+\ ms ]]
+  [[ "${stderr##*$'\n'}" =~ ^demo:\ time:\ install\ [0-9]+\ ms$ ]]
+  # --json: stdout as without --time, every line JSON; the times on stderr
+  run --separate-stderr "$TOOL.jl" install a old --json
+  local plain="$output"
+  run --separate-stderr "$TOOL.jl" --time install a old --json
+  [ "$output" = "$plain" ]
+  [[ "$stderr" == *"demo: time: a installed "*" ms"* && "$stderr" == *"demo: time: install "*" ms"* ]]
+  # ANFS_TIME=1 (anfs.local.env) is the same; without either, no time anywhere
+  ANFS_TIME=1 run --separate-stderr "$TOOL.jl" install a
+  [[ "$stderr" == *"demo: time: install "* ]]
+  run --separate-stderr "$TOOL.jl" install a
+  [[ "$stderr" != *"time:"* && "$output" != *" ms"* ]]
+  # a tool run by this one times itself too (exported)
+  run bash -c 'source "$1/cli.sh"; cli_globals --time x; echo "$ANFS_TIME"; bash -c "echo \$ANFS_TIME"' _ "$LIB"
+  [ "$output" = $'true\ntrue' ]
+}
+
+@test "_anfs_usec and anfs_ms_since: EPOCHREALTIME with either decimal point" {
+  run bash -c 'source "$1/log.sh"; _anfs_usec 12.000345; echo $REPLY; _anfs_usec 12,5; echo $REPLY; anfs_ms_since "$EPOCHREALTIME"; echo $REPLY' _ "$LIB"
+  [ "${lines[0]}" = 12000345 ]
+  [ "${lines[1]}" = 12500000 ]
+  [[ "${lines[2]}" =~ ^[0-9]+$ ]]
 }

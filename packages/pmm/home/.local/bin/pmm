@@ -125,7 +125,7 @@ while [[ $# -gt 0 ]]; do
     -f|--file) [[ $# -ge 2 ]] || { echo "pmm: $1 takes a file" >&2; exit 64; }
                export PMM_FILE="$2"; shift 2; continue ;;
     --file=*) export PMM_FILE="${1#--file=}" ;;
-    -d|--debug|-v|--verbose|--trace|--json) pre+=("$1") ;;
+    -d|--debug|-v|--verbose|--trace|--time|--json) pre+=("$1") ;;
     *) break ;;
   esac
   shift

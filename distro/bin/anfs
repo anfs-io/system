@@ -486,18 +486,18 @@ _anfs_target() {
 
 # A line that is a tool's or a package's command is that executable's, all of it: exec'd with the
 # rest, so its exit status and output are the command's. So are `help <name>` and completion after
-# the name. anfs's -d, --trace and --json go along. Returns when the line is anfs's own.
+# the name. anfs's -d, --trace, --time and --json go along. Returns when the line is anfs's own.
 _anfs_forward() {
   local -a pre=()
   while [[ $# -gt 0 ]]; do
-    case "$1" in -d|--debug|--trace) pre+=("$1") ;; *) break ;; esac
+    case "$1" in -d|--debug|--trace|--time) pre+=("$1") ;; *) break ;; esac
     shift
   done
   case "${1:-}" in
     __complete)
       shift
       while [[ $# -gt 0 ]]; do
-        case "$1" in -d|--debug|--trace|--json) shift ;; *) break ;; esac
+        case "$1" in -d|--debug|--trace|--time|--json) shift ;; *) break ;; esac
       done
       # the name itself is still being typed: anfs completes it
       [[ $# -ge 2 ]] && _anfs_target "$1" quiet || return 0
