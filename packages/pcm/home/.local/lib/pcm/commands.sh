@@ -188,7 +188,7 @@ cli_cmd "machine supported" "Whether containers can run here (exit 69 when not)
 
 Exit 0 when containers can run on this machine; 69, saying why,
 on a Mac without hardware virtualization (a VM), where podman's
-machine can't start. Linux: always 0" --grant read
+machine can't start. Linux: always 0" --grant read --result text
 cli_cmd implode "Delete every container, network, volume and directory pcm created
 
 Delete every container, network, volume and directory pcm

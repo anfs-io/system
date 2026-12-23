@@ -343,7 +343,7 @@ cli_cmd "lease holder" "Print the role's holder in the space at .
 
 Print the role's holder in the space at . (its actor, session, pid
 and status); exit 0 when the lease is live, 1 when it is free, expired or dead" \
-  --opt "--space SPEC: The space SPEC names instead of the one at ." --arg "role" --grant read
+  --opt "--space SPEC: The space SPEC names instead of the one at ." --arg "role" --grant read --result text
 cli_cmd "lease claim" "Take the role in the space at .
 
 Take the role in the space at . when it is free, released, expired or
