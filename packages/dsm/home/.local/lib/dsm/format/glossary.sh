@@ -231,13 +231,38 @@ _gl_lint_vocabulary() {
     if [[ "$file" == "$FMT_SRC"/* ]]; then rel="${file#"$FMT_SRC"/}"; else rel="$(anfs_display "$file")"; fi
     _lint "$rel" "$ln" vocabulary "$sev" "$w: a glossary avoids it (the term is ${_av[$w]})"
   done < <(GL_WORDS="$words" awk -v US="$US" '
-    BEGIN { n = split(ENVIRON["GL_WORDS"], W, "\n") }
+    # RE: the longest run without a space of each word, any of them; what is left out of a line
+    # below leaves a space, so a word is in what is left only when its run is in the line: a line
+    # RE does not match is not read further (one match, not an index() a word)
+    function lit(s,   o, c, i) {
+      o = ""
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (c ~ /[A-Za-z0-9_-]/) o = o c
+        else if (c == "^") o = o "\\^"
+        else if (c == "\\") o = o "\\\\"
+        else if (c == "]") o = o "[]]"
+        else o = o "[" c "]"
+      }
+      return o
+    }
+    BEGIN {
+      n = split(ENVIRON["GL_WORDS"], W, "\n"); RE = ""
+      for (i = 1; i <= n; i++) {
+        if (W[i] == "") continue
+        m = split(W[i], P, " "); f = ""
+        for (j = 1; j <= m; j++) if (length(P[j]) > length(f)) f = P[j]
+        RE = RE (RE == "" ? "" : "|") lit(f)
+      }
+      if (RE == "") RE = "^$x"
+    }
     FNR == 1 { fm = ($0 ~ /^---[ \t]*$/); fence = 0; if (fm) next }
     fm { if ($0 ~ /^(---|\.\.\.)[ \t]*$/) fm = 0; next }
     /^[ \t]*(```|~~~)/ { fence = !fence; next }
     fence || /^[ \t]*>/ || /^    / { next }
     {
       t = tolower($0)
+      if (t !~ RE) next
       gsub(/`[^`]*`/, " ", t)
       gsub(/!?\[[^]]*\]\([^)]*\)/, " ", t)
       gsub(/<[^>]*>/, " ", t)

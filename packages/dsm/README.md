@@ -126,11 +126,20 @@ whenever they change (nothing in it is the truth: delete it and it is built agai
 `~/.cache/dsm/stores.tsv`, found again when a source, a space or a store's settings change.
 `dsm list --json` is SQLite's JSON (`json_object`), filtered or not and with `--up`: bash only
 passes it through (and asks the list's filters once per distinct value).
+`dsm show <item>` answers from it too: the item's own file, the documents the index says name it,
+its commits and the part of the graph of `after:` around it, never the whole store, so a show
+takes the same time at 1k items as at 20k (anfs-9v6kv). `dsm lint` reads the references the
+files make, the commits not merged and (from `<store id>.renames` beside it, read on from the
+last lint's commit) the renames in git's history from there; with `DSM_INDEX=off` it reads them
+from the files and git, the same findings.
 
 `bench/profile` (dev tooling, not installed) times the reads the same way after every change:
 each read's total, its RPC round trip and where the time goes (startup, the store, the index,
 loading, deriving, the query, formatting), the median of `-n` runs, one TSV line a run in
 `$XDG_STATE_HOME/dsm/profile.tsv`. Its header says how it measures.
+`bench/scale` times them as a store grows: show, list, search and lint on a synthetic store of
+1k, 5k and 20k items (`tests/synth.bash`: units, `after:`, documents, ~2 commits an item, a code
+repo's trailers), each in a temp HOME, the median of `-r` runs.
 
 ## Moving a store onto dsm
 
@@ -277,6 +286,11 @@ anfs/ui's, tested there).
 
 ## Changes
 
+- **0.51.0-dev.6**, 2026-12-24 (anfs-9v6kv): `dsm show <item>` from the index (the item, what
+  names it, the graph around it), and `dsm lint` from it (references, unmerged commits, renames
+  read on from the last lint), the same output; the front matter read with no loop in bash and
+  no body read; `bench/scale` and `tests/synth.bash`; the index's schema 8 (`afters`, `ref_bad`,
+  the documents' `unit` and `items`).
 - **0.51.0-dev.5**, 2026-12-23 (anfs-ix0ql): glossaries (FORMAT.md 2.13): the type `glossary`
   (`GLOSSARY.md` at a store's root, `dsm new doc --type glossary`), the consumers' glossary of the
   tree (`glossary.consumers`), `[lint: glossary]` and `[lint: vocabulary]`

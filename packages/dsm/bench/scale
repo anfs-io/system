@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC1091 # the tests' helpers, by their path
+# scale: how dsm's reads grow with the store (anfs-9v6kv: two years of docs), on a
+# synthetic store of N items (tests/synth.bash: units, after:, attachments, documents, ~2 commits
+# an item, a code repo's trailers), each in a temp HOME of its own (the tests' stubs: nothing
+# reaches this machine's stores). Dev tooling: not installed (ppm links home/ only).
+#
+#   packages/dsm/bench/scale [-n "1000 5000 20000"] [-r RUNS] [-d DIR] [--dsm PATH] [--reads R,..]
+#                            [--cache DIR] [--keep] [-o FILE]
+#
+#   -n LIST     the store sizes (default "1000 5000 20000")
+#   -r RUNS     runs of each read (default 3); the table shows the median, seconds
+#   -d DIR      where the stores are made (default a temp dir; each N's store is kept there and
+#               used again by a later run with the same -d: it is made once)
+#   --dsm PATH  the dsm to time (default this checkout's, packages/dsm/home/.local/bin/dsm)
+#   --reads R   the reads, of: show show.json list list.json search lint lint.again (default
+#               all; lint.again: lint again with nothing changed)
+#   --cache DIR the index's cache (DSM_CACHE_HOME), one per N below it (default the store's HOME's):
+#               two dsms of different index schemas timed on the same stores each keep their own
+#   --keep      keep the temp dir
+#   -o FILE     the results also appended as TSV (n, read, median s, runs, dsm commit)
+#
+# THE READS (each with the index current first: one dsm index before the runs):
+#   show        dsm show <an open item with after:, commits, a branch>; show.json with --json
+#   list        dsm list; list.json with --json
+#   search      dsm search store
+#   lint        dsm lint --warn-ok (its findings are not the point: the store is made, not curated)
+set -euo pipefail
+
+here=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+pkg="${here%/bench}"
+sizes="1000 5000 20000" runs=3 dir="" dsm_bin="$pkg/home/.local/bin/dsm" reads="show show.json list list.json search lint lint.again"
+keep=false out="" cache=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -n) sizes="$2"; shift ;;
+    -r) runs="$2"; shift ;;
+    -d) dir="$2"; shift ;;
+    --dsm) dsm_bin="$2"; shift ;;
+    --reads) reads="${2//,/ }"; shift ;;
+    --cache) cache="$2"; shift ;;
+    --keep) keep=true ;;
+    -o) out="$2"; shift ;;
+    -h|--help) sed -n '3,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+    *) echo "scale: unknown argument $1 (--help)" >&2; exit 64 ;;
+  esac
+  shift
+done
+[[ "$runs" =~ ^[1-9][0-9]*$ ]] || { echo "scale: -r $runs: a number" >&2; exit 64; }
+dsm_bin=$(cd -P "$(dirname "$dsm_bin")" && pwd -P)/$(basename "$dsm_bin")
+[[ -x "$dsm_bin" ]] || { echo "scale: $dsm_bin: no dsm" >&2; exit 64; }
+if [[ -z "$dir" ]]; then
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/dsm-scale.XXXXXX")
+  $keep || trap 'rm -rf -- "$dir"' EXIT
+fi
+mkdir -p "$dir"
+dir=$(cd -P "$dir" && pwd -P)
+commit=$(git -C "${dsm_bin%/*}" rev-parse --short HEAD 2>/dev/null || echo -)
+[[ -z "$(git -C "${dsm_bin%/*}" status --porcelain --untracked-files=no 2>/dev/null)" ]] || commit+=-dirty
+
+# One N's store, made once: its environment in <dir>/<n>/env.sh (the tests' HOME, stubs and PATH)
+make_store() {
+  local n="$1" t="$dir/$1"
+  [[ ! -f "$t/env.sh" ]] || return 0
+  rm -rf -- "$t"
+  mkdir -p "$t"
+  (
+    BATS_TEST_DIRNAME="$pkg/tests" BATS_TEST_TMPDIR="$t"
+    skip() { echo "scale: $*" >&2; exit 69; }
+    source "$pkg/tests/helper.bash"
+    source "$pkg/tests/synth.bash"
+    dsm_setup
+    # the store is made by this checkout's dsm (its unit sync), whatever --dsm times
+    DSM="$pkg/home/.local/bin/dsm"
+    local t0=$EPOCHREALTIME
+    synth_store "$n" >&2
+    {
+      local v
+      for v in HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_LIB PATH STUB USER \
+        ANFS_LOG ANFS_EVENT_LOG GIT_CONFIG_NOSYSTEM ANFS_MACHINE_DEFAULT; do
+        printf 'export %s=%q\n' "$v" "${!v:-}"
+      done
+      printf 'unset DSM_CACHE_HOME DSM_INDEX DSM_UI_URL ANFS_WORK\n'
+    } > "$t/env.sh"
+    awk -v a="$t0" -v b="$EPOCHREALTIME" -v n="$n" 'BEGIN { printf "scale: made the store of %d items in %.0f s\n", n, b - a }' >&2
+  )
+}
+
+# The median of the numbers on stdin
+median() { sort -g | awk '{ a[NR] = $1 } END { m = int((NR + 1) / 2); if (NR % 2) print a[m]; else printf "%.3f\n", (a[m] + a[m + 1]) / 2 }'; }
+
+# <n> <read>: one timed run, seconds
+run_read() {
+  local n="$1" r="$2" t0 t1 rc=0
+  local -a argv
+  case "$r" in
+    show) argv=(show "$SHOW_ID") ;;
+    show.json) argv=(show "$SHOW_ID" --json) ;;
+    list) argv=(list) ;;
+    list.json) argv=(list --json) ;;
+    search) argv=(search store) ;;
+    lint|lint.again) argv=(lint --warn-ok) ;;
+  esac
+  t0=$EPOCHREALTIME
+  (cd "$dir/$n/home/syn/docs" && source "$dir/$n/env.sh" && { [[ -z "$cache" ]] || export DSM_CACHE_HOME="$cache/$n"; } &&
+    "$dsm_bin" "${argv[@]}" >/dev/null 2>"$dir/err") || rc=$?
+  t1=$EPOCHREALTIME
+  (( rc == 0 || rc == 2 )) || { echo "scale: dsm ${argv[*]} at $n items failed ($rc): $(head -3 "$dir/err")" >&2; return 1; }
+  awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.3f\n", b - a }'
+}
+
+declare -A MED=()
+for n in $sizes; do
+  make_store "$n"
+  # the item show reads: an open one with after:, a branch and commits (the last branch's)
+  SHOW_ID=$(git -C "$dir/$n/home/syn/code" for-each-ref refs/heads --format='%(refname:short)' | grep -- '-wip$' | tail -1)
+  SHOW_ID="${SHOW_ID%-wip}"
+  # the index current, and a first lint (lint.again's), before any timed run
+  (cd "$dir/$n/home/syn/docs" && source "$dir/$n/env.sh" && { [[ -z "$cache" ]] || export DSM_CACHE_HOME="$cache/$n"; } &&
+    "$dsm_bin" index -q >/dev/null 2>&1) || true
+  for r in $reads; do
+    : > "$dir/times"
+    if [[ "$r" == lint ]]; then
+      # lint from nothing: what a lint remembers (the renames read, <store id>.renames beside
+      # the index) dropped first, each run
+      for (( k = 0; k < runs; k++ )); do
+        rm -f "${cache:+$cache/$n}${cache:-$dir/$n/home/.cache/dsm}"/*.renames 2>/dev/null || true
+        run_read "$n" "$r" >> "$dir/times"
+      done
+    else
+      [[ "$r" != lint.again ]] || run_read "$n" lint >/dev/null
+      for (( k = 0; k < runs; k++ )); do run_read "$n" "$r" >> "$dir/times"; done
+    fi
+    MED[$n.$r]=$(median < "$dir/times")
+    echo "scale: $n items, $r: ${MED[$n.$r]} s" >&2
+    [[ -z "$out" ]] || printf '%s\t%s\t%s\t%s\t%s\n' "$n" "$r" "${MED[$n.$r]}" "$runs" "$commit" >> "$out"
+  done
+done
+{
+  printf 'items'
+  for r in $reads; do printf '\t%s' "$r"; done
+  printf '\n'
+  for n in $sizes; do
+    printf '%s' "$n"
+    for r in $reads; do printf '\t%s' "${MED[$n.$r]}"; done
+    printf '\n'
+  done
+} | column -t -s $'\t'
+echo "median of $runs, seconds; dsm $dsm_bin ($commit)" >&2

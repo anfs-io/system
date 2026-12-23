@@ -17,11 +17,14 @@
 # a working tree that differs: a file not yet committed).
 #
 #   items        an item's front matter as dsm list reads it (_fmt_load's I_*; the list keys
-#                also as JSON arrays), what its body says (needs_line, tasks), its body (FTS5)
+#                also as JSON arrays), what its body says (needs_line, tasks), its body (FTS5); afters
+#                its after: entries, one a row (what names an item, without reading every item)
 #   units        a unit's front matter and body (FTS5); features: the rows of its catalog
 #                (_fmt_rows_load's) that a trailer may name (<unit>#<slug>)
 #   docs         every other .md of the source: type, title, description, body (FTS5); an item's
-#                attachment names its item
+#                attachment names its item; its front matter's unit: and items: as written
+#                (fm_unit, fm_items: space-separated, quotes dropped), whose documents dsm show
+#                finds from them
 #   attachments  every file of items/ that is not an item's own: its item, part and type
 #                (research, review, findings, log, qa, session, ...)
 #   questions    the Q&A sidecars' questions (items/<id>.qa.yml, FORMAT.md 2.10), each answer
@@ -34,6 +37,8 @@
 #   commits      every commit of their default branches, and of their other branches (merged 0),
 #                its subject in FTS5; commit_items its Dsm-Item trailers; branches and
 #                branch_ids the branch names that name an item (FORMAT.md 7)
+#   links        the references each file makes (refs.sh's _ref_scan, in its order); ref_bad
+#                a refs: entry that is none (lint's [lint: xref], read from here)
 #   events       the event log's lines of the scopes the project lives in (the spaces of its
 #                source and repos; machine for a repo in none), from $ANFS_STATE_HOME/events
 #
@@ -49,7 +54,7 @@
 #
 # DSM_INDEX=off: no index; dsm list reads the files (what the index is tested against).
 
-IDX_SCHEMA=7
+IDX_SCHEMA=8
 # What a row's field may not hold: a newline, a list's separator
 IDX_NLRS=$'\n'$'\x1e'
 # The event log's month files (lib/anfs/events.sh): <scope>/<YYYY-MM>[.bus].jsonl
@@ -102,13 +107,17 @@ CREATE TABLE items(n INTEGER PRIMARY KEY, path TEXT UNIQUE, id TEXT, title TEXT,
   tags TEXT, repos TEXT, after_json TEXT, aka_json TEXT, tags_json TEXT, repos_json TEXT,
   needs_line TEXT, tasks_done TEXT, tasks_total TEXT, body TEXT, ids TEXT, blob TEXT, "commit" TEXT);
 CREATE INDEX items_id ON items(id);
+CREATE INDEX items_graph ON items(id, path, state, after, after_json, aka, aka_json, repos);
+CREATE TABLE afters(path TEXT, k INTEGER, entry TEXT);
+CREATE INDEX afters_entry ON afters(entry);
+CREATE INDEX afters_path ON afters(path);
 CREATE TABLE units(n INTEGER PRIMARY KEY, path TEXT UNIQUE, id TEXT, state TEXT, objective TEXT,
   tags TEXT, body TEXT, blob TEXT, "commit" TEXT);
 CREATE TABLE features(unit TEXT, n INTEGER, uord INTEGER, ref TEXT, item TEXT, priority TEXT,
   feature TEXT, path TEXT, line INTEGER, PRIMARY KEY(unit, n));
 CREATE INDEX features_ref ON features(ref);
 CREATE TABLE docs(n INTEGER PRIMARY KEY, path TEXT UNIQUE, item TEXT, type TEXT, title TEXT,
-  description TEXT, body TEXT, blob TEXT, "commit" TEXT);
+  description TEXT, body TEXT, blob TEXT, "commit" TEXT, fm_unit TEXT, fm_items TEXT);
 CREATE TABLE attachments(path TEXT PRIMARY KEY, item TEXT, part TEXT, type TEXT, blob TEXT, "commit" TEXT);
 CREATE INDEX attachments_item ON attachments(item);
 CREATE TABLE questions(n INTEGER PRIMARY KEY, path TEXT, k INTEGER, item TEXT, round INTEGER, qid TEXT,
@@ -131,6 +140,8 @@ CREATE TABLE event_files(file TEXT PRIMARY KEY, scope TEXT, size INTEGER, off IN
 CREATE TABLE events(file TEXT, off INTEGER, id TEXT, time TEXT, type TEXT, subject TEXT, source TEXT,
   actor TEXT, spacepath TEXT, severity TEXT, data TEXT, PRIMARY KEY(file, off));
 CREATE TABLE links(path TEXT, line INTEGER, via TEXT, store TEXT, target TEXT);
+CREATE TABLE ref_bad(path TEXT, line INTEGER, text TEXT);
+CREATE INDEX ref_bad_path ON ref_bad(path);
 CREATE INDEX links_target ON links(target);
 CREATE INDEX links_path ON links(path);
 CREATE INDEX events_id ON events(id);
@@ -468,7 +479,7 @@ _idx_src_script() {
   if ! $full && [[ -n "$old" ]] && ! git -C "$FMT_SRC" cat-file -e "$old^{commit}" 2>/dev/null; then full=true; fi
   IDX_FULL="$full"
   if $full; then
-    printf 'DELETE FROM items; DELETE FROM units; DELETE FROM features; DELETE FROM docs; DELETE FROM attachments; DELETE FROM questions; DELETE FROM notices; DELETE FROM notice_qa; DELETE FROM links;\n'
+    printf 'DELETE FROM items; DELETE FROM afters; DELETE FROM units; DELETE FROM features; DELETE FROM docs; DELETE FROM attachments; DELETE FROM questions; DELETE FROM notices; DELETE FROM notice_qa; DELETE FROM links; DELETE FROM ref_bad;\n'
     mapfile -d '' -t paths < <(git -C "$FMT_SRC" -c core.quotepath=off ls-files -z --cached --others --exclude-standard 2>/dev/null)
   else
     if [[ -n "$IDX_NOW_HEAD" && "$old" != "$IDX_NOW_HEAD" ]]; then
@@ -504,16 +515,18 @@ _idx_src_script() {
   printf '%s\n' "${reread[@]}" > "$IDX_TMP/paths"
   printf "CREATE TEMP TABLE chg(path TEXT PRIMARY KEY);\n.import --ascii '%s' chg\n" "$IDX_TMP/paths" | _idx_ascii_rs $'\n'
   printf 'DELETE FROM items WHERE path IN (SELECT path FROM chg);\n'
+  printf 'DELETE FROM afters WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM docs WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM attachments WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM questions WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM notices WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM notice_qa WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM links WHERE path IN (SELECT path FROM chg);\n'
+  printf 'DELETE FROM ref_bad WHERE path IN (SELECT path FROM chg);\n'
   _idx_stamps "$full" "${items[@]}" "${docs[@]}" "${atts[@]}" "${notices[@]}" "${nqas[@]}"
   local -a ufiles=()
   if $units; then
-    printf 'DELETE FROM links WHERE path IN (SELECT path FROM units); DELETE FROM units; DELETE FROM features;\n'
+    printf 'DELETE FROM links WHERE path IN (SELECT path FROM units); DELETE FROM ref_bad WHERE path IN (SELECT path FROM units); DELETE FROM units; DELETE FROM features;\n'
     _idx_units_script
     shopt -s nullglob
     for f in "$FMT_SRC"/units/*.md; do
@@ -542,13 +555,15 @@ _idx_links_script() {
   [[ "${1:-}" != -- ]] || shift
   for p in "$@"; do [[ "$p" != *.md ]] || abs+=("$FMT_SRC/$p"); done
   [[ ${#abs[@]} -gt 0 ]] || return 0
-  _ref_scan "${FMT_PI:-}" "$FMT_SRC" "${abs[@]}" | while IFS="$US" read -r file ln via q t; do
-    [[ "$q" != "!" ]] || continue
+  # a refs: entry that is no reference (store "!"): ref_bad's, for lint. Every reference, whatever
+  # a caller asked of _ref_scan (lint's REF_SCAN_PFX, REF_SCAN_NOLINKS)
+  { unset REF_SCAN_PFX REF_SCAN_NOLINKS; _ref_scan "${FMT_PI:-}" "$FMT_SRC" "${abs[@]}"; } | while IFS="$US" read -r file ln via q t; do
     rec="${file#"$FMT_SRC"/}$US$ln$US$via$US$q$US$t"
     printf '%s\n' "${rec//[$IDX_NLRS]/ }"
   done > "$IDX_TMP/links"
   printf "CREATE TEMP TABLE ln_in(path, line, via, store, target);\n.import --ascii '%s' ln_in\n" "$IDX_TMP/links" | _idx_ascii_rs $'\n'
-  printf 'INSERT INTO links(path, line, via, store, target) SELECT path, CAST(line AS INTEGER), via, store, target FROM ln_in;\nDROP TABLE ln_in;\n'
+  printf "INSERT INTO links(path, line, via, store, target) SELECT path, CAST(line AS INTEGER), via, store, target FROM ln_in WHERE store IS NOT '!' ORDER BY rowid;\n"
+  printf "INSERT INTO ref_bad(path, line, text) SELECT path, CAST(line AS INTEGER), target FROM ln_in WHERE store = '!' ORDER BY rowid;\nDROP TABLE ln_in;\n"
 }
 
 # The .import lines of a script, made to split records on <rs> (the next .import's)
@@ -684,6 +699,7 @@ _idx_items_script() {
   SELECT i.path, i.id, i.title, i.kind, i.state, i.unit, i.after, i.needs, i.aka, i.created, i.closed, i.priority, i.assignee, i.tags, i.repos,
     i.after_json, i.aka_json, i.tags_json, i.repos_json, b.needs_line, b.tasks_done, b.tasks_total, t.body, trim(i.id || char(32) || COALESCE(i.aka, %s)), i.blob, NULLIF(i."commit", %s)
   FROM it_in i LEFT JOIN ib_in b ON b.file = %s || i.path LEFT JOIN it_txt t ON t.file = %s || i.path;\n' "''" "''" "$REPLY" "$REPLY"
+  printf 'INSERT INTO afters SELECT i.path, e.key, e.value FROM it_in i, json_each(i.after_json) e;\n'
   printf 'DROP TABLE it_in; DROP TABLE ib_in; DROP TABLE it_txt;\n'
 }
 
@@ -757,12 +773,15 @@ _idx_docs_script() {
   DOC_FILES=() DOC_KEYS=() OPEN_FILES=() DOC_VAL=() DOC_KIND=()
   unset _READ_APPEND
   _read_docs "${abs[@]}"
-  local -A ftype=() ftitle=() fdesc=()
+  local -A ftype=() ftitle=() fdesc=() funit=() fitems=()
   for i in "${!DOC_FILES[@]}"; do
     rel="${DOC_FILES[$i]#"$FMT_SRC"/}"
     _val "$i" type; ftype[$rel]="$REPLY"
     _val "$i" title; ftitle[$rel]="${REPLY//$'\n'/ }"
     _val "$i" description; fdesc[$rel]="${REPLY//$'\n'/ }"
+    _val "$i" unit; funit[$rel]="${REPLY//$'\n'/ }"
+    # as docs.sh's D_ITEMS: the quotes dropped, a word an entry
+    v="${DOC_VAL["$i$US"items]:-}"; v="${v//\"/}"; fitems[$rel]="${v//$RS/ }"
   done
   {
     for rel in "$@"; do
@@ -770,18 +789,18 @@ _idx_docs_script() {
       type="${ftype[$rel]:-}"
       [[ -n "$type" ]] || type="$IDX_ATT_TYPE"
       title="${ftitle[$rel]:-}" desc="${fdesc[$rel]:-}"
-      v="$rel$US$item$US$type$US$title$US$desc$US${IDX_BLOB[$rel]:-}$US${IDX_COMMIT[$rel]:-}"
+      v="$rel$US$item$US$type$US$title$US$desc$US${IDX_BLOB[$rel]:-}$US${IDX_COMMIT[$rel]:-}$US${funit[$rel]:-}$US${fitems[$rel]:-}"
       printf '%s\n' "${v//[$IDX_NLRS]/ }"
     done
   } > "$IDX_TMP/docs"
   _idx_bodies "${abs[@]}" > "$IDX_TMP/doc_texts"
   {
-    printf 'CREATE TEMP TABLE dc_in(path, item, type, title, description, blob, "commit");\nCREATE TEMP TABLE dc_txt(file, heading, body);\n'
+    printf 'CREATE TEMP TABLE dc_in(path, item, type, title, description, blob, "commit", fm_unit, fm_items);\nCREATE TEMP TABLE dc_txt(file, heading, body);\n'
     printf ".import --ascii '%s' dc_in\n" "$IDX_TMP/docs"
   } | _idx_ascii_rs $'\n'
   printf ".import --ascii '%s' dc_txt\n" "$IDX_TMP/doc_texts" | _idx_ascii_rs "$RS"
   _idx_q "$FMT_SRC/"
-  printf "INSERT INTO docs(path, item, type, title, description, body, blob, \"commit\") SELECT d.path, NULLIF(d.item, ''), NULLIF(d.type, ''), COALESCE(NULLIF(d.title, ''), NULLIF(t.heading, '')), NULLIF(d.description, ''), t.body, d.blob, NULLIF(d.\"commit\", '') FROM dc_in d LEFT JOIN dc_txt t ON t.file = %s || d.path;\n" "$REPLY"
+  printf "INSERT INTO docs(path, item, type, title, description, body, blob, \"commit\", fm_unit, fm_items) SELECT d.path, NULLIF(d.item, ''), NULLIF(d.type, ''), COALESCE(NULLIF(d.title, ''), NULLIF(t.heading, '')), NULLIF(d.description, ''), t.body, d.blob, NULLIF(d.\"commit\", ''), d.fm_unit, d.fm_items FROM dc_in d LEFT JOIN dc_txt t ON t.file = %s || d.path;\n" "$REPLY"
   printf 'DROP TABLE dc_in; DROP TABLE dc_txt;\n'
 }
 
@@ -1117,29 +1136,41 @@ SQL
 # by awk; bash only resolves the after: entries that are no item of the store (_gr_ext: another
 # store's, or this one's qualified)
 _idx_derived() {
-  local e unk out
-  local -a ext=()
-  local -A said=()
   IDX_DRV_SQL=""
+  _idx_graph_ext || return 0
+  IDX_DRV_SQL=$(_idx_graph | LC_ALL=C awk -v US="$US" "$_IDX_AWK_DRV") || IDX_DRV_SQL=""
+}
+
+# The index's first file of each id, as the graph reads the items (SQL)
+IDX_GIT_SQL="CREATE TEMP TABLE git AS SELECT id, state, after, after_json, path FROM items i WHERE i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id);"
+
+# The after: entries that are no item of the store, each resolved once (_gr_ext: another store's
+# item, satisfied or not, or this store's qualified), into GR_WHY and GR_EXT, and IDX_GR_XR: the
+# graph awk's X lines (satisfied) and R lines (rewritten to this store's id). 1 when SQLite fails
+_idx_graph_ext() {
+  local e unk
+  local -A said=()
   declare -gA GR_WHY=() GR_EXT=()
-  local it="CREATE TEMP TABLE git AS SELECT id, state, after, after_json, path FROM items i WHERE i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id);"
-  unk=$(_idx_sql -noheader -list <<< "$it
-SELECT DISTINCT e.value FROM git, json_each(git.after_json) e WHERE e.value NOT IN (SELECT id FROM git);" 2>/dev/null) || return 0
-  # each entry that is not one of the store's ids: another store's item (X: satisfied), or this
-  # store's qualified (R: rewritten to its id), else never satisfied
-  out=""
+  IDX_GR_XR=""
+  unk=$(_idx_sql -noheader -list <<< "$IDX_GIT_SQL
+SELECT DISTINCT e.value FROM git, json_each(git.after_json) e WHERE e.value NOT IN (SELECT id FROM git);" 2>/dev/null) || return 1
   while IFS= read -r e; do
     [[ -n "$e" && -z "${said[$e]:-}" ]] || continue
     said[$e]=1
-    if _gr_ext "$e"; then out+="X$US$e"$'\n'
-    elif [[ -n "$GX_OWN" ]]; then out+="R$US$e$US$GX_OWN"$'\n'
+    if _gr_ext "$e"; then IDX_GR_XR+="X$US$e"$'\n'
+    elif [[ -n "$GX_OWN" ]]; then IDX_GR_XR+="R$US$e$US$GX_OWN"$'\n'
     fi
   done <<< "$unk"
-  IDX_DRV_SQL=$({
-      printf '%s' "$out"
-      _idx_sql -noheader -list -separator "$US" -nullvalue '' <<< "$it
+}
+
+# What graph.sh's awk (_GR_AWK) says of the index's items, on stdout (its D and C lines), after
+# _idx_graph_ext: the items from SQLite to the awk as _gr_derive feeds it
+_idx_graph() {
+  {
+    printf '%s' "$IDX_GR_XR"
+    _idx_sql -noheader -list -separator "$US" -nullvalue '' <<< "$IDX_GIT_SQL
 SELECT 'I', id, state, after FROM git WHERE id <> '' ORDER BY path;"
-    } | LC_ALL=C awk -v US="$US" "$_GR_AWK" | LC_ALL=C awk -v US="$US" "$_IDX_AWK_DRV") || IDX_DRV_SQL=""
+  } | LC_ALL=C awk -v US="$US" "$_GR_AWK"
 }
 
 # _GR_AWK's D lines as the SQL of drv and drv_by (_idx_derived)
@@ -1310,6 +1341,254 @@ _idx_rows() {
   sql="$(_idx_list_cte "$IDX_LSRC" "$IDX_LBASE" "$IDX_LQ")
 SELECT ${cols%, } FROM out ORDER BY path;"
   _idx_sql -noheader -list -separator "$US" -nullvalue '' <<< "$sql"
+}
+
+# What dsm lint says of done items (_fmt_lint_git's unmerged): each item's count of commits not
+# merged that count for it (dsm list's unmerged, from the same SQL), into IDX_UNMERGED[id] (those
+# with any). 1 when SQLite fails
+_idx_unmerged() {
+  local out id u
+  declare -gA IDX_UNMERGED=()
+  out=$(_idx_sql -noheader -list -separator "$US" -nullvalue '' <<< "$(IDX_DRV_SQL="-- none" _idx_list_cte "''" "NULL" "''")
+SELECT id, u FROM out WHERE u > 0 ORDER BY path;" 2>/dev/null) || return 1
+  while IFS="$US" read -r id u; do
+    [[ -n "$id" ]] && IDX_UNMERGED[$id]="$u"
+  done <<< "$out"
+  return 0
+}
+
+# --- Reading it: dsm show ------------------------------------------------------------------
+#
+# dsm show <item> reads the item's own file, and the index for the rest (anfs-lpqdz: a store of
+# 20k items is not read whole to show one): what git says of it, what its after: and the store's
+# give (blocks, blocked, depth, unblocks: the graph's awk over the index's items, as dsm list's),
+# its documents (those the index says are its attachments or name it, read as docs.sh reads
+# them). What it prints is what it prints from the files (DSM_INDEX=off): the tests compare them.
+
+# Whether dsm show reads <ref> from the source's index (brought current): 0 when it is an item of
+# the source (its id, else an old name), REPLY its id and IDX_SHOW_PATH its file; 1 when the
+# source has none (an id that is no item, old name or unit of it); 2 when the files must say (no
+# index here, a unit, a catalog's row, a path, anything else)
+_idx_show_find() {
+  local ref="$1" out kind id path unit=""
+  REPLY="" IDX_SHOW_PATH=""
+  [[ -n "$ref" && "$ref" != */* && "$ref" != *.md && "$ref" != *#* ]] || return 2
+  _idx_usable || return 2
+  _idx_refresh 2>/dev/null || return 2
+  IDX_SHOW_DB="$IDX_DB"
+  _idx_q "$ref"
+  out=$(_idx_sql -noheader -list -separator "$US" 2>/dev/null <<SQL
+SELECT 'i', id, path FROM items WHERE id = $REPLY ORDER BY path LIMIT 1;
+SELECT 'a', i.id, i.path FROM items i, json_each(i.aka_json) e
+  WHERE e.value = $REPLY AND i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id) ORDER BY i.path DESC LIMIT 1;
+SELECT 'u', id, path FROM units WHERE id = $REPLY LIMIT 1;
+SQL
+  ) || return 2
+  while IFS="$US" read -r kind id path; do
+    case "$kind" in
+      i|a) [[ -n "$IDX_SHOW_PATH" ]] || { REPLY="$id" IDX_SHOW_PATH="$path"; } ;;
+      u) unit=1 ;;
+    esac
+  done <<< "$out"
+  [[ -z "$IDX_SHOW_PATH" ]] || return 0
+  REPLY=""
+  [[ -z "$unit" && "$ref" =~ $FMT_ID_RE ]] && return 1
+  return 2
+}
+
+# Item <id> (its file <path>, relative) as dsm show reads it, into what the files' reading gives
+# it (format.sh's _fmt_cmd_show): its front matter (_fmt_load_these: ITEMS is it alone), what its
+# body says (_fmt_bodies), what git says of it (_idx_show_progress), what names it in after:
+# (_idx_show_blocks), what the graph derives (_idx_show_graph) and its documents
+# (_idx_show_docs). 1 when its file cannot be read
+_idx_show_item() {
+  local id="$1" path="$2"
+  _fmt_load_these "$path"
+  [[ "${I_FILE[$id]:-}" == "$path" ]] || return 1
+  _fmt_bodies
+  _idx_show_progress "$id" || return 1
+  _idx_show_graph "$id" || return 1
+  _idx_show_docs "$id" || return 1
+}
+
+# What git says of item <id>, as _fmt_progress says it, from the index's commits: PG_MERGED,
+# PG_OPEN, PG_BRANCH, PG_COMMITS (its records in _fmt_progress's order: each repo's trailered
+# commits on its default branch, then on other branches, then the store's map's, each in git
+# log's), FMT_PG_DONE; and BLOCKS[id] (_fmt_blocks': the items whose after: names it, by file).
+# A trailer counts for it when it names its id, or a catalog's row (<unit>#<slug>) it is the item
+# of: an old name it is the last to have, else the row's Item (as dsm list's)
+_idx_show_progress() {
+  local id="$1" q out t a b c d
+  declare -gA PG_MERGED=() PG_OPEN=() PG_BRANCH=() PG_COMMITS=() BLOCKS=()
+  FMT_PG_DONE=1
+  _idx_q "$id"; q="$REPLY"
+  out=$(_idx_sql -noheader -list -separator "$US" -nullvalue '' 2>/dev/null <<SQL
+CREATE TEMP TABLE me AS SELECT id, path, COALESCE(repos, '') AS repos FROM items WHERE id = $q ORDER BY path LIMIT 1;
+CREATE TEMP TABLE rp AS SELECT path, ord, label FROM repos WHERE counts = 1;
+CREATE TEMP TABLE rowref AS SELECT DISTINCT ref FROM commit_items WHERE kind = 'row';
+CREATE TEMP TABLE aka AS SELECT e.value AS aka, max(i.path) AS path FROM items i, json_each(i.aka_json) e
+  WHERE i.aka <> '' AND e.value IN (SELECT ref FROM rowref) AND i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id) GROUP BY e.value;
+CREATE TEMP TABLE mine AS SELECT ref FROM rowref r
+  WHERE COALESCE((SELECT i.id FROM aka JOIN items i ON i.path = aka.path WHERE aka.aka = r.ref),
+    (SELECT COALESCE(f.item, f.ref) FROM features f WHERE f.ref = r.ref ORDER BY f.uord, f.n LIMIT 1)) = $q;
+CREATE TEMP TABLE ci AS
+  SELECT rp.ord AS rord, rp.label, c.short, c.merged, c.pos, x.k, c.subject
+  FROM commit_items x JOIN commits c ON c.repo = x.repo AND c.sha = x.sha JOIN rp ON rp.path = x.repo, me
+  WHERE ((x.kind = 'id' AND x.ref = $q) OR (x.kind = 'row' AND x.ref IN (SELECT ref FROM mine)))
+    AND (me.repos = '' OR instr(' ' || me.repos || ' ', ' ' || rp.label || ' ') > 0);
+SELECT 'C', label, short, CASE merged WHEN 1 THEN 'merged' ELSE 'open' END, subject FROM ci ORDER BY rord, k >= 100, merged DESC, pos, k;
+SELECT 'R', word FROM (
+  SELECT min(rp.ord * 1000000 + br0.ord) AS o, rp.label || ':' || b.name AS word
+  FROM branch_ids b JOIN branches br0 ON br0.repo = b.repo AND br0.name = b.name JOIN rp ON rp.path = b.repo, me
+  WHERE b.id = me.id AND (me.repos = '' OR instr(' ' || me.repos || ' ', ' ' || rp.label || ' ') > 0)
+  GROUP BY word) ORDER BY o;
+SELECT 'B', i.id FROM items i, json_each(i.after_json) e
+  WHERE instr(i.after, $q) > 0 AND e.value = $q AND i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id) ORDER BY i.path, e.key;
+SQL
+  ) || return 1
+  [[ -n "$out" ]] || return 0
+  while IFS="$US" read -r t a b c d; do
+    case "$t" in
+      C) if [[ "$c" == merged ]]; then PG_MERGED[$id]=$(( ${PG_MERGED[$id]:-0} + 1 ))
+         else PG_OPEN[$id]=$(( ${PG_OPEN[$id]:-0} + 1 ))
+         fi
+         PG_COMMITS[$id]+="$a$US$b$US$c$US${d//$GS/ }$GS" ;;
+      R) PG_BRANCH[$id]="${PG_BRANCH[$id]:+${PG_BRANCH[$id]} }$a" ;;
+      B) BLOCKS[$id]="${BLOCKS[$id]:+${BLOCKS[$id]} }$a" ;;
+    esac
+  done <<< "$out"
+}
+
+# What the graph derives of item <id>, as _gr_derive says it: DV_BLOCKED, DV_BY, DV_DEPTH,
+# DV_UNBLOCKS, DV_CYCLE (false: not read) of it, and GR_WHY (GR_EXT) of each entry it is blocked
+# by. Graph.sh's awk over its chains alone, not the store: what it is after, through open items,
+# and what each of those names (its depth, blocked_by), and the open items after it, through open
+# items (its unblocks), from the index's afters. An entry this store's id qualifies is read as its
+# id (_gr_ext's rewriting); an entry that names no item of the store is resolved by _gr_ext only
+# when one of those it reads names it
+_idx_show_graph() {
+  local id="$1" home="${FMT_PI:-}" q t x blocked by depth unblocks cycle e out rows="" xr="" list=""
+  local -A rew=()
+  declare -gA DV_BLOCKED=() DV_BY=() DV_DEPTH=() DV_UNBLOCKS=() DV_CYCLE=() GR_WHY=() GR_EXT=()
+  DV_BLOCKED[$id]=false DV_BY[$id]="" DV_DEPTH[$id]="" DV_UNBLOCKS[$id]="" DV_CYCLE[$id]=false
+  _idx_q "$id"; q="$REPLY"
+  # the qualified entries this store's id names (_gr_ext's GX_OWN: rewritten, never resolved)
+  if [[ -n "$home" ]]; then
+    while IFS= read -r e; do
+      [[ -n "$e" ]] || continue
+      _ref_entry "$e" || continue
+      [[ -n "$RE_Q" ]] && [[ "$RE_Q" == "${P_STORE[$home]:-}" || "$RE_Q" == "${P_SID[$home]:-}" ]] || continue
+      rew[$e]="$RE_T"
+      _idx_q "$e"; rows+="${rows:+, }($REPLY, "; _idx_q "$RE_T"; rows+="$REPLY)"
+      xr+="R$US$e$US$RE_T"$'\n'
+    done < <(_idx_sql -noheader -list "SELECT DISTINCT entry FROM afters WHERE (instr(entry, ':') > 0 OR substr(entry, 1, 1) = '{') AND entry NOT IN (SELECT id FROM items);" 2>/dev/null)
+  fi
+  out=$(_idx_sql -noheader -list -separator "$US" -nullvalue '' 2>/dev/null <<SQL
+CREATE TEMP TABLE rew(entry TEXT PRIMARY KEY, id TEXT);
+${rows:+INSERT INTO rew VALUES $rows;}
+CREATE TEMP TABLE anc AS WITH RECURSIVE anc(id) AS (
+  SELECT $q
+  UNION
+  SELECT COALESCE(r.id, a.entry) FROM anc JOIN items n ON n.id = anc.id JOIN afters a ON a.path = n.path LEFT JOIN rew r ON r.entry = a.entry
+  WHERE n.path = (SELECT min(j.path) FROM items j WHERE j.id = n.id) AND (n.id = $q OR COALESCE(n.state, '') NOT IN ('done', 'dropped'))
+) SELECT id FROM anc;
+CREATE TEMP TABLE des AS WITH RECURSIVE des(id) AS (
+  SELECT $q
+  UNION
+  SELECT y.id FROM des JOIN items e ON e.id = des.id JOIN afters a ON a.entry = des.id JOIN items y ON y.path = a.path
+  WHERE e.path = (SELECT min(j.path) FROM items j WHERE j.id = e.id) AND COALESCE(e.state, '') NOT IN ('done', 'dropped')
+    AND y.path = (SELECT min(j.path) FROM items j WHERE j.id = y.id)
+  UNION
+  SELECT y.id FROM des JOIN items e ON e.id = des.id JOIN rew r ON r.id = des.id JOIN afters a ON a.entry = r.entry JOIN items y ON y.path = a.path
+  WHERE e.path = (SELECT min(j.path) FROM items j WHERE j.id = e.id) AND COALESCE(e.state, '') NOT IN ('done', 'dropped')
+    AND y.path = (SELECT min(j.path) FROM items j WHERE j.id = y.id)
+) SELECT id FROM des;
+SELECT 'U', a.entry FROM anc JOIN items n ON n.id = anc.id JOIN afters a ON a.path = n.path
+  WHERE n.path = (SELECT min(j.path) FROM items j WHERE j.id = n.id) AND (n.id = $q OR COALESCE(n.state, '') NOT IN ('done', 'dropped'))
+    AND a.entry NOT IN (SELECT entry FROM rew) AND a.entry NOT IN (SELECT id FROM items)
+  GROUP BY a.entry;
+SELECT 'I', i.id, i.state, i.after FROM items i
+  WHERE i.id IN (SELECT id FROM anc UNION SELECT id FROM des) AND i.id <> '' AND i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id)
+  ORDER BY i.path;
+SQL
+  ) || return 1
+  # the entries it reads that are no item of the store: another store's item (X: satisfied)
+  local -A said=()
+  while IFS="$US" read -r t e; do
+    [[ "$t" == U && -n "$e" && -z "${said[$e]:-}" ]] || continue
+    said[$e]=1
+    ! _gr_ext "$e" || xr+="X$US$e"$'\n'
+  done <<< "$out"
+  while IFS="$US" read -r t x blocked by depth unblocks cycle; do
+    [[ "$t" == D && "$x" == "$id" ]] || continue
+    DV_BLOCKED[$id]="$blocked" DV_BY[$id]="$by" DV_DEPTH[$id]="$depth" DV_UNBLOCKS[$id]="$unblocks" DV_CYCLE[$id]="$cycle"
+  done < <({ printf '%s' "$xr"; grep "^I$US" <<< "$out" || true; } | LC_ALL=C awk -v US="$US" -v ONLY="$id" "$_GR_AWK")
+  # why each entry of the store's own blocks it: its state
+  for e in ${DV_BY[$id]}; do _idx_q "$e"; list+="${list:+, }$REPLY"; done
+  [[ -n "$list" ]] || return 0
+  while IFS="$US" read -r e t; do
+    [[ -n "$e" ]] && GR_WHY[$e]="open: ${t:-no state}"
+  done < <(_idx_sql -noheader -list -separator "$US" -nullvalue '' \
+    "SELECT id, state FROM items i WHERE id IN ($list) AND i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id);" 2>/dev/null)
+}
+
+# The documents of item <id>, as _doc_ready gives them to show: D_* of those the index says may
+# be its (an attachment of it, or a document whose unit: or items: names it or an old name of it)
+# read as _doc_load reads them, DOCS_OF[id] those that are (_doc_relations'), D_UPDATED their last
+# commits' dates; _DOC_READY
+_idx_show_docs() {
+  local id="$1" q p a u line sha
+  local -a cand=() names=()
+  local -A akaof=() com=() date=()
+  declare -gA LINKS_TO=() LINKED_FROM=() D_SUPBYD=() JUSTIFIES=() D_UPDATED=() DOCS_OF=()
+  _idx_q "$id"; q="$REPLY"
+  # its old names (each one it is the last item to have), and its id where it is another's old name
+  while IFS="$US" read -r a u; do
+    [[ -n "$a" ]] && akaof[$a]="$u"
+  done < <(_idx_sql -noheader -list -separator "$US" -nullvalue '' <<SQL 2>/dev/null
+CREATE TEMP TABLE me AS SELECT id, path, aka_json FROM items WHERE id = $q ORDER BY path LIMIT 1;
+CREATE TEMP TABLE names AS SELECT $q AS w UNION SELECT e.value FROM me, json_each(me.aka_json) e;
+SELECT a.w, (SELECT i.id FROM items i, json_each(i.aka_json) e WHERE e.value = a.w
+    AND i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id) ORDER BY i.path DESC LIMIT 1)
+  FROM names a;
+SQL
+  )
+  for a in "${!akaof[@]}"; do [[ "${akaof[$a]}" != "$id" && "$a" != "$id" ]] || names+=("$a"); done
+  local cond="d.item = $q OR d.fm_unit = $q"
+  for a in ${names[@]+"${names[@]}"}; do _idx_q " $a "; cond+=" OR instr(' ' || d.fm_items || ' ', $REPLY) > 0"; done
+  while IFS="$US" read -r p sha; do
+    # what _doc_load's find reads: no dot directory, no node_modules
+    [[ -n "$p" && -f "$FMT_SRC/$p" && "/$p" != */.* && "/$p/" != */node_modules/* ]] || continue
+    cand+=("$p") com[$p]="$sha"
+  done < <(_idx_sql -noheader -list -separator "$US" -nullvalue '' "SELECT d.path, d.\"commit\" FROM docs d WHERE $cond;" 2>/dev/null)
+  _fmt_config
+  DOC_LOAD_ONLY=1 DOC_LOAD_PATHS=(${cand[@]+"${cand[@]}"})
+  _doc_load
+  DOC_LOAD_ONLY="" DOC_LOAD_PATHS=()
+  _DOC_READY=1
+  [[ ${#DOCS[@]} -gt 0 ]] || return 0
+  # DOCS_OF[id], as _doc_relations makes it (an entry of items: read through the old names)
+  for p in "${DOCS[@]}"; do
+    if [[ "${D_UNIT[$p]}" == "$id" || "${D_ATT[$p]}" == "$id" ]]; then _doc_add DOCS_OF "$id" "$p"; continue; fi
+    for a in ${D_ITEMS[$p]}; do
+      u="$a"
+      [[ -z "${akaof[$a]:-}" ]] || u="${akaof[$a]}"
+      [[ "$u" != "$id" ]] || { _doc_add DOCS_OF "$id" "$p"; break; }
+    done
+  done
+  # their last commits' dates (the index's stamps; a file that differs from HEAD, git log's)
+  local -a shas=()
+  for p in "${DOCS[@]}"; do [[ -z "${com[$p]:-}" ]] || shas+=("${com[$p]}"); done
+  if [[ ${#shas[@]} -gt 0 ]]; then
+    while IFS=' ' read -r sha line; do [[ -z "$sha" ]] || date[$sha]="$line"; done < <(
+      git -C "$FMT_SRC" log --no-walk=unsorted --format='%H %cs' "${shas[@]}" 2>/dev/null)
+  fi
+  for p in "${DOCS[@]}"; do
+    if [[ -n "${com[$p]:-}" ]]; then line="${date[${com[$p]}]:-}"
+    else line=$(git -C "$FMT_SRC" log -1 --format=%cs --no-renames -- "$p" 2>/dev/null) || line=""
+    fi
+    [[ -z "$line" ]] || D_UPDATED[$p]="$line"
+  done
 }
 
 # --- dsm index -----------------------------------------------------------------------------

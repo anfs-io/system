@@ -118,15 +118,16 @@ FNR == 1 {
   infm = 0; done = 0; key = ""; out = ""; lmap = 0; FILENAME_prev = FILENAME
   sub(/\r$/, "")
   if ($0 ~ /^---[ \t]*$/) infm = 1
-  else done = 1
+  else { done = 1; nextfile }
   next
 }
-done { next }
+# the body is never read: nextfile (POSIX awk, BWK awk, gawk, mawk)
+done { nextfile }
 {
   sub(/\r$/, "")
   if ($0 ~ /^(---|\.\.\.)[ \t]*$/) {
     flush(); printf "%s", out; print FILENAME US US "doc"
-    infm = 0; done = 1; next
+    infm = 0; done = 1; nextfile
   }
   if ($0 ~ /^#/) next
   if ($0 ~ /^[A-Za-z0-9_][A-Za-z0-9_.-]*[ \t]*:([ \t]|$)/) {
@@ -169,34 +170,50 @@ _frontmatter() {
 declare -a DOC_FILES=() DOC_KEYS=() OPEN_FILES=()
 declare -A DOC_VAL=() DOC_KIND=()
 
-# Read the frontmatter of <file>... into DOC_*
+# Read the frontmatter of <file>... into DOC_*. _frontmatter's records made into bash's
+# assignments by one awk (_READ_AWK) and evaluated: a loop of reads in bash is seconds over
+# thousands of files
 _read_docs() {
-  local file key kind val cur="" i=-1 keys=""
-  local -A seen=()
+  local i=-1 code
   # _READ_APPEND=1: after what was read before (the documents after the units and items)
   [[ -z "${_READ_APPEND:-}" ]] || i="${_READ_LAST:--1}"
-  while IFS="$US" read -r file key kind val; do
-    if [[ -z "$key" ]]; then
-      case "$kind" in
-        doc)
-          [[ "$cur" == "$file" ]] || { i=$(( i + 1 )); keys=""; }
-          DOC_FILES[i]="$file"; DOC_KEYS[i]="$keys"; cur="" ;;
-        open) OPEN_FILES+=("$file") ;;
-      esac
-      continue
-    fi
-    if [[ "$cur" != "$file" ]]; then
-      i=$(( i + 1 )); cur="$file"; keys=""; seen=()
-    fi
-    if [[ -z "${seen[$key]:-}" ]]; then
-      seen[$key]=1
-      keys+="${keys:+$US}$key"
-    fi
-    DOC_VAL["$i$US$key"]="$val"
-    DOC_KIND["$i$US$key"]="$kind"
-  done < <(_frontmatter "$@")
-  _READ_LAST="$i"
+  code=$(_frontmatter "$@" | awk -v US="$US" -v I="$i" "$_READ_AWK")
+  eval "$code"
 }
+
+# _frontmatter's records (<file> US <key> US <kind> US <value>; a key "": the end of a file's
+# front matter, kind doc, or one not closed, open) into the assignments _read_docs makes: the
+# documents from index I+1 on, a key given twice kept once in DOC_KEYS (its first place), its last
+# value; _READ_LAST the last index
+# shellcheck disable=SC2016
+_READ_AWK='
+function q(s) { gsub(/\047/, "\047\\\047\047", s); return "\047" s "\047" }
+function flush() { if (buf != "") { print "DOC_VAL+=(" buf ")"; print "DOC_KIND+=(" kbuf ")"; buf = ""; kbuf = "" } }
+BEGIN { i = I + 0; cur = ""; curset = 0 }
+{
+  n = index($0, US); file = substr($0, 1, n - 1); r = substr($0, n + 1)
+  n = index(r, US); key = substr(r, 1, n - 1); r = substr(r, n + 1)
+  n = index(r, US)
+  if (n) { kind = substr(r, 1, n - 1); val = substr(r, n + 1) } else { kind = r; val = "" }
+  # read -r strips one trailing separator from the last field
+  if (substr(val, length(val)) == US && substr(val, length(val) - 1, 1) != US) val = substr(val, 1, length(val) - 1)
+  if (key == "") {
+    if (kind == "doc") {
+      if (!(curset && cur == file)) { flush(); i++; keys = "" }
+      flush()
+      print "DOC_FILES[" i "]=" q(file); print "DOC_KEYS[" i "]=" q(keys)
+      cur = ""; curset = 0
+    } else if (kind == "open") { flush(); print "OPEN_FILES+=(" q(file) ")" }
+    next
+  }
+  if (!(curset && cur == file)) { flush(); i++; cur = file; curset = 1; keys = ""; delete seen }
+  if (!(key in seen)) { seen[key] = 1; keys = keys (keys == "" ? "" : US) key }
+  sub_ = q(i US key)
+  buf = buf "[" sub_ "]=" q(val) " "; kbuf = kbuf "[" sub_ "]=" q(kind) " "
+  if (length(buf) > 65536) flush()
+}
+END { flush(); print "_READ_LAST=" i }
+'
 
 # A document's value of <key> (a list's items separated by ", "; newlines restored) into REPLY
 _val() {

@@ -297,13 +297,8 @@ _ref_scan() {
 # stores' is a warning (qualify it)
 _ref_lint() {
   local file ln via q t rel key home="${FMT_PI:-}" what
-  local -a files=()
   local -A seen=() said=()
   _ref_stores
-  while IFS= read -r -d '' file; do files+=("$file"); done < <(
-    find "$FMT_SRC" \( -name '.*' -o -name node_modules -o -path "$FMT_SRC/reports" \) -prune -o \
-      -type f -name '*.md' ! -path "$FMT_SRC/MIGRATION.md" -print0 2>/dev/null)
-  [[ ${#files[@]} -gt 0 ]] || return 0
   while IFS="$US" read -r file ln via q t; do
     rel="${file#"$FMT_SRC"/}"
     [[ "$via" != link ]] || continue
@@ -335,11 +330,49 @@ _ref_lint() {
       for c in ${REF_PFX[${t%-*}]}; do names+="${names:+, }${P_NAME[$c]} (${P_STORE[$c]:-${P_SID[$c]}})"; done
       _lint "$rel" "$ln" xref warning "$t: the prefix ${t%-*} is several stores' ($names): qualify it, <store id>:$t or {store: <store id>, id: $t}"
     fi
-  done < <(
-    # only the bare ids that can be said anything of: those of a prefix several stores have
-    REF_SCAN_PFX="" REF_SCAN_NOLINKS=1
-    for t in "${!REF_PFX[@]}"; do [[ "${REF_PFX[$t]}" != *" "* ]] || REF_SCAN_PFX+="${REF_SCAN_PFX:+ }$t"; done
-    _ref_scan "$home" "$FMT_SRC" "${files[@]}")
+  done < <(_ref_lint_records "$home")
+}
+
+# The references _ref_lint reads, _ref_scan's records (<file> US <line> US <via> US <store> US
+# <target>): every .md file's of the source (none in a dot directory, node_modules, reports/, nor
+# MIGRATION.md), their links to items' files left out, and of the bare ids only those that can be
+# said anything of: of a prefix several stores have. A file the index read (an item's, a unit's, a
+# document's) from its links, each file's in the order _ref_scan made them (a refs: entry that is
+# no reference: ref_bad's, after them); the others (an attachment, a file the index does not
+# hold, no index, an index SQLite cannot read) from the files
+_ref_lint_records() {
+  local home="$1" t amb="" f rel out
+  local -a files=() rest=()
+  local -A held=()
+  local REF_SCAN_PFX="" REF_SCAN_NOLINKS=1
+  for t in "${!REF_PFX[@]}"; do [[ "${REF_PFX[$t]}" != *" "* ]] || REF_SCAN_PFX+="${REF_SCAN_PFX:+ }$t"; done
+  while IFS= read -r -d '' f; do files+=("$f"); done < <(
+    find "$FMT_SRC" \( -name '.*' -o -name node_modules -o -path "$FMT_SRC/reports" \) -prune -o \
+      -type f -name '*.md' ! -path "$FMT_SRC/MIGRATION.md" -print0 2>/dev/null)
+  [[ ${#files[@]} -gt 0 ]] || return 0
+  if _index_lib && _idx_usable && _idx_refresh 2>/dev/null; then
+    while IFS= read -r rel; do [[ -z "$rel" ]] || held[$rel]=1; done < <(
+      _idx_sql -noheader -list <<< "SELECT path FROM items UNION SELECT path FROM units UNION SELECT path FROM docs;" 2>/dev/null)
+  fi
+  if [[ ${#held[@]} -gt 0 ]]; then
+    for f in "${files[@]}"; do [[ -n "${held[${f#"$FMT_SRC"/}]:-}" ]] || rest+=("$f"); done
+    for t in $REF_SCAN_PFX; do _idx_q "$t"; amb+="${amb:+, }$REPLY"; done
+    _idx_q "$FMT_SRC/"
+    if out=$(_idx_sql -noheader -list -separator "$US" -nullvalue '' 2>/dev/null <<SQL
+SELECT $REPLY || path, line, via, store, target FROM (
+  SELECT path, line, via, store, target, 0 AS bad, rowid AS r FROM links
+    WHERE via <> 'link' AND (via = 'refs' OR store <> ''${amb:+ OR substr(target, 1, instr(target, '-') - 1) IN ($amb)})
+  UNION ALL SELECT path, line, 'refs', '!', text, 1, rowid FROM ref_bad)
+WHERE path NOT GLOB 'reports/*' AND path <> 'MIGRATION.md' AND '/' || path NOT GLOB '*/.*' AND '/' || path || '/' NOT GLOB '*/node_modules/*'
+ORDER BY path, bad, r;
+SQL
+    ); then
+      [[ -z "$out" ]] || printf '%s\n' "$out"
+      [[ ${#rest[@]} -eq 0 ]] || _ref_scan "$home" "$FMT_SRC" "${rest[@]}"
+      return 0
+    fi
+  fi
+  _ref_scan "$home" "$FMT_SRC" "${files[@]}"
 }
 
 # One reference's record for dsm show: <id> US <type> US <store> US <store key> US <repo> US
@@ -351,14 +384,11 @@ _ref_record() {
     if [[ "$type" == notice ]]; then
       # a notice is YAML dsm writes: its title and its state as written (FORMAT.md 2.12)
       IFS=$'\t' read -r title state < <(yq -r '[.title // "", .state // ""] | @tsv' "${P_SCANON[$i]}/$path" 2>/dev/null) || true
+    elif [[ -n "${REF_FM_TITLE["${P_SCANON[$i]}/$path"]+x}" ]]; then
+      title="${REF_FM_TITLE["${P_SCANON[$i]}/$path"]}" state="${REF_FM_STATE["${P_SCANON[$i]}/$path"]}"
     else
-      while IFS="$US" read -r file key kind val; do
-        case "$key" in
-          title) title="${val//$GS/ }" ;;
-          objective) [[ -n "$title" ]] || title="${val//$GS/ }" ;;
-          state|status) [[ -n "$state" ]] || state="$val" ;;
-        esac
-      done < <(_frontmatter "${P_SCANON[$i]}/$path")
+      _ref_fm_read "${P_SCANON[$i]}/$path"
+      title="${REF_FM_TITLE["${P_SCANON[$i]}/$path"]}" state="${REF_FM_STATE["${P_SCANON[$i]}/$path"]}"
     fi
     local pidx="${FMT_PI:-}"
     FMT_PI="$i"
@@ -375,6 +405,27 @@ _ref_record() {
   [[ -z "$i" || -z "$path" ]] || path="${P_SCANON[$i]}/$path"
   printf '%s\n' "$id$US$type$US$label$US$skey$US$repo$US$path$US$title$US$state$US$via$US$ok$US$amb$US$url"
 }
+
+# The title and state _ref_record shows of each file <abs>... (its front matter's title, else its
+# objective; its state, else its status), into REF_FM_TITLE[abs] and REF_FM_STATE[abs]: one awk
+# for them all (a record by the hundred: an item many name)
+_ref_fm_read() {
+  local file key kind val f
+  local -A t=() st=()
+  [[ $# -gt 0 ]] || return 0
+  while IFS="$US" read -r file key kind val; do
+    case "$key" in
+      title) t[$file]="${val//$GS/ }" ;;
+      objective) [[ -n "${t[$file]:-}" ]] || t[$file]="${val//$GS/ }" ;;
+      state|status) [[ -n "${st[$file]:-}" ]] || st[$file]="$val" ;;
+    esac
+  done < <(_frontmatter "$@")
+  for f in "$@"; do
+    REF_FM_TITLE[$f]="${t[$f]:-}" REF_FM_STATE[$f]="${st[$f]:-}"
+  done
+}
+
+declare -gA REF_FM_TITLE=() REF_FM_STATE=()
 
 # dsm show's references of item <id> (its file <file>, absolute), one record each
 # (_ref_record's), "O" before those it makes, "I" before those that make it: the backlinks, from
@@ -428,7 +479,8 @@ _ref_backlinks() {
     FMT_SRC="${P_SCANON[$d]}" FMT_PI="$d"
     [[ -d "$FMT_SRC/items" ]] || continue
     _idx_usable || continue
-    _idx_refresh 2>/dev/null || continue
+    # the index dsm show read its item from was brought current a moment ago (IDX_SHOW_DB)
+    [[ "$IDX_DB" == "${IDX_SHOW_DB:-}" ]] || _idx_refresh 2>/dev/null || continue
     dp="${P_PREFIX[$d]:-${P_NAME[$d]}}"
     # each target: written with <home>'s id, or its own store's way (".", bare) in <home>, or bare
     # elsewhere when its prefix is <home>'s and not the reading store's
@@ -464,6 +516,11 @@ _ref_backlinks() {
     printf 'SELECT * FROM (\n%s\n) ORDER BY d = %s DESC, d, path, target;\n' "$sql" "'$home'"
   } | sqlite3 -batch -noheader -list -separator "$US" "${dbs[0]}" 2>/dev/null) || return 0
   local path vias rid rtype target
+  local -a fm=()
+  while IFS="$US" read -r d target path vias rid rtype; do
+    [[ -z "$path" || "$rtype" == notice ]] || fm+=("${P_SCANON[$d]}/$path")
+  done <<< "$out"
+  _ref_fm_read ${fm[@]+"${fm[@]}"}
   while IFS="$US" read -r d target path vias rid rtype; do
     [[ -n "$path" ]] || continue
     if [[ "$rtype" == doc ]]; then rid="$path"; fi

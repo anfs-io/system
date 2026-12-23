@@ -109,7 +109,8 @@ _gr_ext() {
 # The graph's awk: lines X<US>entry (an entry of another store that is satisfied), R<US>entry<US>id
 # (this store's own item, qualified: read as its id), then I<US>id<US>state<US>after (the store's
 # items); out D<US>id<US>blocked<US>by<US>depth<US>unblocks<US>cycle
-# per item and C<US>ids per cycle
+# per item and C<US>ids per cycle. ONLY=<id> (dsm show's): its D line alone, its cycle false
+# unread (no C lines): its depth and unblocks walk its own chains, not every item's
 # shellcheck disable=SC2016
 _GR_AWK='
 BEGIN { FS = US }
@@ -164,9 +165,10 @@ END {
     }
     blk[x] = by
   }
-  for (k = 1; k <= n; k++) if (!color[ids[k]]) dfs(ids[k], 0)
+  if (ONLY == "") for (k = 1; k <= n; k++) if (!color[ids[k]]) dfs(ids[k], 0)
   for (k = 1; k <= n; k++) {
     x = ids[k]
+    if (ONLY != "" && x != ONLY) continue
     d = ""; u = ""
     if (open[x]) {
       d = depthof(x)

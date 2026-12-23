@@ -148,7 +148,13 @@ _doc_load() {
     _doc_place "$rel" || continue
     _DC_PLACE[$rel]="$REPLY" _DC_ATT[$rel]="$DC_ATT" _DC_ATTKIND[$rel]="$DC_ATTKIND"
     cand+=("$rel") files+=("$f")
-  done < <(find "$FMT_SRC" \( -name '.*' -o -name node_modules \) -prune -o -type f -name '*.md' -print0 2>/dev/null | LC_ALL=C sort -z)
+  done < <(
+    # DOC_LOAD_ONLY: only DOC_LOAD_PATHS (relative), not the tree (dsm show from the index)
+    if [[ -n "${DOC_LOAD_ONLY:-}" ]]; then
+      for rel in ${DOC_LOAD_PATHS[@]+"${DOC_LOAD_PATHS[@]}"}; do [[ ! -f "$FMT_SRC/$rel" ]] || printf '%s\0' "$FMT_SRC/$rel"; done
+    else
+      find "$FMT_SRC" \( -name '.*' -o -name node_modules \) -prune -o -type f -name '*.md' -print0 2>/dev/null
+    fi | LC_ALL=C sort -zu)
   [[ ${#cand[@]} -gt 0 ]] || return 0
   # their front matter, after the units' and items' (whose indexes stay)
   local first="${_READ_LAST:--1}"
@@ -236,7 +242,7 @@ fm { if ($0 ~ /^(---|\.\.\.)[ \t]*$/) fm = 0; next }
 { sub(/\r$/, "") }
 /^[ \t]*(```|~~~)/ { fence = !fence; next }
 fence { next }
-n >= 40 { next }
+n >= 40 { nextfile }
 { n++ }
 h1 == "" && /^# / { h1 = $0; sub(/^#[ \t]+/, "", h1); sub(/[ \t]+#*$/, "", h1); gsub(US, " ", h1); if (g == "") g = adate(h1); after = 0; next }
 {
@@ -253,7 +259,8 @@ END { flush() }
 
 # --- What is derived --------------------------------------------------------------------------
 
-# Every relative link between the source's files, and what each document's relations give back:
+# Every relative link between the source's files, and what each document's relations give back
+# (<lint>: all but LINKS_TO, LINKED_FROM and D_UPDATED, which lint does not read):
 #   LINKS_TO[p] LINKED_FROM[p] (paths, space-separated; .md files of the source only)
 #   D_SUPBYD[p] (its successors: the documents whose supersedes names it, and its own superseded_by)
 #   JUSTIFIES[ref] (the standards and guides whose decisions name it: an ADR's path, or a unit's
@@ -262,10 +269,10 @@ END { flush() }
 #   DOCS_OF[<unit or item id>] (the documents of a unit or an item: those naming it in unit or
 #   items, its attachments, and a unit's items' attachments)
 _doc_relations() {
-  local from to p a r
+  local from to p a r lint="${1:-}"
   declare -gA LINKS_TO=() LINKED_FROM=() D_SUPBYD=() JUSTIFIES=() D_UPDATED=() DOCS_OF=()
   local -A seen=()
-  if [[ ${#DOC_ALL[@]} -gt 0 ]]; then
+  if [[ -z "$lint" && ${#DOC_ALL[@]} -gt 0 ]]; then
     while IFS=$'\t' read -r from to; do
       [[ -n "$to" && "$to" != "$from" && -f "$FMT_SRC/$to" && "$to" == *.md ]] || continue
       [[ -z "${seen[$from$US$to]:-}" ]] || continue
@@ -286,7 +293,7 @@ _doc_relations() {
     done
   done
   # the last commit of each, from one git log
-  if git -C "$FMT_SRC" rev-parse --git-dir >/dev/null 2>&1; then
+  if [[ -z "$lint" ]] && git -C "$FMT_SRC" rev-parse --git-dir >/dev/null 2>&1; then
     local line d=""
     while IFS= read -r line; do
       if [[ "$line" == @@* ]]; then d="${line#@@}"; continue; fi
@@ -495,7 +502,7 @@ _doc_ref_ok() {
 
 # FORMAT.md 2.9's rules over the documents, into LINT (after _doc_load, _doc_relations)
 _doc_lint() {
-  local p t i key a typed place known rel
+  local p t i key a typed place known rel wt
   local -a keys=()
   known="$FMT_DOC_TYPES ${CFG_TYPES:-}"
   local -A named_sup=()
@@ -531,7 +538,10 @@ _doc_lint() {
     if _fmt_in "$t" "$FMT_DOC_DATED" && [[ -z "${D_DATE[$p]}" ]] && { [[ -n "${D_FM[$p]}" ]] || [[ -z "${D_ATTKIND[$p]}" ]]; }; then
       _lint "$p" 1 doc-required warning "no date: a $t says when it was ${t/adr/decided}${t:+ }written"
     fi
-    if [[ -z "${D_ATTKIND[$p]}" && -z "$(_doc_title_written "$p")" && -z "${D_H1[$p]}" ]]; then
+    # its title as written (_doc_title_written's, in no subshell: one a document is seconds over
+    # thousands): none, or newlines only (what $(...) made empty)
+    wt=""; if [[ -n "$i" ]]; then _val "$i" title; wt="$REPLY"; fi
+    if [[ -z "${D_ATTKIND[$p]}" && -z "${wt//$'\n'/}" && -z "${D_H1[$p]}" ]]; then
       _lint "$p" 1 doc-required warning "no title and no # heading"
     fi
     [[ -n "$i" ]] || continue
@@ -593,32 +603,93 @@ _doc_title_written() {
 # .anfs/store.yml; not committed yet: HEAD) is history,
 # so the body compared with is the ADR's at that commit when it was accepted then, else at its first
 # commit after it that accepts it
+#
+# The commits of each ADR: one git log of them all when the history since that commit has no merge
+# (each commit then changes a path exactly when git log -- <path> lists it), else one each. An ADR
+# whose file is the commit's that accepted it, byte for byte, has the same body: no other reading
 _doc_lint_frozen() {
-  local p sha c base="" body now
-  local -a cands=()
+  local p sha c base="" body now raw line batch=""
+  local -a cands=() frozen=()
+  local -A hist=()
   git -C "$FMT_SRC" rev-parse --git-dir >/dev/null 2>&1 || return 0
   base=$(git -C "$FMT_SRC" log --reverse --format=%H -S"$DSM_OLD_TOOL-format: 2.1" -- README.md 2>/dev/null | awk 'NR == 1')
   [[ -n "$base" ]] || base=$(git -C "$FMT_SRC" log --reverse --format=%H -G'^format:[ \t]*["'"'"']?2\.[1-9]' -- "$DSM_STORE_FILE" 2>/dev/null | awk 'NR == 1')
   [[ -n "$base" ]] || base=$(git -C "$FMT_SRC" rev-parse -q --verify HEAD 2>/dev/null) || return 0
-  for p in ${DOCS[@]+"${DOCS[@]}"}; do
-    _doc_frozen "$p" || continue
-    mapfile -t cands < <(printf '%s\n' "$base"; git -C "$FMT_SRC" log --reverse --format=%H "$base..HEAD" -- "$p" 2>/dev/null)
-    sha=""
+  for p in ${DOCS[@]+"${DOCS[@]}"}; do _doc_frozen "$p" && frozen+=("$p"); done
+  [[ ${#frozen[@]} -gt 0 ]] || return 0
+  # one log when every path is printed as it is (no quoting) and the history is linear
+  batch=1
+  for p in "${frozen[@]}"; do [[ "$p" =~ ^[A-Za-z0-9._/@+=,-]+$ ]] || batch=""; done
+  [[ -z "$batch" || "$(git -C "$FMT_SRC" rev-list --merges --count "$base..HEAD" 2>/dev/null)" == 0 ]] || batch=""
+  if [[ -n "$batch" ]]; then
+    c=""
+    while IFS= read -r line; do
+      if [[ "$line" == $'\001'* ]]; then c="${line#$'\001'}"
+      elif [[ -n "$line" && -n "$c" ]]; then hist[$line]+="$c "
+      fi
+    done < <(git -C "$FMT_SRC" log --reverse --no-renames --format=$'\001%H' --name-only "$base..HEAD" -- "${frozen[@]}" 2>/dev/null)
+    # every candidate's file, from one git cat-file
+    local -a want=()
+    for p in "${frozen[@]}"; do
+      for c in "$base" ${hist[$p]:-}; do want+=("$c:$p"); done
+    done
+    _doc_blobs "${want[@]}"
+  fi
+  for p in "${frozen[@]}"; do
+    if [[ -n "$batch" ]]; then
+      # shellcheck disable=SC2206
+      cands=("$base" ${hist[$p]:-})
+    else
+      mapfile -t cands < <(printf '%s\n' "$base"; git -C "$FMT_SRC" log --reverse --format=%H "$base..HEAD" -- "$p" 2>/dev/null)
+    fi
+    sha="" raw=""
     for c in "${cands[@]}"; do
       [[ -n "$c" ]] || continue
-      body=$(git -C "$FMT_SRC" show "$c:$p" 2>/dev/null) || continue
+      if [[ -n "$batch" && -n "${_DOC_BLOB["$c:$p"]+x}" ]]; then body="${_DOC_BLOB["$c:$p"]}"
+      elif [[ -n "$batch" && -n "${_DOC_NOBLOB["$c:$p"]+x}" ]]; then continue
+      else body=$(git -C "$FMT_SRC" show "$c:$p" 2>/dev/null) || continue
+      fi
       if awk 'NR == 1 && /^---[ \t]*$/ { fm = 1; next } fm && /^(---|\.\.\.)/ { fm = 0; next }
               fm && /^status:[ \t]*"?accepted/ { ok = 1 } !fm && tolower($0) ~ /^[ \t]*(- )?\*\*status:\*\*[ \t]*accepted/ { ok = 1 }
               END { exit !ok }' <<< "$body"; then
-        sha="$c"; break
+        sha="$c" raw="$body"; break
       fi
     done
     [[ -n "$sha" ]] || continue
+    { now=$(<"$FMT_SRC/$p"); } 2>/dev/null || now=""
+    [[ -z "$raw" || "$raw" != "$now" ]] || continue
     body=$(git -C "$FMT_SRC" show "$sha:$p" 2>/dev/null | _doc_body_text)
     now=$(_doc_body_text < "$FMT_SRC/$p")
     [[ "$body" == "$now" ]] ||
       _lint "$p" 1 frozen warning "an accepted ADR's body changed since it was accepted ($(git -C "$FMT_SRC" log -1 --format=%h "$sha")): a correction is a new ADR that supersedes it"
   done
+}
+
+# The files <commit>:<path>... as $(git show <commit>:<path>) gives them (trailing newlines left
+# out), into _DOC_BLOB[<commit>:<path>]; one git show would fail for (no such file there) into
+# _DOC_NOBLOB. One git cat-file --batch; an object that is not a file in neither (git show then)
+_doc_blobs() {
+  local LC_ALL=C hdr obj type size body rest k=0
+  local -a req=("$@")
+  declare -gA _DOC_BLOB=() _DOC_NOBLOB=()
+  [[ $# -gt 0 ]] || return 0
+  while IFS= read -r hdr; do
+    [[ $k -lt ${#req[@]} ]] || break
+    read -r obj type size <<< "$hdr"
+    if [[ "$type" == missing ]]; then _DOC_NOBLOB["${req[$k]}"]=1; k=$(( k + 1 )); continue; fi
+    [[ "$size" =~ ^[0-9]+$ ]] || break
+    body=""
+    [[ "$size" -eq 0 ]] || IFS= read -r -N "$size" body || break
+    # the newline after the object; anything else, the stream is not read as git wrote it (a NUL
+    # in a file, which read leaves out): the rest is git show's
+    IFS= read -r rest || true
+    [[ -z "$rest" ]] || break
+    if [[ "$type" == blob ]]; then
+      while [[ "$body" == *$'\n' ]]; do body="${body%$'\n'}"; done
+      _DOC_BLOB["${req[$k]}"]="$body"
+    fi
+    k=$(( k + 1 ))
+  done < <(printf '%s\n' "${req[@]}" | git -C "$FMT_SRC" cat-file --batch 2>/dev/null)
 }
 
 # A document's body on stdin, its front matter and blank lines at either end left out, on stdout;
@@ -633,12 +704,13 @@ _doc_body_text() {
 # --- Commands ---------------------------------------------------------------------------------
 
 # The documents' reading, once: the source's units and items, its settings, the documents, what
-# is derived
+# is derived. [lint]: what lint reads of them only (_doc_relations lint: not the links between
+# files, nor git's dates)
 _doc_ready() {
   [[ -z "${_DOC_READY:-}" ]] || return 0
   _fmt_config
   _doc_load
-  _doc_relations
+  _doc_relations "${1:-}"
   _DOC_READY=1
 }
 

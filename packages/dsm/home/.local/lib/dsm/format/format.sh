@@ -101,13 +101,9 @@ _fmt_require_v2() {
 #   matter, FMT_OPEN: those whose front matter never closes
 # A file's id is its front matter's, else its name's.
 _fmt_load() {
-  local f base stem i rel id v
+  local f base stem
   local -a files=()
-  UNITS=() ITEMS=() I_DUP=() FMT_MAIN_ITEMS=() FMT_MAIN_UNITS=() FMT_NODOC=() FMT_OPEN=()
-  declare -gA U_FILE=() U_DOC=() U_STATE=() U_OBJ=() U_TAGS=()
-  declare -gA I_FILE=() I_DOC=() I_TITLE=() I_KIND=() I_STATE=() I_UNIT=() I_AFTER=() I_NEEDS=() I_AKA=() I_CREATED=() AKA=()
-  declare -gA I_CLOSED=() I_PRIORITY=() I_ASSIGNEE=() I_TAGS=() I_REPOS=()
-  DOC_FILES=() DOC_KEYS=() OPEN_FILES=() DOC_VAL=() DOC_KIND=()
+  _fmt_load_reset
   shopt -s nullglob
   for f in "$FMT_SRC"/units/*.md; do
     base="${f##*/}" stem="${base%.md}"
@@ -121,33 +117,65 @@ _fmt_load() {
   done
   shopt -u nullglob
   [[ ${#files[@]} -gt 0 ]] || return 0
-  _read_docs "${files[@]}"
+  _fmt_load_read "${files[@]}"
+}
+
+# What _fmt_load reads, of only the units' and items' files <rel>... (relative to the source, in
+# _fmt_load's order: units, then items): dsm show from the index reads its item's file alone
+_fmt_load_these() {
+  local rel
+  local -a files=()
+  _fmt_load_reset
+  for rel in "$@"; do
+    [[ -f "$FMT_SRC/$rel" ]] || continue
+    files+=("$FMT_SRC/$rel")
+    if [[ "$rel" == units/* ]]; then FMT_MAIN_UNITS+=("$rel"); else FMT_MAIN_ITEMS+=("$rel"); fi
+  done
+  [[ ${#files[@]} -gt 0 ]] || return 0
+  _fmt_load_read "${files[@]}"
+}
+
+# _fmt_load's globals, empty
+_fmt_load_reset() {
+  UNITS=() ITEMS=() I_DUP=() FMT_MAIN_ITEMS=() FMT_MAIN_UNITS=() FMT_NODOC=() FMT_OPEN=()
+  FMT_UBLOCKS_DONE=""
+  declare -gA U_FILE=() U_DOC=() U_STATE=() U_OBJ=() U_TAGS=()
+  declare -gA I_FILE=() I_DOC=() I_TITLE=() I_KIND=() I_STATE=() I_UNIT=() I_AFTER=() I_NEEDS=() I_AKA=() I_CREATED=() AKA=()
+  declare -gA I_CLOSED=() I_PRIORITY=() I_ASSIGNEE=() I_TAGS=() I_REPOS=()
+  DOC_FILES=() DOC_KEYS=() OPEN_FILES=() DOC_VAL=() DOC_KIND=()
+}
+
+# The front matter of <file>... (absolute: units' then items') into U_* and I_* (_fmt_load's)
+# (_val written out: a call of it for each field of thousands of items is seconds)
+_fmt_load_read() {
+  local f base stem i rel id v
+  _read_docs "$@"
   local -A isdoc=()
   for f in "${OPEN_FILES[@]}"; do FMT_OPEN+=("${f#"$FMT_SRC"/}"); isdoc["${f#"$FMT_SRC"/}"]=open; done
   for i in "${!DOC_FILES[@]}"; do
     rel="${DOC_FILES[$i]#"$FMT_SRC"/}"
     isdoc[$rel]=doc
     base="${rel##*/}" stem="${base%.md}"
-    _val "$i" id; id="$REPLY"
+    REPLY="${DOC_VAL["$i${US}id"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; id="$REPLY"
     if [[ "$rel" == units/* ]]; then
       [[ -n "$id" ]] || id="$stem"
       [[ -z "${U_FILE[$id]:-}" ]] || continue
       UNITS+=("$id") U_FILE[$id]="$rel" U_DOC[$id]="$i"
-      _val "$i" state; U_STATE[$id]="$REPLY"
-      _val "$i" objective; U_OBJ[$id]="${REPLY//$'\n'/ }"
+      REPLY="${DOC_VAL["$i${US}state"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; U_STATE[$id]="$REPLY"
+      REPLY="${DOC_VAL["$i${US}objective"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; U_OBJ[$id]="${REPLY//$'\n'/ }"
       v="${DOC_VAL["$i$US"tags]:-}"; U_TAGS[$id]="${v//$RS/ }"
     else
       if [[ -z "$id" ]]; then [[ "$stem" =~ ^($FMT_ID_PAT)(-|$) ]] && id="${BASH_REMATCH[1]}" || id="$stem"; fi
       if [[ -n "${I_FILE[$id]:-}" ]]; then I_DUP+=("$rel $id"); continue; fi
       ITEMS+=("$id") I_FILE[$id]="$rel" I_DOC[$id]="$i"
-      _val "$i" title; I_TITLE[$id]="${REPLY//$'\n'/ }"
-      _val "$i" kind; I_KIND[$id]="$REPLY"
-      _val "$i" state; I_STATE[$id]="$REPLY"
-      _val "$i" unit; I_UNIT[$id]="$REPLY"
-      _val "$i" created; I_CREATED[$id]="$REPLY"
-      _val "$i" closed; I_CLOSED[$id]="$REPLY"
-      _val "$i" priority; I_PRIORITY[$id]="$REPLY"
-      _val "$i" assignee; I_ASSIGNEE[$id]="${REPLY//$'\n'/ }"
+      REPLY="${DOC_VAL["$i${US}title"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_TITLE[$id]="${REPLY//$'\n'/ }"
+      REPLY="${DOC_VAL["$i${US}kind"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_KIND[$id]="$REPLY"
+      REPLY="${DOC_VAL["$i${US}state"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_STATE[$id]="$REPLY"
+      REPLY="${DOC_VAL["$i${US}unit"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_UNIT[$id]="$REPLY"
+      REPLY="${DOC_VAL["$i${US}created"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_CREATED[$id]="$REPLY"
+      REPLY="${DOC_VAL["$i${US}closed"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_CLOSED[$id]="$REPLY"
+      REPLY="${DOC_VAL["$i${US}priority"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_PRIORITY[$id]="$REPLY"
+      REPLY="${DOC_VAL["$i${US}assignee"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_ASSIGNEE[$id]="${REPLY//$'\n'/ }"
       v="${DOC_VAL["$i$US"tags]:-}"; I_TAGS[$id]="${v//$RS/ }"
       v="${DOC_VAL["$i$US"repos]:-}"; I_REPOS[$id]="${v//$RS/ }"
       v="${DOC_VAL["$i$US"after]:-}"; I_AFTER[$id]="${v//$RS/ }"
@@ -373,21 +401,36 @@ _fmt_slug() {
 # --- A unit's generated list ------------------------------------------------------------------
 
 # The items of unit <u>, open first (ready, draft), then done and dropped, each by created then
-# old name then id; their lines into REPLY (newline-separated, no end newline)
+# old name then id; their lines into REPLY (newline-separated, no end newline). Every unit's at
+# once, on the first call after _fmt_load (one sort, not one pass over the items a unit: a store
+# of 20k items in 1k units)
 _fmt_unit_block() {
-  local u="$1" id st rank out="" line
+  [[ -n "${FMT_UBLOCKS_DONE:-}" ]] || _fmt_unit_blocks
+  REPLY="${FMT_UBLOCK[$1]:-}"
+}
+
+# Every unit's generated list, into FMT_UBLOCK[unit] (_fmt_unit_block's lines)
+_fmt_unit_blocks() {
+  local id st rank u line
   local -a rows=()
-  for id in "${ITEMS[@]}"; do
-    [[ "${I_UNIT[$id]}" == "$u" ]] || continue
+  declare -gA FMT_UBLOCK=()
+  FMT_UBLOCKS_DONE=1
+  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
+    [[ -n "${I_UNIT[$id]}" ]] || continue
     st="${I_STATE[$id]}"
     case "$st" in ready) rank=1 ;; draft) rank=2 ;; done) rank=3 ;; dropped) rank=4 ;; *) rank=5 ;; esac
     line="- [$id](../${I_FILE[$id]}) ${I_KIND[$id]:-?}, ${st:-?}: ${I_TITLE[$id]}"
-    rows+=("$rank$US${I_CREATED[$id]:-9999}$US${I_AKA[$id]%% *}$US$id$US$line")
+    rows+=("${I_UNIT[$id]}$US$rank$US${I_CREATED[$id]:-9999}$US${I_AKA[$id]%% *}$US$id$US$line")
   done
-  if [[ ${#rows[@]} -gt 0 ]]; then
-    out=$(printf '%s\n' "${rows[@]}" | LC_ALL=C sort -t"$US" -k1,1n -k2,2 -k3,3V -k4,4 | awk -F"$US" '{print $5}')
-  fi
-  REPLY="$out"
+  [[ ${#rows[@]} -gt 0 ]] || return 0
+  # each unit's lines joined, made into assignments by awk (not a read a line)
+  local code
+  # shellcheck disable=SC2016
+  code=$(printf '%s\n' "${rows[@]}" | LC_ALL=C sort -t"$US" -k1,1 -k2,2n -k3,3 -k4,4V -k5,5 | awk -F"$US" '
+    function q(s) { gsub(/\047/, "\047\\\047\047", s); return "\047" s "\047" }
+    { if (!($1 in b)) { o[++n] = $1; b[$1] = $6 } else b[$1] = b[$1] "\n" $6 }
+    END { for (k = 1; k <= n; k++) print "FMT_UBLOCK[" q(o[k]) "]=" q(b[o[k]]) }')
+  eval "$code"
 }
 
 # The unit file <path>'s text with its generated list replaced by <lines> (an ## Items section
@@ -409,6 +452,22 @@ _fmt_unit_rewrite() {
         print E
       }
     }' "$file"
+}
+
+# The text of each <file>'s generated list, as _fmt_unit_current says it, into FMT_UCUR[file]
+# (none: no key), from one awk
+_fmt_unit_currents() {
+  local code
+  declare -gA FMT_UCUR=()
+  [[ $# -gt 0 ]] || return 0
+  # shellcheck disable=SC2016
+  code=$(awk -v B="$FMT_ITEMS_BEGIN" -v E="$FMT_ITEMS_END" -v OB="$FMT_ITEMS_OLD_B" -v OE="$FMT_ITEMS_OLD_E" '
+    function q(s) { gsub(/\047/, "\047\\\047\047", s); return "\047" s "\047" }
+    function done() { if (f != "" && found) { sub(/\n+$/, "", out); print "FMT_UCUR[" q(f) "]=" q(out) } }
+    FNR == 1 { done(); f = FILENAME; on = 0; found = 0; out = "" }
+    $0 == B || $0 == OB { on = 1; found = 1; next } $0 == E || $0 == OE { on = 0; next } on { out = out $0 "\n" }
+    END { done() }' "$@" 2>/dev/null) || true
+  eval "$code"
 }
 
 # The text of a file's generated list (the lines between its markers), into REPLY; 1 when it has
@@ -443,10 +502,16 @@ _fmt_rows_load() {
   declare -gA ROW_OF=() U_CATALOG=() R_UNIT=() R_N=() R_FILE=() R_LINE=() R_P=() R_PRIO=() R_DONE=() R_DEFER=()
   declare -gA R_FEATURE=() R_WHAT=() R_ITEM=() R_ITEMCOL=() R_AREA=() R_AREACOL=() R_AREATAG=() R_REF=() R_SLUG=()
   local -a files=()
-  local -A unit_of=() has_section=()
+  local -A unit_of=() has_section=() sect=()
+  # the units' files with a ## Features section, from one grep
+  for u in "${UNITS[@]}"; do files+=("$FMT_SRC/${U_FILE[$u]}"); done
+  if [[ ${#files[@]} -gt 0 ]]; then
+    while IFS= read -r f; do [[ -z "$f" ]] || sect[$f]=1; done < <(grep -l '^## Features[[:space:]]*$' "${files[@]}" 2>/dev/null)
+  fi
+  files=()
   for u in "${UNITS[@]}"; do
     f="$FMT_SRC/${U_FILE[$u]}"
-    if grep -q '^## Features[[:space:]]*$' "$f" 2>/dev/null; then
+    if [[ -n "${sect[$f]:-}" ]]; then
       has_section[$u]=1 U_CATALOG[$u]="${U_FILE[$u]}"
       [[ ! -f "$FMT_SRC/units/$u.features.md" ]] || FMT_CAT_BOTH+=("$u")
     elif [[ -f "$FMT_SRC/units/$u.features.md" ]]; then
@@ -865,6 +930,9 @@ _fmt_lint() {
   done
 
   # units
+  local -a ufiles=()
+  for u in "${UNITS[@]}"; do [[ ! -r "$FMT_SRC/${U_FILE[$u]}" ]] || ufiles+=("$FMT_SRC/${U_FILE[$u]}"); done
+  _fmt_unit_currents ${ufiles[@]+"${ufiles[@]}"}
   for u in "${UNITS[@]}"; do
     rel="${U_FILE[$u]}" i="${U_DOC[$u]}"
     stem="${rel##*/}" stem="${stem%.md}"
@@ -882,25 +950,27 @@ _fmt_lint() {
     for key in "${keys[@]}"; do
       _fmt_in "$key" "$FMT_UNIT_FIELDS" || _lint "$rel" 1 field warning "unknown field: $key"
     done
-    # the generated list
-    _fmt_unit_block "$u"
-    if _fmt_unit_current "$FMT_SRC/$rel"; then
-      [[ "$REPLY" == "$(_fmt_unit_block "$u"; printf '%s' "$REPLY")" ]] ||
+    # the generated list (each file's read by one awk before the loop)
+    if [[ -n "${FMT_UCUR["$FMT_SRC/$rel"]+x}" ]]; then
+      _fmt_unit_block "$u"; v="$REPLY"
+      while [[ "$v" == *$'\n' ]]; do v="${v%$'\n'}"; done
+      [[ "${FMT_UCUR["$FMT_SRC/$rel"]}" == "$v" ]] ||
         _lint "$rel" 0 items-list warning "its list of items is out of date: dsm unit sync"
     else
       _lint "$rel" 0 items-list warning "no generated list of its items: dsm unit sync"
     fi
   done
 
-  # items
-  local kind title a
+  # items. _val, _fmt_in and read written out in the loop (the same tests): a function call each
+  # is seconds over thousands of items
+  local kind title a ks
   for id in "${ITEMS[@]}"; do
     rel="${I_FILE[$id]}" i="${I_DOC[$id]}"
     stem="${rel##*/}" stem="${stem%.md}"
-    _val "$i" type
+    REPLY="${DOC_VAL["$i${US}type"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"
     if [[ -z "$REPLY" ]]; then _lint "$rel" 1 type error "no type: an item has type: item"
     elif [[ "$REPLY" != item ]]; then _lint "$rel" 1 type error "type: $REPLY in items/: an item has type: item"; fi
-    _val "$i" id
+    REPLY="${DOC_VAL["$i${US}id"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"
     if [[ -z "$REPLY" ]]; then _lint "$rel" 1 required error "no id: the id its file starts with"
     else
       [[ "$REPLY" =~ $FMT_ID_RE ]] || _lint "$rel" 1 id error "id $REPLY is not <prefix>-<4 to 8 of 0-9a-z>"
@@ -912,10 +982,10 @@ _fmt_lint() {
     elif [[ ${#title} -gt 100 ]]; then _lint "$rel" 1 title warning "the title is ${#title} characters: at most 100"; fi
     kind="${I_KIND[$id]}"
     if [[ -z "$kind" ]]; then _lint "$rel" 1 required error "no kind: one of $FMT_KINDS"
-    elif ! _fmt_in "$kind" "$FMT_KINDS"; then _lint "$rel" 1 enum error "kind: $kind is not one of $FMT_KINDS"; fi
+    elif [[ " $FMT_KINDS " != *" $kind "* ]]; then _lint "$rel" 1 enum error "kind: $kind is not one of $FMT_KINDS"; fi
     st="${I_STATE[$id]}"
     if [[ -z "$st" ]]; then _lint "$rel" 1 required error "no state: one of $FMT_STATES"
-    elif ! _fmt_in "$st" "$FMT_STATES"; then _lint "$rel" 1 enum error "state: $st is not one of $FMT_STATES"; fi
+    elif [[ " $FMT_STATES " != *" $st "* ]]; then _lint "$rel" 1 enum error "state: $st is not one of $FMT_STATES"; fi
     u="${I_UNIT[$id]}"
     [[ -z "$u" || -n "${U_FILE[$u]:-}" ]] || _lint "$rel" 1 ref error "unit: $u is no unit (units/$u.md)"
     for a in ${I_AFTER[$id]}; do
@@ -924,9 +994,11 @@ _fmt_lint() {
     for a in ${I_NEEDS[$id]}; do
       [[ "$a" == person || -n "${I_FILE[$a]:-}" ]] || _lint "$rel" 1 enum error "needs: $a is neither person nor an item"
     done
-    IFS="$US" read -ra keys <<< "${DOC_KEYS[$i]}" || true
-    for key in "${keys[@]}"; do
-      _fmt_in "$key" "$FMT_ITEM_FIELDS" || _lint "$rel" 1 field warning "unknown field: $key"
+    ks="${DOC_KEYS[$i]}"
+    while [[ -n "$ks" ]]; do
+      key="${ks%%"$US"*}"
+      if [[ "$ks" == *"$US"* ]]; then ks="${ks#*"$US"}"; else ks=""; fi
+      [[ " $FMT_ITEM_FIELDS " == *" $key "* ]] || _lint "$rel" 1 field warning "unknown field: $key"
     done
   done
 
@@ -972,7 +1044,7 @@ _fmt_lint() {
   # documents (FORMAT.md 2.9): a store that declares format 2.1
   _doc_declared
   if $FMT_V21; then
-    _doc_ready
+    _doc_ready lint
     _doc_lint
   fi
   _gl_lint
@@ -1122,7 +1194,7 @@ _fmt_lint_after_ref() {
 _fmt_lint_bodies() {
   local f rel t ln rest id file line kind a target path anchor dir
   local -a docs=()
-  local -A open=() needs=() marked=() after=()
+  local -A open=() needs=() marked=() after=() seen=()
   for id in "${ITEMS[@]}"; do
     case "${I_STATE[$id]}" in done|dropped) ;; *) open["${I_FILE[$id]}"]=1 ;; esac
     [[ " ${I_NEEDS[$id]} " != *" person "* ]] || needs["${I_FILE[$id]}"]=1
@@ -1160,7 +1232,11 @@ _fmt_lint_bodies() {
            dir="${file%/*}"
          fi
          ln="${ln%b}"
-         [[ -e "$dir/$path" ]] || _lint "$rel" "$ln" link error "$target: no such file"
+         # each target looked up once (a store's links name the same files again and again)
+         if [[ -z "${seen["$dir/$path"]:-}" ]]; then
+           if [[ -e "$dir/$path" ]]; then seen["$dir/$path"]=y; else seen["$dir/$path"]=n; fi
+         fi
+         [[ "${seen["$dir/$path"]}" == y ]] || _lint "$rel" "$ln" link error "$target: no such file"
          ;;
     esac
   done < <(awk "$_FMT_AWK_BODIES" "${docs[@]}")
@@ -1199,7 +1275,9 @@ function out(k, t) { gsub(/\t/, " ", t); printf "%s\t%s\t%s\t%s\n", k, FILENAME,
 function outl(t, b) { gsub(/\t/, " ", t); printf "L\t%s\t%s%s\t%s\n", FILENAME, FNR, b, t }
 FNR == 1 { fm = ($0 ~ /^---[ \t]*$/); fence = 0; dnum = ""; if (fm) next }
 fm { if ($0 ~ /^(---|\.\.\.)[ \t]*$/) fm = 0; next }
-/^[ \t]*(```|~~~)/ { fence = !fence; inneeds = 0; next }
+# each test below behind a cheaper one it needs (index(): a line holds the text): the same
+# records, a fraction of the regular expressions
+(index($0, "```") || index($0, "~~~")) && /^[ \t]*(```|~~~)/ { fence = !fence; inneeds = 0; next }
 fence { next }
 {
   line = $0
@@ -1209,37 +1287,45 @@ fence { next }
     printf "D\t%s\t%s\t%s %s\n", FILENAME, dline, dnum, sup
     dnum = ""
   }
-  if (match(line, /^### D[0-9]+\. /)) { dnum = substr(line, 6, RLENGTH - 7); dline = FNR }
+  if (substr(line, 1, 5) == "### D" && match(line, /^### D[0-9]+\. /)) { dnum = substr(line, 6, RLENGTH - 7); dline = FNR }
   # the markers, at a line start or a list item start
-  s = line; sub(/^[ \t]*([-*+] |[0-9]+\. )?[ \t]*/, "", s)
-  if (s ~ /^\*\*Needs the person:\*\*/ || s ~ /^Needs the person:/) out("N", "")
-  else if (s ~ /^\*\*Blocked by:\*\*/) out("B", s)
-  else if (s ~ /^\*\*Decided:\*\*/) { }
-  else if (match(s, /^\*\*[^*]+:\*\*/)) {
-    label = substr(s, 3, RLENGTH - 5); l = tolower(label)
-    if (l !~ /^done when/ && l ~ /^(done|status|state|wait|waits|waiting|blocked|blocker|needs|needed|todo|to do|fixme|left|pending|open|wip|decided|decision|agreed|closed|merged)([ :]|$)/) out("M", label)
+  if (index(line, "**") || index(line, "Needs the person:")) {
+    s = line; sub(/^[ \t]*([-*+] |[0-9]+\. )?[ \t]*/, "", s)
+    if (s ~ /^\*\*Needs the person:\*\*/ || s ~ /^Needs the person:/) out("N", "")
+    else if (s ~ /^\*\*Blocked by:\*\*/) out("B", s)
+    else if (s ~ /^\*\*Decided:\*\*/) { }
+    else if (match(s, /^\*\*[^*]+:\*\*/)) {
+      label = substr(s, 3, RLENGTH - 5); l = tolower(label)
+      if (l !~ /^done when/ && l ~ /^(done|status|state|wait|waits|waiting|blocked|blocker|needs|needed|todo|to do|fixme|left|pending|open|wip|decided|decision|agreed|closed|merged)([ :]|$)/) out("M", label)
+    }
   }
-  if (line ~ /\*\*Done(\*\*|:)/) out("R", "**Done**")
-  else if (line ~ /~~[^~]+~~/) out("R", "struck-through text")
+  if (index(line, "**Done") && line ~ /\*\*Done(\*\*|:)/) out("R", "**Done**")
+  else if (index(line, "~~") && line ~ /~~[^~]+~~/) out("R", "struck-through text")
   # links: [text](target), relative
-  t = line
-  while (match(t, /\]\([^) \t]+\)/)) {
-    target = substr(t, RSTART + 2, RLENGTH - 3); t = substr(t, RSTART + RLENGTH)
-    if (target ~ /^[a-zA-Z][a-zA-Z0-9+.-]*:/ || target ~ /^#/ || target ~ /^\//) continue
-    sub(/^<|>$/, "", target)
-    outl(target, "")
+  if (index(line, "](")) {
+    t = line
+    while (match(t, /\]\([^) \t]+\)/)) {
+      target = substr(t, RSTART + 2, RLENGTH - 3); t = substr(t, RSTART + RLENGTH)
+      if (target ~ /^[a-zA-Z][a-zA-Z0-9+.-]*:/ || target ~ /^#/ || target ~ /^\//) continue
+      sub(/^<|>$/, "", target)
+      outl(target, "")
+    }
   }
-  t = line
-  while (match(t, /`(items|units)\/[A-Za-z0-9_.\/#-]+`/)) {
-    target = substr(t, RSTART + 1, RLENGTH - 2); t = substr(t, RSTART + RLENGTH)
-    if (target ~ /[*<>]/) continue
-    outl(target, "b")
+  if (index(line, "`items/") || index(line, "`units/")) {
+    t = line
+    while (match(t, /`(items|units)\/[A-Za-z0-9_.\/#-]+`/)) {
+      target = substr(t, RSTART + 1, RLENGTH - 2); t = substr(t, RSTART + RLENGTH)
+      if (target ~ /[*<>]/) continue
+      outl(target, "b")
+    }
   }
 }
 END { if (dnum != "") printf "D\t%s\t%s\t%s -\n", FILENAME, dline, dnum }
 '
 
-# Git: ids never change (a rename under items/ that changes the id), and done is merged
+# Git: ids never change (a rename under items/ that changes the id), and done is merged. The
+# renames from the index's cache when it has them (_fmt_lint_renames), what is done and not merged
+# from the index's commits (_idx_unmerged), else from git
 _fmt_lint_git() {
   local st old new oid nid id
   if git -C "$FMT_SRC" rev-parse --git-dir >/dev/null 2>&1; then
@@ -1252,14 +1338,52 @@ _fmt_lint_git() {
       [[ "$oid" != "$nid" ]] || continue
       [[ -e "$FMT_SRC/$new" ]] || continue
       _lint "$new" 1 renamed error "renamed from $old: an id never changes (it was $oid)"
-    done < <(git -C "$FMT_SRC" log --format= --name-status -M --diff-filter=R -- items/ 2>/dev/null)
+    done < <(_fmt_lint_renames)
   fi
   [[ -n "$FMT_PI" ]] || return 0
+  if _index_lib && _idx_usable && _idx_refresh 2>/dev/null && _idx_unmerged; then
+    for id in "${!IDX_UNMERGED[@]}"; do
+      [[ "${I_STATE[$id]:-}" == done ]] || continue
+      _lint "${I_FILE[$id]}" 1 unmerged error "state: done, but ${IDX_UNMERGED[$id]} of its commits ($DSM_TRAILER: $id) are on a branch not merged"
+    done
+    return 0
+  fi
   _fmt_progress
   for id in "${ITEMS[@]}"; do
     [[ "${I_STATE[$id]}" == done && ${PG_OPEN[$id]:-0} -gt 0 ]] || continue
     _lint "${I_FILE[$id]}" 1 unmerged error "state: done, but ${PG_OPEN[$id]} of its commits ($DSM_TRAILER: $id) are on a branch not merged"
   done
+}
+
+# The renames under items/ in the source's history, as git log -M --name-status says them (a line
+# "R<score> TAB old TAB new" each), on stdout. Kept in dsm's cache beside the index
+# (<index>.renames: the commit they were read to, then the lines), so a lint reads only the commits
+# since; all of them again when that commit is no longer in HEAD's history (a rewrite). Without an
+# index (DSM_INDEX=off, no sqlite3), git log every time
+_fmt_lint_renames() {
+  local head cache old="" tmp
+  head=$(git -C "$FMT_SRC" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null) || head=""
+  if [[ -z "$head" ]] || ! _index_lib || ! _idx_usable; then
+    git -C "$FMT_SRC" log --format= --name-status -M --diff-filter=R -- items/ 2>/dev/null
+    return 0
+  fi
+  cache="${IDX_DB%.sqlite3}.renames"
+  [[ ! -f "$cache" ]] || IFS= read -r old < "$cache" || old=""
+  if [[ -n "$old" && "$old" == "$head" ]]; then
+    tail -n +2 "$cache"
+    return 0
+  fi
+  tmp=$(mktemp "${cache}.XXXXXX") || { git -C "$FMT_SRC" log --format= --name-status -M --diff-filter=R -- items/ 2>/dev/null; return 0; }
+  {
+    printf '%s\n' "$head"
+    if [[ -n "$old" ]] && git -C "$FMT_SRC" merge-base --is-ancestor "$old" "$head" 2>/dev/null; then
+      tail -n +2 "$cache"
+      git -C "$FMT_SRC" log --format= --name-status -M --diff-filter=R "$old..$head" -- items/ 2>/dev/null
+    else
+      git -C "$FMT_SRC" log --format= --name-status -M --diff-filter=R "$head" -- items/ 2>/dev/null
+    fi
+  } > "$tmp" && mv -f "$tmp" "$cache" || rm -f "$tmp"
+  tail -n +2 "$cache"
 }
 
 # --- Commands ---------------------------------------------------------------------------------
@@ -1494,7 +1618,7 @@ _fmt_cmd_show() {
     FMT_SRC="${P_SCANON[$k]}" FMT_PI="$k" ref="$RE_T" src0="$FMT_SRC"
   elif _fmt_up_wanted "$ref" "$up"; then chain=(${CHAIN[@]+"${CHAIN[@]:1}"})
   fi
-  local pi0="${FMT_PI:-}"
+  local pi0="${FMT_PI:-}" byidx="" rc
   for (( k = -1; k < ${#chain[@]}; k++ )); do
     if (( k >= 0 )); then
       local j="${chain[$k]}"
@@ -1502,6 +1626,16 @@ _fmt_cmd_show() {
       FMT_SRC="${P_SCANON[$j]}" FMT_PI="$j"
       [[ -d "$FMT_SRC/items" ]] || continue
     fi
+    # an item's id or old name, from the store's index (anfs-lpqdz): its own file is read, not
+    # the store's (index.sh's _idx_show_find; a unit, a row, a path: the files)
+    rc=2
+    if _index_lib; then rc=0; _idx_show_find "$ref" || rc=$?; fi
+    if (( rc == 0 )); then
+      local iid="$REPLY"
+      if _idx_show_item "$iid" "$IDX_SHOW_PATH"; then FOUND=item byidx=1 REPLY="$iid"; break; fi
+      rc=2
+    fi
+    if (( rc == 1 )); then REPLY=""; continue; fi
     _fmt_load
     # a document's path (FORMAT.md 2.9): an item's attachment is shown as the document it is
     if [[ "$ref" == */* || "$ref" == *.md ]]; then
@@ -1576,10 +1710,13 @@ _fmt_cmd_show() {
     anfs_block body "$REPLY"
   else
     i="${I_DOC[$id]}"
-    _fmt_bodies
-    _fmt_blocks
-    _gr_from_items
-    _gr_derive
+    # read from the index (_idx_show_item): its body, what blocks it and the graph already are
+    if [[ -z "$byidx" ]]; then
+      _fmt_bodies
+      _fmt_blocks
+      _gr_from_items
+      _gr_derive
+    fi
     anfs_field id "$id"
     anfs_field kind "${I_KIND[$id]}"
     anfs_field path "$FMT_SRC/${I_FILE[$id]}"
@@ -1839,6 +1976,7 @@ _rp_iso_now() {
 # dsm lint [dir]: exit 0 clean, 1 an error, 2 warnings only
 _fmt_cmd_lint() {
   local row file ln rule sev msg errors=0 warnings=0 infos=0 rows=() also=""
+  local -a rln=() rrule=() rsev=() rmsg=()
   _fmt_source "${1:-}"
   _fmt_lint
   for row in "${LINT[@]}"; do
@@ -1849,11 +1987,17 @@ _fmt_cmd_lint() {
       infos=$(( infos + 1 ))
       [[ "${CLI_OPT[info]:-false}" == true ]] || continue
     elif [[ "$sev" == error ]]; then errors=$(( errors + 1 )); else warnings=$(( warnings + 1 )); fi
-    rows+=("$(anfs_row "$file" "$ln" "$rule" "$sev" "$msg")")
+    # its fields kept, the rows printed by anfs_row in one pipe below (not a subshell a row:
+    # seconds over a thousand findings). read gave a line, so no field ends with a newline for
+    # $(anfs_row ...) to have left out
+    rows+=("$file") rln+=("$ln") rrule+=("$rule") rsev+=("$sev") rmsg+=("$msg")
   done
   (( infos == 0 )) || also=", $infos info$([[ "${CLI_OPT[info]:-false}" == true ]] || printf ': dsm lint --info')"
   if [[ ${#rows[@]} -gt 0 ]]; then
-    printf '%s\n' "${rows[@]}" | LC_ALL=C sort -t"$US" -k1,1 -k2,2n | anfs_table
+    local k
+    for k in "${!rows[@]}"; do
+      anfs_row "${rows[$k]}" "${rln[$k]}" "${rrule[$k]}" "${rsev[$k]}" "${rmsg[$k]}"
+    done | LC_ALL=C sort -t"$US" -k1,1 -k2,2n | anfs_table
   elif anfs_json_on; then
     anfs_table < /dev/null
   else
