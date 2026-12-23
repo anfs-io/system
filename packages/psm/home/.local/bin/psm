@@ -544,6 +544,15 @@ cmd_show() {
   anfs_detail
 }
 
+# `psm __skill_md <dir>` (plumbing, wsm skill show's): the SKILL.md of the skill at <dir> as written
+# (a source's skill, or a copy the skills CLI made in a space), for a tool that shows a skill psm
+# did not record; nothing, and 1, when <dir> holds none
+cmd___skill_md() {
+  [[ $# -eq 1 && -n "$1" ]] || usage_err "usage: psm __skill_md <dir>"
+  [[ -f "$1/SKILL.md" ]] || return 1
+  cat -- "$1/SKILL.md"
+}
+
 cmd_sync() {
   local addr name how where by rc=0 agents=""
   _old_configs

@@ -81,6 +81,17 @@ psm() { "$PSM" "$@"; }
   [ -f "$HOME/.claude/skills/hello/extra.md" ]
 }
 
+@test "__skill_md: the SKILL.md of the skill at a directory, recorded or not; none is 1" {
+  skill acme hello
+  run psm __skill_md "$T/srcs/acme/skills/hello"
+  [ "$status" -eq 0 ]
+  [ "$output" = $'---\nname: hello\ndescription: test\n---' ]
+  run psm __skill_md "$T/srcs/acme/skills"
+  [ "$status" -eq 1 ] && [ -z "$output" ]
+  run psm __skill_md
+  [ "$status" -eq 64 ]
+}
+
 @test "add is install; a bare name is the highest-priority source's, and the lower one is shadowed" {
   source_dir top
   source_dir low
