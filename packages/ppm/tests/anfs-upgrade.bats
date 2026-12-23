@@ -30,11 +30,14 @@ setup() {
   git init -q -b main "$T/work"
   mkdir -p "$T/work/releases/anfs" "$T/work/packages/core" "$T/work/packages/pim" "$T/work/distro/bin" "$T/work/distro/lib"
   ln -s "$DISTRO/bin/ppm" "$T/work/distro/bin/ppm"
-  ln -s "$DISTRO/lib/anfs" "$T/work/distro/lib/anfs"
+  # its library: this checkout's, less its VERSION (anfs's version: the kernel's own, 0.50.0)
+  mkdir -p "$T/work/distro/lib/anfs"
+  for t in "$DISTRO"/lib/anfs/*; do [[ "${t##*/}" == VERSION ]] || ln -s "$t" "$T/work/distro/lib/anfs/"; done
   ln -s "$DISTRO/lib/ppm" "$T/work/distro/lib/ppm"
   printf '#!/bin/sh\necho "anfs $*" >> "%s"\n[ "$1 $2" != "source update" ] || git -C "%s" pull -q --ff-only\n' "$LOG" "$KERNEL" > "$T/work/distro/bin/anfs"
   chmod +x "$T/work/distro/bin/anfs"
   echo 'version: 0.50.0' > "$T/work/releases/anfs/release.yml"
+  echo 0.50.0 > "$T/work/distro/lib/anfs/VERSION"
   echo 'version: 0.50.0' > "$T/work/packages/core/package.yml"
   printf 'version: 1.0.0\nmeta: {anfs: {min: 0.51.0}}\n' > "$T/work/packages/pim/package.yml"
   git -C "$T/work" add -A && git -C "$T/work" -c user.name=t -c user.email=t@t commit -qm 0.50.0
@@ -42,11 +45,12 @@ setup() {
   git clone -q --bare "$T/work" "$T/origin.git"
   git clone -q "file://$T/origin.git" "$KERNEL"
   echo 'version: 0.51.0' > "$T/work/releases/anfs/release.yml"
+  echo 0.51.0 > "$T/work/distro/lib/anfs/VERSION"
   git -C "$T/work" -c user.name=t -c user.email=t@t commit -qam 0.51.0
   git -C "$T/work" push -q "$T/origin.git" main
 
   # the Homebrew keg of anfs 0.50.0, and the one brew upgrade makes (0.51.0)
-  printf '#!/bin/sh\nk="%s/brew/Cellar/anfs-core/$1"\nmkdir -p "$k/bin" "$k/lib/anfs"\nln -s "%s/bin/ppm" "$k/bin/ppm"\nln -s "%s/lib/ppm" "$k/lib/ppm"\nfor f in "%s"/lib/anfs/*; do ln -s "$f" "$k/lib/anfs/"; done\necho "$1" > "$k/lib/anfs/VERSION"\nprintf '"'"'#!/bin/sh\\necho "keg-anfs $*" >> "%s"\\n'"'"' > "$k/bin/anfs"\nchmod +x "$k/bin/anfs"\nln -sfn "../Cellar/anfs-core/$1" "%s/brew/opt/anfs-core"\n' \
+  printf '#!/bin/sh\nk="%s/brew/Cellar/anfs-core/$1"\nmkdir -p "$k/bin" "$k/lib/anfs"\nln -s "%s/bin/ppm" "$k/bin/ppm"\nln -s "%s/lib/ppm" "$k/lib/ppm"\nfor f in "%s"/lib/anfs/*; do [ "${f##*/}" = VERSION ] || ln -s "$f" "$k/lib/anfs/"; done\necho "$1" > "$k/lib/anfs/VERSION"\nprintf '"'"'#!/bin/sh\\necho "keg-anfs $*" >> "%s"\\n'"'"' > "$k/bin/anfs"\nchmod +x "$k/bin/anfs"\nln -sfn "../Cellar/anfs-core/$1" "%s/brew/opt/anfs-core"\n' \
     "$T" "$DISTRO" "$DISTRO" "$DISTRO" "$LOG" "$T" > "$T/mkkeg"
   chmod +x "$T/mkkeg"
   echo 0.51.0 > "$T/tap-version"
@@ -207,6 +211,7 @@ count() { grep -c "$1" "$LOG" || true; }
 
 @test "checkout: the source's main is not new enough: stopped, saying why" {
   echo 'version: 0.50.1' > "$T/work/releases/anfs/release.yml"
+  echo 0.50.1 > "$T/work/distro/lib/anfs/VERSION"
   git -C "$T/work" -c user.name=t -c user.email=t@t commit -qam 0.50.1
   git -C "$T/work" push -q "$T/origin.git" main
   run_ppm "$KERNEL/distro/bin/ppm" install -y anfs/pim

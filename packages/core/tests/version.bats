@@ -55,3 +55,14 @@ cmp() {
   not anfs_version_newer 0.51.0-dev.3 0.51.0
   not anfs_version_newer 0.50.0 0.50.0
 }
+
+@test "anfs's version is core's distro/lib/anfs/VERSION, in step with its release resource; a checkout's anfs --version reads it" {
+  local repo v
+  repo=$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)
+  IFS= read -r v < "$repo/distro/lib/anfs/VERSION"
+  [ "$v" = "$(yq -r .version "$repo/releases/anfs/release.yml")" ]
+  [ "$(yq -r '.parts[] | select(.name == "core") | .version_file' "$repo/releases/anfs/release.yml")" = distro/lib/anfs/VERSION ]
+  run "$repo/distro/bin/anfs" --version
+  [ "$status" -eq 0 ]
+  [ "$output" = "anfs $v" ]
+}

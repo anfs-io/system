@@ -8,6 +8,8 @@
 # X.Y.0-dev.N: vrm's pre-push piece of the git hooks (vrm bump) raises N on every push and gives
 # each resource the push changed that version. ppm orders versions as semver
 # (lib/anfs/version.sh): 0.50.0 < 0.51.0-dev.1 < 0.51.0-dev.2 < 0.51.0.
+# core's version_file, distro/lib/anfs/VERSION, carries it too (vrm sets it with this file): anfs's
+# version as its commands read it, the same path in a checkout as in an install (anfs --version).
 version: 0.51.0
 # In order: each part is tagged, pushed and (when it releases) built before the next. runtime's
 # tag builds anfsd's assets (its workflow) and their SHA256SUMS, which vrm waits for at
@@ -22,7 +24,7 @@ version: 0.51.0
 parts:
   - {name: events, repo: anfs-io/events}      # the event spec core and runtime implement
   - {name: runtime, repo: anfs-io/runtime, releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
-  - {name: core, repo: anfs-io/system, pins: [packages/anfsd/pins.yml],    # this repo, its docs/
+  - {name: core, repo: anfs-io/system, pins: [packages/anfsd/pins.yml], version_file: distro/lib/anfs/VERSION,    # this repo, its docs/
      formula: {repo: anfs-io/homebrew-tap, file: [Formula/anfs-core.rb, Formula/anfs-agents.rb, Formula/anfs-fleet.rb], url: "{web}/archive/refs/tags/{tag}.tar.gz"}}
 # The notes: rsm's release-notes report of the window, published in core's docs/releases/
 notes: {report: release-notes, publish: docs/releases/}

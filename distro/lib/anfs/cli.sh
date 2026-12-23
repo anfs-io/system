@@ -1447,9 +1447,9 @@ _cli_prompt_read() {
 # The tool's version, into CLI_VERSION, when the tool did not set one: its package's, from the
 # package.yml three directories above the script (<package>/home/.local/bin/<tool>). That file is
 # what the push hook bumps, so there is no second number to keep in step. The installed anfs's own
-# commands (<prefix>/bin beside <prefix>/lib/anfs: core's distro/) are the release's: the VERSION
-# file the formula writes into the library (lib/anfs/VERSION), else, in a checkout of core, its release resource's
-# (releases/anfs/release.yml, which the push hook raises on every push).
+# commands (<prefix>/bin beside <prefix>/lib/anfs: core's distro/) are the release's: core's own
+# <prefix>/lib/anfs/VERSION, the same path in a checkout (distro/lib/anfs/VERSION, core's
+# version_file: vrm sets it with the release resource) as in an install (the formula's).
 cli_package_version() {
   local path="${BASH_SOURCE[-1]}" dir line pkg_dir
   while [[ -L "$path" ]]; do
@@ -1459,13 +1459,7 @@ cli_package_version() {
   done
   dir=$(cd -P -- "$(dirname -- "$path")/.." 2>/dev/null && pwd) || return 0
   if [[ -d "$dir/lib/anfs" && ! -f "$dir/../../package.yml" ]]; then
-    if [[ -f "$dir/lib/anfs/VERSION" ]]; then
-      IFS= read -r CLI_VERSION < "$dir/lib/anfs/VERSION" || true
-    elif [[ -f "$dir/../releases/anfs/release.yml" ]]; then
-      while IFS= read -r line; do
-        case "$line" in version:*) line="${line#version:}"; CLI_VERSION="${line//[ \"\']/}"; break ;; esac
-      done < "$dir/../releases/anfs/release.yml"
-    fi
+    [[ ! -f "$dir/lib/anfs/VERSION" ]] || IFS= read -r CLI_VERSION < "$dir/lib/anfs/VERSION" || true
     return 0
   fi
   # the tool's own package (its own manifest: no other tool's records)

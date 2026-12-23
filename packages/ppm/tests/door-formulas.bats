@@ -52,7 +52,7 @@ brew_keg() {
   mkdir -p "$k/bin" "$k/lib/anfs"
   ln -s "$DISTRO/bin/ppm" "$k/bin/ppm"
   ln -s "$DISTRO/lib/ppm" "$k/lib/ppm"
-  for f in "$DISTRO"/lib/anfs/*; do ln -s "$f" "$k/lib/anfs/"; done
+  for f in "$DISTRO"/lib/anfs/*; do [[ "${f##*/}" == VERSION ]] || ln -s "$f" "$k/lib/anfs/"; done
   echo 0.51.0 > "$k/lib/anfs/VERSION"
   ln -sfn ../Cellar/anfs-core/0.51.0 "$T/brew/opt/anfs-core"
   BREW_PPM="$T/brew/opt/anfs-core/bin/ppm"

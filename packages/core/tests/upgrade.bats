@@ -34,7 +34,10 @@ setup() {
   UP="$T/up"
   mkdir -p "$UP/distro/bin" "$UP/distro/lib" "$UP/releases/anfs" "$UP/docs/releases"
   ln -s "$KERNEL/distro/bin/anfs" "$UP/distro/bin/anfs"
-  ln -s "$KERNEL/distro/lib/anfs" "$UP/distro/lib/anfs"
+  # its library: this checkout's, less its VERSION (anfs's version: the upstream's own, 0.51.0)
+  mkdir -p "$UP/distro/lib/anfs"
+  for f in "$KERNEL/distro/lib/anfs/"*; do [[ "${f##*/}" == VERSION ]] || ln -s "$f" "$UP/distro/lib/anfs/"; done
+  echo 0.51.0 > "$UP/distro/lib/anfs/VERSION"
   ln -s "$KERNEL/distro/lib/ppm" "$UP/distro/lib/ppm"
   stub_ppm "$UP/distro/bin/ppm"
   printf '#!/bin/sh\necho "stm $*" >> "$STUB/calls"\n[ "$1" != --version ] || echo "stm 0"\n' > "$UP/distro/bin/stm"
@@ -75,10 +78,11 @@ STUB
   chmod +x "$1"
 }
 
-# A new release upstream: release.yml 0.52.0 and its notes
+# A new release upstream: release.yml and its VERSION 0.52.0, and its notes
 release() {
   printf -- '# anfs 0.52.0\n\n## Done\n\n- One thing (anfs-aaaaa)\n- Another (anfs-bbbbb)\n' > "$UP/docs/releases/0-52.md"
   echo 'version: 0.52.0' > "$UP/releases/anfs/release.yml"
+  echo 0.52.0 > "$UP/distro/lib/anfs/VERSION"
   git -C "$UP" add -A
   git -C "$UP" -c user.name=t -c user.email=t@t commit -qm "anfs 0.52.0"
 }
@@ -299,7 +303,7 @@ cellar() {
   local k="$B/Cellar/anfs-core/$1"
   mkdir -p "$k/bin" "$k/lib/anfs"
   ln -s "$KERNEL/distro/bin/anfs" "$k/bin/anfs"
-  for f in "$KERNEL/distro/lib/anfs/"*; do ln -s "$f" "$k/lib/anfs/"; done
+  for f in "$KERNEL/distro/lib/anfs/"*; do [[ "${f##*/}" == VERSION ]] || ln -s "$f" "$k/lib/anfs/"; done
   ln -s "$KERNEL/distro/lib/ppm" "$k/lib/ppm"
   echo "$1" > "$k/lib/anfs/VERSION"
   stub_ppm "$k/bin/ppm"

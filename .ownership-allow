@@ -5,7 +5,6 @@
 # match). Never add a line without an item that says how it goes away: precedent is not permission.
 containers/ui/compose.yml:anfs:events anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
 containers/ui/compose.yml:nats:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
-distro/lib/anfs/cli.sh:vrm:releases anfs-3l4nz # through the keeper's commands (psm, pmm, vrm, stm, agm)
 distro/lib/anfs/report.sh:dsm:items anfs-860hm # anfs bug's store target: the item made, closed and noted by dsm's commands (step 3)
 distro/lib/anfs/report.sh:dsm:store anfs-860hm # anfs bug's store target: the item made, closed and noted by dsm's commands (step 3)
 distro/lib/anfs/tool.sh:ppm:packages anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
