@@ -467,8 +467,9 @@ anfs_section_declare mcp
 #   - git: every worktree in a moved home (git worktree repair in its repository, given its new
 #     path) and every repository in one that has worktrees (git worktree repair, for the worktrees
 #     elsewhere)
-#   - the records that hold paths: each job's .job.yml, wsm's, agm's and anfsd's state files
-#     (JSON and YAML; never a log, never a run's directory: history stays as it happened)
+#   - the records that hold paths: each job's .job.yml, wsm's and anfsd's state files (JSON and
+#     YAML; never a log, never a run's directory: history stays as it happened), and agm's, by
+#     agm (`agm __home_move [-n] <old> <new>...` prints each file it changes, would change)
 #   - the harnesses' own records, by each harness adapter that has a `home` script
 #     (~/.local/lib/wsm.d/<package>/home): `home plan <old> <new>` prints "<from><TAB><to>" for
 #     each thing it would move, `home move <old> <new>` moves them and prints the same; wsm knows
@@ -659,10 +660,11 @@ _hm_target() {
 
 # Collect what a move changes, before anything moves: HM_LINKS ("<link><US><new text>", the
 # link's old path), HM_WTS (a worktree's old path), HM_REPOS (a repository with worktrees, old
-# path), HM_RECS (a record file holding an old path), HM_ADAPT ("<adapter><US><from><US><to>")
+# path), HM_RECS (a record file holding an old path), HM_AGM (one of agm's, agm __home_move -n),
+# HM_ADAPT ("<adapter><US><from><US><to>")
 _hm_collect() {
   local i f d l t tgt nt nl own
-  HM_LINKS=() HM_WTS=() HM_REPOS=() HM_RECS=() HM_ADAPT=()
+  HM_LINKS=() HM_WTS=() HM_REPOS=() HM_RECS=() HM_AGM=() HM_ADAPT=()
   # the links inside each moved home
   for i in "${!HM_F[@]}"; do
     while IFS= read -r -d '' l; do
@@ -715,15 +717,15 @@ _hm_collect() {
       fi
     done < <(find "${HM_F[$i]}" \( -name node_modules -prune \) -o \( -name .git -type d -prune -print \) -o \( -name .git -type f -print \) 2>/dev/null)
   done
-  # the records: the jobs' .job.yml (in the work home, moved or not), wsm's, agm's and anfsd's
-  # state files that name an old path (never a log or a run's directory)
+  # the records: the jobs' .job.yml (in the work home, moved or not), wsm's and anfsd's state
+  # files that name an old path (never a log or a run's directory); agm's are agm's to say
   local wh
   anfs_work_home; wh="$REPLY"
   local -a files=()
   for d in "$wh" "$HOME/work" ${HM_F[@]+"${HM_F[@]}"}; do
     for f in "$d"/*/.job.yml; do [[ -f "$f" ]] && files+=("$f"); done
   done
-  for d in "$WSM_STATE_HOME" "${AGM_STATE_HOME:-$XDG_STATE_HOME/agm}" "${ANFSD_STATE_HOME:-$XDG_STATE_HOME/anfsd}"; do
+  for d in "$WSM_STATE_HOME" "${ANFSD_STATE_HOME:-$XDG_STATE_HOME/anfsd}"; do
     [[ -d "$d" ]] || continue
     while IFS= read -r -d '' f; do files+=("$f"); done < <(find "$d" \( -name runs -prune \) -o -type f \
       \( -name '*.json' -o -name '*.yml' -o -name '*.yaml' -o -name workspaces \) ! -name home.moves -print0 2>/dev/null)
@@ -738,6 +740,12 @@ _hm_collect() {
       fi
     done
   done
+  # agm's records, as agm says (for the plan: the move has agm do it)
+  if ! $HM_DRY; then :
+  elif _hm_agm -n; then
+    while IFS= read -r f; do [[ -z "$f" ]] || HM_AGM+=("$f"); done <<< "$REPLY"
+  else warn "agm: its home move plan failed: its records stay where they are"
+  fi
   # the harnesses' records, from each adapter's plan
   local a out from to
   for a in "$HOME"/.local/lib/wsm.d/*/home; do
@@ -751,6 +759,21 @@ _hm_collect() {
     done
   done
   return 0
+}
+
+# agm __home_move [-n] with each moved home's old path and canonical form and its new one: the
+# records of agm's it changed (would change), a line each, into REPLY; nothing without agm
+_hm_agm() {
+  local i bin
+  local -a args=("$@")
+  REPLY=""
+  anfs_tool_bin agm; bin="$REPLY" REPLY=""
+  [[ -x "$bin" ]] || return 0
+  for i in "${!HM_F[@]}"; do
+    args+=("${HM_F[$i]}" "${HM_T[$i]}")
+    [[ "${HM_FC[$i]}" == "${HM_F[$i]}" ]] || args+=("${HM_FC[$i]}" "${HM_T[$i]}")
+  done
+  REPLY=$("$bin" __home_move "${args[@]}" </dev/null)
 }
 
 # One step: under -n its plan word, under -v its done word, else nothing (as mv)
@@ -854,6 +877,7 @@ cmd_home_move() {
     for o in ${HM_RECS[@]+"${HM_RECS[@]}"}; do
       _hm_map "$o"; _hm_say edit edited "$(_display "$REPLY")" "(its paths)"
     done
+    for o in ${HM_AGM[@]+"${HM_AGM[@]}"}; do _hm_say edit edited "$(_display "$o")" "(its paths: agm's)"; done
     for e in ${HM_ADAPT[@]+"${HM_ADAPT[@]}"}; do
       fr="${e#*"$ANFS_US"}" tt="${fr#*"$ANFS_US"}" fr="${fr%%"$ANFS_US"*}"
       _hm_say move moved "$(_display "$fr")" "-> $(_display "$tt") (${e%%"$ANFS_US"*}'s)"
@@ -920,6 +944,10 @@ cmd_home_move() {
     if anfs_write_atomic "$o" "$out" "$(_rm_mode "$o")"; then _hm_say edit edited "$(_display "$o")" "(its paths)"
     else warn "$(_display "$o") still names the old place: edit it"; rc=1; fi
   done
+  if _hm_agm; then
+    while IFS= read -r o; do [[ -z "$o" ]] || _hm_say edit edited "$(_display "$o")" "(its paths: agm's)"; done <<< "$REPLY"
+  else warn "agm: its records still name the old places (agm __home_move failed)"; rc=1
+  fi
   # The harnesses'
   local a own fr tt
   for a in "$HOME"/.local/lib/wsm.d/*/home; do

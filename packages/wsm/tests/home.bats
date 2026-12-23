@@ -4,9 +4,10 @@
 # ~/spaces and ~/work, keeps using them (old) until `wsm home move` moves both: one rename each,
 # then the links in them and into them, the git worktrees (real ones: a job's of a space's clone,
 # one by hand of a source's checkout, one elsewhere of a space's clone), a job's .job.yml, anfsd's
-# record and a harness adapter's records point at the new place, and nothing names the old. Silent
-# when done, -n the plan and nothing changed, --back the way back (the setting as it was), --to
-# another place (WSM_SPACES_HOME set), refused when the new place is taken.
+# record, agm's (agm __home_move) and a harness adapter's records point at the new place, and
+# nothing names the old. Silent when done, -n the plan and nothing changed, --back the way back
+# (the setting as it was), --to another place (WSM_SPACES_HOME set), refused when the new place is
+# taken.
 # Run: bats packages/wsm/tests/home.bats
 
 bats_require_minimum_version 1.5.0
@@ -46,6 +47,10 @@ EOF
   echo '[tools]' > "$HOME/spaces/acme/mise.toml"
   ln -s "$HOME/spaces/acme/mise.toml" "$XDG_STATE_HOME/mise/trusted-configs/acme-mise.toml"
   printf '{\n  "space": "acme",\n  "file": "%s/spaces/acme/space.yml"\n}\n' "$HOME" > "$ANFSD_STATE_HOME/policy/x.json"
+  # a record of agm's naming a file in the spaces (agm __home_move is agm's part)
+  mkdir -p "$HOME/.local/bin" "$XDG_STATE_HOME/agm"
+  ln -s "$BATS_TEST_DIRNAME/../../agm/home/.local/bin/agm" "$HOME/.local/bin/agm"
+  printf '{"links":["%s/spaces/acme/notes.md"]}\n' "$HOME" > "$XDG_STATE_HOME/agm/r.json"
   # a harness adapter: it says what it would move and records what it moved
   mkdir -p "$HOME/.local/lib/wsm.d/fake"
   cat > "$HOME/.local/lib/wsm.d/fake/home" <<'EOF'
@@ -105,6 +110,8 @@ wt_ok() {
   [[ "$output" == *"trusted-configs/acme-mise.toml"*"link"* ]]
   [[ "$output" == *"j1/web"*"repair"* && "$output" == *"hand-kernel"*"repair"* ]]
   [[ "$output" == *"j1/.job.yml"*"edit"* && "$output" == *"policy/x.json"*"edit"* ]]
+  [[ "$output" == *"agm/r.json"*"edit"*"agm's"* ]]
+  grep -qF "$HOME/spaces/acme" "$XDG_STATE_HOME/agm/r.json"
   [[ "$output" == *"~/spaces/rec"*"move"*"(fake's)"* ]]
   [ -d "$HOME/spaces" ] && [ -d "$HOME/work" ] && [ ! -e "$NEWS" ] && [ ! -e "$HOME/fake.moves" ]
   run wsm home move -n --json
@@ -129,6 +136,7 @@ wt_ok() {
   # the records
   [ "$(yq -r '.repos[0].origin' "$NEWW/j1/.job.yml")" = "$NEWS/acme/web" ]
   [ "$(jq -r .file "$ANFSD_STATE_HOME/policy/x.json")" = "$NEWS/acme/space.yml" ]
+  [ "$(jq -r '.links[0]' "$XDG_STATE_HOME/agm/r.json")" = "$NEWS/acme/notes.md" ]
   [ "$(cat "$HOME/fake.moves")" = "$HOME/spaces $NEWS"$'\n'"$HOME/work $NEWW" ]
   run grep -rlF -e "$HOME/spaces" -e "$HOME/work/" "$NEWW/j1/.job.yml" "$ANFSD_STATE_HOME" "$NEWS/acme/web/.git/worktrees"
   [ -z "$output" ]
