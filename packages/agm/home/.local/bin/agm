@@ -840,24 +840,24 @@ cmd_sync() {
 
 # --- a space's long-running agents ----------------------------------------------------------------
 
-# The installed spaces (wsm ls --json), a line each: path id dir file. A space whose id is empty is
-# left out: anfsd files nothing of a space without one
+# The installed spaces (wsm ls --json, once a process: _AGM_LS), a line each: path id dir file. A
+# space whose id is empty is left out: anfsd files nothing of a space without one
+_agm_ls() { [[ -n "${_AGM_LS+x}" ]] || { _AGM_LS=$(wsm ls --json 2>/dev/null) || _AGM_LS='[]'; }; REPLY="${_AGM_LS:-[]}"; }
 _agm_spaces() {
-  wsm ls --json 2>/dev/null | yq -p json -o tsv '.[] | select(.id != null and .id != "" and .dir != null) | [.space, .id, .dir, (.file // "")]' 2>/dev/null || true
+  _agm_ls
+  yq -p json -o tsv '.[] | select(.id != null and .id != "" and .dir != null) | [.space, .id, .dir, (.file // "")]' <<< "$REPLY" 2>/dev/null || true
 }
 
 # The agents: entries of the installed spaces (or of <space>), a line each: space id dir role
-# definition run harness model budget_usd session (- for what the entry does not say)
+# definition run harness model budget_usd session (- for what the entry does not say), from wsm ls
+# --json's sections (agm reads no space.yml itself, anfs-860hm): one read for them all
 _agm_declared() {
-  local want="${1:-}" s id dir f
-  while IFS=$'\t' read -r s id dir f; do
-    [[ -z "$want" || "$s" == "$want" ]] || continue
-    [[ -n "$f" && -f "$f" ]] || f="$dir/space.yml"
-    [[ -f "$f" ]] || continue
-    S="$s" I="$id" D="$dir" yq -o tsv '(.agents // {}) | to_entries | .[] | select(.key != "hooks" and (.value | tag == "!!map")) |
-      [strenv(S), strenv(I), strenv(D), .key, (.value.agent // "-"), (.value.run // "-"), (.value.harness // "-"),
-       (.value.model // "-"), (.value.budget_usd // "-" | tostring), (.value.session // "-")]' "$f" 2>/dev/null || true
-  done < <(_agm_spaces)
+  local want="${1:-}"
+  wsm ls --json 2>/dev/null | W="$want" yq -p json -o tsv '.[] | select(.id != null and .id != "" and .dir != null) |
+      select(strenv(W) == "" or .space == strenv(W)) | . as $s | ((.sections // {}).agents // {}) | select(tag == "!!map") |
+      to_entries | .[] | select(.key != "hooks" and (.value | tag == "!!map")) |
+      [$s.space, $s.id, $s.dir, .key, (.value.agent // "-"), (.value.run // "-"), (.value.harness // "-"),
+       (.value.model // "-"), (.value.budget_usd // "-" | tostring), (.value.session // "-")]' 2>/dev/null || true
 }
 
 # The definitions' ids, run and harness: id -> "run<TAB>harness<TAB>budget" (AGM_DEF)
@@ -900,9 +900,12 @@ _agm_space() {
   elif anfs_scope_name "$want"; then
     want="$REPLY"
   fi
+  _agm_ls
   while IFS=$'\t' read -r s id dir f; do
     [[ "$s" == "$want" ]] || continue
     AGM_SPACE="$s" AGM_SID="$id" AGM_SDIR="$dir" AGM_SFILE="$f"
+    # its agents: as wsm ls --json gives them (its sections: agm reads no space.yml, anfs-860hm)
+    _AGM_SAGENTS=$(S="$s" yq -p json -o json -I0 '[.[] | select(.space == strenv(S))][0] | (.sections // {}).agents // {}' <<< "$REPLY" 2>/dev/null) || _AGM_SAGENTS='{}'
     return 0
   done < <(_agm_spaces)
   anfs_die_next "wsm ls" "no installed space $want with an id (wsm install $want; wsm id --new)"
@@ -1320,14 +1323,13 @@ _agm_session_env() {
 # agent.json, what an adapter reads: the definition (when the entry names one) with the entry's
 # own keys over it, its instructions as an absolute path, and the space's MCP servers it names
 _agm_agent_json() {
-  local def="$1" role="$2" h="$3" budget="$4" mode="$5" spec='{}' path="" mcp='[]' entry='{}' f id st
+  local def="$1" role="$2" h="$3" budget="$4" mode="$5" spec='{}' path="" mcp='[]' entry='{}' id st
   if [[ "$def" != - ]]; then
     _agm_definition "$def"
     IFS="$ANFS_US" read -r id st _ _ _ _ _ _ _ _ _ path _ spec <<< "$REPLY"
     [[ "$st" == ok ]] || anfs_fail 1 "agent $def is $st: agm show $def"
   fi
-  f="$AGM_SFILE"; [[ -n "$f" && -f "$f" ]] || f="$AGM_SDIR/space.yml"
-  entry=$(R="$role" yq -o json -I0 '.agents[strenv(R)] // {} | del(.agent)' "$f" 2>/dev/null) || entry='{}'
+  entry=$(R="$role" yq -p json -o json -I0 '(select(tag == "!!map") | .[strenv(R)]) // {} | del(.agent)' <<< "${_AGM_SAGENTS:-null}" 2>/dev/null) || entry='{}'
   mcp=$(wsm mcp list "$AGM_SPACE" --json 2>/dev/null) || mcp='[]'
   [[ -n "$mcp" ]] || mcp='[]'
   SPEC="$spec" E="$entry" P="$path" MCP="$mcp" ROLE="$role" H="$h" B="$budget" M="$mode" SP="$AGM_SPACE" SID="$AGM_SID" DIR="$AGM_SDIR" DEF="$def" \
@@ -1572,12 +1574,13 @@ cmd_guard_show() {
   # each layer of the cascade: what its space.yml states
   local -a parts=(); local acc="" p
   IFS=/ read -ra parts <<< "$s"
+  _agm_wsm_spaces_json; local lsj="$REPLY"
   for p in "${parts[@]}"; do
     acc="${acc:+$acc/}$p"
-    f=$(wsm ls --all --json </dev/null 2>/dev/null | jq -r --arg s "$acc" '.[]? | select(.space == $s) | .file // empty' 2>/dev/null) || f=""
-    [[ -n "$f" && -f "$f" ]] || continue
-    j=$(yq -o=json -I=0 '.agents.hooks."before-edit".guard // null' "$f" 2>/dev/null) || j=null
-    [[ "$j" == null ]] || anfs_entry layers "$acc" "$j" guard="$j"
+    # (wsm ls --json's sections, read once: agm reads no space.yml, anfs-860hm)
+    j=$(jq -c --arg s "$acc" 'first(.[]? | select(.space == $s) | (.sections // {}).agents | if type == "object" then .hooks else null end | if type == "object" then ."before-edit" else null end | if type == "object" then .guard else null end) // null' <<< "$lsj" 2>/dev/null) || j=null
+    [[ -n "$j" && "$j" != null ]] || continue
+    anfs_entry layers "$acc" "$j" guard="$j"
   done
   [[ "$from" != machine-default && "$from" != machine-override ]] || anfs_entry layers "$from" "$lvl" guard="$lvl"
   [[ "$from" != AGM_HOOKS && "$from" != AGM_HOOKS_OFF ]] || anfs_entry layers "$from" off guard=off

@@ -52,7 +52,9 @@ case "\$*" in
 esac
 k="\${*//--json/}"; k="\${k//--all/}"; k=\$(printf '%s' "\$k" | sed 's/--*\([a-z]\)/\1/g' | tr -s ' ' | sed 's/^ //;s/ \$//;s/ /-/g')
 f="$FX/$t-\$k.json"
-if [[ -f "\$f" ]]; then cat "\$f"; elif [[ "\$*" == *--json* ]]; then echo '[]'; fi
+# wsm ls --json: each space's sections read from its space.yml at the call, as wsm gives them
+if [[ "$t \$k" == "wsm ls" ]]; then "$BATS_TEST_DIRNAME/ls-sections" "\$f"
+elif [[ -f "\$f" ]]; then cat "\$f"; elif [[ "\$*" == *--json* ]]; then echo '[]'; fi
 STUB
     chmod +x "$T/bin/$t"
   done

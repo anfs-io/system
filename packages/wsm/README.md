@@ -223,6 +223,17 @@ or `dead`, its last renewal, its holder's kind; null never held or free), `next`
 <id> --json` adds `files`: each of the space's files and its state (`ok`, `missing`, `wrong`, `in
 the way`, `leftover`), relative to the space. `wsm show` has `state`, `next` and `reason` too.
 
+What other tools take of a `space.yml` is in `wsm ls --json` too, so none reads one itself
+(anfs-860hm), all the spaces in one call (the cheap path: a `wsm show` a space is seconds):
+
+| Key | What |
+| --- | --- |
+| `parent` | the nearest space above it (`lgat` for `lgat/tech/web` when there is no `lgat/tech`), null at a root |
+| `sections` | its `stores`, `notices`, `agents`, `approvals`, `access`, `dispatcher`, `rules`, `post_merge`, `reports`, `context` and `people`, as written (the schema's shape; a `space.yml` of two documents merged); a key absent when the file has none, `{}` for none at all. Read with jq: `wsm ls --json \| jq '.[] \| {space, docs: .sections.stores.docs}'` |
+| `stamp` | the `space.yml`'s git blob hash: it changes when the file's content does, so a reader caches what it took on it |
+
+`wsm show --json` has the three too (`wsm show` prints `Parent`, `Stamp` and `Sections`).
+
 `repo ls` reports each repository as `clean`, `dirty`, `unpushed`, `no upstream` (both may follow
 `dirty, `), `missing`, `not a repo`, `not installed`, `no path` or `invalid`; its `--json` adds
 `space`, `path` and `dir` (where it is cloned, null while its space is not installed).

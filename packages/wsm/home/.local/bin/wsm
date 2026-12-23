@@ -138,10 +138,10 @@ the command that fixes the row, why in parentheses. STATE:
                  beside it (coordinator policy, anfs:) differs: wsm install
   invalid        space.yml does not validate: wsm validate SPACE says why
   not in the source  installed, its source dropped it: wsm remove SPACE
-Incomplete and stale: incomplete, NEXT naming both (wsm help spaces)" --alias ls \
+Incomplete and stale: incomplete, NEXT naming both (wsm help spaces: --json)" --alias ls \
   --arg "[spec]: A space, a prefix (lgat/), or a directory (., ../lgat) as ls takes one" \
   --opt "$WSM_ALL_OPT" \
-  --table "SPACE:space STATE:state HARNESS:harness LEASE:lease_summary NEXT:next_summary :status :coordinator_kind :note :dir :missing :wrong :in_the_way :leftover :id :coordinator :coordinator_holder{} :file :lease{} :next :reason" --grant read
+  --table "SPACE:space STATE:state HARNESS:harness LEASE:lease_summary NEXT:next_summary :status :coordinator_kind :note :dir :missing :wrong :in_the_way :leftover :id :coordinator :coordinator_holder{} :file :lease{} :next :reason :parent :stamp :sections{}" --grant read
 cli_cmd show "One space: its state, its space.yml, its skills and repositories
 
 One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
@@ -150,8 +150,9 @@ and repo ls list them, a repository by its name), its policy (coordinator:
 and anfs:, each value's layer named: space.yml, WSM_ANFS or wsm's default;
 --json merged: values, provenance, layers), its settings (wsm:, inherited
 down the spaces, each value's layer named; --json settings), the policy wsm
-install recorded beside that policy, and its space.yml as written. Its stores and its guard are not wsm's (stores:, guard:)" --arg "space" \
-  --detail "space:Name state status dir:Directory note id coordinator next:Next reason files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name,from] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy settings:Settings recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml" --grant read
+install recorded beside that policy, and its space.yml as written. Its stores and its guard are not wsm's (stores:, guard:);
+parent, stamp and sections are wsm ls --json's" --arg "space" \
+  --detail "space:Name state status dir:Directory note id coordinator next:Next reason parent stamp sections:Sections files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name,from] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy settings:Settings recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml" --grant read
 cli_cmd install "Link spaces and clone their repositories
 
 Link spaces into \$WSM_SPACES_HOME/<id> and clone their repositories,
@@ -1062,7 +1063,13 @@ reasons. HARNESS is the kind of what holds the space's coordinator lease
 holder judges it: live and its last renewal (live, 2m ago), expired and
 when (expired 3h ago), dead (its holder's process is gone), - (never held,
 or released). --json keeps STATUS (ok, partial, ...) and NOTE as they were,
-and adds state, harness, lease {state, last, kind}, next and reason.
+and adds state, harness, lease {state, last, kind}, next and reason; and
+what other tools take of a space.yml, so none reads one itself: parent (the
+nearest space above it, null at a root), sections (its stores, notices,
+agents, approvals, access, dispatcher, rules, post_merge, reports, context
+and people, as written: its documents merged, a key absent when it has none)
+and stamp (the space.yml's git blob hash: it changes when the file does, so
+a reader caches on it). wsm show --json has them too.
 TOPIC
 }
 
@@ -5411,13 +5418,80 @@ _ls_state() {
   LS_NEXT_SAID="$LS_NEXT ($LS_WHY)"
 }
 
+# The sections of space.yml other tools read (anfs-860hm): wsm ls --json gives each space's values,
+# so no tool reads a space.yml itself (dsm stores: and notices:, agm agents:, anfsd the rest). The
+# current shapes only: the old ones (guard:, policy:, dispatch:, notify:) wsm migrate rewrites
+WSM_LS_SECTIONS="stores notices agents approvals access dispatcher rules post_merge reports context people"
+# Each document's sections, merged by file (a space.yml of two documents is one object), a line each:
+# <file index> TAB <compact JSON>; a file with no mapping has no line
+_ls_sections_expr() {
+  local k keys=""
+  for k in $WSM_LS_SECTIONS; do keys+="${keys:+,}\"$k\""; done
+  printf '%s' '[select(tag == "!!map") | {"i": fileIndex, "v": with_entries(select(.key == ('"$keys"')))}] | group_by(.i) | .[] | (.[0].i | tostring) + "\t" + ((map(.v) | .[] as $x ireduce ({}; . * $x)) | to_json(0))'
+}
+
+# Spaces <id>...'s parent, sections and change stamp, for wsm ls --json, into LS_PARENT[id] (the
+# nearest space above it, "" at a root), LS_SECT[id] (WSM_LS_SECTIONS' values as written, compact
+# JSON: {} for none) and LS_STAMP[id] (its space.yml's git blob hash: it changes when the file's
+# content does, so a reader can cache what it took from it). One yq and one git for them all,
+# started by _ls_extra_start and read by _ls_extra_load, so they run while ls reads the rest
+declare -A LS_PARENT=() LS_SECT=() LS_STAMP=()
+declare -a LS_X_FILES=() LS_X_IDS=()
+WSM_NO_SECT="{}" LS_X_SECT_FD="" LS_X_STAMP_FD=""
+_ls_extra_start() {
+  local id f
+  LS_X_FILES=() LS_X_IDS=()
+  for id in "$@"; do
+    f="${SPACE_DIR[$id]:-}/space.yml"
+    [[ -n "${SPACE_DIR[$id]:-}" && -f "$f" ]] || continue
+    LS_X_FILES+=("$f") LS_X_IDS+=("$id")
+  done
+  [[ ${#LS_X_FILES[@]} -gt 0 ]] || return 0
+  # (a pipe each: read once ls has the rest; one that does not parse is said as !, the rest then
+  # read one at a time)
+  exec {LS_X_SECT_FD}< <(yq ea -r "$(_ls_sections_expr)" "${LS_X_FILES[@]}" 2>/dev/null || printf '!\n')
+  exec {LS_X_STAMP_FD}< <(printf '%s\n' "${LS_X_FILES[@]}" | git hash-object --stdin-paths 2>/dev/null)
+}
+_ls_extra_load() {
+  local id i line expr bad=false
+  for id in "$@"; do
+    LS_PARENT[$id]="" LS_SECT[$id]="$WSM_NO_SECT" LS_STAMP[$id]=""
+    ! _space_parent "$id" || LS_PARENT[$id]="$REPLY"
+  done
+  [[ -n "$LS_X_SECT_FD" ]] || return 0
+  while IFS=$'\t' read -r -u "$LS_X_SECT_FD" i line; do
+    [[ "$i" != "!" ]] || { bad=true; continue; }
+    [[ -n "$i" && -n "${LS_X_IDS[$i]:-}" ]] || continue
+    LS_SECT[${LS_X_IDS[$i]}]="$line"
+  done
+  exec {LS_X_SECT_FD}<&-
+  LS_X_SECT_FD=""
+  if $bad; then
+    expr=$(_ls_sections_expr)
+    for i in "${!LS_X_FILES[@]}"; do
+      LS_SECT[${LS_X_IDS[$i]}]="$WSM_NO_SECT"
+      line=$(yq ea -r "$expr" "${LS_X_FILES[$i]}" 2>/dev/null) || continue
+      [[ -z "$line" ]] || LS_SECT[${LS_X_IDS[$i]}]="${line#*$'\t'}"
+    done
+  fi
+  i=0
+  while IFS= read -r -u "$LS_X_STAMP_FD" line; do
+    [[ -n "${LS_X_IDS[$i]:-}" ]] || break
+    LS_STAMP[${LS_X_IDS[$i]}]="$line"
+    i=$((i + 1))
+  done
+  exec {LS_X_STAMP_FD}<&-
+  LS_X_STAMP_FD=""
+}
+
 # One row of wsm ls: <id> <status> <note> <dir> <missing> <wrong> <in the way> <leftover>
-# <coordinator>, with the lease's (_coord_holder) and the STATE's (_ls_state)
+# <coordinator>, with the lease's (_coord_holder), the STATE's (_ls_state) and _ls_extra_load's
 _ls_row() {
   local id="$1"
   _ls_state "$id" "$2" "$9"
   _row "$id" "$LS_ST" "$LS_KIND" "$LS_SAID" "$LS_NEXT_SAID" "$2" "$CH_KIND" "$3" "$4" "$5" "$6" "$7" "$8" \
-    "${SID[$id]:-}" "$9" "$CH_OBJ" "${SPACE_DIR[$id]}/space.yml" "$LS_OBJ" "$LS_NEXT" "$LS_WHY"
+    "${SID[$id]:-}" "$9" "$CH_OBJ" "${SPACE_DIR[$id]}/space.yml" "$LS_OBJ" "$LS_NEXT" "$LS_WHY" \
+    "${LS_PARENT[$id]:-}" "${LS_STAMP[$id]:-}" "${LS_SECT[$id]:-$WSM_NO_SECT}"
 }
 
 # No SPEC: the spaces at and below the current directory, as ls lists a directory (with
@@ -5508,11 +5582,15 @@ cmd_list() {
     sel+=("$id")
     [[ -z "${INSTALLED[$id]:-}" ]] || inst+=("$id")
   done
+  # parent, the sections other tools read and the stamp: --json only (no column shows them), read
+  # while the rest is
+  ! $json || _ls_extra_start ${sel[@]+"${sel[@]}"}
   _meta_load ${sel[@]+"${sel[@]}"}
   _coord_load ${inst[@]+"${inst[@]}"}
   VAL_ROWS=() LK_CACHE=true
   _repo_entries_load ${sel[@]+"${sel[@]}"}
   [[ ${#sel[@]} -eq 0 ]] || _schema_check "${sel[@]}" 2>/dev/null || true
+  ! $json || _ls_extra_load ${sel[@]+"${sel[@]}"}
 
   _ids_load
   local idnote coord dir now skills=false
@@ -5553,9 +5631,10 @@ cmd_list() {
   done
   for id in ${VANISHED_IDS[@]+"${VANISHED_IDS[@]}"}; do
     [[ -z "$spec" ]] || _spec_match_path "${VANISHED_SRC[$id]}" "${VANISHED_PATH[$id]}" || continue
-    _home_of "$id"
+    _home_of "$id"; dir="$REPLY"
+    _space_parent "$id" || true
     _row "$id" "not in the source" "" "" "wsm remove $id (its source no longer has it)" "not in the source" \
-      "" "" "$REPLY" "" "" "" "" "" "" "" "" "" "wsm remove $id" "its source no longer has it"
+      "" "" "$dir" "" "" "" "" "" "" "" "" "" "wsm remove $id" "its source no longer has it" "$REPLY" "" "{}"
   done
   rows="$ROWS"
   [[ -n "$rows" || -z "$spec" ]] || $SCOPED || fail "$EX_NOTFOUND" "nothing defined under $spec"
@@ -5607,12 +5686,12 @@ cmd_list() {
 # --json, read back), then the skills and repositories it declares as skill ls and repo ls list
 # them, and its space.yml as written. A read: anfs-ui's space page reads it through the toolkit API.
 cmd_show() {
-  local spec="$1" out id="" tag a b c d e f g h i sep="$ANFS_US"
+  local spec="$1" out id="" tag a b c d e f g h i j k sep="$ANFS_US" sect="{}"
   _spec_named "$spec"; spec="$REPLY"
   _spec_ok "$spec"
   [[ "$spec" != */ ]] || usage_err "show takes one space, not a prefix: $spec (wsm ls $spec)"
   out=$(ANFS_JSON=1 ANFS_TABLE= CLI_COMMAND=list cmd_list "$spec") || exit $?
-  while IFS="$sep" read -r tag a b c d e f g h i; do
+  while IFS="$sep" read -r tag a b c d e f g h i j k; do
     case "$tag" in
       h)
         id="$a"
@@ -5625,17 +5704,25 @@ cmd_show() {
         anfs_field coordinator "$f"
         anfs_field next "$h"
         anfs_field reason "$i"
+        anfs_field parent "$j"
+        anfs_field stamp "$k"
         ;;
+      s) sect="$a" ;;
       f) anfs_entry files "$a" "$b" status="$b" ;;
       l) anfs_entry links "$a" "$c" src="$b" status="$c" ;;
       c) anfs_entry containers "$a" ;;
       m) anfs_entry machines "$a" ;;
     esac
-  done < <(WSM_SEP="$sep" yq -p json -o yaml -r '.[0] | ((["h", .space, .status, .dir, .note, .id, .coordinator, .state, .next, .reason] | map(. // "") | join(strenv(WSM_SEP))),
+  done < <(WSM_SEP="$sep" yq -p json -o yaml -r '.[0] | ((["h", .space, .status, .dir, .note, .id, .coordinator, .state, .next, .reason, .parent, .stamp] | map(. // "") | join(strenv(WSM_SEP))),
+    ("s" + strenv(WSM_SEP) + ((.sections // {}) | to_json(0))),
     (.files[]? | ["f", .file, .status] | map(. // "") | join(strenv(WSM_SEP))),
     (.links[]? | ["l", .dest, .src, .status] | map(. // "") | join(strenv(WSM_SEP))),
     (.containers[]? | "c" + strenv(WSM_SEP) + .), (.machines[]? | "m" + strenv(WSM_SEP) + .))' <<< "$out")
   [[ -n "$id" ]] || fail "$EX_NOTFOUND" "no space $spec (wsm ls)"
+  # the sections other tools read (wsm ls --json's): as written
+  if [[ "$sect" == "{}" ]]; then anfs_block --text none sections "{}" --json
+  else anfs_block --text "$(yq -p json -o yaml <<< "$sect")" sections "$sect" --json
+  fi
   _require_yq
   _spaces_load
   _root_load

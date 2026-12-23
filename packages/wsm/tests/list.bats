@@ -26,7 +26,65 @@ field() { wsm ls "$1" --json 2>/dev/null | yq -p json -r ".[0].$2"; }
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" =~ ^SPACE\ +STATE\ +HARNESS\ +LEASE\ +NEXT$ ]] || { echo "$output"; false; }
   run wsm ls --json
-  [ "$(yq -p json -r '.[0] | keys | join(" ")' <<< "$output")" = "space state harness lease_summary next_summary status coordinator_kind note dir missing wrong in_the_way leftover id coordinator coordinator_holder file lease next reason" ]
+  [ "$(yq -p json -r '.[0] | keys | join(" ")' <<< "$output")" = "space state harness lease_summary next_summary status coordinator_kind note dir missing wrong in_the_way leftover id coordinator coordinator_holder file lease next reason parent stamp sections" ]
+}
+
+# --- what other tools read of a space.yml, through wsm (anfs-860hm) -----------------------------
+
+@test "--json: parent, null at a root; a subspace's the nearest space above it, installed or not" {
+  space_def acme <<<'{}'
+  space_def acme spikes <<<'{}'
+  space_def acme spikes/deep/web <<<'{}'
+  wsm install acme/spikes >/dev/null
+  run wsm ls --json
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -o json -I=0 'map([.space, .parent])' <<< "$output")" = '[["acme",null],["acme/spikes","acme"],["acme/spikes/deep/web","acme/spikes"]]' ] || { echo "$output"; false; }
+  [ "$(field acme parent)" = null ]
+}
+
+@test "--json: sections, the parts other tools read as written (documents merged); {} for none" {
+  space_def acme <<<'{}'
+  mkdir -p "$BATS_TEST_TMPDIR/srcs/acme/spaces/sub"
+  printf 'id: acmesub222\n---\nstores: {docs: notes, register: reg}\nnotices: {demand: [acme]}\nagents:\n  hooks: {before-edit: {guard: block}}\nrules: [{on: x.y, wake: dev}]\nrepositories: []\n' > "$BATS_TEST_TMPDIR/srcs/acme/spaces/sub/space.yml"
+  run wsm ls --json
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -o json -I=0 '.[] | select(.space == "acme/sub") | .sections' <<< "$output")" = '{"stores":{"docs":"notes","register":"reg"},"notices":{"demand":["acme"]},"agents":{"hooks":{"before-edit":{"guard":"block"}}},"rules":[{"on":"x.y","wake":"dev"}]}' ] || { echo "$output"; false; }
+  # wsm's own keys are not there; none: {}
+  [ "$(yq -p json -o json -I=0 '.[] | select(.space == "acme") | .sections' <<< "$output")" = '{}' ]
+  # a reader takes a section with jq, never the file
+  [ "$(wsm ls acme/sub --json | jq -r '.[0].sections.stores.docs')" = notes ]
+  # one space.yml that does not parse: the others still have theirs
+  space_def acme bad <<<'stores: [oops'
+  [ "$(wsm ls --json 2>/dev/null | jq -c '[.[] | {(.space): .sections.stores}] | add')" = '{"acme":null,"acme/bad":null,"acme/sub":{"docs":"notes","register":"reg"}}' ]
+}
+
+@test "--json: stamp, the space.yml's blob hash, changes when the file does" {
+  space_def acme <<<'id: acmeroot22'
+  local f="$BATS_TEST_TMPDIR/srcs/acme/spaces/space.yml" one two
+  one=$(field acme stamp)
+  [ "$one" = "$(git hash-object "$f")" ]
+  [ "$(field acme stamp)" = "$one" ]
+  printf 'stores: {docs: notes}
+' >> "$f"
+  two=$(field acme stamp)
+  [ -n "$two" ] && [ "$two" != "$one" ] && [ "$two" = "$(git hash-object "$f")" ]
+  [ "$(field acme sections.stores.docs)" = notes ]
+}
+
+@test "wsm show --json: parent, stamp and sections, as wsm ls --json gives them" {
+  space_def acme <<<'{}'
+  space_def acme sub <<<'stores: {docs: notes}'
+  wsm install acme/sub >/dev/null
+  run wsm show acme/sub --json
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.parent, .stamp, .sections]' <<< "$output")" = "$(wsm ls acme/sub --json | jq -c '.[0] | [.parent, .stamp, .sections]')" ]
+  [ "$(jq -r '.parent + " " + .sections.stores.docs' <<< "$output")" = "acme notes" ]
+  run wsm show acme --json
+  [ "$(jq -c '[.parent, .sections]' <<< "$output")" = '[null,{}]' ]
+  run wsm show acme/sub
+  [[ "$output" == *"Parent: acme"* && "$output" == *$'Sections:
+  stores:
+    docs: notes'* ]] || { echo "$output"; false; }
 }
 
 @test "ok: installed as space.yml says; NEXT -" {

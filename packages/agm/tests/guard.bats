@@ -28,7 +28,7 @@ setup() {
   cat > "$T/bin/wsm" <<STUB
 #!/usr/bin/env bash
 case "\$*" in
-  "ls --all --json") cat "$FX/ls.json" 2>/dev/null || echo '[]' ;;
+  "ls --all --json") "$BATS_TEST_DIRNAME/ls-sections" "$FX/ls.json" ;;
   "repo ls --all --json") cat "$FX/repos.json" 2>/dev/null || echo '[]' ;;
   *) echo '[]' ;;
 esac
@@ -128,6 +128,19 @@ acme() {
   done
   agm guard check "$S/other/code/x"
   [ -z "$output" ]
+}
+
+@test "the guard and the stores it leaves out are wsm ls --json's sections, never read from a space.yml" {
+  space acme ''
+  repository acme docs
+  repository acme app
+  fixtures
+  # the file says nothing; wsm says the guard and the docs store
+  yq -i -p json -o json -I0 '(.[] | select(.space == "acme")).sections = {"stores": {"docs": "docs"}, "agents": {"hooks": {"before-edit": {"guard": "block"}}}}' "$FX/ls.json"
+  agm --json guard check "$S/acme/app/x"
+  [ "$status" -eq 1 ] && [ "$(jr "$output" '[.space, .level] | join(" ")')" = "acme block" ] || { echo "$output $stderr"; return 1; }
+  agm --json guard check "$S/acme/docs/x"
+  [ "$(jr "$output" .verdict)" = "not governed" ]
 }
 
 @test "the cascade: a subspace inherits its organisation's level; it may tighten it, and its own except wins" {

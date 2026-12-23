@@ -122,35 +122,28 @@ AH_JQ_ERR='def where: "agents.hooks.\(.)";
       else (if ($x | type) == "string" or (($x | type) == "array" and all($x[]; type == "string")) then empty else "\($e | where).\($a): a name or a list of names" end) end)
     end end'
 
-# The installed spaces from wsm, once: AH_FILE[<space>] (its space.yml), AH_DIR[<space>]
+# The installed spaces from wsm, once: AH_FILE[<space>] (its space.yml), AH_DIR[<space>] and
+# AH_RAW[<space>] (its agents.hooks as JSON, null: none), from wsm ls --json's sections: agm reads
+# no space.yml itself (anfs-860hm)
 declare -gA AH_FILE=() AH_DIR=() AH_RAW=()
 AH_SPACES_READ=false
 _ah_spaces() {
-  local s d f
+  local s d f h
   $AH_SPACES_READ && return 0
   AH_SPACES_READ=true
-  while IFS=$'\x1f' read -r s d f; do
+  while IFS=$'\x1f' read -r s d f h; do
     [[ -n "$s" ]] || continue
     [[ -z "$f" ]] || AH_FILE[$s]="$f"
     [[ -z "$d" ]] || AH_DIR[$s]="$d"
-  done < <(_agm_wsm_spaces_json; jq -r '.[]? | [.space // "", .dir // "", .file // ""] | join("\u001f")' <<< "$REPLY" 2>/dev/null)
+    AH_RAW[$s]="${h:-null}"
+  done < <(_agm_wsm_spaces_json; jq -r '.[]? | [.space // "", .dir // "", .file // "",
+      ((.sections // {}).agents | if type == "object" then .hooks else null end | tojson)] | join("\u001f")' <<< "$REPLY" 2>/dev/null)
 }
 
 # `wsm ls --all --json`, once a process (guard.sh's, when it is not sourced)
 declare -F _agm_wsm_spaces_json >/dev/null || _agm_wsm_spaces_json() {
   [[ -n "${_AGM_WSM_LS+x}" ]] || { _AGM_WSM_LS=$(wsm ls --all --json </dev/null 2>/dev/null) || _AGM_WSM_LS='[]'; }
   REPLY="$_AGM_WSM_LS"
-}
-
-# A space.yml's agents.hooks as JSON (null: none), once a file, into REPLY
-_ah_raw() {
-  local f="$1"
-  if [[ -z "${AH_RAW[$f]+x}" ]]; then
-    if [[ -f "$f" ]]; then AH_RAW[$f]=$(yq -o=json -I=0 '.agents.hooks // null' "$f" 2>/dev/null) || AH_RAW[$f]=null
-    else AH_RAW[$f]=null
-    fi
-  fi
-  REPLY="${AH_RAW[$f]}"
 }
 
 # A file of the machine's (hooks.yml, hooks.override.yml: the events' map itself) as JSON, into REPLY
@@ -213,11 +206,11 @@ _ah_merge() {
   anfs_layers_merge || true
 }
 
-# The raw hooks of <space>: its space.yml's, through wsm
+# The raw hooks of <space>: its space.yml's, through wsm (ls --json's sections)
 _ah_lookup() {
   _ah_spaces
   [[ -n "${AH_FILE[$1]:-}" ]] || return 1
-  _ah_raw "${AH_FILE[$1]}"
+  REPLY="${AH_RAW[$1]:-null}"
 }
 
 # <size> (8000, 8k, 1m) as bytes, into REPLY

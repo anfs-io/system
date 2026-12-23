@@ -142,7 +142,7 @@ _agm_wsm_spaces_json() {
   REPLY="$_AGM_WSM_LS"
 }
 
-# The cache's content, found from wsm (ls, repo ls: side by side) and each space.yml (a yq each):
+# The cache's content, found from wsm (ls, with each space's sections, and repo ls: side by side):
 # printed
 _ag_discover() {
   local ls rl line s d f n w lvl from j err ex e id st sdir common tmp pid=""
@@ -160,11 +160,16 @@ _ag_discover() {
     rl=$(wsm repo ls --all --json </dev/null 2>/dev/null) || rl='[]'
   fi
   [[ -n "$rl" ]] || rl='[]'
-  while IFS="$AG_US" read -r s d f; do
+  # each space's agents.hooks and stores: (dsm's section), as wsm ls --json gives them (its
+  # sections: no space.yml read here, anfs-860hm); its file only watched
+  while IFS="$AG_US" read -r s d f j; do
     [[ -n "$s" ]] || continue
     [[ -z "$f" ]] || file[$s]="$f"
+    gj[$s]="$j"
     if [[ -n "$d" && -d "$d" ]]; then _ag_canon "$d"; dir[$s]="$REPLY"; spaces+=("$s"); fi
-  done < <(jq -r '.[]? | [.space // "", .dir // "", .file // ""] | join("\u001f")' <<< "$ls" 2>/dev/null)
+  done < <(jq -r '.[]? | [.space // "", .dir // "", .file // "",
+      ((.sections // {}) | {"hooks": (.agents | if type == "object" then .hooks else null end),
+        "stores": (.stores | if type == "object" then [.[] | select(type == "string")] else [] end)} | tojson)] | join("\u001f")' <<< "$ls" 2>/dev/null)
   # every repository id wsm knows (cloned here or not): except's names are checked against them
   while IFS= read -r id; do [[ -z "$id" ]] || repo_seen[$id]=1; done < <(jq -r '.[]? | .repository // empty' <<< "$rl" 2>/dev/null)
   # what the cache is found from
@@ -174,11 +179,6 @@ _ag_discover() {
   done
   for s in "${!file[@]}"; do watch+=("${file[$s]}"); done
   for s in "${spaces[@]}"; do watch+=("${dir[$s]}"); done
-  # each space.yml's agents.hooks and stores:, once (a yq each)
-  for s in "${!file[@]}"; do
-    j=$(yq -o=json -I=0 '{"hooks": (.agents.hooks // null), "stores": [(.stores // {}) | to_entries[] | .value | select(tag == "!!str")]}' "${file[$s]}" 2>/dev/null) || j='{"hooks":null,"stores":[]}'
-    gj[$s]="$j"
-  done
   watch+=("$AGM_CONFIG_HOME/hooks.yml" "$AGM_CONFIG_HOME/hooks.local.yml" "$AGM_CONFIG_HOME/hooks.override.yml")
   declare -F _ah_merge >/dev/null || source "$AGM_HOME_DIR/lib/agm/hooks.sh"
   # the raw hooks of a space, from what was read above
