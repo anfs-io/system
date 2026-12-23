@@ -49,6 +49,16 @@ setup() { vrm_setup; acme_release; }
   [[ "$output" == *"for https://forge.example/acme/runtime/-/releases/v0.2.0/downloads/acmed-0.2.0.sums"* ]]
 }
 
+@test "version_file: a path in the part's repo; an absolute one, or one with .., is refused" {
+  sed -i.bak 's|{name: core, repo: acme/core,|{name: core, repo: acme/core, version_file: ../VERSION,|' $HOME/mine/releases/acme/release.yml
+  run vrm show acme
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"version_file: is a path in its repo (relative, no .., no spaces)"* ]]
+  sed -i.bak 's|version_file: ../VERSION,|version_file: /VERSION,|' $HOME/mine/releases/acme/release.yml
+  run vrm show acme
+  [[ "$output" == *"version_file: is a path in its repo"* ]]
+}
+
 @test "releases_to: a name is refused" {
   sed -i.bak 's|releases_to: {sums: "[^"]*"}|releases_to: acmed|' $HOME/mine/releases/acme/release.yml
   run vrm show acme

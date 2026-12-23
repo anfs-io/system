@@ -7,8 +7,9 @@
 #   ci         the last CI run at the commit cut found on the part's branch: a failure stops the
 #              freeze before anything is changed there (asked first at a terminal; -y goes on,
 #              the step recorded waived); none found, or a forge vrm cannot read: said, not a stop
-#   versions   every resource of the part (lib/anfs/meta.sh's kinds) and, in the part that holds
-#              it, the release resource itself, set to the release's version; one commit
+#   versions   every resource of the part (lib/anfs/meta.sh's kinds), in the part that holds
+#              it the release resource itself, and the part's version_file (a file of one line:
+#              anfs's distro/lib/anfs/VERSION), set to the release's version; one commit
 #   perf       in the part that holds the release resource, with perf: in it: the gate's timings
 #              appended to the history (releases/<name>/perf.tsv beside it: release, date, host,
 #              benchmark, size, ms), never a row rewritten; one commit
@@ -64,6 +65,17 @@ _vr_manifests() {
   git -C "${VP_DIR[$1]}" ls-files | anfs_meta_resources | while read -r dir manifest; do
     [[ -n "$(anfs_meta_read "${VP_DIR[$1]}/$dir/$manifest" version)" ]] && echo "$dir/$manifest"
   done
+}
+
+# The version a version_file carries (its first line) into REPLY; empty when there is none
+_vr_vfile_read() {
+  REPLY=""
+  [[ -f "$1" ]] && { IFS= read -r REPLY < "$1" || true; }
+}
+
+# <file> (a version_file) carries <version>, a line of its own
+_vr_vfile_write() {
+  mkdir -p "${1%/*}" && printf '%s\n' "$2" > "$1"
 }
 
 # The release resource's path in part <i>, when the part holds it (nothing otherwise)
@@ -219,6 +231,14 @@ _vr_do_versions() {
     anfs_meta_write "${VP_DIR[$i]}/$f" version "$v"
     files+=("$f") n=$(( n + 1 ))
   done < <(_vr_manifests "$i"; _vr_def_in "$i")
+  f="${VP_VFILE[$i]}"
+  if [[ -n "$f" ]]; then
+    _vr_vfile_read "${VP_DIR[$i]}/$f"
+    if [[ "$REPLY" != "$v" ]]; then
+      _vr_vfile_write "${VP_DIR[$i]}/$f" "$v" || { VR_DETAIL="$f: not written"; return 1; }
+      files+=("$f") n=$(( n + 1 ))
+    fi
+  fi
   if [[ $n -eq 0 ]]; then VR_DETAIL="nothing to set: every resource is $v"; return 0; fi
   _vr_commit "$i" "release $VR_NAME $v: versions" "${files[@]}" || { VR_DETAIL="the commit failed: $VR_OUT"; return 1; }
   VR_DETAIL="$n resources set to $v"
@@ -556,14 +576,14 @@ _vr_part_steps() {
 # --- The bump -----------------------------------------------------------------------------------
 
 # The releases (and the part) that name this repo, by its remote <url>: "<release> TAB <part> TAB
-# <resource file>" a line, in priority order
+# <resource file> TAB <the part's version_file, empty when none>" a line, in priority order
 _vr_releases_of() {
   local url="$1" alias name dir key
   _vr_key "$url"; key="$REPLY"
   while IFS='|' read -r alias name dir; do
     [[ -n "$name" ]] || continue
     yq -o=json -I=0 '. // {}' "$dir/$VR_MARKER" 2>/dev/null |
-      jq -r --arg k "$key" --arg n "$name" --arg f "$dir/$VR_MARKER" '(.parts // [])[] | select(.repo == $k) | [$n, .name, $f] | @tsv' 2>/dev/null || true
+      jq -r --arg k "$key" --arg n "$name" --arg f "$dir/$VR_MARKER" '(.parts // [])[] | select(.repo == $k) | [$n, .name, $f, (.version_file // "")] | @tsv' 2>/dev/null || true
   done < <(anfs_res_list "$VR_KIND" 2>/dev/null) | awk -F'\t' '!seen[$1]++'
 }
 

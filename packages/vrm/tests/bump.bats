@@ -51,6 +51,32 @@ ver() { sed -n 's/^version: //p' "$HOME/$1"; }
   [ "$(git log -1 --format=%s)" = "versions: packages/acmed 1.0.0-dev.1" ]
 }
 
+@test "bump: the part's version_file (one line) takes the version with the resources, in the same commit; one behind alone is set" {
+  cd $HOME/mine
+  sed -i.bak 's|{name: core, repo: acme/core,|{name: core, repo: acme/core, version_file: lib/acme/VERSION,|' releases/acme/release.yml && rm -f releases/acme/*.bak
+  git commit -q -am "acme: its version_file"
+  git push -q origin main
+  commit_at mine 7200 "app: more" packages/app/more.sh 'more\n'
+  run vrm bump -n
+  [[ "$output" == *"lib/acme/VERSION"*"would set"*"0.2.0-dev.2"* ]]
+  [ ! -e lib/acme/VERSION ]
+  vrm bump
+  [ "$(cat lib/acme/VERSION)" = 0.2.0-dev.2 ]
+  [ "$(git log -1 --format=%s)" = "versions: release acme 0.2.0-dev.2, packages/app 0.2.0-dev.2, lib/acme/VERSION 0.2.0-dev.2" ]
+  [ "$(git show HEAD:lib/acme/VERSION)" = 0.2.0-dev.2 ]
+  [ -z "$(git status --porcelain)" ]
+  git push -q origin main
+  # the resource raised by hand, nothing else changed: the version_file follows it
+  sed -i.bak 's/^version: .*/version: 1.0.0-dev.1/' releases/acme/release.yml && rm -f releases/acme/*.bak
+  git commit -q -am "acme: 1.0 next"
+  vrm bump
+  [ "$(cat lib/acme/VERSION)" = 1.0.0-dev.1 ]
+  [ "$(git log -1 --format=%s)" = "versions: lib/acme/VERSION 1.0.0-dev.1" ]
+  git push -q origin main
+  run vrm bump
+  [[ "$output" == *"nothing to bump"* ]]
+}
+
 @test "bump after a release whose resource moved into the range: a released version is not raised by hand" {
   cd $HOME/mine
   # released at 0.2.0 and tagged, with the resource somewhere else (core's old root release.yml)

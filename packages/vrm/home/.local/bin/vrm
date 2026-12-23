@@ -159,7 +159,7 @@ cli_cmd bump "Raise what a part's branch changed to the next pre-release, X.Y.0-
 
 In a repo a release names as a part: the resources changed since the
 remote's branch take the release's next pre-release, and the release
-resource is raised with them, in one commit. --pre-push is the git
+resource (and the part's version_file) is raised with them, in one commit. --pre-push is the git
 hook's (stdin: git's refs): it commits the bump and refuses the push." \
   --arg "[remote]" --arg "[url]" \
   --opt "--remote name: The remote (default: origin)" \
@@ -188,6 +188,7 @@ A release is a source resource: releases/<name>/release.yml, data only.
     - {name: daemon, repo: acme/daemon,
        releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
     - {name: main, repo: acme/main, pins: [packages/acmed/pins.yml],
+       version_file: lib/acme/VERSION,
        formula: {repo: acme/homebrew-tap, file: Formula/acme.rb,
                  url: "{web}/archive/refs/tags/{tag}.tar.gz"}}
   notes: {report: release-notes, publish: docs/releases/, part: main}
@@ -200,7 +201,11 @@ or remote:) has that address, among the sources, the docs store's repos
 and VRM_CHECKOUTS. branch: defaults to the remote's default.
 releases_to.sums: where its tag's build puts its sums (vrm help
 releases-to); a later part's pins: files have the pins whose repo: is this
-part's set to the tag and the released sums. formula: the formula in a
+part's set to the tag and the released sums. version_file: a file in the
+part's repo that carries the release's version, one line, for what reads
+it without YAML (anfs's distro/lib/anfs/VERSION, `anfs --version`'s):
+vrm bump and freeze's versions step set it with the resources, in the
+same commit. formula: the formula in a
 tap repo that the part's tag tarball goes into, or a list of them
 (vrm help formula). notes:
 the rsm report
@@ -270,8 +275,8 @@ Part by part, in the resource's order, the steps each needs:
              -y tags anyway (the step waived, in the record). No run, or
              another forge: unknown, said
   versions   every resource (package.yml, container.yml, image.yml,
-             machine.yml, stack.yml) and the release resource set to
-             the version; one commit
+             machine.yml, stack.yml), the release resource and the
+             part's version_file set to the version; one commit
   pins       a pins: file's pins of what an earlier part releases: its
              tag and the released sums; one commit
   notes      the notes' part: the gate's notes at notes.publish; one
@@ -320,7 +325,7 @@ cmd_show() {
   anfs_field tag "$VR_TAG"
   local i items=()
   for i in "${!VP_NAME[@]}"; do
-    items+=("${VP_NAME[$i]} ${VP_REPO[$i]}${VP_SUMS[$i]:+ releases_to ${VP_SUMS[$i]}}${VP_PINS[$i]:+ pins ${VP_PINS[$i]}}${VP_FREPO[$i]:+ formula ${VP_FREPO[$i]}:${VP_FFILE[$i]} ${VP_FURL[$i]}}")
+    items+=("${VP_NAME[$i]} ${VP_REPO[$i]}${VP_SUMS[$i]:+ releases_to ${VP_SUMS[$i]}}${VP_PINS[$i]:+ pins ${VP_PINS[$i]}}${VP_VFILE[$i]:+ version_file ${VP_VFILE[$i]}}${VP_FREPO[$i]:+ formula ${VP_FREPO[$i]}:${VP_FFILE[$i]} ${VP_FURL[$i]}}")
   done
   anfs_items parts "${items[@]}"
   anfs_group notes
@@ -430,6 +435,7 @@ _vr_plan() {
         versions)
           n=0
           while IFS= read -r f; do [[ -z "$f" || "$(anfs_meta_read "${VP_DIR[$i]}/$f" version)" == "$VC_VERSION" ]] || n=$(( n + 1 )); done < <(_vr_manifests "$i"; _vr_def_in "$i")
+          if [[ -n "${VP_VFILE[$i]}" ]]; then _vr_vfile_read "${VP_DIR[$i]}/${VP_VFILE[$i]}"; [[ "$REPLY" == "$VC_VERSION" ]] || n=$(( n + 1 )); fi
           if [[ $n -eq 0 ]]; then anfs_item "${VP_NAME[$i]}" "would set" "versions: nothing to set"
           else anfs_item "${VP_NAME[$i]}" "would set" "versions: $n resources to $VC_VERSION"; fi ;;
         perf) f=$(_vr_def_in "$i"); anfs_item "${VP_NAME[$i]}" "would append" "perf: the gate's timings to ${f%/*}/perf.tsv" ;;
@@ -823,7 +829,7 @@ cmd_head() {
 
 cmd_bump() {
   local hook=${CLI_OPT[pre-push]:-false} dry=${CLI_OPT[dry-run]:-false} remote="${CLI_OPT[remote]:-}" url="" root
-  local rel part deffile path defv lref lsha rref rsha base head refused="" bumped=false
+  local rel part deffile vfile path defv lref lsha rref rsha base head refused="" bumped=false
   root=$(git rev-parse --show-toplevel 2>/dev/null) || { $hook && exit 0; anfs_fail 1 "not in a git repo"; }
   if $hook; then
     remote="${1:-origin}" url="${2:-}"
@@ -833,7 +839,7 @@ cmd_bump() {
   [[ -n "$url" ]] || url=$(git -C "$root" remote get-url "$remote" 2>/dev/null) || url=""
   [[ -n "$url" ]] || { $hook && { cat >/dev/null; exit 0; }; anfs_fail 1 "no remote $remote"; }
   # The release (the highest-priority one) that names this repo as a part; none: nothing to do
-  IFS=$'\t' read -r rel part deffile < <(_vr_releases_of "$url") || true
+  IFS=$'\t' read -r rel part deffile vfile < <(_vr_releases_of "$url") || true
   if [[ -z "${rel:-}" ]]; then
     $hook && { cat >/dev/null; exit 0; }
     anfs_info "no release names $(_vr_key "$url"; echo "$REPLY") as a part: nothing to bump"
@@ -866,12 +872,19 @@ cmd_bump() {
     local raise="${v#*|}"
     v="${v%|*}"
     due=$(cd "$root" && anfs_meta_due "$base" "$lsha" '^[0-9]+\.[0-9]+\.[0-9]+(-dev\.[0-9]+)?$')
-    [[ "$raise" == true || -n "$due" ]] || continue
+    # the part's version_file, behind the version: set with them (its version at <tip>)
+    local vdue=""
+    if [[ -n "${vfile:-}" ]]; then
+      REPLY=$(git -C "$root" show "$lsha:$vfile" 2>/dev/null | head -1) || REPLY=""
+      [[ "$REPLY" == "$v" ]] || vdue="$vfile"
+    fi
+    [[ "$raise" == true || -n "$due" || -n "$vdue" ]] || continue
     if $bumped && [[ "$lsha" == "$head" ]]; then continue; fi
     if [[ "$lsha" != "$head" ]]; then refused+=$'\n'"  ${rref#refs/heads/}"; continue; fi
     files=()
     [[ "$raise" != true ]] || files+=("$path")
     while read -r dir manifest; do [[ -z "$dir" ]] || files+=("$dir/$manifest"); done <<< "$due"
+    [[ -z "$vdue" ]] || files+=("$vdue")
     if ! git -C "$root" diff --quiet HEAD -- "${files[@]}"; then
       anfs_warn "these manifests have changes of their own; commit or stash them, then push again:"
       git -C "$root" diff --name-only HEAD -- "${files[@]}" | sed 's/^/  /' >&2
@@ -882,6 +895,13 @@ cmd_bump() {
       continue
     fi
     for f in "${files[@]}"; do
+      if [[ "$f" == "$vdue" ]]; then
+        _vr_vfile_write "$root/$f" "$v" || anfs_fail 1 "$f: not written"
+        git -C "$root" add -- "$f"
+        names+=("$f $v")
+        anfs_item "$f" bumped "$v" >&2
+        continue
+      fi
       anfs_meta_write "$root/$f" version "$v"
       if [[ "$f" == "$path" ]]; then names+=("release $rel $v"); else names+=("${f%/*} $v"); fi
       anfs_item "${f%/*}" bumped "$v" >&2

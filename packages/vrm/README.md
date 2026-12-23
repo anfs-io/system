@@ -86,6 +86,7 @@ parts:                     # in order: each part is tagged after the one before 
   - {name: runtime, repo: anfs-io/runtime,
      releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
   - {name: core, repo: anfs-io/system, pins: [packages/anfsd/pins.yml],
+     version_file: distro/lib/anfs/VERSION,
      formula: {repo: anfs-io/homebrew-tap, file: [Formula/anfs-core.rb, Formula/anfs-agents.rb, Formula/anfs-fleet.rb],
                url: "{web}/archive/refs/tags/{tag}.tar.gz"}}
 notes: {report: release-notes, publish: docs/releases/}
@@ -101,6 +102,7 @@ steps: {}                  # plugins by stage: not yet (see below)
 | `parts[].branch` | Defaults to the remote's default branch |
 | `parts[].releases_to.sums` | Where the sums of what the part's tag builds appear, as a URL template (below). vrm waits for it after the push |
 | `parts[].pins` | Pin files in this part. Each pin whose `repo:` is an earlier releasing part's gets that part's tag and its released sums |
+| `parts[].version_file` | A file in the part's repo that carries the release's version, one line, for readers that do not parse YAML (anfs's `distro/lib/anfs/VERSION`, which `anfs --version` reads). `vrm bump` and freeze's `versions` step set it with the resources, in the same commit |
 | `parts[].formula` | A Homebrew formula the part's release sets to its tag's tarball: `repo` (the tap, `owner/name`, found like a part's checkout), `file` (one, or a list: several formulas from the one tarball), `url` (a template, as `releases_to.sums`); `remote:` and `branch:` as a part's (below) |
 | `notes.report` | The rsm report resource that the gate runs (default `release-notes`) |
 | `notes.publish` | Where freeze publishes the notes in the notes' part, as `<major>-<minor>.md`. A page already there that vrm did not write is kept |
@@ -199,6 +201,7 @@ After a release, the next push to a part bumps the versions:
   (`0.51.0-dev.1`), and every later push raises `N`.
 - Every resource that the push changed takes that same version.
 - A version raised by hand is kept.
+- The part's `version_file`, if it has one, takes the version too.
 
 All of this goes into one commit, `versions: ...`, and the push is refused with "bumped: push
 again". Pushing again goes through.
