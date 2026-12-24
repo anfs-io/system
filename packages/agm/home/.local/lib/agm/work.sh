@@ -85,8 +85,8 @@ topic_jobs() {
   cat <<'EOF'
 A job is <work home>/<job>/: a git worktree per repo, all on the branch <job>, and .job.yml.
 The work home is ANFS_WORK_HOME (from the environment only), else ~/.local/share/anfs/work
-($XDG_DATA_HOME/anfs/work); agm work cd <job> goes there, wsm home list says where it is and
-wsm home move moves it from the old ~/work. The checkouts under ~/.local/share/anfs/sources/ stay on main. Each job has a number,
+($XDG_DATA_HOME/anfs/work); agm work cd <job> goes there, wsm home list says where it is.
+The checkouts under ~/.local/share/anfs/sources/ stay on main. Each job has a number,
 and its variables (agm work env) keep its tests apart from other jobs' and from the live
 install: PMM_SOCK_DIR, PMM_SSH_PORT_BASE, TMPDIR, ROUNDTRIP_SRC_ROOT.
 

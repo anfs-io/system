@@ -1229,53 +1229,6 @@ _agm_agent_logs() {
   anfs_info "no output yet"
 }
 
-# --- agm __home_move: wsm home move's part in agm's state (plumbing) ------------------------------
-#
-# `agm __home_move [-n] <old> <new> [<old> <new>...]`: wsm home move renames the spaces' home or
-# the work home, then has agm point its own records at the new place: in each JSON or YAML file in
-# agm's state, every <old> (an absolute path: the whole of a value, or followed by /, a quote or the
-# line's end) becomes its <new>. Its logs (the interactions, the skips, the outbox's messages) stay
-# as they happened, as wsm's and anfsd's do. Prints each file it changed, one a line; -n prints
-# those it would change and changes nothing. Nothing when none.
-cmd___home_move() {
-  local dry=false f line was out i hit changed mode rc=0
-  local -a old=() new=()
-  [[ "${1:-}" != -n ]] || { dry=true; shift; }
-  (( $# > 0 && $# % 2 == 0 )) || anfs_fail 64 "usage: agm __home_move [-n] <old> <new> [<old> <new>...]"
-  while (( $# > 0 )); do
-    [[ "$1" == /?* && "$2" == /?* ]] || anfs_fail 64 "agm __home_move: <old> and <new> are absolute paths: $1 $2"
-    old+=("${1%/}") new+=("${2%/}")
-    shift 2
-  done
-  [[ -d "$AGM_STATE_HOME" ]] || return 0
-  # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/files.sh"
-  while IFS= read -r -d '' f; do
-    hit=false
-    for i in "${!old[@]}"; do grep -qF -- "${old[$i]}" "$f" 2>/dev/null && { hit=true; break; }; done
-    $hit || continue
-    out="" changed=false
-    while IFS= read -r line || [[ -n "$line" ]]; do
-      was="$line"
-      for i in "${!old[@]}"; do
-        line="${line//"${old[$i]}/"/"${new[$i]}/"}"
-        line="${line//"${old[$i]}\""/"${new[$i]}\""}"
-        line="${line//"${old[$i]}'"/"${new[$i]}'"}"
-        [[ "$line" != *"${old[$i]}" ]] || line="${line%"${old[$i]}"}${new[$i]}"
-      done
-      [[ "$line" == "$was" ]] || changed=true
-      out+="$line"$'\n'
-    done < "$f"
-    $changed || continue
-    if ! $dry; then
-      mode=$(stat -c %a -- "$f" 2>/dev/null || stat -f %Lp -- "$f" 2>/dev/null || echo 600)
-      anfs_write_atomic "$f" "$out" "$mode" || { anfs_warn "$f still names the old place: edit it"; rc=1; continue; }
-    fi
-    printf '%s\n' "$f"
-  done < <(find "$AGM_STATE_HOME" -type f \( -name '*.json' -o -name '*.yml' -o -name '*.yaml' \) -print0 2>/dev/null)
-  return "$rc"
-}
-
 # --- agm __exec: what anfsd runs for a long-running agent (plumbing) ------------------------------
 #
 # anfsd starts `agm __exec <space>/<role>` with AGM_AGENT_DIR its directory in anfsd's state, in a

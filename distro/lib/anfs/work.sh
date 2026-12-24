@@ -33,12 +33,10 @@
 # The work home (anfs-46eb9): the directory agm's jobs are in, into REPLY, and where that came from
 # into ANFS_WORK_HOME_FROM:
 #   environment  ANFS_WORK_HOME (read from the environment only; a leading ~ is $HOME)
-#   old          none set, and the jobs are still at the old default, ~/work (a job's .job.yml
-#                there, none at the default, and ~/work no link): `wsm home move` moves them
 #   default      $XDG_DATA_HOME/anfs/work (ANFS_DATA_HOME's work/), beside the sources
-# Read only: nothing is made or moved. Bash 3.2, as the rest of this file.
+# Read only: nothing is made. Bash 3.2, as the rest of this file.
 anfs_work_home() {
-  local d f
+  local d
   ANFS_WORK_HOME_FROM=environment
   case "${ANFS_WORK_HOME:-}" in
     "")    ;;
@@ -48,16 +46,7 @@ anfs_work_home() {
   esac
   d="${XDG_DATA_HOME:-}"
   [ -n "$d" ] || d="$HOME/.local/share"
-  d="${ANFS_DATA_HOME:-$d/anfs}/work"
-  REPLY="$d" ANFS_WORK_HOME_FROM=default
-  [ -d "$HOME/work" ] && [ ! -L "$HOME/work" ] || return 0
-  for f in "$d"/*/.job.yml; do [ ! -f "$f" ] || return 0; done
-  for f in "$HOME"/work/*/.job.yml; do
-    [ -f "$f" ] || continue
-    REPLY="$HOME/work" ANFS_WORK_HOME_FROM=old
-    return 0
-  done
-  return 0
+  REPLY="${ANFS_DATA_HOME:-$d/anfs}/work" ANFS_WORK_HOME_FROM=default
 }
 
 # The job's directory into REPLY, and ANFS_WORK_DIR when it is a job. Returns 1 when ANFS_WORK is

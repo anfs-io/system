@@ -37,41 +37,23 @@ it.
 There is one root, the spaces' home: `WSM_SPACES_HOME`, default `$XDG_DATA_HOME/anfs/spaces`
 (`~/.local/share/anfs/spaces`, beside the sources; wsm writes nothing in your home outside XDG).
 Set it in `~/.config/wsm/wsm.local.env` (`wsm.env` beside it documents it), with `wsm config set
-WSM_SPACES_HOME=<dir>`, or by moving the spaces there (`wsm home move spaces --to <dir>`); `wsm
-help` and `wsm home ls` print the value in use. A source's spaces are always under `<root>/<id>/`
-(`<root>/lgat/marketing/social`; org anfs's root space is `<root>/anfs`): `wsm cd <space>` goes
-there. A shorter path is your own link (`ln -s ~/.local/share/anfs/spaces ~/spaces`).
+WSM_SPACES_HOME=<dir>`; `wsm help` and `wsm home ls` print the value in use. A source's spaces are
+always under `<root>/<id>/` (`<root>/lgat/marketing/social`; org anfs's root space is
+`<root>/anfs`): `wsm cd <space>` goes there. A shorter path is your own link (`ln -s
+~/.local/share/anfs/spaces ~/spaces`).
 
 ### The homes: wsm home
 
 Two folders hold your work: the spaces' home and the work home (agm's jobs, `ANFS_WORK_HOME`,
-read from the environment only; default `$XDG_DATA_HOME/anfs/work`). They were `~/spaces` and
-`~/work`: a machine whose files are still there keeps using them (`old`; read only, nothing is
-moved behind your back) until `wsm home move` moves both.
+read from the environment only; default `$XDG_DATA_HOME/anfs/work`). Both are XDG's, a standard:
+wsm moves neither, and wanted elsewhere, that path is your own link (anfs-72pd1).
 
 | Command | What |
 | --- | --- |
-| `wsm home ls` | `HOME STATUS PATH`: `spaces` and `work`, each `default`, `setting`, `environment` or `old` (the files at `~/spaces` or `~/work`); `--json` adds `default` and `previous` |
+| `wsm home ls` | `HOME STATUS PATH`: `spaces` and `work`, each `default`, `setting` or `environment`; `--json` adds `default` |
 | `wsm home path [spaces\|work]` | the path the tools use (the shell snippet exports the spaces' from it) |
-| `wsm home move [home...] [-n] [-v] [-i]` | each home (default both) from where its files are to where it belongs: its setting, else its default; one rename each (refused across filesystems, or onto a folder that is not empty) |
-| `wsm home move spaces --to DIR` | the spaces' home to DIR, `WSM_SPACES_HOME` set to it in `wsm.local.env` (the work home's place is `ANFS_WORK_HOME`'s: export it, then `wsm home move work`) |
-| `wsm home move --back` | each home back where the last move found it, the setting as it was |
 
-After the renames a move points everything that named the old place at the new one: the links
-in a home that are relative and point out of it (a space's links into the sources) or absolute
-into it; the links that point into a home from `~/.config`, `~/.local/state`, `~/.local/bin` and
-`~/.local/lib` (mise's trusted configs); every git worktree in a home (`git worktree repair`, in
-its repository, with its new path) and every repository in one with worktrees elsewhere; the
-records that hold paths (each job's `.job.yml`, wsm's, agm's and anfsd's state files; never a log
-or a run's directory); and each harness adapter's own records, through its
-`~/.local/lib/wsm.d/<package>/home` (`home plan <old> <new>` prints `<from><TAB><to>` lines and
-changes nothing, `home move <old> <new>` moves them and prints the same; wsm knows no harness).
-Each move is a line of `$WSM_STATE_HOME/home.moves` (home, from, to, the setting before, when),
-which `--back` reads; `wsm implode` says where a moved home came from. The shell snippet exports
-`WSM_SPACES_HOME` marked (`WSM_SPACES_HOME_SHELL`, the same value): the tools read a marked
-export, or an export of `~/spaces` once that is gone and the default is there, as no setting, so a
-shell or a terminal multiplexer opened before a move still finds the spaces. `anfs implode` keeps
-both homes when they hold anything. Tests: `tests/home.bats`.
+Tests: `tests/home.bats`.
 
 The tree you work in mirrors the source. `wsm new` and `wsm add` carry what you create there back
 into the source, and `wsm ls` shows what differs. The source then holds everything but the clones.

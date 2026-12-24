@@ -81,8 +81,7 @@ job:
 
 ```
 <work home>/                  $ANFS_WORK_HOME (the environment only, never a settings file), default
-                              ~/.local/share/anfs/work (~/work while a machine's jobs are still there:
-                              wsm home move moves them)
+                              ~/.local/share/anfs/work
   <job>/                      the job's name is the branch's name
     kernel/  extensions/  anfs/  worktrees of the clones under sources/, named by label
     docs/                     a worktree of a repository a space clones

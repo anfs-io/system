@@ -219,8 +219,8 @@ Your spaces and your agents' jobs are data too, beside the sources: `~/.local/sh
 your home directory outside these folders. The few files another program reads only from its own
 place are that program's, and the one package that needs each writes it, says so when it does,
 and takes it out when it is removed: ssh's `~/.ssh`, your shell's own files, a coding agent's
-folder (`~/.claude`, `~/.agents`), macOS's `~/Library/LaunchAgents`. A machine set up before
-this keeps `~/spaces` and `~/work` until you move them: [Move your spaces and jobs to where anfs
-keeps them](../guides/move-your-spaces.md).
+folder (`~/.claude`, `~/.agents`), macOS's `~/Library/LaunchAgents`. Wanted somewhere else,
+your spaces or jobs are a link you make at that path (`ln -s /data/spaces
+~/.local/share/anfs/spaces`): anfs moves neither.
 
 `anfs implode` removes everything anfs installed and returns this machine to where it started.

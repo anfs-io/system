@@ -433,26 +433,17 @@ anfs_conf_value() {
 
 # The spaces' home (anfs-46eb9): the one directory wsm installs every space into, into REPLY, and
 # where that came from into ANFS_SPACES_HOME_FROM:
-#   environment  WSM_SPACES_HOME exported (but by wsm's shell snippet, which marks its own export
-#                with WSM_SPACES_HOME_SHELL: a shell opened before a move still finds the spaces;
-#                and but the old default, ~/spaces, when it is not there and the default is: an
-#                export from before the spaces moved, kept by a shell or a terminal multiplexer)
+#   environment  WSM_SPACES_HOME exported (wsm's shell snippet exports it from `wsm home path`)
 #   setting      WSM_SPACES_HOME in wsm.local.env, or wsm.env's active line (wsm config set)
-#   old          none set, and the spaces are still at the old default, ~/spaces (a space.yml
-#                linked there by wsm install, none at the default, and ~/spaces no link): `wsm
-#                home move` moves them
 #   default      $XDG_DATA_HOME/anfs/spaces (ANFS_DATA_HOME's spaces/), beside the sources
-# A leading ~ is $HOME. Read only: nothing is made or moved; no fork.
+# A leading ~ is $HOME. Read only: nothing is made; no fork.
 anfs_spaces_home() {
-  local v="${WSM_SPACES_HOME:-}" d f
-  if [[ -n "$v" && "$v" != "${WSM_SPACES_HOME_SHELL:-}" ]] &&
-     [[ "${v%/}" != "$HOME/spaces" || -e "$HOME/spaces" || ! -d "$ANFS_DATA_HOME/spaces" ]]; then
+  local v="${WSM_SPACES_HOME:-}"
+  if [[ -n "$v" ]]; then
     ANFS_SPACES_HOME_FROM=environment
     [[ " ${ANFS_CONF_LOADED:-} " != *" WSM_SPACES_HOME "* ]] || ANFS_SPACES_HOME_FROM=setting
   elif WSM_SPACES_HOME="" anfs_conf_value wsm WSM_SPACES_HOME; then
     v="$REPLY" ANFS_SPACES_HOME_FROM=setting
-  else
-    v=""
   fi
   if [[ -n "$v" ]]; then
     case "$v" in
@@ -463,16 +454,7 @@ anfs_spaces_home() {
     [[ -n "$REPLY" ]] || REPLY=/
     return 0
   fi
-  d="$ANFS_DATA_HOME/spaces"
-  REPLY="$d" ANFS_SPACES_HOME_FROM=default
-  [[ -d "$HOME/spaces" && ! -L "$HOME/spaces" ]] || return 0
-  for f in "$d"/*/space.yml "$d"/*/*/space.yml; do [[ ! -e "$f" ]] || return 0; done
-  for f in "$HOME"/spaces/*/space.yml "$HOME"/spaces/*/*/space.yml; do
-    [[ -L "$f" ]] || continue
-    REPLY="$HOME/spaces" ANFS_SPACES_HOME_FROM=old
-    return 0
-  done
-  return 0
+  REPLY="$ANFS_DATA_HOME/spaces" ANFS_SPACES_HOME_FROM=default
 }
 
 # A path as a person reads it: the home directory is ~, whether the path spells it as $HOME or

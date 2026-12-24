@@ -1845,13 +1845,13 @@ help` documents the commands.
     `remove` (there is no record). An obstacle on the way (a file where a directory goes) is never
     moved.
 - **One root**: `WSM_SPACES_HOME` (`wsm.env`, default `$XDG_DATA_HOME/anfs/spaces`, `~` and
-  `$HOME` expanded; paths.sh's `anfs_spaces_home`, which every reader calls: the old default
-  `~/spaces` while a machine's spaces are still there, until `wsm home move`; anfs-46eb9). A
+  `$HOME` expanded; paths.sh's `anfs_spaces_home`, which every reader calls; anfs-46eb9). A
   source's spaces are always under `<root>/<source>/`; there is no DIR argument. A root inside a
   source checkout is refused.
 - **Nothing in home outside XDG** (anfs-46eb9): the spaces' home and the work home default to
-  `$XDG_DATA_HOME/anfs/{spaces,work}`, beside the sources; `wsm home move` moves an old machine's
-  `~/spaces` and `~/work` there (wsm's README, "The homes"). A path another program reads only
+  `$XDG_DATA_HOME/anfs/{spaces,work}`, beside the sources, a standard: no old place is read and
+  wsm moves neither (anfs-72pd1; elsewhere is the person's own link at that path; wsm's README,
+  "The homes"). A path another program reads only
   from its own place (`~/.ssh`, a shell's rc files, a harness's folder, `~/Library/LaunchAgents`)
   is that program's: only the package that needs it writes it, its plan says so, its remove takes
   it out.

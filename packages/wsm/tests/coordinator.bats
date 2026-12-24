@@ -17,7 +17,7 @@ setup() {
   P="$ANFS_STATE_HOME/leases/acmeroot22/coordinator.policy"
 }
 
-@test "sh/20-tools/wsm.sh exports WSM_SPACES_HOME from wsm home path, marked, in bash and zsh; a value of the person's wins; never empty" {
+@test "sh/20-tools/wsm.sh exports WSM_SPACES_HOME from wsm home path, in bash and zsh; a value of the person's wins; never empty" {
   mkdir -p "$BATS_TEST_TMPDIR/bin"
   cat > "$BATS_TEST_TMPDIR/bin/wsm" <<'EOF'
 #!/bin/sh
@@ -30,17 +30,15 @@ EOF
   cat > "$probe" <<EOF
 . "$BATS_TEST_DIRNAME/../../core/home/.config/sh/10-lib/anfs-shell.sh"
 . "$BATS_TEST_DIRNAME/../home/.config/sh/20-tools/wsm.sh"
-printf '%s|%s|%s\n' "\${WSM_SPACES_HOME-unset}" "\$(env | grep -c '^WSM_SPACES_HOME=')" "\${WSM_SPACES_HOME_SHELL-unset}"
+printf '%s|%s\n' "\${WSM_SPACES_HOME-unset}" "\$(env | grep -c '^WSM_SPACES_HOME=')"
 EOF
   for sh in bash zsh; do
     if ! command -v "$sh" >/dev/null; then [ "$sh" = zsh ] || false; continue; fi
     local -a run=(bash --norc --noprofile)
     [ "$sh" = bash ] || run=(zsh -f)
-    [ "$(env -u WSM_SPACES_HOME PATH="$p" ROOT_OUT=/r/spaces "${run[@]}" "$probe")" = "/r/spaces|1|/r/spaces" ] || { echo "$sh"; false; }
-    [ "$(env PATH="$p" WSM_SPACES_HOME=/mine ROOT_OUT=/r/spaces "${run[@]}" "$probe")" = "/mine|1|unset" ] || { echo "$sh"; false; }
-    # its own export, from the shell this one came from: read again (a move since)
-    [ "$(env PATH="$p" WSM_SPACES_HOME=/old WSM_SPACES_HOME_SHELL=/old ROOT_OUT=/r/spaces "${run[@]}" "$probe")" = "/r/spaces|1|/r/spaces" ] || { echo "$sh"; false; }
-    [ "$(env -u WSM_SPACES_HOME PATH="$p" "${run[@]}" "$probe")" = "unset|0|unset" ] || { echo "$sh"; false; }
+    [ "$(env -u WSM_SPACES_HOME PATH="$p" ROOT_OUT=/r/spaces "${run[@]}" "$probe")" = "/r/spaces|1" ] || { echo "$sh"; false; }
+    [ "$(env PATH="$p" WSM_SPACES_HOME=/mine ROOT_OUT=/r/spaces "${run[@]}" "$probe")" = "/mine|1" ] || { echo "$sh"; false; }
+    [ "$(env -u WSM_SPACES_HOME PATH="$p" "${run[@]}" "$probe")" = "unset|0" ] || { echo "$sh"; false; }
   done
 }
 

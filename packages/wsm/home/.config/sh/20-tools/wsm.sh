@@ -9,22 +9,10 @@ anfs_complete wsm
 # harness adapter's, ~/.local/lib/wsm.d/<package>/hook) inherit it and exit at once outside it.
 # wsm's setting (wsm.env, wsm config); a value the environment already has wins, as in wsm's own
 # precedence. A config change reaches new shells.
-# The export is marked (WSM_SPACES_HOME_SHELL, the same value): the tools read a marked one as no
-# setting, so after `wsm home move` a shell opened before it still finds the spaces; this shell's
-# wrapper exports the new place at once.
-_wsm_root_export() {
+if [ -z "${WSM_SPACES_HOME:-}" ]; then
   _wsm_root=$(command wsm home path spaces 2>/dev/null </dev/null) || _wsm_root=""
-  if [ -n "$_wsm_root" ]; then
-    export WSM_SPACES_HOME="$_wsm_root" WSM_SPACES_HOME_SHELL="$_wsm_root"
-  fi
+  [ -z "$_wsm_root" ] || export WSM_SPACES_HOME="$_wsm_root"
   unset _wsm_root
-}
-# The old default, ~/spaces, exported before the spaces moved to their default (a terminal
-# multiplexer keeps what its first shell had): the same as none
-if [ -z "${WSM_SPACES_HOME:-}" ] || [ "${WSM_SPACES_HOME:-}" = "${WSM_SPACES_HOME_SHELL:-}" ] ||
-   { [ "${WSM_SPACES_HOME%/}" = "$HOME/spaces" ] && [ ! -e "$HOME/spaces" ] &&
-     [ -d "${XDG_DATA_HOME:-$HOME/.local/share}/anfs/spaces" ]; }; then
-  _wsm_root_export
 fi
 
 # Wrapper to handle `wsm cd` through _anfs_cd (anfs/core's sh/10-lib/anfs.sh). No argument: what `wsm path` says, the
@@ -35,12 +23,6 @@ wsm() {
     shift
     _anfs_cd wsm "" "$@" || return
     case " $* " in *" -s "*|*" --source "*) ;; *) command wsm run || true ;; esac
-  elif [ "${1:-}" = "home" ] && [ "${2:-}" = "move" ]; then
-    # this shell's export follows the move (one it did not make, the person's own, stays)
-    command wsm "$@" || return
-    if [ -z "${WSM_SPACES_HOME:-}" ] || [ "${WSM_SPACES_HOME:-}" = "${WSM_SPACES_HOME_SHELL:-}" ]; then
-      _wsm_root_export
-    fi
   else
     command wsm "$@"
   fi

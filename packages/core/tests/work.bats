@@ -4,7 +4,8 @@
 # HOME laid out as a developer's (anfs setup --dev): ~/.local/bin/anfs a link to anfs/kernel's
 # distro/bin/anfs (sources/anfs/kernel), whose distro/lib/anfs is the code under test (found beside the anfs on PATH);
 # tools linked into the sources, lib/pcm one link, lib/ppm.d a link per contributing package) and
-# a job ~/work/j with a copy of anfs/kernel only (its worktree kernel/).
+# a job in the work home, ~/.local/share/anfs/work/j, with a copy of anfs/kernel only (its worktree
+# kernel/).
 # Run: bats packages/core/tests/work.bats
 
 unset ANFS_WORK ANFS_WORK_SAID ANFS_WORK_HOME
@@ -19,7 +20,7 @@ setup() {
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ANFS_BASH_CANDIDATES
   SRC="$HOME/.local/share/anfs/sources"
-  JOB="$HOME/work/j"
+  JOB="$HOME/.local/share/anfs/work/j"
 
   # anfs/kernel: lib/anfs (the code under test), two tools, lib/pcm, lib/ppm; ppm's extensions
   # from anfs-dev/dev and anfs/ruby (anfs/extensions)
@@ -132,14 +133,14 @@ said() { grep -c '^anfs: running job j$' <<< "$output" || true; }
 @test "a job that does not exist, or a name that is a path: 64, and nothing runs" {
   ANFS_WORK=nosuch run "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
-  [ "$output" = "anfs: no job nosuch in ~/work (agm work list)" ]
+  [ "$output" = "anfs: no job nosuch in ~/.local/share/anfs/work (agm work list)" ]
   ANFS_WORK=../x run "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
-  [ "$output" = "anfs: no job ../x in ~/work (agm work list)" ]
+  [ "$output" = "anfs: no job ../x in ~/.local/share/anfs/work (agm work list)" ]
   ANFS_WORK=.hidden run "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
   # ANFS_WORK_HOME moves the jobs (a leading ~/ is $HOME)
-  mv "$HOME/work" "$HOME/jobs"
+  mv "${JOB%/*}" "$HOME/jobs"
   local tilde='~'
   ANFS_WORK=j ANFS_WORK_HOME="$tilde/jobs" run "$HOME/.local/bin/pcm"
   [ "$status" -eq 0 ]
@@ -163,9 +164,10 @@ said() { grep -c '^anfs: running job j$' <<< "$output" || true; }
 @test "the installed tool reached through a canonical HOME hands over too" {
   mkdir -p "$BATS_TEST_TMPDIR/alias"
   ln -s "$HOME" "$BATS_TEST_TMPDIR/alias/home"
-  HOME="$BATS_TEST_TMPDIR/alias/home" ANFS_WORK=j run "$HOME/.local/bin/pcm"
+  HOME="$BATS_TEST_TMPDIR/alias/home" XDG_DATA_HOME="$BATS_TEST_TMPDIR/alias/home/.local/share" ANFS_WORK=j \
+    run "$HOME/.local/bin/pcm"
   [ "$status" -eq 0 ]
-  [[ "${lines[1]}" == "ran $BATS_TEST_TMPDIR/alias/home/work/j/kernel/packages/pcm/"* ]]
+  [[ "${lines[1]}" == "ran $BATS_TEST_TMPDIR/alias/home/.local/share/anfs/work/j/kernel/packages/pcm/"* ]]
 }
 
 # paths.sh under ANFS_WORK, sourced as a tool does (by its installed path)
