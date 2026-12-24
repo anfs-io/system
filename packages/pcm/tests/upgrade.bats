@@ -340,3 +340,148 @@ podman() {
   [ ! -s "$COMPOSE_LOG" ]
   not grep -q '^upgrade|' "$HOOK_LOG"
 }
+
+# --- support: endoflife.date (anfs-pzce); curl is helper.bash's, serving $T/eol ------------------
+
+# eol <product> <cycle>:<eol>[:<latest>]...: endoflife.date's answer for <product>
+eol() {
+  local p="$1" c out="" cycle e l
+  shift
+  for c in "$@"; do
+    IFS=: read -r cycle e l <<< "$c"
+    [[ "$e" == true || "$e" == false ]] || e="\"$e\""
+    out+="${out:+,}{\"cycle\":\"$cycle\",\"releaseDate\":\"2020-01-01\",\"eol\":$e,\"latest\":\"${l:-$cycle.9}\"}"
+  done
+  mkdir -p "$T/eol"
+  echo "[$out]" > "$T/eol/$p.json"
+}
+
+@test "outdated: SUPPORT from the pin's cycle at endoflife.date (its name, one tag variable); the note says an ended one" {
+  printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
+  eol db 19:2031-11-01 18:2030-11-01 17:2001-11-08 1:true
+  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.[0] | [.support, .product, .cycle, .eol] | join(" ")' <<< "$output")" == "supported db 18 2030-11-01" ]
+  grep -qx "https://eol.invalid/api/db.json" "$T/curl.log"
+  mkdir -p "$PCM_CONTAINERS_HOME/db"
+  echo "DB_TAG=17-alpine" > "$PCM_CONTAINERS_HOME/db/local.env"
+  run --separate-stderr cli_run outdated db </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"db"*"major"*"ended"*"17-alpine"* ]]
+  [[ "$stderr" == *"db: 17-alpine is out of support since 2001-11-08 (db 17): pcm upgrade db"* ]]
+}
+
+@test "outdated: lifecycle.product maps it; the longest cycle a version starts with; unknown when endoflife.date cannot be asked" {
+  printf 'version: 0.1.0\nlifecycle: {product: postgresql}\n' > "$T/src/a/containers/db/container.yml"
+  eol postgresql 2026.5:2026-11-01 2026:2099-01-01 18:2030-11-01
+  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
+  [ "$(jq -r '.[0] | [.product, .cycle, .support] | join(" ")' <<< "$output")" == "postgresql 18 supported" ]
+  mkdir -p "$PCM_CONTAINERS_HOME/db"
+  echo "DB_TAG=2026.5.3" > "$PCM_CONTAINERS_HOME/db/local.env"
+  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
+  [ "$(jq -r '.[0] | [.cycle, .support] | join(" ")' <<< "$output")" == "2026.5 ended" ]
+  touch "$T/eol/down"
+  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.[0].support' <<< "$output")" == unknown ]
+}
+
+@test "outdated: no such product at endoflife.date is no SUPPORT; several tag variables and no map ask for none" {
+  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.[0] | [.support, .product] | join("|")' <<< "$output")" == "|" ]
+  # a second tag variable: the name is no longer a guess at either
+  define "$T/src/a/containers" db 'services:
+  db:
+    image: ${DB_IMAGE}:${DB_TAG}
+  side:
+    image: docker.io/library/alpine:${SIDE_TAG}'
+  printf '# @type=string\nDB_IMAGE=docker.io/library/postgres\n# @type=string\nDB_TAG=18-alpine\n# @type=string\nSIDE_TAG=3\n' > "$T/src/a/containers/db/.env.schema"
+  : > "$T/curl.log"
+  load_sources
+  run lifecycle_product a/db DB_TAG 2
+  [ -z "$output" ]
+  printf 'version: 0.1.0\nlifecycle: {product: {DB_TAG: postgresql}}\n' > "$T/src/a/containers/db/container.yml"
+  [ "$(lifecycle_product a/db DB_TAG 2)" == postgresql ]
+  [ -z "$(lifecycle_product a/db SIDE_TAG 2)" ]
+}
+
+@test "outdated: what it learned goes to STATE, dated, merged over what was there" {
+  printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
+  eol db 18:2030-11-01 17:2001-11-08
+  mkdir -p "$PCM_STATE_HOME"
+  echo '{"services":{"a/other":{"checked":"x","at":1,"rows":[]}}}' > "$PCM_STATE_HOME/outdated.json"
+  run --separate-stderr cli_run outdated db </dev/null
+  [ "$status" -eq 0 ]
+  local f="$PCM_STATE_HOME/outdated.json"
+  [ "$(jq -r '.services["a/db"].rows[0] | [.variable, .pinned, .status, .target, .support, .cycle] | join(" ")' "$f")" == "DB_TAG 18-alpine major 19-alpine supported 18" ]
+  [ "$(jq -r '.products.db.cycles | map(.cycle + "=" + .eol) | join(" ")' "$f")" == "18=2030-11-01 17=2001-11-08" ]
+  [[ "$(jq -r '.services["a/db"].checked' "$f")" == 20[0-9][0-9]-*Z ]]
+  [ "$(jq -r '.services | keys | join(" ")' "$f")" == "a/db a/other" ]
+}
+
+@test "validate: out of support and out of date from STATE, never asking; a held pin and a tree's say nothing" {
+  printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
+  eol db 18:2030-11-01 17:2001-11-08
+  mkdir -p "$PCM_CONTAINERS_HOME/db"
+  echo "DB_TAG=17-alpine" > "$PCM_CONTAINERS_HOME/db/local.env"
+  # nothing learned yet: an ok row
+  run pcm_validate container db </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"support"$'\t'"ok"* ]]
+  run cli_run outdated db </dev/null
+  : > "$T/curl.log"
+  run pcm_validate container db </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"support"$'\t'"warn"$'\t'"db: 17-alpine is out of support since 2001-11-08 (db 17)"* ]]
+  [[ "$output" == *"support"$'\t'"warn"$'\t'"db: 17-alpine is out of date (19-alpine)"* ]]
+  [ ! -s "$T/curl.log" ]
+  # the pin changed since: support from the cycles still; out of date waits for the next check
+  echo "DB_TAG=18-alpine" > "$PCM_CONTAINERS_HOME/db/local.env"
+  run pcm_validate container db </dev/null
+  [[ "$output" == *"support"$'\t'"ok"* ]]
+  echo "DB_TAG=17-alpine" > "$PCM_CONTAINERS_HOME/db/local.env"
+  printf 'version: 0.1.0\nlifecycle: {hold: "the data is not migrated yet"}\n' > "$T/src/a/containers/db/container.yml"
+  run pcm_validate container db </dev/null
+  [[ "$output" == *"support"$'\t'"ok"* ]]
+  printf 'version: 0.1.0\n' > "$T/src/a/containers/db/container.yml"
+  load_sources
+  _pcm_static=1 _pcm_v_n=0
+  ANFS_VALIDATE_TREE=x check_support a/db
+  [ "$_pcm_v_n" -eq 0 ]
+  check_support a/db >/dev/null 2>&1
+  [ "$_pcm_v_n" -gt 0 ]
+}
+
+@test "validate: a result older than PCM_OUTDATED_MAX_AGE days is said, not fetched" {
+  printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
+  eol db 18:2030-11-01
+  run cli_run outdated db </dev/null
+  local f="$PCM_STATE_HOME/outdated.json"
+  jq '.services["a/db"].at = 1 | .products.db.at = 1' "$f" > "$f.t" && mv "$f.t" "$f"
+  : > "$T/curl.log"
+  run pcm_validate container db </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"support"$'\t'"warn"$'\t'"db: what pcm outdated learned is "*" days old"* ]]
+  [ ! -s "$T/curl.log" ]
+}
+
+@test "validate: lifecycle: a map of product and hold; a product that is no id, a variable it lacks, an unknown key are errors" {
+  printf 'version: 0.1.0\nlifecycle: {product: postgresql, hold: "a reason"}\n' > "$T/src/a/containers/db/container.yml"
+  run pcm_validate container db </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"lifecycle"$'\t'"ok"* ]]
+  printf 'version: 0.1.0\nlifecycle: {product: "Post Gres", when: 1}\n' > "$T/src/a/containers/db/container.yml"
+  run pcm_validate container db </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"lifecycle.product: an endoflife.date id"* ]]
+  [[ "$output" == *"lifecycle.when: unknown (product, hold)"* ]]
+  printf 'version: 0.1.0\nlifecycle: {product: {NOPE_TAG: postgresql}}\n' > "$T/src/a/containers/db/container.yml"
+  run pcm_validate container db </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"lifecycle.product.NOPE_TAG: no image tag variable NOPE_TAG"* ]]
+  printf 'version: 0.1.0\nlifecycle: postgresql\n' > "$T/src/a/containers/db/container.yml"
+  run pcm_validate container db </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"lifecycle: is a map"* ]]
+}

@@ -171,9 +171,13 @@ dependent allows), blocked (the newest major is outside a dependent's
 container.yml requires: range) or unknown (the registry could not be
 asked). PINNED is what runs (local.env over the schema), TARGET what pcm
 upgrade installs, NEXT the newest major, SOURCE the source's own pin (the
-schema's default; a note says when it is behind)" --arg "[service...]" \
+schema's default; a note says when it is behind). SUPPORT is the pin's
+release line from endoflife.date (container.yml lifecycle.product, else
+its name): supported, ended (past its end of life) or unknown; empty when
+endoflife.date has no such product. What it learned is kept in
+\$PCM_STATE_HOME/outdated.json, which pcm validate warns from" --arg "[service...]" \
   --example "pcm outdated" --example "pcm outdated postgres --json" \
-  --table "SERVICE:service STATUS:status PINNED:pinned TARGET:target NEXT:next SOURCE:source :source_behind? :variable :image :latest :dependents[] :blocked_by[]" --grant read
+  --table "SERVICE:service STATUS:status SUPPORT:support PINNED:pinned TARGET:target NEXT:next SOURCE:source :source_behind? :variable :image :latest :dependents[] :blocked_by[] :product :cycle :eol" --grant read
 cli_cmd upgrade "Upgrade a service's image, carrying its data over
 
 Upgrade a service to a newer image tag: the newest its dependents'

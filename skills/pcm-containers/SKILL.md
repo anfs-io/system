@@ -47,6 +47,10 @@ This is why pcm exists: one of each infrastructure service per machine, not one 
   Whether a shared service is behind its upstream, and the upgrade with its data migration, are
   `pcm outdated` / `pcm upgrade -n <service>` and `pcm upgrade <service>`'s, never done by hand
   from this skill.
+- **Name its endoflife.date product** where it is not the resource's name, so `pcm outdated`
+  says when the pinned line is out of support and `pcm validate` warns of it:
+  `lifecycle: {product: postgresql}` in container.yml (with several image tag variables, a map:
+  `{product: {GRAFANA_TAG: grafana}}`). A pin kept on purpose: `lifecycle: {hold: "<reason>"}`.
 
 ## Where resources live
 

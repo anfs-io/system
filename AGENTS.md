@@ -536,6 +536,7 @@ toolkit: write                              # the toolkit API (anfs rpc): read o
 depends: [nats, anfsd]                      # packages it needs on the host; pcm installs them first
 plugins: ui.plugin                          # packages' code it takes: their meta path (below)
 requires: {postgres: "17-18"}               # the shared services' versions it supports (pcm upgrade)
+lifecycle: {product: postgresql}            # its endoflife.date product (pcm outdated's SUPPORT); hold: "<reason>"
 ```
 
 - Every key but `version` is optional; an unknown key is a `pcm validate container` fail. Nothing anfs
@@ -753,6 +754,18 @@ requires: {postgres: "17-18"}               # the shared services' versions it s
   `pg_dumpall` from a temporary old-major container on a copy, restored into a new cluster, then
   bind per database); its README has the detail. A run's output is 06's A (a line per step,
   a summary, `next:`).
+- **Out of support** (anfs-pzce, slice 1; `upgrade.sh`, "support"): a registry says a newer tag
+  exists, endoflife.date says a release line's end of life. `outdated` asks
+  `$PCM_EOL_API/<product>.json` (container.yml `lifecycle.product`, a map of tag variables for a
+  resource with several; absent, the resource's name when it has one) once per product a run;
+  the pin's cycle is the longest it starts with; SUPPORT `supported`, `ended` or `unknown` (empty:
+  no such product), `product`, `cycle`, `eol` in `--json`. It writes what it learned to STATE,
+  `$PCM_STATE_HOME/outdated.json` (each product's cycles and each service's rows, dated, merged
+  over the last). `validate container`'s `support` rule reads only that file (never the network;
+  not for `--staged`/`--at`): out of support from the cycles and today's date (so a pin changed
+  since, or a date passed since, is still judged), out of date while the pin is the one checked,
+  and a result older than `PCM_OUTDATED_MAX_AGE` days (14); warnings only, none for
+  `lifecycle.hold`. Tests: helper.bash's `curl` serves `$T/eol/<product>.json`, never the network.
 - Core's own service is `containers/ui` (anfs-ui, see Repository Layout): built from its
   `Containerfile` (`build: target: dev`), the service directory mounted read-only at `/app`, its
   port on `127.0.0.1` unless its `.env.schema`'s `ANFS_UI_BIND` says otherwise; `toolkit: write`.
@@ -3056,7 +3069,7 @@ The keys, which are the interface:
 | `pcm list` (`-a`: in a project, the catalog too) | `container` (`<org>/<name>`; a project's `<project>/<service>`), `status` (`running`, `stopped`, either with `, shadowed`, or `shadowed`; null: never started), `version`, `from` (`source/<alias>`, `local`, or a project's file, as `pmm list`'s; `--columns`/`--json` only); `description`, `upstream`, `license`, `url`, `memory`, `toolkit` (from `container.yml`; `--json` only) |
 | `pcm ps` (`-a` as `pcm list`'s) | `name` (the service's name; a project's `<project>/<service>`), `status` (podman's: `Up 2 hours (healthy)`), `service` (the compose service; a one-off's container name), `image`, `ports` (a list: `127.0.0.1:5432->5432/tcp`), `from` (as `pcm list`'s; another project's: `project`); `container` (podman's name), `oneoff` (`true`; null) (the last two `--json` only) |
 | `pcm snapshot list` | `name`, `status` (`active`: the one the service runs from; null) |
-| `pcm outdated` (`pcm upgrade -n --json`: `{"services": [its row], "steps": [upgrade_check's lines]}`) | `service`, `status` (`current`, `minor`: a newer tag in the pinned major, `major`: a newer major every dependent allows, `blocked`: the newest major is outside a dependent's `requires:` range, `unknown`: the registry could not be asked or the tag is no version), `pinned` (what runs: local.env over the schema), `target` (what `pcm upgrade` installs: the newest tag every dependent allows; null: none), `next` (the newest major; null), `source` (the schema's default: the source's pin), `source_behind` (boolean: the source's pin is older than `pinned` or `target`), `variable`, `image`, `latest` (the newest in the pinned major), `dependents` (a list), `blocked_by` (a list: `<dependent>:<range>`) (the last seven `--json` only) |
+| `pcm outdated` (`pcm upgrade -n --json`: `{"services": [its row], "steps": [upgrade_check's lines]}`) | `service`, `status` (`current`, `minor`: a newer tag in the pinned major, `major`: a newer major every dependent allows, `blocked`: the newest major is outside a dependent's `requires:` range, `unknown`: the registry could not be asked or the tag is no version), `pinned` (what runs: local.env over the schema), `target` (what `pcm upgrade` installs: the newest tag every dependent allows; null: none), `next` (the newest major; null), `source` (the schema's default: the source's pin), `source_behind` (boolean: the source's pin is older than `pinned` or `target`), `variable`, `image`, `latest` (the newest in the pinned major), `dependents` (a list), `blocked_by` (a list: `<dependent>:<range>`), `support` (`supported`, `ended`, `unknown`; null: endoflife.date has no such product), `product`, `cycle`, `eol` (a date, `true` or `false`, as endoflife.date says) (`variable` on, and `support` aside, `--json` only) |
 | `pmm list` (`-a`: in a project, every machine, not only the project's) | `machine` (`<org>/<name>`; the plain name: run from an image, or the resource is gone; `<project>/<name>`: a project's), `status` (`running`, `stopped`, `defined`, `shadowed`, `orphan`: a project's whose pmm.yml is gone, moved or no longer has it, `running, orphan`, `renamed`: a project's made under its pre-0.5 name, which its next `up` adopts, `running, renamed`), `image`, `address`, `from` (`source/<alias>`, `local`, or a project's pmm.yml, its whole path; null: run from an image, or the resource is gone) |
 | `pmm image list` | `image` (`<org>/<name>`; the plain name: the resource is gone), `status` (`built`, `stale`, `unbuilt`, `shadowed`), `arch` (null: not built), `built` (when), `held` (a list: `web1`, `web1@s1`); `key`, `disk` (a tart build: its VM's name), `backend`, `user`, `sshkey`, `tested` (true when this build passed `image test`) (`--columns`/`--json` only) |
 | `pmm network list` | `network` (`<org>/<name>`; the plain name: made with `network create`, or the resource is gone), `status` (`active`, `inactive`, `missing`, `defined`, `shadowed`), `kind`, `subnet` (a bridged network: its bridge), `machines` (comma-separated) |

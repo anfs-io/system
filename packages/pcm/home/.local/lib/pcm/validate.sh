@@ -678,6 +678,8 @@ _pcm_v_container() {
   _pcm_v depends "$manifest" "depends: names packages it may depend on" check_package_deps "$svc"
   _pcm_v plugins "$manifest" "its plugins are there" check_plugins "$svc"
   _pcm_v requires "$manifest" "requires: ranges of services it depends on" check_requires "$svc"
+  _pcm_v lifecycle "$manifest" "lifecycle: its endoflife.date product, a hold's reason" check_lifecycle "$svc"
+  _pcm_v support "$manifest" "in support and up to date, as pcm outdated last found" check_support "$svc"
   _pcm_v name "$compose" "no top-level name: of another" check_project_name "$svc"
   _pcm_v env.schema "$(svc_dir "$svc")/.env.schema" "declares what compose.yml uses" check_env_schema "$svc"
   _pcm_v variables "$compose" "no variable in another's default" check_nested_vars "$svc"

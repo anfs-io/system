@@ -20,12 +20,15 @@
 #   requires: {postgres: "17-18"}           the versions of the services it depends on that it
 #                                           supports: pcm upgrade refuses a target outside one
 #                                           (upgrade.sh)
+#   lifecycle: {product: postgresql}        its endoflife.date product, and hold: "<reason>" for a
+#                                           pin kept deliberately: pcm outdated's SUPPORT, validate's
+#                                           out of support (upgrade.sh: support)
 #
 # Every key is optional beside version; an unknown one is a validate error. compose.yml stays
 # plain compose: nothing here moves into it. A service without a container.yml is still valid
 # (version -), with a warning.
 
-PCM_MANIFEST_KEYS="version description upstream license url memory toolkit depends plugins requires"
+PCM_MANIFEST_KEYS="version description upstream license url memory toolkit depends plugins requires lifecycle"
 
 # MiB the podman machine gets on top of what its containers need: its own OS
 : "${PCM_MACHINE_HEADROOM:=1024}"

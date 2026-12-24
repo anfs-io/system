@@ -44,6 +44,9 @@ pcm_setup() {
   GITSRC_LINK_LOCAL=true
   PCM_LOCAL_SOURCE=local
   RUNNER=(podman compose)
+  # endoflife.date is never asked: curl (below) serves $T/eol/<product>.json, at an address that
+  # is no host's
+  export PCM_EOL_API=https://eol.invalid/api
 
   local f
   for f in "$PCM_PKG"/home/.local/lib/pcm/*.sh; do
@@ -82,6 +85,18 @@ podman() {
     network|volume) [[ "$2" == ls ]] ;;
     *)  return 1 ;;
   esac
+}
+
+# No network in tests: curl answers $PCM_EOL_API/<product>.json from $T/eol/<product>.json (none:
+# 404; $T/eol/down: the service cannot be asked), as `curl -sSL -w '\n%{http_code}'` prints, and
+# logs each URL to $T/curl.log; any other URL fails
+curl() {
+  local url="${*: -1}" p
+  echo "$url" >> "$T/curl.log"
+  [[ "$url" == "$PCM_EOL_API/"*.json ]] || return 6
+  [[ ! -e "$T/eol/down" ]] || return 7
+  p="${url#"$PCM_EOL_API/"}" p="${p%.json}"
+  if [[ -f "$T/eol/$p.json" ]]; then cat "$T/eol/$p.json"; printf '\n200'; else printf 'Not Found\n404'; fi
 }
 
 # An organisation <org> (resolve: auto) whose default source is a local path, $T/src/<org>, in

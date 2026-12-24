@@ -25,6 +25,9 @@
 # {postgres: "17-18"}` (range_parse: "17-18", "15-", "-18", "7.2-", "18"; a bound compares at its
 # own precision, so 17-18 takes 18.4). The flow refuses a target one of them excludes.
 #
+# Out of date is the registry's; out of support is the release line's, endoflife.date's (below:
+# support).
+#
 # Tags: a compose image whose tag is one schema variable (`${POSTGRES_IMAGE}:${POSTGRES_TAG}`).
 # A tag is its numeric prefix and the rest (18-alpine: 18 and -alpine); the registry's tags
 # (podman search --list-tags) are compared with the same rest and as many numbers as the pin has,
@@ -210,6 +213,7 @@ upgrade_plan() {
   UP_PINNED=$(env_value "$id" "$var")
   UP_SOURCE=$(schema_default "$id" "$var")
   UP_LATEST="" UP_NEXT="" UP_TARGET="" UP_STATUS=unknown UP_BEHIND_OF="" UP_BLOCKED_BY=() UP_DEPENDENTS=() UP_SOURCE_BEHIND=false
+  UP_PRODUCT="" UP_CYCLE="" UP_EOL="" UP_SUPPORT=""
   while IFS= read -r t; do [[ -n "$t" ]] && UP_DEPENDENTS+=("$t"); done < <(service_dependents "$id")
 
   tag_parse "$UP_PINNED" || return 0
@@ -254,15 +258,238 @@ _upgrade_source_behind() {
   [[ "$(ver_cmp "$TAG_VER" "$newest")" != -1 ]] || UP_SOURCE_BEHIND=true
 }
 
-# The plan as a row (cli_cmd outdated's --table)
-_upgrade_row() {
-  anfs_row "$1" "$UP_STATUS" "$UP_PINNED" "$UP_TARGET" "$UP_NEXT" "$UP_SOURCE" "$UP_SOURCE_BEHIND" \
-    "$UP_VAR" "$UP_REPO" "$UP_LATEST" "${UP_DEPENDENTS[*]-}" "${UP_BLOCKED_BY[*]-}"
+# --- support: the release line's end of life (endoflife.date; anfs-pzce) ------------------------
+#
+# A registry says a newer tag exists; it cannot say the line a pin is on is past its end of life.
+# endoflife.date's API does, for many products: GET $PCM_EOL_API/<product>.json, the product's
+# cycles, [{cycle, eol, latest, ...}], eol a date or a boolean. A resource names its product in
+# container.yml (manifest.sh):
+#
+#   lifecycle:
+#     product: postgresql   endoflife.date's id. With several tag variables, a map of them
+#                           ({GRAFANA_TAG: grafana}); absent, the resource's name, when it has one
+#     hold: "<reason>"      the pin is deliberate: validate does not warn of it
+#
+# A pin's cycle is the longest one its version starts with (17 for 17.2-alpine, 2026.5 for
+# 2026.5.3). pcm outdated (the network) writes what it learned into STATE, pcm_outdated_file:
+# each product's cycles and each service's rows, dated; pcm validate reads that, never fetching.
+# The cycles hold the dates, so a line whose end of life passes after the check is still caught,
+# and a pin changed since (pcm upgrade) is judged by them too.
+
+: "${PCM_EOL_API:=https://endoflife.date/api}"
+: "${PCM_OUTDATED_MAX_AGE:=14}"
+
+pcm_outdated_file() { echo "$PCM_STATE_HOME/outdated.json"; }
+
+# The endoflife.date product of service $1's tag variable $2 ($3: how many it has); empty: none
+lifecycle_product() {
+  local file tag
+  file=$(manifest_file "$1")
+  if [[ -f "$file" ]]; then
+    tag=$(yq eval '.lifecycle.product | tag' "$file" 2>/dev/null) || tag=""
+    case "$tag" in
+      '!!str') yq eval '.lifecycle.product' "$file"; return 0 ;;
+      '!!map') yq eval ".lifecycle.product[\"$2\"] // \"\" | select(tag == \"!!str\")" "$file"; return 0 ;;
+    esac
+  fi
+  [[ "${3:-1}" != 1 ]] || svc_name "$1"
 }
 
-# What the plan's text says beside its row, a line each: a blocked major, the source's pin behind
+# Why service $1's pin is held (lifecycle.hold); empty: it is not
+lifecycle_hold() {
+  local file
+  file=$(manifest_file "$1")
+  [[ -f "$file" ]] || return 0
+  yq eval '.lifecycle.hold // "" | select(tag == "!!str")' "$file" 2>/dev/null || true
+}
+
+# validate: lifecycle: is a map of product (a string, or a map of the tag variables to strings)
+# and hold (a string); a string product on a resource with several tag variables is ambiguous
+check_lifecycle() {
+  local svc="$1" file tag n k
+  file=$(manifest_file "$svc")
+  [[ -f "$file" ]] || return 0
+  tag=$(yq eval '.lifecycle | tag' "$file" 2>/dev/null)
+  [[ "$tag" != "!!null" ]] || return 0
+  if [[ "$tag" != "!!map" ]]; then
+    v_error "$svc" "container.yml: lifecycle: is a map ({product: <endoflife.date id>, hold: <reason>})"
+    return 0
+  fi
+  for k in $(yq eval '.lifecycle | keys | .[]' "$file"); do
+    [[ " product hold " == *" $k "* ]] || v_error "$svc" "container.yml: lifecycle.$k: unknown (product, hold)"
+  done
+  case "$(yq eval '.lifecycle.hold | tag' "$file")" in '!!null'|'!!str') ;; *) false ;; esac ||
+    v_error "$svc" "container.yml: lifecycle.hold: the reason the pin is kept, a string"
+  n=$(tag_vars "$svc" | wc -l | tr -d ' ')
+  case "$(yq eval '.lifecycle.product | tag' "$file")" in
+    '!!null') ;;
+    '!!str')
+      _eol_product_ok "$(yq eval '.lifecycle.product' "$file")" ||
+        v_error "$svc" "container.yml: lifecycle.product: an endoflife.date id (postgresql, authentik)"
+      (( n <= 1 )) || v_warn "$svc" "container.yml: lifecycle.product: $n image tag variables; name each ({VAR: product})" ;;
+    '!!map')
+      while IFS='|' read -r k tag; do
+        [[ -n "$k" ]] || continue
+        tag_vars "$svc" | grep -q "^$k|" || v_error "$svc" "container.yml: lifecycle.product.$k: no image tag variable $k"
+        _eol_product_ok "$tag" || v_error "$svc" "container.yml: lifecycle.product.$k: an endoflife.date id"
+      done < <(yq eval '.lifecycle.product | to_entries | .[] | .key + "|" + (.value | tostring)' "$file") ;;
+    *) v_error "$svc" "container.yml: lifecycle.product: an endoflife.date id, or a map of tag variables to ids" ;;
+  esac
+  return 0
+}
+
+_eol_product_ok() { [[ "$1" =~ ^[a-z0-9][a-z0-9._-]*$ ]]; }
+
+# Ask endoflife.date for product $1's cycles, once per run, into PCM_EOL_CYCLES ("cycle|eol|latest"
+# lines; \x01: it could not be asked; \x02: it has no such product). Call from the main shell
+declare -gA PCM_EOL_CYCLES=()
+eol_fetch() {
+  local out code
+  [[ -z "${PCM_EOL_CYCLES[$1]+x}" ]] || return 0
+  _eol_product_ok "$1" || { PCM_EOL_CYCLES[$1]=$'\x02'; return 0; }
+  out=$(curl -sSL --max-time 15 -w '\n%{http_code}' "$PCM_EOL_API/$1.json" 2>/dev/null) || out=$'\n000'
+  code="${out##*$'\n'}" out="${out%$'\n'*}"
+  case "$code" in
+    200) out=$(jq -r '.[] | [(.cycle | tostring), (.eol | tostring), ((.latest // "") | tostring)] | join("|")' <<< "$out" 2>/dev/null) || out=$'\x01' ;;
+    404) out=$'\x02' ;;
+    *) out=$'\x01' ;;
+  esac
+  PCM_EOL_CYCLES[$1]="$out"
+}
+
+# The cycle of version $1 among cycles on stdin ("cycle|eol|latest"): the longest it starts with,
+# into SUP_CYCLE and SUP_EOL (a date, true or false); false when none takes it
+support_match() {
+  local ver="$1" c e p best=0
+  SUP_CYCLE="" SUP_EOL=""
+  while IFS='|' read -r c e _; do
+    [[ "$c" =~ ^[0-9]+(\.[0-9]+)*$ ]] || continue
+    p=$(ver_parts "$c")
+    (( p > best )) && [[ "$(ver_cmp "$(ver_at "$ver" "$p")" "$c")" == 0 ]] || continue
+    best=$p SUP_CYCLE="$c" SUP_EOL="$e"
+  done
+  (( best > 0 ))
+}
+
+# What SUP_EOL means on day $1 (YYYY-MM-DD): supported, ended or unknown
+support_word() {
+  case "$SUP_EOL" in
+    false) echo supported ;;
+    true) echo ended ;;
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) if [[ "$SUP_EOL" > "$1" ]]; then echo supported; else echo ended; fi ;;
+    *) echo unknown ;;
+  esac
+}
+
+# The support of service $1's tag variable $2 ($3: how many it has), from endoflife.date, into
+# UP_PRODUCT, UP_CYCLE, UP_EOL and UP_SUPPORT (supported, ended, unknown; empty: no product);
+# after upgrade_plan (UP_PINNED). Asks the network
+support_plan() {
+  local cycles
+  UP_PRODUCT=$(lifecycle_product "$1" "$2" "${3:-1}") UP_CYCLE="" UP_EOL="" UP_SUPPORT=""
+  [[ -n "$UP_PRODUCT" ]] || return 0
+  eol_fetch "$UP_PRODUCT"
+  cycles="${PCM_EOL_CYCLES[$UP_PRODUCT]}"
+  case "$cycles" in
+    $'\x02') UP_PRODUCT="" ; return 0 ;;   # not a product endoflife.date knows: nothing to say
+    $'\x01') UP_SUPPORT=unknown; return 0 ;;
+  esac
+  UP_SUPPORT=unknown
+  tag_parse "$UP_PINNED" && support_match "$TAG_VER" <<< "$cycles" || return 0
+  UP_CYCLE="$SUP_CYCLE" UP_EOL="$SUP_EOL" UP_SUPPORT=$(support_word "$(date -u +%Y-%m-%d)")
+}
+
+# The plan as a row (cli_cmd outdated's --table)
+_upgrade_row() {
+  anfs_row "$1" "$UP_STATUS" "${UP_SUPPORT:-}" "$UP_PINNED" "$UP_TARGET" "$UP_NEXT" "$UP_SOURCE" "$UP_SOURCE_BEHIND" \
+    "$UP_VAR" "$UP_REPO" "$UP_LATEST" "${UP_DEPENDENTS[*]-}" "${UP_BLOCKED_BY[*]-}" \
+    "${UP_PRODUCT:-}" "${UP_CYCLE:-}" "${UP_EOL:-}"
+}
+
+# The row as a JSON line for pcm_outdated_file
+_outdated_json() {
+  jq -cn --arg service "$1" --arg variable "$UP_VAR" --arg pinned "$UP_PINNED" --arg status "$UP_STATUS" \
+    --arg latest "$UP_LATEST" --arg target "$UP_TARGET" --arg next "$UP_NEXT" \
+    --arg product "${UP_PRODUCT:-}" --arg cycle "${UP_CYCLE:-}" --arg eol "${UP_EOL:-}" --arg support "${UP_SUPPORT:-}" \
+    '{service: $service, variable: $variable, pinned: $pinned, status: $status, latest: $latest,
+      target: $target, next: $next, product: $product, cycle: $cycle, eol: $eol, support: $support}'
+}
+
+# Write what pcm outdated learned into pcm_outdated_file, over what it held for the same services
+# and products: rows (JSON lines, _outdated_json) on stdin, the products asked as arguments
+_outdated_save() {
+  local file old now epoch rows prods="" p
+  file=$(pcm_outdated_file)
+  rows=$(cat)
+  for p in "$@"; do
+    case "${PCM_EOL_CYCLES[$p]-$'\x01'}" in $'\x01'|$'\x02') continue ;; esac
+    prods+=$(printf '%s\n' "${PCM_EOL_CYCLES[$p]}" | jq -cRs --arg p "$p" \
+      '{product: $p, cycles: (split("\n") | map(select(length > 0) | split("|") | {cycle: .[0], eol: .[1], latest: .[2]}))}')$'\n'
+  done
+  [[ -n "$rows$prods" ]] || return 0
+  old='{}'
+  [[ ! -s "$file" ]] || ! jq -e 'type == "object"' "$file" >/dev/null 2>&1 || old=$(cat "$file")
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ) epoch=$(date -u +%s)
+  mkdir -p "$(dirname "$file")"
+  jq -n --argjson old "$old" --arg now "$now" --argjson at "$epoch" \
+    --slurpfile rows <(printf '%s\n' "$rows" | sed '/^$/d') --slurpfile prods <(printf '%s' "$prods") '
+    $old
+    | .services = ((.services // {}) + ($rows | group_by(.service)
+        | map({key: .[0].service, value: {checked: $now, at: $at, rows: map(del(.service))}}) | from_entries))
+    | .products = ((.products // {}) + ($prods
+        | map({key: .product, value: {checked: $now, at: $at, cycles: .cycles}}) | from_entries))' \
+    > "$file.$$" && mv "$file.$$" "$file"
+}
+
+# validate: service $1's pins against what pcm outdated last learned (pcm_outdated_file; never
+# fetched): out of support (its cycle's end of life passed, today), out of date (a newer tag, while
+# the pin is the one checked), and a result older than PCM_OUTDATED_MAX_AGE days. Warnings only; a
+# held pin (lifecycle.hold) none. Not for a tree's container (--staged, --at): this host's STATE
+# is not its
+check_support() {
+  local svc="$1" name file n var repo pinned product cycles row today st target next at days="" newer
+  [[ -z "${ANFS_VALIDATE_TREE:-}" ]] || return 0
+  file=$(pcm_outdated_file)
+  [[ -s "$file" ]] && jq -e 'type == "object"' "$file" >/dev/null 2>&1 || return 0
+  [[ -z "$(lifecycle_hold "$svc")" ]] || return 0
+  name=$(svc_name "$svc") today=$(date -u +%Y-%m-%d)
+  n=$(tag_vars "$svc" | wc -l | tr -d ' ')
+  while IFS='|' read -r var repo; do
+    [[ -n "$var" ]] || continue
+    pinned=$(env_value "$svc" "$var")
+    tag_parse "$pinned" || continue
+    product=$(lifecycle_product "$svc" "$var" "$n")
+    if [[ -n "$product" ]]; then
+      cycles=$(jq -r --arg p "$product" '.products[$p].cycles // [] | .[] | [.cycle, .eol, .latest] | join("|")' "$file")
+      if [[ -n "$cycles" ]] && support_match "$TAG_VER" <<< "$cycles" && [[ "$(support_word "$today")" == ended ]]; then
+        v_warn "$svc" "$name: $pinned is out of support$([[ "$SUP_EOL" == true ]] || echo " since $SUP_EOL") ($product $SUP_CYCLE)" "pcm upgrade $name"
+      fi
+      at=$(jq -r --arg p "$product" '.products[$p].at // empty' "$file")
+      [[ ! "$at" =~ ^[0-9]+$ ]] || days=$(( ($(date -u +%s) - at) / 86400 ))
+    fi
+    row=$(jq -r --arg s "$svc" --arg v "$var" '.services[$s] as $e | $e.rows // [] | map(select(.variable == $v)) | .[0] // empty
+      | [.pinned, .status, .target, .next, ($e.at | tostring)] | join("|")' "$file")
+    [[ -n "$row" ]] || continue
+    IFS='|' read -r _ st target next at <<< "$row"
+    [[ ! "$at" =~ ^[0-9]+$ ]] || days=$(( ($(date -u +%s) - at) / 86400 ))
+    if [[ "${row%%|*}" == "$pinned" ]]; then
+      case "$st" in
+        minor|major|blocked) newer="${target:-$next}"
+          v_warn "$svc" "$name: $pinned is out of date ($newer)" "pcm upgrade -n $name" ;;
+      esac
+    fi
+  done < <(tag_vars "$svc")
+  [[ -z "$days" ]] || (( days <= PCM_OUTDATED_MAX_AGE )) ||
+    v_warn "$svc" "$name: what pcm outdated learned is $days days old" "pcm outdated $name"
+  return 0
+}
+
+# What the plan's text says beside its row, a line each: out of support, a blocked major, the
+# source's pin behind
 _upgrade_notes() {
   local svc="$1" b
+  [[ "${UP_SUPPORT:-}" != ended ]] ||
+    echo "$(svc_name "$svc"): $UP_PINNED is out of support$([[ "$UP_EOL" == true ]] || echo " since $UP_EOL") ($UP_PRODUCT $UP_CYCLE)$([[ -n "$UP_TARGET" ]] && echo ": pcm upgrade $(svc_name "$svc")")"
   if (( ${#UP_BLOCKED_BY[@]} > 0 )); then
     for b in "${UP_BLOCKED_BY[@]}"; do
       echo "$(svc_name "$svc"): ${UP_NEXT:-a newer tag} is blocked: ${b%:*} requires $(svc_name "$svc") ${b##*:}"
@@ -275,8 +502,8 @@ _upgrade_notes() {
 # --- pcm outdated -------------------------------------------------------------------------------
 
 cmd_outdated() {
-  local -a ids=() notes=()
-  local svc id var repo st up="" out="" line
+  local -a ids=() notes=() products=()
+  local svc id var repo st up="" out="" saved="" line n
   if [[ $# -eq 0 ]]; then
     while IFS= read -r svc; do [[ -n "$svc" ]] && ids+=("$svc"); done < <(effective_ids)
   else
@@ -284,14 +511,20 @@ cmd_outdated() {
   fi
   for id in ${ids[@]+"${ids[@]}"}; do
     load_env "$id" || { anfs_warn "$id: its environment does not load (pcm validate installed $(svc_name "$id"))"; continue; }
+    n=$(tag_vars "$id" | wc -l | tr -d ' ')
     while IFS='|' read -r var repo; do
       [[ -n "$var" ]] || continue
       upgrade_plan "$id" "$var" "$repo"
+      support_plan "$id" "$var" "$n"
+      [[ -z "$UP_PRODUCT" || " ${products[*]-} " == *" $UP_PRODUCT "* ]] || products+=("$UP_PRODUCT")
       out+="$(_upgrade_row "$id")"$'\n'
+      saved+="$(_outdated_json "$id")"$'\n'
       while IFS= read -r line; do [[ -n "$line" ]] && notes+=("$line"); done < <(_upgrade_notes "$id")
       case "$UP_STATUS" in minor|major) [[ -n "$up" ]] || up="$id" ;; esac
     done < <(tag_vars "$id")
   done
+  printf '%s' "$saved" | _outdated_save ${products[@]+"${products[@]}"} ||
+    anfs_warn "could not write $(tilde "$(pcm_outdated_file)"): pcm validate keeps what it had"
   printf '%s' "$out" | anfs_table
   anfs_json_on && return 0
   for line in ${notes[@]+"${notes[@]}"}; do anfs_note "$line"; done
@@ -390,6 +623,7 @@ cmd_upgrade() {
   (( n == 1 )) || anfs_fail_next 1 "pcm outdated $name" "$id has $n image tag variables: pcm upgrade takes one (not yet several)"
   IFS='|' read -r var repo < <(tag_vars "$id")
   upgrade_plan "$id" "$var" "$repo"
+  ! $dry || support_plan "$id" "$var" 1
 
   UP_FROM="${from_tag:-$UP_PINNED}" UP_FROM_DIR="$from_dir" UP_DATA=$(svc_volumes "$id") UP_BACKUP=""
   if [[ -z "$to" ]]; then
