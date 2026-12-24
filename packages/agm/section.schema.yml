@@ -1,5 +1,5 @@
-# agm's block of space.yml (agm:): the agents a space runs, by role, the lifecycle hooks around
-# their sessions and the MCP servers they get (the space-sections contract, lib/anfs/sections.sh;
+# agm's block of space.yml (agm:): the space's coordinator, the lifecycle hooks around its agents'
+# sessions and the MCP servers they get (the space-sections contract, lib/anfs/sections.sh;
 # anfs-98gdy). Its title is the comment wsm writes above the block (`# agm: <title>`); its
 # properties are in the order the block's keys are written.
 #
@@ -9,106 +9,80 @@
 # type. wsm composes it into space.yml's schema at properties.agm; `wsm validate` checks the block
 # against it. Anything else in it is for the forms and editors only.
 #
-# Who reads what: agm the roles (agm up, status, agm help agents), the hooks (agm hook, the guard:
-# its own checks, agm hook show and wsm validate's agm __section_check) and the MCP servers (agm
-# mcp list, which wsm install and wsm mcp sync hand to the harnesses' adapters); anfsd the roles
-# its rules wake (a role's keys it reads; the coordinator's wake, window and arm are agm's, which
-# anfsd accepts and ignores).
+# Who reads what: agm the coordinator's wake and window (agm __listen), the hooks (agm hook, the
+# guard: its own checks, agm hook show and wsm validate's agm __section_check) and the MCP servers
+# (agm mcp list, which wsm install and wsm mcp sync hand to the harnesses' adapters); wsm the
+# coordinator's harness and arm (its policy, recorded at install); anfsd the coordinator's keys for
+# the runs its rules start (wake, window and arm it accepts and ignores).
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://raw.githubusercontent.com/anfs-io/system/main/packages/agm/section.schema.yml
-title: the agents that work in the space, what their sessions get, the hooks around them
+title: the space's coordinator, what its agents' sessions get, the hooks around them
 type: object
 additionalProperties: false
 properties:
-  agents:
-    title: Agents
+  coordinator:
+    title: Coordinator
     description: >-
-      The agents the space runs, by role: a definition from the sources (agent: <org>/<name>, agm
-      ls) or a harness, its model, and run: always (anfsd keeps it running: agm up) or event (the
-      rules wake it), with concurrency, queue, budget_usd and session (agm help agents). The roles
-      anfsd's rules wake are the same map. coordinator is the role whose session coordinates the
-      space.
+      The space's coordinator, its one standing position (agm help coordinator): whether a coding
+      agent's session takes it (holds its lease and listens for its events) and how (harness none:
+      no session does; takes effect at the next wsm install), and what its headless runs get when
+      anfsd's rules wake it (model, budget_usd, concurrency, queue, tools).
     type: object
-    default: {}
+    additionalProperties: false
     properties:
-      coordinator:
-        title: Coordinator
-        description: >-
-          Whether a coding agent's session coordinates the space (holds its coordinator lease and
-          listens for its events), and how: harness none, no coordinator. Takes effect at the next
-          wsm install. As a role, also what anfsd runs for it (agent, run, budget_usd...).
-        type: object
-        additionalProperties: false
-        properties:
-          harness:
-            title: Harness
-            description: The coding agent that coordinates, or none.
-            type: string
-            enum: [claude, none]
-            default: claude
-          wake:
-            title: Wake on
-            description: The event types that wake the coordinator (globs, approval.requested, run.*).
-            type: array
-            items:
-              type: string
-              pattern: "^[a-z0-9*][a-z0-9.*_-]*$"
-            examples: [[approval.requested, "run.*"]]
-          window:
-            title: Window
-            description: How long it gathers events after the first (a duration, 5s, 1m).
-            type: string
-            default: 5s
-            examples: [5s, 1m]
-          arm:
-            title: Armed by
-            description: How the listener is started; task, the model runs it.
-            type: string
-            enum: [hooks, task]
-            default: hooks
-          agent:
-            title: Agent
-            description: Its definition, a source's agents/<name> (agm ls).
-            type: string
-            minLength: 1
-            examples: [anfs/coordinator]
-          model:
-            title: Model
-            description: The harness's name for a model (the definition's when left out).
-            type: string
-            minLength: 1
-          run:
-            title: Run
-            description: "always: anfsd keeps it running (agm up); event: the rules wake it."
-            type: string
-            enum: [always, event]
-          session:
-            title: Session
-            description: "run: always: in a session you can join (interactive), or headless."
-            type: string
-            enum: [interactive, headless]
-          concurrency:
-            title: Concurrency
-            description: How many of its runs at once (default 1).
-            type: integer
-          queue:
-            title: Queue
-            description: How many of its runs wait past concurrency before more are refused.
-            type: integer
-          budget_usd:
-            title: Budget (USD)
-            description: Its spend per 24 h (run always) or per event.
-            type: number
-          tools:
-            title: Tools
-            description: Its harness's permission rules, what it may use.
-            type: array
-            items: {type: string}
-          disallowed_tools:
-            title: Disallowed tools
-            description: Its harness's permission rules, what it may not use.
-            type: array
-            items: {type: string}
+      harness:
+        title: Harness
+        description: The coding agent whose sessions take it, or none.
+        type: string
+        enum: [claude, none]
+        default: claude
+      wake:
+        title: Wake on
+        description: The event types that wake the coordinator (globs, approval.requested, run.*).
+        type: array
+        items:
+          type: string
+          pattern: "^[a-z0-9*][a-z0-9.*_-]*$"
+        examples: [[approval.requested, "run.*"]]
+      window:
+        title: Window
+        description: How long it gathers events after the first (a duration, 5s, 1m).
+        type: string
+        default: 5s
+        examples: [5s, 1m]
+      arm:
+        title: Armed by
+        description: How the listener is started; task, the model runs it.
+        type: string
+        enum: [hooks, task]
+        default: hooks
+      model:
+        title: Model
+        description: The harness's name for a model, for its runs (a rule's model wins).
+        type: string
+        minLength: 1
+      concurrency:
+        title: Concurrency
+        description: How many of its runs at once (default 1).
+        type: integer
+      queue:
+        title: Queue
+        description: How many of its runs wait past concurrency before more are refused.
+        type: integer
+      budget_usd:
+        title: Budget (USD)
+        description: Its spend per run (a rule's budget_usd wins).
+        type: number
+      tools:
+        title: Tools
+        description: Its harness's permission rules, what its runs may use.
+        type: array
+        items: {type: string}
+      disallowed_tools:
+        title: Disallowed tools
+        description: Its harness's permission rules, what its runs may not use.
+        type: array
+        items: {type: string}
   hooks:
     title: Lifecycle hooks
     description: >-

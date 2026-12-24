@@ -54,7 +54,7 @@ agm:
 anfsd:
   rules:
     - {name: fix, on: {type: report.created},
-       wake: maintainer, job: {repos: [kernel]}}
+       wake: coordinator, job: {repos: [kernel]}}
 EOF
   cat > "$MKYML" <<'EOF'
 # anfs/marketing: `wsm install anfs/marketing` links this directory's files into ~/.local/share/anfs/spaces/anfs/marketing

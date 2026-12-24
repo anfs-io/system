@@ -37,9 +37,10 @@ properties:
   rules:
     title: Rules
     description: >-
-      What an event does: on: <event>, then wake: <role> (a dispatched run of agm.agents' role;
-      agm rules lists them, and why one is invalid) or notify: person (you are told of it; none
-      until a rule says so).
+      What an event does: on: <event>, then wake: coordinator (a headless run of the space's
+      coordinator with the rule's prompt: agm.coordinator's model, budget_usd, tools, concurrency
+      and queue, a rule's model: and budget_usd: over them; agm rules lists them, and why one is
+      invalid) or notify: person (you are told of it; none until a rule says so).
     type: array
   post_merge:
     title: Suite after a merge

@@ -1,25 +1,22 @@
 # agm
 
-agm, the agent manager: the agents a source defines, the harnesses that run them, what each
-harness gets, a space's long-running agents, and the runs dispatch starts (anfs-io/docs
-anfs-1msga; core's AGENTS.md, "agm: agents, harnesses, session hosts").
+agm, the agent manager: the harnesses agents run in, what each harness gets, agents' sessions and
+each space's coordinator, and the runs dispatch starts (anfs-io/docs anfs-1msga; core's AGENTS.md,
+"agm: harnesses, sessions, the coordinator").
 
 ```bash
-agm ls                       # AGENT STATUS HARNESS RUN DESCRIPTION (the catalog kind agents/)
-agm show <agent>             # one definition: its spec and instructions
 agm harness ls|show          # the harness packages (meta.harness) and their adapters
-agm host ls                  # the session hosts (meta.session_host), the one in use
 agm sync [-n]                # every harness gets the instructions, skills, MCP servers, hooks
-agm validate installed       # the drift, a row a harness, scope and part; exit 1 on a fail
-agm validate [agent...]      # each agent.yml against its schema: what agm ls's STATUS says
+agm validate installed       # the drift, a row a harness, scope and part, the session host's; exit 1 on a fail
 agm mcp ls [spec] [--all]    # the spaces' MCP servers (agm.mcp): SERVER SPACE KIND; wsm mcp sync hands them out
-agm section [--questions]    # agm's block of a new space.yml (agm: agents, hooks, mcp), for wsm new
-agm up|down|status [space]   # a space's run: always agents, which anfsd keeps running
-agm session ls|new           # sessions on the host: friendly name beside the raw one; start one here
+agm section [--questions]    # agm's block of a new space.yml (agm: coordinator, hooks, mcp), for wsm new
+agm session ls|new           # SESSION SPACE HARNESS HOST COORDINATOR STATUS AGE (--coordinator=yes); start one here
+agm session show [session|space]  # a session, or a space's coordinator: who holds its lease, since when
+agm session take|release     # the coordinator of the space here, for this session; release never ends it
+agm session attach <session|space>  # join one: anfs/marketing/2, or anfs/marketing (its coordinator's)
+agm session send <to> <text> # a message to a session (a space: its coordinator): on the bus, in at its idle
 agm session read|wait|watch  # a session's screen; until it stops working; the lifecycle hooks from the host's events
 agm session stop <session>  # the host stops it, then every process still carrying its AGM_SESSION_NAME (a harness's own daemons, as opencode serve) is ended; so does watch at a session's exit
-agm send <to> <text>         # a message to a session: on the bus, in at its idle (queued while busy)
-agm attach <session>         # join one: anfs/marketing (its coordinator), anfs/marketing/writer, anfs/marketing/2
 agm hook ls|show|run         # lifecycle hooks: a space's agm.hooks, run by one runner
 agm guard ls|show|check      # the guard: a space's policy on its repos' default branches
 agm skip <reason>|ls|end     # the person's way past it, at a terminal (never an agent's)
@@ -28,25 +25,35 @@ agm rules|match|unhandled|redispatch|pause|resume|paused
 agm work new|add|ls|show|path|cd|env|run|rm   # jobs: worktrees on one branch (was anfs work)
 agm interaction new|ls       # interaction candidates (was anfs interaction)
 agm message ls|show|answer|send|summary  # messages for a space's coordinator and the person
-agm help agents|harnesses|hosts|guard|hooks|jobs
+agm help coordinator|harnesses|hosts|guard|hooks|jobs
 ```
 
-- A definition: `agents/<name>/agent.yml` in a source, checked against
-  `~/.local/share/agm/agent.schema.yml` (`agm help agents`).
+- The coordinator (`agm help coordinator`, lib/agm/coordinator.sh): a space's one standing
+  position, held by one session at a time through the space's lease (core's lib/anfs/lease.sh,
+  `$ANFS_STATE_HOME/leases/<space id>/coordinator.json`). Every other session is the person's or
+  headless work a coordinator started with a brief; a second standing duty is a subspace with its
+  own coordinator. `agm session take` is refused (75) while another live session holds it, naming
+  the holder. A harness's adapter takes it for a session at the space's root and waits with `agm
+  __listen --claim ID [--type G]... [--window D] [--max D] [--hook]` (plumbing). agm ships its
+  instructions, `~/.local/share/agm/coordinator.md`; a space adds its own. Agent definitions
+  (`agents/<name>/agent.yml`, `agm ls|show|validate agent`), long-running agents (`agm
+  up|down|status`) and `agm host` are retired (anfs-5biq8).
 - space.yml's `agm:` block is agm's (its schema `section.schema.yml`, package.yml `meta.section`;
-  core's lib/anfs/sections.sh): `agents` (the roles, `coordinator` among them: `{harness:
-  claude|none, wake, window, arm}` with a role's keys), `hooks` (the lifecycle hooks) and `mcp`
-  (the MCP servers). agm reads it from `wsm ls --json`'s `sections.agm`, never the file.
+  core's lib/anfs/sections.sh): `coordinator` (`{harness: claude|none, wake, window, arm}`, and
+  for its headless runs `model, concurrency, queue, budget_usd, tools, disallowed_tools`), `hooks`
+  (the lifecycle hooks) and `mcp` (the MCP servers). agm reads it from `wsm ls --json`'s
+  `sections.agm`, never the file.
 - A harness or session host is a package with an adapter in `~/.local/lib/agm.d/<package>/`
   (`adapter`, `session-host`), or the package root's (`<root>/.local/lib/agm.d/<package>/`, a
   machine set up with anfs's own root) when the home has none; agm names none of them. `agm
-  validate installed` has a row for the session host in use: its adapter's `check` (herdr on
+  validate installed` has a row for the session host in use (`AGM_SESSION_HOST`, else the
+  installed one of the highest `meta.session_host.priority`): its adapter's `check` (herdr on
   Linux: linger).
 - Sessions (`agm help hosts`, lib/agm/sessions.sh): a session's name is for machines, the space's
-  wsm id and a random suffix (`hw276xomqt-k3f9`); its labels (org, space, harness, agent, role,
+  wsm id and a random suffix (`hw276xomqt-k3f9`); its labels (org, space, harness,
   model) carry the meaning, and agm finds sessions through the host's own label filter. People use
-  friendly names: the space for its coordinator, `<space>/<role>`, `<space>/<n>` for an ad-hoc
-  one. agm starts none outside an organisation's spaces. On herdr-core, everything in one core,
+  friendly names, `<space>/<n>` (its number in the space by start order); a space's path names
+  the session holding its coordinator (the lease's, never a label). agm starts none outside an organisation's spaces. On herdr-core, everything in one core,
   `HC_SESSION=anfs`; anfs/herdr's `claude` template makes `hc run claude` an `agm session new`.
 - Lifecycle hooks (`agm help hooks`, lib/agm/hooks.sh): space.yml's `agm.hooks` (start, idle,
   waiting, before-edit, stop; actions read, run, deliver, notify, guard), cascading from the
@@ -64,8 +71,7 @@ agm help agents|harnesses|hosts|guard|hooks|jobs
   already) and agm waits for the runs working to end, at most `AGM_DRAIN_TIMEOUT` seconds (still
   working: the upgrade stops before it changed anything); after, anfsd is restarted when its
   binary changed, and dispatch resumed only when that pause was the upgrade's: one you made stays.
-- Settings: `~/.config/agm/agm.env` (`AGM_INSTRUCTIONS`, `AGM_SESSION_HOST`, `AGM_POLL`,
-  `AGM_RETRY`, `AGM_HOOKS`, `AGM_HOOKS_OFF`, `AGM_HOOK_LIMIT`, `AGM_HOOK_TIMEOUT`, `AGM_GUARD_LEVEL`,
+- Settings: `~/.config/agm/agm.env` (`AGM_INSTRUCTIONS`, `AGM_SESSION_HOST`, `AGM_HOOKS`, `AGM_HOOKS_OFF`, `AGM_HOOK_LIMIT`, `AGM_HOOK_TIMEOUT`, `AGM_GUARD_LEVEL`,
   `AGM_DRAIN_TIMEOUT`); this machine's values in `agm.local.env`.
 - Interaction candidates (lib/agm/interaction.sh; core's `anfs interaction` until anfs-x11ls):
   `agm interaction new --kind relay --layers anfs,cnfs --what "..." [--why --cost --rot --link]`
@@ -85,8 +91,9 @@ agm help agents|harnesses|hosts|guard|hooks|jobs
   [--json]` (anfsd's count per space, a prompt hook's read). Approvals and unhandled work are
   anfsd's records, read through its library (~/.local/lib/anfsd) and answered through its binary
   (`anfsd inbox answer|ask`): what anfs-1e99h replaces with the bus.
-- Tests: `bats tests/agm.bats tests/runs.bats tests/guard.bats tests/hooks.bats tests/work.bats
-  tests/interaction.bats tests/upgrade.bats tests/message.bats </dev/null` (a temp HOME, stub ppm, psm, wsm, harness adapter and session
+- Tests: `bats tests/agm.bats tests/coordinator.bats tests/listen.bats tests/listen-idle.bats
+  tests/runs.bats tests/guard.bats tests/hooks.bats tests/work.bats tests/interaction.bats
+  tests/upgrade.bats tests/message.bats </dev/null` (a temp HOME, stub ppm, psm, wsm, harness adapter and session
   host; work.bats: sources cloned from local bare repos, the real wsm).
 - `anfs tool validate agm`.
 

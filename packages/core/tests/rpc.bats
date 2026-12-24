@@ -386,26 +386,35 @@ SH
   [[ "$output" == *'"code":-32601,'* ]]
 }
 
-@test "wsm lease list is a read (lease is a group: the ui's coordinators); claim is a write" {
-  cat > "$BIN/wsm" <<SH
+@test "agm session show is a read (session is a group: the ui's coordinators); take and release are writes" {
+  # agm's own declarations, as agm declares them (packages/agm's cli_cmd "session ..." grants)
+  cat > "$BIN/agm" <<SH
 #!/usr/bin/env bash
 set -euo pipefail
 source "$LIB/log.sh"
 source "$LIB/table.sh"
 source "$LIB/cli.sh"
-CLI_TOOL=wsm CLI_VERSION=0.13.0
-cli_group lease "Leases"
-cli_cmd "lease list" "Leases" --alias ls --grant read
-cli_cmd "lease claim" "Claim" --arg "role"
-cmd_lease_list() { echo '[{"space":"anfs-dev","id":"abcde23456","role":"coordinator","holder":"acme-agent:5a52b1c0","status":"listening"}]'; }
-cmd_lease_claim() { echo claimed; }
+CLI_TOOL=agm CLI_VERSION=0.52.0
+cli_group session "Sessions"
+cli_cmd "session show" "A space's coordinator" --arg "[session|space]" --grant read
+cli_cmd "session take" "Take the coordinator" --opt "--session words: The holder's session"
+cli_cmd "session release" "Give it up" --opt "--claim id: The claim"
+cmd_session_show() { echo '{"space":"anfs-dev","id":"abcde23456","holder":"acme-agent:5a52b1c0","status":"listening"}'; }
+cmd_session_take() { echo taken; }
+cmd_session_release() { echo released; }
 cli_dispatch "\$@"
 SH
-  chmod +x "$BIN/wsm"
-  run rpc <<<"$(req wsm.lease.list)"
-  [ "$output" = "$(ok '[{"space":"anfs-dev","id":"abcde23456","role":"coordinator","holder":"acme-agent:5a52b1c0","status":"listening"}]')" ]
-  run rpc <<<"$(req wsm.lease.claim '{"role":"coordinator"}')"
-  [[ "$output" == *'refused: a write method (claim) under the read grant'* ]]
+  chmod +x "$BIN/agm"
+  # agm is no toolkit tool (it declares no kind): its package opens it (meta: {rpc: true}), as the
+  # declared tools' cache records it
+  mkdir -p "$HOME/.local/state/anfs/rpc"
+  printf 'agm\tanfs/agm\n' > "$HOME/.local/state/anfs/rpc/declared"
+  run rpc <<<"$(req agm.session.show '{"session|space":"anfs-dev"}')"
+  [ "$output" = "$(ok '{"space":"anfs-dev","id":"abcde23456","holder":"acme-agent:5a52b1c0","status":"listening"}')" ] || { echo "$output"; false; }
+  run rpc <<<"$(req agm.session.take)"
+  [[ "$output" == *'refused: a write method (take) under the read grant'* ]] || { echo "$output"; false; }
+  run rpc <<<"$(req agm.session.release)"
+  [[ "$output" == *'refused: a write method (release) under the read grant'* ]] || { echo "$output"; false; }
 }
 
 @test "anfs bus (a command from a package): status and logs without follow are reads; logs follow, start and nats are writes" {

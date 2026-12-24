@@ -57,7 +57,7 @@ Look before creating one when you suspect the same case is already there.
 ## Examples
 
 - `relay`, `anfs,claude-desktop`: design relays between the anfs space and Claude Desktop (the bus, agent-native, the listener cursor), the person carrying each message.
-- `other`, `anfs,cnfs`: the coordinator role arrived in cnfs unannounced; cnfs learnt of it from its effects.
+- `other`, `anfs,cnfs`: the coordinator arrived in cnfs unannounced; cnfs learnt of it from its effects.
 - `dialogue`, `anfs,cnfs`: the reporting protocol changed three times in a day under cnfs's agents.
 - `workaround`, `anfs,cnfs`: agents/05's `io.cnfs.*` event profile, parked (partitia S9) for want of a place to agree it.
 - `ask`, `anfs,cnfs`: r-20261022-4 (space setup) and r-20261022-7 (deploy) were created as reports but were design questions; they sat.

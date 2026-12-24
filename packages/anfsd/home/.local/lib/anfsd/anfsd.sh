@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # anfsd's library: the operations on anfsd's state that a tool above it does with anfsd up or down
-# (agm's run, pause, long-running agent and message commands), so only anfsd's code reads and
+# (agm's run, pause and message commands), so only anfsd's code reads and
 # writes its files (core AGENTS.md, "One tool keeps each kind"; anfs-72pd1). The functions do an
 # operation or give its data; they never hand out a path to read (those that name a directory say
-# it for a person, or give an agent's program its own). Sourced once, after lib/anfs's paths.sh and
+# it for a person). Sourced once, after lib/anfs's paths.sh and
 # events.sh:
 #
 #   . "$(anfs_lib_dir anfsd)/anfsd.sh"
@@ -19,27 +19,10 @@
 #   anfsd_paused                 0 and the flag's first line into REPLY when dispatch is paused
 #                                (since <time> by <actor>: <reason>; the breaker's says its own);
 #                                1 when it is not
-#   anfsd_pause <by> <reason>    the flag written (no run starts, no long-running agent runs); 1
+#   anfsd_pause <by> <reason>    the flag written (no run starts); 1
 #                                and its line into REPLY when it is paused already
 #   anfsd_resume                 the flag removed and SIGHUP (what waits starts); 1 when it was not
 #                                paused
-#
-#   anfsd_agent_wish <space id> <role> up|down <by>
-#                                a long-running agent's wish, read at the next SIGHUP or start
-#                                (anfsd_reload after the last one): up starts it afresh (after a
-#                                crash loop too), down stops it and keeps it stopped
-#   anfsd_agent_state <space id> <role>
-#                                anfsd's record of it, one tab-separated line: state pid restarts
-#                                reason spent_usd updated since session waiting wish (- for none;
-#                                wish: down or up while one waits, else -); 1 (the line all -, its
-#                                wish kept) when anfsd has none; state unreadable when it cannot be
-#                                read
-#   anfsd_agent_log <space id> <role> [--follow]
-#                                a headless agent's output (anfsd writes it); 1 when it has none
-#   anfsd_agent_home <space id> <role>
-#                                into REPLY: the directory anfsd gives the agent's program as
-#                                AGM_AGENT_DIR (agm __exec's own files: agent.json, session.json),
-#                                for that program and to name to a person
 #
 #   anfsd_runs                   every run record as tab-separated fields, oldest first (ids sort
 #                                by time): id state reason rule role space harness job submitted
@@ -91,15 +74,14 @@
 #   (anfsd_run_read and anfsd_run_has take verify and dismissed too: a run's verify.log, its
 #   dismissed.json.) The answers go through anfsd's binary (anfsd inbox answer|ask), never a file.
 #
-# Later the same as anfsd's own commands (Go: anfsd run ls|show --json, anfsd pause|resume, anfsd
-# agent up|down: anfs-72pd1), one parser; this is the shell's until then.
+# Later the same as anfsd's own commands (Go: anfsd run ls|show --json, anfsd pause|resume:
+# anfs-72pd1), one parser; this is the shell's until then.
 [[ -z "${_ANFSD_SH:-}" ]] || return 0
 _ANFSD_SH=1
 
 anfs_tool_paths anfsd
 
 _anfsd_runs() { REPLY="$ANFSD_STATE_HOME/runs"; }
-_anfsd_agent() { REPLY="$ANFSD_STATE_HOME/agents/$1/$2"; }
 _anfsd_now() { TZ=UTC printf -v REPLY '%(%Y-%m-%dT%H:%M:%SZ)T' -1; }
 
 anfsd_pid() {
@@ -143,42 +125,6 @@ anfsd_resume() {
   # its reload wakes the scheduler (what waits starts, the breaker's count reset)
   anfsd_reload || true
 }
-
-# --- long-running agents: agents/<space id>/<role> -----------------------------------------------
-
-anfsd_agent_wish() {
-  local sid="$1" role="$2" wish="$3" by="$4" d
-  case "$wish" in up|down) ;; *) return 64 ;; esac
-  _anfsd_agent "$sid" "$role"; d="$REPLY"
-  mkdir -p -- "$d" && chmod 700 "$ANFSD_STATE_HOME/agents" "$ANFSD_STATE_HOME/agents/$sid" "$d" 2>/dev/null || true
-  if [[ "$wish" == up ]]; then rm -f -- "$d/down"; else rm -f -- "$d/up"; fi
-  _anfsd_now
-  printf '%s %s by %s\n' "$wish" "$REPLY" "$by" > "$d/$wish.tmp" && mv -f -- "$d/$wish.tmp" "$d/$wish"
-}
-
-anfsd_agent_state() {
-  local d wish=- line
-  _anfsd_agent "$1" "$2"; d="$REPLY"
-  if [[ -f "$d/down" ]]; then wish=down; elif [[ -f "$d/up" ]]; then wish=up; fi
-  if [[ ! -f "$d/state.json" ]]; then
-    printf -- '-\t-\t-\t-\t-\t-\t-\t-\t-\t%s\n' "$wish"
-    return 1
-  fi
-  line=$(yq -p json -o tsv '[(.state // "-"), (.pid // "-" | tostring),
-    (.restarts // 0 | tostring), (.reason // "-"), (.spent_usd // "-" | tostring), (.updated // "-"),
-    (.since // .started // "-"), (.session // "-"), (.waiting // "-")]' "$d/state.json" 2>/dev/null) ||
-    line=$'unreadable\t-\t-\t-\t-\t-\t-\t-\t-'
-  printf '%s\t%s\n' "$line" "$wish"
-}
-
-anfsd_agent_log() {
-  local d
-  _anfsd_agent "$1" "$2"; d="$REPLY"
-  [[ -f "$d/out.log" ]] || return 1
-  if [[ "${3:-}" == --follow ]]; then tail -n +1 -F "$d/out.log"; else cat -- "$d/out.log"; fi
-}
-
-anfsd_agent_home() { _anfsd_agent "$1" "$2"; }
 
 # --- runs: runs/<run id>/ -------------------------------------------------------------------------
 

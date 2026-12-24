@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../lib/agm_ui"
-require_relative "agents"
+require_relative "harnesses"
 
 module Views
   # A space's lifecycle hooks on its page (anfs-1msga: agm hook list, each event's actions and the
@@ -12,7 +12,7 @@ module Views
     TERM = "text-muted-foreground"
 
     class SpaceSection < Phlex::HTML
-      include Views::Agents::Parts
+      include Views::Harnesses::Parts
 
       def initialize(space:, hooks:, guard:)
         @space = space

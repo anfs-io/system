@@ -230,10 +230,10 @@ kernel_contributors() {
   printf -- '---\nname: brand\ndescription: The brand voice\n---\n' > "$BATS_TEST_TMPDIR/srcs/acme/skills/brand/SKILL.md"
   printf 'name: acme\nsections:\n  agm: {mcp: [{name: crm, url: "https://crm.example/mcp"}]}\n' > "$HOME/.config/anfs/organizations/acme.yml"
   export ANFS_TEST_TERMINAL=1
-  # agm: agents none, servers Enter (the organisation's crm); dsm: own, docs; psm: acme/brand
-  run --separate-stderr wsm new -i acme/marketing2 <<< $'-\n\n2\n\nacme/brand\n'
+  # agm: servers Enter (the organisation's crm); dsm: own, docs; psm: acme/brand
+  run --separate-stderr wsm new -i acme/marketing2 <<< $'\n2\n\nacme/brand\n'
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [[ "$stderr" == *"Agents it runs (agm.agents)"*"MCP servers for its agent sessions (agm.mcp)"*"Its docs store (dsm.stores)"*"Its docs store's repository"*"Skills installed into it (psm.skills)"* ]] || { echo "$stderr"; false; }
+  [[ "$stderr" != *"agm.agents"* && "$stderr" == *"MCP servers for its agent sessions (agm.mcp)"*"Its docs store (dsm.stores)"*"Its docs store's repository"*"Skills installed into it (psm.skills)"* ]] || { echo "$stderr"; false; }
   local f="$SRC/marketing2/space.yml"
   [ "$(yq -o json -I=0 '{"a": .agm, "s": .psm, "d": .dsm}' "$f")" = '{"a":{"mcp":[{"name":"crm","url":"https://crm.example/mcp"}]},"s":{"skills":["acme/brand"]},"d":{"stores":{"docs":"docs"}}}' ] || { cat "$f"; false; }
   # wsm's order (psm, dsm, agm), each under its package's comment

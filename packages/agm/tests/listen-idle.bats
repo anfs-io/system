@@ -1,10 +1,10 @@
 #!/usr/bin/env bats
-# wsm wait's idle CPU: a waiting holder, its renewals included, and one whose every renewal
+# agm __listen's idle CPU: a waiting holder, its renewals included, and one whose every renewal
 # fails. The real tick and the real clock. Apart from listen.bats so the two run side by side;
 # tagged slow (tests/all leaves them out unless --slow, or a --changed run's change touches what
 # slow-when says) and timing (left out under anfsd). listen.bash: the space, holders, listeners.
-# slow-when: packages/wsm/home/.local/bin/wsm distro/lib/anfs/lease.sh distro/lib/anfs/events.sh packages/wsm/tests/listen.bash
-# Run: bats packages/wsm/tests/listen-idle.bats
+# slow-when: packages/agm/home/.local/lib/agm/coordinator.sh distro/lib/anfs/lease.sh distro/lib/anfs/events.sh packages/agm/tests/listen.bash
+# Run: bats packages/agm/tests/listen-idle.bats
 
 load listen
 
@@ -19,7 +19,7 @@ _cpu_run() {
   local secs="$1" setup="$2"
   shift 2
   [[ -z "$setup" ]] || ( eval "$setup" ) 3>&- &
-  WSM="$WSM" bash -c 's=$1; shift; "$WSM" wait "$@" >/dev/null 2>&1 & p=$!; sleep "$s"; kill -TERM $p || exit 9; wait $p; times' _ "$secs" "$@" > "$T/times" || return 1
+  AGM="$AGM" bash -c 's=$1; shift; "$AGM" __listen "$@" >/dev/null 2>&1 & p=$!; sleep "$s"; kill -TERM $p || exit 9; wait $p; times' _ "$secs" "$@" > "$T/times" || return 1
   sed -n 2p "$T/times" | awk '{ n = 0; for (i = 1; i <= 2; i++) { split($i, a, /m|s/); n += a[1] * 60 + a[2] } printf "%d\n", n * 1000 }'
 }
 cpu_5s() {
@@ -34,7 +34,7 @@ cpu_5s() {
 # bats test_tags=slow,timing
 @test "idle CPU of a waiting listener under 0.1 s in 5 s, renewals included (every 5 s: denser than the real 30 s)" {
   claim --ttl 15s
-  ms=$(cpu_5s "" --claim "$C" coordinator)
+  ms=$(cpu_5s "" --claim "$C")
   echo "cpu: ${ms} ms" >&3
   (( ms < 100 ))
   grep -q '"state":"working"' "$L/coordinator.json"
@@ -45,7 +45,7 @@ cpu_5s() {
   claim --ttl 3s
   # the lease's directory read-only once it listens: its first renewal (1 s) fails in both runs,
   # the next is 30 s later (a listener not started by then cannot listen: the kill fails the test)
-  ms=$(cpu_5s 'sleep 0.6; chmod 500 "$L"' --claim "$C" coordinator)
+  ms=$(cpu_5s 'sleep 0.6; chmod 500 "$L"' --claim "$C")
   echo "cpu: ${ms} ms" >&3
   (( ms < 100 ))
 }

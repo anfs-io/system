@@ -85,7 +85,7 @@ completed() { cat "$EVF"/*.jsonl 2>/dev/null | grep '"type":"io.anfs.space.compl
 @test "ask: the coordinator's setup changed (stale) is asked about, named with no terminal" {
   space_def acme <<<'id: acmeroot22'
   wsm install acme >/dev/null
-  space_def acme <<<$'id: acmeroot22\nagm: {agents: {coordinator: {harness: none}}}'
+  space_def acme <<<$'id: acmeroot22\nagm: {coordinator: {harness: none}}'
   [ "$(ls_field acme state)" = stale ]
   cd "$SP"
   run wsm run </dev/null

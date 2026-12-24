@@ -15,6 +15,7 @@ packages/wsm/home/.local/bin/wsm:claude anfs-6g8un # code or its comments
 packages/wsm/home/.local/share/wsm/space.schema.yml:claude anfs-6g8un # code or its comments
 packages/wsm/tests/coordinator.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/wsm/tests/ids.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/wsm/tests/migrate.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/wsm/tests/validate.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 stacks/onboard-full/stack.yml:vsm anfs-6g8un # code or its comments
 distro/lib/anfs/setup.sh:herdr anfs-k61py # the agents layer's setup file (comment): goes with the repo split (the agents layer's own repo)
@@ -29,6 +30,7 @@ packages/agm/home/.local/bin/agm:herdr anfs-6g8un # code or its comments
 packages/agm/home/.local/lib/agm/sessions.sh:claude anfs-6g8un # code or its comments
 packages/agm/home/.local/lib/agm/sessions.sh:herdr anfs-6g8un # code or its comments
 packages/agm/home/.local/lib/agm/work.sh:claude anfs-6g8un # code or its comments
+packages/agm/tests/listen.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/agm/tests/interaction.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/agm/tests/interaction.bats:claudecode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/agm/tests/work.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation

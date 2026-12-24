@@ -104,8 +104,8 @@ goes there), clones the repositories each declares, and links the skills it asks
 for. A space is where people and agents work on a project: its events are filed under its id.
 Its `space.yml` has the space's own keys at the top (`id`, `repositories`), then one block for
 each tool that reads a part of it, keyed by the tool's package and read by that tool alone:
-`psm:` (the skills), `dsm:` (which repository is the docs store), `agm:` (the agents, what runs in
-their sessions, the guard among it, and their MCP servers), `anfsd:` (what an event starts or
+`psm:` (the skills), `dsm:` (which repository is the docs store), `agm:` (the coordinator, what runs in
+agents' sessions, the guard among it, and their MCP servers), `anfsd:` (what an event starts or
 tells you of, and who says yes to what a run lands), and so on, each under a one-line comment
 saying what it holds. A `space.yml` written in the older shape (a top-level `skills:`,
 `agents:`, `approvals:`, ...) is refused, naming each key's block; `wsm migrate` rewrites it
@@ -189,14 +189,18 @@ anfs gives agents the same footing as people:
 
 - **Skills.** psm links a source's skills into every installed harness's skills folder; a space's
   `psm.skills` links them into that space.
-- **Dispatch.** A space's `space.yml` declares roles (`agm.agents`) and rules (`anfsd.rules`, each `on:`
-  an event and `wake: <role>`): an event starts an agent CLI (claude, opencode, pi, antigravity) in a job of its own, supervised by anfsd.
+- **The coordinator.** Each space has one standing position, its coordinator: it handles what
+  arrives for the space, its events and its messages, and is your first point of contact. One agent
+  session holds it at a time, through the space's lease (`agm session take|release|show`), so an
+  interactive session and a dispatched run do not both act as it. Every other session is yours, or
+  headless work a coordinator started with a brief. A second standing duty is a subspace with its
+  own coordinator. agm ships the coordinator's instructions; a space adds its own (`agm help coordinator`).
+- **Dispatch.** A space's `space.yml` declares rules (`anfsd.rules`, each `on:` an event and
+  `wake: coordinator`): an event starts a headless run of the coordinator (its harness: claude, opencode, pi, antigravity) with the rule's prompt, in a job of its own, supervised by anfsd; `agm.coordinator` says what its runs get.
   What it commits lands (merge, install, push) once the person approves it (`agm message answer`), or by
   itself where the space's `anfsd.approvals` say `auto`.
 - **Notifications.** `anfs notify` tells you something on this machine. Which of the bus's events
   reach you is each space's choice: none until its `anfsd.rules` say `notify: person` for an event.
-- **Leases.** A role in a space (such as `coordinator`) is held by one process at a time
-  (`wsm lease`), so an interactive session and a dispatched run do not both act as it.
 - **Docs stores.** `dsm` keeps a space's work as Markdown in a git repo of its own: items, units,
   documents, the questions agents ask you, and the register's notices. Commits carry `Dsm-Item:
   <id>`, which is how an item's progress is known. See [Keep your work in a docs store](../guides/dsm.md).

@@ -24,9 +24,9 @@
 #   run stop <run>|--all [-y]  the cancel marker, then SIGTERM to the run's process group,
 #                              SIGKILL 30 s later; anfsd says run.canceled. Asks first. A run
 #                              waiting on an approval: the marker and SIGUSR1 (it expires)
-#   rules                      RULE STATUS SPACE ON AS HARNESS TOOLS, through anfsd rules --json
+#   rules                      RULE STATUS SPACE ON HARNESS TOOLS, through anfsd rules --json
 #   match [event options]      what the rules would do with an event, starting nothing (anfsd match)
-#   pause [--reason TEXT]      no run starts until resume, and no long-running agent runs
+#   pause [--reason TEXT]      no run starts until resume
 #                              (anfsd's pause flag, anfsd_pause; its breaker sets it too, after
 #                              ANFSD_BREAKER runs failing in a row)
 #   resume                     the flag removed, SIGHUP: what waits starts
@@ -51,14 +51,14 @@ _ag_bus() {
 }
 
 cli_group run "The runs anfsd's dispatch started"
-cli_cmd "run list" "The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE
+cli_cmd "run list" "The runs: RUN STATUS RULE SPACE HARNESS JOB SPENT AGE
 
-The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE. Without --all, the
+The runs: RUN STATUS RULE SPACE HARNESS JOB SPENT AGE. Without --all, the
 runs not ended and those that ended in the last day; a held run is held:rate or
 held:queue (agm unhandled: the events no run took). SPENT is what the
 run cost in USD (~: estimated, its whole allowance; -: nothing recorded)" --alias ls \
   --opt "-a --all: Every run" \
-  --table "RUN:run STATUS:status RULE:rule ROLE:role SPACE:space HARNESS:harness JOB:job SPENT:spent AGE:age :id :state :reason :spent_usd" --grant read
+  --table "RUN:run STATUS:status RULE:rule SPACE:space HARNESS:harness JOB:job SPENT:spent AGE:age :id :state :reason :spent_usd" --grant read
 cli_cmd unhandled "Events a rule rejected for its queue or rate, never run
 
 The events a rule rejected for its queue or its rate and never ran: EVENT
@@ -68,8 +68,8 @@ SUBJECT RULE (space/rule) REASON AGE (agm redispatch takes them)" \
 cli_cmd "run show" "A run: its record, the event that started it, its command line, its job" --arg "run" \
   --detail-json records --detail "run:Name status rule as event job repos[] cwd submitted started ended spent pid \
 attempt held redispatch land landed[] events files approvals[] summary command event_record:Event_record" --grant read
-cli_cmd "run logs" "A run's output, or a long-running agent's session (<space>/<role>)" \
-  --opt "-f --follow: Keep printing" --arg "run" --example "agm run logs anfs/coordinator -f" --grant read --result records --grant-write-if follow
+cli_cmd "run logs" "A run's output" \
+  --opt "-f --follow: Keep printing" --arg "run" --example "agm run logs 0a1b2c3d -f" --grant read --result records --grant-write-if follow
 cli_cmd "run stop" "Stop a run
 
 Stop a run: the cancel marker, SIGTERM to its process group (a run that is a
@@ -78,29 +78,28 @@ run.canceled. A run that has not started is canceled before it starts" \
   --opt "-a --all: Every run not ended" --opt "-y --yes: Do not ask" --arg "[run]"
 cli_cmd rules "The dispatch rules of the installed spaces
 
-The dispatch rules of the installed spaces: RULE STATUS SPACE ON AS HARNESS TOOLS
+The dispatch rules of the installed spaces: RULE STATUS SPACE ON HARNESS TOOLS
 (ok, invalid, disabled, unavailable: valid, but this machine lacks its harness or
 anfs work, or its harness cannot be held to a tool set; off: the space's
 dispatcher is none; the reason, overflow and hold in --json). TOOLS is what a run
-may use: the rule's or its role's tools:, or the read-only default" \
-  --table "RULE:rule STATUS:status SPACE:space ON:on AS:as HARNESS:harness TOOLS:tools :reason :job :space_id :tools_from" --grant read
+may use: the rule's or the coordinator's tools:, or the read-only default" \
+  --table "RULE:rule STATUS:status SPACE:space ON:on HARNESS:harness TOOLS:tools :reason :job :space_id :tools_from" --grant read
 cli_cmd redispatch "A run for an event after all, found by its id in the log
 
 A run for an event after all: the event found by its id in the log,
 what the rules would do shown, then a request left for anfsd and SIGHUP. The run
-skips stale, rate and loop (it may still wait for its role's queue). Refused by
+skips stale, rate and loop (it may still wait for its space's queue). Refused by
 anfsd: a disabled rule, a space whose dispatcher is none, an event the rule handled
 (unless --again) or has a run of not ended. With anfsd down the request waits for
 its start" \
   --opt "--again: Also when the rule already handled the event (a failed run's second try)" \
   --opt "--note TEXT: Appended to the run's prompt" \
   --opt "-y --yes: Do not ask" --arg "event" --arg "[rule]"
-cli_cmd pause "Start no run and run no long-running agent until resume
+cli_cmd pause "Start no run until resume
 
 Pause dispatch: anfsd starts no run until agm resume; what is queued
 waits, nothing is dropped, working runs go on (agm run stop for them). The
-long-running agents stop, and start again on resume. The flag is
-anfsd's (anfs bus status says it); anfsd's breaker sets it too, after
+flag is anfsd's (anfs bus status says it); anfsd's breaker sets it too, after
 ANFSD_BREAKER runs failing in a row" \
   --opt "--reason TEXT: Why (said by anfs bus status and anfsd's log)"
 cli_cmd resume "Start runs again after a pause (or the breaker)"
@@ -199,7 +198,7 @@ cmd_run_list() {
       [[ "$state" != submitted || -z "$held" ]] || st="held:$held"
       # landing (04): what anfsd does for it after its harness ended, or the step it waits on
       [[ -z "$step" ]] || st="$state ($step)"
-      anfs_row "${id: -8}" "$st" "$rule" "$role" "$space" "$h" "$job" "$spent" "$REPLY" "$id" "$state" "$reason" "$usd"
+      anfs_row "${id: -8}" "$st" "$rule" "$space" "$h" "$job" "$spent" "$REPLY" "$id" "$state" "$reason" "$usd"
     done < <(_ag_records)
   } | anfs_table
 }
@@ -301,8 +300,6 @@ cmd_run_show() {
 
 cmd_run_logs() {
   local run rec h follow="${CLI_OPT[follow]:-false}"
-  # a long-running agent (<space>/<role>): its session's, or its headless log (agm's)
-  if [[ "$1" == */* ]]; then _agm_agent_logs "$1" "$follow"; return; fi
   _ag_run "$1"; run="$REPLY"
   rec=$(anfsd_run_read "$run" record)
   # its output stream: none yet while the run has not started
@@ -394,17 +391,17 @@ cmd_run_stop() {
 }
 
 cmd_rules() {
-  local json rule st space on as h reason job sid tools from
+  local json rule st space on h reason job sid tools from
   _ag_anfsd
   json=$("$REPLY" rules --json) || anfs_die "anfsd rules failed"
-  while IFS=$'\t' read -r rule st space on as h reason job sid tools from; do
+  while IFS=$'\t' read -r rule st space on h reason job sid tools from; do
     [[ -n "$rule" ]] || continue
-    _ag_v "$on"; on="$REPLY"; _ag_v "$as"; as="$REPLY"; _ag_v "$h"; h="$REPLY"; _ag_v "$reason"; reason="$REPLY"; _ag_v "$job"; job="$REPLY"; _ag_v "$sid"; sid="$REPLY"
+    _ag_v "$on"; on="$REPLY"; _ag_v "$h"; h="$REPLY"; _ag_v "$reason"; reason="$REPLY"; _ag_v "$job"; job="$REPLY"; _ag_v "$sid"; sid="$REPLY"
     _ag_v "$from"; from="$REPLY"; _ag_v "$tools"; tools="$REPLY"
     # the tool set (anfsd v0.8.0, anfs-f03d): - from an older anfsd, which says none
     [[ "$from" != default ]] || tools+=" (default)"
-    anfs_row "$rule" "$st" "$space" "$on" "$as" "$h" "$tools" "$reason" "$job" "$sid" "$from"
-  done < <(yq -p json -o tsv '.[] | [.rule, .status, .space, (.on | sub("^$"; "-")), (.as | sub("^$"; "-")), (.harness | sub("^$"; "-")),
+    anfs_row "$rule" "$st" "$space" "$on" "$h" "$tools" "$reason" "$job" "$sid" "$from"
+  done < <(yq -p json -o tsv '.[] | [.rule, .status, .space, (.on | sub("^$"; "-")), (.harness | sub("^$"; "-")),
       (.reason | sub("^$"; "-")), (.job | sub("^$"; "-")), (.space_id | sub("^$"; "-")),
       ((.tools // []) | join(" ") | sub("^$"; "-")), (.tools_from // "" | sub("^$"; "-"))]' <<< "$json") | anfs_table
 }
@@ -464,7 +461,7 @@ cmd_pause() {
     return 0
   fi
   if anfs_json_on; then anfs_result paused? true status paused
-  else anfs_info "paused: no run starts and no long-running agent runs until agm resume (working runs go on: agm run stop)"
+  else anfs_info "paused: no run starts until agm resume (working runs go on: agm run stop)"
   fi
 }
 

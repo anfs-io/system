@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# anfs: leases — a role held in a space by one process at a time (agents/06a). The mechanism only:
-# who holds a role, until when, and where its holder resumes reading the space's events. Nothing
+# anfs: leases — a space's coordinator held by one process at a time (agents/06a; keyed by the
+# space alone since anfs-5biq8: a space has one standing position, its coordinator). The mechanism
+# only: who holds it, until when, and where its holder resumes reading the space's events. Nothing
 # here knows a harness: a holder's kind is a word its adapter gives (a harness's hook, a session
-# host, a shell). `wsm lease` and `wsm wait` are the commands.
+# host, a shell). agm's are the commands: agm session take|release|show, agm __listen.
 #
 # THE FILES, by space id (a lease survives wsm move), directories 0700, files 0600:
 #
-#   $ANFS_STATE_HOME/leases/<space id>/<role>.json            the lease
-#   $ANFS_STATE_HOME/leases/<space id>/<role>.cursor          where its holder resumes (events.sh's
-#                                                              cursor: a byte offset per month file)
-#   $ANFS_STATE_HOME/leases/<space id>/<role>.cursor.pending  a delivered batch's end, committed by
-#                                                              the next listen of the same claim
-#   $ANFS_STATE_HOME/leases/<space id>/<role>.lock/           the mkdir lock (files.sh's anfs_lock)
+#   $ANFS_STATE_HOME/leases/<space id>/coordinator.json            the lease
+#   $ANFS_STATE_HOME/leases/<space id>/coordinator.cursor          where its holder resumes (events.sh's
+#                                                                  cursor: a byte offset per month file)
+#   $ANFS_STATE_HOME/leases/<space id>/coordinator.cursor.pending  a delivered batch's end, committed
+#                                                                  by the next listen of the same claim
+#   $ANFS_STATE_HOME/leases/<space id>/coordinator.lock/           the mkdir lock (files.sh's anfs_lock)
 #
 # Beside them, wsm install records the space's policy for the adapters: coordinator.policy (its
 # coordinator:) and anfs.policy (its anfs:, when it says; anfs_space_enabled below reads it).
@@ -19,13 +20,13 @@
 # Every write is under the lock and atomic (files.sh's anfs_write_atomic: temp, fsync, rename).
 # The lease, one line of JSON, v 1:
 #
-#   {"v":1,"space":"<id>","spacepath":"anfs-dev","role":"coordinator","claim":"<UUIDv7>",
+#   {"v":1,"space":"<id>","spacepath":"anfs-dev","claim":"<UUIDv7>",
 #    "holder":{"actor":"acme:5a52e1c0","kind":"acme","session":"<opaque>","pid":21363,
 #              "pstart":"Wed Oct 21 15:26:45 2026"},
 #    "state":"listening","claimed":"<UTC>","renewed":"<UTC>","ttl":90,"work_ttl":7200,
 #    "listener":{"pid":48211,"pstart":"..."}}
 #
-# released: {"v":1,"space":..,"spacepath":..,"role":..,"state":"free","released":"<UTC>",
+# released: {"v":1,"space":..,"spacepath":..,"state":"free","released":"<UTC>",
 # "previous":"<the last holder's actor>"} (the cursor stays). `claim` is the fencing token: every
 # renew, release and listener write checks it is still its own. `pstart` is `ps -o lstart=` with
 # its whitespace squeezed (anfsd's psStart), so a reused pid is not the holder. `state`: working
@@ -36,9 +37,9 @@
 # does not parse), dead (the pid is gone, or reused: another start time), or expired (a stale
 # renewal, even when the pid lives).
 #
-# EVENTS (scope the lease's space, subject the role, actor the caller's: events.sh's
-# _anfs_ev_actor): lease.claimed (claim kind session pid from previous; actorrole the role),
-# lease.released (claim reason; actorrole the role), lease.expired (claim holder why renewed:
+# EVENTS (scope the lease's space, subject coordinator, actor the caller's: events.sh's
+# _anfs_ev_actor): lease.claimed (claim kind session pid from previous; actorrole coordinator),
+# lease.released (claim reason; actorrole coordinator), lease.expired (claim holder why renewed:
 # written by the taker just before its lease.claimed). No event for a renewal.
 #
 # TIME: _anfs_lease_now, the epoch seconds; with ANFS_TEST=1, ANFS_LEASE_NOW (a number, or @FILE:
@@ -116,15 +117,16 @@ anfs_pid_start() {
 
 # --- the file ---------------------------------------------------------------------------------
 
-# The paths of <space id>'s <role>: _L_DIR _L_FILE _L_CURSOR _L_PENDING _L_LOCK
+# What a lease is of: the space's coordinator. Its files' name, its events' subject and the
+# actorrole its holder's lease events carry
+ANFS_LEASE_OF=coordinator
+
+# The paths of <space id>'s coordinator lease: _L_DIR _L_FILE _L_CURSOR _L_PENDING _L_LOCK
 anfs_lease_paths() {
   _L_DIR="$ANFS_LEASES_HOME/$1"
-  _L_FILE="$_L_DIR/$2.json" _L_CURSOR="$_L_DIR/$2.cursor" _L_PENDING="$_L_DIR/$2.cursor.pending"
-  _L_LOCK="$_L_DIR/$2.lock"
+  _L_FILE="$_L_DIR/$ANFS_LEASE_OF.json" _L_CURSOR="$_L_DIR/$ANFS_LEASE_OF.cursor"
+  _L_PENDING="$_L_DIR/$ANFS_LEASE_OF.cursor.pending" _L_LOCK="$_L_DIR/$ANFS_LEASE_OF.lock"
 }
-
-# A role's name: what actorrole takes
-anfs_lease_role_ok() { [[ "$1" =~ ^[a-z0-9][a-z0-9._-]*$ && ${#1} -le 64 ]]; }
 
 # A string member of the lease line into REPLY (unescaped)
 _anfs_lease_str() {
@@ -140,12 +142,12 @@ _anfs_lease_num() {
   REPLY="${BASH_REMATCH[1]}"
 }
 
-# Read a lease file into L_*: L_SPACE L_SPATH L_ROLE L_STATE (free, working, listening) L_CLAIM
+# Read a lease file into L_*: L_SPACE L_SPATH L_STATE (free, working, listening) L_CLAIM
 # L_ACTOR L_KIND L_SESSION L_PID L_PSTART L_CLAIMED L_RENEWED L_TTL L_WTTL L_LPID L_LPSTART
 # L_RELEASED L_PREVIOUS. 0 read; 1 no file; 2 a file that does not parse (L_* empty)
 anfs_lease_read() {
   local f="$1" line s='"(([^"\\]|\\.)*)"' re
-  L_SPACE="" L_SPATH="" L_ROLE="" L_STATE="" L_CLAIM="" L_ACTOR="" L_KIND="" L_SESSION="" L_PID=""
+  L_SPACE="" L_SPATH="" L_STATE="" L_CLAIM="" L_ACTOR="" L_KIND="" L_SESSION="" L_PID=""
   L_PSTART="" L_CLAIMED="" L_RENEWED="" L_TTL="" L_WTTL="" L_LPID="" L_LPSTART="" L_RELEASED=""
   L_PREVIOUS=""
   [[ -e "$f" ]] || return 1
@@ -154,7 +156,6 @@ anfs_lease_read() {
   _anfs_lease_str state "$line" && L_STATE="$REPLY"
   _anfs_lease_str space "$line" && L_SPACE="$REPLY"
   _anfs_lease_str spacepath "$line" && L_SPATH="$REPLY"
-  _anfs_lease_str role "$line" && L_ROLE="$REPLY"
   case "$L_STATE" in
     free)
       _anfs_lease_str released "$line" && L_RELEASED="$REPLY"
@@ -189,7 +190,6 @@ _anfs_lease_line() {
   local l
   _anfs_ev_str "$L_SPATH"
   l="{\"v\":1,\"space\":\"$L_SPACE\",\"spacepath\":$REPLY"
-  _anfs_ev_str "$L_ROLE"; l+=",\"role\":$REPLY"
   if [[ "$L_STATE" == free ]]; then
     l+=",\"state\":\"free\",\"released\":\"$L_RELEASED\""
     if [[ -n "$L_PREVIOUS" ]]; then _anfs_ev_str "$L_PREVIOUS"; l+=",\"previous\":$REPLY"; fi
@@ -243,12 +243,12 @@ _anfs_lease_lock() {
   return 1
 }
 
-# Log a lease event into the space at <dir>; with <role>, as that role of the space (actorrole)
+# Log a lease event into the space at <dir>; with <as> true, as the space's coordinator (actorrole)
 _anfs_lease_event_log() {
   local dir="$1" as="$2"
   shift 2
-  if [[ -n "$as" && -n "$L_SPATH_LOG" ]]; then
-    ANFS_AS="$L_SPATH_LOG/$as" anfs_event_log --at "$dir" "$@"
+  if [[ "$as" == true && -n "$L_SPATH_LOG" ]]; then
+    ANFS_AS="$L_SPATH_LOG/$ANFS_LEASE_OF" anfs_event_log --at "$dir" "$@"
   else
     anfs_event_log --at "$dir" "$@"
   fi
@@ -256,17 +256,17 @@ _anfs_lease_event_log() {
 
 # --- claim, renew, release --------------------------------------------------------------------
 
-# Take <role> in the space <space id> (path <space path>, directory <space dir>) for the holder
+# Take the coordinator of the space <space id> (path <space path>, directory <space dir>) for the holder
 # <kind> <session> <pid>, with <ttl> <work ttl> seconds. The claim id into REPLY.
 #   0 claimed (or claimed again by the same holder: renewed, the same id, no event)
 #   75 live and held by another (L_* hold the lease)
 #   1 failure, with ANFS_LEASE_WHY
-# Usage: anfs_lease_claim <space id> <space path> <space dir> <role> <kind> <session> <pid> <ttl> <work ttl>
+# Usage: anfs_lease_claim <space id> <space path> <space dir> <kind> <session> <pid> <ttl> <work ttl>
 anfs_lease_claim() {
-  local sid="$1" spath="$2" sdir="$3" role="$4" kind="$5" session="$6" pid="$7" ttl="$8" wttl="$9"
+  local sid="$1" spath="$2" sdir="$3" kind="$4" session="$5" pid="$6" ttl="$7" wttl="$8"
   local now iso pstart actor from previous rc=0 old_claim="" old_actor old_renewed why
   ANFS_LEASE_WHY="" L_SPATH_LOG="$spath"
-  anfs_lease_paths "$sid" "$role"
+  anfs_lease_paths "$sid"
   anfs_pid_start "$pid" || { ANFS_LEASE_WHY="no process $pid"; return 1; }
   pstart="$REPLY"
   _anfs_lease_mkdir || { ANFS_LEASE_WHY="cannot make $(anfs_display "$_L_DIR")"; return 1; }
@@ -298,7 +298,7 @@ anfs_lease_claim() {
 
   local ms="${EPOCHREALTIME//[!0-9]/}"
   anfs_uuid7 $(( 10#$ms / 1000 ))
-  L_CLAIM="$REPLY" L_SPACE="$sid" L_SPATH="$spath" L_ROLE="$role" L_ACTOR="$actor" L_KIND="$kind"
+  L_CLAIM="$REPLY" L_SPACE="$sid" L_SPATH="$spath" L_ACTOR="$actor" L_KIND="$kind"
   L_SESSION="$session" L_PID="$pid" L_PSTART="$pstart" L_STATE=working L_CLAIMED="$iso" L_RENEWED="$iso"
   L_TTL="$ttl" L_WTTL="$wttl" L_LPID="" L_LPSTART="" L_RELEASED="" L_PREVIOUS=""
   if ! _anfs_lease_write; then
@@ -306,30 +306,30 @@ anfs_lease_claim() {
     ANFS_LEASE_WHY="cannot write $(anfs_display "$_L_FILE")"
     return 1
   fi
-  # The very first claim of the role here: the holder starts from now
+  # The very first claim of the coordinator here: the holder starts from now
   if [[ ! -e "$_L_CURSOR" ]]; then
     ANFS_EVENT_DIRS=("$ANFS_EVENT_HOME/$sid") ANFS_EVENT_EVERY=false
     anfs_event_cursor_init "$_L_CURSOR" || anfs_warn "cannot write $(anfs_display "$_L_CURSOR"): the next listen starts from now"
   fi
   if [[ -n "$old_claim" ]]; then
-    _anfs_lease_event_log "$sdir" "" --severity warn lease.expired "$role" claim="$old_claim" holder="$old_actor" why="$why" renewed="$old_renewed"
+    _anfs_lease_event_log "$sdir" false --severity warn lease.expired "$ANFS_LEASE_OF" claim="$old_claim" holder="$old_actor" why="$why" renewed="$old_renewed"
   fi
   local claim="$L_CLAIM"
-  _anfs_lease_event_log "$sdir" "$role" lease.claimed "$role" claim="$claim" kind="$kind" session="$session" \
+  _anfs_lease_event_log "$sdir" true lease.claimed "$ANFS_LEASE_OF" claim="$claim" kind="$kind" session="$session" \
     pid="$pid" from="$from" ${previous:+previous="$previous"}
   anfs_unlock "$_L_LOCK"
   REPLY="$claim"
   return 0
 }
 
-# Mark <role>'s lease alive now (with <working> true: busy, no listener, the longer TTL).
+# Mark the coordinator's lease alive now (with <working> true: busy, no listener, the longer TTL).
 # 0 renewed; 1 the claim is not the lease's; 2 failure (ANFS_LEASE_WHY)
-# Usage: anfs_lease_renew <space id> <role> <claim> <working: true|false> [listener pid]
+# Usage: anfs_lease_renew <space id> <claim> <working: true|false> [listener pid]
 # With a listener pid, the renewal is that listener's: 1 also when another listener took over.
 anfs_lease_renew() {
-  local sid="$1" role="$2" claim="$3" working="$4" lpid="${5:-}"
+  local sid="$1" claim="$2" working="$3" lpid="${4:-}"
   ANFS_LEASE_WHY=""
-  anfs_lease_paths "$sid" "$role"
+  anfs_lease_paths "$sid"
   _anfs_lease_lock 50 || return 2
   if ! anfs_lease_read "$_L_FILE" || [[ "$L_STATE" == free || "$L_CLAIM" != "$claim" ]] ||
      [[ -n "$lpid" && "$L_LPID" != "$lpid" ]]; then
@@ -346,13 +346,13 @@ anfs_lease_renew() {
   anfs_unlock "$_L_LOCK"
 }
 
-# Give <role> up with <reason> (explicit, session-end, clear). 0 also when <claim> had already
+# Give the coordinator up with <reason> (explicit, session-end, clear). 0 also when <claim> had already
 # lost the lease (nothing written, no event); 1 failure (ANFS_LEASE_WHY)
-# Usage: anfs_lease_release <space id> <space path> <space dir> <role> <claim> <reason>
+# Usage: anfs_lease_release <space id> <space path> <space dir> <claim> <reason>
 anfs_lease_release() {
-  local sid="$1" spath="$2" sdir="$3" role="$4" claim="$5" reason="$6"
+  local sid="$1" spath="$2" sdir="$3" claim="$4" reason="$5"
   ANFS_LEASE_WHY="" L_SPATH_LOG="$spath"
-  anfs_lease_paths "$sid" "$role"
+  anfs_lease_paths "$sid"
   [[ -e "$_L_FILE" ]] || return 0
   _anfs_lease_lock || return 1
   if ! anfs_lease_read "$_L_FILE" || [[ "$L_STATE" == free || "$L_CLAIM" != "$claim" ]]; then
@@ -367,7 +367,7 @@ anfs_lease_release() {
     ANFS_LEASE_WHY="cannot write $(anfs_display "$_L_FILE")"
     return 1
   fi
-  _anfs_lease_event_log "$sdir" "$role" lease.released "$role" claim="$claim" reason="$reason"
+  _anfs_lease_event_log "$sdir" true lease.released "$ANFS_LEASE_OF" claim="$claim" reason="$reason"
   anfs_unlock "$_L_LOCK"
 }
 
@@ -378,11 +378,11 @@ anfs_lease_release() {
 # discarded (another claim: the batch is delivered again), the cursor made from now when there is
 # none, and the lease marked listening with this listener (newest wins). 0; 1 the claim is not the
 # lease's or its holder is gone; 2 failure (ANFS_LEASE_WHY)
-# Usage: anfs_lease_listen_start <space id> <role> <claim> <listener pid> <listener pstart>
+# Usage: anfs_lease_listen_start <space id> <claim> <listener pid> <listener pstart>
 anfs_lease_listen_start() {
-  local sid="$1" role="$2" claim="$3" lpid="$4" lpstart="$5" now
+  local sid="$1" claim="$2" lpid="$3" lpstart="$4" now
   ANFS_LEASE_WHY=""
-  anfs_lease_paths "$sid" "$role"
+  anfs_lease_paths "$sid"
   [[ -e "$_L_FILE" ]] || return 1
   _anfs_lease_lock || return 2
   _anfs_lease_now; now="$REPLY"
@@ -419,10 +419,10 @@ anfs_lease_listen_start() {
 # into the pending cursor (with the claim), and the lease working again (woken: no listener),
 # when it is still this listener's. 0; 1 the lease is no longer its own (nothing written); 2
 # failure
-# Usage: anfs_lease_listen_end <space id> <role> <claim> <listener pid> [pending: true|false]
+# Usage: anfs_lease_listen_end <space id> <claim> <listener pid> [pending: true|false]
 anfs_lease_listen_end() {
-  local sid="$1" role="$2" claim="$3" lpid="$4" pending="${5:-true}" rc=0
-  anfs_lease_paths "$sid" "$role"
+  local sid="$1" claim="$2" lpid="$3" pending="${4:-true}" rc=0
+  anfs_lease_paths "$sid"
   _anfs_lease_lock 50 || return 2
   if ! anfs_lease_read "$_L_FILE" || [[ "$L_STATE" == free || "$L_CLAIM" != "$claim" ]]; then
     anfs_unlock "$_L_LOCK"

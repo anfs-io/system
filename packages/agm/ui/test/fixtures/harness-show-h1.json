@@ -17,10 +17,5 @@
   "mcp": {
     "project": ".h1.json"
   },
-  "hooks": {},
-  "agents": [
-    "mine/broken",
-    "mine/coordinator",
-    "mine/writer"
-  ]
+  "hooks": {}
 }

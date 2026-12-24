@@ -1,23 +1,134 @@
 # frozen_string_literal: true
 
 require_relative "../lib/agm_ui"
-require_relative "agents"
 
 module Views
-  # This host's harnesses (agm harness list, one: agm harness show), its session hosts (agm host
-  # list) and what is declared against what each harness has (agm validate installed): Admin's, as
-  # tabs
+  # This host's harnesses (agm harness list, one: agm harness show) and what is declared against
+  # what each harness has (agm validate installed): Admin's, as tabs. Its parts (Parts, Sidebar,
+  # Table, ListFrame) are every page's of the plugin, a space's Hooks section's too.
   module Harnesses
-    CELL = Views::Agents::CELL
-    ROW = Views::Agents::ROW
-    TERM = Views::Agents::TERM
+    CELL = "px-3 py-1.5 align-top max-sm:border-0 max-sm:p-0"
+    ROW = "border-b border-border text-sm hover:bg-accent max-sm:flex max-sm:flex-col max-sm:gap-0.5 " \
+          "max-sm:px-3 max-sm:py-2"
+    TERM = "text-muted-foreground"
 
+    # What every page of the plugin shares: its paths (the app's, placed), the one status language,
+    # a failure, a property list, a command to run at a terminal (agm skip)
     module Parts
-      include Views::Agents::Parts
+      def paths = context.fetch(:app)
+
+      def badge(status) = render(Views::Badge.new(status.to_s, tone: AgmUi.tone(status)))
+
+      def failure(result, what = "agm")
+        render RubyUI::Alert.new(variant: :destructive, class: "failure") do
+          render RubyUI::AlertTitle.new(class: "mb-1 font-semibold") { "#{what} did not answer" }
+          render RubyUI::AlertDescription.new do
+            pre(class: "m-0 whitespace-pre-wrap") { result&.error.to_s }
+            if result&.needs_terminal?
+              pre(class: "m-0 whitespace-pre-wrap") { "Run this in a terminal: #{Array(result.command).join(" ")}" }
+            end
+          end
+        end
+      end
+
+      # term => value pairs, those with nothing left out
+      def properties(pairs, **attrs)
+        dl(class: "m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm #{attrs[:class]}".strip) do
+          pairs.each do |term, value|
+            next if value.nil? || value.to_s.empty?
+
+            dt(class: TERM) { term }
+            dd(class: "m-0 min-w-0 break-words") { value.is_a?(Proc) ? value.call : plain(value.to_s) }
+          end
+        end
+      end
+
+      # A command a person runs at a terminal (agm skip is --grant terminal), selectable whole
+      def command(text, label)
+        div(class: "agm-command flex min-w-0 flex-col gap-1") do
+          span(class: "text-xs #{TERM}") { label }
+          code(class: "block select-all overflow-x-auto rounded-md border border-border bg-muted px-2 py-1 " \
+                      "font-mono text-xs") { text }
+        end
+      end
 
       def tabs(current)
-        Views::PageTabs.new(tabs: [["Harnesses", paths.harnesses_path], ["Session hosts", paths.session_hosts_path],
-                                   ["Drift", paths.harness_drift_path]], current:)
+        Views::PageTabs.new(tabs: [["Harnesses", paths.harnesses_path], ["Drift", paths.harness_drift_path]], current:)
+      end
+    end
+
+    # A list's filters (each of its model's facets, and the search), for every list of the plugin
+    class Sidebar < Views::FilterSidebar
+      def initialize(filters:, id:, path:, frame:, placeholder:)
+        super(filters:, id:, path:, frame:)
+        @placeholder = placeholder
+      end
+
+      private
+
+      def hidden_fields
+        not_fields
+        order_fields
+      end
+
+      def sections
+        search(value: filters.query, placeholder: @placeholder)
+        filters.facets.each do |facet|
+          next if filters.known(facet).empty?
+
+          facet_list(facet, find: "Find a #{facet.label.downcase}…", find_over: 8)
+        end
+      end
+    end
+
+    # A list's table, in the order its header asks
+    class Table < Views::ListTable
+      include Parts
+
+      private
+
+      def records = @filters.sort.apply(@filters.shown)
+    end
+
+    # The page of a list: its frame, a failure in its place, else the list page whole
+    class ListFrame < Phlex::HTML
+      include Parts
+
+      register_element :turbo_frame
+
+      # table: ->(filters, sidebar) { a Table }; heading: what the head says
+      def initialize(result:, filters:, frame:, sidebar:, title:, noun:, table:, name: noun, tabs: nil, summary: nil)
+        @name = name
+        @result = result
+        @filters = filters
+        @frame = frame
+        @sidebar = sidebar
+        @title = title
+        @noun = noun
+        @table = table
+        @tabs = tabs
+        @summary = summary
+      end
+
+      def view_template
+        render @tabs if @tabs
+        section(class: "#{@name}-page") do
+          turbo_frame(id: @frame, target: "_top") do
+            next failed unless @result&.ok?
+
+            render(Views::ListPage.new(filters: @filters, sidebar: @sidebar, title: @title, noun: @noun, name: @name,
+                                       summary: @summary)) do
+              render @table.call(@filters, @sidebar)
+            end
+          end
+        end
+      end
+
+      private
+
+      def failed
+        header(class: "page-head mb-3") { h1 { @title } }
+        failure(@result)
       end
     end
 
@@ -35,16 +146,16 @@ module Views
 
       def view_template
         path = paths.harnesses_path
-        sidebar = Views::Agents::Sidebar.new(filters: @filters, id: "harness-filters", path:, frame: FRAME,
-                                             placeholder: "Search harnesses…")
-        render Views::Agents::ListFrame.new(
+        sidebar = Sidebar.new(filters: @filters, id: "harness-filters", path:, frame: FRAME,
+                              placeholder: "Search harnesses…")
+        render ListFrame.new(
           result: @result, filters: @filters, frame: FRAME, sidebar:, noun: "harnesses", title: "Harnesses",
           tabs: tabs(path), table: ->(filters, side) { HarnessTable.new(filters:, sidebar: side, params: @params) }
         )
       end
     end
 
-    class HarnessTable < Views::Agents::Table
+    class HarnessTable < Table
       COLUMNS = [
         Column.new(key: "harness", label: "Harness", width: "w-48"),
         Column.new(key: "status", label: "Status", width: "w-28"),
@@ -74,7 +185,7 @@ module Views
       end
     end
 
-    # One harness: its package and adapter, what it reads where, the agents that name it
+    # One harness: its package and adapter, what it reads where
     class Show < Phlex::HTML
       include Parts
 
@@ -102,7 +213,6 @@ module Views
                         ["Command", detail["command"]], ["Adapter", detail["adapter"]]])
             div(class: "flex min-w-0 flex-col gap-4") do
               %w[instructions skills mcp hooks].each { reads(it, detail[it]) }
-              agents(Array(detail["agents"]))
             end
           end
         end
@@ -118,66 +228,6 @@ module Views
         section(class: "harnesses-#{part}") do
           h2(class: "mb-1 text-sm font-semibold") { LABELS.fetch(part) }
           properties(where.map { |scope, path| [scope.to_s, path] })
-        end
-      end
-
-      def agents(refs)
-        return if refs.empty?
-
-        section(class: "harnesses-agents") do
-          h2(class: "mb-1 text-sm font-semibold") { "Agents that name it" }
-          ul(class: "m-0 list-none p-0 text-sm") do
-            refs.each { |ref| li { a(href: paths.agent_definition_path(ref)) { ref } } }
-          end
-        end
-      end
-    end
-
-    # The session hosts: where interactive agents' sessions live, the one agm uses
-    class Hosts < Phlex::HTML
-      include Parts
-
-      FRAME = "hosts-page"
-
-      def initialize(result:, filters:, params: {})
-        @result = result
-        @filters = filters
-        @params = params
-      end
-
-      def view_template
-        path = paths.session_hosts_path
-        sidebar = Views::Agents::Sidebar.new(filters: @filters, id: "host-filters", path:, frame: FRAME,
-                                             placeholder: "Search session hosts…")
-        render Views::Agents::ListFrame.new(
-          result: @result, filters: @filters, frame: FRAME, sidebar:, noun: "hosts", title: "Session hosts",
-          tabs: tabs(path), table: ->(filters, side) { HostTable.new(filters:, sidebar: side, params: @params) }
-        )
-      end
-    end
-
-    class HostTable < Views::Agents::Table
-      COLUMNS = [
-        Column.new(key: "host", label: "Host", width: "w-40"),
-        Column.new(key: "status", label: "Status", width: "w-28"),
-        Column.new(key: "current", label: "Used", sort: false, width: "w-20"),
-        Column.new(key: "package", label: "Package", sort: false, width: "max-md:hidden"),
-        Column.new(key: "priority", label: "Priority", sort: false, width: "w-20 max-sm:hidden")
-      ].freeze
-
-      def initialize(**) = super(columns: COLUMNS, name: "hosts", noun: "hosts", **)
-
-      private
-
-      def none_text = @filters.any? ? "No session host matches. " : "No session host is installed (meta.session_host). "
-
-      def row(host)
-        tr(class: "hosts-row #{ROW}", data: { id: host.host }) do
-          td(class: "#{CELL} font-medium") { host.host }
-          td(class: CELL) { badge(host.status) }
-          td(class: CELL) { host.current ? "used" : muted("-") }
-          td(class: "#{CELL} #{TERM} max-md:hidden") { host.package }
-          td(class: "#{CELL} tabular-nums max-sm:hidden") { host.priority.to_s }
         end
       end
     end
@@ -200,9 +250,9 @@ module Views
 
       def view_template
         path = paths.harness_drift_path
-        sidebar = Views::Agents::Sidebar.new(filters: @filters, id: "drift-filters", path:, frame: FRAME,
-                                             placeholder: "Search drift…")
-        render Views::Agents::ListFrame.new(
+        sidebar = Sidebar.new(filters: @filters, id: "drift-filters", path:, frame: FRAME,
+                              placeholder: "Search drift…")
+        render ListFrame.new(
           result: @result, filters: @filters, frame: FRAME, sidebar:, noun: "rows", name: "drift", title: "Drift",
           tabs: tabs(path), summary: -> { summary },
           table: ->(filters, side) { DriftTable.new(filters:, sidebar: side, params: @params) }
@@ -225,7 +275,7 @@ module Views
       end
     end
 
-    class DriftTable < Views::Agents::Table
+    class DriftTable < Table
       COLUMNS = [
         Column.new(key: "harness", label: "Harness", width: "w-28"),
         Column.new(key: "part", label: "Part", width: "w-28"),

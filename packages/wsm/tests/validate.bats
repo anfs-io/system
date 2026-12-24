@@ -3,7 +3,7 @@
 # and wsm validate: a space.yml checked against it, composed with each installed package's block
 # schema (package.yml meta: section:; the kernel's from this checkout, declared through a stub
 # ppm: kernel_blocks), each finding naming the field and the schema's description; what wsm's own
-# readers check (the manifest's errors and the old shape, agm.agents.coordinator, wsm.anfs, id:) is
+# readers check (the manifest's errors and the old shape, agm.coordinator, wsm.anfs, id:) is
 # said with their messages, unchanged; a block whose package is not installed here is a warning.
 # Run: bats packages/wsm/tests/validate.bats
 
@@ -78,15 +78,13 @@ dsm: {stores: {docs: docs, register: docs}, notices: {demand: [acme]}}
 pcm: {containers: [postgres, anfs/nats]}
 pmm: {machines: [debian-13]}
 agm:
-  agents:
-    coordinator: {harness: claude, wake: [report.created, "run.*"], window: 5s, arm: hooks}
-    maintainer: {agent: anfs/maintainer}
+  coordinator: {harness: claude, wake: [report.created, "run.*"], window: 5s, arm: hooks, model: sonnet, budget_usd: 2}
   hooks: {start: {read: [CONTEXT.md]}, before-edit: {guard: {level: block, except: [events]}}}
   mcp: [{name: crm, url: "https://crm.example/mcp"}]
 anfsd:
   approvals: {merge: person}
   access: [{path: ~/x, mode: read}]
-  rules: [{name: a, on: report.created, wake: maintainer, prompt: hi}]
+  rules: [{name: a, on: report.created, wake: coordinator, prompt: hi}]
   post_merge: {core: [tests/all]}
   dispatcher: anfsd
 hrm: {people: [{role: CEO, person: jdoe, owner: true}]}
@@ -94,6 +92,11 @@ E
   run wsm validate acme/tech </dev/null
   [ "$status" -eq 0 ]
   [ "$output" = $'acme/tech\tok\t-\t-' ] || { echo "$output"; false; }
+  # roles are retired: agm.agents is no key of agm's
+  space_def acme tech <<<$'agm: {agents: {coordinator: {harness: claude}}}'
+  run wsm validate acme/tech </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'acme/tech\terror\tagm\thas no key agents'* ]] || { echo "$output"; false; }
 }
 
 @test "validate: the schema's findings name the field and its description; exit 1" {
@@ -171,7 +174,7 @@ E
 @test "validate: every old top-level key is an error naming its block and wsm migrate; wsm ls's NEXT is wsm migrate" {
   local k
   for k in skills:psm.skills stores:dsm.stores notices:dsm.notices machines:pmm.machines \
-           coordinator:agm.agents.coordinator mcp:agm.mcp agents:agm.agents anfs:wsm.anfs \
+           coordinator:agm.coordinator mcp:agm.mcp agents:agm.coordinator anfs:wsm.anfs \
            approvals:anfsd.approvals access:anfsd.access rules:anfsd.rules post_merge:anfsd.post_merge \
            dispatcher:anfsd.dispatcher reports:rsm.reports context:cxm.context people:hrm.people \
            dispatch:anfsd.rules guard:agm.hooks.before-edit.guard; do
@@ -193,15 +196,15 @@ E
   [ "$output" = $'acme/tech\tinvalid\t-\t-\twsm migrate acme/tech (stores: is the old shape: dsm.stores now (wsm migrate))' ] || { echo "$output"; false; }
 }
 
-@test "validate: agm.agents.coordinator and wsm.anfs are warned about with today's words; an invalid id is an error" {
+@test "validate: agm.coordinator and wsm.anfs are warned about with today's words; an invalid id is an error" {
   space_def acme tech <<'E'
 id: NOT-AN-ID
 wsm: {anfs: maybe}
-agm: {agents: {coordinator: {harness: claude, color: red}}}
+agm: {coordinator: {harness: claude, color: red}}
 E
   run wsm validate acme/tech </dev/null
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'acme/tech\twarning\tagm.agents.coordinator\tagm.agents.coordinator: has no key color (it takes harness wake window arm): treated as none'* ]] || { echo "$output"; false; }
+  [[ "$output" == *$'acme/tech\twarning\tagm.coordinator\tagm.coordinator: has no key color (it takes harness wake window arm): treated as none'* ]] || { echo "$output"; false; }
   [[ "$output" == *$'acme/tech\twarning\twsm.anfs\twsm.anfs: is enabled or none: treated as none'* ]]
   [[ "$output" == *$'acme/tech\terror\tid\tacme/tech has an invalid id: \'NOT-AN-ID\' (10 of a-z0-9)'* ]]
   [ "$(grep -c 'coordinator' <<< "$output")" -eq 1 ]

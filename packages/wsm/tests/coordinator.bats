@@ -1,11 +1,10 @@
 #!/usr/bin/env bats
-# wsm and the coordinator (agents/06b, 06b2): each space's agm.agents.coordinator is recorded by wsm install
-# beside the role's lease (coordinator.policy, read by the harness's adapter: Claude Code's is
+# wsm and the coordinator (agents/06b, 06b2): each space's agm.coordinator is recorded by wsm install
+# beside the coordinator's lease (coordinator.policy, read by the harness's adapter: Claude Code's is
 # anfs/claude's), the default a coordinator; wsm ls notes an outdated one; remove deletes it. wsm
 # writes no Claude Code settings, the person's ~/.claude/settings.json or a space's. sh/20-tools/wsm.sh
-# exports no spaces' home (the adapter derives it from XDG), in bash and zsh. wsm wait takes the
-# wake set and window from agm.agents.coordinator. Each space's wsm.anfs (enabled|none) is recorded beside it
-# (anfs.policy), and lease.sh's anfs_space_enabled answers for every adapter, wsm's WSM_ANFS the
+# exports no spaces' home (the adapter derives it from XDG), in bash and zsh. Each space's wsm.anfs
+# (enabled|none) is recorded beside it (anfs.policy), and lease.sh's anfs_space_enabled answers for every adapter, wsm's WSM_ANFS the
 # machine's default (agents/06's anfs-key, wsm-d).
 # Run: bats packages/wsm/tests/coordinator.bats
 
@@ -39,7 +38,7 @@ EOF
   [ ! -e "$BATS_TEST_TMPDIR/asked" ] || { cat "$BATS_TEST_TMPDIR/asked"; false; }
 }
 
-# --- agm.agents.coordinator ------------------------------------------------------------------------------
+# --- agm.coordinator -------------------------------------------------------------------------------------
 
 @test "install records the policy beside the lease: a coordinator by default, none, arm: task; no space settings file" {
   space_def acme <<<$'id: acmeroot22\nrepositories: []'
@@ -52,18 +51,23 @@ EOF
   [ "$(ls_field acme coordinator)" = ok ]
   run wsm install acme
   [[ "$output" == *"coordinator: claude hooks (up to date)"* ]]
-  space_def acme <<<$'id: acmeroot22\nagm: {agents: {coordinator: {harness: none}}}'
+  space_def acme <<<$'id: acmeroot22\nagm: {coordinator: {harness: none}}'
   [ "$(ls_field acme coordinator)" = outdated ]
   [[ "$(ls_field acme note)" == *"coordinator outdated"* ]]
   [ "$(ls_field acme status)" = partial ]
   wsm install acme >/dev/null
   [ "$(cat "$P")" = none ]
-  space_def acme <<<$'id: acmeroot22\nagm: {agents: {coordinator: {harness: claude, wake: [report.created, "run.*"], window: 10s, arm: task}}}'
+  space_def acme <<<$'id: acmeroot22\nagm: {coordinator: {harness: claude, wake: [report.created, "run.*"], window: 10s, arm: task}}'
   wsm install acme >/dev/null
   [ "$(cat "$P")" = "claude task" ]
-  space_def acme <<<$'id: acmeroot22\n---\nagm: {agents: {coordinator: {harness: claude}}}'
+  space_def acme <<<$'id: acmeroot22\n---\nagm: {coordinator: {harness: claude}}'
   wsm install acme >/dev/null
   [ "$(cat "$P")" = "claude hooks" ]
+  # the keys of the coordinator's runs (anfsd's) are not the policy's: passed over, no warning
+  space_def acme <<<$'id: acmeroot22\nagm: {coordinator: {harness: claude, arm: task, model: opus, concurrency: 1, queue: 2, budget_usd: 2, tools: [Read], disallowed_tools: [Bash]}}'
+  run wsm install acme
+  [ "$status" -eq 0 ] && [[ "$output" != *"treated as none"* ]] || { echo "$output"; false; }
+  [ "$(cat "$P")" = "claude task" ]
   # remove: the policy goes with the space
   wsm remove -y acme >/dev/null
   [ ! -e "$P" ]
@@ -90,7 +94,7 @@ EOF
   [[ "$output" == *$'  anfs: enabled  # WSM_ANFS (the environment)\n'* ]]
   rm "$WSM_CONFIG_HOME/wsm.local.env"
   # the space's own, whole: a map replaces the default; the record is outdated until install
-  space_def acme <<<$'id: acmeroot22\nwsm: {anfs: none}\nagm: {agents: {coordinator: {harness: claude, arm: task}}}'
+  space_def acme <<<$'id: acmeroot22\nwsm: {anfs: none}\nagm: {coordinator: {harness: claude, arm: task}}'
   run wsm show acme
   [[ "$output" == *$'Policy:\n  coordinator:  # space.yml\n    harness: claude\n    arm: task\n  anfs: none  # space.yml\n'* ]]
   [[ "$output" == *"  - coordinator: claude hooks (the policy: claude task)"* ]]
@@ -104,10 +108,10 @@ EOF
   for y in '{harness: claude, colour: red}' '{harness: acme-agent}' \
            'acme-agent' '{harness: claude, arm: later}' \
            '{harness: claude, wake: report.created}' '{harness: claude, window: soon}'; do
-    space_def acme <<<"id: acmeroot22"$'\n'"agm: {agents: {coordinator: $y}}"
+    space_def acme <<<"id: acmeroot22"$'\n'"agm: {coordinator: $y}"
     run wsm install acme
     [ "$status" -eq 0 ]
-    [[ "$output" == *"acme: agm.agents.coordinator: "*"treated as none"* ]] || { echo "$y: $output"; false; }
+    [[ "$output" == *"acme: agm.coordinator: "*"treated as none"* ]] || { echo "$y: $output"; false; }
     [ "$(cat "$P")" = none ] || { echo "$y"; false; }
   done
 }
@@ -122,29 +126,6 @@ EOF
   run wsm install -n acme
   [[ "$output" == *"would record coordinator: claude hooks"* ]]
   [ ! -e "$P" ]
-}
-
-@test "wsm wait: the coordinator's wake set and window from agm.agents.coordinator, --type and --window still win" {
-  PATH="$(dirname "$(command -v bash)"):$(dirname "$(command -v yq)"):/usr/bin:/bin:/usr/sbin:/sbin"
-  export PATH USER=tester TMPDIR="$BATS_TEST_TMPDIR" ANFS_EVENT_LOG=on
-  space_def acme <<<$'id: acmeroot22\nagm: {agents: {coordinator: {harness: claude, wake: [deploy.done], window: 1s}}}'
-  wsm install acme >/dev/null
-  cd "$SPACES/acme"
-  sleep 1000 3>&- & local hp=$!
-  local c
-  c=$(wsm lease claim --pid "$hp" --session s1 coordinator)
-  wsm wait --claim "$c" --max 20s coordinator > "$BATS_TEST_TMPDIR/l.out" 2>&1 3>&- &
-  local lp=$!
-  sleep 1.5
-  # not in the space's set: does not wake; deploy.done does, the batch after a second
-  ANFS_ACTOR=shell:other bash -c 'source "$ANFS_LIB/bash.sh"; for l in paths log files events; do source "$ANFS_LIB/$l.sh"; done
-    anfs_event_log report.created r-1 title=no; anfs_event_log deploy.done d-1'
-  local rc=0
-  wait "$lp" || rc=$?
-  kill "$hp" 2>/dev/null || true
-  [ "$rc" -eq 0 ] || { cat "$BATS_TEST_TMPDIR/l.out"; false; }
-  grep -q 'deploy.done' "$BATS_TEST_TMPDIR/l.out"
-  not grep -q 'report.created' "$BATS_TEST_TMPDIR/l.out"
 }
 
 @test "wsm has no Claude Code settings: no __claude, and wsm ls says nothing of ~/.claude/settings.json" {
@@ -178,7 +159,7 @@ EOF
   [ "$(cat "$A")" = none ] && [ "$(ls_field acme coordinator)" = ok ]
   run wsm install acme
   [[ "$output" == *"anfs: none (up to date)"* ]]
-  space_def acme <<<$'id: acmeroot22\nwsm: {anfs: enabled}\nagm: {agents: {coordinator: {harness: none}}}'
+  space_def acme <<<$'id: acmeroot22\nwsm: {anfs: enabled}\nagm: {coordinator: {harness: none}}'
   wsm install acme >/dev/null
   [ "$(cat "$A")" = enabled ] && [ "$(cat "$P")" = none ]
   # taken out of space.yml: the record goes (the machine's default)

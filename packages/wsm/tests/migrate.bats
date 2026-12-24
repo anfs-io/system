@@ -58,7 +58,8 @@ agents:
 YML
   run --separate-stderr wsm migrate acme
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [[ "$output" == *"skills: into psm.skills"* && "$output" == *"agents: into agm.agents, its hooks agm.hooks"* ]]
+  [[ "$output" == *"skills: into psm.skills"* && "$output" == *"coordinator: into agm.coordinator"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"agents.maintainer: dropped: roles are retired"* && "$output" == *"agents: its coordinator into agm.coordinator, its hooks agm.hooks"* ]] || { echo "$output"; return 1; }
   cat > "$BATS_TEST_TMPDIR/want" <<'YML'
 id: aaaaaaaaaa
 # the repositories: their own comment
@@ -77,12 +78,10 @@ dsm:
   stores:
     docs: docs # the docs store
 
-# agm: the agents that work in the space, what their sessions get, the hooks around them
+# agm: the space's coordinator, what its agents' sessions get, the hooks around them
 agm:
-  agents:
-    # the coordinator
-    coordinator: {harness: none}
-    maintainer: {harness: h1}
+  # the coordinator
+  coordinator: {harness: none}
   hooks:
     before-edit:
       guard:
@@ -105,6 +104,46 @@ YML
   cp "$SRC/space.yml" "$BATS_TEST_TMPDIR/once"
   run --separate-stderr wsm migrate acme
   [ "$status" -eq 0 ]
+  cmp "$BATS_TEST_TMPDIR/once" "$SRC/space.yml"
+}
+
+@test "roles are retired: agents:' coordinator and agm.agents' into agm.coordinator, the other entries dropped and said" {
+  # the old top-level agents: with its coordinator: into agm.coordinator; a role dropped
+  space_def acme <<'YML'
+id: eeeeeeeeee
+repositories: []
+agents:
+  # the space's coordinator
+  coordinator: {harness: claude, wake: [report.created], budget_usd: 2}
+  writer: {harness: claude, run: always}
+YML
+  run --separate-stderr wsm migrate acme
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [[ "$output" == *"agents.writer: dropped: roles are retired (a second standing duty is a subspace with its own coordinator; anfs-5biq8)"* ]] || { echo "$output"; return 1; }
+  [ "$(yq -o json -I0 '[.agm, has("agents")]' "$SRC/space.yml")" = '[{"coordinator":{"harness":"claude","wake":["report.created"],"budget_usd":2}},false]' ]
+  grep -qx "  # the space's coordinator" "$SRC/space.yml"
+  run wsm validate acme
+  [[ "$output" != *"old shape"* && "$output" != *error* ]] || { echo "$output"; return 1; }
+  # an agm block's agents (beside an old key): its coordinator up into agm.coordinator, its roles dropped, its other keys kept
+  space_def acme <<'YML'
+id: ffffffffff
+repositories: []
+stores: {docs: docs}
+agm:
+  agents:
+    coordinator: {harness: none}
+    watch: {harness: claude}
+  mcp:
+    - name: grafana
+      command: [mcp-grafana]
+YML
+  run --separate-stderr wsm migrate acme
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [[ "$output" == *"agm.agents.watch: dropped: roles are retired"* && "$output" == *"agm.agents: its coordinator into agm.coordinator"* ]] || { echo "$output"; return 1; }
+  [ "$(yq -o json -I0 '.agm' "$SRC/space.yml")" = '{"coordinator":{"harness":"none"},"mcp":[{"name":"grafana","command":["mcp-grafana"]}]}' ]
+  # a second run changes nothing
+  cp "$SRC/space.yml" "$BATS_TEST_TMPDIR/once"
+  wsm migrate acme >/dev/null
   cmp "$BATS_TEST_TMPDIR/once" "$SRC/space.yml"
 }
 
@@ -154,7 +193,7 @@ repositories:
 #pcm:
 #  containers: [postgres]    # pcm's
 
-# agm: the agents that work in the space, what their sessions get, the hooks around them
+# agm: the space's coordinator, what its agents' sessions get, the hooks around them
 agm:
   # The guard: its own comment
   hooks:

@@ -794,7 +794,7 @@ DVM
   [ "$status" -eq 64 ]
 }
 
-@test "status: agents, with agm installed: a row per space (each agent's state and spend of its budget); warn is soft, crashed fails; none declared" {
+@test "status: no agents row (roles are retired: anfsd runs no long-running agent), and agm is not asked for one" {
   installed
   nats_up
   running io.anfs.nats 111
@@ -804,27 +804,14 @@ DVM
   echo '{"state":"connected","since":"2026-10-23T18:00:00Z"}' > "$AS/podman.json"
   notify_ok
   printf '{"state":"running","pid":%s,"since":"2026-12-23T03:00:00Z","restarts":0}\n' "$p" > "$AS/session-watch.json"
-  # agm status --json (agm's reader of anfsd's state.json): $T/agm.json
-  printf '#!/bin/sh\n[ "$1" = status ] && [ "$ANFS_TABLE" = json ] || exit 64\ncat "%s/agm.json"\n' "$T" > "$HOME/.local/bin/agm"
+  # agm installed: each call noted
+  printf '#!/bin/sh\necho "$*" >> "%s/agm.calls"\nexit 64\n' "$T" > "$HOME/.local/bin/agm"
   chmod +x "$HOME/.local/bin/agm"
-  echo '[]' > "$T/agm.json"
-  ANFS_SERVICE_OS=macos bus status
-  [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [ "${lines[9]}" = "agents	ok	none declared (a space.yml's agm.agents.<role>: {run: always}; agm up)" ]
-  cat > "$T/agm.json" <<'JSON'
-[{"agent":"acme/coordinator","status":"running","spent":"0.73 of 2.00","space":"acme","role":"coordinator"},
- {"agent":"acme/writer","status":"not started","spent":"-","space":"acme","role":"writer"},
- {"agent":"acme/ops/watch","status":"running (waiting on the person: permission)","spent":"- of 1.00","space":"acme/ops","role":"watch"}]
-JSON
-  ANFS_SERVICE_OS=macos bus status
-  [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [ "${lines[9]}" = "agents acme	ok	coordinator running, 0.73 of 2.00 USD; writer not started" ]
-  [ "${lines[10]}" = "agents acme/ops	warn	watch running (waiting on the person: permission), 0.00 of 1.00 USD (agm status acme/ops)" ]
-  printf '[{"status":"backoff (ended (exit 1))","spent":"0.10","space":"acme","role":"coordinator"},{"status":"crashed (5 ends in 10m0s)","spent":"-","space":"acme","role":"writer"}]\n' > "$T/agm.json"
   ANFS_SERVICE_OS=macos bus status
   kill "$p"
-  [ "$status" -eq 1 ]
-  [ "${lines[9]}" = "agents acme	fail	coordinator backoff (ended (exit 1)), 0.10 USD; writer crashed (5 ends in 10m0s) (agm status acme)" ]
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  not grep -q '^agents' <<< "$output"
+  [ ! -e "$T/agm.calls" ] || { cat "$T/agm.calls"; false; }
 }
 
 @test "status: session watch, with agm installed: running (its pid), backoff (soft), off (soft), missing and a gone pid fail, no state, anfsd down" {

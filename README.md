@@ -272,11 +272,11 @@ to subscribe to: NATS on `127.0.0.1:47222` and anfsd, which ships the files, eac
 yours. `anfs bus status` says how each part is; `anfs bus start|stop|restart|logs`; `anfs bus nats
 -- stream info ANFS` runs the nats CLI as the admin user.
 
-anfsd also runs **dispatch rules**: a space's `space.yml` names its roles (`agm.agents`), what
-they may reach beyond their job (`anfsd.access`) and which event wakes which (`anfsd.rules`, each
-`on:` and `wake: <role>`), and anfsd starts
-that agent CLI (claude, opencode, pi, antigravity) in an `agm work` job, supervised, with nobody
-watching; its life is `run.*` events. `agm run ls|show|logs|stop`, `agm rules|unhandled|redispatch|match|pause|resume`. What a run commits lands (merge, install,
+anfsd also runs **dispatch rules**: a space's `space.yml` says which events wake its coordinator
+(`anfsd.rules`, each `on:` and `wake: coordinator`), what its runs get (`agm.coordinator`: model,
+budget, tools) and what they may reach beyond their job (`anfsd.access`), and anfsd starts a
+headless run of the coordinator's harness with the rule's prompt in an `agm work` job, supervised,
+with nobody watching; its life is `run.*` events. `agm run ls|show|logs|stop`, `agm rules|unhandled|redispatch|match|pause|resume`. What a run commits lands (merge, install,
 push) as the space's `anfsd.approvals` say, the person answering with `agm message answer`. A rule
 `{on: <type>, notify: person}` tells you of an event through `anfs notify`; none does until a
 space writes one (`ANFS_NOTIFY=off` turns them off on a host; `anfs bus test-notify` checks the

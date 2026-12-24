@@ -156,9 +156,9 @@ properties:
   notices: {title: Notices (the old shape), description: "notices: is dsm.notices now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
   containers: {title: Containers (the old shape), description: "containers: is pcm.containers now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
   machines: {title: Machines (the old shape), description: "machines: is pmm.machines now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
-  coordinator: {title: Coordinator (the old shape), description: "coordinator: is agm.agents.coordinator now ({harness: claude|none, wake, window, arm}; wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  coordinator: {title: Coordinator (the old shape), description: "coordinator: is agm.coordinator now ({harness: claude|none, wake, window, arm}; wsm migrate).", deprecated: true, x-wsm-check: manifest}
   mcp: {title: MCP servers (the old shape), description: "mcp: is agm.mcp now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
-  agents: {title: Agents (the old shape), description: "agents: is agm.agents now, and agents.hooks agm.hooks (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  agents: {title: Agents (the old shape), description: "agents: is gone: its coordinator is agm.coordinator, its hooks agm.hooks, its other entries (roles) retired (wsm migrate).", deprecated: true, x-wsm-check: manifest}
   anfs: {title: anfs (the old shape), description: "anfs: is wsm.anfs now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
   approvals: {title: Approvals (the old shape), description: "approvals: is anfsd.approvals now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
   access: {title: Access (the old shape), description: "access: is anfsd.access now (wsm migrate).", deprecated: true, x-wsm-check: manifest}

@@ -5,7 +5,7 @@
 # validate), or not in the source; NEXT the command that fixes the row and why. --json keeps every
 # old key (status, note, the counts) and adds state, harness, lease, next and reason. With no SPEC
 # and ANFS_SCOPE=directory, the spaces at and below the current directory. HARNESS and LEASE are
-# lease.bats'.
+# agm/tests/coordinator.bats'.
 # Run: bats packages/wsm/tests/list.bats
 
 load helper
@@ -169,14 +169,14 @@ EOF
 @test "stale: the coordinator's policy recorded at install differs; NEXT wsm install (coordinator setup changed)" {
   space_def acme <<<'id: acmeroot22'
   wsm install acme >/dev/null
-  space_def acme <<<$'id: acmeroot22\nagm: {agents: {coordinator: {harness: none}}}'
+  space_def acme <<<$'id: acmeroot22\nagm: {coordinator: {harness: none}}'
   run wsm ls acme
   [ "$output" = $'acme\tstale\t-\t-\twsm install acme (coordinator setup changed)' ] || { echo "$output"; false; }
   [ "$(wsm ls acme --json | yq -p json -r '.[0] | [.status, .note, .coordinator] | join("|")')" = 'partial|coordinator outdated|outdated' ]
-  space_def acme <<<$'id: acmeroot22\nwsm: {anfs: none}\nagm: {agents: {coordinator: {harness: none}}}'
+  space_def acme <<<$'id: acmeroot22\nwsm: {anfs: none}\nagm: {coordinator: {harness: none}}'
   [ "$(field acme reason)" = "coordinator setup and wsm.anfs changed" ]
   wsm install acme >/dev/null
-  space_def acme <<<$'id: acmeroot22\nagm: {agents: {coordinator: {harness: none}}}'
+  space_def acme <<<$'id: acmeroot22\nagm: {coordinator: {harness: none}}'
   [ "$(field acme state) $(field acme reason)" = "stale wsm.anfs changed" ]
   wsm install acme >/dev/null
   [ "$(field acme state)" = ok ]
@@ -187,7 +187,7 @@ EOF
   space_file acme a.md
   wsm install acme >/dev/null
   rm "$SPACES/acme/a.md"
-  space_def acme <<<$'id: acmeroot22\nagm: {agents: {coordinator: {harness: none}}}'
+  space_def acme <<<$'id: acmeroot22\nagm: {coordinator: {harness: none}}'
   run wsm ls acme
   [ "$output" = $'acme\tincomplete\t-\t-\twsm install acme (1 missing, coordinator setup changed)' ] || { echo "$output"; false; }
 }
@@ -222,7 +222,7 @@ EOF
 @test "wsm show: state, next and reason beside status and note" {
   space_def acme <<<'id: acmeroot22'
   wsm install acme >/dev/null
-  space_def acme <<<$'id: acmeroot22\nagm: {agents: {coordinator: {harness: none}}}'
+  space_def acme <<<$'id: acmeroot22\nagm: {coordinator: {harness: none}}'
   run wsm show acme --json
   [ "$(yq -p json -r '[.state, .status, .note, .next, .reason] | join("|")' <<< "$output")" = 'stale|partial|coordinator outdated|wsm install acme|coordinator setup changed' ]
 }

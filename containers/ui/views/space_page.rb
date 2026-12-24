@@ -309,7 +309,7 @@ module Views
     def coordinator
       changed = Array(@space.recorded).reject { it.recorded.to_s == it.wanted.to_s }
       Problem.new(title: "Coordinator settings changed since install",
-                  detail: "wsm install records the space's agm.agents.coordinator and wsm.anfs beside its lease, for " \
+                  detail: "wsm install records the space's agm.coordinator and wsm.anfs beside its lease, for " \
                           "the agent's adapter; space.yml asks for something else now. Reinstalling records it again.",
                   command: "wsm install #{id}", fixes: true, changes: changed)
     end

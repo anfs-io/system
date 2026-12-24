@@ -67,7 +67,7 @@ both. Two of anfs's apply to every tool that writes into a source:
 | `tsm` | [packages/tsm](../../packages/tsm/README.md) | an optional extension (`anfs package install anfs/tsm`): Tailscale, and tsm, which joins this machine to a tailnet from config and serves what a file declares |
 | `iso` | `iso help` (anfs/iso; pmm and ventoy depend on it) | the ISO catalog and store that images and machines install from |
 | nats | [packages/nats](../../packages/nats/README.md) | NATS with JetStream: the bus |
-| `agm` | [packages/agm](../../packages/agm/README.md) | the agent manager: the agents a source defines, the harnesses that run them, what each gets (instructions, skills, MCP servers, hooks), a space's long-running agents, the runs dispatch starts, and the messages for a space's coordinator and you (`agm message`) |
+| `agm` | [packages/agm](../../packages/agm/README.md) | the agent manager: the harnesses agents run in, what each gets (instructions, skills, MCP servers, hooks), agents' sessions and each space's coordinator, the runs dispatch starts, and the messages for a space's coordinator and you (`agm message`) |
 | anfsd | [packages/anfsd](../../packages/anfsd/README.md) | the service: ships events, dispatches agents, `anfs bus` |
 | podman | [packages/podman](../../packages/podman/README.md) | podman and podman-compose, set up rootless |
 | pmm-network | `pmm help networks` | what a Linux host needs for pmm's networks (libvirt, dnsmasq) |

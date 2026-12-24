@@ -28,7 +28,9 @@ setup() {
   mkdir -p "$SPACES/acme/dev/sub" "$SPACES/noid"
   printf 'id: abcdefgh23\n' > "$SPACES/acme/dev/space.yml"
   printf 'name: noid\n' > "$SPACES/noid/space.yml"
-  SYSPATH="$(dirname "$(command -v yq)"):$(dirname "$(command -v bash)"):/usr/bin:/bin"
+  # nothing of this machine's: bash and yq linked in, then the system's directories
+  mkdir -p "$T/sys"; ln -s "$(command -v bash)" "$T/sys/bash"; ln -s "$(command -v yq)" "$T/sys/yq"
+  SYSPATH="$T/sys:/usr/bin:/bin"
   STATE="$HOME/.local/state"
   MONTH=$(TZ=UTC date +%Y-%m)
   FILE="$STATE/agm/interactions/$MONTH.jsonl"

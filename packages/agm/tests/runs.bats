@@ -90,8 +90,8 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   ag ls
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 2 ]
-  [ "${lines[0]}" = "0000aaa1	working	fix-core-report	maintainer	anfs-dev	acme-agent	fix-r-1	-	0s" ] ||
-    [[ "${lines[0]}" == "0000aaa1	working	fix-core-report	maintainer	anfs-dev	acme-agent	fix-r-1	-	"[0-9]s ]]
+  [ "${lines[0]}" = "0000aaa1	working	fix-core-report	anfs-dev	acme-agent	fix-r-1	-	0s" ] ||
+    [[ "${lines[0]}" == "0000aaa1	working	fix-core-report	anfs-dev	acme-agent	fix-r-1	-	"[0-9]s ]]
   [[ "${lines[1]}" == "0000bbb2	failed (timeout)	"* ]]
   ag ls --all
   [ "${#lines[@]}" -eq 3 ]
@@ -120,7 +120,7 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   fixture "$ID4" working
   ag ls
   [ "$status" -eq 0 ]
-  [ "$(cut -f1,8 <<< "$output")" = $'0000aaa1\t0.09\n0000bbb2\t~0.25\n0000ccc3\t<0.01\n0000ddd4\t-' ]
+  [ "$(cut -f1,7 <<< "$output")" = $'0000aaa1\t0.09\n0000bbb2\t~0.25\n0000ccc3\t<0.01\n0000ddd4\t-' ]
   ANFS_TABLE= ag --json ls
   run yq -p json -o json -I0 '[.[] | [.spent, .spent_usd]]' <<< "$output"
   [ "$output" = '[["0.09","0.093"],["~0.25","0.25"],["<0.01","0.001"],["-",null]]' ]
@@ -241,22 +241,22 @@ gone() {
   [ "$status" -eq 64 ]
 }
 
-@test "rules: anfsd rules --json as RULE STATUS SPACE ON AS HARNESS TOOLS; --space; --json keeps the reason" {
+@test "rules: anfsd rules --json as RULE STATUS SPACE ON HARNESS TOOLS (no AS: roles are retired); --space; --json keeps the reason" {
   cat > "$STUB/rules.json" <<'JSON'
-[{"rule":"fix-core-report","status":"disabled","space":"anfs-dev","space_id":"abcde23456","on":"report.created package=core/* to=file","as":"maintainer","harness":"acme-agent","job":"fix-{{subject}}","enabled":false,"reason":"","warnings":[],"file":"/s/space.yml"},
- {"rule":"bad","status":"invalid","space":"lgat/web","space_id":"zzzzz23456","on":"","as":"","harness":"","job":"","enabled":true,"reason":"as: is required","warnings":[],"file":"/l/space.yml"}]
+[{"rule":"fix-core-report","status":"disabled","space":"anfs-dev","space_id":"abcde23456","on":"report.created package=core/* to=file","harness":"acme-agent","job":"fix-{{subject}}","enabled":false,"reason":"","warnings":[],"file":"/s/space.yml"},
+ {"rule":"bad","status":"invalid","space":"lgat/web","space_id":"zzzzz23456","on":"","harness":"","job":"","enabled":true,"reason":"on: is required","warnings":[],"file":"/l/space.yml"}]
 JSON
   ag rules
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "fix-core-report	disabled	anfs-dev	report.created package=core/* to=file	maintainer	acme-agent	-" ]
-  [ "${lines[1]}" = "bad	invalid	lgat/web	-	-	-	-" ]
+  [ "${lines[0]}" = "fix-core-report	disabled	anfs-dev	report.created package=core/* to=file	acme-agent	-" ]
+  [ "${lines[1]}" = "bad	invalid	lgat/web	-	-	-" ]
   ag rules --space='lgat/*'
   [ "${#lines[@]}" -eq 1 ]
   ANFS_TABLE= ag --json rules --space=anfs-dev
   run yq -p json -o json -I0 '.' <<< "$output"
-  [ "$output" = '[{"rule":"fix-core-report","status":"disabled","space":"anfs-dev","on":"report.created package=core/* to=file","as":"maintainer","harness":"acme-agent","tools":null,"reason":null,"job":"fix-{{subject}}","space_id":"abcde23456","tools_from":null}]' ]
+  [ "$output" = '[{"rule":"fix-core-report","status":"disabled","space":"anfs-dev","on":"report.created package=core/* to=file","harness":"acme-agent","tools":null,"reason":null,"job":"fix-{{subject}}","space_id":"abcde23456","tools_from":null}]' ]
   ANFS_TABLE= ag --json rules --space=lgat/web
-  [[ "$output" == *'"reason":"as: is required"'* ]]
+  [[ "$output" == *'"reason":"on: is required"'* && "$output" != *'"as":'* ]]
 }
 
 @test "match: anfsd match with the line as given (--json passed on); no anfsd is 69" {
@@ -322,24 +322,24 @@ JSON
 }
 
 @test "rules: a space whose dispatcher is none shows off" {
-  printf '%s\n' '[{"rule":"r","status":"off","space":"lgat","on":"report.created","as":"m","harness":"acme-agent","reason":"dispatcher: none","job":"","space_id":"lgatlgat22","overflow":"delay","hold":20}]' > "$STUB/rules.json"
+  printf '%s\n' '[{"rule":"r","status":"off","space":"lgat","on":"report.created","harness":"acme-agent","reason":"dispatcher: none","job":"","space_id":"lgatlgat22","overflow":"delay","hold":20}]' > "$STUB/rules.json"
   ag rules
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "r	off	lgat	report.created	m	acme-agent	-" ]
+  [ "${lines[0]}" = "r	off	lgat	report.created	acme-agent	-" ] || { echo "$output"; false; }
 }
 
-@test "rules: TOOLS, each rule's tool set: the rule's or role's as declared, (default) after the read-only set (anfs-f03d)" {
+@test "rules: TOOLS, each rule's tool set: the rule's or the coordinator's as declared, (default) after the read-only set (anfs-f03d)" {
   cat > "$STUB/rules.json" <<'JSON'
-[{"rule":"fix","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"report.created","as":"maintainer","harness":"acme-agent","job":"fix-{{subject}}","reason":"","tools":["Read","Edit","Bash(agm work run:*)"],"tools_from":"role","disallowed_tools":[]},
- {"rule":"look","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"x.y","as":"maintainer","harness":"acme-agent","job":"","reason":"","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]},
- {"rule":"oc","status":"unavailable","space":"anfs-dev","space_id":"abcde23456","on":"x.y","as":"o","harness":"widget-agent","job":"","reason":"tools: widget-agent cannot be held to a tool set","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]}]
+[{"rule":"fix","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"report.created","harness":"acme-agent","job":"fix-{{subject}}","reason":"","tools":["Read","Edit","Bash(agm work run:*)"],"tools_from":"coordinator","disallowed_tools":[]},
+ {"rule":"look","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"x.y","harness":"acme-agent","job":"","reason":"","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]},
+ {"rule":"oc","status":"unavailable","space":"anfs-dev","space_id":"abcde23456","on":"x.y","harness":"widget-agent","job":"","reason":"tools: widget-agent cannot be held to a tool set","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]}]
 JSON
   ag rules
   [ "$status" -eq 0 ]
-  [ "$(cut -f1,7 <<< "$output")" = $'fix\tRead Edit Bash(agm work run:*)\nlook\tRead Grep Glob (default)\noc\tRead Grep Glob (default)' ]
+  [ "$(cut -f1,6 <<< "$output")" = $'fix\tRead Edit Bash(agm work run:*)\nlook\tRead Grep Glob (default)\noc\tRead Grep Glob (default)' ]
   ANFS_TABLE= ag --json rules
   run yq -p json -r '.[0].tools_from + " " + .[2].reason' <<< "$output"
-  [ "$output" = "role tools: widget-agent cannot be held to a tool set" ]
+  [ "$output" = "coordinator tools: widget-agent cannot be held to a tool set" ]
 }
 
 # a log of two months with the event in the second, in one of two scopes

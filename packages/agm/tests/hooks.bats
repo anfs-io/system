@@ -36,7 +36,9 @@ esac
 STUB
   chmod +x "$T/bin/wsm"
   ln -s "$PKG/home/.local/bin/agm" "$T/bin/agm"
-  export PATH="$T/bin:$PATH"
+  # nothing of this machine's: bash and yq linked in beside the stubs, then the system's directories
+  ln -s "$(command -v bash)" "$T/bin/bash"; ln -s "$(command -v yq)" "$T/bin/yq"
+  export PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin"
   S="$HOME/spaces"
 }
 

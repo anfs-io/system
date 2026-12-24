@@ -114,9 +114,6 @@ CLI_TOOL=wsm
 CLI_DESCRIPTION="spaces: directories of your sources, linked into place with their repositories"
 CLI_COMMON="list install remove cd repo"
 CLI_EX_USAGE=64
-# A lease's row: lease list's columns, and lease holder's --json (_lease_row). SINCE is the claim's
-# HH:MM and RENEWED how long ago; claimed and renewed are the times as written
-WSM_LEASE_TABLE="SPACE:space ROLE:role HOLDER:holder STATUS:status SINCE:since RENEWED:renewed_ago :id :kind :session :pid :claim :claimed :renewed :ttl :work_ttl :listener"
 # A list with no SPEC, inside an organisation's folder with ANFS_SCOPE=directory, is that
 # organisation's (lib/anfs/scope.sh; _spec_scope): --all is every one's
 WSM_ALL_OPT="-a --all: Every organisation's, wherever you are (ANFS_SCOPE=directory)"
@@ -125,7 +122,7 @@ cli_cmd list "The spaces at and below here: each one's state, and what fixes it
 The spaces the sources define, at and below the current directory (as ls: in
 a space, it and its subspaces; outside every organisation, all; --all, all).
 HARNESS is the kind of the coordinator lease's holder (the word its
-adapter gives, or shell), LEASE that lease: live and its last renewal, expired and
+adapter gives, or shell; agm session show <space>), LEASE that lease: live and its last renewal, expired and
 when, dead (its holder's process is gone), - (never held, or free). NEXT is
 the command that fixes the row, why in parentheses. STATE:
   ok             installed as space.yml says
@@ -147,7 +144,7 @@ cli_cmd show "One space: its state, its space.yml, its skills and repositories
 One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
 its files and links, then each skill and repository it declares (as skill ls
 and repo ls list them, a repository by its name), its policy
-(agm.agents.coordinator and wsm.anfs, each value's layer named: space.yml,
+(agm.coordinator and wsm.anfs, each value's layer named: space.yml,
 WSM_ANFS or wsm's default; --json merged: values, provenance, layers), its
 settings (wsm:, inherited down the spaces, each value's layer named; --json
 settings), the policy wsm install recorded beside that policy, and its
@@ -320,8 +317,10 @@ package that reads a part, keyed by the package (wsm, psm, dsm, pcm, pmm,
 agm, anfsd, telemetry, rsm, cxm, hrm, in that order), each under its
 package's one-line comment: skills: becomes psm.skills (wsm.inherit_skills
 psm.inherit), stores: and notices: dsm's, containers: pcm's, machines:
-pmm's, coordinator: agm.agents.coordinator ({harness: X} for X), agents:
-agm.agents (its hooks agm.hooks), mcp: agm.mcp, anfs: wsm.anfs, approvals:,
+pmm's, coordinator: agm.coordinator ({harness: X} for X), agents: its
+coordinator agm.coordinator, its hooks agm.hooks (its other entries,
+roles, are dropped and said: anfs-5biq8; so are agm.agents': its
+coordinator becomes agm.coordinator), mcp: agm.mcp, anfs: wsm.anfs, approvals:,
 access:, rules:, post_merge: and dispatcher: anfsd's, reports: rsm's,
 context: cxm's, people: hrm's. Each comment moves with its key (a
 commented-out key with it too), as written: nothing is reflowed. A file of
@@ -370,66 +369,6 @@ looser, not applied: the stricter stands), BY the tool that reads it (agm: the g
 overrides on top, agm guard show; anfsd: anfsd.approvals, from here)" --alias ls --arg "[spec]" \
   --example "wsm policy ls anfs/" --example "wsm policy ls anfs/marketing --json" \
   --table "SPACE:space FIELD:field VALUE:value FROM:from DECLARED:declared BY:by :id" --grant read
-cli_group lease "Leases: a role held in a space by one process at a time
-
-Leases: a role held in a space by one process at a time, in
-\$ANFS_STATE_HOME/leases/<space id>/<role>.json. Live while its process runs
-(the pid with the start time it was claimed with) and its renewal is younger
-than its TTL; anyone may take a lease that is not, even from a process that
-still runs. Claims, releases and expiries are events (lease.claimed,
-lease.released, lease.expired). A dispatched run cannot claim (exit 77)"
-cli_cmd "lease list" "Every lease of the spaces under SPEC
-
-Every lease of the spaces under SPEC (none: every space): SPACE ROLE
-HOLDER STATUS SINCE RENEWED. STATUS is listening, working, expired, dead or free" \
-  --alias ls --arg "[spec]" --table "$WSM_LEASE_TABLE" --grant read
-cli_cmd "lease holder" "Print the role's holder in the space at .
-
-Print the role's holder in the space at . (its actor, session, pid
-and status); exit 0 when the lease is live, 1 when it is free, expired or dead" \
-  --opt "--space SPEC: The space SPEC names instead of the one at ." --arg "role" --grant read --result text
-cli_cmd "lease claim" "Take the role in the space at .
-
-Take the role in the space at . when it is free, released, expired or
-held by a dead process; print the claim id. A live lease held by another is
-not taken (exit 75, its holder on stderr). Claiming again as the same holder
-renews it" \
-  --opt "--session ID: The holder's session (default: pid:<pid>)" \
-  --opt "--pid PID: The process whose life is the lease's (default: the caller's, wsm's parent)" \
-  --opt "--kind KIND: What holds it: a word its adapter gives, as shell (default: shell)" \
-  --opt "--ttl DURATION: How long a listening lease lives unrenewed (default 90s)" \
-  --opt "--work-ttl DURATION: How long a working one does (default 2h)" --arg "role"
-cli_cmd "lease renew" "Mark the lease alive now
-
-Mark the lease alive now; exit 1 when the claim is no longer the
-holder's" \
-  --opt "--claim ID: The claim id claim printed" \
-  --opt "--working: Busy, no listener: the longer TTL" --arg "role"
-cli_cmd "lease release" "Give the role up
-
-Give the role up; the cursor stays for the next holder. Exit 0 also
-when the claim had already lost the lease" \
-  --opt "--claim ID: The claim id claim printed" \
-  --opt "--reason REASON: explicit (default), session-end or clear" --arg "role"
-cli_cmd wait "Wait for the events that wake ROLE's holder
-
-Wait for the events that wake ROLE's holder in the space at ., then print
-them and exit 0. Resumes after the last event the role's holder was given (the
-lease's cursor: byte positions in the log, not event ids; from now at the very
-first claim), so nothing that happened between two holders is missed. Renews
-the lease every third of its TTL (30s) while it waits; a failed renewal is
-retried after 30s, 60s, 120s, then every 5m. After the first event it waits
-WINDOW for more and prints them together (at most 50 lines, then a count and
-the command that lists the rest). Events by the holder itself never wake it.
-Exit: 0 events printed; 1 the claim is no longer the holder's, another
-holder took over, or the holder process ended (nothing printed); 2 the
---hook form's events; 3 --max passed" \
-  --opt "--claim ID: The claim id lease claim printed" \
-  --opt "--type GLOB...: Wake on these types (repeatable; default: the space.yml's agm.agents.coordinator.wake for the coordinator role, else the ending run.* states, run.auth-required, run.rejected, run.resolved, approval.requested, approval.done|failed|expired|refused)" \
-  --opt "--window DURATION: Gather the batch for this long after the first event (default: agm.agents.coordinator.window, else 5s)" \
-  --opt "--max DURATION: Give up after this long: exit 3 with nothing printed (default: none)" \
-  --opt "--hook: A harness hook's rewake form: the batch on stderr and exit 2; nothing on stdout" \
-  --arg "role"
 anfs_move_cli space spec
 anfs_config_declare
 cli_standard
@@ -545,8 +484,8 @@ its NEXT is the command that fixes it, the reason in parentheses:
                  wsm remove SPACE takes the link (clones and your files stay).
 A space both incomplete and stale is incomplete, its NEXT naming both
 reasons. HARNESS is the kind of what holds the space's coordinator lease
-(its adapter's word, or shell; - none); LEASE its state as wsm lease
-holder judges it: live and its last renewal (live, 2m ago), expired and
+(its adapter's word, or shell; - none); LEASE its state as agm session
+show judges it: live and its last renewal (live, 2m ago), expired and
 when (expired 3h ago), dead (its holder's process is gone), - (never held,
 or released). --json keeps STATUS (ok, partial, ...) and NOTE as they were,
 and adds state, harness, lease {state, last, kind}, next and reason; and
@@ -1212,7 +1151,7 @@ _json() {
 ROWS=""
 _row() { local IFS="$ANFS_US"; ROWS+="$*"$'\n'; }
 
-# Who holds <id>'s coordinator lease at <now> (epoch), read off its file as lease holder reads
+# Who holds <id>'s coordinator lease at <now> (epoch), read off its file as agm session show reads
 # it, liveness judged the same way: CH_KIND the holder's kind, CH_OBJ {kind, session, pid}; both
 # empty when the space has no id or the lease is free, expired or dead. And wsm ls's HARNESS and
 # LEASE: LS_STATE live (listening or working), expired or dead ("" never held, or free), LS_KIND
@@ -1808,7 +1747,7 @@ WSM_MF_EXTRA+=', (select(.links != null) | [fileIndex, "E", "links: is gone: a s
 # inherit_skills: refused, each naming its new place (WSM_MOVED: <old> <new>); wsm migrate
 # rewrites them. No tool reads them any more
 WSM_MOVED="skills:psm.skills stores:dsm.stores notices:dsm.notices containers:pcm.containers
-machines:pmm.machines coordinator:agm.agents.coordinator mcp:agm.mcp agents:agm.agents anfs:wsm.anfs
+machines:pmm.machines coordinator:agm.coordinator mcp:agm.mcp agents:agm.coordinator anfs:wsm.anfs
 approvals:anfsd.approvals access:anfsd.access rules:anfsd.rules post_merge:anfsd.post_merge
 dispatcher:anfsd.dispatcher reports:rsm.reports context:cxm.context people:hrm.people
 dispatch:anfsd.rules guard:agm.hooks.before-edit.guard"
@@ -2573,13 +2512,13 @@ _space_mcp() {
 # --- The coordinator: each space's policy (agents/06b, 06b2) --------------------------------
 #
 # A space's coordinator is an agent's session that holds its coordinator lease and
-# waits for its events (wsm wait --hook). The harness's adapter extends wsm from the harness's
+# waits for its events (agm __listen --hook; agm help coordinator). The harness's adapter extends wsm from the harness's
 # package (~/.local/lib/wsm.d/<package>/): Claude Code's is anfs/claude's
 # (~/.local/lib/wsm.d/claude/hook, with the hooks it writes into ~/.claude/settings.json). wsm
 # records the policy the adapter reads, per space, at run time.
 #
 # wsm install (and wsm id --new, for an installed space it gives an id) records the space's
-# coordinator: in $ANFS_STATE_HOME/leases/<space id>/coordinator.policy, beside the role's lease
+# coordinator: in $ANFS_STATE_HOME/leases/<space id>/coordinator.policy, beside its lease
 # (one line: "claude hooks", "claude task" or "none": the harness, a value of space.yml, and how it
 # is armed), and the adapter reads that line (no yq). No file: the default, "claude hooks". wsm
 # remove deletes it. A space with no id has no coordinator (the lease's key).
@@ -2593,12 +2532,12 @@ _space_mcp() {
 CO_KEYS="harness wake window arm"
 CO_ON=true CO_ARM=hooks CO_WAKE="" CO_WINDOW="" CO_WARN=""
 
-# Parse agm.agents.coordinator's value (as compact JSON, "" when absent; anfs-98gdy: the key and
-# its schema are agm's, the policy recorded here until its resolution moves to agm, anfs-6g8un)
-# into CO_ON (true|false), CO_ARM (hooks|task), CO_WAKE (space-separated globs, "" for the
-# default), CO_WINDOW ("" for 5s) and CO_WARN (why it is treated as none). The role's keys that
-# anfsd reads (agent, model, run, ...: a coordinator anfsd runs) are not this policy's: passed over
-CO_ROLE_KEYS="agent model run session concurrency queue budget_usd tools disallowed_tools"
+# Parse agm.coordinator's value (as compact JSON, "" when absent; anfs-98gdy: the key and its
+# schema are agm's, the policy recorded here until its resolution moves to agm, anfs-6g8un) into
+# CO_ON (true|false), CO_ARM (hooks|task), CO_WAKE (space-separated globs, "" for the default),
+# CO_WINDOW ("" for 5s) and CO_WARN (why it is treated as none). The keys anfsd reads for the
+# coordinator's runs (model, budget_usd, ...) are not this policy's: passed over
+CO_RUN_KEYS="model concurrency queue budget_usd tools disallowed_tools"
 _coord_parse() {
   local c="$1" rest k v harness=claude w re
   CO_ON=true CO_ARM=hooks CO_WAKE="" CO_WINDOW="" CO_WARN=""
@@ -2606,32 +2545,32 @@ _coord_parse() {
     ""|null|'"claude"') return 0 ;;
     '"none"') CO_ON=false; return 0 ;;
     '{'*'}') ;;
-    *) CO_ON=false CO_WARN="agm.agents.coordinator: is a map of harness, wake, window, arm: treated as none"; return 0 ;;
+    *) CO_ON=false CO_WARN="agm.coordinator: is a map of harness, wake, window, arm: treated as none"; return 0 ;;
   esac
   rest="${c:1:${#c}-2}"
   re='^"([^"]*)":("([^"\\]|\\.)*"|\[[^]]*\]|[^,]*)(,|$)'
   while [[ -n "$rest" ]]; do
-    if ! [[ "$rest" =~ $re ]]; then CO_WARN="agm.agents.coordinator: cannot be read: treated as none"; break; fi
+    if ! [[ "$rest" =~ $re ]]; then CO_WARN="agm.coordinator: cannot be read: treated as none"; break; fi
     k="${BASH_REMATCH[1]}" v="${BASH_REMATCH[2]}"
     rest="${rest:${#BASH_REMATCH[0]}}"
     case "$k" in
       harness)
-        case "$v" in '"claude"') harness=claude ;; '"none"') harness=none ;; *) CO_WARN="agm.agents.coordinator: harness: is claude or none: treated as none" ;; esac ;;
+        case "$v" in '"claude"') harness=claude ;; '"none"') harness=none ;; *) CO_WARN="agm.coordinator: harness: is claude or none: treated as none" ;; esac ;;
       arm)
-        case "$v" in '"hooks"') CO_ARM=hooks ;; '"task"') CO_ARM=task ;; *) CO_WARN="agm.agents.coordinator: arm: is hooks or task: treated as none" ;; esac ;;
+        case "$v" in '"hooks"') CO_ARM=hooks ;; '"task"') CO_ARM=task ;; *) CO_WARN="agm.coordinator: arm: is hooks or task: treated as none" ;; esac ;;
       window)
         if [[ "$v" =~ ^\"(.*)\"$ ]] && anfs_lease_duration "${BASH_REMATCH[1]}" && (( REPLY > 0 )); then CO_WINDOW="${BASH_REMATCH[1]}"
         elif [[ "$v" =~ ^[0-9]+$ ]] && (( v > 0 )); then CO_WINDOW="$v"
-        else CO_WARN="agm.agents.coordinator: window: is a duration (5s, 1m): treated as none"; fi ;;
+        else CO_WARN="agm.coordinator: window: is a duration (5s, 1m): treated as none"; fi ;;
       wake)
-        if [[ "$v" != '['*']' ]]; then CO_WARN="agm.agents.coordinator: wake: is a list of event types: treated as none"; continue; fi
+        if [[ "$v" != '['*']' ]]; then CO_WARN="agm.coordinator: wake: is a list of event types: treated as none"; continue; fi
         w="${v:1:${#v}-2}" CO_WAKE=""
         while [[ "$w" =~ ^\"([a-z0-9*][a-z0-9.*_-]*)\"(,|$) ]]; do
           CO_WAKE+="${CO_WAKE:+ }${BASH_REMATCH[1]}"
           w="${w:${#BASH_REMATCH[0]}}"
         done
-        if [[ -n "$w" || -z "$CO_WAKE" ]]; then CO_WARN="agm.agents.coordinator: wake: is a list of event types (approval.requested, run.*): treated as none"; CO_WAKE=""; fi ;;
-      *) [[ " $CO_ROLE_KEYS " == *" $k "* ]] || CO_WARN="agm.agents.coordinator: has no key $k (it takes $CO_KEYS): treated as none" ;;
+        if [[ -n "$w" || -z "$CO_WAKE" ]]; then CO_WARN="agm.coordinator: wake: is a list of event types (approval.requested, run.*): treated as none"; CO_WAKE=""; fi ;;
+      *) [[ " $CO_RUN_KEYS " == *" $k "* ]] || CO_WARN="agm.coordinator: has no key $k (it takes $CO_KEYS): treated as none" ;;
     esac
   done
   if [[ -n "$CO_WARN" ]]; then CO_ON=false CO_WAKE="" CO_WINDOW="" CO_ARM=hooks; return 0; fi
@@ -2639,7 +2578,7 @@ _coord_parse() {
   return 0
 }
 
-# agm.agents.coordinator and wsm.anfs of the spaces <id>... (one yq), into CO_JSON[id] (compact
+# agm.coordinator and wsm.anfs of the spaces <id>... (one yq), into CO_JSON[id] (compact
 # JSON; absent: ""), AN_TAG[id] (wsm.anfs's YAML tag; absent: "") and AN_STR[id] (its value when a
 # string)
 declare -A CO_JSON=() CO_DONE=() AN_TAG=() AN_STR=()
@@ -2661,9 +2600,9 @@ _coord_load() {
   done < <(yq -o json -I0 "$WSM_CO_EXPR"' | select(.c != null or .t != "!!null") | {"i": fileIndex, "t": .t, "a": .a, "c": .c}' "${files[@]}" 2>/dev/null)
 }
 
-# The two of a space.yml, each null when absent: {c: agm.agents.coordinator, t: wsm.anfs's tag, a: its
+# The two of a space.yml, each null when absent: {c: agm.coordinator, t: wsm.anfs's tag, a: its
 # string}
-WSM_CO_EXPR='((.agm | select(tag == "!!map") | .agents | select(tag == "!!map") | .coordinator) // null) as $c
+WSM_CO_EXPR='((.agm | select(tag == "!!map") | .coordinator) // null) as $c
   | ((.wsm | select(tag == "!!map") | .anfs) // null) as $an
   | {"c": $c, "t": ($an | tag), "a": (($an | select(tag == "!!str")) // "")}'
 
@@ -2675,13 +2614,6 @@ _anfs_parse() {
   [[ -n "$t" ]] || return 0
   if [[ "$t" == '!!str' && ( "$v" == enabled || "$v" == none ) ]]; then AN_VAL="$v"; return 0; fi
   AN_VAL=none AN_WARN="wsm.anfs: is enabled or none: treated as none"
-}
-
-# The agm.agents.coordinator of the space.yml <file>, parsed (_coord_parse); for wsm wait
-_coord_of_file() {
-  local c=""
-  command -v yq >/dev/null 2>&1 && c=$(yq -o json -I0 "$WSM_CO_EXPR"' | select(.c != null) | .c' "$1" 2>/dev/null | tail -n 1)
-  _coord_parse "$c"
 }
 
 # Space <id>'s policy files into CL_POLICY_FILE and CL_ANFS_FILE, and its coordinator line (after
@@ -3527,7 +3459,7 @@ _schema_check() {
           _val_add "$id" warning "$at$k" "not a key of space.yml: kept, wsm does not read it" ""
         fi
         # a package's block's open map (no additionalProperties: false) takes any key: its
-        # package's (agm.agents' roles, agm.hooks' events)
+        # package's (agm.hooks' events)
       done
     fi
   done < <(WSM_SEP="$ANFS_US" yq -r '
@@ -3686,9 +3618,9 @@ _mg_file() {
 # Written as text, so the person's comments move with their keys: the file is read as entries (a
 # key, the comments and blank lines above it, its lines, the comments among them), the top's stay
 # (id, repositories, sections), the rest go to their blocks (WSM_MOVED: old agents: splits into
-# agm.agents and agm.hooks; wsm.inherit_skills is psm.inherit) in their order (x-wsm-blocks), each
-# under its package's one-line comment, its keys in its schema's order (agm.agents: coordinator
-# first), re-indented. A commented-out key (#skills:) moves the same, and a block of commented-out
+# agm.coordinator and agm.hooks, its other entries, roles, dropped and said, as agm.agents' are:
+# anfs-5biq8; wsm.inherit_skills is psm.inherit) in their order (x-wsm-blocks), each under its
+# package's one-line comment, its keys in its schema's order, re-indented. A commented-out key (#skills:) moves the same, and a block of commented-out
 # keys only is commented out (#psm:); a commented-out key no block takes (#links:) stays with the
 # top entry above it. A key of neither goes after the blocks. The result is checked against the same
 # move done by yq on the data: when they differ the file is left as it was, and said.
@@ -3761,7 +3693,7 @@ _mg_descend() {
 }
 
 # Add entry <key> <head> <body> <commented> <indent> to the file being written, at <dest> (top,
-# rest, a block, agm.agents) as <new key>
+# rest, a block) as <new key>
 G_KEY=() G_HEAD=() G_BODY=() G_COMM=() G_IND=() G_DEST=()
 _mg_put() {
   local key="$1" head="$2" body="$3" comm="$4" ind="$5" dest="$6" new="${7:-$1}" first re
@@ -3812,8 +3744,10 @@ _mg_expect() {
     | .psm.skills = $o.skills | .psm.inherit = ($o.wsm | select(tag == "!!map") | .inherit_skills)
     | .dsm.stores = $o.stores | .dsm.notices = $o.notices
     | .pcm.containers = $o.containers | .pmm.machines = $o.machines
-    | .agm.agents = ((.agm.agents // {}) * (($o.agents | select(tag == "!!map") | with_entries(select(.key != "hooks"))) // {}))
-    | .agm.agents.coordinator = (.agm.agents.coordinator // (if ($o.coordinator | tag) == "!!str" then {"harness": $o.coordinator} else $o.coordinator end))
+    | .agm.coordinator = (.agm.coordinator // (.agm.agents | select(tag == "!!map") | .coordinator)
+        // ($o.agents | select(tag == "!!map") | .coordinator)
+        // (if ($o.coordinator | tag) == "!!str" then {"harness": $o.coordinator} else $o.coordinator end))
+    | del(.agm.agents)
     | .agm.hooks = (.agm.hooks // ($o.agents | select(tag == "!!map") | .hooks))
     | .agm.mcp = (.agm.mcp // $o.mcp)
     | .wsm.anfs = (.wsm.anfs // $o.anfs) | del(.wsm.inherit_skills)
@@ -3853,6 +3787,10 @@ _mg_blocks() {
     [[ -z "${moved[$k]:-}" && "$k" != agents && "$k" != guard ]] || old=true
   done
   yq -e '(.wsm | select(tag == "!!map") | has("inherit_skills")) // false' "$out" >/dev/null 2>&1 && old=true
+  # agm.agents (roles, retired: anfs-5biq8) is an old shape too: its coordinator moves to
+  # agm.coordinator (the expression beside _mg_expect's, which moves it)
+  local agx='(.agm | select(tag == "!!map") | has("agents")) // false'
+  yq -e "$agx" "$out" >/dev/null 2>&1 && old=true
   if ! $old && yq -e 'has("id")' "$out" >/dev/null 2>&1; then
     # the new shape already: one document still
     [[ "$text"$'\n' == "$(cat -- "$out")"$'\n' ]] || { printf '%s\n' "$text" > "$out"; }
@@ -3878,7 +3816,6 @@ _mg_blocks() {
       # a commented-out key: moved as it is (a block's, or the old shape's)
       if [[ -n "${moved[$k]:-}" ]]; then
         new="${moved[$k]}" blk="${new%%.*}" new="${new##*.}"
-        [[ "${moved[$k]}" != agm.agents.* ]] || blk=agm.agents
         [[ "$k" != agents ]] || { blk=agm new=agents; }
         _mg_put "$k" "$h" "$b" true 0 "$blk" "$new"
       else
@@ -3890,10 +3827,12 @@ _mg_blocks() {
       agents)
         _mg_descend "$b" 0 "$h"
         for i in ${MGP_KEY[@]+"${!MGP_KEY[@]}"}; do
-          if [[ "${MGP_KEY[$i]}" == hooks ]]; then dest=agm; else dest=agm.agents; fi
-          _mg_put "${MGP_KEY[$i]}" "${MGP_HEAD[$i]}" "${MGP_BODY[$i]}" "${MGP_COMM[$i]}" "$MGP_IND" "$dest"
+          case "${MGP_KEY[$i]}" in
+            hooks|coordinator) _mg_put "${MGP_KEY[$i]}" "${MGP_HEAD[$i]}" "${MGP_BODY[$i]}" "${MGP_COMM[$i]}" "$MGP_IND" agm ;;
+            *) ${MGP_COMM[$i]} || MG_DID+="agents.${MGP_KEY[$i]}: dropped: roles are retired (a second standing duty is a subspace with its own coordinator; anfs-5biq8)"$'\n' ;;
+          esac
         done
-        MG_DID+="agents: into agm.agents, its hooks agm.hooks"$'\n' ;;
+        MG_DID+="agents: its coordinator into agm.coordinator, its hooks agm.hooks"$'\n' ;;
       wsm)
         _mg_descend "$b" 0 "$h"
         for i in ${MGP_KEY[@]+"${!MGP_KEY[@]}"}; do
@@ -3908,7 +3847,7 @@ _mg_blocks() {
         if [[ -n "${moved[$k]:-}" ]]; then
           new="${moved[$k]}" blk="${new%%.*}" new="${new##*.}"
           if [[ "$k" == coordinator ]]; then
-            blk=agm.agents
+            blk=agm
             if [[ "${b%%$'\n'*}" =~ ^coordinator:\ +[\"\']?(claude|none)[\"\']?(\ +#.*)?$ ]]; then
               b="coordinator: {harness: ${BASH_REMATCH[1]}}${BASH_REMATCH[2]}"$'\n'"${b#*$'\n'}"
             fi
@@ -3926,10 +3865,16 @@ _mg_blocks() {
           ind="${MGP_IND:-2}"
           for i in ${ck[@]+"${!ck[@]}"}; do
             if [[ "$k" == agm && "${ck[$i]}" == agents && "${cc[$i]}" == false ]]; then
+              # agm.agents: its coordinator is agm.coordinator; its other entries, roles, dropped
               _mg_descend "${cb[$i]}" "$ind" "${ch[$i]}"
               for o in ${MGP_KEY[@]+"${!MGP_KEY[@]}"}; do
-                _mg_put "${MGP_KEY[$o]}" "${MGP_HEAD[$o]}" "${MGP_BODY[$o]}" "${MGP_COMM[$o]}" "$MGP_IND" agm.agents
+                if [[ "${MGP_KEY[$o]}" == coordinator ]]; then
+                  _mg_put coordinator "${MGP_HEAD[$o]}" "${MGP_BODY[$o]}" "${MGP_COMM[$o]}" "$MGP_IND" agm
+                elif ! ${MGP_COMM[$o]}; then
+                  MG_DID+="agm.agents.${MGP_KEY[$o]}: dropped: roles are retired (a second standing duty is a subspace with its own coordinator; anfs-5biq8)"$'\n'
+                fi
               done
+              MG_DID+="agm.agents: its coordinator into agm.coordinator"$'\n'
             else
               _mg_put "${ck[$i]}" "${ch[$i]}" "${cb[$i]}" "${cc[$i]}" "$ind" "$k"
             fi
@@ -3977,12 +3922,11 @@ _mg_blocks() {
     [[ "$blk" == top || "$blk" == rest || " ${order[*]} " == *" $blk "* ]] || order+=("$blk")
   done
   for blk in "${order[@]}"; do
-    any=false allc=true sub=false subc=true
+    any=false allc=true
     for i in "${!G_KEY[@]}"; do
-      [[ "${G_DEST[$i]}" == "$blk" || "${G_DEST[$i]}" == "$blk.agents" ]] || continue
+      [[ "${G_DEST[$i]}" == "$blk" ]] || continue
       any=true
       [[ "${G_COMM[$i]}" == true ]] || allc=false
-      if [[ "${G_DEST[$i]}" == "$blk.agents" ]]; then sub=true; [[ "${G_COMM[$i]}" == true ]] || subc=false; fi
     done
     $any || continue
     anfs_section_comment "$blk"; title="$REPLY"
@@ -3992,7 +3936,6 @@ _mg_blocks() {
     keys=()
     p="${ANFS_SECTION_SCHEMA[$blk]:-${ANFS_SECTION_KNOWN[$blk]:-}}"
     [[ -z "$p" || ! -f "$p" ]] || mapfile -t keys < <(yq -r '(.properties // {}) | keys | .[]' "$p" 2>/dev/null)
-    ! $sub || [[ " ${keys[*]-} " == *" agents "* ]] || keys=(agents ${keys[@]+"${keys[@]}"})
     for i in "${!G_KEY[@]}"; do
       [[ "${G_DEST[$i]}" == "$blk" && " ${keys[*]-} " != *" ${G_KEY[$i]} "* ]] && keys+=("${G_KEY[$i]}")
     done
@@ -4000,18 +3943,6 @@ _mg_blocks() {
     for k in ${keys[@]+"${keys[@]}"}; do
       [[ -z "${done_k[$k]:-}" ]] || continue
       done_k[$k]=1
-      if $sub && [[ "$k" == agents ]]; then
-        if $allc; then w+="#  agents:"$'\n'; elif $subc; then w+="  #agents:"$'\n'; else w+="  agents:"$'\n'; fi
-        for o in coordinator other; do
-          for i in "${!G_KEY[@]}"; do
-            [[ "${G_DEST[$i]}" == "$blk.agents" ]] || continue
-            if [[ "$o" == coordinator ]]; then [[ "${G_KEY[$i]}" == coordinator ]] || continue
-            else [[ "${G_KEY[$i]}" != coordinator ]] || continue; fi
-            _mg_render "$i" 4 "$allc"; w+="$REPLY"
-          done
-        done
-        continue
-      fi
       for i in "${!G_KEY[@]}"; do
         [[ "${G_DEST[$i]}" == "$blk" && "${G_KEY[$i]}" == "$k" ]] || continue
         _mg_render "$i" 2 "$allc"; w+="$REPLY"
@@ -4738,9 +4669,9 @@ cmd_validate() {
     # agm's block, as agm checks it, and the policies down the tree (anfs-r43pk)
     _val_agm "$id"
     _val_policies "$id"
-    # agm.agents.coordinator and wsm.anfs, as wsm install and ls warn
+    # agm.coordinator and wsm.anfs, as wsm install and ls warn
     _coord_parse "${CO_JSON[$id]:-}"
-    [[ -z "$CO_WARN" ]] || _val_add "$id" warning agm.agents.coordinator "$CO_WARN" "${SCH_DESC[agm.agents.coordinator]:-}"
+    [[ -z "$CO_WARN" ]] || _val_add "$id" warning agm.coordinator "$CO_WARN" "${SCH_DESC[agm.coordinator]:-}"
     _anfs_parse "$id"
     [[ -z "$AN_WARN" ]] || _val_add "$id" warning wsm.anfs "$AN_WARN" "${SCH_DESC[wsm.anfs]:-}"
     if [[ -z "${VAL_ROWS[$id]:-}" ]]; then
@@ -4790,42 +4721,7 @@ cmd_event_list() {
   anfs_event_ls
 }
 
-# --- Leases (lib/anfs/lease.sh) -------------------------------------------------------------------
-#
-# A role held in a space by one process at a time; the files, their format and liveness are
-# lease.sh's. Exit codes: 64 usage, 75 (EX_TEMPFAIL) held by another, 77 (EX_NOPERM) in a run, 1
-# the documented "no".
-
-EX_TEMPFAIL=75 EX_NOPERM=77
-
-# The space at . (or --space SPEC): _LS_SID _LS_SPATH _LS_SDIR; fails when there is none or it
-# has no id
-_lease_space() {
-  local spec="${1:-}"
-  if [[ -n "$spec" ]]; then
-    _spec_ok "$spec"
-    [[ "$spec" != */ ]] || cli_usage_err "--space takes one space, not a prefix"
-    _ids_load
-    _specs_expand "$spec"
-    local id="${EXPANDED[0]}"
-    [[ -n "${SID[$id]:-}" ]] || anfs_fail_next 1 "wsm id --new $id" "$id has no id, so no lease"
-    _LS_SID="${SID[$id]}" _LS_SPATH="$id" _LS_SDIR="${SPACE_DIR[$id]}"
-    return 0
-  fi
-  anfs_event_space_at "$PWD" || fail "$EX_NOTFOUND" "not inside a space: run it in one${2:+ ($2)}"
-  [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id --new ${ANFS_EV_SPATH:-<space>}" "${ANFS_EV_SPATH:-this space} has no id, so no lease"
-  _LS_SID="$ANFS_EV_SID" _LS_SPATH="$ANFS_EV_SPATH" _LS_SDIR="${ANFS_EV_SFILE%/*}"
-}
-
-_lease_role() {
-  anfs_lease_role_ok "$1" || cli_usage_err "'$1' is not a role (a-z0-9, then a-z0-9._-)"
-}
-_lease_claim_opt() {
-  local c="${CLI_OPT[claim]:-}"
-  [[ -n "$c" ]] || cli_usage_err "--claim ID is required (the id lease claim printed)"
-  [[ "$c" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || cli_usage_err "--claim takes a claim id (a UUID)"
-  REPLY="$c"
-}
+# --- The coordinator lease, as wsm ls shows it (lib/anfs/lease.sh; agm session take holds it) -----
 
 # How long ago <epoch> was, into REPLY: 12s ago, 3m ago, 2h ago, 4d ago
 _lease_ago() {
@@ -4836,318 +4732,6 @@ _lease_ago() {
   elif (( s < 172800 )); then REPLY="$(( s / 3600 ))h ago"
   else REPLY="$(( s / 86400 ))d ago"
   fi
-}
-
-# One lease as a row (the L_* read and judged at <now>): the table's, or --json's
-_lease_row() {
-  local space="$1" role="$2" now="$3" since="-" renewed="-"
-  if [[ "$L_STATUS" != free || -n "$L_CLAIM" ]] && [[ -n "$L_CLAIMED" ]]; then
-    since="${L_CLAIMED:11:5}"
-    _anfs_lease_epoch "$L_RENEWED"; _lease_ago "$REPLY" "$now"; renewed="$REPLY"
-  fi
-  anfs_row "$space" "$role" "$L_ACTOR" "$L_STATUS" "$since" "$renewed" "$_LR_SID" "$L_KIND" \
-    "$L_SESSION" "$L_PID" "$L_CLAIM" "$L_CLAIMED" "$L_RENEWED" "$L_TTL" "$L_WTTL" "$L_LPID"
-}
-
-# `wsm lease ls [SPEC]`: reading only (no event, nothing written)
-cmd_lease_list() {
-  local spec="${1:-}" d f sid role now rows="" out
-  local -A want=() name=()
-  _ids_load
-  local id
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do [[ -z "${SID[$id]:-}" ]] || name[${SID[$id]}]="$id"; done
-  if [[ -n "$spec" ]]; then
-    out=$(_event_sids "$spec") || exit $?
-    while IFS= read -r sid; do want[$sid]=1; done <<< "$out"
-  fi
-  _anfs_lease_now; now="$REPLY"
-  for d in "$ANFS_LEASES_HOME"/*/; do
-    [[ -d "$d" ]] || continue
-    sid="${d%/}"; sid="${sid##*/}"
-    [[ -z "$spec" || -n "${want[$sid]:-}" ]] || continue
-    for f in "$d"*.json; do
-      [[ -f "$f" ]] || continue
-      role="${f##*/}"; role="${role%.json}"
-      anfs_lease_role_ok "$role" || continue
-      anfs_lease_read "$f" || true
-      anfs_lease_status "$now"
-      _LR_SID="$sid"
-      rows+=$(_lease_row "${name[$sid]:-${L_SPATH:-$sid}}" "$role" "$now")$'\n'
-    done
-  done
-  printf '%s' "$rows" | anfs_table
-}
-
-# `wsm lease holder [--space SPEC] <role>`
-cmd_lease_holder() {
-  local role="$1" now
-  _lease_role "$role"
-  _lease_space "${CLI_OPT[space]:-}" "or --space SPEC"
-  anfs_lease_paths "$_LS_SID" "$role"
-  anfs_lease_read "$_L_FILE" || true
-  _anfs_lease_now; now="$REPLY"
-  anfs_lease_status "$now"
-  _LR_SID="$_LS_SID"
-  if anfs_json_on; then
-    # lease list's object, its keys from WSM_LEASE_TABLE (no list: --space is the scope)
-    local c k=""
-    for c in $WSM_LEASE_TABLE; do k+="${k:+ }${c#*:}"; done
-    _lease_row "$_LS_SPATH" "$role" "$now" | anfs_table "SPACE ROLE HOLDER STATUS SINCE RENEWED" "$k"
-  else
-    local since="-" renewed="-"
-    if [[ -n "$L_CLAIMED" ]]; then
-      since="$L_CLAIMED"
-      _anfs_lease_epoch "$L_RENEWED"; _lease_ago "$REPLY" "$now"; renewed="$REPLY"
-    fi
-    anfs_row "$_LS_SPATH" "$role" "${L_ACTOR:--}" "$L_SESSION" "$L_PID" "$L_STATUS" "$since" "$renewed" |
-      anfs_table "SPACE ROLE HOLDER SESSION PID STATUS SINCE RENEWED" "space role holder session pid status since renewed"
-  fi
-  [[ "$L_STATUS" == listening || "$L_STATUS" == working ]]
-}
-
-# `wsm lease claim [options] <role>`
-cmd_lease_claim() {
-  local role="$1" kind="${CLI_OPT[kind]:-shell}" pid="${CLI_OPT[pid]:-$PPID}" session ttl wttl rc=0
-  _lease_role "$role"
-  [[ -z "${ANFS_RUN:-}" ]] || fail "$EX_NOPERM" "a dispatched run cannot hold a lease (ANFS_RUN is set): leases are for long-lived holders"
-  [[ "$kind" =~ ^[a-z][a-z0-9-]*$ && ${#kind} -le 32 ]] || cli_usage_err "--kind takes a word (its adapter's, as shell)"
-  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || cli_usage_err "--pid takes a process id"
-  session="${CLI_OPT[session]:-pid:$pid}"
-  [[ "$session" =~ ^[A-Za-z0-9._:@/-]{1,128}$ ]] || cli_usage_err "--session takes up to 128 of A-Za-z0-9._:@/-"
-  anfs_lease_duration "${CLI_OPT[ttl]:-$ANFS_LEASE_TTL}" && (( REPLY > 0 )) || cli_usage_err "--ttl takes a duration: 90s, 10m, 2h"
-  ttl="$REPLY"
-  anfs_lease_duration "${CLI_OPT[work-ttl]:-$ANFS_LEASE_WORK_TTL}" && (( REPLY > 0 )) || cli_usage_err "--work-ttl takes a duration: 90s, 10m, 2h"
-  wttl="$REPLY"
-  anfs_pid_alive "$pid" || fail 1 "no process $pid"
-  _lease_space "" "wsm lease claim works on the space at ."
-  anfs_lease_claim "$_LS_SID" "$_LS_SPATH" "$_LS_SDIR" "$role" "$kind" "$session" "$pid" "$ttl" "$wttl" || rc=$?
-  case "$rc" in
-    0) printf '%s\n' "$REPLY" ;;
-    75)
-      fail "$EX_TEMPFAIL" "${_LS_SPATH:-$_LS_SID}/$role is held by $L_ACTOR (session $L_SESSION, pid $L_PID, $L_STATUS since ${L_CLAIMED})" ;;
-    *) fail 1 "${_LS_SPATH:-$_LS_SID}/$role: not claimed: $ANFS_LEASE_WHY" ;;
-  esac
-}
-
-# `wsm lease renew [--working] --claim ID <role>`
-cmd_lease_renew() {
-  local role="$1" claim rc=0
-  _lease_role "$role"
-  _lease_claim_opt; claim="$REPLY"
-  _lease_space "" "wsm lease renew works on the space at ."
-  anfs_lease_renew "$_LS_SID" "$role" "$claim" "${CLI_OPT[working]:-false}" || rc=$?
-  case "$rc" in
-    0) ;;
-    1) fail 1 "${_LS_SPATH:-$_LS_SID}/$role: $claim is no longer the holder's claim" ;;
-    *) fail 1 "${_LS_SPATH:-$_LS_SID}/$role: not renewed: $ANFS_LEASE_WHY" ;;
-  esac
-}
-
-# `wsm lease release --claim ID [--reason R] <role>`
-cmd_lease_release() {
-  local role="$1" claim reason="${CLI_OPT[reason]:-explicit}"
-  _lease_role "$role"
-  _lease_claim_opt; claim="$REPLY"
-  case "$reason" in explicit|session-end|clear) ;; *) cli_usage_err "--reason takes explicit, session-end or clear" ;; esac
-  _lease_space "" "wsm lease release works on the space at ."
-  anfs_lease_release "$_LS_SID" "$_LS_SPATH" "$_LS_SDIR" "$role" "$claim" "$reason" ||
-    fail 1 "${_LS_SPATH:-$_LS_SID}/$role: not released: $ANFS_LEASE_WHY"
-}
-
-# --- wsm wait ----------------------------------------------------------------------------------
-#
-# Registers itself in the lease (listen_start: the pending cursor committed or discarded), reads
-# from the cursor (events.sh's anfs_event_follow_from: the backlog, then a tick a second), and on
-# each tick: the holder's pid (kill -0: no fork), the lease file (still this claim and this
-# listener), the batch's window, --max, and the renewal (every third of the TTL; on failure 30s,
-# 60s, 120s, then every 5m: logged once when it starts failing and once when it recovers). Ends by
-# writing the pending cursor (the positions past the batch) and the lease back to working.
-
-_WL_BACKOFF=(30 60 120 300)
-
-# A line read from the cursor: kept for the batch when its type wakes and it is not the holder's
-_wl_line() {
-  local t
-  _anfs_ev_parse "$1" || return 1
-  for t in "${_WL_TYPES[@]}"; do
-    if [[ "$EV_TYPE" == $t || "$EV_FULLTYPE" == $t ]]; then
-      [[ "$EV_ACTOR" != "$_WL_ACTOR" ]] || return 1
-      _WL_N=$(( _WL_N + 1 ))
-      (( _WL_N > 50 )) || _WL_LINES+=("$1")
-      _EV_LAST="$EV_ID"
-      if [[ -z "$_WL_FIRST" ]]; then _anfs_lease_now; _WL_FIRST="$REPLY"; fi
-      return 1
-    fi
-  done
-  return 1
-}
-
-# Log a renewal's trouble: the log only with --hook (stderr is the batch's), else a warning too
-_wl_warn() {
-  if $_WL_HOOK; then _anfs_log warn "$*"; else anfs_warn "$*"; fi
-}
-
-# Each tick: 0 keep waiting; 1 stop, with _WL_END (batch, lost, dead, max)
-_wl_tick() {
-  local now line
-  _anfs_lease_now; now="$REPLY"
-  if ! anfs_pid_alive "$_WL_HPID"; then _WL_END=dead; return 1; fi
-  { IFS= read -r line < "$_L_FILE"; } 2>/dev/null || line=""
-  if [[ "$line" != *"\"claim\":\"$_WL_CLAIM\""* || "$line" != *"\"listener\":{\"pid\":$_WL_PID,"* ]]; then
-    _WL_END=lost; return 1
-  fi
-  if [[ -n "$_WL_FIRST" ]] && (( now - _WL_FIRST >= _WL_WINDOW )); then _WL_END=batch; return 1; fi
-  if [[ -n "$_WL_MAX" ]] && (( now - _WL_START >= _WL_MAX )); then _WL_END=max; return 1; fi
-  (( now >= _WL_NEXT )) || return 0
-  # The renewal: the holder's start time first (a reused pid is not the holder)
-  anfs_pid_start "$_WL_HPID"
-  if [[ "$REPLY" != "$_WL_HPSTART" ]]; then _WL_END=dead; return 1; fi
-  local rc=0
-  anfs_lease_renew "$_WL_SID" "$_WL_ROLE" "$_WL_CLAIM" false "$_WL_PID" || rc=$?
-  case "$rc" in
-    0)
-      if (( _WL_FAILS > 0 )); then
-        _wl_warn "wait: ${_WL_SPACE}/$_WL_ROLE: the lease is renewed again (after $_WL_FAILS failed renewals)"
-      fi
-      _WL_FAILS=0 _WL_NEXT=$(( now + _WL_EVERY )) ;;
-    1) _WL_END=lost; return 1 ;;
-    *)
-      local wait="${_WL_BACKOFF[_WL_FAILS < 3 ? _WL_FAILS : 3]}"
-      _WL_FAILS=$(( _WL_FAILS + 1 ))
-      (( _WL_FAILS > 1 )) || _wl_warn "wait: ${_WL_SPACE}/$_WL_ROLE: cannot renew the lease ($ANFS_LEASE_WHY): retrying after 30s, 60s, 120s, then every 5m; it expires if this lasts past its TTL"
-      _anfs_log debug "wait: renewal $_WL_FAILS failed; the next in ${wait}s"
-      _WL_NEXT=$(( now + wait )) ;;
-  esac
-  return 0
-}
-
-# A data value of an event line (a flat string), into REPLY
-_wl_data() {
-  local data="${2#*,\"data\":}" re='[{,]"'"$1"'":"(([^"\\]|\\.)*)"'
-  REPLY=""
-  [[ "$data" =~ $re ]] || return 1
-  _anfs_ev_unq "${BASH_REMATCH[1]}"
-}
-
-# The batch, as an agent (or a person) reads it
-_wl_print() {
-  local l i w1=0 w2=0 w3=0 w4=0 since="$_WL_SINCE" what
-  local -a c1=() c2=() c3=() c4=() c5=()
-  for l in "${_WL_LINES[@]}"; do
-    _anfs_ev_parse "$l"
-    what=""
-    case "$EV_TYPE" in
-      run.resolved)
-        # what anfsd did by itself: the outcome and the verdict, why
-        _wl_data rule "$l" && what="rule $REPLY"
-        _wl_data outcome "$l" && what+=": $REPLY"
-        _wl_data verdict "$l" && what+=" ($REPLY)"
-        _wl_data detail "$l" && what+=": $REPLY" ;;
-      run.*) _wl_data rule "$l" && what="rule $REPLY" ;;
-      approval.*)
-        # the step, then what came of it: done's result, the reason and detail of the others
-        _wl_data step "$l" && what="$REPLY"
-        if _wl_data result "$l"; then what+=": $REPLY"
-        else
-          _wl_data reason "$l" && what+=" ($REPLY)"
-          _wl_data detail "$l" && what+=": $REPLY"
-        fi
-        _wl_data job "$l" && what+=" [job $REPLY]" ;;
-      message.sent)
-        # a note or a report for the coordinator: its kind, sender and first line, how to read it
-        _wl_data kind "$l" && what="$REPLY"
-        _wl_data from "$l" && what+=" from $REPLY"
-        _wl_data summary "$l" && what+=": $REPLY"
-        what+=" (agm message show ${EV_SUBJECT: -8})" ;;
-    esac
-    c1+=("${EV_TIME:0:19}Z $EV_TYPE") c2+=("${EV_SUBJECT:--}") c3+=("${EV_SPATH:-${EV_SID:-machine}}")
-    c4+=("$EV_ACTOR") c5+=("$what")
-  done
-  for i in "${!c1[@]}"; do
-    (( ${#c1[i]} <= w1 )) || w1=${#c1[i]}
-    (( ${#c2[i]} <= w2 )) || w2=${#c2[i]}
-    (( ${#c3[i]} <= w3 )) || w3=${#c3[i]}
-    (( ${#c4[i]} <= w4 )) || w4=${#c4[i]}
-  done
-  printf '%s: %d event%s since %s (%s)\n' "$_WL_SPACE" "$_WL_N" "$( (( _WL_N == 1 )) || echo s)" "$since" "$_WL_ROLE"
-  for i in "${!c1[@]}"; do
-    printf '  %-*s  %-*s  %-*s  %-*s  %s\n' "$w1" "${c1[i]}" "$w2" "${c2[i]}" "$w3" "${c3[i]}" "$w4" "${c4[i]}" "${c5[i]}" | sed 's/ *$//'
-  done
-  if (( _WL_N > 50 )); then
-    anfs_event_ls_cursor "${_WL_LINES[49]}"
-    printf '  ... %d more: wsm event ls --after %s\n' $(( _WL_N - 50 )) "$REPLY"
-  fi
-}
-
-# `wsm wait [options] --claim ID <role>`
-cmd_wait() {
-  local role="$1" t rc=0
-  _lease_role "$role"
-  _lease_claim_opt; _WL_CLAIM="$REPLY"
-  _WL_HOOK=${CLI_OPT[hook]:-false} _WL_ROLE="$role"
-  _WL_TYPES=()
-  if [[ -n "${CLI_OPT[type]:-}" ]]; then
-    while IFS= read -r t; do [[ -z "$t" ]] || _WL_TYPES+=("$t"); done <<< "${CLI_OPT[type]}"
-  fi
-  if [[ -n "${CLI_OPT[window]:-}" ]]; then
-    anfs_lease_duration "${CLI_OPT[window]}" || cli_usage_err "--window takes a duration: 5s, 1m"
-  fi
-  _WL_MAX=""
-  if [[ -n "${CLI_OPT[max]:-}" ]]; then
-    anfs_lease_duration "${CLI_OPT[max]}" && (( REPLY > 0 )) || cli_usage_err "--max takes a duration: 10m, 24h"
-    _WL_MAX="$REPLY"
-  fi
-  _lease_space "" "wsm wait works on the space at ."
-  # The coordinator's wake set and window: the space's coordinator: (06b), else the defaults
-  CO_WAKE="" CO_WINDOW=""
-  if [[ "$role" == coordinator && ( ${#_WL_TYPES[@]} -eq 0 || -z "${CLI_OPT[window]:-}" ) ]]; then
-    _coord_of_file "$ANFS_EV_SFILE"
-    [[ -z "$CO_WARN" ]] || _wl_warn "wait: $CO_WARN (the default wake set)"
-  fi
-  if [[ ${#_WL_TYPES[@]} -eq 0 ]]; then read -r -a _WL_TYPES <<< "${CO_WAKE:-$ANFS_LEASE_WAKE}"; fi
-  anfs_lease_duration "${CLI_OPT[window]:-${CO_WINDOW:-5s}}"
-  _WL_WINDOW="$REPLY"
-  _WL_SID="$_LS_SID" _WL_SPACE="${_LS_SPATH:-$_LS_SID}"
-  # Who listens: this process, with its start time
-  _WL_PID=$$
-  anfs_pid_start "$_WL_PID" || fail 1 "cannot read this process's start time (ps)"
-  local lpstart="$REPLY"
-  anfs_lease_listen_start "$_WL_SID" "$role" "$_WL_CLAIM" "$_WL_PID" "$lpstart" || rc=$?
-  case "$rc" in
-    0) ;;
-    1) $_WL_HOOK || warn "$_WL_SPACE/$role: $_WL_CLAIM is not the live holder's claim"; exit 1 ;;
-    *) fail 1 "$_WL_SPACE/$role: cannot wait: $ANFS_LEASE_WHY" ;;
-  esac
-  _WL_HPID="$L_PID" _WL_HPSTART="$L_PSTART" _WL_ACTOR="$L_ACTOR"
-  _WL_EVERY=$(( L_TTL / 3 ))
-  (( _WL_EVERY > 0 )) || _WL_EVERY=1
-  _anfs_lease_now; _WL_START="$REPLY"
-  _WL_NEXT=$(( _WL_START + _WL_EVERY )) _WL_FAILS=0 _WL_FIRST="" _WL_N=0 _WL_LINES=() _WL_END=""
-  # Ended from outside (the hook's timeout, ^C): the lease back to working when it is still ours
-  trap '_anfs_log debug "wait: ended by a signal"; anfs_lease_listen_end "$_WL_SID" "$_WL_ROLE" "$_WL_CLAIM" "$_WL_PID" false || true; exit 143' TERM HUP
-  trap 'anfs_lease_listen_end "$_WL_SID" "$_WL_ROLE" "$_WL_CLAIM" "$_WL_PID" false || true; exit 130' INT
-  anfs_event_cursor_read "$_L_CURSOR" >/dev/null 2>&1 || true
-  if [[ -n "$_EV_CAT" ]]; then _WL_SINCE="${_EV_CAT:11:8}Z"; else _anfs_lease_iso "$_WL_START"; _WL_SINCE="${REPLY:11:8}Z"; fi
-  ANFS_EVENT_DIRS=("$ANFS_EVENT_HOME/$_WL_SID") ANFS_EVENT_EVERY=false
-  rc=0
-  anfs_event_follow_from "$_L_CURSOR" _wl_line "" _wl_tick || rc=$?
-  trap - TERM HUP INT
-  case "$_WL_END" in
-    batch)
-      rc=0
-      anfs_lease_listen_end "$_WL_SID" "$role" "$_WL_CLAIM" "$_WL_PID" || rc=$?
-      if (( rc == 1 )); then exit 1; fi
-      (( rc == 0 )) || _wl_warn "wait: $_WL_SPACE/$role: cannot save where this batch ends: it will be delivered again"
-      if $_WL_HOOK; then _wl_print >&2; exit 2; fi
-      _wl_print
-      exit 0 ;;
-    max)
-      anfs_lease_listen_end "$_WL_SID" "$role" "$_WL_CLAIM" "$_WL_PID" || true
-      exit 3 ;;
-    *)
-      _anfs_log debug "wait: $_WL_SPACE/$role: $_WL_END"
-      exit 1 ;;
-  esac
 }
 
 # wsm ls's STATE, one meaning each (the person's, 2026-12-24), with NEXT, what fixes the row:
@@ -5294,7 +4878,7 @@ _ls_state() {
 
 # The sections of space.yml other tools read (anfs-860hm, anfs-98gdy): wsm ls --json gives each
 # space's blocks, by package, as written, so no tool reads a space.yml itself (dsm its dsm:, agm its
-# agm:, anfsd its anfsd: and agm.agents' roles, ...). Every top-level map but the space's own keys
+# agm:, anfsd its anfsd: and agm.coordinator, ...). Every top-level map but the space's own keys
 # (id, repositories, sections) and wsm's block; the old shape's keys (WSM_MOVED) are none (the file
 # is invalid: wsm migrate)
 # Each document's blocks, merged by file (a space.yml of two documents is one object), a line each:

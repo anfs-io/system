@@ -34,7 +34,9 @@ setup() {
   printf '#!/bin/sh\necho "anfs bus $*" >> "$STUB/calls"\n' > "$HOME/.local/bin/anfs-bus"
   chmod +x "$T/anfsd" "$HOME/.local/bin/anfs-bus"
   printf 'ANFSD_BIN=%s\n' "$T/anfsd" > "$HOME/.config/anfsd/anfsd.local.env"
-  export PATH="$HOME/.local/bin:$PATH"
+  # nothing of this machine's: bash and yq linked in, then the system's directories
+  mkdir -p "$T/sys"; ln -s "$(command -v bash)" "$T/sys/bash"; ln -s "$(command -v yq)" "$T/sys/yq"
+  export PATH="$HOME/.local/bin:$T/sys:/usr/bin:/bin:/usr/sbin:/sbin"
   RUNS="$HOME/.local/state/anfsd/runs"
   PAUSED="$HOME/.local/state/anfsd/paused"
   REC="$HOME/.local/state/agm/upgrade"

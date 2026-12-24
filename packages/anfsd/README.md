@@ -4,8 +4,8 @@ anfsd, the anfs service (anfs-io/runtime, Go), run as a service of yours, and `a
 rules and pause are agm's: `agm run ls`, `agm rules`, `agm pause`; the approvals and unhandled work
 are messages, answered with `agm message`). anfsd ships every line of the event log (`~/.local/state/anfs/events/`) to the NATS stream
 `ANFS`, exactly once per event id; runs the dispatch rules of the installed spaces (`anfsd.rules` in
-`space.yml`, each `on:` an event and `wake: <role>`, a role of `agm.agents`; the old `dispatch:` is
-refused: `wsm migrate` rewrites it), each run an agent CLI in its own job, supervised, and lands what a run committed as
+`space.yml`, each `on:` an event and `wake: coordinator`; the old `dispatch:` is
+refused: `wsm migrate` rewrites it), each run a headless run of the space's coordinator with the rule's prompt (`agm.coordinator`'s model, budget and tools, a rule's `model:` and `budget_usd:` over them) in its own job, supervised, and lands what a run committed as
 the person approves each step (`land:`, `anfsd.approvals`; `agm message answer`); and follows `podman events`, writing what containers and
 pods do as `container.*` and `pod.*` events in the machine scope; and records what other layers
 publish to NATS directly (its consumer `anfsd-recorder`) into `<scope>/<YYYY-MM>.bus.jsonl` beside
@@ -58,16 +58,12 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
 ## What it puts where
 
 - The service: `io.anfs.anfsd` (launchd) or `anfsd.service` (systemd user: after
-  `anfs-nats.service`, `KillMode=process`), running `<anfsd> run`. On Linux the long-running
-  agents (agm) are not in its control group: anfsd starts each in a transient scope of its own
-  (`systemd-run --user --scope`, `anfs-agent-<space id>-<role>-<epoch>.scope`), so a stop or
-  restart of the unit leaves them running and the next anfsd adopts them. `anfs bus status` has
-  an `agents <space>` row per space that has some (agm status: state, spend of budget).
+  `anfs-nats.service`, `KillMode=process`), running `<anfsd> run`. Long-running agents (`agm up`, `ANFSD_AGENTS`, the
+  `agents` row of `anfs bus status`) are retired (anfs-5biq8).
 - `~/.local/lib/anfsd/anfsd.sh` (one link): anfsd's library, the operations on its state that
-  work with anfsd down, which agm sources for its run, pause, message and long-running agent
+  work with anfsd down, which agm sources for its run, pause and message
   commands (anfs-72pd1, anfs-iwpr3): `anfsd_pid`, `anfsd_reload` (SIGHUP), `anfsd_wake` (SIGUSR1), `anfsd_paused`,
-  `anfsd_pause`, `anfsd_resume`, `anfsd_agent_wish <space id> <role> up|down <by>`,
-  `anfsd_agent_state`, `anfsd_agent_log`, `anfsd_runs` (TSV), `anfsd_run_find`, `anfsd_run_read
+  `anfsd_pause`, `anfsd_resume`, `anfsd_runs` (TSV), `anfsd_run_find`, `anfsd_run_read
   <id> record|event|prompt|log|verify|dismissed`, `anfsd_run_has`, `anfsd_run_pending`,
   `anfsd_run_cancel`, `anfsd_redispatch_request`; for `agm message` and `anfs bus status`'s inbox
   row, `anfsd_approvals` (TSV), `anfsd_approval_find`, `anfsd_approval_read <id>

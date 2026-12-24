@@ -1,14 +1,14 @@
 version: 0.52.0-dev.1
 author: rjayroach
-description: "agm, the agent manager: agents, harnesses, and what each runs"
+description: "agm, the agent manager: harnesses, what each runs, and each space's coordinator"
 categories: [ai]
 # anfs: its library and shell helpers (_anfs_cd, which agm work cd calls); wsm: the spaces
 # (their agm: block, skills, the leases, the repositories a job can hold); psm: the user
-# scope's skills (agm sync). The runs, the pause flag, the long-running agents and the approvals
+# scope's skills (agm sync). The runs, the pause flag and the approvals
 # (agm message) are anfsd's
 # (anfs/anfsd): agm does them through anfsd's library (~/.local/lib/anfsd, anfs/anfsd's: its
 # operations, never its files; without it, no state to read and what asks anfsd is 69) and needs
-# anfsd only to act (anfsd rules, match, render; a running agent), so agm is in the base and
+# anfsd only to act (anfsd rules, match, render), so agm is in the base and
 # anfsd is not a dependency. anfs/anfsd
 # depends on agm: its dispatch runs agm work new, path and env for a rule's job:, so every host
 # that runs anfsd has them
@@ -18,22 +18,20 @@ depends:
   - psm
 # ~/.local/lib/agm is one link: its libraries, sourced by agm: the run commands (runs.sh), the
 # guard (guard.sh), lifecycle hooks (hooks.sh), jobs (work.sh), interaction candidates
-# (interaction.sh) and messages (message.sh)
+# (interaction.sh), messages (message.sh), sessions (sessions.sh) and the coordinator
+# (coordinator.sh). ~/.local/share/agm/coordinator.md: the coordinator's instructions, agm's
 links: [.local/lib/agm/]
 # rpc: true lets anfs rpc run agm (the tool this package ships); which commands are reads is agm's
-# cli_cmd --grant read. ui/ is its plugin for anfs/ui (the agents of a space, the harnesses)
-# section: its block of space.yml, agm: (agents, hooks, mcp), by its schema (section.schema.yml:
+# cli_cmd --grant read. ui/ is its plugin for anfs/ui (the harnesses, a space's hooks)
+# section: its block of space.yml, agm: (coordinator, hooks, mcp), by its schema (section.schema.yml:
 # the space-sections contract, lib/anfs/sections.sh); wsm validate checks it, wsm new asks agm
-# section for it. kinds: the kind agm owns (the kinds
-# register, core's lib/anfs/kinds): agents/<name>/agent.yml
+# section for it. It owns no catalog kind (agents/<name>/agent.yml retired: anfs-5biq8)
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
   ui: {plugin: ui}
   rpc: true
   section: section.schema.yml
-  kinds:
-    - {name: agents, noun: agent, summary: "Agents: harnesses, and what each runs"}
   # keeps: what only it reads and writes, its jobs and leases among them (core AGENTS.md, "One
   # tool keeps each kind")
   keeps: {state: [agm]}

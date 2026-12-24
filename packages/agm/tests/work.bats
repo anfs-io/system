@@ -30,6 +30,9 @@ setup() {
   export ANFS_LIB="$(cd "$CORE/distro/lib/anfs" && pwd)"
   export ANFS_GITHUB="file://$T/bare"
   AGM="$CORE/packages/agm/home/.local/bin/agm"
+  # nothing of this machine's: bash and yq linked in, then the system's directories
+  mkdir -p "$T/sys"; ln -s "$(command -v bash)" "$T/sys/bash"; ln -s "$(command -v yq)" "$T/sys/yq"
+  export PATH="$T/sys:/usr/bin:/bin:/usr/sbin:/sbin"
   # anfs-io's organisation as the tool's own list has it, on this machine's list
   org anfs origin=anfs-io
   CORE_SRC=$(mksource anfs/kernel system)

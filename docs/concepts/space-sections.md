@@ -18,10 +18,9 @@ psm:
 dsm:
   stores: {docs: docs}
 
-# agm: the agents that work in the space, what their sessions get, the hooks around them
+# agm: the space's coordinator, what its agents' sessions get, the hooks around them
 agm:
-  agents:
-    coordinator: {harness: claude}
+  coordinator: {harness: claude}
   mcp: [{name: crm, url: "https://crm.example/mcp"}]
 
 # anfsd: what an event starts, who approves landing it, what a dispatched run may reach
@@ -33,7 +32,7 @@ A block is the package's part of the file, and the package is its **contributor*
 a block the keys are the package's own words, and only that package reads them; another tool
 asks it, or takes the block from `wsm ls --json`'s `sections`. The blocks come in one order: wsm
 (`on_enter`, `anfs`); what the space has: psm, dsm, pcm (containers), pmm (machines); who works
-in it: agm (the agents, their hooks and MCP servers), anfsd (approvals, access, rules); what
+in it: agm (the coordinator, the hooks and MCP servers of agents' sessions), anfsd (approvals, access, rules); what
 watches and reports: telemetry, rsm, cxm, hrm. `wsm validate` checks each block against its
 package's schema, never the order.
 
@@ -113,7 +112,7 @@ packages: it calls whatever the installed packages declare. The contract is
    the toolkit API: the write is `wsm new`.
 
 A package with no command (anfsd, telemetry) declares its schema alone; `wsm new` leaves its block
-out. dsm (`stores`), psm (`skills`) and agm (`agents`, `mcp`) are the examples of contributors;
+out. dsm (`stores`), psm (`skills`) and agm (`coordinator`, `mcp`) are the examples of contributors;
 anfsd, cxm, rsm, hrm, pcm and pmm declare their schemas.
 
 ## The older shape

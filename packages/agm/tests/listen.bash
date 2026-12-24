@@ -1,14 +1,31 @@
-# What listen.bats and listen-idle.bats share: a space acme with a lease, holders (`sleep`
-# processes), listeners in the background with their output, exit status and pid in files, events
-# emitted into acme, the fake clock (lease.sh's ANFS_LEASE_NOW) and waits on a condition. PATH is
-# the system's directories and the ones bash and yq are in.
+# What coordinator.bats, listen.bats and listen-idle.bats share: agm and wsm from this checkout, a
+# space acme (wsm's, installed from a test source: wsm's helper.bash) with a lease, holders (`sleep`
+# processes), listeners (agm __listen) in the background with their output, exit status and pid in
+# files, events emitted into acme, the fake clock (lease.sh's ANFS_LEASE_NOW) and waits on a
+# condition. PATH is a bin of links (bash, yq, and wsm: agm calls wsm ls --json) first, then the
+# system's directories, nothing else: no ppm, no session host, no harness.
 
-load helper
+load ../../wsm/tests/helper
+
+# agm and wsm from this checkout (wsm_setup's WSM is the calling package's: set again), the bin
+agm_setup() {
+  wsm_setup
+  unset "${!AGM_@}"
+  WSM="$(cd "$BATS_TEST_DIRNAME/../../wsm/home/.local/bin" && pwd)/wsm"
+  AGM="$(cd "$BATS_TEST_DIRNAME/../home/.local/bin" && pwd)/agm"
+  local b="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$b"
+  ln -s "$(command -v bash)" "$b/bash"
+  ln -s "$(command -v yq)" "$b/yq"
+  ln -s "$WSM" "$b/wsm"
+  PATH="$b:/usr/bin:/bin:/usr/sbin:/sbin"
+  export PATH USER=tester TMPDIR="$BATS_TEST_TMPDIR"
+}
+
+agm() { "$AGM" "$@"; }
 
 listen_setup() {
-  wsm_setup
-  PATH="$(dirname "$(command -v bash)"):$(dirname "$(command -v yq)"):/usr/bin:/bin:/usr/sbin:/sbin"
-  export PATH USER=tester TMPDIR="$BATS_TEST_TMPDIR"
+  agm_setup
   mksource acme >/dev/null
   space_def acme <<<'id: acmeroot22'
   wsm install acme >/dev/null
@@ -37,12 +54,12 @@ clock() {
 }
 now() { cat "$CLOCK"; }
 # claim [args]: a holder and its claim (C)
-claim() { holder; C=$(wsm lease claim --pid "$HP" --session s1 "$@" coordinator); }
-# listen <n> [args...]: wsm wait in the background; l<n>.out .err .rc .pid
+claim() { holder; C=$(agm session take --pid "$HP" --session s1 "$@"); }
+# listen <n> [args...]: agm __listen in the background; l<n>.out .err .rc .pid
 listen() {
   local n="$1"
   shift
-  ( "$WSM" wait "$@" > "$T/l$n.out" 2> "$T/l$n.err" 3>&- &
+  ( "$AGM" __listen "$@" > "$T/l$n.out" 2> "$T/l$n.err" 3>&- &
     echo $! > "$T/l$n.pid"
     rc=0; wait $! || rc=$?
     echo "$rc" > "$T/l$n.rc" ) 3>&- &

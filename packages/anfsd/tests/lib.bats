@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # anfsd's library (home/.local/lib/anfsd/anfsd.sh, anfs-72pd1): the operations a tool above anfsd
-# does on its state with anfsd down (agm's run, pause and long-running agent commands, whose own
+# does on its state with anfsd down (agm's run and pause commands, whose own
 # suites run them through agm), sourced as agm sources it, against files the tests make. A temp
 # HOME; the stand-in anfsd is a process that notes its signals.
 # Run: bats packages/anfsd/tests/lib.bats </dev/null
@@ -66,31 +66,6 @@ sleeper() {
   [ "$output" = resumed ] && [ ! -e "$STATE/paused" ]
   for _ in $(seq 50); do [[ -f "$T/signals" ]] && break; sleep 0.1; done
   grep -qx hup "$T/signals"
-}
-
-@test "agent wish and state: up and down replace each other (0700); the record as a line; none is 1; unreadable" {
-  lib 'anfsd_agent_state abcde23456 coordinator || echo "rc $?"'
-  [ "$output" = $'-\t-\t-\t-\t-\t-\t-\t-\t-\t-\nrc 1' ]
-  lib 'anfsd_agent_wish abcde23456 coordinator up shell:t && anfsd_agent_state abcde23456 coordinator || true'
-  d="$STATE/agents/abcde23456/coordinator"
-  [[ "$(cat "$d/up")" =~ ^up\ 20[0-9-]+T[0-9:]+Z\ by\ shell:t$ ]] && [ ! -e "$d/down" ]
-  [ "$(stat -f %Lp "$d" 2>/dev/null || stat -c %a "$d")" = 700 ]
-  [[ "$output" == *$'\tup' ]]
-  lib 'anfsd_agent_wish abcde23456 coordinator down "shell:t (attach)"'
-  [[ "$(cat "$d/down")" == "down "*" by shell:t (attach)" ]] && [ ! -e "$d/up" ]
-  printf '{"state":"running","pid":42,"restarts":1,"spent_usd":0.5,"updated":"u","since":"s","session":"blocked","waiting":"a question"}\n' > "$d/state.json"
-  lib 'anfsd_agent_state abcde23456 coordinator'
-  [ "$status" -eq 0 ] && [ "$output" = $'running\t42\t1\t-\t0.5\tu\ts\tblocked\ta question\tdown' ]
-  echo '{not json' > "$d/state.json"
-  lib 'anfsd_agent_state abcde23456 coordinator'
-  [ "$status" -eq 0 ] && [[ "$output" == $'unreadable\t'* ]]
-  lib 'anfsd_agent_wish abcde23456 coordinator sideways shell:t || echo "rc $?"'
-  [ "$output" = "rc 64" ]
-  lib 'anfsd_agent_log abcde23456 coordinator || echo none'
-  [ "$output" = none ]
-  echo "a turn" > "$d/out.log"
-  lib 'anfsd_agent_log abcde23456 coordinator; anfsd_agent_home abcde23456 coordinator; echo "$REPLY"'
-  [ "$output" = $'a turn\n'"$d" ]
 }
 
 @test "runs: the records as TSV, a run by its last 8 (none 1, several 2), its records, pending spool bytes, cancel" {
