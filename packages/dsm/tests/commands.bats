@@ -343,13 +343,13 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   cd "$HOME/code"
   run dsm git check commit-msg "$m"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"refused"*"acme"*"--trailer"* ]]
+  [[ "$output" == *"trailer.block"*"fail"*"acme"*"--trailer"* ]] || { echo "$output"; false; }
   printf 'block\n\nDsm-Item: acme-k3q7\nCo-Authored-By: A <a@example.com>\n' > "$m"
   run dsm git check commit-msg "$m"
   [ "$status" -eq 0 ] && [ -z "$output" ]
   printf 'none\n' > "$m"
   run dsm git check commit-msg "$m"
-  [ "$status" -eq 0 ] && [[ "$output" == *"warning: dsm: this commit names no item"* ]]
+  [ "$status" -eq 0 ] && [[ "$output" == *"trailer.none"*"warn"*"names no item"* ]]
   printf 'Merge x\n\nDsm-Item: a\n\nB: c\n' > "$m"
   run dsm git check commit-msg "$m"
   [ "$status" -eq 0 ] && [ -z "$output" ]

@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # dsm git check commit-msg, as core's git hook runner calls it (anfs-ov2uo, anfs-860hm,
 # anfs-0iq1y): in a repo a docs store counts, a commit with no Dsm-Item: trailer gets a warning;
-# one whose Dsm-Item: is in a paragraph above the last (git reads only the last) is refused. The
+# one whose Dsm-Item: is in a paragraph above the last (git reads only the last) is refused; each
+# a row of the validate group's (anfs-g2buy), on stderr. The
 # repos use the runner (distro/lib/anfs/git-hooks) through core.hooksPath, its checker dsm alone
 # (ANFS_GIT_CHECKERS); dsm has no piece (the check took its place).
 # Run: bats packages/dsm/tests/hooks.bats </dev/null
@@ -26,8 +27,9 @@ commit() { run git -C "$HOME/$1" commit -q --allow-empty -m "$2"; }
   before=$(git -C "$HOME/repo" rev-list --count HEAD)
   commit repo "work, no trailer"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"warning: dsm: this commit names no item: no Dsm-Item: trailer (this repo is one the store anfs counts)"* ]]
+  [[ "$output" == *"commit message"*"trailer.none"*"warn"*"names no item: no Dsm-Item: trailer (a repo the store anfs counts)"* ]] || { echo "$output"; false; }
   [[ "$output" == *"one line per item it serves"* ]]
+  [[ "$output" == *"dsm git check commit-msg: 1 warn"* && "$output" == *"git commit --amend --no-edit --trailer 'Dsm-Item: <id>'"* ]] || { echo "$output"; false; }
   [ "$(git -C "$HOME/repo" rev-list --count HEAD)" -eq $(( before + 1 )) ]
   # the store's own repo too
   commit docs "a doc, no trailer"
@@ -83,8 +85,9 @@ commit() { run git -C "$HOME/$1" commit -q --allow-empty -m "$2"; }
   before=$(git -C "$HOME/repo" rev-list --count HEAD)
   commit repo "$(printf 'split\n\nDsm-Item: anfs-k3q7\n\nCo-Authored-By: A <a@example.com>')"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"dsm: refused: a Dsm-Item: trailer is not in the message's last paragraph"*"the store anfs counts"* ]]
-  [[ "$output" == *"Put the trailers in one block at the end"*"git commit --trailer"* ]]
+  [[ "$output" == *"trailer.block"*"fail"*"a Dsm-Item: trailer above its last paragraph"*"the store anfs counts"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"put the trailers in one block at the end"*"git commit --trailer"* ]]
+  [[ "$output" == *"git commit -e -F "*"COMMIT_EDITMSG"* ]] || { echo "$output"; false; }
   [ "$(git -C "$HOME/repo" rev-list --count HEAD)" -eq "$before" ]
   grep -q '^Dsm-Item: anfs-k3q7$' "$HOME/repo/.git/COMMIT_EDITMSG"
   # in the last block and another too: refused

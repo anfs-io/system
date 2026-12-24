@@ -453,7 +453,8 @@ _fmt_git_show_records() {
 # dsm store list), a message with a Dsm-Item: trailer in a paragraph before its last is refused
 # (dsm reads it, trailers.awk; git and what reads git's trailer block do not): the trailers go in
 # one block at the end, git commit --trailer. One with no Dsm-Item: at all is warned, the commit
-# made. A merge's, a fixup!/squash!/amend! commit's, an empty message, a repo no store counts and
+# made. Each is a row of the validate group's (anfs_finding: trailer.block fail, trailer.none
+# warn), which core's git check prints. A merge's, a fixup!/squash!/amend! commit's, an empty message, a repo no store counts and
 # anything it cannot read: nothing, 0 (the hook runner calls it, anfs-0iq1y; anfs-860hm)
 _fmt_git_check_commit_msg() {
   local msg="${1:-}" text final="" other=0 w n here i c store=""
@@ -481,16 +482,12 @@ _fmt_git_check_commit_msg() {
   done
   [[ -n "$store" ]] || return 0
   if (( other > 0 )); then
-    {
-      printf 'dsm: refused: a Dsm-Item: trailer is not in the message'"'"'s last paragraph, so git (and what reads its trailers) does not see it (this repo is one the store %s counts).\n' "$store"
-      printf '  Put the trailers in one block at the end, no blank line between them: git commit --trailer "Dsm-Item: <id>" --trailer "Co-Authored-By: ...". The message is kept in %s: git commit -e -F %s\n' "$msg" "$msg"
-    } >&2
+    anfs_finding "commit message" trailer.block fail "a Dsm-Item: trailer above its last paragraph, which git does not read (a repo the store $store counts): put the trailers in one block at the end, git commit --trailer; the message is kept in $msg" \
+      fix="git commit -e -F $msg"
     return 1
   fi
-  {
-    printf 'warning: dsm: this commit names no item: no Dsm-Item: trailer (this repo is one the store %s counts).\n' "$store"
-    printf '  Add one line per item it serves, Dsm-Item: <id>, then git commit --amend; the release gate looks for them.\n'
-  } >&2
+  anfs_finding "commit message" trailer.none warn "names no item: no Dsm-Item: trailer (a repo the store $store counts); add one line per item it serves, the release gate looks for them" \
+    fix="git commit --amend --no-edit --trailer 'Dsm-Item: <id>'"
   return 0
 }
 
