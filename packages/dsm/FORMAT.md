@@ -55,7 +55,7 @@ matter, 2.9):
   GLOSSARY.md                     optional: the developers' glossary, one a store (2.13)
   notices/<id>.yml                a notice, in a store that is a register: written by dsm notice only (2.12)
   notices/<id>.qa.yml             its responses (2.12, 2.10's shape)
-  MIGRATION.md                    written once by `dsm migrate`: old path → id
+  MIGRATION.md                    written once by the format 1 migration (gone): old path → id, its ids kept
 ```
 
 - **[lint: frontmatter]** a `.md` file directly under `units/` or `items/` (not an attachment of

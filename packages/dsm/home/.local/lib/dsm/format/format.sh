@@ -71,19 +71,11 @@ _fmt_register_only() {
   [[ -d "$FMT_SRC/notices" && -f "$FMT_SRC/$DSM_STORE_FILE" && ! -d "$FMT_SRC/items" && ! -d "$FMT_SRC/units" ]]
 }
 
-# 0 when the source is in format 2 (it has items/, or units/ with no plan directories); else a
+# 0 when the source is a docs store (it has items/ or units/, or is a register only); else a
 # failure naming the way on
 _fmt_require_v2() {
-  local d
   [[ -d "$FMT_SRC/items" ]] && return 0
   _fmt_register_only && return 0
-  shopt -s nullglob
-  for d in "$FMT_SRC"/units/*/*/plan.md "$FMT_SRC"/units/*/*/log.md; do
-    shopt -u nullglob
-    anfs_fail_next 1 "dsm migrate $(anfs_display "$FMT_SRC") -n" \
-      "$(anfs_display "$FMT_SRC") is in format 1 (units/<unit>/NN-name/plan.md): migrate it to format 2"
-  done
-  shopt -u nullglob
   [[ -d "$FMT_SRC/units" ]] ||
     anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC") is not a docs store (no items/ or units/)"
 }
@@ -1108,11 +1100,7 @@ _fmt_lint() {
     [[ "$base" != .* ]] || continue
     if [[ "$rel" == units/* ]]; then
       if [[ -d "$f" ]]; then
-        if [[ -n "${U_FILE[$base]:-}" ]] && compgen -G "$f/*/plan.md" >/dev/null || compgen -G "$f/*/log.md" >/dev/null; then
-          _lint "$rel/" 0 path error "a unit's plan directories (format 1): dsm migrate moves them to items/"
-        else
-          _lint "$rel/" 0 path error "a directory in units/: a unit is units/<unit>.md, its attachments units/<unit>.<part>"
-        fi
+        _lint "$rel/" 0 path error "a directory in units/: a unit is units/<unit>.md, its attachments units/<unit>.<part>"
         continue
       fi
       stem="${base%.md}"

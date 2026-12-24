@@ -39,18 +39,13 @@ setup() {
   [ "${#lines[@]}" -eq 1 ]
 }
 
-@test "list --json: the fields, after, aka and needs; another directory; format 1 is refused" {
+@test "list --json: the fields, after, aka and needs; another directory" {
   run dsm ls --json
   [ "$(jf "$output" '.[1] | "\(.aka | join(",")) \(.created) \(.path | sub(".*/"; ""))"')" = "alpha/01 2026-12-01 acme-k3q7-build-the-one.md" ]
   [ "$(jf "$output" '.[2] | "\(.after | join(",")) \(.needs)"')" = "acme-k3q7 person" ]
   cd "$HOME"
   run dsm ls docs
   [ "${#lines[@]}" -eq 3 ]
-  file old/units/a.md "---\nstatus: x\n---\n"
-  file old/units/a/01-one/plan.md "# 01\n"
-  run dsm ls old
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"dsm migrate"* ]]
 }
 
 @test "show: by id, by an old name, by path; its fields, its files; a unit; no such ref is exit 1" {

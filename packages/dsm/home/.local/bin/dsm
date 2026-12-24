@@ -587,7 +587,7 @@ source's units. Run it again when the units change." --arg "[dir]" \
   --opt "--out dir: Where to write them" \
   --opt "--types: Also set each form's GitHub issue type (Bug, Task, Feature): only where the organization has them"
 
-cli_cmd migrate "Move a store onto dsm's files; or a source from format 1 to 2, 2 to 2.1
+cli_cmd migrate "Move a store onto dsm's files; or its documents to format 2.1
 
 With no --to: the store onto dsm's own files (FORMAT.md 2.6, 7). Its
 .anfs/store.yml (prefix, docs, planned, priorities, format) made from its old
@@ -600,12 +600,6 @@ trailer names them (every branch here, in its repos and itself), so their
 progress is kept: from then commits carry Dsm-Item: <id>. Run it again to
 map what came with the old trailer since (another host, not updated yet).
 
-A source still in format 1, or --to 2: plans' directories moved with git mv
-to items/<id>-<slug>.md (and .log.md, and their other files), BACKLOG.md's
-entries split into items, statuses mapped to state, links rewritten, units
-given their front matter and lists, MIGRATION.md written (old path → id, and
-what to review). It is idempotent: what MIGRATION.md maps keeps its id.
-
 --to 2.1 (FORMAT.md 2.9): front matter written in place on every document
 that lacks it: type (its place: the directory, the part name), title (its #
 heading), date (a date in its heading or first lines, a **Date:** line, else
@@ -615,7 +609,7 @@ mapped (a snapshot has none), objective made description; format: 2.1 in
 .anfs/store.yml. Nothing moves but with --move: a document whose type has a
 home elsewhere (a standard to standards/), links to it rewritten. -n says
 what it would do." \
-  --opt "--to version: 2 (from format 1) or 2.1 (documents, typed by front matter)" \
+  --opt "--to version: 2.1 (documents, typed by front matter)" \
   --opt "--move: With --to 2.1: move a typed document to its type's home, rewriting links" \
   --opt "-n --dry-run: Say what it would do; change nothing" \
   --opt "--commit: Commit each step (a series of commits, only the paths it changed)" \
@@ -830,7 +824,6 @@ active work. dsm list shows STATE (written) and PROGRESS (derived).
   dsm new item --attach research <id>   a typed attachment of an item
   dsm lint                              the source against FORMAT.md
   dsm migrate [-n]                      onto dsm's files (store.yml, the map)
-  dsm migrate --to 2 [-n]               format 1 to 2, once
   dsm migrate --to 2.1 [--move]         documents given front matter
 
 Each takes --repo <wsm repository id> (anfs/docs, as wsm repo list prints
