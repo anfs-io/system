@@ -177,6 +177,8 @@ _ag_spent() {
 
 cmd_run_list() {
   local all="${CLI_OPT[all]:-false}" id state reason rule role space h job sub ended held ev subj sid step cost now st spent usd
+  # anfsd_runs is read in a subshell: an anfs/anfsd older than its library fails here
+  [[ "$_AGM_ANFSD" != stale ]] || _agm_anfsd_stale
   now=$EPOCHSECONDS
   {
     while IFS=$'\t' read -r id state reason rule role space h job sub ended held ev subj sid step cost; do
@@ -205,6 +207,8 @@ cmd_run_list() {
 # unhandled: per rule and event, the records are only rejections for queue or rate (02d)
 cmd_unhandled() {
   local id state reason rule role space h job sub ended held ev subj sid step cost k now
+  # anfsd_runs is read in a subshell: an anfs/anfsd older than its library fails here
+  [[ "$_AGM_ANFSD" != stale ]] || _agm_anfsd_stale
   local -A handled=() why=() subject=() rulename=() spaceof=() first=() order=()
   local -a keys=()
   now=$EPOCHSECONDS
@@ -371,6 +375,8 @@ _ag_say() {
 
 cmd_run_stop() {
   local q="${1:-}" all="${CLI_OPT[all]:-false}" id state rest run
+  # anfsd_runs is read in a subshell: an anfs/anfsd older than its library fails here
+  [[ "$_AGM_ANFSD" != stale ]] || _agm_anfsd_stale
   local -a runs=()
   if $all; then
     [[ -z "$q" ]] || cli_usage_err "a run or --all, not both"

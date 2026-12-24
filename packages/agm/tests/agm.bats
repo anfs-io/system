@@ -417,6 +417,17 @@ JSON
   [[ "$stderr" == *"dispatch is paused: since 2026-12-16"* ]]
   agm up acme
   [[ "$stderr" == *"dispatch is paused"* ]]
+  # an anfs/anfsd older than its library (its anfs bus, no lib/anfsd): each agent unknown, said;
+  # status --json still lists them (anfsd reads it); up asks nothing (69)
+  rm "$HOME/.local/lib/anfsd"
+  printf '#!/bin/sh\n' > "$HOME/.local/bin/anfs-bus"; chmod +x "$HOME/.local/bin/anfs-bus"
+  agm status acme
+  [ "$status" -eq 0 ] && [ "$output" = $'acme/coordinator\tunknown\th1\t- of 2.00\t-\t-\nacme/writer\tunknown\th1\t-\t-\t-' ] || { echo "$output"; false; }
+  [[ "$stderr" == *"anfs/anfsd is older than agm"*"ppm install anfs/anfsd"* ]]
+  ANFS_TABLE= agm --json status
+  [ "$status" -eq 0 ] && [ "$(jq_ "$output" '[.[].role]')" = '["coordinator","writer"]' ]
+  agm up acme
+  [ "$status" -eq 69 ] && [[ "$stderr" == *"ppm install anfs/anfsd"* ]]
 }
 
 # --- agm __exec: what anfsd runs -------------------------------------------------------------------

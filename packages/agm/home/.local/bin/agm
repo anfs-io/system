@@ -124,12 +124,25 @@ anfs_gitsrc_env
 # anfsd's state (its run records, the pause flag, the long-running agents' records): through
 # anfsd's library (anfs/anfsd's ~/.local/lib/anfsd, its operations: anfs-72pd1), which works with
 # anfsd down. anfs/anfsd is not agm's dependency (it depends on agm): without it there is no
-# anfsd here, so nothing of its state to read, and what would ask it fails (69)
+# anfsd here, so nothing of its state to read, and what would ask it fails (69). An anfs/anfsd
+# older than its library (its anfs bus, no ~/.local/lib/anfsd: stale) is not read as none: what
+# reads or asks anfsd fails (69) until it is installed again; agm status says each agent unknown
 _AGM_ANFSD=false
 if [[ -f "$(anfs_lib_dir anfsd)/anfsd.sh" ]]; then
   # shellcheck source=/dev/null
   source "$(anfs_lib_dir anfsd)/anfsd.sh"
   _AGM_ANFSD=true
+elif [[ -e "$ANFS_BIN_DIR/anfs-bus" ]]; then
+  _AGM_ANFSD=stale
+  _agm_anfsd_stale() { anfs_fail_next 69 "ppm install anfs/anfsd" "anfs/anfsd is older than agm (no ~/.local/lib/anfsd, its library): anfsd's state is not read until it is installed again"; }
+  for _f in anfsd_pid anfsd_reload anfsd_wake anfsd_paused anfsd_pause anfsd_resume anfsd_agent_wish anfsd_agent_log \
+    anfsd_runs anfsd_run_find anfsd_run_read anfsd_run_has anfsd_run_pending anfsd_run_where anfsd_run_cancel \
+    anfsd_redispatch_request; do
+    eval "$_f() { _agm_anfsd_stale; }"
+  done
+  unset _f
+  anfsd_agent_state() { printf -- 'unknown\t-\t-\t-\t-\t-\t-\t-\t-\t-\n'; }
+  anfsd_agent_home() { REPLY="-"; }
 else
   _agm_no_anfsd() { anfs_fail_next 69 "ppm install anfs/anfsd" "anfsd is not installed here (no ~/.local/lib/anfsd)"; }
   anfsd_pid() { REPLY=""; return 1; }
@@ -1057,7 +1070,9 @@ cmd_status() {
       anfs_row "$s/$role" "$st${reason:+ ($reason)}" "$h" "$sp" "$since" "${nm:--}" "$s" "$id" "$role" "${def/#-/}" "$mode" "$pid" "$rs" "$reason" "$spent" "$bu" "$upd" "$d"
     done < <(_agm_residents "$want")
   } | anfs_table
-  if ! anfs_json_on && ! anfs_quiet && anfsd_paused; then
+  if [[ "$_AGM_ANFSD" == stale ]]; then
+    anfs_quiet || anfs_warn "anfs/anfsd is older than agm (no ~/.local/lib/anfsd): each agent's state is unknown until ppm install anfs/anfsd"
+  elif ! anfs_json_on && ! anfs_quiet && anfsd_paused; then
     echo "agm: dispatch is paused: $REPLY (agm resume)" >&2
   fi
   return 0

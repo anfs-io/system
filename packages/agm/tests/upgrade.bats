@@ -136,10 +136,15 @@ up() { run --separate-stderr agm __upgrade "$@" </dev/null; }
   [ -f "$REC" ]
 }
 
-@test "without anfs/anfsd (no ~/.local/lib/anfsd): neither hook does anything, the upgrade goes on (anfs-72pd1)" {
+@test "without anfs/anfsd (no ~/.local/lib/anfsd): neither hook does anything, the upgrade goes on; an older one's is said (anfs-72pd1)" {
   rm "$HOME/.local/lib/anfsd"
+  # an anfs/anfsd older than its library (its anfs bus, no lib/anfsd): said, nothing paused
   up upgrade.started u-1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 0 ] && [[ "$stderr$output" == *"anfs/anfsd is older than agm"*"neither paused nor drained"*"ppm install anfs/anfsd"* ]] || { echo "$stderr$output"; false; }
+  [ ! -e "$PAUSED" ] && [ ! -e "$REC" ]
+  rm "$HOME/.local/bin/anfs-bus"
+  up upgrade.started u-1
+  [ "$status" -eq 0 ] && [ -z "$stderr$output" ]
   [ ! -e "$PAUSED" ] && [ ! -e "$REC" ]
   up upgrade.completed u-1
   [ "$status" -eq 0 ]

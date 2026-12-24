@@ -493,6 +493,14 @@ SH
   [ "$status" -eq 0 ] && [[ "$output" == *"not paused"* ]]
   ag show "${ID1: -8}"
   [ "$status" -eq 1 ] && [[ "$stderr" == *"no run ${ID1: -8}"* ]]
+  # an anfs/anfsd older than its library (its anfs bus, no lib/anfsd): its state is not read as none
+  printf '#!/bin/sh\n' > "$HOME/.local/bin/anfs-bus"; chmod +x "$HOME/.local/bin/anfs-bus"
+  local c
+  for c in "ls" "status" "show ${ID1: -8}" "pause" "resume"; do
+    ag $c
+    [ "$status" -eq 69 ] && [[ "$stderr" == *"anfs/anfsd is older than agm"*"ppm install anfs/anfsd"* ]] || { echo "$c: $status $stderr"; false; }
+  done
+  [ ! -e "$HOME/.local/state/anfsd/paused" ]
 }
 
 @test "agm names none of anfsd's files: its state through anfsd's library only (anfs-72pd1)" {

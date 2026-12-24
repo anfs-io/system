@@ -15,7 +15,9 @@
 #                                        person (or the breaker) made stays
 #
 # What the before hook did is $AGM_STATE_HOME/upgrade (run, paused, anfsd, pid), which the after
-# hook reads and removes. Without anfs/anfsd (no anfsd here: no dispatch) both hooks do nothing.
+# hook reads and removes. Without anfs/anfsd (no anfsd here: no dispatch) both hooks do nothing;
+# with one older than its library (stale: agm cannot ask it) the before hook says so and does
+# nothing.
 # Sourced by agm after runs.sh (_ag_records, cmd_pause, cmd_resume) and anfsd's library
 # (anfsd_paused, anfsd_pid).
 
@@ -50,7 +52,11 @@ _ag_up_working() {
 _ag_up_before() {
   local run="$1" f="$AGM_STATE_HOME/upgrade" paused=no fp pid="" n start=$SECONDS
   [[ "$AGM_DRAIN_TIMEOUT" =~ ^[0-9]+$ ]] || anfs_fail 64 "AGM_DRAIN_TIMEOUT is seconds: $AGM_DRAIN_TIMEOUT"
-  $_AGM_ANFSD || return 0
+  [[ "$_AGM_ANFSD" != false ]] || return 0
+  if [[ "$_AGM_ANFSD" == stale ]]; then
+    anfs_warn "agm: anfs/anfsd is older than agm (no ~/.local/lib/anfsd): dispatch is neither paused nor drained for the upgrade (ppm install anfs/anfsd)"
+    return 0
+  fi
   if ! anfsd_paused; then
     CLI_OPT[reason]="upgrade $run (anfs upgrade): resumed after it"
     cmd_pause >/dev/null
@@ -78,7 +84,7 @@ _ag_up_before() {
 
 _ag_up_after() {
   local run="$1" f="$AGM_STATE_HOME/upgrade" line k v paused=no fp="" pid="" was="" now
-  [[ -f "$f" ]] || return 0
+  [[ -f "$f" && "$_AGM_ANFSD" == true ]] || return 0
   while IFS= read -r line; do
     k="${line%%=*}" v="${line#*=}"
     case "$k" in run) was="$v" ;; paused) paused="$v" ;; anfsd) fp="$v" ;; pid) pid="$v" ;; esac
