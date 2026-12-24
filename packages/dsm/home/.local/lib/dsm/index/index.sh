@@ -390,7 +390,7 @@ _idx_refresh() {
     kind=update
     $IDX_OK || kind=full
     if _idx_apply; then
-      # how long it took (dsm index stats): kept beside what it was built from, which this does
+      # how long it took (dsm index show): kept beside what it was built from, which this does
       # not change
       ms=$(( (${EPOCHREALTIME/./} - ${t0/./}) / 1000 ))
       _idx_sql "INSERT OR REPLACE INTO meta VALUES ('build_ms', '$ms'), ('build_kind', '$kind'), ('build_at', '$EPOCHSECONDS');" 2>/dev/null || true
@@ -1655,16 +1655,15 @@ _idx_cmd() {
   fi
 }
 
-# --- dsm index stats -----------------------------------------------------------------------
+# --- dsm index show ------------------------------------------------------------------------
 
-# dsm index stats [dir] [--here]: per store (the source's, then each above it, as search reads
-# them; --here its own), its rows by type, size, when it was built and how long that took, whether
-# it is current, and one sample query's time: its items' most common word (fts5vocab), ranked
-# (bm25), the top 20 with snippets, as search makes them; --json an array of those
-_idx_stats() {
+# dsm index show [dir] [--here]: per store (the source's, then each above it, as search reads
+# them; --here its own), the index's state, read and never changed: where it is, whether it is
+# current, its schema, size and rows by type, its last build's time, kind and how long it took;
+# --json an array of those
+_idx_show_state() {
   local -a chain=() rows=()
-  local k j db cur bytes built ms kind at age word n t0 qms sql json=false
-  anfs_require sqlite3 "ppm install anfs/dsm: its system packages"
+  local k j db cur bytes built ms kind at age json=false
   ! anfs_json_on || json=true
   if [[ "${CLI_OPT[here]:-false}" == true ]]; then CHAIN=(); else _store_chain "${FMT_PI:-}"; fi
   chain=(${CHAIN[@]+"${CHAIN[@]}"})
@@ -1687,8 +1686,7 @@ _idx_stats() {
         _idx_q "$label"; local ql="$REPLY"; _idx_q "$sid"; local qs="$REPLY"; _idx_q "$db"
         rows+=("$(sqlite3 :memory: "SELECT json_object('store', $ql, 'store_id', $qs, 'db', $REPLY, 'exists', json('false'));")")
       else
-        printf '%s  %s  no index yet (dsm index builds it)
-' "${label:-$(anfs_display "$FMT_SRC")}" "$(anfs_display "$db")"
+        printf '%s  %s  no index yet (dsm index builds it)\n' "${label:-$(anfs_display "$FMT_SRC")}" "$(anfs_display "$db")"
       fi
       continue
     fi
@@ -1699,18 +1697,6 @@ _idx_stats() {
     built="${IDX_M[built]:-}" ms="${IDX_M[build_ms]:-}" kind="${IDX_M[build_kind]:-}" at="${IDX_M[build_at]:-}"
     age=""
     [[ -z "$at" ]] || age=$(( EPOCHSECONDS - at ))
-    # the sample: the items' bodies' most common word of four letters or more, then the query timed
-    word=$(IDX_TARGET="$db" _idx_sql "CREATE VIRTUAL TABLE temp.v USING fts5vocab(main, items_fts, col); SELECT term FROM temp.v WHERE col = 'body' AND length(term) >= 4 AND term NOT GLOB '*[^a-z]*' ORDER BY doc DESC, term LIMIT 1;" 2>/dev/null) || word=""
-    n="" qms=""
-    if [[ -n "$word" ]]; then
-      _idx_q "\"$word\""
-      sql="CREATE TEMP TABLE top AS SELECT rowid AS rid, bm25(items_fts, 4.0, 1.0, 8.0) AS r FROM items_fts WHERE items_fts MATCH $REPLY ORDER BY r LIMIT 20;
-SELECT count(*) FROM (SELECT snippet(items_fts, -1, '«', '»', '…', 14) FROM items_fts WHERE items_fts MATCH $REPLY AND rowid IN (SELECT rid FROM temp.top));
-SELECT count(*) FROM items_fts WHERE items_fts MATCH $REPLY;"
-      t0="$EPOCHREALTIME"
-      n=$(IDX_TARGET="$db" _idx_sql <<< "$sql" 2>/dev/null | tail -1) || n=""
-      qms=$(( (${EPOCHREALTIME/./} - ${t0/./}) / 1000 ))
-    fi
     local counts
     counts=$(IDX_TARGET="$db" _idx_sql -separator ' ' "SELECT (SELECT count(*) FROM items), (SELECT count(*) FROM units), (SELECT count(*) FROM docs), (SELECT count(*) FROM attachments), (SELECT count(*) FROM questions), (SELECT count(*) FROM notices), (SELECT count(*) FROM commits), (SELECT count(*) FROM events), (SELECT count(*) FROM links);" 2>/dev/null) || counts=""
     local ni nu nd na nq nn nc ne nl
@@ -1718,12 +1704,11 @@ SELECT count(*) FROM items_fts WHERE items_fts MATCH $REPLY;"
     if $json; then
       local -a lit=()
       local v
-      for v in "$label" "$sid" "$db" "$built" "$kind" "$word"; do _idx_q "$v"; lit+=("$REPLY"); done
+      for v in "$label" "$sid" "$db" "$built" "$kind"; do _idx_q "$v"; lit+=("$REPLY"); done
       rows+=("$(sqlite3 :memory: "SELECT json_object('store', NULLIF(${lit[0]}, ''), 'store_id', NULLIF(${lit[1]}, ''), 'db', ${lit[2]}, 'exists', json('true'),
         'current', json('$cur'), 'bytes', ${bytes:-0}, 'schema', ${IDX_M[schema]:-0},
         'rows', json_object('item', ${ni:-0}, 'unit', ${nu:-0}, 'doc', ${nd:-0}, 'attachment', ${na:-0}, 'qa', ${nq:-0}, 'notice', ${nn:-0}, 'commit', ${nc:-0}, 'event', ${ne:-0}, 'link', ${nl:-0}),
-        'built', NULLIF(${lit[3]}, ''), 'age_s', ${age:-NULL}, 'build_ms', ${ms:-NULL}, 'build_kind', NULLIF(${lit[4]}, ''),
-        'sample', CASE WHEN ${lit[5]} = '' THEN NULL ELSE json_object('word', ${lit[5]}, 'matches', ${n:-0}, 'ms', ${qms:-0}) END);")")
+        'built', NULLIF(${lit[3]}, ''), 'age_s', ${age:-NULL}, 'build_ms', ${ms:-NULL}, 'build_kind', NULLIF(${lit[4]}, ''));")")
       continue
     fi
     local state=stale
@@ -1736,18 +1721,15 @@ SELECT count(*) FROM items_fts WHERE items_fts MATCH $REPLY;"
     else size="$(( bytes / 1024 )) KB"
     fi
     local when="built ${built:-?}"
-    if [[ -n "$age" ]]; then
-      if (( age < 120 )); then when+=" (${age} s ago)"
-      elif (( age < 7200 )); then when+=" ($(( age / 60 )) min ago)"
-      elif (( age < 172800 )); then when+=" ($(( age / 3600 )) h ago)"
-      else when+=" ($(( age / 86400 )) d ago)"
+    if [[ -n "$at" ]]; then
+      if ! declare -F anfs_ago >/dev/null; then
+        # shellcheck source=/dev/null
+        source "$ANFS_LIB_DIR/repo.sh"
       fi
+      anfs_ago "$at" "$EPOCHSECONDS"; when+=" ($REPLY)"
     fi
     [[ -z "$ms" ]] || when+=", in $ms ms (${kind:-update})"
     printf '  %s, schema %s; %s\n' "$size" "${IDX_M[schema]:-?}" "$when"
-    if [[ -n "$word" ]]; then
-      printf '  sample: "%s" in %s items, the top 20 ranked with snippets in %s ms\n' "$word" "${n:-?}" "$qms"
-    fi
   done
   if $json; then
     local IFS=,

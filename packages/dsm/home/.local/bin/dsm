@@ -259,12 +259,12 @@ read (dsm list, the ui's lists) brings it current first, reading only what
 changed; this does so now and says what it read. --rebuild builds it from
 nothing; --check says whether it is current (exit 1 when not), changing
 nothing; --path prints its file.
-dsm index stats [dir]: per store (the source's and each above it; --here:
-its own), its rows by type, its size, when it was built and how long that
-took, whether it is current, and one sample query's time (its most common
-word, ranked, the top 20 with snippets); --json." \
-  --arg "[stats]" --arg "[dir]" --example "dsm index stats --json" \
-  --opt "--here: With stats: only the source's own store" \
+dsm index show [dir]: per store (the source's and each above it; --here:
+its own), its state: where it is, whether it is current, its schema, size
+and rows by type, and its last build's time and kind; --json. Changes
+nothing." \
+  --arg "[show]" --arg "[dir]" --example "dsm index show --json" \
+  --opt "--here: With show: only the source's own store" \
   --opt "--rebuild: Build it from nothing" \
   --opt "--check: Only say whether it is current: exit 1 when it is not" \
   --opt "--path: Print its database's path" \
@@ -836,13 +836,13 @@ cmd_counts() {
   _cn_cmd
 }
 cmd_index() {
-  local stats=false
-  [[ "${1:-}" != stats ]] || { stats=true; shift; }
+  local show=false
+  [[ "${1:-}" != show ]] || { show=true; shift; }
   _format_lib
   _index_lib
   _fmt_source "${1:-}"
   _fmt_require_v2
-  if $stats; then _idx_stats; else _idx_cmd; fi
+  if $show; then _idx_show_state; else _idx_cmd; fi
 }
 # dsm search: the index's (FTS5); --grep, the files' (rg)
 cmd_search() {

@@ -13,8 +13,8 @@
 #   -d DIR      where the stores are made (default a temp dir; each N's store is kept there and
 #               used again by a later run with the same -d: it is made once)
 #   --dsm PATH  the dsm to time (default this checkout's, packages/dsm/home/.local/bin/dsm)
-#   --reads R   the reads, of: show show.json list list.json search lint lint.again (default
-#               all; lint.again: lint again with nothing changed)
+#   --reads R   the reads, of: show show.json list list.json search search.common lint
+#               lint.again (default all; lint.again: lint again with nothing changed)
 #   --cache DIR the index's cache (DSM_CACHE_HOME), one per N below it (default the store's HOME's):
 #               two dsms of different index schemas timed on the same stores each keep their own
 #   --keep      keep the temp dir
@@ -29,12 +29,14 @@
 #   show        dsm show <an open item with after:, commits, a branch>; show.json with --json
 #   list        dsm list; list.json with --json
 #   search      dsm search store
+#   search.common  dsm search <the items' most common word of four letters or more> (the index's
+#               fts5vocab; once a store): the most matches, ranked, the top 20 with snippets
 #   lint        dsm lint --warn-ok (its findings are not the point: the store is made, not curated)
 set -euo pipefail
 
 here=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 pkg="${here%/bench}"
-sizes="1000 5000 20000" runs=3 dir="" dsm_bin="$pkg/home/.local/bin/dsm" reads="show show.json list list.json search lint lint.again"
+sizes="1000 5000 20000" runs=3 dir="" dsm_bin="$pkg/home/.local/bin/dsm" reads="show show.json list list.json search search.common lint lint.again"
 keep=false out="" cache="" ms=false lib="${ANFS_LIB:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -106,6 +108,7 @@ run_read() {
     list) argv=(list) ;;
     list.json) argv=(list --json) ;;
     search) argv=(search store) ;;
+    search.common) argv=(search --limit 20 "$COMMON") ;;
     lint|lint.again) argv=(lint --warn-ok) ;;
   esac
   t0=$EPOCHREALTIME
@@ -131,6 +134,13 @@ for n in $sizes; do
   # the index current, and a first lint (lint.again's), before any timed run
   (cd "$dir/$n/home/syn/docs" && source "$dir/$n/env.sh" && { [[ -z "$cache" ]] || export DSM_CACHE_HOME="$cache/$n"; } &&
     "$dsm_bin" index -q >/dev/null 2>&1) || true
+  # search.common's word: the items' bodies' most common of four letters or more
+  COMMON=""
+  if [[ " $reads " == *" search.common "* ]]; then
+    COMMON=$(cd "$dir/$n/home/syn/docs" && source "$dir/$n/env.sh" && { [[ -z "$cache" ]] || export DSM_CACHE_HOME="$cache/$n"; } &&
+      sqlite3 "$("$dsm_bin" index --path 2>/dev/null)" "CREATE VIRTUAL TABLE temp.v USING fts5vocab(main, items_fts, col); SELECT term FROM temp.v WHERE col = 'body' AND length(term) >= 4 AND term NOT GLOB '*[^a-z]*' ORDER BY doc DESC, term LIMIT 1;" 2>/dev/null) || COMMON=""
+    [[ -n "$COMMON" ]] || { echo "scale: $n items: no common word for search.common" >&2; exit 1; }
+  fi
   for r in $reads; do
     : > "$dir/times"
     if [[ "$r" == lint ]]; then

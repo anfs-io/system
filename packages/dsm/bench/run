@@ -11,8 +11,8 @@
 #   -s SIZES     the store sizes, every read at each ("1000" for a quick run)
 #
 # THE SET (bench/scale --ms: each read timed by dsm's own --time, on a synthetic store of
-# tests/synth.bash, the index current first): dsm show, list and search at 1k, 5k and 20k
-# items; dsm lint at 1k and 5k (at 20k a lint is a minute a run: bench/scale -n 20000 --reads
+# tests/synth.bash, the index current first): dsm show, list, search and search.common (the
+# items' most common word, the top 20 with snippets) at 1k, 5k and 20k items; dsm lint at 1k and 5k (at 20k a lint is a minute a run: bench/scale -n 20000 --reads
 # lint when it matters). Rows on stdout, "dsm <read>" TAB <items> TAB <ms>; the stores' making
 # on stderr. A first run makes the stores (20k: about two minutes); a later one with the same
 # -d only times.
@@ -46,8 +46,8 @@ else
 fi
 
 if [[ -n "$sizes" ]]; then
-  "$here/scale" --ms -r "$runs" -n "$sizes" --reads show,list,search,lint "$@"
+  "$here/scale" --ms -r "$runs" -n "$sizes" --reads show,list,search,search.common,lint "$@"
 else
-  "$here/scale" --ms -r "$runs" -n "1000 5000" --reads show,list,search,lint "$@"
-  "$here/scale" --ms -r "$runs" -n 20000 --reads show,list,search "$@"
+  "$here/scale" --ms -r "$runs" -n "1000 5000" --reads show,list,search,search.common,lint "$@"
+  "$here/scale" --ms -r "$runs" -n 20000 --reads show,list,search,search.common "$@"
 fi

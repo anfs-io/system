@@ -23,7 +23,8 @@
 #     a benchmark and size, the best of its runs. Called, never read (a package's files are its
 #     own), as `bench/run -r RUNS -d FIXTURES [-s SIZES]`: FIXTURES a directory of its own that a
 #     later run uses again (BENCH_FIXTURES/<package>), SIZES a list for a quick run (its default
-#     is its set). anfs/dsm's: dsm show, list, search and lint on synthetic stores of 1k, 5k and
+#     is its set). anfs/dsm's: dsm show, list, search (search.common: the store's most common
+#     word, the top 20 with snippets) and lint on synthetic stores of 1k, 5k and
 #     20k items
 #   Each tool timed is the package's own, on its checkout's library (<checkout>/distro/lib/anfs
 #   when there is one, else this one): a worktree benches its own code.
