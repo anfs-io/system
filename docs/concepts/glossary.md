@@ -388,6 +388,13 @@ started for an event.
 - Avoid: session alone (the word is tmux's and ssh's and the dashboard's too; agm's own help may use it)
 - See: [Overview](../architecture/overview.md#agents)
 
+### session host
+
+The program that keeps agent sessions running for you to join, such as herdr-core.
+
+- Avoid: host on its own (a host is a computer running anfs)
+- See: [agm](../../packages/agm/README.md)
+
 ### harness
 
 The program an agent runs in and acts through, such as Claude Code, OpenCode or Pi: a package
