@@ -1661,7 +1661,7 @@ module Anfs
 
           # Print a setting's value; exit 1 when it has none
           #
-          # Method agm.config.get (agm config get). Grant: read. Package: anfs/agm.
+          # Method agm.config.show (agm config show). Grant: read. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1669,7 +1669,7 @@ module Anfs
           # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def get(
+          def show(
             setting:,
             yes: nil,
             &
@@ -1678,12 +1678,12 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("agm.config.get", params, &)
+            call("agm.config.show", params, &)
           end
 
           # Set settings in agm.local.env (NAME=VALUE)
           #
-          # Method agm.config.set (agm config set). Grant: write. Package: anfs/agm.
+          # Method agm.config.update (agm config update; aliases: set). Grant: write. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what would be set, and where; change nothing
@@ -1692,7 +1692,7 @@ module Anfs
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def set(
+          def update(
             assignment:,
             dry_run: nil,
             yes: nil,
@@ -1703,12 +1703,12 @@ module Anfs
               "yes" => yes,
               "assignment" => assignment
             }
-            call("agm.config.set", params, &)
+            call("agm.config.update", params, &)
           end
 
           # Take settings out of agm.local.env
           #
-          # Method agm.config.unset (agm config unset). Grant: write. Package: anfs/agm.
+          # Method agm.config.remove (agm config remove; aliases: rm). Grant: write. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what would be taken out; change nothing
@@ -1717,7 +1717,7 @@ module Anfs
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def unset(
+          def remove(
             setting:,
             dry_run: nil,
             yes: nil,
@@ -1728,7 +1728,7 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("agm.config.unset", params, &)
+            call("agm.config.remove", params, &)
           end
         end
 

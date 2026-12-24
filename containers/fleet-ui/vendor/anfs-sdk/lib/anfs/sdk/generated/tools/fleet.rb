@@ -352,7 +352,7 @@ module Anfs
 
           # Print a setting's value; exit 1 when it has none
           #
-          # Method fleet.config.get (fleet config get). Grant: read. Package: anfs/fleet.
+          # Method fleet.config.show (fleet config show). Grant: read. Package: anfs/fleet.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -360,7 +360,7 @@ module Anfs
           # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def get(
+          def show(
             setting:,
             yes: nil,
             &
@@ -369,12 +369,12 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("fleet.config.get", params, &)
+            call("fleet.config.show", params, &)
           end
 
           # Set settings in fleet.local.env (NAME=VALUE)
           #
-          # Method fleet.config.set (fleet config set). Grant: write. Package: anfs/fleet.
+          # Method fleet.config.update (fleet config update; aliases: set). Grant: write. Package: anfs/fleet.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what would be set, and where; change nothing
@@ -383,7 +383,7 @@ module Anfs
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def set(
+          def update(
             assignment:,
             dry_run: nil,
             yes: nil,
@@ -394,12 +394,12 @@ module Anfs
               "yes" => yes,
               "assignment" => assignment
             }
-            call("fleet.config.set", params, &)
+            call("fleet.config.update", params, &)
           end
 
           # Take settings out of fleet.local.env
           #
-          # Method fleet.config.unset (fleet config unset). Grant: write. Package: anfs/fleet.
+          # Method fleet.config.remove (fleet config remove; aliases: rm). Grant: write. Package: anfs/fleet.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what would be taken out; change nothing
@@ -408,7 +408,7 @@ module Anfs
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def unset(
+          def remove(
             setting:,
             dry_run: nil,
             yes: nil,
@@ -419,7 +419,7 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("fleet.config.unset", params, &)
+            call("fleet.config.remove", params, &)
           end
         end
 

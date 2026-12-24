@@ -1792,7 +1792,7 @@ module Anfs
 
           # Print a setting's value; exit 1 when it has none
           #
-          # Method anfs.config.get (anfs config get). Grant: read.
+          # Method anfs.config.show (anfs config show). Grant: read.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1800,7 +1800,7 @@ module Anfs
           # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def get(
+          def show(
             setting:,
             yes: nil,
             &
@@ -1809,12 +1809,12 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("anfs.config.get", params, &)
+            call("anfs.config.show", params, &)
           end
 
           # Set settings in anfs.local.env (NAME=VALUE)
           #
-          # Method anfs.config.set (anfs config set). Grant: write.
+          # Method anfs.config.update (anfs config update; aliases: set). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what would be set, and where; change nothing
@@ -1823,7 +1823,7 @@ module Anfs
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def set(
+          def update(
             assignment:,
             dry_run: nil,
             yes: nil,
@@ -1834,12 +1834,12 @@ module Anfs
               "yes" => yes,
               "assignment" => assignment
             }
-            call("anfs.config.set", params, &)
+            call("anfs.config.update", params, &)
           end
 
           # Take settings out of anfs.local.env
           #
-          # Method anfs.config.unset (anfs config unset). Grant: write.
+          # Method anfs.config.remove (anfs config remove; aliases: rm). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what would be taken out; change nothing
@@ -1848,7 +1848,7 @@ module Anfs
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def unset(
+          def remove(
             setting:,
             dry_run: nil,
             yes: nil,
@@ -1859,7 +1859,7 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("anfs.config.unset", params, &)
+            call("anfs.config.remove", params, &)
           end
         end
 
