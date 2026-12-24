@@ -240,13 +240,13 @@ shell's). anfs/herdr's hc template runs this for \`hc run claude\`" \
   --opt "--model model: Its model: the harness's --model, and its label" \
   --opt "--keep: The host keeps it after its stop (herdr: back as a shell in its folder)" \
   --opt "--shell: Through your interactive login shell (\$SHELL -lic), so its wrappers apply (a harness's keys)" \
-  --example "agm session new" --example "agm session new --shell --role writer"
+  --example "agm session new" --example "agm session new --shell --role writer" --changes
 cli_cmd "session stop" "Stop a session, and every process it started
 
 The host stops it; then each process still carrying its name in its
 environment (AGM_SESSION_NAME: a harness's own daemons, as a background
 service, which outlive the terminal) is ended: TERM, then KILL" \
-  --arg "session" --opt "-y --yes: Do not ask" --example "agm session stop anfs/marketing/1"
+  --arg "session" --opt "-y --yes: Do not ask" --example "agm session stop anfs/marketing/1" --changes
 cli_cmd "session read" "A session's screen and history (the host's read)" --arg "session" --grant read \
   --opt "--lines n: Lines of history above the screen (default 200)" --detail text \
   --example "agm session read anfs/marketing/1"
@@ -281,7 +281,7 @@ wsm skill install: each installed space's), the spaces' MCP servers (wsm mcp
 sync, to each harness's adapter) and each adapter's hooks. -n says what it
 would do (agm check's rows)" \
   --opt "-n --dry-run: Say what would be done (agm check)" \
-  --example "agm sync -n" --example "agm sync"
+  --example "agm sync -n" --example "agm sync" --changes
 cli_cmd check "Drift: what is declared against what each harness has
 
 What is declared against what each harness has: HARNESS PART SCOPE STATUS
@@ -419,10 +419,10 @@ five ends in ten minutes: crashed, until agm up again), within its
 budget_usd per 24 h, and never while dispatch is paused. With anfsd down
 the wish waits for its start. SPACE: a wsm space; none, the one at ." \
   --arg "[space]" --opt "--agent NAME: Only this one" \
-  --example "agm up anfs" --example "agm up anfs --agent coordinator"
+  --example "agm up anfs" --example "agm up anfs --agent coordinator" --changes
 cli_cmd down "Stop a space's long-running agents, and keep them stopped" --arg "[space]" \
   --opt "--agent NAME: Only this one" --opt "-y --yes: Do not ask" \
-  --example "agm down anfs"
+  --example "agm down anfs" --changes
 cli_cmd status "A space's long-running agents: running, stopped, and their spend
 
 The long-running agents the spaces declare (one space's, given one): AGENT

@@ -41,8 +41,8 @@ by its id (anfs/kernel, rjayroach/anfs) or by its label alone when one source
 has it (kernel), or a repository an installed space clones (docs). A source's
 worktree is named for it: its label (kernel), its organisation's name for an
 organisation's default source (rjayroach). With no repo: anfs/kernel" \
-  --opt "--from REF: Cut the branches from REF" --arg "job" --arg "[repo...]"
-cli_cmd "work add" "Another repo joins a job: a worktree on the job's branch" --arg "job" --arg "repo..."
+  --opt "--from REF: Cut the branches from REF" --arg "job" --arg "[repo...]" --changes
+cli_cmd "work add" "Another repo joins a job: a worktree on the job's branch" --arg "job" --arg "repo..." --changes
 cli_cmd "work list" "Every job: its branch, repos, status and number
 
 A job's status is the worst of its repos': missing, dirty, ahead N, clean, merged" --alias ls \
@@ -71,14 +71,14 @@ branch a fast-forward of main (else: rebase it on main). Then git merge
 --ff-only of each repo with commits; a source that moved is a source.updated
 event (the machine scope, from and to). A repo with nothing to merge is left
 alone. Never pushes: that stays the person's (anfs source push)" \
-  --table "REPO:repo STATUS:status AHEAD:ahead# FROM:from TO:to SOURCE:source :main :base :head" --arg "job"
+  --table "REPO:repo STATUS:status AHEAD:ahead# FROM:from TO:to SOURCE:source :main :base :head" --arg "job" --changes
 cli_cmd "work remove" "Remove the worktrees, the branches merged into main, and the directory
 
 Refuses a dirty worktree, a branch with commits not in main, or files in the job's
 directory that are in no worktree (empty directories and Claude Code's .claude/.cc-writes
 are none)" --alias rm \
   --opt "-f --force: Remove anyway, after saying what would be lost" \
-  --opt "-y --yes: With -f, do not ask before losing the work" --arg "job"
+  --opt "-y --yes: With -f, do not ask before losing the work" --arg "job" --changes
 cli_topic jobs "Jobs: worktrees on one branch, their numbers, and ANFS_WORK"
 topic_jobs() {
   cat <<'EOF'

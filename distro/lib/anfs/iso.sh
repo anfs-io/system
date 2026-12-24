@@ -826,19 +826,23 @@ columns: iso catalog ls" --alias ls \
 newest 13.x, <id>@13.7.0 that one; a glob over the ids each of them
 ('fedora*'). A file that is there is left." --alias get \
     --opt "-f --force: Download again" --opt "--arch ARCH: amd64 or arm64 (default: ISO_ARCH)" \
-    --arg "iso..."
+    --arg "iso..." --changes
   cli_cmd remove "Delete ISOs from the store
 
 Ids (every release of it in the store), <id>@<version>, file names, or a glob
 over either. The entry stays: pull fetches it again when it has a url (a file
 iso catalog add copied in, or one no entry names, is gone for good). Entries of your
-own: iso catalog rm." --alias rm --opt "-y --yes: Do not ask before deleting" --arg "stored..."
+own: iso catalog rm. -n says what would be deleted and changes nothing." --alias rm --changes \
+    --opt "-n --dry-run: Say what would be deleted; change nothing" \
+    --opt "-y --yes: Do not ask before deleting" --arg "stored..."
   cli_cmd path "Print a release's path in the store, there or not" \
     --opt "--arch ARCH: amd64 or arm64 (default: ISO_ARCH)" --arg "iso" --grant read --result text
   cli_cmd prune "Delete the files in the store no entry names now
 
 Strays and outdated releases. Refused while a catalog cannot be read, or when
-there are no entries at all." --opt "-y --yes: Do not ask before deleting"
+there are no entries at all. -n says what would be deleted." --changes \
+    --opt "-n --dry-run: Say what would be deleted; change nothing" \
+    --opt "-y --yes: Do not ask before deleting"
   cli_group catalog "The catalog: the ISOs you could have (iso src: where they come from)"
   cli_cmd "catalog list" "The catalog's entries, and whether the store has each
 
@@ -862,10 +866,11 @@ by pull; a file is copied into the store and pinned by its sha256. The id is
 the file's name without its extension unless given." \
     --opt "--id ID: Its id" --opt "--name TEXT: A description" --opt "--arch ARCH: amd64 or arm64" \
     --opt "--sha256 HEX: Pin the content" --opt "--checksum-url URL: The publisher's checksum file" \
-    --opt "-f --force: Replace the entry of that id" --arg "url-or-file"
+    --opt "-f --force: Replace the entry of that id" --arg "url-or-file" --changes
   cli_cmd "catalog remove" "Drop entries of your own from the catalog; their files stay
 
-Ids or a glob over them, in ~/.config/anfs/isos.yml (iso rm deletes files)." --alias rm \
+Ids or a glob over them, in ~/.config/anfs/isos.yml (iso rm deletes files)." --alias rm --changes \
+    --opt "-n --dry-run: Say which entries would be removed; change nothing" \
     --opt "-y --yes: Do not ask before removing" --arg "iso..."
   cli_cmd "catalog update" "Ask the publishers for each product's newest release
 
@@ -873,7 +878,7 @@ A product is an entry with find: steps (the pages its publisher lists its
 releases in). What they say is kept (~/.cache/anfs/iso-releases.tsv), so
 catalog ls, show and pull read it with no network. ISO STATUS ARCH VERSION
 WAS: new, updated, same, or failed (the last release found is kept)." --arg "[iso...]" \
-    --table "ISO:iso STATUS:status ARCH:architecture VERSION:version WAS:was :file"
+    --table "ISO:iso STATUS:status ARCH:architecture VERSION:version WAS:was :file" --changes
   cli_group src "The sources: the catalog files the entries come from"
   cli_cmd "src list" "Each source's catalog file, in priority order, and its entry count
 
@@ -1579,6 +1584,18 @@ _anfs_iso_remove_files() {
   done
   local names=()
   for f in "${files[@]}"; do [[ ! -e "$f" && ! -e "$f.part" ]] || names+=("${f##*/}"); done
+  if ${CLI_OPT[dry-run]:-false}; then
+    for i in "${!files[@]}"; do
+      f="${files[$i]}"
+      if [[ -e "$f" || -e "$f.sha256" || -e "$f.part" || -e "$f.id" ]]; then
+        if [[ " ${lost[*]-} " == *" ${f##*/} "* ]]; then anfs_item "${f##*/}" "would delete" "nothing can pull it again (no url in the catalog)"
+        else anfs_item "${f##*/}" "would delete" "$(anfs_display "$f")"; fi
+      else
+        anfs_item "${fids[$i]:-${f##*/}}" "would skip" "not in the store"
+      fi
+    done
+    return 0
+  fi
   if [[ ${#names[@]} -gt 0 ]]; then
     if [[ ${#lost[@]} -gt 0 ]]; then
       anfs_confirm "this deletes ${names[*]} from $(anfs_display "$ANFS_ISO_HOME"); nothing can pull ${lost[*]} again (no url in the catalog)" "Delete?"
@@ -1625,6 +1642,10 @@ _anfs_iso_remove_entries() {
     $matched || anfs_die "none of your entries ($local_display) matches $arg; a source's catalog is changed in the source"
   done
 
+  if ${CLI_OPT[dry-run]:-false}; then
+    for id in "${ids[@]}"; do anfs_item "$id" "would remove" "the entry, from $local_display (its files stay)"; done
+    return 0
+  fi
   anfs_confirm "this removes the entries ${ids[*]} from $local_display (their files stay in the store: iso rm deletes them)" "Remove?"
   for id in "${ids[@]}"; do
     ID="$id" _anfs_iso_catalog_write 'del(.[] | select(.id == strenv(ID)))' "$ANFS_ISO_LOCAL_CATALOG"
@@ -1663,6 +1684,10 @@ cmd_iso_prune() {
   if [[ ${#strays[@]} -eq 0 ]]; then
     anfs_json_on || anfs_info "Nothing to prune in $(anfs_display "$ANFS_ISO_HOME")"
     anfs_result deleted# 0
+    return 0
+  fi
+  if ${CLI_OPT[dry-run]:-false}; then
+    for f in "${strays[@]}"; do anfs_item "${f##*/}" "would delete" "$(_anfs_iso_size "$f"): no entry names it"; done
     return 0
   fi
   for f in "${strays[@]}"; do

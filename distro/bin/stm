@@ -57,7 +57,9 @@ cli_cmd install "Install stacks, and the stacks they depend on
 
 Install stacks: the stacks they depend on, then packages, skills,
 containers and machines, each kind by its tool, then the status:
-entries. Recorded, for remove." \
+entries. Recorded, for remove. The plan comes first; -n prints only
+it, with each tool's own install -n where it has one." --changes \
+  --opt "-n --dry-run: Print the plan, each tool's own -n too; change nothing" \
   --opt "-y --yes: Do not ask before installing the plan" \
   --opt "-t --target TARGET: Where: host (the default; the only one for now)" \
   --opt "--build: Only what belongs in an image: packages and skills" --arg "stack..." \
@@ -68,7 +70,7 @@ Undo stacks: what their install put here that was not here before
 and no other installed stack holds, in reverse order. The plan comes
 first; -n prints only it, with each tool's own plan where its remove has
 one (ppm remove -n: the packages, their links, the software that goes and
-what brew's autoremove would take)" --alias rm \
+what brew's autoremove would take)" --alias rm --changes \
   --opt "-n --dry-run: Print the plan, each tool's own -n too; change nothing" \
   --opt "-y --yes: Do not ask before removing" \
   --opt "-t --target TARGET: Where: host (the default; the only one for now)" --arg "stack..." \
@@ -91,8 +93,10 @@ cmd___tidy() { stack_tidy_renamed; }
 cmd_show() { stack_show "$1"; }
 cmd_path() { stack_path "$1"; }
 cmd_install() {
-  gitsrc_update_stale >/dev/null 2>&1 || true
-  stack_tidy_renamed
+  if ! ${CLI_OPT[dry-run]:-false}; then
+    gitsrc_update_stale >/dev/null 2>&1 || true
+    stack_tidy_renamed
+  fi
   stack_install "${CLI_OPT[yes]:-false}" "${CLI_OPT[build]:-false}" "${CLI_OPT[target]:-}" "$@"
 }
 cmd_remove() {

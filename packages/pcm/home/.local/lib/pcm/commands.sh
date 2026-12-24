@@ -29,7 +29,7 @@ cli_cmd install "Validate and start services
 Validate and start services; <org>/ is every service that
 organisation defines (\`anfs source install\` uses this)" \
   --opt "-y --yes: Do not ask before installing a whole source/" --arg "service-spec..." \
-  --example "pcm install postgres" --example "pcm install anfs/  # every service anfs defines (asks)"
+  --example "pcm install postgres" --example "pcm install anfs/  # every service anfs defines (asks)" --changes
 cli_cmd up "Start services
 
 Start services (detached) and what they depend on: a line for each, and
@@ -39,7 +39,7 @@ print goes to the run's log; -v shows it. Other options go on to podman
 compose" \
   --passthrough --arg "[service...]" \
   --example "pcm up glitchtip  # and postgres, valkey: what it depends on" \
-  --example "pcm up -v glitchtip  # show what podman compose prints"
+  --example "pcm up -v glitchtip  # show what podman compose prints" --changes
 cli_cmd build "Build services' images
 
 Build the images of services whose compose.yml has build: (podman compose
@@ -50,13 +50,13 @@ changed Containerfile reaches them. What podman compose prints goes to the
 run's log; -v shows it. Other options go on to podman compose build" \
   --passthrough --arg "[service...]" \
   --example "pcm build  # in a project: its services" \
-  --example "pcm build -v myapp/tests --no-cache"
+  --example "pcm build -v myapp/tests --no-cache" --changes
 cli_cmd down "Stop services
 
 Stop services; refuses if running services depend on them; in a
 project, none named is the project; other options go on to podman compose" --alias stop --passthrough \
   --opt "-f --force: Stop the dependents first" --arg "[service...]" \
-  --example "pcm down glitchtip" --example "pcm down -f postgres  # and what runs on it"
+  --example "pcm down glitchtip" --example "pcm down -f postgres  # and what runs on it" --changes
 cli_cmd remove "Down, then delete everything pcm created for it
 
 Down, then delete everything pcm created for it: containers,
@@ -66,20 +66,20 @@ container.yml depends: on (each removed once nobody else asks for it).
 The resource is kept. The plan comes first; -n prints only it, with
 ppm's plan for the packages it lets go of (ppm remove -n)." --alias rm \
   --opt "-y --yes: Do not ask before deleting" --opt "-f --force: Stop running dependents" \
-  --opt "-n --dry-run: Print the plan, ppm's for its packages too; change nothing" --arg "service..."
+  --opt "-n --dry-run: Print the plan, ppm's for its packages too; change nothing" --arg "service..." --changes
 cli_cmd bind "Run a service's bind hook for a host-run consumer
 
 Run the service's bind hook for a consumer that is not a pcm
 resource (a host-run app), as up runs it for a dependent: starts the service
 if it is not running, waits for it to be healthy; settings are key=value args.
 Prints the hook's KEY=VALUE lines (secrets: never logged); --json, an object" \
-  --opt "--as NAME: PCM_DEPENDENT, who it is for (default: external)" --arg "service" --arg "[setting...]"
+  --opt "--as NAME: PCM_DEPENDENT, who it is for (default: external)" --arg "service" --arg "[setting...]" --changes
 cli_cmd unbind "Run a service's unbind hook for that consumer
 
 Run the service's unbind hook for that consumer, with the
 same settings; a service that is not running is not started (what
 it bound is left in place, exit 1)" \
-  --opt "--as NAME: PCM_DEPENDENT, who it was for (default: external)" --arg "service" --arg "[setting...]"
+  --opt "--as NAME: PCM_DEPENDENT, who it was for (default: external)" --arg "service" --arg "[setting...]" --changes
 cli_cmd ps "Running containers: CONTAINER STATUS SERVICE IMAGE PORTS FROM
 
 Running containers, a row each: CONTAINER (the service's) STATUS (podman's)
@@ -129,15 +129,15 @@ cli_cmd "snapshot create" "Save the service as it is
 
 Save the service as it is: containers committed to images, its data
 copied; with no name, named for the time" \
-  --opt "-y --yes: Do not ask before replacing a snapshot of that name" --arg "service" --arg "[snapshot]"
+  --opt "-y --yes: Do not ask before replacing a snapshot of that name" --arg "service" --arg "[snapshot]" --changes
 cli_cmd "snapshot remove" "Delete a snapshot
 
 Delete a snapshot: its images and its data. Not the active one (pcm
-reset the service first)" --alias rm --opt "-y --yes: Do not ask before deleting" --arg "service" --arg "snapshot"
+reset the service first)" --alias rm --opt "-y --yes: Do not ask before deleting" --arg "service" --arg "snapshot" --changes
 cli_cmd reset "Recreate the service from a snapshot or its resource
 
 Recreate the service from a snapshot, or from its resource
-with fresh data; replaces its data" --opt "-y --yes: Do not ask before replacing its data" --arg "service" --arg "[snapshot]"
+with fresh data; replaces its data" --opt "-y --yes: Do not ask before replacing its data" --arg "service" --arg "[snapshot]" --changes
 cli_cmd outdated "Services whose image has a newer tag in its registry
 
 A row per image tag variable (image: \${X_IMAGE}:\${X_TAG}), from the
@@ -168,7 +168,7 @@ backup and the old pin. Refused while a dependent runs. -n prints the plan
   --arg "service" \
   --example "pcm upgrade -n postgres  # what would happen" \
   --example "pcm upgrade postgres" \
-  --example "pcm upgrade postgres --from ~/.local/share/pcm/volumes/postgres/pgdata-17.old --from-tag 17-alpine"
+  --example "pcm upgrade postgres --from ~/.local/share/pcm/volumes/postgres/pgdata-17.old --from-tag 17-alpine" --changes
 cli_cmd validate "Check resources (all if none given); up runs it first
 
 Check resources against pcm conventions (all if none given; in a
@@ -185,7 +185,7 @@ cli_cmd "machine resize" "Stop, resize and start the podman machine
 
 Stop, resize and start the podman machine; no size is what
 runs needs (container.yml memory:) plus headroom. Confirms when containers run" \
-  --opt "-y --yes: Do not ask before stopping running containers" --arg "[size]"
+  --opt "-y --yes: Do not ask before stopping running containers" --arg "[size]" --changes
 cli_cmd "machine supported" "Whether containers can run here (exit 69 when not)
 
 Exit 0 when containers can run on this machine; 69, saying why,
@@ -194,7 +194,7 @@ machine can't start. Linux: always 0" --grant read --result text
 cli_cmd implode "Delete every container, network, volume and directory pcm created
 
 Delete every container, network, volume and directory pcm
-created, whichever resource it came from" --opt "-y --yes: Do not ask before imploding"
+created, whichever resource it came from" --opt "-y --yes: Do not ask before imploding" --changes
 anfs_config_declare
 # core's git group: git diff's rows are what each container needs here (git.sh)
 CLI_GIT_DIFF_TABLE="CONTAINER:container STATUS:status NOTE:note :files#"

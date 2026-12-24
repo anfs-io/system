@@ -70,13 +70,16 @@ whether it answers there; the app it runs, the Ruby it runs on (Homebrew's,
 or ANFS_UI_RUBY) and its bundle; the plugins it loads. Exit 1 when it is
 not running or does not answer" \
   --detail "service:Name status pid url answering app ruby bundle plugins# log" --grant read
-cli_cmd start "Load the service: it starts, and at every login"
-cli_cmd stop "Unload the service (it starts again at the next login)"
+cli_cmd start "Load the service: it starts, and at every login" --changes \
+  --opt "-n --dry-run: Say what would be loaded; change nothing"
+cli_cmd stop "Unload the service (it starts again at the next login)" --changes \
+  --opt "-n --dry-run: Say what would be unloaded; change nothing"
 cli_cmd restart "Write the service's unit again and load it
 
 Write the service's unit again and load it: the app starts again with the
 plugins installed now (ppm list --meta ui.plugin), the settings in
-anfs-ui.env, and the Ruby there is now (its bundle checked first)"
+anfs-ui.env, and the Ruby there is now (its bundle checked first)" --changes \
+  --opt "-n --dry-run: Say what would be written and loaded; change nothing"
 cli_cmd logs "The service's log: the file (macOS) or the journal (Linux)" \
   --opt "-f --follow: Keep printing" --grant read --result text --grant-write-if follow
 cli_cmd plugins "The installed packages' ui plugins the dashboard loads
@@ -199,18 +202,26 @@ cmd_status() {
   [[ "$state" == running && "$answering" == true && "$bad" == 0 ]]
 }
 
+# The service's name as the OS knows it (launchd's label, systemd's unit), for -n
+_ui_svc_name() {
+  if [[ "$(anfs_service_os)" == macos ]]; then REPLY="${ANFS_UI_SVC[label]}"; else REPLY="${ANFS_UI_SVC[unit]}"; fi
+}
+
 cmd_start() {
   _ui_need
+  if ${CLI_OPT[dry-run]:-false}; then _ui_svc_name; anfs_item "$REPLY" "would load" "it starts, and at every login"; return 0; fi
   anfs_service_load ANFS_UI_SVC || anfs_fail 1 "could not start the dashboard"
 }
 
 cmd_stop() {
   _ui_need
+  if ${CLI_OPT[dry-run]:-false}; then _ui_svc_name; anfs_item "$REPLY" "would unload" "it starts again at the next login"; return 0; fi
   anfs_service_stop ANFS_UI_SVC
 }
 
 cmd_restart() {
   _ui_need
+  if ${CLI_OPT[dry-run]:-false}; then _ui_svc_name; anfs_item "$REPLY" "would write and load" "its unit again, with the plugins and settings there are now"; return 0; fi
   _ui_write || anfs_fail 1 "could not write the dashboard's unit"
   anfs_service_load ANFS_UI_SVC || anfs_fail 1 "could not start the dashboard"
 }

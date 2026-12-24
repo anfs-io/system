@@ -149,14 +149,14 @@ auto says otherwise: only full names (<name>/<resource>) reach it." \
   --opt "--priority N: Its priority, a plain number (1 wins over 2)" \
   --example "anfs organization add roteoh maxcole" \
   --example "anfs organization add rjayroach --resolve auto --priority 1" \
-  --arg "name" --arg "[origin]"
+  --arg "name" --arg "[origin]" --changes
 cli_cmd "organization remove" "Take an organisation (or this machine's override of one) off the list
 
 Its entry goes from this machine's list, and the link of its
 organization.yml; its checkouts under sources/<name>/ are left as they
 are. The tool's own organisation stays: only this machine's override of
 it goes" --alias rm \
-  --opt "-y --yes: Do not ask before taking it off" --arg "organization"
+  --opt "-y --yes: Do not ask before taking it off" --arg "organization" --changes
 cli_cmd "organization set" "Set an organisation's origin, resolve, priority or ui
 
 origin: its GitHub owner; resolve: auto or explicit; priority: a plain
@@ -166,7 +166,7 @@ takes the key off" \
   --example "anfs organization set lgat resolve explicit" \
   --example "anfs organization set anfs priority 10" \
   --example "anfs organization set anfs ui true" \
-  --arg "organization" --arg "key: origin, resolve, priority or ui" --arg "value"
+  --arg "organization" --arg "key: origin, resolve, priority or ui" --arg "value" --changes
 cli_cmd "organization migrate" "Move a machine onto the organisations
 
 On a machine set up before the organisations: user.yml's entries become
@@ -180,7 +180,7 @@ sources/<label> moves to its organisation's place (sources/<org>/anfs,
 sources/anfs/kernel, sources/anfs/extensions), and the links and
 records that name the old place or label follow it. Safe to run again:
 a second run moves what is left." \
-  --example "anfs organization migrate"
+  --example "anfs organization migrate" --changes
 cli_group catalog "The catalog: every kind's resources, read from the sources"
 cli_cmd "catalog list" "Every resource of every kind, or of the kinds named
 
@@ -244,14 +244,14 @@ organisation declares but this machine does not clone (clone: false) is
 cloned again. Cloned by the next source update" \
   --example "anfs source add rjayroach/tools" \
   --example "anfs source add rjayroach/notes ~/dev/notes" \
-  --arg "source: <org>/<label>" --arg "[origin]"
+  --arg "source: <org>/<label>" --arg "[origin]" --changes
 cli_cmd "source remove" "Take a source off this machine
 
 A source only this machine's list has goes off it; one the organisation
 (or the tool's own list) declares is no longer cloned here (clone:
 false). The default source goes with its organisation. The checkout is
 left as it is" --alias rm \
-  --opt "-y --yes: Do not ask" --arg "source: <org>/<label>"
+  --opt "-y --yes: Do not ask" --arg "source: <org>/<label>" --changes
 cli_cmd "source set" "Set a source's origin, ref or clone
 
 origin: its repository's name at the organisation's owner, a git URL or
@@ -262,7 +262,7 @@ here. Written in this machine's list (an override entry for a declared
 source). An empty value takes the key off" \
   --example "anfs source set anfs/kernel ref v0.51.0" \
   --example "anfs source set anfs/kernel ref ''" \
-  --arg "source: <org>/<label>" --arg "key: origin, ref or clone" --arg "value"
+  --arg "source: <org>/<label>" --arg "key: origin, ref or clone" --arg "value" --changes
 cli_cmd "source ssh" "Switch the sources' GitHub HTTPS remotes to SSH" --arg "[source]"
 cli_cmd "source update" "Clone missing sources and pull the others
 
@@ -279,7 +279,7 @@ sources it declares are cloned in the same run; one whose name: is not
 the organisation's label on this machine is refused. Each source runs
 core's git hooks: one with no core.hooksPath is pointed at the runner,
 one on a runner core left is moved to it, a path of its own is left" --arg "[source...]" \
-  --example "anfs source update anfs/kernel"
+  --example "anfs source update anfs/kernel" --changes
 cli_cmd "source push" "Push the current branch of each source to its upstream
 
 Push the current branch of each source to its upstream (plain git
@@ -295,7 +295,7 @@ Install everything a source (<org>/<label>) or a whole organisation
 (<org>) holds: its packages (ppm), containers (pcm), machines (pmm),
 skills (psm) and spaces (wsm), in that order, each resource by its
 address (<org>/<resource>). To pick single resources use the tool
-itself." --opt "-y --yes: Do not ask before installing whole sources" --arg "source..."
+itself." --opt "-y --yes: Do not ask before installing whole sources" --arg "source..." --changes
 # A step's options are its questions, declared by the package that owns it (package.yml
 # onboard.steps[].questions; anfs's own in anfs/core's), so they are read only when the line is
 # about setup: one yq over the sources' package.yml files. The repo question is setup's own --repo
@@ -313,7 +313,11 @@ installed stacks (last installed first), each installed tool's
 implode (wsm, psm, pmm, pcm), the system stack, ppm's implode,
 then the sources. Space contents are kept. It ends by listing what anfs's installer added
 that is still there (mise and its tools, the base formulas,
-Homebrew if it installed it)." \
+Homebrew if it installed it). -n prints the plan and changes nothing:
+the order, then each step's own -n (stm remove -n, each tool's implode
+-n, ppm implode -n); at a terminal without -y the plan comes first." \
+  --changes \
+  --opt "-n --dry-run: Print the plan, each step's own -n too; change nothing" \
   --opt "-y --yes: Do not ask before imploding" \
   --opt "--all: That too, and nothing that was on the machine before anfs"
 cli_cmd setup "Make the installed anfs yours: the install, then your steps
@@ -356,7 +360,7 @@ first, so a rerun does only what is missing. --steps, a step named,
   --example "anfs setup --dev  # a developer's machine, on core's main" \
   --example "anfs setup --check  # each step's state" \
   --example "anfs setup --collect  # ask, write ~/.config/anfs/answers.yml" \
-  --example "anfs setup --answers ~/.config/anfs/answers.yml -y  # apply them"
+  --example "anfs setup --answers ~/.config/anfs/answers.yml -y  # apply them" --changes
 cli_group shell "What a shell needs from anfs"
 cli_cmd "shell init" "What a shell's rc evals: Homebrew, PATH and the tools' snippets
 
@@ -873,7 +877,7 @@ cmd_source_install() {
 #      system record (a machine installed before stacks) it is what removes the toolkit.
 #   5. the sources, anfs's dirs, the links; with --all the bootstrap
 cmd_implode() {
-  local yes=${CLI_OPT[yes]:-false} all=${CLI_OPT[all]:-false}
+  local yes=${CLI_OPT[yes]:-false} all=${CLI_OPT[all]:-false} dry=${CLI_OPT[dry-run]:-false}
 
   # Read before anything is deleted: the records live in anfs's state dir
   _record_load
@@ -889,7 +893,8 @@ cmd_implode() {
   # stm has no implode: its stacks are step 1's and 3's
   for t in $ANFS_TOOLS; do [[ "$t" == ppm || "$t" == stm ]] || tools="$t $tools"; done
 
-  echo "anfs implode runs, in order:"
+  if $dry; then echo "Plan for anfs implode; nothing is changed (-n). It runs, in order:"
+  else echo "anfs implode runs, in order:"; fi
   declare -F anfs_rpc_socket_remove >/dev/null && echo "  the toolkit API's socket: unloaded, its unit files and tokens deleted"
   [[ ${#others[@]} -eq 0 ]] || echo "  stm remove ${others[*]} (the other installed stacks, last installed first)"
   echo "  ${tools% } implode (each installed tool's; each lists what it removes)"
@@ -913,6 +918,11 @@ cmd_implode() {
   if $all; then
     echo "--all: then everything anfs's installer added to this machine:"
     _bootstrap_summary "  "
+  fi
+  # the plan: each step's own -n; -n's, and at a terminal before the question
+  if $dry || { ! $yes && [[ -t 0 ]]; }; then
+    _implode_plan "$system" "$tools" ${others[@]+"${others[@]}"}
+    if $dry; then echo "Nothing is changed (-n)"; return 0; fi
   fi
   $all && { _login_shell_guard || return 1; }
   $yes || confirm "implode removes the whole toolkit" "Implode anfs?"
@@ -1013,6 +1023,38 @@ _implode_linger_said() {
 }
 
 # <tool> implode -y, when the tool is installed; a missing one is never called
+# implode's plan, nothing changed: each step's own -n, in the run's order. A stack's remove is
+# stm's plan (stack_remove under -n, in a subshell); a tool's implode its implode -n where its
+# help has --dry-run, else that it lists what it removes when it runs.
+# Usage: _implode_plan <system stack or ""> "<tools>" <other stack>...
+_implode_plan() {
+  local system="$1" tools="$2" q t
+  shift 2
+  for q in "$@"; do
+    echo "== stm remove -n $q"
+    ( CLI_OPT[dry-run]=true; stack_remove true "" "$q" ) || true
+  done
+  for t in $tools; do _implode_tool_plan "$t"; done
+  if [[ -n "$system" ]]; then
+    echo "== stm remove -n $system"
+    ( CLI_OPT[dry-run]=true; STACK_REMOVE_KEEP="packages|anfs/ppm packages|anfs/core" stack_remove true "" "$system" ) || true
+  fi
+  _implode_tool_plan ppm
+  return 0
+}
+
+# One tool's step of the plan: its implode -n, or that it has none
+_implode_tool_plan() {
+  anfs_tool_bin "$1"
+  [[ -x "$REPLY" ]] || return 0
+  if "$REPLY" help implode 2>/dev/null </dev/null | grep -q -- '--dry-run'; then
+    echo "== $1 implode -n"
+    "$REPLY" implode -n </dev/null || echo "anfs: $1 implode -n failed" >&2
+  else
+    echo "== $1 implode: no -n (it lists what it removes when it runs)"
+  fi
+}
+
 _implode_tool() {
   anfs_tool_bin "$1"
   [[ -x "$REPLY" ]] || return 0

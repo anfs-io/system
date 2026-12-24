@@ -74,7 +74,7 @@ Anything else (owner/repo, owner/repo:<skill>, a URL) is the skills CLI's.
 <source>/ is every skill of a source (asks). Installing again puts a
 link back that npx replaced." --alias add \
   --opt "-y --yes: Do not ask before installing a whole source/" \
-  --opt "--by CLAIM: Who asks, a label recorded in by: (default manual)" --arg "address..."
+  --opt "--by CLAIM: Who asks, a label recorded in by: (default manual)" --arg "address..." --changes
 cli_cmd list "Each recorded skill: ok, partial, missing, replaced, moved, waiting" --alias ls --alias status \
   --opt "-a --all: Every source's skill too, recorded or not; every organisation's" \
   --table "SKILL:skill STATUS:status HOW:how BY:by :name :path :asked[] :ref" --grant read
@@ -85,11 +85,17 @@ and every installed harness's folder) with the link's state, and its
 SKILL.md as written. A skill is its address, an address it was asked
 for by, or its name." --arg "skill" \
   --detail "skill:Name status how by[] name path asked[] ref links[path,state] skill_md:SKILL.md" --grant read
-cli_cmd remove "Let go of skills; removed once nobody asks for them" --alias rm \
+cli_cmd remove "Let go of skills; removed once nobody asks for them
+
+Drop the claim --by names from each skill; one nobody else asks for is
+unlinked from ~/.agents/skills and each harness's folder (an npx skill:
+the skills CLI removes it) and forgotten. -n prints the plan and changes
+nothing; without -y the plan comes before the question." --alias rm --changes \
+  --opt "-n --dry-run: Print the plan: what goes, what stays and why; change nothing" \
   --opt "-y --yes: Do not ask before removing" \
   --opt "--by CLAIM: Who lets go: the label install recorded (default manual)" --arg "skill..."
-cli_cmd sync "Put every recorded skill in place for every harness"
-cli_cmd update "Update the npx skills, then sync"
+cli_cmd sync "Put every recorded skill in place for every harness" --changes
+cli_cmd update "Update the npx skills, then sync" --changes
 cli_cmd prune "Remove npx skills nobody recorded, and links whose skill is gone
 
 Remove what nobody asks for any more: an npx skill the record does
@@ -98,7 +104,7 @@ not name (unrecorded), and a recorded link whose skill no source has
 and each harness's folder. A skill moved to another source is not dead:
 psm sync links it from there." \
   --opt "-y --yes: Do not ask before removing them" \
-  --opt "-n --dry-run: Say what would be removed; change nothing"
+  --opt "-n --dry-run: Say what would be removed; change nothing" --changes
 cli_group agent "The agents skills are installed for"
 cli_cmd "agent list" "Agent ids detected from installed ppm packages" --alias ls \
   --table "AGENT:agent" --grant read
@@ -106,9 +112,9 @@ cli_cmd "agent remove" "Unlink every installed skill from these agents
 
 Unlink every installed skill from these agents,
 leaving it in place for the others" --alias rm \
-  --opt "-y --yes: Do not ask before unlinking" --arg "agent..."
+  --opt "-y --yes: Do not ask before unlinking" --arg "agent..." --changes
 cli_cmd cd "Change to the config directory (requires the psm shell function)"
-cli_cmd implode "Remove every skill and psm's config and record" --opt "-y --yes: Do not ask before imploding"
+cli_cmd implode "Remove every skill and psm's config and record" --opt "-y --yes: Do not ask before imploding" --changes
 # psm's section of a new space.yml, skills: (the space-sections contract, lib/anfs/sections.sh;
 # package.yml meta: sections:): which skills the space installs, offered from the sources' skills
 # shellcheck source=/dev/null
@@ -127,6 +133,8 @@ cli_before_command() {
     install|remove|sync|update|prune|implode|"agent remove") ;;
     *) return 0 ;;
   esac
+  # -n changes nothing: no lock to take
+  ! ${CLI_OPT[dry-run]:-false} || return 0
   PSM_RUN_LOCK="$PSM_STATE_HOME/run.lock"
   if ! anfs_record_lock "$PSM_RUN_LOCK"; then
     PSM_RUN_LOCK=""
@@ -626,8 +634,51 @@ _uninstall() {
 _rec_canon() { anfs_skill_parse "$1" && printf '%s\n' "$ANFS_SKILL_ADDR"; }
 _rec_find() { _rec_file; anfs_res_rec_find "$REC" skills "$1" _rec_canon; }
 
+# What remove would do, nothing changed: per skill, kept (who else asks), its links unlinked
+# (or the skills CLI's remove) and its entry forgotten, or not installed
+_remove_plan() {
+  local by="$PSM_CLAIM" arg row addr name how where who left n src _a _p
+  local -a names=()
+  for arg in "$@"; do
+    if ! row=$(_rec_find "$arg"); then
+      if [[ "$arg" != */* ]] && _load_installed 2>/dev/null && anfs_skill_installed_agents "$arg" >/dev/null 2>&1; then
+        echo "npx    remove $arg (the skills CLI's, not recorded)"
+      else
+        echo "skip   $arg: not installed (psm ls)"
+      fi
+      continue
+    fi
+    IFS='|' read -r addr name how where who <<< "$row"
+    left=$(tr ',' '\n' <<< "$who" | grep -vxF -e "$by" -e '' | paste -sd, - || true)
+    if [[ -n "$left" ]]; then echo "keep   $addr: still asked for by $left"; continue; fi
+    if [[ "$how" == link ]]; then
+      ANFS_RES_DRY=true anfs_skill_unlink_dir "$HOME" user "$name" "$where"
+      for n in ${ANFS_SKILL_GONE[@]+"${ANFS_SKILL_GONE[@]}"}; do echo "unlink $(_abbreviate "$n")"; done
+    else
+      names=()
+      if [[ "$name" == '*' ]]; then
+        _load_installed 2>/dev/null || true
+        while IFS='|' read -r n _a src _p; do
+          [[ -n "$n" && "$src" == "$where" ]] && names+=("$n")
+        done <<< "${INSTALLED:-}"
+      else
+        names=("$name")
+      fi
+      [[ ${#names[@]} -eq 0 ]] || echo "npx    remove ${names[*]}"
+    fi
+    echo "forget $addr (nobody else asks for it)"
+  done
+  return 0
+}
+
 cmd_remove() {
   local by="$PSM_CLAIM" arg row addr name how where left rc=0
+  if ${CLI_OPT[dry-run]:-false} || ! ${CLI_OPT[yes]:-false}; then
+    if ${CLI_OPT[dry-run]:-false}; then echo "Plan for psm remove $*; nothing is changed (-n):"
+    else echo "psm remove $* will:"; fi
+    _remove_plan "$@"
+    if ${CLI_OPT[dry-run]:-false}; then echo "Nothing is changed (-n)"; return 0; fi
+  fi
   anfs_confirm "remove takes $* away once nobody else asks for them" "Remove $*?"
   for arg in "$@"; do
     if ! row=$(_rec_find "$arg"); then

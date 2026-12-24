@@ -138,7 +138,7 @@ cli_cmd install "Install packages and their dependencies" \
   --example "ppm install pcm  # pcm, every organisation's layer of it, and what it depends on" \
   --example "ppm install anfs/pcm  # anfs's" --example "ppm install @ai  # a category (asks)" \
   --example "ppm install -v pcm  # show what brew, mise and the hooks print" \
-  --example "ppm install --by onboard --if-missing git  # there, as it is; onboard asks for it too"
+  --example "ppm install --by onboard --if-missing git  # there, as it is; onboard asks for it too" --changes
 cli_cmd upgrade "Bring what the installed packages brought in up to date
 
 Bring what the installed packages brought in up to date: a package whose
@@ -159,7 +159,7 @@ software as ppm software list --status=outdated (and pinned) does;
   --example "ppm upgrade -n --json  # the same, {packages, software}, for a UI" \
   --example "ppm upgrade  # everything the packages brought in" \
   --example "ppm upgrade pcm  # pcm's, and its dependencies' (podman, varlock)" \
-  --example "ppm upgrade -v pcm  # show what the upgrade hooks print"
+  --example "ppm upgrade -v pcm  # show what the upgrade hooks print" --changes
 cli_cmd remove "Let go of packages; removed once nobody else asks for them
 
 Let go of packages: each is removed (with the software ppm installed
@@ -177,10 +177,10 @@ declare." --alias rm \
   --opt "--by CLAIM: Who lets go: the label install recorded (default manual)" \
   --opt "-y --yes: Do not ask before removing (and do not print the plan first)" --arg "installed..." \
   --example "ppm rm -n pcm  # what removing pcm would take, brew's cascade too" \
-  --example "ppm rm pcm  # pcm, once nobody else asks for it"
+  --example "ppm rm pcm  # pcm, once nobody else asks for it" --changes
 cli_cmd prune "Remove the packages nobody asks for any more" \
   --opt "-n --dry-run: Print what would be removed; change nothing" \
-  --opt "-y --yes: Do not ask before removing them"
+  --opt "-y --yes: Do not ask before removing them" --changes
 # show's keys (--detail): PPM_SHOW_DETAIL, declared by lib/ppm/packages.sh, where cmd_show is
 cli_cmd show "A package: layers, dependencies, what is installed" \
   --opt "--files: Its files too: what is linked, and the package's home/" \
@@ -226,15 +226,23 @@ cli_cmd path "Print a package's directory" --opt "-a --all: Say every layer that
 cli_cmd cd "Change to a package directory (requires the ppm shell function)" --arg "[package]"
 cli_group file "Own single files: claim them into your repo, or detach them from ppm"
 cli_cmd "file add" "Move files no package owns into <org/package> and stow them" \
-  --arg "target" --arg "file..." --writes-source
+  --arg "target" --arg "file..." --writes-source --changes
 cli_cmd "file claim" "Copy stowed files into your repo and stow them from there" \
   --opt "--repo ORG: Into that organisation's package (default: your own repo's organisation)" \
-  --opt "--package PACKAGE: Into that package (org/package names both)" --arg "file..." --writes-source
+  --opt "--package PACKAGE: Into that package (org/package names both)" --arg "file..." --writes-source --changes
 cli_cmd "file reset" "Remove claimed files and restore the original links" \
-  --opt "-y --yes: Do not ask before deleting the claimed copies" --arg "file..." --writes-source
-cli_cmd "file protect" "Detach files from ppm; keep a local copy stow will not touch" --arg "file..."
-cli_cmd "file unprotect" "Let ppm manage the files again" --arg "file..."
-cli_cmd implode "Remove every package ppm installed, then ppm's own files" --opt "-y --yes: Do not ask before imploding"
+  --opt "-y --yes: Do not ask before deleting the claimed copies" --arg "file..." --writes-source --changes
+cli_cmd "file protect" "Detach files from ppm; keep a local copy stow will not touch" --arg "file..." --changes
+cli_cmd "file unprotect" "Let ppm manage the files again" --arg "file..." --changes
+cli_cmd implode "Remove every package ppm installed, then ppm's own files
+
+Remove every package ppm installed (whoever asked for it), dependents
+first, then ppm's own directories and link. -n prints the plan and
+changes nothing: each package as ppm remove -n plans it, what brew's
+autoremove would take, the leftover links, the directories; without -y
+the plan comes before the question." --changes \
+  --opt "-n --dry-run: Print the plan: every package, link and directory that goes; change nothing" \
+  --opt "-y --yes: Do not ask before imploding"
 # move: a package to another source with its history (lib/anfs/move.sh; cmd_move is lib/ppm/move.sh's)
 source "$ANFS_LIB_DIR/repo.sh"
 source "$ANFS_LIB_DIR/move.sh"
@@ -344,7 +352,7 @@ cli_before_command() {
   fi
   # One run at a time changes what is installed (lib/anfs/record.sh): 75 when another holds it
   case "$CLI_COMMAND" in
-    install|prune|upgrade|remove) $dry_run && return 0 ;;
+    install|prune|upgrade|remove|implode) $dry_run && return 0 ;;
     remove|implode|move|"file "*) ;;
     *) return 0 ;;
   esac

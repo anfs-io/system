@@ -243,6 +243,35 @@ psm() { "$PSM" "$@"; }
   [ -f "$T/srcs/acme/skills/hello/SKILL.md" ]   # the source is never touched
 }
 
+@test "remove -n: the plan (kept and why, each link, the npx remove, the entry forgotten); nothing changed" {
+  source_dir acme
+  skill acme hello
+  skill acme solo
+  psm install --by stack:acme/base acme/hello >/dev/null
+  psm install acme/solo >/dev/null
+  psm add owner/repo:one >/dev/null
+  : > "$SKILLS_LOG"
+  local before
+  before=$(cd "$HOME" && find . | LC_ALL=C sort; cat "$REC")
+  run psm remove -n acme/hello acme/solo owner/repo:one nope </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Plan for psm remove acme/hello acme/solo owner/repo:one nope; nothing is changed (-n):"* ]]
+  [[ "$output" == *"keep   acme/hello: still asked for by stack:acme/base"* ]]
+  [[ "$output" == *"unlink ~/.agents/skills/solo"*"unlink ~/.acme/skills/solo"*"forget acme/solo"* ]]
+  [[ "$output" == *"npx    remove one"*"forget owner/repo:one"* ]]
+  [[ "$output" == *"skip   nope: not installed"* ]]
+  [[ "$output" == *"Nothing is changed (-n)"* ]]
+  [ "$(cd "$HOME" && find . | LC_ALL=C sort; cat "$REC")" = "$before" ]
+  # the skills CLI was asked nothing but its list
+  [ ! -s "$SKILLS_LOG" ]
+  [ ! -e "$NPX_RAN" ]
+  # without -y the plan comes before the question
+  run psm remove acme/solo </dev/null
+  [ "$status" -eq 77 ]
+  [[ "$output" == *"psm remove acme/solo will:"*"unlink ~/.agents/skills/solo"* ]]
+  [ -L "$HOME/.agents/skills/solo" ]
+}
+
 @test "remove: an npx skill goes through npx with -a, never unscoped; an unrecorded npx skill too" {
   psm add owner/repo:one >/dev/null
   : > "$SKILLS_LOG"

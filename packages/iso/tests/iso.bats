@@ -451,6 +451,27 @@ EOF
   [[ "$output" == *"Nothing to prune"* ]]
 }
 
+@test "iso rm -n, prune -n and catalog rm -n say what would go and delete nothing (anfs-d955c)" {
+  catalog
+  iso pull debian
+  iso catalog add https://x/extra.iso
+  echo stray > "$STORE/stray.iso"
+  local before
+  before=$(cd "$STORE" && ls -A | LC_ALL=C sort; cat "$ANFS_ISO_LOCAL_CATALOG")
+  run iso rm -n debian
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"debian.iso"*"would delete"* ]]
+  run iso prune -n
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"stray.iso"*"would delete"*"no entry names it"* ]]
+  [[ "$output" != *"debian.iso"* ]]
+  run iso catalog rm -n extra
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"extra"*"would remove"* ]]
+  [ "$(cd "$STORE" && ls -A | LC_ALL=C sort; cat "$ANFS_ISO_LOCAL_CATALOG")" = "$before" ]
+  anfs_iso_known extra
+}
+
 @test "iso prune: a catalog that cannot be read, or no entry at all, deletes nothing" {
   catalog
   iso pull debian

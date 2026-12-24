@@ -215,6 +215,22 @@ t() {
   [ ! -e "$CFG/fake/fake.local.env" ]
 }
 
+@test "set -n and unset -n: say what would change, and change nothing (anfs-d955c)" {
+  local f="$CFG/fake/fake.local.env"
+  t fake config set FAKE_X=5 -n
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"FAKE_X"*"would set"*"5"* ]]
+  [ ! -e "$f" ]
+  t fake config set FAKE_X=7
+  local before
+  before=$(cat "$f")
+  t fake config unset FAKE_X FAKE_DIR --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"FAKE_X"*"would remove"* && "$output" == *"FAKE_DIR"*"would skip"* ]]
+  t fake config set FAKE_X=9 -n
+  [ "$(cat "$f")" = "$before" ]
+}
+
 @test "list --export: eval'd in a clean bash it sets the values; env rows and empty defaults are left out" {
   printf "FAKE_DIR='/a b'\n" > "$CFG/fake/fake.local.env"
   t FAKE_ON=9 fake config list --export

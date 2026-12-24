@@ -765,6 +765,13 @@ cmd_remove() {
     mach_find "$spec"
     names+=("$M_NAME") ids+=("$M_ID")
   done
+  # the plan: -n's, and before the question
+  if ${CLI_OPT[dry-run]:-false} || ! ${CLI_OPT[yes]:-false}; then
+    if ${CLI_OPT[dry-run]:-false}; then echo "Plan for pmm remove ${names[*]}; nothing is changed (-n):"
+    else echo "pmm remove ${names[*]} will:"; fi
+    _remove_plan "${names[@]}"
+    if ${CLI_OPT[dry-run]:-false}; then echo "Nothing is changed (-n)"; return 0; fi
+  fi
   confirm "rm deletes machines' disks and snapshots" "Delete ${names[*]}?"
   local i name id
   for i in "${!names[@]}"; do
@@ -780,6 +787,46 @@ cmd_remove() {
   done
   # a project's own networks go with the last of its machines on them
   project_nets_gc
+}
+
+# What `pmm remove <name>...` would do, nothing changed: per machine, its stop, its tart VMs or
+# its address reservations, the directories that go; then each project network that no machine
+# would be on any more (project_nets_gc's, with these gone). Asks only read-only questions.
+_remove_plan() {
+  local name d net bridge mac addr vm left m
+  local -A going=()
+  for name in "$@"; do going[$name]=1; done
+  for name in "$@"; do
+    echo "Remove $name"
+    if ! mach_exists "$name"; then echo "  nothing made (no disk, no state)"; continue; fi
+    ! mach_running "$name" || echo "  stop     $name (running)"
+    if [[ "$(state_get "$name" .backend)" == tart ]]; then
+      if command -v tart >/dev/null 2>&1; then
+        while IFS= read -r vm; do
+          [[ -z "$vm" ]] || echo "  delete   tart VM $vm"
+        done < <(_tart_names | grep -E "^$(tart_vm "$name")(-snap-.*)?\$" || true)
+      fi
+    else
+      while IFS=$'\t' read -r net bridge mac addr; do
+        [[ -n "$net" && "$addr" != - ]] || continue
+        net_installed "$net" || continue
+        echo "  release  $addr on $net (its reservation)"
+      done < <(mach_ifaces "$name")
+    fi
+    for d in "$PMM_DATA_HOME/machines/$name" "$PMM_DATA_HOME/snapshots/$name" "$PMM_STATE_HOME/run/$name" "$(mach_log_dir "$name")"; do
+      [[ ! -e "$d" ]] || echo "  delete   $(tilde "$d")"
+    done
+  done
+  for d in "$PMM_DATA_HOME"/networks/*/; do
+    [[ -f "${d}state.yml" ]] || continue
+    net=$(basename "$d")
+    [[ -n "$(net_state_get "$net" .project)" ]] || continue
+    left=""
+    while IFS= read -r m; do [[ -z "$m" || -n "${going[$m]:-}" ]] || left+="$m "; done < <(net_machines "$net")
+    [[ -z "$left" ]] || continue
+    echo "Remove network $net (the project $(net_state_get "$net" .project)'s; no machine would be on it)"
+  done
+  return 0
 }
 
 # Plumbing for a relocation (lib/anfs/rename.sh, anfs organization migrate: a checkout moved to

@@ -84,7 +84,7 @@ by=""; args=(); while [ $# -gt 0 ]; do case "$1" in --by) by="$2"; shift 2 ;; --
 set -- "${args[@]}"
 # help: the tools whose remove takes -n say so (ppm's and pcm's do); remove -n is a plan only
 if [ "$cmd" = help ]; then case "$t" in ppm|pcm) echo "  -n, --dry-run" ;; esac; exit 0; fi
-if [ "$cmd" = remove ]; then for a in "$@"; do [ "$a" != -n ] || { echo "$t: its plan"; exit 0; }; done; fi
+if [ "$cmd" = remove ] || [ "$cmd" = install ]; then for a in "$@"; do [ "$a" != -n ] || { echo "$t: its plan"; exit 0; }; done; fi
 # the migration drops psm 0.2's bare stack claim after the named one is added: the skill stays
 [ "$t:$cmd:$by" != psm:remove:stack ] || exit 0
 # pcm: $ST/pcm.nomachine is a Mac VM (69); $ST/pcm.fail names containers whose install fails
@@ -273,6 +273,20 @@ packages: [p/c]'
   # claims: packages and skills have no before: (their tools record who asked)
   [ "$(yq -r '.claims' "$RECORDS/lgat/app.yml")" = true ]
   [ "$(yq -r '[.resources[] | select(.kind == "packages" or .kind == "skills") | has("before")] | unique | join(" ")' "$RECORDS/lgat/app.yml")" = false ]
+}
+
+@test "install -n: the plan, then each tool's own install -n where it has one; no record, nothing installed" {
+  run "$STM" install -n lgat/app </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"stm install lgat/app (with acme/base):"* ]]
+  [[ "$output" == *"== ppm install -n anfs/git anfs/ruby"*"ppm: its plan"* ]]
+  [[ "$output" == *"== pcm install -n acme/ui acme/db"*"pcm: its plan"* ]]
+  [[ "$output" == *"Nothing is changed (-n)" ]]
+  run grep -v ' help install$' "$LOG"
+  [ "${lines[0]}" = "ppm install -n anfs/git anfs/ruby" ]
+  [ "${lines[1]}" = "pcm install -n acme/ui acme/db" ]
+  [ "${#lines[@]}" -eq 2 ]
+  [ ! -e "$RECORDS/lgat/app.yml" ] && [ ! -e "$RECORDS/acme/base.yml" ]
 }
 
 @test "install: before is true for what was there, and never flips to false on a re-run (the claimless kinds)" {

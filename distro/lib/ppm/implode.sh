@@ -11,9 +11,12 @@
 #     or `anfs implode`, which does. A pcm with running containers refuses removal in its
 #     pre_remove hook, which stops this run.
 #   - the sources under ~/.local/share/anfs: they are anfs's (anfs implode deletes them)
+# -n (dry_run) prints the plan and changes nothing: each package as `ppm remove -n` plans it
+# (whoever asked for it), brew's cascade, the links no tracker knew, the directories; without -y
+# the same plan comes before the question.
 
 cmd_implode() {
-  local yes="${yes:-false}"
+  local yes="${yes:-false}" dry_run="${dry_run:-false}"
 
   local -a installed=()
   local tracker repo pkg
@@ -24,7 +27,8 @@ cmd_implode() {
     installed+=("$repo/$pkg")
   done
 
-  echo "ppm implode removes:"
+  if $dry_run; then echo "Plan for ppm implode; nothing is changed (-n):"
+  else echo "ppm implode removes:"; fi
   echo "  packages     ${#installed[@]} installed (${installed[*]:-none})"
   local dir
   for dir in "$PPM_STATE_HOME" "$PPM_DATA_HOME" "$PPM_CONFIG_HOME" "$PPM_CACHE_HOME" "$PPM_EXT_DIR"; do
@@ -32,11 +36,15 @@ cmd_implode() {
   done
   echo "Kept: Homebrew, anfs's formulas and their dependencies (yq, jq, mise), and system packages"
 
-  $yes || anfs_confirm "implode deletes everything ppm installed" "Implode ppm?"
-
   local -a order=()
   collect_repos
   _implode_order ${installed[@]+"${installed[@]}"}
+
+  if $dry_run || ! $yes; then
+    _implode_plan
+    if $dry_run; then echo "Nothing is changed (-n)"; return 0; fi
+  fi
+  $yes || anfs_confirm "implode deletes everything ppm installed" "Implode ppm?"
 
   # remover reads these through dynamic scoping; force stays false so a refusing pre_remove
   # (pcm with containers running) stops the run instead of being overridden. ignore_by: everything
@@ -91,6 +99,34 @@ cmd_implode() {
   fi
   rm -f "${TMPDIR:-/tmp}"/ppm-messages.* 2>/dev/null || true
   echo "ppm imploded. Open a new shell: this one still has ppm's functions loaded."
+}
+
+# The plan of an implode, nothing changed: each package in `order` as remover plans it (dry_run,
+# ignore_by: whoever asked), one whose package no source has as its tracker's links, then brew's
+# cascade (remover's), the leftover links into the sources, and ppm's own link
+_implode_plan() {
+  local qualified repo pkg rel link
+  local -a present=()
+  for qualified in ${order[@]+"${order[@]}"}; do
+    if find_package_dir "$qualified" >/dev/null 2>&1; then
+      present+=("$qualified")
+    else
+      repo="${qualified%%/*}" pkg="${qualified#*/}"
+      echo "Remove $qualified (package gone; unlinking recorded files)"
+      while IFS= read -r rel; do
+        [[ -n "$rel" && -L "$PPM_ROOT/$rel" ]] && echo "  unlink   $PPM_ROOT_DISP/$rel"
+      done < <(meta_installed_files "$repo" "$pkg")
+    fi
+  done
+  if [[ ${#present[@]} -gt 0 ]]; then
+    local dry_run=true ignore_by=true force=false keep_tracker=false
+    remover "${present[@]}"
+  fi
+  while IFS= read -r link; do
+    [[ -n "$link" ]] && echo "Remove leftover link $PPM_ROOT_DISP${link#"$PPM_ROOT"}"
+  done < <(_implode_leftover_links)
+  [[ "$PPM_ROOT" != "$HOME" || ! -L "$HOME/.local/bin/ppm" ]] || echo "Remove ~/.local/bin/ppm"
+  return 0
 }
 
 # Order installed packages for removal into `order`: a package goes only once no package still
@@ -155,14 +191,23 @@ _implode_prune_dirs() {
 # (anfs/sources), which every relative link into it has, however deep it sits. Under $HOME the
 # anfs data dir is skipped (the sources, and an extension root, are not the home's links)
 _implode_sweep_links() {
+  local link
+  while IFS= read -r link; do
+    [[ -n "$link" ]] || continue
+    echo "Removing leftover link ${link/#$HOME/~}"
+    rm -f "$link"
+  done < <(_implode_leftover_links)
+}
+
+# Those links, one per line (the sweep's, and the plan's)
+_implode_leftover_links() {
   local tail="${ANFS_SOURCES_HOME%/}" link skip="$ANFS_DATA_HOME"
   tail="${tail#"${tail%/*/*}"/}"
   [[ "$PPM_ROOT" == "$HOME" ]] || skip="$PPM_ROOT/.local/share/anfs"
   while IFS= read -r link; do
     [[ -n "$link" ]] || continue
     anfs_link_owner "$link" >/dev/null || continue
-    echo "Removing leftover link ${link/#$HOME/~}"
-    rm -f "$link"
+    printf '%s\n' "$link"
   done < <(find "$PPM_ROOT" \( -name .git -o -name node_modules -o -name Library -o -path "$skip" \) -prune \
              -o -type l -lname "*$tail/*" -print 2>/dev/null)
 }

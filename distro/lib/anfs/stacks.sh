@@ -614,7 +614,7 @@ _stack_let_go_dropped() {
 
 # `stm install <stack>...`
 stack_install() {
-  local yes="$1" build="$2" target="$3"
+  local yes="$1" build="$2" target="$3" dry=${CLI_OPT[dry-run]:-false}
   shift 3
   _stack_target "$target"
   local spec
@@ -626,7 +626,7 @@ stack_install() {
     fi
   done
   stack_resolve "$@"
-  _stack_migrate
+  $dry || _stack_migrate
 
   local kinds="$STACK_KINDS" line k r s f
   $build && kinds="$STACK_BUILD_KINDS"
@@ -670,6 +670,23 @@ stack_install() {
     printf '  %-11s %s%s\n' "$k" "$(stack_tool "$k")" "$list"
   done
   [[ ${#there[@]} -eq 0 ]] || printf '  already installed: %s\n' "${there[*]}"
+  # -n: the plan, then each tool's own plan where its install takes -n; nothing changed (no
+  # record written, nothing installed)
+  if $dry; then
+    local bin
+    local -a items
+    for k in $STACK_KINDS; do
+      [[ -n "${todo[$k]:-}" ]] || continue
+      bin="$(stack_bin "$k")"
+      if [[ ! -x "$bin" ]]; then echo "== $(stack_tool "$k"): not installed yet (the stack's packages bring it)"; continue; fi
+      "$bin" help install 2>/dev/null </dev/null | grep -q -- '--dry-run' || continue
+      read -ra items <<< "${todo[$k]}"
+      echo "== $(stack_tool "$k") install -n ${items[*]}"
+      "$bin" install -n "${items[@]}" </dev/null || true
+    done
+    echo "Nothing is changed (-n)"
+    return 0
+  fi
   # A stack is a group: the plan above is more than the names typed
   $yes || anfs_confirm "install changes this machine" "Install?"
   # Then a line per resource (units/cli/06's A): each tool runs quietly (-q), saying only what

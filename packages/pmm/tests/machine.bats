@@ -359,6 +359,30 @@ teardown() {
   [ "$status" -ne 0 ]
 }
 
+@test "remove -n: the plan (the disk, the snapshots, the directories), nothing changed; without -y the plan before the question" {
+  cli_run run deb --name web1 --no-start >/dev/null
+  cli_run "snapshot create" web1 s1 >/dev/null
+  local before
+  before=$(cd "$HOME" && find . | LC_ALL=C sort)
+  : > "$PMM_CALLS"
+  run cli_run remove -n web1
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Plan for pmm remove web1; nothing is changed (-n):"* ]]
+  [[ "$output" == *"Remove web1"*"delete   ~/.local/share/pmm/machines/web1"*"delete   ~/.local/share/pmm/snapshots/web1"* ]]
+  [[ "$output" == *"Nothing is changed (-n)"* ]]
+  [ "$(cd "$HOME" && find . | LC_ALL=C sort)" = "$before" ]
+  # nothing that changes a machine or a network was run (qemu-img, virsh net-update, tart delete)
+  not grep -qE 'net-update|delete|qemu-img' "$PMM_CALLS"
+  run cli_run remove --dry-run web1
+  [ "$status" -eq 0 ]
+  [ "$(cd "$HOME" && find . | LC_ALL=C sort)" = "$before" ]
+  # no -y, no terminal: the plan, then the question (77)
+  run cli_run remove web1 </dev/null
+  [ "$status" -eq 77 ]
+  [[ "$output" == *"pmm remove web1 will:"*"Remove web1"* ]]
+  [ -d "$PMM_DATA_HOME/machines/web1" ]
+}
+
 @test "implode: every machine stopped and removed, the builds too, nothing of pmm's left" {
   cli_run run deb >/dev/null
   cli_run implode -y >/dev/null

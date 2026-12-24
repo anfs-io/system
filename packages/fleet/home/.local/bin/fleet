@@ -74,7 +74,7 @@ organisation's sources is refused. Never pushes (anfs source push)." \
   --writes-source \
   --example "fleet join acme  # this machine, by its host name, into acme's default source" \
   --example "fleet join acme/roberts-mbp --commit" \
-  --example "fleet join acme --source private  # into acme's source private"
+  --example "fleet join acme --source private  # into acme's source private" --changes
 cli_cmd leave "Take this machine out of its fleet: machine.yml a file again
 
 The link ~/.config/anfs/machine.yml becomes a copy of the node's
@@ -82,7 +82,7 @@ machine.yml (its entry gone: the machine.yml.before-fleet join kept,
 else no organisations). The node's entry stays in its source: removing
 it is a change to that repository." \
   --opt "-n --dry-run: Say what would be done" \
-  --example "fleet leave"
+  --example "fleet leave" --changes
 cli_cmd show "A fleet: its organisation, the source of this node's entry, this node" --arg "[organization]" --grant read \
   --example "fleet show  # this machine's fleet" --example "fleet show acme" \
   --detail "fleet:Name source origin path node:This_node nodes#"

@@ -110,7 +110,7 @@ shows it with each value's layer, --set writes it" \
     --example "anfs upgrade              # what is ready, and what it brings" \
     --example "anfs upgrade --tonight    # once, in the window" \
     --example "anfs upgrade --set download=true" \
-    --result records
+    --result records --changes
 }
 
 # --- the policy ---------------------------------------------------------------------------------

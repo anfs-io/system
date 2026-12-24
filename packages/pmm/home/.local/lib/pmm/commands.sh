@@ -18,7 +18,7 @@ With --media and no image: a blank machine" \
   --opt "--user USER: Who shell logs in as" \
   --opt "--gui: Give it a screen: a window, or VNC on 127.0.0.1 where the host has none" \
   --opt "--vnc: Give it a screen over VNC" \
-  --opt "--arch ARCH: Of that architecture" --arg "[image]"
+  --opt "--arch ARCH: Of that architecture" --arg "[image]" --changes
 cli_cmd up "Start machines: a defined one is made first if it is not yet
 
 Start machines: a defined one is made first if it is not yet. In a
@@ -33,9 +33,9 @@ says otherwise" \
   --opt "--provision: Run its provision: steps again" \
   --opt "--media MEDIA...: For this run, boot from an ISO or disk image first: a file, or an ISO's id" \
   --opt "--volume VOLUME...: For this run, mount a directory: HOST:GUEST[:ro]" \
-  --opt "-p --publish PORT...: For this run, forward a port: host:guest" --arg "[machine...]"
-cli_cmd down "Shut machines down (guest poweroff, then QMP, then kill)" --alias stop --arg "[machine...]"
-cli_cmd provision "Run a running machine's provision: steps again" --arg "[machine...]"
+  --opt "-p --publish PORT...: For this run, forward a port: host:guest" --arg "[machine...]" --changes
+cli_cmd down "Shut machines down (guest poweroff, then QMP, then kill)" --alias stop --arg "[machine...]" --changes
+cli_cmd provision "Run a running machine's provision: steps again" --arg "[machine...]" --changes
 cli_cmd shell "Log in to a running machine
 
 Log in to a running machine; with -- <cmd>... it runs a command line,
@@ -86,9 +86,17 @@ which each must have; the running ones are stopped together and started
 again in depends_on order" \
   --opt "-y --yes: Do not ask before replacing its disk" \
   --opt "-a --all: Every machine of the project, from the snapshot named" \
-  --arg "[machine]" --arg "[snapshot]" --example "pmm reset --all installed"
-cli_cmd remove "Stop and delete machines and their snapshots; a resource is kept" \
-  --alias rm --opt "-y --yes: Do not ask before deleting" --arg "machine..."
+  --arg "[machine]" --arg "[snapshot]" --example "pmm reset --all installed" --changes
+cli_cmd remove "Stop and delete machines and their snapshots; a resource is kept
+
+Stop and delete each machine: its disk, its snapshots, its run and log
+directories, its address reservations (tart: its VMs); a project's own
+network goes with the last of its machines on it. The resource that
+defines it is kept. -n prints the plan and changes nothing; without -y
+the plan comes before the question." --changes \
+  --alias rm --opt "-n --dry-run: Print the plan: what each machine loses, the networks that go; change nothing" \
+  --opt "-y --yes: Do not ask before deleting" --arg "machine..." \
+  --example "pmm rm -n web1  # what would go"
 cli_cmd path "Print the resource directory" --arg "machine" --grant read --result text
 cli_cmd cd "Change to a machine resource (requires the pmm shell function)" --arg "[machine]"
 cli_cmd validate "Check resources (all if none given); up runs it first
@@ -116,8 +124,8 @@ and started again in depends_on order" \
   --opt "-y --yes: Do not ask before replacing a snapshot of that name" \
   --opt "-a --all: Every machine of the project; the one argument is the snapshot's name" \
   --opt "--stop: Shut the machines down for it, and start them again" \
-  --arg "[machine]" --arg "[snapshot]" --example "pmm snapshot create --all installed"
-cli_cmd "snapshot remove" "Delete a snapshot" --alias rm --opt "-y --yes: Do not ask before deleting" --arg "machine" --arg "snapshot"
+  --arg "[machine]" --arg "[snapshot]" --example "pmm snapshot create --all installed" --changes
+cli_cmd "snapshot remove" "Delete a snapshot" --alias rm --opt "-y --yes: Do not ask before deleting" --arg "machine" --arg "snapshot" --changes
 cli_group image "What machines run from: resources and their builds"
 cli_cmd "image list" "Images, a row per built arch: IMAGE STATUS ARCH BUILT HELD
 
@@ -136,7 +144,7 @@ With --source, --commit commits it there" \
 cli_cmd "image build" "Build an image (and its from: parents) unless the build is current" \
   --opt "-f --force: Rebuild" --opt "-v --verbose: Show the steps' output" \
   --opt "--arch ARCH: For that architecture" --opt "--console: Show the installer's console" \
-  --opt "--test: Run test.sh on the result" --arg "image..."
+  --opt "--test: Run test.sh on the result" --arg "image..." --changes
 cli_cmd "image test" "Boot a throwaway copy of the build and run the image's test.sh" \
   --opt "--arch ARCH: Of that architecture" --arg "image"
 cli_cmd "image export" "Write the build as one standalone qcow2 and its manifest" \
@@ -157,7 +165,7 @@ build here" \
   --opt "--move: Move the files rather than copy them (push and pull do)" \
   --opt "--from FROM: Where it came from, for its record" \
   --opt "--inbox: Print the directory push copies into, and make it" --arg "[file]" \
-  --example "pmm image import ~/Downloads/solana-dev-arm64-0123456789abcdef.qcow2"
+  --example "pmm image import ~/Downloads/solana-dev-arm64-0123456789abcdef.qcow2" --changes
 cli_cmd "image push" "Copy a build to another host, a build there too
 
 Export the build (compressed; an export of it already there is used), copy
@@ -173,10 +181,10 @@ Export the image's build on the host, copy it here over ssh (rsync:
 resumable, compressed) and import it" \
   --opt "-n --dry-run: Say what it would do; change nothing" \
   --opt "--arch ARCH: Of that architecture" --arg "image" --arg "host" \
-  --example "pmm image pull solana-dev sapphire"
+  --example "pmm image pull solana-dev sapphire" --changes
 cli_cmd "image remove" "Delete every build of the image; the resource is kept" --alias rm \
-  --opt "-y --yes: Do not ask before deleting" --opt "-f --force: Even if other builds or machines are on it" --arg "image..."
-cli_cmd "image prune" "Delete superseded builds nothing is on" --opt "-y --yes: Do not ask before deleting"
+  --opt "-y --yes: Do not ask before deleting" --opt "-f --force: Even if other builds or machines are on it" --arg "image..." --changes
+cli_cmd "image prune" "Delete superseded builds nothing is on" --opt "-y --yes: Do not ask before deleting" --changes
 cli_cmd "image path" "Print the resource directory" \
   --opt "--disk: The built disk instead" --opt "--arch ARCH: Of that architecture" --arg "image" --grant read --result text
 cli_cmd "image cd" "Change to an image resource (requires the pmm shell function)" --arg "[image]"
@@ -187,25 +195,25 @@ cli_cmd "network list" "Networks: NETWORK STATUS KIND SUBNET MACHINES" --alias l
 cli_cmd "network create" "Make a network now; recorded with pmm's data, not in networks.yml" \
   --opt "--kind KIND: nat, isolated or bridged" --opt "--subnet CIDR: For nat and isolated: 10.20.0.0/24" \
   --opt "--interface BRIDGE: For bridged: a bridge the host has" \
-  --opt "--domain DOMAIN: Names resolve under it: web1.lab" --arg "network"
+  --opt "--domain DOMAIN: Names resolve under it: web1.lab" --arg "network" --changes
 cli_cmd "network show" "Settings, bridge, addresses, the machines on it" --arg "network" --grant read
 cli_cmd "network path" "Print the file a host's networks are in (networks.yml)" --arg "network" --grant read --result text
 cli_cmd "network install" "Make the host's networks from networks.yml
 
 Make the host's networks from ~/.config/pmm/networks.yml. A machine's
-networks are made with it; a project's own with its machines" --arg "network..."
+networks are made with it; a project's own with its machines" --arg "network..." --changes
 cli_cmd "network remove" "Take networks away
 
 Take networks away; refused while machines are on one. networks.yml
-is kept" --alias rm --opt "-y --yes: Do not ask before taking them away" --arg "network..."
+is kept" --alias rm --opt "-y --yes: Do not ask before taking them away" --arg "network..." --changes
 cli_cmd install "Create and start machines
 
 Create and start machines; source/ is everything that source defines:
 its images are built, then its machines (\`anfs
 install\` uses this). PMM_INSTALL=create starts nothing, PMM_INSTALL=validate
-only validates" --opt "-y --yes: Do not ask before installing a whole source/" --arg "machine-spec..."
+only validates" --opt "-y --yes: Do not ask before installing a whole source/" --arg "machine-spec..." --changes
 cli_cmd implode "Stop every machine and delete everything pmm created
 
-Stop every machine and delete everything pmm created: machines, builds, networks" --opt "-y --yes: Do not ask before imploding"
+Stop every machine and delete everything pmm created: machines, builds, networks" --opt "-y --yes: Do not ask before imploding" --changes
 anfs_config_declare
 cli_standard

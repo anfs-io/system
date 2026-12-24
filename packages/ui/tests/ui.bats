@@ -205,3 +205,17 @@ JSON
   [[ "$output" == *"ANFS_UI_BIND"$'\t'"127.0.0.1"$'\t'"default"* ]] || { echo "$output"; false; }
   [[ "$output" == *"ANFS_UI_WRITERS"* ]]
 }
+
+@test "start, stop and restart -n: say what they would do; no launchctl or systemctl, the unit unchanged (anfs-d955c)" {
+  mkdir -p "${PLIST%/*}" "$UNITS"
+  echo plist > "$PLIST"
+  echo unit > "$UNITS/anfs-ui.service"
+  local c
+  for c in start stop restart; do
+    run anfs-ui "$c" -n
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    [[ "$output" == *"would "* ]]
+  done
+  [ ! -e "$STUB/svc.log" ]
+  [ "$(cat "$PLIST")" = plist ] && [ "$(cat "$UNITS/anfs-ui.service")" = unit ]
+}

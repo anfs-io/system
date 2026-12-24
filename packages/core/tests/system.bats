@@ -70,6 +70,7 @@ cmd="$1"; shift
 args=(); while [ $# -gt 0 ]; do case "$1" in --by) shift 2 ;; --if-missing) shift ;; *) args+=("$1"); shift ;; esac; done
 set -- "${args[@]}"
 case "$cmd" in
+  help) echo "  -n, --dry-run  Print the plan; change nothing" ;;
   install)
     for a in "$@"; do
       case "$a" in -*) continue ;; esac
@@ -215,6 +216,29 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   [[ "$output" == *"stm remove lgat/app"* && "$output" == *"stm remove anfs/system"* ]]
   [ ! -s "$LOG" ]
   [ -f "$RECORDS/anfs/system.yml" ]
+}
+
+@test "implode -n: the order, then each step's own -n; nothing changed (anfs-d955c)" {
+  "$STM" install -y system </dev/null
+  "$STM" install -y lgat/app </dev/null
+  : > "$LOG"
+  local before
+  before=$(cd "$HOME" && find . -path ./stub -prune -o -print | LC_ALL=C sort)
+  run "$ANFS" implode -n </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Plan for anfs implode; nothing is changed (-n). It runs, in order:"* ]]
+  [[ "$output" == *"== stm remove -n lgat/app"*"== wsm implode -n"*"== stm remove -n anfs/system"*"== ppm implode -n"* ]]
+  [[ "$output" == *"Nothing is changed (-n)"* ]]
+  [[ "$output" != *"anfs imploded"* ]]
+  # each tool was asked for its help and its plan, never a run
+  run grep -vE -- ' -n( |$)| help ' "$LOG"
+  [ -z "$output" ] || { echo "$output"; return 1; }
+  grep -q '^ppm implode -n$' "$LOG"
+  grep -q '^ppm remove -n --by stack:lgat/app anfs/ruby$' "$LOG"
+  [ "$(cd "$HOME" && find . -path ./stub -prune -o -print | LC_ALL=C sort)" = "$before" ]
+  [ -f "$RECORDS/anfs/system.yml" ] && [ -d "$SOURCES" ]
+  run "$ANFS" help implode
+  [[ "$output" == *"-n, --dry-run"* ]]
 }
 
 @test "implode with no records falls back to every installed tool's implode" {

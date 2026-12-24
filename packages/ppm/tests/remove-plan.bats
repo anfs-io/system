@@ -192,6 +192,49 @@ depends: [t/lib]'
   [ -L "$HOME/.local/bin/lib" ]
 }
 
+@test "implode -n: every package's plan, a gone one's links, brew's cascade, leftover links; nothing changed" {
+  brew_owned || skip "no Homebrew prefix this user owns"
+  installed
+  # a package no source has any more, and a link into the sources no tracker knows
+  pkg gone 'version: 1.0.0'
+  put gone .local/bin/gone '#!/bin/sh'
+  ppm install t/gone >/dev/null
+  rm -rf "$SRC/packages/gone"
+  ln -s "$HOME/.local/share/anfs/sources/t/anfs/packages/dev/home/.local/bin/dev" "$HOME/.local/bin/stray"
+  : > "$LOG"
+  before=$(state)
+  run ppm implode -n
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Plan for ppm implode; nothing is changed (-n):"* ]]
+  [[ "$output" == *"Remove t/gone (package gone; unlinking recorded files)"*"unlink   ~/.local/bin/gone"* ]]
+  [[ "$output" == *"Remove t/dev"*"unlink   ~/.local/bin/dev"* ]]
+  [[ "$output" == *"Remove t/other"* ]]
+  # whoever asked: both formulae go, the shared one too (t/other goes as well)
+  [[ "$output" == *"remove   brew anfs-test-bats-zz"* ]]
+  [[ "$output" == *"remove   brew anfs-test-shared-zz"* ]]
+  [[ "$output" == *"brew autoremove would then take: libgit2, libiconv"* ]]
+  [[ "$output" == *"Remove leftover link ~/.local/bin/stray"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"Nothing is changed (-n)"* ]]
+  [[ "$output" != *"ppm imploded"* ]]
+  # brew was asked only for its dry run
+  not grep -v -- '--dry-run' "$LOG"
+  [ "$(state)" = "$before" ]
+  run ppm implode --dry-run
+  [ "$status" -eq 0 ]
+  [ "$(state)" = "$before" ]
+}
+
+@test "implode without -y and no terminal: the plan, then the question (77), nothing removed" {
+  installed
+  before=$(state)
+  run ppm implode
+  [ "$status" -eq 77 ]
+  [[ "$output" == *"ppm implode removes:"*"Remove t/dev"*"pass -y"* ]]
+  [ "$(state)" = "$before" ]
+  run ppm help implode
+  [[ "$output" == *"-n, --dry-run"* ]]
+}
+
 @test "the help says -n and how a remove is undone" {
   run ppm help remove
   [[ "$output" == *"-n, --dry-run"* ]]

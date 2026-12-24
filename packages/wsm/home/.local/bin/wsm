@@ -160,9 +160,16 @@ dependencies first. SPEC is an id (org, org/path, or a path) or a
 prefix ending in / (org/, org/path/); none is the space at ." \
   --opt "-n --dry-run: Say what would be done" \
   --opt "-f --force: Move what is in the way aside (\$WSM_STATE_HOME/backup) and link" \
-  --opt "-y --yes: Do not ask before installing a prefix" --arg "[spec...]"
-cli_cmd remove "Unlink installed spaces; clones and your files stay" \
-  --alias rm --opt "-y --yes: Do not ask before unlinking" --arg "space..."
+  --opt "-y --yes: Do not ask before installing a prefix" --arg "[spec...]" --changes
+cli_cmd remove "Unlink installed spaces; clones and your files stay
+
+Unlink each installed space, the deepest first: its skills and their
+links, its links, its files' links and leftovers, its MCP servers in its
+harnesses' files, its coordinator's policy, its space.yml. Clones and
+your files stay. -n prints the plan and changes nothing; without -y the
+plan comes before the question." --changes \
+  --alias rm --opt "-n --dry-run: Print the plan: each link, file and record that goes; change nothing" \
+  --opt "-y --yes: Do not ask before unlinking" --arg "space..."
 cli_cmd new "Create a space in a source
 
 Create a space in a source: SOURCE/PATH anywhere, or a PATH below
@@ -203,7 +210,7 @@ to stderr. No SPACE: the installed space containing . (wsm help entering)" \
   --example "wsm run -n" --example "wsm run acme -- git status"
 cli_cmd path "Print that path; no QUERY means the installed space containing ." \
   --opt "-s --source: Its directory in the source" --arg "[query]" --grant read --result text
-cli_cmd implode "Unlink every installed space and delete wsm's state" --opt "-y --yes: Do not ask before imploding"
+cli_cmd implode "Unlink every installed space and delete wsm's state" --opt "-y --yes: Do not ask before imploding" --changes
 cli_group repo "The repositories the spaces' space.yml files declare"
 cli_cmd "repo list" "Each repository under SPEC, and its git state
 
@@ -216,7 +223,7 @@ cli_cmd "repo install" "Clone the repositories installed spaces declare
 Clone what the installed spaces under SPEC declare and is missing, or
 the one REPOSITORY (as repo list names it); nothing is pulled. A source:
 entry's source is cloned where anfs keeps it, and linked" \
-  --opt "-n --dry-run: Say what would be done" --arg "[spec-or-repository]"
+  --opt "-n --dry-run: Say what would be done" --arg "[spec-or-repository]" --changes
 cli_cmd "repo ssh" "Switch the clones under SPEC from https to ssh
 
 Switch the clones under SPEC from GitHub https to ssh (their origin);
@@ -303,7 +310,7 @@ cli_cmd "skill install" "Install the skills of the installed spaces
 
 Install the skills of the installed spaces under SPEC into their
 directories, for every detected agent (wsm install does this too)" \
-  --opt "-n --dry-run: Say what would be done" --arg "[spec]"
+  --opt "-n --dry-run: Say what would be done" --arg "[spec]" --changes
 cli_group mcp "The MCP servers the spaces declare, for their harnesses"
 cli_cmd "mcp list" "Each MCP server an installed space declares (mcp:)
 
@@ -318,12 +325,12 @@ cli_cmd "mcp sync" "Hand the spaces' MCP servers to every harness's adapter
 Hand each installed space's MCP servers (mcp:) to every harness adapter
 (~/.local/lib/wsm.d/<package>/mcp), which writes them where its harness reads
 a project's (wsm install does this too)" \
-  --opt "-n --dry-run: Say what would be done" --arg "[spec]" --example "wsm mcp sync"
+  --opt "-n --dry-run: Say what would be done" --arg "[spec]" --example "wsm mcp sync" --changes
 cli_cmd "skill remove" "Remove a space's declared skills
 
 Remove a space's declared skills from it (a SPEC), or one of them
 (<space id>/<name>); skills it does not declare stay" \
-  --alias rm --opt "-y --yes: Do not ask before removing" --arg "spec..."
+  --alias rm --opt "-y --yes: Do not ask before removing" --arg "spec..." --changes
 cli_cmd id "Print a space's id
 
 Print a space's id (id: in its space.yml, never changed; the event log is
@@ -346,7 +353,7 @@ wake:); a file of two YAML documents (an id: above a ---) one. Comments are kept
 keeps them; --commit commits them in their sources. A space already in the
 new shape is left as it is" \
   --opt "-n --dry-run: Print each file's diff, write nothing" --arg "[spec]" --writes-source \
-  --example "wsm migrate anfs/" --example "wsm migrate -n rws"
+  --example "wsm migrate anfs/" --example "wsm migrate -n rws" --changes
 cli_cmd validate "Check space.yml against its schema
 
 Check each space.yml SPEC names (none: the space at .) against its schema
@@ -1437,6 +1444,50 @@ _remove_space() {
   unset "INSTALLED[$id]"
   for f in ${dirs[@]+"${dirs[@]}"}; do _rmdir_empty_up "$f" "$ROOT"; done
   _rmdir_empty_up "$dir" "$ROOT"
+}
+
+# What _remove_space (or _remove_vanished) would do to space <id>, nothing changed: a line each
+# for its skills, its links, its files' links and leftovers, its MCP servers, its coordinator's
+# policy and its space.yml; what stays, last
+_remove_plan() {
+  local id="$1" src dir r f i row name sdir addr home
+  dir=$(_space_home "$id")
+  echo "Remove $id ($(_display "$dir"))"
+  if [[ -n "${VANISHED_SRC[$id]:-}" ]]; then
+    echo "  unlink   the links under it into ${VANISHED_SRC[$id]}'s spaces/ (the source no longer has it)"
+    [[ ! -e "$dir/space.yml" ]] || echo "  delete   $(_display "$dir/space.yml")"
+    return 0
+  fi
+  src="${SPACE_SRC[$id]}" r="$ROOT/$src"
+  _skill_names "$id"
+  _home_of "$id"; home="$REPLY"
+  for row in ${SK_LINKS[@]+"${SK_LINKS[@]}"}; do
+    IFS='|' read -r name sdir addr <<< "$row"
+    ANFS_RES_DRY=true anfs_skill_unlink_dir "$home" project "$name" "$sdir"
+    for f in ${ANFS_SKILL_GONE[@]+"${ANFS_SKILL_GONE[@]}"}; do echo "  unlink   $(_display "$f") (the skill $addr)"; done
+  done
+  [[ ${#SK_NAMES[@]} -eq 0 ]] || echo "  remove   skills ${SK_NAMES[*]} (the skills CLI's, in the space)"
+  _links_eval "$id"
+  for i in "${!LK_DEST[@]}"; do
+    [[ "${LK_STATE[$i]}" != invalid && -L "$home/${LK_DEST[$i]}" ]] || continue
+    echo "  unlink   $(_display "$home/${LK_DEST[$i]}") -> $(_display "${LK_SRC[$i]}")"
+  done
+  _files_of "$id"
+  for f in ${FILES[@]+"${FILES[@]}"}; do
+    [[ "$f" != space.yml ]] || continue
+    [[ "${FSTATE["$src|${SPACE_PATH[$id]:+${SPACE_PATH[$id]}/}$f"]:-}" == ok ]] || continue
+    echo "  unlink   $(_display "$dir/$f")"
+  done
+  _leftovers_of "$id"
+  for f in ${LEFT[@]+"${LEFT[@]}"}; do echo "  unlink   $(_display "$r/$f") (a leftover: the source no longer has it)"; done
+  _mcp_list "$id"
+  [[ "$(yq -p json -o json 'length' <<< "$REPLY" 2>/dev/null || echo 0)" == 0 ]] ||
+    echo "  remove   its MCP servers from its harnesses' files"
+  if _coord_policy "$id" && [[ -e "$CL_POLICY_FILE" || -e "$CL_ANFS_FILE" ]]; then
+    echo "  delete   its coordinator's policy ($(_display "${CL_POLICY_FILE%/*}"))"
+  fi
+  [[ ! -e "$dir/space.yml" ]] || echo "  unlink   $(_display "$dir/space.yml")"
+  echo "  keep     its clones and your files in $(_display "$dir")"
 }
 
 # Whether link <path> points into canonical <dir> (live or dangling)
@@ -2953,9 +3004,16 @@ cmd_remove() {
     done
   done
   [[ ${#drop[@]} -gt 0 ]] || return "$rc"
-  anfs_confirm "remove unlinks ${drop[*]} (clones and your files stay)" "Remove?"
   # The deepest first, so a parent's directories are left empty for it to take
   mapfile -t order < <(for id in "${drop[@]}"; do printf '%s\t%s\n' "${#id}" "$id"; done | sort -rn | cut -f2-)
+  # the plan: -n's, and before the question
+  if ${CLI_OPT[dry-run]:-false} || ! ${CLI_OPT[yes]:-false}; then
+    if ${CLI_OPT[dry-run]:-false}; then echo "Plan for wsm remove ${order[*]}; nothing is changed (-n):"
+    else echo "wsm remove ${order[*]} will:"; fi
+    for id in "${order[@]}"; do _remove_plan "$id"; done
+    if ${CLI_OPT[dry-run]:-false}; then echo "Nothing is changed (-n)"; return "$rc"; fi
+  fi
+  anfs_confirm "remove unlinks ${drop[*]} (clones and your files stay)" "Remove?"
   for id in "${order[@]}"; do
     if [[ -n "${VANISHED_SRC[$id]:-}" ]]; then _remove_vanished "$id"; else _remove_space "$id"; fi
     printf 'removed %s %s\n' "$id" "$(_display "$(_space_home "$id")")"

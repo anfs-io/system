@@ -366,7 +366,9 @@ anfs_res_unlink() {
       own=$(anfs_link_owner "$l") || continue
       [[ "$own" == */"$kind"/"$name" ]] || continue
     fi
-    rm -f -- "$l" && ANFS_RES_GONE+=("$l")
+    # ANFS_RES_DRY=true: the links it would take, none taken (a remove's -n)
+    if [[ "${ANFS_RES_DRY:-false}" == true ]]; then ANFS_RES_GONE+=("$l")
+    else rm -f -- "$l" && ANFS_RES_GONE+=("$l"); fi
   done
   return 0
 }

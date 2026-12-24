@@ -74,10 +74,10 @@ CLI_COMMON="join status show set"
 # tailnet, the very way the toolkit API's callers reach it, so the API never runs them (77)
 cli_cmd join "Join this machine to the tailnet using ~/.config/tailscale/config.yml" --grant terminal \
   --opt "-n --dry-run: Print what would run; touch nothing" \
-  --opt "-y --yes: Do not ask, the prerequisite acknowledgement included"
+  --opt "-y --yes: Do not ask, the prerequisite acknowledgement included" --changes
 cli_cmd set "Reconcile an already-joined node with the config (no re-auth)" --grant terminal \
   --opt "-n --dry-run: Print what would run; touch nothing" \
-  --opt "-y --yes: Do not ask"
+  --opt "-y --yes: Do not ask" --changes
 cli_cmd status "Tailnet status for this node; what follows goes on to tailscale status" \
   --passthrough --arg "[word...]" --detail text --grant read
 cli_cmd show "Render the flags the config produces, secret masked" \
@@ -87,7 +87,7 @@ cli_cmd "serve list" "Each URL this machine serves on the tailnet and the target
   --alias ls \
   --table "URL:url TARGET:target FUNNEL:funnel? :port# :host :path :kind :online?" --grant read
 cli_cmd "serve apply" "Serve what ~/.config/tailscale/serve.yml declares (tailnet only; adds and changes, never removes)" --grant terminal \
-  --opt "-n --dry-run: Print what would run; touch nothing"
+  --opt "-n --dry-run: Print what would run; touch nothing" --changes
 cli_cmd prereqs "The manual tailnet setup, plus what can be checked from here" --grant read --result text
 cli_cmd info "Paths, binary, daemon state, credential and key-handoff mode" \
   --detail "config cache tailscale version daemon operator key_handoff key_handoff_forced?:- secrets secrets_config:- prereq_ack:Prereq_ack" --grant read

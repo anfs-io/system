@@ -415,7 +415,8 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   run anfs tool new demo
   local b="$SRC/packages/demo/home/.local/bin/demo"
   run anfs tool check "$SRC/packages/demo"
-  [[ "$output" == *$'demo dry-run\tskip\tchanges nothing on the machine (no --changes)'* ]]
+  # every tool's config set and unset are --changes with -n (config.sh)
+  [[ "$output" == *$'demo dry-run\tok\t-n on config set, config unset'* ]]
   # declared --changes, no -n: the rule's fail
   sed -i.bak 's/^anfs_config_declare$/cli_cmd prune "Delete stale items" --changes\ncmd_prune() { :; }\nanfs_config_declare/' "$b"
   rm -f "$b.bak"
@@ -426,20 +427,20 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   sed -i.bak 's/^cli_cmd prune "Delete stale items" --changes$/cli_cmd prune "Delete stale items" --changes --opt "-n --dry-run: Say what would go"/' "$b"
   rm -f "$b.bak"
   run anfs tool check "$SRC/packages/demo"
-  [[ "$output" == *$'demo dry-run\tok\t-n on prune'* ]]
+  [[ "$output" == *$'demo dry-run\tok\t-n on prune, config set, config unset'* ]]
   # a command named as a change that declares neither --changes nor --grant read: warn
   sed -i.bak 's/^anfs_config_declare$/cli_cmd apply "Apply the items"\ncmd_apply() { :; }\nanfs_config_declare/' "$b"
   rm -f "$b.bak"
   run anfs tool check "$SRC/packages/demo"
   [[ "$output" == *$'demo dry-run\twarn\tnamed as a change, not declared --changes (nor --grant read): apply'* ]]
   # cli.sh names them: __changes
-  [ "$(run_env "$b" __changes | tr '\0' ' ')" = "prune " ]
+  [ "$(run_env "$b" __changes | tr '\0' ' ')" = "prune config set config unset " ]
 }
 
 @test "check: dry-run: new --records gives install and remove --changes and -n" {
   run anfs tool new rec --records
   run anfs tool check "$SRC/packages/rec"
-  [[ "$output" == *$'rec dry-run\tok\t-n on install, remove'* ]]
+  [[ "$output" == *$'rec dry-run\tok\t-n on install, remove, config set and 1 more'* ]]
 }
 
 @test "check: onboard: a question that names a tool, or an id in its prompt, fails" {

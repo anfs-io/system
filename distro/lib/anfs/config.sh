@@ -74,8 +74,10 @@ default)" --alias ls \
     ${all[@]+"${all[@]}"} \
     --table "SETTING:name VALUE:value FROM:from TOOL:tool :file" --grant read
   cli_cmd "config get" "Print a setting's value; exit 1 when it has none" --arg "setting" --grant read --result text
-  cli_cmd "config set" "Set settings in $t.local.env (NAME=VALUE)" --arg "assignment..."
-  cli_cmd "config unset" "Take settings out of $t.local.env" --arg "setting..."
+  cli_cmd "config set" "Set settings in $t.local.env (NAME=VALUE)" --arg "assignment..." --changes \
+    --opt "-n --dry-run: Say what would be set, and where; change nothing"
+  cli_cmd "config unset" "Take settings out of $t.local.env" --arg "setting..." --changes \
+    --opt "-n --dry-run: Say what would be taken out; change nothing"
 }
 
 # --- Reading ----------------------------------------------------------------------------------
@@ -541,6 +543,11 @@ cmd_config_set() {
     names+=("$name") values+=("$value")
   done
   _anfs_conf_dir "$CLI_TOOL"; file="$REPLY/$CLI_TOOL.local.env"
+  if ${CLI_OPT[dry-run]:-false}; then
+    shown=$(anfs_display "$file")
+    for i in "${!names[@]}"; do anfs_item "${names[$i]}" "would set" "${values[$i]} ($shown)"; done
+    return 0
+  fi
   _anfs_config_write "$file" "# $CLI_TOOL settings for this machine ($CLI_TOOL config set and unset write here; the defaults are in $CLI_TOOL.env)"
   shown=$(anfs_display "$file")
   for i in "${!names[@]}"; do
@@ -573,6 +580,15 @@ cmd_config_unset() {
     _CF_SET[$name]=""
   done
   shown=$(anfs_display "$file")
+  if ${CLI_OPT[dry-run]:-false}; then
+    for name in "$@"; do
+      known=""
+      for i in "${!_ANFS_CONF_NAMES[@]}"; do [[ "${_ANFS_CONF_NAMES[$i]}" != "$name" ]] || known=1; done
+      if [[ -n "$known" ]]; then anfs_item "$name" "would remove" "($shown)"
+      else anfs_item "$name" "would skip" "not in $shown"; fi
+    done
+    return 0
+  fi
   if [[ -f "$file" ]]; then
     _anfs_config_write "$file" ""
   fi

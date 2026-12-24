@@ -634,6 +634,39 @@ YML
   [ "$(installed)" = acme/main/finance ]
 }
 
+@test "remove -n: the plan (each link, the space.yml, what stays), nothing changed; without -y the plan before the question" {
+  local a before d
+  a=$(mkbare alpha)
+  space_def acme main/tech <<YML
+repositories:
+  - url: $a
+    path: repos/alpha
+YML
+  space_file acme main/tech/docs/notes.md
+  wsm install -y acme/main/ >/dev/null
+  d="~${SPACES#"$HOME"}/acme/main/tech"
+  echo mine > "$SPACES/acme/main/tech/TODO"
+  before=$(cd "$HOME" && find . -path "./${SPACES#"$HOME"/}/acme/main/tech/repos" -prune -o -print | LC_ALL=C sort; find "$XDG_STATE_HOME" -type f -exec cksum {} + | LC_ALL=C sort)
+  run wsm remove -n acme/main/tech
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Plan for wsm remove acme/main/tech; nothing is changed (-n):"* ]]
+  [[ "$output" == *"Remove acme/main/tech ($d)"* ]]
+  [[ "$output" == *"unlink   $d/docs/notes.md"* ]]
+  [[ "$output" == *"unlink   $d/space.yml"* ]]
+  [[ "$output" == *"keep     its clones and your files in $d"* ]]
+  [[ "$output" == *"Nothing is changed (-n)"* ]]
+  [[ "$output" != *"removed acme/main/tech"* ]]
+  [ "$(cd "$HOME" && find . -path "./${SPACES#"$HOME"/}/acme/main/tech/repos" -prune -o -print | LC_ALL=C sort; find "$XDG_STATE_HOME" -type f -exec cksum {} + | LC_ALL=C sort)" = "$before" ]
+  [ "$(installed | paste -sd' ' -)" = "acme/main/finance acme/main/tech" ]
+  run wsm rm --dry-run acme/main/
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Remove acme/main/finance"*"Remove acme/main/tech"* ]]
+  run wsm remove acme/main/tech </dev/null
+  [ "$status" -eq 77 ]
+  [[ "$output" == *"wsm remove acme/main/tech will:"*"Remove acme/main/tech"* ]]
+  [ -L "$SPACES/acme/main/tech/space.yml" ]
+}
+
 @test "remove of a prefix takes every installed space under it and leaves no empty directory" {
   wsm install -y acme/ >/dev/null
   run wsm remove -y acme/main/
