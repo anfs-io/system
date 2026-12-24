@@ -242,6 +242,24 @@ ev() {
   [ -z "$(all_lines)" ]
 }
 
+@test "emit --strict: 1 and the why in ANFS_EVENT_WHY when not written, no warning; ANFS_EVENT_LOG=off is not written (anfs-1e99h)" {
+  cd "$T/out"
+  strict() {
+    local -a v=()
+    while [[ "${1:-}" == *=* ]]; do v+=("$1"); shift; done
+    clean ${v[@]+"${v[@]}"} bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"; source "$ANFS_LIB_DIR/events.sh"
+      if anfs_event_log --strict "$@"; then echo written; else echo "why: $ANFS_EVENT_WHY"; fi' _ "$@"
+  }
+  run strict a.b x "data=$(printf '%04000d' 0)"
+  [ "$status" -eq 0 ] && [[ "$output" == "why: "*" bytes, over 4096: keep data small" ]]
+  run strict ANFS_EVENT_LOG=off a.b x
+  [ "$output" = "why: the event log is off (ANFS_EVENT_LOG=off)" ]
+  [ -z "$(all_lines)" ]
+  run strict a.b x k=v
+  [ "$output" = written ]
+  [ "$(attr machine .type)" = io.anfs.a.b ]
+}
+
 @test "emit: a bad ANFS_ACTOR warns and the actor is detected; detection never gives a bad one" {
   cd "$T/out"
   harness acme-agent 'env: ACME_AGENT, session: ACME_AGENT_SESSION_ID'

@@ -3,7 +3,7 @@
 # STATE), and `event ls`, the one list command `wsm event ls` and `anfs event ls` share (as
 # repo.sh's push is `anfs source push` and `wsm repo push`).
 #
-#   anfs_event_log [--at DIR|--machine] [--severity LEVEL] <type> <subject> [key=value...]
+#   anfs_event_log [--strict] [--at DIR|--machine] [--severity LEVEL] <type> <subject> [key=value...]
 #
 # THE LOG: ${XDG_STATE_HOME:-~/.local/state}/anfs/events/<space id>/<YYYY-MM>.jsonl (UTC month),
 # events/machine/ for the machine scope (the directory, source /anfs/machine, the bus subject
@@ -46,6 +46,9 @@
 # ATOMIC, NO LOCKS: a line is at most 4096 bytes (larger is refused) and goes out in one write(2)
 # with O_APPEND (cat): bash's printf writes through a 1 KB stdio buffer on macOS and would split it.
 # Logging an event never fails the caller: an error is a warning. ANFS_EVENT_LOG=off writes nothing.
+# --strict, for an event that is the act itself (agm message answer's message.answered: the bus is
+# its transport, anfs-1e99h): no warning; 1 when it is not written (ANFS_EVENT_LOG=off too), the
+# why in ANFS_EVENT_WHY.
 #
 # A RUN'S SPOOL: inside a run anfsd started (agents/02d), ANFS_EVENT_SPOOL is the run's own
 # directory (~/.local/state/anfsd/runs/<run id>/events): events go to
@@ -415,6 +418,13 @@ _anfs_ev_warn() {
 }
 
 anfs_event_log() {
+  if [[ "${1:-}" == --strict ]]; then
+    shift
+    ANFS_EVENT_WHY=""
+    [[ "${ANFS_EVENT_LOG:-on}" != off ]] || { ANFS_EVENT_WHY="the event log is off (ANFS_EVENT_LOG=off)"; return 1; }
+    _anfs_event_log "$@" || { ANFS_EVENT_WHY="${_ANFS_EV_WHY:-not written}"; return 1; }
+    return 0
+  fi
   [[ "${ANFS_EVENT_LOG:-on}" != off ]] || return 0
   _anfs_event_log "$@" || _anfs_ev_warn "event ${1:-?} not recorded${_ANFS_EV_WHY:+: $_ANFS_EV_WHY}"
   return 0
