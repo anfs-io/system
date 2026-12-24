@@ -1070,7 +1070,10 @@ _tc_kinds() {
   while IFS=$'\t' read -r -d '' name _; do cmds[$name]=1; done < "$_TC_T/out"
   local -a nouns=()
   for k in ${kinds[@]+"${kinds[@]}"}; do nouns+=("${kn[$k]}"); done
-  _tc_validate "$t" "$id" cmds ${nouns[@]+"${nouns[@]}"}
+  # what it runs is not here (exit 69, as command-help skips it): its commands cannot be read
+  if (( _TC_RC == 69 )); then _tc_row "$t" validate skip "its commands: exit 69 (what it runs is not here)"
+  else _tc_validate "$t" "$id" cmds ${nouns[@]+"${nouns[@]}"}
+  fi
   if (( ${#kinds[@]} == 0 )); then
     _tc_row "$t" kinds skip "owns no kind (the kinds register; package.yml meta: kinds)"
     return 0
