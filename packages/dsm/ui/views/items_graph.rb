@@ -73,7 +73,7 @@ module Views
           if row.unblocks.to_i.positive?
             span(class: "shrink-0 text-xs text-muted-foreground tabular-nums") { "unblocks #{row.unblocks}" }
           end
-          badge("cycle", "warn", title: "In a loop of after:: dsm lint") if row.cycle
+          badge("cycle", "warn", title: "In a loop of after:: dsm validate") if row.cycle
         end
       end
     end

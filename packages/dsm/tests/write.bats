@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # dsm state, promote and set (anfs-zr85): an item changed by a command, one commit each with
-# its trailer, its unit's list rewritten, lint left clean. The fixture is project acme's, its
+# its trailer, its unit's list rewritten, validate left clean. The fixture is project acme's, its
 # source ~/docs, its code ~/code.
 # Run: bats packages/dsm/tests/write.bats </dev/null
 
@@ -27,7 +27,7 @@ setup() {
 last_msg() { git log -1 --format=%B; }
 last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 
-@test "state done: state, closed, a log line, the unit's list; one commit of those files with the trailer; lint clean" {
+@test "state done: state, closed, a log line, the unit's list; one commit of those files with the trailer; validate clean" {
   file docs/notes/scratch.md "unrelated, uncommitted\n"
   run dsm state acme-k3q7 done --note "shipped in 1.0"
   [ "$status" -eq 0 ]
@@ -42,14 +42,14 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(last_files)" = "items/acme-k3q7-build-the-one.md units/alpha.md " ]
   [ -z "$(git status --porcelain -- items units)" ]
   [ "$(git status --porcelain -- notes)" = "?? notes/" ]
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 0 ]
   # the same day again: under today's entry
   run dsm state acme-k3q7 ready
   [ "$(sed -n '/^## Log/,/^### 2026-12-01/p' "$f" | grep -c '^- state')" -eq 2 ]
   [ "$(sed -n '/^### 2026-12-15/{n;n;p;}' "$f")" = "- state: done → ready (human:tester)" ]
   not grep -q '^closed:' "$f"
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 0 ]
 }
 
@@ -150,7 +150,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   grep -q '^- promoted: kind idea → plan (human:tester)$' "$f"
   grep -q 'acme-x9z2.*plan, draft: Two' units/alpha.md
   [[ "$(last_msg)" == *"Dsm-Item: acme-x9z2"* ]]
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 0 ]
   # a plan that has its sections: nothing; one with some: the rest, before its log
   before=$(git rev-parse HEAD)
@@ -194,7 +194,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 64 ]
   run dsm ls --json
   [ "$(jf "$output" '.[] | select(.id == "acme-x9z2") | "\(.priority) \(.assignee) \(.unit) \(.after | join(",")) \(.tags | length)"')" = "1 human:rob jones beta acme-k3q7 0" ]
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 0 ]
 }
 

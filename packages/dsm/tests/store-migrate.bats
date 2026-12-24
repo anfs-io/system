@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # dsm migrate onto dsm's own files (FORMAT.md 2.6, 7): a store from before dsm (its settings in the
 # old file, its README's format line, its units' old markers, its commits' old trailer) gets its
-# .anfs/store.yml and .anfs/commits-map.tsv; progress is kept; lint says to migrate until it is.
+# .anfs/store.yml and .anfs/commits-map.tsv; progress is kept; validate says to migrate until it is.
 # And a register that is no space's docs (anfs-4ysxi).
 # Run: bats packages/dsm/tests/store-migrate.bats </dev/null
 
@@ -28,17 +28,17 @@ setup() {
   rm -f "$HOME/.cache/dsm/stores.tsv"
 }
 
-@test "before: lint says to migrate (an error), progress is not read" {
-  run dsm lint
+@test "before: validate says to migrate (an error), progress is not read" {
+  run dsm validate
   [ "$status" -eq 1 ]
-  [[ "$output" == *"chorus.yml"*"migrate"*"error"*"dsm migrate"* ]]
+  [[ "$output" == *"chorus.yml"*"migrate"*"fail"*"dsm migrate"* ]]
   run dsm list --json
   [ "$(jf "$output" '.[0].progress')" = null ]
   run dsm store list --json
   [ "$(jf "$output" '.[0].deprecated | index("unmigrated") != null')" = true ]
 }
 
-@test "migrate: store.yml, the map (the tree's repos), the markers, the README; progress kept; lint clean" {
+@test "migrate: store.yml, the map (the tree's repos), the markers, the README; progress kept; validate clean" {
   run dsm migrate -n
   [ "$status" -eq 0 ]
   [[ "$output" == *"would migrate"* ]]
@@ -57,9 +57,9 @@ setup() {
   grep -qx "$OLD	acme-k3q7" .anfs/commits-map.tsv
   run dsm list --json
   [ "$(jf "$output" '.[0].progress')" = merged ]
-  run dsm lint --warn-ok
+  run dsm validate
   [ "$status" -eq 0 ]
-  [[ "$output" == *" 0 errors"* ]]
+  [[ "$output" != *$'\tfail\t'* ]]
   # the index: the map's commits counted there too
   run dsm show acme-k3q7 --json
   [ "$(jf "$output" '.merged')" = 1 ]
@@ -115,7 +115,7 @@ setup() {
   [ "$(jf "$output" '.merged')" = 3 ]
 }
 
-@test "a register that is no space's docs: .anfs/id, store.yml and notices/ make it a store; lint reads its notices only" {
+@test "a register that is no space's docs: .anfs/id, store.yml and notices/ make it a store; validate reads its notices only" {
   dsm migrate --commit >/dev/null
   repo reg
   mkdir -p "$HOME/reg/.anfs" "$HOME/reg/notices"
@@ -131,7 +131,7 @@ setup() {
   [ "$(jf "$output" 'map(select(.store == "reg")) | .[0].kind')" = register ]
   run dsm store spaces --json
   [ "$(jf "$output" '.[0].register')" = acme/reg ]
-  run dsm lint "$HOME/reg"
+  run dsm validate "$HOME/reg"
   [ "$status" -eq 0 ]
   run dsm notice post --json "A rule" --summary "Everyone reads it." --space acme
   [ "$status" -eq 0 ]

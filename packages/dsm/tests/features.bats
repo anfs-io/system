@@ -99,7 +99,7 @@ setup() {
   [ -z "$(git status --porcelain)" ]
   run dsm show 'crm#filters-sort-search'
   [[ "$output" == *"Id: $id"* ]]
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 0 ]
   # a row with an item already, a Deferred row (tagged), a row whose table has no Item column
   run dsm promote 'crm#contacts'
@@ -113,34 +113,34 @@ setup() {
   [[ "$output" == *"no Item column"* ]]
 }
 
-@test "lint features: no such item, an item on two rows, ✓ and done, priority, deferred, slugs, areas" {
-  run dsm lint
+@test "validate features: no such item, an item on two rows, ✓ and done, priority, deferred, slugs, areas" {
+  run dsm validate
   [ "$status" -eq 0 ]
   item acme-n0d3-two "id: acme-n0d3\ntitle: Two\nkind: plan\nstate: ready\nunit: crm\npriority: 3\n"
   local c="## Features\n\n| P | Feature | Item | Area | Slug |\n|---|---|---|---|---|\n"
   c+="| P1 | Gone | acme-zzzz | | |\n| P1 | A | acme-k3q7 | | |\n| P1 ✓ | B | acme-n0d3 | | |\n| Deferred | C | acme-n0d3 | | |\n"
   c+="| P2 | Dup | | | same |\n| P2 | Dup2 | | | same |\n| P2 | Bad slug | | | Bad_Slug |\n| P2 | Elsewhere | | billing | |\n| P9 | Odd | | | |\n"
   file docs/units/crm.md "---\ntype: unit\nid: crm\nobjective: CRM\nstate: active\ntags: [area/records]\n---\n\n# crm\n\n$c"
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'features\terror\tacme-zzzz: no such item'* ]]
-  [[ "$output" == *$'features\twarning\tacme-k3q7 is done: its row\'s P shows ✓'* ]]
-  [[ "$output" == *$'features\twarning\tthe row shows ✓, and acme-n0d3 is ready'* ]]
-  [[ "$output" == *$'features\twarning\tthe row is P1, acme-n0d3\'s priority 3'* ]]
-  [[ "$output" == *$'features\terror\tacme-n0d3 is row crm#b\'s item too'* ]]
-  [[ "$output" == *$'features\twarning\tthe row is Deferred, and acme-n0d3 has no tag deferred'* ]]
-  [[ "$output" == *$'features\terror\tcrm#same again'* ]]
-  [[ "$output" == *$'features\terror\tslug \'Bad_Slug\''* ]]
-  [[ "$output" == *$'features\twarning\tarea billing: units/crm.md declares no area/billing'* ]]
-  [[ "$output" == *$'features\twarning\tP \'P9\''* ]]
+  [[ "$output" == *$'features\tfail\tacme-zzzz: no such item'* ]]
+  [[ "$output" == *$'features\twarn\tacme-k3q7 is done: its row\'s P shows ✓'* ]]
+  [[ "$output" == *$'features\twarn\tthe row shows ✓, and acme-n0d3 is ready'* ]]
+  [[ "$output" == *$'features\twarn\tthe row is P1, acme-n0d3\'s priority 3'* ]]
+  [[ "$output" == *$'features\tfail\tacme-n0d3 is row crm#b\'s item too'* ]]
+  [[ "$output" == *$'features\twarn\tthe row is Deferred, and acme-n0d3 has no tag deferred'* ]]
+  [[ "$output" == *$'features\tfail\tcrm#same again'* ]]
+  [[ "$output" == *$'features\tfail\tslug \'Bad_Slug\''* ]]
+  [[ "$output" == *$'features\twarn\tarea billing: units/crm.md declares no area/billing'* ]]
+  [[ "$output" == *$'features\twarn\tP \'P9\''* ]]
 }
 
-@test "lint tags: an area/ its unit does not declare; deferred on an item that is not a draft" {
+@test "validate tags: an area/ its unit does not declare; deferred on an item that is not a draft" {
   item acme-t4g1-tagged "id: acme-t4g1\ntitle: Tagged\nkind: idea\nstate: ready\nunit: crm\ntags: [area/billing, area/records, deferred, ref/twenty]\n"
-  run dsm lint
-  [ "$status" -eq 2 ]
-  [[ "$output" == *$'tags\twarning\ttag area/billing: units/crm.md does not declare it'* ]]
-  [[ "$output" == *$'tags\twarning\ttag deferred on a ready item'* ]]
+  run dsm validate
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'tags\twarn\ttag area/billing: units/crm.md does not declare it'* ]]
+  [[ "$output" == *$'tags\twarn\ttag deferred on a ready item'* ]]
   [[ "$output" != *"area/records:"* && "$output" != *"ref/twenty"* ]]
 }
 
@@ -153,18 +153,18 @@ setup() {
   run dsm --json store show acme
   [ "$(jf "$output" '.priorities["1"]')" = "a small team misses it in week one" ]
   [ "$(jf "$output" '.adr.pattern')" = "[0-9][0-9][0-9][0-9]-*.md" ]
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'project\terror\tplanned: a b: not a repo name'* ]]
-  [[ "$output" == *$'project\terror\tpriorities: 7: a priority is 0-4'* ]]
-  [[ "$output" == *$'adrs/sessions.md\t0\tadr\twarning'* ]]
+  [[ "$output" == *$'project\tfail\tplanned: a b: not a repo name'* ]]
+  [[ "$output" == *$'project\tfail\tpriorities: 7: a priority is 0-4'* ]]
+  [[ "$output" == *$'adrs/sessions.md\tadr\twarn'* ]]
   [[ "$output" != *"0002-sessions"* && "$output" != *"README"* ]]
   # a planned repo anfs knows now
   printf 'planned: [code]\n' > "$BATS_TEST_TMPDIR/p.yml"
   sed -i.bak '/^planned:/d; /^priorities:/,/^  7:/d' .anfs/store.yml && rm -f .anfs/store.yml.bak
   cat "$BATS_TEST_TMPDIR/p.yml" >> .anfs/store.yml
-  run dsm lint
-  [[ "$output" == *$'project\twarning\tplanned: code is a repo anfs knows now'* ]]
+  run dsm validate
+  [[ "$output" == *$'project\twarn\tplanned: code is a repo anfs knows now'* ]]
   [[ "$output" != *"priorities"* ]]
 }
 
@@ -176,7 +176,7 @@ setup() {
   dsm verify acme-k3q7 --by human:rob
   [ "$(grep -c '^  - {by: ' items/acme-k3q7-contacts.md)" -eq 2 ]
   [ "$(git log -1 --format=%s)" = "acme-k3q7: verified by human:rob" ]
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 0 ]
   DSM_AGENT=agent-a run dsm verify acme-k3q7
   [ "$status" -eq 77 ]

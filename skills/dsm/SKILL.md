@@ -1,6 +1,6 @@
 ---
 name: dsm
-description: How to read and write a docs store with dsm - its items (kinds, states, after, needs person), units, documents, the questions asked of the person, the register's notices, the `Dsm-Item:` trailer that gives an item its progress, and `dsm lint`. Use whenever you read or write a space's plans, backlog, findings, decisions or documents, create an item, ask the person a question, answer or post a notice, or put an item on a commit; also when asked where a space's work is written down.
+description: How to read and write a docs store with dsm - its items (kinds, states, after, needs person), units, documents, the questions asked of the person, the register's notices, the `Dsm-Item:` trailer that gives an item its progress, and `dsm validate`. Use whenever you read or write a space's plans, backlog, findings, decisions or documents, create an item, ask the person a question, answer or post a notice, or put an item on a commit; also when asked where a space's work is written down.
 ---
 
 # dsm: the records of a docs store
@@ -118,8 +118,10 @@ asks: do not start one on your own.
 [references/method.md](references/method.md) is how a plan is sized, written and handed over:
 the maturity units, a plan's parts, its size.
 
-## Lint
+## Validate
 
-Run `dsm lint` after changing the store, and fix what it flags (exit 0 clean, 1 an error, 2
-warnings only). When it says a unit's list of items is out of date, `dsm unit sync`. A store it
+Run `dsm validate` after changing the store, and fix what it flags: the rows not ok (`THING
+RULE STATUS DETAIL`, a `fail` or a `warn`; `-a` every row, `--json` each one's `file` and
+`line`; exit 1 on a fail, `--strict` a warn too). A commit of items or units runs their own rules
+(`dsm validate item|unit --staged`) and is refused on a fail. When it says a unit's list of items is out of date, `dsm unit sync`. A store it
 reports as not migrated is moved with `dsm migrate` (the person's call: say so).

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Format 2: a docs store read as units and items (FORMAT.md beside the package's README, the one
-# source of the rules). Sourced by dsm for list, show, units, new and lint, and by a tool above
+# source of the rules). Sourced by dsm for list, show, units, new and validate, and by a tool above
 # that reads the records in process (a report); never on a hot path (a guard's check).
 #
 #   _fmt_source [dir]     the source to read: FMT_SRC (canonical), FMT_PI (its project's index,
@@ -1137,22 +1137,8 @@ _fmt_lint() {
   for u in "${UNITS[@]}"; do [[ ! -r "$FMT_SRC/${U_FILE[$u]}" ]] || ufiles+=("$FMT_SRC/${U_FILE[$u]}"); done
   _fmt_unit_currents ${ufiles[@]+"${ufiles[@]}"}
   for u in "${UNITS[@]}"; do
-    rel="${U_FILE[$u]}" i="${U_DOC[$u]}"
-    stem="${rel##*/}" stem="${stem%.md}"
-    _val "$i" type
-    if [[ -z "$REPLY" ]]; then _lint "$rel" 1 type error "no type: a unit has type: unit"
-    elif [[ "$REPLY" != unit ]]; then _lint "$rel" 1 type error "type: $REPLY in units/: a unit has type: unit"; fi
-    _val "$i" id
-    if [[ -z "$REPLY" ]]; then _lint "$rel" 1 required error "no id: a unit's id is its file's name ($stem)"
-    elif [[ "$REPLY" != "$stem" ]]; then _lint "$rel" 1 id error "id $REPLY is not the file's name ($stem)"; fi
-    [[ -n "${U_OBJ[$u]}" ]] || _lint "$rel" 1 required error "no objective: one sentence"
-    st="${U_STATE[$u]}"
-    if [[ -z "$st" ]]; then _lint "$rel" 1 required error "no state: one of $FMT_UNIT_STATES"
-    elif ! _fmt_in "$st" "$FMT_UNIT_STATES"; then _lint "$rel" 1 enum error "state: $st is not one of $FMT_UNIT_STATES"; fi
-    IFS="$US" read -ra keys <<< "${DOC_KEYS[$i]}" || true
-    for key in "${keys[@]}"; do
-      _fmt_in "$key" "$FMT_UNIT_FIELDS" || _lint "$rel" 1 field warning "unknown field: $key"
-    done
+    rel="${U_FILE[$u]}"
+    _fmt_lint_unit "$u"
     # the generated list (each file's read by one awk before the loop)
     if [[ -n "${FMT_UCUR["$FMT_SRC/$rel"]+x}" ]]; then
       _fmt_unit_block "$u"; v="$REPLY"
@@ -1166,29 +1152,10 @@ _fmt_lint() {
 
   # items. _val, _fmt_in and read written out in the loop (the same tests): a function call each
   # is seconds over thousands of items
-  local kind title a ks
+  local a
   for id in "${ITEMS[@]}"; do
-    rel="${I_FILE[$id]}" i="${I_DOC[$id]}"
-    stem="${rel##*/}" stem="${stem%.md}"
-    REPLY="${DOC_VAL["$i${US}type"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"
-    if [[ -z "$REPLY" ]]; then _lint "$rel" 1 type error "no type: an item has type: item"
-    elif [[ "$REPLY" != item ]]; then _lint "$rel" 1 type error "type: $REPLY in items/: an item has type: item"; fi
-    REPLY="${DOC_VAL["$i${US}id"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"
-    if [[ -z "$REPLY" ]]; then _lint "$rel" 1 required error "no id: the id its file starts with"
-    else
-      [[ "$REPLY" =~ $FMT_ID_RE ]] || _lint "$rel" 1 id error "id $REPLY is not <prefix>-<4 to 8 of 0-9a-z>"
-      [[ -z "$FMT_PREFIX" || "${REPLY%-*}" == "$FMT_PREFIX" ]] || _lint "$rel" 1 id warning "id $REPLY: the project's prefix is $FMT_PREFIX"
-      [[ "$stem" == "$REPLY" || "$stem" == "$REPLY"-* ]] || _lint "$rel" 1 id error "id $REPLY: the file does not start with it"
-    fi
-    title="${I_TITLE[$id]}"
-    if [[ -z "$title" ]]; then _lint "$rel" 1 required error "no title"
-    elif [[ ${#title} -gt 100 ]]; then _lint "$rel" 1 title warning "the title is ${#title} characters: at most 100"; fi
-    kind="${I_KIND[$id]}"
-    if [[ -z "$kind" ]]; then _lint "$rel" 1 required error "no kind: one of $FMT_KINDS"
-    elif [[ " $FMT_KINDS " != *" $kind "* ]]; then _lint "$rel" 1 enum error "kind: $kind is not one of $FMT_KINDS"; fi
-    st="${I_STATE[$id]}"
-    if [[ -z "$st" ]]; then _lint "$rel" 1 required error "no state: one of $FMT_STATES"
-    elif [[ " $FMT_STATES " != *" $st "* ]]; then _lint "$rel" 1 enum error "state: $st is not one of $FMT_STATES"; fi
+    rel="${I_FILE[$id]}"
+    _fmt_lint_item "$id"
     u="${I_UNIT[$id]}"
     [[ -z "$u" || -n "${U_FILE[$u]:-}" ]] || _lint "$rel" 1 ref error "unit: $u is no unit (units/$u.md)"
     for a in ${I_AFTER[$id]}; do
@@ -1196,12 +1163,6 @@ _fmt_lint() {
     done
     for a in ${I_NEEDS[$id]}; do
       [[ "$a" == person || -n "${I_FILE[$a]:-}" ]] || _lint "$rel" 1 enum error "needs: $a is neither person nor an item"
-    done
-    ks="${DOC_KEYS[$i]}"
-    while [[ -n "$ks" ]]; do
-      key="${ks%%"$US"*}"
-      if [[ "$ks" == *"$US"* ]]; then ks="${ks#*"$US"}"; else ks=""; fi
-      [[ " $FMT_ITEM_FIELDS " == *" $key "* ]] || _lint "$rel" 1 field warning "unknown field: $key"
     done
   done
 
@@ -1251,6 +1212,64 @@ _fmt_lint() {
     _doc_lint
   fi
   _gl_lint
+}
+
+# A unit's own rules, those no other file is needed for, into LINT: its type, its id (its file's
+# name), objective and state, its fields (validate store's, and validate unit's alone)
+_fmt_lint_unit() {
+  local u="$1" rel i stem st key
+  local -a keys
+  rel="${U_FILE[$u]}" i="${U_DOC[$u]}"
+  stem="${rel##*/}" stem="${stem%.md}"
+  _val "$i" type
+  if [[ -z "$REPLY" ]]; then _lint "$rel" 1 type error "no type: a unit has type: unit"
+  elif [[ "$REPLY" != unit ]]; then _lint "$rel" 1 type error "type: $REPLY in units/: a unit has type: unit"; fi
+  _val "$i" id
+  if [[ -z "$REPLY" ]]; then _lint "$rel" 1 required error "no id: a unit's id is its file's name ($stem)"
+  elif [[ "$REPLY" != "$stem" ]]; then _lint "$rel" 1 id error "id $REPLY is not the file's name ($stem)"; fi
+  [[ -n "${U_OBJ[$u]}" ]] || _lint "$rel" 1 required error "no objective: one sentence"
+  st="${U_STATE[$u]}"
+  if [[ -z "$st" ]]; then _lint "$rel" 1 required error "no state: one of $FMT_UNIT_STATES"
+  elif ! _fmt_in "$st" "$FMT_UNIT_STATES"; then _lint "$rel" 1 enum error "state: $st is not one of $FMT_UNIT_STATES"; fi
+  IFS="$US" read -ra keys <<< "${DOC_KEYS[$i]}" || true
+  for key in ${keys[@]+"${keys[@]}"}; do
+    _fmt_in "$key" "$FMT_UNIT_FIELDS" || _lint "$rel" 1 field warning "unknown field: $key"
+  done
+}
+
+# An item's own rules, those no other file is needed for, into LINT: its type, its id (the
+# pattern, the store's prefix when FMT_PREFIX is set, its file's name), title, kind and state, its
+# fields (validate store's, and validate item's alone). _val, _fmt_in and read written out (the
+# same tests): a function call each is seconds over thousands of items
+_fmt_lint_item() {
+  local id="$1" rel i stem title kind st ks key
+  rel="${I_FILE[$id]}" i="${I_DOC[$id]}"
+  stem="${rel##*/}" stem="${stem%.md}"
+  REPLY="${DOC_VAL["$i${US}type"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"
+  if [[ -z "$REPLY" ]]; then _lint "$rel" 1 type error "no type: an item has type: item"
+  elif [[ "$REPLY" != item ]]; then _lint "$rel" 1 type error "type: $REPLY in items/: an item has type: item"; fi
+  REPLY="${DOC_VAL["$i${US}id"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"
+  if [[ -z "$REPLY" ]]; then _lint "$rel" 1 required error "no id: the id its file starts with"
+  else
+    [[ "$REPLY" =~ $FMT_ID_RE ]] || _lint "$rel" 1 id error "id $REPLY is not <prefix>-<4 to 8 of 0-9a-z>"
+    [[ -z "${FMT_PREFIX:-}" || "${REPLY%-*}" == "$FMT_PREFIX" ]] || _lint "$rel" 1 id warning "id $REPLY: the project's prefix is $FMT_PREFIX"
+    [[ "$stem" == "$REPLY" || "$stem" == "$REPLY"-* ]] || _lint "$rel" 1 id error "id $REPLY: the file does not start with it"
+  fi
+  title="${I_TITLE[$id]}"
+  if [[ -z "$title" ]]; then _lint "$rel" 1 required error "no title"
+  elif [[ ${#title} -gt 100 ]]; then _lint "$rel" 1 title warning "the title is ${#title} characters: at most 100"; fi
+  kind="${I_KIND[$id]}"
+  if [[ -z "$kind" ]]; then _lint "$rel" 1 required error "no kind: one of $FMT_KINDS"
+  elif [[ " $FMT_KINDS " != *" $kind "* ]]; then _lint "$rel" 1 enum error "kind: $kind is not one of $FMT_KINDS"; fi
+  st="${I_STATE[$id]}"
+  if [[ -z "$st" ]]; then _lint "$rel" 1 required error "no state: one of $FMT_STATES"
+  elif [[ " $FMT_STATES " != *" $st "* ]]; then _lint "$rel" 1 enum error "state: $st is not one of $FMT_STATES"; fi
+  ks="${DOC_KEYS[$i]}"
+  while [[ -n "$ks" ]]; do
+    key="${ks%%"$US"*}"
+    if [[ "$ks" == *"$US"* ]]; then ks="${ks#*"$US"}"; else ks=""; fi
+    [[ " $FMT_ITEM_FIELDS " == *" $key "* ]] || _lint "$rel" 1 field warning "unknown field: $key"
+  done
 }
 
 # The feature catalogs (FORMAT.md 2.7), [lint: features]: an item a row names exists, belongs to
@@ -2341,41 +2360,102 @@ _rp_iso_now() {
   REPLY="${REPLY%?????}${z:0:3}:${z:3:2}"
 }
 
-# dsm lint [dir]: exit 0 clean, 1 an error, 2 warnings only
-_fmt_cmd_lint() {
-  local row file ln rule sev msg errors=0 warnings=0 infos=0 rows=() also=""
-  local -a rln=() rrule=() rsev=() rmsg=()
+# LINT's rows (_fmt_lint's: file line rule severity message) as the validate group's
+# (lib/anfs/validate.sh's anfs_finding), sorted by file and line: THING and file= the file (the
+# store's path), line= its line (none for 0), STATUS fail for an error, warn for a warning, ok for
+# an info (a rule a store set to it, glossary.vocabulary: shown with -a, never an exit); fix= the
+# command that puts it right, where one does. 1 when a row is not ok
+_fmt_findings() {
+  local file ln rule sev msg st fix bad=0
+  local -a at
+  (( ${#LINT[@]} )) || return 0
+  while IFS="$US" read -r file ln rule sev msg; do
+    at=(file="$file") fix=""
+    [[ "$ln" == 0 || -z "$ln" ]] || at+=(line="$ln")
+    case "$sev" in
+      error) st=fail bad=1 ;;
+      warning) st=warn bad=1 ;;
+      *) st=ok ;;
+    esac
+    case "$rule" in
+      items-list) fix="dsm unit sync" ;;
+      migrate) fix="dsm migrate $(anfs_display "$FMT_SRC")" ;;
+    esac
+    anfs_finding "$file" "$rule" "$st" "$msg" "${at[@]}" ${fix:+fix="$fix"}
+  done < <(printf '%s\n' "${LINT[@]}" | LC_ALL=C sort -t"$US" -k1,1 -k2,2n)
+  return "$bad"
+}
+
+# dsm validate store [dir] (the validate group's default): every rule of FORMAT.md over the store
+# (_fmt_lint: its items, units, documents, the register, the glossaries; with the project's repos,
+# done items' commits merged), a row per finding; a clean one, an ok row of its format and counts
+_fmt_validate_store() {
+  (( $# <= 1 )) || cli_usage_err "validate store: one store (a directory), or --repo or --space"
   _fmt_source "${1:-}"
   _fmt_lint
-  for row in "${LINT[@]}"; do
-    IFS="$US" read -r file ln rule sev msg <<< "$row"
-    # info (a rule a store set to it: glossary.vocabulary): counted, listed with --info, never
-    # an exit of its own
-    if [[ "$sev" == info ]]; then
-      infos=$(( infos + 1 ))
-      [[ "${CLI_OPT[info]:-false}" == true ]] || continue
-    elif [[ "$sev" == error ]]; then errors=$(( errors + 1 )); else warnings=$(( warnings + 1 )); fi
-    # its fields kept, the rows printed by anfs_row in one pipe below (not a subshell a row:
-    # seconds over a thousand findings). read gave a line, so no field ends with a newline for
-    # $(anfs_row ...) to have left out
-    rows+=("$file") rln+=("$ln") rrule+=("$rule") rsev+=("$sev") rmsg+=("$msg")
+  _fmt_findings && anfs_finding "$(anfs_display "$FMT_SRC")" store ok \
+    "format ${FMT_DECLARED:-$FMT_VERSION}, clean (${#UNITS[@]} units, ${#ITEMS[@]} items$($FMT_V21 && _doc_count && printf ', %s documents' "$REPLY"))"
+  return 0
+}
+
+# dsm validate item|unit [ref...], and pre-commit's (--staged: the records the index changes, as
+# staged, in a temp tree): each record's own rules, those no other file is needed for (its front
+# matter, type, id, title, kind, state, objective, fields: _fmt_lint_item, _fmt_lint_unit), so a
+# commit's check reads only what it commits (its budget a second). What needs the store (a unit or
+# item named, ids unique, the prefix, the graph, git, the lists) is validate store's. A ref is a
+# file (items/<id>-<slug>.md, units/<unit>.md: its store the directory above) or an id or unit of
+# the current directory's store; none: every one of it. An attachment or sidecar given (a
+# .qa.yml, the hook's) is not one: left out. Usage: _fmt_validate_records item|unit [ref...]
+_fmt_validate_records() {
+  local noun="$1" dir="${1}s" ref f root rel base stem what="its front matter, type, id, title, kind, state and fields"
+  shift
+  [[ "$noun" == item ]] || what="its front matter, type, id, objective, state and fields"
+  local -A rels=()
+  local -a roots=()
+  if (( $# == 0 )); then
+    _fmt_source ""
+    _fmt_load
+    if [[ "$noun" == item ]]; then for ref in "${ITEMS[@]}"; do rels[$FMT_SRC]+="${I_FILE[$ref]}$US"; done
+    else for ref in "${UNITS[@]}"; do rels[$FMT_SRC]+="${U_FILE[$ref]}$US"; done; fi
+    roots=("$FMT_SRC")
+  fi
+  for ref in "$@"; do
+    if [[ -f "$ref" ]]; then
+      f=$(cd -P "$(dirname "$ref")" && pwd -P)/${ref##*/}
+      base="${f##*/}" stem="${base%.md}"
+      [[ "$base" == *.md && "$stem" != *.* ]] || continue
+      [[ "${f%/*}" == */"$dir" ]] || cli_usage_err "validate $noun: $ref is not in a store's $dir/"
+      root="${f%/"$dir"/*}" rel="$dir/$base"
+    else
+      [[ -n "${FMT_SRC:-}" ]] || { _fmt_source ""; _fmt_load; }
+      _fmt_find "$ref" && [[ "$FOUND" == "$noun" ]] ||
+        fail "$EX_NOTFOUND" "$ref: no $noun in $(anfs_display "$FMT_SRC") (dsm list)"
+      root="$FMT_SRC"
+      if [[ "$noun" == item ]]; then rel="${I_FILE[$REPLY]}"; else rel="${U_FILE[$REPLY]}"; fi
+    fi
+    [[ -n "${rels[$root]+x}" ]] || roots+=("$root")
+    rels[$root]+="$rel$US"
   done
-  (( infos == 0 )) || also=", $infos info$([[ "${CLI_OPT[info]:-false}" == true ]] || printf ': dsm lint --info')"
-  if [[ ${#rows[@]} -gt 0 ]]; then
-    local k
-    for k in "${!rows[@]}"; do
-      anfs_row "${rows[$k]}" "${rln[$k]}" "${rrule[$k]}" "${rsev[$k]}" "${rmsg[$k]}"
-    done | LC_ALL=C sort -t"$US" -k1,1 -k2,2n | anfs_table
-  elif anfs_json_on; then
-    anfs_table < /dev/null
-  else
-    anfs_info "$(anfs_display "$FMT_SRC"): format ${FMT_DECLARED:-$FMT_VERSION}, clean (${#UNITS[@]} units, ${#ITEMS[@]} items$($FMT_V21 && _doc_count && printf ', %s documents' "$REPLY")$also)"
-  fi
-  if ! anfs_json_on && [[ ${#rows[@]} -gt 0 ]]; then
-    anfs_summary "$(anfs_display "$FMT_SRC"): $errors errors, $warnings warnings$also (${#UNITS[@]} units, ${#ITEMS[@]} items)"
-  fi
-  (( errors == 0 )) || return 1
-  (( warnings == 0 )) || [[ "${CLI_OPT[warn-ok]:-false}" == true ]] || return 2
+  local -a these
+  for root in ${roots[@]+"${roots[@]}"}; do
+    IFS="$US" read -ra these <<< "${rels[$root]}"
+    (( ${#these[@]} )) || continue
+    FMT_SRC="$root" FMT_PREFIX="" LINT=()
+    _fmt_load_these "${these[@]}"
+    for rel in ${FMT_NODOC[@]+"${FMT_NODOC[@]}"}; do
+      _lint "$rel" 1 frontmatter error "no front matter: the file opens with --- and its fields"
+    done
+    for rel in ${FMT_OPEN[@]+"${FMT_OPEN[@]}"}; do
+      _lint "$rel" 1 frontmatter error "the front matter never closes (no second ---)"
+    done
+    if [[ "$noun" == item ]]; then for ref in ${ITEMS[@]+"${ITEMS[@]}"}; do _fmt_lint_item "$ref"; done
+    else for ref in ${UNITS[@]+"${UNITS[@]}"}; do _fmt_lint_unit "$ref"; done; fi
+    _fmt_findings || true
+    # each file's ok row, when it had no finding
+    for rel in "${these[@]}"; do
+      [[ " ${LINT[*]} " == *"$rel$US"* ]] || anfs_finding "$rel" "$noun" ok "$what" file="$rel"
+    done
+  done
   return 0
 }
 

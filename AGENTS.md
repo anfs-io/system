@@ -240,7 +240,7 @@ project's BACKLOG (what you asked, what was missing), then fall back to your own
 - **The words: one glossary per audience, each term in one only.** A consumer's word (one they
   meet in `docs/`, a command's help or the ui) is in `docs/concepts/glossary.md`; a developer's (the
   internals, the format, the workflow) in anfs-io/docs's `GLOSSARY.md`, with where it was decided.
-  A change that names or renames such a word updates its glossary in the same commit; `dsm lint`
+  A change that names or renames such a word updates its glossary in the same commit; `dsm validate`
   checks both (dsm's FORMAT.md 2.13), and the `domain-modeling` skill settles new ones.
 
 ## Stacks (stm, lib/anfs/stacks.sh)
@@ -1698,8 +1698,10 @@ aligned, on stderr with the counts and `next:` (nothing when all are ok); a `fai
   own process, on the records the index changes (a resource whose manifest is deleted alone too:
   `ppm validate package` fails it, "no package.yml"; one removed whole is not looked at). ppm's
   are its packages' manifests (`ppm validate package`: a YAML map, a version, categories a list,
-  description one line). A tool's rules are its `cli_validate_<noun>`; pre-commit's budget is a
-  second, so they stay static.
+  description one line); dsm's its items' and units' own rules (`dsm validate item|unit`: front
+  matter, type, id, title, kind, state, objective, fields; the store's, refs and git, are `dsm
+  validate store`'s, which was `dsm lint`). A tool's rules are its `cli_validate_<noun>`;
+  pre-commit's budget is a second, so they stay static.
 - `dsm git check commit-msg`: in a repo a docs store counts (its source or one of its repos, a
   worktree included), a message whose `Dsm-Item:` is in a paragraph above the last is refused
   (`trailer.block`: git reads only the last, `git commit --trailer`), one with none gets a warning
@@ -5221,7 +5223,7 @@ form):
    progress is known, never written by hand.
 4. Write what happened in the item's `## Log` (or `<id>-<slug>.log.md` beside it), file what you
    found as new items (`dsm new item`), and `dsm state <id> done` when it is done. In the docs
-   store commit only your paths, `git commit --only -m ... -- <paths>`, and run `dsm lint`.
+   store commit only your paths, `git commit --only -m ... -- <paths>`, and run `dsm validate`.
 
 **Never `git reset --hard` or `reset --keep` a clone onto an upstream with unpushed commits** (a
 source, a worktree, the docs, runtime): push them or keep them on a branch first; a sync that

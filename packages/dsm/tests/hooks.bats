@@ -2,7 +2,8 @@
 # dsm git check commit-msg, as core's git hook runner calls it (anfs-ov2uo, anfs-860hm,
 # anfs-0iq1y): in a repo a docs store counts, a commit with no Dsm-Item: trailer gets a warning;
 # one whose Dsm-Item: is in a paragraph above the last (git reads only the last) is refused; each
-# a row of the validate group's (anfs-g2buy), on stderr. The
+# a row of the validate group's (anfs-g2buy), on stderr. At pre-commit (core's) the items and
+# units the index changes are held to their own rules (dsm validate item|unit --staged). The
 # repos use the runner (distro/lib/anfs/git-hooks) through core.hooksPath, its checker dsm alone
 # (ANFS_GIT_CHECKERS); dsm has no piece (the check took its place).
 # Run: bats packages/dsm/tests/hooks.bats </dev/null
@@ -129,4 +130,35 @@ commit() { run git -C "$HOME/$1" commit -q --allow-empty -m "$2"; }
   unset ANFS_GIT_CHECKERS
   run bash -c 'source "$1/paths.sh"; source "$1/git.sh"; anfs_git_checkers commit-msg' _ "$PKG/../../distro/lib/anfs"
   [ "$status" -eq 0 ]
+}
+
+@test "pre-commit: the items and units the index changes, their own rules (dsm validate item|unit --staged): a fail refuses, a warn is said" {
+  export ANFS_GIT_CHECKERS="dsm:pre-commit,commit-msg"
+  file docs/items/anfs-k3q7-one.md '---\ntype: item\nid: anfs-k3q7\ntitle: One\nkind: chore\nstate: ready\nunit: nope\n---\n# One\n'
+  file docs/units/alpha.md '---\ntype: unit\nid: alpha\nobjective: The first.\nstate: active\ncolour: red\n---\n'
+  git -C "$HOME/docs" add items units
+  before=$(git -C "$HOME/docs" rev-list --count HEAD)
+  commit docs "$(printf 'one\n\nDsm-Item: anfs-k3q7')"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"items/anfs-k3q7-one.md"*"enum"*"fail"*"kind: chore is not one of"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"units/alpha.md"*"field"*"warn"*"unknown field: colour"* ]]
+  # a unit no file names is the store's rule (validate store), not the record's
+  [[ "$output" != *"nope"* ]]
+  [ "$(git -C "$HOME/docs" rev-list --count HEAD)" -eq "$before" ]
+  # as the index holds it: fixed and staged, the commit is made, the warn said
+  sed -i.bak 's/^kind: chore$/kind: task/' "$HOME/docs/items/anfs-k3q7-one.md" && rm -f "$HOME/docs/items/"*.bak
+  git -C "$HOME/docs" add items
+  commit docs "$(printf 'one\n\nDsm-Item: anfs-k3q7')"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"unknown field: colour"* && "$output" != *"kind: chore"* ]]
+  # the rows of one record, by its file or id, and of every one
+  cd "$HOME/docs"
+  run dsm validate item items/anfs-k3q7-one.md --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.[0] | .thing + " " + .rule + " " + .status')" = "items/anfs-k3q7-one.md item ok" ]
+  run dsm validate unit
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'units/alpha.md\tfield\twarn\tunknown field: colour'* ]]
+  run dsm validate unit --strict
+  [ "$status" -eq 1 ]
 }

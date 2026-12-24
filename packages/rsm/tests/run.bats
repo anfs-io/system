@@ -25,10 +25,10 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
   grep -qx '1 blocking, 1 minor.' "$F"
   run grep -c 'acme-' <(sed '1,/^---$/d' "$F" | sed '1,/^---$/d')
   [ "$output" = 0 ]
-  # the store's records read it: a report, its items, lint clean of its fields
+  # the store's records read it: a report, its items, validate clean of its fields
   run dsm doc --type report --json
   [ "$(jf "$output" '.[0] | "\(.path) \(.items | join(","))"')" = "$F acme-d0n1,acme-n0ev" ]
-  run dsm lint
+  run dsm validate
   [[ "$output" != *"$F"* ]]
 }
 

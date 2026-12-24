@@ -17,7 +17,7 @@ and the commits' map, `stores.also`, a register-only store), 2026-12-20 (anfs-hg
 2.1 to 2.4 are additive: a source that declares 2 lints as before (2.11's and 2.12's checks apply
 to every source: they find nothing in one that names no other store and holds no `notices/`;
 7.1's find what its `after` already says). 2.5 asks each store once for `dsm migrate` (11).
-`dsm lint` checks every rule marked **[lint]**; the rule's name is in brackets. MUST, SHOULD
+`dsm validate` checks every rule marked **[lint]**; the rule's name (its RULE) is in brackets. MUST, SHOULD
 and MAY are normative.
 
 Four rules carry the format (and 2.1 a fifth: **everything else is a document**, typed in its front
@@ -29,7 +29,7 @@ matter, 2.9):
    `items/`. Two agents never edit the same file to add work.
 3. **Ids never change.** An item's id is random, allocated once, and stays when its kind, unit or
    title changes.
-4. **A closed set of fields and markers**, checked by `dsm lint`.
+4. **A closed set of fields and markers**, checked by `dsm validate`.
 
 ## 1. Files
 
@@ -238,7 +238,7 @@ glossary:                       # optional: its glossaries (2.13)
   list` says its space beside it, `dsm store spaces` each space's docs store and register.
 - **A register-only store** (anfs-4ysxi). The repository a space's `stores: {register:}` names is a
   store when it has `.anfs/id`, `.anfs/store.yml` and `notices/`, though it holds no `items/` and
-  no space calls it its docs: `dsm store list` lists it, kind `register`. `dsm lint` checks only
+  no space calls it its docs: `dsm store list` lists it, kind `register`. `dsm validate` checks only
   what a register holds: its settings and its notices (2.12).
 - **[lint: project]** `.anfs/store.yml` is YAML, a map; `prefix` an id prefix (2.4); `format` a
   version of this format. A file that is not right is an error and the store is skipped. A store
@@ -737,8 +737,8 @@ For <who reads it>: one or two lines.
   too), in an open item, a unit, a standard or a guide of the store, or a page of a consumers'
   docs (the directory its glossary is in, `docs/` for the default path): outside code, links,
   quotes, quoted blocks and front matter. Done and dropped items are history, as for [retired].
-  Its severity is `glossary.vocabulary` (2.6): `warning` by default, `info` (counted, listed by
-  `dsm lint --info`, never an exit of its own) or `off`.
+  Its severity is `glossary.vocabulary` (2.6): `warning` by default, `info` (an `ok` row, listed
+  by `dsm validate -a` and in `--json`, never an exit) or `off`.
 
 ## 3. Decisions
 
@@ -922,20 +922,29 @@ id is the stable part, so a title change that renames the slug is a rename the l
 - New work, a finding or a bug is a new item: `dsm new item --kind idea --unit <unit> "<title>"`
   allocates the id. Never append to another agent's item to add work.
 - A shared file (a unit's decisions, ROADMAP) is changed in one small commit, at once.
-- `dsm lint` before committing docs; `dsm unit sync` after adding or closing items.
+- `dsm validate` before committing docs; `dsm unit sync` after adding or closing items.
 
-## 10. Checks (`dsm lint`)
+## 10. Checks (`dsm validate`)
 
-`dsm lint [dir]` (default: the current project's source). One finding per line: `FILE LINE
-RULE SEVERITY MESSAGE`; `--json` an array of `{file, line, rule, severity, message}`. Exit 0
-clean, 1 an error, 2 warnings only (0 with `--warn-ok`). The rules: `frontmatter`, `type`, `id`,
+`dsm validate [dir]` (`dsm validate store`, the validate group's default: the current project's
+source, `--repo` or `--space`'s). A row per finding, the validate group's: `THING RULE STATUS
+DETAIL`, THING the file; `--json` an array of `{thing, rule, status, detail, file, line, field,
+fix, tool}`. STATUS is `fail` for an error, `warn` for a warning, `ok` for an `info` and for a
+clean store's one row (its format and counts). On a terminal the rows not ok (`-a`: every one),
+the counts and `next:`. Exit 0 with no fail, 1 with one (`--strict`: a warn too). The rules:
+`frontmatter`, `type`, `id`,
 `required`, `enum`, `field`, `title`, `ref`, `attachment`, `path`, `renamed`, `needs`, `blocked`,
 `marker`, `retired`, `link`, `xref` (2.11), `cycle` and `after` (7.1), `decisions`, `items-list`, `project` (`.anfs/store.yml`, 2.6), `migrate` (2.6), `adr`
 (2.6), `features` (2.7), `tags` (2.8), `qa` (2.10), `notice` (2.12), `glossary` and `vocabulary`
 (2.13), `unmerged` (the last only when the source is a store dsm finds: it reads the store's
-repos); `info` is a severity a store may give a rule (2.13's vocabulary): `--info` lists it;
+repos); `info` is a severity a store may give a rule (2.13's vocabulary): an `ok` row;
 in a 2.1 source, `doc-type`, `doc-required`, `frozen`, `superseded` and `untyped`, and `enum`,
 `ref` and `field` over documents too (2.9.5).
+
+`dsm validate item` and `dsm validate unit` (`[ref...]`, `--staged`: pre-commit's) check each
+record's own rules alone, those no other file is needed for: `frontmatter`, `type`, `id` (its
+pattern, its file's name), `required`, `title`, `enum` (kind, state), `field`. A commit of items or
+units is refused on a fail among them (core's pre-commit); the rest are the store's.
 
 ## 11. Changes
 

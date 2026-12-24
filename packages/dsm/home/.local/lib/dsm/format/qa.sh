@@ -171,7 +171,7 @@ _qa_cmd_ask() {
   session="${DSM_SESSION:-}"
   _qa_now; at="$REPLY"
   _qa_lock
-  _qa_read "$QA_FILE" "$QA_ID" || { _qa_unlock; anfs_fail 1 "$QA_REL: $QA_WHY: fix it (dsm lint) before asking more"; }
+  _qa_read "$QA_FILE" "$QA_ID" || { _qa_unlock; anfs_fail 1 "$QA_REL: $QA_WHY: fix it (dsm validate) before asking more"; }
   out=$(jq -c --argjson new "$input" --arg by "$by" --arg session "$session" --arg at "$at" '
     ([.rounds[]?.questions[]?.id | strings | ltrimstr("Q") | tonumber? ] | max // 0) as $n
     | (.rounds | length) as $r
@@ -228,7 +228,7 @@ _qa_value() {
     text)
       [[ -n "${v//[[:space:]]/}" ]] || cli_usage_err "${QQ_ID}: an empty answer (--note alone, or --discuss)"
       REPLY=$(jq -nc --arg v "$v" '$v') ;;
-    *) anfs_fail 1 "$QA_REL: ${QQ_ID} has type ${type}: dsm lint" ;;
+    *) anfs_fail 1 "$QA_REL: ${QQ_ID} has type ${type}: dsm validate" ;;
   esac
 }
 
@@ -296,7 +296,7 @@ _qa_cmd_answer() {
 
 # The questions of the sidecars <file>... (absolute), as a JSON array of rows (one per question:
 # its item's id, title and link, the round's asker), oldest asked first, into REPLY. A sidecar that
-# is not YAML is left out (lint names it)
+# is not YAML is left out (dsm validate names it)
 _qa_rows() {
   local f id meta="" docs
   local -a files=()

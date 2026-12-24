@@ -13,8 +13,8 @@
 #   -d DIR      where the stores are made (default a temp dir; each N's store is kept there and
 #               used again by a later run with the same -d: it is made once)
 #   --dsm PATH  the dsm to time (default this checkout's, packages/dsm/home/.local/bin/dsm)
-#   --reads R   the reads, of: show show.json list list.json search search.common lint
-#               lint.again (default all; lint.again: lint again with nothing changed)
+#   --reads R   the reads, of: show show.json list list.json search search.common validate
+#               validate.again (default all; validate.again: validate again with nothing changed)
 #   --cache DIR the index's cache (DSM_CACHE_HOME), one per N below it (default the store's HOME's):
 #               two dsms of different index schemas timed on the same stores each keep their own
 #   --keep      keep the temp dir
@@ -31,12 +31,13 @@
 #   search      dsm search store
 #   search.common  dsm search <the items' most common word of four letters or more> (the index's
 #               fts5vocab; once a store): the most matches, ranked, the top 20 with snippets
-#   lint        dsm lint --warn-ok (its findings are not the point: the store is made, not curated)
+#   validate    dsm validate (its findings are not the point: the store is made, not curated; a
+#               fail's exit 1 is no failure of the read)
 set -euo pipefail
 
 here=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 pkg="${here%/bench}"
-sizes="1000 5000 20000" runs=3 dir="" dsm_bin="$pkg/home/.local/bin/dsm" reads="show show.json list list.json search search.common lint lint.again"
+sizes="1000 5000 20000" runs=3 dir="" dsm_bin="$pkg/home/.local/bin/dsm" reads="show show.json list list.json search search.common validate validate.again"
 keep=false out="" cache="" ms=false lib="${ANFS_LIB:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -109,14 +110,14 @@ run_read() {
     list.json) argv=(list --json) ;;
     search) argv=(search store) ;;
     search.common) argv=(search --limit 20 "$COMMON") ;;
-    lint|lint.again) argv=(lint --warn-ok) ;;
+    validate|validate.again) argv=(validate) ;;
   esac
   t0=$EPOCHREALTIME
   (cd "$dir/$n/home/syn/docs" && source "$dir/$n/env.sh" && { [[ -z "$cache" ]] || export DSM_CACHE_HOME="$cache/$n"; } &&
     { [[ -z "$lib" ]] || export ANFS_LIB="$lib"; } &&
     "$dsm_bin" ${tm[@]+"${tm[@]}"} "${argv[@]}" >/dev/null 2>"$dir/err") || rc=$?
   t1=$EPOCHREALTIME
-  (( rc == 0 || rc == 2 )) || { echo "scale: dsm ${argv[*]} at $n items failed ($rc): $(head -3 "$dir/err")" >&2; return 1; }
+  (( rc == 0 || ( rc == 1 && "${argv[0]}" == validate ) )) || { echo "scale: dsm ${argv[*]} at $n items failed ($rc): $(head -3 "$dir/err")" >&2; return 1; }
   if $ms; then
     sed -n 's/^dsm: time: .* \([0-9][0-9]*\) ms$/\1/p' "$dir/err" | tail -1 | grep . ||
       { echo "scale: dsm --time ${argv[*]} at $n items said no time" >&2; return 1; }
@@ -131,7 +132,7 @@ for n in $sizes; do
   # the item show reads: an open one with after:, a branch and commits (the last branch's)
   SHOW_ID=$(git -C "$dir/$n/home/syn/code" for-each-ref refs/heads --format='%(refname:short)' | grep -- '-wip$' | tail -1)
   SHOW_ID="${SHOW_ID%-wip}"
-  # the index current, and a first lint (lint.again's), before any timed run
+  # the index current before any timed run
   (cd "$dir/$n/home/syn/docs" && source "$dir/$n/env.sh" && { [[ -z "$cache" ]] || export DSM_CACHE_HOME="$cache/$n"; } &&
     "$dsm_bin" index -q >/dev/null 2>&1) || true
   # search.common's word: the items' bodies' most common of four letters or more
@@ -143,15 +144,15 @@ for n in $sizes; do
   fi
   for r in $reads; do
     : > "$dir/times"
-    if [[ "$r" == lint ]]; then
-      # lint from nothing: what a lint remembers (the renames read, <store id>.renames beside
+    if [[ "$r" == validate ]]; then
+      # validate from nothing: what a validate remembers (the renames read, <store id>.renames beside
       # the index) dropped first, each run
       for (( k = 0; k < runs; k++ )); do
         rm -f "${cache:+$cache/$n}${cache:-$dir/$n/home/.cache/dsm}"/*.renames 2>/dev/null || true
         run_read "$n" "$r" >> "$dir/times"
       done
     else
-      [[ "$r" != lint.again ]] || run_read "$n" lint >/dev/null
+      [[ "$r" != validate.again ]] || run_read "$n" validate >/dev/null
       for (( k = 0; k < runs; k++ )); do run_read "$n" "$r" >> "$dir/times"; done
     fi
     if $ms; then

@@ -31,41 +31,41 @@ setup() {
   git -C "$HOME/docs" commit -qam sync
 }
 
-@test "glossary: GLOSSARY.md at the root is a document of type glossary; both glossaries lint clean" {
+@test "glossary: GLOSSARY.md at the root is a document of type glossary; both glossaries validate clean" {
   run dsm doc --type glossary
   [ "$status" -eq 0 ]
   [[ "$output" == *$'GLOSSARY.md\tglossary'* ]]
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 0 ]
   [[ "$output" == *clean* ]]
 }
 
-@test "lint glossary: no definition, more than two sentences, more than a glossary holds, a consumers' term with history" {
+@test "validate glossary: no definition, more than two sentences, more than a glossary holds, a consumers' term with history" {
   printf '\n### ensemble\n\n### section\n\nA machine. Its agents sit together. On one host.\n\nAnd a second paragraph.\n' >> GLOSSARY.md
   printf '\n### kind\n\nA resource'"'"'s type, e.g. a package.\n\n- Decided: acme-k3q7\n' >> "$HOME/kernel/docs/concepts/glossary.md"
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'GLOSSARY.md\t'*$'\tglossary\terror\tensemble: no definition'* ]]
-  [[ "$output" == *$'glossary\twarning\tsection: its definition is 3 sentences: at most two'* ]]
-  [[ "$output" == *$'glossary\twarning\tsection: more than its definition and its fields'* ]]
+  [[ "$output" == *$'GLOSSARY.md\tglossary\tfail\tensemble: no definition'* ]]
+  [[ "$output" == *$'glossary\twarn\tsection: its definition is 3 sentences: at most two'* ]]
+  [[ "$output" == *$'glossary\twarn\tsection: more than its definition and its fields'* ]]
   # e.g. is no sentence's end
   [[ "$output" != *"kind: its definition"* ]]
-  [[ "$output" == *$'~/kernel/docs/concepts/glossary.md\t'*$'\tglossary\twarning\tkind: Decided and Old names are history'* ]]
+  [[ "$output" == *$'~/kernel/docs/concepts/glossary.md\tglossary\twarn\tkind: Decided and Old names are history'* ]]
 }
 
-@test "lint glossary: a term twice, a term in both glossaries, an avoided word that is a term" {
+@test "validate glossary: a term twice, a term in both glossaries, an avoided word that is a term" {
   printf '\n### Item\n\nAgain.\n\n### help\n\nThe store'"'"'s help.\n\n### agent instance\n\nA run.\n' >> GLOSSARY.md
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'glossary\terror\tItem again (line 12): a term is defined once'* ]]
-  [[ "$output" == *$'glossary\terror\tHelp is a term of GLOSSARY.md too'* ]]
-  [[ "$output" == *$'glossary\terror\tvoice: it avoids agent instance, which is a term (GLOSSARY.md:'* ]]
+  [[ "$output" == *$'glossary\tfail\tItem again (line 12): a term is defined once'* ]]
+  [[ "$output" == *$'glossary\tfail\tHelp is a term of GLOSSARY.md too'* ]]
+  [[ "$output" == *$'glossary\tfail\tvoice: it avoids agent instance, which is a term (GLOSSARY.md:'* ]]
 }
 
-@test "lint glossary: Decided and See resolve" {
+@test "validate glossary: Decided and See resolve" {
   printf '\n### unit\n\nA group of items.\n\n- Decided: [D7](units/alpha.md#d7), acme-zzzz, units/none.md, other-abcd\n' >> GLOSSARY.md
   printf '\n### source\n\nA repo.\n\n- See: [nowhere](nowhere.md), [Sources](sources.md#x)\n' >> "$HOME/kernel/docs/concepts/glossary.md"
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 1 ]
   [[ "$output" == *"unit: Decided: units/alpha.md#d7 is no file or unit decision of the store"* ]]
   [[ "$output" == *"unit: Decided: acme-zzzz is no item"* ]]
@@ -76,37 +76,39 @@ setup() {
   [[ "$output" != *"sources.md#x"* ]]
 }
 
-@test "lint vocabulary: an avoided word in an open item, a unit, a guide and a consumers' page; not in code, links, quotes, a done item" {
+@test "validate vocabulary: an avoided word in an open item, a unit, a guide and a consumers' page; not in code, links, quotes, a done item" {
   item acme-n3w0-new "id: acme-n3w0\ntitle: New\nkind: idea\nstate: draft\n" "# New\n\nOpen the resource hub.\n\nNot \`Resource hub\`, nor [Resource hub](../README.md), nor \"the resource hub\".\n\n> the resource hub, quoted\n\n\`\`\`\nresource hub\n\`\`\`\n"
   printf '\nEach agent instance works.\n' >> units/alpha.md
   file docs/guides/words.md "---\ntype: guide\ntitle: Words\n---\n\n# Words\n\nTwo agent instances.\n"
   printf '\nOpen the Resources page.\n' >> "$HOME/kernel/docs/README.md"
-  run dsm lint
-  [ "$status" -eq 2 ]
-  [[ "$output" == *$'items/acme-n3w0-new.md\t11\tvocabulary\twarning\tresource hub: a glossary avoids it (the term is Help)'* ]]
+  run dsm validate
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'items/acme-n3w0-new.md\tvocabulary\twarn\tresource hub: a glossary avoids it (the term is Help)'* ]]
   [ "$(grep -c 'acme-n3w0.*vocabulary' <<< "$output")" -eq 1 ]
-  [[ "$output" == *$'units/alpha.md\t'*$'\tvocabulary\twarning\tagent instance'* ]]
-  [[ "$output" == *$'guides/words.md\t'*$'\tvocabulary\twarning\tagent instance'* ]]
-  [[ "$output" == *$'~/kernel/docs/README.md\t'*$'\tvocabulary\twarning\tresources page'* ]]
+  [[ "$output" == *$'units/alpha.md\tvocabulary\twarn\tagent instance'* ]]
+  [[ "$output" == *$'guides/words.md\tvocabulary\twarn\tagent instance'* ]]
+  [[ "$output" == *$'~/kernel/docs/README.md\tvocabulary\twarn\tresources page'* ]]
   [[ "$output" != *acme-d0n3* ]]
 }
 
-@test "lint vocabulary: glossary.vocabulary info is counted and listed with --info only, never an exit; off reads nothing; a wrong value is an error" {
+@test "validate vocabulary: glossary.vocabulary info is an ok row (on a terminal with -a), never an exit; off reads nothing; a wrong value is a fail" {
   item acme-n3w0-new "id: acme-n3w0\ntitle: New\nkind: idea\nstate: draft\n" "# New\n\nOpen the resource hub.\n"
   printf 'glossary:\n  vocabulary: info\n' >> .anfs/store.yml
-  run dsm lint
+  run dsm validate --strict
   [ "$status" -eq 0 ]
-  [[ "$output" == *"clean"*"1 info: dsm lint --info"* ]]
-  [[ "$output" != *$'\tvocabulary\t'* ]]
-  run dsm lint --info
-  [ "$status" -eq 0 ]
-  [[ "$output" == *$'vocabulary\tinfo\tresource hub'* ]]
+  [[ "$output" == *"clean"* ]]
+  [[ "$output" == *$'vocabulary\tok\tresource hub'* ]]
+  # on a terminal: the rows not ok (none), the counts; -a every row
+  run env ANFS_TABLE=aligned "$DSM" validate
+  [[ "$output" != *"resource hub"* && "$output" == *"dsm validate store: 2 ok"* ]]
+  run env ANFS_TABLE=aligned "$DSM" validate -a
+  [[ "$output" == *"resource hub"* ]]
   sed -i.bak 's/vocabulary: info/vocabulary: off/' .anfs/store.yml && rm -f .anfs/store.yml.bak
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 0 ]
   [[ "$output" != *"info"* ]]
   sed -i.bak 's/vocabulary: off/vocabulary: loud/' .anfs/store.yml && rm -f .anfs/store.yml.bak
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 1 ]
   [[ "$output" == *"glossary: vocabulary: warning, info or off"* ]]
 }
@@ -116,21 +118,21 @@ setup() {
   mv "$HOME/kernel/docs/concepts/glossary.md" "$HOME/kernel/guide/words.md"
   sed -i.bak 's|(sources.md)|(../docs/concepts/sources.md)|' "$HOME/kernel/guide/words.md" && rm -f "$HOME/kernel/guide/words.md.bak"
   printf '\n### Help\n\nAgain.\n' >> GLOSSARY.md
-  run dsm lint
+  run dsm validate
   [[ "$output" != *"a term of"* ]]
   printf 'glossary:\n  consumers: guide/words.md\n' >> .anfs/store.yml
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'~/kernel/guide/words.md\t5\tglossary\terror\tHelp is a term of GLOSSARY.md too'* ]]
+  [[ "$output" == *$'~/kernel/guide/words.md\tglossary\tfail\tHelp is a term of GLOSSARY.md too'* ]]
 }
 
-@test "lint doc-type: type glossary elsewhere than GLOSSARY.md, and GLOSSARY.md typed otherwise" {
+@test "validate doc-type: type glossary elsewhere than GLOSSARY.md, and GLOSSARY.md typed otherwise" {
   file docs/notes/words.md "---\ntype: glossary\ntitle: Words\n---\n\n# Words\n"
   sed -i.bak 's/^type: glossary/type: note/' GLOSSARY.md && rm -f GLOSSARY.md.bak
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'notes/words.md\t1\tdoc-type\terror\ttype: glossary: a store'"'"'s glossary is GLOSSARY.md at its root'* ]]
-  [[ "$output" == *$'GLOSSARY.md\t1\tdoc-type\terror\ttype: note: GLOSSARY.md is the store'"'"'s glossary'* ]]
+  [[ "$output" == *$'notes/words.md\tdoc-type\tfail\ttype: glossary: a store'"'"'s glossary is GLOSSARY.md at its root'* ]]
+  [[ "$output" == *$'GLOSSARY.md\tdoc-type\tfail\ttype: note: GLOSSARY.md is the store'"'"'s glossary'* ]]
 }
 
 @test "new doc --type glossary: GLOSSARY.md at the root, its shape's first lines; a second is refused" {

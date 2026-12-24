@@ -92,8 +92,8 @@ acts() {
   [ "$(jf "$output" '[.statuses[] | .space + ":" + .role + ":" + (.status // "-")] | join(",")')" = \
     "org/tech:responsible:pending,org/product:consulted:pending,org/marketing:accountable:-" ]
   [ "$(jf "$output" '.role + "|" + (.pending | tostring)')" = "accountable|2" ]
-  # the register's lint is clean
-  run dsm lint --warn-ok --repo org/docs
+  # the register's validate is clean
+  run dsm validate --repo org/docs
   [ "$status" -eq 0 ]
 }
 
@@ -121,8 +121,8 @@ acts() {
   [ "$(jf "$output" '[.uptake[] | .id + "@" + .store] | join(",")')" = "tech-a1a1@tech" ]
   acts "$id" done
   [ "$(dsm notice show "$id" --space org/tech --json | jq -r '.statuses[0].status')" = done ]
-  # the item's own refs: resolve to the notice (lint), and its show names it
-  run dsm lint --warn-ok --repo org/tech/docs
+  # the item's own refs: resolve to the notice (validate), and its show names it
+  run dsm validate --repo org/tech/docs
   [ "$status" -eq 0 ]
   run dsm show tech-a1a1 --repo org/tech/docs --json
   [ "$(jf "$output" '.refs[0] | .id + "|" + .type + "|" + .title')" = "$id|notice|Brand guideline v2" ]
@@ -202,13 +202,13 @@ acts() {
   # the table: ID STATE DATE POSTED_BY ROLE STATUS TITLE; v1 in force again (what superseded it is withdrawn)
   run dsm notice list --space org/product
   [ "${lines[1]}" = "$v1"$'\t'"final"$'\t'"2027-01-05"$'\t'"org/marketing"$'\t'"-"$'\t'"-"$'\t'"Brand guideline" ]
-  # lint: the register clean; a notice written by hand that is wrong is found
-  run dsm lint --warn-ok --repo org/docs
+  # validate: the register clean; a notice written by hand that is wrong is found
+  run dsm validate --repo org/docs
   [ "$status" -eq 0 ]
   file spaces/org/docs/notices/org-zzzz.yml 'type: notice\nid: org-zzzz\ntitle: x\nstate: superseded\nsupersedes: org-nope\n'
-  run dsm lint --repo org/docs --json
+  run dsm validate --repo org/docs --json
   [ "$status" -eq 1 ]
-  [ "$(jf "$output" '[.[] | select(.rule == "notice") | .message] | join("|")')" = \
+  [ "$(jf "$output" '[.[] | select(.rule == "notice") | .detail] | join("|")')" = \
     "posted_at: missing|poster: missing|state: superseded: one of proposed, final, withdrawn (superseded and expired are read, not written)|summary: missing|supersedes: org-nope: no notice of this register" ]
 }
 

@@ -59,7 +59,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   [ "$(events_of | tail -1)" = "release.recorded acme/0.2.0 0.2.0" ]
   [ -f "$XDG_STATE_HOME/vrm/acme/0.2.0.json" ]
   [ ! -e "$XDG_STATE_HOME/vrm/acme/current.json" ]
-  run dsm lint
+  run dsm validate
   [[ "$output" != *"$f"* ]]
   # the next release starts where this one ended: the record's window
   run vrm cut acme -n

@@ -246,7 +246,7 @@ SH
   [ "$(g "$d/ppm" __grant validate installed)" = read ]
   [ "$(g "$d/ppm" __grant config get X)" = read ]
   [ "$(g "$p/agm/home/.local/bin/agm" __grant unhandled)" = read ]
-  [ "$(g "$p/dsm/home/.local/bin/dsm" __grant lint)" = read ]
+  [ "$(g "$p/dsm/home/.local/bin/dsm" __grant validate store)" = read ]
   [ "$(g "$p/tsm/home/.local/bin/tsm" __grant info)" = read ]
   [ "$(g "$p/tsm/home/.local/bin/tsm" __grant prereqs)" = read ]
   [ "$(g "$d/ppm" __grant deps x)" = read ]

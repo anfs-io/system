@@ -1,6 +1,6 @@
 version: 0.52.0-dev.1
 author: rjayroach
-description: "dsm, the document store manager: a space's docs stores, their items, documents, questions and register"
+description: "dsm, the document store manager: a space's items, units, documents and register"
 categories: [ai]
 # anfs: its library and shell helpers; wsm: the spaces the stores are found through
 depends:

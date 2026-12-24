@@ -309,7 +309,7 @@ _nt_rows() {
   NT_ROWS=$(jq -c --arg as "$NT_AS" --argjson t "$NT_TREE" --arg today "$today" --argjson qa "$NT_QA" \
       --argjson up "$NT_UP" --arg base "$base" --arg q "$q" "$NT_JQ_DEFS"'
     . as $all | map(row($all; $as; $t; $today; $qa; $up; $base; $q)
-      + {asker: $as})' <<< "$NT_ALL") || anfs_fail 1 "the register's notices could not be read (dsm lint)"
+      + {asker: $as})' <<< "$NT_ALL") || anfs_fail 1 "the register's notices could not be read (dsm validate)"
 }
 
 # The asking space, its register and its notices (and their uptake when <uptake> is true)
@@ -580,7 +580,7 @@ _nt_cmd_respond() {
   _nt_by; by="$REPLY"
   _now; _rp_iso_now "$REPLY"; at="$REPLY"
   _nt_lock "$id"
-  _qa_read "$QA_FILE" "$id" || { _nt_unlock; anfs_fail 1 "$QA_REL: $QA_WHY (dsm lint)"; }
+  _qa_read "$QA_FILE" "$id" || { _nt_unlock; anfs_fail 1 "$QA_REL: $QA_WHY (dsm validate)"; }
   # the question: --question's, else the asking space's (Responsible before Consulted)
   if [[ -n "$q" ]]; then
     IFS=$'\t' read -r space role < <(jq -r --arg q "$q" '[.rounds[]?.questions[]? | select(.id == $q)] | first // empty | [.space, .role] | @tsv' <<< "$QA_JSON") || true

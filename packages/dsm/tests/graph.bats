@@ -139,21 +139,21 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join(
   [ "$status" -eq 64 ]
 }
 
-@test "lint: [lint: after] a done item before its after; [lint: ref] another store's entries; [lint: cycle]" {
+@test "validate: [lint: after] a done item before its after; [lint: ref] another store's entries; [lint: cycle]" {
   machine
-  run dsm lint spaces/alpha/docs --json
-  [ "$(jf "$output" '[.[] | select(.rule == "after") | .file + ":" + .severity + ":" + .message] | join("|")')" = \
-    "items/alp-a6a6-six.md:warning:done, but after: alp-a2a2 is not (ready)" ]
-  [ "$(jf "$output" '[.[] | select(.rule == "ref") | .severity + ":" + .message] | join("|")')" = \
-    "error:after: alp-zzzz is no item|warning:after: zzzzzzzzz9:zzz-q1q1: store zzzzzzzzz9 is not on this machine (dsm store list): it reads as blocked" ]
+  run dsm validate spaces/alpha/docs --json
+  [ "$(jf "$output" '[.[] | select(.rule == "after") | .file + ":" + .status + ":" + .detail] | join("|")')" = \
+    "items/alp-a6a6-six.md:warn:done, but after: alp-a2a2 is not (ready)" ]
+  [ "$(jf "$output" '[.[] | select(.rule == "ref") | .status + ":" + .detail] | join("|")')" = \
+    "fail:after: alp-zzzz is no item|warn:after: zzzzzzzzz9:zzz-q1q1: store zzzzzzzzz9 is not on this machine (dsm store list): it reads as blocked" ]
   [ "$(jf "$output" '[.[] | select(.rule == "cycle")] | length')" = 0 ]
   # a loop written by hand: a1 after a3 (a3 after a2 after a1)
   d=spaces/alpha/docs
   printf '%b' "$(item alp-a1a1 ready 'alp-a0a0, alp-a3a3' 2 core 2)" > "$d/items/alp-a1a1-one.md"
-  run dsm lint "$d" --json
+  run dsm validate "$d" --json
   [ "$status" -eq 1 ]
-  [ "$(jf "$output" '[.[] | select(.rule == "cycle") | .file + ":" + .severity + ":" + .message] | join("|")')" = \
-    "items/alp-a1a1-one.md:error:after: a cycle: alp-a1a1 → alp-a3a3 → alp-a2a2 → alp-a1a1 (each after the next): no order can finish it" ]
+  [ "$(jf "$output" '[.[] | select(.rule == "cycle") | .file + ":" + .status + ":" + .detail] | join("|")')" = \
+    "items/alp-a1a1-one.md:fail:after: a cycle: alp-a1a1 → alp-a3a3 → alp-a2a2 → alp-a1a1 (each after the next): no order can finish it" ]
   run dsm graph --repo alpha/docs --json
   [ "$(jf "$output" '[.[] | select(.cycle) | .id] | sort | join(" ")')" = "alp-a1a1 alp-a2a2 alp-a3a3" ]
 }

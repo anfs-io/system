@@ -12,7 +12,7 @@ post_install() {
   local stores
   stores=$("$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/home/.local/bin/dsm" store list 2>/dev/null | cut -f1 | paste -sd, - | sed 's/,/, /g') || stores=""
   if [[ -n "$stores" ]]; then
-    user_message "dsm finds the docs stores $stores (dsm store list); a store from before dsm: dsm migrate <its clone> (dsm lint says which)"
+    user_message "dsm finds the docs stores $stores (dsm store list); a store from before dsm: dsm migrate <its clone> (dsm validate says which)"
   else
     user_message "dsm found no docs store here: a space names its own in its space.yml, stores: {docs: <repository name>} (dsm help stores)"
   fi

@@ -482,10 +482,10 @@ _stores_load() {
     [[ -n "${P_UNRES[$i]}" ]] || continue
     IFS="$RS" read -ra us <<< "${P_UNRES[$i]}"
     for u in "${us[@]}"; do
-      # a repo this machine has not cloned is this machine's, not the store's: store show and lint say it
+      # a repo this machine has not cloned is this machine's, not the store's: store show and validate say it
       [[ "$u" == error* ]] || continue
       u="${u#error }"
-      anfs_warn "store ${P_NAME[$i]}: ${u%% *}: ${u#* } (dsm lint)"
+      anfs_warn "store ${P_NAME[$i]}: ${u%% *}: ${u#* } (dsm validate)"
     done
   done
   return 0

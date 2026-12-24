@@ -408,7 +408,7 @@ your product's user documentation, as this page is anfs's. The people who build 
 in your docs store, as `GLOSSARY.md` at its root, with where each word was decided and what it
 used to be called. Each word lives in one of the two. A space inside another keeps only the words
 that differ from its organisation's. Until you have user documentation, keep one glossary in
-your docs store. `dsm lint` checks both: their shape, and that your open work and your
+your docs store. `dsm validate` checks both: their shape, and that your open work and your
 documentation do not use a word a glossary avoids. The `domain-modeling` skill helps you and
 your agents settle the words as you go: it asks which audience each word is for and writes it
 into the right glossary.

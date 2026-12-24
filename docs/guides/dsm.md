@@ -74,7 +74,7 @@ and `wsm install`. Check it:
 
 ```sh
 dsm store list              # STORE SPACE KIND SOURCE REPOS: myapp, and the repos it counts
-dsm lint                    # the files against the format's rules
+dsm validate                # the files against the format's rules: what is not ok
 ```
 
 ## 2. Units and items

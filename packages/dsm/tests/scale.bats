@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # A store as it grows (anfs-9v6kv; synth.bash's synthetic store): dsm show answers from the
-# index, reading the item and what names it, not the store; dsm lint reads what the index holds
-# of the files (their references, the commits not merged, the renames since the last lint), the
+# index, reading the item and what names it, not the store; dsm validate reads what the index holds
+# of the files (their references, the commits not merged, the renames since the last validate), the
 # same findings again from what it cached.
 # Run: bats packages/dsm/tests/scale.bats </dev/null
 
@@ -26,8 +26,8 @@ show_agrees() {
   [[ "$a" == *"Id: $id"*"State: $(jq -r .state <<< "$b")"* ]] || { echo "show $id: $a" >&2; return 1; }
 }
 
-# dsm lint --info, its last line (the counts and the time) left out
-lint_info() { dsm lint --info 2>&1 | sed '$d'; }
+# dsm validate's rows, every one (piped: the info ones too, ok), whatever its exit
+validate_rows() { dsm validate 2>&1 || true; }
 
 @test "scale: show from the index says what the list says, every kind of item" {
   local id ids
@@ -43,7 +43,7 @@ lint_info() { dsm lint --info 2>&1 | sed '$d'; }
   [ "$(dsm show u1 --json | jq -r .id)" = u1 ]
 }
 
-@test "scale: lint from the index: each rule's finding, the same again from its cache and after a merge" {
+@test "scale: validate from the index: each rule's finding, the same again from its cache and after a merge" {
   local id f out
   # an item's refs: a reference that is none, one to an id no store has; a link to no file; a
   # word the glossary avoids; a title changed with no unit sync
@@ -59,23 +59,23 @@ lint_info() { dsm lint --info 2>&1 | sed '$d'; }
   f=$(ls items/syn-*.md | grep -v '\..*\.md$' | sed -n 12p)
   git mv "$f" items/syn-newid1-renamed.md
   git add -A && git commit -qm edits
-  run lint_info
+  run validate_rows
   [ "$status" -eq 0 ]
   out="$output"
   for rule in xref link vocabulary items-list unmerged frozen renamed; do
     [[ "$out" == *$'\t'"$rule"$'\t'* ]] || { echo "no $rule finding: $out" >&2; return 1; }
   done
   # again: the renames from the cache, the same
-  run lint_info
+  run validate_rows
   [ "$status" -eq 0 ]
   [ "$output" = "$out" ]
   # a merge in the history: each ADR's commits read one by one, the same findings
   git checkout -qb side && printf 'x\n' > side.txt && git add side.txt && git commit -qm side
   git checkout -q main && git merge -q --no-ff -m merge side
-  run lint_info
+  run validate_rows
   [ "$status" -eq 0 ]
   [ "$output" = "$out" ]
-  # what the lints' refreshes made of the references is what a rebuild makes (lint's own reading
+  # what the validates' refreshes made of the references is what a rebuild makes (validate's own reading
   # of them, its bare ids and no links, never reaches the index)
   local db="$HOME/.cache/dsm/syn0store1.sqlite3" q="SELECT path, line, via, store, target FROM links ORDER BY 1, 2, 3, 4, 5; SELECT * FROM ref_bad ORDER BY 1, 2, 3;"
   local was

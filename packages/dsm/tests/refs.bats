@@ -3,7 +3,7 @@
 # reference is {store: <store id>, id: <item id or doc path>} in front matter (refs:), an id in
 # prose resolved by its prefix through every store on the machine (qualified, <store id>:<id>,
 # when the prefix is several stores'), or a link to an item's file. dsm show lists what an item
-# names (refs) and what names it (backlinks, from each store's index ATTACHed); lint checks them.
+# names (refs) and what names it (backlinks, from each store's index ATTACHed); validate checks them.
 # A temp machine of four top-level spaces, none above another: alpha and beta reference each
 # other; gamma and delta share the prefix dup.
 # Run: bats packages/dsm/tests/refs.bats </dev/null
@@ -108,24 +108,24 @@ machine() {
   [[ "$output" == *$'Backlinks:\n  - alp-a1a1  (alp, refs: Alpha plan)'* ]]
 }
 
-@test "lint: references resolve; an ambiguous bare id warns; a store not here warns" {
+@test "validate: references resolve; an ambiguous bare id warns; a store not here warns" {
   machine
-  run dsm lint spaces/alpha/docs
-  [ "$status" -eq 2 ]
+  run dsm validate spaces/alpha/docs
+  [ "$status" -eq 0 ]
   [ "$(grep -c xref <<< "$output")" = 1 ]
-  [[ "$output" == *"items/alp-a1a1-alpha-plan.md"*"xref"*"warning"*"dup-0001: the prefix dup is several stores' (dup (ccccccccc1), dup.delta (ddddddddd1)): qualify it"* ]]
-  run dsm lint spaces/beta/docs
+  [[ "$output" == *"items/alp-a1a1-alpha-plan.md"*"xref"*"warn"*"dup-0001: the prefix dup is several stores' (dup (ccccccccc1), dup.delta (ddddddddd1)): qualify it"* ]]
+  run dsm validate spaces/beta/docs
   [ "$status" -eq 0 ]
   file spaces/beta/docs/items/bet-b3b3-beta-bad.md "$(item bet-b3b3 'Beta bad' 'Qualified: aaaaaaaaa1:alp-nope and zzzzzzzzz1:alp-a1a1; bare alp-nope is a word.' 'refs:\n  - alp-nope\n  - {store: aaaaaaaaa1, id: notes/none.md}\n  - nope-0000\n  - {store: aaaaaaaaa1}\n  - ccccccccc1:dup-0001\n')"
-  run dsm lint --json spaces/beta/docs
+  run dsm validate --json spaces/beta/docs
   [ "$status" -eq 1 ]
-  [ "$(jf "$output" '[.[] | select(.rule == "xref") | .severity + ":" + .message] | join("\n")')" = "$(printf '%s\n' \
-    "error:refs: alp-nope is no item, unit or document of store alp" \
-    "error:refs: notes/none.md is no item, unit or document of store alp" \
-    "error:refs: nope-0000: no store on this machine has the prefix nope" \
-    "error:refs: {store: aaaaaaaaa1} is no reference: {store: <store id>, id: <item id or path>}, <store id>:<id>, or an id" \
-    "error:prose alp-nope is no item, unit or document of store alp" \
-    "warning:prose zzzzzzzzz1:alp-a1a1: store zzzzzzzzz1 is not on this machine (dsm store list)")" ]
+  [ "$(jf "$output" '[.[] | select(.rule == "xref") | .status + ":" + .detail] | join("\n")')" = "$(printf '%s\n' \
+    "fail:refs: alp-nope is no item, unit or document of store alp" \
+    "fail:refs: notes/none.md is no item, unit or document of store alp" \
+    "fail:refs: nope-0000: no store on this machine has the prefix nope" \
+    "fail:refs: {store: aaaaaaaaa1} is no reference: {store: <store id>, id: <item id or path>}, <store id>:<id>, or an id" \
+    "fail:prose alp-nope is no item, unit or document of store alp" \
+    "warn:prose zzzzzzzzz1:alp-a1a1: store zzzzzzzzz1 is not on this machine (dsm store list)")" ]
 }
 
 @test "index: links recorded per store, read again when a file changes or the stores' prefixes do" {

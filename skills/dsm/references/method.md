@@ -79,5 +79,5 @@ Before handing off to Claude Code, verify:
 - [ ] `units/<unit>.md` exists with unit overview and completion criteria
 - [ ] Every plan is an item (`kind: plan`, `state: ready`)
 - [ ] Plan dependencies are in `after:`
-- [ ] `dsm lint` is clean
+- [ ] `dsm validate` is clean (no fail or warn)
 - [ ] Fixture/test data is defined

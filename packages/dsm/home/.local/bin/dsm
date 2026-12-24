@@ -18,7 +18,7 @@
 # The library (~/.local/lib/dsm: dsm.sh, stores.sh, format/, index/) is what a tool above dsm
 # sources to read the stores in process; its CLI (this, with --json) is the rest's API.
 #
-# Exit codes: 0 done; 1 not found (no such path, item, document, store); 2 lint's warnings only;
+# Exit codes: 0 done; 1 not found (no such path, item, document, store), or validate's fail;
 # 64 usage; 69 unavailable; 73 exists; 77 refused (verify under DSM_AGENT).
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
@@ -64,7 +64,7 @@ source "$DSM_LIB/dsm.sh"
 
 CLI_TOOL=dsm
 CLI_DESCRIPTION="the document store manager: a space's items, units, documents, questions and register"
-CLI_COMMON="list show search new state lint store"
+CLI_COMMON="list show search new state validate store"
 
 cli_cmd list "The items of a docs store: ITEM KIND STATE PROGRESS UNIT TITLE
 
@@ -560,21 +560,6 @@ The poster's (or a space above it). One commit, then notice.withdrawn." \
   --opt "--no-commit: Write the file; commit nothing" \
   --opt "--trailer text...: Another trailer for the commit (give it once per trailer)"
 
-cli_cmd lint "Check the source against format 2 (FORMAT.md)
-
-FILE LINE RULE SEVERITY MESSAGE, a row per finding. Exit 0 clean, 1 an
-error, 2 warnings only (0 with --warn-ok). With the project's repos (the
-source is a project's): done items whose commits are not merged. The
-glossaries (GLOSSARY.md, the tree's docs/concepts/glossary.md): their shape,
-and each word they avoid in an open item, a unit, a standard, a guide or a
-consumers' page (vocabulary; info where glossary.vocabulary says so: counted,
-listed with --info, never an exit)." --arg "[dir]" \
-  --opt "--warn-ok: Warnings alone exit 0" \
-  --opt "--info: List the info findings too" \
-  --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
-  --opt "--space id: The source: the docs store of this wsm space" \
-  --table "FILE:file LINE:line RULE:rule SEVERITY:severity MESSAGE:message" --grant read
-
 cli_cmd migrate "Move a store onto dsm's files; or its documents to format 2.1
 
 With no --to: the store onto dsm's own files (FORMAT.md 2.6, 7). Its
@@ -617,7 +602,7 @@ by the nearest store up the tree), its source: entries among them. --json's up i
 the store above it (its parent space's docs), above every one up to the top;
 deprecated the old keys it is read from (unmigrated: no .anfs/store.yml yet,
 dsm migrate). A store whose settings cannot be read is a warning naming it,
-and is left out; so is an id that names no repo (dsm lint)." \
+and is left out; so is an id that names no repo (dsm validate)." \
   --opt "--repo id: Only the store that is this wsm repository (anfs/docs)" \
   --alias ls --table "STORE:store SPACE:space KIND:kind SOURCE:source REPOS:repos[] :id :file :settings :source_id :prefix :ids[] :deprecated[] :up :above[]" --grant read
 cli_cmd "store show" "One docs store: its space, id, settings and repos
@@ -688,6 +673,46 @@ with the trailer (the key in any case), each one given, as the index
 keeps them. --since and --until: git's times (2026-12-01, \"2 weeks ago\",
 @<epoch>). --json also: sha, time, author, store (the store's own
 commit), files."
+# The validate group (cli_standard; lib/anfs/validate.sh): validate store, the default, every rule
+# of FORMAT.md over a store (it was dsm lint); validate item and unit, the kinds', each record's own
+# rules (pre-commit's, --staged); document and notice have none of their own (their rules read the
+# store's settings and the register: validate store's)
+cli_cmd "validate store" "The store against FORMAT.md: items, units, documents, register, glossaries
+
+Every rule of FORMAT.md (its [lint: <rule>] marks, each a RULE) over the
+store: DIR, --repo's or --space's, else the current directory's. THING is
+the file (file and line in --json), STATUS fail (an error), warn (a
+warning) or ok: a clean store's row, and an info (a rule the store set to
+it: glossary.vocabulary), shown with -a, never an exit. With the
+project's repos: done items whose commits are not merged. The glossaries
+(GLOSSARY.md, the tree's docs/concepts/glossary.md): their shape, and each
+word they avoid in an open item, a unit, a standard, a guide or a
+consumers' page. Exit 1 on a fail (--strict: a warn too)." --arg "[dir]" \
+  --opt "-a --all: Every row, the ok ones too" --opt "--strict: A warning fails too (exit 1)" \
+  --opt "--repo id: The store as a wsm repository id (anfs/docs: wsm repo list)" \
+  --opt "--space id: The store: the docs store of this wsm space" \
+  --example "dsm validate  # the current directory's store: what is not ok, the counts, next:" \
+  --example "dsm validate --space acme --json  # every row, for a program" \
+  --table "THING:thing RULE:rule STATUS:status DETAIL:detail :file :line# :field :fix :tool" --grant read
+CLI_VALIDATE_DEFAULT=store
+CLI_VALIDATE_HELP[item]="Items against their own rules: front matter, type, id, title, kind, state
+
+Each item named (an id, or its file), or every one of the current
+directory's store: the rules no other file is needed for (its front
+matter, type, id, title, kind, state, fields). --staged: those git's index
+changes, as staged (pre-commit's). The store's rules (refs, ids unique,
+the prefix, after:, git) are dsm validate store's."
+CLI_VALIDATE_ARG[item]="[item...]"
+CLI_VALIDATE_EXAMPLES[item]="dsm validate item acme-k3q7
+dsm validate item --staged  # what pre-commit checks"
+CLI_VALIDATE_HELP[unit]="Units against their own rules: front matter, type, id, objective, state
+
+Each unit named (its id, or its file), or every one of the current
+directory's store: the rules no other file is needed for (its front
+matter, type, id, objective, state, fields). --staged: those git's index
+changes, as staged (pre-commit's). Its items' list is dsm validate store's."
+CLI_VALIDATE_ARG[unit]="[unit...]"
+CLI_VALIDATE_EXAMPLES[unit]="dsm validate unit alpha"
 cli_git_repo() { _format_lib; _fmt_git_repo "$@"; }
 cli_git_history_list() { _format_lib; _fmt_git_history "$@"; }
 cli_git_show_records() { _format_lib; _fmt_git_show_records "$@"; }
@@ -723,7 +748,7 @@ its commits (a source's from its link and its own path alike). Reading goes furt
 reads every store above it too, nearest first (dsm list --up, dsm search,
 dsm show of their ids; store show's Above:). An id is a source's (anfs/kernel)
 or a wsm repository id (anfs/runtime), resolved through anfs source ls and
-wsm repo list; one that names no repo is a dsm lint error and a warning
+wsm repo list; one that names no repo is a dsm validate fail and a warning
 elsewhere.
 
 The store's own settings are its .anfs/store.yml: prefix (its items' ids and
@@ -731,7 +756,7 @@ the store's name here), docs (its documents' homes and types), planned,
 priorities, format. Its id is .anfs/id on its default branch (wsm repo id
 --new <repo>); its index is $XDG_CACHE_HOME/dsm/<id>.sqlite3. A store from
 before dsm (its settings in its old file, its commits' old trailer) is read
-until dsm migrate moves it onto these; dsm lint says so.
+until dsm migrate moves it onto these; dsm validate says so.
 
 What is found is cached ($XDG_CACHE_HOME/dsm/stores.tsv), found again when
 the source lists, a space, a clone, a space.yml or a store's settings change.
@@ -749,7 +774,7 @@ resolves (stores.register, up the tree; the top's docs store by default):
 
 A register that is no space's docs store is a store of its own when it has
 .anfs/id, .anfs/store.yml and notices/: no items or units needed, and dsm
-lint checks only its notices.
+validate checks only its notices.
 
 A notice is notices/<id>.yml in it, written only by dsm notice: a title,
 a summary enough to act on, the canonical document as {store, id}, the
@@ -810,7 +835,7 @@ active work. dsm list shows STATE (written) and PROGRESS (derived).
   dsm show <path>                       a document, its relations
   dsm new doc --type adr "<title>"      a document at its home
   dsm new item --attach research <id>   a typed attachment of an item
-  dsm lint                              the source against FORMAT.md
+  dsm validate                          the store against FORMAT.md
   dsm migrate [-n]                      onto dsm's files (store.yml, the map)
   dsm migrate --to 2.1 [--move]         documents given front matter
 
@@ -870,7 +895,14 @@ cmd_graph() {
   if [[ "${CLI_OPT[format]:-text}" == mermaid ]] && anfs_json_on; then cli_usage_err "--format mermaid is text: drop --json"; fi
   _gr_cmd_graph "$@"
 }
-cmd_lint() { _format_lib; _fmt_cmd_lint "$@"; }
+cmd_validate_store() {
+  _format_lib
+  declare -F anfs_validate_run >/dev/null || source "$ANFS_LIB_DIR/validate.sh"
+  anfs_validate_run kind:store "$@"
+}
+cli_validate_store() { _fmt_validate_store "$@"; }
+cli_validate_item() { _format_lib; _fmt_validate_records item "$@"; }
+cli_validate_unit() { _format_lib; _fmt_validate_records unit "$@"; }
 cmd_state() { _write_lib; _fmt_cmd_state "$@"; }
 cmd_promote() { _write_lib; _fmt_cmd_promote "$@"; }
 cmd_log() { _write_lib; _fmt_cmd_log "$@"; }

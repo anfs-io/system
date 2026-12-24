@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # dsm: a store in format 2 (FORMAT.md): its items and units listed and shown, a new
-# item, the units' generated lists, dsm lint, the GitHub issue forms. The fixture is project
+# item, the units' generated lists, dsm validate, the GitHub issue forms. The fixture is project
 # acme's (prefix acme), not anfs's: nothing in dsm is anfs's.
 # Run: bats packages/dsm/tests/records.bats </dev/null
 
@@ -92,7 +92,7 @@ setup() {
   grep -q '^state: draft$' "$f"
   grep -q '^title: "Do a thing, now"$' "$f"
   [[ "$output" == *"Dsm-Item: acme-"* ]]
-  run dsm lint --warn-ok
+  run dsm validate
   [ "$status" -eq 0 ]
   run dsm new item --kind chore x
   [ "$status" -eq 64 ]
@@ -121,55 +121,56 @@ setup() {
   grep -q '^state: ready$' items/acme-k3q7-build-the-one.md
 }
 
-@test "lint: clean; then each rule: enum, ref, field, marker, link, id" {
-  run dsm lint
+@test "validate: clean; then each rule: enum, ref, field, marker, link, id" {
+  run dsm validate
   [ "$status" -eq 0 ]
   [[ "$output" == *"clean (2 units, 3 items)"* ]]
   item acme-b4d1-bad "id: acme-b4d1\ntitle: Bad\nkind: chore\nstate: started\nunit: nope\nafter: [acme-zzzz]\ncolour: red\n" "**Status:** going.\n\nSee [gone](gone.md) and \`items/acme-0000-x.md\`.\n"
   item acme-q1q2-wrong "id: acme-q1q1\ntitle: Wrong name\nkind: idea\nstate: draft\n"
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'enum\terror\tkind: chore'* ]]
-  [[ "$output" == *$'enum\terror\tstate: started'* ]]
-  [[ "$output" == *$'ref\terror\tafter: acme-zzzz is no item'* ]]
-  [[ "$output" == *$'ref\terror\tunit: nope is no unit'* ]]
-  [[ "$output" == *$'field\twarning\tunknown field: colour'* ]]
-  [[ "$output" == *$'marker\twarning\t**Status:**'* ]]
-  [[ "$output" == *$'link\terror\tgone.md: no such file'* ]]
-  [[ "$output" == *$'link\terror\titems/acme-0000-x.md: no such file'* ]]
-  [[ "$output" == *$'id\terror\tid acme-q1q1'* ]]
-  run dsm lint --json
+  [[ "$output" == *$'enum\tfail\tkind: chore'* ]]
+  [[ "$output" == *$'enum\tfail\tstate: started'* ]]
+  [[ "$output" == *$'ref\tfail\tafter: acme-zzzz is no item'* ]]
+  [[ "$output" == *$'ref\tfail\tunit: nope is no unit'* ]]
+  [[ "$output" == *$'field\twarn\tunknown field: colour'* ]]
+  [[ "$output" == *$'marker\twarn\t**Status:**'* ]]
+  [[ "$output" == *$'link\tfail\tgone.md: no such file'* ]]
+  [[ "$output" == *$'link\tfail\titems/acme-0000-x.md: no such file'* ]]
+  [[ "$output" == *$'id\tfail\tid acme-q1q1'* ]]
+  run dsm validate --json
   [ "$(jf "$output" 'map(.rule) | unique | join(" ")')" = "enum field id link marker ref" ]
 }
 
-@test "lint: warnings alone exit 2, 0 with --warn-ok; a renamed id is an error" {
+@test "validate: warnings alone exit 0, 1 with --strict; a renamed id is a fail" {
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\naka: [alpha/01]\ncreated: 2026-12-01\nsize: big\n" "# One\n"
-  run dsm lint
-  [ "$status" -eq 2 ]
-  run dsm lint --warn-ok
+  run dsm validate
   [ "$status" -eq 0 ]
+  [[ "$output" == *$'field\twarn\tunknown field: size'* ]]
+  run dsm validate --strict
+  [ "$status" -eq 1 ]
   git checkout -q -- items
   git mv items/acme-d0n3-old.md items/acme-d0n4-old.md
   sed -i.bak 's/acme-d0n3/acme-d0n4/' items/acme-d0n4-old.md && rm items/acme-d0n4-old.md.bak
   git commit -qam rename
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 1 ]
   [[ "$output" == *"renamed"*"acme-d0n3"* ]]
 }
 
-@test "lint: a done item whose Dsm-Item commits are not merged is unmerged" {
+@test "validate: a done item whose Dsm-Item commits are not merged is unmerged" {
   repo code
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   git -C "$HOME/code" checkout -q -b acme-d0n3-old
   git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'work\n\nDsm-Item: acme-d0n3')"
-  run dsm lint
+  run dsm validate
   [[ "$output" == *$'unmerged'*"acme-d0n3"* ]]
   run dsm ls --json
   [ "$(jf "$output" 'map(select(.id == "acme-d0n3"))[0].progress')" = active ]
   git -C "$HOME/code" checkout -q main
   git -C "$HOME/code" merge -q --ff-only acme-d0n3-old
   git -C "$HOME/code" branch -qd acme-d0n3-old
-  run dsm lint
+  run dsm validate
   [[ "$output" != *unmerged* ]]
   run dsm ls --json
   [ "$(jf "$output" 'map(select(.id == "acme-d0n3"))[0].progress')" = merged ]
@@ -326,7 +327,7 @@ STUB
   chmod +x "$BATS_TEST_TMPDIR/bin/wsm"
 }
 
-@test "--repo, --space: list, show, units, lint and store read a source wsm names, from anywhere (the ui's anfs rpc runs in ~)" {
+@test "--repo, --space: list, show, units, validate and store read a source wsm names, from anywhere (the ui's anfs rpc runs in ~)" {
   stub_wsm
   repo code
   cd "$HOME"
@@ -338,7 +339,7 @@ STUB
   [ "$(jf "$output" .id)" = acme-k3q7 ]
   run dsm unit ls --space acme
   [[ "${lines[0]}" == alpha* ]]
-  run dsm lint --repo acme/docs
+  run dsm validate --repo acme/docs
   [ "$status" -eq 0 ]
   run dsm store show --repo acme/docs --json
   [ "$(jf "$output" .store)" = acme ]

@@ -858,7 +858,7 @@ _idx_atts_script() {
 }
 
 # The Q&A sidecars <path>... (FORMAT.md 2.10: rounds[], each its asker and questions[]): a row a
-# question, its answer as it is written. A sidecar that is not YAML is left out (lint names it)
+# question, its answer as it is written. A sidecar that is not YAML is left out (dsm validate names it)
 _idx_qa_script() {
   local rel json id
   command -v yq >/dev/null 2>&1 || return 0
@@ -887,7 +887,7 @@ _idx_qa_script() {
 }
 
 # The register's notices <path>... (FORMAT.md 2.12): a row each, as written, the notice whole in
-# doc (yq's JSON of it, as _nt_load reads it). One that is not YAML is left out (lint names
+# doc (yq's JSON of it, as _nt_load reads it). One that is not YAML is left out (dsm validate names
 # it)
 _idx_notices_script() {
   local rel json
@@ -907,7 +907,7 @@ _idx_notices_script() {
 }
 
 # The notices' responses <path>... (notices/<id>.qa.yml, FORMAT.md 2.12, 2.10's shape): a row a
-# sidecar, whole (yq's JSON of it). One that is not a YAML mapping is left out (lint names it)
+# sidecar, whole (yq's JSON of it). One that is not a YAML mapping is left out (dsm validate names it)
 _idx_notice_qa_script() {
   local rel json id
   command -v yq >/dev/null 2>&1 || return 0
@@ -1369,7 +1369,7 @@ SELECT ${cols%, } FROM out ORDER BY path;"
   _idx_sql -noheader -list -separator "$US" -nullvalue '' <<< "$sql"
 }
 
-# What dsm lint says of done items (_fmt_lint_git's unmerged): each item's count of commits not
+# What dsm validate says of done items (_fmt_lint_git's unmerged): each item's count of commits not
 # merged that count for it (dsm list's unmerged, from the same SQL), into IDX_UNMERGED[id] (those
 # with any). 1 when SQLite fails
 _idx_unmerged() {

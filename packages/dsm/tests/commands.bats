@@ -48,7 +48,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(last_files)" = "${f#"$HOME/docs/"} units/alpha.md " ]
   [[ "$(last_msg)" == *"Dsm-Item: $id"*"Generated-By: a test"* ]]
   [ -z "$(git status --porcelain)" ]
-  run dsm lint --warn-ok
+  run dsm validate
   [ "$status" -eq 0 ]
   # found by its alias
   [ "$(dsm show r-20261215-2 --json | jq -r .id)" = "$id" ]
@@ -95,7 +95,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 1 ]
   run dsm log acme-k3q7
   [ "$status" -eq 64 ]
-  run dsm lint --warn-ok
+  run dsm validate
   [ "$status" -eq 0 ]
 }
 
@@ -153,7 +153,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   # without --from a tool's type is not made
   run dsm new doc --type release 'x'
   [ "$status" -eq 64 ]
-  run dsm lint --warn-ok
+  run dsm validate
   [ "$status" -eq 0 ]
 }
 

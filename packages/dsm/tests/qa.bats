@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # dsm ask, answer, wait and questions (anfs-nvjor; FORMAT.md 2.10): questions beside an item in
-# items/<id>.qa.yml, one commit per ask and answer, the events that wake a wait, lint's check. The
+# items/<id>.qa.yml, one commit per ask and answer, the events that wake a wait, validate's check. The
 # fixture is project acme's, its source ~/docs (a space: ~/space.yml), its code ~/code.
 # Run: bats packages/dsm/tests/qa.bats </dev/null
 
@@ -31,7 +31,7 @@ ask_three() {
   dsm ask acme-k3q7 --from "$BATS_TEST_TMPDIR/q.yml" >/dev/null
 }
 
-@test "ask: a round in items/<id>.qa.yml, the ids numbered on, one commit of the file with the trailer; lint clean" {
+@test "ask: a round in items/<id>.qa.yml, the ids numbered on, one commit of the file with the trailer; validate clean" {
   export DSM_AGENT=agent-a DSM_SESSION=s-1
   run dsm ask acme-k3q7 --question "Ship it?" --type bool
   [ "$status" -eq 0 ]
@@ -49,7 +49,7 @@ ask_three() {
   ask_three
   [ "$(yqv '[.rounds[1].questions[].id] | join(",")')" = "Q2,Q3,Q4" ]
   [ "$(yqv '.rounds[1].round')" = 2 ]
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 0 ]
 }
 
@@ -110,7 +110,7 @@ ask_three() {
   [ "$(yqv '.rounds[0].questions[2].state')" = withdrawn ]
   [ "$(git log --format=%s -- "$QA" | wc -l | tr -d ' ')" = 8 ]
   [ "$(last_files)" = "$QA " ]
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 0 ]
 }
 
@@ -151,12 +151,12 @@ ask_three() {
   [ "$status" -eq 64 ]
 }
 
-@test "lint: a sidecar's problems are errors: its type, item, an answer that is none of its options, an id twice" {
+@test "validate: a sidecar's problems are errors: its type, item, an answer that is none of its options, an id twice" {
   ask_three
   yq -i '.type = "x" | .rounds[0].questions[1].state = "answered" | .rounds[0].questions[1].value = "postgres"
     | .rounds[0].questions[2].id = "Q1" | .rounds[0].questions[0].options = ["a", "b"]' "$QA"
   printf 'type: qa\n' > items/acme-zzzz.qa.yml
-  run dsm lint
+  run dsm validate
   [ "$status" -eq 1 ]
   [[ "$output" == *"type: x: a Q&A sidecar has type: qa"* ]]
   [[ "$output" == *"Q2: the answer is none of its options"* ]]

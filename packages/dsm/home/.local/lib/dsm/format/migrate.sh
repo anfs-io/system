@@ -365,7 +365,7 @@ _mg21_cmd() {
     return 0
   fi
   anfs_summary "$($dry && echo "would migrate" || echo migrated) $(anfs_display "$FMT_SRC") to format 2.1: $n of ${#DOCS[@]} documents given front matter$($move && printf ', %s moved' "$moved")"
-  $dry || anfs_next "dsm lint $(anfs_display "$FMT_SRC"); a description (one sentence, what it concluded) on each over time"
+  $dry || anfs_next "dsm validate $(anfs_display "$FMT_SRC"); a description (one sentence, what it concluded) on each over time"
 }
 
 # Commit <message> with only <paths> (git add -A of them; the trailers given)
@@ -567,5 +567,5 @@ _mgd_cmd() {
     return 0
   fi
   anfs_summary "$($dry && echo "would migrate" || echo migrated) $(anfs_display "$FMT_SRC") onto dsm's files"
-  $dry || $commit || anfs_next "commit them (git commit --only -- ${changed[*]}), then dsm lint"
+  $dry || $commit || anfs_next "commit them (git commit --only -- ${changed[*]}), then dsm validate"
 }

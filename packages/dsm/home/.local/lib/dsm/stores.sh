@@ -18,8 +18,8 @@
 # directory even where the link is not made.
 #
 # A store not migrated yet (no .anfs/store.yml) is read from its old settings file (DSM_OLD_FILE),
-# and dsm lint says to run `dsm migrate`; that file's old keys (name:, repos:) are read by nothing
-# (dsm lint says so).
+# and dsm validate says to run `dsm migrate`; that file's old keys (name:, repos:) are read by nothing
+# (dsm validate says so).
 #
 # A repo a store names is an id, never a path: a source's (`anfs/kernel`; an organisation's
 # default source `<org>/anfs`, or `<org>`), a wsm repository id (`anfs/runtime`) or
@@ -346,7 +346,7 @@ _pj_line() {
   if [[ -n "$prefix" && "$prefix" != "!" ]]; then name="$prefix"
   elif [[ -z "$name" || "$name" == "!" ]]; then _pj_label "${space:-$sid}"; name="${REPLY:-${sid//\//-}}"
   fi
-  # the store's id: the repository's (lib/anfs/repo.sh), "" when it has none (dsm lint says so)
+  # the store's id: the repository's (lib/anfs/repo.sh), "" when it has none (dsm validate says so)
   if declare -F anfs_repo_id >/dev/null && anfs_repo_id "$sdir"; then store="$REPLY"; fi
   for id in ${ids[@]+"${ids[@]}"}; do
     if [[ -n "${intree[$id]:-}" && -z "${PJ_DIR[$id]:-}" ]]; then
