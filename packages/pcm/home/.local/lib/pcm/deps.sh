@@ -160,7 +160,7 @@ start_deps() {
       edges_add "$dep" || { _pcm_dep_failed "$dep" "its edge"; return 1; }
       start_deps "$dep" "$chain $service" || return 1
       ${PCM_ITEMS:-false} || $PCM_PLAN || anfs_note "starting $dep (required by $service)"
-      compose_flags "$dep" || { _pcm_dep_failed "$dep" "its compose flags"; return 1; }
+      AS_DEPENDENCY=true compose_flags "$dep" || { _pcm_dep_failed "$dep" "its compose flags"; return 1; }
       ensure_mount_dirs "$dep"
       if $PCM_PLAN; then
         pcm_plan start "$dep ($service depends on it: podman compose up -d)"
@@ -219,6 +219,20 @@ service_dependents() {
     [[ "$deps" == *$'\n'"$1"$'\n'* ]] && echo "$svc"
   done < <(effective_ids)
   return 0
+}
+
+# Whether a resource names service $1 in its x-pcm.depends_on (declared_deps: not the implicit
+# proxy and edges, which join the shared network as role providers). Reads only the compose files
+# that say depends_on at all
+service_is_dependency() {
+  local svc spec
+  while IFS= read -r svc; do
+    [[ "$svc" != "$1" ]] && grep -q 'depends_on' "$(compose_file "$svc")" 2>/dev/null || continue
+    while IFS= read -r spec; do
+      [[ -n "$spec" && "$(dep_canon "$svc" "$spec" 2>/dev/null)" == "$1" ]] && return 0
+    done < <(declared_deps "$svc" 2>/dev/null)
+  done < <(effective_ids)
+  return 1
 }
 
 # Append to ORDER the running dependents of $1 (recursively, deepest first), then $1.

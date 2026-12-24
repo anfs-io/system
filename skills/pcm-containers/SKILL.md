@@ -253,9 +253,11 @@ done. `pcm remove` and `pcm implode` delete a service's snapshots with it.
   3. runs its `bind` hook with the map settings as `key=value` args
   4. exports each `KEY=VALUE` the hook prints as `PCM_<DEP>_<KEY>` (dep upper-cased, `-`→`_`)
 - **Existing values:** a value already in the environment wins over one the hook prints.
-- **Shared network:** resources with dependencies, or listed in
-  `PCM_ATTACHED_SERVICES`, join the shared network (`PCM_SHARED_NETWORK`, default `dev-net`). They also keep their project's
-  default network. Reach a dependency by the container name it gives (e.g. `HOST`).
+- **Shared network:** resources with dependencies, their dependencies (any resource another
+  names in `x-pcm.depends_on`, whichever starts first, and one `up` starts for a dependent), and
+  those listed in `PCM_ATTACHED_SERVICES` join the shared network (`PCM_SHARED_NETWORK`, default
+  `dev-net`). They also keep their project's default network. Reach a dependency by the container
+  name it gives (e.g. `HOST`); a hook need not check the network.
 - **Stopping:** `pcm down` refuses while running resources depend on the target, unless `--force`
   is passed.
 - **Rules:** dependencies must name existing resources, with no cycles.

@@ -139,13 +139,18 @@ compose_flags() {
     done < <(compose_overrides "$service")
   fi
 
-  # Attach to the shared network if listed in PCM_ATTACHED_SERVICES (by name or source/name) or
-  # it has pcm dependencies
+  # The shared network: a service with pcm dependencies joins it, and so does each dependency,
+  # so a dependent reaches its dependencies' containers by name whichever started first
+  # (anfs-38x8q): one a resource names in x-pcm.depends_on (service_is_dependency), or one
+  # start_deps starts for a dependent (AS_DEPENDENCY: a project's, which no resource names).
+  # PCM_ATTACHED_SERVICES (by name or source/name) attaches any other.
   local attached=false network="" s
   for s in ${PCM_ATTACHED_SERVICES-postgres valkey}; do
     [[ "$s" == "$name" || "$s" == "$service" ]] && attached=true
   done
-  [[ -n "$(service_deps "$service")" ]] && attached=true
+  [[ "${AS_DEPENDENCY:-}" == true ]] && attached=true
+  [[ "$attached" == true || -z "$(service_deps "$service")" ]] || attached=true
+  [[ "$attached" == true ]] || ! service_is_dependency "$service" || attached=true
   # A role provider (the proxy) reaches the services that use it over the shared network
   [[ -n "$(service_role "$service")" ]] && attached=true
   if [[ "$attached" == true ]]; then
