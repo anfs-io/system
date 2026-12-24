@@ -27,7 +27,7 @@
 # agm dispatch -n (what the routes would do with an event).
 # lib/agm/message.sh: the messages for a space's coordinator and the person (message list|show|
 # answer|send|count: approvals, unhandled work, reports, notes; anfs-iwpr3).
-# lib/agm/work.sh: jobs (agm work: worktrees on one branch; anfsd's dispatch runs new, path and
+# lib/agm/job.sh: jobs (agm job: worktrees on one branch; anfsd's dispatch runs new, path and
 # env); lib/agm/interaction.sh: interaction candidates (agm interaction create|list). They were
 # `anfs work` (anfs/anfs's anfs-work) and `anfs interaction` (core's) until anfs-x11ls.
 # lib/agm/upgrade.sh: the anfs layer's before and after hooks of core's anfs upgrade (agm
@@ -42,8 +42,8 @@ if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
   done
   _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
 fi
-# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
+# A job's copy of this tool runs instead when ANFS_JOB names one (lib/anfs/job.sh)
+[ -z "${ANFS_JOB:-}" ] || [ ! -f "$_anfs_lib/job.sh" ] || . "$_anfs_lib/job.sh"
 
 if [[ ! -f "$_anfs_lib/schema.sh" ]]; then
   echo "agm: ${_anfs_lib:-the anfs library} is missing or out of date: install or upgrade anfs, or set ANFS_LIB" >&2
@@ -512,7 +512,7 @@ source "$AGM_HOME_DIR/lib/agm/dispatch.sh"
 source "$AGM_HOME_DIR/lib/agm/message.sh"
 
 # shellcheck source=/dev/null
-source "$AGM_HOME_DIR/lib/agm/work.sh"
+source "$AGM_HOME_DIR/lib/agm/job.sh"
 # the anfs layer's hooks of core's anfs upgrade (agm __upgrade; anfs-c1d9b)
 # shellcheck source=/dev/null
 source "$AGM_HOME_DIR/lib/agm/upgrade.sh"

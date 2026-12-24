@@ -267,7 +267,7 @@ _anfs_validate_config() {
   for i in "${!_CF_NAMES[@]}"; do
     name="${_CF_NAMES[$i]}"
     seen[$name]=1
-    [[ "$name" != ANFS_WORK ]] || continue
+    [[ "$name" != ANFS_JOB ]] || continue
     n=$((n + 1))
     if [[ -z "${_CF_DECLARED[$i]}" ]]; then
       bad=$((bad + 1))
@@ -299,7 +299,7 @@ _anfs_validate_config() {
 # setting): cli.sh's and log.sh's switches, a job's, a run's (anfsd), a test's
 _anfs_validate_runtime() {
   case "$1" in
-    ANFS_SCOPE_RUN|ANFS_VERBOSE|ANFS_QUIET|ANFS_JSON|ANFS_TABLE|ANFS_TABLE_*|ANFS_RUN|ANFS_RUN_*|ANFS_RPC|ANFS_ACTOR|ANFS_SPACE|ANFS_EVENT_SPOOL|ANFS_WORK|ANFS_WORK_*|ANFS_TEST_*|ANFS_LOG_ID|ANFS_TIME|ANFS_LIST_COMPLETING|ANFS_DRY_RUN|ANFS_MACHINE_DEFAULT|ANFS_CONF_LOADED) return 0 ;;
+    ANFS_SCOPE_RUN|ANFS_VERBOSE|ANFS_QUIET|ANFS_JSON|ANFS_TABLE|ANFS_TABLE_*|ANFS_RUN|ANFS_RUN_*|ANFS_RPC|ANFS_ACTOR|ANFS_SPACE|ANFS_EVENT_SPOOL|ANFS_JOB|ANFS_JOB_*|ANFS_TEST_*|ANFS_LOG_ID|ANFS_TIME|ANFS_LIST_COMPLETING|ANFS_DRY_RUN|ANFS_MACHINE_DEFAULT|ANFS_CONF_LOADED) return 0 ;;
   esac
   return 1
 }

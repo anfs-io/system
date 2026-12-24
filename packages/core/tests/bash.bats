@@ -6,7 +6,7 @@
 #
 # The re-exec cases need a bash below the floor, which is macOS's /bin/bash; elsewhere they skip.
 
-unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
@@ -100,7 +100,7 @@ need_old_bash() {
 @test "the bootstrap set parses under the older bash" {
   need_old_bash
   local f
-  for f in install.sh distro/lib/anfs/{bash,work,platform,link,manifest,files}.sh \
+  for f in install.sh distro/lib/anfs/{bash,job,platform,link,manifest,files}.sh \
            distro/lib/ppm/{core,platform,file,installer}.sh; do
     "$OLD" -n "$REPO/$f" || { echo "$f does not parse under $("$OLD" -c 'echo $BASH_VERSION')"; return 1; }
   done

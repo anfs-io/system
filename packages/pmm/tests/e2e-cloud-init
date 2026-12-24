@@ -17,7 +17,7 @@ export ANFS_ISO_HOME="${ANFS_ISO_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/anfs/isos
 export HOME="$root/home"
 export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
 export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ANFS_WORK ANFS_RUN ANFS_ACTOR ANFS_SPACE
+unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ANFS_JOB ANFS_RUN ANFS_ACTOR ANFS_SPACE
 mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
 export ANFS_LIB="$(cd "$here/../../../distro/lib/anfs" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"

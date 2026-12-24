@@ -221,7 +221,7 @@ Each tool keeps to its own directories and the XDG layout:
 | cache | `~/.cache/<tool>/` | what can be rebuilt: ISOs, compose overrides |
 
 Your spaces and your agents' jobs are data too, beside the sources: `~/.local/share/anfs/spaces`
-and `~/.local/share/anfs/work` (`$XDG_DATA_HOME/anfs/`). The tools write nothing in
+and `~/.local/share/anfs/jobs` (`$XDG_DATA_HOME/anfs/`). The tools write nothing in
 your home directory outside these folders. The few files another program reads only from its own
 place are that program's, and the one package that needs each writes it, says so when it does,
 and takes it out when it is removed: ssh's `~/.ssh`, podman's settings on Linux, a harness's

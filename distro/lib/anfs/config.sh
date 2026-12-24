@@ -34,7 +34,7 @@
 # VALUE is the effective value: a file's with its leading ~ expanded (anfs_conf_expand), as the
 # tool gets it. FILE is the file it came from (the shipped one, or the lower layer's, for default
 # and layer; none for env).
-# anfs's list has ANFS_WORK when it is set (FROM env: never in a file).
+# anfs's list has ANFS_JOB when it is set (FROM env: never in a file).
 #
 # `list --all` is anfs's only: anfs, then each directory of $XDG_CONFIG_HOME holding
 # <dir>/<dir>.env (a linked shipped file: an installed tool), and a tool whose
@@ -43,7 +43,7 @@
 #
 # `set` writes the line in place (or appends it; a missing file is created with a header line),
 # single-quoting a value that is not plain; it refuses a single quote in a value (the reader strips
-# one pair of quotes and has no escapes), a malformed name, ANFS_WORK and every *_HOME the reader
+# one pair of quotes and has no escapes), a malformed name, ANFS_JOB and every *_HOME the reader
 # ignores (anfs_conf_env_only). The file is replaced whole (a temp file beside it, then mv), so a
 # reader never sees half of it. Nothing writes the shipped file: it is the package's.
 #
@@ -242,7 +242,7 @@ _anfs_config_from_env() {
 }
 
 # One tool's rows into _CF_NAMES, _CF_VALUES, _CF_FROM, _CF_FILES, _CF_DECLARED (1: in the
-# shipped file, or anfs's ANFS_WORK). Each tool's layers sit at .<tool> (layer <tool>:<name>), so
+# shipped file, or anfs's ANFS_JOB). Each tool's layers sit at .<tool> (layer <tool>:<name>), so
 # several tools merge in one call (one yq for them all: list --all): <mode> add only adds the
 # tool's layers; read only reads a merge that has them; none does both.
 # Usage: _anfs_config_collect <tool> [add|read]
@@ -321,8 +321,8 @@ _anfs_config_collect() {
     esac
   done
   # The job switch: shown, never read from a file (units/config.md, decision 3)
-  if [[ "$tool" == anfs ]] && [[ -v ANFS_WORK ]]; then
-    _CF_NAMES+=(ANFS_WORK) _CF_VALUES+=("$ANFS_WORK") _CF_FROM+=(env) _CF_FILES+=("") _CF_DECLARED+=(1)
+  if [[ "$tool" == anfs ]] && [[ -v ANFS_JOB ]]; then
+    _CF_NAMES+=(ANFS_JOB) _CF_VALUES+=("$ANFS_JOB") _CF_FROM+=(env) _CF_FILES+=("") _CF_DECLARED+=(1)
   fi
 }
 
@@ -448,7 +448,7 @@ _anfs_config_declared() {
 
 cmd_config_show() {
   _anfs_config_collect "${CLI_SETTINGS:-$CLI_TOOL}"
-  if [[ "$1" == ANFS_WORK && "$CLI_TOOL" == anfs ]] && ! [[ -v ANFS_WORK ]]; then return 1; fi
+  if [[ "$1" == ANFS_JOB && "$CLI_TOOL" == anfs ]] && ! [[ -v ANFS_JOB ]]; then return 1; fi
   _anfs_config_declared "$1"
   # a documented default that is empty is no value; a lower layer's active line is none either
   [[ "${_CF_FROM[$REPLY]}" != layer ]] || return 1
@@ -459,8 +459,8 @@ cmd_config_show() {
 # Refuse what no settings file may hold
 _anfs_config_settable() {
   [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || _anfs_config_refuse "'$1' is not a setting's name"
-  [[ "$1" != ANFS_WORK ]] ||
-    _anfs_config_refuse "ANFS_WORK is read from the environment only: ANFS_WORK=<job> <tool> ... runs a job's tools"
+  [[ "$1" != ANFS_JOB ]] ||
+    _anfs_config_refuse "ANFS_JOB is read from the environment only: ANFS_JOB=<job> <tool> ... runs a job's tools"
   ! anfs_conf_env_only "$1" ||
     _anfs_config_refuse "$1 is read from the environment only: it says where the files are"
 }

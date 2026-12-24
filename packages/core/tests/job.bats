@@ -1,14 +1,14 @@
 #!/usr/bin/env bats
-# lib/anfs/work.sh and paths.sh's library directories: ANFS_WORK=<job> runs the job's copy of an
+# lib/anfs/job.sh and paths.sh's library directories: ANFS_JOB=<job> runs the job's copy of an
 # installed tool, with the job's libraries, against the live install. The install here is a temp
 # HOME laid out as a developer's (anfs setup --dev): ~/.local/bin/anfs a link to anfs/kernel's
 # distro/bin/anfs (sources/anfs/kernel), whose distro/lib/anfs is the code under test (found beside the anfs on PATH);
 # tools linked into the sources, lib/pcm one link, lib/ppm.d a link per contributing package) and
-# a job in the work home, ~/.local/share/anfs/work/j, with a copy of anfs/kernel only (its worktree
+# a job in the jobs home, ~/.local/share/anfs/jobs/j, with a copy of anfs/kernel only (its worktree
 # kernel/).
-# Run: bats packages/core/tests/work.bats
+# Run: bats packages/core/tests/job.bats
 
-unset ANFS_WORK ANFS_WORK_SAID ANFS_WORK_TMP
+unset ANFS_JOB ANFS_JOB_SAID ANFS_JOB_TMP
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
@@ -20,7 +20,7 @@ setup() {
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ANFS_BASH_CANDIDATES
   SRC="$HOME/.local/share/anfs/sources"
-  JOB="$HOME/.local/share/anfs/work/j"
+  JOB="$HOME/.local/share/anfs/jobs/j"
 
   # anfs/kernel: lib/anfs (the code under test), two tools, lib/pcm, lib/ppm; ppm's extensions
   # from anfs-dev/dev and anfs/ruby (anfs/extensions)
@@ -77,8 +77,8 @@ if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
   done
   _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
 fi
-# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
+# A job's copy of this tool runs instead when ANFS_JOB names one (lib/anfs/job.sh)
+[ -z "${ANFS_JOB:-}" ] || [ ! -f "$_anfs_lib/job.sh" ] || . "$_anfs_lib/job.sh"
 source "$_anfs_lib/bash.sh"
 source "$_anfs_lib/paths.sh"
 printf 'ran %s' "$0"; [ $# -eq 0 ] || printf ' <%s>' "$@"; printf ' lib=%s\n' "$ANFS_LIB_DIR"
@@ -89,14 +89,14 @@ SH
 
 said() { grep -c '^anfs: running job j$' <<< "$output" || true; }
 
-@test "ANFS_WORK unset: the installed copy runs, nothing said" {
+@test "ANFS_JOB unset: the installed copy runs, nothing said" {
   run "$HOME/.local/bin/pcm" a
   [ "$status" -eq 0 ]
   [ "$output" = "ran $HOME/.local/bin/pcm <a> lib=$SRC/anfs/kernel/distro/lib/anfs" ]
 }
 
-@test "ANFS_WORK=j: the job's copy runs with its arguments intact and the job's lib/anfs; said once" {
-  ANFS_WORK=j run "$HOME/.local/bin/pcm" "two words" "" -x
+@test "ANFS_JOB=j: the job's copy runs with its arguments intact and the job's lib/anfs; said once" {
+  ANFS_JOB=j run "$HOME/.local/bin/pcm" "two words" "" -x
   [ "$status" -eq 0 ]
   [ "$(said)" -eq 1 ]
   [ "${lines[0]}" = "anfs: running job j" ]
@@ -105,7 +105,7 @@ said() { grep -c '^anfs: running job j$' <<< "$output" || true; }
 }
 
 @test "a tool whose source the job lacks runs as installed, with the job's lib/anfs; said once" {
-  ANFS_WORK=j run "$HOME/.local/bin/widget"
+  ANFS_JOB=j run "$HOME/.local/bin/widget"
   [ "$status" -eq 0 ]
   [ "$(said)" -eq 1 ]
   [ "${lines[1]}" = "ran $HOME/.local/bin/widget lib=$JOB/kernel/distro/lib/anfs" ]
@@ -115,88 +115,88 @@ said() { grep -c '^anfs: running job j$' <<< "$output" || true; }
   rm -rf "$JOB/kernel"
   mkdir -p "$JOB/extensions"
   cp -R "$SRC/anfs/extensions/packages" "$JOB/extensions/packages"
-  ANFS_WORK=j run "$HOME/.local/bin/widget"
+  ANFS_JOB=j run "$HOME/.local/bin/widget"
   [ "$status" -eq 0 ]
   [ "${lines[1]}" = "ran $JOB/extensions/packages/widget/home/.local/bin/widget lib=$SRC/anfs/kernel/distro/lib/anfs" ]
 }
 
 @test "the job's copy run by path does not hand over (no loop), and says nothing" {
-  ANFS_WORK=j run "$JOB/kernel/packages/pcm/home/.local/bin/pcm" a
+  ANFS_JOB=j run "$JOB/kernel/packages/pcm/home/.local/bin/pcm" a
   [ "$status" -eq 0 ]
   [ "$(said)" -eq 0 ]
   [ "$output" = "ran $JOB/kernel/packages/pcm/home/.local/bin/pcm <a> lib=$JOB/kernel/distro/lib/anfs" ]
   # a checkout run by path does not either
-  ANFS_WORK=j run "$SRC/anfs/kernel/packages/pcm/home/.local/bin/pcm"
+  ANFS_JOB=j run "$SRC/anfs/kernel/packages/pcm/home/.local/bin/pcm"
   [[ "$output" == "ran $SRC/anfs/kernel/packages/pcm/home/.local/bin/pcm "* ]]
 }
 
 @test "a job that does not exist, or a name that is a path: 64, and nothing runs" {
-  ANFS_WORK=nosuch run "$HOME/.local/bin/pcm"
+  ANFS_JOB=nosuch run "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
-  [ "$output" = "anfs: no job nosuch in ~/.local/share/anfs/work (agm work list)" ]
-  ANFS_WORK=../x run "$HOME/.local/bin/pcm"
+  [ "$output" = "anfs: no job nosuch in ~/.local/share/anfs/jobs (agm job list)" ]
+  ANFS_JOB=../x run "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
-  [ "$output" = "anfs: no job ../x in ~/.local/share/anfs/work (agm work list)" ]
-  ANFS_WORK=.hidden run "$HOME/.local/bin/pcm"
+  [ "$output" = "anfs: no job ../x in ~/.local/share/anfs/jobs (agm job list)" ]
+  ANFS_JOB=.hidden run "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
-  # the work home is XDG's, no setting (anfs-72pd1): ANFS_WORK_HOME is not read; elsewhere is a link
+  # the jobs home is XDG's, no setting (anfs-72pd1): ANFS_JOBS_HOME is not read; elsewhere is a link
   mv "${JOB%/*}" "$HOME/jobs"
-  ANFS_WORK=j ANFS_WORK_HOME="$HOME/jobs" run "$HOME/.local/bin/pcm"
+  ANFS_JOB=j ANFS_JOBS_HOME="$HOME/jobs" run "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
   ln -s "$HOME/jobs" "${JOB%/*}"
-  ANFS_WORK=j run "$HOME/.local/bin/pcm"
+  ANFS_JOB=j run "$HOME/.local/bin/pcm"
   [ "$status" -eq 0 ]
   [[ "${lines[1]}" == "ran $JOB/kernel/packages/pcm/home/.local/bin/pcm "* ]]
 }
 
 @test "nested: the job's tool runs another installed one, which hands over too, unsaid" {
-  ANFS_WORK=j NEXT=psm run "$HOME/.local/bin/pcm"
+  ANFS_JOB=j NEXT=psm run "$HOME/.local/bin/pcm"
   [ "$status" -eq 0 ]
   [ "$(said)" -eq 1 ]
   [[ "${lines[1]}" == "ran $JOB/kernel/packages/pcm/"* ]]
   [[ "${lines[2]}" == "ran $JOB/kernel/packages/psm/"* ]]
   [ "${#lines[@]}" -eq 3 ]
   # a new run from the shell says it again; one for another job too
-  ANFS_WORK=j ANFS_WORK_SAID=j run "$HOME/.local/bin/pcm"
+  ANFS_JOB=j ANFS_JOB_SAID=j run "$HOME/.local/bin/pcm"
   [ "$(said)" -eq 0 ]
-  ANFS_WORK=j ANFS_WORK_SAID=other run "$HOME/.local/bin/pcm"
+  ANFS_JOB=j ANFS_JOB_SAID=other run "$HOME/.local/bin/pcm"
   [ "$(said)" -eq 1 ]
 }
 
 @test "the installed tool reached through a canonical HOME hands over too" {
   mkdir -p "$BATS_TEST_TMPDIR/alias"
   ln -s "$HOME" "$BATS_TEST_TMPDIR/alias/home"
-  HOME="$BATS_TEST_TMPDIR/alias/home" XDG_DATA_HOME="$BATS_TEST_TMPDIR/alias/home/.local/share" ANFS_WORK=j \
+  HOME="$BATS_TEST_TMPDIR/alias/home" XDG_DATA_HOME="$BATS_TEST_TMPDIR/alias/home/.local/share" ANFS_JOB=j \
     run "$HOME/.local/bin/pcm"
   [ "$status" -eq 0 ]
-  [[ "${lines[1]}" == "ran $BATS_TEST_TMPDIR/alias/home/.local/share/anfs/work/j/kernel/packages/pcm/"* ]]
+  [[ "${lines[1]}" == "ran $BATS_TEST_TMPDIR/alias/home/.local/share/anfs/jobs/j/kernel/packages/pcm/"* ]]
 }
 
-# paths.sh under ANFS_WORK, sourced as a tool does (by its installed path)
+# paths.sh under ANFS_JOB, sourced as a tool does (by its installed path)
 in_paths() {
   run "$NEW" -c 'set -euo pipefail; source "$2/paths.sh"; eval "$1"' _ "$1" "$SRC/anfs/kernel/distro/lib/anfs"
 }
 
-@test "paths.sh: ANFS_LIB_DIR and anfs_lib_dir are the job's under ANFS_WORK, the installed ones without" {
+@test "paths.sh: ANFS_LIB_DIR and anfs_lib_dir are the job's under ANFS_JOB, the installed ones without" {
   in_paths 'echo "$ANFS_LIB_DIR"; anfs_lib_dir pcm; anfs_lib_dir tsm'
   [ "${lines[0]}" = "$SRC/anfs/kernel/distro/lib/anfs" ]
   [ "${lines[1]}" = "$HOME/.local/lib/pcm" ]
   [ "${lines[2]}" = "$HOME/.local/lib/tsm" ]
-  ANFS_WORK=j in_paths 'echo "$ANFS_LIB_DIR"; anfs_lib_dir pcm; anfs_lib_dir tsm; echo "$ANFS_LIB_ROOT"'
+  ANFS_JOB=j in_paths 'echo "$ANFS_LIB_DIR"; anfs_lib_dir pcm; anfs_lib_dir tsm; echo "$ANFS_LIB_ROOT"'
   [ "${lines[0]}" = "$JOB/kernel/distro/lib/anfs" ]
   [ "${lines[1]}" = "$JOB/kernel/packages/pcm/home/.local/lib/pcm" ]
   [ "${lines[2]}" = "$HOME/.local/lib/tsm" ]
   [ "${lines[3]}" = "$HOME/.local/lib" ]
   # a job without kernel: the installed ones
   mv "$JOB/kernel" "$JOB/other"
-  ANFS_WORK=j in_paths 'echo "$ANFS_LIB_DIR"; anfs_lib_dir pcm'
+  ANFS_JOB=j in_paths 'echo "$ANFS_LIB_DIR"; anfs_lib_dir pcm'
   [ "${lines[0]}" = "$SRC/anfs/kernel/distro/lib/anfs" ]
   [ "${lines[1]}" = "$HOME/.local/lib/pcm" ]
 }
 
 @test "paths.sh: the job's paths.sh is the one that ran (its own variables)" {
   echo 'ANFS_FROM_JOB=yes' >> "$JOB/kernel/distro/lib/anfs/paths.sh"
-  ANFS_WORK=j in_paths 'echo "${ANFS_FROM_JOB:-no}"'
+  ANFS_JOB=j in_paths 'echo "${ANFS_FROM_JOB:-no}"'
   [ "$output" = yes ]
   in_paths 'echo "${ANFS_FROM_JOB:-no}"'
   [ "$output" = no ]
@@ -208,7 +208,7 @@ in_paths() {
 $HOME/.local/lib/ppm.d/ruby" ]
   # the job has kernel and anfs-dev (anfs-dev/anfs), not extensions
   cp -R "$SRC/anfs-dev/anfs" "$JOB/anfs-dev"
-  ANFS_WORK=j in_paths 'anfs_lib_ext ppm'
+  ANFS_JOB=j in_paths 'anfs_lib_ext ppm'
   [ "$output" = "$JOB/anfs-dev/packages/dev/home/.local/lib/ppm.d/dev
 $HOME/.local/lib/ppm.d/ruby" ]
   # no extensions: nothing
@@ -218,16 +218,16 @@ $HOME/.local/lib/ppm.d/ruby" ]
   [ -z "$output" ]
 }
 
-@test "work.sh and the preamble run under the older bash and hand over before bash.sh" {
+@test "job.sh and the preamble run under the older bash and hand over before bash.sh" {
   [[ -x /bin/bash ]] || skip "no /bin/bash"
   /bin/bash -c '[ "${BASH_VERSINFO[0]}" -lt 5 ]' || skip "/bin/bash meets the floor"
   # bash.sh would stop this run (no newer bash to re-exec under) if it came first; the job's
   # copy starts under the bash on PATH
-  ANFS_BASH_CANDIDATES=/nonexistent PATH="$HOME/.local/bin:${NEW%/*}:/usr/bin:/bin" ANFS_WORK=j run /bin/bash "$HOME/.local/bin/pcm" a
+  ANFS_BASH_CANDIDATES=/nonexistent PATH="$HOME/.local/bin:${NEW%/*}:/usr/bin:/bin" ANFS_JOB=j run /bin/bash "$HOME/.local/bin/pcm" a
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "anfs: running job j" ]
   [[ "${lines[1]}" == "ran $JOB/kernel/packages/pcm/home/.local/bin/pcm <a> "* ]]
-  ANFS_BASH_CANDIDATES=/nonexistent ANFS_WORK=nosuch run /bin/bash "$HOME/.local/bin/pcm"
+  ANFS_BASH_CANDIDATES=/nonexistent ANFS_JOB=nosuch run /bin/bash "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
 }
 
@@ -235,15 +235,15 @@ $HOME/.local/lib/ppm.d/ruby" ]
 
 # The preamble: the library's lookup (ANFS_LIB, else beside the anfs on PATH: the block above, in
 # fake_tool), then the hand-over, right after the script's first `set -euo pipefail`
-WORKLINE='[ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"'
+JOBLINE='[ -z "${ANFS_JOB:-}" ] || [ ! -f "$_anfs_lib/job.sh" ] || . "$_anfs_lib/job.sh"'
 has_preamble() {
   local after
   after=$(grep -n -m1 '^set -euo pipefail$' "$1" | cut -d: -f1)
   [[ -n "$after" ]] || { echo "$1: no set -euo pipefail"; return 1; }
   [[ "$(sed -n "$((after + 1))p" "$1")" == "# lib/anfs: ANFS_LIB when set, else "* &&
      "$(sed -n "$((after + 3))p" "$1")" == '_anfs_lib=${ANFS_LIB:-}' &&
-     "$(sed -n "$((after + 10))p" "$1")" == "# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)" &&
-     "$(sed -n "$((after + 11))p" "$1")" == "$WORKLINE" ]] || { echo "$1: no preamble after set -euo pipefail"; return 1; }
+     "$(sed -n "$((after + 10))p" "$1")" == "# A job's copy of this tool runs instead when ANFS_JOB names one (lib/anfs/job.sh)" &&
+     "$(sed -n "$((after + 11))p" "$1")" == "$JOBLINE" ]] || { echo "$1: no preamble after set -euo pipefail"; return 1; }
 }
 
 @test "ANFS_LIB names the library a tool runs on, as RUBYLIB does; unset, the one beside the anfs on PATH" {

@@ -105,7 +105,7 @@ anfsd_runs() {
   local -a files
   _anfsd_runs; files=("$REPLY"/*/run.json)
   [[ -f "${files[0]}" ]] || return 0
-  yq -p json -o tsv '[.id, .state, (.reason // "" | sub("^$"; "-")), .rule, .space, .harness,
+  yq -p json -o tsv '[.id, .state, (.reason // "" | sub("^$"; "-")), .route, .space, .harness,
     (.job // "" | sub("^$"; "-")), .submitted, (.ended // "" | sub("^$"; "-")), (.held // "" | sub("^$"; "-")),
     (.event // "" | sub("^$"; "-")), (.subject // "" | sub("^$"; "-")), (.space_id // "" | sub("^$"; "-")),
     (.step // "" | sub("^$"; "-")),
@@ -173,13 +173,13 @@ anfsd_run_cancel() {
 # --- redispatch: redispatch/<uuid7>.json ----------------------------------------------------------
 
 anfsd_redispatch_request() {
-  local line="$1" rule="$2" by="$3" again="$4" note="${5:-}" dir="$ANFSD_STATE_HOME/redispatch" us ms req tmp
+  local line="$1" route="$2" by="$3" again="$4" note="${5:-}" dir="$ANFSD_STATE_HOME/redispatch" us ms req tmp
   mkdir -p -- "$dir" && chmod 700 "$dir"
   us="${EPOCHREALTIME//[!0-9]/}"; ms=$(( 10#$us / 1000 ))
   anfs_uuid7 "$ms"; req="$dir/$REPLY.json"
   tmp="$dir/.$REPLY.json"
-  L="$line" R="$rule" B="$by" A="$again" N="$note" yq -n -o json -I0 \
-    '.event = strenv(L) | .rule = strenv(R) | .by = strenv(B) | .again = (strenv(A) == "true") |
+  L="$line" R="$route" B="$by" A="$again" N="$note" yq -n -o json -I0 \
+    '.event = strenv(L) | .route = strenv(R) | .by = strenv(B) | .again = (strenv(A) == "true") |
      .note = strenv(N) | del(select(.note == "").note)' > "$tmp"
   mv -f -- "$tmp" "$req"
   REPLY="$req"
@@ -252,7 +252,7 @@ anfsd_unhandled() {
     [[ -n "${last[$k]:-}" ]] || keys+=("$k")
     last[$k]="$id"
     row[$k]="$id$ANFS_US$state$ANFS_US$reason$ANFS_US$rule$ANFS_US$space$ANFS_US$sid$ANFS_US$etype$ANFS_US$subj$ANFS_US$held$ANFS_US${ended/#-/$sub}$ANFS_US$out$ANFS_US$odet"
-  done < <(yq -p json -o tsv '[.id, .state, (.reason // ""), .rule, .space, (.space_id // ""), (.event // ""), (.event_type // ""),
+  done < <(yq -p json -o tsv '[.id, .state, (.reason // ""), .route, .space, (.space_id // ""), (.event // ""), (.event_type // ""),
     (.subject // ""), (.held // ""), .submitted, (.ended // ""), (.outcome // ""), (.outcome_detail // "")] |
     map(. // "" | tostring | sub("[\t\n]"; " ") | sub("^$"; "-"))' "${files[@]}" | LC_ALL=C sort)
   for k in ${keys[@]+"${keys[@]}"}; do

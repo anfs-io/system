@@ -5,7 +5,7 @@
 # HOME; the stand-in anfsd is a process that notes its signals.
 # Run: bats packages/anfsd/tests/lib.bats </dev/null
 
-unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
@@ -63,8 +63,8 @@ sleeper() {
   lib 'anfsd_runs; anfsd_run_find 0000aaa1 || echo "rc $?"'
   [ "$output" = "rc 1" ]
   mkdir -p "$STATE/runs/$a/events/abcde23456" "$STATE/runs/$b"
-  printf '{"id":"%s","state":"working","rule":"r","space":"s","harness":"h","submitted":"t","cost_usd":0.25,"cost_estimated":true}\n' "$a" > "$STATE/runs/$a/run.json"
-  printf '{"id":"%s","state":"completed","rule":"r","space":"s","harness":"h","submitted":"t","job":"j"}\n' "$b" > "$STATE/runs/$b/run.json"
+  printf '{"id":"%s","state":"working","route":"r","space":"s","harness":"h","submitted":"t","cost_usd":0.25,"cost_estimated":true}\n' "$a" > "$STATE/runs/$a/run.json"
+  printf '{"id":"%s","state":"completed","route":"r","space":"s","harness":"h","submitted":"t","job":"j"}\n' "$b" > "$STATE/runs/$b/run.json"
   echo '{"type":"x"}' > "$STATE/runs/$a/event.json"
   printf '0123456789' > "$STATE/runs/$a/events/abcde23456/2026-12.jsonl"
   echo '{"abcde23456/2026-12.jsonl":4}' > "$STATE/runs/$a/cursors.json"
@@ -85,9 +85,9 @@ sleeper() {
 @test "redispatch request: the event line, rule, by, again and note as one JSON file (0700 directory); no note left out" {
   lib 'anfsd_redispatch_request "{\"id\":\"e\"}" fix shell:t true "look again" && echo "$REPLY"'
   [ "$status" -eq 0 ] && [[ "$output" == "$STATE/redispatch/"*.json ]]
-  [ "$(yq -p json -o json -I0 . "$output")" = '{"event":"{\"id\":\"e\"}","rule":"fix","by":"shell:t","again":true,"note":"look again"}' ]
+  [ "$(yq -p json -o json -I0 . "$output")" = '{"event":"{\"id\":\"e\"}","route":"fix","by":"shell:t","again":true,"note":"look again"}' ]
   [ "$(stat -f %Lp "$STATE/redispatch" 2>/dev/null || stat -c %a "$STATE/redispatch")" = 700 ]
   rm "$output"
   lib 'anfsd_redispatch_request "{}" "" shell:t false && cat "$REPLY"'
-  [ "$(yq -p json -o json -I0 . <<< "$output")" = '{"event":"{}","rule":"","by":"shell:t","again":false}' ]
+  [ "$(yq -p json -o json -I0 . <<< "$output")" = '{"event":"{}","route":"","by":"shell:t","again":false}' ]
 }

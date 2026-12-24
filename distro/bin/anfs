@@ -71,8 +71,8 @@ if [ -z "$_anfs_lib" ]; then
   done
   _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
 fi
-# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
+# A job's copy of this tool runs instead when ANFS_JOB names one (lib/anfs/job.sh)
+[ -z "${ANFS_JOB:-}" ] || [ ! -f "$_anfs_lib/job.sh" ] || . "$_anfs_lib/job.sh"
 
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2 (lib/anfs/bash.sh).
 # Optional here only: anfs and ppm are what repair an install whose lib/anfs predates it
@@ -964,7 +964,7 @@ cmd_setup() {
 }
 
 # anfs shell init <zsh|bash>: the lines an rc evals. The library is named as a shell finds it
-# (ANFS_LIB, else this anfs's own), never as this run found it (a job's copy under ANFS_WORK);
+# (ANFS_LIB, else this anfs's own), never as this run found it (a job's copy under ANFS_JOB);
 # ANFS_LIB from anfs's settings is exported first, so the shell and the services (lib/anfs/
 # service.sh) use one library. Homebrew is found now and loaded only where the shell has none.
 cmd_shell_init() {
@@ -1349,7 +1349,7 @@ cmd_implode() {
     echo "  ppm implode (no system stack recorded: it removes the toolkit)"
   fi
   _implode_linger_said && echo "  systemd's linger: off, as anfs turned it on (anfs/linger's remove; else here, after ppm implode)"
-  # The spaces' home and the work home are under ANFS_DATA_HOME by default (anfs-46eb9): what is
+  # The spaces' home and the jobs home are under ANFS_DATA_HOME by default (anfs-46eb9): what is
   # in them (clones, your files, the jobs' worktrees) is the person's work, kept as it was in
   # ~/spaces and ~/work. Read now: wsm's implode and settings go before the delete
   local -a kept=()
@@ -1444,12 +1444,12 @@ cmd_implode() {
   return $rc
 }
 
-# The spaces' home and the work home that are inside ANFS_DATA_HOME and hold anything, into the
+# The spaces' home and the jobs home that are inside ANFS_DATA_HOME and hold anything, into the
 # caller's kept[] (anfs implode keeps them: the person's clones, files and jobs)
 _implode_kept_homes() {
   local h
-  for h in spaces work; do
-    if [[ "$h" == spaces ]]; then anfs_spaces_home; else anfs_work_home; fi
+  for h in spaces jobs; do
+    if [[ "$h" == spaces ]]; then anfs_spaces_home; else anfs_jobs_home; fi
     [[ "$REPLY" == "$ANFS_DATA_HOME"/* && -d "$REPLY" ]] || continue
     [[ -n "$(find "$REPLY" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]] || continue
     kept+=("$REPLY")
@@ -1670,7 +1670,7 @@ _tilde() { anfs_display "$1"; }
 # from JSON-RPC 2.0, deliberate (core AGENTS.md, The toolkit API).
 #   rpc.discover                   the OpenRPC document: these methods and every tool's, each
 #                                  with its grant, tool, package, source and result schema
-#   <tool>.<command words>         a command (pmm.image.list, agm.work.run), its params mapped to
+#   <tool>.<command words>         a command (pmm.image.list, agm.job.run), its params mapped to
 #                                  its argv from its cli_cmd declaration (<tool> __argv,
 #                                  methods.sh); streaming: true is the API's, every method takes it
 #   anfs.version                   {"version":"0.51.0","anfs":"0.51.0","release":..,"tools":{..}}:

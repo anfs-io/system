@@ -15,7 +15,7 @@ setup() {
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME
   unset PCM_CONFIG_HOME PCM_DATA_HOME PCM_STATE_HOME PCM_CACHE_HOME
-  unset ANFS_WORK ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+  unset ANFS_JOB ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
   unset ANFS_UPDATE_CACHE_DURATION ANFS_QUIET_SKIPPED_REPOS ANFS_SKILLS_CLI_VERSION
   unset HOMEBREW_NO_AUTO_UPDATE HOMEBREW_NO_ENV_HINTS
   unset PCM_HEALTH_TIMEOUT PCM_SHARED_NETWORK PCM_COMPOSE PCM_MACHINE_MEMORY PCM_ATTACHED_SERVICES
@@ -77,17 +77,17 @@ EOF
 }
 
 @test "anfs_conf_env_only: the XDG kinds' homes and the job switch" {
-  in_paths 'for n in ANFS_WORK ANFS_WORK_TMP PCM_CONFIG_HOME ANFS_DATA_HOME TSM_STATE_HOME X_CACHE_HOME \
-    PCM_VOLUMES_HOME ANFS_WORK_JOB PCM_HEALTH_TIMEOUT; do anfs_conf_env_only "$n" && echo "$n yes" || echo "$n no"; done'
+  in_paths 'for n in ANFS_JOB ANFS_JOB_TMP PCM_CONFIG_HOME ANFS_DATA_HOME TSM_STATE_HOME X_CACHE_HOME \
+    PCM_VOLUMES_HOME ANFS_JOB_NAME PCM_HEALTH_TIMEOUT; do anfs_conf_env_only "$n" && echo "$n yes" || echo "$n no"; done'
   [ "$status" -eq 0 ]
-  [ "$output" = "ANFS_WORK yes
-ANFS_WORK_TMP yes
+  [ "$output" = "ANFS_JOB yes
+ANFS_JOB_TMP yes
 PCM_CONFIG_HOME yes
 ANFS_DATA_HOME yes
 TSM_STATE_HOME yes
 X_CACHE_HOME yes
 PCM_VOLUMES_HOME no
-ANFS_WORK_JOB no
+ANFS_JOB_NAME no
 PCM_HEALTH_TIMEOUT no" ]
 }
 
@@ -144,14 +144,14 @@ PCM_HEALTH_TIMEOUT no" ]
   [ "$output" = "200" ]
 }
 
-@test "ANFS_WORK and a *_HOME in a file are not exported, and each warns once" {
-  printf 'ANFS_WORK=job\nANFS_WORK_TMP=/w\nANFS_UPDATE_CACHE_DURATION=1\n' > "$XDG_CONFIG_HOME/anfs/anfs.env"
+@test "ANFS_JOB and a *_HOME in a file are not exported, and each warns once" {
+  printf 'ANFS_JOB=job\nANFS_JOB_TMP=/w\nANFS_UPDATE_CACHE_DURATION=1\n' > "$XDG_CONFIG_HOME/anfs/anfs.env"
   printf 'PCM_CONFIG_HOME=/x\nPCM_DATA_HOME=/y\nPCM_HEALTH_TIMEOUT=3\n' > "$XDG_CONFIG_HOME/pcm/pcm.env"
-  in_paths 'anfs_tool_paths pcm; echo "${ANFS_WORK-unset} ${ANFS_WORK_TMP-unset} $ANFS_UPDATE_CACHE_DURATION $PCM_CONFIG_HOME $PCM_DATA_HOME $PCM_HEALTH_TIMEOUT"'
+  in_paths 'anfs_tool_paths pcm; echo "${ANFS_JOB-unset} ${ANFS_JOB_TMP-unset} $ANFS_UPDATE_CACHE_DURATION $PCM_CONFIG_HOME $PCM_DATA_HOME $PCM_HEALTH_TIMEOUT"'
   [ "$status" -eq 0 ]
   [ "${lines[-1]}" = "unset unset 1 $HOME/.config/pcm $HOME/.local/share/pcm 3" ]
-  [ "$(grep -c 'anfs: ~/.config/anfs/anfs.env: ANFS_WORK is read from the environment only' <<< "$output")" -eq 1 ]
-  [ "$(grep -c 'ANFS_WORK_TMP is read from the environment only' <<< "$output")" -eq 1 ]
+  [ "$(grep -c 'anfs: ~/.config/anfs/anfs.env: ANFS_JOB is read from the environment only' <<< "$output")" -eq 1 ]
+  [ "$(grep -c 'ANFS_JOB_TMP is read from the environment only' <<< "$output")" -eq 1 ]
   [ "$(grep -c 'anfs: ~/.config/pcm/pcm.env: PCM_CONFIG_HOME is read from the environment only' <<< "$output")" -eq 1 ]
   [ "$(grep -c 'PCM_DATA_HOME is read from the environment only' <<< "$output")" -eq 1 ]
 }

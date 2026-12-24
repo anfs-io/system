@@ -27,7 +27,7 @@ generated password) is state too, readable only by you (0600, in a 0700 director
 ## Your spaces and your jobs
 
 Your spaces live in `~/.local/share/anfs/spaces`, and the jobs (a piece of work in its own git
-worktrees) in `~/.local/share/anfs/work`, both beside the sources in `~/.local/share/anfs/sources`.
+worktrees) in `~/.local/share/anfs/jobs`, both beside the sources in `~/.local/share/anfs/sources`.
 Neither is a setting. To keep them on another disk, make that path a link you own
 (`ln -s /data/spaces ~/.local/share/anfs/spaces`): anfs moves neither.
 

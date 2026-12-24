@@ -5,7 +5,7 @@
 # moving, and no argument goes to the tool's default.
 # Run: bats packages/core/tests/cd.bats
 
-unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
@@ -52,7 +52,7 @@ try pcm cd ok;   try pcm cd stale;   try pcm cd nope;   try pcm cd
 try pmm cd ok;   try pmm cd stale;   try pmm cd nope;   try pmm cd
 try pmm image cd ok; try pmm image cd stale; try pmm image cd nope; try pmm image cd
 try wsm cd ok;   try wsm cd stale;   try wsm cd nope;   try wsm cd
-try agm work cd ok; try agm work cd stale; try agm work cd nope
+try agm job cd ok; try agm job cd stale; try agm job cd nope
 try anfs demo cd ok; try anfs demo cd stale; try anfs demo cd nope
 try psm cd
 try anfs package cd ok; try anfs space cd

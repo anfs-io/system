@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # What a test may share with this machine: nothing that belongs to the live install. Two jobs run their
-# suites at once on one machine (agm work), and a pmm really running
+# suites at once on one machine (agm job), and a pmm really running
 # machines there keeps their sockets in /tmp/pmm-<uid>, which a pmm implode deletes. So no suite
 # may name that directory, point a *_HOME at a real home, write under the real ~, or kill by
 # pattern.
@@ -90,11 +90,11 @@ matches() {
 }
 
 # The variables a run or a session leaves in the environment, which a test must not inherit:
-# ANFS_WORK runs a job's copy on live data (lib/anfs/work.sh); under anfsd every run has ANFS_RUN
+# ANFS_JOB runs a job's copy on live data (lib/anfs/job.sh); under anfsd every run has ANFS_RUN
 # (agm session create --event refuses with it), ANFS_ACTOR, ANFS_SPACE and ANFS_EVENT_SPOOL;
 # a harness leaves its own, under the prefixes ANFS_TEST_UNSET names (its stack package
 # exports them)
-RUN_VARS="ANFS_WORK ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL"
+RUN_VARS="ANFS_JOB ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL"
 
 # What <file> unsets (continued lines joined, comments dropped), one name per line (<P>* for
 # "${!<P>@}", every variable under the prefix: ANFS_* covers each ANFS_ one; HARNESS* for the
@@ -143,10 +143,10 @@ covers() {
   run unsets "$D/z.bats"
   [ "${lines[*]}" = 'ANFS_* G' ] || { echo "$output"; return 1; }
   covers "ANFS_* G" ANFS_RUN && covers "ANFS_* G" G && covers "HARNESS*" 'HARNESS*'
-  not covers "ANFS_* G" HARNESS_X && not covers "ANFS_RUN" ANFS_WORK
+  not covers "ANFS_* G" HARNESS_X && not covers "ANFS_RUN" ANFS_JOB
 }
 
-@test "a suite that sets HOME unsets ANFS_WORK, a run's variables and a harness's (ANFS_TEST_UNSET), or the helper it loads does" {
+@test "a suite that sets HOME unsets ANFS_JOB, a run's variables and a harness's (ANFS_TEST_UNSET), or the helper it loads does" {
   local f v have bad=""
   while IFS= read -r f; do
     [[ "$f" == *.bats || "$f" == *.bash ]] || continue

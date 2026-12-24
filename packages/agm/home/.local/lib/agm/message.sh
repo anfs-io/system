@@ -100,7 +100,7 @@ space at . (its coordinator hears the outcome)" \
   --opt "--to TO: A SPACE, or person (with --ask)" \
   --opt "--kind KIND: note (the default) or report" \
   --opt "--ask STEP: Ask the person for merge, install or push of --job" \
-  --opt "--job JOB: The job (agm work ls)" --opt "--repo REPO...: One of its repos (again for more)" \
+  --opt "--job JOB: The job (agm job ls)" --opt "--repo REPO...: One of its repos (again for more)" \
   --arg "[text...]" \
   --example "agm message send --to anfs 'agm apply drops a skill: see lgat-x1y2z'" \
   --example "agm message send --to anfs --kind report - < report.md"
@@ -354,7 +354,7 @@ _am_show_approval() {
     anfs_field trigger "$(_am_f .trigger_type "$a") ${subj:--}${title:+ \"$title\"}" "$trig"
   fi
   if [[ -n "$rec" ]]; then
-    anfs_field run "$run" "route $(_am_f .rule "$rec") in $(_am_f .space "$rec") ($(_am_f .harness "$rec")), $(_am_f .state "$rec")"
+    anfs_field run "$run" "route $(_am_f .route "$rec") in $(_am_f .space "$rec") ($(_am_f .harness "$rec")), $(_am_f .state "$rec")"
     anfs_block summary "$(_am_f .summary "$rec")"
   fi
   if [[ "$step" == policy ]]; then
@@ -437,7 +437,7 @@ _am_show_unhandled() {
   if ${CLI_OPT[log]:-false}; then _agm_headless_logs "$id"; return; fi
   anfs_field id "$id" "unhandled dispatch work"
   anfs_field kind unhandled
-  anfs_field route "$(_am_f .rule "$r")" "in $(_am_f .space "$r")"
+  anfs_field route "$(_am_f .route "$r")" "in $(_am_f .space "$r")"
   anfs_field for person
   anfs_field trigger "$(_am_f .event_type "$r") $(_am_f .subject "$r") by $(_am_f .actor "$r")" "$(_am_f .event "$r")"
   local state out
@@ -633,7 +633,7 @@ _am_refuse() {
 # for dispatch (final), and so is a run that ended (an outcome left to the person): --again
 _am_redispatch() {
   local id="$1" ev rule state reason
-  IFS=$'\t' read -r ev rule state reason < <(anfsd_run_read "$id" record | yq -p json -o tsv '[.event, .rule, .state, (.reason // "-")]')
+  IFS=$'\t' read -r ev rule state reason < <(anfsd_run_read "$id" record | yq -p json -o tsv '[.event, .route, .state, (.reason // "-")]')
   [[ "$state/$reason" != rejected/stale && "$state/$reason" != rejected/loop && "$state" != failed && "$state" != completed ]] ||
     CLI_OPT[again]=true
   _agm_headless_create "$ev" "$rule"
@@ -643,7 +643,7 @@ _am_dismiss() {
   local id="$1" r
   r=$(anfsd_run_read "$id" record)
   ! anfsd_run_has "$id" dismissed || anfs_fail 1 "${id: -8} is dismissed already"
-  anfs_confirm "dismiss ${id: -8}: nobody will handle $(_am_f .event_type "$r") $(_am_f .subject "$r") for $(_am_f .rule "$r")" "Dismiss it?"
+  anfs_confirm "dismiss ${id: -8}: nobody will handle $(_am_f .event_type "$r") $(_am_f .subject "$r") for $(_am_f .route "$r")" "Dismiss it?"
   _am_answer "$id" unhandled dismiss "$r"
 }
 
@@ -716,8 +716,8 @@ _am_ask() {
   local step="$1" job="${CLI_OPT[job]:-}" r repos="" id us ms
   _am_not_in_run "ask for a step (its job lands by its rule's land:)"
   [[ "$step" == merge || "$step" == install || "$step" == push ]] || cli_usage_err "--ask is merge, install or push"
-  [[ -n "$job" ]] || cli_usage_err "--job is required (agm work ls)"
-  [[ "$job" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || cli_usage_err "--job takes a job's name (agm work ls), not '$job'"
+  [[ -n "$job" ]] || cli_usage_err "--job is required (agm job ls)"
+  [[ "$job" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || cli_usage_err "--job takes a job's name (agm job ls), not '$job'"
   while IFS= read -r r; do
     [[ -z "$r" ]] && continue
     [[ "$r" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || cli_usage_err "--repo takes a repo's name, not '$r'"

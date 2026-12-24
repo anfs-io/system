@@ -28,8 +28,8 @@ packages/agm/home/.local/bin/agm:claude anfs-6g8un # code or its comments
 packages/agm/home/.local/bin/agm:herdr anfs-6g8un # code or its comments
 packages/agm/home/.local/lib/agm/sessions.sh:claude anfs-6g8un # code or its comments
 packages/agm/home/.local/lib/agm/sessions.sh:herdr anfs-6g8un # code or its comments
-packages/agm/home/.local/lib/agm/work.sh:claude anfs-6g8un # code or its comments
+packages/agm/home/.local/lib/agm/job.sh:claude anfs-6g8un # code or its comments
 packages/agm/tests/listen.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/agm/tests/interaction.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/agm/tests/interaction.bats:claudecode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/agm/tests/work.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/agm/tests/job.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation

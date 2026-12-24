@@ -27,7 +27,7 @@ A few words follow from the table:
   (as JSON-RPC's notifications, which are the protocol's and never a notification to you).
   *Read* and *write* are grants: what a client may call. On the dashboard, a *task* tracks one
   streaming call: its output as it grows, and how it ended. (A *job* is something else: the
-  workspace `agm work` makes for a piece of work.)
+  workspace `agm job` makes for a piece of work.)
 - **Notify** is for the person only: a notification tells you; a program learns of an event by
   subscribing.
 - A **message** is not a channel of its own: it is something sent to a space's coordinator or

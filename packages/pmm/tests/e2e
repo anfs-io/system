@@ -32,7 +32,7 @@ export PMM_CONFIG_HOME="$root/pmm/config" PMM_DATA_HOME="$root/pmm/data" PMM_STA
 export PMM_CACHE_HOME="$root/pmm/cache"
 export PMM_MACHINES_HOME="$PMM_CONFIG_HOME/machines"
 export PMM_IMAGES_HOME="$PMM_CONFIG_HOME/images"
-# A run's own ports and sockets: from the environment when it sets them (`agm work run` gives
+# A run's own ports and sockets: from the environment when it sets them (`agm job run` gives
 # each job its own), else 2342 and a fresh /tmp/pmm-e2e.*. Never the socket default: a pmm really
 # running machines on this host has their sockets there, and the implode below deletes the
 # directory. So under a job too the run takes a fresh directory inside the job's.

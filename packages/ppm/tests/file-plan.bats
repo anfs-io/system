@@ -7,7 +7,7 @@
 # git's file linked into HOME, as ppm install links it).
 # Run: bats packages/ppm/tests/file-plan.bats </dev/null
 
-unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_COMMIT ANFS_COMMIT_TRAILERS $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 setup() {

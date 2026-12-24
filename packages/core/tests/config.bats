@@ -7,7 +7,7 @@
 
 load kinds
 
-unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
@@ -153,11 +153,11 @@ t() {
   [ "$(cat "$HOME/dots/fake.local.env")" = "FAKE_X=2" ]
 }
 
-@test "update (typed set): refused, 64, nothing written: undeclared, ANFS_WORK, a *_HOME, a single quote, malformed" {
+@test "update (typed set): refused, 64, nothing written: undeclared, ANFS_JOB, a *_HOME, a single quote, malformed" {
   t fake config set OTHER_X=1
   [ "$status" -eq 64 ]
   [ "$output" = "fake config: OTHER_X is not a fake setting (fake config list)" ]
-  t fake config set ANFS_WORK=x
+  t fake config set ANFS_JOB=x
   [ "$status" -eq 64 ]
   t fake config set FAKE_CONFIG_HOME=/x
   [ "$status" -eq 64 ]
@@ -259,25 +259,25 @@ t() {
 
 # --- anfs and pcm -------------------------------------------------------------------------------
 
-@test "anfs config list: ANFS_* and HOMEBREW_NO_*, nothing of pcm's; ANFS_WORK from the environment only" {
+@test "anfs config list: ANFS_* and HOMEBREW_NO_*, nothing of pcm's; ANFS_JOB from the environment only" {
   mkdir -p "$CFG/pcm"
   ln -s "$PKGS/pcm/home/.config/pcm/pcm.env" "$CFG/pcm/pcm.env"
   t anfs config list
   [ "$status" -eq 0 ]
   [[ "$output" == *"ANFS_UPDATE_CACHE_DURATION"$'\t'"86400"$'\t'"shipped"* ]]
   [[ "$output" == *"HOMEBREW_NO_AUTO_UPDATE"$'\t'"1"$'\t'"shipped"* ]]
-  [[ "$output" == *"HOMEBREW_NO_ENV_HINTS"* && "$output" != *PCM_* && "$output" != *ANFS_WORK* ]]
-  # j must be a job (lib/anfs/work.sh: the installed anfs stops on one that is not); it has no
+  [[ "$output" == *"HOMEBREW_NO_ENV_HINTS"* && "$output" != *PCM_* && "$output" != *ANFS_JOB* ]]
+  # j must be a job (lib/anfs/job.sh: the installed anfs stops on one that is not); it has no
   # copy of anfs, so the installed one runs and says so on stderr
   mkdir -p "$HOME/work/j" && echo 'branch: j' > "$HOME/work/j/.job.yml"
-  t ANFS_WORK=j anfs config list
-  [[ "$output" == *"ANFS_WORK"$'\t'"j"$'\t'"env"* ]]
-  t ANFS_WORK=j anfs config show ANFS_WORK
+  t ANFS_JOB=j anfs config list
+  [[ "$output" == *"ANFS_JOB"$'\t'"j"$'\t'"env"* ]]
+  t ANFS_JOB=j anfs config show ANFS_JOB
   [ "${lines[0]}" = "anfs: running job j" ] && [ "${lines[1]}" = j ]
   # a line in anfs.local.env is ignored, with the loader's warning, and gives no row
-  printf 'ANFS_WORK=x\n' > "$CFG/anfs/anfs.local.env"
+  printf 'ANFS_JOB=x\n' > "$CFG/anfs/anfs.local.env"
   t anfs config list
-  [[ "$output" != *ANFS_WORK$'\t'* ]]
+  [[ "$output" != *ANFS_JOB$'\t'* ]]
 }
 
 @test "anfs config list --all: every tool's, by TOOL; pcm's rows when pcm.env is there, none when not" {

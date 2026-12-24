@@ -10,7 +10,7 @@
 # (agm __listen) listen.bats'.
 #   bats packages/agm/tests/agm.bats </dev/null
 
-unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL
 
 bats_require_minimum_version 1.5.0

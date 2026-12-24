@@ -11,7 +11,7 @@ if [ -n "${ZSH_VERSION:-}" ]; then
   eval 'for _anfs_a in ${(k)aliases}; do [[ $aliases[$_anfs_a] == "noglob $_anfs_a" ]] && unalias -- $_anfs_a; done; unset _anfs_a'
 fi
 
-# Every tool's `cd` (ppm, pcm, pmm, psm, wsm, agm work, `anfs <name> cd`) is a shell function, since a
+# Every tool's `cd` (ppm, pcm, pmm, psm, wsm, agm job, `anfs <name> cd`) is a shell function, since a
 # subshell can't change the parent's directory, and each goes through this one helper:
 #   _anfs_cd [-s WORD] TOOL DEFAULT [ARG...]
 # runs `command TOOL [WORD] path ARG...` and cds to the path it prints on exit 0, or on exit 3

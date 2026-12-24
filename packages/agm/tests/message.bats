@@ -9,7 +9,7 @@
 # API's grants. A temp HOME; PATH is the stubs, yq, bash, git and the system's.
 # Run: bats packages/agm/tests/message.bats </dev/null
 
-unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
@@ -99,7 +99,7 @@ approval() {
   mkdir -p "$ST/approvals/$id"
   cat > "$ST/approvals/$id/approval.json" <<JSON
 {"id":"$id","step":"$step","state":"$state","space":"anfs-dev","space_id":"abcde23456","to":"person","policy":"person",
- "terminal":false,"run":"$RUN1","rule":"fix-core-report","job":"fix-r-1","trigger":"$EV1","trigger_type":"source.updated",
+ "terminal":false,"run":"$RUN1","route":"fix-core-report","job":"fix-r-1","trigger":"$EV1","trigger_type":"source.updated",
  "repos":[{"name":"core","origin":"$T/origin","main":"main","base":"$B40","head":"$H40","commits":3,"files":7,"source":"core"}],
  "packages":["anfs/pcm","anfs/anfs"],
  "commands":[["git","-C","$T/origin","merge","--ff-only","$H40"]],"requested":"$req"${more:+,$more}}
@@ -111,7 +111,7 @@ runrec() {
   local id="$1" state="$2" reason="${3:-}" held="${4:-}" sub="${5:-$NOW}" ev="${6:-$EV1}" subj="${7:-r-1}"
   mkdir -p "$ST/runs/$id"
   cat > "$ST/runs/$id/run.json" <<JSON
-{"id":"$id","rule":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"source.updated",
+{"id":"$id","route":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"source.updated",
  "subject":"$subj","actor":"shell:t","harness":"acme-agent","state":"$state",
  "reason":"$reason","held":"$held","held_since":"$sub","detail":"the event is 31h old (stale: 24h0m0s)","submitted":"$sub","ended":"$sub","summary":"Fixed it."}
 JSON
@@ -220,10 +220,10 @@ A4=01a16b00-0000-7000-8000-0000000a0004
 
 @test "show: an approval's step and why it is yours, the trigger, the run, the repos, verify, the exact commands, what follows, how to answer" {
   git init -q -b main "$T/origin"
-  approval "$A1" merge requested "$NOW" '"then":["install: ppm install anfs/pcm -y"],"by_hand":["core: containers/ui changed: pcm down ui && pcm up ui, by hand"],"space_yml":["core: spaces/space.yml (approvals)"],"verify":{"argv":["agm","work","run","fix-r-1","core","--","packages/core/tests/all"],"exit":0,"log":"verify.log"}'
+  approval "$A1" merge requested "$NOW" '"then":["install: ppm install anfs/pcm -y"],"by_hand":["core: containers/ui changed: pcm down ui && pcm up ui, by hand"],"space_yml":["core: spaces/space.yml (approvals)"],"verify":{"argv":["agm","job","run","fix-r-1","core","--","packages/core/tests/all"],"exit":0,"log":"verify.log"}'
   printf 'core aaaaaaa..bbbbbbb\nbbbbbbb fix it\n' > "$ST/approvals/$A1/commits.txt"
   printf 'core\n x | 2 +-\n' > "$ST/approvals/$A1/diffstat.txt"
-  printf '$ agm work run fix-r-1 core\n747 passed\nexit 0\n' > "$ST/approvals/$A1/verify.log"
+  printf '$ agm job run fix-r-1 core\n747 passed\nexit 0\n' > "$ST/approvals/$A1/verify.log"
   runrec "$RUN1" auth-required
   am show 000a0001
   [ "$status" -eq 0 ]
@@ -238,7 +238,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [[ "$output" == *$'\nRepos:\n  - core aaaaaaa..bbbbbbb  3 commits, 7 files  ('*"source core; would expire: gone (no branch fix-r-1))"* ]]
   [[ "$output" == *$'\nCommits:\n  core aaaaaaa..bbbbbbb\n  bbbbbbb fix it'* ]]
   [[ "$output" == *$'\nWARNING: this merge changes a space.yml (what agents may do, who answers):\n  core: spaces/space.yml (approvals)'* ]]
-  [[ "$output" == *$'\nVerify: agm work run fix-r-1 core -- packages/core/tests/all: exit 0'*"747 passed"* ]]
+  [[ "$output" == *$'\nVerify: agm job run fix-r-1 core -- packages/core/tests/all: exit 0'*"747 passed"* ]]
   [[ "$output" == *$'\nApprove runs:\n  git -C '"$T/origin merge --ff-only $H40"$'\n\nBy hand'* ]]
   [[ "$output" == *$'\nBy hand (anfsd does not):\n  - core: containers/ui changed'* ]]
   [[ "$output" == *$'\nThen (each its own approval):\n  - install: ppm install anfs/pcm -y'* ]]
@@ -375,7 +375,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   logged 01a169de-e9bb-7000-8000-0000000000e3 r-4
   am answer 000000b1 redispatch -y --note "look again"
   [ "$status" -eq 0 ]
-  run yq -p json -o tsv '[(.event | from_json | .id), .rule, .again, .note]' "$ST"/redispatch/*.json
+  run yq -p json -o tsv '[(.event | from_json | .id), .route, .again, .note]' "$ST"/redispatch/*.json
   [ "$output" = "01a169de-e9bb-7000-8000-0000000000e1	fix-core-report	true	look again" ]
   rm "$ST"/redispatch/*.json
   rm -r "$EVENTS"
@@ -409,7 +409,7 @@ outrec() {
   local id="$1" state="$2" reason="$3" out="$4" det="$5" ev="$6" subj="$7"
   mkdir -p "$ST/runs/$id"
   cat > "$ST/runs/$id/run.json" <<JSON
-{"id":"$id","rule":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"source.updated",
+{"id":"$id","route":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"source.updated",
  "subject":"$subj","actor":"shell:t","harness":"acme-agent","state":"$state",
  "reason":"$reason","job":"fix-$subj","submitted":"$NOW","ended":"$NOW","summary":"Tried.","verdict":"fixed","verdict_reason":"the flag",
  "redispatch_by":"anfsd","outcome":"$out","outcome_detail":"$det"}
@@ -419,7 +419,7 @@ JSON
 
 @test "outcomes: a verify: that failed again and a needs-decision are unhandled (failed, decide); a redispatched one is not; show tails verify.log; dismiss" {
   outrec 01a16a00-0000-7000-8000-0000000000c1 failed verify inbox "verify failed again: exit 3: the tests broke" 01a169de-e9bb-7000-8000-0000000000f1 r-7
-  printf '$ agm work run fix-r-7 core -- packages/core/tests/all\nnot ok 3 it\n12 passed, 1 failed\nexit 3\n' > "$ST/runs/01a16a00-0000-7000-8000-0000000000c1/verify.log"
+  printf '$ agm job run fix-r-7 core -- packages/core/tests/all\nnot ok 3 it\n12 passed, 1 failed\nexit 3\n' > "$ST/runs/01a16a00-0000-7000-8000-0000000000c1/verify.log"
   outrec 01a16a00-0000-7000-8000-0000000000c2 completed "" inbox "needs-decision: keep the flag?" 01a169de-e9bb-7000-8000-0000000000f2 r-8
   outrec 01a16a00-0000-7000-8000-0000000000c3 failed verify redispatched "verify failed: exit 3" 01a169de-e9bb-7000-8000-0000000000f3 r-9
   am ls

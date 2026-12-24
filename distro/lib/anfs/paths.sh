@@ -51,28 +51,28 @@ case "$ANFS_LIB_INSTALLED" in */../*|*/./*) ANFS_LIB_INSTALLED=$(cd "$ANFS_LIB_I
 # and one left on a machine would put this link inside core's checkout
 ANFS_GIT_HOOKS="$ANFS_LIB_ROOT/anfs-git-hooks"
 
-# ANFS_WORK=<job> (work.sh): the installed paths.sh hands over to the job's, which then is the
+# ANFS_JOB=<job> (job.sh): the installed paths.sh hands over to the job's, which then is the
 # lib/anfs every tool sources the rest from (ANFS_LIB_DIR). Not set: nothing here runs.
-ANFS_WORK_DIR=""
-if [[ -n "${ANFS_WORK:-}" ]]; then
-  _ANFS_WORK_LOAD_ONLY=1
+ANFS_JOB_DIR=""
+if [[ -n "${ANFS_JOB:-}" ]]; then
+  _ANFS_JOB_LOAD_ONLY=1
   # shellcheck source=/dev/null
-  source "${BASH_SOURCE[0]%/*}/work.sh"
-  unset _ANFS_WORK_LOAD_ONLY
+  source "${BASH_SOURCE[0]%/*}/job.sh"
+  unset _ANFS_JOB_LOAD_ONLY
   # only a library in the sources hands over (a checkout's distro/lib/anfs): the job's copy is
   # the same path in its worktree of that source
-  if anfs_work_job && _anfs_work_lib "${BASH_SOURCE[0]%/*}" && [[ -f "$REPLY/paths.sh" ]]; then
+  if anfs_job_find && _anfs_job_lib "${BASH_SOURCE[0]%/*}" && [[ -f "$REPLY/paths.sh" ]]; then
     # shellcheck source=/dev/null
     _ANFS_LIB_FROM="$ANFS_LIB_INSTALLED" source "$REPLY/paths.sh"
     return
   fi
 fi
-# The work home (anfs_work_home) is work.sh's, which the preamble reads before this file
-if ! declare -F anfs_work_home >/dev/null; then
-  _ANFS_WORK_LOAD_ONLY=1
+# The jobs home (anfs_jobs_home) is job.sh's, which the preamble reads before this file
+if ! declare -F anfs_jobs_home >/dev/null; then
+  _ANFS_JOB_LOAD_ONLY=1
   # shellcheck source=/dev/null
-  source "${BASH_SOURCE[0]%/*}/work.sh"
-  unset _ANFS_WORK_LOAD_ONLY
+  source "${BASH_SOURCE[0]%/*}/job.sh"
+  unset _ANFS_JOB_LOAD_ONLY
 fi
 
 # An XDG variable that is set but empty counts as unset
@@ -110,7 +110,7 @@ ANFS_MACHINE_DEFAULT="${ANFS_MACHINE_DEFAULT-$ANFS_LIB_DIR/machine.yml}"
 # packages' shipped files, the vocabulary, anfs's own package.yml), never by a path relative to
 # itself: the tool's own organisation's source kernel, sources/<org>/kernel (<org> the first key
 # under organizations: in the tool's own list, read without yq), or a job's worktree of it under
-# ANFS_WORK. The environment's ANFS_CORE_DIR wins (a test, a tree run in place)
+# ANFS_JOB. The environment's ANFS_CORE_DIR wins (a test, a tree run in place)
 if [[ -z "${ANFS_CORE_DIR:-}" ]]; then
   _anfs_def_org=anfs
   if [[ -n "$ANFS_MACHINE_DEFAULT" && -f "$ANFS_MACHINE_DEFAULT" ]]; then
@@ -124,7 +124,7 @@ if [[ -z "${ANFS_CORE_DIR:-}" ]]; then
   fi
   ANFS_CORE_DIR="$ANFS_SOURCES_HOME/$_anfs_def_org/kernel"
   unset _anfs_def_org _anfs_l _anfs_in
-  if [[ -n "$ANFS_WORK_DIR" && -d "$ANFS_WORK_DIR/kernel/packages/core" ]]; then ANFS_CORE_DIR="$ANFS_WORK_DIR/kernel"; fi
+  if [[ -n "$ANFS_JOB_DIR" && -d "$ANFS_JOB_DIR/kernel/packages/core" ]]; then ANFS_CORE_DIR="$ANFS_JOB_DIR/kernel"; fi
 fi
 ANFS_BIN_DIR="$HOME/.local/bin"
 # The package root (ANFS_PACKAGE_ROOT, a setting: the environment or anfs.local.env; `anfs setup`
@@ -242,8 +242,8 @@ anfs_tool_paths() {
 # --- Library directories ------------------------------------------------------------------------
 # Installed, each is $ANFS_LIB_ROOT/<name>: one link into a source (ppm's links:). A tool other
 # packages extend has <name>.d beside it, a real directory of one link per contributing package
-# (<name>.d/<package>: ppm.d, wsm.d). Under ANFS_WORK the job's copy is used where the job has
-# that source's worktree (work.sh's anfs_work_map).
+# (<name>.d/<package>: ppm.d, wsm.d). Under ANFS_JOB the job's copy is used where the job has
+# that source's worktree (job.sh's anfs_job_map).
 
 # A library directory: the job's copy of $ANFS_LIB_ROOT/<name>, else the installed one; the
 # package root's (<root>/.local/lib/<name>) when the home has none.
@@ -251,7 +251,7 @@ anfs_tool_paths() {
 anfs_lib_dir() {
   local d="$ANFS_LIB_ROOT/$1" root="${ANFS_PACKAGE_ROOT:-$HOME}"
   [[ -e "$d" || "$root" == "$HOME" || ! -e "$root/.local/lib/$1" ]] || d="$root/.local/lib/$1"
-  if [[ -n "$ANFS_WORK_DIR" ]] && anfs_work_map "$d" && [[ -d "$REPLY" ]]; then
+  if [[ -n "$ANFS_JOB_DIR" ]] && anfs_job_map "$d" && [[ -d "$REPLY" ]]; then
     printf '%s\n' "$REPLY"
   else
     printf '%s\n' "$d"
@@ -326,10 +326,10 @@ anfs_conf_files() {
 
 # Names a settings file never sets: what locates the files and the trees (every *_HOME of the
 # XDG kinds, which paths.sh and anfs_tool_paths set) and the job switch with its two paths
-# (ANFS_WORK, ANFS_WORK_TMP: read before any file is)
+# (ANFS_JOB, ANFS_JOB_TMP: read before any file is)
 anfs_conf_env_only() {
   case "$1" in
-    ANFS_WORK|ANFS_WORK_TMP|ANFS_SCOPE_RUN) return 0 ;;
+    ANFS_JOB|ANFS_JOB_TMP|ANFS_SCOPE_RUN) return 0 ;;
     *_CONFIG_HOME|*_DATA_HOME|*_STATE_HOME|*_CACHE_HOME) return 0 ;;
   esac
   return 1

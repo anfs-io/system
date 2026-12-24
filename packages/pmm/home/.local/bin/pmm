@@ -9,8 +9,8 @@ if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
   done
   _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
 fi
-# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
+# A job's copy of this tool runs instead when ANFS_JOB names one (lib/anfs/job.sh)
+[ -z "${ANFS_JOB:-}" ] || [ ! -f "$_anfs_lib/job.sh" ] || . "$_anfs_lib/job.sh"
 
 # Paths and sources come from anfs: one view of the organisations and their sources for every
 # tool (`anfs organization`, `anfs source`), each source cloned once under
@@ -105,7 +105,7 @@ cmd_cd() {
 
 # pmm's own libraries: every *.sh in PMM_LIB_DIR (defaults/ below it holds the finalize step:
 # data, not sourced; provisioners/ the executables that run a provision step). The installed
-# lib/pmm (one link into anfs/pmm), or the job's under ANFS_WORK (anfs_lib_dir); PMM_LIB_DIR set
+# lib/pmm (one link into anfs/pmm), or the job's under ANFS_JOB (anfs_lib_dir); PMM_LIB_DIR set
 # wins (tests).
 PMM_LIB_DIR="${PMM_LIB_DIR:-$(anfs_lib_dir pmm)}"
 if [[ ! -f "$PMM_LIB_DIR/commands.sh" ]]; then

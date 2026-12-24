@@ -937,7 +937,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
 - **The sockets of running machines** (QMP, the guest agent) are RUNTIME, in `PMM_SOCK_DIR`, by
   default `$XDG_RUNTIME_DIR/pmm` on Linux when that is a directory, else (and on macOS)
   `/tmp/pmm-<uid>` (`sock_dir_default`, `lib/pmm/core.sh`); `implode` deletes it. Anything that
-  runs pmm beside a real one (the bats helper, the e2e, `agm work`) sets it to a directory of its
+  runs pmm beside a real one (the bats helper, the e2e, `agm job`) sets it to a directory of its
   own; under bats both defaults are refused.
 - **Media and blank machines** (`lib/pmm/media.sh`). `media:` lists what a person would plug in:
   an `.iso` is a CD, any other file a USB drive (a Ventoy stick's image), each a path or an id among
@@ -1800,7 +1800,7 @@ names it (Git hooks), and `anfs source pull` wires one with none (`anfs_repo_hoo
 moves one naming core's runner elsewhere (missing, or a checkout's) to the fixed place
 (`anfs_repo_hooks_repair`); a path of the repo's own is said
 when missing, never changed. Worktrees share the config, so one move covers a source's jobs.
-`agm work` wires a job's worktree only by moving a source on core's runner elsewhere to the
+`agm job` wires a job's worktree only by moving a source on core's runner elsewhere to the
 runner. `anfs validate installed [source|dir...]` says it of each source (or checkout): `hooks`
 ok (the runner there), fail with none or one not there (fix: `anfs source pull <source>`, or the
 directory's `git config core.hooksPath <runner>`), warn for a path of its own with no `run`.
@@ -1981,9 +1981,9 @@ help` documents the commands.
   a standard with no setting (paths.sh's `anfs_spaces_home`, which every reader calls, the
   claude hook's gate the same path without a fork; anfs-46eb9, anfs-72pd1). A source's spaces are always under `<root>/<source>/`; there is no DIR argument. A root inside a
   source checkout is refused.
-- **Nothing in home outside XDG** (anfs-46eb9): the spaces' home and the work home are
+- **Nothing in home outside XDG** (anfs-46eb9): the spaces' home and the jobs home are
   `$XDG_DATA_HOME/anfs/{spaces,work}`, beside the sources, a standard with no setting (no
-  `WSM_SPACES_HOME`, no `ANFS_WORK_HOME`): no old place is read and wsm moves neither
+  `WSM_SPACES_HOME`, no `ANFS_JOBS_HOME`): no old place is read and wsm moves neither
   (anfs-72pd1; elsewhere is the person's own link at that path; no command says where they
   are, the path is the standard: `wsm ls`/`wsm show --json` give each space's `dir`; wsm's
   README, "The homes"). A path another program reads only
@@ -2398,7 +2398,7 @@ This repo (`anfs/kernel/`) contains:
 - `packages/pmm-network` — the root-owned host setup pmm's networks need (Linux); not part of the
   base install
 - the round trips and the test boxes (pcm services and a pmm machine) are the anfs/anfs source's
-  (`anfs-io/.anfs`), not here. `agm work` (jobs in their own worktrees) is agm's (anfs-x11ls;
+  (`anfs-io/.anfs`), not here. `agm job` (jobs in their own worktrees) is agm's (anfs-x11ls;
   anfs/anfs's `anfs work` before): a dispatch rule's `job:` needs it on every host that runs
   anfsd, and anfs/anfsd depends on anfs/agm
 - `packages/vrm/` and `releases/anfs/release.yml` — the release manager and core's own release
@@ -2552,7 +2552,7 @@ Each tool owns its settings, beside its other config (`lib/anfs/paths.sh`, "Sett
   and `$HOME/mnt` does not. `anfs_conf_read` returns values as written.
 - **Environment-only** (`anfs_conf_env_only`): every `*_{CONFIG,DATA,STATE,CACHE}_HOME` (they
   locate the files: `PCM_CONFIG_HOME` pointed at a temp dir moves pcm's two files there),
-  `ANFS_WORK`, `ANFS_WORK_TMP`, `ANFS_SCOPE_RUN`. A line naming one is ignored with a warning
+  `ANFS_JOB`, `ANFS_JOB_TMP`, `ANFS_SCOPE_RUN`. A line naming one is ignored with a warning
   (`anfs: <file>: <NAME> is read from the environment only`).
 - Names: a tool's settings carry its prefix (`PCM_`, `OPM_`); `ANFS_` is for what tools share.
   Paths that locate a tree (`PCM_CONTAINERS_HOME`), test hooks and internal switches (`*_IN_FNOX`,
@@ -2589,9 +2589,9 @@ set ...`, through the seam) writes `~/.config/pcm/pcm.local.env`.
   refuse anything else (64, `pcm config: PMM_INSTALL is not a pcm setting (pcm config list)`);
   there is no owner lookup by prefix. A name only in the local file is listed (FROM `local`) so a
   stray line is seen, and `remove` takes it away.
-- `update` refuses (64) a malformed name, `ANFS_WORK` and the environment-only `*_HOME` names, and a
+- `update` refuses (64) a malformed name, `ANFS_JOB` and the environment-only `*_HOME` names, and a
   value with a single quote (the reader strips one pair of quotes and has no escapes) or a newline.
-- `anfs config list` also has `ANFS_WORK` when it is set (FROM `env`; never in a file).
+- `anfs config list` also has `ANFS_JOB` when it is set (FROM `env`; never in a file).
 - Through `anfs rpc` `config list` and `config show` are reads (their verbs'); `update` and `remove` are
   writes, refused under `--grant read`: the methods `<tool>.config.list|show|update|remove`.
 
@@ -3031,7 +3031,7 @@ sort** (cli.sh and table.sh have the detail):
   Log"), typed by the key's end: `k?` a boolean, `k#` a number, `k[]` a list (items one per line),
   else a string; empty is `null`. In a list or a `--detail text` view it is the object alone. `anfs_json_on` asks whether `--json` was given.
 - **A tool reads another tool's list with `--json`, never by column.** stack's ovm reads
-  `wsm ls --json`; `agm work` reads `wsm repo ls`; the round trips read `ppm list --json`, `pmm list
+  `wsm ls --json`; `agm job` reads `wsm repo ls`; the round trips read `ppm list --json`, `pmm list
   --json`, `pmm image list --json`, `pmm network list --json` and `psm ls --json`. Keys may be added to a list; renaming or
   removing one breaks its readers. The piped form is for a person's own pipes. There is no
   special flag for another tool's benefit: `pcm list --names` is gone (an address is `pmm list`'s
@@ -3512,7 +3512,7 @@ seam by which a package adds a command, and it is anfs's alone:
   into `lib/ppm.d/<package>/` (`anfs/ruby`'s `install_gem`), and no package adds commands there
   (anfs/dev's `ppm container`, `ppm vm` and `ppm user` were the last, deleted in anfs-fzo46).
 - anfs/anfsd's `anfs bus`, and anfs/tool's `anfs tool` and `anfs callback` use it (jobs, `anfs work`
-  until anfs-x11ls, are agm's `agm work`).
+  until anfs-x11ls, are agm's `agm job`).
 
 **The verbs** (anfs-gptfs, the command grammar). A command is `<tool> [<noun> [<sub-noun>]] <verb>
 [<id>...] [<field>=<value>...]`, and its last word is a verb of core's verbs file,
@@ -3913,7 +3913,7 @@ copying a newer one), and the bats run them.
   whose scope directory is not its `source`, more than `ANFSD_RUN_EVENTS_MAX` (1000) lines, and a
   line over 4096 bytes once stamped. A run reads its own events in the log (`events ls`, `report
   wait` read the log, not the spool) a second or so after it wrote them. Cross-space events are open
-  (until `accepts:`): the stamp says who. `agm work run`/`env` unset `ANFS_EVENT_SPOOL` (anfsd
+  (until `accepts:`): the stamp says who. `agm job run`/`env` unset `ANFS_EVENT_SPOOL` (anfsd
   reads only `env`'s export lines), so the tests a run starts never log into its spool.
 - **What is refused** (a warning, exit 0): `ANFS_ACTOR` that is not `<kind>[:<name>]` (no space or
   control character, at most 128 bytes) is warned about and the actor detected instead (a detected
@@ -4092,16 +4092,16 @@ key (Layering).
   group's rows: THING `<harness>/<scope>` (`*` every harness), RULE the part (instructions, hooks,
   skills, mcp, guard, host); missing, partial and invalid fail (fix `agm apply`, or the command the
   row names), replaced and unsupported warn, skipped skip; the state starts the detail.
-- **Jobs** (lib/agm/work.sh, `agm help jobs`; anfs/anfs's `anfs work` until anfs-x11ls: jobs
-  are agents' work): `agm work new|add|ls|show|path|cd|env|run|merge|rm`, methods `agm.work.*`; `merge`
+- **Jobs** (lib/agm/job.sh, `agm help jobs`; anfs/anfs's `anfs work` until anfs-x11ls: jobs
+  are agents' work): `agm job new|add|ls|show|path|cd|env|run|merge|rm`, methods `agm.job.*`; `merge`
   fast-forwards a job into its repos' main after anfsd's lander's checks, with `source.updated`
   (anfs-591ku; never pushes). A job is
-  `<work home>/<job>/` (`$XDG_DATA_HOME/anfs/work`, a standard with no setting: work.sh's
-  `anfs_work_home`): a worktree of each repo on the branch `<job>` and
+  `<jobs home>/<job>/` (`$XDG_DATA_HOME/anfs/jobs`, a standard with no setting: job.sh's
+  `anfs_jobs_home`): a worktree of each repo on the branch `<job>` and
   `.job.yml`; its number gives its isolation variables ("Jobs testing at once"). anfsd's dispatch
-  runs `agm work new|path|env` for a rule's `job:` (anfs/anfsd depends on anfs/agm); `agm work
-  cd` is agm's shell function (`20-tools/agm.sh`, through `_anfs_cd`). `ANFS_WORK=<job> <tool>`
-  stays core's (`lib/anfs/work.sh`, "Running a job's code: ANFS_WORK").
+  runs `agm job new|path|env` for a rule's `job:` (anfs/anfsd depends on anfs/agm); `agm job
+  cd` is agm's shell function (`20-tools/agm.sh`, through `_anfs_cd`). `ANFS_JOB=<job> <tool>`
+  stays core's (`lib/anfs/job.sh`, "Running a job's code: ANFS_JOB").
 - **Interaction candidates** (lib/agm/interaction.sh; core's `anfs interaction` until
   anfs-x11ls): `agm interaction create|ls`, methods `agm.interaction.*` ("Interaction candidates: agm
   interaction").
@@ -4392,7 +4392,7 @@ anfsd:
       wake: coordinator            # the only wake: a headless run of the space's coordinator
       model: opus                  # optional, as budget_usd: over agm.coordinator's
       harness: claude              # optional: agm.coordinator's
-      job: {name: "fix-{{subject}}", repos: [core]}   # agm work new; or none (the default)
+      job: {name: "fix-{{subject}}", repos: [core]}   # agm job new; or none (the default)
       prompt_file: prompts/report-created.md            # or prompt: (exactly one)
       args: [--effort, high]       # optional: more of the harness's options
       timeout: 2h                  # default 1h, at most 12h
@@ -4422,7 +4422,7 @@ anfsd:
   `anfsd.post_merge` that is not a map of a source to a non-empty argv (no templates; the program a
   clean relative path or on anfsd's PATH) is none, said in `--json` (`post_merge_error`). Statuses: `ok`, `invalid`, `disabled`, `unavailable` (valid,
   but this machine lacks a program it needs: its harness on anfsd's PATH, or `agm`
-  (`agm work`, agm's since anfs-x11ls) for a `job:`; not loaded, the reason says what to install; `anfs bus status`'s
+  (`agm job`, agm's since anfs-x11ls) for a `job:`; not loaded, the reason says what to install; `anfs bus status`'s
   dispatch row says `unavailable`, exit 1; a disabled rule stays `disabled`, with the same as a
   warning), `unenforced` (pi: no permission system), `partial` (opencode, antigravity: no
   read/write split), `off` (valid, but the space says `anfsd.dispatcher: none`).
@@ -4470,7 +4470,7 @@ anfsd:
   record `~/.local/state/anfsd/runs/<run id>/run.json` (UUIDv7), the
   event's line `event.json` and the prompt are written, `run.submitted`, and the message acked.
   It starts when its space has a free slot (`agm.coordinator.concurrency`) and this machine has one (`ANFSD_MAX_RUNS`, anfsd.env,
-  default 2): `agm work new <job> <repos>` (a job this run made on an earlier try is reused; any
+  default 2): `agm job new <job> <repos>` (a job this run made on an earlier try is reused; any
   other existing job is `run.failed reason=job`), then the harness in its own session (setsid),
   cwd the job (`job: none`: the space's directory, read-only, a TMPDIR in the run's directory),
   stdin `/dev/null`, output `out.log`, with the environment below: `run.working` (job, branch). The prompt is the rule's, then anfsd's footer (who it
@@ -4486,16 +4486,16 @@ anfsd:
   their wrapper left, else `orphaned`.
 - **The environment is an allow-list** (02d): from anfsd's own only `PATH`, `HOME`, `USER`,
   `LOGNAME`, `SHELL`, `LANG`, `LANGUAGE`, `LC_*`, `TZ`, `TERM`, `__CF_USER_TEXT_ENCODING`, the
-  `XDG_*` paths, `ANFS_*` (not `ANFS_WORK`, `ANFS_WORK_SAID` or the per-run names; `ANFSD_*` are
+  `XDG_*` paths, `ANFS_*` (not `ANFS_JOB`, `ANFS_JOB_SAID` or the per-run names; `ANFSD_*` are
   the daemon's) and, for claude only, its credential (`ANTHROPIC_API_KEY`,
-  `CLAUDE_CODE_OAUTH_TOKEN`). anfsd sets `TMPDIR`, `agm work env <job>`'s variables,
+  `CLAUDE_CODE_OAUTH_TOKEN`). anfsd sets `TMPDIR`, `agm job env <job>`'s variables,
   `ANFS_ACTOR=<harness>:<the run id's last 8>`, `ANFS_RUN`,
   `ANFS_EVENT` (event.json), `ANFS_EVENT_SPOOL` (the run's spool, "Events"),
   `GIT_TERMINAL_PROMPT=0` and an empty `credential.helper` through `GIT_CONFIG_COUNT`/`KEY`/`VALUE`
   (after any the job sets: every helper of the system and global config is reset, macOS's
   `osxkeychain` included), claude's `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, and the harness's own.
   So `SSH_AUTH_SOCK`, `GH_TOKEN`, `GITHUB_TOKEN`, `GIT_ASKPASS`, `AWS_*` and the rest never reach a
-  run. anfsd's own `agm work new|path|env` get the same list.
+  run. anfsd's own `agm job new|path|env` get the same list.
 - **The harnesses** (anfs-io/runtime `internal/harness`; access per plan 02's decision 5):
 
 | Harness | Command | Access |
@@ -5349,7 +5349,7 @@ around the two others. A tool without a `cmd_move` has no move (pcm, pmm and psm
   directory under the root moves in one rename (the clones, the copies and the user's files with
   it), the links are made again from the new source (a link dangling into the sources is the plan's
   `replace`), local-path skills are installed again from it, `git worktree repair` runs in each
-  clone with linked worktrees (`agm work`'s), and the events are `remove` with the old ids and
+  clone with linked worktrees (`agm job`'s), and the events are `remove` with the old ids and
   `install` with the new (an ovm vault link naming the old id is then `unknown`: said). Ids are
   never rewritten.
 - `anfs mv <source/name> --to <source>` (linker plan 03) will only run the owning tool's `move`.
@@ -5363,13 +5363,13 @@ Links are made by the toolkit itself (`lib/anfs/link.sh`); GNU Stow is not neede
 has it keeps it: nothing uninstalls the formula, and `stow -D` still undoes a package (the links
 are the ones it wrote).
 
-## Running a job's code: ANFS_WORK
+## Running a job's code: ANFS_JOB
 
-`ANFS_WORK=<job> <tool> ...` runs a job's copy of the tool (`<work>/<job>/`, anfs/anfs's `anfs
+`ANFS_JOB=<job> <tool> ...` runs a job's copy of the tool (`<work>/<job>/`, anfs/anfs's `anfs
 work`), with the job's libraries, on **live data**: this machine's sources, settings, state and
-machines. It is how a person tries a branch before it merges (`ANFS_WORK=config-03 pcm list`);
+machines. It is how a person tries a branch before it merges (`ANFS_JOB=config-03 pcm list`);
 anything the command changes, it changes for real. Tests never use it: they run a checkout's
-code by path under a temp `HOME`, and `agm work run`/`env` and every test helper unset it.
+code by path under a temp `HOME`, and `agm job run`/`env` and every test helper unset it.
 
 - **The preamble**: every entry script's first lines after `set -euo pipefail` (a comment above
   each part says what it is), before `bash.sh`, so they run under macOS's 3.2: the library's
@@ -5383,22 +5383,22 @@ code by path under a temp `HOME`, and `agm work run`/`env` and every test helper
     done
     _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
   fi
-  [ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
+  [ -z "${ANFS_JOB:-}" ] || [ ! -f "$_anfs_lib/job.sh" ] || . "$_anfs_lib/job.sh"
   ```
 
   `distro/bin/{anfs,ppm}` take their own path instead of the `anfs` on PATH (`$0`, links
   followed the same way).
 
-- **`lib/anfs/work.sh`** (bootstrap set): only the copy run as `~/.local/bin/<tool>` hands over
+- **`lib/anfs/job.sh`** (bootstrap set): only the copy run as `~/.local/bin/<tool>` hands over
   (`$HOME` as given or canonical), so a job's copy, a test's or a checkout run by path never does:
-  no loop, no marker. The job is `<work home>/$ANFS_WORK` (`anfs_work_home`) with a `.job.yml`; none, or
-  a name with a `/` or a leading dot: `anfs: no job <job> in <work home> (agm work list)`, exit 64. The
+  no loop, no marker. The job is `<jobs home>/$ANFS_JOB` (`anfs_jobs_home`) with a `.job.yml`; none, or
+  a name with a `/` or a leading dot: `anfs: no job <job> in <jobs home> (agm job list)`, exit 64. The
   copy: the installed link's text reads `.../sources/<org>/<label>/<rest>`, the copy is
   `<job>/<label>/<rest>` (`<job>/<org>/<rest>` for a default source, `<label>` anfs) when the job
   has that worktree and the file; then `exec`, arguments
   intact. No copy: the installed tool goes on. `anfs: running job <job>` once per run on stderr
-  (`ANFS_WORK_SAID` is exported so the tools it runs stay quiet), copy or not.
-- **Libraries** (`paths.sh`): the installed `paths.sh`, under `ANFS_WORK`, sources the job's copy of
+  (`ANFS_JOB_SAID` is exported so the tools it runs stay quiet), copy or not.
+- **Libraries** (`paths.sh`): the installed `paths.sh`, under `ANFS_JOB`, sources the job's copy of
   itself and returns when the library is in the sources (`.../sources/<org>/<label>/<rest>`: a
   checkout's `distro/lib/anfs`; Homebrew's never hands over), so `ANFS_LIB_DIR` (the directory of
   the `paths.sh` that ran) is the job's `lib/anfs` when the job has core; `ANFS_LIB_INSTALLED`
@@ -5409,9 +5409,9 @@ code by path under a temp `HOME`, and `agm work run`/`env` and every test helper
   `$ANFS_LIB_ROOT/<name>`, else the installed one. A tool's extensions, `lib/<name>.d/<package>`,
   are `anfs_lib_ext <name>`: each contributor's directory as `anfs_lib_dir` maps it (ppm's).
 - A tool the job does not have runs as installed, with the job's `lib/anfs` when the job has core.
-- **Environment only**: `ANFS_WORK` and `ANFS_WORK_TMP` in a settings file are
+- **Environment only**: `ANFS_JOB` and `ANFS_JOB_TMP` in a settings file are
   ignored with a warning (`anfs_conf_env_only`).
-- A new entry script starts with the preamble (`packages/core/tests/work.bats` holds core's, and
+- A new entry script starts with the preamble (`packages/core/tests/job.bats` holds core's, and
   stack's, anfs/anfs's and user's `pjm` when they sit beside core).
 
 ## Development
@@ -5448,9 +5448,9 @@ distro/lib/anfs/     what every tool sources
                # every entry point; bash 3.2, like link.sh
   shell.sh     # the shell loader, sourced by an rc (zsh and bash), not a tool: anfs_shell_load
                # <root> <shell> [band...], ANFS_SHELL_BANDS. See "Shell Integration"
-  work.sh      # ANFS_WORK=<job> (bash 3.2, bootstrap set): the entry scripts' preamble sources it;
-               # anfs_work_handover, anfs_work_job, anfs_work_map/anfs_work_where. See "Running a
-               # job's code: ANFS_WORK"
+  job.sh      # ANFS_JOB=<job> (bash 3.2, bootstrap set): the entry scripts' preamble sources it;
+               # anfs_job_handover, anfs_job_find, anfs_job_map/anfs_job_where. See "Running a
+               # job's code: ANFS_JOB"
   link.sh      # the linker (bash 3.2, in the bootstrap set): anfs_link_plan / anfs_link_apply
                # (<from> <to> <files-file> [skip-file]), anfs_link_check, anfs_unlink, anfs_unlink_tree,
                # anfs_link_one, anfs_link_owner, anfs_relpath, anfs_link_text, anfs_link_src_state,
@@ -5520,7 +5520,7 @@ distro/lib/anfs/     what every tool sources
                # ANFS_CONF_LOADED (the names it exported).
                # ANFS_LIB_ROOT (~/.local/lib, the one place it is written), ANFS_LIB_DIR (the lib/anfs
                # the rest is sourced from), anfs_lib_dir <name>, anfs_lib_ext <name> (lib/<name>.d/*); under
-               # ANFS_WORK it hands over to the job's paths.sh first
+               # ANFS_JOB it hands over to the job's paths.sh first
   config.sh    # the `config` group (Configuration): anfs_config_declare (cmd_config_list/get/set/
                # unset, complete_setting, complete_assignment), anfs_config_rows <tool>. A tool that
                # ships <tool>.env calls it among its declarations; stack's tools when core has it
@@ -5583,7 +5583,7 @@ distro/lib/ppm/
 
 Rules for `lib/anfs`: it only defines functions (and paths.sh its variables), depends on no tool, takes its configuration from its own variables (`GITSRC_*`),
 and runs under `set -euo pipefail`. Every tool sources `bash.sh` and `paths.sh` from the
-preamble's `$_anfs_lib` and the rest from `$ANFS_LIB_DIR` (the job's under `ANFS_WORK`); nothing
+preamble's `$_anfs_lib` and the rest from `$ANFS_LIB_DIR` (the job's under `ANFS_JOB`); nothing
 names `~/.local/lib/anfs`. It never reaches the rest of
 core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_CORE_DIR`.
 
@@ -5635,12 +5635,12 @@ core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_COR
 - **`ANFS_CORE_DIR`** (paths.sh) is core's directory, the one way the library reaches the rest of
   core's tree (anfs/core's `package.yml` for `anfs setup`, the shipped `columns.yml` for `anfs
   tool`): the source `anfs/kernel` (`$ANFS_SOURCES_HOME/anfs/kernel`), a job's worktree of it under
-  `ANFS_WORK`, or the environment's value (a test, a tree run in place).
+  `ANFS_JOB`, or the environment's value (a test, a tree run in place).
 
 **The bash floor is 5.2.** The tools and `lib/anfs` are written for it: associative arrays,
 `mapfile`, namerefs. macOS ships 3.2 and always will, so `lib/anfs/bash.sh` is what makes the
 floor true there, and every entry point sources it first, at top level, before anything else
-(only the `ANFS_WORK` preamble comes before it):
+(only the `ANFS_JOB` preamble comes before it):
 
 ```bash
 source "$_anfs_lib/bash.sh"
@@ -5658,7 +5658,7 @@ source "$_anfs_lib/bash.sh"
 - `anfs` and `ppm` source it only if it exists.
 - **The bootstrap set stays on 3.2**: `install.sh`, the two ppm libraries it sources
   (`PPM_BOOTSTRAP_LIBS`: `core.sh`, `platform.sh`), lib/anfs's `platform.sh`
-  (`ANFS_BOOTSTRAP_LIBS`), `bash.sh` itself and `work.sh` (the preamble's, which runs before
+  (`ANFS_BOOTSTRAP_LIBS`), `bash.sh` itself and `job.sh` (the preamble's, which runs before
   `bash.sh`); `link.sh`, `manifest.sh`, `files.sh` and ppm's `file.sh` and `installer.sh` are
   kept 3.2-safe too.
   They run on a vanilla Mac before Homebrew's bash exists, so no bash 4+ syntax in them. Each says
@@ -5671,7 +5671,7 @@ source "$_anfs_lib/bash.sh"
 its commands where it defines them: `cli_group <group>` and `cli_cmd "<group> <cmd>" ...` next to
 `cmd_<group>_<cmd>` (no package adds ppm commands now; a package's command is an `anfs-<name>`).
 
-Library sourcing in `ppm`: every `*.sh` in `$PPM_LIB_DIR` (`lib/ppm/` beside the `lib/anfs` it loaded: `distro/lib/ppm`), then every `*.sh` of each package's directory in `$PPM_EXT_DIR` (`~/.local/lib/ppm.d/<package>/`: package-contributed extensions, e.g. anfs/ruby's `ruby.sh`), by package, then file (`anfs_lib_ext ppm`: under `ANFS_WORK`, the job's copies). A fresh machine gets ppm with the
+Library sourcing in `ppm`: every `*.sh` in `$PPM_LIB_DIR` (`lib/ppm/` beside the `lib/anfs` it loaded: `distro/lib/ppm`), then every `*.sh` of each package's directory in `$PPM_EXT_DIR` (`~/.local/lib/ppm.d/<package>/`: package-contributed extensions, e.g. anfs/ruby's `ruby.sh`), by package, then file (`anfs_lib_ext ppm`: under `ANFS_JOB`, the job's copies). A fresh machine gets ppm with the
 formula; `anfs setup` installs `anfs/ppm` and `anfs/core` with it.
 
 ### Testing
@@ -5691,7 +5691,7 @@ Unit tests are bats, no network (local bare repos over file://). The whole set, 
 - **The changed set**: `tests/all --changed [base]` (base `main`) runs only the files the change touches: `git diff --name-only <base>...HEAD` plus what is uncommitted, mapped by `packages/core/tests/affected` from the files' own `X.sh` words and `for v in ...; do ... $v.sh` lists, read at each run (comments left out), so there is no map to keep. A doc (`*.md`) is the smoke set (`system`, `cd`, `stacks`, `settings`, `rpc`, `work`, `isolation`, `registry`); a test file is itself; a helper, the files that load it; a library every tool loads (`bash`, `paths`, `work`, `log`, `cli`, `table`, `callbacks`, `sources`, `repo`), or one such a library loads, everything; another library, the tests of the tools that load it (through the libraries that load it), and the files that source it; a tool's file, its own suite (for anfs: the files of `anfs/tests` that run `anfs`) and the files elsewhere that run one of its commands (`anfs-<x>` also as `anfs <x>`) or name the file; a `package.yml` whose only change is its version, nothing; the runner itself, a path no rule fits, a rule that finds no file, or no merge base, everything. Every rule but the version adds the smoke set. `tests/all --changed --explain` prints each changed path, its rule and its files, and runs nothing: check the map with it. A `--changed` run prints `--changed <base>: N of M files` above the usual summary line, and a run without the timing tests says so there too. `affected.bats` covers each rule on a fake repo.
 - **A fix's suite** (a bug report's, the bug-fix skill: its subagent, then the coordinator's
   check): the test file the fix adds or changes, then the changed set once, in the job:
-  `agm work run <job> kernel -- packages/core/tests/all --changed main --rerun --no-timing
+  `agm job run <job> kernel -- packages/core/tests/all --changed main --rerun --no-timing
   </dev/null` (its last line, `N passed, N failed, N files, J at a time, Ns`, quoted in the
   answer). The whole suite (`--slow`) stays the person's, before a merge.
 - **--rerun**: a file that failed runs once more, alone, after the others; a pass then counts; its first run's failures are printed under `== <file> (flaky: its first run)` and the summary says `flaky: <file>`, so it stays seen. A dispatched verify runs `tests/all --changed main --rerun` (the anfs space's `space.yml`); the full suite stays the person's, before a merge.
@@ -5732,7 +5732,7 @@ bats packages/agm/tests      # agm: agm.bats (harnesses, sessions, session hosts
                              # adapters), coordinator.bats and listen.bats (the lease: take, release,
                              # show, __listen), headless.bats (fixture runs, a stub
                              # anfsd, a process group the test starts for stop; PATH holds no harness),
-                             # work.bats (jobs: sources cloned from local bare repos, the real wsm)
+                             # job.bats (jobs: sources cloned from local bare repos, the real wsm)
                              # and interaction.bats
 bats packages/wsm/tests      # wsm: install (spaces at any depth, ownership, specs, dependencies, the root, -f,
                              # repositories), the state (ls), path/remove/new/add/repo/implode, events,
@@ -5768,18 +5768,18 @@ It runs the working tree's pmm under a temp `HOME` with its own `PMM_SOCK_DIR` a
 the source `anfs/kernel` (its images, and the catalog their ISOs are in); only the ISO store is the
 real one.
 
-**Jobs testing at once** (agm's `agm work`: a job is `<work>/<job>/`, worktrees on one
-branch). `agm work run <job> [repo] -- <cmd>` sets the job's variables, from its number `n`, and
-runs the command in the job's directory or that repo's worktree (`agm work run a core -- bats
+**Jobs testing at once** (agm's `agm job`: a job is `<work>/<job>/`, worktrees on one
+branch). `agm job run <job> [repo] -- <cmd>` sets the job's variables, from its number `n`, and
+runs the command in the job's directory or that repo's worktree (`agm job run a core -- bats
 packages/pmm/tests`); the tests use the variables when they are set:
 
 | Variable | Value | Used by |
 | --- | --- | --- |
-| `ANFS_WORK_JOB`, `ANFS_WORK_NUMBER` | the job's name and number | the harness's box names (`anfs-test-<distro>-<n>`), the tart lock's holder |
+| `ANFS_JOB_NAME`, `ANFS_JOB_NUMBER` | the job's name and number | the harness's box names (`anfs-test-<distro>-<n>`), the tart lock's holder |
 | `ROUNDTRIP_SRC_ROOT` | `<work>/<job>` | the round trips: the job's trees |
-| `PMM_SOCK_DIR` | `/tmp/pmm-work-<uid>-<n>` | pmm's helper (`<dir>/bats`) and e2e (a fresh `<dir>/e2e.*`) |
+| `PMM_SOCK_DIR` | `/tmp/pmm-job-<uid>-<n>` | pmm's helper (`<dir>/bats`) and e2e (a fresh `<dir>/e2e.*`) |
 | `PMM_SSH_PORT_BASE` | `2222 + 100 × n` | pmm's helper (machine suites from it, image suites 50 above) and e2e |
-| `TMPDIR` | `/tmp/anfs-work-<uid>-<n>` | every `mktemp` |
+| `TMPDIR` | `/tmp/anfs-job-<uid>-<n>` | every `mktemp` |
 
 - The ISO store is shared and read-only to tests: the bats helpers use a temp one, only an e2e
   reads the real store.
@@ -5791,7 +5791,7 @@ packages/pmm/tests`); the tests use the variables when they are set:
   whose `~` is a box's, are not covered. What no grep sees, a suite that never sets
   `PMM_SOCK_DIR`, pmm refuses itself: under bats (`BATS_TEST_TMPDIR` set) the live directory, set
   or defaulted, is exit 69 before any command (`sock_dir_path`, `lib/pmm/core.sh`).
-- **A suite that sets `HOME` unsets what a run or a session leaves**: `ANFS_WORK`, and `ANFS_RUN`,
+- **A suite that sets `HOME` unsets what a run or a session leaves**: `ANFS_JOB`, and `ANFS_RUN`,
   `ANFS_ACTOR`, `ANFS_SPACE`, `ANFS_EVENT_SPOOL` and a harness's variables, at the
   top of the file or in the helper it loads. Under anfsd every run has them (`agm
   redispatch` refuses with `ANFS_RUN`), so a suite that inherits them fails only when dispatched.

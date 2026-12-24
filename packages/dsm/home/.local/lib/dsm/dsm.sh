@@ -22,7 +22,7 @@
 # The bash floor.
 
 # dsm's directories (its settings, ~/.config/dsm/dsm.env, loaded) and its library's: beside this
-# file, as anfs_lib_dir gives it (a job's copy under ANFS_WORK)
+# file, as anfs_lib_dir gives it (a job's copy under ANFS_JOB)
 anfs_tool_paths dsm
 DSM_LIB="${DSM_LIB:-$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)}"
 _DSM_HOT="${_DSM_HOT:-false}"

@@ -8,7 +8,7 @@
 
 load ../../core/tests/not  # not <command>: core/tests/not.bash
 
-unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
@@ -157,11 +157,11 @@ spool() {
   installed
   nats_up
   cat > "$STUB/rules.json" <<'JSON'
-[{"rule":"a","status":"ok","space":"anfs-dev","harness":"acme-agent"},
- {"rule":"b","status":"disabled","space":"anfs-dev","harness":"widget-agent"},
- {"rule":"c","status":"partial","space":"anfs-dev","harness":"antigravity"},
- {"rule":"d","status":"invalid","space":"anfs-dev","harness":"zz-agent","reason":"x"},
- {"rule":"e","status":"off","space":"lgat","harness":"acme-agent","reason":"dispatcher: none"}]
+[{"route":"a","status":"ok","space":"anfs-dev","harness":"acme-agent"},
+ {"route":"b","status":"disabled","space":"anfs-dev","harness":"widget-agent"},
+ {"route":"c","status":"partial","space":"anfs-dev","harness":"antigravity"},
+ {"route":"d","status":"invalid","space":"anfs-dev","harness":"zz-agent","reason":"x"},
+ {"route":"e","status":"off","space":"lgat","harness":"acme-agent","reason":"dispatcher: none"}]
 JSON
   local n=0
   for s in working submitted submitted completed; do
@@ -191,15 +191,15 @@ JSON
   installed
   nats_up
   cat > "$STUB/rules.json" <<'JSON'
-[{"rule":"fix-core-report","status":"unavailable","space":"anfs-dev","harness":"acme-agent","reason":"job: needs agm work (ppm install anfs/agm)"},
- {"rule":"fix-stack-report","status":"unavailable","space":"anfs-dev","harness":"acme-agent","reason":"job: needs agm work (ppm install anfs/agm)"}]
+[{"route":"fix-core-report","status":"unavailable","space":"anfs-dev","harness":"acme-agent","reason":"job: needs agm job (ppm install anfs/agm)"},
+ {"route":"fix-stack-report","status":"unavailable","space":"anfs-dev","harness":"acme-agent","reason":"job: needs agm job (ppm install anfs/agm)"}]
 JSON
   printf '#!/bin/sh\necho "2.1.296 (Acme Agent)"\n' > "$T/bin/acme-agent"
   chmod +x "$T/bin/acme-agent"
   printf '{"day_usd":0,"reserved_usd":0,"ceiling_usd":0,"paused":"since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row","at":"2026-12-17T01:00:00Z"}\n' > "$AS/dispatch.json"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
-  [ "${lines[5]}" = "dispatch	unavailable	0 rules loaded, 0 disabled, 2 unavailable here (job: needs agm work (ppm install anfs/agm)), 0 invalid (agm dispatch route ls); 0 working, 0 queued, 0 held; 0.00 USD spent in 24 h (no ceiling)" ]
+  [ "${lines[5]}" = "dispatch	unavailable	0 rules loaded, 0 disabled, 2 unavailable here (job: needs agm job (ppm install anfs/agm)), 0 invalid (agm dispatch route ls); 0 working, 0 queued, 0 held; 0.00 USD spent in 24 h (no ceiling)" ]
   [ "${lines[6]}" = "pause	paused	since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row (agm dispatch resume)" ]
   [ "${lines[7]}" = "harness acme-agent	ok	$T/bin/acme-agent, 2.1.296 (Acme Agent)" ]
 }
@@ -207,7 +207,7 @@ JSON
 @test "status: the dispatch row says the 24 h spend (the runs' cost_usd) against anfsd's ceiling and what working runs hold (anfs-f03d)" {
   installed
   nats_up
-  printf '%s\n' '[{"rule":"a","status":"ok","space":"anfs-dev","harness":"acme-agent"}]' > "$STUB/rules.json"
+  printf '%s\n' '[{"route":"a","status":"ok","space":"anfs-dev","harness":"acme-agent"}]' > "$STUB/rules.json"
   printf '#!/bin/sh\necho "2.1.347 (Acme Agent)"\n' > "$T/bin/acme-agent"
   chmod +x "$T/bin/acme-agent"
   local now old

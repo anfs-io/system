@@ -7,7 +7,7 @@
 # A temp HOME; PATH is the stubs, yq, bash and the system's, so no harness is ever found or run.
 # Run: bats packages/agm/tests/headless.bats </dev/null
 
-unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
@@ -85,7 +85,7 @@ fixture() {
   local id="$1" state="$2" reason="${3:-}" sub="${4:-$NOW}" ended="${5:-}" pid="${6:-0}" pgid="${7:-0}" pss="${8:-}"
   mkdir -p "$RUNS/$id"
   cat > "$RUNS/$id/run.json" <<JSON
-{"id":"$id","rule":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","space_dir":"/s",
+{"id":"$id","route":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","space_dir":"/s",
  "event":"01a169de-e9bb-7000-8000-000000000001","event_type":"report.created","subject":"r-1","actor":"shell:t",
  "harness":"acme-agent","model":"opus",
  "job":"fix-r-1","repos":["core"],"cwd":"/w/fix-r-1","concurrency":1,"timeout":"2h0m0s","retries":0,"attempt":1,
@@ -351,13 +351,13 @@ JSON
 
 @test "dispatch route ls: TOOLS, each route's tool set: the route's or the coordinator's as declared, (default) after the read-only set (anfs-f03d)" {
   cat > "$STUB/routes.json" <<'JSON'
-[{"route":"fix","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"report.created","harness":"acme-agent","job":"fix-{{subject}}","reason":"","tools":["Read","Edit","Bash(agm work run:*)"],"tools_from":"coordinator","disallowed_tools":[]},
+[{"route":"fix","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"report.created","harness":"acme-agent","job":"fix-{{subject}}","reason":"","tools":["Read","Edit","Bash(agm job run:*)"],"tools_from":"coordinator","disallowed_tools":[]},
  {"route":"look","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"x.y","harness":"acme-agent","job":"","reason":"","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]},
  {"route":"oc","status":"unavailable","space":"anfs-dev","space_id":"abcde23456","on":"x.y","harness":"widget-agent","job":"","reason":"tools: widget-agent cannot be held to a tool set","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]}]
 JSON
   ag routes
   [ "$status" -eq 0 ]
-  [ "$(cut -f1,6 <<< "$output")" = $'fix\tRead Edit Bash(agm work run:*)\nlook\tRead Grep Glob (default)\noc\tRead Grep Glob (default)' ]
+  [ "$(cut -f1,6 <<< "$output")" = $'fix\tRead Edit Bash(agm job run:*)\nlook\tRead Grep Glob (default)\noc\tRead Grep Glob (default)' ]
   ANFS_TABLE= ag --json routes
   run yq -p json -r '.[0].tools_from + " " + .[2].reason' <<< "$output"
   [ "$output" = "coordinator tools: widget-agent cannot be held to a tool set" ]
@@ -386,7 +386,7 @@ redispatch_log() {
   [[ "$stderr$output" == *"asked anfsd (pid $pid)"* ]]
   local req
   req=$(ls "$HOME/.local/state/anfsd/redispatch"/*.json)
-  [ "$(yq -p json -r '.rule + " " + .by + " " + (.again | tostring)' "$req")" = "fix-core-report shell:person true" ]
+  [ "$(yq -p json -r '.route + " " + .by + " " + (.again | tostring)' "$req")" = "fix-core-report shell:person true" ]
   [ "$(yq -p json -r '.event' "$req")" = "$(cat "$EV/abcde23456/2026-10.jsonl")" ]
   [[ "$(basename "$req")" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-7 ]]
   [ "$(yq -p json -r 'has("note")' "$req")" = false ]
@@ -421,7 +421,7 @@ redispatch_log() {
 }
 
 @test "landing (04): ls shows the step; show the land: steps and the approvals; stop on a waiting run is the marker and SIGUSR1" {
-  EXTRA='"step":"merge","land":["merge","install"],"verify":["agm","work","run","fix-r-1","core","--","packages/core/tests/all"],"approvals":["01a16b00-0000-7000-8000-0000000a0001"],"landed":[]' \
+  EXTRA='"step":"merge","land":["merge","install"],"verify":["agm","job","run","fix-r-1","core","--","packages/core/tests/all"],"approvals":["01a16b00-0000-7000-8000-0000000a0001"],"landed":[]' \
     fixture "$ID1" auth-required
   EXTRA='"step":"verify"' fixture "$ID2" working
   ag ls
@@ -429,7 +429,7 @@ redispatch_log() {
   [[ "${lines[1]}" == "0000bbb2	"*"	working (verify)	"* ]]
   ag show 0000aaa1
   [ -z "$stderr" ]  # yq 4.48+ warns on -p json of a .json file with no -o (r-20261024-3)
-  [[ "$output" == *$'\nLand: merge, install (verify: agm work run fix-r-1 core -- packages/core/tests/all; now: merge)\n'* ]]
+  [[ "$output" == *$'\nLand: merge, install (verify: agm job run fix-r-1 core -- packages/core/tests/all; now: merge)\n'* ]]
   [[ "$output" == *$'\nApprovals:\n  - 01a16b00-0000-7000-8000-0000000a0001  (agm message show 000a0001)'* ]]
   # anfsd: a process that notes each SIGUSR1
   bash -c 'trap "echo usr1 >> \"$1\"" USR1; while :; do sleep 0.1; done' _ "$T/usr1" &

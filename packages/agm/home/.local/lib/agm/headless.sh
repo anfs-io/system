@@ -138,7 +138,7 @@ _agm_headless_show() {
   # the record, once: each field below is read from it
   rec=$(anfsd_run_read "$run" record)
   IFS=$'\t' read -r id state reason detail rule space sid h model etype subj actor ev job repos cwd sub st en ex pid pgid att ret < <(
-    yq -p json -o tsv '[.id, .state, .reason, .detail, .rule, .space, .space_id, .harness, .model,
+    yq -p json -o tsv '[.id, .state, .reason, .detail, .route, .space, .space_id, .harness, .model,
       .event_type, .subject, .actor, .event, .job, ((.repos // []) | join(" ")), .cwd, .submitted, .started, .ended,
       .exit, .pid, .pgid, .attempt, .retries] | map(. // "" | tostring | sub("^$"; "-"))' <<< "$rec")
   _v() { [[ "$1" == - ]] && REPLY="" || REPLY="$1"; }

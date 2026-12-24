@@ -10,7 +10,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
   local anfs="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
-  unset ANFS_WORK ANFS_WORK_SAID ANFS_SCOPE ANFS_SCOPE_RUN ANFS_SOURCES_HOME
+  unset ANFS_JOB ANFS_JOB_SAID ANFS_SCOPE ANFS_SCOPE_RUN ANFS_SOURCES_HOME
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_DATA_HOME="$T/home/.local/share"

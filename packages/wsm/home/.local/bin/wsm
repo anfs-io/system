@@ -43,8 +43,8 @@ if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
   done
   _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
 fi
-# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
+# A job's copy of this tool runs instead when ANFS_JOB names one (lib/anfs/job.sh)
+[ -z "${ANFS_JOB:-}" ] || [ ! -f "$_anfs_lib/job.sh" ] || . "$_anfs_lib/job.sh"
 
 # Paths, sources and the command line come from anfs
 if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
@@ -5833,11 +5833,11 @@ _rm_exists() { [[ -n "${RM_IDS[$1]:-}" ]]; }
 # The working trees of clone <dir> other than its own, one path a line
 _rm_worktrees() { git -C "$1" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | tail -n +2; }
 
-# The jobs (agm work: <the work home>/<job>/.job.yml, anfs_work_home) with a repo whose origin is <dir> or its
+# The jobs (agm job: <the jobs home>/<job>/.job.yml, anfs_jobs_home) with a repo whose origin is <dir> or its
 # canonical form <canon>: "<file> US <origin as recorded>" a line
 _rm_jobs() {
   local f o home
-  anfs_work_home
+  anfs_jobs_home
   home="$REPLY"
   for f in "$home"/*/.job.yml; do
     [[ -f "$f" ]] && { grep -qF -- "$1" "$f" || grep -qF -- "$2" "$f"; } 2>/dev/null || continue

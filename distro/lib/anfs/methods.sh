@@ -26,8 +26,8 @@
 # other method "experimental" (the compatibility policy: core AGENTS.md, "The toolkit API").
 #
 # THE MAPPING. A method is the tool's name, then the command's words, joined by dots (CLI_TOOL's
-# spaces too; a word's - is _): pmm image list is pmm.image.list, agm work's run is
-# agm.work.run, anfs bus test anfs.bus.test_notify. Its params, by name:
+# spaces too; a word's - is _): pmm image list is pmm.image.list, agm job's run is
+# agm.job.run, anfs bus test anfs.bus.test_notify. Its params, by name:
 #   an --opt           its long name without the dashes, - as _ (--dry-run: dry_run); the short
 #                      one's letter when it has none. A flag is a boolean (true adds it); a
 #                      value option a string or a number; one declared repeatable (its kind

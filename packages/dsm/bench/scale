@@ -91,7 +91,7 @@ make_store() {
         ANFS_LOG ANFS_EVENT_LOG GIT_CONFIG_NOSYSTEM ANFS_MACHINE_DEFAULT; do
         printf 'export %s=%q\n' "$v" "${!v:-}"
       done
-      printf 'unset DSM_CACHE_HOME DSM_INDEX DSM_UI_URL ANFS_WORK\n'
+      printf 'unset DSM_CACHE_HOME DSM_INDEX DSM_UI_URL ANFS_JOB\n'
     } > "$t/env.sh"
     awk -v a="$t0" -v b="$EPOCHREALTIME" -v n="$n" 'BEGIN { printf "scale: made the store of %d items in %.0f s\n", n, b - a }' >&2
   )

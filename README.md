@@ -243,7 +243,7 @@ anfsd also runs **dispatch routes**: a space's `space.yml` says which events wak
 (`anfsd.routes`, each `on:` and `wake: coordinator`), what its headless sessions get
 (`agm.coordinator`: model, budget, tools) and what they may reach beyond their job
 (`anfsd.access`), and anfsd starts a headless session of the coordinator's harness with the
-route's brief in an `agm work` job, supervised, with nobody watching; its life is `run.*` events.
+route's brief in an `agm job` job, supervised, with nobody watching; its life is `run.*` events.
 `agm session ls --headless` lists them (`show`, `logs` and `rm` take one's id), `agm session
 create --event <id>` asks for one, `agm dispatch route ls|pause|resume|show` and `agm dispatch -n`
 (the dry check). What one commits lands (merge, install, push) as the space's `anfsd.approvals`
@@ -283,7 +283,7 @@ also works on its own.
 
 The repo's `skills/` holds the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `dsm`, `orient`). The tooling for
 working on anfs (the git hooks, the test boxes and the end-to-end round trips; jobs are agm's `agm
-work`) is the `dev` package of the `anfs/anfs` source ([anfs-io/.anfs](https://github.com/anfs-io/.anfs)).
+job`) is the `dev` package of the `anfs/anfs` source ([anfs-io/.anfs](https://github.com/anfs-io/.anfs)).
 
 ## Sources
 

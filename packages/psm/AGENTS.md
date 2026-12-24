@@ -128,7 +128,7 @@ canonical. What each harness reads, checked 2026-12-14:
 ## Live means the checkout's branch
 
 A linked skill is whatever branch its source's main checkout is on, in every session, as for a
-stowed package. Work is done in worktrees (agm's guard: a job's worktrees, `agm work`): a skill changes everywhere when its branch
+stowed package. Work is done in worktrees (agm's guard: a job's worktrees, `agm job`): a skill changes everywhere when its branch
 is merged into the checkout, not before. A source checked out on a feature branch serves that
 branch's skills to every agent on this machine.
 

@@ -5,7 +5,7 @@
 # A temp HOME; nothing runs a suite.
 # Run: bats packages/core/tests/affected.bats </dev/null
 
-unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
@@ -17,7 +17,7 @@ packages/core/tests/rpc.bats
 packages/core/tests/settings.bats
 packages/core/tests/stacks.bats
 packages/core/tests/system.bats
-packages/core/tests/work.bats"
+packages/core/tests/job.bats"
 
 setup() {
   SRC="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"

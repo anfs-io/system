@@ -516,10 +516,10 @@ under them.
 
 ### job
 
-One piece of work in its own git worktrees, all on one branch (`agm work`): an agent session
+One piece of work in its own git worktrees, all on one branch (`agm job`): an agent session
 anfsd started works in one, and so can you.
 
-- See: [agm](../../packages/agm/README.md#jobs-agm-work)
+- See: [agm](../../packages/agm/README.md#jobs-agm-job)
 
 ## The dashboard
 

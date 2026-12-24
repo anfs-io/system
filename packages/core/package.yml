@@ -4,7 +4,7 @@ description: "anfs's settings, shell helpers and git hook pieces"
 # anfs/core (anfs/anfs before anfs-mku3m: packages/anfs is its stub now) is what anfs puts in your
 # home beside the installed anfs (core's distro/: the anfs
 # command, the library every tool shares and the package installer, from Homebrew or a checkout):
-# its settings, the shell helpers and the git hook pieces (since anfs-x11ls jobs, agm work, are
+# its settings, the shell helpers and the git hook pieces (since anfs-x11ls jobs, agm job, are
 # agm's, and iso anfs/iso's; anfs source pull wires a source to the runner). It depends on ppm's package (its
 # settings and shell helpers). The toolkit (every tool and the software they run on) is the stack
 # anfs/system (stacks/system/stack.yml),

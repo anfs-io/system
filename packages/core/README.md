@@ -126,9 +126,9 @@ branch tracking origin's. With no ref a source is on its default branch (one lef
 back). A detached source with commits no branch or tag has is not moved: they are named, with how
 to keep them. This is how a host follows anfs's stable release while another stays on main.
 
-Jobs (`agm work`: worktrees under `<work>/<job>/`, on one branch) are agm's since anfs-x11ls
-(anfs/agm's README, "Jobs: agm work"); `ANFS_WORK=<job> <tool>` (a job's copy of a tool) stays
-core's (`lib/anfs/work.sh`).
+Jobs (`agm job`: worktrees under `<work>/<job>/`, on one branch) are agm's since anfs-x11ls
+(anfs/agm's README, "Jobs: agm job"); `ANFS_JOB=<job> <tool>` (a job's copy of a tool) stays
+core's (`lib/anfs/job.sh`).
 
 `tests/` holds the bats suites for `lib/anfs` (see AGENTS.md, Testing); the end-to-end round
 trips are in the anfs-dev source.

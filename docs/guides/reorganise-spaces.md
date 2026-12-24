@@ -31,7 +31,7 @@ repo     acme/website -> acme/marketing/website
 edit     ~/.local/share/anfs/sources/acme/anfs/spaces/space.yml: its entry out (1 line)
 edit     ~/.local/share/anfs/sources/acme/anfs/spaces/marketing/space.yml: the entry in
 move     ~/.local/share/anfs/spaces/acme/website -> ~/.local/share/anfs/spaces/acme/marketing/website (one rename: its changes, stashes and branches with it)
-repair   ~/.local/share/anfs/work/new-pages/website (a worktree of it: git worktree repair)
+repair   ~/.local/share/anfs/jobs/new-pages/website (a worktree of it: git worktree repair)
 commit   ~/.local/share/anfs/sources/acme/anfs (not committed: --commit does it)
 ```
 

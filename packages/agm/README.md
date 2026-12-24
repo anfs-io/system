@@ -25,7 +25,7 @@ agm session create --event <id>   # one for an event of the log (was agm redispa
 agm dispatch pause|resume|show    # the bus's pause
 agm dispatch route ls        # space.yml's anfsd.routes, as anfsd reads them
 agm dispatch -n <event...>   # the dry check: what each route would do with it (anfsd match)
-agm work new|add|ls|show|path|cd|env|run|rm   # jobs: worktrees on one branch (was anfs work)
+agm job new|add|ls|show|path|cd|env|run|rm    # jobs: worktrees on one branch (was anfs work)
 agm interaction create|ls       # interaction candidates (was anfs interaction)
 agm message ls|show|answer|send|count  # messages (kind unhandled: what no route ran) for a space's coordinator and the person
 agm help coordinator|harnesses|hosts|guard|hooks|jobs
@@ -102,16 +102,16 @@ agm help coordinator|harnesses|hosts|guard|hooks|jobs
   `message.sent` (kind approval), which anfsd acts on. A policy, a push under `push: person` and
   `--through push` are typed back at the terminal here (never with `-y`, never through the API).
 - Tests: `bats tests/agm.bats tests/coordinator.bats tests/listen.bats tests/listen-idle.bats
-  tests/headless.bats tests/guard.bats tests/hooks.bats tests/work.bats tests/interaction.bats
+  tests/headless.bats tests/guard.bats tests/hooks.bats tests/job.bats tests/interaction.bats
   tests/upgrade.bats tests/message.bats </dev/null` (a temp HOME, stub ppm, psm, wsm, harness adapter and session
-  host; work.bats: sources cloned from local bare repos, the real wsm).
+  host; job.bats: sources cloned from local bare repos, the real wsm).
 - `anfs tool validate agm`.
 
-## Jobs: agm work
+## Jobs: agm job
 
-`agm work` (lib/agm/work.sh; `agm work cd` is agm's shell function, `~/.config/sh/20-tools/agm.sh`,
+`agm job` (lib/agm/job.sh; `agm job cd` is agm's shell function, `~/.config/sh/20-tools/agm.sh`,
 through `_anfs_cd`). It was `anfs work` (anfs/anfs's `anfs-work`) until anfs-x11ls: jobs are
-agents' work. anfsd's dispatch runs a rule's `job:` in a job (`agm work new`, `path`, `env`), on
+agents' work. anfsd's dispatch runs a rule's `job:` in a job (`agm job new`, `path`, `env`), on
 any host: anfs/anfsd depends on anfs/agm.
 
 Work on the toolkit is done in jobs, never in the checkouts under `~/.local/share/anfs/sources/`:
@@ -120,8 +120,8 @@ directory holding a git worktree of every repo the work touches, all on one bran
 job:
 
 ```
-<work home>/                  $XDG_DATA_HOME/anfs/work, a standard (no setting; elsewhere is
-                              your own link): ~/.local/share/anfs/work
+<jobs home>/                  $XDG_DATA_HOME/anfs/jobs, a standard (no setting; elsewhere is
+                              your own link): ~/.local/share/anfs/jobs
   <job>/                      the job's name is the branch's name
     kernel/  extensions/  anfs/  worktrees of the clones under sources/, named by label
     docs/                     a worktree of a repository a space clones
@@ -130,21 +130,21 @@ job:
 ```
 
 ```
-agm work new <job> [repo...] [--from REF]   worktrees on a new branch <job> (default: anfs/kernel)
-agm work add <job> <repo...>                another repo joins the job, on the same branch
-agm work list                               JOB BRANCH REPOS STATUS NUMBER (keys: job, branch,
+agm job new <job> [repo...] [--from REF]    worktrees on a new branch <job> (default: anfs/kernel)
+agm job add <job> <repo...>                 another repo joins the job, on the same branch
+agm job list                                JOB BRANCH REPOS STATUS NUMBER (keys: job, branch,
                                             repos[], status, number)
-agm work show <job>                         each repo: path, branch, ahead of main, dirty; the env
-agm work path <job> [repo]                  the job's directory, or one repo's worktree
-agm work cd <job> [repo]                    the same, through agm's shell function
-agm work env <job>                          the isolation variables, as export lines
-agm work run <job> [repo] -- <cmd...>       a command with them set, in the job's directory or
+agm job show <job>                          each repo: path, branch, ahead of main, dirty; the env
+agm job path <job> [repo]                   the job's directory, or one repo's worktree
+agm job cd <job> [repo]                     the same, through agm's shell function
+agm job env <job>                           the isolation variables, as export lines
+agm job run <job> [repo] -- <cmd...>        a command with them set, in the job's directory or
                                             a repo's worktree (run a kernel -- bats packages/...)
-agm work merge <job>                        fast-forward each repo's main to the branch, checked
+agm job merge <job>                         fast-forward each repo's main to the branch, checked
                                             first (REPO STATUS AHEAD FROM TO SOURCE; keys: repo,
                                             status, ahead, from, to, source, main, base, head:
                                             from and to short, base and head whole)
-agm work remove [-f] [-y] <job>             worktrees, merged branches, the directory
+agm job remove [-f] [-y] <job>              worktrees, merged branches, the directory
 ```
 
 - A repo is a source's alias (`core`, `stack`, `anfs-dev`, `rjayroach`) or the name of a repository an
@@ -162,7 +162,7 @@ agm work remove [-f] [-y] <job>             worktrees, merged branches, the dire
 - `merge` lands a job (anfsd's `land/perform.go` checks, moved here: anfs-591ku). Every repo is
   checked before any is merged, and one that fails a check merges none: its worktree has no
   uncommitted changes and is at the branch's tip; the clone it came from is on its main with a
-  clean tracked tree; the branch is a fast-forward of main (else it says to rebase: `agm work run
+  clean tracked tree; the branch is a fast-forward of main (else it says to rebase: `agm job run
   <job> <repo> -- git rebase main`). Then `git merge --ff-only` of the commit checked, in each
   repo with commits (one with none is `nothing to merge`); a merge that still fails names the
   repos merged before it (nothing is rolled back). Each source whose main moved is a
@@ -175,22 +175,22 @@ agm work remove [-f] [-y] <job>             worktrees, merged branches, the dire
   (`anfs_confirm`; `-y` does not ask). It deletes each branch that is merged into main (with
   `-f`, the others too), the directory and the job's `TMPDIR` and `PMM_SOCK_DIR`, so the next job
   of that number starts empty.
-- The number is chosen under a lock (`<work home>/.numbers.lock`), so jobs made at the same
+- The number is chosen under a lock (`<jobs home>/.numbers.lock`), so jobs made at the same
   moment get different ones.
 
 ### Isolation: what a job's tests may share
 
-Each job gets a number at `new`, the lowest free one from 1, kept in `.job.yml`. `agm work env`
+Each job gets a number at `new`, the lowest free one from 1, kept in `.job.yml`. `agm job env`
 and `run` derive from it, and core's test helpers and e2e scripts use these when they are set:
 
 | Variable | Value | Why |
 | --- | --- | --- |
-| `ANFS_WORK_JOB` | the job's name | so a helper can tell it runs inside a job |
-| `ANFS_WORK_NUMBER` | the job's number | names that must differ per job (the harness's containers) |
+| `ANFS_JOB_NAME` | the job's name | so a helper can tell it runs inside a job |
+| `ANFS_JOB_NUMBER` | the job's number | names that must differ per job (the harness's containers) |
 | `ROUNDTRIP_SRC_ROOT` | `<work>/<job>` | the round trips test this job's trees |
-| `PMM_SOCK_DIR` | `/tmp/pmm-work-<uid>-<n>` | never the live `/tmp/pmm-<uid>` |
+| `PMM_SOCK_DIR` | `/tmp/pmm-job-<uid>-<n>` | never the live `/tmp/pmm-<uid>` |
 | `PMM_SSH_PORT_BASE` | `2222 + 100 × n` | two jobs' machines never want the same port |
-| `TMPDIR` | `/tmp/anfs-work-<uid>-<n>` | temp homes are found and cleaned per job |
+| `TMPDIR` | `/tmp/anfs-job-<uid>-<n>` | temp homes are found and cleaned per job |
 
 - The round trips take a source the job does not hold (of `kernel`, `extensions` and `anfs`) from the installed
   sources, by label.
@@ -198,20 +198,20 @@ and `run` derive from it, and core's test helpers and e2e scripts use these when
   once. The bats helpers use a temp one; only an e2e reads the real store.
 - tart allows two macOS guests in all, and the live install may be using one: `roundtrip-macos`
   takes a host-wide lock (`$ANFS_STATE_HOME/work/tart.lock`) and says who holds it.
-- podman is shared: the harness adds `ANFS_WORK_NUMBER` to its containers' names.
+- podman is shared: the harness adds `ANFS_JOB_NUMBER` to its containers' names.
 - No test in any of core's suites may name `/tmp/pmm-$(id -u)`, a real `*_HOME` or use a broad
   `pkill`; a bats test in core's anfs suite (`isolation.bats`) greps for them.
 
-### Trying a job's code on live data: `ANFS_WORK`
+### Trying a job's code on live data: `ANFS_JOB`
 
-`ANFS_WORK=<job> <tool> ...` runs the job's copy of an installed tool (`pcm`, `ppm`, `agm work`,
+`ANFS_JOB=<job> <tool> ...` runs the job's copy of an installed tool (`pcm`, `ppm`, `agm job`,
 stack's tools, ...), with the job's libraries, against this machine's real sources, settings and
-data: `ANFS_WORK=config-03 pcm list`. It says `anfs: running job <job>` once on stderr. A tool the
+data: `ANFS_JOB=config-03 pcm list`. It says `anfs: running job <job>` once on stderr. A tool the
 job has no copy of runs as installed (with the job's `lib/anfs` when the job has core); a job that
 does not exist is exit 64. It is read from the environment only, never a settings file. Anything
 the command changes is changed for real, so it is for trying a branch by hand, not for tests:
-`agm work run` unsets it and `agm work env` starts with `unset ANFS_WORK ANFS_WORK_SAID
+`agm job run` unsets it and `agm job env` starts with `unset ANFS_JOB ANFS_JOB_SAID
 ANFS_EVENT_SPOOL`, and every test helper unsets it too. `ANFS_EVENT_SPOOL` (a run anfsd
 dispatched: its own spool) goes with it, so the tests a run starts never log into the run's spool
-as the run. The rules are core's (`lib/anfs/work.sh`; core AGENTS.md, "Running
-a job's code: ANFS_WORK").
+as the run. The rules are core's (`lib/anfs/job.sh`; core AGENTS.md, "Running
+a job's code: ANFS_JOB").

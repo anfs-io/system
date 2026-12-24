@@ -2,7 +2,7 @@ version: 0.52.0-dev.1
 author: rjayroach
 description: "agm, the agent manager: harnesses, what each runs, and each space's coordinator"
 categories: [ai]
-# anfs: its library and shell helpers (_anfs_cd, which agm work cd calls); wsm: the spaces
+# anfs: its library and shell helpers (_anfs_cd, which agm job cd calls); wsm: the spaces
 # (their agm: block, skills, the leases, the repositories a job can hold); psm: the user
 # scope's skills (agm apply). The pause is the bus's (anfs-1e99h): agm dispatch pause and resume write
 # dispatch.pause in agm's KV bucket through anfs/nats's kv.sh (~/.local/lib/anfs.d/nats), used when
@@ -12,7 +12,7 @@ categories: [ai]
 # operations, never its files; without it, no state to read and what asks anfsd is 69) and needs
 # anfsd only to act (anfsd routes, match, render), so agm is in the base and
 # anfsd is not a dependency. anfs/anfsd
-# depends on agm: its dispatch runs agm work new, path and env for a rule's job:, so every host
+# depends on agm: its dispatch runs agm job new, path and env for a rule's job:, so every host
 # that runs anfsd has them
 depends:
   - core
@@ -20,7 +20,7 @@ depends:
   - psm
 # ~/.local/lib/agm is one link: its libraries, sourced by agm: the headless sessions (headless.sh),
 # dispatch (dispatch.sh: the pause, the routes, the dry check), the
-# guard (guard.sh), lifecycle hooks (hooks.sh), jobs (work.sh), interaction candidates
+# guard (guard.sh), lifecycle hooks (hooks.sh), jobs (job.sh), interaction candidates
 # (interaction.sh), messages (message.sh), sessions (sessions.sh) and the coordinator
 # (coordinator.sh). ~/.local/share/agm/coordinator.md: the coordinator's instructions, agm's
 links: [.local/lib/agm/]
@@ -43,7 +43,7 @@ meta:
     - {name: sessions, class: state, noun: session}
     - {name: harnesses, class: state, noun: harness}
     - {name: messages, class: state, noun: message}
-    - {name: work, class: state, noun: work}
+    - {name: jobs, class: state, noun: job}
     - {name: interactions, class: state, noun: interaction}
     - {name: dispatch, class: state, noun: dispatch}
     - {name: routes, class: state, noun: route}

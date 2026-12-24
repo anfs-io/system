@@ -44,8 +44,8 @@ always under `<root>/<id>/` (`<root>/lgat/marketing/social`; org anfs's root spa
 
 ### The homes
 
-Two folders hold your work: the spaces' home and the work home (agm's jobs,
-`$XDG_DATA_HOME/anfs/work`). Both are XDG's, a standard with no setting: wsm moves neither, and
+Two folders hold your work: the spaces' home and the jobs home (agm's jobs,
+`$XDG_DATA_HOME/anfs/jobs`). Both are XDG's, a standard with no setting: wsm moves neither, and
 wanted elsewhere, that path is your own link (anfs-72pd1), e.g. `ln -s /big/disk/spaces
 ~/.local/share/anfs/spaces` before the first `wsm install`. No command says where they are: the
 path is the standard.

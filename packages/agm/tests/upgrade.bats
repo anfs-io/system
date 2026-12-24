@@ -8,7 +8,7 @@
 # temp HOME's (anfs/nats's real.bash: the pinned binaries, never this machine's NATS or dispatch).
 #   bats packages/agm/tests/upgrade.bats </dev/null
 
-unset ANFS_WORK ANFS_WORK_SAID
+unset ANFS_JOB ANFS_JOB_SAID
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 load ../../core/tests/not
@@ -59,7 +59,7 @@ paused() { [[ "$(pause_get)" == '{"paused":true,'* ]]; }
 # A run record of <id> in <state>
 fixture() {
   mkdir -p "$RUNS/$1"
-  printf '{"id":"%s","rule":"r","space":"s","harness":"h","state":"%s","submitted":"2026-12-23T00:00:00.000Z"}\n' "$1" "$2" > "$RUNS/$1/run.json"
+  printf '{"id":"%s","route":"r","space":"s","harness":"h","state":"%s","submitted":"2026-12-23T00:00:00.000Z"}\n' "$1" "$2" > "$RUNS/$1/run.json"
 }
 
 up() { run --separate-stderr agm __upgrade "$@" </dev/null; }

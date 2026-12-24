@@ -9,7 +9,7 @@ module Anfs
       # the agent manager: harnesses, what each runs, and each space's coordinator
       #
       # The tool agm (anfs/agm). agm: 1 method, the groups harness, session, mcp, guard, skip, hook,
-      # section, config, git, dispatch, message, work, interaction, validate.
+      # section, config, git, dispatch, message, job, interaction, validate.
       class Agm < ::Anfs::SDK::Tool
         # The agm harness commands
         def harness
@@ -66,9 +66,9 @@ module Anfs
           @message ||= Message.new(@client)
         end
 
-        # The agm work commands
-        def work
-          @work ||= Work.new(@client)
+        # The agm job commands
+        def job
+          @job ||= Job.new(@client)
         end
 
         # The agm interaction commands
@@ -2305,7 +2305,7 @@ module Anfs
           # @param to [String, Numeric] A SPACE, or person (with --ask) (TO)
           # @param kind [String, Numeric] note (the default) or report (KIND)
           # @param ask [String, Numeric] Ask the person for merge, install or push of --job (STEP)
-          # @param job [String, Numeric] The job (agm work ls) (JOB)
+          # @param job [String, Numeric] The job (agm job ls) (JOB)
           # @param repo [String, Numeric, Array<String, Numeric>] One of its repos (again for more) (REPO;
           #   repeatable)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2361,9 +2361,9 @@ module Anfs
           end
         end
 
-        # agm work: 10 methods
-        class Work < ::Anfs::SDK::Tool
-          # The result of agm.work.list: a row with the fields branch (String, nil), job (String, nil), number
+        # agm job: 10 methods
+        class Job < ::Anfs::SDK::Tool
+          # The result of agm.job.list: a row with the fields branch (String, nil), job (String, nil), number
           # (String, nil), repos (Array<String>), status (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             branch: nil,
@@ -2373,8 +2373,8 @@ module Anfs
             status: nil
           )
 
-          # The result of agm.work.show: the object with the fields created (String, nil), dir (String, nil),
-          # env (Array<String>), job (String, nil), number (Numeric, nil), repos (Array<Hash>), status (String,
+          # The result of agm.job.show: the object with the fields created (String, nil), dir (String, nil), env
+          # (Array<String>), job (String, nil), number (Numeric, nil), repos (Array<Hash>), status (String,
           # nil).
           #
           # ShowResult::ReposItem: ahead (String, nil), branch (String, nil), main (String, nil), name (String,
@@ -2397,7 +2397,7 @@ module Anfs
             status: nil
           )
 
-          # The result of agm.work.merge: a row with the fields ahead (Numeric, nil), base (String, nil), from
+          # The result of agm.job.merge: a row with the fields ahead (Numeric, nil), base (String, nil), from
           # (String, nil), head (String, nil), main (String, nil), repo (String, nil), source (String, nil),
           # status (String, nil), to (String, nil).
           MergeResult = ::Anfs::SDK::Result.define(
@@ -2421,7 +2421,7 @@ module Anfs
           # organisation's default source (rjayroach). With no repo: anfs/kernel. -n
           # prints the plan (the directory, each worktree and branch) and makes nothing
           #
-          # Method agm.work.new (agm work new). Grant: write. Package: anfs/agm.
+          # Method agm.job.new (agm job new). Grant: write. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Print the plan: the job's directory and number, each worktree and branch;
@@ -2448,7 +2448,7 @@ module Anfs
               "job" => job,
               "repo" => repo
             }
-            call("agm.work.new", params, &)
+            call("agm.job.new", params, &)
           end
 
           # Another repo joins a job: a worktree on the job's branch
@@ -2456,7 +2456,7 @@ module Anfs
           # Another repo joins a job: a worktree on the job's branch. -n prints the
           # plan and makes nothing
           #
-          # Method agm.work.add (agm work add). Grant: write. Package: anfs/agm.
+          # Method agm.job.add (agm job add). Grant: write. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Print the plan: each worktree and branch; make nothing
@@ -2479,14 +2479,14 @@ module Anfs
               "job" => job,
               "repo" => repo
             }
-            call("agm.work.add", params, &)
+            call("agm.job.add", params, &)
           end
 
           # Every job: its branch, repos, status and number
           #
           # A job's status is the worst of its repos': missing, dirty, ahead N, clean, merged
           #
-          # Method agm.work.list (agm work list; aliases: ls). Grant: read. Package: anfs/agm.
+          # Method agm.job.list (agm job list; aliases: ls). Grant: read. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2537,14 +2537,14 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("agm.work.list", params, &)
+            call("agm.job.list", params, &)
           end
 
           # One job: its repos' worktrees and branches, its number and variables
           #
           # Each repo: its worktree, branch, commits ahead of main and whether it is dirty.
           #
-          # Method agm.work.show (agm work show). Grant: read. Package: anfs/agm.
+          # Method agm.job.show (agm job show). Grant: read. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2561,12 +2561,12 @@ module Anfs
               "yes" => yes,
               "job" => job
             }
-            call("agm.work.show", params, &)
+            call("agm.job.show", params, &)
           end
 
           # The job's directory, or one repo's worktree in it
           #
-          # Method agm.work.path (agm work path). Grant: read. Package: anfs/agm.
+          # Method agm.job.path (agm job path). Grant: read. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2586,14 +2586,14 @@ module Anfs
               "job" => job,
               "repo" => repo
             }
-            call("agm.work.path", params, &)
+            call("agm.job.path", params, &)
           end
 
           # Go to the job's directory, or a repo's worktree
           #
           # It needs agm's shell function (~/.config/sh/20-tools/agm.sh).
           #
-          # Method agm.work.cd (agm work cd). Grant: terminal (it needs a person at a terminal: raises
+          # Method agm.job.cd (agm job cd). Grant: terminal (it needs a person at a terminal: raises
           # NeedsTerminal). Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
@@ -2614,15 +2614,15 @@ module Anfs
               "job" => job,
               "repo" => repo
             }
-            call("agm.work.cd", params, &)
+            call("agm.job.cd", params, &)
           end
 
           # The job's isolation variables as export lines
           #
-          # After unset ANFS_WORK ANFS_WORK_SAID ANFS_EVENT_SPOOL:
-          # eval "$(agm work env <job>)"
+          # After unset ANFS_JOB ANFS_JOB_SAID ANFS_EVENT_SPOOL:
+          # eval "$(agm job env <job>)"
           #
-          # Method agm.work.env (agm work env). Grant: write. Package: anfs/agm.
+          # Method agm.job.env (agm job env). Grant: write. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2639,15 +2639,15 @@ module Anfs
               "yes" => yes,
               "job" => job
             }
-            call("agm.work.env", params, &)
+            call("agm.job.env", params, &)
           end
 
           # Run a command with the job's variables set
           #
           # In the job's directory, or in one repo's worktree; the command's exit status is
-          # run's: agm work run <job> [repo] -- <cmd...>
+          # run's: agm job run <job> [repo] -- <cmd...>
           #
-          # Method agm.work.run (agm work run). Grant: write. Package: anfs/agm.
+          # Method agm.job.run (agm job run). Grant: write. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2670,7 +2670,7 @@ module Anfs
               "cmd" => cmd,
               "passthrough" => passthrough
             }
-            call("agm.work.run", params, &)
+            call("agm.job.run", params, &)
           end
 
           # Fast-forward the job's branch into each repo's main, checked first
@@ -2683,7 +2683,7 @@ module Anfs
           # alone. Never pushes: that stays the person's (anfs source push). -n checks
           # the same, prints the rows (STATUS would merge) and merges nothing
           #
-          # Method agm.work.merge (agm work merge). Grant: write. Package: anfs/agm.
+          # Method agm.job.merge (agm job merge). Grant: write. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Check every repo and print the rows (would merge, nothing to merge); merge
@@ -2749,7 +2749,7 @@ module Anfs
               "offset" => offset,
               "job" => job
             }
-            call("agm.work.merge", params, &)
+            call("agm.job.merge", params, &)
           end
 
           # Remove the worktrees, the branches merged into main, and the directory
@@ -2760,7 +2760,7 @@ module Anfs
           # goes; under -f what would be lost) and removes nothing; with -f and work
           # to lose, the plan comes before the question
           #
-          # Method agm.work.remove (agm work remove; aliases: rm). Grant: write. Package: anfs/agm.
+          # Method agm.job.remove (agm job remove; aliases: rm). Grant: write. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Print the plan: each worktree, branch and directory that goes; remove
@@ -2784,7 +2784,7 @@ module Anfs
               "yes" => yes,
               "job" => job
             }
-            call("agm.work.remove", params, &)
+            call("agm.job.remove", params, &)
           end
         end
 

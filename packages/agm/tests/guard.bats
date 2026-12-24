@@ -5,7 +5,7 @@
 # the repositories are real git repos in the temp dir. Nothing of this machine's is read.
 #   bats packages/agm/tests/guard.bats </dev/null
 
-unset ANFS_WORK ANFS_WORK_SAID
+unset ANFS_JOB ANFS_JOB_SAID
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AGM_AGENT_DIR DSM_AGENT
 
 bats_require_minimum_version 1.5.0
