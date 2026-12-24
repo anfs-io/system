@@ -401,7 +401,7 @@ that says it is one and ships its adapter.
 The one standing position in each space, held by one agent session at a time: it handles what
 arrives for the space, its events and its messages, and is your first point of contact.
 
-- Avoid: owner agent, interactive coordinator, resident coordinator, the coordinator of <organisation> (say the anfs space's coordinator)
+- Avoid: owner agent, interactive coordinator, resident coordinator, long-running agent, resident agent, always-on agent, the coordinator of <organisation> (say the anfs space's coordinator)
 - See: [Overview](../architecture/overview.md#agents)
 
 ### dispatch
