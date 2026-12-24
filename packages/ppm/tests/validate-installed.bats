@@ -1,9 +1,10 @@
 #!/usr/bin/env bats
-# ppm check: every installed package's links, read-only: ok, missing, wrong, in the way, missing
-# src, gone; the layer rule (a higher installed layer's link is ok for the lower one); patterns;
-# exit 1 when any is not ok. ppm's libs and anfs's are sourced from this clone; HOME, the sources
-# and the trackers are the test's.
-# Run: bats packages/ppm/tests/check.bats
+# ppm validate installed (the validate group's, anfs-g2buy; lib/ppm/validate-installed.sh): every
+# installed package's links, read-only, a row each (rule link): ok; missing, wrong, in the way,
+# missing src a fail; gone a warn; the layer rule (a higher installed layer's link is ok for the
+# lower one); the names given; exit 1 on a fail. ppm's libs and anfs's are sourced from this
+# clone; HOME, the sources and the trackers are the test's.
+# Run: timeout 120 bats packages/ppm/tests/validate-installed.bats </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -39,7 +40,7 @@ setup() {
   source "$anfs/platform.sh"
   source "$lib/platform.sh"
   source "$lib/packages.sh"
-  source "$lib/check.sh"
+  source "$lib/validate-installed.sh"
   collect_repos() {
     anfs_sources packages
     REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
@@ -47,11 +48,12 @@ setup() {
   }
   PPM_INSTALLED_DIR="$HOME/.local/state/ppm/installed"
   mkdir -p "$PPM_INSTALLED_DIR"
-  cli_cmd check "Verify" --opt "-a --all: Every path" \
-    --table "PACKAGE:package STATUS:status PATH:path :layer :target"
+  # the group's sub-command, as cli.sh declares it
+  cli_cmd "validate installed" "Links" --arg "[name...]" --opt "-a --all: Every row" --opt "--strict: A warn fails" \
+    --table "$_CLI_VALIDATE_TABLE"
 }
 
-check() { cli_run check "$@"; }
+check() { cli_run "validate installed" "$@"; }
 
 # pkg <repo> <name> <file>...: a package in a source with those files under home/
 pkg() {
@@ -81,21 +83,29 @@ fixture() {
   link stack git .gitconfig; link stack git .config/git/ignore; link stack zsh .zshrc
 }
 
-state() { yq -p json -r ".[] | select(.package == \"$1\" and .path == \"$HOME/$2\") | .status + \" \" + (.layer // \"-\")" <<< "$output"; }
+# the row of package <q>'s path <p>: its state (ok, or the detail's word after the path) and the layer
+# that holds it (-: none)
+state() {
+  jq -r --arg q "$1" --arg f "$HOME/$2" '.[] | select(.thing == $q and .file == $f) | .detail as $d
+    | if ($d | test(": held by the layer of ")) then "ok " + ($d | sub(".*: held by the layer of "; ""))
+      elif ($d | test(": ")) then ($d | sub("^[^:]*: "; "") | sub(" \\(.*$"; "")) + " -"
+      else "ok -" end' <<< "$output"
+}
 
-@test "check: every link in place is ok, exit 0; a terminal lists none, the summary counts them" {
+@test "every link in place is ok, exit 0; a terminal lists none, the summary counts them" {
   fixture
   ANFS_TABLE=json run check
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -r '[.[] | .status] | unique | join(",")' <<< "$output")" = ok ]
-  [ "$(yq -p json -r 'length' <<< "$output")" = 3 ]
+  [ "$(jq -r '[.[] | .status] | unique | join(",")' <<< "$output")" = ok ]
+  [ "$(jq -r 'length' <<< "$output")" = 3 ]
+  [ "$(jq -r '[.[] | .rule + " " + .field] | unique | join(",")' <<< "$output")" = "link files" ]
   ANFS_TABLE=aligned run check
   [ "$status" -eq 0 ]
-  [[ "$output" == *"ppm: every link is ok"* ]]
-  [[ "$output" == *"ppm: check: 3 paths: 3 ok"* ]]
+  # (and the time, a second or more in: the test's shell has run that long)
+  [[ "$output" == "ppm validate installed: 3 ok" || "$output" == "ppm validate installed: 3 ok in "* ]]
 }
 
-@test "check: missing, wrong, in the way: listed, exit 1; nothing is changed" {
+@test "missing, wrong, in the way: fails, listed with their fixes, exit 1; nothing is changed" {
   fixture
   rm "$HOME/.zshrc"
   rm "$HOME/.gitconfig"; ln -s /nowhere "$HOME/.gitconfig"
@@ -108,25 +118,29 @@ state() { yq -p json -r ".[] | select(.package == \"$1\" and .path == \"$HOME/$2
   [ "$(readlink "$HOME/.gitconfig")" = /nowhere ]
   [ "$(cat "$HOME/.config/git/ignore")" = mine ]
   [ ! -e "$HOME/.zshrc" ] && [ ! -L "$HOME/.zshrc" ]
+  [ "$(jq -r '.[] | select(.thing == "stack/git") | .fix' <<< "$output" | sort -u | tr '\n' ' ')" = "ppm install -f stack/git ppm install -r stack/git " ]
   ANFS_TABLE=aligned run check
   [ "$status" -eq 1 ]
-  [[ "$output" == *"3 paths: "*"1 missing, 1 wrong, 1 in the way"* ]]
+  [[ "$output" == *"ppm validate installed: 3 fail"* ]]
+  [[ "$output" == *"~/.zshrc: missing"* ]]
 }
 
-@test "check: patterns are packages: what they cover decides the exit" {
+@test "names are packages: what they cover decides the exit; the list flags filter" {
   fixture
   rm "$HOME/.gitconfig"
   ANFS_TABLE=tsv run check zsh
   [ "$status" -eq 0 ]
-  [ "$(grep -v "^ppm:" <<< "$output" | cut -f1 | sort -u)" = stack/zsh ]
+  [ "$(cut -f1 <<< "$output" | sort -u)" = stack/zsh ]
   ANFS_TABLE=tsv run check stack/git
   [ "$status" -eq 1 ]
+  ANFS_TABLE=tsv run check stack/
+  [ "$(cut -f1 <<< "$output" | sort -u | tr '\n' ' ')" = "stack/git stack/zsh " ]
   ANFS_TABLE=tsv run check --status=^ok
   [ "$status" -eq 1 ]
-  [ "$(grep -v "^ppm:" <<< "$output" | cut -f2,3)" = "$(printf 'missing\t~/.gitconfig')" ]
+  [ "$output" = "$(printf 'stack/git\tlink\tfail\t~/.gitconfig: missing')" ]
 }
 
-@test "check: a higher installed layer's link is ok for the lower one (layer: its source)" {
+@test "a higher installed layer's link is ok for the lower one (layer: its source)" {
   fixture
   pkg user git .gitconfig
   installed user git .gitconfig
@@ -137,7 +151,7 @@ state() { yq -p json -r ".[] | select(.package == \"$1\" and .path == \"$HOME/$2
   [ "$(state user/git .gitconfig)" = "ok -" ]
 }
 
-@test "check: a lower layer's link where the higher layer's goes is wrong for the higher one" {
+@test "a lower layer's link where the higher layer's goes is wrong for the higher one" {
   fixture
   pkg user git .gitconfig
   installed user git .gitconfig
@@ -147,7 +161,7 @@ state() { yq -p json -r ".[] | select(.package == \"$1\" and .path == \"$HOME/$2
   [ "$(state stack/git .gitconfig)" = "ok -" ]
 }
 
-@test "check: a layer the lists do not place holds its link as installed (anfs-d7ro)" {
+@test "a layer the lists do not place holds its link as installed (anfs-d7ro)" {
   fixture
   pkg mine git .gitconfig
   installed mine git .gitconfig
@@ -157,7 +171,7 @@ state() { yq -p json -r ".[] | select(.package == \"$1\" and .path == \"$HOME/$2
   [ "$(state stack/git .gitconfig)" = "ok mine" ]
 }
 
-@test "check: another package's link is wrong, not a layer" {
+@test "another package's link is wrong, not a layer" {
   fixture
   rm "$HOME/.zshrc"; ln -s "$ANFS_SOURCES_HOME/stack/anfs/packages/git/home/.gitconfig" "$HOME/.zshrc"
   ANFS_TABLE=json run check
@@ -165,7 +179,7 @@ state() { yq -p json -r ".[] | select(.package == \"$1\" and .path == \"$HOME/$2
   [ "$(state stack/zsh .zshrc)" = "wrong -" ]
 }
 
-@test "check: missing src (the package dropped the file) and gone (no source has the package)" {
+@test "missing src (the package dropped the file) and gone (no source has the package)" {
   fixture
   rm "$ANFS_SOURCES_HOME/stack/anfs/packages/zsh/home/.zshrc"
   installed old tool .toolrc
@@ -173,9 +187,10 @@ state() { yq -p json -r ".[] | select(.package == \"$1\" and .path == \"$HOME/$2
   [ "$status" -eq 1 ]
   [ "$(state stack/zsh .zshrc)" = "missing src -" ]
   [ "$(state old/tool .toolrc)" = "gone -" ]
+  [ "$(jq -r '.[] | select(.thing == "old/tool") | .status + " " + .fix' <<< "$output")" = "warn ppm remove old/tool" ]
 }
 
-@test "check: links out of the tree (links: {dest, src}) by their src; a seed tracker is no install" {
+@test "links out of the tree (links: {dest, src}) by their src; a seed tracker is no install" {
   fixture
   mkdir -p "$T/vault"
   printf 'version: "1.0.0"\nlinks:\n  - {dest: "vaults/apex", src: "%s"}\n' "$T/vault" > "$PPM_INSTALLED_DIR/stack/notes.yml"
@@ -183,16 +198,16 @@ state() { yq -p json -r ".[] | select(.package == \"$1\" and .path == \"$HOME/$2
   ANFS_TABLE=json run check
   [ "$status" -eq 1 ]
 
-  [ "$(state stack/notes vaults/apex)" = "missing -" ]
-  [ "$(yq -p json -r '.[] | select(.package == "stack/notes") | .target' <<< "$output")" = "$T/vault" ]
-  [ "$(yq -p json -r '[.[] | select(.package == "stack/seed")] | length' <<< "$output")" = 0 ]
+  [ "$(jq -r '.[] | select(.thing == "stack/notes") | .status + " " + .field + " " + .detail' <<< "$output")" = \
+    "fail links ~/vaults/apex -> $T/vault: missing" ] || { echo "$output"; false; }
+  [ "$(jq -r '[.[] | select(.thing == "stack/seed")] | length' <<< "$output")" = 0 ]
   anfs_link_one "$T/vault" "$HOME/vaults/apex"
   ANFS_TABLE=json run check
   [ "$status" -eq 0 ]
 }
 
-@test "check: no tracker: nothing to check, exit 0" {
-  ANFS_TABLE=aligned run check
+@test "no tracker: nothing to validate, a skip row, exit 0" {
+  ANFS_TABLE=tsv run check
   [ "$status" -eq 0 ]
-  [[ "$output" == *"ppm: no installed package's links"* ]]
+  [ "$output" = $'ppm\tinstalled\tskip\tnothing to validate' ]
 }

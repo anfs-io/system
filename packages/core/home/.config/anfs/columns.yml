@@ -76,6 +76,7 @@ rows:
   - STAGE
   - STEP
   - STORE
+  - THING
   - TOOL
   - UNIT
   - URL

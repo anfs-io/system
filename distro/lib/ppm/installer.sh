@@ -1298,7 +1298,7 @@ _pkg_layer_keep() {
 # here from that package (anfs-7834 was the first: anfs-work, from anfs-dev/dev). An entry is a
 # package's name (any source's) or <org>/<name>. REPLY is "<org>\t<name>": the link is taken
 # over with no -f, and the path comes off that package's tracker, so its next install (the version
-# without the file) has nothing to clear and `ppm check` nothing to miss. False for anything else.
+# without the file) has nothing to clear and `ppm validate installed` nothing to miss. False for anything else.
 # Usage: _pkg_replaces <pkg_dir> <why> <rel>
 _pkg_replaces() {
   local why="$2" rel="$3" src name e

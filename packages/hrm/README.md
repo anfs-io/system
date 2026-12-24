@@ -117,5 +117,5 @@ answers recorded by handle, the dashboard's signed-in person.
 
 `timeout 300 bats tests/<file>.bats </dev/null` (`hrm`, `seats`, `identity`, `lint`): a temp HOME
 with every XDG directory in it, this checkout's anfs libraries and wsm, and the made-up
-organisation in `tests/fixtures/acme` copied in as the source `acme`. `anfs tool check hrm`
+organisation in `tests/fixtures/acme` copied in as the source `acme`. `anfs tool validate hrm`
 checks the tool against the standard.

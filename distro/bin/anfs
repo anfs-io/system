@@ -390,7 +390,43 @@ spaces SPEC names (resolved by wsm: an id is that space, x/ the subtree)" \
 argument, or --all), of the spaces SPEC names," \
     --opt "--all: Every space and the machine scope (what no argument means)"
 ! declare -F anfs_config_declare >/dev/null || anfs_config_declare
+# anfs validate: the machine, every installed tool's validate config and installed (the validate
+# group's default here; the group is cli_standard's, lib/anfs/validate.sh)
+cli_cmd "validate tools" "Every installed tool's settings and what it put here
+
+The machine as a whole: anfs's own settings, then every installed tool's
+validate config and validate installed (through their commands, run side
+by side, never their files), in one list with each row's tool (TOOL in
+--columns, tool in --json). A tool with a validate of its own, not the
+family's yet, is a skip row." \
+  --opt "-a --all: Every row, the ok ones too" --opt "--strict: A warning fails too (exit 1)" \
+  --example "anfs validate  # what is not ok, the counts, and next:" \
+  --example "anfs validate --json  # every row, for a program" \
+  --table "THING:thing RULE:rule STATUS:status DETAIL:detail :file :line# :field :fix :tool" --grant read
+CLI_VALIDATE_DEFAULT=tools
 cli_standard
+
+# anfs validate tools: anfs's settings in this process, then each installed tool's (anfs_validate_tools):
+# ppm and stm, and every command an installed package linked into the bin that is on core's
+# command line (it runs cli_dispatch: cli.sh), anfs-<name> as itself
+cmd_validate_tools() {
+  local t f
+  declare -F anfs_validate_run >/dev/null || source "$ANFS_LIB_DIR/validate.sh"
+  _ANFS_V_ROWS=() _ANFS_V_N=()
+  _anfs_validate_config
+  _rpc_ppm
+  # (fed, not piped: its rows are this shell's)
+  anfs_validate_tools < <(
+    for t in ppm stm; do anfs_tool_bin "$t"; printf '%s\t%s\n' "$t" "$REPLY"; done
+    while IFS=$'\t' read -r t _; do
+      [[ "$t" =~ ^[a-z][a-z0-9-]*$ && "$t" != anfs && "$t" != ppm && "$t" != stm ]] || continue
+      anfs_tool_bin "$t"; f="$REPLY"
+      [[ -f "$f" && -x "$f" ]] && grep -q 'cli_dispatch' "$f" 2>/dev/null || continue
+      printf '%s\t%s\n' "$t" "$f"
+    done < <(ppm_installed_bins)
+  )
+  anfs_validate_end "anfs validate"
+}
 
 # The tools, by what each manages: the whole line goes to the tool (_anfs_forward). Generated from
 # the kinds register (lib/anfs/kinds.sh, anfs-x11ls): each tool that owns a resource kind, under its

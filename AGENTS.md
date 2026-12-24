@@ -27,7 +27,7 @@ This holds for runtime (anfsd) too, and for core's code, comments, messages, tes
   `common` (for either way in: pcm, pmm, iso, mise, ...), `agents-extensions` (on an agents tool:
   the harnesses, agents), `fleet`, `fleet-extensions` (on the fleet tool: tsm, ...) and
   `person` (a person's own config: their git helpers, the shells). Repos do not move: the layer is a mark.
-  `ppm validate [package...]` (lib/ppm/validate.sh) checks each against what it depends on: core
+  `ppm validate [package...]` (`ppm validate package`, lib/ppm/validate.sh) checks each against what it depends on: core
   on core; agents on core, common, agents; common on core, common; agents-extensions on those and agents; fleet on
   core, common, fleet; fleet-extensions on those and fleet; person on anything. Unmarked or a
   dependency its layer may not use fails; a dependency with no layer, or an extension of nothing
@@ -56,13 +56,13 @@ fields change through its tool. (The person, 2026-12-24; anfs-io/docs item anfs-
   store's medium), core's public libraries.
 - **Hand out the data, not the path.** A `--json` key that is a path to a tool's own file (`file`,
   `manifest`) invites its callers to read the file, where grep cannot follow; give them the fields
-  they need instead (`anfs tool check` warns).
+  they need instead (`anfs tool validate` warns).
 - **Checked:** `tests/ownership.sh` (and `bats tests/ownership.bats </dev/null`) fails when a
   tracked file's code (comments, messages, docs and tests left out) reads or writes what another
   package declares it keeps; extensions: `tests/ownership.sh <extensions checkout>`. A known debt is
   a line in `.ownership-allow`, `<path>:<tool>:<what> <item-id>`, the item the one that removes it;
   the file only shrinks: a new hit fails, a fixed one's line is reported until it is deleted.
-  `anfs tool check <package>` has the same scan as its `keeps` row. What grep cannot see (a path in
+  `anfs tool validate <package>` has the same scan as its `keeps` row. What grep cannot see (a path in
   a variable, one from another tool's JSON) is still a violation.
 
 ## Policy is configuration, not code
@@ -172,7 +172,7 @@ kind is a space's resource in the ui's URLs: no space may be called one) and `an
 declares `blueprints/` and `targets/`, hrm `people/`, agm `agents/`. `isos/` is one file of
 entries (`isos/isos.yml`, iso's), `roles/` a shared library no tool owns. pmm is the one tool with
 two kinds, `machines/` and `images/` (`anfs_tool_dir pmm` says both), and `pmm install source/`
-does images, then machines, itself. `anfs tool check`'s `kinds` row holds a tool to its kinds: a
+does images, then machines, itself. `anfs tool validate`'s `kinds` row holds a tool to its kinds: a
 resource kind has its manifest (YAML: `<noun>.yml`, or a standard format with an `x-` extension
 such as pcm's `compose.yml`), every kind a list and a show.
 
@@ -490,7 +490,7 @@ the skills type over it (the harnesses' folders, npx), and psm's `_rec_*` are ca
    Is" and in core/docs's concept pages (Sources and the catalog, Resources);
 2. finding resources through resolve.sh with the marker, and declaring the type to
    resource.sh (`anfs_res_type`) for addresses, links and the record, rather than its own copies;
-3. recording installs with `by:` and `--by` (record.sh, `anfs_res_claim`; `anfs tool check`'s
+3. recording installs with `by:` and `--by` (record.sh, `anfs_res_claim`; `anfs tool validate`'s
    claims row), when the type is installed at all;
 4. `from:` with pmm's resolution rule, when extending one makes sense;
 5. a skill in `core/skills/` for writing it;
@@ -2918,7 +2918,7 @@ is a change to that file. No list is exempt:
 
 The rule changes headers, not keys: a header names the column for a person, the key is the
 interface (`DOCUMENT:path`, `MATCH:ref`). `lib/anfs/tool.sh`'s `anfs_tool_columns` is the check:
-`registry.bats` holds every list in core's tools to it, and `anfs tool check` (its `columns` row)
+`registry.bats` holds every list in core's tools to it, and `anfs tool validate` (its `columns` row)
 any package's, in any source. A column a person does not need can be in `--json` only: name
 more keys than headers (`psm list`'s `config` and `repo`, `iso catalog ls`'s `catalog`).
 
@@ -2960,7 +2960,7 @@ The keys, which are the interface:
 | `<tool> config list` | `name`, `value` (the effective value; null: empty), `from` (`env`, `local`, `shipped`, `default`), `file` (the file it is from; the shipped one for `default`; null for `env`); with `anfs config list --all` a leading `tool` |
 | `wsm id <prefix>/`, `wsm id --new` | `space`, `status` (`--new` only: `new`, `kept`, `invalid id`, `not written`), `id` |
 | `wsm event ls`, `anfs event ls` | `--json` is not this table's array: the event lines as stored, one per line; the rows' keys are `event`, `subject`, `space`, `by`, and for the filters and `--columns` `host`, `type`, `actor`, `domain`, `severity`, `source` |
-| `anfs tool check` | `check` (`<tool or package> <check>`: `package.yml`, `description`, `tests`, `libraries`, `settings`, `completion`, `errors`, `stack-blind`, `calls`, `claims`, `help-levels`, `help-time`, `command-help`, `help-width`, `unknown-command`, `json`, `list-width`, `detail`, `detail-json`, `detail-text`, `onboard`, `columns`, `color`; a script: `tool`), `status` (`ok`, `fail`, `warn`, `skip`), `detail`, `package` (`<org>/<name>`, or the directory), `rule` (06's H1, H2, H3, H8, L1, E1, C1; null: a package rule) (the last two `--json` only) |
+| `<tool> validate ...`, `anfs validate`, `anfs tool validate` | `thing`, `rule` (anfs tool validate's: `package.yml`, `description`, `tests`, `libraries`, `settings`, `completion`, `errors`, `stack-blind`, `calls`, `claims`, `help-levels`, `help-time`, `command-help`, `help-width`, `unknown-command`, `json`, `list-width`, `detail`, `detail-json`, `detail-text`, `validate`, `kinds`, `keeps`, `onboard`, `columns`, `anfs.min`, `color`; a script: `tool`), `status` (`ok`, `fail`, `warn`, `skip`), `detail`, `file`, `line`, `field`, `fix`, `tool` (the last five `--json` only; null: none) |
 | `anfs bus status` | `service` (`nats`, `jetstream`, `anfsd`, `shipper`, `dispatch`, `harness <name>`, `linger`), `status` (`ok`, `fail`, `stopped`, `not installed`, `lag`, `off`), `detail` |
 | `agm run ls` | `run` (the run id's last 8), `status` (the state, and a failure's or rejection's reason: `failed (timeout)`), `rule`, `role`, `space` (the path), `harness`, `job` (null: `job: none`), `age` (since submitted), `id` (the whole run id), `state`, `reason` (the last three `--json` only) |
 | `agm rules` | `rule`, `status` (`ok`, `invalid`, `disabled`, `unenforced`, `partial`), `space`, `on` (`report.created package=anfs/* to=file`), `as`, `harness`, `reason` (why it is invalid), `job` (its name template), `space_id` (the last three `--json` only) |
@@ -3052,6 +3052,47 @@ Every tool has a `git` group, from cli.sh as it has `--json` (`cli_standard` dec
 - `--at <rev>` (the records as at a commit) is each read's own, where a tool has it (`dsm list
   --at`, `dsm unit list --at`).
 
+### Is it right: the validate group (lib/anfs/validate.sh)
+
+Every tool has a `validate` group, from cli.sh as it has `git` (`cli_standard` declares it;
+`lib/anfs/validate.sh` is sourced on first use; anfs-g2buy), read-only:
+
+```
+<tool> validate <noun> [name...] [--staged] [--repo DIR]   # per kind it keeps, the first the default
+<tool> validate config                                     # its settings: core's rules, no code of its
+<tool> validate installed [name...]                        # what it put on this machine, where it does
+anfs validate                                              # every installed tool's config and installed
+```
+
+- **One output.** `THING RULE STATUS DETAIL`, STATUS `ok`, `warn`, `fail` or `skip`; `--json`
+  every row with `file`, `line`, `field`, `fix` and `tool` too (null when none). On a terminal the
+  rows not ok (`-a`: every one), then the counts (`anfs_summary`) and the first fix (`next:`);
+  piped, every row and nothing else. Exit 0, 1 on a `fail` (`--strict`: a `warn` too); 0 through the
+  toolkit API (`ANFS_RPC`), the rows say it. Never writes; `validate <noun>` is static (no network,
+  no secret, no running service).
+- **A tool supplies rules as functions**, as for the git group: `cli_validate_<noun> [name...]`
+  (none: every one), `cli_validate_installed [name...]`, `cli_validate_config` (rows after core's),
+  each a row per finding through `anfs_finding <thing> <rule> <status> <detail> [file=] [line=]
+  [field=] [fix=]`. A subject with no function is a `skip` row ("no rules for a <noun> yet"). The
+  nouns are the kinds the tool keeps (the kinds register; a kind's noun, its name when it has none)
+  and `CLI_VALIDATE_KINDS`'s (anfs tool's `tool`); `installed` where the tool has its function or a
+  kind it installs (`installed: true`). `CLI_VALIDATE_HELP`, `CLI_VALIDATE_ARG`,
+  `CLI_VALIDATE_EXAMPLES` (by noun) and `CLI_VALIDATE_DEFAULT` say more. Arguments and flags with
+  no sub-command go to the default (`ppm validate pcm` is `ppm validate package pcm`).
+- **`validate config`** is core's, for every tool with a shipped `<tool>.env`: a name in
+  `<tool>.local.env` the file does not declare (a typo, a setting gone; fix `<tool> config unset`)
+  and one of the tool's prefix set in the environment (over its files; fix `unset`) warn. Never a
+  value.
+- **`--staged`** (the hook runner's, at pre-commit): the records git's index changes, checked out
+  of the index into a temp tree and validated there (`anfs_git_staged`, `lib/anfs/git.sh`); a row's
+  path is the repository's. Names and `--staged`: one or the other.
+- **`anfs validate`** runs `validate config` and `validate installed --json` of ppm, stm and every
+  installed tool on cli.sh (in parallel, through their commands, never their files), each row its
+  `tool`; a tool with its own `validate` (pcm, pmm, wsm, cxm, ovm, until their jobs) is a `skip`.
+- `ppm validate package` (a package's manifest and layer; given a directory, its manifest's rows
+  alone), `ppm validate installed` (every installed package's links: was `ppm check`) and `anfs
+  tool validate` (the standard: was `anfs tool check`) are its first.
+
 ### Detail views and --json (lib/anfs/detail.sh)
 
 A command that prints one thing (`show`, `info`, a `status` of one object) goes through
@@ -3090,7 +3131,7 @@ cmd_show() {
   `anfs_group <key>` … `anfs_group_end`, `anfs_block <key> <text> [--yaml|--json]`, each with
   `--label L`; then `anfs_detail` (and `anfs_detail_end` after several).
 - `registry.bats` checks that every core `show`, `info` and non-table `status` declares
-  `--detail`; `anfs tool check` holds every tool to it (`detail`, `detail-json`, `detail-text`).
+  `--detail`; `anfs tool validate` holds every tool to it (`detail`, `detail-json`, `detail-text`).
 
 **The text** (the rules `ppm show` set):
 
@@ -3242,7 +3283,7 @@ cli_dispatch "$@"
   under `--commit`. A failed command commits nothing; a command run by another (`cli_run`) leaves
   its paths to the caller's end, so the caller declares `--writes-source` too. A path in no git
   repository (pmm's local images) is not recorded. `__commits` lists the declared commands;
-  `anfs tool check`'s `commit` row holds a tool to it (below). Adopted by `anfs tool new`, `pmm
+  `anfs tool validate`'s `commit` row holds a tool to it (below). Adopted by `anfs tool new`, `pmm
   image new`, `hrm add`, `seat` and `unseat`, `ppm file add`, `claim` and `reset`, `wsm new`,
   `add`, `id --new`, `migrate` and `repo move` (not `wsm repo id --new`: it writes into clones);
   `packages/core/tests/commit.bats` is the library's.
@@ -3501,7 +3542,7 @@ is the state, prints its plan as `info` lines, each step an `item` (`would run`,
   with no terminal.
 - A tool that prints an action's lines itself (`echo`) is not on the helpers: under `--json` it
   prints text. ppm's notes are `{"note":"<package>: ..."}`, its own lines `ppm_say` (anfs_info, or
-  echo in install.sh's bootstrap). `anfs tool check`'s `json` row runs every command that
+  echo in install.sh's bootstrap). `anfs tool validate`'s `json` row runs every command that
   previews (`-n --json`) and fails one that prints anything but JSON.
 - The bus is not this: an event says "something changed" to every listener; `--json` answers the
   one caller.
@@ -3532,9 +3573,9 @@ NOT, each pointing here.
 | Command | Does |
 | --- | --- |
 | `anfs tool new <name> [--source S] [--description TEXT] [--records]` | writes `<source>/packages/<name>/` from `lib/anfs/tool/template/`: `package.yml` (the description quoted), `home/.local/bin/<name>` on bash, paths, log, cli, table and config (a `list` through `anfs_table`, `show`, the config group; with `--records`, `install` and `remove` on `lib/anfs/record.sh`: `--by <claim>` stored and matched as given, default `manual`, an item removed once nobody asks for it, the template's `#{{if records}}` blocks), `home/.config/<name>/<name>.env`, `home/.config/sh/20-tools/<name>.sh` (`anfs_complete`), `tests/<name>.bats` (a temp HOME, every XDG directory in it) and a README. The source: an alias or a directory; default the person's own (`gitsrc_own_repo`). A package that is there: 73. A name is `[a-z][a-z0-9-]*`, not `anfs-*`; the description one line under 80, no `"`, `\`, `$` or backquote (64). Written beside and moved into place; `--json`: its item, then `{"result":{"package","path"}}` |
-| `anfs tool check <package>...` | `CHECK STATUS DETAIL` (keys `check`: `<tool or package> <check>`, `status`: `ok`, `fail`, `warn`, `skip`, `detail`; `package`, `rule`: 06's H1, H2, H3, H8, L1, E1, C1, `--json` only). Exit 1 on a `fail`. A package is a name (the highest-priority source's), `<org>/<name>` or its directory |
+| `anfs tool validate <package>...` | `THING RULE STATUS DETAIL`, the validate group's (its kind `tool`; THING the package, `<org>/<name>` or its directory, or one of its tools). Exit 1 on a `fail`. A package is a name (the highest-priority source's), `<org>/<name>` or its directory; the package's manifest rows are `ppm validate package <dir> --json`'s |
 
-- **What check tests.** The package: `package.yml` parses and has a version; the description is
+- **What validate tests.** The package: `package.yml` parses and has a version; the description is
   one string under 80 (MUST), quoted (SHOULD: a `warn`); `tests/*.bats`. Each executable in
   `home/.local/bin` but those `package.yml`'s `meta.scripts: [<name>]` names (a script, not a
   tool: one `skip` row): it sources `bash`,
@@ -3569,7 +3610,10 @@ NOT, each pointing here.
   (`detail`, `detail-json`, `detail-text`: "Detail views and --json"); no escape code in any piped
   output (C1). A command
   whose `-h` exits 69 (what it runs is not there: anfs's tool aliases) is skipped and counted.
-- **Where it runs**: a temp HOME (`$TMPDIR/anfs-tool-check.*`, removed after each package), every
+  Its `validate` row: the tool's validate group (cli.sh's), with a `validate <noun>` for each kind
+  it keeps (`fail` without; a tool with its own `validate` command, `warn`, until its job). A
+  group with a default (validate's) is run alone as its default, so only its `-h` is help.
+- **Where it runs**: a temp HOME (`$TMPDIR/anfs-tool-validate.*`, removed after each package), every
   XDG directory and `XDG_RUNTIME_DIR` inside it, the package's `home/` linked in file by file as
   ppm links it, anfs's libraries linked whole (the package's own when it is anfs/core), empty
   source lists, the caller's `~/.local/bin` off `PATH`, and `env -i`: none of the caller's
@@ -3583,7 +3627,7 @@ NOT, each pointing here.
   the file ships if and only if the tool calls `anfs_config_declare`.
 - **The template is kept honest by `packages/core/tests/tool.bats`**: a tool generated into a temp
   source, installed by the real ppm, its own bats file run against this clone's `lib/anfs`
-  (`ANFS_TEST_LIB`), and `anfs tool check` on it, all passing. A change to cli.sh, table.sh or
+  (`ANFS_TEST_LIB`), and `anfs tool validate` on it, all passing. A change to cli.sh, table.sh or
   log.sh that a generated tool would trip on fails there first.
 
 ## Interaction candidates: agm interaction
@@ -4396,7 +4440,7 @@ command needs it), from the run records, so anfsd need not be up; a run is its i
   organisation `anfs` and its sources `kernel`, `extensions`; the lowest layer, read-only (Source
   Precedence; `ANFS_MACHINE_DEFAULT` names another, empty none: tests)
 - `~/.config/anfs/columns.yml` — the vocabulary of every list's columns, linked from anfs/core
-  ("Lists and --json"; `anfs tool check`'s `columns` row reads it)
+  ("Lists and --json"; `anfs tool validate`'s `columns` row reads it)
 - `~/.config/anfs/machine.yml` — this machine's organisations, the highest layer: written by
   `anfs organization` and `anfs source` only (add, remove, set, migrate), never linked from a repo
   (Source Precedence)
@@ -4912,7 +4956,7 @@ organisations a bare name reaches.) Its name is an organisation's like any other
 - `anfs setup` (its `repo` step, `lib/anfs/onboard.sh`) creates it locally: `git init` at `~/.local/share/anfs/sources/<name>/anfs` (`--repo-name`, an option only, default this machine's user name; one that cannot be an organisation's name, `user` and `local` included, is 64), with an `organization.yml` at its top (`name: <name>`, `sources: {anfs: {origin: .anfs}}`), listed first in the machine's `machine.yml` (priority 1, `resolve: auto`, its default source's origin the directory), and committed. `--repo url --repo-url <url>` (or `--repo <url>`) does what `install.sh --repo` does; `--repo new` is `local` plus anfs/git's `publish` step creating it on GitHub and rewriting its entry's url to it; `--repo skip` leaves it (the row is `skip`). This replaced `ppm customize`.
 - `anfs setup` is the install made yours, then its steps (anfs-x11ls: onboard and setup are one command): the install (core, its packages, the sources, the toolkit: `lib/anfs/setup.sh`), then, at a terminal or with `-y`, the steps (without either, the install only, and a next: line). `anfs setup --steps`, a step named, `--check`, `--collect`, `--answers` or `-n` is the steps only (`lib/anfs/onboard.sh`'s `anfs_onboard`); `--sources`, `--as`, `--base` and `--dev` are the install's and refused there. `--repo` is both: a URL or a path the install registers, `local`, `new` or `skip` the repo step's answer. `--install` names packages the install installs after the toolkit (all, ask: the packages step's). `anfs setup [--check] [step...]` is the whole walk, and it is extensible: anfs owns only the runner and two steps, `packages` (what the sources offer and is not installed) and `repo`. Every other step belongs to an installed package:
   - **Declared** in `package.yml` under `onboard:` (a key ppm owns): `offer` (one line, read while the package is *not* installed, so no code of a package you did not choose ever runs) and `steps` (`name`, `summary`, `after`, `before`; names nobody has are ignored, so they never require another package; and `questions`). anfs's own two are declared the same way, in anfs/anfs's `package.yml`.
-  - **Questions** (setup/06, `lib/anfs/onboard.sh`): per question a `name`, a `type` (`input`, the default; `confirm`, answered `yes`/`no`; `select`; `multi`), a `prompt` (the label: the question as a newcomer would be asked it, "What is your full name?"), a `help` (one line, why it is asked, shown under the question), a `flag` (the option's help for whoever types it; default the prompt), `choices` (a list of `{value, label, help}` maps, the label shown and the value the answer, or of `value` / `"value: description"`; or `{run: [cmd, arg...]}` printing `value<TAB>label<TAB>help` lines, label and help optional: vsm's `ppm list --all --meta vsm.backend --columns=package,title`), `none` (a `multi`'s extra choice `none`, labelled so, "Neither": it picks nothing, and an `installs:` question installs nothing for it), `power: true` (never asked of a newcomer: the default is taken, or the option; `--<name> ask` asks it: the profile and the extra packages), a `default` (a value, a list for `multi`, `{run: [...]}`: its first line, every line for `multi`, or `{answer: <question>}`: that question's answer when it has one, else the `run:`; `{user}` in a value is this machine's user name), a `check` (an extended regex every answer must match; a `select` answer that is none of a listed choice must match it), `when: {other: value}` (asked only then), `kind` (the option's value word; default the name upper-cased) `collect: false` (an option only: the step asks for it itself, ssh's `authorize`), `secret: true` (an `input` asked hidden, never written to an answers file nor to the facts: given when applying) and `installs: true` (the answer names a package, or packages for a `multi`: the walk installs those not installed, `ppm install --by manual`, before the step runs, then looks for the steps they bring; vsm's `backend`, whose choices are `ppm list --all --meta vsm.backend`). A `run:` is an argument list, never a shell: its first word is `anfs` itself, a tool in `~/.local/bin`, else found on `PATH`; it must only read (it runs while answers are collected), and one that fails gives nothing. **What a question says is a newcomer's** (`skills/anfs-tool`, "Onboarding text", MUSTs; `anfs tool check`'s `onboard` row fails a question with no prompt or help, and a listed choice labelled with a `<org>/<name>` id): no tool names (anfs, ppm, vsm, fnox, psm) and no ids in a prompt, a help or a choice a newcomer sees; a package is shown by its `title:`. **Every question is an option of `anfs setup`** (`--<name> <KIND>`, its `flag` (else its prompt) as the help, a listed choice set added; a `multi`'s is `<KIND>...`, repeating, and any other given twice is a usage error): derived, never written twice, read from every source's packages when the line is about onboard, so `--install ssh --key local` works in one go. Before a step that is not done runs (its detect first), the walk answers what its questions lack: given (an option) and checked (64 when the question does not take it); else a person at a terminal is asked (`anfs_prompt`, again until the answer is one it takes); else `-y` takes the default; else the step asks itself, which without a terminal is its usage error naming the option. The answer is `CLI_OPT[<name>]` and `onboard_opt <name>` in the step. `anfs setup` is `cli_cmd --asks`: `-i` asks only what the steps lack, never every option.
+  - **Questions** (setup/06, `lib/anfs/onboard.sh`): per question a `name`, a `type` (`input`, the default; `confirm`, answered `yes`/`no`; `select`; `multi`), a `prompt` (the label: the question as a newcomer would be asked it, "What is your full name?"), a `help` (one line, why it is asked, shown under the question), a `flag` (the option's help for whoever types it; default the prompt), `choices` (a list of `{value, label, help}` maps, the label shown and the value the answer, or of `value` / `"value: description"`; or `{run: [cmd, arg...]}` printing `value<TAB>label<TAB>help` lines, label and help optional: vsm's `ppm list --all --meta vsm.backend --columns=package,title`), `none` (a `multi`'s extra choice `none`, labelled so, "Neither": it picks nothing, and an `installs:` question installs nothing for it), `power: true` (never asked of a newcomer: the default is taken, or the option; `--<name> ask` asks it: the profile and the extra packages), a `default` (a value, a list for `multi`, `{run: [...]}`: its first line, every line for `multi`, or `{answer: <question>}`: that question's answer when it has one, else the `run:`; `{user}` in a value is this machine's user name), a `check` (an extended regex every answer must match; a `select` answer that is none of a listed choice must match it), `when: {other: value}` (asked only then), `kind` (the option's value word; default the name upper-cased) `collect: false` (an option only: the step asks for it itself, ssh's `authorize`), `secret: true` (an `input` asked hidden, never written to an answers file nor to the facts: given when applying) and `installs: true` (the answer names a package, or packages for a `multi`: the walk installs those not installed, `ppm install --by manual`, before the step runs, then looks for the steps they bring; vsm's `backend`, whose choices are `ppm list --all --meta vsm.backend`). A `run:` is an argument list, never a shell: its first word is `anfs` itself, a tool in `~/.local/bin`, else found on `PATH`; it must only read (it runs while answers are collected), and one that fails gives nothing. **What a question says is a newcomer's** (`skills/anfs-tool`, "Onboarding text", MUSTs; `anfs tool validate`'s `onboard` row fails a question with no prompt or help, and a listed choice labelled with a `<org>/<name>` id): no tool names (anfs, ppm, vsm, fnox, psm) and no ids in a prompt, a help or a choice a newcomer sees; a package is shown by its `title:`. **Every question is an option of `anfs setup`** (`--<name> <KIND>`, its `flag` (else its prompt) as the help, a listed choice set added; a `multi`'s is `<KIND>...`, repeating, and any other given twice is a usage error): derived, never written twice, read from every source's packages when the line is about onboard, so `--install ssh --key local` works in one go. Before a step that is not done runs (its detect first), the walk answers what its questions lack: given (an option) and checked (64 when the question does not take it); else a person at a terminal is asked (`anfs_prompt`, again until the answer is one it takes); else `-y` takes the default; else the step asks itself, which without a terminal is its usage error naming the option. The answer is `CLI_OPT[<name>]` and `onboard_opt <name>` in the step. `anfs setup` is `cli_cmd --asks`: `-i` asks only what the steps lack, never every option.
   - **Dependencies** (setup/06): the steps in play are anfs's own, every installed package's, and those of the packages a profile or an `installs: true` answer brings, with **every package those depend on** (`depends:`, resolved as ppm resolves an install: `anfs_resolve`): picking anfs/git brings anfs/ssh's `key`. They are taken dependencies first (a package's steps before those of the packages depending on it; then `after:`/`before:`), each step and each question once.
   - **Profiles** (setup/06): a stack named `onboard-*` in a source is a profile (core's `onboard-minimal`: anfs/git; `onboard-full`: anfs/git, anfs/ssh, anfs/vsm). When a source has one there is a `profile` question, a power one: **`onboard-full` (the highest-priority source's) unless `--profile` names another** (`anfs __profiles --default`; `none`, the walk of what is installed, when no source has onboard-full), never asked unless `--profile ask` (its choices by description, `anfs __profiles`). `--collect` says the profile in one plain line, its description (`-v`: its id). The profile's packages' steps are in play though none is installed (only its own `packages:`, not its `stacks:`'); applying it is `stm install -y <profile>`, so its packages are claimed by `stack:<profile>` and `stm remove <profile>` undoes it; then their steps run. The `profile` row (and question) is there only when a profile exists; one no source has is 64.
   - **Collect, then apply** (setup/06): `anfs setup --collect [-o FILE] [--fresh] [step...]` asks every question of the steps in play and acts on nothing. It is written for a newcomer: an intro (what is about to happen, the profile, the parts, and that nothing changes yet), then the steps grouped by their `topic:` (a step's heading, "About you"; a package's topics first, in walk order, anfs's own last) under a heading with progress ("Your keys and GitHub (2 of 4)"; none with `-y`), a step already done said as "Already set up: <summary>", and at the end the answers said back as given (a choice's label), where they were saved, and the command that applies them; step names and packages only with `-v`. The extra packages (`packages`, its `install` question) are a power question too: asked only with `--install ask`, else what `--install` names (each step's detect, side-effect free by contract, decides what is done: a done step is said and not asked, `--fresh` looks at nothing; the questions' `run:` commands only read). A step of a package an `installs: true` answer picked joins, from its package.yml, though nothing is installed. It writes the answers, mode 600, to `~/.config/anfs/answers.yml` (CONFIG: the person's declaration) unless `-o`: `answers:` (name: value, a `multi` a list), `done:` (steps not asked) and `left_out:` (secrets answered, not written). A file there is replaced after a yes, or with `-y`. `-y` takes every default unasked; with no terminal and no `-y` it is 77. `--answers FILE` makes them the walk's options (an option on the line wins; a name no question has is warned about and left out; 66: no file, 65: no `answers:` map), so `anfs setup --answers FILE -y` is unattended and `-i` asks only what the file lacks. With `--collect`, `--answers` gives the defaults offered. **`--answers FILE -n`** (`--dry-run`) says what applying would do, step by step and package by package, and acts on nothing: each step's detect only (a package that is installed; a done step is "nothing to do"), its answers (a secret only as given; one in `left_out:` or not answered "asked at apply", `-y` its default), what anfs's own steps would do, and every install with the claims it would make (`stack:<profile>` for a profile's packages, `manual` for a pick, `dep:<layer>` for what they depend on; one already installed, or by an earlier step, "the claim is added"). No `ppm install`, not even `-n`: `ppm install -n <pkg>` is that preview. An answer a question does not take is 64 as when applying; `-n` with `--collect` or `--check` is 64.
@@ -5189,7 +5233,7 @@ distro/lib/anfs/     what every tool sources
                # applies too. See "Writing a tool: anfs tool"
   tool/template/ # the generated tool, placeholders {{tool}} {{TOOL}} {{description}} {{author}}
                # and #{{if records}} ... #{{else}} ... #{{end}} blocks (anfs tool new --records)
-  tool/calls.awk # anfs tool check's calls rule: a call to another tool's install or remove passes --by
+  tool/calls.awk # anfs tool validate's calls rule: a call to another tool's install or remove passes --by
   schema.sh    # anfs_schema_check <schema> <file> <root> <shown>: a YAML value against a JSON Schema
                # in YAML (the subset its header names), with yq and bash; findings in arrays. Fails
                # closed: a file of two documents, a key twice, anchors or aliases, a control
@@ -5327,7 +5371,7 @@ core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_COR
   update <source>` then `ppm install anfs/core` only (`next: ppm upgrade`). Asked at a terminal,
   `-y` unasked, 77 without either; then the new ppm runs the same arguments, once
   (`PPM_ANFS_UPGRADED`). A compare that gives no answer refuses (`_ppm_version_cmp`). `ppm_anfs_upgrade_allowed` is where policy
-  (anfs-m1y4f) may hold it. `anfs tool check` warns on a min above the anfs a package is developed
+  (anfs-m1y4f) may hold it. `anfs tool validate` warns on a min above the anfs a package is developed
   against.
 - **A source and the formula in step**: `anfs setup` makes the source `anfs/kernel` follow the tag
   of the installed anfs's release (`ref: v<version>`, `anfs source set anfs/kernel ref`); a pre-release or `--dev`
@@ -5412,7 +5456,7 @@ bats packages/core/tests     # lib/anfs: paths.sh's settings (conf.bats; setting
                              # log.sh, callbacks.sh, table.sh, cli.sh (registry.bats), anfs callback list/log,
                              # move.sh (move.bats: fixture repositories, bare remotes over file://),
                              # tool.sh (tool.bats: a tool generated, installed by ppm, its own
-                             # tests and anfs tool check passing),
+                             # tests and anfs tool validate passing),
                              # events.sh (events.bats: log, ls, follow; ANFS_EVENT_LOG=on per command)
                              # tests/all itself (runner.bats: the order, the times file, the timeout,
                              # --rerun, the timing and slow tags, --changed, the lock, the history;

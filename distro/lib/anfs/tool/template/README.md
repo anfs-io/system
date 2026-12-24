@@ -28,4 +28,4 @@ onboarding: only the caller knows). A tool that installs through another passes 
   `{{tool}}.local.env` beside it (`{{tool}} config set NAME=value`).
 - Tests: `bats tests/{{tool}}.bats </dev/null` (a temp HOME; `ANFS_TEST_LIB` points at a core
   checkout's `lib/anfs`, else the installed one).
-- `anfs tool check {{tool}}` checks it against the standard (core's AGENTS.md, "The Command Line").
+- `anfs tool validate {{tool}}` checks it against the standard (core's AGENTS.md, "The Command Line").

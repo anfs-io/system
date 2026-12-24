@@ -1,6 +1,6 @@
 ---
 name: anfs-tool
-description: Write or change an anfs tool — a command a package puts in ~/.local/bin on core's libraries (cli.sh, table.sh, log.sh, paths.sh), such as ppm, pcm, tsm, ventoy or one of your own. Use when asked to make a new tool (`anfs tool new`), add or change a tool's commands, lists, settings, help or messages, or make `anfs tool check` pass; also when asked "should this be a tool or a skill?". Not for a package that only ships config or software (pmm-images and pcm-containers cover resources).
+description: Write or change an anfs tool — a command a package puts in ~/.local/bin on core's libraries (cli.sh, table.sh, log.sh, paths.sh), such as ppm, pcm, tsm, ventoy or one of your own. Use when asked to make a new tool (`anfs tool new`), add or change a tool's commands, lists, settings, help or messages, or make `anfs tool validate` pass; also when asked "should this be a tool or a skill?". Not for a package that only ships config or software (pmm-images and pcm-containers cover resources).
 ---
 
 # Writing an anfs tool
@@ -64,7 +64,7 @@ meta:
 true` when the tool installs them, `nested: true` at any depth. Declared, the kind resolves and is
 counted (`anfs source show`), listed by `anfs catalog list <kind>` and `anfs catalog kinds`, and
 reserved as a space's name. Its tool MUST have a `list` and a `show` for it (the tool's first
-kind's are `list` and `show`, another's `<noun> list`, as `pmm image list`): `anfs tool check`'s
+kind's are `list` and `show`, another's `<noun> list`, as `pmm image list`): `anfs tool validate`'s
 `kinds` row.
 
 A tool that owns a section of space.yml (a top-level key: dsm's `stores:`, psm's `skills:`) MUST
@@ -84,7 +84,7 @@ show` came from a git loop over the sources (core AGENTS.md, "What This Is").
 
 ## 3. Generate
 
-`anfs tool` (new, check) is anfs/tool's, the developer package: `stm install anfs/tool` on a
+`anfs tool` (new, validate) is anfs/tool's, the developer package: `stm install anfs/tool` on a
 developer's machine (the package and this skill; a consumer's has none).
 
 ```bash
@@ -103,24 +103,31 @@ replaced with what the tool manages; keep the shapes. With `--records` it also h
 removed only when nobody asks for it. Commit it in the source (on a branch, where
 the project works that way): `--commit` does it.
 
-## 4. Check
+## 4. Validate
 
 ```bash
-anfs tool check <name>             # CHECK STATUS DETAIL; exit 1 on a fail
-anfs tool check <name> --status=fail,warn
+anfs tool validate <name>          # THING RULE STATUS DETAIL; exit 1 on a fail
+anfs tool validate <name> -a       # every row, the ok ones too
 bats packages/<name>/tests </dev/null
 ```
 
-`anfs tool check` runs the tool in a temp HOME and tests the mechanical MUSTs: package.yml parses,
+`anfs tool validate` runs the tool in a temp HOME and tests the mechanical MUSTs: package.yml parses,
 the description is one string under 80 characters (quoted: a SHOULD, a `warn`), the libraries and
 `cli_cmd`, every setting the code reads is in `<name>.env` (and the config group with it), tests,
 completion, the claims rules below (`claims`, `stack-blind`, `calls`), onboarding's text (`onboard`: below), no `Error:` lines, the help's sizes per level and its 80 columns, the bare help's time, an unknown command,
 `--json` valid (every list; every command that previews, run `-n --json`, prints JSON only), a
 list in 80 columns, the detail views (`detail`, `detail-json`, `detail-text`), the kinds it owns
-(`kinds`: a manifest, a list and a show each), no other tool's files (`keeps`: below), no colour
+(`kinds`: a manifest, a list and a show each; `validate`: a `validate <noun>` each), no other tool's files (`keeps`: below), no colour
 when piped. Run it after every change to the
 tool; a `fail` is not done. A script in `bin/` that is not a tool is named in `package.yml`'s
-`meta.scripts: [<name>]`; the check skips it, and takes everything else in `bin/` as a tool.
+`meta.scripts: [<name>]`; validate skips it, and takes everything else in `bin/` as a tool.
+
+Every tool has a `validate` group from cli.sh (core AGENTS.md, "Is it right: the validate
+group"): `<tool> validate <noun>` per kind it keeps, `validate config`, `validate installed`
+where it puts things on the machine. A tool SHOULD give each kind its rules,
+`cli_validate_<noun> [name...]`, a row per finding through `anfs_finding <thing> <rule> <status>
+<detail> [file=] [line=] [field=] [fix=]`; static (no network, secrets or running services),
+never writing. Without them each is a `skip` row.
 
 ## 5. The rules that need judgement
 
@@ -181,7 +188,7 @@ by someone who has never heard of anfs, ppm, vsm or fnox.
 - SHOULD give a step a `topic:` (the heading it is asked under: "About you", "Passwords") and a
   `summary` a newcomer reads ("Already set up: Your SSH key").
 
-`anfs tool check`'s `onboard` row fails a declared question with no prompt or no help, one whose
+`anfs tool validate`'s `onboard` row fails a declared question with no prompt or no help, one whose
 prompt or help names a tool (core's, or a command the package ships), one with a `<org>/<name>` id
 in its prompt, and a listed choice whose label is an id.
 
@@ -226,7 +233,7 @@ in its prompt, and a listed choice whose label is an id.
   command line too). VAR is a variable's name, a local of the tool's is fine: a local named for
   the secret (`local TS_AUTHKEY="$key"`) is what the message shows. A value under 8 characters is
   not masked (`<VAR>` would replace common text), so a secret is longer. MUST NOT hand a secret to
-  sed, grep or awk to mask it: that puts it in their argv, where `ps` shows it. `anfs tool check`
+  sed, grep or awk to mask it: that puts it in their argv, where `ps` shows it. `anfs tool validate`
   has no rule for this (a secret's variable cannot be told from its name reliably): it is review's.
 - MUST say an action only through those helpers (and `anfs_info`, `anfs_note`, `anfs_warn`):
   its `--json` is then JSON Lines from the same calls, with no code of the tool's
@@ -278,11 +285,11 @@ in its prompt, and a listed choice whose label is an id.
   its XDG directories) and read another tool's records or state through that tool's `--json`
   commands, never its files, even to read them. If the command you need is missing, file it on
   that tool (an item) rather than reading around it.
-- MUST declare in package.yml what the tool keeps, so the check can hold others to it: a record
+- MUST declare in package.yml what the tool keeps, so validate can hold others to it: a record
   kind's `files:` and `fields:`, and `keeps:` for its store files, trailers and library.
 - SHOULD NOT hand out a path to its own files in `--json` when the caller wants what is in them
   (a `file` key): hand out the fields.
-- `anfs tool check`'s `keeps` row and core's `tests/ownership.sh` find a hit; a known debt is a line
+- `anfs tool validate`'s `keeps` row and core's `tests/ownership.sh` find a hit; a known debt is a line
   of the checkout's `.ownership-allow` with the item that removes it, never a precedent.
 
 ### Claims: who asked (catalog/05-records; tools stay stack-blind)
@@ -295,7 +302,7 @@ in its prompt, and a listed choice whose label is an id.
   knows what its label means. No `stack:*)` case, no `test("^stack:")`.
 - MUST: a tool that installs or removes through another tool passes `--by <its own label>` (anfs
   `stack:<id>`, wsm `space:<id>`). A forgotten `--by` fails safe (recorded `manual`, never removed
-  unasked), which is why the check, not a runtime guard, enforces it.
+  unasked), which is why validate, not a runtime guard, enforces it.
 - SHOULD take `--if-missing` where "make sure it is there" differs from install (what is installed
   is left as it is, and claimed).
 - MUST keep `~/.local/lib/<tool>/` one directory link (`links: [.local/lib/<tool>/]`).

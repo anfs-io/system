@@ -1,6 +1,9 @@
 #!/usr/bin/env bats
-# ppm validate (anfs-k61py, task 2): each package's layer (meta: {layer: ...}) against what it
-# depends on; a directory's package.yml rows (anfs-y7xwg, what anfs tool check shows). ppm's libs and anfs's are sourced from this clone, the sources in the temp dir.
+# ppm validate package (the validate group's, anfs-g2buy; lib/ppm/validate.sh): each package's
+# manifest rows (package.yml, description, anfs.min: anfs-y7xwg, what anfs tool validate shows) and,
+# a source's, its layer (meta: {layer: ...}, anfs-k61py task 2) against what it depends on; a
+# directory's manifest rows alone. ppm's libs and anfs's are sourced from this clone, the sources in
+# the temp dir; the rows THING RULE STATUS DETAIL.
 # Run: timeout 120 bats packages/ppm/tests/validate.bats </dev/null
 
 load ../../core/tests/not
@@ -8,7 +11,7 @@ load ../../core/tests/not
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
   local anfs="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
-  T="$BATS_TEST_TMPDIR"
+  T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   ANFS_SOURCES_HOME="$T/sources"
   GITSRC_LIST="$T/machine.yml"
   GITSRC_DEFAULT_LIST="$T/default.yml"
@@ -36,11 +39,15 @@ setup() {
     REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
   }
   is_repo_name() { _ppm_repos_loaded; anfs_is_source "$1"; }
-  cli_cmd validate "Layers" --arg "[package...]" --table "PACKAGE:package CHECK:check STATUS:status LAYER:layer DETAIL:detail"
+  # the group's kind sub-command, as cli.sh declares it (no kinds register read here)
+  cli_cmd "validate package" "Packages" --arg "[package...]" --opt "-a --all: Every row" \
+    --opt "--strict: A warn fails" --opt "--staged: The index's" --opt "--repo dir: Its repository" \
+    --table "$_CLI_VALIDATE_TABLE"
+  cmd_validate_package() { _cli_validate kind:package "$@"; }
   export XDG_CACHE_HOME="$T/cache"
 }
 
-validate() { cli_run validate "$@"; }
+validate() { cli_run "validate package" "$@"; }
 
 # pkg <org> <name> <layer|-> [dep...]: a package in the organisation's source
 pkg() {
@@ -52,7 +59,9 @@ pkg() {
     [[ "$l" == - ]] || printf 'meta:\n  layer: %s\n' "$l"
   } > "$d/package.yml"
 }
-row() { grep "^$1"$'\t' <<< "$output"; }
+# the layer row of <package>: its status and detail; the layer rows alone
+row() { awk -F'\t' -v p="$1" '$1 == p && $2 == "layer" { print $3 "\t" $4 }' <<< "$output"; }
+layers() { awk -F'\t' '$2 == "layer"' <<< "$output"; }
 
 @test "each layer may depend on what the rule says: ok rows, exit 0" {
   pkg anfs core1 core
@@ -64,10 +73,12 @@ row() { grep "^$1"$'\t' <<< "$output"; }
   pkg me mine person harness node1 comm
   run validate
   [ "$status" -eq 0 ]
-  [ "$(cut -f2 <<< "$output" | sort -u)" = layer ]
-  [ "$(cut -f1,3,4 <<< "$output" | sort)" = "$(printf '%s\n' "anfs/agentsy	ok	agents" "anfs/comm	ok	common" \
+  [ "$(cut -f2 <<< "$output" | sort -u | tr '\n' ' ')" = "description layer package.yml " ]
+  [ "$(layers | cut -f1,3,4 | sort)" = "$(printf '%s\n' "anfs/agentsy	ok	agents" "anfs/comm	ok	common" \
     "anfs/core1	ok	core" "anfs/fleety	ok	fleet" "anfs/harness	ok	agents-extensions" \
     "anfs/node1	ok	fleet-extensions" "me/mine	ok	person" | sort)" ]
+  # a package with no description: optional (skip), but for one that ships a command
+  [ "$(awk -F'\t' '$1 == "anfs/comm" && $2 == "description" { print $3 }' <<< "$output")" = skip ]
 }
 
 @test "a dependency the layer may not use fails, naming it and the rule; exit 1" {
@@ -78,9 +89,9 @@ row() { grep "^$1"$'\t' <<< "$output"; }
   pkg anfs fleety fleet-extensions agentsy
   run validate
   [ "$status" -eq 1 ]
-  [[ "$(row anfs/comm)" == *$'\tfail\tcommon\tdepends on anfs/agentsy (agents): common may depend on core, common only' ]]
-  [[ "$(row anfs/core2)" == *$'\tfail\tcore\tdepends on anfs/comm (common): core may depend on core only' ]]
-  [[ "$(row anfs/fleety)" == *$'\tfail\tfleet-extensions\tdepends on anfs/agentsy (agents):'* ]]
+  [ "$(row anfs/comm)" = $'fail\tcommon: depends on anfs/agentsy (agents): common may depend on core, common only' ]
+  [ "$(row anfs/core2)" = $'fail\tcore: depends on anfs/comm (common): core may depend on core only' ]
+  [[ "$(row anfs/fleety)" == $'fail\tfleet-extensions: depends on anfs/agentsy (agents):'* ]]
 }
 
 @test "no layer, or an unknown one, fails" {
@@ -88,8 +99,8 @@ row() { grep "^$1"$'\t' <<< "$output"; }
   pkg anfs odd sideways
   run validate
   [ "$status" -eq 1 ]
-  [[ "$(row anfs/bare)" == *$'\tfail\t-\tno layer (package.yml meta: {layer: ...};'* ]]
-  [[ "$(row anfs/odd)" == *$'\tfail\tsideways\tlayer \'sideways\' is not one of:'* ]]
+  [[ "$(row anfs/bare)" == $'fail\tno layer (package.yml meta: {layer: ...};'* ]]
+  [[ "$(row anfs/odd)" == $'fail\tlayer \'sideways\' is not one of:'* ]]
 }
 
 @test "another organisation's package with no layer warns, unchecked; anfs's fails" {
@@ -97,7 +108,7 @@ row() { grep "^$1"$'\t' <<< "$output"; }
   pkg anfs bare -
   run validate me/mine
   [ "$status" -eq 0 ]
-  [[ "$(row me/mine)" == *$'\twarn\t-\tno layer: unchecked (package.yml meta: {layer: ...};'* ]]
+  [[ "$(row me/mine)" == $'warn\tno layer: unchecked (package.yml meta: {layer: ...};'* ]]
   run validate anfs/bare
   [ "$status" -eq 1 ]
 }
@@ -109,9 +120,9 @@ row() { grep "^$1"$'\t' <<< "$output"; }
   pkg anfs uses common bare nowhere
   run validate harness uses
   [ "$status" -eq 0 ]
-  [ "$(wc -l <<< "$output" | tr -d " ")" = 2 ] || { echo "$output"; false; }
-  [[ "$(row anfs/harness)" == *$'\twarn\tagents-extensions\tdepends on no agents package: by the rule it is common' ]]
-  [[ "$(row anfs/uses)" == *$'\twarn\tcommon\tdepends on anfs/bare, which has no layer; depends on nowhere, which no source has' ]]
+  [ "$(layers | wc -l | tr -d " ")" = 2 ] || { echo "$output"; false; }
+  [ "$(row anfs/harness)" = $'warn\tagents-extensions: depends on no agents package: by the rule it is common' ]
+  [ "$(row anfs/uses)" = $'warn\tcommon: depends on anfs/bare, which has no layer; depends on nowhere, which no source has' ]
 }
 
 @test "a layer by its name before anfs-mku3m (anfs, anfs-extensions) is read as the new one, and warns" {
@@ -121,9 +132,9 @@ row() { grep "^$1"$'\t' <<< "$output"; }
   pkg anfs comm common agentsy
   run validate
   [ "$status" -eq 1 ]
-  [[ "$(row anfs/agentsy)" == *$'\twarn\tagents\tlayer \'anfs\' is \'agents\' now (anfs-mku3m): mark it so' ]]
-  [[ "$(row anfs/harness)" == *$'\twarn\tagents-extensions\tlayer \'anfs-extensions\' is \'agents-extensions\' now (anfs-mku3m): mark it so' ]]
-  [[ "$(row anfs/comm)" == *$'\tfail\tcommon\tdepends on anfs/agentsy (agents): common may depend on core, common only' ]]
+  [ "$(row anfs/agentsy)" = $'warn\tagents: layer \'anfs\' is \'agents\' now (anfs-mku3m): mark it so' ]
+  [ "$(row anfs/harness)" = $'warn\tagents-extensions: layer \'anfs-extensions\' is \'agents-extensions\' now (anfs-mku3m): mark it so' ]
+  [ "$(row anfs/comm)" = $'fail\tcommon: depends on anfs/agentsy (agents): common may depend on core, common only' ]
 }
 
 @test "a bare dependency is the package's own organisation's first, else the first organisation's" {
@@ -133,7 +144,18 @@ row() { grep "^$1"$'\t' <<< "$output"; }
   pkg me other person dep
   run validate anfs/user
   [ "$status" -eq 0 ]
-  [[ "$(row anfs/user)" == *$'\tok\t'* ]]
+  [ "$(row anfs/user)" = $'ok\tcommon' ]
+}
+
+@test "a name no source has fails, naming what lists them; an organisation's packages by <org>/" {
+  pkg anfs comm common
+  pkg me mine person
+  run validate nowhere me/
+  [ "$status" -eq 1 ]
+  [ "$(awk -F'\t' '$1 == "nowhere" { print $2 "\t" $3 "\t" $4 }' <<< "$output")" = $'package.yml\tfail\tno source has a package nowhere' ]
+  [ "$(cut -f1 <<< "$output" | sort -u | tr '\n' ' ')" = "me/mine nowhere " ]
+  ANFS_TABLE=json run validate nowhere
+  [ "$(jq -r '.[0].fix' <<< "$output")" = "ppm list --all 'nowhere'" ]
 }
 
 @test "this checkout's packages, and the extensions and anfs/anfs (the source) checkouts given, are all marked and none fails" {
@@ -149,11 +171,11 @@ row() { grep "^$1"$'\t' <<< "$output"; }
   printf "%s\n" "$output" > "${ANFS_TEST_VALIDATE_OUT:-/dev/null}"
   # no package unmarked
   [[ "$output" != *"no layer"* ]] || { grep 'no layer' <<< "$output"; false; }
-  # no fails (anfs-k61py: git and ssh are common, the person's git helpers apart)
+  # no layer fails (anfs-k61py: git and ssh are common, the person's git helpers apart); the
+  # manifests' rows are anfs tool validate's to hold a tool to (a long description, a tool's MUST)
   local bad
-  bad=$(awk -F'\t' '$3 == "fail"' <<< "$output")
+  bad=$(awk -F'\t' '$3 == "fail" && $2 != "description"' <<< "$output")
   [ -z "$bad" ] || { printf '%s\n' "$bad"; false; }
-  [ "$status" -eq 0 ]
 }
 
 # co <dir> <package.yml lines...>: a package in a checkout (not a source), core's VERSION beside it
@@ -169,12 +191,12 @@ co() {
   co good 'version: 0.1.0' 'description: "A tool, quoted"' 'meta: {layer: common, anfs: {min: 0.4.0}}'
   run validate "$T/co/packages/good"
   [ "$status" -eq 0 ]
-  [ "$output" = "$(printf '%s\n' "$T/co/packages/good	package.yml	ok	common	parses, version 0.1.0" \
-    "$T/co/packages/good	description	ok	common	quoted, 14 characters" \
-    "$T/co/packages/good	anfs.min	ok	common	min 0.4.0, at or below anfs 0.5.0")" ]
-  # its --json: the rows' keys, check among them
+  [ "$output" = "$(printf '%s\n' "$T/co/packages/good	package.yml	ok	parses, version 0.1.0" \
+    "$T/co/packages/good	description	ok	quoted, 14 characters" \
+    "$T/co/packages/good	anfs.min	ok	min 0.4.0, at or below anfs 0.5.0")" ]
+  # its --json: the group's keys
   ANFS_TABLE=json run validate "$T/co/packages/good"
-  [ "$(jq -c '.[0]' <<< "$output")" = "{\"package\":\"$T/co/packages/good\",\"check\":\"package.yml\",\"status\":\"ok\",\"layer\":\"common\",\"detail\":\"parses, version 0.1.0\"}" ]
+  [ "$(jq -c '.[1]' <<< "$output")" = "{\"thing\":\"$T/co/packages/good\",\"rule\":\"description\",\"status\":\"ok\",\"detail\":\"quoted, 14 characters\",\"file\":\"$T/co/packages/good/package.yml\",\"line\":null,\"field\":\"description\",\"fix\":null,\"tool\":\"ppm\"}" ]
   # relative (./) is a directory too; a bare word is a name
   cd "$T/co/packages"
   run validate ./good
@@ -191,29 +213,47 @@ co() {
   co ahead 'version: 1.0.0' 'description: "d"' 'meta: {anfs: {min: 0.6.0}}'
   run validate "$T/co/packages/nover"
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'\tpackage.yml\tfail\t-\tno version:'* ]]
+  [[ "$output" == *$'\tpackage.yml\tfail\tno version:'* ]]
   run validate "$T/co/packages/nodesc"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *$'\tdescription\tfail\t-\tpackage.yml has no description:'* ]]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\tdescription\tskip\tno description: (optional)'* ]]
   run validate "$T/co/packages/long"
-  [[ "$output" == *$'\tdescription\tfail\t-\t80 characters (under 80)'* ]]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\tdescription\twarn\t80 characters (under 80, SHOULD)'* ]]
   run validate "$T/co/packages/bare"
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\tdescription\twarn\t-\t11 characters; not quoted (SHOULD)'* ]]
+  [[ "$output" == *$'\tdescription\twarn\t11 characters; not quoted (SHOULD)'* ]]
   run validate "$T/co/packages/list"
-  [[ "$output" == *$'\tdescription\tfail\t-\tnot one line of text (!!seq)'* ]]
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'\tdescription\tfail\tnot one line of text (!!seq)'* ]]
   run validate "$T/co/packages/ahead"
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\tanfs.min\twarn\t-\tmin 0.6.0 is above anfs 0.5.0, the one it is developed against: ppm install refuses it there'* ]]
+  [[ "$output" == *$'\tanfs.min\twarn\tmin 0.6.0 is above anfs 0.5.0, the one it is developed against: ppm install refuses it there'* ]]
+  # a package that ships a command: a description is a MUST, under 80
+  mkdir -p "$T/co/packages/nodesc/home/.local/bin" "$T/co/packages/long/home/.local/bin"
+  touch "$T/co/packages/nodesc/home/.local/bin/nodesc" "$T/co/packages/long/home/.local/bin/long"
+  run validate "$T/co/packages/nodesc"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'\tdescription\tfail\tpackage.yml has no description: (it ships a command)'* ]]
+  run validate "$T/co/packages/long"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'\tdescription\tfail\t80 characters (under 80: it ships a command)'* ]]
 }
 
 @test "a directory that does not parse fails, saying why; a source's directory is its <org>/<name>" {
   co broken 'version: [1' 'description: "x"'
   run validate "$T/co/packages/broken"
   [ "$status" -eq 1 ]
-  [[ "$output" == "$T/co/packages/broken"$'\tpackage.yml\tfail\t-\tdoes not parse: '?* ]]
+  [[ "$output" == "$T/co/packages/broken"$'\tpackage.yml\tfail\tdoes not parse: '?* ]]
   [ "$(wc -l <<< "$output" | tr -d ' ')" = 1 ]
   pkg anfs comm common
   run validate "$ANFS_SOURCES_HOME/anfs/anfs/packages/comm"
-  [[ "${lines[0]}" == $'anfs/comm\tpackage.yml\tok\tcommon\tparses, version 0.1.0' ]]
+  [[ "${lines[0]}" == $'anfs/comm\tpackage.yml\tok\tparses, version 0.1.0' ]]
+  # a name that does not parse, among others: its row, the others' rows still
+  co2() { local d="$ANFS_SOURCES_HOME/anfs/anfs/packages/$1"; mkdir -p "$d"; printf '%s\n' "${@:2}" > "$d/package.yml"; }
+  co2 broke 'version: [1'
+  run validate broke comm
+  [ "$status" -eq 1 ]
+  [[ "$(awk -F'\t' '$1 == "anfs/broke"' <<< "$output")" == $'anfs/broke\tpackage.yml\tfail\tdoes not parse: '?* ]]
+  [ "$(row anfs/comm)" = $'ok\tcommon' ]
 }

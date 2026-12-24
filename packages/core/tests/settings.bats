@@ -11,7 +11,7 @@ setup() {
   PKGS="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
 }
 
-# The rule is lib/anfs/tool.sh's, which `anfs tool check` applies to any package: the settings
+# The rule is lib/anfs/tool.sh's, which `anfs tool validate` applies to any package: the settings
 # the code reads (anfs_tool_read_settings, less the generic exceptions and the file's Internal ones,
 # anfs_tool_internal_settings) and the names a file has a line for (anfs_tool_file_settings).
 # shellcheck source=/dev/null

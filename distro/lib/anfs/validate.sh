@@ -1,0 +1,303 @@
+#!/usr/bin/env bash
+# anfs: the validate group every tool has (anfs-g2buy): is this thing right? What is written (a
+# kind's definitions and records, the tool's settings) and what the tool put on this machine. cli.sh
+# declares the commands (_cli_validate_declare in cli_standard, the subjects on first use) and
+# sources this on their first run:
+#
+#   <tool> validate [<kind>] [NAME|PATH...] [--staged]   a kind the tool keeps (the kinds register:
+#                                                        its noun), the first the default
+#   <tool> validate config                               its settings (core's rules, no tool code)
+#   <tool> validate installed [NAME...]                  what it put here, against its records
+#   anfs validate                                        every installed tool's config and installed
+#
+# Every subject takes -a/--all (every row on a terminal, the ok ones too) and --strict (a warn
+# fails too). It only reads: no write, and a kind's validate is static: no network, no secrets, no
+# running service (what needs those is `status`, or `test`).
+#
+# THE TOOL'S RULES are functions it defines (each optional), as the git group takes its hooks:
+#   cli_validate_<noun>    a kind's (dashes as _: cli_validate_package), with the names or paths
+#                          given ("$@"; none: every one), or the staged records' paths (--staged)
+#   cli_validate_installed what it put on this machine, with the names given
+#   cli_validate_config    its own settings' rules, after core's (a value's shape)
+# Each says what it found with anfs_finding, one row a rule and a thing. A subject the tool has no
+# function for is one skip row; a function that found nothing to look at, one skip row too.
+#
+#   anfs_finding <thing> <rule> <status> <detail> [file=PATH] [line=N] [field=NAME] [fix=COMMAND] [tool=NAME]
+#
+# thing: the record (<org>/<name>, a path for a file outside a source, a setting's name); rule: a
+# stable id (layer, package.yml, config.declared); status: ok, warn, fail or skip; detail: what was
+# found, one line, never a secret's value; file, line, field: where; fix: the command that puts it
+# right; tool: whose rule (default the running tool: a row relayed from another tool's --json).
+#
+# THE OUTPUT: one list, THING RULE STATUS DETAIL (--json also file, line, field, fix, tool). On a
+# terminal the rows that are not ok (-a: every row), then the counts (anfs_summary) and the first
+# fix as next:; piped and --json, every row and nothing else. The list flags apply (--status=fail).
+# Exit 0 with no fail, 1 with one (--strict: a warn too); through the toolkit API (ANFS_RPC) 0, the
+# rows say it. Never cached for completion (ANFS_TABLE_NOCACHE): a validate writes nothing.
+#
+# --STAGED (a kind's): what git's index holds, not the work tree. The records of the kind that the
+# index changes (added, changed, renamed: a removed one has nothing to validate), each whole as
+# staged, are put in a temp tree (lib/anfs/git.sh's anfs_git_staged), and the tool's function gets
+# their paths there; a row's thing and file in the tree are said as the repository's. The hook
+# runner's (anfs-0iq1y): `<tool> validate <kind> --staged` at pre-commit.
+#
+# Functions only, the bash floor (lib/anfs/bash.sh). Needs cli.sh, log.sh and table.sh; config.sh
+# and git.sh are sourced when first needed.
+[[ -z "${_ANFS_VALIDATE_SH:-}" ]] || return 0
+_ANFS_VALIDATE_SH=1
+
+# The rows found (status US thing US rule US status US detail US file US line US field US fix US
+# tool) and the counts by status
+_ANFS_V_ROWS=()
+declare -gA _ANFS_V_N=()
+# A staged tree's directory and the repository it stands for (anfs_finding says its paths as the
+# repository's)
+ANFS_VALIDATE_TREE="" ANFS_VALIDATE_REAL=""
+
+# Usage: anfs_finding <thing> <rule> <status> <detail> [file=PATH] [line=N] [field=NAME] [fix=COMMAND] [tool=NAME]
+anfs_finding() {
+  local thing="${1:-}" rule="${2:-}" status="${3:-}" detail="${4:-}" a file="" line="" field="" fix="" tool="${CLI_TOOL:-}"
+  [[ -n "$thing" && -n "$rule" ]] || { echo "anfs_finding: a thing and a rule, then ok|warn|fail|skip and a detail" >&2; return 70; }
+  case "$status" in ok|warn|fail|skip) ;;
+    *) echo "anfs_finding: $thing $rule: status '$status' is not ok, warn, fail or skip" >&2; return 70 ;;
+  esac
+  (( $# < 4 )) || shift 4
+  for a in "$@"; do
+    case "$a" in
+      file=*) file="${a#file=}" ;;
+      line=*) line="${a#line=}" ;;
+      field=*) field="${a#field=}" ;;
+      fix=*) fix="${a#fix=}" ;;
+      tool=*) tool="${a#tool=}" ;;
+      *) echo "anfs_finding: $thing $rule: '$a' is not file=, line=, field=, fix= or tool=" >&2; return 70 ;;
+    esac
+  done
+  [[ -z "$line" || "$line" =~ ^[0-9]+$ ]] || { echo "anfs_finding: $thing $rule: line '$line' is not a number" >&2; return 70; }
+  if [[ -n "$ANFS_VALIDATE_TREE" ]]; then
+    [[ "$thing" != "$ANFS_VALIDATE_TREE"* ]] || thing="$ANFS_VALIDATE_REAL${thing#"$ANFS_VALIDATE_TREE"}"
+    [[ "$file" != "$ANFS_VALIDATE_TREE"* ]] || file="$ANFS_VALIDATE_REAL${file#"$ANFS_VALIDATE_TREE"}"
+    [[ "$detail" != *"$ANFS_VALIDATE_TREE"* ]] || detail="${detail//"$ANFS_VALIDATE_TREE"/$ANFS_VALIDATE_REAL}"
+  fi
+  # one line each: a detail never breaks the row
+  detail="${detail//$'\n'/ }" detail="${detail//$'\t'/ }"
+  _ANFS_V_ROWS+=("$status$ANFS_US$thing$ANFS_US$rule$ANFS_US$status$ANFS_US$detail$ANFS_US$file$ANFS_US$line$ANFS_US$field$ANFS_US$fix$ANFS_US$tool")
+  _ANFS_V_N[$status]=$(( ${_ANFS_V_N[$status]:-0} + 1 ))
+}
+
+# The counts so far, "3 ok, 1 warn" (the statuses found, in this order), into REPLY
+anfs_validate_counts() {
+  local s
+  REPLY=""
+  for s in ok warn fail skip; do
+    [[ -z "${_ANFS_V_N[$s]:-}" ]] || REPLY+="${REPLY:+, }${_ANFS_V_N[$s]} $s"
+  done
+}
+
+# Run a subject and say what it found. <subject>: kind:<noun>, config or installed; the command's
+# arguments after it. Usage: anfs_validate_run <subject> [arg...]
+anfs_validate_run() {
+  local subject="$1" fn what
+  shift
+  _ANFS_V_ROWS=() _ANFS_V_N=()
+  case "$subject" in
+    kind:*)
+      what="${subject#kind:}"
+      fn="cli_validate_${what//-/_}"
+      if ${CLI_OPT[staged]:-false}; then
+        (( $# == 0 )) || cli_usage_err "validate $what: --staged validates what the index holds: no names too"
+        _anfs_validate_staged "$what" "$fn"
+      elif declare -F "$fn" >/dev/null; then
+        "$fn" "$@"
+      else
+        anfs_finding "${CLI_TOOL:-tool}" "$what" skip "no rules for a $what yet ($fn)"
+      fi
+      ;;
+    config)
+      what=config
+      _anfs_validate_config
+      ! declare -F cli_validate_config >/dev/null || cli_validate_config
+      ;;
+    installed)
+      what=installed
+      if declare -F cli_validate_installed >/dev/null; then cli_validate_installed "$@"
+      else anfs_finding "${CLI_TOOL:-tool}" installed skip "no rules for what it put here yet (cli_validate_installed)"
+      fi
+      ;;
+    *) echo "anfs_validate_run: '$subject' is not kind:<noun>, config or installed" >&2; return 70 ;;
+  esac
+  (( ${#_ANFS_V_ROWS[@]} )) || anfs_finding "${CLI_TOOL:-tool}" "$what" skip "nothing to validate"
+  anfs_validate_end "${CLI_TOOL:-} validate $what"
+}
+
+# Print the rows found, the counts and next: on a terminal; the exit status (0, 1 with a fail, or a
+# warn under --strict; 0 through the toolkit API). Usage: anfs_validate_end <what, for the summary>
+anfs_validate_end() {
+  local what="$1" row term=false terse=false next="" nextw="" fix st bad=0
+  local -a shown=()
+  if ! anfs_json_on && [[ "${ANFS_TABLE:-}" != json && "${ANFS_TABLE:-}" != tsv ]] &&
+    [[ -t 1 || "${ANFS_TABLE:-}" == aligned ]]; then
+    term=true
+    ! ${CLI_OPT[all]:-false} && ! anfs_list_filtering 2>/dev/null && terse=true
+  fi
+  for row in ${_ANFS_V_ROWS[@]+"${_ANFS_V_ROWS[@]}"}; do
+    st="${row%%"$ANFS_US"*}"
+    fix="${row##*"$ANFS_US"}"            # the tool
+    fix="${row%"$ANFS_US$fix"}" fix="${fix##*"$ANFS_US"}"
+    case "$st" in
+      fail) [[ -n "$next" || -z "$fix" ]] || next="$fix" ;;
+      warn) [[ -n "$nextw" || -z "$fix" ]] || nextw="$fix" ;;
+    esac
+    ! $terse || [[ "$st" != ok ]] || continue
+    shown+=("${row#*"$ANFS_US"}")
+  done
+  if ! $terse || (( ${#shown[@]} )); then
+    for row in ${shown[@]+"${shown[@]}"}; do printf '%s\n' "$row"; done | ANFS_TABLE_NOCACHE=1 anfs_table
+  fi
+  if $term; then
+    anfs_validate_counts
+    anfs_summary "$what: $REPLY"
+    anfs_next "${next:-$nextw}"
+  fi
+  (( ${_ANFS_V_N[fail]:-0} == 0 )) || bad=1
+  ! ${CLI_OPT[strict]:-false} || (( ${_ANFS_V_N[warn]:-0} == 0 )) || bad=1
+  [[ -z "${ANFS_RPC:-}" ]] || return 0
+  return "$bad"
+}
+
+# --- --staged ------------------------------------------------------------------------------------
+
+# A kind's records as the index holds them: their paths in a temp tree to <fn>, then the tree gone
+_anfs_validate_staged() {
+  local what="$1" fn="$2" rc=0
+  declare -F anfs_git_staged >/dev/null || source "${BASH_SOURCE[0]%/*}/git.sh"
+  anfs_git_staged "$what" || return
+  if (( ${#ANFS_GIT_STAGED[@]} == 0 )); then
+    anfs_finding "${CLI_TOOL:-tool}" "$what" skip "the index changes no $what"
+  elif ! declare -F "$fn" >/dev/null; then
+    anfs_finding "${CLI_TOOL:-tool}" "$what" skip "no rules for a $what yet ($fn)"
+  else
+    ANFS_VALIDATE_TREE="$ANFS_GIT_STAGED_TREE" ANFS_VALIDATE_REAL="$ANFS_GIT_DIR"
+    "$fn" "${ANFS_GIT_STAGED[@]}" || rc=$?
+    ANFS_VALIDATE_TREE="" ANFS_VALIDATE_REAL=""
+  fi
+  [[ -z "${ANFS_GIT_STAGED_TREE:-}" ]] || rm -rf -- "$ANFS_GIT_STAGED_TREE"
+  return "$rc"
+}
+
+# --- config: core's rules ------------------------------------------------------------------------
+
+# The tool's settings (config.sh's: the shipped <tool>.env, the cascade, <tool>.local.env, the
+# environment): a name the local file or the environment sets that the tool does not declare
+# (config.declared, warn: a typo, or a setting gone), a setting the environment overrides
+# (config.env, warn). Never a value. A tool that ships no <tool>.env: a skip row.
+_anfs_validate_config() {
+  local t="${CLI_TOOL:-}" dir shipped local_file i name up n=0 bad=0 skip
+  local -A seen=() lineof=()
+  [[ -n "$t" && "$t" != *" "* ]] || { anfs_finding "${t:-tool}" config skip "no settings of its own"; return 0; }
+  declare -F _anfs_config_collect >/dev/null || source "${BASH_SOURCE[0]%/*}/config.sh"
+  _anfs_conf_dir "$t"; dir="$REPLY"
+  _anfs_conf_shipped "$dir" "$t"; shipped="$REPLY" local_file="$dir/$t.local.env"
+  if [[ ! -f "$shipped" ]]; then
+    anfs_finding "$t" config skip "ships no settings ($(anfs_display "$shipped"))"
+    return 0
+  fi
+  _anfs_config_collect "$t"
+  # the local file's line of each name (bash, no fork)
+  if [[ -f "$local_file" ]]; then
+    local l k=0
+    while IFS= read -r l || [[ -n "$l" ]]; do
+      k=$((k + 1))
+      l="${l#"${l%%[![:space:]]*}"}" l="${l#export }"
+      [[ "$l" =~ ^([A-Za-z_][A-Za-z0-9_]*)= && -z "${lineof[${BASH_REMATCH[1]}]:-}" ]] && lineof[${BASH_REMATCH[1]}]=$k
+    done < "$local_file"
+  fi
+  for i in "${!_CF_NAMES[@]}"; do
+    name="${_CF_NAMES[$i]}"
+    seen[$name]=1
+    [[ "$name" != ANFS_WORK ]] || continue
+    n=$((n + 1))
+    if [[ -z "${_CF_DECLARED[$i]}" ]]; then
+      bad=$((bad + 1))
+      anfs_finding "$name" config.declared warn "in $t.local.env, and no setting of $t (a typo, or a setting gone)" \
+        file="$local_file" ${lineof[$name]:+line=${lineof[$name]}} field="$name" fix="$t config unset $name"
+    elif [[ "${_CF_FROM[$i]}" == env ]]; then
+      bad=$((bad + 1))
+      anfs_finding "$name" config.env warn "set by the environment, over $t's files" field="$name" fix="unset $name"
+    fi
+  done
+  # the environment's names under the tool's prefix that it does not declare, but the generic paths
+  # and switches every tool has and its file's Internal names (core AGENTS.md, "Configuration")
+  up="${t^^}" up="${up//-/_}_"
+  skip=" $(awk 'in_ && /^#[[:space:]]+[A-Z][A-Z0-9_]*:/ { n = $2; sub(/:.*/, "", n); printf "%s ", n; next }
+       /^#[[:space:]#-]*Internal([[:space:]:-]|$)/ { in_ = 1 }' "$shipped" 2>/dev/null) "
+  while IFS= read -r name; do
+    [[ "$name" == "$up"* && -z "${seen[$name]:-}" && "$skip" != *" $name "* ]] || continue
+    [[ ! "$name" =~ _(HOME|DIR|LIB|BIN|DEBUG|IN_FNOX|BASH_REEXEC)$ ]] || continue
+    [[ " $ANFS_CONF_LOADED " != *" $name "* ]] || continue
+    _anfs_validate_runtime "$name" && continue
+    bad=$((bad + 1))
+    anfs_finding "$name" config.declared warn "set by the environment, and no setting of $t (a typo, or a setting gone)" \
+      field="$name" fix="unset $name"
+  done < <(compgen -e)
+  (( bad )) || anfs_finding "$t" config ok "$n setting$( (( n == 1 )) || echo s), each declared; none from the environment"
+}
+
+# True for a variable of anfs's own run, set by the libraries or the toolkit for a child (no
+# setting): cli.sh's and log.sh's switches, a job's, a run's (anfsd), a test's
+_anfs_validate_runtime() {
+  case "$1" in
+    ANFS_SCOPE_RUN|ANFS_VERBOSE|ANFS_QUIET|ANFS_JSON|ANFS_TABLE|ANFS_TABLE_*|ANFS_RUN|ANFS_RUN_*|ANFS_RPC|ANFS_AS|ANFS_ACTOR|ANFS_SPACE|ANFS_EVENT_SPOOL|ANFS_WORK|ANFS_WORK_*|ANFS_TEST_*|ANFS_LOG_ID|ANFS_TIME|ANFS_LIST_COMPLETING|ANFS_DRY_RUN|ANFS_MACHINE_DEFAULT|ANFS_CONF_LOADED) return 0 ;;
+  esac
+  return 1
+}
+
+# --- anfs validate: the machine ------------------------------------------------------------------
+
+# Every tool's `validate config --json` and `validate installed --json` (through their commands,
+# never their files), its rows relayed with the tool's name, the tools run side by side. <tool>
+# TAB <bin> lines on stdin (fed, not piped: the rows are the calling shell's). A tool that has no validate group yet (its own validate, until its job)
+# is a skip row; one whose run gives no JSON, a fail.
+# Usage: anfs_validate_tools < <(...)
+anfs_validate_tools() {
+  local tool bin dir sub out err rc th ru st de fi li fe fx to
+  local -a tools=() bins=()
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/anfs-validate.XXXXXX")
+  while IFS=$'\t' read -r tool bin; do
+    [[ -n "$tool" && -x "$bin" ]] || continue
+    tools+=("$tool") bins+=("$bin")
+    (
+      sums=$(ANFS_LOG=off "$bin" __summaries </dev/null 2>/dev/null | tr '\0' '\n') || sums=""
+      for sub in config installed; do
+        grep -q "^validate $sub"$'\t' <<< "$sums" || continue
+        rc=0
+        ANFS_LOG=off ANFS_TABLE=json "$bin" validate "$sub" --json </dev/null >"$dir/$tool.$sub.json" 2>"$dir/$tool.$sub.err" || rc=$?
+        echo "$rc" > "$dir/$tool.$sub.rc"
+      done
+      grep -q "^validate config"$'\t' <<< "$sums" || : > "$dir/$tool.none"
+    ) &
+  done
+  wait
+  local i
+  for i in "${!tools[@]}"; do
+    tool="${tools[$i]}"
+    if [[ -f "$dir/$tool.none" ]]; then
+      anfs_finding "$tool" validate skip "no validate group yet (its own validate, until its job)" tool="$tool"
+      continue
+    fi
+    for sub in config installed; do
+      [[ -f "$dir/$tool.$sub.rc" ]] || continue
+      out="$dir/$tool.$sub.json"
+      if ! jq -e 'type == "array"' "$out" >/dev/null 2>&1; then
+        IFS= read -r err < "$dir/$tool.$sub.err" || true
+        anfs_finding "$tool" "$sub" fail "$tool validate $sub --json gave no rows (exit $(cat "$dir/$tool.$sub.rc"))${err:+: $err}" \
+          fix="$tool validate $sub" tool="$tool"
+        continue
+      fi
+      while IFS=$'\x1f' read -r -d $'\x1e' th ru st de fi li fe fx to; do
+        anfs_finding "$th" "$ru" "$st" "$de" ${fi:+file="$fi"} ${li:+line="$li"} ${fe:+field="$fe"} ${fx:+fix="$fx"} tool="${to:-$tool}"
+      done < <(jq -j '.[] | [.thing, .rule, .status, .detail, .file, (.line // "" | tostring), .field, .fix, .tool]
+        | map(. // "" | tostring) | join("\u001f") + "\u001e"' "$out")
+    done
+  done
+  rm -rf -- "$dir"
+}

@@ -1,6 +1,19 @@
 #!/usr/bin/env bash
-# ppm validate: each package's layer (package.yml meta: {layer: ...}) against what it depends on
-# (anfs-k61py, task 2). Repos do not move: the layer is a mark, the rule what it may depend on.
+# ppm validate package: each package against its rules, in the validate group's rows (lib/anfs/
+# validate.sh, anfs-g2buy): cli_validate_package, the kind packages' (`ppm validate package`, the
+# group's default: `ppm validate pcm`). Read-only, static.
+#
+# THE MANIFEST, every package's (one yq for them all): package.yml (fail: it does not parse, no
+# version), description (fail: not one line of text; none (skip) or 80 characters or more (warn):
+# a package's SHOULD, a tool's MUST (fail: one that ships a command in home/.local/bin); warn: not
+# quoted, a SHOULD), anfs.min (when given: warn when it is above the anfs the package is developed against,
+# which ppm install then refuses; skip when that is not known). That anfs: the package's own
+# source's when it is core (distro/lib/anfs/VERSION beside its packages/), else core's
+# (ANFS_CORE_DIR), else this ppm's. anfs tool validate shows these rows (anfs-y7xwg), from
+# `ppm validate package <dir> --json`.
+#
+# THE LAYER (anfs-k61py, task 2), a package's by name (a source's: the layer is a mark, the rule
+# what it may depend on; repos do not move):
 #
 #   core              the libraries, ppm, stm: depends on core only (names nothing above it)
 #   agents            what agents need (dsm, wsm, anfsd, agm, psm, ...): core, common and agents
@@ -16,10 +29,10 @@
 # depends on nothing of its own layer's tool warns (by the rule it is common). A mark by a layer's
 # name before anfs-mku3m (anfs, anfs-extensions) is read as the new one and warns, naming it.
 #
-# A directory (a path: /, ., ~; packages.sh's ppm_dir_arg) is a package in a checkout, not
-# installed: its package.yml's own rows (_validate_dir), the checks anfs tool check shows
-# (anfs-y7xwg): it parses with a version, the description, meta.anfs.min. The CHECK column says
-# which: layer for a package by name. Functions only.
+# WHICH: those named (a name, <org>/<name>, <org>/ for an organisation's; one no source has fails),
+# or every package of every source. A directory (a path: /, ., ~; packages.sh's ppm_dir_arg) is a
+# package in a checkout, not installed: its manifest's rows alone (no sources needed). The thing is
+# <org>/<name>, or the directory for one no source has. Functions only.
 
 PPM_LAYERS="core agents common agents-extensions fleet fleet-extensions person"
 declare -gA PPM_LAYER_MAY=(
@@ -34,143 +47,175 @@ declare -gA PPM_LAYER_MAY=(
 # The layers' names before anfs-mku3m (anfs is the umbrella's name now)
 declare -gA PPM_LAYER_RENAMED=([anfs]=agents [anfs-extensions]=agents-extensions)
 
-# The package.yml rows of package <dir> (a checkout's, not installed), appended to out (cmd_validate's):
-# package.yml (fail: does not parse, no version), description (fail: none, not one line of text, 80
-# characters or more; warn: not quoted, SHOULD), anfs.min (when given: warn when it is above the anfs
-# the package is developed against, which ppm install then refuses; skip when that is not known).
-# That anfs: the package's own source's when it is core (distro/lib/anfs/VERSION beside its
-# packages/), else core's (ANFS_CORE_DIR), else this ppm's. bad counts the fails. The package is
-# <org>/<name> when it is a source's, else its directory.
-# Usage: _validate_dir <dir>
-_validate_dir() {
-  local dir meta id layer line tag desc min have err
-  dir=$(anfs_canon "${1/#\~/$HOME}") meta="$dir/package.yml"
-  if ppm_pkg_id_reply "$dir"; then id="$REPLY"; else id="$dir"; fi
-  if ! err=$(yq '.' "$meta" 2>&1 >/dev/null); then
-    layer=""
-    _validate_row package.yml fail "does not parse: ${err%%$'\n'*}"
+# What one yq says of each package.yml: its file, version, the description's tag, length and
+# whether it has a newline, meta.anfs.min, meta.layer, depends (each field after "\t=")
+_PPM_V_EXPR='filename + "\t=" + ((.version // "") | tostring) + "\t=" + (.description | tag) +
+  "\t=" + ((.description // "") | tostring | length | tostring) +
+  "\t=" + ((.description // "") | tostring | test("\n") | tostring) +
+  "\t=" + ((.meta.anfs.min // "") | tostring) + "\t=" + ((.meta.layer // "") | tostring) +
+  "\t=" + ([.depends // []] | flatten | join(" "))'
+
+# The fields of <files...> (_PPM_V_EXPR's, a line each), one yq; a file that does not parse is a
+# line of its own, "<file> TAB !<yq's first line>"
+_ppm_v_fields() {
+  local out f err
+  (( $# )) || return 0
+  if out=$(yq -N -r "$_PPM_V_EXPR" "$@" 2>/dev/null); then
+    [[ -z "$out" ]] || printf '%s\n' "$out"
     return 0
   fi
-  layer=$(yq -r '(.meta.layer // "") | tostring' "$meta" 2>/dev/null || true)
-  if [[ -z "$(yq -r '.version // ""' "$meta" 2>/dev/null)" ]]; then
-    _validate_row package.yml fail "no version:"
-  else
-    _validate_row package.yml ok "parses, version $(yq -r '.version' "$meta")"
+  for f in "$@"; do
+    if out=$(yq -N -r "$_PPM_V_EXPR" "$f" 2>/dev/null); then printf '%s\n' "$out"
+    else
+      err=$(yq '.' "$f" 2>&1 >/dev/null) || true
+      printf '%s\t!%s\n' "$f" "${err%%$'\n'*}"
+    fi
+  done
+}
+
+# The manifest's rows of package <id>, from its fields (_ppm_v_fields' line, after the file)
+# Usage: _ppm_v_manifest <id> <file> <fields line>
+_ppm_v_manifest() {
+  local id="$1" meta="$2" ver tag len nl min line dir have
+  if [[ "$3" == '!'* ]]; then
+    anfs_finding "$id" package.yml fail "does not parse: ${3#!}" file="$meta"
+    return 1
   fi
-  # MUST: one string (one line) under 80; SHOULD: quoted (a ': ' in it then cannot break the file)
-  line=$(grep -m1 -E '^description:' "$meta" 2>/dev/null || true)
-  tag=$(yq -r '.description | tag' "$meta" 2>/dev/null || true)
-  desc=$(yq -r '.description // ""' "$meta" 2>/dev/null || true)
-  if [[ -z "$line" || -z "$desc" ]]; then
-    _validate_row description fail "package.yml has no description:"
-  elif [[ "$tag" != '!!str' || "$desc" == *$'\n'* ]]; then
-    _validate_row description fail "not one line of text (${tag:-?})"
-  elif (( ${#desc} >= 80 )); then
-    _validate_row description fail "${#desc} characters (under 80)"
+  IFS=$'\t' read -r ver tag len nl min _ <<< "$3"
+  ver="${ver#=}" tag="${tag#=}" len="${len#=}" nl="${nl#=}" min="${min#=}"
+  if [[ -z "$ver" ]]; then anfs_finding "$id" package.yml fail "no version:" file="$meta" field=version
+  else anfs_finding "$id" package.yml ok "parses, version $ver" file="$meta"
+  fi
+  # one string (one line): a MUST; under 80 and there at all: a package's SHOULD (AGENTS.md:
+  # optional), a tool's MUST (the anfs-tool skill: a package that ships a command in
+  # home/.local/bin); quoted: a SHOULD (a ': ' in it then cannot break the file)
+  local must=warn f
+  for f in "${meta%/package.yml}"/home/.local/bin/*; do [[ ! -f "$f" ]] || { must=fail; break; }; done
+  line=""
+  while IFS= read -r line || [[ -n "$line" ]]; do [[ "$line" != description:* ]] || break; line=""; done < "$meta"
+  if [[ -z "$line" || "$tag" == '!!null' || "$len" == 0 ]]; then
+    if [[ "$must" == fail ]]; then anfs_finding "$id" description fail "package.yml has no description: (it ships a command)" file="$meta" field=description
+    else anfs_finding "$id" description skip "no description: (optional)" file="$meta" field=description
+    fi
+  elif [[ "$tag" != '!!str' || "$nl" == true ]]; then
+    anfs_finding "$id" description fail "not one line of text (${tag:-?})" file="$meta" field=description
+  elif (( len >= 80 )); then
+    local why=", SHOULD"
+    [[ "$must" != fail ]] || why=": it ships a command"
+    anfs_finding "$id" description "$must" "$len characters (under 80$why)" file="$meta" field=description
   elif [[ ! "$line" =~ ^description:[[:space:]]*[\"\'] ]]; then
-    _validate_row description warn "${#desc} characters; not quoted (SHOULD)"
+    anfs_finding "$id" description warn "$len characters; not quoted (SHOULD)" file="$meta" field=description
   else
-    _validate_row description ok "quoted, ${#desc} characters"
+    anfs_finding "$id" description ok "quoted, $len characters" file="$meta" field=description
   fi
-  min=$(yq -r '.meta.anfs.min // ""' "$meta" 2>/dev/null || true)
   [[ -n "$min" && "$min" != null ]] || return 0
-  REPLY=""
+  dir="${meta%/package.yml}" REPLY=""
   [[ "$dir" != */packages/* ]] || anfs_installed_version "${dir%/packages/*}/distro"
   [[ -n "$REPLY" || -z "${ANFS_CORE_DIR:-}" ]] || anfs_installed_version "$ANFS_CORE_DIR/distro"
   [[ -n "$REPLY" ]] || anfs_installed_version
   have="$REPLY"
   if [[ -z "$have" ]]; then
-    _validate_row anfs.min skip "min $min; the anfs it is developed against is not known"
+    anfs_finding "$id" anfs.min skip "min $min; the anfs it is developed against is not known" file="$meta" field=meta.anfs.min
   elif [[ "$(anfs_version_cmp "$have" "$min")" == -1 ]]; then
-    _validate_row anfs.min warn "min $min is above anfs $have, the one it is developed against: ppm install refuses it there"
+    anfs_finding "$id" anfs.min warn "min $min is above anfs $have, the one it is developed against: ppm install refuses it there" \
+      file="$meta" field=meta.anfs.min
   else
-    _validate_row anfs.min ok "min $min, at or below anfs $have"
+    anfs_finding "$id" anfs.min ok "min $min, at or below anfs $have" file="$meta" field=meta.anfs.min
   fi
 }
 
-# A row of _validate_dir's: <check> <status> <detail> (its id and layer, its out and bad)
-_validate_row() {
-  [[ "$2" != fail ]] || bad=$((bad + 1))
-  out+="$(anfs_row "$id" "$1" "$2" "${layer:--}" "$3")"$'\n'
-}
-
-cmd_validate() {
-  local q dir f layer deps d dq dl status why warn n=0 bad=0 org a out=""
+# ppm validate package [package|dir...]
+cli_validate_package() {
+  local q f a d dq dl status why warn n org meta w
   local -a ids=() files=() want=() dirs=()
-  local -A L=() DEPS=() HAS=() FIRST=() OLD=()
+  local -A L=() DEPS=() HAS=() FIRST=() OLD=() FIELDS=() HIT=()
   for a in "$@"; do
     if ppm_dir_arg "$a"; then dirs+=("$a"); else want+=("$a"); fi
   done
-  _ppm_repos_loaded
-  for a in ${dirs[@]+"${dirs[@]}"}; do _validate_dir "$a"; done
-  # only directories: their rows alone (none named: every package of every source)
-  if (( ${#dirs[@]} && ! ${#want[@]} )); then
-    printf '%s' "$out" | anfs_table
-    (( bad == 0 )) || return 1
-    return 0
+  # the directories: their manifests' rows (a checkout's, not installed: no sources needed)
+  if (( ${#dirs[@]} )); then
+    local -a dfiles=()
+    for a in "${dirs[@]}"; do dfiles+=("$(anfs_canon "${a/#\~/$HOME}")/package.yml"); done
+    while IFS=$'\t' read -r f meta; do FIELDS[$f]="$meta"; done < <(_ppm_v_fields "${dfiles[@]}")
+    for f in "${dfiles[@]}"; do
+      if ppm_pkg_id_reply "${f%/package.yml}" 2>/dev/null; then q="$REPLY"; else q="${f%/package.yml}"; fi
+      _ppm_v_manifest "$q" "$f" "${FIELDS[$f]:-!no answer from yq}" || true
+    done
+    (( ${#want[@]} )) || return 0
   fi
   collect_packages
   for q in ${PACKAGES[@]+"${PACKAGES[@]}"}; do
     ppm_pkg_dir_reply "$q" || continue
     [[ -f "$REPLY/package.yml" ]] || continue
-    ids+=("$q") files+=("$REPLY/package.yml")
     HAS[$q]=1
     # a bare name's first organisation, in priority order
     [[ -n "${FIRST[${q#*/}]:-}" ]] || FIRST[${q#*/}]="$q"
+    if (( ${#want[@]} )); then
+      local hit=false w
+      for w in "${want[@]}"; do
+        [[ "$q" == "$w" || "${q#*/}" == "$w" || "$w" == "${q%%/*}/" ]] || continue
+        hit=true HIT[$w]=1
+      done
+      $hit || continue
+    fi
+    ids+=("$q") files+=("$REPLY/package.yml")
   done
-  # every package's layer and depends in one yq (its file, then the fields)
+  # the layers of every package (a dependency's too), the fields of those validated: one yq
+  local -a all=()
   local -A byfile=()
-  for n in "${!ids[@]}"; do byfile[${files[$n]}]="${ids[$n]}"; done
-  while IFS=$'\t' read -r f layer deps; do
+  for q in "${!HAS[@]}"; do ppm_pkg_dir_reply "$q" && all+=("$REPLY/package.yml") && byfile[$REPLY/package.yml]="$q"; done
+  local layer deps
+  while IFS=$'\t' read -r f meta; do
     q="${byfile[$f]:-}"
     [[ -n "$q" ]] || continue
+    FIELDS[$f]="$meta"
+    [[ "$meta" != '!'* ]] || continue
+    IFS=$'\t' read -r _ _ _ _ _ layer deps <<< "$meta"
     layer="${layer#=}"
     [[ -z "$layer" || -z "${PPM_LAYER_RENAMED[$layer]:-}" ]] || { OLD[$q]="$layer"; layer="${PPM_LAYER_RENAMED[$layer]}"; }
     L[$q]="$layer" DEPS[$q]="${deps#=}"
-  done < <(_yq_metas 'filename + "\t=" + ((.meta.layer // "") | tostring) + "\t=" + ([.depends // []] | flatten | join(" "))' \
-    ${files[@]+"${files[@]}"})
+  done < <(_ppm_v_fields ${all[@]+"${all[@]}"})
 
-  for q in ${ids[@]+"${ids[@]}"}; do
-      if (( ${#want[@]} )); then
-        local hit=false w
-        for w in "${want[@]}"; do [[ "$q" == "$w" || "${q#*/}" == "$w" || "$w" == "${q%%/*}/" ]] && hit=true; done
-        $hit || continue
-      fi
-      layer="${L[$q]:-}" status=ok why="" warn=""
-      if [[ -z "$layer" && "${q%%/*}" != anfs ]]; then
-        status=warn why="no layer: unchecked (package.yml meta: {layer: ...}; one of: $PPM_LAYERS)"
-      elif [[ -z "$layer" ]]; then
-        status=fail why="no layer (package.yml meta: {layer: ...}; one of: $PPM_LAYERS)"
-      elif [[ -z "${PPM_LAYER_MAY[$layer]:-}" ]]; then
-        status=fail why="layer '$layer' is not one of: $PPM_LAYERS"
-      else
-        org="${q%%/*}"
-        local own=false
-        for d in ${DEPS[$q]:-}; do
-          if [[ "$d" == */* ]]; then dq="$d"; [[ -n "${HAS[$dq]:-}" ]] || dq=""
-          elif [[ -n "${HAS[$org/$d]:-}" ]]; then dq="$org/$d"
-          else dq="${FIRST[$d]:-}"
-          fi
-          if [[ -z "$dq" ]]; then warn+="${warn:+; }depends on $d, which no source has"; continue; fi
-          dl="${L[$dq]:-}"
-          if [[ -z "$dl" ]]; then warn+="${warn:+; }depends on $dq, which has no layer"; continue; fi
-          case "$layer:$dl" in agents-extensions:agents|agents-extensions:agents-extensions|fleet-extensions:fleet|fleet-extensions:fleet-extensions) own=true ;; esac
-          [[ "${PPM_LAYER_MAY[$layer]}" == "*" || " ${PPM_LAYER_MAY[$layer]} " == *" $dl "* ]] ||
-            why+="${why:+; }depends on $dq ($dl): $layer may depend on ${PPM_LAYER_MAY[$layer]// /, } only"
-        done
-        if [[ -n "$why" ]]; then status=fail
-        else
-          [[ -z "${OLD[$q]:-}" ]] || warn+="${warn:+; }layer '${OLD[$q]}' is '$layer' now (anfs-mku3m): mark it so"
-          case "$layer" in
-            agents-extensions|fleet-extensions)
-              $own || warn+="${warn:+; }depends on no ${layer%-extensions} package: by the rule it is common" ;;
-          esac
-          [[ -z "$warn" ]] || { status=warn why="$warn"; }
-        fi
-      fi
-      [[ "$status" != fail ]] || bad=$((bad + 1))
-      out+="$(anfs_row "$q" layer "$status" "${layer:--}" "${why:--}")"$'\n'
+  for w in ${want[@]+"${want[@]}"}; do
+    [[ -n "${HIT[$w]:-}" ]] ||
+      anfs_finding "$w" package.yml fail "no source has a package $w" fix="ppm list --all '$w'"
   done
-  printf '%s' "$out" | anfs_table
-  (( bad == 0 )) || return 1
+  for n in "${!ids[@]}"; do
+    q="${ids[$n]}" f="${files[$n]}"
+    _ppm_v_manifest "$q" "$f" "${FIELDS[$f]:-!no answer from yq}" || continue
+    layer="${L[$q]:-}" status=ok why="" warn=""
+    if [[ -z "$layer" && "${q%%/*}" != anfs ]]; then
+      status=warn why="no layer: unchecked (package.yml meta: {layer: ...}; one of: $PPM_LAYERS)"
+    elif [[ -z "$layer" ]]; then
+      status=fail why="no layer (package.yml meta: {layer: ...}; one of: $PPM_LAYERS)"
+    elif [[ -z "${PPM_LAYER_MAY[$layer]:-}" ]]; then
+      status=fail why="layer '$layer' is not one of: $PPM_LAYERS"
+    else
+      org="${q%%/*}"
+      local own=false
+      for d in ${DEPS[$q]:-}; do
+        if [[ "$d" == */* ]]; then dq="$d"; [[ -n "${HAS[$dq]:-}" ]] || dq=""
+        elif [[ -n "${HAS[$org/$d]:-}" ]]; then dq="$org/$d"
+        else dq="${FIRST[$d]:-}"
+        fi
+        if [[ -z "$dq" ]]; then warn+="${warn:+; }depends on $d, which no source has"; continue; fi
+        dl="${L[$dq]:-}"
+        if [[ -z "$dl" ]]; then warn+="${warn:+; }depends on $dq, which has no layer"; continue; fi
+        case "$layer:$dl" in agents-extensions:agents|agents-extensions:agents-extensions|fleet-extensions:fleet|fleet-extensions:fleet-extensions) own=true ;; esac
+        [[ "${PPM_LAYER_MAY[$layer]}" == "*" || " ${PPM_LAYER_MAY[$layer]} " == *" $dl "* ]] ||
+          why+="${why:+; }depends on $dq ($dl): $layer may depend on ${PPM_LAYER_MAY[$layer]// /, } only"
+      done
+      if [[ -n "$why" ]]; then status=fail
+      else
+        [[ -z "${OLD[$q]:-}" ]] || warn+="${warn:+; }layer '${OLD[$q]}' is '$layer' now (anfs-mku3m): mark it so"
+        case "$layer" in
+          agents-extensions|fleet-extensions)
+            $own || warn+="${warn:+; }depends on no ${layer%-extensions} package: by the rule it is common" ;;
+        esac
+        [[ -z "$warn" ]] || { status=warn why="$warn"; }
+      fi
+      why="$layer${why:+: $why}"
+    fi
+    anfs_finding "$q" layer "$status" "$why" file="$f" field=meta.layer
+  done
 }

@@ -80,7 +80,7 @@ has_brew() { [ -x /opt/homebrew/bin/brew ] || [ -x /home/linuxbrew/.linuxbrew/bi
   [[ "$output" == *t/tool*installed*1.0.0* ]]
   run ppm show --files t/tool
   [[ "$output" == *"~/.local/share/anfs/extensions/.local/bin/tool"* ]]
-  run ppm check
+  run ppm validate installed
   [ "$status" -eq 0 ]
   run ppm remove -y t/tool
   [ "$status" -eq 0 ]

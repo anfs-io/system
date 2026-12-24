@@ -1,0 +1,288 @@
+#!/usr/bin/env bats
+# lib/anfs/validate.sh and cli.sh's validate group (anfs-g2buy): every tool's `validate <kind>`
+# (the first kind the default, its arguments too), `validate config` (core's rules, no tool code)
+# and `validate installed`; one list, THING RULE STATUS DETAIL (--json also file, line, field,
+# fix, tool); on a terminal the rows not ok, the counts and next:; exit 0, 1 on a fail, --strict a
+# warn too; a subject the tool has no rules for, a skip row; --staged reads git's index; nothing is
+# written. And `anfs validate`: every installed tool's config and installed, through their commands.
+# A fake tool on this checkout's libraries, run from its own package (its kind is its package.yml's),
+# in a temp HOME with every XDG directory inside it.
+# Run: timeout 300 bats packages/core/tests/validate.bats </dev/null
+
+load not
+
+unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+
+setup() {
+  local core
+  core=$(cd -P "$BATS_TEST_DIRNAME/../../.." && pwd -P)
+  LIB="$core/distro/lib/anfs"
+  ANFS="$core/distro/bin/anfs"
+  T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
+  export HOME="$T/home"
+  mkdir -p "$HOME/.local/bin" "$HOME/.config/anfs" "$HOME/.config/fake" "$HOME/.local/state" "$HOME/.cache" "$T/tmp"
+  printf 'organizations:\n' > "$HOME/.config/anfs/machine.yml"
+  # fake: a tool on core's libraries, in its package (meta.kinds: widgets), linked into the bin
+  PKG="$T/src/packages/fake"
+  mkdir -p "$PKG/home/.local/bin" "$PKG/home/.config/fake"
+  cat > "$PKG/package.yml" <<'EOF'
+version: 0.1.0
+description: "fake: widgets"
+meta:
+  kinds:
+    - {name: widgets, noun: widget, installed: true}
+EOF
+  cat > "$PKG/home/.local/bin/fake" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+source "$ANFS_LIB/bash.sh"
+source "$ANFS_LIB/paths.sh"
+source "$ANFS_LIB/log.sh"
+source "$ANFS_LIB/cli.sh"
+source "$ANFS_LIB/table.sh"
+source "$ANFS_LIB/config.sh"
+anfs_tool_paths fake
+CLI_TOOL=fake CLI_VERSION=0.1.0
+CLI_DESCRIPTION="fake: widgets"
+cli_cmd list "The widgets" --alias ls --table "ITEM:item STATUS:status" --grant read
+cmd_list() { :; }
+anfs_config_declare
+# a widget is a directory with a widget.yml: color: red is a fail, blue a warn, else ok
+cli_validate_widget() {
+  local w f c
+  (( $# )) || set -- "$WIDGETS"/*
+  for w in "$@"; do
+    [[ "$w" == */* ]] || w="$WIDGETS/$w"
+    f="$w/widget.yml"
+    [[ -f "$f" ]] || { anfs_finding "$w" widget.yml fail "no widget.yml" fix="fake new ${w##*/}"; continue; }
+    c=$(sed -n 's/^color: *//p' "$f")
+    case "$c" in
+      red) anfs_finding "${w##*/}" color fail "red is not allowed" file="$f" line=1 field=color fix="fake paint ${w##*/}" ;;
+      blue) anfs_finding "${w##*/}" color warn "blue: SHOULD be green" file="$f" line=1 field=color ;;
+      *) anfs_finding "${w##*/}" color ok "$c" file="$f" field=color ;;
+    esac
+  done
+}
+cli_validate_installed() { anfs_finding "fake/one" link ok "~/.fakerc"; }
+WIDGETS="${FAKE_WIDGETS:-$HOME/widgets}"
+cli_standard
+cli_dispatch "$@"
+SH
+  chmod +x "$PKG/home/.local/bin/fake"
+  ln -s "$PKG/home/.local/bin/fake" "$HOME/.local/bin/fake"
+  printf '# fake settings\n# Where the widgets are\n#FAKE_WIDGETS=~/widgets\n# A token\n#FAKE_TOKEN=\n' > "$PKG/home/.config/fake/fake.env"
+  ln -s "$PKG/home/.config/fake/fake.env" "$HOME/.config/fake/fake.env"
+  # bare: a tool with a kind and no rules, and no settings
+  BARE="$T/src/packages/bare"
+  mkdir -p "$BARE/home/.local/bin"
+  printf 'version: 0.1.0\nmeta:\n  kinds:\n    - {name: gadgets, noun: gadget}\n' > "$BARE/package.yml"
+  cat > "$BARE/home/.local/bin/bare" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+source "$ANFS_LIB/bash.sh"
+source "$ANFS_LIB/paths.sh"
+source "$ANFS_LIB/log.sh"
+source "$ANFS_LIB/cli.sh"
+source "$ANFS_LIB/table.sh"
+anfs_tool_paths bare
+CLI_TOOL=bare CLI_VERSION=0.1.0
+CLI_DESCRIPTION="bare: gadgets, no rules"
+cli_cmd list "The gadgets" --alias ls --table "ITEM:item STATUS:status" --grant read
+cmd_list() { :; }
+cli_standard
+cli_dispatch "$@"
+SH
+  chmod +x "$BARE/home/.local/bin/bare"
+  ln -s "$BARE/home/.local/bin/bare" "$HOME/.local/bin/bare"
+  mkdir -p "$HOME/widgets/w1" "$HOME/widgets/w2" "$HOME/widgets/w3"
+  echo 'color: green' > "$HOME/widgets/w1/widget.yml"
+  echo 'color: blue' > "$HOME/widgets/w2/widget.yml"
+  echo 'color: green' > "$HOME/widgets/w3/widget.yml"
+}
+
+# A command in a clean environment: the temp HOME, every XDG directory in it; NAME=value first
+t() {
+  local -a vars=()
+  while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
+  run env -i HOME="$HOME" PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" USER=tester \
+    TMPDIR="$T/tmp" LANG=en_US.UTF-8 TERM=dumb ANFS_LIB="$LIB" ANFS_MACHINE_DEFAULT= \
+    XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
+    XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" \
+    ANFS_LOG=off ANFS_EVENT_LOG=off ${vars[@]+"${vars[@]}"} "$@" </dev/null
+}
+
+@test "the group: a validate <noun> per kind it keeps, config, installed; the first kind the default" {
+  t fake validate -h
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"widget "*"Its widgets against their rules"* ]]
+  [[ "$output" == *"config "*"Its settings"* ]]
+  [[ "$output" == *"installed "*"What it put on this machine"* ]]
+  [[ "$output" == *"Arguments and flags with no command go to validate widget."* ]]
+  t fake __summaries
+  [[ "$output" == *"validate widget"$'\t'* && "$output" == *"validate config"$'\t'* ]]
+  # every subject only reads (the toolkit API's grant)
+  t fake __grant validate widget
+  [[ "$output" == read* ]]
+  t fake __grant validate config
+  [[ "$output" == read* ]]
+  # a word that is no sub-command is the default's argument; none at all, every one
+  t ANFS_TABLE=tsv fake validate w1
+  [ "$status" -eq 0 ]
+  [ "$output" = $'w1\tcolor\tok\tgreen' ]
+  t ANFS_TABLE=tsv fake validate
+  [ "${#lines[@]}" -eq 3 ]
+  # a tool whose kinds do not install: no validate installed
+  t bare validate -h
+  [[ "$output" == *"gadget "* ]]
+  not grep -q 'installed ' <<< "$output"
+}
+
+@test "--json: every row, the keys thing rule status detail file line field fix tool; line a number" {
+  echo 'color: red' > "$HOME/widgets/w3/widget.yml"
+  t fake validate widget --json
+  [ "$status" -eq 1 ]
+  [ "$(jq -c '.[2]' <<< "$output")" = "{\"thing\":\"w3\",\"rule\":\"color\",\"status\":\"fail\",\"detail\":\"red is not allowed\",\"file\":\"$HOME/widgets/w3/widget.yml\",\"line\":1,\"field\":\"color\",\"fix\":\"fake paint w3\",\"tool\":\"fake\"}" ]
+  [ "$(jq -c '.[0] | [.line, .fix]' <<< "$output")" = '[null,null]' ]
+  [ "$(jq -r '[.[].status] | join(" ")' <<< "$output")" = "ok warn fail" ]
+  # no summary, no next: under --json
+  [ "$(jq -e 'type == "array"' <<< "$output")" = true ]
+}
+
+@test "exit: 0 with no fail, a warn too; 1 with a fail; --strict: 1 with a warn" {
+  t fake validate widget w1
+  [ "$status" -eq 0 ]
+  t fake validate widget w1 "$HOME/widgets/w2"
+  [ "$status" -eq 0 ]
+  t fake validate widget --strict w2
+  [ "$status" -eq 1 ]
+  t fake validate widget --strict w1
+  [ "$status" -eq 0 ]
+  echo 'color: red' > "$HOME/widgets/w1/widget.yml"
+  t fake validate widget w1
+  [ "$status" -eq 1 ]
+  # through the toolkit API: 0, the rows say it
+  t ANFS_RPC=1 fake validate widget w1 --json
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.[0].status' <<< "$output")" = fail ]
+}
+
+@test "a terminal: the rows not ok, the counts and the first fix as next:; -a every row; piped every row" {
+  echo 'color: red' > "$HOME/widgets/w3/widget.yml"
+  t ANFS_TABLE=aligned fake validate widget
+  [ "$status" -eq 1 ]
+  [[ "${lines[0]}" == THING*RULE*STATUS*DETAIL ]]
+  [ "${#lines[@]}" -eq 5 ]
+  [[ "${lines[1]}" == w2*color*warn*"blue: SHOULD be green" ]]
+  [[ "${lines[2]}" == w3*color*fail*"red is not allowed" ]]
+  [ "${lines[3]}" = "fake validate widget: 1 ok, 1 warn, 1 fail" ]
+  [ "${lines[4]}" = "next: fake paint w3" ]
+  t ANFS_TABLE=aligned fake validate widget -a
+  [ "${#lines[@]}" -eq 6 ]
+  [[ "${lines[1]}" == w1*ok* ]]
+  [ "${lines[5]}" = "next: fake paint w3" ]
+  # all ok: no list, the counts
+  t ANFS_TABLE=aligned fake validate widget w1
+  [ "$status" -eq 0 ]
+  [ "$output" = "fake validate widget: 1 ok" ]
+  # piped: every row, nothing else; the list flags apply
+  t ANFS_TABLE=tsv fake validate widget
+  [ "${#lines[@]}" -eq 3 ]
+  t ANFS_TABLE=tsv fake validate widget --status=fail --columns=thing,fix
+  [ "$output" = $'w3\tfake paint w3' ]
+}
+
+@test "skip: a subject the tool has no rules for, and one with nothing to look at" {
+  t ANFS_TABLE=tsv bare validate
+  [ "$status" -eq 0 ]
+  [ "$output" = $'bare\tgadget\tskip\tno rules for a gadget yet (cli_validate_gadget)' ]
+  t ANFS_TABLE=tsv bare validate config
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'bare\tconfig\tskip\tships no settings ('*'bare.env)' ]]
+  # --staged where the index changes none
+  mkdir -p "$T/repo" && git -C "$T/repo" init -q
+  cd "$T/repo"
+  t ANFS_TABLE=tsv fake validate widget --staged
+  [ "$status" -eq 0 ]
+  [ "$output" = $'fake\twidget\tskip\tthe index changes no widget' ]
+}
+
+@test "config: a name the tool does not declare, and one the environment overrides, warn; never a value" {
+  t ANFS_TABLE=tsv fake validate config
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'fake\tconfig\tok\t'* ]]
+  printf 'FAKE_WIDGETS=/srv/w\nFAKE_WIDGTES=/srv/typo\n' > "$HOME/.config/fake/fake.local.env"
+  t FAKE_TOKEN=s3cr3t-value-123 FAKE_COLOUR=red fake validate config --json
+  [ "$status" -eq 0 ]
+  not grep -q 's3cr3t' <<< "$output"
+  not grep -q '/srv/' <<< "$output"
+  [ "$(jq -c '[.[] | [.thing, .rule, .status, .line, .fix]]' <<< "$output")" = \
+    '[["FAKE_TOKEN","config.env","warn",null,"unset FAKE_TOKEN"],["FAKE_WIDGTES","config.declared","warn",2,"fake config unset FAKE_WIDGTES"],["FAKE_COLOUR","config.declared","warn",null,"unset FAKE_COLOUR"]]' ]
+  t FAKE_TOKEN=x fake validate config --strict
+  [ "$status" -eq 1 ]
+}
+
+@test "installed: the tool's rows, its names; never a write anywhere in HOME" {
+  t fake validate installed --json
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.[0] | .thing + " " + .rule + " " + .status' <<< "$output")" = "fake/one link ok" ]
+  echo 'color: red' > "$HOME/widgets/w1/widget.yml"
+  # the register's cache and the like, once; then nothing is made, changed or taken away
+  t fake validate -h
+  t bare validate -h
+  local before
+  before=$(cd "$HOME" && find . | LC_ALL=C sort)
+  touch "$T/marker"
+  sleep 1
+  t fake validate widget
+  t ANFS_TABLE=aligned fake validate widget -a
+  t fake validate config --json
+  t fake validate installed
+  t bare validate
+  [ -z "$(find "$HOME" -newer "$T/marker")" ] || { find "$HOME" -newer "$T/marker"; false; }
+  [ "$before" = "$(cd "$HOME" && find . | LC_ALL=C sort)" ]
+}
+
+@test "--staged: the records the index changes, as staged; their paths the repository's" {
+  local r="$T/repo"
+  mkdir -p "$r/widgets/a" "$r/widgets/b" "$r/widgets/c"
+  echo 'color: green' > "$r/widgets/a/widget.yml"
+  echo 'color: green' > "$r/widgets/b/widget.yml"
+  echo 'color: green' > "$r/widgets/c/widget.yml"
+  git -C "$r" init -q
+  git -C "$r" add -A && git -C "$r" -c user.name=t -c user.email=t@t commit -qm init
+  # a staged red, then the work tree green again: the index's is validated
+  echo 'color: red' > "$r/widgets/a/widget.yml"
+  git -C "$r" add widgets/a/widget.yml
+  echo 'color: green' > "$r/widgets/a/widget.yml"
+  # b changed in the work tree only: not staged, not validated
+  echo 'color: red' > "$r/widgets/b/widget.yml"
+  cd "$r"
+  t fake validate widget --staged --json
+  [ "$status" -eq 1 ]
+  [ "$(jq -c '[.[] | [.thing, .status, .file]]' <<< "$output")" = "[[\"a\",\"fail\",\"$r/widgets/a/widget.yml\"]]" ]
+  # names and --staged: one or the other
+  t fake validate widget --staged a
+  [ "$status" -eq 64 ]
+  # no temp tree left
+  [ -z "$(ls -A "$T/tmp" | grep anfs-staged || true)" ]
+}
+
+@test "anfs validate: anfs's settings, then every installed tool's config and installed, each row's tool" {
+  # what ppm recorded: fake and bare, installed (their links into the bin)
+  mkdir -p "$HOME/.local/state/ppm/installed/test"
+  printf 'version: "0.1.0"\nfiles:\n  - ".local/bin/fake"\n' > "$HOME/.local/state/ppm/installed/test/fake.yml"
+  printf 'version: "0.1.0"\nfiles:\n  - ".local/bin/bare"\n' > "$HOME/.local/state/ppm/installed/test/bare.yml"
+  t "$ANFS" validate --json
+  [ "$(jq -e 'type == "array"' <<< "$output")" = true ] || { echo "$output"; false; }
+  [ "$(jq -r '[.[] | select(.tool == "fake") | .thing + " " + .rule + " " + .status] | join(",")' <<< "$output")" = \
+    "fake config ok,fake/one link ok" ]
+  [ "$(jq -r '[.[] | select(.tool == "bare") | .rule + " " + .status] | join(",")' <<< "$output")" = "config skip" ]
+  [ "$(jq -r '[.[] | select(.tool == "anfs")] | length' <<< "$output")" -ge 1 ]
+  [ "$(jq -r '[.[] | select(.tool == "ppm")] | length' <<< "$output")" -ge 1 ]
+  # a tool's warn is the machine's
+  t FAKE_TOKEN=x ANFS_TABLE=aligned "$ANFS" validate --strict
+  [ "$status" -eq 1 ]
+  [[ "$output" == *FAKE_TOKEN*config.env*warn* ]]
+  [[ "$output" == *"anfs validate: "* ]]
+}

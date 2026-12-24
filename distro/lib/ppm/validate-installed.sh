@@ -1,37 +1,52 @@
 #!/usr/bin/env bash
-# ppm check: every installed package's links, as they are on this machine. Read-only.
+# ppm validate installed: every installed package's links, as they are on this machine, in the
+# validate group's rows (lib/anfs/validate.sh, anfs-g2buy): cli_validate_installed. Read-only.
 #
 # What a package placed is its tracker's (files: the links into its home/, a directory link as one
 # path; links: the links out of the tree, {dest, src}); copies (files: in package.yml) are the
 # user's and not checked. Each path is checked with lib/anfs/link.sh, one anfs_link_check over
-# every package (one readlink for every link), and gets a status:
+# every package (one readlink for every link). A row a path (rule link, field files or links), its
+# state in the detail:
 #   ok          the link ppm made (link.sh's ok); or a higher installed layer of the same package
-#               holds it (layer: that source): the layer rule of _pkg_layer_link (anfs-d7ro)
-#   missing     nothing there
-#   wrong       a link to anything else, dangling or not
-#   in the way  a file or a directory there, or on the way
-#   missing src the package no longer has the file (or a links: entry's src is not there)
-#   gone        no source has the package any more (ppm list's gone): nothing to check against
+#               holds it ("held by <source>'s layer"): the layer rule of _pkg_layer_link (anfs-d7ro)
+#   fail        missing (nothing there), wrong (a link to anything else, dangling or not), in the
+#               way (a file or a directory there, or on the way), missing src (the package no
+#               longer has the file, or a links: entry's src is not there); fix: ppm install -r,
+#               or -f for what is in the way
+#   warn        gone: no source has the package any more, nothing to check against; fix: ppm remove
 # A layer is higher when it comes first in the sources' order; one the lists do not place (its
-# source not listed now) holds its link as installed, as install leaves it.
-#
-# Rows: PACKAGE STATUS PATH, and in --json the layer that holds an ok link and a links: entry's
-# target. A terminal shows what is not ok (--all: every path); --json and a pipe every path. The
-# patterns are packages (pcm, anfs/pcm); --status=missing filters. Exit 1 when a path the run
-# covers is not ok.
+# source not listed now) holds its link as installed, as install leaves it. The names are packages
+# (pcm, anfs/pcm, anfs/): only theirs; none, every installed package's.
 
-cmd_check() {
-  local q state path tab=$'\t' us=$'\x1f' kind tr p src owner s2 layer n=0 bad=0 all=${CLI_OPT[all]:-false}
+# <path> in ~ form, into REPLY (anfs_display's, without its fork)
+_ppm_v_tilde() {
+  case "$1" in
+    "$HOME"/*) REPLY="~/${1#"$HOME"/}" ;;
+    *) REPLY="$1"
+       [[ -z "${ANFS_HOME_REAL:-}" || "$1" != "$ANFS_HOME_REAL"/* ]] || REPLY="~/${1#"$ANFS_HOME_REAL"/}" ;;
+  esac
+}
+
+cli_validate_installed() {
+  local q state path tab=$'\t' us=$'\x1f' kind tr p src owner s2 layer n=0 w hit
   local -a rows=() trackers=() args=() keys=() rels=() why=()
   local -A order=() held=() lists=() total=() home_of=()
 
   collect_repos 2>/dev/null || true
   for n in ${REPO_NAMES[@]+"${!REPO_NAMES[@]}"}; do order[${REPO_NAMES[$n]}]=$n; done
-  for tr in "$PPM_INSTALLED_DIR"/*/*.yml; do [[ -f "$tr" ]] && trackers+=("$tr"); done
+  for tr in "$PPM_INSTALLED_DIR"/*/*.yml; do
+    [[ -f "$tr" ]] || continue
+    if (( $# )); then
+      q="${tr#"$PPM_INSTALLED_DIR"/}" q="${q%.yml}" hit=false
+      for w in "$@"; do [[ "$q" == "$w" || "${q#*/}" == "$w" || "$w" == "${q%%/*}/" ]] && hit=true; done
+      $hit || continue
+    fi
+    trackers+=("$tr")
+  done
 
   # Every tracker's files and links in one yq (a seed, with no version, is no install)
   local tmp
-  tmp=$(mktemp -d "${TMPDIR:-/tmp}/ppm-check.XXXXXX")
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/ppm-validate.XXXXXX")
   if [[ ${#trackers[@]} -gt 0 ]]; then
     while IFS="$tab" read -r kind tr p src; do
       [[ -n "$p" ]] || continue
@@ -84,7 +99,7 @@ cmd_check() {
       IFS="$us" read -r _ q _ _ <<< "${rows[$i]}"
       [[ -n "${total[$q]:-}" ]] || { total[$q]=1; pkgs+=("$q"); args+=("${home_of[$q]}" "$PPM_ROOT" "${lists[$q]}"); }
     done
-    anfs_link_check "${args[@]}" > /dev/null || { rm -rf -- "$tmp"; echo "ppm: check: could not read the links" >&2; return 1; }
+    anfs_link_check "${args[@]}" > /dev/null || { rm -rf -- "$tmp"; anfs_die "validate installed: could not read the links"; }
     # _ANFS_ST is in triplet order: map it back through each package's rows
     n=0
     for q in "${pkgs[@]}"; do
@@ -100,12 +115,12 @@ cmd_check() {
   rm -rf -- "$tmp"
 
   # The rows: the layer rule for a wrong link, the links out of the tree
-  local out=() line
+  local fix field
   for i in "${!rows[@]}"; do
     IFS="$us" read -r kind q p src <<< "${rows[$i]}"
-    layer=""
+    layer="" field=files
     if [[ "$kind" == src ]]; then
-      state=$(anfs_link_src_state "$PPM_ROOT/$p" "$src")
+      state=$(anfs_link_src_state "$PPM_ROOT/$p" "$src") field=links
     else
       state="${why[$i]}" src=""
       if [[ "$state" == wrong ]] && owner=$(anfs_link_owner "$PPM_ROOT/$p"); then
@@ -116,38 +131,16 @@ cmd_check() {
         fi
       fi
     fi
-    line="$q$us$state$us$PPM_ROOT/$p$us$layer$us$src"
-    anfs_list_match "$line" || continue
-    out+=("$state$us$line")
+    _ppm_v_tilde "$PPM_ROOT/$p"; path="$REPLY"
+    [[ -z "$src" ]] || { _ppm_v_tilde "$src"; path+=" -> $REPLY"; }
+    case "$state" in
+      ok) anfs_finding "$q" link ok "$path${layer:+: held by the layer of $layer}" file="$PPM_ROOT/$p" field="$field" ;;
+      gone) anfs_finding "$q" link warn "$path: gone (no source has the package: nothing to check against)" \
+              file="$PPM_ROOT/$p" field="$field" fix="ppm remove $q" ;;
+      *)
+        fix="ppm install -r $q"
+        [[ "$state" != "in the way" ]] || fix="ppm install -f $q"
+        anfs_finding "$q" link fail "$path: $state" file="$PPM_ROOT/$p" field="$field" fix="$fix" ;;
+    esac
   done
-
-  # The summary and the exit: what the run covers (the patterns and filters), --all or not
-  local -A by=()
-  local summary="" k
-  for line in ${out[@]+"${out[@]}"}; do
-    state="${line%%"$us"*}"
-    by[$state]=$(( ${by[$state]:-0} + 1 ))
-    [[ "$state" == ok ]] || bad=$((bad + 1))
-  done
-  for k in ok missing wrong "in the way" "missing src" gone; do
-    [[ -z "${by[$k]:-}" ]] || summary+="${summary:+, }${by[$k]} $k"
-  done
-
-  local terse=false
-  if ! anfs_json_on && [[ "${ANFS_TABLE:-}" != json ]] && ! $all && [[ -t 1 || "${ANFS_TABLE:-}" == aligned ]]; then
-    terse=true
-  fi
-  {
-    for line in ${out[@]+"${out[@]}"}; do
-      state="${line%%"$us"*}"
-      ! $terse || [[ "$state" != ok ]] || continue
-      anfs_row "${line#*"$us"}"
-    done
-  } | if [[ ${#out[@]} -eq 0 ]]; then
-    ANFS_TABLE_EMPTY="no installed package's links$(! anfs_list_filtering || echo " match")" anfs_table
-  else
-    ANFS_TABLE_EMPTY="every link is ok" anfs_table
-  fi
-  anfs_json_on || [[ "${ANFS_TABLE:-}" == json || ${#out[@]} -eq 0 ]] || echo "ppm: check: ${#out[@]} paths: $summary" >&2
-  [[ $bad -eq 0 ]] || return 1
 }

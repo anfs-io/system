@@ -15,6 +15,11 @@
 # prints nothing (--json: []) and exits 0. Git is read once a call (one git log, show, diff or
 # status), never once a record; the records are mapped from the paths it lists (awk).
 #
+# VALIDATE --STAGED (the validate group's, lib/anfs/validate.sh; anfs-g2buy): anfs_git_staged
+# <noun> maps the paths git's index changes to the kind's records, as above, and checks each
+# record out of the index into a temp tree (ANFS_GIT_STAGED_TREE; its paths ANFS_GIT_STAGED), so
+# a kind's rules see what is about to be committed, not the work tree.
+#
 # A RECORD is what a path is of: a resource's name (packages/pcm/... is pcm; a nested kind's
 # directory, spaces/lgat/tech/... is lgat/tech; an entries kind's, the kind), a record kind's file
 # name without its extensions (units/cli.md is cli), or the part of it CLI_GIT_RECORD_MATCH[kind]
@@ -176,6 +181,7 @@ function record(path,   i, rest, b, k, r) {
   res = 0; man = 0
   for (i = 1; i <= R; i++) {
     if (path !~ rere[i]) continue
+    RI = i
     rest = substr(path, length(rstrip[i]) + 1)
     if (rmode[i] == "seg" || rmode[i] == "dir") {
       res = 1
@@ -465,6 +471,59 @@ _anfs_git_check() {
   fn="cli_git_check_${hook//-/_}"
   declare -F "$fn" >/dev/null || return 0
   "$fn" "$@"
+}
+
+# --- validate --staged (lib/anfs/validate.sh) -----------------------------------------------------
+
+# The records of kind <noun> (the running tool's) that git's index changes, each whole as the index
+# holds it, in a temp tree: ANFS_GIT_STAGED_TREE (the tree; the caller removes it), ANFS_GIT_STAGED
+# (each record's path in it: a resource's folder, a record's file), ANFS_GIT_DIR (the repository:
+# the current directory's, --repo's when the command has it). Added, changed and renamed records; one
+# the index removes has nothing to validate. A noun no kind of the tool's has: none.
+# Usage: anfs_git_staged <noun>
+anfs_git_staged() {
+  local noun="$1" n kind="" rules="" line d="${CLI_OPT[repo]:-.}"
+  ANFS_GIT_STAGED=() ANFS_GIT_STAGED_TREE=""
+  ANFS_GIT_DIR=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null) ||
+    anfs_die "validate --staged: $(anfs_display "$(cd "$d" 2>/dev/null && pwd || echo "$d")") is in no git repository"
+  anfs_kinds_load
+  for n in "${ANFS_KINDS[@]}"; do
+    [[ "${ANFS_KIND_NOUN[$n]}" == "$noun" && "${ANFS_KIND_TOOL[$n]}" == "${CLI_TOOL:-}" ]] && kind="$n"
+  done
+  [[ -n "$kind" ]] || return 0
+  ANFS_GIT_PREFIX=""
+  anfs_git_scope || return 0
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    IFS=$'\t' read -r _ _ _ n _ <<< "$line"
+    [[ "$n" != "$kind" ]] || rules+="$line"$'\n'
+  done <<< "$_ANFS_GIT_RULES"
+  [[ -n "$rules" ]] || return 0
+  local -a roots=() res=()
+  local root r
+  # each staged path's record, and its root: a resource's folder, else the file
+  while IFS=$'\t' read -r r root; do
+    [[ -n "$root" ]] || continue
+    roots+=("$root") res+=("$r")
+  done < <(git -C "$ANFS_GIT_DIR" diff --cached --name-only --diff-filter=ACMR -z 2>/dev/null | tr '\0' '\n' |
+    ANFS_GIT_RULES_="$rules" awk "$_ANFS_GIT_AWK_RECORD"'
+      BEGIN { loadrules() }
+      { r = record($0); if (r == "") next
+        root = res ? substr($0, 1, length(rstrip[RI]) + length(r)) : $0
+        if (!(root in seen)) { seen[root] = 1; print (res ? "d" : "f") "\t" root } }')
+  (( ${#roots[@]} )) || return 0
+  ANFS_GIT_STAGED_TREE=$(mktemp -d "${TMPDIR:-/tmp}/anfs-staged.XXXXXX")
+  ANFS_GIT_STAGED_TREE=$(cd -P "$ANFS_GIT_STAGED_TREE" && pwd -P)
+  local i
+  for i in "${!roots[@]}"; do
+    if [[ "${res[$i]}" == d ]]; then
+      git -C "$ANFS_GIT_DIR" ls-files -z -- "${roots[$i]}/"
+    else
+      printf '%s\0' "${roots[$i]}"
+    fi
+  done | git -C "$ANFS_GIT_DIR" checkout-index --prefix="$ANFS_GIT_STAGED_TREE/" -z --stdin 2>/dev/null ||
+    { rm -rf -- "$ANFS_GIT_STAGED_TREE"; ANFS_GIT_STAGED_TREE=""; anfs_die "validate --staged: git could not read the index"; }
+  for root in "${roots[@]}"; do ANFS_GIT_STAGED+=("$ANFS_GIT_STAGED_TREE/$root"); done
 }
 
 # --- For the tools' hooks ------------------------------------------------------------------------

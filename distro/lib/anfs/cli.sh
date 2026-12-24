@@ -25,6 +25,8 @@
 #   cli_group <name> "<summary>"       a command that only holds sub-commands
 #     [--default <sub>]                options with no sub-command go to <name> <sub>
 #                                      (`<tool> git history -n 5` is `<tool> git history list -n 5`)
+#     [--default-args]                 and a word that is no sub-command, or none at all, too
+#                                      (`ppm validate pcm` is `ppm validate package pcm`)
 #   cli_section "<title>" [--steps]    the commands declared after it, beside the next one (the
 #                                      top level's, or one group's), are listed under <title> in
 #                                      help, after the others (anfs: Tools; a tool's device group: Add).
@@ -47,12 +49,12 @@
 #   --writes-source                    the command writes into a source (a resource, a record): it
 #                                      takes --commit and --no-commit, records each path it writes
 #                                      with anfs_wrote, and cli_dispatch commits them once it
-#                                      returns 0 when asked (commit.sh; `anfs tool check`'s commit)
+#                                      returns 0 when asked (commit.sh; `anfs tool validate`'s commit)
 #   --changes                          the command changes the machine (installs, removes, links,
 #                                      starts, stops, sets, deletes: anything outside a source's
 #                                      records): it takes -n --dry-run, the plan, and changes
 #                                      nothing then (core AGENTS.md, "Every change to the machine
-#                                      is shown and reversible"; `anfs tool check`'s dry-run row)
+#                                      is shown and reversible"; `anfs tool validate`'s dry-run row)
 #   --asks                             under -i the command asks for what it needs itself
 #                                      (anfs setup: declared questions, anfs_prompt); cli.sh
 #                                      only checks the terminal (77) and -y (64)
@@ -284,8 +286,9 @@ CLI_COMMAND=""
 # Name -> the help section it is listed under (cli_section); scope (a group, or . for the top
 # level) -> its sections in order, each ended by _CLI_US; "<group><US><title>" -> 1 when numbered
 declare -gA CLI_SECTION=() CLI_SECTIONS_IN=() CLI_SECTION_STEPS=() _CLI_CUR_SECTION=()
-# group -> the sub-command its options go to when none is named (cli_group --default)
-declare -gA CLI_GROUP_DEFAULT=()
+# group -> the sub-command its options go to when none is named (cli_group --default); and 1 when
+# its arguments go there too, and the group alone (the validate group: `ppm validate pcm`)
+declare -gA CLI_GROUP_DEFAULT=() CLI_GROUP_DEFAULT_ARGS=()
 _CLI_NEXT_SECTION="" _CLI_NEXT_STEPS=""
 _CLI_US=$'\x1f'
 # name -> its --table as declared, its headers (space-separated) and its keys (all, [] kept, # and
@@ -422,6 +425,7 @@ _cli_decl_err() {
 cli_group() {
   CLI_KIND[$1]=group
   [[ "${3:-}" != --default ]] || CLI_GROUP_DEFAULT[$1]="${4:?cli_group $1: --default needs a sub-command}"
+  [[ "${5:-}" != --default-args ]] || CLI_GROUP_DEFAULT_ARGS[$1]=1
   CLI_NAMES+=("$1") CLI_SUMMARIES+=("${2:-}")
   _cli_section_bind "$1" "$([[ "$1" != *" "* ]] || printf '%s' "${1% *}")"
 }
@@ -458,9 +462,10 @@ _cli_sections_of() {
   _CLI_SECS=(${CLI_SECTIONS_IN[${1:-.}]:-})
 }
 
-# the git group, completion and help: the same in every tool, declared last
+# the git and validate groups, completion and help: the same in every tool, declared last
 cli_standard() {
   _cli_git_declare
+  _cli_validate_declare
   cli_cmd completion "Output shell completion code" --arg "[shell]" --grant read
   cli_cmd help "This help, a command's, or a topic" --arg "[command...]" --grant read
 }
@@ -539,6 +544,101 @@ cmd_git_history_show() { _cli_git history_show "$@"; }
 cmd_git_diff() { _cli_git diff "$@"; }
 cmd_git_status() { _cli_git status "$@"; }
 cmd_git_check() { _cli_git check "$@"; }
+
+# The validate group every tool has (anfs-g2buy; lib/anfs/validate.sh holds the commands, loaded on
+# their first run): is it right? Its subjects, each with the same list, flags and exit:
+#   validate <noun>        each kind the tool keeps (the kinds register: a kind whose tool is this
+#                          one; its noun, `ppm validate package`), and CLI_VALIDATE_KINDS's nouns
+#                          (set before cli_standard: a subject that is no kind of the register's,
+#                          anfs tool's tool); the first is the default, its arguments too
+#                          (`ppm validate pcm`, and `ppm validate` alone)
+#   validate config        every tool: its settings
+#   validate installed     a tool that puts things here: one with cli_validate_installed, or a kind
+#                          whose tool installs them (the register's installed)
+# CLI_VALIDATE_DEFAULT names another default (a sub-command the tool declares itself: anfs's
+# validate tools, the machine's). A tool that declares a validate of its own keeps it, and has no
+# group (until its job: anfs-g2buy's step 3). The register is read only when a command line needs
+# the sub-commands (validate, help, completion, the API's schema): a plain command's start reads no
+# more than it did. The rules are the tool's functions (validate.sh: cli_validate_<noun>,
+# cli_validate_installed, cli_validate_config).
+# noun -> its validate's help (the summary, a blank line, the details), its argument and its
+# examples (a line each), when the tool has more to say than the group's (ppm's layers)
+declare -gA CLI_VALIDATE_HELP=() CLI_VALIDATE_ARG=() CLI_VALIDATE_EXAMPLES=()
+_CLI_VALIDATE_TABLE="THING:thing RULE:rule STATUS:status DETAIL:detail :file :line# :field :fix :tool"
+_CLI_VALIDATE_SUBS=""
+_cli_validate_declare() {
+  [[ -z "${CLI_KIND[validate]:-}" ]] || return 0
+  cli_group validate "Is it right: its definitions, settings and what it put here
+
+Is it right? What is written (its kinds' definitions and records, its
+settings) and what it put on this machine, against their rules: THING
+RULE STATUS DETAIL, ok, warn, fail or skip. Only reads; a kind's is
+static (no network, secrets or running services). On a terminal the
+rows not ok (-a: every row), the counts and next:; --json every row,
+with file, line, field and fix. Exit 1 on a fail (--strict: a warn too)."
+  CLI_GROUP_DEFAULT_ARGS[validate]=1
+  _CLI_VALIDATE_SUBS=pending
+}
+
+# The group's sub-commands, once (the register read): from cli_dispatch, when the line needs them,
+# and cli_run
+_cli_validate_subs() {
+  [[ "$_CLI_VALIDATE_SUBS" == pending ]] || return 0
+  _CLI_VALIDATE_SUBS=done
+  local n noun installed=false
+  local -A plural=()
+  local -a nouns=(${CLI_VALIDATE_KINDS:-}) common=(--opt "-a --all: Every row, the ok ones too" --opt "--strict: A warning fails too (exit 1)")
+  declare -F cli_validate_installed >/dev/null && installed=true
+  if [[ -n "${CLI_TOOL:-}" ]] && declare -F anfs_kinds_load >/dev/null; then
+    anfs_kinds_load
+    for n in "${ANFS_KINDS[@]}"; do
+      [[ "${ANFS_KIND_TOOL[$n]}" == "$CLI_TOOL" ]] || continue
+      noun="${ANFS_KIND_NOUN[$n]}" plural[${ANFS_KIND_NOUN[$n]}]="$n"
+      [[ " ${nouns[*]} " == *" $noun "* ]] || nouns+=("$noun")
+      [[ " ${ANFS_KIND_FLAGS[$n]} " != *" installed "* ]] || installed=true
+    done
+  fi
+  local help ex
+  local -a exs=()
+  for noun in ${nouns[@]+"${nouns[@]}"}; do
+    [[ "$noun" =~ ^[a-z][a-z0-9-]*$ && "$noun" != config && "$noun" != installed && -z "${CLI_KIND[validate $noun]:-}" ]] || continue
+    help="${CLI_VALIDATE_HELP[$noun]:-Its ${plural[$noun]:-${noun}s} against their rules: those named, or every one
+
+Each $noun named (a name, <org>/<name>, or its directory: a path), or
+every one; --staged: those git's index changes, as staged (the hook
+runner's). Static: no network, secrets or running services.}"
+    exs=()
+    while IFS= read -r ex; do [[ -z "$ex" ]] || exs+=(--example "$ex"); done <<< "${CLI_VALIDATE_EXAMPLES[$noun]:-${CLI_TOOL:-tool} validate $noun --json}"
+    cli_cmd "validate $noun" "$help" \
+      --arg "${CLI_VALIDATE_ARG[$noun]:-[$noun...]}" "${common[@]}" --opt "--staged: Those the index changes, as staged" \
+      --opt "--repo dir: --staged's repository (default: the current directory)" \
+      "${exs[@]}" --table "$_CLI_VALIDATE_TABLE" --grant read
+    eval "cmd_validate_${noun//-/_}() { _cli_validate kind:$noun \"\$@\"; }"
+    [[ -n "${CLI_GROUP_DEFAULT[validate]:-}" ]] || CLI_GROUP_DEFAULT[validate]="$noun"
+  done
+  cli_cmd "validate config" "Its settings: each one declared; what the environment overrides
+
+Its settings: a name its local file or the environment sets that it does
+not declare (a typo, a setting gone), and a setting the environment
+overrides. Never a value." "${common[@]}" --table "$_CLI_VALIDATE_TABLE" --grant read
+  if $installed; then
+    cli_cmd "validate installed" "What it put on this machine, against its records
+
+What it put on this machine (links, files, records), against what it
+recorded, read-only: those of the names given, or all." \
+      --arg "[name...]" "${common[@]}" --table "$_CLI_VALIDATE_TABLE" --grant read
+  fi
+  [[ -z "${CLI_VALIDATE_DEFAULT:-}" ]] || CLI_GROUP_DEFAULT[validate]="$CLI_VALIDATE_DEFAULT"
+  [[ -n "${CLI_GROUP_DEFAULT[validate]:-}" ]] || CLI_GROUP_DEFAULT[validate]=config
+}
+
+# The group's commands: lib/anfs/validate.sh, sourced on first use
+_cli_validate() {
+  declare -F anfs_validate_run >/dev/null || source "$_CLI_LIB/validate.sh"
+  anfs_validate_run "$@"
+}
+cmd_validate_config() { _cli_validate config "$@"; }
+cmd_validate_installed() { _cli_validate installed "$@"; }
 
 # A concept too long for --help (06's H4): `<tool> help <name>` prints it, from the function
 # topic_<name> (dashes as _). Usage: cli_topic <name> "<summary>"
@@ -1040,6 +1140,7 @@ _cli_ask_missing() {
 # line is checked like any other, and the caller's own options and arguments are put back after.
 # This is how one command runs another, and how a test runs one.
 cli_run() {
+  [[ "$1" != validate* ]] || _cli_validate_subs
   local name="${CLI_ALIAS_TO[$1]:-$1}" saved savedf rc caller="${CLI_COMMAND:-}"
   local sort="$CLI_SORT" columns="$CLI_COLUMNS"
   local -a pos=("${CLI_POS[@]}") pats=(${CLI_PATTERNS[@]+"${CLI_PATTERNS[@]}"})
@@ -1094,6 +1195,13 @@ _cli_find() {
       [[ "${CLI_KIND[$_CLI_NAME]:-}" != group ]] || continue
       return 0
     fi
+    # a word that is no sub-command, or none: the default takes it too (cli_group --default-args)
+    if [[ -n "${CLI_GROUP_DEFAULT_ARGS[$w1]:-}" && -n "${CLI_GROUP_DEFAULT[$w1]:-}" ]] &&
+      [[ -z "$w2" || ( "$w2" != -* && -z "${CLI_KIND[${CLI_ALIAS_TO[$w1 $w2]:-$w1 $w2}]:-}" ) ]]; then
+      _CLI_NAME="$w1 ${CLI_GROUP_DEFAULT[$w1]}"
+      [[ "${CLI_KIND[$_CLI_NAME]:-}" != group ]] || continue
+      return 0
+    fi
     [[ -n "$w2" && "$w2" != -* ]] || return 2
     w2="${CLI_ALIAS_TO[$w1 $w2]:-$w1 $w2}"
     # a group's plumbing: a cmd_ function nothing declared (anfs organization __own)
@@ -1111,6 +1219,14 @@ cli_dispatch() {
   [[ -n "${ANFS_SCOPE_RUN:-}" ]] || export ANFS_SCOPE_RUN="$$"
   cli_globals "$@"
   set -- "${CLI_ARGS[@]}"
+  # the validate group's sub-commands, when the line may need them: validate, help, completion and
+  # the plumbing; never a plain command's run, nor the bare help
+  if [[ -n "$_CLI_VALIDATE_SUBS" && -n "${1:-}" ]]; then
+    case "${CLI_KIND[${CLI_ALIAS_TO[$1]:-$1}]:-}" in
+      cmd|group) [[ "${CLI_ALIAS_TO[$1]:-$1}" != validate && "$1" != help ]] || _cli_validate_subs ;;
+      *) _cli_validate_subs ;;
+    esac
+  fi
   if [[ "${1:-}" == __complete ]]; then
     shift
     _cli_complete "$@" 2>/dev/null || true
@@ -1938,8 +2054,11 @@ _cli_s_command() {
     _cli_s_globals "$name"
     if $_CLI_HELP_LONG; then _CS_ALL=("${_CS_GROWS[@]}"); else _CS_ALL=(); fi
     _cli_s_scope "$name"
-    [[ -z "${CLI_GROUP_DEFAULT[$name]:-}" ]] ||
+    if [[ -n "${CLI_GROUP_DEFAULT_ARGS[$name]:-}" && -n "${CLI_GROUP_DEFAULT[$name]:-}" ]]; then
+      printf '\nArguments and flags with no command go to %s %s.\n' "$name" "${CLI_GROUP_DEFAULT[$name]}"
+    elif [[ -n "${CLI_GROUP_DEFAULT[$name]:-}" ]]; then
       printf '\nFlags with no command go to %s %s.\n' "$name" "${CLI_GROUP_DEFAULT[$name]}"
+    fi
     if $_CLI_HELP_LONG; then
       _cli_s_head "Global flags"
       _cli_s_rows "${_CS_GROWS[@]}"

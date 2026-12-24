@@ -65,7 +65,7 @@ agm help agents|harnesses|hosts|guard|hooks|jobs
 - Tests: `bats tests/agm.bats tests/runs.bats tests/guard.bats tests/hooks.bats tests/work.bats
   tests/interaction.bats tests/upgrade.bats </dev/null` (a temp HOME, stub ppm, psm, wsm, harness adapter and session
   host; work.bats: sources cloned from local bare repos, the real wsm).
-- `anfs tool check agm`.
+- `anfs tool validate agm`.
 
 ## Jobs: agm work
 

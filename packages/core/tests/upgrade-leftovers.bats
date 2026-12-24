@@ -104,15 +104,15 @@ op_links() {
   done
 }
 
-# What upgrading left: the links, the tracker, ppm check; the skills
+# What upgrading left: the links, the tracker, ppm validate installed; the skills
 cleared() {
   [ -z "$(op_links)" ] || { echo "links into anfs/op: $(op_links)"; return 1; }
   [ ! -e "$ST/ppm/installed/anfs/op.yml" ] || { echo "anfs/op's tracker is there"; return 1; }
   [ "$(cat "$HOME/.config/widget/widget.env")" = "WIDGET_X=1" ] || { echo "widget.env changed"; return 1; }
   [ "$(cat "$HOME/.config/zsh/op.zsh")" = ".config/zsh/op.zsh" ] &&
     [[ "$(readlink "$HOME/.config/zsh/op.zsh")" == *packages/acme/* ]] || { echo "acme's op.zsh touched"; return 1; }
-  run timeout 120 ppm check </dev/null
-  [ "$status" -eq 0 ] || { echo "ppm check: $output"; return 1; }
+  run timeout 120 ppm validate installed </dev/null
+  [ "$status" -eq 0 ] || { echo "ppm validate installed: $output"; return 1; }
   [ -L "$HOME/.acme-agent/skills/probe-hello" ] || { echo "probe-hello not linked"; return 1; }
   [ "$(cd -P "$HOME/.acme-agent/skills/probe-hello" && pwd)" = "$DIR/anfs/extensions/skills/probe-hello" ]
   [ "$(cat "$ST"/psm/backup/*/.acme-agent/skills/probe-hello/SKILL.md)" = "$(cat "$DIR/anfs/extensions/skills/probe-hello/SKILL.md")" ] ||

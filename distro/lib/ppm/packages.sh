@@ -794,7 +794,7 @@ _show_ppm_marked() {
 # categories), then a section per list, each after a blank line, who requested it last. Several
 # sources with the package: one each (--json: always an array). Several packages: each in turn.
 # A directory (a path: /, ., ~; ppm_dir_arg) is that package, a checkout's
-# (anfs-y7xwg: what anfs tool check reads of it): <org>/<name> and its install when it is a
+# (anfs-y7xwg: what anfs tool validate reads of it): <org>/<name> and its install when it is a
 # source's, else its directory and not installed
 cmd_show() {
   if [[ $# -eq 0 ]]; then
@@ -914,7 +914,7 @@ cmd_show() {
   anfs_detail_end
 }
 
-# What package <dir>'s package.yml says for those who check it (anfs tool check, anfs-y7xwg):
+# What package <dir>'s package.yml says for those who check it (anfs tool validate, anfs-y7xwg):
 # scripts (meta.scripts: executables that are not tools), kinds (meta.kinds' maps, the defaults
 # filled in: class resource, noun the name less its s, tool the package's name, manifest
 # <noun>.yml for a resource, else -; the class said as type, a word the SDKs keep: class is not)

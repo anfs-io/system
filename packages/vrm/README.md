@@ -206,7 +206,7 @@ resource's without its pre-release, the next minor when that one is released alr
 With `perf:` in the resource (`{}` for the defaults; `warn:` and `fail:` in percent, `floor:` in
 ms: 20, 100, 10), the gate times the benchmark set of the part that holds the resource, after the
 reconcile passes. The set is core's `lib/anfs/bench.sh`: each package's tools' `-h` (the best
-wall-clock time of three, `anfs tool check`'s help-time) and the rows its `bench/run` prints
+wall-clock time of three, `anfs tool validate`'s help-time) and the rows its `bench/run` prints
 (the package's own tools timed with their `--time` on fixtures of known size: dsm's stores of
 1k, 5k and 20k items, wsm's spaces). Each time is compared with the history's last release of the
 same host (`mac-arm64`, `linux-x86_64`: the machine's kind and arch, never its name):

@@ -16,7 +16,10 @@
 #   anfs.sh        how this anfs is installed, and its upgrade when a package needs a newer one
 #   software.sh    software list (what the packages brought in: brew, cask, mise, hooks, system)
 #   upgrade.sh     upgrade (brings what software list says is outdated up to date; --system)
-#   check.sh       check (every installed package's links, read-only: lib/anfs/link.sh)
+#   validate.sh    validate package (its manifest; a source's package, its layer: the validate
+#                  group's rules, lib/anfs/validate.sh)
+#   validate-installed.sh
+#                  validate installed (every installed package's links, read-only: lib/anfs/link.sh)
 #   git.sh         its part of the git group (lib/anfs/git.sh): history's versions, diff (the
 #                  installed packages a source's commit range touches), check pre-commit
 #   by.sh          who asked for each package (by:), the dependents guard on remove, prune
@@ -187,39 +190,22 @@ cli_cmd show "A package: layers, dependencies, what is installed" \
   --arg "package...: A package (<org>/<name>, a name), or a checkout's by its directory (/, ., ~)" \
   --example "ppm show pcm" --example "ppm show --files anfs/pcm" \
   --example "ppm show ./packages/pcm --json  # a checkout's package" --grant read
-cli_cmd check "Verify every installed package's links on this machine; read-only
+# validate package's help (the validate group's, cli_standard; the rules are lib/ppm/validate.sh's)
+CLI_VALIDATE_HELP[package]="Packages against their rules: package.yml, and a source's, its layer
 
-Verify every installed package's links on this machine: each path its
-tracker holds is ok, missing, wrong (a link elsewhere), in the way (a
-file or a directory there), missing src (the package no longer has the
-file) or gone (no source has the package). A higher installed layer's
-link is ok for a lower one (layer in --json). Changes nothing. On a
-terminal only what is not ok is listed (--all: every path), then a
-summary; --json is every path. Exit 1 when any is not ok." \
-  --opt "-a --all: Every path, the ok ones too" \
-  --example "ppm check  # what is not ok, and the summary" \
-  --example "ppm check pcm anfs/core  # those packages' links" \
-  --example "ppm check --json  # every path, for a program" \
-  --table "PACKAGE:package STATUS:status PATH:path :layer :target" --grant read
-cli_cmd validate "Check packages' layers, or a checkout's package.yml
-
-Each package says its layer in its package.yml (meta: {layer: ...}): core,
-agents, common, agents-extensions, fleet, fleet-extensions or person. A
-layer may depend on: core on core; agents on core, common and agents;
-common on core and common; agents-extensions on those and agents; fleet on
-core, common and fleet; fleet-extensions on those and fleet; person on
-anything. fail: no layer, an unknown one, or a dependency its layer may not
-use; warn: a dependency no source has or with no layer, an extensions
-package that depends on nothing of its own layer, a layer by its name
-before (anfs, anfs-extensions). Every package of every source, or those named
-(<org>/ for an organisation's). A directory (a path: /, ., ~) is a package
-in a checkout, not installed: its package.yml's own checks, what anfs tool
-check shows: package.yml (it parses, with a version), description (one
-quoted line under 80), anfs.min (at or below the anfs it is developed
-against). Exit 1 when any fails." \
-  --arg "[package...]" --example "ppm validate" --example "ppm validate anfs/pcm" \
-  --example "ppm validate ./packages/pcm --json  # a checkout's package" \
-  --table "PACKAGE:package CHECK:check STATUS:status LAYER:layer DETAIL:detail" --grant read
+Each package named (a name, <org>/<name>, <org>/ for an organisation's),
+or every one: its package.yml (it parses, with a version; a description,
+one quoted line under 80; anfs.min at or below the anfs it is developed
+against) and its layer (meta: {layer: ...}): core, agents, common,
+agents-extensions, fleet, fleet-extensions or person. A layer may depend
+on: core on core; agents on core, common and agents; common on core and
+common; agents-extensions on those and agents; fleet on core, common and
+fleet; fleet-extensions on those and fleet; person on anything. A
+directory (a path: /, ., ~) is a checkout's package, not installed: its
+package.yml's rows alone. --staged: those git's index changes, as staged."
+CLI_VALIDATE_EXAMPLES[package]="ppm validate  # every package of every source
+ppm validate anfs/pcm
+ppm validate package ./packages/pcm --json  # a checkout's package"
 cli_cmd deps "A package's dependency tree" --arg "package..." --example "ppm deps pcm" --grant read
 cli_cmd path "Print a package's directory" --opt "-a --all: Say every layer that has it (stderr)" \
   --arg "package" --example "ppm path pcm" --grant read --result text
@@ -305,10 +291,11 @@ cli_standard
 # Put Homebrew on PATH even without the user's shell setup (cron, sudo -iu, env -i)
 brew_env
 
-# True for show or validate given only packages by their directory (ppm_dir_arg), and options
+# True for show or validate (package) given only packages by their directory (ppm_dir_arg), and
+# options
 _ppm_dirs_only() {
   local a n=0
-  case "${1:-}" in show|validate) shift ;; *) return 1 ;; esac
+  case "${1:-}" in show) shift ;; validate) shift; [[ "${1:-}" != package ]] || shift ;; *) return 1 ;; esac
   for a in "$@"; do
     [[ "$a" == -* ]] && continue
     ppm_dir_arg "$a" || return 1

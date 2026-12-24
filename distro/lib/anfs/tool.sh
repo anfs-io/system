@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# anfs: `anfs tool`, a new tool written to the standard, and a tool checked against it
+# anfs: `anfs tool`, a new tool written to the standard, and a tool validated against it
 #
 #   anfs tool new <name> [--source S] [--description TEXT]   a package that installs and passes its
 #                                                            tests at once
-#   anfs tool check <package>...                             the mechanical MUSTs: CHECK STATUS DETAIL
+#   anfs tool validate <package>...                          the mechanical MUSTs, the validate
+#                                                            group's rows (lib/anfs/validate.sh:
+#                                                            THING RULE STATUS DETAIL), its tool
+#                                                            (anfs tool validate tool) the default
 #
 # THE STANDARD is core's AGENTS.md ("The Command Line", "Lists and --json", "Messages, Debugging and
 # the Log", "Configuration") and units/cli/06-ux-review's rules; the anfs-tool skill (the kernel's skills/)
 # says what needs judgement. ppm is the reference for what a person sees; this generator's template
 # (lib/anfs/tool/template) is the reference for the code, small enough to read whole. anfs/core's
-# tests (tool.bats) generate a tool, install it, run its tests and this check on it, so the template
+# tests (tool.bats) generate a tool, install it, run its tests and this validate on it, so the template
 # cannot fall behind cli.sh.
 #
 # NEW copies the template into <source>/packages/<name>/ (the person's own organisation's default
@@ -18,11 +21,11 @@
 # block is kept with --records (install and remove on record.sh, with --by), its #{{else}}
 # without. It refuses a package that is there (73).
 #
-# CHECK runs each package's tools (every executable in home/.local/bin but the scripts package.yml's
+# VALIDATE runs each package's tools (every executable in home/.local/bin but the scripts package.yml's
 # meta.scripts names) in a temp HOME, every XDG directory inside it, the package's home/ linked in
 # as ppm would, and a clean environment: nothing of the caller's HOME, settings or colour reaches them. One row per check and
-# subject (the package, or one of its tools): ok, fail, warn (a SHOULD, or a budget a loaded
-# machine can miss), skip (nothing to measure here). Exit 1 when one fails. The rules marked
+# subject (the package's id, or one of its tools): ok, fail, warn (a SHOULD, or a budget a loaded
+# machine can miss), skip (nothing to measure here). Exit 1 when one fails (--strict: a warn too). The rules marked
 # [check] in 06's review: H1 the help's sizes per level, H2 every help line in 80 columns, H3 the
 # bare help's time, H8 an unknown command, L1 a list in 80 columns, E1 no "Error:", C1 no colour
 # piped; and the package's: package.yml parses, its description one string under 80 (quoted: a
@@ -39,8 +42,10 @@
 # meta.anfs.min above the anfs it is developed against warns (ppm install would refuse it there).
 # Keeps (core AGENTS.md, "One tool keeps each kind"): no code of the package reads or writes what
 # another package keeps (lib/anfs/ownership.sh), but for its checkout's .ownership-allow.
+# Validate (anfs-g2buy): the tool has the validate group, and a validate <noun> for each kind it
+# keeps (the validate row, with kinds').
 # package.yml is ppm's, so this reads none (anfs-y7xwg): its own rows (package.yml, description,
-# anfs.min) are `ppm validate <dir> --json`'s, and its scripts, kinds, onboard questions and the
+# anfs.min) are `ppm validate package <dir> --json`'s (tool ppm in --json), and its scripts, kinds, onboard questions and the
 # sibling packages' titles `ppm show <dir> --json`'s, the package a checkout's, not installed.
 #
 # Like everything in lib/anfs/ but bash.sh: functions only, the bash floor (5.2). Needs log.sh,
@@ -93,7 +98,7 @@ anfs_tool_file_settings() {
 # file columns.yml, shipped by anfs/core in ~/.config/anfs/, lists them; adding a word is a change
 # to it. Its kinds: are the resources' (the first column of their lists, holding <org>/<name>),
 # its rows: what another list's row is, its columns: every other header. packages/core/tests/
-# registry.bats holds core's tools to it, and anfs tool check any package's (its columns row).
+# registry.bats holds core's tools to it, and anfs tool validate any package's (its columns row).
 
 # The vocabulary's file, in REPLY: ~/.config/anfs/columns.yml when there is one (anfs/core links
 # it there), else the one anfs/core ships, in core's directory (ANFS_CORE_DIR, paths.sh): never a
@@ -277,7 +282,7 @@ anfs_tool_new() {
   anfs_item "$name" created "$(anfs_display "$dir")"
   anfs_result package "${_TOOL_SRC_ID:+${_TOOL_SRC_ID%%/*}/}$name" path "$dir"
   if [[ -n "$_TOOL_SRC_ID" ]]; then anfs_next "ppm install ${_TOOL_SRC_ID%%/*}/$name"
-  else anfs_next "anfs tool check $(anfs_display "$dir")"
+  else anfs_next "anfs tool validate $(anfs_display "$dir")"
   fi
 }
 
@@ -296,11 +301,9 @@ _anfs_tool_package() {
   [[ -f "$REPLY/package.yml" ]]
 }
 
-# A row: <subject> <check> <status> <detail> <package> <rule>
-_tc_row() {
-  _TC_ROWS+=("$(anfs_row "$1 $2" "$3" "$4" "$5" "$6")")
-  [[ "$3" != fail ]] || _TC_FAILED=1
-}
+# A row: <thing> <rule> <status> <detail> (the thing the package's id, or one of its tools), the
+# validate group's (lib/anfs/validate.sh: THING RULE STATUS DETAIL)
+_tc_row() { anfs_finding "$1" "$2" "$3" "$4"; }
 
 # Lines and widest line of a file (escape codes left out of the width), into _TC_N and _TC_W
 _tc_size() {
@@ -387,7 +390,7 @@ _tc_run_safe() {
 # linked whole (unless the package is the one that has them)
 _tc_home() {
   local pkg="$1" rel
-  _TC_T=$(mktemp -d "${TMPDIR:-/tmp}/anfs-tool-check.XXXXXX")
+  _TC_T=$(mktemp -d "${TMPDIR:-/tmp}/anfs-tool-validate.XXXXXX")
   _TC_T=$(anfs_canon "$_TC_T")
   _TC_H="$_TC_T/home"
   mkdir -p "$_TC_H/.local/lib" "$_TC_H/.local/bin" "$_TC_T/tmp" "$_TC_T/run"
@@ -416,38 +419,39 @@ _tc_home() {
 }
 
 # The package-level checks of <dir>. package.yml's own (it parses with a version, the
-# description, meta.anfs.min) are ppm's: `ppm validate <dir> --json`'s rows (lib/ppm/validate.sh),
-# anfs.min's after the onboard row
+# description, meta.anfs.min) are ppm's: `ppm validate package <dir> --json`'s rows
+# (lib/ppm/validate.sh), relayed as they are (tool ppm), anfs.min's after the onboard row
 _tc_package() {
-  local pkg="$1" id="$2" name="${1##*/}" json err why check status detail
+  local pkg="$1" id="$2" name="${1##*/}" json err why th rule status detail file field fix tool
   local -a later=()
   anfs_tool_bin ppm
   err=$(mktemp "${TMPDIR:-/tmp}/anfs-tool-validate.XXXXXX")
-  json=$(ANFS_LIB="$ANFS_LIB_DIR" "$REPLY" validate "$pkg" --json 2>"$err" </dev/null) || true
+  json=$(ANFS_LIB="$ANFS_LIB_DIR" ANFS_TABLE=json "$REPLY" validate package "$pkg" --json 2>"$err" </dev/null) || true
   IFS= read -r why < "$err" || true
   rm -f "$err"
   if ! jq -e 'type == "array"' <<< "$json" >/dev/null 2>&1; then
-    _tc_row "$name" package.yml fail "ppm validate cannot check it: ${why:-no rows}" "$id" ""
+    _tc_row "$id" package.yml fail "ppm validate package cannot check it: ${why:-no rows}"
     json='[]'
   fi
-  while IFS=$'\x1f' read -r check status detail; do
-    [[ -n "$check" ]] || continue
-    if [[ "$check" == anfs.min ]]; then later+=("$check"$'\x1f'"$status"$'\x1f'"$detail"); continue; fi
-    _tc_row "$name" "$check" "$status" "$detail" "$id" ""
-  done < <(jq -r '.[] | [.check, .status, .detail] | join("\u001f")' <<< "$json")
+  while IFS=$'\x1f' read -r -d $'\x1e' th rule status detail file field fix tool; do
+    [[ -n "$rule" ]] || continue
+    if [[ "$rule" == anfs.min ]]; then later+=("$rule"$'\x1f'"$status"$'\x1f'"$detail"$'\x1f'"$file"$'\x1f'"$field"$'\x1f'"$fix"$'\x1f'"$tool"); continue; fi
+    anfs_finding "$id" "$rule" "$status" "$detail" ${file:+file="$file"} ${field:+field="$field"} ${fix:+fix="$fix"} tool="${tool:-ppm}"
+  done < <(jq -j '.[] | [.thing, .rule, .status, .detail, .file, .field, .fix, .tool] | map(. // "" | tostring)
+    | join("\u001f") + "\u001e"' <<< "$json")
   _tc_onboard "$pkg" "$id"
   for json in ${later[@]+"${later[@]}"}; do
-    IFS=$'\x1f' read -r check status detail <<< "$json"
-    _tc_row "$name" "$check" "$status" "$detail" "$id" ""
+    IFS=$'\x1f' read -r rule status detail file field fix tool <<< "$json"
+    anfs_finding "$id" "$rule" "$status" "$detail" ${file:+file="$file"} ${field:+field="$field"} ${fix:+fix="$fix"} tool="${tool:-ppm}"
   done
   _tc_columns "$pkg" "$id"
   _tc_keeps "$pkg" "$id"
   local -a bats=()
   [[ ! -d "$pkg/tests" ]] || mapfile -t bats < <(find "$pkg/tests" -maxdepth 1 -name '*.bats' | sort)
   if [[ ${#bats[@]} -gt 0 ]]; then
-    _tc_row "$name" tests ok "${#bats[@]} bats file$( (( ${#bats[@]} == 1 )) || echo s) in tests/" "$id" ""
+    _tc_row "$id" tests ok "${#bats[@]} bats file$( (( ${#bats[@]} == 1 )) || echo s) in tests/"
   else
-    _tc_row "$name" tests fail "no tests/*.bats" "$id" ""
+    _tc_row "$id" tests fail "no tests/*.bats"
   fi
 }
 
@@ -457,14 +461,14 @@ _tc_columns() {
   local -a bad=()
   anfs_tool_columns_file; vocab="$REPLY"
   if ! out=$(anfs_tool_columns "$vocab" "$pkg"); then
-    _tc_row "$name" columns fail "cannot read the vocabulary, $vocab" "$id" ""
+    _tc_row "$id" columns fail "cannot read the vocabulary, $vocab"
     return 0
   fi
   [[ -z "$out" ]] || mapfile -t bad <<< "$out"
   if [[ ${#bad[@]} -gt 0 ]]; then
-    _tc_row "$name" columns fail "$(_tc_some "${bad[@]#*/home/}")" "$id" ""
+    _tc_row "$id" columns fail "$(_tc_some "${bad[@]#*/home/}")"
   else
-    _tc_row "$name" columns ok "every list's headers are words of columns.yml" "$id" ""
+    _tc_row "$id" columns ok "every list's headers are words of columns.yml"
   fi
 }
 
@@ -478,7 +482,7 @@ _tc_keeps() {
   local -a decl=() new=() hand=()
   local -A allowed=() known=()
   if ! repo=$(git -C "$pkg" rev-parse --show-toplevel 2>/dev/null); then
-    _tc_row "$name" keeps skip "not in a git checkout (the ratchet is a checkout's .ownership-allow)" "$id" ""
+    _tc_row "$id" keeps skip "not in a git checkout (the ratchet is a checkout's .ownership-allow)"
     return 0
   fi
   repo=$(anfs_canon "$repo") rel=$(anfs_canon "$pkg")
@@ -519,11 +523,11 @@ _tc_keeps() {
     done
   fi
   if (( ${#new[@]} )); then
-    _tc_row "$name" keeps fail "touches what another tool keeps: $(_tc_some "${new[@]}") (its commands, or .ownership-allow with an item)" "$id" ""
+    _tc_row "$id" keeps fail "touches what another tool keeps: $(_tc_some "${new[@]}") (its commands, or .ownership-allow with an item)"
   elif (( ${#hand[@]} )); then
-    _tc_row "$name" keeps warn "hands out a path in --json ($(_tc_some "${hand[@]}")): its callers read the file; hand out what they need (SHOULD)" "$id" ""
+    _tc_row "$id" keeps warn "hands out a path in --json ($(_tc_some "${hand[@]}")): its callers read the file; hand out what they need (SHOULD)"
   else
-    _tc_row "$name" keeps ok "no other tool's files$( (( ${#known[@]} == 0 )) || echo "; ${#known[@]} known debt$( (( ${#known[@]} == 1 )) || echo s) in .ownership-allow")" "$id" ""
+    _tc_row "$id" keeps ok "no other tool's files$( (( ${#known[@]} == 0 )) || echo "; ${#known[@]} known debt$( (( ${#known[@]} == 1 )) || echo s) in .ownership-allow")"
   fi
 }
 
@@ -540,7 +544,7 @@ _tc_onboard() {
   [[ "$n" =~ ^[0-9]+$ && "$n" -gt 0 ]] || return 0
   bad=$(jq -r '.[] | select((.prompt // "") == "" or (.help // "") == "") | .name' <<< "$q" 2>/dev/null | paste -sd' ' -)
   if [[ -n "$bad" ]]; then
-    _tc_row "$name" onboard fail "a question without a prompt or a help (why it is asked): $bad" "$id" ""
+    _tc_row "$id" onboard fail "a question without a prompt or a help (why it is asked): $bad"
     return 0
   fi
   # no tool's name (core's tools, the package's own commands) in a prompt or its help, no
@@ -574,7 +578,7 @@ _tc_onboard() {
         if (match(" " $2 " ", /[ (][a-z][a-z0-9-]*\/[a-z0-9][a-z0-9-]*[ ),.?:]/)) { print $1 ": an id in its prompt"; next } }' |
     paste -sd' ' -)
   if [[ -n "$bad" ]]; then
-    _tc_row "$name" onboard fail "a question a newcomer cannot read (a tool's name or an id): $bad" "$id" ""
+    _tc_row "$id" onboard fail "a question a newcomer cannot read (a tool's name or an id): $bad"
     return 0
   fi
   bad=$(jq -r '.[] | .name as $q | .choices | select(type == "array") | .[] |
@@ -582,10 +586,10 @@ _tc_onboard() {
        (select(type != "object" and type != "array" and . != null) | tostring | sub(": .*"; ""))) |
       select(test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")) | "\($q): \(.)"' <<< "$q" 2>/dev/null | paste -sd' ' -)
   if [[ -n "$bad" ]]; then
-    _tc_row "$name" onboard fail "a choice labelled with an id, not a name a person knows: $bad" "$id" ""
+    _tc_row "$id" onboard fail "a choice labelled with an id, not a name a person knows: $bad"
     return 0
   fi
-  _tc_row "$name" onboard ok "$n question$( (( n == 1 )) || echo s), each with a prompt and a help; no tool names or ids; choices named" "$id" ""
+  _tc_row "$id" onboard ok "$n question$( (( n == 1 )) || echo s), each with a prompt and a help; no tool names or ids; choices named"
 }
 
 # The code of tool <t> in package <dir>: its command, its libraries (lib/<t>/) and the core
@@ -624,10 +628,10 @@ _tc_static() {
   grep -q 'cli_dispatch' "${all[@]}" 2>/dev/null || missing+=" cli_dispatch"
   local cli=true
   if [[ -n "$missing" ]]; then
-    _tc_row "$t" libraries fail "no${missing}" "$id" ""
+    _tc_row "$t" libraries fail "no${missing}"
     cli=false
   else
-    _tc_row "$t" libraries ok "bash paths log cli; cli_cmd, cli_dispatch" "$id" ""
+    _tc_row "$t" libraries ok "bash paths log cli; cli_cmd, cli_dispatch"
   fi
 
   # settings: every one read is documented, every one documented is read, each named for the tool;
@@ -647,34 +651,34 @@ _tc_static() {
       grep -qw -- "$n" "${code[@]}" 2>/dev/null || extra+=" $n"
     done
     if [[ -n "$undoc$extra$unpref" ]]; then
-      _tc_row "$t" settings fail "$(_tc_join "${undoc:+undocumented:$undoc}" "${extra:+not read:$extra}" "${unpref:+not ${up}_:$unpref}")" "$id" ""
+      _tc_row "$t" settings fail "$(_tc_join "${undoc:+undocumented:$undoc}" "${extra:+not read:$extra}" "${unpref:+not ${up}_:$unpref}")"
     elif ! $declares; then
-      _tc_row "$t" settings fail "ships $t.env without the config group (anfs_config_declare)" "$id" ""
+      _tc_row "$t" settings fail "ships $t.env without the config group (anfs_config_declare)"
     else
-      _tc_row "$t" settings ok "$(anfs_tool_file_settings "$env" | wc -l | tr -d ' ') in $t.env" "$id" ""
+      _tc_row "$t" settings ok "$(anfs_tool_file_settings "$env" | wc -l | tr -d ' ') in $t.env"
     fi
   else
     n=$(anfs_tool_read_settings "$t" - "${code[@]}" | tr '\n' ' ')
-    if [[ -n "$n" ]]; then _tc_row "$t" settings fail "reads ${n% } and ships no $t.env" "$id" ""
-    elif $declares; then _tc_row "$t" settings fail "the config group, and no $t.env" "$id" ""
-    else _tc_row "$t" settings ok "none" "$id" ""
+    if [[ -n "$n" ]]; then _tc_row "$t" settings fail "reads ${n% } and ships no $t.env"
+    elif $declares; then _tc_row "$t" settings fail "the config group, and no $t.env"
+    else _tc_row "$t" settings ok "none"
     fi
   fi
 
   # completion: anfs_complete <tool> in the package's shell files (anfs-<name>: through anfs)
   if [[ "$t" == anfs-* ]]; then
-    _tc_row "$t" completion ok "through anfs (anfs __complete ${t#anfs-})" "$id" ""
+    _tc_row "$t" completion ok "through anfs (anfs __complete ${t#anfs-})"
   elif grep -rqsE "^[[:space:]]*anfs_complete[[:space:]]+$t([[:space:]]|$)" "$pkg/home/.config/sh" "$pkg/home/.config/zsh" 2>/dev/null; then
-    _tc_row "$t" completion ok "anfs_complete $t" "$id" ""
+    _tc_row "$t" completion ok "anfs_complete $t"
   else
-    _tc_row "$t" completion fail "no anfs_complete $t in home/.config/sh/20-tools/" "$id" ""
+    _tc_row "$t" completion fail "no anfs_complete $t in home/.config/sh/20-tools/"
   fi
 
   # E1: no Error: lines of its own
   f=$(grep -nE "(echo|printf)[^#]*[\"']Error[: ]" "${code[@]}" 2>/dev/null | head -3 |
     sed -E "s|^$pkg/home/||; s|^([^:]*:[0-9]+):.*|\1|" | tr '\n' ' ')
-  if [[ -n "$f" ]]; then _tc_row "$t" errors fail "an Error: line (anfs_die): ${f% }" "$id" E1
-  else _tc_row "$t" errors ok "no Error: lines" "$id" E1
+  if [[ -n "$f" ]]; then _tc_row "$t" errors fail "an Error: line (anfs_die): ${f% }"
+  else _tc_row "$t" errors ok "no Error: lines"
   fi
 
   # stack-blind (units/cli/07 4b): a claim is the caller's label, stored and matched as given; no
@@ -686,15 +690,15 @@ _tc_static() {
     case "$f" in */lib/anfs/stacks.sh|*/lib/anfs/tool.sh) ;; *) blind+=("$f") ;; esac
   done
   f=$(_tc_claim_matches "$t" "${blind[@]}" | head -3 | sed -E "s|^$pkg/home/||" | tr '\n' ' ')
-  if [[ -n "$f" ]]; then _tc_row "$t" stack-blind fail "matches a caller's claim: ${f% }" "$id" ""
-  else _tc_row "$t" stack-blind ok "matches no caller's claim (stack:, space:)" "$id" ""
+  if [[ -n "$f" ]]; then _tc_row "$t" stack-blind fail "matches a caller's claim: ${f% }"
+  else _tc_row "$t" stack-blind ok "matches no caller's claim (stack:, space:)"
   fi
   # a call to another tool's install or remove passes --by: its own label (MUST; a forgotten one
   # fails safe, recorded manual, so this is the guard)
   f=$(awk -v self="$t" -f "${_ANFS_TOOL_TEMPLATE%/*}/calls.awk" "${blind[@]}" 2>/dev/null |
     head -3 | sed -E "s|^$pkg/home/||" | tr '\n' ' ')
-  if [[ -n "$f" ]]; then _tc_row "$t" calls fail "installs or removes through another tool without --by: ${f% }" "$id" ""
-  else _tc_row "$t" calls ok "every call to another tool's install or remove passes --by" "$id" ""
+  if [[ -n "$f" ]]; then _tc_row "$t" calls fail "installs or removes through another tool without --by: ${f% }"
+  else _tc_row "$t" calls ok "every call to another tool's install or remove passes --by"
   fi
   # a detail view goes through lib/anfs/detail.sh: no anfs_result in a cmd_*show* (the old way);
   # the dynamic half (_tc_detail) reports it
@@ -773,19 +777,19 @@ _tc_dynamic() {
   _tc_run "$bin" -h; _tc_measure "-h" 40; short=$(cat "$_TC_T/both"); local ns=$_TC_N
   _tc_run "$bin" --help; _tc_measure "--help" 80; long=$(cat "$_TC_T/both"); local nl=$_TC_N
   if (( rb != 0 )); then
-    _tc_row "$t" help-levels fail "$cli_name alone exits $rb: $(head -1 "$_TC_T/err")" "$id" H1
+    _tc_row "$t" help-levels fail "$cli_name alone exits $rb: $(head -1 "$_TC_T/err")"
   elif (( nb > 15 || ns > 40 || nl > 80 )); then
-    _tc_row "$t" help-levels fail "lines: bare $nb/15, -h $ns/40, --help $nl/80" "$id" H1
+    _tc_row "$t" help-levels fail "lines: bare $nb/15, -h $ns/40, --help $nl/80"
   elif [[ "$bare" == "$short" || "$short" == "$long" ]]; then
-    _tc_row "$t" help-levels fail "bare, -h and --help are not all different" "$id" H1
+    _tc_row "$t" help-levels fail "bare, -h and --help are not all different"
   else
-    _tc_row "$t" help-levels ok "lines: bare $nb, -h $ns, --help $nl" "$id" H1
+    _tc_row "$t" help-levels ok "lines: bare $nb, -h $ns, --help $nl"
   fi
 
   # H3: the bare help's time, the best of three (a SHOULD-sized budget on a loaded machine: warn)
   _tc_best 3 "$bin"; best=$REPLY
-  if (( best < 200 )); then _tc_row "$t" help-time ok "${best} ms" "$id" H3
-  else _tc_row "$t" help-time warn "${best} ms (200)" "$id" H3
+  if (( best < 200 )); then _tc_row "$t" help-time ok "${best} ms"
+  else _tc_row "$t" help-time warn "${best} ms (200)"
   fi
 
   # every command's -h and --help, a group's alone and -h; the lists among them
@@ -799,7 +803,9 @@ _tc_dynamic() {
     grep -q "<COMMAND>" "$_TC_T/out" "$_TC_T/err" 2>/dev/null && kind=group
     if [[ "$kind" == group ]]; then
       _tc_measure "$name -h" 25
-      _tc_run "$bin" "$name"; _tc_measure "$name" 25
+      # alone, a group with a default runs it (validate: its first kind's), which is no help
+      grep -q 'with no command go to' "$_TC_T/out" "$_TC_T/err" 2>/dev/null ||
+        { _tc_run "$bin" "$name"; _tc_measure "$name" 25; }
       _tc_run "$bin" __complete "$name" ""
       while IFS= read -r sub; do
         [[ -n "$sub" && "$sub" != -* ]] || continue
@@ -820,14 +826,14 @@ _tc_dynamic() {
   local more=""
   (( skipped == 0 )) || more="; $skipped skipped (exit 69: what they run is not here)"
   if [[ ${#_TC_LONG[@]} -gt 0 ]]; then
-    _tc_row "$t" command-help fail "$(_tc_some "${_TC_LONG[@]}") (lines/limit)$more" "$id" H1
+    _tc_row "$t" command-help fail "$(_tc_some "${_TC_LONG[@]}") (lines/limit)$more"
   else
-    _tc_row "$t" command-help ok "$n commands: -h ≤ 25, --help ≤ 60 lines$more" "$id" H1
+    _tc_row "$t" command-help ok "$n commands: -h ≤ 25, --help ≤ 60 lines$more"
   fi
   if [[ ${#_TC_WIDE[@]} -gt 0 ]]; then
-    _tc_row "$t" help-width fail "wider than 80: $(_tc_some "${_TC_WIDE[@]}")" "$id" H2
+    _tc_row "$t" help-width fail "wider than 80: $(_tc_some "${_TC_WIDE[@]}")"
   else
-    _tc_row "$t" help-width ok "$_TC_OUTS help outputs, every line ≤ 80" "$id" H2
+    _tc_row "$t" help-width ok "$_TC_OUTS help outputs, every line ≤ 80"
   fi
 
   # H8: an unknown command
@@ -837,13 +843,13 @@ _tc_dynamic() {
   local last
   last=$(tail -1 "$_TC_T/both")
   if (( _TC_RC != 64 )); then
-    _tc_row "$t" unknown-command fail "exit $_TC_RC (64)" "$id" H8
+    _tc_row "$t" unknown-command fail "exit $_TC_RC (64)"
   elif (( _TC_N > 3 )); then
-    _tc_row "$t" unknown-command fail "$_TC_N lines (3)" "$id" H8
+    _tc_row "$t" unknown-command fail "$_TC_N lines (3)"
   elif [[ "$last" != "next: "*" -h" ]]; then
-    _tc_row "$t" unknown-command fail "the last line is not next: $cli_name -h" "$id" H8
+    _tc_row "$t" unknown-command fail "the last line is not next: $cli_name -h"
   else
-    _tc_row "$t" unknown-command ok "$_TC_N lines, exit 64, $last" "$id" H8
+    _tc_row "$t" unknown-command ok "$_TC_N lines, exit 64, $last"
   fi
 
   # --json (valid, every list), L1 (in 80 columns on a terminal), C1 (no colour piped)
@@ -878,24 +884,24 @@ _tc_dynamic() {
     pran+=("$l -n")
   done
   if [[ ${#lists[@]} -eq 0 && ${#previews[@]} -eq 0 ]]; then
-    _tc_row "$t" json skip "no list, no -n" "$id" ""
+    _tc_row "$t" json skip "no list, no -n"
   elif [[ ${#bad[@]} -gt 0 ]]; then
-    _tc_row "$t" json fail "not JSON: $(_tc_some "${bad[@]}")" "$id" ""
+    _tc_row "$t" json fail "not JSON: $(_tc_some "${bad[@]}")"
   elif [[ ${#ran[@]} -eq 0 && ${#pran[@]} -eq 0 ]]; then
-    _tc_row "$t" json skip "$(_tc_join "${failed[*]:+$(_tc_some "${failed[@]}") (in an empty HOME)}" "${pneed[*]:+-n needs arguments: $(_tc_some "${pneed[@]}")}")" "$id" ""
+    _tc_row "$t" json skip "$(_tc_join "${failed[*]:+$(_tc_some "${failed[@]}") (in an empty HOME)}" "${pneed[*]:+-n needs arguments: $(_tc_some "${pneed[@]}")}")"
   else
     _tc_row "$t" json ok "$(_tc_join "${ran[*]:+valid: $(_tc_some "${ran[@]}")}" "${pran[*]:+JSON only: $(_tc_some "${pran[@]}")}" \
-      "${failed[*]:+$(_tc_some "${failed[@]}")}")" "$id" ""
+      "${failed[*]:+$(_tc_some "${failed[@]}")}")"
   fi
   if [[ ${#lists[@]} -eq 0 ]]; then
-    _tc_row "$t" list-width skip "no list" "$id" L1
+    _tc_row "$t" list-width skip "no list"
   else
     if [[ ${#wide[@]} -gt 0 ]]; then
-      _tc_row "$t" list-width fail "wider than 80: $(_tc_some "${wide[@]}")" "$id" L1
+      _tc_row "$t" list-width fail "wider than 80: $(_tc_some "${wide[@]}")"
     elif [[ ${#ran[@]} -gt ${#empty[@]} ]]; then
-      _tc_row "$t" list-width ok "$(( ${#ran[@]} - ${#empty[@]} )) with rows fit 80${empty[*]:+; ${#empty[@]} empty here}" "$id" L1
+      _tc_row "$t" list-width ok "$(( ${#ran[@]} - ${#empty[@]} )) with rows fit 80${empty[*]:+; ${#empty[@]} empty here}"
     else
-      _tc_row "$t" list-width skip "no rows in an empty HOME" "$id" L1
+      _tc_row "$t" list-width skip "no rows in an empty HOME"
     fi
   fi
   # --by on install and remove, for a tool that records who asked (units/cli/07 4b)
@@ -909,23 +915,23 @@ _tc_dynamic() {
       grep -qE -- '^[[:space:]]+(-[A-Za-z], )?--by([[:space:]]|$)' "$_TC_T/out" || noby+=("$c")
     done
     if [[ ${#noby[@]} -gt 0 ]]; then
-      _tc_row "$t" claims fail "records who asked (by:, record.sh); no --by on: ${noby[*]}" "$id" ""
+      _tc_row "$t" claims fail "records who asked (by:, record.sh); no --by on: ${noby[*]}"
     elif [[ ${#has[@]} -eq 0 ]]; then
-      _tc_row "$t" claims fail "records who asked (by:, record.sh), and has no install or remove" "$id" ""
+      _tc_row "$t" claims fail "records who asked (by:, record.sh), and has no install or remove"
     else
-      _tc_row "$t" claims ok "--by on ${has[*]}" "$id" ""
+      _tc_row "$t" claims ok "--by on ${has[*]}"
     fi
   else
-    _tc_row "$t" claims skip "records nobody's claim (no by:, no --by)" "$id" ""
+    _tc_row "$t" claims skip "records nobody's claim (no by:, no --by)"
   fi
   _tc_commit "$t" "$id" "$bin"
   _tc_dry_run "$t" "$id" "$bin"
   _tc_detail "$t" "$id" "$bin"
   _tc_kinds "$t" "$id" "$bin"
   if [[ ${#_TC_COLOR[@]} -gt 0 ]]; then
-    _tc_row "$t" color fail "escape codes piped: $(_tc_some "${_TC_COLOR[@]}")" "$id" C1
+    _tc_row "$t" color fail "escape codes piped: $(_tc_some "${_TC_COLOR[@]}")"
   else
-    _tc_row "$t" color ok "none in $_TC_OUTS piped outputs" "$id" C1
+    _tc_row "$t" color ok "none in $_TC_OUTS piped outputs"
   fi
 }
 
@@ -946,17 +952,17 @@ _tc_commit() {
       grep -qE -- '^[[:space:]]+--no-commit([[:space:]]|$)' "$_TC_T/out" || nocommit+=("$name")
   done
   if [[ ${#nocommit[@]} -gt 0 ]]; then
-    _tc_row "$t" commit fail "writes into a source, no --commit and --no-commit on: $(_tc_some "${nocommit[@]}")" "$id" ""
+    _tc_row "$t" commit fail "writes into a source, no --commit and --no-commit on: $(_tc_some "${nocommit[@]}")"
   elif $_TC_WROTE && [[ ${#decl[@]} -eq 0 ]]; then
-    _tc_row "$t" commit fail "records what it writes (anfs_wrote), and no command declares --writes-source" "$id" ""
+    _tc_row "$t" commit fail "records what it writes (anfs_wrote), and no command declares --writes-source"
   elif [[ ${#decl[@]} -gt 0 ]] && ! $_TC_WROTE; then
-    _tc_row "$t" commit fail "declares --writes-source and records nothing it writes (anfs_wrote)" "$id" ""
+    _tc_row "$t" commit fail "declares --writes-source and records nothing it writes (anfs_wrote)"
   elif [[ ${#decl[@]} -gt 0 ]]; then
-    _tc_row "$t" commit ok "--commit on $(_tc_some "${decl[@]}")" "$id" ""
+    _tc_row "$t" commit ok "--commit on $(_tc_some "${decl[@]}")"
   elif [[ -n "$_TC_COMMIT_HINT" ]]; then
-    _tc_row "$t" commit warn "says to commit what it wrote (${_TC_COMMIT_HINT% }); declare --writes-source and anfs_wrote" "$id" ""
+    _tc_row "$t" commit warn "says to commit what it wrote (${_TC_COMMIT_HINT% }); declare --writes-source and anfs_wrote"
   else
-    _tc_row "$t" commit skip "writes into no source (no --writes-source, no anfs_wrote)" "$id" ""
+    _tc_row "$t" commit skip "writes into no source (no --writes-source, no anfs_wrote)"
   fi
 }
 
@@ -1014,6 +1020,33 @@ _tc_dry_run() {
 # `<noun> list` (or <name>, or <name> less its s: pmm image list, dsm unit list; the group itself
 # when it is the list: dsm doc), the tool's first kind's also `list`, an entries kind its
 # catalog's (iso catalog list); a show likewise, or the tool's one `show` (dsm show)
+# The validate row (the validate group, anfs-g2buy): the tool has the group (validate config:
+# cli_standard's), and a validate <noun> for each kind it keeps; a validate of its own, not the
+# family's, warns (until its job, anfs-g2buy's step 3). <cmds>: the name of an array of its
+# commands (__summaries'), then the nouns of its kinds
+# Usage: _tc_validate <tool> <id> <cmds> [noun...]
+_tc_validate() {
+  local t="$1" id="$2" noun
+  local -n _tcv_cmds="$3"
+  shift 3
+  local -a miss=()
+  if [[ -z "${_tcv_cmds[validate config]:-}" ]]; then
+    if [[ -n "${_tcv_cmds[validate]:-}" ]]; then
+      _tc_row "$t" validate warn "a validate of its own, not the family's (validate <kind>, config, installed: cli_standard)"
+    else
+      _tc_row "$t" validate fail "no validate group (cli_standard's: validate config)"
+    fi
+    return 0
+  fi
+  for noun in "$@"; do [[ -n "${_tcv_cmds[validate $noun]:-}" ]] || miss+=("validate $noun"); done
+  if (( ${#miss[@]} )); then _tc_row "$t" validate fail "no $(_tc_some "${miss[@]}") for a kind it keeps"
+  else
+    local list="validate config"
+    for noun in "$@"; do list+=", validate $noun"; done
+    _tc_row "$t" validate ok "$list"
+  fi
+}
+
 # Usage: _tc_kinds <tool> <id> <bin>
 _tc_kinds() {
   local t="$1" id="$2" bin="$3" name class noun tool manifest flags first="" k
@@ -1032,12 +1065,15 @@ _tc_kinds() {
     done < <(jq -r '(.kinds // [])[] | [.name, .class, .noun, .tool, .manifest] | map(. // "") | join("\u001f")' \
       <<< "$_TC_SHOW" 2>/dev/null)
   fi
-  if (( ${#kinds[@]} == 0 )); then
-    _tc_row "$t" kinds skip "owns no kind (the kinds register; package.yml meta: kinds)" "$id" ""
-    return 0
-  fi
   _tc_run "$bin" __summaries
   while IFS=$'\t' read -r -d '' name _; do cmds[$name]=1; done < "$_TC_T/out"
+  local -a nouns=()
+  for k in ${kinds[@]+"${kinds[@]}"}; do nouns+=("${kn[$k]}"); done
+  _tc_validate "$t" "$id" cmds ${nouns[@]+"${nouns[@]}"}
+  if (( ${#kinds[@]} == 0 )); then
+    _tc_row "$t" kinds skip "owns no kind (the kinds register; package.yml meta: kinds)"
+    return 0
+  fi
   _tc_run "$bin" __tables
   while IFS=$'\t' read -r -d '' name _; do tables[$name]=1; done < "$_TC_T/out"
   for k in "${kinds[@]}"; do
@@ -1065,9 +1101,9 @@ _tc_kinds() {
     else ok+=("$k ($l, $sh)")
     fi
   done
-  if (( ${#bad[@]} )); then _tc_row "$t" kinds fail "$(_tc_some "${bad[@]}")" "$id" ""
-  elif (( ${#warn[@]} )); then _tc_row "$t" kinds warn "$(_tc_some "${warn[@]}") (the manifest SHOULD be <noun>.yml)" "$id" ""
-  else _tc_row "$t" kinds ok "$(_tc_some "${ok[@]}")" "$id" ""
+  if (( ${#bad[@]} )); then _tc_row "$t" kinds fail "$(_tc_some "${bad[@]}")"
+  elif (( ${#warn[@]} )); then _tc_row "$t" kinds warn "$(_tc_some "${warn[@]}") (the manifest SHOULD be <noun>.yml)"
+  else _tc_row "$t" kinds ok "$(_tc_some "${ok[@]}")"
   fi
 }
 
@@ -1089,9 +1125,9 @@ _tc_detail() {
     [[ -n "${details[$name]:-}" ]] || missing+=("$name")
   done < "$_TC_T/out"
   if [[ ${#views[@]} -eq 0 ]]; then
-    _tc_row "$t" detail skip "no show, info or one-object status" "$id" ""
-    _tc_row "$t" detail-json skip "no detail view" "$id" ""
-    _tc_row "$t" detail-text skip "no detail view" "$id" ""
+    _tc_row "$t" detail skip "no show, info or one-object status"
+    _tc_row "$t" detail-json skip "no detail view"
+    _tc_row "$t" detail-text skip "no detail view"
     return 0
   fi
   # anfs_result in a cmd_*show*, but a command declared --detail text (its JSON is its own)
@@ -1107,9 +1143,9 @@ _tc_detail() {
   _TC_SHOW_RESULT="$shows"
   if [[ ${#missing[@]} -gt 0 || -n "${_TC_SHOW_RESULT:-}" ]]; then
     _tc_row "$t" detail fail "$(_tc_join "${missing[*]:+no --detail: $(_tc_some "${missing[@]}")}" \
-      "${_TC_SHOW_RESULT:+anfs_result in a cmd_*show*: ${_TC_SHOW_RESULT% }}")" "$id" ""
+      "${_TC_SHOW_RESULT:+anfs_result in a cmd_*show*: ${_TC_SHOW_RESULT% }}")"
   else
-    _tc_row "$t" detail ok "declared: $(_tc_some "${views[@]}")" "$id" ""
+    _tc_row "$t" detail ok "declared: $(_tc_some "${views[@]}")"
   fi
   # the views that show an item of a list: <group> show|info and <group> list
   for name in "${views[@]}"; do
@@ -1163,13 +1199,13 @@ _tc_detail() {
   done
   local skip="no view of a list's item"
   [[ ${#none[@]} -eq 0 ]] || skip="$(_tc_some "${none[@]}"): no list rows in an empty HOME"
-  if [[ ${#jbad[@]} -gt 0 ]]; then _tc_row "$t" detail-json fail "$(_tc_some "${jbad[@]}")" "$id" ""
-  elif [[ ${#jok[@]} -gt 0 ]]; then _tc_row "$t" detail-json ok "$(_tc_some "${jok[@]}"): the declared keys, the list's among them" "$id" ""
-  else _tc_row "$t" detail-json skip "$skip" "$id" ""
+  if [[ ${#jbad[@]} -gt 0 ]]; then _tc_row "$t" detail-json fail "$(_tc_some "${jbad[@]}")"
+  elif [[ ${#jok[@]} -gt 0 ]]; then _tc_row "$t" detail-json ok "$(_tc_some "${jok[@]}"): the declared keys, the list's among them"
+  else _tc_row "$t" detail-json skip "$skip"
   fi
-  if [[ ${#tbad[@]} -gt 0 ]]; then _tc_row "$t" detail-text fail "$(_tc_some "${tbad[@]}")" "$id" ""
-  elif [[ ${#tok[@]} -gt 0 ]]; then _tc_row "$t" detail-text ok "$(_tc_some "${tok[@]}"): labels, lists, -q" "$id" ""
-  else _tc_row "$t" detail-text skip "$skip" "$id" ""
+  if [[ ${#tbad[@]} -gt 0 ]]; then _tc_row "$t" detail-text fail "$(_tc_some "${tbad[@]}")"
+  elif [[ ${#tok[@]} -gt 0 ]]; then _tc_row "$t" detail-text ok "$(_tc_some "${tok[@]}"): labels, lists, -q"
+  else _tc_row "$t" detail-text skip "$skip"
   fi
 }
 
@@ -1191,10 +1227,11 @@ _tc_some() {
   printf '%s' "$out"
 }
 
-# anfs tool check <package>...
-anfs_tool_check() {
+# anfs tool validate <package>... (the validate group's tool: cli_validate_tool, its rows anfs_finding's)
+anfs_tool_validate() {
   local spec pkg id t f scripts
   local -a pkgs=() ids=()
+  (( $# )) || cli_usage_err "validate tool: name a package (a name, <org>/<name>, or its directory)"
   anfs_require yq
   for spec in "$@"; do
     _anfs_tool_package "$spec" || anfs_die_next "ppm list --all '$spec'" "package '$spec' not found"
@@ -1202,12 +1239,11 @@ anfs_tool_check() {
     case "$REPLY" in
       # sources/<org>/<source dir>/packages/<name>: the package <org>/<name>
       "$ANFS_SOURCES_HOME"/*/*/packages/*) id="${REPLY#"$ANFS_SOURCES_HOME"/}"; id="${id%%/*}/${REPLY##*/}" ;;
-      *) id=$(anfs_display "$REPLY") ;;
+      *) id="$REPLY" ;;
     esac
     ids+=("$id")
   done
   _TC_TIMEOUT=$(command -v timeout || command -v gtimeout || true)
-  _TC_ROWS=() _TC_FAILED=0
   local i
   for i in "${!pkgs[@]}"; do
     pkg="${pkgs[$i]}" id="${ids[$i]}" _TC_PKG="${pkgs[$i]}"
@@ -1218,7 +1254,7 @@ anfs_tool_check() {
       [[ -f "$f" && -x "$f" ]] || continue
       t="${f##*/}"
       if [[ "$scripts" == *" $t "* ]]; then
-        _tc_row "$t" tool skip "a script, not a tool (package.yml meta.scripts)" "$id" ""
+        _tc_row "$t" tool skip "a script, not a tool (package.yml meta.scripts)"
         continue
       fi
       if _tc_static "$pkg" "$t" "$id"; then
@@ -1227,6 +1263,4 @@ anfs_tool_check() {
     done
     rm -rf "$_TC_T"
   done
-  [[ ${#_TC_ROWS[@]} -eq 0 ]] || printf '%s\n' "${_TC_ROWS[@]}" | anfs_table
-  (( _TC_FAILED == 0 ))
 }

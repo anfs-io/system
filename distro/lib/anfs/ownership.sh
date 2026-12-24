@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # anfs: one tool keeps each kind (core AGENTS.md, "One tool keeps each kind"; anfs-860hm). What
 # each package declares it keeps, and the lines of other packages' code that read or write it.
-# Sourced by tests/ownership.sh (the ratchet) and lib/anfs/tool.sh (anfs tool check's keeps row);
+# Sourced by tests/ownership.sh (the ratchet) and lib/anfs/tool.sh (anfs tool validate's keeps row);
 # functions only, the bash floor (lib/anfs/bash.sh), git, yq and awk.
 #
 #   anfs_ownership_rules <checkout>...   the declarations of every package.yml under the
@@ -59,7 +59,7 @@
 # resource kind's folder its tool's, as its package declares it (meta.kinds: the rules' dir rows).
 #
 # What it cannot see: a path in a variable (`yq ... "$file"`), a path from another tool's JSON,
-# then read. The cure is the keeper's: hand out the data, not the path (anfs tool check warns).
+# then read. The cure is the keeper's: hand out the data, not the path (anfs tool validate warns).
 [[ -z "${_ANFS_OWNERSHIP_SH:-}" ]] || return 0
 _ANFS_OWNERSHIP_SH=1
 

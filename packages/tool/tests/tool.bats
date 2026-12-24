@@ -1,8 +1,9 @@
 #!/usr/bin/env bats
-# anfs tool (lib/anfs/tool.sh): `new` writes a tool from lib/anfs/tool/template, `check` holds a
-# package's tools to the standard's mechanical rules. The test that keeps the template honest is
+# anfs tool (lib/anfs/tool.sh): `new` writes a tool from lib/anfs/tool/template, `validate` (its
+# validate group's kind, tool: THING RULE STATUS DETAIL) holds a package's tools to the standard's
+# mechanical rules. The test that keeps the template honest is
 # here: a tool generated into a temp source, installed by the real ppm, its own bats file run and
-# `anfs tool check` run on it, all passing. When cli.sh changes, this fails first.
+# `anfs tool validate` run on it, all passing. When cli.sh changes, this fails first.
 #
 # The real anfs and ppm of this checkout in a temp HOME (every XDG directory inside
 # it), their libraries linked from it, and this package's anfs-tool; one local source, mine (the person's own). PATH is
@@ -65,8 +66,9 @@ run_env() {
 anfs() { run_env "$ANFS" "$@"; }
 ppm() { run_env "$PPM" "$@"; }
 
-# The rows of `anfs tool check` whose STATUS is <status>, CHECK only
-rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
+# The rows of `anfs tool validate` whose STATUS is <status>: "<thing> <rule>", a package's thing
+# by its name (mine/demo's rows are demo's, as its tool's)
+rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " " $2 }' <<< "$output"; }
 
 @test "new: the package, every file filled in, in the source named by its directory" {
   run anfs tool new demo --source "$SRC" --description "demo: notes kept as files"
@@ -122,8 +124,8 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   [ ! -e "$SRC/packages/other" ]
 }
 
-# The template, kept honest: generated, installed by ppm, its own tests and the check pass
-@test "a new tool installs, passes its own tests, and passes anfs tool check" {
+# The template, kept honest: generated, installed by ppm, its own tests and anfs tool validate passes
+@test "a new tool installs, passes its own tests, and passes anfs tool validate" {
   [[ -x "$T/bin/bats" ]] || skip "no bats"
   run anfs tool new demo --description "demo: notes kept as files"
   [ "$status" -eq 0 ]
@@ -142,66 +144,66 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   ENV_EXTRA="ANFS_TEST_LIB=$LIB" run run_env bats "$SRC/packages/demo/tests/demo.bats"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"1..8"* ]]
-  # the check: no fail, no warn but the time
-  run anfs tool check mine/demo
+  # validate: no fail, no warn but the time
+  run anfs tool validate mine/demo
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ -z "$(rows fail)" ]
-  run anfs tool check demo --json
+  run anfs tool validate demo --json
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '[.[] | select(.status == "fail")] | length' <<< "$output")" = 0 ]
-  [ "$(yq -p json -r '[.[] | select(.check == "demo help-levels")][0].rule' <<< "$output")" = H1 ]
-  [ "$(yq -p json -r '.[0].package' <<< "$output")" = mine/demo ]
+  [ "$(yq -p json -r '[.[] | select(.thing == "demo" and .rule == "help-levels")][0].tool' <<< "$output")" = "anfs tool" ]
+  [ "$(yq -p json -r '.[0] | .thing + " " + .rule + " " + .tool' <<< "$output")" = "mine/demo package.yml ppm" ]
   local c
   for c in package.yml description tests libraries settings completion errors help-levels \
-    command-help help-width unknown-command json color detail; do
-    [ "$(yq -p json -r "[.[] | select(.check == \"demo $c\")][0].status" <<< "$output")" = ok ] ||
+    command-help help-width unknown-command json color detail validate; do
+    [ "$(yq -p json -r "[.[] | select((.thing == \"demo\" or .thing == \"mine/demo\") and .rule == \"$c\")][0].status" <<< "$output")" = ok ] ||
       { echo "demo $c is not ok"; return 1; }
   done
-  # show's item comes from the list, which has no rows in the check's empty HOME
+  # show's item comes from the list, which has no rows in its empty HOME
   for c in detail-json detail-text; do
-    [ "$(yq -p json -r "[.[] | select(.check == \"demo $c\")][0].detail" <<< "$output")" = \
+    [ "$(yq -p json -r "[.[] | select(.thing == \"demo\" and .rule == \"$c\")][0].detail" <<< "$output")" = \
       "show: no list rows in an empty HOME" ] || { echo "demo $c is not skip"; return 1; }
   done
 }
 
-@test "check: detail: a show with no --detail, or one answering with anfs_result, fails" {
+@test "validate: detail: a show with no --detail, or one answering with anfs_result, fails" {
   run anfs tool new demo
   local b="$SRC/packages/demo/home/.local/bin/demo"
-  run anfs tool check "$SRC/packages/demo"
-  [[ "$output" == *$'demo detail\tok\tdeclared: show'* ]]
+  run anfs tool validate "$SRC/packages/demo"
+  [[ "$output" == *$'demo\tdetail\tok\tdeclared: show'* ]]
   sed -i.bak -e '/^  --detail "item:Name status description path"$/d' \
     -e 's/^  --example "demo show <item>" \\$/  --example "demo show <item>"/' \
     -e 's/^  anfs_detail$/  anfs_result item "$item"/' "$b"
   rm -f "$b.bak"
-  run anfs tool check "$SRC/packages/demo"
+  run anfs tool validate "$SRC/packages/demo"
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'demo detail\tfail\tno --detail: show; anfs_result in a cmd_*show*: .local/bin/demo:'* ]]
+  [[ "$output" == *$'demo\tdetail\tfail\tno --detail: show; anfs_result in a cmd_*show*: .local/bin/demo:'* ]]
 }
 
-@test "check: kinds: a declared kind needs its manifest, a list and a show; none owned is a skip" {
+@test "validate: kinds: a declared kind needs its manifest, a list and a show; none owned is a skip" {
   run anfs tool new demo
-  run anfs tool check "$SRC/packages/demo"
-  [[ "$output" == *$'demo kinds\tskip\towns no kind'* ]]
+  run anfs tool validate "$SRC/packages/demo"
+  [[ "$output" == *$'demo\tkinds\tskip\towns no kind'* ]]
   printf 'meta:\n  kinds:\n    - {name: demos, noun: demo}\n' >> "$SRC/packages/demo/package.yml"
-  run anfs tool check "$SRC/packages/demo"
-  [[ "$output" == *$'demo kinds\tok\tdemos (list, show)'* ]]
+  run anfs tool validate "$SRC/packages/demo"
+  [[ "$output" == *$'demo\tkinds\tok\tdemos (list, show)'* ]]
   # a second kind: its own <noun> list and show, which demo has not
   printf '    - {name: gadgets, noun: gadget, manifest: gadget.md}\n    - {name: logs, class: record, noun: log}\n' \
     >> "$SRC/packages/demo/package.yml"
-  run anfs tool check "$SRC/packages/demo"
+  run anfs tool validate "$SRC/packages/demo"
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'demo kinds\tfail\tgadgets: no list (gadget list), logs: no list (log list)'* ]]
+  [[ "$output" == *$'demo\tkinds\tfail\tgadgets: no list (gadget list), logs: no list (log list)'* ]]
   # another tool's kind is not demo's
   yq -i '.meta.kinds = [{"name": "demos", "noun": "demo"}, {"name": "others", "tool": "other", "manifest": "-"}]' \
     "$SRC/packages/demo/package.yml"
-  run anfs tool check "$SRC/packages/demo"
-  [[ "$output" == *$'demo kinds\tok\tdemos (list, show)'* ]]
+  run anfs tool validate "$SRC/packages/demo"
+  [[ "$output" == *$'demo\tkinds\tok\tdemos (list, show)'* ]]
   yq -i '.meta.kinds = [{"name": "demos", "noun": "demo", "manifest": "demo.md"}]' "$SRC/packages/demo/package.yml"
-  run anfs tool check "$SRC/packages/demo"
-  [[ "$output" == *$'demo kinds\twarn\tdemos: demo.md is not YAML'* ]]
+  run anfs tool validate "$SRC/packages/demo"
+  [[ "$output" == *$'demo\tkinds\twarn\tdemos: demo.md is not YAML'* ]]
 }
 
-@test "new --records: install and remove with --by on record.sh; its tests and the check pass" {
+@test "new --records: install and remove with --by on record.sh; its tests and anfs tool validate passes" {
   [[ -x "$T/bin/bats" ]] || skip "no bats"
   run anfs tool new rec --records
   [ "$status" -eq 0 ]
@@ -217,38 +219,38 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   ENV_EXTRA="ANFS_TEST_LIB=$LIB" run run_env bats "$d/tests/rec.bats"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"1..14"* ]]
-  run anfs tool check "$d"
+  run anfs tool validate "$d"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [[ "$output" == *$'rec claims\tok\t--by on install remove'* ]]
-  [[ "$output" == *$'rec stack-blind\tok'* ]]
+  [[ "$output" == *$'rec\tclaims\tok\t--by on install remove'* ]]
+  [[ "$output" == *$'rec\tstack-blind\tok'* ]]
 }
 
-@test "check: columns: a list's headers are words of columns.yml; a first column that names no row, a word it lacks, SOURCE beside a kind fail" {
+@test "validate: columns: a list's headers are words of columns.yml; a first column that names no row, a word it lacks, SOURCE beside a kind fail" {
   run anfs tool new cols
   local b="$SRC/packages/cols/home/.local/bin/cols"
-  run anfs tool check "$SRC/packages/cols"
-  [[ "$output" == *$'cols columns\tok\tevery list\'s headers are words of columns.yml'* ]]
+  run anfs tool validate "$SRC/packages/cols"
+  [[ "$output" == *$'cols\tcolumns\tok\tevery list\'s headers are words of columns.yml'* ]]
   sed -i.bak 's/--table "ITEM:item STATUS:status DESCRIPTION:description :path"/--table "NAME:item STATUS:status BLURB:description :path"/' "$b"
-  run anfs tool check "$SRC/packages/cols"
+  run anfs tool validate "$SRC/packages/cols"
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'cols columns\tfail\t'*'NAME STATUS BLURB: NAME names no kind or row; BLURB is no word of columns.yml'* ]]
+  [[ "$output" == *$'cols\tcolumns\tfail\t'*'NAME STATUS BLURB: NAME names no kind or row; BLURB is no word of columns.yml'* ]]
   sed -i.bak 's/--table "NAME:item STATUS:status BLURB:description :path"/--table "PACKAGE:item STATUS:status SOURCE:description :path"/' "$b"
   rm -f "$b.bak"
-  run anfs tool check "$SRC/packages/cols"
-  [[ "$output" == *$'cols columns\tfail\t'*'PACKAGE STATUS SOURCE: a SOURCE column (the first is <org>/<name>)'* ]]
+  run anfs tool validate "$SRC/packages/cols"
+  [[ "$output" == *$'cols\tcolumns\tfail\t'*'PACKAGE STATUS SOURCE: a SOURCE column (the first is <org>/<name>)'* ]]
 }
 
-@test "check: claims: a tool on record.sh without --by fails; matching a caller's prefix fails" {
+@test "validate: claims: a tool on record.sh without --by fails; matching a caller's prefix fails" {
   run anfs tool new rec --records
   local b="$SRC/packages/rec/home/.local/bin/rec"
   # --by gone from remove, and a stack: claim read for meaning
   sed -i.bak -e 's/^  --opt "--by CLAIM: Whose claim to drop.*$/  \\/' \
     -e 's/^cmd_remove() {$/cmd_remove() {\n  case "${CLI_OPT[by]:-}" in stack:*) : ;; esac/' "$b"
   rm -f "$b.bak"
-  run anfs tool check "$SRC/packages/rec"
+  run anfs tool validate "$SRC/packages/rec"
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'rec claims\tfail\trecords who asked (by:, record.sh); no --by on: remove'* ]]
-  [[ "$output" == *$'rec stack-blind\tfail\tmatches a caller\'s claim: .local/bin/rec:'* ]]
+  [[ "$output" == *$'rec\tclaims\tfail\trecords who asked (by:, record.sh); no --by on: remove'* ]]
+  [[ "$output" == *$'rec\tstack-blind\tfail\tmatches a caller\'s claim: .local/bin/rec:'* ]]
 }
 
 @test "new --commit: the package committed in its source, and only it; without: where to commit it" {
@@ -271,41 +273,41 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   [ "$(git -C "$SRC" log -1 --format=%s)" = "anfs tool new three" ]
 }
 
-@test "check: commit: anfs_wrote without --writes-source fails; declared is ok; a commit-it hint warns; none skips" {
+@test "validate: commit: anfs_wrote without --writes-source fails; declared is ok; a commit-it hint warns; none skips" {
   run anfs tool new wr
   local b="$SRC/packages/wr/home/.local/bin/wr"
-  run anfs tool check "$SRC/packages/wr"
-  [[ "$output" == *$'wr commit\tskip\twrites into no source'* ]]
+  run anfs tool validate "$SRC/packages/wr"
+  [[ "$output" == *$'wr\tcommit\tskip\twrites into no source'* ]]
   # the hint, and nothing recorded: a source written undeclared
   sed -i.bak 's/^cli_dispatch "\$@"$/_said() { anfs_next "commit it in the source"; }\ncli_dispatch "$@"/' "$b"
-  run anfs tool check "$SRC/packages/wr"
-  [[ "$output" == *$'wr commit\twarn\tsays to commit what it wrote (.local/bin/wr:'* ]]
+  run anfs tool validate "$SRC/packages/wr"
+  [[ "$output" == *$'wr\tcommit\twarn\tsays to commit what it wrote (.local/bin/wr:'* ]]
   # recorded, not declared
   sed -i.bak 's/^_said() {.*$/_said() { anfs_wrote "$HOME\/x"; }/' "$b"
-  run anfs tool check "$SRC/packages/wr"
+  run anfs tool validate "$SRC/packages/wr"
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'wr commit\tfail\trecords what it writes (anfs_wrote), and no command declares --writes-source'* ]]
+  [[ "$output" == *$'wr\tcommit\tfail\trecords what it writes (anfs_wrote), and no command declares --writes-source'* ]]
   # declared
   sed -i.bak 's/^\(cli_cmd show .*\) --grant read \\$/\1 --grant read --writes-source \\/' "$b"
   grep -q 'writes-source' "$b"
   rm -f "$b.bak"
-  run anfs tool check "$SRC/packages/wr"
-  [[ "$output" == *$'wr commit\tok\t--commit on show'* ]]
+  run anfs tool validate "$SRC/packages/wr"
+  [[ "$output" == *$'wr\tcommit\tok\t--commit on show'* ]]
 }
 
-@test "check: claims: a tool on record.sh only for its lock records nobody's claim: skip, not fail" {
+@test "validate: claims: a tool on record.sh only for its lock records nobody's claim: skip, not fail" {
   run anfs tool new locker
   local b="$SRC/packages/locker/home/.local/bin/locker"
   # a stack tool's shape: record.sh sourced, the run lock taken, no by: and no --by
   sed -i.bak 's/^cli_dispatch "\$@"$/source "$ANFS_LIB_DIR\/record.sh"\n_lock() { anfs_record_lock "$HOME\/run.lock" \&\& anfs_record_unlock "$HOME\/run.lock"; }\ncli_dispatch "$@"/' "$b"
   rm -f "$b.bak"
   grep -q 'record.sh' "$b"
-  run anfs tool check "$SRC/packages/locker"
+  run anfs tool validate "$SRC/packages/locker"
   echo "$output"
-  [[ "$output" == *$'locker claims\tskip\trecords nobody\'s claim (no by:, no --by)'* ]]
+  [[ "$output" == *$'locker\tclaims\tskip\trecords nobody\'s claim (no by:, no --by)'* ]]
 }
 
-@test "check: each rule fails what breaks it; exit 1" {
+@test "validate: each rule fails what breaks it; exit 1" {
   run anfs tool new demo
   local d="$SRC/packages/demo" b="$SRC/packages/demo/home/.local/bin/demo"
   # an unquoted description (a SHOULD: warn); a setting not documented; an Error: line; an unknown
@@ -316,52 +318,52 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   sed -i.bak 's/^cli_dispatch "\$@"$/case "${1:-}" in zz*) echo "Error: no"; seq 5; exit 64 ;; esac\ncli_dispatch "$@"/' "$b"
   printf '_fetch() {\n  ppm install -y anfs/jq || anfs_die "ppm install anfs/jq failed"\n}\n' >> "$b"
   rm -f "$d"/*.bak "$d"/home/.config/*/*.bak "$d"/home/.config/sh/20-tools/*.bak "$b.bak"
-  run anfs tool check "$d"
+  run anfs tool validate "$d"
   [ "$status" -eq 1 ]
   run rows fail
   [ "$output" = "$(printf '%s\n' "demo settings" "demo completion" "demo errors" "demo calls" \
     "demo unknown-command")" ]
-  run anfs tool check "$d"
+  run anfs tool validate "$d"
   run rows warn
   [[ "$output" == *"demo description"* ]]
-  [[ "$(anfs tool check "$d")" == *$'demo calls\tfail\tinstalls or removes through another tool without --by: .local/bin/demo:'* ]]
+  [[ "$(anfs tool validate "$d")" == *$'demo\tcalls\tfail\tinstalls or removes through another tool without --by: .local/bin/demo:'* ]]
 }
 
-@test "check: description one string under 80 (MUST); an Internal setting is accounted for" {
+@test "validate: description one string under 80 (MUST); an Internal setting is accounted for" {
   run anfs tool new demo
   local d="$SRC/packages/demo"
   printf 'version: 0.1.0\ndescription: [a, b]\n' > "$d/package.yml"
   # read with a default, listed under the Internal heading: not a setting, no row against it
   printf 'h="${DEMO_HOOK:-}"\n' >> "$d/home/.local/bin/demo"
   printf '# DEMO_HOOK: a test hook\n' >> "$d/home/.config/demo/demo.env"
-  run anfs tool check "$d"
+  run anfs tool validate "$d"
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'demo description\tfail\tnot one line of text (!!seq)'* ]]
-  [[ "$output" == *$'demo settings\tok\t1 in demo.env'* ]]
+  [[ "$output" == *$'demo\tdescription\tfail\tnot one line of text (!!seq)'* ]]
+  [[ "$output" == *$'demo\tsettings\tok\t1 in demo.env'* ]]
   # a stale Internal line is caught like a stale setting
   sed -i.bak '/DEMO_HOOK:-/d' "$d/home/.local/bin/demo"
-  run anfs tool check "$d"
-  [[ "$output" == *$'demo settings\tfail\tnot read: DEMO_HOOK'* ]]
+  run anfs tool validate "$d"
+  [[ "$output" == *$'demo\tsettings\tfail\tnot read: DEMO_HOOK'* ]]
 }
 
-@test "check: anfs.min: above the anfs it is developed against warns; at or below is ok; none, no row" {
+@test "validate: anfs.min: above the anfs it is developed against warns; at or below is ok; none, no row" {
   local have
   have=$(sed -n 's/^version: *//p' "$ANFS_CORE_DIR/releases/anfs/release.yml")
   mkdir -p "$SRC/packages/needs/tests"
   touch "$SRC/packages/needs/tests/needs.bats"
   printf 'version: 0.1.0\ndescription: "needs: a package"\nmeta: {anfs: {min: 999.0.0}}\n' > "$SRC/packages/needs/package.yml"
-  run anfs tool check mine/needs
-  [[ "$output" == *$'needs anfs.min\twarn\tmin 999.0.0 is above anfs '"$have"* ]]
+  run anfs tool validate mine/needs
+  [[ "$output" == *$'needs\tanfs.min\twarn\tmin 999.0.0 is above anfs '"$have"* ]]
   printf 'version: 0.1.0\ndescription: "needs: a package"\nmeta: {anfs: {min: %s}}\n' "$have" > "$SRC/packages/needs/package.yml"
-  run anfs tool check mine/needs
-  [[ "$output" == *$'needs anfs.min\tok\tmin '"$have, at or below anfs $have"* ]]
+  run anfs tool validate mine/needs
+  [[ "$output" == *$'needs\tanfs.min\tok\tmin '"$have, at or below anfs $have"* ]]
   printf 'version: 0.1.0\ndescription: "needs: a package"\n' > "$SRC/packages/needs/package.yml"
-  run anfs tool check mine/needs
+  run anfs tool validate mine/needs
   [[ "$output" != *"anfs.min"* ]]
 }
 
-@test "check: a package not there; a bin that is not a cli.sh tool is not run" {
-  run anfs tool check nope
+@test "validate: a package not there; a bin that is not a cli.sh tool is not run" {
+  run anfs tool validate nope
   [ "$status" -eq 1 ]
   [ "${lines[0]}" = "anfs tool: package 'nope' not found" ]
   mkdir -p "$SRC/packages/raw/home/.local/bin" "$SRC/packages/raw/tests"
@@ -369,17 +371,17 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   touch "$SRC/packages/raw/tests/raw.bats"
   printf '#!/bin/sh\ntouch "%s/ran"\n' "$T" > "$SRC/packages/raw/home/.local/bin/raw"
   chmod +x "$SRC/packages/raw/home/.local/bin/raw"
-  run anfs tool check mine/raw
+  run anfs tool validate mine/raw
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'raw libraries\tfail\tno bash.sh paths.sh log.sh cli.sh cli_cmd cli_dispatch'* ]]
+  [[ "$output" == *$'raw\tlibraries\tfail\tno bash.sh paths.sh log.sh cli.sh cli_cmd cli_dispatch'* ]]
   [[ "$output" != *"help-levels"* ]]
   [ ! -e "$T/ran" ]
   # named in meta.scripts: a script, not a tool; not checked as one
   printf 'version: 0.1.0\ndescription: "raw: a plain script"\nmeta:\n  scripts: [raw]\n' \
     > "$SRC/packages/raw/package.yml"
-  run anfs tool check mine/raw
+  run anfs tool validate mine/raw
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'raw tool\tskip\ta script, not a tool (package.yml meta.scripts)'* ]]
+  [[ "$output" == *$'raw\ttool\tskip\ta script, not a tool (package.yml meta.scripts)'* ]]
   [[ "$output" != *"libraries"* ]]
   [ ! -e "$T/ran" ]
 }
@@ -387,63 +389,63 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
 @test "anfs tool: in the help, and the template's tool help fits the levels" {
   run anfs tool
   [ "$status" -eq 0 ]
-  [[ "$output" == *"new"*"check"* ]]
-  run anfs tool check -h
+  [[ "$output" == *"new"*"validate"* ]]
+  run anfs tool validate -h
   [ "$status" -eq 0 ]
   (( ${#lines[@]} <= 25 ))
 }
 
-@test "check: json: a command that previews (-n), run -n --json, prints JSON only (units/cli/09)" {
+@test "validate: json: a command that previews (-n), run -n --json, prints JSON only (units/cli/09)" {
   run anfs tool new demo
   local b="$SRC/packages/demo/home/.local/bin/demo"
-  run anfs tool check "$SRC/packages/demo"
-  [[ "$output" == *$'demo json\tok\tvalid: list, config list'* ]]
+  run anfs tool validate "$SRC/packages/demo"
+  [[ "$output" == *$'demo\tjson\tok\tvalid: list, config list'* ]]
   # a prune that previews: text under --json fails; through the helpers it passes
   sed -i.bak 's/^anfs_config_declare$/cli_cmd prune "Delete stale items" --changes --opt "-n --dry-run: Say what would go"\ncmd_prune() { echo "would delete alpha"; }\nanfs_config_declare/' "$b"
   rm -f "$b.bak"
-  run anfs tool check "$SRC/packages/demo"
+  run anfs tool validate "$SRC/packages/demo"
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'demo json\tfail\tnot JSON: prune -n'* ]]
+  [[ "$output" == *$'demo\tjson\tfail\tnot JSON: prune -n'* ]]
   sed -i.bak 's/^cmd_prune() { echo "would delete alpha"; }$/cmd_prune() { anfs_item alpha "would delete"; }/' "$b"
   rm -f "$b.bak"
-  run anfs tool check "$SRC/packages/demo"
+  run anfs tool validate "$SRC/packages/demo"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [[ "$output" == *$'demo json\tok\tvalid: list, config list; JSON only: prune -n'* ]]
+  [[ "$output" == *$'demo\tjson\tok\tvalid: list, config list; JSON only: prune -n'* ]]
 }
 
-@test "check: dry-run: a command declared --changes without -n fails; named as a change, undeclared, warns" {
+@test "validate: dry-run: a command declared --changes without -n fails; named as a change, undeclared, warns" {
   run anfs tool new demo
   local b="$SRC/packages/demo/home/.local/bin/demo"
-  run anfs tool check "$SRC/packages/demo"
+  run anfs tool validate "$SRC/packages/demo"
   # every tool's config set and unset are --changes with -n (config.sh)
-  [[ "$output" == *$'demo dry-run\tok\t-n on config set, config unset'* ]]
+  [[ "$output" == *$'demo\tdry-run\tok\t-n on config set, config unset'* ]]
   # declared --changes, no -n: the rule's fail
   sed -i.bak 's/^anfs_config_declare$/cli_cmd prune "Delete stale items" --changes\ncmd_prune() { :; }\nanfs_config_declare/' "$b"
   rm -f "$b.bak"
-  run anfs tool check "$SRC/packages/demo"
+  run anfs tool validate "$SRC/packages/demo"
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'demo dry-run\tfail\tchanges the machine (--changes), no -n, --dry-run on: prune'* ]]
+  [[ "$output" == *$'demo\tdry-run\tfail\tchanges the machine (--changes), no -n, --dry-run on: prune'* ]]
   # with -n it passes
   sed -i.bak 's/^cli_cmd prune "Delete stale items" --changes$/cli_cmd prune "Delete stale items" --changes --opt "-n --dry-run: Say what would go"/' "$b"
   rm -f "$b.bak"
-  run anfs tool check "$SRC/packages/demo"
-  [[ "$output" == *$'demo dry-run\tok\t-n on prune, config set, config unset'* ]]
+  run anfs tool validate "$SRC/packages/demo"
+  [[ "$output" == *$'demo\tdry-run\tok\t-n on prune, config set, config unset'* ]]
   # a command named as a change that declares neither --changes nor --grant read: warn
   sed -i.bak 's/^anfs_config_declare$/cli_cmd apply "Apply the items"\ncmd_apply() { :; }\nanfs_config_declare/' "$b"
   rm -f "$b.bak"
-  run anfs tool check "$SRC/packages/demo"
-  [[ "$output" == *$'demo dry-run\twarn\tnamed as a change, not declared --changes (nor --grant read): apply'* ]]
+  run anfs tool validate "$SRC/packages/demo"
+  [[ "$output" == *$'demo\tdry-run\twarn\tnamed as a change, not declared --changes (nor --grant read): apply'* ]]
   # cli.sh names them: __changes
   [ "$(run_env "$b" __changes | tr '\0' ' ')" = "prune config set config unset " ]
 }
 
-@test "check: dry-run: new --records gives install and remove --changes and -n" {
+@test "validate: dry-run: new --records gives install and remove --changes and -n" {
   run anfs tool new rec --records
-  run anfs tool check "$SRC/packages/rec"
-  [[ "$output" == *$'rec dry-run\tok\t-n on install, remove, config set and 1 more'* ]]
+  run anfs tool validate "$SRC/packages/rec"
+  [[ "$output" == *$'rec\tdry-run\tok\t-n on install, remove, config set and 1 more'* ]]
 }
 
-@test "check: onboard: a question that names a tool, or an id in its prompt, fails" {
+@test "validate: onboard: a question that names a tool, or an id in its prompt, fails" {
   run anfs tool new demo
   local d="$SRC/packages/demo"
   cat >> "$d/package.yml" <<'YML'
@@ -455,22 +457,22 @@ onboard:
           prompt: Which thing should we keep?
           help: It is where your notes go.
 YML
-  run anfs tool check "$d"
-  [[ "$output" == *$'demo onboard\tok\t1 question, each with a prompt and a help; no tool names or ids; choices named'* ]]
+  run anfs tool validate "$d"
+  [[ "$output" == *$'demo\tonboard\tok\t1 question, each with a prompt and a help; no tool names or ids; choices named'* ]]
   sed -i.bak 's/It is where your notes go./ppm installs it for you./' "$d/package.yml"
-  run anfs tool check "$d"
+  run anfs tool validate "$d"
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'demo onboard\tfail\ta question a newcomer cannot read (a tool\'s name or an id): thing: names ppm'* ]]
+  [[ "$output" == *$'demo\tonboard\tfail\ta question a newcomer cannot read (a tool\'s name or an id): thing: names ppm'* ]]
   sed -i.bak -e 's/ppm installs it for you./Why./' -e 's/Which thing should we keep?/Keep stack\/notes?/' "$d/package.yml"
-  run anfs tool check "$d"
+  run anfs tool validate "$d"
   [[ "$output" == *"thing: an id in its prompt"* ]]
   # the tool's own name counts too
   sed -i.bak 's/Keep stack\/notes?/Should demo keep them?/' "$d/package.yml"
-  run anfs tool check "$d"
+  run anfs tool validate "$d"
   [[ "$output" == *"thing: names demo"* ]]
 }
 
-@test "check: onboard: a product's name is not a tool's; a command as written or in backticks is" {
+@test "validate: onboard: a product's name is not a tool's; a command as written or in backticks is" {
   run anfs tool new vault
   local d="$SRC/packages/vault"
   cat >> "$d/package.yml" <<'YML'
@@ -483,28 +485,28 @@ onboard:
           help: Your Vault password is never asked for here.
 YML
   # "Vault", as written, is the product: the command vault is lowercase
-  run anfs tool check "$d"
-  [[ "$output" == *$'vault onboard\tok\t1 question'* ]] || { echo "$output"; return 1; }
+  run anfs tool validate "$d"
+  [[ "$output" == *$'vault\tonboard\tok\t1 question'* ]] || { echo "$output"; return 1; }
   # the command in backticks, any case, names the tool
   sed -i.bak 's/Your Vault password is never asked for here./Run `Vault login` later./' "$d/package.yml"
-  run anfs tool check "$d"
+  run anfs tool validate "$d"
   [ "$status" -eq 1 ]
   [[ "$output" == *"email: names vault"* ]]
   # a core tool's name, lowercase in prose, still counts
   sed -i.bak 's/Run `Vault login` later./wsm keeps it./' "$d/package.yml"
-  run anfs tool check "$d"
+  run anfs tool validate "$d"
   [[ "$output" == *"email: names wsm"* ]]
   # in backticks too
   sed -i.bak 's/wsm keeps it./It is kept by `ppm`./' "$d/package.yml"
-  run anfs tool check "$d"
+  run anfs tool validate "$d"
   [[ "$output" == *"email: names ppm"* ]]
   # an id is still refused
   sed -i.bak -e 's/It is kept by `ppm`./Why./' -e 's/What email do you sign in to Vault with?/Sign in to user\/vault?/' "$d/package.yml"
-  run anfs tool check "$d"
+  run anfs tool validate "$d"
   [[ "$output" == *"email: an id in its prompt"* ]]
 }
 
-@test "check: onboard: a word that is a package's title is a product's name, even lowercase" {
+@test "validate: onboard: a word that is a package's title is a product's name, even lowercase" {
   run anfs tool new vault
   local d="$SRC/packages/vault"
   printf 'title: vault\n' >> "$d/package.yml"
@@ -517,16 +519,16 @@ onboard:
           prompt: What email do you sign in to vault with?
           help: It stays on this computer.
 YML
-  run anfs tool check "$d"
-  [[ "$output" == *$'vault onboard\tok\t1 question'* ]] || { echo "$output"; return 1; }
+  run anfs tool validate "$d"
+  [[ "$output" == *$'vault\tonboard\tok\t1 question'* ]] || { echo "$output"; return 1; }
   # in backticks it is the command
   sed -i.bak 's/sign in to vault with/sign in to `vault` with/' "$d/package.yml"
-  run anfs tool check "$d"
+  run anfs tool validate "$d"
   [ "$status" -eq 1 ]
   [[ "$output" == *"email: names vault"* ]]
 }
 
-@test "check: onboard: a choice labelled with an id fails; a prompt or a help missing fails (ppm show's questions)" {
+@test "validate: onboard: a choice labelled with an id fails; a prompt or a help missing fails (ppm show's questions)" {
   run anfs tool new demo
   local d="$SRC/packages/demo"
   cat >> "$d/package.yml" <<'YML'
@@ -539,14 +541,14 @@ onboard:
           help: Somewhere you back up.
           choices: [{label: Your laptop, value: local}, "stack/notes: the shared one"]
 YML
-  run anfs tool check "$d"
+  run anfs tool validate "$d"
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'demo onboard\tfail\ta choice labelled with an id, not a name a person knows: where: stack/notes'* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *$'demo\tonboard\tfail\ta choice labelled with an id, not a name a person knows: where: stack/notes'* ]] || { echo "$output"; return 1; }
   sed -i.bak 's|"stack/notes: the shared one"|{label: The shared one, value: stack/notes}|' "$d/package.yml"
-  run anfs tool check "$d"
-  [[ "$output" == *$'demo onboard\tok\t1 question'* ]] || { echo "$output"; return 1; }
+  run anfs tool validate "$d"
+  [[ "$output" == *$'demo\tonboard\tok\t1 question'* ]] || { echo "$output"; return 1; }
   sed -i.bak '/help: Somewhere you back up./d' "$d/package.yml"
-  run anfs tool check "$d"
+  run anfs tool validate "$d"
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'demo onboard\tfail\ta question without a prompt or a help (why it is asked): where'* ]]
+  [[ "$output" == *$'demo\tonboard\tfail\ta question without a prompt or a help (why it is asked): where'* ]]
 }

@@ -7,7 +7,7 @@ consumer's machine has none of it, so its `anfs -h` stays short. Each command is
 | Command | What |
 | --- | --- |
 | `anfs tool new <name>` | a new tool to the standard (core's `lib/anfs/tool.sh`, its `tool/template`) |
-| `anfs tool check <package>...` | the standard's mechanical rules: CHECK STATUS DETAIL (the anfs-tool skill has the rest) |
+| `anfs tool validate <package>...` | the standard's mechanical rules: THING RULE STATUS DETAIL, the validate group's (the anfs-tool skill has the rest) |
 | `anfs callback list` | who listens to which tool's callbacks (core's `lib/anfs/callbacks.sh`); whether a ppm listener's package is installed is ppm's library's `ppm_installed` |
 
 And bats (`bats-core`), which runs a package's tests.

@@ -141,5 +141,5 @@ made-up hosts in temp HOMEs, the fixture organisations in `tests/fixtures` as ba
 nats, tailnet and reload) and `bus` (the same flow on real nats-server processes on loopback ports
 in the test's temp directory: two hubs, a space not shared does not pass; a leaf's key on a
 leaf connection that obeys no permissions of its own, `tests/rawleaf.py`, refused all but its own; skipped
-without the pinned nats-server and nats CLI). `anfs tool check dvm` checks the
+without the pinned nats-server and nats CLI). `anfs tool validate dvm` checks the
 tool against the standard.

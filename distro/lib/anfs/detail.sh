@@ -27,7 +27,7 @@
 #   Label      the text's label, _ for a space (Requested_by); default the key, sentence case
 #              (requested_by: Requested by). -: the key is in --json only
 #   text       (the whole declaration) exempt: a document as written, a prompt, a pass-through,
-#              a check. The command prints what it prints; anfs tool check skips it
+#              a check. The command prints what it prints; anfs tool validate skips it
 # cli_cmd --detail-json array     the command can show several things (a glob, several sources):
 #                                 --json is always an array, even of one or none
 # cli_cmd --detail-json records   the text goes through here; --json is the records as written,

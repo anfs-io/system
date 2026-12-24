@@ -91,5 +91,5 @@ fleet-wide defaults in the machine's cascade, no federation: the design (the doc
 
 ```bash
 bats packages/fleet/tests </dev/null
-anfs tool check packages/fleet
+anfs tool validate packages/fleet
 ```

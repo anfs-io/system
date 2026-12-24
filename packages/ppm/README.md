@@ -127,11 +127,13 @@ that package's live link at the same path with no `-f`, and takes the path off t
 tracker, so the other package's next version (without the file) has nothing to clear (anfs-7834
 was the first: `anfs-work`, from anfs-dev/dev). A dangling link into the sources is replaced anyway.
 
-`ppm check [pkg...]` verifies what is placed, host-wide and read-only: every path an installed
-package's tracker holds is `ok`, `missing`, `wrong` (a link elsewhere), `in the way`, `missing src`
-(the package no longer has it) or `gone` (no source has the package). A higher installed layer's
-link is ok for a lower one. A terminal lists what is not ok (`--all`: everything) and a summary;
-`--json` is every path; exit 1 when any is not ok.
+`ppm validate installed [pkg...]` (the validate group's, core's `lib/anfs/validate.sh`) verifies
+what is placed, host-wide and read-only: every path an installed package's tracker holds, a row
+(THING the package, RULE `link`): `ok`, a `fail` when it is missing, wrong (a link elsewhere), in
+the way or its src missing (the package no longer has it), a `warn` when it is gone (no source has
+the package), each with its fix (`ppm install -r`, `-f`, `ppm remove`). A higher installed layer's
+link is ok for a lower one. A terminal lists what is not ok (`--all`: everything), the counts and
+the first fix as `next:`; `--json` is every row; exit 1 on a fail (`--strict`: a warn too).
 
 ppm's part of the git group every tool has (`ppm git`, core's `lib/anfs/git.sh`), on the
 packages a repository holds (`packages/<name>/`); `--repo` is a source (`anfs/kernel`; `anfs`, its
@@ -152,17 +154,19 @@ directory:
 - `ppm git check pre-commit` (the hook runner calls it, `meta: {git: {checks: [pre-commit]}}`):
   each staged `package.yml` is a YAML map, its `categories` a list and its `description` one line.
 
-`ppm validate [pkg...]` checks each package's layer (`meta: {layer: ...}`: core, agents, common,
+`ppm validate package [pkg...]` (`ppm validate [pkg...]`: the group's default) checks each
+package's manifest (`package.yml`: it parses, with a version; `description`: one quoted line under
+80, a MUST for a package that ships a command, optional otherwise; `anfs.min`: at or below the anfs
+it is developed against) and its layer (`meta: {layer: ...}`: core, agents, common,
 agents-extensions, fleet, fleet-extensions, person) against what it depends on: a layer depends on
 its own and those below it only (core's AGENTS.md, "Layering"). A mark by a layer's name before
 anfs-mku3m (`anfs`, `anfs-extensions`) is read as the new one and warns. Exit 1 when any fails.
-Given a directory (a path: `/`, `.`, `~`), a package in a checkout, not installed, it checks that
-package.yml's own rows, the CHECK column naming each: `package.yml` (it parses, with a version),
-`description` (one quoted line under 80) and `anfs.min` (at or below the anfs it is developed
-against). `ppm show <dir>` is that package too (several packages: each in turn), with what a
-checker needs: `scripts` (meta.scripts), `kinds` (meta.kinds, the defaults filled in) and, in
---json only, `questions` (onboard's, as written). `anfs tool check` reads a package through these
-two, never its package.yml (anfs-y7xwg).
+Given a directory (a path: `/`, `.`, `~`), a package in a checkout, not installed, it gives that
+package.yml's own rows alone. `ppm show <dir>` is that package too (several packages: each in
+turn), with what a checker needs: `scripts` (meta.scripts), `kinds` (meta.kinds, the defaults
+filled in) and, in --json only, `questions` (onboard's, as written). `anfs tool validate` reads a
+package through these two, never its package.yml (anfs-y7xwg). `ppm validate config` is core's
+rules for ppm's settings.
 
 ## Who Asked: Removing and Pruning
 

@@ -174,7 +174,7 @@ EOF
   [ "$output" = "zzrecs/run.sh:zzkeep:zzthings" ]
 }
 
-# anfs tool check's keeps row (lib/anfs/tool.sh's _tc_keeps), its libraries sourced in a subshell
+# anfs tool validate's keeps row (lib/anfs/tool.sh's _tc_keeps), its libraries sourced in a subshell
 keeps_row() {
   bash -c 'for f in paths log cli table tool; do source "$1/$f.sh"; done
     ANFS_LIB_DIR=$1 _TC_ROWS=() _TC_FAILED=0
@@ -182,7 +182,7 @@ keeps_row() {
     printf "%s\n" "${_TC_ROWS[@]}" | tr "\037\036" "||"' _ "$CORE/distro/lib/anfs" "$1"
 }
 
-@test "anfs tool check's keeps row: a hit fails, an allowed one is a known debt, a path handed out warns" {
+@test "anfs tool validate's keeps row: a hit fails, an allowed one is a known debt, a path handed out warns" {
   printf 'd="$ZZKEEP_STATE_HOME"\n' >> "$U"
   git -C "$R" add -A
   run keeps_row "$R/packages/zzuse"

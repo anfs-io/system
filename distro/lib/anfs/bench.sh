@@ -14,7 +14,7 @@
 #
 # THE SET, a package's (each package of the source benched: vrm's gate and `vrm perf --now`):
 #   - each of its tools' -h (home/.local/bin, but meta.scripts; core's: distro/bin), run as
-#     anfs tool check runs a tool (a temp HOME, a clean environment): the best wall-clock time of
+#     anfs tool validate runs a tool (a temp HOME, a clean environment): the best wall-clock time of
 #     BENCH_RUNS, which is check's H3 measure (_tc_best): a help's time is its startup's, which a
 #     tool's own --time cannot see. Benchmark "<tool> -h", size "-"
 #   - what its bench/run prints: an executable in the package's source (dev tooling, never
@@ -77,7 +77,7 @@ anfs_bench_run() {
     name="${pkg##*/}" root="${pkg%/packages/*}"
     lib="$ANFS_LIB_DIR"
     [[ ! -f "$root/distro/lib/anfs/cli.sh" ]] || lib=$(anfs_canon "$root/distro/lib/anfs")
-    # each tool's -h, in a temp HOME as anfs tool check runs it
+    # each tool's -h, in a temp HOME as anfs tool validate runs it
     _tc_home "$pkg"
     _TC_LIB="$lib"
     while IFS= read -r tool; do
@@ -86,7 +86,7 @@ anfs_bench_run() {
       _tc_run "$tool" -h
       if (( _TC_RC != 0 )); then anfs_warn "bench: $t -h exits $_TC_RC: $(head -1 "$_TC_T/err")"; continue; fi
       _tc_best "$runs" "$tool" -h
-      # anfs-<name> is run as anfs <name> (anfs tool check's name for it too)
+      # anfs-<name> is run as anfs <name> (anfs tool validate's name for it too)
       [[ "$t" != anfs-* ]] || t="anfs ${t#anfs-}"
       printf '%s -h\t-\t%s\n' "$t" "$REPLY"
     done < <(_anfs_bench_tools "$pkg")

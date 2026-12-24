@@ -1,4 +1,4 @@
-# anfs tool check's calls rule (lib/anfs/tool.sh, units/cli/07 4b): file:line of each call in
+# anfs tool validate's calls rule (lib/anfs/tool.sh, units/cli/07 4b): file:line of each call in
 # bash <files> to another tool's install or remove (ppm, psm, or through anfs: anfs ppm|psm|
 # package|skill) that does not pass --by. Quoted text with a space in it (a message, help; across
 # lines), heredoc bodies and comments are left out; a quoted word stays ("$BIN/ppm"); a line

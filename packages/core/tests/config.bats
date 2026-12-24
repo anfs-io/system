@@ -80,7 +80,7 @@ t() {
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == FAKE_ON* ]]
 }
 
-@test "list on a terminal: a long VALUE is cut to the width, not TOOL (anfs tool check's L1)" {
+@test "list on a terminal: a long VALUE is cut to the width, not TOOL (anfs tool validate's list-width)" {
   printf 'FAKE_DIR=%s\n' "$(printf 'x%.0s' {1..90})" > "$CFG/fake/fake.local.env"
   t ANFS_TABLE=aligned ANFS_TABLE_WIDTH=80 fake config list
   [ "$status" -eq 0 ]
