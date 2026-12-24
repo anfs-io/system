@@ -425,6 +425,13 @@ your approval.
 
 - See: [Overview](../architecture/overview.md#agents)
 
+### job
+
+One piece of work in its own git worktrees, all on one branch (`agm work`): an agent session
+anfsd started works in one, and so can you.
+
+- See: [agm](../../packages/agm/README.md#jobs-agm-work)
+
 ## The dashboard
 
 ### Help
