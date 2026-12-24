@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # the context manager: a space's context, from its records and repos
       #
-      # The tool cxm (anfs/cxm). cxm: 8 methods, the groups summary, config, git.
+      # The tool cxm (anfs/cxm). cxm: 7 methods, the groups summary, config, git, validate.
       class Cxm < ::Anfs::SDK::Tool
         # The cxm summary commands
         def summary
@@ -25,6 +25,11 @@ module Anfs
           @git ||= Git.new(@client)
         end
 
+        # The cxm validate commands
+        def validate
+          @validate ||= Validate.new(@client)
+        end
+
         # The result of cxm.list: a row with the fields context (String, nil), dir (String, nil), due
         # (Boolean, nil), last (String, nil), record (String, nil), schedule (String, nil), space (String,
         # nil), store (String, nil).
@@ -39,14 +44,6 @@ module Anfs
           store: nil
         )
 
-        # The result of cxm.validate: a row with the fields detail (String, nil), space (String, nil), status
-        # (String, nil).
-        ValidateResult = ::Anfs::SDK::Result.define(
-          detail: nil,
-          space: nil,
-          status: nil
-        )
-
         # The result of cxm.history: a row with the fields date (String, nil), digest (String, nil), file
         # (String, nil), record (String, nil), summary (String, nil).
         HistoryResult = ::Anfs::SDK::Result.define(
@@ -57,9 +54,9 @@ module Anfs
           summary: nil
         )
 
-        # The spaces with a context: SPACE SCHEDULE LAST DUE RECORD
+        # The spaces with a cxm.context: SPACE SCHEDULE LAST DUE RECORD
         #
-        # Every installed space whose space.yml says context:. LAST is its last run
+        # Every installed space whose space.yml says cxm.context. LAST is its last run
         # here (-: never), DUE whether its schedule says it is due now (cxm gather
         # --due runs those), RECORD its latest record in its docs store.
         #
@@ -78,6 +75,9 @@ module Anfs
         # @param context [String, Array<String>] Only the rows whose context matches: globs (--context=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+        #   result is then {rows, next_cursor}
+        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
         # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
         #   argument [pattern...])
         # @return [Array<ListResult>] a row each: the fields are ListResult's
@@ -95,6 +95,8 @@ module Anfs
           context: nil,
           sort: nil,
           columns: nil,
+          limit: nil,
+          after: nil,
           pattern: nil,
           &
         )
@@ -110,6 +112,8 @@ module Anfs
             "context" => context,
             "sort" => sort,
             "columns" => columns,
+            "limit" => limit,
+            "after" => after,
             "pattern" => pattern
           }
           call("cxm.list", params, &)
@@ -162,49 +166,11 @@ module Anfs
           call("cxm.path", params, &)
         end
 
-        # Check a space's context: against what cxm reads: SPACE STATUS DETAIL
+        # Give a space a cxm.context in its space.yml, with the defaults
         #
-        # Method cxm.validate (cxm validate). Grant: read. Package: anfs/cxm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param all [Boolean] Every space with a context:
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
-        # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-        # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
-        # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-        # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-        # @param space_arg [String, Numeric] (the argument [space])
-        # @return [Array<ValidateResult>] a row each: the fields are ValidateResult's
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def validate(
-          all: nil,
-          yes: nil,
-          space: nil,
-          status: nil,
-          detail: nil,
-          sort: nil,
-          columns: nil,
-          space_arg: nil,
-          &
-        )
-          params = {
-            "all" => all,
-            "yes" => yes,
-            "space" => space,
-            "status" => status,
-            "detail" => detail,
-            "sort" => sort,
-            "columns" => columns,
-            "space_arg" => space_arg
-          }
-          call("cxm.validate", params, &)
-        end
-
-        # Give a space a context: in its space.yml, with the defaults
-        #
-        # Written into the space's source (where its space.yml is). It says the line
+        # Written into the space's source (where its space.yml is): its cxm: block,
+        # at the end of the file (or into the block it has); the rest of the file
+        # as it was. It says the line
         # to add to the space's AGENTS.md, and never adds it: people write AGENTS.md.
         #
         # Method cxm.new (cxm new). Grant: write. Package: anfs/cxm.
@@ -248,7 +214,7 @@ module Anfs
         # Method cxm.gather (cxm gather). Grant: write. Package: anfs/cxm.
         # Experimental: it may change or go in any release.
         #
-        # @param all [Boolean] Every space with a context:
+        # @param all [Boolean] Every space with a cxm.context
         # @param due [Boolean] Only the spaces whose schedule is due
         # @param dry_run [Boolean] Gather and say what would be written; write nothing
         # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
@@ -328,6 +294,9 @@ module Anfs
         # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+        #   result is then {rows, next_cursor}
+        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
         # @param space [String, Numeric] (the argument [space])
         # @return [Array<HistoryResult>] a row each: the fields are HistoryResult's
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -341,6 +310,8 @@ module Anfs
           file: nil,
           sort: nil,
           columns: nil,
+          limit: nil,
+          after: nil,
           space: nil,
           &
         )
@@ -353,6 +324,8 @@ module Anfs
             "file" => file,
             "sort" => sort,
             "columns" => columns,
+            "limit" => limit,
+            "after" => after,
             "space" => space
           }
           call("cxm.history", params, &)
@@ -456,6 +429,9 @@ module Anfs
           # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
@@ -471,6 +447,8 @@ module Anfs
             file: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -484,6 +462,8 @@ module Anfs
               "file" => file,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("cxm.config.list", params, &)
@@ -516,6 +496,7 @@ module Anfs
           # Method cxm.config.set (cxm config set). Grant: write. Package: anfs/cxm.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Say what would be set, and where; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -523,10 +504,12 @@ module Anfs
           #   is then {"exit" => 0}
           def set(
             assignment:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "assignment" => assignment
             }
@@ -538,6 +521,7 @@ module Anfs
           # Method cxm.config.unset (cxm config unset). Grant: write. Package: anfs/cxm.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Say what would be taken out; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -545,10 +529,12 @@ module Anfs
           #   is then {"exit" => 0}
           def unset(
             setting:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "setting" => setting
             }
@@ -598,6 +584,9 @@ module Anfs
           # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param range [String, Numeric] (the argument [range])
           # @return [Array<DiffResult>] a row each: the fields are DiffResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -611,6 +600,8 @@ module Anfs
             files: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             range: nil,
             &
           )
@@ -623,6 +614,8 @@ module Anfs
               "files" => files,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "range" => range
             }
             call("cxm.git.diff", params, &)
@@ -643,6 +636,9 @@ module Anfs
           # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<StatusResult>] a row each: the fields are StatusResult's
@@ -656,6 +652,8 @@ module Anfs
             files: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -667,6 +665,8 @@ module Anfs
               "files" => files,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("cxm.git.status", params, &)
@@ -775,6 +775,9 @@ module Anfs
             # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
             # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
             # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
             # @param name [String, Numeric] (the argument [name])
             # @return [Array<ListResult>] a row each: the fields are ListResult's
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -797,6 +800,8 @@ module Anfs
               files: nil,
               sort: nil,
               columns: nil,
+              limit: nil,
+              after: nil,
               name: nil,
               &
             )
@@ -818,6 +823,8 @@ module Anfs
                 "files" => files,
                 "sort" => sort,
                 "columns" => columns,
+                "limit" => limit,
+                "after" => after,
                 "name" => name
               }
               call("cxm.git.history.list", params, &)
@@ -850,6 +857,197 @@ module Anfs
               }
               call("cxm.git.history.show", params, &)
             end
+          end
+        end
+
+        # cxm validate: 2 methods
+        class Validate < ::Anfs::SDK::Tool
+          # The result of cxm.validate.context: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ContextResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # The result of cxm.validate.config: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ConfigResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # Spaces' cxm.context against what cxm reads
+          #
+          # Each space named (its path, anfs/marketing, or its last word when one
+          # space has it; .: the current directory's), or every installed space with
+          # a cxm.context in its space.yml. Each setting is one cxm reads, in its shape
+          # (schedule, since, repos, events, composition, reports, max_lines; cxm
+          # help contexts): a row a problem, the setting as field. A space named
+          # without cxm.context is a skip (cxm new gives it one).
+          #
+          # Method cxm.validate.context (cxm validate context). Grant: read. Package: anfs/cxm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param staged [Boolean] Those the index changes, as staged
+          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
+          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
+          #   (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param space [String, Numeric, Array<String, Numeric>] (the argument [space...])
+          # @return [Array<ContextResult>] a row each: the fields are ContextResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def context(
+            all: nil,
+            strict: nil,
+            staged: nil,
+            at: nil,
+            repo: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            space: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "staged" => staged,
+              "at" => at,
+              "repo" => repo,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "space" => space
+            }
+            call("cxm.validate.context", params, &)
+          end
+
+          # Its settings: each one declared; what the environment overrides
+          #
+          # Its settings: a name its local file or the environment sets that it does
+          # not declare (a typo, a setting gone), and a setting the environment
+          # overrides. Never a value.
+          #
+          # Method cxm.validate.config (cxm validate config). Grant: read. Package: anfs/cxm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ConfigResult>] a row each: the fields are ConfigResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def config(
+            all: nil,
+            strict: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "pattern" => pattern
+            }
+            call("cxm.validate.config", params, &)
           end
         end
       end

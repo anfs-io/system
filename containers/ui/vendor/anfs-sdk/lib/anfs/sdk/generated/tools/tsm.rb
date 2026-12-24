@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # tailscale: this machine joined to a tailnet, from config
       #
-      # The tool tsm (anfs/tsm). tsm: 6 methods, the groups serve, config, git.
+      # The tool tsm (anfs/tsm). tsm: 6 methods, the groups serve, config, git, validate.
       class Tsm < ::Anfs::SDK::Tool
         # The tsm serve commands
         def serve
@@ -23,6 +23,11 @@ module Anfs
         # The tsm git commands
         def git
           @git ||= Git.new(@client)
+        end
+
+        # The tsm validate commands
+        def validate
+          @validate ||= Validate.new(@client)
         end
 
         # The result of tsm.show: the object with the fields config (String, nil), hostname (String, nil),
@@ -217,6 +222,9 @@ module Anfs
           # @param online [String, Array<String>] Only the rows whose online matches: globs (--online=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
@@ -234,6 +242,8 @@ module Anfs
             online: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -249,6 +259,8 @@ module Anfs
               "online" => online,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("tsm.serve.list", params, &)
@@ -307,6 +319,9 @@ module Anfs
           # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
@@ -322,6 +337,8 @@ module Anfs
             file: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -335,6 +352,8 @@ module Anfs
               "file" => file,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("tsm.config.list", params, &)
@@ -367,6 +386,7 @@ module Anfs
           # Method tsm.config.set (tsm config set). Grant: write. Package: anfs/tsm.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Say what would be set, and where; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -374,10 +394,12 @@ module Anfs
           #   is then {"exit" => 0}
           def set(
             assignment:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "assignment" => assignment
             }
@@ -389,6 +411,7 @@ module Anfs
           # Method tsm.config.unset (tsm config unset). Grant: write. Package: anfs/tsm.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Say what would be taken out; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -396,10 +419,12 @@ module Anfs
           #   is then {"exit" => 0}
           def unset(
             setting:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "setting" => setting
             }
@@ -449,6 +474,9 @@ module Anfs
           # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param range [String, Numeric] (the argument [range])
           # @return [Array<DiffResult>] a row each: the fields are DiffResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -462,6 +490,8 @@ module Anfs
             files: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             range: nil,
             &
           )
@@ -474,6 +504,8 @@ module Anfs
               "files" => files,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "range" => range
             }
             call("tsm.git.diff", params, &)
@@ -494,6 +526,9 @@ module Anfs
           # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<StatusResult>] a row each: the fields are StatusResult's
@@ -507,6 +542,8 @@ module Anfs
             files: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -518,6 +555,8 @@ module Anfs
               "files" => files,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("tsm.git.status", params, &)
@@ -626,6 +665,9 @@ module Anfs
             # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
             # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
             # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
             # @param name [String, Numeric] (the argument [name])
             # @return [Array<ListResult>] a row each: the fields are ListResult's
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -648,6 +690,8 @@ module Anfs
               files: nil,
               sort: nil,
               columns: nil,
+              limit: nil,
+              after: nil,
               name: nil,
               &
             )
@@ -669,6 +713,8 @@ module Anfs
                 "files" => files,
                 "sort" => sort,
                 "columns" => columns,
+                "limit" => limit,
+                "after" => after,
                 "name" => name
               }
               call("tsm.git.history.list", params, &)
@@ -701,6 +747,97 @@ module Anfs
               }
               call("tsm.git.history.show", params, &)
             end
+          end
+        end
+
+        # tsm validate: 1 method
+        class Validate < ::Anfs::SDK::Tool
+          # The result of tsm.validate.config: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ConfigResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # Its settings: each one declared; what the environment overrides
+          #
+          # Its settings: a name its local file or the environment sets that it does
+          # not declare (a typo, a setting gone), and a setting the environment
+          # overrides. Never a value.
+          #
+          # Method tsm.validate.config (tsm validate config). Grant: read. Package: anfs/tsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ConfigResult>] a row each: the fields are ConfigResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def config(
+            all: nil,
+            strict: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "pattern" => pattern
+            }
+            call("tsm.validate.config", params, &)
           end
         end
       end

@@ -46,9 +46,11 @@ module Views
 
     private
 
-    def detail = @detail ||= (@show.rows.is_a?(Hash) ? @show.rows : {})
+    # anfs notify show's web_push and public_key (its typed object), "" when it could not be read
+    def web_push = @show.ok? ? @show.rows.web_push.to_s : ""
+    def public_key = @show.ok? ? @show.rows.public_key.to_s : ""
 
-    def ready? = @show.ok? && detail["web_push"].to_s == "ready" && !detail["public_key"].to_s.empty?
+    def ready? = web_push == "ready" && !public_key.empty?
 
     def state
       return failure("This host's notifications could not be read: #{@show.error}") unless @show.ok?
@@ -74,14 +76,14 @@ module Views
 
     # anfs notify show's web_push when it is not ready: why
     def why
-      said = detail["web_push"].to_s
+      said = web_push
       said.empty? ? "This host says nothing of it" : said.sub(/\A./, &:upcase)
     end
 
     # The toolkit's push controller: hidden until it knows this browser
     def notify_here
       div(class: "notify-here mt-4 flex flex-wrap items-center gap-3",
-          data: { controller: "push", push_key_value: detail["public_key"].to_s, push_url_value: SUBSCRIPTIONS }) do
+          data: { controller: "push", push_key_value: public_key, push_url_value: SUBSCRIPTIONS }) do
         render RubyUI::Button.new(type: :button, size: :sm, hidden: true, disabled: true,
                                   data: { push_target: "button", action: "push#toggle" }) { "Notify me here" }
         p(class: "text-sm text-muted-foreground", role: "status", data: { push_target: "status" }) do
@@ -111,17 +113,17 @@ module Views
     end
 
     def row(sub)
-      tr(id: "subscription-#{sub["id"]}") do
-        td { sub["label"].to_s.empty? ? "A browser" : sub["label"].to_s }
-        td { sub["service"].to_s }
-        td { sub["created"].to_s }
+      tr(id: "subscription-#{sub.id}") do
+        td { sub.label.to_s.empty? ? "A browser" : sub.label.to_s }
+        td { sub.service.to_s }
+        td { sub.created.to_s }
         td { remove(sub) } if @may_act
       end
     end
 
     def remove(sub)
-      form(method: "delete", action: self.class.subscription_path(sub["id"]),
-           data: { turbo_confirm: "Stop notifying #{sub["label"].to_s.empty? ? "this browser" : sub["label"]}?" }) do
+      form(method: "delete", action: self.class.subscription_path(sub.id),
+           data: { turbo_confirm: "Stop notifying #{sub.label.to_s.empty? ? "this browser" : sub.label}?" }) do
         render RubyUI::Button.new(type: :submit, variant: :outline, size: :sm, class: "h-7 px-2.5 text-destructive") do
           "Remove"
         end

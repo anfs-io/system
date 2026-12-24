@@ -101,7 +101,7 @@ module Views
           table(class: "items-messages") do
             rows.each do |row|
               tr do
-                %w[message kind space what age status].each { |key| td { plain row[key].to_s } }
+                %i[message kind space what age status].each { |key| td { plain row.public_send(key).to_s } }
               end
             end
           end

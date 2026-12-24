@@ -8,17 +8,12 @@ module Anfs
     module Tools
       # spaces: directories of your sources, linked into place with their repositories
       #
-      # The tool wsm (anfs/wsm). wsm: 16 methods, the groups repo, role, skill, mcp, event, policy,
-      # lease, config, git.
+      # The tool wsm (anfs/wsm). wsm: 14 methods, the groups repo, skill, mcp, event, policy, config,
+      # git.
       class Wsm < ::Anfs::SDK::Tool
         # The wsm repo commands
         def repo
           @repo ||= Repo.new(@client)
-        end
-
-        # The wsm role commands
-        def role
-          @role ||= Role.new(@client)
         end
 
         # The wsm skill commands
@@ -39,11 +34,6 @@ module Anfs
         # The wsm policy commands
         def policy
           @policy ||= Policy.new(@client)
-        end
-
-        # The wsm lease commands
-        def lease
-          @lease ||= Lease.new(@client)
         end
 
         # The wsm config commands
@@ -88,12 +78,11 @@ module Anfs
           wrong: nil
         )
 
-        # The result of wsm.show: the object with the fields containers (Array<String>), coordinator (String,
-        # nil), dir (String, nil), files (Array<Hash>), id (String, nil), links (Array<Hash>), machines
-        # (Array<String>), merged (String, nil), next (String, nil), note (String, nil), parent (String, nil),
-        # reason (String, nil), recorded (Array<Hash>), repos (Array<Hash>), sections (String, nil), settings
-        # (String, nil), skills (Array<Hash>), space (String, nil), space_yml (String, nil), stamp (String,
-        # nil), state (String, nil), status (String, nil).
+        # The result of wsm.show: the object with the fields coordinator (String, nil), dir (String, nil),
+        # files (Array<Hash>), id (String, nil), links (Array<Hash>), merged (String, nil), next (String,
+        # nil), note (String, nil), parent (String, nil), reason (String, nil), recorded (Array<Hash>), repos
+        # (Array<Hash>), sections (String, nil), settings (String, nil), skills (Array<Hash>), space (String,
+        # nil), space_yml (String, nil), stamp (String, nil), state (String, nil), status (String, nil).
         #
         # ShowResult::FilesItem: file (String, nil), status (String, nil).
         #
@@ -107,7 +96,6 @@ module Anfs
         # ShowResult::SkillsItem: from (String, nil), name (String, nil), repo (String, nil), skill (String,
         # nil), status (String, nil).
         ShowResult = ::Anfs::SDK::Result.define(
-          containers: :array,
           coordinator: nil,
           dir: nil,
           files: ::Anfs::SDK::Result.many(
@@ -120,7 +108,6 @@ module Anfs
             src: nil,
             status: nil
           ),
-          machines: :array,
           merged: nil,
           next: nil,
           note: nil,
@@ -194,7 +181,8 @@ module Anfs
         # The spaces the sources define, at and below the current directory (as ls: in
         # a space, it and its subspaces; outside every organisation, all; --all, all).
         # HARNESS is the kind of the coordinator lease's holder (the word its
-        # adapter gives, or shell), LEASE that lease: live and its last renewal, expired and
+        # adapter gives, or shell; agm session show <space>), LEASE that lease: live and its last renewal,
+        # expired and
         # when, dead (its holder's process is gone), - (never held, or free). NEXT is
         # the command that fixes the row, why in parentheses. STATE:
         #   ok             installed as space.yml says
@@ -204,8 +192,8 @@ module Anfs
         #                  a leftover, a path in the way, no id): wsm install (-f moves
         #                  what is in the way aside), wsm id --new for an id
         #   stale          installed from an older space.yml: what install records
-        #                  beside it (coordinator policy, anfs:) differs: wsm install
-        #   invalid        space.yml does not validate: wsm validate SPACE says why
+        #                  beside it (coordinator policy, wsm.anfs) differs: wsm install
+        #   invalid        space.yml does not validate: wsm validate SPACE (or migrate)
         #   not in the source  installed, its source dropped it: wsm remove SPACE
         # Incomplete and stale: incomplete, NEXT naming both (wsm help spaces: --json)
         #
@@ -247,6 +235,9 @@ module Anfs
         #   (--sections=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+        #   result is then {rows, next_cursor}
+        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
         # @param spec [String, Numeric] A space, a prefix (lgat/), or a directory (., ../lgat) as ls takes one
         #   (the argument [spec])
         # @return [Array<ListResult>] a row each: the fields are ListResult's
@@ -280,6 +271,8 @@ module Anfs
           sections: nil,
           sort: nil,
           columns: nil,
+          limit: nil,
+          after: nil,
           spec: nil,
           &
         )
@@ -311,6 +304,8 @@ module Anfs
             "sections" => sections,
             "sort" => sort,
             "columns" => columns,
+            "limit" => limit,
+            "after" => after,
             "spec" => spec
           }
           call("wsm.list", params, &)
@@ -320,13 +315,13 @@ module Anfs
         #
         # One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
         # its files and links, then each skill and repository it declares (as skill ls
-        # and repo ls list them, a repository by its name), its policy (coordinator:
-        # and anfs:, each value's layer named: space.yml, WSM_ANFS or wsm's default;
-        # --json merged: values, provenance, layers), its settings (wsm:, inherited
-        # down the spaces, each value's layer named; --json settings), the policy wsm
-        # install recorded beside that policy, and its space.yml as written. Its stores and its guard are not
-        # wsm's (stores:, guard:);
-        # parent, stamp and sections are wsm ls --json's
+        # and repo ls list them, a repository by its name), its policy
+        # (agm.coordinator and wsm.anfs, each value's layer named: space.yml,
+        # WSM_ANFS or wsm's default; --json merged: values, provenance, layers), its
+        # settings (wsm:, inherited down the spaces, each value's layer named; --json
+        # settings), the policy wsm install recorded beside that policy, and its
+        # space.yml as written. The other packages' blocks are theirs (sections:
+        # dsm.stores, agm.hooks, ...); parent, stamp and sections are wsm ls --json's
         #
         # Method wsm.show (wsm show). Grant: read. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
@@ -382,9 +377,16 @@ module Anfs
 
         # Unlink installed spaces; clones and your files stay
         #
+        # Unlink each installed space, the deepest first: its skills and their
+        # links, its links, its files' links and leftovers, its MCP servers in its
+        # harnesses' files, its coordinator's policy, its space.yml. Clones and
+        # your files stay. -n prints the plan and changes nothing; without -y the
+        # plan comes before the question.
+        #
         # Method wsm.remove (wsm remove; aliases: rm). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
+        # @param dry_run [Boolean] Print the plan: each link, file and record that goes; change nothing
         # @param yes [Boolean] Do not ask before unlinking
         # @param space [String, Numeric, Array<String, Numeric>] (required; the argument space...)
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -392,10 +394,12 @@ module Anfs
         #   is then {"exit" => 0}
         def remove(
           space:,
+          dry_run: nil,
           yes: nil,
           &
         )
           params = {
+            "dry_run" => dry_run,
             "yes" => yes,
             "space" => space
           }
@@ -410,18 +414,20 @@ module Anfs
         # install and remove take one the same way. Installed too when the space
         # around it is. --commit commits its space.yml in the source.
         #
-        # Every tool that owns a section of space.yml (package.yml meta:
-        # sections:) gives its part: with -i each asks its questions at the
-        # terminal; without, each takes its defaults, from the machine's,
-        # the organisation's and the ancestors' sections: maps. wsm merges them,
-        # checks the result against the schema and writes the file once, silent
-        # but for what comes next (-v says which tool wrote what). wsm sections
-        # shows what would be asked; --answers gives the answers, by section
+        # Every package that owns a block of space.yml (package.yml meta:
+        # section:, the block keyed by its name) and has a command gives its part:
+        # with -i each asks its questions at the terminal; without, each takes its
+        # defaults, from the machine's, the organisation's and the ancestors'
+        # sections: maps (by block). wsm writes the blocks in their order, each under
+        # its package's one-line comment, checks the result against the schemas and
+        # writes the file once, silent but for what comes next (-v says which
+        # package wrote what). wsm sections shows what would be asked; --answers
+        # gives the answers, by block
         #
         # Method wsm.new (wsm new). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
-        # @param answers [String, Numeric] The answers, a JSON object by section: {"stores": {"store": "own"}}
+        # @param answers [String, Numeric] The answers, a JSON object by block: {"dsm": {"store": "own"}}
         #   (JSON)
         # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
         # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
@@ -448,12 +454,14 @@ module Anfs
           call("wsm.new", params, &)
         end
 
-        # What wsm new would ask for a space: each tool's section
+        # What wsm new would ask for a space: each package's block
         #
-        # Each tool's section of a new space's space.yml: KEY TOOL FROM DEFAULT
-        # QUESTIONS, how many it asks (--json: them, for a form) and the default
-        # in force, with the layer it comes from (machine.yml, the organisation,
-        # an ancestor's sections:) or the tool's own. Nothing is written
+        # Each package's block of a new space's space.yml: KEY (the block: the
+        # package's name) TOOL FROM DEFAULT QUESTIONS, how many it asks (--json:
+        # them, for a form) and the default in force, with the layer it comes from
+        # (machine.yml, the organisation, an ancestor's sections:) or the tool's
+        # own. A package with no command (its schema alone) is not listed. Nothing
+        # is written
         #
         # Method wsm.sections (wsm sections). Grant: read. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
@@ -470,6 +478,9 @@ module Anfs
         # @param section [String, Array<String>] Only the rows whose section matches: globs (--section=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+        #   result is then {rows, next_cursor}
+        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
         # @param space_arg [String, Numeric] (required; the argument space)
         # @return [Array<SectionsResult>] a row each: the fields are SectionsResult's
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -487,6 +498,8 @@ module Anfs
           section: nil,
           sort: nil,
           columns: nil,
+          limit: nil,
+          after: nil,
           &
         )
           params = {
@@ -501,6 +514,8 @@ module Anfs
             "section" => section,
             "sort" => sort,
             "columns" => columns,
+            "limit" => limit,
+            "after" => after,
             "space_arg" => space_arg
           }
           call("wsm.sections", params, &)
@@ -642,6 +657,9 @@ module Anfs
         # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+        #   result is then {rows, next_cursor}
+        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
         # @param spec [String, Numeric] (the argument [spec])
         # @return [Array<IdResult>] a row each: the fields are IdResult's
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -656,6 +674,8 @@ module Anfs
           id: nil,
           sort: nil,
           columns: nil,
+          limit: nil,
+          after: nil,
           spec: nil,
           &
         )
@@ -669,6 +689,8 @@ module Anfs
             "id" => id,
             "sort" => sort,
             "columns" => columns,
+            "limit" => limit,
+            "after" => after,
             "spec" => spec
           }
           call("wsm.id", params, &)
@@ -677,17 +699,28 @@ module Anfs
         # Rewrite space.yml from the old shape to the new
         #
         # Rewrite each space.yml SPEC names (none: the space at ., a prefix: every
-        # space under it) in its source, from the old shape to the new (anfs-pvkbg:
-        # the top-level keys are the space's resources): a repository's role: docs or
-        # register becomes stores: {docs:, register:} by its name (role: reference is
-        # dropped and said); policy: becomes notices: and approvals: at the top (its
-        # guard is dropped and said: the guard is agm's, agm help hooks); the sources
-        # stores.also, guard.also (and policy's governs) and links: name become
-        # repositories entries with source: (linked into the space; the rest is
-        # dropped and said), and those keys go; dispatch: becomes rules: (as: is
-        # wake:); a file of two YAML documents (an id: above a ---) one. Comments are kept where yq
-        # keeps them; --commit commits them in their sources. A space already in the
-        # new shape is left as it is
+        # space under it) in its source, into the shape by package (anfs-98gdy): the
+        # space's own keys at the top (id, repositories, sections), then one block per
+        # package that reads a part, keyed by the package (wsm, psm, dsm, pcm, pmm,
+        # agm, anfsd, telemetry, rsm, cxm, hrm, in that order), each under its
+        # package's one-line comment: skills: becomes psm.skills (wsm.inherit_skills
+        # psm.inherit), stores: and notices: dsm's, containers: pcm's, machines:
+        # pmm's, coordinator: agm.coordinator ({harness: X} for X), agents: its
+        # coordinator agm.coordinator, its hooks agm.hooks (its other entries,
+        # roles, are dropped and said: anfs-5biq8; so are agm.agents': its
+        # coordinator becomes agm.coordinator), mcp: agm.mcp, anfs: wsm.anfs, approvals:,
+        # access:, rules:, post_merge: and dispatcher: anfsd's, reports: rsm's,
+        # context: cxm's, people: hrm's. Each comment moves with its key (a
+        # commented-out key with it too), as written: nothing is reflowed. A file of
+        # two YAML documents becomes one; a space with no id gets one (as wsm id --new
+        # writes it). Before that, the older shape: a repository's role: docs or
+        # register becomes stores by its name (role: reference is dropped and said);
+        # policy: becomes notices: and approvals: (its guard dropped and said);
+        # stores.also, guard.also, policy's governs and links: become repositories
+        # entries with source:; dispatch: becomes rules: (as: is wake:). A skill no
+        # source has (an anfs/ address no source holds) is dropped, and said.
+        # --commit commits them in their sources. A space already in the new shape is
+        # left as it is
         #
         # Method wsm.migrate (wsm migrate). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
@@ -721,14 +754,17 @@ module Anfs
         # Check space.yml against its schema
         #
         # Check each space.yml SPEC names (none: the space at .) against its schema
-        # (~/.local/share/wsm/space.schema.yml): a row per finding, naming the field,
+        # (~/.local/share/wsm/space.schema.yml, with each installed package's block
+        # schema): a row per finding, naming the field,
         # with the schema's description; ok when there is none. Errors are what wsm
         # refuses or the schema does not allow; warnings, what is kept and read as none
-        # or not read at all. anfsd's keys are anfsd's (agm rules). Two checks
+        # or not read at all. Each package's block is checked against its package's
+        # schema (package.yml meta: section:); a block whose package is not installed
+        # here is a warning, kept; the old shape is an error (wsm migrate). Two checks
         # down the tree (anfs-r43pk): the guard's except names only the space's own
         # repositories (another space's is an error: its own space.yml states it, wsm
         # migrate moves it), and a policy (lib/anfs/policies: the guard's level,
-        # approvals) a subspace tightens only: a looser value than a space above
+        # anfsd.approvals) a subspace tightens only: a looser value than a space above
         # states is a warning (not applied: the stricter stands, wsm policy ls), an
         # error where its reader takes each space's own yet. Exit 1 on an error
         #
@@ -744,6 +780,9 @@ module Anfs
         #   (--description=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+        #   result is then {rows, next_cursor}
+        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
         # @param spec [String, Numeric] (the argument [spec])
         # @return [Array<ValidateResult>] a row each: the fields are ValidateResult's
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -757,6 +796,8 @@ module Anfs
           description: nil,
           sort: nil,
           columns: nil,
+          limit: nil,
+          after: nil,
           spec: nil,
           &
         )
@@ -769,64 +810,11 @@ module Anfs
             "description" => description,
             "sort" => sort,
             "columns" => columns,
+            "limit" => limit,
+            "after" => after,
             "spec" => spec
           }
           call("wsm.validate", params, &)
-        end
-
-        # Wait for the events that wake ROLE's holder
-        #
-        # Wait for the events that wake ROLE's holder in the space at ., then print
-        # them and exit 0. Resumes after the last event the role's holder was given (the
-        # lease's cursor: byte positions in the log, not event ids; from now at the very
-        # first claim), so nothing that happened between two holders is missed. Renews
-        # the lease every third of its TTL (30s) while it waits; a failed renewal is
-        # retried after 30s, 60s, 120s, then every 5m. After the first event it waits
-        # WINDOW for more and prints them together (at most 50 lines, then a count and
-        # the command that lists the rest). Events by the holder itself never wake it.
-        # Exit: 0 events printed; 1 the claim is no longer the holder's, another
-        # holder took over, or the holder process ended (nothing printed); 2 the
-        # --hook form's events; 3 --max passed
-        #
-        # Method wsm.wait (wsm wait). Grant: write. Package: anfs/wsm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param claim [String, Numeric] The claim id lease claim printed (ID)
-        # @param type [String, Numeric, Array<String, Numeric>] Wake on these types (repeatable; default: the
-        #   space.yml's coordinator: wake for the coordinator role, else report.created, the ending run.*
-        #   states, run.auth-required, run.rejected, run.resolved, approval.requested,
-        #   approval.done|failed|expired|refused) (GLOB; repeatable)
-        # @param window [String, Numeric] Gather the batch for this long after the first event (default:
-        #   coordinator: window, else 5s) (DURATION)
-        # @param max [String, Numeric] Give up after this long: exit 3 with nothing printed (default: none)
-        #   (DURATION)
-        # @param hook [Boolean] A harness hook's rewake form: the batch on stderr and exit 2; nothing on
-        #   stdout
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param role [String, Numeric] (required; the argument role)
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def wait(
-          role:,
-          claim: nil,
-          type: nil,
-          window: nil,
-          max: nil,
-          hook: nil,
-          yes: nil,
-          &
-        )
-          params = {
-            "claim" => claim,
-            "type" => type && Array(type),
-            "window" => window,
-            "max" => max,
-            "hook" => hook,
-            "yes" => yes,
-            "role" => role
-          }
-          call("wsm.wait", params, &)
         end
 
         # Move a space to another source, with its history
@@ -863,58 +851,17 @@ module Anfs
           call("wsm.move", params, &)
         end
 
-        # This tool's section of a new space's space.yml (mcp)
-        #
-        # The space-sections contract (lib/anfs/sections.sh): wsm new calls it
-        # for its section; the ui's wizard calls it over RPC. --questions prints
-        # what it asks and the section its defaults make; otherwise it prints the
-        # section from --answers, or asked at the terminal with -i. It writes
-        # nothing.
-        #
-        # Method wsm.section (wsm section). Grant: read. Package: anfs/wsm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param space [String, Numeric] The new space's id (ID)
-        # @param defaults [String, Numeric] The default in force, the cascade's (null: the tool's own) (JSON)
-        # @param answers [String, Numeric] The answers, by question id (a JSON object) (JSON)
-        # @param questions [Boolean] Print the questions and the defaults' section
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param key [String, Numeric] (required; the argument key)
-        # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def section(
-          key:,
-          space: nil,
-          defaults: nil,
-          answers: nil,
-          questions: nil,
-          yes: nil,
-          &
-        )
-          params = {
-            "space" => space,
-            "defaults" => defaults,
-            "answers" => answers,
-            "questions" => questions,
-            "yes" => yes,
-            "key" => key
-          }
-          call("wsm.section", params, &)
-        end
-
         # wsm repo: 6 methods
         class Repo < ::Anfs::SDK::Tool
           # The result of wsm.repo.list: a row with the fields ahead (String, nil), dir (String, nil), name
-          # (String, nil), path (String, nil), repository (String, nil), role (String, nil), source (String,
-          # nil), source_dir (String, nil), space (String, nil), status (String, nil), url (String, nil).
+          # (String, nil), path (String, nil), repository (String, nil), source (String, nil), source_dir
+          # (String, nil), space (String, nil), status (String, nil), url (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             ahead: nil,
             dir: nil,
             name: nil,
             path: nil,
             repository: nil,
-            role: nil,
             source: nil,
             source_dir: nil,
             space: nil,
@@ -959,13 +906,15 @@ module Anfs
           # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
           # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
           # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
-          # @param role [String, Array<String>] Only the rows whose role matches: globs (--role=GLOBS)
           # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
           # @param source [String, Array<String>] Only the rows whose source matches: globs (--source=GLOBS)
           # @param source_dir [String, Array<String>] Only the rows whose source_dir matches: globs
           #   (--source_dir=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param spec [String, Numeric] (the argument [spec])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -980,12 +929,13 @@ module Anfs
             space: nil,
             path: nil,
             dir: nil,
-            role: nil,
             name: nil,
             source: nil,
             source_dir: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             spec: nil,
             &
           )
@@ -999,12 +949,13 @@ module Anfs
               "space" => space,
               "path" => path,
               "dir" => dir,
-              "role" => role,
               "name" => name,
               "source" => source,
               "source_dir" => source_dir,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "spec" => spec
             }
             call("wsm.repo.list", params, &)
@@ -1087,6 +1038,9 @@ module Anfs
           # @param error [String, Array<String>] Only the rows whose error matches: globs (--error=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param spec_or_repository [String, Numeric, Array<String, Numeric>] (the argument
           #   [spec-or-repository...])
           # @return [Array<PushResult>] a row each: the fields are PushResult's
@@ -1104,6 +1058,8 @@ module Anfs
             error: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             spec_or_repository: nil,
             &
           )
@@ -1119,6 +1075,8 @@ module Anfs
               "error" => error,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "spec_or_repository" => spec_or_repository
             }
             call("wsm.repo.push", params, &)
@@ -1195,6 +1153,9 @@ module Anfs
           # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param spec_or_repository [String, Numeric] (the argument [spec-or-repository])
           # @return [Array<IdResult>] a row each: the fields are IdResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1208,6 +1169,8 @@ module Anfs
             dir: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             spec_or_repository: nil,
             &
           )
@@ -1220,115 +1183,11 @@ module Anfs
               "dir" => dir,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "spec_or_repository" => spec_or_repository
             }
             call("wsm.repo.id", params, &)
-          end
-        end
-
-        # wsm role: 2 methods
-        class Role < ::Anfs::SDK::Tool
-          # The result of wsm.role.list: a row with the fields dir (String, nil), from (String, nil), parent
-          # (String, nil), repository (String, nil), role (String, nil), space (String, nil).
-          ListResult = ::Anfs::SDK::Result.define(
-            dir: nil,
-            from: nil,
-            parent: nil,
-            repository: nil,
-            role: nil,
-            space: nil
-          )
-
-          # The result of wsm.role.show: the object with the fields dir (String, nil), from (String, nil),
-          # repository (String, nil), role (String, nil), space (String, nil).
-          ShowResult = ::Anfs::SDK::Result.define(
-            dir: nil,
-            from: nil,
-            repository: nil,
-            role: nil,
-            space: nil
-          )
-
-          # Each space's docs and register, as the tree resolves them
-          #
-          # Each space under SPEC (none: every space the sources define), and the
-          # repository each role resolves to for it: FROM own (it declares it), the
-          # ancestor it came from, or default (register: the top's docs). --json adds
-          # dir (its clone here) and parent (the space's parent; null at the top), by
-          # which a reader walks the tree up
-          #
-          # Method wsm.role.list (wsm role list; aliases: ls). Grant: read. Package: anfs/wsm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
-          # @param role [String, Array<String>] Only the rows whose role matches: globs (--role=GLOBS)
-          # @param repository [String, Array<String>] Only the rows whose repository matches: globs
-          #   (--repository=GLOBS)
-          # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
-          # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
-          # @param parent [String, Array<String>] Only the rows whose parent matches: globs (--parent=GLOBS)
-          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param spec [String, Numeric] (the argument [spec])
-          # @return [Array<ListResult>] a row each: the fields are ListResult's
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def list(
-            yes: nil,
-            space: nil,
-            role: nil,
-            repository: nil,
-            from: nil,
-            dir: nil,
-            parent: nil,
-            sort: nil,
-            columns: nil,
-            spec: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "space" => space,
-              "role" => role,
-              "repository" => repository,
-              "from" => from,
-              "dir" => dir,
-              "parent" => parent,
-              "sort" => sort,
-              "columns" => columns,
-              "spec" => spec
-            }
-            call("wsm.role.list", params, &)
-          end
-
-          # The repository a role resolves to for a space
-          #
-          # The repository <role> resolves to for SPACE (none: the space around .),
-          # where it came from (own, the ancestor's id, default) and its clone here
-          # (--json: space, role, repository, from, dir). 1 when nothing does
-          #
-          # Method wsm.role.show (wsm role show). Grant: read. Package: anfs/wsm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param role [String, Numeric] (required; the argument role)
-          # @param space [String, Numeric] (the argument [space])
-          # @return [ShowResult] a frozen Data: the fields are ShowResult's
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def show(
-            role:,
-            yes: nil,
-            space: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "role" => role,
-              "space" => space
-            }
-            call("wsm.role.show", params, &)
           end
         end
 
@@ -1368,8 +1227,8 @@ module Anfs
           # Each skill an installed space has, and its state there
           #
           # Each skill a space has, its own and those of the spaces above it while it
-          # inherits them (wsm.inherit_skills, a setting: true unless a space says
-          # false), and its state there; --json from names the space that states it
+          # inherits them (psm.inherit: true unless a space says false), and its
+          # state there; --json from names the space that states it
           #
           # Method wsm.skill.list (wsm skill list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
@@ -1384,6 +1243,9 @@ module Anfs
           # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param spec [String, Numeric] (the argument [spec])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1399,6 +1261,8 @@ module Anfs
             from: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             spec: nil,
             &
           )
@@ -1413,6 +1277,8 @@ module Anfs
               "from" => from,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "spec" => spec
             }
             call("wsm.skill.list", params, &)
@@ -1499,78 +1365,13 @@ module Anfs
           end
         end
 
-        # wsm mcp: 2 methods
+        # wsm mcp: 1 method
         class Mcp < ::Anfs::SDK::Tool
-          # The result of wsm.mcp.list: a row with the fields dir (String, nil), entry (Hash, nil), kind
-          # (String, nil), name (String, nil), server (String, nil), space (String, nil).
-          ListResult = ::Anfs::SDK::Result.define(
-            dir: nil,
-            entry: nil,
-            kind: nil,
-            name: nil,
-            server: nil,
-            space: nil
-          )
-
-          # Each MCP server an installed space declares (mcp:)
-          #
-          # Each MCP server an installed space declares in its space.yml's mcp: SERVER
-          # SPACE KIND (stdio: a command; http: a url, its headers from a command). wsm
-          # hands them to each harness's adapter at wsm install and wsm mcp sync; what
-          # each harness has is agm check's
-          #
-          # Method wsm.mcp.list (wsm mcp list; aliases: ls). Grant: read. Package: anfs/wsm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param all [Boolean] Every organisation's, wherever you are (ANFS_SCOPE=directory)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param server [String, Array<String>] Only the rows whose server matches: globs (--server=GLOBS)
-          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
-          # @param kind [String, Array<String>] Only the rows whose kind matches: globs (--kind=GLOBS)
-          # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
-          # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
-          # @param entry [String, Array<String>] Only the rows whose entry matches: globs (--entry=GLOBS)
-          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param spec [String, Numeric] (the argument [spec])
-          # @return [Array<ListResult>] a row each: the fields are ListResult's
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def list(
-            all: nil,
-            yes: nil,
-            server: nil,
-            space: nil,
-            kind: nil,
-            name: nil,
-            dir: nil,
-            entry: nil,
-            sort: nil,
-            columns: nil,
-            spec: nil,
-            &
-          )
-            params = {
-              "all" => all,
-              "yes" => yes,
-              "server" => server,
-              "space" => space,
-              "kind" => kind,
-              "name" => name,
-              "dir" => dir,
-              "entry" => entry,
-              "sort" => sort,
-              "columns" => columns,
-              "spec" => spec
-            }
-            call("wsm.mcp.list", params, &)
-          end
-
           # Hand the spaces' MCP servers to every harness's adapter
           #
-          # Hand each installed space's MCP servers (mcp:) to every harness adapter
-          # (~/.local/lib/wsm.d/<package>/mcp), which writes them where its harness reads
-          # a project's (wsm install does this too)
+          # Hand each installed space's MCP servers (agm.mcp, as agm mcp list gives
+          # them) to every harness adapter (~/.local/lib/wsm.d/<package>/mcp), which
+          # writes them where its harness reads a project's (wsm install does this too)
           #
           # Method wsm.mcp.sync (wsm mcp sync). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
@@ -1621,22 +1422,23 @@ module Anfs
           # SPACE, BY, and HOST (where it was written) when the events shown come
           # from more than one host (a bus joining hosts). -f keeps printing new ones; -f --once ends at the
           # first match (how an agent waits: wsm event ls -f --once
-          # --type report.closed --subject <report id>). The list flags filter
-          # them: --type (short, report.*, or full, io.anfs.report.*), --domain
-          # (the type without its verb: package, report), --severity (debug,
+          # --type run.completed --subject <run id>). The list flags filter
+          # them: --type (short, package.*, or full, io.anfs.package.*), --domain
+          # (the type without its verb: package, source), --severity (debug,
           # info, warn, error; warn+ is warn and above), --subject, --space,
           # --source, --by (the actor and its role), --actor, --host; --json is
           # the lines as stored. An event with no severity has its verb's:
-          # failed, refused and denied are error, the rest info
+          # failed, refused and denied are error, the rest info. A page is by
+          # id (--limit N, then --after a page's next_cursor; --json: {rows,
+          # next_cursor}): ids, not log positions, so a line that arrives late
+          # with an older id is not on a later page; to resume without a gap,
+          # use --cursor FILE
           #
           # Method wsm.event.list (wsm event list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param since [String, Numeric] Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)
           #   (WHEN)
-          # @param after [String, Numeric] Only events after this event id, by id order, not log position: a
-          #   line can arrive late with an older id (a run's own events, another layer's); to resume without a
-          #   gap, use --cursor (ID)
           # @param cursor [String, Numeric] Read from the log positions FILE holds (from the ends of the current
           #   files when it does not exist yet), in log order, and save the positions reached into it: resumes
           #   exactly, whatever the ids (FILE)
@@ -1656,13 +1458,15 @@ module Anfs
           # @param source [String, Array<String>] Only the rows whose source matches: globs (--source=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param spec [String, Numeric, Array<String, Numeric>] (the argument [spec...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
             since: nil,
-            after: nil,
             cursor: nil,
             follow: nil,
             once: nil,
@@ -1679,12 +1483,13 @@ module Anfs
             source: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             spec: nil,
             &
           )
             params = {
               "since" => since,
-              "after" => after,
               "cursor" => cursor,
               "follow" => follow,
               "once" => once,
@@ -1701,6 +1506,8 @@ module Anfs
               "source" => source,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "spec" => spec
             }
             call("wsm.event.list", params, &)
@@ -1729,7 +1536,7 @@ module Anfs
           # space that states it, DECLARED the space's own (one that differs from VALUE is
           # looser, not applied: the stricter stands), BY the tool that reads it (agm: the guard's level, with
           # its machine's defaults and
-          # overrides on top, agm guard show; anfsd: approvals:, from here)
+          # overrides on top, agm guard show; anfsd: anfsd.approvals, from here)
           #
           # Method wsm.policy.list (wsm policy list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
@@ -1745,6 +1552,9 @@ module Anfs
           # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param spec [String, Numeric] (the argument [spec])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1760,6 +1570,8 @@ module Anfs
             id: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             spec: nil,
             &
           )
@@ -1774,252 +1586,11 @@ module Anfs
               "id" => id,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "spec" => spec
             }
             call("wsm.policy.list", params, &)
-          end
-        end
-
-        # wsm lease: 5 methods
-        class Lease < ::Anfs::SDK::Tool
-          # The result of wsm.lease.list: a row with the fields claim (String, nil), claimed (String, nil),
-          # holder (String, nil), id (String, nil), kind (String, nil), listener (String, nil), pid (String,
-          # nil), renewed (String, nil), renewed_ago (String, nil), role (String, nil), session (String, nil),
-          # since (String, nil), space (String, nil), status (String, nil), ttl (String, nil), work_ttl (String,
-          # nil).
-          ListResult = ::Anfs::SDK::Result.define(
-            claim: nil,
-            claimed: nil,
-            holder: nil,
-            id: nil,
-            kind: nil,
-            listener: nil,
-            pid: nil,
-            renewed: nil,
-            renewed_ago: nil,
-            role: nil,
-            session: nil,
-            since: nil,
-            space: nil,
-            status: nil,
-            ttl: nil,
-            work_ttl: nil
-          )
-
-          # Every lease of the spaces under SPEC
-          #
-          # Every lease of the spaces under SPEC (none: every space): SPACE ROLE
-          # HOLDER STATUS SINCE RENEWED. STATUS is listening, working, expired, dead or free
-          #
-          # Method wsm.lease.list (wsm lease list; aliases: ls). Grant: read. Package: anfs/wsm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
-          # @param role [String, Array<String>] Only the rows whose role matches: globs (--role=GLOBS)
-          # @param holder [String, Array<String>] Only the rows whose holder matches: globs (--holder=GLOBS)
-          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-          # @param since [String, Array<String>] Only the rows whose since matches: globs (--since=GLOBS)
-          # @param renewed_ago [String, Array<String>] Only the rows whose renewed_ago matches: globs
-          #   (--renewed_ago=GLOBS)
-          # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
-          # @param kind [String, Array<String>] Only the rows whose kind matches: globs (--kind=GLOBS)
-          # @param session [String, Array<String>] Only the rows whose session matches: globs (--session=GLOBS)
-          # @param pid [String, Array<String>] Only the rows whose pid matches: globs (--pid=GLOBS)
-          # @param claim [String, Array<String>] Only the rows whose claim matches: globs (--claim=GLOBS)
-          # @param claimed [String, Array<String>] Only the rows whose claimed matches: globs (--claimed=GLOBS)
-          # @param renewed [String, Array<String>] Only the rows whose renewed matches: globs (--renewed=GLOBS)
-          # @param ttl [String, Array<String>] Only the rows whose ttl matches: globs (--ttl=GLOBS)
-          # @param work_ttl [String, Array<String>] Only the rows whose work_ttl matches: globs
-          #   (--work_ttl=GLOBS)
-          # @param listener [String, Array<String>] Only the rows whose listener matches: globs
-          #   (--listener=GLOBS)
-          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param spec [String, Numeric] (the argument [spec])
-          # @return [Array<ListResult>] a row each: the fields are ListResult's
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def list(
-            yes: nil,
-            space: nil,
-            role: nil,
-            holder: nil,
-            status: nil,
-            since: nil,
-            renewed_ago: nil,
-            id: nil,
-            kind: nil,
-            session: nil,
-            pid: nil,
-            claim: nil,
-            claimed: nil,
-            renewed: nil,
-            ttl: nil,
-            work_ttl: nil,
-            listener: nil,
-            sort: nil,
-            columns: nil,
-            spec: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "space" => space,
-              "role" => role,
-              "holder" => holder,
-              "status" => status,
-              "since" => since,
-              "renewed_ago" => renewed_ago,
-              "id" => id,
-              "kind" => kind,
-              "session" => session,
-              "pid" => pid,
-              "claim" => claim,
-              "claimed" => claimed,
-              "renewed" => renewed,
-              "ttl" => ttl,
-              "work_ttl" => work_ttl,
-              "listener" => listener,
-              "sort" => sort,
-              "columns" => columns,
-              "spec" => spec
-            }
-            call("wsm.lease.list", params, &)
-          end
-
-          # Print the role's holder in the space at .
-          #
-          # Print the role's holder in the space at . (its actor, session, pid
-          # and status); exit 0 when the lease is live, 1 when it is free, expired or dead
-          #
-          # Method wsm.lease.holder (wsm lease holder). Grant: read. Package: anfs/wsm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param space [String, Numeric] The space SPEC names instead of the one at . (SPEC)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param role [String, Numeric] (required; the argument role)
-          # @return [String] as the JSON has it (no result declared)
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def holder(
-            role:,
-            space: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "space" => space,
-              "yes" => yes,
-              "role" => role
-            }
-            call("wsm.lease.holder", params, &)
-          end
-
-          # Take the role in the space at .
-          #
-          # Take the role in the space at . when it is free, released, expired or
-          # held by a dead process; print the claim id. A live lease held by another is
-          # not taken (exit 75, its holder on stderr). Claiming again as the same holder
-          # renews it
-          #
-          # Method wsm.lease.claim (wsm lease claim). Grant: write. Package: anfs/wsm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param session [String, Numeric] The holder's session (default: pid:<pid>) (ID)
-          # @param pid [String, Numeric] The process whose life is the lease's (default: the caller's, wsm's
-          #   parent) (PID)
-          # @param kind [String, Numeric] What holds it: a word its adapter gives, as shell (default: shell)
-          #   (KIND)
-          # @param ttl [String, Numeric] How long a listening lease lives unrenewed (default 90s) (DURATION)
-          # @param work_ttl [String, Numeric] How long a working one does (default 2h) (DURATION)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param role [String, Numeric] (required; the argument role)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def claim(
-            role:,
-            session: nil,
-            pid: nil,
-            kind: nil,
-            ttl: nil,
-            work_ttl: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "session" => session,
-              "pid" => pid,
-              "kind" => kind,
-              "ttl" => ttl,
-              "work_ttl" => work_ttl,
-              "yes" => yes,
-              "role" => role
-            }
-            call("wsm.lease.claim", params, &)
-          end
-
-          # Mark the lease alive now
-          #
-          # Mark the lease alive now; exit 1 when the claim is no longer the
-          # holder's
-          #
-          # Method wsm.lease.renew (wsm lease renew). Grant: write. Package: anfs/wsm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param claim [String, Numeric] The claim id claim printed (ID)
-          # @param working [Boolean] Busy, no listener: the longer TTL
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param role [String, Numeric] (required; the argument role)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def renew(
-            role:,
-            claim: nil,
-            working: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "claim" => claim,
-              "working" => working,
-              "yes" => yes,
-              "role" => role
-            }
-            call("wsm.lease.renew", params, &)
-          end
-
-          # Give the role up
-          #
-          # Give the role up; the cursor stays for the next holder. Exit 0 also
-          # when the claim had already lost the lease
-          #
-          # Method wsm.lease.release (wsm lease release). Grant: write. Package: anfs/wsm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param claim [String, Numeric] The claim id claim printed (ID)
-          # @param reason [String, Numeric] explicit (default), session-end or clear (REASON)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param role [String, Numeric] (required; the argument role)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def release(
-            role:,
-            claim: nil,
-            reason: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "claim" => claim,
-              "reason" => reason,
-              "yes" => yes,
-              "role" => role
-            }
-            call("wsm.lease.release", params, &)
           end
         end
 
@@ -2052,6 +1623,9 @@ module Anfs
           # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
@@ -2067,6 +1641,8 @@ module Anfs
             file: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -2080,6 +1656,8 @@ module Anfs
               "file" => file,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("wsm.config.list", params, &)
@@ -2112,6 +1690,7 @@ module Anfs
           # Method wsm.config.set (wsm config set). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Say what would be set, and where; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -2119,10 +1698,12 @@ module Anfs
           #   is then {"exit" => 0}
           def set(
             assignment:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "assignment" => assignment
             }
@@ -2134,6 +1715,7 @@ module Anfs
           # Method wsm.config.unset (wsm config unset). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Say what would be taken out; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -2141,10 +1723,12 @@ module Anfs
           #   is then {"exit" => 0}
           def unset(
             setting:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "setting" => setting
             }
@@ -2194,6 +1778,9 @@ module Anfs
           # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param range [String, Numeric] (the argument [range])
           # @return [Array<DiffResult>] a row each: the fields are DiffResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -2207,6 +1794,8 @@ module Anfs
             files: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             range: nil,
             &
           )
@@ -2219,6 +1808,8 @@ module Anfs
               "files" => files,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "range" => range
             }
             call("wsm.git.diff", params, &)
@@ -2239,6 +1830,9 @@ module Anfs
           # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<StatusResult>] a row each: the fields are StatusResult's
@@ -2252,6 +1846,8 @@ module Anfs
             files: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -2263,6 +1859,8 @@ module Anfs
               "files" => files,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("wsm.git.status", params, &)
@@ -2371,6 +1969,9 @@ module Anfs
             # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
             # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
             # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
             # @param name [String, Numeric] (the argument [name])
             # @return [Array<ListResult>] a row each: the fields are ListResult's
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -2393,6 +1994,8 @@ module Anfs
               files: nil,
               sort: nil,
               columns: nil,
+              limit: nil,
+              after: nil,
               name: nil,
               &
             )
@@ -2414,6 +2017,8 @@ module Anfs
                 "files" => files,
                 "sort" => sort,
                 "columns" => columns,
+                "limit" => limit,
+                "after" => after,
                 "name" => name
               }
               call("wsm.git.history.list", params, &)

@@ -9,11 +9,14 @@ module FleetUi
 
   module_function
 
-  # The result when it is the shape asked for (or failed), else a failure saying what it is not
+  # A typed object (the SDK's Result); a list is an Array of them
+  OBJECT = Anfs::SDK::Result::Instance
+
+  # The result when it is the shape asked for (OBJECT or Array; or failed), else a failure saying what it is not
   def shaped(result, shape)
     return result if !result.ok? || result.rows.is_a?(shape)
 
-    Anfs::Result.new(rows: nil, error: "expected a JSON #{shape == Hash ? "object" : "list"}", exit_code: 0)
+    Anfs::Result.new(rows: nil, error: "expected a JSON #{shape == Array ? "list" : "object"}", exit_code: 0)
   end
 
   # Where this ui is on the person's tailnet, so a phone can open it: `tsm serve list` (tsm's read)

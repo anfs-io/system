@@ -8,11 +8,16 @@ module Anfs
     module Tools
       # stacks: manifests of packages, skills, containers and machines, applied together
       #
-      # The tool stm. stm: 5 methods, the groups git.
+      # The tool stm. stm: 5 methods, the groups git, validate.
       class Stm < ::Anfs::SDK::Tool
         # The stm git commands
         def git
           @git ||= Git.new(@client)
+        end
+
+        # The stm validate commands
+        def validate
+          @validate ||= Validate.new(@client)
         end
 
         # The result of stm.list: a row with the fields stack (String, nil), status (String, nil), version
@@ -46,6 +51,9 @@ module Anfs
         # @param version [String, Array<String>] Only the rows whose version matches: globs (--version=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+        #   result is then {rows, next_cursor}
+        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
         # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
         #   argument [pattern...])
         # @return [Array<ListResult>] a row each: the fields are ListResult's
@@ -58,6 +66,8 @@ module Anfs
           version: nil,
           sort: nil,
           columns: nil,
+          limit: nil,
+          after: nil,
           pattern: nil,
           &
         )
@@ -68,6 +78,8 @@ module Anfs
             "version" => version,
             "sort" => sort,
             "columns" => columns,
+            "limit" => limit,
+            "after" => after,
             "pattern" => pattern
           }
           call("stm.list", params, &)
@@ -91,6 +103,9 @@ module Anfs
         # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+        #   result is then {rows, next_cursor}
+        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
         # @param stack [String, Numeric] (required; the argument stack)
         # @return [Array<ShowResult>] a row each: the fields are ShowResult's
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -105,6 +120,8 @@ module Anfs
           from: nil,
           sort: nil,
           columns: nil,
+          limit: nil,
+          after: nil,
           &
         )
           params = {
@@ -116,6 +133,8 @@ module Anfs
             "from" => from,
             "sort" => sort,
             "columns" => columns,
+            "limit" => limit,
+            "after" => after,
             "stack" => stack
           }
           call("stm.show", params, &)
@@ -125,11 +144,13 @@ module Anfs
         #
         # Install stacks: the stacks they depend on, then packages, skills,
         # containers and machines, each kind by its tool, then the status:
-        # entries. Recorded, for remove.
+        # entries. Recorded, for remove. The plan comes first; -n prints only
+        # it, with each tool's own install -n where it has one.
         #
         # Method stm.install (stm install). Grant: write.
         # Experimental: it may change or go in any release.
         #
+        # @param dry_run [Boolean] Print the plan, each tool's own -n too; change nothing
         # @param yes [Boolean] Do not ask before installing the plan
         # @param target [String, Numeric] Where: host (the default; the only one for now) (TARGET)
         # @param build [Boolean] Only what belongs in an image: packages and skills
@@ -139,12 +160,14 @@ module Anfs
         #   is then {"exit" => 0}
         def install(
           stack:,
+          dry_run: nil,
           yes: nil,
           target: nil,
           build: nil,
           &
         )
           params = {
+            "dry_run" => dry_run,
             "yes" => yes,
             "target" => target,
             "build" => build,
@@ -251,6 +274,9 @@ module Anfs
           # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param range [String, Numeric] (the argument [range])
           # @return [Array<DiffResult>] a row each: the fields are DiffResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -264,6 +290,8 @@ module Anfs
             files: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             range: nil,
             &
           )
@@ -276,6 +304,8 @@ module Anfs
               "files" => files,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "range" => range
             }
             call("stm.git.diff", params, &)
@@ -296,6 +326,9 @@ module Anfs
           # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<StatusResult>] a row each: the fields are StatusResult's
@@ -309,6 +342,8 @@ module Anfs
             files: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -320,6 +355,8 @@ module Anfs
               "files" => files,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("stm.git.status", params, &)
@@ -434,6 +471,9 @@ module Anfs
             # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
             # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
             # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
             # @param name [String, Numeric] (the argument [name])
             # @return [Array<ListResult>] a row each: the fields are ListResult's
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -458,6 +498,8 @@ module Anfs
               files: nil,
               sort: nil,
               columns: nil,
+              limit: nil,
+              after: nil,
               name: nil,
               &
             )
@@ -481,6 +523,8 @@ module Anfs
                 "files" => files,
                 "sort" => sort,
                 "columns" => columns,
+                "limit" => limit,
+                "after" => after,
                 "name" => name
               }
               call("stm.git.history.list", params, &)
@@ -513,6 +557,195 @@ module Anfs
               }
               call("stm.git.history.show", params, &)
             end
+          end
+        end
+
+        # stm validate: 2 methods
+        class Validate < ::Anfs::SDK::Tool
+          # The result of stm.validate.stack: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          StackResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # The result of stm.validate.config: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ConfigResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # Its stacks against their rules: those named, or every one
+          #
+          # Each stack named (a name, <org>/<name>, or its directory: a path), or
+          # every one; --staged: those git's index changes, as staged (the hook
+          # runner's); --at: as a commit holds them (for the release gate). Static:
+          # no network, secrets or running services.
+          #
+          # Method stm.validate.stack (stm validate stack). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param staged [Boolean] Those the index changes, as staged
+          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
+          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
+          #   (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param stack [String, Numeric, Array<String, Numeric>] (the argument [stack...])
+          # @return [Array<StackResult>] a row each: the fields are StackResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def stack(
+            all: nil,
+            strict: nil,
+            staged: nil,
+            at: nil,
+            repo: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            stack: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "staged" => staged,
+              "at" => at,
+              "repo" => repo,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "stack" => stack
+            }
+            call("stm.validate.stack", params, &)
+          end
+
+          # Its settings: each one declared; what the environment overrides
+          #
+          # Its settings: a name its local file or the environment sets that it does
+          # not declare (a typo, a setting gone), and a setting the environment
+          # overrides. Never a value.
+          #
+          # Method stm.validate.config (stm validate config). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ConfigResult>] a row each: the fields are ConfigResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def config(
+            all: nil,
+            strict: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "pattern" => pattern
+            }
+            call("stm.validate.config", params, &)
           end
         end
       end

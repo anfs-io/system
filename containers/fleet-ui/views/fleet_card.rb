@@ -24,7 +24,7 @@ module Views
       dl(class: "m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm") do
         FIELDS.each do |key, label|
           dt(class: "text-muted-foreground") { label }
-          dd(class: "m-0 min-w-0 [overflow-wrap:anywhere]") { value(key, fleet[key]) }
+          dd(class: "m-0 min-w-0 [overflow-wrap:anywhere]") { value(key, fleet.public_send(key)) }
         end
       end
     end

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.7) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.1) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -8,8 +8,8 @@ module Anfs
     module Tools
       # the toolkit: stacks of packages, containers, VMs, skills and spaces
       #
-      # The tool anfs. anfs: 6 methods, the groups organization, catalog, source, shell, bug, event,
-      # config, bus, inbox.
+      # The tool anfs. anfs: 6 methods, the groups organization, catalog, source, shell, notify,
+      # event, config, validate, git, bus, callback, tool.
       class Anfs < ::Anfs::SDK::Tool
         # The anfs organization commands
         def organization
@@ -31,9 +31,9 @@ module Anfs
           @shell ||= Shell.new(@client)
         end
 
-        # The anfs bug commands
-        def bug
-          @bug ||= Bug.new(@client)
+        # The anfs notify commands
+        def notify
+          @notify ||= Notify.new(@client)
         end
 
         # The anfs event commands
@@ -46,14 +46,29 @@ module Anfs
           @config ||= Config.new(@client)
         end
 
+        # The anfs validate commands
+        def validate
+          @validate ||= Validate.new(@client)
+        end
+
+        # The anfs git commands
+        def git
+          @git ||= Git.new(@client)
+        end
+
         # The anfs bus commands
         def bus
           @bus ||= Bus.new(@client)
         end
 
-        # The anfs inbox commands
-        def inbox
-          @inbox ||= Inbox.new(@client)
+        # The anfs callback commands
+        def callback
+          @callback ||= Callback.new(@client)
+        end
+
+        # The anfs tool commands
+        def tool
+          @tool ||= Tool.new(@client)
         end
 
         # The result of anfs.version: the object with the fields anfs (String), release (String, nil), tools
@@ -141,10 +156,10 @@ module Anfs
         # Make the installed anfs yours: the install, then your steps
         #
         # Make the installed anfs yours (install.sh runs it after brew install
-        # anfs-io/tap/anfs; again is safe), then ask your steps. The install:
+        # anfs-io/tap/anfs-agents; again is safe), then ask your steps. The install:
         # GitHub's host keys, the source core (cloned at the tag of this anfs's
         # release, so the packages and anfs are in step; a pre-release follows
-        # main), core's base packages (anfs/ppm, anfs/anfs), your repo (--repo
+        # main), core's base packages (anfs/ppm, anfs/core), your repo (--repo
         # URL), the other sources, then the toolkit (stm install system) and what
         # --install names. --dev makes this a developer's machine: ~/.local/bin/
         # {anfs,ppm,stm} and ANFS_LIB are the core checkout's distro/, so a pull
@@ -184,6 +199,9 @@ module Anfs
         # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+        #   result is then {rows, next_cursor}
+        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
         # @param step_arg [String, Numeric, Array<String, Numeric>] (the argument [step...])
         # @return [Array<SetupResult>] a row each: the fields are SetupResult's
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -208,6 +226,8 @@ module Anfs
           detail: nil,
           sort: nil,
           columns: nil,
+          limit: nil,
+          after: nil,
           step_arg: nil,
           &
         )
@@ -231,6 +251,8 @@ module Anfs
             "detail" => detail,
             "sort" => sort,
             "columns" => columns,
+            "limit" => limit,
+            "after" => after,
             "step_arg" => step_arg
           }
           call("anfs.setup", params, &)
@@ -261,46 +283,53 @@ module Anfs
           call("anfs.log", params, &)
         end
 
-        # Notify the person at this machine: one OS notification
+        # What is ready to upgrade, and the upgrade when you say
         #
-        # Notify the person at this machine: an OS notification, through
-        # ANFS_NOTIFY_CMD when it is set, else terminal-notifier or osascript
-        # (macOS) or notify-send (Linux). ANFS_NOTIFY=off drops it. One line
-        # says what happened (sent, dropped, failed) and the log keeps it with
-        # the reason. Which of the bus's events reach you is each space's
-        # rules: (on: <type>, notify: person); anfs bus test-notify tries that
-        # path through the running anfsd
+        # What is ready to upgrade on this machine and what each brings, after a
+        # fetch: anfs itself (Homebrew's tap, or a checkout's upstream; the
+        # release's notes), the sources behind their upstream, the packages and
+        # software ppm upgrade would bring. Nothing is installed unless you say:
+        # --now upgrades (before hooks, brew where anfs is Homebrew's, anfs source
+        # update, ppm upgrade, a health check, after hooks; on a failure the way
+        # back, said and recorded), --tonight once in the policy's window (the
+        # timer, anfs/updates, runs it). -n says what --now would do. The policy
+        # is machine.yml's updates: (check, download, window, notify): --policy
+        # shows it with each value's layer, --set writes it
         #
-        # Method anfs.notify (anfs notify). Grant: write.
+        # Method anfs.upgrade (anfs upgrade). Grant: write.
         # Experimental: it may change or go in any release.
         #
-        # @param group [String, Numeric] A group a newer notification replaces (terminal-notifier's) (GROUP)
-        # @param from [String, Numeric] Who asks, for the log (anfsd, a tool's name) (WHO)
-        # @param dry_run [Boolean] Say how it would be sent, and send nothing
+        # @param now [Boolean] Upgrade now
+        # @param tonight [Boolean] Upgrade once, in tonight's window (the timer runs it)
+        # @param cancel [Boolean] Drop the upgrade --tonight scheduled
+        # @param dry_run [Boolean] Say what --now would do, from what is known: fetch and change nothing
+        # @param policy [Boolean] The policy, each value with the layer it comes from
+        # @param set [String, Numeric, Array<String, Numeric>] Set a key of the policy in machine.yml (an
+        #   empty value: the default) (KEY=VALUE; repeatable)
         # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param title [String, Numeric] (required; the argument title)
-        # @param message [String, Numeric] (required; the argument message)
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
-        def notify(
-          title:,
-          message:,
-          group: nil,
-          from: nil,
+        def upgrade(
+          now: nil,
+          tonight: nil,
+          cancel: nil,
           dry_run: nil,
+          policy: nil,
+          set: nil,
           yes: nil,
           &
         )
           params = {
-            "group" => group,
-            "from" => from,
+            "now" => now,
+            "tonight" => tonight,
+            "cancel" => cancel,
             "dry_run" => dry_run,
-            "yes" => yes,
-            "title" => title,
-            "message" => message
+            "policy" => policy,
+            "set" => set && Array(set),
+            "yes" => yes
           }
-          call("anfs.notify", params, &)
+          call("anfs.upgrade", params, &)
         end
 
         # anfs organization: 6 methods
@@ -342,6 +371,9 @@ module Anfs
           # @param sources [String, Array<String>] Only the rows whose sources matches: globs (--sources=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
@@ -358,6 +390,8 @@ module Anfs
             sources: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -372,6 +406,8 @@ module Anfs
               "sources" => sources,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("anfs.organization.list", params, &)
@@ -416,11 +452,13 @@ module Anfs
           # ~/.config/anfs/organizations/<name>.yml and the sources it declares
           # cloned; one that calls itself otherwise (name: in its organization.yml)
           # is refused and taken off again. resolve is explicit unless --resolve
-          # auto says otherwise: only full names (<name>/<resource>) reach it.
+          # auto says otherwise: only full names (<name>/<resource>) reach it. -n
+          # prints the plan and changes nothing.
           #
           # Method anfs.organization.add (anfs organization add). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: the list's entry, what is cloned and linked; change nothing
           # @param resolve [String, Numeric] auto (a bare name may reach it) or explicit (the default) (MODE)
           # @param priority [String, Numeric] Its priority, a plain number (1 wins over 2) (N)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -431,6 +469,7 @@ module Anfs
           #   is then {"exit" => 0}
           def add(
             name:,
+            dry_run: nil,
             resolve: nil,
             priority: nil,
             yes: nil,
@@ -438,6 +477,7 @@ module Anfs
             &
           )
             params = {
+              "dry_run" => dry_run,
               "resolve" => resolve,
               "priority" => priority,
               "yes" => yes,
@@ -452,11 +492,14 @@ module Anfs
           # Its entry goes from this machine's list, and the link of its
           # organization.yml; its checkouts under sources/<name>/ are left as they
           # are. The tool's own organisation stays: only this machine's override of
-          # it goes
+          # it goes. -n prints the plan and changes nothing; without -y the plan
+          # comes before the question
           #
           # Method anfs.organization.remove (anfs organization remove; aliases: rm). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: the list's lines and the link that go, what is kept; change
+          #   nothing
           # @param yes [Boolean] Do not ask before taking it off
           # @param organization [String, Numeric] (required; the argument organization)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -464,10 +507,12 @@ module Anfs
           #   is then {"exit" => 0}
           def remove(
             organization:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "organization" => organization
             }
@@ -479,11 +524,12 @@ module Anfs
           # origin: its GitHub owner; resolve: auto or explicit; priority: a plain
           # number (lower wins); ui: true or false. Written in this machine's list
           # (an override entry for the tool's own organisation). An empty value
-          # takes the key off
+          # takes the key off. -n prints the plan and changes nothing
           #
           # Method anfs.organization.set (anfs organization set). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: the list's lines that change; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param organization [String, Numeric] (required; the argument organization)
           # @param key [String, Numeric] origin, resolve, priority or ui (required; the argument key)
@@ -495,10 +541,12 @@ module Anfs
             organization:,
             key:,
             value:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "organization" => organization,
               "key" => key,
@@ -519,20 +567,25 @@ module Anfs
           # sources/<label> moves to its organisation's place (sources/<org>/anfs,
           # sources/anfs/kernel, sources/anfs/extensions), and the links and
           # records that name the old place or label follow it. Safe to run again:
-          # a second run moves what is left.
+          # a second run moves what is left. -n prints the plan and changes
+          # nothing.
           #
           # Method anfs.organization.migrate (anfs organization migrate). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: the organisations written, the old lists' fate, each
+          #   checkout's move and the records and links after it; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def migrate(
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes
             }
             call("anfs.organization.migrate", params, &)
@@ -610,6 +663,9 @@ module Anfs
           #   (--implementations=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param kind_arg [String, Numeric, Array<String, Numeric>] Resource kinds (anfs catalog kinds); none:
           #   every one (the argument [kind...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
@@ -632,6 +688,8 @@ module Anfs
             implementations: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             kind_arg: nil,
             &
           )
@@ -652,6 +710,8 @@ module Anfs
               "implementations" => implementations,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "kind_arg" => kind_arg
             }
             call("anfs.catalog.list", params, &)
@@ -682,6 +742,9 @@ module Anfs
           # @param flags [String, Array<String>] Only the rows whose flags matches: globs (--flags=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<KindsResult>] a row each: the fields are KindsResult's
@@ -698,6 +761,8 @@ module Anfs
             flags: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -712,6 +777,8 @@ module Anfs
               "flags" => flags,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("anfs.catalog.kinds", params, &)
@@ -721,10 +788,11 @@ module Anfs
         # anfs source: 9 methods
         class Source < ::Anfs::SDK::Tool
           # The result of anfs.source.list: a row with the fields ahead (Numeric, nil), behind (Numeric, nil),
-          # branch (String, nil), clone (Boolean, nil), fetched (String, nil), fetched_ago (String, nil), layer
-          # (String, nil), organization (String, nil), origin (String, nil), path (String, nil), priority
-          # (Numeric, nil), provides (Array<String>), ref (String, nil), resolve (String, nil), source (String,
-          # nil), status (String, nil), ui (Boolean, nil), upstream (String, nil), url (String, nil).
+          # branch (String, nil), clone (Boolean, nil), fetched (String, nil), fetched_ago (String, nil), hooks
+          # (String, nil), layer (String, nil), organization (String, nil), origin (String, nil), path (String,
+          # nil), priority (Numeric, nil), provides (Array<String>), ref (String, nil), resolve (String, nil),
+          # source (String, nil), status (String, nil), ui (Boolean, nil), upstream (String, nil), url (String,
+          # nil).
           ListResult = ::Anfs::SDK::Result.define(
             ahead: nil,
             behind: nil,
@@ -732,6 +800,7 @@ module Anfs
             clone: nil,
             fetched: nil,
             fetched_ago: nil,
+            hooks: nil,
             layer: nil,
             organization: nil,
             origin: nil,
@@ -749,16 +818,16 @@ module Anfs
 
           # The result of anfs.source.show: the object with the fields ahead (Numeric, nil), behind (Numeric,
           # nil), branch (String, nil), changed (Numeric, nil), clone (Boolean, nil), commit (Hash), counts
-          # (Hash), fetched (String, nil), fetched_ago (String, nil), layer (String, nil), link (String, nil),
-          # linked (Boolean, nil), organization (String, nil), origin (String, nil), path (String, nil),
-          # priority (Numeric, nil), provides (Array<String>), ref (String, nil), resolve (String, nil), source
-          # (String, nil), status (String, nil), ui (Boolean, nil), untracked (Numeric, nil), upstream (String,
-          # nil), url (String, nil).
+          # (Hash), fetched (String, nil), fetched_ago (String, nil), hooks (String, nil), layer (String, nil),
+          # link (String, nil), linked (Boolean, nil), organization (String, nil), origin (String, nil), path
+          # (String, nil), priority (Numeric, nil), provides (Array<String>), ref (String, nil), resolve
+          # (String, nil), source (String, nil), status (String, nil), ui (Boolean, nil), untracked (Numeric,
+          # nil), upstream (String, nil), url (String, nil).
           #
           # ShowResult::Commit: date (String, nil), sha (String, nil), subject (String, nil).
           #
-          # ShowResult::Counts: agents (Numeric, nil), blueprints (Numeric, nil), containers (Numeric, nil),
-          # images (Numeric, nil), isos (Numeric, nil), machines (Numeric, nil), packages (Numeric, nil), people
+          # ShowResult::Counts: blueprints (Numeric, nil), containers (Numeric, nil), images (Numeric, nil),
+          # isos (Numeric, nil), machines (Numeric, nil), nodes (Numeric, nil), packages (Numeric, nil), people
           # (Numeric, nil), releases (Numeric, nil), reports (Numeric, nil), skills (Numeric, nil), spaces
           # (Numeric, nil), stacks (Numeric, nil), targets (Numeric, nil).
           ShowResult = ::Anfs::SDK::Result.define(
@@ -773,12 +842,12 @@ module Anfs
               subject: nil
             ),
             counts: ::Anfs::SDK::Result.one(
-              agents: nil,
               blueprints: nil,
               containers: nil,
               images: nil,
               isos: nil,
               machines: nil,
+              nodes: nil,
               packages: nil,
               people: nil,
               releases: nil,
@@ -790,6 +859,7 @@ module Anfs
             ),
             fetched: nil,
             fetched_ago: nil,
+            hooks: nil,
             layer: nil,
             link: nil,
             linked: nil,
@@ -858,8 +928,12 @@ module Anfs
           # @param fetched [String, Array<String>] Only the rows whose fetched matches: globs (--fetched=GLOBS)
           # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
           # @param ref [String, Array<String>] Only the rows whose ref matches: globs (--ref=GLOBS)
+          # @param hooks [String, Array<String>] Only the rows whose hooks matches: globs (--hooks=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
@@ -887,8 +961,11 @@ module Anfs
             fetched: nil,
             path: nil,
             ref: nil,
+            hooks: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -914,8 +991,11 @@ module Anfs
               "fetched" => fetched,
               "path" => path,
               "ref" => ref,
+              "hooks" => hooks,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("anfs.source.list", params, &)
@@ -958,11 +1038,13 @@ module Anfs
           # the organisation's owner (default: <label>), a git URL, or a directory
           # (linked at sources/<org>/<label>, never pulled). A source the
           # organisation declares but this machine does not clone (clone: false) is
-          # cloned again. Cloned by the next source update
+          # cloned again. Cloned by the next source update. -n prints the plan and
+          # changes nothing
           #
           # Method anfs.source.add (anfs source add). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: the list's lines that change; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param source [String, Numeric] <org>/<label> (required; the argument source)
           # @param origin [String, Numeric] (the argument [origin])
@@ -971,11 +1053,13 @@ module Anfs
           #   is then {"exit" => 0}
           def add(
             source:,
+            dry_run: nil,
             yes: nil,
             origin: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "source" => source,
               "origin" => origin
@@ -988,11 +1072,13 @@ module Anfs
           # A source only this machine's list has goes off it; one the organisation
           # (or the tool's own list) declares is no longer cloned here (clone:
           # false). The default source goes with its organisation. The checkout is
-          # left as it is
+          # left as it is. -n prints the plan and changes nothing; without -y the
+          # plan comes before the question
           #
           # Method anfs.source.remove (anfs source remove; aliases: rm). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: the list's lines that change, what is kept; change nothing
           # @param yes [Boolean] Do not ask
           # @param source [String, Numeric] <org>/<label> (required; the argument source)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1000,10 +1086,12 @@ module Anfs
           #   is then {"exit" => 0}
           def remove(
             source:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "source" => source
             }
@@ -1017,11 +1105,14 @@ module Anfs
           # source update checks out (a tag detached at it, a branch tracking
           # origin's; empty: its default branch); clone: false to not clone it
           # here. Written in this machine's list (an override entry for a declared
-          # source). An empty value takes the key off
+          # source). An empty value takes the key off. -n prints the plan and
+          # changes nothing
           #
           # Method anfs.source.set (anfs source set). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: the list's lines that change, the clone's origin; change
+          #   nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param source [String, Numeric] <org>/<label> (required; the argument source)
           # @param key [String, Numeric] origin, ref or clone (required; the argument key)
@@ -1033,10 +1124,12 @@ module Anfs
             source:,
             key:,
             value:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "source" => source,
               "key" => key,
@@ -1079,22 +1172,30 @@ module Anfs
           # linked, never pulled. A source with a ref is brought to it. An
           # organisation's default source links its organization.yml, and the
           # sources it declares are cloned in the same run; one whose name: is not
-          # the organisation's label on this machine is refused
+          # the organisation's label on this machine is refused. Each source runs
+          # core's git hooks: one with no core.hooksPath is pointed at the runner,
+          # one on a runner core left is moved to it, a path of its own is left.
+          # -n prints the plan (behind and ahead as of the last fetch) and fetches,
+          # clones, pulls and links nothing
           #
           # Method anfs.source.update (anfs source update). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: each source cloned, pulled, linked or skipped and why, the
+          #   links and hooks; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param source [String, Numeric, Array<String, Numeric>] (the argument [source...])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def update(
+            dry_run: nil,
             yes: nil,
             source: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "source" => source
             }
@@ -1105,9 +1206,7 @@ module Anfs
           #
           # Push the current branch of each source to its upstream (plain git
           # push: never forced, no --set-upstream); a source with uncommitted
-          # changes still pushes its commits. Name sources, or --all. A push the
-          # pre-push hook refused with "bumped: push again" (it committed the
-          # version bumps) is pushed once more, once
+          # changes still pushes its commits. Name sources, or --all.
           #
           # Method anfs.source.push (anfs source push). Grant: write.
           # Experimental: it may change or go in any release.
@@ -1124,6 +1223,9 @@ module Anfs
           # @param error [String, Array<String>] Only the rows whose error matches: globs (--error=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param source_arg [String, Numeric, Array<String, Numeric>] (the argument [source...])
           # @return [Array<PushResult>] a row each: the fields are PushResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1140,6 +1242,8 @@ module Anfs
             error: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             source_arg: nil,
             &
           )
@@ -1155,6 +1259,8 @@ module Anfs
               "error" => error,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "source_arg" => source_arg
             }
             call("anfs.source.push", params, &)
@@ -1166,11 +1272,15 @@ module Anfs
           # (<org>) holds: its packages (ppm), containers (pcm), machines (pmm),
           # skills (psm) and spaces (wsm), in that order, each resource by its
           # address (<org>/<resource>). To pick single resources use the tool
-          # itself.
+          # itself. -n prints the plan, then each tool's own install -n where it
+          # has one, and changes nothing; without -y the same plan comes before the
+          # question.
           #
           # Method anfs.source.install (anfs source install). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: each tool and what it installs, then each tool's install
+          #   -n; change nothing
           # @param yes [Boolean] Do not ask before installing whole sources
           # @param source [String, Numeric, Array<String, Numeric>] (required; the argument source...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1178,10 +1288,12 @@ module Anfs
           #   is then {"exit" => 0}
           def install(
             source:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "source" => source
             }
@@ -1222,359 +1334,224 @@ module Anfs
           end
         end
 
-        # anfs bug: 10 methods
-        class Bug < ::Anfs::SDK::Tool
-          # The result of anfs.bug.check: a row with the fields check (String, nil), detail (String, nil),
-          # status (String, nil).
-          CheckResult = ::Anfs::SDK::Result.define(
-            check: nil,
-            detail: nil,
-            status: nil
+        # anfs notify: 2 methods, the groups subscription
+        class Notify < ::Anfs::SDK::Tool
+          # The anfs notify subscription commands
+          def subscription
+            @subscription ||= Subscription.new(@client)
+          end
+
+          # The result of anfs.notify.show: the object with the fields notifier (String, nil), public_key
+          # (String, nil), subscriptions (Numeric, nil), web_push (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            notifier: nil,
+            public_key: nil,
+            subscriptions: nil,
+            web_push: nil
           )
 
-          # The result of anfs.bug.list: a row with the fields age (String, nil), id (String, nil), package
-          # (String, nil), status (String, nil), title (String, nil).
-          ListResult = ::Anfs::SDK::Result.define(
-            age: nil,
-            id: nil,
-            package: nil,
-            status: nil,
-            title: nil
-          )
-
-          # Create a report and print its id
+          # Notify the person: at this machine, and the browsers that asked
           #
-          # Build the report (title, expected, actual, steps, and the diagnostics),
-          # create it, and print its id. No sub-command: these options go here
+          # Notify the person: an OS notification at this machine, through
+          # ANFS_NOTIFY_CMD when it is set, else terminal-notifier or osascript
+          # (macOS) or notify-send (Linux); and a push to each browser that asked
+          # for one (anfs notify subscription list: the ui's Notify me here),
+          # carrying only the title and --link. ANFS_NOTIFY=off drops both. One
+          # line says what happened (sent, dropped, failed) and the log keeps it
+          # with the reason. send is the group's default: anfs notify <title>
+          # <message>. Which of the bus's events reach you is each space's
+          # rules: (on: <type>, notify: person); anfs bus test-notify tries that
+          # path through the running anfsd
           #
-          # Method anfs.bug.new (anfs bug new). Grant: write.
+          # Method anfs.notify.send (anfs notify send). Grant: write.
           # Experimental: it may change or go in any release.
           #
-          # @param package [String, Numeric] The package it is about (<org>/<name>, or an installed name); the
-          #   source holding it owns it (default anfs/kernel). report.created's data has package and source
-          #   (anfs/kernel) (PACKAGE)
-          # @param title [String, Numeric] One line (TEXT)
-          # @param expected [String, Numeric] What was expected (TEXT)
-          # @param actual [String, Numeric] What happened (TEXT)
-          # @param steps [String, Numeric] The steps to reproduce (TEXT)
-          # @param body_file [String, Numeric] More text, placed first (- reads stdin) (FILE)
-          # @param dry_run [Boolean] Print the report and where it would go; file nothing (no gh call)
-          # @param yes [Boolean] Do not ask before creating it on GitHub
+          # @param group [String, Numeric] A group a newer notification replaces (terminal-notifier's; the
+          #   push's topic) (GROUP)
+          # @param from [String, Numeric] Who asks, for the log (anfsd, a tool's name) (WHO)
+          # @param link [String, Numeric] The ui's page a push opens (default /) (PATH)
+          # @param dry_run [Boolean] Say how it would be sent, and send nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param title [String, Numeric] (required; the argument title)
+          # @param message [String, Numeric] (required; the argument message)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def new(
-            package: nil,
-            title: nil,
-            expected: nil,
-            actual: nil,
-            steps: nil,
-            body_file: nil,
+          def send_(
+            title:,
+            message:,
+            group: nil,
+            from: nil,
+            link: nil,
             dry_run: nil,
             yes: nil,
             &
           )
             params = {
-              "package" => package,
-              "title" => title,
-              "expected" => expected,
-              "actual" => actual,
-              "steps" => steps,
-              "body_file" => body_file,
+              "group" => group,
+              "from" => from,
+              "link" => link,
               "dry_run" => dry_run,
-              "yes" => yes
-            }
-            call("anfs.bug.new", params, &)
-          end
-
-          # Print the diagnostics block only
-          #
-          # Print the diagnostics block only: versions, sources, packages, the log's failures
-          #
-          # Method anfs.bug.diag (anfs bug diag). Grant: read.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @return [String] as the JSON has it (no result declared)
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def diag(
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes
-            }
-            call("anfs.bug.diag", params, &)
-          end
-
-          # Can this machine create a report
-          #
-          # Can this machine create a report: one ok or fail row per item; exit 1
-          # when one fails
-          #
-          # Method anfs.bug.check (anfs bug check). Grant: read.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param check [String, Array<String>] Only the rows whose check matches: globs (--check=GLOBS)
-          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
-          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
-          #   argument [pattern...])
-          # @return [Array<CheckResult>] a row each: the fields are CheckResult's
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def check(
-            yes: nil,
-            check: nil,
-            status: nil,
-            detail: nil,
-            sort: nil,
-            columns: nil,
-            pattern: nil,
-            &
-          )
-            params = {
               "yes" => yes,
-              "check" => check,
-              "status" => status,
-              "detail" => detail,
-              "sort" => sort,
-              "columns" => columns,
-              "pattern" => pattern
-            }
-            call("anfs.bug.check", params, &)
-          end
-
-          # A report's status: open, fixed or available
-          #
-          # open, fixed (not yet in this host's checkout) or available; exit 0
-          # when available, 1 otherwise, 2 for an unknown id
-          #
-          # Method anfs.bug.status (anfs bug status). Grant: read.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
-          # @return [String, Hash] as the JSON has it (no result declared)
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def status(
-            id:,
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "id" => id
-            }
-            call("anfs.bug.status", params, &)
-          end
-
-          # The reports: BUG STATUS PACKAGE TITLE AGE
-          #
-          # The reports where ANFS_REPORT_TO keeps them: BUG STATUS PACKAGE TITLE AGE,
-          # STATUS as report status says. A file: its entries in order (AGE in days, from the
-          # id). github: the issues of the package's source repo (gh issue list, read-only,
-          # the newest 100), oldest first. --package=PKG (<org>/<name>, or a name): on the
-          # repo of the source holding it (default anfs/kernel's); --status=open: only the open ones
-          #
-          # Method anfs.bug.list (anfs bug list; aliases: ls). Grant: read.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
-          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-          # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
-          # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
-          # @param age [String, Array<String>] Only the rows whose age matches: globs (--age=GLOBS)
-          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
-          #   argument [pattern...])
-          # @return [Array<ListResult>] a row each: the fields are ListResult's
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def list(
-            yes: nil,
-            id: nil,
-            status: nil,
-            package: nil,
-            title: nil,
-            age: nil,
-            sort: nil,
-            columns: nil,
-            pattern: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "id" => id,
-              "status" => status,
-              "package" => package,
               "title" => title,
-              "age" => age,
-              "sort" => sort,
-              "columns" => columns,
-              "pattern" => pattern
+              "message" => message
             }
-            call("anfs.bug.list", params, &)
+            call("anfs.notify.send", params, &)
           end
 
-          # Print a report: its record (a file's), or the GitHub issue
+          # The channels: the OS notifier, Web Push and its public key
           #
-          # Print a report: its record (a file's), or the GitHub issue. A report created on
-          # another host (a bus joining hosts): from its report.created event in this host's
-          # log (the title, package and summary; the diagnostics stay on that host)
+          # The channels a notification goes on: the OS notifier this machine has
+          # (or why none), whether Web Push can send (its VAPID key pair named in
+          # the secrets manager, openssl and curl; the private key is read only
+          # when sending), the VAPID public key a browser subscribes with, and how
+          # many browsers are subscribed
           #
-          # Method anfs.bug.show (anfs bug show). Grant: read.
+          # Method anfs.notify.show (anfs notify show). Grant: read.
           # Experimental: it may change or go in any release.
           #
-          # @param host [String, Numeric] The host it was created on (default: this one, else the one whose
-          #   event names it) (HOST)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
-          # @return [String, Hash] as the JSON has it (no result declared)
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def show(
-            id:,
-            host: nil,
             yes: nil,
             &
           )
             params = {
-              "host" => host,
-              "yes" => yes,
-              "id" => id
+              "yes" => yes
             }
-            call("anfs.bug.show", params, &)
+            call("anfs.notify.show", params, &)
           end
 
-          # Record the commit that fixes a report and close it
-          #
-          # Record the commit that fixes a report and close it; with --reason and no
-          # commit, close it with no fix (not a bug)
-          #
-          # Method anfs.bug.close (anfs bug close). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param commit [String, Numeric] The fix (SHA)
-          # @param source [String, Numeric] The source the commit is in, its id (default: the report's repo's,
-          #   or anfs/kernel) (SOURCE)
-          # @param reason [String, Numeric] Why, one line (required without --commit) (TEXT)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def close(
-            id:,
-            commit: nil,
-            source: nil,
-            reason: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "commit" => commit,
-              "source" => source,
-              "reason" => reason,
-              "yes" => yes,
-              "id" => id
-            }
-            call("anfs.bug.close", params, &)
-          end
+          # anfs notify subscription: 3 methods
+          class Subscription < ::Anfs::SDK::Tool
+            # The result of anfs.notify.subscription.list: a row with the fields created (String, nil), id
+            # (String, nil), label (String, nil), service (String, nil).
+            ListResult = ::Anfs::SDK::Result.define(
+              created: nil,
+              id: nil,
+              label: nil,
+              service: nil
+            )
 
-          # Open a closed report again (a close that was wrong)
-          #
-          # Method anfs.bug.reopen (anfs bug reopen). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param reason [String, Numeric] Why, one line (TEXT)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def reopen(
-            id:,
-            reason: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "reason" => reason,
-              "yes" => yes,
-              "id" => id
-            }
-            call("anfs.bug.reopen", params, &)
-          end
+            # The browsers this host pushes notifications to
+            #
+            # Method anfs.notify.subscription.list (anfs notify subscription list; aliases: ls). Grant: read.
+            # Experimental: it may change or go in any release.
+            #
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
+            # @param service [String, Array<String>] Only the rows whose service matches: globs (--service=GLOBS)
+            # @param label [String, Array<String>] Only the rows whose label matches: globs (--label=GLOBS)
+            # @param created [String, Array<String>] Only the rows whose created matches: globs (--created=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+            #   argument [pattern...])
+            # @return [Array<ListResult>] a row each: the fields are ListResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def list(
+              yes: nil,
+              id: nil,
+              service: nil,
+              label: nil,
+              created: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              pattern: nil,
+              &
+            )
+              params = {
+                "yes" => yes,
+                "id" => id,
+                "service" => service,
+                "label" => label,
+                "created" => created,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "pattern" => pattern
+              }
+              call("anfs.notify.subscription.list", params, &)
+            end
 
-          # Add a note to a report
-          #
-          # Add a note to a report: a file's record gets it at its end, under a
-          # dated heading; github: an issue comment
-          #
-          # Method anfs.bug.note (anfs bug note). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param body_file [String, Numeric] The note (- reads stdin) (FILE)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def note(
-            id:,
-            body_file: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "body_file" => body_file,
-              "yes" => yes,
-              "id" => id
-            }
-            call("anfs.bug.note", params, &)
-          end
+            # Push this host's notifications to a browser
+            #
+            # Push this host's notifications to a browser: its push subscription (the
+            # endpoint, and the keys it encrypts with), as the browser's PushManager
+            # gave it. The endpoint is https and at a push service
+            # (ANFS_NOTIFY_PUSH_HOSTS); the id is its SHA-256's first 12 hex digits.
+            # The same endpoint again replaces its keys. Removed by subscription
+            # remove (and by send, once the push service says it is gone)
+            #
+            # Method anfs.notify.subscription.create (anfs notify subscription create). Grant: write.
+            # Experimental: it may change or go in any release.
+            #
+            # @param endpoint [String, Numeric] The subscription's endpoint (https, at a push service) (URL)
+            # @param p256dh [String, Numeric] Its public key (base64url, the P-256 point) (KEY)
+            # @param auth [String, Numeric] Its auth secret (base64url, 16 bytes) (KEY)
+            # @param label [String, Numeric] What it is, for the list (Safari on the iPhone) (TEXT)
+            # @param dry_run [Boolean] Say what would be kept, and keep nothing
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def create(
+              endpoint: nil,
+              p256dh: nil,
+              auth: nil,
+              label: nil,
+              dry_run: nil,
+              yes: nil,
+              &
+            )
+              params = {
+                "endpoint" => endpoint,
+                "p256dh" => p256dh,
+                "auth" => auth,
+                "label" => label,
+                "dry_run" => dry_run,
+                "yes" => yes
+              }
+              call("anfs.notify.subscription.create", params, &)
+            end
 
-          # Wait until a report's fix is available here
-          #
-          # Wait until the fix is available here (exit 0), or the timeout (1); 2 for
-          # an unknown id. Waits on events: the state is read again on the report's
-          # report.closed and on each source.updated (anfs source update), never on a
-          # timer. A GitHub issue closed by hand is seen at the next source.updated.
-          # The bare form: wsm event ls -f --once --type report.closed --subject <id>
-          #
-          # Method anfs.bug.wait (anfs bug wait). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param timeout [String, Numeric] Give up after this long (default 3600) (SECS)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def wait(
-            id:,
-            timeout: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "timeout" => timeout,
-              "yes" => yes,
-              "id" => id
-            }
-            call("anfs.bug.wait", params, &)
+            # Stop pushing to a browser
+            #
+            # Method anfs.notify.subscription.remove (anfs notify subscription remove; aliases: rm). Grant: write.
+            # Experimental: it may change or go in any release.
+            #
+            # @param dry_run [Boolean] Say what would be removed, and remove nothing
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param id [String, Numeric] The subscription's id (subscription list) (required; the argument id)
+            # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def remove(
+              id:,
+              dry_run: nil,
+              yes: nil,
+              &
+            )
+              params = {
+                "dry_run" => dry_run,
+                "yes" => yes,
+                "id" => id
+              }
+              call("anfs.notify.subscription.remove", params, &)
+            end
           end
         end
 
-        # anfs event: 2 methods
+        # anfs event: 1 method
         class Event < ::Anfs::SDK::Tool
           # The result of anfs.event.list: a row with the fields actor (String, nil), by (String, nil), domain
           # (String, nil), event (String, nil), host (String, nil), severity (String, nil), source (String,
@@ -1600,22 +1577,23 @@ module Anfs
           # SPACE, BY, and HOST (where it was written) when the events shown come
           # from more than one host (a bus joining hosts). -f keeps printing new ones; -f --once ends at the
           # first match (how an agent waits: wsm event ls -f --once
-          # --type report.closed --subject <report id>). The list flags filter
-          # them: --type (short, report.*, or full, io.anfs.report.*), --domain
-          # (the type without its verb: package, report), --severity (debug,
+          # --type run.completed --subject <run id>). The list flags filter
+          # them: --type (short, package.*, or full, io.anfs.package.*), --domain
+          # (the type without its verb: package, source), --severity (debug,
           # info, warn, error; warn+ is warn and above), --subject, --space,
           # --source, --by (the actor and its role), --actor, --host; --json is
           # the lines as stored. An event with no severity has its verb's:
-          # failed, refused and denied are error, the rest info
+          # failed, refused and denied are error, the rest info. A page is by
+          # id (--limit N, then --after a page's next_cursor; --json: {rows,
+          # next_cursor}): ids, not log positions, so a line that arrives late
+          # with an older id is not on a later page; to resume without a gap,
+          # use --cursor FILE
           #
           # Method anfs.event.list (anfs event list; aliases: ls). Grant: read.
           # Experimental: it may change or go in any release.
           #
           # @param since [String, Numeric] Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)
           #   (WHEN)
-          # @param after [String, Numeric] Only events after this event id, by id order, not log position: a
-          #   line can arrive late with an older id (a run's own events, another layer's); to resume without a
-          #   gap, use --cursor (ID)
           # @param cursor [String, Numeric] Read from the log positions FILE holds (from the ends of the current
           #   files when it does not exist yet), in log order, and save the positions reached into it: resumes
           #   exactly, whatever the ids (FILE)
@@ -1636,13 +1614,15 @@ module Anfs
           # @param source [String, Array<String>] Only the rows whose source matches: globs (--source=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param spec [String, Numeric, Array<String, Numeric>] (the argument [spec...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
             since: nil,
-            after: nil,
             cursor: nil,
             follow: nil,
             once: nil,
@@ -1660,12 +1640,13 @@ module Anfs
             source: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             spec: nil,
             &
           )
             params = {
               "since" => since,
-              "after" => after,
               "cursor" => cursor,
               "follow" => follow,
               "once" => once,
@@ -1683,41 +1664,11 @@ module Anfs
               "source" => source,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "spec" => spec
             }
             call("anfs.event.list", params, &)
-          end
-
-          # Check the event log against the event spec
-          #
-          # Check the event log of every space and the machine scope (no
-          # argument, or --all), of the spaces SPEC names, against the event spec (anfs-io/events:
-          # SPEC.md), every month file, the recorder's .bus.jsonl included, or the FILEs
-          # given (- is stdin): FILE:LINE RULE message per problem, then a count. Exit 1
-          # when a line is invalid (noncanonical only flags one). Runs anfsd validate:
-          # the validator is anfsd's (anfs/anfsd)
-          #
-          # Method anfs.event.validate (anfs event validate). Grant: read.
-          # Experimental: it may change or go in any release.
-          #
-          # @param all [Boolean] Every space and the machine scope (what no argument means)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param spec_or_file [String, Numeric, Array<String, Numeric>] (the argument [spec-or-file...])
-          # @return [String] as the JSON has it (no result declared)
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def validate(
-            all: nil,
-            yes: nil,
-            spec_or_file: nil,
-            &
-          )
-            params = {
-              "all" => all,
-              "yes" => yes,
-              "spec_or_file" => spec_or_file
-            }
-            call("anfs.event.validate", params, &)
           end
         end
 
@@ -1751,6 +1702,9 @@ module Anfs
           # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
@@ -1767,6 +1721,8 @@ module Anfs
             file: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -1781,6 +1737,8 @@ module Anfs
               "file" => file,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("anfs.config.list", params, &)
@@ -1813,6 +1771,7 @@ module Anfs
           # Method anfs.config.set (anfs config set). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Say what would be set, and where; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1820,10 +1779,12 @@ module Anfs
           #   is then {"exit" => 0}
           def set(
             assignment:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "assignment" => assignment
             }
@@ -1835,6 +1796,7 @@ module Anfs
           # Method anfs.config.unset (anfs config unset). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Say what would be taken out; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1842,10 +1804,12 @@ module Anfs
           #   is then {"exit" => 0}
           def unset(
             setting:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "setting" => setting
             }
@@ -1853,14 +1817,438 @@ module Anfs
           end
         end
 
-        # the bus: NATS with JetStream and anfsd, as services of yours
-        #
-        # The tool anfs bus (anfs/anfsd). anfs bus: 8 methods.
-        class Bus < ::Anfs::SDK::Tool
-          # The result of anfs.bus.status: a row with the fields detail (String, nil), service (String, nil),
+        # anfs validate: 1 method
+        class Validate < ::Anfs::SDK::Tool
+          # The result of anfs.validate.tools: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ToolsResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # Every installed tool's settings and what it put here
+          #
+          # The machine as a whole: anfs's own settings and its sources' git hooks
+          # path (validate installed), then every installed tool's validate config
+          # and validate installed (through their commands, run side by side, never
+          # their files), in one list with each row's tool (TOOL in
+          # --columns, tool in --json). A tool with a validate of its own, not the
+          # family's yet, is a skip row.
+          #
+          # Method anfs.validate.tools (anfs validate tools). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ToolsResult>] a row each: the fields are ToolsResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def tools(
+            all: nil,
+            strict: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "pattern" => pattern
+            }
+            call("anfs.validate.tools", params, &)
+          end
+        end
+
+        # anfs git: 3 methods, the groups history
+        class Git < ::Anfs::SDK::Tool
+          # The anfs git history commands
+          def history
+            @history ||= History.new(@client)
+          end
+
+          # The result of anfs.git.diff: a row with the fields files (Numeric, nil), note (String, nil), record
+          # (String, nil), status (String, nil).
+          DiffResult = ::Anfs::SDK::Result.define(
+            files: nil,
+            note: nil,
+            record: nil,
+            status: nil
+          )
+
+          # The result of anfs.git.status: a row with the fields files (Array<String>), record (String, nil),
           # status (String, nil).
           StatusResult = ::Anfs::SDK::Result.define(
+            files: :array,
+            record: nil,
+            status: nil
+          )
+
+          # The records a range changed, and what each needs
+          #
+          # What HEAD changes since its merge base with BASE (git diff BASE...HEAD),
+          # in the files its kinds declare: each record, its status and what it
+          # needs. RANGE: BASE..HEAD or BASE...HEAD (the same); default: the default
+          # branch...HEAD.
+          #
+          # Method anfs.git.diff (anfs git diff). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param note [String, Array<String>] Only the rows whose note matches: globs (--note=GLOBS)
+          # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param range [String, Numeric] (the argument [range])
+          # @return [Array<DiffResult>] a row each: the fields are DiffResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def diff(
+            repo: nil,
+            yes: nil,
+            record: nil,
+            status: nil,
+            note: nil,
+            files: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            range: nil,
+            &
+          )
+            params = {
+              "repo" => repo,
+              "yes" => yes,
+              "record" => record,
+              "status" => status,
+              "note" => note,
+              "files" => files,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "range" => range
+            }
+            call("anfs.git.diff", params, &)
+          end
+
+          # Its records with uncommitted changes
+          #
+          # Each record whose files have changes not committed, staged or not, or are
+          # new: STATUS changed, new or removed; --json also its files.
+          #
+          # Method anfs.git.status (anfs git status). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<StatusResult>] a row each: the fields are StatusResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def status(
+            repo: nil,
+            yes: nil,
+            record: nil,
+            status: nil,
+            files: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "repo" => repo,
+              "yes" => yes,
+              "record" => record,
+              "status" => status,
+              "files" => files,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "pattern" => pattern
+            }
+            call("anfs.git.status", params, &)
+          end
+
+          # Its checks at a git hook: pre-commit, commit-msg, pre-push
+          #
+          # What it checks of a commit or a push being made, as the hook runner
+          # (lib/anfs/git-hooks/run) calls it, with the hook's arguments (commit-msg:
+          # the message's file). Most tools have none: nothing, exit 0. 1: refused.
+          #
+          # Method anfs.git.check (anfs git check). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param hook [String, Numeric] (required; the argument hook)
+          # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def check(
+            hook:,
+            repo: nil,
+            yes: nil,
+            arg: nil,
+            &
+          )
+            params = {
+              "repo" => repo,
+              "yes" => yes,
+              "hook" => hook,
+              "arg" => arg
+            }
+            call("anfs.git.check", params, &)
+          end
+
+          # anfs git history: 2 methods
+          class History < ::Anfs::SDK::Tool
+            # The result of anfs.git.history.list: a row with the fields author (String, nil), commit (String,
+            # nil), date (String, nil), files (Array<String>), records (Array<String>), sha (String, nil), subject
+            # (String, nil), time (Numeric, nil), trailers (Hash, nil).
+            ListResult = ::Anfs::SDK::Result.define(
+              author: nil,
+              commit: nil,
+              date: nil,
+              files: :array,
+              records: :array,
+              sha: nil,
+              subject: nil,
+              time: nil,
+              trailers: nil
+            )
+
+            # The result of anfs.git.history.show: the object with the fields author (String, nil), body (String,
+            # nil), commit (String, nil), date (String, nil), files (Array<String>), records (Array<Hash>), sha
+            # (String, nil), subject (String, nil), trailers (Hash).
+            #
+            # ShowResult::RecordsItem: record (String, nil), status (String, nil), summary (String, nil).
+            ShowResult = ::Anfs::SDK::Result.define(
+              author: nil,
+              body: nil,
+              commit: nil,
+              date: nil,
+              files: :array,
+              records: ::Anfs::SDK::Result.many(
+                record: nil,
+                status: nil,
+                summary: nil
+              ),
+              sha: nil,
+              subject: nil,
+              trailers: nil
+            )
+
+            # The commits that touched its records, newest first
+            #
+            # The commits (no merges) that changed the files its kinds declare (their
+            # files:, else a resource's folder), in the repository: COMMIT DATE BY
+            # SUBJECT RECORDS, the records each changed. NAME: only that record's.
+            # --rev: what git log takes (main, v0.5.0..main; default HEAD). --trailer
+            # KEY[=VALUE]: only commits with that trailer (any value, or that one);
+            # given again, every one. --since and --until: git's times (2026-12-01,
+            # "2 weeks ago", @<epoch>). --json also: sha, time, trailers (an object:
+            # each key's values), files.
+            #
+            # Method anfs.git.history.list (anfs git history list; aliases: ls). Grant: read.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param rev [String, Numeric] The commits git log lists for it (default HEAD) (rev)
+            # @param trailer [String, Numeric, Array<String, Numeric>] Only commits with this trailer, KEY or
+            #   KEY=VALUE (key; repeatable)
+            # @param since [String, Numeric] Made at or after it (time)
+            # @param until [String, Numeric] Made before it (time)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param commit [String, Array<String>] Only the rows whose commit matches: globs (--commit=GLOBS)
+            # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
+            # @param author [String, Array<String>] Only the rows whose author matches: globs (--author=GLOBS)
+            # @param subject [String, Array<String>] Only the rows whose subject matches: globs (--subject=GLOBS)
+            # @param records [String, Array<String>] Only the rows whose records matches: globs (--records=GLOBS)
+            # @param sha [String, Array<String>] Only the rows whose sha matches: globs (--sha=GLOBS)
+            # @param time [String, Array<String>] Only the rows whose time matches: globs (--time=GLOBS)
+            # @param trailers [String, Array<String>] Only the rows whose trailers matches: globs
+            #   (--trailers=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param name [String, Numeric] (the argument [name])
+            # @return [Array<ListResult>] a row each: the fields are ListResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def list(
+              repo: nil,
+              rev: nil,
+              trailer: nil,
+              since: nil,
+              until: nil,
+              yes: nil,
+              commit: nil,
+              date: nil,
+              author: nil,
+              subject: nil,
+              records: nil,
+              sha: nil,
+              time: nil,
+              trailers: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              name: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "rev" => rev,
+                "trailer" => trailer && Array(trailer),
+                "since" => since,
+                "until" => binding.local_variable_get(:until),
+                "yes" => yes,
+                "commit" => commit,
+                "date" => date,
+                "author" => author,
+                "subject" => subject,
+                "records" => records,
+                "sha" => sha,
+                "time" => time,
+                "trailers" => trailers,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "name" => name
+              }
+              call("anfs.git.history.list", params, &)
+            end
+
+            # One commit as its records: what it changed of each
+            #
+            # The commit's subject, body and trailers, then each of its records it
+            # changed: its status (added, changed, removed) and a summary.
+            #
+            # Method anfs.git.history.show (anfs git history show). Grant: read.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param commit [String, Numeric] (required; the argument commit)
+            # @return [ShowResult] a frozen Data: the fields are ShowResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def show(
+              commit:,
+              repo: nil,
+              yes: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "commit" => commit
+              }
+              call("anfs.git.history.show", params, &)
+            end
+          end
+        end
+
+        # the bus: NATS with JetStream and anfsd, as services of yours
+        #
+        # The tool anfs bus (anfs/anfsd). anfs bus: 8 methods, the groups git, validate.
+        class Bus < ::Anfs::SDK::Tool
+          # The anfs bus git commands
+          def git
+            @git ||= Git.new(@client)
+          end
+
+          # The anfs bus validate commands
+          def validate
+            @validate ||= Validate.new(@client)
+          end
+
+          # The result of anfs.bus.status: a row with the fields detail (String, nil), pid (String, nil), role
+          # (String, nil), service (String, nil), status (String, nil).
+          StatusResult = ::Anfs::SDK::Result.define(
             detail: nil,
+            pid: nil,
+            role: nil,
             service: nil,
             status: nil
           )
@@ -1872,11 +2260,13 @@ module Anfs
           # the rules use, podman
           # when pcm is installed (its events followed), notify (OS notifications), linger on Linux, the inbox
           # (what waits on you), and a
-          # post-merge row per source (the suite on main after it moved: running, the last result, its report);
-          # exit 1
+          # post-merge row per source (the suite on main after it moved: running, the last result); exit 1
           # when one is not ok (podman off or away, notify off or unavailable, a failed post-merge suite, and
           # items
-          # waiting, are not failures; only the rows shown count: anfs bus status nats)
+          # waiting, are not failures; only the rows shown count: anfs bus status nats). Service
+          # names alone read only their rows (anfs bus status anfsd nats: fast). --json adds pid
+          # (anfsd's row: its pid while it runs) and role (nats's row: this host's part on the
+          # bus, hub, leaf or alone)
           #
           # Method anfs.bus.status (anfs bus status). Grant: read. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
@@ -1885,8 +2275,13 @@ module Anfs
           # @param service [String, Array<String>] Only the rows whose service matches: globs (--service=GLOBS)
           # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
           # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param pid [String, Array<String>] Only the rows whose pid matches: globs (--pid=GLOBS)
+          # @param role [String, Array<String>] Only the rows whose role matches: globs (--role=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<StatusResult>] a row each: the fields are StatusResult's
@@ -1897,8 +2292,12 @@ module Anfs
             service: nil,
             status: nil,
             detail: nil,
+            pid: nil,
+            role: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -1907,8 +2306,12 @@ module Anfs
               "service" => service,
               "status" => status,
               "detail" => detail,
+              "pid" => pid,
+              "role" => role,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("anfs.bus.status", params, &)
@@ -2090,289 +2493,1483 @@ module Anfs
             }
             call("anfs.bus.nats", params, &)
           end
+
+          # anfs bus git: 3 methods, the groups history
+          class Git < ::Anfs::SDK::Tool
+            # The anfs bus git history commands
+            def history
+              @history ||= History.new(@client)
+            end
+
+            # The result of anfs.bus.git.diff: a row with the fields files (Numeric, nil), note (String, nil),
+            # record (String, nil), status (String, nil).
+            DiffResult = ::Anfs::SDK::Result.define(
+              files: nil,
+              note: nil,
+              record: nil,
+              status: nil
+            )
+
+            # The result of anfs.bus.git.status: a row with the fields files (Array<String>), record (String,
+            # nil), status (String, nil).
+            StatusResult = ::Anfs::SDK::Result.define(
+              files: :array,
+              record: nil,
+              status: nil
+            )
+
+            # The records a range changed, and what each needs
+            #
+            # What HEAD changes since its merge base with BASE (git diff BASE...HEAD),
+            # in the files its kinds declare: each record, its status and what it
+            # needs. RANGE: BASE..HEAD or BASE...HEAD (the same); default: the default
+            # branch...HEAD.
+            #
+            # Method anfs.bus.git.diff (anfs bus git diff). Grant: read. Package: anfs/anfsd.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param note [String, Array<String>] Only the rows whose note matches: globs (--note=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param range [String, Numeric] (the argument [range])
+            # @return [Array<DiffResult>] a row each: the fields are DiffResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def diff(
+              repo: nil,
+              yes: nil,
+              record: nil,
+              status: nil,
+              note: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              range: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "record" => record,
+                "status" => status,
+                "note" => note,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "range" => range
+              }
+              call("anfs.bus.git.diff", params, &)
+            end
+
+            # Its records with uncommitted changes
+            #
+            # Each record whose files have changes not committed, staged or not, or are
+            # new: STATUS changed, new or removed; --json also its files.
+            #
+            # Method anfs.bus.git.status (anfs bus git status). Grant: read. Package: anfs/anfsd.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+            #   argument [pattern...])
+            # @return [Array<StatusResult>] a row each: the fields are StatusResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def status(
+              repo: nil,
+              yes: nil,
+              record: nil,
+              status: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              pattern: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "record" => record,
+                "status" => status,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "pattern" => pattern
+              }
+              call("anfs.bus.git.status", params, &)
+            end
+
+            # Its checks at a git hook: pre-commit, commit-msg, pre-push
+            #
+            # What it checks of a commit or a push being made, as the hook runner
+            # (lib/anfs/git-hooks/run) calls it, with the hook's arguments (commit-msg:
+            # the message's file). Most tools have none: nothing, exit 0. 1: refused.
+            #
+            # Method anfs.bus.git.check (anfs bus git check). Grant: read. Package: anfs/anfsd.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param hook [String, Numeric] (required; the argument hook)
+            # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
+            # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def check(
+              hook:,
+              repo: nil,
+              yes: nil,
+              arg: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "hook" => hook,
+                "arg" => arg
+              }
+              call("anfs.bus.git.check", params, &)
+            end
+
+            # anfs bus git history: 2 methods
+            class History < ::Anfs::SDK::Tool
+              # The result of anfs.bus.git.history.list: a row with the fields author (String, nil), commit (String,
+              # nil), date (String, nil), files (Array<String>), records (Array<String>), sha (String, nil), subject
+              # (String, nil), time (Numeric, nil), trailers (Hash, nil).
+              ListResult = ::Anfs::SDK::Result.define(
+                author: nil,
+                commit: nil,
+                date: nil,
+                files: :array,
+                records: :array,
+                sha: nil,
+                subject: nil,
+                time: nil,
+                trailers: nil
+              )
+
+              # The result of anfs.bus.git.history.show: the object with the fields author (String, nil), body
+              # (String, nil), commit (String, nil), date (String, nil), files (Array<String>), records
+              # (Array<Hash>), sha (String, nil), subject (String, nil), trailers (Hash).
+              #
+              # ShowResult::RecordsItem: record (String, nil), status (String, nil), summary (String, nil).
+              ShowResult = ::Anfs::SDK::Result.define(
+                author: nil,
+                body: nil,
+                commit: nil,
+                date: nil,
+                files: :array,
+                records: ::Anfs::SDK::Result.many(
+                  record: nil,
+                  status: nil,
+                  summary: nil
+                ),
+                sha: nil,
+                subject: nil,
+                trailers: nil
+              )
+
+              # The commits that touched its records, newest first
+              #
+              # The commits (no merges) that changed the files its kinds declare (their
+              # files:, else a resource's folder), in the repository: COMMIT DATE BY
+              # SUBJECT RECORDS, the records each changed. NAME: only that record's.
+              # --rev: what git log takes (main, v0.5.0..main; default HEAD). --trailer
+              # KEY[=VALUE]: only commits with that trailer (any value, or that one);
+              # given again, every one. --since and --until: git's times (2026-12-01,
+              # "2 weeks ago", @<epoch>). --json also: sha, time, trailers (an object:
+              # each key's values), files.
+              #
+              # Method anfs.bus.git.history.list (anfs bus git history list; aliases: ls). Grant: read. Package:
+              # anfs/anfsd.
+              # Experimental: it may change or go in any release.
+              #
+              # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+              # @param rev [String, Numeric] The commits git log lists for it (default HEAD) (rev)
+              # @param trailer [String, Numeric, Array<String, Numeric>] Only commits with this trailer, KEY or
+              #   KEY=VALUE (key; repeatable)
+              # @param since [String, Numeric] Made at or after it (time)
+              # @param until [String, Numeric] Made before it (time)
+              # @param yes [Boolean] Do not ask (-y): every command takes it
+              # @param commit [String, Array<String>] Only the rows whose commit matches: globs (--commit=GLOBS)
+              # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
+              # @param author [String, Array<String>] Only the rows whose author matches: globs (--author=GLOBS)
+              # @param subject [String, Array<String>] Only the rows whose subject matches: globs (--subject=GLOBS)
+              # @param records [String, Array<String>] Only the rows whose records matches: globs (--records=GLOBS)
+              # @param sha [String, Array<String>] Only the rows whose sha matches: globs (--sha=GLOBS)
+              # @param time [String, Array<String>] Only the rows whose time matches: globs (--time=GLOBS)
+              # @param trailers [String, Array<String>] Only the rows whose trailers matches: globs
+              #   (--trailers=GLOBS)
+              # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+              # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+              # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+              # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+              #   result is then {rows, next_cursor}
+              # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+              # @param name [String, Numeric] (the argument [name])
+              # @return [Array<ListResult>] a row each: the fields are ListResult's
+              # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+              #   is then {"exit" => 0}
+              def list(
+                repo: nil,
+                rev: nil,
+                trailer: nil,
+                since: nil,
+                until: nil,
+                yes: nil,
+                commit: nil,
+                date: nil,
+                author: nil,
+                subject: nil,
+                records: nil,
+                sha: nil,
+                time: nil,
+                trailers: nil,
+                files: nil,
+                sort: nil,
+                columns: nil,
+                limit: nil,
+                after: nil,
+                name: nil,
+                &
+              )
+                params = {
+                  "repo" => repo,
+                  "rev" => rev,
+                  "trailer" => trailer && Array(trailer),
+                  "since" => since,
+                  "until" => binding.local_variable_get(:until),
+                  "yes" => yes,
+                  "commit" => commit,
+                  "date" => date,
+                  "author" => author,
+                  "subject" => subject,
+                  "records" => records,
+                  "sha" => sha,
+                  "time" => time,
+                  "trailers" => trailers,
+                  "files" => files,
+                  "sort" => sort,
+                  "columns" => columns,
+                  "limit" => limit,
+                  "after" => after,
+                  "name" => name
+                }
+                call("anfs.bus.git.history.list", params, &)
+              end
+
+              # One commit as its records: what it changed of each
+              #
+              # The commit's subject, body and trailers, then each of its records it
+              # changed: its status (added, changed, removed) and a summary.
+              #
+              # Method anfs.bus.git.history.show (anfs bus git history show). Grant: read. Package: anfs/anfsd.
+              # Experimental: it may change or go in any release.
+              #
+              # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+              # @param yes [Boolean] Do not ask (-y): every command takes it
+              # @param commit [String, Numeric] (required; the argument commit)
+              # @return [ShowResult] a frozen Data: the fields are ShowResult's
+              # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+              #   is then {"exit" => 0}
+              def show(
+                commit:,
+                repo: nil,
+                yes: nil,
+                &
+              )
+                params = {
+                  "repo" => repo,
+                  "yes" => yes,
+                  "commit" => commit
+                }
+                call("anfs.bus.git.history.show", params, &)
+              end
+            end
+          end
+
+          # anfs bus validate: 1 method
+          class Validate < ::Anfs::SDK::Tool
+            # The result of anfs.bus.validate.config: a row with the fields detail (String, nil), field (String,
+            # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
+            # (String, nil), thing (String, nil), tool (String, nil).
+            ConfigResult = ::Anfs::SDK::Result.define(
+              detail: nil,
+              field: nil,
+              file: nil,
+              fix: nil,
+              line: nil,
+              rule: nil,
+              status: nil,
+              thing: nil,
+              tool: nil
+            )
+
+            # Its settings: each one declared; what the environment overrides
+            #
+            # Its settings: a name its local file or the environment sets that it does
+            # not declare (a typo, a setting gone), and a setting the environment
+            # overrides. Never a value.
+            #
+            # Method anfs.bus.validate.config (anfs bus validate config). Grant: read. Package: anfs/anfsd.
+            # Experimental: it may change or go in any release.
+            #
+            # @param all [Boolean] Every row, the ok ones too
+            # @param strict [Boolean] A warning fails too (exit 1)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+            # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+            # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+            # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+            # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+            # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+            # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+            #   argument [pattern...])
+            # @return [Array<ConfigResult>] a row each: the fields are ConfigResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def config(
+              all: nil,
+              strict: nil,
+              yes: nil,
+              thing: nil,
+              rule: nil,
+              status: nil,
+              detail: nil,
+              file: nil,
+              line: nil,
+              field: nil,
+              fix: nil,
+              tool: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              pattern: nil,
+              &
+            )
+              params = {
+                "all" => all,
+                "strict" => strict,
+                "yes" => yes,
+                "thing" => thing,
+                "rule" => rule,
+                "status" => status,
+                "detail" => detail,
+                "file" => file,
+                "line" => line,
+                "field" => field,
+                "fix" => fix,
+                "tool" => tool,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "pattern" => pattern
+              }
+              call("anfs.bus.validate.config", params, &)
+            end
+          end
         end
 
-        # what waits on the person: approvals and unhandled dispatch work
+        # callbacks: who listens to which tool's, with which handler
         #
-        # The tool anfs inbox (anfs/anfsd). anfs inbox: 7 methods.
-        class Inbox < ::Anfs::SDK::Tool
-          # The result of anfs.inbox.list: a row with the fields age (String, nil), full_id (String, nil), id
-          # (String, nil), kind (String, nil), run (String, nil), space (String, nil), state (String, nil),
-          # status (String, nil), step (String, nil), what (String, nil).
+        # The tool anfs callback (anfs/tool). anfs callback: 1 method, the groups git, validate.
+        class Callback < ::Anfs::SDK::Tool
+          # The anfs callback git commands
+          def git
+            @git ||= Git.new(@client)
+          end
+
+          # The anfs callback validate commands
+          def validate
+            @validate ||= Validate.new(@client)
+          end
+
+          # The result of anfs.callback.list: a row with the fields handler (String, nil), listener (String,
+          # nil), on (String, nil), status (String, nil), tool (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
-            age: nil,
-            full_id: nil,
-            id: nil,
-            kind: nil,
-            run: nil,
-            space: nil,
-            state: nil,
+            handler: nil,
+            listener: nil,
+            on: nil,
             status: nil,
-            step: nil,
-            what: nil
+            tool: nil
           )
 
-          # What waits on you: approvals and unhandled dispatch work
+          # Who listens to which tool's callbacks
           #
-          # What waits on you: ITEM STEP SPACE WHAT RUN AGE STATUS. Approvals (merge,
-          # install, push, policy) and unhandled dispatch work (STEP dispatch: an event a rule
-          # rejected for stale, loop, its queue or rate, or still holds; a run whose verify:
-          # failed again, or that needs your decision). --all: the last 30 days, answered and
-          # dismissed too. On a terminal a count follows (3 waiting)
+          # Who listens to which tool's callbacks (ppm invokes
+          # package.installed and package.removed, wsm space.installed
+          # and space.removed): tool, listener, ok or stale, handler,
+          # the callbacks it hears (-: every one)
           #
-          # Method anfs.inbox.list (anfs inbox list; aliases: ls). Grant: read. Package: anfs/anfsd.
+          # Method anfs.callback.list (anfs callback list; aliases: ls). Grant: read. Package: anfs/tool.
           # Experimental: it may change or go in any release.
           #
-          # @param all [Boolean] The last 30 days
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
-          # @param step [String, Array<String>] Only the rows whose step matches: globs (--step=GLOBS)
-          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
-          # @param what [String, Array<String>] Only the rows whose what matches: globs (--what=GLOBS)
-          # @param run [String, Array<String>] Only the rows whose run matches: globs (--run=GLOBS)
-          # @param age [String, Array<String>] Only the rows whose age matches: globs (--age=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param listener [String, Array<String>] Only the rows whose listener matches: globs
+          #   (--listener=GLOBS)
           # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-          # @param full_id [String, Array<String>] Only the rows whose full_id matches: globs (--full_id=GLOBS)
-          # @param kind [String, Array<String>] Only the rows whose kind matches: globs (--kind=GLOBS)
-          # @param state [String, Array<String>] Only the rows whose state matches: globs (--state=GLOBS)
+          # @param handler [String, Array<String>] Only the rows whose handler matches: globs (--handler=GLOBS)
+          # @param on [String, Array<String>] Only the rows whose on matches: globs (--on=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
-            all: nil,
             yes: nil,
-            id: nil,
-            step: nil,
-            space: nil,
-            what: nil,
-            run: nil,
-            age: nil,
+            tool: nil,
+            listener: nil,
             status: nil,
-            full_id: nil,
-            kind: nil,
-            state: nil,
+            handler: nil,
+            on: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
             params = {
-              "all" => all,
               "yes" => yes,
-              "id" => id,
-              "step" => step,
-              "space" => space,
-              "what" => what,
-              "run" => run,
-              "age" => age,
+              "tool" => tool,
+              "listener" => listener,
               "status" => status,
-              "full_id" => full_id,
-              "kind" => kind,
-              "state" => state,
+              "handler" => handler,
+              "on" => on,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
-            call("anfs.inbox.list", params, &)
+            call("anfs.callback.list", params, &)
           end
 
-          # One item: why it is yours, its run, its commits
+          # anfs callback git: 3 methods, the groups history
+          class Git < ::Anfs::SDK::Tool
+            # The anfs callback git history commands
+            def history
+              @history ||= History.new(@client)
+            end
+
+            # The result of anfs.callback.git.diff: a row with the fields files (Numeric, nil), note (String,
+            # nil), record (String, nil), status (String, nil).
+            DiffResult = ::Anfs::SDK::Result.define(
+              files: nil,
+              note: nil,
+              record: nil,
+              status: nil
+            )
+
+            # The result of anfs.callback.git.status: a row with the fields files (Array<String>), record (String,
+            # nil), status (String, nil).
+            StatusResult = ::Anfs::SDK::Result.define(
+              files: :array,
+              record: nil,
+              status: nil
+            )
+
+            # The records a range changed, and what each needs
+            #
+            # What HEAD changes since its merge base with BASE (git diff BASE...HEAD),
+            # in the files its kinds declare: each record, its status and what it
+            # needs. RANGE: BASE..HEAD or BASE...HEAD (the same); default: the default
+            # branch...HEAD.
+            #
+            # Method anfs.callback.git.diff (anfs callback git diff). Grant: read. Package: anfs/tool.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param note [String, Array<String>] Only the rows whose note matches: globs (--note=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param range [String, Numeric] (the argument [range])
+            # @return [Array<DiffResult>] a row each: the fields are DiffResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def diff(
+              repo: nil,
+              yes: nil,
+              record: nil,
+              status: nil,
+              note: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              range: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "record" => record,
+                "status" => status,
+                "note" => note,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "range" => range
+              }
+              call("anfs.callback.git.diff", params, &)
+            end
+
+            # Its records with uncommitted changes
+            #
+            # Each record whose files have changes not committed, staged or not, or are
+            # new: STATUS changed, new or removed; --json also its files.
+            #
+            # Method anfs.callback.git.status (anfs callback git status). Grant: read. Package: anfs/tool.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+            #   argument [pattern...])
+            # @return [Array<StatusResult>] a row each: the fields are StatusResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def status(
+              repo: nil,
+              yes: nil,
+              record: nil,
+              status: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              pattern: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "record" => record,
+                "status" => status,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "pattern" => pattern
+              }
+              call("anfs.callback.git.status", params, &)
+            end
+
+            # Its checks at a git hook: pre-commit, commit-msg, pre-push
+            #
+            # What it checks of a commit or a push being made, as the hook runner
+            # (lib/anfs/git-hooks/run) calls it, with the hook's arguments (commit-msg:
+            # the message's file). Most tools have none: nothing, exit 0. 1: refused.
+            #
+            # Method anfs.callback.git.check (anfs callback git check). Grant: read. Package: anfs/tool.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param hook [String, Numeric] (required; the argument hook)
+            # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
+            # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def check(
+              hook:,
+              repo: nil,
+              yes: nil,
+              arg: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "hook" => hook,
+                "arg" => arg
+              }
+              call("anfs.callback.git.check", params, &)
+            end
+
+            # anfs callback git history: 2 methods
+            class History < ::Anfs::SDK::Tool
+              # The result of anfs.callback.git.history.list: a row with the fields author (String, nil), commit
+              # (String, nil), date (String, nil), files (Array<String>), records (Array<String>), sha (String,
+              # nil), subject (String, nil), time (Numeric, nil), trailers (Hash, nil).
+              ListResult = ::Anfs::SDK::Result.define(
+                author: nil,
+                commit: nil,
+                date: nil,
+                files: :array,
+                records: :array,
+                sha: nil,
+                subject: nil,
+                time: nil,
+                trailers: nil
+              )
+
+              # The result of anfs.callback.git.history.show: the object with the fields author (String, nil), body
+              # (String, nil), commit (String, nil), date (String, nil), files (Array<String>), records
+              # (Array<Hash>), sha (String, nil), subject (String, nil), trailers (Hash).
+              #
+              # ShowResult::RecordsItem: record (String, nil), status (String, nil), summary (String, nil).
+              ShowResult = ::Anfs::SDK::Result.define(
+                author: nil,
+                body: nil,
+                commit: nil,
+                date: nil,
+                files: :array,
+                records: ::Anfs::SDK::Result.many(
+                  record: nil,
+                  status: nil,
+                  summary: nil
+                ),
+                sha: nil,
+                subject: nil,
+                trailers: nil
+              )
+
+              # The commits that touched its records, newest first
+              #
+              # The commits (no merges) that changed the files its kinds declare (their
+              # files:, else a resource's folder), in the repository: COMMIT DATE BY
+              # SUBJECT RECORDS, the records each changed. NAME: only that record's.
+              # --rev: what git log takes (main, v0.5.0..main; default HEAD). --trailer
+              # KEY[=VALUE]: only commits with that trailer (any value, or that one);
+              # given again, every one. --since and --until: git's times (2026-12-01,
+              # "2 weeks ago", @<epoch>). --json also: sha, time, trailers (an object:
+              # each key's values), files.
+              #
+              # Method anfs.callback.git.history.list (anfs callback git history list; aliases: ls). Grant: read.
+              # Package: anfs/tool.
+              # Experimental: it may change or go in any release.
+              #
+              # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+              # @param rev [String, Numeric] The commits git log lists for it (default HEAD) (rev)
+              # @param trailer [String, Numeric, Array<String, Numeric>] Only commits with this trailer, KEY or
+              #   KEY=VALUE (key; repeatable)
+              # @param since [String, Numeric] Made at or after it (time)
+              # @param until [String, Numeric] Made before it (time)
+              # @param yes [Boolean] Do not ask (-y): every command takes it
+              # @param commit [String, Array<String>] Only the rows whose commit matches: globs (--commit=GLOBS)
+              # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
+              # @param author [String, Array<String>] Only the rows whose author matches: globs (--author=GLOBS)
+              # @param subject [String, Array<String>] Only the rows whose subject matches: globs (--subject=GLOBS)
+              # @param records [String, Array<String>] Only the rows whose records matches: globs (--records=GLOBS)
+              # @param sha [String, Array<String>] Only the rows whose sha matches: globs (--sha=GLOBS)
+              # @param time [String, Array<String>] Only the rows whose time matches: globs (--time=GLOBS)
+              # @param trailers [String, Array<String>] Only the rows whose trailers matches: globs
+              #   (--trailers=GLOBS)
+              # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+              # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+              # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+              # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+              #   result is then {rows, next_cursor}
+              # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+              # @param name [String, Numeric] (the argument [name])
+              # @return [Array<ListResult>] a row each: the fields are ListResult's
+              # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+              #   is then {"exit" => 0}
+              def list(
+                repo: nil,
+                rev: nil,
+                trailer: nil,
+                since: nil,
+                until: nil,
+                yes: nil,
+                commit: nil,
+                date: nil,
+                author: nil,
+                subject: nil,
+                records: nil,
+                sha: nil,
+                time: nil,
+                trailers: nil,
+                files: nil,
+                sort: nil,
+                columns: nil,
+                limit: nil,
+                after: nil,
+                name: nil,
+                &
+              )
+                params = {
+                  "repo" => repo,
+                  "rev" => rev,
+                  "trailer" => trailer && Array(trailer),
+                  "since" => since,
+                  "until" => binding.local_variable_get(:until),
+                  "yes" => yes,
+                  "commit" => commit,
+                  "date" => date,
+                  "author" => author,
+                  "subject" => subject,
+                  "records" => records,
+                  "sha" => sha,
+                  "time" => time,
+                  "trailers" => trailers,
+                  "files" => files,
+                  "sort" => sort,
+                  "columns" => columns,
+                  "limit" => limit,
+                  "after" => after,
+                  "name" => name
+                }
+                call("anfs.callback.git.history.list", params, &)
+              end
+
+              # One commit as its records: what it changed of each
+              #
+              # The commit's subject, body and trailers, then each of its records it
+              # changed: its status (added, changed, removed) and a summary.
+              #
+              # Method anfs.callback.git.history.show (anfs callback git history show). Grant: read. Package:
+              # anfs/tool.
+              # Experimental: it may change or go in any release.
+              #
+              # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+              # @param yes [Boolean] Do not ask (-y): every command takes it
+              # @param commit [String, Numeric] (required; the argument commit)
+              # @return [ShowResult] a frozen Data: the fields are ShowResult's
+              # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+              #   is then {"exit" => 0}
+              def show(
+                commit:,
+                repo: nil,
+                yes: nil,
+                &
+              )
+                params = {
+                  "repo" => repo,
+                  "yes" => yes,
+                  "commit" => commit
+                }
+                call("anfs.callback.git.history.show", params, &)
+              end
+            end
+          end
+
+          # anfs callback validate: 1 method
+          class Validate < ::Anfs::SDK::Tool
+            # The result of anfs.callback.validate.config: a row with the fields detail (String, nil), field
+            # (String, nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil),
+            # status (String, nil), thing (String, nil), tool (String, nil).
+            ConfigResult = ::Anfs::SDK::Result.define(
+              detail: nil,
+              field: nil,
+              file: nil,
+              fix: nil,
+              line: nil,
+              rule: nil,
+              status: nil,
+              thing: nil,
+              tool: nil
+            )
+
+            # Its settings: each one declared; what the environment overrides
+            #
+            # Its settings: a name its local file or the environment sets that it does
+            # not declare (a typo, a setting gone), and a setting the environment
+            # overrides. Never a value.
+            #
+            # Method anfs.callback.validate.config (anfs callback validate config). Grant: read. Package:
+            # anfs/tool.
+            # Experimental: it may change or go in any release.
+            #
+            # @param all [Boolean] Every row, the ok ones too
+            # @param strict [Boolean] A warning fails too (exit 1)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+            # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+            # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+            # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+            # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+            # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+            # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+            #   argument [pattern...])
+            # @return [Array<ConfigResult>] a row each: the fields are ConfigResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def config(
+              all: nil,
+              strict: nil,
+              yes: nil,
+              thing: nil,
+              rule: nil,
+              status: nil,
+              detail: nil,
+              file: nil,
+              line: nil,
+              field: nil,
+              fix: nil,
+              tool: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              pattern: nil,
+              &
+            )
+              params = {
+                "all" => all,
+                "strict" => strict,
+                "yes" => yes,
+                "thing" => thing,
+                "rule" => rule,
+                "status" => status,
+                "detail" => detail,
+                "file" => file,
+                "line" => line,
+                "field" => field,
+                "fix" => fix,
+                "tool" => tool,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "pattern" => pattern
+              }
+              call("anfs.callback.validate.config", params, &)
+            end
+          end
+        end
+
+        # tools: write a new one to the standard, and validate them
+        #
+        # The tool anfs tool (anfs/tool). anfs tool: 1 method, the groups git, validate.
+        class Tool < ::Anfs::SDK::Tool
+          # The anfs tool git commands
+          def git
+            @git ||= Git.new(@client)
+          end
+
+          # The anfs tool validate commands
+          def validate
+            @validate ||= Validate.new(@client)
+          end
+
+          # Write a new tool: a package that installs and passes its tests
           #
-          # One item: the step and why it is yours, the trigger, the run and its summary,
-          # per repo the commits and the diffstat, verify:'s result, the exact commands approve
-          # runs, then what follows
+          # Write a new tool into a source's packages/<name>/ (the package
+          # <org>/<name>): package.yml, the
+          # command on core's libraries (a list, show, the config group; with
+          # --records install and remove that record who asked, --by), its
+          # <name>.env, completion, tests/<name>.bats and a README. It installs and
+          # passes its tests as written; replace its example items with what it
+          # manages. The anfs-tool skill has the rules. Refuses a package that is
+          # there (73). --commit commits it in the source.
           #
-          # Method anfs.inbox.show (anfs inbox show). Grant: read. Package: anfs/anfsd.
+          # Method anfs.tool.new (anfs tool new). Grant: write. Package: anfs/tool.
           # Experimental: it may change or go in any release.
           #
-          # @param diff [Boolean] The full diff
-          # @param log [Boolean] The run's log (agm run logs)
+          # @param source [String, Numeric] The source to write into: its id (rjayroach, anfs/kernel), or a
+          #   directory (default: your own) (SOURCE)
+          # @param description [String, Numeric] One line, under 80 characters, for package.yml and the help
+          #   (TEXT)
+          # @param records [Boolean] With install and remove that record who asked (record.sh, --by)
+          # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+          # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
-          # @return [Hash] as the JSON has it (no result declared)
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def show(
-            id:,
-            diff: nil,
-            log: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "diff" => diff,
-              "log" => log,
-              "yes" => yes,
-              "id" => id
-            }
-            call("anfs.inbox.show", params, &)
-          end
-
-          # Give approvals: anfsd performs each step
-          #
-          # Give approvals: anfsd performs each with the commands show lists, then this
-          # says what happened per step (merged, installed, the failure and its log), what is left
-          # by hand and what follows (the next approval). Exit 1 when a step failed. A policy
-          # change, a push under push: person and --through push are typed back at the terminal
-          # (never with -y)
-          #
-          # Method anfs.inbox.approve (anfs inbox approve). Grant: write. Package: anfs/anfsd.
-          # Experimental: it may change or go in any release.
-          #
-          # @param through [String, Numeric] Also give the run's later steps now (install, push) (STEP)
-          # @param via [String, Numeric] Who answers through (cli; ui: the ui's grant) (VIA)
-          # @param wait [String, Numeric] How long to wait for anfsd to perform it (default 60; 0: do not wait)
-          #   (SECONDS)
-          # @param yes [Boolean] Do not ask
-          # @param id [String, Numeric, Array<String, Numeric>] (required; the argument id...)
+          # @param name [String, Numeric] (required; the argument name)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def approve(
-            id:,
-            through: nil,
-            via: nil,
-            wait: nil,
+          def new(
+            name:,
+            source: nil,
+            description: nil,
+            records: nil,
+            commit: nil,
+            no_commit: nil,
             yes: nil,
             &
           )
             params = {
-              "through" => through,
-              "via" => via,
-              "wait" => wait,
+              "source" => source,
+              "description" => description,
+              "records" => records,
+              "commit" => commit,
+              "no_commit" => no_commit,
               "yes" => yes,
-              "id" => id
+              "name" => name
             }
-            call("anfs.inbox.approve", params, &)
+            call("anfs.tool.new", params, &)
           end
 
-          # Refuse an approval: the run ends canceled, its job stays
-          #
-          # Method anfs.inbox.refuse (anfs inbox refuse). Grant: write. Package: anfs/anfsd.
-          # Experimental: it may change or go in any release.
-          #
-          # @param reason [String, Numeric] Why (TEXT)
-          # @param via [String, Numeric] cli or ui (VIA)
-          # @param wait [String, Numeric] How long to wait for anfsd to record it (default 60; 0: do not wait)
-          #   (SECONDS)
-          # @param yes [Boolean] Do not ask
-          # @param id [String, Numeric] (required; the argument id)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def refuse(
-            id:,
-            reason: nil,
-            via: nil,
-            wait: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "reason" => reason,
-              "via" => via,
-              "wait" => wait,
-              "yes" => yes,
-              "id" => id
-            }
-            call("anfs.inbox.refuse", params, &)
+          # anfs tool git: 3 methods, the groups history
+          class Git < ::Anfs::SDK::Tool
+            # The anfs tool git history commands
+            def history
+              @history ||= History.new(@client)
+            end
+
+            # The result of anfs.tool.git.diff: a row with the fields files (Numeric, nil), note (String, nil),
+            # record (String, nil), status (String, nil).
+            DiffResult = ::Anfs::SDK::Result.define(
+              files: nil,
+              note: nil,
+              record: nil,
+              status: nil
+            )
+
+            # The result of anfs.tool.git.status: a row with the fields files (Array<String>), record (String,
+            # nil), status (String, nil).
+            StatusResult = ::Anfs::SDK::Result.define(
+              files: :array,
+              record: nil,
+              status: nil
+            )
+
+            # The records a range changed, and what each needs
+            #
+            # What HEAD changes since its merge base with BASE (git diff BASE...HEAD),
+            # in the files its kinds declare: each record, its status and what it
+            # needs. RANGE: BASE..HEAD or BASE...HEAD (the same); default: the default
+            # branch...HEAD.
+            #
+            # Method anfs.tool.git.diff (anfs tool git diff). Grant: read. Package: anfs/tool.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param note [String, Array<String>] Only the rows whose note matches: globs (--note=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param range [String, Numeric] (the argument [range])
+            # @return [Array<DiffResult>] a row each: the fields are DiffResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def diff(
+              repo: nil,
+              yes: nil,
+              record: nil,
+              status: nil,
+              note: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              range: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "record" => record,
+                "status" => status,
+                "note" => note,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "range" => range
+              }
+              call("anfs.tool.git.diff", params, &)
+            end
+
+            # Its records with uncommitted changes
+            #
+            # Each record whose files have changes not committed, staged or not, or are
+            # new: STATUS changed, new or removed; --json also its files.
+            #
+            # Method anfs.tool.git.status (anfs tool git status). Grant: read. Package: anfs/tool.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+            #   argument [pattern...])
+            # @return [Array<StatusResult>] a row each: the fields are StatusResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def status(
+              repo: nil,
+              yes: nil,
+              record: nil,
+              status: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              pattern: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "record" => record,
+                "status" => status,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "pattern" => pattern
+              }
+              call("anfs.tool.git.status", params, &)
+            end
+
+            # Its checks at a git hook: pre-commit, commit-msg, pre-push
+            #
+            # What it checks of a commit or a push being made, as the hook runner
+            # (lib/anfs/git-hooks/run) calls it, with the hook's arguments (commit-msg:
+            # the message's file). Most tools have none: nothing, exit 0. 1: refused.
+            #
+            # Method anfs.tool.git.check (anfs tool git check). Grant: read. Package: anfs/tool.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param hook [String, Numeric] (required; the argument hook)
+            # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
+            # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def check(
+              hook:,
+              repo: nil,
+              yes: nil,
+              arg: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "hook" => hook,
+                "arg" => arg
+              }
+              call("anfs.tool.git.check", params, &)
+            end
+
+            # anfs tool git history: 2 methods
+            class History < ::Anfs::SDK::Tool
+              # The result of anfs.tool.git.history.list: a row with the fields author (String, nil), commit
+              # (String, nil), date (String, nil), files (Array<String>), records (Array<String>), sha (String,
+              # nil), subject (String, nil), time (Numeric, nil), trailers (Hash, nil).
+              ListResult = ::Anfs::SDK::Result.define(
+                author: nil,
+                commit: nil,
+                date: nil,
+                files: :array,
+                records: :array,
+                sha: nil,
+                subject: nil,
+                time: nil,
+                trailers: nil
+              )
+
+              # The result of anfs.tool.git.history.show: the object with the fields author (String, nil), body
+              # (String, nil), commit (String, nil), date (String, nil), files (Array<String>), records
+              # (Array<Hash>), sha (String, nil), subject (String, nil), trailers (Hash).
+              #
+              # ShowResult::RecordsItem: record (String, nil), status (String, nil), summary (String, nil).
+              ShowResult = ::Anfs::SDK::Result.define(
+                author: nil,
+                body: nil,
+                commit: nil,
+                date: nil,
+                files: :array,
+                records: ::Anfs::SDK::Result.many(
+                  record: nil,
+                  status: nil,
+                  summary: nil
+                ),
+                sha: nil,
+                subject: nil,
+                trailers: nil
+              )
+
+              # The commits that touched its records, newest first
+              #
+              # The commits (no merges) that changed the files its kinds declare (their
+              # files:, else a resource's folder), in the repository: COMMIT DATE BY
+              # SUBJECT RECORDS, the records each changed. NAME: only that record's.
+              # --rev: what git log takes (main, v0.5.0..main; default HEAD). --trailer
+              # KEY[=VALUE]: only commits with that trailer (any value, or that one);
+              # given again, every one. --since and --until: git's times (2026-12-01,
+              # "2 weeks ago", @<epoch>). --json also: sha, time, trailers (an object:
+              # each key's values), files.
+              #
+              # Method anfs.tool.git.history.list (anfs tool git history list; aliases: ls). Grant: read. Package:
+              # anfs/tool.
+              # Experimental: it may change or go in any release.
+              #
+              # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+              # @param rev [String, Numeric] The commits git log lists for it (default HEAD) (rev)
+              # @param trailer [String, Numeric, Array<String, Numeric>] Only commits with this trailer, KEY or
+              #   KEY=VALUE (key; repeatable)
+              # @param since [String, Numeric] Made at or after it (time)
+              # @param until [String, Numeric] Made before it (time)
+              # @param yes [Boolean] Do not ask (-y): every command takes it
+              # @param commit [String, Array<String>] Only the rows whose commit matches: globs (--commit=GLOBS)
+              # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
+              # @param author [String, Array<String>] Only the rows whose author matches: globs (--author=GLOBS)
+              # @param subject [String, Array<String>] Only the rows whose subject matches: globs (--subject=GLOBS)
+              # @param records [String, Array<String>] Only the rows whose records matches: globs (--records=GLOBS)
+              # @param sha [String, Array<String>] Only the rows whose sha matches: globs (--sha=GLOBS)
+              # @param time [String, Array<String>] Only the rows whose time matches: globs (--time=GLOBS)
+              # @param trailers [String, Array<String>] Only the rows whose trailers matches: globs
+              #   (--trailers=GLOBS)
+              # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+              # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+              # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+              # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+              #   result is then {rows, next_cursor}
+              # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+              # @param name [String, Numeric] (the argument [name])
+              # @return [Array<ListResult>] a row each: the fields are ListResult's
+              # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+              #   is then {"exit" => 0}
+              def list(
+                repo: nil,
+                rev: nil,
+                trailer: nil,
+                since: nil,
+                until: nil,
+                yes: nil,
+                commit: nil,
+                date: nil,
+                author: nil,
+                subject: nil,
+                records: nil,
+                sha: nil,
+                time: nil,
+                trailers: nil,
+                files: nil,
+                sort: nil,
+                columns: nil,
+                limit: nil,
+                after: nil,
+                name: nil,
+                &
+              )
+                params = {
+                  "repo" => repo,
+                  "rev" => rev,
+                  "trailer" => trailer && Array(trailer),
+                  "since" => since,
+                  "until" => binding.local_variable_get(:until),
+                  "yes" => yes,
+                  "commit" => commit,
+                  "date" => date,
+                  "author" => author,
+                  "subject" => subject,
+                  "records" => records,
+                  "sha" => sha,
+                  "time" => time,
+                  "trailers" => trailers,
+                  "files" => files,
+                  "sort" => sort,
+                  "columns" => columns,
+                  "limit" => limit,
+                  "after" => after,
+                  "name" => name
+                }
+                call("anfs.tool.git.history.list", params, &)
+              end
+
+              # One commit as its records: what it changed of each
+              #
+              # The commit's subject, body and trailers, then each of its records it
+              # changed: its status (added, changed, removed) and a summary.
+              #
+              # Method anfs.tool.git.history.show (anfs tool git history show). Grant: read. Package: anfs/tool.
+              # Experimental: it may change or go in any release.
+              #
+              # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+              # @param yes [Boolean] Do not ask (-y): every command takes it
+              # @param commit [String, Numeric] (required; the argument commit)
+              # @return [ShowResult] a frozen Data: the fields are ShowResult's
+              # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+              #   is then {"exit" => 0}
+              def show(
+                commit:,
+                repo: nil,
+                yes: nil,
+                &
+              )
+                params = {
+                  "repo" => repo,
+                  "yes" => yes,
+                  "commit" => commit
+                }
+                call("anfs.tool.git.history.show", params, &)
+              end
+            end
           end
 
-          # Ask for a step of a job worked in by hand
-          #
-          # Ask for a step of a job worked in by hand (no run, no verify:): merge, install
-          # or push, the person's to answer. Asked in a space (at or below its directory), it is
-          # that space's: its events are in the space's log, where its coordinator listens
-          #
-          # Method anfs.inbox.ask (anfs inbox ask). Grant: write. Package: anfs/anfsd.
-          # Experimental: it may change or go in any release.
-          #
-          # @param job [String, Numeric] The job (anfs work list) (JOB)
-          # @param repo [String, Numeric, Array<String, Numeric>] One of its repos (again for more) (REPO;
-          #   repeatable)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param step [String, Numeric] (required; the argument step)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def ask(
-            step:,
-            job: nil,
-            repo: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "job" => job,
-              "repo" => repo && Array(repo),
-              "yes" => yes,
-              "step" => step
-            }
-            call("anfs.inbox.ask", params, &)
-          end
+          # anfs tool validate: 2 methods
+          class Validate < ::Anfs::SDK::Tool
+            # The result of anfs.tool.validate.tool: a row with the fields detail (String, nil), field (String,
+            # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
+            # (String, nil), thing (String, nil), tool (String, nil).
+            ToolResult = ::Anfs::SDK::Result.define(
+              detail: nil,
+              field: nil,
+              file: nil,
+              fix: nil,
+              line: nil,
+              rule: nil,
+              status: nil,
+              thing: nil,
+              tool: nil
+            )
 
-          # Unhandled work: a run of the event after all
-          #
-          # Unhandled work: a run of the event after all (agm redispatch: stale,
-          # rate and loop skipped; a run held for the rate leaves that hold; after a failed
-          # verify: or a decision, it continues in the job)
-          #
-          # Method anfs.inbox.redispatch (anfs inbox redispatch). Grant: write. Package: anfs/anfsd.
-          # Experimental: it may change or go in any release.
-          #
-          # @param note [String, Numeric] Appended to the run's prompt (what you decided) (TEXT)
-          # @param yes [Boolean] Do not ask
-          # @param id [String, Numeric, Array<String, Numeric>] (required; the argument id...)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def redispatch(
-            id:,
-            note: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "note" => note,
-              "yes" => yes,
-              "id" => id
-            }
-            call("anfs.inbox.redispatch", params, &)
-          end
+            # The result of anfs.tool.validate.config: a row with the fields detail (String, nil), field (String,
+            # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
+            # (String, nil), thing (String, nil), tool (String, nil).
+            ConfigResult = ::Anfs::SDK::Result.define(
+              detail: nil,
+              field: nil,
+              file: nil,
+              fix: nil,
+              line: nil,
+              rule: nil,
+              status: nil,
+              thing: nil,
+              tool: nil
+            )
 
-          # Unhandled work: nobody will handle it
-          #
-          # Unhandled work: nobody will handle it (recorded with you; a held run is
-          # canceled)
-          #
-          # Method anfs.inbox.dismiss (anfs inbox dismiss). Grant: write. Package: anfs/anfsd.
-          # Experimental: it may change or go in any release.
-          #
-          # @param reason [String, Numeric] Why (TEXT)
-          # @param via [String, Numeric] cli or ui (VIA)
-          # @param yes [Boolean] Do not ask
-          # @param id [String, Numeric, Array<String, Numeric>] (required; the argument id...)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def dismiss(
-            id:,
-            reason: nil,
-            via: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "reason" => reason,
-              "via" => via,
-              "yes" => yes,
-              "id" => id
-            }
-            call("anfs.inbox.dismiss", params, &)
+            # Packages' tools against the standard: THING RULE STATUS DETAIL
+            #
+            # Each package's tools against the standard's mechanical rules, each tool
+            # run in a temp HOME: package.yml and the description (ppm validate
+            # package's rows), the libraries, settings, tests, completion, no Error:
+            # lines, the help's levels and widths, the bare help's time, an unknown
+            # command, --json, a list in 80 columns, its validate group, no colour
+            # piped. ok, fail, warn, skip; exit 1 on a fail (--strict: a warn too).
+            #
+            # Method anfs.tool.validate.tool (anfs tool validate tool). Grant: read. Package: anfs/tool.
+            # Experimental: it may change or go in any release.
+            #
+            # @param all [Boolean] Every row, the ok ones too
+            # @param strict [Boolean] A warning fails too (exit 1)
+            # @param staged [Boolean] Those the index changes, as staged
+            # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
+            # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
+            #   (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+            # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+            # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+            # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+            # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+            # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+            # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param package [String, Numeric, Array<String, Numeric>] A package (a name, <org>/<name>, or its
+            #   directory) (required; the argument package...)
+            # @return [Array<ToolResult>] a row each: the fields are ToolResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def tool(
+              package:,
+              all: nil,
+              strict: nil,
+              staged: nil,
+              at: nil,
+              repo: nil,
+              yes: nil,
+              thing: nil,
+              rule: nil,
+              status: nil,
+              detail: nil,
+              file: nil,
+              line: nil,
+              field: nil,
+              fix: nil,
+              tool: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              &
+            )
+              params = {
+                "all" => all,
+                "strict" => strict,
+                "staged" => staged,
+                "at" => at,
+                "repo" => repo,
+                "yes" => yes,
+                "thing" => thing,
+                "rule" => rule,
+                "status" => status,
+                "detail" => detail,
+                "file" => file,
+                "line" => line,
+                "field" => field,
+                "fix" => fix,
+                "tool" => tool,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "package" => package
+              }
+              call("anfs.tool.validate.tool", params, &)
+            end
+
+            # Its settings: each one declared; what the environment overrides
+            #
+            # Its settings: a name its local file or the environment sets that it does
+            # not declare (a typo, a setting gone), and a setting the environment
+            # overrides. Never a value.
+            #
+            # Method anfs.tool.validate.config (anfs tool validate config). Grant: read. Package: anfs/tool.
+            # Experimental: it may change or go in any release.
+            #
+            # @param all [Boolean] Every row, the ok ones too
+            # @param strict [Boolean] A warning fails too (exit 1)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+            # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+            # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+            # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+            # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+            # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+            # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+            #   argument [pattern...])
+            # @return [Array<ConfigResult>] a row each: the fields are ConfigResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def config(
+              all: nil,
+              strict: nil,
+              yes: nil,
+              thing: nil,
+              rule: nil,
+              status: nil,
+              detail: nil,
+              file: nil,
+              line: nil,
+              field: nil,
+              fix: nil,
+              tool: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              pattern: nil,
+              &
+            )
+              params = {
+                "all" => all,
+                "strict" => strict,
+                "yes" => yes,
+                "thing" => thing,
+                "rule" => rule,
+                "status" => status,
+                "detail" => detail,
+                "file" => file,
+                "line" => line,
+                "field" => field,
+                "fix" => fix,
+                "tool" => tool,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "pattern" => pattern
+              }
+              call("anfs.tool.validate.config", params, &)
+            end
           end
         end
       end

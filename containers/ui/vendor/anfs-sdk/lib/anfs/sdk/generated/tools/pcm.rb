@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # containers: podman compose services, with their config and dependencies
       #
-      # The tool pcm (anfs/pcm). pcm: 21 methods, the groups snapshot, machine, config, git.
+      # The tool pcm (anfs/pcm). pcm: 20 methods, the groups snapshot, machine, config, git, validate.
       class Pcm < ::Anfs::SDK::Tool
         # The pcm snapshot commands
         def snapshot
@@ -28,6 +28,11 @@ module Anfs
         # The pcm git commands
         def git
           @git ||= Git.new(@client)
+        end
+
+        # The pcm validate commands
+        def validate
+          @validate ||= Validate.new(@client)
         end
 
         # The result of pcm.list: a row with the fields container (String, nil), description (String, nil),
@@ -223,6 +228,9 @@ module Anfs
         # @param toolkit [String, Array<String>] Only the rows whose toolkit matches: globs (--toolkit=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+        #   result is then {rows, next_cursor}
+        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
         # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
         #   argument [pattern...])
         # @return [Array<ListResult>] a row each: the fields are ListResult's
@@ -243,6 +251,8 @@ module Anfs
           toolkit: nil,
           sort: nil,
           columns: nil,
+          limit: nil,
+          after: nil,
           pattern: nil,
           &
         )
@@ -261,6 +271,8 @@ module Anfs
             "toolkit" => toolkit,
             "sort" => sort,
             "columns" => columns,
+            "limit" => limit,
+            "after" => after,
             "pattern" => pattern
           }
           call("pcm.list", params, &)
@@ -337,12 +349,15 @@ module Anfs
 
         # Validate and start services
         #
-        # Validate and start services; <org>/ is every service that
-        # organisation defines (`anfs source install` uses this)
+        # Validate (pcm validate container) and start services; <org>/ is every
+        # service that organisation defines (`anfs source install` uses this).
+        # -n prints up's plan for them and changes nothing; a whole source/ asks
+        # after it
         #
         # Method pcm.install (pcm install). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
+        # @param dry_run [Boolean] Print up's plan for them (ppm's for their packages too); change nothing
         # @param yes [Boolean] Do not ask before installing a whole source/
         # @param service_spec [String, Numeric, Array<String, Numeric>] (required; the argument
         #   service-spec...)
@@ -351,10 +366,12 @@ module Anfs
         #   is then {"exit" => 0}
         def install(
           service_spec:,
+          dry_run: nil,
           yes: nil,
           &
         )
           params = {
+            "dry_run" => dry_run,
             "yes" => yes,
             "service_spec" => service_spec
           }
@@ -366,12 +383,15 @@ module Anfs
         # Start services (detached) and what they depend on: a line for each, and
         # next: what to run. In a project, none named is the project; a name of its
         # file's is that compose service. What podman compose, varlock and the hooks
-        # print goes to the run's log; -v shows it. Other options go on to podman
+        # print goes to the run's log; -v shows it. -n prints the plan (the podman
+        # machine, packages, networks, directories, edges, each service started and
+        # each bind hook) and changes nothing. Other options go on to podman
         # compose
         #
         # Method pcm.up (pcm up). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
+        # @param dry_run [Boolean] Print the plan: what starts, is made or bound, and why; change nothing
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param service [String, Numeric, Array<String, Numeric>] (the argument [service...])
         # @param passthrough [Array<String>] Words the command passes on, appended as given
@@ -379,12 +399,14 @@ module Anfs
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def up(
+          dry_run: nil,
           yes: nil,
           service: nil,
           passthrough: nil,
           &
         )
           params = {
+            "dry_run" => dry_run,
             "yes" => yes,
             "service" => service,
             "passthrough" => passthrough
@@ -399,11 +421,13 @@ module Anfs
         # a project, none named is the project; a name of its file's is that compose
         # service. up and run build an image only when it is not there: build is how a
         # changed Containerfile reaches them. What podman compose prints goes to the
-        # run's log; -v shows it. Other options go on to podman compose build
+        # run's log; -v shows it. -n prints each image it would build and changes
+        # nothing. Other options go on to podman compose build
         #
         # Method pcm.build (pcm build). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
+        # @param dry_run [Boolean] Print the images it would build; change nothing
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param service [String, Numeric, Array<String, Numeric>] (the argument [service...])
         # @param passthrough [Array<String>] Words the command passes on, appended as given
@@ -411,12 +435,14 @@ module Anfs
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def build(
+          dry_run: nil,
           yes: nil,
           service: nil,
           passthrough: nil,
           &
         )
           params = {
+            "dry_run" => dry_run,
             "yes" => yes,
             "service" => service,
             "passthrough" => passthrough
@@ -427,12 +453,14 @@ module Anfs
         # Stop services
         #
         # Stop services; refuses if running services depend on them; in a
-        # project, none named is the project; other options go on to podman compose
+        # project, none named is the project. -n prints what stops (dependents
+        # first) and changes nothing; other options go on to podman compose
         #
         # Method pcm.down (pcm down; aliases: stop). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param force [Boolean] Stop the dependents first
+        # @param dry_run [Boolean] Print what stops and what it leaves; change nothing
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param service [String, Numeric, Array<String, Numeric>] (the argument [service...])
         # @param passthrough [Array<String>] Words the command passes on, appended as given
@@ -441,6 +469,7 @@ module Anfs
         #   is then {"exit" => 0}
         def down(
           force: nil,
+          dry_run: nil,
           yes: nil,
           service: nil,
           passthrough: nil,
@@ -448,6 +477,7 @@ module Anfs
         )
           params = {
             "force" => force,
+            "dry_run" => dry_run,
             "yes" => yes,
             "service" => service,
             "passthrough" => passthrough
@@ -495,12 +525,14 @@ module Anfs
         # Run the service's bind hook for a consumer that is not a pcm
         # resource (a host-run app), as up runs it for a dependent: starts the service
         # if it is not running, waits for it to be healthy; settings are key=value args.
-        # Prints the hook's KEY=VALUE lines (secrets: never logged); --json, an object
+        # Prints the hook's KEY=VALUE lines (secrets: never logged); --json, an object.
+        # -n prints the plan (up's, when it is not running) and runs no hook
         #
         # Method pcm.bind (pcm bind). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param as [String, Numeric] PCM_DEPENDENT, who it is for (default: external) (NAME)
+        # @param dry_run [Boolean] Print the plan: its start, if needed, and the hook; change nothing
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param service [String, Numeric] (required; the argument service)
         # @param setting [String, Numeric, Array<String, Numeric>] (the argument [setting...])
@@ -510,12 +542,14 @@ module Anfs
         def bind(
           service:,
           as: nil,
+          dry_run: nil,
           yes: nil,
           setting: nil,
           &
         )
           params = {
             "as" => as,
+            "dry_run" => dry_run,
             "yes" => yes,
             "service" => service,
             "setting" => setting
@@ -527,12 +561,13 @@ module Anfs
         #
         # Run the service's unbind hook for that consumer, with the
         # same settings; a service that is not running is not started (what
-        # it bound is left in place, exit 1)
+        # it bound is left in place, exit 1). -n prints the hook it would run
         #
         # Method pcm.unbind (pcm unbind). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param as [String, Numeric] PCM_DEPENDENT, who it was for (default: external) (NAME)
+        # @param dry_run [Boolean] Print the hook it would run; change nothing
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param service [String, Numeric] (required; the argument service)
         # @param setting [String, Numeric, Array<String, Numeric>] (the argument [setting...])
@@ -542,12 +577,14 @@ module Anfs
         def unbind(
           service:,
           as: nil,
+          dry_run: nil,
           yes: nil,
           setting: nil,
           &
         )
           params = {
             "as" => as,
+            "dry_run" => dry_run,
             "yes" => yes,
             "service" => service,
             "setting" => setting
@@ -579,6 +616,9 @@ module Anfs
         # @param oneoff [String, Array<String>] Only the rows whose oneoff matches: globs (--oneoff=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+        #   result is then {rows, next_cursor}
+        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
         # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
         #   argument [pattern...])
         # @return [Array<PsResult>] a row each: the fields are PsResult's
@@ -597,6 +637,8 @@ module Anfs
           oneoff: nil,
           sort: nil,
           columns: nil,
+          limit: nil,
+          after: nil,
           pattern: nil,
           &
         )
@@ -613,6 +655,8 @@ module Anfs
             "oneoff" => oneoff,
             "sort" => sort,
             "columns" => columns,
+            "limit" => limit,
+            "after" => after,
             "pattern" => pattern
           }
           call("pcm.ps", params, &)
@@ -777,11 +821,14 @@ module Anfs
         # Recreate the service from a snapshot or its resource
         #
         # Recreate the service from a snapshot, or from its resource
-        # with fresh data; replaces its data
+        # with fresh data; replaces its data. -n prints the plan (its stop, the data
+        # replaced, up's plan) and changes nothing; without -y the same plan comes
+        # before the question
         #
         # Method pcm.reset (pcm reset). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
+        # @param dry_run [Boolean] Print the plan: its stop, the data replaced, up's plan; change nothing
         # @param yes [Boolean] Do not ask before replacing its data
         # @param service [String, Numeric] (required; the argument service)
         # @param snapshot [String, Numeric] (the argument [snapshot])
@@ -790,11 +837,13 @@ module Anfs
         #   is then {"exit" => 0}
         def reset(
           service:,
+          dry_run: nil,
           yes: nil,
           snapshot: nil,
           &
         )
           params = {
+            "dry_run" => dry_run,
             "yes" => yes,
             "service" => service,
             "snapshot" => snapshot
@@ -835,6 +884,9 @@ module Anfs
         #   (--blocked_by=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+        #   result is then {rows, next_cursor}
+        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
         # @param service_arg [String, Numeric, Array<String, Numeric>] (the argument [service...])
         # @return [Array<OutdatedResult>] a row each: the fields are OutdatedResult's
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -855,6 +907,8 @@ module Anfs
           blocked_by: nil,
           sort: nil,
           columns: nil,
+          limit: nil,
+          after: nil,
           service_arg: nil,
           &
         )
@@ -874,6 +928,8 @@ module Anfs
             "blocked_by" => blocked_by,
             "sort" => sort,
             "columns" => columns,
+            "limit" => limit,
+            "after" => after,
             "service_arg" => service_arg
           }
           call("pcm.outdated", params, &)
@@ -921,31 +977,6 @@ module Anfs
             "service" => service
           }
           call("pcm.upgrade", params, &)
-        end
-
-        # Check resources (all if none given); up runs it first
-        #
-        # Check resources against pcm conventions (all if none given; in a
-        # project, the project); `up` runs it before starting anything
-        #
-        # Method pcm.validate (pcm validate). Grant: read. Package: anfs/pcm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param service [String, Numeric, Array<String, Numeric>] (the argument [service...])
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def validate(
-          yes: nil,
-          service: nil,
-          &
-        )
-          params = {
-            "yes" => yes,
-            "service" => service
-          }
-          call("pcm.validate", params, &)
         end
 
         # Write a starter compose.yml here: one service, pcm's keys commented
@@ -998,6 +1029,9 @@ module Anfs
           # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param service [String, Numeric] (required; the argument service)
           # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1009,6 +1043,8 @@ module Anfs
             status: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             &
           )
             params = {
@@ -1017,6 +1053,8 @@ module Anfs
               "status" => status,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "service" => service
             }
             call("pcm.snapshot.list", params, &)
@@ -1025,11 +1063,13 @@ module Anfs
           # Save the service as it is
           #
           # Save the service as it is: containers committed to images, its data
-          # copied; with no name, named for the time
+          # copied; with no name, named for the time. -n prints the plan and changes
+          # nothing; replacing one of that name asks after it
           #
           # Method pcm.snapshot.create (pcm snapshot create). Grant: write. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: each image committed, the data copied; change nothing
           # @param yes [Boolean] Do not ask before replacing a snapshot of that name
           # @param service [String, Numeric] (required; the argument service)
           # @param snapshot [String, Numeric] (the argument [snapshot])
@@ -1038,11 +1078,13 @@ module Anfs
           #   is then {"exit" => 0}
           def create(
             service:,
+            dry_run: nil,
             yes: nil,
             snapshot: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "service" => service,
               "snapshot" => snapshot
@@ -1053,11 +1095,13 @@ module Anfs
           # Delete a snapshot
           #
           # Delete a snapshot: its images and its data. Not the active one (pcm
-          # reset the service first)
+          # reset the service first). -n prints what goes and changes nothing; without
+          # -y the same plan comes before the question
           #
           # Method pcm.snapshot.remove (pcm snapshot remove; aliases: rm). Grant: write. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the images, data and record that go; change nothing
           # @param yes [Boolean] Do not ask before deleting
           # @param service [String, Numeric] (required; the argument service)
           # @param snapshot [String, Numeric] (required; the argument snapshot)
@@ -1067,10 +1111,12 @@ module Anfs
           def remove(
             service:,
             snapshot:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "service" => service,
               "snapshot" => snapshot
@@ -1084,22 +1130,26 @@ module Anfs
           # Stop, resize and start the podman machine
           #
           # Stop, resize and start the podman machine; no size is what
-          # runs needs (container.yml memory:) plus headroom. Confirms when containers run
+          # runs needs (container.yml memory:) plus headroom. Confirms when containers
+          # run, after the plan; -n prints the plan and changes nothing
           #
           # Method pcm.machine.resize (pcm machine resize). Grant: write. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: the stop, the size, the start; change nothing
           # @param yes [Boolean] Do not ask before stopping running containers
           # @param size [String, Numeric] (the argument [size])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def resize(
+            dry_run: nil,
             yes: nil,
             size: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "size" => size
             }
@@ -1159,6 +1209,9 @@ module Anfs
           # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
@@ -1174,6 +1227,8 @@ module Anfs
             file: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -1187,6 +1242,8 @@ module Anfs
               "file" => file,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("pcm.config.list", params, &)
@@ -1219,6 +1276,7 @@ module Anfs
           # Method pcm.config.set (pcm config set). Grant: write. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Say what would be set, and where; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1226,10 +1284,12 @@ module Anfs
           #   is then {"exit" => 0}
           def set(
             assignment:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "assignment" => assignment
             }
@@ -1241,6 +1301,7 @@ module Anfs
           # Method pcm.config.unset (pcm config unset). Grant: write. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Say what would be taken out; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1248,10 +1309,12 @@ module Anfs
           #   is then {"exit" => 0}
           def unset(
             setting:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "setting" => setting
             }
@@ -1302,6 +1365,9 @@ module Anfs
           # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param range [String, Numeric] (the argument [range])
           # @return [Array<DiffResult>] a row each: the fields are DiffResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1315,6 +1381,8 @@ module Anfs
             files: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             range: nil,
             &
           )
@@ -1327,6 +1395,8 @@ module Anfs
               "files" => files,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "range" => range
             }
             call("pcm.git.diff", params, &)
@@ -1347,6 +1417,9 @@ module Anfs
           # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<StatusResult>] a row each: the fields are StatusResult's
@@ -1360,6 +1433,8 @@ module Anfs
             files: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -1371,6 +1446,8 @@ module Anfs
               "files" => files,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("pcm.git.status", params, &)
@@ -1479,6 +1556,9 @@ module Anfs
             # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
             # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
             # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
             # @param name [String, Numeric] (the argument [name])
             # @return [Array<ListResult>] a row each: the fields are ListResult's
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1501,6 +1581,8 @@ module Anfs
               files: nil,
               sort: nil,
               columns: nil,
+              limit: nil,
+              after: nil,
               name: nil,
               &
             )
@@ -1522,6 +1604,8 @@ module Anfs
                 "files" => files,
                 "sort" => sort,
                 "columns" => columns,
+                "limit" => limit,
+                "after" => after,
                 "name" => name
               }
               call("pcm.git.history.list", params, &)
@@ -1554,6 +1638,284 @@ module Anfs
               }
               call("pcm.git.history.show", params, &)
             end
+          end
+        end
+
+        # pcm validate: 3 methods
+        class Validate < ::Anfs::SDK::Tool
+          # The result of pcm.validate.container: a row with the fields detail (String, nil), field (String,
+          # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
+          # (String, nil), thing (String, nil), tool (String, nil).
+          ContainerResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # The result of pcm.validate.config: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ConfigResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # The result of pcm.validate.installed: a row with the fields detail (String, nil), field (String,
+          # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
+          # (String, nil), thing (String, nil), tool (String, nil).
+          InstalledResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # Containers against pcm's rules: the definition alone; up runs it first
+          #
+          # Each container named (a name, <org>/<name>, or a checkout's by its
+          # directory: /, ., ~), or every one pcm resolves (in a project, the
+          # project): compose.yml and x-pcm (volumes, privileges, mounts, overrides,
+          # depends_on, ingress), container.yml, .env.schema's shape, the host ports
+          # and hosts it shares with others (from the schema's plain defaults).
+          # Static: no varlock, .env or podman (pcm validate installed has those).
+          # up, install, build and run run it first and refuse on a fail.
+          #
+          # Method pcm.validate.container (pcm validate container). Grant: read. Package: anfs/pcm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param staged [Boolean] Those the index changes, as staged
+          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
+          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
+          #   (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param container [String, Numeric, Array<String, Numeric>] (the argument [container...])
+          # @return [Array<ContainerResult>] a row each: the fields are ContainerResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def container(
+            all: nil,
+            strict: nil,
+            staged: nil,
+            at: nil,
+            repo: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            container: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "staged" => staged,
+              "at" => at,
+              "repo" => repo,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "container" => container
+            }
+            call("pcm.validate.container", params, &)
+          end
+
+          # Its settings: each one declared; what the environment overrides
+          #
+          # Its settings: a name its local file or the environment sets that it does
+          # not declare (a typo, a setting gone), and a setting the environment
+          # overrides. Never a value.
+          #
+          # Method pcm.validate.config (pcm validate config). Grant: read. Package: anfs/pcm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ConfigResult>] a row each: the fields are ConfigResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def config(
+            all: nil,
+            strict: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "pattern" => pattern
+            }
+            call("pcm.validate.config", params, &)
+          end
+
+          # What it put on this machine, against its records
+          #
+          # What it put on this machine (links, files, records), against what it
+          # recorded, read-only: those of the names given, or all.
+          #
+          # Method pcm.validate.installed (pcm validate installed). Grant: read. Package: anfs/pcm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param name [String, Numeric, Array<String, Numeric>] (the argument [name...])
+          # @return [Array<InstalledResult>] a row each: the fields are InstalledResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def installed(
+            all: nil,
+            strict: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            name: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "name" => name
+            }
+            call("pcm.validate.installed", params, &)
           end
         end
       end

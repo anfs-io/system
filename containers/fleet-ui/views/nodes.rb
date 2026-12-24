@@ -35,15 +35,16 @@ module Views
     def row(node)
       tr do
         COLUMNS.each_value do |field|
-          td(data: { sort_value: node[field].to_s }) { field == "node" ? name(node) : plain(node[field].to_s) }
+          value = node.public_send(field).to_s
+          td(data: { sort_value: value }) { field == "node" ? name(node) : plain(value) }
         end
       end
     end
 
     def name(node)
-      a(href: self.class.path(node["node"])) { node["node"].to_s }
+      a(href: self.class.path(node.node)) { node.node.to_s }
       whitespace
-      render Badge.new("this node", tone: :good) if node["this"] == true
+      render Badge.new("this node", tone: :good) if node.this == true
     end
 
     def failed
@@ -82,12 +83,12 @@ module Views
         dl(class: "m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm") do
           FIELDS.each do |key, label|
             dt(class: "text-muted-foreground") { label }
-            dd(class: "m-0 min-w-0 [overflow-wrap:anywhere]") { fact(key, node[key]) }
+            dd(class: "m-0 min-w-0 [overflow-wrap:anywhere]") { fact(key, node.public_send(key)) }
           end
           dt(class: "text-muted-foreground") { "Organisations" }
-          dd(class: "m-0") { organizations(Array(node["organizations"])) }
+          dd(class: "m-0") { organizations(Array(node.organizations)) }
         end
-        p(class: "m-0 mt-3 text-xs text-muted-foreground") { "This node" } if node["this"] == true
+        p(class: "m-0 mt-3 text-xs text-muted-foreground") { "This node" } if node.this == true
       end
     end
 

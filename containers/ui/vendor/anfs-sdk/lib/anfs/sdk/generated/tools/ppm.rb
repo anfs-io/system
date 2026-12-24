@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # packages: your tools and their config, from the anfs sources
       #
-      # The tool ppm. ppm: 12 methods, the groups software, category, file, config, git.
+      # The tool ppm. ppm: 10 methods, the groups software, category, file, config, git, validate.
       class Ppm < ::Anfs::SDK::Tool
         # The ppm software commands
         def software
@@ -33,6 +33,11 @@ module Anfs
         # The ppm git commands
         def git
           @git ||= Git.new(@client)
+        end
+
+        # The ppm validate commands
+        def validate
+          @validate ||= Validate.new(@client)
         end
 
         # The result of ppm.list: a row with the fields by (Array<String>), categories (Array<String>),
@@ -122,26 +127,6 @@ module Anfs
           version: nil
         )
 
-        # The result of ppm.check: a row with the fields layer (String, nil), package (String, nil), path
-        # (String, nil), status (String, nil), target (String, nil).
-        CheckResult = ::Anfs::SDK::Result.define(
-          layer: nil,
-          package: nil,
-          path: nil,
-          status: nil,
-          target: nil
-        )
-
-        # The result of ppm.validate: a row with the fields check (String, nil), detail (String, nil), layer
-        # (String, nil), package (String, nil), status (String, nil).
-        ValidateResult = ::Anfs::SDK::Result.define(
-          check: nil,
-          detail: nil,
-          layer: nil,
-          package: nil,
-          status: nil
-        )
-
         # Available packages, and the version installed
         #
         # Available packages, and the version installed; an installed package no
@@ -175,6 +160,9 @@ module Anfs
         # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+        #   result is then {rows, next_cursor}
+        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
         # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
         #   argument [pattern...])
         # @return [Array<ListResult>] a row each: the fields are ListResult's
@@ -196,6 +184,8 @@ module Anfs
           dir: nil,
           sort: nil,
           columns: nil,
+          limit: nil,
+          after: nil,
           pattern: nil,
           &
         )
@@ -215,6 +205,8 @@ module Anfs
             "dir" => dir,
             "sort" => sort,
             "columns" => columns,
+            "limit" => limit,
+            "after" => after,
             "pattern" => pattern
           }
           call("ppm.list", params, &)
@@ -399,119 +391,6 @@ module Anfs
           call("ppm.show", params, &)
         end
 
-        # Verify every installed package's links on this machine; read-only
-        #
-        # Verify every installed package's links on this machine: each path its
-        # tracker holds is ok, missing, wrong (a link elsewhere), in the way (a
-        # file or a directory there), missing src (the package no longer has the
-        # file) or gone (no source has the package). A higher installed layer's
-        # link is ok for a lower one (layer in --json). Changes nothing. On a
-        # terminal only what is not ok is listed (--all: every path), then a
-        # summary; --json is every path. Exit 1 when any is not ok.
-        #
-        # Method ppm.check (ppm check). Grant: read.
-        # Experimental: it may change or go in any release.
-        #
-        # @param all [Boolean] Every path, the ok ones too
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
-        # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-        # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
-        # @param layer [String, Array<String>] Only the rows whose layer matches: globs (--layer=GLOBS)
-        # @param target [String, Array<String>] Only the rows whose target matches: globs (--target=GLOBS)
-        # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-        # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-        # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
-        #   argument [pattern...])
-        # @return [Array<CheckResult>] a row each: the fields are CheckResult's
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def check(
-          all: nil,
-          yes: nil,
-          package: nil,
-          status: nil,
-          path: nil,
-          layer: nil,
-          target: nil,
-          sort: nil,
-          columns: nil,
-          pattern: nil,
-          &
-        )
-          params = {
-            "all" => all,
-            "yes" => yes,
-            "package" => package,
-            "status" => status,
-            "path" => path,
-            "layer" => layer,
-            "target" => target,
-            "sort" => sort,
-            "columns" => columns,
-            "pattern" => pattern
-          }
-          call("ppm.check", params, &)
-        end
-
-        # Check packages' layers, or a checkout's package.yml
-        #
-        # Each package says its layer in its package.yml (meta: {layer: ...}): core,
-        # agents, common, agents-extensions, fleet, fleet-extensions or person. A
-        # layer may depend on: core on core; agents on core, common and agents;
-        # common on core and common; agents-extensions on those and agents; fleet on
-        # core, common and fleet; fleet-extensions on those and fleet; person on
-        # anything. fail: no layer, an unknown one, or a dependency its layer may not
-        # use; warn: a dependency no source has or with no layer, an extensions
-        # package that depends on nothing of its own layer, a layer by its name
-        # before (anfs, anfs-extensions). Every package of every source, or those named
-        # (<org>/ for an organisation's). A directory (a path: /, ., ~) is a package
-        # in a checkout, not installed: its package.yml's own checks, what anfs tool
-        # check shows: package.yml (it parses, with a version), description (one
-        # quoted line under 80), anfs.min (at or below the anfs it is developed
-        # against). Exit 1 when any fails.
-        #
-        # Method ppm.validate (ppm validate). Grant: read.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
-        # @param check [String, Array<String>] Only the rows whose check matches: globs (--check=GLOBS)
-        # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-        # @param layer [String, Array<String>] Only the rows whose layer matches: globs (--layer=GLOBS)
-        # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
-        # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-        # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-        # @param package_arg [String, Numeric, Array<String, Numeric>] (the argument [package...])
-        # @return [Array<ValidateResult>] a row each: the fields are ValidateResult's
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def validate(
-          yes: nil,
-          package: nil,
-          check: nil,
-          status: nil,
-          layer: nil,
-          detail: nil,
-          sort: nil,
-          columns: nil,
-          package_arg: nil,
-          &
-        )
-          params = {
-            "yes" => yes,
-            "package" => package,
-            "check" => check,
-            "status" => status,
-            "layer" => layer,
-            "detail" => detail,
-            "sort" => sort,
-            "columns" => columns,
-            "package_arg" => package_arg
-          }
-          call("ppm.validate", params, &)
-        end
-
         # A package's dependency tree
         #
         # Method ppm.deps (ppm deps). Grant: read.
@@ -656,6 +535,9 @@ module Anfs
           # @param by_ppm [String, Array<String>] Only the rows whose by_ppm matches: globs (--by_ppm=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
@@ -673,6 +555,8 @@ module Anfs
             by_ppm: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -688,6 +572,8 @@ module Anfs
               "by_ppm" => by_ppm,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("ppm.software.list", params, &)
@@ -715,6 +601,9 @@ module Anfs
           #   (--packages=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
@@ -726,6 +615,8 @@ module Anfs
             packages: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -735,6 +626,8 @@ module Anfs
               "packages" => packages,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("ppm.category.list", params, &)
@@ -745,9 +638,14 @@ module Anfs
         class File < ::Anfs::SDK::Tool
           # Move files no package owns into <org/package> and stow them
           #
+          # Move files no package owns into <org/package> (made when it is new) and
+          # link them from there. -n prints the plan and changes nothing.
+          #
           # Method ppm.file.add (ppm file add). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: the package made, each file copied and linked, each claim
+          #   recorded; change nothing
           # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
           # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -759,12 +657,14 @@ module Anfs
           def add(
             target:,
             file:,
+            dry_run: nil,
             commit: nil,
             no_commit: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "commit" => commit,
               "no_commit" => no_commit,
               "yes" => yes,
@@ -776,9 +676,14 @@ module Anfs
 
           # Copy stowed files into your repo and stow them from there
           #
+          # Copy each linked file into a package of your repo (made when it is new)
+          # and link it from there. -n prints the plan and changes nothing.
+          #
           # Method ppm.file.claim (ppm file claim). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: the package made, each file copied and linked, each claim
+          #   recorded; change nothing
           # @param repo [String, Numeric] Into that organisation's package (default: your own repo's
           #   organisation) (ORG)
           # @param package [String, Numeric] Into that package (org/package names both) (PACKAGE)
@@ -791,6 +696,7 @@ module Anfs
           #   is then {"exit" => 0}
           def claim(
             file:,
+            dry_run: nil,
             repo: nil,
             package: nil,
             commit: nil,
@@ -799,6 +705,7 @@ module Anfs
             &
           )
             params = {
+              "dry_run" => dry_run,
               "repo" => repo,
               "package" => package,
               "commit" => commit,
@@ -811,9 +718,16 @@ module Anfs
 
           # Remove claimed files and restore the original links
           #
+          # Remove each claimed copy and link the file from its owner again (a plain
+          # copy when the owner no longer has it); a package left empty goes. -n
+          # prints the plan and changes nothing; without -y the plan comes before
+          # the question.
+          #
           # Method ppm.file.reset (ppm file reset). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: each link restored, each copy and empty package deleted;
+          #   change nothing
           # @param yes [Boolean] Do not ask before deleting the claimed copies
           # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
           # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
@@ -823,12 +737,14 @@ module Anfs
           #   is then {"exit" => 0}
           def reset(
             file:,
+            dry_run: nil,
             yes: nil,
             commit: nil,
             no_commit: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "commit" => commit,
               "no_commit" => no_commit,
@@ -839,9 +755,15 @@ module Anfs
 
           # Detach files from ppm; keep a local copy stow will not touch
           #
+          # Detach each file from ppm: a link becomes a plain copy of what it shows,
+          # and ppm never links or touches it again. -n prints the plan and changes
+          # nothing.
+          #
           # Method ppm.file.protect (ppm file protect). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: each link made a plain file, each path protected; change
+          #   nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param file [String, Numeric, Array<String, Numeric>] (required; the argument file...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -849,10 +771,12 @@ module Anfs
           #   is then {"exit" => 0}
           def protect(
             file:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "file" => file
             }
@@ -861,9 +785,13 @@ module Anfs
 
           # Let ppm manage the files again
           #
+          # Let ppm manage each file again; it stays as it is until a package links
+          # it (ppm install -f). -n prints the plan and changes nothing.
+          #
           # Method ppm.file.unprotect (ppm file unprotect). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: each path no longer protected; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param file [String, Numeric, Array<String, Numeric>] (required; the argument file...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -871,10 +799,12 @@ module Anfs
           #   is then {"exit" => 0}
           def unprotect(
             file:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "file" => file
             }
@@ -911,6 +841,9 @@ module Anfs
           # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
@@ -926,6 +859,8 @@ module Anfs
             file: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -939,6 +874,8 @@ module Anfs
               "file" => file,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("ppm.config.list", params, &)
@@ -971,6 +908,7 @@ module Anfs
           # Method ppm.config.set (ppm config set). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Say what would be set, and where; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -978,10 +916,12 @@ module Anfs
           #   is then {"exit" => 0}
           def set(
             assignment:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "assignment" => assignment
             }
@@ -993,6 +933,7 @@ module Anfs
           # Method ppm.config.unset (ppm config unset). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Say what would be taken out; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1000,10 +941,12 @@ module Anfs
           #   is then {"exit" => 0}
           def unset(
             setting:,
+            dry_run: nil,
             yes: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "setting" => setting
             }
@@ -1056,6 +999,9 @@ module Anfs
           # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param range [String, Numeric] (the argument [range])
           # @return [Array<DiffResult>] a row each: the fields are DiffResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1070,6 +1016,8 @@ module Anfs
             files: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             range: nil,
             &
           )
@@ -1083,6 +1031,8 @@ module Anfs
               "files" => files,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "range" => range
             }
             call("ppm.git.diff", params, &)
@@ -1104,6 +1054,9 @@ module Anfs
           # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<StatusResult>] a row each: the fields are StatusResult's
@@ -1117,6 +1070,8 @@ module Anfs
             files: nil,
             sort: nil,
             columns: nil,
+            limit: nil,
+            after: nil,
             pattern: nil,
             &
           )
@@ -1128,6 +1083,8 @@ module Anfs
               "files" => files,
               "sort" => sort,
               "columns" => columns,
+              "limit" => limit,
+              "after" => after,
               "pattern" => pattern
             }
             call("ppm.git.status", params, &)
@@ -1244,6 +1201,9 @@ module Anfs
             # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
             # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
             # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
             # @param name [String, Numeric] (the argument [name])
             # @return [Array<ListResult>] a row each: the fields are ListResult's
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1268,6 +1228,8 @@ module Anfs
               files: nil,
               sort: nil,
               columns: nil,
+              limit: nil,
+              after: nil,
               name: nil,
               &
             )
@@ -1291,6 +1253,8 @@ module Anfs
                 "files" => files,
                 "sort" => sort,
                 "columns" => columns,
+                "limit" => limit,
+                "after" => after,
                 "name" => name
               }
               call("ppm.git.history.list", params, &)
@@ -1324,6 +1288,289 @@ module Anfs
               }
               call("ppm.git.history.show", params, &)
             end
+          end
+        end
+
+        # ppm validate: 3 methods
+        class Validate < ::Anfs::SDK::Tool
+          # The result of ppm.validate.package: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          PackageResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # The result of ppm.validate.config: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ConfigResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # The result of ppm.validate.installed: a row with the fields detail (String, nil), field (String,
+          # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
+          # (String, nil), thing (String, nil), tool (String, nil).
+          InstalledResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # Packages against their rules: the manifest, the layer, no depends cycle
+          #
+          # Each package named (a name, <org>/<name>, <org>/ for an organisation's),
+          # or every one: its package.yml (it parses, with a version; a description,
+          # one quoted line under 80; anfs.min at or below the anfs it is developed
+          # against) and its layer (meta: {layer: ...}): core, agents, common,
+          # agents-extensions, fleet, fleet-extensions or person. A layer may depend
+          # on: core on core; agents on core, common and agents; common on core and
+          # common; agents-extensions on those and agents; fleet on core, common and
+          # fleet; fleet-extensions on those and fleet; person on anything. Its
+          # depends: across every source's packages have no cycle (a fail row names
+          # the loop: ppm install cannot order one). A directory (a path: /, ., ~)
+          # is a checkout's package, not installed: its package.yml's rows alone.
+          # --staged: those git's index changes, as staged.
+          #
+          # Method ppm.validate.package (ppm validate package). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param staged [Boolean] Those the index changes, as staged
+          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
+          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
+          #   (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param package [String, Numeric, Array<String, Numeric>] (the argument [package...])
+          # @return [Array<PackageResult>] a row each: the fields are PackageResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def package(
+            all: nil,
+            strict: nil,
+            staged: nil,
+            at: nil,
+            repo: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            package: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "staged" => staged,
+              "at" => at,
+              "repo" => repo,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "package" => package
+            }
+            call("ppm.validate.package", params, &)
+          end
+
+          # Its settings: each one declared; what the environment overrides
+          #
+          # Its settings: a name its local file or the environment sets that it does
+          # not declare (a typo, a setting gone), and a setting the environment
+          # overrides. Never a value.
+          #
+          # Method ppm.validate.config (ppm validate config). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ConfigResult>] a row each: the fields are ConfigResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def config(
+            all: nil,
+            strict: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "pattern" => pattern
+            }
+            call("ppm.validate.config", params, &)
+          end
+
+          # What it put on this machine, against its records
+          #
+          # What it put on this machine (links, files, records), against what it
+          # recorded, read-only: those of the names given, or all.
+          #
+          # Method ppm.validate.installed (ppm validate installed). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param name [String, Numeric, Array<String, Numeric>] (the argument [name...])
+          # @return [Array<InstalledResult>] a row each: the fields are InstalledResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def installed(
+            all: nil,
+            strict: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            name: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "name" => name
+            }
+            call("ppm.validate.installed", params, &)
           end
         end
       end

@@ -19,13 +19,13 @@ Anfs::Plugin.define("nodes", label: "Nodes") do
       fleet, nodes, served = Anfs::Concurrent.all(-> { plugin.read("fleet.show") },
                                                   -> { plugin.read("fleet.node.list") },
                                                   -> { plugin.read(FleetUi::Tailnet::METHOD) })
-      plugin_page("Nodes", Views::Fleet::NodesPage.new(fleet: FleetUi.shaped(fleet, Hash),
+      plugin_page("Nodes", Views::Fleet::NodesPage.new(fleet: FleetUi.shaped(fleet, FleetUi::OBJECT),
                                                        nodes: FleetUi.shaped(nodes, Array),
                                                        tailnet: FleetUi::Tailnet.snapshot(served),
                                                        hosts: Anfs::UIKit.hosts))
     end
     r.get(:fleet_node) do |node|
-      result = FleetUi.shaped(plugin.read("fleet.node.show", "node" => node), Hash)
+      result = FleetUi.shaped(plugin.read("fleet.node.show", "node" => node), FleetUi::OBJECT)
       plugin_page(node, Views::Fleet::Node.new(name: node, result:))
     end
   end
