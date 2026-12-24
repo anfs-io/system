@@ -52,7 +52,7 @@
 #   iso (iso: the ISO catalog and store, lib/anfs/iso.sh)
 #
 # From packages: `anfs <name>`, when anfs declares no such command, execs ~/.local/bin/anfs-<name>
-# with the rest of the line (anfs/anfsd's anfs bus; anfs/dev's anfs tool, callback and hook).
+# with the rest of the line (anfs/anfsd's anfs bus; anfs/tool's anfs tool and callback; anfs/dev's hook).
 # Nothing of a package is sourced into anfs, and a declared command always wins.
 #
 # Cherry-picking within a source is each tool's business: ppm install lgat/rails,

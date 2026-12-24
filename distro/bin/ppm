@@ -278,7 +278,7 @@ _resolve_path() {
 }
 
 # Source ppm's own libraries (PPM_LIB_DIR), then the extensions other packages contribute
-# (PPM_EXT_DIR/<package>/*.sh, e.g. anfs-dev/dev's container.sh, user.sh), by package, then file.
+# (PPM_EXT_DIR/<package>/*.sh, e.g. anfs/ruby's ruby.sh), by package, then file.
 # Under ANFS_WORK each directory is the job's copy where the job has it (anfs_lib_dir,
 # anfs_lib_ext: lib/anfs/paths.sh).
 mapfile -t _ppm_dirs < <(printf '%s\n' "$PPM_LIB_DIR"; anfs_lib_ext ppm)

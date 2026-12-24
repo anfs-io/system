@@ -1,0 +1,18 @@
+version: 0.1.0-dev.1
+author: rjayroach
+description: "For writing tools: anfs tool new and check, anfs callback list, and bats"
+# anfs/tool (anfs-fzo46, the person 2026-12-25: "good for now; maybe we'll change it later"): what
+# a developer (anyone writing tools and packages, anfs itself or their own source) uses and a
+# consumer never does, so a consumer's anfs -h stays short. Each command is an anfs-<name> in
+# ~/.local/bin that anfs runs for `anfs <name>` (core AGENTS.md, "From packages"), on core's
+# libraries: anfs tool (new, check: lib/anfs/tool.sh and its template), anfs callback list
+# (lib/anfs/callbacks.sh). The stack anfs/tool brings it with the anfs-tool skill. Was anfs/dev's.
+depends: [core]
+# bats runs a package's tests (anfs tool new writes one; moved from anfs/node's mise toml,
+# anfs-k61py, then anfs/dev's)
+brew:
+  macos: [bats-core]
+  linux: [bats-core]
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: core

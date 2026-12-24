@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # lib/anfs/callbacks.sh: registering with a tool, and the tool invoking the callbacks of whoever did.
-# Also `anfs log`, the command over log.sh (anfs callback list is anfs/dev's).
+# Also `anfs log`, the command over log.sh (anfs callback list is anfs/tool's).
 # Run: bats packages/core/tests/
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)

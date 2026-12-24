@@ -602,7 +602,7 @@ _tc_code() {
     # every file, as settings.bats reads it (pcm's edges/cloudflare-tunnel has no .sh)
     [[ ! -d "$1/home/.local/lib/$2" ]] || find "$1/home/.local/lib/$2" -type f ! -path '*/template/*'
   fi
-  # a core library the command sources by name for its own work (anfs/dev's anfs-tool: tool.sh),
+  # a core library the command sources by name for its own work (anfs/tool's anfs-tool: tool.sh),
   # beyond the bootstrap's loop: its code too
   local l
   [[ ! -f "$1/home/.local/bin/$2" ]] ||

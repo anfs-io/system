@@ -2204,8 +2204,9 @@ This repo (`anfs/kernel/`) contains:
   extensions' ventoy depend on it).
 - `packages/core/` — what of anfs goes in your home: the settings
   (`~/.config/anfs/anfs.env`), the shell helpers, the git hook pieces
-  (`iso` is anfs/iso's; `anfs hook`, `anfs tool` and `anfs callback` are the developer package's,
-  anfs/dev in the anfs/anfs source). The whole toolkit is the stack `anfs/system` (`stacks/system/`). Its
+  (`iso` is anfs/iso's; `anfs tool` and `anfs callback` are the developer package's, anfs/tool
+  (`packages/tool/`, with the stack `anfs/tool` that adds the anfs-tool skill); `anfs hook`
+  anfs/dev's in the anfs/anfs source). The whole toolkit is the stack `anfs/system` (`stacks/system/`). Its
   `tests/` hold the shared-lib and the `anfs` command's bats suites (Testing; the round trips are
   anfs/anfs's).
 - `packages/ppm/` — ppm's settings (`~/.config/ppm/ppm.env`) and shell integration
@@ -2770,7 +2771,7 @@ anfs_callback_file       <tool>                    # the registrations file
   post_install() { anfs_callback_register wsm "$PPM_CURRENT_PACKAGE" "ovm space apply --callback"; }
   post_remove()  { anfs_callback_unregister wsm "$PPM_CURRENT_PACKAGE"; }
   ```
-- `anfs callback list [pattern...]` (anfs/dev's, a developer's) lists them. It invokes nothing; run the invoking command with `-d`.
+- `anfs callback list [pattern...]` (anfs/tool's, a developer's) lists them. It invokes nothing; run the invoking command with `-d`.
 
 ### Lists and --json (lib/anfs/table.sh)
 
@@ -3214,7 +3215,7 @@ seam by which a package adds a command, and it is anfs's alone:
 - The other tools get no such seam. ppm keeps what is about packages: hook helpers a package links
   into `lib/ppm.d/<package>/` (`anfs/ruby`'s `install_gem`), and no package adds commands there
   (anfs/dev's `ppm container`, `ppm vm` and `ppm user` were the last, deleted in anfs-fzo46).
-- anfs/anfsd's `anfs bus` and `anfs inbox`, and anfs/dev's `anfs tool`, `anfs callback` and `anfs hook` use it (jobs, `anfs work`
+- anfs/anfsd's `anfs bus` and `anfs inbox`, anfs/tool's `anfs tool` and `anfs callback`, and anfs/dev's `anfs hook` use it (jobs, `anfs work`
   until anfs-x11ls, are agm's `agm work`).
 
 **The verbs are the same everywhere.** `list` (alias `ls`), `remove` (alias `rm`), `install`,
@@ -3432,9 +3433,9 @@ is the state, prints its plan as `info` lines, each step an `item` (`would run`,
 
 ### Writing a tool: anfs tool (lib/anfs/tool.sh)
 
-`anfs tool` is anfs/dev's (the developer package, in the anfs/anfs source: `anfs-tool`, with `anfs
-callback` and `anfs hook`; anfs-x11ls), on a developer's machine (`ppm install anfs/dev`), not a
-consumer's; the work is this library's. A new tool starts from the generator, and any tool can be held to the standard's mechanical
+`anfs tool` is anfs/tool's (the developer package, `packages/tool/`: `anfs-tool`, with `anfs
+callback` and bats; anfs-x11ls, anfs-fzo46), on a developer's machine (`stm install anfs/tool`, the
+package and the anfs-tool skill), not a consumer's; the work is this library's. A new tool starts from the generator, and any tool can be held to the standard's mechanical
 rules (units/cli/07; the rules are units/cli/06-ux-review's and the sections above). The
 `skills/anfs-tool` skill is the rest: the rules that need judgement, as MUST, SHOULD, MAY and MUST
 NOT, each pointing here.
@@ -5336,10 +5337,10 @@ source "$_anfs_lib/bash.sh"
   arrays. Convert it when it is next changed, not for its own sake.
 
 **Every tool's command line is `cli.sh`'s**: see "The Command Line" above. An extension declares
-its commands where it defines them: `anfs/dev`'s `container.sh` calls `cli_group container` and
-`cli_cmd "container up" ...` next to `cmd_container_up`.
+its commands where it defines them: `cli_group <group>` and `cli_cmd "<group> <cmd>" ...` next to
+`cmd_<group>_<cmd>` (no package adds ppm commands now; a package's command is an `anfs-<name>`).
 
-Library sourcing in `ppm`: every `*.sh` in `$PPM_LIB_DIR` (`lib/ppm/` beside the `lib/anfs` it loaded: `distro/lib/ppm`), then every `*.sh` of each package's directory in `$PPM_EXT_DIR` (`~/.local/lib/ppm.d/<package>/`: package-contributed extensions, e.g. anfs/dev's `container.sh` and `vm.sh`), by package, then file (`anfs_lib_ext ppm`: under `ANFS_WORK`, the job's copies). A fresh machine gets ppm with the
+Library sourcing in `ppm`: every `*.sh` in `$PPM_LIB_DIR` (`lib/ppm/` beside the `lib/anfs` it loaded: `distro/lib/ppm`), then every `*.sh` of each package's directory in `$PPM_EXT_DIR` (`~/.local/lib/ppm.d/<package>/`: package-contributed extensions, e.g. anfs/ruby's `ruby.sh`), by package, then file (`anfs_lib_ext ppm`: under `ANFS_WORK`, the job's copies). A fresh machine gets ppm with the
 formula; `anfs setup` installs `anfs/ppm` and `anfs/core` with it.
 
 ### Testing

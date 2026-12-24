@@ -1,0 +1,8 @@
+version: 0.1.0
+description: "For writing tools: anfs/tool and the anfs-tool skill"
+# The developer's stack (anfs-fzo46): anfs/tool's commands (anfs tool new and check, anfs callback
+# list, bats) and the skill an agent writing a tool follows (skills/anfs-tool, linked from this
+# source, live). Until a package can ask for its own skills (catalog/03-skills, step 5), a stack
+# asks. `stm remove tool` takes both away again.
+packages: [anfs/tool]
+skills: [anfs/anfs-tool]
