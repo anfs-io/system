@@ -166,6 +166,10 @@ EOF
   run notes git history show HEAD~2
   [[ "$output" == *"Subject: three"* ]]
   [[ "$output" == *"  - b  (removed: 1 file)"* ]]
+  # a commit that touched none of its records: the commit, no records, none of its files
+  ANFS_JSON=1 run notes git history show HEAD~1
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.subject, .records, .files]' <<< "$output")" = '["readme only",[],[]]' ]
 }
 
 @test "history show: the tool's summary (cli_git_show_summary)" {

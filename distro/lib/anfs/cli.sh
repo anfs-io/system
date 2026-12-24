@@ -468,25 +468,28 @@ _cli_git_declare() {
   local o
   local -a opts=(--opt "--repo ${CLI_GIT_REPO_KIND:-dir}: ${CLI_GIT_REPO_HELP:-The repository (default: the current directory)}")
   for o in ${CLI_GIT_OPTS[@]+"${CLI_GIT_OPTS[@]}"}; do opts+=(--opt "$o"); done
+  # a tool's own history table (CLI_GIT_HISTORY_TABLE), else the generic one and its columns
+  local table="${CLI_GIT_HISTORY_TABLE:-}"
+  [[ -n "$table" ]] || table="COMMIT:commit DATE:date BY:author SUBJECT:subject RECORDS:records[]${CLI_GIT_COLUMNS:+ $CLI_GIT_COLUMNS} :sha :time# :trailers{} :files[]"
   cli_group git "Its records in git: history, diff, status, checks"
   cli_group "git history" "The commits that touched its records" --default list
   cli_cmd "git history list" "The commits that touched its records, newest first
 
-The commits (no merges) that changed the files its kinds declare (their
+${CLI_GIT_HISTORY_HELP:-The commits (no merges) that changed the files its kinds declare (their
 files:, else a resource's folder), in the repository: COMMIT DATE BY
 SUBJECT RECORDS, the records each changed. NAME: only that record's.
 --rev: what git log takes (main, v0.5.0..main; default HEAD). --trailer
 KEY[=VALUE]: only commits with that trailer (any value, or that one);
 given again, every one. --since and --until: git's times (2026-12-01,
 \"2 weeks ago\", @<epoch>). --json also: sha, time, trailers (an object:
-each key's values), files." \
+each key's values), files.}" \
     --alias ls --arg "[name]" "${opts[@]}" \
     --opt "--rev rev: The commits git log lists for it (default HEAD)" \
     --opt "--trailer key...: Only commits with this trailer, KEY or KEY=VALUE" \
     --opt "--since time: Made at or after it" \
     --opt "--until time: Made before it" \
     --example "${CLI_TOOL:-tool} git history ls --since '1 week ago'" \
-    --table "COMMIT:commit DATE:date BY:author SUBJECT:subject RECORDS:records[]${CLI_GIT_COLUMNS:+ $CLI_GIT_COLUMNS} :sha :time# :trailers{} :files[]" \
+    --table "$table" \
     --grant read
   cli_cmd "git history show" "One commit as its records: what it changed of each
 

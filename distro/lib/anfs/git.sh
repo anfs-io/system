@@ -26,11 +26,20 @@
 # "<dir>/"), ANFS_GIT_LABEL (its name in messages), ANFS_GIT_ORG and ANFS_GIT_SOURCE (a source's).
 #
 # THE TOOL'S HOOKS (functions it may define; each optional):
-#   cli_git_repo                 above
+#   cli_git_repo                 above; the command (history_list, history_show, diff, status)
+#                                and its arguments are its own ($1, then the rest)
+#   cli_git_history_list         history list whole, the tool's own (dsm: the commits of a
+#                                store's repos that name its items), its table CLI_GIT_HISTORY_TABLE
+#                                and its help CLI_GIT_HISTORY_HELP (cli.sh); called with the
+#                                command's arguments, no scope and no repository resolved
 #   cli_git_history_cells        history list's own columns (CLI_GIT_COLUMNS, cli.sh): the base
 #                                rows on stdin (commit, date, author, subject, records, sha, time,
 #                                trailers, files; ANFS_US between), a line of its cells for each
 #                                on stdout, in order (ppm: the version at each commit)
+#   cli_git_show_records         history show's records besides its files' (dsm: the items the
+#                                commit's trailers name): <sha>, the whole message on stdin;
+#                                lines of <record> US <status> US <summary> on stdout, shown
+#                                first (a record of the files' with the same name is not again)
 #   cli_git_show_summary         history show's record-level summary: <record> <status> <sha>,
 #                                its summary in REPLY (default: how many files); and its own keys
 #                                (CLI_GIT_SHOW_DETAIL) added with detail.sh's field functions
@@ -69,12 +78,16 @@ anfs_git_run() {
   case "$sub" in
     check) _anfs_git_check "$@"; return ;;
   esac
+  if [[ "$sub" == history_list ]] && declare -F cli_git_history_list >/dev/null; then
+    cli_git_history_list "$@"
+    return
+  fi
   if ! anfs_git_scope; then
     # no kind of its has files: nothing to say
     case "$sub" in history_show) ;; *) ! anfs_json_on || echo "[]" ;; esac
     return 0
   fi
-  _anfs_git_repo || return
+  _anfs_git_repo "$sub" "$@" || return
   "_anfs_git_$sub" "$@"
 }
 
@@ -132,7 +145,7 @@ _anfs_git_ere() {
 _anfs_git_repo() {
   ANFS_GIT_DIR="" ANFS_GIT_LABEL=""
   if declare -F cli_git_repo >/dev/null; then
-    cli_git_repo || return
+    cli_git_repo "$@" || return
   else
     local d="${CLI_OPT[repo]:-.}"
     [[ -d "$d" ]] || anfs_die_next "${CLI_TOOL} git -h" "git: $d is no directory"
@@ -304,11 +317,12 @@ _anfs_git_history_show() {
   _anfs_git_rev "$commit"
   out=$(git -C "$ANFS_GIT_DIR" -c core.quotePath=false show --no-color --no-renames \
     --format='%H%x1f%h%x1f%ct%x1f%cs%x1f%an%x1f%s%x1f%(trailers:only,unfold,separator=%x1d)%x1f%x1e%b%x1e' \
-    --name-status "$commit" -- "${_ANFS_GIT_SPECS[@]}" 2>/dev/null) ||
+    --name-status "$commit" 2>/dev/null) ||
     anfs_die "git: $ANFS_GIT_LABEL: cannot show '$commit'"
   head="${out%%$'\x1e'*}" rest="${out#*$'\x1e'}"
   body="${rest%%$'\x1e'*}" rest="${rest#*$'\x1e'}"
   IFS="$ANFS_US" read -r sha short time date author subject trailers _ <<< "$head"
+  local msg="$subject"$'\n\n'"$body"
   body=$(_anfs_git_body "$body")
   anfs_field commit "$short"
   anfs_field sha "$sha"
@@ -325,9 +339,18 @@ _anfs_git_history_show() {
   done
   # the files, as git names their change, and each record's: added (all its files added),
   # removed (all removed), changed
-  local -A rst=() rn=()
+  local -A rst=() rn=() own=()
   local -a order=() files=() fl=()
   local recs
+  # the tool's own records first
+  if declare -F cli_git_show_records >/dev/null; then
+    recs=$(cli_git_show_records "$sha" <<< "$msg") || return
+    while IFS="$ANFS_US" read -r r status summary; do
+      [[ -n "$r" ]] || continue
+      own[$r]=1
+      anfs_entry records "$r" "$status: $summary" status="$status" summary="$summary"
+    done <<< "$recs"
+  fi
   recs=$(while IFS=$'\t' read -r st path; do [[ -z "$path" ]] || printf '%s\t%s\n' "${st:0:1}" "$path"; done <<< "$rest" |
     _anfs_git_by_record files)
   files=()
@@ -338,6 +361,7 @@ _anfs_git_history_show() {
     rn[$r]=${#fl[@]} files+=("${fl[@]}")
   done <<< "$recs"
   for r in ${order[@]+"${order[@]}"}; do
+    [[ -z "${own[$r]:-}" ]] || continue
     status="${rst[$r]}" REPLY=""
     if declare -F cli_git_show_summary >/dev/null; then cli_git_show_summary "$r" "$status" "$sha" || return; fi
     n="${rn[$r]}"
