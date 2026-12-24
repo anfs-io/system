@@ -919,6 +919,7 @@ _tc_dynamic() {
     _tc_row "$t" claims skip "records nobody's claim (no by:, no --by)" "$id" ""
   fi
   _tc_commit "$t" "$id" "$bin"
+  _tc_dry_run "$t" "$id" "$bin"
   _tc_detail "$t" "$id" "$bin"
   _tc_kinds "$t" "$id" "$bin"
   if [[ ${#_TC_COLOR[@]} -gt 0 ]]; then
@@ -956,6 +957,47 @@ _tc_commit() {
     _tc_row "$t" commit warn "says to commit what it wrote (${_TC_COMMIT_HINT% }); declare --writes-source and anfs_wrote" "$id" ""
   else
     _tc_row "$t" commit skip "writes into no source (no --writes-source, no anfs_wrote)" "$id" ""
+  fi
+}
+
+# dry-run (anfs-d955c; core AGENTS.md, "Every change to the machine is shown and reversible"):
+# every command declared --changes (cli.sh: it changes the machine) has -n, --dry-run among its
+# -h's flags. fail: one has none. warn: a command named as a change (install, remove, upgrade,
+# up, down, apply, prune, implode...) is neither declared --changes nor --grant read. skip: it
+# declares none and none is named so. Self-contained (the tool's __changes, __grant and -h), so
+# the rule moves with the check (anfs tool validate, anfs-g2buy).
+# Usage: _tc_dry_run <tool> <id> <bin>
+_TC_CHANGE_WORDS=" install uninstall remove upgrade up down apply prune implode link unlink clean destroy reset "
+_tc_dry_run() {
+  local t="$1" id="$2" bin="$3" name g
+  local -a decl=() non=() undecl=()
+  local -A declared=()
+  _tc_run "$bin" __changes
+  while IFS= read -r -d '' name; do [[ -z "$name" ]] || { decl+=("$name"); declared[$name]=1; }; done < "$_TC_T/out"
+  for name in ${decl[@]+"${decl[@]}"}; do
+    # shellcheck disable=SC2086
+    _tc_run "$bin" $name -h
+    _tc_previews || non+=("$name")
+  done
+  # what is named as a change and declared neither way
+  _tc_run "$bin" __summaries
+  cp "$_TC_T/out" "$_TC_T/summaries"
+  while IFS= read -r -d '' name; do
+    name="${name%%$'\t'*}"
+    [[ -n "$name" && -z "${declared[$name]:-}" && "$_TC_CHANGE_WORDS" == *" ${name##* } "* ]] || continue
+    # shellcheck disable=SC2086
+    _tc_run "$bin" __grant $name
+    g=$(tr '\0' '\n' < "$_TC_T/out" | head -1)
+    [[ "$g" == read ]] || undecl+=("$name")
+  done < "$_TC_T/summaries"
+  if [[ ${#non[@]} -gt 0 ]]; then
+    _tc_row "$t" dry-run fail "changes the machine (--changes), no -n, --dry-run on: $(_tc_some "${non[@]}")" "$id" ""
+  elif [[ ${#undecl[@]} -gt 0 ]]; then
+    _tc_row "$t" dry-run warn "named as a change, not declared --changes (nor --grant read): $(_tc_some "${undecl[@]}")" "$id" ""
+  elif [[ ${#decl[@]} -gt 0 ]]; then
+    _tc_row "$t" dry-run ok "-n on $(_tc_some "${decl[@]}")" "$id" ""
+  else
+    _tc_row "$t" dry-run skip "changes nothing on the machine (no --changes)" "$id" ""
   fi
 }
 

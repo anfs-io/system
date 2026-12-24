@@ -99,6 +99,14 @@ implode` promises the machine back as it was: a change nothing undoes breaks tha
   sets it (`anfs bus status`'s rows, `next:` lines).
 - **What cannot be undone asks first** (`anfs_confirm`, the CLI rules), and says so; a change that
   cannot be undone and is not confirmed is a finding, filed as an item.
+- **Shown before it is made: `-n`** (the person, 2026-12-25, anfs-d955c): every command that
+  changes the machine is declared `cli_cmd ... --changes` and takes `-n` (`--dry-run`): the plan,
+  the same things its run acts on, and nothing changed (its children stubbed or asked only
+  read-only questions). Without `-y` at a terminal the same plan comes before the question.
+  `ppm remove -n` is the shape (links, hooks, each formula and why, backups, brew's cascade); a
+  tool that runs another's change includes that one's `-n` (`stm remove -n`, `pcm remove -n`).
+  `anfs tool check`'s `dry-run` row fails a `--changes` command with no `-n`, and warns on one
+  named as a change (install, remove, up, down, apply, prune, implode...) and not declared.
 
 ## What This Is
 

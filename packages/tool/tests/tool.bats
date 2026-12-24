@@ -216,7 +216,7 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   not grep -q '@test "install' "$SRC/packages/plain/tests/plain.bats"
   ENV_EXTRA="ANFS_TEST_LIB=$LIB" run run_env bats "$d/tests/rec.bats"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [[ "$output" == *"1..13"* ]]
+  [[ "$output" == *"1..14"* ]]
   run anfs tool check "$d"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *$'rec claims\tok\t--by on install remove'* ]]
@@ -399,7 +399,7 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   run anfs tool check "$SRC/packages/demo"
   [[ "$output" == *$'demo json\tok\tvalid: list, config list'* ]]
   # a prune that previews: text under --json fails; through the helpers it passes
-  sed -i.bak 's/^anfs_config_declare$/cli_cmd prune "Delete stale items" --opt "-n --dry-run: Say what would go"\ncmd_prune() { echo "would delete alpha"; }\nanfs_config_declare/' "$b"
+  sed -i.bak 's/^anfs_config_declare$/cli_cmd prune "Delete stale items" --changes --opt "-n --dry-run: Say what would go"\ncmd_prune() { echo "would delete alpha"; }\nanfs_config_declare/' "$b"
   rm -f "$b.bak"
   run anfs tool check "$SRC/packages/demo"
   [ "$status" -eq 1 ]
@@ -409,6 +409,37 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   run anfs tool check "$SRC/packages/demo"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *$'demo json\tok\tvalid: list, config list; JSON only: prune -n'* ]]
+}
+
+@test "check: dry-run: a command declared --changes without -n fails; named as a change, undeclared, warns" {
+  run anfs tool new demo
+  local b="$SRC/packages/demo/home/.local/bin/demo"
+  run anfs tool check "$SRC/packages/demo"
+  [[ "$output" == *$'demo dry-run\tskip\tchanges nothing on the machine (no --changes)'* ]]
+  # declared --changes, no -n: the rule's fail
+  sed -i.bak 's/^anfs_config_declare$/cli_cmd prune "Delete stale items" --changes\ncmd_prune() { :; }\nanfs_config_declare/' "$b"
+  rm -f "$b.bak"
+  run anfs tool check "$SRC/packages/demo"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'demo dry-run\tfail\tchanges the machine (--changes), no -n, --dry-run on: prune'* ]]
+  # with -n it passes
+  sed -i.bak 's/^cli_cmd prune "Delete stale items" --changes$/cli_cmd prune "Delete stale items" --changes --opt "-n --dry-run: Say what would go"/' "$b"
+  rm -f "$b.bak"
+  run anfs tool check "$SRC/packages/demo"
+  [[ "$output" == *$'demo dry-run\tok\t-n on prune'* ]]
+  # a command named as a change that declares neither --changes nor --grant read: warn
+  sed -i.bak 's/^anfs_config_declare$/cli_cmd apply "Apply the items"\ncmd_apply() { :; }\nanfs_config_declare/' "$b"
+  rm -f "$b.bak"
+  run anfs tool check "$SRC/packages/demo"
+  [[ "$output" == *$'demo dry-run\twarn\tnamed as a change, not declared --changes (nor --grant read): apply'* ]]
+  # cli.sh names them: __changes
+  [ "$(run_env "$b" __changes | tr '\0' ' ')" = "prune " ]
+}
+
+@test "check: dry-run: new --records gives install and remove --changes and -n" {
+  run anfs tool new rec --records
+  run anfs tool check "$SRC/packages/rec"
+  [[ "$output" == *$'rec dry-run\tok\t-n on install, remove'* ]]
 }
 
 @test "check: onboard: a question that names a tool, or an id in its prompt, fails" {

@@ -19,6 +19,7 @@
 # DECLARING
 #   cli_cmd <name> "<summary>" [--alias <name>]... [--opt "<spec>"]... [--arg "<spec>"]... [--passthrough] [--asks]
 #           [--grant read [--grant-write-if <option>] | --grant terminal] [--stable] [--writes-source]
+#           [--changes]
 #           [--result text|messages|records]
 #           [--table "<HEADER:key>..."] [--detail "<key[shape][:Label]>..." [--detail-json array|records]]
 #   cli_group <name> "<summary>"       a command that only holds sub-commands
@@ -47,6 +48,11 @@
 #                                      takes --commit and --no-commit, records each path it writes
 #                                      with anfs_wrote, and cli_dispatch commits them once it
 #                                      returns 0 when asked (commit.sh; `anfs tool check`'s commit)
+#   --changes                          the command changes the machine (installs, removes, links,
+#                                      starts, stops, sets, deletes: anything outside a source's
+#                                      records): it takes -n --dry-run, the plan, and changes
+#                                      nothing then (core AGENTS.md, "Every change to the machine
+#                                      is shown and reversible"; `anfs tool check`'s dry-run row)
 #   --asks                             under -i the command asks for what it needs itself
 #                                      (anfs setup: declared questions, anfs_prompt); cli.sh
 #                                      only checks the terminal (77) and -y (64)
@@ -123,6 +129,7 @@
 #                            holds every tool's summaries to the rule below)
 #   __tables                 each --table command's name and its declaration, a NUL after each
 #   __commits                each --writes-source command's name, a NUL after each
+#   __changes                each --changes command's name, a NUL after each
 #   __details                each --detail command's name, its declaration and its --detail-json,
 #                            tab-separated, a NUL after each
 #   __schema                 the commands as the toolkit API's methods, one JSON object (methods.sh)
@@ -251,6 +258,8 @@ declare -gA CLI_STABLE=()
 # name -> 1 when the command writes into a source (cli_cmd --writes-source): it takes --commit and
 # --no-commit, and what it recorded with anfs_wrote is committed at its end when asked (commit.sh)
 declare -gA CLI_WRITES_SOURCE=()
+# name -> 1 when the command changes the machine (cli_cmd --changes): it takes -n, the plan
+declare -gA CLI_CHANGES=()
 # name -> its arguments' help ("spec<US>help" lines) and its examples (one per line)
 declare -gA CLI_ARGHELP=() CLI_EXAMPLES=()
 # Whether this help is the long one (--help, help <command>)
@@ -348,6 +357,7 @@ cli_cmd() {
       --asks) CLI_ASKS[$name]=1; shift ;;
       --stable) CLI_STABLE[$name]=1; shift ;;
       --writes-source) CLI_WRITES_SOURCE[$name]=1; shift ;;
+      --changes) CLI_CHANGES[$name]=1; shift ;;
       --table) table="${2:?cli_cmd $name: --table needs its columns}"; shift 2 ;;
       --detail) detail="${2:?cli_cmd $name: --detail needs its keys}"; shift 2 ;;
       --detail-json) djson="${2:-}"; shift 2 ;;
@@ -1122,6 +1132,13 @@ cli_dispatch() {
     local t
     for t in "${CLI_NAMES[@]}"; do
       [[ -z "${CLI_WRITES_SOURCE[$t]:-}" ]] || printf '%s\0' "$t"
+    done
+    return 0
+  fi
+  if [[ "${1:-}" == __changes ]]; then
+    local t
+    for t in "${CLI_NAMES[@]}"; do
+      [[ -z "${CLI_CHANGES[$t]:-}" ]] || printf '%s\0' "$t"
     done
     return 0
   fi

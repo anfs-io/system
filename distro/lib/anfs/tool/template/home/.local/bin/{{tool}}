@@ -82,16 +82,21 @@ cli_cmd install "Make items, and record who asked for them
 
 Make each item (an empty one, or --description's line, when it is not
 there) and record who asked: --by, a label the caller chooses, stored as
-given (manual when none). An item that is there only gains the claim." \
+given (manual when none). An item that is there only gains the claim.
+-n prints what it would do and changes nothing." --changes \
   --opt "--by CLAIM: Who asks: the caller's label, stored as given (default manual)" \
+  --opt "-n --dry-run: Print what would be made and claimed; change nothing" \
   --opt "--description TEXT: A new item's first line" --arg "item..." \
   --example "{{tool}} install notes --description 'Notes'" \
   --example "{{tool}} install notes --by onboard  # a caller's label"
 cli_cmd remove "Let go of items; removed once nobody asks for them
 
 Drop the claim --by names (manual when none) from each item; an item
-that nobody else asks for is deleted, with its record." --alias rm \
+that nobody else asks for is deleted, with its record. -n prints the
+plan and changes nothing; without -y the plan comes before the question." \
+  --alias rm --changes \
   --opt "--by CLAIM: Whose claim to drop: the label install was given (default manual)" \
+  --opt "-n --dry-run: Print what would be deleted and what kept; change nothing" \
   --opt "-y --yes: Do not ask before removing" --arg "item..." \
   --example "{{tool}} rm notes" --example "{{tool}} rm notes --by onboard"
 #{{else}}
@@ -192,8 +197,15 @@ cmd_install() {
   local by item rec verb
   _claim; by="$REPLY"
   for item; do _item_name "$item"; done
-  _lock
   anfs_item_width "$@"
+  if ${CLI_OPT[dry-run]:-false}; then
+    for item; do
+      if [[ -f "${{TOOL}}_ITEMS/$item" ]]; then anfs_item "$item" "would claim" "for $by (there already)"
+      else anfs_item "$item" "would install" "asked for by $by"; fi
+    done
+    return 0
+  fi
+  _lock
   for item; do
     rec="${{TOOL}}_RECORDS/$item.yml"
     if [[ -f "${{TOOL}}_ITEMS/$item" ]]; then verb=present
@@ -214,9 +226,14 @@ cmd_remove() {
   local by item rec left failed=0 removed=0
   _claim; by="$REPLY"
   for item; do _item_name "$item"; done
+  anfs_item_width "$@"
+  # the plan: -n's, and what the question asks about (without -y, at a terminal)
+  if ${CLI_OPT[dry-run]:-false} || { ! ${CLI_OPT[yes]:-false} && [[ -t 0 ]]; }; then
+    _remove_plan "$by" "$@"
+    ! ${CLI_OPT[dry-run]:-false} || return 0
+  fi
   anfs_confirm "remove drops $by's claim on $*; an item nobody else asks for is deleted" "Let go of $*?"
   _lock
-  anfs_item_width "$@"
   for item; do
     rec="${{TOOL}}_RECORDS/$item.yml"
     if [[ ! -f "$rec" ]]; then anfs_item "$item" failed "not installed"; failed=$((failed + 1)); continue; fi
@@ -233,6 +250,19 @@ cmd_remove() {
   (( $# < 2 && failed == 0 )) ||
     anfs_summary "Let go of $# items: $removed removed, $(( $# - removed - failed )) kept, $failed failed"
   (( failed == 0 )) || exit 1
+}
+
+# What remove <by> <item...> would do, one line each: deleted, kept (who else asks), not installed
+_remove_plan() {
+  local by="$1" item rec left
+  shift
+  for item; do
+    rec="${{TOOL}}_RECORDS/$item.yml"
+    if [[ ! -f "$rec" ]]; then anfs_item "$item" "would skip" "not installed"; continue; fi
+    left=$(anfs_record_by "$rec" | grep -vxF -- "$by" || true)
+    if [[ -z "$left" ]]; then anfs_item "$item" "would remove" "nobody else asks for it"
+    else anfs_item "$item" "would keep" "still asked for by ${left//$'\n'/, }"; fi
+  done
 }
 #{{end}}
 

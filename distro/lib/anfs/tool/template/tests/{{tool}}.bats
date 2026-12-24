@@ -185,6 +185,25 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [[ "$output" == *"notes"*"failed"*"not installed"* ]]
 }
 
+@test "-n: install and remove print the plan and change nothing" {
+  run "$TOOL" install notes -n
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"notes"*"would install"*"asked for by manual"* ]]
+  [ ! -e "$ITEMS/notes" ]
+  "$TOOL" install notes >/dev/null
+  "$TOOL" install notes --by onboard >/dev/null
+  local before
+  before=$(cat "$ITEMS/notes" "$XDG_STATE_HOME/{{tool}}/installed/notes.yml"; find "$XDG_DATA_HOME/{{tool}}" "$XDG_STATE_HOME/{{tool}}" | sort)
+  run "$TOOL" remove notes -n
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"notes"*"would keep"*"still asked for by onboard"* ]]
+  run "$TOOL" remove notes nope --by onboard --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"notes"*"would keep"*"still asked for by manual"* ]]
+  [[ "$output" == *"nope"*"would skip"*"not installed"* ]]
+  [ "$(cat "$ITEMS/notes" "$XDG_STATE_HOME/{{tool}}/installed/notes.yml"; find "$XDG_DATA_HOME/{{tool}}" "$XDG_STATE_HOME/{{tool}}" | sort)" = "$before" ]
+}
+
 @test "remove asks; with no terminal and no -y it stops (77), nothing removed" {
   "$TOOL" install notes >/dev/null
   run "$TOOL" remove notes

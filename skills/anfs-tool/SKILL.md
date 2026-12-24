@@ -145,6 +145,9 @@ tool; a `fail` is not done. A script in `bin/` that is not a tool is named in `p
   as it is done, `-n` the plan (scope.sh's `anfs_scope_note`: a bare name's note likewise). A
   reversible change does not ask (`-i` asks first, as `wsm repo move -i`); an irreversible one
   confirms (`anfs_confirm`, as `wsm rm`).
+- MUST declare a command that changes the machine `--changes` and give it `-n --dry-run`: the
+  plan, the rows its run would act on, and nothing changed; without `-y` at a terminal the same
+  plan comes before the question (`ppm remove -n` is the shape). `anfs tool check`'s `dry-run` row.
 - MUST make every change to the machine or the person's settings reversible, and SHOULD make it
   a package's install so it is shown (AGENTS.md "Every change to the machine is shown and
   reversible"): its reverse in the package's remove hook or the tool's `implode`, what was there
