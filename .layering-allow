@@ -21,8 +21,6 @@ packages/core/home/.config/anfs/anfs.env:ventoy anfs-6g8un # code or its comment
 packages/core/home/.config/sh/10-lib/anfs-hooks.sh:fnox anfs-6g8un # code or its comments
 packages/core/home/.config/sh/10-lib/anfs-shell.sh:fnox anfs-6g8un # code or its comments
 packages/core/home/.config/zsh/20-tools/anfs.zsh:cim anfs-6g8un # code or its comments
-packages/core/home/.local/bin/anfs-work:claude anfs-6g8un # code or its comments
-packages/core/home/.local/bin/iso:ventoy anfs-6g8un # code or its comments
 distro/lib/anfs/callbacks.sh:ovm anfs-6g8un # code or its comments
 distro/lib/anfs/cli.sh:cim anfs-6g8un # code or its comments
 distro/lib/anfs/config.sh:claude anfs-6g8un # code or its comments
@@ -44,21 +42,15 @@ distro/lib/anfs/skill.sh:claude-code anfs-6g8un # code or its comments
 distro/lib/anfs/skill.sh:hermes anfs-6g8un # code or its comments
 distro/lib/anfs/skill.sh:opencode anfs-6g8un # code or its comments
 distro/lib/anfs/skill.sh:pi anfs-6g8un # code or its comments
-distro/lib/anfs/sources.sh:solana anfs-6g8un # code or its comments
 distro/lib/anfs/stacks.sh:1password anfs-6g8un # code or its comments
 distro/lib/anfs/tool.sh:bitwarden anfs-6g8un # code or its comments
 distro/lib/anfs/tool.sh:cim anfs-6g8un # code or its comments
-packages/core/tests/anfs-work.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/core/tests/callbacks.bats:obsidian anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/conf.bats:rpi-imager anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/events.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/events.bats:claudecode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/events.bats:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/gum.bats:1password anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/gum.bats:bitwarden anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/core/tests/interaction.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/core/tests/interaction.bats:claudecode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/core/tests/iso.bats:ventoy anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/onboard.bats:vsm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/registry.bats:cim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/report.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
@@ -72,8 +64,6 @@ packages/core/tests/skill.bats:claude-code anfs-6g8un # tests: a harness or stac
 packages/core/tests/skill.bats:hermes anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/skill.bats:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/skill.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/core/tests/stacks.bats:1password anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/core/tests/tool.bats:cim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/upgrade-leftovers.bats:1password anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/upgrade-leftovers.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/upgrade-leftovers.bats:claude-code anfs-6g8un # tests: a harness or stack name as sample data or env isolation
@@ -174,3 +164,91 @@ stacks/onboard-full/stack.yml:vsm anfs-6g8un # code or its comments
 distro/lib/anfs/setup.sh:herdr anfs-k61py # the agents layer's setup file (comment): goes with the repo split (the agents layer's own repo)
 distro/share/anfs/setup.d/agents.yml:herdr anfs-k61py # the anfs-agents formula's setup installs herdr (decided): the agents layer's file, moves with the repo split
 packages/core/tests/setup.bats:herdr anfs-k61py # tests the agents layer's setup file
+# Listed 2026-12-24 (anfs-fzo46): hits made while core.hooksPath named a runner that was not there
+# (anfs-mku3m's move, repaired in 99e8c4ec), so no pre-commit ran and none was seen
+containers/fleet-ui/.env.schema:telemetry anfs-6g8un # code or its comments
+containers/fleet-ui/app.rb:telemetry anfs-6g8un # code or its comments
+containers/fleet-ui/compose.yml:telemetry anfs-6g8un # code or its comments
+containers/fleet-ui/config.ru:telemetry anfs-6g8un # code or its comments
+containers/fleet-ui/Gemfile:telemetry anfs-6g8un # code or its comments
+containers/fleet-ui/lib/kit.rb:telemetry anfs-6g8un # code or its comments
+containers/fleet-ui/test/app_test.rb:telemetry anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/fleet-ui/views/layout.rb:telemetry anfs-6g8un # code or its comments
+containers/ui/.env.schema:telemetry anfs-6g8un # code or its comments
+containers/ui/app.rb:telemetry anfs-6g8un # code or its comments
+containers/ui/compose.yml:telemetry anfs-6g8un # code or its comments
+containers/ui/config.ru:telemetry anfs-6g8un # code or its comments
+containers/ui/Gemfile:telemetry anfs-6g8un # code or its comments
+containers/ui/lib/anfs.rb:telemetry anfs-6g8un # code or its comments
+containers/ui/test/about_test.rb:telemetry anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/anfs/poller_test.rb:herdr anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/app_test.rb:telemetry anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/error_reports_test.rb:telemetry anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/organizations_test.rb:pim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/organizations_test.rb:telemetry anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/rail_test.rb:telemetry anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/telemetry_page_test.rb:telemetry anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/telemetry_test.rb:telemetry anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/views/anfs_menu.rb:telemetry anfs-6g8un # code or its comments
+containers/ui/views/layout.rb:telemetry anfs-6g8un # code or its comments
+distro/bin/anfs:ovm anfs-6g8un # code or its comments
+distro/lib/anfs/log.sh:claude anfs-6g8un # code or its comments
+distro/lib/anfs/ownership.sh:pim anfs-6g8un # code or its comments
+distro/lib/anfs/service.sh:herdr anfs-6g8un # code or its comments
+install.sh:herdr anfs-6g8un # code or its comments
+packages/agm/home/.local/bin/agm:claude anfs-6g8un # code or its comments
+packages/agm/home/.local/bin/agm:herdr anfs-6g8un # code or its comments
+packages/agm/home/.local/bin/agm:opencode anfs-6g8un # code or its comments
+packages/agm/home/.local/bin/agm:pi anfs-6g8un # code or its comments
+packages/agm/home/.local/lib/agm/sessions.sh:claude anfs-6g8un # code or its comments
+packages/agm/home/.local/lib/agm/sessions.sh:fnox anfs-6g8un # code or its comments
+packages/agm/home/.local/lib/agm/sessions.sh:herdr anfs-6g8un # code or its comments
+packages/agm/home/.local/lib/agm/sessions.sh:opencode anfs-6g8un # code or its comments
+packages/agm/home/.local/lib/agm/sessions.sh:pi anfs-6g8un # code or its comments
+packages/agm/home/.local/lib/agm/work.sh:claude anfs-6g8un # code or its comments
+packages/agm/tests/agm.bats:herdr anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/agm/tests/agm.bats:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/agm/tests/agm.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/agm/tests/interaction.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/agm/tests/interaction.bats:claudecode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/agm/tests/work.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/anfsd/home/.config/anfsd/anfsd.env:telemetry anfs-6g8un # code or its comments
+packages/anfsd/home/.local/bin/anfs-inbox:claude anfs-6g8un # code or its comments
+packages/core/tests/layers.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/core/tests/resolve.bats:pim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/core/tests/source.bats:pim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/core/tests/unit-home.bats:bitwarden anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/core/tests/unit-home.bats:node-exporter anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/cxm/home/.local/bin/cxm:solana anfs-6g8un # code or its comments
+packages/cxm/home/.local/lib/cxm/detectors.yml:elixir anfs-6g8un # code or its comments
+packages/cxm/home/.local/lib/cxm/detectors.yml:ethereum anfs-6g8un # code or its comments
+packages/cxm/home/.local/lib/cxm/detectors.yml:phoenix anfs-6g8un # code or its comments
+packages/cxm/home/.local/lib/cxm/detectors.yml:solana anfs-6g8un # code or its comments
+packages/cxm/tests/cxm.bats:solana anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/dsm/home/.local/lib/dsm/dsm.sh:claude-code anfs-6g8un # code or its comments
+packages/dsm/tests/records.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/dsm/ui/test/fixtures/docs.json:telemetry anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/dsm/ui/test/fixtures/show-roda-apps.json:telemetry anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/dsm/ui/test/fixtures/show-unit-toolkit-api.json:telemetry anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/fleet/ui/test/plugin_test.rb:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/iso/home/.local/bin/iso:ventoy anfs-6g8un # code or its comments
+packages/iso/package.yml:ventoy anfs-6g8un # code or its comments
+packages/iso/tests/iso.bats:ventoy anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/linger/package.yml:herdr anfs-6g8un # code or its comments
+packages/pcm/home/.local/lib/pcm/runtime.sh:telemetry anfs-6g8un # code or its comments
+packages/pcm/home/.local/lib/pcm/validate.sh:telemetry anfs-6g8un # code or its comments
+packages/pcm/tests/overrides.bats:telemetry anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/ppm/tests/anfs-upgrade.bats:pim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/ppm/tests/installed.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/psm/tests/scope.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/psm/tests/scope.bats:claude-code anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/psm/tests/scope.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/stm/tests/stacks.bats:1password anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/tsm/home/.local/lib/tsm/darwin.sh:telemetry anfs-6g8un # code or its comments
+packages/ui/home/.config/anfs-ui/anfs-ui.env:telemetry anfs-6g8un # code or its comments
+packages/ui/home/.local/bin/anfs-ui:claude anfs-6g8un # code or its comments
+packages/ui/home/.local/bin/anfs-ui:telemetry anfs-6g8un # code or its comments
+packages/wsm/tests/home.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+packages/wsm/tests/lease.bats:herdr anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+releases/anfs/release.yml:herdr anfs-6g8un # code or its comments
+tests/ownership.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
