@@ -143,7 +143,9 @@ never writing. Without them each is a `skip` row.
   an action), the noun singular and its kind's (`meta.kinds[].noun`). The verb gives the grant and
   the short form (`ls`, `rm`, `new`, `set`, `mv`, `cp`): MUST NOT declare `--grant read` or
   `--alias`. A verb that is not there: first one that means the same; else add it to the file, in
-  core, with its meaning, before a command uses it. `anfs tool validate`'s `grammar` row.
+  core, with its meaning, before a command uses it. A package with kinds sets `CLI_NOUN` (its first
+  kind's noun) before the declarations and declares that noun in full (`cli_cmd "item list"`,
+  typed `dsm list`, the method `dsm.item.list`). `anfs tool validate`'s `grammar` row.
 - MUST set `CLI_DESCRIPTION` and `CLI_COMMON` (3-6 common commands for the bare overview).
 - MUST put a concept longer than `--help`'s 80 lines in a help topic (`cli_topic`, `topic_<name>`),
   never in `cli_help_epilogue`, which is a line pointing there.

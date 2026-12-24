@@ -61,6 +61,9 @@
 #   THE VERB: the command's last word, a verb of lib/anfs/verbs, gives its grant (a list is a read,
 #   a cd a terminal's, an install a write) and its short form (list: ls, remove: rm, create: new,
 #   update: set, move: mv, copy: cp), in every scope where no command has that name
+#   THE NOUN: CLI_NOUN=item, set before the declarations (its package's first kind's noun), is
+#   implicit at the top level: `cli_cmd "item list"` is typed `dsm list` (or `dsm item list`),
+#   runs cmd_list, and is the method dsm.item.list
 #   --grant read                       only on a command whose last word is no verb yet (its tool's
 #                                      grammar job renames it), or a write verb that only reads:
 #                                      kept, and failed by anfs tool validate's grammar row
@@ -136,6 +139,9 @@
 #   __tables                 each --table command's name and its declaration, a NUL after each
 #   __commits                each --writes-source command's name, a NUL after each
 #   __changes                each --changes command's name, a NUL after each
+#   __grammar                each command's name, full words, declared aliases and grant,
+#                            --changes, --passthrough and CLI_NOUN, US-separated, a NUL after
+#                            each (anfs tool validate's grammar row)
 #   __details                each --detail command's name, its declaration and its --detail-json,
 #                            tab-separated, a NUL after each
 #   __schema                 the commands as the toolkit API's methods, one JSON object (methods.sh)
@@ -322,6 +328,23 @@ declare -gA CLI_VERB_SHORT=() CLI_VERB_SCOPE=() CLI_VERB_MEANING=() CLI_SHORT_VE
 # name -> the grant its declaration gave (--grant read) where its verb gives another: anfs tool
 # validate's grammar row fails it (the verb's is the one used)
 declare -gA CLI_GRANT_DECLARED=()
+# name -> the aliases its declaration gave (--alias), space-separated: anfs tool validate's grammar
+# row fails them (the short forms are the verbs file's)
+declare -gA CLI_ALIAS_DECLARED=()
+# The tool's first kind's noun (anfs-gptfs Q3; set before its declarations, the noun of its
+# package's first meta.kinds): implicit at its top level on the command line only. A command
+# declared `cli_cmd "item list"` is typed `dsm list` (and `dsm item list`), its function cmd_list,
+# its method in the toolkit API dsm.item.list, the noun in full. CLI_FULL: name -> its words with
+# the noun (a command or group declared with it)
+CLI_NOUN="${CLI_NOUN:-}"
+declare -gA CLI_FULL=()
+# A declaration's name, the implicit noun taken off (into REPLY; CLI_FULL keeps the full words)
+_cli_implicit() {
+  REPLY="$1"
+  [[ -n "$CLI_NOUN" && "$1" == "$CLI_NOUN "?* ]] || return 0
+  REPLY="${1#"$CLI_NOUN "}"
+  CLI_FULL[$REPLY]="$1"
+}
 # Whether cli_standard ran: a command declared after it (the validate group's) gets its short form
 # at once
 _CLI_STANDARD_DONE=false
@@ -356,7 +379,8 @@ _cli_verbs_short() {
 # --- Declaring ----------------------------------------------------------------------------
 
 cli_cmd() {
-  local name="$1" summary="${2:-}" parent="" a tok left short long kind table="" detail="" djson="" grant=""
+  local name summary="${2:-}" parent="" a tok left short long kind table="" detail="" djson="" grant=""
+  _cli_implicit "$1"; name="$REPLY"
   shift
   [[ $# -eq 0 ]] || shift
   [[ "$name" != *" "* ]] || parent="${name% *}"
@@ -366,6 +390,7 @@ cli_cmd() {
       --alias)
         a="${2:?cli_cmd $name: --alias needs a name}"
         CLI_ALIAS_TO[${parent:+$parent }$a]="$name"
+        CLI_ALIAS_DECLARED[$name]+="${CLI_ALIAS_DECLARED[$name]:+ }$a"
         [[ " ${CLI_ALIAS_LIST[$name]:-} " == *" $a "* ]] ||
           CLI_ALIAS_LIST[$name]="${CLI_ALIAS_LIST[$name]:+${CLI_ALIAS_LIST[$name]} }$a"
         shift 2
@@ -495,6 +520,8 @@ _cli_decl_err() {
 }
 
 cli_group() {
+  _cli_implicit "$1"
+  set -- "$REPLY" "${@:2}"
   CLI_KIND[$1]=group
   [[ "${3:-}" != --default ]] || CLI_GROUP_DEFAULT[$1]="${4:?cli_group $1: --default needs a sub-command}"
   [[ "${5:-}" != --default-args ]] || CLI_GROUP_DEFAULT_ARGS[$1]=1
@@ -1286,12 +1313,16 @@ _cli_commit_end() {
 # in _CLI_SHIFT. Returns 1 when the first word is no command, 2 when a group's sub-command is
 # missing or unknown (_CLI_NAME is then the group).
 _cli_find() {
-  local w1="${1:-}" w2
+  local w1="${1:-}" w2 noun=0
   _CLI_NAME="" _CLI_SHIFT=0
   [[ -n "$w1" ]] || return 1
+  # the implicit noun typed (dsm item list): the words after it
+  if [[ -n "$CLI_NOUN" && "$w1" == "$CLI_NOUN" && -z "${CLI_KIND[$w1]:-}" && -n "${2:-}" && "${2:-}" != -* ]]; then
+    shift; w1="$1" noun=1
+  fi
   w1="${CLI_ALIAS_TO[$w1]:-$w1}"
   [[ -n "${CLI_KIND[$w1]:-}" ]] || cli_has "$w1" || return 1
-  _CLI_NAME="$w1" _CLI_SHIFT=1
+  _CLI_NAME="$w1" _CLI_SHIFT=$(( 1 + noun ))
   shift
   # a group holds sub-commands, and groups (git history list): down to the command
   while [[ "${CLI_KIND[$_CLI_NAME]:-}" == group ]]; do
@@ -1355,6 +1386,18 @@ cli_dispatch() {
     local t
     for t in "${CLI_NAMES[@]}"; do
       [[ -z "${CLI_WRITES_SOURCE[$t]:-}" ]] || printf '%s\0' "$t"
+    done
+    return 0
+  fi
+  # each command's grammar facts, for anfs tool validate's grammar row: its name, its words with
+  # the implicit noun, the aliases and the grant its declaration gave, whether it is --changes and
+  # --passthrough, and the tool's CLI_NOUN; a unit separator between, a NUL after each
+  if [[ "${1:-}" == __grammar ]]; then
+    local t
+    for t in "${CLI_NAMES[@]}"; do
+      [[ "${CLI_KIND[$t]}" == cmd ]] || continue
+      printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\0' "$t" "${CLI_FULL[$t]:-$t}" "${CLI_ALIAS_DECLARED[$t]:-}" \
+        "${CLI_GRANT_DECLARED[$t]:-}" "${CLI_CHANGES[$t]:+changes}" "${CLI_PASS[$t]:+passthrough}" "$CLI_NOUN"
     done
     return 0
   fi

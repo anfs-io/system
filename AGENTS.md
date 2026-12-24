@@ -3490,7 +3490,13 @@ or the one tool whose verb it is), and its meaning. cli.sh reads it at load: a c
 is its verb's, and its short form (`ls` list, `rm` remove, `new` create, `set` update, `mv` move,
 `cp` copy) is typed beside it in every scope where no command has that name; no tool declares
 one. A new verb is added to the file, in core, before a command uses it; first look for one that
-means the same (a verb that would mean what one there means is that one).
+means the same (a verb that would mean what one there means is that one). The tool's first kind's
+noun is implicit on the command line: it sets `CLI_NOUN=item` before its declarations, declares
+`cli_cmd "item list"` (and `"item log create"`, a sub-resource), and the command is typed `dsm
+list` (or `dsm item list`), runs `cmd_list`, and is the method `dsm.item.list`, the noun in full.
+`anfs tool validate`'s `grammar` row holds a tool to it: the last word a verb (not its short form),
+every noun one its package's kinds name, no `--alias`, no `--grant read`, a `-n` verb
+`--changes`, and `CLI_NOUN` its first kind's noun.
 
 **The verbs are the same everywhere.** `list` (typed `ls`), `remove` (typed `rm`), `install`,
 `show`, `path`, `cd`, `validate`, `implode`, at the top level and in groups (`psm agent list`,

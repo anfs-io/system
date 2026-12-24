@@ -439,6 +439,29 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   [ "$(run_env "$b" __changes | tr '\0' ' ')" = "prune config set config unset " ]
 }
 
+@test "validate: grammar: the template is [noun] verb; a noun alone, a short form's name, --alias, --grant read, a -n verb without --changes, CLI_NOUN fail" {
+  run anfs tool new gram
+  local d="$SRC/packages/gram" b="$SRC/packages/gram/home/.local/bin/gram"
+  run anfs tool validate "$d"
+  [[ "$output" == *$'gram\tgrammar\tok\t[noun] verb, from lib/anfs/verbs'* ]]
+  sed -i.bak 's/^anfs_config_declare$/cli_cmd items "The items"\ncmd_items() { :; }\ncli_cmd new "A new item"\ncmd_new() { :; }\ncli_cmd count "How many" --alias n --grant read\ncmd_count() { :; }\ncli_cmd prune "Stale items go"\ncmd_prune() { :; }\ncli_cmd "status install" "A verb first"\ncmd_status_install() { :; }\nanfs_config_declare/' "$b"
+  rm -f "$b.bak"
+  run anfs tool validate "$d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'gram\tgrammar\tfail\tno verb last: items; named by a short form (declare the verb): new (create); a verb before its noun: status install; --alias (the verb\'s short form, or none): count (n); --grant (the verb\'s): count; its verb takes -n, not --changes: prune'* ]]
+  # a package with kinds declares its first kind's noun; a noun no kind names fails
+  printf 'meta:\n  kinds:\n    - {name: grams, noun: gram, type: entries}\n' >> "$d/package.yml"
+  sed -i.bak 's/^anfs_config_declare$/cli_group widget "Widgets"\ncli_cmd "widget list" "Widgets"\ncmd_widget_list() { :; }\nanfs_config_declare/' "$b"
+  rm -f "$b.bak"
+  run anfs tool validate "$d"
+  [[ "$output" == *"a noun no kind of its package names: widget list (widget); "* ]]
+  [[ "$output" == *"; no CLI_NOUN (its first kind's noun: gram)"* ]]
+  sed -i.bak 's/^CLI_TOOL=gram$/CLI_TOOL=gram CLI_NOUN=gadget/' "$b"
+  rm -f "$b.bak"
+  run anfs tool validate "$d"
+  [[ "$output" == *"CLI_NOUN gadget is not its first kind's noun (gram)"* ]]
+}
+
 @test "validate: dry-run: new --records gives install and remove --changes and -n" {
   run anfs tool new rec --records
   run anfs tool validate "$SRC/packages/rec"

@@ -259,8 +259,10 @@ _am_result_schema() {
 # One method object (OpenRPC), into REPLY
 _am_method() {
   local name="$1" summary="$2" mname s desc="" p kind d1 d2 schema req params="" result aliases="" a how
-  # a method's words are identifiers: a command's - is _ (bus test-notify: anfs.bus.test_notify)
-  mname="${name//-/_}"
+  # a method's words are identifiers: a command's - is _ (bus test-notify: anfs.bus.test_notify);
+  # the implicit noun in full (dsm list: dsm.item.list)
+  mname="${CLI_FULL[$name]:-$name}"
+  mname="${mname//-/_}"
   mname="${CLI_TOOL// /.}.${mname// /.}"
   s="${summary%%$'\n'*}"
   if [[ "$summary" == *$'\n'* ]]; then
@@ -376,7 +378,12 @@ cli_method_argv() {
   local -a opts=() pos=() pass=() vals=()
   local -A given=() at=()
   _am_commands
-  for p in ${_AM_CMDS[@]+"${_AM_CMDS[@]}"}; do [[ "${p//-/_}" != "${name//-/_}" ]] || { found=true name=$p; break; }; done
+  for p in ${_AM_CMDS[@]+"${_AM_CMDS[@]}"}; do
+    f="${CLI_FULL[$p]:-}"
+    [[ "${p//-/_}" == "${name//-/_}" || ( -n "$f" && "${f//-/_}" == "${name//-/_}" ) ]] || continue
+    found=true name=$p
+    break
+  done
   if ! $found; then
     _am_argv_fail unknown "${CLI_TOOL} has no command '${name}'"
     return 0
@@ -397,7 +404,7 @@ cli_method_argv() {
     p="${_AM_RAW[_AM_I]}" tag="${_AM_RAW[_AM_I + 1]}" n="${_AM_RAW[_AM_I + 2]}"
     _AM_I=$(( _AM_I + 3 ))
     if [[ -z "${_AM_PK[$p]:-}" ]]; then
-      _am_argv_fail invalid "unknown param '$p' (${CLI_TOOL// /.}.${name// /.}: ${_AM_P[*]})"
+      _am_argv_fail invalid "unknown param '$p' (${CLI_TOOL// /.}.${CLI_FULL[$name]:-$name}: ${_AM_P[*]})"
       return 0
     fi
     if [[ "$tag" == '!!null' ]]; then _AM_I=$(( _AM_I + 1 )); continue; fi

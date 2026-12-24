@@ -935,6 +935,77 @@ _tc_dynamic() {
   fi
 }
 
+# grammar (anfs-gptfs; core AGENTS.md, "The verbs"): every command is [<noun> [<sub-noun>]] <verb>,
+# its verb one of lib/anfs/verbs (cli.sh's CLI_VERB_*). fail: a last word that is no verb (a noun
+# alone: a list or a show), a verb before its noun (new item), a noun its package's kinds name
+# nowhere (every word but the verb: the kinds register's and package.yml's nouns, CLI_NOUN), an
+# --alias or a --grant read in a declaration (the verb gives both; --grant terminal is a
+# command's own), an action the verbs file says takes -n not declared --changes, a CLI_NOUN that
+# is not its first kind's noun, or none where the package declares kinds (the noun is declared:
+# cli.sh takes it off the command line). A command named by a short form (session new) names
+# the verb instead (session create, typed new). Outside the grammar: help, completion, the git, config and
+# validate groups, plumbing (__*), the API (rpc), dsm's index, env (what a shell evals), shell
+# init, and a --passthrough command named for the CLI it wraps (its last word no verb).
+# Usage: _tc_grammar <tool> <bin> <noun>...
+_tc_grammar() {
+  local t="$1" bin="$2" name full aliases grant changes pass noun w last first rest
+  shift 2
+  local -a nonverb=() short=() before=() undeclared=() alias=() granted=() nodry=() wrapped=()
+  local -A known=()
+  for w in "$@"; do known[$w]=1; done
+  _tc_run "$bin" __grammar
+  if (( _TC_RC != 0 )) || [[ ! -s "$_TC_T/out" ]]; then
+    _tc_row "$t" grammar skip "its commands could not be read (__grammar: exit $_TC_RC)"
+    return 0
+  fi
+  local said=""
+  while IFS=$'\x1f' read -r -d '' name full aliases grant changes pass noun; do
+    [[ -n "$name" ]] || continue
+    if [[ -z "$said" ]]; then
+      said=1
+      if [[ -n "$noun" ]]; then
+        known[$noun]=1
+        [[ $# -eq 0 || "$noun" == "$1" ]] || _TC_GRAMMAR_NOUN="CLI_NOUN $noun is not its first kind's noun ($1)"
+      elif [[ $# -gt 0 ]]; then
+        _TC_GRAMMAR_NOUN="no CLI_NOUN (its first kind's noun: $1)"
+      fi
+    fi
+    case "$name" in help|completion|git|git\ *|config\ *|validate\ *|__*|*\ __*|rpc|index|env|*\ env|shell\ init) continue ;; esac
+    last="${full##* }" first="${full%% *}"
+    [[ -z "$aliases" ]] || alias+=("$name ($aliases)")
+    [[ "$grant" != read && "$grant" != write ]] || granted+=("$name")
+    if [[ -z "${CLI_VERB_KIND[$last]:-}" ]]; then
+      if [[ -n "${CLI_SHORT_VERB[$last]:-}" ]]; then short+=("$name (${CLI_SHORT_VERB[$last]})")
+      elif [[ -n "$pass" ]]; then wrapped+=("$name")
+      else nonverb+=("$name")
+      fi
+      continue
+    fi
+    [[ -z "${CLI_VERB_DRY[$last]:-}" || -n "$changes" ]] || nodry+=("$name")
+    [[ "$full" == *" "* ]] || continue
+    rest="${full% *}"
+    if [[ -z "${known[$first]:-}" && -n "${CLI_VERB_KIND[$first]:-}" ]]; then before+=("$name"); continue; fi
+    for w in $rest; do
+      [[ -n "${known[$w]:-}" ]] || { undeclared+=("$name ($w)"); break; }
+    done
+  done < "$_TC_T/out"
+  local -a fails=()
+  [[ ${#nonverb[@]} -eq 0 ]] || fails+=("no verb last: $(_tc_some "${nonverb[@]}")")
+  [[ ${#short[@]} -eq 0 ]] || fails+=("named by a short form (declare the verb): $(_tc_some "${short[@]}")")
+  [[ ${#before[@]} -eq 0 ]] || fails+=("a verb before its noun: $(_tc_some "${before[@]}")")
+  [[ ${#undeclared[@]} -eq 0 ]] || fails+=("a noun no kind of its package names: $(_tc_some "${undeclared[@]}")")
+  [[ ${#alias[@]} -eq 0 ]] || fails+=("--alias (the verb's short form, or none): $(_tc_some "${alias[@]}")")
+  [[ ${#granted[@]} -eq 0 ]] || fails+=("--grant (the verb's): $(_tc_some "${granted[@]}")")
+  [[ ${#nodry[@]} -eq 0 ]] || fails+=("its verb takes -n, not --changes: $(_tc_some "${nodry[@]}")")
+  [[ -z "${_TC_GRAMMAR_NOUN:-}" ]] || fails+=("$_TC_GRAMMAR_NOUN")
+  _TC_GRAMMAR_NOUN=""
+  if [[ ${#fails[@]} -gt 0 ]]; then
+    _tc_row "$t" grammar fail "$(IFS=';'; printf '%s' "${fails[*]}" | sed 's/;/; /g')"
+  else
+    _tc_row "$t" grammar ok "[noun] verb, from lib/anfs/verbs${wrapped[*]:+ (wrapping: $(_tc_some "${wrapped[@]}"))}"
+  fi
+}
+
 # --commit (anfs-cgaui; lib/anfs/commit.sh): every command declared --writes-source has --commit
 # and --no-commit among its --help's flags; a tool that records what it writes (anfs_wrote)
 # declares at least one, and one that declares records. warn: it says "commit it in" and records
@@ -1070,6 +1141,7 @@ _tc_kinds() {
   while IFS=$'\t' read -r -d '' name _; do cmds[$name]=1; done < "$_TC_T/out"
   local -a nouns=()
   for k in ${kinds[@]+"${kinds[@]}"}; do nouns+=("${kn[$k]}"); done
+  _tc_grammar "$t" "$bin" ${nouns[@]+"${nouns[@]}"}
   # what it runs is not here (exit 69, as command-help skips it): its commands cannot be read
   if (( _TC_RC == 69 )); then _tc_row "$t" validate skip "its commands: exit 69 (what it runs is not here)"
   else _tc_validate "$t" "$id" cmds ${nouns[@]+"${nouns[@]}"}
