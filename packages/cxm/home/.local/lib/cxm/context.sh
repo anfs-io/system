@@ -98,17 +98,27 @@ _cx_spaces_load() {
 # CX_SRCDIR (beside it: where CONTEXT.md goes), CX_SLUG (the path, / made -), CX_REPOS (JSON: the
 # store's repos' directories), CX_REGISTER, CX_ABOVE (JSON)
 _cx_space() {
-  local spec="${1:-}" row here
+  local spec="${1:-}"
+  if [[ -n "$spec" ]]; then
+    _cx_space_find "$spec" || anfs_fail_next "$EX_NOTFOUND" "dsm store spaces" "$spec: no installed space of that name"
+  else
+    _cx_space_find "" || cli_usage_err "which space? give one (dsm store spaces), or run it in a space"
+  fi
+  _cx_space_row "$REPLY"
+}
+
+# The row of dsm store spaces of space <spec> (as _cx_space takes it; empty: the current
+# directory's) into REPLY; 1 when there is none
+_cx_space_find() {
+  local spec="${1:-}" here
   _cx_spaces_load
   if [[ -n "$spec" ]]; then
-    row=$(jq -c --arg s "$spec" '(map(select(.space == $s)) | first) // (map(select(.space | split("/") | last == $s)) | if length == 1 then first else empty end) // empty' <<< "$_CX_SPACES")
-    [[ -n "$row" ]] || anfs_fail_next "$EX_NOTFOUND" "dsm store spaces" "$spec: no installed space of that name"
+    REPLY=$(jq -c --arg s "$spec" '(map(select(.space == $s)) | first) // (map(select(.space | split("/") | last == $s)) | if length == 1 then first else empty end) // empty' <<< "$_CX_SPACES")
   else
     here=$(pwd -P)
-    row=$(jq -c --arg h "$here/" 'map(select(.dir != null) | select(.dir as $d | $h | startswith(($d | rtrimstr("/")) + "/"))) | sort_by(.dir | length) | last // empty' <<< "$_CX_SPACES")
-    [[ -n "$row" ]] || cli_usage_err "which space? give one (dsm store spaces), or run it in a space"
+    REPLY=$(jq -c --arg h "$here/" 'map(select(.dir != null) | select(.dir as $d | $h | startswith(($d | rtrimstr("/")) + "/"))) | sort_by(.dir | length) | last // empty' <<< "$_CX_SPACES")
   fi
-  _cx_space_row "$row"
+  [[ -n "$REPLY" ]]
 }
 
 # The globals of _cx_space from a row of dsm store spaces --json

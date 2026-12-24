@@ -3149,7 +3149,7 @@ anfs validate                                              # every installed too
   temp tree), every one or those named; a commit the repository has not fails.
 - **`anfs validate`** runs `validate config` and `validate installed --json` of ppm, stm and every
   installed tool on cli.sh (in parallel, through their commands, never their files), each row its
-  `tool`; a tool with its own `validate` (pcm, pmm, wsm, cxm, ovm, until their jobs) is a `skip`.
+  `tool`; a tool with its own `validate` (pcm, pmm, wsm, ovm, until their jobs) is a `skip`.
 - `ppm validate package` (a package's manifest, layer and no cycle in depends; given a directory,
   its manifest's rows alone), `ppm validate installed` (every installed package's links: was `ppm
   check`) and `anfs tool validate` (the standard: was `anfs tool check`) are its first.

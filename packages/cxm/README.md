@@ -26,7 +26,7 @@ internals; rsm never calls cxm.
 | `cxm list` | The spaces with a `context:`: `SPACE SCHEDULE LAST DUE RECORD` |
 | `cxm show [space]` | Its definition, its latest record, `CONTEXT.md`'s path (`--json`: the facts, what an agent reads) |
 | `cxm path [space] [--record]` | `CONTEXT.md`'s path, or the latest record's |
-| `cxm validate [space] [-a]` | The definition against what cxm reads: `SPACE STATUS DETAIL` |
+| `cxm validate [context] [space...]` | Each space's `context:` against what cxm reads (none named: every space with one): the validate group's `THING RULE STATUS DETAIL`, a fail a problem, its setting as `field` |
 | `cxm new [space] [--schedule] [--commit]` | A `context:` with the defaults, into the space's `space.yml` (its source); says the `AGENTS.md` line to add |
 | `cxm gather [space...] [-a] [--due] [-n] [--commit]` | The facts; a record when they changed; `CONTEXT.md` from it; an event every run |
 | `cxm render [space] [-n] [--commit]` | `CONTEXT.md` from the latest record, when it differs |

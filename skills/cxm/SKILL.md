@@ -31,7 +31,8 @@ changed.
 
 `cxm new <space> --schedule "daily 06:00" --commit` adds `context:` to its space.yml (`cxm help
 contexts` has every setting); add the line it prints to the space's AGENTS.md (people write that
-file: propose it, do not write it unasked). `cxm gather <space>` runs it now; anfsd runs the
+file: propose it, do not write it unasked). `cxm validate context <space>` says whether each
+setting is one cxm reads (a fail row a problem). `cxm gather <space>` runs it now; anfsd runs the
 schedule (`cxm gather --due -a --commit`, every 15 minutes, gathering only what is due).
 
 ## Writing the summary

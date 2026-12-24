@@ -71,9 +71,20 @@ cli_cmd show "A space's context: its definition, its latest record, CONTEXT.md" 
 cli_cmd path "The path of a space's CONTEXT.md (--record: its latest record)" --arg "[space]" --grant read \
   --opt "--record: The latest record in the docs store instead" \
   --result text --example "cxm path anfs"
-cli_cmd validate "Check a space's context: against what cxm reads: SPACE STATUS DETAIL" --arg "[space]" --grant read \
-  --opt "-a --all: Every space with a context:" \
-  --table "SPACE:space STATUS:status DETAIL:detail"
+# validate context: the validate group's (cli_standard), a noun the kinds register has no kind
+# for; its rules are cli_validate_context's
+CLI_VALIDATE_KINDS=context
+CLI_VALIDATE_ARG[context]="[space...]"
+CLI_VALIDATE_HELP[context]="Spaces' context: against what cxm reads
+
+Each space named (its path, anfs/marketing, or its last word when one
+space has it; .: the current directory's), or every installed space with
+a context: in its space.yml. Each setting is one cxm reads, in its shape
+(schedule, since, repos, events, composition, reports, max_lines; cxm
+help contexts): a row a problem, the setting as field. A space named
+without context: is a skip (cxm new gives it one)."
+CLI_VALIDATE_EXAMPLES[context]="cxm validate  # every space with a context:
+cxm validate context anfs --json"
 cli_cmd new "Give a space a context: in its space.yml, with the defaults
 
 Written into the space's source (where its space.yml is). It says the line
@@ -173,7 +184,7 @@ _cx_lib() {
 # The space (_cx_space) and its definition, or a failure naming what is wrong
 _cx_space_def() {
   _cx_space "${1:-}"
-  _cx_def || anfs_fail_next 1 "cxm validate $CX_SPACE" "$CX_SPACE: context: is wrong: ${CX_PROBLEMS%%$'\n'*}"
+  _cx_def || anfs_fail_next 1 "cxm validate context $CX_SPACE" "$CX_SPACE: context: is wrong: ${CX_PROBLEMS%%$'\n'*}"
 }
 
 # --- Lists ----------------------------------------------------------------------------------------
@@ -251,26 +262,49 @@ cmd_path() {
   fi
 }
 
-cmd_validate() {
+# cxm validate context [space...]: each space's context: against what cxm reads (_cx_def, what
+# gather and render refuse on), as the validate group's rows: THING the space, RULE context, a fail
+# a problem (field the setting: context.schedule), one ok row for a space with none; a space named
+# without context:, a skip (fix cxm new); one with no docs store, or none of that name, a fail.
+# None: every installed space whose space.yml says context:. Static: its space.yml alone
+cli_validate_context() {
   _cx_lib
-  local row rc=0 p
+  local spec row err p field
+  local -a rows=()
   _cx_spaces_load
-  {
-    if ${CLI_OPT[all]:-false}; then
-      while IFS= read -r row; do
-        _cx_space_row "$row"
-        if _cx_def; then anfs_row "$CX_SPACE" ok ""
-        else rc=1; while IFS= read -r p; do anfs_row "$CX_SPACE" invalid "$p"; done <<< "$CX_PROBLEMS"; fi
-      done < <(_cx_with_context)
-    else
-      _cx_space "${1:-}"
-      if _cx_def; then
-        if $CX_HAS; then anfs_row "$CX_SPACE" ok ""; else anfs_row "$CX_SPACE" none "no context: in its space.yml (cxm new)"; fi
-      else rc=1; while IFS= read -r p; do anfs_row "$CX_SPACE" invalid "$p"; done <<< "$CX_PROBLEMS"; fi
+  if (( $# == 0 )); then
+    mapfile -t rows < <(_cx_with_context)
+    (( ${#rows[@]} )) || anfs_finding cxm context skip "no installed space says context: (cxm new gives one)"
+  fi
+  for spec in "$@"; do
+    [[ "$spec" != . ]] || spec=""
+    if _cx_space_find "$spec"; then rows+=("$REPLY")
+    elif [[ -n "$spec" ]]; then anfs_finding "$spec" context fail "no installed space of that name" fix="dsm store spaces"
+    else anfs_finding . context fail "the current directory is in no installed space" fix="dsm store spaces"
     fi
-    return "$rc"
-  } | anfs_table
-  return "${PIPESTATUS[0]}"
+  done
+  for row in ${rows[@]+"${rows[@]}"}; do
+    # what _cx_space_row refuses (no docs store), a row: it exits, so first in a subshell
+    if ! err=$( (_cx_space_row "$row") 2>&1 >/dev/null ); then
+      spec=$(jq -r .space <<< "$row")
+      err="${err%%$'\n'*}" err="${err#cxm: }" err="${err#error: }" err="${err#"$spec: "}"
+      anfs_finding "$spec" context fail "$err" fix="dsm store list"
+      continue
+    fi
+    _cx_space_row "$row"
+    if _cx_def; then
+      if $CX_HAS; then anfs_finding "$CX_SPACE" context ok "every setting one cxm reads, in its shape" file="$CX_SPACEYML"
+      else anfs_finding "$CX_SPACE" context skip "no context: in its space.yml" file="$CX_SPACEYML" fix="cxm new $CX_SPACE"
+      fi
+      continue
+    fi
+    while IFS= read -r p; do
+      [[ -n "$p" ]] || continue
+      field=""
+      [[ "$p" != context* ]] || field="${p%%:*}"
+      anfs_finding "$CX_SPACE" context fail "$p" file="$CX_SPACEYML" ${field:+field="$field"}
+    done <<< "$CX_PROBLEMS"
+  done
 }
 
 cmd_history() {
@@ -386,7 +420,7 @@ cmd_gather() {
   _cx_now; now="$REPLY"
   for row in ${rows[@]+"${rows[@]}"}; do
     _cx_space_row "$row"
-    if ! _cx_def; then anfs_warn "$CX_SPACE: context: is wrong: ${CX_PROBLEMS%%$'\n'*} (cxm validate)"; rc=1; continue; fi
+    if ! _cx_def; then anfs_warn "$CX_SPACE: context: is wrong: ${CX_PROBLEMS%%$'\n'*} (cxm validate context $CX_SPACE)"; rc=1; continue; fi
     if $due; then
       _cx_last_run; last="$REPLY"
       _cx_is_due "$(jq -r .schedule <<< "$CX_DEF")" "$now" "$last" || continue

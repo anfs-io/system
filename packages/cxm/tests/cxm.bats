@@ -25,17 +25,27 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
   [ "$status" -eq 64 ]
 }
 
-@test "validate: the definition against what cxm reads; a space with none; -a" {
-  run cxm validate acme
+@test "validate context: the definition against what cxm reads, as rows; every space with one; a name none has" {
+  run cxm validate context acme
   [ "$status" -eq 0 ]
-  [[ "$output" == *"acme"*"ok"* ]]
+  [[ "$output" == $'acme\tcontext\tok\t'* ]] || { echo "$output"; false; }
+  # the default kind; none named: every space with a context:
+  run cxm validate
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'acme\tcontext\tok\t'* ]] || { echo "$output"; false; }
+  run cxm validate context nope
+  [ "$status" -eq 1 ]
+  [[ "$output" == $'nope\tcontext\tfail\tno installed space of that name'* ]]
   printf 'context:\n  schedule: hourly\n  colour: blue\n  max_lines: 5\n' >> "$HOME/src/spaces/acme/space.yml"
   yq -i 'del(.context.since)' "$HOME/src/spaces/acme/space.yml"
-  run cxm validate acme --json
+  run cxm validate context acme --json
   [ "$status" -eq 1 ]
   [[ "$output" == *"context.colour: not a setting cxm reads"* ]]
   [[ "$output" == *"context.schedule: hourly"* ]]
   [[ "$output" == *"context.max_lines"* ]]
+  [ "$(jq -c '[.[] | select(.status == "fail") | .field] | sort' <<< "$output")" = '["context.colour","context.max_lines","context.schedule"]' ] || { echo "$output"; false; }
+  ANFS_RPC=1 run cxm validate context acme
+  [ "$status" -eq 0 ]
   run cxm gather acme
   [ "$status" -eq 1 ]
   [[ "$output" == *"context: is wrong"* ]]
@@ -152,8 +162,9 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
 @test "new: context: added to space.yml (the source), once; the AGENTS.md line said, not written" {
   yq -i 'del(.context)' "$HOME/src/spaces/acme/space.yml"
   git -C "$HOME/src" commit -qam "no context"
-  run cxm validate acme
-  [[ "$output" == *"none"* ]]
+  run cxm validate context acme
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'acme\tcontext\tskip\tno context: in its space.yml'* ]] || { echo "$output"; false; }
   run cxm new acme --schedule "every 6h" --commit
   [ "$status" -eq 0 ]
   [[ "$output" == *"Read CONTEXT.md"* ]]
