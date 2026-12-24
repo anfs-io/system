@@ -3802,7 +3802,7 @@ module Anfs
           # manages. The anfs-tool skill has the rules. Refuses a package that is
           # there (73). --commit commits it in the source.
           #
-          # Method anfs.tool.new (anfs tool new). Grant: write. Package: anfs/tool.
+          # Method anfs.tool.create (anfs tool create; aliases: new). Grant: write. Package: anfs/tool.
           # Experimental: it may change or go in any release.
           #
           # @param source [String, Numeric] The source to write into: its id (rjayroach, anfs/kernel), or a
@@ -3817,7 +3817,7 @@ module Anfs
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def new(
+          def create(
             name:,
             source: nil,
             description: nil,
@@ -3836,7 +3836,7 @@ module Anfs
               "yes" => yes,
               "name" => name
             }
-            call("anfs.tool.new", params, &)
+            call("anfs.tool.create", params, &)
           end
 
           # anfs tool git: 3 methods, the groups history

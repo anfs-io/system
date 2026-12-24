@@ -48,7 +48,7 @@ module Anfs
         # sources, move ~/.config/anfs/machine.yml into it as nodes/<node>/machine.yml
         # and link it back. The source: the one that has the node's entry already,
         # else --source, else FLEET_SOURCE, else the organisation's default source
-        # (anfs). The organisation must be on this machine (anfs organization add)
+        # (anfs). The organisation must be on this machine (anfs organization create)
         # and the source cloned. A source whose repository is public is said, and
         # asked first (-y). <node> defaults to the short host name. An entry already
         # there wins: a local machine.yml that differs is kept as

@@ -108,10 +108,11 @@ module Anfs
           tools_from: nil
         )
 
-        # The result of agm.paused: the object with the fields by (String, nil), paused (Boolean, nil), reason
-        # (String, nil), since (String, nil), status (String, nil).
+        # The result of agm.paused: the object with the fields by (String, nil), from (String, nil), paused
+        # (Boolean, nil), reason (String, nil), since (String, nil), status (String, nil).
         PausedResult = ::Anfs::SDK::Result.define(
           by: nil,
+          from: nil,
           paused: nil,
           reason: nil,
           since: nil,
@@ -330,8 +331,10 @@ module Anfs
         #
         # Pause dispatch: anfsd starts no run until agm resume; what is queued
         # waits, nothing is dropped, working runs go on (agm run stop for them). The
-        # flag is anfsd's (anfs bus status says it); anfsd's breaker sets it too, after
-        # ANFSD_BREAKER runs failing in a row
+        # pause is on the bus (dispatch.pause in agm's bucket), so it holds with anfsd
+        # down; anfsd's breaker pauses too, after ANFSD_BREAKER runs failing in a row.
+        # Without the bus nothing is written (anfsd starts no run while it cannot
+        # read it)
         #
         # Method agm.pause (agm pause). Grant: write. Package: anfs/agm.
         # Experimental: it may change or go in any release.
@@ -372,7 +375,7 @@ module Anfs
           call("agm.resume", params, &)
         end
 
-        # Whether dispatch is paused, and why
+        # Whether dispatch is paused, and why, as anfsd reads the bus
         #
         # Method agm.paused (agm paused). Grant: read. Package: anfs/agm.
         # Experimental: it may change or go in any release.
