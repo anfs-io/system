@@ -394,6 +394,13 @@ that says it is one and ships its adapter.
 - Avoid: coding agent, agent CLI, agent harness
 - See: [Set up your agents to follow your work](../guides/agents.md)
 
+### role
+
+A named part an agent plays in a space, such as coordinator or maintainer: the space lists its
+roles in its `space.yml` (`agents:`), and its rules say which events wake each.
+
+- See: [Overview](../architecture/overview.md#agents)
+
 ### dispatch
 
 An event starting an agent by itself, as a space's rules say, with what it changes waiting for
