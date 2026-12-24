@@ -1,0 +1,118 @@
+# The verbs: every command's last word is one of these (anfs-gptfs: the command grammar).
+#
+# A command is `<tool> [<noun> [<sub-noun>]] <verb> [<id>...]`; its verb says, once for every tool,
+# what the command is: a standard method (REST's five) or an action (one meaning everywhere), its
+# grant in the toolkit API, whether it takes -n (it changes the machine: cli_cmd --changes), its
+# inverse, its event's past tense (`<noun>.<past>`) and the short form typed for it (cli.sh
+# registers it beside every command with that verb; no tool declares one: --alias). cli.sh reads
+# this file at load; `anfs tool validate`'s grammar row holds every tool to it.
+#
+# A line: verb, kind (method or action), grant (read, write or terminal), -n (yes or -), inverse,
+# past tense, short form (- for none), scope (standard, or own: one tool's), then
+# its meaning. A tool's own verb (scope own: one tool's, the domain's) becomes standard when a
+# second tool wants it, under the same line.
+#
+# Adding one (core AGENTS.md, "The command line"): look here first for a verb that means the same
+# (a verb that would mean what one here means is that one); a new one is added here, in core,
+# before a command uses it, its meaning in one line; a word new to the glossaries goes through
+# the domain-modeling skill.
+#
+# verb       kind    grant    -n   inverse     past         short scope     meaning
+
+# --- the standard methods (REST's GET, GET one, POST, PATCH, DELETE) ---
+list         method  read     -    -           -            ls    standard  every one of a kind, filtered: a table (table.sh)
+show         method  read     -    -           -            -     standard  one of a kind: its detail (detail.sh)
+create       method  write    -    remove      created      new   standard  a new one of a kind, from its name or title, or --from a file
+update       method  write    -    -           updated      set   standard  change its fields: <id> <field>=<value>...
+remove       method  write    yes  create      removed      rm    standard  take it away
+
+# --- the standard actions ---
+install      action  write    yes  remove      installed    -     standard  put a resource from a source on this machine, claimed (--by)
+upgrade      action  write    yes  -           upgraded     -     standard  newer versions of what is installed
+prune        action  write    yes  -           pruned       -     standard  remove what nothing claims any more
+implode      action  write    yes  -           imploded     -     standard  remove everything the tool put on this machine
+pull         action  write    yes  push        pulled       -     standard  bring its content from its remote
+push         action  write    yes  pull        pushed       -     standard  send its content to its remote
+apply        action  write    yes  destroy     applied      -     standard  make what is here (or live) match what is declared; -n is its plan
+destroy      action  write    yes  apply       destroyed    -     standard  take down what apply made; the definition stays
+up           action  write    yes  down        started      -     standard  bring a running thing up
+down         action  write    yes  up          stopped      -     standard  bring a running thing down
+restart      action  write    yes  -           restarted    -     standard  bring a running thing down, then up
+move         action  write    yes  -           moved        mv    standard  to another source or place
+copy         action  write    yes  -           copied       cp    standard  a copy, in another source or place
+adopt        action  write    yes  release     adopted      -     standard  take an existing thing under the tool's management
+release      action  write    yes  claim       released     -     standard  let go of what was claimed or adopted; the thing stays
+claim        action  write    yes  release     claimed      -     standard  hold it, for one holder at a time
+migrate      action  write    yes  -           migrated     -     standard  rewrite its records to the current format
+setup        action  write    yes  -           -            -     standard  prepare this machine for the tool
+init         action  write    yes  -           -            -     standard  make the current directory one of its things (a starter file)
+build        action  write    -    -           built        -     standard  an artifact from its definition
+import       action  write    -    export      imported     -     standard  into the tool, from a file
+export       action  write    -    import      exported     -     standard  out of the tool, into a file
+render       action  write    yes  -           rendered     -     standard  write generated text from records
+run          action  write    -    -           -            -     standard  run what is declared: a one-off instance, hooks, a report's entry
+exec         action  write    -    -           -            -     standard  run a given command in an existing thing (-- <cmd>)
+dispatch     action  write    yes  -           dispatched   -     standard  hand an event to what its route starts
+send         action  write    -    -           sent         -     standard  a message to its recipient
+test         action  write    -    -           tested       -     standard  exercise a live thing
+join         action  write    yes  leave       joined       -     standard  become one of a group
+leave        action  write    yes  join        left         -     standard  stop being one of a group
+lock         action  write    yes  unlock      locked       -     standard  make it read-only, or held
+unlock       action  write    yes  lock        unlocked     -     standard  make it writable, or free
+login        action  write    yes  logout      logged-in    -     standard  sign in to its service
+logout       action  write    yes  login       logged-out   -     standard  sign out of its service
+connect      action  write    yes  disconnect  connected    -     standard  attach it to what it is used by (a medium to a device)
+disconnect   action  write    yes  connect     disconnected -     standard  take it off what it was attached to
+approve      action  write    yes  refuse      approved     -     standard  say yes to what waits on an approval
+refuse       action  write    yes  approve     refused      -     standard  say no to what waits on an approval
+revoke       action  write    yes  -           revoked      -     standard  take back what was granted
+reset        action  write    yes  -           reset        -     standard  put a thing back to a snapshot, or as it was made
+bind         action  write    yes  unbind      bound        -     standard  give a thing what another provides
+unbind       action  write    yes  bind        unbound      -     standard  take back what bind gave
+validate     action  read     -    -           -            -     standard  is it right: rows of THING RULE STATUS DETAIL (validate.sh)
+check        action  read     -    -           -            -     standard  a verdict on what is about to happen (a git hook, the guard)
+status       action  read     -    -           -            -     standard  how a running thing is now
+logs         action  read     -    -           -            -     standard  a thing's output (-f follows it: a write, --grant-write-if)
+ps           action  read     -    -           -            -     standard  a thing's running instances
+search       action  read     -    -           -            -     standard  the records matching words
+count        action  read     -    -           -            -     standard  what there is, or what waits, counted
+wait         action  read     -    -           -            -     standard  block until it happens
+path         action  read     -    -           -            -     standard  its directory
+cd           action  terminal -    -           -            -     standard  the shell's cd to its directory (a shell function's)
+shell        action  terminal -    -           -            -     standard  an interactive shell in it
+attach       action  terminal -    -           -            -     standard  a terminal on a running session
+edit         action  terminal -    -           -            -     standard  its definition in $EDITOR
+
+# --- one tool's verbs (the domain's: scope own) ---
+promote      action  write    -    -           promoted     -     own       make a draft item ready, or a finding an item
+verify       action  write    -    -           verified     -     own       record the person's review of a done item (verified: by, at)
+ask          action  write    -    -           asked        -     own       put a question to the person
+answer       action  write    -    -           answered     -     own       answer a question asked of the person
+post         action  write    -    withdraw    posted       -     own       put a notice on the register
+respond      action  write    -    -           responded    -     own       answer a notice on the register
+finalize     action  write    -    -           finalized    -     own       close a notice's responses, with its outcome
+withdraw     action  write    -    post        withdrawn    -     own       take a notice off the register
+cut          action  write    yes  -           cut          -     own       start a release: its parts' versions set
+gate         action  read     -    -           -            -     own       whether a release may go on: its checks
+freeze       action  write    yes  -           frozen       -     own       fix a release's parts at their commits
+record       action  write    yes  -           recorded     -     own       record a frozen release as published
+gather       action  write    yes  -           gathered     -     own       collect a context's sources into its records
+discover     action  write    yes  -           discovered   -     own       find the devices and hosts on a site
+define       action  write    yes  -           defined      -     own       write a device's definition from what was found
+prepare      action  write    yes  -           prepared     -     own       make a device ready to enroll
+enroll       action  write    yes  -           enrolled     -     own       bring a prepared device under the site
+use          action  write    -    -           -            -     own       make a site the one the commands act on
+merge        action  write    yes  -           merged       -     own       land a job's branches on their default branches
+watch        action  write    -    -           -            -     own       follow a session and deliver what it waits for
+cancel       action  write    yes  -           cancelled    -     own       stop a run for good
+pause        action  write    yes  resume      paused       -     own       stop dispatching new runs; those running go on
+resume       action  write    yes  pause       resumed      -     own       dispatch again after a pause
+stamp        action  write    yes  -           stamped      -     own       mark a vault's items with where they belong
+rotate       action  write    yes  -           rotated      -     own       replace a secret with a new one
+resize       action  write    yes  -           resized      -     own       a machine's disk, memory or processors, changed
+link         action  write    yes  unlink      linked       -     own       join a vault to a space
+unlink       action  write    yes  link        unlinked     -     own       part a vault from a space
+protect      action  write    yes  unprotect   protected    -     own       keep a file from being replaced
+unprotect    action  write    yes  protect     unprotected  -     own       let a protected file be replaced again
+reload       action  write    yes  -           reloaded     -     own       a running server reads its configuration again
+invite       action  write    yes  -           invited      -     own       ask a device to join

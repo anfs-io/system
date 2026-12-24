@@ -74,7 +74,7 @@ cli_cmd list "The items, and whether each is current
 
 The items: the files in ~/.local/share/{{tool}}/items/, each one's first
 line its description. One not changed for {{TOOL}}_STALE_DAYS days is
-stale. --json has each one's path too." --alias ls --grant read \
+stale. --json has each one's path too." \
   --example "{{tool}} ls  # every item" --example "{{tool}} ls --status=stale  # what needs a look" \
 #{{if records}}
   --table "ITEM:item STATUS:status DESCRIPTION:description :path :by[]"
@@ -94,7 +94,7 @@ cli_cmd remove "Let go of items; removed once nobody asks for them
 Drop the claim --by names (manual when none) from each item; an item
 that nobody else asks for is deleted, with its record. -n prints the
 plan and changes nothing; without -y the plan comes before the question." \
-  --alias rm --changes \
+  --changes \
   --opt "--by CLAIM: Whose claim to drop: the label install was given (default manual)" \
   --opt "-n --dry-run: Print what would be deleted and what kept; change nothing" \
   --opt "-y --yes: Do not ask before removing" --arg "item..." \
@@ -103,7 +103,7 @@ plan and changes nothing; without -y the plan comes before the question." \
   --table "ITEM:item STATUS:status DESCRIPTION:description :path"
 #{{end}}
 # One item, by lib/anfs/detail.sh: its keys are the list's (and more, when there is more)
-cli_cmd show "One item: its status, description and path" --arg "item" --grant read \
+cli_cmd show "One item: its status, description and path" --arg "item" \
   --example "{{tool}} show <item>" \
 #{{if records}}
   --detail "item:Name status description path by[]:Requested_by"

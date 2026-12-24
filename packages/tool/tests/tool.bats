@@ -288,7 +288,7 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   [ "$status" -eq 1 ]
   [[ "$output" == *$'wr\tcommit\tfail\trecords what it writes (anfs_wrote), and no command declares --writes-source'* ]]
   # declared
-  sed -i.bak 's/^\(cli_cmd show .*\) --grant read \\$/\1 --grant read --writes-source \\/' "$b"
+  sed -i.bak 's/^\(cli_cmd show .*\) \\$/\1 --writes-source \\/' "$b"
   grep -q 'writes-source' "$b"
   rm -f "$b.bak"
   run anfs tool validate "$SRC/packages/wr"

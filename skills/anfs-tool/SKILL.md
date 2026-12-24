@@ -138,6 +138,12 @@ never writing. Without them each is a `skip` row.
 
 - MUST declare every command once (`cli_cmd`, `cli_group`), with a summary under 72 characters
   that stands alone; never parse its own options or write a second-level `case`.
+- MUST name every command `[<noun> [<sub-noun>]] <verb>` (AGENTS.md "The verbs"): its last word a
+  verb of core's `lib/anfs/verbs` (a standard method, `list` `show` `create` `update` `remove`, or
+  an action), the noun singular and its kind's (`meta.kinds[].noun`). The verb gives the grant and
+  the short form (`ls`, `rm`, `new`, `set`, `mv`, `cp`): MUST NOT declare `--grant read` or
+  `--alias`. A verb that is not there: first one that means the same; else add it to the file, in
+  core, with its meaning, before a command uses it. `anfs tool validate`'s `grammar` row.
 - MUST set `CLI_DESCRIPTION` and `CLI_COMMON` (3-6 common commands for the bare overview).
 - MUST put a concept longer than `--help`'s 80 lines in a help topic (`cli_topic`, `topic_<name>`),
   never in `cli_help_epilogue`, which is a line pointing there.

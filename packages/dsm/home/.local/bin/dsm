@@ -454,7 +454,7 @@ pull); the file is read again then, never on a timer. Then prints those
 questions (--json: dsm question's rows)." \
   --arg "id" "${_DSM_SOURCE_OPTS[@]}" \
   --opt "--answered which: all (the default) or any" \
-  --opt "--timeout secs: Give up after this long (default 3600)" \
+  --opt "--timeout secs: Give up after this long (default 3600)" --result records \
   --example "dsm wait anfs-7k3q --timeout 7200"
 cli_cmd question "Questions of a source or item: QUESTION ITEM STATE TYPE ANSWER PROMPT
 

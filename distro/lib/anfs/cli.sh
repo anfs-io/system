@@ -7,12 +7,11 @@
 #
 #   CLI_TOOL=pcm  CLI_VERSION=0.3.0
 #   cli_cmd remove "Down, then delete everything pcm created for it" \
-#     --alias rm \
 #     --opt "-y --yes: Do not ask" \
 #     --opt "-f --force: Also remove what depends on it" \
 #     --arg "service..."
 #   cli_group repo "The repos skills come from"
-#   cli_cmd "repo remove" "Remove a repo's config" --alias rm --arg "dir"
+#   cli_cmd "repo remove" "Remove a repo's config" --arg "dir"
 #   cli_standard                                    completion and help, the same in every tool
 #   cli_dispatch "$@"
 #
@@ -43,7 +42,8 @@
 #                                      option takes one value: given twice it is a usage error
 #                                      (64), as the toolkit API's params refuse an array for it
 #   --arg "service..."  "[snapshot]"   positional arguments: [..] is optional, ... is one or more.
-#                                      The word is its kind.
+#                                      The word is its kind and its param's name in the toolkit
+#                                      API: [a-z][a-z0-9_-]*, else refused at load (64)
 #   --passthrough                      options the command does not declare are left for it, in
 #                                      place among its arguments (pcm ps: flags go on to podman).
 #   --writes-source                    the command writes into a source (a resource, a record): it
@@ -58,8 +58,12 @@
 #   --asks                             under -i the command asks for what it needs itself
 #                                      (anfs setup: declared questions, anfs_prompt); cli.sh
 #                                      only checks the terminal (77) and -y (64)
-#   --grant read                       the command only reads: the toolkit API (anfs rpc) runs it
-#                                      under the read grant. Without it a command is a write
+#   THE VERB: the command's last word, a verb of lib/anfs/verbs, gives its grant (a list is a read,
+#   a cd a terminal's, an install a write) and its short form (list: ls, remove: rm, create: new,
+#   update: set, move: mv, copy: cp), in every scope where no command has that name
+#   --grant read                       only on a command whose last word is no verb yet (its tool's
+#                                      grammar job renames it), or a write verb that only reads:
+#                                      kept, and failed by anfs tool validate's grammar row
 #   --grant-write-if follow            a read that is a write when this option (its long name) is
 #                                      given (logs -f: it never ends)
 #   --grant terminal                   the command needs a person at a terminal (it signs in, asks
@@ -153,7 +157,7 @@
 #   arguments (table.sh): the declaration is the headers and the keys. Every such command takes
 #   the same list flags, with no code of its own:
 #
-#     cli_cmd "device list" "The devices" --alias ls \
+#     cli_cmd "device list" "The devices" \
 #       --table "DEVICE:device STATUS:status NEXT:next TAGS:tags[] :serial"
 #     cmd_device_list() { for d in ...; do anfs_row "$d" "$st" "$next" "$tags" "$sn"; done | anfs_table; }
 #
@@ -307,6 +311,46 @@ declare -gA CLI_FILTER=()
 # lists of resources have one, and --version is the tool's only before a command
 CLI_LIST_RESERVED="sort columns json help yes debug trace interactive"
 
+# The verbs (lib/anfs/verbs, read once at load): verb -> its kind (method, action), grant (read,
+# write, terminal), whether it takes -n (yes), its inverse, past tense, short form, scope (standard
+# or its tool) and meaning; and a short form -> its verb. A command's last word is its verb: it
+# gives the command its grant and its short form (cli_cmd, _cli_verbs_short), never a declaration
+declare -gA CLI_VERB_KIND=() CLI_VERB_GRANT=() CLI_VERB_DRY=() CLI_VERB_INVERSE=() CLI_VERB_PAST=()
+declare -gA CLI_VERB_SHORT=() CLI_VERB_SCOPE=() CLI_VERB_MEANING=() CLI_SHORT_VERB=()
+# name -> the grant its declaration gave (--grant read) where its verb gives another: anfs tool
+# validate's grammar row fails it (the verb's is the one used)
+declare -gA CLI_GRANT_DECLARED=()
+# Whether cli_standard ran: a command declared after it (the validate group's) gets its short form
+# at once
+_CLI_STANDARD_DONE=false
+_cli_verbs_load() {
+  local f="${ANFS_VERBS_FILE:-$_CLI_LIB/verbs}" v k g d i p s sc m
+  [[ -r "$f" ]] || return 0
+  while read -r v k g d i p s sc m; do
+    [[ -n "$v" && "$v" != \#* ]] || continue
+    CLI_VERB_KIND[$v]=$k CLI_VERB_GRANT[$v]=$g CLI_VERB_DRY[$v]=${d#-} CLI_VERB_INVERSE[$v]=${i#-}
+    CLI_VERB_PAST[$v]=${p#-} CLI_VERB_SHORT[$v]=${s#-} CLI_VERB_SCOPE[$v]=$sc CLI_VERB_MEANING[$v]=$m
+    [[ "$s" == - ]] || CLI_SHORT_VERB[$s]=$v
+  done < "$f"
+}
+_cli_verbs_load
+
+# A command's short form, from its verb's (list: ls), in its scope: unless a command or an alias
+# there has that name already
+_cli_verbs_short() {
+  local name="$1" leaf="${1##* }" parent="" key s
+  s="${CLI_VERB_SHORT[$leaf]:-}"
+  [[ -n "$s" ]] || return 0
+  [[ "$name" != *" "* ]] || parent="${name% *}"
+  key="${parent:+$parent }$s"
+  [[ -z "${CLI_KIND[$key]:-}" ]] || return 0
+  if [[ -n "${CLI_ALIAS_TO[$key]:-}" ]]; then
+    return 0
+  fi
+  CLI_ALIAS_TO[$key]="$name"
+  CLI_ALIAS_LIST[$name]="$s${CLI_ALIAS_LIST[$name]:+ ${CLI_ALIAS_LIST[$name]}}"
+}
+
 # --- Declaring ----------------------------------------------------------------------------
 
 cli_cmd() {
@@ -320,7 +364,8 @@ cli_cmd() {
       --alias)
         a="${2:?cli_cmd $name: --alias needs a name}"
         CLI_ALIAS_TO[${parent:+$parent }$a]="$name"
-        CLI_ALIAS_LIST[$name]="${CLI_ALIAS_LIST[$name]:+${CLI_ALIAS_LIST[$name]} }$a"
+        [[ " ${CLI_ALIAS_LIST[$name]:-} " == *" $a "* ]] ||
+          CLI_ALIAS_LIST[$name]="${CLI_ALIAS_LIST[$name]:+${CLI_ALIAS_LIST[$name]} }$a"
         shift 2
         ;;
       --opt)
@@ -340,6 +385,9 @@ cli_cmd() {
       --arg)
         a="$2" tok=""
         [[ "$a" != *": "* ]] || { tok="${a#*: }"; a="${a%%: *}"; }
+        # its name is its param's in the toolkit API: a word, [..] optional, ... one or more
+        [[ "$a" =~ ^(\[[a-z][a-z0-9_-]*(\.\.\.)?\]|[a-z][a-z0-9_-]*(\.\.\.)?)$ ]] ||
+          _cli_decl_err "$name" "--arg '$a' is no argument: a word ([a-z][a-z0-9_-]*), [..] when optional, ... for one or more"
         CLI_ARGSPEC[$name]+="$a"$'\n'
         CLI_ARGHELP[$name]+="$a$_CLI_US$tok"$'\n'
         shift 2
@@ -371,6 +419,7 @@ cli_cmd() {
       *) echo "$CLI_TOOL: cli_cmd $name: unknown declaration '$1'" >&2; return 1 ;;
     esac
   done
+  _cli_verb_grant "$name" "$grant"
   [[ -z "$table" ]] || _cli_table_declare "$name" "$table"
   [[ -z "$detail" ]] || anfs_detail_declare "$name" "$detail" "$djson"
   if [[ -n "${CLI_WRITES_SOURCE[$name]:-}" ]]; then
@@ -379,6 +428,23 @@ cli_cmd() {
   fi
   CLI_NAMES+=("$name") CLI_SUMMARIES+=("$summary")
   _cli_section_bind "$name" "$parent"
+  ! $_CLI_STANDARD_DONE || _cli_verbs_short "$name"
+}
+
+# The command's grant is its verb's (the verbs file: a read, a write, a terminal's); the validate
+# group's verb is validate (its last word is a kind's noun). --grant terminal still says a write
+# needs a person at a terminal (it signs in). A declaration's --grant read on a verb that writes
+# stays a read, and so does a last word that is no verb (a command not yet in the grammar): anfs
+# tool validate's grammar row fails both, for its tool's job (CLI_GRANT_DECLARED)
+_cli_verb_grant() {
+  local name="$1" declared="$2" verb="${1##* }" g
+  [[ "$name" != "validate "* ]] || verb=validate
+  g="${CLI_VERB_GRANT[$verb]:-}"
+  [[ -n "$g" ]] || return 0
+  [[ "$declared" != terminal ]] || return 0
+  [[ -z "$declared" ]] || CLI_GRANT_DECLARED[$name]="$declared"
+  [[ "$declared" != read ]] || return 0
+  [[ "$g" == write ]] || CLI_GRANT[$name]="$g"
 }
 
 # A --table declaration, checked: HEADER:key or :key (JSON only, after the headed ones), no key
@@ -475,6 +541,10 @@ cli_standard() {
   _cli_validate_declare
   cli_cmd completion "Output shell completion code" --arg "[shell]" --grant read
   cli_cmd help "This help, a command's, or a topic" --arg "[command...]" --grant read
+  # each command's short form, from its verb (list: ls), now that every name is known
+  local n
+  for n in "${CLI_NAMES[@]}"; do [[ "${CLI_KIND[$n]}" != cmd ]] || _cli_verbs_short "$n"; done
+  _CLI_STANDARD_DONE=true
 }
 
 # The git group every tool has (anfs-0iq1y; lib/anfs/git.sh holds the commands, loaded on their

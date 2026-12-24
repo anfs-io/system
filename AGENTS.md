@@ -2176,10 +2176,13 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   `anfs.bus.*`; the API's own methods are `anfs`'s), `x-anfs-package` and `x-anfs-source`, from
   ppm's tracker (the package that made the link `~/.local/bin/<executable>`; null when none did).
   `x-anfs-tools` has each tool's summary, description, version, package and source.
-- **The grant is the command's declaration**: `cli_cmd ... --grant read` is a read, `--grant-write-if
-  <long>` a read that is a write with that option (`logs --follow`), anything else a write.
-  `<tool> __grant <argv>` prints it, and both the schema (`x-anfs-grant`) and the API read it;
-  nothing is guessed from a verb's name. A write is refused under `--grant read` (the default).
+- **The grant is the command's verb's** (the verbs file, `lib/anfs/verbs`: "The command line"):
+  a `list`, `show`, `validate`, `status`, `logs`... is a read, a `cd`, `shell`, `attach` or `edit`
+  a terminal's, every other verb a write; `--grant-write-if <long>` a read that is a write with
+  that option (`logs --follow`). `<tool> __grant <argv>` prints it, and both the schema
+  (`x-anfs-grant`) and the API read it. A last word that is no verb yet (a command its tool's
+  grammar job has not renamed) keeps its declaration's `--grant read`, and so does a write verb
+  declared `--grant read`; `anfs tool validate`'s grammar row fails both. A write is refused under `--grant read` (the default).
   A command that changes nothing MUST declare `--grant read` (a check, a lint, a `config get`, a
   `ps`): anfsd denies a dispatched run every write its rule does not name (anfs-x11ls), so a read
   left a write is a read the run cannot do.
@@ -3305,12 +3308,11 @@ a command is written twice.
 
 ```bash
 cli_cmd remove "Down, then delete everything pcm created for it" \
-  --alias rm \
   --opt "-y --yes: Do not ask" \
   --opt "-f --force: Also remove what depends on it" \
   --arg "service..."
 cli_group repo "The repositories"
-cli_cmd "repo remove" "Remove a repository" --alias rm --arg "dir"
+cli_cmd "repo remove" "Remove a repository" --arg "dir"
 cli_standard                 # completion and help, last
 cli_dispatch "$@"
 ```
@@ -3326,15 +3328,17 @@ cli_dispatch "$@"
   list -n 5`; the group alone still prints its sub-commands, and its help says where options go.
 - `--opt "-y --yes: help"` is a flag; a word after the names (`--to SPEC`) means it takes a value,
   and the word is its **kind**. `--arg "service..."`, `--arg "[snapshot]"`: `[..]` is optional,
-  `...` is one or more, the word is its kind.
+  `...` is one or more, the word is its kind and its param's name in the toolkit API: a word,
+  `[a-z][a-z0-9_-]*`, or the declaration is refused at load (64; never `[session|space]` or
+  `[-- cmd...]`: say the rest in the argument's help).
 - `--passthrough`: options the command does not declare are left for it, in place (`pcm up`,
   `pcm exec`, `pmm shell`: they go on to podman compose, the command or ssh). `-y` and `-i` are never passed on: they are the tool's.
-- `--grant read`: the command only reads (`list`, `show`, `status`); `--grant-write-if <long>`
-  makes it a write when that option is given (`logs --grant read --grant-write-if follow`).
-  Without `--grant read` a command is a write. `--grant terminal`: the command needs a person at
-  a terminal (it signs in), and the
-  toolkit API never runs it (77). It is the command's grant in the toolkit API ("The toolkit
-  API"), declared here and nowhere else. `--stable`: its method in the toolkit API is stable
+- **The grant and the short form are the verb's**, never the declaration's (below, "The verbs"):
+  a `list` is a read and typed `ls` too, a `remove` a write typed `rm`. `--grant-write-if <long>`
+  makes a read a write when that option is given (`logs --grant-write-if follow`). `--grant
+  terminal`: the command needs a person at a terminal whatever its verb (it signs in), and the
+  toolkit API never runs it (77). `--grant read` and `--alias` are left only on commands their
+  tool's grammar job has not renamed (`anfs tool validate`'s grammar row fails them). `--stable`: its method in the toolkit API is stable
   (the compatibility policy, "The toolkit API"); without it the method is experimental.
 - **Every tool's schema** (lib/anfs/methods.sh, read only when asked): `<tool> __schema` is its
   commands as JSON-RPC methods (OpenRPC's, with each command's grant), `<tool> __argv <words>`
@@ -3477,7 +3481,18 @@ seam by which a package adds a command, and it is anfs's alone:
 - anfs/anfsd's `anfs bus`, and anfs/tool's `anfs tool` and `anfs callback` use it (jobs, `anfs work`
   until anfs-x11ls, are agm's `agm work`).
 
-**The verbs are the same everywhere.** `list` (alias `ls`), `remove` (alias `rm`), `install`,
+**The verbs** (anfs-gptfs, the command grammar). A command is `<tool> [<noun> [<sub-noun>]] <verb>
+[<id>...] [<field>=<value>...]`, and its last word is a verb of core's verbs file,
+`lib/anfs/verbs`: one line a verb, its kind (a standard method, `list` `show` `create` `update`
+`remove`, or an action), its grant, whether it takes `-n` (it changes the machine: `--changes`),
+its inverse, its event's past tense (`<noun>.<past>`), its short form and its scope (standard,
+or the one tool whose verb it is), and its meaning. cli.sh reads it at load: a command's grant
+is its verb's, and its short form (`ls` list, `rm` remove, `new` create, `set` update, `mv` move,
+`cp` copy) is typed beside it in every scope where no command has that name; no tool declares
+one. A new verb is added to the file, in core, before a command uses it; first look for one that
+means the same (a verb that would mean what one there means is that one).
+
+**The verbs are the same everywhere.** `list` (typed `ls`), `remove` (typed `rm`), `install`,
 `show`, `path`, `cd`, `validate`, `implode`, at the top level and in groups (`psm agent list`,
 `wsm repo install`, `anfs source remove`, `pcm snapshot remove`, `pmm image list`). `image` is the group for what a
 tool's main object runs from, and `pmm image` is the reference for it: besides the shared verbs,

@@ -256,7 +256,7 @@ SH
   [ "$(g "$p/tsm/home/.local/bin/tsm" __grant info)" = read ]
   [ "$(g "$p/tsm/home/.local/bin/tsm" __grant prereqs)" = read ]
   [ "$(g "$d/ppm" __grant deps x)" = read ]
-  [ "$(g "$p/wsm/home/.local/bin/wsm" __grant lease holder r)" = read ]
+  [ "$(g "$p/agm/home/.local/bin/agm" __grant session show anfs)" = read ]
   [ "$(PCM_LIB_DIR="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant ps)" = read ]
   [ "$(PCM_LIB_DIR="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant outdated)" = read ]
   [ "$(PCM_LIB_DIR="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant machine supported)" = read ]

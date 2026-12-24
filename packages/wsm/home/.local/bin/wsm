@@ -208,7 +208,7 @@ and at a terminal it asks before a clone or the coordinator's setup; off,
 nothing. Then CMD, when given, runs in the space's directory with ANFS_SPACE
 set to its id; the exit status is CMD's, and what the completion said goes
 to stderr. No SPACE: the installed space containing . (wsm help entering)" \
-  --passthrough --opt "-n --dry-run: Say what the completion would do (no CMD)" --arg "[space]" --arg "[-- cmd...]" \
+  --passthrough --opt "-n --dry-run: Say what the completion would do (no CMD)" --arg "[space]" --arg "[cmd...]: The command, after --" \
   --example "wsm run -n" --example "wsm run acme -- git status"
 cli_cmd path "Print that path; no QUERY means the installed space containing ." \
   --opt "-s --source: Its directory in the source" --arg "[query]" --grant read --result text
