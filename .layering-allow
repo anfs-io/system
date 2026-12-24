@@ -2,10 +2,6 @@
 # `<path>:<term> <item-id> # why` a line. Only a hit not listed here fails. Pay a debt, then
 # delete its line (the check says which lines no longer match). Never add a line without an item
 # that says how it goes away: precedent is not permission.
-distro/lib/anfs/events.sh:claude anfs-6g8un # code or its comments
-distro/lib/anfs/events.sh:claudecode anfs-6g8un # code or its comments
-packages/core/tests/events.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/core/tests/events.bats:claudecode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfsd/home/.config/anfsd/anfsd.env:claude anfs-6g8un # code or its comments
 packages/anfsd/home/.local/bin/anfs-bus:antigravity anfs-6g8un # code or its comments
 packages/anfsd/tests/bus.bats:antigravity anfs-6g8un # tests: a harness or stack name as sample data or env isolation

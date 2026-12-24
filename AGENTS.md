@@ -3732,9 +3732,15 @@ copying a newer one), and the bats run them.
   The space: `--machine`; `--at DIR` (the nearest `space.yml` at or above it); else `ANFS_SPACE` (a
   space path); else the nearest `space.yml` at or above the current directory; else the machine
   scope. A space with no id: a warning, and the machine scope with its `spacepath`.
-- **Who**: `actor` is `ANFS_ACTOR`; else detected: Claude Code (`CLAUDECODE=1`) is `claude:<the
-  first 8 of CLAUDE_CODE_SESSION_ID>`, a harness that sets `AI_AGENT` its part before the first
-  `_`; else `shell:$USER`. Other harnesses set `ANFS_ACTOR` (dispatch does). `ANFS_AS=<space
+- **Who**: `actor` is `ANFS_ACTOR`; else detected: the first harness whose package declares
+  `meta.actor` and whose variable is set (`lib/anfs/actors.sh`: `{env: <set in what it runs>,
+  session: <its session id's variable>}`, optional `session_end: true` for the id's last 8 and
+  `kind:`, default the package's name) is `<kind>:<8 of the session id>` (`<kind>` without one):
+  core names no harness, and reads the declarations through ppm (`ppm list --all --meta actor`,
+  cached in `$ANFS_STATE_HOME/actors/declared`, read again when ppm installs, upgrades or removes
+  a package or a declaring `package.yml` changes; no hook, so the runs anfsd starts have it too);
+  else a harness that sets `AI_AGENT` its part before the first `_`; else `shell:$USER`. Other
+  harnesses set `ANFS_ACTOR` (dispatch does). `ANFS_AS=<space
   path>/<role>` gives `actorspace` (that space's id) and `actorrole`. These are what the writer
   says: a claim. Only for a dispatched run does anyone attest them (next).
 - **A dispatched run's events** (02d): anfsd sets `ANFS_EVENT_SPOOL` to the run's own spool
@@ -4023,7 +4029,7 @@ the same command (anfs's tool alias).
   lease's, or another listener took over. Idle: about 0.1 s of CPU in 10 s with renewals.
 - **Time** is `_anfs_lease_now`: with `ANFS_TEST=1`, `ANFS_LEASE_NOW` (a number or `@FILE`) is the
   clock (the tests' TTLs and back-off).
-- **A harness's adapter** holds the `coordinator` lease for its session and runs `wsm wait --hook` for it; it is the harness's package, not core's. Claude Code's is anfs/claude's `~/.local/lib/wsm.d/claude/hook` (agents/06b, 06b2; its README: the entries, the spaces' home gate, the verified Claude Code process, candidates only at a space's root, the status line, the inbox line). It sources core's libraries (`lease.sh`, `events.sh`: the layering rule) and reads what core records: the lease, the space's `coordinator.policy`, anfsd's inbox summary. First, in every entry, `anfs_space_enabled <space id>` (the space's `anfs:`, else wsm's `WSM_ANFS`): `none` and it does nothing at all. Its events' actor is `claude:<session 8>` (events.sh's detection, `CLAUDECODE=1`); its per-session files are `$ANFS_STATE_HOME/claude/<session id>.{inbox,lease}`.
+- **A harness's adapter** holds the `coordinator` lease for its session and runs `wsm wait --hook` for it; it is the harness's package, not core's. Claude Code's is anfs/claude's `~/.local/lib/wsm.d/claude/hook` (agents/06b, 06b2; its README: the entries, the spaces' home gate, the verified Claude Code process, candidates only at a space's root, the status line, the inbox line). It sources core's libraries (`lease.sh`, `events.sh`: the layering rule) and reads what core records: the lease, the space's `coordinator.policy`, anfsd's inbox summary. First, in every entry, `anfs_space_enabled <space id>` (the space's `anfs:`, else wsm's `WSM_ANFS`): `none` and it does nothing at all. Its events' actor is `claude:<session 8>` (events.sh's detection, its package's `meta.actor`); its per-session files are `$ANFS_STATE_HOME/claude/<session id>.{inbox,lease}`.
 - **The inbox summary**: anfsd's `~/.local/state/anfsd/inbox/summary.json` (runtime's `internal/land`: per space id the pending approvals and unhandled items, the oldest, the first two items as STEP WHAT; one compact line), what an adapter prints a session's inbox line from (anfs/claude's: `anfs inbox: 2 waiting here (...), 1 elsewhere: anfs inbox`).
 - Tests: `packages/wsm/tests/lease.bats`, `listen.bats` (holders are `sleep`s; a 0.05 s tick and
   waits for the listener's rounds), `listen-idle.bats` (the CPU bound is the difference of a 7 s and
@@ -5251,6 +5257,8 @@ distro/lib/anfs/     what every tool sources
                # per line in STATE, built by _anfs_ev_envelope only), anfs_event_space_at/_named, and
                # events ls (anfs_event_cli, anfs_event_ls; read through _anfs_ev_parse only). anfs
                # and wsm source it. See "Events"
+  actors.sh    # the harnesses' actor declarations (meta.actor, through ppm, cached): anfs_actors_load,
+               # anfs_actor_of; events.sh sources it on its first detection. See "Events" (Who)
   service.sh   # a user's long-running service: a launchd agent or a systemd user unit, written (absolute
                # paths, PATH, HOME), loaded, stopped, removed, asked (anfs_service_*; ANFS_SERVICE_OS for
                # tests). The bus's two; rpc.sh (socket-activated) stays as it is. Timers too

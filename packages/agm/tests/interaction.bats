@@ -100,6 +100,9 @@ note() {
 }
 
 @test "note in a space: its id and path, ANFS_AS's role, the Claude Code session and actor" {
+  # the actor is its harness package's declaration (meta.actor, lib/anfs/actors.sh), as its cache
+  mkdir -p "$STATE/anfs/actors"
+  echo 'claude CLAUDECODE CLAUDE_CODE_SESSION_ID first anfs/claude' > "$STATE/anfs/actors/declared"
   CWD="$SPACES/acme/dev/sub" note ANFS_AS=acme/dev/coordinator CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=0123456789abcdef x
   [ "$status" -eq 0 ]
   line=$(cat "$FILE")

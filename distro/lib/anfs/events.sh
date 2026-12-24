@@ -39,9 +39,9 @@
 # path, anfs-dev or cnfs/apps); else the nearest space.yml at or above the current directory; else
 # the machine scope. A space with no id goes to the machine scope, with a warning.
 # THE ACTOR: ANFS_ACTOR (when it is <kind>[:<name>]: else a warning, and the detection); else
-# Claude Code (CLAUDECODE=1: claude:<8 of CLAUDE_CODE_SESSION_ID>); else AI_AGENT's first part;
-# else shell:$USER; the first of them that is a valid actor, else shell. AS: ANFS_AS=<space
-# path>/<role>.
+# the first harness whose package's meta.actor variable is set (actors.sh: <kind>[:<8 of its
+# session id>], the kind its package's name); else AI_AGENT's first part; else shell:$USER; the
+# first of them that is a valid actor, else shell. AS: ANFS_AS=<space path>/<role>.
 #
 # ATOMIC, NO LOCKS: a line is at most 4096 bytes (larger is refused) and goes out in one write(2)
 # with O_APPEND (cat): bash's printf writes through a 1 KB stdio buffer on macOS and would split it.
@@ -75,7 +75,8 @@
 # files.sh's anfs_write_atomic); `event ls --cursor FILE` is them.
 #
 # Functions only, the bash floor (5.2: EPOCHREALTIME, SRANDOM), no tool's code. Needs paths.sh,
-# log.sh, and for event ls cli.sh and table.sh; for cursors files.sh.
+# log.sh, and for event ls cli.sh and table.sh; for cursors files.sh. actors.sh, beside it, is
+# sourced on the first detection (the harnesses' declarations, through ppm).
 
 ANFS_EVENT_HOME="$ANFS_STATE_HOME/events"
 ANFS_EVENT_MAX=4096
@@ -311,25 +312,27 @@ _anfs_ev_actor_ok() {
     _anfs_ev_text_ok "$a" actor
 }
 
-# Who acts, into REPLY (see the header): the first valid of ANFS_ACTOR (else a warning), Claude
-# Code, AI_AGENT, shell:$USER; shell when none is
+# Who acts, into REPLY (see the header): the first valid of ANFS_ACTOR (else a warning), the
+# harnesses' declarations (actors.sh), AI_AGENT, shell:$USER; shell when none is
 _anfs_ev_actor() {
-  local c
+  local k
   if [[ -n "${ANFS_ACTOR:-}" ]]; then
     REPLY="$ANFS_ACTOR"
     _anfs_ev_actor_ok "$REPLY" && return 0
     _anfs_ev_warn "ANFS_ACTOR=$(LC_ALL=C; printf '%q' "$ANFS_ACTOR") is not <kind>[:<name>]: the actor is detected instead"
   fi
-  for c in claude agent shell; do
-    case "$c" in
-      claude) [[ "${CLAUDECODE:-}" == 1 ]] || continue
-              REPLY=claude
-              [[ -z "${CLAUDE_CODE_SESSION_ID:-}" ]] || REPLY+=":${CLAUDE_CODE_SESSION_ID:0:8}" ;;
-      agent)  [[ -n "${AI_AGENT:-}" ]] || continue; REPLY="${AI_AGENT%%_*}" ;;
-      shell)  REPLY="shell:${USER:-${LOGNAME:-unknown}}" ;;
-    esac
+  if declare -F anfs_actors_load >/dev/null || source "${BASH_SOURCE[0]%/*}/actors.sh" 2>/dev/null; then
+    anfs_actors_load
+    for k in ${ANFS_ACTOR_KINDS[@]+"${ANFS_ACTOR_KINDS[@]}"}; do
+      anfs_actor_of "$k" && _anfs_ev_actor_ok "$REPLY" && return 0
+    done
+  fi
+  if [[ -n "${AI_AGENT:-}" ]]; then
+    REPLY="${AI_AGENT%%_*}"
     _anfs_ev_actor_ok "$REPLY" && return 0
-  done
+  fi
+  REPLY="shell:${USER:-${LOGNAME:-unknown}}"
+  _anfs_ev_actor_ok "$REPLY" && return 0
   REPLY=shell
 }
 

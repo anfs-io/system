@@ -60,6 +60,13 @@ emit() {
 }
 # yq over JSON Lines: one result per line (yq separates documents with ---)
 yqj() { yq -p json -oy "$@" | grep -vx -- '---'; }
+# A fake harness's package in acme's source, its meta.actor <the flow map's body>: what ppm lists
+# (--all: installed or not) for actors.sh
+harness() {
+  mkdir -p "$SRC/packages/$1"
+  printf 'version: 0.1.0\nauthor: tester\ndescription: %s, a fake harness\nmeta:\n  agent: {%s: Acme Agent}\n  actor: {%s}\n' \
+    "$1" "$1" "$2" > "$SRC/packages/$1/package.yml"
+}
 # Every line of every log file
 all_lines() { cat "$EV"/*/*.jsonl 2>/dev/null; }
 # One attribute of the last line of a scope's log
@@ -149,17 +156,18 @@ ev() {
   [ "$(attr machine .source)" = /anfs/machine ]
 }
 
-@test "emit: the actor (ANFS_ACTOR, Claude Code, AI_AGENT, shell:\$USER) and ANFS_AS" {
+@test "emit: the actor (ANFS_ACTOR, a harness's meta.actor, AI_AGENT, shell:\$USER) and ANFS_AS" {
   cd "$T/out"
+  harness acme-agent 'env: ACME_AGENT, session: ACME_AGENT_SESSION_ID'
   emit a.b 1
   [ "$(attr machine .actor)" = shell:tester ]
-  emit CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=2e9431a0-1282-4568 a.b 2
-  [ "$(attr machine .actor)" = claude:2e9431a0 ]
-  emit CLAUDECODE=1 a.b 3
-  [ "$(attr machine .actor)" = claude ]
+  emit ACME_AGENT=1 ACME_AGENT_SESSION_ID=2e9431a0-1282-4568 a.b 2
+  [ "$(attr machine .actor)" = acme-agent:2e9431a0 ]
+  emit ACME_AGENT=1 a.b 3
+  [ "$(attr machine .actor)" = acme-agent ]
   emit AI_AGENT=acme_1-2_agent a.b 4
   [ "$(attr machine .actor)" = acme ]
-  emit ANFS_ACTOR=bot:7 CLAUDECODE=1 a.b 5
+  emit ANFS_ACTOR=bot:7 ACME_AGENT=1 a.b 5
   [ "$(attr machine .actor)" = bot:7 ]
   emit ANFS_AS=acme/tech/maintainer a.b 6
   [ "$(attr machine .actorspace)" = acmetech22 ]
@@ -167,6 +175,44 @@ ev() {
   run emit ANFS_AS=nonsense a.b 7
   [[ "$output" == *"ANFS_AS=nonsense is not <space path>/<role>"* ]]
   [ "$(attr machine 'has("actorrole")')" = false ]
+}
+
+@test "emit: the harnesses' actor declarations (meta.actor through ppm, cached; core names none)" {
+  cd "$T/out"
+  cache="$HOME/.local/state/anfs/actors/declared"
+  # none declared: a harness's variable is nobody's
+  emit ACME_AGENT=1 a.b 1
+  [ "$(attr machine .actor)" = shell:tester ]
+  [ -f "$cache" ]
+  # the declarations, every source's packages' (none installed): the first set, in ppm's order;
+  # kind: names the actor, session_end its id's last 8; a bad declaration is no one's
+  harness acme-agent 'env: ACME_AGENT, session: ACME_AGENT_SESSION_ID'
+  harness widget-agent 'env: WIDGET, session: WIDGET_SESSION, session_end: true, kind: widget'
+  harness zz-bad 'env: "not a name", session: ZZ_SESSION'
+  touch -t 203001010000 "$SRC"
+  emit WIDGET=true WIDGET_SESSION=ses_0123456789abcdef a.b 2
+  [ "$(attr machine .actor)" = widget:89abcdef ]
+  emit WIDGET=true WIDGET_SESSION=abc a.b 3
+  [ "$(attr machine .actor)" = widget:abc ]
+  emit WIDGET=true ACME_AGENT=1 ACME_AGENT_SESSION_ID=2e9431a0-1282 a.b 4
+  [ "$(attr machine .actor)" = acme-agent:2e9431a0 ]
+  run ! grep -q 'acme/zz-bad$' "$cache"
+  grep -qx "#watch $SRC/packages/acme-agent/package.yml" "$cache"
+  grep -qx 'widget WIDGET WIDGET_SESSION last acme/widget-agent' "$cache"
+  # the cache is read as it is while nothing it watches changed (no ppm run)
+  echo 'cached CACHED_X - first acme/cached' >> "$cache"
+  emit CACHED_X=1 a.b 6
+  [ "$(attr machine .actor)" = cached ]
+  # a declaration that changes (a pull) is read again
+  harness acme-agent 'env: ACME_RUN'
+  touch -t 203101010000 "$SRC/packages/acme-agent/package.yml"
+  emit ACME_RUN=1 CACHED_X=1 ACME_AGENT_SESSION_ID=2e9431a0 a.b 7
+  [ "$(attr machine .actor)" = acme-agent ]
+  run ! grep -q '^cached ' "$cache"
+  # no hook: a process with nothing but the libraries (as a run anfsd starts) detects it too
+  run clean ACME_RUN=1 bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"; source "$ANFS_LIB_DIR/events.sh"
+    _anfs_ev_actor; echo "$REPLY"'
+  [ "$output" = acme-agent ]
 }
 
 @test "emit: ids are valid UUIDv7s whose time is the event's, and sorting them sorts by time" {
@@ -200,12 +246,13 @@ ev() {
 
 @test "emit: a bad ANFS_ACTOR warns and the actor is detected; detection never gives a bad one" {
   cd "$T/out"
+  harness acme-agent 'env: ACME_AGENT, session: ACME_AGENT_SESSION_ID'
   run emit 'ANFS_ACTOR=has space' a.b 1
   [ "$status" -eq 0 ]
   [[ "$output" == *"ANFS_ACTOR=has\ space is not <kind>[:<name>]: the actor is detected instead"* ]]
   [ "$(attr machine .actor)" = shell:tester ]
-  emit ANFS_ACTOR=Bot:1 CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=2e9431a0 a.b 2
-  [ "$(attr machine .actor)" = claude:2e9431a0 ]
+  emit ANFS_ACTOR=Bot:1 ACME_AGENT=1 ACME_AGENT_SESSION_ID=2e9431a0 a.b 2
+  [ "$(attr machine .actor)" = acme-agent:2e9431a0 ]
   emit "ANFS_ACTOR=x:$(printf 'y%.0s' {1..130})" a.b 3
   [ "$(attr machine .actor)" = shell:tester ]
   # detected, but not valid: the next way, and shell at the end
