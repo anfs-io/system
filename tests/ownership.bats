@@ -176,10 +176,10 @@ EOF
 
 # anfs tool validate's keeps row (lib/anfs/tool.sh's _tc_keeps), its libraries sourced in a subshell
 keeps_row() {
-  bash -c 'for f in paths log cli table tool; do source "$1/$f.sh"; done
-    ANFS_LIB_DIR=$1 _TC_ROWS=() _TC_FAILED=0
+  bash -c 'for f in paths log cli table validate tool; do source "$1/$f.sh"; done
+    ANFS_LIB_DIR=$1
     _tc_keeps "$2" "zz/${2##*/}"
-    printf "%s\n" "${_TC_ROWS[@]}" | tr "\037\036" "||"' _ "$CORE/distro/lib/anfs" "$1"
+    printf "%s\n" "${_ANFS_V_ROWS[@]}" | tr "\037\036" "||"' _ "$CORE/distro/lib/anfs" "$1"
 }
 
 @test "anfs tool validate's keeps row: a hit fails, an allowed one is a known debt, a path handed out warns" {

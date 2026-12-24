@@ -105,7 +105,7 @@ implode` promises the machine back as it was: a change nothing undoes breaks tha
   read-only questions). Without `-y` at a terminal the same plan comes before the question.
   `ppm remove -n` is the shape (links, hooks, each formula and why, backups, brew's cascade); a
   tool that runs another's change includes that one's `-n` (`stm remove -n`, `pcm remove -n`).
-  `anfs tool check`'s `dry-run` row fails a `--changes` command with no `-n`, and warns on one
+  `anfs tool validate`'s `dry-run` row fails a `--changes` command with no `-n`, and warns on one
   named as a change (install, remove, up, down, apply, prune, implode...) and not declared.
 
 ## What This Is
@@ -2960,7 +2960,7 @@ The keys, which are the interface:
 | `<tool> config list` | `name`, `value` (the effective value; null: empty), `from` (`env`, `local`, `shipped`, `default`), `file` (the file it is from; the shipped one for `default`; null for `env`); with `anfs config list --all` a leading `tool` |
 | `wsm id <prefix>/`, `wsm id --new` | `space`, `status` (`--new` only: `new`, `kept`, `invalid id`, `not written`), `id` |
 | `wsm event ls`, `anfs event ls` | `--json` is not this table's array: the event lines as stored, one per line; the rows' keys are `event`, `subject`, `space`, `by`, and for the filters and `--columns` `host`, `type`, `actor`, `domain`, `severity`, `source` |
-| `<tool> validate ...`, `anfs validate`, `anfs tool validate` | `thing`, `rule` (anfs tool validate's: `package.yml`, `description`, `tests`, `libraries`, `settings`, `completion`, `errors`, `stack-blind`, `calls`, `claims`, `help-levels`, `help-time`, `command-help`, `help-width`, `unknown-command`, `json`, `list-width`, `detail`, `detail-json`, `detail-text`, `validate`, `kinds`, `keeps`, `onboard`, `columns`, `anfs.min`, `color`; a script: `tool`), `status` (`ok`, `fail`, `warn`, `skip`), `detail`, `file`, `line`, `field`, `fix`, `tool` (the last five `--json` only; null: none) |
+| `<tool> validate ...`, `anfs validate`, `anfs tool validate` | `thing`, `rule` (anfs tool validate's: `package.yml`, `description`, `tests`, `libraries`, `settings`, `completion`, `errors`, `stack-blind`, `calls`, `claims`, `commit`, `dry-run`, `help-levels`, `help-time`, `command-help`, `help-width`, `unknown-command`, `json`, `list-width`, `detail`, `detail-json`, `detail-text`, `validate`, `kinds`, `keeps`, `onboard`, `columns`, `anfs.min`, `color`; a script: `tool`), `status` (`ok`, `fail`, `warn`, `skip`), `detail`, `file`, `line`, `field`, `fix`, `tool` (the last five `--json` only; null: none) |
 | `anfs bus status` | `service` (`nats`, `jetstream`, `anfsd`, `shipper`, `dispatch`, `harness <name>`, `linger`), `status` (`ok`, `fail`, `stopped`, `not installed`, `lag`, `off`), `detail` |
 | `agm run ls` | `run` (the run id's last 8), `status` (the state, and a failure's or rejection's reason: `failed (timeout)`), `rule`, `role`, `space` (the path), `harness`, `job` (null: `job: none`), `age` (since submitted), `id` (the whole run id), `state`, `reason` (the last three `--json` only) |
 | `agm rules` | `rule`, `status` (`ok`, `invalid`, `disabled`, `unenforced`, `partial`), `space`, `on` (`report.created package=anfs/* to=file`), `as`, `harness`, `reason` (why it is invalid), `job` (its name template), `space_id` (the last three `--json` only) |
@@ -4714,7 +4714,7 @@ organisation's resources) or `auto` (a bare name and a dependency may resolve to
 `anfs organization add <name> --resolve auto`, `anfs organization set <name> resolve auto`). An
 explicit organisation is cloned and updated like the rest, but a bare name passes over it in
 every tool (`anfs_find`, `anfs_effective_ids`, wsm's bare paths, pcm's `depends:` check, `anfs
-tool check <name>`, onboard's offers and profiles): `lgat/solana` reaches its machine, `solana`
+tool validate <name>`, onboard's offers and profiles): `lgat/solana` reaches its machine, `solana`
 does not, and `ppm install anfs` installs no `lgat/anfs` layer. So every host can clone every
 organisation, identically, with only the person's own reached by bare names (anfs-6p3i). A bare
 dependency of one of its own resources is still found in it (the dependent's origin,

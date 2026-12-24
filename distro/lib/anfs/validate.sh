@@ -180,7 +180,7 @@ _anfs_validate_staged() {
     "$fn" "${ANFS_GIT_STAGED[@]}" || rc=$?
     ANFS_VALIDATE_TREE="" ANFS_VALIDATE_REAL=""
   fi
-  [[ -z "${ANFS_GIT_STAGED_TREE:-}" ]] || rm -rf -- "$ANFS_GIT_STAGED_TREE"
+  [[ -z "$ANFS_GIT_STAGED_TREE" ]] || rm -rf -- "$ANFS_GIT_STAGED_TREE"
   return "$rc"
 }
 
@@ -255,8 +255,9 @@ _anfs_validate_runtime() {
 
 # Every tool's `validate config --json` and `validate installed --json` (through their commands,
 # never their files), its rows relayed with the tool's name, the tools run side by side. <tool>
-# TAB <bin> lines on stdin (fed, not piped: the rows are the calling shell's). A tool that has no validate group yet (its own validate, until its job)
-# is a skip row; one whose run gives no JSON, a fail.
+# TAB <bin> lines on stdin (fed, not piped: the rows are the calling shell's). A tool that has no
+# validate group yet (its own validate, until its job) is a skip row; one whose run gives no JSON,
+# a fail.
 # Usage: anfs_validate_tools < <(...)
 anfs_validate_tools() {
   local tool bin dir sub out err rc th ru st de fi li fe fx to

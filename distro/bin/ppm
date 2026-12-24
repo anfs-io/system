@@ -191,7 +191,7 @@ cli_cmd show "A package: layers, dependencies, what is installed" \
   --example "ppm show pcm" --example "ppm show --files anfs/pcm" \
   --example "ppm show ./packages/pcm --json  # a checkout's package" --grant read
 # validate package's help (the validate group's, cli_standard; the rules are lib/ppm/validate.sh's)
-CLI_VALIDATE_HELP[package]="Packages against their rules: package.yml, and a source's, its layer
+CLI_VALIDATE_HELP[package]="Packages against their rules: the manifest, and a source's layer
 
 Each package named (a name, <org>/<name>, <org>/ for an organisation's),
 or every one: its package.yml (it parses, with a version; a description,

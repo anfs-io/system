@@ -997,13 +997,13 @@ _tc_dry_run() {
     [[ "$g" == read ]] || undecl+=("$name")
   done < "$_TC_T/summaries"
   if [[ ${#non[@]} -gt 0 ]]; then
-    _tc_row "$t" dry-run fail "changes the machine (--changes), no -n, --dry-run on: $(_tc_some "${non[@]}")" "$id" ""
+    _tc_row "$t" dry-run fail "changes the machine (--changes), no -n, --dry-run on: $(_tc_some "${non[@]}")"
   elif [[ ${#undecl[@]} -gt 0 ]]; then
-    _tc_row "$t" dry-run warn "named as a change, not declared --changes (nor --grant read): $(_tc_some "${undecl[@]}")" "$id" ""
+    _tc_row "$t" dry-run warn "named as a change, not declared --changes (nor --grant read): $(_tc_some "${undecl[@]}")"
   elif [[ ${#decl[@]} -gt 0 ]]; then
-    _tc_row "$t" dry-run ok "-n on $(_tc_some "${decl[@]}")" "$id" ""
+    _tc_row "$t" dry-run ok "-n on $(_tc_some "${decl[@]}")"
   else
-    _tc_row "$t" dry-run skip "changes nothing on the machine (no --changes)" "$id" ""
+    _tc_row "$t" dry-run skip "changes nothing on the machine (no --changes)"
   fi
 }
 
@@ -1057,12 +1057,13 @@ _tc_kinds() {
     kinds+=("$name") km[$name]="$manifest" kc[$name]="$class" kn[$name]="$noun"
   done < "$ANFS_KINDS_FILE"
   if [[ -n "${_TC_PKG:-}" ]]; then
-    # its package's declared, as ppm hands them out (ppm show <dir> --json: kinds, the defaults in)
+    # its package's declared, as ppm hands them out (ppm show <dir> --json: kinds, the defaults in;
+    # a kind's class is its type there)
     _tc_show "$_TC_PKG"
     while IFS=$'\x1f' read -r name class noun tool manifest; do
       [[ -n "$name" && "$tool" == "$t" && -z "${kc[$name]:-}" ]] || continue
       kinds+=("$name") km[$name]="$manifest" kc[$name]="$class" kn[$name]="$noun"
-    done < <(jq -r '(.kinds // [])[] | [.name, .class, .noun, .tool, .manifest] | map(. // "") | join("\u001f")' \
+    done < <(jq -r '(.kinds // [])[] | [.name, .type, .noun, .tool, .manifest] | map(. // "") | join("\u001f")' \
       <<< "$_TC_SHOW" 2>/dev/null)
   fi
   _tc_run "$bin" __summaries
