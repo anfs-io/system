@@ -46,6 +46,27 @@ invite_and_join() {
   [[ "$(jq_ 'select(.result != null) | .result.join')" == "anfs device join acme/fourth/"* ]]
 }
 
+@test "-n: invite, approve and revoke check and say what they would do; nothing written, pushed or applied" {
+  host mini
+  run dvm invite third --owner jdoe --spaces acme/ops -n
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"would invite"*"to mini for acme/ops"* ]] || { echo "$output"; false; }
+  [ ! -e "$HOME/srcs/acme/devices/third/device.yml" ]
+  invite_and_join
+  host mini
+  before=$(git -C "$T/remotes/acme.git" log -1 --format=%H)
+  run dvm approve third -n
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"would approve"* ]]
+  [ "$(rec acme third '.joins[0].state')" = joined ]
+  [ "$(git -C "$T/remotes/acme.git" log -1 --format=%H)" = "$before" ]
+  not grep -q approve "$T/log/tailnet.log" 2>/dev/null
+  run dvm revoke third -n
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"would revoke"* ]]
+  [ "$(rec acme third '.joins[0].state')" = joined ]
+}
+
 @test "invite refuses: spaces of two sources, an unknown space, an owner hrm does not know, a second live join to the same hub" {
   host mini acme globex
   run dvm invite third --owner jdoe --spaces acme/ops,globex/lab

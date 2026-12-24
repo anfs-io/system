@@ -56,6 +56,7 @@ anfs_tool_paths dvm
 anfs_res_type devices device.yml dvm device
 
 CLI_TOOL=dvm
+CLI_NOUN=device
 CLI_DESCRIPTION="the hosts that join hubs: a host's record, and its joins to the hubs it shares spaces through"
 CLI_COMMON="list show invite join approve revoke validate"
 
@@ -71,18 +72,18 @@ DVM_KINDS="tailscale ssh bus"
 # A key that names a secret: a record never holds one
 DVM_SECRET_RE='(^|_)(password|passwd|secret|secrets|token|tokens|apikey|api_key|private_key|privatekey|seed|credential|credentials|otp)($|_)'
 
-cli_cmd list "The hosts' records: every record in the sources, and its joins
+cli_cmd "device list" "The hosts' records: every record in the sources, and its joins
 
 Every devices/<name>/device.yml in the sources. A host in two
 organisations has a record in each (source/name); each record's joins are
 its organisation's own. JOINS is each join as hub:state. --json has the
-identities, the joins with their spaces, and the path." --alias ls \
+identities, the joins with their spaces, and the path." \
   --example "dvm ls" --example "dvm ls --owner=jdoe --json" \
-  --table "DEVICE:device STATUS:status OWNER:owner OS:os JOINS:joins[] :name :source :tailscale :ssh :bus :path" --grant read
-cli_cmd show "One host: its record, its identities and its joins" --arg "device" \
+  --table "DEVICE:device STATUS:status OWNER:owner OS:os JOINS:joins[] :name :source :tailscale :ssh :bus :path"
+cli_cmd "device show" "One host: its record, its identities and its joins" --arg "device" \
   --example "dvm show third" --example "dvm show acme/third --json" \
-  --detail "device:Name status owner os name:- source tailscale:Tailscale ssh:SSH bus:Bus_key path joins[hub,spaces,state] posture{}" --grant read
-cli_cmd invite "Invite a host to join this one as a leaf for spaces (on the hub)
+  --detail "device:Name status owner os name:- source tailscale:Tailscale ssh:SSH bus:Bus_key path joins[hub,spaces,state] posture{}"
+cli_cmd "device invite" "Invite a host to join this one as a leaf for spaces (on the hub)
 
 Write the host's record in the source of the spaces (one source: a join
 shares the spaces of one organisation) with a join to this host, invited,
@@ -96,9 +97,10 @@ is the host's name on the bus (its ANFS_HOST)." --arg "device" \
   --opt "--hub NAME: The hub, when it is not this host" \
   --opt "--no-push: Commit, do not push" \
   --opt "-f --force: Invite again over a join that is not revoked" \
+  --opt "-n --dry-run: Pull the source, check, and say the join it would write; write and push nothing" --changes \
   --example "dvm invite third --owner jdoe --spaces acme/ops" \
   --example "anfs device invite sapphire --owner acme --spaces acme,acme/web"
-cli_cmd join "Join the hub an invitation names (on the leaf)
+cli_cmd "device join" "Join the hub an invitation names (on the leaf)
 
 Pull the source the code names, gather this host's facts (its OS, its
 tailnet node through the tailnet adapter, its SSH host key's fingerprint, the
@@ -108,8 +110,9 @@ its record with the join joined, commit and push. The hub's approve
 makes it active." --arg "code" \
   --opt "--no-push: Commit, do not push" \
   --opt "-f --force: Take over a record whose bus key is not this host's" \
+  --opt "-n --dry-run: Pull the source, check the invitation, and say the join; make no key, write nothing" --changes \
   --example "anfs device join acme/third/5f0c..."
-cli_cmd approve "Approve a joined leaf (on the hub)
+cli_cmd "device approve" "Approve a joined leaf (on the hub)
 
 Check the record (its bus key, its owner, its spaces) and show its
 posture (which gates nothing yet), set the join active, commit and push,
@@ -119,8 +122,9 @@ account of its own, given the join's spaces only). Each step is an event." --arg
   --opt "--hub NAME: The join's hub, when it is not this host (the record only)" \
   --opt "--no-push: Commit, do not push" \
   --opt "--no-reload: Do not apply the bus (anfs bus reload nats later)" \
+  --opt "-n --dry-run: Pull the source, check the record, and say what it would approve; write, push and apply nothing" --changes \
   --example "anfs device approve third"
-cli_cmd revoke "Revoke a leaf's join (on the hub), or every join of its record
+cli_cmd "device revoke" "Revoke a leaf's join (on the hub), or every join of its record
 
 Set the join revoked, commit and push, and apply the bus: its key and its
 permissions leave this host's NATS. Its node leaves the tailnet when no
@@ -132,6 +136,7 @@ whose hub is another host is applied there when it reads the source." --arg "dev
   --opt "--keep-node: Leave the node on the tailnet" \
   --opt "--no-push: Commit, do not push" \
   --opt "--no-reload: Do not apply the bus (anfs bus reload nats later)" \
+  --opt "-n --dry-run: Pull the source, and say which joins it would revoke; write, push and apply nothing" --changes \
   --example "anfs device revoke third"
 # validate device: the validate group's (cli_standard), the kind devices' noun; the rules are
 # cli_validate_device, below
@@ -511,6 +516,7 @@ cmd_invite() {
       anfs_fail_next 73 "dvm show $id" "$id has a join to $hub already (${J_STATE[$have]}): -f invites it again"
     fi
   fi
+  if ${CLI_OPT[dry-run]:-false}; then anfs_item "$id" "would invite" "to $hub for ${clean[*]}"; return 0; fi
   nonce=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
   code="$src/$name/$nonce"
   printf -v raw '%s\n' "${clean[@]}"
@@ -620,6 +626,7 @@ cmd_join() {
   done
   (( at >= 0 )) || anfs_die_next "dvm show $id" "no invitation in $id has this code (used already, or invited again since)"
   [[ "${J_STATE[$at]}" == invited ]] || anfs_die_next "dvm show $id" "$id's join to ${J_HUB[$at]} is ${J_STATE[$at]}, not invited"
+  if ${CLI_OPT[dry-run]:-false}; then anfs_item "$id" "would join" "${J_HUB[$at]} for ${J_SPACES[$at]//,/, }"; return 0; fi
   _bus_key; pub="$REPLY"
   if [[ -n "${D_BUS[$id]:-}" && "${D_BUS[$id]}" != "$pub" ]] && ! $force; then
     anfs_die_next "dvm join -f $code" "$id's bus key is not this device's: another device holds that record (-f takes it over)"
@@ -705,6 +712,7 @@ cmd_approve() {
   if [[ -n "${D_POSTURE[$id]:-}" && "${D_POSTURE[$id]}" != "{}" ]]; then
     while IFS=$'\t' read -r k v; do anfs_info "  posture $k: $v"; done < <(yq -p json -r 'to_entries | .[] | [.key, (.value | tostring)] | @tsv' <<< "${D_POSTURE[$id]}")
   fi
+  if ${CLI_OPT[dry-run]:-false}; then anfs_item "$id" "would approve" "$hub for ${J_SPACES[$at]//,/, }"; return 0; fi
   _dev_src_dir "$id"; dir="$REPLY"
   _dev_write "${D_FILE[$id]}" ".joins[$at].state = \"active\""
   _src_commit "$dir" "devices/${D_NAME[$id]}/device.yml" "dvm: approve ${D_NAME[$id]}'s join to $hub for ${J_SPACES[$at]//,/ }"
@@ -749,6 +757,7 @@ cmd_revoke() {
     id="$F_ID" at="$F_AT"
     expr=".joins[$at].state = \"revoked\" | del(.joins[$at].invite)"
   fi
+  if ${CLI_OPT[dry-run]:-false}; then anfs_item "$id" "would revoke" "$($all && echo "every join" || echo "$hub")"; return 0; fi
   _dev_src_dir "$id"; dir="$REPLY"
   _dev_write "${D_FILE[$id]}" "$expr"
   _src_commit "$dir" "devices/${D_NAME[$id]}/device.yml" "dvm: revoke ${D_NAME[$id]}'s $($all && echo "joins" || echo "join to $hub")"
