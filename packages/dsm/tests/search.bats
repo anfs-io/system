@@ -192,7 +192,7 @@ small() {
   run dsm index stats --json "$HOME/s"
   [ "$status" -eq 0 ]
   [ "$(jf "$output" 'length')" = 1 ]
-  [ "$(jf "$output" '.[0] | [.exists, .current, .schema, .rows.item, .rows.unit, .rows.doc, .rows.qa, .build_kind] | map(tostring) | join(",")')" = "true,true,9,2,1,1,2,full" ]
+  [ "$(jf "$output" '.[0] | [.exists, .current, .schema, .rows.item, .rows.unit, .rows.doc, .rows.qa, .build_kind] | map(tostring) | join(",")')" = "true,true,10,2,1,1,2,full" ]
   [[ "$(jf "$output" '.[0].db')" == "$HOME/.cache/dsm/s-"*.sqlite3 ]]
   [ "$(jf "$output" '.[0].bytes > 0 and .[0].build_ms >= 0 and .[0].age_s >= 0')" = true ]
   [ "$(jf "$output" '.[0].sample | (.word | length >= 4) and .matches >= 1 and .ms >= 0')" = true ]

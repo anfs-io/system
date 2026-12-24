@@ -54,7 +54,7 @@
 #
 # DSM_INDEX=off: no index; dsm list reads the files (what the index is tested against).
 
-IDX_SCHEMA=9
+IDX_SCHEMA=10
 # What a row's field may not hold: a newline, a list's separator
 IDX_NLRS=$'\n'$'\x1e'
 # The event log's month files (lib/anfs/events.sh): <scope>/<YYYY-MM>[.bus].jsonl
@@ -105,7 +105,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE items(n INTEGER PRIMARY KEY, path TEXT UNIQUE, id TEXT, title TEXT, kind TEXT, state TEXT,
   unit TEXT, after TEXT, needs TEXT, aka TEXT, created TEXT, closed TEXT, priority TEXT, assignee TEXT,
   tags TEXT, repos TEXT, after_json TEXT, aka_json TEXT, tags_json TEXT, repos_json TEXT,
-  needs_line TEXT, tasks_done TEXT, tasks_total TEXT, body TEXT, ids TEXT, blob TEXT, "commit" TEXT);
+  needs_line TEXT, tasks_done TEXT, tasks_total TEXT, needs_at TEXT, body TEXT, ids TEXT, blob TEXT, "commit" TEXT);
 CREATE INDEX items_id ON items(id);
 CREATE INDEX items_graph ON items(id, path, state, after, after_json, aka, aka_json, repos);
 CREATE TABLE afters(path TEXT, k INTEGER, entry TEXT);
@@ -698,15 +698,15 @@ _idx_items_script() {
   _idx_bodies "${abs[@]}" > "$IDX_TMP/item_texts"
   {
     printf 'CREATE TEMP TABLE it_in(path, id, title, kind, state, unit, after, needs, aka, created, closed, priority, assignee, tags, repos, after_json, aka_json, tags_json, repos_json, blob, "commit");\n'
-    printf "CREATE TEMP TABLE ib_in(file, needs_line, tasks_done, tasks_total);\nCREATE TEMP TABLE it_txt(file, heading, body);\n"
+    printf "CREATE TEMP TABLE ib_in(file, needs_line, tasks_done, tasks_total, needs_at);\nCREATE TEMP TABLE it_txt(file, heading, body);\n"
     printf ".import --ascii '%s' it_in\n" "$IDX_TMP/items"
     printf ".import --ascii '%s' ib_in\n" "$IDX_TMP/item_bodies"
   } | _idx_ascii_rs $'\n'
   printf ".import --ascii '%s' it_txt\n" "$IDX_TMP/item_texts" | _idx_ascii_rs "$RS"
   _idx_q "$FMT_SRC/"
-  printf 'INSERT INTO items(path, id, title, kind, state, unit, after, needs, aka, created, closed, priority, assignee, tags, repos, after_json, aka_json, tags_json, repos_json, needs_line, tasks_done, tasks_total, body, ids, blob, "commit")
+  printf 'INSERT INTO items(path, id, title, kind, state, unit, after, needs, aka, created, closed, priority, assignee, tags, repos, after_json, aka_json, tags_json, repos_json, needs_line, tasks_done, tasks_total, needs_at, body, ids, blob, "commit")
   SELECT i.path, i.id, i.title, i.kind, i.state, i.unit, i.after, i.needs, i.aka, i.created, i.closed, i.priority, i.assignee, i.tags, i.repos,
-    i.after_json, i.aka_json, i.tags_json, i.repos_json, b.needs_line, b.tasks_done, b.tasks_total, t.body, trim(i.id || char(32) || COALESCE(i.aka, %s)), i.blob, NULLIF(i."commit", %s)
+    i.after_json, i.aka_json, i.tags_json, i.repos_json, b.needs_line, b.tasks_done, b.tasks_total, b.needs_at, t.body, trim(i.id || char(32) || COALESCE(i.aka, %s)), i.blob, NULLIF(i."commit", %s)
   FROM it_in i LEFT JOIN ib_in b ON b.file = %s || i.path LEFT JOIN it_txt t ON t.file = %s || i.path;\n' "''" "''" "$REPLY" "$REPLY"
   printf 'INSERT INTO afters SELECT i.path, e.key, e.value FROM it_in i, json_each(i.after_json) e;\n'
   printf 'DROP TABLE it_in; DROP TABLE ib_in; DROP TABLE it_txt;\n'
@@ -1282,7 +1282,7 @@ _idx_json_array() {
 # The list's row (anfs_table's fields, in its declared order), as SQL over _idx_list_cte's out, one
 # column a field: IDX_ROW_COLS
 _idx_row_cols() {
-  IDX_ROW_COLS=(id kind state progress unit title abs needs needs_line after
+  IDX_ROW_COLS=(id kind state progress unit title abs needs needs_line needs_at after
     "(SELECT group_concat(blocker, ' ') FROM (SELECT blocker FROM blk WHERE blk.id = out.id ORDER BY blk.path))"
     aka created closed priority assignee tags repos m u
     "(SELECT group_concat(word, ' ') FROM (SELECT word FROM br WHERE br.id = out.id ORDER BY o))"
@@ -1299,7 +1299,8 @@ _idx_json_obj() {
   cat <<SQL
 json_object('id', id, 'kind', NULLIF(kind, ''), 'state', NULLIF(state, ''), 'progress', NULLIF(progress, ''),
   'unit', NULLIF(unit, ''), 'title', NULLIF(title, ''), 'path', abs, 'needs', NULLIF(needs, ''),
-  'needs_line', NULLIF(needs_line, ''), 'after', json(after_json),
+  'needs_line', NULLIF(needs_line, ''),
+  'needs_at', CASE WHEN COALESCE(needs_at, '') = '' THEN NULL ELSE json(needs_at) END, 'after', json(after_json),
   'blocks', (SELECT json_group_array(blocker) FROM (SELECT blocker FROM blk WHERE blk.id = out.id ORDER BY blk.path)),
   'aka', json(aka_json), 'created', NULLIF(created, ''), 'closed', NULLIF(closed, ''),
   'priority', CASE WHEN priority = '' THEN NULL WHEN priority NOT GLOB '*[^0-9.-]*' AND priority NOT GLOB '0[0-9]*' AND priority NOT GLOB '-0[0-9]*' THEN json(priority) ELSE json('not a number') END,

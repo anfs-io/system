@@ -715,20 +715,48 @@ _doc_ready() {
 }
 
 # dsm doc [dir]: the documents, DOCUMENT TYPE DATE STATUS UNIT TITLE; --json every key. Logs and
-# transcripts (records, by the hundred) only when --type names them, or with --all
+# transcripts (records, by the hundred) only when --type names them, or with --all. --front-matter:
+# each one's front matter whole in fields (a tool's own keys, nested: rsm's reports), one yq for all
 _fmt_cmd_doc() {
-  local p rows=() all="${CLI_OPT[all]:-false}" want="${CLI_FILTER[type]:-}"
+  local p rows=() all="${CLI_OPT[all]:-false}" want="${CLI_FILTER[type]:-}" fm=""
+  local -a ps=()
   _fmt_source "${1:-}"
   _fmt_require_v2
   _fmt_load
   _doc_ready
+  [[ "${CLI_OPT[front-matter]:-false}" != true ]] || fm=true
   for p in ${DOCS[@]+"${DOCS[@]}"}; do
     case "${D_TYPE[$p]}" in
       log|transcript) [[ "$all" == true || "$want" == *"${D_TYPE[$p]}"* ]] || continue ;;
     esac
-    rows+=("$(_doc_row "$p")")
+    ps+=("$p")
   done
+  declare -gA DOC_FM=()
+  [[ -z "$fm" || ${#ps[@]} -eq 0 ]] || _doc_front_matters "${ps[@]}"
+  for p in ${ps[@]+"${ps[@]}"}; do rows+=("$(_doc_row "$p")"); done
   if [[ ${#rows[@]} -gt 0 ]]; then printf '%s\n' "${rows[@]}" | anfs_table; else anfs_table < /dev/null; fi
+}
+
+# The front matter of documents <path>... (the source's), each whole as compact JSON ({} with none,
+# or one that is no map), into DOC_FM[path]: one yq over the stream of them all, else (one does
+# not parse) a yq each, the one that fails {}
+_doc_front_matters() {
+  local p i=0 out
+  local -a abs=() lines=()
+  for p in "$@"; do abs+=("$FMT_SRC/$p"); done
+  # each file's front matter as one YAML document of a stream (none: an empty one)
+  out=$(awk 'FNR == 1 { print "---"; fm = ($0 ~ /^---[ \t]*$/); next }
+    fm && /^(---|\.\.\.)[ \t]*$/ { fm = 0; next } fm { print }' "${abs[@]}" |
+    yq -o=json -I=0 'select(type == "!!map") // {}' 2>/dev/null) || out=""
+  mapfile -t lines <<< "$out"
+  if [[ -n "$out" && ${#lines[@]} -eq $# ]]; then
+    for p in "$@"; do DOC_FM[$p]="${lines[$i]}"; i=$(( i + 1 )); done
+    return 0
+  fi
+  for p in "$@"; do
+    DOC_FM[$p]=$(yq --front-matter=extract -o=json -I=0 'select(type == "!!map") // {}' "$FMT_SRC/$p" 2>/dev/null) || DOC_FM[$p]='{}'
+    [[ "${DOC_FM[$p]}" == "{"* ]] || DOC_FM[$p]='{}'
+  done
 }
 
 # One document's row (the docs command's --table)
@@ -739,7 +767,7 @@ _doc_row() {
     "${D_DESC[$p]}" "${D_ITEMS[$p]}" "${D_ATT[$p]}" "${D_ATTKIND[$p]}" "${D_DECISIONS[$p]}" "${D_SUPERSEDES[$p]}" \
     "${D_SUPBYD[$p]:-}" "$just" "${LINKED_FROM[$p]:-}" "${D_UPDATED[$p]:-}" "${D_GEN[$p]}" "${D_VERIFIED[$p]}" \
     "${D_TAGS[$p]}" "$([[ -n "${D_TYPED[$p]}" ]] && echo true || echo false)" "$(_doc_frozen "$p" && echo true || echo false)" \
-    "$FMT_SRC/$p" "$REPLY"
+    "$FMT_SRC/$p" "$REPLY" "${DOC_FM[$p]:-}"
 }
 
 # dsm decision [dir]: every ADR and every unit's D<n>, newest first: DECISION DATE STATUS UNIT
@@ -854,18 +882,24 @@ _doc_adr_name() {
 
 # dsm new doc --type adr|standard|guide|glossary|note <title...>: the document at its type's home,
 # its front matter written (an ADR: the next number, status proposed, and MADR's sections; the
-# glossary: GLOSSARY.md at the root, its shape's first lines, FORMAT.md 2.13)
+# glossary: GLOSSARY.md at the root, its shape's first lines, FORMAT.md 2.13). -n: where it would
+# be written, and whether a document is there (rsm's report: its path before it is written), the
+# checks the write makes made (an existing one without --replace: 73), nothing written
 _fmt_cmd_new_doc() {
   local title="$*" type="${CLI_OPT[type]:-}" unit="${CLI_OPT[unit]:-}" ids="${CLI_OPT[items]:-}"
   local desc="${CLI_OPT[description]:-}" dir file today body q a name from="${CLI_OPT[from]:-}" text="" commit=false
+  local dry=false
   [[ -n "$type" ]] || cli_usage_err "--type: one of $FMT_DOC_NEW"
   [[ "${CLI_OPT[commit]:-false}" != true ]] || commit=true
+  [[ "${CLI_OPT[dry-run]:-false}" != true ]] || dry=true
   $commit || [[ -z "${CLI_OPT[message]:-}${CLI_OPT[trailer]:-}" ]] || cli_usage_err "-m and --trailer are --commit's"
   if [[ -n "$from" ]]; then
     if [[ "$from" == - ]]; then text=$(cat)
     else [[ -f "$from" ]] || cli_usage_err "--from: no file $from"; text=$(< "$from"); fi
     [[ -n "${text//[[:space:]]/}" ]] || cli_usage_err "--from: no document"
     [[ -z "$unit$ids$desc" ]] || cli_usage_err "--from: its front matter says unit, items and description"
+  elif $dry; then
+    [[ -n "${title//[[:space:]]/}${CLI_OPT[name]:-}" ]] || cli_usage_err "-n: a title or --name, for where it would be written"
   else
     [[ -z "${CLI_OPT[replace]:-}" ]] || cli_usage_err "--replace is --from's"
     [[ -n "${title//[[:space:]]/}" ]] || cli_usage_err "a document needs a title"
@@ -875,7 +909,7 @@ _fmt_cmd_new_doc() {
   _fmt_load
   _fmt_config
   _doc_homes
-  if [[ -n "$from" ]]; then
+  if [[ -n "$from" ]] || $dry; then
     _fmt_in "$type" "$FMT_DOC_NEW $FMT_DOC_TOOLS ${CFG_TYPES:-}" || cli_usage_err "--type: one of $FMT_DOC_NEW $FMT_DOC_TOOLS${CFG_TYPES:+ (or of the project: $CFG_TYPES)}"
   else
     _fmt_in "$type" "$FMT_DOC_NEW ${CFG_TYPES:-}" || cli_usage_err "--type: one of $FMT_DOC_NEW${CFG_TYPES:+ (or of the project: $CFG_TYPES)} ($FMT_DOC_TOOLS: --from)"
@@ -912,6 +946,16 @@ _fmt_cmd_new_doc() {
   file="$FMT_SRC/$dir/$name"
   [[ "$dir" != . ]] || file="$FMT_SRC/$name"
   [[ ! -e "$file" || "${CLI_OPT[replace]:-false}" == true ]] || anfs_fail_next 73 "dsm new doc --replace" "$(anfs_display "$file") exists"
+  if $dry; then
+    local exists=false at="$dir/$name"
+    [[ ! -e "$file" ]] || exists=true
+    [[ "$dir" != . ]] || at="$name"
+    _fmt_url doc "$at"
+    if anfs_json_on; then anfs_result path "$file" type "$type" exists? "$exists" url "$REPLY"; return 0; fi
+    printf '%s\n' "$(anfs_display "$file")"
+    if $exists; then anfs_info "would write over it (-n: nothing written)"; else anfs_info "would write it (-n: nothing written)"; fi
+    return 0
+  fi
   if [[ -z "$from" ]]; then
     q="${title//\\/\\\\}"; q="${q//\"/\\\"}"
     body="---"$'\n'"type: $type"$'\n'"title: \"$q\""$'\n'

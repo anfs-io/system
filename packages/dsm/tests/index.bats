@@ -21,7 +21,7 @@ event() { mkdir -p "$HOME/.local/state/anfs/events/machine"; printf '%s' "$2" >>
 dump() {
   DB <<'SQL'
 .mode list
-SELECT 'items', path, id, title, kind, state, unit, after, needs, aka, created, closed, priority, assignee, tags, repos, after_json, aka_json, tags_json, repos_json, needs_line, tasks_done, tasks_total, body, ids, blob, "commit" FROM items ORDER BY path;
+SELECT 'items', path, id, title, kind, state, unit, after, needs, aka, created, closed, priority, assignee, tags, repos, after_json, aka_json, tags_json, repos_json, needs_line, tasks_done, tasks_total, needs_at, body, ids, blob, "commit" FROM items ORDER BY path;
 SELECT 'units', path, id, state, objective, tags, body, blob, "commit" FROM units ORDER BY path;
 SELECT 'features', unit, n, uord, ref, item, priority, feature, path, line FROM features ORDER BY unit, n;
 SELECT 'docs', path, item, type, title, description, body, blob, "commit" FROM docs ORDER BY path;

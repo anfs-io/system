@@ -304,11 +304,13 @@ _fmt_progress() {
 # each one's default branch, no merges, made in [since, until): REPOSITORY ID DATE ITEMS
 # SUBJECT, newest first. ITEMS: the items its Dsm-Item: trailers name, as progress reads them (an
 # id; a catalog's row as its item; the store's map of its commits from before dsm); none: no
-# trailer. A time is git's (2026-12-01, "2 weeks ago", @<epoch>)
+# trailer. A time is git's (2026-12-01, "2 weeks ago", @<epoch>). --item: one or more, comma-
+# separated, git reading only the trailered commits then (and the store's mapped ones). The window
+# is kept by an awk before the loop reads a record (a repo's whole history is thousands)
 _fmt_cmd_commits() {
   local since="${CLI_OPT[since]:-}" until="${CLI_OPT[until]:-}" want="${CLI_OPT[item]:-}" lo=0 hi=99999999999 r label def
-  local sha short ct an subj ids files rec id items isstore
-  local -a repos=() idl=()
+  local sha short ct an subj ids files rec id items isstore w hit
+  local -a repos=() idl=() only=()
   _fmt_source "${CLI_OPT[source]:-}"
   _fmt_require_v2
   [[ -n "$FMT_PI" ]] || anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC"): no store dsm finds: it has no repos"
@@ -316,7 +318,14 @@ _fmt_cmd_commits() {
   [[ -z "$until" ]] || { _fmt_git_time "$until" until; hi="$REPLY"; }
   _fmt_load
   _fmt_rows_load
-  if [[ -n "$want" ]]; then _fmt_find "$want" && [[ "$FOUND" == item ]] || anfs_fail_next 1 "dsm list" "--item $want: no such item"; want="$REPLY"; fi
+  if [[ -n "$want" ]]; then
+    local ws=""
+    for w in ${want//,/ }; do
+      _fmt_find "$w" && [[ "$FOUND" == item ]] || anfs_fail_next 1 "dsm list" "--item $w: no such item"
+      ws+="${ws:+ }$REPLY"
+    done
+    want="$ws"
+  fi
   IFS="$RS" read -ra repos <<< "${P_RCANON[$FMT_PI]}"
   local seen=""
   {
@@ -330,6 +339,9 @@ _fmt_cmd_commits() {
       def="$L_DEFAULT"
       git -C "$r" show-ref -q --verify "refs/heads/$def" 2>/dev/null || def=HEAD
       [[ "$isstore" != true ]] || _fmt_map_load
+      # --item: only what has a trailer (a mapped commit of the store may have none)
+      only=()
+      [[ -z "$want" ]] || [[ "$isstore" == true && ${FMT_MAP_N:-0} -gt 0 ]] || only=(--regexp-ignore-case "--grep=^$DSM_TRAILER:")
       # each commit: a record (RS) of its fields (US), its files after them
       while IFS= read -r -d "$RS" rec; do
         rec="${rec#$'\n'}"
@@ -343,13 +355,18 @@ _fmt_cmd_commits() {
           _fmt_trailer_key "$id" || continue
           _fmt_in "$REPLY" "$items" || items+="${items:+ }$REPLY"
         done
-        [[ -z "$want" ]] || _fmt_in "$want" "$items" || continue
+        if [[ -n "$want" ]]; then
+          hit=false
+          for w in $want; do ! _fmt_in "$w" "$items" || { hit=true; break; }; done
+          $hit || continue
+        fi
         while [[ "$files" == "$GS"* ]]; do files="${files#"$GS"}"; done
         while [[ "$files" == *"$GS" ]]; do files="${files%"$GS"}"; done
         printf -v REPLY '%(%Y-%m-%dT%H:%M)T' "$ct"
         anfs_row "$label" "$short" "$REPLY" "$items" "$subj" "$sha" "$ct" "$an" "$isstore" "${files//$GS/ }"
-      done < <(git -C "$r" log "$def" --no-merges --no-color \
-        --format="%x1e%H%x1f%h%x1f%ct%x1f%an%x1f%s%x1f%(trailers:key=$DSM_TRAILER,valueonly,separator=%x1d)%x1f" --name-only 2>/dev/null; printf '%s' "$RS")
+      done < <(git -C "$r" log "$def" --no-merges --no-color ${only[@]+"${only[@]}"} \
+        --format="%x1e%H%x1f%h%x1f%ct%x1f%an%x1f%s%x1f%(trailers:key=$DSM_TRAILER,valueonly,separator=%x1d)%x1f" --name-only 2>/dev/null |
+        awk -v RS="$RS" -v ORS="$RS" -v FS="$US" -v lo="$lo" -v hi="$hi" '$3 >= lo && $3 < hi'; printf '%s' "$RS")
     done
   } | anfs_table
 }
@@ -1472,27 +1489,28 @@ _fmt_lint_renames() {
 
 # What each item's body says, from one awk over the items' files: B_NEEDS[id] (the paragraph of its
 # **Needs the person:** marker, to a blank line, a heading or the next list item, its lines joined by
-# a space and its list bullet taken off; "" none), B_DONE[id] and B_TOTAL[id]
+# a space and its list bullet taken off; "" none), B_NEEDS_AT[id] (the marker's line in the file,
+# front matter counted; "" none), B_DONE[id] and B_TOTAL[id]
 # (the ticked and all checkboxes of its ## Tasks section; "" when it has none). Fenced code is not
 # read
 _fmt_bodies() {
-  local file needs done total id
+  local file needs done total at id
   local -a files=()
-  declare -gA B_NEEDS=() B_DONE=() B_TOTAL=()
+  declare -gA B_NEEDS=() B_NEEDS_AT=() B_DONE=() B_TOTAL=()
   local -A idof=()
   for id in "${ITEMS[@]}"; do files+=("$FMT_SRC/${I_FILE[$id]}"); idof["$FMT_SRC/${I_FILE[$id]}"]="$id"; done
   [[ ${#files[@]} -gt 0 ]] || return 0
-  while IFS="$US" read -r file needs done total; do
+  while IFS="$US" read -r file needs done total at; do
     id="${idof[$file]:-}"
     [[ -n "$id" ]] || continue
-    B_NEEDS[$id]="$needs" B_DONE[$id]="$done" B_TOTAL[$id]="$total"
+    B_NEEDS[$id]="$needs" B_DONE[$id]="$done" B_TOTAL[$id]="$total" B_NEEDS_AT[$id]="$at"
   done < <(awk -v US="$US" "$_FMT_AWK_ITEMBODY" "${files[@]}")
 }
 
 # shellcheck disable=SC2016
 _FMT_AWK_ITEMBODY='
-function flush() { if (f != "") printf "%s%s%s%s%s%s%s\n", f, US, needs, US, (tasks ? done : ""), US, (tasks ? total : "") }
-FNR == 1 { flush(); f = FILENAME; needs = ""; inneeds = 0; tasks = 0; done = 0; total = 0; sec = ""; fence = 0
+function flush() { if (f != "") printf "%s%s%s%s%s%s%s%s%s\n", f, US, needs, US, (tasks ? done : ""), US, (tasks ? total : ""), US, at }
+FNR == 1 { flush(); f = FILENAME; needs = ""; at = ""; inneeds = 0; tasks = 0; done = 0; total = 0; sec = ""; fence = 0
            fm = ($0 ~ /^---[ \t]*$/); if (fm) next }
 fm { if ($0 ~ /^(---|\.\.\.)[ \t]*$/) fm = 0; next }
 { sub(/\r$/, "") }
@@ -1504,7 +1522,7 @@ inneeds && ($0 ~ /^[ \t]*$/ || $0 ~ /^#/ || $0 ~ /^[ \t]*([-*+] |[0-9]+\. )/) { 
 inneeds { s = $0; sub(/^[ \t]+/, "", s); gsub(/[\t\037]/, " ", s); needs = needs " " s; next }
 {
   s = $0; sub(/^[ \t]*([-*+] |[0-9]+\. )?[ \t]*/, "", s)
-  if (needs == "" && s ~ /^\*\*Needs the person:\*\*/) { needs = s; gsub(/[\t\037]/, " ", needs); inneeds = 1 }
+  if (needs == "" && s ~ /^\*\*Needs the person:\*\*/) { needs = s; gsub(/[\t\037]/, " ", needs); inneeds = 1; at = FNR }
   if (sec == "Tasks" && $0 ~ /^[ \t]*[-*+] \[[ xX]\]/) { total++; if ($0 ~ /^[ \t]*[-*+] \[[xX]\]/) done++ }
 }
 END { flush() }
@@ -1675,7 +1693,7 @@ _fmt_list_rows() {
     _fmt_url item "$id"; url="$REPLY"
     _fmt_commit_words "$id"
     anfs_row "$id" "${I_KIND[$id]}" "${I_STATE[$id]}" "$progress" "${I_UNIT[$id]}" "${I_TITLE[$id]}" \
-      "$FMT_SRC/${I_FILE[$id]}" "${I_NEEDS[$id]}" "${B_NEEDS[$id]:-}" "${I_AFTER[$id]}" "${BLOCKS[$id]:-}" \
+      "$FMT_SRC/${I_FILE[$id]}" "${I_NEEDS[$id]}" "${B_NEEDS[$id]:-}" "${B_NEEDS_AT[$id]:-}" "${I_AFTER[$id]}" "${BLOCKS[$id]:-}" \
       "${I_AKA[$id]}" "${I_CREATED[$id]}" "${I_CLOSED[$id]}" "${I_PRIORITY[$id]}" "${I_ASSIGNEE[$id]}" \
       "${I_TAGS[$id]}" "${I_REPOS[$id]}" "${PG_MERGED[$id]:-0}" "${PG_OPEN[$id]:-0}" "${PG_BRANCH[$id]:-}" \
       "$REPLY" "${B_DONE[$id]:-}" "${B_TOTAL[$id]:-}" "$url" "$store" \
@@ -1902,6 +1920,7 @@ _fmt_cmd_show() {
     fi
     anfs_field needs "${I_NEEDS[$id]}"
     anfs_field needs_line "${B_NEEDS[$id]:-}"
+    anfs_field needs_at "${B_NEEDS_AT[$id]:-}"
     anfs_field created "${I_CREATED[$id]}"
     anfs_field closed "${I_CLOSED[$id]}"
     if [[ -n "${B_TOTAL[$id]:-}" ]]; then

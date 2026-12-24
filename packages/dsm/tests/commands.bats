@@ -2,9 +2,12 @@
 # The commands other tools call instead of touching the store's files (anfs-860hm: one tool keeps
 # each kind): new item --body --aka --field --commit (anfs bug's item), log (a line in an item's
 # log), an alias found (aka, report:), store show --path (the store a file is in), new doc --from
-# (rsm's, vrm's and cxm's documents written whole), list --at (the items at a past commit: rsm's
-# claims) and commits (a window's commits, their trailers read: rsm's evidence). The fixture is
-# write.bats's: project acme, its source ~/docs, its code ~/code.
+# (rsm's, vrm's and cxm's documents written whole), new doc -n (where it would write: rsm's report's
+# path before it is written), list --at (the items at a past commit: rsm's claims) and needs_at (the
+# Needs the person line), doc --front-matter (each document's whole: rsm's reports), store show
+# with no store (the current directory's), and commits (a window's commits, their trailers read:
+# rsm's evidence; --item, several). The fixture is write.bats's: project acme, its source ~/docs,
+# its code ~/code.
 # Run: bats packages/dsm/tests/commands.bats </dev/null
 
 load helper
@@ -200,4 +203,78 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   run dsm commits
   [ "$status" -eq 0 ]
   [[ "$output" == *"acme-k3q7"*"one"* ]]
+}
+
+@test "new doc -n: where it would write and whether a document is there, the write's checks made, nothing written" {
+  run dsm new doc -n --json --type report --name weekly.md
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.result | "\(.path) \(.type) \(.exists)"')" = "$HOME/docs/reports/weekly.md report false" ]
+  [ ! -e reports/weekly.md ]
+  run dsm new doc -n --type note 'A note'
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "~/docs/notes/a-note.md" ]
+  [ ! -e notes/a-note.md ]
+  dsm new doc --type report --name weekly.md --from - <<< $'# W\n' >/dev/null
+  # there: 73 as the write is, unless --replace (exists true); with --from the document is checked
+  run dsm new doc -n --type report --name weekly.md
+  [ "$status" -eq 73 ]
+  run dsm new doc -n --json --type report --name weekly.md --replace
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" .result.exists)" = true ]
+  run dsm new doc -n --type note --from - <<< $'---\ntitle: N\nversion: 1\n---\n'
+  [ "$status" -eq 65 ]
+  run dsm new doc -n --type report
+  [ "$status" -eq 64 ]
+  [ "$(cat reports/weekly.md)" = "$(printf -- '---\ntype: report\ntitle: "W"\ndate: 2026-12-15\n---\n\n# W')" ]
+  # its grant is the command's: a write (cli.sh has no read-if); the reads rsm calls are reads
+  [ "$(dsm __grant new doc -n --type report --name x.md | tr '\0' ' ')" = "write new doc " ]
+  for c in "doc --front-matter" "list --at HEAD" "store show" "commits --item acme-k3q7"; do
+    [ "$(dsm __grant $c | tr '\0' ' ')" = "read ${c%% -*} " ]
+  done
+}
+
+@test "needs_at: the Needs the person line's number in the item's file, from the index, the files and --at" {
+  [ "$(dsm list --json | jq -c '[.[] | {id, needs_at}] | sort_by(.id)')" = '[{"id":"acme-k3q7","needs_at":18},{"id":"acme-r3p0","needs_at":null}]' ]
+  [ "$(DSM_INDEX=off dsm list --json | jq -c '[.[] | {id, needs_at}] | sort_by(.id)')" = '[{"id":"acme-k3q7","needs_at":18},{"id":"acme-r3p0","needs_at":null}]' ]
+  [ "$(dsm list --at HEAD --json | jq -r '.[] | select(.id == "acme-k3q7") | .needs_at')" = 18 ]
+  [ "$(dsm show acme-k3q7 --json | jq -r .needs_at)" = 18 ]
+  [ "$(sed -n 18p items/acme-k3q7-build-the-one.md)" = "**Needs the person:** a key." ]
+}
+
+@test "doc --front-matter: each document's front matter whole in fields, nested keys too; none: {}; without it null" {
+  dsm new doc --type report --name r1.md --from - <<< $'---\ntitle: R1\nentry: weekly\nwindow: {to: {at: "2026-12-15T06:00:00+08:00"}}\n---\n\n# R1\n' >/dev/null
+  dsm new doc --type report --name r2.md --from - <<< $'# R2\n' >/dev/null
+  file docs/notes/plain.md "# Plain\n"
+  run dsm doc --type report --front-matter --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '[.[] | [.path, .fields.entry, .fields.window.to.at, .fields.title]] | sort | map(join(" ")) | join(",")')" = \
+    "reports/r1.md weekly 2026-12-15T06:00:00+08:00 R1,reports/r2.md   R2" ]
+  run dsm doc --front-matter --json
+  [ "$(jf "$output" '.[] | select(.path == "notes/plain.md") | .fields | tojson')" = '{}' ]
+  run dsm doc --json
+  [ "$(jf "$output" '[.[].fields] | unique | tojson')" = '[null]' ]
+}
+
+@test "store show with no store: the current directory's, its files or a repo of its; none here: 1" {
+  run dsm store show --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.store + " " + .source.path')" = "acme $HOME/docs" ]
+  cd "$HOME/code"
+  [ "$(dsm store show --json | jq -r .store)" = acme ]
+  cd "$HOME"
+  run dsm store show
+  [ "$status" -eq 1 ]
+}
+
+@test "commits --item: several, comma-separated; the trailered commits only" {
+  GIT_COMMITTER_DATE="@1799000000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'one\n\nDsm-Item: acme-k3q7')"
+  GIT_COMMITTER_DATE="@1799100000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'two\n\ndsm-item: acme-r3p0')"
+  GIT_COMMITTER_DATE="@1799200000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "names acme-k3q7, no trailer"
+  run dsm commits --json --item acme-k3q7,r-20261201-1
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" 'map("\(.subject):\(.items | join("+"))") | join(",")')" = "two:acme-r3p0,one:acme-k3q7" ]
+  run dsm commits --json --item acme-r3p0 --until @1799050000
+  [ "$(jf "$output" 'length')" = 0 ]
+  run dsm commits --item acme-k3q7,acme-zzzz
+  [ "$status" -eq 1 ]
 }

@@ -76,9 +76,9 @@ named for it, or its Dsm-Item commits not merged), merged (all on a
 default branch), - (nothing). Filter by any key, a comma list each:
 --state ready,draft --kind bug --unit machines --needs person --assignee
 'agent*'; --sort=priority, --columns. --json has every key: priority,
-assignee, closed, tags, needs and needs_line, after and blocks, merged,
-unmerged, branches, commits, tasks_done, tasks_total, url (its page in the
-anfs ui: DSM_UI_URL; empty when that is), store (the docs store's label),
+assignee, closed, tags, needs, needs_line and needs_at (its line in the
+file), after and blocks, merged, unmerged, branches, commits, tasks_done,
+tasks_total, url (its page in the anfs ui: DSM_UI_URL), store (its label),
 blocked, blocked_by, depth and unblocks (derived from after:, FORMAT.md 7.1).
 --up: the stores above too (its parent spaces' docs, up to the top), nearest
 first, STORE after ID; --at: as a commit held them." \
@@ -88,7 +88,7 @@ first, STORE after ID; --at: as a commit held them." \
   --opt "--at rev: The items at the store's commit rev (no progress)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list), from anywhere" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "ITEM:id KIND:kind STATE:state PROGRESS:progress UNIT:unit TITLE:title :path :needs :needs_line :after[] :blocks[] :aka[] :created :closed :priority# :assignee :tags[] :repos[] :merged# :unmerged# :branches[] :commits[] :tasks_done# :tasks_total# :url :store :blocked? :blocked_by[] :depth# :unblocks#" --grant read
+  --table "ITEM:id KIND:kind STATE:state PROGRESS:progress UNIT:unit TITLE:title :path :needs :needs_line :needs_at# :after[] :blocks[] :aka[] :created :closed :priority# :assignee :tags[] :repos[] :merged# :unmerged# :branches[] :commits[] :tasks_done# :tasks_total# :url :store :blocked? :blocked_by[] :depth# :unblocks#" --grant read
 cli_cmd show "One item, unit or document: its fields, what git says of it, its files
 
 REF is an id (anfs-7k3q), an old name (machines/09), a path, a unit, a row of
@@ -115,7 +115,7 @@ text, its links to items), backlinks: what names it, from every store's index
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --detail "id kind path url:URL type state status progress title description date updated frozen?:- unit attached_to generated verified decision_makers priority# assignee needs needs_line:Needs_the_person created closed tasks_done#:Tasks tasks_total#:- merged#:- unmerged#:- after[] blocks[] blocked? blocked_by[]:Blocked_by depth# unblocks# aka[] tags[] repos[] branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] decisions[] justifies[] supersedes[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,date,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}" --grant read
+  --detail "id kind path url:URL type state status progress title description date updated frozen?:- unit attached_to generated verified decision_makers priority# assignee needs needs_line:Needs_the_person needs_at#:- created closed tasks_done#:Tasks tasks_total#:- merged#:- unmerged#:- after[] blocks[] blocked? blocked_by[]:Blocked_by depth# unblocks# aka[] tags[] repos[] branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] decisions[] justifies[] supersedes[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,date,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}" --grant read
 cli_cmd feature "A unit's feature catalog, one row per feature in build order
 
 ITEM UNIT RANK PRIORITY STATE PROGRESS FEATURE AREA: the rows of the
@@ -143,12 +143,14 @@ notes/, reports/). Logs and transcripts only when --type names them, or with
 items, attached_to and attached_kind (the item or unit it is an attachment
 of), decisions, supersedes, superseded_by, justifies, linked_from, updated
 (its last commit), generated, verified, tags, typed (false: by its place
-only), frozen (an accepted ADR), file and url (its page in the anfs ui)." \
+only), frozen (an accepted ADR), file and url (its page in the anfs ui);
+--front-matter: fields, each one's front matter whole (a tool's own keys)." \
   --arg "[dir]" \
   --opt "--all: Logs and transcripts too" \
+  --opt "--front-matter: Each one's front matter whole, in --json's fields" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "DOCUMENT:path TYPE:type DATE:date STATUS:status UNIT:unit TITLE:title :description :items[] :attached_to :attached_kind :decisions[] :supersedes[] :superseded_by[] :justifies[] :linked_from[] :updated :generated :verified :tags[] :typed? :frozen? :file :url" --grant read
+  --table "DOCUMENT:path TYPE:type DATE:date STATUS:status UNIT:unit TITLE:title :description :items[] :attached_to :attached_kind :decisions[] :supersedes[] :superseded_by[] :justifies[] :linked_from[] :updated :generated :verified :tags[] :typed? :frozen? :file :url :fields{}" --grant read
 cli_cmd decision "Every decision, newest first: DECISION DATE STATUS UNIT TITLE
 
 The source's ADRs (adr/, or .anfs/store.yml's docs.adr) and every unit's
@@ -281,11 +283,11 @@ trailers name, as progress reads them (an id; a catalog's row, <unit>#<slug>,
 as its item; the store's map of its commits from before dsm), none when it
 has no trailer. --item: only the commits naming it. --json also: sha, time
 (epoch), author, store (the store's own commit), files. A time is git's: 2026-12-01, \"2 weeks ago\",
-@<epoch>." \
+@<epoch>. --item: one or more, comma-separated." \
   --arg "[dir]" \
   --opt "--since time: Made at or after it" \
   --opt "--until time: Made before it" \
-  --opt "--item id: Only the commits whose trailer names it" \
+  --opt "--item ids: Only the commits whose trailer names one (comma-separated)" \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
@@ -313,7 +315,7 @@ An --aka another item has is refused (73).
 --attach research|review|findings <id> [description]: a typed attachment of
 item <id> instead, items/<id>-<slug>.<type>.md, its front matter written
 (type, date, the description: one sentence, what it concluded)." \
-  --opt "--attach type: research, review or findings: an attachment of the item the argument names" \
+  --opt "--attach type: research, review or findings, of the item given" \
   --opt "--kind kind: plan, bug, idea (the default) or task" \
   --opt "--unit unit: The unit it belongs to" \
   --opt "--state state: draft (the default), ready, done or dropped" \
@@ -325,8 +327,8 @@ item <id> instead, items/<id>-<slug>.<type>.md, its front matter written
   --opt "--commit: Commit it and its unit's list (Dsm-Item: <id>)" \
   --opt "-m --message text: The commit's subject (--commit)" \
   --opt "--trailer text...: Another trailer for the commit (--commit)" \
-  --opt "--source dir: The source (default: the current directory's project's)" \
-  --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
+  --opt "--source dir: The source (default: the current directory's)" \
+  --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
   --opt "--space id: The source: the docs store of this wsm space" \
   --arg "title..." \
   --example "dsm new item --kind bug --unit machines 'pmm show misses snapshots'" \
@@ -342,19 +344,21 @@ of the project's types (docs.types, at docs.<type>.dir). --from: the whole
 document as a tool writes it (also report, release, context: reports/,
 releases/, context/), checked; --name its file (default: the title's slug).
 Prints its path (FORMAT.md 2.9), then its link in the anfs ui when
-DSM_UI_URL is set (--json: path, type, url, commit)." \
+DSM_UI_URL is set (--json: path, type, url, commit). -n: where it would
+write, nothing written (--json: path, type, exists, url; 73 as the write)." \
   --opt "--type type: adr standard guide glossary note, the project's" \
   --opt "--from file: The whole document, front matter too (- is stdin)" \
   --opt "--name name: Its file's name at its type's home (<name>.md)" \
   --opt "--replace: Write over the document of that name" \
+  --opt "-n --dry-run: Say where it would write; write nothing" \
   --opt "--commit: Commit it, a Dsm-Item: per --items id" \
   --opt "-m --message text: The commit's subject (--commit)" \
   --opt "--trailer text...: Another trailer for the commit (--commit)" \
   --opt "--unit unit: The unit it belongs to (a standard: its owner)" \
   --opt "--items ids: The items it concerns or came from (comma-separated)" \
   --opt "--description text: One sentence: what it says, or concluded" \
-  --opt "--source dir: The source (default: the current directory's project's)" \
-  --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
+  --opt "--source dir: The source (default: the current directory's)" \
+  --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
   --opt "--space id: The source: the docs store of this wsm space" \
   --arg "[title...]" \
   --example "dsm new doc --type adr 'Sessions are leases'" \
@@ -663,7 +667,8 @@ Planned: the repos to come (planned:); Priorities: what each priority means
 (priorities:); adr: where its decision records are (FORMAT.md 2.6);
 Deprecated: the old keys it is read from. --repo or --space in place of
 STORE: the store that is that repository, or that the space reads; --path:
-the store a file is in (exit 1 when none)." --arg "[store]" \
+the store a file is in (exit 1 when none); none: the current directory's,
+as dsm list finds it (its files, or a repo whose commits count for it)." --arg "[store]" \
   --opt "--path file: The store this file is in (it need not exist yet)" \
   --opt "--repo id: The store as a wsm repository (anfs/docs: wsm repo list)" \
   --opt "--space id: The store the wsm space reads (its own, else the nearest up the tree)" \
@@ -972,9 +977,11 @@ cmd_store_show() {
   elif _wsm_source; then
     [[ -z "${1:-}" ]] || cli_usage_err "give a store, or --repo or --space, not both"
     _project_of_source "$REPLY" || anfs_fail_next "$EX_NOTFOUND" "dsm store spaces" "$(anfs_display "$REPLY"): no docs store (no space's stores: names it)"
-  else
-    [[ -n "${1:-}" ]] || cli_usage_err "give a store (dsm store list), or --repo, --space or --path"
+  elif [[ -n "${1:-}" ]]; then
     _project_index "$1" || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$1: no such store"
+  else
+    # none named: the current directory's, as dsm list finds it (its work tree, or a repo of its)
+    _project_here || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "no docs store here: give a store, --repo, --space or --path"
   fi
   i="$REPLY"
   anfs_field store "${P_NAME[$i]}"
