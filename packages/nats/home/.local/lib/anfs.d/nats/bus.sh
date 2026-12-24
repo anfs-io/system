@@ -16,7 +16,7 @@
 #            after its namespace: it publishes its layer's subjects only, anfs.*.<layer>.> (never
 #            anfs's anfs.*.anfs.> or another layer's), and reads as reader does (the spec,
 #            anfs-io/events SPEC.md "The publisher user per layer"). Subjects are
-#            anfs.<scope>.<type without io.>: anfs.<id>.anfs.report.created, anfs.<id>.cnfs.<...>.
+#            anfs.<scope>.<type without io.>: anfs.<id>.anfs.run.completed, anfs.<id>.cnfs.<...>.
 #   anfsd    ~/.local/share/anfsd/<version>/anfsd (the pinned release, linked from ~/.local/bin),
 #            or ANFSD_BIN (anfsd.local.env: one built from source). Its state (cursors.json,
 #            anfsd.pid, anfsd.log on macOS) is its own: anfs/anfsd's code gives the unit its log.

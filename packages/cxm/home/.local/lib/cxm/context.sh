@@ -58,7 +58,7 @@ if type != "object" then ["context: is a map of settings (cxm help contexts)"] e
     (select(has("repos") and .repos != "all" and ((.repos | type) != "array" or (.repos | all(type == "string") | not))) |
       "context.repos: all, or a list of the space'"'"'s repos"),
     (select(has("events") and ((.events | type) != "array" or (.events | all(type == "string") | not))) |
-      "context.events: a list of event types (report.created)"),
+      "context.events: a list of event types (approval.requested)"),
     (select(has("composition") and (.composition | type) != "boolean") | "context.composition: true or false"),
     (select(has("reports") and (.reports | type) != "boolean" and ((.reports | type) != "array" or (.reports | all(type == "string") | not))) |
       "context.reports: true, false, or a list of rsm entries"),

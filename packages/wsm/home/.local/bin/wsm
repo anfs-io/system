@@ -440,7 +440,7 @@ Exit: 0 events printed; 1 the claim is no longer the holder's, another
 holder took over, or the holder process ended (nothing printed); 2 the
 --hook form's events; 3 --max passed" \
   --opt "--claim ID: The claim id lease claim printed" \
-  --opt "--type GLOB...: Wake on these types (repeatable; default: the space.yml's coordinator: wake for the coordinator role, else report.created, the ending run.* states, run.auth-required, run.rejected, run.resolved, approval.requested, approval.done|failed|expired|refused)" \
+  --opt "--type GLOB...: Wake on these types (repeatable; default: the space.yml's coordinator: wake for the coordinator role, else the ending run.* states, run.auth-required, run.rejected, run.resolved, approval.requested, approval.done|failed|expired|refused)" \
   --opt "--window DURATION: Gather the batch for this long after the first event (default: coordinator: window, else 5s)" \
   --opt "--max DURATION: Give up after this long: exit 3 with nothing printed (default: none)" \
   --opt "--hook: A harness hook's rewake form: the batch on stderr and exit 2; nothing on stdout" \
@@ -2713,7 +2713,7 @@ _coord_parse() {
           CO_WAKE+="${CO_WAKE:+ }${BASH_REMATCH[1]}"
           w="${w:${#BASH_REMATCH[0]}}"
         done
-        if [[ -n "$w" || -z "$CO_WAKE" ]]; then CO_WARN="coordinator: wake: is a list of event types (report.created, run.*): treated as none"; CO_WAKE=""; fi ;;
+        if [[ -n "$w" || -z "$CO_WAKE" ]]; then CO_WARN="coordinator: wake: is a list of event types (approval.requested, run.*): treated as none"; CO_WAKE=""; fi ;;
       *) CO_WARN="coordinator: has no key $k (it takes $CO_KEYS): treated as none" ;;
     esac
   done
@@ -4706,12 +4706,10 @@ _wl_print() {
     _anfs_ev_parse "$l"
     what=""
     case "$EV_TYPE" in
-      report.*) _wl_data title "$l" && what="$REPLY" ;;
       run.resolved)
-        # what anfsd did by itself: the outcome, the report and the verdict, why
+        # what anfsd did by itself: the outcome and the verdict, why
         _wl_data rule "$l" && what="rule $REPLY"
         _wl_data outcome "$l" && what+=": $REPLY"
-        _wl_data report "$l" && what+=" $REPLY"
         _wl_data verdict "$l" && what+=" ($REPLY)"
         _wl_data detail "$l" && what+=": $REPLY" ;;
       run.*) _wl_data rule "$l" && what="rule $REPLY" ;;

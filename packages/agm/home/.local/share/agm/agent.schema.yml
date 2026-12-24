@@ -65,7 +65,7 @@ properties:
       pattern: "^[a-z0-9][a-z0-9_-]*$"
   wake:
     title: Wake on
-    description: The event types that wake it (globs, report.created, run.*); none, wsm wait's default set.
+    description: The event types that wake it (globs, approval.requested, run.*); none, wsm wait's default set.
     type: array
     items:
       type: string

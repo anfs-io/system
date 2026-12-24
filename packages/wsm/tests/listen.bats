@@ -62,13 +62,13 @@ teardown() { listen_teardown; }
   [ "${#lines[@]}" -eq 5 ]
 }
 
-@test "the default wake set: run.resolved (what anfsd did by itself) wakes; its outcome, report, verdict and why shown" {
+@test "the default wake set: run.resolved (what anfsd did by itself) wakes; its outcome, verdict and why shown" {
   clock 1792000000
   claim
   listen 1 --claim "$C" --window 1s coordinator
   until_ 5 listening 1
-  emit ANFS_ACTOR=anfsd run.resolved 019a-r1 rule=fix-core-report outcome=closed report=r-1 verdict=not-a-bug 'detail=closed r-1'
-  emit ANFS_ACTOR=anfsd run.resolved 019a-r2 rule=fix-core-report outcome=inbox report=r-2 verdict=fixed 'detail=verify failed again: exit 3'
+  emit ANFS_ACTOR=anfsd run.resolved 019a-r1 rule=fix-core-report outcome=redispatched verdict=fixed 'detail=verify failed: exit 3'
+  emit ANFS_ACTOR=anfsd run.resolved 019a-r2 rule=fix-core-report outcome=inbox verdict=fixed 'detail=verify failed again: exit 3'
   # every one read, then the window over (the fake clock)
   a_round
   clock 1792000001
@@ -76,8 +76,8 @@ teardown() { listen_teardown; }
   [ "$(rc 1)" -eq 0 ]
   run cat "$T/l1.out"
   [[ "${lines[0]}" == "acme: 2 events since "*"Z (coordinator)" ]]
-  [[ "${lines[1]}" =~ run.resolved\ +019a-r1\ +acme\ +anfsd\ +rule\ fix-core-report:\ closed\ r-1\ \(not-a-bug\):\ closed\ r-1$ ]]
-  [[ "${lines[2]}" =~ run.resolved\ +019a-r2\ +acme\ +anfsd\ +rule\ fix-core-report:\ inbox\ r-2\ \(fixed\):\ verify\ failed\ again:\ exit\ 3$ ]]
+  [[ "${lines[1]}" =~ run.resolved\ +019a-r1\ +acme\ +anfsd\ +rule\ fix-core-report:\ redispatched\ \(fixed\):\ verify\ failed:\ exit\ 3$ ]]
+  [[ "${lines[2]}" =~ run.resolved\ +019a-r2\ +acme\ +anfsd\ +rule\ fix-core-report:\ inbox\ \(fixed\):\ verify\ failed\ again:\ exit\ 3$ ]]
 }
 
 @test "--hook: the batch on stderr and exit 2, nothing on stdout" {

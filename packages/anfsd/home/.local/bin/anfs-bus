@@ -24,7 +24,7 @@
 #                                  unhandled work waiting on the person, the oldest, a policy
 #                                  change named); a post-merge row per source a space's
 #                                  post_merge: ran (the suite on main after it moved: running,
-#                                  queued, the last result and its report); with agm installed,
+#                                  queued, the last result); with agm installed,
 #                                  an agents row per space with long-running agents (agm status:
 #                                  each one's state and spend of its budget; warn for backoff,
 #                                  budget, paused or waiting on the person, fail for crashed or
@@ -37,7 +37,7 @@
 #                                  failure
 #                                  Service names alone (status anfsd nats) read only their rows;
 #                                  --json adds pid (anfsd's, while it runs) and role (nats's
-#                                  row: hub, leaf or alone, link.env's): what anfs bug asks
+#                                  row: hub, leaf or alone, link.env's)
 #   start|stop|restart [nats|anfsd]  load, unload, or write again and load (both when none named;
 #                                  restart nats renders server.conf from nats.env first)
 #   reload [anfsd|nats]            SIGHUP to anfsd: it reads the dispatch rules again (the
@@ -101,7 +101,7 @@ cli_cmd status "Each part of the bus and whether it is ok
 Each part of the bus: nats, jetstream (the stream ANFS), anfsd, the
 shipper's lag, the recorder (direct publishes into the log), dispatch (rules, runs), the harnesses the rules use, podman
 when pcm is installed (its events followed), notify (OS notifications), linger on Linux, the inbox (what waits on you), and a
-post-merge row per source (the suite on main after it moved: running, the last result, its report); exit 1
+post-merge row per source (the suite on main after it moved: running, the last result); exit 1
 when one is not ok (podman off or away, notify off or unavailable, a failed post-merge suite, and items
 waiting, are not failures; only the rows shown count: anfs bus status nats). Service
 names alone read only their rows (anfs bus status anfsd nats: fast). --json adds pid
@@ -542,24 +542,23 @@ _bus_status_inbox() {
 
 # post-merge: per source, what anfsd last wrote in post-merge/<source id>/status.json (the id
 # <org>/<label>; a one-level post-merge/<org>/ is read too:
-# running, queued, last: result, commit, ended, summary or detail, report, noted). running and
-# failed are soft: a failure's report carries it (dispatch, the inbox)
+# running, queued, last: result, commit, ended, summary or detail). running and failed are soft:
+# a suite's failure is not the bus's (tests.failed says it)
 _bus_status_postmerge() {
-  local f src run started queued res commit ended what detail report noted d
+  local f src run started queued res commit ended what detail d
   for f in "$ANFSD_STATE_HOME"/post-merge/*/status.json "$ANFSD_STATE_HOME"/post-merge/*/*/status.json; do
     [[ -f "$f" ]] || continue
     src="${f%/status.json}" src="${src#"$ANFSD_STATE_HOME"/post-merge/}"
     # never an empty field: read would join two tabs into one
-    if ! IFS=$'\t' read -r run started queued res commit ended what detail report noted < <(yq -p json -oy -r '[.running.commit,
-        .running.started, .queued, .last.result, .last.commit, .last.ended, .last.summary, .last.detail, .last.report,
-        .last.noted] | map((. // "") | tostring) | map(sub("^$", "-")) | @tsv' "$f" 2>/dev/null) || [[ -z "${run:-}" ]]; then
+    if ! IFS=$'\t' read -r run started queued res commit ended what detail < <(yq -p json -oy -r '[.running.commit,
+        .running.started, .queued, .last.result, .last.commit, .last.ended, .last.summary,
+        .last.detail] | map((. // "") | tostring) | map(sub("^$", "-")) | @tsv' "$f" 2>/dev/null) || [[ -z "${run:-}" ]]; then
       _bus_row "post-merge $src" fail "status.json unreadable: $(anfs_display "$f")"
       continue
     fi
     [[ "$what" != - ]] || what="$detail"
     d=""
     [[ "$res" == - ]] || d="$res at ${commit:0:7} ($ended): $what"
-    [[ "$report" == - ]] || d+="; report $report$([[ "$noted" != true ]] || echo " (noted)")"
     [[ "$run" == - ]] || d="running ${run:0:7} since $started${d:+; last $d}"
     [[ "$queued" == - ]] || d+="; ${queued:0:7} queued"
     if [[ "$run" != - ]]; then _bus_row "post-merge $src" running "$d" soft

@@ -9,8 +9,8 @@
 # lists. Unhandled work is an event a dispatch rule matched that no run took: rejected (stale,
 # loop, or queue and rate beyond the rule's hold:) or still held; or a run's outcome anfsd put
 # here (outcome inbox: a verify: that failed again after its one automatic redispatch,
-# needs-decision, a report close that failed). From the run records. Both are read from the
-# files, so ls and show work with anfsd down. What anfsd resolved by itself (redispatched, closed)
+# needs-decision, already-fixed, not-a-bug). From the run records. Both are read from the
+# files, so ls and show work with anfsd down. What anfsd resolved by itself (redispatched)
 # is not here: it is a notice, run.resolved.
 #
 #   ls [--all]                 ITEM STEP SPACE WHAT RUN AGE STATUS: what waits on the person (--all:
@@ -211,19 +211,18 @@ _ib_age() {
 # terminal and its WHAT; an empty one is -
 _ib_approvals() {
   local -a files=("$APPROVALS"/*/approval.json)
-  local id step state space run req term report merged pkgs pushed now what
+  local id step state space run req term merged pkgs pushed now what
   [[ -f "${files[0]}" ]] || return 0
-  while IFS=$'\t' read -r id step state space run req term report merged pkgs pushed now; do
-    _ib_v "$report"; report="$REPLY"
+  while IFS=$'\t' read -r id step state space run req term merged pkgs pushed now; do
     case "$step" in
-      merge)   what="$merged${report:+ ($report)}" ;;
+      merge)   what="$merged" ;;
       install) what="$pkgs" ;;
       push)    what="$pushed" ;;
       policy)  what="approvals: $now" ;;
       *)       what=- ;;
     esac
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$step" "$state" "$space" "$run" "$req" "$what" "$term"
-  done < <(yq -p json -o tsv '[.id, .step, .state, .space, (.run // ""), .requested, (.terminal // false | tostring), (.report // ""),
+  done < <(yq -p json -o tsv '[.id, .step, .state, .space, (.run // ""), .requested, (.terminal // false | tostring),
     ([(.repos // [])[] | .name + " +" + (.commits | tostring)] | join(", ")), ((.packages // []) | join(", ")),
     ([(.repos // [])[] | .name + ": " + (.remote // "")] | join(", ")), (.now // "")] | map(. // "" | tostring | sub("^$"; "-"))' "${files[@]}" | LC_ALL=C sort)
 }
@@ -391,12 +390,13 @@ cmd_show() {
   [[ -z "$ans" ]] || anfs_field answered "by $ans" "at $(_ib_f .answered "$a")"
   anfs_field result "$(_ib_f .result "$a")"
   [[ -z "$(_ib_f .requested_by "$a")" ]] || anfs_field asked_by "$(_ib_f .requested_by "$a")" "anfs inbox ask, job $(_ib_f .job "$a")"
-  local trig report title
-  trig=$(_ib_f .trigger "$a") report=$(_ib_f .report "$a")
+  local trig subj title
+  trig=$(_ib_f .trigger "$a") subj=""
   if [[ -n "$trig" ]]; then
     title=""
+    [[ -z "$rd" || ! -f "$rd/run.json" ]] || subj=$(_ib_f .subject "$rd/run.json")
     [[ -z "$rd" || ! -f "$rd/event.json" ]] || title=$(yq -p json -oy -r '.data.title // ""' "$rd/event.json" 2>/dev/null || true)
-    anfs_field trigger "$(_ib_f .trigger_type "$a") ${report:--}${title:+ \"$title\"}" "$trig"
+    anfs_field trigger "$(_ib_f .trigger_type "$a") ${subj:--}${title:+ \"$title\"}" "$trig"
   fi
   if [[ -n "$rd" ]]; then
     anfs_field run "$run" "rule $(_ib_f .rule "$rd/run.json"), $(_ib_f .address "$rd/run.json") ($(_ib_f .harness "$rd/run.json")), $(_ib_f .state "$rd/run.json")"

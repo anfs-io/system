@@ -5,8 +5,7 @@ inbox` (the runs, rules and pause are agm's: `agm run ls`, `agm rules`, `agm pau
 `ANFS`, exactly once per event id; runs the dispatch rules of the installed spaces (`rules:` in
 `space.yml`, each `on:` an event and `wake: <role>`; the old `dispatch:` is read, with a warning,
 while a space has no `rules:`: `wsm migrate` rewrites it), each run an agent CLI in its own job, supervised, and lands what a run committed as
-the person approves each step (`land:`, `approvals:`; `anfs inbox`); and renders the report records into
-the report file (BACKLOG.md as a view); and follows `podman events`, writing what containers and
+the person approves each step (`land:`, `approvals:`; `anfs inbox`); and follows `podman events`, writing what containers and
 pods do as `container.*` and `pod.*` events in the machine scope; and records what other layers
 publish to NATS directly (its consumer `anfsd-recorder`) into `<scope>/<YYYY-MM>.bus.jsonl` beside
 the spool's month file, so the files stay the complete record; and tells you, through `anfs

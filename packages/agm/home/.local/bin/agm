@@ -1397,7 +1397,7 @@ checked against ~/.local/share/agm/agent.schema.yml:
   model: <the harness's name for one>      # optional
   skills: [anfs/dsm]         # psm addresses
   mcp: [grafana]             # the space's mcp: entries of those names
-  wake: [report.created, "run.*"]          # what wakes it; none: wsm wait's set
+  wake: [approval.requested, "run.*"]      # what wakes it; none: wsm wait's set
   tools: [Read, "Bash(git status:*)"]      # its harness's permission rules
   toolkit: read              # the toolkit API's grant: read or write
   run: always                # always: anfsd keeps it running; event: dispatch

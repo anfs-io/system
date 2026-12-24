@@ -58,7 +58,7 @@ approval() {
   mkdir -p "$ST/approvals/$id"
   cat > "$ST/approvals/$id/approval.json" <<JSON
 {"id":"$id","step":"$step","state":"$state","space":"anfs-dev","space_id":"abcde23456","to":"person","policy":"person",
- "terminal":false,"run":"$RUN1","rule":"fix-core-report","job":"fix-r-1","trigger":"$EV1","trigger_type":"report.created","report":"r-1",
+ "terminal":false,"run":"$RUN1","rule":"fix-core-report","job":"fix-r-1","trigger":"$EV1","trigger_type":"report.created",
  "repos":[{"name":"core","origin":"$T/origin","main":"main","base":"$B40","head":"$H40","commits":3,"files":7,"source":"core"}],
  "packages":["anfs/pcm","anfs/anfs"],
  "commands":[["git","-C","$T/origin","merge","--ff-only","$H40"]],"requested":"$req"${more:+,$more}}
@@ -101,7 +101,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   ib ls
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 5 ]
-  [[ "${lines[0]}" == "000a0001	merge	anfs-dev	core +3 (r-1)	0000aaa1	"*"	requested" ]]
+  [[ "${lines[0]}" == "000a0001	merge	anfs-dev	core +3	0000aaa1	"*"	requested" ]]
   [[ "${lines[1]}" == "000a0003	policy	anfs-dev	approvals: merge=auto,install=person,push=person	-	"*"	requested (at a terminal)" ]]
   [[ "${lines[2]}" == "000000b1	dispatch	anfs-dev	report.created r-2 for fix-core-report (stale)	-	"*"	rejected" ]]
   [[ "${lines[3]}" == "000000b2	dispatch	anfs-dev	report.created r-3 for fix-core-report (loop)	-	"*"	rejected" ]]
@@ -305,12 +305,11 @@ JSON
   printf '{"specversion":"1.0","id":"%s","type":"io.anfs.report.created","data":{"title":"It broke"}}\n' "$ev" > "$ST/runs/$id/event.json"
 }
 
-@test "outcomes: a verify: that failed again and a needs-decision are dispatch items (failed, decide); a redispatched or closed one is not; show tails verify.log; redispatch --note with --again; dismiss" {
+@test "outcomes: a verify: that failed again and a needs-decision are dispatch items (failed, decide); a redispatched one is not; show tails verify.log; redispatch --note with --again; dismiss" {
   outrec 01a16a00-0000-7000-8000-0000000000c1 failed verify inbox "verify failed again: exit 3: the tests broke" 01a169de-e9bb-7000-8000-0000000000f1 r-7
   printf '$ agm work run fix-r-7 core -- packages/core/tests/all\nnot ok 3 it\n12 passed, 1 failed\nexit 3\n' > "$ST/runs/01a16a00-0000-7000-8000-0000000000c1/verify.log"
   outrec 01a16a00-0000-7000-8000-0000000000c2 completed "" inbox "needs-decision: keep the flag?" 01a169de-e9bb-7000-8000-0000000000f2 r-8
   outrec 01a16a00-0000-7000-8000-0000000000c3 failed verify redispatched "verify failed: exit 3" 01a169de-e9bb-7000-8000-0000000000f3 r-9
-  outrec 01a16a00-0000-7000-8000-0000000000c4 completed "" closed "closed r-10" 01a169de-e9bb-7000-8000-0000000000f4 r-10
   ib ls
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 2 ]
