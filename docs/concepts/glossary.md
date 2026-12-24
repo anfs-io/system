@@ -375,8 +375,8 @@ give, work nobody handled, a report, a note from another space. `agm message ls`
 
 ### agent
 
-An AI model working in a harness; in a space it assumes a role, such as the coordinator, which
-says what it is there for.
+An AI model working in a harness, in a space: as the space's coordinator, or in an agent session
+of its own.
 
 - See: [Overview](../architecture/overview.md#agents)
 
@@ -396,17 +396,10 @@ that says it is one and ships its adapter.
 - Avoid: coding agent, agent CLI, agent harness
 - See: [Set up your agents to follow your work](../guides/agents.md)
 
-### role
-
-A named part an agent plays in a space, such as coordinator or maintainer: the space lists its
-roles in its `space.yml` (`agents:`), and its rules say which events wake each.
-
-- See: [Overview](../architecture/overview.md#agents)
-
 ### coordinator
 
-The role every space has: it handles what arrives for the space, its events and its messages,
-and is your first point of contact. One agent session holds it at a time (its lease).
+The one standing position in each space, held by one agent session at a time: it handles what
+arrives for the space, its events and its messages, and is your first point of contact.
 
 - Avoid: owner agent, interactive coordinator, resident coordinator, the coordinator of <organisation> (say the anfs space's coordinator)
 - See: [Overview](../architecture/overview.md#agents)
