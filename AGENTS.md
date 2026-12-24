@@ -2220,7 +2220,7 @@ This repo (`anfs/kernel/`) contains:
   dashboard on them
 - `packages/pmm-network` — the root-owned host setup pmm's networks need (Linux); not part of the
   base install
-- dev/test tooling (`ppm container`, `ppm vm`, `ppm user`), the round trips and the test boxes are the anfs/anfs source's
+- the round trips and the test boxes (pcm services and a pmm machine) are the anfs/anfs source's
   (`anfs-io/.anfs`), not here. `agm work` (jobs in their own worktrees) is agm's (anfs-x11ls;
   anfs/anfs's `anfs work` before): a dispatch rule's `job:` needs it on every host that runs
   anfsd, and anfs/anfsd depends on anfs/agm
@@ -2825,12 +2825,11 @@ sort** (cli.sh and table.sh have the detail):
   else a string; empty is `null`. In a list or a `--detail text` view it is the object alone
   (`anfs bug status`). `anfs_json_on` asks whether `--json` was given.
 - **A tool reads another tool's list with `--json`, never by column.** stack's ovm reads
-  `wsm ls --json`; `agm work` reads `wsm repo ls`, `ppm container` and
-  `ppm vm` read `pcm list` and `pmm list`; the round trips read `ppm list --json`, `pmm list
+  `wsm ls --json`; `agm work` reads `wsm repo ls`; the round trips read `ppm list --json`, `pmm list
   --json`, `pmm image list --json`, `pmm network list --json` and `psm ls --json`. Keys may be added to a list; renaming or
   removing one breaks its readers. The piped form is for a person's own pipes. There is no
-  special flag for another tool's benefit: `pcm list --names` is gone, and `ppm container` and
-  `ppm vm` read `list --json` like any reader (`ppm vm ip` is `pmm list`'s `address`).
+  special flag for another tool's benefit: `pcm list --names` is gone (an address is `pmm list`'s
+  `address`).
 - A detail view (one thing: `show`, `info`, a one-object `status`) is not a table: it goes
   through `lib/anfs/detail.sh` ("Detail views and --json", below).
 - `anfs_sorted` sorts rows by a leading key field and drops it: a list by name whose first column
@@ -3210,15 +3209,14 @@ seam by which a package adds a command, and it is anfs's alone:
 - `-d`, `--trace` and `--json` given to anfs are passed on, to a package's command and a tool alike.
 - `anfs <name> cd ...` goes through the shell function: it `cd`s to `anfs <name> path ...`.
 - The other tools get no such seam. ppm keeps what is about packages: hook helpers a package links
-  into `lib/ppm.d/<package>/` (`anfs/ruby`'s `install_gem`). The `cmd_`
-  functions anfs/dev still links there (`ppm container`, `ppm vm`, `ppm user`) are
-  the last of that use, until the anfs space's plan 03 replaces them.
+  into `lib/ppm.d/<package>/` (`anfs/ruby`'s `install_gem`), and no package adds commands there
+  (anfs/dev's `ppm container`, `ppm vm` and `ppm user` were the last, deleted in anfs-fzo46).
 - anfs/anfsd's `anfs bus` and `anfs inbox`, and anfs/dev's `anfs tool`, `anfs callback` and `anfs hook` use it (jobs, `anfs work`
   until anfs-x11ls, are agm's `agm work`).
 
 **The verbs are the same everywhere.** `list` (alias `ls`), `remove` (alias `rm`), `install`,
 `show`, `path`, `cd`, `validate`, `implode`, at the top level and in groups (`psm agent list`,
-`wsm repo install`, `anfs source remove`, `ppm container remove`, `pmm image list`). `image` is the group for what a
+`wsm repo install`, `anfs source remove`, `pcm snapshot remove`, `pmm image list`). `image` is the group for what a
 tool's main object runs from, and `pmm image` is the reference for it: besides the shared verbs,
 `build`, `test` (boot it and run its test; `validate` only reads the resource), `export` and
 `prune`. pcm and pmm keep `up`/`down`/`ps`, the names of what
@@ -4389,7 +4387,7 @@ command needs it), from the run records, so anfsd need not be up; a run is its i
   (`<prefix>/lib`, beside its `bin/`), never linked into `~/.local/lib` ("Where the library is").
   `~/.local/lib/{pcm,pmm}` are directory links (Linking: a tool's own library directory is always
   one link)
-- `~/.local/lib/ppm.d/<package>/*.sh` — package-contributed ppm extensions, one directory link per package (`anfs/ruby`, `anfs/dev`). Extensions add helpers for hooks (e.g. `anfs/ruby`'s `install_gem`) or, for now, commands: a function named `cmd_foo`, registered with `cli_cmd`, becomes `ppm foo` (anfs/dev's `ppm user`; new commands are `~/.local/bin/anfs-<name>`, run as `anfs <name>`)
+- `~/.local/lib/ppm.d/<package>/*.sh` — package-contributed ppm extensions, one directory link per package (`anfs/ruby`). Extensions add helpers for hooks (e.g. `anfs/ruby`'s `install_gem`), never commands: a package's command is `~/.local/bin/anfs-<name>`, run as `anfs <name>`
 - `~/.local/lib/wsm.d/<package>/` — harness adapters, executables that wsm never sources: `anfs/claude`'s Claude Code adapter (`wsm.d/claude/hook`, run by the hooks that `wsm.d/claude/settings install`, from anfs/claude's install.sh, writes into `~/.claude/settings.json`)
 - `~/.cache/ppm/brew_last_update`
 - `~/.local/state/pcm/containers/<name>/state.env` — what pcm recorded for a container (the tunnel token)
@@ -4814,7 +4812,7 @@ directory into another, skipping a set, and says who a link points into.
 - ppm and wsm source lib/anfs's `{platform,link,manifest,files}.sh` from the installed anfs's
   library and nothing else: there is no fallback to the clone.
 - **`~/.local/lib/<tool>/` is the tool's own and is always one directory link** (`links: [.local/lib/<tool>/]` in the tool's package.yml), so a library a pull brings is there at once, with no reinstall: `pcm`, `pmm`, stack's `ovm` (`anfs` and `ppm` are the installed anfs's, not linked). No other package puts anything in it.
-- **`~/.local/lib/<tool>.d/` is where other packages add to that tool**: a real directory holding one entry per contributing package, a directory named after that package and itself one directory link (`links: [.local/lib/<tool>.d/<package>/]` in the contributor's package.yml). Ownership is the path; every entry updates live. Only a tool that has extensions has one, never an empty `.d`: today `ppm.d`, libraries ppm sources after its own (`anfs_lib_ext ppm`: `anfs/ruby`'s `ppm.d/ruby/ruby.sh`, the `install_gem` hook helper; anfs/dev's `ppm.d/dev/{container,user,vm}.sh`), and `wsm.d`, harness adapters: executables that wsm never sources (`anfs/claude`'s Claude Code adapter, `wsm.d/claude/{hook,settings}`: anfs/claude's install.sh runs `settings install`, which writes the hooks through which Claude Code runs `hook`; the adapter implements wsm's contract, spaces, `wsm lease`, `wsm wait --hook`, the `coordinator:` and `anfs:` that `wsm install` records; it finds core's libraries at `<lib>/anfs` from `<lib>/wsm.d/claude/`; wsm, one script, has no `lib/wsm` beside it). `anfs.d` is anfs's: anfs/nats's `anfs.d/nats/bus.sh`, and the git hook runner's pieces, `anfs.d/<package>/hooks/<hook>` (anfs/anfs's, anfs/vrm's: "Git hooks"); the runner runs them, never sources them. An extension that sources a sibling of its own looks in its own `<tool>.d/<package>/`, never in the tool's directory.
+- **`~/.local/lib/<tool>.d/` is where other packages add to that tool**: a real directory holding one entry per contributing package, a directory named after that package and itself one directory link (`links: [.local/lib/<tool>.d/<package>/]` in the contributor's package.yml). Ownership is the path; every entry updates live. Only a tool that has extensions has one, never an empty `.d`: today `ppm.d`, libraries ppm sources after its own (`anfs_lib_ext ppm`: `anfs/ruby`'s `ppm.d/ruby/ruby.sh`, the `install_gem` hook helper), and `wsm.d`, harness adapters: executables that wsm never sources (`anfs/claude`'s Claude Code adapter, `wsm.d/claude/{hook,settings}`: anfs/claude's install.sh runs `settings install`, which writes the hooks through which Claude Code runs `hook`; the adapter implements wsm's contract, spaces, `wsm lease`, `wsm wait --hook`, the `coordinator:` and `anfs:` that `wsm install` records; it finds core's libraries at `<lib>/anfs` from `<lib>/wsm.d/claude/`; wsm, one script, has no `lib/wsm` beside it). `anfs.d` is anfs's: anfs/nats's `anfs.d/nats/bus.sh`, and the git hook runner's pieces, `anfs.d/<package>/hooks/<hook>` (anfs/anfs's, anfs/vrm's: "Git hooks"); the runner runs them, never sources them. An extension that sources a sibling of its own looks in its own `<tool>.d/<package>/`, never in the tool's directory.
 - Tests: `packages/core/tests/link.bats` (the library, under `/bin/bash` too; the stow comparison
   skips without stow), `manifest.bats`, `files.bats`, `packages/ppm/tests/backup.bats`,
   `plan.bats` and `manifest.bats`, `packages/wsm/tests/links.bats`.
@@ -4905,8 +4903,8 @@ organisations a bare name reaches.) Its name is an organisation's like any other
   piped, its bootstrap libraries too) and every source the lists name (the tool's own, and the
   machine's after `--repo`; explicit ones too), linked before anything would clone them (`link_sources`,
   before `install_repo` and again after it). A directory no list names is not made a source (`anfs
-  source add`); a source directory already there is left. The round trips and `ppm container|vm
-  install` (anfs/dev) install this way: no pre-linking or list of their own.
+  source add`); a source directory already there is left. The round trips and an install in a
+  test box (anfs/anfs's AGENTS.md) install this way: no pre-linking or list of their own.
 
 ## Homebrew Ownership
 
