@@ -255,7 +255,7 @@ SH
   [ "$(g "$p/dsm/home/.local/bin/dsm" __grant validate store)" = read ]
   [ "$(g "$p/tsm/home/.local/bin/tsm" __grant info)" = read ]
   [ "$(g "$p/tsm/home/.local/bin/tsm" __grant prereqs)" = read ]
-  [ "$(g "$d/ppm" __grant deps x)" = read ]
+  [ "$(g "$d/ppm" __grant dependency list x)" = read ]
   [ "$(g "$p/agm/home/.local/bin/agm" __grant session show anfs)" = read ]
   [ "$(PCM_LIB_DIR="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant ps)" = read ]
   [ "$(PCM_LIB_DIR="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant outdated)" = read ]

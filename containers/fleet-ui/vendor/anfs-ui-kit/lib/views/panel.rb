@@ -45,7 +45,7 @@ module Views
     # chosen by a header (Anfs::Sort, anfs-6vcb: the whole list, then paged), else the page's (attention
     # first); then this page of them. A grouped kind sorts within its groups, each saying its whole size.
     def listing
-      pager = Anfs::Pager.new(sorted, path: @kind.path, params: @params)
+      pager = Anfs::Pager.of(sorted, path: @kind.path, params: @params)
       div(class: "scroll") do
         render SortSelect.new(sort:, path: @kind.path, params: @params, help: column_help)
         table(data: { sort_key: @kind.key }) do

@@ -38,7 +38,7 @@ module Anfs
                # Commits not on its upstream: `anfs source push` (a plain git push; uncommitted changes stay).
                action: ->(row) { ["push", row.source] if unpushed?(row) },
                statuses: clone_statuses("Push sends them (git push, never forced).").merge(
-                 bad: { "missing" => "In the source lists, not cloned or linked yet: anfs source update <source>." },
+                 bad: { "missing" => "In the source lists, not cloned or linked yet: anfs source pull <source>." },
                  mute: { "local" => "A local directory that is not a git clone: nothing to commit or push." }
                )),
       Kind.new(key: "stacks", label: "Stacks", tool: "stm", args: %w[list], id: "stack",
@@ -50,7 +50,7 @@ module Anfs
                  mute: { "not installed" => "In a source, not installed: stm install <stack>." }
                }),
       # installed, outdated (the source's version is newer) or null.
-      Kind.new(key: "packages", label: "Packages", tool: "ppm", args: %w[list], id: "package",
+      Kind.new(key: "packages", label: "Packages", tool: "ppm", args: %w[package list], id: "package",
                subjects: { "install" => :package_spec, "remove" => :installed },
                unset: "available",
                columns: { "Package" => "package", "Categories" => "categories", "Version" => "version" },

@@ -74,7 +74,7 @@ ppm() {
   run ppm install t/user
   [ "$status" -eq 0 ]
   [ -f "$HOME/.local/state/ppm/installed/t/1pkg.yml" ]
-  run ppm deps user
+  run ppm dependency list user
   [ "$status" -eq 0 ]
   [[ "$output" == *1pkg* ]]
   run ppm remove -y 1pkg

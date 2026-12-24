@@ -28,35 +28,47 @@
 /* The sources Tailwind scans are the entry's (Anfs::UIKit::Tailwind.entry_css): the toolkit's
    views, the app's directory, ruby_ui's and every plugin's. */
 
-/* ruby_ui's colour names on the ui's own variables (app.css: light-dark()), so its components
-   match the pages and follow the system's dark mode. Not its :root block: its --muted (a
-   background) is not app.css's --muted (a text colour). */
+/* ruby_ui's colour names on the design tokens (anfs-0ha10, styling step 1: anfs-console's; app.css
+   defines them, light-dark(), so they follow the system's scheme and the toggle's class). Two are
+   under other names there: --muted-surface (shadcn's --muted, a background) and --accent-surface
+   (its --accent, a hover background), app.css's --muted and --accent being its text and accent
+   colours. */
 @theme inline {
-  --color-background: var(--surface);
-  --color-foreground: var(--text);
-  --color-card: var(--surface);
-  --color-card-foreground: var(--text);
-  --color-popover: var(--surface);
-  --color-popover-foreground: var(--text);
-  --color-primary: var(--accent);
-  --color-primary-foreground: var(--on-accent);
-  --color-secondary: var(--bg);
-  --color-secondary-foreground: var(--text);
-  --color-muted: var(--bg);
-  --color-muted-foreground: var(--muted);
-  /* ruby_ui's "accent" is a hover/selected background, not our accent colour */
-  --color-accent: var(--bg);
-  --color-accent-foreground: var(--text);
-  --color-selected: var(--accent-soft);
-  --color-destructive: var(--bad);
-  --color-destructive-foreground: var(--surface);
-  --color-warning: var(--warn);
-  --color-warning-foreground: var(--surface);
-  --color-success: var(--good);
-  --color-success-foreground: var(--surface);
-  --color-border: var(--line);
-  --color-input: var(--line);
-  --color-ring: var(--accent);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted-surface);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent-surface);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-selected: var(--sidebar-accent);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
 /* A page with a filter sidebar (Views::FilterLayout: Events, a plugin's list) on a desktop

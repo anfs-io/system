@@ -254,6 +254,19 @@ module Views
   end
 
   # One page update: a component in the Turbo Stream that swaps it into the page (PageUpdates).
+  # The process serving the page (Anfs::UIKit.boot), for the reload controller (anfs-k8nhl): drawn in
+  # the shell, and sent again by the page updates each time they connect (Anfs::PageUpdates), so a
+  # page drawn by another process knows. Hidden; nothing to read.
+  class Served < Phlex::HTML
+    ID = "anfs-served"
+
+    def initialize(served)
+      @served = served
+    end
+
+    def view_template = span(id: ID, hidden: true, data: { reload_target: "served", served: @served })
+  end
+
   class PageUpdate < Phlex::HTML
     register_element :turbo_stream
 

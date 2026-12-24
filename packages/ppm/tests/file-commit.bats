@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# ppm file add, claim and reset write into a source's package: --commit commits what they wrote
+# ppm file adopt, claim and reset write into a source's package: --commit commits what they wrote
 # there, and only that (lib/anfs/commit.sh, anfs-cgaui). The real ppm in a temp $HOME, its
 # libraries linked from this clone; one source, mine, a git repository
 # where ppm keeps its clone.
@@ -31,27 +31,27 @@ setup() {
   printf 'organizations:\n  mine:\n    resolve: auto\n    priority: 1\n    sources:\n      anfs: {origin: "%s"}\n' "$SRC" > "$HOME/.config/anfs/machine.yml"
 }
 
-@test "file add --commit: the package and the file committed in the source, a ~ message; reset --commit takes them away" {
+@test "file adopt --commit: the package and the file committed in the source, a ~ message; release --commit takes them away" {
   echo hi > "$HOME/.notesrc"
   echo y > "$SRC/other"
-  run "$PPM" file add mine/notes "$HOME/.notesrc" --commit </dev/null
+  run "$PPM" file adopt mine/notes "$HOME/.notesrc" --commit </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"committed $(git -C "$SRC" rev-parse --short HEAD) in "* ]]
-  [ "$(git -C "$SRC" log -1 --format=%s)" = "ppm file add mine/notes ~/.notesrc" ]
+  [ "$(git -C "$SRC" log -1 --format=%s)" = "ppm file adopt mine/notes ~/.notesrc" ] || { git -C "$SRC" log -1 --format=%s; false; }
   [ "$(git -C "$SRC" show --name-only --format= HEAD | sort | tr '\n' ' ')" = \
     "packages/notes/home/.notesrc packages/notes/package.yml " ]
   [ "$(git -C "$SRC" status --porcelain)" = "?? other" ]
   [ -L "$HOME/.notesrc" ]
-  run "$PPM" file reset -y "$HOME/.notesrc" --commit </dev/null
+  run "$PPM" file release -y "$HOME/.notesrc" --commit </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$(git -C "$SRC" log -1 --format=%s)" = "ppm file reset ~/.notesrc" ]
+  [ "$(git -C "$SRC" log -1 --format=%s)" = "ppm file release ~/.notesrc" ]
   [ ! -e "$SRC/packages/notes" ]
   [ "$(git -C "$SRC" status --porcelain)" = "?? other" ]
 }
 
-@test "file add without --commit: where to commit it said, nothing committed" {
+@test "file adopt without --commit: where to commit it said, nothing committed" {
   echo hi > "$HOME/.notesrc"
-  run "$PPM" file add mine/notes "$HOME/.notesrc" </dev/null
+  run "$PPM" file adopt mine/notes "$HOME/.notesrc" </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"next: commit it in "*"(--commit does it)"* ]]
   [ "$(git -C "$SRC" rev-list --count HEAD)" -eq 1 ]

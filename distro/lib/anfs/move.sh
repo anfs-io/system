@@ -628,11 +628,12 @@ _anfs_move_undo_copy() {
 # cmd_move, and complete_<arg-kind> and complete_source for the tab)
 # Usage: anfs_move_cli <noun> <arg-kind>
 anfs_move_cli() {
-  cli_cmd move "Move a $1 to another source, with its history
+  # the tool's implied noun names it in full (ppm: package move, typed ppm move)
+  cli_cmd "${CLI_NOUN:+$CLI_NOUN }move" "Move a $1 to another source, with its history
 
 Move a $1 to another source, with its history (commits in both; nothing is
 pushed): replayed when it replays exactly, else copied in one commit naming the origin" \
     --opt "-f --force: Despite other uncommitted changes, dependents it breaks, stacks naming it" \
     --opt "-n --dry-run: Print the checks, the commits to replay and the steps; change nothing" \
-    --arg "$2" --arg "source"
+    --arg "$2" --arg "source" --changes
 }

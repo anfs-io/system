@@ -66,7 +66,7 @@ cd "$(anfs source show acme/anfs --json | jq -r .path)"
 **Packages** (ppm, the package manager) are the one kind that layers. Your `packages/git/` with a
 single `home/.gitconfig` and a `package.yml` is a layer over anfs's `git`: `ppm install git`
 installs both, your files first, and the rest comes from anfs's. A package of a new name is
-yours alone. `ppm file add` moves a file you already have into a package and links it back;
+yours alone. `ppm file adopt` moves a file you already have into a package and links it back;
 `ppm move` moves a package from one source to another with its history.
 
 ```yaml

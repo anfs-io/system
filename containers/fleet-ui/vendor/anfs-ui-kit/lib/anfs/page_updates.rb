@@ -10,17 +10,21 @@ class PageUpdates
   # target is the DOM id to replace; keys are the hub keys to follow (nil for
   # all of them); the block builds the component afresh each time. Without a
   # target (a plugin's page) a change is a Turbo refresh of the whole page,
-  # and nothing is sent on connect.
-  def initialize(hub:, target:, keys:, keepalive: 15, &content)
+  # and nothing is sent on connect. served: the process serving (Anfs::UIKit.boot),
+  # sent first on every connect (Views::Served), so a page drawn by another
+  # process reloads itself (the reload controller, anfs-k8nhl); nil sends none.
+  def initialize(hub:, target:, keys:, keepalive: 15, served: nil, &content)
     @hub = hub
     @target = target
     @keys = keys
     @keepalive = keepalive
+    @served = served
     @content = content
   end
 
   def call(stream)
     queue = @hub.follow
+    stream.write(served) if @served
     stream.write(@target ? event : ": connected\n\n")
     loop { stream.write(relevant?(changes(queue)) ? event : ": keepalive\n\n") }
   rescue IOError, SystemCallError
@@ -42,8 +46,11 @@ class PageUpdates
 
   def relevant?(keys) = keys.any? { |key| key && (@keys.nil? || @keys.include?(key)) }
 
-  def event
-    html = @target ? Views::PageUpdate.new(target: @target, content: @content.call).call : REFRESH
-    "#{html.each_line.map { "data: #{it.chomp}\n" }.join}\n"
-  end
+  def event = data(@target ? Views::PageUpdate.new(target: @target, content: @content.call).call : REFRESH)
+
+  # The process serving, as the served element replaced
+  def served = data(Views::PageUpdate.new(target: Views::Served::ID, content: Views::Served.new(@served)).call)
+
+  # One server-sent event: a data line per line of the HTML
+  def data(html) = "#{html.each_line.map { "data: #{it.chomp}\n" }.join}\n"
 end

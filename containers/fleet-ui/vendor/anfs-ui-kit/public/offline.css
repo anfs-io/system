@@ -1,0 +1,13 @@
+/* The offline page's styles (offline.html): its own, kept by the service worker beside it, so it
+   needs nothing else from the host. Light and dark as the system is. */
+:root { color-scheme: light dark; --bg: #f6f6f4; --fg: #1f2125; --muted: #5f6368; --code: #e9e9e6; --link: #2457c5; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1f2125; --fg: #ececec; --muted: #a7a9ad; --code: #2d3036; --link: #8ab4f8; }
+}
+html, body { margin: 0; background: var(--bg); color: var(--fg); }
+body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 34rem; margin: 0 auto; padding: calc(4rem + env(safe-area-inset-top)) 1.5rem 2rem; }
+h1 { font-size: 1.4rem; margin: 1rem 0 0.5rem; }
+code { background: var(--code); border-radius: 4px; padding: 0.1rem 0.35rem; font-size: 0.95em; }
+.quiet { color: var(--muted); font-size: 0.9rem; }
+a { color: var(--link); }

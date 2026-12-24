@@ -115,7 +115,7 @@ meta:
       order: 90
       layers: [core, common, person]
       dashboard:
-        - {label: Packages, read: ppm.list, where: {status: [installed, outdated]}, href: /packages}
-        - {label: Updates, read: ppm.list, where: {status: [outdated]}, tone: warn, note: "anfs upgrade installs them", href: /packages}
+        - {label: Packages, read: ppm.package.list, where: {status: [installed, outdated]}, href: /packages}
+        - {label: Updates, read: ppm.package.list, where: {status: [outdated]}, tone: warn, note: "anfs upgrade installs them", href: /packages}
         - {label: Sources not clean, read: anfs.source.list, except: {status: [clean]}, of: true, tone: warn, href: /sources}
         - {label: The bus, read: anfs.bus.status, status: true, note: "anfs bus status", href: /events}

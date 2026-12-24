@@ -84,7 +84,7 @@ module Anfs
     def list_method = [tool, *args].join(".")
 
     # A row's action as a job runs it: the typed method of its tool's group and the verb (ppm
-    # install: client.ppm.install), the subject the param `subjects` names for the verb. Every
+    # install: client.ppm.package.install), the subject the param `subjects` names for the verb. Every
     # command takes -y (core AGENTS.md): the click was the answer.
     def action_call(verb, subject)
       param = subjects.fetch(verb) { raise ArgumentError, "#{key}: no subject param for #{verb}" }

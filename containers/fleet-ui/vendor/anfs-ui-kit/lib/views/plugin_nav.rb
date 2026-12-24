@@ -76,6 +76,21 @@ module Views
       end
     end
 
+    # [[collection key, Rail::Entry]] (anfs-0ha10): each plugin's entries, every one of them (its
+    # sections are the collection's now), in the collection its directory is in
+    # (Anfs::Collections#of_dir; nil: in none the app was told of)
+    def collection_entries(collections)
+      plugins.flat_map do |plugin|
+        next [] if plugin.entries.empty? && plugin.kinds.any?
+
+        key = collections.of_dir(plugin.dir)
+        (plugin.sectioned? ? plugin.entries.map { entry(plugin, it) } : [single(plugin)]).map { [key, it] }
+      end
+    end
+
+    # The plugins in a collection (its key; nil: those in none)
+    def plugins_in(collections, key) = plugins.select { collections.of_dir(it.dir) == key }
+
     private
 
     # A plugin's path in Admin: /admin/items

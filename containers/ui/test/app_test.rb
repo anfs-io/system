@@ -772,16 +772,16 @@ end
 class AppCollectionsTest < AppPagesTest
   ROWS = [{ "package" => "anfs/ppm", "status" => "installed" },
           { "package" => "anfs/pcm", "status" => "outdated" }].freeze
-  TILES = [{ "label" => "Packages", "read" => "ppm.list", "where" => { "status" => %w[installed outdated] },
+  TILES = [{ "label" => "Packages", "read" => "ppm.package.list", "where" => { "status" => %w[installed outdated] },
              "href" => "/packages" },
-           { "label" => "Updates", "read" => "ppm.list", "where" => { "status" => ["outdated"] },
+           { "label" => "Updates", "read" => "ppm.package.list", "where" => { "status" => ["outdated"] },
              "tone" => "warn" }].freeze
 
   def app_opts
     { collections: Anfs::Collections.new(
       [{ "collection" => "core", "label" => "Core", "order" => 90, "icon" => "system", "dashboard" => TILES }],
       [], { "anfs/ppm" => "core" }
-    ), rpc: FakeTools.new(socket: false) { |method, _| method == "ppm.list" ? ROWS : FakeTools.failure("no") } }
+    ), rpc: FakeTools.new(socket: false) { |method, _| method == "ppm.package.list" ? ROWS : FakeTools.failure("no") } }
   end
 
   test "its overview: its tiles, each a read's count, then what is in it; the rail's section is its" do

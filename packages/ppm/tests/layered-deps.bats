@@ -89,8 +89,8 @@ both_layers() {
   [ -f "$PPM_INSTALLED_DIR/core/base.yml" ]
 }
 
-@test "deps: a bare dependency resolves to every layer, highest first" {
-  run cmd_deps core/app
+@test "dependency list: a bare dependency resolves to every layer, highest first" {
+  run cmd_dependency_list core/app
   [ "$status" -eq 0 ]
   collect_repos
   resolve_deps core/app

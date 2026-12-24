@@ -16,3 +16,11 @@ meta:
   layer: core
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
   keeps: {state: [ppm]}
+  # the nouns ppm's commands name beside its packages (core's kind), each a machine's working data
+  # (anfs-gptfs Q8): what the installed packages bring in, their categories, the files ppm owns
+  # one by one, the dependency tree
+  kinds:
+    - {name: software, class: state, noun: software}
+    - {name: categories, class: state, noun: category}
+    - {name: files, class: state, noun: file}
+    - {name: dependencies, class: state, noun: dependency}

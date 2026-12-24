@@ -2178,8 +2178,8 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
 
 | Request (`{"jsonrpc":"2.0","id":1,"method":...,"params":{...}}`) | Result |
 | --- | --- |
-| `ppm.list` `{}` | the `--json` output, parsed; a text result is a JSON string |
-| `ppm.install` `{"package":"x","yes":true}` | an action: `[<each line of its --json>]` (its JSON Lines, "Messages"; `[]`: it printed nothing), or a string when it printed text |
+| `ppm.package.list` `{}` | the `--json` output, parsed; a text result is a JSON string |
+| `ppm.package.install` `{"package":"x","yes":true}` | an action: `[<each line of its --json>]` (its JSON Lines, "Messages"; `[]`: it printed nothing), or a string when it printed text |
 | any method with `"streaming":true` (a streaming call) | `{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"out":"<line>"}}` per line of stdout and stderr (an action's JSON line: `"data":<the object>`), then the result `{"exit":0}` |
 | `rpc.discover` | the OpenRPC 1.3.2 document: the built-in methods and every reachable tool's, each with its grant, its tool, package and source, and its result schema; `x-anfs-tools`, each tool's summary; `info.version`, the API's version |
 | `anfs.version` | `{"version":"0.51.0","anfs":"0.51.0","release":"0.51.0","tools":{"ppm":"0.51.0",...}}`: `version` is the API's (as `info.version`), then the installed tools |
@@ -2187,7 +2187,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
 | `anfs.detached` `{"name":"ui-restart"}` | `{"detached":"ui-restart","status":"running"}`, or `"ok"`/`"failed"` with `"exit"`, `"ended"` (epoch seconds), and a failure's `"command"` and `"error"` |
 
 - **Methods are the tools' commands** (lib/anfs/methods.sh): `<tool>.<the command's words>`
-  (`ppm.list`, `pmm.image.list`, `anfs.agent.list`), from each tool's `__schema`, which cli.sh
+  (`ppm.package.list`, `pmm.image.list`, `anfs.agent.list`), from each tool's `__schema`, which cli.sh
   builds from its `cli_cmd` declarations. Params are by name: an option's long name (`-` is `_`;
   a short letter when it has none), a flag a boolean, a value option a string or number (an
   array too when it repeats: `--opt "--link REF..."`, `"x-anfs-repeat": true`; an array for a
@@ -2311,7 +2311,7 @@ expand), not stowed.
   user manager is a warning; launchd loads the agent at the next login, and on Linux
   `systemctl --user enable --now anfs-rpc.socket anfs-rpc-write.socket` does it by hand. Unloading is done only when
   this `$HOME`'s unit file exists (the launchd label is per user, not per `$HOME`).
-- Try it: `printf '{"token":"%s"}\n{"jsonrpc":"2.0","id":1,"method":"ppm.list"}\n' "$(cat ~/.local/state/anfs/rpc/token.read)" | nc 127.0.0.1 47100`
+- Try it: `printf '{"token":"%s"}\n{"jsonrpc":"2.0","id":1,"method":"ppm.package.list"}\n' "$(cat ~/.local/state/anfs/rpc/token.read)" | nc 127.0.0.1 47100`
   (Linux: `... | nc -U $XDG_RUNTIME_DIR/anfs/rpc.sock`). Tests stub `launchctl` and `systemctl`
   (`ANFS_RPC_OS` picks the platform): never the real ones.
 
@@ -3084,7 +3084,7 @@ The keys, which are the interface:
 | --- | --- |
 | `<tool> git history list [NAME]` (every tool's: lib/anfs/git.sh) | `commit` (the short sha), `date` (the commit's, `%cs`), `author`, `subject`, `records` (a list: the tool's records the commit changed, in the order git lists its files), then the tool's own (ppm's and stm's `versions`, a list aligned with `records`: each one's version at the commit, `-` for none, and `was`, its parent's), `sha`, `time` (epoch), `trailers` (an object: each trailer's key, its values in order, `{}` for none), `files` (a list: the paths in its scope) (the last four `--json` only) |
 | `<tool> git diff`, `<tool> git status` | `record`, `status` (`added`, `changed`, `removed`: a resource is added or removed with its manifest; status's `new`: untracked or added), `note`, `files` (diff: how many; status: a list of the paths) (`files` `--json` only); `ppm git diff`: `package` (`<org>/<name>`), `status` (`install`, `by hand`, `gone`), `note`, `source`, `files` |
-| `ppm list` (what is installed, by default; `--all`, a pattern or a filter: every package; `--json`: every package, always. `--status=installed,outdated,gone`: what is installed; an installed package no source has is listed too) | `package` (`<org>/<name>`), `status` (`installed`, `outdated`: the source's `package.yml` version is newer; `failed`: its install hooks failed, its tracker's `failed:` says why, and the next install does it again; `gone`: installed, and no source has the package any more; null: not installed), `version` (the installed one, else the source's), `latest` (the source's version, what `ppm upgrade` installs; null: gone), `description` (package.yml's; null: none), `categories` (a list: package.yml's `categories:`), `by` (a list: who asked, Records; `[]` when not installed), `value` (with `--meta <key>`: the package's `meta.<key>`, and only the packages that declare it; null otherwise), `title` (package.yml's `title:`, a person's name for the package; null: none) (the last five `--json` only, or `--columns`; `--meta` shows `VALUE`) |
+| `ppm package list` (typed `ppm list`: what is installed, by default; `--all`, a pattern or a filter: every package; `--json`: every package, always. `--status=installed,outdated,gone`: what is installed; an installed package no source has is listed too) | `package` (`<org>/<name>`), `status` (`installed`, `outdated`: the source's `package.yml` version is newer; `failed`: its install hooks failed, its tracker's `failed:` says why, and the next install does it again; `gone`: installed, and no source has the package any more; null: not installed), `version` (the installed one, else the source's), `latest` (the source's version, what `ppm upgrade` installs; null: gone), `description` (package.yml's; null: none), `categories` (a list: package.yml's `categories:`), `by` (a list: who asked, Records; `[]` when not installed), `value` (with `--meta <key>`: the package's `meta.<key>`, and only the packages that declare it; null otherwise), `title` (package.yml's `title:`, a person's name for the package; null: none) (the last five `--json` only, or `--columns`; `--meta` shows `VALUE`) |
 | `ppm software list` (`--greedy`: casks that update themselves count, brew's) | `software` (the formula, cask or mise tool as the package declares it, a tap's formula by its own name; a hook's thing as `upgrade_check` names it; the package's `<org>/<name>` for a hook with no check, or whose check lists nothing), `status` (`current`; `outdated`: a newer version waits, `ppm upgrade` brings it; `missing`: declared, not installed; `pinned`: a newer formula waits and `brew pin` holds it; `unknown`: its manager could not be asked, a hook without `upgrade_check` or whose check failed, or while completion runs), `kind` (`brew`, `cask`, `mise`, `hook`, `system`: a distro package, Linux only, shown, never upgraded but by `--system`), `version` (installed; null: missing), `latest` (null: missing or unknown), `packages` (a list: the installed layers that declare it), `by_ppm` (`true`: ppm installed it, its tracker's `installed_deps`, every mise tool and hook thing; null: it was there before, or a system package) (the last `--json` only) |
 | `pcm list` (`-a`: in a project, the catalog too) | `container` (`<org>/<name>`; a project's `<project>/<service>`), `status` (`running`, `stopped`, either with `, shadowed`, or `shadowed`; null: never started), `version`, `from` (`source/<alias>`, `local`, or a project's file, as `pmm list`'s; `--columns`/`--json` only); `description`, `upstream`, `license`, `url`, `memory`, `toolkit` (from `container.yml`; `--json` only) |
 | `pcm ps` (`-a` as `pcm list`'s) | `name` (the service's name; a project's `<project>/<service>`), `status` (podman's: `Up 2 hours (healthy)`), `service` (the compose service; a one-off's container name), `image`, `ports` (a list: `127.0.0.1:5432->5432/tcp`), `from` (as `pcm list`'s; another project's: `project`); `container` (podman's name), `oneoff` (`true`; null) (the last two `--json` only) |
@@ -3450,7 +3450,7 @@ cli_dispatch "$@"
   its paths to the caller's end, so the caller declares `--writes-source` too. A path in no git
   repository (pmm's local images) is not recorded. `__commits` lists the declared commands;
   `anfs tool validate`'s `commit` row holds a tool to it (below). Adopted by `anfs tool new`, `pmm
-  image new`, `hrm add`, `seat` and `unseat`, `ppm file add`, `claim` and `reset`, `wsm new`,
+  image new`, `hrm add`, `seat` and `unseat`, `ppm file adopt`, `claim` and `release`, `wsm new`,
   `add`, `id --new`, `migrate` and `repo move` (not `wsm repo id --new`: it writes into clones);
   `packages/core/tests/commit.bats` is the library's.
 - A `cmd_` function nothing declared still runs, with its arguments untouched: plumbing such as
@@ -3555,7 +3555,7 @@ command that asks still declares it, so its help says what `-y` skips. A command
 (`anfs_confirm`) when it destroys or replaces something, or acts on more than was named (a whole
 source, a group, dependents); starting, installing and cloning what was named do not ask. So every
 `remove`, `reset`, `prune` and `implode` asks, and so do `install source/` (and ppm's `repo/` and
-`@category`), `anfs source install`, a snapshot or an `-o` file that would be replaced, `ppm file reset`
+`@category`), `anfs source install`, a snapshot or an `-o` file that would be replaced, `ppm file release`
 `anfs organization remove`, `anfs source remove` and `stm install <stack>` (a stack is a group: it prints the plan, then asks). A tool calling another after it asked, or
 unattended (stacks.sh, `anfs source install`, implode), passes `-y`.
 
@@ -5246,13 +5246,13 @@ Three levels of ownership for an individual file: ppm owns it (default), *you* o
 *your repo* (`claim`), or *you* own it locally with ppm detached (`protect`).
 
 - `ppm file claim <file...> [--repo REPO] [--package NAME]` copies files into `REPO/NAME/home/` and links them from there (`anfs_link_one`, that file only). The default repo is `$PPM_DEFAULT_REPO` (default: your own repo, `ppm_user_repo`; settable in `ppm.local.env`). The default package has the same name as the owning package. A new package with a different name gets `depends: [<owner>]`.
-- `ppm file add <repo/package> <file...>` is `claim` for files no package owns yet (`ppm file claim <file...> --package repo/package`; `--package` accepts that form everywhere). The target is mandatory and the package is created if missing. Directories are refused: pass `dir/*` and let the shell expand it, so exactly the named files move. Directories are always real with a link per file, so files a tool creates there later stay local until added too.
-- **Never put a space in a package**: a space is a directory with a `space.yml` under a source's `spaces/`, and wsm links it into the spaces' home (and implode unlinks it). A space stowed by ppm would be files no tool can remove. Files in a wsm tree go into the source with `wsm add`, not `ppm file add`.
+- `ppm file adopt <repo/package> <file...>` is `claim` for files no package owns yet (`ppm file claim <file...> --package repo/package`; `--package` accepts that form everywhere). The target is mandatory and the package is created if missing. Directories are refused: pass `dir/*` and let the shell expand it, so exactly the named files move. Directories are always real with a link per file, so files a tool creates there later stay local until added too.
+- **Never put a space in a package**: a space is a directory with a `space.yml` under a source's `spaces/`, and wsm links it into the spaces' home (and implode unlinks it). A space stowed by ppm would be files no tool can remove. Files in a wsm tree go into the source with `wsm add`, not `ppm file adopt`.
 - Protected files are refused by `claim`/`add` (unprotect first): claim would link them again.
 - A path inside a directory link (`~/.local/lib/pcm/x.sh`) is refused by `claim`, `add` and
   `protect`: it is a file of the source itself ("inside anfs/pcm's directory link
   ~/.local/lib/pcm").
-- `ppm file reset <file...>` deletes the claimed copy, restores the owner's link, and removes the claimant package if it becomes empty.
+- `ppm file release <file...>` deletes the claimed copy, restores the owner's link, and removes the claimant package if it becomes empty.
 - `ppm file protect <file...>` turns a package-managed symlink into a plain local copy (preserving its content) and records it in `protected.yml`. ppm then never re-links or force-removes it — including under `-f` — so you can customize it without a repo. The file is also dropped from its package's tracker.
 - `ppm file unprotect <file...>` removes it from `protected.yml`; the next `ppm install -f <package>` re-links it.
 - `-n` (`--dry-run`) on each of them makes every check the run makes (a refusal is the same),

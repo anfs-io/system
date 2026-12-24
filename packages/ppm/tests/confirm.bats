@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# What ppm asks before (anfs_confirm): remove, and file reset. The real ppm in a temp $HOME, its
+# What ppm asks before (anfs_confirm): remove, and file release. The real ppm in a temp $HOME, its
 # libraries linked from this clone; nothing is installed or removed.
 # Run: bats packages/ppm/tests/
 
@@ -25,11 +25,11 @@ setup() {
   [[ "$output" == *"remove takes away nothing"*"pass -y"* ]]
 }
 
-@test "file reset asks: no terminal and no -y is 77" {
-  run "$PPM" file reset "$HOME/.zshrc" </dev/null
+@test "file release asks: no terminal and no -y is 77" {
+  run "$PPM" file release "$HOME/.zshrc" </dev/null
   [ "$status" -eq 77 ]
-  [[ "$output" == *"file reset deletes the claimed copies"*"pass -y"* ]]
-  run "$PPM" file reset -y "$HOME/.zshrc" </dev/null
+  [[ "$output" == *"file release deletes the claimed copies"*"pass -y"* ]]
+  run "$PPM" file release -y "$HOME/.zshrc" </dev/null
   [ "$status" -ne 77 ]
   [[ "$output" == *"is not claimed"* ]]
 }

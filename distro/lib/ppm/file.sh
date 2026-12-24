@@ -6,8 +6,8 @@
 #
 # `ppm file claim` copies a linked file into a package of your own organisation (<org>/<package>,
 # in whichever of its sources has the package; a new one in your own repo) and links it from there.
-# `ppm file add` is claim for files no package owns yet, with the target named up front.
-# `ppm file reset` removes the copy and restores the original package's link.
+# `ppm file adopt` is claim for files no package owns yet, with the target named up front.
+# `ppm file release` removes the copy and restores the original package's link.
 # `ppm file protect` turns a file into a plain local copy that ppm will never link or touch
 #   again (no repo needed; machine-specific). `ppm file unprotect` hands it back to ppm.
 # Claims are recorded in $PPM_INSTALLED_DIR/claims.yml:
@@ -115,7 +115,7 @@ cmd_file() {
       done
       # the commit's message (--commit): the files as ~ paths, not the line's absolute ones
       [[ -z "$_FILE_DONE" ]] || ! declare -F anfs_commit_message >/dev/null ||
-        anfs_commit_message "ppm file $subcommand${package:+ ${repo:+$repo/}$package}$_FILE_DONE"
+        anfs_commit_message "ppm file $(_file_verb "$subcommand")${package:+ ${repo:+$repo/}$package}$_FILE_DONE"
       PPM_CURRENT_PACKAGE=""
       flush_user_messages
       return $status
@@ -541,4 +541,9 @@ _protected_add() {
 _protected_del() {
   [[ -f "$PPM_PROTECTED_FILE" ]] || return 0
   F="$1" yq -i 'del(.[] | select(. == strenv(F)))' "$PPM_PROTECTED_FILE"
+}
+
+# The command's verb for a subcommand of cmd_file (add is file adopt, reset file release: anfs-gptfs)
+_file_verb() {
+  case "$1" in add) echo adopt ;; reset) echo release ;; *) echo "$1" ;; esac
 }

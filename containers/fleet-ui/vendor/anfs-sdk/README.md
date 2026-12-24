@@ -12,7 +12,7 @@ anfs = Anfs.client                      # ANFS_RPC_URL/ANFS_RPC_TOKEN, else a pi
 anfs.dsm.item.list(state: "draft")           # => [#<data Dsm::Item::ListResult id="...", state="draft", ...>, ...]
 anfs.dsm.item.show(ref: "anfs-x").title      # a result is typed: its fields are the schema's
 anfs.pmm.image.list
-anfs.ppm.install(package_spec: "stack/ruby", yes: true) { |out| puts out.line }   # a streaming call
+anfs.ppm.package.install(package_spec: "stack/ruby", yes: true) { |out| puts out.line }   # a streaming call
 
 Anfs.client(socket: true, grant: "write")                           # this machine's socket
 Anfs.client(url: "tcp://127.0.0.1:47100", token_file: "~/.local/state/anfs/rpc/token.read")
@@ -65,7 +65,7 @@ and records what it was asked:
 Fake = Anfs::SDK::Transport::Fake
 fake = Fake.new("pmm.list" => [], ["psm.show", { "skill" => "stack/hi" }] => { ... },   # a Hash typed as the wire's is
                 "dsm.item.list" => [Anfs::SDK::Tools::Dsm::Item::ListResult.from(id: "anfs-x")],  # or the result itself
-                "ppm.remove" => Fake.error("refused", code: -32_002),
+                "ppm.package.remove" => Fake.error("refused", code: -32_002),
                 "pmm.up" => Fake.streaming(["booting"], error: Fake.failed("no image", exit: 2)))
 fake = Fake.new { |method, params, streaming| ... }
 anfs = Anfs.client(transport: fake)

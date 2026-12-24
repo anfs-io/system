@@ -53,7 +53,7 @@ class_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   [ "$(ls -li "$T/.config/tool/rc" | awk '{print $1}')" = "$before" ]
 }
 
-@test "keep: a relative link to the file written another way (wsm add, ppm file add) is kept" {
+@test "keep: a relative link to the file written another way (wsm add, ppm file adopt) is kept" {
   list
   mkdir -p "$T/.config/tool"
   ln -s "../../.local/share/anfs/sources/core/anfs/packages/tool/home/.config/tool/../tool/rc" "$T/.config/tool/rc"

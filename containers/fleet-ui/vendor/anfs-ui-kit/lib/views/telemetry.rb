@@ -1,6 +1,15 @@
 # frozen_string_literal: true
 
 module Views
+  # Where the collector and the DSN are from the app: podman's host in a container, loopback
+  # natively (anfs-0ha10)
+  module TelemetryHints
+    module_function
+
+    def otlp = "http://#{Anfs::UIKit.native? ? "127.0.0.1" : "host.containers.internal"}:4318, with pcm up telemetry"
+    def dsn = "the #{"CONTAINER_" unless Anfs::UIKit.native?}DSN of pcm bind glitchtip, with pcm up glitchtip"
+  end
+
   # An app's Telemetry (anfs-mszto; at <top>/telemetry: anfs's ui /admin/telemetry, the fleet's
   # /telemetry): where this app's traces, request log and errors go, as its settings say
   # (Anfs::TelemetryStatus: the OTLP endpoint, whether a DSN is set, its host and project, never its
@@ -28,7 +37,7 @@ module Views
         header(class: "page-head") { h1 { "Telemetry" } }
         p(class: "mb-5 text-sm text-muted-foreground") do
           plain "Where this ui sends its traces, its request log and its errors. Each is off until its " \
-                "setting is set in its settings (~/.config/pcm/containers/#{Anfs::UIKit.service}/local.env), then "
+                "setting is set in its settings (#{Anfs::UIKit.config.settings}), then "
           code { Failure.restart }
           plain "."
         end
@@ -50,7 +59,7 @@ module Views
           row("Service", @status.service)
           links([["Traces in Grafana", @status.traces_url], ["Request log in Grafana", @status.logs_url]])
         else
-          off("ANFS_UI_OTLP_ENDPOINT", "http://host.containers.internal:4318, with pcm up telemetry")
+          off("ANFS_UI_OTLP_ENDPOINT", TelemetryHints.otlp)
         end
       end
     end
@@ -66,7 +75,7 @@ module Views
         elsif @status.dsn_invalid
           p(class: "tone-bad m-0 text-sm") { "ANFS_UI_SENTRY_DSN is set but is not a DSN: errors are not sent." }
         else
-          off("ANFS_UI_SENTRY_DSN", "the CONTAINER_DSN of pcm bind glitchtip, with pcm up glitchtip")
+          off("ANFS_UI_SENTRY_DSN", TelemetryHints.dsn)
         end
       end
     end

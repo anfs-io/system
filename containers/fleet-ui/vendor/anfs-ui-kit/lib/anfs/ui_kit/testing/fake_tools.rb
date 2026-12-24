@@ -34,7 +34,7 @@ class FakeTools < Anfs::RPC
     Fake.streaming(lines, error: (failure(error.to_s, exit:, command:, code:) unless exit&.zero?))
   end
 
-  # What `anfs catalog kinds --json` answers (the kinds register: core's, then the installed
+  # What `anfs kind list --json` answers (the kinds register: core's, then the installed
   # packages'), as on a machine with hrm, rsm, vrm, dvm, agm, pim and dsm
   CATALOG_KINDS = [
     *[%w[packages package ppm package.yml installed], %w[containers container pcm compose.yml installed],

@@ -50,7 +50,7 @@ module Anfs
                  mute: { "not installed" => "In a source, not installed: stm install <stack>." }
                }),
       # installed, outdated (the source's version is newer) or null.
-      Kind.new(key: "packages", label: "Packages", tool: "ppm", args: %w[list], id: "package",
+      Kind.new(key: "packages", label: "Packages", tool: "ppm", args: %w[package list], id: "package",
                subjects: { "install" => :package_spec, "remove" => :installed },
                unset: "available",
                columns: { "Package" => "package", "Categories" => "categories", "Version" => "version" },

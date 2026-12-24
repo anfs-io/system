@@ -1034,9 +1034,9 @@ cmd_path() {
 }
 
 # Show resolved dependency tree without installing
-cmd_deps() {
+cmd_dependency_list() {
   if [[ $# -eq 0 ]]; then
-    echo "Usage: ppm deps <package> [package...]"
+    echo "Usage: ppm dependency list <package> [package...]"
     exit 1
   fi
 

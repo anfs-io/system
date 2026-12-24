@@ -40,7 +40,7 @@ class KindTest < UiTest
 
   test "builds the typed call of an action on the qualified resource" do
     assert_equal call("pmm.image.build", image: "anfs/debian-13"), kind("images").action_call("build", "anfs/debian-13")
-    assert_equal call("ppm.install", package_spec: "anfs/ruby"), kind("packages").action_call("install", "anfs/ruby")
+    assert_equal call("ppm.package.install", package_spec: "anfs/ruby"), kind("packages").action_call("install", "anfs/ruby")
     assert_equal %w[up anfs/ui],
                  kind("containers").action[row_of("containers", "container" => "anfs/ui", "status" => "stopped")]
     assert_nil kind("containers").action[row_of("containers", "container" => "x/ui", "status" => "running, shadowed")]

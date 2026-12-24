@@ -93,7 +93,7 @@ class LiveTest < AppTest
 
   test "is refused a write under the read grant: its job fails and says why" do
     # a dry run, so nothing would change even if the grant were wrong
-    request = Anfs::RPC.request { it.ppm.install(package_spec: "anfs/anfs", dry_run: true) }
+    request = Anfs::RPC.request { it.ppm.package.install(package_spec: "anfs/anfs", dry_run: true) }
     owner = Struct.new(:key, :back).new("packages", ["/admin/packages", "Back"])
     job = finish(@jobs.start_call(owner:, verb: "install", subject: "anfs/anfs", request:))
 
@@ -103,12 +103,12 @@ class LiveTest < AppTest
 
   test "a streaming call's lines go to its job's page" do
     owner = Struct.new(:key, :back).new("packages", ["/admin/packages", "Back"])
-    job = finish(@jobs.start_call(owner:, verb: "list", subject: "all", request: Anfs::Request.of("ppm.list")))
+    job = finish(@jobs.start_call(owner:, verb: "list", subject: "all", request: Anfs::Request.of("ppm.package.list")))
 
     assert_equal "ok", job.status
     refute_empty job.output
     get "/commands/#{job.id}"
     assert_predicate last_response, :ok?
-    assert_includes last_response.body, "ppm.list"
+    assert_includes last_response.body, "ppm.package.list"
   end
 end

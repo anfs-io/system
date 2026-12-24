@@ -428,11 +428,13 @@ EOF
   [ "$(state a b)" = "$before" ]
 }
 
-@test "anfs_move_cli declares move with -f and -n, the tool's kind and a source" {
+@test "anfs_move_cli declares move with -f and -n (--changes), the tool's kind and a source; the implied noun names it" {
   cli_cmd() { printf '%s\n' "$@"; }
   run anfs_move_cli package package
   [ "${lines[0]}" = move ]
   [[ "$output" == *"--opt"$'\n'"-f --force: "* ]]
   [[ "$output" == *"--opt"$'\n'"-n --dry-run: "* ]]
-  [[ "$output" == *"--arg"$'\n'"package"$'\n'"--arg"$'\n'"source" ]]
+  [[ "$output" == *"--arg"$'\n'"package"$'\n'"--arg"$'\n'"source"$'\n'"--changes" ]]
+  CLI_NOUN=package run anfs_move_cli package package
+  [ "${lines[0]}" = "package move" ]
 }

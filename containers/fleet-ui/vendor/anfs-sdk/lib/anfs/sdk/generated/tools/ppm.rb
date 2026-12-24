@@ -8,8 +8,14 @@ module Anfs
     module Tools
       # packages: your tools and their config, from the anfs sources
       #
-      # The tool ppm. ppm: 10 methods, the groups software, category, file, config, git, validate.
+      # The tool ppm. ppm: 0 methods, the groups package, software, category, dependency, file,
+      # config, git, validate.
       class Ppm < ::Anfs::SDK::Tool
+        # The ppm package commands
+        def package
+          @package ||= Package.new(@client)
+        end
+
         # The ppm software commands
         def software
           @software ||= Software.new(@client)
@@ -18,6 +24,11 @@ module Anfs
         # The ppm category commands
         def category
           @category ||= Category.new(@client)
+        end
+
+        # The ppm dependency commands
+        def dependency
+          @dependency ||= Dependency.new(@client)
         end
 
         # The ppm file commands
@@ -40,463 +51,446 @@ module Anfs
           @validate ||= Validate.new(@client)
         end
 
-        # The result of ppm.list: a row with the fields by (Array<String>), categories (Array<String>),
-        # description (String, nil), dir (String, nil), latest (String, nil), package (String, nil), status
-        # (String, nil), title (String, nil), value (String, nil), version (String, nil).
-        ListResult = ::Anfs::SDK::Result.define(
-          by: :array,
-          categories: :array,
-          description: nil,
-          dir: nil,
-          latest: nil,
-          package: nil,
-          status: nil,
-          title: nil,
-          value: nil,
-          version: nil
-        )
-
-        # The result of ppm.show: a row with the fields brew (Array<Hash>), by (Array<String>), cask
-        # (Array<Hash>), categories (Array<String>), config_only (Boolean, nil), dependencies (Array<String>),
-        # description (String, nil), files (Array<String>), installed_version (String, nil), kinds
-        # (Array<Hash>), manifest_errors (Array<String>), package (String, nil), placed (Array<Hash>),
-        # platforms (Array<String>), questions (String, nil), scripts (Array<String>), source_version (String,
-        # nil), status (String, nil), stowed (Array<String>), system (Array<String>), title (String, nil),
-        # upgraded (Array<Hash>), version (String, nil).
-        #
-        # ShowResult::BrewItem: by_ppm (Boolean, nil), declared (Boolean, nil), name (String, nil).
-        #
-        # ShowResult::CaskItem: by_ppm (Boolean, nil), declared (Boolean, nil), name (String, nil).
-        #
-        # ShowResult::KindsItem: manifest (String, nil), name (String, nil), noun (String, nil), tool (String,
-        # nil), type (String, nil).
-        #
-        # ShowResult::PlacedItem: kind (String, nil), path (String, nil), platforms (String, nil), state
-        # (String, nil), target (String, nil).
-        #
-        # ShowResult::UpgradedItem: at (String, nil), manager (String, nil), name (String, nil), version
-        # (String, nil).
-        ShowResult = ::Anfs::SDK::Result.define(
-          brew: ::Anfs::SDK::Result.many(
-            by_ppm: nil,
-            declared: nil,
-            name: nil
-          ),
-          by: :array,
-          cask: ::Anfs::SDK::Result.many(
-            by_ppm: nil,
-            declared: nil,
-            name: nil
-          ),
-          categories: :array,
-          config_only: nil,
-          dependencies: :array,
-          description: nil,
-          files: :array,
-          installed_version: nil,
-          kinds: ::Anfs::SDK::Result.many(
-            manifest: nil,
-            name: nil,
-            noun: nil,
-            tool: nil,
-            type: nil
-          ),
-          manifest_errors: :array,
-          package: nil,
-          placed: ::Anfs::SDK::Result.many(
-            kind: nil,
-            path: nil,
-            platforms: nil,
-            state: nil,
-            target: nil
-          ),
-          platforms: :array,
-          questions: nil,
-          scripts: :array,
-          source_version: nil,
-          status: nil,
-          stowed: :array,
-          system: :array,
-          title: nil,
-          upgraded: ::Anfs::SDK::Result.many(
-            at: nil,
-            manager: nil,
-            name: nil,
+        # ppm package: 9 methods
+        class Package < ::Anfs::SDK::Tool
+          # The result of ppm.package.list: a row with the fields by (Array<String>), categories
+          # (Array<String>), description (String, nil), dir (String, nil), latest (String, nil), package
+          # (String, nil), status (String, nil), title (String, nil), value (String, nil), version (String,
+          # nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            by: :array,
+            categories: :array,
+            description: nil,
+            dir: nil,
+            latest: nil,
+            package: nil,
+            status: nil,
+            title: nil,
+            value: nil,
             version: nil
-          ),
-          version: nil
-        )
+          )
 
-        # Available packages, and the version installed
-        #
-        # Available packages, and the version installed; an installed package no
-        # source has any more too (gone). --status=installed,outdated,gone: what is
-        # installed; --categories=ai: a category's (ppm category list: the
-        # categories). --json has who asked for each (by)
-        #
-        # What is installed (and outdated, and gone) by default; --all adds what the
-        # sources have that is not installed. --json is every package, always. Inside
-        # an organisation's folder with ANFS_SCOPE=directory, only its packages; --all,
-        # every one's.
-        #
-        # Method ppm.list (ppm list; aliases: ls). Grant: read.
-        # Experimental: it may change or go in any release.
-        #
-        # @param all [Boolean] Every package the sources have, installed or not; every organisation's
-        # @param meta [String, Numeric] Only packages declaring meta.KEY (dotted), with its value (VALUE);
-        #   --json adds each one's directory (dir) (KEY)
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
-        # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-        # @param version [String, Array<String>] Only the rows whose version matches: globs (--version=GLOBS)
-        # @param latest [String, Array<String>] Only the rows whose latest matches: globs (--latest=GLOBS)
-        # @param description [String, Array<String>] Only the rows whose description matches: globs
-        #   (--description=GLOBS)
-        # @param categories [String, Array<String>] Only the rows whose categories matches: globs
-        #   (--categories=GLOBS)
-        # @param by [String, Array<String>] Only the rows whose by matches: globs (--by=GLOBS)
-        # @param value [String, Array<String>] Only the rows whose value matches: globs (--value=GLOBS)
-        # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
-        # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
-        # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-        # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-        #   result is then {rows, total, offset, next_cursor}
-        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
-        # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
-        #   not with after)
-        # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
-        #   argument [pattern...])
-        # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
-        # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def list(
-          all: nil,
-          meta: nil,
-          yes: nil,
-          package: nil,
-          status: nil,
-          version: nil,
-          latest: nil,
-          description: nil,
-          categories: nil,
-          by: nil,
-          value: nil,
-          title: nil,
-          dir: nil,
-          sort: nil,
-          columns: nil,
-          limit: nil,
-          after: nil,
-          offset: nil,
-          pattern: nil,
-          &
-        )
-          params = {
-            "all" => all,
-            "meta" => meta,
-            "yes" => yes,
-            "package" => package,
-            "status" => status,
-            "version" => version,
-            "latest" => latest,
-            "description" => description,
-            "categories" => categories,
-            "by" => by,
-            "value" => value,
-            "title" => title,
-            "dir" => dir,
-            "sort" => sort,
-            "columns" => columns,
-            "limit" => limit,
-            "after" => after,
-            "offset" => offset,
-            "pattern" => pattern
-          }
-          call("ppm.list", params, &)
-        end
+          # The result of ppm.package.show: a row with the fields brew (Array<Hash>), by (Array<String>), cask
+          # (Array<Hash>), categories (Array<String>), config_only (Boolean, nil), dependencies (Array<String>),
+          # description (String, nil), files (Array<String>), installed_version (String, nil), kinds
+          # (Array<Hash>), manifest_errors (Array<String>), package (String, nil), placed (Array<Hash>),
+          # platforms (Array<String>), questions (String, nil), scripts (Array<String>), source_version (String,
+          # nil), status (String, nil), stowed (Array<String>), system (Array<String>), title (String, nil),
+          # upgraded (Array<Hash>), version (String, nil).
+          #
+          # ShowResult::BrewItem: by_ppm (Boolean, nil), declared (Boolean, nil), name (String, nil).
+          #
+          # ShowResult::CaskItem: by_ppm (Boolean, nil), declared (Boolean, nil), name (String, nil).
+          #
+          # ShowResult::KindsItem: manifest (String, nil), name (String, nil), noun (String, nil), tool (String,
+          # nil), type (String, nil).
+          #
+          # ShowResult::PlacedItem: kind (String, nil), path (String, nil), platforms (String, nil), state
+          # (String, nil), target (String, nil).
+          #
+          # ShowResult::UpgradedItem: at (String, nil), manager (String, nil), name (String, nil), version
+          # (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            brew: ::Anfs::SDK::Result.many(
+              by_ppm: nil,
+              declared: nil,
+              name: nil
+            ),
+            by: :array,
+            cask: ::Anfs::SDK::Result.many(
+              by_ppm: nil,
+              declared: nil,
+              name: nil
+            ),
+            categories: :array,
+            config_only: nil,
+            dependencies: :array,
+            description: nil,
+            files: :array,
+            installed_version: nil,
+            kinds: ::Anfs::SDK::Result.many(
+              manifest: nil,
+              name: nil,
+              noun: nil,
+              tool: nil,
+              type: nil
+            ),
+            manifest_errors: :array,
+            package: nil,
+            placed: ::Anfs::SDK::Result.many(
+              kind: nil,
+              path: nil,
+              platforms: nil,
+              state: nil,
+              target: nil
+            ),
+            platforms: :array,
+            questions: nil,
+            scripts: :array,
+            source_version: nil,
+            status: nil,
+            stowed: :array,
+            system: :array,
+            title: nil,
+            upgraded: ::Anfs::SDK::Result.many(
+              at: nil,
+              manager: nil,
+              name: nil,
+              version: nil
+            ),
+            version: nil
+          )
 
-        # Install packages and their dependencies
-        #
-        # Method ppm.install (ppm install). Grant: write.
-        # Experimental: it may change or go in any release.
-        #
-        # @param config [Boolean] Config only: no hooks, no declared software
-        # @param force [Boolean] Replace conflicting files
-        # @param dry_run [Boolean] Print what would be linked, kept or in the way; change nothing
-        # @param reinstall [Boolean] Re-stow what is installed
-        # @param skip_deps [Boolean] Skip dependencies
-        # @param by [String, Numeric] Who asks, a label recorded in by: (default manual) (CLAIM)
-        # @param if_missing [Boolean] Leave what is installed as it is, and claim it
-        # @param yes [Boolean] Do not ask before installing a whole <org>/ or @category, or upgrading anfs for
-        #   a package that needs a newer one
-        # @param package_spec [String, Numeric, Array<String, Numeric>] A package (pcm: every organisation's,
-        #   as layers), one organisation's (anfs/pcm: whichever of its sources has it), all of an organisation's
-        #   (anfs/), or a category (@ai) (required; the argument package-spec...)
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def install(
-          package_spec:,
-          config: nil,
-          force: nil,
-          dry_run: nil,
-          reinstall: nil,
-          skip_deps: nil,
-          by: nil,
-          if_missing: nil,
-          yes: nil,
-          &
-        )
-          params = {
-            "config" => config,
-            "force" => force,
-            "dry_run" => dry_run,
-            "reinstall" => reinstall,
-            "skip_deps" => skip_deps,
-            "by" => by,
-            "if_missing" => if_missing,
-            "yes" => yes,
-            "package_spec" => package_spec
-          }
-          call("ppm.install", params, &)
-        end
+          # Available packages, and the version installed
+          #
+          # Available packages, and the version installed; an installed package no
+          # source has any more too (gone). --status=installed,outdated,gone: what is
+          # installed; --categories=ai: a category's (ppm category list: the
+          # categories). --json has who asked for each (by)
+          #
+          # What is installed (and outdated, and gone) by default; --all adds what the
+          # sources have that is not installed. --json is every package, always. Inside
+          # an organisation's folder with ANFS_SCOPE=directory, only its packages; --all,
+          # every one's.
+          #
+          # Method ppm.package.list (ppm list; aliases: ls). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every package the sources have, installed or not; every organisation's
+          # @param meta [String, Numeric] Only packages declaring meta.KEY (dotted), with its value (VALUE);
+          #   --json adds each one's directory (dir) (KEY)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param version [String, Array<String>] Only the rows whose version matches: globs (--version=GLOBS)
+          # @param latest [String, Array<String>] Only the rows whose latest matches: globs (--latest=GLOBS)
+          # @param description [String, Array<String>] Only the rows whose description matches: globs
+          #   (--description=GLOBS)
+          # @param categories [String, Array<String>] Only the rows whose categories matches: globs
+          #   (--categories=GLOBS)
+          # @param by [String, Array<String>] Only the rows whose by matches: globs (--by=GLOBS)
+          # @param value [String, Array<String>] Only the rows whose value matches: globs (--value=GLOBS)
+          # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
+          # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            all: nil,
+            meta: nil,
+            yes: nil,
+            package: nil,
+            status: nil,
+            version: nil,
+            latest: nil,
+            description: nil,
+            categories: nil,
+            by: nil,
+            value: nil,
+            title: nil,
+            dir: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "meta" => meta,
+              "yes" => yes,
+              "package" => package,
+              "status" => status,
+              "version" => version,
+              "latest" => latest,
+              "description" => description,
+              "categories" => categories,
+              "by" => by,
+              "value" => value,
+              "title" => title,
+              "dir" => dir,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "pattern" => pattern
+            }
+            call("ppm.package.list", params, &)
+          end
 
-        # Bring what the installed packages brought in up to date
-        #
-        # Bring what the installed packages brought in up to date: a package whose
-        # source has a newer version (installed again), the brew formulas and
-        # casks they declare, the mise tools their tomls name, and what their own
-        # upgrade hook brings (a vendor installer). With names, those packages and
-        # their installed dependencies. brew software no package declares is
-        # brew's (brew upgrade). Pinned formulas stay pinned; a mise version a
-        # toml pins exactly stays. -n prints what waits as two lists, and changes
-        # nothing: the packages as ppm list --status=outdated prints them, the
-        # software as ppm software list --status=outdated (and pinned) does;
-        # --json is one object, {packages, software}.
-        #
-        # Method ppm.upgrade (ppm upgrade). Grant: write.
-        # Experimental: it may change or go in any release.
-        #
-        # @param dry_run [Boolean] Print what waits (ppm list, ppm software list); change nothing
-        # @param greedy [Boolean] Casks that update themselves too (brew's --greedy)
-        # @param system [Boolean] The system's packages too (apt, dnf): sudo, the whole host
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param installed [String, Numeric, Array<String, Numeric>] Installed packages (pcm, anfs/pcm); none:
-        #   every one (the argument [installed...])
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def upgrade(
-          dry_run: nil,
-          greedy: nil,
-          system: nil,
-          yes: nil,
-          installed: nil,
-          &
-        )
-          params = {
-            "dry_run" => dry_run,
-            "greedy" => greedy,
-            "system" => system,
-            "yes" => yes,
-            "installed" => installed
-          }
-          call("ppm.upgrade", params, &)
-        end
+          # Install packages and their dependencies
+          #
+          # Method ppm.package.install (ppm install). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param config [Boolean] Config only: no hooks, no declared software
+          # @param force [Boolean] Replace conflicting files
+          # @param dry_run [Boolean] Print what would be linked, kept or in the way; change nothing
+          # @param reinstall [Boolean] Re-stow what is installed
+          # @param skip_deps [Boolean] Skip dependencies
+          # @param by [String, Numeric] Who asks, a label recorded in by: (default manual) (CLAIM)
+          # @param if_missing [Boolean] Leave what is installed as it is, and claim it
+          # @param yes [Boolean] Do not ask before installing a whole <org>/ or @category, or upgrading anfs for
+          #   a package that needs a newer one
+          # @param package_spec [String, Numeric, Array<String, Numeric>] A package (pcm: every organisation's,
+          #   as layers), one organisation's (anfs/pcm: whichever of its sources has it), all of an organisation's
+          #   (anfs/), or a category (@ai) (required; the argument package-spec...)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def install(
+            package_spec:,
+            config: nil,
+            force: nil,
+            dry_run: nil,
+            reinstall: nil,
+            skip_deps: nil,
+            by: nil,
+            if_missing: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "config" => config,
+              "force" => force,
+              "dry_run" => dry_run,
+              "reinstall" => reinstall,
+              "skip_deps" => skip_deps,
+              "by" => by,
+              "if_missing" => if_missing,
+              "yes" => yes,
+              "package_spec" => package_spec
+            }
+            call("ppm.package.install", params, &)
+          end
 
-        # Let go of packages; removed once nobody else asks for them
-        #
-        # Let go of packages: each is removed (with the software ppm installed
-        # for it) once nobody else asks for it. Removing what installed packages
-        # depend on is refused, naming them. -f removes it anyway. The plan comes
-        # first, and -n prints only it: each package, the links it takes away, its
-        # hooks, each brew formula and cask that goes or stays (and why), the mise
-        # tools that stay, and what brew's autoremove would take after it. ppm's
-        # brew never autoremoves (PPM_BREW_AUTOREMOVE): what it would take is
-        # named, and left. What a remove took comes back with ppm install (the
-        # run ends saying the command): the links, and the software the packages
-        # declare.
-        #
-        # Method ppm.remove (ppm remove; aliases: rm). Grant: write.
-        # Experimental: it may change or go in any release.
-        #
-        # @param force [Boolean] Even when others ask for it or depend on it, or its pre_remove hook objects
-        # @param dry_run [Boolean] Print the plan: what would go and what stays, and why; change nothing
-        # @param by [String, Numeric] Who lets go: the label install recorded (default manual) (CLAIM)
-        # @param yes [Boolean] Do not ask before removing (and do not print the plan first)
-        # @param installed [String, Numeric, Array<String, Numeric>] (required; the argument installed...)
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def remove(
-          installed:,
-          force: nil,
-          dry_run: nil,
-          by: nil,
-          yes: nil,
-          &
-        )
-          params = {
-            "force" => force,
-            "dry_run" => dry_run,
-            "by" => by,
-            "yes" => yes,
-            "installed" => installed
-          }
-          call("ppm.remove", params, &)
-        end
+          # Bring what the installed packages brought in up to date
+          #
+          # Bring what the installed packages brought in up to date: a package whose
+          # source has a newer version (installed again), the brew formulas and
+          # casks they declare, the mise tools their tomls name, and what their own
+          # upgrade hook brings (a vendor installer). With names, those packages and
+          # their installed dependencies. brew software no package declares is
+          # brew's (brew upgrade). Pinned formulas stay pinned; a mise version a
+          # toml pins exactly stays. -n prints what waits as two lists, and changes
+          # nothing: the packages as ppm list --status=outdated prints them, the
+          # software as ppm software list --status=outdated (and pinned) does;
+          # --json is one object, {packages, software}.
+          #
+          # Method ppm.package.upgrade (ppm upgrade). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Print what waits (ppm list, ppm software list); change nothing
+          # @param greedy [Boolean] Casks that update themselves too (brew's --greedy)
+          # @param system [Boolean] The system's packages too (apt, dnf): sudo, the whole host
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param installed [String, Numeric, Array<String, Numeric>] Installed packages (pcm, anfs/pcm); none:
+          #   every one (the argument [installed...])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def upgrade(
+            dry_run: nil,
+            greedy: nil,
+            system: nil,
+            yes: nil,
+            installed: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "greedy" => greedy,
+              "system" => system,
+              "yes" => yes,
+              "installed" => installed
+            }
+            call("ppm.package.upgrade", params, &)
+          end
 
-        # Remove the packages nobody asks for any more
-        #
-        # Method ppm.prune (ppm prune). Grant: write.
-        # Experimental: it may change or go in any release.
-        #
-        # @param dry_run [Boolean] Print what would be removed; change nothing
-        # @param yes [Boolean] Do not ask before removing them
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def prune(
-          dry_run: nil,
-          yes: nil,
-          &
-        )
-          params = {
-            "dry_run" => dry_run,
-            "yes" => yes
-          }
-          call("ppm.prune", params, &)
-        end
+          # Let go of packages; removed once nobody else asks for them
+          #
+          # Let go of packages: each is removed (with the software ppm installed
+          # for it) once nobody else asks for it. Removing what installed packages
+          # depend on is refused, naming them. -f removes it anyway. The plan comes
+          # first, and -n prints only it: each package, the links it takes away, its
+          # hooks, each brew formula and cask that goes or stays (and why), the mise
+          # tools that stay, and what brew's autoremove would take after it. ppm's
+          # brew never autoremoves (PPM_BREW_AUTOREMOVE): what it would take is
+          # named, and left. What a remove took comes back with ppm install (the
+          # run ends saying the command): the links, and the software the packages
+          # declare.
+          #
+          # Method ppm.package.remove (ppm remove; aliases: rm). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param force [Boolean] Even when others ask for it or depend on it, or its pre_remove hook objects
+          # @param dry_run [Boolean] Print the plan: what would go and what stays, and why; change nothing
+          # @param by [String, Numeric] Who lets go: the label install recorded (default manual) (CLAIM)
+          # @param yes [Boolean] Do not ask before removing (and do not print the plan first)
+          # @param installed [String, Numeric, Array<String, Numeric>] (required; the argument installed...)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def remove(
+            installed:,
+            force: nil,
+            dry_run: nil,
+            by: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "force" => force,
+              "dry_run" => dry_run,
+              "by" => by,
+              "yes" => yes,
+              "installed" => installed
+            }
+            call("ppm.package.remove", params, &)
+          end
 
-        # A package: layers, dependencies, what is installed
-        #
-        # Method ppm.show (ppm show). Grant: read.
-        # Experimental: it may change or go in any release.
-        #
-        # @param files [Boolean] Its files too: what is linked, and the package's home/
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param package [String, Numeric, Array<String, Numeric>] A package (<org>/<name>, a name), or a
-        #   checkout's by its directory (/, ., ~) (required; the argument package...)
-        # @return [Array<ShowResult>] a row each: the fields are ShowResult's
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def show(
-          package:,
-          files: nil,
-          yes: nil,
-          &
-        )
-          params = {
-            "files" => files,
-            "yes" => yes,
-            "package" => package
-          }
-          call("ppm.show", params, &)
-        end
+          # Remove the packages nobody asks for any more
+          #
+          # Method ppm.package.prune (ppm prune). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Print what would be removed; change nothing
+          # @param yes [Boolean] Do not ask before removing them
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def prune(
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes
+            }
+            call("ppm.package.prune", params, &)
+          end
 
-        # A package's dependency tree
-        #
-        # Method ppm.deps (ppm deps). Grant: read.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param package [String, Numeric, Array<String, Numeric>] (required; the argument package...)
-        # @return [Object] as the JSON has it (no result declared) (a Hash)
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def deps(
-          package:,
-          yes: nil,
-          &
-        )
-          params = {
-            "yes" => yes,
-            "package" => package
-          }
-          call("ppm.deps", params, &)
-        end
+          # A package: layers, dependencies, what is installed
+          #
+          # Method ppm.package.show (ppm show). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param files [Boolean] Its files too: what is linked, and the package's home/
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param package [String, Numeric, Array<String, Numeric>] A package (<org>/<name>, a name), or a
+          #   checkout's by its directory (/, ., ~) (required; the argument package...)
+          # @return [Array<ShowResult>] a row each: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            package:,
+            files: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "files" => files,
+              "yes" => yes,
+              "package" => package
+            }
+            call("ppm.package.show", params, &)
+          end
 
-        # Print a package's directory
-        #
-        # Method ppm.path (ppm path). Grant: read.
-        # Experimental: it may change or go in any release.
-        #
-        # @param all [Boolean] Say every layer that has it (stderr)
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param package [String, Numeric] (required; the argument package)
-        # @return [String] as the JSON has it (no result declared)
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def path(
-          package:,
-          all: nil,
-          yes: nil,
-          &
-        )
-          params = {
-            "all" => all,
-            "yes" => yes,
-            "package" => package
-          }
-          call("ppm.path", params, &)
-        end
+          # Print a package's directory
+          #
+          # Method ppm.package.path (ppm path). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Say every layer that has it (stderr)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param package [String, Numeric] (required; the argument package)
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def path(
+            package:,
+            all: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "yes" => yes,
+              "package" => package
+            }
+            call("ppm.package.path", params, &)
+          end
 
-        # Change to a package directory (requires the ppm shell function)
-        #
-        # Method ppm.cd (ppm cd). Grant: terminal (it needs a person at a terminal: raises NeedsTerminal).
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param package [String, Numeric] (the argument [package])
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def cd(
-          yes: nil,
-          package: nil,
-          &
-        )
-          params = {
-            "yes" => yes,
-            "package" => package
-          }
-          call("ppm.cd", params, &)
-        end
+          # Change to a package directory (requires the ppm shell function)
+          #
+          # Method ppm.package.cd (ppm cd). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal).
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param package [String, Numeric] (the argument [package])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def cd(
+            yes: nil,
+            package: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "package" => package
+            }
+            call("ppm.package.cd", params, &)
+          end
 
-        # Move a package to another source, with its history
-        #
-        # Move a package to another source, with its history (commits in both; nothing is
-        # pushed): replayed when it replays exactly, else copied in one commit naming the origin
-        #
-        # Method ppm.move (ppm move; aliases: mv). Grant: write.
-        # Experimental: it may change or go in any release.
-        #
-        # @param force [Boolean] Despite other uncommitted changes, dependents it breaks, stacks naming it
-        # @param dry_run [Boolean] Print the checks, the commits to replay and the steps; change nothing
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param package [String, Numeric] (required; the argument package)
-        # @param source [String, Numeric] (required; the argument source)
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def move(
-          package:,
-          source:,
-          force: nil,
-          dry_run: nil,
-          yes: nil,
-          &
-        )
-          params = {
-            "force" => force,
-            "dry_run" => dry_run,
-            "yes" => yes,
-            "package" => package,
-            "source" => source
-          }
-          call("ppm.move", params, &)
+          # Move a package to another source, with its history
+          #
+          # Move a package to another source, with its history (commits in both; nothing is
+          # pushed): replayed when it replays exactly, else copied in one commit naming the origin
+          #
+          # Method ppm.package.move (ppm move; aliases: mv). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param force [Boolean] Despite other uncommitted changes, dependents it breaks, stacks naming it
+          # @param dry_run [Boolean] Print the checks, the commits to replay and the steps; change nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param package [String, Numeric] (required; the argument package)
+          # @param source [String, Numeric] (required; the argument source)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def move(
+            package:,
+            source:,
+            force: nil,
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "force" => force,
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "package" => package,
+              "source" => source
+            }
+            call("ppm.package.move", params, &)
+          end
         end
 
         # ppm software: 1 method
@@ -649,6 +643,31 @@ module Anfs
           end
         end
 
+        # ppm dependency: 1 method
+        class Dependency < ::Anfs::SDK::Tool
+          # A package's dependency tree
+          #
+          # Method ppm.dependency.list (ppm dependency list; aliases: ls). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param package [String, Numeric, Array<String, Numeric>] (required; the argument package...)
+          # @return [Object] as the JSON has it (no result declared) (a Hash)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            package:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "package" => package
+            }
+            call("ppm.dependency.list", params, &)
+          end
+        end
+
         # ppm file: 5 methods
         class File < ::Anfs::SDK::Tool
           # Move files no package owns into <org/package> and stow them
@@ -656,7 +675,7 @@ module Anfs
           # Move files no package owns into <org/package> (made when it is new) and
           # link them from there. -n prints the plan and changes nothing.
           #
-          # Method ppm.file.add (ppm file add). Grant: write.
+          # Method ppm.file.adopt (ppm file adopt). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Print the plan: the package made, each file copied and linked, each claim
@@ -669,7 +688,7 @@ module Anfs
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def add(
+          def adopt(
             target:,
             file:,
             dry_run: nil,
@@ -686,7 +705,7 @@ module Anfs
               "target" => target,
               "file" => file
             }
-            call("ppm.file.add", params, &)
+            call("ppm.file.adopt", params, &)
           end
 
           # Copy stowed files into your repo and stow them from there
@@ -738,7 +757,7 @@ module Anfs
           # prints the plan and changes nothing; without -y the plan comes before
           # the question.
           #
-          # Method ppm.file.reset (ppm file reset). Grant: write.
+          # Method ppm.file.release (ppm file release). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Print the plan: each link restored, each copy and empty package deleted;
@@ -750,7 +769,7 @@ module Anfs
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def reset(
+          def release(
             file:,
             dry_run: nil,
             yes: nil,
@@ -765,7 +784,7 @@ module Anfs
               "no_commit" => no_commit,
               "file" => file
             }
-            call("ppm.file.reset", params, &)
+            call("ppm.file.release", params, &)
           end
 
           # Detach files from ppm; keep a local copy stow will not touch

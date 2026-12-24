@@ -171,7 +171,7 @@ first starts. Several hosts can share one bus: one host is the hub, the others a
 ## The toolkit API
 
 `anfs rpc` is the toolkit as an API for programs: JSON-RPC 2.0, one request per line, one response
-per line. Every tool's commands are its methods (`ppm.list`, `pcm.up`), with params by name, and
+per line. Every tool's commands are its methods (`ppm.package.list`, `pcm.up`), with params by name, and
 `rpc.discover` describes them all as an OpenRPC document, each with its grant (a read or a write,
 as the tool declares it, or a command that needs you at a terminal, which the API never runs), the tool, package and source that run it, its params and its result,
 and whether it is stable or still experimental (every method is experimental for now: one may

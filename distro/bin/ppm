@@ -89,11 +89,13 @@ done
 # are sourced) so help and completion are generated from what exists
 source "$ANFS_LIB_DIR/cli.sh"
 CLI_TOOL=ppm
+# its first kind's noun (packages): `cli_cmd "package list"` is typed `ppm list`, the method ppm.package.list
+CLI_NOUN=package
 CLI_DESCRIPTION="packages: your tools and their config, from the anfs sources"
 CLI_COMMON="list install upgrade remove show"
 # The config group (lib/anfs/config.sh); optional for the same reason as bash.sh
 if [[ -f "$ANFS_LIB_DIR/config.sh" ]]; then source "$ANFS_LIB_DIR/config.sh"; fi
-cli_cmd list "Available packages, and the version installed
+cli_cmd "package list" "Available packages, and the version installed
 
 Available packages, and the version installed; an installed package no
 source has any more too (gone). --status=installed,outdated,gone: what is
@@ -103,13 +105,13 @@ categories). --json has who asked for each (by)
 What is installed (and outdated, and gone) by default; --all adds what the
 sources have that is not installed. --json is every package, always. Inside
 an organisation's folder with ANFS_SCOPE=directory, only its packages; --all,
-every one's." --alias ls \
+every one's." \
   --opt "-a --all: Every package the sources have, installed or not; every organisation's" \
   --opt "--meta KEY: Only packages declaring meta.KEY (dotted), with its value (VALUE); --json adds each one's directory (dir)" \
   --example "ppm ls  # what is installed" --example "ppm ls --all 'node*'  # every node package" \
   --example "ppm ls --status=outdated  # what has a newer version" \
   --example "ppm ls --all --meta ui.plugin  # the ui's plugins, installed or not" \
-  --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[] :value :title :dir" --grant read
+  --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[] :value :title :dir"
 cli_group software "The software packages bring in: brew formulas, casks, mise tools, hooks"
 cli_cmd "software list" "The software the installed packages bring in, and what waits
 
@@ -119,16 +121,16 @@ their upgrade hooks bring, and their system packages. STATUS: current,
 outdated (ppm upgrade brings it), missing (declared, not installed),
 pinned (brew pin holds it), unknown. Asks only read-only questions (brew
 outdated, mise outdated, upgrade_check, apt list --upgradable); no brew
-update. --json has by_ppm: true when ppm installed it." --alias ls \
+update. --json has by_ppm: true when ppm installed it." \
   --opt "--greedy: Casks that update themselves count too (brew's --greedy)" \
   --example "ppm software ls --status=outdated  # what ppm upgrade would bring" \
   --example "ppm software ls --kind=cask  # the casks, and their packages" \
   --example "ppm software ls --packages=anfs/pcm  # what pcm brings in" \
-  --table "SOFTWARE:software STATUS:status KIND:kind VERSION:version LATEST:latest PACKAGES:packages[] :by_ppm" --grant read
+  --table "SOFTWARE:software STATUS:status KIND:kind VERSION:version LATEST:latest PACKAGES:packages[] :by_ppm"
 cli_group category "The categories packages are grouped in (package.yml categories:)"
-cli_cmd "category list" "Each category, with its number of packages" --alias ls \
-  --table "CATEGORY:category PACKAGES:packages" --grant read
-cli_cmd install "Install packages and their dependencies" \
+cli_cmd "category list" "Each category, with its number of packages" \
+  --table "CATEGORY:category PACKAGES:packages"
+cli_cmd "package install" "Install packages and their dependencies" \
   --opt "-c --config: Config only: no hooks, no declared software" \
   --opt "-f --force: Replace conflicting files" \
   --opt "-n --dry-run: Print what would be linked, kept or in the way; change nothing" \
@@ -142,7 +144,7 @@ cli_cmd install "Install packages and their dependencies" \
   --example "ppm install anfs/pcm  # anfs's" --example "ppm install @ai  # a category (asks)" \
   --example "ppm install -v pcm  # show what brew, mise and the hooks print" \
   --example "ppm install --by onboard --if-missing git  # there, as it is; onboard asks for it too" --changes
-cli_cmd upgrade "Bring what the installed packages brought in up to date
+cli_cmd "package upgrade" "Bring what the installed packages brought in up to date
 
 Bring what the installed packages brought in up to date: a package whose
 source has a newer version (installed again), the brew formulas and
@@ -163,7 +165,7 @@ software as ppm software list --status=outdated (and pinned) does;
   --example "ppm upgrade  # everything the packages brought in" \
   --example "ppm upgrade pcm  # pcm's, and its dependencies' (podman, varlock)" \
   --example "ppm upgrade -v pcm  # show what the upgrade hooks print" --changes
-cli_cmd remove "Let go of packages; removed once nobody else asks for them
+cli_cmd "package remove" "Let go of packages; removed once nobody else asks for them
 
 Let go of packages: each is removed (with the software ppm installed
 for it) once nobody else asks for it. Removing what installed packages
@@ -174,22 +176,22 @@ tools that stay, and what brew's autoremove would take after it. ppm's
 brew never autoremoves (PPM_BREW_AUTOREMOVE): what it would take is
 named, and left. What a remove took comes back with ppm install (the
 run ends saying the command): the links, and the software the packages
-declare." --alias rm \
+declare." \
   --opt "-f --force: Even when others ask for it or depend on it, or its pre_remove hook objects" \
   --opt "-n --dry-run: Print the plan: what would go and what stays, and why; change nothing" \
   --opt "--by CLAIM: Who lets go: the label install recorded (default manual)" \
   --opt "-y --yes: Do not ask before removing (and do not print the plan first)" --arg "installed..." \
   --example "ppm rm -n pcm  # what removing pcm would take, brew's cascade too" \
   --example "ppm rm pcm  # pcm, once nobody else asks for it" --changes
-cli_cmd prune "Remove the packages nobody asks for any more" \
+cli_cmd "package prune" "Remove the packages nobody asks for any more" \
   --opt "-n --dry-run: Print what would be removed; change nothing" \
   --opt "-y --yes: Do not ask before removing them" --changes
 # show's keys (--detail): PPM_SHOW_DETAIL, declared by lib/ppm/packages.sh, where cmd_show is
-cli_cmd show "A package: layers, dependencies, what is installed" \
+cli_cmd "package show" "A package: layers, dependencies, what is installed" \
   --opt "--files: Its files too: what is linked, and the package's home/" \
   --arg "package...: A package (<org>/<name>, a name), or a checkout's by its directory (/, ., ~)" \
   --example "ppm show pcm" --example "ppm show --files anfs/pcm" \
-  --example "ppm show ./packages/pcm --json  # a checkout's package" --grant read
+  --example "ppm show ./packages/pcm --json  # a checkout's package"
 # validate package's help (the validate group's, cli_standard; the rules are lib/ppm/validate.sh's)
 CLI_VALIDATE_HELP[package]="Packages against their rules: the manifest, the layer, no depends cycle
 
@@ -208,12 +210,13 @@ is a checkout's package, not installed: its package.yml's rows alone.
 CLI_VALIDATE_EXAMPLES[package]="ppm validate  # every package of every source
 ppm validate anfs/pcm
 ppm validate package ./packages/pcm --json  # a checkout's package"
-cli_cmd deps "A package's dependency tree" --arg "package..." --example "ppm deps pcm" --grant read
-cli_cmd path "Print a package's directory" --opt "-a --all: Say every layer that has it (stderr)" \
-  --arg "package" --example "ppm path pcm" --grant read --result text
-cli_cmd cd "Change to a package directory (requires the ppm shell function)" --arg "[package]"
+cli_group dependency "What packages depend on"
+cli_cmd "dependency list" "A package's dependency tree" --arg "package..." --example "ppm dependency list pcm"
+cli_cmd "package path" "Print a package's directory" --opt "-a --all: Say every layer that has it (stderr)" \
+  --arg "package" --example "ppm path pcm" --result text
+cli_cmd "package cd" "Change to a package directory (requires the ppm shell function)" --arg "[package]"
 cli_group file "Own single files: claim them into your repo, or detach them from ppm"
-cli_cmd "file add" "Move files no package owns into <org/package> and stow them
+cli_cmd "file adopt" "Move files no package owns into <org/package> and stow them
 
 Move files no package owns into <org/package> (made when it is new) and
 link them from there. -n prints the plan and changes nothing." \
@@ -226,7 +229,7 @@ and link it from there. -n prints the plan and changes nothing." \
   --opt "-n --dry-run: Print the plan: the package made, each file copied and linked, each claim recorded; change nothing" \
   --opt "--repo ORG: Into that organisation's package (default: your own repo's organisation)" \
   --opt "--package PACKAGE: Into that package (org/package names both)" --arg "file..." --writes-source --changes
-cli_cmd "file reset" "Remove claimed files and restore the original links
+cli_cmd "file release" "Remove claimed files and restore the original links
 
 Remove each claimed copy and link the file from its owner again (a plain
 copy when the owner no longer has it); a package left empty goes. -n
@@ -245,7 +248,7 @@ cli_cmd "file unprotect" "Let ppm manage the files again
 Let ppm manage each file again; it stays as it is until a package links
 it (ppm install -f). -n prints the plan and changes nothing." --arg "file..." --changes \
   --opt "-n --dry-run: Print the plan: each path no longer protected; change nothing"
-cli_cmd implode "Remove every package ppm installed, then ppm's own files
+cli_cmd "package implode" "Remove every package ppm installed, then ppm's own files
 
 Remove every package ppm installed (whoever asked for it), dependents
 first, then ppm's own directories and link. -n prints the plan and
@@ -272,22 +275,24 @@ _file_sub() {
   [[ -z "${CLI_OPT[package]:-}" ]] || pre+=(--package "${CLI_OPT[package]}")
   if ${CLI_OPT[dry-run]:-false}; then
     local rc=0
-    echo "Plan for ppm file $*; nothing is changed (-n):"
+    local said="$*"
+    case "$1" in add) said="adopt${said#add}" ;; reset) said="release${said#reset}" ;; esac
+    echo "Plan for ppm file $said; nothing is changed (-n):"
     cmd_file -n "${pre[@]}" "$@" || rc=$?
     echo "Nothing is changed (-n)"
     return "$rc"
   fi
   cmd_file "${pre[@]}" "$@"
 }
-cmd_file_add()       { _file_sub add "$@"; }
+cmd_file_adopt()     { _file_sub add "$@"; }
 cmd_file_claim()     { _file_sub claim "$@"; }
-cmd_file_reset() {
+cmd_file_release() {
   # without -y the plan comes before the question
   if ! ${CLI_OPT[dry-run]:-false} && ! ${CLI_OPT[yes]:-false}; then
-    echo "ppm file reset $* will:"
+    echo "ppm file release $* will:"
     cmd_file -n reset "$@" || true
   fi
-  ${CLI_OPT[dry-run]:-false} || anfs_confirm "file reset deletes the claimed copies of $* from your repo" "Reset $*?"
+  ${CLI_OPT[dry-run]:-false} || anfs_confirm "file release deletes the claimed copies of $* from your repo" "Release $*?"
   _file_sub reset "$@"
 }
 cmd_file_protect()   { _file_sub protect "$@"; }

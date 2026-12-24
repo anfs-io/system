@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# ppm file add, claim, reset, protect and unprotect -n (anfs-d955c): every check as for the run,
+# ppm file adopt, claim, reset, protect and unprotect -n (anfs-d955c): every check as for the run,
 # then the plan (each package made, file copied, linked, unlinked or deleted, each record), and
 # nothing changed: HOME and the sources as they were, nothing committed, no run lock. Without -y,
 # reset's plan comes before its question. The real ppm in a temp $HOME, its libraries linked from
@@ -46,13 +46,13 @@ state() {
   git -C "$SRC" rev-list --count HEAD
 }
 
-@test "file add -n: the package made, the file copied and linked, the claim; nothing changed" {
+@test "file adopt -n: the package made, the file copied and linked, the claim; nothing changed" {
   echo hi > "$HOME/.notesrc"
   local before
   before=$(state)
-  run "$PPM" file add -n mine/notes "$HOME/.notesrc" --commit </dev/null
+  run "$PPM" file adopt -n mine/notes "$HOME/.notesrc" --commit </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [[ "$output" == *"Plan for ppm file add mine/notes $HOME/.notesrc; nothing is changed (-n):"* ]]
+  [[ "$output" == *"Plan for ppm file adopt mine/notes $HOME/.notesrc; nothing is changed (-n):"* ]]
   [[ "$output" == *"create package mine/notes: ~/.local/share/anfs/sources/mine/anfs/packages/notes/package.yml"* ]]
   [[ "$output" == *"copy   ~/.notesrc -> ~/.local/share/anfs/sources/mine/anfs/packages/notes/home/.notesrc"* ]]
   [[ "$output" == *"link   ~/.notesrc -> mine/notes (the plain file there replaced by the link)"* ]]
@@ -61,7 +61,7 @@ state() {
   [ "$(state)" = "$before" ]
   [ ! -e "$HOME/.local/state/ppm/run.lock" ]
   # a refusal is the same as the run's
-  run "$PPM" file add -n mine/notes "$HOME/.nothere" </dev/null
+  run "$PPM" file adopt -n mine/notes "$HOME/.nothere" </dev/null
   [ "$status" -ne 0 ]
   [[ "$output" == *"File not found: ~/.nothere"* ]]
 }
@@ -79,25 +79,25 @@ state() {
   [ "$(state)" = "$before" ]
 }
 
-@test "file reset -n: the link back, the copy and the empty package deleted; without -y the plan, then the question" {
+@test "file release -n: the link back, the copy and the empty package deleted; without -y the plan, then the question" {
   run "$PPM" file claim --repo mine "$HOME/.gitrc" </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   local before
   before=$(state)
-  run "$PPM" file reset -n "$HOME/.gitrc" </dev/null
+  run "$PPM" file release -n "$HOME/.gitrc" </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [[ "$output" == *"Plan for ppm file reset $HOME/.gitrc; nothing is changed (-n):"* ]]
+  [[ "$output" == *"Plan for ppm file release $HOME/.gitrc; nothing is changed (-n):"* ]]
   [[ "$output" == *"unlink ~/.gitrc (mine/git's)"*"link   ~/.gitrc -> base/git (its link back)"* ]]
   [[ "$output" == *"delete ~/.local/share/anfs/sources/mine/anfs/packages/git/home/.gitrc (the claimed copy)"* ]]
   [[ "$output" == *"record ~/.gitrc no longer claimed"*"delete package mine/git: ~/.local/share/anfs/sources/mine/anfs/packages/git (nothing left in it)"* ]]
   [ "$(state)" = "$before" ]
   # no -y, no terminal: the plan, then the question (77)
-  run "$PPM" file reset "$HOME/.gitrc" </dev/null
+  run "$PPM" file release "$HOME/.gitrc" </dev/null
   [ "$status" -eq 77 ]
-  [[ "$output" == *"ppm file reset $HOME/.gitrc will:"*"unlink ~/.gitrc (mine/git's)"* ]]
+  [[ "$output" == *"ppm file release $HOME/.gitrc will:"*"unlink ~/.gitrc (mine/git's)"* ]]
   [ "$(state)" = "$before" ]
   # the run does what the plan said
-  run "$PPM" file reset -y "$HOME/.gitrc" </dev/null
+  run "$PPM" file release -y "$HOME/.gitrc" </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(readlink "$HOME/.gitrc")" = ".local/share/anfs/sources/base/anfs/packages/git/home/.gitrc" ] ||
     [ "$(cd -P "$(dirname "$HOME/.gitrc")" && cd -P "$(dirname "$(readlink "$HOME/.gitrc")")" && pwd)" = "$(cd -P "$BASE/packages/git/home" && pwd)" ]
@@ -126,7 +126,7 @@ state() {
 
 @test "every ppm file command lists -n, --dry-run in its help" {
   local c
-  for c in add claim reset protect unprotect; do
+  for c in adopt claim release protect unprotect; do
     run "$PPM" file "$c" -h </dev/null
     [[ "$output" == *"-n, --dry-run"* ]] || { echo "file $c: $output"; return 1; }
   done

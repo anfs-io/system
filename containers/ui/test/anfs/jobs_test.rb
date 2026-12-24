@@ -17,14 +17,14 @@ class JobsTest < UiTest
   def run_job(*) = @jobs.start(*).tap { @finished.pop(timeout: 5) }
 
   # A kind's install, as a job calls it (a streaming call)
-  def install(package) = ["ppm.install", { "package_spec" => package, "yes" => true }]
+  def install(package) = ["ppm.package.install", { "package_spec" => package, "yes" => true }]
 
   test "runs the kind's command for the subject and keeps what it printed" do
     @answers[install("anfs/ruby")] = ["ran: install anfs/ruby", "to stderr"]
 
     job = run_job(@packages, "install", "anfs/ruby")
 
-    assert_attributes job, status: "ok", exit_code: 0, title: "ppm.install package_spec=anfs/ruby"
+    assert_attributes job, status: "ok", exit_code: 0, title: "ppm.package.install package_spec=anfs/ruby"
     assert_equal ["ran: install anfs/ruby", "to stderr"], job.output
     assert_equal [install("anfs/ruby")], @tools.streaming_calls
     assert_empty @finished
@@ -52,7 +52,7 @@ class JobsTest < UiTest
   test "says what to run in a terminal for a command that needs one, and why a write is refused" do
     @answers[install("anfs/ruby")] =
       FakeTools.failure("needs a terminal", exit: 77, command: %w[ppm install anfs/ruby])
-    @answers[["ppm.remove", { "installed" => "anfs/ruby", "yes" => true }]] =
+    @answers[["ppm.package.remove", { "installed" => "anfs/ruby", "yes" => true }]] =
       FakeTools.failure("refused: a write method (ppm remove) under the read grant", exit: nil, code: -32_002)
 
     needs = run_job(@packages, "install", "anfs/ruby")
@@ -109,7 +109,7 @@ class JobsTest < UiTest
 
   test "gives the newest job per subject of a kind" do
     @answers[install("anfs/ruby")] = []
-    @answers[["ppm.remove", { "installed" => "anfs/ruby", "yes" => true }]] = []
+    @answers[["ppm.package.remove", { "installed" => "anfs/ruby", "yes" => true }]] = []
     run_job(@packages, "install", "anfs/ruby")
     second = run_job(@packages, "remove", "anfs/ruby")
 
