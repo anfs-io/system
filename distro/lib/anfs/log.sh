@@ -12,7 +12,8 @@
 #   anfs_fail_next <code> <cmd> <msg>...   the same, exit <code>
 #
 # What an action prints (units/cli/06-ux-review, A): one line per thing acted on, a summary, the
-# next command. Children's output goes to the run's log, not the terminal:
+# next command. The plan shape (below, anfs_change) is its form for every plan and run; anfs_item
+# is the older one-line form. Children's output goes to the run's log, not the terminal:
 #
 #   anfs_item_width <thing>...   the things' column, before the first anfs_item
 #   anfs_item <thing> <verb> [fact]      "  anfs/pcm       updated    0.4.3 → 0.5.0"
@@ -567,6 +568,162 @@ _anfs_jl_flush() {
     [[ ${#_ANFS_JL_AFTER[@]} -eq 0 ]] || printf '%s\n' "${_ANFS_JL_AFTER[@]}"
   } 2>/dev/null || true
   _ANFS_JL_SUMMARY="" _ANFS_JL_AFTER=()
+}
+
+# --- The plan shape: an action's rows (anfs-gptfs Q11-Q17; table.sh's anfs_row is a list's) -------------------------------------
+#
+# Every action's plan and run is rows of THING CHANGE STATUS DETAIL, one per thing, the same rows
+# in both (a plan is the run's rows with STATUS plan, so `diff <(x -n --json) <(x --json)` shows
+# only the statuses), then the summary and one next:
+#
+#   THING            CHANGE  STATUS   DETAIL
+#   anfs/jq          remove  plan     nothing else asks for it
+#   anfs/git         keep    plan     asked for by stack:dev
+#   Would remove 1, keep 1; nothing is changed (-n)
+#   next: ppm remove jq
+#
+#   anfs_change <thing> <change> <status> [detail] [tool=] [kind=] [parent=] [undo=]
+#       CHANGE create, update, remove, keep, skip or run (a step); STATUS plan, done, failed or
+#       refused (in a plan too: in the way); - is plan under -n, done otherwise. Text: a line
+#       under one header, the thing's column anfs_item_width's; a row with a parent indented
+#       under it; failed and refused red, keep and skip dim; -q leaves out all but failed and
+#       refused. --json: {"item","change","status","detail","tool","kind","parent","undo"} (null
+#       for none; tool is $CLI_TOOL's), counted by status in the summary; a plan row in a run's
+#       --json is left out (the run's rows are its JSON). Failed or refused: the run's exit is 1.
+#   anfs_changes_plan <summary> [<what> <question>]
+#       after the plan's rows: under -n the end (anfs_changes_end) and exit, never asking (1 when a
+#       row would be refused, so a script stops before the run); else anfs_confirm <what>
+#       <question> when given (-y: at once, the plan printed all the same), and back to run
+#   anfs_changes_end <summary> [next]
+#       the summary (under -n with "; nothing is changed (-n)"; none: "Nothing to do"), then one
+#       next: <next> given (a run's undo), else under -n the command line without -n; 1 when a
+#       row failed or was refused
+#   anfs_changes_from <tool> <parent> -- <cmd>...
+#       a composed action: <cmd> run with --json (and -n under -n, -y in a run), each of its rows
+#       re-emitted under <parent> with tool <tool> (nested on a terminal, tool and parent in
+#       --json), its notes and warnings passed on, its summary and next dropped; its exit
+
+ANFS_ROW_CHANGES=" create update remove keep skip run "
+ANFS_ROW_STATUSES=" plan done failed refused "
+_ANFS_ROWS_HEAD="" _ANFS_ROWS_N=0 _ANFS_ROWS_BAD=0
+
+anfs_dry_run() { [[ "${ANFS_DRY_RUN:-false}" == true ]]; }
+
+anfs_change() {
+  local thing="${1:-}" change="${2:-}" status="${3:-}" detail="${4:-}" a tool="${CLI_TOOL:-}" kind="" parent="" undo=""
+  [[ -n "$thing" && -n "$change" ]] || { echo "anfs_change: <thing> <change> <status> [detail] [key=value...]" >&2; return 70; }
+  if [[ -z "$status" || "$status" == - ]]; then
+    if anfs_dry_run; then status=plan; else status=done; fi
+  fi
+  [[ "$ANFS_ROW_CHANGES" == *" $change "* ]] ||
+    { echo "anfs_change: $thing: change '$change' is not one of${ANFS_ROW_CHANGES% }" >&2; return 70; }
+  [[ "$ANFS_ROW_STATUSES" == *" $status "* ]] ||
+    { echo "anfs_change: $thing: status '$status' is not one of${ANFS_ROW_STATUSES% }" >&2; return 70; }
+  if (( $# >= 4 )); then shift 4; else shift $#; fi
+  for a in "$@"; do
+    case "$a" in
+      tool=*) tool="${a#tool=}" ;;
+      kind=*) kind="${a#kind=}" ;;
+      parent=*) parent="${a#parent=}" ;;
+      undo=*) undo="${a#undo=}" ;;
+      *) echo "anfs_change: $thing: '$a' is not tool=, kind=, parent= or undo=" >&2; return 70 ;;
+    esac
+  done
+  local bad=false
+  [[ "$status" != failed && "$status" != refused ]] || bad=true
+  if anfs_json_lines; then
+    ! { [[ "$status" == plan ]] && ! anfs_dry_run; } || return 0
+    local j k v
+    _anfs_jstr "$thing"; j="{\"item\":$REPLY"
+    _anfs_jstr "$change"; j+=",\"change\":$REPLY"
+    _anfs_jstr "$status"; j+=",\"status\":$REPLY"
+    for k in detail tool kind parent undo; do
+      v="${!k}"
+      if [[ -n "$v" ]]; then _anfs_jstr "$v"; j+=",\"$k\":$REPLY"; else j+=",\"$k\":null"; fi
+    done
+    [[ -n "${_ANFS_JL_N[$status]+x}" ]] || _ANFS_JL_ORDER+=("$status")
+    _ANFS_JL_N[$status]=$(( ${_ANFS_JL_N[$status]:-0} + 1 ))
+    ! $bad || { _ANFS_JL_FAILED=1; _ANFS_ROWS_BAD=$(( _ANFS_ROWS_BAD + 1 )); }
+    _ANFS_ROWS_N=$(( _ANFS_ROWS_N + 1 ))
+    printf '%s}\n' "$j"
+    anfs_run_report
+    return 0
+  fi
+  _ANFS_ROWS_N=$(( _ANFS_ROWS_N + 1 ))
+  ! $bad || _ANFS_ROWS_BAD=$(( _ANFS_ROWS_BAD + 1 ))
+  if anfs_quiet && ! $bad; then ANFS_RUN_TAIL=""; return 0; fi
+  local shown="$thing" pc ps
+  [[ -z "$parent" ]] || shown="  $thing"
+  # one header a table: the plan's, then the run's (a blank line between)
+  local phase=run
+  [[ "$status" != plan ]] || phase=plan
+  if [[ "$_ANFS_ROWS_HEAD" != "$phase" ]] && ! anfs_quiet; then
+    [[ -z "$_ANFS_ROWS_HEAD" ]] || printf '\n'
+    printf '%-*s  %-7s %-8s %s\n' "$ANFS_ITEM_WIDTH" THING CHANGE STATUS DETAIL
+    _ANFS_ROWS_HEAD="$phase"
+  fi
+  printf -v pc '%-7s' "$change"
+  printf -v ps '%-8s' "$status"
+  if $bad; then anfs_paint 1 error "$status"; ps="$REPLY${ps#"$status"}"
+  elif [[ "$change" == keep || "$change" == skip ]]; then anfs_paint 1 dim "$change"; pc="$REPLY${pc#"$change"}"
+  fi
+  if [[ -n "$detail" ]]; then printf '%-*s  %s %s %s\n' "$ANFS_ITEM_WIDTH" "$shown" "$pc" "$ps" "$detail"
+  else printf '%-*s  %s %s\n' "$ANFS_ITEM_WIDTH" "$shown" "$pc" "${ps%"${ps##*[! ]}"}"
+  fi
+  anfs_run_report
+}
+
+anfs_changes_end() {
+  local summary="${1:-}" next="${2:-}" a
+  local -a line=()
+  [[ -n "$summary" ]] || summary="Nothing to do"
+  ! anfs_dry_run || summary+="; nothing is changed (-n)"
+  anfs_summary "$summary"
+  if [[ -z "$next" ]] && anfs_dry_run && [[ -n "${CLI_COMMAND:-}" ]]; then
+    for a in ${CLI_LINE[@]+"${CLI_LINE[@]}"}; do
+      [[ "$a" == -n || "$a" == --dry-run || "$a" == --json ]] || line+=("$a")
+    done
+    next="${CLI_TOOL:-} ${line[*]}"
+    next="${next% }"
+  fi
+  anfs_next "$next"
+  (( _ANFS_ROWS_BAD == 0 ))
+}
+
+anfs_changes_plan() {
+  local summary="${1:-}" rc=0
+  if anfs_dry_run; then
+    anfs_changes_end "$summary" || rc=$?
+    exit "$rc"
+  fi
+  [[ $# -lt 3 ]] || anfs_confirm "$2" "$3"
+  return 0
+}
+
+anfs_changes_from() {
+  local tool="${1:-}" parent="${2:-}" rc=0 kind thing change status detail undo k p t
+  [[ -n "$tool" && "${3:-}" == -- && $# -ge 4 ]] || { echo "anfs_changes_from: <tool> <parent> -- <cmd>..." >&2; return 70; }
+  shift 3
+  local -a cmd=("$@" --json)
+  if anfs_dry_run; then cmd+=(-n); else cmd+=(-y); fi
+  local out
+  out=$("${cmd[@]}") || rc=$?
+  while IFS=$'\x1f' read -r -d '' kind thing change status detail undo k p t; do
+    case "$kind" in
+      item)
+        [[ -n "$change" ]] || change=run
+        [[ "$ANFS_ROW_STATUSES" == *" $status "* ]] || case "$status" in
+          failed|refused|missing|invalid|rejected) status=failed ;;
+          *) if anfs_dry_run; then status=plan; else status=done; fi ;;
+        esac
+        anfs_change "$thing" "$change" "$status" "$detail" tool="${t:-$tool}" ${k:+kind="$k"} \
+          parent="${p:-$parent}" ${undo:+undo="$undo"} || return
+        ;;
+      note) anfs_note "$thing" ;;
+      warning) anfs_warn "$thing" ;;
+    esac
+  done < <(US=$'\x1f' yq -p json -o yaml -0 '[(if has("item") then "item" elif has("note") then "note" elif has("warning") then "warning" else "other" end), (.item // .note // .warning // ""), (.change // ""), (.status // ""), (.detail // ""), (.undo // ""), (.kind // ""), (.parent // ""), (.tool // "")] | join(strenv(US))' <<< "$out" 2>/dev/null)
+  return "$rc"
 }
 
 anfs_debug() {

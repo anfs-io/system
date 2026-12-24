@@ -299,6 +299,7 @@ CLI_EX_USAGE="${CLI_EX_USAGE:-64}"
 CLI_EX_TERMINAL=77
 # The command cli_dispatch is running, for cli_usage_err
 CLI_COMMAND=""
+CLI_LINE=()
 # Name -> the help section it is listed under (cli_section); scope (a group, or . for the top
 # level) -> its sections in order, each ended by _CLI_US; "<group><US><title>" -> 1 when numbered
 declare -gA CLI_SECTION=() CLI_SECTIONS_IN=() CLI_SECTION_STEPS=() _CLI_CUR_SECTION=()
@@ -1357,6 +1358,8 @@ cli_dispatch() {
   [[ -n "${ANFS_SCOPE_RUN:-}" ]] || export ANFS_SCOPE_RUN="$$"
   cli_globals "$@"
   set -- "${CLI_ARGS[@]}"
+  # the line as typed, globals out: a plan's next (anfs_changes_end) is it without -n
+  CLI_LINE=("$@")
   # the validate group's sub-commands, when the line may need them: validate, help, completion and
   # the plumbing; never a plain command's run, nor the bare help
   if [[ -n "$_CLI_VALIDATE_SUBS" && -n "${1:-}" ]]; then

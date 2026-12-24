@@ -3646,6 +3646,21 @@ colours (SGR 30-37, bold, dim), so the terminal's theme decides the shades. `anf
 name), yellow warnings (anfs_warn's `warning:`), cyan a command (`next:`), dim what is secondary; the word
 is always there.
 
+**The plan shape** (anfs-gptfs Q11-Q17; log.sh, "The plan shape"): every action's plan and run
+is rows of THING CHANGE STATUS DETAIL, the same rows in both, so a plan and its run diff by
+their statuses only. `anfs_change <thing> <change> <status> [detail] [tool= kind= parent=
+undo=]`: CHANGE `create`, `update`, `remove`, `keep`, `skip` or `run` (a step), STATUS `plan`,
+`done`, `failed` or `refused` (`-` is plan under `-n`, done otherwise); one header a table, failed
+and refused red; `-q` leaves out all but those; `--json` a JSON Lines `item` with every field (a
+plan row is left out of a run's). `anfs_changes_plan <summary> [<what> <question>]` after the
+plan: under `-n` the end and exit (`-n` never asks; 1 when a row would be refused), else
+`anfs_confirm` (with `-y` the plan is printed all the same). `anfs_changes_end <summary> [next]`:
+the summary (`; nothing is changed (-n)` under `-n`, `Nothing to do` for none), one `next:` (the
+run's undo, or the line without `-n`), 1 when a row failed or was refused. A composed action
+(`anfs implode`, stm remove, pcm remove's ppm) runs each child through `anfs_changes_from <tool>
+<parent> -- <cmd>...` (`--json`, `-n` or `-y`), its rows nested under `<parent>`. `anfs_item` is
+the older one-line form; each tool's grammar job moves its actions to the rows.
+
 Every tool says things through `anfs_info` (stdout), `anfs_warn`, `anfs_note`, `anfs_die`,
 `anfs_fail <code>` and `anfs_debug` (stderr, as `<tool>: <msg>`; the name is `$CLI_TOOL`).
 `anfs_warn` says `<tool>: warning: <msg>`: something is wrong but the command goes on.

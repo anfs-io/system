@@ -159,10 +159,13 @@ never writing. Without them each is a `skip` row.
   `--commit` (no short form), and commit.sh commits those paths alone, or says where to (AGENTS.md
   "The Command Line"). MUST NOT print a "commit it in" hint of its own; only a tool whose every
   write is a commit by design (dsm, dvm's records, vrm record) runs `git commit` itself.
-- MUST make a command that changes things silent when it succeeds (as `mv`): `-v` says each step
-  as it is done, `-n` the plan (scope.sh's `anfs_scope_note`: a bare name's note likewise). A
-  reversible change does not ask (`-i` asks first, as `wsm repo move -i`); an irreversible one
-  confirms (`anfs_confirm`, as `wsm rm`).
+- MUST print an action's plan and run as rows of THING CHANGE STATUS DETAIL (log.sh's
+  `anfs_change`, AGENTS.md "The plan shape"): the plan's rows (STATUS `plan`) under `-n`, then
+  `anfs_changes_plan`, which stops there under `-n` and asks (`anfs_confirm`) otherwise; the run's
+  rows as it does each (`-q` silences them), then `anfs_changes_end` (the summary, one `next:`, 1
+  when a row failed or was refused). A composed action nests its child's rows
+  (`anfs_changes_from`), never passes its text through. A reversible change does not ask (`-i`
+  asks first, as `wsm repo move -i`); an irreversible one confirms, the plan printed first.
 - MUST declare a command that changes the machine `--changes` and give it `-n --dry-run`: the
   plan, the rows its run would act on, and nothing changed; without `-y` at a terminal the same
   plan comes before the question (`ppm remove -n` is the shape). `anfs tool validate`'s `dry-run` row.
