@@ -206,7 +206,7 @@ kernel_contributors() {
     [ "$(yq -r '.meta.section' "$d/package.yml")" = section.schema.yml ]
     printf '#!/bin/sh\nexec "%s" "$@"\n' "$d/home/.local/bin/$t" > "$SEC_BIN/$t"
     chmod +x "$SEC_BIN/$t"
-    P="anfs/$t" D="$d" yq -i -p json -o json -I=0 '. += [{"package": strenv(P), "status": "installed", "value": "\"section.schema.yml\"", "dir": strenv(D)}]' "$SEC_META"
+    P="anfs/$t" D="$d" yq -i -p json -o json -I=0 '. += [{"package": strenv(P), "status": "installed", "value": "section.schema.yml", "dir": strenv(D)}]' "$SEC_META"
     mkdir -p "$SEC_TRACKER/anfs"
     printf 'files:\n  - ".local/bin/%s"\n' "$t" > "$SEC_TRACKER/anfs/$t.yml"
   done

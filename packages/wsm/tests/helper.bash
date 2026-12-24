@@ -161,7 +161,7 @@ kernel_blocks() {
   mkdir -p "$SEC_TRACKER/anfs"
   for p in "$@"; do
     d=$(cd "$BATS_TEST_DIRNAME/../../$p" && pwd)
-    P="anfs/$p" D="$d" yq -i -p json -o json -I=0 '. += [{"package": strenv(P), "status": "installed", "value": "\"section.schema.yml\"", "dir": strenv(D)}]' "$SEC_META"
+    P="anfs/$p" D="$d" yq -i -p json -o json -I=0 '. += [{"package": strenv(P), "status": "installed", "value": "section.schema.yml", "dir": strenv(D)}]' "$SEC_META"
     echo 'files: []' > "$SEC_TRACKER/anfs/$p.yml"
   done
   rm -f "$ANFS_STATE_HOME/sections/declared"

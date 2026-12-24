@@ -103,7 +103,7 @@ _anfs_sections_build() {
       [[ "${owner[$name]:-}" != "$pkg" ]] || tool=$name
       printf '%s\t%s\t%s\t%s\n' "$name" "$tool" "$pkg" "$schema"
     done < <(printf '%s' "$json" | yq -p json -r '.[] | select(.status == "installed" or .status == "outdated")
-      | select((.value // "") | test("^\"[^\"]+\"$")) | .package + "\t" + (.value | from_json) + "\t" + (.dir // "")' 2>/dev/null)
+      | select((.value // "") | test("^[^\"\t\n ]+$")) | .package + "\t" + .value + "\t" + (.dir // "")' 2>/dev/null)
   } > "$cache.$$" || { rm -f "$cache.$$"; return 1; }
   mv "$cache.$$" "$cache"
 }
@@ -149,7 +149,7 @@ anfs_sections_known() {
     # the first is the highest-priority source's (ppm list's order)
     [[ -n "${ANFS_SECTION_KNOWN[${pkg#*/}]:-}" ]] || ANFS_SECTION_KNOWN[${pkg#*/}]="$dir/$val"
   done < <(ANFS_LOG=off "$ANFS_DISTRO_BIN/ppm" list --meta section --all --json </dev/null 2>/dev/null |
-    yq -p json -r '.[] | select((.value // "") | test("^\"[^\"]+\"$")) | .package + "\t" + (.value | from_json) + "\t" + (.dir // "")' 2>/dev/null)
+    yq -p json -r '.[] | select((.value // "") | test("^[^\"\t\n ]+$")) | .package + "\t" + .value + "\t" + (.dir // "")' 2>/dev/null)
   return 0
 }
 

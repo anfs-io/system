@@ -65,7 +65,7 @@ declares() {
   dir="$SEC_PKGS/${pkg//\//-}"
   mkdir -p "$dir"
   printf 'title: %s\ntype: object\nproperties:\n  colour: {type: string}\n' "$title" > "$dir/section.schema.yml"
-  P="$pkg" S="$status" D="$dir" yq -i -p json -o json -I=0 '. += [{"package": strenv(P), "status": strenv(S), "value": "\"section.schema.yml\"", "dir": strenv(D)}]' "$SEC_META"
+  P="$pkg" S="$status" D="$dir" yq -i -p json -o json -I=0 '. += [{"package": strenv(P), "status": strenv(S), "value": "section.schema.yml", "dir": strenv(D)}]' "$SEC_META"
   mkdir -p "$SEC_TRACKER/${pkg%/*}"
   printf 'files:\n  - ".local/bin/%s"\n' "$tool" > "$SEC_TRACKER/$pkg.yml"
 }
