@@ -403,10 +403,10 @@ class DsmItemsSidebarTest < DsmItemsBase
     assert_operator body.index("filter-fold"), :<, body.index("<thead")
   end
 
-  test "offers every declared filter as checkboxes, its choices from the items, with how many each would show" do
-    get "/admin/items"
+  test "offers every declared filter as checkboxes, its choices from the items, on the Board with their counts" do
+    get "/admin/items/board"
 
-    assert_equal(%w[State Kind Unit Priority Needs Assignee Tags Group], sidebar.scan(%r{<h3 [^>]*>(\w+)</h3>}).flatten)
+    assert_equal(%w[State Kind Unit Priority Needs Assignee Tags], sidebar.scan(%r{<h3 [^>]*>(\w+)</h3>}).flatten)
     choices = ->(key) { sidebar.scan(/name="#{key}" value="([^"]+)"/).flatten }
     assert_equal(%w[draft ready done dropped], choices.call("state"))
     assert_equal(%w[bug idea plan task], choices.call("kind"))
@@ -432,7 +432,8 @@ class DsmItemsSidebarTest < DsmItemsBase
                'data-turbo-frame="items-page" data-turbo-action="advance" ' \
                'class="text-xs">Leave them out')
     assert_match(%r{<a href="/admin/items" [^>]*class="items-clear[^"]*">Clear the filters</a>}, body)
-    # the counts on a filter's choices hold the other filters: bugs and tasks by state
+    # the counts on a filter's choices hold the other filters: bugs and tasks by state (the Board's)
+    get "/admin/items/board?state=ready&state=draft&kind=bug,task"
     assert_match(count("state", "done", 1), sidebar)
   end
 
@@ -496,8 +497,35 @@ class DsmItemsSidebarTest < DsmItemsBase
   end
 end
 
+# The List's sidebar counts nothing (anfs-c662z: the person, the counts off the Items list); the Board's does
+class DsmItemsUncountedTest < DsmItemsBase
+  def sidebar = body[%r{<aside id="item-filters".*?</aside>}m]
+
+  test "counts nothing on the List (anfs-c662z): the same choices, no count, none muted, Facets' count pass not run" do
+    tallied = 0
+    tally = DsmUi::Filters.instance_method(:tallies)
+    DsmUi::Filters.define_method(:tallies) do
+      tallied += 1
+      tally.bind_call(self)
+    end
+    get "/admin/items?state=ready&kind=bug,task"
+
+    assert_equal(%w[State Kind Unit Priority Needs Assignee Tags Group], sidebar.scan(%r{<h3 [^>]*>(\w+)</h3>}).flatten)
+    assert_equal(%w[draft ready done dropped], sidebar.scan(/name="state" value="([^"]+)"/).flatten)
+    assert_match(/name="state" value="ready" checked/, sidebar)
+    assert_has(sidebar, ">P0</span>", "Leave them out")
+    refute_match(/tabular-nums/, sidebar)
+    refute_match(/text-muted-foreground"><input type="checkbox"/, sidebar)
+    assert_equal(0, tallied)
+    assert_has(body, "of 12 items")
+  ensure
+    DsmUi::Filters.send(:remove_method, :tallies)
+  end
+end
+
 # anfs-hw0r8: the store's items and those of the stores above it (its parent spaces' docs)
 # the Items plugin: the stores above (dsm list --up)
+
 class DsmItemsAboveTest < DsmItemsBase
   def org = (@org ||= "org/docs")
 

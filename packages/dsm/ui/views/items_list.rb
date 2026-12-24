@@ -9,10 +9,10 @@ module Views
 
     # The filters beside the list (List and Board; anfs-oyg9s): anfs/ui's Views::FilterSidebar, the
     # one Activity has (its form, its fold, its phone sheet, its script: facets and filter-sidebar).
-    # The search over id and title (/); every declared filter's choices as checkboxes, each with how
-    # many items it would show given the others (a long list searchable in the page), its ticked
-    # left out or shown only by the link beside its title; on the List, Group (none, the default,
-    # state, unit, area: anfs-6vcb). The order, the
+    # The search over id and title (/); every declared filter's choices as checkboxes, on the Board
+    # each with how many items it would show given the others (the List counts none: counts: false,
+    # anfs-c662z), a long list searchable in the page, its ticked left out or shown only by the link
+    # beside its title; on the List, Group (none, the default, state, unit, area: anfs-6vcb). The order, the
     # grouping and the page size ride along as hidden fields; every link is the filters' (href), so
     # they carry them too.
     class Sidebar < Views::FilterSidebar
@@ -20,7 +20,7 @@ module Views
       # A list longer than this has a search of its own
       FIND = 8
 
-      def initialize(filters:, path:) = super(filters:, id: ID, path:, frame: FRAME)
+      def initialize(filters:, path:, counts: true) = super(filters:, id: ID, path:, frame: FRAME, counts:)
 
       private
 

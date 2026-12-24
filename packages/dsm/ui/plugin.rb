@@ -129,14 +129,16 @@ Anfs::Plugin.define("items", label: "Items") do
     # The store's items and those of each store above it (its parent spaces' docs: anfs-hw0r8), each
     # row its store's (a facet when there are two); in Admin every store's
     list = -> { project && (admin ? DsmUi::Admin.list(plugin, projects) : DsmUi::Lists.read(plugin, project)) }
-    # The filter sidebar's view of the list (lib/filters.rb): the query string, over the items read
+    # The filter sidebar's view of the list (lib/filters.rb): the query string, over the items read;
+    # the List's choices are not counted (anfs-c662z: the person, the counts off the Items list), the
+    # Board's are
     filtered = lambda do |path, title, view|
       result = list.call
       rows = result&.ok? ? DsmUi.with_repos(Array(result.rows), project, projects) : []
       filters = DsmUi::Filters.parse(r.query_string, rows)
       path = DsmUi.at(self, path)
       page.call(title, view.new(result:, filters:, path:, column: r.params["column"], params: r.GET, fold: true),
-                Views::Items::Sidebar.new(filters:, path:))
+                Views::Items::Sidebar.new(filters:, path:, counts: view != Views::Items::List))
     end
 
     r.is { filtered.call("/items", "Items", Views::Items::List) }
