@@ -512,7 +512,7 @@ hook() {
   run "$TSM" config set TSM_AUTHKEY_MODE=argv
   [ "$status" -eq 0 ]
   grep -qx "TSM_AUTHKEY_MODE=argv" "$XDG_CONFIG_HOME/tsm/tsm.local.env"
-  run "$TSM" config get TSM_AUTHKEY_MODE
+  run "$TSM" config show TSM_AUTHKEY_MODE
   [ "$output" = "argv" ]
 }
 
@@ -791,16 +791,16 @@ EOF2
   [[ "$output" == *"https://box.tail.ts.net/grafana"*"unix:/run/grafana/grafana.sock"* ]]
 }
 
-@test "the toolkit API may run tsm (package.yml meta: {rpc: true}); its reads are serve list, status, show and config list; join, set and serve apply need a terminal" {
+@test "the toolkit API may run tsm (package.yml meta: {rpc: true}); its reads are serve list, status, show, prereqs, info, config list and show, git and validate; join, set and serve apply need a terminal" {
   [ "$(yq -r '.meta.rpc' "$PKG/package.yml")" = true ]
   [ "$("$TSM" __grant serve list | tr '\0' '|')" = 'read|serve list|' ]
   [ "$("$TSM" __grant serve apply | tr '\0' '|')" = 'terminal|serve apply|' ]
   [ "$("$TSM" __grant join | tr '\0' '|')" = 'terminal|join|' ]
   [ "$("$TSM" __grant set | tr '\0' '|')" = 'terminal|set|' ]
-  [ "$("$TSM" __grant prereqs | tr '\0' '|')" = 'write|prereqs|' ]
+  [ "$("$TSM" __grant prereqs | tr '\0' '|')" = 'read|prereqs|' ]
   [ "$("$TSM" __schema | yq -p json -o json -I0 '[.methods[] | select(.["x-anfs-grant"] == "terminal") | .name]')" = '["tsm.join","tsm.set","tsm.serve.apply"]' ]
 
-  [ "$("$TSM" __schema | yq -p json -o json -I0 '[.methods[] | select(.["x-anfs-grant"] == "read") | .name]')" = '["tsm.status","tsm.show","tsm.serve.list","tsm.config.list"]' ]
+  [ "$("$TSM" __schema | yq -p json -o json -I0 '[.methods[] | select(.["x-anfs-grant"] == "read") | .name]')" = '["tsm.status","tsm.show","tsm.serve.list","tsm.prereqs","tsm.info","tsm.config.list","tsm.config.show","tsm.git.history.list","tsm.git.history.show","tsm.git.diff","tsm.git.status","tsm.git.check","tsm.validate.config"]' ]
 }
 
 # The secrets tool (TSM_SECRETS_CMD, TSM_SECRETS_FILES): tsm names none; a host's settings do

@@ -150,7 +150,7 @@ setup() {
   # the home's config dir holds the setting and nothing of a package's
   [ "$(cd "$HOME/.config/anfs" && find . ! -name . | sort)" = "./anfs.local.env" ]
   # anfs reads its shipped settings from the root, and a re-run keeps the root
-  run env -u ANFS_PACKAGE_ROOT "$ANFS" config get ANFS_UPDATE_CACHE_DURATION
+  run env -u ANFS_PACKAGE_ROOT "$ANFS" config show ANFS_UPDATE_CACHE_DURATION
   [ "$output" = 86400 ]
   run env -u ANFS_PACKAGE_ROOT "$ANFS" setup --base --sources "$DIR"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }

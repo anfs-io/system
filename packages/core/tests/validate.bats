@@ -221,7 +221,7 @@ t() {
   not grep -q 's3cr3t' <<< "$output"
   not grep -q '/srv/' <<< "$output"
   [ "$(jq -c '[.[] | [.thing, .rule, .status, .line, .fix]]' <<< "$output")" = \
-    '[["FAKE_TOKEN","config.env","warn",null,"unset FAKE_TOKEN"],["FAKE_WIDGTES","config.declared","warn",2,"fake config unset FAKE_WIDGTES"],["FAKE_COLOUR","config.declared","warn",null,"unset FAKE_COLOUR"]]' ]
+    '[["FAKE_TOKEN","config.env","warn",null,"unset FAKE_TOKEN"],["FAKE_WIDGTES","config.declared","warn",2,"fake config remove FAKE_WIDGTES"],["FAKE_COLOUR","config.declared","warn",null,"unset FAKE_COLOUR"]]' ]
   t FAKE_TOKEN=x fake validate config --strict
   [ "$status" -eq 1 ]
 }

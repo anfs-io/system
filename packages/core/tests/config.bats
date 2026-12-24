@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # lib/anfs/config.sh: the config group every tool with settings declares. <tool> config list shows
 # each setting the tool's shipped file names, its value and where it came from (env, local,
-# shipped, default); get prints one; set and unset write <tool>.local.env, nothing else; list
+# shipped, default); show prints one; update (typed set) and remove (rm) write <tool>.local.env, nothing else; list
 # --export is for eval; anfs config list --all is every installed tool's (TOOL says whose).
 # Run: bats packages/core/tests/config.bats
 
@@ -67,7 +67,7 @@ t() {
 
 @test "list: one row per declared setting; FROM default, shipped, local, env" {
   printf 'FAKE_DIR=/srv/x\n' > "$CFG/fake/fake.local.env"
-  t FAKE_ON=2 fake config list
+  t FAKE_ON=2 fake config ls
   [ "$status" -eq 0 ]
   expected=$(printf '%s\t%s\t%s\tfake\n' FAKE_X 120 default FAKE_DIR /srv/x local FAKE_ON 2 env FAKE_EMPTY - default)
   [ "$output" = "$expected" ]
@@ -115,14 +115,14 @@ t() {
   [[ "$output" == *'{"name":"FAKE_EMPTY","value":null,"from":"default",'* ]]
 }
 
-@test "set: creates fake.local.env with a header, replaces the line in place, and the tool reads it" {
+@test "update (typed set): creates fake.local.env with a header, replaces the line in place, and the tool reads it" {
   t fake config set FAKE_X=300
   [ "$status" -eq 0 ]
-  [ "$(head -1 "$CFG/fake/fake.local.env")" = "# fake settings for this machine (fake config set and unset write here; the defaults are in fake.env)" ]
+  [ "$(head -1 "$CFG/fake/fake.local.env")" = "# fake settings for this machine (fake config update and remove write here; the defaults are in fake.env)" ]
   printf '# mine\nFAKE_DIR=/a\n' >> "$CFG/fake/fake.local.env"
   t fake config set FAKE_X=400
   [ "$(tail -n +2 "$CFG/fake/fake.local.env")" = "$(printf 'FAKE_X=400\n# mine\nFAKE_DIR=/a')" ]
-  t fake config get FAKE_X
+  t fake config show FAKE_X
   [ "$output" = 400 ]
   t fake show
   [ "$output" = "FAKE_X=400" ]
@@ -130,20 +130,20 @@ t() {
   [ "$(ls -A "$CFG/fake" | sort | tr '\n' ' ')" = "fake.env fake.local.env " ]
 }
 
-@test "set: a value with a space is quoted and reads back whole; several at once; --json" {
+@test "update (typed set): a value with a space is quoted and reads back whole; several at once; --json" {
   t fake config set "FAKE_X=a b # c" "FAKE_DIR=~/d"
   [ "$status" -eq 0 ]
   grep -qx "FAKE_X='a b # c'" "$CFG/fake/fake.local.env"
   grep -qx "FAKE_DIR=~/d" "$CFG/fake/fake.local.env"
-  t fake config get FAKE_X
+  t fake config show FAKE_X
   [ "$output" = "a b # c" ]
-  t fake config get FAKE_DIR
+  t fake config show FAKE_DIR
   [ "$output" = "$HOME/d" ]
   t fake config set FAKE_X=1 --json
   [ "$output" = '{"result":{"name":"FAKE_X","value":"1","file":"'"$CFG/fake/fake.local.env"'"}}' ]
 }
 
-@test "set: through a link to the local file, the file it points to is written" {
+@test "update (typed set): through a link to the local file, the file it points to is written" {
   mkdir -p "$HOME/dots"
   printf 'FAKE_X=1\n' > "$HOME/dots/fake.local.env"
   ln -s "$HOME/dots/fake.local.env" "$CFG/fake/fake.local.env"
@@ -153,7 +153,7 @@ t() {
   [ "$(cat "$HOME/dots/fake.local.env")" = "FAKE_X=2" ]
 }
 
-@test "set: refused, 64, nothing written: undeclared, ANFS_WORK, a *_HOME, a single quote, malformed" {
+@test "update (typed set): refused, 64, nothing written: undeclared, ANFS_WORK, a *_HOME, a single quote, malformed" {
   t fake config set OTHER_X=1
   [ "$status" -eq 64 ]
   [ "$output" = "fake config: OTHER_X is not a fake setting (fake config list)" ]
@@ -178,44 +178,44 @@ t() {
   [ ! -e "$CFG/fake/fake.local.env" ]
 }
 
-@test "set with the name in the environment: written, a warning, and get prints the environment's" {
+@test "set with the name in the environment: written, a warning, and show prints the environment's" {
   t FAKE_X=5 fake config set FAKE_X=300
   [ "$status" -eq 0 ]
   [[ "$output" == *"fake: warning: FAKE_X is set in the environment (5), which wins over fake.local.env"* ]]
   grep -qx FAKE_X=300 "$CFG/fake/fake.local.env"
-  t FAKE_X=5 fake config get FAKE_X
+  t FAKE_X=5 fake config show FAKE_X
   [ "$output" = 5 ]
 }
 
-@test "get: refuses what is not declared; 1 and nothing for an empty default" {
-  t fake config get OTHER_X
+@test "show: refuses what is not declared; 1 and nothing for an empty default" {
+  t fake config show OTHER_X
   [ "$status" -eq 64 ]
-  t fake config get FAKE_EMPTY
+  t fake config show FAKE_EMPTY
   [ "$status" -eq 1 ]
   [ -z "$output" ]
   t fake config set FAKE_EMPTY=
-  t fake config get FAKE_EMPTY
+  t fake config show FAKE_EMPTY
   [ "$status" -eq 0 ]
 }
 
-@test "unset: removes the line (and any later one of the name), keeps the others; absent is 0" {
+@test "remove (typed rm): removes the line (and any later one of the name), keeps the others; absent is 0" {
   printf '# mine\nFAKE_X=1\nFAKE_DIR=/a\nexport FAKE_X=2\nFAKE_STRAY=1\n' > "$CFG/fake/fake.local.env"
-  t fake config unset FAKE_X FAKE_STRAY
+  t fake config remove FAKE_X FAKE_STRAY
   [ "$status" -eq 0 ]
   [ "$(cat "$CFG/fake/fake.local.env")" = "$(printf '# mine\nFAKE_DIR=/a')" ]
-  t fake config unset FAKE_X
+  t fake config rm FAKE_X
   [ "$status" -eq 0 ]
   [[ "$output" == *"FAKE_X is not in ~/.config/fake/fake.local.env"* ]]
-  t fake config unset OTHER_X
+  t fake config remove OTHER_X
   [ "$status" -eq 64 ]
   # no local file: nothing is created
   rm "$CFG/fake/fake.local.env"
-  t fake config unset FAKE_X
+  t fake config remove FAKE_X
   [ "$status" -eq 0 ]
   [ ! -e "$CFG/fake/fake.local.env" ]
 }
 
-@test "set -n and unset -n: say what would change, and change nothing (anfs-d955c)" {
+@test "update -n and remove -n: say what would change, and change nothing (anfs-d955c)" {
   local f="$CFG/fake/fake.local.env"
   t fake config set FAKE_X=5 -n
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
@@ -224,7 +224,7 @@ t() {
   t fake config set FAKE_X=7
   local before
   before=$(cat "$f")
-  t fake config unset FAKE_X FAKE_DIR --dry-run
+  t fake config remove FAKE_X FAKE_DIR --dry-run
   [ "$status" -eq 0 ]
   [[ "$output" == *"FAKE_X"*"would remove"* && "$output" == *"FAKE_DIR"*"would skip"* ]]
   t fake config set FAKE_X=9 -n
@@ -240,12 +240,12 @@ t() {
   [ "$output" = "120|/a b|unset" ]
 }
 
-@test "completion: get, set and unset complete the declared names, set as NAME=" {
-  t fake __complete config get ""
+@test "completion: show, update and remove complete the declared names, set as NAME=" {
+  t fake __complete config show ""
   [ "$output" = "$(printf 'FAKE_X\nFAKE_DIR\nFAKE_ON\nFAKE_EMPTY')" ]
   t fake __complete config set ""
   [ "${lines[0]}" = "FAKE_X=" ]
-  t fake __complete config unset FAKE_X ""
+  t fake __complete config remove FAKE_X ""
   [ "${lines[1]}" = "FAKE_DIR" ]
 }
 
@@ -253,7 +253,8 @@ t() {
   t fake help config
   # sectioned help wraps the details: the words, wherever the lines break
   [[ "$(tr -s ' \n' '  ' <<< "$output")" == *"Settings in ~/.config/fake: fake.local.env over fake.env (shipped), the environment over both"* ]]
-  [[ "$output" == *"  set "* ]]
+  [[ "$output" == *"  update, set "* ]]
+  [[ "$output" == *"  remove, rm "* ]]
 }
 
 # --- anfs and pcm -------------------------------------------------------------------------------
@@ -271,7 +272,7 @@ t() {
   mkdir -p "$HOME/work/j" && echo 'branch: j' > "$HOME/work/j/.job.yml"
   t ANFS_WORK=j anfs config list
   [[ "$output" == *"ANFS_WORK"$'\t'"j"$'\t'"env"* ]]
-  t ANFS_WORK=j anfs config get ANFS_WORK
+  t ANFS_WORK=j anfs config show ANFS_WORK
   [ "${lines[0]}" = "anfs: running job j" ] && [ "${lines[1]}" = j ]
   # a line in anfs.local.env is ignored, with the loader's warning, and gives no row
   printf 'ANFS_WORK=x\n' > "$CFG/anfs/anfs.local.env"
@@ -357,7 +358,7 @@ xdg() {
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" "$@"
 }
 
-@test "layers: a name core declares and the linked layer's copy lacks is a setting: set, get, list" {
+@test "layers: a name core declares and the linked layer's copy lacks is a setting: update, show, list" {
   layer anfs fake fake yes <<'EOF2'
 #FAKE_X=120
 #FAKE_CORE=core-default
@@ -381,9 +382,9 @@ EOF2
   # one line says the copy lacks core's names; a source not installed contributes nothing
   [[ "$output" == *"fake.env (me/fake) lacks settings anfs/fake declares: FAKE_CORE FAKE_ACTIVE"* ]]
   [[ "$output" != *FAKE_OTHER* ]]
-  xdg fake config get FAKE_CORE
+  xdg fake config show FAKE_CORE
   [ "$status" -eq 0 ] && [ "$output" = core-default ]
-  xdg fake config get FAKE_ACTIVE
+  xdg fake config show FAKE_ACTIVE
   [ "$status" -eq 1 ] && [ -z "$output" ]
   xdg fake config set FAKE_CORE=mine
   [ "$status" -eq 0 ]
@@ -409,7 +410,7 @@ EOF2
   xdg anfs config set "ANFS_SERVICE_PATH=~/bin"
   [ "$status" -eq 0 ]
   grep -qx 'ANFS_SERVICE_PATH=~/bin' "$CFG/anfs/anfs.local.env"
-  xdg anfs config get ANFS_SERVICE_PATH
+  xdg anfs config show ANFS_SERVICE_PATH
   [ "$output" = "$HOME/bin" ]
   xdg anfs config list
   [[ "$output" == *"anfs.env (me/core) lacks settings anfs/core declares:"*ANFS_SERVICE_PATH* ]]

@@ -418,7 +418,7 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   local b="$SRC/packages/demo/home/.local/bin/demo"
   run anfs tool validate "$SRC/packages/demo"
   # every tool's config set and unset are --changes with -n (config.sh)
-  [[ "$output" == *$'demo\tdry-run\tok\t-n on config set, config unset'* ]]
+  [[ "$output" == *$'demo\tdry-run\tok\t-n on config update, config remove'* ]]
   # declared --changes, no -n: the rule's fail
   sed -i.bak 's/^anfs_config_declare$/cli_cmd prune "Delete stale items" --changes\ncmd_prune() { :; }\nanfs_config_declare/' "$b"
   rm -f "$b.bak"
@@ -429,14 +429,14 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   sed -i.bak 's/^cli_cmd prune "Delete stale items" --changes$/cli_cmd prune "Delete stale items" --changes --opt "-n --dry-run: Say what would go"/' "$b"
   rm -f "$b.bak"
   run anfs tool validate "$SRC/packages/demo"
-  [[ "$output" == *$'demo\tdry-run\tok\t-n on prune, config set, config unset'* ]]
+  [[ "$output" == *$'demo\tdry-run\tok\t-n on prune, config update, config remove'* ]]
   # a command named as a change that declares neither --changes nor --grant read: warn
   sed -i.bak 's/^anfs_config_declare$/cli_cmd apply "Apply the items"\ncmd_apply() { :; }\nanfs_config_declare/' "$b"
   rm -f "$b.bak"
   run anfs tool validate "$SRC/packages/demo"
   [[ "$output" == *$'demo\tdry-run\twarn\tnamed as a change, not declared --changes (nor --grant read): apply'* ]]
   # cli.sh names them: __changes
-  [ "$(run_env "$b" __changes | tr '\0' ' ')" = "prune config set config unset " ]
+  [ "$(run_env "$b" __changes | tr '\0' ' ')" = "prune config update config remove " ]
 }
 
 @test "validate: grammar: the template is [noun] verb; a noun alone, a short form's name, --alias, --grant read, a -n verb without --changes, CLI_NOUN fail" {
@@ -465,7 +465,7 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
 @test "validate: dry-run: new --records gives install and remove --changes and -n" {
   run anfs tool new rec --records
   run anfs tool validate "$SRC/packages/rec"
-  [[ "$output" == *$'rec\tdry-run\tok\t-n on install, remove, config set and 1 more'* ]]
+  [[ "$output" == *$'rec\tdry-run\tok\t-n on install, remove, config update and 1 more'* ]]
 }
 
 @test "validate: onboard: a question that names a tool, or an id in its prompt, fails" {

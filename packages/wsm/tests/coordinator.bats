@@ -238,17 +238,17 @@ enabled() {
   [ "$(WSM_ANFS=yes enabled other00000)" = 1:none ]
 }
 
-@test "WSM_ANFS is wsm's setting: wsm config get, set and unset; anfs's ANFS_ENABLED is not read" {
+@test "WSM_ANFS is wsm's setting: wsm config show, set and unset; anfs's ANFS_ENABLED is not read" {
   mkdir -p "$WSM_CONFIG_HOME" "$ANFS_CONFIG_HOME"
   ln -s "$BATS_TEST_DIRNAME/../home/.config/wsm/wsm.env" "$WSM_CONFIG_HOME/wsm.env"
-  run wsm config get WSM_ANFS
+  run wsm config show WSM_ANFS
   [ "$status" -eq 0 ] && [ "$output" = enabled ]
   run wsm config set WSM_ANFS=none
   [ "$status" -eq 0 ]
   grep -qx 'WSM_ANFS=none' "$WSM_CONFIG_HOME/wsm.local.env"
-  [ "$(wsm config get WSM_ANFS)" = none ]
+  [ "$(wsm config show WSM_ANFS)" = none ]
   [ "$(enabled other00000)" = 1:none ]
-  wsm config unset WSM_ANFS >/dev/null
+  wsm config remove WSM_ANFS >/dev/null
   [ "$(enabled other00000)" = 0:enabled ]
   # the old name, in anfs's files or the environment, is nothing
   echo 'ANFS_ENABLED=none' > "$ANFS_CONFIG_HOME/anfs.local.env"

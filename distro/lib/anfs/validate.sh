@@ -272,7 +272,7 @@ _anfs_validate_config() {
     if [[ -z "${_CF_DECLARED[$i]}" ]]; then
       bad=$((bad + 1))
       anfs_finding "$name" config.declared warn "in $t.local.env, and no setting of $t (a typo, or a setting gone)" \
-        file="$local_file" ${lineof[$name]:+line=${lineof[$name]}} field="$name" fix="$t config unset $name"
+        file="$local_file" ${lineof[$name]:+line=${lineof[$name]}} field="$name" fix="$t config remove $name"
     elif [[ "${_CF_FROM[$i]}" == env ]]; then
       bad=$((bad + 1))
       anfs_finding "$name" config.env warn "set by the environment, over $t's files" field="$name" fix="unset $name"

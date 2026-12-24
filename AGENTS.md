@@ -2183,7 +2183,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   (`x-anfs-grant`) and the API read it. A last word that is no verb yet (a command its tool's
   grammar job has not renamed) keeps its declaration's `--grant read`, and so does a write verb
   declared `--grant read`; `anfs tool validate`'s grammar row fails both. A write is refused under `--grant read` (the default).
-  A command that changes nothing MUST declare `--grant read` (a check, a lint, a `config get`, a
+  A command that changes nothing MUST declare `--grant read` (a check, a lint, a `config show`, a
   `ps`): anfsd denies a dispatched run every write its rule does not name (anfs-x11ls), so a read
   left a write is a read the run cannot do.
 - **Never through the API: `cli_cmd ... --grant terminal`**, a command that needs a person at a
@@ -2498,7 +2498,7 @@ Each tool owns its settings, beside its other config (`lib/anfs/paths.sh`, "Sett
   Homebrew's `HOMEBREW_NO_AUTO_UPDATE`, `HOMEBREW_NO_ENV_HINTS`, which every tool runs brew with.
 - **A layer's `<tool>.env`** (the person's layer shipping its own anfs.env) replaces core's whole
   when linked, and may lack lines core's has. What a tool declares is still every installed layer's
-  (ppm's records), core's included, read from the sources: `<tool> config set|get|list` know a
+  (ppm's records), core's included, read from the sources: `<tool> config update|show|list` know a
   name the linked copy lacks (list: FROM `default` for a commented line, `layer` for an active one
   nothing loads), and `config list` says in one line on stderr which names the copy lacks
   (anfs-qw88). The loader still reads the linked file only.
@@ -2539,11 +2539,11 @@ set ...`, through the seam) writes `~/.config/pcm/pcm.local.env`.
 
 | Command | Does |
 | --- | --- |
-| `<tool> config list` | `SETTING VALUE FROM TOOL`: every setting the tool declares, its effective value (a file's `~` expanded) and where it is from |
+| `<tool> config list` (typed `ls`) | `SETTING VALUE FROM TOOL`: every setting the tool declares, its effective value (a file's `~` expanded) and where it is from |
 | `<tool> config list --export` | `export NAME='value'` per setting, for `eval "$(pcm config list --export)"`; what is from `env` (and an empty default) left out |
-| `<tool> config get NAME` | the value `list` shows; exit 1, nothing printed, when it has none (an empty default) |
-| `<tool> config set NAME=VALUE...` | into `<tool>.local.env`: the line replaced in place or appended, the file created with a header line; a value that is not plain is single-quoted; atomic (a temp file beside it, then `mv`; through a link, its target). A warning when the environment sets the name too (it wins) |
-| `<tool> config unset NAME...` | the name's lines out of `<tool>.local.env` (never the shipped file); not there: a note, exit 0 |
+| `<tool> config show NAME` | the value `list` shows; exit 1, nothing printed, when it has none (an empty default) |
+| `<tool> config update NAME=VALUE...` (typed `set`) | into `<tool>.local.env`: the line replaced in place or appended, the file created with a header line; a value that is not plain is single-quoted; atomic (a temp file beside it, then `mv`; through a link, its target). A warning when the environment sets the name too (it wins) |
+| `<tool> config remove NAME...` (typed `rm`) | the name's lines out of `<tool>.local.env` (never the shipped file); not there: a note, exit 0 |
 | `anfs config list --all` | anfs's, then every installed tool's (each `$XDG_CONFIG_HOME/<d>/<d>.env`, and a tool whose `<TOOL>_CONFIG_HOME` the environment sets), with `TOOL` (shown on every tool's `config list`); read in anfs's process, nothing of the other tool runs |
 
 - **FROM**, the first that applies: `env` (exported by the environment the tool started in, not by
@@ -2552,15 +2552,15 @@ set ...`, through the seam) writes `~/.config/pcm/pcm.local.env`.
   (the commented `#NAME=value`: the documented built-in default). FROM is not a state (rule 3 of
   "Lists and --json").
 - **Declared names only**: a tool's settings are the names its shipped file has a line for, active
-  or commented (`#NAME=`, no space after the `#`; a prose comment is not one). `get` and `set`
+  or commented (`#NAME=`, no space after the `#`; a prose comment is not one). `show` and `update`
   refuse anything else (64, `pcm config: PMM_INSTALL is not a pcm setting (pcm config list)`);
   there is no owner lookup by prefix. A name only in the local file is listed (FROM `local`) so a
-  stray line is seen, and `unset` takes it away.
-- `set` refuses (64) a malformed name, `ANFS_WORK` and the environment-only `*_HOME` names, and a
+  stray line is seen, and `remove` takes it away.
+- `update` refuses (64) a malformed name, `ANFS_WORK` and the environment-only `*_HOME` names, and a
   value with a single quote (the reader strips one pair of quotes and has no escapes) or a newline.
 - `anfs config list` also has `ANFS_WORK` when it is set (FROM `env`; never in a file).
-- Through `anfs rpc` `config list` and `config get` are reads (their `cli_cmd --grant read`); `set` and `unset` are
-  writes, refused under `--grant read`.
+- Through `anfs rpc` `config list` and `config show` are reads (their verbs'); `update` and `remove` are
+  writes, refused under `--grant read`: the methods `<tool>.config.list|show|update|remove`.
 
 ## Package Structure
 
@@ -3204,7 +3204,7 @@ anfs validate                                              # every installed too
   `CLI_VALIDATE_EXAMPLES` (by noun) and `CLI_VALIDATE_DEFAULT` say more. Arguments and flags with
   no sub-command go to the default (`ppm validate pcm` is `ppm validate package pcm`).
 - **`validate config`** is core's, for every tool with a shipped `<tool>.env`: a name in
-  `<tool>.local.env` the file does not declare (a typo, a setting gone; fix `<tool> config unset`)
+  `<tool>.local.env` the file does not declare (a typo, a setting gone; fix `<tool> config remove`)
   and one of the tool's prefix set in the environment (over its files; fix `unset`) warn. Never a
   value.
 - **`--staged`** (the hook runner's, at pre-commit: `<tool> git check pre-commit` runs it for each

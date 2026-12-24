@@ -6,10 +6,10 @@
 #
 #   anfs_config_declare
 #
-#   <tool> config list [--export]    SETTING VALUE FROM (--json: name, value, from, file)
-#   <tool> config get NAME           the effective value; 1, nothing printed, when it has none
-#   <tool> config set NAME=VALUE...  into <tool>.local.env
-#   <tool> config unset NAME...      out of <tool>.local.env
+#   <tool> config list [--export]    SETTING VALUE FROM (--json: name, value, from, file); ls
+#   <tool> config show NAME          the effective value; 1, nothing printed, when it has none
+#   <tool> config update NAME=VALUE...  into <tool>.local.env; typed set (the verbs' short form)
+#   <tool> config remove NAME...     out of <tool>.local.env; typed rm
 #   anfs config list --all           every installed tool's, with a leading TOOL (key tool)
 #
 # The files are paths.sh's (anfs_conf_files): <tool>.env, shipped and linked by the package, and
@@ -17,7 +17,7 @@
 # has a line for, active (NAME=value) or commented (#NAME=value, no space after the #: a prose
 # comment is not a setting), and those every other installed layer's copy of the file has, core's
 # included, read from the sources (_anfs_config_layers, anfs-qw88: a layer's file replaces core's
-# whole and may lack lines core's has); `get` and `set` refuse any other name (64). `list` says,
+# whole and may lack lines core's has); `show` and `update` refuse any other name (64). `list` says,
 # one line on stderr, when the linked copy lacks names a lower layer declares. A name only in the
 # local file is listed too, FROM local, so a stray line is seen (`unset` takes it away).
 #
@@ -69,14 +69,14 @@ Settings in ~/.config/$t: $t.local.env over $t.env (shipped), the environment ov
   cli_cmd "config list" "Every setting: its value and where it is from
 
 Every setting: its value and where it is from (env, local, shipped,
-default)" --alias ls \
+default)" \
     --opt "--export: As export lines for eval (what is from the environment left out)" \
     ${all[@]+"${all[@]}"} \
-    --table "SETTING:name VALUE:value FROM:from TOOL:tool :file" --grant read
-  cli_cmd "config get" "Print a setting's value; exit 1 when it has none" --arg "setting" --grant read --result text
-  cli_cmd "config set" "Set settings in $t.local.env (NAME=VALUE)" --arg "assignment..." --changes \
+    --table "SETTING:name VALUE:value FROM:from TOOL:tool :file"
+  cli_cmd "config show" "Print a setting's value; exit 1 when it has none" --arg "setting" --result text
+  cli_cmd "config update" "Set settings in $t.local.env (NAME=VALUE)" --arg "assignment..." --changes \
     --opt "-n --dry-run: Say what would be set, and where; change nothing"
-  cli_cmd "config unset" "Take settings out of $t.local.env" --arg "setting..." --changes \
+  cli_cmd "config remove" "Take settings out of $t.local.env" --arg "setting..." --changes \
     --opt "-n --dry-run: Say what would be taken out; change nothing"
 }
 
@@ -445,7 +445,7 @@ _anfs_config_declared() {
   _anfs_config_refuse "$1 is not a $CLI_TOOL setting ($CLI_TOOL config list)"
 }
 
-cmd_config_get() {
+cmd_config_show() {
   _anfs_config_collect "$CLI_TOOL"
   if [[ "$1" == ANFS_WORK && "$CLI_TOOL" == anfs ]] && ! [[ -v ANFS_WORK ]]; then return 1; fi
   _anfs_config_declared "$1"
@@ -519,7 +519,7 @@ _anfs_config_write() {
   fi
 }
 
-cmd_config_set() {
+cmd_config_update() {
   local arg name value file shown i
   local -a names=() values=()
   declare -gA _CF_SET=() _CF_FOUND=()
@@ -548,7 +548,7 @@ cmd_config_set() {
     for i in "${!names[@]}"; do anfs_item "${names[$i]}" "would set" "${values[$i]} ($shown)"; done
     return 0
   fi
-  _anfs_config_write "$file" "# $CLI_TOOL settings for this machine ($CLI_TOOL config set and unset write here; the defaults are in $CLI_TOOL.env)"
+  _anfs_config_write "$file" "# $CLI_TOOL settings for this machine ($CLI_TOOL config update and remove write here; the defaults are in $CLI_TOOL.env)"
   shown=$(anfs_display "$file")
   for i in "${!names[@]}"; do
     name="${names[$i]}"
@@ -562,7 +562,7 @@ cmd_config_set() {
   ! declare -F anfs_config_changed >/dev/null || anfs_config_changed "${names[@]}"
 }
 
-cmd_config_unset() {
+cmd_config_remove() {
   local name file shown i known
   declare -gA _CF_SET=() _CF_FOUND=()
   _CF_ORDER=()

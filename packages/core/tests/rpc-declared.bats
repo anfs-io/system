@@ -241,10 +241,10 @@ SH
 @test "the reads that changed nothing but carried the write grant are reads (anfs-x11ls: anfsd denies every write to a run)" {
   local d="$BATS_TEST_DIRNAME/../../../distro/bin" p="$BATS_TEST_DIRNAME/../.."
   g() { "$@" | tr '\0' ' ' | cut -d' ' -f1; }
-  [ "$(g "$d/anfs" __grant config get X)" = read ]
+  [ "$(g "$d/anfs" __grant config show X)" = read ]
   [ "$(g "$d/anfs" __grant log)" = read ]
   [ "$(g "$d/ppm" __grant validate installed)" = read ]
-  [ "$(g "$d/ppm" __grant config get X)" = read ]
+  [ "$(g "$d/ppm" __grant config show X)" = read ]
   [ "$(g "$p/agm/home/.local/bin/agm" __grant unhandled)" = read ]
   # agm message (anfs-iwpr3): its reads and its writes
   [ "$(g "$p/agm/home/.local/bin/agm" __grant message list)" = read ]
