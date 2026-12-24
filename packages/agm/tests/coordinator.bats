@@ -37,7 +37,7 @@ teardown() {
 lease_events() { cat "$EVF"/*.jsonl 2>/dev/null | grep '"type":"io.anfs.lease.' | sed 's/.*"type":"io.anfs.\([^"]*\)".*"data":\(.*\)}$/\1 \2/'; }
 mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
 
-@test "the first take: a UUIDv7, lease.claimed from=free, subject and actorrole coordinator, the cursor at the ends; 0700 and 0600" {
+@test "the first take: a UUIDv7, lease.claimed from=free, subject coordinator (no actorrole, no actorspace), the cursor at the ends; 0700 and 0600" {
   holder
   run agm session take --pid "$HP" --session s1
   [ "$status" -eq 0 ] || { echo "$output"; false; }
@@ -53,7 +53,7 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   run lease_events
   [ "${#lines[@]}" -eq 1 ]
   [[ "${lines[0]}" == "lease.claimed {\"claim\":\"$claim\",\"kind\":\"shell\",\"session\":\"s1\",\"pid\":\"$HP\",\"from\":\"free\"}" ]] || { echo "${lines[0]}"; false; }
-  grep '"type":"io.anfs.lease.claimed"' "$EVF"/*.jsonl | grep -q '"subject":"coordinator".*"actor":"shell:tester","actorspace":"acmeroot22","actorrole":"coordinator","spacepath":"acme"'
+  grep '"type":"io.anfs.lease.claimed"' "$EVF"/*.jsonl | grep -q '"subject":"coordinator".*"actor":"shell:tester","spacepath":"acme"'
   # the cursor is where the log ended before the claim's own event
   grep -q '"files":{"acmeroot22/' "$L/coordinator.cursor" || grep -q '"files":{}' "$L/coordinator.cursor"
 }
@@ -227,7 +227,8 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   grep -q '"previous":"shell:tester"' "$L/coordinator.json"
   [ "$(cat "$L/coordinator.cursor")" = "$cursor" ]
   lease_events | grep -qx "lease.released {\"claim\":\"$c\",\"reason\":\"session-end\"}"
-  grep '"type":"io.anfs.lease.released"' "$EVF"/*.jsonl | grep -q '"subject":"coordinator".*"actorrole":"coordinator"'
+  grep '"type":"io.anfs.lease.released"' "$EVF"/*.jsonl | grep -q '"subject":"coordinator".*"actor":'
+  not grep -q actorrole "$EVF"/*.jsonl
   run agm session show
   [ "$status" -eq 1 ]
   [[ "$output" == *free* ]]

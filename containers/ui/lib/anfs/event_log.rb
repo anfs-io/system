@@ -109,9 +109,8 @@ module Anfs
       m && (m[2] || "machine")
     end
 
-    def self.by(event)
-      [event["actor"], ("as #{event["actorrole"]}" if event["actorrole"])].compact.join(" ")
-    end
+    # who acted: the actor (an older line's actorrole, retired in spec 0.52.0, is not shown)
+    def self.by(event) = event["actor"].to_s
 
     private
 

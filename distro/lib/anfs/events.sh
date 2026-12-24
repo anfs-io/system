@@ -16,11 +16,10 @@
 #
 #   {"specversion":"1.0","id":"<UUIDv7>","source":"/anfs/spaces/<space id>"|"/anfs/machine",
 #    "type":"io.anfs.<noun>.<verb>","subject":"...","time":"<UTC, ms>Z",
-#    "datacontenttype":"application/json","actor":"<who>","actorspace":"<space id>",
-#    "actorrole":"<role>","spacepath":"<wsm path>","host":"<host>","severity":"<level>","anfsv":1,
-#    "data":{<string>:<string>...}}
+#    "datacontenttype":"application/json","actor":"<who>","spacepath":"<wsm path>",
+#    "host":"<host>","severity":"<level>","anfsv":1,"data":{<string>:<string>...}}
 #
-# subject, actorspace, actorrole, spacepath and host are left out when they have no value. The
+# subject, spacepath and host are left out when they have no value. The
 # space id is the identity, spacepath only says what wsm called the space when it was written.
 # THE HOST (spec 0.50.0, the host extension): the host the event was written on, ANFS_HOST (the
 # environment, or anfs.local.env) else this machine's short name ($HOSTNAME before its first dot),
@@ -41,7 +40,8 @@
 # THE ACTOR: ANFS_ACTOR (when it is <kind>[:<name>]: else a warning, and the detection); else
 # the first harness whose package's meta.actor variable is set (actors.sh: <kind>[:<8 of its
 # session id>], the kind its package's name); else AI_AGENT's first part; else shell:$USER; the
-# first of them that is a valid actor, else shell. AS: ANFS_AS=<space path>/<role>.
+# first of them that is a valid actor, else shell. There is no role (spec 0.52.0 retired
+# actorrole): who acted is the session, and actorspace, the space it acted for, is anfsd's stamp.
 #
 # ATOMIC, NO LOCKS: a line is at most 4096 bytes (larger is refused) and goes out in one write(2)
 # with O_APPEND (cat): bash's printf writes through a 1 KB stdio buffer on macOS and would split it.
@@ -50,7 +50,7 @@
 # A RUN'S SPOOL: inside a run anfsd started (agents/02d), ANFS_EVENT_SPOOL is the run's own
 # directory (~/.local/state/anfsd/runs/<run id>/events): events go to
 # $ANFS_EVENT_SPOOL/<space id>|machine/<YYYY-MM>.jsonl instead of the log, and anfsd moves them into
-# the log under the run's identity (it stamps actor, actorspace, actorrole, actorrun, and keeps a
+# the log under the run's identity (it stamps actor, actorspace, actorrun, and keeps a
 # differing claim in actorclaimed). The line may then be at most 4096 - 512 bytes, the room the
 # stamp needs. Reading (event ls, report wait) still reads the log: a run sees its own events
 # there once anfsd has ingested them, a second or so later.
@@ -392,21 +392,17 @@ _anfs_ev_hostname() {
 
 # THE ENVELOPE, built here and only here, into REPLY: a CloudEvents 1.0 event in the structured JSON
 # format, our profile version 1 (anfsv). Readers go through _anfs_ev_parse. Arguments: <id> <time>
-# <space id> <space path> <short type> <subject> <actor> <as: "<space id> <role>" or ""> <data: the
-# members, already JSON> [<host> [<severity>]]. Empty is absent: an optional attribute with no value
+# <space id> <space path> <short type> <subject> <actor> <data: the members, already JSON> [<host>
+# [<severity>]]. Empty is absent: an optional attribute with no value
 # is left out. data is last, which the bash reader relies on.
 _anfs_ev_envelope() {
-  local id="$1" t="$2" sid="$3" spath="$4" type="$5" subject="$6" actor="$7" as="$8" data="$9" host="${10:-}" sev="${11:-}" l
+  local id="$1" t="$2" sid="$3" spath="$4" type="$5" subject="$6" actor="$7" data="$8" host="${9:-}" sev="${10:-}" l
   l="{\"specversion\":\"1.0\",\"id\":\"$id\",\"source\":\""
   if [[ -n "$sid" ]]; then l+="/anfs/spaces/$sid\""; else l+="/anfs/machine\""; fi
   l+=",\"type\":\"io.anfs.$type\""
   if [[ -n "$subject" ]]; then _anfs_ev_str "$subject"; l+=",\"subject\":$REPLY"; fi
   l+=",\"time\":\"$t\",\"datacontenttype\":\"application/json\""
   _anfs_ev_str "$actor"; l+=",\"actor\":$REPLY"
-  if [[ -n "$as" ]]; then
-    [[ -z "${as% *}" ]] || l+=",\"actorspace\":\"${as% *}\""
-    l+=",\"actorrole\":\"${as##* }\""
-  fi
   if [[ -n "$spath" ]]; then _anfs_ev_str "$spath"; l+=",\"spacepath\":$REPLY"; fi
   [[ -z "$host" ]] || l+=",\"host\":\"$host\""
   [[ -z "$sev" ]] || l+=",\"severity\":\"$sev\""
@@ -425,7 +421,7 @@ anfs_event_log() {
 }
 
 _anfs_event_log() {
-  local at="" machine=false type subject sid="" spath="" actor as="" data="" kv k v line dir us ms t file n sev=""
+  local at="" machine=false type subject sid="" spath="" actor data="" kv k v line dir us ms t file n sev=""
   _ANFS_EV_WHY=""
   while [[ "${1:-}" == --* ]]; do
     case "$1" in
@@ -464,19 +460,8 @@ _anfs_event_log() {
     fi
   fi
 
-  # Who, and as what
+  # Who
   _anfs_ev_actor; actor="$REPLY"
-  if [[ -n "${ANFS_AS:-}" ]]; then
-    local role="${ANFS_AS##*/}" asp="${ANFS_AS%/*}" asid=""
-    if [[ "$ANFS_AS" != */* || ! "$role" =~ ^[a-z0-9][a-z0-9._-]*$ ]]; then
-      _anfs_ev_warn "ANFS_AS=$ANFS_AS is not <space path>/<role>: recorded without it"
-    else
-      if anfs_event_space_named "$asp" && [[ -n "$ANFS_EV_SID" ]]; then asid="$ANFS_EV_SID"
-      else _anfs_ev_warn "ANFS_AS: no space with an id at $asp: the role is recorded without actorspace"
-      fi
-      as="$asid $role"
-    fi
-  fi
 
   # What changed
   for kv in "$@"; do
@@ -497,7 +482,7 @@ _anfs_event_log() {
 
   anfs_event_severity "$type" "$sev"; sev="$REPLY"
   anfs_event_host
-  _anfs_ev_envelope "$id" "$t" "$sid" "$spath" "$type" "$subject" "$actor" "$as" "$data" "$REPLY" "$sev"
+  _anfs_ev_envelope "$id" "$t" "$sid" "$spath" "$type" "$subject" "$actor" "$data" "$REPLY" "$sev"
   line="$REPLY"
 
   local max=$ANFS_EVENT_MAX root="$ANFS_EVENT_HOME"
@@ -536,7 +521,7 @@ first match (how an agent waits: wsm event ls -f --once
 them: --type (short, package.*, or full, io.anfs.package.*), --domain
 (the type without its verb: package, source), --severity (debug,
 info, warn, error; warn+ is warn and above), --subject, --space,
---source, --by (the actor and its role), --actor, --host; --json is
+--source, --by (who acted), --actor, --host; --json is
 the lines as stored. An event with no severity has its verb's:
 failed, refused and denied are error, the rest info. A page is by
 id (--limit N, then --after a page's next_cursor; --json: {rows,
@@ -553,7 +538,7 @@ use --cursor FILE" --alias ls \
 
 # THE ACCESSOR: an event line's attributes into EV_* (ID TIME SID SPATH TYPE (short: without
 # io.anfs. for anfs's types, without io. for another layer's) FULLTYPE DOMAIN (the short type
-# without its verb) SOURCE SUBJECT ACTOR ROLE HOST SEVERITY (the event's, else its verb's)); 1 when
+# without its verb) SOURCE SUBJECT ACTOR HOST SEVERITY (the event's, else its verb's)); 1 when
 # it is not one of ours (specversion 1.0, anfsv 1). Everything that reads the log goes through
 # this. Any layer's event: SID is the space id of any /<layer>/spaces/<id>[/...] source. The
 # attributes are looked for before "data", which the spec's canonical form puts last (whatever
@@ -583,7 +568,6 @@ _anfs_ev_parse() {
   [[ ! "$REPLY" =~ ^/[a-z][a-z0-9-]*/spaces/([a-z0-9]{10})(/|$) ]] || EV_SID="${BASH_REMATCH[1]}"
   _anfs_ev_attr subject "$head"; EV_SUBJECT="$REPLY"
   _anfs_ev_attr actor "$head"; EV_ACTOR="$REPLY"
-  _anfs_ev_attr actorrole "$head"; EV_ROLE="$REPLY"
   _anfs_ev_attr spacepath "$head"; EV_SPATH="$REPLY"
   _anfs_ev_attr host "$head"; EV_HOST="$REPLY"
   _anfs_ev_attr severity "$head"
@@ -602,8 +586,8 @@ _anfs_ev_match() {
   anfs_list_match "$REPLY"
 }
 
-# The parsed line's row, into REPLY: EVENT (time and short type), SUBJECT, SPACE, BY (the actor
-# as its role); then, for the filters and --columns, host (the event's, else this machine's: spec
+# The parsed line's row, into REPLY: EVENT (time and short type), SUBJECT, SPACE, BY (the actor;
+# an older line's actorrole, retired, is not shown); then, for the filters and --columns, host (the event's, else this machine's: spec
 # 0.50.0), type (the short type and the full), actor, domain, severity (spec 0.50.0) and source
 _anfs_ev_row() {
   local space="${EV_SPATH:-$EV_SID}" types="$EV_TYPE" host="$EV_HOST"
@@ -612,7 +596,7 @@ _anfs_ev_row() {
   [[ -n "$host" ]] || { anfs_event_host; host="$REPLY"; }
   # shellcheck disable=SC2153 # table.sh's
   local IFS="$ANFS_US"
-  local -a f=("${EV_TIME:0:19}Z $EV_TYPE" "$EV_SUBJECT" "$space" "$EV_ACTOR${EV_ROLE:+ as $EV_ROLE}" "$host" "$types" "$EV_ACTOR"
+  local -a f=("${EV_TIME:0:19}Z $EV_TYPE" "$EV_SUBJECT" "$space" "$EV_ACTOR" "$host" "$types" "$EV_ACTOR"
     "$EV_DOMAIN" "$EV_SEVERITY" "$EV_SOURCE")
   REPLY="${f[*]}"
 }

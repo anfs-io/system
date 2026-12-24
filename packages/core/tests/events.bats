@@ -12,7 +12,7 @@ load not
 
 bats_require_minimum_version 1.5.0
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 UUID7='^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
 
@@ -119,8 +119,8 @@ ev() {
   [ "$output" = '["1.0","/anfs/spaces/acmetech22","io.anfs.report.created","r-20261023-1","application/json","shell:tester","acme/tech",1,"anfs/pcm","it \"broke\"","file"]' ]
   [[ "$(attr acmetech22 .id)" =~ $UUID7 ]]
   [[ "$(attr acmetech22 .time)" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$ ]]
-  # left out when empty: no actorspace, actorrole
-  [ "$(attr acmetech22 'has("actorrole")')" = false ]
+  # left out when empty: no actorspace; never an actorrole (retired, spec 0.52.0)
+  [ "$(attr acmetech22 'has("actorspace") or has("actorrole")')" = false ]
   # the month file is the event's UTC month
   [ "${f##*/}" = "$(attr acmetech22 .time | cut -c1-7).jsonl" ]
 }
@@ -156,7 +156,7 @@ ev() {
   [ "$(attr machine .source)" = /anfs/machine ]
 }
 
-@test "emit: the actor (ANFS_ACTOR, a harness's meta.actor, AI_AGENT, shell:\$USER) and ANFS_AS" {
+@test "emit: the actor (ANFS_ACTOR, a harness's meta.actor, AI_AGENT, shell:\$USER); no role" {
   cd "$T/out"
   harness acme-agent 'env: ACME_AGENT, session: ACME_AGENT_SESSION_ID'
   emit a.b 1
@@ -169,12 +169,10 @@ ev() {
   [ "$(attr machine .actor)" = acme ]
   emit ANFS_ACTOR=bot:7 ACME_AGENT=1 a.b 5
   [ "$(attr machine .actor)" = bot:7 ]
-  emit ANFS_AS=acme/tech/maintainer a.b 6
-  [ "$(attr machine .actorspace)" = acmetech22 ]
-  [ "$(attr machine .actorrole)" = maintainer ]
-  run emit ANFS_AS=nonsense a.b 7
-  [[ "$output" == *"ANFS_AS=nonsense is not <space path>/<role>"* ]]
-  [ "$(attr machine 'has("actorrole")')" = false ]
+  # ANFS_AS is retired (anfs-5biq8): nothing reads it, no actorspace or actorrole is written
+  run emit ANFS_AS=acme/tech/maintainer a.b 6
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  [ "$(attr machine 'has("actorspace") or has("actorrole")')" = false ]
 }
 
 @test "emit: the harnesses' actor declarations (meta.actor through ppm, cached; core names none)" {
@@ -305,8 +303,8 @@ canonical() {
 @test "emit: every line is the spec's canonical form and matches its patterns; the id's milliseconds are its time's" {
   cd "$SRC/spaces/tech"
   emit report.created r-1 package=anfs/pcm 'title=it "broke" \ here' to=file
-  emit ANFS_AS=acme/tech/maintainer report.closed r-1 commit=abc $'why=two\nlines'
-  emit ANFS_AS=acme/bare/person a.b 'with space'
+  emit report.closed r-1 commit=abc $'why=two\nlines'
+  emit a.b 'with space'
   cd "$T/out"
   emit --machine source.updated core from= to=bbb
   emit a.b ''
@@ -319,9 +317,7 @@ canonical() {
     [ "$(TZ=UTC date -r $(( 16#${hex:0:12} / 1000 )) +%Y-%m-%dT%H:%M:%S 2>/dev/null || TZ=UTC date -d @$(( 16#${hex:0:12} / 1000 )) +%Y-%m-%dT%H:%M:%S)" = "${t:0:19}" ]
     [ "$(printf '%03d' $(( 16#${hex:0:12} % 1000 )))" = "${t:20:3}" ]
   done
-  # the role without a space has no actorspace; the empty subject is left out
-  all_lines | grep -q '"actorrole":"person"'
-  not grep -q actorspace < <(all_lines | grep '"actorrole":"person"')
+  # the empty subject is left out
   [ "$(tail -n 1 "$EV"/machine/*.jsonl | yq -p json -r 'has("subject")')" = false ]
 }
 
@@ -393,7 +389,7 @@ some_events() {
   cd "$HOME/spaces/acme"
   emit ANFS_EVENT_TEST_MS=1761414000000 space.made acme
   cd "$T/out"
-  emit ANFS_EVENT_TEST_MS=1761564000000 ANFS_AS=acme/tech/maintainer other.thing h
+  emit ANFS_EVENT_TEST_MS=1761564000000 other.thing h
 }
 
 @test "anfs event ls: every scope, the machine's included, oldest first across months and scopes" {
@@ -404,7 +400,7 @@ some_events() {
     $'2025-10-25T03:46:40Z report.created\tr-1\tacme/tech\tshell:tester' \
     $'2025-10-25T17:40:00Z space.made\tacme\tacme\tshell:tester' \
     $'2025-10-26T07:33:20Z report.closed\tr-1\tacme/tech\tshell:tester' \
-    $'2025-10-27T11:20:00Z other.thing\th\tmachine\tshell:tester as maintainer' \
+    $'2025-10-27T11:20:00Z other.thing\th\tmachine\tshell:tester' \
     $'2025-11-02T06:13:20Z report.created\tr-2\tacme/tech\tacme-agent:1')" ]
   run ev ls --all
   [ "${#lines[@]}" -eq 5 ]
@@ -498,8 +494,8 @@ SPEC_EX="$BATS_TEST_DIRNAME/fixtures/events-spec/examples"
     [ "$output" = "$want" ] || { echo "$f: $output, not $want"; false; }
     n=$(( n + 1 ))
   done < <(yq -p json -r '.examples[] | select(.valid) | [.file, .subject, (.rule // "")] | @tsv' "$SPEC_EX/index.json")
-  [ "$n" -eq 33 ]
-  [ "$(cat "$BATS_TEST_DIRNAME/fixtures/events-spec/VERSION")" = "anfs-io/events 0.51.0 (not tagged yet: commit 43ecc4c of branch 2l8z9-ev)" ]
+  [ "$n" -eq 35 ]
+  [ "$(cat "$BATS_TEST_DIRNAME/fixtures/events-spec/VERSION")" = "anfs-io/events 0.52.0 (not tagged yet: commit 8c71422 of main, anfs-5biq8)" ]
 }
 
 # Another layer's events in the log: cnfs's, published to NATS and recorded by anfsd into
@@ -521,7 +517,7 @@ layers() {
   [ "$(printf '%s\n' "${lines[@]}" | yqj -r .id | tr '\n' ' ')" = "$(cat "$EV"/*/*.jsonl | yqj -r .id | LC_ALL=C sort | tr '\n' ' ')" ]
   run --separate-stderr ev ls --type 'cnfs.*'
   [ "${#lines[@]}" -eq 5 ]
-  [[ "$output" == *$'cnfs.partitia.report.filed\t4182\tm2vq7cfr4k\tuser:u7f3a as accountant'* ]]
+  [[ "$output" == *$'cnfs.partitia.report.filed\t4182\tm2vq7cfr4k\tuser:u7f3a'* ]]
   [[ "$output" == *$'cnfs.appwork.worker.started\t'*$'\tmachine\t'* ]]
   run ev ls --type 'io.cnfs.partitia.*'
   [ "${#lines[@]}" -eq 3 ]

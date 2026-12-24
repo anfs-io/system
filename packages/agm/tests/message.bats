@@ -9,7 +9,7 @@
 # Run: bats packages/agm/tests/message.bats </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -18,7 +18,7 @@ setup() {
   T="$BATS_TEST_TMPDIR"
   mkdir -p "$T/home"
   export HOME=$(cd -P "$T/home" && pwd -P)
-  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFSD_BIN ANFS_ACTOR ANFS_AS ANFS_RUN ANFS_RPC AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFSD_BIN ANFS_ACTOR ANFS_RUN ANFS_RPC AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
   export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv USER=t STUB="$T/stub"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.config/anfsd" "$HOME/.config/agm" "$STUB" "$T/sys"
   export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
@@ -85,7 +85,7 @@ runrec() {
   mkdir -p "$ST/runs/$id"
   cat > "$ST/runs/$id/run.json" <<JSON
 {"id":"$id","rule":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"source.updated",
- "subject":"$subj","actor":"shell:t","role":"maintainer","address":"anfs-dev/maintainer","harness":"acme-agent","state":"$state",
+ "subject":"$subj","actor":"shell:t","harness":"acme-agent","state":"$state",
  "reason":"$reason","held":"$held","held_since":"$sub","detail":"the event is 31h old (stale: 24h0m0s)","submitted":"$sub","ended":"$sub","summary":"Fixed it."}
 JSON
   printf '{"specversion":"1.0","id":"%s","type":"io.anfs.source.updated","data":{"title":"It broke"}}\n' "$ev" > "$ST/runs/$id/event.json"
@@ -206,7 +206,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ "${lines[2]}" = "Step: merge (yours: person)" ]
   [[ "$output" == *$'\nFor: person\n'* ]]
   [[ "$output" == *$'\nTrigger: source.updated r-1 "It broke" ('"$EV1)"* ]]
-  [[ "$output" == *$'\nRun: '"$RUN1 (rule fix-core-report, anfs-dev/maintainer (acme-agent), auth-required)"* ]]
+  [[ "$output" == *$'\nRun: '"$RUN1 (rule fix-core-report in anfs-dev (acme-agent), auth-required)"* ]]
   [[ "$output" == *$'\nSummary:\n  Fixed it.'* ]]
   [[ "$output" == *$'\nRepos:\n  - core aaaaaaa..bbbbbbb  3 commits, 7 files  ('*"source core; would expire: gone (no branch fix-r-1))"* ]]
   [[ "$output" == *$'\nCommits:\n  core aaaaaaa..bbbbbbb\n  bbbbbbb fix it'* ]]
@@ -339,7 +339,7 @@ outrec() {
   mkdir -p "$ST/runs/$id"
   cat > "$ST/runs/$id/run.json" <<JSON
 {"id":"$id","rule":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"source.updated",
- "subject":"$subj","actor":"shell:t","role":"maintainer","address":"anfs-dev/maintainer","harness":"acme-agent","state":"$state",
+ "subject":"$subj","actor":"shell:t","harness":"acme-agent","state":"$state",
  "reason":"$reason","job":"fix-$subj","submitted":"$NOW","ended":"$NOW","summary":"Tried.","verdict":"fixed","verdict_reason":"the flag",
  "redispatch_by":"anfsd","outcome":"$out","outcome_detail":"$det"}
 JSON
@@ -409,15 +409,15 @@ JSON
   # message.sent in acme's log, subject the message, its first line
   run yq -p json -o tsv '[.type, .subject, .actor, .data.kind, .data.from, .data.summary]' "$EVENTS"/acmeacme23/*.jsonl
   [ "$output" = "io.anfs.message.sent	$id	agent:abcd1234	note	agent:abcd1234	agm sync drops a skill in lgat" ]
-  # a report from stdin, as an agent's role (ANFS_AS: from)
-  printf 'It broke\n\nSteps: run x\n' | ANFS_AS=anfs-dev/coordinator run --separate-stderr "$HOME/.local/bin/agm" message send --to acme --kind report -
+  # a report from stdin, from a run's session (its actor: from)
+  printf 'It broke\n\nSteps: run x\n' | ANFS_ACTOR=acme-agent:0000aaa1 run --separate-stderr "$HOME/.local/bin/agm" message send --to acme --kind report -
   [ "$status" -eq 0 ]
   # the coordinator's list: in acme, both, the oldest first; not the person's; not anfs-dev's
   cd "$SPACES/acme"
   am ls
   [ "${#lines[@]}" -eq 2 ]
   [[ "${lines[0]}" == "${id: -8}	note	acme	coordinator	agent:abcd1234: agm sync drops a skill in lgat	"*"	new" ]]
-  [[ "${lines[1]}" == *"	report	acme	coordinator	anfs-dev/coordinator: It broke	"*"	new" ]]
+  [[ "${lines[1]}" == *"	report	acme	coordinator	acme-agent:0000aaa1: It broke	"*"	new" ]]
   am ls --to person; [ -z "$output" ]
   am ls anfs-dev; [ -z "$output" ]
   am ls --kind=report; [ "${#lines[@]}" -eq 1 ]

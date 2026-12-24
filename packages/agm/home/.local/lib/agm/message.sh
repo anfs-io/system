@@ -174,16 +174,9 @@ _am_space() {
   AM_SID="$ANFS_EV_SID" AM_SPATH="$ANFS_EV_SPATH"
 }
 
-# Who answers or sends: the actor and --as as the events record them, into AM_ACTOR and AM_AS
+# Who answers or sends: the actor as the events record them (the session), into AM_ACTOR
 _am_who() {
-  local role asp
-  _anfs_ev_actor; AM_ACTOR="$REPLY" AM_AS=""
-  if [[ -n "${ANFS_AS:-}" && "$ANFS_AS" == */* ]]; then
-    role="${ANFS_AS##*/}" asp="${ANFS_AS%/*}"
-    if [[ "$role" =~ ^[a-z0-9][a-z0-9._-]*$ ]]; then
-      if anfs_event_space_named "$asp" && [[ -n "$ANFS_EV_SID" ]]; then AM_AS="$ANFS_EV_SID/$role"; else AM_AS="/$role"; fi
-    fi
-  fi
+  _anfs_ev_actor; AM_ACTOR="$REPLY"
 }
 
 # The notes: every record, oldest first, as tab-separated fields: id kind to to_id from sent
@@ -360,7 +353,7 @@ _am_show_approval() {
     anfs_field trigger "$(_am_f .trigger_type "$a") ${subj:--}${title:+ \"$title\"}" "$trig"
   fi
   if [[ -n "$rec" ]]; then
-    anfs_field run "$run" "rule $(_am_f .rule "$rec"), $(_am_f .address "$rec") ($(_am_f .harness "$rec")), $(_am_f .state "$rec")"
+    anfs_field run "$run" "rule $(_am_f .rule "$rec") in $(_am_f .space "$rec") ($(_am_f .harness "$rec")), $(_am_f .state "$rec")"
     anfs_block summary "$(_am_f .summary "$rec")"
   fi
   if [[ "$step" == policy ]]; then
@@ -453,7 +446,7 @@ _am_show_unhandled() {
   elif [[ "$out" == inbox ]]; then
     x=$(_am_f .reason "$r")
     anfs_field state "$state" "${x:+$x; }yours: $(_am_f .outcome_detail "$r")"
-    anfs_field run "$id" "$(_am_f .address "$r") ($(_am_f .harness "$r")), job $(_am_f .job "$r")"
+    anfs_field run "$id" "$(_am_f .space "$r") ($(_am_f .harness "$r")), job $(_am_f .job "$r")"
     anfs_field redispatched_by "$(_am_f .redispatch_by "$r")"
     anfs_field verdict "$(_am_f .verdict "$r")" "$(_am_f .verdict_reason "$r")"
     anfs_block summary "$(_am_f .summary "$r")"
@@ -507,7 +500,6 @@ _am_anfsd_answer() {
   shift 2
   local -a a=(inbox answer "$id" "$verb" --actor "$AM_ACTOR" --via "${CLI_OPT[via]:-cli}")
   [[ "$verb" == dismiss ]] || a+=(--wait "${CLI_OPT[wait]:-60}")
-  [[ -z "$AM_AS" ]] || a+=(--as "$AM_AS")
   ! anfs_json_on || a+=(--json)
   _ag_anfsd
   "$REPLY" "${a[@]}" "$@"
@@ -590,9 +582,9 @@ _am_done() {
   _am_now
   m=$(< "$AGM_MESSAGES_HOME/$id.json")
   to=$(_am_f .to "$m") kind=$(_am_f .kind "$m")
-  j=$(V=done A="$AM_ACTOR" S="$AM_AS" R="$reason" W="$REPLY" yq -n -o json -I0 \
-    '.verb = strenv(V) | .actor = strenv(A) | .as = strenv(S) | .reason = strenv(R) | .at = strenv(W) |
-     del(select(.as == "").as) | del(select(.reason == "").reason)')
+  j=$(V=done A="$AM_ACTOR" R="$reason" W="$REPLY" yq -n -o json -I0 \
+    '.verb = strenv(V) | .actor = strenv(A) | .reason = strenv(R) | .at = strenv(W) |
+     del(select(.reason == "").reason)')
   if ! ( set -C; printf '%s\n' "$j" > "$f" ) 2>/dev/null; then
     anfs_fail 1 "${id: -8} is answered already (agm message show ${id: -8})"
   fi
@@ -628,11 +620,10 @@ cmd_message_send() {
   local tid="$ANFS_EV_SID" tpath="$ANFS_EV_SPATH" fs="" id us ms j first
   _am_who
   if anfs_event_space_at "$PWD"; then fs="$ANFS_EV_SPATH"; fi
-  [[ -z "${ANFS_AS:-}" ]] || fs="${ANFS_AS%/*}"
   us="${EPOCHREALTIME//[!0-9]/}"; ms=$(( 10#$us / 1000 ))
   anfs_uuid7 "$ms"; id="$REPLY"
   _am_now
-  j=$(I="$id" K="$kind" T="$tpath" D="$tid" F="${ANFS_AS:-$AM_ACTOR}" A="$AM_ACTOR" S="$fs" X="$text" W="$REPLY" yq -n -o json -I0 \
+  j=$(I="$id" K="$kind" T="$tpath" D="$tid" F="$AM_ACTOR" A="$AM_ACTOR" S="$fs" X="$text" W="$REPLY" yq -n -o json -I0 \
     '.id = strenv(I) | .kind = strenv(K) | .to = strenv(T) | .to_id = strenv(D) | .from = strenv(F) |
      .actor = strenv(A) | .from_space = strenv(S) | .sent = strenv(W) | .text = strenv(X) | del(select(.from_space == "").from_space)')
   mkdir -p -- "$AGM_MESSAGES_HOME" && chmod 700 "$AGM_MESSAGES_HOME" 2>/dev/null || true
@@ -640,7 +631,7 @@ cmd_message_send() {
   first="${text%%$'\n'*}"
   (( ${#first} <= 200 )) || first="${first:0:197}..."
   ( export ANFS_SPACE="$tpath"
-    anfs_event_log message.sent "$id" "kind=$kind" "from=${ANFS_AS:-$AM_ACTOR}" "summary=$first" )
+    anfs_event_log message.sent "$id" "kind=$kind" "from=$AM_ACTOR" "summary=$first" )
   if anfs_json_on; then anfs_result id "$id" kind "$kind" to "$tpath" status sent
   else anfs_info "${id: -8}: $kind to $tpath's coordinator (agm message show ${id: -8})"
   fi

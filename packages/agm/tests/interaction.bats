@@ -1,12 +1,12 @@
 #!/usr/bin/env bats
 # lib/agm/interaction.sh: agm interaction new and list (anfs interaction until anfs-x11ls). A
-# candidate is one JSON line appended to $XDG_STATE_HOME/agm/interactions/<YYYY-MM>.jsonl with where it was run from (the space, ANFS_AS's
-# role), the actor and the session; in a dispatched run (ANFS_RUN) it is printed, not written.
+# candidate is one JSON line appended to $XDG_STATE_HOME/agm/interactions/<YYYY-MM>.jsonl with where it was run from (the space), the
+# actor and the session; in a dispatched run (ANFS_RUN) it is printed, not written.
 # Run: bats packages/agm/tests/interaction.bats </dev/null
 
 bats_require_minimum_version 1.5.0
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
   PKGS="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
@@ -101,14 +101,14 @@ note() {
   yq -p json -o json . "$FILE" >/dev/null
 }
 
-@test "note in a space: its id and path, ANFS_AS's role, the Claude Code session and actor" {
+@test "note in a space: its id and path, the Claude Code session and actor; no role (ANFS_AS retired)" {
   # the actor is its harness package's declaration (meta.actor, lib/anfs/actors.sh), as its cache
   mkdir -p "$STATE/anfs/actors"
   echo 'claude CLAUDECODE CLAUDE_CODE_SESSION_ID first anfs/claude' > "$STATE/anfs/actors/declared"
   CWD="$SPACES/acme/dev/sub" note ANFS_AS=acme/dev/coordinator CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=0123456789abcdef x
   [ "$status" -eq 0 ]
   line=$(cat "$FILE")
-  [[ "$line" == *'"space":"abcdefgh23","spacepath":"acme/dev","role":"coordinator","actor":"claude:01234567","session":"0123456789abcdef","kind":"relay"'* ]]
+  [[ "$line" == *'"space":"abcdefgh23","spacepath":"acme/dev","actor":"claude:01234567","session":"0123456789abcdef","kind":"relay"'* ]]
 }
 
 @test "note: ANFS_SPACE names the space; one naming none, and a space with no id, warn or go without" {
@@ -122,10 +122,6 @@ note() {
   CWD="$SPACES/noid" note x
   [ "$status" -eq 0 ]
   [[ "$(cat "$FILE")" == *'"spacepath":"noid","actor"'* && "$(cat "$FILE")" != *'"space":'* ]]
-  rm "$FILE"
-  note ANFS_AS=norole x
-  [ "$status" -eq 0 ] && [[ "$stderr" == *"ANFS_AS=norole is not <space path>/<role>"* ]]
-  [[ "$(cat "$FILE")" != *'"role"'* ]]
 }
 
 @test "note in a dispatched run (ANFS_RUN): the line printed, a warning, nothing written, exit 0" {
@@ -159,7 +155,7 @@ EOF
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == "INTERACTION"*"SPACE"*"KIND"*"LAYERS"*"ROT"*"WHAT" ]]
   [[ "${lines[1]}" == "2026-09-30T10:00:00Z"*"machine"*"ask"*"anfs cnfs"*"-"*"old one" ]]
-  [[ "${lines[2]}" == "2026-10-22T09:00:00Z"*"acme/dev as coordinator"*"relay"*"anfs acme-desktop"*"high"*'the "bus" relays' ]]
+  [[ "${lines[2]}" == "2026-10-22T09:00:00Z"*"acme/dev"*"relay"*"anfs acme-desktop"*"high"*'the "bus" relays' ]]
   [[ "${lines[3]}" == "2026-10-23T09:00:00Z"*"abcdefgh23"*"workaround"*"cnfs"*"low"*"a profile" ]]
   [ "${lines[4]}" = "3 candidates" ]
   t interaction ls

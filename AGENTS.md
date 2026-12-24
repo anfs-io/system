@@ -3788,12 +3788,12 @@ is shaped later from these real cases. The skill that tells an agent to note one
 | `agm interaction new --kind K --layers A,B --what T [--why T] [--cost T] [--rot R] [--link REF]...` | one line appended to `$XDG_STATE_HOME/agm/interactions/<YYYY-MM>.jsonl` (UTC month); `noted <id> in <file>`, `--json` the record. `--kind` is `ask`, `dialogue`, `relay`, `workaround` or `other`; `--layers` comma-separated names (`a-z0-9._-`); `--rot` `high`, `medium` or `low`; text one line, UTF-8, no control character (64 otherwise) |
 | `agm interaction list [--since WHEN] [--kind=K] [--layers=L]` (`ls`) | `INTERACTION SPACE KIND LAYERS ROT WHAT` (INTERACTION: when it was created), newest last (month files in order, each in append order), then `N candidates` on a terminal (the aligned form only). SPACE is the space path (else its id, else `host`), with ` as <role>`. `--since` as `events ls` takes it (`anfs_event_since`); `--layer` one of the layers. `--json`: the records as written, an array |
 
-- **The line**: `{"at","id","space","spacepath","role","actor","session","kind","layers":[...],
+- **The line**: `{"at","id","space","spacepath","actor","session","kind","layers":[...],
   "what","why","cost","rot","links":[...]}`, optional members left out when empty. `id` is a
   UUIDv7 (`anfs_uuid7`), `at` UTC with milliseconds. The space is resolved as `anfs_event_log`'s:
   `ANFS_SPACE`, else the nearest `space.yml` at or above the current directory, else none (the
-  machine scope); a space with no id has `spacepath` only. `role` is `ANFS_AS`'s, `actor`
-  `_anfs_ev_actor`'s, `session` `CLAUDE_CODE_SESSION_ID`.
+  machine scope); a space with no id has `spacepath` only. `actor` is `_anfs_ev_actor`'s,
+  `session` `CLAUDE_CODE_SESSION_ID`.
 - **Atomic, no locks**, as the event log: at most 4096 bytes (more is refused, 1), one `cat >>`.
   Never rewritten. No event type yet (anfs-io/events waits on its v1.1.0): the file is the record.
 - **In a dispatched run** (`ANFS_RUN` set) STATE is outside the run's sandbox and no spool takes
@@ -3813,7 +3813,7 @@ copying a newer one), and the bats run them.
 ```
 {"specversion":"1.0","id":"<UUIDv7>","source":"/anfs/spaces/<space id>","type":"io.anfs.source.updated",
  "subject":"anfs/kernel","time":"2026-10-23T17:03:17.480Z","datacontenttype":"application/json",
- "actor":"claude:2e9431a0","actorspace":"<space id>","actorrole":"maintainer","spacepath":"anfs",
+ "actor":"claude:2e9431a0","spacepath":"anfs",
  "anfsv":1,"data":{"from":"<sha>","to":"<sha>"}}
 ```
 
@@ -3844,16 +3844,16 @@ copying a newer one), and the bats run them.
   cached in `$ANFS_STATE_HOME/actors/declared`, read again when ppm installs, upgrades or removes
   a package or a declaring `package.yml` changes; no hook, so the runs anfsd starts have it too);
   else a harness that sets `AI_AGENT` its part before the first `_`; else `shell:$USER`. Other
-  harnesses set `ANFS_ACTOR` (dispatch does). `ANFS_AS=<space
-  path>/<role>` gives `actorspace` (that space's id) and `actorrole`. These are what the writer
-  says: a claim. Only for a dispatched run does anyone attest them (next).
+  harnesses set `ANFS_ACTOR` (dispatch does). There is no role (spec 0.52.0 retired `actorrole`,
+  anfs-5biq8): who acted is the session, and the writer writes no `actorspace`. These are what the
+  writer says: a claim. Only for a dispatched run does anyone attest them (next).
 - **A dispatched run's events** (02d): anfsd sets `ANFS_EVENT_SPOOL` to the run's own spool
   (`~/.local/state/anfsd/runs/<run id>/events/`), and `anfs_event_log` appends there instead of the log
   (same layout, `<scope>/<YYYY-MM>.jsonl`; a line may then be at most 4096 − 512 bytes, the room
   for the stamp). anfsd moves each line into the log with the run's identity **stamped**: `actor`
-  `<harness>:<last 8 of the run id>`, `actorspace` the rule's space, `actorrole` the role, and two
+  `<harness>:<last 8 of the run id>`, `actorspace` the rule's space, and two
   extensions: **`actorrun`**, the full run id, and **`actorclaimed`**, set only when the line said
-  another actor or role: what it said (`shell:roberto as tkj76y3nfx/person`). `actorclaimed` is a
+  another actor or space: what it said (`shell:roberto as tkj76y3nfx`). `actorclaimed` is a
   claim, never an identity; the actor is the stamp. Every other attribute keeps its bytes, `data`
   last. Refused (counted in the run's `run.json`, `events_refused`): `run.*` (anfsd's own), a line
   whose scope directory is not its `source`, more than `ANFSD_RUN_EVENTS_MAX` (1000) lines, and a
@@ -4117,8 +4117,8 @@ herdr, Firstmate. The commands are agm's ("agm: harnesses, sessions, the coordin
   claim had lost it; never ends the session). The space is the one at `.`. `agm session ls
   --coordinator=yes` lists the sessions holding one, `wsm ls` its HARNESS and LEASE.
 - **Events** (scope the space, subject `coordinator`, actor the caller's): `lease.claimed` (`claim
-  kind session pid from previous`; `from` free, released, expired, dead; `actorrole`
-  `coordinator`), `lease.released` (`claim reason`; `actorrole` `coordinator`), `lease.expired` (`claim holder why
+  kind session pid from previous`; `from` free, released, expired, dead), `lease.released`
+  (`claim reason`), `lease.expired` (`claim holder why
   renewed`, written by the taker just before its `lease.claimed`). No event for a renewal.
 - **`agm __listen [--type GLOB]... [--window 5s] [--max D] [--hook] --claim ID`** (plumbing, a
   harness adapter's): registers
@@ -4146,7 +4146,7 @@ herdr, Firstmate. The commands are agm's ("agm: harnesses, sessions, the coordin
   waits for the listener's rounds), `listen-idle.bats` (the CPU bound is the difference of a 7 s and
   a 2 s run, children included); `events.bats` (`--cursor`); `files.bats`
   (the lock, the atomic write). The wsm helper redirects every `XDG_*`, the anfs and wsm homes
-  and `XDG_RUNTIME_DIR`, unsets `ANFS_RUN`, `ANFS_EVENT_SPOOL`, `ANFS_ACTOR`, `ANFS_AS`,
+  and `XDG_RUNTIME_DIR`, unsets `ANFS_RUN`, `ANFS_EVENT_SPOOL`, `ANFS_ACTOR`,
   `CLAUDE*`, sets `ANFSD_STATE_HOME`, and `wsm_guard`
   fails a test whose STATE would resolve outside its temp directory. `wsm/tests/coordinator.bats`:
   `sh/20-tools/wsm.sh` in bash and zsh, the recorded coordinator policy (`agm.coordinator`: invalid forms, no id, dry run), and that wsm writes and reports no Claude Code settings. The adapter's and the
@@ -4432,7 +4432,7 @@ anfsd:
   `XDG_*` paths, `ANFS_*` (not `ANFS_WORK`, `ANFS_WORK_SAID` or the per-run names; `ANFSD_*` are
   the daemon's) and, for claude only, its credential (`ANTHROPIC_API_KEY`,
   `CLAUDE_CODE_OAUTH_TOKEN`). anfsd sets `TMPDIR`, `agm work env <job>`'s variables,
-  `ANFS_ACTOR=<harness>:<the run id's last 8>`, `ANFS_AS=<space path>/<role>`, `ANFS_RUN`,
+  `ANFS_ACTOR=<harness>:<the run id's last 8>`, `ANFS_RUN`,
   `ANFS_EVENT` (event.json), `ANFS_EVENT_SPOOL` (the run's spool, "Events"),
   `GIT_TERMINAL_PROMPT=0` and an empty `credential.helper` through `GIT_CONFIG_COUNT`/`KEY`/`VALUE`
   (after any the job sets: every helper of the system and global config is reset, macOS's
@@ -4585,7 +4585,7 @@ recipient space's log. An id is the full one or its last 8 characters.
 | `agm message answer <id> redispatch [--note T] [-y]` | unhandled work: `agm redispatch` of its event and rule (`--again` for stale, loop and an outcome left to the person; a run held for the rate leaves that hold); `--note` is appended to the run's prompt; an outcome's run continues in the same job |
 | `agm message answer <id> dismiss [--reason T] [-y]` | unhandled work: nobody will; `inbox.dismissed` with the answerer, a held run canceled |
 | `agm message answer <id> done [--reason T]` | a note or a report: handled, once (`message.answered`); asks nothing |
-| `agm message send --to SPACE [--kind note\|report] <text...>\|-` | a note (or a report) for SPACE's coordinator, `-` the text from stdin (at most 64 KiB): kept by agm, `message.sent` in SPACE's log (in the default wake set: its coordinator wakes). From is `ANFS_AS`, else the actor; the space at `.` is recorded beside it |
+| `agm message send --to SPACE [--kind note\|report] <text...>\|-` | a note (or a report) for SPACE's coordinator, `-` the text from stdin (at most 64 KiB): kept by agm, `message.sent` in SPACE's log (in the default wake set: its coordinator wakes). From is the actor (the session); the space at `.` is recorded beside it |
 | `agm message send --to person --ask merge\|install\|push --job J [--repo R]...` | an approval asked for a job worked in by hand (no run, no `verify:`, the person's), through `anfsd inbox ask`. Asked at or below a space's directory it is that space's (`--space <id>` to anfsd: its `approval.*` events in the space's log, where its coordinator wakes on them); elsewhere the host's |
 | `agm message summary [--json]` | what waits on the person, counted per space: anfsd's summary (`--json` its one line as written, a prompt hook's read on every prompt: agm's hot path) |
 
@@ -5732,7 +5732,7 @@ packages/pmm/tests`); the tests use the variables when they are set:
   `PMM_SOCK_DIR`, pmm refuses itself: under bats (`BATS_TEST_TMPDIR` set) the live directory, set
   or defaulted, is exit 69 before any command (`sock_dir_path`, `lib/pmm/core.sh`).
 - **A suite that sets `HOME` unsets what a run or a session leaves**: `ANFS_WORK`, and `ANFS_RUN`,
-  `ANFS_AS`, `ANFS_ACTOR`, `ANFS_SPACE`, `ANFS_EVENT_SPOOL` and a harness's variables, at the
+  `ANFS_ACTOR`, `ANFS_SPACE`, `ANFS_EVENT_SPOOL` and a harness's variables, at the
   top of the file or in the helper it loads. Under anfsd every run has them (`agm
   redispatch` refuses with `ANFS_RUN`), so a suite that inherits them fails only when dispatched.
   isolation.bats checks it.

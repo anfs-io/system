@@ -47,7 +47,7 @@ class PollerTest < UiTest
     poller = poller(tools)
     poller.apply(event("report.created", "r-20261023-1", { "to" => "file" },
                        source: "/anfs/spaces/tkj76y3nfx", spacepath: "anfs", actor: "acme-agent:2e9431a0",
-                       actorrole: "maintainer"))
+                       actorrole: "maintainer")) # retired in spec 0.52.0: not shown
     poller.apply(event("run.completed", "019a", {}, source: "/anfs/spaces/tkj76y3nfx", actor: "anfsd"))
 
     newest, oldest = poller.events.all.map(&:to_h)
@@ -55,7 +55,7 @@ class PollerTest < UiTest
                                                                     space: "tkj76y3nfx", by: "anfsd"
     assert_attributes Struct.new(*oldest.keys).new(*oldest.values),
                       type: "report.created", subject: "r-20261023-1", space: "anfs",
-                      by: "acme-agent:2e9431a0 as maintainer", time: Time.utc(2026, 10, 23, 19, 22, 7.804r).localtime
+                      by: "acme-agent:2e9431a0", time: Time.utc(2026, 10, 23, 19, 22, 7.804r).localtime
   end
 end
 
@@ -158,8 +158,8 @@ class PollerCoordinatorsTest < UiTest
     @poller.refresh(@spaces)
   end
 
-  def lease(verb, id, actor = "acme-agent:9f3e2d1c", role: "coordinator")
-    event("lease.#{verb}", role, {}, source: "/anfs/spaces/#{id}", actor:, actorrole: role)
+  def lease(verb, id, actor = "acme-agent:9f3e2d1c", subject: "coordinator")
+    event("lease.#{verb}", subject, {}, source: "/anfs/spaces/#{id}", actor:)
   end
 
   def holder(space) = @store.rows("spaces").find { it.space == space }.holder
@@ -185,10 +185,10 @@ class PollerCoordinatorsTest < UiTest
     assert_includes keys(queue), "spaces"
   end
 
-  test "changes nothing for another role, a space it does not list, or another event" do
+  test "changes nothing for another subject than coordinator, a space it does not list, or another event" do
     before = @store.rows("spaces")
 
-    @poller.apply(lease("claimed", "tkj76y3nfx", role: "reviewer"))
+    @poller.apply(lease("claimed", "tkj76y3nfx", subject: "reviewer"))
     @poller.apply(lease("claimed", "zzzzzzzzzz"))
     @poller.apply(event("report.created", "coordinator", {}, source: "/anfs/spaces/tkj76y3nfx"))
 

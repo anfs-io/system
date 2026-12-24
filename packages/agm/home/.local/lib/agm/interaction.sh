@@ -16,13 +16,13 @@
 # record. A line:
 #
 #   {"at":"<UTC, ms>Z","id":"<UUIDv7>","space":"<space id>","spacepath":"<wsm path>",
-#    "role":"<role>","actor":"<who>","session":"<CLAUDE_CODE_SESSION_ID>","kind":"<kind>",
+#    "actor":"<who>","session":"<CLAUDE_CODE_SESSION_ID>","kind":"<kind>",
 #    "layers":["<layer>",...],"what":"...","why":"...","cost":"...","rot":"<rot>","links":[...]}
 #
 # Optional members are left out when they have no value. WHERE it is created from is resolved as an
 # event's is (anfs_event_log, events.sh): ANFS_SPACE (a space path), else the nearest space.yml at or
-# above the current directory, else the machine scope (no space members). The role is ANFS_AS's
-# (<space path>/<role>), the actor events.sh's (_anfs_ev_actor). Text is one line, valid UTF-8,
+# above the current directory, else the machine scope (no space members). The actor is events.sh's
+# (_anfs_ev_actor). Text is one line, valid UTF-8,
 # no control character (events.sh's _anfs_ev_text_ok).
 #
 # IN A DISPATCHED RUN (ANFS_RUN set) STATE is outside the run's sandbox and there is no spool type
@@ -42,8 +42,8 @@ as they are met, read back to shape the contract"
 cli_cmd "interaction new" "Create one candidate
 
 Create one candidate: a line appended to
-~/.local/state/agm/interactions/<YYYY-MM>.jsonl, with the space and role it
-is run from and the session. Changes nothing else and asks nobody. In a
+~/.local/state/agm/interactions/<YYYY-MM>.jsonl, with the space it is run
+from and the session. Changes nothing else and asks nobody. In a
 dispatched run it prints the line instead (a warning, exit 0)" \
   --opt "--kind INTERACTION-KIND: ask, dialogue, relay, workaround or other (required)" \
   --opt "--layers LAYERS: The layers it is between, comma-separated: anfs,cnfs (required)" \
@@ -79,7 +79,7 @@ _ai_member() {
 cmd_interaction_new() {
   local kind="${CLI_OPT[kind]:-}" layers="${CLI_OPT[layers]:-}" what="${CLI_OPT[what]:-}"
   local why="${CLI_OPT[why]:-}" cost="${CLI_OPT[cost]:-}" rot="${CLI_OPT[rot]:-}" links="${CLI_OPT[link]:-}"
-  local l arr="" sid="" spath="" role="" actor us ms t id file n
+  local l arr="" sid="" spath="" actor us ms t id file n
   local -a ls=()
   [[ -n "$kind" ]] || cli_usage_err "--kind is required ($AGM_INTERACTION_KINDS)"
   [[ " $AGM_INTERACTION_KINDS " == *" $kind "* ]] || cli_usage_err "--kind is one of: $AGM_INTERACTION_KINDS"
@@ -107,11 +107,6 @@ cmd_interaction_new() {
   elif anfs_event_space_at "$PWD"; then sid="$ANFS_EV_SID" spath="$ANFS_EV_SPATH"
   fi
   if [[ -n "$spath" ]]; then _anfs_ev_text_ok "$spath" spacepath || spath=""; fi
-  if [[ -n "${ANFS_AS:-}" ]]; then
-    role="${ANFS_AS##*/}"
-    [[ "$ANFS_AS" == */* && "$role" =~ ^[a-z0-9][a-z0-9._-]*$ ]] ||
-      { anfs_warn "ANFS_AS=$ANFS_AS is not <space path>/<role>: created without a role"; role=""; }
-  fi
   _anfs_ev_actor; actor="$REPLY"
 
   if [[ -n "${ANFS_EVENT_TEST_MS:-}" ]]; then ms="$ANFS_EVENT_TEST_MS"
@@ -124,7 +119,6 @@ cmd_interaction_new() {
   _IX_LINE="{\"at\":\"$t\",\"id\":\"$id\""
   _ai_member space "$sid"
   _ai_member spacepath "$spath"
-  _ai_member role "$role"
   _ai_member actor "$actor"
   _ai_member session "${CLAUDE_CODE_SESSION_ID:-}"
   _ai_member kind "$kind"
@@ -167,7 +161,7 @@ _ai_list() {
 }
 
 cmd_interaction_list() {
-  local since="" f line at sp sid role lay k rot row
+  local since="" f line at sp sid lay k rot row
   local -a lines=() rows=() recs=()
   if [[ -n "${CLI_OPT[since]:-}" ]]; then
     anfs_event_since "${CLI_OPT[since]}" || cli_usage_err "--since takes 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]]"
@@ -188,8 +182,7 @@ cmd_interaction_list() {
       _ai_list layers "$line"; lay="${REPLY//,/ }"
       _anfs_ev_attr spacepath "$line"; sp="$REPLY"
       _anfs_ev_attr space "$line"; sid="$REPLY"
-      _anfs_ev_attr role "$line"; role="$REPLY"
-      sp="${sp:-${sid:-machine}}${role:+ as $role}"
+      sp="${sp:-${sid:-machine}}"
       _anfs_ev_attr rot "$line"; rot="$REPLY"
       _anfs_ev_attr what "$line"
       row="$(anfs_row "${at:0:19}Z" "$sp" "$k" "$lay" "$rot" "$REPLY")"

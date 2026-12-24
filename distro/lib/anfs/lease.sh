@@ -38,8 +38,8 @@
 # renewal, even when the pid lives).
 #
 # EVENTS (scope the lease's space, subject coordinator, actor the caller's: events.sh's
-# _anfs_ev_actor): lease.claimed (claim kind session pid from previous; actorrole coordinator),
-# lease.released (claim reason; actorrole coordinator), lease.expired (claim holder why renewed:
+# _anfs_ev_actor): lease.claimed (claim kind session pid from previous), lease.released (claim
+# reason), lease.expired (claim holder why renewed:
 # written by the taker just before its lease.claimed). No event for a renewal.
 #
 # TIME: _anfs_lease_now, the epoch seconds; with ANFS_TEST=1, ANFS_LEASE_NOW (a number, or @FILE:
@@ -117,8 +117,7 @@ anfs_pid_start() {
 
 # --- the file ---------------------------------------------------------------------------------
 
-# What a lease is of: the space's coordinator. Its files' name, its events' subject and the
-# actorrole its holder's lease events carry
+# What a lease is of: the space's coordinator. Its files' name and its events' subject
 ANFS_LEASE_OF=coordinator
 
 # The paths of <space id>'s coordinator lease: _L_DIR _L_FILE _L_CURSOR _L_PENDING _L_LOCK
@@ -243,17 +242,6 @@ _anfs_lease_lock() {
   return 1
 }
 
-# Log a lease event into the space at <dir>; with <as> true, as the space's coordinator (actorrole)
-_anfs_lease_event_log() {
-  local dir="$1" as="$2"
-  shift 2
-  if [[ "$as" == true && -n "$L_SPATH_LOG" ]]; then
-    ANFS_AS="$L_SPATH_LOG/$ANFS_LEASE_OF" anfs_event_log --at "$dir" "$@"
-  else
-    anfs_event_log --at "$dir" "$@"
-  fi
-}
-
 # --- claim, renew, release --------------------------------------------------------------------
 
 # Take the coordinator of the space <space id> (path <space path>, directory <space dir>) for the holder
@@ -265,7 +253,7 @@ _anfs_lease_event_log() {
 anfs_lease_claim() {
   local sid="$1" spath="$2" sdir="$3" kind="$4" session="$5" pid="$6" ttl="$7" wttl="$8"
   local now iso pstart actor from previous rc=0 old_claim="" old_actor old_renewed why
-  ANFS_LEASE_WHY="" L_SPATH_LOG="$spath"
+  ANFS_LEASE_WHY=""
   anfs_lease_paths "$sid"
   anfs_pid_start "$pid" || { ANFS_LEASE_WHY="no process $pid"; return 1; }
   pstart="$REPLY"
@@ -312,10 +300,10 @@ anfs_lease_claim() {
     anfs_event_cursor_init "$_L_CURSOR" || anfs_warn "cannot write $(anfs_display "$_L_CURSOR"): the next listen starts from now"
   fi
   if [[ -n "$old_claim" ]]; then
-    _anfs_lease_event_log "$sdir" false --severity warn lease.expired "$ANFS_LEASE_OF" claim="$old_claim" holder="$old_actor" why="$why" renewed="$old_renewed"
+    anfs_event_log --at "$sdir" --severity warn lease.expired "$ANFS_LEASE_OF" claim="$old_claim" holder="$old_actor" why="$why" renewed="$old_renewed"
   fi
   local claim="$L_CLAIM"
-  _anfs_lease_event_log "$sdir" true lease.claimed "$ANFS_LEASE_OF" claim="$claim" kind="$kind" session="$session" \
+  anfs_event_log --at "$sdir" lease.claimed "$ANFS_LEASE_OF" claim="$claim" kind="$kind" session="$session" \
     pid="$pid" from="$from" ${previous:+previous="$previous"}
   anfs_unlock "$_L_LOCK"
   REPLY="$claim"
@@ -351,7 +339,7 @@ anfs_lease_renew() {
 # Usage: anfs_lease_release <space id> <space path> <space dir> <claim> <reason>
 anfs_lease_release() {
   local sid="$1" spath="$2" sdir="$3" claim="$4" reason="$5"
-  ANFS_LEASE_WHY="" L_SPATH_LOG="$spath"
+  ANFS_LEASE_WHY=""
   anfs_lease_paths "$sid"
   [[ -e "$_L_FILE" ]] || return 0
   _anfs_lease_lock || return 1
@@ -367,7 +355,7 @@ anfs_lease_release() {
     ANFS_LEASE_WHY="cannot write $(anfs_display "$_L_FILE")"
     return 1
   fi
-  _anfs_lease_event_log "$sdir" true lease.released "$ANFS_LEASE_OF" claim="$claim" reason="$reason"
+  anfs_event_log --at "$sdir" lease.released "$ANFS_LEASE_OF" claim="$claim" reason="$reason"
   anfs_unlock "$_L_LOCK"
 }
 
