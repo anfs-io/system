@@ -587,13 +587,21 @@ machine_events() {
   git -C "$CORE_SRC" config core.hooksPath "$T/sources/core/distro/lib/anfs/git-hooks"
   run work new h kernel
   [ "$status" -eq 0 ]
-  [[ "$output" == *"core.hooksPath moved to"*"does not exist)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"core.hooksPath moved to"*"(from $T/sources/core/distro/lib/anfs/git-hooks)"* ]] || { echo "$output"; false; }
   [ "$(git -C "$ANFS_WORK_HOME/h/kernel" config --get core.hooksPath)" = "$ANFS_LIB/git-hooks" ]
   # a missing path of the repo's own: said, left alone
   git -C "$CORE_SRC" config core.hooksPath "$T/gone"
   run work new h2 kernel
   [[ "$output" == *"core.hooksPath"*"does not exist: no git hook runs there"* ]] || { echo "$output"; false; }
   [ "$(git -C "$CORE_SRC" config --get core.hooksPath)" = "$T/gone" ]
+}
+
+@test "with the runner's fixed place there (anfs/core's link), a job moves a source off a checkout's runner to it" {
+  mkdir -p "$HOME/.local/lib"; ln -s "$ANFS_LIB/git-hooks" "$HOME/.local/lib/anfs-git-hooks"
+  git -C "$CORE_SRC" config core.hooksPath "$ANFS_LIB/git-hooks"
+  run work new h kernel
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$CORE_SRC" config --get core.hooksPath)" = "$HOME/.local/lib/anfs-git-hooks" ]
 }
 
 @test "completion: jobs from the file names" {

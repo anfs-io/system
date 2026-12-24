@@ -112,7 +112,9 @@ in the resource, the benchmark set is timed (minutes) and compared with
 the last release's rows (vrm perf): over +20% warns, over +100% stops
 the release, unless --perf-why says why it goes on (the record and the
 notes say it). A gate again keeps the cut's timings (--perf-again: time
-them again). Exit 1 when the gate stops it." \
+them again). Every part's repo must run the git hooks (its core.hooksPath
+there, core's runner in it): one that does not fails the gate, naming
+the fix (anfs hook install). Exit 1 when the gate stops it." \
   --arg "release" \
   --opt "-n --dry-run: Say the findings; write nothing" \
   --opt "--perf-why text: Go on past a performance failure, saying why" \
@@ -551,6 +553,7 @@ cmd_gate() {
   jq -e '(.steps // []) | any(.stage == "freeze" and .outcome != "failed")' <<< "$VST" >/dev/null &&
     anfs_fail_next 1 "vrm freeze $VR_NAME" "$VR_NAME $VR_VERSION: its freeze has begun; the gate is behind it"
   _vr_unmoved
+  _vr_hooks
   _vr_plugin_seam gate
   _vr_rsm_store_args
   since=$(jq -r '.cut.from.at' <<< "$VST") until=$(jq -r '.cut.to.at' <<< "$VST")

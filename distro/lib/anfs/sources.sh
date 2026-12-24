@@ -36,8 +36,8 @@
 #   GITSRC_DIRS           top-level directories `source list` reports a source as providing
 #   GITSRC_STATE_DIR      where the last merged view is recorded (sources.view): with anfs_event_log
 #                         loaded, every difference since is an event (gitsrc_view_sync)
-#   GITSRC_HOOKS_RUNNER   core's git hook runner (anfs: the loaded library's git-hooks): `source
-#                         update` points a core.hooksPath naming a runner no longer there at it
+#   GITSRC_HOOKS_REPAIR   true: `source update` points a source's core.hooksPath that names core's
+#                         runner elsewhere at its fixed place (repo.sh's anfs_repo_hooks_repair)
 #
 # The machine's list and the tool's own are organisations, keyed by label:
 #
@@ -579,7 +579,7 @@ gitsrc_list_rows() {
 # (source update moves core's runner; another path is the repo's own, set again by hand)
 _gitsrc_hooks_warn() {
   local name="$1" path="$2" dir="$3"
-  if [[ "${path%/}" == */lib/anfs/git-hooks ]]; then
+  if anfs_repo_hooks_core "$path"; then
     _gitsrc_warn "$name: core.hooksPath $(_gitsrc_disp "$path") does not exist: no git hook runs there ($GITSRC_TOOL source update $name repairs it)"
   else
     _gitsrc_warn "$name: core.hooksPath $(_gitsrc_disp "$path") does not exist: no git hook runs there (point it at its hooks: git -C $(_gitsrc_disp "$dir") config core.hooksPath <dir>)"
@@ -1950,20 +1950,27 @@ gitsrc_update() {
   $all_updated
 }
 
-# Each source (of those named; every one when none is) whose core.hooksPath is core's runner where
-# it no longer is (anfs_repo_hooks_repair: core moved, anfs-mku3m) pointed at GITSRC_HOOKS_RUNNER,
-# the runner of the library this run loaded, a line each; one whose missing hooks path is no
-# runner of core's is warned of, left alone. Linked checkouts too: their config is theirs, and
-# nothing else repairs it. Not on --auto: a change to a repo's config is said.
+# Each source (of those named; every one when none is) whose core.hooksPath names core's runner
+# elsewhere than its fixed place (anfs_repo_hooks_repair: one no longer there, core having moved,
+# anfs-mku3m; or a checkout's own, before it goes stale) pointed at the runner anfs_repo_hooks_runner
+# gives, a line each; one whose missing hooks path is no runner of core's is warned of, left alone.
+# Linked checkouts too: their config is theirs, and nothing else repairs it. Not on --auto: a
+# change to a repo's config is said.
 _gitsrc_hooks_repair() {
-  local wanted=" $* " i name dir
-  [[ -n "${GITSRC_HOOKS_RUNNER:-}" ]] || return 0
+  local wanted=" $* " i name dir runner
+  [[ "${GITSRC_HOOKS_REPAIR:-false}" == true ]] || return 0
+  anfs_repo_hooks_runner; runner="$REPLY"
+  [[ -n "$runner" ]] || return 0
   for i in "${!GITSRC_NAMES[@]}"; do
     name="${GITSRC_NAMES[$i]}"; gitsrc_subdir "$name"; dir="$GITSRC_REPOS_DIR/$REPLY"
     [[ $# -eq 0 || "$wanted" == *" $name "* ]] || continue
     [[ -d "$dir/.git" || -f "$dir/.git" ]] || continue
-    if anfs_repo_hooks_repair "$dir" "$GITSRC_HOOKS_RUNNER"; then
-      echo "$name: core.hooksPath moved to $(_gitsrc_disp "$GITSRC_HOOKS_RUNNER") ($(_gitsrc_disp "$REPLY") does not exist)"
+    if anfs_repo_hooks_repair "$dir" "$runner"; then
+      if [[ "$ANFS_REPO_HOOKS" == missing ]]; then
+        echo "$name: core.hooksPath moved to $(_gitsrc_disp "$runner") ($(_gitsrc_disp "$REPLY") does not exist)"
+      else
+        echo "$name: core.hooksPath moved to $(_gitsrc_disp "$runner") (from $(_gitsrc_disp "$REPLY"), core's checkout)"
+      fi
     elif [[ "$ANFS_REPO_HOOKS" == missing ]]; then
       _gitsrc_hooks_warn "$name" "$REPLY" "$dir"
     fi
@@ -2250,9 +2257,9 @@ anfs_gitsrc_env() {
   GITSRC_CACHE_DIR="$ANFS_CACHE_HOME"
   GITSRC_STATE_DIR="$ANFS_STATE_HOME"
   GITSRC_LINK_LOCAL=false
-  # core's git hook runner, in the library this run loaded: where source update points a source's
-  # core.hooksPath that names a runner no longer there (_gitsrc_hooks_repair)
-  GITSRC_HOOKS_RUNNER="${ANFS_LIB_INSTALLED:+$ANFS_LIB_INSTALLED/git-hooks}"
+  # source update points a source's core.hooksPath naming core's runner elsewhere at its fixed
+  # place (_gitsrc_hooks_repair)
+  GITSRC_HOOKS_REPAIR=true
   # every resource kind of the kinds register (paths.sh), core's and the installed packages'
   local k
   GITSRC_DIRS=""

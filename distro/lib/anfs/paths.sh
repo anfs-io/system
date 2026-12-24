@@ -43,6 +43,13 @@ ANFS_LIB_ROOT="$HOME/.local/lib"
 # runner and `anfs shell init` name, never a job's
 ANFS_LIB_INSTALLED="${_ANFS_LIB_FROM:-${BASH_SOURCE[0]%/*}}"
 case "$ANFS_LIB_INSTALLED" in */../*|*/./*) ANFS_LIB_INSTALLED=$(cd "$ANFS_LIB_INSTALLED" && pwd) ;; esac
+# core's git hook runner at one fixed place, the path a repo's core.hooksPath names (core AGENTS.md,
+# "Git hooks"): anfs/core's link to the installed library's git-hooks/, which ppm makes and a move
+# of core makes again (lib/anfs/rename.sh moves every link into a checkout), so a hooks path never
+# names core's checkout and cannot go stale when core moves (anfs-3ba3w). Not ~/.local/lib/anfs:
+# that was the library's own directory link before the library was found from the anfs on PATH,
+# and one left on a machine would put this link inside core's checkout
+ANFS_GIT_HOOKS="$ANFS_LIB_ROOT/anfs-git-hooks"
 
 # ANFS_WORK=<job> (work.sh): the installed paths.sh hands over to the job's, which then is the
 # lib/anfs every tool sources the rest from (ANFS_LIB_DIR). Not set: nothing here runs.

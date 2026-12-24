@@ -207,3 +207,15 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   git -C "$SOURCES/a/anfs" worktree add -q -b job "$T/wt" main
   [ "$(git -C "$T/wt" rev-parse --git-path hooks)" = "$ANFS_LIB/git-hooks" ]
 }
+
+@test "update: with the runner's fixed place there (anfs/core's link), a source on a checkout's runner is moved to it, and said" {
+  source_of a
+  mkdir -p "$HOME/.local/lib"; ln -s "$ANFS_LIB/git-hooks" "$HOME/.local/lib/anfs-git-hooks"
+  git -C "$SOURCES/a/anfs" config core.hooksPath "$ANFS_LIB/git-hooks"
+  run "$ANFS" source update a/anfs </dev/null
+  [ "$status" -eq 0 ]
+  grep -qx "a/anfs: core.hooksPath moved to ~/.local/lib/anfs-git-hooks (from $ANFS_LIB/git-hooks, core's checkout)" <<< "$output" || { echo "$output"; false; }
+  [ "$(git -C "$SOURCES/a/anfs" config core.hooksPath)" = "$HOME/.local/lib/anfs-git-hooks" ]
+  run "$ANFS" source update a/anfs </dev/null
+  [[ "$output" != *"core.hooksPath moved"* ]]
+}

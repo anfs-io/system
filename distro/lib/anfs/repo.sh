@@ -146,17 +146,36 @@ anfs_repo_hooks() {
   if [[ -d "$REPLY" ]]; then ANFS_REPO_HOOKS=ok; else ANFS_REPO_HOOKS=missing; fi
 }
 
-# A clone whose core.hooksPath is core's runner where it no longer is (a missing directory ending
-# lib/anfs/git-hooks: core moved, or another install's library went) pointed at <runner>, the
-# runner of the library this run loaded. True when it moved it (REPLY the old path); false when
-# there was nothing to move (anfs_repo_hooks's ANFS_REPO_HOOKS says what it is: a missing path
-# that is no runner of core's is the repo's own, left alone), or <runner> is not there, or git
-# could not write the config. Worktrees share the config: one move covers them all.
+# True when <path> names core's git hook runner, wherever it is or was: its fixed place
+# (ANFS_GIT_HOOKS, ~/.local/lib/anfs-git-hooks) or a library's git-hooks/ (a checkout's
+# distro/lib/anfs, Homebrew's <prefix>/lib/anfs)
+anfs_repo_hooks_core() {
+  local p="${1%/}"
+  [[ "$p" == */lib/anfs/git-hooks || ( -n "${ANFS_GIT_HOOKS:-}" && "$p" == "${ANFS_GIT_HOOKS%/}" ) ]]
+}
+
+# The runner a repo's core.hooksPath should name, into REPLY: its fixed place (ANFS_GIT_HOOKS,
+# anfs/core's link) when that leads to a runner, else the installed library's own git-hooks/ (no
+# anfs/core installed yet: a path that goes stale when core moves, repaired once the link is there)
+anfs_repo_hooks_runner() {
+  if [[ -n "${ANFS_GIT_HOOKS:-}" && -x "$ANFS_GIT_HOOKS/run" ]]; then REPLY="$ANFS_GIT_HOOKS"
+  else REPLY="${ANFS_LIB_INSTALLED:+$ANFS_LIB_INSTALLED/git-hooks}"
+  fi
+}
+
+# A clone whose core.hooksPath names core's runner (anfs_repo_hooks_core) somewhere other than
+# <runner> (anfs_repo_hooks_runner's), pointed at <runner>, when the path it names is not there
+# (core moved: anfs-mku3m) or <runner> is the fixed place (a checkout's path is moved off before
+# it goes stale). True when it moved it (REPLY the old path); false when there was nothing to move
+# (anfs_repo_hooks's ANFS_REPO_HOOKS says what it is: a path of the repo's own, missing or not, is
+# left alone), <runner> is no runner, or git could not write the config. Worktrees share the
+# config: one move covers them all.
 anfs_repo_hooks_repair() {
-  local dir="$1" runner="$2" old
+  local dir="$1" runner="${2%/}" old
   anfs_repo_hooks "$dir"
   old="$REPLY"
-  [[ "$ANFS_REPO_HOOKS" == missing && "${old%/}" == */lib/anfs/git-hooks && -d "$runner" ]] || return 1
+  [[ -n "$old" && "${old%/}" != "$runner" && -x "$runner/run" ]] && anfs_repo_hooks_core "$old" || return 1
+  [[ "$ANFS_REPO_HOOKS" == missing || ( -n "${ANFS_GIT_HOOKS:-}" && "$runner" == "${ANFS_GIT_HOOKS%/}" ) ]] || return 1
   git -C "$dir" config --local core.hooksPath "$runner" 2>/dev/null || return 1
   REPLY="$old"
 }

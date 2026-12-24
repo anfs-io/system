@@ -268,6 +268,21 @@ op_pkg() {
   [ -L "$HOME/vaults/apex" ]
 }
 
+@test "src: anfs/core's link to the git hook runner's fixed place (paths.sh's ANFS_GIT_HOOKS), from its own package.yml" {
+  local core="$BATS_TEST_DIRNAME/../../core/package.yml" entry
+  export ANFS_LIB_INSTALLED
+  ANFS_LIB_INSTALLED=$(cd -P "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd -P)
+  entry=$(yq -o json -I0 '[.links[] | select(has("src"))]' "$core")
+  pkg user coreish "links: $entry"
+  run cmd_install user/coreish
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/.local/lib/anfs-git-hooks" ]
+  [ "$(cd -P "$HOME/.local/lib/anfs-git-hooks" && pwd -P)" = "$ANFS_LIB_INSTALLED/git-hooks" ]
+  [ -x "$HOME/.local/lib/anfs-git-hooks/run" ]
+  # the path a repo's core.hooksPath names is that link (paths.sh)
+  [ "$(HOME="$HOME" bash -c 'source "$1/paths.sh" >/dev/null 2>&1; echo "$ANFS_GIT_HOOKS"' _ "$ANFS_LIB_INSTALLED")" = "$HOME/.local/lib/anfs-git-hooks" ]
+}
+
 @test "src: a missing src is said and not made; on another platform it is off" {
   pkg user obsidian "links: [{src: '$BATS_TEST_TMPDIR/nowhere', dest: vaults/apex}]"
   run cmd_install user/obsidian

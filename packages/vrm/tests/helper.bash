@@ -13,6 +13,7 @@
 #   each, an item done that they name.
 #   With TAP_URL set (acme_tap): core's part has a formula, Formula/acme.rb in acme/homebrew-tap
 #   (~/spaces/acme/homebrew-tap, a repo of the space, with a bare remote), its url TAP_URL.
+#   Each part's repo has core.hooksPath at HOOKS_STUB, a runner with no hooks in it (vrm gate).
 
 load "${BATS_TEST_DIRNAME}/../../rsm/tests/helper.bash"
 
@@ -101,6 +102,10 @@ acme_release() {
   commit_at mine 5400 "$(printf 'app: the api\n\nDsm-Item: acme-d0n1')" packages/app/api.sh 'api\n' packages/app/README.md '# app\n'
   commit_at "$s" 7200 "$(printf 'acme-d0n1: done\n\nDsm-Item: acme-d0n1')" \
     items/acme-d0n1-the-api.md "$(item acme-d0n1 'The API' plan done 'unit: core\n')"
+  # each part's repo wired to a runner, as vrm gate wants (its run, and no hook in it: git runs none)
+  HOOKS_STUB="$BATS_TEST_TMPDIR/git-hooks"
+  mkdir -p "$HOOKS_STUB"; printf '#!/bin/sh\nexit 0\n' > "$HOOKS_STUB/run"; chmod +x "$HOOKS_STUB/run"
+  for r in spaces/acme/events spaces/acme/runtime mine; do git -C "$HOME/$r" config core.hooksPath "$HOOKS_STUB"; done
   rm -f "$HOME/.cache/dsm/stores.tsv"
   cd "$HOME/spaces/acme/docs" || return 1
 }

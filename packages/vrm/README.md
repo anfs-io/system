@@ -14,7 +14,8 @@ A release goes through four stages. vrm writes each one to the release's state a
    stop the release. That is a setting: the resource's `gate.waits`. The person may go on past
    them: the gate asks at a terminal, and `-y` goes on without one; the release's record names the
    override and the findings it passed. When the gate passes, rsm writes the release notes into
-   the store.
+   the store. Every part's repo must run the git hooks (its `core.hooksPath` there, core's
+   runner in it): one that does not fails the gate before the reconcile, naming the fix.
 3. **Freeze.** vrm goes through the parts in order. For each one it first reads the part's last
    CI run at the commit the cut found (GitHub Actions'): a failure stops the freeze before the
    part is changed, asked first at a terminal, and `-y` tags anyway (the step `waived`, in the
@@ -48,7 +49,7 @@ It depends on anfs/core and anfs/rsm, and reads the docs store through dsm.
 | `vrm show <release>` | One resource: its parts, notes and gate, and where each part's checkout is |
 | `vrm status <release>` | The release under way: `STAGE PART STEP OUTCOME DETAIL` |
 | `vrm cut <release> [-n] [-f] [--version X.Y.Z]` | Start a release: its window and its version (default: the resource's, without its pre-release) |
-| `vrm gate <release> [-n] [-y]` | Reconcile the window (`rsm run`). Blocking findings stop it, unless the person goes on past them (asked; `-y`) |
+| `vrm gate <release> [-n] [-y]` | Reconcile the window (`rsm run`). Blocking findings stop it, unless the person goes on past them (asked; `-y`). A part whose repo runs no git hooks (no `core.hooksPath`, one not there, no runner in it) fails it, naming `anfs hook install <dir>...` |
 | `vrm freeze <release> [-n] [-y]` | Check each part's CI, version, tag and push it in order, watch its tag's run and wait for what it releases, set a tap's formula. `-n` lists the steps left, and prints the formula as it would be; `-y` goes on past a failed CI or a stopped gate |
 | `vrm perf <release> [--last] [--host=H]` | The performance history: `RELEASE DATE HOST BENCHMARK SIZE MS`, `--last` the last release's rows (of `--host`'s host when it names one) |
 | `vrm head <release> <part> [commit]` | Record a part's new head (default: its branch's now) in the release under way, once its freeze has begun |

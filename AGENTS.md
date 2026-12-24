@@ -1631,7 +1631,9 @@ anfs-0ha10's, calls `anfs upgrade` through RPC.
 ## Git hooks
 
 core ships a thin git hook runner, the installed anfs's `lib/anfs/git-hooks/` (`run`, and `pre-commit`,
-`commit-msg`, `pre-push` links to it); a repo uses it through its own `core.hooksPath`, set by
+`commit-msg`, `pre-push` links to it), at one fixed place, `~/.local/lib/anfs-git-hooks` (paths.sh's
+`ANFS_GIT_HOOKS`: anfs/core's `links:` entry to it, which ppm makes and a move of core makes again);
+a repo uses it through its own `core.hooksPath`, which names that fixed place, set by
 `anfs hook install <repo>` (anfs/dev's, the builder package: its `ANFS_HOOKS_REPOS`, the repos it
 wires when none is named), never the global one. The runner runs the
 repo's own `.git/hooks/<hook>` first, then every package's piece, `~/.local/lib/anfs.d/<package>/hooks/<hook>`
@@ -1655,14 +1657,18 @@ whether it applies, so a repo none applies to is untouched.
   (`vrm.bump off`). A bump commits `versions: ...` and refuses the push with `bumped: push
   again`; `anfs source push` and `wsm repo push` push once more.
 
-A repo's `core.hooksPath` is an absolute path, so it goes stale when core moves (sources/core to
-sources/anfs/kernel, anfs-mku3m): git then runs no hook at all, and says nothing. `anfs source
-list` warns of a source whose hooks path is not there (its `hooks` key: none, ok, missing),
-`anfs source show` names it (Git hooks), and `anfs source update` moves one that names core's
-runner (`…/lib/anfs/git-hooks`) to the loaded library's (lib/anfs/repo.sh's
-`anfs_repo_hooks_repair`); a missing path of the repo's own is said, never changed. Worktrees
-share the config, so one move covers a source's jobs. `agm work` wires a job's worktree only by
-moving a source on a runner no longer there to the runner.
+A `core.hooksPath` naming core's checkout went stale when core moved (sources/core to
+sources/anfs/kernel, anfs-mku3m): git then runs no hook at all, and says nothing. So it names the
+fixed place, never a checkout (lib/anfs/repo.sh's `anfs_repo_hooks_runner`: the fixed place when
+its link leads to a runner, else the installed library's own). `anfs source list` warns of a
+source whose hooks path is not there (its `hooks` key: none, ok, missing), `anfs source show`
+names it (Git hooks), and `anfs source update` moves one naming core's runner elsewhere (missing,
+or a checkout's) to the fixed place (`anfs_repo_hooks_repair`); a path of the repo's own is said
+when missing, never changed. Worktrees share the config, so one move covers a source's jobs.
+`agm work` wires a job's worktree only by moving a source on core's runner elsewhere to the
+runner. `vrm gate` fails when a
+part's repo runs no hooks (no hooks path, one not there, or no `run` in it), naming
+`anfs hook install <dir>...`.
 
 ## wsm: spaces
 

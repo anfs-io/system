@@ -148,6 +148,7 @@ push_more() {
   anfs_repo_hooks "$T/r"
   [ "$ANFS_REPO_HOOKS" = none ] && [ -z "$REPLY" ]
   mkdir -p "$T/r/.hooks" "$T/new/lib/anfs/git-hooks"
+  printf '#!/bin/sh\n' > "$T/new/lib/anfs/git-hooks/run"
   git -C "$T/r" config core.hooksPath .hooks
   anfs_repo_hooks "$T/r"
   [ "$ANFS_REPO_HOOKS" = ok ] && [ "$REPLY" = "$T/r/.hooks" ]
@@ -155,8 +156,9 @@ push_more() {
   git -C "$T/r" config core.hooksPath "~/old/lib/anfs/git-hooks"
   anfs_repo_hooks "$T/r"
   [ "$ANFS_REPO_HOOKS" = missing ] && [ "$REPLY" = "$T/old/lib/anfs/git-hooks" ]
-  # to a runner that is not there: nothing
-  not anfs_repo_hooks_repair "$T/r" "$T/none/lib/anfs/git-hooks"
+  # to a directory with no runner (run, executable) in it: nothing
+  not anfs_repo_hooks_repair "$T/r" "$T/new/lib/anfs/git-hooks"
+  chmod +x "$T/new/lib/anfs/git-hooks/run"
   anfs_repo_hooks_repair "$T/r" "$T/new/lib/anfs/git-hooks"
   [ "$REPLY" = "$T/old/lib/anfs/git-hooks" ]
   [ "$(git -C "$T/r" config core.hooksPath)" = "$T/new/lib/anfs/git-hooks" ]
@@ -164,6 +166,27 @@ push_more() {
   git -C "$T/r" config core.hooksPath "$T/gone"
   not anfs_repo_hooks_repair "$T/r" "$T/new/lib/anfs/git-hooks"
   [ "$ANFS_REPO_HOOKS" = missing ] && [ "$(git -C "$T/r" config core.hooksPath)" = "$T/gone" ]
+}
+
+@test "hooks: the runner's fixed place (ANFS_GIT_HOOKS) when it leads to a runner; a checkout's working runner is moved there, not to another checkout's" {
+  git init -q "$T/r"
+  mkdir -p "$T/core/lib/anfs/git-hooks" "$T/other/lib/anfs/git-hooks"
+  printf '#!/bin/sh\n' > "$T/core/lib/anfs/git-hooks/run"; cp "$T/core/lib/anfs/git-hooks/run" "$T/other/lib/anfs/git-hooks/run"
+  chmod +x "$T/core/lib/anfs/git-hooks/run" "$T/other/lib/anfs/git-hooks/run"
+  ANFS_LIB_INSTALLED="$T/core/lib/anfs" ANFS_GIT_HOOKS="$T/lib/anfs-git-hooks"
+  # no link yet: the installed library's own
+  anfs_repo_hooks_runner
+  [ "$REPLY" = "$T/core/lib/anfs/git-hooks" ]
+  git -C "$T/r" config core.hooksPath "$T/other/lib/anfs/git-hooks"
+  not anfs_repo_hooks_repair "$T/r" "$REPLY"
+  mkdir -p "$T/lib"; ln -s "$T/core/lib/anfs/git-hooks" "$ANFS_GIT_HOOKS"
+  anfs_repo_hooks_runner
+  [ "$REPLY" = "$ANFS_GIT_HOOKS" ]
+  anfs_repo_hooks_repair "$T/r" "$REPLY"
+  [ "$REPLY" = "$T/other/lib/anfs/git-hooks" ]
+  [ "$(git -C "$T/r" config core.hooksPath)" = "$ANFS_GIT_HOOKS" ]
+  anfs_repo_hooks_core "$ANFS_GIT_HOOKS"
+  not anfs_repo_hooks_core "$T/r/.husky"
 }
 
 @test "ssh_url: GitHub https to ssh, anything else unchanged" {

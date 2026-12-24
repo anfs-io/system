@@ -370,6 +370,27 @@ _vr_state_parts() {
 # Part <name>'s head as the state knows it (the cut's, or the last commit vrm made there)
 _vr_head() { REPLY=$(jq -r --arg n "$1" '.parts[] | select(.name == $n) | .head' <<< "$VST"); }
 
+# Each part's repo runs the git hooks (core AGENTS.md, "Git hooks"): its core.hooksPath is set, the
+# directory is there and core's runner (run) is in it, else fail naming every part that does not,
+# and the command that wires them. A missing hooks path is git's silence: no pre-commit, no
+# commit-msg trailer warning, no pre-push bump ran on the release's commits (anfs-3ba3w)
+_vr_hooks() {
+  local i why bad=() dirs=()
+  for i in "${!VP_NAME[@]}"; do
+    [[ -n "${VP_DIR[$i]}" ]] || continue
+    anfs_repo_hooks "${VP_DIR[$i]}"
+    case "$ANFS_REPO_HOOKS" in
+      none) why="no core.hooksPath" ;;
+      missing) why="its core.hooksPath $(anfs_display "$REPLY") does not exist" ;;
+      *) [[ ! -x "$REPLY/run" ]] || continue; why="its core.hooksPath $(anfs_display "$REPLY") has no hook runner (run)" ;;
+    esac
+    anfs_item "${VP_NAME[$i]}" failed "$why: no git hook runs there"
+    bad+=("${VP_NAME[$i]}") dirs+=("$(anfs_display "${VP_DIR[$i]}")")
+  done
+  [[ ${#bad[@]} -gt 0 ]] || return 0
+  anfs_fail_next 1 "anfs hook install ${dirs[*]}" "$VR_NAME: ${#bad[@]} part(s) run no git hooks: the gate needs every part's repo wired"
+}
+
 # Each part's branch is where the state left it, else fail naming the part (the release is of
 # what cut found: a commit since is not in it)
 _vr_unmoved() {

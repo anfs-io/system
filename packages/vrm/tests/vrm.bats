@@ -113,6 +113,26 @@ setup() { vrm_setup; acme_release; }
   [ -f reports/2026-12-15T0700-release-notes.md ]
 }
 
+@test "gate: a part whose repo runs no git hooks (no hooksPath, one not there, no runner in it) fails, naming the fix" {
+  export RSM_NOW=$(( T0 + 7 * 3600 )) VRM_NOW=$(( T0 + 7 * 3600 ))
+  vrm cut acme
+  git -C "$HOME/spaces/acme/events" config --unset core.hooksPath
+  git -C "$HOME/mine" config core.hooksPath "$HOME/.local/share/anfs/sources/core/distro/lib/anfs/git-hooks"
+  mkdir -p "$BATS_TEST_TMPDIR/empty"; git -C "$HOME/spaces/acme/runtime" config core.hooksPath "$BATS_TEST_TMPDIR/empty"
+  run vrm gate acme -n
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"events"*"failed"*"no core.hooksPath: no git hook runs there"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"runtime"*"failed"*"has no hook runner (run)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"core"*"failed"*"core.hooksPath ~/.local/share/anfs/sources/core/distro/lib/anfs/git-hooks does not exist"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"3 part(s) run no git hooks"* ]]
+  [[ "$output" == *"next: anfs hook install ~/spaces/acme/events ~/spaces/acme/runtime ~/mine"* ]] || { echo "$output"; false; }
+  [ "$(jq -r '.gate // "none"' "$XDG_STATE_HOME/vrm/acme/current.json")" = none ]
+  # wired again: the gate goes on
+  for r in spaces/acme/events spaces/acme/runtime mine; do git -C "$HOME/$r" config core.hooksPath "$HOOKS_STUB"; done
+  run vrm gate acme -n
+  [ "$status" -eq 0 ]
+}
+
 @test "completion: <org>/<name> from sources/<org>/<source>/releases, and the name; never the source's label" {
   [[ -s "$HOME/.config/anfs/machine.yml" ]] || { mkdir -p "$HOME/.config/anfs"; echo organizations: > "$HOME/.config/anfs/machine.yml"; }
   printf '  c: {resolve: auto, sources: {extra: {origin: "/nowhere"}}}\n' >> "$HOME/.config/anfs/machine.yml"
