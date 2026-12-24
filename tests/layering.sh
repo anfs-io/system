@@ -31,8 +31,12 @@ STACK_TOOLS=(cim ctm vsm ovm opm fnox)
 # here, so review those by hand.
 # mise: ppm installs the tools a package's mise toml names (a software manager, as brew); the
 # common package that brings mise (anfs/mise, anfs-k61py) is never named by core.
+# telemetry: an ordinary word and the uis' own (their traces and errors settings, their Telemetry
+# page, Anfs::Telemetry); the stack package of a collector (anfs/telemetry) is never named by core.
+# elixir phoenix ethereum solana: technologies, as ruby and rust: cxm's detectors name them as a
+# project's topics, pmm's and wsm's examples as a machine's or a space's name; never their packages.
 IGNORE=(git bash zsh ssh go ruby rails python rust node tmux mosh nfs ansible tailscale cli op amp
-  cursor mise)
+  cursor mise telemetry elixir phoenix ethereum solana)
 # Paths never scanned: docs, vendored third-party code, the uis' vendored Ruby SDK (generated from
 # the toolkit API's schema, its tools' docs included) and ui toolkit (anfs-ui-kit, anfs-k61py):
 # check them in the SDK's own repo; the vendored copy
