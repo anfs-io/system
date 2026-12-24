@@ -22,7 +22,7 @@
 #
 # CLOUDFLARE_API_TOKEN needs Zone:Read and DNS:Edit on the zones, and Account: Cloudflare Tunnel:
 # Edit. pcm runs this under fnox when $PCM_CONFIG_HOME has a fnox config, so it can come from
-# 1Password. The account is the zone's, so no account id is needed.
+# a password manager. The account is the zone's, so no account id is needed.
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")

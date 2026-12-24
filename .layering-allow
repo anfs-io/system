@@ -48,9 +48,7 @@ packages/anfsd/home/.config/anfsd/anfsd.env:claude anfs-6g8un # code or its comm
 packages/anfsd/home/.local/bin/anfs-bus:antigravity anfs-6g8un # code or its comments
 packages/anfsd/tests/bus.bats:antigravity anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/nats/tests/nats.bats:fnox anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/pcm/home/.local/lib/pcm/edges.sh:1password anfs-6g8un # code or its comments
 packages/pcm/home/.local/lib/pcm/edges.sh:fnox anfs-6g8un # code or its comments
-packages/pcm/home/.local/lib/pcm/edges/cloudflare-tunnel:1password anfs-6g8un # code or its comments
 packages/pcm/home/.local/lib/pcm/edges/cloudflare-tunnel:fnox anfs-6g8un # code or its comments
 packages/pcm/home/.local/lib/pcm/run.sh:fnox anfs-6g8un # code or its comments
 packages/pcm/home/.local/lib/pcm/runtime.sh:fnox anfs-6g8un # code or its comments

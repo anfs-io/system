@@ -18,7 +18,7 @@
 #   remove <host> [k=v...]  undo add; idempotent. Run on `pcm remove`
 # add and remove also get origin=<the proxy's HTTP address on the shared network>, and the
 # domain's other edges.yml keys as k=v. check, add and remove run under fnox when a fnox config
-# applies in $PCM_CONFIG_HOME, so credentials come from 1Password rather than the environment.
+# applies in $PCM_CONFIG_HOME, so credentials come from a password manager rather than the environment.
 
 edges_file() {
   echo "$PCM_CONFIG_HOME/edges.yml"
