@@ -411,6 +411,13 @@ arrives for the space, its events and its messages, and is your first point of c
 - Avoid: owner agent, interactive coordinator, resident coordinator, long-running agent, resident agent, always-on agent, the coordinator of <organisation> (say the anfs space's coordinator)
 - See: [Overview](../architecture/overview.md#agents)
 
+### wake
+
+An event reaching the agent a space's rules name for it: delivered to it when it is running, such
+as the coordinator, otherwise a run anfsd starts for it (dispatch).
+
+- See: [Overview](../architecture/overview.md#agents)
+
 ### dispatch
 
 An event starting an agent by itself, as a space's rules say, with what it changes waiting for
