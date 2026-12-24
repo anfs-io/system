@@ -73,6 +73,31 @@ setup() {
   [ "$(jf "$output" '.merged')" = 1 ]
 }
 
+@test "the old file's repos: one not in the store's tree is refused, naming it; in the tree, name, level and repos go with the file (anfs-2qwi5)" {
+  repo other
+  src other "$HOME/other"
+  printf 'name: acme\nprefix: acme\nlevel: block\nrepos: [code, other]\n' > chorus.yml
+  git add chorus.yml && git commit -qm "old settings"
+  run dsm migrate -n
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"other"* ]] && [[ "$output" != *"code,"* ]]
+  [ ! -f .anfs/store.yml ]
+  run dsm migrate --commit
+  [ "$status" -eq 1 ]
+  [ ! -f .anfs/store.yml ]
+  [ -f chorus.yml ]
+  printf 'name: acme\nprefix: acme\nlevel: block\nrepos: [code]\n' > chorus.yml
+  git add chorus.yml && git commit -qm "old settings"
+  run dsm migrate --commit
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"chorus.yml"*"removed"* ]]
+  [ ! -f chorus.yml ]
+  [ -z "$(git status --porcelain)" ]
+  [ "$(yq -r .prefix .anfs/store.yml)" = acme ]
+  [ "$(yq -r 'has("name") or has("level") or has("repos")' .anfs/store.yml)" = false ]
+  grep -qx "$OLD	acme-k3q7" .anfs/commits-map.tsv
+}
+
 @test "--item: each commit carries Dsm-Item: <id> (its progress counts the migration); only with --commit" {
   run dsm migrate --item acme-k3q7
   [ "$status" -eq 2 ]

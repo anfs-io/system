@@ -4,8 +4,11 @@
 # Sourced by dsm for its migrate command only, after format.sh.
 #
 # Onto dsm's files (_mgd_cmd; idempotent, and run again it adds to the map what came since):
+#   0. refused while the old settings file's repos: names one not in the store's tree (its
+#      commits would not be mapped: the space names it first)
 #   1. .anfs/store.yml (prefix:, docs:, planned:, priorities:, format:) from the old settings file
-#      (DSM_OLD_FILE), whose other keys (another tool's) stay there; the file goes when none is left
+#      (DSM_OLD_FILE), its old name:, level: and repos: gone, its other keys (another tool's) kept;
+#      the file goes when none is left
 #   2. the README's old format line (DSM_OLD_TOOL-format:) into store.yml's format:
 #   3. the units' generated lists' markers made dsm's
 #   4. .anfs/commits-map.tsv: each commit of the store's repos (its tree, stores.also, the store
@@ -973,14 +976,36 @@ _mgd_cmd() {
       anfs_fail 1 ".anfs/, README.md, units/ or $DSM_OLD_FILE have changes not committed: commit or put them aside first"
   fi
   old="$FMT_SRC/$DSM_OLD_FILE" sf="$FMT_SRC/$DSM_STORE_FILE" mf="$FMT_SRC/$DSM_MAP_FILE"
-  # 1. store.yml, from the old settings file: the records' keys move, another tool's stay
+  # 0. the old file's repos: (whose commits counted for its items) all in the store's tree, or
+  # their progress would be lost: refused, naming them, until the space has them
+  if [[ -f "$old" ]]; then
+    local -a outside=()
+    local -A tree=()
+    IFS="$RS" read -ra repos <<< "${P_RCANON[$FMT_PI]}"
+    for r in "${repos[@]}" "${P_SCANON[$FMT_PI]}"; do [[ -z "$r" ]] || tree[$r]=1; done
+    _project_lib; _pj_lists
+    while IFS= read -r id; do
+      [[ -n "$id" ]] || continue
+      if _pj_resolve "$id"; then _canon "$REPLY"; [[ -z "${tree[$REPLY]:-}" ]] || continue; fi
+      outside+=("$id")
+    done < <(yq -r '.repos // [] | select(tag == "!!seq") | .[] | select(tag == "!!str")' "$old" 2>/dev/null)
+    if [[ ${#outside[@]} -gt 0 ]]; then
+      printf -v id '%s, ' "${outside[@]}"
+      anfs_fail 1 "$DSM_OLD_FILE's repos: names ${id%, }, not in the store's tree: their commits would not be mapped (make them its space's repositories, a source as {source: <org>/<label>}, then dsm migrate again)"
+    fi
+    repos=()
+  fi
+  # 1. store.yml, from the old settings file: the records' keys move, the old ones (name, level,
+  # repos) go, another tool's stay
   if [[ ! -f "$sf" ]]; then
-    local keys="" json='{}'
+    local keys="" json='{}' ours=false
     if [[ -f "$old" ]]; then
       json=$(yq -o=json -I=0 '.' "$old" 2>/dev/null) || anfs_fail 1 "$(anfs_display "$old"): not YAML"
       [[ "$json" != null ]] || json='{}'
       keys=$(jq -r 'if type == "object" then [keys[] | select(. == "prefix" or . == "docs" or . == "adr" or . == "planned" or . == "priorities")] | join(" ") else "" end' <<< "$json")
+      ! jq -e 'type == "object" and (has("name") or has("level") or has("repos"))' >/dev/null <<< "$json" || ours=true
     fi
+    [[ -z "$keys" ]] || ours=true
     if $dry; then
       anfs_item "$DSM_STORE_FILE" "would write" "${keys:-prefix}${keys:+ (from $DSM_OLD_FILE)}"
     else
@@ -995,8 +1020,8 @@ _mgd_cmd() {
         fi
       } > "$sf.tmp" && mv -- "$sf.tmp" "$sf" || anfs_fail 1 "cannot write $(anfs_display "$sf")"
       anfs_item "$DSM_STORE_FILE" written "${keys:-prefix}${keys:+ (from $DSM_OLD_FILE)}"
-      if [[ -n "$keys" ]]; then
-        yq -i 'del(.prefix) | del(.docs) | del(.adr) | del(.planned) | del(.priorities)' "$old"
+      if $ours; then
+        yq -i 'del(.prefix) | del(.docs) | del(.adr) | del(.planned) | del(.priorities) | del(.name) | del(.level) | del(.repos)' "$old"
         if [[ "$(yq 'length' "$old" 2>/dev/null)" == 0 ]]; then
           git -C "$FMT_SRC" rm -q --cached -- "$DSM_OLD_FILE" 2>/dev/null || true
           rm -f -- "$old"

@@ -591,7 +591,9 @@ cli_cmd migrate "Move a store onto dsm's files; or a source from format 1 to 2, 
 
 With no --to: the store onto dsm's own files (FORMAT.md 2.6, 7). Its
 .anfs/store.yml (prefix, docs, planned, priorities, format) made from its old
-settings file, whose other keys (another tool's, as report:) stay there; its
+settings file, its old name, level and repos gone, whose other keys (another
+tool's, as report:) stay there; refused while its repos: names one not in the
+store's tree (their progress would be lost: the space names them first); its
 README's old format line into store.yml; its units' generated lists given
 dsm's markers; .anfs/commits-map.tsv, the commits for its items whose old
 trailer names them (every branch here, in its repos and itself), so their
