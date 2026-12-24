@@ -354,37 +354,13 @@ _nt_lock() {
 }
 _nt_unlock() { [[ -z "${NT_LOCK:-}" ]] || anfs_unlock "$NT_LOCK"; NT_LOCK=""; }
 
-# Commit <file>... of the register with <message> and Dsm-Item: <id> (and --trailer's, -m's),
-# unless --no-commit; NT_COMMIT: its short hash
+# Commit <file>... of the register with <message> and Dsm-Item: <id> (dsm.sh's _dsm_commit);
+# NT_COMMIT: its short hash
 _nt_commit() {
-  local id="$1" msg="$2" tr t
+  local id="$1" msg="$2"
   shift 2
-  NT_COMMIT=""
-  [[ "${CLI_OPT[no-commit]:-false}" != true ]] || return 0
-  if ! git -C "$FMT_SRC" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    anfs_warn "$(anfs_display "$FMT_SRC") is not a git repository: nothing committed"
-    return 0
-  fi
-  tr="Dsm-Item: $id"
-  if [[ -n "${CLI_OPT[trailer]:-}" ]]; then
-    while IFS= read -r t; do [[ -z "$t" ]] || tr+=$'\n'"$t"; done <<< "${CLI_OPT[trailer]}"
-  fi
-  [[ -z "${CLI_OPT[message]:-}" ]] || msg="${CLI_OPT[message]}"
-  git -C "$FMT_SRC" add -- "$@" || { _nt_unlock; anfs_fail 1 "git add failed in $(anfs_display "$FMT_SRC")"; }
-  git -C "$FMT_SRC" commit -q --only -m "$msg" -m "$tr" -- "$@" >/dev/null ||
-    { _nt_unlock; anfs_fail 1 "git commit failed in $(anfs_display "$FMT_SRC"): the files are written, not committed"; }
-  NT_COMMIT=$(git -C "$FMT_SRC" rev-parse --short HEAD)
-}
-
-# An event about notice <id> into the register's space: <type> <id> [key=value...] (never fails)
-_nt_event_log() {
-  [[ "${CLI_OPT[no-commit]:-false}" != true ]] || return 0
-  if ! declare -F anfs_event_log >/dev/null; then
-    [[ -f "$ANFS_LIB_DIR/events.sh" ]] || return 0
-    # shellcheck source=/dev/null
-    source "$ANFS_LIB_DIR/events.sh"
-  fi
-  anfs_event_log --at "$FMT_SRC" "$@"
+  DSM_ON_FAIL=_nt_unlock _dsm_commit "$msg" "Dsm-Item: $id" "$@"
+  NT_COMMIT="$REPLY"
 }
 
 # A comma list of spaces (--responsible ...) checked, into REPLY (space-separated)
@@ -500,7 +476,7 @@ _nt_cmd_post() {
   fi
   _nt_commit "$id" "notice $id: $title ($state)" "${paths[@]}"
   _nt_unlock
-  _nt_event_log notice.posted "$id" state="$state" poster="$NT_AS" responsible="${resp// /,}" consulted="${cons// /,}" \
+  _dsm_event notice.posted "$id" state="$state" poster="$NT_AS" responsible="${resp// /,}" consulted="${cons// /,}" \
     ${sup:+supersedes="$sup"}
   _fmt_url notice "$id"
   if anfs_json_on; then
@@ -629,7 +605,7 @@ _nt_cmd_respond() {
   else what="not acknowledged"; fi
   _nt_commit "$id" "notice $id: $space ($role) $what" "$QA_FILE"
   _nt_unlock
-  _nt_event_log notice.responded "$id" space="$space" role="$role" question="$q" response="${what// /-}"
+  _dsm_event notice.responded "$id" space="$space" role="$role" question="$q" response="${what// /-}"
   if anfs_json_on; then anfs_result id "$id" question "$q" space "$space" role "$role" response "$what" commit "$NT_COMMIT"; return 0; fi
   anfs_info "notice $id: $space ($role) $what"
   [[ -z "$NT_COMMIT" ]] || anfs_info "committed $NT_COMMIT (Dsm-Item: $id)"
@@ -662,7 +638,7 @@ _nt_cmd_final() {
   _nt_write "$NT_FILE" "$json" "$NT_HEAD"
   _nt_commit "$id" "notice $id: final" "$NT_FILE"
   _nt_unlock
-  _nt_event_log notice.final "$id" poster="$(jq -r '.poster' <<< "$NT_DOC")"
+  _dsm_event notice.final "$id" poster="$(jq -r '.poster' <<< "$NT_DOC")"
   if anfs_json_on; then anfs_result id "$id" state final commit "$NT_COMMIT"; return 0; fi
   anfs_info "notice $id: final"
   [[ -z "$NT_COMMIT" ]] || anfs_info "committed $NT_COMMIT (Dsm-Item: $id)"
@@ -683,7 +659,7 @@ _nt_cmd_withdraw() {
   _nt_write "$NT_FILE" "$json" "$NT_HEAD"
   _nt_commit "$id" "notice $id: withdrawn${reason:+: $reason}" "$NT_FILE"
   _nt_unlock
-  _nt_event_log notice.withdrawn "$id" space="$NT_AS"
+  _dsm_event notice.withdrawn "$id" space="$NT_AS"
   if anfs_json_on; then anfs_result id "$id" state withdrawn commit "$NT_COMMIT"; return 0; fi
   anfs_info "notice $id: withdrawn"
   [[ -z "$NT_COMMIT" ]] || anfs_info "committed $NT_COMMIT (Dsm-Item: $id)"

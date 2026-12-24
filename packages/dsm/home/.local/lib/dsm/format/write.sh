@@ -141,24 +141,12 @@ _fmt_write_close() {
     anfs_write_atomic "$file" "$(_fmt_unit_rewrite "$file" "$lines")"$'\n' || anfs_fail 1 "cannot write $(anfs_display "$file")"
     W_UNITS+=("$file")
   done
-  [[ "${CLI_OPT[no-commit]:-false}" != true ]] || return 0
-  if ! git -C "$FMT_SRC" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    anfs_warn "$(anfs_display "$FMT_SRC") is not a git repository: nothing committed"
-    return 0
-  fi
   local -a paths=("$W_FILE")
   for u in ${W_UNITS[@]+"${W_UNITS[@]}"} ${W_EXTRA[@]+"${W_EXTRA[@]}"}; do
     _fmt_in "$u" "${paths[*]}" || paths+=("$u")
   done
-  local tr="Dsm-Item: $W_ID" t
-  if [[ -n "${CLI_OPT[trailer]:-}" ]]; then
-    while IFS= read -r t; do [[ -z "$t" ]] || tr+=$'\n'"$t"; done <<< "${CLI_OPT[trailer]}"
-  fi
-  [[ -z "${CLI_OPT[message]:-}" ]] || msg="${CLI_OPT[message]}"
-  git -C "$FMT_SRC" add -- "${paths[@]}" || anfs_fail 1 "git add failed in $(anfs_display "$FMT_SRC")"
-  git -C "$FMT_SRC" commit -q --only -m "$msg" -m "$tr" -- "${paths[@]}" >/dev/null ||
-    anfs_fail 1 "git commit failed in $(anfs_display "$FMT_SRC"): the file is written, not committed"
-  W_COMMIT=$(git -C "$FMT_SRC" rev-parse --short HEAD)
+  _dsm_commit "$msg" "Dsm-Item: $W_ID" "${paths[@]}"
+  W_COMMIT="$REPLY"
 }
 
 # What was done: the text (a line, the commit) or the result object

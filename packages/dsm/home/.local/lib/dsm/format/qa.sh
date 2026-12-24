@@ -118,36 +118,11 @@ _qa_lock() {
 }
 _qa_unlock() { [[ -z "${QA_LOCK:-}" ]] || anfs_unlock "$QA_LOCK"; QA_LOCK=""; }
 
-# Commit the sidecar alone with <message> and Dsm-Item (and --trailer's, -m's), unless
-# --no-commit; QA_COMMIT: its short hash
+# Commit the sidecar alone with <message> and Dsm-Item (dsm.sh's _dsm_commit); QA_COMMIT: its
+# short hash
 _qa_commit() {
-  local msg="$1" tr t
-  QA_COMMIT=""
-  [[ "${CLI_OPT[no-commit]:-false}" != true ]] || return 0
-  if ! git -C "$FMT_SRC" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    anfs_warn "$(anfs_display "$FMT_SRC") is not a git repository: nothing committed"
-    return 0
-  fi
-  tr="Dsm-Item: $QA_ID"
-  if [[ -n "${CLI_OPT[trailer]:-}" ]]; then
-    while IFS= read -r t; do [[ -z "$t" ]] || tr+=$'\n'"$t"; done <<< "${CLI_OPT[trailer]}"
-  fi
-  [[ -z "${CLI_OPT[message]:-}" ]] || msg="${CLI_OPT[message]}"
-  git -C "$FMT_SRC" add -- "$QA_FILE" || { _qa_unlock; anfs_fail 1 "git add failed in $(anfs_display "$FMT_SRC")"; }
-  git -C "$FMT_SRC" commit -q --only -m "$msg" -m "$tr" -- "$QA_FILE" >/dev/null ||
-    { _qa_unlock; anfs_fail 1 "git commit failed in $(anfs_display "$FMT_SRC"): the file is written, not committed"; }
-  QA_COMMIT=$(git -C "$FMT_SRC" rev-parse --short HEAD)
-}
-
-# An event about item QA_ID into the source's space: <type> [key=value...] (never fails)
-_qa_event_log() {
-  [[ "${CLI_OPT[no-commit]:-false}" != true ]] || return 0
-  if ! declare -F anfs_event_log >/dev/null; then
-    [[ -f "$ANFS_LIB_DIR/events.sh" ]] || return 0
-    # shellcheck source=/dev/null
-    source "$ANFS_LIB_DIR/events.sh"
-  fi
-  anfs_event_log --at "$FMT_SRC" "$1" "$QA_ID" "${@:2}"
+  DSM_ON_FAIL=_qa_unlock _dsm_commit "$1" "Dsm-Item: $QA_ID" "$QA_FILE"
+  QA_COMMIT="$REPLY"
 }
 
 # Who: the agent (DSM_AGENT), else the person; --by's when given
@@ -211,7 +186,7 @@ _qa_cmd_ask() {
   _qa_write
   _qa_commit "$QA_ID: asked ${ids// /, } (round $round)"
   _qa_unlock
-  _qa_event_log question.asked round="$round" questions="${ids// /,}"
+  _dsm_event question.asked "$QA_ID" round="$round" questions="${ids// /,}"
   _fmt_url item "$QA_ID"
   if anfs_json_on; then
     anfs_result id "$QA_ID" path "$QA_FILE" "round#" "$round" "questions[]" "${ids// /$'\n'}" commit "$QA_COMMIT" url "$REPLY"
@@ -310,7 +285,7 @@ _qa_cmd_answer() {
   _qa_write
   _qa_commit "$QA_ID: $q $what"
   _qa_unlock
-  _qa_event_log question.answered question="$q" state="$state" \
+  _dsm_event question.answered "$QA_ID" question="$q" state="$state" \
     round="$(jq -r --arg q "$q" '.rounds[] | select(any(.questions[]; .id == $q)) | .round' <<< "$QA_JSON")"
   if anfs_json_on; then anfs_result id "$QA_ID" question "$q" path "$QA_FILE" state "$state" commit "$QA_COMMIT"; return 0; fi
   anfs_info "$QA_ID $q: $what"

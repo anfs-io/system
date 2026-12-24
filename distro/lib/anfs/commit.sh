@@ -11,6 +11,8 @@
 #                                   positional arguments: `hrm add jdoe`)
 #   anfs_commit_end                 cli_dispatch's: commit each repository's paths, or say where
 #                                   to commit them
+#   anfs_commit_blocked <top> <rel>...  why <top> cannot take a commit of <rel>... now (REPLY),
+#                                   false when it can: for a tool that commits its own way (dsm)
 #
 # Whether it commits: --commit, else --no-commit, else ANFS_COMMIT (auto: commit; off, the
 # default: not). Either way the paths are grouped by repository (a command may write into several
@@ -106,6 +108,8 @@ _anfs_commit_blocked() {
   fi
   return 1
 }
+
+anfs_commit_blocked() { _anfs_commit_blocked "$@"; }
 
 # Commit <rel>... in <top>; prints what it did. Returns 1 when refused or git failed (said).
 # Usage: _anfs_commit_repo <top> <message> <rel>...

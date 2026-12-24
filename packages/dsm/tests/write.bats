@@ -102,6 +102,26 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [[ "$output" != *"no commit"* ]]
 }
 
+@test "state, ask and new document are refused while the store is mid-rebase or on no branch, the files left written (anfs-2qwi5)" {
+  local head
+  head=$(git rev-parse HEAD)
+  mkdir "$(git rev-parse --git-path rebase-merge)"
+  run dsm state acme-x9z2 ready
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"cannot take a commit now: a rebase is under way"* ]]
+  grep -q '^state: ready$' items/acme-x9z2-two.md
+  run dsm ask acme-k3q7 --question "Which one?" --type text
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"a rebase is under way"* ]]
+  [ "$(git rev-parse HEAD)" = "$head" ]
+  rmdir "$(git rev-parse --git-path rebase-merge)"
+  git checkout -q --detach
+  run dsm new doc --type standard --commit "A rule"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no branch is checked out"* ]]
+  [ "$(git rev-parse HEAD)" = "$head" ]
+}
+
 @test "state: used wrongly is 64; no such item is 1; --json is the result object" {
   run dsm state acme-k3q7 started
   [ "$status" -eq 64 ]

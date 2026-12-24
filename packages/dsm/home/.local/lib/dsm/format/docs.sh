@@ -1045,15 +1045,9 @@ _doc_commit() {
   local rel="$1" msg="$2" tr="" t
   shift 2
   for t in "$@"; do tr+="${tr:+$'\n'}Dsm-Item: $t"; done
-  if [[ -n "${CLI_OPT[trailer]:-}" ]]; then
-    while IFS= read -r t; do [[ -z "$t" ]] || tr+="${tr:+$'\n'}$t"; done <<< "${CLI_OPT[trailer]}"
-  fi
   git -C "$FMT_SRC" rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
     anfs_fail 1 "$(anfs_display "$FMT_SRC") is not a git repository: written, not committed"
-  git -C "$FMT_SRC" add -- "$rel" || anfs_fail 1 "git add failed in $(anfs_display "$FMT_SRC")"
-  git -C "$FMT_SRC" commit -q --only -m "$msg" ${tr:+-m "$tr"} -- "$rel" >/dev/null ||
-    anfs_fail 1 "git commit failed in $(anfs_display "$FMT_SRC"): $rel is written, not committed"
-  REPLY=$(git -C "$FMT_SRC" rev-parse --short HEAD)
+  _dsm_commit "$msg" "$tr" "$rel"
 }
 
 # dsm new item --attach research|review|findings <id> [description...]: a typed attachment of
