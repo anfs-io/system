@@ -16,6 +16,9 @@
 #     owner: anfs/git       # empty if the file was not managed by ppm
 # Protected paths (relative to $HOME) are recorded in $PPM_INSTALLED_DIR/protected.yml as a
 # plain list; the installer seeds its skip list with them so they are left alone.
+# -n (--dry-run; _FILE_DRY=true): every check as for the run, then the plan, nothing changed:
+# each package created, file copied, linked, unlinked or deleted, and each record (claims.yml,
+# protected.yml, the packages' trackers) it would write, one "<verb> <what>" line each.
 
 PPM_CLAIMS_FILE="$PPM_INSTALLED_DIR/claims.yml"
 PPM_PROTECTED_FILE="$PPM_INSTALLED_DIR/protected.yml"
@@ -47,8 +50,10 @@ cmd_file() {
   PPM_DEFAULT_REPO="${PPM_DEFAULT_REPO:-$(ppm_user_repo || true)}"
 
   local repo="" package="" args=()
+  _FILE_DRY=false
   while [[ $# -gt 0 ]]; do
     case "$1" in
+      -n|--dry-run) _FILE_DRY=true ;;
       --repo) repo="${2:?--repo requires a value}"; shift ;;
       --repo=*) repo="${1#*=}" ;;
       --package) package="${2:?--package requires a value}"; shift ;;
@@ -186,6 +191,20 @@ _file_claim() {
 
   PPM_CURRENT_PACKAGE="$target_repo/$target_pkg"
 
+  if [[ "$_FILE_DRY" == true ]]; then
+    if [[ ! -d "$pkg_dir" ]]; then
+      echo "create package $target_repo/$target_pkg: $(_file_tilde "$pkg_dir")/package.yml${owner:+$([[ "$owner_pkg" == "$target_pkg" ]] || echo " (depends: $owner)")}"
+    fi
+    echo "copy   ~/$rel -> $(_file_tilde "$dest")"
+    if [[ -n "$owner" ]]; then echo "link   ~/$rel -> $target_repo/$target_pkg (instead of $owner's link)"
+    else echo "link   ~/$rel -> $target_repo/$target_pkg (the plain file there replaced by the link)"; fi
+    if [[ -n "$owner" && $(_repo_index "$target_repo") -gt $(_repo_index "$owner_repo") ]]; then
+      echo "note   $target_repo has lower priority than $owner_repo in the source lists"
+    fi
+    echo "record ~/$rel claimed by $target_repo/$target_pkg${owner:+ from $owner} ($(_file_tilde "$PPM_CLAIMS_FILE"))"
+    return 0
+  fi
+
   # Warn when the claimant would not take precedence over the owner
   if [[ -n "$owner" && $(_repo_index "$target_repo") -gt $(_repo_index "$owner_repo") ]]; then
     user_message "Warning: $target_repo has lower priority than $owner_repo in the source lists"
@@ -288,11 +307,26 @@ _file_reset() {
       ppm_fail "~/$rel is not linked to $claimant; leaving it alone"
       return 1
     fi
-    rm -f "$link"
+    [[ "$_FILE_DRY" == true ]] || rm -f "$link"
   fi
 
   local o_repo="${owner%%/*}" o_pkg="${owner#*/}" o_dir=""
   [[ -z "$owner" ]] || ! ppm_pkg_dir_reply "$owner" 2>/dev/null || o_dir="$REPLY"
+  if [[ "$_FILE_DRY" == true ]]; then
+    [[ ! -e "$link" && ! -L "$link" ]] || echo "unlink ~/$rel ($claimant's)"
+    if [[ -n "$owner" && -n "$o_dir" && -f "$o_dir/home/$rel" ]]; then
+      echo "link   ~/$rel -> $owner (its link back)"
+    else
+      echo "copy   $(_file_tilde "$repo_file") -> ~/$rel (a plain file${owner:+: $owner no longer provides it})"
+    fi
+    echo "delete $(_file_tilde "$repo_file") (the claimed copy)"
+    echo "record ~/$rel no longer claimed ($(_file_tilde "$PPM_CLAIMS_FILE"))"
+    if [[ -z "$(find "$c_dir/home" -type f ! -path "$repo_file" 2>/dev/null)" ]] && \
+       [[ -z "$(ls -A "$c_dir" | grep -vxF -e home -e "package.yml")" ]]; then
+      echo "delete package $claimant: $(_file_tilde "$c_dir") (nothing left in it)"
+    fi
+    return 0
+  fi
   if [[ -n "$owner" && -n "$o_dir" && -f "$o_dir/home/$rel" ]]; then
     # Link only this file from the owner; everything else in the package is left as-is
     if ! anfs_link_one "$o_dir/home/$rel" "$link"; then
@@ -352,6 +386,13 @@ _file_protect() {
   claimant=$(_claim_get "$rel" claimant)
   owner=$(_file_owner "$rel")
 
+  if [[ "$_FILE_DRY" == true ]]; then
+    [[ ! -L "$src" ]] || echo "detach ~/$rel: the link${owner:+ into $owner} becomes a plain copy of what it shows"
+    echo "record ~/$rel protected ($(_file_tilde "$PPM_PROTECTED_FILE")): ppm never links or touches it again"
+    [[ -z "$claimant" ]] || echo "record ~/$rel no longer claimed by $claimant ($(_file_tilde "$PPM_CLAIMS_FILE"))"
+    return 0
+  fi
+
   # Turn a package symlink into a real local file so the current content is preserved
   if [[ -L "$src" ]]; then
     local tmp
@@ -383,12 +424,24 @@ _file_unprotect() {
   PPM_CURRENT_PACKAGE=""
 
   _protected_has "$rel" || { ppm_fail "~/$rel is not protected"; return 1; }
+  if [[ "$_FILE_DRY" == true ]]; then
+    echo "record ~/$rel no longer protected ($(_file_tilde "$PPM_PROTECTED_FILE")); the file stays as it is (ppm install -f <package> re-links it)"
+    return 0
+  fi
   _protected_del "$rel"
   echo "Unprotected ~/$rel"
   user_message "~/$rel is still a local file. Run 'ppm install -f <package>' to let a package re-link it."
 }
 
 # --- Helpers ---
+
+# A path as ~/... when under $HOME
+_file_tilde() {
+  case "$1" in
+    "$HOME"/*) echo "~/${1#"$HOME"/}" ;;
+    *) echo "$1" ;;
+  esac
+}
 
 # Normalize a path to be relative to $HOME (without resolving the file itself)
 _file_rel_path() {

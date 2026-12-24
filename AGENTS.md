@@ -5049,6 +5049,11 @@ Three levels of ownership for an individual file: ppm owns it (default), *you* o
 - `ppm file reset <file...>` deletes the claimed copy, restores the owner's link, and removes the claimant package if it becomes empty.
 - `ppm file protect <file...>` turns a package-managed symlink into a plain local copy (preserving its content) and records it in `protected.yml`. ppm then never re-links or force-removes it — including under `-f` — so you can customize it without a repo. The file is also dropped from its package's tracker.
 - `ppm file unprotect <file...>` removes it from `protected.yml`; the next `ppm install -f <package>` re-links it.
+- `-n` (`--dry-run`) on each of them makes every check the run makes (a refusal is the same),
+  then prints the plan and changes nothing (no run lock, nothing written into a source, nothing
+  committed): the package made, each file copied, linked, unlinked or deleted, the empty package
+  that goes, each record; `file reset` without `-y` prints the same plan before its question.
+  `packages/ppm/tests/file-plan.bats`.
 - Claims are recorded in `~/.local/state/ppm/installed/claims.yml` (file → claimant, owner); protections in `~/.local/state/ppm/installed/protected.yml` (a plain list of `$HOME`-relative paths). The per-package trackers are updated to match.
 - None of these touch git. Commit the changes in the repo yourself.
 - `ppm install -f` never deletes a file of yours. `stow_package` (`installer.sh`) deletes only a link into the sources (the plan's `other`); anything else in the way (`conflict`) is moved to `~/.local/state/ppm/backup/files/<path>` and recorded in `backup/manifest` (`repo/pkg<TAB>path`). `ppm remove` of that package puts it back (`_backup_restore`, skipped by a reinstall), and `ppm implode` restores whatever is left before it deletes the state dir, beside the path as `<path>.pre-ppm` when the path is taken. The first backup of a path is the pre-ppm original and is never replaced. A backup that is no original of the person's is dropped, not restored, with a note (`Dropped the backup of ~/<path>, not restored: ...`; remove and implode, `_backup_stale`): a link that points nowhere from `~/<path>` (into a clone that is gone, a pre-anfs ppm's), or a link into the sources (ppm's own, which `-f` deletes now rather than backs up). `packages/ppm/tests/backup.bats`.

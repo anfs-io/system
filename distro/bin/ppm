@@ -213,15 +213,38 @@ cli_cmd path "Print a package's directory" --opt "-a --all: Say every layer that
   --arg "package" --example "ppm path pcm" --grant read --result text
 cli_cmd cd "Change to a package directory (requires the ppm shell function)" --arg "[package]"
 cli_group file "Own single files: claim them into your repo, or detach them from ppm"
-cli_cmd "file add" "Move files no package owns into <org/package> and stow them" \
+cli_cmd "file add" "Move files no package owns into <org/package> and stow them
+
+Move files no package owns into <org/package> (made when it is new) and
+link them from there. -n prints the plan and changes nothing." \
+  --opt "-n --dry-run: Print the plan: the package made, each file copied and linked, each claim recorded; change nothing" \
   --arg "target" --arg "file..." --writes-source --changes
-cli_cmd "file claim" "Copy stowed files into your repo and stow them from there" \
+cli_cmd "file claim" "Copy stowed files into your repo and stow them from there
+
+Copy each linked file into a package of your repo (made when it is new)
+and link it from there. -n prints the plan and changes nothing." \
+  --opt "-n --dry-run: Print the plan: the package made, each file copied and linked, each claim recorded; change nothing" \
   --opt "--repo ORG: Into that organisation's package (default: your own repo's organisation)" \
   --opt "--package PACKAGE: Into that package (org/package names both)" --arg "file..." --writes-source --changes
-cli_cmd "file reset" "Remove claimed files and restore the original links" \
+cli_cmd "file reset" "Remove claimed files and restore the original links
+
+Remove each claimed copy and link the file from its owner again (a plain
+copy when the owner no longer has it); a package left empty goes. -n
+prints the plan and changes nothing; without -y the plan comes before
+the question." \
+  --opt "-n --dry-run: Print the plan: each link restored, each copy and empty package deleted; change nothing" \
   --opt "-y --yes: Do not ask before deleting the claimed copies" --arg "file..." --writes-source --changes
-cli_cmd "file protect" "Detach files from ppm; keep a local copy stow will not touch" --arg "file..." --changes
-cli_cmd "file unprotect" "Let ppm manage the files again" --arg "file..." --changes
+cli_cmd "file protect" "Detach files from ppm; keep a local copy stow will not touch
+
+Detach each file from ppm: a link becomes a plain copy of what it shows,
+and ppm never links or touches it again. -n prints the plan and changes
+nothing." --arg "file..." --changes \
+  --opt "-n --dry-run: Print the plan: each link made a plain file, each path protected; change nothing"
+cli_cmd "file unprotect" "Let ppm manage the files again
+
+Let ppm manage each file again; it stays as it is until a package links
+it (ppm install -f). -n prints the plan and changes nothing." --arg "file..." --changes \
+  --opt "-n --dry-run: Print the plan: each path no longer protected; change nothing"
 cli_cmd implode "Remove every package ppm installed, then ppm's own files
 
 Remove every package ppm installed (whoever asked for it), dependents
@@ -241,17 +264,30 @@ cmd_cd() {
   exit 1
 }
 
-# `ppm file <sub>`: cmd_file (lib/ppm/file.sh) reads [--repo R] [--package P] <sub> <file...>
+# `ppm file <sub>`: cmd_file (lib/ppm/file.sh) reads [-n] [--repo R] [--package P] <sub> <file...>;
+# -n's plan between its two lines (ppm remove -n's shape)
 _file_sub() {
   local -a pre=()
   [[ -z "${CLI_OPT[repo]:-}" ]] || pre+=(--repo "${CLI_OPT[repo]}")
   [[ -z "${CLI_OPT[package]:-}" ]] || pre+=(--package "${CLI_OPT[package]}")
+  if ${CLI_OPT[dry-run]:-false}; then
+    local rc=0
+    echo "Plan for ppm file $*; nothing is changed (-n):"
+    cmd_file -n "${pre[@]}" "$@" || rc=$?
+    echo "Nothing is changed (-n)"
+    return "$rc"
+  fi
   cmd_file "${pre[@]}" "$@"
 }
 cmd_file_add()       { _file_sub add "$@"; }
 cmd_file_claim()     { _file_sub claim "$@"; }
 cmd_file_reset() {
-  anfs_confirm "file reset deletes the claimed copies of $* from your repo" "Reset $*?"
+  # without -y the plan comes before the question
+  if ! ${CLI_OPT[dry-run]:-false} && ! ${CLI_OPT[yes]:-false}; then
+    echo "ppm file reset $* will:"
+    cmd_file -n reset "$@" || true
+  fi
+  ${CLI_OPT[dry-run]:-false} || anfs_confirm "file reset deletes the claimed copies of $* from your repo" "Reset $*?"
   _file_sub reset "$@"
 }
 cmd_file_protect()   { _file_sub protect "$@"; }
@@ -341,7 +377,7 @@ cli_before_command() {
   fi
   # One run at a time changes what is installed (lib/anfs/record.sh): 75 when another holds it
   case "$CLI_COMMAND" in
-    install|prune|upgrade|remove|implode) $dry_run && return 0 ;;
+    install|prune|upgrade|remove|implode|"file "*) $dry_run && return 0 ;;
     remove|implode|move|"file "*) ;;
     *) return 0 ;;
   esac
