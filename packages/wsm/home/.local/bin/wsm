@@ -190,14 +190,17 @@ an ancestor's sections:) or the tool's own. Nothing is written" --arg "space" --
 cli_cmd add "Move files from the spaces tree into the source and link them back" --arg "file..." --writes-source
 cli_cmd cd "Change to an installed space (requires the wsm shell function)" \
   --opt "-s --source: Its directory in the source" --arg "[query]"
-cli_cmd enter "Complete the space you are in, as its on_enter says
+cli_cmd run "Complete a space, as its on_enter says, then run CMD in it
 
 What entering a space does (wsm cd runs it, as an agent session's start
 does): what wsm ls calls incomplete or stale is completed by wsm install's
 own steps, as the space's wsm.on_enter says: auto, all of it; ask, the links,
 and at a terminal it asks before a clone or the coordinator's setup; off,
-nothing. No SPACE: the installed space containing . (wsm help enter)" \
-  --opt "-n --dry-run: Say what it would do" --arg "[space]" --example "wsm enter -n"
+nothing. Then CMD, when given, runs in the space's directory with ANFS_SPACE
+set to its id; the exit status is CMD's, and what the completion said goes
+to stderr. No SPACE: the installed space containing . (wsm help entering)" \
+  --passthrough --opt "-n --dry-run: Say what the completion would do (no CMD)" --arg "[space]" --arg "[-- cmd...]" \
+  --example "wsm run -n" --example "wsm run acme -- git status"
 cli_cmd path "Print that path; no QUERY means the installed space containing ." \
   --opt "-s --source: Its directory in the source" --arg "[query]" --grant read --result text
 cli_cmd implode "Unlink every installed space and delete wsm's state" --opt "-y --yes: Do not ask before imploding"
@@ -1000,7 +1003,7 @@ cli_topic install "What install links and clones; what remove takes"
 cli_topic repositories "A space's clones: never pulled, ssh, push, move"
 cli_topic move "Moving a space to another source"
 cli_topic query "What cd and path take: an id, its end, a source"
-cli_topic enter "Entering a space: on_enter auto, ask or off, a setting"
+cli_topic entering "Entering a space: wsm run; on_enter auto, ask or off, a setting"
 
 topic_spaces() {
   cat <<'TOPIC'
@@ -1036,8 +1039,8 @@ under no space is not linked.
   wsm:                       # wsm's settings: inherited down the spaces,
     on_enter: ask            # any space changes one (wsm show says
     inherit_skills: true     # where each is from): what entering it does
-                             # (wsm help enter); the skills of the space
-                             # above too (false: its own alone)
+                             # (wsm help entering); the skills of
+                             # the space above too (false: its own alone)
 
 depends:, files:, a repository's ref:, a directory link (docs/) and
 platforms: went in wsm 0.17 (no space used them), links: in 0.51 (a source
@@ -1149,11 +1152,13 @@ failing those, a source names its directory. An ambiguous query exits 2.
 TOPIC
 }
 
-topic_enter() {
+topic_entering() {
   cat <<'TOPIC'
-Entering a space completes it: wsm enter, which wsm cd runs once it is
-there, and an agent session's start (agm's start hook, its harness's
-adapter) in the space's directory. What wsm ls would call incomplete or
+Entering a space completes it: wsm run [SPACE] [-- CMD...], which wsm cd
+runs once it is there, and an agent session's start (agm's start hook, its
+harness's adapter) in the space's directory. With CMD it then runs CMD in
+the space's directory (ANFS_SPACE its id: the events CMD logs are the
+space's), what the completion said on stderr, and exits with CMD's status. What wsm ls would call incomplete or
 stale is done then, by wsm install's own steps for that space alone, as its
 setting wsm.on_enter says:
 
@@ -4498,8 +4503,8 @@ _setting_get() {
 
 # --- Entering a space: on_enter (anfs-7lsa5) -------------------------------------------------
 #
-# `wsm enter [SPACE]` completes a space as its wsm.on_enter says (wsm help enter): run by the
-# shell's wsm cd once there, and by agm's start hook (each harness's adapter,
+# `wsm run [SPACE] [-- CMD...]` completes a space as its wsm.on_enter says (wsm help entering), then
+# runs CMD in it (cmd_run, below): run by the shell's wsm cd once there, and by agm's start hook (each harness's adapter,
 # ~/.local/lib/agm.d/<harness>/hook) in the session's directory, with no terminal. What it
 # completes is what wsm ls's STATE calls incomplete or stale (_ls_state, its counts), by install's
 # own steps for that one space: the links (its files and leftovers, _install_space; a source's
@@ -4628,7 +4633,7 @@ _enter_jarr() {
   REPLY="[$out]"
 }
 
-# What wsm enter says (EO_*: the space, its on_enter and where from, its state; the lists): text,
+# What the completion says (EO_*: the space, its on_enter and where from, its state; the lists): text,
 # a line each that has something, or with --json one object (null space: outside every installed
 # one): {space, on_enter, from, state, dry_run, link, rest, did, left, failed, never}
 EO_ID="" EO_MODE="" EO_FROM="" EO_ST="" EO_DRY=false EO_LINK=() EO_REST=() EO_DID=() EO_LEFT=() EO_BAD=() EO_NEVER=()
@@ -4674,7 +4679,39 @@ _enter_out() {
   return 0
 }
 
-cmd_enter() {
+# `wsm run [SPACE] [-- CMD...]`: the completion (_space_complete), then CMD in the space's
+# directory with ANFS_SPACE its id (events CMD logs go to the space: lib/anfs/events.sh), exec'd,
+# so the exit status is CMD's. With CMD the completion's text goes to stderr (CMD's stdout is its
+# own) and a completion that failed still runs CMD (it said why); -n and --json are the
+# completion's alone. No CMD: the completion, its status.
+cmd_run() {
+  local q="" id dd=false
+  local -a cmd=()
+  while (( $# )); do
+    case "$1" in
+      --) shift; dd=true cmd=("$@"); break ;;
+      -?*) cli_usage_err "unknown option '$1'" ;;
+      *) [[ -z "$q" ]] || cli_usage_err "one SPACE, then -- CMD...: wsm run [SPACE] [-- CMD...]"; q="$1"; shift ;;
+    esac
+  done
+  if ! $dd; then
+    _space_complete "$q"
+    return
+  fi
+  (( ${#cmd[@]} )) || cli_usage_err "-- needs a command: wsm run [SPACE] -- CMD..."
+  ! ${CLI_OPT[dry-run]:-false} || cli_usage_err "-n says what the completion would do: it takes no command"
+  ! anfs_json_on || cli_usage_err "--json is the completion's: it takes no command"
+  _space_complete "$q" >&2 || true
+  id="$EO_ID"
+  [[ -n "$id" ]] || fail "$EX_NOTFOUND" "not inside an installed space: wsm run SPACE -- ${cmd[0]} (wsm ls)"
+  _home_of "$id"
+  cd -- "$REPLY" 2>/dev/null || fail "$EX_NOTFOUND" "$id: its directory $(anfs_display "$REPLY") is not there (wsm install $id)"
+  export ANFS_SPACE="$id"
+  exec "${cmd[@]}"
+}
+
+# The completion: what wsm run does before CMD, and alone (EO_*, _enter_out)
+_space_complete() {
   local q="${1:-}" id home lock d rc=0 go=false sid
   EO_ID="" EO_MODE="" EO_FROM="" EO_ST="" EO_DRY=${CLI_OPT[dry-run]:-false} EO_LINK=() EO_REST=() EO_DID=() EO_LEFT=() EO_BAD=() EO_NEVER=()
   _require_yq
@@ -4714,7 +4751,7 @@ cmd_enter() {
   _home_of "$id"; home="$REPLY"
   # one run per space at a time: another holding it does it
   sid="${SID[$id]:-${id//\//%}}"
-  lock="$WSM_STATE_HOME/enter/$sid.lock"
+  lock="$WSM_STATE_HOME/run/$sid.lock"
   mkdir -p -- "${lock%/*}" 2>/dev/null || true
   anfs_lock "$lock" 1 || return 0
   # the links: silently, in every mode but off

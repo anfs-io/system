@@ -1907,7 +1907,8 @@ help` documents the commands.
   default, the machine's default (`WSM_ON_ENTER`), the root space, each space down, the machine's
   override (`WSM_ON_ENTER_OVERRIDE`); a value that is no choice is warned about and left out.
   `wsm show` prints them merged (`settings`). The first is `on_enter` (`auto`, `ask`: the default,
-  `off`): what `wsm enter` does, which completes the space you are in (what `wsm ls` calls
+  `off`): what `wsm run` does, which completes the space you are in (or the one named, then runs
+  `-- CMD` in its directory with `ANFS_SPACE` its id, CMD's exit status run's) (what `wsm ls` calls
   `incomplete` or `stale`) by install's own steps for that space: the links silently, a clone or
   the coordinator's setup by `on_enter` (auto does it, ask asks at a terminal and names it without
   one), what is in the way never; `space.completed` when it did something. The second is
@@ -1919,7 +1920,7 @@ help` documents the commands.
   runs it once there; every harness's start hook (agm's: anfs/claude's
   `~/.local/lib/agm.d/claude/hook start`) runs it in the session's directory with no terminal and
   puts what it said first in the session's context. agm's runner (`agm hook run start`) does not:
-  it is a read (its grant), and `wsm enter` writes.
+  it is a read (its grant), and `wsm run` writes.
 - **Claude Code settings** (agents/06b2, the status line; moved to anfs/claude by agents/06's to-stack): **core does not depend on any one coding agent.** Core owns what every harness uses: leases, events, `wsm wait --hook`, the space's `coordinator:` policy and its recorded `coordinator.policy`, anfsd's inbox summary. The glue for one harness is that harness's package, `stack/<harness>`: Claude Code's adapter (`~/.local/lib/wsm.d/claude/hook`: it extends wsm, whose contract it implements) and the writer of its hooks and status line into `~/.claude/settings.json` (`~/.local/lib/wsm.d/claude/settings install|remove|status`, run by anfs/claude's `install.sh`; no setting of its own: whether a space shows anything is its `anfs:`, above) are anfs/claude's, described in that package's README. A second harness is a new `stack/<harness>`, with no change here. wsm writes no Claude Code settings: not the person's `~/.claude/settings.json`, not a space's `.claude/`; `wsm ls` says nothing of them (`settings status` does).
 - **`WSM_SPACES_HOME` in the shell**: `sh/20-tools/wsm.sh` exports it once per shell, from `wsm config get
   WSM_SPACES_HOME` (a value the environment already has wins; never empty), so a coding agent and

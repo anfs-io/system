@@ -557,7 +557,7 @@ EOF
   run wsm ls acme/team
   [ "$output" = $'acme/team\tincomplete\t-\t-\twsm install acme/team (1 skill link no longer declared)' ] || { echo "$output"; false; }
   cd "$HOME/spaces/acme/team"
-  run wsm enter </dev/null
+  run wsm run </dev/null
   [ "$output" = "wsm: acme/team: unlinked 1 skill link no longer declared" ] || { echo "$output"; false; }
   [ ! -e "$HOME/spaces/acme/team/.agents/skills/bye" ] && [ -L "$HOME/spaces/acme/team/.agents/skills/hello" ]
   [ -L "$HOME/spaces/acme/team/.agents/skills/mine" ]
@@ -577,7 +577,7 @@ EOF
   space_def acme <<<'skills: [lib/hello]'
   [ "$(ls_field acme/team state)" = incomplete ]
   cd "$HOME/spaces/acme/team"
-  run wsm enter </dev/null
+  run wsm run </dev/null
   [ "$output" = "wsm: acme/team: linked 1 skill" ] || { echo "$output"; false; }
   [ -L "$HOME/spaces/acme/team/.agents/skills/hello" ]
 }

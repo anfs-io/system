@@ -112,8 +112,8 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 | The coordinator (06b, 06b2) | Every installed space has a coordinator unless its `space.yml` says `coordinator: none`: a session of a coding agent that holds the space's `coordinator` lease and waits for its events (`wsm wait --hook`). `wsm install` (and `wsm id --new`) records that policy beside the lease for the agent's adapter, and `wsm ls` notes `coordinator outdated` when space.yml has changed since (`wsm show` has both: Policy, the policy now with each value's layer, and Recorded at install, what was recorded against it; `wsm install <space>` records it again). A space's `anfs: enabled|none` (absent: the machine's `WSM_ANFS`, wsm's setting: `wsm config set WSM_ANFS=none`, default `enabled`) says whether anfs acts for agent sessions there at all; `none`: no coordinator, no inbox line, no status line. wsm records it beside the policy (`anfs.policy`), and a value that is neither is warned about and taken as `none`. The adapter is the harness's package, extending wsm in `~/.local/lib/wsm.d/<package>/`: Claude Code's is anfs/claude's (`~/.local/lib/wsm.d/claude/hook`, with the hooks and status line it puts into `~/.claude/settings.json`; its README) |
 | `wsm add FILE...` | Moves files (or every file under a directory) into the source, then links them back |
 | `wsm move [-n] [-f] ORG/PATH TO-SOURCE` | Moves a space (to a source id: `lgat/marketing` takes `lgat/x` to `lgat/marketing/x`) and the spaces under it to another source with its history (commits in both, nothing pushed); when installed, its directory under the root moves too (clones and your files inside untouched) and its links are made again. Ids that name it are not rewritten: the check lists them |
-| `wsm cd [-s] [QUERY]` | Jumps to an installed space; with no `QUERY`, to the deepest one you are in, then enters it (`wsm enter`, below). `-s`, `--source`: to its directory in the source instead (nothing entered) |
-| `wsm enter [-n] [SPACE]` | Completes the space you are in (or SPACE) as its `wsm.on_enter` says: what `wsm ls` calls `incomplete` or `stale`, done by install's own steps for that space (below, "Entering a space"). `wsm cd` runs it once there, and so does an agent session's start (agm's start hook, the harness's adapter). `-n` says what it would do; `--json` one object (`space`, `on_enter`, `from`, `state`, `dry_run`, and the lists `link`, `rest`, `did`, `left`, `failed`, `never`) |
+| `wsm cd [-s] [QUERY]` | Jumps to an installed space; with no `QUERY`, to the deepest one you are in, then enters it (`wsm run`, below). `-s`, `--source`: to its directory in the source instead (nothing entered) |
+| `wsm run [-n] [SPACE] [-- CMD...]` | Completes the space you are in (or SPACE) as its `wsm.on_enter` says: what `wsm ls` calls `incomplete` or `stale`, done by install's own steps for that space (below, "Entering a space"); then runs `CMD` in the space's directory with `ANFS_SPACE` its id, what the completion said on stderr, and exits with `CMD`'s status (`wsm run acme -- git status`, from anywhere). No `CMD`: the completion alone. `wsm cd` runs it once there, and so does an agent session's start (agm's start hook, the harness's adapter). `-n` says what the completion would do; `--json` one object (neither takes a `CMD`) (`space`, `on_enter`, `from`, `state`, `dry_run`, and the lists `link`, `rest`, `did`, `left`, `failed`, `never`) |
 | `wsm path [-s] [QUERY]` | Prints that path (what `cd` is built on) |
 | `wsm implode [-y]` | Unlinks every installed space and deletes wsm's state; contents are kept |
 
@@ -138,13 +138,15 @@ lists the candidates and exits 2. With `-s`, a source-qualified query needs noth
 `wsm cd` needs the shell function in `~/.config/sh/20-tools/wsm.sh`: a subshell cannot change its parent's
 directory, so the binary prints the path and the shell does the `cd`.
 
-## Entering a space: on_enter
+## Entering a space: wsm run, on_enter
 
-Entering a space completes it (anfs-7lsa5): `wsm enter`, which `wsm cd` runs once it is there and
+Entering a space completes it (anfs-7lsa5): `wsm run [SPACE] [-- CMD...]`, which `wsm cd` runs once it is there and
 an agent session's start runs in the session's directory with no terminal (agm's start hook:
 anfs/claude's `~/.local/lib/agm.d/claude/hook start`, what it says first in the session's
 context). What `wsm ls` would call `incomplete` or `stale` is done then, by `wsm install`'s own
-steps for that space alone, as its setting `wsm.on_enter` says:
+steps for that space alone, as its setting `wsm.on_enter` says; then `CMD`, when given, runs in
+the space's directory (`ANFS_SPACE` its id, so the events it logs are the space's), its exit status
+`wsm run`'s; a completion that failed still runs it (it said why, on stderr):
 
 ```yaml
 wsm:
@@ -159,7 +161,7 @@ wsm:
 
 What is in the way is never moved (`wsm install -f` does that, said as `never on entering`),
 nothing is pulled, and the person's files are never touched: it only adds what is missing and
-re-applies what changed. One run per space at a time (a lock under `$WSM_STATE_HOME/enter/`), so
+re-applies what changed. One run per space at a time (a lock under `$WSM_STATE_HOME/run/`), so
 two sessions starting at once never race. Each completion that did something is an event,
 `space.completed` (data `on_enter`, `did`, `left`; the registry's "Spaces").
 

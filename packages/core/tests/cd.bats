@@ -18,8 +18,8 @@ setup() {
   for tool in ppm pcm pmm psm wsm agm anfs; do
     cat > "$T/bin/$tool" <<STUB
 #!/bin/sh
-# wsm enter (what wsm cd runs once there, anfs-7lsa5): nothing to complete
-[ "\$1" = enter ] && exit 0
+# wsm run (what wsm cd runs once there, anfs-7lsa5): nothing to complete
+[ "\$1" = run ] && exit 0
 [ "\$1" = path ] || { [ "\$2" = path ] && shift; } || { echo "$tool: \$*"; exit 0; }
 shift
 case "\${1:-}" in
