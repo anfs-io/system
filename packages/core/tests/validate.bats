@@ -126,6 +126,10 @@ t() {
   [[ "$output" == read* ]]
   t fake __grant validate config
   [[ "$output" == read* ]]
+  # and each a method of the toolkit API
+  t fake __schema
+  [ "$(jq -c '[.methods[].name | select(startswith("fake.validate"))]' <<< "$output")" = \
+    '["fake.validate.widget","fake.validate.config","fake.validate.installed"]' ]
   # a word that is no sub-command is the default's argument; none at all, every one
   t ANFS_TABLE=tsv fake validate w1
   [ "$status" -eq 0 ]
