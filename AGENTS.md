@@ -5408,7 +5408,7 @@ bats packages/pmm/tests      # pmm: images (sources, templates, validate, qemu a
 ```
 
 The end-to-end round trips (Linux in a podman box, macOS in a tart VM), their harness, the `acme`
-fixture and the test boxes are in the anfs/anfs source (`packages/dev/tests/`, `containers/`, `machines/`; its AGENTS.md).
+fixture and the test boxes are in the anfs/anfs source (`tests/`, `containers/`, `machines/`; its AGENTS.md).
 
 pmm, for real (qemu, hvf/kvm; a few minutes for Debian on Apple silicon):
 
