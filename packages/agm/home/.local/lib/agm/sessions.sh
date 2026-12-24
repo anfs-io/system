@@ -176,8 +176,8 @@ cmd_session_new() {
   _agm_sessions "$host"; _agm_session_names; _agm_name_new "$ANFS_SCOPE_SID" "$REPLY"; name="$REPLY"
   _agm_labels "$ANFS_SCOPE_SPACE" "$h" "" "$role" "$model"
   local -a run=("$cmd" ${margs[@]+"${margs[@]}"})
-  # --shell: through your interactive login shell, so what only it defines applies (fnox's
-  # wrappers hand pi and opencode their keys)
+  # --shell: through your interactive login shell, so what only it defines applies (a
+  # secrets wrapper handing a harness its keys)
   if [[ "${CLI_OPT[shell]:-false}" == true ]]; then
     local line="" w q="'" b='\'
     for w in "${AGM_HCMD[$h]}" ${margs[@]+"${margs[@]}"}; do line+="${line:+ }'${w//$q/$q$b$q$q}'"; done
@@ -372,7 +372,7 @@ cmd_session_watch() {
 
 # --- the end of a session: everything it started (anfs-zx2g6, shortfall 12) ---------------------
 #
-# A program's own daemons escape its terminal: OpenCode's `opencode serve --service` and its pty
+# A program's own daemons escape its terminal: a harness's background service and its pty
 # daemon are re-parented to launchd and outlive `hc kill`. Every program a session host starts has
 # AGM_SESSION_NAME=<name> in its environment, and what it starts inherits it, so the processes of
 # a session are found by that variable, whatever their parent: harness-neutral, nothing to

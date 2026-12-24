@@ -50,7 +50,7 @@ t() {
 note() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  t ${vars[@]+"${vars[@]}"} interaction new --kind relay --layers anfs,claude-desktop --what "${1:-the bus design}" "${@:2}"
+  t ${vars[@]+"${vars[@]}"} interaction new --kind relay --layers anfs,acme-desktop --what "${1:-the bus design}" "${@:2}"
 }
 
 @test "agm interaction alone is the group's help" {
@@ -95,7 +95,7 @@ note() {
   [[ "$output" =~ ^created\ [0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\ in\ ~/.local/state/agm/interactions/$MONTH.jsonl$ ]]
   [ "$(wc -l < "$FILE" | tr -d ' ')" = 1 ]
   line=$(cat "$FILE")
-  [[ "$line" =~ ^\{\"at\":\"$MONTH-[0-9]{2}T[0-9:]{8}\.[0-9]{3}Z\",\"id\":\"[0-9a-f-]{36}\",\"actor\":\"shell:tester\",\"kind\":\"relay\",\"layers\":\[\"anfs\",\"claude-desktop\"\],\"what\":\"the\ bus\ design\",\"why\":\"a\ \\\"contract\\\"\ would\ pay\",\"cost\":\"3\ relays,\ 2\ days\",\"rot\":\"high\",\"links\":\[\"docs/notes/x.md\",\"r-20261022-4\"\]\}$ ]]
+  [[ "$line" =~ ^\{\"at\":\"$MONTH-[0-9]{2}T[0-9:]{8}\.[0-9]{3}Z\",\"id\":\"[0-9a-f-]{36}\",\"actor\":\"shell:tester\",\"kind\":\"relay\",\"layers\":\[\"anfs\",\"acme-desktop\"\],\"what\":\"the\ bus\ design\",\"why\":\"a\ \\\"contract\\\"\ would\ pay\",\"cost\":\"3\ relays,\ 2\ days\",\"rot\":\"high\",\"links\":\[\"docs/notes/x.md\",\"r-20261022-4\"\]\}$ ]]
   yq -p json -o json . "$FILE" >/dev/null
 }
 
@@ -146,7 +146,7 @@ note() {
 {"at":"2026-09-30T10:00:00.000Z","id":"a","kind":"ask","layers":["anfs","cnfs"],"what":"old one"}
 EOF
   cat > "$STATE/agm/interactions/2026-10.jsonl" <<'EOF'
-{"at":"2026-10-22T09:00:00.000Z","id":"b","space":"abcdefgh23","spacepath":"acme/dev","role":"coordinator","kind":"relay","layers":["anfs","claude-desktop"],"what":"the \"bus\" relays","rot":"high"}
+{"at":"2026-10-22T09:00:00.000Z","id":"b","space":"abcdefgh23","spacepath":"acme/dev","role":"coordinator","kind":"relay","layers":["anfs","acme-desktop"],"what":"the \"bus\" relays","rot":"high"}
 not json
 {"at":"2026-10-23T09:00:00.000Z","id":"c","space":"abcdefgh23","kind":"workaround","layers":["cnfs"],"what":"a profile","rot":"low"}
 EOF
@@ -154,7 +154,7 @@ EOF
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == "INTERACTION"*"SPACE"*"KIND"*"LAYERS"*"ROT"*"WHAT" ]]
   [[ "${lines[1]}" == "2026-09-30T10:00:00Z"*"machine"*"ask"*"anfs cnfs"*"-"*"old one" ]]
-  [[ "${lines[2]}" == "2026-10-22T09:00:00Z"*"acme/dev as coordinator"*"relay"*"anfs claude-desktop"*"high"*'the "bus" relays' ]]
+  [[ "${lines[2]}" == "2026-10-22T09:00:00Z"*"acme/dev as coordinator"*"relay"*"anfs acme-desktop"*"high"*'the "bus" relays' ]]
   [[ "${lines[3]}" == "2026-10-23T09:00:00Z"*"abcdefgh23"*"workaround"*"cnfs"*"low"*"a profile" ]]
   [ "${lines[4]}" = "3 candidates" ]
   t interaction ls
@@ -163,7 +163,7 @@ EOF
   [ "${#lines[@]}" -eq 3 ] && [[ "${lines[1]}" == *"a profile" ]] && [ "${lines[2]}" = "1 candidate" ]
   t interaction ls --kind=relay
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *"relays"* ]]
-  t interaction ls --layers claude
+  t interaction ls --layers acme
   [ -z "$output" ]
   t ANFS_TABLE=aligned interaction ls --kind='^relay' --sort=-at
   [[ "${lines[1]}" == *"a profile" ]] && [ "${lines[3]}" = "2 candidates" ]
@@ -182,7 +182,7 @@ EOF
   t interaction ls --json
   [ "$(printf '%s' "$output" | yq -p json '.[].what' | tr '\n' ' ')" = "one two " ]
   [ "$(printf '%s' "$output" | yq -p json '.[0].rot')" = low ]
-  t interaction ls --json --since 1h --kind=relay --layers=claude-desktop
+  t interaction ls --json --since 1h --kind=relay --layers=acme-desktop
   [ "$(printf '%s' "$output" | yq -p json 'length')" = 2 ]
 }
 

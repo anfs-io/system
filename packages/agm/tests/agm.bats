@@ -322,14 +322,14 @@ JSON
   [[ "$output" == *$'h2\tinstructions\tuser\tok\t~/.h2/RULES.md imports it'* ]]
 }
 
-@test "check: the session host agm uses, its adapter's check (herdr: linger); none, or no check, says so" {
+@test "check: the session host agm uses, its adapter's check (e.g. linger); none, or no check, says so" {
   harnesses
   agm check
   [[ "$output" != *$'\thost\t'* ]]
   host
   agm check
   [[ "$output" == *$'sh1\thost\tuser\tskipped\tits adapter has no check'* ]] || { echo "$output"; false; }
-  perl -pi -e 's/^  \*\) exit 69 ;;$/  check) [[ -f "\$FX\/kept" ]] && echo "outlives your logins" || { echo "linger off"; exit 1; } ;;\n  *) exit 69 ;;/' "$HOME/.local/lib/agm.d/sh1/session-host"
+  perl -i -pe 's/^  \*\) exit 69 ;;$/  check) [[ -f "\$FX\/kept" ]] && echo "outlives your logins" || { echo "linger off"; exit 1; } ;;\n  *) exit 69 ;;/' "$HOME/.local/lib/agm.d/sh1/session-host"
   grep -q '^  check)' "$HOME/.local/lib/agm.d/sh1/session-host"
   agm check
   [ "$status" -eq 1 ]
@@ -610,7 +610,7 @@ event two" ]
   [ "$status" -eq 69 ]
 }
 
-# --- the herdr spike: read, wait, send, watch -----------------------------------------------------
+# --- the session host spike: read, wait, send, watch ----------------------------------------------
 
 # Two spaces of the organisation acme under WSM_SPACES_HOME (acme, acme/mkt), whose sessions the
 # tests make with sess
@@ -680,8 +680,8 @@ spike_spaces() {
   [ "$(yq -p json -oy -r '.text' "$XDG_STATE_HOME/agm/outbox/acme%mkt%writer.jsonl")" = two ]
 }
 
-# A daemon of session <name>: forked, its own session (setsid), re-parented to init, as OpenCode's
-# opencode serve is; its pid into the file <pidfile>
+# A daemon of session <name>: forked, its own session (setsid), re-parented to init, as a harness's
+# own server is; its pid into the file <pidfile>
 daemon() {
   FAKE_BASH=$(command -v bash) AGM_SESSION_NAME="$1" perl -e 'use POSIX; my $f = shift; fork and exit; POSIX::setsid(); fork and exit;
     open(my $h, ">", $f); print $h "$$\n"; close $h; open(STDIN, "</dev/null"); open(STDOUT, ">/dev/null"); open(STDERR, ">/dev/null");

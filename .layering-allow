@@ -11,8 +11,6 @@ containers/ui/test/rail_test.rb:cim anfs-6g8un # tests: a harness or stack name 
 containers/ui/test/skills_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/spaces_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/test_helper.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/agm/tests/runs.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/agm/tests/runs.bats:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 distro/lib/anfs/events.sh:claude anfs-6g8un # code or its comments
 distro/lib/anfs/events.sh:claudecode anfs-6g8un # code or its comments
 distro/lib/anfs/skill.sh:antigravity anfs-6g8un # code or its comments
@@ -136,17 +134,9 @@ containers/ui/test/organizations_test.rb:pim anfs-6g8un # tests: a harness or st
 distro/lib/anfs/ownership.sh:pim anfs-6g8un # code or its comments
 packages/agm/home/.local/bin/agm:claude anfs-6g8un # code or its comments
 packages/agm/home/.local/bin/agm:herdr anfs-6g8un # code or its comments
-packages/agm/home/.local/bin/agm:opencode anfs-6g8un # code or its comments
-packages/agm/home/.local/bin/agm:pi anfs-6g8un # code or its comments
 packages/agm/home/.local/lib/agm/sessions.sh:claude anfs-6g8un # code or its comments
-packages/agm/home/.local/lib/agm/sessions.sh:fnox anfs-6g8un # code or its comments
 packages/agm/home/.local/lib/agm/sessions.sh:herdr anfs-6g8un # code or its comments
-packages/agm/home/.local/lib/agm/sessions.sh:opencode anfs-6g8un # code or its comments
-packages/agm/home/.local/lib/agm/sessions.sh:pi anfs-6g8un # code or its comments
 packages/agm/home/.local/lib/agm/work.sh:claude anfs-6g8un # code or its comments
-packages/agm/tests/agm.bats:herdr anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/agm/tests/agm.bats:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/agm/tests/agm.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/agm/tests/interaction.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/agm/tests/interaction.bats:claudecode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/agm/tests/work.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation

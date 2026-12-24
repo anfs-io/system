@@ -198,13 +198,13 @@ shell's). anfs/herdr's hc template runs this for \`hc run claude\`" \
   --opt "--role role: Its role (one session of a role a space)" \
   --opt "--model model: Its model: the harness's --model, and its label" \
   --opt "--keep: The host keeps it after its stop (herdr: back as a shell in its folder)" \
-  --opt "--shell: Through your interactive login shell (\$SHELL -lic), so its wrappers apply (pi's keys)" \
-  --example "agm session new claude" --example "agm session new pi --shell --role writer"
+  --opt "--shell: Through your interactive login shell (\$SHELL -lic), so its wrappers apply (a harness's keys)" \
+  --example "agm session new" --example "agm session new --shell --role writer"
 cli_cmd "session stop" "Stop a session, and every process it started
 
 The host stops it; then each process still carrying its name in its
-environment (AGM_SESSION_NAME: a harness's own daemons, as OpenCode's
-opencode serve, which outlive the terminal) is ended: TERM, then KILL" \
+environment (AGM_SESSION_NAME: a harness's own daemons, as a background
+service, which outlive the terminal) is ended: TERM, then KILL" \
   --arg "session" --opt "-y --yes: Do not ask" --example "agm session stop anfs/marketing/1"
 cli_cmd "session read" "A session's screen and history (the host's read)" --arg "session" --grant read \
   --opt "--lines n: Lines of history above the screen (default 200)" --detail text \

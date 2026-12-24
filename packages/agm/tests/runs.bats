@@ -67,9 +67,9 @@ fixture() {
   cat > "$RUNS/$id/run.json" <<JSON
 {"id":"$id","rule":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","space_dir":"/s",
  "event":"01a169de-e9bb-7000-8000-000000000001","event_type":"report.created","subject":"r-1","actor":"shell:t",
- "role":"maintainer","address":"anfs-dev/maintainer","harness":"claude","model":"opus",
+ "role":"maintainer","address":"anfs-dev/maintainer","harness":"acme-agent","model":"opus",
  "job":"fix-r-1","repos":["core"],"cwd":"/w/fix-r-1","concurrency":1,"timeout":"2h0m0s","retries":0,"attempt":1,
- "argv":["claude","-p","--","Fix it.\n\n---\nfooter $(printf 'x%.0s' $(seq 200))"],
+ "argv":["acme-agent","-p","--","Fix it.\n\n---\nfooter $(printf 'x%.0s' $(seq 200))"],
  "pid":$pid,"pgid":$pgid,"ps_start":"$pss","state":"$state","reason":"$reason","submitted":"$sub","ended":"$ended",
  "summary":"$( [[ "$state" == completed ]] && echo "Fixed it." )"${EXTRA:+,$EXTRA}}
 JSON
@@ -88,8 +88,8 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   ag ls
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 2 ]
-  [ "${lines[0]}" = "0000aaa1	working	fix-core-report	maintainer	anfs-dev	claude	fix-r-1	-	0s" ] ||
-    [[ "${lines[0]}" == "0000aaa1	working	fix-core-report	maintainer	anfs-dev	claude	fix-r-1	-	"[0-9]s ]]
+  [ "${lines[0]}" = "0000aaa1	working	fix-core-report	maintainer	anfs-dev	acme-agent	fix-r-1	-	0s" ] ||
+    [[ "${lines[0]}" == "0000aaa1	working	fix-core-report	maintainer	anfs-dev	acme-agent	fix-r-1	-	"[0-9]s ]]
   [[ "${lines[1]}" == "0000bbb2	failed (timeout)	"* ]]
   ag ls --all
   [ "${#lines[@]}" -eq 3 ]
@@ -138,11 +138,11 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   [ "${lines[0]}" = "Name: $ID3" ]
   [ "${lines[1]}" = "Status: completed" ]
   [ "${lines[2]}" = "Rule: fix-core-report (in anfs-dev, abcde23456)" ]
-  [ "${lines[3]}" = "As: anfs-dev/maintainer (claude, opus)" ]
+  [ "${lines[3]}" = "As: anfs-dev/maintainer (acme-agent, opus)" ]
   [[ "$output" == *$'\nJob: fix-r-1\n'* ]]
   [[ "$output" == *$'\nRepos:\n  - core\n'* ]]
   [[ "$output" == *$'\nSummary:\n  Fixed it.'* ]]
-  [[ "$output" == *$'Command:\n  claude\n  -p\n  --\n  Fix it.  --- footer xxx'*'...'* ]]
+  [[ "$output" == *$'Command:\n  acme-agent\n  -p\n  --\n  Fix it.  --- footer xxx'*'...'* ]]
   [[ "$output" == *$'\nEvent record:\n  {'*'"type":"io.anfs.report.created"'* ]]
   ag show "$ID3"
   [ "$status" -eq 0 ]
@@ -166,8 +166,8 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   [[ "$output" == "no output yet (working)" ]]
   printf '{"type":"result"}\nplain\n' > "$RUNS/$ID1/out.log"
   ag logs 0000aaa1
-  [ "${lines[0]}" = '[claude] {"type":"result"}' ]
-  [ "${lines[1]}" = "[claude] plain" ]
+  [ "${lines[0]}" = '[acme-agent] {"type":"result"}' ]
+  [ "${lines[1]}" = "[acme-agent] plain" ]
   ag --json logs 0000aaa1
   [ "${lines[0]}" = '{"type":"result"}' ]
 }
@@ -241,18 +241,18 @@ gone() {
 
 @test "rules: anfsd rules --json as RULE STATUS SPACE ON AS HARNESS TOOLS; --space; --json keeps the reason" {
   cat > "$STUB/rules.json" <<'JSON'
-[{"rule":"fix-core-report","status":"disabled","space":"anfs-dev","space_id":"abcde23456","on":"report.created package=core/* to=file","as":"maintainer","harness":"claude","job":"fix-{{subject}}","enabled":false,"reason":"","warnings":[],"file":"/s/space.yml"},
+[{"rule":"fix-core-report","status":"disabled","space":"anfs-dev","space_id":"abcde23456","on":"report.created package=core/* to=file","as":"maintainer","harness":"acme-agent","job":"fix-{{subject}}","enabled":false,"reason":"","warnings":[],"file":"/s/space.yml"},
  {"rule":"bad","status":"invalid","space":"lgat/web","space_id":"zzzzz23456","on":"","as":"","harness":"","job":"","enabled":true,"reason":"as: is required","warnings":[],"file":"/l/space.yml"}]
 JSON
   ag rules
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "fix-core-report	disabled	anfs-dev	report.created package=core/* to=file	maintainer	claude	-" ]
+  [ "${lines[0]}" = "fix-core-report	disabled	anfs-dev	report.created package=core/* to=file	maintainer	acme-agent	-" ]
   [ "${lines[1]}" = "bad	invalid	lgat/web	-	-	-	-" ]
   ag rules --space='lgat/*'
   [ "${#lines[@]}" -eq 1 ]
   ANFS_TABLE= ag --json rules --space=anfs-dev
   run yq -p json -o json -I0 '.' <<< "$output"
-  [ "$output" = '[{"rule":"fix-core-report","status":"disabled","space":"anfs-dev","on":"report.created package=core/* to=file","as":"maintainer","harness":"claude","tools":null,"reason":null,"job":"fix-{{subject}}","space_id":"abcde23456","tools_from":null}]' ]
+  [ "$output" = '[{"rule":"fix-core-report","status":"disabled","space":"anfs-dev","on":"report.created package=core/* to=file","as":"maintainer","harness":"acme-agent","tools":null,"reason":null,"job":"fix-{{subject}}","space_id":"abcde23456","tools_from":null}]' ]
   ANFS_TABLE= ag --json rules --space=lgat/web
   [[ "$output" == *'"reason":"as: is required"'* ]]
 }
@@ -320,24 +320,24 @@ JSON
 }
 
 @test "rules: a space whose dispatcher is none shows off" {
-  printf '%s\n' '[{"rule":"r","status":"off","space":"lgat","on":"report.created","as":"m","harness":"claude","reason":"dispatcher: none","job":"","space_id":"lgatlgat22","overflow":"delay","hold":20}]' > "$STUB/rules.json"
+  printf '%s\n' '[{"rule":"r","status":"off","space":"lgat","on":"report.created","as":"m","harness":"acme-agent","reason":"dispatcher: none","job":"","space_id":"lgatlgat22","overflow":"delay","hold":20}]' > "$STUB/rules.json"
   ag rules
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "r	off	lgat	report.created	m	claude	-" ]
+  [ "${lines[0]}" = "r	off	lgat	report.created	m	acme-agent	-" ]
 }
 
 @test "rules: TOOLS, each rule's tool set: the rule's or role's as declared, (default) after the read-only set (anfs-f03d)" {
   cat > "$STUB/rules.json" <<'JSON'
-[{"rule":"fix","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"report.created","as":"maintainer","harness":"claude","job":"fix-{{subject}}","reason":"","tools":["Read","Edit","Bash(agm work run:*)"],"tools_from":"role","disallowed_tools":[]},
- {"rule":"look","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"x.y","as":"maintainer","harness":"claude","job":"","reason":"","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]},
- {"rule":"oc","status":"unavailable","space":"anfs-dev","space_id":"abcde23456","on":"x.y","as":"o","harness":"opencode","job":"","reason":"tools: opencode cannot be held to a tool set","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]}]
+[{"rule":"fix","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"report.created","as":"maintainer","harness":"acme-agent","job":"fix-{{subject}}","reason":"","tools":["Read","Edit","Bash(agm work run:*)"],"tools_from":"role","disallowed_tools":[]},
+ {"rule":"look","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"x.y","as":"maintainer","harness":"acme-agent","job":"","reason":"","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]},
+ {"rule":"oc","status":"unavailable","space":"anfs-dev","space_id":"abcde23456","on":"x.y","as":"o","harness":"widget-agent","job":"","reason":"tools: widget-agent cannot be held to a tool set","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]}]
 JSON
   ag rules
   [ "$status" -eq 0 ]
   [ "$(cut -f1,7 <<< "$output")" = $'fix\tRead Edit Bash(agm work run:*)\nlook\tRead Grep Glob (default)\noc\tRead Grep Glob (default)' ]
   ANFS_TABLE= ag --json rules
   run yq -p json -r '.[0].tools_from + " " + .[2].reason' <<< "$output"
-  [ "$output" = "role tools: opencode cannot be held to a tool set" ]
+  [ "$output" = "role tools: widget-agent cannot be held to a tool set" ]
 }
 
 # a log of two months with the event in the second, in one of two scopes
