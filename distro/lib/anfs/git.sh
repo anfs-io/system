@@ -509,7 +509,9 @@ anfs_git_tree() {
   anfs_git_scope || return 0
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
-    IFS=$'\t' read -r _ _ _ n _ <<< "$line"
+    # the fourth field, the kind (not read: a tab is IFS white space, so a record kind's empty
+    # strip, the second, would move it)
+    n="${line#*$'\t'*$'\t'*$'\t'}" n="${n%%$'\t'*}"
     [[ "$n" != "$kind" ]] || rules+="$line"$'\n'
   done <<< "$_ANFS_GIT_RULES"
   [[ -n "$rules" ]] || return 0
