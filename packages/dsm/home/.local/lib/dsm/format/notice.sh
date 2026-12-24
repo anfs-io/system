@@ -249,7 +249,7 @@ _nt_register() {
 
 # --- Reading the register -----------------------------------------------------------------------
 
-# What a notice and a sidecar of responses are, read ({file, doc} each, a stream): jq
+# What a notice and a sidecar of responses are, read ({file, doc} each, from the index): jq
 # shellcheck disable=SC2016
 NT_JQ_ALL='[.[] | select(.doc | type == "object") | .doc + {file: (.file | ltrimstr($src))}
   | select(.id | type == "string")] | sort_by(.posted_at // "", .id)'
@@ -259,34 +259,21 @@ NT_JQ_QA='[.[] | select(.doc | type == "object") | {(.file | sub(".*/"; "") | rt
 
 # Every notice of the register (FMT_SRC) into NT_ALL (a JSON array, each with its file), their
 # responses into NT_QA ({id: [questions, each with its round's asker]}): from the register's
-# index (index.sh's notices and notice_qa, brought current first, as dsm list's), else (no index:
-# DSM_INDEX=off, no sqlite3) from the files. A register with no notice reads nothing
+# index (index.sh's notices and notice_qa, brought current first, as dsm list's). A register with
+# no notice reads nothing
 _nt_load() {
-  local f
-  local -a files=() qas=()
-  shopt -s nullglob
-  for f in "$FMT_SRC"/notices/*.yml; do
-    if [[ "$f" == *.qa.yml ]]; then qas+=("$f"); else files+=("$f"); fi
-  done
-  shopt -u nullglob
+  local f any=""
   NT_ALL="[]" NT_QA="{}" NT_UP="[]"
-  (( ${#files[@]} )) || return 0
-  ! _nt_load_index || return 0
-  NT_ALL=$(yq -o=json -I=0 '{"file": filename, "doc": .}' "${files[@]}" 2>/dev/null |
-    jq -sc --arg src "$FMT_SRC/" "$NT_JQ_ALL") || NT_ALL="[]"
-  if (( ${#qas[@]} )); then
-    NT_QA=$(yq -o=json -I=0 '{"file": filename, "doc": .}' "${qas[@]}" 2>/dev/null |
-      jq -sc "$NT_JQ_QA") || NT_QA="{}"
-  fi
+  for f in "$FMT_SRC"/notices/*.yml; do [[ ! -f "$f" || "$f" == *.qa.yml ]] || { any=1; break; }; done
+  [[ -n "$any" ]] || return 0
+  _nt_load_index || anfs_fail 1 "the index of $(anfs_display "$FMT_SRC") could not be read (dsm index --rebuild)"
 }
 
-# _nt_load's from the register's index: 1 when there is none here or it cannot be brought current
-# (the files are read then)
+# _nt_load's from the register's index (brought current): 1 when SQLite fails
 _nt_load_index() {
   local out
-  _index_lib 2>/dev/null || return 1
-  _idx_usable || return 1
-  _idx_refresh 2>/dev/null || return 1
+  _index_lib
+  _idx_ready
   out=$(_idx_sql "SELECT json_object(
       'all', (SELECT json_group_array(json(r)) FROM (SELECT json_object('file', path, 'doc', json(doc)) AS r FROM notices WHERE doc IS NOT NULL ORDER BY path)),
       'qa', (SELECT json_group_array(json(r)) FROM (SELECT json_object('file', path, 'doc', json(doc)) AS r FROM notice_qa ORDER BY path)));" 2>/dev/null) || return 1

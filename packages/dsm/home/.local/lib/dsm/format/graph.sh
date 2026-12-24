@@ -7,8 +7,8 @@
 # store's) that store's item's state, read from its clone. Sourced by format.sh.
 #
 #   _gr_from_items        GR_* from _fmt_load's I_* (the files)
-#   _gr_from_index        GR_* from the source's index (brought current); 1 when it cannot be read
-#   _gr_load              the index's, else the files'
+#   _gr_from_index        GR_* from the source's index (brought current); 1 when SQLite fails
+#   _gr_load              the index's (a failure when it cannot be read)
 #   _gr_derive            what GR_* say: DV_BLOCKED, DV_BY, DV_DEPTH, DV_UNBLOCKS, DV_CYCLE, GR_CYCLES
 #   _gr_lint              [lint: cycle] and [lint: after] (after _gr_derive)
 #   _gr_cmd_next          dsm next
@@ -53,9 +53,8 @@ _gr_from_index() {
   local out id state after title prio unit kind created path
   # nofresh: the caller brought it current
   if [[ "${1:-}" != nofresh ]]; then
-    _index_lib || return 1
-    _idx_usable || return 1
-    _idx_refresh 2>/dev/null || return 1
+    _index_lib
+    _idx_ready
   fi
   out=$(_idx_sql -noheader -list -separator "$US" -nullvalue '' \
     "SELECT id, state, after, title, priority, unit, kind, created, path FROM items i WHERE i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id) ORDER BY path;" 2>/dev/null) || return 1
@@ -69,9 +68,7 @@ _gr_from_index() {
 }
 
 _gr_load() {
-  _gr_from_index && return 0
-  _fmt_load
-  _gr_from_items
+  _gr_from_index || anfs_fail 1 "the index of $(anfs_display "$FMT_SRC") could not be read (dsm index --rebuild)"
 }
 
 # Whether after: entry <e> (not one of the store's ids) is satisfied: 0 when it names a done or

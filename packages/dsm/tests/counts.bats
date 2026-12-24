@@ -85,7 +85,6 @@ tree() {
   [ "$(jf "$output" '.[0].waiting.rows | map(.id) | join(",")')" = "mkt-ffff,mkt-bbbb,mkt-aaaa" ]
   local want="mkt-aaaa,mkt-bbbb,mkt-cccc,mkt-ffff"
   [ "$(dsm list --repo org/marketing/docs --needs person --json | jq -r 'map(.id) | sort | join(",")')" = "$want" ]
-  [ "$(DSM_INDEX=off dsm list --repo org/marketing/docs --needs person --json | jq -r 'map(.id) | sort | join(",")')" = "$want" ]
 }
 
 @test "counts: the notices a store's space owes, from the register; once for the stores of one space" {

@@ -1530,8 +1530,8 @@ END { if (dnum != "") printf "D\t%s\t%s\t%s -\n", FILENAME, dline, dnum }
 '
 
 # Git: ids never change (a rename under items/ that changes the id), and done is merged. The
-# renames from the index's cache when it has them (_fmt_lint_renames), what is done and not merged
-# from the index's commits (_idx_unmerged), else from git
+# renames from the index's cache (_fmt_lint_renames), what is done and not merged from the index's
+# commits (_idx_unmerged)
 _fmt_lint_git() {
   local st old new oid nid id
   if git -C "$FMT_SRC" rev-parse --git-dir >/dev/null 2>&1; then
@@ -1547,29 +1547,25 @@ _fmt_lint_git() {
     done < <(_fmt_lint_renames)
   fi
   [[ -n "$FMT_PI" ]] || return 0
-  if _index_lib && _idx_usable && _idx_refresh 2>/dev/null && _idx_unmerged; then
-    for id in "${!IDX_UNMERGED[@]}"; do
-      [[ "${I_STATE[$id]:-}" == done ]] || continue
-      _lint "${I_FILE[$id]}" 1 unmerged error "state: done, but ${IDX_UNMERGED[$id]} of its commits ($DSM_TRAILER: $id) are on a branch not merged"
-    done
-    return 0
-  fi
-  _fmt_progress
-  for id in "${ITEMS[@]}"; do
-    [[ "${I_STATE[$id]}" == done && ${PG_OPEN[$id]:-0} -gt 0 ]] || continue
-    _lint "${I_FILE[$id]}" 1 unmerged error "state: done, but ${PG_OPEN[$id]} of its commits ($DSM_TRAILER: $id) are on a branch not merged"
+  _index_lib
+  _idx_ready
+  _idx_unmerged || anfs_fail 1 "the index of $(anfs_display "$FMT_SRC") could not be read (dsm index --rebuild)"
+  for id in "${!IDX_UNMERGED[@]}"; do
+    [[ "${I_STATE[$id]:-}" == done ]] || continue
+    _lint "${I_FILE[$id]}" 1 unmerged error "state: done, but ${IDX_UNMERGED[$id]} of its commits ($DSM_TRAILER: $id) are on a branch not merged"
   done
 }
 
 # The renames under items/ in the source's history, as git log -M --name-status says them (a line
 # "R<score> TAB old TAB new" each), on stdout. Kept in dsm's cache beside the index
 # (<index>.renames: the commit they were read to, then the lines), so a lint reads only the commits
-# since; all of them again when that commit is no longer in HEAD's history (a rewrite). Without an
-# index (DSM_INDEX=off, no sqlite3), git log every time
+# since; all of them again when that commit is no longer in HEAD's history (a rewrite). Not the
+# top of a work tree (no index, so no cache): git log every time
 _fmt_lint_renames() {
   local head cache old="" tmp
   head=$(git -C "$FMT_SRC" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null) || head=""
-  if [[ -z "$head" ]] || ! _index_lib || ! _idx_usable; then
+  _index_lib
+  if [[ -z "$head" ]] || ! _idx_usable; then
     git -C "$FMT_SRC" log --format= --name-status -M --diff-filter=R -- items/ 2>/dev/null
     return 0
   fi
@@ -1669,12 +1665,9 @@ _fmt_cmd_list() {
   _fmt_needs_filter
   if [[ -n "${CLI_OPT[at]:-}" ]]; then _fmt_list_at; return; fi
   if [[ "${CLI_OPT[up]:-false}" == true ]]; then _fmt_list_up; return; fi
-  # from the source's index when it can be (index/index.sh, anfs-adru2): the same rows
-  ! _index_lib || ! _idx_list || return 0
-  local rows
-  rows=$(_fmt_list_rows)
-  [[ -n "$rows" ]] || return 0
-  printf '%s\n' "$rows" | anfs_table
+  # from the source's index (index/index.sh, anfs-adru2)
+  _index_lib
+  _idx_list
 }
 
 # --needs <who>: needs: is person or a list holding it (FORMAT.md 2.3), its field the list's words
@@ -1747,15 +1740,16 @@ _fmt_list_up() {
   _store_chain "${FMT_PI:-}"
   chain=(${CHAIN[@]+"${CHAIN[@]}"})
   [[ ${#chain[@]} -gt 0 ]] || chain=("")
-  # --json: each store's JSON from its index (index.sh's _idx_json_lines), when every store has one
-  if _index_lib && _idx_json_form && _fmt_list_up_json "${chain[@]}"; then return 0; fi
+  # --json: each store's JSON from its index (index.sh's _idx_json_lines)
+  _index_lib
+  if _idx_json_form && _fmt_list_up_json "${chain[@]}"; then return 0; fi
   for k in "${!chain[@]}"; do
     j="${chain[$k]}"
     if (( k > 0 )); then
       FMT_SRC="${P_SCANON[$j]}" FMT_PI="$j"
       [[ -d "$FMT_SRC/items" ]] || continue
     fi
-    if ! { _index_lib && out=$(_idx_rows); }; then out=$(_fmt_list_rows); fi
+    out=$(_idx_rows) || exit
     [[ -z "$out" ]] || rows+="$out"$'\n'
   done
   [[ -n "$rows" ]] || return 0
@@ -1767,7 +1761,7 @@ _fmt_list_up() {
 
 # dsm list --up --json from the stores' indexes: <chain> (_store_chain's), the JSON array of every
 # store's rows the filters keep, nearest first. 1, printing nothing and FMT_SRC and FMT_PI as they
-# were, when a store's index cannot be read or SQLite fails (the rows go through anfs_table then)
+# were, when SQLite fails (a value the JSON cannot hold: the rows go through anfs_table then)
 _fmt_list_up_json() {
   local k j any="" src0="$FMT_SRC" pi0="${FMT_PI:-}"
   # shellcheck disable=SC2034 # objs: _idx_json_lines fills it, _idx_json_array prints it
@@ -1778,13 +1772,15 @@ _fmt_list_up_json() {
       FMT_SRC="${P_SCANON[$j]}" FMT_PI="$j"
       [[ -d "$FMT_SRC/items" ]] || continue
     fi
-    if ! { _idx_list_ready && _idx_json_lines; }; then FMT_SRC="$src0" FMT_PI="$pi0"; return 1; fi
+    _idx_list_ready
+    if ! _idx_json_lines; then FMT_SRC="$src0" FMT_PI="$pi0"; return 1; fi
     any+="$IDX_JL_ANY"
   done
   [[ -z "$any" ]] || _idx_json_array
 }
 
-# The list's rows read from the files (DSM_INDEX=off, or no index here), one anfs_row each
+# The list's rows read from the files (dsm list --at: a past commit's, which no index holds), one
+# anfs_row each
 _fmt_list_rows() {
   local id progress url store=""
   [[ -z "${FMT_PI:-}" ]] || store="${P_NAME[$FMT_PI]}"
@@ -1899,12 +1895,14 @@ _fmt_cmd_show() {
     fi
     # an item's id or old name, from the store's index (anfs-lpqdz): its own file is read, not
     # the store's (index.sh's _idx_show_find; a unit, a row, a path: the files)
-    rc=2
-    if _index_lib; then rc=0; _idx_show_find "$ref" || rc=$?; fi
+    _index_lib
+    rc=0; _idx_show_find "$ref" || rc=$?
     if (( rc == 0 )); then
       local iid="$REPLY"
-      if _idx_show_item "$iid" "$IDX_SHOW_PATH"; then FOUND=item byidx=1 REPLY="$iid"; break; fi
-      rc=2
+      _idx_show_item "$iid" "$IDX_SHOW_PATH" ||
+        anfs_fail_next 1 "dsm index --rebuild $(anfs_display "$FMT_SRC")" "$iid: its file ($IDX_SHOW_PATH) or its index could not be read"
+      FOUND=item byidx=1 REPLY="$iid"
+      break
     fi
     if (( rc == 1 )); then REPLY=""; continue; fi
     _fmt_load

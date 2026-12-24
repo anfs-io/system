@@ -69,11 +69,9 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 64 ]
 }
 
-@test "report: is a name the item is found by, as aka: (show, list --aka), from the index and from the files" {
+@test "report: is a name the item is found by, as aka: (show, list --aka)" {
   [ "$(dsm show r-20261201-1 --json | jq -r .id)" = acme-r3p0 ]
-  [ "$(DSM_INDEX=off dsm show r-20261201-1 --json | jq -r .id)" = acme-r3p0 ]
   [ "$(dsm list --aka=r-20261201-1 --json | jq -r '.[].id')" = acme-r3p0 ]
-  [ "$(DSM_INDEX=off dsm list --aka=r-20261201-1 --json | jq -r '.[].id')" = acme-r3p0 ]
   [ "$(dsm list --json | jq -c '.[] | select(.id == "acme-r3p0") | .aka')" = '["r-20261201-1"]' ]
 }
 
@@ -239,9 +237,8 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   done
 }
 
-@test "needs_at: the Needs the person line's number in the item's file, from the index, the files and --at" {
+@test "needs_at: the Needs the person line's number in the item's file, from the index and --at" {
   [ "$(dsm list --json | jq -c '[.[] | {id, needs_at}] | sort_by(.id)')" = '[{"id":"acme-k3q7","needs_at":18},{"id":"acme-r3p0","needs_at":null}]' ]
-  [ "$(DSM_INDEX=off dsm list --json | jq -c '[.[] | {id, needs_at}] | sort_by(.id)')" = '[{"id":"acme-k3q7","needs_at":18},{"id":"acme-r3p0","needs_at":null}]' ]
   [ "$(dsm list --at HEAD --json | jq -r '.[] | select(.id == "acme-k3q7") | .needs_at')" = 18 ]
   [ "$(dsm show acme-k3q7 --json | jq -r .needs_at)" = 18 ]
   [ "$(sed -n 18p items/acme-k3q7-build-the-one.md)" = "**Needs the person:** a key." ]
@@ -294,10 +291,9 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(jf "$output" 'map("\(.subject):\(.items | join("+"))") | join(",")')" = "block:acme-r3p0,prose:,split:acme-k3q7" ]
   run dsm git history ls --json acme-k3q7
   [ "$(jf "$output" 'map(.subject) | join(",")')" = split ]
-  # progress reads them so, from the index and from the files
+  # progress reads them so
   [ "$(dsm list --json | jq -r '.[] | select(.id == "acme-k3q7") | "\(.progress) \(.merged)"')" = "merged 1" ]
-  [ "$(DSM_INDEX=off dsm list --json | jq -r '.[] | select(.id == "acme-k3q7") | "\(.progress) \(.merged)"')" = "merged 1" ]
-  [ "$(DSM_INDEX=off dsm list --json | jq -r '.[] | select(.id == "acme-r3p0") | .merged')" = 1 ]
+  [ "$(dsm list --json | jq -r '.[] | select(.id == "acme-r3p0") | .merged')" = 1 ]
 }
 
 @test "git history ls --trailer KEY[=VALUE]: the commits with it (each one given), through the index (the key in any case, any trailer paragraph); without the index the same; a bad key 64" {

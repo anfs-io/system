@@ -44,8 +44,7 @@ _cn_store() {
   local limit="$1" sql row hash notices
   _fmt_source ""
   _fmt_require_v2
-  _idx_usable || anfs_fail 1 "$(anfs_display "$FMT_SRC") has no index here (DSM_INDEX=off, no sqlite3, or not a git work tree)"
-  _idx_refresh || anfs_fail 1 "the index of $(anfs_display "$FMT_SRC") could not be brought current"
+  _idx_ready
   sql="${_CN_SQL//__LIMIT__/$limit}"
   row=$(_idx_sql "$sql") || anfs_fail 1 "the index of $(anfs_display "$FMT_SRC") could not be read"
   hash=$(jq -r '[.dirty, .refs] | map(. // "") | join("\n")' <<< "$row" | git hash-object --stdin)
@@ -94,7 +93,7 @@ _cn_cmd() {
   [[ "$limit" =~ ^[0-9]+$ ]] || cli_usage_err "--limit: a number of rows (0: none)"
   [[ -n "${CLI_OPT[repo]:-}" ]] || cli_usage_err "--repo: the stores to count (a wsm repository id each; repeat it)"
   mapfile -t repos <<< "${CLI_OPT[repo]}"
-  _index_lib || anfs_fail 69 "DSM_INDEX is off: dsm counts reads the index"
+  _index_lib
   _stores_load
   # a register is a store with notices/: none anywhere, nothing is owed, and the spaces' tree (which
   # says whose register is whose, and costs seconds) is not read; else it is, once for every store

@@ -226,22 +226,28 @@ acts() {
   [ "$output" = "[]" ]
 }
 
-@test "the register's reads come from its index (each refreshed first), and print what the files print" {
+@test "the register's reads come from its index (each refreshed first)" {
   tree
-  local v1 v2 tech db="$HOME/.cache/dsm/a1b2c3d4e5.sqlite3" r a b
+  local v1 v2 tech db="$HOME/.cache/dsm/a1b2c3d4e5.sqlite3"
   v1=$(DSM_NOW=$(( DSM_NOW - 180 )) dsm notice post --json 'Brand guideline' --summary $'v1\nwith a second line' --space org/marketing | jq -r .result.id)
   tech=$(DSM_NOW=$(( DSM_NOW - 120 )) dsm notice post --json 'Deploy freeze' --summary 'Tech only.' --space org --audience org/tech --responsible org/tech | jq -r .result.id)
   v2=$(DSM_NOW=$(( DSM_NOW - 60 )) dsm notice post --json 'Brand guideline v2' --summary 'v2' --space org/marketing --supersedes "$v1" --comment-by 2027-01-20 --consulted org/product | jq -r .result.id)
   dsm notice respond "$v2" --space org/product --comment 'Fine.' >/dev/null
   # the spaces' tree is the store finder's cache's (#t lines), not wsm's each read
   grep -q $'^#t org/product\x1forg\x1forg/docs\x1f' .cache/dsm/stores.tsv
-  # every read, from the index and from the files (DSM_INDEX=off), the same
-  for r in "notice list --space org/product --json" "notice list --space org/tech --in-force --json" "notice list --space org/product" \
-      "notice show $v2 --space org/product --json" "notice show $v2 --space org/product" "notice show $tech --space org/tech"; do
-    # shellcheck disable=SC2086
-    a=$(dsm $r 2>&1) b=$(DSM_INDEX=off dsm $r 2>&1)
-    [ -n "$a" ] && [ "$a" = "$b" ] || { echo "$r: index and files differ"; diff <(echo "$a") <(echo "$b"); return 1; }
-  done
+  # every read, from the index: what each says of the three
+  [ "$(dsm notice list --space org/product --json | jq -c 'map("\(.id) \(.state) \(.role) \(.status) \(.visible) \(.in_force) \(.superseded_by | join("+"))")')" = \
+    "[\"$v1 final null null true true $v2\",\"$tech final null null false false \",\"$v2 proposed consulted commented true false \"]" ]
+  [ "$(dsm notice list --space org/tech --in-force --json | jq -c 'map("\(.id) \(.role) \(.status) \(.owed)")')" = "[\"$v1 null null false\",\"$tech responsible pending true\"]" ]
+  [ "$(dsm notice list --space org/product | awk -F'\t' '{ print $1 " " $2 " " $6 " " $7 }')" = \
+    "$v1 final - Brand guideline"$'\n'"$tech final - Deploy freeze"$'\n'"$v2 proposed commented Brand guideline v2" ]
+  [ "$(dsm notice show "$v2" --space org/product --json | jq -c '[.summary, .supersedes, .comment_open, (.statuses | map("\(.space):\(.status)")), (.questions | map("\(.id):\(.value):\(.note)"))]')" = \
+    "[\"v2\",\"$v1\",true,[\"org/product:commented\",\"org/marketing:null\"],[\"Q1:true:Fine.\"]]" ]
+  run dsm notice show "$v2" --space org/product
+  [[ "$output" == *"Title: Brand guideline v2"*"Supersedes: $v1"*"You: org/product (consulted, commented)"*'consulted  org/product  commented  "Fine."'* ]]
+  [ "$(dsm notice list --space org/product --json | jq -r --arg v "$v1" '.[] | select(.id == $v) | .summary')" = "v1 with a second line" ]
+  run dsm notice show "$tech" --space org/tech
+  [[ "$output" == *"Title: Deploy freeze"*"You: org/tech (responsible, pending)"*"next: dsm notice respond $tech --space org/tech"* ]]
   # the index holds each notice whole, and the responses' sidecars
   [ "$(sqlite3 "$db" "SELECT count(*) FROM notices WHERE doc IS NOT NULL; SELECT group_concat(id) FROM notice_qa;" | tr '\n' ' ')" = "3 $tech,$v2 " ]
   # a response not committed yet is read (the working tree's), as dsm list reads an item's

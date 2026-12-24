@@ -339,7 +339,7 @@ _ref_lint() {
 # said anything of: of a prefix several stores have. A file the index read (an item's, a unit's, a
 # document's) from its links, each file's in the order _ref_scan made them (a refs: entry that is
 # no reference: ref_bad's, after them); the others (an attachment, a file the index does not
-# hold, no index, an index SQLite cannot read) from the files
+# hold) from the files
 _ref_lint_records() {
   local home="$1" t amb="" f rel out
   local -a files=() rest=()
@@ -350,15 +350,15 @@ _ref_lint_records() {
     find "$FMT_SRC" \( -name '.*' -o -name node_modules -o -path "$FMT_SRC/reports" \) -prune -o \
       -type f -name '*.md' ! -path "$FMT_SRC/MIGRATION.md" -print0 2>/dev/null)
   [[ ${#files[@]} -gt 0 ]] || return 0
-  if _index_lib && _idx_usable && _idx_refresh 2>/dev/null; then
-    while IFS= read -r rel; do [[ -z "$rel" ]] || held[$rel]=1; done < <(
-      _idx_sql -noheader -list <<< "SELECT path FROM items UNION SELECT path FROM units UNION SELECT path FROM docs;" 2>/dev/null)
-  fi
+  _index_lib
+  _idx_ready
+  while IFS= read -r rel; do [[ -z "$rel" ]] || held[$rel]=1; done < <(
+    _idx_sql -noheader -list <<< "SELECT path FROM items UNION SELECT path FROM units UNION SELECT path FROM docs;" 2>/dev/null)
   if [[ ${#held[@]} -gt 0 ]]; then
     for f in "${files[@]}"; do [[ -n "${held[${f#"$FMT_SRC"/}]:-}" ]] || rest+=("$f"); done
     for t in $REF_SCAN_PFX; do _idx_q "$t"; amb+="${amb:+, }$REPLY"; done
     _idx_q "$FMT_SRC/"
-    if out=$(_idx_sql -noheader -list -separator "$US" -nullvalue '' 2>/dev/null <<SQL
+    out=$(_idx_sql -noheader -list -separator "$US" -nullvalue '' <<SQL
 SELECT $REPLY || path, line, via, store, target FROM (
   SELECT path, line, via, store, target, 0 AS bad, rowid AS r FROM links
     WHERE via <> 'link' AND (via = 'refs' OR store <> ''${amb:+ OR substr(target, 1, instr(target, '-') - 1) IN ($amb)})
@@ -366,11 +366,10 @@ SELECT $REPLY || path, line, via, store, target FROM (
 WHERE path NOT GLOB 'reports/*' AND path <> 'MIGRATION.md' AND '/' || path NOT GLOB '*/.*' AND '/' || path || '/' NOT GLOB '*/node_modules/*'
 ORDER BY path, bad, r;
 SQL
-    ); then
-      [[ -z "$out" ]] || printf '%s\n' "$out"
-      [[ ${#rest[@]} -eq 0 ]] || _ref_scan "$home" "$FMT_SRC" "${rest[@]}"
-      return 0
-    fi
+    ) || anfs_fail 1 "the index of $(anfs_display "$FMT_SRC") could not be read (dsm index --rebuild)"
+    [[ -z "$out" ]] || printf '%s\n' "$out"
+    [[ ${#rest[@]} -eq 0 ]] || _ref_scan "$home" "$FMT_SRC" "${rest[@]}"
+    return 0
   fi
   _ref_scan "$home" "$FMT_SRC" "${files[@]}"
 }
@@ -466,8 +465,7 @@ _ref_backlinks() {
   local home="$1" rel0="$2" d dp n=0 sql="" out cond tc t p s ts tk tsid tq
   shift 2
   [[ -n "$home" && $# -gt 0 ]] || return 0
-  _index_lib 2>/dev/null || return 0
-  command -v sqlite3 >/dev/null 2>&1 || return 0
+  _index_lib
   local tp="${P_PREFIX[$home]:-${P_NAME[$home]}}" src0="$FMT_SRC" pi0="${FMT_PI:-}"
   local -a dbs=() ord=() targets=("$@")
   ord=("$home")

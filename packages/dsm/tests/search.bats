@@ -173,9 +173,11 @@ small() {
   [ "$status" -eq 64 ] && [[ "$output" == *"not one rg reads"* ]]
   run dsm search --here --grep --since 7d kit
   [ "$status" -eq 64 ]
-  # no index: refused, naming --grep (search reads the index only)
-  run env DSM_INDEX=off "$DSM" search --here kit
-  [ "$status" -eq 69 ] && [[ "$output" == *"--grep"* ]]
+  # no index (not a git work tree's top): refused, naming --grep (search reads the index only)
+  mv .git .git.off
+  run dsm search --here kit
+  mv .git.off .git
+  [ "$status" -eq 1 ] && [[ "$output" == *"--grep"* ]]
 }
 
 @test "index stats: per store, rows by type, size, when built and how long, current, a sample query; a source no store owns (anfs-3smkn)" {

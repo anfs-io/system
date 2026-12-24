@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# dsm index (anfs-adru2): the source's SQLite index in dsm's cache. dsm list reads it and
-# prints what it printed from the files; a read finds a stale index and brings it current first;
+# dsm index (anfs-adru2): the source's SQLite index in dsm's cache, the only reader. dsm list
+# reads it; a read finds a stale index and brings it current first;
 # what an incremental refresh makes is what a rebuild makes. The fixture is project acme's: its
 # source ~/docs, its code repo ~/code.
 # Run: bats packages/dsm/tests/index.bats </dev/null
@@ -40,23 +40,29 @@ SELECT 'meta', key, value FROM meta WHERE key NOT IN ('gen', 'built', 'indexed_a
 SQL
 }
 
-# dsm list from the index and from the files (DSM_INDEX=off) print the same: --json, the
-# table, a filtered list
-same_as_files() {
-  local a b
-  a=$(dsm ls --json) b=$(DSM_INDEX=off dsm ls --json)
-  [ "$a" = "$b" ] || { diff <(jq . <<< "$a") <(jq . <<< "$b") >&2; return 1; }
-  a=$(dsm ls) b=$(DSM_INDEX=off dsm ls)
-  [ "$a" = "$b" ]
-  a=$(dsm ls --state ^done --sort=-id --json) b=$(DSM_INDEX=off dsm ls --state ^done --sort=-id --json)
-  [ "$a" = "$b" ]
-  # filtered with no --sort, and --up: SQLite's JSON, the filters anfs_list_match's (anfs-lpqdz)
-  local args
+# dsm list's forms from the index, each to a fixed expectation: <rows> (--json's, each item's "id
+# state progress merged unmerged blocked", by path, as a jq -c array); the table the same items
+# and progress; filtered with no --sort (SQLite's JSON, the filters anfs_list_match's:
+# anfs-lpqdz) what the whole list's rows those filters keep are; --up this store's rows, labelled
+lists() {
+  local rows="$1" all args want
+  all=$(dsm ls --json)
+  [ "$(jq -c 'map("\(.id) \(.state) \(.progress) \(.merged) \(.unmerged) \(.blocked)")' <<< "$all")" = "$rows" ] ||
+    { echo "dsm ls --json: $(jq -c 'map("\(.id) \(.state) \(.progress) \(.merged) \(.unmerged) \(.blocked)")' <<< "$all")" >&2; return 1; }
+  [ "$(dsm ls | awk -F'\t' '{ print $1 " " $4 }')" = "$(jq -r '.[] | "\(.id) \(.progress // "-")"' <<< "$all")" ]
+  [ "$(dsm ls --state ^done --sort=-id --json | jq -c 'map(.id)')" = "$(jq -c 'map(select(.state != "done") | .id) | sort | reverse' <<< "$all")" ]
   for args in "--state ^done" "--kind bug,plan --needs person" "--state nosuch" "--up" "--up --unit alpha"; do
+    case "$args" in
+      "--state ^done") want=$(jq -c 'map(select(.state != "done") | .id)' <<< "$all") ;;
+      "--kind bug,plan --needs person") want=$(jq -c 'map(select((.kind == "bug" or .kind == "plan") and ((.needs // "") | split(" ") | index("person") != null)) | .id)' <<< "$all") ;;
+      "--state nosuch") want='[]' ;;
+      "--up") want=$(jq -c 'map(.id)' <<< "$all") ;;
+      "--up --unit alpha") want=$(jq -c 'map(select(.unit == "alpha") | .id)' <<< "$all") ;;
+    esac
     # shellcheck disable=SC2086 # the flags
-    a=$(dsm ls $args --json) b=$(DSM_INDEX=off dsm ls $args --json)
-    [ "$a" = "$b" ] || { echo "dsm ls $args --json: $a, from the files: $b" >&2; return 1; }
+    [ "$(dsm ls $args --json | jq -c 'map(.id)')" = "$want" ] || { echo "dsm ls $args --json: $(dsm ls $args --json)" >&2; return 1; }
   done
+  [ "$(dsm ls --up --json | jq -r 'map(.store) | unique | join(",")')" = acme ]
 }
 
 setup() {
@@ -80,8 +86,8 @@ setup() {
   cd "$HOME/docs"
 }
 
-@test "index: dsm list reads it, and prints what it printed from the files" {
-  same_as_files
+@test "index: dsm list reads it" {
+  lists '["acme-k3q7 ready merged 1 0 false","acme-x9z2 draft null 0 0 true"]'
   [ -f "$(IDX)" ]
   run dsm index --path
   [ "$output" = "$(IDX)" ]
@@ -93,12 +99,8 @@ setup() {
   git -C "$HOME/code" checkout -qb acme-x9z2-fix
   code_commit "fixing" acme-x9z2
   git -C "$HOME/code" checkout -q main
-  same_as_files
+  lists '["acme-k3q7 ready merged 1 0 false","acme-x9z2 draft active 0 1 true"]'
   [ "$(jf "$(dsm ls --json)" '.[] | select(.id == "acme-x9z2") | "\(.progress) \(.unmerged) \(.branches | join(","))"')" = "active 1 code:acme-x9z2-fix" ]
-  # DSM_INDEX=off: no index is read or made
-  rm -f "$(IDX)"
-  DSM_INDEX=off dsm ls >/dev/null
-  [ ! -f "$(IDX)" ]
 }
 
 @test "index: what it holds, each row stamped; FTS5 with snippets" {
@@ -141,8 +143,7 @@ setup() {
     "Dsm-Item=acme-x9z2,co-authored-by=B <b@example.com>,Dsm-Item=" ]
   # the items: the split one's and the one block's; progress counts them
   [ "$(DB "SELECT group_concat(ref, ',') FROM (SELECT ref FROM commit_items x JOIN commits c USING (repo, sha) WHERE c.subject IN ('split', 'prose', 'one block') ORDER BY ref)")" = "acme-k3q7,acme-x9z2" ]
-  [ "$(jf "$(dsm ls --json)" '[.[] | select(.id == "acme-k3q7" or .id == "acme-x9z2") | "\(.id):\(.merged)"] | sort | join(",")')" = \
-    "$(jf "$(DSM_INDEX=off dsm ls --json)" '[.[] | select(.id == "acme-k3q7" or .id == "acme-x9z2") | "\(.id):\(.merged)"] | sort | join(",")')" ]
+  [ "$(jf "$(dsm ls --json)" '[.[] | select(.id == "acme-k3q7" or .id == "acme-x9z2") | "\(.id):\(.merged)"] | sort | join(",")')" = "acme-k3q7:2,acme-x9z2:1" ]
   [ "$(jf "$(dsm ls --json)" '.[] | select(.id == "acme-k3q7") | .merged')" = 2 ]
 }
 
@@ -224,17 +225,17 @@ setup() {
 '
   event 2026-11.bus.jsonl '{"id":"e0","type":"io.anfs.bus.x","time":"2026-11-30T00:00:00Z"}
 '
-  same_as_files
+  lists '["acme-k3q7 ready merged 1 0 false","acme-n3w1 draft merged 3 0 false","acme-x9z2 draft merged 2 0 true"]'
   [ "$(DB "SELECT severity FROM events WHERE id = 'e4'")" = error ]
   incremental=$(dump)
   run dsm index --rebuild
   [ "$status" -eq 0 ]
   rebuilt=$(dump)
   [ "$incremental" = "$rebuilt" ] || { diff <(printf '%s\n' "$incremental") <(printf '%s\n' "$rebuilt") >&2; false; }
-  same_as_files
+  lists '["acme-k3q7 ready merged 1 0 false","acme-n3w1 draft merged 3 0 false","acme-x9z2 draft merged 2 0 true"]'
   # and deleting it loses nothing: the next read builds it again
   rm -f "$(IDX)"
-  same_as_files
+  lists '["acme-k3q7 ready merged 1 0 false","acme-n3w1 draft merged 3 0 false","acme-x9z2 draft merged 2 0 true"]'
   [ "$(dump)" = "$rebuilt" ]
 }
 
@@ -254,11 +255,11 @@ setup() {
   [ "$incremental" = "$(dump)" ]
 }
 
-@test "index: a source that is not a git work tree is read from its files; dsm index says why" {
+@test "index: a source that is not a git work tree has no index: its reads and dsm index say why" {
   rm -rf "$HOME/docs/.git"
   run dsm ls
-  [ "$status" -eq 0 ]
-  [[ "$output" == *acme-k3q7* ]]
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not the top of a git work tree"* ]]
   [ ! -f "$(IDX)" ]
   run dsm index
   [ "$status" -eq 1 ]

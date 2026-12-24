@@ -258,8 +258,7 @@ holds nothing that cannot be read again, and deleting it loses nothing. Every
 read (dsm list, the ui's lists) brings it current first, reading only what
 changed; this does so now and says what it read. --rebuild builds it from
 nothing; --check says whether it is current (exit 1 when not), changing
-nothing; --path prints its file. DSM_INDEX=off: no index, the files are
-read.
+nothing; --path prints its file.
 dsm index stats [dir]: per store (the source's and each above it; --here:
 its own), its rows by type, its size, when it was built and how long that
 took, whether it is current, and one sample query's time (its most common
@@ -831,7 +830,7 @@ cmd_list() { _format_lib; _fmt_cmd_list "$@"; }
 cmd_counts() {
   _format_lib
   _notice_lib
-  _index_lib || anfs_fail 69 "DSM_INDEX is off: dsm counts reads the index"
+  _index_lib
   # shellcheck source=/dev/null
   source "$DSM_LIB/index/counts.sh"
   _cn_cmd
@@ -840,7 +839,7 @@ cmd_index() {
   local stats=false
   [[ "${1:-}" != stats ]] || { stats=true; shift; }
   _format_lib
-  _index_lib || anfs_fail 69 "DSM_INDEX is off: dsm reads the files"
+  _index_lib
   _fmt_source "${1:-}"
   _fmt_require_v2
   if $stats; then _idx_stats; else _idx_cmd; fi
@@ -851,7 +850,7 @@ cmd_search() {
   # shellcheck source=/dev/null
   source "$DSM_LIB/index/search.sh"
   if [[ "${CLI_OPT[grep]:-false}" == true ]]; then _sr_grep_cmd "$@"; return; fi
-  _index_lib || anfs_fail_next 69 "dsm search --grep -- <pattern>" "DSM_INDEX is off: dsm search reads the index (--grep the files)"
+  _index_lib
   _sr_cmd "$@"
 }
 cmd_show() { _format_lib; _fmt_cmd_show "$@"; }

@@ -235,12 +235,11 @@ _format_lib() {
   _FMT_LOADED=1
 }
 
-# The source's index (anfs-adru2), once: 1 when it cannot be read here (DSM_INDEX=off, no
-# sqlite3), and the files are read instead
+# The source's index (anfs-adru2), once: the only reader of a store's records (sqlite3 a
+# dependency: a failure naming it when it is not here)
 _index_lib() {
-  [[ "${DSM_INDEX:-}" != off ]] || return 1
   [[ -z "${_IDX_LOADED:-}" ]] || return 0
-  [[ -f "$DSM_LIB/index/index.sh" ]] || return 1
+  anfs_require sqlite3 "ppm install anfs/dsm: its system packages"
   # shellcheck source=/dev/null
   source "$DSM_LIB/index/index.sh"
   _IDX_LOADED=1

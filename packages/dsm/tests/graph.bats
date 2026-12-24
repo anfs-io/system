@@ -58,18 +58,16 @@ machine() {
 # Each item's "<id>:<blocked>:<blocked_by joined by +>:<depth>:<unblocks>", in id order
 derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join("+")):\(.depth // "-"):\(.unblocks // "-")"] | join(" ")'; }
 
-@test "list: blocked, blocked_by, depth, unblocks; the index and the files agree; --unblocked" {
+@test "list: blocked, blocked_by, depth, unblocks; through a filter; --unblocked" {
   machine
   run dsm list --repo alpha/docs --json
   [ "$status" -eq 0 ]
   want="alp-a0a0:false::-:- alp-a1a1:false::0:3 alp-a2a2:true:alp-a1a1:1:1 alp-a3a3:true:alp-a2a2:2:0 alp-a4a4:true:alp-a1a1:1:0 alp-a5a5:false::0:0 alp-a6a6:false:alp-a2a2:-:- alp-a7a7:true:bet-b1b1+alp-zzzz:1:0 alp-a8a8:false::0:0 alp-a9a9:true:zzzzzzzzz9:zzz-q1q1:1:0"
   [ "$(derived "$output")" = "$want" ]
-  # the files say the same (DSM_INDEX=off), and the index's rows through a filter
-  DSM_INDEX=off run dsm list --repo alpha/docs --json
-  [ "$(derived "$output")" = "$want" ]
+  # the index's rows through a filter
   run dsm list --repo alpha/docs --state ready --unblocked --json
   [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a1a1 alp-a5a5 alp-a8a8" ]
-  DSM_INDEX=off run dsm list --repo alpha/docs --state ready --blocked true --json
+  run dsm list --repo alpha/docs --state ready --blocked true --json
   [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a2a2 alp-a4a4 alp-a7a7 alp-a9a9" ]
   # beta's own: its done item unblocks nothing, its ready one nothing in beta
   run dsm list --repo beta/docs --json
@@ -94,9 +92,6 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join(
     "alp-a5a5:1:0 alp-a1a1:2:3 alp-a8a8:3:0" ]
   run dsm next --repo alpha/docs
   [[ "${lines[0]}" == alp-a5a5* ]]
-  # without the index, the same
-  DSM_INDEX=off run dsm next --repo alpha/docs --json
-  [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a5a5 alp-a1a1 alp-a8a8" ]
 }
 
 @test "show: blocked, depth, unblocks, and why each entry blocks it" {

@@ -4,10 +4,11 @@
 # ($XDG_CACHE_HOME/dsm/<store id>.sqlite3), never in the repo. Git stays the single truth: the
 # index holds only what can be read again from git (and the event log's files), so deleting it
 # loses nothing (dsm index --rebuild, or any read, builds it again). Sourced by dsm after
-# format.sh, for dsm index and the readers that use it (dsm list). The display still reads
-# the files: dsm show, the ui's item page.
+# format.sh, for dsm index and every reader: the index is the only one (anfs-2qwi5); dsm show
+# reads only the item's own file beside it.
 #
 #   _idx_usable           whether the source can be indexed: IDX_DB, its database
+#   _idx_ready            the index brought current, or a failure saying why
 #   _idx_refresh [full]   bring the index current (only what changed), or build it from nothing
 #   _idx_list             dsm list's rows (or its --json) from the index; 1 when it cannot
 #   _idx_cmd              dsm index
@@ -52,9 +53,7 @@
 # was indexed (all of them when it moved elsewhere: a rewrite), its other branches again when they
 # changed; each month file from the offset reached. One transaction, guarded: a refresh that
 # another finished first is thrown away and done again from what that one wrote. A failed refresh
-# is not fatal to a read: dsm list reads the files instead.
-#
-# DSM_INDEX=off: no index; dsm list reads the files (what the index is tested against).
+# fails the read, saying so (dsm index --rebuild).
 
 IDX_SCHEMA=11
 # What a row's field may not hold: a newline, a list's separator
@@ -64,15 +63,12 @@ IDX_MONTH_RE='^[0-9]{4}-[0-9]{2}(\.bus)?\.jsonl$'
 
 # --- Where, and whether -----------------------------------------------------------------------
 
-# 0 when FMT_SRC can be indexed: DSM_INDEX is not off, sqlite3 is here, the source is the top
-# of a git work tree. IDX_DB: its database: <store id>.sqlite3 for a docs store's own clone (its
+# 0 when FMT_SRC can be indexed: the source is the top of a git work tree. IDX_DB: its database: <store id>.sqlite3 for a docs store's own clone (its
 # repository's id, .anfs/id: anfs-49apq), <label>.sqlite3 for one with no id yet, else
 # <directory>-<hash of its path>.sqlite3 (a worktree of it, a source no store has)
 _idx_usable() {
   local name top base
   IDX_DB=""
-  [[ "${DSM_INDEX:-}" != off ]] || return 1
-  command -v sqlite3 >/dev/null 2>&1 || return 1
   if [[ -n "${FMT_PI:-}" && "$FMT_SRC" == "${P_SCANON[$FMT_PI]}" ]]; then
     name="${P_STORE[$FMT_PI]:-${P_NAME[$FMT_PI]}}"
   else
@@ -86,6 +82,13 @@ _idx_usable() {
   top=$(git -C "$FMT_SRC" rev-parse --show-toplevel 2>/dev/null) || return 1
   _canon "$top"
   [[ "$REPLY" == "$FMT_SRC" ]]
+}
+
+# The source's index, brought current: a failure saying why when it cannot be (no git work
+# tree's top, a refresh that failed)
+_idx_ready() {
+  _idx_usable || anfs_fail 1 "$(anfs_display "$FMT_SRC") is not the top of a git work tree: it has no index"
+  _idx_refresh || anfs_fail_next 1 "dsm index --rebuild $(anfs_display "$FMT_SRC")" "the index of $(anfs_display "$FMT_SRC") could not be brought current"
 }
 
 # SQL of <column>'s value on one line: its backslashes doubled, its newlines \n (printf %b's)
@@ -884,7 +887,7 @@ _idx_qa_script() {
 }
 
 # The register's notices <path>... (FORMAT.md 2.12): a row each, as written, the notice whole in
-# doc (yq's JSON of it, as _nt_load reads the files). One that is not YAML is left out (lint names
+# doc (yq's JSON of it, as _nt_load reads it). One that is not YAML is left out (lint names
 # it)
 _idx_notices_script() {
   local rel json
@@ -1212,10 +1215,10 @@ END {
 # dsm list from the index: brought current first. With --json (and no --sort or --columns) the
 # JSON is SQLite's, as anfs_table writes it, the list's filters kept by anfs_list_match on each
 # row's fields (_idx_json_lines); else the rows go through anfs_table (its filters, sort, columns
-# and forms, as the files' rows do). 1 when the index cannot be used here (the files are read then)
+# and forms). A failure when the index cannot be read
 _idx_list() {
   if _idx_json_form; then
-    _idx_list_ready || return 1
+    _idx_list_ready
     local -a objs=()
     if _idx_json_lines; then
       if [[ -n "$IDX_JL_ANY" ]]; then _idx_json_array; fi
@@ -1224,7 +1227,7 @@ _idx_list() {
     # a value the JSON cannot hold as the table types it: anfs_table says which
   fi
   local out
-  out=$(_idx_rows) || return 1
+  out=$(_idx_rows) || exit
   [[ -n "$out" ]] || return 0
   printf '%s\n' "$out" | anfs_table
 }
@@ -1329,14 +1332,10 @@ SQL
 
 # The index brought current for a list read, and the parts of its rows' SQL: IDX_LSRC (the source's
 # directory), IDX_LBASE and IDX_LQ (an item's link: the ui's address, ?repo=), IDX_LSTORE (the
-# store's label), each an SQL literal. 1 when the index cannot be used here
+# store's label), each an SQL literal. A failure when the index cannot be read
 _idx_list_ready() {
   local base="" q="" store=""
-  _idx_usable || return 1
-  if ! _idx_refresh; then
-    anfs_debug "dsm list: the index could not be brought current; reading the files"
-    return 1
-  fi
+  _idx_ready
   _idx_q "$FMT_SRC/"; IDX_LSRC="$REPLY"
   if [[ -n "${DSM_UI_URL:-}" ]]; then
     _fmt_ui_base "${FMT_PI:-}"; base="$REPLY"
@@ -1350,11 +1349,10 @@ _idx_list_ready() {
   _idx_derived
 }
 
-# dsm list's rows from the index (as _fmt_list_rows reads them from the files), on stdout; 1 when
-# the index cannot be used here
+# dsm list's rows from the index, on stdout; 1 when SQLite fails
 _idx_rows() {
   local sql
-  _idx_list_ready || return 1
+  _idx_list_ready
   local cols
   _idx_row_cols
   printf -v cols '%s, ' "${IDX_ROW_COLS[@]}"
@@ -1383,18 +1381,17 @@ SELECT id, u FROM out WHERE u > 0 ORDER BY path;" 2>/dev/null) || return 1
 # 20k items is not read whole to show one): what git says of it, what its after: and the store's
 # give (blocks, blocked, depth, unblocks: the graph's awk over the index's items, as dsm list's),
 # its documents (those the index says are its attachments or name it, read as docs.sh reads
-# them). What it prints is what it prints from the files (DSM_INDEX=off): the tests compare them.
+# them).
 
 # Whether dsm show reads <ref> from the source's index (brought current): 0 when it is an item of
 # the source (its id, else an old name), REPLY its id and IDX_SHOW_PATH its file; 1 when the
-# source has none (an id that is no item, old name or unit of it); 2 when the files must say (no
-# index here, a unit, a catalog's row, a path, anything else)
+# source has none (an id that is no item, old name or unit of it); 2 when the files must say (a
+# unit, a catalog's row, a path, anything else). A failure when the index cannot be read
 _idx_show_find() {
   local ref="$1" out kind id path unit=""
   REPLY="" IDX_SHOW_PATH=""
   [[ -n "$ref" && "$ref" != */* && "$ref" != *.md && "$ref" != *#* ]] || return 2
-  _idx_usable || return 2
-  _idx_refresh 2>/dev/null || return 2
+  _idx_ready
   IDX_SHOW_DB="$IDX_DB"
   _idx_q "$ref"
   out=$(_idx_sql -noheader -list -separator "$US" 2>/dev/null <<SQL
@@ -1619,10 +1616,7 @@ SQL
 _idx_cmd() {
   local t0="$EPOCHREALTIME" ms counts
   anfs_require sqlite3 "ppm install anfs/dsm: its system packages"
-  if ! _idx_usable; then
-    [[ "${DSM_INDEX:-}" != off ]] || anfs_fail 69 "DSM_INDEX is off: dsm reads the files"
-    anfs_fail 1 "$(anfs_display "$FMT_SRC") is not the top of a git work tree: it has no index (dsm reads the files)"
-  fi
+  _idx_usable || anfs_fail 1 "$(anfs_display "$FMT_SRC") is not the top of a git work tree: it has no index"
   if [[ "${CLI_OPT[path]:-false}" == true ]]; then printf '%s\n' "$IDX_DB"; return 0; fi
   if [[ "${CLI_OPT[check]:-false}" == true ]]; then
     _idx_state
