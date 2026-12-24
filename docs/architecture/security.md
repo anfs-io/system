@@ -38,7 +38,7 @@ may reach. That part differs by agent.
 
 ## What each kind of agent can be held to
 
-anfsd starts several kinds of coding agent, and they do not all offer the same controls. anfs
+anfsd starts agents in several harnesses, which do not all offer the same controls. anfs
 hands each one what it can take:
 
 | Agent | Commands it may not run | Files it may not read or write |

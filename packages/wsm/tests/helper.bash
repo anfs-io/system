@@ -48,7 +48,7 @@ wsm_setup() {
   ANFSD_STATE_HOME="$XDG_STATE_HOME/anfsd" ANFSD_CONFIG_HOME="$XDG_CONFIG_HOME/anfsd"
   unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
   # Nothing of the session running the tests: no run's spool, no run, no claimed actor or role,
-  # no agent harness's variables (ANFS_TEST_UNSET), no machine default for agent sessions (WSM_ANFS)
+  # no harness's variables (ANFS_TEST_UNSET), no machine default for agent sessions (WSM_ANFS)
   unset ANFS_EVENT_SPOOL ANFS_RUN ANFS_ACTOR ANFS_AS ANFS_SPACE AI_AGENT ANFS_TEST ANFS_LEASE_NOW WSM_ANFS $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
   # the spaces' home, as wsm finds it (paths.sh's anfs_spaces_home)
   export SPACES="$ANFS_DATA_HOME/spaces"

@@ -92,7 +92,7 @@ matches() {
 # The variables a run or a session leaves in the environment, which a test must not inherit:
 # ANFS_WORK runs a job's copy on live data (lib/anfs/work.sh); under anfsd every run has ANFS_RUN
 # (agm redispatch refuses with it), ANFS_AS, ANFS_ACTOR, ANFS_SPACE and ANFS_EVENT_SPOOL;
-# an agent harness leaves its own, under the prefixes ANFS_TEST_UNSET names (its stack package
+# a harness leaves its own, under the prefixes ANFS_TEST_UNSET names (its stack package
 # exports them)
 RUN_VARS="ANFS_WORK ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL"
 

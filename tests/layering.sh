@@ -22,7 +22,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
-# Harnesses (coding agents) and stack tools, named whether or not the stack checkout is here.
+# Harnesses and stack tools, named whether or not the stack checkout is here.
 HARNESSES=(claude claudecode claude-code codex opencode pi herdr firstmate gemini aider goose
   antigravity hermes)
 STACK_TOOLS=(cim ctm vsm ovm opm fnox)

@@ -84,7 +84,7 @@ Packages and skills keep this record today.
 
 ## Help for your agents
 
-Some kinds come with a skill that teaches your coding agent how to write a good one:
+Some kinds come with a skill that teaches your agents how to write a good one:
 `pcm-containers` for containers, `pmm-images` for machine images, `hrm` for the records of
 the people you work with and `dvm` for joining your hosts to a hub. Install it with
 `psm install pcm-containers` and ask your agent for the container you want.

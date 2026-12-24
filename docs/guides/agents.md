@@ -17,7 +17,7 @@ Reports of what got done are rsm's: [Get reports of what your space did](reports
 **What you need first:**
 
 - A space with a docs store, set up as [Keep your work in a docs store](dsm.md) says.
-- An agent harness agm works with: Claude Code, OpenCode or Pi.
+- A harness agm works with: Claude Code, OpenCode or Pi.
 
 The full reference is `agm help hooks` and `agm help guard`.
 

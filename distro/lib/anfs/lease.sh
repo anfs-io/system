@@ -439,7 +439,7 @@ anfs_lease_listen_end() {
 
 # --- whether anfs acts in a space ------------------------------------------------------------
 
-# Whether anfs acts for coding-agent sessions in space <id> (agents/06's anfs-key), for every
+# Whether anfs acts for agents' sessions in space <id> (agents/06's anfs-key), for every
 # harness's adapter: the space's anfs: as wsm install recorded it ($ANFS_LEASES_HOME/<id>/
 # anfs.policy, enabled or none), else the machine's WSM_ANFS (wsm's setting for a space with no
 # anfs: key; the environment, then wsm.local.env, then wsm.env, read by paths.sh's

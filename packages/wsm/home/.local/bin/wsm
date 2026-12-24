@@ -2658,7 +2658,7 @@ _space_mcp() {
 
 # --- The coordinator: each space's policy (agents/06b, 06b2) --------------------------------
 #
-# A space's coordinator is a session of a coding agent that holds its coordinator lease and
+# A space's coordinator is an agent's session that holds its coordinator lease and
 # waits for its events (wsm wait --hook). The harness's adapter extends wsm from the harness's
 # package (~/.local/lib/wsm.d/<package>/): Claude Code's is anfs/claude's
 # (~/.local/lib/wsm.d/claude/hook, with the hooks it writes into ~/.claude/settings.json). wsm

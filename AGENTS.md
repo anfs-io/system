@@ -2,8 +2,8 @@
 
 ## Layering: core never names stack, and knows no specific agent
 
-**Core never calls or names anything in stack, and core knows no specific agent.** Coding agents
-and their harnesses (Claude Code, OpenCode, Pi, Codex, herdr, Firstmate, ...) are stack's, and so
+**Core never calls or names anything in stack, and core knows no specific agent.** Harnesses
+and what they run on (Claude Code, OpenCode, Pi, Codex, herdr, Firstmate, ...) are stack's, and so
 are stack's tools (cim, vsm, ovm, fnox, ...). Stack may use core; core never uses stack.
 This holds for runtime (anfsd) too, and for core's code, comments, messages, tests and fixtures.
 
@@ -5579,7 +5579,7 @@ packages/pmm/tests`); the tests use the variables when they are set:
   `PMM_SOCK_DIR`, pmm refuses itself: under bats (`BATS_TEST_TMPDIR` set) the live directory, set
   or defaulted, is exit 69 before any command (`sock_dir_path`, `lib/pmm/core.sh`).
 - **A suite that sets `HOME` unsets what a run or a session leaves**: `ANFS_WORK`, and `ANFS_RUN`,
-  `ANFS_AS`, `ANFS_ACTOR`, `ANFS_SPACE`, `ANFS_EVENT_SPOOL` and an agent harness's variables, at the
+  `ANFS_AS`, `ANFS_ACTOR`, `ANFS_SPACE`, `ANFS_EVENT_SPOOL` and a harness's variables, at the
   top of the file or in the helper it loads. Under anfsd every run has them (`agm
   redispatch` refuses with `ANFS_RUN`), so a suite that inherits them fails only when dispatched.
   isolation.bats checks it.

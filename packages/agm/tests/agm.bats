@@ -17,7 +17,7 @@ setup() {
   REPO="$(cd -P "$BATS_TEST_DIRNAME/../../.." && pwd -P)"
   PKG="$REPO/packages/agm"
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
-  # nothing of the caller's: its settings, its directories, its colour, an agent harness's
+  # nothing of the caller's: its settings, its directories, its colour, a harness's
   unset $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done) "${!AGM_@}" "${!ANFSD_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR ANFS_SCOPE
   export HOME="$T/home"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"

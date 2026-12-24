@@ -7,7 +7,7 @@
 # Run: timeout 300 bats packages/core/tests/hooks.bats </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-# nor a run's (anfsd), nor an agent harness's: AI_AGENT, and every variable under the prefixes
+# nor a run's (anfsd), nor a harness's: AI_AGENT, and every variable under the prefixes
 # ANFS_TEST_UNSET names (space-separated: configuration, which the harness's package exports)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 

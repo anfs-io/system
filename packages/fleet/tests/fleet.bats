@@ -20,7 +20,7 @@ setup() {
   [[ -f "$lib/bash.sh" && -f "$lib/table.sh" ]] || { echo "anfs's libraries are not at $lib" >&2; return 1; }
   lib=$(cd -P "$lib" && pwd -P)
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
-  # nothing of the caller's: its settings, its directories, its colour, an agent harness's
+  # nothing of the caller's: its settings, its directories, its colour, a harness's
   unset $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done) "${!FLEET_@}" "${!ANFS_@}" "${!GIT_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR
   export ANFS_LIB="$lib" ANFS_LOG=off ANFS_EVENT_LOG=off COLUMNS=80
   ANFS="${lib%/lib/anfs}/bin/anfs"

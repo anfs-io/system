@@ -372,8 +372,10 @@ event starts it.
 
 ### harness
 
-The program an agent runs in and acts through, such as Claude Code, OpenCode or Pi.
+The program an agent runs in and acts through, such as Claude Code, OpenCode or Pi: a package
+that says it is one and ships its adapter.
 
+- Avoid: coding agent, agent CLI, agent harness
 - See: [Set up your agents to follow your work](../guides/agents.md)
 
 ### dispatch

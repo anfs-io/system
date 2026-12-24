@@ -57,7 +57,7 @@ the sources and what each one provides.
 | Source | Repo | Holds |
 | --- | --- | --- |
 | your organisation's | your own | your packages, settings and overrides; highest priority |
-| `anfs/extensions` | [anfs-io/stack](https://github.com/anfs-io/stack) | shared packages (shells, editors, languages, agent harnesses), containers (postgres, telemetry, ...), images, skills, stacks |
+| `anfs/extensions` | [anfs-io/stack](https://github.com/anfs-io/stack) | shared packages (shells, editors, languages, harnesses), containers (postgres, telemetry, ...), images, skills, stacks |
 | `anfs/kernel` | [anfs-io/system](https://github.com/anfs-io/system) (this repo) | the toolkit itself, the base images, the dashboard |
 | `anfs/anfs` | [anfs-io/.anfs](https://github.com/anfs-io/.anfs) | anfs-io's `organization.yml` |
 
@@ -183,7 +183,7 @@ itself. See [anfs/core's README](../../packages/core/README.md) and `anfs help r
 
 ## Agents
 
-anfs gives coding agents the same footing as people:
+anfs gives agents the same footing as people:
 
 - **Skills.** psm links a source's skills into every installed harness's skills folder; a space's
   `skills:` links them into that space.
@@ -217,7 +217,7 @@ Your spaces and your agents' jobs are data too, beside the sources: `~/.local/sh
 and `~/.local/share/anfs/work` (`$XDG_DATA_HOME/anfs/`). The tools write nothing in
 your home directory outside these folders. The few files another program reads only from its own
 place are that program's, and the one package that needs each writes it, says so when it does,
-and takes it out when it is removed: ssh's `~/.ssh`, your shell's own files, a coding agent's
+and takes it out when it is removed: ssh's `~/.ssh`, your shell's own files, a harness's
 folder (`~/.claude`, `~/.agents`), macOS's `~/Library/LaunchAgents`. Wanted somewhere else,
 your spaces or jobs are a link you make at that path (`ln -s /data/spaces
 ~/.local/share/anfs/spaces`): anfs moves neither.

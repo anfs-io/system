@@ -324,7 +324,7 @@ _rn_candidates() {
     find -P "${places[@]}" \( -name .git -o -name node_modules -o -path "$RN_S" -o -path "$RN_SC" \) -prune \
       -o -type l -print 2>/dev/null
   fi
-  # every other dot directory of the home (an agent harness's, a shell's), three levels deep
+  # every other dot directory of the home (a harness's, a shell's), three levels deep
   for p in "$HOME"/.[!.]* "$HOME"/..?*; do
     [[ -d "$p" && ! -L "$p" && "$p" != "$HOME/.local" && "$p" != "$HOME/.config" ]] && shallow+=("$p")
   done
