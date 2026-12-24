@@ -17,7 +17,7 @@
 # what it may see). Informing is cheap, demanding is governed: any space may post to the whole
 # organisation; naming a space Responsible or Consulted needs authority over it: the poster is
 # that space or above it, or a space on its way up grants the poster (space.yml
-# `notices.demand: [<space>...]` (the old shape's policy.notices.demand, read for a while), or `[all]`). Enforcement is honest: the asking space is
+# `notices.demand: [<space>...]`, or `[all]`). Enforcement is honest: the asking space is
 # what the command is told, and the register's repository access is what guards it.
 #
 # WHAT IS COMPUTED, NEVER WRITTEN. A notice's state as written is proposed, final or withdrawn; it
@@ -136,38 +136,20 @@ _nt_today() { _now; printf -v REPLY '%(%Y-%m-%d)T' "$REPLY"; }
 # store it resolves to, a wsm repository id), NT_DIR[space] (its directory, installed), NT_REG and
 # NT_REGFROM[space] (its register, and where that comes from), NT_TREE (a JSON map space ->
 # parent), NT_DOCSMAP (space -> docs). From the store finder's cache (its #t lines: found again
-# when a space.yml, a space or a source changes, as every read's stores are), else (a store finder
-# that wrote none) from the store finder itself (the spaces' stores:) and wsm ls
+# when a space.yml, a space or a source changes, as every read's stores are)
 _nt_tree() {
-  local out s d k
+  local s k
   [[ -z "${_NT_TREE_DONE:-}" ]] || return 0
   _NT_TREE_DONE=1
   declare -gA NT_PARENT=() NT_DOCS=() NT_DIR=() NT_REG=() NT_REGFROM=()
   _stores_load
-  if (( ${#P_TSPACE[@]} )); then
-    for k in "${!P_TSPACE[@]}"; do
-      s="${P_TSPACE[$k]}"
-      NT_PARENT[$s]="${P_TPARENT[$k]}"
-      [[ -z "${P_TDOCS[$k]}" ]] || NT_DOCS[$s]="${P_TDOCS[$k]}"
-      [[ -z "${P_TREG[$k]}" ]] || NT_REG[$s]="${P_TREG[$k]}" NT_REGFROM[$s]="${P_TFROM[$k]}"
-      [[ -z "${P_TDIR[$k]}" ]] || NT_DIR[$s]="${P_TDIR[$k]}"
-    done
-  else
-    _project_lib
-    _pj_lists
-    _pj_roles
-    for s in "${!PJ_PARENT[@]}"; do NT_PARENT[$s]="${PJ_PARENT[$s]}"; done
-    for s in "${!PJ_DOCS_OF[@]}"; do NT_DOCS[$s]="${PJ_DOCS_OF[$s]}"; [[ -n "${NT_PARENT[$s]+x}" ]] || NT_PARENT[$s]=""; done
-    for s in "${!PJ_REG_OF[@]}"; do NT_REG[$s]="${PJ_REG_OF[$s]}" NT_REGFROM[$s]="${PJ_REG_FROM[$s]:-}"; done
-    for s in "${!PJ_SPDIR[@]}"; do NT_DIR[$s]="${PJ_SPDIR[$s]}"; [[ -n "${NT_PARENT[$s]+x}" ]] || NT_PARENT[$s]=""; done
-    if out=$(wsm ls --json </dev/null 2>/dev/null); then
-      while IFS=$'\t' read -r s d; do
-        [[ -n "$s" ]] || continue
-        [[ -n "${NT_PARENT[$s]+x}" ]] || NT_PARENT[$s]=""
-        [[ -z "$d" || ! -d "$d" ]] || NT_DIR[$s]="$d"
-      done < <(jq -r '.[]? | [.space // "", .dir // ""] | @tsv' <<< "$out" 2>/dev/null)
-    fi
-  fi
+  for k in "${!P_TSPACE[@]}"; do
+    s="${P_TSPACE[$k]}"
+    NT_PARENT[$s]="${P_TPARENT[$k]}"
+    [[ -z "${P_TDOCS[$k]}" ]] || NT_DOCS[$s]="${P_TDOCS[$k]}"
+    [[ -z "${P_TREG[$k]}" ]] || NT_REG[$s]="${P_TREG[$k]}" NT_REGFROM[$s]="${P_TFROM[$k]}"
+    [[ -z "${P_TDIR[$k]}" ]] || NT_DIR[$s]="${P_TDIR[$k]}"
+  done
   # in the spaces' order: a notice's uptake names its spaces in it
   NT_TREE=$(for s in "${!NT_PARENT[@]}"; do printf '%s\t%s\n' "$s" "${NT_PARENT[$s]}"; done | LC_ALL=C sort |
     jq -Rsc 'split("\n") | map(select(length > 0) | split("\t") | {(.[0]): (if (.[1] // "") == "" then null else .[1] end)}) | add // {}')

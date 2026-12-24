@@ -597,10 +597,8 @@ store's tree (their progress would be lost: the space names them first); its
 README's old format line into store.yml; its units' generated lists given
 dsm's markers; .anfs/commits-map.tsv, the commits for its items whose old
 trailer names them (every branch here, in its repos and itself), so their
-progress is kept: from then commits carry Dsm-Item: <id>; and, where its
-space.yml still has stores.also, guard.also or links:, wsm migrate makes
-their sources repositories entries with source: (commit that in its source). Run it again to map
-what came with the old trailer since (another host, not updated yet).
+progress is kept: from then commits carry Dsm-Item: <id>. Run it again to
+map what came with the old trailer since (another host, not updated yet).
 
 A source still in format 1, or --to 2: plans' directories moved with git mv
 to items/<id>-<slug>.md (and .log.md, and their other files), BACKLOG.md's
@@ -739,14 +737,12 @@ name: the URL's last part, or name:):
 
 A repository is in the tree of the nearest store up it: its space's, else its
 parent space's (the directory above), up to the top; the store's items count
-its commits (a source's from its link and its own path alike; the old
-stores.also is read by nothing). Reading goes further: a reader in a store
+its commits (a source's from its link and its own path alike). Reading goes further: a reader in a store
 reads every store above it too, nearest first (dsm list --up, dsm search,
 dsm show of their ids; store show's Above:). An id is a source's (anfs/kernel)
 or a wsm repository id (anfs/runtime), resolved through anfs source ls and
 wsm repo list; one that names no repo is a dsm lint error and a warning
-elsewhere. The old shape (a repository's role: docs) is read for a while
-(wsm migrate).
+elsewhere.
 
 The store's own settings are its .anfs/store.yml: prefix (its items' ids and
 the store's name here), docs (its documents' homes and types), planned,
@@ -944,7 +940,7 @@ _store_repos() {
 }
 
 cmd_store_list() {
-  local i only="" r out c up above proj
+  local i only="" r out c up above
   _stores_load
   if _wsm_source; then
     _project_of_source "$REPLY" || anfs_fail_next "$EX_NOTFOUND" "dsm store spaces" "$(anfs_display "$REPLY"): no docs store (no space's stores: names it)"
@@ -959,14 +955,12 @@ cmd_store_list() {
       for r in ${SR_PATHS[@]+"${SR_PATHS[@]}"}; do
         if anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; then out+="${out:+ }$r"; else _disp "$r"; out+="${out:+ }$REPLY"; fi
       done
-      proj=false
-      [[ "${P_DEP[$i]}" != project ]] || proj=true
       up="" above=""
       _store_chain "$i"
       for c in "${CHAIN[@]:1}"; do above+="${above:+ }${P_NAME[$c]}"; done
       [[ ${#CHAIN[@]} -lt 2 ]] || up="${P_NAME[${CHAIN[1]}]}"
       anfs_row "${P_NAME[$i]}" "${P_SPACE[$i]:--}" "${P_STYPE[$i]}" "${P_SPATH[$i]}" "$out" "${P_STORE[$i]}" "${P_FILE[$i]}" "${P_CFILE[$i]}" \
-        "${P_SID[$i]}" "${P_PREFIX[$i]:-${P_NAME[$i]}}" "${P_IDS[$i]//$RS/ }" "${P_DEP[$i]}" "$proj" "$up" "$above"
+        "${P_SID[$i]}" "${P_PREFIX[$i]:-${P_NAME[$i]}}" "${P_IDS[$i]//$RS/ }" "${P_DEP[$i]}" false "$up" "$above"
     done
   } | anfs_table
 }
@@ -1006,8 +1000,8 @@ cmd_store_show() {
   anfs_field file "${P_FILE[$i]}"
   anfs_field settings "${P_CFILE[$i]}"
   anfs_field prefix "${P_PREFIX[$i]:-${P_NAME[$i]}}"
-  if [[ "${P_DEP[$i]}" == project ]]; then anfs_field project true "an old project (name: in its settings) that no space calls a docs store (deprecated)"
-  else anfs_field project false; fi
+  # an old project's (gone): false, the SDK's field until its next regeneration
+  anfs_field project false
   anfs_field source.id "${P_SID[$i]}"
   anfs_field source.path "${P_SPATH[$i]}"
   # the stores above it, nearest first: what a reader in it reads too (anfs-hw0r8)
@@ -1031,7 +1025,7 @@ cmd_store_show() {
     anfs_entry unresolved "${u%% *}" "${u#* }" "severity=$sev"
   done
   # shellcheck disable=SC2086 # a list of words
-  [[ "${P_DEP[$i]}" == project ]] || anfs_items deprecated ${P_DEP[$i]}
+  anfs_items deprecated ${P_DEP[$i]}
   # its other settings (FORMAT.md 2.6): planned repos, what each priority means, its ADRs
   _format_lib
   FMT_SRC="${P_SPATH[$i]}"

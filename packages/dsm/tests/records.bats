@@ -270,7 +270,7 @@ setup() {
   [ "$(jf "$output" '.[] | select(.id == "acme-r3p0") | "\(.progress) \(.unmerged) \(.branches | join(","))"')" = "active 1 code:acme-r3p0-work" ]
 }
 
-@test "a source of the space (source:, anfs-mtsyn): its commits count from the link in the space and from its own path; stores.also is a lint warning" {
+@test "a source of the space (source:, anfs-mtsyn): its commits count from the link in the space and from its own path" {
   repo lib
   src lib/anfs "$HOME/lib"
   # the space's link to the source, as wsm install makes it, and wsm's row for it
@@ -290,12 +290,6 @@ setup() {
   cd "$HOME/spacelib"
   run dsm list --json
   [ "$(jf "$output" 'map(.id) | index("acme-k3q7") != null')" = true ]
-  # the old key: read by nothing, said
-  cd "$HOME/docs"
-  printf 'repositories: []\nstores:\n  docs: docs\n  also: [lib]\n' > "$HOME/space.yml"
-  rm -f "$HOME/.cache/dsm/stores.tsv"
-  run dsm lint
-  [[ "$output" == *"stores.also is read by nothing now: a source the space works on is a repositories entry, {source: <org>/<label>} (wsm migrate)"* ]]
 }
 
 @test "list filters: the toolkit's list flags, comma lists; --needs, --assignee, --priority, --tags" {

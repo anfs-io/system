@@ -1027,9 +1027,8 @@ _fmt_url_only() {
 # store is skipped); each id of its repos that resolves to no repo here, an error naming it (a
 # source's id anfs does not know, a wsm repository wsm does not, a path); one not cloned here, a
 # warning. A store not migrated yet (no .anfs/store.yml: its progress is not read), [lint:
-# migrate]: an error naming dsm migrate. A store with no id (.anfs/id), the old keys it is still
-# read from, and an old project (name: in the old settings file, that no space calls a store):
-# warnings saying what to move. Settings in a repo anfs does not list: a warning
+# migrate]: an error naming dsm migrate. A store with no id (.anfs/id), and the old keys its
+# settings still have: warnings saying what to do. Settings in a repo anfs does not list: a warning
 _fmt_lint_project() {
   local i pidx="" u sev id why ln d f
   _fmt_store_file || true
@@ -1048,31 +1047,20 @@ _fmt_lint_project() {
   fi
   # where an old key is, its line
   _fmt_lint_key_line() { ln=$(grep -n -m1 -E "^$1:" "$FMT_SRC/$f" 2>/dev/null) && ln="${ln%%:*}" || ln=0; }
-  if [[ ! -f "$FMT_SRC/$DSM_STORE_FILE" ]] && [[ " ${P_DEP[$pidx]} " == *" unmigrated "* || "${P_DEP[$pidx]}" == project ]]; then
+  if [[ ! -f "$FMT_SRC/$DSM_STORE_FILE" ]] && [[ " ${P_DEP[$pidx]} " == *" unmigrated "* ]]; then
     _lint "$f" 0 migrate error "the store is not migrated to dsm: its settings are $f, not $DSM_STORE_FILE, and its items' progress is not read (dsm migrate $(anfs_display "$FMT_SRC"))"
   fi
-  if [[ "${P_DEP[$pidx]}" == project ]]; then
-    _fmt_lint_key_line name
-    _lint "$f" "$ln" project warning "a project (name: in $f) is deprecated: make this repo its space's docs store (stores: {docs: <its name>} in the space's space.yml), and keep prefix: in $DSM_STORE_FILE (dsm help stores)"
-  else
-    # the old keys the store is found from (the guard's are the guard's: FMT_LINT_HOOKS)
-    for d in ${P_DEP[$pidx]}; do
-      case "$d" in
-        name)  _fmt_lint_key_line name
-               _lint "$f" "$ln" project warning "name: is deprecated: a store is named by its prefix: (and its space); remove it" ;;
-        repos) _fmt_lint_key_line repos
-               _lint "$f" "$ln" project warning "repos: is deprecated: a store's repos are its space's tree (space.yml's repositories:, a source as {source: <org>/<label>}); name the rest there, then remove it" ;;
-        repos-ignored) _fmt_lint_key_line repos
-               _lint "$f" "$ln" project warning "repos: is not read: the space's repositories: are (a source as {source: <org>/<label>}); remove it" ;;
-        also)  ln=$(grep -n -m1 -E "^ *$DSM_ALSO_KEY:" "${P_FILE[$pidx]}" 2>/dev/null) && ln="${ln%%:*}" || ln=0
-               _lint "${P_FILE[$pidx]}" "$ln" project warning "stores.$DSM_ALSO_KEY is read by nothing now: a source the space works on is a repositories entry, {source: <org>/<label>} (wsm migrate)" ;;
-        roles) ln=$(grep -n -m1 -E "^ *(- )?role:" "${P_FILE[$pidx]}" 2>/dev/null) && ln="${ln%%:*}" || ln=0
-               _lint "${P_FILE[$pidx]}" "$ln" project warning "a repositories entry's role: is deprecated: the space names its stores in stores: {docs: <name>} (wsm migrate)" ;;
-      esac
-    done
-    [[ -n "${P_STORE[$pidx]}" ]] ||
-      _lint .anfs/id 0 project warning "the store has no id: wsm repo id --new ${P_SID[$pidx]}, then commit .anfs/id (its index is named by it)"
-  fi
+  # the old keys its settings still have (dsm migrate takes them out)
+  for d in ${P_DEP[$pidx]}; do
+    case "$d" in
+      name)  _fmt_lint_key_line name
+             _lint "$f" "$ln" project warning "name: is deprecated: a store is named by its prefix: (and its space); remove it" ;;
+      repos-ignored) _fmt_lint_key_line repos
+             _lint "$f" "$ln" project warning "repos: is not read: the space's repositories: are (a source as {source: <org>/<label>}); remove it" ;;
+    esac
+  done
+  [[ -n "${P_STORE[$pidx]}" ]] ||
+    _lint .anfs/id 0 project warning "the store has no id: wsm repo id --new ${P_SID[$pidx]}, then commit .anfs/id (its index is named by it)"
   [[ "${P_STATUS[$pidx]}" == ok ]] || _lint "$f" 0 project error "${P_STATUS[$pidx]}: the store is skipped"
   [[ -n "${P_UNRES[$pidx]}" ]] || return 0
   local sf="$f"
@@ -1374,7 +1362,7 @@ _fmt_lint_config() {
     for e in $CFG_PLANNED; do
       [[ -z "${PJ_KNOWN[$e]:-}" ]] && continue
       n=$(grep -n -m1 -F -- "$e" "$FMT_SRC/$cf" 2>/dev/null) && n="${n%%:*}" || n=0
-      _lint "$cf" "$n" project warning "planned: $e is a repo anfs knows now: move it to its space (or the space's stores.$DSM_ALSO_KEY)"
+      _lint "$cf" "$n" project warning "planned: $e is a repo anfs knows now: move it to its space (a source as {source: <org>/<label>})"
     done
   fi
   [[ -n "$CFG_ADR_DIR" ]] || return 0

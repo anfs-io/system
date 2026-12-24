@@ -89,11 +89,6 @@ case "\$1 \${2:-}" in
   # space's id, sections and parent read from its space.yml at the call, as wsm gives them
   # (tests/ls-sections)
   "ls "*|"list "*) "$_DSM_TESTS/ls-sections" "$STUB/spaces.json" "$STUB/wsm.json" ;;
-  # wsm migrate <space>: said in migrate.log; the file \$STUB/migrate.file names rewritten as wsm
-  # does it (stores.also and guard.also into a source: entry each)
-  "migrate "*) echo "\$*" >> "$STUB/migrate.log"
-    f=\$(cat "$STUB/migrate.file" 2>/dev/null) || exit 0
-    yq -i '.repositories = ((.repositories // []) + ([(.stores.also // []), (.guard.also // [])] | flatten | unique | map({"source": .}))) | del(.stores.also) | del(.guard.also)' "\$f" ;;
   *) exit 64 ;;
 esac
 STUBEOF

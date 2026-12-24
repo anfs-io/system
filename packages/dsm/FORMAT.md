@@ -227,8 +227,7 @@ glossary:                       # optional: its glossaries (2.13)
   counted from the source's own clone even where the link is not made. Its items count the commits
   of the tree (their `Dsm-Item:` trailers, 7); a repo counts with every worktree of its clone (its
   git common directory), so a source counts the same from its link and from its own path. A tree
-  repository not cloned on this machine is left out. The old `stores.also` is read by nothing: a
-  **[lint: project]** warning naming `wsm migrate`, which makes its sources `source:` entries.
+  repository not cloned on this machine is left out.
 - **Read up the tree** (anfs-hw0r8). A reader in a store reads it, then the store above it (the
   docs its space's parent resolves to), up to the top: `dsm list --up`, `dsm search`, and `dsm
   show` of an id whose prefix is a store's above. So prefixes stay unique along a branch of the
@@ -246,11 +245,10 @@ glossary:                       # optional: its glossaries (2.13)
   with no `.anfs/id` is a warning.
 - **[lint: migrate]** a store with no `.anfs/store.yml` (its settings still in the old file,
   `chorus.yml`, read for a while) is an error naming `dsm migrate`: its items' progress is not read
-  until it is migrated (an error, not a silent zero). The old file's keys dsm does not own stay
-  there for the layer that does.
-- **The old shape, read for a while** (deprecated; `wsm migrate` rewrites it): a repository's
-  `role: docs` and `role: register` (now `stores:`), and `policy.notices` (now `notices`). A
-  space.yml with `stores:` is read in the new shape only. Each is a **[lint: project]** warning.
+  until it is migrated (an error, not a silent zero). Its old `name:` and `repos:` are read by
+  nothing (a **[lint: project]** warning each; `dsm migrate` takes them out, refusing while
+  `repos:` names a repo not in the store's tree); the keys dsm does not own stay there for the
+  layer that does.
 - **`planned`**: the repos the project will have and does not yet (an engine not split out, a
   service to come), by the name they will have. Named, never resolved or counted: an item's
   `repos:` and a catalog's own columns may name one. **[lint: project]** a name that is a repo anfs
@@ -610,8 +608,7 @@ is **in force** is what a newcomer reads first (anfs-ici0c, "Announcements inste
 "The register"; anfs-zil8n).
 
 - **Where.** A space's register is its space.yml's `stores: {register:}`, found up the tree
-  (none declared anywhere: the top's docs store; the old shape's `register` role is read for a
-  while). The register is a docs store dsm reads
+  (none declared anywhere: the top's docs store). The register is a docs store dsm reads
   (`dsm store list`); its notices are files of its own, `notices/<id>.yml`, ids with its prefix
   (2.4), written only by `dsm notice`. A store that is no register has no `notices/`.
 - **Who asks.** Every `dsm notice` command acts for an asking space: `--space`, else the space of
@@ -667,8 +664,7 @@ withdrawn: {at: "...", by: human:rj, space: org/marketing, reason: "..."}  # wit
 - **Who may post.** Anyone may inform: any space may post to the whole organisation, and name
   spaces Informed. Naming a space Responsible or Consulted needs authority over it: the poster
   is that space or above it, or the space's space.yml, or one above it, grants the poster (or a
-  space above the poster) `notices.demand: [<space>...]`, or `[all]` (the old shape's
-  `policy.notices.demand` is read for a while). Otherwise the
+  space above the poster) `notices.demand: [<space>...]`, or `[all]`. Otherwise the
   post is refused, naming the spaces. Making final and withdrawing are the poster's, or a
   space's above it. A final notice is held while its comment period is open and a Consulted space
   has not responded.

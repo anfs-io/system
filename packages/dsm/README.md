@@ -99,8 +99,8 @@ stores:
 
 A store's items count the commits of every repository of its space (and of subspaces with no
 docs of their own), a source the space works on among them: a repositories entry `{source:
-<org>/<label>}` (wsm's), counted from its link in the space and from its own path alike. The old
-`stores.also` is read by nothing (`dsm lint` says so; `wsm migrate` rewrites it). A space with no `stores: {docs:}` reads its parent's.
+<org>/<label>}` (wsm's), counted from its link in the space and from its own path alike. A space
+with no `stores: {docs:}` reads its parent's.
 
 Put a commit's trailers in one block at the end (`git commit --trailer "Dsm-Item: <id>"
 --trailer ...`): dsm reads a `Dsm-Item:` in any paragraph of only `Key: value` lines, but git
@@ -166,12 +166,12 @@ dsm migrate <spaces>/<space>/docs --commit --item <id>   # each commit: Dsm-Item
 dsm lint <spaces>/<space>/docs
 ```
 
-It writes `.anfs/store.yml` from the old settings (keys that are not dsm's stay in the old file),
-moves the README's format line into it, gives the units' generated lists dsm's markers, maps every
-commit with the old trailer to its item in `.anfs/commits-map.tsv` (the repos its space's old
-`stores.also` and `guard.also` named too), and has `wsm migrate` make those keys' sources
-`source:` entries of the space (commit that in the space's source). From then on, commits carry
-`Dsm-Item:`. Running it again maps what came with the old trailer since, from a host not updated
+It writes `.anfs/store.yml` from the old settings (its old `name`, `level` and `repos` go; keys
+that are not dsm's stay in the old file), moves the README's format line into it, gives the units'
+generated lists dsm's markers, and maps every commit of the store's tree with the old trailer to
+its item in `.anfs/commits-map.tsv`. It refuses while the old `repos:` names a repo not in the
+store's tree: name it in the space first (a source as `{source: <org>/<label>}`), or its progress
+is lost. From then on, commits carry `Dsm-Item:`. Running it again maps what came with the old trailer since, from a host not updated
 yet.
 
 ## For tools built on dsm

@@ -3,9 +3,8 @@
 # stores.
 #
 # A docs store is the repository a space's space.yml names in `stores: {docs: <name>}` (a name as
-# `wsm repo list --json` gives it; anfs-pvkbg), else, for a while, the one its repositories: entry
-# marks `role: docs` (the old shape, read through wsm's role field; dsm lint says to migrate).
-# A space with none reads its parent's, up the tree; `stores.register` likewise (absent: the
+# `wsm repo list --json` gives it; anfs-pvkbg), read through wsm ls --json's sections. A space
+# with none reads its parent's, up the tree; `stores.register` likewise (absent: the
 # parent's; at the top, the top's docs). The repository `stores.register` names is a store of its
 # own when it is no space's docs (a register only, anfs-4ysxi): it has .anfs/id, .anfs/store.yml
 # and notices/, no items needed. The store's own settings are its .anfs/store.yml (FORMAT.md
@@ -13,16 +12,14 @@
 # anfs_repo_id: .anfs/id).
 #
 # The store's repos (whose commits count for its items: _fmt_progress, the index) are its tree:
-# every repository of the spaces that resolve their docs to it, but the stores themselves (and,
-# in the old shape, role: reference ones). A source the space works on is one of its repositories
-# too, an entry with `source: <org>/<label>` (wsm's, anfs-mtsyn: the source's clone, linked into the
-# space), counted from the source's own directory even where the link is not made. The old
-# `stores.also` is read by nothing (dsm lint says so; `wsm migrate` turns it into source: entries).
+# every repository of the spaces that resolve their docs to it, but the stores themselves. A
+# source the space works on is one of its repositories too, an entry with `source: <org>/<label>`
+# (wsm's, anfs-mtsyn: the source's clone, linked into the space), counted from the source's own
+# directory even where the link is not made.
 #
 # A store not migrated yet (no .anfs/store.yml) is read from its old settings file (DSM_OLD_FILE),
-# and dsm lint says to run `dsm migrate`. Of that file's old keys, `repos:` (a project's, before
-# stores were found from spaces) is exactly the store's repos while its space has no stores:; a
-# file with `name:` in a repo no space calls a store is an old project, read too.
+# and dsm lint says to run `dsm migrate`; that file's old keys (name:, repos:) are read by nothing
+# (dsm lint says so).
 #
 # A repo a store names is an id, never a path: a source's (`anfs/kernel`; an organisation's
 # default source `<org>/anfs`, or `<org>`), a wsm repository id (`anfs/runtime`) or
@@ -30,12 +27,11 @@
 #
 #   _pj_lists               the lists, into PJ_DIR[id] (its clone here; "" not cloned), PJ_SRC
 #                           (the source ids), PJ_WSM (the wsm ids), PJ_ID_OF[canonical dir],
-#                           PJ_ROLE[id] (wsm's role, the old shape's), PJ_SPACE[id], PJ_NAME[id]
-#                           (its name in its space), PJ_SPDIR[space] (installed)
+#                           PJ_SPACE[id], PJ_NAME[id] (its name in its space), PJ_SPDIR[space]
+#                           (installed)
 #   _pj_roles               PJ_DOCS_OF[space] and PJ_REG_OF[space]: the stores each space resolves
 #                           to; PJ_PARENT[space]: its parent ("" at the top); PJ_STORE_OF[id] (1: a
-#                           space's own docs); PJ_SPFILE[space] (its space.yml); PJ_OLD[space] (its
-#                           stores are the old shape's role:)
+#                           space's own docs); PJ_SPFILE[space] (its space.yml)
 #   _pj_space_dirs          PJ_SPACE_LINES: each installed space's directory and its store (#d),
 #                           and every space's place in the tree (#t: dsm notice's)
 #   _pj_discover            the cache's content (dsm.sh's _stores_load: STORES_HEAD, the
@@ -48,8 +44,8 @@
 # The store's own settings file, beside its .anfs/id (FORMAT.md 2.6; dsm.sh's DSM_STORE_FILE)
 PJ_FILE="$DSM_STORE_FILE"
 
-declare -gA PJ_DIR=() PJ_ID_OF=() PJ_KNOWN=() PJ_ROLE=() PJ_SPACE=() PJ_NAME=() PJ_SPDIR=() PJ_DOCS_OF=() PJ_REG_OF=()
-declare -gA PJ_PARENT=() PJ_STORE_OF=() PJ_SPFILE=() PJ_OLD=() PJ_BYNAME=() PJ_REG_FROM=()
+declare -gA PJ_DIR=() PJ_ID_OF=() PJ_KNOWN=() PJ_SPACE=() PJ_NAME=() PJ_SPDIR=() PJ_DOCS_OF=() PJ_REG_OF=()
+declare -gA PJ_PARENT=() PJ_STORE_OF=() PJ_SPFILE=() PJ_BYNAME=() PJ_REG_FROM=()
 declare -ga PJ_SRC=() PJ_WSM=() PJ_WATCH=() PJ_SPACE_LINES=()
 _PJ_LISTED=false _PJ_ROLES=false
 # The repository id of a docs store (lib/anfs/repo.sh, anfs 0.46.0): an older core has none
@@ -61,12 +57,12 @@ if ! declare -F anfs_repo_id >/dev/null && [[ -f "$ANFS_LIB_DIR/repo.sh" ]]; the
 fi
 
 # The repositories anfs knows here (see the header). Each list's failure is a warning (outside
-# check and brief) and that list is empty: a project naming its ids has them unresolved
+# check and brief) and that list is empty: a store naming its ids has them unresolved
 _pj_lists() {
   local out id dir space path name c home sh
   $_PJ_LISTED && return 0
   _PJ_LISTED=true
-  PJ_DIR=() PJ_ID_OF=() PJ_KNOWN=() PJ_SRC=() PJ_WSM=() PJ_WATCH=() PJ_ROLE=() PJ_SPACE=() PJ_NAME=() PJ_SPDIR=() PJ_BYNAME=()
+  PJ_DIR=() PJ_ID_OF=() PJ_KNOWN=() PJ_SRC=() PJ_WSM=() PJ_WATCH=() PJ_SPACE=() PJ_NAME=() PJ_SPDIR=() PJ_BYNAME=()
   # what the lists are made from, for the cache: the source lists and their clones' directory,
   # the spaces' directory and, below, each installed space's and each clone
   if declare -F anfs_spaces_home >/dev/null; then anfs_spaces_home; sh="$REPLY"
@@ -88,20 +84,19 @@ _pj_lists() {
   fi
   if command -v wsm >/dev/null 2>&1; then
     if out=$(wsm repo list --json </dev/null 2>/dev/null); then
-      local role
       # fields joined by US, not a tab: an empty one (a repository not cloned has no dir) is kept
-      while IFS="$US" read -r id dir space path role name src; do
+      while IFS="$US" read -r id dir space path name src; do
         [[ -n "$id" ]] || continue
         [[ -n "$dir" && -d "$dir" ]] || dir=""
         # its name (wsm 0.23's name:; an older wsm's path, the same by default)
         [[ -n "$name" ]] || name="$path"
         # a source: entry not linked into its space (yet): the source's own clone, by its id
         if [[ -z "$dir" && -n "$src" && -n "${PJ_DIR[$src]:-}" ]]; then
-          PJ_WSM+=("$id") PJ_KNOWN[$id]=wsm PJ_DIR[$id]="${PJ_DIR[$src]}" PJ_ROLE[$id]="${role:-code}" PJ_SPACE[$id]="$space" PJ_NAME[$id]="$name"
+          PJ_WSM+=("$id") PJ_KNOWN[$id]=wsm PJ_DIR[$id]="${PJ_DIR[$src]}" PJ_SPACE[$id]="$space" PJ_NAME[$id]="$name"
           [[ -z "$space" || -z "$name" ]] || PJ_BYNAME["$space/$name"]="$id"
           continue
         fi
-        PJ_WSM+=("$id") PJ_KNOWN[$id]=wsm PJ_DIR[$id]="$dir" PJ_ROLE[$id]="${role:-code}" PJ_SPACE[$id]="$space" PJ_NAME[$id]="$name"
+        PJ_WSM+=("$id") PJ_KNOWN[$id]=wsm PJ_DIR[$id]="$dir" PJ_SPACE[$id]="$space" PJ_NAME[$id]="$name"
         [[ -z "$space" || -z "$name" ]] || PJ_BYNAME["$space/$name"]="$id"
         [[ -n "$dir" ]] || continue
         _canon "$dir"; PJ_ID_OF[$REPLY]="${PJ_ID_OF[$REPLY]:-$id}"
@@ -120,7 +115,7 @@ _pj_lists() {
           c="${c%/*}"
         done
         [[ "$home" == "$sh"/* ]] || PJ_WATCH+=("$home")
-      done < <(jq -r '.[] | [.repository // "", .dir // "", .space // "", .path // "", .role // "", .name // "", .source // ""] | map(tostring) | join("\u001f")' <<< "$out" 2>/dev/null)
+      done < <(jq -r '.[] | [.repository // "", .dir // "", .space // "", .path // "", .name // "", .source // ""] | map(tostring) | join("\u001f")' <<< "$out" 2>/dev/null)
     else
       $_DSM_HOT || anfs_warn "wsm repo list failed: the spaces' repos are not found"
     fi
@@ -141,64 +136,31 @@ _pj_by_name() {
 
 # Each space's stores (see the header), from wsm ls --json (wsm 0.24's sections: each space's
 # stores: as written, its parent; dsm reads no space.yml, anfs-860hm): `stores:` (docs, register:
-# names), else the old shape's role: (wsm's role field). An older wsm: wsm role list --json
-# --role=docs, as before. _PJ_ROLES_OK false when neither can say (a wsm before 0.20.0): a store
-# then reads its own space's code repos only
-_PJ_ROLES_OK=false
-declare -gA _PJ_SPACES=() PJ_HASST=() PJ_ALSO=()
+# names)
+declare -gA _PJ_SPACES=() PJ_HASST=()
 _pj_roles() {
-  local out space repo parent f i d r k v hs also
+  local out space parent f r hs d
   $_PJ_ROLES && return 0
   _PJ_ROLES=true
-  PJ_DOCS_OF=() PJ_REG_OF=() PJ_REG_FROM=() PJ_PARENT=() PJ_STORE_OF=() PJ_SPFILE=() PJ_OLD=() _PJ_SPACES=() PJ_HASST=() PJ_ALSO=()
+  PJ_DOCS_OF=() PJ_REG_OF=() PJ_REG_FROM=() PJ_PARENT=() PJ_STORE_OF=() PJ_SPFILE=() _PJ_SPACES=() PJ_HASST=()
   _pj_lists
   command -v wsm >/dev/null 2>&1 || return 0
   _dsm_ls; out="$REPLY"
-  if jq -e 'any(.[]?; has("sections"))' >/dev/null 2>&1 <<< "$out"; then
-    _PJ_ROLES_OK=true
-    local -A own_docs=() own_reg=() has_stores=()
-    # fields joined by US: an empty one is kept
-    while IFS="$US" read -r space f parent hs d r also; do
-      [[ -n "$space" ]] || continue
-      _PJ_SPACES[$space]=1 PJ_PARENT[$space]="$parent"
-      if [[ -n "$f" ]]; then PJ_SPFILE[$space]="$f"; PJ_WATCH+=("$f"); fi
-      [[ "$hs" != true ]] || has_stores[$space]=1 PJ_HASST[$space]=1
-      [[ "$also" != true ]] || PJ_ALSO[$space]=1
-      [[ -z "$d" ]] || ! _pj_by_name "$space" "$d" || own_docs[$space]="$REPLY"
-      [[ -z "$r" ]] || ! _pj_by_name "$space" "$r" || own_reg[$space]="$REPLY"
-    done < <(jq -r '.[]? | (.sections // {}) as $x | ($x.stores // null) as $st |
-      [.space // "", .file // "", .parent // "", ($x | has("stores")),
-       (if ($st | type) == "object" then ($st.docs // "" | if type == "string" then . else "" end) else "" end),
-       (if ($st | type) == "object" then ($st.register // "" | if type == "string" then . else "" end) else "" end),
-       (($st | type) == "object" and $st.also != null)] | map(tostring) | join("\u001f")' <<< "$out" 2>/dev/null)
-    # the old shape: a repository of the space with role: docs (register), as wsm says it
-    for r in ${PJ_WSM[@]+"${PJ_WSM[@]}"}; do
-      space="${PJ_SPACE[$r]:-}"
-      [[ -n "$space" && -z "${has_stores[$space]:-}" ]] || continue
-      case "${PJ_ROLE[$r]:-code}" in
-        docs) [[ -n "${own_docs[$space]:-}" ]] || { own_docs[$space]="$r"; PJ_OLD[$space]=1; } ;;
-        register) [[ -n "${own_reg[$space]:-}" ]] || { own_reg[$space]="$r"; PJ_OLD[$space]=1; } ;;
-        reference) PJ_OLD[$space]=1 ;;
-      esac
-    done
-    for r in ${own_docs[@]+"${own_docs[@]}"}; do PJ_STORE_OF[$r]=1; done
-    _pj_cascade
-    return 0
-  fi
-  # an older wsm: the stores are its repos of role docs (the old shape)
-  for r in ${PJ_WSM[@]+"${PJ_WSM[@]}"}; do
-    [[ "${PJ_ROLE[$r]:-code}" != docs ]] || PJ_STORE_OF[$r]=1
-    [[ "${PJ_ROLE[$r]:-code}" == code || -z "${PJ_SPACE[$r]:-}" ]] || PJ_OLD[${PJ_SPACE[$r]}]=1
-  done
-  out=$(wsm role list --json --role=docs </dev/null 2>/dev/null) || return 0
-  _PJ_ROLES_OK=true
-  while IFS="$US" read -r space repo parent; do
+  local -A own_docs=() own_reg=()
+  # fields joined by US: an empty one is kept
+  while IFS="$US" read -r space f parent hs d r; do
     [[ -n "$space" ]] || continue
-    _PJ_SPACES[$space]=1
-    PJ_PARENT[$space]="$parent"
-    [[ -n "$repo" ]] || continue
-    PJ_DOCS_OF[$space]="$repo"
-  done < <(jq -r '.[] | select(.role == "docs") | [.space // "", .repository // "", .parent // ""] | map(tostring) | join("\u001f")' <<< "$out" 2>/dev/null)
+    _PJ_SPACES[$space]=1 PJ_PARENT[$space]="$parent"
+    if [[ -n "$f" ]]; then PJ_SPFILE[$space]="$f"; PJ_WATCH+=("$f"); fi
+    [[ "$hs" != true ]] || PJ_HASST[$space]=1
+    [[ -z "$d" ]] || ! _pj_by_name "$space" "$d" || own_docs[$space]="$REPLY"
+    [[ -z "$r" ]] || ! _pj_by_name "$space" "$r" || own_reg[$space]="$REPLY"
+  done < <(jq -r '.[]? | (.sections // {}) as $x | ($x.stores // null) as $st |
+    [.space // "", .file // "", .parent // "", ($x | has("stores")),
+     (if ($st | type) == "object" then ($st.docs // "" | if type == "string" then . else "" end) else "" end),
+     (if ($st | type) == "object" then ($st.register // "" | if type == "string" then . else "" end) else "" end)] | map(tostring) | join("\u001f")' <<< "$out" 2>/dev/null)
+  for r in ${own_docs[@]+"${own_docs[@]}"}; do PJ_STORE_OF[$r]=1; done
+  _pj_cascade
 }
 
 # Each space's docs and register, the nearest up the tree that names one, on lib/anfs/layers.sh
@@ -280,23 +242,15 @@ _pj_up() {
 }
 
 # The repositories of store <sid>'s tree (a wsm repository id), RS-joined into REPLY: each wsm
-# repository whose space resolves its docs to <sid>, but a store (a space's docs or register) and,
-# in the old shape, a role: reference one
+# repository whose space resolves its docs to <sid>, but a store (a space's docs or register)
 _pj_tree_ids() {
-  local sid="$1" r sr sp="${PJ_SPACE[$1]:-}" out=""
+  local sid="$1" r out=""
   local -A regs=()
   _pj_roles
   for r in "${PJ_REG_OF[@]}"; do regs[$r]=1; done
   for r in ${PJ_WSM[@]+"${PJ_WSM[@]}"}; do
     [[ -z "${PJ_STORE_OF[$r]:-}" && -z "${regs[$r]:-}" ]] || continue
-    # a role is read only in a space of the old shape (none in one with stores:)
-    sr="${PJ_SPACE[$r]:-}"
-    if [[ -n "$sr" && -n "${PJ_OLD[$sr]:-}" ]]; then
-      case "${PJ_ROLE[$r]:-code}" in docs|register|reference) continue ;; esac
-    fi
-    if $_PJ_ROLES_OK; then [[ "${PJ_DOCS_OF[${PJ_SPACE[$r]:-}]:-}" == "$sid" ]] || continue
-    else [[ -n "$sp" && "${PJ_SPACE[$r]:-}" == "$sp" ]] || continue
-    fi
+    [[ "${PJ_DOCS_OF[${PJ_SPACE[$r]:-}]:-}" == "$sid" ]] || continue
     out+="${out:+$RS}$r"
   done
   REPLY="$out"
@@ -338,23 +292,13 @@ _pj_label() {
   REPLY="${l:0:12}"
 }
 
-# What store <space>'s space.yml says of the store (wsm ls --json's sections, read by _pj_roles):
-# PJ_HAS_STORES (true when it has stores:, the new shape) and PJ_ALSO_OLD (true when it still has
-# stores.also, read by nothing now: dsm lint says so)
-_pj_spacefile() {
-  PJ_HAS_STORES=false PJ_ALSO_OLD=false
-  [[ -z "${PJ_HASST[${1:-}]:-}" ]] || PJ_HAS_STORES=true
-  [[ -z "${PJ_ALSO[${1:-}]:-}" ]] || PJ_ALSO_OLD=true
-}
-
-# Read a store (or an old project: <mode> project; a register only: <mode> register) into the
-# cache's line, printed (dsm.sh's _stores_load reads its fields): <its settings file> <the repo's
-# id> <its dir> [store|register|project]. Its status is ok, or why it is skipped. Its prefix comes
-# from its settings, its tree from the spaces, the repos beyond it from its space's space.yml; the
-# old keys where the space does not say, each named in the line's deprecated field ("unmigrated":
-# read from DSM_OLD_FILE)
+# Read a store (a register only: <mode> register) into the cache's line, printed (dsm.sh's
+# _stores_load reads its fields): <its settings file> <the repo's id> <its dir> [store|register].
+# Its status is ok, or why it is skipped. Its prefix comes from its settings, its tree from the
+# spaces; the old keys its settings still have, each named in the line's deprecated field
+# ("unmigrated": read from DSM_OLD_FILE)
 _pj_line() {
-  local file="$1" sid="$2" sdir="$3" mode="${4:-project}" json='{}' name="" status="" prefix="" scanon scommon=""
+  local file="$1" sid="$2" sdir="$3" mode="${4:-store}" json='{}' name="" status="" prefix="" scanon scommon=""
   local kind id rest space="" spfile="" hasrepos=false store="" dep=""
   local -a ids=() inames=() rpaths=() rcanon=() rcommon=() unres=() kept=() away=()
   local -A intree=()
@@ -370,55 +314,37 @@ _pj_line() {
     else
       ("N\t" + (if (.name|t) == "string" then .name elif .name == null then "" else "!" end)),
       ("P\t" + (if (.prefix|t) == "string" then .prefix elif .prefix == null then "" else "!" end)),
-      (if .repos == null then empty elif (.repos|t) != "array" then "E\trepos: not a list of ids"
-       else ("K\t", (.repos[] | if t == "string" then "R\t" + . else "X\trepos: an item is not an id" end)) end)
+      (if .repos == null then empty else "K\t" end)
     end'
   while IFS=$'\t' read -r kind rest; do
     case "$kind" in
       E) status="$rest" ;;
-      X) [[ -n "$status" ]] || status="$rest" ;;
       N) name="$rest" ;;
       P) prefix="$rest" ;;
       K) hasrepos=true ;;
-      R) ids+=("$rest") ;;
-      W) unres+=("warning - $rest") ;;
     esac
   done < <(jq -r "$prog" <<< "$json" 2>/dev/null)
-  [[ "$mode" == project || -f "$sdir/$PJ_FILE" ]] || dep+="${dep:+ }unmigrated"
+  [[ -f "$sdir/$PJ_FILE" ]] || dep+="${dep:+ }unmigrated"
+  space="${PJ_SPACE[$sid]:-}" spfile="${PJ_SPFILE[$space]:-}"
+  if [[ -z "$spfile" ]]; then spfile="${PJ_SPDIR[$space]:-}"; [[ -z "$spfile" ]] || spfile="$spfile/space.yml"; fi
   if [[ "$mode" == store ]]; then
-    space="${PJ_SPACE[$sid]:-}" spfile="${PJ_SPFILE[$space]:-}"
-    if [[ -z "$spfile" ]]; then spfile="${PJ_SPDIR[$space]:-}"; [[ -z "$spfile" ]] || spfile="$spfile/space.yml"; fi
-    _pj_spacefile "$space"
-    ! $PJ_ALSO_OLD || dep+="${dep:+ }also"
-    # its stores named by role: (the old shape), not stores:
-    $PJ_HAS_STORES || [[ -z "${PJ_OLD[$space]:-}" && "${PJ_ROLE[$sid]:-code}" != docs ]] || dep+="${dep:+ }roles"
     [[ -z "$name" ]] || dep+="${dep:+ }name"
-    # its repos: the old settings file's repos: while the space has no stores: (exactly those, as
-    # before); else its tree's, the sources its repositories name among them
-    if $hasrepos && ! $PJ_HAS_STORES; then
-      dep+="${dep:+ }repos"
-    else
-      $hasrepos && dep+="${dep:+ }repos-ignored"
-      ids=()
-      _pj_tree_ids "$sid"
-      [[ -z "$REPLY" ]] || IFS="$RS" read -ra ids <<< "$REPLY"
-      # a repo of the tree not cloned here is this machine's: left out, not said (one named is said)
-      for id in ${ids[@]+"${ids[@]}"}; do intree[$id]=1; done
-    fi
+    # its repos: its tree's, the sources its repositories name among them (an old repos: is not read)
+    ! $hasrepos || dep+="${dep:+ }repos-ignored"
+    _pj_tree_ids "$sid"
+    [[ -z "$REPLY" ]] || IFS="$RS" read -ra ids <<< "$REPLY"
+    # a repo of the tree not cloned here is this machine's: left out, not said (one named is said)
+    for id in ${ids[@]+"${ids[@]}"}; do intree[$id]=1; done
   fi
   if [[ -z "$status" ]]; then
-    if [[ "$mode" == project && -z "$name" ]]; then status="name: missing (the project's name)"
-    elif [[ "$name" == "!" ]] || [[ -n "$name" ]] && ! _name_ok "$name"; then status="name: not a plain name (letters, digits, . _ -)"
+    if [[ "$name" == "!" ]] || [[ -n "$name" ]] && ! _name_ok "$name"; then status="name: not a plain name (letters, digits, . _ -)"
     elif [[ "$prefix" == "!" ]] || [[ -n "$prefix" && ! "$prefix" =~ ^[a-z][a-z0-9]{0,11}$ ]]; then
       status="prefix: not an id prefix (lowercase letters and digits, a letter first, at most 12)"
     fi
   fi
   # the label: the prefix, else the old name, else the space's
-  if [[ "$mode" != project ]]; then
-    if [[ -n "$prefix" && "$prefix" != "!" ]]; then name="$prefix"
-    elif [[ -z "$name" || "$name" == "!" ]]; then _pj_label "${space:-$sid}"; name="${REPLY:-${sid//\//-}}"
-    fi
-  elif [[ -z "$name" || "$name" == "!" ]]; then name="${sid//\//-}"
+  if [[ -n "$prefix" && "$prefix" != "!" ]]; then name="$prefix"
+  elif [[ -z "$name" || "$name" == "!" ]]; then _pj_label "${space:-$sid}"; name="${REPLY:-${sid//\//-}}"
   fi
   # the store's id: the repository's (lib/anfs/repo.sh), "" when it has none (dsm lint says so)
   if declare -F anfs_repo_id >/dev/null && anfs_repo_id "$sdir"; then store="$REPLY"; fi
@@ -441,16 +367,11 @@ _pj_line() {
     [[ -z "${PJ_BYNAME[$nid]:-}" || -n "${PJ_KNOWN[$nid]:-}" ]] || nid="${PJ_BYNAME[$nid]}"
     if [[ "${PJ_KNOWN[$nid]:-}" == wsm ]]; then inames+=("${PJ_SPACE[$nid]}/${PJ_NAME[$nid]}"); else inames+=("$id"); fi
   done
-  [[ "$mode" != project ]] || dep="project"
-  if [[ "$mode" == register ]]; then
-    space="${PJ_SPACE[$sid]:-}" spfile="${PJ_SPFILE[$space]:-}"
-    if [[ -z "$spfile" ]]; then spfile="${PJ_SPDIR[$space]:-}"; [[ -z "$spfile" ]] || spfile="$spfile/space.yml"; fi
-  fi
   # the store above it (its parent space's docs: anfs-hw0r8), a store's only
   local up=""
   if [[ "$mode" == store ]]; then _pj_up "$sid"; up="$REPLY"; fi
   local deffile="$file"
-  [[ "$mode" == project || -z "$spfile" ]] || deffile="$spfile"
+  [[ -z "$spfile" ]] || deffile="$spfile"
   local IFS="$RS"
   local kind=docs
   [[ "$mode" != register ]] || kind=register
@@ -459,8 +380,7 @@ _pj_line() {
 
 # The cache's content (see the header): every space's docs store cloned here is a store, and every
 # register that is no space's docs but has .anfs/id, .anfs/store.yml and notices/ (a register
-# only); then, for a while, every repo whose old settings file names a project (name:) that no
-# space calls a store. Two of one label: the second is skipped, naming the first
+# only). Two of one label: the second is skipped, naming the first
 _pj_discover() {
   local id dir f line name w mode
   local -a found=() cands=()
@@ -478,7 +398,6 @@ _pj_discover() {
     PJ_WATCH+=("$dir/$PJ_FILE" "$dir/notices")
     [[ -f "$dir/.anfs/id" && -f "$dir/$PJ_FILE" && -d "$dir/notices" ]] && cands+=("register$US$id")
   done
-  for id in ${PJ_SRC[@]+"${PJ_SRC[@]}"} ${PJ_WSM[@]+"${PJ_WSM[@]}"}; do cands+=("project$US$id"); done
   for w in ${cands[@]+"${cands[@]}"}; do
     mode="${w%%"$US"*}" id="${w#*"$US"}"
     dir="${PJ_DIR[$id]}"
@@ -488,12 +407,6 @@ _pj_discover() {
     # its settings: .anfs/store.yml, else (not migrated yet) the old file
     f="$dir/$PJ_FILE"
     [[ "$mode" == register || -f "$f" || ! -f "$dir/$DSM_OLD_FILE" ]] || f="$dir/$DSM_OLD_FILE"
-    if [[ "$mode" == project ]]; then
-      f="$dir/$DSM_OLD_FILE"
-      [[ -f "$f" && ! -f "$dir/$PJ_FILE" ]] || continue
-      # a store's own settings (no name:) in a repo no space calls a store: not a project
-      yq -e '.name != null' "$f" >/dev/null 2>&1 || { yq -e 'tag == "!!map"' "$f" >/dev/null 2>&1 && continue; }
-    fi
     seen_dir[$REPLY]=1
     PJ_WATCH+=("$dir/$PJ_FILE" "$dir/$DSM_OLD_FILE" "$dir/.anfs/id")
     # an id written and not committed yet: found again at the repo's next commit (its index)

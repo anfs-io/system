@@ -11,11 +11,9 @@
 #      the file goes when none is left
 #   2. the README's old format line (DSM_OLD_TOOL-format:) into store.yml's format:
 #   3. the units' generated lists' markers made dsm's
-#   4. .anfs/commits-map.tsv: each commit of the store's repos (its tree, stores.also, the store
-#      itself; every branch and remote branch here) whose old trailer (DSM_OLD_TOOL's -Item:) names
-#      an item, "<sha> TAB <ref>" a line; from then dsm reads only DSM_TRAILER and the map
-#   5. the space's stores.also, from its guard.also where it has none (a one-time read of that
-#      key, which is another tool's): written into the space.yml (in its source; commit it there)
+#   4. .anfs/commits-map.tsv: each commit of the store's repos (its tree and the store itself;
+#      every branch and remote branch here) whose old trailer (DSM_OLD_TOOL's -Item:) names an
+#      item, "<sha> TAB <ref>" a line; from then dsm reads only DSM_TRAILER and the map
 #
 # From format 1 to 2, the steps, each a commit with --commit (only the paths it changed):
 #   1. plans: each units/<unit>/<NN>-<name>/ to items/<id>-<slug>.md by git mv (its plan.md; a
@@ -963,8 +961,8 @@ _mgd_old_commits() {
 # dsm migrate [dir] [-n] [--commit]: the store onto dsm's files (the header's steps)
 _mgd_cmd() {
   local dry=${CLI_OPT[dry-run]:-false} commit=${CLI_OPT[commit]:-false}
-  local old sf mf space spf r id added=0 total=0 kind
-  local -a changed=() repos=() also=()
+  local old sf mf r id added=0 total=0
+  local -a changed=() repos=()
   _fmt_source "${1:-}"
   git -C "$FMT_SRC" rev-parse --git-dir >/dev/null 2>&1 ||
     anfs_fail 1 "$(anfs_display "$FMT_SRC"): not a git repository"
@@ -1062,16 +1060,6 @@ _mgd_cmd() {
   (( n == 0 )) || anfs_item units "$($dry && echo "would mark" || echo marked)" "$n units' generated lists, dsm's markers"
   # 4. the map: the old trailer's commits of the store's repos, the source too
   IFS="$RS" read -ra repos <<< "${P_RCANON[$FMT_PI]}"
-  space="${P_SPACE[$FMT_PI]}" spf="${P_FILE[$FMT_PI]}"
-  # the repos beyond the tree its space's old keys name (stores.also, guard.also), before wsm
-  # migrate makes their sources repositories entries (step 5)
-  if [[ "$spf" == */space.yml && -f "$spf" ]]; then
-    mapfile -t also < <(K="$DSM_ALSO_KEY" yq ea -r '. as $d ireduce ({}; . * ($d // {})) | [((.stores | select(tag == "!!map") | .[strenv(K)] // []), (.guard | select(tag == "!!map") | .also // [])) | .[] | select(tag == "!!str")] | unique | .[]' "$spf" 2>/dev/null)
-  fi
-  if [[ ${#also[@]} -gt 0 ]]; then
-    _project_lib; _pj_lists
-    for id in "${also[@]}"; do _pj_resolve "$id" && repos+=("$REPLY"); done
-  fi
   repos+=("$FMT_SRC")
   local tmp
   tmp=$(mktemp "${TMPDIR:-/tmp}/dsm-map.XXXXXX") || anfs_fail 1 "no temporary file"
@@ -1106,22 +1094,6 @@ _mgd_cmd() {
     changed+=("$DSM_MAP_FILE")
   fi
   rm -f -- "$tmp" "$tmp.all"
-  # 5. the space's old keys (stores.also, guard.also, links:): its space.yml is wsm's to rewrite
-  # (wsm migrate: a source becomes a repositories entry with source:, anfs-mtsyn)
-  local old_keys=false
-  if [[ "$spf" == */space.yml && -f "$spf" ]] &&
-     K="$DSM_ALSO_KEY" yq ea -e '. as $d ireduce ({}; . * ($d // {})) | ((.stores | tag) == "!!map" and .stores[strenv(K)] != null) or ((.guard | tag) == "!!map" and .guard.also != null) or .links != null' "$spf" >/dev/null 2>&1; then
-    old_keys=true
-    if ! command -v wsm >/dev/null 2>&1; then
-      anfs_warn "$(anfs_display "$spf"): stores.$DSM_ALSO_KEY, guard.also or links: is there, and no wsm here to migrate it (wsm migrate $space)"
-    elif $dry; then
-      anfs_item "$(anfs_display "$spf")" "would migrate" "stores.$DSM_ALSO_KEY, guard.also, links: into source: entries (wsm migrate $space)"
-    elif wsm migrate "$space" </dev/null >&2; then
-      anfs_item "$(anfs_display "$spf")" migrated "stores.$DSM_ALSO_KEY, guard.also, links: into source: entries (wsm migrate $space): commit it in its source"
-    else
-      anfs_warn "wsm migrate $space failed: run it, then dsm lint"
-    fi
-  fi
   # the finder reads the store again
   $dry || rm -f -- "$STORES_CACHE"
   if $commit && ! $dry && [[ ${#changed[@]} -gt 0 ]]; then
@@ -1131,10 +1103,10 @@ _mgd_cmd() {
     _mg21_commit "dsm migrate: the store's own files (.anfs/store.yml, the commits' map)" "${uniq[@]}"
   fi
   if anfs_json_on; then
-    anfs_result dry_run "$dry" changed# "${#changed[@]}" mapped# "$added" commits# "$total" also# "${#also[@]}"
+    anfs_result dry_run "$dry" changed# "${#changed[@]}" mapped# "$added" commits# "$total"
     return 0
   fi
-  if [[ ${#changed[@]} -eq 0 ]] && ! $old_keys; then
+  if [[ ${#changed[@]} -eq 0 ]]; then
     anfs_info "$(anfs_display "$FMT_SRC"): on dsm's files already ($total commits mapped)"
     return 0
   fi

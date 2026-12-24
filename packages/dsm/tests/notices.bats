@@ -255,9 +255,10 @@ acts() {
   # counts' notices are the register's, from the index too
   run dsm counts --repo org/tech/docs --json
   [ "$(jf "$output" '.[0].notices.count')" = 0 ]
-  # a cache from before the tree's lines is found again, once
-  grep -v '^#t ' .cache/dsm/stores.tsv > stores.old && mv stores.old .cache/dsm/stores.tsv
+  # a cache an older dsm wrote (its head v1, no tree's lines) is found again
+  { echo '#dsm stores v1'; grep -v '^#t \|^#dsm ' .cache/dsm/stores.tsv; } > stores.old && mv stores.old .cache/dsm/stores.tsv
   touch -t 203001010000 .cache/dsm/stores.tsv
   [ "$(dsm notice list --space org/product --in-force --json | jq -r 'map(.id) | join(",")')" = "$v1" ]
+  [ "$(head -1 .cache/dsm/stores.tsv)" = '#dsm stores v2' ]
   grep -q '^#t org/product' .cache/dsm/stores.tsv
 }

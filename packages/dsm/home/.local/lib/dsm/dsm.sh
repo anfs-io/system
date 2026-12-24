@@ -40,10 +40,6 @@ DSM_TRAILERS_AWK="${BASH_SOURCE[0]%/*}/trailers.awk"
 # and its commits' trailer were named for. The one place they are named
 DSM_OLD_FILE=chorus.yml
 DSM_OLD_TOOL=chorus
-# The old key of space.yml's stores: that named the repos beyond the space's tree whose commits
-# counted for its store's items: read by nothing now (anfs-mtsyn: a source is a repositories entry
-# with source:), but dsm lint (to say so) and dsm migrate (the commits' map; wsm migrate rewrites it)
-DSM_ALSO_KEY=also
 
 die()  { anfs_die "$@"; }
 fail() { anfs_fail "$@"; }
@@ -306,15 +302,11 @@ _wsm_source() {
     return 0
   fi
   out=$(wsm repo list --json --space="$space" 2>/dev/null) || anfs_fail 1 "wsm repo list failed"
-  # its docs store (role: docs, the old shape), else the one repository that is a store
-  local role
-  local -a docs=()
-  while IFS=$'\t' read -r id d role; do
+  # the one repository of the space that is a store
+  while IFS=$'\t' read -r id d; do
     [[ -n "$d" && -d "$d" ]] || continue
-    [[ "$role" != docs ]] || docs+=("$id"$'\t'"$d")
     if [[ -d "$d/items" || -f "$d/.anfs/store.yml" ]]; then cands+=("$id"$'\t'"$d"); fi
-  done < <(jq -r --arg s "$space" '.[] | select(.space == $s) | "\(.repository)\t\(.dir // "")\t\(.role // "")"' <<< "$out" 2>/dev/null)
-  [[ ${#docs[@]} -ne 1 ]] || cands=("${docs[0]}")
+  done < <(jq -r --arg s "$space" '.[] | select(.space == $s) | "\(.repository)\t\(.dir // "")"' <<< "$out" 2>/dev/null)
   case ${#cands[@]} in
     0) anfs_fail_next 1 "wsm repo list $space" "space $space: none of its repositories here is a docs store (dsm store list)" ;;
     1) REPLY="${cands[0]#*$'\t'}" ;;
@@ -344,7 +336,7 @@ EX_EXISTS=73
 # The store finder's cache (stores.sh), $DSM_CACHE_HOME/stores.tsv
 STORES_CACHE="$DSM_CACHE_HOME/stores.tsv"
 # The caches' first lines: a cache written by another version of this is rebuilt
-STORES_HEAD="#dsm stores v1"
+STORES_HEAD="#dsm stores v2"
 
 # A project's name: a file name, no dot first
 _name_ok() { [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]]; }
@@ -419,7 +411,7 @@ _cache_open() {
 }
 
 # The store finder's (stores.sh): every store dsm finds, into P_NAME (its label),
-# P_FILE (its space.yml; an old project's settings file), P_CFILE (its settings file: .anfs/store.yml,
+# P_FILE (its space.yml), P_CFILE (its settings file: .anfs/store.yml,
 # or the old one), P_STATUS, P_STYPE (its kind: docs, or register: a register only, anfs-4ysxi),
 # P_SPATH, P_SCANON, P_SCOMMON, P_REPOS, P_RCANON, P_RCOMMON (the last three RS-joined: the
 # store's repos that resolved: its tree and those beyond it, whose commits count), P_PREFIX, P_SID
@@ -470,15 +462,6 @@ _stores_load() {
     i=$(( i + 1 ))
   done
   exec {fd}<&-
-  # a cache from before the #t lines (a space's #d line, no #t): found again, once
-  if [[ ${#P_SPDIR[@]} -gt 0 && ${#P_TSPACE[@]} -eq 0 && -n "$CACHE_SRC" && -z "${_STORES_AGAIN:-}" ]]; then
-    _STORES_AGAIN=1
-    rm -f -- "$STORES_CACHE"
-    _STORES_LOADED=false
-    _stores_reset
-    _stores_load
-    return 0
-  fi
   # a repo that was no git repo when the cache was made and is one now: found again
   for i in "${!P_NAME[@]}"; do
     [[ "${P_STATUS[$i]}" == ok && -n "${P_REPOS[$i]}" ]] || continue
@@ -524,17 +507,6 @@ _project_index() {
   _stores_load
   for i in "${!P_NAME[@]}"; do
     if [[ "${P_NAME[$i]}" == "$1" && "${P_STATUS[$i]}" == ok ]]; then REPLY="$i"; return 0; fi
-  done
-  return 1
-}
-
-# The same, a project whose file is not right too (project remove)
-_project_index_any() {
-  local i
-  REPLY=""
-  _stores_load
-  for i in "${!P_NAME[@]}"; do
-    if [[ "${P_NAME[$i]}" == "$1" ]]; then REPLY="$i"; return 0; fi
   done
   return 1
 }
