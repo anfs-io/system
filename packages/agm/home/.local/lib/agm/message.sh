@@ -34,10 +34,11 @@
 #   message summary [--json]   what waits on the person, counted per space (anfsd's summary;
 #                              --json: its line as written, the prompt hook's read)
 #
-# TRANSPORT (anfs-1e99h replaces it): an approval and unhandled work are anfsd's records, read
-# through anfsd's library (~/.local/lib/anfsd: anfsd_approvals, anfsd_unhandled, anfsd_run_read,
-# anfsd_inbox_summary); an answer and an ask go through anfsd's binary (anfsd inbox answer|ask:
-# answer.json written exclusively, then SIGUSR1), which is the inbox path's one way in. A note is
+# TRANSPORT: an approval and unhandled work are anfsd's records, read through anfsd's library
+# (~/.local/lib/anfsd: anfsd_approvals, anfsd_unhandled, anfsd_run_read, anfsd_inbox_summary);
+# an answer and an ask are events on the bus (anfs-1e99h): message.answered (kind approval or
+# unhandled) and message.sent (kind approval), written into the event log (anfs_event_log
+# --strict), which anfsd ships and acts on (only its host's lines that no run wrote). A note is
 # agm's own: $AGM_STATE_HOME/messages/<id>.json, its answer <id>.answer.json (made exclusively),
 # and message.sent and message.answered in the recipient space's log.
 #
@@ -494,15 +495,86 @@ _am_show_note() {
 
 # --- answer ---------------------------------------------------------------------------------------
 
-# An answer through anfsd inbox answer; approve and refuse wait for its outcome (--wait, 60 s)
-_am_anfsd_answer() {
-  local id="$1" verb="$2"
-  shift 2
-  local -a a=(inbox answer "$id" "$verb" --actor "$AM_ACTOR" --via "${CLI_OPT[via]:-cli}")
-  [[ "$verb" == dismiss ]] || a+=(--wait "${CLI_OPT[wait]:-60}")
-  ! anfs_json_on || a+=(--json)
-  _ag_anfsd
-  "$REPLY" "${a[@]}" "$@"
+# An answer on the bus (anfs-1e99h): message.answered in the item's space (an approval's, a run's),
+# which anfsd acts on: only a line of its host's, that no run wrote; a terminal's answer says so
+# (terminal=true). approve and refuse then wait for its outcome (--wait, 60 s: _am_wait).
+# Usage: _am_answer <id> <kind: approval|unhandled> <verb> <its record> [terminal]
+_am_answer() {
+  local id="$1" kind="$2" verb="$3" rec="$4" term="${5:-}" sid spath
+  local -a d=("kind=$kind" "verb=$verb" "via=${CLI_OPT[via]:-cli}")
+  case "${CLI_OPT[via]:-cli}" in cli|ui) ;; *) cli_usage_err "--via is cli or ui" ;; esac
+  [[ -z "${CLI_OPT[reason]:-}" ]] || d+=("reason=${CLI_OPT[reason]}")
+  [[ -z "${CLI_OPT[through]:-}" ]] || d+=("through=${CLI_OPT[through]}")
+  [[ -z "$term" ]] || d+=("terminal=true")
+  sid=$(_am_f .space_id "$rec") spath=$(_am_f .space "$rec")
+  # in the item's space (ANFS_SPACE, its path), else this machine's
+  local -a at=()
+  local ANFS_SPACE="$spath"
+  [[ -n "$sid" && "$sid" != machine && -n "$spath" ]] || at=(--machine)
+  anfs_event_log --strict ${at[@]+"${at[@]}"} message.answered "$id" "${d[@]}" ||
+    anfs_fail 1 "${id: -8}: the answer not written ($ANFS_EVENT_WHY): nothing done"
+  [[ "$verb" == dismiss ]] && { _am_said "$id" "$verb" sent; return; }
+  _am_wait "$id" "$verb"
+}
+
+# The answer said, not waited for: sent (anfsd takes it from the bus), or waiting for anfsd's start
+_am_said() {
+  local id="$1" verb="$2" status="$3"
+  if anfs_json_on; then anfs_result id "$id" answer "$verb" status "$status"; return 0; fi
+  if [[ "$status" == waiting ]]; then
+    anfs_info "${id: -8}: $verb, on the bus: anfsd is not running, it acts on it at its start"
+  else
+    anfs_info "${id: -8}: $verb, on the bus for anfsd (agm message show ${id: -8}; anfs bus logs anfsd)"
+  fi
+}
+
+# --wait SECONDS (60; 0: not): until anfsd settled the approval, then what it led to as anfsd
+# kept it (the record's outcome: a line per step, by hand, what follows, the run's end); exit 1
+# when a step failed or expired. With anfsd down there is nothing to wait for.
+_am_wait() {
+  local id="$1" verb="$2" wait="${CLI_OPT[wait]:-60}" rec settled="" start=$SECONDS drawn=false l
+  if (( wait == 0 )); then _am_said "$id" "$verb" sent; return 0; fi
+  anfsd_pid || { _am_said "$id" "$verb" waiting; return 0; }
+  while :; do
+    rec=$(anfsd_approval_read "$id" record 2>/dev/null) || rec=""
+    settled=$(_am_f .settled "$rec")
+    [[ -z "$settled" ]] || break
+    (( SECONDS - start < wait )) || break
+    if [[ -t 2 ]] && ! anfs_json_on; then printf '\r\033[Kagm message: anfsd is on %s %s (%ds)' "$(_am_f .step "$rec")" "${id: -8}" $(( SECONDS - start )) >&2; drawn=true; fi
+    sleep 0.2
+  done
+  ! $drawn || printf '\r\033[K' >&2
+  local -a lines=()
+  local failed=false status=settled
+  if [[ -n "$settled" ]]; then
+    while IFS= read -r l; do [[ -z "$l" ]] || lines+=("$l"); done < <(yq -p json -oy -r '(.outcome.lines // [])[]' <<< "$rec")
+    [[ "$(yq -p json -oy -r '.outcome.failed // false' <<< "$rec")" != true ]] || failed=true
+  else
+    status=running
+    anfsd_approval_where "$id"
+    lines=("still running after ${wait}s: $(_am_f .step "$rec") ${id: -8} (agm message show ${id: -8}; anfs bus logs anfsd; its log: $REPLY/step.log)")
+  fi
+  if anfs_json_on; then
+    L=$(printf '%s\n' ${lines[@]+"${lines[@]}"}) I="$id" V="$verb" S="$status" F="$failed" yq -n -o json -I0 \
+      '{"id": strenv(I), "answer": strenv(V), "status": strenv(S), "failed": (strenv(F) == "true"),
+        "lines": (strenv(L) | split("\n") | map(select(. != "")))}'
+  else
+    for l in ${lines[@]+"${lines[@]}"}; do printf '%s\n' "$l"; done
+  fi
+  ! $failed || return 1
+}
+
+# Given only by a person at this terminal, the id's last 8 characters typed back (a policy, a push
+# under push: person, --through push): never through the toolkit API, never with -y; 77 without one
+_am_at_terminal() {
+  local what="$1" last8="$2" line fd
+  [[ -z "${ANFS_RPC:-}" ]] || anfs_fail 77 "$what is answered only at a terminal (agm message answer $last8 approve there)"
+  ! ${CLI_OPT[yes]:-false} || anfs_fail 77 "-y does not answer $what: at a terminal, type the id back (agm message answer $last8 approve)"
+  { exec {fd}<>/dev/tty; } 2>/dev/null || anfs_fail 77 "$what is answered only at a terminal, and there is none"
+  printf '%s is yours to give at this terminal. Type %s to approve it: ' "$what" "$last8" >&"$fd"
+  IFS= read -r line <&"$fd" || line=""
+  exec {fd}>&-
+  [[ "${line//[[:space:]]/}" == "$last8" ]] || anfs_fail 1 "not given (the id was not typed back): nothing done"
 }
 
 cmd_message_answer() {
@@ -527,32 +599,34 @@ cmd_message_answer() {
 }
 
 _am_approve() {
-  local id="$1" a step term space what th="${CLI_OPT[through]:-}"
+  local id="$1" a step term space state what th="${CLI_OPT[through]:-}" run
   [[ -z "$th" || "$th" == install || "$th" == push ]] || cli_usage_err "--through is install or push"
-  _am_who
   a=$(anfsd_approval_read "$id" record)
-  IFS=$'\t' read -r step term space < <(yq -p json -o tsv '[.step, (.terminal // false | tostring), .space]' <<< "$a")
-  local -a extra=()
-  [[ -z "$th" ]] || extra+=(--through "$th")
+  IFS=$'\t' read -r step term space state run < <(yq -p json -o tsv '[.step, (.terminal // false | tostring), .space, .state, (.run // "")]' <<< "$a")
+  [[ "$state" == requested ]] || anfs_fail 1 "${id: -8} is $state, not waiting"
+  [[ -z "$th" || ( "$step" == merge && -n "$run" ) ]] || cli_usage_err "--through install|push gives a run's later steps with its merge"
   if [[ "$term" == true || "$th" == push ]]; then
-    # anfsd asks at the terminal itself (the id typed back); -y is refused there
-    ! ${CLI_OPT[yes]:-false} || extra+=(-y)
-    _am_anfsd_answer "$id" approve ${extra[@]+"${extra[@]}"}
+    what="$step ${id: -8}"
+    if [[ "$step" == policy ]]; then what="the policy change of $space ($(_am_f .was "$a") -> $(_am_f .now "$a"))"
+    elif [[ "$term" != true ]]; then what="merge ${id: -8} through push"
+    fi
+    _am_at_terminal "$what" "${id: -8}"
+    _am_answer "$id" approval approve "$a" terminal
     return
   fi
   what=$(yq -p json -oy -r '(.commands // []) | map(join(" ")) | join("; ")' <<< "$a")
   anfs_confirm "approve ${id: -8} lets anfsd run: ${what:-nothing}" "Approve $step ${id: -8} in $space (agm message show ${id: -8})${th:+, through $th}?"
-  _am_anfsd_answer "$id" approve ${extra[@]+"${extra[@]}"}
+  _am_answer "$id" approval approve "$a"
 }
 
 _am_refuse() {
-  local id="$1" a
-  _am_who
+  local id="$1" a state
   a=$(anfsd_approval_read "$id" record)
+  state=$(_am_f .state "$a")
+  [[ "$state" == requested ]] || anfs_fail 1 "${id: -8} is $state, not waiting"
+  [[ -z "${CLI_OPT[through]:-}" ]] || cli_usage_err "--through goes with approve"
   anfs_confirm "refuse ${id: -8} ends its run canceled (the job stays)" "Refuse $(_am_f .step "$a") ${id: -8}?"
-  local -a extra=()
-  [[ -z "${CLI_OPT[reason]:-}" ]] || extra+=(--reason "${CLI_OPT[reason]}")
-  _am_anfsd_answer "$id" refuse ${extra[@]+"${extra[@]}"}
+  _am_answer "$id" approval refuse "$a"
 }
 
 # A run of the event after all: agm redispatch's own (cmd_redispatch); stale and loop are handled
@@ -567,12 +641,10 @@ _am_redispatch() {
 
 _am_dismiss() {
   local id="$1" r
-  _am_who
   r=$(anfsd_run_read "$id" record)
+  ! anfsd_run_has "$id" dismissed || anfs_fail 1 "${id: -8} is dismissed already"
   anfs_confirm "dismiss ${id: -8}: nobody will handle $(_am_f .event_type "$r") $(_am_f .subject "$r") for $(_am_f .rule "$r")" "Dismiss it?"
-  local -a extra=()
-  [[ -z "${CLI_OPT[reason]:-}" ]] || extra+=(--reason "${CLI_OPT[reason]}")
-  _am_anfsd_answer "$id" dismiss ${extra[@]+"${extra[@]}"}
+  _am_answer "$id" unhandled dismiss "$r"
 }
 
 # A note's answer: <id>.answer.json, made exclusively, and message.answered in its space's log
@@ -637,24 +709,29 @@ cmd_message_send() {
   fi
 }
 
-# An approval asked for a job worked in by hand: anfsd inbox ask, in the space at . (or this
-# machine's)
+# An approval asked for a job worked in by hand: message.sent of kind approval on the bus
+# (anfs-1e99h), in the space at . (or this machine's), its subject the approval's id (agm's);
+# anfsd records it (approval.requested), or says why it cannot (approval.failed, invalid)
 _am_ask() {
-  local step="$1" job="${CLI_OPT[job]:-}" r
+  local step="$1" job="${CLI_OPT[job]:-}" r repos="" id us ms
   _am_not_in_run "ask for a step (its job lands by its rule's land:)"
   [[ "$step" == merge || "$step" == install || "$step" == push ]] || cli_usage_err "--ask is merge, install or push"
   [[ -n "$job" ]] || cli_usage_err "--job is required (agm work ls)"
-  _am_who
-  local -a a=(inbox ask "$step" --job "$job" --actor "$AM_ACTOR")
-  while IFS= read -r r; do [[ -z "$r" ]] || a+=(--repo "$r"); done <<< "${CLI_OPT[repo]:-}"
-  # the space it is asked from (at or above .), so its coordinator hears what comes of it
-  if anfs_event_space_at "$PWD" && [[ -n "$ANFS_EV_SID" ]]; then
-    a+=(--space "$ANFS_EV_SID")
-    [[ -z "$ANFS_EV_SPATH" ]] || a+=(--space-path "$ANFS_EV_SPATH")
+  [[ "$job" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || cli_usage_err "--job takes a job's name (agm work ls), not '$job'"
+  while IFS= read -r r; do
+    [[ -z "$r" ]] && continue
+    [[ "$r" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || cli_usage_err "--repo takes a repo's name, not '$r'"
+    repos+="${repos:+ }$r"
+  done <<< "${CLI_OPT[repo]:-}"
+  us="${EPOCHREALTIME//[!0-9]/}"; ms=$(( 10#$us / 1000 ))
+  anfs_uuid7 "$ms"; id="$REPLY"
+  local -a at=(--machine)
+  if anfs_event_space_at "$PWD" && [[ -n "$ANFS_EV_SID" ]]; then at=(--at "$PWD"); fi
+  anfs_event_log --strict "${at[@]}" message.sent "$id" kind=approval "step=$step" "job=$job" ${repos:+"repos=$repos"} ||
+    anfs_fail 1 "the ask not written ($ANFS_EVENT_WHY): nothing asked"
+  if anfs_json_on; then anfs_result id "$id" step "$step" job "$job" status sent
+  else anfs_info "${id: -8}: $step of $job asked of the person (agm message show ${id: -8}, once anfsd records it)"
   fi
-  ! anfs_json_on || a+=(--json)
-  _ag_anfsd
-  "$REPLY" "${a[@]}"
 }
 
 # --- summary --------------------------------------------------------------------------------------

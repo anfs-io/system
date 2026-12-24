@@ -77,10 +77,11 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
 - `~/.local/state/anfsd/`: `cursors.json` (how far each month file is shipped), `anfsd.pid`,
   `anfsd.log` (macOS), `runs/<run id>/` (`run.json`, `event.json`, `prompt.md`, the harness's
   settings file, `out.log`, `exit`, a `cancel` marker, `events/` the run's own spool and
-  `cursors.json` how far anfsd moved it into the log; `verify.log`; `dismiss.json`, then
-  `dismissed.json`, an unhandled item dismissed), `redispatch/` (`agm redispatch`'s
+  `cursors.json` how far anfsd moved it into the log; `verify.log`; `dismissed.json`, an
+  unhandled item dismissed), `redispatch/` (`agm redispatch`'s
   requests, removed once handled), `approvals/<id>/` (`approval.json`, `commits.txt`,
-  `diffstat.txt`, `verify.log`, `step.log`, `answer.json`: `agm message`), `inbox/summary.json`
+  `diffstat.txt`, `verify.log`, `step.log`: `agm message`; the answer, and what it led to, in
+  `approval.json`'s `answer` and `outcome`), `inbox/summary.json`
   (what waits on the person, per space: `agm message summary`), `policy/<space id>.json`
   (the `anfsd.approvals` in force, as the person last accepted it), `podman.json` (podman's state for `anfs
   bus status`: connected, away with the error and the next try, or off), `session-watch.json` and

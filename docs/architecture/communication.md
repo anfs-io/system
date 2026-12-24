@@ -118,8 +118,8 @@ read it; the bus only carries it.
    `refuse` an approval, `redispatch` or `dismiss` work nobody handled, `done` for a note or a
    report (logged as `message.answered`). A run never answers an approval: that is yours.
 6. **The command that asked performs the step.** anfsd performs an approved step with the
-   commands the approval lists (today through `anfsd inbox answer`, the one way an answer reaches
-   it), logs `approval.given`, then `approval.done` or `approval.failed`, and `agm message answer`
+   commands the approval lists (the answer reaches it on the bus: `message.answered`, which anfsd
+   takes only from its host's lines that no run wrote), logs `approval.given`, then `approval.done` or `approval.failed`, and `agm message answer`
    says what happened; a redispatch asks anfsd for a run of the event after all.
 
 ## Several hosts, one bus

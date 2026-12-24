@@ -1,8 +1,9 @@
 #!/usr/bin/env bats
 # agm message (lib/agm/message.sh): ls and show of approvals and
 # unhandled work from fixture records as anfsd leaves them (approvals/<id>/approval.json and its
-# files; runs/<id>/run.json), read through anfsd's library with anfsd down; the answers through a
-# stub anfsd that records its argv (the inbox path, whose checks are anfsd's own Go tests);
+# files; runs/<id>/run.json), read through anfsd's library with anfsd down; the answers and asks
+# as the events on the bus anfsd acts on (message.answered, message.sent: anfs-1e99h; anfsd's
+# checks of them are its own Go tests), --wait from the record's outcome;
 # redispatch through agm's own (a stub anfsd's match); notes sent, listed, shown and answered in
 # agm's state, with message.sent and message.answered in the recipient space's log; the toolkit
 # API's grants. A temp HOME; PATH is the stubs, yq, bash, git and the system's.
@@ -31,7 +32,7 @@ setup() {
   ln -s "$REPO/packages/anfsd/home/.local/lib/anfsd" "$HOME/.local/lib/anfsd"
   ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
   printf '# Your anfs organisations\norganizations: {}\n' > "$HOME/.config/anfs/machine.yml"
-  # anfsd: inbox's argv, one per line, then exit $STUB/rc (0); match says its args
+  # anfsd: match says its args (agm redispatch); anything else recorded in anfsd.calls
   cat > "$T/anfsd" <<'SH'
 #!/bin/sh
 case "$1" in
@@ -60,6 +61,32 @@ SH
 }
 
 am() { run --separate-stderr "$HOME/.local/bin/agm" message "$@" </dev/null; }
+
+# The inbox's events (message.answered, message.sent: what anfsd acts on), one per line: subject
+# actor scope kind verb|step via|job through|repos terminal reason
+inboxed() {
+  cat "$EVENTS"/*/*.jsonl 2>/dev/null | yq -p json -o tsv 'select(.type == "io.anfs.message.answered" or .type == "io.anfs.message.sent") |
+    [.subject, .actor, (.source | sub("^/anfs/(spaces/)?"; "")), .data.kind, (.data.verb // .data.step), (.data.via // .data.job),
+     (.data.through // .data.repos // "-"), (.data.terminal // "-"), (.data.reason // "-")]'
+}
+
+# anfsd running (its pid file names a live process), settling an approval as it would: once the
+# answer is on the bus, <id>'s record gets settled and the outcome given (lines | separated)
+# Usage: settles <id> <failed:true|false> <line>...
+settles() {
+  local id="$1" failed="$2"
+  shift 2
+  sleep 30 & echo "$!" > "$ST/anfsd.pid"
+  LINES="$(printf '%s\n' "$@")" ID="$id" F="$failed" ST="$ST" EVENTS="$EVENTS" bash -c '
+    for i in $(seq 1 100); do
+      if grep -qs "\"subject\":\"$ID\"" "$EVENTS"/*/*.jsonl; then
+        f="$ST/approvals/$ID/approval.json"
+        yq -i -p json -o json ".settled = \"now\" | .state = \"done\" | .outcome = {\"lines\": (strenv(LINES) | split(\"\n\") | map(select(. != \"\"))), \"failed\": (strenv(F) == \"true\")}" "$f"
+        exit 0
+      fi
+      sleep 0.05
+    done' &
+}
 
 H40=$(printf 'b%.0s' {1..40})
 B40=$(printf 'a%.0s' {1..40})
@@ -238,18 +265,23 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ "$status" -eq 64 ]
 }
 
-@test "answer approve: asks (no terminal: 77), -y answers through anfsd inbox with the actor; --through; --via ui; --wait" {
+@test "answer approve: asks (no terminal: 77), -y puts message.answered on the bus with the actor, in the approval's space; --through; --via ui; --wait" {
+  export ANFS_EVENT_LOG=on
   approval "$A1" merge requested
   am answer 000a0001 approve
   [ "$status" -eq 77 ]
-  [ ! -f "$STUB/anfsd.calls" ]
+  [ -z "$(inboxed)" ]
   am answer 000a0001 approve -y
   [ "$status" -eq 0 ]
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli --wait 60" ]
-  rm "$STUB/anfsd.calls"
+  [[ "$output$stderr" == *"anfsd is not running, it acts on it at its start"* ]]
+  [ "$(inboxed)" = "$A1	shell:t	abcde23456	approval	approve	cli	-	-	-" ]
+  rm -r "$EVENTS"
   ANFS_ACTOR=acme-agent:5a52abcd am answer 000a0001 approve -y --through install --via ui
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor acme-agent:5a52abcd --via ui --wait 60 --through install" ]
+  [ "$(inboxed)" = "$A1	acme-agent:5a52abcd	abcde23456	approval	approve	ui	install	-	-" ]
+  rm -r "$EVENTS"
   am answer 000a0001 approve -y --through deploy
+  [ "$status" -eq 64 ]
+  am answer 000a0001 approve -y --via mail
   [ "$status" -eq 64 ]
   am answer ffffffff approve -y
   [ "$status" -eq 2 ]
@@ -258,50 +290,86 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   # the verb is the kind's
   am answer 000a0001 dismiss -y
   [ "$status" -eq 2 ] && [[ "$stderr" == *"is an approval: approve or refuse it"* ]]
-  rm "$STUB/anfsd.calls"
-  am answer 000a0001 approve -y --wait 0
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli --wait 0" ]
   am answer 000a0001 approve -y --wait soon
   [ "$status" -eq 64 ]
-  # what anfsd inbox answer says (the outcome) and its exit pass through
-  printf '#!/bin/sh\necho "merged core f98e452..6d5753b (fast-forward)"\necho "install failed: boom"\nexit 1\n' > "$T/anfsd"
+  [ -z "$(inboxed)" ]
+  # the event log off: nothing written, said, exit 1
+  ANFS_EVENT_LOG=off am answer 000a0001 approve -y
+  [ "$status" -eq 1 ] && [[ "$stderr" == *"the answer not written (the event log is off"* ]]
+  # --wait: what anfsd kept in the record once it settled it, and exit 1 when a step failed
+  settles "$A1" true "merged core f98e452..6d5753b (fast-forward)" "install failed: boom"
   am answer 000a0001 approve -y
   [ "$status" -eq 1 ]
   [ "${lines[0]}" = "merged core f98e452..6d5753b (fast-forward)" ]
   [ "${lines[1]}" = "install failed: boom" ]
-}
-
-@test "answer approve of a policy, or a push under push: person: no y/N here, anfsd asks at the terminal; its 77 passed on" {
-  approval "$A3" policy requested "$NOW" '"terminal":true'
-  echo 77 > "$STUB/rc"
-  am answer 000a0003 approve -y
-  [ "$status" -eq 77 ]
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A3 approve --actor shell:t --via cli --wait 60 -y" ]
-  rm "$STUB/anfsd.calls" "$STUB/rc"
-  am answer 000a0003 approve
+  # answered: not waiting
+  am answer 000a0001 refuse -y
+  [ "$status" -eq 1 ] && [[ "$stderr" == *"is done, not waiting"* ]]
+  approval "$A2" merge requested
+  settles "$A2" false "merged core f98e452..6d5753b (fast-forward)"
+  ANFS_JSON=1 am answer 000a0002 approve -y
   [ "$status" -eq 0 ]
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A3 approve --actor shell:t --via cli --wait 60" ]
-  approval "$A1" merge requested
-  rm "$STUB/anfsd.calls"
-  am answer 000a0001 approve --through push
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli --wait 60 --through push" ]
+  [ "$output" = '{"id":"'"$A2"'","answer":"approve","status":"settled","failed":false,"lines":["merged core f98e452..6d5753b (fast-forward)"]}' ]
+  # nobody settles it: still running, how to look
+  approval "$A4" merge requested
+  am answer 000a0004 approve -y --wait 1
+  [ "$status" -eq 0 ] && [[ "$output" == "still running after 1s: merge 000a0004 (agm message show 000a0004; anfs bus logs anfsd"* ]]
+  kill "$(cat "$ST/anfsd.pid")" 2>/dev/null || true
 }
 
-@test "answer refuse --reason; dismiss --reason; redispatch through agm redispatch (--again for stale and loop, an outcome; --note); send --ask" {
+@test "answer approve of a policy, or a push under push: person, or --through push: typed back at a terminal here; -y, the toolkit API and no terminal: 77, nothing written" {
+  export ANFS_EVENT_LOG=on
+  approval "$A3" policy requested "$NOW" '"terminal":true,"was":"merge=person","now":"merge=auto"'
+  am answer 000a0003 approve -y
+  [ "$status" -eq 77 ] && [[ "$stderr" == *"-y does not answer the policy change of anfs-dev (merge=person -> merge=auto)"* ]]
+  ANFS_RPC=1 am answer 000a0003 approve
+  [ "$status" -eq 77 ] && [[ "$stderr" == *"answered only at a terminal"* ]]
+  am answer 000a0003 approve
+  [ "$status" -eq 77 ] && [[ "$stderr" == *"answered only at a terminal, and there is none"* ]]
+  approval "$A1" merge requested
+  am answer 000a0001 approve --through push -y
+  [ "$status" -eq 77 ] && [[ "$stderr" == *"merge 000a0001 through push"* ]]
+  [ -z "$(inboxed)" ]
+  # refusing one needs no terminal
+  am answer 000a0003 refuse -y --reason no
+  [ "$status" -eq 0 ]
+  [ "$(inboxed)" = "$A3	shell:t	abcde23456	approval	refuse	cli	-	-	no" ]
+  # at a terminal (a pty), the id typed back: terminal=true; another id: not given
+  command -v script >/dev/null || skip "no script(1) for a pty"
+  rm -r "$EVENTS"
+  approval "$A3" policy requested "$NOW" '"terminal":true,"was":"merge=person","now":"merge=auto"'
+  tty_answer() {
+    # typed once the prompt is up; stdin kept open until agm is done (EOF would reach the pty first)
+    if [[ "$(uname)" == Darwin ]]; then { sleep 1; printf '%s\n' "$1"; sleep 2; } | script -q /dev/null "$HOME/.local/bin/agm" message answer 000a0003 approve --wait 0
+    else { sleep 1; printf '%s\n' "$1"; sleep 2; } | script -qec "$HOME/.local/bin/agm message answer 000a0003 approve --wait 0" /dev/null
+    fi
+  }
+  run tty_answer nope0000
+  [[ "$output" == *"Type 000a0003 to approve it"* && "$output" == *"not given (the id was not typed back)"* ]]
+  [ -z "$(inboxed)" ]
+  run tty_answer 000a0003
+  [ "$(inboxed)" = "$A3	shell:t	abcde23456	approval	approve	cli	-	true	-" ]
+}
+
+@test "answer refuse --reason; dismiss --reason; redispatch through agm redispatch (--again for stale and loop, an outcome; --note); send --ask on the bus" {
+  export ANFS_EVENT_LOG=on
   approval "$A1" merge requested
   am answer 000a0001 refuse --reason "not this way" -y
   [ "$status" -eq 0 ]
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 refuse --actor shell:t --via cli --wait 60 --reason not this way" ]
-  rm "$STUB/anfsd.calls"
+  [ "$(inboxed)" = "$A1	shell:t	abcde23456	approval	refuse	cli	-	-	not this way" ]
+  rm -r "$EVENTS"
   runrec 01a16a00-0000-7000-8000-0000000000b1 rejected stale "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e1 r-2
   runrec 01a16a00-0000-7000-8000-0000000000b3 submitted "" rate "$NOW" 01a169de-e9bb-7000-8000-0000000000e3 r-4
   am answer 000000b1 dismiss --reason "old news"
   [ "$status" -eq 77 ]
   am answer 000000b1 dismiss --reason "old news" -y
   [ "$status" -eq 0 ]
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer 01a16a00-0000-7000-8000-0000000000b1 dismiss --actor shell:t --via cli --reason old news" ]
+  [ "$(inboxed)" = "01a16a00-0000-7000-8000-0000000000b1	shell:t	abcde23456	unhandled	dismiss	cli	-	-	old news" ]
+  rm -r "$EVENTS"
   am answer 000000b1 approve -y
   [ "$status" -eq 2 ] && [[ "$stderr" == *"is unhandled work: redispatch or dismiss it"* ]]
+  # dismissed (anfsd's dismissed.json): not again
+  echo '{"verb":"dismiss","actor":"shell:t"}' > "$ST/runs/01a16a00-0000-7000-8000-0000000000b3/dismissed.json"
   # redispatch: agm's own, a request for anfsd (stale: --again)
   logged 01a169de-e9bb-7000-8000-0000000000e1 r-2
   logged 01a169de-e9bb-7000-8000-0000000000e3 r-4
@@ -310,22 +378,25 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   run yq -p json -o tsv '[(.event | from_json | .id), .rule, .again, .note]' "$ST"/redispatch/*.json
   [ "$output" = "01a169de-e9bb-7000-8000-0000000000e1	fix-core-report	true	look again" ]
   rm "$ST"/redispatch/*.json
-  am answer 000000b3 redispatch -y
-  [ "$status" -eq 0 ]
-  run yq -p json -o tsv '[(.event | from_json | .id), .again]' "$ST"/redispatch/*.json
-  [ "$output" = "01a169de-e9bb-7000-8000-0000000000e3	false" ]
-  # send --ask: anfsd inbox ask, in the space at . (by id and path)
-  rm "$STUB/anfsd.calls"
+  rm -r "$EVENTS"
+  # send --ask: message.sent of kind approval, in the space at . (its id the approval's)
   am send --to person --ask merge --job hand-1 --repo core --repo stack
   [ "$status" -eq 0 ]
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox ask merge --job hand-1 --actor shell:t --repo core --repo stack --space abcde23456 --space-path anfs-dev" ]
-  rm "$STUB/anfsd.calls"
+  run inboxed
+  [[ "$output" =~ ^01[0-9a-f-]{34}$'\t'"shell:t	abcde23456	approval	merge	hand-1	core stack	-	-"$ ]]
+  id=$(cut -f1 <<< "$output")
+  am send --to person --ask merge --job hand-1
+  [[ "$output$stderr" == *": merge of hand-1 asked of the person (agm message show "*", once anfsd records it)"* ]]
+  rm -r "$EVENTS"
   cd "$T"
   am send --to person --ask merge --job hand-1
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox ask merge --job hand-1 --actor shell:t" ]
+  [ "$status" -eq 0 ]
+  [[ "$(inboxed)" == *"	shell:t	machine	approval	merge	hand-1	-	-	-" ]]
   am send --to person --ask deploy --job hand-1
   [ "$status" -eq 64 ]
   am send --to person --ask merge
+  [ "$status" -eq 64 ]
+  am send --to person --ask merge --job 'a b'
   [ "$status" -eq 64 ]
   am send --to anfs-dev --ask merge --job hand-1
   [ "$status" -eq 64 ]
@@ -368,14 +439,15 @@ JSON
   [ "$status" -eq 0 ]
   run yq -p json -o tsv '[(.event | from_json | .id), .again, .note]' "$ST"/redispatch/*.json
   [ "$output" = "01a169de-e9bb-7000-8000-0000000000f2	true	keep it" ]
-  am answer 000000c1 dismiss --reason "by hand" -y
+  ANFS_EVENT_LOG=on am answer 000000c1 dismiss --reason "by hand" -y
   [ "$status" -eq 0 ]
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer 01a16a00-0000-7000-8000-0000000000c1 dismiss --actor shell:t --via cli --reason by hand" ]
+  [ "$(inboxed)" = "01a16a00-0000-7000-8000-0000000000c1	shell:t	abcde23456	unhandled	dismiss	cli	-	-	by hand" ]
   am answer 000000c3 dismiss -y
   [ "$status" -eq 2 ]
 }
 
-@test "ANFS_RUN set: approve, refuse, redispatch, dismiss and --ask refused, nothing asked of anfsd; reads and a note's done are fine" {
+@test "ANFS_RUN set: approve, refuse, redispatch, dismiss and --ask refused, nothing on the bus; reads and a note's done are fine" {
+  export ANFS_EVENT_LOG=on
   approval "$A1" merge requested
   runrec 01a16a00-0000-7000-8000-0000000000b1 rejected stale "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e1 r-2
   export ANFS_RUN=01a16a00-0000-7000-8000-00000000ffff
@@ -384,7 +456,7 @@ JSON
     [ "$status" -eq 1 ]
     [[ "$stderr" == *"refused: ANFS_RUN is set"*"a run cannot"* ]]
   done
-  [ ! -f "$STUB/anfsd.calls" ] && [ ! -d "$ST/redispatch" ]
+  [ -z "$(inboxed)" ] && [ ! -d "$ST/redispatch" ]
   am ls
   [ "$status" -eq 0 ]
   am send --to acme "a run's report" --kind report
@@ -480,11 +552,11 @@ JSON
   [ "${lines[2]}" = '{"jsonrpc":"2.0","id":3,"error":{"code":-32002,"message":"refused: a write method (answer) under the read grant"}}' ]
   [ "${lines[3]}" = '{"jsonrpc":"2.0","id":4,"error":{"code":-32002,"message":"refused: a write method (send) under the read grant"}}' ]
   [[ "${lines[4]}" == '{"jsonrpc":"2.0","id":5,"result":{"v":1,"total":0,'* ]]
-  [ ! -f "$STUB/anfsd.calls" ]
-  # under --grant write the answer goes on, under --json, which the answer passes on to anfsd
-  run bash -c 'printf "%s\n" "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"agm.message.answer\",\"params\":{\"id\":\"000a0001\",\"verb\":\"approve\",\"yes\":true}}" | "$HOME/.local/bin/anfs" rpc --grant write'
-  [[ "${lines[0]}" == '{"jsonrpc":"2.0","id":1,"result":'* ]]
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli --wait 60 --json" ]
+  [ -z "$(inboxed)" ]
+  # under --grant write the answer goes on the bus; its result the answer's JSON
+  run bash -c 'printf "%s\n" "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"agm.message.answer\",\"params\":{\"id\":\"000a0001\",\"verb\":\"approve\",\"yes\":true}}" | ANFS_EVENT_LOG=on "$HOME/.local/bin/anfs" rpc --grant write'
+  [ "${lines[0]}" = '{"jsonrpc":"2.0","id":1,"result":[{"result":{"id":"'"$A1"'","answer":"approve","status":"waiting"}}]}' ]
+  [[ "$(inboxed)" == "$A1	shell:t	abcde23456	approval	approve	cli	-	-	-" ]]
 }
 
 @test "summary: anfsd's summary.json as it is (--json, the prompt hook's fast read, and ANFS_JSON), the empty one without; text per space" {

@@ -67,7 +67,8 @@
 #                                ({"v":1,"total":N,"spaces":{...}}), the empty one when it wrote none
 #
 #   (anfsd_run_read and anfsd_run_has take verify and dismissed too: a run's verify.log, its
-#   dismissed.json.) The answers go through anfsd's binary (anfsd inbox answer|ask), never a file.
+#   dismissed.json.) The answers and asks are events on the bus (agm message: message.answered,
+#   message.sent; anfs-1e99h), never a file.
 #
 # What remains moves to the bus (anfs-1e99h: reads by request and reply, answers as requests),
 # and this library goes.
@@ -264,7 +265,7 @@ anfsd_unhandled() {
       *) continue ;;
     esac
     local dis=0
-    [[ ! -f "$d/$id/dismissed.json" && ! -f "$d/$id/dismiss.json" ]] || dis=1
+    [[ ! -f "$d/$id/dismissed.json" ]] || dis=1
     printf '%s\n' "$id$ANFS_US$state$ANFS_US$reason$ANFS_US$rule$ANFS_US$space$ANFS_US$sid$ANFS_US$etype$ANFS_US$subj$ANFS_US$held$ANFS_US$sub$ANFS_US$dis$ANFS_US$odet"
   done
 }

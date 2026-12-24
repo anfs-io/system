@@ -4576,7 +4576,8 @@ anfsd:
   origin, main, base (main now) and head (the job branch's tip), commits and files, the
   `space.yml` files the merge changes with their top-level keys (the blocks), **the exact commands approve
   runs**, what is by hand, what the next steps would run),
-  `commits.txt`, `diffstat.txt`, `verify.log`; later `step.log` and `answer.json`.
+  `commits.txt`, `diffstat.txt`, `verify.log`; later `step.log`, and the answer and its
+  `outcome` in the record.
   `approval.requested`, and the run is `auth-required` (A2A's: an authorization out of band); it
   holds no slot.
 - Given, **anfsd performs the step**, with those fixed argv and no shell, one landing at a time:
@@ -4609,13 +4610,16 @@ anfsd:
   `auto`: anfsd answers itself (`approval.given` actor `anfsd`, `via: auto`), never for a policy,
   a person's push, a merge that changes a `space.yml` (forced `person`: `anfsd.access`, `anfsd.rules` and
   `agm.coordinator` widen what agents may do), nor a request.
-- **An answer arrives only through the inbox path** (`agm message answer`, the ui through its grant):
-  `anfsd inbox answer` refuses inside a run (`ANFS_RUN`, a working run's process group or session,
-  a process below its pid), types the id back at `/dev/tty` where a terminal is needed (`-y` and
-  the toolkit API get 77), writes `answer.json` exclusively and wakes anfsd (SIGUSR1); anfsd checks
-  it again, logs `approval.given`/`.refused` with that actor (`via: cli|ui`) and acts. **An
-  `approval.*` line in any spool is a record, never an answer**: a run's is stamped with the run's
-  actor (02d), and nothing acts on it.
+- **An answer arrives on the bus** (anfs-1e99h; `agm message answer`, the ui through its grant):
+  agm refuses inside a run (`ANFS_RUN`), types the id back at `/dev/tty` where a terminal is
+  needed (`-y` and the toolkit API get 77), and writes `message.answered` (`anfs_event_log
+  --strict`: kind approval or unhandled, `verb`, `via`, `reason`, `through`, `terminal`); anfsd's
+  consumer `anfsd-inbox` takes only its host's lines that no run wrote (no `actorrun`: a run's
+  lines are stamped, 02d) and whose actor is no claim, checks the answer again, logs
+  `approval.given`/`.refused` with that actor (`via: cli|ui`) and acts; `--wait` reads what it led
+  to from the record (`outcome`, kept when anfsd settles it). An ask (`--ask`) is `message.sent` of
+  kind approval, its subject the approval's id. **An `approval.*` line in any spool is a record,
+  never an answer.**
 
 **`agm message`** (anfs/agm's `lib/agm/message.sh`, anfs-iwpr3):
 the messages for a space's coordinator and for the person. One entry is a **message**: an
@@ -4628,8 +4632,8 @@ person) to another space's. What anfsd resolved by itself (redispatched) is not 
 (`run.resolved`). The space is a message's address, the coordinator or the person its reader;
 the bus only carries it. Approvals and unhandled work are anfsd's records, read through anfsd's
 library (`anfsd_approvals`, `anfsd_unhandled`, `anfsd_approval_read`, `anfsd_run_read`), so anfsd
-need not be up, and answered through anfsd's binary (`anfsd inbox answer|ask`): the transport
-anfs-1e99h replaces with the bus. A note is agm's own: `~/.local/state/agm/messages/<id>.json`,
+need not be up, and answered on the bus (`message.answered`; an ask `message.sent` of kind
+approval: anfs-1e99h). A note is agm's own: `~/.local/state/agm/messages/<id>.json`,
 its answer `<id>.answer.json` (made exclusively), and `message.sent` / `message.answered` in the
 recipient space's log. An id is the full one or its last 8 characters.
 

@@ -94,8 +94,10 @@ agm help coordinator|harnesses|hosts|guard|hooks|jobs
   space's log, in the coordinator's default wake set), `agm message send --to person --ask
   merge|install|push --job J` (an approval for a job worked in by hand); `agm message summary
   [--json]` (anfsd's count per space, a prompt hook's read). Approvals and unhandled work are
-  anfsd's records, read through its library (~/.local/lib/anfsd) and answered through its binary
-  (`anfsd inbox answer|ask`): what anfs-1e99h replaces with the bus.
+  anfsd's records, read through its library (~/.local/lib/anfsd); an answer and an ask are
+  events on the bus (anfs-1e99h): `message.answered` (kind approval or unhandled) and
+  `message.sent` (kind approval), which anfsd acts on. A policy, a push under `push: person` and
+  `--through push` are typed back at the terminal here (never with `-y`, never through the API).
 - Tests: `bats tests/agm.bats tests/coordinator.bats tests/listen.bats tests/listen-idle.bats
   tests/runs.bats tests/guard.bats tests/hooks.bats tests/work.bats tests/interaction.bats
   tests/upgrade.bats tests/message.bats </dev/null` (a temp HOME, stub ppm, psm, wsm, harness adapter and session
