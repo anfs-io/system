@@ -121,6 +121,56 @@ gitsrc_is_git_url() {
 # a file held is kept with what it read to, so a process that reads the lists again and again
 # (every lookup collects) runs yq once per list until one changes.
 declare -gA _GITSRC_MEMO_TEXT=() _GITSRC_MEMO_ROWS=()
+
+# Whether a list of <top> (organizations, sources) with <text> is read by yq (an organization.yml
+# may declare its name: alone: its default source is its only one)
+_gitsrc_list_parsed() {
+  [[ "$2" == *"$1:"* || ( "$1" == sources && "$2" == *"name:"* ) ]]
+}
+
+# The yq expression that reads a list of <top> to its rows, into REPLY. The url last of each row's
+# fields, the others behind "=": an empty field between tabs would be lost (a tab is IFS whitespace)
+_gitsrc_list_expr() {
+  local src='(.value // {}) as $s | ["S", "=" + $o, .key, "=" + ($s.ref // "" | tostring), "=" + (if $s.clone == null then "" else ($s.clone | tostring) end), "=" + ($s.origin // "" | tostring)] | join("	")'
+  if [[ "$1" == sources ]]; then
+    REPLY='(["N", "=" + (.name // "" | tostring)] | join("	")), ("" as $o | (.sources // {}) | to_entries | .[] | '"$src"')'
+  else
+    REPLY='(.organizations // {}) | to_entries | .[] | .key as $o | (.value // {}) as $v
+        | ((["O", $o, "=" + ($v.resolve // "" | tostring), "=" + ($v.priority // "" | tostring),
+            "=" + ($v.ui // "" | tostring), "=" + ($v.origin // "" | tostring)] | join("	")),
+          (($v.sources // {}) | to_entries | .[] | '"$src"'))'
+  fi
+}
+
+# gitsrc_read_list's memo for every list of <top> among <file>... it has not read as it is now,
+# in one yq for them all (a process's first collect reads the machine's lists and each
+# organisation's declaration: one yq each, otherwise). Each row behind its file's index; when the
+# run fails (a list that does not parse) or a row is not one line, nothing is kept, and each list
+# is read on its own, its warning said there.
+_gitsrc_lists_prime() {
+  local top="$1" f text out line i
+  shift
+  local -a want=() texts=() rows=()
+  for f in "$@"; do
+    [[ -n "$f" && -f "$f" ]] || continue
+    IFS= read -r -d '' text < "$f" || true
+    [[ -z "${_GITSRC_MEMO_TEXT[$f]+x}" || "${_GITSRC_MEMO_TEXT[$f]}" != "$text" ]] || continue
+    _gitsrc_list_parsed "$top" "$text" || continue
+    want+=("$f") texts+=("$text") rows+=("")
+  done
+  (( ${#want[@]} > 1 )) || return 0
+  _gitsrc_list_expr "$top"
+  out=$(yq -p yaml -o yaml -r 'fileIndex as $fi | ('"$REPLY"') | ($fi | tostring) + "'$'\x1f''" + .' "${want[@]}" 2>/dev/null) || return 0
+  while IFS= read -r line; do
+    [[ "$line" != --- ]] || continue
+    i="${line%%$'\x1f'*}"
+    [[ "$line" == *$'\x1f'* && "$i" =~ ^[0-9]+$ && -n "${want[$i]:-}" ]] || return 0
+    rows[i]+="${line#*$'\x1f'}"$'\n'
+  done <<< "$out"
+  for i in "${!want[@]}"; do
+    _GITSRC_MEMO_TEXT[${want[$i]}]="${texts[$i]}" _GITSRC_MEMO_ROWS[${want[$i]}]="${rows[$i]}"
+  done
+}
 gitsrc_read_list() {
   local file="$1" org="${2:-}" text="" rows="" kind a b c d e f top="organizations"
   GITSRC_E_O_NAMES=() GITSRC_E_O_ORIGINS=() GITSRC_E_O_RESOLVE=() GITSRC_E_O_PRIOS=() GITSRC_E_O_UIS=()
@@ -131,21 +181,9 @@ gitsrc_read_list() {
   IFS= read -r -d '' text < "$file" || true
   if [[ -n "${_GITSRC_MEMO_TEXT[$file]+x}" && "${_GITSRC_MEMO_TEXT[$file]}" == "$text" ]]; then
     rows="${_GITSRC_MEMO_ROWS[$file]}"
-  elif [[ "$text" == *"$top:"* || ( "$top" == sources && "$text" == *"name:"* ) ]]; then
-    # (an organization.yml may declare its name: alone: its default source is its only one)
-    local expr
-    # the url last of each row's fields, the others behind "=": an empty field between tabs would
-    # be lost (a tab is IFS whitespace)
-    local src='(.value // {}) as $s | ["S", "=" + $o, .key, "=" + ($s.ref // "" | tostring), "=" + (if $s.clone == null then "" else ($s.clone | tostring) end), "=" + ($s.origin // "" | tostring)] | join("	")'
-    if [[ "$top" == sources ]]; then
-      expr='(["N", "=" + (.name // "" | tostring)] | join("	")), ("" as $o | (.sources // {}) | to_entries | .[] | '"$src"')'
-    else
-      expr='(.organizations // {}) | to_entries | .[] | .key as $o | (.value // {}) as $v
-        | ((["O", $o, "=" + ($v.resolve // "" | tostring), "=" + ($v.priority // "" | tostring),
-            "=" + ($v.ui // "" | tostring), "=" + ($v.origin // "" | tostring)] | join("	")),
-          (($v.sources // {}) | to_entries | .[] | '"$src"'))'
-    fi
-    if ! rows=$(yq -p yaml -o yaml -r "$expr" "$file" 2>/dev/null); then
+  elif _gitsrc_list_parsed "$top" "$text"; then
+    _gitsrc_list_expr "$top"
+    if ! rows=$(yq -p yaml -o yaml -r "$REPLY" "$file" 2>/dev/null); then
       _gitsrc_warn "$file is not a list of $top ($top: {<label>: {...}}); ignoring it"
       rows=""
     fi
@@ -241,6 +279,7 @@ gitsrc_collect() {
   _gitsrc_view_load
   # the machine's list and the tool's default first: they say which organisations there are, so
   # which declarations are read
+  _gitsrc_lists_prime organizations "${GITSRC_DEFAULT_LIST:-}" "${GITSRC_LIST:-}"
   gitsrc_read_list "${GITSRC_DEFAULT_LIST:-}"
   local -a d_orgs=(${GITSRC_E_O_NAMES[@]+"${GITSRC_E_O_NAMES[@]}"})
   gitsrc_read_list "${GITSRC_LIST:-}"
@@ -260,6 +299,9 @@ gitsrc_collect() {
     done
   fi
   files+=("${GITSRC_LIST:-}") layers+=(machine) decl_orgs+=("")
+  local li; local -a decls=()
+  for li in "${!files[@]}"; do [[ -z "${decl_orgs[$li]}" ]] || decls+=("${files[$li]}"); done
+  _gitsrc_lists_prime sources ${decls[@]+"${decls[@]}"}
   for f in "${files[@]}"; do
     t=""
     [[ -z "$f" || ! -f "$f" ]] || { IFS= read -r -d '' t < "$f" || true; }

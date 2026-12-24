@@ -98,13 +98,21 @@ anfs_row() {
 
 # A JSON string for <text>, quotes included
 _anfs_json_str() {
+  local REPLY
+  _anfs_json_q "$1"
+  printf '%s' "$REPLY"
+}
+
+# The same into REPLY, with no fork (_anfs_json_str leaves the caller's REPLY): for a caller that
+# builds JSON a field at a time
+_anfs_json_q() {
   local s="$1"
   s="${s//\\/\\\\}"
   s="${s//\"/\\\"}"
   s="${s//$'\t'/\\t}"
   s="${s//$'\r'/\\r}"
   s="${s//$'\n'/\\n}"
-  printf '"%s"' "$s"
+  REPLY="\"$s\""
 }
 
 # The SGR color of a status cell, or nothing. ANFS_TABLE_TONES, "status=SGR ...", is a list's

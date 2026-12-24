@@ -18,7 +18,8 @@
 #   anfs_skill_load       <scope>               what is installed there: ANFS_SKILL_INSTALLED rows
 #                                               <name>|<agent display names csv>|<source>|<path>
 #   anfs_skill_has        <name> <agents csv>   installed for every one of them (after load)
-#   anfs_skill_status     <name> <agents csv>   ok, partial, missing (after load)
+#   anfs_skill_status     <name> <agents csv>   ok, partial, missing (after load; _reply: into
+#                                               REPLY, no subshell)
 #   anfs_skill_sync_rows  <scope> <force_local> <detected>   install the rows on stdin,
 #                                               <label>|<repo>|<skills csv>|<agents csv>; the counts
 #                                               in ANFS_SKILL_SYNCED/_CURRENT/_FAILED/_WAITING
@@ -53,6 +54,7 @@
 #                                               installed or not (for a harness being removed)
 #   anfs_skill_prefetch   <dir>...              the CLI's list of each project, side by side, for
 #                                               the next anfs_skill_load of each (once)
+#   anfs_skill_prefetch_start <dir>...          the same, not waited for: the next load waits
 #   anfs_skill_places     <base> <scope>        ANFS_SKILL_PLACES: <base>/.agents/skills, then each
 #                                               harness folder that is another directory
 #   anfs_skill_link       <base> <scope> <name> <dir>   a link to <dir> at <place>/<name> in every
@@ -61,7 +63,7 @@
 #                                               ("<link>\t<state>"); 1 when something is in the way
 #   anfs_skill_link_state <base> <scope> <name> <dir>   ok, partial (a harness folder lacks it),
 #                                               missing, replaced (something else at the shared
-#                                               place), missing src
+#                                               place), missing src (_reply: into REPLY)
 #   anfs_skill_unlink_dir <base> <scope> <name> [dir]   remove the links at <place>/<name> into a
 #                                               source's skills/ (into <dir>, when given), live or
 #                                               dangling; anything else stays (also in
@@ -155,13 +157,20 @@ anfs_skill_agents() {
 # `skills list --json` names agents by display name, the command line by id. An unknown id is 1,
 # so its skills are re-added rather than wrongly taken as there.
 anfs_skill_display() {
+  local REPLY
+  _anfs_skill_display_reply "$1" || return 1
+  echo "$REPLY"
+}
+
+# The same into REPLY
+_anfs_skill_display_reply() {
   case "$1" in
-    claude-code)     echo "Claude Code" ;;
-    opencode)        echo "OpenCode" ;;
-    pi)              echo "Pi" ;;
-    hermes-agent)    echo "Hermes Agent" ;;
-    antigravity)     echo "Antigravity" ;;
-    antigravity-cli) echo "Antigravity CLI" ;;
+    claude-code)     REPLY="Claude Code" ;;
+    opencode)        REPLY="OpenCode" ;;
+    pi)              REPLY="Pi" ;;
+    hermes-agent)    REPLY="Hermes Agent" ;;
+    antigravity)     REPLY="Antigravity" ;;
+    antigravity-cli) REPLY="Antigravity CLI" ;;
     *)               return 1 ;;
   esac
 }
@@ -205,6 +214,7 @@ anfs_skill_is_local() {
 ANFS_SKILL_INSTALLED=""
 anfs_skill_load() {
   local json
+  _anfs_skill_prefetch_take "$1"
   if [[ -n "${_ANFS_SKILL_PREFETCHED[$1]+x}" ]]; then
     json="${_ANFS_SKILL_PREFETCHED[$1]}"
     unset '_ANFS_SKILL_PREFETCHED[$1]'
@@ -220,23 +230,60 @@ anfs_skill_load() {
 # Usage: anfs_skill_prefetch <dir>...
 declare -gA _ANFS_SKILL_PREFETCHED=()
 anfs_skill_prefetch() {
-  local tmp d i
-  local -a pids=() dirs=()
-  (( $# )) || return 0
-  tmp=$(mktemp -d "${TMPDIR:-/tmp}/anfs-skills.XXXXXX") || return 0
+  local d
+  anfs_skill_prefetch_start "$@"
+  for d in "$@"; do _anfs_skill_prefetch_take "$d"; done
+}
+
+# The same started and not waited for: each CLI runs behind the caller, read by the next
+# anfs_skill_load of its <dir> (or anfs_skill_prefetch), which waits for it then. For a read that
+# has other work before it needs the list (wsm show: the CLI is most of its time). A pipe each, no
+# file: one never read ends with the process. Taken only in the process that started it (a
+# subshell asks the CLI itself).
+# Usage: anfs_skill_prefetch_start <dir>...
+declare -gA _ANFS_SKILL_PENDING=()
+anfs_skill_prefetch_start() {
+  local d fd
   for d in "$@"; do
     [[ "$d" == /?* && -d "$d" ]] || continue
-    anfs_skill_cli "$d" list --json > "$tmp/${#dirs[@]}" 2>/dev/null &
-    pids+=("$!") dirs+=("$d")
+    [[ -z "${_ANFS_SKILL_PENDING[$d]+x}" && -z "${_ANFS_SKILL_PREFETCHED[$d]+x}" ]] || continue
+    exec {fd}< <(exec 2>/dev/null; anfs_skill_cli "$d" list --json)
+    _ANFS_SKILL_PENDING[$d]="$BASHPID $fd"
   done
-  [[ ${#pids[@]} -eq 0 ]] || wait "${pids[@]}" 2>/dev/null || true
-  for i in "${!dirs[@]}"; do _ANFS_SKILL_PREFETCHED[${dirs[$i]}]=$(< "$tmp/$i"); done
-  rm -rf -- "$tmp"
+}
+
+# A started list of <dir>, read (waiting for the CLI) into _ANFS_SKILL_PREFETCHED; nothing when
+# none was started here
+_anfs_skill_prefetch_take() {
+  local p="${_ANFS_SKILL_PENDING[$1]:-}" IFS=$'\n'
+  local -a lines=()
+  [[ -n "$p" ]] || return 0
+  unset '_ANFS_SKILL_PENDING[$1]'
+  [[ "${p%% *}" == "$BASHPID" ]] || return 0
+  local fd="${p#* }"
+  mapfile -t -u "$fd" lines || true
+  exec {fd}<&-
+  _ANFS_SKILL_PREFETCHED[$1]="${lines[*]-}"
 }
 
 # The agent display names <name> is installed for (after load); 1 when it is not installed
 anfs_skill_installed_agents() {
-  awk -F'|' -v n="$1" '$1 == n { print $2; found = 1; exit } END { exit !found }' <<< "$ANFS_SKILL_INSTALLED"
+  _anfs_skill_row "$1" || return 1
+  printf '%s\n' "${_ANFS_SKILL_ROW[1]-}"
+}
+
+# The first row of <name> (after load), its fields into the array _ANFS_SKILL_ROW; 1 when it is
+# not installed. In bash: a status for each skill of a list forks nothing
+_ANFS_SKILL_ROW=()
+_anfs_skill_row() {
+  local line
+  _ANFS_SKILL_ROW=()
+  while IFS= read -r line; do
+    [[ "${line%%|*}" == "$1" ]] || continue
+    IFS='|' read -r -a _ANFS_SKILL_ROW <<< "$line"
+    return 0
+  done <<< "$ANFS_SKILL_INSTALLED"
+  return 1
 }
 
 # Universal agents read the shared copy in .agents/skills themselves; the CLI's project-scope list
@@ -246,25 +293,33 @@ anfs_skill_universal() { [[ "$1" == opencode || "$1" == pi ]]; }
 
 # The path the CLI lists for <name> (after load)
 anfs_skill_path() {
-  awk -F'|' -v n="$1" '$1 == n { print $4; exit }' <<< "$ANFS_SKILL_INSTALLED"
+  _anfs_skill_row "$1" || return 0
+  printf '%s\n' "${_ANFS_SKILL_ROW[3]-}"
 }
 
 anfs_skill_has() {
-  local have agent display path=""
-  have=$(anfs_skill_installed_agents "$1") || return 1
+  local have agent path REPLY
+  _anfs_skill_row "$1" || return 1
+  have="${_ANFS_SKILL_ROW[1]-}" path="${_ANFS_SKILL_ROW[3]-}"
   for agent in ${2//,/ }; do
-    display=$(anfs_skill_display "$agent") || return 1
-    [[ ",$have," != *",$display,"* ]] || continue
+    _anfs_skill_display_reply "$agent" || return 1
+    [[ ",$have," != *",$REPLY,"* ]] || continue
     anfs_skill_universal "$agent" || return 1
-    [[ -n "$path" ]] || path=$(anfs_skill_path "$1")
     [[ "$path" == */.agents/skills/"$1" ]] || return 1
   done
 }
 
 anfs_skill_status() {
-  if anfs_skill_has "$1" "$2"; then echo ok
-  elif anfs_skill_installed_agents "$1" >/dev/null; then echo partial
-  else echo missing
+  local REPLY
+  anfs_skill_status_reply "$@"
+  echo "$REPLY"
+}
+
+# The same into REPLY, with no subshell
+anfs_skill_status_reply() {
+  if anfs_skill_has "$1" "$2"; then REPLY=ok
+  elif _anfs_skill_row "$1"; then REPLY=partial
+  else REPLY=missing
   fi
 }
 
@@ -450,18 +505,22 @@ anfs_skill_agent_folders() {
     | awk 'NF && !seen[$0]++'
 }
 
-# A folder as a path: user scope ~ expanded and a relative one from HOME; project scope below <base>
-_anfs_skill_place() {
+# A folder as a path, into REPLY: user scope ~ expanded and a relative one from HOME; project scope
+# below <base>
+_anfs_skill_place_reply() {
   local base="$1" scope="$2" f="$3"
   if [[ "$scope" == user ]]; then
-    f=$(anfs_skill_expand "$f")
+    case "$f" in
+      "~")   f="$HOME" ;;
+      "~/"*) f="$HOME/${f#\~/}" ;;
+    esac
     [[ "$f" == /* ]] || f="$HOME/$f"
   else
     f="${f#./}"
     [[ "$f" != /* && "$f" != "~"* && "$f" != ..* && "$f" != */../* ]] || return 1
     f="$base/$f"
   fi
-  printf '%s\n' "${f%/}"
+  REPLY="${f%/}"
 }
 
 ANFS_SKILL_PLACES=()
@@ -473,7 +532,8 @@ anfs_skill_places() {
   _anfs_skill_folders "$scope"
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
-    p=$(_anfs_skill_place "$base" "$scope" "$f") || continue
+    _anfs_skill_place_reply "$base" "$scope" "$f" || continue
+    p="$REPLY"
     _anfs_link_canon "$p"; c="$_ANFS_P"
     [[ " ${seen[*]-} " != *" $c "* ]] || continue
     seen+=("$c")
@@ -493,10 +553,17 @@ anfs_skill_link() {
 }
 
 anfs_skill_link_state() {
+  local REPLY
+  anfs_skill_link_state_reply "$@"
+  echo "$REPLY"
+}
+
+# The same into REPLY, with no subshell (ANFS_SKILL_PLACES set, as anfs_skill_places does)
+anfs_skill_link_state_reply() {
   local base="$1" scope="$2" name="$3" dir="$4"
-  [[ -d "$dir" ]] || { echo "missing src"; return 0; }
+  [[ -d "$dir" ]] || { REPLY="missing src"; return 0; }
   anfs_skill_places "$base" "$scope"
-  anfs_res_link_state "$name" "$dir" "${ANFS_SKILL_PLACES[@]}"
+  anfs_res_link_state_reply "$name" "$dir" "${ANFS_SKILL_PLACES[@]}"
 }
 
 ANFS_SKILL_GONE=()

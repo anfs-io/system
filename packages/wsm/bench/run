@@ -10,11 +10,12 @@
 #                makes them again (and the old ones are removed)
 #   -s SIZES     the numbers of spaces (default "10 100")
 #
-# THE SET: wsm ls, timed by wsm's own --time ("wsm: time: list <ms> ms"), on an organisation of N
-# spaces (its root and N-1 below it, one source, every space installed by this checkout's wsm),
-# in a HOME of the fixture's own with every XDG directory inside it: nothing of this machine's
-# spaces is read. Rows on stdout, "wsm ls" TAB <spaces> TAB <ms>. The wsm runs on ANFS_LIB when
-# it is set (the library of the checkout benched), else this checkout's.
+# THE SET: wsm ls and wsm show of the root (anfs-46eb9), each timed by wsm's own --time ("wsm:
+# time: list <ms> ms"), on an organisation of N spaces (its root and N-1 below it, one source,
+# every space installed by this checkout's wsm), in a HOME of the fixture's own with every XDG
+# directory inside it: nothing of this machine's spaces is read. Rows on stdout, "wsm ls" TAB
+# <spaces> TAB <ms>, then "wsm show" the same. The wsm runs on ANFS_LIB when it is set (the
+# library of the checkout benched), else this checkout's.
 set -euo pipefail
 
 here=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
@@ -91,15 +92,22 @@ make_fixture() {
   echo "run: made $n spaces" >&2
 }
 
+# The best of the runs of `wsm --time <args>` in fixture <n>, a row "wsm <name>" TAB <n> TAB <ms>
+bench() {
+  local n="$1" name="$2" best="" ms k
+  shift 2
+  for (( k = 0; k < runs; k++ )); do
+    ms=$(fixture_env "$dir/$n" && cd "$HOME" && "$wsm" --time "$@" 2>&1 >/dev/null </dev/null |
+      sed -n 's/^wsm: time: .* \([0-9][0-9]*\) ms$/\1/p' | tail -1)
+    [[ -n "$ms" ]] || { echo "run: wsm --time $* at $n spaces said no time" >&2; exit 1; }
+    [[ -n "$best" ]] && (( ms >= best )) || best=$ms
+  done
+  printf 'wsm %s\t%s\t%s\n' "$name" "$n" "$best"
+}
+
 for n in $sizes; do
   [[ "$n" =~ ^[1-9][0-9]*$ ]] || { echo "run: -s: $n is not a number of spaces" >&2; exit 64; }
   make_fixture "$n"
-  best=""
-  for (( k = 0; k < runs; k++ )); do
-    ms=$(fixture_env "$dir/$n" && cd "$HOME" && "$wsm" --time ls 2>&1 >/dev/null </dev/null |
-      sed -n 's/^wsm: time: .* \([0-9][0-9]*\) ms$/\1/p' | tail -1)
-    [[ -n "$ms" ]] || { echo "run: wsm --time ls at $n spaces said no time" >&2; exit 1; }
-    [[ -n "$best" ]] && (( ms >= best )) || best=$ms
-  done
-  printf 'wsm ls\t%s\t%s\n' "$n" "$best"
 done
+for n in $sizes; do bench "$n" ls ls; done
+for n in $sizes; do bench "$n" show show syn; done

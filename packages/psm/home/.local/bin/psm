@@ -709,7 +709,8 @@ cmd_agent_remove() {
   for p in "${ANFS_SKILL_PLACES[@]}"; do _anfs_link_canon "$p"; keep+=("$_ANFS_P"); done
   for id in "$@"; do
     while IFS= read -r f; do
-      p=$(_anfs_skill_place "$HOME" user "$f") || continue
+      _anfs_skill_place_reply "$HOME" user "$f" || continue
+      p="$REPLY"
       _anfs_link_canon "$p"; c="$_ANFS_P"
       [[ " ${keep[*]} " != *" $c "* ]] || continue
       while IFS='|' read -r addr name how where by; do

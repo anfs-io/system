@@ -45,6 +45,7 @@
 #       where a source kept the kind before (pmm's machines/images), read for one release when
 #       the source has no <dir>/, with a warning (ANFS_SRC_OLD_DIR; once per source and process)
 #   anfs_find <dir> <spec> [min [own]]  every match: "index<TAB>origin<TAB>dir" lines
+#   anfs_find_into <dir> <spec> [min [own]]  the same into the array ANFS_FOUND (no subshell)
 #   anfs_id <spec> [min]              the id (origin/name) a spec names: the first match
 #   anfs_explicit_ids <name>          the ids a bare name has in the explicit sources
 #   anfs_explicit_hint <spec>         for a "not found": the explicit sources that have it
@@ -283,10 +284,9 @@ anfs_source_kdir() {
 # A resource's directory, from its id (origin/name): the one of the organisation's sources that
 # has it; 1 for none
 anfs_dir() {
-  local m
-  m=$(anfs_find "$ANFS_SRC_KIND" "$1" 0 -2 2>/dev/null) || return 1
-  m="${m%%$'\n'*}"
-  echo "${m##*$'\t'}"
+  local ANFS_FOUND
+  anfs_find_into "$ANFS_SRC_KIND" "$1" 0 -2 2>/dev/null || return 1
+  echo "${ANFS_FOUND[0]##*$'\t'}"
 }
 
 # Split a spec into _ANFS_SRC (empty when unqualified) and _ANFS_NAME. A name is one path segment,
@@ -317,6 +317,15 @@ _anfs_split() {
 # Without ANFS_NAME_NEST a name is one segment: source/a/b names nothing.
 # Usage: anfs_find <dir> <spec> [min_index [own_index]]
 anfs_find() {
+  local ANFS_FOUND
+  anfs_find_into "$@" || return 1
+  printf '%s\n' "${ANFS_FOUND[@]}"
+}
+
+# The same into the array ANFS_FOUND, a line each, with no subshell: for a caller that finds many
+ANFS_FOUND=()
+anfs_find_into() {
+  ANFS_FOUND=()
   local spec="$2" min="${3:-0}" own="${4:--1}" src name i d sub mnt marker="${ANFS_RESOLVE_MARKER:-}" nest="${ANFS_NAME_NEST:-false}"
   _anfs_split "$spec"
   src="$_ANFS_SRC" name="$_ANFS_NAME"
@@ -360,13 +369,11 @@ anfs_find() {
     at[${ANFS_SRC_NAMES[$i]}]=${#out[@]}
     out+=("$i"$'\t'"${ANFS_SRC_NAMES[$i]}"$'\t'"$d")
   done
-  local k found=false
+  local k
   for k in "${!out[@]}"; do
-    [[ -n "${out[$k]}" ]] || continue
-    printf '%s\n' "${out[$k]}"
-    found=true
+    [[ -z "${out[$k]}" ]] || ANFS_FOUND+=("${out[$k]}")
   done
-  $found
+  (( ${#ANFS_FOUND[@]} ))
 }
 
 # The ids bare <name> has in the explicit sources, one per line in priority order; nothing for a

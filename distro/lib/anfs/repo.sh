@@ -66,7 +66,9 @@ anfs_repo_state() {
   ANFS_REPO_BRANCH="" ANFS_REPO_UPSTREAM="" ANFS_REPO_AHEAD="" ANFS_REPO_BEHIND=""
   ANFS_REPO_CHANGED=0 ANFS_REPO_UNTRACKED=0 ANFS_REPO_STATE=""
   [[ -d "$dir/.git" || -f "$dir/.git" ]] || return 1
-  out=$(git --no-optional-locks -C "$dir" status --porcelain=v2 --branch 2>/dev/null) || out=""
+  if [[ -n "${_ANFS_REPO_PENDING[$dir]:-}" ]]; then _anfs_repo_state_take "$dir"; out="$REPLY"
+  else out=$(git --no-optional-locks -C "$dir" status --porcelain=v2 --branch 2>/dev/null) || out=""
+  fi
   while IFS= read -r line; do
     case "$line" in
       "# branch.head (detached)") ;;
@@ -87,6 +89,40 @@ anfs_repo_state() {
   elif [[ -n "$dirty$push" ]]; then ANFS_REPO_STATE="$dirty$push"
   else ANFS_REPO_STATE=clean
   fi
+}
+
+# The git status anfs_repo_state reads, of every clone <dir>..., started side by side and not
+# waited for: the next anfs_repo_state of each reads it then (once: a later one asks git again).
+# For a read of many clones that has other work meanwhile (wsm show). A pipe each, no file; taken
+# only in the process that started it (a subshell asks git itself).
+# Usage: anfs_repo_state_prefetch <dir>...
+declare -gA _ANFS_REPO_PENDING=()
+anfs_repo_state_prefetch() {
+  local d fd
+  for d in "$@"; do
+    [[ -d "$d/.git" || -f "$d/.git" ]] || continue
+    [[ -z "${_ANFS_REPO_PENDING[$d]:-}" ]] || continue
+    # its exit status last, behind a 0x1f: a failed status is no output, as anfs_repo_state's own
+    exec {fd}< <(exec 2>/dev/null; git --no-optional-locks -C "$d" status --porcelain=v2 --branch; printf '\x1f%s\n' "$?")
+    _ANFS_REPO_PENDING[$d]="$BASHPID $fd"
+  done
+}
+
+# A started status of <dir>, into REPLY ("" when it failed); asked of git when it was started in
+# another process
+_anfs_repo_state_take() {
+  local p="${_ANFS_REPO_PENDING[$1]}" fd rc IFS=$'\n'
+  local -a lines=()
+  unset '_ANFS_REPO_PENDING[$1]'
+  if [[ "${p%% *}" != "$BASHPID" ]]; then
+    REPLY=$(git --no-optional-locks -C "$1" status --porcelain=v2 --branch 2>/dev/null) || REPLY=""
+    return 0
+  fi
+  fd="${p#* }"
+  mapfile -t -u "$fd" lines || true
+  exec {fd}<&-
+  rc="${lines[-1]-}"
+  if [[ "$rc" == $'\x1f'0 ]]; then unset 'lines[-1]'; REPLY="${lines[*]-}"; else REPLY=""; fi
 }
 
 # State of a directory: clean, dirty (uncommitted or untracked changes), unpushed (commits its

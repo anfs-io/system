@@ -2551,7 +2551,7 @@ _links_eval() {
     elif ! $listed && [[ -z "$url" ]]; then
       LK_STATE+=(invalid) LK_WHY[-1]="no source '$rsrc' here (anfs source ls) and no url: to clone it from"
     else
-      LK_STATE+=("$(anfs_link_src_state "$home/$path" "${LK_SRC[-1]}")")
+      anfs_link_src_state_reply "$home/$path" "${LK_SRC[-1]}"; LK_STATE+=("$REPLY")
     fi
     seen+="$path"$'\n'
   done <<< "${REPO_ENTRIES[$f]%$'\n'}"
@@ -3004,7 +3004,8 @@ _skill_agents_unlink() {
   for p in "${ANFS_SKILL_PLACES[@]}"; do _anfs_link_canon "$p"; keep+=("$_ANFS_P"); done
   for agent in "$@"; do
     while IFS= read -r f; do
-      p=$(_anfs_skill_place "$home" project "$f") || continue
+      _anfs_skill_place_reply "$home" project "$f" || continue
+      p="$REPLY"
       _anfs_link_canon "$p"
       _in_list "$_ANFS_P" "${keep[@]}" && continue
       for row in "${SK_LINKS[@]}"; do
@@ -3345,6 +3346,8 @@ _policy_merged() {
   anfs_layers_add space --label space.yml --file "$f" --json "$sj"
   anfs_layers_rule .coordinator replace
   anfs_layers_merge || warn "$id: ${ANFS_LAYERS_ERR}"
+  # the values reduced here once, for both (each a subshell)
+  anfs_layers_values >/dev/null || true
   POL_YAML=$(anfs_layers_yaml) POL_JSON=$(anfs_layers_json)
 }
 
@@ -5709,6 +5712,7 @@ cmd_show() {
   _spec_named "$spec"; spec="$REPLY"
   _spec_ok "$spec"
   [[ "$spec" != */ ]] || usage_err "show takes one space, not a prefix: $spec (wsm ls $spec)"
+  [[ -z "${SPACE_DIR[$spec]:-}" ]] || _show_prefetch "$spec"
   out=$(ANFS_JSON=1 ANFS_TABLE= CLI_COMMAND=list cmd_list "$spec") || exit $?
   while IFS="$sep" read -r tag a b c d e f g h i j k; do
     case "$tag" in
@@ -5748,25 +5752,31 @@ cmd_show() {
   _state_load false
   if [[ -n "${SPACE_DIR[$id]:-}" ]]; then
     _meta_load "$id"
+    # the repositories first, while the skills CLI started above runs; said after the skills
+    local repos pol_yaml pol_json set_yaml set_json
     ROWS=""
+    _roles_load
+    _repo_rows "$id"
+    repos="$ROWS" ROWS=""
+    # the policy, merged: each value with its layer (space.yml, or wsm's default); its settings
+    # (wsm:), merged down the spaces: each value with its layer (anfs-7lsa5). Said after the lists
+    _policy_merged "$id"
+    pol_yaml="$POL_YAML" pol_json="$POL_JSON"
+    _settings_merged "$id"
+    anfs_layers_values >/dev/null || true
+    set_yaml=$(anfs_layers_yaml) set_json=$(anfs_layers_json)
+    anfs_layers_reset
     _skill_list_rows "$id"
     while IFS="$sep" read -r a b c d e f; do
       [[ -z "$a" ]] || anfs_entry skills "$a" "$b" status="$b" repo="$c" name="$e" from="$f"
     done <<< "$ROWS"
-    ROWS=""
-    _roles_load
-    _repo_rows "$id"
+    ROWS="$repos"
     while IFS="$sep" read -r a b c d e f g h i j k; do
       [[ -n "$a" ]] || continue
       anfs_entry repos "$a" "$b" status="$b" url="$c" ahead="$d" path="$f" dir="$g" name="$i" source="$j"
     done <<< "$ROWS"
-    # the policy, merged: each value with its layer (space.yml, or wsm's default)
-    _policy_merged "$id"
-    anfs_block --text "$POL_YAML" merged "$POL_JSON" --json
-    # its settings (wsm:), merged down the spaces: each value with its layer (anfs-7lsa5)
-    _settings_merged "$id"
-    anfs_block --text "$(anfs_layers_yaml)" settings "$(anfs_layers_json)" --json
-    anfs_layers_reset
+    anfs_block --text "$pol_yaml" merged "$pol_json" --json
+    anfs_block --text "$set_yaml" settings "$set_json" --json
     # the drift check, apart: the policy files wsm install recorded for the adapter, against the
     # policy above (an installed space with an id: wsm ls's coordinator outdated is these differing)
     if [[ -n "${INSTALLED[$id]:-}" ]]; then
@@ -5939,7 +5949,10 @@ cmd_repo_id() {
 # clone is the source's (followed through the link): not linked when the link is not there yet,
 # its url the source's when the entry gives none
 _repo_rows() {
-  local id="$1" url path ref rsrc state ahead d sdir
+  local id="$1" url path ref rsrc state ahead d sdir f="${SPACE_DIR[$1]}/space.yml" entries
+  # the entries _repo_entries_load read, when it has (wsm show)
+  if [[ -n "${REPO_ENTRIES[$f]+x}" ]]; then entries="${REPO_ENTRIES[$f]}"
+  else entries=$(_repo_entries "$f"; echo .) entries="${entries%.}"; fi
   while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
     ahead="" d="" sdir=""
     if [[ -n "$rsrc" ]]; then _src_of "$rsrc"; sdir="$REPLY" url="${url:-$SRC_URL}"; fi
@@ -5952,16 +5965,19 @@ _repo_rows() {
     else
       _home_of "$id"
       d="$REPLY/$path"
-      if [[ -n "$rsrc" && "$(anfs_link_src_state "$d" "$sdir")" != ok ]]; then
+      [[ -z "$rsrc" ]] || anfs_link_src_state_reply "$d" "$sdir"
+      if [[ -n "$rsrc" && "$REPLY" != ok ]]; then
         state="not linked" d=""
+      elif anfs_repo_state "$d"; then
+        # one git status: its branch.ab is what rev-list @{upstream}..HEAD counts
+        state="$ANFS_REPO_STATE" ahead="$ANFS_REPO_AHEAD"
       else
-        state=$(anfs_repo_status "$d")
-        [[ "$state" != local ]] || state="not a repo"
+        if [[ -d "$d" ]]; then state="not a repo"; else state=missing; fi
         ahead=$(anfs_repo_ahead "$d")
       fi
     fi
     _row "$id/$path" "$state" "$url" "$ahead" "$id" "$path" "$d" "${REPO_ROLE["$id/$path"]:-code}" "${REPO_NAME["$id/$path"]:-$path}" "$rsrc" "$sdir"
-  done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
+  done <<< "${entries%$'\n'}"
 }
 
 # `wsm repo install [SPEC|REPOSITORY] [-n]`: the clone half of install, for the spaces already
@@ -7015,8 +7031,8 @@ cmd_skill_list() {
   _state_load false
   _skill_select "$spec"
   _meta_load ${SEL[@]+"${SEL[@]}"}
-  # each link's state is read in a fork: the harnesses' folders read here once, inherited; and the
-  # spaces' `skills list` side by side (anfs-jk1v0)
+  # the harnesses' folders read here once, for every link's state; and the spaces' `skills list`
+  # side by side (anfs-jk1v0)
   _anfs_skill_folders project
   _skill_list_prefetch
   for id in ${SEL[@]+"${SEL[@]}"}; do _skill_list_rows "$id"; done
@@ -7042,6 +7058,32 @@ _skill_list_prefetch() {
   anfs_skill_prefetch "${homes[@]}"
 }
 
+# What wsm show reads of installed space <id> that takes long, started behind its other reads:
+# its clones' git status (_repo_rows' anfs_repo_state) and, when it has npx skills, the CLI's list
+# (the CLI is most of its time; _skill_list_rows' anfs_skill_load). Its skill rows are read again
+# there, with their warnings: here quietly.
+_show_prefetch() {
+  local id="$1" url path ref rsrc home
+  local -a dirs=()
+  _root_load
+  _state_load false
+  [[ -n "${INSTALLED[$id]:-}" ]] || return 0
+  _home_of "$id"; home="$REPLY"
+  _meta_load "$id"
+  _skill_rows "$id" 2>/dev/null
+  if [[ ${#SK_ROWS[@]} -gt 0 ]] && _home_ok "$home" 2>/dev/null && anfs_skill_require 2>/dev/null; then
+    anfs_skill_prefetch_start "$home"
+  fi
+  _repo_entries_load "$id"
+  while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
+    [[ -z "$path" ]] || dirs+=("$home/$path")
+  done <<< "${REPO_ENTRIES[${SPACE_DIR[$id]}/space.yml]:-}"
+  anfs_repo_state_prefetch ${dirs[@]+"${dirs[@]}"}
+  # while they run: the harnesses' folders (every link's state, here and in ls's fork) and agents
+  _anfs_skill_folders project
+  [[ ${#SK_ROWS[@]} -eq 0 ]] || _agents
+}
+
 # Space <id>'s skills as skill ls lists them, onto ROWS (after _state_load and _meta_load)
 _skill_list_rows() {
   local id="$1" row repo names n st
@@ -7050,11 +7092,11 @@ _skill_list_rows() {
   if [[ ${#SK_LINKS[@]} -gt 0 ]]; then
     local lrow lname ldir laddr
     _home_of "$id"
-    local li
+    local li home="$REPLY"
     for li in "${!SK_LINKS[@]}"; do
       IFS='|' read -r lname ldir laddr <<< "${SK_LINKS[$li]}"
       if [[ -z "${INSTALLED[$id]:-}" ]]; then st=""
-      else st=$(anfs_skill_link_state "$REPLY" project "$lname" "$ldir"); fi
+      else anfs_skill_link_state_reply "$home" project "$lname" "$ldir"; st="$REPLY"; fi
       _row "$id/$lname" "$st" "$laddr" "$id" "$lname" "${SK_LINKS_FROM[$li]}"
     done
   fi
@@ -7075,7 +7117,7 @@ _skill_list_rows() {
       if [[ -z "${INSTALLED[$id]:-}" ]]; then st=""
       elif [[ -z "$AGENTS" ]]; then st=waiting
       elif [[ "$n" == '*' ]]; then st='*'
-      else st=$(anfs_skill_status "$n" "$AGENTS"); fi
+      else anfs_skill_status_reply "$n" "$AGENTS"; st="$REPLY"; fi
       _row "$id/$n" "$st" "$repo" "$id" "$n" "${row%%|*}"
     done
   done

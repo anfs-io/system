@@ -550,8 +550,16 @@ _aly_pairs() {
 anfs_layers_values() {
   _aly_pairs
   if [[ "$REPLY" == "[]" ]]; then echo '{}'; return 0; fi
-  yq -p json -o json -I0 '.[] as $l ireduce ({}; setpath($l.p; $l.v))' <<< "$REPLY"
+  if [[ "$REPLY" == "$_ALY_VALUES_IN" ]]; then printf '%s\n' "$_ALY_VALUES_OUT"; return 0; fi
+  local in="$REPLY" out
+  out=$(yq -p json -o json -I0 "$_ALY_REDUCE" <<< "$in") || return
+  # the values of these very pairs, kept: a yaml and a json of one merge reduce once (in a
+  # subshell each, as $(anfs_layers_yaml) runs, when the caller has read them first)
+  _ALY_VALUES_IN="$in" _ALY_VALUES_OUT="$out"
+  printf '%s\n' "$out"
 }
+_ALY_REDUCE='.[] as $l ireduce ({}; setpath($l.p; $l.v))'
+_ALY_VALUES_IN="" _ALY_VALUES_OUT=""
 
 anfs_layers_get() {
   local p="$1" i lay="" one=true
@@ -576,20 +584,23 @@ anfs_layers_json() {
   local i prov="" ls="" v
   for i in "${!_ALY_V_PATH[@]}"; do
     [[ "${_ALY_V_PATH[$i]}" != - && "${_ALY_V_LAYER[$i]}" != - ]] || continue
-    prov+="${prov:+,}$(_aly_json_str "${_ALY_V_PATH[$i]}"):$(_aly_json_str "${_ALY_V_LAYER[$i]}")"
+    _aly_json_q "${_ALY_V_PATH[$i]}"; prov+="${prov:+,}$REPLY:"
+    _aly_json_q "${_ALY_V_LAYER[$i]}"; prov+="$REPLY"
   done
   for i in "${!_ALY_L_NAME[@]}"; do
-    ls+="${ls:+,}{\"name\":$(_aly_json_str "${_ALY_L_NAME[$i]}"),\"label\":$(_aly_json_str "${_ALY_L_LABEL[$i]}"),\"file\":"
-    if [[ -n "${_ALY_L_FILE[$i]}" ]]; then ls+="$(_aly_json_str "${_ALY_L_FILE[$i]}")}"; else ls+="null}"; fi
+    _aly_json_q "${_ALY_L_NAME[$i]}"; ls+="${ls:+,}{\"name\":$REPLY"
+    _aly_json_q "${_ALY_L_LABEL[$i]}"; ls+=",\"label\":$REPLY,\"file\":"
+    if [[ -n "${_ALY_L_FILE[$i]}" ]]; then _aly_json_q "${_ALY_L_FILE[$i]}"; ls+="$REPLY}"; else ls+="null}"; fi
   done
   v=$(anfs_layers_values)
   printf '{"values":%s,"provenance":{%s},"layers":[%s]}\n' "$v" "$prov" "$ls"
 }
 
-_aly_json_str() {
+# A JSON string for <text>, quotes included, into REPLY (no subshell)
+_aly_json_q() {
   local s="$1"
   s="${s//\\/\\\\}" s="${s//\"/\\\"}" s="${s//$'\t'/\\t}" s="${s//$'\n'/\\n}" s="${s//$'\r'/\\r}"
-  printf '"%s"' "$s"
+  REPLY="\"$s\""
 }
 
 # A YAML scalar from its JSON <json>, into REPLY: a string plain when it reads back as that string,
@@ -608,9 +619,9 @@ _aly_scalar() {
 
 anfs_layers_yaml() {
   local v out row kind p json key parent ind c lab note hide=""
-  v=$(anfs_layers_values)
   local -A IND=() KIND=() DASH=()
   local expr='.. | [tag, (path | map(select(tag == "!!int") |= "[" + tostring + "]" | select(tag == "!!str" and test("^\[") | not) |= (select(test("^[A-Za-z0-9_-]+$")) | "." + .) // ("[" + (. | @json) + "]")) | join("")), ((path | select(length > 0) | .[-1] | @json) // ""), ((. | select((tag != "!!map" and tag != "!!seq") or length == 0) | @json) // "")] | join(strenv(ALY_US))'
+  v=$(anfs_layers_values)
   out=$(ALY_US="$_ALY_US" yq -p json -o json -I0 -r "$expr" <<< "$v") || return 1
   IND[@]="" KIND[@]=map
   while IFS="$_ALY_US" read -r kind p key json; do

@@ -79,7 +79,7 @@
 # Like everything in lib/anfs/ but bash.sh: functions only, the bash floor (5.2). cli.sh sources
 # this; it needs table.sh's JSON and colour helpers, sourced here when they are not.
 
-declare -F _anfs_json_str >/dev/null || source "${BASH_SOURCE[0]%/*}/table.sh"
+declare -F _anfs_json_q >/dev/null || source "${BASH_SOURCE[0]%/*}/table.sh"
 
 # command -> its --detail declaration as written; its --detail-json (array, records, or empty)
 declare -p CLI_DETAIL &>/dev/null || declare -gA CLI_DETAIL=()
@@ -246,7 +246,7 @@ anfs_field() {
   _anfs_detail_key "$key" field || return
   key="$REPLY" k="$_AD_K"
   case "$k" in
-    field) [[ -z "$value" ]] || _AD_V[$key]=$(_anfs_json_str "$value") ;;
+    field) [[ -z "$value" ]] || { _anfs_json_q "$value"; _AD_V[$key]="$REPLY"; } ;;
     bool)
       case "$value" in
         true|false) _AD_V[$key]="$value" ;;
@@ -333,7 +333,7 @@ anfs_entry() {
   case "$k" in
     list)
       [[ $# -eq 0 ]] || { _anfs_detail_err "'$key' is a list of strings: no facts ($1)"; return; }
-      json=$(_anfs_json_str "$value")
+      _anfs_json_q "$value"; json="$REPLY"
       ;;
     objs)
       local -a facts=()
@@ -345,14 +345,15 @@ anfs_entry() {
           { _anfs_detail_err "'$key' has no fact '$f' (cli_cmd --detail: $key[${_AD_FACTS[$key]}])"; return; }
         given[$f]="${fact#*=}"
       done
-      json="{$(_anfs_json_str "${facts[0]%\?}"):$(_anfs_json_str "$value")"
+      _anfs_json_q "${facts[0]%\?}"; json="{$REPLY:"
+      _anfs_json_q "$value"; json+="$REPLY"
       for f in "${facts[@]:1}"; do
         v="${given[${f%\?}]:-}"
-        json+=",$(_anfs_json_str "${f%\?}"):"
+        _anfs_json_q "${f%\?}"; json+=",$REPLY:"
         if [[ "$f" == *\? ]]; then
           case "$v" in true|false) json+="$v" ;; "") json+=null ;;
             *) _anfs_detail_err "'$key' fact '${f%\?}' is a boolean: '$v'"; return ;; esac
-        elif [[ -n "$v" ]]; then json+=$(_anfs_json_str "$v")
+        elif [[ -n "$v" ]]; then _anfs_json_q "$v"; json+="$REPLY"
         else json+=null
         fi
       done
@@ -400,7 +401,7 @@ anfs_block() {
   [[ "$_AD_K" == field ]] || { _anfs_detail_err "'$key' is a $_AD_K: a block is one value"; return; }
   [[ -n "$text" ]] || return 0
   case "$parse" in
-    "") _AD_V[$key]=$(_anfs_json_str "$text") ;;
+    "") _anfs_json_q "$text"; _AD_V[$key]="$REPLY" ;;
     --yaml) _AD_V[$key]=$(yq -o json -I0 '.' <<< "$text" 2>/dev/null) || _AD_V[$key]=$(_anfs_json_str "$text") ;;
     --json) _AD_V[$key]=$(yq -p json -o json -I0 '.' <<< "$text" 2>/dev/null) || _AD_V[$key]=$(_anfs_json_str "$text") ;;
     *) _anfs_detail_err "anfs_block: '$parse' is not --yaml or --json"; return ;;
@@ -419,14 +420,15 @@ anfs_block() {
 
 # The JSON of one key, into REPLY
 _anfs_detail_json_key() {
-  local key="$1" m out=""
+  local key="$1" m out="" v
   case "${_AD_KIND[$key]:-${_AD_MKIND[$key]:-}}" in
     field|bool|num) REPLY="${_AD_V[$key]:-null}" ;;
     list|objs) REPLY="[${_AD_V[$key]:-}]" ;;
     obj|map)
       for m in ${_AD_MEMBERS[$key]:-} ${_AD_MAPKEYS[$key]:-}; do
         _anfs_detail_json_key "$m"
-        out+="${out:+,}$(_anfs_json_str "${m#*.}"):$REPLY"
+        v="$REPLY"; _anfs_json_q "${m#*.}"
+        out+="${out:+,}$REPLY:$v"
       done
       REPLY="{$out}"
       ;;
@@ -435,12 +437,13 @@ _anfs_detail_json_key() {
 
 anfs_detail() {
   _anfs_detail_use || return
-  local mode="${CLI_DETAIL_JSON[$_AD_FOR]:-}" key out=""
+  local mode="${CLI_DETAIL_JSON[$_AD_FOR]:-}" key out="" v
   if anfs_json_on; then
     if [[ "$mode" != records ]]; then
       for key in "${_AD_TOP[@]}"; do
         _anfs_detail_json_key "$key"
-        out+="${out:+,}$(_anfs_json_str "$key"):$REPLY"
+        v="$REPLY"; _anfs_json_q "$key"
+        out+="${out:+,}$REPLY:$v"
       done
       if [[ "$mode" == array ]]; then
         if (( _AD_PRINTED == 0 )); then printf '[{%s}' "$out"; else printf ',{%s}' "$out"; fi

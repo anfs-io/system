@@ -41,7 +41,7 @@
 #       links made), ANFS_RES_BLOCKED ("<link>\t<state>"); 1 when something is in the way
 #   anfs_res_link_state <name> <dir> <place>...
 #       ok, partial (a later place lacks it), missing, replaced (something else at the first
-#       place), missing src
+#       place), missing src (anfs_res_link_state_reply: into REPLY, no subshell)
 #   anfs_res_unlink <kind> <name> <dir> <place>...
 #       remove the links at each <place>/<name> into <dir> (live or dangling); with <dir> empty,
 #       any link into some source's <kind>/<name>. Anything else stays. ANFS_RES_GONE: removed
@@ -126,31 +126,52 @@ _anfs_res_find() {
   ANFS_RESOLVE_MARKER="${_ANFS_RES_MARKER[$1]}" ANFS_NAME_NEST=false anfs_find "$1" "$2"
 }
 
+# The same into ANFS_FOUND (anfs_find_into: no subshell)
+_anfs_res_find_into() {
+  ANFS_RESOLVE_MARKER="${_ANFS_RES_MARKER[$1]}" ANFS_NAME_NEST=false anfs_find_into "$1" "$2"
+}
+
+# Existing directory <dir>'s physical path into REPLY, in this shell and back (no subshell); 1
+# when it cannot be entered
+_anfs_res_physical() {
+  local here="$PWD"
+  if [[ -n "$here" && -d "$here" ]] && builtin cd -P -- "$1" 2>/dev/null; then
+    REPLY="$PWD"
+    builtin cd -- "$here" 2>/dev/null || builtin cd -P -- "$here" 2>/dev/null || true
+  else
+    REPLY=$(cd -P -- "$1" && pwd -P)
+  fi
+}
+
 # <name> of organisation <org>, into ANFS_RES_DIR (canonical); 1 when it has none
 _anfs_res_in_source() {
-  local m
-  m=$(_anfs_res_find "$1" "$2/$3") || return 1
-  m="${m%%$'\n'*}"
-  ANFS_RES_DIR=$(cd -P -- "${m##*$'\t'}" && pwd -P) || return 1
+  local ANFS_FOUND
+  _anfs_res_find_into "$1" "$2/$3" || return 1
+  _anfs_res_physical "${ANFS_FOUND[0]##*$'\t'}" || return 1
+  ANFS_RES_DIR="$REPLY"
 }
 
 # The highest-priority source with <name>, into ANFS_RES_SRC and _DIR; the lower ones into
 # ANFS_RES_SHADOWED
 _anfs_res_by_name() {
-  local i src d
+  local i src d line ANFS_FOUND
   ANFS_RES_SRC="" ANFS_RES_DIR="" ANFS_RES_SHADOWED=""
-  while IFS=$'\t' read -r i src d; do
+  _anfs_res_find_into "$1" "$2" || true
+  for line in ${ANFS_FOUND[@]+"${ANFS_FOUND[@]}"}; do
+    IFS=$'\t' read -r i src d <<< "$line"
     if [[ -z "$ANFS_RES_SRC" ]]; then
       ANFS_RES_SRC="$src"
-      ANFS_RES_DIR=$(cd -P -- "$d" && pwd -P) || return 1
+      _anfs_res_physical "$d" || return 1
+      ANFS_RES_DIR="$REPLY"
     else
       ANFS_RES_SHADOWED+="${ANFS_RES_SHADOWED:+ }$src"
     fi
-  done < <(_anfs_res_find "$1" "$2" || true)
+  done
   [[ -n "$ANFS_RES_SRC" ]]
 }
 
-# owner/repo for a GitHub URL (https, git@, ssh://, with or without .git), else the URL itself
+# owner/repo for a GitHub URL (https, git@, ssh://, with or without .git), else the URL itself, into
+# REPLY
 _anfs_res_repo_key() {
   local u="${1%/}"
   u="${u%.git}"
@@ -160,18 +181,18 @@ _anfs_res_repo_key() {
     https://github.com/*|http://github.com/*) u="${u#*://github.com/}" ;;
     github.com/*)               u="${u#github.com/}" ;;
   esac
-  printf '%s\n' "$u"
+  REPLY="$u"
 }
 
 # The source whose URL (the source lists) is <repo>, into ANFS_RES_SRC; 1 when none, or when that
 # source has no folder of the kind loaded
 _anfs_res_repo_source() {
-  local key i u
-  key=$(_anfs_res_repo_key "$1")
+  local key i
+  _anfs_res_repo_key "$1"; key="$REPLY"
   # anfs_sources (the parse ran it) collected the source lists
   for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
-    u=$(_anfs_res_repo_key "${GITSRC_URLS[$i]}")
-    [[ "$u" == "$key" ]] || continue
+    _anfs_res_repo_key "${GITSRC_URLS[$i]}"
+    [[ "$REPLY" == "$key" ]] || continue
     anfs_is_source "${GITSRC_ORGS[$i]}" || return 1
     ANFS_RES_SRC="${GITSRC_ORGS[$i]}"
     return 0
@@ -304,20 +325,27 @@ anfs_res_link() {
 }
 
 anfs_res_link_state() {
-  local name="$1" dir="$2" p st first="" have=0 n=0
+  local REPLY
+  anfs_res_link_state_reply "$@"
+  echo "$REPLY"
+}
+
+# The same into REPLY, with no subshell
+anfs_res_link_state_reply() {
+  local name="$1" dir="$2" p first="" have=0 n=0
   shift 2
-  [[ -d "$dir" ]] || { echo "missing src"; return 0; }
+  [[ -d "$dir" ]] || { REPLY="missing src"; return 0; }
   _anfs_res_link_lib
   for p in "$@"; do
-    st=$(anfs_link_src_state "$p/$name" "$dir")
-    [[ -n "$first" ]] || first="$st"
+    anfs_link_src_state_reply "$p/$name" "$dir"
+    [[ -n "$first" ]] || first="$REPLY"
     n=$((n + 1))
-    [[ "$st" != ok ]] || have=$((have + 1))
+    [[ "$REPLY" != ok ]] || have=$((have + 1))
   done
-  if [[ "$first" == wrong || "$first" == "in the way" ]]; then echo replaced
-  elif [[ $have -eq $n ]]; then echo ok
-  elif [[ $have -eq 0 ]]; then echo missing
-  else echo partial
+  if [[ "$first" == wrong || "$first" == "in the way" ]]; then REPLY=replaced
+  elif [[ $have -eq $n ]]; then REPLY=ok
+  elif [[ $have -eq 0 ]]; then REPLY=missing
+  else REPLY=partial
   fi
 }
 

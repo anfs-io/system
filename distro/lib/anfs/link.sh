@@ -54,6 +54,7 @@
 #                                                           when they share only /
 #   anfs_link_src_state <link> <src>                        a link to a path outside any tree: ok,
 #                                                           missing, missing src, wrong, in the way
+#                                                           (_reply: into REPLY, no subshell)
 #   anfs_unlink_src  <link> <src>                           remove <link> while it resolves to <src>
 #
 # The check prints "<state><TAB><path>" per file, in the list's order, and changes nothing:
@@ -130,7 +131,14 @@ _anfs_link_resolve() {
       if [ -z "$dir" ]; then
         dir="${link%/*}"
         [ -n "$dir" ] || dir=/
-        dir=$(cd -P -- "$dir" 2>/dev/null && pwd -P) || return 1
+        # in this shell and back, as _anfs_link_physical: no subshell for each link
+        local here="$PWD"
+        if [ -n "$here" ] && [ -d "$here" ] && builtin cd -P -- "$dir" 2>/dev/null; then
+          dir="$PWD"
+          builtin cd -- "$here" 2>/dev/null || builtin cd -P -- "$here" 2>/dev/null || true
+        else
+          dir=$(cd -P -- "$dir" 2>/dev/null && pwd -P) || return 1
+        fi
       fi
       t="$dir/$t"
       ;;
@@ -629,20 +637,27 @@ anfs_link_one() {
 # resolves elsewhere), in the way (anything else there)
 # Usage: anfs_link_src_state <link> <src>
 anfs_link_src_state() {
+  local REPLY
+  anfs_link_src_state_reply "$@"
+  echo "$REPLY"
+}
+
+# The same into REPLY, with no subshell: for a caller that reads many links
+anfs_link_src_state_reply() {
   local link="$1" cs
   _anfs_link_canon "$2"; cs="$_ANFS_P"
   if [ -L "$link" ]; then
     if _anfs_link_resolve "$link" && [ "$_ANFS_P" = "$cs" ]; then
-      if [ -e "$2" ]; then echo ok; else echo "missing src"; fi
+      if [ -e "$2" ]; then REPLY=ok; else REPLY="missing src"; fi
     else
-      echo wrong
+      REPLY=wrong
     fi
   elif [ -e "$link" ]; then
-    echo "in the way"
+    REPLY="in the way"
   elif [ -e "$2" ]; then
-    echo missing
+    REPLY=missing
   else
-    echo "missing src"
+    REPLY="missing src"
   fi
 }
 
