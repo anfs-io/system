@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # psm ls follows the directory (anfs-xt1ee, lib/anfs/scope.sh): with ANFS_SCOPE=directory, inside
 # an organisation's folder only the linked skills of its sources, one line on stderr; --all is
-# every one's. Setup as skills.bats's (npx a stub, HOME and XDG in the test's temp directory).
+# every one's. Setup as skills.bats's (the skills CLI a stub, npx one that fails, HOME and XDG in the test's temp directory).
 # Run: timeout 300 bats packages/psm/tests/scope.bats </dev/null
 
 bats_require_minimum_version 1.5.0
@@ -16,23 +16,22 @@ setup() {
   XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_SOURCES_HOME
   unset PSM_CONFIG_HOME PSM_DATA_HOME PSM_STATE_HOME PSM_CACHE_HOME PPM_STATE_HOME
-  unset ANFS_SKILLS_CLI_VERSION PSM_CLI_VERSION
   export HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
   export ANFS_LOG=off   # no log file from tests (lib/anfs/log.sh)
   [[ "$HOME" == "$T"/* ]] || return 1
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$T/bin"
   export ANFS_LIB="$(cd "$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd)" && pwd)"
 
-  # npx stub: `skills list` lists $NPX_LIST (nothing by default); everything else is logged
-  cat > "$T/bin/npx" <<'STUB'
+  # skills stub: `skills list` lists $SKILLS_LIST (nothing by default); everything else is logged.
+  # npx fails and says it ran: nothing goes through npx (anfs-etut4)
+  cat > "$T/bin/skills" <<'STUB'
 #!/usr/bin/env bash
-echo "$2" > "$NPX_VER"
-shift 2   # --yes skills@<version>
-[[ "$1" == list ]] && { echo "${NPX_LIST:-[]}"; exit 0; }
-echo "$*" >> "$NPX_LOG"
+[[ "$1" == list ]] && { echo "${SKILLS_LIST:-[]}"; exit 0; }
+echo "$*" >> "$SKILLS_LOG"
 STUB
-  chmod +x "$T/bin/npx"
-  export NPX_LOG="$T/npx.log" NPX_VER="$T/npx.ver" PATH="$T/bin:$PATH"
+  printf '#!/usr/bin/env bash\necho "npx $*" >> "$NPX_RAN"; exit 1\n' > "$T/bin/npx"
+  chmod +x "$T/bin/skills" "$T/bin/npx"
+  export SKILLS_LOG="$T/skills.log" NPX_RAN="$T/npx.ran" PATH="$T/bin:$PATH"
   REC="$XDG_STATE_HOME/psm/skills.yml"
 
   # Installed harness packages: ai/claude (claude-code, its own folder) and ai/pi (reads .agents)

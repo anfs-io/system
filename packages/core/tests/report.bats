@@ -2,7 +2,7 @@
 # lib/anfs/report.sh: anfs bug. A report is built (title, sections, the diagnostics it gathers),
 # created where ANFS_REPORT_TO says (a file: appended with an id; github: duplicates searched, then
 # gh issue create after a yes), checked (report check), and followed to its fix (close, status,
-# wait). gh, podman and npx are stubs that log their arguments; the sources are local repos whose
+# wait). gh, podman and skills are stubs that log their arguments; the sources are local repos whose
 # origin is only a URL (nothing is fetched).
 # Run: bats packages/core/tests/report.bats
 
@@ -78,10 +78,10 @@ esac
 exit 0
 STUB
   printf '#!/usr/bin/env bash\necho "podman version 9.9.9"\n' > "$T/bin/podman"
-  # npx: the skills CLI's list
-  cat > "$T/bin/npx" <<'STUB'
+  # skills: the skills CLI's list
+  cat > "$T/bin/skills" <<'STUB'
 #!/usr/bin/env bash
-printf '%s\n' "$*" >> "$STUB_DIR/npx.log"
+printf '%s\n' "$*" >> "$STUB_DIR/skills.log"
 if [[ -f "$STUB_DIR/skills.json" ]]; then cat "$STUB_DIR/skills.json"; else echo '[]'; fi
 STUB
   chmod +x "$T/bin/"*
@@ -808,7 +808,7 @@ skill_installed() {
   [ "${lines[4]}" = "$(printf 'origin anfs/extensions\tok\tacme/stack')" ]
   [ "${lines[5]}" = "$(printf 'skill\tok\tanfs-bug-report: installed for Claude Code')" ]
   grep -qx 'auth status' "$T/gh.log"
-  grep -q 'list -g --json' "$T/npx.log"
+  grep -q 'list -g --json' "$T/skills.log"
 }
 
 @test "check, github: gh auth failing, a non-GitHub origin, the skill missing: each a fail, exit 1" {
@@ -822,7 +822,7 @@ skill_installed() {
   [[ "$output" == *"skill"$'\t'"fail"$'\t'"anfs-bug-report: not installed (psm install anfs/anfs-bug-report)"* ]]
 }
 
-@test "check: a linked skill (psm, a source's) is judged by its links, not npx: ok, then not in a harness's folder" {
+@test "check: a linked skill (psm, a source's) is judged by its links, not the skills CLI: ok, then not in a harness's folder" {
   mkdir -p "$SRC/anfs/kernel/skills/anfs-bug-report" "$HOME/.agents/skills" "$HOME/.claude/skills"
   echo s > "$SRC/anfs/kernel/skills/anfs-bug-report/SKILL.md"
   printf 'meta:\n  agent: claude-code\n  skills: {user: ~/.claude/skills}\n' > "$SRC/anfs/kernel/packages/claude-code/package.yml"
@@ -830,7 +830,7 @@ skill_installed() {
   ln -s "$SRC/anfs/kernel/skills/anfs-bug-report" "$HOME/.claude/skills/anfs-bug-report"
   t bug check
   [[ "$output" == *"skill"$'\t'"ok"$'\t'"anfs-bug-report: linked for every harness"* ]]
-  not grep -q 'list -g --json' "$T/npx.log"
+  not grep -q 'list -g --json' "$T/skills.log"
   rm "$HOME/.claude/skills/anfs-bug-report"
   t bug check
   [[ "$output" == *"skill"$'\t'"fail"$'\t'"anfs-bug-report: linked, not in every harness's folder (psm sync)"* ]]

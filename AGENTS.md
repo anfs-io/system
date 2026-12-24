@@ -1401,6 +1401,8 @@ lab:
 
 One model (plan catalog/03-skills, decided 2026-12-14): **a source's skill is live, everything
 else is npx's, and whoever asks sets the scope.** `packages/psm/AGENTS.md` has the detail.
+`npx` stays the name of how such a skill is installed (the record's `how`, `psm ls`): the skills
+CLI's `add`, Homebrew's `skills` formula run directly, never npx itself (anfs-etut4).
 
 - **Addresses** (`lib/anfs/skill.sh`'s `anfs_skill_parse`, shared by psm and wsm, over
   resource.sh's `anfs_res_parse`: "Resources: the standard"):
@@ -1782,8 +1784,8 @@ help` documents the commands.
   take the links and the lines (a dangling link into a source's `skills/` too). An npx copy of
   the same name that the space's `skills-lock.json` names gives way (removed with `-a`); anything
   else in the way fails the space's skills and stays. Any other address, and a `{repo, skills?}`
-  map, goes to the skills CLI (`lib/anfs/skill.sh` with the space's directory as the scope, `npx
-  skills` without `-g`): `owner/repo:<skill>` is one skill, `owner/repo` all. A map's `repo` is what the CLI takes (`owner/repo`, a URL, a path); a relative
+  map, goes to the skills CLI (`lib/anfs/skill.sh` with the space's directory as the scope,
+  `skills` without `-g`): `owner/repo:<skill>` is one skill, `owner/repo` all. A map's `repo` is what the CLI takes (`owner/repo`, a URL, a path); a relative
   path is from the `space.yml`'s directory in the source, resolved with `cd -P`. `skills` left out
   is every skill: a path's by name (each gets a real status), a remote's as `*`. The agents are the
   detected ones (ppm packages with `meta.agent`). **Only the declaring space**: a subspace's
@@ -1791,8 +1793,8 @@ help` documents the commands.
   from parent directories up to the repository root: `packages/psm/AGENTS.md`).
   - Install ends with them (after files, clones, `links:`): a path's skills are copied again every
     run (they are the space's own, edits arrive that way), a remote's when missing for an agent.
-    No agent yet is `waiting`; no npx is one warning. Neither fails. A space with no `skills:`
-    never runs npx.
+    No agent yet is `waiting`; no skills CLI is one warning. Neither fails. A space with no
+    `skills:` never runs it.
   - `wsm skill install [SPEC] [-n]` is that half alone; `wsm skill ls [SPEC]` (`SKILL STATUS
     REPO`) runs one `skills list` per installed space that declares any; `wsm skill rm SPEC...`
     takes a space's declared skills from it, or one (`<space id>/<name>`), asking first.
@@ -2353,7 +2355,7 @@ Each tool owns its settings, beside its other config (`lib/anfs/paths.sh`, "Sett
   nothing writes it as a side effect (install.sh seeds no settings file); `<tool> config set` is
   the one command that does.
 - **anfs's own** are `~/.config/anfs/anfs.env` and `anfs.local.env`: `ANFS_*` (what more than one
-  tool shares: the sources' TTL, `ANFS_SKILLS_CLI_VERSION` for psm and wsm, the API's port,
+  tool shares: the sources' TTL, the API's port,
   `ANFS_SCOPE`: whether the lists follow the directory, "Lists and --json"; `ANFS_COMMIT`, `auto`
   to commit what a command writes into a source, and `ANFS_COMMIT_TRAILERS`, "The Command Line") and
   Homebrew's `HOMEBREW_NO_AUTO_UPDATE`, `HOMEBREW_NO_ENV_HINTS`, which every tool runs brew with.
@@ -5235,7 +5237,7 @@ distro/lib/anfs/     what every tool sources
   config.sh    # the `config` group (Configuration): anfs_config_declare (cmd_config_list/get/set/
                # unset, complete_setting, complete_assignment), anfs_config_rows <tool>. A tool that
                # ships <tool>.env calls it among its declarations; stack's tools when core has it
-  skill.sh     # agent skills through the skills CLI (npx skills@$ANFS_SKILLS_CLI_VERSION) with a
+  skill.sh     # agent skills through the skills CLI (Homebrew's `skills`, never npx) with a
                # scope, -g or a directory: anfs_skill_cli, _require, _agents (ppm's meta.agent),
                # _package_agents, _display/_id, _dir_skills, _load, _has, _status, _sync_rows,
                # _remove (never unscoped: -a for the agents a skill is on, then the shared
@@ -5421,7 +5423,7 @@ bats packages/core/tests     # lib/anfs: paths.sh's settings (conf.bats; setting
                              # bash.sh (the floor, the bootstrap set), install.sh --sources (install-sources.bats),
                              # log.sh, callbacks.sh, table.sh, cli.sh (registry.bats), anfs callback list/log,
                              # move.sh (move.bats: fixture repositories, bare remotes over file://),
-                             # report.sh (report.bats: gh, podman and npx stubbed; no network),
+                             # report.sh (report.bats: gh, podman and skills stubbed; no network),
                              # tool.sh (tool.bats: a tool generated, installed by ppm, its own
                              # tests and anfs tool check passing),
                              # events.sh (events.bats: log, ls, follow; ANFS_EVENT_LOG=on per command)
@@ -5434,7 +5436,7 @@ bats packages/ppm/tests      # ppm: callbacks, meta, linking and -f's backups, i
                              # brew update's interval (brew.bats), ppm move (move.bats)
                              # (manifest.bats: platform, brew and mise stubbed)
 bats packages/pcm/tests      # pcm: sources, validate, remove
-bats packages/psm/tests      # psm: skills from sources, install, implode, ANFS_SKILLS_CLI_VERSION (skills CLI stubbed)
+bats packages/psm/tests      # psm: skills from sources, install, implode, never npx (skills CLI stubbed)
 bats packages/nats/tests     # anfs/nats's hooks: pins (curl serves fixtures), STATE, server.conf, the service (stubs)
 bats packages/anfsd/tests    # anfs/anfsd's hooks (the release or ANFSD_BIN), anfs bus (curl, launchctl,
                              # systemctl stubbed: status rows, start/stop/restart, logs, nats --) and
@@ -5447,7 +5449,7 @@ bats packages/agm/tests      # agm: agm.bats (definitions, harnesses, session ho
 bats packages/wsm/tests      # wsm: install (spaces at any depth, ownership, specs, dependencies, the root, -f,
                              # repositories), the state (ls), path/remove/new/add/repo/implode, events,
                              # links: (links.bats), skills: and wsm skill, the ppm callback (skills.bats,
-                             # npx stubbed: it logs its cwd), wsm move (move.bats), space ids and
+                             # skills stubbed: it logs its cwd), wsm move (move.bats), space ids and
                              # wsm event ls (ids.bats; space_def writes an id unless NOID=1)
 bats packages/pmm/tests      # pmm: images (sources, templates, validate, qemu argv, build, provisioners, list,
                              # what is on a build), machines (sources, sizes, validate, run/up/exec/snapshots/reset/

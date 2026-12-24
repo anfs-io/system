@@ -14,8 +14,8 @@ fi
 
 # psm installs agent skills at the user scope and records each install. A source's skill
 # (<source>/skills/<name>) is live: its directory is linked into ~/.agents/skills/<name> and each
-# installed harness's skills folder, never copied. Every other address is npx's (`npx skills add
-# -g`), wrapped. Who asks is a label the caller passes (--by: anfs install passes its stack's) or
+# installed harness's skills folder, never copied. Every other address is npx's: the skills CLI's
+# (`skills add -g`, Homebrew's skills, never npx itself), wrapped. Who asks is a label the caller passes (--by: anfs install passes its stack's) or
 # the person by hand (`psm add`). The engine is lib/anfs/skill.sh, shared with wsm, over
 # lib/anfs/resource.sh (the resource standard's addresses, links and install record).
 if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
@@ -70,7 +70,7 @@ cli_cmd install "Install skills at the user scope, and record who asked
 Install each address at the user scope and record it. A source's
 skill (<source>/<name>, or a bare name: the highest-priority source's)
 is linked: ~/.agents/skills/<name> and each harness's skills folder.
-Anything else (owner/repo, owner/repo:<skill>, a URL) is npx skills's.
+Anything else (owner/repo, owner/repo:<skill>, a URL) is the skills CLI's.
 <source>/ is every skill of a source (asks). Installing again puts a
 link back that npx replaced." --alias add \
   --opt "-y --yes: Do not ask before installing a whole source/" \
@@ -152,7 +152,7 @@ topic_addresses() {
   cat <<'TOPIC'
   anfs/pmm-images      a source's skill: linked, live (edits show at once)
   pmm-images           the highest-priority source's skill of that name
-  owner/repo           every skill of a repo, through npx skills
+  owner/repo           every skill of a repo, through the skills CLI
   owner/repo:<skill>   one of them (a source's skill of that name wins)
 TOPIC
 }
@@ -191,7 +191,7 @@ warn() { anfs_warn "$@"; }
 
 usage_err() { cli_usage "$@"; }
 
-require_npx() { anfs_skill_require || exit 69; }
+require_cli() { anfs_skill_require || exit 69; }
 
 # The skills CLI in the global scope (lib/anfs/skill.sh puts -g before the first option)
 skills_cli() { anfs_skill_cli -g "$@"; }
@@ -283,7 +283,7 @@ _old_configs() {
 
 # --- Installing ---------------------------------------------------------------------------------
 
-# What npx has installed globally, loaded once when npx is there (INSTALLED: lib/anfs/skill.sh rows)
+# What the skills CLI has installed globally, loaded once when it is there (INSTALLED: lib/anfs/skill.sh rows)
 INSTALLED="" LOADED=false
 _load_installed() {
   $LOADED && return 0
@@ -360,7 +360,7 @@ _link_skill() {
     _load_installed
     if anfs_skill_installed_agents "$ANFS_SKILL_NAME" >/dev/null 2>&1; then
       echo "npx    $ANFS_SKILL_NAME: the npx copy goes, the source's is linked"
-      anfs_skill_remove -g "$ANFS_SKILL_NAME" >/dev/null || { warn "npx skills remove $ANFS_SKILL_NAME failed"; return 1; }
+      anfs_skill_remove -g "$ANFS_SKILL_NAME" >/dev/null || { warn "skills remove $ANFS_SKILL_NAME failed"; return 1; }
       LOADED=false
     fi
   fi
@@ -380,7 +380,7 @@ _link_skill() {
 # npx add the parsed address for the detected agents, when missing for one of them
 _npx_skill() {
   local agents
-  require_npx
+  require_cli
   agents=$(_installed_agents)
   if [[ -z "$agents" ]]; then
     echo "wait   $ANFS_SKILL_ADDR: no agent installed yet (installing one installs it)"
@@ -586,7 +586,7 @@ cmd_sync() {
 
 cmd_update() {
   if _rec_rows | awk -F'|' '$3 == "npx" { f = 1 } END { exit !f }'; then
-    require_npx
+    require_cli
     skills_cli update -y || warn "skills update failed"
   fi
   cmd_sync
@@ -603,7 +603,7 @@ _uninstall() {
     for n in ${ANFS_SKILL_GONE[@]+"${ANFS_SKILL_GONE[@]}"}; do echo "unlink $(_abbreviate "$n")"; done
     return 0
   fi
-  require_npx
+  require_cli
   _load_installed
   if [[ "$name" == '*' ]]; then
     while IFS='|' read -r n _a src _p; do
@@ -914,7 +914,7 @@ section_skills_questions() {
   done < <(anfs_skill_source_skills 2>/dev/null)
   L="$list" D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '((strenv(D) | from_json) // []) as $d |
     [{"id": "skills", "type": "multi", "prompt": "Skills installed into it (skills:)",
-      "help": "A source'"'"'s skill by its address (<org>/<name>), linked live; any other address goes to npx skills. None: only the skills of the user scope",
+      "help": "A source'"'"'s skill by its address (<org>/<name>), linked live; any other address goes to the skills CLI. None: only the skills of the user scope",
       "default": [$d[] | select(tag == "!!str")],
       "choices": [strenv(L) | split("\n") | .[] | select(. != "") | {"value": .}] }]'
 }
@@ -926,7 +926,7 @@ section_skills_value() {
 
 # `psm implode [-y]`: every recorded link and every global npx skill (npx's ~/.agents/skills and
 # each agent's links; skills added with npx by hand go too: implode means a machine with none),
-# then psm's config, data and record. node and the npx cache are left alone.
+# then psm's config, data and record. The skills CLI (Homebrew's) is left alone.
 cmd_implode() {
   local yes=${CLI_OPT[yes]:-false}
   local -a names=() links=()
@@ -934,8 +934,7 @@ cmd_implode() {
   while IFS='|' read -r addr name how where by; do
     [[ "$how" == link ]] && links+=("$name|$where")
   done < <(_rec_rows)
-  if command -v npx &>/dev/null || command -v mise &>/dev/null; then
-    require_npx
+  if anfs_skill_require 2>/dev/null; then
     have_cli=true
     _load_installed
     while IFS='|' read -r name agents source _path; do
@@ -949,7 +948,7 @@ cmd_implode() {
     if $have_cli; then
       echo "  skills       ${names[*]:-none installed}"
     else
-      echo "  skills       npx is not available; npx skills, if any, are left"
+      echo "  skills       the skills CLI is not installed; npx skills, if any, are left"
     fi
     local dir
     for dir in "$PSM_CONFIG_HOME" "$PSM_DATA_HOME" "$PSM_STATE_HOME"; do

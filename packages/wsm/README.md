@@ -421,11 +421,11 @@ for the agents ppm installed (packages that declare `meta.agent`). The CLI write
 `.agents/skills/<name>/`, an agent's own directory (`.claude/skills/<name>`) and
 `skills-lock.json`; `wsm add` steps around them. A path's skills are copied again on every
 install (edits in the source arrive that way); a remote's when missing for an agent. No agent yet
-is `waiting` and no npx a warning: neither fails an install, and a space without `skills:` never
-runs npx. A space's skills are its own: a subspace's install never installs its parent's.
+is `waiting` and no skills CLI a warning: neither fails an install, and a space without `skills:`
+never runs it. A space's skills are its own: a subspace's install never installs its parent's.
 Installing an agent package (`ppm install`) installs every installed space's skills for it;
 removing one unlinks them from it. `remove` takes a space's declared skills first, never one you
-added by hand. The CLI version is `ANFS_SKILLS_CLI_VERSION` in `anfs.env`.
+added by hand. The CLI is Homebrew's `skills`, which wsm's package declares (never npx).
 
 **`mcp:`** (anfs-mszto) declares the MCP servers the space's agent sessions get. wsm knows no
 harness: install hands the list (as JSON, with the space's id) to every installed harness adapter

@@ -1,21 +1,22 @@
 #!/usr/bin/env bats
 # skills: in space.yml and wsm skill: a space's skills installed into its directory by the skills
-# CLI (lib/anfs/skill.sh), for the agents ppm installed. npx is a stub: it logs its working
-# directory and arguments, and `list` answers $NPX_LIST. No network, nothing real installed.
+# CLI (lib/anfs/skill.sh), for the agents ppm installed. skills is a stub: it logs its working
+# directory and arguments, and `list` answers $SKILLS_LIST; npx fails if run (anfs-etut4). No
+# network, nothing real installed.
 # Run: bats packages/wsm/tests/skills.bats
 
 load helper
 setup() {
   wsm_setup
   mkdir -p "$BATS_TEST_TMPDIR/bin"
-  cat > "$BATS_TEST_TMPDIR/bin/npx" <<'STUB'
+  cat > "$BATS_TEST_TMPDIR/bin/skills" <<'STUB'
 #!/usr/bin/env bash
-shift 2   # --yes skills@<version>
-[[ "$1" == list ]] && { echo "${NPX_LIST:-[]}"; exit 0; }
-echo "$PWD|$*" >> "$NPX_LOG"
+[[ "$1" == list ]] && { echo "${SKILLS_LIST:-[]}"; exit 0; }
+echo "$PWD|$*" >> "$SKILLS_LOG"
 STUB
-  chmod +x "$BATS_TEST_TMPDIR/bin/npx"
-  export NPX_LOG="$BATS_TEST_TMPDIR/npx.log" PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+  printf '#!/usr/bin/env bash\necho "npx $*" >> "$NPX_RAN"; exit 1\n' > "$BATS_TEST_TMPDIR/bin/npx"
+  chmod +x "$BATS_TEST_TMPDIR/bin/skills" "$BATS_TEST_TMPDIR/bin/npx"
+  export SKILLS_LOG="$BATS_TEST_TMPDIR/skills.log" NPX_RAN="$BATS_TEST_TMPDIR/npx.ran" PATH="$BATS_TEST_TMPDIR/bin:$PATH"
   mksource acme >/dev/null
   SD="$BATS_TEST_TMPDIR/srcs/acme/spaces"
   agent pi pi
@@ -49,7 +50,7 @@ EOF
   run wsm install acme/tech
   [ "$status" -eq 0 ]
   local dir; dir=$(cd -P "$SD/tech/skills" && pwd)
-  run cat "$NPX_LOG"
+  run cat "$SKILLS_LOG"
   [ "${lines[0]}" = "$HOME/spaces/acme/tech|add $dir -y -s bye -s hello -a pi" ]
   [ "${lines[1]}" = "$HOME/spaces/acme/tech|add owner/repo -y -s * -a pi" ]
   [ "${lines[2]}" = "$HOME/spaces/acme/tech|add other/repo -y -s one -a pi" ]
@@ -70,18 +71,18 @@ EOF
   space_def acme org/team <<<'repositories: []'
   local dir; dir=$(cd -P "$SD/org/skills" && pwd)
   wsm install acme/org/team >/dev/null
-  run cat "$NPX_LOG"
+  run cat "$SKILLS_LOG"
   [ "$output" = "$HOME/spaces/acme/org/team|add $dir -y -s hello -a pi" ] || { echo "$output"; false; }
-  : > "$NPX_LOG"
+  : > "$SKILLS_LOG"
   wsm install acme/org >/dev/null
-  run cat "$NPX_LOG"
+  run cat "$SKILLS_LOG"
   [ "${#lines[@]}" -eq 1 ]
   [[ "$output" == "$HOME/spaces/acme/org|add "* ]]
   # inherit_skills: false, its own alone
   space_def acme org/team <<<$'repositories: []\nwsm: {inherit_skills: false}'
-  : > "$NPX_LOG"
+  : > "$SKILLS_LOG"
   wsm install acme/org/team >/dev/null
-  [ ! -s "$NPX_LOG" ]
+  [ ! -s "$SKILLS_LOG" ]
 }
 
 @test "no agent yet: waiting, exit 0, nothing run" {
@@ -90,35 +91,36 @@ EOF
   run wsm install acme/tech
   [ "$status" -eq 0 ]
   [[ "$output" == *"skills: waiting for an agent"* ]]
-  [ ! -s "$NPX_LOG" ]
+  [ ! -s "$SKILLS_LOG" ]
   run wsm skill ls --json
   [ "$(yq -p json -r '.[0].status' <<< "$output")" = waiting ]
 }
 
-@test "no npx: a warning, not a failure; a space without skills never asks for it" {
-  rm "$BATS_TEST_TMPDIR/bin/npx"
-  # PATH without any npx: mise's and node's directories out; a directory that has one among other
-  # tools (Homebrew's node in /opt/homebrew/bin) becomes links to its programs but npx
-  local p="" d f farm="$BATS_TEST_TMPDIR/nonpx"
+@test "no skills CLI: a warning, not a failure; a space without skills never asks for it" {
+  rm "$BATS_TEST_TMPDIR/bin/skills"
+  # PATH without any skills: a directory that has one among other tools (Homebrew's in
+  # /opt/homebrew/bin) becomes links to its programs but skills
+  local p="" d f farm="$BATS_TEST_TMPDIR/noskills"
   while IFS= read -r d; do
-    [[ -n "$d" && "$d" != *mise* && "$d" != *node* ]] || continue
-    if [[ -e "$d/npx" ]]; then
+    [[ -n "$d" ]] || continue
+    if [[ -e "$d/skills" ]]; then
       mkdir -p "$farm/${#p}"
-      for f in "$d"/*; do [[ "${f##*/}" == npx ]] || ln -s "$f" "$farm/${#p}/"; done
+      for f in "$d"/*; do [[ "${f##*/}" == skills ]] || ln -s "$f" "$farm/${#p}/"; done
       d="$farm/${#p}"
     fi
     p+="${p:+:}$d"
   done < <(printf '%s' "$PATH" | tr ':' '\n')
-  PATH="$p" run command -v npx
+  PATH="$p" run type -P skills
   [ "$status" -ne 0 ]
   space_def acme plain <<<'repositories: []'
   PATH="$p" run wsm install acme/plain
   [ "$status" -eq 0 ]
-  [[ "$output" != *npx* ]]
+  [[ "$output" != *skills\ CLI* ]]
   space_def acme tech <<<'skills: [{repo: owner/repo}]'
-  PATH="$p" MISE_DISABLE=1 run wsm install acme/tech
+  PATH="$p" run wsm install acme/tech
   [ "$status" -eq 0 ]
-  [[ "$output" == *"npx not found"* ]]
+  [[ "$output" == *"the skills CLI is not installed"*"ppm install wsm"* ]]
+  [ ! -e "$NPX_RAN" ]
 }
 
 @test "a missing skills directory or a repo-less entry fails the space's install" {
@@ -140,7 +142,7 @@ EOF
   ANFS_TABLE=aligned run wsm skill ls
   [[ "${lines[0]}" == "SKILL"*"STATUS"*"REPO" ]]
   wsm install acme/tech >/dev/null
-  export NPX_LIST='[{"name":"hello","agents":["Pi"]}]'
+  export SKILLS_LIST='[{"name":"hello","agents":["Pi"]}]'
   run wsm skill ls --json
   [ "$status" -eq 0 ]
   run yq -p json -r '.[] | .skill + " " + (.status // "null") + " " + .space + " " + .name' <<< "$output"
@@ -159,31 +161,31 @@ EOF
 @test "skill remove: asks; -y removes the declared, installed ones; a name; never an undeclared one" {
   space_def acme tech <<<'skills: [{repo: o/r, skills: [a, b]}]'
   wsm install acme/tech >/dev/null
-  export NPX_LIST='[{"name":"a","agents":["Pi"]},{"name":"b","agents":["Pi"]},{"name":"mine","agents":["Pi"]}]'
-  : > "$NPX_LOG"
+  export SKILLS_LIST='[{"name":"a","agents":["Pi"]},{"name":"b","agents":["Pi"]},{"name":"mine","agents":["Pi"]}]'
+  : > "$SKILLS_LOG"
   run wsm skill remove acme/tech </dev/null
   [ "$status" -eq 77 ]
-  [ ! -s "$NPX_LOG" ]
+  [ ! -s "$SKILLS_LOG" ]
   run wsm skill rm -y acme/tech/b
   [ "$status" -eq 0 ]
-  [ "$(cat "$NPX_LOG")" = "$HOME/spaces/acme/tech|remove b -y -a pi" ]
+  [ "$(cat "$SKILLS_LOG")" = "$HOME/spaces/acme/tech|remove b -y -a pi" ]
   run wsm skill rm -y acme/tech/mine
   [ "$status" -eq 1 ]
   [[ "$output" == *"acme/tech declares no skill mine"* ]]
-  : > "$NPX_LOG"
+  : > "$SKILLS_LOG"
   run wsm skill rm -y acme/tech
   [ "$status" -eq 0 ]
-  [ "$(cat "$NPX_LOG")" = "$HOME/spaces/acme/tech|remove a b -y -a pi" ]
+  [ "$(cat "$SKILLS_LOG")" = "$HOME/spaces/acme/tech|remove a b -y -a pi" ]
 }
 
 @test "skill remove of a remote *: what skills-lock.json says came from that repo" {
   space_def acme tech <<<'skills: [{repo: o/r}]'
   wsm install acme/tech >/dev/null
   printf '{"version":1,"skills":{"x":{"source":"o/r"},"y":{"source":"else/where"}}}\n' > "$HOME/spaces/acme/tech/skills-lock.json"
-  export NPX_LIST='[{"name":"x","agents":["Pi"]},{"name":"y","agents":["Pi"]}]'
-  : > "$NPX_LOG"
+  export SKILLS_LIST='[{"name":"x","agents":["Pi"]},{"name":"y","agents":["Pi"]}]'
+  : > "$SKILLS_LOG"
   wsm skill rm -y acme/tech >/dev/null
-  [ "$(cat "$NPX_LOG")" = "$HOME/spaces/acme/tech|remove x -y -a pi" ]
+  [ "$(cat "$SKILLS_LOG")" = "$HOME/spaces/acme/tech|remove x -y -a pi" ]
 }
 
 @test "wsm remove: the space's skills first, the empty lock and skill dirs go, a skill it did not declare stays" {
@@ -192,11 +194,11 @@ EOF
   local h="$HOME/spaces/acme/tech"
   mkdir -p "$h/.agents/skills" "$h/.claude/skills"
   printf '{"version":1,"skills":{}}\n' > "$h/skills-lock.json"
-  export NPX_LIST='[{"name":"a","agents":["Pi"]},{"name":"mine","agents":["Pi"]}]'
-  : > "$NPX_LOG"
+  export SKILLS_LIST='[{"name":"a","agents":["Pi"]},{"name":"mine","agents":["Pi"]}]'
+  : > "$SKILLS_LOG"
   run wsm remove -y acme/tech
   [ "$status" -eq 0 ]
-  [ "$(cat "$NPX_LOG")" = "$h|remove a -y -a pi" ]
+  [ "$(cat "$SKILLS_LOG")" = "$h|remove a -y -a pi" ]
   [ ! -e "$h" ]
 }
 
@@ -236,10 +238,10 @@ EOF
   space_def acme a <<<'skills: [{repo: o/r, skills: [x]}]'
   space_def acme b <<<'skills: [{repo: o/r, skills: [y]}]'
   wsm install acme/ -y >/dev/null
-  export NPX_LIST='[{"name":"x","agents":["Pi"]},{"name":"y","agents":["Pi"]}]'
-  : > "$NPX_LOG"
+  export SKILLS_LIST='[{"name":"x","agents":["Pi"]},{"name":"y","agents":["Pi"]}]'
+  : > "$SKILLS_LOG"
   wsm implode -y >/dev/null 2>&1
-  run sort "$NPX_LOG"
+  run sort "$SKILLS_LOG"
   [ "${lines[0]}" = "$HOME/spaces/acme/a|remove x -y -a pi" ]
   [ "${lines[1]}" = "$HOME/spaces/acme/b|remove y -y -a pi" ]
 }
@@ -269,13 +271,13 @@ callback() {
   wsm install acme/tech >/dev/null
   mkdir -p "$BATS_TEST_TMPDIR/srcs/ai/packages/tool"
   echo 'version: 0.1.0' > "$BATS_TEST_TMPDIR/srcs/ai/packages/tool/package.yml"
-  : > "$NPX_LOG"
+  : > "$SKILLS_LOG"
   run callback package.installed ai/tool
   [ "$status" -eq 0 ]
-  [ ! -s "$NPX_LOG" ]
+  [ ! -s "$SKILLS_LOG" ]
   run callback package.installed ai/tool ai/pi
   [ "$status" -eq 0 ]
-  [ "$(cat "$NPX_LOG")" = "$HOME/spaces/acme/tech|add o/r -y -s x -a pi" ]
+  [ "$(cat "$SKILLS_LOG")" = "$HOME/spaces/acme/tech|add o/r -y -s x -a pi" ]
 }
 
 @test "wsm_ppm_changed package.removed: unlinks only an agent nothing else declares" {
@@ -283,30 +285,30 @@ callback() {
   agent claude2 claude-code
   space_def acme tech <<<'skills: [{repo: o/r, skills: [x]}]'
   wsm install acme/tech >/dev/null
-  export NPX_LIST='[{"name":"x","agents":["Pi","Claude Code"]},{"name":"mine","agents":["Pi"]}]'
-  : > "$NPX_LOG"
+  export SKILLS_LIST='[{"name":"x","agents":["Pi","Claude Code"]},{"name":"mine","agents":["Pi"]}]'
+  : > "$SKILLS_LOG"
   # claude2 goes; claude still declares claude-code
   rm "$XDG_STATE_HOME/ppm/installed/ai/claude2.yml"
   run callback package.removed ai/claude2
   [ "$status" -eq 0 ]
-  [ ! -s "$NPX_LOG" ]
+  [ ! -s "$SKILLS_LOG" ]
   rm "$XDG_STATE_HOME/ppm/installed/ai/pi.yml"
   run callback package.removed ai/pi
   [ "$status" -eq 0 ]
-  [ "$(cat "$NPX_LOG")" = "$HOME/spaces/acme/tech|remove x -y -a pi" ]
+  [ "$(cat "$SKILLS_LOG")" = "$HOME/spaces/acme/tech|remove x -y -a pi" ]
 }
 
 @test "a space's directory replaced by a link: not installed (the check), so no skills run through it" {
   space_def acme tech <<<'skills: [{repo: o/r}]'
   wsm install acme/tech >/dev/null
-  : > "$NPX_LOG"
+  : > "$SKILLS_LOG"
   mv "$HOME/spaces/acme/tech" "$BATS_TEST_TMPDIR/elsewhere"
   ln -s "$BATS_TEST_TMPDIR/elsewhere" "$HOME/spaces/acme/tech"
   ln -sfn "$SD/tech/space.yml" "$BATS_TEST_TMPDIR/elsewhere/space.yml"
   run wsm skill install acme/tech
   [ "$status" -eq 0 ]
   run wsm skill rm -y acme/tech
-  [ ! -s "$NPX_LOG" ]
+  [ ! -s "$SKILLS_LOG" ]
   [ "$(ls_field acme/tech status)" = "not installed" ]
 }
 
@@ -319,11 +321,11 @@ callback() {
   echo copy > "$h/.agents/skills/a/SKILL.md"
   echo mine > "$h/skills/a/SKILL.md"
   printf '{"version":1,"skills":{"a":{"source":"o/r"},"keep":{"source":"x/y"}}}\n' > "$h/skills-lock.json"
-  export NPX_LIST='[{"name":"a","agents":["OpenCode","Claude Code","Unknown Agent"]}]'
-  : > "$NPX_LOG"
+  export SKILLS_LIST='[{"name":"a","agents":["OpenCode","Claude Code","Unknown Agent"]}]'
+  : > "$SKILLS_LOG"
   run wsm skill rm -y acme/tech
   [ "$status" -eq 0 ]
-  [ "$(cat "$NPX_LOG")" = "$h|remove a -y -a opencode claude-code" ]
+  [ "$(cat "$SKILLS_LOG")" = "$h|remove a -y -a opencode claude-code" ]
   [ ! -e "$h/.agents/skills/a" ]
   [ "$(cat "$h/skills/a/SKILL.md")" = mine ]
   [ "$(yq -p json -r '.skills | keys | join(",")' "$h/skills-lock.json")" = keep ]
@@ -358,7 +360,7 @@ EOF
   [ "$(cd -P "$h/.agents/skills/hello" && pwd)" = "$d" ]
   [ "$(cd -P "$h/.claude/skills/hello" && pwd)" = "$d" ]
   [[ "$(readlink "$h/.agents/skills/hello")" != /* ]]
-  run cat "$NPX_LOG"
+  run cat "$SKILLS_LOG"
   [ "${#lines[@]}" -eq 2 ]
   [ "${lines[0]}" = "$h|add owner/repo -y -s one -a claude-code -a pi" ]
   [ "${lines[1]}" = "$h|add other/repo -y -s * -a claude-code -a pi" ]
@@ -394,7 +396,7 @@ EOF
   rm "$h/.claude/skills/hello"
   run wsm skill show acme/tech/hello --json
   [ "$(yq -p json -r '.status + " " + (.links | map(.state) | join(","))' <<< "$output")" = "partial ok,missing" ]
-  export NPX_LIST='[{"name":"one","agents":["Pi","Claude Code"]}]'
+  export SKILLS_LIST='[{"name":"one","agents":["Pi","Claude Code"]}]'
   mkdir -p "$h/.agents/skills/one"
   printf -- '---\nname: one\n---\nOne.\n' > "$h/.agents/skills/one/SKILL.md"
   run wsm skill show acme/tech/one --json
@@ -462,10 +464,10 @@ EOF
   mkdir -p "$h/.agents/skills/hello"
   echo copy > "$h/.agents/skills/hello/SKILL.md"
   printf '{"version":1,"skills":{"hello":{"source":"owner/repo"}}}\n' > "$h/skills-lock.json"
-  export NPX_LIST='[{"name":"hello","agents":["Pi"],"path":"'"$h"'/.agents/skills/hello"}]'
+  export SKILLS_LIST='[{"name":"hello","agents":["Pi"],"path":"'"$h"'/.agents/skills/hello"}]'
   run wsm install acme/tech
   [ "$status" -eq 0 ]
-  [[ "$(cat "$NPX_LOG")" == "$h|remove hello -y -a pi" ]]
+  [[ "$(cat "$SKILLS_LOG")" == "$h|remove hello -y -a pi" ]]
   [ -L "$h/.agents/skills/hello" ]
 }
 

@@ -94,7 +94,7 @@ module Anfs
                },
                mute: {
                  "waiting" => "No agent installed yet: installing one installs it.",
-                 "unknown" => "npx is not there to say (ppm install node)."
+                 "unknown" => "The skills CLI is not there to say (ppm install psm)."
                }
              })
   ].each { KINDS.register(it) }

@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# anfs: agent skills through the third-party skills CLI (npx skills), for psm and wsm.
+# anfs: agent skills through the third-party skills CLI (`skills`, Homebrew's formula), for psm and wsm.
 #
 # The engine psm was built on, with a scope: -g (the global one: ~/.agents/skills and each agent's
 # home) or a directory (a project: <dir>/.agents/skills, <dir>/<agent dir>/skills, and
 # <dir>/skills-lock.json). psm uses -g, wsm a space's directory. What the CLI does in each scope is
 # in packages/psm/AGENTS.md ("What the skills CLI actually does").
 #
-#   anfs_skill_cli        <scope> <args...>     npx skills@$ANFS_SKILLS_CLI_VERSION, stdin closed;
-#                                               -g put before the first option, or run in <dir>
-#   anfs_skill_require                          npx on PATH (node through mise), or 1 with a message
+#   anfs_skill_cli        <scope> <args...>     the skills CLI, stdin closed; -g put before the
+#                                               first option, or run in <dir>
+#   anfs_skill_require                          the skills CLI on PATH (resolved once, into
+#                                               ANFS_SKILL_BIN), or 1 with the install command
 #   anfs_skill_agents                           the agent ids of the installed ppm packages
 #                                               (meta.agent), csv
 #   anfs_skill_package_agents <repo/pkg>        one package's ids, one per line
@@ -69,8 +70,10 @@
 #                                               dangling; anything else stays (also in
 #                                               ANFS_SKILL_EXTRA_PLACES). ANFS_SKILL_GONE: removed
 #
-# Functions only, the bash floor. Messages go through log.sh (the caller's name). The version is
-# ANFS_SKILLS_CLI_VERSION (anfs.env; default latest).
+# Functions only, the bash floor. Messages go through log.sh (the caller's name). The CLI is the
+# `skills` program psm's and wsm's package.yml declare (brew: [skills], Homebrew's formula, which
+# brings node): its version is the formula's, moved only by an upgrade (ppm upgrade), never asked
+# of the npm registry per call. Never npx (anfs-etut4).
 
 # The CLI. </dev/null: it reads stdin, which would otherwise swallow the rows of a loop feeding it.
 # With -g the flag goes before the first option: skill names come before -a, which is variadic.
@@ -78,26 +81,33 @@ anfs_skill_cli() {
   local scope="$1" i
   shift
   local -a args=("$@")
+  anfs_skill_require || return 1
   if [[ "$scope" == -g ]]; then
     for (( i = 0; i < ${#args[@]}; i++ )); do [[ "${args[i]}" != -* ]] || break; done
     args=("${args[@]:0:i}" -g ${args[@]+"${args[@]:i}"})
-    npx --yes "skills@${ANFS_SKILLS_CLI_VERSION:-latest}" "${args[@]}" </dev/null
+    "$ANFS_SKILL_BIN" "${args[@]}" </dev/null
   else
     # A project scope is an existing absolute directory: `cd ""` would leave the CLI in the cwd
     if [[ "$scope" != /?* || ! -d "$scope" ]]; then
       anfs_warn "not a directory to install skills in: '$scope'"
       return 1
     fi
-    ( cd -- "$scope" && exec npx --yes "skills@${ANFS_SKILLS_CLI_VERSION:-latest}" ${args[@]+"${args[@]}"} </dev/null )
+    ( cd -- "$scope" && exec "$ANFS_SKILL_BIN" ${args[@]+"${args[@]}"} </dev/null )
   fi
 }
 
-# node comes from mise via the `node` dependency
+# The skills CLI's path, into ANFS_SKILL_BIN, once per process (not exported: a child resolves its
+# own). Homebrew's bin is on every PATH anfs runs with (a service's too: paths.sh,
+# anfs_service_path). Missing: 1, with the command that installs it (the calling tool's package
+# declares it).
+ANFS_SKILL_BIN=""
 anfs_skill_require() {
-  command -v npx &>/dev/null && return 0
-  if command -v mise &>/dev/null; then eval "$(mise env -s bash 2>/dev/null)" || true; fi
-  command -v npx &>/dev/null && return 0
-  anfs_warn "npx not found — install node first: ppm install node"
+  [[ -z "$ANFS_SKILL_BIN" ]] || return 0
+  ANFS_SKILL_BIN=$(type -P skills) && [[ -n "$ANFS_SKILL_BIN" ]] && return 0
+  ANFS_SKILL_BIN=""
+  local pkg=psm
+  [[ "${CLI_TOOL:-}" != wsm ]] || pkg=wsm
+  anfs_warn "the skills CLI is not installed: ppm install $pkg (Homebrew's skills)"
   return 1
 }
 

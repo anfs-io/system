@@ -178,13 +178,13 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   echo /mk/ >> "$BATS_TEST_TMPDIR/srcs/a/.git/info/exclude"
   mksource a/mk >/dev/null
   commit_all a/mk
-  # an agent ppm installed (ai/tool, meta.agent: tool) and a source's skill lib/hello; npx a stub
+  # an agent ppm installed (ai/tool, meta.agent: tool) and a source's skill lib/hello; skills a stub
   mksource ai >/dev/null
   mkdir -p "$T/srcs/ai/packages/tool" "$XDG_STATE_HOME/ppm/installed/ai" "$T/bin"
   printf 'meta:\n  agent: tool\n' > "$T/srcs/ai/packages/tool/package.yml"
   echo 'version: 0.1.0' > "$XDG_STATE_HOME/ppm/installed/ai/tool.yml"
-  printf '#!/usr/bin/env bash\nshift 2\n[[ "$1" == list ]] && echo "[]"\nexit 0\n' > "$T/bin/npx"
-  chmod +x "$T/bin/npx"
+  printf '#!/usr/bin/env bash\n[[ "$1" == list ]] && echo "[]"\nexit 0\n' > "$T/bin/skills"
+  chmod +x "$T/bin/skills"
   export PATH="$T/bin:$PATH"
   mksource lib >/dev/null
   mkdir -p "$T/srcs/lib/skills/hello"

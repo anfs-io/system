@@ -1749,7 +1749,7 @@ _anfs_report_check_file() {
 _anfs_report_check_skill() {
   local agents have status dir l="$HOME/.agents/skills/$ANFS_REPORT_SKILL"
   _anfs_report_need anfs_skill_load skill.sh
-  # A source's skill is linked (psm, plan resources/03-skills): the links say, no npx needed
+  # A source's skill is linked (psm, plan resources/03-skills): the links say, no skills CLI needed
   if [[ -L "$l" ]]; then
     if ! dir=$(cd -P -- "$l" 2>/dev/null && pwd -P); then
       _anfs_report_row skill fail "$ANFS_REPORT_SKILL: a dangling link (psm prune, then psm install anfs/$ANFS_REPORT_SKILL)"
@@ -1762,7 +1762,7 @@ _anfs_report_check_skill() {
     return 0
   fi
   if ! anfs_skill_require 2>/dev/null; then
-    _anfs_report_row skill fail "npx not found, so the skills CLI cannot say (ppm install node)"
+    _anfs_report_row skill fail "the skills CLI is not installed, so it cannot say (ppm install psm)"
     return 0
   fi
   anfs_skill_load -g

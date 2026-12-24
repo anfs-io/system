@@ -1,9 +1,14 @@
 version: 0.52.0-dev.1
 author: rjayroach
-description: "Agent skills at the user scope: source skills linked live, the rest through npx"
+description: "Agent skills, user scope: source skills linked live, the rest by the skills CLI"
 depends:
   - core
-  - node
+# The skills CLI (lib/anfs/skill.sh runs it for every address no source has): Homebrew's formula,
+# which brings node. Its version is the formula's, moved only by an upgrade (ppm upgrade), never
+# npx's per-call registry lookup (anfs-etut4). wsm declares it too.
+brew:
+  macos: [skills]
+  linux: [skills]
 # sections: its section of a new space.yml, skills: (psm section skills; the space-sections
 # contract, lib/anfs/sections.sh), which wsm new asks for
 # kinds: the kind psm owns (the kinds register, core's lib/anfs/kinds; anfs-k61py: core names none

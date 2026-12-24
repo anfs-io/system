@@ -5,6 +5,11 @@ description: The work space manager (wsm), puts spaces from sources in place
 # are base software.
 depends:
   - core
+# The skills CLI (lib/anfs/skill.sh), for a space's skills that no source has; psm declares it
+# too. Homebrew's formula, which brings node, moved only by an upgrade (anfs-etut4)
+brew:
+  macos: [skills]
+  linux: [skills]
 # The space-sections contract (lib/anfs/sections.sh): wsm's own section of a new space.yml is mcp:,
 # which wsm new asks of wsm section mcp, as of every tool that declares one
 # kinds: the kind wsm owns (the kinds register, core's lib/anfs/kinds; anfs-k61py: core names none

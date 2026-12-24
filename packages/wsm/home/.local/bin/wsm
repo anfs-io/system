@@ -1028,7 +1028,7 @@ under no space is not linked.
                              # each subspace's that inherits them
     - anfs/pmm-images        # a source's skill (psm's addresses): linked,
                              # live, git-excluded
-    - owner/repo:a-skill     # anything else: npx skills (owner/repo
+    - owner/repo:a-skill     # anything else: the skills CLI (owner/repo
                              # alone: every skill)
     - repo: ./skills         # the older form, npx's: a repo (a path
       skills: [a-skill]      # relative to this space.yml), its skills
@@ -2837,14 +2837,14 @@ _skill_names() {
   return 0
 }
 
-# npx, checked once per run; without it a space's skills are skipped with one warning
-NPX_OK=""
-_npx_ok() {
-  if [[ -z "$NPX_OK" ]]; then
-    if anfs_skill_require 2>/dev/null; then NPX_OK=true
-    else NPX_OK=false; warn "npx not found, so the spaces' skills are skipped: ppm install node, then wsm skill install"; fi
+# The skills CLI, checked once per run; without it a space's skills are skipped with one warning
+SKILLS_CLI_OK=""
+_skills_cli_ok() {
+  if [[ -z "$SKILLS_CLI_OK" ]]; then
+    if anfs_skill_require 2>/dev/null; then SKILLS_CLI_OK=true
+    else SKILLS_CLI_OK=false; warn "the skills CLI is not installed, so the spaces' skills are skipped: ppm install wsm, then wsm skill install"; fi
   fi
-  $NPX_OK
+  $SKILLS_CLI_OK
 }
 
 # The agents, once per run (lib/anfs/skill.sh: ppm's packages that declare meta.agent)
@@ -2881,7 +2881,7 @@ _space_skills() {
     return 1
   fi
   [[ ${#SK_LINKS[@]} -eq 0 ]] || _space_skill_links "$id" "$home" || rc=1
-  if [[ ${#SK_ROWS[@]} -gt 0 ]] && _npx_ok; then
+  if [[ ${#SK_ROWS[@]} -gt 0 ]] && _skills_cli_ok; then
     _agents
     if [[ -z "$AGENTS" ]]; then
       echo "  skills: waiting for an agent (installing an agent package installs them)"
@@ -2944,7 +2944,7 @@ _space_skill_links() {
     IFS='|' read -r name dir addr <<< "$row"
     if [[ -d "$home/.agents/skills/$name" && ! -L "$home/.agents/skills/$name" ]]; then
       [[ -n "$lock" ]] || lock=$'\n'$(_skill_lock "$home")$'\n'
-      if [[ "$lock" == *$'\n'"$name$ANFS_US"* ]] && _npx_ok; then
+      if [[ "$lock" == *$'\n'"$name$ANFS_US"* ]] && _skills_cli_ok; then
         anfs_skill_remove "$home" "$name" >/dev/null || warn "skills remove $name in $id failed"
       fi
     fi
@@ -3052,7 +3052,7 @@ _remove_skills() {
   _home_ok "$home" || return 0
   _space_skill_unlinks "$id" "$home" ${want[@]+"${want[@]}"}
   [[ ${#SK_NAMES[@]} -gt 0 ]] || { _skills_tidy "$home"; return 0; }
-  _npx_ok || return 0
+  _skills_cli_ok || return 0
   for n in "${SK_NAMES[@]}"; do
     [[ ${#want[@]} -eq 0 ]] || _in_list "$n" "${want[@]}" || continue
     _in_list "$n" ${names[@]+"${names[@]}"} || names+=("$n")
@@ -7104,7 +7104,7 @@ _skill_list_rows() {
   if [[ -n "${INSTALLED[$id]:-}" ]]; then
     _agents
     if [[ -n "$AGENTS" ]]; then
-      _npx_ok || exit "$EX_UNAVAIL"
+      _skills_cli_ok || exit "$EX_UNAVAIL"
       _home_of "$id"
       _home_ok "$REPLY" || exit "$EX_NOTFOUND"
       anfs_skill_load "$REPLY"
@@ -7171,7 +7171,7 @@ cmd_skill_show() {
       _agents
       if [[ -z "$AGENTS" ]]; then st=waiting
       elif [[ "$name" == '*' ]]; then st='*'
-      elif _npx_ok && _home_ok "$home"; then
+      elif _skills_cli_ok && _home_ok "$home"; then
         anfs_skill_load "$home"
         st=$(anfs_skill_status "$name" "$AGENTS")
       fi
@@ -7340,7 +7340,7 @@ cmd___agents_rm() {
     _home_of "$id"
     home="$REPLY"
     _home_ok "$home" || continue
-    _npx_ok || return 0
+    _skills_cli_ok || return 0
     anfs_skill_load "$home"
     for agent in "$@"; do
       display=$(anfs_skill_display "$agent") || { warn "unknown agent '$agent'"; continue; }

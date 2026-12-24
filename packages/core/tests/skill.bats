@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 # lib/anfs/skill.sh: the skills CLI with a scope (-g or a directory), the agents ppm's trackers
-# declare, and what is installed. npx is a stub that logs its arguments and working directory.
+# declare, and what is installed. skills is a stub that logs its arguments and working directory;
+# npx is one that fails, so a call through npx is a failure (anfs-etut4).
 # Run: bats packages/core/tests/skill.bats
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
@@ -12,30 +13,31 @@ setup() {
   T="$BATS_TEST_TMPDIR"
   export HOME="$T/home"
   export XDG_STATE_HOME="$HOME/.local/state" ANFS_LOG=off
-  unset PPM_STATE_HOME ANFS_SKILLS_CLI_VERSION ANFS_DATA_HOME XDG_DATA_HOME XDG_CONFIG_HOME
+  unset PPM_STATE_HOME ANFS_DATA_HOME XDG_DATA_HOME XDG_CONFIG_HOME
   mkdir -p "$HOME" "$T/bin"
-  cat > "$T/bin/npx" <<'STUB'
+  cat > "$T/bin/skills" <<'STUB'
 #!/usr/bin/env bash
-v="$2"; shift 2
-[[ "$1" == list ]] && { echo "${NPX_LIST:-[]}"; exit 0; }
-printf '%s|%s|%s\n' "$PWD" "$v" "$*" >> "$NPX_LOG"
+[[ "$1" == list ]] && { echo "${SKILLS_LIST:-[]}"; exit 0; }
+printf '%s|%s\n' "$PWD" "$*" >> "$SKILLS_LOG"
 STUB
-  chmod +x "$T/bin/npx"
-  export NPX_LOG="$T/npx.log" PATH="$T/bin:$PATH"
+  printf '#!/usr/bin/env bash\necho "npx $*" >> "$NPX_RAN"; exit 1\n' > "$T/bin/npx"
+  chmod +x "$T/bin/skills" "$T/bin/npx"
+  export SKILLS_LOG="$T/skills.log" NPX_RAN="$T/npx.ran" PATH="$T/bin:$PATH"
   # shellcheck source=/dev/null
   source "$LIB/paths.sh"
   source "$LIB/log.sh"
   source "$LIB/skill.sh"
 }
 
-@test "cli -g: -g before the first option, the version from ANFS_SKILLS_CLI_VERSION" {
+@test "cli -g: -g before the first option; the skills program itself, never npx" {
   anfs_skill_cli -g add /x -y -s a -a pi
-  ANFS_SKILLS_CLI_VERSION=1.7.4 anfs_skill_cli -g remove a b -y -a pi
+  anfs_skill_cli -g remove a b -y -a pi
   anfs_skill_cli -g update
-  run cat "$NPX_LOG"
-  [ "${lines[0]}" = "$PWD|skills@latest|add /x -g -y -s a -a pi" ]
-  [ "${lines[1]}" = "$PWD|skills@1.7.4|remove a b -g -y -a pi" ]
-  [ "${lines[2]}" = "$PWD|skills@latest|update -g" ]
+  run cat "$SKILLS_LOG"
+  [ "${lines[0]}" = "$PWD|add /x -g -y -s a -a pi" ]
+  [ "${lines[1]}" = "$PWD|remove a b -g -y -a pi" ]
+  [ "${lines[2]}" = "$PWD|update -g" ]
+  [ ! -e "$NPX_RAN" ]
 }
 
 @test "cli <dir>: no -g, run in that directory, the caller's cwd unchanged" {
@@ -43,13 +45,30 @@ STUB
   local here="$PWD"
   anfs_skill_cli "$T/space" add /x -y -s a -a pi
   [ "$PWD" = "$here" ]
-  run cat "$NPX_LOG"
-  [ "$output" = "$(cd "$T/space" && pwd)|skills@latest|add /x -y -s a -a pi" ]
+  run cat "$SKILLS_LOG"
+  [ "$output" = "$(cd "$T/space" && pwd)|add /x -y -s a -a pi" ]
   anfs_skill_unlink "$T/space" claude-code a b
   anfs_skill_remove "$T/space" a   # not installed (the list is empty): nothing run
-  run cat "$NPX_LOG"
+  run cat "$SKILLS_LOG"
   [[ "${lines[1]}" == *"|remove a b -y -a claude-code" ]]
   [ "${#lines[@]}" -eq 2 ]
+  [ ! -e "$NPX_RAN" ]
+}
+
+@test "require: the skills program resolved once per process; missing, the install command and 1" {
+  anfs_skill_require
+  [ "$ANFS_SKILL_BIN" = "$T/bin/skills" ]
+  rm "$T/bin/skills"
+  anfs_skill_require            # resolved already: not looked up again
+  ANFS_SKILL_BIN=""
+  PATH="$T/bin:/usr/bin:/bin" run anfs_skill_require
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the skills CLI is not installed: ppm install psm"* ]]
+  CLI_TOOL=wsm PATH="$T/bin:/usr/bin:/bin" run anfs_skill_require
+  [[ "$output" == *"ppm install wsm"* ]]
+  PATH="$T/bin:/usr/bin:/bin" run anfs_skill_cli -g list --json
+  [ "$status" -eq 1 ]
+  [ ! -e "$NPX_RAN" ]           # never npx in its place
 }
 
 @test "agents: meta.agent of installed ppm packages, one or a list, csv and sorted" {
@@ -72,7 +91,7 @@ STUB
 }
 
 @test "status: ok for every agent, partial for some, missing; unknown ids are not ok" {
-  export NPX_LIST='[{"name":"a","agents":["Pi","Claude Code"],"source":""},{"name":"b","agents":["Pi"]}]'
+  export SKILLS_LIST='[{"name":"a","agents":["Pi","Claude Code"],"source":""},{"name":"b","agents":["Pi"]}]'
   anfs_skill_load -g
   [ "$(anfs_skill_status a pi,claude-code)" = ok ]
   [ "$(anfs_skill_status b pi,claude-code)" = partial ]
@@ -82,17 +101,17 @@ STUB
 
 @test "sync_rows: adds what is missing, skips what is there, forces local paths, waits without agents" {
   mkdir -p "$T/space"
-  export NPX_LIST='[{"name":"a","agents":["Pi"]}]'
+  export SKILLS_LIST='[{"name":"a","agents":["Pi"]}]'
   anfs_skill_load "$T/space"
   anfs_skill_sync_rows "$T/space" false pi < <(printf '%s\n' "x|/s|a,b|" "y|o/r|*|" "z|/l|a|")
   [ "$ANFS_SKILL_SYNCED" = 2 ]
   [ "$ANFS_SKILL_CURRENT" = 1 ]
-  run cat "$NPX_LOG"
+  run cat "$SKILLS_LOG"
   [[ "${lines[0]}" == *"|add /s -y -s b -a pi" ]]
   [[ "${lines[1]}" == *"|add o/r -y -s * -a pi" ]]
-  : > "$NPX_LOG"
+  : > "$SKILLS_LOG"
   anfs_skill_sync_rows "$T/space" true pi <<< "z|/l|a|"
-  [[ "$(cat "$NPX_LOG")" == *"|add /l -y -s a -a pi" ]]
+  [[ "$(cat "$SKILLS_LOG")" == *"|add /l -y -s a -a pi" ]]
   anfs_skill_sync_rows "$T/space" true "" <<< "z|/l|a|"
   [ "$ANFS_SKILL_WAITING" = 1 ]
   [ "$ANFS_SKILL_SYNCED" = 0 ]
@@ -108,11 +127,11 @@ STUB
   [ "$status" -eq 1 ]
   run anfs_skill_remove "" a
   [ "$status" -eq 1 ]
-  [ ! -e "$NPX_LOG" ]
+  [ ! -e "$SKILLS_LOG" ]
 }
 
 @test "has: a universal agent the list leaves out counts when the copy is in .agents/skills" {
-  export NPX_LIST='[{"name":"a","agents":["Claude Code"],"path":"/s/.agents/skills/a"},{"name":"b","agents":["Claude Code"],"path":"/s/.claude/skills/b"}]'
+  export SKILLS_LIST='[{"name":"a","agents":["Claude Code"],"path":"/s/.agents/skills/a"},{"name":"b","agents":["Claude Code"],"path":"/s/.claude/skills/b"}]'
   anfs_skill_load -g
   [ "$(anfs_skill_status a pi,claude-code)" = ok ]
   [ "$(anfs_skill_status a opencode)" = ok ]
@@ -126,11 +145,11 @@ STUB
   printf '{"version":3,"skills":{"a":{},"keep":{}},"dismissed":{}}\n' > "$HOME/.agents/.skill-lock.json"
   echo mine > "$T/space/skills/a/SKILL.md"
   echo mine > "$HOME/agent/skills/a/SKILL.md"
-  export NPX_LIST='[{"name":"a","agents":["Claude Code","Pi"]}]'
+  export SKILLS_LIST='[{"name":"a","agents":["Claude Code","Pi"]}]'
   anfs_skill_remove "$T/space" a gone
   [ "${ANFS_SKILL_REMOVED[*]}" = a ]
   anfs_skill_remove -g a
-  run cat "$NPX_LOG"
+  run cat "$SKILLS_LOG"
   [[ "${lines[0]}" == *"|remove a -y -a claude-code pi" ]]
   [[ "${lines[1]}" == *"|remove a -g -y -a claude-code pi" ]]
   [ ! -e "$T/space/.agents/skills/a" ] && [ ! -e "$HOME/.agents/skills/a" ]

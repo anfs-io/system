@@ -5,11 +5,13 @@ commands; this file covers what the code and the usage text can't. The model is 
 `resources/03-skills` (anfs-dev docs), decided 2026-12-14.
 
 The engine is `lib/anfs/skill.sh` (anfs/core): addresses, live links, agent detection, the
-`npx skills` CLI with a scope. Its type-free parts (addresses, links from sources, the install
+skills CLI with a scope. Its type-free parts (addresses, links from sources, the install
 record and `--by`) are `lib/anfs/resource.sh`, the resource standard's library (core AGENTS.md,
 "Resources: the standard"), with the type `skills`; psm's `_rec_*` are thin calls into it. psm runs it at the user scope (`$HOME`, `-g`); wsm runs it with a
-space's directory (core AGENTS.md "wsm: spaces"). The CLI's version is `ANFS_SKILLS_CLI_VERSION`
-in `anfs.env` (default `latest`), for both.
+space's directory (core AGENTS.md "wsm: spaces"). The CLI is Homebrew's `skills` formula, which
+psm's and wsm's package.yml declare (`brew: [skills]`), called directly, never through npx: its
+version is the formula's, moved only by an upgrade (`ppm upgrade`), not asked of the npm registry
+on every call (anfs-etut4).
 
 ## Two origins, one address
 
