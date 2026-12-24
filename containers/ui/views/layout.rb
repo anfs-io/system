@@ -116,6 +116,10 @@ module Views
     # Work's count: what waits on you, from the plugins (PluginNav#count); none in an organisation
     # (the counts are every organisation's)
     def place_count(place) = (@nav.count if place.key == :work && !@org)
+
+    # The installed app's badge (anfs-k8nhl): what waits on you, the plugins' counts (the rail's
+    # Work count, PluginNav#count), every organisation's on every page
+    def badge_count = @nav.count
   end
 
   # The bus's dot in the top bar, and its popover

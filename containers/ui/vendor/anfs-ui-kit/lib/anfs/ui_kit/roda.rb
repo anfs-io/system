@@ -180,7 +180,8 @@ class Roda
           # A plugin's page: a refresh when its command ends, nothing to render here
           content = watch.content || -> {}
           route.halt [200, PageUpdates::HEADERS.dup,
-                      PageUpdates.new(hub: opts[:hub], target: watch.target, keys: watch.keys, &content)]
+                      PageUpdates.new(hub: opts[:hub], target: watch.target, keys: watch.keys,
+                                      served: Anfs::UIKit.boot, &content)]
         end
 
         # A plugin's page has no part to render: a change is a refresh of the whole page (PageUpdates)

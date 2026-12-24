@@ -91,7 +91,8 @@ module Views
         rows = Array(@messages.rows)
         return p(class: "mt-6 text-sm text-muted-foreground") { "No message waits on you." } if rows.empty?
 
-        h2(class: "mt-6 text-base font-semibold") { "Messages for you" }
+        # its id the installed app's Messages shortcut's (anfs/ui's manifest: /admin/items/waiting#messages)
+        h2(id: "messages", class: "mt-6 text-base font-semibold") { "Messages for you" }
         p(class: "muted") do
           plain "Answered with "
           code { "agm message answer <id>" }

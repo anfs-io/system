@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "securerandom"
+
 module Anfs
   # The toolkit's settings, one set per process (each app is its own process): what an app is
   # called and where its own files are, which the shared parts read instead of naming anfs's ui.
@@ -50,9 +52,13 @@ module Anfs
     VIEWS = File.join(ROOT, "lib", "views")
 
     @config = Config.new
+    # This process, for a page to tell it from another (anfs-k8nhl): the page's served value
+    # (Views::Shell), what the page updates send when they connect (Anfs::PageUpdates) and the
+    # Restart's poll (Anfs::Restart#boot). Another process is a new version, or a restart.
+    @boot = SecureRandom.hex(6)
 
     class << self
-      attr_reader :config
+      attr_reader :config, :boot
 
       def configure(**settings) = (@config = Config.new(**@config.to_h, **settings))
 

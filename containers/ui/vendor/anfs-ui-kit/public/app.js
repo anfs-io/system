@@ -1,6 +1,8 @@
 import "./vendor/turbo.js"
 import { Application } from "./vendor/stimulus.js"
+import { registerWorker } from "./pwa.js"
 import AccordionController from "./controllers/accordion_controller.js"
+import BadgeController from "./controllers/badge_controller.js"
 import CopyController from "./controllers/copy_controller.js"
 import DiagramController from "./controllers/diagram_controller.js"
 import DismissController from "./controllers/dismiss_controller.js"
@@ -12,8 +14,10 @@ import HistoryController from "./controllers/history_controller.js"
 import KeysController from "./controllers/keys_controller.js"
 import LinkStatusController from "./controllers/link_status_controller.js"
 import LocalTimeController from "./controllers/local_time_controller.js"
+import PushController from "./controllers/push_controller.js"
 import BannerController from "./controllers/banner_controller.js"
 import RailController from "./controllers/rail_controller.js"
+import ReloadController from "./controllers/reload_controller.js"
 import RestartController from "./controllers/restart_controller.js"
 import SearchClearController from "./controllers/search_clear_controller.js"
 import SortController from "./controllers/sort_controller.js"
@@ -29,6 +33,7 @@ import RubyUiToggleController from "./controllers/ruby_ui/toggle_controller.js"
 // and registers its controllers named <plugin>--<name> (items--board).
 export const application = Application.start()
 application.register("accordion", AccordionController)
+application.register("badge", BadgeController)
 application.register("copy", CopyController)
 application.register("diagram", DiagramController)
 application.register("dismiss", DismissController)
@@ -40,8 +45,10 @@ application.register("history", HistoryController)
 application.register("keys", KeysController)
 application.register("link-status", LinkStatusController)
 application.register("local-time", LocalTimeController)
+application.register("push", PushController)
 application.register("banner", BannerController)
 application.register("rail", RailController)
+application.register("reload", ReloadController)
 application.register("restart", RestartController)
 application.register("search-clear", SearchClearController)
 application.register("sort", SortController)
@@ -53,3 +60,7 @@ application.register("ruby-ui--combobox", RubyUiComboboxController)
 application.register("ruby-ui--dropdown-menu", RubyUiDropdownMenuController)
 application.register("ruby-ui--theme-toggle", RubyUiThemeToggleController)
 application.register("ruby-ui--toggle", RubyUiToggleController)
+
+// The installed web app's service worker (public/sw.js: the assets by content, the offline page,
+// push notifications), where the browser has them in a secure context
+registerWorker(navigator, window)

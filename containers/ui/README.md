@@ -77,6 +77,21 @@ The ui is styled by Tailwind CSS 4 and [ruby_ui](https://rubyui.com)'s Phlex com
 - **Release**: the CSS is built at image build (`public/tailwind.css`) **and again at every start**, because plugins are mounted at `/plugins` when the container runs, after the image was built: a CSS built only at image build would miss every plugin's classes. The image's build is the fallback when the start's fails (`Anfs::Styles.file`); with neither, the pages have app.css alone.
 - **ruby_ui** (1.6, with `tailwind_merge`): its gem's own require defines nothing (its generator is Rails-only), so `lib/anfs/ruby_ui.rb` makes `RubyUI` a `Phlex::Kit` and requires every component from the gem (not `Codeblock`, which needs rouge). A view does `include RubyUI` and calls them by name, `Badge(variant: :outline, size: :sm, class: "px-0") { "ready" }` (classes merged: yours win), or `render RubyUI::Badge.new(...)`. A component's Stimulus controller works only when it is copied from the gem into `public/controllers/ruby_ui/` (imports pointed at `public/vendor/`, no import map) and registered in `app.js` as `ruby-ui--<name>`; until then its `data-action`s do nothing. Copied: `combobox` (with `@floating-ui/dom`, vendored in `public/vendor/floating-ui/`), `toggle`, `dropdown_menu` (System's menu; one change, marked: Escape closes it) and `theme_toggle` (the nav's dark/light switch: `.dark` or `.light` on `<html>`, kept in `localStorage.theme`, put back before the paint by `public/theme.js`; none chosen is the system's). Known gaps of 1.6: DataTableSearch's controller submits only on `input` (a select needs your own), DataTable's frame takes no attributes (render the `turbo-frame` yourself for `data-turbo-action="advance"`), its sort and page links target `_top`, DataTableSortHead replaces `class` instead of merging, its pagy adapter calls `pagy.items` (gone in pagy 9).
 
+## The installed app
+
+The ui is an installable web app (anfs-k8nhl; how to install it: core's docs,
+`guides/dashboard-app.md`, in Help). `public/manifest.webmanifest` has its icons and two shortcuts
+(Waiting on you, Messages: `/admin/items/waiting`, `#messages`); `public/offline.html` is the page
+the toolkit's service worker shows when the ui does not answer (`anfs ui start`). The rest is the
+toolkit's (its README, "An app on it"): the badge is `Views::Layout#badge_count`, what waits on you
+(the rail's Work count, every organisation's); an open page reloads itself at a quiet moment when
+another process serves the ui (a new version, a restart). Notifications (`/admin/notifications`,
+`views/notifications.rb`, in Observe) is `anfs notify`'s web-push channel: it reads `anfs notify
+show` and `anfs notify subscription list`; "Notify me here" (the toolkit's push controller) POSTs
+the browser's subscription to `/admin/notifications/subscriptions`, which calls `anfs notify
+subscription create` through the toolkit API, and DELETE (its endpoint, or a row's id: the first 12
+hex of the endpoint's SHA-256) calls `anfs notify subscription remove`; both guarded as every write.
+
 ## Plugins
 
 Other packages add pages (anfs-skck). A package declares `meta: {ui: {plugin: <dir>}}` in its package.yml (a directory inside it, not under `home/`; anfs/dsm's `ui/` is the records pages, Items and the rest, and anfs/agm's adds a space's hooks and guard to its page); `container.yml`'s `plugins: ui.plugin` has pcm mount each installed one read-only at `/plugins/<source>/<package>` and list them in `ANFS_UI_PLUGINS` (core AGENTS.md "pcm: containers"). Installing or removing one takes `pcm up ui` (the container is recreated). A plugin's directory:

@@ -17,7 +17,12 @@ module Views
   #
   # An app subclasses it and overrides the hooks (private): places (Place: the top bar's and the tab
   # bar's), rail_menu (a Rail::Menu, nil for none), logo, after_brand, indicators, top_place,
-  # count, tab_href, brand_href, and the class's place_of (which place a show is in).
+  # count, tab_href, brand_href, badge_count, and the class's place_of (which place a show is in).
+  #
+  # The installed web app (anfs-k8nhl): <body>'s badge controller puts badge_count on the app's icon
+  # (the Badging API) on every render; its reload controller reloads the page at a quiet moment
+  # when another process serves the app (Views::Served, Anfs::UIKit.boot); the service worker
+  # (public/sw.js, registered by app.js) keeps the assets by content and the offline page.
   #
   # Every page has the keyboard layer (public/controllers/keys_controller.js): J/K move through a
   # page's rows, Enter opens one, / goes to the filter, ? lists the page's keys, Esc leaves a field
@@ -77,7 +82,8 @@ module Views
       doctype
       html(lang: "en") do
         head { head_tags }
-        body(data: { controller: "keys link-status" }, class: rail_menu ? "md:pl-14 lg:pl-60" : nil) do
+        body(data: { controller: "keys link-status badge reload", badge_count_value: badge_count.to_i,
+                     reload_served_value: Anfs::UIKit.boot }, class: rail_menu ? "md:pl-14 lg:pl-60" : nil) do
           a(href: "#main", class: "skip-link") { "Skip to content" }
           top_bar
           rail
@@ -87,6 +93,7 @@ module Views
           end
           tab_bar
           render KeysHelp.new
+          render Served.new(Anfs::UIKit.boot)
           updates_source if @updates
         end
       end
@@ -122,6 +129,9 @@ module Views
 
     # Where a place's tab goes on a phone
     def tab_href(place) = place.href
+
+    # The number on the installed app's icon (what waits on the person), or nil for none
+    def badge_count = nil
 
     def brand_href = "/"
 

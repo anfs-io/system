@@ -67,6 +67,9 @@ do.
 - [Release a set of repos together](guides/releases.md): you want your repositories released as
   one version, each tagged in order with the notes checked against the work, and a release that
   stops halfway to pick up where it stopped.
+- [Put the dashboard in your Dock and on your phone](guides/dashboard-app.md): you want the
+  dashboard as an app of its own on your Mac, your Debian desktop or your iPhone, the count of
+  what waits on you on its icon, and a notification when a message or an approval waits.
 - [See what your dashboard is doing](guides/dashboard-telemetry.md): you want to know why a
   dashboard page was slow or failed: a trace of every page, a log line that leads to it, and
   every error grouped with the line of code it came from, all on your own machine.

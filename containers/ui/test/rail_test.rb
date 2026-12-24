@@ -32,7 +32,7 @@ class RailMenuTest < UiTest
     assert_equal %w[Work Toolkit Observe], sections.map(&:label)
     assert_equal %w[Spaces Items Documents], labels(sections[0])
     assert_equal %w[Packages Containers Images Machines Sources Stacks Repositories Skills], labels(sections[1])
-    assert_equal %w[Events Telemetry], labels(sections[2])
+    assert_equal %w[Events Notifications Telemetry], labels(sections[2])
   end
 
   test "nests a nav's block as its children, any depth, and keeps every nav for the counts and the home" do
@@ -88,7 +88,7 @@ class RailMenuTest < UiTest
     end
     observe = menu(hosts).sections.last
 
-    assert_equal %w[Hosts Broken Events Telemetry], labels(observe)
+    assert_equal %w[Hosts Broken Events Notifications Telemetry], labels(observe)
     assert_equal %w[mini sapphire], observe.entries.first.children.map(&:label)
     assert_equal ["Packages"], observe.entries.first.children.first.children.map(&:label)
     assert_equal [], observe.entries[1].children
@@ -157,7 +157,8 @@ class CollectionMenuTest < UiTest
 
     assert_equal %w[Agents Core], m.sections.map(&:label)
     assert_equal %w[Overview Spaces Repositories Skills Items Documents], labels(m.sections[0])
-    assert_equal %w[Overview Packages Containers Images Machines Sources Stacks Events Telemetry], labels(m.sections[1])
+    assert_equal %w[Overview Packages Containers Images Machines Sources Stacks Events Notifications Telemetry],
+                 labels(m.sections[1])
     assert_equal "/admin/collections/agents", m.current.href
   end
 

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Not answering</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/offline.css">
+  <script src="/offline.js" defer></script>
+</head>
+<body>
+  <!-- The service worker's page when the app's host does not answer (sw.js). An app's own
+       public/offline.html says its command; this is the toolkit's, for an app with none. -->
+  <main>
+    <img src="/icon.svg" alt="" width="48" height="48">
+    <h1>The app is not answering</h1>
+    <p>Its host did not answer. Start it again on that computer, or check this device's connection to it.</p>
+    <p class="quiet" id="offline-status">This page tries again every few seconds, and opens the app when it answers.</p>
+    <p><a href="">Try again</a></p>
+  </main>
+</body>
+</html>

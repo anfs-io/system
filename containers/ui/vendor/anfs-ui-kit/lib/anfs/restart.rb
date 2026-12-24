@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "securerandom"
-
 module Anfs
   # The stale banner's Restart (anfs-zpilh): `pcm down ui`, then `pcm up ui` (natively, anfs-0ha10:
   # `anfs ui restart`, Anfs::UIKit's restart_calls), run on the host as one
@@ -33,7 +31,7 @@ module Anfs
       def failed? = status == "failed"
     end
 
-    # boot: this process, for the page's poll (a new one is the restart done)
+    # boot: this process (Anfs::UIKit.boot), for the page's poll (a new one is the restart done)
     attr_reader :boot
 
     def initialize(rpc: RPC.new, every: 3, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
@@ -42,7 +40,7 @@ module Anfs
       @every = every
       @clock = clock
       @started_at = started_at
-      @boot = SecureRandom.hex(6)
+      @boot = UIKit.boot
       @mutex = Mutex.new
       @state = nil
       @checked_at = nil

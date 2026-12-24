@@ -18,6 +18,7 @@ not confirmed by the person).
 | List and show page parts: facets, the filter sidebar, sortable tables, the pager, crumbs, markdown, panels, row actions, jobs | `lib/anfs/{facets,sort,pager,store,jobs}.rb`, `lib/views/*` |
 | The layout: `Views::Shell` (top bar, tab bar, rail, keys help, theme) and its hooks; the rail (`Views::Rail`, `Rail::Menu`) and the plugins' nav (`Views::PluginNav`) | `lib/views/shell.rb`, `lib/views/rail.rb`, `lib/views/plugin_nav.rb` |
 | The theme and the scripts: Tailwind's entry, app.css, the Stimulus controllers, Turbo, the vendored libraries | `assets/app.tailwind.css`, `public/` |
+| The installed web app (anfs-k8nhl): the badge (`badge_count` on the icon), the reload when another process serves the app (`Anfs::UIKit.boot`, `Views::Served`, sent by the page updates on connect), the service worker (the assets by content, the offline page, push notifications), "Notify me here" (the push controller) | `public/pwa.js`, `public/sw.js`, `public/offline.*`, `public/controllers/{badge,reload,push}_controller.js` |
 | Health and telemetry: the request log, OpenTelemetry traces and logs, GlitchTip's errors, the Telemetry page | `lib/anfs/telemetry*.rb`, `lib/anfs/error_reports.rb`, `lib/views/telemetry.rb` |
 | The reloader's side: what is stale (`Anfs::Stale`), the restart (`Anfs::Restart`) | `lib/anfs/stale.rb`, `lib/anfs/restart.rb` |
 | Test support: FakeTools, ManualClock, FakeJobs, Latch, UiTest | `lib/anfs/ui_kit/testing.rb` |
@@ -65,10 +66,18 @@ end
 ```
 
 The layout subclasses `Views::Shell` and overrides its hooks: `places`, `rail_menu`, `logo`,
-`after_brand`, `indicators`, `top_place`, `place_count`, `tab_href`, `brand_href`, `search`.
+`after_brand`, `indicators`, `top_place`, `place_count`, `tab_href`, `brand_href`, `search`,
+`badge_count` (the number on the installed app's icon; none: cleared).
 `test/support/mini_app.rb` is the smallest such app; kernel's `containers/fleet-ui` a real one.
 
-The app's `public/` is served before the toolkit's: its icons and manifest are its own.
+The app's `public/` is served before the toolkit's: its icons and manifest are its own, and so is
+its `offline.html` (the service worker's page when the host does not answer: say the app's own
+command to start it). The service worker keeps only assets linked by their content and the
+offline page's files; a page with data is never kept. Push: a page with the push controller
+(`data-controller="push"`, `data-push-key-value` the host's VAPID public key,
+`data-push-url-value` the app's route that POSTs `{endpoint, p256dh, auth, label}` and DELETEs
+`{endpoint}`, a `button` target with `push#toggle`, a `status` target); the worker shows a push's
+`{title, link}` and opens the link on this origin only.
 
 ## Plugins
 

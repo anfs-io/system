@@ -90,15 +90,15 @@ class AppHomeAndPlacesTest < AppPagesTest
     assert_equal [["/admin", "Admin"], ["/admin/spaces", "Spaces"], ["/admin/packages", "Packages"],
                   ["/admin/containers", "Containers"], ["/admin/images", "Images"], ["/admin/machines", "Machines"],
                   ["/admin/sources", "Sources"], ["/admin/stacks", "Stacks"], ["/admin/repos", "Repositories"],
-                  ["/admin/skills", "Skills"], ["/admin/events", "Events"], ["/admin/telemetry", "Telemetry"],
-                  ["/help", "Help"]],
+                  ["/admin/skills", "Skills"], ["/admin/events", "Events"], ["/admin/notifications", "Notifications"],
+                  ["/admin/telemetry", "Telemetry"], ["/help", "Help"]],
                  rail.scan(/<a href="([^"]+)" class="rail-link"[^>]* title="([^"]+)"/)
     headings = rail.scan(/<p id="rail-section-[a-z]+" class="rail-heading">([^<]+)</).flatten
     assert_equal %w[Work Toolkit Observe], headings
     assert_match %r{<a href="/admin/events" class="rail-link" aria-current="page"}, rail
     foot = rail[%r{<div class="rail-foot" data-rail-foot="">.*?</div>}m]
     assert_has foot, '<a href="/help" class="rail-link"', 'title="Help"' # the profile, later
-    assert_has body, '<body data-controller="keys link-status" class="md:pl-14 lg:pl-60">'
+    assert_has body, '<body data-controller="keys link-status badge reload"', 'class="md:pl-14 lg:pl-60">'
     history = body[%r{<div class="app-history".*?</div>}m]
     assert_has history, 'data-controller="history"'
     assert_equal [["Back", "Back (⌘[)", "back"], ["Forward", "Forward (⌘])", "forward"],

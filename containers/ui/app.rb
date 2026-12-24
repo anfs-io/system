@@ -15,6 +15,7 @@ require_relative "views/skills"
 require_relative "views/spaces"
 require_relative "views/organization"
 require_relative "views/organization_home"
+require_relative "views/notifications"
 require_relative "organization_routes"
 
 class App < Roda
@@ -85,6 +86,8 @@ class App < Roda
   # The kinds whose page is the shared list page (Views::ListPage, anfs-ewljy), not a Panel: the
   # page is refreshed whole as its list changes, and a row's action answers with that refresh
   LIST_PAGES = %w[skills spaces].freeze
+  # The most a push controller's JSON body may be (an endpoint, two keys, a label: Notifications)
+  JSON_MAX = 8192
   # The pages refreshed whole, and the hub keys each follows: the list pages, and a space's page
   # (its repositories are another kind's)
   WHOLE_PAGES = LIST_PAGES.to_h { [it, [it]] }.merge("space" => %w[spaces repos]).freeze
@@ -157,6 +160,16 @@ class App < Roda
 
         layout(collection.label, "collection-#{key}", collection_page(collection), updates: false)
       end
+      # Notifications (anfs-k8nhl): this host's push, anfs notify's web-push channel; the push
+      # controller's JSON writes (POST its subscription, DELETE its endpoint), a row's Remove
+      r.on "notifications" do
+        r.get(true) { layout(Views::Notifications::TITLE, "notifications", notifications_page, updates: false) }
+        r.on "subscriptions" do
+          r.post(true) { subscribe! }
+          r.delete(true) { unsubscribe!(Views::Notifications.id_of(json_body["endpoint"])) }
+          r.delete(/(\h{12})/) { |id| unsubscribe!(id, refresh: true) }
+        end
+      end
       r.on "events" do
         r.get(true) { layout("Events", "events", events_page) }
         r.get(:event_id) { |id| event_page(id) }
@@ -215,6 +228,53 @@ class App < Roda
 
   def rpc = opts[:rpc]
   def bus = opts[:bus_status].current
+
+  # Notifications: anfs notify show (push ready, the host's public key) and its subscriptions, at once
+  def notifications_page
+    show, list = Anfs::Concurrent.map(%w[anfs.notify.show anfs.notify.subscription.list]) { rpc.call(it) }
+    Views::Notifications.new(show:, list:, may_act: may_act?)
+  end
+
+  # The request's JSON object, {} for none or anything else
+  def json_body
+    @json_body ||= begin
+      text = request.body.read(JSON_MAX + 1).to_s
+      parsed = text.bytesize > JSON_MAX ? {} : JSON.parse(text)
+      parsed.is_a?(Hash) ? parsed : {}
+    rescue JSON::ParserError
+      {}
+    end
+  end
+
+  # The push controller's subscription, written through the toolkit API (anfs notify subscription
+  # create): guarded as every write (may act, same origin, the CSRF token); its id, else why not
+  def subscribe!
+    refuse(403) unless may_act? && same_origin?
+    check_csrf!
+    params = %w[endpoint p256dh auth label].to_h { [it, json_body[it].to_s] }
+    refuse(400) if params.values_at("endpoint", "p256dh", "auth").any?(&:empty?)
+
+    answer(rpc.call("anfs.notify.subscription.create", params.merge("yes" => true)), 201)
+  end
+
+  # Stop notifying one (anfs notify subscription remove): the push controller's (JSON) or a row's
+  # Remove (refresh: the page, morphed)
+  def unsubscribe!(id, refresh: false)
+    refuse(403) unless may_act? && same_origin?
+    check_csrf!
+    result = rpc.call("anfs.notify.subscription.remove", { "id" => id, "yes" => true })
+    return answer(result, 200) unless refresh
+
+    response["content-type"] = TURBO_STREAM
+    PageUpdates::REFRESH
+  end
+
+  # A JSON answer: {"ok": true} with the status, else {"error": ...} and 422
+  def answer(result, status)
+    response["content-type"] = "application/json"
+    response.status = result.ok? ? status : 422
+    JSON.generate(result.ok? ? { ok: true } : { error: result.error.to_s })
+  end
 
   # params: the page's query (a long list's page, per, filter: Anfs::Pager), the same from the page
   # and from its page updates (the layout puts the page's query on the updates' address)
