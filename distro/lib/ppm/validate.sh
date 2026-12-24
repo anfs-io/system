@@ -4,7 +4,7 @@
 # group's default: `ppm validate pcm`). Read-only, static.
 #
 # THE MANIFEST, every package's (one yq for them all): package.yml (fail: none, it does not parse,
-# it is no YAML map, no version), categories (fail: not a list), description (fail: not one line of text; none (skip) or 80 characters or more (warn):
+# it is no YAML map; none has no version until vrm freeze sets it: ok), categories (fail: not a list), description (fail: not one line of text; none (skip) or 80 characters or more (warn):
 # a package's SHOULD, a tool's MUST (fail: one that ships a command in home/.local/bin); warn: not
 # quoted, a SHOULD), anfs.min (when given: warn when it is above the anfs the package is developed against,
 # which ppm install then refuses; skip when that is not known). That anfs: the package's own
@@ -102,7 +102,8 @@ _ppm_v_manifest() {
     anfs_finding "$id" package.yml fail "not a YAML map (${root:-empty})" file="$meta"
     return 1
   fi
-  if [[ -z "$ver" ]]; then anfs_finding "$id" package.yml fail "no version:" file="$meta" field=version
+  # a new package has none until the release (vrm freeze sets every manifest's: anfs-0iq1y)
+  if [[ -z "$ver" ]]; then anfs_finding "$id" package.yml ok "parses, no version yet (vrm freeze sets it)" file="$meta" field=version
   else anfs_finding "$id" package.yml ok "parses, version $ver" file="$meta"
   fi
   case "$cats" in

@@ -153,11 +153,11 @@ directory:
 - `ppm git history show <commit>`: each package the commit changed, its version's change.
 - `ppm git check pre-commit` (the hook runner calls it when the index changes a package): core's,
   `ppm validate package --staged` in the validate group's rows, so a staged `package.yml` that is
-  no YAML map, has no version, a `categories` that is no list or a `description` not one line, or
+  no YAML map, a `categories` that is no list or a `description` not one line, or
   a package's `package.yml` deleted alone, is refused.
 
 `ppm validate package [pkg...]` (`ppm validate [pkg...]`: the group's default) checks each
-package's manifest (`package.yml`: there, it parses as a YAML map, with a version; `categories`: a list; `description`: one quoted line under
+package's manifest (`package.yml`: there, it parses as a YAML map; no version yet is ok, vrm freeze sets it; `categories`: a list; `description`: one quoted line under
 80, a MUST for a package that ships a command, optional otherwise; `anfs.min`: at or below the anfs
 it is developed against) and its layer (`meta: {layer: ...}`: core, agents, common,
 agents-extensions, fleet, fleet-extensions, person) against what it depends on: a layer depends on

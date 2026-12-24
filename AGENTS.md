@@ -1705,7 +1705,7 @@ aligned, on stderr with the counts and `next:` (nothing when all are ok); a `fai
   git check pre-commit` runs each kind the tool keeps as `validate <noun> --staged` does, in its
   own process, on the records the index changes (a resource whose manifest is deleted alone too:
   `ppm validate package` fails it, "no package.yml"; one removed whole is not looked at). ppm's
-  are its packages' manifests (`ppm validate package`: a YAML map, a version, categories a list,
+  are its packages' manifests (`ppm validate package`: a YAML map, categories a list,
   description one line); dsm's its items' and units' own rules (`dsm validate item|unit`: front
   matter, type, id, title, kind, state, objective, fields; the store's, refs and git, are `dsm
   validate store`'s, which was `dsm lint`). A tool's rules are its `cli_validate_<noun>`;

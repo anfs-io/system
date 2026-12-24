@@ -242,16 +242,17 @@ co() {
   [ "$(wc -l <<< "$output" | tr -d ' ')" = 3 ]
 }
 
-@test "a directory: no version, no description, one too long, not quoted, not one line; anfs.min above warns" {
+@test "a directory: no version (ok: the freeze's), no description, one too long, not quoted, not one line; anfs.min above warns" {
   co nover 'description: "x"'
   co nodesc 'version: 1.0.0'
   co long 'version: 1.0.0' "description: \"$(printf 'x%.0s' {1..80})\""
   co bare 'version: 1.0.0' 'description: plain words'
   co list 'version: 1.0.0' 'description: [a, b]'
   co ahead 'version: 1.0.0' 'description: "d"' 'meta: {anfs: {min: 0.6.0}}'
+  # no version yet: the release's (vrm freeze), not a fault
   run validate "$T/co/packages/nover"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *$'\tpackage.yml\tfail\tno version:'* ]]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\tpackage.yml\tok\tparses, no version yet (vrm freeze sets it)'* ]]
   run validate "$T/co/packages/nodesc"
   [ "$status" -eq 0 ]
   [[ "$output" == *$'\tdescription\tskip\tno description: (optional)'* ]]
