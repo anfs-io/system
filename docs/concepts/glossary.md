@@ -378,6 +378,14 @@ says what it is there for.
 
 - See: [Overview](../architecture/overview.md#agents)
 
+### agent session
+
+One run of an agent, from its start to its stop: a conversation you started, or a run anfsd
+started for an event.
+
+- Avoid: session on its own (tmux, herdr, ssh and the dashboard have sessions too; agm's own help may say it)
+- See: [Overview](../architecture/overview.md#agents)
+
 ### harness
 
 The program an agent runs in and acts through, such as Claude Code, OpenCode or Pi: a package
