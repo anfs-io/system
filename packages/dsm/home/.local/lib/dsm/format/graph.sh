@@ -104,15 +104,17 @@ _gr_ext() {
 }
 
 # The graph's awk: lines X<US>entry (an entry of another store that is satisfied), R<US>entry<US>id
-# (this store's own item, qualified: read as its id), then I<US>id<US>state<US>after (the store's
-# items); out D<US>id<US>blocked<US>by<US>depth<US>unblocks<US>cycle
-# per item and C<US>ids per cycle. ONLY=<id> (dsm show's): its D line alone, its cycle false
-# unread (no C lines): its depth and unblocks walk its own chains, not every item's
+# (this store's own item, qualified: read as its id), O<US>id (an item whose D line alone is
+# wanted: dsm list's page), then I<US>id<US>state<US>after (the store's items); out
+# D<US>id<US>blocked<US>by<US>depth<US>unblocks<US>cycle per item and C<US>ids per cycle. ONLY=<id>
+# (dsm show's), or O lines (dsm list's page): their D lines alone, the cycle false unread (no C
+# lines): their depth and unblocks walk their own chains, not every item's
 # shellcheck disable=SC2016
 _GR_AWK='
 BEGIN { FS = US }
 $1 == "X" { ext[$2] = 1; next }
 $1 == "R" { rew[$2] = $3; next }
+$1 == "O" { only[$2] = 1; nonly++; next }
 $1 == "I" { n++; ids[n] = $2; st[$2] = $3; af[$2] = $4; known[$2] = 1; next }
 function dfs(x, d,   j, y, i, path, key, m, a, s) {
   color[x] = 1; stack[d] = x; pos[x] = d
@@ -162,10 +164,10 @@ END {
     }
     blk[x] = by
   }
-  if (ONLY == "") for (k = 1; k <= n; k++) if (!color[ids[k]]) dfs(ids[k], 0)
+  if (ONLY == "" && !nonly) for (k = 1; k <= n; k++) if (!color[ids[k]]) dfs(ids[k], 0)
   for (k = 1; k <= n; k++) {
     x = ids[k]
-    if (ONLY != "" && x != ONLY) continue
+    if ((ONLY != "" && x != ONLY) || (nonly && !(x in only))) continue
     d = ""; u = ""
     if (open[x]) {
       d = depthof(x)

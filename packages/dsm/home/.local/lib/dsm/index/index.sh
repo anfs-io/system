@@ -1332,6 +1332,53 @@ END {
 }
 '
 
+# What the graph derives (blocked, blocked_by, depth, unblocks) is worked out for the page's rows
+# only (anfs-2osq0: _idx_graph_for, as dsm show does for one item; 20k items no longer derived to
+# show 50) when <sqlpage> is true (the query pages: every filter in the WHERE, no --sort) with a
+# --limit, and no filter or --sort names a derived key. Else for every item, before the query
+# (_idx_derived): a filter on one (--unblocked: blocked false) is then right for every candidate,
+# and the page is made after it. 0 for the page's rows only
+_idx_drv_page() {
+  local k
+  [[ "$1" == true && -n "${CLI_LIMIT:-}" ]] || return 1
+  for k in blocked blocked_by depth unblocks; do
+    [[ -z "${CLI_FILTER[$k]+x}" && ",${CLI_SORT:-}," != *",$k,"* && ",${CLI_SORT:-}," != *",-$k,"* ]] || return 1
+  done
+  return 0
+}
+
+# The list query's drv and drv_by (IDX_DRV_SQL): none when <page> is true (_idx_drv_page: the
+# page's rows get theirs after the query, _idx_drv_json and _idx_drv_row), else every item's
+# (_idx_derived), worked out once a store
+_idx_drv_ready() {
+  IDX_DRV_SQL=""
+  [[ "$1" != true ]] || return 0
+  if [[ "${IDX_DRV_FOR:-}" != "$FMT_SRC" ]]; then
+    anfs_debug "list: the graph derived for every item"
+    _idx_derived
+    IDX_DRV_ALL="$IDX_DRV_SQL" IDX_DRV_FOR="$FMT_SRC"
+  fi
+  IDX_DRV_SQL="$IDX_DRV_ALL"
+}
+
+# Item <id>'s derived keys as the end of its JSON object (after _idx_graph_for), into REPLY:
+# ,"blocked":..,"blocked_by":[..],"depth":..,"unblocks":.. as the query's drv gives them
+_idx_drv_json() {
+  local id="$1" w by=""
+  local -a ws=()
+  read -ra ws <<< "${DV_BY[$id]:-}"
+  for w in ${ws[@]+"${ws[@]}"}; do _anfs_json_q "$w"; by+="${by:+,}$REPLY"; done
+  REPLY=",\"blocked\":${DV_BLOCKED[$id]:-false},\"blocked_by\":[$by],\"depth\":${DV_DEPTH[$id]:-null},\"unblocks\":${DV_UNBLOCKS[$id]:-null}"
+}
+
+# A list row (_idx_row_cols' fields, US-separated) with its last four, the derived keys, item
+# <id>'s (after _idx_graph_for), into REPLY
+_idx_drv_row() {
+  local r="$2"
+  r="${r%"$US"*}" r="${r%"$US"*}" r="${r%"$US"*}" r="${r%"$US"*}"
+  REPLY="$r$US${DV_BLOCKED[$1]:-false}$US${DV_BY[$1]:-}$US${DV_DEPTH[$1]:-}$US${DV_UNBLOCKS[$1]:-}"
+}
+
 # dsm list from the index: brought current first. The list's filters are the query's WHERE
 # (_idx_where; one SQL cannot say is anfs_table's, over what the WHERE kept), its page the query's
 # too (--after and --limit: the rows after the cursor's path and id, ORDER BY path, LIMIT) when
@@ -1408,13 +1455,15 @@ _idx_list_page() {
 # distinct value of the fields it reads (the filtered keys', the first's for a pattern; the others
 # left empty), over the rows the WHERE kept
 _idx_json_lines() {
-  local page="${1:-false}" sql rows line p k i r n
+  local page="${1:-false}" sql rows line p k i r n o
   local -a keys=() cols=() lines=()
   local -A want=() kept=()
   IDX_JL_ANY="" IDX_NEXT=""
   _idx_list_where
   IDX_PAGE="" IDX_LIM=""
   ! $page || _idx_list_page
+  if _idx_drv_page "$page"; then IDX_DRV_PG=true; else IDX_DRV_PG=false; fi
+  _idx_drv_ready "$IDX_DRV_PG"
   if anfs_list_filtering && ! $IDX_WHERE_ALL; then
     read -ra keys <<< "${CLI_TABLE_KEYS[${CLI_COMMAND:-}]:-}"
     for k in "${!CLI_FILTER[@]}"; do want[$k]=1; done
@@ -1448,12 +1497,14 @@ SELECT $(_idx_json_obj), ${p%, } FROM out WHERE $IDX_WHERE ORDER BY path;"
     done <<< "$rows"
     return 0
   fi
-  # paged with a limit: each row's path and id too (the last one's cursor)
-  p=""
+  # paged with a limit: each row's path and id too (the last one's cursor); the derived keys the
+  # page's own (IDX_DRV_PG: _idx_drv_page), added after
+  p="" o=""
   [[ -z "$IDX_LIM" ]] || p=", abs, id"
+  ! $IDX_DRV_PG || o=base
   sql="$(_idx_list_cte "$IDX_LSRC" "$IDX_LBASE" "$IDX_LQ")
 SELECT EXISTS (SELECT 1 FROM out);
-SELECT $(_idx_json_obj)$p FROM out WHERE $IDX_WHERE$IDX_PAGE ORDER BY path$IDX_LIM;"
+SELECT $(_idx_json_obj $o)$p FROM out WHERE $IDX_WHERE$IDX_PAGE ORDER BY path$IDX_LIM;"
   rows=$(_idx_bsql -noheader -list -separator "$US" -nullvalue '' <<< "$sql" 2>/dev/null) || return 1
   [[ "${rows%%$'\n'*}" == 1 ]] || return 0
   IDX_JL_ANY=1
@@ -1471,7 +1522,19 @@ SELECT $(_idx_json_obj)$p FROM out WHERE $IDX_WHERE$IDX_PAGE ORDER BY path$IDX_L
     anfs_list_cursor "$p" "$r"
     IDX_NEXT="$REPLY"
   fi
-  for (( i = 0; i < n; i++ )); do objs+=("${lines[$i]%%"$US"*}"); done
+  if [[ -z "$o" ]]; then
+    for (( i = 0; i < n; i++ )); do objs+=("${lines[$i]%%"$US"*}"); done
+    return 0
+  fi
+  local -a ids=()
+  for (( i = 0; i < n; i++ )); do ids+=("${lines[$i]##*"$US"}"); done
+  anfs_debug "list: the graph derived for the page's $n rows"
+  _idx_graph_for ${ids[@]+"${ids[@]}"} || return 1
+  for (( i = 0; i < n; i++ )); do
+    p="${lines[$i]%%"$US"*}"
+    _idx_drv_json "${ids[$i]}"
+    objs+=("${p%\}}$REPLY}")
+  done
 }
 
 # objs (the caller's) as one JSON array, on one line; paged, the page's object (table.sh's)
@@ -1495,8 +1558,15 @@ _idx_row_cols() {
 
 # The list's row as the JSON object anfs_table writes of it (its keys' types: dsm's cli_cmd list
 # declaration), as SQL over _idx_list_cte's out. A priority that is not a number fails the query
-# (json()), so anfs_table names it
+# (json()), so anfs_table names it. <base>: without the derived keys, its last four (the page's,
+# _idx_drv_json, added after)
 _idx_json_obj() {
+  local drv=",
+  'blocked', json(COALESCE((SELECT blocked FROM drv WHERE drv.id = out.id), 'false')),
+  'blocked_by', (SELECT json_group_array(word) FROM (SELECT word FROM drv_by WHERE drv_by.id = out.id ORDER BY k)),
+  'depth', (SELECT CASE WHEN depth = '' THEN NULL ELSE json(depth) END FROM drv WHERE drv.id = out.id),
+  'unblocks', (SELECT CASE WHEN unblocks = '' THEN NULL ELSE json(unblocks) END FROM drv WHERE drv.id = out.id)"
+  [[ "${1:-}" != base ]] || drv=""
   cat <<SQL
 json_object('id', id, 'kind', NULLIF(kind, ''), 'state', NULLIF(state, ''), 'progress', NULLIF(progress, ''),
   'unit', NULLIF(unit, ''), 'title', NULLIF(title, ''), 'path', abs, 'needs', NULLIF(needs, ''),
@@ -1510,17 +1580,14 @@ json_object('id', id, 'kind', NULLIF(kind, ''), 'state', NULLIF(state, ''), 'pro
   'commits', (SELECT json_group_array(w) FROM (SELECT label || '@' || short AS w FROM cnt WHERE cnt.key = out.id ORDER BY rord, merged DESC, pos, k)),
   'tasks_done', CASE WHEN tasks_done = '' THEN NULL ELSE json(tasks_done) END,
   'tasks_total', CASE WHEN tasks_total = '' THEN NULL ELSE json(tasks_total) END,
-  'url', NULLIF(url, ''), 'store', NULLIF($IDX_LSTORE, ''),
-  'blocked', json(COALESCE((SELECT blocked FROM drv WHERE drv.id = out.id), 'false')),
-  'blocked_by', (SELECT json_group_array(word) FROM (SELECT word FROM drv_by WHERE drv_by.id = out.id ORDER BY k)),
-  'depth', (SELECT CASE WHEN depth = '' THEN NULL ELSE json(depth) END FROM drv WHERE drv.id = out.id),
-  'unblocks', (SELECT CASE WHEN unblocks = '' THEN NULL ELSE json(unblocks) END FROM drv WHERE drv.id = out.id))
+  'url', NULLIF(url, ''), 'store', NULLIF($IDX_LSTORE, '')$drv)
 SQL
 }
 
 # The index brought current for a list read, and the parts of its rows' SQL: IDX_LSRC (the source's
 # directory), IDX_LBASE and IDX_LQ (an item's link: the ui's address, ?repo=), IDX_LSTORE (the
-# store's label), each an SQL literal. A failure when the index cannot be read
+# store's label), each an SQL literal; what the graph derives is not worked out yet
+# (_idx_drv_ready). A failure when the index cannot be read
 _idx_list_ready() {
   local base="" q="" store=""
   IDX_LREADY="$FMT_SRC"
@@ -1535,7 +1602,7 @@ _idx_list_ready() {
   [[ -n "${DSM_UI_URL:-}" ]] || IDX_LBASE="NULL"
   [[ -z "${FMT_PI:-}" ]] || store="${P_NAME[$FMT_PI]}"
   _idx_q "$store"; IDX_LSTORE="$REPLY"
-  _idx_derived
+  IDX_DRV_FOR="" IDX_DRV_ALL=""
 }
 
 # dsm list's rows from the index into IDX_OUT, those its WHERE keeps (_idx_list_where: IDX_WHERE_ALL
@@ -1543,8 +1610,8 @@ _idx_list_ready() {
 # paged too (_idx_list_page) when every filter is in the WHERE and there is no --sort: IDX_PAGED
 # true, IDX_NEXT the next page's cursor. 1 when SQLite fails
 _idx_rows() {
-  local page="${1:-false}" sql cols out n
-  local -a lines=() f=()
+  local page="${1:-false}" sql cols out n i id
+  local -a lines=() f=() ids=()
   IDX_OUT="" IDX_ANY="" IDX_PAGED=false IDX_NEXT=""
   # once a store (_idx_list's read it for its JSON first)
   [[ "${IDX_LREADY:-}" == "$FMT_SRC" ]] || _idx_list_ready
@@ -1554,6 +1621,8 @@ _idx_rows() {
     _idx_list_page
     IDX_PAGED=true
   fi
+  if _idx_drv_page "$IDX_PAGED"; then IDX_DRV_PG=true; else IDX_DRV_PG=false; fi
+  _idx_drv_ready "$IDX_DRV_PG"
   printf -v cols '%s, ' "${IDX_ROW_COLS[@]}"
   sql="$(_idx_list_cte "$IDX_LSRC" "$IDX_LBASE" "$IDX_LQ")
 SELECT EXISTS (SELECT 1 FROM out);
@@ -1566,12 +1635,22 @@ SELECT ${cols%, } FROM out WHERE $IDX_WHERE$IDX_PAGE ORDER BY path$IDX_LIM;"
   [[ -n "$IDX_LIM" ]] || return 0
   mapfile -t lines <<< "$IDX_OUT"
   n=${#lines[@]}
-  (( n > CLI_LIMIT )) || return 0
-  # the row after the page: there are more; the page's last row's cursor (its path, its id)
-  IFS="$US" read -ra f <<< "${lines[CLI_LIMIT-1]}$US" || true
-  anfs_list_cursor "${f[6]:-}" "${f[0]:-}"
-  IDX_NEXT="$REPLY"
-  IDX_OUT=$(printf '%s\n' "${lines[@]:0:CLI_LIMIT}")
+  if (( n > CLI_LIMIT )); then
+    # the row after the page: there are more; the page's last row's cursor (its path, its id)
+    n=$CLI_LIMIT
+    IFS="$US" read -ra f <<< "${lines[n-1]}$US" || true
+    anfs_list_cursor "${f[6]:-}" "${f[0]:-}"
+    IDX_NEXT="$REPLY"
+  fi
+  lines=("${lines[@]:0:n}")
+  if $IDX_DRV_PG; then
+    # the page's derived keys (_idx_drv_page)
+    for (( i = 0; i < n; i++ )); do ids+=("${lines[$i]%%"$US"*}"); done
+    anfs_debug "list: the graph derived for the page's $n rows"
+    _idx_graph_for ${ids[@]+"${ids[@]}"} || return 1
+    for (( i = 0; i < n; i++ )); do _idx_drv_row "${ids[$i]}" "${lines[$i]}"; lines[i]="$REPLY"; done
+  fi
+  IDX_OUT=$(printf '%s\n' "${lines[@]}")
 }
 
 # What dsm validate says of done items (_fmt_lint_git's unmerged): each item's count of commits not
@@ -1690,25 +1769,44 @@ SQL
 }
 
 # What the graph derives of item <id>, as _gr_derive says it: DV_BLOCKED, DV_BY, DV_DEPTH,
-# DV_UNBLOCKS, DV_CYCLE (false: not read) of it, and GR_WHY (GR_EXT) of each entry it is blocked
-# by. Graph.sh's awk over its chains alone, not the store: what it is after, through open items,
-# and what each of those names (its depth, blocked_by), and the open items after it, through open
-# items (its unblocks), from the index's afters. An entry this store's id qualifies is read as its
-# id (_gr_ext's rewriting); an entry that names no item of the store is resolved by _gr_ext only
-# when one of those it reads names it
+# DV_UNBLOCKS, DV_CYCLE (false: not read) of it (_idx_graph_for), and GR_WHY (GR_EXT) of each
+# entry it is blocked by
 _idx_show_graph() {
-  local id="$1" home="${FMT_PI:-}" q t x blocked by depth unblocks cycle e out rows="" xr="" list=""
-  local -A rew=()
+  local id="$1" e t list=""
+  _idx_graph_for "$id" || return 1
+  # why each entry of the store's own blocks it: its state
+  for e in ${DV_BY[$id]}; do _idx_q "$e"; list+="${list:+, }$REPLY"; done
+  [[ -n "$list" ]] || return 0
+  while IFS="$US" read -r e t; do
+    [[ -n "$e" ]] && GR_WHY[$e]="open: ${t:-no state}"
+  done < <(_idx_sql -noheader -list -separator "$US" -nullvalue '' \
+    "SELECT id, state FROM items i WHERE id IN ($list) AND i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id);" 2>/dev/null)
+}
+
+# What the graph derives of items <id>... (dsm show's one, dsm list's page: anfs-2osq0), as
+# _gr_derive says it: DV_BLOCKED, DV_BY, DV_DEPTH, DV_UNBLOCKS, DV_CYCLE (false: not read) of
+# each, GR_EXT of the entries resolved. Graph.sh's awk over their chains alone, not the store:
+# what each is after, through open items, and what each of those names (its depth, blocked_by),
+# and the open items after it, through open items (its unblocks), from the index's afters. An
+# entry this store's id qualifies is read as its id (_gr_ext's rewriting); an entry that names no
+# item of the store is resolved by _gr_ext only when one of those it reads names it. 1 when
+# SQLite fails
+_idx_graph_for() {
+  local home="${FMT_PI:-}" t x blocked by depth unblocks cycle e out rows="" xr="" seed="" only="" id
   declare -gA DV_BLOCKED=() DV_BY=() DV_DEPTH=() DV_UNBLOCKS=() DV_CYCLE=() GR_WHY=() GR_EXT=()
-  DV_BLOCKED[$id]=false DV_BY[$id]="" DV_DEPTH[$id]="" DV_UNBLOCKS[$id]="" DV_CYCLE[$id]=false
-  _idx_q "$id"; q="$REPLY"
+  for id in "$@"; do
+    [[ -n "$id" && -z "${DV_BLOCKED[$id]+x}" ]] || continue
+    DV_BLOCKED[$id]=false DV_BY[$id]="" DV_DEPTH[$id]="" DV_UNBLOCKS[$id]="" DV_CYCLE[$id]=false
+    _idx_q "$id"; seed+="${seed:+, }($REPLY)"
+    only+="O$US$id"$'\n'
+  done
+  [[ -n "$seed" ]] || return 0
   # the qualified entries this store's id names (_gr_ext's GX_OWN: rewritten, never resolved)
   if [[ -n "$home" ]]; then
     while IFS= read -r e; do
       [[ -n "$e" ]] || continue
       _ref_entry "$e" || continue
       [[ -n "$RE_Q" ]] && [[ "$RE_Q" == "${P_STORE[$home]:-}" || "$RE_Q" == "${P_SID[$home]:-}" ]] || continue
-      rew[$e]="$RE_T"
       _idx_q "$e"; rows+="${rows:+, }($REPLY, "; _idx_q "$RE_T"; rows+="$REPLY)"
       xr+="R$US$e$US$RE_T"$'\n'
     done < <(_idx_sql -noheader -list "SELECT DISTINCT entry FROM afters WHERE (instr(entry, ':') > 0 OR substr(entry, 1, 1) = '{') AND entry NOT IN (SELECT id FROM items);" 2>/dev/null)
@@ -1716,14 +1814,16 @@ _idx_show_graph() {
   out=$(_idx_sql -noheader -list -separator "$US" -nullvalue '' 2>/dev/null <<SQL
 CREATE TEMP TABLE rew(entry TEXT PRIMARY KEY, id TEXT);
 ${rows:+INSERT INTO rew VALUES $rows;}
+CREATE TEMP TABLE pg(id TEXT PRIMARY KEY);
+INSERT OR IGNORE INTO pg VALUES $seed;
 CREATE TEMP TABLE anc AS WITH RECURSIVE anc(id) AS (
-  SELECT $q
+  SELECT id FROM pg
   UNION
   SELECT COALESCE(r.id, a.entry) FROM anc JOIN items n ON n.id = anc.id JOIN afters a ON a.path = n.path LEFT JOIN rew r ON r.entry = a.entry
-  WHERE n.path = (SELECT min(j.path) FROM items j WHERE j.id = n.id) AND (n.id = $q OR COALESCE(n.state, '') NOT IN ('done', 'dropped'))
+  WHERE n.path = (SELECT min(j.path) FROM items j WHERE j.id = n.id) AND (n.id IN (SELECT id FROM pg) OR COALESCE(n.state, '') NOT IN ('done', 'dropped'))
 ) SELECT id FROM anc;
 CREATE TEMP TABLE des AS WITH RECURSIVE des(id) AS (
-  SELECT $q
+  SELECT id FROM pg
   UNION
   SELECT y.id FROM des JOIN items e ON e.id = des.id JOIN afters a ON a.entry = des.id JOIN items y ON y.path = a.path
   WHERE e.path = (SELECT min(j.path) FROM items j WHERE j.id = e.id) AND COALESCE(e.state, '') NOT IN ('done', 'dropped')
@@ -1734,7 +1834,7 @@ CREATE TEMP TABLE des AS WITH RECURSIVE des(id) AS (
     AND y.path = (SELECT min(j.path) FROM items j WHERE j.id = y.id)
 ) SELECT id FROM des;
 SELECT 'U', a.entry FROM anc JOIN items n ON n.id = anc.id JOIN afters a ON a.path = n.path
-  WHERE n.path = (SELECT min(j.path) FROM items j WHERE j.id = n.id) AND (n.id = $q OR COALESCE(n.state, '') NOT IN ('done', 'dropped'))
+  WHERE n.path = (SELECT min(j.path) FROM items j WHERE j.id = n.id) AND (n.id IN (SELECT id FROM pg) OR COALESCE(n.state, '') NOT IN ('done', 'dropped'))
     AND a.entry NOT IN (SELECT entry FROM rew) AND a.entry NOT IN (SELECT id FROM items)
   GROUP BY a.entry;
 SELECT 'I', i.id, i.state, i.after FROM items i
@@ -1750,16 +1850,10 @@ SQL
     ! _gr_ext "$e" || xr+="X$US$e"$'\n'
   done <<< "$out"
   while IFS="$US" read -r t x blocked by depth unblocks cycle; do
-    [[ "$t" == D && "$x" == "$id" ]] || continue
-    DV_BLOCKED[$id]="$blocked" DV_BY[$id]="$by" DV_DEPTH[$id]="$depth" DV_UNBLOCKS[$id]="$unblocks" DV_CYCLE[$id]="$cycle"
-  done < <({ printf '%s' "$xr"; grep "^I$US" <<< "$out" || true; } | LC_ALL=C awk -v US="$US" -v ONLY="$id" "$_GR_AWK")
-  # why each entry of the store's own blocks it: its state
-  for e in ${DV_BY[$id]}; do _idx_q "$e"; list+="${list:+, }$REPLY"; done
-  [[ -n "$list" ]] || return 0
-  while IFS="$US" read -r e t; do
-    [[ -n "$e" ]] && GR_WHY[$e]="open: ${t:-no state}"
-  done < <(_idx_sql -noheader -list -separator "$US" -nullvalue '' \
-    "SELECT id, state FROM items i WHERE id IN ($list) AND i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id);" 2>/dev/null)
+    [[ "$t" == D && -n "${DV_BLOCKED[$x]+x}" ]] || continue
+    DV_BLOCKED[$x]="$blocked" DV_BY[$x]="$by" DV_DEPTH[$x]="$depth" DV_UNBLOCKS[$x]="$unblocks" DV_CYCLE[$x]="$cycle"
+  done < <({ printf '%s%s' "$xr" "$only"; grep "^I$US" <<< "$out" || true; } | LC_ALL=C awk -v US="$US" "$_GR_AWK")
+  return 0
 }
 
 # The documents of item <id>, as _doc_ready gives them to show: D_* of those the index says may

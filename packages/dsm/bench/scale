@@ -13,8 +13,9 @@
 #   -d DIR      where the stores are made (default a temp dir; each N's store is kept there and
 #               used again by a later run with the same -d: it is made once)
 #   --dsm PATH  the dsm to time (default this checkout's, packages/dsm/home/.local/bin/dsm)
-#   --reads R   the reads, of: show show.json list list.json search search.common validate
-#               validate.again (default all; validate.again: validate again with nothing changed)
+#   --reads R   the reads, of: show show.json list list.json list.page search search.common
+#               validate validate.again (default all; validate.again: validate again with nothing
+#               changed)
 #   --cache DIR the index's cache (DSM_CACHE_HOME), one per N below it (default the store's HOME's):
 #               two dsms of different index schemas timed on the same stores each keep their own
 #   --keep      keep the temp dir
@@ -27,7 +28,8 @@
 #
 # THE READS (each with the index current first: one dsm index before the runs):
 #   show        dsm show <an open item with after:, commits, a branch>; show.json with --json
-#   list        dsm list; list.json with --json
+#   list        dsm list; list.json with --json; list.page: dsm list --limit 50 (a page: the
+#               graph derived for its rows alone, anfs-2osq0)
 #   search      dsm search store
 #   search.common  dsm search <the items' most common word of four letters or more> (the index's
 #               fts5vocab; once a store): the most matches, ranked, the top 20 with snippets
@@ -37,7 +39,7 @@ set -euo pipefail
 
 here=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 pkg="${here%/bench}"
-sizes="1000 5000 20000" runs=3 dir="" dsm_bin="$pkg/home/.local/bin/dsm" reads="show show.json list list.json search search.common validate validate.again"
+sizes="1000 5000 20000" runs=3 dir="" dsm_bin="$pkg/home/.local/bin/dsm" reads="show show.json list list.json list.page search search.common validate validate.again"
 keep=false out="" cache="" ms=false lib="${ANFS_LIB:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -108,6 +110,7 @@ run_read() {
     show.json) argv=(show "$SHOW_ID" --json) ;;
     list) argv=(list) ;;
     list.json) argv=(list --json) ;;
+    list.page) argv=(list --limit 50) ;;
     search) argv=(search store) ;;
     search.common) argv=(search --limit 20 "$COMMON") ;;
     validate|validate.again) argv=(validate) ;;

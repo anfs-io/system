@@ -141,7 +141,11 @@ references between stores); a past commit's (`--at`) are read from git. A source
 git work tree's top has none: its reads fail, saying so (`dsm search --grep` still reads files). The stores found are cached in
 `~/.cache/dsm/stores.tsv`, found again when a source, a space or a store's settings change.
 `dsm list --json` is SQLite's JSON (`json_object`), filtered or not and with `--up`: bash only
-passes it through (and asks the list's filters once per distinct value).
+passes it through (and asks the list's filters once per distinct value). What `after:` derives
+(blocked, blocked_by, depth, unblocks) is worked out for a page's rows alone (`--limit`, as
+`dsm show` does for one item: their chains, not the store), so `dsm list --limit 50` at 20k
+items takes under a second; a filter or a sort on one of them (`--unblocked`) derives every
+item's first, then pages (anfs-2osq0).
 `dsm show <item>` answers from it too: the item's own file, the documents the index says name it,
 its commits and the part of the graph of `after:` around it, never the whole store, so a show
 takes the same time at 1k items as at 20k (anfs-9v6kv). `dsm validate` reads the references the
@@ -154,7 +158,7 @@ loading, deriving, the query, formatting), the median of `-n` runs, one TSV line
 `$XDG_STATE_HOME/dsm/profile.tsv`. Its header says how it measures.
 `bench/run` is dsm's benchmark set for `vrm perf <release> --now` and the release's perf step (core's
 `lib/anfs/bench.sh`): `bench/scale --ms` (each read timed by dsm's own `--time`, the best of the
-runs) of show, list and search at 1k, 5k and 20k items and validate at 1k and 5k, its stores kept
+runs) of show, list, list.page (`--limit 50`) and search at 1k, 5k and 20k items and validate at 1k and 5k, its stores kept
 under `-d` and made again when the generator changes.
 `bench/scale` times them as a store grows: show, list, search and validate on a synthetic store of
 1k, 5k and 20k items (`tests/synth.bash`: units, `after:`, documents, ~2 commits an item, a code
