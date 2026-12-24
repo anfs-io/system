@@ -894,10 +894,11 @@ issue types (Bug, Task, Feature), only for an organization that has them.
   them. dsm reads a trailer in any *trailer paragraph*: a paragraph after the subject whose
   every line is `Key: value` (a line starting with a blank continues the one above), so a
   `Dsm-Item:` set apart from `Co-Authored-By:` by a blank line still counts, and one in a
-  sentence or a paragraph of prose never does (`lib/dsm/trailers.awk`). dsm's commit-msg piece
-  refuses a commit whose `Dsm-Item:` is in a paragraph above the last, in a repo a store counts,
-  and warns of one with none. The index keeps every trailer of each commit (key, value, whether
-  in the last paragraph): `dsm commits --trailer KEY[=VALUE]` reads them.
+  sentence or a paragraph of prose never does (`lib/dsm/trailers.awk`). `dsm git check
+  commit-msg` (the hook runner calls it) refuses a commit whose `Dsm-Item:` is in a paragraph
+  above the last, in a repo a store counts, and warns of one with none. The index keeps every
+  trailer of each commit (key, value, whether in the last paragraph): `dsm git history ls
+  --trailer KEY[=VALUE]` reads them.
 - **The commits' map**, `.anfs/commits-map.tsv`: the commits made before dsm, under the old trailer
   (`Chorus-Item:`), each named once for its item, so they keep counting. `dsm migrate` writes it:
   two `#` header lines, then `<full sha>` TAB `<ref>` a line, sorted, one line per commit and ref;

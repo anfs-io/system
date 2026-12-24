@@ -7,7 +7,7 @@
 #             done and dropped; decisions; documents; ROADMAP lines ticked; what waits on the
 #             owner (an open item with needs: person); the items open
 #   evidence  each repo's commits in the window (its default branch): grouped by the items their
-#             trailers name (dsm commits), else inferred from the message or the files;
+#             trailers name (dsm git history ls), else inferred from the message or the files;
 #             version bumps (ppm's and stm's git history list); branches not merged; and, for the
 #             reconcile, every commit that names an item done in the window, whenever it was made
 #   events    the event log's (anfs event ls) in the window
@@ -228,7 +228,7 @@ _rs_repo_facts() {
 }
 
 # Commits from git log's records (\x1e, fields \x1f), in [$s, $e), grouped by item or unit: the
-# items its trailers name ($named: {sha: [id]}, dsm commits' items); else (inferred) an item's id in
+# items its trailers name ($named: {sha: [id]}, dsm git history ls' items); else (inferred) an item's id in
 # the message, an old name of an item (aka: machines/09) or a unit/NN in the message, an item's
 # file, a unit's file (dsm's paths: $units.items, $units.paths), a unit's name before "decision",
 # "plan" or "unit". trailer: the first item its trailers name
@@ -417,7 +417,7 @@ _rs_units() {
   rm -rf -- "$tmp"
 }
 
-# Which items each commit of the store's repos names (dsm commits: its trailers as dsm reads them),
+# Which items each commit of the store's repos names (dsm git history ls: its trailers as dsm reads them),
 # for the commits git logged in <dir>/repo-*.log, into <dir>/named.json ({sha: [id]}); and every
 # commit to <end> naming one of <claimed> (comma-separated), whenever it was made, into
 # <dir>/evidence.json ({<dsm's repository label>: {id: [{sha, time, files}]}}, the store's under
@@ -437,7 +437,7 @@ _rs_named() {
   local p=""
   if [[ -n "$lo" ]]; then
     # at once with the evidence's read below
-    { dsm commits --since "@$lo" --until "@$(( hi + 1 ))" --json "$RS_DIR" </dev/null 2>/dev/null |
+    { dsm git history ls --since "@$lo" --until "@$(( hi + 1 ))" --json --source "$RS_DIR" </dev/null 2>/dev/null |
         jq -c 'map({key:.sha, value:.items}) | from_entries' > "$dir/named.json.n" 2>/dev/null &&
         [[ -s "$dir/named.json.n" ]] && mv -- "$dir/named.json.n" "$dir/named.json"; } &
     p=$!
@@ -445,18 +445,18 @@ _rs_named() {
   echo '{}' > "$dir/evidence.json"
   if [[ -z "$claimed" ]]; then [[ -z "$p" ]] || wait "$p" || true; return 0; fi
   local out
-  out=$(dsm commits --until "@$end" --item "$claimed" --json "$RS_DIR" </dev/null 2>/dev/null) || {
+  out=$(dsm git history ls "$claimed" --until "@$end" --json --source "$RS_DIR" </dev/null 2>/dev/null) || {
     # one no longer there fails the call: each alone, the others kept
     local id
     out="[]"
     for id in ${claimed//,/ }; do
-      out=$(jq -c --argjson a "$out" '$a + .' <(dsm commits --until "@$end" --item "$id" --json "$RS_DIR" </dev/null 2>/dev/null || echo '[]') 2>/dev/null) || true
+      out=$(jq -c --argjson a "$out" '$a + .' <(dsm git history ls "$id" --until "@$end" --json --source "$RS_DIR" </dev/null 2>/dev/null || echo '[]') 2>/dev/null) || true
     done
   }
   jq -c --arg claimed "$claimed" '
     ($claimed | split(",") | map({key:., value:true}) | from_entries) as $want |
     map(. as $c | (if .store then "/store" else .repository end) as $k | .items[] | select($want[.]) |
-      {k:$k, id:., c:{sha:$c.short, time:($c.time | strflocaltime("%Y-%m-%dT%H:%M")), files:($c.files // [] | .[0:40])}}) |
+      {k:$k, id:., c:{sha:$c.commit, time:($c.time | strflocaltime("%Y-%m-%dT%H:%M")), files:($c.files // [] | .[0:40])}}) |
     group_by(.k) | map({key:.[0].k, value:(group_by(.id) | map({key:.[0].id, value:map(.c)}) | from_entries)}) | from_entries' \
     <<< "${out:-[]}" > "$dir/evidence.json" 2>/dev/null || echo '{}' > "$dir/evidence.json"
   [[ -z "$p" ]] || wait "$p" || true

@@ -5,8 +5,9 @@
 # (rsm's, vrm's and cxm's documents written whole), new doc -n (where it would write: rsm's report's
 # path before it is written), list --at (the items at a past commit: rsm's claims) and needs_at (the
 # Needs the person line), doc --front-matter (each document's whole: rsm's reports), store show
-# with no store (the current directory's), and commits (a window's commits, their trailers read:
-# rsm's evidence; --item, several; a Dsm-Item: above a blank line, and --trailer: anfs-860hm).
+# with no store (the current directory's), and git history ls (core's git group, dsm's own: a
+# window's commits, their trailers read: rsm's evidence; items, several; a Dsm-Item: above a
+# blank line, and --trailer: anfs-860hm, anfs-0iq1y), git history show and git check commit-msg.
 # The fixture is write.bats's: project acme, its source ~/docs, its code ~/code.
 # Run: bats packages/dsm/tests/commands.bats </dev/null
 
@@ -180,27 +181,32 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ -z "$(ls -A "$XDG_CACHE_HOME/dsm/tmp")" ]
 }
 
-@test "commits: the store's repos' and its own commits in a window, the items their trailers name (an id, as progress reads them: an old name is none); --item; --json's keys" {
+@test "git history ls: the store's repos' and its own commits in a window, the items their trailers name (an id, as progress reads them: an old name is none); an item; --json's keys" {
   local t
   for t in "1799000000 code one acme-k3q7" "1799100000 code old-name alpha/01" "1799200000 code no-trailer -" "1799300000 docs docs acme-r3p0"; do
     set -- $t
     if [ "$4" = - ]; then m="$3"; else m="$(printf '%s\n\nDsm-Item: %s' "$3" "$4")"; fi
     GIT_COMMITTER_DATE="@$1 +0000" git -C "$HOME/$2" commit -q --allow-empty -m "$m"
   done
-  run dsm commits --json --since @1798900000
+  run dsm git history ls --json --since @1798900000
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '[.[] | "\(.repository):\(.subject):\(.items | join("+")):\(.store)"] | sort | join(",")')" = \
     "code:no-trailer::false,code:old-name::false,code:one:acme-k3q7:false,docs:docs:acme-r3p0:true" ]
   # newest first
   [ "$(jf "$output" 'map(.subject) | join(",")')" = "docs,no-trailer,old-name,one" ]
-  run dsm commits --json --since @1798900000 --until @1799250000
+  run dsm git history ls --json --since @1798900000 --until @1799250000
   [ "$(jf "$output" 'map(.subject) | sort | join(",")')" = "no-trailer,old-name,one" ]
-  run dsm commits --json --item acme-k3q7
+  run dsm git history ls --json acme-k3q7
   [ "$(jf "$output" 'map(.subject) | sort | join(",")')" = "one" ]
-  [ "$(jf "$output" '.[0] | [has("sha"), has("author"), has("files"), has("short")] | all')" = true ]
-  run dsm commits --item acme-zzzz
+  [ "$(jf "$output" '.[0] | [has("sha"), has("author"), has("files"), has("commit")] | all')" = true ]
+  run dsm git history ls acme-zzzz
   [ "$status" -eq 1 ]
+  run dsm git history ls --rev main
+  [ "$status" -eq 64 ]
+  # dsm commits is gone (anfs-0iq1y)
   run dsm commits
+  [ "$status" -eq 64 ]
+  run dsm git history ls
   [ "$status" -eq 0 ]
   [[ "$output" == *"acme-k3q7"*"one"* ]]
 }
@@ -228,8 +234,8 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(cat reports/weekly.md)" = "$(printf -- '---\ntype: report\ntitle: "W"\ndate: 2026-12-15\n---\n\n# W')" ]
   # its grant is the command's: a write (cli.sh has no read-if); the reads rsm calls are reads
   [ "$(dsm __grant new doc -n --type report --name x.md | tr '\0' ' ')" = "write new doc " ]
-  for c in "doc --front-matter" "list --at HEAD" "store show" "commits --item acme-k3q7"; do
-    [ "$(dsm __grant $c | tr '\0' ' ')" = "read ${c%% -*} " ]
+  for c in "doc --front-matter" "list --at HEAD" "store show" "git history list acme-k3q7"; do
+    [ "$(dsm __grant $c | tr '\0' ' ')" = "read $(sed -E 's/ (-|acme-).*//' <<< "$c") " ]
   done
 }
 
@@ -266,27 +272,27 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 1 ]
 }
 
-@test "commits --item: several, comma-separated; the trailered commits only" {
+@test "git history ls ITEM: several, comma-separated; the trailered commits only" {
   GIT_COMMITTER_DATE="@1799000000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'one\n\nDsm-Item: acme-k3q7')"
   GIT_COMMITTER_DATE="@1799100000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'two\n\ndsm-item: acme-r3p0')"
   GIT_COMMITTER_DATE="@1799200000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "names acme-k3q7, no trailer"
-  run dsm commits --json --item acme-k3q7,r-20261201-1
+  run dsm git history ls --json acme-k3q7,r-20261201-1
   [ "$status" -eq 0 ]
   [ "$(jf "$output" 'map("\(.subject):\(.items | join("+"))") | join(",")')" = "two:acme-r3p0,one:acme-k3q7" ]
-  run dsm commits --json --item acme-r3p0 --until @1799050000
+  run dsm git history ls --json acme-r3p0 --until @1799050000
   [ "$(jf "$output" 'length')" = 0 ]
-  run dsm commits --item acme-k3q7,acme-zzzz
+  run dsm git history ls acme-k3q7,acme-zzzz
   [ "$status" -eq 1 ]
 }
 
-@test "commits: a Dsm-Item: in a trailer paragraph above the last (the split form) names its item; in prose, never" {
+@test "git history ls: a Dsm-Item: in a trailer paragraph above the last (the split form) names its item; in prose, never" {
   GIT_COMMITTER_DATE="@1799000000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'split\n\nWhy.\n\nDsm-Item: acme-k3q7\n\nCo-Authored-By: A <a@example.com>')"
   GIT_COMMITTER_DATE="@1799100000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'prose\n\nSee the Dsm-Item: acme-r3p0 trailer.\n\nDsm-Item: acme-r3p0 in\na paragraph of prose')"
   GIT_COMMITTER_DATE="@1799200000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'block\n\nDsm-Item: acme-r3p0\nCo-Authored-By: A <a@example.com>')"
-  run dsm commits --json --since @1798900000
+  run dsm git history ls --json --since @1798900000
   [ "$status" -eq 0 ]
   [ "$(jf "$output" 'map("\(.subject):\(.items | join("+"))") | join(",")')" = "block:acme-r3p0,prose:,split:acme-k3q7" ]
-  run dsm commits --json --item acme-k3q7
+  run dsm git history ls --json acme-k3q7
   [ "$(jf "$output" 'map(.subject) | join(",")')" = split ]
   # progress reads them so, from the index and from the files
   [ "$(dsm list --json | jq -r '.[] | select(.id == "acme-k3q7") | "\(.progress) \(.merged)"')" = "merged 1" ]
@@ -294,26 +300,69 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(DSM_INDEX=off dsm list --json | jq -r '.[] | select(.id == "acme-r3p0") | .merged')" = 1 ]
 }
 
-@test "commits --trailer KEY[=VALUE]: the commits with it, through the index (the key in any case, any trailer paragraph); without the index the same; a bad key 64" {
+@test "git history ls --trailer KEY[=VALUE]: the commits with it (each one given), through the index (the key in any case, any trailer paragraph); without the index the same; a bad key 64" {
   GIT_COMMITTER_DATE="@1799000000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'one\n\nDsm-Item: acme-k3q7\nAgent-Session: https://x/s1')"
   GIT_COMMITTER_DATE="@1799100000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'two\n\nDsm-Item: acme-k3q7\n\nagent-session: https://x/s2\nCo-Authored-By: A <a@example.com>')"
   GIT_COMMITTER_DATE="@1799200000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'three\n\nAgent-Session: https://x/s1 is a sentence\nwith more')"
   GIT_COMMITTER_DATE="@1799300000 +0000" git -C "$HOME/docs" commit -q --allow-empty -m "$(printf 'docs\n\nAgent-Session: https://x/s1')"
   local q
   for q in "" "DSM_INDEX=off"; do
-    run env $q "$DSM" commits --json --trailer Agent-Session
+    run env $q "$DSM" git history ls --json --trailer Agent-Session
     [ "$status" -eq 0 ]
     [ "$(jf "$output" 'map("\(.repository):\(.subject)") | join(",")')" = "docs:docs,code:two,code:one" ]
-    run env $q "$DSM" commits --json --trailer AGENT-SESSION=https://x/s1
+    run env $q "$DSM" git history ls --json --trailer AGENT-SESSION=https://x/s1
     [ "$(jf "$output" 'map(.subject) | join(",")')" = "docs,one" ]
-    run env $q "$DSM" commits --json --trailer "Co-Authored-By=A <a@example.com>" --since @1799050000
+    run env $q "$DSM" git history ls --json --trailer "Co-Authored-By=A <a@example.com>" --since @1799050000
     [ "$(jf "$output" 'map("\(.subject):\(.items | join("+"))") | join(",")')" = "two:acme-k3q7" ]
-    run env $q "$DSM" commits --json --trailer Agent-Session --item acme-k3q7 --until @1799050000
+    run env $q "$DSM" git history ls --json --trailer Agent-Session acme-k3q7 --until @1799050000
     [ "$(jf "$output" 'map(.subject) | join(",")')" = "one" ]
-    run env $q "$DSM" commits --json --trailer Nope
+    run env $q "$DSM" git history ls --json --trailer Nope
+    [ "$(jf "$output" 'length')" = 0 ]
+    # given again: each one
+    run env $q "$DSM" git history ls --json --trailer Agent-Session=https://x/s2 --trailer Co-Authored-By
+    [ "$(jf "$output" 'map(.subject) | join(",")')" = "two" ]
+    run env $q "$DSM" git history ls --json --trailer Agent-Session=https://x/s1 --trailer Co-Authored-By
     [ "$(jf "$output" 'length')" = 0 ]
   done
-  run dsm commits --trailer "bad key"
+  run dsm git history ls --trailer "bad key"
   [ "$status" -eq 64 ]
-  [ "$(dsm __grant commits --trailer Agent-Session | tr '\0' ' ')" = "read commits " ]
+  [ "$(dsm __grant git history ls --trailer Agent-Session | tr '\0' ' ')" = "read git history list " ]
+}
+
+@test "git history show: a commit of the store or of its repos, the items its trailers name (any trailer paragraph), the store's item files too" {
+  GIT_COMMITTER_DATE="@1799000000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'split\n\nWhy.\n\nDsm-Item: acme-k3q7\n\nDsm-Item: acme-r3p0\nCo-Authored-By: A <a@example.com>')"
+  run dsm git history show "$(git -C "$HOME/code" rev-parse --short HEAD)" --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '[.subject, (.records | map("\(.record):\(.status)") | join(","))] | join(" ")')" = "split acme-k3q7:named,acme-r3p0:named" ]
+  [ "$(jf "$output" '.records[0].summary')" = "$(dsm show acme-k3q7 --json | jq -r .title)" ]
+  # the store's: its item's file changed, named by its trailer once
+  printf '\nmore\n' >> items/acme-k3q7-build-the-one.md
+  git add items && git commit -q -m "$(printf 'k3q7\n\nDsm-Item: acme-k3q7')"
+  run dsm git history show HEAD --json
+  [ "$(jf "$output" '.records | map("\(.record):\(.status)") | join(",")')" = "acme-k3q7:named" ]
+  run dsm git history show nosuchcommit
+  [ "$status" -ne 0 ]
+}
+
+@test "git check commit-msg: a Dsm-Item: above the last paragraph is refused in a repo the store counts; none at all warned; elsewhere nothing" {
+  local m="$BATS_TEST_TMPDIR/msg"
+  printf 'split\n\nDsm-Item: acme-k3q7\n\nCo-Authored-By: A <a@example.com>\n' > "$m"
+  cd "$HOME/code"
+  run dsm git check commit-msg "$m"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"refused"*"acme"*"--trailer"* ]]
+  printf 'block\n\nDsm-Item: acme-k3q7\nCo-Authored-By: A <a@example.com>\n' > "$m"
+  run dsm git check commit-msg "$m"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  printf 'none\n' > "$m"
+  run dsm git check commit-msg "$m"
+  [ "$status" -eq 0 ] && [[ "$output" == *"warning: dsm: this commit names no item"* ]]
+  printf 'Merge x\n\nDsm-Item: a\n\nB: c\n' > "$m"
+  run dsm git check commit-msg "$m"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  # a repo no store counts
+  git init -q "$HOME/elsewhere" && cd "$HOME/elsewhere"
+  printf 'split\n\nDsm-Item: acme-k3q7\n\nCo-Authored-By: A <a@example.com>\n' > "$m"
+  run dsm git check commit-msg "$m"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
 }

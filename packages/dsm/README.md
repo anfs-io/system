@@ -104,9 +104,12 @@ docs of their own), a source the space works on among them: a repositories entry
 
 Put a commit's trailers in one block at the end (`git commit --trailer "Dsm-Item: <id>"
 --trailer ...`): dsm reads a `Dsm-Item:` in any paragraph of only `Key: value` lines, but git
-reads only the last, and dsm's commit-msg piece refuses one above it in a repo a store counts.
-`dsm commits --trailer KEY[=VALUE]` finds the commits by any trailer (`Claude-Session=...`,
-`Co-Authored-By`) through the index, which keeps them all.
+reads only the last, and `dsm git check commit-msg` (the hook runner's) refuses one above it in
+a repo a store counts. `dsm git history ls [ITEM]` lists the commits of the store's repos and
+the items each names (core's git group, dsm's own); `--trailer KEY[=VALUE]` finds them by any
+trailer (`Claude-Session=...`, `Co-Authored-By`) through the index, which keeps them all, and
+`dsm git history show <commit>` names a commit's items. (`dsm log` is not git's: it writes a line
+in an item's log.)
 
 A register can be a store of its own with no items: a repository with `.anfs/id`,
 `.anfs/store.yml` and `notices/`. `dsm lint` checks only its notices.

@@ -1,5 +1,6 @@
 # dsm's reading of a commit message's trailers (FORMAT.md 7; anfs-860hm). One reader for the
-# index, dsm commits, progress without the index, and the commit-msg piece, so all four agree.
+# index, dsm git history list, progress without the index, and dsm git check commit-msg, so all
+# four agree.
 #
 # A TRAILER is a "Key: value" line (the key letters, digits and -, a colon, then a blank and the
 # value, or nothing: git's empty one; a line that starts with a blank continues the one above it, as git folds them) in a
@@ -14,11 +15,11 @@
 #                     on stdout, each commit with a -v key trailer: "<sha> US <values, RS-joined>"
 #   -v mode=items     records "<m> US <short> US <subject> US <message>": a line "<m> US <short> US
 #                     <subject> US <values of -v key, RS-joined>" for each commit with one
-#   -v mode=commits   dsm commits' records (RS-separated: <sha> US <short> US <time> US <author>
-#                     US <subject> US <message> US <files>), those in [lo, hi) only, the message
-#                     replaced by the -v key values (GS-joined); with -v shas (a file, a sha a
-#                     line) only the commits it names; with -v want (KEY or KEY=VALUE, a key in
-#                     any case) only those with such a trailer
+#   -v mode=commits   dsm git history list's records (RS-separated: <sha> US <short> US <time> US
+#                     <author> US <subject> US <message> US <files>), those in [lo, hi) only, the
+#                     message replaced by the -v key values (GS-joined); with -v shas (a file, a
+#                     sha a line) only the commits it names; with -v want (KEY or KEY=VALUE, a key
+#                     in any case; several GS-joined) only those with each such trailer
 #   -v mode=check     one message (the whole input): "final <n>" and "other <n>", how many -v key
 #                     trailers with a value are in its last paragraph and how many in another
 #
@@ -80,9 +81,12 @@ BEGIN {
   else RS = LS
   if (mode == "commits") ORS = LS
   if (mode == "commits" && want != "") {
-    wk = want; wv = ""; wkv = 0
-    if (index(want, "=") > 0) { wk = substr(want, 1, index(want, "=") - 1); wv = substr(want, index(want, "=") + 1); wkv = 1 }
-    wk = tolower(wk)
+    NW = split(want, WS, GS)
+    for (w = 1; w <= NW; w++) {
+      WK[w] = WS[w]; WV[w] = ""; WKV[w] = 0
+      if (index(WS[w], "=") > 0) { WK[w] = substr(WS[w], 1, index(WS[w], "=") - 1); WV[w] = substr(WS[w], index(WS[w], "=") + 1); WKV[w] = 1 }
+      WK[w] = tolower(WK[w])
+    }
   }
 }
 
@@ -121,9 +125,9 @@ mode == "commits" {
   if (!($3 >= lo && $3 < hi)) next
   if (useshas && !($1 in keep)) next
   dsm_trailers($6)
-  if (want != "") {
+  for (w = 1; w <= NW; w++) {
     hit = 0
-    for (i = 1; i <= NT; i++) if (tolower(TK[i]) == wk && (!wkv || TV[i] == wv)) { hit = 1; break }
+    for (i = 1; i <= NT; i++) if (tolower(TK[i]) == WK[w] && (!WKV[w] || TV[i] == WV[w])) { hit = 1; break }
     if (!hit) next
   }
   $6 = dsm_values(key, GS)

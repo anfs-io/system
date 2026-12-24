@@ -48,14 +48,14 @@ facts() { rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" "$@"; }
   [ "$(jf "$output" '.reconcile.scores.claim_accuracy')" = 1 ]
 }
 
-@test "the trailers are read as dsm reads them (dsm commits: git's trailer block): a Dsm-Item: line above it is none" {
+@test "the trailers are read as dsm reads them (dsm git history ls: any trailer paragraph): a Dsm-Item: line above the last names its item" {
   commit_at spaces/acme/app 6000 "$(printf 'the cli\n\nDsm-Item: acme-n0ev\n\nCo-Authored-By: someone <s@example.com>')" src/cli.rb 'cli\n'
   commit_at spaces/acme/app 6100 "$(printf 'the cli, again\n\nDsm-Item: acme-n0ev\nCo-Authored-By: someone <s@example.com>')" src/cli2.rb 'cli\n'
   run rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" --until "2026-12-15 06:00 +08"
   [ "$(jf "$output" '.commits | map(select(.repo == "app")) | map("\(.subject):\(.trailer):\(.group):\(.inferred)") | join("|")')" = \
-    "the api:acme-d0n1:acme-d0n1:false|a fix with no item:null:null:false|the cli:null:null:false|the cli, again:acme-n0ev:acme-n0ev:false" ]
-  # the evidence is dsm's too: only the trailered one backs the claim
-  [ "$(jf "$output" '.evidence["acme-n0ev"] | map(.files[0]) | join(",")')" = "src/cli2.rb" ]
+    "the api:acme-d0n1:acme-d0n1:false|a fix with no item:null:null:false|the cli:acme-n0ev:acme-n0ev:false|the cli, again:acme-n0ev:acme-n0ev:false" ]
+  # the evidence is dsm's too: both back the claim
+  [ "$(jf "$output" '.evidence["acme-n0ev"] | map(.files[0]) | join(",")')" = "src/cli2.rb,src/cli.rb" ]
 }
 
 @test "an entry's severity and repos: settings; a repo it names that the space has not is a usage error" {

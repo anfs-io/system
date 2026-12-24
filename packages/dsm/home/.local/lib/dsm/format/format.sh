@@ -298,22 +298,25 @@ _fmt_progress() {
   done
 }
 
-# dsm commits [--since T] [--until T] [--item id]: the commits of the store's repos (its space's
-# tree, its sources: the repos whose commits count for its items) and of the store itself, on
-# each one's default branch, no merges, made in [since, until): REPOSITORY ID DATE ITEMS
-# SUBJECT, newest first. ITEMS: the items its Dsm-Item: trailers name, as progress reads them (an
-# id; a catalog's row as its item; the store's map of its commits from before dsm); none: no
-# trailer. A time is git's (2026-12-01, "2 weeks ago", @<epoch>). --item: one or more, comma-
-# separated, git reading only the trailered commits then (and the store's mapped ones). --trailer
-# KEY[=VALUE]: only the commits with such a trailer (the key in any case), the index saying which
-# (commit_trailers; without it, the messages read here). The window (and --trailer) is kept by
-# trailers.awk before the loop reads a record (a repo's whole history is thousands); a trailer is
-# read in any trailer paragraph, not only git's last (trailers.awk)
-_fmt_cmd_commits() {
-  local since="${CLI_OPT[since]:-}" until="${CLI_OPT[until]:-}" want="${CLI_OPT[item]:-}" lo=0 hi=99999999999 r label def
-  local tw="${CLI_OPT[trailer]:-}" tk tv tsql="" useidx=false
+# dsm git history list [ITEM[,ITEM...]] [--since T] [--until T] [--trailer KEY[=VALUE]]...: the
+# commits of the store's repos (its space's tree, its sources: the repos whose commits count for
+# its items) and of the store itself, on each one's default branch, no merges, made in [since,
+# until): REPOSITORY COMMIT DATE ITEMS SUBJECT, newest first (core's git group, lib/anfs/git.sh:
+# dsm's own, cli_git_history_list). ITEMS: the items its Dsm-Item: trailers name, as progress
+# reads them (an id; a catalog's row as its item; the store's map of its commits from before
+# dsm); none: no trailer. A time is git's (2026-12-01, "2 weeks ago", @<epoch>). ITEM: one or
+# more, comma-separated, git reading only the trailered commits then (and the store's mapped
+# ones). --trailer KEY[=VALUE]: only the commits with such a trailer (the key in any case), each
+# one given, the index saying which (commit_trailers; without it, the messages read here). The
+# window (and --trailer) is kept by trailers.awk before the loop reads a record (a repo's whole
+# history is thousands); a trailer is read in any trailer paragraph, not only git's last
+# (trailers.awk)
+_fmt_git_history() {
+  local since="${CLI_OPT[since]:-}" until="${CLI_OPT[until]:-}" want="${1:-}" lo=0 hi=99999999999 r label def
+  local tw="${CLI_OPT[trailer]:-}" tk tv tsql="" useidx=false t tws=""
   local sha short ct an subj ids files rec id items isstore w hit
   local -a repos=() idl=() only=() tsel=()
+  [[ -z "${CLI_OPT[rev]:-}" ]] || cli_usage_err "--rev: dsm reads each repo's default branch (--since and --until narrow it)"
   _fmt_source "${CLI_OPT[source]:-}"
   _fmt_require_v2
   [[ -n "$FMT_PI" ]] || anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC"): no store dsm finds: it has no repos"
@@ -324,15 +327,18 @@ _fmt_cmd_commits() {
   if [[ -n "$want" ]]; then
     local ws=""
     for w in ${want//,/ }; do
-      _fmt_find "$w" && [[ "$FOUND" == item ]] || anfs_fail_next 1 "dsm list" "--item $w: no such item"
+      _fmt_find "$w" && [[ "$FOUND" == item ]] || anfs_fail_next 1 "dsm list" "$w: no such item"
       ws+="${ws:+ }$REPLY"
     done
     want="$ws"
   fi
   if [[ -n "$tw" ]]; then
-    tk="${tw%%=*}" tv=""
-    [[ "$tw" != *=* ]] || tv="${tw#*=}"
-    [[ "$tk" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || cli_usage_err "--trailer $tw: KEY or KEY=VALUE, the key letters, digits and -"
+    while IFS= read -r t; do
+      [[ -n "$t" ]] || continue
+      tk="${t%%=*}"
+      [[ "$tk" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || cli_usage_err "--trailer $t: KEY or KEY=VALUE, the key letters, digits and -"
+      tws+="${tws:+$GS}$t"
+    done <<< "$tw"
     if _index_lib && _idx_usable && _idx_refresh 2>/dev/null; then useidx=true; fi
   fi
   IFS="$RS" read -ra repos <<< "${P_RCANON[$FMT_PI]}"
@@ -351,14 +357,20 @@ _fmt_cmd_commits() {
       # --item: only what has a trailer (a mapped commit of the store may have none)
       only=()
       [[ -z "$want" ]] || [[ "$isstore" == true && ${FMT_MAP_N:-0} -gt 0 ]] || only=(--regexp-ignore-case "--grep=^$DSM_TRAILER:")
-      # --trailer: the index's commits of this repo with it, or the messages read for it
+      # --trailer: the index's commits of this repo with each, or the messages read for them
       tsel=() tsql=""
-      if [[ -n "$tw" ]] && $useidx; then
-        _idx_q "$r"; tsql="SELECT DISTINCT sha FROM commit_trailers WHERE repo = $REPLY"
-        _idx_q "$tk"; tsql+=" AND key = $REPLY COLLATE NOCASE"
-        [[ "$tw" != *=* ]] || { _idx_q "$tv"; tsql+=" AND value = $REPLY"; }
-      elif [[ -n "$tw" ]]; then
-        tsel=(-v want="$tw")
+      if [[ -n "$tws" ]] && $useidx; then
+        while IFS= read -r t; do
+          [[ -n "$t" ]] || continue
+          tk="${t%%=*}" tv=""
+          [[ "$t" != *=* ]] || tv="${t#*=}"
+          [[ -z "$tsql" ]] || tsql+=" INTERSECT "
+          _idx_q "$r"; tsql+="SELECT sha FROM commit_trailers WHERE repo = $REPLY"
+          _idx_q "$tk"; tsql+=" AND key = $REPLY COLLATE NOCASE"
+          [[ "$t" != *=* ]] || { _idx_q "$tv"; tsql+=" AND value = $REPLY"; }
+        done <<< "$tw"
+      elif [[ -n "$tws" ]]; then
+        tsel=(-v want="$tws")
       fi
       # each commit: a record (RS) of its fields (US), its files after them
       while IFS= read -r -d "$RS" rec; do
@@ -389,12 +401,105 @@ _fmt_cmd_commits() {
   } | anfs_table
 }
 
-# dsm commits' records kept (trailers.awk's mode commits, <args>), and with tsql (the index's
-# query of the shas with --trailer's trailer) only those it names
+# dsm git history list's records kept (trailers.awk's mode commits, <args>), and with tsql (the
+# index's query of the shas with --trailer's trailers) only those it names
 _fmt_commits_keep() {
   if [[ -n "$tsql" ]]; then _dsm_trailers "$@" -v shas=<(_idx_sql "$tsql;" 2>/dev/null)
   else _dsm_trailers "$@"
   fi
+}
+
+# dsm's part of core's git group (lib/anfs/git.sh) beside its history list (_fmt_git_history).
+# The repository (cli_git_repo): the store's, as dsm list finds it (DIR is --source, --repo's
+# or --space's, else the current directory's); history show's commit: the store's, else the
+# first of its repos that has it (its items' commits are in its space's code too)
+_fmt_git_repo() {
+  local sub="${1:-}" commit="${2:-}" top r c
+  local -a repos=()
+  _fmt_source "${CLI_OPT[source]:-}"
+  [[ -n "$FMT_PI" ]] || anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC"): no store dsm finds"
+  top=$(git -C "$FMT_SRC" rev-parse --show-toplevel 2>/dev/null) ||
+    anfs_fail_next 1 "dsm store show" "$(anfs_display "$FMT_SRC"): the store is in no git repository"
+  top=$(cd -P "$top" && pwd -P)
+  ANFS_GIT_DIR="$top" ANFS_GIT_LABEL="${P_SID[$FMT_PI]}" ANFS_GIT_PREFIX=""
+  [[ "$FMT_SRC" == "$top" ]] || ANFS_GIT_PREFIX="${FMT_SRC#"$top"/}/"
+  [[ "$sub" == history_show && -n "$commit" ]] || return 0
+  git -C "$top" rev-parse -q --verify "$commit^{commit}" >/dev/null 2>&1 && return 0
+  IFS="$RS" read -ra repos <<< "${P_RCANON[$FMT_PI]}"
+  for r in ${repos[@]+"${repos[@]}"}; do
+    [[ -n "$r" && -d "$r" ]] || continue
+    git -C "$r" rev-parse -q --verify "$commit^{commit}" >/dev/null 2>&1 || continue
+    c=$(git -C "$r" rev-parse --show-toplevel 2>/dev/null) || continue
+    ANFS_GIT_DIR="$c" ANFS_GIT_LABEL="${r##*/}" ANFS_GIT_PREFIX=".dsm-no-store/"  # not the store: no file of its is an item
+    return 0
+  done
+  return 0
+}
+
+# history show's records besides its files': the items its Dsm-Item: trailers name, as dsm reads
+# them (trailers.awk: any trailer paragraph), each <id> US named US <title> (the message on stdin)
+_fmt_git_show_records() {
+  local msg vals v id
+  msg=$(cat)
+  vals=$(printf 'x%sx%sx%s%s' "$US" "$US" "$US" "$msg" | _dsm_trailers -v mode=items) || return 0
+  [[ -n "$vals" ]] || return 0
+  vals="${vals#x"$US"x"$US"x"$US"}"
+  _fmt_load
+  _fmt_rows_load
+  local seen=""
+  while IFS= read -r -d "$RS" v; do
+    [[ -n "$v" ]] || continue
+    _fmt_trailer_key "$v" || continue
+    id="$REPLY"
+    _fmt_in "$id" "$seen" && continue
+    seen+="${seen:+ }$id"
+    printf '%s%snamed%s%s\n' "$id" "$US" "$US" "${I_TITLE[$id]:-no such item in ${P_SID[$FMT_PI]}}"
+  done <<< "$vals$RS"
+}
+
+# dsm git check commit-msg <file>: in a repo a docs store counts (its source, or one of its repos:
+# dsm store list), a message with a Dsm-Item: trailer in a paragraph before its last is refused
+# (dsm reads it, trailers.awk; git and what reads git's trailer block do not): the trailers go in
+# one block at the end, git commit --trailer. One with no Dsm-Item: at all is warned, the commit
+# made. A merge's, a fixup!/squash!/amend! commit's, an empty message, a repo no store counts and
+# anything it cannot read: nothing, 0 (the hook runner calls it, anfs-0iq1y; anfs-860hm)
+_fmt_git_check_commit_msg() {
+  local msg="${1:-}" text final="" other=0 w n here i c store=""
+  local -a cs=()
+  [[ -n "$msg" && -r "$msg" ]] || return 0
+  text=$(git stripspace --strip-comments < "$msg" 2>/dev/null) || return 0
+  [[ -n "$text" ]] || return 0
+  case "$text" in "Merge "* | "fixup! "* | "squash! "* | "amend! "*) return 0 ;; esac
+  while read -r w n; do
+    case "$w" in final) final="$n" ;; other) other="$n" ;; esac
+  done < <(printf '%s\n' "$text" | _dsm_trailers -v mode=check 2>/dev/null)
+  [[ -n "$final" ]] || return 0
+  # trailers where git reads them, none elsewhere: nothing to say, wherever this is
+  (( other > 0 || final == 0 )) || return 0
+  _common_of . || return 0
+  here="$REPLY"
+  _stores_load
+  for i in "${!P_NAME[@]}"; do
+    [[ "${P_STATUS[$i]}" == ok && "${P_STYPE[$i]:-docs}" != register ]] || continue
+    if [[ "${P_SCOMMON[$i]}" == "$here" ]]; then store="${P_NAME[$i]}"; break; fi
+    IFS="$RS" read -ra cs <<< "${P_RCOMMON[$i]}"
+    for c in ${cs[@]+"${cs[@]}"}; do
+      [[ "$c" != "$here" ]] || { store="${P_NAME[$i]}"; break 2; }
+    done
+  done
+  [[ -n "$store" ]] || return 0
+  if (( other > 0 )); then
+    {
+      printf 'dsm: refused: a Dsm-Item: trailer is not in the message'"'"'s last paragraph, so git (and what reads its trailers) does not see it (this repo is one the store %s counts).\n' "$store"
+      printf '  Put the trailers in one block at the end, no blank line between them: git commit --trailer "Dsm-Item: <id>" --trailer "Co-Authored-By: ...". The message is kept in %s: git commit -e -F %s\n' "$msg" "$msg"
+    } >&2
+    return 1
+  fi
+  {
+    printf 'warning: dsm: this commit names no item: no Dsm-Item: trailer (this repo is one the store %s counts).\n' "$store"
+    printf '  Add one line per item it serves, Dsm-Item: <id>, then git commit --amend; the release gate looks for them.\n'
+  } >&2
+  return 0
 }
 
 # <time> as git reads it (git rev-parse --since), as epoch seconds into REPLY; <what> names it in

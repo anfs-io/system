@@ -96,7 +96,10 @@ that is how its progress is known. A commit that serves two items carries two li
 gate stops on it. Work on a catalog row with no item carries the row's slug,
 `Dsm-Item: <unit>#<slug>`. In the docs store, commit only your paths: `git commit --only -m ...
 -- <paths>`, never `-a`. In a repo the space governs, a commit with no trailer gets a warning
-(dsm's commit-msg piece), and `dsm state <id> done` warns when no commit names the item yet.
+(`dsm git check commit-msg`, which the hook runner calls; a `Dsm-Item:` above the last
+paragraph is refused: put the trailers in one block, `git commit --trailer`), and `dsm state <id>
+done` warns when no commit names the item yet. `dsm git history ls <id>` lists the commits that
+name an item, in the store's repos; `dsm git history show <commit>` the items one names.
 
 ## Links
 

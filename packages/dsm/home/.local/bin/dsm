@@ -274,28 +274,6 @@ word, ranked, the top 20 with snippets); --json." \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list), from anywhere" \
   --opt "--space id: The source: the docs store of this wsm space"
 cli_group unit "The units of the project's source" --default list
-cli_cmd commits "The commits of a store's repos: REPOSITORY ID DATE ITEMS SUBJECT, newest first
-
-The repos whose commits count for its items (its space's tree, its sources:
-dsm store show's Repos) and the store itself, each on its default branch,
-no merges, made in [--since, --until): ITEMS are the items its Dsm-Item:
-trailers name, as progress reads them (an id; a catalog's row, <unit>#<slug>,
-as its item; the store's map of its commits from before dsm), none when it
-has no trailer. A trailer is read in any paragraph of only Key: value lines
-after the subject, not only git's last. --item: only the commits naming it.
---trailer: only those with the trailer (the key in any case; =VALUE: that
-value), as the index keeps them. --json also: sha, time (epoch), author,
-store (the store's own commit), files. A time is git's: 2026-12-01, \"2 weeks
-ago\", @<epoch>. --item: one or more, comma-separated." \
-  --arg "[dir]" \
-  --opt "--since time: Made at or after it" \
-  --opt "--until time: Made before it" \
-  --opt "--item ids: Only the commits whose trailer names one (comma-separated)" \
-  --opt "--trailer key: Only the commits with the trailer KEY or KEY=VALUE (Co-Authored-By, Agent-Session=...)" \
-  --opt "--source dir: The source (default: the current directory's project's)" \
-  --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
-  --opt "--space id: The source: the docs store of this wsm space" \
-  --table "REPOSITORY:repository ID:short DATE:date ITEMS:items[] SUBJECT:subject :sha :time# :author :store? :files[]" --grant read
 cli_cmd "unit list" "The units: UNIT STATE ITEMS OPEN DONE OBJECTIVE
 
 OPEN counts the items draft or ready; DONE those done or dropped. --at: as
@@ -706,6 +684,32 @@ section_stores_value() {
     else null end'
 }
 ! declare -F anfs_config_declare >/dev/null || anfs_config_declare
+
+# Its part of core's git group (lib/anfs/git.sh): history list is its own, the commits of the
+# store's repos that name its items (dsm commits, before anfs-0iq1y); show names the items a commit's trailers
+# name; check commit-msg is the trailer-block rule (format.sh)
+CLI_GIT_REPO_KIND=id
+CLI_GIT_REPO_HELP="The store's source as a wsm repository id (anfs/docs: wsm repo list)"
+CLI_GIT_OPTS=("--source dir: The store's source (default: the current directory's project's)"
+  "--space id: The store's source: the docs store of this wsm space")
+declare -A CLI_GIT_RECORD_MATCH=([items]='^[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}')
+CLI_GIT_HISTORY_TABLE="REPOSITORY:repository COMMIT:commit DATE:date ITEMS:items[] SUBJECT:subject :sha :time# :author :store? :files[]"
+CLI_GIT_HISTORY_HELP="The repos whose commits count for its items (its space's tree, its
+sources: dsm store show's Repos) and the store itself, each on its default
+branch, no merges: REPOSITORY COMMIT DATE ITEMS SUBJECT. ITEMS are the
+items its Dsm-Item: trailers name, as progress reads them (an id; a
+catalog's row, <unit>#<slug>, as its item; the store's map of its commits
+from before dsm). A trailer is read in any paragraph of only Key: value
+lines after the subject, not only git's last. NAME: only the commits
+naming it (comma-separated, several). --trailer KEY[=VALUE]: only those
+with the trailer (the key in any case), each one given, as the index
+keeps them. --since and --until: git's times (2026-12-01, \"2 weeks ago\",
+@<epoch>). --json also: sha, time, author, store (the store's own
+commit), files."
+cli_git_repo() { _format_lib; _fmt_git_repo "$@"; }
+cli_git_history_list() { _format_lib; _fmt_git_history "$@"; }
+cli_git_show_records() { _format_lib; _fmt_git_show_records "$@"; }
+cli_git_check_commit_msg() { _format_lib; _fmt_git_check_commit_msg "$@"; }
 cli_standard
 
 # The manual is in help topics (help topics); --help only points there (units/cli/06, H4)
@@ -844,7 +848,6 @@ TOPIC
 # --- Commands: the records (~/.local/lib/dsm/format/, index/) -------------------------------------
 
 cmd_list() { _format_lib; _fmt_cmd_list "$@"; }
-cmd_commits() { _format_lib; CLI_OPT[source]="${1:-${CLI_OPT[source]:-}}"; _fmt_cmd_commits; }
 cmd_counts() {
   _format_lib
   _notice_lib

@@ -19,7 +19,7 @@ now:
 The stores, their repos and the spaces below are dsm's, and so are a store's items, units and
 documents, which items a commit's trailers name, and where a report is written: rsm asks dsm's
 commands (`dsm store show`, `list --at`, `unit list --at`, `doc --front-matter`, `question`,
-`commits`, `new doc -n` and `new doc --from`; `depends: [dsm]`), never its files or wsm's layout
+`git history ls`, `new doc -n` and `new doc --from`; `depends: [dsm]`), never its files or wsm's layout
 (anfs-860hm: one tool keeps each kind).
 
 ## Install
@@ -129,7 +129,7 @@ the store itself, never a guard's coverage.
 | `narrative` | what the checks still found in the narrative after its retries (minor) | write it again |
 
 Evidence is any commit of a repo's branch, up to the window's end, whatever its date: work done
-before an item was closed backs it (`dsm commits --item`: the store's map of its commits from before
+before an item was closed backs it (`dsm git history ls <item>`: the store's map of its commits from before
 dsm counts too).
 
 Scores, counted: `claim_accuracy` (items done that commits back, over items done),
