@@ -29,26 +29,25 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
   run cxm validate context acme
   [ "$status" -eq 0 ]
   [[ "$output" == $'acme\tcontext\tok\t'* ]] || { echo "$output"; false; }
-  # the default kind; none named: every space with a context:
+  # the default kind; none named: every space with a cxm.context
   run cxm validate
   [ "$status" -eq 0 ]
   [[ "$output" == $'acme\tcontext\tok\t'* ]] || { echo "$output"; false; }
   run cxm validate context nope
   [ "$status" -eq 1 ]
   [[ "$output" == $'nope\tcontext\tfail\tno installed space of that name'* ]]
-  printf 'context:\n  schedule: hourly\n  colour: blue\n  max_lines: 5\n' >> "$HOME/src/spaces/acme/space.yml"
-  yq -i 'del(.context.since)' "$HOME/src/spaces/acme/space.yml"
+  yq -i '.cxm.context = {"schedule": "hourly", "colour": "blue", "max_lines": 5}' "$HOME/src/spaces/acme/space.yml"
   run cxm validate context acme --json
   [ "$status" -eq 1 ]
-  [[ "$output" == *"context.colour: not a setting cxm reads"* ]]
-  [[ "$output" == *"context.schedule: hourly"* ]]
-  [[ "$output" == *"context.max_lines"* ]]
-  [ "$(jq -c '[.[] | select(.status == "fail") | .field] | sort' <<< "$output")" = '["context.colour","context.max_lines","context.schedule"]' ] || { echo "$output"; false; }
+  [[ "$output" == *"cxm.context.colour: not a setting cxm reads"* ]]
+  [[ "$output" == *"cxm.context.schedule: hourly"* ]]
+  [[ "$output" == *"cxm.context.max_lines"* ]]
+  [ "$(jq -c '[.[] | select(.status == "fail") | .field] | sort' <<< "$output")" = '["cxm.context.colour","cxm.context.max_lines","cxm.context.schedule"]' ] || { echo "$output"; false; }
   ANFS_RPC=1 run cxm validate context acme
   [ "$status" -eq 0 ]
   run cxm gather acme
   [ "$status" -eq 1 ]
-  [[ "$output" == *"context: is wrong"* ]]
+  [[ "$output" == *"cxm.context is wrong"* ]]
   [ -z "$(records)" ]
 }
 
@@ -132,7 +131,7 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
   export CXM_NOW=$(( CXM_NOW + 86400 ))
   run cxm list --json
   [ "$(jf "$output" '.[0].due')" = true ]
-  yq -i '.context.schedule = "none"' "$HOME/src/spaces/acme/space.yml"
+  yq -i '.cxm.context.schedule = "none"' "$HOME/src/spaces/acme/space.yml"
   run cxm gather --due -a
   [[ "$output" == *"nothing is due"* ]]
 }
@@ -152,30 +151,45 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
 }
 
 @test "max_lines cuts CONTEXT.md and says so" {
-  yq -i '.context.max_lines = 12' "$HOME/src/spaces/acme/space.yml"
+  yq -i '.cxm.context.max_lines = 12' "$HOME/src/spaces/acme/space.yml"
   cxm gather acme
   run CTX
   (( ${#lines[@]} <= 13 ))
   [[ "$output" == *"(cut at 12 lines: cxm show acme has the rest)"* ]]
 }
 
-@test "new: context: added to space.yml (the source), once; the AGENTS.md line said, not written" {
-  yq -i 'del(.context)' "$HOME/src/spaces/acme/space.yml"
+@test "new: its cxm: block added at the end of space.yml (the source), the rest as it was; once; the AGENTS.md line said, not written" {
+  local f="$HOME/src/spaces/acme/space.yml" before
+  # the schema's title is the comment cxm writes above the block
+  [ "$(yq -r '.meta.section' "$CPKG/package.yml")" = section.schema.yml ]
+  [ "$(yq -r '.title' "$CPKG/section.schema.yml")" = "what the space's context gathers" ]
+  [ "$(yq -r '.properties | keys | join(",")' "$CPKG/section.schema.yml")" = context ]
+  printf 'id: acmeid0001\nrepositories: []\n\n# dsm: the docs\ndsm:\n  stores:\n    docs: docs   # its own\n' > "$f"
   git -C "$HOME/src" commit -qam "no context"
+  before=$(cat "$f")
   run cxm validate context acme
   [ "$status" -eq 0 ]
-  [[ "$output" == $'acme\tcontext\tskip\tno context: in its space.yml'* ]] || { echo "$output"; false; }
+  [[ "$output" == $'acme\tcontext\tskip\tno cxm.context in its space.yml'* ]] || { echo "$output"; false; }
   run cxm new acme --schedule "every 6h" --commit
   [ "$status" -eq 0 ]
   [[ "$output" == *"Read CONTEXT.md"* ]]
-  [ "$(yq -r .context.schedule "$HOME/src/spaces/acme/space.yml")" = "every 6h" ]
-  [ "$(yq -r .id "$HOME/src/spaces/acme/space.yml")" = acmeid0001 ]
+  [ "$(cat "$f")" = "$before"$'\n\n# cxm: what the space\'s context gathers\ncxm:\n  context:\n    schedule: every 6h\n    since: 14d' ]
+  [ "$(yq -r .cxm.context.schedule "$f")" = "every 6h" ]
   [ "$(git -C "$HOME/src" log -1 --format=%s)" = "cxm new acme" ]
   [ "$(grep -c CONTEXT "$HOME/src/spaces/acme/AGENTS.md")" = 0 ]
   run cxm new acme
   [ "$status" -eq 73 ]
   run cxm new acme --schedule sometimes
   [ "$status" -eq 64 ] || [ "$status" -eq 73 ]
+}
+
+@test "new: into the cxm: block space.yml has, the blocks after it as they were" {
+  local f="$HOME/src/spaces/acme/space.yml"
+  printf '%s\n' $'id: acmeid0001\ndsm: {stores: {docs: docs}}\n\n# cxm: what the space\'s context gathers\ncxm:\n  other: 1\n\n# hrm: seats\nhrm:\n  people: []   # none yet' > "$f"
+  git -C "$HOME/src" commit -qam "a cxm block, no context"
+  run cxm new acme
+  [ "$status" -eq 0 ]
+  [ "$(cat "$f")" = $'id: acmeid0001\ndsm: {stores: {docs: docs}}\n\n# cxm: what the space\'s context gathers\ncxm:\n  other: 1\n  context:\n    schedule: none\n    since: 14d\n\n# hrm: seats\nhrm:\n  people: []   # none yet' ]
 }
 
 @test "events: every run is context.gathered (changed true, then false); a render context.rendered" {
@@ -219,7 +233,7 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
   run cxm gather --due -a --commit
   [ "$status" -eq 0 ]
   [[ "$output" == *"nothing is due"* ]]
-  yq -i '.context.schedule = "none"' "$HOME/src/spaces/acme/space.yml"
+  yq -i '.cxm.context.schedule = "none"' "$HOME/src/spaces/acme/space.yml"
   export CXM_NOW=$(( CXM_NOW + 7 * 86400 ))
   run cxm gather --due -a --commit
   [ "$status" -eq 0 ]

@@ -38,16 +38,23 @@ repositories:
   - url: file://$DOCS
   - url: file://$WEB
   - {source: anfs/kernel}
-stores:
-  docs: docs
+
+# dsm: the space's docs store
+dsm:
+  stores:
+    docs: docs
 
 # The guard
-guard:
-  level: block
-  except: [events]
-dispatch:
-  - {name: fix, on: {type: report.created},
-     as: maintainer, job: {repos: [kernel]}}
+agm:
+  hooks:
+    before-edit:
+      guard:
+        level: block
+        except: [events]
+anfsd:
+  rules:
+    - {name: fix, on: {type: report.created},
+       wake: maintainer, job: {repos: [kernel]}}
 EOF
   cat > "$MKYML" <<'EOF'
 # anfs/marketing: `wsm install anfs/marketing` links this directory's files into ~/.local/share/anfs/spaces/anfs/marketing
@@ -55,7 +62,7 @@ id: hw276xomqt                 # this space's id: never change it (wsm id; the e
 repositories: []
 #  - url: git@github.com:you/thing
 #    path: repos/thing     # optional: git's name for it
-#skills:                   # installed into this space's directory (wsm skill), for this space only
+# Then one block per package that reads a part, keyed by the package (wsm help spaces): psm's
 EOF
   git -C "$T/srcs/anfs" init -q -b main
   git -C "$T/srcs/anfs" add -A && git -C "$T/srcs/anfs" commit -q -m spaces
@@ -240,7 +247,7 @@ id: bbbbbbbbbb
 repositories:
 - url: file:///nowhere/one   # the first
   path: one
-skills: []
+psm: {skills: []}
 EOF
   cat > "$MKYML" <<EOF
 id: hw276xomqt
@@ -250,7 +257,7 @@ repositories:
       name: site      # how the others name it
       path: sites/web
 # what follows is the guard's
-guard: {level: block}
+agm: {hooks: {before-edit: {guard: {level: block}}}}
 EOF
   git -C "$T/srcs/anfs" add -A && git -C "$T/srcs/anfs" commit -q -m mk
   src_git beta
@@ -266,7 +273,7 @@ EOF
   [ "$(cat "$MKYML")" = "id: hw276xomqt
 repositories: []
 # what follows is the guard's
-guard: {level: block}" ]
+agm: {hooks: {before-edit: {guard: {level: block}}}}" ]
   [ "$(cat "$T/srcs/beta/spaces/web/space.yml")" = "id: bbbbbbbbbb
 repositories:
 - url: file:///nowhere/one   # the first
@@ -275,7 +282,7 @@ repositories:
 - url: file://$WEB
   name: site      # how the others name it
   path: sites/web
-skills: []" ]
+psm: {skills: []}" ]
   # --commit: a commit in each source, of its space.yml alone
   [[ "$output" == *"committed "*" in $T/srcs/anfs"* && "$output" == *"committed "*" in $T/srcs/beta"* ]]
   [ "$(git -C "$T/srcs/anfs" log -1 --format=%s)" = "wsm repo move anfs/marketing/site beta/web" ]
@@ -288,7 +295,7 @@ skills: []" ]
   sed -i.bak 's/except: \[events\]/except: [events, website]/' "$ROOTYML" && rm -f "$ROOTYML.bak"
   run wsm repo move anfs/website anfs/marketing -n </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"note     ~/.local/share/anfs/sources/anfs/anfs/spaces/space.yml names website at guard.except.1: not wsm's, left as it is"* ]]
+  [[ "$output" == *"note     ~/.local/share/anfs/sources/anfs/anfs/spaces/space.yml names website at agm.hooks.before-edit.guard.except.1: not wsm's, left as it is"* ]]
   printf 'id: hw276xomqt\nrepositories: [{url: "file:///x/other"}]\n' > "$MKYML"
   run wsm repo move anfs/website anfs/marketing -y </dev/null
   [ "$status" -eq 1 ]

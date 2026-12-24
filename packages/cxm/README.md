@@ -23,11 +23,11 @@ internals; rsm never calls cxm.
 
 | Command | What it does |
 | --- | --- |
-| `cxm list` | The spaces with a `context:`: `SPACE SCHEDULE LAST DUE RECORD` |
+| `cxm list` | The spaces with a `cxm.context`: `SPACE SCHEDULE LAST DUE RECORD` |
 | `cxm show [space]` | Its definition, its latest record, `CONTEXT.md`'s path (`--json`: the facts, what an agent reads) |
 | `cxm path [space] [--record]` | `CONTEXT.md`'s path, or the latest record's |
-| `cxm validate [context] [space...]` | Each space's `context:` against what cxm reads (none named: every space with one): the validate group's `THING RULE STATUS DETAIL`, a fail a problem, its setting as `field` |
-| `cxm new [space] [--schedule] [--commit]` | A `context:` with the defaults, into the space's `space.yml` (its source); says the `AGENTS.md` line to add |
+| `cxm validate [context] [space...]` | Each space's `cxm.context` against what cxm reads (none named: every space with one): the validate group's `THING RULE STATUS DETAIL`, a fail a problem, its setting as `field` |
+| `cxm new [space] [--schedule] [--commit]` | A `cxm.context` with the defaults, into the space's `space.yml` (its source: its `cxm:` block, at the end or into the one it has, the rest of the file as it was); says the `AGENTS.md` line to add |
 | `cxm gather [space...] [-a] [--due] [-n] [--commit]` | The facts; a record when they changed; `CONTEXT.md` from it; an event every run |
 | `cxm render [space] [-n] [--commit]` | `CONTEXT.md` from the latest record, when it differs |
 | `cxm summary show\|set` | The latest record's summary; `set <file\|-> [space]` writes it (an agent's: `ANFS_AS`) |
@@ -38,23 +38,26 @@ The space is the one named (its path, or its last word when one space has it), e
 current directory is in. `cxm help contexts` is the manual.
 
 Exit codes: 0 done; 1 not found, or the definition is wrong; 64 usage; 69 unavailable (dsm, rsm,
-yq, jq); 73 exists (`cxm new` on a space that has a `context:`).
+yq, jq); 73 exists (`cxm new` on a space that has a `cxm.context`).
 
-## A space's `context:`
+## A space's `cxm.context`
 
-The space's own `space.yml` (cxm's key; `x-anfs-owner: cxm` in wsm's schema). A space with no
-`context:` has no context and costs nothing. Only the space's own key is read for now: no cascade
-from the organisation or the spaces above (deferred, anfs-rcld0).
+The space's own `space.yml`, its `cxm:` block (cxm's, anfs-98gdy: its schema is
+`section.schema.yml`, which `wsm validate` checks). A space with no `cxm.context` has no context
+and costs nothing. Only the space's own block is read for now: no cascade from the organisation
+or the spaces above (deferred, anfs-rcld0).
 
 ```yaml
-context:
-  schedule: daily 06:00   # none (default: by hand), every 6h, daily HH:MM, weekly mon HH:MM
-  since: 14d              # the window: that long before now
-  repos: all              # or a list of the space's repos
-  events: []              # event types counted (empty: all)
-  composition: true       # languages, manifests, topics (the detectors)
-  reports: true           # the latest report of each rsm entry (false: none)
-  max_lines: 60           # CONTEXT.md's length at most
+# cxm: what the space's context gathers
+cxm:
+  context:
+    schedule: daily 06:00   # none (default: by hand), every 6h, daily HH:MM, weekly mon HH:MM
+    since: 14d              # the window: that long before now
+    repos: all              # or a list of the space's repos
+    events: []              # event types counted (empty: all)
+    composition: true       # languages, manifests, topics (the detectors)
+    reports: true           # the latest report of each rsm entry (false: none)
+    max_lines: 60           # CONTEXT.md's length at most
 ```
 
 The schedule is run by anfsd: cxm's package.yml declares `meta: {schedule: {name: context, every:
@@ -104,7 +107,7 @@ repos, stubs for anfs and wsm), this checkout's dsm and rsm; no agent or model r
 
 ## Not yet
 
-Recommendations (deferred), the cascade of `context:` and detectors from packages (deferred), a
+Recommendations (deferred), the cascade of `cxm.context` and detectors from packages (deferred), a
 space below another reading its parent's context, and the ui plugin. The agent is defined
 (extensions' `agents/context-keeper`: one headless turn per `context.gathered` with `changed:
 true`, writing `cxm summary set`; the `cxm` skill) but no space runs it.

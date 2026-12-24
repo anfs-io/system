@@ -1,7 +1,10 @@
 id: acmeops001
-people:
-  - role: COO
-    person: jdoe
-    owner: true
-  - role: EA
-    person: asmith
+
+# hrm: the space's seats: who holds each role
+hrm:
+  people:
+    - role: COO
+      person: jdoe
+      owner: true
+    - role: EA
+      person: asmith

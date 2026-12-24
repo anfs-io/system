@@ -107,7 +107,7 @@ src() {
 
 # A wsm repository: <id> (<space>/<path>) <dir, ~-relative or absolute; - not cloned> [space]
 # (default: the id's first segment). Its role is code, as wsm gives every repository: a space's
-# stores are its space.yml's stores: (wsm ls's sections)
+# stores are its space.yml's dsm.stores (wsm ls's sections.dsm)
 wsm_repo() {
   local d="$2" id="$1" space="${3:-${1%%/*}}"
   [[ "$d" == - || "$d" == /* ]] || d="$HOME/${d#\~/}"
@@ -119,7 +119,7 @@ wsm_repo() {
 
 # What wsm ls says of an installed space: <space> <dir, ~-relative or absolute> (its space.yml's
 # directory) [its space.yml, when not <dir>/space.yml]: wsm ls --json's file, by which the finder
-# reads the space's stores: (a space only a repository of names is listed without it, ls-sections)
+# reads the space's dsm.stores (a space only a repository of names is listed without it, ls-sections)
 wsm_space() {
   local d="$2" f="${3:-}"
   [[ "$d" == /* ]] || d="$HOME/${d#\~/}"
@@ -146,7 +146,7 @@ repo_id() {
 # A docs store: <name> <yaml, \n-escaped: source.path, repos (paths), prefix; level and report are
 # a workflow layer's, ignored>. Written as dsm has it (FORMAT.md 2.6): the source a wsm repository
 # (the one at that directory, else <name>/<its directory's name>, in the space <name> whose
-# directory is the one above it), the space's space.yml naming it (stores: {docs: <its path>})
+# directory is the one above it), the space's space.yml naming it (dsm: {stores: {docs: <its path>}})
 # and the repos, each path a repo the stubs know (made a source when none): a source is one of the
 # space's repositories, {source: <id>} (anfs-mtsyn), the stub wsm listing it as wsm does (the
 # space's <id>, source: <id>, not linked: no dir), the store's .anfs/store.yml its prefix (default
@@ -176,7 +176,7 @@ project() {
       git -C "$sp" add .anfs/id && git -C "$sp" commit -q -m "store id" -- .anfs/id
     fi
   fi
-  # its space.yml: stores: names it; each source among the repos a repositories entry
+  # its space.yml: dsm.stores names it; each source among the repos a repositories entry
   local rp rid rs=""
   while IFS= read -r rp; do
     [[ -n "$rp" ]] || continue
@@ -188,7 +188,7 @@ project() {
       "$STUB/wsm.json" > "$STUB/wsm.tmp" && mv "$STUB/wsm.tmp" "$STUB/wsm.json"
   done < <(yq -r '.repos // [] | .[] | tostring' <<< "$y")
   if [[ -n "$rs" ]]; then printf 'repositories:\n%s' "$rs" > "$spdir/space.yml"; else printf 'repositories: []\n' > "$spdir/space.yml"; fi
-  printf 'stores:\n  docs: %s\n' "$path" >> "$spdir/space.yml"
+  printf 'dsm:\n  stores:\n    docs: %s\n' "$path" >> "$spdir/space.yml"
   rm -f "$HOME/.cache/dsm/stores.tsv"
 }
 

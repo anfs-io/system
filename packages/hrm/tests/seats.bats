@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# hrm's seats: space.yml's people: (a role and a person, one owner), read through wsm's list of
+# hrm's seats: space.yml's hrm.people (a role and a person, one owner), read through wsm's list of
 # spaces; seats, seat and unseat, on the made-up organisation in fixtures/acme.
 #   timeout 300 bats packages/hrm/tests/seats.bats </dev/null
 
@@ -22,13 +22,22 @@ setup() { hrm_setup; }
   [ "$(jq_ '[.[].space] | join(",")')" = "acme,acme/ops" ]
 }
 
-@test "seat: adds the seat to the space.yml in the source, comments and other keys kept" {
+@test "seat: adds the seat to the space.yml in the source: its hrm: block added at the end, or rewritten alone, the rest kept" {
+  # the schema's title is the comment hrm writes above the block
+  [ "$(yq -r '.meta.section' "$BATS_TEST_DIRNAME/../package.yml")" = section.schema.yml ]
+  [ "$(yq -r '.title' "$BATS_TEST_DIRNAME/../section.schema.yml")" = "the space's seats: who holds each role" ]
+  [ "$(yq -r '.properties | keys | join(",")' "$BATS_TEST_DIRNAME/../section.schema.yml")" = people ]
+  local f="$ACME/spaces/web/space.yml"
+  printf 'id: acmeweb001\nrepositories: []\n\n# dsm: the docs\ndsm:\n  stores: {docs: docs}   # its own\n' > "$f"
   run hrm seat acme/web Lead kwells
   [ "$status" -eq 0 ]
-  local f="$ACME/spaces/web/space.yml"
-  [ "$(yq -r '.id' "$f")" = acmeweb001 ]
-  [ "$(yq -r '.people[0].role + " " + .people[0].person' "$f")" = "Lead kwells" ]
-  [ "$(yq -r '.people[0].owner // "none"' "$f")" = none ]
+  [ "$(cat "$f")" = $'id: acmeweb001\nrepositories: []\n\n# dsm: the docs\ndsm:\n  stores: {docs: docs}   # its own\n\n# hrm: the space\'s seats: who holds each role\nhrm:\n  people:\n    - role: Lead\n      person: kwells' ]
+  [ "$(yq -r '.hrm.people[0].owner // "none"' "$f")" = none ]
+  # a block after it is kept as it was
+  printf '\n# rsm: the reports\nrsm:\n  reports: []   # none yet\n' >> "$f"
+  run hrm seat acme/web EA asmith
+  [ "$status" -eq 0 ]
+  [ "$(cat "$f")" = $'id: acmeweb001\nrepositories: []\n\n# dsm: the docs\ndsm:\n  stores: {docs: docs}   # its own\n\n# hrm: the space\'s seats: who holds each role\nhrm:\n  people:\n    - role: Lead\n      person: kwells\n    - role: EA\n      person: asmith\n\n# rsm: the reports\nrsm:\n  reports: []   # none yet' ]
   run hrm seat acme EA asmith
   [ "$status" -eq 0 ]
   grep -q "^# the organisation's root space" "$ACME/spaces/space.yml"
@@ -38,17 +47,17 @@ setup() { hrm_setup; }
   run hrm seat acme EA asmith
   [ "$status" -eq 0 ]
   [[ "$output" == *unchanged* ]]
-  [ "$(yq -r '.people | length' "$ACME/spaces/space.yml")" = 2 ]
+  [ "$(yq -r '.hrm.people | length' "$ACME/spaces/space.yml")" = 2 ]
 }
 
 @test "seat --owner: one owner per space; another is refused unless -f moves it" {
   run hrm seat acme/web Lead kwells --owner
   [ "$status" -eq 0 ]
-  [ "$(yq -r '.people[0].owner' "$ACME/spaces/web/space.yml")" = true ]
+  [ "$(yq -r '.hrm.people[0].owner' "$ACME/spaces/web/space.yml")" = true ]
   run hrm seat acme/ops CEO asmith --owner
   [ "$status" -eq 1 ]
   [[ "$output" == *"has an owner seat already"* ]]
-  [ "$(yq -r '.people | length' "$ACME/spaces/ops/space.yml")" = 2 ]
+  [ "$(yq -r '.hrm.people | length' "$ACME/spaces/ops/space.yml")" = 2 ]
   run hrm seat -f acme/ops CEO asmith --owner
   [ "$status" -eq 0 ]
   [[ "$output" == *"the owner seat moved to CEO (asmith)"* ]]
@@ -59,7 +68,7 @@ setup() { hrm_setup; }
   [ "$status" -eq 0 ]
   run hrm seats acme/ops --owner=true
   [ "$output" = $'acme/ops\tCOO\tjdoe\ttrue' ]
-  [ "$(yq -r '.people | length' "$ACME/spaces/ops/space.yml")" = 3 ]
+  [ "$(yq -r '.hrm.people | length' "$ACME/spaces/ops/space.yml")" = 3 ]
 }
 
 @test "seat: refuses a person with no record, an unknown space, a space.yml of two documents" {
@@ -82,7 +91,7 @@ setup() { hrm_setup; }
   mkdir -p "$HOME/.local/share/anfs/sources/partner" && ln -sfn "$hi" "$HOME/.local/share/anfs/sources/partner/anfs"
   printf 'organizations:\n  partner: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n%s\n' "$hi" "$(sed 1d "$HOME/.config/anfs/machine.yml")" > "$HOME/.config/anfs/machine.yml"
   person "$hi" jdoe <<< 'name: Jane Doe (partner)'
-  space "$hi" "" <<< $'id: partner001\npeople:\n  - {role: Advisor, person: jdoe}\n  - {role: Liaison, person: acme/asmith}'
+  space "$hi" "" <<< $'id: partner001\nhrm:\n  people:\n    - {role: Advisor, person: jdoe}\n    - {role: Liaison, person: acme/asmith}'
   run hrm seats --json
   [ "$(jq_ '.[] | select(.space == "acme") | .record')" = acme/jdoe ]
   [ "$(jq_ '.[] | select(.role == "Advisor") | .record')" = partner/jdoe ]
@@ -114,8 +123,8 @@ setup() { hrm_setup; }
   [ "${#lines[@]}" -eq 2 ]
   run hrm unseat acme/ops CTO
   [ "$status" -eq 1 ]
-  # the last seat gone: no people: key left
+  # the last seat gone: no hrm: block left, nor its comment; the rest as it was
   run hrm unseat acme CEO
   [ "$status" -eq 0 ]
-  [ "$(yq -r 'has("people")' "$ACME/spaces/space.yml")" = false ]
+  [ "$(cat "$ACME/spaces/space.yml")" = $'id: acmeroot01\n# the organisation\'s root space' ]
 }

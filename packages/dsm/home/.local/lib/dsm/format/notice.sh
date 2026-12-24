@@ -6,7 +6,7 @@
 # its check), after format.sh and qa.sh.
 #
 # WHERE. A space posts to, and reads from, the register its space.yml's `register` role
-# resolves to (its space.yml's stores.register: a space without one asks its parent, up to the top; the top's, when
+# resolves to (its space.yml's dsm.stores.register: a space without one asks its parent, up to the top; the top's, when
 # not declared, is its docs store). The register is a docs store dsm reads (dsm store list);
 # its notices are notices/<id>.yml, ids with its prefix, written only by dsm notice. A notice is
 # self-contained (what, a summary, who owes what, by when), plus a pointer to the canonical
@@ -17,7 +17,7 @@
 # what it may see). Informing is cheap, demanding is governed: any space may post to the whole
 # organisation; naming a space Responsible or Consulted needs authority over it: the poster is
 # that space or above it, or a space on its way up grants the poster (space.yml
-# `notices.demand: [<space>...]`, or `[all]`). Enforcement is honest: the asking space is
+# `dsm.notices.demand: [<space>...]`, or `[all]`). Enforcement is honest: the asking space is
 # what the command is told, and the register's repository access is what guards it.
 #
 # WHAT IS COMPUTED, NEVER WRITTEN. A notice's state as written is proposed, final or withdrawn; it
@@ -168,11 +168,11 @@ _nt_under() {
 }
 
 # The spaces space <s>'s space.yml grants authority to name it (and the spaces below it)
-# Responsible or Consulted, space-separated into REPLY: its notices.demand, as wsm ls --json's
+# Responsible or Consulted, space-separated into REPLY: its dsm.notices.demand, as wsm ls --json's
 # sections give it (dsm reads no space.yml, anfs-860hm)
 _nt_grants() {
   _dsm_ls
-  REPLY=$(jq -r --arg s "$1" 'first(.[]? | select(.space == $s) | (.sections // {}).notices.demand // []) // [] |
+  REPLY=$(jq -r --arg s "$1" 'first(.[]? | select(.space == $s) | (.sections.dsm // {}).notices.demand // []) // [] |
     if type == "array" then map(select(type == "string")) | join(" ") elif type == "string" then . else "" end' <<< "$REPLY" 2>/dev/null) || REPLY=""
 }
 
@@ -224,11 +224,11 @@ _nt_asker() {
 
 # The register space <s> posts to and reads from, into NT_RI (its store's index), FMT_SRC and
 # FMT_PI (it, for the writers and links), NT_REPO (its wsm repository id), NT_RFROM (own, a space
-# above, default): its stores.register, up the tree, else its docs at the top of its tree
+# above, default): its dsm.stores.register, up the tree, else its docs at the top of its tree
 _nt_register() {
   local s="$1" out repo="" from="" top i n=0
   NT_RI="" NT_REPO=""
-  # the store finder's (stores: register, up the tree)
+  # the store finder's (dsm.stores.register, up the tree)
   if [[ -n "${NT_REG[$s]:-}" ]]; then
     repo="${NT_REG[$s]}" from="${NT_REGFROM[$s]:-}"
   fi
@@ -237,7 +237,7 @@ _nt_register() {
     while [[ -n "${NT_PARENT[$top]:-}" ]] && (( n++ < 64 )); do top="${NT_PARENT[$top]}"; done
     repo="${NT_DOCS[$top]:-}" from=default
   fi
-  [[ -n "$repo" ]] || anfs_fail_next 1 "dsm store show --space $s" "space $s has no register: its tree's top has no docs store (stores: {docs: ...})"
+  [[ -n "$repo" ]] || anfs_fail_next 1 "dsm store show --space $s" "space $s has no register: its tree's top has no docs store (dsm: {stores: {docs: ...}})"
   for i in "${!P_NAME[@]}"; do
     [[ "${P_STATUS[$i]}" == ok && "${P_SID[$i]}" == "$repo" ]] || continue
     NT_RI="$i"; break
@@ -413,7 +413,7 @@ _nt_cmd_post() {
     _nt_authority "$NT_AS" "$s" || denied+="${denied:+, }$s"
   done
   [[ -z "$denied" ]] || anfs_fail_next 1 "dsm help notices" \
-    "$NT_AS may not name $denied Responsible or Consulted: it is not above them, and no space on their way up grants it (space.yml notices.demand); inform them instead (--informed)"
+    "$NT_AS may not name $denied Responsible or Consulted: it is not above them, and no space on their way up grants it (space.yml dsm.notices.demand); inform them instead (--informed)"
   # the canonical document, a {store, id} (FORMAT.md 2.11), from the poster's own store first
   if [[ -n "${CLI_OPT[document]:-}" ]]; then
     local home="" i

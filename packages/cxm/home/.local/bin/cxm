@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # cxm — the context manager: a space's context, from its records and repos (anfs-rcld0)
 #
-# A space says what its context gathers in its space.yml's context: (cxm's key: the schedule, the
-# window, the repos, the events, the composition, the reports, the size). cxm gather reads, with
-# no AI: the space's docs store (dsm's commands), what happened in the window (rsm activity: cxm
-# calls rsm, rsm never calls cxm), the latest reports (rsm history) and what the repos are made of
+# A space says what its context gathers in its space.yml's cxm.context (its cxm: block, whose
+# schema is the package's section.schema.yml: the schedule, the window, the repos, the events,
+# the composition, the reports, the size). cxm gather reads, with no AI: the space's docs store
+# (dsm's commands), what happened in the window (rsm activity: cxm calls rsm, rsm never calls
+# cxm), the latest reports (rsm history) and what the repos are made of
 # (their files at HEAD, the detectors in ~/.local/lib/cxm/detectors.yml). It writes a record in
 # the store, context/<YYYY-MM-DD>THHMM-<space>.md (a dsm document of type context), only when the
 # facts changed, and renders CONTEXT.md from the latest record beside the space's space.yml, in
@@ -13,7 +14,7 @@
 # agm: woken by context.gathered, it writes with cxm summary set; cxm names no agent or harness.
 #
 # Exit codes: 0 done; 1 not found, or the definition is wrong; 64 usage; 69 unavailable (no dsm,
-# rsm, yq or jq); 73 exists (cxm new on a space that has context:).
+# rsm, yq or jq); 73 exists (cxm new on a space that has a cxm.context).
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
@@ -57,9 +58,9 @@ CLI_TOOL=cxm
 CLI_DESCRIPTION="the context manager: a space's context, from its records and repos"
 CLI_COMMON="list show gather render history"
 
-cli_cmd list "The spaces with a context: SPACE SCHEDULE LAST DUE RECORD
+cli_cmd list "The spaces with a cxm.context: SPACE SCHEDULE LAST DUE RECORD
 
-Every installed space whose space.yml says context:. LAST is its last run
+Every installed space whose space.yml says cxm.context. LAST is its last run
 here (-: never), DUE whether its schedule says it is due now (cxm gather
 --due runs those), RECORD its latest record in its docs store." --alias ls --grant read \
   --example "cxm ls" \
@@ -75,19 +76,21 @@ cli_cmd path "The path of a space's CONTEXT.md (--record: its latest record)" --
 # for; its rules are cli_validate_context's
 CLI_VALIDATE_KINDS=context
 CLI_VALIDATE_ARG[context]="[space...]"
-CLI_VALIDATE_HELP[context]="Spaces' context: against what cxm reads
+CLI_VALIDATE_HELP[context]="Spaces' cxm.context against what cxm reads
 
 Each space named (its path, anfs/marketing, or its last word when one
 space has it; .: the current directory's), or every installed space with
-a context: in its space.yml. Each setting is one cxm reads, in its shape
+a cxm.context in its space.yml. Each setting is one cxm reads, in its shape
 (schedule, since, repos, events, composition, reports, max_lines; cxm
 help contexts): a row a problem, the setting as field. A space named
-without context: is a skip (cxm new gives it one)."
-CLI_VALIDATE_EXAMPLES[context]="cxm validate  # every space with a context:
+without cxm.context is a skip (cxm new gives it one)."
+CLI_VALIDATE_EXAMPLES[context]="cxm validate  # every space with a cxm.context
 cxm validate context anfs --json"
-cli_cmd new "Give a space a context: in its space.yml, with the defaults
+cli_cmd new "Give a space a cxm.context in its space.yml, with the defaults
 
-Written into the space's source (where its space.yml is). It says the line
+Written into the space's source (where its space.yml is): its cxm: block,
+at the end of the file (or into the block it has); the rest of the file
+as it was. It says the line
 to add to the space's AGENTS.md, and never adds it: people write AGENTS.md." \
   --arg "[space]" --writes-source \
   --opt "--schedule when: none (default), every 6h, daily 06:00, weekly mon 06:00" \
@@ -101,7 +104,7 @@ digest differs from the latest's; CONTEXT.md is rendered from it. Every
 run is an event: context.gathered, changed true or false. --due: only the
 spaces whose schedule says so (what anfsd runs); -a: every space." \
   --arg "[space...]" --writes-source \
-  --opt "-a --all: Every space with a context:" \
+  --opt "-a --all: Every space with a cxm.context" \
   --opt "--due: Only the spaces whose schedule is due" \
   --opt "-n --dry-run: Gather and say what would be written; write nothing" \
   --example "cxm gather anfs" --example "cxm gather --due -a --commit  # the schedule's run"
@@ -126,27 +129,28 @@ paragraph)." --arg "[space]" --grant read \
 anfs_config_declare
 cli_standard
 
-cli_topic contexts "A space's context: (space.yml), the record, CONTEXT.md, the schedule"
+cli_topic contexts "A space's cxm.context (space.yml), the record, CONTEXT.md, the schedule"
 
 cli_help_epilogue() {
-  echo "A space's context:, the record, CONTEXT.md: cxm help contexts."
+  echo "A space's cxm.context, the record, CONTEXT.md: cxm help contexts."
 }
 
 topic_contexts() {
   cat <<'TOPIC'
-A space's space.yml says what its context gathers (cxm's key):
+A space's space.yml says what its context gathers (its cxm: block):
 
-  context:
-    schedule: daily 06:00   none (default: by hand), every 6h, daily
+  cxm:
+    context:
+      schedule: daily 06:00 none (default: by hand), every 6h, daily
                             HH:MM, weekly mon HH:MM; anfsd runs it
                             (cxm gather --due -a)
-    since: 14d              the window: that long before now
-    repos: all              or a list of the space's repos
-    events: []              event types counted (empty: all)
-    composition: true       languages, manifests, topics (detectors)
-    reports: true           the latest report of each rsm entry
+      since: 14d            the window: that long before now
+      repos: all            or a list of the space's repos
+      events: []            event types counted (empty: all)
+      composition: true     languages, manifests, topics (detectors)
+      reports: true         the latest report of each rsm entry
                             (false: none; a list: those entries)
-    max_lines: 60           CONTEXT.md's length at most
+      max_lines: 60         CONTEXT.md's length at most
 
 cxm gather writes a record, context/<YYYY-MM-DD>THHMM-<space>.md in the
 space's docs store (type: context; the facts and their digest in its
@@ -184,7 +188,7 @@ _cx_lib() {
 # The space (_cx_space) and its definition, or a failure naming what is wrong
 _cx_space_def() {
   _cx_space "${1:-}"
-  _cx_def || anfs_fail_next 1 "cxm validate context $CX_SPACE" "$CX_SPACE: context: is wrong: ${CX_PROBLEMS%%$'\n'*}"
+  _cx_def || anfs_fail_next 1 "cxm validate context $CX_SPACE" "$CX_SPACE: cxm.context is wrong: ${CX_PROBLEMS%%$'\n'*}"
 }
 
 # --- Lists ----------------------------------------------------------------------------------------
@@ -232,7 +236,7 @@ cmd_show() {
        last:(if $last > 0 then $last else null end), due:$due, context:$ctx}'
     return 0
   fi
-  $CX_HAS || anfs_note "$CX_SPACE: its space.yml says no context: (the defaults below; cxm new $CX_SPACE)"
+  $CX_HAS || anfs_note "$CX_SPACE: its space.yml says no cxm.context (the defaults below; cxm new $CX_SPACE)"
   anfs_field space "$CX_SPACE"
   anfs_field store "$CX_STORE_ID"
   local k
@@ -262,11 +266,11 @@ cmd_path() {
   fi
 }
 
-# cxm validate context [space...]: each space's context: against what cxm reads (_cx_def, what
+# cxm validate context [space...]: each space's cxm.context against what cxm reads (_cx_def, what
 # gather and render refuse on), as the validate group's rows: THING the space, RULE context, a fail
-# a problem (field the setting: context.schedule), one ok row for a space with none; a space named
-# without context:, a skip (fix cxm new); one with no docs store, or none of that name, a fail.
-# None: every installed space whose space.yml says context:. Static: its space.yml alone
+# a problem (field the setting: cxm.context.schedule), one ok row for a space with none; a space named
+# without cxm.context, a skip (fix cxm new); one with no docs store, or none of that name, a fail.
+# None: every installed space whose space.yml says cxm.context. Static: its space.yml alone
 cli_validate_context() {
   _cx_lib
   local spec row err p field
@@ -274,7 +278,7 @@ cli_validate_context() {
   _cx_spaces_load
   if (( $# == 0 )); then
     mapfile -t rows < <(_cx_with_context)
-    (( ${#rows[@]} )) || anfs_finding cxm context skip "no installed space says context: (cxm new gives one)"
+    (( ${#rows[@]} )) || anfs_finding cxm context skip "no installed space says cxm.context (cxm new gives one)"
   fi
   for spec in "$@"; do
     [[ "$spec" != . ]] || spec=""
@@ -294,14 +298,14 @@ cli_validate_context() {
     _cx_space_row "$row"
     if _cx_def; then
       if $CX_HAS; then anfs_finding "$CX_SPACE" context ok "every setting one cxm reads, in its shape" file="$CX_SPACEYML"
-      else anfs_finding "$CX_SPACE" context skip "no context: in its space.yml" file="$CX_SPACEYML" fix="cxm new $CX_SPACE"
+      else anfs_finding "$CX_SPACE" context skip "no cxm.context in its space.yml" file="$CX_SPACEYML" fix="cxm new $CX_SPACE"
       fi
       continue
     fi
     while IFS= read -r p; do
       [[ -n "$p" ]] || continue
       field=""
-      [[ "$p" != context* ]] || field="${p%%:*}"
+      [[ "$p" != cxm.context* ]] || field="${p%%:*}"
       anfs_finding "$CX_SPACE" context fail "$p" file="$CX_SPACEYML" ${field:+field="$field"}
     done <<< "$CX_PROBLEMS"
   done
@@ -323,22 +327,22 @@ cmd_history() {
 cmd_new() {
   _cx_lib
   _cx_space "${1:-}"
-  local sched="${CLI_OPT[schedule]:-none}" tmp
+  local sched="${CLI_OPT[schedule]:-none}" text
   [[ -f "$CX_SPACEYML" ]] || anfs_fail 1 "$CX_SPACE: no space.yml at $(anfs_display "$CX_SPACEYML")"
-  [[ "$(yq -r '.context | type' "$CX_SPACEYML")" == "!!null" ]] ||
-    anfs_fail_next 73 "cxm show $CX_SPACE" "$CX_SPACE: its space.yml has a context: already"
+  [[ "$(yq -r '.cxm | select(tag == "!!map") | .context | type' "$CX_SPACEYML")" == "!!null" ]] ||
+    [[ "$(yq -r '.cxm | type' "$CX_SPACEYML")" == "!!null" ]] ||
+    anfs_fail_next 73 "cxm show $CX_SPACE" "$CX_SPACE: its space.yml has a cxm.context already"
   [[ -z "$(jq -rn --arg s "$sched" --argjson keys '["schedule"]' '{schedule:$s} | '"$_CX_JQ_PROBLEMS"' | .[]')" ]] ||
     cli_usage_err "--schedule $sched: none, every <n>m|h|d, daily HH:MM or weekly <day> HH:MM"
-  tmp=$(cat "$CX_SPACEYML")
-  {
-    [[ -z "$tmp" ]] || printf '%s\n' "$tmp"
-    printf '\n# What cxm gathers for this space'"'"'s context (cxm help contexts): its record in the docs\n'
-    printf '# store, CONTEXT.md beside this file. anfsd runs the schedule (cxm gather --due -a).\n'
-    printf 'context:\n  schedule: %s\n  since: 14d\n' "$(jq -rn --arg s "$sched" '$s | if test("^[a-z]+$") then . else "\"\(.)\"" end')"
-  } > "$CX_SPACEYML.cxm.tmp" && mv -- "$CX_SPACEYML.cxm.tmp" "$CX_SPACEYML" || anfs_fail 1 "cannot write $(anfs_display "$CX_SPACEYML")"
+  # its block, cxm:, at the end of the file (or the one it has): the rest of the file as it was
+  CX_SCHED="$sched" _cx_space_block "$CX_SPACEYML" cxm "$CX_BLOCK_TITLE" '.cxm.context = {"schedule": strenv(CX_SCHED), "since": "14d"} | .cxm style = ""' ||
+    anfs_fail 1 "cannot change $(anfs_display "$CX_SPACEYML")"
+  text="$REPLY"
+  { printf '%s' "$text" > "$CX_SPACEYML.cxm.tmp" && mv -- "$CX_SPACEYML.cxm.tmp" "$CX_SPACEYML"; } ||
+    anfs_fail 1 "cannot write $(anfs_display "$CX_SPACEYML")"
   anfs_wrote "$CX_SPACEYML"
   anfs_commit_message "cxm new $CX_SPACE"
-  anfs_item "$CX_SPACE" "context: added" "schedule $sched"
+  anfs_item "$CX_SPACE" "cxm.context added" "schedule $sched"
   anfs_note "add one line to its AGENTS.md (people write it): Read CONTEXT.md, beside this file, for what is going on here (cxm keeps it)."
   anfs_next "cxm gather $CX_SPACE"
 }
@@ -420,7 +424,7 @@ cmd_gather() {
   _cx_now; now="$REPLY"
   for row in ${rows[@]+"${rows[@]}"}; do
     _cx_space_row "$row"
-    if ! _cx_def; then anfs_warn "$CX_SPACE: context: is wrong: ${CX_PROBLEMS%%$'\n'*} (cxm validate context $CX_SPACE)"; rc=1; continue; fi
+    if ! _cx_def; then anfs_warn "$CX_SPACE: cxm.context is wrong: ${CX_PROBLEMS%%$'\n'*} (cxm validate context $CX_SPACE)"; rc=1; continue; fi
     if $due; then
       _cx_last_run; last="$REPLY"
       _cx_is_due "$(jq -r .schedule <<< "$CX_DEF")" "$now" "$last" || continue

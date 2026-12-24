@@ -135,8 +135,8 @@ the command that fixes the row, why in parentheses. STATE:
                  a leftover, a path in the way, no id): wsm install (-f moves
                  what is in the way aside), wsm id --new for an id
   stale          installed from an older space.yml: what install records
-                 beside it (coordinator policy, anfs:) differs: wsm install
-  invalid        space.yml does not validate: wsm validate SPACE says why
+                 beside it (coordinator policy, wsm.anfs) differs: wsm install
+  invalid        space.yml does not validate: wsm validate SPACE (or migrate)
   not in the source  installed, its source dropped it: wsm remove SPACE
 Incomplete and stale: incomplete, NEXT naming both (wsm help spaces: --json)" --alias ls \
   --arg "[spec]: A space, a prefix (lgat/), or a directory (., ../lgat) as ls takes one" \
@@ -146,13 +146,14 @@ cli_cmd show "One space: its state, its space.yml, its skills and repositories
 
 One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
 its files and links, then each skill and repository it declares (as skill ls
-and repo ls list them, a repository by its name), its policy (coordinator:
-and anfs:, each value's layer named: space.yml, WSM_ANFS or wsm's default;
---json merged: values, provenance, layers), its settings (wsm:, inherited
-down the spaces, each value's layer named; --json settings), the policy wsm
-install recorded beside that policy, and its space.yml as written. Its stores and its guard are not wsm's (stores:, guard:);
-parent, stamp and sections are wsm ls --json's" --arg "space" \
-  --detail "space:Name state status dir:Directory note id coordinator next:Next reason parent stamp sections:Sections files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name,from] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy settings:Settings recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml" --grant read
+and repo ls list them, a repository by its name), its policy
+(agm.agents.coordinator and wsm.anfs, each value's layer named: space.yml,
+WSM_ANFS or wsm's default; --json merged: values, provenance, layers), its
+settings (wsm:, inherited down the spaces, each value's layer named; --json
+settings), the policy wsm install recorded beside that policy, and its
+space.yml as written. The other packages' blocks are theirs (sections:
+dsm.stores, agm.hooks, ...); parent, stamp and sections are wsm ls --json's" --arg "space" \
+  --detail "space:Name state status dir:Directory note id coordinator next:Next reason parent stamp sections:Sections files[file,status] links[dest,src,status] skills[skill,status,repo,name,from] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy settings:Settings recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml" --grant read
 cli_cmd install "Link spaces and clone their repositories
 
 Link spaces into ~/.local/share/anfs/spaces/<id> and clone their repositories,
@@ -178,21 +179,25 @@ space you are in (anfs/marketing in wsm path anfs), and show, path, cd,
 install and remove take one the same way. Installed too when the space
 around it is. --commit commits its space.yml in the source.
 
-Every tool that owns a section of space.yml (package.yml meta:
-sections:) gives its part: with -i each asks its questions at the
-terminal; without, each takes its defaults, from the machine's,
-the organisation's and the ancestors' sections: maps. wsm merges them,
-checks the result against the schema and writes the file once, silent
-but for what comes next (-v says which tool wrote what). wsm sections
-shows what would be asked; --answers gives the answers, by section" --arg "space" --writes-source --asks \
-  --opt "--answers JSON: The answers, a JSON object by section: {\"stores\": {\"store\": \"own\"}}" \
+Every package that owns a block of space.yml (package.yml meta:
+section:, the block keyed by its name) and has a command gives its part:
+with -i each asks its questions at the terminal; without, each takes its
+defaults, from the machine's, the organisation's and the ancestors'
+sections: maps (by block). wsm writes the blocks in their order, each under
+its package's one-line comment, checks the result against the schemas and
+writes the file once, silent but for what comes next (-v says which
+package wrote what). wsm sections shows what would be asked; --answers
+gives the answers, by block" --arg "space" --writes-source --asks \
+  --opt "--answers JSON: The answers, a JSON object by block: {\"dsm\": {\"store\": \"own\"}}" \
   --example "wsm new -i acme/marketing" --example "wsm sections acme/marketing --json"
-cli_cmd sections "What wsm new would ask for a space: each tool's section
+cli_cmd sections "What wsm new would ask for a space: each package's block
 
-Each tool's section of a new space's space.yml: KEY TOOL FROM DEFAULT
-QUESTIONS, how many it asks (--json: them, for a form) and the default
-in force, with the layer it comes from (machine.yml, the organisation,
-an ancestor's sections:) or the tool's own. Nothing is written" --arg "space" --grant read \
+Each package's block of a new space's space.yml: KEY (the block: the
+package's name) TOOL FROM DEFAULT QUESTIONS, how many it asks (--json:
+them, for a form) and the default in force, with the layer it comes from
+(machine.yml, the organisation, an ancestor's sections:) or the tool's
+own. A package with no command (its schema alone) is not listed. Nothing
+is written" --arg "space" --grant read \
   --table "KEY:key TOOL:tool FROM:from DEFAULT:default QUESTIONS:questions# :package :space :section{}"
 cli_cmd add "Move files from the spaces tree into the source and link them back" --arg "file..." --writes-source
 cli_cmd cd "Change to an installed space (requires the wsm shell function)" \
@@ -217,7 +222,7 @@ cli_cmd "repo list" "Each repository under SPEC, and its git state
 Its URL is --json only (or --columns=repository,url)." --alias ls --arg "[spec]" --example "wsm repo ls lgat/" \
   --opt "$WSM_ALL_OPT" \
   --example "wsm repo ls --status=dirty,unpushed" \
-  --table "REPOSITORY:repository STATUS:status :url :ahead :space :path :dir :role :name :source :source_dir" --grant read
+  --table "REPOSITORY:repository STATUS:status :url :ahead :space :path :dir :name :source :source_dir" --grant read
 cli_cmd "repo install" "Clone the repositories installed spaces declare
 
 Clone what the installed spaces under SPEC declare and is missing, or
@@ -265,38 +270,14 @@ invalid id, duplicate id, not cloned" \
   --opt "--new: Write an id into each clone named that has none (never changes one), to commit there" \
   --arg "[spec-or-repository]" --example "wsm repo id anfs/docs" --example "wsm repo id --new rws/docs" \
   --table "REPOSITORY:repository STATUS:status ID:id :dir" --grant read --grant-write-if new
-cli_group role "The old shape's roles: what each repository is to its space
-
-A repositories entry's role: in space.yml, the old shape (wsm migrate
-rewrites it): docs (the space's docs store), register (where it publishes
-notices), reference (read, never governed) or code (the default). docs and
-register are looked up the tree: a space with none asks its parent, up to
-the top, whose register is its own docs when it declares none. A space in
-the new shape names its stores in stores: (dsm's key: dsm store spaces):
-it has no roles here" --default list
-cli_cmd "role list" "Each space's docs and register, as the tree resolves them
-
-Each space under SPEC (none: every space the sources define), and the
-repository each role resolves to for it: FROM own (it declares it), the
-ancestor it came from, or default (register: the top's docs). --json adds
-dir (its clone here) and parent (the space's parent; null at the top), by
-which a reader walks the tree up" --alias ls --arg "[spec]" \
-  --example "wsm role ls anfs" --example "wsm role ls --role=docs --json" \
-  --table "SPACE:space ROLE:role REPOSITORY:repository FROM:from :dir :parent" --grant read
-cli_cmd "role show" "The repository a role resolves to for a space
-
-The repository <role> resolves to for SPACE (none: the space around .),
-where it came from (own, the ancestor's id, default) and its clone here
-(--json: space, role, repository, from, dir). 1 when nothing does" --arg "role" --arg "[space]" --example "wsm role show register lgat/technical" \
-  --detail "space:Name role repository from dir:Directory" --grant read
 cli_group skill "The agent skills the spaces declare
 
 The agent skills the spaces' space.yml files declare, installed into each space"
 cli_cmd "skill list" "Each skill an installed space has, and its state there
 
 Each skill a space has, its own and those of the spaces above it while it
-inherits them (wsm.inherit_skills, a setting: true unless a space says
-false), and its state there; --json from names the space that states it" --alias ls --arg "[spec]" \
+inherits them (psm.inherit: true unless a space says false), and its
+state there; --json from names the space that states it" --alias ls --arg "[spec]" \
   --opt "$WSM_ALL_OPT" \
   --table "SKILL:skill STATUS:status REPO:repo :space :name :from" --grant read
 cli_cmd "skill show" "One skill a space declares: its state, where it is, its SKILL.md
@@ -311,20 +292,12 @@ cli_cmd "skill install" "Install the skills of the installed spaces
 Install the skills of the installed spaces under SPEC into their
 directories, for every detected agent (wsm install does this too)" \
   --opt "-n --dry-run: Say what would be done" --arg "[spec]" --changes
-cli_group mcp "The MCP servers the spaces declare, for their harnesses"
-cli_cmd "mcp list" "Each MCP server an installed space declares (mcp:)
-
-Each MCP server an installed space declares in its space.yml's mcp: SERVER
-SPACE KIND (stdio: a command; http: a url, its headers from a command). wsm
-hands them to each harness's adapter at wsm install and wsm mcp sync; what
-each harness has is agm check's" --alias ls --arg "[spec]" --opt "$WSM_ALL_OPT" \
-  --example "wsm mcp ls anfs" \
-  --table "SERVER:server SPACE:space KIND:kind :name :dir :entry{}" --grant read
+cli_group mcp "The spaces' MCP servers (agm.mcp: agm mcp list), handed to their harnesses"
 cli_cmd "mcp sync" "Hand the spaces' MCP servers to every harness's adapter
 
-Hand each installed space's MCP servers (mcp:) to every harness adapter
-(~/.local/lib/wsm.d/<package>/mcp), which writes them where its harness reads
-a project's (wsm install does this too)" \
+Hand each installed space's MCP servers (agm.mcp, as agm mcp list gives
+them) to every harness adapter (~/.local/lib/wsm.d/<package>/mcp), which
+writes them where its harness reads a project's (wsm install does this too)" \
   --opt "-n --dry-run: Say what would be done" --arg "[spec]" --example "wsm mcp sync" --changes
 cli_cmd "skill remove" "Remove a space's declared skills
 
@@ -341,30 +314,42 @@ filed by it). No SPEC: the space around .; a prefix: SPACE STATUS ID rows
 cli_cmd migrate "Rewrite space.yml from the old shape to the new
 
 Rewrite each space.yml SPEC names (none: the space at ., a prefix: every
-space under it) in its source, from the old shape to the new (anfs-pvkbg:
-the top-level keys are the space's resources): a repository's role: docs or
-register becomes stores: {docs:, register:} by its name (role: reference is
-dropped and said); policy: becomes notices: and approvals: at the top (its
-guard is dropped and said: the guard is agm's, agm help hooks); the sources
-stores.also, guard.also (and policy's governs) and links: name become
-repositories entries with source: (linked into the space; the rest is
-dropped and said), and those keys go; dispatch: becomes rules: (as: is
-wake:); a file of two YAML documents (an id: above a ---) one. Comments are kept where yq
-keeps them; --commit commits them in their sources. A space already in the
-new shape is left as it is" \
+space under it) in its source, into the shape by package (anfs-98gdy): the
+space's own keys at the top (id, repositories, sections), then one block per
+package that reads a part, keyed by the package (wsm, psm, dsm, pcm, pmm,
+agm, anfsd, telemetry, rsm, cxm, hrm, in that order), each under its
+package's one-line comment: skills: becomes psm.skills (wsm.inherit_skills
+psm.inherit), stores: and notices: dsm's, containers: pcm's, machines:
+pmm's, coordinator: agm.agents.coordinator ({harness: X} for X), agents:
+agm.agents (its hooks agm.hooks), mcp: agm.mcp, anfs: wsm.anfs, approvals:,
+access:, rules:, post_merge: and dispatcher: anfsd's, reports: rsm's,
+context: cxm's, people: hrm's. Each comment moves with its key (a
+commented-out key with it too), as written: nothing is reflowed. A file of
+two YAML documents becomes one; a space with no id gets one (as wsm id --new
+writes it). Before that, the older shape: a repository's role: docs or
+register becomes stores by its name (role: reference is dropped and said);
+policy: becomes notices: and approvals: (its guard dropped and said);
+stores.also, guard.also, policy's governs and links: become repositories
+entries with source:; dispatch: becomes rules: (as: is wake:). A skill no
+source has (an anfs/ address no source holds) is dropped, and said.
+--commit commits them in their sources. A space already in the new shape is
+left as it is" \
   --opt "-n --dry-run: Print each file's diff, write nothing" --arg "[spec]" --writes-source \
   --example "wsm migrate anfs/" --example "wsm migrate -n rws" --changes
 cli_cmd validate "Check space.yml against its schema
 
 Check each space.yml SPEC names (none: the space at .) against its schema
-(~/.local/share/wsm/space.schema.yml): a row per finding, naming the field,
+(~/.local/share/wsm/space.schema.yml, with each installed package's block
+schema): a row per finding, naming the field,
 with the schema's description; ok when there is none. Errors are what wsm
 refuses or the schema does not allow; warnings, what is kept and read as none
-or not read at all. anfsd's keys are anfsd's (agm rules). Two checks
+or not read at all. Each package's block is checked against its package's
+schema (package.yml meta: section:); a block whose package is not installed
+here is a warning, kept; the old shape is an error (wsm migrate). Two checks
 down the tree (anfs-r43pk): the guard's except names only the space's own
 repositories (another space's is an error: its own space.yml states it, wsm
 migrate moves it), and a policy (lib/anfs/policies: the guard's level,
-approvals) a subspace tightens only: a looser value than a space above
+anfsd.approvals) a subspace tightens only: a looser value than a space above
 states is a warning (not applied: the stricter stands, wsm policy ls), an
 error where its reader takes each space's own yet. Exit 1 on an error" --arg "[spec]" --example "wsm validate lgat/" \
   --table "SPACE:space LEVEL:level FIELD:field MESSAGE:message :description" --grant read
@@ -372,7 +357,7 @@ anfs_event_cli "the space around . (no SPEC), or the spaces SPEC names: an id
 is that space, x/ the subtree"
 cli_group policy "The policies of the spaces: inherited, tightened only
 
-A policy (lib/anfs/policies: the guard's level, approvals:) is a value about
+A policy (lib/anfs/policies: the guard's level, anfsd.approvals) is a value about
 what is allowed: a space inherits it from the spaces above it, up to the root
 space, and may tighten it, never loosen it (anfs-r43pk)" --default list
 cli_cmd "policy list" "Each space's policies, as the spaces above it merge them
@@ -382,7 +367,7 @@ merged down the spaces from the root space: FIELD its path in space.yml, VALUE
 the one in force (none: no space states it, its reader's default), FROM the
 space that states it, DECLARED the space's own (one that differs from VALUE is
 looser, not applied: the stricter stands), BY the tool that reads it (agm: the guard's level, with its machine's defaults and
-overrides on top, agm guard show; anfsd: approvals:, from here)" --alias ls --arg "[spec]" \
+overrides on top, agm guard show; anfsd: anfsd.approvals, from here)" --alias ls --arg "[spec]" \
   --example "wsm policy ls anfs/" --example "wsm policy ls anfs/marketing --json" \
   --table "SPACE:space FIELD:field VALUE:value FROM:from DECLARED:declared BY:by :id" --grant read
 cli_group lease "Leases: a role held in a space by one process at a time
@@ -440,16 +425,13 @@ Exit: 0 events printed; 1 the claim is no longer the holder's, another
 holder took over, or the holder process ended (nothing printed); 2 the
 --hook form's events; 3 --max passed" \
   --opt "--claim ID: The claim id lease claim printed" \
-  --opt "--type GLOB...: Wake on these types (repeatable; default: the space.yml's coordinator: wake for the coordinator role, else the ending run.* states, run.auth-required, run.rejected, run.resolved, approval.requested, approval.done|failed|expired|refused, message.sent)" \
-  --opt "--window DURATION: Gather the batch for this long after the first event (default: coordinator: window, else 5s)" \
+  --opt "--type GLOB...: Wake on these types (repeatable; default: the space.yml's agm.agents.coordinator.wake for the coordinator role, else the ending run.* states, run.auth-required, run.rejected, run.resolved, approval.requested, approval.done|failed|expired|refused)" \
+  --opt "--window DURATION: Gather the batch for this long after the first event (default: agm.agents.coordinator.window, else 5s)" \
   --opt "--max DURATION: Give up after this long: exit 3 with nothing printed (default: none)" \
   --opt "--hook: A harness hook's rewake form: the batch on stderr and exit 2; nothing on stdout" \
   --arg "role"
 anfs_move_cli space spec
 anfs_config_declare
-# wsm's own section, mcp: (the space-sections contract, lib/anfs/sections.sh; package.yml meta:
-# sections:). A contributor is called by name from the declarations, wsm too: wsm new names none
-anfs_section_declare mcp
 cli_standard
 
 cmd_cd() {
@@ -489,44 +471,55 @@ under no space is not linked.
                              # space gets a link here to it (path: the
                              # id's last segment when left out); url: to
                              # clone one no list has (anfs source add)
-  skills:                    # installed into the space's directory, and
+  sections: {...}            # the defaults wsm new gives the spaces made
+                             # below it, by block (psm: {skills: [...]})
+
+  # wsm: the space's settings: what entering it does, whether anfs
+  # acts for its agent sessions
+  wsm:
+    on_enter: ask            # a setting: inherited down the spaces, any
+                             # space changes it (wsm show says where it is
+                             # from): what entering it does (wsm help
+                             # entering)
+    anfs: enabled            # or none (left out: the machine's WSM_ANFS)
+
+  # psm: the agent skills installed in the space
+  psm:
+    skills:                  # installed into the space's directory, and
                              # each subspace's that inherits them
-    - anfs/pmm-images        # a source's skill (psm's addresses): linked,
+      - anfs/pmm-images      # a source's skill (psm's addresses): linked,
                              # live, git-excluded
-    - owner/repo:a-skill     # anything else: the skills CLI (owner/repo
+      - owner/repo:a-skill   # anything else: the skills CLI (owner/repo
                              # alone: every skill)
-    - repo: ./skills         # the older form, npx's: a repo (a path
-      skills: [a-skill]      # relative to this space.yml), its skills
-                             # (all when left out)
-  containers: [postgres]     # what the space works with: references
-  machines: [debian-13]      # (pcm's, pmm's names), shown by wsm show;
-                             # pcm up and pmm up start them
-  wsm:                       # wsm's settings: inherited down the spaces,
-    on_enter: ask            # any space changes one (wsm show says
-    inherit_skills: true     # where each is from): what entering it does
-                             # (wsm help entering); the skills of
-                             # the space above too (false: its own alone)
+      - repo: ./skills       # the older form, npx's: a repo (a path
+        skills: [a-skill]    # relative to this space.yml), its skills
+    inherit: true            # the skills of the space above too (false:
+                             # its own alone)
+
+The space's own keys are at the top (id, repositories, sections: wsm's);
+then one block per package that reads a part, keyed by the package's name,
+each under its package's one-line comment, in one order: wsm; what the
+space has (psm, dsm: its docs store and notices, pcm: containers, pmm:
+machines); who works in it (agm: the agents, their hooks and MCP servers,
+anfsd: approvals, access, rules); what watches and reports (telemetry,
+rsm, cxm, hrm). A block's keys are its package's own words; each package
+reads its block alone (other tools ask it, or take wsm ls --json's
+sections), and ships its schema (package.yml meta: section:, the
+space-sections contract: wsm help new). A tool names a repository by its
+name (wsm repo ls --json), never by reading repositories:.
 
 depends:, files:, a repository's ref:, a directory link (docs/) and
 platforms: went in wsm 0.17 (no space used them), links: in 0.51 (a source
 in the space is a repositories entry with source:): a space.yml that has one
-is invalid, its error naming what to do instead.
+is invalid, its error naming what to do instead. The old shape (a top-level
+skills:, stores:, agents:, mcp:, coordinator:, approvals:, ..., a
+repository's role:, policy:, dispatch:) is invalid too, each error naming
+the key's block; wsm migrate [SPEC] rewrites it.
 
-A space.yml's top-level keys are the space's resources, each read by the
-one tool that manages it: id, repositories and skills are wsm's
-(skills: psm's addresses); stores (which repository is the docs store and
-the register, by name), notices, guard and reports belong to the records and
-the workflow tools; people (the seats) is hrm's; rules and approvals are
-anfsd's. A tool names a
-repository by its name (wsm repo ls --json), never by reading repositories:.
-The old shape (a repository's role:, policy:, dispatch:) is still read, with
-a warning; wsm migrate [SPEC] rewrites it, and turns stores.also, guard.also
-and links: (read by nothing now) into source: entries.
-
-Every key, anfsd's too, is declared in space.yml's schema
+The top and wsm: are declared in space.yml's schema
 (~/.local/share/wsm/space.schema.yml: JSON Schema in YAML, each field's
-label, help, default and choices); wsm validate [SPEC] checks a space.yml
-against it.
+label, help, default and choices), each block in its package's; wsm
+validate [SPEC] checks a space.yml against them all.
 
 Nothing is recorded: wsm ls reads each space's STATE off the disk, and
 its NEXT is the command that fixes it, the reason in parentheses:
@@ -542,11 +535,12 @@ its NEXT is the command that fixes it, the reason in parentheses:
                  or no id (wsm id --new SPACE). wsm install puts the rest right.
   stale          installed from an older space.yml: what install records
                  beside the space, not in it (the coordinator's policy and
-                 anfs:, for the agent's adapter), is not what space.yml says
+                 wsm.anfs, for the agent's adapter), is not what space.yml says
                  now; only a re-install, wsm install SPACE, applies it.
   invalid        space.yml does not validate (the schema, a refused links: or
-                 files:, an invalid id, a repository that cannot be): wsm
-                 validate SPACE says every error. Installed or not.
+                 files:, an invalid id, a repository that cannot be, the old
+                 shape): wsm validate SPACE says every error (the old shape:
+                 wsm migrate SPACE). Installed or not.
   not in the source  installed, and its source no longer defines it:
                  wsm remove SPACE takes the link (clones and your files stay).
 A space both incomplete and stale is incomplete, its NEXT naming both
@@ -557,9 +551,9 @@ when (expired 3h ago), dead (its holder's process is gone), - (never held,
 or released). --json keeps STATUS (ok, partial, ...) and NOTE as they were,
 and adds state, harness, lease {state, last, kind}, next and reason; and
 what other tools take of a space.yml, so none reads one itself: parent (the
-nearest space above it, null at a root), sections (its stores, notices,
-agents, approvals, access, dispatcher, rules, post_merge, reports, context
-and people, as written: its documents merged, a key absent when it has none)
+nearest space above it, null at a root), sections (its blocks but wsm's,
+by package, as written: {psm: {...}, dsm: {...}, agm: {...}, anfsd: {...},
+...}, its documents merged, a block absent when it has none)
 and stamp (the space.yml's git blob hash: it changes when the file does, so
 a reader caches on it). wsm show --json has them too.
 TOPIC
@@ -941,7 +935,7 @@ _files_load() {
 
 # Forget what was loaded (wsm new, after it creates a space)
 _spaces_reset() {
-  SPACES_LOADED=false FILES_LOADED=false SPACE_IDS=() SPACES_ALL=() ROLE_UP=() ROLE_UP_FROM=() ROLE_UP_DONE=()
+  SPACES_LOADED=false FILES_LOADED=false SPACE_IDS=() SPACES_ALL=() 
   SPACE_SRC=() SPACE_PATH=() SPACE_DIR=() SPACE_FILES=() SRC_SD=() SRC_DIRS=() SRC_DIRSET=() SRC_OWNER=()
   SPACE_ORG=() SPACE_REL=() SRC_ORG=() SRC_MOUNTS=() SRC_IDS=() MASKED_IDS=() MASKED_BY=()
   INSTALLED=() FSTATE=() FABS=() STATE_DONE=() SRC_LEFT=() VANISHED_IDS=() VANISHED_SRC=() VANISHED_PATH=()
@@ -1326,6 +1320,7 @@ _install_space() {
   if [[ -n "${MF_ERR[$id]}" ]]; then
     warn "invalid space.yml, $id not installed:"
     while IFS= read -r e; do [[ -z "$e" ]] || warn "  - $e"; done <<< "${MF_ERR[$id]}"
+    [[ "${MF_ERR[$id]}" != *"(wsm migrate)"* ]] || anfs_next --err "wsm migrate $id"
     return 1
   fi
   _files_of "$id"
@@ -1725,21 +1720,16 @@ _in_repository() {
   return 1
 }
 
-# --- Roles: what a repository is to its space (anfs-49apq) ------------------------------------
+# --- The repositories' names, and the old shape's role: (wsm migrate's) -----------------------
 #
-# A repositories entry's role: (space.schema.yml): docs (the space's docs store, dsm's), register
-# (where the space publishes notices and reads them), reference (read, never governed: a spec, a
-# vendored repo) or code (the default: what a docs store governs). Some roles are looked up the
-# tree (WSM_ROLES_UP): a space without one asks its parent, the nearest space whose id is a prefix
-# of its own (the directory above it in the tree), up to the top; at the top, register is the
-# top's docs when it declares none. A space never needs to know where it sits, only to ask.
-#   REPO_ROLE["<space id>/<path>"]   every repository's role, as declared (code when left out)
+# Every space's repositories entries, read once (_roles_load):
 #   REPO_NAME["<space id>/<path>"]   its name (name:, else the URL's last part: anfs-pvkbg), by
 #                                    which the other tools name it (wsm repo list --json's name)
-#   ROLE_OWN["<space id>|<role>"]    the first repository of the space with that role (<space id>/<path>)
+#   REPO_ROLE["<space id>/<path>"]   the old shape's role: as written (code when left out), which
+#                                    only wsm migrate reads (docs and register to dsm.stores);
+#                                    no tool reads roles any more (anfs-98gdy)
+#   ROLE_OWN["<space id>|<role>"]    the first repository of the space with that role
 
-WSM_ROLES="docs register reference code"
-WSM_ROLES_UP="docs register"
 declare -A REPO_ROLE=() ROLE_OWN=() REPO_NAME=()
 ROLES_LOADED=false
 _roles_load() {
@@ -1786,114 +1776,6 @@ _space_parent() {
   return 1
 }
 
-# What <role> resolves to for space <id>, into REPLY (a repository id, <space>/<path>; empty: none)
-# and ROLE_FROM: own (the space declares it), the ancestor's id it came from, or default (register:
-# the top's docs). After _roles_load. A role of WSM_ROLES_UP is _roles_up's cascade
-ROLE_FROM=""
-_role_of() {
-  local id="$1" role="$2"
-  REPLY="" ROLE_FROM=""
-  if [[ " $WSM_ROLES_UP " != *" $role "* ]]; then
-    [[ -z "${ROLE_OWN["$id|$role"]:-}" ]] || { REPLY="${ROLE_OWN["$id|$role"]}" ROLE_FROM=own; }
-    return 0
-  fi
-  [[ -n "${ROLE_UP_DONE[$id]:-}" ]] || _roles_up "$id"
-  REPLY="${ROLE_UP["$id|$role"]:-}" ROLE_FROM="${ROLE_UP_FROM["$id|$role"]:-}"
-  return 0
-}
-
-# The roles looked up the tree (WSM_ROLES_UP) for spaces <id>... (none: every space loaded, and
-# <id> too when it is not one), on lib/anfs/layers.sh (anfs-of5oc): the layers lowest first are the
-# default (register: the top's docs), then each distance up the tree, the farthest first, to the
-# space's own (up.0): layer up.<k> holds, for every space, the roles the space <k> levels above it
-# declares; one layer a distance, so a yq call a level. Into ROLE_UP["<id>|<role>"] and
-# ROLE_UP_FROM (own, the ancestor's id, default); ROLE_UP_DONE[id]. _spaces_reset forgets them
-declare -A ROLE_UP=() ROLE_UP_FROM=() ROLE_UP_DONE=()
-_roles_up() {
-  local id s n k max=0 j v role key from q
-  local -a ids=()
-  local -A chain=() len=()
-  if [[ ${#ROLE_UP_DONE[@]} -eq 0 ]]; then ids=(${SPACE_IDS[@]+"${SPACE_IDS[@]}"}); fi
-  [[ $# -eq 0 || " ${ids[*]-} " == *" $1 "* ]] || ids+=("$@")
-  [[ ${#ids[@]} -gt 0 ]] || return 0
-  for id in "${ids[@]}"; do
-    ROLE_UP_DONE[$id]=1
-    s="$id" n=0
-    while :; do
-      chain[$id.$n]="$s" n=$((n + 1))
-      _space_parent "$s" || break
-      s="$REPLY"
-    done
-    len[$id]=$n
-    (( n <= max )) || max=$n
-  done
-  declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
-  anfs_layers_reset
-  j=""
-  if [[ " $WSM_ROLES_UP " == *" register "* ]]; then
-    for id in "${ids[@]}"; do
-      v="${ROLE_OWN["${chain[$id.$((len[$id] - 1))]}|docs"]:-}"
-      [[ -n "$v" ]] || continue
-      _role_json "$id"; q="$REPLY"
-      _role_json "$v"; j+=",$q:{\"register\":$REPLY}"
-    done
-  fi
-  [[ -z "$j" ]] || anfs_layers_add default --json "{${j#,}}"
-  for (( k = max - 1; k >= 0; k-- )); do
-    j=""
-    for id in "${ids[@]}"; do
-      s="${chain[$id.$k]:-}"
-      [[ -n "$s" ]] || continue
-      v=""
-      for role in $WSM_ROLES_UP; do
-        [[ -n "${ROLE_OWN["$s|$role"]:-}" ]] || continue
-        _role_json "${ROLE_OWN["$s|$role"]}"; v+=",\"$role\":$REPLY"
-      done
-      [[ -n "$v" ]] || continue
-      _role_json "$id"; j+=",$REPLY:{${v#,}}"
-    done
-    [[ -z "$j" ]] || anfs_layers_add "up.$k" --json "{${j#,}}"
-  done
-  anfs_layers_merge || { warn "the roles up the tree: $ANFS_LAYERS_ERR"; return 0; }
-  for id in "${ids[@]}"; do
-    anfs_layers_key "$id"; key="$REPLY"
-    for role in $WSM_ROLES_UP; do
-      anfs_layers_get "$key.$role" || continue
-      from="$ANFS_LAYERS_FROM"
-      if [[ "$from" == default ]]; then
-        ROLE_UP["$id|$role"]="${ROLE_OWN["${chain[$id.$((len[$id] - 1))]}|docs"]}" ROLE_UP_FROM["$id|$role"]=default
-      else
-        k="${from#up.}" s="${chain[$id.${from#up.}]}"
-        ROLE_UP["$id|$role"]="${ROLE_OWN["$s|$role"]}"
-        if (( k == 0 )); then ROLE_UP_FROM["$id|$role"]=own; else ROLE_UP_FROM["$id|$role"]="$s"; fi
-      fi
-    done
-  done
-}
-
-# A JSON string for <text>, quotes included, into REPLY (no fork)
-_role_json() {
-  local t="${1//\\/\\\\}"
-  t="${t//\"/\\\"}"
-  REPLY="\"$t\""
-}
-
-# A role's rows for space <id> (each of WSM_ROLES_UP), onto ROWS: space role repository from dir
-# parent (the space's parent, "" at the top: a reader walks the tree with it, anfs-hw0r8)
-_role_rows() {
-  local id="$1" role d rid space path parent=""
-  if _space_parent "$id"; then parent="$REPLY"; fi
-  for role in $WSM_ROLES_UP; do
-    _role_of "$id" "$role"
-    rid="$REPLY" d=""
-    if [[ -n "$rid" ]] && _repo_split "$rid" && [[ -n "${INSTALLED[$REPO_SPACE]:-}" ]]; then
-      _home_of "$REPO_SPACE"
-      [[ ! -d "$REPLY/$REPO_PATH" ]] || d="$REPLY/$REPO_PATH"
-    fi
-    _row "$id" "$role" "$rid" "$ROLE_FROM" "$d" "$parent"
-  done
-}
-
 # --- The manifest: links:, files: and skills: -------------------------------------------------
 #
 # A space.yml's links: are read as a package.yml's are (lib/anfs/manifest.sh), but only one form
@@ -1915,19 +1797,35 @@ _role_rows() {
 # as errors (E rows: the space is invalid, its first one the note) what units/machines/08 dropped
 # because no space used it (depends:, files:, a repository's ref:, a links: entry that is not
 # {src, dest}) and containers:/machines: entries that are not references (a name or source/name)
-WSM_MF_EXTRA='(.skills[]? | select(tag == "!!map") | [fileIndex, "X", (.repo // ""), ((.skills // []) | join(",")), (.skills | tag)] | join(strenv(ANFS_MF_SEP))), (.skills[]? | select(tag == "!!str") | [fileIndex, "X", ., "", "!!addr"] | join(strenv(ANFS_MF_SEP)))'
+WSM_MF_EXTRA='(.psm | select(tag == "!!map") | .skills[]? | select(tag == "!!map") | [fileIndex, "X", (.repo // ""), ((.skills // []) | join(",")), (.skills | tag)] | join(strenv(ANFS_MF_SEP))), (.psm | select(tag == "!!map") | .skills[]? | select(tag == "!!str") | [fileIndex, "X", ., "", "!!addr"] | join(strenv(ANFS_MF_SEP)))'
 WSM_MF_EXTRA+=', (select(.depends != null) | [fileIndex, "E", "depends: is gone (no space used it): install each space you need"] | join(strenv(ANFS_MF_SEP)))'
 WSM_MF_EXTRA+=', (select(.files != null) | [fileIndex, "E", "files: is gone (no space used it): keep the file in the space, it is linked"] | join(strenv(ANFS_MF_SEP)))'
 WSM_MF_EXTRA+=', (.repositories[]? | select(tag == "!!map") | select(.ref != null) | [fileIndex, "E", "repositories: " + (.url // "") + ": ref: is gone (no space used it): what is checked out is yours"] | join(strenv(ANFS_MF_SEP)))'
 # (yq: one select per case; values, not has(): reading a key, as manifest.sh does, makes it)
 # links: went with anfs-mtsyn: a source in the space is a repositories entry with source:
 WSM_MF_EXTRA+=', (select(.links != null) | [fileIndex, "E", "links: is gone: a source in the space is a repositories entry, {source: <id>, path: <name>}, linked to it (wsm migrate)"] | join(strenv(ANFS_MF_SEP)))'
-# wsm's settings (wsm:, each a scalar): "<i>\x1fX\x1f%wsm\x1f<name>\x1f<value>", META_WSM's
-WSM_MF_EXTRA+=', (.wsm | select(tag == "!!map") | to_entries[] | select((.value | tag) != "!!map" and (.value | tag) != "!!seq") | [fileIndex, "X", "%wsm", .key, (.value | tostring)] | join(strenv(ANFS_MF_SEP)))'
-WSM_MF_EXTRA+=', ((.containers, .machines) | select(tag != "!!null") | select(tag != "!!seq") | [fileIndex, "E", "containers: and machines: are lists of names"] | join(strenv(ANFS_MF_SEP)))'
-WSM_MF_EXTRA+=', (.containers[]? | ((select((tag == "!!str") | not)), (select(tag == "!!str") | select(test("^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$") | not))) | [fileIndex, "E", "containers: an entry is a name or source/name (a reference: the resource is pcm'"'"'s)"] | join(strenv(ANFS_MF_SEP)))'
-WSM_MF_EXTRA+=', (.machines[]? | ((select((tag == "!!str") | not)), (select(tag == "!!str") | select(test("^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$") | not))) | [fileIndex, "E", "machines: an entry is a name or source/name (a reference: the resource is pmm'"'"'s)"] | join(strenv(ANFS_MF_SEP)))'
-declare -A MF_ROWS=() META_SKILLS=() META_WSM=() META_DONE=() MF_DONE=()
+# The old shape (anfs-98gdy): a top-level key that is a block's now, a repository's role:, wsm's
+# inherit_skills: refused, each naming its new place (WSM_MOVED: <old> <new>); wsm migrate
+# rewrites them. No tool reads them any more
+WSM_MOVED="skills:psm.skills stores:dsm.stores notices:dsm.notices containers:pcm.containers
+machines:pmm.machines coordinator:agm.agents.coordinator mcp:agm.mcp agents:agm.agents anfs:wsm.anfs
+approvals:anfsd.approvals access:anfsd.access rules:anfsd.rules post_merge:anfsd.post_merge
+dispatcher:anfsd.dispatcher reports:rsm.reports context:cxm.context people:hrm.people
+dispatch:anfsd.rules guard:agm.hooks.before-edit.guard"
+for _wsm_m in $WSM_MOVED; do
+  WSM_MF_EXTRA+=", (select(.${_wsm_m%%:*} != null) | [fileIndex, \"E\", \"${_wsm_m%%:*}: is the old shape: ${_wsm_m#*:} now (wsm migrate)\"] | join(strenv(ANFS_MF_SEP)))"
+done
+unset _wsm_m
+WSM_MF_EXTRA+=', (select(.policy != null) | [fileIndex, "E", "policy: is the old shape: its guard agm.hooks.before-edit.guard, governs a source: entry, notices dsm.notices, approvals anfsd.approvals (wsm migrate)"] | join(strenv(ANFS_MF_SEP)))'
+WSM_MF_EXTRA+=', (select(.notify != null) | [fileIndex, "E", "notify: is gone: a notification is a rule, anfsd.rules - {on: <event type>, notify: person}"] | join(strenv(ANFS_MF_SEP)))'
+WSM_MF_EXTRA+=', (.wsm | select(tag == "!!map") | select(.inherit_skills != null) | [fileIndex, "E", "wsm.inherit_skills: is the old shape: psm.inherit now (wsm migrate)"] | join(strenv(ANFS_MF_SEP)))'
+WSM_MF_EXTRA+=', (.repositories[]? | select(tag == "!!map") | select(.role != null) | [fileIndex, "E", "repositories: " + (.url // .source // "") + ": role: is the old shape: docs and register are dsm.stores, reference the before-edit guard except (wsm migrate)"] | join(strenv(ANFS_MF_SEP)))'
+# wsm's settings (wsm:, each a scalar; anfs: is the coordinator's policy, read there):
+# "<i>\x1fX\x1f%wsm\x1f<name>\x1f<value>", META_WSM's
+WSM_MF_EXTRA+=', (.wsm | select(tag == "!!map") | to_entries[] | select(.key != "anfs" and .key != "inherit_skills") | select((.value | tag) != "!!map" and (.value | tag) != "!!seq") | [fileIndex, "X", "%wsm", .key, (.value | tostring)] | join(strenv(ANFS_MF_SEP)))'
+# psm's inherit (the skills of the spaces above: wsm installs a space's skills): META_INHERIT's
+WSM_MF_EXTRA+=', (.psm | select(tag == "!!map") | .inherit | select(tag != "!!null") | [fileIndex, "X", "%inherit", (. | tostring)] | join(strenv(ANFS_MF_SEP)))'
+declare -A MF_ROWS=() META_SKILLS=() META_WSM=() META_INHERIT=() META_DONE=() MF_DONE=()
 declare -A MF_LINKS=() MF_SRCS=() MF_OFF=() MF_DIRS=() MF_ERR=() MF_INVALID=()
 WSM_PLATFORM=""
 _meta_load() {
@@ -1935,7 +1833,7 @@ _meta_load() {
   local -a files=() ids=()
   for id in "$@"; do
     [[ -z "${META_DONE[$id]:-}" && -n "${SPACE_DIR[$id]:-}" ]] || continue
-    META_DONE[$id]=1 MF_ROWS[$id]="" META_SKILLS[$id]="" META_WSM[$id]=""
+    META_DONE[$id]=1 MF_ROWS[$id]="" META_SKILLS[$id]="" META_WSM[$id]="" META_INHERIT[$id]=""
     files+=("${SPACE_DIR[$id]}/space.yml") ids+=("$id")
   done
   [[ ${#files[@]} -gt 0 ]] || return 0
@@ -1948,6 +1846,7 @@ _meta_load() {
     [[ -n "$id" ]] || continue
     case "$rest" in
       extra$'\t'"%wsm$sep"*) META_WSM[$id]+="${rest#extra$'\t'%wsm"$sep"}"$'\n' ;;
+      extra$'\t'"%inherit$sep"*) META_INHERIT[$id]="${rest#extra$'\t'%inherit"$sep"}" ;;
       extra$'\t'*) META_SKILLS[$id]+="${rest#extra$'\t'}"$'\n' ;;
       *) MF_ROWS[$id]+="$line"$'\n' ;;
     esac
@@ -2155,28 +2054,27 @@ _remove_links() {
 
 # --- skills: ---
 #
-# A space's skills are its own skills: and, while its setting wsm.inherit_skills is true (the
-# default; anfs-49rxo), the skills of the space above it, as that one has them: up the spaces to
-# the root space, or to the first that does not inherit (_skill_chain). A subspace adds its own; an
-# inherited one it also states is its own once; inherit_skills: false is its own alone. A parent's
-# skills are installed in the subspace's directory when the subspace is installed or entered,
-# never by the parent's install; one the spaces above no longer state leaves it then
-# (_skill_undeclared: a link into a source's skills/ that no space of the chain declares).
+# A space's skills are its own psm.skills and, while its psm.inherit is true (the default;
+# anfs-49rxo, anfs-98gdy: psm's block, which wsm installs), the skills of the space above it, as
+# that one has them: up the spaces to the root space, or to the first that does not inherit
+# (_skill_chain). A subspace adds its own; an inherited one it also states is its own once;
+# inherit: false is its own alone. A parent's skills are installed in the subspace's directory when
+# the subspace is installed or entered, never by the parent's install; one the spaces above no
+# longer state leaves it then (_skill_undeclared: a link into a source's skills/ that no space of
+# the chain declares).
 
-# Whether space <id> inherits the skills of the space above it: its inherit_skills (SK_INHERIT,
-# once a space). The cascade as _settings_merged's, read straight (it has no machine layer, and wsm
-# ls asks it of every space): the nearest space at or above that states it, else wsm's default
+# Whether space <id> inherits the skills of the space above it: its psm.inherit (SK_INHERIT, once
+# a space): the nearest space at or above that states it, else true
 SK_CHAIN=()
 declare -A SK_INHERIT=()
 _skill_inherits() {
-  local s="$1" k v
+  local s="$1" v
   if [[ -z "${SK_INHERIT[$1]+x}" ]]; then
-    SK_INHERIT[$1]="${WSM_SET_DEFAULT[inherit_skills]}"
+    SK_INHERIT[$1]=true
     while :; do
       _meta_load "$s"
-      while IFS="$ANFS_US" read -r k v; do
-        [[ "$k" == inherit_skills && ( "$v" == true || "$v" == false ) ]] && SK_INHERIT[$1]="$v" && break 2
-      done <<< "${META_WSM[$s]:-}"
+      v="${META_INHERIT[$s]:-}"
+      if [[ "$v" == true || "$v" == false ]]; then SK_INHERIT[$1]="$v"; break; fi
       [[ -z "${SK_INHERIT[$s]+x}" || "$s" == "$1" ]] || { SK_INHERIT[$1]="${SK_INHERIT[$s]}"; break; }
       _space_parent "$s" || break
       s="$REPLY"
@@ -2184,6 +2082,7 @@ _skill_inherits() {
   fi
   [[ "${SK_INHERIT[$1]}" == true ]]
 }
+
 # The spaces whose skills: space <id> has, into SK_CHAIN: <id>, then each space above while the one
 # below inherits
 _skill_chain() {
@@ -2588,9 +2487,11 @@ _remove_skills() {
 
 # --- MCP servers: a space's, handed to each harness's adapter (anfs-mszto) ---------------------
 #
-# A space.yml may declare the MCP servers its agents get (mcp:), as it declares skills:
+# A space.yml may declare the MCP servers its agents get, in agm's block (agm.mcp: agm's schema;
+# agm mcp list gives them, wsm asks it):
 #
-#   mcp:
+#   agm:
+#     mcp:
 #     - name: <a-z0-9_->               the server's name in the harness
 #       command: [<program>, <arg>...] a stdio server (run from the space's directory), or
 #       url: http(s)://...             an HTTP one, with
@@ -2607,22 +2508,24 @@ _remove_skills() {
 # .git/info/exclude, as a source skill's links. An entry that is not one of the two shapes is
 # warned about and left out. wsm remove hands it [].
 
-# Space <id>'s valid mcp: entries as one JSON array into REPLY (warning about the rest)
+# Space <id>'s MCP servers as one JSON array into REPLY: agm's (agm.mcp, anfs-98gdy: wsm hands agm
+# the space's blocks as ls --json gives them, agm __mcp_servers, which warns about and leaves out
+# an entry that is not one of the two shapes); none when agm is not installed
 _mcp_list() {
-  local id="$1" f="${SPACE_DIR[$1]:-}/space.yml" bad
+  local id="$1" bin out dir in
+  anfs_tool_bin agm; bin="$REPLY"
   REPLY='[]'
-  [[ -f "$f" ]] || return 0
-  local ok='((.name | tag) == "!!str") and (.name // "" | tostring | test("^[a-z0-9][a-z0-9_-]*$")) and ((((.command | tag) == "!!seq") and (.command | length) > 0 and ([.command[] | select(tag != "!!str")] | length) == 0 and .url == null and .headers == null) or (((.url | tag) == "!!str") and (.url // "" | tostring | test("^https?://[^[:space:]]+$")) and .command == null and (.headers == null or (((.headers | tag) == "!!seq") and (.headers | length) > 0 and ([.headers[] | select(tag != "!!str")] | length) == 0))))'
-  # every document of the file at once (eval-all), so the list is one array however many there
-  # are: a space.yml that is two (a --- below its first lines, as an old wsm id --new left one,
-  # anfs-jk1v0) is said, and its entries still go as one list
-  local docs
-  bad=$(yq ea -r '[.] | (length | tostring) + "	" + ([.[] | .mcp[]? | select(('"$ok"') | not) | (.name // "(no name)") | tostring] | join(", "))' "$f" 2>/dev/null) || bad=""
-  docs="${bad%%$'\t'*}" bad="${bad#*$'\t'}"
-  [[ ! "$docs" =~ ^[0-9]+$ ]] || (( docs <= 1 )) ||
-    warn "$id: $(anfs_display "$f") is $docs YAML documents (a --- below its first line): read as one; take the --- out"
-  [[ -z "$bad" ]] || warn "$id: mcp: left out (a name, and command: [...] or url: with optional headers: [...]): $bad"
-  REPLY=$(yq ea -o json -I0 '[.mcp[]? | select('"$ok"') | pick(["name", "command", "url", "headers"])]' "$f" 2>/dev/null) || REPLY='[]'
+  [[ -x "$bin" ]] || return 0
+  _ls_extra_start "$id"
+  _ls_extra_load "$id"
+  _home_of "$id"; dir="$REPLY"
+  in=$(S="$id" D="$dir" jq -cn --argjson sect "${LS_SECT[$id]:-{\}}" '[{space: env.S, dir: env.D, sections: $sect}]') || in='[]'
+  if ! out=$("$bin" __mcp_servers <<< "$in"); then
+    warn "$id: agm __mcp_servers failed: no MCP servers handed on"
+    REPLY='[]'
+    return 0
+  fi
+  REPLY=$(S="$id" yq -p json -o json -I0 '[.[]? | select(.space == strenv(S)) | .entry]' <<< "${out:-[]}" 2>/dev/null) || REPLY='[]'
   [[ -n "$REPLY" ]] || REPLY='[]'
 }
 
@@ -2633,7 +2536,7 @@ _mcp_sync() {
   local id="$1" home="$2" json="$3" a out p sid rc=0
   local -a wrote=()
   if ! anfs_space_id_read "${SPACE_DIR[$id]:-}/space.yml"; then
-    [[ "$json" == '[]' ]] || warn "$id: mcp: the space has no id (wsm id --new): no MCP servers"
+    [[ "$json" == '[]' ]] || warn "$id: agm.mcp: the space has no id (wsm id --new): no MCP servers"
     return 0
   fi
   sid="$REPLY"
@@ -2690,9 +2593,12 @@ _space_mcp() {
 CO_KEYS="harness wake window arm"
 CO_ON=true CO_ARM=hooks CO_WAKE="" CO_WINDOW="" CO_WARN=""
 
-# Parse coordinator:'s value (as compact JSON, "" when absent) into CO_ON (true|false), CO_ARM
-# (hooks|task), CO_WAKE (space-separated globs, "" for the default), CO_WINDOW ("" for 5s) and
-# CO_WARN (why it is treated as none)
+# Parse agm.agents.coordinator's value (as compact JSON, "" when absent; anfs-98gdy: the key and
+# its schema are agm's, the policy recorded here until its resolution moves to agm, anfs-6g8un)
+# into CO_ON (true|false), CO_ARM (hooks|task), CO_WAKE (space-separated globs, "" for the
+# default), CO_WINDOW ("" for 5s) and CO_WARN (why it is treated as none). The role's keys that
+# anfsd reads (agent, model, run, ...: a coordinator anfsd runs) are not this policy's: passed over
+CO_ROLE_KEYS="agent model run session concurrency queue budget_usd tools disallowed_tools"
 _coord_parse() {
   local c="$1" rest k v harness=claude w re
   CO_ON=true CO_ARM=hooks CO_WAKE="" CO_WINDOW="" CO_WARN=""
@@ -2700,32 +2606,32 @@ _coord_parse() {
     ""|null|'"claude"') return 0 ;;
     '"none"') CO_ON=false; return 0 ;;
     '{'*'}') ;;
-    *) CO_ON=false CO_WARN="coordinator: is claude, none, or a map of harness, wake, window, arm: treated as none"; return 0 ;;
+    *) CO_ON=false CO_WARN="agm.agents.coordinator: is a map of harness, wake, window, arm: treated as none"; return 0 ;;
   esac
   rest="${c:1:${#c}-2}"
   re='^"([^"]*)":("([^"\\]|\\.)*"|\[[^]]*\]|[^,]*)(,|$)'
   while [[ -n "$rest" ]]; do
-    if ! [[ "$rest" =~ $re ]]; then CO_WARN="coordinator: cannot be read: treated as none"; break; fi
+    if ! [[ "$rest" =~ $re ]]; then CO_WARN="agm.agents.coordinator: cannot be read: treated as none"; break; fi
     k="${BASH_REMATCH[1]}" v="${BASH_REMATCH[2]}"
     rest="${rest:${#BASH_REMATCH[0]}}"
     case "$k" in
       harness)
-        case "$v" in '"claude"') harness=claude ;; '"none"') harness=none ;; *) CO_WARN="coordinator: harness: is claude or none: treated as none" ;; esac ;;
+        case "$v" in '"claude"') harness=claude ;; '"none"') harness=none ;; *) CO_WARN="agm.agents.coordinator: harness: is claude or none: treated as none" ;; esac ;;
       arm)
-        case "$v" in '"hooks"') CO_ARM=hooks ;; '"task"') CO_ARM=task ;; *) CO_WARN="coordinator: arm: is hooks or task: treated as none" ;; esac ;;
+        case "$v" in '"hooks"') CO_ARM=hooks ;; '"task"') CO_ARM=task ;; *) CO_WARN="agm.agents.coordinator: arm: is hooks or task: treated as none" ;; esac ;;
       window)
         if [[ "$v" =~ ^\"(.*)\"$ ]] && anfs_lease_duration "${BASH_REMATCH[1]}" && (( REPLY > 0 )); then CO_WINDOW="${BASH_REMATCH[1]}"
         elif [[ "$v" =~ ^[0-9]+$ ]] && (( v > 0 )); then CO_WINDOW="$v"
-        else CO_WARN="coordinator: window: is a duration (5s, 1m): treated as none"; fi ;;
+        else CO_WARN="agm.agents.coordinator: window: is a duration (5s, 1m): treated as none"; fi ;;
       wake)
-        if [[ "$v" != '['*']' ]]; then CO_WARN="coordinator: wake: is a list of event types: treated as none"; continue; fi
+        if [[ "$v" != '['*']' ]]; then CO_WARN="agm.agents.coordinator: wake: is a list of event types: treated as none"; continue; fi
         w="${v:1:${#v}-2}" CO_WAKE=""
         while [[ "$w" =~ ^\"([a-z0-9*][a-z0-9.*_-]*)\"(,|$) ]]; do
           CO_WAKE+="${CO_WAKE:+ }${BASH_REMATCH[1]}"
           w="${w:${#BASH_REMATCH[0]}}"
         done
-        if [[ -n "$w" || -z "$CO_WAKE" ]]; then CO_WARN="coordinator: wake: is a list of event types (approval.requested, run.*): treated as none"; CO_WAKE=""; fi ;;
-      *) CO_WARN="coordinator: has no key $k (it takes $CO_KEYS): treated as none" ;;
+        if [[ -n "$w" || -z "$CO_WAKE" ]]; then CO_WARN="agm.agents.coordinator: wake: is a list of event types (approval.requested, run.*): treated as none"; CO_WAKE=""; fi ;;
+      *) [[ " $CO_ROLE_KEYS " == *" $k "* ]] || CO_WARN="agm.agents.coordinator: has no key $k (it takes $CO_KEYS): treated as none" ;;
     esac
   done
   if [[ -n "$CO_WARN" ]]; then CO_ON=false CO_WAKE="" CO_WINDOW="" CO_ARM=hooks; return 0; fi
@@ -2733,8 +2639,9 @@ _coord_parse() {
   return 0
 }
 
-# coordinator: and anfs: of the spaces <id>... (one yq), into CO_JSON[id] (compact JSON; absent:
-# ""), AN_TAG[id] (anfs:'s YAML tag; absent: "") and AN_STR[id] (its value when a string)
+# agm.agents.coordinator and wsm.anfs of the spaces <id>... (one yq), into CO_JSON[id] (compact
+# JSON; absent: ""), AN_TAG[id] (wsm.anfs's YAML tag; absent: "") and AN_STR[id] (its value when a
+# string)
 declare -A CO_JSON=() CO_DONE=() AN_TAG=() AN_STR=()
 _coord_load() {
   local id line i
@@ -2751,23 +2658,29 @@ _coord_load() {
     [[ -n "$id" ]] || continue
     [[ "${BASH_REMATCH[5]}" == null ]] || CO_JSON[$id]="${BASH_REMATCH[5]}"
     [[ "${BASH_REMATCH[2]}" == '!!null' ]] || AN_TAG[$id]="${BASH_REMATCH[2]}" AN_STR[$id]="${BASH_REMATCH[3]}"
-  done < <(yq -o json -I0 'select(.coordinator != null or .anfs != null) | {"i": fileIndex, "t": (.anfs | tag), "a": ((.anfs | select(tag == "!!str")) // ""), "c": .coordinator}' "${files[@]}" 2>/dev/null)
+  done < <(yq -o json -I0 "$WSM_CO_EXPR"' | select(.c != null or .t != "!!null") | {"i": fileIndex, "t": .t, "a": .a, "c": .c}' "${files[@]}" 2>/dev/null)
 }
 
-# Space <id>'s anfs: (after _coord_load) into AN_VAL: enabled, none, or "" (absent: the machine's
+# The two of a space.yml, each null when absent: {c: agm.agents.coordinator, t: wsm.anfs's tag, a: its
+# string}
+WSM_CO_EXPR='((.agm | select(tag == "!!map") | .agents | select(tag == "!!map") | .coordinator) // null) as $c
+  | ((.wsm | select(tag == "!!map") | .anfs) // null) as $an
+  | {"c": $c, "t": ($an | tag), "a": (($an | select(tag == "!!str")) // "")}'
+
+# Space <id>'s wsm.anfs (after _coord_load) into AN_VAL: enabled, none, or "" (absent: the machine's
 # WSM_ANFS); AN_WARN says why it is treated as none
 _anfs_parse() {
   local t="${AN_TAG[$1]:-}" v="${AN_STR[$1]:-}"
   AN_VAL="" AN_WARN=""
   [[ -n "$t" ]] || return 0
   if [[ "$t" == '!!str' && ( "$v" == enabled || "$v" == none ) ]]; then AN_VAL="$v"; return 0; fi
-  AN_VAL=none AN_WARN="anfs: is enabled or none: treated as none"
+  AN_VAL=none AN_WARN="wsm.anfs: is enabled or none: treated as none"
 }
 
-# The coordinator: of the space.yml <file>, parsed (_coord_parse); for wsm wait
+# The agm.agents.coordinator of the space.yml <file>, parsed (_coord_parse); for wsm wait
 _coord_of_file() {
   local c=""
-  command -v yq >/dev/null 2>&1 && c=$(yq -o json -I0 'select(.coordinator != null) | .coordinator' "$1" 2>/dev/null | tail -n 1)
+  command -v yq >/dev/null 2>&1 && c=$(yq -o json -I0 "$WSM_CO_EXPR"' | select(.c != null) | .c' "$1" 2>/dev/null | tail -n 1)
   _coord_parse "$c"
 }
 
@@ -2861,7 +2774,7 @@ _policy_merged() {
     label="WSM_ANFS ($from)"
     anfs_layers_add machine --label "$label" --json "{\"anfs\":$(_anfs_json_str "$WSM_ANFS")}"
   fi
-  sj=$(yq ea -o=json -I=0 '. as $d ireduce ({}; . * ($d // {})) | {"coordinator": .coordinator, "anfs": .anfs}' "$f" 2>/dev/null) || sj='{}'
+  sj=$(yq ea -o=json -I=0 '. as $d ireduce ({}; . * ($d // {})) | '"$WSM_CO_EXPR"' | {"coordinator": .c, "anfs": ((.a | select(. != "")) // null)} | with_entries(select(.value != null))' "$f" 2>/dev/null) || sj='{}'
   anfs_layers_add space --label space.yml --file "$f" --json "$sj"
   anfs_layers_rule .coordinator replace
   anfs_layers_merge || warn "$id: ${ANFS_LAYERS_ERR}"
@@ -3459,12 +3372,35 @@ _schema_file() {
 declare -A SCH_KNOWN=() SCH_SKIP=() SCH_DESC=() SCH_OWN=() SCH_TYPES=() SCH_ENUM=() SCH_PAT=() SCH_MIN=()
 declare -A SCH_REQ=() SCH_PROPS=() SCH_CLOSED=() SCH_GONE=() SCH_BDESC=()
 SCH_LOADED=false
+# The blocks whose package's schema is composed in (SCH_BLOCK[<package>]: its schema), and the
+# order wsm writes the blocks in (SCH_ORDER: x-wsm-blocks)
+declare -A SCH_BLOCK=()
+SCH_ORDER=""
+# The composition: wsm's schema with each installed package's block schema at properties.<package>
+# (meta: section:, lib/anfs/sections.sh), as one yq expression over wsm's (its schemas in
+# WSM_SCH_<n>); the space's own keys and wsm: are wsm's, never a package's
+_schema_compose() {
+  local k n=0 expr="."
+  SCH_BLOCK=()
+  # (anfs_sections_load sets REPLY on its way: the expression is built apart)
+  anfs_sections_load 2>/dev/null || warn "$ANFS_SECTIONS_ERR: its block is not checked"
+  for k in ${ANFS_SECTION_KEYS[@]+"${ANFS_SECTION_KEYS[@]}"}; do
+    [[ " $WSM_SECTIONS_OWN " != *" $k "* && -f "${ANFS_SECTION_SCHEMA[$k]:-}" ]] || continue
+    SCH_BLOCK[$k]="${ANFS_SECTION_SCHEMA[$k]}"
+    export "WSM_SCH_$n=${ANFS_SECTION_SCHEMA[$k]}"
+    expr+=" | .properties[\"$k\"] = load(strenv(WSM_SCH_$n))"
+    n=$((n + 1))
+  done
+  REPLY="$expr"
+}
 _schema_load() {
   $SCH_LOADED && return 0
   SCH_LOADED=true
-  local f p t en pat min req props addl chk own depr desc q
+  local f p t en pat min req props addl chk own depr desc q compose
   _schema_file; f="$REPLY"
   [[ -f "$f" ]] || fail "$EX_UNAVAIL" "space.yml's schema is missing: $(_display "$f") (ppm install -f anfs/wsm)"
+  _schema_compose; compose="$REPLY"
+  SCH_ORDER=$(yq -r '(.["x-wsm-blocks"] // []) | join(" ")' "$f" 2>/dev/null) || SCH_ORDER=""
   # Each node whose path is a schema position: (properties.<key> | items | oneOf.<i>)*
   while IFS="$ANFS_US" read -r p br t en pat min req props addl chk own depr desc; do
     p="${p:-@}"   # the file itself: @ (a subscript is never empty)
@@ -3478,7 +3414,7 @@ _schema_load() {
     SCH_TYPES[$p]+=" $t" q="$p|$t"
     SCH_ENUM[$q]="$en" SCH_PAT[$q]="$pat" SCH_MIN[$q]="$min" SCH_REQ[$q]="$req" SCH_PROPS[$q]="$props"
     [[ "$addl" != false ]] || SCH_CLOSED[$q]=1
-  done < <(WSM_SEP="$ANFS_US" yq -r '
+  done < <(WSM_SEP="$ANFS_US" yq -r "$compose"' |
     .. | select(tag == "!!map") |
     (path | .[] as $s ireduce ({"p": "", "m": "kw", "ok": true};
       if .m == "kw" then
@@ -3585,9 +3521,13 @@ _schema_check() {
           miss=""
           for w in ${SCH_PROPS[$q]}; do [[ -n "${SCH_GONE[$pp$w]:-}" ]] || miss+="${miss:+, }$w"; done
           _val_add "$id" error "$disp" "has no key $k (it takes $miss)" "${SCH_DESC[$p]:-}"
-        else
+        elif [[ "$p" == @ && "$k" =~ ^[a-z][a-z0-9-]*$ ]]; then
+          _val_add "$id" warning "$k" "the $k package's block, and no package installed here declares it ($k not installed): not checked, kept" ""
+        elif [[ "$p" == @ || "$p" == wsm || "$p" == wsm.* || "$p" == repositories* ]]; then
           _val_add "$id" warning "$at$k" "not a key of space.yml: kept, wsm does not read it" ""
         fi
+        # a package's block's open map (no additionalProperties: false) takes any key: its
+        # package's (agm.agents' roles, agm.hooks' events)
       done
     fi
   done < <(WSM_SEP="$ANFS_US" yq -r '
@@ -3661,7 +3601,7 @@ _mg_sources() {
   [[ ${#kept[@]} -eq 0 ]] || MG_DID+="the sources ${kept[*]}: a repositories entry already"$'\n'
   [[ ${#dropped[@]} -eq 0 ]] || MG_DID+="dropped, no source here (anfs source ls): ${dropped[*]} (another space's repository counts for its own space's store)"$'\n'
   if yq -e '(.stores | tag == "!!map") and .stores.also != null' "$out" >/dev/null 2>&1; then
-    yq -i 'del(.stores.also)' "$out"; MG_DID+="stores.also removed"$'\n'
+    yq -i 'del(.stores.also) | del(.stores | select(length == 0))' "$out"; MG_DID+="stores.also removed"$'\n'
   fi
   if yq -e '(.guard | tag == "!!map") and .guard.also != null' "$out" >/dev/null 2>&1; then
     yq -i 'del(.guard.also) | del(.guard | select(length == 0))' "$out"; MG_DID+="guard.also removed"$'\n'
@@ -3736,7 +3676,398 @@ _mg_file() {
   if yq -e '[.repositories[]? | select(tag == "!!map" and .role != null)] | length > 0' "$out" >/dev/null 2>&1; then
     yq -i 'del(.repositories[].role)' "$out"
   fi
+  # the old top-level keys into their packages' blocks, an id when it has none (anfs-98gdy)
+  _mg_blocks "$id" "$out"
   return 0
+}
+
+# --- wsm migrate's block step (anfs-98gdy): the old top-level keys into their packages' blocks ----
+#
+# Written as text, so the person's comments move with their keys: the file is read as entries (a
+# key, the comments and blank lines above it, its lines, the comments among them), the top's stay
+# (id, repositories, sections), the rest go to their blocks (WSM_MOVED: old agents: splits into
+# agm.agents and agm.hooks; wsm.inherit_skills is psm.inherit) in their order (x-wsm-blocks), each
+# under its package's one-line comment, its keys in its schema's order (agm.agents: coordinator
+# first), re-indented. A commented-out key (#skills:) moves the same, and a block of commented-out
+# keys only is commented out (#psm:); a commented-out key no block takes (#links:) stays with the
+# top entry above it. A key of neither goes after the blocks. The result is checked against the same
+# move done by yq on the data: when they differ the file is left as it was, and said.
+
+# Whether <key> is one a commented-out line names (#key:): the top's, the old shape's, the blocks'
+_mg_known() {
+  local k
+  case " id repositories sections wsm links files depends policy dispatch guard notify $SCH_ORDER " in
+    *" $1 "*) return 0 ;;
+  esac
+  for k in $WSM_MOVED; do [[ "${k%%:*}" != "$1" ]] || return 0; done
+  return 1
+}
+
+# <text>'s entries at <indent>: MGP_KEY, MGP_HEAD (the comments and blanks above it), MGP_BODY (its
+# lines), MGP_COMM (true: a commented-out key), and MGP_FOOT (what follows the last)
+MGP_KEY=() MGP_HEAD=() MGP_BODY=() MGP_COMM=() MGP_FOOT=""
+_mg_parse() {
+  local text="${1%$'\n'}" ind="$2" line lead n rest pend="" cur=-1
+  local -a lines=()
+  MGP_KEY=() MGP_HEAD=() MGP_BODY=() MGP_COMM=() MGP_FOOT=""
+  [[ -n "$text" ]] && mapfile -t lines <<< "$text"
+  for line in ${lines[@]+"${lines[@]}"}; do
+    lead="${line%%[! ]*}" n=${#lead} rest="${line:${#lead}}"
+    if [[ -z "${rest//[[:space:]]/}" ]]; then pend+="$line"$'\n'; continue; fi
+    if (( n == ind )) && [[ "$rest" =~ ^([A-Za-z_][A-Za-z0-9_-]*):([[:space:]]|$) ]]; then
+      cur=${#MGP_KEY[@]}
+      MGP_KEY+=("${BASH_REMATCH[1]}") MGP_HEAD+=("$pend") MGP_BODY+=("$line"$'\n') MGP_COMM+=(false)
+      pend=""; continue
+    fi
+    if (( n == ind )) && [[ "$rest" =~ ^#([A-Za-z_][A-Za-z0-9_-]*):([[:space:]]|$) ]] && _mg_known "${BASH_REMATCH[1]}"; then
+      cur=${#MGP_KEY[@]}
+      MGP_KEY+=("${BASH_REMATCH[1]}") MGP_HEAD+=("$pend") MGP_BODY+=("$line"$'\n') MGP_COMM+=(true)
+      pend=""; continue
+    fi
+    # its lines: deeper, a list item at its indent, a commented-out line of it (#  - x)
+    if (( cur >= 0 )) && { (( n > ind )) || [[ "$rest" == - || "$rest" == "- "* || "$rest" =~ ^#(\ \ |$'\t') ]]; }; then
+      MGP_BODY[cur]+="$pend$line"$'\n'; pend=""; continue
+    fi
+    pend+="$line"$'\n'
+  done
+  MGP_FOOT="$pend"
+}
+
+# The children of the entry <body> at <indent> (a map): MGP_*, its head (<head>) the first child's,
+# what follows the last its. A flow map is made a block one first (its own comments go)
+_mg_descend() {
+  local body="$1" ind="$2" head="$3" first rest line c=-1 lead
+  first="${body%%$'\n'*}" rest="${body#*$'\n'}"
+  if ! [[ "$first" =~ ^\ *[A-Za-z_][A-Za-z0-9_-]*:[[:space:]]*(#.*)?$ ]]; then
+    body=$(printf '%s' "$body" | sed -E "s/^ {0,$ind}//" | yq -P '.' 2>/dev/null) || body=""
+    first="${body%%$'\n'*}" rest="${body#*$'\n'}" ind=0
+    [[ "$body" == *$'\n'* ]] || rest=""
+  fi
+  # its own line's comment, above its first child
+  [[ ! "$first" =~ :[[:space:]]+(#.*)$ ]] || head+="${BASH_REMATCH[1]}"$'\n'
+  while IFS= read -r line; do
+    lead="${line%%[! ]*}"
+    [[ -n "${line//[[:space:]]/}" && "${line:${#lead}}" != '#'* ]] || continue
+    c=${#lead}; break
+  done <<< "$rest"
+  MGP_KEY=() MGP_HEAD=() MGP_BODY=() MGP_COMM=() MGP_FOOT=""
+  (( c > ind )) || return 0
+  _mg_parse "$rest" "$c"
+  MGP_IND=$c
+  if (( ${#MGP_KEY[@]} > 0 )); then
+    MGP_HEAD[0]="$head${MGP_HEAD[0]}"
+    MGP_BODY[-1]+="$MGP_FOOT"; MGP_FOOT=""
+  fi
+}
+
+# Add entry <key> <head> <body> <commented> <indent> to the file being written, at <dest> (top,
+# rest, a block, agm.agents) as <new key>
+G_KEY=() G_HEAD=() G_BODY=() G_COMM=() G_IND=() G_DEST=()
+_mg_put() {
+  local key="$1" head="$2" body="$3" comm="$4" ind="$5" dest="$6" new="${7:-$1}" first re
+  if [[ "$new" != "$key" ]]; then
+    first="${body%%$'\n'*}"
+    re="^( *#?)$key:(.*)$"
+    [[ "$first" =~ $re ]] && body="${BASH_REMATCH[1]}$new:${BASH_REMATCH[2]}"$'\n'"${body#*$'\n'}"
+  fi
+  G_KEY+=("$new") G_HEAD+=("$head") G_BODY+=("$body") G_COMM+=("$comm") G_IND+=("$ind") G_DEST+=("$dest")
+}
+
+# Entry <i> re-indented to <to>, onto REPLY; <after>: true writes a commented-out line's indent
+# after its # (a block of commented-out keys only)
+_mg_render() {
+  local i="$1" to="$2" after="${3:-false}" from="${G_IND[$1]}" text line lead n rest s v vl pad out="" inbody=false hl
+  pad=$(printf '%*s' "$to" '')
+  # the head: its blank lines at either end go (the writing's layout is the blocks')
+  text="${G_HEAD[$i]}"
+  while [[ "$text" =~ ^[[:space:]]*$'\n' && -n "$text" ]]; do text="${text#*$'\n'}"; done
+  while [[ "$text" =~ $'\n'[[:space:]]*$'\n'$ ]]; do text="${text%$'\n'*$'\n'}"$'\n'; done
+  [[ -n "${text//[[:space:]]/}" ]] || text=""
+  hl=0
+  [[ -z "$text" ]] || hl=$(printf '%s' "$text" | grep -c '')
+  text+="${G_BODY[$i]}"
+  while [[ "$text" == *$'\n'$'\n' ]]; do text="${text%$'\n'}"; done
+  n=0
+  while IFS= read -r line; do
+    n=$((n + 1))
+    lead="${line%%[! ]*}" rest="${line:${#lead}}"
+    if [[ -z "${rest//[[:space:]]/}" ]]; then out+=$'\n'; continue; fi
+    if $after && (( n > hl )) && [[ "$rest" == '#'* ]]; then
+      v="$lead${rest:1}" vl="${v%%[! ]*}"
+      s=${#vl}; (( s < from )) || s=$from
+      out+="#$pad${v:$s}"$'\n'
+      continue
+    fi
+    s=${#lead}; (( s < from )) || s=$from
+    if $after && (( n <= hl )); then out+="${line:$s}"$'\n'; else out+="$pad${line:$s}"$'\n'; fi
+  done <<< "${text%$'\n'}"
+  REPLY="$out"
+}
+
+# The data of <file> as the block step moves it (yq; its id <id> when it had none), comments aside,
+# normalised for comparing ($o is never changed: yq's del would change it through the reference)
+_mg_expect() {
+  NID="${2:-}" yq -o json -I0 '. as $o
+    | (select(strenv(NID) != "") | .id) = strenv(NID)
+    | .psm.skills = $o.skills | .psm.inherit = ($o.wsm | select(tag == "!!map") | .inherit_skills)
+    | .dsm.stores = $o.stores | .dsm.notices = $o.notices
+    | .pcm.containers = $o.containers | .pmm.machines = $o.machines
+    | .agm.agents = ((.agm.agents // {}) * (($o.agents | select(tag == "!!map") | with_entries(select(.key != "hooks"))) // {}))
+    | .agm.agents.coordinator = (.agm.agents.coordinator // (if ($o.coordinator | tag) == "!!str" then {"harness": $o.coordinator} else $o.coordinator end))
+    | .agm.hooks = (.agm.hooks // ($o.agents | select(tag == "!!map") | .hooks))
+    | .agm.mcp = (.agm.mcp // $o.mcp)
+    | .wsm.anfs = (.wsm.anfs // $o.anfs) | del(.wsm.inherit_skills)
+    | .anfsd.approvals = $o.approvals | .anfsd.access = $o.access | .anfsd.rules = $o.rules
+    | .anfsd.post_merge = $o.post_merge | .anfsd.dispatcher = $o.dispatcher
+    | .rsm.reports = $o.reports | .cxm.context = $o.context | .hrm.people = $o.people
+    | del(.skills, .stores, .notices, .containers, .machines, .agents, .coordinator, .mcp, .anfs, .approvals, .access, .rules, .post_merge, .dispatcher, .reports, .context, .people, .guard)' "$1" 2>/dev/null | _mg_norm
+}
+# <file>'s data, normalised the same way
+_mg_data() { yq -o json -I0 '.' "$1" 2>/dev/null | _mg_norm; }
+# JSON on stdin without its nulls and empty maps, its keys sorted (a second yq: the first's changed
+# nodes are not all seen by ..)
+_mg_norm() {
+  yq -p json -o json -I0 'del(.. | select(tag == "!!null")) | del(.. | select(tag == "!!map" and length == 0)) | del(.. | select(tag == "!!map" and length == 0)) | sort_keys(..)' 2>/dev/null
+}
+
+# Space <id>'s copy <out> into the blocks, with an id when it has none, and its psm.skills' source
+# addresses no source has dropped (said): onto MG_DID
+_mg_blocks() {
+  local id="$1" out="$2" text nd old=false j k c b h ind dest new i blk title any allc sub subc o p
+  local -a tk=() th=() tb=() tc=() keys=() order=()
+  local -A moved=()
+  for k in $WSM_MOVED; do moved[${k%%:*}]="${k#*:}"; done
+  text=$(cat -- "$out")
+  nd=$(yq '[document_index] | .[]' "$out" 2>/dev/null | sort -u | grep -c . || true)
+  [[ "${nd:-0}" -gt 1 ]] || text=$(printf '%s\n' "$text" | grep -v -E '^---[[:space:]]*$' || true)
+  _blocks_order
+  anfs_sections_load 2>/dev/null || true
+  anfs_sections_known
+  # the old skills: addresses, for _mg_skills_drop once they are moved
+  MG_ADDRS=()
+  mapfile -t MG_ADDRS < <(yq -r '.skills[]? | select(tag == "!!str")' "$out" 2>/dev/null)
+  _mg_parse "$text" 0
+  tk=(${MGP_KEY[@]+"${MGP_KEY[@]}"}) th=(${MGP_HEAD[@]+"${MGP_HEAD[@]}"}) tb=(${MGP_BODY[@]+"${MGP_BODY[@]}"}) tc=(${MGP_COMM[@]+"${MGP_COMM[@]}"})
+  local foot="$MGP_FOOT"
+  for k in ${tk[@]+"${tk[@]}"}; do
+    [[ -z "${moved[$k]:-}" && "$k" != agents && "$k" != guard ]] || old=true
+  done
+  yq -e '(.wsm | select(tag == "!!map") | has("inherit_skills")) // false' "$out" >/dev/null 2>&1 && old=true
+  if ! $old && yq -e 'has("id")' "$out" >/dev/null 2>&1; then
+    # the new shape already: one document still
+    [[ "$text"$'\n' == "$(cat -- "$out")"$'\n' ]] || { printf '%s\n' "$text" > "$out"; }
+    return 0
+  fi
+  G_KEY=() G_HEAD=() G_BODY=() G_COMM=() G_IND=() G_DEST=()
+  for j in ${tk[@]+"${!tk[@]}"}; do
+    k="${tk[$j]}" c="${tc[$j]}" b="${tb[$j]}" h="${th[$j]}"
+    case "$k" in
+      id|repositories|sections) _mg_put "$k" "$h" "$b" "$c" 0 top; continue ;;
+    esac
+    if $c && [[ -z "${moved[$k]:-}" && " $SCH_ORDER " != *" $k "* ]]; then
+      # a commented-out key no block takes: with the top entry above it
+      for (( i = ${#G_KEY[@]} - 1; i >= 0; i-- )); do [[ "${G_DEST[$i]}" != top && "${G_DEST[$i]}" != rest ]] || break; done
+      if (( i >= 0 )); then G_BODY[i]+="$h$b"; else _mg_put "$k" "$h" "$b" "$c" 0 top; fi
+      continue
+    fi
+    if [[ "$k" == guard ]] && ! $c; then
+      MG_DID+="guard: dropped: not read (the guard is agm.hooks.before-edit.guard: agm help hooks)"$'\n'
+      continue
+    fi
+    if $c; then
+      # a commented-out key: moved as it is (a block's, or the old shape's)
+      if [[ -n "${moved[$k]:-}" ]]; then
+        new="${moved[$k]}" blk="${new%%.*}" new="${new##*.}"
+        [[ "${moved[$k]}" != agm.agents.* ]] || blk=agm.agents
+        [[ "$k" != agents ]] || { blk=agm new=agents; }
+        _mg_put "$k" "$h" "$b" true 0 "$blk" "$new"
+      else
+        _mg_put "$k" "$h" "$b" true 0 rest
+      fi
+      continue
+    fi
+    case "$k" in
+      agents)
+        _mg_descend "$b" 0 "$h"
+        for i in ${MGP_KEY[@]+"${!MGP_KEY[@]}"}; do
+          if [[ "${MGP_KEY[$i]}" == hooks ]]; then dest=agm; else dest=agm.agents; fi
+          _mg_put "${MGP_KEY[$i]}" "${MGP_HEAD[$i]}" "${MGP_BODY[$i]}" "${MGP_COMM[$i]}" "$MGP_IND" "$dest"
+        done
+        MG_DID+="agents: into agm.agents, its hooks agm.hooks"$'\n' ;;
+      wsm)
+        _mg_descend "$b" 0 "$h"
+        for i in ${MGP_KEY[@]+"${!MGP_KEY[@]}"}; do
+          if [[ "${MGP_KEY[$i]}" == inherit_skills ]]; then
+            _mg_put inherit_skills "${MGP_HEAD[$i]}" "${MGP_BODY[$i]}" "${MGP_COMM[$i]}" "$MGP_IND" psm inherit
+            MG_DID+="wsm.inherit_skills: into psm.inherit"$'\n'
+          else
+            _mg_put "${MGP_KEY[$i]}" "${MGP_HEAD[$i]}" "${MGP_BODY[$i]}" "${MGP_COMM[$i]}" "$MGP_IND" wsm
+          fi
+        done ;;
+      *)
+        if [[ -n "${moved[$k]:-}" ]]; then
+          new="${moved[$k]}" blk="${new%%.*}" new="${new##*.}"
+          if [[ "$k" == coordinator ]]; then
+            blk=agm.agents
+            if [[ "${b%%$'\n'*}" =~ ^coordinator:\ +[\"\']?(claude|none)[\"\']?(\ +#.*)?$ ]]; then
+              b="coordinator: {harness: ${BASH_REMATCH[1]}}${BASH_REMATCH[2]}"$'\n'"${b#*$'\n'}"
+            fi
+          elif [[ "$k" == dispatch ]]; then blk=anfsd new=rules
+          fi
+          _mg_put "$k" "$h" "$b" false 0 "$blk" "$new"
+          MG_DID+="$k: into ${moved[$k]}"$'\n'
+        elif [[ " $SCH_ORDER " == *" $k "* || -n "${ANFS_SECTION_KNOWN[$k]:-}" ]]; then
+          # a block already: its keys join the moved ones (its package's comment above it is
+          # written again with the block, not kept as its first key's)
+          h=$(printf '%s' "$h" | grep -v -E "^# $k(: .*)?\$" || true)
+          [[ -z "$h" ]] || h+=$'\n'
+          _mg_descend "$b" 0 "$h"
+          local -a ck=(${MGP_KEY[@]+"${MGP_KEY[@]}"}) ch=(${MGP_HEAD[@]+"${MGP_HEAD[@]}"}) cb=(${MGP_BODY[@]+"${MGP_BODY[@]}"}) cc=(${MGP_COMM[@]+"${MGP_COMM[@]}"})
+          ind="${MGP_IND:-2}"
+          for i in ${ck[@]+"${!ck[@]}"}; do
+            if [[ "$k" == agm && "${ck[$i]}" == agents && "${cc[$i]}" == false ]]; then
+              _mg_descend "${cb[$i]}" "$ind" "${ch[$i]}"
+              for o in ${MGP_KEY[@]+"${!MGP_KEY[@]}"}; do
+                _mg_put "${MGP_KEY[$o]}" "${MGP_HEAD[$o]}" "${MGP_BODY[$o]}" "${MGP_COMM[$o]}" "$MGP_IND" agm.agents
+              done
+            else
+              _mg_put "${ck[$i]}" "${ch[$i]}" "${cb[$i]}" "${cc[$i]}" "$ind" "$k"
+            fi
+          done
+        else
+          _mg_put "$k" "$h" "$b" false 0 rest
+        fi ;;
+    esac
+  done
+  # a key both in a block and moved into it (an old key beside the block's own) would be written
+  # twice, and the data check reads one of them only: left as it was (as below), and said
+  local -A seen=()
+  for i in ${G_KEY[@]+"${!G_KEY[@]}"}; do
+    [[ "${G_COMM[$i]}" == false && "${G_DEST[$i]}" != top && "${G_DEST[$i]}" != rest ]] || continue
+    if [[ -n "${seen["${G_DEST[$i]}.${G_KEY[$i]}"]:-}" ]]; then
+      warn "$id: its blocks could not be written with its comments kept (${G_DEST[$i]}.${G_KEY[$i]} is in its block and in the old shape too): its old keys are left for you (wsm help spaces)"
+      MG_DID=""
+      return 0
+    fi
+    seen["${G_DEST[$i]}.${G_KEY[$i]}"]=1
+  done
+  # the id it lacks (wsm id's)
+  local nid=""
+  if ! yq -e 'has("id")' "$out" >/dev/null 2>&1; then
+    _id_unique
+    nid="$REPLY"
+    _mg_put id "" "id: $REPLY                 # this space's id: never change it (wsm id; the event log is filed by it)"$'\n' false 0 top
+    MG_DID+="id: $REPLY (it had none)"$'\n'
+  fi
+  # written: the top (id, repositories, sections), the blocks in their order, the rest, the foot
+  local w=""
+  for k in id repositories sections; do
+    for i in "${!G_KEY[@]}"; do
+      [[ "${G_DEST[$i]}" == top && "${G_KEY[$i]}" == "$k" ]] || continue
+      _mg_render "$i" 0; w+="$REPLY"
+    done
+  done
+  for i in "${!G_KEY[@]}"; do
+    [[ "${G_DEST[$i]}" == top && " id repositories sections " != *" ${G_KEY[$i]} "* ]] || continue
+    _mg_render "$i" 0; w+="$REPLY"
+  done
+  order=($SCH_ORDER)
+  for i in "${!G_KEY[@]}"; do
+    blk="${G_DEST[$i]%%.*}"
+    [[ "$blk" == top || "$blk" == rest || " ${order[*]} " == *" $blk "* ]] || order+=("$blk")
+  done
+  for blk in "${order[@]}"; do
+    any=false allc=true sub=false subc=true
+    for i in "${!G_KEY[@]}"; do
+      [[ "${G_DEST[$i]}" == "$blk" || "${G_DEST[$i]}" == "$blk.agents" ]] || continue
+      any=true
+      [[ "${G_COMM[$i]}" == true ]] || allc=false
+      if [[ "${G_DEST[$i]}" == "$blk.agents" ]]; then sub=true; [[ "${G_COMM[$i]}" == true ]] || subc=false; fi
+    done
+    $any || continue
+    anfs_section_comment "$blk"; title="$REPLY"
+    w+=$'\n'"# $blk${title:+: $title}"$'\n'
+    if $allc; then w+="#$blk:"$'\n'; else w+="$blk:"$'\n'; fi
+    # its keys in its schema's order, then the rest as they came
+    keys=()
+    p="${ANFS_SECTION_SCHEMA[$blk]:-${ANFS_SECTION_KNOWN[$blk]:-}}"
+    [[ -z "$p" || ! -f "$p" ]] || mapfile -t keys < <(yq -r '(.properties // {}) | keys | .[]' "$p" 2>/dev/null)
+    ! $sub || [[ " ${keys[*]-} " == *" agents "* ]] || keys=(agents ${keys[@]+"${keys[@]}"})
+    for i in "${!G_KEY[@]}"; do
+      [[ "${G_DEST[$i]}" == "$blk" && " ${keys[*]-} " != *" ${G_KEY[$i]} "* ]] && keys+=("${G_KEY[$i]}")
+    done
+    local -A done_k=()
+    for k in ${keys[@]+"${keys[@]}"}; do
+      [[ -z "${done_k[$k]:-}" ]] || continue
+      done_k[$k]=1
+      if $sub && [[ "$k" == agents ]]; then
+        if $allc; then w+="#  agents:"$'\n'; elif $subc; then w+="  #agents:"$'\n'; else w+="  agents:"$'\n'; fi
+        for o in coordinator other; do
+          for i in "${!G_KEY[@]}"; do
+            [[ "${G_DEST[$i]}" == "$blk.agents" ]] || continue
+            if [[ "$o" == coordinator ]]; then [[ "${G_KEY[$i]}" == coordinator ]] || continue
+            else [[ "${G_KEY[$i]}" != coordinator ]] || continue; fi
+            _mg_render "$i" 4 "$allc"; w+="$REPLY"
+          done
+        done
+        continue
+      fi
+      for i in "${!G_KEY[@]}"; do
+        [[ "${G_DEST[$i]}" == "$blk" && "${G_KEY[$i]}" == "$k" ]] || continue
+        _mg_render "$i" 2 "$allc"; w+="$REPLY"
+      done
+    done
+    unset done_k
+  done
+  any=false
+  for i in "${!G_KEY[@]}"; do
+    [[ "${G_DEST[$i]}" == rest ]] || continue
+    $any || w+=$'\n'
+    any=true
+    _mg_render "$i" 0; w+="$REPLY"
+  done
+  while [[ "$foot" == $'\n'* ]]; do foot="${foot#$'\n'}"; done
+  [[ -z "${foot//[[:space:]]/}" ]] || w+=$'\n'"$foot"
+  while [[ "$w" == *$'\n'$'\n' ]]; do w="${w%$'\n'}"; done
+  printf '%s' "$w" > "$out.blocks"
+  # the same move by yq, on the data: they agree, or the file is left as it was
+  local want got
+  want=$(_mg_expect "$out" "$nid") got=$(_mg_data "$out.blocks")
+  if [[ -z "$got" || "$got" != "$want" ]]; then
+    rm -f -- "$out.blocks"
+    warn "$id: its blocks could not be written with its comments kept (the data would differ): its old keys are left for you (wsm help spaces)"
+    MG_DID=""
+    return 0
+  fi
+  mv -- "$out.blocks" "$out"
+  _mg_skills_drop "$id" "$out"
+}
+
+# The source addresses of the old skills: (MG_ADDRS, read before the move) that no source has
+# (anfs/chorus, retired), dropped from <out>'s psm.skills and said: a list item of its own line only
+# (a flow list is left for wsm validate to say)
+_mg_skills_drop() {
+  local id="$1" out="$2" a before after
+  local -a gone=()
+  for a in ${MG_ADDRS[@]+"${MG_ADDRS[@]}"}; do
+    [[ "$a" =~ ^[a-z0-9][a-z0-9_.-]*/[A-Za-z0-9_.-]+$ ]] || continue
+    gitsrc_dir "${a%%/*}" >/dev/null 2>&1 || continue
+    anfs_skill_parse "$a" >/dev/null 2>&1 && continue
+    gone+=("$a")
+  done
+  (( ${#gone[@]} > 0 )) || return 0
+  before=$(_mg_data "$out")
+  for a in "${gone[@]}"; do
+    A="$a" awk '{ l = $0; sub(/[[:space:]]+#.*$/, "", l); gsub(/["\047]/, "", l); sub(/^[[:space:]]*-[[:space:]]+/, "- ", l)
+      if (l == "- " ENVIRON["A"] && $0 ~ /^[[:space:]]*-[[:space:]]/) next; print }' "$out" > "$out.drop"
+    after=$(A="$a" yq -p json -o json -I0 'del(.psm.skills[] | select(. == strenv(A)))' <<< "$before" | _mg_norm)
+    if [[ "$(_mg_data "$out.drop")" == "$after" ]]; then
+      mv -- "$out.drop" "$out"; before="$after"
+      MG_DID+="psm.skills: $a dropped: no source has it"$'\n'
+    else
+      rm -f -- "$out.drop"; warn "$id: psm.skills: $a: no source has it, and it is not on a line of its own: left for you"
+    fi
+  done
 }
 
 # `wsm migrate [-n] [SPEC]`
@@ -3787,7 +4118,7 @@ _val_agm() {
   IFS=$'\x1e' read -r -a errs <<< "${POL_ERRS[$id]}"
   for e in "${errs[@]}"; do
     [[ -n "$e" ]] || continue
-    _val_add "$id" error "${e%%$'\x1f'*}" "${e#*$'\x1f'}" "${SCH_DESC[agents]:-}"
+    _val_add "$id" error "${e%%$'\x1f'*}" "${e#*$'\x1f'}" "${SCH_DESC[agm.hooks]:-}"
   done
 }
 
@@ -3802,9 +4133,9 @@ declare -A POL_LAYER=() POL_ERRS=()
 # The policy layers of spaces <id>... and of the spaces above them, into POL_LAYER[<space>] (compact
 # JSON, each policy at its space.yml path as that space's own file states it), and what agm finds
 # wrong in its section into POL_ERRS[<space>] ("<field><US><message>", RS-joined); a space loaded
-# already is kept. Their sections are read once (wsm ls --json's, _ls_extra_*); approvals: are
-# taken here (anfsd reads them from wsm policy ls), agm's policies and errors from agm (agm
-# __section_check: one call; none without agm, whose guard there is then none)
+# already is kept. Their sections are read once (wsm ls --json's, _ls_extra_*); anfsd.approvals
+# are taken here (anfsd reads them from wsm policy ls), agm's policies (at agm.hooks...) and errors
+# from agm (agm __section_check: one call; none without agm, whose guard there is then none)
 _pol_load() {
   local id acc part bin in out="" sp layer errs
   local -a parts=() ids=()
@@ -3834,7 +4165,7 @@ _pol_load() {
   done < <(jq -rn --argjson in "$in" '([inputs | select(type == "object")] | map({key: .space, value: .}) | from_entries) as $a
       | $in[] | .space as $s | ($a[$s] // {}) as $g
       | [$s, ((($g.layer // {}) | if type == "object" then . else {} end)
-               * (if (.sections.approvals | type) == "object" then {approvals: .sections.approvals} else {} end) | tojson),
+               * (if (.sections.anfsd.approvals | type) == "object" then {anfsd: {approvals: .sections.anfsd.approvals}} else {} end) | tojson),
          ([$g.errors[]? | (.field // "") + "\u001f" + (.message // "")] | join("\u001e"))] | join("\t")' <<< "$out" 2>/dev/null)
 }
 
@@ -3875,12 +4206,12 @@ _val_policies() {
     v="${v//\"/}" st="${st//\"/}"
     _policy_by "$path"
     case "$REPLY" in
-      -) _val_add "$id" error "${path#.}" "$v is looser than $sf's $st: a policy is tightened only, and its reader takes each space's own (not the cascade yet): state $st, or leave it out" "${SCH_DESC[${path#.}]:-${SCH_DESC[approvals]:-}}"
+      -) _val_add "$id" error "${path#.}" "$v is looser than $sf's $st: a policy is tightened only, and its reader takes each space's own (not the cascade yet): state $st, or leave it out" "${SCH_DESC[${path#.}]:-${SCH_DESC[anfsd.approvals]:-}}"
          continue ;;
       agm) hint="agm help guard" ;;
       *) hint="wsm policy ls" ;;
     esac
-    _val_add "$id" warning "${path#.}" "$v is looser than $sf's $st: not applied, $st stands (a policy is tightened only; $hint)" "${SCH_DESC[${path#.}]:-${SCH_DESC[agents]:-}}"
+    _val_add "$id" warning "${path#.}" "$v is looser than $sf's $st: not applied, $st stands (a policy is tightened only; $hint)" "${SCH_DESC[${path#.}]:-${SCH_DESC[agm.hooks]:-}}"
   done
   anfs_layers_reset
 }
@@ -3935,15 +4266,15 @@ cmd_policy_list() {
 # A setting (the glossary's) is inherited down the spaces from the root space, and any space
 # changes it by stating its own: unlike a policy, never held to a direction. wsm's are scalars
 # under space.yml's wsm: (WSM_SETTINGS: each one's choices, wsm's default, the machine's default
-# and override settings): on_enter (anfs-7lsa5, below), inherit_skills (anfs-49rxo, skills:). _settings_merged <id> merges them by lib/anfs/layers.sh, lowest first:
+# and override settings): on_enter (anfs-7lsa5, below). _settings_merged <id> merges them by lib/anfs/layers.sh, lowest first:
 # wsm's default, the machine's default (WSM_ON_ENTER), each space from the root space down to <id>
 # (a directory between with no space.yml is none), the machine's override (WSM_ON_ENTER_OVERRIDE),
 # each value with its layer, at .wsm.<name> (anfs_layers_get after it; the caller resets). A value
 # not among its choices is warned about and left out: the layer below it stands. No yq of its
 # own: each space's wsm: comes with its manifest (_meta_load: META_WSM).
-WSM_SETTINGS="on_enter inherit_skills"
-declare -A WSM_SET_CHOICES=([on_enter]="auto ask off" [inherit_skills]="true false")
-declare -A WSM_SET_DEFAULT=([on_enter]=ask [inherit_skills]=true)
+WSM_SETTINGS="on_enter"
+declare -A WSM_SET_CHOICES=([on_enter]="auto ask off")
+declare -A WSM_SET_DEFAULT=([on_enter]=ask)
 declare -A WSM_SET_MACHINE=([on_enter]=WSM_ON_ENTER)
 declare -A WSM_SET_OVERRIDE=([on_enter]=WSM_ON_ENTER_OVERRIDE)
 
@@ -4380,7 +4711,7 @@ cmd_validate() {
     while IFS= read -r e; do
       [[ -n "$e" ]] || continue
       f="${e%%:*}"
-      if [[ ! "$f" =~ ^[a-z_]+$ || -z "${SCH_KNOWN[$f]:-}" ]]; then
+      if [[ ! "$f" =~ ^[a-z_][a-z_.]*$ || -z "${SCH_KNOWN[$f]:-}" ]]; then
         if [[ "$e" == *link* ]]; then f=links; else f=space.yml; fi
       fi
       _val_add "$id" error "$f" "$e" "${SCH_DESC[$f]:-}"
@@ -4398,31 +4729,20 @@ cmd_validate() {
       _repo_invalid "$id" "$path"
       [[ -z "$REPLY" ]] || _val_add "$id" error repositories "invalid repository $id/$path: $REPLY" "${SCH_DESC[repositories]:-}"
     done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
-    # one YAML document (anfs-a14pw), and the old shape (anfs-pvkbg): each still read, a warning
-    local nd old k
+    # one YAML document (anfs-a14pw): a warning (the old shape's keys are the manifest's errors above)
+    local nd
     nd=$(yq '[document_index] | .[]' "${SPACE_DIR[$id]}/space.yml" 2>/dev/null | sort -u | grep -c . || true)
     if [[ "${nd:-0}" -gt 1 ]]; then
       _val_add "$id" warning space.yml "is $nd YAML documents (a --- inside it): a reader of one sees only the first; make it one (wsm migrate)" ""
     fi
-    old=$(yq ea '. as $d ireduce ({}; . * ($d // {})) | [([.repositories[]? | select(tag == "!!map" and .role != null)] | length > 0), (.policy != null), (.dispatch != null), (.rules != null), ((.stores | tag) == "!!map" and .stores.also != null), ((.guard | tag) == "!!map" and .guard.also != null), (.guard != null)] | join(" ")' "${SPACE_DIR[$id]}/space.yml" 2>/dev/null) || old=""
-    read -r -a k <<< "$old"
-    [[ "${k[0]:-}" != true ]] || _val_add "$id" warning "repositories[].role" "role: is the old shape: the stores are stores: {docs: <name>}, a repository the guard leaves out the before-edit hook's except (wsm migrate; agm help hooks)" "${SCH_DESC[stores]:-}"
-    [[ "${k[1]:-}" != true ]] || _val_add "$id" warning policy "policy: is the old shape: notices: and approvals: at the top, the guard the before-edit hook's (wsm migrate; agm help hooks)" "${SCH_DESC[guard]:-}"
-    [[ "${k[4]:-}" != true ]] || _val_add "$id" warning stores.also "stores.also is not read: a source beyond the tree is a repositories entry with source: (wsm migrate)" "${SCH_DESC[repositories]:-}"
-    [[ "${k[5]:-}" != true ]] || _val_add "$id" warning guard.also "guard.also is not read: a source beyond the tree is a repositories entry with source: (wsm migrate)" "${SCH_DESC[repositories]:-}"
-    [[ "${k[6]:-}" != true ]] || _val_add "$id" warning guard "guard: is the old shape, not read: the guard is the before-edit hook's, agents.hooks.before-edit.guard (agm help hooks)" "${SCH_DESC[agents]:-}"
-    if [[ "${k[2]:-}" == true ]]; then
-      if [[ "${k[3]:-}" == true ]]; then _val_add "$id" warning dispatch "dispatch: is not read beside rules:; remove it" "${SCH_DESC[rules]:-}"
-      else _val_add "$id" warning dispatch "dispatch: is the old shape of rules: (as: is wake:) (wsm migrate)" "${SCH_DESC[rules]:-}"; fi
-    fi
-    # agm's section, as agm checks it, and the policies down the tree (anfs-r43pk)
+    # agm's block, as agm checks it, and the policies down the tree (anfs-r43pk)
     _val_agm "$id"
     _val_policies "$id"
-    # coordinator: and anfs:, as wsm install and ls warn
+    # agm.agents.coordinator and wsm.anfs, as wsm install and ls warn
     _coord_parse "${CO_JSON[$id]:-}"
-    [[ -z "$CO_WARN" ]] || _val_add "$id" warning coordinator "$CO_WARN" "${SCH_DESC[coordinator]:-}"
+    [[ -z "$CO_WARN" ]] || _val_add "$id" warning agm.agents.coordinator "$CO_WARN" "${SCH_DESC[agm.agents.coordinator]:-}"
     _anfs_parse "$id"
-    [[ -z "$AN_WARN" ]] || _val_add "$id" warning anfs "$AN_WARN" "${SCH_DESC[anfs]:-}"
+    [[ -z "$AN_WARN" ]] || _val_add "$id" warning wsm.anfs "$AN_WARN" "${SCH_DESC[wsm.anfs]:-}"
     if [[ -z "${VAL_ROWS[$id]:-}" ]]; then
       rows+=$(anfs_row "$id" ok "" "" "")$'\n'
     else
@@ -4926,6 +5246,8 @@ _ls_state() {
   LS_ST="" LS_NEXT="" LS_WHY="" LS_NEXT_SAID=""
   if [[ -n "$INV_REASON" ]]; then
     LS_ST=invalid LS_NEXT="wsm validate $id" LS_WHY="$INV_REASON"
+    # the old shape (anfs-98gdy): wsm migrate rewrites it
+    [[ "$INV_REASON" != *"(wsm migrate)"* ]] || LS_NEXT="wsm migrate $id"
   elif [[ "$status" == "not installed" ]]; then
     LS_ST="not installed" LS_NEXT="wsm install $id" LS_WHY="to use it here"
   else
@@ -4950,9 +5272,9 @@ _ls_state() {
     else LS_ST=ok
     fi
     if [[ "$coord" == outdated ]]; then
-      if [[ "$CS_CUR" != "$CS_WANT" && "$CS_AN_CUR" != "$CS_AN_WANT" ]]; then o="coordinator setup and anfs: changed"
+      if [[ "$CS_CUR" != "$CS_WANT" && "$CS_AN_CUR" != "$CS_AN_WANT" ]]; then o="coordinator setup and wsm.anfs changed"
       elif [[ "$CS_CUR" != "$CS_WANT" ]]; then o="coordinator setup changed"
-      else o="anfs: changed"
+      else o="wsm.anfs changed"
       fi
       why+="${why:+, }$o"
     fi
@@ -4970,20 +5292,21 @@ _ls_state() {
   LS_NEXT_SAID="$LS_NEXT ($LS_WHY)"
 }
 
-# The sections of space.yml other tools read (anfs-860hm): wsm ls --json gives each space's values,
-# so no tool reads a space.yml itself (dsm stores: and notices:, agm agents:, anfsd the rest). The
-# current shapes only: the old ones (policy:, dispatch:) wsm migrate rewrites; guard: and notify: are not read
-WSM_LS_SECTIONS="stores notices agents approvals access dispatcher rules post_merge reports context people"
-# Each document's sections, merged by file (a space.yml of two documents is one object), a line each:
+# The sections of space.yml other tools read (anfs-860hm, anfs-98gdy): wsm ls --json gives each
+# space's blocks, by package, as written, so no tool reads a space.yml itself (dsm its dsm:, agm its
+# agm:, anfsd its anfsd: and agm.agents' roles, ...). Every top-level map but the space's own keys
+# (id, repositories, sections) and wsm's block; the old shape's keys (WSM_MOVED) are none (the file
+# is invalid: wsm migrate)
+# Each document's blocks, merged by file (a space.yml of two documents is one object), a line each:
 # <file index> TAB <compact JSON>; a file with no mapping has no line
 _ls_sections_expr() {
-  local k keys=""
-  for k in $WSM_LS_SECTIONS; do keys+="${keys:+,}\"$k\""; done
-  printf '%s' '[select(tag == "!!map") | {"i": fileIndex, "v": with_entries(select(.key == ('"$keys"')))}] | group_by(.i) | .[] | (.[0].i | tostring) + "\t" + ((map(.v) | .[] as $x ireduce ({}; . * $x)) | to_json(0))'
+  local k keys='"id","repositories","sections","wsm","policy","links","depends","files"'
+  for k in $WSM_MOVED; do keys+=",\"${k%%:*}\""; done
+  printf '%s' '[select(tag == "!!map") | {"i": fileIndex, "v": with_entries(select(.key as $k | (['"$keys"'] | any_c(. == $k)) | not) | select(.value | tag == "!!map"))}] | group_by(.i) | .[] | (.[0].i | tostring) + "\t" + ((map(.v) | .[] as $x ireduce ({}; . * $x)) | to_json(0))'
 }
 
 # Spaces <id>...'s parent, sections and change stamp, for wsm ls --json, into LS_PARENT[id] (the
-# nearest space above it, "" at a root), LS_SECT[id] (WSM_LS_SECTIONS' values as written, compact
+# nearest space above it, "" at a root), LS_SECT[id] (its blocks, each package's, as written: _ls_sections_expr; compact
 # JSON: {} for none) and LS_STAMP[id] (its space.yml's git blob hash: it changes when the file's
 # content does, so a reader can cache what it took from it). One yq and one git for them all,
 # started by _ls_extra_start and read by _ls_extra_load, so they run while ls reads the rest
@@ -5226,12 +5549,8 @@ cmd_list() {
       sep=,
     done
   fi
-  # What it declares it works with (references, never started by wsm): as written. Every document
-  # of the file, merged (a space.yml of two, an id: above a ---, is one object still)
-  local refs
-  refs=$(yq ea -o=json -I=0 '. as $d ireduce ({}; . * ($d // {})) | {"containers": [.containers[]? | select(tag == "!!str")], "machines": [.machines[]? | select(tag == "!!str")]}' "${SPACE_DIR[$detail]}/space.yml" 2>/dev/null) || refs='{"containers":[],"machines":[]}'
-  refs="${refs#\{}" refs="${refs%\}}"
-  printf '%s,"files":[%s],"links":[%s],%s}]\n' "${out%\}]}" "$files" "$links" "$refs"
+  # what it works with (containers, machines) is pcm's and pmm's blocks: sections.pcm, sections.pmm
+  printf '%s,"files":[%s],"links":[%s]}]\n' "${out%\}]}" "$files" "$links"
 }
 
 # `wsm show SPACE`: one space (an id, never a prefix): ls's keys and its files and links (ls <id>
@@ -5270,8 +5589,6 @@ cmd_show() {
       s) sect="$a" ;;
       f) anfs_entry files "$a" "$b" status="$b" ;;
       l) anfs_entry links "$a" "$c" src="$b" status="$c" ;;
-      c) anfs_entry containers "$a" ;;
-      m) anfs_entry machines "$a" ;;
     esac
   done <<< "$out"
   [[ -n "$id" ]] || fail "$EX_NOTFOUND" "no space $spec (wsm ls)"
@@ -5289,9 +5606,9 @@ cmd_show() {
     while IFS="$sep" read -r a b c d e f; do
       [[ -z "$a" ]] || anfs_entry skills "$a" "$b" status="$b" repo="$c" name="$e" from="$f"
     done <<< "$SHOW_SKILLS"
-    while IFS="$sep" read -r a b c d e f g h i j k; do
+    while IFS="$sep" read -r a b c d e f g h i j; do
       [[ -n "$a" ]] || continue
-      anfs_entry repos "$a" "$b" status="$b" url="$c" ahead="$d" path="$f" dir="$g" name="$i" source="$j"
+      anfs_entry repos "$a" "$b" status="$b" url="$c" ahead="$d" path="$f" dir="$g" name="$h" source="$i"
     done <<< "$SHOW_REPOS"
     anfs_block --text "$SHOW_POL_YAML" merged "$SHOW_POL_JSON" --json
     anfs_block --text "$SHOW_SET_YAML" settings "$SHOW_SET_JSON" --json
@@ -5302,7 +5619,7 @@ cmd_show() {
         local rl="Recorded at install, against the policy now"
         anfs_entry --label "$rl" --text "coordinator: ${CS_CUR:-nothing recorded} (the policy: $CS_WANT)" recorded coordinator "" \
           recorded="$CS_CUR" wanted="$CS_WANT"
-        local an="space.yml's anfs: ${CS_AN_WANT:-unset}"
+        local an="space.yml's wsm.anfs: ${CS_AN_WANT:-unset}"
         [[ -n "$CS_AN_WANT" ]] || an+=", the adapter takes WSM_ANFS"
         anfs_entry --label "$rl" --text "anfs: ${CS_AN_CUR:-unset} ($an)" recorded anfs "" \
           recorded="$CS_AN_CUR" wanted="$CS_AN_WANT"
@@ -5426,7 +5743,7 @@ _show_job_failed() {
 
 # wsm show's ls of space <id> (ls <id> --json), started in a fork and not waited for: read by
 # _show_list_take. The fork reads the JSON back too, in one yq: its rows (h, the keys; s, the
-# sections as JSON; f, l, c and m: each file, link, container and machine), then behind a 0x1e the
+# sections as JSON; f and l: each file and link), then behind a 0x1e the
 # sections as YAML (the text's), then its exit status behind a 0x1f
 _SHOW_LFD=""
 _show_list_start() {
@@ -5439,7 +5756,6 @@ _show_list_start() {
       ("s" + strenv(WSM_SEP) + ((.sections // {}) | to_json(0))),
       (.files[]? | ["f", .file, .status] | map(. // "") | join(strenv(WSM_SEP))),
       (.links[]? | ["l", .dest, .src, .status] | map(. // "") | join(strenv(WSM_SEP))),
-      (.containers[]? | "c" + strenv(WSM_SEP) + .), (.machines[]? | "m" + strenv(WSM_SEP) + .),
       strenv(WSM_RS), (.sections // {}))' <<< "$out"
     printf '\x1f0'
   )
@@ -5489,55 +5805,6 @@ cmd_repo_list() {
   printf '%s' "$ROWS" | anfs_table
 }
 
-# `wsm role ls [SPEC]`: each space's docs and register, as the tree resolves them
-cmd_role_list() {
-  local spec="${1:-}" id
-  ROWS=""
-  [[ -z "$spec" ]] || _spec_ok "$spec"
-  _require_yq
-  _spaces_load
-  _root_load
-  [[ -z "$spec" ]] || _spec_parse "$spec"
-  _state_load false
-  _roles_load
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
-    [[ -z "$spec" ]] || _spec_match "$id" || continue
-    _role_rows "$id"
-  done
-  printf '%s' "$ROWS" | anfs_table
-}
-
-# `wsm role show ROLE [SPACE]`: the repository it resolves to for the space, and from where
-cmd_role_show() {
-  local role="$1" spec="${2:-}" id d=""
-  [[ " $WSM_ROLES " == *" $role "* ]] || cli_usage_err "$role is not a role (${WSM_ROLES// /, })"
-  if [[ -z "$spec" ]]; then
-    anfs_event_space_at "$PWD" && [[ -n "$ANFS_EV_SPATH" ]] || fail "$EX_NOTFOUND" "not inside a space: wsm role show $role <space>"
-    spec="$ANFS_EV_SPATH"
-  fi
-  _spec_ok "$spec"
-  [[ "$spec" != */ ]] || usage_err "role show takes one space, not a prefix: $spec (wsm role ls $spec)"
-  _require_yq
-  _spaces_load
-  _root_load
-  _specs_expand "$spec"
-  id="${EXPANDED[0]}"
-  _state_load false
-  _roles_load
-  _role_of "$id" "$role"
-  [[ -n "$REPLY" ]] || anfs_fail_next "$EX_NOTFOUND" "wsm role ls $id" "$id: no $role, here or above it"
-  local rid="$REPLY"
-  if _repo_split "$rid" && [[ -n "${INSTALLED[$REPO_SPACE]:-}" ]]; then
-    _home_of "$REPO_SPACE"
-    [[ ! -d "$REPLY/$REPO_PATH" ]] || d="$REPLY/$REPO_PATH"
-  fi
-  anfs_field space "$id"
-  anfs_field role "$role"
-  anfs_field repository "$rid"
-  anfs_field from "${ROLE_FROM:-own}"
-  anfs_field dir "$d"
-  anfs_detail
-}
 
 # `wsm repo id [SPEC|REPOSITORY] [--new]`: each repository's id (lib/anfs/repo.sh's anfs_repo_id: the
 # one place a repository's id is read), or one written where a clone has none
@@ -5649,7 +5916,7 @@ _repo_rows() {
         ahead=$(anfs_repo_ahead "$d")
       fi
     fi
-    _row "$id/$path" "$state" "$url" "$ahead" "$id" "$path" "$d" "${REPO_ROLE["$id/$path"]:-code}" "${REPO_NAME["$id/$path"]:-$path}" "$rsrc" "$sdir"
+    _row "$id/$path" "$state" "$url" "$ahead" "$id" "$path" "$d" "${REPO_NAME["$id/$path"]:-$path}" "$rsrc" "$sdir"
   done <<< "${entries%$'\n'}"
 }
 
@@ -6101,7 +6368,7 @@ cmd_repo_move() {
     nc+="/$path"
     mapfile -t jobs < <(_rm_jobs "$old" "$oc")
   fi
-  # What else in the space.yml names it: not wsm's (stores:, guard:, rules:); said, never edited
+  # What else in the space.yml names it: not wsm's (dsm.stores, agm.hooks, anfsd.rules); said, never edited
   mapfile -t notes < <(A="$path" B="${name:-$path}" C="$rid" yq -r '
     .. | select(tag == "!!str" and (. == strenv(A) or . == strenv(B) or . == strenv(C))) | path |
       select(.[0] != "repositories") | map(tostring) | join(".")' "$ffrom" 2>/dev/null || true)
@@ -6242,14 +6509,15 @@ _space_name_reserved() {
 
 # --- space sections: each tool's part of a new space.yml (lib/anfs/sections.sh, anfs-01amm) -------
 #
-# wsm new asks every tool that declares a section (package.yml meta: sections:) for its part: the
-# declarations come from ppm, so wsm names none of them (wsm's own mcp: is one of them). Without -i
-# each tool takes its defaults, the cascade's (sections: in machine.yml, the organisation's file,
-# then each ancestor's space.yml) else its own; with -i each asks at the terminal. The parts are
-# merged into one space.yml, checked against the schema, and written once.
+# wsm new asks every package that declares a block (package.yml meta: section:, keyed by its name)
+# and has a command for its part: the declarations come from ppm, so wsm names none of them.
+# Without -i each takes its defaults, the cascade's (sections: in machine.yml, the organisation's
+# file, then each ancestor's space.yml, by block) else its own; with -i each asks at the terminal.
+# The blocks are written in their order (x-wsm-blocks), each under its package's one-line comment,
+# checked against the composed schema, and written once.
 
-# The keys wsm writes itself: no tool may declare one
-WSM_SECTIONS_OWN="id repositories sections"
+# The keys wsm writes itself, and its own block: no package may declare one
+WSM_SECTIONS_OWN="id repositories sections wsm"
 
 # The declarations and the cascade for the new space <id> (src <src>, <path> in it; NEW_SRCDIR):
 # ANFS_SECTION_KEYS and the layers (anfs_sections_default), SEC_LABEL by layer name
@@ -6260,7 +6528,7 @@ _sections_prepare() {
   anfs_sections_load || fail 1 "$ANFS_SECTIONS_ERR; nothing done"
   for k in ${ANFS_SECTION_KEYS[@]+"${ANFS_SECTION_KEYS[@]}"}; do
     [[ " $WSM_SECTIONS_OWN " != *" $k "* ]] ||
-      fail 1 "${ANFS_SECTION_PKG[$k]} declares the section $k:, which is wsm's own; nothing done"
+      fail 1 "${ANFS_SECTION_PKG[$k]} declares the block $k:, which is wsm's own; nothing done"
   done
   # the ancestors, root first: the organisation's root space (its default source's), when the
   # space is in another of its sources; then each directory above it in its own source
@@ -6284,8 +6552,9 @@ _sections_prepare() {
   anfs_sections_cascade "$org" ${anc[@]+"${anc[@]}"}
 }
 
-# Each section's value for the new space <id>, asked (-i), answered (<answers>: a JSON object by
-# key) or defaulted: SEC_YAML (the merged sections, YAML, empty for none) and SEC_SAID (-v's lines)
+# Each block's value for the new space <id>, asked (-i), answered (<answers>: a JSON object by
+# block) or defaulted: SEC_YAML (the blocks, YAML, each under its comment, in their order; empty
+# for none) and SEC_SAID (-v's lines)
 SEC_YAML="" SEC_SAID=""
 _sections_collect() {
   local id="$1" src="$2" path="$3" answers="${4:-}" k a def from how merged='{}' val tool
@@ -6294,14 +6563,16 @@ _sections_collect() {
   _sections_prepare "$id" "$src" "$path"
   if [[ -n "$answers" ]]; then
     [[ "$(yq -p json -r 'tag' <<< "$answers" 2>/dev/null)" == '!!map' ]] ||
-      usage_err "--answers is a JSON object by section ({\"stores\": {\"store\": \"own\"}}), not: $answers"
+      usage_err "--answers is a JSON object by block ({\"dsm\": {\"store\": \"own\"}}), not: $answers"
     while IFS= read -r k; do
       [[ -z "$k" || -n "${ANFS_SECTION_TOOL[$k]:-}" ]] ||
-        usage_err "--answers: no tool here owns the section $k: (wsm sections $id)"
+        usage_err "--answers: no package here gives the block $k: (wsm sections $id)"
     done < <(yq -p json -r 'keys | .[]' <<< "$answers")
   fi
   for k in ${ANFS_SECTION_KEYS[@]+"${ANFS_SECTION_KEYS[@]}"}; do
     tool="${ANFS_SECTION_TOOL[$k]}"
+    # a package with no command: its schema alone (nothing to ask it)
+    [[ -n "$tool" ]] || continue
     anfs_sections_default "$k"; def="$REPLY" from="$ANFS_LAYERS_FROM"
     args=(--space "$id" --defaults "$def")
     a=""
@@ -6321,7 +6592,33 @@ _sections_collect() {
     merged=$(K="$k" V="$val" yq -p json -o json -I=0 '.[strenv(K)] = (strenv(V) | from_json)' <<< "$merged")
     SEC_SAID+=$(printf '%-8s %s: by %s (%s)' wrote "$k" "$tool" "$how")$'\n'
   done
-  [[ "$merged" == '{}' ]] || SEC_YAML=$(yq -p json -o yaml -P '.' <<< "$merged")
+  [[ "$merged" == '{}' ]] || { _blocks_yaml "$merged"; SEC_YAML="$REPLY"; }
+}
+
+# The order the blocks are written in (space.schema.yml's x-wsm-blocks), into SCH_ORDER (once)
+_blocks_order() {
+  [[ -z "$SCH_ORDER" ]] || return 0
+  _schema_file
+  SCH_ORDER=$(yq -r '(.["x-wsm-blocks"] // []) | join(" ")' "$REPLY" 2>/dev/null) || SCH_ORDER=""
+}
+
+# The blocks of <json> (an object by block) as YAML into REPLY: in their order, then the others by
+# name, each after a blank line under its package's one-line comment (its schema's title)
+_blocks_yaml() {
+  local json="$1" k out="" y
+  local -a keys=() rest=()
+  _blocks_order
+  mapfile -t rest < <(yq -p json -r 'keys | .[]' <<< "$json")
+  for k in $SCH_ORDER; do
+    [[ " ${rest[*]-} " != *" $k "* ]] || keys+=("$k")
+  done
+  for k in ${rest[@]+"${rest[@]}"}; do [[ " $SCH_ORDER " == *" $k "* ]] || keys+=("$k"); done
+  for k in ${keys[@]+"${keys[@]}"}; do
+    anfs_section_comment "$k"
+    y=$(K="$k" yq -p json -o yaml -P '{strenv(K): .[strenv(K)]}' <<< "$json")
+    out+=$'\n'"# $k${REPLY:+: $REPLY}"$'\n'"$y"$'\n'
+  done
+  REPLY="${out%$'\n'}"
 }
 
 # The space.yml <body> for <id> checked against the schema before it is written: its errors, and
@@ -6352,6 +6649,7 @@ cmd_sections() {
   _sections_prepare "$id" "$NEW_SRC" "$NEW_PATH"
   for k in ${ANFS_SECTION_KEYS[@]+"${ANFS_SECTION_KEYS[@]}"}; do
     tool="${ANFS_SECTION_TOOL[$k]}"
+    [[ -n "$tool" ]] || continue
     anfs_sections_default "$k"; def="$REPLY" from="$ANFS_LAYERS_FROM"
     anfs_section_call "$k" --space "$id" --defaults "$def" --questions </dev/null || fail 1 "$ANFS_SECTIONS_ERR"
     out="$REPLY"
@@ -6360,31 +6658,6 @@ cmd_sections() {
     out=$(H="$how" P="${ANFS_SECTION_PKG[$k]}" yq -p json -o json -I=0 '.from = strenv(H) | .package = strenv(P)' <<< "$out")
     anfs_row "$k" "$tool" "$how" "$(yq -p json -o json -I=0 '.default' <<< "$out")" "$asks" "${ANFS_SECTION_PKG[$k]}" "$id" "$out"
   done | anfs_table
-}
-
-# wsm's own section, mcp: (a contributor like any other). Its choices: the servers the installed
-# spaces declare (wsm mcp ls), and those of the default in force; its value, the picked ones' entries
-_wsm_mcp_known() {
-  local known
-  known=$(ANFS_JSON=1 "${BASH_SOURCE[0]}" mcp list --all --json </dev/null 2>/dev/null) || known='[]'
-  [[ -n "$known" ]] || known='[]'
-  D="${ANFS_SECTION_DEFAULT:-null}" yq -p json -o json -I=0 '(((strenv(D) | from_json) // []) | map({"name": .name, "entry": ., "space": "the default"})) + map({"name": .name, "entry": .entry, "space": .space}) | unique_by(.name)' <<< "$known"
-}
-section_mcp_default() { echo null; }
-section_mcp_questions() {
-  local known
-  known=$(_wsm_mcp_known)
-  D="${ANFS_SECTION_DEFAULT:-null}" yq -p json -o json -I=0 '[{"id": "servers", "type": "multi",
-    "prompt": "MCP servers for its agent sessions (mcp:)",
-    "help": "Each is handed to every harness at wsm install; none: its sessions get none",
-    "default": [((strenv(D) | from_json) // []) | .[] | .name],
-    "choices": [.[] | {"value": .name, "label": ("from " + .space)}]}]' <<< "$known"
-}
-section_mcp_value() {
-  local known
-  known=$(_wsm_mcp_known)
-  A="$1" yq -p json -o json -I=0 '. as $k | (strenv(A) | from_json | .servers // []) as $p |
-    [$p[] as $n | $k[] | select(.name == $n) | .entry] | if length == 0 then null else . end' <<< "$known"
 }
 
 # Where `wsm new SPACE` makes it, into NEW_SRC, NEW_PATH, NEW_DIR, NEW_ID, NEW_SRCDIR (refused when
@@ -6450,19 +6723,12 @@ id: $REPLY                 # this space's id: never change it (wsm id; the event
 repositories: []
 #  - url: git@github.com:you/thing
 #    path: repos/thing     # optional: git's name for it
-#skills:                   # installed into this space's directory (wsm skill), for this space only
-#  - anfs/pmm-images       # a source's skill: linked (live), listed in the repo's .git/info/exclude
-#  - owner/repo:a-skill    # anything else: npx skills (owner/repo alone: every skill in it)
-#  - repo: ./skills        # the older form, npx's: a repo or a path relative to this space.yml,
-#    skills: [a-skill]     #   and its skills (every one when left out)
-#links:                    # links out of the tree (each of this space's own files is linked on its own)
-#  - src: ~/somewhere      # ~ and \$VAR expanded; relative: from the space's directory
-#    dest: somewhere       # optional: src's basename; must stay inside the space
-#containers: [postgres]    # what the space works with, by name (pcm's); pcm up starts them
-#machines: [debian-13]     # the same for machines (pmm's); pmm up starts them
+#  - {source: anfs/kernel} # an anfs source, linked into the space (its clone stays where anfs keeps it)
+# Then one block per package that reads a part, keyed by the package (wsm help spaces): psm's
+# skills, dsm's stores, agm's agents, hooks and mcp, anfsd's approvals, ...
 EOF
 )
-  [[ -z "$SEC_YAML" ]] || body+=$'\n'"# Each tool's section (wsm new asked or defaulted it: wsm sections $id)"$'\n'"$SEC_YAML"
+  [[ -z "$SEC_YAML" ]] || body+=$'\n'"$SEC_YAML"
   _sections_validate "$id" "$body"
   printf '%s\n' "$body" > "$dir/space.yml"
   # silent but for what comes next; -v says what it wrote, and from which tool
@@ -6865,30 +7131,6 @@ cmd_skill_install() {
     _space_skills "$id" "$dry" || failed=$((failed + 1))
   done
   [[ $failed -eq 0 ]]
-}
-
-# `wsm mcp ls [SPEC]`: each installed space's valid mcp: entries (_mcp_list), a row each
-cmd_mcp_list() {
-  local spec id json
-  ROWS=""
-  _spec_scope "${1:-}"; spec="$REPLY"
-  if $SCOPE_EMPTY; then anfs_table < /dev/null; return 0; fi
-  [[ -z "$spec" ]] || _spec_ok "$spec"
-  _require_yq
-  _spaces_load
-  _root_load
-  _state_load false
-  _skill_select "$spec"
-  for id in ${SEL[@]+"${SEL[@]}"}; do
-    [[ -n "${INSTALLED[$id]:-}" ]] || continue
-    _mcp_list "$id" 2>/dev/null
-    json="$REPLY"
-    [[ "$json" != '[]' ]] || continue
-    _home_of "$id"
-    ROWS+=$(ID="$id" DIR="$REPLY" US="$ANFS_US" yq -p json -r '.[] | [(strenv(ID) + "/" + .name), strenv(ID),
-      (if .url != null then "http" else "stdio" end), .name, strenv(DIR), (. | to_json(0))] | join(strenv(US))' <<< "$json")$'\n'
-  done
-  printf '%s' "$ROWS" | sed '/^$/d' | anfs_table
 }
 
 # `wsm mcp sync [SPEC]`: _space_mcp for each installed space

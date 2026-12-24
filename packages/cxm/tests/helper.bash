@@ -33,10 +33,11 @@ cxm_setup() {
 
 cxm() { "$CXM" "$@"; }
 
-# acme with a context: (its space.yml's other lines: <\n-escaped>, default a context: of its own)
-# and its space.yml in a source repo (~/src, linked into the space as wsm links it), committed
+# acme with a cxm.context (its space.yml's other lines: <\n-escaped>, default a cxm: block of its
+# own) and its space.yml in a source repo (~/src, linked into the space as wsm links it), committed
 acme_context() {
-  acme "${1-context:\n  schedule: daily 06:00\n  since: 2d\n}"
+  local def="\n# cxm: what the space's context gathers\ncxm:\n  context:\n    schedule: daily 06:00\n    since: 2d\n"
+  acme "${1-$def}"
   local d="$HOME/spaces/acme"
   mkdir -p "$HOME/src/spaces/acme"
   { printf 'id: acmeid0001\n'; cat "$d/space.yml"; } > "$HOME/src/spaces/acme/space.yml"

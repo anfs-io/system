@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # wsm ls: SPACE STATE HARNESS LEASE NEXT (the person's, 2026-12-24). STATE is one of ok, not
 # installed, incomplete (something space.yml declares missing or wrong on disk), stale (what
-# install records elsewhere differs: the coordinator's policy, anfs:), invalid (space.yml does not
+# install records elsewhere differs: the coordinator's policy, wsm.anfs), invalid (space.yml does not
 # validate), or not in the source; NEXT the command that fixes the row and why. --json keeps every
 # old key (status, note, the counts) and adds state, harness, lease, next and reason. With no SPEC
 # and ANFS_SCOPE=directory, the spaces at and below the current directory. HARNESS and LEASE are
@@ -45,17 +45,17 @@ field() { wsm ls "$1" --json 2>/dev/null | yq -p json -r ".[0].$2"; }
 @test "--json: sections, the parts other tools read as written (documents merged); {} for none" {
   space_def acme <<<'{}'
   mkdir -p "$BATS_TEST_TMPDIR/srcs/acme/spaces/sub"
-  printf 'id: acmesub222\n---\nstores: {docs: notes, register: reg}\nnotices: {demand: [acme]}\nagents:\n  hooks: {before-edit: {guard: block}}\nrules: [{on: x.y, wake: dev}]\nrepositories: []\n' > "$BATS_TEST_TMPDIR/srcs/acme/spaces/sub/space.yml"
+  printf 'id: acmesub222\n---\nrepositories: []\nwsm: {on_enter: ask}\ndsm: {stores: {docs: notes, register: reg}}\nagm:\n  hooks: {before-edit: {guard: block}}\nanfsd: {rules: [{on: x.y, wake: dev}]}\n---\ndsm: {notices: {demand: [acme]}}\n' > "$BATS_TEST_TMPDIR/srcs/acme/spaces/sub/space.yml"
   run wsm ls --json
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -o json -I=0 '.[] | select(.space == "acme/sub") | .sections' <<< "$output")" = '{"stores":{"docs":"notes","register":"reg"},"notices":{"demand":["acme"]},"agents":{"hooks":{"before-edit":{"guard":"block"}}},"rules":[{"on":"x.y","wake":"dev"}]}' ] || { echo "$output"; false; }
-  # wsm's own keys are not there; none: {}
+  [ "$(yq -p json -o json -I=0 '.[] | select(.space == "acme/sub") | .sections' <<< "$output")" = '{"dsm":{"stores":{"docs":"notes","register":"reg"},"notices":{"demand":["acme"]}},"agm":{"hooks":{"before-edit":{"guard":"block"}}},"anfsd":{"rules":[{"on":"x.y","wake":"dev"}]}}' ] || { echo "$output"; false; }
+  # wsm's own keys and block are not there; none: {}
   [ "$(yq -p json -o json -I=0 '.[] | select(.space == "acme") | .sections' <<< "$output")" = '{}' ]
   # a reader takes a section with jq, never the file
-  [ "$(wsm ls acme/sub --json | jq -r '.[0].sections.stores.docs')" = notes ]
+  [ "$(wsm ls acme/sub --json | jq -r '.[0].sections.dsm.stores.docs')" = notes ]
   # one space.yml that does not parse: the others still have theirs
-  space_def acme bad <<<'stores: [oops'
-  [ "$(wsm ls --json 2>/dev/null | jq -c '[.[] | {(.space): .sections.stores}] | add')" = '{"acme":null,"acme/bad":null,"acme/sub":{"docs":"notes","register":"reg"}}' ]
+  space_def acme bad <<<'dsm: {stores: [oops'
+  [ "$(wsm ls --json 2>/dev/null | jq -c '[.[] | {(.space): .sections.dsm.stores}] | add')" = '{"acme":null,"acme/bad":null,"acme/sub":{"docs":"notes","register":"reg"}}' ]
 }
 
 @test "--json: stamp, the space.yml's blob hash, changes when the file does" {
@@ -64,27 +64,28 @@ field() { wsm ls "$1" --json 2>/dev/null | yq -p json -r ".[0].$2"; }
   one=$(field acme stamp)
   [ "$one" = "$(git hash-object "$f")" ]
   [ "$(field acme stamp)" = "$one" ]
-  printf 'stores: {docs: notes}
+  printf 'dsm: {stores: {docs: notes}}
 ' >> "$f"
   two=$(field acme stamp)
   [ -n "$two" ] && [ "$two" != "$one" ] && [ "$two" = "$(git hash-object "$f")" ]
-  [ "$(field acme sections.stores.docs)" = notes ]
+  [ "$(field acme sections.dsm.stores.docs)" = notes ]
 }
 
 @test "wsm show --json: parent, stamp and sections, as wsm ls --json gives them" {
   space_def acme <<<'{}'
-  space_def acme sub <<<'stores: {docs: notes}'
+  space_def acme sub <<<'dsm: {stores: {docs: notes}}'
   wsm install acme/sub >/dev/null
   run wsm show acme/sub --json
   [ "$status" -eq 0 ]
   [ "$(jq -c '[.parent, .stamp, .sections]' <<< "$output")" = "$(wsm ls acme/sub --json | jq -c '.[0] | [.parent, .stamp, .sections]')" ]
-  [ "$(jq -r '.parent + " " + .sections.stores.docs' <<< "$output")" = "acme notes" ]
+  [ "$(jq -r '.parent + " " + .sections.dsm.stores.docs' <<< "$output")" = "acme notes" ]
   run wsm show acme --json
   [ "$(jq -c '[.parent, .sections]' <<< "$output")" = '[null,{}]' ]
   run wsm show acme/sub
   [[ "$output" == *"Parent: acme"* && "$output" == *$'Sections:
-  stores:
-    docs: notes'* ]] || { echo "$output"; false; }
+  dsm:
+    stores:
+      docs: notes'* ]] || { echo "$output"; false; }
 }
 
 @test "ok: installed as space.yml says; NEXT -" {
@@ -168,15 +169,15 @@ EOF
 @test "stale: the coordinator's policy recorded at install differs; NEXT wsm install (coordinator setup changed)" {
   space_def acme <<<'id: acmeroot22'
   wsm install acme >/dev/null
-  space_def acme <<<$'id: acmeroot22\ncoordinator: none'
+  space_def acme <<<$'id: acmeroot22\nagm: {agents: {coordinator: {harness: none}}}'
   run wsm ls acme
   [ "$output" = $'acme\tstale\t-\t-\twsm install acme (coordinator setup changed)' ] || { echo "$output"; false; }
   [ "$(wsm ls acme --json | yq -p json -r '.[0] | [.status, .note, .coordinator] | join("|")')" = 'partial|coordinator outdated|outdated' ]
-  space_def acme <<<$'id: acmeroot22\ncoordinator: none\nanfs: none'
-  [ "$(field acme reason)" = "coordinator setup and anfs: changed" ]
+  space_def acme <<<$'id: acmeroot22\nwsm: {anfs: none}\nagm: {agents: {coordinator: {harness: none}}}'
+  [ "$(field acme reason)" = "coordinator setup and wsm.anfs changed" ]
   wsm install acme >/dev/null
-  space_def acme <<<$'id: acmeroot22\ncoordinator: none'
-  [ "$(field acme state) $(field acme reason)" = "stale anfs: changed" ]
+  space_def acme <<<$'id: acmeroot22\nagm: {agents: {coordinator: {harness: none}}}'
+  [ "$(field acme state) $(field acme reason)" = "stale wsm.anfs changed" ]
   wsm install acme >/dev/null
   [ "$(field acme state)" = ok ]
 }
@@ -186,7 +187,7 @@ EOF
   space_file acme a.md
   wsm install acme >/dev/null
   rm "$SPACES/acme/a.md"
-  space_def acme <<<$'id: acmeroot22\ncoordinator: none'
+  space_def acme <<<$'id: acmeroot22\nagm: {agents: {coordinator: {harness: none}}}'
   run wsm ls acme
   [ "$output" = $'acme\tincomplete\t-\t-\twsm install acme (1 missing, coordinator setup changed)' ] || { echo "$output"; false; }
 }
@@ -221,7 +222,7 @@ EOF
 @test "wsm show: state, next and reason beside status and note" {
   space_def acme <<<'id: acmeroot22'
   wsm install acme >/dev/null
-  space_def acme <<<$'id: acmeroot22\ncoordinator: none'
+  space_def acme <<<$'id: acmeroot22\nagm: {agents: {coordinator: {harness: none}}}'
   run wsm show acme --json
   [ "$(yq -p json -r '[.state, .status, .note, .next, .reason] | join("|")' <<< "$output")" = 'stale|partial|coordinator outdated|wsm install acme|coordinator setup changed' ]
 }

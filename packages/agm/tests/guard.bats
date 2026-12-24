@@ -77,7 +77,7 @@ fixtures() {
 
 # The organisation acme: its root guarded (block), its docs store left out, a subspace
 acme() {
-  space acme 'stores: {docs: docs}\nagents: {hooks: {before-edit: {guard: {level: block, except: [spec]}}}}\n'
+  space acme 'dsm: {stores: {docs: docs}}\nagm: {hooks: {before-edit: {guard: {level: block, except: [spec]}}}}\n'
   repository acme docs
   repository acme app
   repository acme spec
@@ -136,7 +136,7 @@ acme() {
   repository acme app
   fixtures
   # the file says nothing; wsm says the guard and the docs store
-  yq -i -p json -o json -I0 '(.[] | select(.space == "acme")).sections = {"stores": {"docs": "docs"}, "agents": {"hooks": {"before-edit": {"guard": "block"}}}}' "$FX/ls.json"
+  yq -i -p json -o json -I0 '(.[] | select(.space == "acme")).sections = {"dsm": {"stores": {"docs": "docs"}}, "agm": {"hooks": {"before-edit": {"guard": "block"}}}}' "$FX/ls.json"
   agm --json guard check "$S/acme/app/x"
   [ "$status" -eq 1 ] && [ "$(jr "$output" '[.space, .level] | join(" ")')" = "acme block" ] || { echo "$output $stderr"; return 1; }
   agm --json guard check "$S/acme/docs/x"
@@ -148,8 +148,8 @@ acme() {
   agm --json guard check "$S/acme/web/site/x"
   [ "$(jr "$output" '[.space, .level, .verdict] | join(" ")')" = "acme/web block block" ]
   # tightened: a root at warn, the subspace at block
-  printf 'stores: {docs: docs}\nagents: {hooks: {before-edit: {guard: {level: warn, except: [spec]}}}}\n' > "$S/acme/space.yml"
-  printf 'agents: {hooks: {before-edit: {guard: {level: block}}}}\n' > "$S/acme/web/space.yml"
+  printf 'dsm: {stores: {docs: docs}}\nagm: {hooks: {before-edit: {guard: {level: warn, except: [spec]}}}}\n' > "$S/acme/space.yml"
+  printf 'agm: {hooks: {before-edit: {guard: {level: block}}}}\n' > "$S/acme/web/space.yml"
   agm --json guard check "$S/acme/web/site/x"
   [ "$status" -eq 1 ]
   [ "$(jr "$output" '[.level, .verdict] | join(" ")')" = "block block" ]
@@ -164,7 +164,7 @@ acme() {
   local f
   for f in '{guard: off}' '{guard: {level: warn}}' 'off'; do
     sleep 1
-    printf 'agents: {hooks: {before-edit: %s}}\n' "$f" > "$S/acme/web/space.yml"
+    printf 'agm: {hooks: {before-edit: %s}}\n' "$f" > "$S/acme/web/space.yml"
     agm --json guard check "$S/acme/web/site/x"
     [ "$status" -eq 1 ] || { echo "$f: $output"; return 1; }
     [ "$(jr "$output" '[.level, .verdict] | join(" ")')" = "block block" ]
@@ -183,7 +183,7 @@ acme() {
   # the machine's defaults bind no space: a space may loosen them
   sleep 1
   printf 'before-edit: {guard: block}\n' > "$HOME/.config/agm/hooks.yml"
-  space other 'agents: {hooks: {before-edit: {guard: warn}}}\n'
+  space other 'agm: {hooks: {before-edit: {guard: warn}}}\n'
   repository other code
   fixtures
   agm --json guard check "$S/other/code/x"
@@ -200,7 +200,7 @@ acme() {
 @test "delegate: a subspace's own except of its own repository allows; a parent naming it is wrong, left out and said" {
   acme
   # the subspace states its own: its repository is left out, the root's level inherited
-  printf 'agents: {hooks: {before-edit: {guard: {except: [site]}}}}\n' > "$S/acme/web/space.yml"
+  printf 'agm: {hooks: {before-edit: {guard: {except: [site]}}}}\n' > "$S/acme/web/space.yml"
   agm --json guard check "$S/acme/web/site/x"
   [ "$status" -eq 0 ]
   [ "$(jr "$output" .verdict)" = "not governed" ]
@@ -209,7 +209,7 @@ acme() {
   # the root names the subspace's repository by its id: left out, the rest of its guard kept,
   # the subspace's repository guarded by its own cascade; said on the root, naming the subspace
   sleep 1
-  printf 'stores: {docs: docs}\nagents: {hooks: {before-edit: {guard: {level: block, except: [spec, acme/web/site]}}}}\n' > "$S/acme/space.yml"
+  printf 'dsm: {stores: {docs: docs}}\nagm: {hooks: {before-edit: {guard: {level: block, except: [spec, acme/web/site]}}}}\n' > "$S/acme/space.yml"
   printf '\n' > "$S/acme/web/space.yml"
   agm --json guard check "$S/acme/web/site/x"
   [ "$status" -eq 1 ]
@@ -219,14 +219,14 @@ acme() {
   agm --json guard check "$S/acme/app/x"
   [ "$(jr "$output" .verdict)" = block ]
   agm --json guard show acme
-  [ "$(jr "$output" '.errors[0]')" = "agents.hooks.before-edit.guard.except: acme/web/site is the subspace acme/web's repository, not acme's: a space names only its own repositories (a bare name) and acme/web governs its own; it goes in acme/web's space.yml (left out; the rest of the guard stands)" ]
+  [ "$(jr "$output" '.errors[0]')" = "agm.hooks.before-edit.guard.except: acme/web/site is the subspace acme/web's repository, not acme's: a space names only its own repositories (a bare name) and acme/web governs its own; it goes in acme/web's space.yml (left out; the rest of the guard stands)" ]
   [ "$(jr "$output" '.unresolved | length')" = 0 ]
   agm guard ls --columns=space,errors
-  [[ "$output" == *$'acme\tagents.hooks.before-edit.guard.except: acme/web/site is the subspace'*"acme/web's space.yml"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *$'acme\tagm.hooks.before-edit.guard.except: acme/web/site is the subspace'*"acme/web's space.yml"* ]] || { echo "$output"; return 1; }
 }
 
 @test "the organisation's root need not be installed: its space.yml is a layer" {
-  away acme 'agents: {hooks: {before-edit: {guard: {level: block}}}}\n'
+  away acme 'agm: {hooks: {before-edit: {guard: {level: block}}}}\n'
   space acme/web ''
   repository acme/web site
   fixtures
@@ -237,7 +237,7 @@ acme() {
 
 @test "a source linked into the space: guarded from its link and its own path" {
   repo "$T/sources/kit"
-  space acme 'agents: {hooks: {before-edit: {guard: {level: block}}}}\n'
+  space acme 'agm: {hooks: {before-edit: {guard: {level: block}}}}\n'
   ln -s "$T/sources/kit" "$S/acme/kit"
   repository acme kit "$S/acme/kit"
   fixtures
@@ -249,7 +249,7 @@ acme() {
   repo "$T/sources/tool"
   repository acme tool - "$T/sources/tool"
   fixtures
-  sleep 1; printf 'agents: {hooks: {before-edit: {guard: {level: block}}}}\nrepositories: [{source: acme/tool}]\n' > "$S/acme/space.yml"
+  sleep 1; printf 'agm: {hooks: {before-edit: {guard: {level: block}}}}\nrepositories: [{source: acme/tool}]\n' > "$S/acme/space.yml"
   agm guard check "$T/sources/tool/x"
   [ "$status" -eq 1 ]
 }
@@ -275,7 +275,7 @@ acme() {
 }
 
 @test "a guard: that is wrong is skipped there, and said: guard show, agm validate installed" {
-  space acme 'agents: {hooks: {before-edit: {guard: {level: loud, except: [nope]}}}}\n'
+  space acme 'agm: {hooks: {before-edit: {guard: {level: loud, except: [nope]}}}}\n'
   repository acme app
   fixtures
   agm --json guard check "$S/acme/app/x"
@@ -291,7 +291,7 @@ acme() {
   [ "$status" -eq 1 ]
   [ -f "$XDG_CACHE_HOME/agm/guard.tsv" ]
   sleep 1
-  printf 'stores: {docs: docs}\nagents: {hooks: {before-edit: {guard: {level: off}}}}\n' > "$S/acme/space.yml"
+  printf 'dsm: {stores: {docs: docs}}\nagm: {hooks: {before-edit: {guard: {level: off}}}}\n' > "$S/acme/space.yml"
   agm --json guard check "$S/acme/app/x"
   [ "$(jr "$output" .verdict)" = allowed ]
   # cached: a few git and file reads (generous: a loaded machine, anfs-gc63c)
@@ -352,7 +352,7 @@ acme() {
 
 @test "skip: lets the space and those inheriting its level through, until it ends or expires" {
   acme
-  space acme/own 'agents: {hooks: {before-edit: {guard: {level: block}}}}\n'
+  space acme/own 'agm: {hooks: {before-edit: {guard: {level: block}}}}\n'
   repository acme/own lib
   fixtures
   export ANFS_TEST_TERMINAL=1 AGM_NOW=2000000000
@@ -406,7 +406,7 @@ acme() {
 
 @test "agm validate installed: a row per governed space, and per harness whether its adapter enforces the guard" {
   acme
-  space acme/bad 'agents: {hooks: {before-edit: {guard: [block]}}}\n'
+  space acme/bad 'agm: {hooks: {before-edit: {guard: [block]}}}\n'
   fixtures
   # a harness whose adapter enforces it, one whose adapter cannot (69), one with none
   mkdir -p "$HOME/.local/lib/agm.d/h1" "$HOME/.local/lib/agm.d/h2"
@@ -424,11 +424,11 @@ STUB
   chmod +x "$T/bin/ppm" "$T/bin/psm"
   agm validate installed -a
   [[ "$output" == *$'*/acme\tguard\tok\tlevel block (acme)'* ]] || { echo "$output"; return 1; }
-  [[ "$output" == *$'*/acme/bad\tguard\tfail\tinvalid: agents.hooks.before-edit.guard: block, warn, off or {level, except}'* ]]
-  space acme/sub 'agents: {hooks: {before-edit: {guard: {except: [acme/web/site]}}}}\n'
+  [[ "$output" == *$'*/acme/bad\tguard\tfail\tinvalid: agm.hooks.before-edit.guard: block, warn, off or {level, except}'* ]]
+  space acme/sub 'agm: {hooks: {before-edit: {guard: {except: [acme/web/site]}}}}\n'
   fixtures
   agm validate installed -a
-  [[ "$output" == *$'*/acme/sub\tguard\tfail\tinvalid: agents.hooks.before-edit.guard.except: acme/web/site is the space acme/web\'s repository, not acme/sub\'s'*"(left out; the rest of the guard stands)"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *$'*/acme/sub\tguard\tfail\tinvalid: agm.hooks.before-edit.guard.except: acme/web/site is the space acme/web\'s repository, not acme/sub\'s'*"(left out; the rest of the guard stands)"* ]] || { echo "$output"; return 1; }
   [[ "$output" == *$'h1/user\tguard\tok\tpre-edit hook in place'* ]] || { echo "$output"; return 1; }
   [[ "$output" == *$'h2/user\tguard\tfail\tmissing'* ]]
   ANFS_TABLE= agm --json validate installed

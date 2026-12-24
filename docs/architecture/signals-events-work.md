@@ -109,12 +109,13 @@ as its own NATS user. See [anfs/anfsd](../../packages/anfsd/README.md) and
 ### Notifications
 
 Notifications are off until a space turns them on. To be told of an event, a space adds a rule to
-its `space.yml`:
+its `space.yml`, in anfsd's block:
 
 ```yaml
-rules:
-  - {on: approval.requested, notify: person}   # something waits on you: agm message ls --to person
-  - {on: run.failed, notify: person}           # an agent's run failed
+anfsd:
+  rules:
+    - {on: approval.requested, notify: person}   # something waits on you: agm message ls --to person
+    - {on: run.failed, notify: person}           # an agent's run failed
 ```
 
 anfsd then tells you through `anfs notify`, the toolkit's one notifier: terminal-notifier (or
@@ -161,6 +162,6 @@ only trace of it is a burst of 404s on one path. That is why a web app needs tel
 rules, and why the decision "this is a bug" stays with an agent reading the signals, not with
 the rule.
 
-Dispatch can close the loop: a space's `rules:` entry wakes an agent on an event type (for
+Dispatch can close the loop: a space's `anfsd.rules` entry wakes an agent on an event type (for
 example `{on: site.failed, wake: fixer}`), in a job of its own, and anfsd lands what it commits once the person
 approves (`agm message answer`).

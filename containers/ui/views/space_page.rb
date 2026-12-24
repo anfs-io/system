@@ -25,6 +25,16 @@ module Views
 
     def self.home(text) = text.to_s.sub(%r{\A#{Regexp.escape(Dir.home)}(?=/|\z)}o, "~")
 
+    # What a block of its space.yml names under a key (sections.pcm.containers, sections.pmm.machines):
+    # wsm show's sections, by package (string keys from the wire, symbol keys from a test's Hash)
+    def self.declared(space, block, key)
+      sections = space.sections if space.respond_to?(:sections)
+      Array(field(field(sections, block), key)).map(&:to_s).reject(&:empty?)
+    end
+
+    # A Hash's value at key, by its string or symbol key; nil when it is not a Hash
+    def self.field(hash, key) = (hash[key.to_s] || hash[key.to_sym] if hash.is_a?(Hash))
+
     # The anchor of line n of the space.yml as written (a link to a line of it)
     def self.line_anchor(line) = "space-yml-L#{line}"
 
@@ -83,8 +93,8 @@ module Views
       dl(class: "space-facts m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm") do
         fact("Id", @space.id) { code(class: "text-xs") { @space.id.to_s } }
         fact("Coordinator", @row&.holder)
-        list("Containers", @space.containers)
-        list("Machines", @space.machines)
+        list("Containers", self.class.declared(@space, :pcm, :containers))
+        list("Machines", self.class.declared(@space, :pmm, :machines))
         files
       end
     end
@@ -284,7 +294,7 @@ module Views
       end
     end
 
-    # A reason as a problem: coordinator setup changed, anfs: changed (stale) are the coordinator's
+    # A reason as a problem: coordinator setup changed, wsm.anfs changed (stale) are the coordinator's
     def problem(part)
       return coordinator if part.end_with?(" changed")
 
@@ -299,8 +309,8 @@ module Views
     def coordinator
       changed = Array(@space.recorded).reject { it.recorded.to_s == it.wanted.to_s }
       Problem.new(title: "Coordinator settings changed since install",
-                  detail: "wsm install records the space's coordinator: and anfs: beside its lease, for the agent's " \
-                          "adapter; space.yml asks for something else now. Reinstalling records it again.",
+                  detail: "wsm install records the space's agm.agents.coordinator and wsm.anfs beside its lease, for " \
+                          "the agent's adapter; space.yml asks for something else now. Reinstalling records it again.",
                   command: "wsm install #{id}", fixes: true, changes: changed)
     end
   end
@@ -443,7 +453,7 @@ module Views
   end
 
   # A space.yml as a person reads it: each key with its value; a list of strings a line of them; a
-  # list of records (repositories:, skills:) a table, a column per key; a record its keys again.
+  # list of records (repositories:, psm.skills) a table, a column per key; a record its keys again.
   # Text that is not a mapping (or not YAML) says so; the raw text is SpacePage's. Its documents are
   # one, as wsm reads them.
   class SpaceConfig < Phlex::HTML
@@ -514,7 +524,7 @@ module Views
       end
     end
 
-    # A Hash of plain values (a list of plain values counts: skills: [a, b])
+    # A Hash of plain values (a list of plain values counts: skills: [a, b], as psm.skills' records have)
     def record?(item)
       item.is_a?(Hash) && item.values.all? { !it.is_a?(Hash) && (!it.is_a?(Array) || it.none?(Enumerable)) }
     end

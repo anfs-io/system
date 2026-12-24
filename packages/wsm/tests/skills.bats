@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# skills: in space.yml and wsm skill: a space's skills installed into its directory by the skills
+# psm.skills in space.yml and wsm skill: a space's skills installed into its directory by the skills
 # CLI (lib/anfs/skill.sh), for the agents ppm installed. skills is a stub: it logs its working
 # directory and arguments, and `list` answers $SKILLS_LIST; npx fails if run (anfs-etut4). No
 # network, nothing real installed.
@@ -41,11 +41,12 @@ skill_file() {
   skill_file tech/skills hello
   skill_file tech/skills bye
   space_def acme tech <<'EOF'
-skills:
-  - repo: ./skills
-  - repo: owner/repo
-  - repo: other/repo
-    skills: [one]
+psm:
+  skills:
+    - repo: ./skills
+    - repo: owner/repo
+    - repo: other/repo
+      skills: [one]
 EOF
   run wsm install acme/tech
   [ "$status" -eq 0 ]
@@ -58,7 +59,7 @@ EOF
 
 @test "install: the skills come after the files; a skill dir copied in the source is not linked as a file by itself" {
   skill_file tech/skills hello
-  space_def acme tech <<<'skills: [{repo: ./skills}]'
+  space_def acme tech <<<'psm: {skills: [{repo: ./skills}]}'
   wsm install acme/tech >/dev/null
   [ -L "$SPACES/acme/tech/space.yml" ]
   # the skill's own file is a space file too (it is in spaces/): linked like any
@@ -67,7 +68,7 @@ EOF
 
 @test "a child space inherits its parent's skills, in its own directory, at its own install; the parent's install never runs the child's" {
   skill_file org/skills hello
-  space_def acme org <<<'skills: [{repo: ./skills}]'
+  space_def acme org <<<'psm: {skills: [{repo: ./skills}]}'
   space_def acme org/team <<<'repositories: []'
   local dir; dir=$(cd -P "$SD/org/skills" && pwd)
   wsm install acme/org/team >/dev/null
@@ -78,8 +79,8 @@ EOF
   run cat "$SKILLS_LOG"
   [ "${#lines[@]}" -eq 1 ]
   [[ "$output" == "$SPACES/acme/org|add "* ]]
-  # inherit_skills: false, its own alone
-  space_def acme org/team <<<$'repositories: []\nwsm: {inherit_skills: false}'
+  # psm.inherit: false, its own alone
+  space_def acme org/team <<<$'repositories: []\npsm: {inherit: false}'
   : > "$SKILLS_LOG"
   wsm install acme/org/team >/dev/null
   [ ! -s "$SKILLS_LOG" ]
@@ -87,7 +88,7 @@ EOF
 
 @test "no agent yet: waiting, exit 0, nothing run" {
   rm "$XDG_STATE_HOME/ppm/installed/ai/widget.yml"
-  space_def acme tech <<<'skills: [{repo: owner/repo}]'
+  space_def acme tech <<<'psm: {skills: [{repo: owner/repo}]}'
   run wsm install acme/tech
   [ "$status" -eq 0 ]
   [[ "$output" == *"skills: waiting for an agent"* ]]
@@ -116,7 +117,7 @@ EOF
   PATH="$p" run wsm install acme/plain
   [ "$status" -eq 0 ]
   [[ "$output" != *skills\ CLI* ]]
-  space_def acme tech <<<'skills: [{repo: owner/repo}]'
+  space_def acme tech <<<'psm: {skills: [{repo: owner/repo}]}'
   PATH="$p" run wsm install acme/tech
   [ "$status" -eq 0 ]
   [[ "$output" == *"the skills CLI is not installed"*"ppm install wsm"* ]]
@@ -124,7 +125,7 @@ EOF
 }
 
 @test "a missing skills directory or a repo-less entry fails the space's install" {
-  space_def acme tech <<<'skills: [{repo: ./nope}]'
+  space_def acme tech <<<'psm: {skills: [{repo: ./nope}]}'
   run wsm install acme/tech
   [ "$status" -eq 1 ]
   [[ "$output" == *"no such skills directory in acme/tech: ./nope"* ]]
@@ -134,11 +135,12 @@ EOF
   skill_file tech/skills hello
   skill_file tech/skills bye
   space_def acme tech <<'EOF'
-skills:
-  - repo: ./skills
-  - repo: owner/repo
+psm:
+  skills:
+    - repo: ./skills
+    - repo: owner/repo
 EOF
-  space_def acme other <<<'skills: [{repo: o/r, skills: [x]}]'
+  space_def acme other <<<'psm: {skills: [{repo: o/r, skills: [x]}]}'
   ANFS_TABLE=aligned run wsm skill ls
   [[ "${lines[0]}" == "SKILL"*"STATUS"*"REPO" ]]
   wsm install acme/tech >/dev/null
@@ -159,7 +161,7 @@ EOF
 }
 
 @test "skill ls: an agent whose project folder is the shared .agents/skills has the CLI's copy there, listed or not" {
-  space_def acme tech <<<'skills: [{repo: o/r, skills: [a, b]}]'
+  space_def acme tech <<<'psm: {skills: [{repo: o/r, skills: [a, b]}]}'
   wsm install acme/tech >/dev/null
   local h="$SPACES/acme/tech"
   # the CLI's project list leaves such an agent out (packages/psm/AGENTS.md); acme-agent has its own
@@ -174,7 +176,7 @@ EOF
 }
 
 @test "skill remove: asks; -y removes the declared, installed ones; a name; never an undeclared one" {
-  space_def acme tech <<<'skills: [{repo: o/r, skills: [a, b]}]'
+  space_def acme tech <<<'psm: {skills: [{repo: o/r, skills: [a, b]}]}'
   wsm install acme/tech >/dev/null
   export SKILLS_LIST='[{"name":"a","agents":["Widget Agent"]},{"name":"b","agents":["Widget Agent"]},{"name":"mine","agents":["Widget Agent"]}]'
   : > "$SKILLS_LOG"
@@ -194,7 +196,7 @@ EOF
 }
 
 @test "skill remove of a remote *: what skills-lock.json says came from that repo" {
-  space_def acme tech <<<'skills: [{repo: o/r}]'
+  space_def acme tech <<<'psm: {skills: [{repo: o/r}]}'
   wsm install acme/tech >/dev/null
   printf '{"version":1,"skills":{"x":{"source":"o/r"},"y":{"source":"else/where"}}}\n' > "$SPACES/acme/tech/skills-lock.json"
   export SKILLS_LIST='[{"name":"x","agents":["Widget Agent"]},{"name":"y","agents":["Widget Agent"]}]'
@@ -204,7 +206,7 @@ EOF
 }
 
 @test "wsm remove: the space's skills first, the empty lock and skill dirs go, a skill it did not declare stays" {
-  space_def acme tech <<<'skills: [{repo: o/r, skills: [a]}]'
+  space_def acme tech <<<'psm: {skills: [{repo: o/r, skills: [a]}]}'
   wsm install acme/tech >/dev/null
   local h="$SPACES/acme/tech"
   mkdir -p "$h/.agents/skills" "$h/.acme/skills"
@@ -218,7 +220,7 @@ EOF
 }
 
 @test "remove keeps what the user put there: a lock with skills, a non-empty skill dir" {
-  space_def acme tech <<<'skills: [{repo: o/r, skills: [a]}]'
+  space_def acme tech <<<'psm: {skills: [{repo: o/r, skills: [a]}]}'
   wsm install acme/tech >/dev/null
   local h="$SPACES/acme/tech"
   mkdir -p "$h/.agents/skills/mine"
@@ -230,7 +232,7 @@ EOF
 }
 
 @test "add steps around what the skills CLI wrote: the lock and the copies it names" {
-  space_def acme tech <<<'skills: [{repo: o/r, skills: [hello]}]'
+  space_def acme tech <<<'psm: {skills: [{repo: o/r, skills: [hello]}]}'
   wsm install acme/tech >/dev/null
   local h="$SPACES/acme/tech"
   mkdir -p "$h/.agents/skills/hello" "$h/.acme/skills/hello" "$h/.acme/notes"
@@ -250,8 +252,8 @@ EOF
 }
 
 @test "implode removes every space's skills" {
-  space_def acme a <<<'skills: [{repo: o/r, skills: [x]}]'
-  space_def acme b <<<'skills: [{repo: o/r, skills: [y]}]'
+  space_def acme a <<<'psm: {skills: [{repo: o/r, skills: [x]}]}'
+  space_def acme b <<<'psm: {skills: [{repo: o/r, skills: [y]}]}'
   wsm install acme/ -y >/dev/null
   export SKILLS_LIST='[{"name":"x","agents":["Widget Agent"]},{"name":"y","agents":["Widget Agent"]}]'
   : > "$SKILLS_LOG"
@@ -282,7 +284,7 @@ callback() {
 }
 
 @test "wsm_ppm_changed package.installed: an agent package re-syncs every installed space; another does nothing" {
-  space_def acme tech <<<'skills: [{repo: o/r, skills: [x]}]'
+  space_def acme tech <<<'psm: {skills: [{repo: o/r, skills: [x]}]}'
   wsm install acme/tech >/dev/null
   mkdir -p "$BATS_TEST_TMPDIR/srcs/ai/packages/tool"
   echo 'version: 0.1.0' > "$BATS_TEST_TMPDIR/srcs/ai/packages/tool/package.yml"
@@ -298,7 +300,7 @@ callback() {
 @test "wsm_ppm_changed package.removed: unlinks only an agent nothing else declares" {
   agent acme '{acme-agent: Acme Agent}'
   agent acme2 '{acme-agent: Acme Agent}'
-  space_def acme tech <<<'skills: [{repo: o/r, skills: [x]}]'
+  space_def acme tech <<<'psm: {skills: [{repo: o/r, skills: [x]}]}'
   wsm install acme/tech >/dev/null
   export SKILLS_LIST='[{"name":"x","agents":["Widget Agent","Acme Agent"]},{"name":"mine","agents":["Widget Agent"]}]'
   : > "$SKILLS_LOG"
@@ -314,7 +316,7 @@ callback() {
 }
 
 @test "a space's directory replaced by a link: not installed (the check), so no skills run through it" {
-  space_def acme tech <<<'skills: [{repo: o/r}]'
+  space_def acme tech <<<'psm: {skills: [{repo: o/r}]}'
   wsm install acme/tech >/dev/null
   : > "$SKILLS_LOG"
   mv "$SPACES/acme/tech" "$BATS_TEST_TMPDIR/elsewhere"
@@ -330,7 +332,7 @@ callback() {
 @test "remove is never unscoped: -a for the agents it is installed for; wsm drops the shared copy and lock entry, nothing else" {
   agent acme '{acme-agent: Acme Agent}'
   agent gizmo '{gizmo-agent: Gizmo Agent}'
-  space_def acme tech <<<'skills: [{repo: o/r, skills: [a]}]'
+  space_def acme tech <<<'psm: {skills: [{repo: o/r, skills: [a]}]}'
   wsm install acme/tech >/dev/null
   local h="$SPACES/acme/tech"
   mkdir -p "$h/.agents/skills/a" "$h/skills/a"
@@ -364,10 +366,11 @@ acme_harness() {
   acme_harness
   src_skill lib hello
   space_def acme tech <<'EOF'
-skills:
-  - lib/hello
-  - owner/repo:one
-  - other/repo
+psm:
+  skills:
+    - lib/hello
+    - owner/repo:one
+    - other/repo
 EOF
   run wsm install acme/tech
   [ "$status" -eq 0 ]
@@ -395,9 +398,10 @@ EOF
   ln -s "$BATS_TEST_DIRNAME/../../psm/home/.local/bin/psm" "$HOME/.local/bin/psm"
   src_skill lib hello
   space_def acme tech <<'EOF'
-skills:
-  - lib/hello
-  - owner/repo:one
+psm:
+  skills:
+    - lib/hello
+    - owner/repo:one
 EOF
   run wsm skill show acme/tech/hello --json
   [ "$status" -eq 0 ]
@@ -430,7 +434,7 @@ EOF
 
 @test "skills: an unknown source skill fails the space's skills, the rest installed" {
   src_skill lib hello
-  space_def acme tech <<<'skills: [lib/hello, lib/nope]'
+  space_def acme tech <<<'psm: {skills: [lib/hello, lib/nope]}'
   run wsm install acme/tech
   [ "$status" -ne 0 ]
   [[ "$output" == *"no skill 'nope' in lib"* ]]
@@ -440,7 +444,7 @@ EOF
 @test "skills: in a git repository the links go in .git/info/exclude; remove takes the links and the lines" {
   acme_harness
   src_skill lib hello
-  space_def acme tech <<<'skills: [lib/hello]'
+  space_def acme tech <<<'psm: {skills: [lib/hello]}'
   mkdir -p "$SPACES/acme/tech"
   git -C "$SPACES/acme/tech" init -q
   wsm install acme/tech >/dev/null
@@ -461,12 +465,12 @@ EOF
 @test "skills: outside any repository nothing is excluded; wsm remove unlinks, a dangling one too" {
   src_skill lib hello
   src_skill lib bye
-  space_def acme tech <<<'skills: [lib/hello, lib/bye]'
+  space_def acme tech <<<'psm: {skills: [lib/hello, lib/bye]}'
   wsm install acme/tech >/dev/null
   [ -L "$SPACES/acme/tech/.agents/skills/bye" ]
   # bye leaves the source: its link dangles, and the space no longer names it
   rm -rf "$BATS_TEST_TMPDIR/srcs/lib/skills/bye"
-  space_def acme tech <<<'skills: [lib/hello]'
+  space_def acme tech <<<'psm: {skills: [lib/hello]}'
   run wsm remove -y acme/tech
   [ "$status" -eq 0 ]
   [ ! -L "$SPACES/acme/tech/.agents/skills/hello" ]
@@ -476,7 +480,7 @@ EOF
 @test "skills: an npx copy this space's lock names gives way to the source's link" {
   src_skill lib hello
   local h="$SPACES/acme/tech"
-  space_def acme tech <<<'skills: [lib/hello]'
+  space_def acme tech <<<'psm: {skills: [lib/hello]}'
   mkdir -p "$h/.agents/skills/hello"
   echo copy > "$h/.agents/skills/hello/SKILL.md"
   printf '{"version":1,"skills":{"hello":{"source":"owner/repo"}}}\n' > "$h/skills-lock.json"
@@ -490,7 +494,7 @@ EOF
 @test "skills: something else in the way of a link fails, and stays" {
   src_skill lib hello
   local h="$SPACES/acme/tech"
-  space_def acme tech <<<'skills: [lib/hello]'
+  space_def acme tech <<<'psm: {skills: [lib/hello]}'
   mkdir -p "$h/.agents/skills/hello"
   echo mine > "$h/.agents/skills/hello/SKILL.md"
   run wsm install acme/tech
@@ -502,7 +506,7 @@ EOF
 @test "skills: a removed harness's project folder loses the links (wsm __agents_rm); the shared folder keeps them" {
   acme_harness
   src_skill lib hello
-  space_def acme tech <<<'skills: [lib/hello]'
+  space_def acme tech <<<'psm: {skills: [lib/hello]}'
   wsm install acme/tech >/dev/null
   rm "$XDG_STATE_HOME/ppm/installed/ai/acme.yml"
   run wsm __agents_rm acme-agent
@@ -513,7 +517,7 @@ EOF
 
 @test "skills: install -n says what it would link" {
   src_skill lib hello
-  space_def acme tech <<<'skills: [lib/hello]'
+  space_def acme tech <<<'psm: {skills: [lib/hello]}'
   wsm install acme/tech >/dev/null
   run wsm skill install -n acme/tech
   [ "$status" -eq 0 ]
@@ -526,8 +530,8 @@ EOF
   acme_harness
   src_skill lib hello
   src_skill lib bye
-  space_def acme <<<'skills: [lib/hello]'
-  space_def acme team <<<'skills: [lib/bye]'
+  space_def acme <<<'psm: {skills: [lib/hello]}'
+  space_def acme team <<<'psm: {skills: [lib/bye]}'
   space_def acme team/web <<<'{}'
   wsm install acme acme/team acme/team/web >/dev/null
   local d; d=$(cd -P "$BATS_TEST_TMPDIR/srcs/lib/skills/hello" && pwd)
@@ -543,20 +547,18 @@ EOF
   [ "$(ls_field acme/team/web state)" = ok ]
 }
 
-@test "cascade: a subspace turns it off (wsm.inherit_skills: false), and below it inherits that; one below states true again" {
+@test "cascade: a subspace turns it off (psm.inherit: false), and below it inherits that; one below states true again" {
   src_skill lib hello
-  space_def acme <<<'skills: [lib/hello]'
-  space_def acme team <<<'wsm: {inherit_skills: false}'
+  space_def acme <<<'psm: {skills: [lib/hello]}'
+  space_def acme team <<<'psm: {inherit: false}'
   space_def acme team/web <<<'{}'
-  space_def acme team/api <<<'wsm: {inherit_skills: true}'
+  space_def acme team/api <<<'psm: {inherit: true}'
   wsm install acme acme/team acme/team/web acme/team/api >/dev/null
   [ -L "$SPACES/acme/.agents/skills/hello" ]
   [ ! -e "$SPACES/acme/team/.agents/skills/hello" ]
   [ ! -e "$SPACES/acme/team/web/.agents/skills/hello" ]
   # api inherits team's, and team has its own alone: nothing
   [ ! -e "$SPACES/acme/team/api/.agents/skills/hello" ]
-  run wsm show acme/team/web --json
-  [ "$(yq -p json -r '(.settings.values.wsm.inherit_skills | tostring) + " " + .settings.provenance[".wsm.inherit_skills"]' <<< "$output")" = "false acme/team" ] || { echo "$output"; false; }
   # team inherits again: web and api with it
   space_def acme team <<<'{}'
   wsm install acme/team acme/team/web acme/team/api >/dev/null
@@ -566,12 +568,12 @@ EOF
 @test "cascade: a skill the root space drops leaves the subspace at its install or entering (ls says it); a link of the person's stays" {
   src_skill lib hello
   src_skill lib bye
-  space_def acme <<<'skills: [lib/hello, lib/bye]'
+  space_def acme <<<'psm: {skills: [lib/hello, lib/bye]}'
   space_def acme team <<<'{}'
   wsm install acme acme/team >/dev/null
   [ -L "$SPACES/acme/team/.agents/skills/bye" ]
   ln -s "$BATS_TEST_TMPDIR" "$SPACES/acme/team/.agents/skills/mine"
-  space_def acme <<<'skills: [lib/hello]'
+  space_def acme <<<'psm: {skills: [lib/hello]}'
   run wsm ls acme/team
   [ "$output" = $'acme/team\tincomplete\t-\t-\twsm install acme/team (1 skill link no longer declared)' ] || { echo "$output"; false; }
   cd "$SPACES/acme/team"
@@ -592,7 +594,7 @@ EOF
   space_def acme <<<'{}'
   space_def acme team <<<'{}'
   wsm install acme acme/team >/dev/null
-  space_def acme <<<'skills: [lib/hello]'
+  space_def acme <<<'psm: {skills: [lib/hello]}'
   [ "$(ls_field acme/team state)" = incomplete ]
   cd "$SPACES/acme/team"
   run wsm run </dev/null

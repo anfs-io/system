@@ -70,7 +70,7 @@ setup() {
 }
 
 @test "wsm id --new records an installed space's coordinator policy (as install does): not outdated; an uninstalled one gets none" {
-  NOID=1 space_def acme main/late <<<'coordinator: {harness: claude, arm: task}'
+  NOID=1 space_def acme main/late <<<'agm: {agents: {coordinator: {harness: claude, arm: task}}}'
   wsm install acme/main/late acme/main/bare >/dev/null 2>&1
   [ "$(ls_field acme/main/late coordinator)" = null ]
   NOID=1 space_def acme main/cold <<<'repositories: []'

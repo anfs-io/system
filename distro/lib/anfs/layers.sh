@@ -34,7 +34,7 @@
 #       A pattern is a path whose segments may be *: one key or index (.organizations.*.sources)
 #   anfs_layers_policies [<prefix>]
 #       a tighten rule for each policy in lib/anfs/policies (the one place a space.yml's policies
-#       are written) whose path is under <prefix> (a cascade mounted there: .agents.hooks), the
+#       are written) whose path is under <prefix> (a cascade mounted there: .agm.hooks), the
 #       prefix taken off; none: every one. anfs_policies_read: the file's lines, into
 #       ANFS_POLICIES (<path> US <values> US <by>)
 #   anfs_layers_merge

@@ -23,7 +23,7 @@ setup() {
   cat > "$K/package.yml" <<'EOF'
 version: 0.1.0
 meta:
-  sections: {zzsec: zzkeep}
+  section: section.schema.yml
   kinds:
     - {name: zzrecs, class: record, files: ["zzrecs/*.md"], fields: [zzstate]}
     - {name: zzthings, noun: zzthing}
@@ -57,7 +57,7 @@ awk '/^zzstate:/' "$f"
 yq -r '.name' "$dir/zzthing.yml"
 [[ -f "$d/.zz/store.yml" ]]
 git log --format=%B | grep 'Zz-Item:'
-yq -r '.zzsec' "$space"
+yq -r '.zzkeep.colour' "$space"
 EOF
   git -C "$R" add -A
   run "$CHECK" "$R"

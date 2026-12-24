@@ -174,17 +174,18 @@ What happened, apart from the spec: `## Log` at the end of the item, or a siblin
 named `repo@sha`. A new log file has no front matter (OKF's `log.md`); a log migrated from format
 1 keeps its own.
 
-### 2.6 The store: a space's `stores:`, `.anfs/store.yml`
+### 2.6 The store: a space's `dsm.stores`, `.anfs/store.yml`
 
-A source is a **docs store**: the repository its space's `space.yml` names in `stores: {docs:}`,
+A source is a **docs store**: the repository its space's `space.yml` names in `dsm: {stores: {docs:}}`,
 by its name (wsm's: the URL's last part, or the entry's `name:`; `wsm repo list --json`). Every
 host gets the same definition from `git pull`, and dsm *finds* the stores, never registers them:
 through wsm (`wsm ls`, `wsm repo list`). What is the store's own (its prefix, its format, its
 documents) is its `.anfs/store.yml`, beside its id, `.anfs/id`, on its default branch (`wsm repo
-id --new <repository>`, then commit it); its index is named by the id. Each tool reads only its
-own top-level keys of a `space.yml` (wsm's `repositories`, `links`; dsm's `stores`, `notices`;
-anfsd's `rules`, `approvals`; ...): a workflow layer above dsm (a guard, reports) keeps its own
-keys there and its own file in the store, and dsm reads neither.
+id --new <repository>`, then commit it); its index is named by the id. Each package reads only its
+own block of a `space.yml`, keyed by its name (anfs-98gdy: wsm's `repositories` and `wsm:`; dsm's
+`dsm:`, its `stores` and `notices`; anfsd's `anfsd:`; ...), through `wsm ls --json`'s `sections`: a
+workflow layer above dsm (a guard, reports) keeps its own block there and its own file in the
+store, and dsm reads neither.
 
 ```yaml
 # the space's space.yml (one YAML document)
@@ -192,12 +193,18 @@ repositories:
   - url: git@github.com:anfs-io/docs      # its name: docs (the URL's last part)
   - url: git@github.com:anfs-io/runtime   # in the tree
   - source: anfs/kernel                   # an anfs source, linked into the space (wsm's): in the tree too
-stores:
-  docs: docs                    # the space's docs store, by name
-  register: docs                # optional: its register (2.12); default the parent space's, else the top's docs
-notices:
-  demand: [lgat/marketing]      # optional: the spaces it may name Responsible or Consulted (2.12)
-approvals: {merge: person}      # anfsd's
+
+# dsm: the space's docs store, its register, the notices it takes
+dsm:
+  stores:
+    docs: docs                  # the space's docs store, by name
+    register: docs              # optional: its register (2.12); default the parent space's, else the top's docs
+  notices:
+    demand: [lgat/marketing]    # optional: the spaces it may name Responsible or Consulted (2.12)
+
+# anfsd: ...
+anfsd:
+  approvals: {merge: person}    # anfsd's
 ```
 
 ```yaml
@@ -221,7 +228,7 @@ glossary:                       # optional: its glossaries (2.13)
 ```
 
 - **The tree.** A store's tree is the repositories of every space whose docs resolve to it: its
-  own space's, and a subspace's with no `stores: {docs:}` of its own (the nearest up the tree),
+  own space's, and a subspace's with no `dsm.stores.docs` of its own (the nearest up the tree),
   but the stores themselves. A source the space works on is one of its repositories, `{source:
   <org>/<label>}` (wsm's, anfs-mtsyn: the source's clone, where anfs keeps it, linked into the space),
   counted from the source's own clone even where the link is not made. Its items count the commits
@@ -236,7 +243,7 @@ glossary:                       # optional: its glossaries (2.13)
   wsm repository's (`<space>/<name>`); each is resolved through anfs (`anfs source ls`, `wsm repo list`), never by guessing a path.
 - **The name** of a store is its prefix (its label in `dsm store list` and `--store`); `dsm store
   list` says its space beside it, `dsm store spaces` each space's docs store and register.
-- **A register-only store** (anfs-4ysxi). The repository a space's `stores: {register:}` names is a
+- **A register-only store** (anfs-4ysxi). The repository a space's `dsm.stores.register` names is a
   store when it has `.anfs/id`, `.anfs/store.yml` and `notices/`, though it holds no `items/` and
   no space calls it its docs: `dsm store list` lists it, kind `register`. `dsm validate` checks only
   what a register holds: its settings and its notices (2.12).
@@ -607,7 +614,7 @@ posts a **notice** to the **register**, read in order like the Federal Register,
 is **in force** is what a newcomer reads first (anfs-ici0c, "Announcements instead of promotion",
 "The register"; anfs-zil8n).
 
-- **Where.** A space's register is its space.yml's `stores: {register:}`, found up the tree
+- **Where.** A space's register is its space.yml's `dsm.stores.register`, found up the tree
   (none declared anywhere: the top's docs store). The register is a docs store dsm reads
   (`dsm store list`); its notices are files of its own, `notices/<id>.yml`, ids with its prefix
   (2.4), written only by `dsm notice`. A store that is no register has no `notices/`.
@@ -664,7 +671,7 @@ withdrawn: {at: "...", by: human:rj, space: org/marketing, reason: "..."}  # wit
 - **Who may post.** Anyone may inform: any space may post to the whole organisation, and name
   spaces Informed. Naming a space Responsible or Consulted needs authority over it: the poster
   is that space or above it, or the space's space.yml, or one above it, grants the poster (or a
-  space above the poster) `notices.demand: [<space>...]`, or `[all]`. Otherwise the
+  space above the poster) `dsm.notices.demand: [<space>...]`, or `[all]`. Otherwise the
   post is refused, naming the spaces. Making final and withdrawing are the poster's, or a
   space's above it. A final notice is held while its comment period is open and a Consulted space
   has not responded.
@@ -948,6 +955,10 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
 
 ## 11. Changes
 
+- **2.5**, 2026-12-24 (anfs-98gdy: space.yml by package): a space's stores and notices are its
+  space.yml's `dsm:` block, `dsm: {stores: {docs, register}, notices: {demand}}` (was the
+  top-level `stores:` and `notices:`; `wsm migrate` moves them), read through `wsm ls --json`'s
+  `sections.dsm`. Nothing in a store changes.
 - **2.5**, 2026-12-24 (anfs-860hm: dsm keeps the store, other tools use its commands): an item's
   `report:` is read as one of its `aka` (`dsm show r-...`, `dsm list --aka`); a new report's item
   has its id in `aka` only. The documents rsm, vrm and cxm write (`report`, `release`, `context`)

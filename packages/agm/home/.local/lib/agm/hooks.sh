@@ -6,7 +6,7 @@
 #
 # space.yml:
 #
-#   agents:
+#   agm:
 #     hooks:
 #       start: {read: [CONTEXT.md, {run: dsm list --state ready}], limit: 8k}
 #       idle: {deliver: wake}
@@ -59,7 +59,7 @@ AH_EVENTS="start idle waiting before-edit stop"
 AH_ACTIONS="read run deliver notify guard"
 AH_LIMIT_DEFAULT=8192
 
-# The jq that makes one layer's hooks (the agents.hooks map as JSON, $sp the stating space) the
+# The jq that makes one layer's hooks (the agm.hooks map as JSON, $sp the stating space) the
 # shape that is merged: each event a map of its actions (or "off"; before-edit's off is its guard's
 # level off, so the policy has one path), guard {level, except} with except's names made repository
 # ids (the stating space's own only); what is wrong dropped (said by AH_JQ_ERR)
@@ -91,14 +91,14 @@ AH_JQ_NORM='def words: if type == "string" then [.] elif type == "array" then [.
 
 # What is wrong with one layer's hooks ($sp the stating space), a line each. An except that names
 # another space's repository is left out, the rest of the guard kept: its line starts
-# "agents.hooks.before-edit.guard.except: " and ends "<space>'s space.yml" (guard.sh tells it so
+# "agm.hooks.before-edit.guard.except: " and ends "<space>'s space.yml" (guard.sh tells it so
 # from a wrong guard, which is skipped)
 # shellcheck disable=SC2016
-AH_JQ_ERR='def where: "agents.hooks.\(.)";
+AH_JQ_ERR='def where: "agm.hooks.\(.)";
   def own: startswith($sp + "/") and (.[($sp | length) + 1:] | test("/") | not);
   def whose: sub("/[^/]*$"; "");
   if . == null then empty
-  elif type != "object" then "agents.hooks: a map of events (start, idle, waiting, before-edit, stop), not \(type)"
+  elif type != "object" then "agm.hooks: a map of events (start, idle, waiting, before-edit, stop), not \(type)"
   else to_entries[] | .key as $e | .value as $v |
     if ($e | IN("start", "idle", "waiting", "before-edit", "stop") | not) then "\($e | where): not an event (start, idle, waiting, before-edit, stop)"
     elif $v == "off" or $v == false or $v == null then empty
@@ -124,7 +124,7 @@ AH_JQ_ERR='def where: "agents.hooks.\(.)";
     end end'
 
 # The installed spaces from wsm, once: AH_FILE[<space>] (its space.yml), AH_DIR[<space>] and
-# AH_RAW[<space>] (its agents.hooks as JSON, null: none), from wsm ls --json's sections: agm reads
+# AH_RAW[<space>] (its agm.hooks as JSON, null: none), from wsm ls --json's sections: agm reads
 # no space.yml itself (anfs-860hm)
 declare -gA AH_FILE=() AH_DIR=() AH_RAW=()
 AH_SPACES_READ=false
@@ -138,7 +138,7 @@ _ah_spaces() {
     [[ -z "$d" ]] || AH_DIR[$s]="$d"
     AH_RAW[$s]="${h:-null}"
   done < <(_agm_wsm_spaces_json; jq -r '.[]? | [.space // "", .dir // "", .file // "",
-      ((.sections // {}).agents | if type == "object" then .hooks else null end | tojson)] | join("\u001f")' <<< "$REPLY" 2>/dev/null)
+      ((.sections // {}).agm | if type == "object" then .hooks else null end | tojson)] | join("\u001f")' <<< "$REPLY" 2>/dev/null)
 }
 
 # `wsm ls --all --json`, once a process (guard.sh's, when it is not sourced)
@@ -166,7 +166,7 @@ _ah_merge() {
   anfs_layers_reset
   anfs_layers_rule .before-edit.guard.except union
   # the policies (lib/anfs/policies: the guard's level), tightened only down the spaces
-  anfs_layers_policies .agents.hooks
+  anfs_layers_policies .agm.hooks
   AH_ERRS=""
   _ah_machine_file hooks.yml
   if [[ "$REPLY" != null ]]; then

@@ -7,7 +7,8 @@
 # Needs the person line), doc --front-matter (each document's whole: rsm's reports), store show
 # with no store (the current directory's), and git history ls (core's git group, dsm's own: a
 # window's commits, their trailers read: rsm's evidence; items, several; a Dsm-Item: above a
-# blank line, and --trailer: anfs-860hm, anfs-0iq1y), git history show and git check commit-msg.
+# blank line, and --trailer: anfs-860hm, anfs-0iq1y), git history show and git check commit-msg,
+# and section (wsm new's: the dsm: block of a new space.yml, anfs-98gdy).
 # The fixture is write.bats's: project acme, its source ~/docs, its code ~/code.
 # Run: bats packages/dsm/tests/commands.bats </dev/null
 
@@ -358,4 +359,32 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   printf 'split\n\nDsm-Item: acme-k3q7\n\nCo-Authored-By: A <a@example.com>\n' > "$m"
   run dsm git check commit-msg "$m"
   [ "$status" -eq 0 ] && [ -z "$output" ]
+}
+
+@test "section: the whole dsm: block, keyless; its own store keeps the default's register, the default's notices kept; the parent's, null" {
+  # declared: package.yml's meta.section, a schema whose title is the block's comment
+  [ "$(yq -r '.meta.section' "$BATS_TEST_DIRNAME/../package.yml")" = section.schema.yml ]
+  [ "$(yq -r '.title' "$BATS_TEST_DIRNAME/../section.schema.yml")" = "the space's docs store, its register, the notices it takes" ]
+  [ "$(yq -r '.properties | keys | join(",")' "$BATS_TEST_DIRNAME/../section.schema.yml")" = "stores,notices" ]
+  run dsm section --questions
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '"\(.key) \(.tool) \(.default)"')" = "dsm dsm null" ]
+  [ "$(jf "$output" '.questions | map(.id + "=" + (.default | tostring)) | join(",")')" = "store=parent,docs=docs" ]
+  # its own store: {stores: {docs}}; the parent's: null
+  run dsm section --answers '{"store": "own", "docs": "records"}'
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.key')" = dsm ]
+  [ "$(jf "$output" '.value | tojson')" = '{"stores":{"docs":"records"}}' ]
+  run dsm section --answers '{"store": "parent"}'
+  [ "$(jf "$output" '.value')" = null ]
+  # the default in force is the block: its stores asked from, its notices kept
+  def='{"stores": {"docs": "d", "register": "reg"}, "notices": {"demand": ["all"]}}'
+  run dsm section --questions --defaults "$def"
+  [ "$(jf "$output" '.questions | map(.id + "=" + (.default | tostring)) | join(",")')" = "store=own,docs=d" ]
+  [ "$(jf "$output" '.default | tojson')" = '{"stores":{"docs":"d","register":"reg"},"notices":{"demand":["all"]}}' ]
+  run dsm section --defaults "$def" --answers '{"store": "parent"}'
+  [ "$(jf "$output" '.value | tojson')" = '{"notices":{"demand":["all"]}}' ]
+  # the old keyed form is no argument it takes
+  run dsm section stores
+  [ "$status" -eq 64 ]
 }

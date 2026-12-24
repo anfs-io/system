@@ -24,6 +24,9 @@ meta:
   layer: common
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
   keeps: {state: [pmm]}
+  # its block of space.yml, pmm: (the machines a space works with; the space-sections contract,
+  # lib/anfs/sections.sh): its schema
+  section: section.schema.yml
   kinds:
     - name: machines
       installed: true

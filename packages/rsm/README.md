@@ -34,7 +34,7 @@ ppm install anfs/rsm
 | --- | --- |
 | `rsm list` | The report resources in the sources: `REPORT AUDIENCE DESCRIPTION`, the report its `<org>/<name>` (`--json`: `report`, `audience`, `description`, `path`, `shadowed`) |
 | `rsm show <report>` | One resource's settings, its source and the sources it shadows |
-| `rsm space` | The space's entries (`space.yml`'s `reports:`): `ENTRY REPORT AUDIENCE READS LAST` |
+| `rsm space` | The space's entries (`space.yml`'s `rsm.reports`): `ENTRY REPORT AUDIENCE READS LAST` |
 | `rsm facts <entry> [--since] [--until]` | The facts of the entry's window, gathered with no AI: claims, evidence, findings, scores (`--json`: what the narrative is given) |
 | `rsm activity [--since] [--until] [--repos a,b]` | What the space did in a window, with no entry and no reconcile: its repos' commits by trailer, versions, branches, the store's items and decisions, the events (`--json`: what other tools read; cxm does) |
 | `rsm run <entry>... [-n] [-f] [--commit] [--notify]`; `rsm run --due [-a]` | Write the reports: `reports/<YYYY-MM-DD>THHMM-<entry>.md` in the store |
@@ -87,17 +87,20 @@ are, never installed, so 4 (install by address) and 5 (live links) have nothing 
 
 ## A space's reports
 
-`space.yml`'s `reports:` is rsm's key:
+`space.yml`'s `rsm:` block is rsm's (its schema `section.schema.yml`, which `wsm validate` checks;
+anfs-98gdy), its `reports` the entries:
 
 ```yaml
-reports:
-  - name: weekly              # the entry; its reports' file names end in it
-    report: weekly-summary    # the resource (default: name)
-    repos: [app, infra]       # of the space's repos (its tree, its source: entries too); default all
-    waits: blocking
-  - name: rollup
-    subspaces: [acme/eng]     # the spaces below it reads (default: every one)
-    subspace_report: weekly-summary
+# rsm: the reports the space runs
+rsm:
+  reports:
+    - name: weekly              # the entry; its reports' file names end in it
+      report: weekly-summary    # the resource (default: name)
+      repos: [app, infra]       # of the space's repos (its tree, its source: entries too); default all
+      waits: blocking
+    - name: rollup
+      subspaces: [acme/eng]     # the spaces below it reads (default: every one)
+      subspace_report: weekly-summary
 ```
 
 A name with no entry, that a resource has, runs that resource as it is (`rsm run digest`).

@@ -4,7 +4,7 @@
 #
 #   the space    dsm's commands (dsm store spaces, dsm store list): its directory, its docs store,
 #                its repos; its space.yml (followed to the source it is linked from) and the
-#                definition there (context:)
+#                definition there (cxm.context, its cxm: block)
 #   the facts    rsm's command (rsm activity --json: the window's commits, items, decisions,
 #                events); dsm list (the items open); rsm history (the latest report of each
 #                entry); the repos' files at HEAD (languages, manifests, the detectors' topics)
@@ -41,43 +41,91 @@ _cx_is_due() { anfs_schedule_due "$@"; }
 
 # --- The definition -------------------------------------------------------------------------------
 
-# The settings in effect when a space says context: with none of them
+# The settings in effect when a space says cxm.context with none of them
 CX_DEFAULTS='{"schedule":"none","since":"14d","repos":"all","events":[],"composition":true,"reports":true,"max_lines":60}'
 CX_KEYS="schedule since repos events composition reports max_lines"
 
-# jq: the problems of a definition (. the context: value), one string each
+# jq: the problems of a definition (. the cxm.context value), one string each
 # shellcheck disable=SC2016
 _CX_JQ_PROBLEMS='
 def sched: test("^(none|every [0-9]+[mhd]|daily ([01][0-9]|2[0-3]):[0-5][0-9]|weekly (mon|tue|wed|thu|fri|sat|sun) ([01][0-9]|2[0-3]):[0-5][0-9])$");
-if type != "object" then ["context: is a map of settings (cxm help contexts)"] else
-  [ (keys[] | select(. as $k | $keys | index([$k]) | not) | "context.\(.): not a setting cxm reads"),
+if type != "object" then ["cxm.context is a map of settings (cxm help contexts)"] else
+  [ (keys[] | select(. as $k | $keys | index([$k]) | not) | "cxm.context.\(.): not a setting cxm reads"),
     (select(has("schedule") and ((.schedule | type) != "string" or (.schedule | sched | not))) |
-      "context.schedule: \(.schedule | tostring): none, every <n>m|h|d, daily HH:MM or weekly <day> HH:MM"),
+      "cxm.context.schedule: \(.schedule | tostring): none, every <n>m|h|d, daily HH:MM or weekly <day> HH:MM"),
     (select(has("since") and ((.since | type) != "string" or (.since | test("^[0-9]+[hdw]$") | not))) |
-      "context.since: \(.since | tostring): a duration (14d, 2w, 48h)"),
+      "cxm.context.since: \(.since | tostring): a duration (14d, 2w, 48h)"),
     (select(has("repos") and .repos != "all" and ((.repos | type) != "array" or (.repos | all(type == "string") | not))) |
-      "context.repos: all, or a list of the space'"'"'s repos"),
+      "cxm.context.repos: all, or a list of the space'"'"'s repos"),
     (select(has("events") and ((.events | type) != "array" or (.events | all(type == "string") | not))) |
-      "context.events: a list of event types (approval.requested)"),
-    (select(has("composition") and (.composition | type) != "boolean") | "context.composition: true or false"),
+      "cxm.context.events: a list of event types (approval.requested)"),
+    (select(has("composition") and (.composition | type) != "boolean") | "cxm.context.composition: true or false"),
     (select(has("reports") and (.reports | type) != "boolean" and ((.reports | type) != "array" or (.reports | all(type == "string") | not))) |
-      "context.reports: true, false, or a list of rsm entries"),
+      "cxm.context.reports: true, false, or a list of rsm entries"),
     (select(has("max_lines") and ((.max_lines | type) != "number" or .max_lines < 10 or .max_lines > 400)) |
-      "context.max_lines: a number from 10 to 400")
+      "cxm.context.max_lines: a number from 10 to 400")
   ] end'
 
 # The definition of the space CX_SPACE into CX_DEF (the settings in effect, JSON) and CX_HAS
-# (true when its space.yml says context:); 1 with CX_PROBLEMS (newline-separated) when it is wrong
+# (true when its space.yml says cxm.context); 1 with CX_PROBLEMS (newline-separated) when it is wrong
 _cx_def() {
   local raw
   CX_DEF="$CX_DEFAULTS" CX_HAS=false CX_PROBLEMS=""
   [[ -f "$CX_SPACEYML" ]] || { CX_PROBLEMS="no space.yml at $(anfs_display "$CX_SPACEYML")"; return 1; }
-  raw=$(yq -o=json -I=0 '.context' "$CX_SPACEYML" 2>/dev/null) || { CX_PROBLEMS="$(anfs_display "$CX_SPACEYML"): not YAML"; return 1; }
-  [[ "$raw" != null ]] || return 0
+  raw=$(yq -o=json -I=0 '.cxm | select(tag == "!!map") | .context' "$CX_SPACEYML" 2>/dev/null) || { CX_PROBLEMS="$(anfs_display "$CX_SPACEYML"): not YAML"; return 1; }
+  [[ -n "$raw" && "$raw" != null ]] || return 0
   CX_HAS=true
   CX_PROBLEMS=$(jq -r --argjson keys "$(jq -cn --arg k "$CX_KEYS" '$k | split(" ")')" "$_CX_JQ_PROBLEMS"' | .[]' <<< "$raw")
   [[ -z "$CX_PROBLEMS" ]] || return 1
   CX_DEF=$(jq -c --argjson d "$CX_DEFAULTS" '$d + .' <<< "$raw")
+}
+
+# The cxm: block's one-line comment, written above it: its schema's title (the package's
+# section.schema.yml; tests/cxm.bats checks they agree)
+CX_BLOCK_TITLE="what the space's context gathers"
+
+# Space.yml's <block>: in <file> with the yq expression <expr> applied (to a document of that block
+# alone), into REPLY: the file's new text. The block's lines (from `<block>:` to its last indented
+# line) are replaced by what yq makes of them and every other line is kept as it was (yq would
+# reflow the whole file: its blank lines between the blocks gone). No block: it is appended at the
+# end, after a blank line and its comment (`# <block>: <title>`, its schema's title); a block the
+# expression empties goes, with its comment. 1 when yq fails.
+_cx_space_block() {
+  local file="$1" block="$2" title="$3" expr="$4" i start=-1 end=-1 out="" new
+  local -a lines=()
+  [[ ! -f "$file" ]] || mapfile -t lines < "$file"
+  for i in "${!lines[@]}"; do
+    if (( start < 0 )); then
+      [[ ! "${lines[$i]}" =~ ^$block:([[:space:]]|$) ]] || start=$i end=$i
+    elif [[ "${lines[$i]}" =~ ^[[:space:]]*$ ]]; then continue
+    elif [[ "${lines[$i]}" =~ ^[[:space:]] ]]; then end=$i
+    else break
+    fi
+  done
+  if (( start < 0 )); then
+    new=$(yq -n "$expr") || return 1
+    for i in "${!lines[@]}"; do out+="${lines[$i]}"$'\n'; done
+    [[ -z "$out" || "$out" == *$'\n\n' ]] || out+=$'\n'
+    REPLY="$out# $block: $title"$'\n'"$new"$'\n'
+    return 0
+  fi
+  new=""
+  for (( i = start; i <= end; i++ )); do new+="${lines[$i]}"$'\n'; done
+  new=$(yq "$expr" - <<< "$new") || return 1
+  if [[ "$new" == "{}" || -z "$new" ]]; then
+    new=""
+    # its comment above it, and the blank line before that
+    if (( start > 0 )) && [[ "${lines[$((start - 1))]}" == "# $block:"* ]]; then
+      start=$((start - 1))
+      (( start == 0 )) || [[ ! "${lines[$((start - 1))]}" =~ ^[[:space:]]*$ ]] || start=$((start - 1))
+    fi
+  else
+    new+=$'\n'
+  fi
+  for (( i = 0; i < start; i++ )); do out+="${lines[$i]}"$'\n'; done
+  out+="$new"
+  for (( i = end + 1; i < ${#lines[@]}; i++ )); do out+="${lines[$i]}"$'\n'; done
+  REPLY="$out"
 }
 
 # --- The space ------------------------------------------------------------------------------------
@@ -147,14 +195,14 @@ _cx_space_row() {
   CX_SPACE_ID=$(yq -r '.id // ""' "$f" 2>/dev/null) || CX_SPACE_ID=""
 }
 
-# Every installed space whose space.yml says context:, one row (of dsm store spaces) a line
+# Every installed space whose space.yml says cxm.context, one row (of dsm store spaces) a line
 _cx_with_context() {
   local row
   _cx_spaces_load
   while IFS= read -r row; do
     [[ -n "$row" ]] || continue
     ( _cx_space_row "$row" 2>/dev/null && [[ -f "$CX_SPACEYML" ]] &&
-      [[ "$(yq -r '.context | type' "$CX_SPACEYML" 2>/dev/null)" != "!!null" ]] ) || continue
+      [[ "$(yq -r '.cxm | select(tag == "!!map") | .context | type' "$CX_SPACEYML" 2>/dev/null)" == !![!n]* ]] ) || continue
     printf '%s\n' "$row"
   done < <(jq -c '.[] | select(.docs != null)' <<< "$_CX_SPACES")
 }

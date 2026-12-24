@@ -59,7 +59,7 @@ facts() { rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" "$@"; }
 }
 
 @test "an entry's severity and repos: settings; a repo it names that the space has not is a usage error" {
-  file spaces/acme/space.yml 'repositories: []\nstores:\n  docs: docs\nreports:\n  - {name: w, report: weekly-summary, repos: [docs], severity: {claim: minor}}\n  - {name: bad, report: weekly-summary, repos: [nope]}\n'
+  file spaces/acme/space.yml 'repositories: []\ndsm:\n  stores:\n    docs: docs\nrsm:\n  reports:\n    - {name: w, report: weekly-summary, repos: [docs], severity: {claim: minor}}\n    - {name: bad, report: weekly-summary, repos: [nope]}\n'
   run rsm facts w --json --since "2026-12-15 00:00 +08"
   [ "$(jf "$output" '.sources | map(.repo) | join(" ")')" = docs ]
   [ "$(jf "$output" '.reconcile.findings | map("\(.severity) \(.check)") | join("|")')" = "minor claim|minor claim" ]
@@ -68,7 +68,7 @@ facts() { rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" "$@"; }
   [[ "$output" == *"repos: nope is none of the store's repos"* ]]
   run rsm facts none-such
   [ "$status" -eq 1 ]
-  [[ "$output" == *"no entry of acme's reports:, and no report of that name"* ]]
+  [[ "$output" == *"no entry of acme's rsm.reports, and no report of that name"* ]]
 }
 
 @test "versions: each package's and stack's version bump in the window, from ppm's and stm's git history list" {

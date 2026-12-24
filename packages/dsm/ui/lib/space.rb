@@ -3,7 +3,7 @@
 module DsmUi
   # The docs store on a space's page (anfs-qen3r: anfs/ui's space_section, so the ui core knows nothing of
   # dsm): the docs store the space reads (dsm store show --space: its own, or the nearest up
-  # the tree; anfs-hgiui, the space's stores: are not wsm's), its register, read as
+  # the tree; anfs-hgiui, the space's dsm.stores is not wsm's), its register, read as
   # the Items pages read it (dsm list --repo <store>), and the notices in force for the space
   # (dsm notice list --space <space> --in-force). Nil for a space with no docs store; a store
   # dsm does not list says so.

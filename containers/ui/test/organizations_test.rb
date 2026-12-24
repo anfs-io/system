@@ -234,9 +234,12 @@ module OrgPages
   # The environment its pages read (Home's tiles: ANFS_UI_GRAFANA_URL), a test's to fill
   def org_env = (@org_env ||= {})
 
+  # anfs/technical's blocks: pcm's names postgres
+  TECHNICAL = { "pcm" => { "containers" => ["postgres"] } }.freeze
+
   def shown(space, **extra)
     { "space" => space, "status" => "ok", "dir" => "/s/#{space}", "note" => nil, "id" => "bbbbbbbbbb",
-      "coordinator" => nil, "files" => [], "links" => [], "containers" => [], "machines" => [], "skills" => [],
+      "coordinator" => nil, "files" => [], "links" => [], "sections" => {}, "skills" => [],
       "repos" => [] }.merge(extra)
   end
 
@@ -250,7 +253,7 @@ module OrgPages
     return catalog_answer(params) if method == "anfs.catalog.list"
     return root_shown if [method, params] == ["wsm.show", { "space" => "anfs" }]
     return shown("lgat/next") if [method, params] == ["wsm.show", { "space" => "lgat/next" }]
-    return shown("anfs/technical", "containers" => ["postgres"]) if params == { "space" => "anfs/technical" }
+    return shown("anfs/technical", "sections" => TECHNICAL) if params == { "space" => "anfs/technical" }
     return shown("anfs/technical/web", "id" => "cccccccccc") if params == { "space" => "anfs/technical/web" }
 
     FakeTools.failure("wsm: nothing defined under #{params.values.last}")

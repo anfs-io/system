@@ -124,7 +124,7 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
 }
 
 @test "waits: blocking holds the report while a blocking finding is open; nothing done, nothing written" {
-  file spaces/acme/space.yml 'repositories: []\nstores:\n  docs: docs\nreports:\n  - {name: weekly, report: weekly-summary, waits: blocking}\n'
+  file spaces/acme/space.yml 'repositories: []\ndsm:\n  stores:\n    docs: docs\nrsm:\n  reports:\n    - {name: weekly, report: weekly-summary, waits: blocking}\n'
   run rsm run weekly --since "$SINCE"
   [ "$status" -eq 1 ]
   [[ "$output" == *"held"*"waits: blocking"* ]]
@@ -145,7 +145,7 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
 }
 
 @test "run --due: the entries whose schedule: is due, once (anfsd runs it); -a every store; a wrong schedule warned" {
-  printf 'reports:\n  - {name: weekly, report: weekly-summary, schedule: "daily 06:00", since: 6h}\n  - {name: never, report: weekly-summary}\n  - {name: odd, report: weekly-summary, schedule: hourly}\n' >> "$HOME/spaces/acme/space.yml"
+  printf 'rsm:\n  reports:\n    - {name: weekly, report: weekly-summary, schedule: "daily 06:00", since: 6h}\n    - {name: never, report: weekly-summary}\n    - {name: odd, report: weekly-summary, schedule: hourly}\n' >> "$HOME/spaces/acme/space.yml"
   rm -f "$HOME/.cache/dsm/stores.tsv"
   run rsm run --due
   [ "$status" -eq 1 ]   # odd's schedule

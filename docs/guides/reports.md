@@ -50,14 +50,16 @@ catalog](../concepts/sources-and-the-catalog.md)).
 
 ## 2. Say which reports the space runs
 
-In the space's `space.yml`:
+In the space's `space.yml`, rsm's block:
 
 ```yaml
-reports:
-  - name: weekly
-    report: weekly-summary
-    repos: [app]            # only these of the space's repos (default: all of them)
-  - name: rollup            # in a space with spaces below it
+# rsm: the reports the space runs
+rsm:
+  reports:
+    - name: weekly
+      report: weekly-summary
+      repos: [app]            # only these of the space's repos (default: all of them)
+    - name: rollup            # in a space with spaces below it
 ```
 
 An entry can give any setting of its resource again: `checks: [trace]` lets a technical owner

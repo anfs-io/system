@@ -69,7 +69,7 @@
 #   anfsd_approvals              every approval as tab-separated fields, oldest first: id step
 #                                state space space_id run requested terminal what (merge: <repo>
 #                                +<commits>, ...; install: the packages; push: <repo>: <remote>;
-#                                policy: approvals: <the file's>); an empty one is -
+#                                policy: anfsd.approvals: <the file's>); an empty one is -
 #   anfsd_approval_find <id or its last 8 characters>
 #                                the approval's id into REPLY; 1 when none, 2 (the count into
 #                                REPLY) when several
@@ -280,7 +280,7 @@ anfsd_approvals() {
       merge)   what="$merged" ;;
       install) what="$pkgs" ;;
       push)    what="$pushed" ;;
-      policy)  what="approvals: $now" ;;
+      policy)  what="anfsd.approvals: $now" ;;
       *)       what=- ;;
     esac
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$step" "$state" "$space" "$sid" "$run" "$req" "$term" "$what"

@@ -12,6 +12,10 @@ links: [.local/lib/anfsd/]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
+  # section: its block of space.yml, anfsd: (approvals, access, rules, post_merge, dispatcher), by
+  # its schema (the space-sections contract, lib/anfs/sections.sh); no command of its gives one, so
+  # wsm new leaves it out and wsm validate checks it
+  section: section.schema.yml
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
   keeps: {state: [anfsd], library: .local/lib/anfsd}
   # ppm git diff lists it as by hand after a merge, not as an install (anfs-cmkek)

@@ -6,7 +6,7 @@
 # JSON Schema (draft 2020-12), written in YAML. `agm ls` and `agm show` check a definition against
 # it with lib/anfs/schema.sh (anfs_schema_check): type, enum, pattern, minLength, minItems,
 # properties, required, items, additionalProperties: false. Anything else is for forms and editors.
-# A space runs an agent by naming it in its space.yml's agents: (agent: <org>/<name>); what the
+# A space runs an agent by naming it in its space.yml's agm.agents (agent: <org>/<name>); what the
 # space says there wins over the definition (harness, model, budget_usd, run).
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://raw.githubusercontent.com/anfs-io/system/main/packages/agm/home/.local/share/agm/agent.schema.yml
@@ -57,7 +57,7 @@ properties:
   mcp:
     title: MCP servers
     description: >-
-      The MCP servers it gets, by name: the space's mcp: entries of those names (none: no MCP
+      The MCP servers it gets, by name: the space's agm.mcp entries of those names (none: no MCP
       server).
     type: array
     items:

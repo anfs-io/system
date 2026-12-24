@@ -9,8 +9,8 @@ depends:
 brew:
   macos: [skills]
   linux: [skills]
-# sections: its section of a new space.yml, skills: (psm section skills; the space-sections
-# contract, lib/anfs/sections.sh), which wsm new asks for
+# section: its block of space.yml, psm: (its schema section.schema.yml; psm section gives wsm new its
+# default and questions: the space-sections contract, lib/anfs/sections.sh)
 # kinds: the kind psm owns (the kinds register, core's lib/anfs/kinds; anfs-k61py: core names none
 # of it): skills/<name>/SKILL.md. stack: what stm needs to hold skills in a stack.yml
 # (lib/anfs/stacks.sh): psm takes a stack's claim (install and remove --by stack:<id>), a --build
@@ -21,7 +21,7 @@ meta:
   layer: agents
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
   keeps: {state: [psm]}
-  sections: {skills: psm}
+  section: section.schema.yml
   kinds:
     - name: skills
       manifest: SKILL.md

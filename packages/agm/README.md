@@ -12,13 +12,15 @@ agm host ls                  # the session hosts (meta.session_host), the one in
 agm sync [-n]                # every harness gets the instructions, skills, MCP servers, hooks
 agm validate installed       # the drift, a row a harness, scope and part; exit 1 on a fail
 agm validate [agent...]      # each agent.yml against its schema: what agm ls's STATUS says
+agm mcp ls [spec] [--all]    # the spaces' MCP servers (agm.mcp): SERVER SPACE KIND; wsm mcp sync hands them out
+agm section [--questions]    # agm's block of a new space.yml (agm: agents, hooks, mcp), for wsm new
 agm up|down|status [space]   # a space's run: always agents, which anfsd keeps running
 agm session ls|new           # sessions on the host: friendly name beside the raw one; start one here
 agm session read|wait|watch  # a session's screen; until it stops working; the lifecycle hooks from the host's events
 agm session stop <session>  # the host stops it, then every process still carrying its AGM_SESSION_NAME (a harness's own daemons, as opencode serve) is ended; so does watch at a session's exit
 agm send <to> <text>         # a message to a session: on the bus, in at its idle (queued while busy)
 agm attach <session>         # join one: anfs/marketing (its coordinator), anfs/marketing/writer, anfs/marketing/2
-agm hook ls|show|run         # lifecycle hooks: a space's agents.hooks, run by one runner
+agm hook ls|show|run         # lifecycle hooks: a space's agm.hooks, run by one runner
 agm guard ls|show|check      # the guard: a space's policy on its repos' default branches
 agm skip <reason>|ls|end     # the person's way past it, at a terminal (never an agent's)
 agm run ls|show|logs|stop    # dispatch's runs (was anfs agent)
@@ -31,6 +33,10 @@ agm help agents|harnesses|hosts|guard|hooks|jobs
 
 - A definition: `agents/<name>/agent.yml` in a source, checked against
   `~/.local/share/agm/agent.schema.yml` (`agm help agents`).
+- space.yml's `agm:` block is agm's (its schema `section.schema.yml`, package.yml `meta.section`;
+  core's lib/anfs/sections.sh): `agents` (the roles, `coordinator` among them: `{harness:
+  claude|none, wake, window, arm}` with a role's keys), `hooks` (the lifecycle hooks) and `mcp`
+  (the MCP servers). agm reads it from `wsm ls --json`'s `sections.agm`, never the file.
 - A harness or session host is a package with an adapter in `~/.local/lib/agm.d/<package>/`
   (`adapter`, `session-host`), or the package root's (`<root>/.local/lib/agm.d/<package>/`, a
   machine set up with anfs's own root) when the home has none; agm names none of them. `agm
@@ -42,7 +48,7 @@ agm help agents|harnesses|hosts|guard|hooks|jobs
   friendly names: the space for its coordinator, `<space>/<role>`, `<space>/<n>` for an ad-hoc
   one. agm starts none outside an organisation's spaces. On herdr-core, everything in one core,
   `HC_SESSION=anfs`; anfs/herdr's `claude` template makes `hc run claude` an `agm session new`.
-- Lifecycle hooks (`agm help hooks`, lib/agm/hooks.sh): space.yml's `agents.hooks` (start, idle,
+- Lifecycle hooks (`agm help hooks`, lib/agm/hooks.sh): space.yml's `agm.hooks` (start, idle,
   waiting, before-edit, stop; actions read, run, deliver, notify, guard), cascading from the
   machine's defaults (`~/.config/agm/hooks.yml`, shipped) through the organisation and the space
   to the machine's overrides; one runner, `agm hook run <event>`. A subspace inherits what it

@@ -1,0 +1,65 @@
+# psm's block of space.yml (psm:): the agent skills installed in its directory, and whether it has
+# the skills of the spaces above it (the space-sections contract, lib/anfs/sections.sh; anfs-98gdy).
+# Its title is the comment wsm writes above the block (`# psm: <title>`); its properties are in the
+# order the block's keys are written.
+#
+# JSON Schema (draft 2020-12), written in YAML, the part wsm's space.yml schema reads (lib/anfs/
+# schema.sh): type (one), enum, pattern (written so ERE reads it as ECMA-262 does), minLength,
+# properties, additionalProperties: false, required, items, and oneOf whose branches differ by
+# type. wsm composes it into space.yml's schema at properties.psm; `wsm validate` checks the block
+# against it. Anything else in it is for the forms and editors only.
+#
+# Who reads what: wsm installs the skills (wsm install, wsm skill install; psm's engine,
+# lib/anfs/skill.sh), up the tree as inherit says; psm section gives wsm new the block's default and
+# questions.
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://raw.githubusercontent.com/anfs-io/system/main/packages/psm/section.schema.yml
+title: the agent skills installed in the space
+type: object
+additionalProperties: false
+properties:
+  skills:
+    title: Skills
+    description: >-
+      Agent skills installed into the space's directory (wsm skill install), and into each subspace's
+      that inherits them (psm.inherit).
+    type: array
+    default: []
+    items:
+      oneOf:
+        - title: Skill address
+          description: >-
+            A source's skill (psm's address, anfs/pmm-images): linked, live, git-excluded; anything
+            else (owner/repo:a-skill, owner/repo for all of a repository's) goes to npx skills.
+          type: string
+          minLength: 1
+          examples: [anfs/pmm-images, "owner/repo:a-skill"]
+        - title: Skills of a repository
+          description: >-
+            The older form, npx's: a repository (owner/repo, a URL, or a path relative to this
+            space.yml) and the skills to take from it.
+          type: object
+          required: [repo]
+          additionalProperties: false
+          properties:
+            repo:
+              title: Repository
+              description: What npx skills takes (owner/repo, a URL, a path relative to this space.yml).
+              type: string
+              minLength: 1
+              examples: [./skills, owner/repo]
+            skills:
+              title: Skills
+              description: The skills to take from it; left out, every one.
+              type: array
+              items:
+                type: string
+                minLength: 1
+  inherit:
+    title: Inherit the skills above
+    description: >-
+      Whether the space has the skills of the space above it (as that one has them, up to the
+      root space) beside its own psm.skills, installed in its directory when it is installed or
+      entered. false: its own alone. Left out, the space above's, else true.
+    type: boolean
+    default: true

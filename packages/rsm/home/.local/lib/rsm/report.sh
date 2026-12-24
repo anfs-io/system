@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # rsm's reports: the resources (a source's reports/<name>/report.md), a space's entries
-# (space.yml's reports:), the reconcile of the facts (facts.sh) into findings and counted scores,
+# (space.yml's rsm.reports), the reconcile of the facts (facts.sh) into findings and counted scores,
 # the narrative, the checks (validate output's) and the document written to the space's docs store. Sourced by rsm
 # after facts.sh. The bash floor.
 #
 #   resource  reports/<name>/report.md: front matter (its settings, below) and a body (what the
 #               narrative is told: the reader, the sections). Found in the sources by priority
 #               (resolve.sh: anfs_find reports <name>), the highest-priority source's winning
-#   entry       one of space.yml's reports: [{name, report, ...}]: a resource run in the space,
+#   entry       one of space.yml's rsm.reports [{name, report, ...}]: a resource run in the space,
 #               any of its settings given again (the entry's win). A name no entry has, but a
 #               resource has, is that resource with its own settings
 #
@@ -130,15 +130,15 @@ _rs_body_of() {
 
 # --- Entries ----------------------------------------------------------------------------------
 
-# The store's space's reports: entries (its space.yml's, rsm's key: the file dsm store show names)
+# The store's space's rsm.reports entries (its space.yml's rsm: block: the file dsm store show names)
 # as a JSON array on stdout ([] with none); a usage error when the key is not a list of maps with a
 # name
 _rs_entries() {
   local f="$RS_FILE" out
   [[ -f "$f" ]] || { echo '[]'; return 0; }
-  out=$(yq -o=json -I=0 '.reports // []' "$f" 2>/dev/null) || anfs_fail 1 "$(anfs_display "$f"): not YAML"
+  out=$(yq -o=json -I=0 '.rsm.reports // []' "$f" 2>/dev/null) || anfs_fail 1 "$(anfs_display "$f"): not YAML"
   jq -e 'type == "array" and all(.[]; type == "object" and ((.name // "") | type == "string" and length > 0))' <<< "$out" >/dev/null ||
-    anfs_fail 1 "$(anfs_display "$f"): reports: is a list of {name, report, ...} (rsm help reports)"
+    anfs_fail 1 "$(anfs_display "$f"): rsm.reports is a list of {name, report, ...} (rsm help reports)"
   printf '%s\n' "$out"
 }
 

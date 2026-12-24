@@ -125,7 +125,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 5 ]
   [[ "${lines[0]}" == "000a0001	approval	anfs-dev	person	merge core +3	"*"	requested" ]]
-  [[ "${lines[1]}" == "000a0003	approval	anfs-dev	person	policy approvals: merge=auto,install=person,push=person	"*"	requested (at a terminal)" ]]
+  [[ "${lines[1]}" == "000a0003	approval	anfs-dev	person	policy anfsd.approvals: merge=auto,install=person,push=person	"*"	requested (at a terminal)" ]]
   [[ "${lines[2]}" == "000000b1	unhandled	anfs-dev	person	source.updated r-2 for fix-core-report (stale)	"*"	rejected" ]]
   [[ "${lines[3]}" == "000000b2	unhandled	anfs-dev	person	source.updated r-3 for fix-core-report (loop)	"*"	rejected" ]]
   [[ "${lines[4]}" == "000000b3	unhandled	anfs-dev	person	source.updated r-4 for fix-core-report (held: rate)	"*"	held" ]]

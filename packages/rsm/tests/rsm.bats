@@ -72,8 +72,8 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   done
 }
 
-@test "space: the entries of the space.yml's reports:, with where the last report ended" {
-  acme "reports:\n  - {name: weekly, report: weekly-summary, repos: [app], schedule: \"Mon 09:00\"}\n  - {name: digest}\n"
+@test "space: the entries of the space.yml's rsm.reports, with where the last report ended" {
+  acme "rsm:\n  reports:\n    - {name: weekly, report: weekly-summary, repos: [app], schedule: \"Mon 09:00\"}\n    - {name: digest}\n"
   run rsm space
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = $'weekly\tweekly-summary\towner\tspace\t-' ]
@@ -83,10 +83,10 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   cd "$HOME"
   run rsm space --space acme
   [ "${#lines[@]}" -eq 2 ]
-  file spaces/acme/space.yml 'repositories: []\nstores:\n  docs: docs\nreports: {weekly: x}\n'
+  file spaces/acme/space.yml 'repositories: []\ndsm:\n  stores:\n    docs: docs\nrsm:\n  reports: {weekly: x}\n'
   run rsm space --space acme
   [ "$status" -eq 1 ]
-  [[ "$output" == *"reports: is a list of {name, report, ...}"* ]]
+  [[ "$output" == *"rsm.reports is a list of {name, report, ...}"* ]]
 }
 
 @test "completion: <org>/<name> from sources/<org>/<source>/reports, and the name; never the source's label" {

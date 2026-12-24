@@ -22,7 +22,7 @@ setup() {
   printf -- '---\ntype: item\nid: acme-k3q7\ntitle: One\nkind: plan\nstate: ready\nunit: alpha\n---\n\n# One\n' > items/acme-k3q7-one.md
   git add -A && git commit -qm docs
   SPY="$HOME/space.yml"
-  printf 'repositories:\n  - {source: code}\nstores:\n  docs: docs   # its docs\n' > "$SPY"
+  printf 'repositories:\n  - {source: code}\ndsm:\n  stores:\n    docs: docs   # its docs\n' > "$SPY"
   git -C "$HOME/code" commit -q --allow-empty -m "one" -m "Chorus-Item: acme-k3q7"
   OLD=$(git -C "$HOME/code" rev-parse HEAD)
   rm -f "$HOME/.cache/dsm/stores.tsv"
@@ -124,7 +124,7 @@ setup() {
   : > "$HOME/reg/notices/.keep"
   git -C "$HOME/reg" add -A && git -C "$HOME/reg" commit -qm reg
   wsm_repo acme/reg "$HOME/reg" acme
-  printf 'repositories: [{source: code}]\nstores:\n  docs: docs\n  register: reg\n' > "$SPY"
+  printf 'repositories: [{source: code}]\ndsm:\n  stores:\n    docs: docs\n    register: reg\n' > "$SPY"
   wsm_space acme "$HOME" "$SPY"
   run dsm store list --json
   [ "$status" -eq 0 ]

@@ -44,8 +44,8 @@ tree() {
   local s
   for s in org org/marketing org/tech org/product; do wsm_space "$s" "spaces/$s"; done
   # org/product names no docs: it reads its parent's
-  file spaces/org/space.yml 'repositories: []\nstores: {docs: docs}\nnotices: {demand: [org/marketing]}\n'
-  for s in org/marketing org/tech; do file "spaces/$s/space.yml" 'repositories: []\nstores: {docs: docs}\n'; done
+  file spaces/org/space.yml 'repositories: []\ndsm: {stores: {docs: docs}, notices: {demand: [org/marketing]}}\n'
+  for s in org/marketing org/tech; do file "spaces/$s/space.yml" 'repositories: []\ndsm: {stores: {docs: docs}}\n'; done
   file spaces/org/product/space.yml 'repositories: []\n'
   rm -f .cache/dsm/projects.tsv .cache/dsm/stores.tsv
 }

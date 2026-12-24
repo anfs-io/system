@@ -29,7 +29,7 @@ and `ANFS_NOTIFY_MESSAGE`, never on its command line), else terminal-notifier wh
 (preferred: osascript exits 0 even when macOS hides its notification) or osascript on macOS, and
 notify-send with your session bus on Linux. `ANFS_NOTIFY=off` drops them on this machine. Each one
 sent, dropped or failed is a line of the log with the reason (`anfs log anfs`); `-n` says which
-notifier it would use. anfsd runs it for the bus's events a space turns on in its `rules:`
+notifier it would use. anfsd runs it for the bus's events a space turns on in its `anfsd.rules`
 (`- {on: run.failed, notify: person}`): none is on until a space does (anfs/anfsd's README).
 
 `anfs rpc [--grant read|write]` is the toolkit as an API, for a program (the dashboard) rather

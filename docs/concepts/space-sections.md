@@ -1,69 +1,124 @@
 # Space sections
 
-A space's `space.yml` is written by more than one tool. wsm owns its id and its repositories;
-the other keys each belong to the tool that reads them: `stores:` is dsm's, `skills:` psm's,
-`mcp:` wsm's, `agents:` agm's. Each of those is a **section**, and the tool that owns it is its
-**contributor**. When you make a space, every contributor gives its part, and you are asked only
-what that tool needs to know.
+A space's `space.yml` is written by more than one tool. Its own keys are at the top, wsm's:
+`id`, `repositories` and `sections` (the defaults for the spaces made below it). Then comes one
+**block** for each package that reads a part of the file, keyed by the package's name, each under
+its package's one-line comment:
+
+```yaml
+id: tkj76y3nfx
+repositories:
+  - {url: git@github.com:acme/docs, path: docs}
+
+# psm: the agent skills installed in the space
+psm:
+  skills: [acme/brand]
+
+# dsm: the space's docs store, its register, the notices it takes
+dsm:
+  stores: {docs: docs}
+
+# agm: the agents that work in the space, what their sessions get, the hooks around them
+agm:
+  agents:
+    coordinator: {harness: claude}
+  mcp: [{name: crm, url: "https://crm.example/mcp"}]
+
+# anfsd: what an event starts, who approves landing it, what a dispatched run may reach
+anfsd:
+  approvals: {merge: person, install: person, push: person}
+```
+
+A block is the package's **section** of the file, and the package is its **contributor**. Inside
+a block the keys are the package's own words, and only that package reads them; another tool
+asks it, or takes the block from `wsm ls --json`'s `sections`. The blocks come in one order: wsm
+(`on_enter`, `anfs`); what the space has: psm, dsm, pcm (containers), pmm (machines); who works
+in it: agm (the agents, their hooks and MCP servers), anfsd (approvals, access, rules); what
+watches and reports: telemetry, rsm, cxm, hrm. `wsm validate` checks each block against its
+package's schema, never the order.
+
+When you make a space, every contributor gives its block, and you are asked only what that
+package needs to know.
 
 ## Making a space
 
 ```sh
-wsm new acme/marketing        # no questions: each tool's default
-wsm new -i acme/marketing     # each tool asks its own questions, in turn
-wsm new -v acme/marketing     # says which tool wrote which section, and where its default came from
+wsm new acme/marketing        # no questions: each package's default
+wsm new -i acme/marketing     # each package asks its own questions, in turn
+wsm new -v acme/marketing     # says which package wrote which block, and where its default came from
 wsm sections acme/marketing   # what would be asked, and the defaults, without making anything
 ```
 
-Without `-i`, each tool takes its default, so `wsm new acme/marketing` just works. With `-i`,
+Without `-i`, each package takes its default, so `wsm new acme/marketing` just works. With `-i`,
 each asks at the terminal: dsm whether the space keeps its own docs store or uses its parent's,
-psm which skills it installs (offering your sources' skills), wsm which MCP servers its agent
-sessions get, agm which agents it runs. wsm then merges the sections, checks the result against
-space.yml's schema and writes the file once. If a tool fails, or the result would not validate,
-nothing is written. Like `mv`, it is silent but for what comes next (`next: wsm install ...`);
-`-v` says what it wrote. `--commit` commits the new space.yml in its source.
+psm which skills it installs (offering your sources' skills), agm which agents it runs and which
+MCP servers their sessions get. wsm then writes the blocks in their order, each under its
+package's comment, checks the result against the schemas and writes the file once. If a package
+fails, or the result would not validate, nothing is written. Like `mv`, it is silent but for what
+comes next (`next: wsm install ...`); `-v` says what it wrote. `--commit` commits the new
+space.yml in its source.
 
 A program (the dashboard's wizard) gives the answers instead of asking: `wsm sections <space>
---json` returns each section's questions and defaults, and `wsm new <space> --answers '{"stores":
-{"store": "own", "docs": "docs"}}'` makes the space from them.
+--json` returns each block's questions and defaults, and `wsm new <space> --answers '{"dsm":
+{"store": "own", "docs": "docs"}}'` makes the space from them, the answers keyed by block.
 
 ## Defaults for the spaces you make
 
-A default comes from a `sections:` map, keyed by section, read in this order, each overriding the
+A default comes from a `sections:` map, keyed by block, read in this order, each overriding the
 one before:
 
-1. the tool's own default (most leave the key out: the space inherits it);
+1. the package's own default (most leave the block out: the space inherits it);
 2. this machine's `~/.config/anfs/machine.yml`;
 3. the organisation's `organization.yml`;
 4. each ancestor's `space.yml`, the organisation's root first, the nearest last.
 
 ```yaml
-# in acme's root space.yml: every space made below it runs these skills and this MCP server
+# in acme's root space.yml: every space made below it installs this skill and gets this MCP server
 sections:
-  skills: [acme/brand]
-  mcp: [{name: crm, url: "https://crm.example/mcp"}]
+  psm: {skills: [acme/brand]}
+  agm: {mcp: [{name: crm, url: "https://crm.example/mcp"}]}
 ```
 
-An ancestor's `sections:` is for the spaces made below it; its own keys are its own.
+An ancestor's `sections:` is for the spaces made below it; its own blocks are its own.
 
 ## Writing a contributor
 
-A tool that owns a top-level key of space.yml provides a contributor for it, so `wsm new` and the
-dashboard can fill it in. wsm never names the tools: it calls whatever the installed packages
-declare. The contract is `lib/anfs/sections.sh`:
+A package that reads a part of space.yml owns a block of it, keyed by its name, and declares it so
+that `wsm new`, `wsm validate` and the dashboard can fill it in and check it. wsm never names the
+packages: it calls whatever the installed packages declare. The contract is
+`lib/anfs/sections.sh`:
 
-1. Declare it in the package's `package.yml`, where the kinds are declared:
-   `meta: {sections: {<key>: <tool>}}`. One tool owns a section: two packages declaring one key
-   is refused, and so is a key wsm writes itself (`id`, `repositories`, `sections`).
-2. In the tool, source `sections.sh`, call `anfs_section_declare <key>` before `cli_standard`,
-   and define `section_<key>_default` (its built-in default, JSON; `null` leaves the key out),
-   `section_<key>_questions` (a JSON array: `id`, `prompt`, `type` input, confirm, select or
-   multi, `default`, `help`, `choices`, `when`) and `section_<key>_value <answers>` (the section
-   from the answers, JSON). They read nothing from stdin and write nothing.
-3. The library gives the tool `<tool> section <key>`: `--questions` (what it asks, and the
-   section its defaults make), `--answers JSON`, `-i` (asks at the terminal, on stderr),
-   `--defaults JSON` (the default in force, which wsm passes from the cascade). It is a read
-   under the toolkit API: the write is `wsm new`.
+1. Declare it in the package's `package.yml`, where the kinds are declared: `meta: {section:
+   section.schema.yml}`, the path of the block's schema, relative to the package's directory. The
+   block's key is the package's name (the part after `org/`), not the command's. One package owns
+   a block: two installed packages of one name declaring one are refused.
+2. Write the schema: JSON Schema (draft 2020-12) in YAML, `type: object`, the part wsm reads
+   (`type`, `enum`, `pattern`, `minLength`, `properties`, `additionalProperties: false`,
+   `required`, `items`, a `oneOf` whose branches differ by type). Its top-level `title` is the
+   block's one-line comment, written above it as `# <package>: <title>` (a lowercase start, no
+   full stop); its `properties` are in the order the block's keys are written. wsm composes it
+   into space.yml's schema, and `wsm validate` checks the block against it; a block whose package
+   is not installed on this machine is a warning, kept.
+3. A package with a command gives the block's default and questions too. In the tool, source
+   `sections.sh`, call `anfs_section_declare` before `cli_standard`, and define
+   `section_default` (its built-in default, JSON; `null` leaves the block out),
+   `section_questions` (a JSON array: `id`, `prompt`, `type` input, confirm, select or multi,
+   `default`, `help`, `choices`, `when`; `ANFS_SECTION_DEFAULT` is the default in force, a map or
+   null) and `section_value <answers>` (the block from the answers, a JSON map; `null` leaves it
+   out). They read nothing from stdin and write nothing.
+4. The library gives the tool `<tool> section`: `--questions` (what it asks, and the block its
+   defaults make: `{"key", "tool", "questions", "default"}`), `--answers JSON`, `-i` (asks at the
+   terminal, on stderr), `--defaults JSON` (the default in force, which wsm passes from the
+   cascade); otherwise it prints `{"key": "<package>", "value": <the block>}`. It is a read under
+   the toolkit API: the write is `wsm new`.
 
-dsm (`stores:`), psm (`skills:`), wsm (`mcp:`) and agm (`agents:`) are the examples; cxm's
-`context:` registers the same way.
+A package with no command (anfsd, telemetry) declares its schema alone; `wsm new` leaves its block
+out. dsm (`stores`), psm (`skills`) and agm (`agents`, `mcp`) are the examples of contributors;
+anfsd, cxm, rsm, hrm, pcm and pmm declare their schemas.
+
+## The older shape
+
+Each part used to be a top-level key (`skills:`, `stores:`, `agents:`, `mcp:`,
+`coordinator:`, `approvals:`, ...). Those keys are now an error that names the key's block; `wsm
+migrate <space>` rewrites a file into blocks, the comments moving with their keys, and `wsm
+migrate -n` shows each file's diff first.

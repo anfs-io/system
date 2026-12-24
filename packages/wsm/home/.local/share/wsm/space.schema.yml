@@ -9,18 +9,23 @@
 # ERE reads it as ECMA-262 does), properties, additionalProperties: false, required, items, and
 # oneOf whose branches differ by type. Anything else in it is for the forms and editors only.
 #
+# The shape (anfs-98gdy): the space's own keys at the top (id, repositories, sections), wsm's
+# block (wsm:), then one block per package that reads a part, keyed by the package's name (psm:,
+# dsm:, agm:, anfsd:, ...). Each package ships its block's schema (package.yml meta: section:, the
+# space-sections contract, lib/anfs/sections.sh); wsm composes the installed packages' schemas into
+# this one at properties.<package> (`wsm validate`), so this file declares the top and wsm:
+# alone. A block whose package is not installed here is a warning, kept. x-wsm-blocks is the
+# order wsm new and wsm migrate write the blocks in, each under its package's one-line comment
+# (its schema's title); wsm validate never enforces it.
+#
 # Who checks a key, beyond its type:
-#   x-wsm-check: manifest | coordinator | anfs | id | old   wsm's own reader checks it, with the message
-#       it always gave (wsm ls's invalid, install's errors, the coordinator: warnings); the schema
-#       declares it for the forms and validate says that reader's message, not a second one
-#   x-wsm-check: sections   checked when wsm new uses it: each value by its section's tool, the
-#       space made from it against this schema (lib/anfs/sections.sh)
-#   x-anfs-owner: anfsd | cxm | dsm | hrm | rsm | stack   another tool's key (anfs-pvkbg: each top-level key is a
-#       resource, read and checked by the one tool that manages it): wsm neither reads nor checks
-#       it; anfsd's one parser does (`agm rules`), the records' and the workflow's theirs
-#   x-wsm-check: old      the old shape (a repository's role:, policy:, dispatch:): still read by
-#       its tools, a warning in wsm validate naming wsm migrate
-#   deprecated: true      gone (wsm 0.17, units/machines/08): an error, named with what to do instead
+#   x-wsm-check: manifest | anfs | id   wsm's own reader checks it, with the message it always gave
+#       (wsm ls's invalid, install's errors); the schema declares it for the forms and validate
+#       says that reader's message, not a second one
+#   x-wsm-check: sections   checked when wsm new uses it: each block by its package's contributor,
+#       the space made from it against the composed schema (lib/anfs/sections.sh)
+#   deprecated: true      gone, or the old shape (a top-level key that is a block's now): an error,
+#       named with what to do instead (wsm migrate rewrites the old shape)
 # Keys the schema does not know are kept (a warning, never dropped): the file in git is the source.
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://raw.githubusercontent.com/anfs-io/system/main/packages/wsm/home/.local/share/wsm/space.schema.yml
@@ -29,6 +34,7 @@ description: >-
   A space: a directory of a source's spaces/ with a space.yml, linked into the spaces' home
   ($XDG_DATA_HOME/anfs/spaces) with its repositories, skills and links (wsm help spaces).
 type: object
+x-wsm-blocks: [wsm, psm, dsm, pcm, pmm, agm, anfsd, telemetry, rsm, cxm, hrm]
 properties:
   id:
     title: Id
@@ -88,179 +94,34 @@ properties:
           type: string
           examples: [repos/thing]
         role:
-          title: Role (the old shape)
+          title: Role (gone)
           description: >-
-            The old shape: docs or register (now stores:), reference (now the before-edit hook's
-            guard except, agm's: wsm migrate drops it), code (the default; nothing). Still read,
-            a warning; wsm migrate rewrites it.
-          type: string
-          enum: [docs, register, reference, code]
-          x-wsm-check: old
+            role: is the old shape: docs and register are dsm.stores, reference the before-edit
+            hook's guard except (agm.hooks). wsm migrate rewrites it.
+          deprecated: true
+          x-wsm-check: manifest
         ref:
           title: Ref (gone)
           description: >-
             ref: is gone (no space used it): what is checked out is yours.
           deprecated: true
           x-wsm-check: manifest
-  skills:
-    title: Skills
+  sections:
+    title: Sections for the spaces below
     description: >-
-      Agent skills installed into the space's directory (wsm skill install), and into each subspace's
-      that inherits them (wsm.inherit_skills).
-    type: array
-    default: []
-    items:
-      oneOf:
-        - title: Skill address
-          description: >-
-            A source's skill (psm's address, anfs/pmm-images): linked, live, git-excluded; anything
-            else (owner/repo:a-skill, owner/repo for all of a repository's) goes to npx skills.
-          type: string
-          minLength: 1
-          examples: [anfs/pmm-images, "owner/repo:a-skill"]
-        - title: Skills of a repository
-          description: >-
-            The older form, npx's: a repository (owner/repo, a URL, or a path relative to this
-            space.yml) and the skills to take from it.
-          type: object
-          required: [repo]
-          additionalProperties: false
-          properties:
-            repo:
-              title: Repository
-              description: What npx skills takes (owner/repo, a URL, a path relative to this space.yml).
-              type: string
-              minLength: 1
-              examples: [./skills, owner/repo]
-            skills:
-              title: Skills
-              description: The skills to take from it; left out, every one.
-              type: array
-              items:
-                type: string
-                minLength: 1
-  mcp:
-    title: MCP servers
-    description: >-
-      The MCP servers this space's agent sessions get, handed to each installed harness's adapter
-      (~/.local/lib/wsm.d/<package>/mcp), which writes them where its harness reads a project's.
-      A dispatched run gets none.
-    type: array
-    default: []
-    items:
-      type: object
-      required: [name]
-      additionalProperties: false
-      properties:
-        name:
-          title: Name
-          description: The server's name in the harness.
-          type: string
-          pattern: "^[a-z0-9][a-z0-9_-]*$"
-        command:
-          title: Command
-          description: A stdio server, its program and arguments (run from the space's directory).
-          type: array
-          items: {type: string}
-        url:
-          title: URL
-          description: An HTTP server (streamable HTTP).
-          type: string
-          pattern: "^https?://"
-        headers:
-          title: Headers
-          description: >-
-            With url: a command printing the request's headers as one JSON object (a token's),
-            run by the harness: the token is never written into a file.
-          type: array
-          items: {type: string}
-  links:
-    title: Links (gone)
-    description: >-
-      links: is gone (anfs-mtsyn): a source in the space is a repositories entry with source:
-      (wsm migrate rewrites it).
-    deprecated: true
-    x-wsm-check: manifest
-  containers:
-    title: Containers
-    description: >-
-      The containers the space works with: references to pcm's (a name or source/name). Shown by
-      wsm ls --json, never started: pcm up does.
-    type: array
-    default: []
-    x-wsm-check: manifest
-    items:
-      type: string
-      pattern: "^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$"
-      examples: [postgres, anfs/nats]
-      x-anfs-choices: pcm
-  machines:
-    title: Machines
-    description: >-
-      The machines the space works with: references to pmm's (a name or source/name). Shown by
-      wsm ls --json, never started: pmm up does.
-    type: array
-    default: []
-    x-wsm-check: manifest
-    items:
-      type: string
-      pattern: "^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$"
-      examples: [debian-13]
-      x-anfs-choices: pmm
-  coordinator:
-    title: Coordinator
-    description: >-
-      Whether a coding agent's session coordinates the space (holds its coordinator lease and
-      listens for its events). Takes effect at the next wsm install.
-    default: claude
-    x-wsm-check: coordinator
-    oneOf:
-      - title: Harness
-        type: string
-        enum: [claude, none]
-      - title: Coordinator policy
-        type: object
-        additionalProperties: false
-        properties:
-          harness:
-            title: Harness
-            description: The coding agent that coordinates, or none.
-            type: string
-            enum: [claude, none]
-            default: claude
-          wake:
-            title: Wake on
-            description: The event types that wake the coordinator (globs, approval.requested, run.*).
-            type: array
-            items:
-              type: string
-              pattern: "^[a-z0-9*][a-z0-9.*_-]*$"
-            examples: [[approval.requested, "run.*"]]
-          window:
-            title: Window
-            description: How long it gathers events after the first (a duration, 5s, 1m).
-            type: string
-            default: 5s
-            examples: [5s, 1m]
-          arm:
-            title: Armed by
-            description: How the listener is started; task, the model runs it.
-            type: string
-            enum: [hooks, task]
-            default: hooks
-  anfs:
-    title: anfs for agent sessions
-    description: >-
-      Whether anfs acts for coding-agent sessions in the space (claims, listening, the status and
-      messages lines); left out, the machine's WSM_ANFS. Takes effect at the next wsm install.
-    type: string
-    enum: [enabled, none]
-    x-wsm-check: anfs
+      The defaults wsm new gives a space made below this one, by block (the space-sections
+      contract: psm, dsm, agm, ...: each package's block, as written in a space.yml), over the
+      machine's and the organisation's; this space's own blocks stay its own. Each block is checked
+      by its package's contributor when a space is made.
+    type: object
+    x-wsm-check: sections
+    examples: [{psm: {skills: [acme/brand]}, agm: {mcp: [{name: crm, url: "https://crm.example/mcp"}]}}]
   wsm:
-    title: wsm's settings
+    title: "the space's settings: what entering it does, whether anfs acts for its agent sessions"
     description: >-
-      Settings: each inherited down the spaces from the root space, any space changing it by
-      stating its own (wsm show SPACE says each value's layer).
+      wsm's block. on_enter is a setting: inherited down the spaces from the root space, any space
+      changing it by stating its own (wsm show SPACE says each value's layer). anfs is the space's
+      own (not inherited).
     type: object
     additionalProperties: false
     properties:
@@ -274,164 +135,50 @@ properties:
         type: string
         enum: [auto, ask, "off"]
         default: ask
+      anfs:
+        title: anfs for agent sessions
+        description: >-
+          Whether anfs acts for coding-agent sessions in the space (claims, listening, the status and
+          inbox lines); left out, the machine's WSM_ANFS. Takes effect at the next wsm install.
+        type: string
+        enum: [enabled, none]
+        x-wsm-check: anfs
       inherit_skills:
-        title: Inherit the skills above
-        description: >-
-          Whether the space has the skills of the space above it (as that one has them, up to the
-          root space) beside its own skills:, installed in its directory when it is installed or
-          entered. false: its own alone. Left out, the space above's, else true.
-        type: boolean
-        default: true
+        title: Inherit the skills above (gone)
+        description: "wsm.inherit_skills is psm.inherit now (wsm migrate rewrites it)."
+        deprecated: true
+        x-wsm-check: manifest
 
-  stores:
-    title: Stores
+  # The old shape (anfs-98gdy): each top-level key is a block's now. An error (wsm ls: invalid,
+  # wsm install refuses the space), naming its new place; wsm migrate rewrites them all
+  skills: {title: Skills (the old shape), description: "skills: is psm.skills now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  stores: {title: Stores (the old shape), description: "stores: is dsm.stores now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  notices: {title: Notices (the old shape), description: "notices: is dsm.notices now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  containers: {title: Containers (the old shape), description: "containers: is pcm.containers now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  machines: {title: Machines (the old shape), description: "machines: is pmm.machines now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  coordinator: {title: Coordinator (the old shape), description: "coordinator: is agm.agents.coordinator now ({harness: claude|none, wake, window, arm}; wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  mcp: {title: MCP servers (the old shape), description: "mcp: is agm.mcp now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  agents: {title: Agents (the old shape), description: "agents: is agm.agents now, and agents.hooks agm.hooks (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  anfs: {title: anfs (the old shape), description: "anfs: is wsm.anfs now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  approvals: {title: Approvals (the old shape), description: "approvals: is anfsd.approvals now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  access: {title: Access (the old shape), description: "access: is anfsd.access now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  rules: {title: Rules (the old shape), description: "rules: is anfsd.rules now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  post_merge: {title: Suite after a merge (the old shape), description: "post_merge: is anfsd.post_merge now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  dispatcher: {title: Dispatcher (the old shape), description: "dispatcher: is anfsd.dispatcher now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  reports: {title: Reports (the old shape), description: "reports: is rsm.reports now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  context: {title: Context (the old shape), description: "context: is cxm.context now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  people: {title: People (the old shape), description: "people: is hrm.people now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  dispatch: {title: Dispatch (the old shape), description: "dispatch: is anfsd.rules now, as: its wake: (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  notify: {title: Notify (gone), description: "notify: is gone: a notification is a rule, anfsd.rules - {on: <event type>, notify: person}.", deprecated: true, x-wsm-check: manifest}
+  guard: {title: Guard (the old shape), description: "guard: is the before-edit hook's guard, agm.hooks.before-edit.guard (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  policy: {title: Policy (the old shape), description: "policy: is gone: its guard agm.hooks.before-edit.guard, governs a source: entry, notices dsm.notices, approvals anfsd.approvals (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  links:
+    title: Links (gone)
     description: >-
-      The space's docs stores, each a repository by its name: docs (its items and documents),
-      register (where it publishes notices and reads them). Left out, the parent's, up the tree;
-      the register at the top is its docs. Its repositories (source: entries too) are the ones
-      whose commits count for its docs store's items.
-    type: object
-    x-anfs-owner: dsm
-    properties:
-      docs: {title: Docs store, type: string, examples: [docs]}
-      register: {title: Register, type: string, examples: [register]}
-  notices:
-    title: Notices
-    description: Who may demand what of the space through the register (demand, the spaces granted).
-    type: object
-    x-anfs-owner: dsm
-  guard:
-    title: Guard (the old shape)
-    description: >-
-      The old shape of the guard: {level, except}, now the before-edit hook's guard,
-      agents.hooks.before-edit.guard (agm help hooks). Not read: wsm validate warns.
-    type: object
-    x-wsm-check: old
-  reports:
-    title: Reports
-    description: >-
-      The reports the space runs (rsm's), each an entry: name, report (a resource of a source's
-      reports/, default the name), and any of its settings again (repos, subspaces, audience,
-      checks, waits, since, ...: rsm help reports).
-    type: array
-    x-anfs-owner: rsm
-    items:
-      type: object
-      required: [name]
-      properties:
-        name: {title: Name, type: string, examples: [weekly]}
-        report: {title: Report, type: string, examples: [weekly-summary, rollup]}
-  context:
-    title: Context
-    description: >-
-      What the space's context gathers (cxm's): schedule (none, every 6h, daily 06:00, weekly mon
-      06:00; anfsd runs it), since (the window, 14d), repos, events, composition, reports,
-      max_lines (CONTEXT.md's length): cxm help contexts.
-    type: object
-    x-anfs-owner: cxm
-    properties:
-      schedule: {title: Schedule, type: string, examples: [none, "daily 06:00", "every 6h", "weekly mon 06:00"]}
-      since: {title: Window, type: string, examples: [14d]}
-      max_lines: {title: Lines at most, type: integer, examples: [60]}
-  sections:
-    title: Sections for the spaces below
-    description: >-
-      The defaults wsm new gives a space made below this one, by section (the space-sections
-      contract: stores, skills, mcp, agents, context), over the machine's and the organisation's;
-      this space's own keys stay its own. Each value is checked by its section's tool when a space
-      is made.
-    type: object
-    x-wsm-check: sections
-    examples: [{skills: [acme/brand], mcp: [{name: crm, url: "https://crm.example/mcp"}]}]
-  people:
-    title: People
-    description: >-
-      The space's seats: each a role (the space's own word: CEO, EA) and the person in it (a
-      handle, whose record is a source's people/<handle>/person.yml), one with owner: true, the
-      seat accountable for the space. hrm's (hrm seats, hrm seat, hrm lint).
-    type: array
-    examples: [[{role: CEO, person: jdoe, owner: true}, {role: EA, person: asmith}]]
-    x-anfs-owner: hrm
-  policy:
-    title: Policy (the old shape)
-    description: >-
-      The old shape: guard (now the before-edit hook's guard, agm's: wsm migrate drops it),
-      governs (now a source: entry), notices (now notices:), approvals (now approvals:). Still
-      read, a warning; wsm migrate rewrites it.
-    type: object
-    x-wsm-check: old
-
-  # anfsd's ("Dispatch" in core's AGENTS.md): declared for the forms, checked by anfsd alone
-  dispatcher:
-    title: Dispatcher
-    description: Whether anfsd dispatches the space, or another tool does.
-    type: string
-    enum: [anfsd, none]
-    default: anfsd
-    x-anfs-owner: anfsd
-  approvals:
-    title: Approvals
-    description: >-
-      Who answers each step that lands a run's work: person, or auto (anfsd). In force only once
-      the person accepts it at a terminal. A policy (lib/anfs/policies): a subspace inherits each
-      step a space above states and may tighten it (auto to person), never loosen it (a looser
-      one is not applied: wsm policy ls, wsm validate).
-    type: object
-    x-anfs-owner: anfsd
-    properties:
-      merge: {title: Merge, type: string, enum: [person, auto], default: person}
-      install: {title: Install, type: string, enum: [person, auto], default: person}
-      push: {title: Push, type: string, enum: [person, auto], default: person}
-  access:
-    title: Access
-    description: Beyond the job, what this space's dispatched agents may reach ({path, mode}).
-    type: array
-    x-anfs-owner: anfsd
-  agents:
-    title: Agents
-    description: >-
-      The agents the space runs, by role: a definition from the sources (agent: <org>/<name>, agm
-      ls) or a harness, its model, and run: always (anfsd keeps it running: agm up) or event (the
-      rules wake it), with concurrency, queue, budget_usd and session (agm help agents). Its key
-      hooks is no role: the space's lifecycle hooks (agm's: agm help hooks).
-    type: object
-    x-anfs-owner: anfsd
-    properties:
-      hooks:
-        title: Lifecycle hooks
-        description: >-
-          What runs at each point of an agent's session, by event (start, idle, waiting,
-          before-edit, stop), each a map of actions (read, run, deliver, notify, guard) and a
-          limit, or off. The guard is before-edit's: {guard: block} or {guard: {level, except}},
-          except naming this space's own repositories only, by name (a subspace's are its own
-          space.yml's: wsm validate names an id of one). Cascades: the machine's defaults, the
-          organisation, each ancestor, the space, the machine's overrides (agm hook show names
-          each value's layer); a subspace inherits what it does not state, and the guard's level is
-          a policy (lib/anfs/policies): it tightens it, never loosens it.
-        type: object
-        x-anfs-owner: agm
-  rules:
-    title: Rules
-    description: >-
-      What an event does: on: <event>, then wake: <role> (a dispatched run; agm rules lists
-      them, and why one is invalid) or notify: person (you are told of it; none until a rule says so).
-    type: array
-    x-anfs-owner: anfsd
-  dispatch:
-    title: Dispatch rules (the old shape)
-    description: "The old shape of rules: (as: is wake:). Still read, a warning; wsm migrate rewrites it."
-    type: array
-    x-wsm-check: old
-  notify:
-    title: Notify (not read)
-    description: "Not read (anfsd warns): a notification is a rule, rules: - {on: <event type>, notify: person}."
-    type: array
-    x-anfs-owner: anfsd
-  post_merge:
-    title: Suite after a merge
-    description: "A source's suite, run by anfsd on its main each time main moves ({<org>/<source>: [argv...]}, keyed by the source's id: anfs/kernel)."
-    type: object
-    x-anfs-owner: anfsd
+      links: is gone (anfs-mtsyn): a source in the space is a repositories entry with source:
+      (wsm migrate rewrites it).
+    deprecated: true
+    x-wsm-check: manifest
 
   # Gone in wsm 0.17 (units/machines/08): no space used them
   depends:

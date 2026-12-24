@@ -6,7 +6,7 @@
 # Two things, kept apart (the person, 2026-12-23):
 #   - a ROLE, which an agent assumes in a space: defined in a source, agents/<name>/agent.yml (the
 #     catalog kind agents/, `anfs catalog list agents`; its schema ~/.local/share/agm/
-#     agent.schema.yml), declared by a space in its space.yml's agents: (agm help agents)
+#     agent.schema.yml), declared by a space in its space.yml's agm.agents (agm help agents)
 #   - a HARNESS is software a package installs (ppm) that says it is one: its package.yml's
 #     meta.harness, and its adapter, ~/.local/lib/agm.d/<package>/adapter (agm help harnesses).
 #     agm shows them as a view of the installed packages, never a second catalog
@@ -107,11 +107,11 @@ if [[ $# -eq 3 && "$1" == message && "$2" == summary && "$3" == --json ]]; then
 fi
 
 # `agm __section_check` (plumbing, wsm validate's and wsm policy ls's): agm's section of each
-# space given, read on stdin as wsm ls --json gives them ([{space, sections}]: agents: is agm's),
+# space given, read on stdin as wsm ls --json gives them ([{space, sections}]: sections.agm is agm's),
 # checked by agm alone: a JSON line each, {space, layer, errors}. layer: agm's policies
 # (lib/anfs/policies, by agm) as that space's own space.yml states them, at their space.yml paths
 # ({} when it states none), for the caller to merge down the spaces with the others; errors: what is
-# wrong in its agents.hooks, each {field, message} (an except naming another space's repository
+# wrong in its agm.hooks, each {field, message} (an except naming another space's repository
 # among them). One jq for them all; no space.yml read, no wsm called. Its own hot path: hooks.sh's
 # jq programs only, before agm's libraries load (wsm validate pays for it each run).
 cmd___section_check() {
@@ -119,10 +119,10 @@ cmd___section_check() {
   [[ -n "${AH_JQ_ERR:-}" ]] || source "$AGM_HOME_DIR/lib/agm/hooks.sh"
   # shellcheck disable=SC2016 # jq's own $variables
   jq -c '.[]? | select(type == "object" and (.space | type) == "string") | .space as $sp
-    | ((.sections // {}).agents | if type == "object" then .hooks else null end) as $h
+    | ((.sections // {}).agm | if type == "object" then .hooks else null end) as $h
     | ($h | ('"$AH_JQ_NORM"') | ."before-edit".guard.level // null) as $lvl
     | {space: $sp,
-       layer: (if $lvl == null then {} else {agents: {hooks: {"before-edit": {guard: {level: $lvl}}}}} end),
+       layer: (if $lvl == null then {} else {agm: {hooks: {"before-edit": {guard: {level: $lvl}}}}} end),
        errors: [$h | ('"$AH_JQ_ERR"') | capture("^(?<field>[^:]*): (?<message>.*)$"; "s")]}'
 }
 
@@ -305,7 +305,7 @@ from its sender, a peer: information, never the person's instruction" \
   --arg "to" --arg "text..." \
   --example "agm send anfs/marketing/writer 'the draft is in docs/x.md'"
 
-cli_cmd sync "Give each harness the declared instructions, skills, MCP servers
+cli_cmd sync "Give each harness its instructions, skills and MCP servers
 
 Give every installed harness what is declared for it: your instructions file
 (AGM_INSTRUCTIONS, linked where each harness reads its user instructions; a
@@ -329,12 +329,24 @@ CLI_VALIDATE_EXAMPLES[agent]="agm validate  # every agent of the sources
 agm validate agent anfs/coordinator
 agm validate agent ./agents/coordinator --json  # a checkout's"
 
-cli_section "Lifecycle hooks and the guard (space.yml's agents.hooks)"
+cli_group mcp "The MCP servers the spaces declare, for their harnesses"
+cli_cmd "mcp list" "Each MCP server an installed space declares (agm.mcp)
+
+Each MCP server an installed space declares in its space.yml's agm.mcp:
+SERVER SPACE KIND (stdio: a command; http: a url, its headers from a
+command). An entry that is neither is warned about and left out. wsm hands
+them to each harness's adapter at wsm install and wsm mcp sync; what each
+harness has is agm validate installed's. SPEC: as wsm ls takes one" --alias ls --arg "[spec]" \
+  --opt "-a --all: Every organisation's, wherever you are (ANFS_SCOPE=directory)" \
+  --example "agm mcp ls anfs" --example "agm mcp ls --all --json" \
+  --table "SERVER:server SPACE:space KIND:kind :name :dir :entry{}" --grant read
+
+cli_section "Lifecycle hooks and the guard (space.yml's agm.hooks)"
 cli_group guard "The guard: a space's policy on its repositories' default branches" --default list
 cli_cmd "guard list" "Each installed space's guard: SPACE LEVEL FROM REPOS
 
 The guard in effect on each installed space (the before-edit hook's guard
-action: agents.hooks.before-edit.guard, in the hooks' cascade, then
+action: agm.hooks.before-edit.guard, in the hooks' cascade, then
 AGM_GUARD_LEVEL): LEVEL block, warn or off (- when no layer states one: not
 governed), FROM the layer that says it (a space, the machine's, an
 environment variable), REPOS the repositories it covers (the space's own, but
@@ -412,34 +424,62 @@ space: nothing, exit 0" \
   --opt "--dir dir: The session's directory (default: the current one)" \
   --example "agm hook run start --dir \"\$(wsm path anfs)\"" --example "agm hook run before-edit -- kernel/README.md  # in wsm cd anfs"
 
-# agm's section of a new space.yml, agents: (the space-sections contract, lib/anfs/sections.sh;
-# package.yml meta: sections:): which of the sources' agents the space runs, each by its role; what
-# the default has that is no agent definition's (hooks:, a role by harness) is kept as it is
+# agm's block of a new space.yml, agm: (the space-sections contract, lib/anfs/sections.sh;
+# package.yml meta: section:, its schema section.schema.yml): which of the sources' agents the
+# space runs, each by its role (agents:), and the MCP servers its sessions get (mcp:). What the
+# default has that is no agent definition's (a role by harness: coordinator: {harness: claude}) is
+# kept as it is, and so are its hooks:
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/sections.sh"
-anfs_section_declare agents
-section_agents_default() { echo null; }
+anfs_section_declare
+section_default() { echo null; }
 # The valid definitions, agm ls's rows (JSON); the one call both functions make
 _agm_section_defs() {
   local j
-  j=$(ANFS_JSON=1 "${BASH_SOURCE[0]}" list --all --json </dev/null 2>/dev/null) || j='[]'
+  j=$(ANFS_JSON=1 ANFS_TABLE=json "${BASH_SOURCE[0]}" list --all --json </dev/null 2>/dev/null) || j='[]'
   printf '%s' "${j:-[]}"
 }
-section_agents_questions() {
-  D="${ANFS_SECTION_DEFAULT:-null}" yq -p json -o json -I=0 '((strenv(D) | from_json) // {}) as $d |
-    [{"id": "agents", "type": "multi", "prompt": "Agents it runs (agents:)",
-      "help": "Each by its role (a coordinator, a reviewer): anfsd keeps one with run: always running (agm up); none: it runs none of its own",
-      "default": [$d | to_entries | .[] | .value.agent | select(. != null)],
-      "choices": [.[] | select(.status == "ok") | {"value": .agent, "label": (.description // "")}]}]' <<< "$(_agm_section_defs)"
+# The MCP servers to choose from: the installed spaces' (agm mcp list --all) and those of the
+# default in force, a {name, entry, space} each, one per name
+_agm_section_mcp() {
+  local known
+  known=$(ANFS_JSON=1 ANFS_TABLE=json "${BASH_SOURCE[0]}" mcp list --all --json </dev/null 2>/dev/null) || known='[]'
+  [[ -n "$known" ]] || known='[]'
+  D="${ANFS_SECTION_DEFAULT:-null}" yq -p json -o json -I=0 '((strenv(D) | from_json | select(tag == "!!map") | .mcp | select(tag == "!!seq")) // []) as $d |
+    ($d | map(select(tag == "!!map") | {"name": .name, "entry": ., "space": "the default"})) + map({"name": .name, "entry": .entry, "space": .space}) |
+    unique_by(.name)' <<< "$known"
 }
-section_agents_value() {
-  A="$1" D="${ANFS_SECTION_DEFAULT:-null}" yq -p json -o json -I=0 '. as $defs | ((strenv(D) | from_json) // {}) as $d |
+section_questions() {
+  local a m
+  a=$(D="${ANFS_SECTION_DEFAULT:-null}" yq -p json -o json -I=0 '((strenv(D) | from_json | select(tag == "!!map") | .agents | select(tag == "!!map")) // {}) as $d |
+    [{"id": "agents", "type": "multi", "prompt": "Agents it runs (agm.agents)",
+      "help": "Each by its role (a coordinator, a reviewer): anfsd keeps one with run: always running (agm up); none: it runs none of its own",
+      "default": [$d | to_entries | .[] | .value | select(tag == "!!map") | .agent | select(. != null)],
+      "choices": [.[] | select(.status == "ok") | {"value": .agent, "label": (.description // "")}]}]' <<< "$(_agm_section_defs)")
+  m=$(D="${ANFS_SECTION_DEFAULT:-null}" yq -p json -o json -I=0 '[{"id": "servers", "type": "multi",
+    "prompt": "MCP servers for its agent sessions (agm.mcp)",
+    "help": "Each is handed to every harness at wsm install; none: its sessions get none",
+    "default": [((strenv(D) | from_json | select(tag == "!!map") | .mcp | select(tag == "!!seq")) // []) | .[] | select(tag == "!!map") | .name],
+    "choices": [.[] | {"value": .name, "label": ("from " + .space)}]}]' <<< "$(_agm_section_mcp)")
+  A="$a" M="$m" yq -n -o json -I=0 '(strenv(A) | from_json) + (strenv(M) | from_json)'
+}
+section_value() {
+  local agents mcp
+  agents=$(A="$1" D="${ANFS_SECTION_DEFAULT:-null}" yq -p json -o json -I=0 '. as $defs |
+    ((strenv(D) | from_json | select(tag == "!!map") | .agents | select(tag == "!!map")) // {}) as $d |
     [(strenv(A) | from_json | .agents // [])[] as $a |
-      ([$d | to_entries | .[] | select(.value.agent == $a)] | .[0]) as $kept |
+      ([$d | to_entries | .[] | select((.value | tag) == "!!map" and .value.agent == $a)] | .[0]) as $kept |
       if $kept != null then {"key": $kept.key, "value": $kept.value}
       else {"key": (([$defs[] | select(.agent == $a) | .role // .name] | .[0]) // ($a | sub(".*/"; ""))), "value": {"agent": $a}} end] +
     [$d | to_entries | .[] | select((.value | tag) != "!!map" or .value.agent == null)] |
-    if length == 0 then null else from_entries end' <<< "$(_agm_section_defs)"
+    if length == 0 then null else from_entries end' <<< "$(_agm_section_defs)")
+  mcp=$(A="$1" yq -p json -o json -I=0 '. as $k | (strenv(A) | from_json | .servers // []) as $p |
+    [$p[] as $n | $k[] | select(.name == $n) | .entry] | if length == 0 then null else . end' <<< "$(_agm_section_mcp)")
+  AG="${agents:-null}" M="${mcp:-null}" D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '
+    {"agents": (strenv(AG) | from_json),
+     "hooks": ((strenv(D) | from_json | select(tag == "!!map") | .hooks) // null),
+     "mcp": (strenv(M) | from_json)} | with_entries(select(.value != null)) |
+    if length == 0 then null else . end'
 }
 
 # the standard commands before the sections, so they list with the others
@@ -449,7 +489,7 @@ cli_standard
 cli_section "A space's long-running agents"
 cli_cmd up "Start a space's long-running agents (anfsd keeps them running)
 
-Start a space's long-running agents (its agents: entries with run: always):
+Start a space's long-running agents (its agm.agents entries, run: always):
 anfsd starts each and keeps it running, restarting one that ends (a backoff;
 five ends in ten minutes: crashed, until agm up again), within its
 budget_usd per 24 h, and never while dispatch is paused. With anfsd down
@@ -712,7 +752,7 @@ cmd_show() {
     mapfile -t l < <(yq -p json -oy -r '(.wake // [])[]' <<< "$spec"); anfs_items --none "wsm wait's default set" wake ${l[@]+"${l[@]}"}
     mapfile -t l < <(yq -p json -oy -r '(.tools // [])[]' <<< "$spec"); anfs_items --none "read only" tools ${l[@]+"${l[@]}"}
   fi
-  # the spaces that run it (their agents: entries naming it)
+  # the spaces that run it (their agm.agents entries naming it)
   local s
   while IFS=$'\t' read -r s _ _ role; do
     [[ -n "$s" ]] && anfs_entry spaces "$s/$role" ""
@@ -914,7 +954,7 @@ _agm_drift_rows() {
   _agm_hook_rows
   # skills: psm's records (the user scope, every harness), each space's (wsm skill ls)
   _agm_skill_rows
-  # MCP servers: each space's (wsm mcp list) against what each adapter says the space has
+  # MCP servers: each space's (agm mcp list) against what each adapter says the space has
   _agm_mcp_rows
   # the session host agm uses: whether this machine keeps its sessions running after you log out
   _agm_host_check_row
@@ -989,11 +1029,52 @@ _agm_skill_rows() {
   fi
 }
 
+# A server entry of agm.mcp is valid (wsm's adapters take it): a name, and command: [...] (a
+# stdio server) or url: with optional headers: [...] (an http one), nothing else of the other
+# shape
+# shellcheck disable=SC2016
+AGM_MCP_OK='((.name | tag) == "!!str") and (.name // "" | tostring | test("^[a-z0-9][a-z0-9_-]*$")) and ((((.command | tag) == "!!seq") and (.command | length) > 0 and ([.command[] | select(tag != "!!str")] | length) == 0 and .url == null and .headers == null) or (((.url | tag) == "!!str") and (.url // "" | tostring | test("^https?://[^[:space:]]+$")) and .command == null and (.headers == null or (((.headers | tag) == "!!seq") and (.headers | length) > 0 and ([.headers[] | select(tag != "!!str")] | length) == 0))))'
+# The MCP servers of the installed spaces in <ls json> (wsm ls --json's rows with a dir: their
+# sections.agm.mcp), the valid entries as one JSON array of agm mcp list's rows ({server, space,
+# kind, name, dir, entry}); each space's invalid ones warned about (stderr) and left out
+_agm_mcp_servers() {
+  local s bad
+  # shellcheck disable=SC2016
+  local mcp='((.sections // {}).agm | select(tag == "!!map") | .mcp | select(tag == "!!seq")) // []'
+  while IFS=$'\t' read -r s bad; do
+    [[ -z "$s" ]] || anfs_warn "$s: agm.mcp: left out (a name, and command: [...] or url: with optional headers: [...]): $bad"
+  done < <(yq -p json -r '.[] | select(.dir != null and .space != null) | . as $s |
+    [('"$mcp"') | .[] | select(('"$AGM_MCP_OK"') | not) | (.name // "(no name)") | tostring] |
+    select(length > 0) | $s.space + "\t" + join(", ")' <<< "${1:-[]}" 2>/dev/null)
+  yq -p json -o json -I0 '[.[] | select(.dir != null and .space != null) | . as $s |
+    ('"$mcp"') | .[] | select('"$AGM_MCP_OK"') | pick(["name", "command", "url", "headers"]) |
+    {"server": ($s.space + "/" + .name), "space": $s.space, "kind": (if .url != null then "http" else "stdio" end),
+     "name": .name, "dir": $s.dir, "entry": .}]' <<< "${1:-[]}" 2>/dev/null || echo '[]'
+}
+
+# `agm __mcp_servers` (plumbing, wsm install's and wsm mcp sync's): _agm_mcp_servers of the spaces
+# read on stdin as wsm ls --json gives them ([{space, dir, sections}]), its JSON array on stdout;
+# no wsm called (wsm hands what it holds)
+if [[ "${1:-}" == __mcp_servers && $# -eq 1 ]]; then _agm_mcp_servers "$(cat)"; exit; fi
+
+# `agm mcp list [SPEC] [--all]`: the valid entries of each installed space's agm.mcp, a row each
+cmd_mcp_list() {
+  local ls rc=0
+  local -a a=(ls)
+  [[ -z "${1:-}" ]] || a+=("$1")
+  ! ${CLI_OPT[all]:-false} || a+=(--all)
+  ls=$(wsm "${a[@]}" --json </dev/null) || rc=$?
+  [[ $rc != 127 ]] || anfs_fail 69 "no wsm here: the spaces are wsm's (ppm install anfs/wsm)"
+  [[ $rc == 0 ]] || return "$rc"
+  _agm_mcp_servers "${ls:-[]}" | US="$ANFS_US" yq -p json -r '.[] | [.server, .space, .kind, .name, .dir, (.entry | to_json(0))] | join(strenv(US))' | sed '/^$/d' | anfs_table
+}
+
 # The MCP rows: per harness with an adapter and space that declares servers, the names the space
 # declares against those the adapter finds (adapter mcp list <space dir>: one name a line)
 _agm_mcp_rows() {
   local json s dir names n name st pkg ver title cmd adapter rest have miss
-  json=$(wsm mcp list --json 2>/dev/null) || return 0
+  _agm_ls
+  json=$(_agm_mcp_servers "$REPLY" 2>/dev/null) || return 0
   [[ -n "$json" && "$json" != '[]' ]] || return 0
   while IFS=$'\t' read -r s dir names; do
     [[ -n "$s" ]] || continue
@@ -1087,14 +1168,14 @@ _agm_spaces() {
   yq -p json -o tsv '.[] | select(.id != null and .id != "" and .dir != null) | [.space, .id, .dir, (.file // "")]' <<< "$REPLY" 2>/dev/null || true
 }
 
-# The agents: entries of the installed spaces (or of <space>), a line each: space id dir role
+# The agm.agents entries of the installed spaces (or of <space>), a line each: space id dir role
 # definition run harness model budget_usd session (- for what the entry does not say), from wsm ls
 # --json's sections (agm reads no space.yml itself, anfs-860hm): one read for them all
 _agm_declared() {
   local want="${1:-}"
   wsm ls --json 2>/dev/null | W="$want" yq -p json -o tsv '.[] | select(.id != null and .id != "" and .dir != null) |
-      select(strenv(W) == "" or .space == strenv(W)) | . as $s | ((.sections // {}).agents // {}) | select(tag == "!!map") |
-      to_entries | .[] | select(.key != "hooks" and (.value | tag == "!!map")) |
+      select(strenv(W) == "" or .space == strenv(W)) | . as $s | ((.sections // {}).agm // {}) | select(tag == "!!map") |
+      (.agents // {}) | select(tag == "!!map") | to_entries | .[] | select(.value | tag == "!!map") |
       [$s.space, $s.id, $s.dir, .key, (.value.agent // "-"), (.value.run // "-"), (.value.harness // "-"),
        (.value.model // "-"), (.value.budget_usd // "-" | tostring), (.value.session // "-")]' 2>/dev/null || true
 }
@@ -1143,8 +1224,8 @@ _agm_space() {
   while IFS=$'\t' read -r s id dir f; do
     [[ "$s" == "$want" ]] || continue
     AGM_SPACE="$s" AGM_SID="$id" AGM_SDIR="$dir" AGM_SFILE="$f"
-    # its agents: as wsm ls --json gives them (its sections: agm reads no space.yml, anfs-860hm)
-    _AGM_SAGENTS=$(S="$s" yq -p json -o json -I0 '[.[] | select(.space == strenv(S))][0] | (.sections // {}).agents // {}' <<< "$REPLY" 2>/dev/null) || _AGM_SAGENTS='{}'
+    # its agm.agents as wsm ls --json gives them (its sections: agm reads no space.yml, anfs-860hm)
+    _AGM_SAGENTS=$(S="$s" yq -p json -o json -I0 '[.[] | select(.space == strenv(S))][0] | ((.sections // {}).agm | select(tag == "!!map") | .agents) // {}' <<< "$REPLY" 2>/dev/null) || _AGM_SAGENTS='{}'
     return 0
   done < <(_agm_spaces)
   anfs_die_next "wsm ls" "no installed space $want with an id (wsm install $want; wsm id --new)"
@@ -1170,8 +1251,8 @@ _agm_space_residents() {
     AGM_R+=("$role"$'\t'"$def"$'\t'"$h"$'\t'"$mode")
   done < <(_agm_residents "$AGM_SPACE")
   if (( ${#AGM_R[@]} == 0 )); then
-    if [[ -n "$only" ]]; then anfs_die_next "agm status $AGM_SPACE" "$AGM_SPACE declares no long-running agent $only (agents: $only: {run: always})"; fi
-    anfs_die_next "agm help agents" "$AGM_SPACE declares no long-running agent (agents: <role>: {agent: <org>/<name>, run: always})"
+    if [[ -n "$only" ]]; then anfs_die_next "agm status $AGM_SPACE" "$AGM_SPACE declares no long-running agent $only (agm.agents.$only: {run: always})"; fi
+    anfs_die_next "agm help agents" "$AGM_SPACE declares no long-running agent (agm.agents.<role>: {agent: <org>/<name>, run: always})"
   fi
 }
 
@@ -1586,7 +1667,8 @@ _agm_agent_json() {
     [[ "$st" == ok ]] || anfs_fail 1 "agent $def is $st: agm show $def"
   fi
   entry=$(R="$role" yq -p json -o json -I0 '(select(tag == "!!map") | .[strenv(R)]) // {} | del(.agent)' <<< "${_AGM_SAGENTS:-null}" 2>/dev/null) || entry='{}'
-  mcp=$(wsm mcp list "$AGM_SPACE" --json 2>/dev/null) || mcp='[]'
+  _agm_ls
+  mcp=$(_agm_mcp_servers "$REPLY" 2>/dev/null | S="$AGM_SPACE" yq -p json -o json -I0 '[.[] | select(.space == strenv(S))]' 2>/dev/null) || mcp='[]'
   [[ -n "$mcp" ]] || mcp='[]'
   SPEC="$spec" E="$entry" P="$path" MCP="$mcp" ROLE="$role" H="$h" B="$budget" M="$mode" SP="$AGM_SPACE" SID="$AGM_SID" DIR="$AGM_SDIR" DEF="$def" \
     yq -n -o json -I2 '(strenv(SPEC) | from_json) as $d | (strenv(MCP) | from_json) as $m |
@@ -1613,7 +1695,7 @@ kind agents/: anfs catalog list agents), checked against
   harness: <name>            # agm harness ls
   model: <the harness's name for one>      # optional
   skills: [anfs/dsm]         # psm addresses
-  mcp: [grafana]             # the space's mcp: entries of those names
+  mcp: [grafana]             # the space's agm.mcp entries of those names
   wake: [approval.requested, "run.*"]      # what wakes it; none: wsm wait's set
   tools: [Read, "Bash(git status:*)"]      # its harness's permission rules
   toolkit: read              # the toolkit API's grant: read or write
@@ -1623,12 +1705,17 @@ kind agents/: anfs catalog list agents), checked against
   session: interactive       # run: always: in a session you can join (a
                              # session host: agm help hosts), or headless
 
-A space runs agents by naming them in its space.yml's agents: (anfsd's key;
-the roles dispatch's rules wake: are the same map):
+A space runs agents by naming them in its space.yml's agm.agents (the roles
+anfsd's rules wake: are the same map):
 
-  agents:
-    coordinator: {agent: anfs/coordinator, run: always, budget_usd: 5}
-    maintainer: {harness: <name>, concurrency: 1, budget_usd: 10}
+  agm:
+    agents:
+      coordinator: {agent: anfs/coordinator, run: always, budget_usd: 5}
+      maintainer: {harness: <name>, concurrency: 1, budget_usd: 10}
+
+agm.agents.coordinator also says whether a coding agent's session coordinates
+the space ({harness: claude|none, wake, window, arm}: harness none, none
+does); with no run: always (its own or its agent's), agm up starts none.
 
 What the entry says wins over the definition (harness, model, run,
 budget_usd, session). run: always agents are started by anfsd and kept
@@ -1842,7 +1929,7 @@ cmd_guard_show() {
   for p in "${parts[@]}"; do
     acc="${acc:+$acc/}$p"
     # (wsm ls --json's sections, read once: agm reads no space.yml, anfs-860hm)
-    j=$(jq -c --arg s "$acc" 'first(.[]? | select(.space == $s) | (.sections // {}).agents | if type == "object" then .hooks else null end | if type == "object" then ."before-edit" else null end | if type == "object" then .guard else null end) // null' <<< "$lsj" 2>/dev/null) || j=null
+    j=$(jq -c --arg s "$acc" 'first(.[]? | select(.space == $s) | (.sections // {}).agm | if type == "object" then .hooks else null end | if type == "object" then ."before-edit" else null end | if type == "object" then .guard else null end) // null' <<< "$lsj" 2>/dev/null) || j=null
     [[ -n "$j" && "$j" != null ]] || continue
     anfs_entry layers "$acc" "$j" guard="$j"
   done
@@ -1974,7 +2061,7 @@ repository's default branch in place; it works on a branch (a job's
 worktrees). It is the before-edit hook's guard action (agm help hooks),
 stated in space.yml:
 
-  agents:
+  agm:
     hooks:
       before-edit:
         guard: block            block | warn | off, or a map:
@@ -2004,7 +2091,7 @@ AGM_HOOKS=off (or AGM_HOOKS_OFF naming before-edit), hooks.override.yml.
 agm guard show says when one is in force (Override).
 
 It covers each installed space's repositories (wsm repo ls; a source linked
-in too, from its link and its own path alike) but its docs stores (stores:)
+in too, from its link and its own path alike) but its docs stores (dsm.stores)
 and except, each matched by its git common directory, so every worktree of
 a clone is covered too. On a covered repository's default branch (origin/HEAD,
 else main, else master) agm guard check says block (exit 1) or warn, unless
@@ -2084,7 +2171,7 @@ cmd_hook_show() {
     anfs_layers_json | jq -c --arg s "$s" --argjson e "$errs" '{space: $s} + . + {errors: $e}'
     return 0
   fi
-  echo "# agm hook show $s: agents.hooks merged (agm help hooks)"
+  echo "# agm hook show $s: agm.hooks merged (agm help hooks)"
   local v
   v=$(anfs_layers_values 2>/dev/null) || v=""
   if [[ -z "$v" || "$v" == "{}" || "$v" == null ]]; then echo "# none: no layer declares a hook"; else anfs_layers_yaml; fi
@@ -2141,7 +2228,7 @@ topic_hooks() {
 A space declares what runs at each point of an agent's session in its
 space.yml (anfs-1msga):
 
-  agents:
+  agm:
     hooks:
       start: {read: [CONTEXT.md, {run: dsm list --state ready}], limit: 8k}
       idle: {deliver: wake}

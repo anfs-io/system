@@ -7,7 +7,7 @@ load helper
 
 setup() {
   rsm_setup
-  acme "reports:\n  - {name: rollup}\n  - {name: eng-only, report: rollup, subspaces: [acme/eng], subspace_report: weekly-summary}\n"
+  acme "rsm:\n  reports:\n    - {name: rollup}\n    - {name: eng-only, report: rollup, subspaces: [acme/eng], subspace_report: weekly-summary}\n"
   space acme/eng eng
   space acme/ops ops
   code_repo acme/eng svc
@@ -39,7 +39,7 @@ setup() {
   run rsm facts eng-only --json --since "2026-12-15 00:00 +08"
   [ "$(jf "$output" '.subspaces | map(.space) | join(" ")')" = "acme/eng" ]
   [ "$(jf "$output" '.reconcile.findings | length')" = 0 ]
-  file spaces/acme/space.yml 'repositories: []\nstores:\n  docs: docs\nreports:\n  - {name: r, report: rollup, subspace_report: digest}\n'
+  file spaces/acme/space.yml 'repositories: []\ndsm:\n  stores:\n    docs: docs\nrsm:\n  reports:\n    - {name: r, report: rollup, subspace_report: digest}\n'
   run rsm facts r --json --since "2026-12-15 00:00 +08"
   [ "$(jf "$output" '[.subspaces[] | .reports | length] | join(" ")')" = "0 0" ]
 }

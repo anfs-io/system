@@ -492,25 +492,28 @@ YML
   [[ "$output" != *"$SPACES"* ]]
 }
 
-# --- containers: and machines: (units/machines/08) ------------------------------------------
+# --- pcm.containers and pmm.machines (units/machines/08, anfs-98gdy) ------------------------
 
-@test "containers: and machines: are references: shown by ls --json, never started; another form is invalid" {
+@test "pcm.containers and pmm.machines are their packages' blocks: in ls --json's sections, never started; the old keys are invalid" {
   space_def acme tech <<'YML'
-containers: [postgres, anfs/valkey]
-machines: [debian-13]
+pcm: {containers: [postgres, anfs/valkey]}
+pmm: {machines: [debian-13]}
 YML
   run wsm install acme/tech
   [ "$status" -eq 0 ]
-  [ "$(wsm ls acme/tech --json | yq -p json -r '.[0].containers | join(",")')" = "postgres,anfs/valkey" ]
-  [ "$(wsm ls acme/tech --json | yq -p json -r '.[0].machines | join(",")')" = "debian-13" ]
+  [ "$(wsm ls acme/tech --json | yq -p json -r '.[0].sections.pcm.containers | join(",")')" = "postgres,anfs/valkey" ]
+  [ "$(wsm ls acme/tech --json | yq -p json -r '.[0].sections.pmm.machines | join(",")')" = "debian-13" ]
+  [ "$(wsm ls acme/tech --json | yq -p json -r '.[0] | has("containers") or has("machines")')" = false ]
+  [ "$(wsm show acme/tech --json | yq -p json -r 'has("containers") or has("machines")')" = false ]
   space_def acme ops <<'YML'
-containers: [{image: postgres}]
-machines: debian-13
+containers: [postgres]
+machines: [debian-13]
 YML
   run wsm install acme/ops
   [ "$status" -eq 1 ]
-  [[ "$output" == *"containers: an entry is a name or source/name (a reference: the resource is pcm's)"* ]]
-  [[ "$output" == *"containers: and machines: are lists of names"* ]]
+  [[ "$output" == *"containers: is the old shape: pcm.containers now (wsm migrate)"* ]]
+  [[ "$output" == *"machines: is the old shape: pmm.machines now (wsm migrate)"* ]]
+  [[ "$output" == *"next: wsm migrate acme/ops"* ]]
 }
 
 # --- organisations: another source mounts at its own name (anfs-t0r8s) -----------------------

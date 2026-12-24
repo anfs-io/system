@@ -2,16 +2,19 @@ version: 0.52.0-dev.1
 author: rjayroach
 description: "hrm, the human resource manager: people, their identities and a space's seats"
 # anfs: its libraries (cli, table, detail, sources, resolve, record); wsm: the spaces whose
-# space.yml people: (the seats) hrm reads and writes. Otherwise hrm is one bash script on the yq
-# and git that are base software.
+# space.yml's hrm.people (the seats) hrm reads and writes. Otherwise hrm is one bash script on
+# the yq and git that are base software.
 depends:
   - core
   - wsm
-# The kind hrm owns (the kinds register, core's lib/anfs/kinds): people/<handle>/person.yml
+# The kind hrm owns (the kinds register, core's lib/anfs/kinds): people/<handle>/person.yml.
+# section: its block of space.yml, hrm: (its schema section.schema.yml; the space-sections
+# contract, lib/anfs/sections.sh)
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
   keeps: {state: [hrm]}
+  section: section.schema.yml
   kinds:
     - {name: people, noun: person, summary: "People: their identities and a space's seats"}

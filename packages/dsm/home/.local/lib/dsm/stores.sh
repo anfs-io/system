@@ -2,10 +2,10 @@
 # dsm's store finder: the docs stores here, their ids, the tree each one reads, and each space's
 # stores.
 #
-# A docs store is the repository a space's space.yml names in `stores: {docs: <name>}` (a name as
-# `wsm repo list --json` gives it; anfs-pvkbg), read through wsm ls --json's sections. A space
-# with none reads its parent's, up the tree; `stores.register` likewise (absent: the
-# parent's; at the top, the top's docs). The repository `stores.register` names is a store of its
+# A docs store is the repository a space's space.yml names in `dsm: {stores: {docs: <name>}}` (a
+# name as `wsm repo list --json` gives it; anfs-pvkbg), read through wsm ls --json's sections. A
+# space with none reads its parent's, up the tree; `dsm.stores.register` likewise (absent: the
+# parent's; at the top, the top's docs). The repository `dsm.stores.register` names is a store of its
 # own when it is no space's docs (a register only, anfs-4ysxi): it has .anfs/id, .anfs/store.yml
 # and notices/, no items needed. The store's own settings are its .anfs/store.yml (FORMAT.md
 # 2.6): `prefix`, `planned`, `priorities`, `docs`. Its id is the repository's (lib/anfs/repo.sh's
@@ -134,9 +134,9 @@ _pj_by_name() {
   return 1
 }
 
-# Each space's stores (see the header), from wsm ls --json (wsm 0.24's sections: each space's
-# stores: as written, its parent; dsm reads no space.yml, anfs-860hm): `stores:` (docs, register:
-# names)
+# Each space's stores (see the header), from wsm ls --json (its sections: each space's dsm: block
+# as written, its parent; dsm reads no space.yml, anfs-860hm, anfs-98gdy): `dsm.stores` (docs,
+# register: names)
 declare -gA _PJ_SPACES=() PJ_HASST=()
 _pj_roles() {
   local out space parent f r hs d
@@ -155,7 +155,7 @@ _pj_roles() {
     [[ "$hs" != true ]] || PJ_HASST[$space]=1
     [[ -z "$d" ]] || ! _pj_by_name "$space" "$d" || own_docs[$space]="$REPLY"
     [[ -z "$r" ]] || ! _pj_by_name "$space" "$r" || own_reg[$space]="$REPLY"
-  done < <(jq -r '.[]? | (.sections // {}) as $x | ($x.stores // null) as $st |
+  done < <(jq -r '.[]? | (.sections.dsm // {} | if type == "object" then . else {} end) as $x | ($x.stores // null) as $st |
     [.space // "", .file // "", .parent // "", ($x | has("stores")),
      (if ($st | type) == "object" then ($st.docs // "" | if type == "string" then . else "" end) else "" end),
      (if ($st | type) == "object" then ($st.register // "" | if type == "string" then . else "" end) else "" end)] | map(tostring) | join("\u001f")' <<< "$out" 2>/dev/null)

@@ -1,0 +1,43 @@
+# rsm's block of space.yml (rsm:): the reports it runs, each an entry naming a report resource and
+# its settings again (the space-sections contract, lib/anfs/sections.sh; anfs-98gdy). Its title is
+# the comment wsm writes above the block (`# rsm: <title>`); its properties are in the order the
+# block's keys are written.
+#
+# JSON Schema (draft 2020-12), written in YAML, the part wsm's space.yml schema reads (lib/anfs/
+# schema.sh): type (one), enum, pattern (written so ERE reads it as ECMA-262 does), minLength,
+# properties, additionalProperties: false, required, items, and oneOf whose branches differ by
+# type. wsm composes it into space.yml's schema at properties.rsm; `wsm validate` checks the block
+# against it. Anything else in it is for the forms and editors only.
+#
+# Who reads what: rsm (rsm space, facts, run), from the space.yml of the space whose docs store it
+# reports on.
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://raw.githubusercontent.com/anfs-io/system/main/packages/rsm/section.schema.yml
+title: the reports the space runs
+type: object
+additionalProperties: false
+properties:
+  reports:
+    title: Reports
+    description: >-
+      The reports the space runs (rsm's), each an entry: name, report (a resource of a source's
+      reports/, default the name), and any of its settings again (repos, subspaces, audience,
+      checks, waits, since, ...: rsm help reports).
+    type: array
+    default: []
+    items:
+      type: object
+      required: [name]
+      properties:
+        name:
+          title: Name
+          description: The entry's name (its reports' file names end in it).
+          type: string
+          minLength: 1
+          examples: [weekly]
+        report:
+          title: Report
+          description: The resource it runs; left out, the one of its name.
+          type: string
+          minLength: 1
+          examples: [weekly-summary, rollup]

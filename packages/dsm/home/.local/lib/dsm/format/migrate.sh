@@ -424,7 +424,7 @@ _mgd_cmd() {
     anfs_fail 1 "$(anfs_display "$FMT_SRC"): not a git repository"
   _fmt_require_v2
   [[ -n "$FMT_PI" ]] ||
-    anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC") is no store dsm finds here (a space's stores: names it)"
+    anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC") is no store dsm finds here (a space's dsm.stores names it)"
   if $commit && ! $dry; then
     [[ -z "$(git -C "$FMT_SRC" status --porcelain -- .anfs README.md units "$DSM_OLD_FILE" 2>/dev/null)" ]] ||
       anfs_fail 1 ".anfs/, README.md, units/ or $DSM_OLD_FILE have changes not committed: commit or put them aside first"

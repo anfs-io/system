@@ -256,7 +256,7 @@ setup() {
   ln -s "$HOME/lib" "$HOME/spacelib"
   jq --arg d "$HOME/spacelib" '. + [{repository: "acme/lib", status: "clean", space: "acme", path: "lib", dir: $d, role: "code", name: "lib", source: "lib"}]' \
     "$STUB/wsm.json" > "$STUB/wsm.tmp" && mv "$STUB/wsm.tmp" "$STUB/wsm.json"
-  printf 'repositories:\n  - {source: lib}\nstores:\n  docs: docs\n' > "$HOME/space.yml"
+  printf 'repositories:\n  - {source: lib}\n\n# dsm: the space'"'"'s docs store, its register, the notices it takes\ndsm:\n  stores:\n    docs: docs\n' > "$HOME/space.yml"
   rm -f "$HOME/.cache/dsm/stores.tsv"
   git -C "$HOME/lib" commit -q --allow-empty -m "$(printf 'lib work\n\nDsm-Item: acme-k3q7')"
   run dsm show acme-k3q7 --json
@@ -314,7 +314,7 @@ stub_wsm() {
   cat > "$BATS_TEST_TMPDIR/bin/wsm" <<STUB
 #!/usr/bin/env bash
 if [[ "\$1" == ls ]]; then
-  printf '%s\n' '[{"space":"acme","dir":"$HOME","file":"$HOME/space.yml","parent":null,"sections":{"stores":{"docs":"docs"}}},{"space":"two","dir":null,"parent":null,"sections":{}}]'
+  printf '%s\n' '[{"space":"acme","dir":"$HOME","file":"$HOME/space.yml","parent":null,"sections":{"dsm":{"stores":{"docs":"docs"}}}},{"space":"two","dir":null,"parent":null,"sections":{}}]'
   exit 0
 fi
 [[ "\$1 \$2" == "repo list" ]] || exit 64

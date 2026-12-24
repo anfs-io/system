@@ -4,7 +4,8 @@
 # Two things, both in the sources:
 #   people/<handle>/person.yml   a person's record (a resource of the type people/, found across
 #                                the sources by priority, as every resource is: resolve.sh)
-#   space.yml's people:          a space's seats: a role and the person in it, one the owner
+#   space.yml's hrm.people       a space's seats (its hrm: block): a role and the person in it,
+#                                one the owner
 # hrm owns both: every other tool asks hrm (its lists' --json), never reads them itself.
 #
 # Built on core's libraries (core's AGENTS.md: "The Command Line", "Lists and --json", "Detail
@@ -86,15 +87,17 @@ lowest). The source is the person's own unless --source names one.
   --example "hrm add asmith --source acme --level employee"
 cli_cmd seats "The seats of the spaces: each role and the person in it
 
-A row per seat in every space.yml's people: list: the space, the role
+A row per seat in every space.yml's hrm.people list: the space, the role
 (the space's own word: CEO, EA), the person as the seat names them and
 whether the seat is the space's owner. --json has the record each person
 resolves to (source/handle; null: no record, which hrm validate seat
 reports) and the space.yml." --table "SPACE:space ROLE:role PERSON:person OWNER:owner? :record :file" \
   --example "hrm seats 'acme/*'" --example "hrm seats --owner=true --json"
-cli_cmd seat "Put a person in a space's seat (space.yml's people:)
+cli_cmd seat "Put a person in a space's seat (space.yml's hrm.people)
 
-Add {role, person} to the space's people: in its space.yml in the source.
+Add {role, person} to the space's hrm.people in its space.yml in the source
+(its hrm: block, added at the end of the file when it has none; the rest of
+the file as it was).
 The person must have a record (hrm add). --owner makes it the space's owner
 seat, the one accountable for the space; a space has one, so --owner where
 another seat is the owner is refused unless -f moves it. --commit
@@ -104,7 +107,8 @@ commits it in the source." --arg "space" --arg "role" --arg "person" --writes-so
   --example "hrm seat acme/ops CEO jdoe --owner" --example "hrm seat acme/ops EA asmith"
 cli_cmd unseat "Take a person out of a space's seat
 
-Remove the seats of ROLE (and PERSON, when given) from the space's people:.
+Remove the seats of ROLE (and PERSON, when given) from the space's
+hrm.people (the block goes when it has no seat left).
 A role several people fill needs the person named. --commit commits it in
 the source." --arg "space" --arg "role" --arg "[person]" --writes-source \
   --example "hrm unseat acme/ops EA asmith"
@@ -140,8 +144,8 @@ hrm validate person jdoe --json
 hrm validate --status=fail"
 CLI_VALIDATE_HELP[seat]="The spaces' seats against their rules: those named, or every space's
 
-Each space named (as wsm names it), or every space with a people: list.
-Fails: people: no list, a seat that is no map, no role, no person, a
+Each space named (as wsm names it), or every space with an hrm.people list.
+Fails: hrm.people no list, a seat that is no map, no role, no person, a
 person with no record, an owner: that is not true or false, two owner
 seats. Warns: the same seat twice."
 CLI_VALIDATE_ARG[seat]="[space...]"
@@ -328,16 +332,16 @@ _resolve() {
 
 # --- The seats --------------------------------------------------------------------------------
 #
-# The spaces are wsm's (wsm ls --json: each one's id and space.yml); their people: is hrm's.
+# The spaces are wsm's (wsm ls --json: each one's id and space.yml); their hrm.people is hrm's.
 # S_ROWS: one per seat, ANFS_US-separated: space, index, tag (map, else the seat's tag), role,
-# person, owner (as written), the owner's tag, file. S_BAD[space]: people: is not a list (its tag).
+# person, owner (as written), the owner's tag, file. S_BAD[space]: hrm.people is not a list (its tag).
 
 SP_IDS=()
 declare -A SP_FILE=() S_BAD=()
 S_ROWS=()
 SEATS_LOADED=false
 
-_HRM_SEATS_YQ='select(.people != null) | .people as $p |
+_HRM_SEATS_YQ='(.hrm | select(tag == "!!map") | .people) as $p | select($p != null) |
   if ($p | tag) == "!!seq" then ($p | to_entries | .[] |
     if (.value | tag) == "!!map" then [fileIndex, "seat", .key, "map", (.value.role | S), (.value.person | S), (.value.owner | S), (.value.owner | tag)]
     else [fileIndex, "seat", .key, (.value | tag)] end)
@@ -547,12 +551,61 @@ _role_check() {
   [[ -n "$1" && "$1" != *$'\n'* && ${#1} -le 64 ]] || cli_usage_err "a role is a word or a few, on one line, 64 characters at most"
 }
 
-# Write <file> as yq <expression> makes it (comments kept where yq keeps them), under the lock
+# The hrm: block's one-line comment, written above it: its schema's title (the package's
+# section.schema.yml; tests/seats.bats checks they agree)
+HRM_BLOCK_TITLE="the space's seats: who holds each role"
+
+# Space.yml's <block>: in <file> with the yq expression <expr> applied (to a document of that block
+# alone), into REPLY: the file's new text. The block's lines (from `<block>:` to its last indented
+# line) are replaced by what yq makes of them and every other line is kept as it was (yq would
+# reflow the whole file: its blank lines between the blocks gone). No block: it is appended at the
+# end, after a blank line and its comment (`# <block>: <title>`, its schema's title); a block the
+# expression empties goes, with its comment. 1 when yq fails.
+_hrm_block() {
+  local file="$1" block="$2" title="$3" expr="$4" i start=-1 end=-1 out="" new
+  local -a lines=()
+  [[ ! -f "$file" ]] || mapfile -t lines < "$file"
+  for i in "${!lines[@]}"; do
+    if (( start < 0 )); then
+      [[ ! "${lines[$i]}" =~ ^$block:([[:space:]]|$) ]] || start=$i end=$i
+    elif [[ "${lines[$i]}" =~ ^[[:space:]]*$ ]]; then continue
+    elif [[ "${lines[$i]}" =~ ^[[:space:]] ]]; then end=$i
+    else break
+    fi
+  done
+  if (( start < 0 )); then
+    new=$(yq -n "$expr") || return 1
+    for i in "${!lines[@]}"; do out+="${lines[$i]}"$'\n'; done
+    [[ -z "$out" || "$out" == *$'\n\n' ]] || out+=$'\n'
+    REPLY="$out# $block: $title"$'\n'"$new"$'\n'
+    return 0
+  fi
+  new=""
+  for (( i = start; i <= end; i++ )); do new+="${lines[$i]}"$'\n'; done
+  new=$(yq "$expr" - <<< "$new") || return 1
+  if [[ "$new" == "{}" || -z "$new" ]]; then
+    new=""
+    # its comment above it, and the blank line before that
+    if (( start > 0 )) && [[ "${lines[$((start - 1))]}" == "# $block:"* ]]; then
+      start=$((start - 1))
+      (( start == 0 )) || [[ ! "${lines[$((start - 1))]}" =~ ^[[:space:]]*$ ]] || start=$((start - 1))
+    fi
+  else
+    new+=$'\n'
+  fi
+  for (( i = 0; i < start; i++ )); do out+="${lines[$i]}"$'\n'; done
+  out+="$new"
+  for (( i = end + 1; i < ${#lines[@]}; i++ )); do out+="${lines[$i]}"$'\n'; done
+  REPLY="$out"
+}
+
+# Write <file>'s hrm: block as yq <expression> makes it (comments kept where yq keeps them), the
+# rest of the file as it was (_hrm_block), under the lock
 _space_write() {
-  local file="$1" expr="$2" text
-  text=$(yq "$expr" "$file") || anfs_die "cannot change $(anfs_display "$file")"
+  local file="$1" expr="$2"
+  _hrm_block "$file" hrm "$HRM_BLOCK_TITLE" "$expr" || anfs_die "cannot change $(anfs_display "$file")"
   anfs_record_lock "$HRM_STATE_HOME/run.lock" || anfs_fail 75 "another hrm run is writing: try again"
-  anfs_record_write "$file" "$text"$'\n' || anfs_die "cannot write $(anfs_display "$file")"
+  anfs_record_write "$file" "$REPLY" || anfs_die "cannot write $(anfs_display "$file")"
   anfs_record_unlock "$HRM_STATE_HOME/run.lock"
 }
 
@@ -573,7 +626,7 @@ cmd_seat() {
     if _owner_true "$owner" "$otag"; then cur_owner="$i"; fi
     [[ "$r" != "$role" || "$p" != "$person" ]] || have="$i"
   done
-  [[ -z "${S_BAD[$space]:-}" ]] || anfs_die_next "hrm validate seat $space" "$space: people: is not a list"
+  [[ -z "${S_BAD[$space]:-}" ]] || anfs_die_next "hrm validate seat $space" "$space: hrm.people is not a list"
   if $want_owner && [[ -n "$cur_owner" && "$cur_owner" != "$have" ]]; then
     $force || anfs_die_next "hrm seat -f $space $role $person --owner" "$space has an owner seat already: -f moves it"
   fi
@@ -584,12 +637,12 @@ cmd_seat() {
   fi
   local expr="."
   # one owner: moving it takes it from every other seat first
-  ! $want_owner || expr='del(.people[] | select(tag == "!!map") | .owner)'
+  ! $want_owner || expr='del(.hrm.people[] | select(tag == "!!map") | .owner)'
   if [[ -n "$have" ]]; then
-    expr+=" | .people[$have].owner = true"
+    expr+=" | .hrm.people[$have].owner = true"
   else
-    expr+=' | .people = ((.people // []) + [{"role": strenv(HRM_ROLE), "person": strenv(HRM_PERSON)}])'
-    ! $want_owner || expr+=' | .people[-1].owner = true'
+    expr+=' | .hrm.people = ((.hrm.people // []) + [{"role": strenv(HRM_ROLE), "person": strenv(HRM_PERSON)}])'
+    ! $want_owner || expr+=' | .hrm.people[-1].owner = true'
   fi
   HRM_ROLE="$role" HRM_PERSON="$person" _space_write "$file" "$expr"
   if $want_owner && [[ -n "$cur_owner" && "$cur_owner" != "$have" ]]; then
@@ -615,7 +668,8 @@ cmd_unseat() {
   (( n > 0 )) || anfs_die_next "hrm seats $space" "$space has no seat $role${person:+ for $person}"
   (( n == 1 )) || anfs_die_next "hrm unseat $space $role <person>" "$space's $role is $n people ($who): name one"
   HRM_ROLE="$role" HRM_PERSON="$person" _space_write "$file" \
-    'del(.people[] | select(.role == strenv(HRM_ROLE) and (strenv(HRM_PERSON) == "" or .person == strenv(HRM_PERSON)))) | (select((.people | length) == 0) | del(.people)) // .'
+    'del(.hrm.people[] | select(.role == strenv(HRM_ROLE) and (strenv(HRM_PERSON) == "" or .person == strenv(HRM_PERSON)))) |
+      ((select((.hrm.people | length) == 0) | del(.hrm.people)) // .) | ((select((.hrm | length) == 0) | del(.hrm)) // .)'
   anfs_item "$space" unseated "$role: $who"
   anfs_wrote "$file"
   anfs_result space "$space" role "$role" person "$who" path "$file"
@@ -778,7 +832,7 @@ cli_validate_person() {
   done
 }
 
-# validate seat [space...]: each space's people: (wsm's spaces, hrm's key)
+# validate seat [space...]: each space's hrm.people (wsm's spaces, hrm's block)
 cli_validate_seat() {
   local row sp i tag role person owner otag file a n
   local -A owners=() seen=() want=() count=()
@@ -794,34 +848,34 @@ cli_validate_seat() {
   fi
   for sp in "${!S_BAD[@]}"; do
     (( ! ${#want[@]} )) || [[ -n "${want[$sp]:-}" ]] || continue
-    _vf "$sp" seats fail "people: is not a list of seats (role, person, owner)" file="${SP_FILE[$sp]}" field=people
+    _vf "$sp" seats fail "hrm.people is not a list of seats (role, person, owner)" file="${SP_FILE[$sp]}" field=hrm.people
   done
   for row in ${S_ROWS[@]+"${S_ROWS[@]}"}; do
     IFS="$ANFS_US" read -r sp i tag role person owner otag file <<< "$row"
     (( ! ${#want[@]} )) || [[ -n "${want[$sp]:-}" ]] || continue
     count[$sp]=$(( ${count[$sp]:-0} + 1 ))
     if [[ "$tag" != map ]]; then
-      _vf "$sp" seats fail "people[$i] is not a seat (a map of role, person, owner)" file="$file" field="people[$i]"; continue
+      _vf "$sp" seats fail "hrm.people[$i] is not a seat (a map of role, person, owner)" file="$file" field="hrm.people[$i]"; continue
     fi
-    [[ -n "$role" ]] || _vf "$sp" seats fail "people[$i] has no role" file="$file" field="people[$i].role"
+    [[ -n "$role" ]] || _vf "$sp" seats fail "hrm.people[$i] has no role" file="$file" field="hrm.people[$i].role"
     if [[ -z "$person" ]]; then
-      _vf "$sp" seats fail "people[$i]${role:+ ($role)} names no person" file="$file" field="people[$i].person"
+      _vf "$sp" seats fail "hrm.people[$i]${role:+ ($role)} names no person" file="$file" field="hrm.people[$i].person"
     elif ! _seat_record "$sp" "$person"; then
-      _vf "$sp" person fail "people[$i]${role:+ ($role)}: '$person' has no record" file="$file" field="people[$i].person" fix="hrm add $person"
+      _vf "$sp" person fail "hrm.people[$i]${role:+ ($role)}: '$person' has no record" file="$file" field="hrm.people[$i].person" fix="hrm add $person"
     fi
     if [[ -n "$owner" && "$otag" != "!!bool" ]]; then
-      _vf "$sp" owner fail "people[$i]: owner: is true or false, not '$owner'" file="$file" field="people[$i].owner"
+      _vf "$sp" owner fail "hrm.people[$i]: owner: is true or false, not '$owner'" file="$file" field="hrm.people[$i].owner"
     elif _owner_true "$owner" "$otag"; then
-      owners[$sp]="${owners[$sp]:+${owners[$sp]}, }${role:-people[$i]}"
+      owners[$sp]="${owners[$sp]:+${owners[$sp]}, }${role:-hrm.people[$i]}"
     fi
     if [[ -n "$role" && -n "$person" ]]; then
-      [[ -z "${seen["$sp|$role|$person"]:-}" ]] || _vf "$sp" seats warn "people[$i]: $role is $person twice" file="$file" field="people[$i]"
+      [[ -z "${seen["$sp|$role|$person"]:-}" ]] || _vf "$sp" seats warn "hrm.people[$i]: $role is $person twice" file="$file" field="hrm.people[$i]"
       seen["$sp|$role|$person"]=1
     fi
   done
   for sp in "${!owners[@]}"; do
     [[ "${owners[$sp]}" != *", "* ]] ||
-      _vf "$sp" owners fail "two owner seats (${owners[$sp]}): a space has one" file="${SP_FILE[$sp]}" field=people
+      _vf "$sp" owners fail "two owner seats (${owners[$sp]}): a space has one" file="${SP_FILE[$sp]}" field=hrm.people
   done
   (( ${#want[@]} )) || for sp in ${SP_IDS[@]+"${SP_IDS[@]}"}; do [[ -z "${count[$sp]:-}" ]] || spaces+=("$sp"); done
   for sp in ${spaces[@]+"${spaces[@]}"}; do

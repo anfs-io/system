@@ -22,6 +22,10 @@ module OrganizationRoutes
   # catalog's generic pages, and a plugin's organisation pages are the others): each a core kind of
   # the kinds register or a `resource core` line of the kernel's reserved-names (a test holds them so)
   RESOURCES = %w[spaces events packages containers images skills].freeze
+
+  # Where a space.yml names a kind: its package's block and key (pcm.containers)
+  DECLARED = { "containers" => %i[pcm containers] }.freeze
+
   # A space's row actions but Remove (its DELETE): Install, Reinstall (row_request)
   SPACE_VERBS = /(#{(Anfs::KINDS.fetch("spaces").subjects.keys - [Anfs::REMOVE]).join("|")})/
 
@@ -165,7 +169,7 @@ module OrganizationRoutes
   end
 
   # A kind of the catalog: the list, one of it. At the root the organisation's; in a sub-space only
-  # containers, the ones it declares (space.yml's containers:)
+  # containers, the ones it declares (space.yml's pcm.containers)
   def org_kind(route, org, id, key)
     return unless root?(org, id) || key == "containers"
 
@@ -372,12 +376,14 @@ module OrganizationRoutes
     rows.select { declared.include?(it.name) || declared.include?("#{org.name}/#{it.name}") }
   end
 
-  # What space id's space.yml names of a kind (containers:), from wsm show
+  # What space id's space.yml names of a kind (pcm.containers), from wsm show's sections
   def space_declared(id, key)
-    result = rpc.cached { it.wsm.show(space: id) }
-    return [] unless result.ok? && result.rows.respond_to?(key)
+    return [] unless (block, field = DECLARED[key])
 
-    Array(result.rows.public_send(key)).map(&:to_s)
+    result = rpc.cached { it.wsm.show(space: id) }
+    return [] unless result.ok?
+
+    Views::SpacePage.declared(result.rows, block, field)
   end
 
   def resource_content(org, key, row, back)

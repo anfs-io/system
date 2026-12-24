@@ -94,21 +94,21 @@ rules() { yq -p json -r "[.[] | select(.thing == \"$1\" and .status != \"ok\") |
 }
 
 @test "seats: no record, two owners, no role, no person, not a list, a bad owner, a seat twice" {
-  space "$ACME" a <<< $'id: acmeaaa001\npeople:\n  - {role: CEO, person: jdoe, owner: true}\n  - {role: CFO, person: asmith, owner: true}\n  - {role: CTO, person: nobody}'
-  space "$ACME" b <<< $'id: acmebbb001\npeople:\n  - {person: jdoe}\n  - {role: EA}\n  - just text\n  - {role: X, person: kwells, owner: "yes"}\n  - {role: X, person: kwells}'
-  space "$ACME" c <<< $'id: acmeccc001\npeople: {role: CEO}'
+  space "$ACME" a <<< $'id: acmeaaa001\nhrm:\n  people:\n    - {role: CEO, person: jdoe, owner: true}\n    - {role: CFO, person: asmith, owner: true}\n    - {role: CTO, person: nobody}'
+  space "$ACME" b <<< $'id: acmebbb001\nhrm:\n  people:\n    - {person: jdoe}\n    - {role: EA}\n    - just text\n    - {role: X, person: kwells, owner: "yes"}\n    - {role: X, person: kwells}'
+  space "$ACME" c <<< $'id: acmeccc001\nhrm:\n  people: {role: CEO}'
   run hrm validate seat --json
   [ "$status" -eq 1 ]
   [ "$(rules acme/a)" = fail:owners,fail:person ]
   [ "$(rules acme/b)" = fail:owner,fail:seats,fail:seats,fail:seats,warn:seats ]
   [ "$(rules acme/c)" = fail:seats ]
-  [ "$(jq_ '[.[] | select(.rule == "person")][0].detail')" = "people[2] (CTO): 'nobody' has no record" ]
+  [ "$(jq_ '[.[] | select(.rule == "person")][0].detail')" = "hrm.people[2] (CTO): 'nobody' has no record" ]
   [ "$(jq_ '[.[] | select(.rule == "person")][0].fix')" = "hrm add nobody" ]
   [[ "$(jq_ '[.[] | select(.rule == "owners")][0].file')" == */spaces/a/space.yml ]]
   # piped, a row per rule and thing; --status filters as every list does
   run hrm validate seat --status=warn
   [ "$status" -eq 1 ]
-  [ "$output" = $'acme/b\tseats\twarn\tpeople[4]: X is kwells twice' ]
+  [ "$output" = $'acme/b\tseats\twarn\thrm.people[4]: X is kwells twice' ]
   # one space named: its rows alone; one wsm does not name, a fail row
   run hrm validate seat acme/ops --json
   [ "$status" -eq 0 ]

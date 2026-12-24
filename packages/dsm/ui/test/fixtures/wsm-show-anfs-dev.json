@@ -22,8 +22,6 @@
       "status": "ok"
     }
   ],
-  "containers": [],
-  "machines": [],
   "skills": [
     {
       "skill": "anfs-dev/anfs-tool",
@@ -103,5 +101,21 @@
       "wanted": null
     }
   ],
-  "space_yml": "id: tkj76y3nfx\nrepositories:\n  - url: git@github.com:anfs-io/docs\n    role: docs\npolicy:\n  guard: block\n"
+  "sections": {
+    "dsm": {
+      "stores": {
+        "docs": "docs"
+      }
+    },
+    "agm": {
+      "hooks": {
+        "before-edit": {
+          "guard": {
+            "level": "block"
+          }
+        }
+      }
+    }
+  },
+  "space_yml": "id: tkj76y3nfx\nrepositories:\n  - url: git@github.com:anfs-io/docs\n\n# dsm: the space's docs store, its register, the notices it takes\ndsm:\n  stores:\n    docs: docs\n\n# agm: the agents that work in the space, what their sessions get, the hooks around them\nagm:\n  hooks:\n    before-edit:\n      guard:\n        level: block\n"
 }

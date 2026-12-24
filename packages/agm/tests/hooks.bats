@@ -79,9 +79,9 @@ fixtures() {
 
 
 acme() {
-  space acme 'stores: {docs: docs}\nagents:\n  hooks:\n    start: {read: [NOTES.md], limit: 8k}\n    idle: {deliver: wake}\n    before-edit: {guard: block}\n'
+  space acme 'dsm: {stores: {docs: docs}}\nagm:\n  hooks:\n    start: {read: [NOTES.md], limit: 8k}\n    idle: {deliver: wake}\n    before-edit: {guard: block}\n'
   repository acme app
-  space acme/web 'agents:\n  hooks:\n    start: {read: [README.md, {run: agm guard ls}], limit: 2k}\n    waiting: {notify: person}\n'
+  space acme/web 'agm:\n  hooks:\n    start: {read: [README.md, {run: agm guard ls}], limit: 2k}\n    waiting: {notify: person}\n'
   repository acme/web site
   printf 'acme notes\n' > "$S/acme/NOTES.md"
   printf 'the web space\n' > "$S/acme/web/README.md"
@@ -110,17 +110,17 @@ acme() {
 }
 
 @test "hook show and agm validate installed: what is wrong is said, and left out" {
-  space acme 'agents:\n  hooks:\n    start: {read: [{nope: x}], limit: lots}\n    hello: {read: [a]}\n    idle: {guard: block}\n    before-edit: {read: [x], guard: loud}\n'
+  space acme 'agm:\n  hooks:\n    start: {read: [{nope: x}], limit: lots}\n    hello: {read: [a]}\n    idle: {guard: block}\n    before-edit: {read: [x], guard: loud}\n'
   fixtures
   agm --json hook show acme
   local e
   e=$(jr "$output" '.errors | join("|")')
-  [[ "$e" == *"agents.hooks.start.read: an item is not a file or {run: <command>}"* ]]
-  [[ "$e" == *"agents.hooks.start.limit: lots is not a size"* ]]
-  [[ "$e" == *"agents.hooks.hello: not an event"* ]]
-  [[ "$e" == *"agents.hooks.idle.guard: the guard is before-edit's"* ]]
-  [[ "$e" == *"agents.hooks.before-edit.read: before-edit runs inside a turn: guard only"* ]]
-  [[ "$e" == *"agents.hooks.before-edit.guard: loud is not block, warn or off"* ]]
+  [[ "$e" == *"agm.hooks.start.read: an item is not a file or {run: <command>}"* ]]
+  [[ "$e" == *"agm.hooks.start.limit: lots is not a size"* ]]
+  [[ "$e" == *"agm.hooks.hello: not an event"* ]]
+  [[ "$e" == *"agm.hooks.idle.guard: the guard is before-edit's"* ]]
+  [[ "$e" == *"agm.hooks.before-edit.read: before-edit runs inside a turn: guard only"* ]]
+  [[ "$e" == *"agm.hooks.before-edit.guard: loud is not block, warn or off"* ]]
   [ "$(jr "$output" '.values | keys | sort | join(",")')" = "before-edit,idle,start" ] || { echo "$output"; false; }
   [ "$(jr "$output" '.values.idle')" = "{}" ] || [ "$(jr "$output" '.values.idle | keys | length')" = 0 ]
 }
@@ -137,7 +137,7 @@ acme() {
   [ "$(jr "$output" .dir)" = "$S/acme/web" ]
   [ "$(jr "$output" '[.actions[] | .action + ":" + .status + ":" + .from] | join(" ")')" = "read:ok:acme/web read:ok:acme/web" ]
   # a command that writes is refused, the rest runs; a tool that is none of anfs's too
-  printf 'agents:\n  hooks:\n    start: {read: [README.md, {run: agm skip end}, {run: ls /}], run: [agm sync]}\n' > "$S/acme/web/space.yml"
+  printf 'agm:\n  hooks:\n    start: {read: [README.md, {run: agm skip end}, {run: ls /}], run: [agm sync]}\n' > "$S/acme/web/space.yml"
   agm --json hook run start --space acme/web
   [ "$(jr "$output" '[.actions[] | .status] | join(" ")')" = "ok refused refused refused" ] || { echo "$output"; false; }
   [[ "$(jr "$output" '.actions[1].detail')" == "agm skip end: needs the terminal grant (a hook runs read commands only)" ]]
@@ -145,7 +145,7 @@ acme() {
   [ "$(jr "$output" .text)" = "the web space" ]
   # the limit: the rest dropped, said
   head -c 3000 /dev/zero | tr '\0' x > "$S/acme/web/README.md"
-  printf 'agents:\n  hooks:\n    start: {read: [README.md, README.md], limit: 1k}\n' > "$S/acme/web/space.yml"
+  printf 'agm:\n  hooks:\n    start: {read: [README.md, README.md], limit: 1k}\n' > "$S/acme/web/space.yml"
   agm --json hook run start --space acme/web
   [ "$(jr "$output" '[.actions[] | .status] | join(" ")')" = "truncated truncated" ]
   [[ "$(jr "$output" .text)" == *"[agm hook: the rest is past start's limit, 1024 bytes]" ]]
@@ -166,7 +166,7 @@ acme() {
   [ "$(jr "$output" '.actions[0].action + " " + .actions[0].status')" = "deliver unsupported" ]
   printf '#!/usr/bin/env bash\ncase "$1" in __grant) printf "read\\0x\\0" ;; *) sleep 5 ;; esac\n' > "$T/bin/slow"
   chmod +x "$T/bin/slow"
-  printf 'agents:\n  hooks:\n    stop: {run: [slow a, slow b]}\n' > "$S/acme/web/space.yml"
+  printf 'agm:\n  hooks:\n    stop: {run: [slow a, slow b]}\n' > "$S/acme/web/space.yml"
   local t=$SECONDS
   AGM_HOOK_TIMEOUT=1 agm --json hook run stop --space acme/web
   (( SECONDS - t < 4 ))
@@ -192,14 +192,14 @@ acme() {
   agm --json hook run before-edit -- "$T/nowhere/x"
   [ "$status" -eq 0 ] && [ "$(jr "$output" '.decision + " " + .actions[0].status')" = "none off" ]
   # before-edit: off is the guard's level off: in a subspace under block, a loosening not applied
-  printf 'agents: {hooks: {before-edit: off}}\n' > "$S/acme/web/space.yml"
+  printf 'agm: {hooks: {before-edit: off}}\n' > "$S/acme/web/space.yml"
   agm --json guard check "$S/acme/web/site/x"
   [ "$(jr "$output" '.verdict + " " + .level')" = "block block" ]
   agm --json guard show acme/web
   [ "$(jr "$output" '.from + " " + (.loosened | length | tostring)')" = "acme 1" ]
   # in the root space, where nothing above states it: off there
   sleep 1
-  printf 'agents: {hooks: {before-edit: off}}\n' > "$S/acme/space.yml"
+  printf 'agm: {hooks: {before-edit: off}}\n' > "$S/acme/space.yml"
   agm --json guard check "$S/acme/web/site/x"
   [ "$(jr "$output" '.verdict + " " + .level')" = "allowed off" ]
   agm --json guard show acme/web
@@ -249,8 +249,8 @@ STUB
 }
 
 @test "__section_check: each space's own guard level as a policy layer and what is wrong, from stdin; no wsm called" {
-  local in='[{"space":"a","sections":{"agents":{"hooks":{"before-edit":{"guard":{"level":"warn","except":["x","a/d","b/c"]}}}}}},
-    {"space":"a/e","sections":{"agents":{"maintainer":{},"hooks":{"before-edit":"off","idle":{"bogus":1}}}}},
+  local in='[{"space":"a","sections":{"agm":{"hooks":{"before-edit":{"guard":{"level":"warn","except":["x","a/d","b/c"]}}}}}},
+    {"space":"a/e","sections":{"agm":{"agents":{"maintainer":{}},"hooks":{"before-edit":"off","idle":{"bogus":1}}}}},
     {"space":"b","sections":{}}]'
   printf '#!/usr/bin/env bash\ntouch "%s/wsm-called"\n' "$FX" > "$T/bin/wsm"
   run --separate-stderr "$HOME/.local/bin/agm" __section_check <<< "$in"
@@ -258,14 +258,14 @@ STUB
   [ "$(wc -l <<< "$output" | tr -d ' ')" = 3 ]
   local a e b
   a=$(grep '"space":"a"' <<< "$output") e=$(grep '"space":"a/e"' <<< "$output") b=$(grep '"space":"b"' <<< "$output")
-  [ "$(jr "$a" '.layer.agents.hooks."before-edit".guard.level')" = warn ]
+  [ "$(jr "$a" '.layer.agm.hooks."before-edit".guard.level')" = warn ]
   # an id of its own is its own; another space's is wrong, naming that space
   [ "$(jr "$a" '.errors | length')" = 1 ]
-  [ "$(jr "$a" '.errors[0].field')" = agents.hooks.before-edit.guard.except ]
+  [ "$(jr "$a" '.errors[0].field')" = agm.hooks.before-edit.guard.except ]
   [[ "$(jr "$a" '.errors[0].message')" == "b/c is the space b's repository, not a's: "*"it goes in b's space.yml" ]]
   # before-edit: off is the level off
-  [ "$(jr "$e" '.layer.agents.hooks."before-edit".guard.level')" = off ]
-  [ "$(jr "$e" '.errors[0].field + " " + .errors[0].message')" = "agents.hooks.idle.bogus not an action (read, run, deliver, notify, guard)" ]
+  [ "$(jr "$e" '.layer.agm.hooks."before-edit".guard.level')" = off ]
+  [ "$(jr "$e" '.errors[0].field + " " + .errors[0].message')" = "agm.hooks.idle.bogus not an action (read, run, deliver, notify, guard)" ]
   [ "$(jr "$b" '.layer | length')" = 0 ] && [ "$(jr "$b" '.errors | length')" = 0 ]
   [ ! -e "$FX/wsm-called" ]
 }

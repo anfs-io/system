@@ -1,0 +1,30 @@
+# pmm's block of space.yml (pmm:): the machines it works with (the space-sections contract,
+# lib/anfs/sections.sh; anfs-98gdy). Its title is the comment wsm writes above the block (`# pmm:
+# <title>`); its properties are in the order the block's keys are written.
+#
+# JSON Schema (draft 2020-12), written in YAML, the part wsm's space.yml schema reads (lib/anfs/
+# schema.sh): type (one), enum, pattern (written so ERE reads it as ECMA-262 does), minLength,
+# properties, additionalProperties: false, required, items, and oneOf whose branches differ by
+# type. wsm composes it into space.yml's schema at properties.pmm; `wsm validate` checks the block
+# against it. Anything else in it is for the forms and editors only.
+#
+# Who reads what: wsm ls --json shows it (sections.pmm); nothing starts the machines for the space:
+# pmm up does.
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://raw.githubusercontent.com/anfs-io/system/main/packages/pmm/section.schema.yml
+title: the machines the space works with
+type: object
+additionalProperties: false
+properties:
+  machines:
+    title: Machines
+    description: >-
+      The machines the space works with: references to pmm's (a name or source/name). Shown by
+      wsm ls --json's sections, never started: pmm up does.
+    type: array
+    default: []
+    items:
+      type: string
+      pattern: "^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$"
+      examples: [debian-13, anfs/debian-13]
+      x-anfs-choices: pmm

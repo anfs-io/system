@@ -10,11 +10,11 @@
 # looser value over them); the machine's overrides (hooks.override.yml, AGM_HOOKS=off,
 # AGM_HOOKS_OFF, AGM_GUARD_LEVEL) are the person's escape, over every space's policy.
 #
-# <path>: yq's, in space.yml (a tool whose cascade is mounted deeper takes its own part: agm's
-# hooks cascade is agents.hooks, so .before-edit.guard.level). <values>: a scalar's, loosest
+# <path>: yq's, in space.yml, under its package's block (anfs-98gdy; a tool whose cascade is
+# mounted deeper takes its own part: agm's hooks cascade is agm.hooks, so .before-edit.guard.level). <values>: a scalar's, loosest
 # first; any other value is not compared (the key's own check says it is wrong). <by>: the tool
 # that applies the stricter value: agm in its own cascade; anfsd from wsm policy ls (the spaces'
-# layers merged here, anfs-30w1u); - when none does yet (wsm validate says a loosening as an error
+# layers merged here, anfs-30w1u; its field the path without the dot: anfsd.approvals.merge); - when none does yet (wsm validate says a loosening as an error
 # then: the value is not held to by its reader).
 #
 # Named by the item, not here yet: tsm's checks (none in a space.yml today); the update policy
@@ -22,7 +22,7 @@
 # organisation layer to loosen it yet; its keys come here with the organisation's layer,
 # anfs-ewjz8).
 
-.agents.hooks.before-edit.guard.level  off warn block  agm
-.approvals.merge                       auto person     anfsd
-.approvals.install                     auto person     anfsd
-.approvals.push                        auto person     anfsd
+.agm.hooks.before-edit.guard.level  off warn block  agm
+.anfsd.approvals.merge              auto person     anfsd
+.anfsd.approvals.install            auto person     anfsd
+.anfsd.approvals.push               auto person     anfsd

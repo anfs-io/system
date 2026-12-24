@@ -1,10 +1,10 @@
 #!/usr/bin/env bats
-# wsm and the coordinator (agents/06b, 06b2): each space's coordinator: is recorded by wsm install
+# wsm and the coordinator (agents/06b, 06b2): each space's agm.agents.coordinator is recorded by wsm install
 # beside the role's lease (coordinator.policy, read by the harness's adapter: Claude Code's is
 # anfs/claude's), the default a coordinator; wsm ls notes an outdated one; remove deletes it. wsm
 # writes no Claude Code settings, the person's ~/.claude/settings.json or a space's. sh/20-tools/wsm.sh
 # exports no spaces' home (the adapter derives it from XDG), in bash and zsh. wsm wait takes the
-# wake set and window from coordinator:. Each space's anfs: (enabled|none) is recorded beside it
+# wake set and window from agm.agents.coordinator. Each space's wsm.anfs (enabled|none) is recorded beside it
 # (anfs.policy), and lease.sh's anfs_space_enabled answers for every adapter, wsm's WSM_ANFS the
 # machine's default (agents/06's anfs-key, wsm-d).
 # Run: bats packages/wsm/tests/coordinator.bats
@@ -39,7 +39,7 @@ EOF
   [ ! -e "$BATS_TEST_TMPDIR/asked" ] || { cat "$BATS_TEST_TMPDIR/asked"; false; }
 }
 
-# --- coordinator: ------------------------------------------------------------------------------
+# --- agm.agents.coordinator ------------------------------------------------------------------------------
 
 @test "install records the policy beside the lease: a coordinator by default, none, arm: task; no space settings file" {
   space_def acme <<<$'id: acmeroot22\nrepositories: []'
@@ -52,16 +52,16 @@ EOF
   [ "$(ls_field acme coordinator)" = ok ]
   run wsm install acme
   [[ "$output" == *"coordinator: claude hooks (up to date)"* ]]
-  space_def acme <<<$'id: acmeroot22\ncoordinator: none'
+  space_def acme <<<$'id: acmeroot22\nagm: {agents: {coordinator: {harness: none}}}'
   [ "$(ls_field acme coordinator)" = outdated ]
   [[ "$(ls_field acme note)" == *"coordinator outdated"* ]]
   [ "$(ls_field acme status)" = partial ]
   wsm install acme >/dev/null
   [ "$(cat "$P")" = none ]
-  space_def acme <<<$'id: acmeroot22\ncoordinator: {harness: claude, wake: [report.created, "run.*"], window: 10s, arm: task}'
+  space_def acme <<<$'id: acmeroot22\nagm: {agents: {coordinator: {harness: claude, wake: [report.created, "run.*"], window: 10s, arm: task}}}'
   wsm install acme >/dev/null
   [ "$(cat "$P")" = "claude task" ]
-  space_def acme <<<$'id: acmeroot22\n---\ncoordinator: claude'
+  space_def acme <<<$'id: acmeroot22\n---\nagm: {agents: {coordinator: {harness: claude}}}'
   wsm install acme >/dev/null
   [ "$(cat "$P")" = "claude hooks" ]
   # remove: the policy goes with the space
@@ -76,7 +76,7 @@ EOF
   run wsm show acme
   [ "$status" -eq 0 ]
   [[ "$output" == *$'Policy:\n  coordinator: claude  # wsm\'s default\n  anfs: enabled  # wsm\'s default\n'* ]]
-  [[ "$output" == *$'Recorded at install, against the policy now:\n  - coordinator: claude hooks (the policy: claude hooks)\n  - anfs: unset (space.yml\'s anfs: unset, the adapter takes WSM_ANFS)'* ]]
+  [[ "$output" == *$'Recorded at install, against the policy now:\n  - coordinator: claude hooks (the policy: claude hooks)\n  - anfs: unset (space.yml\'s wsm.anfs: unset, the adapter takes WSM_ANFS)'* ]]
   run wsm show acme --json
   [ "$(yq -p json -o json -I0 '[.merged.values, .merged.provenance]' <<< "$output")" = '[{"coordinator":"claude","anfs":"enabled"},{".coordinator":"default",".anfs":"default"}]' ]
   [ "$(yq -p json -r '[.merged.layers[] | .label] | join(",")' <<< "$output")" = "wsm's default,space.yml" ]
@@ -90,24 +90,24 @@ EOF
   [[ "$output" == *$'  anfs: enabled  # WSM_ANFS (the environment)\n'* ]]
   rm "$WSM_CONFIG_HOME/wsm.local.env"
   # the space's own, whole: a map replaces the default; the record is outdated until install
-  space_def acme <<<$'id: acmeroot22\ncoordinator: {harness: claude, arm: task}\nanfs: none'
+  space_def acme <<<$'id: acmeroot22\nwsm: {anfs: none}\nagm: {agents: {coordinator: {harness: claude, arm: task}}}'
   run wsm show acme
   [[ "$output" == *$'Policy:\n  coordinator:  # space.yml\n    harness: claude\n    arm: task\n  anfs: none  # space.yml\n'* ]]
   [[ "$output" == *"  - coordinator: claude hooks (the policy: claude task)"* ]]
-  [[ "$output" == *"  - anfs: unset (space.yml's anfs: none)"* ]]
+  [[ "$output" == *"  - anfs: unset (space.yml's wsm.anfs: none)"* ]]
   run wsm show acme --json
   [ "$(yq -p json -o json -I0 '[.merged.values.coordinator, .merged.provenance[".coordinator"]]' <<< "$output")" = '[{"harness":"claude","arm":"task"},"space"]' ]
 }
 
 @test "unknown keys or values warn and are recorded as none" {
   local y
-  for y in 'coordinator: {harness: claude, colour: red}' 'coordinator: {harness: acme-agent}' \
-           'coordinator: acme-agent' 'coordinator: {harness: claude, arm: later}' \
-           'coordinator: {harness: claude, wake: report.created}' 'coordinator: {harness: claude, window: soon}'; do
-    space_def acme <<<"id: acmeroot22"$'\n'"$y"
+  for y in '{harness: claude, colour: red}' '{harness: acme-agent}' \
+           'acme-agent' '{harness: claude, arm: later}' \
+           '{harness: claude, wake: report.created}' '{harness: claude, window: soon}'; do
+    space_def acme <<<"id: acmeroot22"$'\n'"agm: {agents: {coordinator: $y}}"
     run wsm install acme
     [ "$status" -eq 0 ]
-    [[ "$output" == *"acme: coordinator: "*"treated as none"* ]] || { echo "$y: $output"; false; }
+    [[ "$output" == *"acme: agm.agents.coordinator: "*"treated as none"* ]] || { echo "$y: $output"; false; }
     [ "$(cat "$P")" = none ] || { echo "$y"; false; }
   done
 }
@@ -124,10 +124,10 @@ EOF
   [ ! -e "$P" ]
 }
 
-@test "wsm wait: the coordinator's wake set and window from coordinator:, --type and --window still win" {
+@test "wsm wait: the coordinator's wake set and window from agm.agents.coordinator, --type and --window still win" {
   PATH="$(dirname "$(command -v bash)"):$(dirname "$(command -v yq)"):/usr/bin:/bin:/usr/sbin:/sbin"
   export PATH USER=tester TMPDIR="$BATS_TEST_TMPDIR" ANFS_EVENT_LOG=on
-  space_def acme <<<$'id: acmeroot22\ncoordinator: {harness: claude, wake: [deploy.done], window: 1s}'
+  space_def acme <<<$'id: acmeroot22\nagm: {agents: {coordinator: {harness: claude, wake: [deploy.done], window: 1s}}}'
   wsm install acme >/dev/null
   cd "$SPACES/acme"
   sleep 1000 3>&- & local hp=$!
@@ -160,7 +160,7 @@ EOF
   [ "$(cat "$HOME/.claude/settings.json")" = '{ "permissions": oops' ]
 }
 
-# --- anfs: (agents/06's anfs-key) -----------------------------------------------------------------
+# --- wsm.anfs (agents/06's anfs-key) -----------------------------------------------------------------
 
 @test "anfs: install records it beside the policy (enabled, none), absent records nothing; ls says outdated; remove deletes it" {
   local A="$ANFS_STATE_HOME/leases/acmeroot22/anfs.policy"
@@ -168,7 +168,7 @@ EOF
   run wsm install acme
   [ "$status" -eq 0 ] && [[ "$output" != *"anfs:"* ]] || { echo "$output"; false; }
   [ ! -e "$A" ] && [ -e "$P" ]
-  space_def acme <<<$'id: acmeroot22\nanfs: none'
+  space_def acme <<<$'id: acmeroot22\nwsm: {anfs: none}'
   [ "$(ls_field acme coordinator)" = outdated ]
   [[ "$(ls_field acme note)" == *"coordinator outdated"* ]]
   run wsm install -n acme
@@ -178,7 +178,7 @@ EOF
   [ "$(cat "$A")" = none ] && [ "$(ls_field acme coordinator)" = ok ]
   run wsm install acme
   [[ "$output" == *"anfs: none (up to date)"* ]]
-  space_def acme <<<$'id: acmeroot22\nanfs: enabled\ncoordinator: none'
+  space_def acme <<<$'id: acmeroot22\nwsm: {anfs: enabled}\nagm: {agents: {coordinator: {harness: none}}}'
   wsm install acme >/dev/null
   [ "$(cat "$A")" = enabled ] && [ "$(cat "$P")" = none ]
   # taken out of space.yml: the record goes (the machine's default)
@@ -187,7 +187,7 @@ EOF
   run wsm install acme
   [[ "$output" == *"anfs: unset (the machine's WSM_ANFS)"* ]] || { echo "$output"; false; }
   [ ! -e "$A" ] && [ "$(ls_field acme coordinator)" = ok ]
-  space_def acme <<<$'id: acmeroot22\nanfs: none'
+  space_def acme <<<$'id: acmeroot22\nwsm: {anfs: none}'
   wsm install acme >/dev/null
   wsm remove -y acme >/dev/null
   [ ! -e "$A" ] && [ ! -e "$P" ] && [ ! -d "${A%/*}" ]
@@ -195,23 +195,23 @@ EOF
 
 @test "anfs: a value other than enabled or none warns, in install and ls, and is recorded as none" {
   local A="$ANFS_STATE_HOME/leases/acmeroot22/anfs.policy" y
-  for y in 'anfs: off' 'anfs: true' 'anfs: {on: 1}' 'anfs: ""' 'anfs: [enabled]'; do
-    space_def acme <<<"id: acmeroot22"$'\n'"$y"
+  for y in off true '{on: 1}' '""' '[enabled]'; do
+    space_def acme <<<"id: acmeroot22"$'\n'"wsm: {anfs: $y}"
     run wsm install acme
     [ "$status" -eq 0 ]
-    [[ "$output" == *"acme: anfs: is enabled or none: treated as none"* ]] || { echo "$y: $output"; false; }
+    [[ "$output" == *"acme: wsm.anfs: is enabled or none: treated as none"* ]] || { echo "$y: $output"; false; }
     [ "$(cat "$A")" = none ] || { echo "$y"; false; }
     run wsm ls
-    [ "$status" -eq 0 ] && [[ "$output" == *"acme: anfs: is enabled or none: treated as none"* ]] || { echo "$y: $output"; false; }
+    [ "$status" -eq 0 ] && [[ "$output" == *"acme: wsm.anfs: is enabled or none: treated as none"* ]] || { echo "$y: $output"; false; }
   done
-  space_def acme <<<$'id: acmeroot22\nanfs: enabled'
+  space_def acme <<<$'id: acmeroot22\nwsm: {anfs: enabled}'
   wsm install acme >/dev/null
   run wsm ls
   [[ "$output" != *"anfs:"* ]]
 }
 
 @test "anfs: wsm id --new records it with the policy for an installed space" {
-  NOID=1 space_def acme <<<'anfs: none'
+  NOID=1 space_def acme <<<'wsm: {anfs: none}'
   wsm install acme >/dev/null
   [ ! -d "$ANFS_STATE_HOME/leases" ]
   run wsm id --new acme

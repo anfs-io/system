@@ -3,7 +3,7 @@
 #
 # A report is a source resource, reports/<name>/report.md (Markdown: its settings in the front
 # matter, what the narrative is told in the body), found in the sources by priority. A space runs
-# the ones its space.yml names (reports:, rsm's key), each an entry that may give the
+# the ones its space.yml names (rsm.reports, its block), each an entry that may give the
 # resource's settings again. Every report runs one process over a window, from where the last
 # report of the entry ended (its front matter's window.to) to now:
 #
@@ -78,7 +78,7 @@ cli_cmd show "One report resource: its settings and where it is" --arg "report" 
   --detail "report:Name source path title description audience reads[] checks[] waits since appendix severity{} shadows[]" --grant read
 cli_cmd space "The reports a space runs: ENTRY REPORT AUDIENCE READS LAST
 
-The store's space.yml's reports: entries, each a resource with its
+The store's space.yml's rsm.reports entries, each a resource with its
 settings given again; LAST is where its last report ended (-: none yet).
 The store: --store's, --space's or --repo's, else the current directory's." \
   --opt "--store name: The store, by its label (dsm store list)" \
@@ -177,7 +177,7 @@ cli_help_epilogue() {
   echo "Resources and entries: rsm help reports. The narrative: rsm help narrative."
 }
 
-cli_topic reports "Report resources, a space's reports: entries, their settings"
+cli_topic reports "Report resources, a space's rsm.reports entries, their settings"
 cli_topic narrative "The narrative command's contract (RSM_NARRATIVE)"
 
 topic_reports() {
@@ -186,14 +186,15 @@ A report is a source resource: reports/<name>/report.md, its settings
 in the front matter and, in the body, what the narrative is told (the
 reader, the sections). The highest-priority source's wins (rsm list).
 
-A space runs the ones its space.yml names:
+A space runs the ones its space.yml names, in its rsm: block:
 
-  reports:
-    - name: weekly              the entry (its reports' file names end so)
-      report: weekly-summary    the resource (default: name)
-      repos: [core, runtime]    narrowed from the space's (default all)
-    - name: rollup              a parent's: its subspaces' reports
-      subspaces: [marketing]    by space name (default every one below)
+  rsm:
+    reports:
+      - name: weekly            the entry (its reports' file names end so)
+        report: weekly-summary  the resource (default: name)
+        repos: [core, runtime]  narrowed from the space's (default all)
+      - name: rollup            a parent's: its subspaces' reports
+        subspaces: [marketing]  by space name (default every one below)
 
 A name no entry has, but a resource has, runs that resource as it is.
 Settings, in the resource or again in an entry (the entry's win):
@@ -329,7 +330,7 @@ complete_entry() {
 # The entry <name> of the store in use (_rs_entry), or a usage error naming what there is
 _rs_entry_or_fail() {
   _rs_entry "$1" ||
-    anfs_fail_next "$EX_NOTFOUND" "rsm space" "$1: no entry of ${RS_SPACE:-the space}'s reports:, and no report of that name (rsm list)"
+    anfs_fail_next "$EX_NOTFOUND" "rsm space" "$1: no entry of ${RS_SPACE:-the space}'s rsm.reports, and no report of that name (rsm list)"
 }
 
 # The facts of RE_NAME's window [RS_START, RS_END) into <file>, with the misses: the last

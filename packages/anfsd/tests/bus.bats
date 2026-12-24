@@ -177,7 +177,7 @@ JSON
   chmod +x "$T/bin/acme-agent" "$T/bin/agy"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
-  [ "${lines[5]}" = "dispatch	fail	2 rules loaded, 1 disabled, 1 off (dispatcher: none), 1 invalid (agm rules); 1 working, 2 queued, 2 held" ]
+  [ "${lines[5]}" = "dispatch	fail	2 rules loaded, 1 disabled, 1 off (anfsd.dispatcher: none), 1 invalid (agm rules); 1 working, 2 queued, 2 held" ]
   [ "${lines[6]}" = "harness acme-agent	ok	$T/bin/acme-agent, 2.1.296 (Acme Agent)" ]
   [ "${lines[7]}" = "harness widget-agent	fail	widget-agent is not on PATH (a rule uses it)" ]
   [ "${lines[8]}" = "harness antigravity	ok	$T/bin/agy, version not asked: agy --version hangs" ]
@@ -562,7 +562,7 @@ n2" ]
   # the rules the spaces turn on (anfsd v0.10.0): none said so, else counted
   printf '{"state":"ok","via":"terminal-notifier","day":"%s","sent":1,"rules":0}\n' "$(date +%F)" > "$AS/notify.json"
   ANFS_SERVICE_OS=macos bus status
-  [ "${lines[7]}" = "notify	ok	terminal-notifier, 1 sent today; no space turns any on (rules: - {on: <type>, notify: person})" ]
+  [ "${lines[7]}" = "notify	ok	terminal-notifier, 1 sent today; no space turns any on (anfsd.rules: - {on: <type>, notify: person})" ]
   printf '{"state":"ok","via":"terminal-notifier","day":"%s","sent":1,"rules":2}\n' "$(date +%F)" > "$AS/notify.json"
   ANFS_SERVICE_OS=macos bus status
   [ "${lines[7]}" = "notify	ok	terminal-notifier, 1 sent today; 2 rules" ]
@@ -810,7 +810,7 @@ DVM
   echo '[]' > "$T/agm.json"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [ "${lines[9]}" = "agents	ok	none declared (a space.yml's agents: <role>: {run: always}; agm up)" ]
+  [ "${lines[9]}" = "agents	ok	none declared (a space.yml's agm.agents.<role>: {run: always}; agm up)" ]
   cat > "$T/agm.json" <<'JSON'
 [{"agent":"acme/coordinator","status":"running","spent":"0.73 of 2.00","space":"acme","role":"coordinator"},
  {"agent":"acme/writer","status":"not started","spent":"-","space":"acme","role":"writer"},

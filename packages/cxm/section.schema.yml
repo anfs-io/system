@@ -1,0 +1,73 @@
+# cxm's block of space.yml (cxm:): what its context gathers, and when (the space-sections contract,
+# lib/anfs/sections.sh; anfs-98gdy). Its title is the comment wsm writes above the block (`# cxm:
+# <title>`); its properties are in the order the block's keys are written.
+#
+# JSON Schema (draft 2020-12), written in YAML, the part wsm's space.yml schema reads (lib/anfs/
+# schema.sh): type (one), enum, pattern (written so ERE reads it as ECMA-262 does), minLength,
+# properties, additionalProperties: false, required, items, and oneOf whose branches differ by
+# type. wsm composes it into space.yml's schema at properties.cxm; `wsm validate` checks the block
+# against it. Anything else in it is for the forms and editors only.
+#
+# Who reads what: cxm (cxm list, show, validate, gather; cxm new writes the block); cxm validate
+# says what is wrong in cxm's words.
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://raw.githubusercontent.com/anfs-io/system/main/packages/cxm/section.schema.yml
+title: what the space's context gathers
+type: object
+additionalProperties: false
+properties:
+  context:
+    title: Context
+    description: >-
+      What the space's context gathers (cxm's): schedule (none, every 6h, daily 06:00, weekly mon
+      06:00; anfsd runs it), since (the window, 14d), repos, events, composition, reports,
+      max_lines (CONTEXT.md's length): cxm help contexts. cxm validate checks it.
+    type: object
+    additionalProperties: false
+    properties:
+      schedule:
+        title: Schedule
+        description: When anfsd gathers it (cxm gather --due -a); none, by hand.
+        type: string
+        pattern: "^(none|every [0-9]+[mhd]|daily ([01][0-9]|2[0-3]):[0-5][0-9]|weekly (mon|tue|wed|thu|fri|sat|sun) ([01][0-9]|2[0-3]):[0-5][0-9])$"
+        default: none
+        examples: [none, "daily 06:00", "every 6h", "weekly mon 06:00"]
+      since:
+        title: Window
+        description: How far back it reads, before now.
+        type: string
+        pattern: "^[0-9]+[hdw]$"
+        default: 14d
+        examples: [14d, 2w, 48h]
+      repos:
+        title: Repos
+        description: The space's repos it reads, all or a list of them.
+        default: all
+        oneOf:
+          - {title: All, type: string, enum: [all]}
+          - {title: Some, type: array, items: {type: string, minLength: 1}}
+      events:
+        title: Events
+        description: The event types counted (empty, all).
+        type: array
+        default: []
+        items: {type: string, minLength: 1}
+        examples: [[approval.requested]]
+      composition:
+        title: Composition
+        description: Whether it says what the repos are made of (languages, manifests, topics).
+        type: boolean
+        default: true
+      reports:
+        title: Reports
+        description: The latest report of each rsm entry (true), none (false), or of these entries.
+        default: true
+        oneOf:
+          - {title: All or none, type: boolean}
+          - {title: These entries, type: array, items: {type: string, minLength: 1}}
+      max_lines:
+        title: Lines at most
+        description: CONTEXT.md's length at most, from 10 to 400.
+        type: integer
+        default: 60
+        examples: [60]

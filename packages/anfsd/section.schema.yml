@@ -1,0 +1,55 @@
+# anfsd's block of space.yml (anfsd:): what an event starts in the space (its rules), who answers
+# each step that lands a run's work, what a dispatched run may reach beyond its job, the suites run
+# after a merge and whether anfsd dispatches the space at all (the space-sections contract,
+# lib/anfs/sections.sh; anfs-98gdy). Its title is the comment wsm writes above the block
+# (`# anfsd: <title>`); its properties are in the order the block's keys are written. anfsd has no
+# `section` command: wsm new leaves the block out, wsm validate checks it against this schema.
+#
+# JSON Schema (draft 2020-12), written in YAML, the part wsm's space.yml schema reads (lib/anfs/
+# schema.sh): type (one), enum, pattern (written so ERE reads it as ECMA-262 does), minLength,
+# properties, additionalProperties: false, required, items, and oneOf whose branches differ by
+# type. Anything else in it is for the forms and editors only. What a rule says is checked by
+# anfsd's one parser (agm rules lists them, and why one is invalid), not here. The old dispatch:
+# and notify: are no keys of the block (additionalProperties: false refuses them): a rule is
+# rules: - {on, wake} or {on, notify: person}.
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://raw.githubusercontent.com/anfs-io/system/main/packages/anfsd/section.schema.yml
+title: what an event starts, who approves landing it, what a dispatched run may reach
+type: object
+additionalProperties: false
+properties:
+  approvals:
+    title: Approvals
+    description: >-
+      Who answers each step that lands a run's work: person, or auto (anfsd). In force only once
+      the person accepts it at a terminal. A policy (lib/anfs/policies): a subspace inherits each
+      step a space above states and may tighten it (auto to person), never loosen it (a looser
+      one is not applied: wsm policy ls, wsm validate).
+    type: object
+    properties:
+      merge: {title: Merge, type: string, enum: [person, auto], default: person}
+      install: {title: Install, type: string, enum: [person, auto], default: person}
+      push: {title: Push, type: string, enum: [person, auto], default: person}
+  access:
+    title: Access
+    description: Beyond the job, what this space's dispatched agents may reach ({path, mode}).
+    type: array
+  rules:
+    title: Rules
+    description: >-
+      What an event does: on: <event>, then wake: <role> (a dispatched run of agm.agents' role;
+      agm rules lists them, and why one is invalid) or notify: person (you are told of it; none
+      until a rule says so).
+    type: array
+  post_merge:
+    title: Suite after a merge
+    description: >-
+      A source's suite, run by anfsd on its main each time main moves ({<org>/<source>:
+      [argv...]}, keyed by the source's id: anfs/kernel).
+    type: object
+  dispatcher:
+    title: Dispatcher
+    description: Whether anfsd dispatches the space, or another tool does.
+    type: string
+    enum: [anfsd, none]
+    default: anfsd

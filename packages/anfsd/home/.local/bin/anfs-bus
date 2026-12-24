@@ -439,7 +439,7 @@ _bus_status_dispatch() {
   (( unavail == 0 )) || st=unavailable
   (( invalid == 0 )) || st=fail
   _bus_spend
-  _bus_row dispatch "$st" "$loaded rules loaded, $disabled disabled, $( (( off == 0 )) || echo "$off off (dispatcher: none), ")$( (( unavail == 0 )) || echo "$unavail unavailable here ($why), ")$invalid invalid$( (( invalid + unavail == 0 )) || echo ' (agm rules)'); $working working, $queued queued, $held held${REPLY:+; $REPLY}"
+  _bus_row dispatch "$st" "$loaded rules loaded, $disabled disabled, $( (( off == 0 )) || echo "$off off (anfsd.dispatcher: none), ")$( (( unavail == 0 )) || echo "$unavail unavailable here ($why), ")$invalid invalid$( (( invalid + unavail == 0 )) || echo ' (agm rules)'); $working working, $queued queued, $held held${REPLY:+; $REPLY}"
   # the pause flag (agm pause, or anfsd's breaker): no run starts while it is there
   [[ ! -f "$ANFSD_STATE_HOME/paused" ]] || _bus_row pause paused "$(head -n 1 "$ANFSD_STATE_HOME/paused") (agm resume)"
   while IFS= read -r h; do
@@ -506,7 +506,7 @@ _bus_status_notify() {
   # what the spaces turn on (an anfsd before anfs-hgiui writes no rules)
   case "$rules" in
     -) on="" ;;
-    0) on="; no space turns any on (rules: - {on: <type>, notify: person})" ;;
+    0) on="; no space turns any on (anfsd.rules: - {on: <type>, notify: person})" ;;
     1) on="; 1 rule" ;;
     *) on="; $rules rules" ;;
   esac
@@ -613,7 +613,7 @@ _bus_status_agents() {
     [[ "$spent" == - ]] || d+=", ${spent/#-/0.00} USD"
     det[$sp]+="${det[$sp]:+; }$d"
   done < <(yq -p json -oy -r '.[] | [.space, .role, .status, (.spent // "-")] | map((. // "-") | tostring) | @tsv' <<< "$json" 2>/dev/null)
-  if (( ${#order[@]} == 0 )); then _bus_row agents ok "none declared (a space.yml's agents: <role>: {run: always}; agm up)"; return; fi
+  if (( ${#order[@]} == 0 )); then _bus_row agents ok "none declared (a space.yml's agm.agents.<role>: {run: always}; agm up)"; return; fi
   for sp in "${order[@]}"; do
     case "${bad[$sp]}" in
       0) _bus_row "agents $sp" ok "${det[$sp]}" ;;

@@ -193,7 +193,7 @@ YML
   run wsm repo ls --json
   local json="$output"
   run yq -p json -r '.[0] | keys | join(" ")' <<< "$json"
-  [ "$output" = "repository status url ahead space path dir role name source source_dir" ]
+  [ "$output" = "repository status url ahead space path dir name source source_dir" ]
   run yq -p json -r '.[] | select(.space == "acme/main/tech") | .path + " " + .dir' <<< "$json"
   [ "$output" = "repos/alpha $SPACES/acme/main/tech/repos/alpha" ]
   run yq -p json -r '.[] | select(.space == "acme/spikes/tech") | .dir | tag' <<< "$json"
@@ -223,13 +223,13 @@ YML
 repositories:
   - url: $a
     path: alpha
-containers: [web]
+pcm: {containers: [web]}
 YML
   run wsm show acme/main/tech --json
   [ "$status" -eq 0 ]
   local json="$output"
-  [ "$(yq -p json -r 'keys | join(" ")' <<< "$json")" = "space state status dir note id coordinator next reason parent stamp sections files links containers machines skills repos merged settings recorded space_yml" ]
-  [ "$(yq -p json -r '[.space, .status, .containers[0], (.repos | map(.repository + "=" + .status) | join(","))] | join(" ")' <<< "$json")" = "acme/main/tech not installed web acme/main/tech/alpha=not installed" ]
+  [ "$(yq -p json -r 'keys | join(" ")' <<< "$json")" = "space state status dir note id coordinator next reason parent stamp sections files links skills repos merged settings recorded space_yml" ]
+  [ "$(yq -p json -r '[.space, .status, .sections.pcm.containers[0], (.repos | map(.repository + "=" + .status) | join(","))] | join(" ")' <<< "$json")" = "acme/main/tech not installed web acme/main/tech/alpha=not installed" ]
   [[ "$(yq -p json -r '.space_yml' <<< "$json")" == "id: "*$'\n# a comment kept\n'* ]]
   wsm install acme/main/tech >/dev/null
   run wsm show acme/main/tech --json
@@ -238,12 +238,12 @@ YML
   [ "$status" -eq 0 ]
   [[ "$output" == "Name: acme/main/tech"* && "$output" == *"Repositories:"* && "$output" == *"space.yml:"* ]]
   # a space.yml of two documents (an id: written above a ---) is one space still
-  printf 'id: abcdefghij\n---\ncontainers: [db]\n' > "$BATS_TEST_TMPDIR/srcs/acme/spaces/main/tech/space.yml"
+  printf 'id: abcdefghij\n---\npcm: {containers: [db]}\n' > "$BATS_TEST_TMPDIR/srcs/acme/spaces/main/tech/space.yml"
   run wsm show acme/main/tech --json
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -r '.id + " " + .containers[0]' <<< "$output")" = "abcdefghij db" ]
+  [ "$(yq -p json -r '.id + " " + .sections.pcm.containers[0]' <<< "$output")" = "abcdefghij db" ]
   run wsm ls acme/main/tech --json
-  [ "$(yq -p json -r '.[0].containers[0]' <<< "$output")" = db ]
+  [ "$(yq -p json -r '.[0].sections.pcm.containers[0]' <<< "$output")" = db ]
   # one space, never a prefix; one not defined is 1
   run wsm show acme/main/
   [ "$status" -eq 64 ]

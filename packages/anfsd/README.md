@@ -3,14 +3,14 @@
 anfsd, the anfs service (anfs-io/runtime, Go), run as a service of yours, and `anfs bus` (the runs,
 rules and pause are agm's: `agm run ls`, `agm rules`, `agm pause`; the approvals and unhandled work
 are messages, answered with `agm message`). anfsd ships every line of the event log (`~/.local/state/anfs/events/`) to the NATS stream
-`ANFS`, exactly once per event id; runs the dispatch rules of the installed spaces (`rules:` in
-`space.yml`, each `on:` an event and `wake: <role>`; the old `dispatch:` is read, with a warning,
-while a space has no `rules:`: `wsm migrate` rewrites it), each run an agent CLI in its own job, supervised, and lands what a run committed as
-the person approves each step (`land:`, `approvals:`; `agm message answer`); and follows `podman events`, writing what containers and
+`ANFS`, exactly once per event id; runs the dispatch rules of the installed spaces (`anfsd.rules` in
+`space.yml`, each `on:` an event and `wake: <role>`, a role of `agm.agents`; the old `dispatch:` is
+refused: `wsm migrate` rewrites it), each run an agent CLI in its own job, supervised, and lands what a run committed as
+the person approves each step (`land:`, `anfsd.approvals`; `agm message answer`); and follows `podman events`, writing what containers and
 pods do as `container.*` and `pod.*` events in the machine scope; and records what other layers
 publish to NATS directly (its consumer `anfsd-recorder`) into `<scope>/<YYYY-MM>.bus.jsonl` beside
 the spool's month file, so the files stay the complete record; and tells you, through `anfs
-notify`, of the events a space turns on (`rules:`'s `notify: person`; none until one does). Every event follows the event
+notify`, of the events a space turns on (`anfsd.rules`' `notify: person`; none until one does). Every event follows the event
 spec, https://github.com/anfs-io/events (`anfs validate events` runs `anfsd validate` over the
 log). AGENTS.md, "The bus" and "Dispatch"; the code and its own
 docs are in anfs-io/runtime.
@@ -82,7 +82,7 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   requests, removed once handled), `approvals/<id>/` (`approval.json`, `commits.txt`,
   `diffstat.txt`, `verify.log`, `step.log`, `answer.json`: `agm message`), `inbox/summary.json`
   (what waits on the person, per space: `agm message summary`), `policy/<space id>.json`
-  (the `approvals:` in force, as the person last accepted it), `podman.json` (podman's state for `anfs
+  (the `anfsd.approvals` in force, as the person last accepted it), `podman.json` (podman's state for `anfs
   bus status`: connected, away with the error and the next try, or off), `session-watch.json` and
   `session-watch.log` (the `agm session watch` anfsd keeps running, `ANFSD_WATCH`: its state for
   `anfs bus status` and its output), `notify.json` (the
@@ -139,13 +139,14 @@ the install had).
 ## Notifications
 
 Notifications are off until a space turns them on (from anfsd v0.50.0). A space names the events
-it wants you told of in its `space.yml`'s `rules:`:
+it wants you told of in its `space.yml`'s `anfsd.rules`:
 
 ```yaml
-rules:
-  - {on: approval.requested, notify: person}          # an approval waiting on you
-  - {on: run.resolved, notify: person}                # what came of the work a run did
-  - {name: nas-failed, on: {type: site.failed, subject: "home/hosts/*"}, notify: person}
+anfsd:
+  rules:
+    - {on: approval.requested, notify: person}          # an approval waiting on you
+    - {on: run.resolved, notify: person}                # what came of the work a run did
+    - {name: nas-failed, on: {type: site.failed, subject: "home/hosts/*"}, notify: person}
 ```
 
 `on:` is what a `wake:` rule takes (a type glob, `subject`, `data`, `space`). anfsd's notify sink

@@ -39,7 +39,7 @@ on every call (anfs-etut4).
 | --- | --- | --- |
 | The person, everywhere | a stack in their user source (`stack.yml` `skills:`) | `stm install` runs `psm install -y --by stack:<source>/<stack>`; `stm remove` runs `psm remove -y --by stack:<source>/<stack>` |
 | By hand, this machine | nothing: the record only | `psm add <addr>` (`install`'s alias), `psm rm <addr>` |
-| A space | `space.yml` `skills:` | wsm's, in the space's directory; not in psm's record |
+| A space | `space.yml` `psm.skills` | wsm's, in the space's directory; not in psm's record |
 | A package | (plan step 5, not built) | |
 
 **The record** is `$PSM_STATE_HOME/skills.yml` (plan resources/05-records): one entry per

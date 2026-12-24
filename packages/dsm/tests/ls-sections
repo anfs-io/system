@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The stub wsm's ls --json (helper.bash): the spaces a test registered (<spaces.json>), each with
 # what wsm ls --json gives beside them read from its space.yml at the call (so a test that rewrites
-# one sees it at once): id (its id:), sections (stores and notices, its documents merged) and
+# one sees it at once): id (its id:), sections (every block but wsm's own, its documents merged:
+# {"dsm": {"stores": ..., "notices": ...}, ...}) and
 # parent (the nearest space registered whose id is a proper prefix of its own; null at the top).
 # An entry that has one of them keeps it: what dsm takes is wsm's, not the file's.
 # A space only wsm repo list knows (<wsm.json>: a repository of it cloned) is listed too, as wsm ls
@@ -26,7 +27,7 @@ jq -c '.[]' <<< "$list" | while IFS= read -r e; do
   if [[ -f "$f" ]]; then
     m=$(yq ea -o json -I0 '[select(tag == "!!map")] | (.[] as $x ireduce ({}; . * $x))' "$f" 2>/dev/null) || m='{}'
     [[ -n "$m" ]] || m='{}'
-    s=$(jq -c 'with_entries(select(.key == ("stores", "notices")))' <<< "$m")
+    s=$(jq -c 'with_entries(select(.key | IN("id", "repositories", "sections", "wsm") | not))' <<< "$m")
     id=$(jq -c '.id // null | if type == "string" then . else null end' <<< "$m")
   fi
   jq -c --argjson s "$s" --argjson id "$id" --argjson all "$all" '

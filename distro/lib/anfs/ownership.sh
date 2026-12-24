@@ -33,7 +33,8 @@
 #     library: .local/lib/anfsd    its library under home/: the functions defined there whose
 #                                  names begin with _ are private
 #     tool: anfs                   the keeper, when not the package's name (core's: anfs)
-#   sections: {stores: dsm}        a space.yml section (wsm's file, this tool's section)
+#   section: section.schema.yml    its block of space.yml, keyed by the package's name (wsm's file,
+#                                  this package's block: anfs-98gdy)
 #
 # A resource kind's manifest (manifest:, else <noun>.yml; core's kinds file: package.yml ppm's,
 # stack.yml stm's) is its tool's too.
@@ -46,7 +47,7 @@
 #     a redirect from it ...)                                                [<kind>]
 #   - a kept file (a glob as above)                       [its group's name, or files]
 #   - a kept trailer, with a parser on the line (grep, awk, sed, trailers, =~) [trailers]
-#   - a kept section, read with yq (.stores; a package.yml's .meta.stores is not)   [section]
+#   - a kept block of space.yml, read with yq (.dsm; a package.yml's .meta.dsm is not)   [section]
 #   - a private function of a kept library, in a package that sources it   [library]
 # Never a hit: a comment, a message (echo, printf, warn, ... with no redirect or pipe; a line of a
 # string that starts with a capital), a package reading its own manifest (BASH_SOURCE, pkg_dir, its
@@ -156,7 +157,7 @@ anfs_ownership_rules() {
           else (.[] | [$p, $kt, "files", "file", .]) end),
        (($m.keeps.trailers // [])[] | [$p, $kt, "trailers", "trailer", .]),
        (select(($m.keeps.library // "") != "") | [$p, $kt, "library", "library", $m.keeps.library]),
-       (($m.sections // {}) | to_entries | .[] | [$p, .value, "section", "section", .key]))
+       (select(($m.section // "") != "") | [$p, $kt, "section", "section", $p]))
     | @tsv' "${ymls[@]}" 2>/dev/null)
 }
 

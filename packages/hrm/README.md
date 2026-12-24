@@ -45,28 +45,33 @@ timezone: Asia/Singapore
   `--source`), atomically, under hrm's run lock; `--commit` (or `ANFS_COMMIT=auto`) commits it
   there, that file alone, else it says where to commit it. A record there already: 73.
 
-## Seats: `space.yml`'s `people:`
+## Seats: `space.yml`'s `hrm.people`
 
 ```yaml
-people:
-  - role: CEO          # the space's own word: organisational, it grants nothing
-    person: jdoe       # a handle, or source/handle
-    owner: true        # the seat accountable for the space: one per space
-  - role: EA
-    person: asmith
+# hrm: the space's seats: who holds each role
+hrm:
+  people:
+    - role: CEO        # the space's own word: organisational, it grants nothing
+      person: jdoe     # a handle, or source/handle
+      owner: true      # the seat accountable for the space: one per space
+    - role: EA
+      person: asmith
 ```
 
-hrm reads every space from wsm (`wsm ls --json`: each space's id and `space.yml`) and owns
-`people:` (wsm's schema marks it `x-anfs-owner: hrm`; `wsm validate` leaves it to hrm).
+hrm reads every space from wsm (`wsm ls --json`: each space's id and `space.yml`) and owns its
+`hrm:` block (anfs-98gdy: its schema is `section.schema.yml`, which `wsm validate` checks; hrm
+lint checks the seats' records).
 
 - A bare handle in a seat is the space's own source's record when it has one, else the
   highest-priority one; `source/handle` is that record.
-- `hrm seat <space> <role> <person> [--owner] [-f]` appends the seat to the space's `space.yml`
-  in its source (comments kept where yq keeps them). The person needs a record. The same seat
+- `hrm seat <space> <role> <person> [--owner] [-f]` appends the seat to the space's `hrm.people`
+  in its `space.yml` in its source: the `hrm:` block, added at the end of the file with its
+  comment when there is none, rewritten alone (comments kept where yq keeps them), the rest of the
+  file as it was. The person needs a record. The same seat
   again is `unchanged`; `--owner` where another seat is the owner is refused, `-f` moves it.
   A `space.yml` of two YAML documents is refused (`wsm migrate` makes it one).
 - `hrm unseat <space> <role> [person]` removes it; a role several people fill needs the person.
-  The last seat gone, `people:` goes too.
+  The last seat gone, the `hrm:` block goes too.
 - `--commit` commits the `space.yml` in its source (`seat`, `unseat`); without it, nothing is.
 
 ## Identities: `resolve`, `whoami`
@@ -97,7 +102,7 @@ the `space.yml` files wsm names.
 | `identities` | fail | `identities:` not a map |
 | `identity` | fail | an identity two people's records claim (a row for each) |
 | `name`, `key`, `timezone` | warn | no name; a key hrm does not read; a zone not in `/usr/share/zoneinfo` |
-| `seats` | fail | `people:` not a list; a seat not a map, with no role, or no person; a space wsm does not name |
+| `seats` | fail | `hrm.people` not a list; a seat not a map, with no role, or no person; a space wsm does not name |
 | `person` | fail | a seat naming no record (fix: `hrm add <person>`) |
 | `owner`, `owners` | fail | `owner:` not true or false; two owner seats in one space |
 | `seats` | warn | the same role and person twice |

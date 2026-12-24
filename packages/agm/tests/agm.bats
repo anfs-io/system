@@ -55,7 +55,8 @@ esac
 k="\${*//--json/}"; k="\${k//--all/}"; k=\$(printf '%s' "\$k" | sed 's/--*\([a-z]\)/\1/g' | tr -s ' ' | sed 's/^ //;s/ \$//;s/ /-/g')
 f="$FX/$t-\$k.json"
 # wsm ls --json: each space's sections read from its space.yml at the call, as wsm gives them
-if [[ "$t \$k" == "wsm ls" ]]; then "$BATS_TEST_DIRNAME/ls-sections" "\$f"
+# (a spec given, its rows are the same file's: the tests' spaces are one organisation's)
+if [[ "$t \$k" == "wsm ls" || "$t \$k" == "wsm ls-"* ]]; then "$BATS_TEST_DIRNAME/ls-sections" "$FX/wsm-ls.json"
 elif [[ -f "\$f" ]]; then cat "\$f"; elif [[ "\$*" == *--json* ]]; then echo '[]'; fi
 STUB
     chmod +x "$T/bin/$t"
@@ -235,7 +236,7 @@ space() {
 
 @test "show: the definition, what it gets, the spaces that run it, its findings; a bare name; none is 1" {
   coordinator
-  space acme abcde23456 'agents:\n  coordinator: {agent: mine/coordinator, run: always}\n  maintainer: {harness: h1}\n'
+  space acme abcde23456 'agm:\n  agents:\n    coordinator: {agent: mine/coordinator, run: always}\n    maintainer: {harness: h1}\n'
   agm show coordinator
   [ "$status" -eq 0 ]
   [[ "$output" == "Name: mine/coordinator"$'\n'"Status: ok"* ]]
@@ -334,8 +335,7 @@ JSON
   echo "my own rules" > "$HOME/.h2/RULES.md"
   printf '[{"skill":"mine/a","status":"ok"},{"skill":"mine/b","status":"partial"}]\n' > "$FX/psm-ls.json"
   printf '[{"skill":"acme/x","status":"ok","space":"acme"}]\n' > "$FX/wsm-skill-ls.json"
-  mkdir -p "$HOME/spaces/acme"
-  printf '[{"server":"acme/grafana","space":"acme","kind":"stdio","name":"grafana","dir":"%s","entry":{"name":"grafana","command":["g"]}}]\n' "$HOME/spaces/acme" > "$FX/wsm-mcp-list.json"
+  space acme abcde23456 'agm:\n  mcp:\n    - {name: grafana, command: [g]}\n'
   ANFS_RPC=1 agm validate installed
   [ "$status" -eq 0 ]
   agm validate installed
@@ -387,6 +387,56 @@ JSON
   [[ "$output" == *$'sh1/user\thost\tok\toutlives your logins'* ]]
 }
 
+# --- the MCP servers and agm's block of a new space.yml ----------------------------------------------
+
+@test "mcp list: each installed space's valid agm.mcp entries, the invalid warned and left out; --json rows; SPEC and --all go to wsm ls" {
+  space acme abcde23456 'agm:\n  mcp:\n    - {name: grafana, command: [g, --stdio]}\n    - {name: api, url: "https://x.example/mcp", headers: [tok]}\n    - {command: [nameless]}\n    - {name: both, command: [b], url: "http://b"}\n    - {name: badurl, url: "ftp://x"}\n    - {name: Upper, command: [u]}\n'
+  space acme/web abcde23457 'agm:\n  agents:\n    coordinator: {harness: none}\n'
+  # a space not installed here (no dir): none of its servers
+  yq -i -p json -o json -I0 '. + [{"space": "away", "status": "not installed", "id": "abcde23458", "sections": {"agm": {"mcp": [{"name": "far", "command": ["f"]}]}}}]' "$FX/wsm-ls.json"
+  agm mcp list
+  [ "$status" -eq 0 ]
+  [ "$output" = $'acme/grafana\tacme\tstdio\nacme/api\tacme\thttp' ]
+  [[ "$stderr" == *"acme: agm.mcp: left out (a name, and command: [...] or url: with optional headers: [...]): (no name), both, badurl, Upper"* ]]
+  ANFS_TABLE= agm mcp ls acme --json
+  [ "$status" -eq 0 ]
+  [ "$(jq_ "$output" '[.[] | [.server, .space, .kind, .name, .dir]]')" = "[[\"acme/grafana\",\"acme\",\"stdio\",\"grafana\",\"$HOME/spaces/acme\"],[\"acme/api\",\"acme\",\"http\",\"api\",\"$HOME/spaces/acme\"]]" ]
+  [ "$(jq_ "$output" '[.[].entry]')" = '[{"name":"grafana","command":["g","--stdio"]},{"name":"api","url":"https://x.example/mcp","headers":["tok"]}]' ]
+  grep -qx "wsm ls acme --json" "$FX/calls"
+  agm mcp list --all
+  [ "$status" -eq 0 ]
+  grep -qx "wsm ls --all --json" "$FX/calls"
+  # wsm's refusal is agm's
+  printf '#!/bin/sh\necho "wsm: no space nope" >&2; exit 2\n' > "$T/bin/wsm"
+  agm mcp list nope
+  [ "$status" -eq 2 ] && [[ "$stderr" == *"wsm: no space nope"* ]]
+}
+
+@test "section (no key): agm's block, agents and MCP servers asked; the default's hooks and roles by harness kept; null when empty" {
+  coordinator
+  space acme abcde23456 'agm:\n  mcp:\n    - {name: grafana, command: [g]}\n'
+  local d='{"agents":{"coordinator":{"harness":"h1"},"lead":{"agent":"mine/coordinator","budget_usd":3}},"hooks":{"start":{"read":["X.md"]}},"mcp":[{"name":"dflt","command":["d"]}]}'
+  agm section --questions --defaults "$d"
+  [ "$status" -eq 0 ]
+  [ "$(jr "$output" '[.key, .tool] | join(" ")')" = "agm agm" ]
+  [ "$(jq_ "$output" '[.questions[] | [.id, .type, .default]]')" = '[["agents","multi",["mine/coordinator"]],["servers","multi",["dflt"]]]' ]
+  [ "$(jq_ "$output" '.questions[0].choices')" = '[{"value":"mine/coordinator","label":"The coordinator"}]' ]
+  [ "$(jq_ "$output" '.questions[1].choices')" = '[{"value":"dflt","label":"from the default"},{"value":"grafana","label":"from acme"}]' ]
+  [ "$(jq_ "$output" '.default')" = '{"agents":{"lead":{"agent":"mine/coordinator","budget_usd":3},"coordinator":{"harness":"h1"}},"hooks":{"start":{"read":["X.md"]}},"mcp":[{"name":"dflt","command":["d"]}]}' ]
+  # the answers: a definition by its role, a server of an installed space's
+  agm section --answers '{"agents":["mine/coordinator"],"servers":["grafana"]}'
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"key":"agm","value":{"agents":{"coordinator":{"agent":"mine/coordinator"}},"mcp":[{"name":"grafana","command":["g"]}]}}' ]
+  agm section --defaults "$d" --answers '{"agents":[],"servers":[]}'
+  [ "$(jq_ "$output" '.value')" = '{"agents":{"coordinator":{"harness":"h1"}},"hooks":{"start":{"read":["X.md"]}}}' ]
+  # nothing picked, no default: no block
+  agm section --answers '{"agents":[],"servers":[]}'
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"key":"agm","value":null}' ]
+  agm section --answers '{"mcp":[]}'
+  [ "$status" -eq 64 ] && [[ "$stderr" == *"agm section has no question 'mcp'"* ]]
+}
+
 @test "sync: links the instructions, writes the hooks, runs psm sync, wsm skill install, wsm mcp sync; -n is validate installed's rows" {
   harnesses
   mkdir -p "$HOME/.config/agents" "$HOME/.h2"
@@ -419,7 +469,7 @@ JSON
 
 @test "up, down: the wishes anfsd reads (up, down markers) and SIGHUP to anfsd; status before anfsd saw them" {
   coordinator
-  space acme abcde23456 'agents:\n  coordinator: {agent: mine/coordinator, run: always}\n  maintainer: {harness: h1}\n'
+  space acme abcde23456 'agm:\n  agents:\n    coordinator: {agent: mine/coordinator, run: always}\n    maintainer: {harness: h1}\n'
   sleep 300 & SLEEPER=$!
   mkdir -p "$STATE"; echo "$SLEEPER" > "$STATE/anfsd.pid"
   agm up acme
@@ -453,7 +503,7 @@ tree() { (cd "$HOME" && find . | LC_ALL=C sort); }
 
 @test "up -n, down -n: each agent, its state and the wish; nothing written, anfsd not signalled; down without -y: the plan before the question" {
   coordinator
-  space acme abcde23456 'agents:\n  coordinator: {agent: mine/coordinator, run: always}\n  maintainer: {harness: h1}\n'
+  space acme abcde23456 'agm:\n  agents:\n    coordinator: {agent: mine/coordinator, run: always}\n    maintainer: {harness: h1}\n'
   sleep 300 & SLEEPER=$!
   mkdir -p "$STATE"; echo "$SLEEPER" > "$STATE/anfsd.pid"
   local before; before=$(tree)
@@ -489,7 +539,7 @@ tree() { (cd "$HOME" && find . | LC_ALL=C sort); }
 
 @test "status: anfsd's record (running, its spend of its budget, since); paused is said; --json" {
   coordinator
-  space acme abcde23456 'agents:\n  coordinator: {agent: coordinator, run: always, budget_usd: 2}\n  writer: {harness: h1, run: always, session: headless}\n'
+  space acme abcde23456 'agm:\n  agents:\n    coordinator: {agent: coordinator, run: always, budget_usd: 2}\n    writer: {harness: h1, run: always, session: headless}\n'
   local d="$STATE/agents/abcde23456/coordinator"
   mkdir -p "$d"
   printf '{"state":"running","pid":4242,"restarts":1,"spent_usd":0.731,"since":"2026-12-23T01:00:00Z","updated":"2026-12-23T01:05:00Z"}\n' > "$d/state.json"
@@ -519,8 +569,7 @@ tree() { (cd "$HOME" && find . | LC_ALL=C sort); }
 
 @test "__exec, interactive: agent.json, the lease, a session on the host, each batch delivered; gone ends it" {
   coordinator; harnesses; host
-  space acme abcde23456 'agents:\n  coordinator: {agent: mine/coordinator, run: always, model: small}\nmcp:\n  - {name: grafana, command: [g]}\n  - {name: other, url: "http://x"}\n'
-  printf '[{"server":"acme/grafana","space":"acme","kind":"stdio","name":"grafana","dir":"x","entry":{"name":"grafana","command":["g"]}},{"server":"acme/other","space":"acme","kind":"http","name":"other","dir":"x","entry":{"name":"other","url":"http://x"}}]\n' > "$FX/wsm-mcp-list-acme.json"
+  space acme abcde23456 'agm:\n  agents:\n    coordinator: {agent: mine/coordinator, run: always, model: small}\n  mcp:\n    - {name: grafana, command: [g]}\n    - {name: other, url: "http://x"}\n'
   local d="$STATE/agents/abcde23456/coordinator"
   mkdir -p "$d"
   printf 'event one\n' > "$FX/batch-1"
@@ -555,7 +604,7 @@ event two" ]
 
 @test "__exec, interactive: a session that is there is taken over (an anfsd restart), not started again" {
   coordinator; harnesses; host
-  space acme abcde23456 'agents:\n  coordinator: {agent: mine/coordinator, run: always}\n'
+  space acme abcde23456 'agm:\n  agents:\n    coordinator: {agent: mine/coordinator, run: always}\n'
   local d="$STATE/agents/abcde23456/coordinator"
   mkdir -p "$d"
   # found by its labels (another space's coordinator, and an ad-hoc one here, are not it)
@@ -575,7 +624,7 @@ event two" ]
 
 @test "__exec: the session's status kept in session.json (blocked, and why) for anfsd; status says waiting on the person" {
   coordinator; harnesses; host
-  space acme abcde23456 'agents:\n  coordinator: {agent: mine/coordinator, run: always}\n'
+  space acme abcde23456 'agm:\n  agents:\n    coordinator: {agent: mine/coordinator, run: always}\n'
   local d="$STATE/agents/abcde23456/coordinator"
   mkdir -p "$d"
   sess abcde23456-k3f9 h1cmd org=acme harness=h1 role=coordinator
@@ -596,7 +645,7 @@ event two" ]
 
 @test "__exec, headless: each batch one turn of the harness, its spend appended; no session host needed" {
   coordinator; harnesses
-  space acme abcde23456 'agents:\n  coordinator: {agent: mine/coordinator, run: always, session: headless}\n'
+  space acme abcde23456 'agm:\n  agents:\n    coordinator: {agent: mine/coordinator, run: always, session: headless}\n'
   local d="$STATE/agents/abcde23456/coordinator"
   mkdir -p "$d"
   printf 'event one\n' > "$FX/batch-1"
@@ -609,7 +658,7 @@ event two" ]
 
 @test "__exec: refused without AGM_AGENT_DIR, for an agent the space does not run, a harness with no adapter" {
   coordinator; harnesses; host
-  space acme abcde23456 'agents:\n  coordinator: {agent: mine/coordinator, run: always}\n  other: {harness: h2, run: always}\n'
+  space acme abcde23456 'agm:\n  agents:\n    coordinator: {agent: mine/coordinator, run: always}\n    other: {harness: h2, run: always}\n'
   agm __exec acme/coordinator
   [ "$status" -eq 64 ]
   local d="$STATE/agents/abcde23456/x"; mkdir -p "$d"
@@ -622,7 +671,7 @@ event two" ]
 
 @test "attach and run logs: an interactive agent's session through its host, by its labels" {
   coordinator; harnesses; host
-  space acme abcde23456 'agents:\n  coordinator: {agent: mine/coordinator, run: always}\n'
+  space acme abcde23456 'agm:\n  agents:\n    coordinator: {agent: mine/coordinator, run: always}\n'
   agm attach acme/coordinator
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"acme/coordinator is not running on sh1"* ]]

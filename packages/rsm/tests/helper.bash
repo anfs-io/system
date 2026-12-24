@@ -68,7 +68,7 @@ commit_at() {
 item() { printf -- '---\\ntype: item\\nid: %s\\ntitle: %s\\nkind: %s\\nstate: %s\\n%s---\\n\\n%s\\n' "$1" "$2" "$3" "$4" "${5:-}" "${6:-# $2}"; }
 
 # A space <id> at ~/spaces/<id> with its docs store (prefix <prefix>), its space.yml's other lines
-# (\n-escaped) after stores:, and wsm's record of both
+# (\n-escaped) after its dsm: block (the store), and wsm's record of both
 space() {
   local id="$1" prefix="$2" more="${3:-}" d="spaces/$1"
   mkdir -p "$HOME/$d"
@@ -79,7 +79,7 @@ space() {
     git -C "$HOME/$d/docs" add -A
   GIT_AUTHOR_DATE="@$(( T0 - 86400 )) +0800" GIT_COMMITTER_DATE="@$(( T0 - 86400 )) +0800" \
     git -C "$HOME/$d/docs" commit -q --allow-empty -m "store"
-  file "$d/space.yml" "repositories: []\nstores:\n  docs: docs\n$more"
+  file "$d/space.yml" "repositories: []\ndsm:\n  stores:\n    docs: docs\n$more"
   wsm_repo "$id/docs" "$d/docs" "$id"
   wsm_space "$id" "$d" "$d/space.yml"
 }

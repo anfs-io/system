@@ -211,7 +211,7 @@ directory). Merged across sources by priority, they are **the catalog**: everyth
 A source has any of them, and nothing else is required. `anfs source install <source>` installs
 everything it holds, tool by tool. People are not installed: hrm, which keeps track of the people
 you work with, reads their records from the sources, and a space's `space.yml` says who sits in
-it (`people:`). Hosts' records are not installed either: dvm reads them, and
+it (`hrm.people`). Hosts' records are not installed either: dvm reads them, and
 `anfs device join` adds one of your hosts to a hub.
 
 ## Finding a name

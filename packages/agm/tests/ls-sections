@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # The stub wsm's ls --json (guard.bats, hooks.bats, agm.bats): the spaces a test wrote (<ls.json>)
-# with each one's sections read from its space.yml at the call, as wsm ls --json gives them (its
-# documents merged; the parts agm reads), so a test that rewrites a space.yml sees it at once.
+# with each one's sections read from its space.yml at the call, as wsm ls --json gives them (every
+# block but wsm's own, by package: agm, dsm...; its documents merged), so a test that rewrites a
+# space.yml sees it at once.
 #   ls-sections <ls.json>
 [[ -f "${1:-}" ]] || { echo '[]'; exit 0; }
 jq -c '.[]' "$1" | while IFS= read -r e; do
   f=$(jq -r '.file // ""' <<< "$e") s=""
-  [[ ! -f "$f" ]] || s=$(yq ea -o json -I0 '[select(tag == "!!map")] | (.[] as $x ireduce ({}; . * $x)) | with_entries(select(.key == ("stores", "notices", "agents")))' "$f" 2>/dev/null)
+  [[ ! -f "$f" ]] || s=$(yq ea -o json -I0 '[select(tag == "!!map")] | (.[] as $x ireduce ({}; . * $x)) | with_entries(select(.key != "id" and .key != "repositories" and .key != "sections" and .key != "wsm"))' "$f" 2>/dev/null)
   [[ -n "$s" ]] || s='{}'
   # (a test that gives an entry its sections keeps them: what agm takes is wsm's, not the file's)
   jq -c --argjson s "$s" 'if has("sections") then . else . + {sections: $s} end' <<< "$e"

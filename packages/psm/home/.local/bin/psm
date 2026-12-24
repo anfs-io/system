@@ -130,11 +130,12 @@ and changes nothing; without -y the plan comes before the question." --alias rm 
   --opt "-y --yes: Do not ask before unlinking" --arg "agent..." --changes
 cli_cmd cd "Change to the config directory (requires the psm shell function)"
 cli_cmd implode "Remove every skill and psm's config and record" --opt "-y --yes: Do not ask before imploding" --changes
-# psm's section of a new space.yml, skills: (the space-sections contract, lib/anfs/sections.sh;
-# package.yml meta: sections:): which skills the space installs, offered from the sources' skills
+# psm's block of a new space.yml, psm: (the space-sections contract, lib/anfs/sections.sh;
+# package.yml meta: section:, its schema section.schema.yml): which skills the space installs,
+# offered from the sources' skills
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/sections.sh"
-anfs_section_declare skills
+anfs_section_declare
 cli_standard
 
 # Who asks (--by: an opaque label, stored in by: and matched on remove, never interpreted; else the
@@ -189,7 +190,7 @@ ones it was asked for by), how (link or npx), the source's commit or npx's
 version, and who asked: manual, or the label a caller passed with --by
 (anfs install passes stack:<source>/<stack>). remove --by drops that label,
 and takes a skill away only once nobody asks for it. A skill moved to another source is linked
-from there by sync. A space's skills are wsm's (space.yml skills:).
+from there by sync. A space's skills are wsm's (space.yml psm.skills).
 TOPIC
 }
 
@@ -1163,24 +1164,26 @@ complete_skill() {
 }
 complete_agent() { _installed_agents | tr ',' '\n'; }
 
-# The section's three functions (sections.sh): the choices are the sources' skills, by address
-# (<org>/<name>); a default's entries that are not an address (the {repo:, skills:} form) are kept
-section_skills_default() { echo null; }
-section_skills_questions() {
+# The block's three functions (sections.sh): the choices are the sources' skills, by address
+# (<org>/<name>). The default in force is the block ({skills, inherit}, or null): its skills'
+# entries that are not an address (the {repo:, skills:} form) are kept, and its other keys
+section_default() { echo null; }
+section_questions() {
   local org name dir list=""
   gitsrc_collect
   while IFS='|' read -r org name dir; do
     [[ -n "$name" ]] && list+="$org/$name"$'\n'
   done < <(anfs_skill_source_skills 2>/dev/null)
-  L="$list" D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '((strenv(D) | from_json) // []) as $d |
-    [{"id": "skills", "type": "multi", "prompt": "Skills installed into it (skills:)",
+  L="$list" D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '((strenv(D) | from_json) // {} | .skills // []) as $d |
+    [{"id": "skills", "type": "multi", "prompt": "Skills installed into it (psm.skills)",
       "help": "A source'"'"'s skill by its address (<org>/<name>), linked live; any other address goes to the skills CLI. None: only the skills of the user scope",
       "default": [$d[] | select(tag == "!!str")],
       "choices": [strenv(L) | split("\n") | .[] | select(. != "") | {"value": .}] }]'
 }
-section_skills_value() {
-  A="$1" D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '((strenv(D) | from_json) // []) as $d |
-    ((strenv(A) | from_json | .skills // []) + [$d[] | select(tag != "!!str")]) |
+section_value() {
+  A="$1" D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '((strenv(D) | from_json) // {}) as $b | ($b.skills // []) as $d |
+    ((strenv(A) | from_json | .skills // []) + [$d[] | select(tag != "!!str")]) as $s |
+    (if ($s | length) == 0 then {} else {"skills": $s} end) + ($b | del(.skills)) |
     if length == 0 then null else . end'
 }
 

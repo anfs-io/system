@@ -42,7 +42,7 @@ flowchart LR
 ## 1. A space with a docs store
 
 A space is defined in your source by a `space.yml` and installed into the spaces' home (`~/.local/share/anfs/spaces`) by wsm. The repo
-its `stores: {docs:}` names is the space's docs store:
+its `dsm: {stores: {docs:}}` names is the space's docs store:
 
 ```sh
 wsm new you/myapp           # spaces/myapp/space.yml in your organisation's default source, with a new id
@@ -53,8 +53,11 @@ id: k3m9q2x7ab              # wsm new wrote it
 repositories:
   - {url: git@github.com:me/myapp-docs, path: docs}   # its name: myapp-docs (the URL's last part)
   - {url: git@github.com:me/myapp}
-stores:
-  docs: myapp-docs          # the docs store, by name
+
+# dsm: the space's docs store, its register, the notices it takes
+dsm:
+  stores:
+    docs: myapp-docs        # the docs store, by name
 ```
 
 ```sh
@@ -160,7 +163,7 @@ talk it over.
 
 Some things hold for every space of an organisation: a rule, a deadline, a change everyone must
 make. They go to the **register** as a **notice**, not into each store. The register is a store
-too: by default the top space's docs, or whatever a space's `stores: {register:}` names.
+too: by default the top space's docs, or whatever a space's `dsm: {stores: {register:}}` names.
 
 ```sh
 dsm notice post "Rotate the deploy keys" --summary "By Friday, every space." --responsible myapp

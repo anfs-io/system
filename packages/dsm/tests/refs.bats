@@ -23,7 +23,7 @@ store() {
   while [[ $# -ge 2 ]]; do file "$d/$1" "$2"; shift 2; done
   git -C "$d" add -A && git -C "$d" commit -q -m docs
   wsm_repo "$s/docs" "$d" "$s"
-  file "spaces/$s/space.yml" 'repositories: []\nstores: {docs: docs}\n'
+  file "spaces/$s/space.yml" 'repositories: []\ndsm: {stores: {docs: docs}}\n'
 }
 
 item() { printf -- '---\ntype: item\nid: %s\ntitle: %s\nkind: plan\nstate: ready\n%s---\n\n# %s\n\n%s\n' "$1" "$2" "${4:-}" "$2" "$3"; }

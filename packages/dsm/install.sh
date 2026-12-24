@@ -1,7 +1,7 @@
 # anfs/dsm
 #
 # Installs dsm (~/.local/bin/dsm), the document store manager: the docs stores each space's
-# space.yml names in stores: (found through wsm), their items, units, documents, questions and the
+# space.yml names in dsm.stores (found through wsm), their items, units, documents, questions and the
 # register, and its library (~/.local/lib/dsm, one link), which a tool above dsm (a workflow
 # layer's guard, brief and reports) sources to read the stores in process.
 #
@@ -14,7 +14,7 @@ post_install() {
   if [[ -n "$stores" ]]; then
     user_message "dsm finds the docs stores $stores (dsm store list); a store from before dsm: dsm migrate <its clone> (dsm validate says which)"
   else
-    user_message "dsm found no docs store here: a space names its own in its space.yml, stores: {docs: <repository name>} (dsm help stores)"
+    user_message "dsm found no docs store here: a space names its own in its space.yml, dsm: {stores: {docs: <repository name>}} (dsm help stores)"
   fi
 }
 

@@ -3,7 +3,7 @@
 A space's plans, backlog, decisions and documents, kept as Markdown in a git repository and read
 by people and agents alike.
 
-A **docs store** is the repository a space's `space.yml` names in `stores: {docs:}`. It holds
+A **docs store** is the repository a space's `space.yml` names in `dsm.stores.docs`. It holds
 **units** (`units/<unit>.md`: an area of work, its decisions, its feature catalog), **items**
 (`items/<id>-<slug>.md`: one file per piece of work, plan, bug, idea or task) and **documents**
 (ADRs, standards, guides, research, notes), each typed in its front matter. Whether an item is
@@ -92,15 +92,21 @@ when an open item, a unit, a standard, a guide or a consumers' page uses a word 
 
 ```yaml
 # space.yml
-stores:
-  docs: docs          # the space's docs store, a repository of the space by name
-  register: docs      # where its notices go (default: the parent space's, else the top's docs)
+
+# dsm: the space's docs store, its register, the notices it takes
+dsm:
+  stores:
+    docs: docs        # the space's docs store, a repository of the space by name
+    register: docs    # where its notices go (default: the parent space's, else the top's docs)
+  notices:
+    demand: [acme/marketing]   # optional: the spaces it may name Responsible or Consulted
 ```
 
 A store's items count the commits of every repository of its space (and of subspaces with no
 docs of their own), a source the space works on among them: a repositories entry `{source:
 <org>/<label>}` (wsm's), counted from its link in the space and from its own path alike. A space
-with no `stores: {docs:}` reads its parent's.
+with no `dsm.stores.docs` reads its parent's. The block's schema is `section.schema.yml`
+(`wsm validate` checks it); `dsm section` gives `wsm new` its default and questions.
 
 Put a commit's trailers in one block at the end (`git commit --trailer "Dsm-Item: <id>"
 --trailer ...`): dsm reads a `Dsm-Item:` in any paragraph of only `Key: value` lines, but git
@@ -293,6 +299,9 @@ anfs/ui's, tested there).
   (`--strict`), lint's exit 2, `--warn-ok` and `--info` gone. `dsm validate item|unit`: each
   record's own rules, which core's pre-commit runs on the items and units a commit changes. The
   bench's read `lint` is `validate` (`dsm validate` rows in `vrm perf`).
+  (anfs-98gdy): a space's stores and notices are its space.yml's `dsm:` block (`dsm.stores`,
+  `dsm.notices`), read from `wsm ls --json`'s `sections.dsm`; its schema is `section.schema.yml`
+  (package.yml `meta.section`); `dsm section` takes no key and gives the whole block.
 - **0.51.0-dev.6**, 2026-12-24 (anfs-9v6kv): `dsm show <item>` from the index (the item, what
   names it, the graph around it), and `dsm lint` from it (references, unmerged commits, renames
   read on from the last lint), the same output; the front matter read with no loop in bash and

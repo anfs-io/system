@@ -24,7 +24,7 @@ module SpacesData
     { "space" => "lgat/spikes", "status" => "ok", "dir" => "#{Dir.home}/spaces/lgat/spikes", "note" => nil,
       "id" => "7angykwsww", "coordinator" => "ok",
       "files" => [{ "file" => "space.yml", "status" => "ok" }, { "file" => "notes.md", "status" => "missing" }],
-      "links" => [], "containers" => ["web"], "machines" => [],
+      "links" => [], "sections" => { "pcm" => { "containers" => ["web"] }, "pmm" => { "machines" => ["debian-13"] } },
       "skills" => [{ "skill" => "lgat/spikes/teach", "status" => "ok", "repo" => "mattpocock/skills",
                      "name" => "teach" },
                    { "skill" => "lgat/spikes/*", "status" => "*", "repo" => "owner/repo", "name" => "*" }],
@@ -38,11 +38,26 @@ module SpacesData
         repositories:
           - url: git@github.com:lgat-io/spikes-anchor
             path: anchor
-        skills:
-          - repo: mattpocock/skills
-            skills: [teach, wayfinder]
-        coordinator:
-          window: 5s
+
+        # psm: the skills the space declares
+        psm:
+          skills:
+            - repo: mattpocock/skills
+              skills: [teach, wayfinder]
+
+        # pcm: the containers the space runs
+        pcm:
+          containers: [web]
+
+        # pmm: the machines the space runs
+        pmm:
+          machines: [debian-13]
+
+        # agm: the agents that work in the space, what their sessions get, the hooks around them
+        agm:
+          agents:
+            coordinator:
+              window: 5s
       YAML
   # `wsm skill show lgat/spikes/teach --json`
   SKILL =
@@ -56,7 +71,7 @@ module SpacesData
     { "space" => "lgat/next", "state" => "incomplete", "status" => "partial", "dir" => "#{Dir.home}/spaces/lgat/next",
       "note" => "2 missing, coordinator outdated", "id" => "m7d35btpfe", "coordinator" => "outdated",
       "next" => "wsm install lgat/next", "reason" => "2 missing, coordinator setup changed",
-      "files" => [], "links" => [], "containers" => [], "machines" => [], "skills" => [],
+      "files" => [], "links" => [], "sections" => { "agm" => { "hooks" => {} } }, "skills" => [],
       "repos" => [{ "repository" => "lgat/next/app", "status" => "missing", "url" => "git@github.com:lgat-io/app",
                     "ahead" => nil, "path" => "app", "dir" => "#{Dir.home}/spaces/lgat/next/app", "name" => "app" },
                   { "repository" => "lgat/next/refs/spec", "status" => "clean", "url" => "https://example.com/spec.git",
@@ -65,7 +80,7 @@ module SpacesData
       "recorded" => [{ "what" => "coordinator", "recorded" => nil, "wanted" => "acme-agent hooks" },
                      { "what" => "anfs", "recorded" => nil, "wanted" => nil }],
       "space_yml" => "id: m7d35btpfe\nrepositories:\n  - url: git@github.com:lgat-io/app\n" \
-                     "guard:\n  also: [lgat/admin]\n" }.freeze
+                     "agm:\n  hooks:\n    before-edit:\n      guard:\n        level: block\n" }.freeze
   # `wsm repo list --json`'s rows for them (the Repositories kind's)
   REPO_ROWS =
     [{ "repository" => "lgat/next/app", "status" => "missing", "url" => "git@github.com:lgat-io/app" },
@@ -195,10 +210,11 @@ class SpacePageTest < SpacesTest
     assert last_response.ok?
     assert_equal [["wsm.show", { "space" => "lgat/spikes" }]], reads
     assert_has body, "<title>lgat/spikes · anfs</title>"
-    assert_has page, "7angykwsww", "acme-agent (live)", "web", "notes.md", ">missing<"
+    assert_has page[%r{<dl class="space-facts.*?</dl>}m], "7angykwsww", "acme-agent (live)", "notes.md", ">missing<",
+               ">Containers</dt>", ">web</dd>", ">Machines</dt>", ">debian-13</dd>"
     config = page[%r{<dl class="space-config-keys.*?</dl>\s*<details}m]
     assert_has config, ">repositories</dt>", "<th", ">url</th>", "git@github.com:lgat-io/spikes-anchor",
-               "teach, wayfinder", ">window</dt>", "5s"
+               ">psm</dt>", "teach, wayfinder", ">agm</dt>", ">window</dt>", "5s"
     refute_has config, "# the spikes"
     assert_has page, "space.yml as written", "# the spikes"
     skills = page[%r{<section class="space-skills.*?</section>}m]
@@ -336,7 +352,7 @@ class SpaceConfigTest < UiTest
   test "reads a space.yml of two documents as one, and says when it is not a mapping" do
     html = Views::SpaceConfig.new("id: abcdefghij\n---\nrepositories:\n  - url: u\n    path: p\n").call
     assert_has html, ">id</dt>", "abcdefghij", ">repositories</dt>", ">path</th>"
-    mixed = Views::SpaceConfig.new("skills:\n  - lib/hello\n  - repo: o/r\n    skills: [a, b]\n").call
+    mixed = Views::SpaceConfig.new("psm:\n  skills:\n    - lib/hello\n    - repo: o/r\n      skills: [a, b]\n").call
     assert_has mixed, 'class="space-config-items', "lib/hello", ">repo</span>", "o/r", "a, b"
     assert_has Views::SpaceConfig.new("- a\n").call, "not a mapping"
     assert_has Views::SpaceConfig.new(": [").call, "not a mapping"

@@ -1,6 +1,9 @@
 id: acmeroot01
 # the organisation's root space
-people:
-  - role: CEO
-    person: jdoe
-    owner: true
+
+# hrm: the space's seats: who holds each role
+hrm:
+  people:
+    - role: CEO
+      person: jdoe
+      owner: true

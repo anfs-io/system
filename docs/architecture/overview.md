@@ -102,12 +102,14 @@ the spaces' home, `~/.local/share/anfs/spaces/<org>/<path>/` (that is,
 `$XDG_DATA_HOME/anfs/spaces`, beside the sources; wanted elsewhere, link that path; `wsm cd <space>`
 goes there), clones the repositories each declares, and links the skills it asks
 for. A space is where people and agents work on a project: its events are filed under its id.
-Each top-level key of its `space.yml` is one resource, read by the tool that manages it:
-`repositories:` and `links:` wsm's, `skills:` psm's, `stores:` (which repository is the docs
-store) dsm's, `rules:` (what an event starts, or tells you of) and `approvals:` (who says yes to
-what a run lands) anfsd's, `agents.hooks:` (what runs in an agent's session, the guard among it)
-agm's. A `space.yml` written in the older shape (a repository's `role:`, `policy:`, `dispatch:`)
-still works, with a warning; `wsm migrate` rewrites it (`-n` shows the change first). See
+Its `space.yml` has the space's own keys at the top (`id`, `repositories`), then one block for
+each tool that reads a part of it, keyed by the tool's package and read by that tool alone:
+`psm:` (the skills), `dsm:` (which repository is the docs store), `agm:` (the agents, what runs in
+their sessions, the guard among it, and their MCP servers), `anfsd:` (what an event starts or
+tells you of, and who says yes to what a run lands), and so on, each under a one-line comment
+saying what it holds. A `space.yml` written in the older shape (a top-level `skills:`,
+`agents:`, `approvals:`, ...) is refused, naming each key's block; `wsm migrate` rewrites it
+(`-n` shows the change first). See
 [wsm's README](../../packages/wsm/README.md).
 
 ### Root space, subspaces and what they inherit
@@ -132,7 +134,7 @@ store and hooks.
 
 A space governs its own repositories and **delegates** its subspaces' to them: it never names a
 subspace's repository. To leave `backend`'s `api` repository out of the guard, `backend`'s
-`space.yml` says so (`agents.hooks.before-edit.guard: {except: [api]}`), not the root's. A root
+`space.yml` says so (`agm.hooks.before-edit.guard: {except: [api]}`), not the root's. A root
 that names `acme/technical/backend/api` is wrong: that name is left out of its guard, `agm guard
 show` and `wsm validate` say so, naming `backend`, and `wsm migrate` moves it there.
 
@@ -143,7 +145,7 @@ tighten it, never loosen it. Under a root space whose guard is `block`, `fronten
 `warn` or `off`: the looser level is not applied, `block` stands, and `agm guard show` and `wsm
 validate` say that `frontend` tried. Which keys are policies is written in one place,
 `lib/anfs/policies`: the guard's level (`off`, `warn`, `block`, loosest first) and the steps of
-`approvals:` (`auto`, `person`: anfsd holds a subspace to the stricter step the same way, and a
+`anfsd.approvals` (`auto`, `person`: anfsd holds a subspace to the stricter step the same way, and a
 subspace that states none inherits its parent's). `wsm policy ls` shows each space's policies as
 the spaces above it merge them. Your machine's overrides (`AGM_GUARD_LEVEL`, `AGM_HOOKS=off`)
 stay your escape over every space's policy, and `agm guard show` says when one is in force.
@@ -186,20 +188,20 @@ itself. See [anfs/core's README](../../packages/core/README.md) and `anfs help r
 anfs gives agents the same footing as people:
 
 - **Skills.** psm links a source's skills into every installed harness's skills folder; a space's
-  `skills:` links them into that space.
-- **Dispatch.** A space's `space.yml` declares roles (`agents:`) and rules (`rules:`, each `on:`
+  `psm.skills` links them into that space.
+- **Dispatch.** A space's `space.yml` declares roles (`agm.agents`) and rules (`anfsd.rules`, each `on:`
   an event and `wake: <role>`): an event starts an agent CLI (claude, opencode, pi, antigravity) in a job of its own, supervised by anfsd.
   What it commits lands (merge, install, push) once the person approves it (`agm message answer`), or by
-  itself where the space's `approvals:` say `auto`.
+  itself where the space's `anfsd.approvals` say `auto`.
 - **Notifications.** `anfs notify` tells you something on this machine. Which of the bus's events
-  reach you is each space's choice: none until its `rules:` say `notify: person` for an event.
+  reach you is each space's choice: none until its `anfsd.rules` say `notify: person` for an event.
 - **Leases.** A role in a space (such as `coordinator`) is held by one process at a time
   (`wsm lease`), so an interactive session and a dispatched run do not both act as it.
 - **Docs stores.** `dsm` keeps a space's work as Markdown in a git repo of its own: items, units,
   documents, the questions agents ask you, and the register's notices. Commits carry `Dsm-Item:
   <id>`, which is how an item's progress is known. See [Keep your work in a docs store](../guides/dsm.md).
 - **Lifecycle hooks.** agm runs what a space's `space.yml` declares at each point of an agent's
-  session (`agents.hooks`): the space's context at its start, the guard on the default branches of
+  session (`agm.hooks`): the space's context at its start, the guard on the default branches of
   the space's repos before each edit. See [Set up your agents](../guides/agents.md).
 
 ## Where things go on disk

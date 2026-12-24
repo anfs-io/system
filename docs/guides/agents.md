@@ -23,7 +23,7 @@ The full reference is `agm help hooks` and `agm help guard`.
 
 ```mermaid
 flowchart LR
-  SP["space.yml<br/>agents.hooks"] -->|"start: read"| CTX["CONTEXT.md, cxm show"]
+  SP["space.yml<br/>agm.hooks"] -->|"start: read"| CTX["CONTEXT.md, cxm show"]
   SP -->|"before-edit: guard"| CODE
   subgraph CODE["guarded repos"]
     C1["app"]
@@ -50,7 +50,8 @@ says how each one is; after you install a harness later, run `agm sync` again.
 A space says what runs at each point of a session in its `space.yml`:
 
 ```yaml
-agents:
+# agm: the agents that work in the space, what their sessions get, the hooks around them
+agm:
   hooks:
     start: {read: [CONTEXT.md, {run: dsm list --state ready}], limit: 8k}
     before-edit: {guard: block}
@@ -72,7 +73,7 @@ repositories (and every worktree of them), but its docs stores. `warn` lets the 
 tells the agent; `off` turns it off. To leave a repository out:
 
 ```yaml
-agents:
+agm:
   hooks:
     before-edit:
       guard: {level: block, except: [events]}
@@ -84,7 +85,8 @@ agents:
   terminal (an hour by default; `--for 30m`, at most a day). It is yours: agm refuses it from an
   agent's shell. `agm skip end` ends it early; `agm skip ls` lists them.
 
-A `space.yml` with the old top-level `guard:` is moved by `wsm migrate`.
+A `space.yml` in the old shape (a top-level `guard:`, or `agents: {hooks: ...}`) is moved by
+`wsm migrate`.
 
 ## 4. Check it
 

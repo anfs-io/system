@@ -189,7 +189,7 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   mksource lib >/dev/null
   mkdir -p "$T/srcs/lib/skills/hello"
   printf -- '---\nname: hello\ndescription: t\n---\n' > "$T/srcs/lib/skills/hello/SKILL.md"
-  yq -i '.skills = ["lib/hello"]' "$T/srcs/a/spaces/tech/web/space.yml"
+  yq -i '.psm.skills = ["lib/hello"]' "$T/srcs/a/spaces/tech/web/space.yml"
   commit_all a skills
   local want
   want=$(cd -P "$T/srcs/lib/skills/hello" && pwd)

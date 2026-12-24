@@ -4,11 +4,11 @@
 # alone, with paths.sh, for `agm guard check` (the hot path every edit of every agent pays: one
 # git rev-parse, the cache read, no yq).
 #
-# The policy is the before-edit hook's guard action (hooks.sh: space.yml's agents.hooks, in the
+# The policy is the before-edit hook's guard action (hooks.sh: space.yml's agm.hooks, in the
 # hooks' cascade: the machine's defaults, the organisation, each ancestor, the space, the
 # machine's overrides; AGM_GUARD_LEVEL, agm.env, over them all), each value with its layer:
 #
-#   agents:
+#   agm:
 #     hooks:
 #       before-edit:
 #         guard: block          block | warn | off, or {level: block, except: [events]}: except,
@@ -26,7 +26,7 @@
 #
 # What it covers: each installed space's repositories (wsm repo ls: a clone, or a source linked
 # in, matched by its git common directory, so every worktree of a clone, from its link and its own
-# path alike) but its docs stores (stores:) and except. The rule (agm guard check <path>): a
+# path alike) but its docs stores (dsm.stores) and except. The rule (agm guard check <path>): a
 # governed repository's default branch (origin/HEAD, else main, else master) is not changed in
 # place; on another branch, or a detached HEAD, a change is allowed; level warn says so and lets it
 # through; a live skip (agm skip, the person's) lets changes through for a while.
@@ -160,7 +160,7 @@ _ag_discover() {
     rl=$(wsm repo ls --all --json </dev/null 2>/dev/null) || rl='[]'
   fi
   [[ -n "$rl" ]] || rl='[]'
-  # each space's agents.hooks and stores: (dsm's section), as wsm ls --json gives them (its
+  # each space's agm.hooks and dsm.stores (dsm's block), as wsm ls --json gives them (its
   # sections: no space.yml read here, anfs-860hm); its file only watched
   while IFS="$AG_US" read -r s d f j; do
     [[ -n "$s" ]] || continue
@@ -168,8 +168,8 @@ _ag_discover() {
     gj[$s]="$j"
     if [[ -n "$d" && -d "$d" ]]; then _ag_canon "$d"; dir[$s]="$REPLY"; spaces+=("$s"); fi
   done < <(jq -r '.[]? | [.space // "", .dir // "", .file // "",
-      ((.sections // {}) | {"hooks": (.agents | if type == "object" then .hooks else null end),
-        "stores": (.stores | if type == "object" then [.[] | select(type == "string")] else [] end)} | tojson)] | join("\u001f")' <<< "$ls" 2>/dev/null)
+      ((.sections // {}) | {"hooks": (.agm | if type == "object" then .hooks else null end),
+        "stores": (.dsm | if type == "object" then .stores else null end | if type == "object" then [.[] | select(type == "string")] else [] end)} | tojson)] | join("\u001f")' <<< "$ls" 2>/dev/null)
   # every repository id wsm knows (cloned here or not): except's names are checked against them
   while IFS= read -r id; do [[ -z "$id" ]] || repo_seen[$id]=1; done < <(jq -r '.[]? | .repository // empty' <<< "$rl" 2>/dev/null)
   # what the cache is found from
@@ -191,8 +191,8 @@ _ag_discover() {
     # what is wrong with its guard (the rest of its hooks: agm hook show's)
     while IFS= read -r e; do
       case "$e" in
-        "agents.hooks.before-edit.guard.except: "*"governs its own; it goes in "*"'s space.yml") out+=("#d $s$AG_US$e") ;;
-        "agents.hooks: "*|"agents.hooks.before-edit"*) out+=("#e $s$AG_US$e") ;;
+        "agm.hooks.before-edit.guard.except: "*"governs its own; it goes in "*"'s space.yml") out+=("#d $s$AG_US$e") ;;
+        "agm.hooks: "*|"agm.hooks.before-edit"*) out+=("#e $s$AG_US$e") ;;
       esac
     done <<< "$AH_ERRS"
     # a layer that tried to loosen the level (a policy: not applied)
@@ -397,7 +397,7 @@ _ag_judge() {
     V_REASON="no guard is stated for the space $V_SPACE or above it"; V_LEVEL=""; return 0
   fi
   if [[ -n "${AG_ERR[$V_SPACE]:-}" ]]; then
-    V_VERDICT=allowed V_REASON="the space $V_SPACE's guard (agents.hooks.before-edit) is wrong, so it is skipped (agm guard show $V_SPACE)"; return 0
+    V_VERDICT=allowed V_REASON="the space $V_SPACE's guard (agm.hooks.before-edit) is wrong, so it is skipped (agm guard show $V_SPACE)"; return 0
   fi
   if [[ -z "$L_BRANCH" ]]; then V_VERDICT=allowed V_REASON="a detached HEAD, not the default branch ($L_DEFAULT)"; return 0; fi
   if [[ "$L_BRANCH" != "$L_DEFAULT" ]]; then V_VERDICT=allowed V_REASON="on branch $L_BRANCH, not the default branch ($L_DEFAULT)"; return 0; fi

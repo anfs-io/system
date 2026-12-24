@@ -2,8 +2,8 @@
 # dsm — the document store manager: a space's docs stores, their items, units, documents,
 # questions and the register (FORMAT.md beside this package's README, the one source of the rules)
 #
-# A docs store is the repository a space's space.yml names in stores: {docs: <name>} (and its
-# register, stores.register), found through wsm (wsm ls, wsm repo list; the store finder,
+# A docs store is the repository a space's space.yml names in dsm.stores: {docs: <name>} (and its
+# register, dsm.stores.register), found through wsm (wsm ls, wsm repo list; the store finder,
 # ~/.local/lib/dsm/stores.sh). Its own settings are its .anfs/store.yml (prefix, docs, planned,
 # priorities, format: FORMAT.md 2.6), beside .anfs/id, the repository's id, by which its index
 # ($XDG_CACHE_HOME/dsm/<id>.sqlite3) is named. Its items count the commits of its space's tree
@@ -13,7 +13,8 @@
 # in a store reads every store above it too (its parent spaces' docs, up to the top).
 #
 #   repositories: [{url: git@github.com:you/docs}, {source: core}]
-#   stores: {docs: docs, register: register}
+#   dsm:
+#     stores: {docs: docs, register: register}
 #
 # The library (~/.local/lib/dsm: dsm.sh, stores.sh, format/, index/) is what a tool above dsm
 # sources to read the stores in process; its CLI (this, with --json) is the rest's API.
@@ -473,7 +474,7 @@ _DSM_ASKER_OPTS=(
 cli_group notice "The register: notices to the organisation, and what is in force" --default list
 cli_cmd "notice post" "Post a notice to the register: what everyone is expected to know
 
-Written to the register the asking space resolves to (its stores.register,
+Written to the register the asking space resolves to (its dsm.stores.register,
 up the tree; the top's docs store by default) as notices/<id>.yml, an id with
 the register's prefix; one commit with Dsm-Item: <id>, then a
 notice.posted event. --summary is what it says, enough to act on without
@@ -483,7 +484,7 @@ of theirs whose refs: names the notice), --consulted must respond (dsm
 notice respond), --informed are told; the poster is accountable. Anyone
 may inform; naming a space Responsible or Consulted needs authority over it:
 the poster is it or above it, or its space.yml (or one above it) grants it
-(notices.demand). --comment-by (or --proposed): a proposal, final with
+(dsm.notices.demand). --comment-by (or --proposed): a proposal, final with
 dsm notice final; else final now. --supersedes: an earlier notice, out of
 force once this one is final. --expires: in force through that day." \
   --arg "title..." "${_DSM_ASKER_OPTS[@]}" \
@@ -594,7 +595,7 @@ cli_group store "The docs stores dsm finds: each space's docs and register" --de
 cli_cmd "store list" "The docs stores: STORE SPACE KIND SOURCE REPOS
 
 Found through wsm (wsm ls, wsm repo list): the repository each space's
-space.yml names in stores: (docs:, register:) is a store, named by its
+space.yml names in dsm.stores (docs:, register:) is a store, named by its
 prefix (its .anfs/store.yml). KIND is docs, or register (a register that is
 no space's docs: .anfs/id, .anfs/store.yml and notices/). REPOS are the
 repos whose commits count for its items: its space's tree (each repository
@@ -625,30 +626,34 @@ as dsm list finds it (its files, or a repo whose commits count for it)." --arg "
 cli_cmd "store spaces" "Each installed space's stores: SPACE DOCS REGISTER DIR
 
 The docs store and the register each installed space resolves to (its
-stores:, else its parent's, up the tree; the register at the top, the top's
+dsm.stores, else its parent's, up the tree; the register at the top, the top's
 docs), as wsm repository ids. What a space page shows of its stores, and
 where a tool asks which repository is a space's docs or register
 (--space: one space's)." \
   --table "SPACE:space DOCS:docs REGISTER:register DIR:dir" --grant read
-# dsm's section of a new space.yml, stores: (the space-sections contract, lib/anfs/sections.sh;
-# package.yml meta: sections:): its own docs store, or the parent's (left out: read up the tree)
+# dsm's block of a new space.yml, dsm: (the space-sections contract, lib/anfs/sections.sh;
+# package.yml meta: section:, its schema section.schema.yml): its own docs store, or the parent's
+# (left out: read up the tree). The default in force is the block ({stores, notices}, or null):
+# its notices are kept, its stores.register kept with a store of its own
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/sections.sh"
-anfs_section_declare stores
-section_stores_default() { echo null; }
-section_stores_questions() {
-  D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '(strenv(D) | from_json) as $d |
-    [{"id": "store", "type": "select", "prompt": "Its docs store (stores:)",
+anfs_section_declare
+section_default() { echo null; }
+section_questions() {
+  D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '((strenv(D) | from_json) // {} | .stores // {}) as $d |
+    [{"id": "store", "type": "select", "prompt": "Its docs store (dsm.stores)",
       "help": "Its own: its items and documents in a repository of its own; the parent: it reads and writes the nearest store up the tree",
       "default": (if ($d.docs // "") != "" then "own" else "parent" end),
       "choices": [{"value": "parent", "label": "the parent'"'"'s, up the tree"}, {"value": "own", "label": "its own"}]},
      {"id": "docs", "type": "input", "prompt": "Its docs store'"'"'s repository (a name in its repositories:)",
       "default": ($d.docs // "docs"), "when": {"store": "own"}}]'
 }
-section_stores_value() {
-  A="$1" D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '(strenv(A) | from_json) as $a | (strenv(D) | from_json) as $d |
-    if $a.store == "own" then {"docs": ($a.docs // "docs")} + (if ($d.register // "") != "" then {"register": $d.register} else {} end)
-    else null end'
+section_value() {
+  A="$1" D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '(strenv(A) | from_json) as $a | ((strenv(D) | from_json) // {}) as $b |
+    ($b.stores // {}) as $d |
+    (if $a.store == "own" then {"stores": ({"docs": ($a.docs // "docs")} +
+      (if ($d.register // "") != "" then {"register": $d.register} else {} end))} else {} end) + ($b | del(.stores)) |
+    if length == 0 then null else . end'
 }
 ! declare -F anfs_config_declare >/dev/null || anfs_config_declare
 
@@ -731,16 +736,17 @@ cli_topic notices "The register: notices, RACI, in force, who may post what"
 topic_stores() {
   cat <<'TOPIC'
 Docs stores are found, not registered: the repository a space's space.yml
-names in stores: is one (FORMAT.md 2.6), by its name (wsm repo ls --json's
+names in dsm.stores is one (FORMAT.md 2.6), by its name (wsm repo ls --json's
 name: the URL's last part, or name:):
 
   repositories:
     - {url: git@github.com:you/docs}     the store
     - {url: git@github.com:you/app}      in its tree
     - {source: core}                     an anfs source, linked in: in its tree
-  stores:
-    docs: docs                           the space's docs store
-    register: docs                       (optional: the parent's, else the top's docs)
+  dsm:
+    stores:
+      docs: docs                         the space's docs store
+      register: docs                     (optional: the parent's, else the top's docs)
 
 A repository is in the tree of the nearest store up it: its space's, else its
 parent space's (the directory above), up to the top; the store's items count
@@ -768,9 +774,10 @@ topic_notices() {
 The register is where an organisation says what everyone is expected to
 know (FORMAT.md 2.12): one place, in order of publication, as the Federal
 Register is. A space posts to, and reads from, the register its space.yml
-resolves (stores.register, up the tree; the top's docs store by default):
+resolves (dsm.stores.register, up the tree; the top's docs store by default):
 
-  stores: {docs: docs, register: register}     (register: optional)
+  dsm:
+    stores: {docs: docs, register: register}   (register: optional)
 
 A register that is no space's docs store is a store of its own when it has
 .anfs/id, .anfs/store.yml and notices/: no items or units needed, and dsm
@@ -951,7 +958,7 @@ cmd_store_list() {
   local i only="" r out c up above
   _stores_load
   if _wsm_source; then
-    _project_of_source "$REPLY" || anfs_fail_next "$EX_NOTFOUND" "dsm store spaces" "$(anfs_display "$REPLY"): no docs store (no space's stores: names it)"
+    _project_of_source "$REPLY" || anfs_fail_next "$EX_NOTFOUND" "dsm store spaces" "$(anfs_display "$REPLY"): no docs store (no space's dsm.stores names it)"
     only="$REPLY"
   fi
   {
@@ -987,7 +994,7 @@ cmd_store_show() {
       anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$(anfs_display "$L_PATH"): in no docs store"
   elif _wsm_source; then
     [[ -z "${1:-}" ]] || cli_usage_err "give a store, or --repo or --space, not both"
-    _project_of_source "$REPLY" || anfs_fail_next "$EX_NOTFOUND" "dsm store spaces" "$(anfs_display "$REPLY"): no docs store (no space's stores: names it)"
+    _project_of_source "$REPLY" || anfs_fail_next "$EX_NOTFOUND" "dsm store spaces" "$(anfs_display "$REPLY"): no docs store (no space's dsm.stores names it)"
   elif [[ -n "${1:-}" ]]; then
     _project_index "$1" || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$1: no such store"
   else

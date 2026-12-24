@@ -1,0 +1,60 @@
+# dsm's block of space.yml (dsm:): its docs store and register, by repository name, and who may
+# demand what of it through the register (the space-sections contract, lib/anfs/sections.sh;
+# anfs-98gdy). Its title is the comment wsm writes above the block (`# dsm: <title>`); its
+# properties are in the order the block's keys are written.
+#
+# JSON Schema (draft 2020-12), written in YAML, the part wsm's space.yml schema reads (lib/anfs/
+# schema.sh): type (one), enum, pattern (written so ERE reads it as ECMA-262 does), minLength,
+# properties, additionalProperties: false, required, items, and oneOf whose branches differ by
+# type. wsm composes it into space.yml's schema at properties.dsm; `wsm validate` checks the block
+# against it. Anything else in it is for the forms and editors only.
+#
+# Who reads what: dsm, through wsm ls --json's sections.dsm, never the file (the store finder,
+# ~/.local/lib/dsm/stores.sh; dsm notice's grants); dsm section gives wsm new the block's default
+# and questions.
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://raw.githubusercontent.com/anfs-io/system/main/packages/dsm/section.schema.yml
+title: the space's docs store, its register, the notices it takes
+type: object
+additionalProperties: false
+properties:
+  stores:
+    title: Stores
+    description: >-
+      The space's docs stores, each a repository by its name: docs (its items and documents),
+      register (where it publishes notices and reads them). Left out, the parent's, up the tree;
+      the register at the top is its docs. Its repositories (source: entries too) are the ones
+      whose commits count for its docs store's items (dsm help stores).
+    type: object
+    additionalProperties: false
+    properties:
+      docs:
+        title: Docs store
+        description: The repository (by its name in repositories:) that is the space's docs store.
+        type: string
+        minLength: 1
+        examples: [docs]
+      register:
+        title: Register
+        description: >-
+          The repository (by its name) the space posts notices to and reads them from; left out,
+          the parent's, else the top's docs store.
+        type: string
+        minLength: 1
+        examples: [register]
+  notices:
+    title: Notices
+    description: >-
+      Who may demand what of the space through the register (demand, the spaces granted: they may
+      name it, and the spaces below it, Responsible or Consulted; dsm help notices).
+    type: object
+    additionalProperties: false
+    properties:
+      demand:
+        title: Demand
+        description: The spaces granted, by id, or all.
+        type: array
+        items:
+          type: string
+          minLength: 1
+        examples: [[acme/marketing], [all]]
