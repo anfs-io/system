@@ -151,6 +151,36 @@ ask_three() {
   [ "$status" -eq 64 ]
 }
 
+@test "questions: from the index (anfs-2nyqr): no sidecar read once it is current, an answer seen at once, an old name found" {
+  local real
+  ask_three
+  # a yq on PATH before the real one, its calls said
+  real=$(command -v yq)
+  printf '#!/usr/bin/env bash\necho "yq $*" >> "%s"\nexec "%s" "$@"\n' "$HOME/yq.log" "$real" > "$BATS_TEST_TMPDIR/bin/yq"
+  chmod +x "$BATS_TEST_TMPDIR/bin/yq"
+  hash -r
+  [ "$(command -v yq)" = "$BATS_TEST_TMPDIR/bin/yq" ]
+  dsm --json question >/dev/null
+  : > "$HOME/yq.log"
+  run dsm --json question
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'qa\.yml' "$HOME/yq.log")" -eq 0 ]
+  [ "$(jq -c '.[1].options' <<< "$output")" = '["sqlite","files"]' ]
+  [ "$(jq -c '[.[] | .value]' <<< "$output")" = '[null,null,null]' ]
+  # an answer: the index brought current, its sidecar alone read again
+  dsm answer acme-k3q7 Q2 sqlite >/dev/null
+  : > "$HOME/yq.log"
+  run dsm --json question acme-k3q7
+  [ "$(jq -c '[.[] | .value]' <<< "$output")" = '[null,"sqlite",null]' ]
+  [ "$(grep -c 'qa\.yml' "$HOME/yq.log")" -eq 1 ]
+  # an old name: the item it is
+  sed -i.bak 's/^id: acme-k3q7$/id: acme-k3q7\naka: [acme-old1]/' items/acme-k3q7-build-the-one.md && rm -f items/*.bak
+  git commit -qam aka
+  run dsm --json question acme-old1
+  [ "$status" -eq 0 ]
+  [ "$(jq length <<< "$output")" = 3 ]
+}
+
 @test "validate: a sidecar's problems are errors: its type, item, an answer that is none of its options, an id twice" {
   ask_three
   yq -i '.type = "x" | .rounds[0].questions[1].state = "answered" | .rounds[0].questions[1].value = "postgres"

@@ -188,7 +188,7 @@ setup() {
   file docs/items/acme-k3q7.qa.yml "type: qa\nitem: acme-k3q7\nrounds:\n  - round: 1\n    asked_by: {harness: agent-a, session: s1}\n    asked_at: \"2026-12-19T14:00:00+08:00\"\n    questions:\n      - id: Q1\n        prompt: Ship the index?\n        type: bool\n        state: answered\n        value: true\n        answered_by: human:rj\n        answered_at: \"2026-12-19T15:00:00+08:00\"\n      - id: Q2\n        prompt: Which store?\n        type: select\n        options: [sqlite, duckdb]\n        state: open\n"
   run dsm index
   [[ "$output" == *"2 questions"* ]]
-  [ "$(DB "SELECT group_concat(qid || ':' || state || ':' || coalesce(value, '-') || ':' || asked_by, ' ') FROM questions")" = "Q1:answered:1:agent-a Q2:open:-:agent-a" ]
+  [ "$(DB "SELECT group_concat(qid || ':' || state || ':' || coalesce(value, '-') || ':' || asked_by, ' ') FROM questions")" = "Q1:answered:true:agent-a Q2:open:-:agent-a" ]
   [ "$(DB "SELECT type FROM attachments WHERE path = 'items/acme-k3q7.qa.yml'")" = qa ]
   [ "$(DB "SELECT qid FROM questions_fts JOIN questions ON questions.n = questions_fts.rowid WHERE questions_fts MATCH 'store'")" = Q2 ]
 }

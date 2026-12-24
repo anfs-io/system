@@ -41,8 +41,8 @@
 #             source   finding the store (_fmt_source, _store_chain: wsm, the store finder)
 #             index    bringing the index current (_idx_refresh; with nothing changed: git status,
 #                      for-each-ref, the event log's sizes)
-#             load     reading records from the files (_fmt_load, _fmt_rows_load, _qa_rows,
-#                      _nt_open, yq)
+#             load     reading records from the files (_fmt_load, _fmt_rows_load, _nt_open,
+#                      yq)
 #             derive   what bash works out (_idx_derived, _fmt_progress, _fmt_bodies, _fmt_blocks,
 #                      _gr_from_items, _gr_from_index, _gr_derive: progress, blocked, depth)
 #             query    sqlite3 outside the above (_idx_sql): for list.json the SQL builds the JSON
@@ -115,7 +115,7 @@ if [[ "${1:-}" == __run ]]; then
   }
   _prof_wrap source _fmt_source _store_chain
   _prof_wrap index _idx_refresh
-  _prof_wrap load _fmt_load _fmt_rows_load _qa_rows _nt_open yq
+  _prof_wrap load _fmt_load _fmt_rows_load _nt_open yq
   _prof_wrap derive _idx_derived _fmt_progress _fmt_bodies _fmt_blocks _gr_from_items _gr_from_index _gr_derive
   _prof_wrap query _idx_sql
   _prof_wrap format anfs_table anfs_field anfs_entry anfs_block anfs_detail anfs_items jq
@@ -210,7 +210,7 @@ declare -A ARGS=(
   [list.up]="list --json --up"
   [show]="show $item" [show.json]="show $item --json"
   [search]="search $word" [search.json]="search $word --json"
-  [questions]="questions" [questions.json]="questions --json"
+  [questions]="question" [questions.json]="question --json"
   [notice]="notice list" [notice.json]="notice list --json" [counts.json]="counts --json"
 )
 rq() { local p="${2:-}"; [[ -n "$p" ]] || p='{}'; jq -nc --arg m "$1" --arg r "$repo" --argjson p "$p" '{jsonrpc: "2.0", id: 1, method: $m, params: ({repo: $r} + $p)}'; }

@@ -29,7 +29,7 @@
 #   attachments  every file of items/ that is not an item's own: its item, part and type
 #                (research, review, findings, log, qa, session, ...)
 #   questions    the Q&A sidecars' questions (items/<id>.qa.yml, FORMAT.md 2.10), each answer
-#                (FTS5 over prompt and note)
+#                (options and value: JSON; FTS5 over prompt and note): dsm question's rows
 #   notices      the register's notices (notices/<id>.yml, FORMAT.md 2.12): id, title, summary
 #                (FTS5), poster, state as written, when, and the whole notice as read (doc: JSON);
 #                notice_qa their responses (notices/<id>.qa.yml), each sidecar whole (JSON):
@@ -55,7 +55,7 @@
 # another finished first is thrown away and done again from what that one wrote. A failed refresh
 # fails the read, saying so (dsm index --rebuild).
 
-IDX_SCHEMA=11
+IDX_SCHEMA=12
 # What a row's field may not hold: a newline, a list's separator
 IDX_NLRS=$'\n'$'\x1e'
 # The event log's month files (lib/anfs/events.sh): <scope>/<YYYY-MM>[.bus].jsonl
@@ -862,7 +862,8 @@ _idx_atts_script() {
 }
 
 # The Q&A sidecars <path>... (FORMAT.md 2.10: rounds[], each its asker and questions[]): a row a
-# question, its answer as it is written. A sidecar that is not YAML is left out (dsm validate names it)
+# question, its options and answer as JSON (the sidecar's, as written). A sidecar that is not YAML is
+# left out (dsm validate names it)
 _idx_qa_script() {
   local rel json id
   command -v yq >/dev/null 2>&1 || return 0
@@ -878,8 +879,7 @@ _idx_qa_script() {
     printf "INSERT INTO questions(path, k, item, round, qid, prompt, type, options, state, value, note, asked_by, session, asked_at, answered_by, answered_at, blob, \"commit\")
   SELECT %s, row_number() OVER (ORDER BY r.key, q.key), %s, COALESCE(json_extract(r.value, '\$.round'), r.key + 1),
     json_extract(q.value, '\$.id'), json_extract(q.value, '\$.prompt'), json_extract(q.value, '\$.type'),
-    json_extract(q.value, '\$.options'), COALESCE(json_extract(q.value, '\$.state'), 'open'),
-    CASE WHEN json_type(q.value, '\$.value') IS NULL THEN NULL ELSE json_extract(json_array(json_extract(q.value, '\$.value')), '\$[0]') END,
+    q.value -> '\$.options', COALESCE(json_extract(q.value, '\$.state'), 'open'), q.value -> '\$.value',
     json_extract(q.value, '\$.note'),
     COALESCE(json_extract(r.value, '\$.asked_by.harness'), json_extract(r.value, '\$.asked_by')),
     json_extract(r.value, '\$.asked_by.session'), json_extract(r.value, '\$.asked_at'),

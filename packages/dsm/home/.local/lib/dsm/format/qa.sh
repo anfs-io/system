@@ -294,54 +294,56 @@ _qa_cmd_answer() {
 
 # --- dsm question ------------------------------------------------------------------------
 
-# The questions of the sidecars <file>... (absolute), as a JSON array of rows (one per question:
-# its item's id, title and link, the round's asker), oldest asked first, into REPLY. A sidecar that
-# is not YAML is left out (dsm validate names it)
+# The questions of the source's index (brought current), as a JSON array of rows (one per
+# question: its item's id, title and link, the round's asker), oldest asked first, into REPLY: of
+# item <id> when given, of <states> (space-separated) when given. A sidecar whose item the index
+# has not is left out, and one that is not YAML (dsm validate names it)
 _qa_rows() {
-  local f id meta="" docs
-  local -a files=()
-  for f in "$@"; do
-    id="${f##*/}" id="${id%.qa.yml}"
-    [[ -n "${I_FILE[$id]:-}" ]] || continue
-    files+=("$f")
-    _fmt_url item "$id"
-    meta+="$id"$'\t'"${I_TITLE[$id]//$'\t'/ }"$'\t'"$REPLY"$'\t'"${I_STATE[$id]}"$'\t'"${I_UNIT[$id]}"$'\n'
-  done
-  if (( ${#files[@]} == 0 )); then REPLY="[]"; return 0; fi
-  # one yq for every file: each document with its file's name
-  docs=$(yq -o=json -I=0 '{"file": filename, "doc": .}' "${files[@]}" 2>/dev/null) || docs=""
-  REPLY=$(jq -sc --arg meta "$meta" --arg src "$FMT_SRC/" '
-    ($meta | split("\n") | map(select(length > 0) | split("\t") | {(.[0]): {title: .[1], url: .[2], item_state: .[3], unit: .[4]}}) | add // {}) as $m
-    | [ .[] | (.file | ltrimstr($src)) as $rel | ($rel | ltrimstr("items/") | rtrimstr(".qa.yml")) as $id
-        | select(.doc | type == "object") | .doc.rounds[]? as $r | $r.questions[]?
-        | {item: $id, title: $m[$id].title, item_state: $m[$id].item_state, unit: (if $m[$id].unit == "" then null else $m[$id].unit end),
-           url: (if $m[$id].url == "" then null else $m[$id].url end), file: $rel,
-           round: $r.round, id, prompt, type, options: (.options // null), state, value,
-           note, asked_by: ($r.asked_by.harness // null), session: ($r.asked_by.session // null),
-           asked_at: ($r.asked_at // null), answered_by, answered_at} ]
-    | sort_by(.asked_at // "", .item, (.id | ltrimstr("Q") | tonumber? // 0))' <<< "$docs") || REPLY="[]"
+  local id="$1" states="$2" s where="" base="NULL"
+  if [[ -n "$id" ]]; then _idx_q "$id"; where+=" AND q.item = $REPLY"; fi
+  if [[ -n "$states" ]]; then
+    local in=""
+    for s in $states; do _idx_q "$s"; in+="${in:+, }$REPLY"; done
+    where+=" AND q.state IN ($in)"
+  fi
+  if [[ -n "${DSM_UI_URL:-}" ]]; then _fmt_ui_base "${FMT_PI:-}"; _idx_q "$REPLY/items/"; base="$REPLY"; fi
+  REPLY=$(_idx_sql -noheader -list <<SQL
+SELECT COALESCE(json_group_array(json(r)), '[]') FROM (
+  SELECT json_object('item', q.item, 'title', NULLIF(i.title, ''), 'item_state', NULLIF(i.state, ''),
+    'unit', NULLIF(i.unit, ''), 'url', $base || q.item, 'file', q.path, 'round', q.round, 'id', q.qid,
+    'prompt', q.prompt, 'type', q.type, 'options', json(q.options), 'state', q.state, 'value', json(q.value),
+    'note', q.note, 'asked_by', q.asked_by, 'session', q.session, 'asked_at', q.asked_at,
+    'answered_by', q.answered_by, 'answered_at', q.answered_at) AS r
+  FROM questions q JOIN items i ON i.path = (SELECT min(path) FROM items WHERE id = q.item)
+  WHERE 1$where
+  ORDER BY COALESCE(q.asked_at, ''), q.item, CAST(substr(q.qid, 2) AS INTEGER), q.path, q.k);
+SQL
+  ) || anfs_fail_next 1 "dsm index --rebuild $(anfs_display "$FMT_SRC")" "the index of $(anfs_display "$FMT_SRC") could not be read"
 }
 
-# dsm question [id] [--state s,...]: every question of the source (or of one item)
+# dsm question [id] [--state s,...]: every question of the source (or of one item), from its index
 _qa_cmd_question() {
-  local ref="${1:-}" states="${CLI_OPT[state]:-}" s rows
-  local -a files=()
+  local ref="${1:-}" states="${CLI_OPT[state]:-}" s rows id="" rc=0
   _qa_need
   _fmt_source
   _fmt_require_v2
-  _fmt_load
   for s in ${states//,/ }; do _fmt_in "$s" "$QA_STATES" || cli_usage_err "--state: of $QA_STATES (comma-separated)"; done
+  _index_lib
   if [[ -n "$ref" ]]; then
-    _fmt_find "$ref" && [[ "$FOUND" == item ]] ||
+    # an item's id or old name (index.sh's _idx_show_find); anything else the files say
+    _idx_show_find "$ref" || rc=$?
+    if (( rc == 2 )); then
+      _fmt_load
+      _fmt_find "$ref" && [[ "$FOUND" == item ]] && rc=0 || rc=1
+    fi
+    (( rc == 0 )) ||
       anfs_fail_next "$EX_NOTFOUND" "dsm list" "$ref: no item of $(anfs_display "$FMT_SRC") has that id or old name"
-    [[ ! -f "$FMT_SRC/items/$REPLY.qa.yml" ]] || files=("$FMT_SRC/items/$REPLY.qa.yml")
+    id="$REPLY"
   else
-    shopt -s nullglob
-    files=("$FMT_SRC"/items/*.qa.yml)
-    shopt -u nullglob
+    _idx_ready
   fi
-  _qa_rows ${files[@]+"${files[@]}"}
-  rows=$(jq -c --arg s "${states//,/ }" 'if $s == "" then . else ($s | split(" ")) as $w | map(select(.state as $x | $w | index($x))) end' <<< "$REPLY")
+  _qa_rows "$id" "${states//,/ }"
+  rows="$REPLY"
   if anfs_json_on; then printf '%s\n' "$rows"; return 0; fi
   if [[ "$rows" == "[]" ]]; then anfs_info "no questions${states:+ $states}${ref:+ of $ref}"; return 0; fi
   jq -r --arg us "$US" '.[] | [.id, .item, .state, .type,
@@ -425,8 +427,10 @@ _qa_cmd_wait() {
   if [[ -n "$QW_IDS" ]]; then
     _qa_follow "$QA_ID" "$QA_WAIT_TYPES" "$QA_FILE" _qa_wait_check $(( EPOCHSECONDS + timeout )) || rc=1
   fi
-  # what it is now: the questions waited for (all of them when none was open)
-  _qa_rows "$QA_FILE"
+  # what it is now: the questions waited for (all of them when none was open), from the index
+  _index_lib
+  _idx_ready
+  _qa_rows "$QA_ID" ""
   local rows
   rows=$(jq -c --arg ids "$QW_IDS" 'if $ids == "" then . else ($ids | split(" ")) as $w | map(select(.id as $i | $w | index($i))) end' <<< "$REPLY")
   if anfs_json_on; then printf '%s\n' "$rows"
