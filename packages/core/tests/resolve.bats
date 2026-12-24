@@ -497,6 +497,18 @@ kres() {
   [ "$output" = "packages stacks zeds blueprints targets items | zz zz | ppm zz stm" ]
 }
 
+@test "kinds register: a state kind (a machine's working data: anfs-gptfs Q8) is read, with no manifest, no folder and no tool to install it" {
+  declared
+  printf '%s\n' "widgets state widget wt - package=anfs/wt" >> "$ANFS_STATE_HOME/kinds/declared"
+  anfs_kinds_load
+  [ "${ANFS_KIND_CLASS[widgets]} ${ANFS_KIND_NOUN[widgets]} ${ANFS_KIND_TOOL[widgets]}" = "state widget wt" ]
+  [ "$(anfs_kinds state)" = widgets ]
+  not anfs_kind_marker widgets
+  not anfs_tool_dir wt
+  [[ " $(anfs_kinds resource | tr '\n' ' ') " != *" widgets "* ]]
+  [ "$ANFS_TOOLS" = "ppm stm" ]
+}
+
 @test "kinds register: the declarations are read again from ppm's list when its tracker changed" {
   export ANFS_STATE_HOME="$T/state" PPM_STATE_HOME="$T/ppm" ANFS_DISTRO_BIN="$T/bin"
   mkdir -p "$PPM_STATE_HOME/installed/anfs" "$ANFS_DISTRO_BIN"

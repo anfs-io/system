@@ -462,6 +462,25 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   [[ "$output" == *"CLI_NOUN gadget is not its first kind's noun (gram)"* ]]
 }
 
+@test "validate: grammar: a --passthrough command is outside it; a state kind is named, listed and shown, with no validate of its own" {
+  run anfs tool new gram
+  local d="$SRC/packages/gram" b="$SRC/packages/gram/home/.local/bin/gram"
+  # a door's forward or a wrapped CLI: named for what it hands its words to, a verb or none
+  sed -i.bak 's/^anfs_config_declare$/cli_cmd release "Forwarded" --passthrough\ncmd_release() { :; }\ncli_cmd nats "A wrapped CLI" --passthrough\ncmd_nats() { :; }\nanfs_config_declare/' "$b"
+  rm -f "$b.bak"
+  run anfs tool validate "$d"
+  [[ "$output" == *$'gram\tgrammar\tok\t[noun] verb, from lib/anfs/verbs (wrapping: release, nats)'* ]] || { echo "$output"; false; }
+  # a state kind (a machine's working data, anfs-gptfs Q8): its noun is declared; list and show,
+  # no validate <noun> (the validate group's kinds have rules of their own)
+  printf 'meta:\n  kinds:\n    - {name: grams, noun: gram}\n    - {name: widgets, class: state, noun: widget}\n' >> "$d/package.yml"
+  sed -i.bak 's/^CLI_TOOL=gram$/CLI_TOOL=gram CLI_NOUN=gram/; s/^anfs_config_declare$/cli_group widget "Widgets"\ncli_cmd "widget list" "Widgets" --table "WIDGET:widget"\ncmd_widget_list() { anfs_table; }\ncli_cmd "widget show" "A widget" --arg widget --detail "widget"\ncmd_widget_show() { anfs_field widget "$1"; anfs_detail; }\nanfs_config_declare/' "$b"
+  rm -f "$b.bak"
+  run anfs tool validate -a "$d"
+  [[ "$output" != *"widget list (widget)"* ]] || { echo "$output"; false; }
+  [[ "$output" != *"no validate widget"* ]] || { echo "$output"; false; }
+  [[ "$output" == *$'gram\tkinds\t'*'widgets (widget list, widget show)'* ]] || { echo "$output"; false; }
+}
+
 @test "validate: dry-run: new --records gives install and remove --changes and -n" {
   run anfs tool new rec --records
   run anfs tool validate "$SRC/packages/rec"

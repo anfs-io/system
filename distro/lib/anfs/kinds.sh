@@ -13,12 +13,13 @@ _ANFS_KINDS_SH=1
 # package's package.yml (a pull), has changed since.
 # Every list of kinds reads it, never a list of its own. Loaded once a process, on first use:
 #   ANFS_KINDS                      every kind's name, core's first, in the register's order
-#   ANFS_KIND_CLASS[<name>]         resource or record
+#   ANFS_KIND_CLASS[<name>]         resource, record or state
 #   ANFS_KIND_NOUN, _TOOL, _MANIFEST, _FLAGS (space-separated), _PACKAGE (core for core's),
 #   _SUMMARY (the text after --; empty: none)
 #   anfs_kind_tools                 the tools that own a resource kind, one a line in the
 #                                   register's order: <noun> TAB <tool> TAB <summary> (anfs -h's Tools)
-#   anfs_kinds [resource|record]    the names, one a line (of one class)
+#   anfs_kinds [resource|record|state]
+#                                   the names, one a line (of one class)
 #   anfs_kind_has <name> <flag>     whether the kind has a flag (installed, nested, entries)
 #   ANFS_KIND_ORDER[<name>]         its place among the declared kinds (order:, default 50): the
 #                                   install order of `anfs source install` and of a stack's kinds
@@ -152,7 +153,7 @@ _anfs_kinds_read() {
   local pkg="$1" name class noun tool manifest flags f p x sum
   while read -r name class noun tool manifest flags; do
     [[ -n "$name" && "$name" != \#* ]] || continue
-    [[ "$name" =~ ^[a-z][a-z0-9-]*$ && ( "$class" == resource || "$class" == record ) ]] || continue
+    [[ "$name" =~ ^[a-z][a-z0-9-]*$ && ( "$class" == resource || "$class" == record || "$class" == state ) ]] || continue
     [[ -z "${ANFS_KIND_CLASS[$name]:-}" ]] || continue
     p="$pkg" f="" sum=""
     # the summary: what follows -- (the manifest's place when a kind has no flags either)

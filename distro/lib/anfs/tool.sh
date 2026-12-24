@@ -945,7 +945,8 @@ _tc_dynamic() {
 # cli.sh takes it off the command line). A command named by a short form (session new) names
 # the verb instead (session create, typed new). Outside the grammar: help, completion, the git, config and
 # validate groups, plumbing (__*), the API (rpc), dsm's index, env (what a shell evals), shell
-# init, and a --passthrough command named for the CLI it wraps (its last word no verb).
+# init, and a --passthrough command (a door's tool, a CLI it wraps: named for what it hands its
+# words to, whatever its last word).
 # Usage: _tc_grammar <tool> <bin> <noun>...
 _tc_grammar() {
   local t="$1" bin="$2" name full aliases grant changes pass noun w last first rest
@@ -972,11 +973,13 @@ _tc_grammar() {
     fi
     case "$name" in help|completion|git|git\ *|config\ *|validate\ *|__*|*\ __*|rpc|index|env|*\ env|shell\ init) continue ;; esac
     last="${full##* }" first="${full%% *}"
+    # a --passthrough command is named for what it hands its words to (a door's tool, a wrapped
+    # CLI): outside the grammar, whatever its last word
+    if [[ -n "$pass" ]]; then wrapped+=("$name"); continue; fi
     [[ -z "$aliases" ]] || alias+=("$name ($aliases)")
     [[ "$grant" != read && "$grant" != write ]] || granted+=("$name")
     if [[ -z "${CLI_VERB_KIND[$last]:-}" ]]; then
       if [[ -n "${CLI_SHORT_VERB[$last]:-}" ]]; then short+=("$name (${CLI_SHORT_VERB[$last]})")
-      elif [[ -n "$pass" ]]; then wrapped+=("$name")
       else nonverb+=("$name")
       fi
       continue
@@ -1139,12 +1142,17 @@ _tc_kinds() {
   fi
   _tc_run "$bin" __summaries
   while IFS=$'\t' read -r -d '' name _; do cmds[$name]=1; done < "$_TC_T/out"
-  local -a nouns=()
-  for k in ${kinds[@]+"${kinds[@]}"}; do nouns+=("${kn[$k]}"); done
+  # the validate group's kinds are those with rules of their own: definitions and records; a
+  # state kind (a machine's working data: sources, sessions) is named by the grammar only
+  local -a nouns=() ruled=()
+  for k in ${kinds[@]+"${kinds[@]}"}; do
+    nouns+=("${kn[$k]}")
+    [[ "${kc[$k]}" == state ]] || ruled+=("${kn[$k]}")
+  done
   _tc_grammar "$t" "$bin" ${nouns[@]+"${nouns[@]}"}
   # what it runs is not here (exit 69, as command-help skips it): its commands cannot be read
   if (( _TC_RC == 69 )); then _tc_row "$t" validate skip "its commands: exit 69 (what it runs is not here)"
-  else _tc_validate "$t" "$id" cmds ${nouns[@]+"${nouns[@]}"}
+  else _tc_validate "$t" "$id" cmds ${ruled[@]+"${ruled[@]}"}
   fi
   if (( ${#kinds[@]} == 0 )); then
     _tc_row "$t" kinds skip "owns no kind (the kinds register; package.yml meta: kinds)"
