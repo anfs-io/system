@@ -129,7 +129,7 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 | `closed` | date | no | when it became `done` or `dropped` |
 | `repos` | list of repo names | no | where its commits are expected |
 | `report` | an `anfs bug` id (`r-20261022-1`) | no | a bug created by `anfs bug` before 2.5; read as one of its `aka` (a new one is an `aka`) |
-| `issue` | `<owner>/<repo>#<n>` | no | the GitHub issue it came from or was filed as (6.1); one item per issue |
+| `issue` | `<owner>/<repo>#<n>` | no | the GitHub issue it came from or was filed as; one item per issue |
 | `aka` | list | no | the names it is found by: those it had before (format 1's `machines/09`), an `anfs bug` id; `dsm show`, `dsm list --aka` and the report resolve them; one item's only (`dsm new item --aka` refuses one another item has) |
 | `objective` | one sentence | no | |
 | `priority` | 0 (highest) to 4 | no | beads' scale; Backlog.md's high, medium, low are 1, 2, 3 |
@@ -825,7 +825,7 @@ SECTION markers, a Q&A inbox (`task ask`, `answer`, `promote-answer`), Dependenc
 `--ready`, and JSON schema 2. **beads 1.4** added claim leases, a JSON envelope (the default at
 2.0), two-way sync with six trackers, and the statuses and types above. **Spec Kit 1.5**'s files
 are unchanged; it reaches trackers through extensions (Linear and Jira mirrors). **GitHub** issue
-dependencies are generally available (`blockedBy`, `blocking`: 6.1). **OKF** is still v0.3.
+dependencies are generally available (`blockedBy`, `blocking`). **OKF** is still v0.3.
 
 Sources: beads, [README](https://github.com/gastownhall/beads),
 [docs/core-concepts](https://github.com/gastownhall/beads/tree/main/docs/core-concepts) and its
@@ -838,35 +838,6 @@ and src/core/task-flow.ts (2.0.0); GitHub,
 [issue dependencies](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-issue-dependencies);
 OKF v0.3 ([SPEC.md](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md)).
 Read 2026-12-15, again 2026-12-19 (anfs-io/docs `items/anfs-ha6fp-*.research.md`).
-
-### 6.1 GitHub issues
-
-`dsm format github --out <repo>/.github/ISSUE_TEMPLATE` writes GitHub issue forms from this
-section, so an issue filed on GitHub carries an item's fields: `bug.yml`, `idea.yml` (idea or
-task), `plan.yml` and `config.yml` (blank issues off). They are generated, never edited; run it
-again when the units change (the unit is a dropdown of them). Not installed into a repo by
-dsm: a repo adopts them with a commit of its own.
-
-A form's fields render in the issue's body as fixed `### <label>` headings, which is what makes an
-issue parseable back into an item (`dsm import gh`, an item of anfs's docs, kind idea):
-
-| Form field (`### <label>`) | Item |
-|---|---|
-| the form (bug, idea or task, plan), and Kind on the idea form | `kind` |
-| Unit (dropdown; `(none)`) | `unit` |
-| Spec | `## Spec` |
-| Acceptance criteria | `## Spec`'s checkable lines |
-| Plan | `## Plan` |
-| Tasks | `## Tasks` |
-| What was expected, What happened, Steps to reproduce, Diagnostics (bug) | the body, those headings |
-| Needs the person (checkbox; the label `needs-person`) | `needs: person` |
-| the issue's title, number, labels, state (open, closed as completed, as not planned) | `title`, `issue: <owner>/<repo>#<n>`, `tags`, `state` (open: `draft`; completed: `done`; not planned: `dropped`) |
-| the issue's comments | `## Log` |
-| the issue's dependencies (`gh issue view --json blockedBy`) | `after` (the issues' items) |
-
-An item imported from an issue keeps `issue:`; a second import of the same issue updates that
-item, never a new one (the report's GitHub facts dedupe by it too). `--types` also sets GitHub's
-issue types (Bug, Task, Feature), only for an organization that has them.
 
 ## 7. Progress, derived
 

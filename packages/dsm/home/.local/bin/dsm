@@ -578,15 +578,6 @@ listed with --info, never an exit)." --arg "[dir]" \
   --opt "--space id: The source: the docs store of this wsm space" \
   --table "FILE:file LINE:line RULE:rule SEVERITY:severity MESSAGE:message" --grant read
 
-cli_group format "Format 2 for other tools"
-cli_cmd "format github" "Write GitHub issue forms from the format: bug, idea or task, plan
-
-Into --out (a repo's .github/ISSUE_TEMPLATE): bug.yml, idea.yml, plan.yml and
-config.yml, their fields the items' (FORMAT.md 6.1); the unit a dropdown of the
-source's units. Run it again when the units change." --arg "[dir]" \
-  --opt "--out dir: Where to write them" \
-  --opt "--types: Also set each form's GitHub issue type (Bug, Task, Feature): only where the organization has them"
-
 cli_cmd migrate "Move a store onto dsm's files; or its documents to format 2.1
 
 With no --to: the store onto dsm's own files (FORMAT.md 2.6, 7). Its
@@ -631,7 +622,7 @@ deprecated the old keys it is read from (unmigrated: no .anfs/store.yml yet,
 dsm migrate). A store whose settings cannot be read is a warning naming it,
 and is left out; so is an id that names no repo (dsm lint)." \
   --opt "--repo id: Only the store that is this wsm repository (anfs/docs)" \
-  --alias ls --table "STORE:store SPACE:space KIND:kind SOURCE:source REPOS:repos[] :id :file :settings :source_id :prefix :ids[] :deprecated[] :project? :up :above[]" --grant read
+  --alias ls --table "STORE:store SPACE:space KIND:kind SOURCE:source REPOS:repos[] :id :file :settings :source_id :prefix :ids[] :deprecated[] :up :above[]" --grant read
 cli_cmd "store show" "One docs store: its space, id, settings and repos
 
 Above: the stores above it, nearest first (its parent spaces' docs), which a
@@ -648,7 +639,7 @@ as dsm list finds it (its files, or a repo whose commits count for it)." --arg "
   --opt "--path file: The store this file is in (it need not exist yet)" \
   --opt "--repo id: The store as a wsm repository (anfs/docs: wsm repo list)" \
   --opt "--space id: The store the wsm space reads (its own, else the nearest up the tree)" \
-  --detail "store:Name id space for_space:- docs:- register:- kind file settings prefix project?:- source{} source.id:Source_id source.path:Source above[store,space,id,source_id,path]:Above repos[id,path,common] unresolved[id,severity] deprecated[] planned[] priorities{} adr{} adr.dir:ADR_directory adr.pattern:ADR_names" --grant read
+  --detail "store:Name id space for_space:- docs:- register:- kind file settings prefix source{} source.id:Source_id source.path:Source above[store,space,id,source_id,path]:Above repos[id,path,common] unresolved[id,severity] deprecated[] planned[] priorities{} adr{} adr.dir:ADR_directory adr.pattern:ADR_names" --grant read
 cli_cmd "store spaces" "Each installed space's stores: SPACE DOCS REGISTER DIR
 
 The docs store and the register each installed space resolves to (its
@@ -887,7 +878,6 @@ cmd_graph() {
   _gr_cmd_graph "$@"
 }
 cmd_lint() { _format_lib; _fmt_cmd_lint "$@"; }
-cmd_format_github() { _format_lib; _fmt_cmd_github "$@"; }
 cmd_state() { _write_lib; _fmt_cmd_state "$@"; }
 cmd_promote() { _write_lib; _fmt_cmd_promote "$@"; }
 cmd_log() { _write_lib; _fmt_cmd_log "$@"; }
@@ -953,7 +943,7 @@ cmd_store_list() {
       for c in "${CHAIN[@]:1}"; do above+="${above:+ }${P_NAME[$c]}"; done
       [[ ${#CHAIN[@]} -lt 2 ]] || up="${P_NAME[${CHAIN[1]}]}"
       anfs_row "${P_NAME[$i]}" "${P_SPACE[$i]:--}" "${P_STYPE[$i]}" "${P_SPATH[$i]}" "$out" "${P_STORE[$i]}" "${P_FILE[$i]}" "${P_CFILE[$i]}" \
-        "${P_SID[$i]}" "${P_PREFIX[$i]:-${P_NAME[$i]}}" "${P_IDS[$i]//$RS/ }" "${P_DEP[$i]}" false "$up" "$above"
+        "${P_SID[$i]}" "${P_PREFIX[$i]:-${P_NAME[$i]}}" "${P_IDS[$i]//$RS/ }" "${P_DEP[$i]}" "$up" "$above"
     done
   } | anfs_table
 }
@@ -993,8 +983,6 @@ cmd_store_show() {
   anfs_field file "${P_FILE[$i]}"
   anfs_field settings "${P_CFILE[$i]}"
   anfs_field prefix "${P_PREFIX[$i]:-${P_NAME[$i]}}"
-  # an old project's (gone): false, the SDK's field until its next regeneration
-  anfs_field project false
   anfs_field source.id "${P_SID[$i]}"
   anfs_field source.path "${P_SPATH[$i]}"
   # the stores above it, nearest first: what a reader in it reads too (anfs-hw0r8)

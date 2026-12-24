@@ -175,23 +175,6 @@ setup() {
   [ "$(jf "$output" 'map(select(.id == "acme-d0n3"))[0].progress')" = merged ]
 }
 
-@test "format github: the issue forms, valid YAML, the unit dropdown the source's units" {
-  run dsm format github --out "$HOME/forms"
-  [ "$status" -eq 0 ]
-  for f in bug idea plan config; do yq -e '.' "$HOME/forms/$f.yml" >/dev/null; done
-  [ "$(yq '.body[] | select(.id == "unit") | .attributes.options | join(" ")' "$HOME/forms/bug.yml")" = "(none) alpha beta" ]
-  [ "$(yq '[.body[].attributes.label | select(. != null)] | join("|")' "$HOME/forms/bug.yml")" = "Unit|What was expected|What happened|Steps to reproduce|Diagnostics|Needs the person" ]
-  [ "$(yq '[.body[].attributes.label | select(. != null)] | join("|")' "$HOME/forms/plan.yml")" = "Unit|Spec|Acceptance criteria|Plan|Tasks|Needs the person" ]
-  [ "$(yq '.body[] | select(.id == "kind") | .attributes.options | join(" ")' "$HOME/forms/idea.yml")" = "idea task" ]
-  [ "$(yq '.blank_issues_enabled' "$HOME/forms/config.yml")" = false ]
-  [ "$(yq '.labels | join(",")' "$HOME/forms/bug.yml")" = bug ]
-  not grep -q '^type:' "$HOME/forms/bug.yml"
-  dsm format github --out "$HOME/forms" --types >/dev/null
-  [ "$(yq '.type' "$HOME/forms/bug.yml")" = Bug ]
-  run dsm format github
-  [ "$status" -eq 64 ]
-}
-
 @test "the options every tool takes: help, --version, an unknown option or command" {
   run dsm help
   [ "$status" -eq 0 ]

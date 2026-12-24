@@ -53,7 +53,6 @@ the index off, use it.
 | `dsm notice post\|list\|show\|respond\|final\|withdraw` | The register's notices: what the organisation is expected to know (FORMAT.md 2.12) |
 | `dsm store list \| show \| spaces` | The stores found here (`STORE SPACE KIND SOURCE REPOS`); one store; each installed space's docs store and register |
 | `dsm lint [dir] [--info]` | Check a store against the format: `FILE LINE RULE SEVERITY MESSAGE`; exit 0 clean, 1 an error, 2 warnings only; the glossaries' shape and the words they avoid (`--info` lists a rule the store made info) |
-| `dsm format github --out <dir>` | GitHub issue forms from the format |
 | `dsm migrate [dir]` | Move a store onto dsm's files (below); `--to 2.1`, documents typed by front matter |
 | `dsm config list \| set NAME=value` | dsm's settings |
 
