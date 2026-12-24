@@ -35,6 +35,14 @@ The few ideas that every anfs tool shares. Learn them once and the tools all mak
   installs comes from, and how to add your own without forking anyone else's.
 - [Resources](concepts/resources.md): how each thing you can install is written down, how
   to change one that ships or build on it, and how a change reaches everywhere it is used.
+- [Spaces](concepts/spaces.md): how a piece of work gets a directory of its own, with its
+  repositories, notes and agents' skills, and what a space passes on to the spaces inside it.
+- [Events](concepts/events.md): how everything the tools do is written down, in which space and
+  by whom, and how to read it or wait for something to happen.
+- [Who asked for it](concepts/who-asked.md): how anfs knows what it may take away when you
+  remove something, so that nothing another part of your setup still needs goes with it.
+- [Files and settings](concepts/files-and-settings.md): where everything anfs puts on your
+  machine lives, and how to see and change how each of its tools behaves.
 - [Glossary](concepts/glossary.md): the words anfs uses, one for each idea, what each one
   means, and the words it avoids; and how your organisation keeps its own.
 - [Space blocks](concepts/space-sections.md): how a new space's space.yml is filled in, each
@@ -45,12 +53,24 @@ The few ideas that every anfs tool shares. Learn them once and the tools all mak
 Step-by-step help for getting something done. Pick the one that matches what you are trying to
 do.
 
+- [A new machine, from nothing to yours](guides/new-machine.md): you have a new Mac or Linux
+  machine and want it set up the way you work, your settings winning over the shared ones, and
+  the next machine one command away.
 - [Just the package manager, for your own machines](guides/core-alone.md): you want anfs's
   package manager and your own config on your machines, and none of the agents or the fleet:
   `install.sh --core`, and what to add later if you change your mind.
 - [A home lab, or a cluster you have](guides/home-lab.md): you have a few machines, or one big
   one, and want to run your own private cloud on them: your applications on your own hardware,
   set up from a blank machine to a working site, all of it written down so you can rebuild it.
+- [Run services on your machine](guides/services.md): your app needs a database and a cache,
+  or you want a ready-made program running, each started the same way, given its own database,
+  reached at a name you can type, and upgraded without losing its data.
+- [An image of your own, and machines from it](guides/images-and-machines.md): you want
+  virtual machines that start with your software already in them, the same on your laptop and on
+  your server, and thrown away and back in a minute.
+- [Ship your organisation's setup as one repo](guides/source-for-an-organization.md): you
+  look after a team's tools and want its settings, services, agents' skills and workspaces in one
+  repository that anyone adds with one command, built on what anfs ships rather than a copy.
 - [Keep your machine up to date](guides/upgrades.md): you want to be told when a new anfs, your
   sources' changes or newer software is ready, and to upgrade only when you say: now, or tonight.
 - [Keep your work in a docs store](guides/dsm.md): you want your project's plans, tasks and

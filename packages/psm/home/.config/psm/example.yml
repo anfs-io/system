@@ -7,7 +7,7 @@
 # Now: whoever asks for a skill sets its scope, and psm records every install
 # ($PSM_STATE_HOME/skills.yml):
 #
-#   - The person, everywhere: a stack in your user source lists them, and `anfs install <stack>`
+#   - The person, everywhere: a stack in your user source lists them, and `stm install <stack>`
 #     installs them on every host that applies it.
 #
 #       # <your source>/stacks/me/stack.yml

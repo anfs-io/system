@@ -153,8 +153,8 @@ stay your escape over every space's policy, and `agm guard show` says when one i
 ## The event log and the bus
 
 Every tool appends what it did to an event log, one CloudEvent per line, per space:
-`~/.local/state/anfs/events/<space id>/<YYYY-MM>.jsonl` (`host/` when no space applies).
-`anfs event ls` reads it. The format is a standalone spec,
+`~/.local/state/anfs/events/<space id>/<YYYY-MM>.jsonl` (`machine/` when no space applies).
+`anfs event ls` reads it ([Events](../concepts/events.md)). The format is a standalone spec,
 [anfs-io/events](https://github.com/anfs-io/events).
 
 The **bus** is optional. The `bus` stack adds:
@@ -215,7 +215,7 @@ Each tool keeps to its own directories and the XDG layout:
 
 | Kind | Where | Holds |
 | --- | --- | --- |
-| config | `~/.config/<tool>/` | what you declare: `<tool>.env` (shipped settings), `<tool>.local.env` (this machine's) |
+| config | `~/.config/<tool>/` | what you declare: `<tool>.local.env` (this machine's settings), beside the package's shipped `<tool>.env` |
 | state | `~/.local/state/<tool>/` | what a tool recorded: install records, the event log, machines' runs |
 | data | `~/.local/share/<tool>/` | content: source clones, volumes, disks, image builds |
 | cache | `~/.cache/<tool>/` | what can be rebuilt: ISOs, compose overrides |
@@ -224,8 +224,9 @@ Your spaces and your agents' jobs are data too, beside the sources: `~/.local/sh
 and `~/.local/share/anfs/work` (`$XDG_DATA_HOME/anfs/`). The tools write nothing in
 your home directory outside these folders. The few files another program reads only from its own
 place are that program's, and the one package that needs each writes it, says so when it does,
-and takes it out when it is removed: ssh's `~/.ssh`, your shell's own files, a harness's
-folder (`~/.claude`, `~/.agents`), macOS's `~/Library/LaunchAgents`. Wanted somewhere else,
+and takes it out when it is removed: ssh's `~/.ssh`, podman's settings on Linux, a harness's
+folder (`~/.claude`, `~/.agents`), macOS's `~/Library/LaunchAgents` and systemd's user units on Linux ([Files and
+settings](../concepts/files-and-settings.md) lists each). Wanted somewhere else,
 your spaces or jobs are a link you make at that path (`ln -s /data/spaces
 ~/.local/share/anfs/spaces`): anfs moves neither.
 

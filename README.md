@@ -9,7 +9,7 @@ tools that share one idea of where things come from:
 | `ppm` | `packages/` | software and dotfiles: a manifest of what a package needs, files symlinked into place, one relative link per file |
 | [`pcm`](packages/pcm/README.md) | `containers/` | podman compose services, with their configuration schema and dependencies |
 | `pmm` | `machines/`, `images/` | virtual machines, and the images they run from (qemu, tart) |
-| `psm` | `skills/` | agent skills, synced to every AI agent installed |
+| [`psm`](packages/psm/README.md) | `skills/` | agent skills, synced to every AI agent installed |
 | [`wsm`](packages/wsm/README.md) | `spaces/` | spaces (any directory with a `space.yml`): linked into the spaces' home (`~/.local/share/anfs/spaces`; `wsm cd <space>`), what they depend on, the repos inside them |
 | `anfs` | — | the organisations and sources every tool reads, and the commands that span them |
 
@@ -45,8 +45,8 @@ anfs manages itself as a package, so it updates like anything else it installs.
 | --- | --- |
 | What's new | [What's new in 0.50](docs/releases/0-50.md) |
 | Architecture | [Overview](docs/architecture/overview.md) · [Signals, events and work](docs/architecture/signals-events-work.md) |
-| Concepts | [Sources and the catalog](docs/concepts/sources-and-the-catalog.md) |
-| Guides | [A home lab, or a cluster you have](docs/guides/home-lab.md) · [Keep your work in a docs store](docs/guides/dsm.md) · [Set up your agents to follow your work](docs/guides/agents.md) · [Grafana on your tailnet](docs/guides/grafana-on-the-tailnet.md) |
+| Concepts | [Sources and the catalog](docs/concepts/sources-and-the-catalog.md) · [Spaces](docs/concepts/spaces.md) · [Events](docs/concepts/events.md) |
+| Guides | [A new machine, from nothing to yours](docs/guides/new-machine.md) · [Run services on your machine](docs/guides/services.md) · [An image of your own](docs/guides/images-and-machines.md) · [Ship your organisation's setup as one repo](docs/guides/source-for-an-organization.md) · [A home lab, or a cluster you have](docs/guides/home-lab.md) · [Keep your work in a docs store](docs/guides/dsm.md) · [Set up your agents to follow your work](docs/guides/agents.md) · [Grafana on your tailnet](docs/guides/grafana-on-the-tailnet.md) |
 | Reference | [Every tool's README](docs/reference/README.md) |
 
 ## Quick Start
@@ -164,10 +164,11 @@ installs the irreducible prerequisites and then hands over to ppm itself:
   `~/.config/anfs/` (your source list; each tool's settings are `~/.config/<tool>/<tool>.env`,
   with this machine's values in `<tool>.local.env` beside it)
 - `anfs source update`, then `stm install
-  system`: the stack that is the rest of the toolkit — `pcm`, `psm`, `wsm` — and the software
-  they run on (podman, varlock, node), then any packages you named. pmm (VMs) is not in it:
-  `ppm install anfs/pmm`. On macOS
-  the podman machine is created the first time `pcm up` needs it, not at install.
+  system`: the stack that is the rest of the toolkit — `psm`, `wsm`, `dsm` — and the software
+  they run on (node), then any packages you named. Containers and VMs are not in it: `ppm
+  install anfs/pcm` ([Run services with pcm](docs/guides/services.md)) and `ppm install anfs/pmm`
+  ([An image of your own](docs/guides/images-and-machines.md)). On macOS the podman machine is
+  created the first time `pcm up` needs it, not at install.
 
 Your shell's config is yours: nothing is written into `~/.zshrc`, `~/.bashrc` or `~/.profile`.
 At the end it prints the one optional line that gives a new shell Homebrew, `~/.local/bin` and
@@ -182,46 +183,12 @@ It asks for your sudo password at most once, and only when something above is ac
 Passwordless sudo is not required, and re-running it on a machine that is already set up prompts
 for nothing.
 
-## Multiple Users on One Machine
-
-Homebrew supports one owner per installation, and ppm follows that rule rather than fighting it.
-The first user to run the installer owns Homebrew and is the only one who installs or upgrades
-formulas. Everyone else runs the installer too — they get their own ppm, their own packages and
-their own dotfiles, using the owner's Homebrew tools without writing to it, and needing no sudo at
-all. When a package needs a formula that isn't installed, ppm tells the second user which command
-to ask the owner to run.
-
 ## A New Machine From Your Own Repo
 
-Once you have a customization repo (see [`anfs setup`](packages/ppm/README.md#your-own-repo)),
-pass its URL to the installer. It becomes the default source of your own organisation, the
-highest priority one (`resolve: auto`, priority 1 in `~/.config/anfs/machine.yml`), named for
-its GitHub owner (`you` below; `--as <name>` names it yourself), and its `anfs` package, when it
-has one, is installed, which brings your settings with it:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh | bash -s -- \
-  --repo git@github.com:you/.anfs
-```
-
-Trailing arguments name packages to install, and the same thing can be said with environment
-variables, which is easier to paste into a fresh shell:
-
-```bash
-export ANFS_INSTALL_REPO=git@github.com:you/.anfs
-export ANFS_INSTALL_PACKAGES="git nvim zsh"
-curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh | bash
-```
-
-If your repo is private, the installer can only clone it once the machine can authenticate to
-GitHub. When the key lives in 1Password, install its packages from
-[anfs/extensions](https://github.com/anfs-io/stack) first (`ppm install 1password ssh`), authorize
-the CLI from the 1Password desktop app, and then register the repo by hand:
-
-```bash
-anfs organization add you --resolve auto --priority 1   # clones github.com/you/.anfs
-ppm install -f you/anfs
-```
+Once you have your own repo (`anfs setup` starts one), the next machine is one line:
+`install.sh --repo <your repo's URL>`, and several people can share one machine's Homebrew.
+[A new machine, from nothing to yours](docs/guides/new-machine.md) walks through both, a private
+repo too.
 
 ## Advanced Installation
 

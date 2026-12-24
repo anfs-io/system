@@ -80,7 +80,7 @@ and changes only when you update it.
 
 When something is installed, anfs writes down who asked: you, by hand, or a stack that needs it.
 Removing it only lets go of that one request; it is taken away once nobody asks for it any more.
-Packages and skills keep this record today.
+Packages and skills keep this record today: [Who asked for it](who-asked.md).
 
 ## A tool or a skill
 

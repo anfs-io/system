@@ -15,7 +15,7 @@ fi
 # psm installs agent skills at the user scope and records each install. A source's skill
 # (<source>/skills/<name>) is live: its directory is linked into ~/.agents/skills/<name> and each
 # installed harness's skills folder, never copied. Every other address is npx's: the skills CLI's
-# (`skills add -g`, Homebrew's skills, never npx itself), wrapped. Who asks is a label the caller passes (--by: anfs install passes its stack's) or
+# (`skills add -g`, Homebrew's skills, never npx itself), wrapped. Who asks is a label the caller passes (--by: stm install passes its stack's) or
 # the person by hand (`psm add`). The engine is lib/anfs/skill.sh, shared with wsm, over
 # lib/anfs/resource.sh (the resource standard's addresses, links and install record).
 if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
@@ -184,11 +184,11 @@ TOPIC
 topic_records() {
   cat <<'TOPIC'
 Who asks sets the scope. The person's list is a stack's skills: (stack.yml in
-their user source; anfs install <stack>); psm add is this machine's, by hand.
+their user source; stm install <stack>); psm add is this machine's, by hand.
 psm records each install in $PSM_STATE_HOME/skills.yml: the address (and the
 ones it was asked for by), how (link or npx), the source's commit or npx's
 version, and who asked: manual, or the label a caller passed with --by
-(anfs install passes stack:<source>/<stack>). remove --by drops that label,
+(stm install passes stack:<source>/<stack>). remove --by drops that label,
 and takes a skill away only once nobody asks for it. A skill moved to another source is linked
 from there by sync. A space's skills are wsm's (space.yml psm.skills).
 TOPIC
