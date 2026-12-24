@@ -6,16 +6,22 @@
 #
 #   1. the repo's own hook of that name, when it has one (.git/hooks/<hook>, not a .sample):
 #      core.hooksPath would hide it otherwise
-#   2. every package's piece, ~/.local/lib/anfs.d/<package>/hooks/<hook>, by package name: a
+#   2. every installed tool's checks at the hook, `<tool> git check <hook> <args>` (core's git
+#      group, lib/anfs/git.sh), by package name: the packages whose package.yml lists the hook in
+#      meta: {git: {checks: [...]}} (anfs_git_checkers; ppm: pre-commit, dsm: commit-msg), the
+#      tool the package's name. 1 refuses; any other failure (no such tool, a crash) lets the
+#      commit go, as a piece that cannot read what it needs does (anfs-0iq1y)
+#   3. every package's piece, ~/.local/lib/anfs.d/<package>/hooks/<hook>, by package name: a
 #      package adds one by linking its anfs.d/<package>/ (core AGENTS.md, "Linking"); the package
 #      root's too (<root>/.local/lib/anfs.d, ANFS_PACKAGE_ROOT: lib/anfs/paths.sh), the home's
 #      first where both have a package
 #
-# Core names no piece: each decides for itself whether it applies to this repo (a manifest, a
+# A package whose tool checks the hook runs no piece for it: the check took its place. Core names
+# no piece: each decides for itself whether it applies to this repo (a manifest, a
 # .layering-allow, a release that names the repo) and says nothing when it does not. Each gets
 # the hook's arguments, and its stdin (pre-push's refs) as git gave it. All of them run; the hook
 # fails, and git stops, with the first one that failed. Settings (git config, per repo or for
-# one command with git -c): anfs.hook.<package> off skips that package's piece. --no-verify skips
+# one command with git -c): anfs.hook.<package> off skips that package's check and piece. --no-verify skips
 # the hook, as always.
 set -uo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
@@ -42,6 +48,13 @@ else
     pieces+=("$ANFS_PACKAGE_ROOT/.local/lib/anfs.d")
   fi
 fi
+# the tools that check this hook (lib/anfs/git.sh; ANFS_GIT_CHECKERS for tests)
+checkers=""
+# shellcheck source=/dev/null
+if [[ -f "$_anfs_lib/git.sh" && -f "$_anfs_lib/paths.sh" ]] && { declare -F anfs_lib_dir >/dev/null || source "$_anfs_lib/paths.sh"; } &&
+  source "$_anfs_lib/git.sh" 2>/dev/null; then
+  checkers=$(anfs_git_checkers "$hook" 2>/dev/null) || checkers=""
+fi
 input=""
 case "$hook" in pre-push|pre-receive|post-rewrite) input=$(cat) ;; esac
 
@@ -55,13 +68,25 @@ _run() {
 own="$(git rev-parse --git-common-dir 2>/dev/null)/hooks/$hook"
 if [[ -f "$own" && -x "$own" ]]; then _run "$own" "$@"; fi
 
-# by package name across the directories, the first directory's where two have one
+# each tool's check: 1 refuses; another failure lets it go (no such tool, an older one, a crash)
+while IFS= read -r pkg; do
+  [[ -n "$pkg" ]] || continue
+  [[ "$(git config --get "anfs.hook.$pkg" 2>/dev/null)" != off ]] || continue
+  command -v "$pkg" >/dev/null 2>&1 || continue
+  r=0
+  printf '%s' "$input${input:+$'\n'}" | "$pkg" git check "$hook" "$@" || r=$?
+  [[ $r -ne 1 || $rc -ne 0 ]] || rc=1
+done <<< "$checkers"
+
+# by package name across the directories, the first directory's where two have one; none of a
+# package whose tool checked the hook
 found=""
 for dir in "${pieces[@]}"; do
   for piece in "$dir"/*/hooks/"$hook"; do
     [[ -f "$piece" && -x "$piece" ]] || continue
     pkg="${piece%/hooks/*}"; pkg="${pkg##*/}"
     [[ $'\n'"$found" != *$'\n'"$pkg"$'\t'* ]] || continue
+    [[ $'\n'"$checkers"$'\n' != *$'\n'"$pkg"$'\n'* ]] || continue
     found+="$pkg"$'\t'"$piece"$'\n'
   done
 done

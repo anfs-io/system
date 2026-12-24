@@ -1638,24 +1638,32 @@ core ships a thin git hook runner, the installed anfs's `lib/anfs/git-hooks/` (`
 a repo uses it through its own `core.hooksPath`, which names that fixed place, set by
 `anfs hook install <repo>` (anfs/dev's, the developer package: its `ANFS_HOOKS_REPOS`, the repos it
 wires when none is named), never the global one. The runner runs the
-repo's own `.git/hooks/<hook>` first, then every package's piece, `~/.local/lib/anfs.d/<package>/hooks/<hook>`
-(`ANFS_HOOKS_PIECES` in tests), all of them, exiting with the first failure;
-`git config anfs.hook.<package> off` skips one. The runner names no tool; each piece decides
-whether it applies, so a repo none applies to is untouched.
+repo's own `.git/hooks/<hook>` first, then each installed tool's checks, `<tool> git check <hook>
+<args>` (the git group, "A tool's records in git"), for the packages whose package.yml lists the
+hook in `meta: {git: {checks: [...]}}` (lib/anfs/git.sh's `anfs_git_checkers`, a cache rebuilt
+when an installed manifest changes; `ANFS_GIT_CHECKERS` in tests): 1 refuses, any other failure
+lets the commit go. Then every package's piece, `~/.local/lib/anfs.d/<package>/hooks/<hook>`
+(`ANFS_HOOKS_PIECES` in tests), but a package's whose tool checked that hook, all of them,
+exiting with the first failure; `git config anfs.hook.<package> off` skips one's check and piece.
+The runner names no tool; each check and piece decides whether it applies, so a repo none applies
+to is untouched. The pieces are going (anfs-0iq1y): what is left of them is below.
 
-- anfs/core's pre-commit: a resource folder gets its manifest at 0.1.0 (`ANFS_META_KINDS`, lib/anfs/meta.sh;
-  `anfs.manifests off`), a manifest is never deleted alone, a shell snippet is in a band,
+- `ppm git check pre-commit`: a staged package.yml is a manifest ppm reads (a YAML map,
+  categories a list, description one line).
+- `dsm git check commit-msg`: in a repo a docs store counts (its source or one of its repos, a
+  worktree included), a message whose `Dsm-Item:` is in a paragraph above the last is refused
+  (git reads only the last: `git commit --trailer`), one with none gets a warning; merges and
+  fixups are skipped. Its old piece (anfs.d/dsm/hooks/commit-msg) is not run beside it.
+- anfs/core's pre-commit piece: a resource folder gets its manifest at 0.1.0 (`ANFS_META_KINDS`, lib/anfs/meta.sh;
+  `anfs.manifests off`), a manifest is never deleted alone (and is a YAML map), a shell snippet is in a band,
   where the repo has a `.layering-allow`, its layering check (`tests/layering.sh`;
   `anfs.layering warn|off`, `anfs.layeringCheck`), and where it has an `.ownership-allow`, the
   ownership ratchet (`tests/ownership.sh --cached` on the staged files; `anfs.ownership
   warn|off`, `anfs.ownershipCheck`). Each checker is the repo's own `tests/<script>`, else the
   one in the core checkout the hook's library is in, else the kernel source's.
-- anfs/core's pre-push: patch bumps of what a push changed, only where `git config anfs.bump
+- anfs/core's pre-push piece: patch bumps of what a push changed, only where `git config anfs.bump
   patch` asks for them.
-- anfs/dsm's commit-msg: in a repo a docs store counts (its source or one of its repos, a worktree
-  included: `dsm store list`), a message with no `Dsm-Item:` trailer gets a warning, never a
-  refusal; merges and fixups are skipped, and a dsm it cannot run leaves it silent.
-- anfs/vrm's pre-push: `vrm bump --pre-push`, in a repo a release names as a part
+- anfs/vrm's pre-push piece: `vrm bump --pre-push`, in a repo a release names as a part
   (`vrm.bump off`). A bump commits `versions: ...` and refuses the push with `bumped: push
   again`; `anfs source push` and `wsm repo push` push once more.
 
@@ -3019,9 +3027,14 @@ Every tool has a `git` group, from cli.sh as it has `--json` (`cli_standard` dec
   `cli_standard`: ppm's and stm's `VERSION`, `anfs_git_version_cells`), `cli_git_show_summary`
   (a record's summary: the version's change, `anfs_git_version_summary`), `cli_git_diff_needs`
   (what each changed record needs, its table `CLI_GIT_DIFF_TABLE`: ppm's install, by hand, gone,
-  which was `ppm changed`), `cli_git_diff_end`, `cli_git_repo`, and `cli_git_check_<hook>` (its
-  check at a git hook; listed in its package.yml, `meta: {git: {checks: [pre-commit]}}`, which
-  the hook runner reads: "Git hooks").
+  which was `ppm changed`; pcm's down and up of a running container), `cli_git_diff_end`,
+  `cli_git_repo` (given the command and its arguments), `cli_git_show_records` (records besides
+  its files': the items a commit's trailers name), `cli_git_history_list` (the whole history list,
+  the tool's own, its table `CLI_GIT_HISTORY_TABLE` and help `CLI_GIT_HISTORY_HELP`: dsm's, the
+  commits of a store's repos and the items each names, which was `dsm commits`), and
+  `cli_git_check_<hook>` (its check at a git hook; listed in its package.yml, `meta: {git:
+  {checks: [pre-commit]}}`, which the hook runner reads: "Git hooks"). `dsm log` is no git
+  command: it writes a line in an item's log.
 - `--at <rev>` (the records as at a commit) is each read's own, where a tool has it (`dsm list
   --at`, `dsm unit list --at`).
 

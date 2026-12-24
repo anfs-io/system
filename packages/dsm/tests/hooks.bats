@@ -1,8 +1,9 @@
 #!/usr/bin/env bats
-# dsm's commit-msg piece of core's git hook runner (anfs-ov2uo, anfs-860hm): in a repo a docs
-# store counts, a commit with no Dsm-Item: trailer gets a warning; one whose Dsm-Item: is in a
-# paragraph above the last (git reads only the last) is refused. The repos use the runner
-# (distro/lib/anfs/git-hooks) through core.hooksPath, its pieces dsm's alone (ANFS_HOOKS_PIECES).
+# dsm git check commit-msg, as core's git hook runner calls it (anfs-ov2uo, anfs-860hm,
+# anfs-0iq1y): in a repo a docs store counts, a commit with no Dsm-Item: trailer gets a warning;
+# one whose Dsm-Item: is in a paragraph above the last (git reads only the last) is refused. The
+# repos use the runner (distro/lib/anfs/git-hooks) through core.hooksPath, its checker dsm alone
+# (ANFS_GIT_CHECKERS), dsm's old piece beside it and not run (the check took its place).
 # Run: bats packages/dsm/tests/hooks.bats </dev/null
 
 load helper
@@ -13,7 +14,7 @@ setup() {
   RUNNER=$(cd -P "$PKG/../../distro/lib/anfs/git-hooks" && pwd -P)
   mkdir -p "$BATS_TEST_TMPDIR/pieces"
   ln -s "$PKG/home/.local/lib/anfs.d/dsm" "$BATS_TEST_TMPDIR/pieces/dsm"
-  export ANFS_HOOKS_PIECES="$BATS_TEST_TMPDIR/pieces"
+  export ANFS_HOOKS_PIECES="$BATS_TEST_TMPDIR/pieces" ANFS_GIT_CHECKERS="dsm:commit-msg"
   ln -s "$DSM" "$BATS_TEST_TMPDIR/bin/dsm"
   git -C "$HOME/repo" config core.hooksPath "$RUNNER"
   git -C "$HOME/docs" config core.hooksPath "$RUNNER"
@@ -66,9 +67,9 @@ commit() { run git -C "$HOME/$1" commit -q --allow-empty -m "$2"; }
   [ -z "$output" ]
 }
 
-@test "fails open: dsm failing, or not there, leaves the commit made and nothing said" {
+@test "fails open: dsm failing (not with 1, a refusal), or not there, leaves the commit made and nothing said" {
   rm "$BATS_TEST_TMPDIR/bin/dsm"
-  printf '#!/usr/bin/env bash\nexit 1\n' > "$BATS_TEST_TMPDIR/bin/dsm"
+  printf '#!/usr/bin/env bash\nexit 70\n' > "$BATS_TEST_TMPDIR/bin/dsm"
   chmod +x "$BATS_TEST_TMPDIR/bin/dsm"
   commit repo "dsm broken"
   [ "$status" -eq 0 ]
@@ -106,4 +107,24 @@ commit() { run git -C "$HOME/$1" commit -q --allow-empty -m "$2"; }
   commit other "$(printf 'split\n\nDsm-Item: anfs-k3q7\n\nCo-Authored-By: A <a@example.com>')"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
+}
+
+@test "the runner: a tool that checks the hook runs, its piece does not; one that does not check it keeps its piece" {
+  # a piece of dsm's that would say so: not run while dsm checks commit-msg
+  mkdir -p "$BATS_TEST_TMPDIR/pieces2/dsm/hooks" "$BATS_TEST_TMPDIR/pieces2/other/hooks"
+  printf '#!/usr/bin/env bash\necho "dsm piece ran" >&2\n' > "$BATS_TEST_TMPDIR/pieces2/dsm/hooks/commit-msg"
+  printf '#!/usr/bin/env bash\necho "other piece ran" >&2\n' > "$BATS_TEST_TMPDIR/pieces2/other/hooks/commit-msg"
+  chmod +x "$BATS_TEST_TMPDIR"/pieces2/*/hooks/commit-msg
+  export ANFS_HOOKS_PIECES="$BATS_TEST_TMPDIR/pieces2"
+  commit repo "$(printf 'block\n\nDsm-Item: anfs-k3q7')"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"dsm piece ran"* && "$output" == *"other piece ran"* ]]
+  # dsm checks no commit-msg: its piece runs
+  ANFS_GIT_CHECKERS="dsm:pre-push" commit repo "$(printf 'block\n\nDsm-Item: anfs-k3q7')"
+  [[ "$output" == *"dsm piece ran"* ]]
+  # the installed packages' checks, from ppm list --meta git.checks (no override): this
+  # checkout's dsm says commit-msg; with none installed, none
+  unset ANFS_GIT_CHECKERS
+  run bash -c 'source "$1/paths.sh"; source "$1/git.sh"; anfs_git_checkers commit-msg' _ "$PKG/../../distro/lib/anfs"
+  [ "$status" -eq 0 ]
 }

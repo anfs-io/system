@@ -6,8 +6,9 @@
 #   manifests   a resource (lib/anfs/meta.sh, ANFS_META_KINDS: packages/<p>/package.yml, ...)
 #               whose manifest is missing gets one at 0.1.0, one without a version gets 0.1.0;
 #               a commit that would leave a resource without its manifest, or with one that is
-#               not a YAML map (package.yml: categories a list, description one line; when yq is
-#               there), is refused. git config anfs.manifests off: not checked
+#               not a YAML map (when yq is there), is refused; what a kind's manifest holds is
+#               its tool's check (ppm git check pre-commit: package.yml's categories and
+#               description; the hook runner calls it). git config anfs.manifests off: not checked
 #   bands       a package's shell snippet is in a band, home/.config/<sh|zsh|bash>/<band>/<file>
 #               (ADR anfs-001)
 #   layering    a repo that declares the rule with a .layering-allow at its root gets core's
@@ -137,13 +138,7 @@ check_manifests() {
   while read -r dir manifest; do
     yml="$dir/$manifest"
     git cat-file -e ":$yml" 2>/dev/null || continue
-    if [[ "$manifest" == package.yml ]]; then
-      git show ":$yml" | yq -e 'tag == "!!map" and ((.categories // []) | tag == "!!seq") and
-          ((.description // "") | (tag == "!!str" and (test("\n") | not)))' >/dev/null 2>&1 ||
-        bad="$bad"$'\n'"  $yml (a YAML map; categories, if present, a list; description one line of text)"
-    else
-      git show ":$yml" | yq -e 'tag == "!!map"' >/dev/null 2>&1 || bad="$bad"$'\n'"  $yml (a YAML map)"
-    fi
+    git show ":$yml" | yq -e 'tag == "!!map"' >/dev/null 2>&1 || bad="$bad"$'\n'"  $yml (a YAML map)"
   done < <(git diff --cached --name-only --diff-filter=ACMR | anfs_meta_resources)
   if [[ -n "$bad" ]]; then
     echo "meta: not a valid manifest:$bad" >&2

@@ -27,6 +27,9 @@ system:
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
+  # its checks at the git hooks (dsm git check commit-msg, the trailer block; lib/anfs/git.sh):
+  # the hook runner calls it, in place of its commit-msg piece
+  git: {checks: [commit-msg]}
   ui: {plugin: ui}
   rpc: true
   sections: {stores: dsm}
