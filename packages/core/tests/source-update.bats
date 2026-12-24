@@ -159,6 +159,32 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   grep -qx "a/anfs: branch loose tracks no upstream (unpushed)" <<< "$output"
 }
 
+@test "update: a source git fails on is named in one line with git's reason, counted at the end, exit 1; the others are updated (anfs-zpbb)" {
+  source_of a
+  source_of b
+  upstream_commits a 1
+  mv "$T/remotes/b/.anfs" "$T/remotes/b/gone"
+  run --separate-stderr "$ANFS" source update </dev/null
+  [ "$status" -eq 1 ]
+  [ "$(git -C "$SOURCES/a/anfs" rev-parse HEAD)" = "$(git -C "$T/remotes/a/.anfs" rev-parse main)" ]
+  grep -q "^anfs: b/anfs: update failed: fatal: .*does not appear to be a git repository" <<< "$stderr"
+  [ "$(grep -c . <<< "$stderr")" -eq 1 ]
+  grep -qx "Not updated (failed, 1 source): b/anfs" <<< "$output"
+
+  # ssh's own line, before git's "Could not read from remote repository", is the reason given
+  mv "$T/remotes/b/gone" "$T/remotes/b/.anfs"
+  local real
+  real=$(readlink "$T/tools/git")
+  rm "$T/tools/git"
+  printf '#!/bin/sh\ncase " $* " in *" fetch "*)\n  printf "%%s\\n" "git@github.com: Permission denied (publickey)." "fatal: Could not read from remote repository." "" "Please make sure you have the correct access rights" >&2; exit 128;;\nesac\nexec "%s" "$@"\n' "$real" > "$T/tools/git"
+  chmod +x "$T/tools/git"
+  [ "$(command -v git)" = "$T/tools/git" ]
+  run --separate-stderr "$ANFS" source update b </dev/null
+  [ "$status" -eq 1 ]
+  grep -qx "anfs: b/anfs: update failed: git@github.com: Permission denied (publickey)." <<< "$stderr"
+  grep -qx "Not updated (failed, 1 source): b/anfs" <<< "$output"
+}
+
 @test "the automatic update only fast-forwards: diverged commits are never rewritten unasked" {
   source_of a
   local_commit a mine.txt mine

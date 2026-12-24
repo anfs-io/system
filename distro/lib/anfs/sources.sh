@@ -1930,6 +1930,9 @@ gitsrc_update() {
   if $GITSRC_DRY; then _gitsrc_update_plan "$auto" "$@"; return; fi
   gitsrc_collect
   gitsrc_view_sync
+  # git's error output, a source at a time: said in one line naming the source when it fails
+  local gerr
+  gerr=$(mktemp "${TMPDIR:-/tmp}/gitsrc-update.XXXXXX") || return 1
 
   for i in "${!GITSRC_URLS[@]}"; do
     repo_url="${GITSRC_URLS[$i]}"
@@ -1967,7 +1970,8 @@ gitsrc_update() {
     fi
     if [[ ! -d "$dir" ]]; then
       echo "Cloning: $repo_url${ref:+ ($ref)}"
-      if anfs_repo_clone "$repo_url" "$dir"; then
+      if anfs_repo_clone "$repo_url" "$dir" 2>"$gerr"; then
+        [[ ! -s "$gerr" ]] || cat -- "$gerr" >&2
         if [[ -n "$ref" ]] && ! _gitsrc_to_ref "$repo_name" "$dir" "$ref" "$auto"; then
           gitsrc_mark_failed "$repo_name"
           failed+=("$repo_name")
@@ -1980,6 +1984,8 @@ gitsrc_update() {
         gitsrc_mark_failed "$repo_name"
         failed+=("$repo_name")
         all_updated=false
+        _gitsrc_git_line "$gerr"
+        _gitsrc_err "$repo_name: clone failed: $REPLY"
       fi
       continue
     fi
@@ -2011,15 +2017,17 @@ gitsrc_update() {
     local before rc=0
     before=$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null) || before=""
     if [[ -n "$ref" ]]; then
-      _gitsrc_ref_update "$dir" "$ref" "$auto" || rc=$?
+      _gitsrc_ref_update "$dir" "$ref" "$auto" 2>"$gerr" || rc=$?
     else
-      _gitsrc_attach_default "$dir" || rc=$?
+      _gitsrc_attach_default "$dir" 2>"$gerr" || rc=$?
       if (( rc == 0 )); then
-        if $auto; then anfs_repo_update --ff-only "$dir" || rc=$?
-        else anfs_repo_update "$dir" || rc=$?
+        if $auto; then anfs_repo_update --ff-only "$dir" 2>"$gerr" || rc=$?
+        else anfs_repo_update "$dir" 2>"$gerr" || rc=$?
         fi
       fi
     fi
+    # what git said on the way, when it did not fail (a failure says it in one line, below)
+    [[ " 0 3 4 5 " != *" $rc "* || ! -s "$gerr" ]] || cat -- "$gerr" >&2
     case $rc in
       0)
         gitsrc_mark_updated "$repo_name"
@@ -2053,9 +2061,12 @@ gitsrc_update() {
         gitsrc_mark_failed "$repo_name"
         failed+=("$repo_name")
         all_updated=false
+        _gitsrc_git_line "$gerr"
+        _gitsrc_err "$repo_name: update failed: $REPLY"
         ;;
     esac
   done
+  rm -f -- "$gerr"
 
   # each organisation's .anfs among them links its declaration; the sources a new or changed
   # declaration brings are cloned in the same run (once: _GITSRC_UPDATE_DEPTH)
@@ -2093,6 +2104,12 @@ gitsrc_update() {
     local flist
     printf -v flist '%s, ' "${failed[@]}"
     echo "Not updated (unreachable): ${flist%, } — retried automatically after ${GITSRC_UPDATE_TTL:-86400}s, or now with: $GITSRC_TOOL source update"
+  fi
+
+  if ! $auto && [[ ${#failed[@]} -gt 0 ]]; then
+    local flist
+    printf -v flist '%s, ' "${failed[@]}"
+    echo "Not updated (failed, ${#failed[@]} source$( (( ${#failed[@]} == 1 )) || echo s)): ${flist%, }"
   fi
 
   if [[ ${#skipped[@]} -gt 0 ]]; then
@@ -2335,6 +2352,21 @@ _gitsrc_attach_default() {
   else
     git -C "$dir" checkout -q -b "$REPLY" --track "origin/$REPLY" || return 1
   fi
+}
+
+# git's line that says why it failed, from the file of its error output <file>, into REPLY: the
+# first that is not a hint or a warning (ssh's own line comes before git's "Could not read from
+# remote repository"); else the first; "git failed" when it said nothing
+_gitsrc_git_line() {
+  local line first=""
+  REPLY=""
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ -n "${line// }" ]] || continue
+    [[ -n "$first" ]] || first="$line"
+    case "$line" in hint:*|warning:*) continue ;; esac
+    REPLY="$line"; break
+  done < "$1"
+  REPLY="${REPLY:-${first:-git failed}}"
 }
 
 # "1 commit", "3 commits"
