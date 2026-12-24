@@ -1582,7 +1582,7 @@ module Anfs
           # them: --type (short, package.*, or full, io.anfs.package.*), --domain
           # (the type without its verb: package, source), --severity (debug,
           # info, warn, error; warn+ is warn and above), --subject, --space,
-          # --source, --by (the actor and its role), --actor, --host; --json is
+          # --source, --by (who acted), --actor, --host; --json is
           # the lines as stored. An event with no severity has its verb's:
           # failed, refused and denied are error, the rest info. A page is by
           # id (--limit N, then --after a page's next_cursor; --json: {rows,
