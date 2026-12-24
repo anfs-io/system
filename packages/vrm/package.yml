@@ -16,8 +16,12 @@ meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
-  # files: a release's performance history, beside its resource (anfs-vez6n): vrm perf and the
+  # files: a release's performance history, beside its resource (anfs-vez6n): vrm perf list and the
   # gate's compare read it, the freeze appends to it
   keeps: {state: [vrm], files: {perf: [releases/*/perf.tsv]}}
   kinds:
     - {name: releases, noun: release, summary: "Releases: a reconciled state, versioned"}
+    # the state its commands name (anfs-gptfs Q8: every noun a kind): a release's performance
+    # history (releases/<name>/perf.tsv), the parts of the release under way
+    - {name: release-perf, class: state, noun: perf}
+    - {name: release-parts, class: state, noun: part}

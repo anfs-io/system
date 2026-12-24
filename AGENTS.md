@@ -1648,7 +1648,7 @@ remote's address. Its README has the commands and the fields.
   step's outcome). The gate's output is one table of the validate family's rows (`anfs_finding`:
   the parts', the reconcile's, perf's; `vrm gate -n --json`). Each step is written to `$VRM_STATE_HOME/<release>/current.json` as it happens:
   a failure stops there and says the part and the step, and freeze again resumes at it. Pushed is
-  never undone; a part's branch that moved after its tag is recorded with `vrm head`.
+  never undone; a part's branch that moved after its tag is recorded with `vrm part update <release> <part> head=<commit>`.
 - **CI before the tag, and the tag's run** (anfs-ov2uo): `ci` reads the last CI run at the
   cut's commit (a failure stops before the part is changed; asked first, `-y` tags anyway, the
   step `waived`), and `artifacts` watches the run the tag started, stopping at once on a failure

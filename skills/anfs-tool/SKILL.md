@@ -332,7 +332,7 @@ in its prompt, and a listed choice whose label is an id.
 ### MAY
 
 - A `bench/run` in the package (dev tooling, never installed) when a command's time matters: the
-  release's perf step and `vrm perf <release> --now` call it as `bench/run -r RUNS -d FIXTURES [-s SIZES]`
+  release's perf step and `vrm perf list <release> --now` call it as `bench/run -r RUNS -d FIXTURES [-s SIZES]`
   and take its stdout, one `<benchmark> TAB <size> TAB <ms>` row each, the best of RUNS, each
   timed by the tool's own `--time` on a fixture of known size it makes (and keeps in FIXTURES).
   dsm's and wsm's are the examples (core's `lib/anfs/bench.sh` is the contract).

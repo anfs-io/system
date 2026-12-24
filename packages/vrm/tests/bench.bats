@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# vrm perf <release> --now (core's lib/anfs/bench.sh; anfs-vez6n, anfs-fzo46): the release's
+# vrm perf list <release> --now (core's lib/anfs/bench.sh; anfs-vez6n, anfs-fzo46): the release's
 # benchmark set timed here by hand (its tools' -h, its bench/run's rows), the rows on stdout and
 # only they (BENCHMARK SIZE MS: piped, TSV a caller redirects; --header a first line of the keys;
 # --json), and on stderr each row beside the history's last release of this host: over +20% warn,
@@ -41,7 +41,7 @@ setup() {
 }
 
 now() { printf '%s\n' "$@" | tr ' ' '\t' | sed 's/_/ /' > "$BENCH_T/now.tsv"; }
-bench() { timeout 120 "$VRM" perf acme --now -r 1 "$@" </dev/null; }
+bench() { timeout 120 "$VRM" perf list acme --now -r 1 "$@" </dev/null; }
 # every line of stdout a row: <benchmark> TAB <size> TAB <ms>
 only_rows() { ! grep -vE $'^[^\t]+\t[^\t]+\t[0-9]+$' <<< "$1"; }
 
@@ -99,7 +99,7 @@ only_rows() { ! grep -vE $'^[^\t]+\t[^\t]+\t[0-9]+$' <<< "$1"; }
   [ "$(grep -c . <<< "$output")" = 3 ]
   ANFS_TABLE= run --separate-stderr bench --header --json
   jq -e 'length == 2' <<< "$output" >/dev/null || { echo "$output"; false; }
-  run vrm perf acme "$P"
+  run vrm perf list acme "$P"
   [ "$status" -eq 64 ] || { echo "$status $output"; false; }
   [[ "$output" == *"--now"* ]]
 }

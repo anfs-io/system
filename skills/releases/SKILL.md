@@ -53,10 +53,10 @@ vrm record <release>        # the record in the docs store (releases/<release>-<
   says so; freeze again waits again.
 - **perf** (`perf:` in the resource): the gate times the benchmark set of the part holding the
   resource (lib/anfs/bench.sh; minutes) against the last release's rows of this host
-  (`releases/<name>/perf.tsv`, `vrm perf <release> --last`). Over `fail` stops it; only the
+  (`releases/<name>/perf.tsv`, `vrm perf list <release> --last`). Over `fail` stops it; only the
   person releases past it, with the reason: `vrm gate <release> --perf-why "..."`. Never pass
   `--perf-why` on your own. A gate again reuses the cut's timings (`--perf-again` times again).
-  `vrm perf <release> --now [package]` runs the set by hand and writes nothing.
+  `vrm perf list <release> --now [package]` runs the set by hand and writes nothing.
 - **Pushing, tagging and releasing reach real remotes.** Run `cut -n` and show it to the person
   before a real freeze, unless they asked for the freeze.
 

@@ -218,7 +218,7 @@ _vr_do_ci() {
     VR_OUTCOME=waived VR_DETAIL+="; tagged anyway ($VR_BY)"
     return 0
   fi
-  VR_DETAIL+=": fix it and push (then vrm head), rerun it, or freeze -y to tag anyway"
+  VR_DETAIL+=": fix it and push (then vrm part update), rerun it, or freeze -y to tag anyway"
   return 1
 }
 

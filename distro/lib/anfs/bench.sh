@@ -12,7 +12,7 @@
 #                                       BENCH_WORST (redirect, never $(...): a subshell loses it)
 #   anfs_bench_markdown <compared>      a compare's rows as a Markdown table (the release notes')
 #
-# THE SET, a package's (each package of the source benched: vrm's gate and `vrm perf --now`):
+# THE SET, a package's (each package of the source benched: vrm's gate and `vrm perf list --now`):
 #   - each of its tools' -h (home/.local/bin, but meta.scripts; core's: distro/bin), run as
 #     anfs tool validate runs a tool (a temp HOME, a clean environment): the best wall-clock time of
 #     BENCH_RUNS, which is check's H3 measure (_tc_best): a help's time is its startup's, which a

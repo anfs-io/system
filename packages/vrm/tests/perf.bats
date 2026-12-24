@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# vrm's performance history (anfs-vez6n): releases/<name>/perf.tsv beside the resource, `vrm perf`
+# vrm's performance history (anfs-vez6n): releases/<name>/perf.tsv beside the resource, `vrm perf list`
 # reading it, the gate's perf step (perf: in the resource) timing the benchmark set of the part
 # that holds it (core's lib/anfs/bench.sh) and comparing with the last release's rows of this
 # host: over +20% warns, over +100% stops the release unless --perf-why says why it goes on; the
@@ -43,15 +43,15 @@ now() {
 calls() { grep -c . "$PERF_T/calls" 2>/dev/null || echo 0; }
 
 @test "perf: the history's rows, header and notes left out; --last the last release's; --host one host's" {
-  run vrm perf acme
+  run vrm perf list acme
   [ "$status" -eq 0 ]
   [ "$(grep -c . <<< "$output")" = 3 ] || { echo "$output"; false; }
   [[ "$output" != *baseline* && "$output" != *benchmark* ]]
-  run vrm perf acme --last --json
+  run vrm perf list acme --last --json
   [ "$(jq -r 'map("\(.release) \(.benchmark) \(.ms)") | join(",")' <<< "$output")" = "0.1.0 fast list 100,0.1.0 fast lint 1000" ]
-  run vrm perf acme --last --host other-arm64 --json
+  run vrm perf list acme --last --host other-arm64 --json
   [ "$(jq -r 'map("\(.release) \(.host) \(.ms)") | join(",")' <<< "$output")" = "0.0.9 other-arm64 10" ]
-  run vrm perf acme --last --host nowhere-x
+  run vrm perf list acme --last --host nowhere-x
   [ "$status" -eq 0 ] && [ -z "$output" ]
 }
 
@@ -130,8 +130,8 @@ calls() { grep -c . "$PERF_T/calls" 2>/dev/null || echo 0; }
   [[ "$notes" == *"## Performance"*"timed on $HOST against 0.1.0: ok"* ]] || { echo "$notes"; false; }
   [[ "$notes" == *"| fast list | 100 | 105 | 100 | +5% | ok |"* ]]
   [[ "$notes" == *"| fast new | 100 | 7 | - | - | new |"* ]]
-  # vrm perf: the new release is the last
-  run vrm perf acme --last --host "$HOST" --json
+  # vrm perf list: the new release is the last
+  run vrm perf list acme --last --host "$HOST" --json
   [ "$(jq -r 'map(.release) | unique | join(",")' <<< "$output")" = 0.2.0 ]
   run vrm record acme
   [ "$status" -eq 0 ]

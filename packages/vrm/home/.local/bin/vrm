@@ -72,6 +72,7 @@ source "$VRM_LIB/release.sh"
 source "$VRM_LIB/freeze.sh"
 
 CLI_TOOL=vrm
+CLI_NOUN=release
 CLI_DESCRIPTION="the release manager: a reconciled state, its parts versioned and tagged together"
 CLI_COMMON="list status cut gate freeze record perf"
 
@@ -79,19 +80,19 @@ _VR_STORE_OPTS=(--opt "--store name: The docs store, by its label (dsm store lis
   --opt "--space id: The docs store of this space"
   --opt "--repo id: The store as a repository id (anfs/docs)")
 
-cli_cmd list "The release resources in the sources: RELEASE VERSION PARTS
+cli_cmd "release list" "The release resources in the sources: RELEASE VERSION PARTS
 
 Each is a source's releases/<name>/release.yml; the same name in two
-sources: the higher-priority one is the release (--json: shadowed)." --alias ls \
-  --table "RELEASE:release VERSION:version PARTS:parts[] :path :shadowed?" --grant read
-cli_cmd show "One release resource: its parts, notes, gate and where it is" --arg "release" \
+sources: the higher-priority one is the release (--json: shadowed)." \
+  --table "RELEASE:release VERSION:version PARTS:parts[] :path :shadowed?"
+cli_cmd "release show" "One release resource: its parts, notes, gate and where it is" --arg "release" \
   --example "vrm show anfs" \
-  --detail "release:Name source path version tag parts[] notes{} waits steps[] shadows[]" --grant read
-cli_cmd status "The release under way: STAGE PART STEP OUTCOME DETAIL
+  --detail "release:Name source path version tag parts[] notes{} waits steps[] shadows[]"
+cli_cmd "release status" "The release under way: STAGE PART STEP OUTCOME DETAIL
 
 Every step's outcome so far, in order: where a stopped freeze resumes." \
-  --arg "release" --table "STAGE:stage PART:part STEP:step OUTCOME:outcome DETAIL:detail :at" --grant read
-cli_cmd cut "Start a release: its window and its version
+  --arg "release" --table "STAGE:stage PART:part STEP:step OUTCOME:outcome DETAIL:detail :at"
+cli_cmd "release cut" "Start a release: its window and its version
 
 The window runs from where the last release ended (its record in the docs
 store, else each part's last release tag) to each part's branch now. The
@@ -100,11 +101,11 @@ next minor when that is released). -n says the window and what freeze
 would do, and writes nothing." \
   --arg "release" \
   --opt "--version v: The release's version (X.Y.Z)" \
-  --opt "-n --dry-run: Say the window and the plan; write nothing" \
+  --opt "-n --dry-run: Say the window and the plan; write nothing" --changes \
   --opt "-f --force: Replace a cut not yet frozen" \
   "${_VR_STORE_OPTS[@]}" \
   --example "vrm cut anfs -n"
-cli_cmd gate "The validate family on the parts, and rsm's reconcile of the window
+cli_cmd "release gate" "The validate family on the parts, and rsm's reconcile of the window
 
 One table, THING RULE STATUS DETAIL (the validate family's rows): each
 part's repo at the cut's commit through the family (anfs validate source,
@@ -116,7 +117,7 @@ decides. On findings that stop it, it asks to go on at a terminal; -y
 goes on without one, and the record names the override and the
 findings. When it passes, the release notes are written in the docs
 store. With perf: in the resource, the benchmark set is timed (minutes)
-and compared with the last release's rows (vrm perf), a row a
+and compared with the last release's rows (vrm perf list), a row a
 benchmark: over +20% warns, over +100% stops the release, unless
 --perf-why says why it goes on (the record and the notes say it). A
 gate again keeps the cut's timings (--perf-again: time them again).
@@ -126,7 +127,7 @@ Exit 1 when the gate stops it." \
   --opt "--perf-why text: Go on past a performance failure, saying why" \
   --opt "--perf-again: Time the benchmark set again, not the cut's kept timings" \
   "${_VR_STORE_OPTS[@]}"
-cli_cmd freeze "Version, tag and push each part in order; wait for what one releases
+cli_cmd "release freeze" "Version, tag and push each part in order; wait for what one releases
 
 Part by part: ci, versions, pins, notes, tag, push, artifacts, formula
 (vrm help freeze). A failure stops it there, saying the part and the step;
@@ -135,16 +136,18 @@ about at a terminal; -y goes on, and the record says so. -n says the
 steps left, and a formula's step the formula as it would be and the
 commands." \
   --arg "release" \
-  --opt "-n --dry-run: Say the steps left; do none" \
+  --opt "-n --dry-run: Say the steps left; do none" --changes \
   "${_VR_STORE_OPTS[@]}"
-cli_cmd record "Write the release's record in the docs store, and commit it
+cli_cmd "release record" "Write the release's record in the docs store, and commit it
 
 releases/<release>-<version>.md: the window, the gate, every step's
 outcome; the next release starts where it ends." \
   --arg "release" \
   --opt "--no-commit: Write it, commit nothing" \
+  --opt "-n --dry-run: Say the record it would write; write and commit nothing" --changes \
   "${_VR_STORE_OPTS[@]}"
-cli_cmd perf "The performance history: RELEASE DATE HOST BENCHMARK SIZE MS
+cli_group perf "The performance history: releases/<release>/perf.tsv, a row a release, benchmark and size"
+cli_cmd "perf list" "The performance history: RELEASE DATE HOST BENCHMARK SIZE MS
 
 releases/<release>/perf.tsv: one row a release, benchmark and size, in
 the order the releases appended them (each freeze's perf step). --last:
@@ -162,23 +165,25 @@ nothing but the fixtures: the history is the freeze's." \
   --opt "-r --runs n: With --now: runs of each, the best kept (default 3)" \
   --opt "--sizes list: With --now: the fixtures' sizes (\"1000\": a quick run)" \
   --opt "--header: With --now, piped: a first line of the columns' keys" \
-  --example "vrm perf anfs --last --host mac-arm64" \
-  --example "vrm perf anfs --now dsm --sizes 1000" --example "vrm perf anfs --now ~/work/fix-kernel" \
-  --table "RELEASE:release DATE:date HOST:host BENCHMARK:benchmark SIZE:size MS:ms" --grant read
-cli_cmd head "Record a part's new head in the release under way
+  --example "vrm perf list anfs --last --host mac-arm64" \
+  --example "vrm perf list anfs --now dsm --sizes 1000" --example "vrm perf list anfs --now ~/work/fix-kernel" \
+  --table "RELEASE:release DATE:date HOST:host BENCHMARK:benchmark SIZE:size MS:ms"
+cli_group part "A part of the release under way: its repo, the commit it is frozen at"
+cli_cmd "part update" "Change a part of the release under way: head=<commit>
 
 Once its freeze has begun, a part's branch may move (a fix after its tag
-failed): freeze stops on a branch that moved. This records the commit
-(default: the branch's head now), which must hold the one recorded, so
-freeze goes on from it; before the freeze, cut -f instead. A tag already
-made is not moved: that is the person's to do." \
-  --arg "release" --arg "part" --arg "[commit]" \
-  --example "vrm head anfs runtime"
+failed): freeze stops on a branch that moved. head= records the commit (a
+commit or a branch: head=main, its head now), which must hold the one
+recorded, so freeze goes on from it; before the freeze, cut -f instead. A
+tag already made is not moved: that is the person's to do." \
+  --arg "release" --arg "part" --arg "field...: head=<commit>" \
+  --example "vrm part update anfs runtime head=main"
 anfs_config_declare
 cli_standard
 
 cli_help_epilogue() {
-  echo "Resources: vrm help releases. Where a part releases to: vrm help releases-to. A tap's formula: vrm help formula."
+  echo "Resources: vrm help releases. Where a part releases to: vrm help releases-to."
+  echo "A tap's formula: vrm help formula."
 }
 
 cli_topic releases "Release resources: parts, notes, gate, steps"
@@ -302,7 +307,7 @@ Part by part, in the resource's order, the steps each needs:
 Each outcome is recorded as it happens (vrm status). A failed step stops
 the freeze: fix what it says, then vrm freeze again, which skips the steps
 done. A branch that moved since the cut stops it too: put it back, or
-record its new head (vrm head <release> <part>).
+record its new head (vrm part update <release> <part> head=<commit>).
 TOPIC
 }
 
@@ -360,14 +365,14 @@ cmd_status() {
     tr '\037' "$ANFS_US" | anfs_table
 }
 
-# vrm perf <release>: the history's rows (--last: the last release's, of --host's host when it
+# vrm perf list <release>: the history's rows (--last: the last release's, of --host's host when it
 # names one: the list's own filter does the rest)
-cmd_perf() {
+cmd_perf_list() {
   local host="${CLI_FILTER[host]:-}" last=""
   [[ "$host" != *[$'\n',*?[^]* ]] || host=""
   _vr_def "$1"
   if [[ "${CLI_OPT[now]:-false}" == true ]]; then _vr_perf_now "${@:2}"; return; fi
-  [[ $# -le 1 ]] || cli_usage_err "a package is --now's: vrm perf $1 --now ${*:2}"
+  [[ $# -le 1 ]] || cli_usage_err "a package is --now's: vrm perf list $1 --now ${*:2}"
   if [[ "${CLI_OPT[last]:-false}" == true ]]; then
     _vr_perf_last "$VR_DIR/perf.tsv" "$host"; last="$REPLY"
     [[ -n "$last" ]] || { anfs_table < /dev/null; return 0; }
@@ -376,7 +381,7 @@ cmd_perf() {
     r == "" || $1 == r { print $1 US $2 US $3 US $4 US $5 US $6 }' | anfs_table
 }
 
-# vrm perf <release> --now [<package or source dir>...]: the set timed here (lib/anfs/bench.sh, as
+# vrm perf list <release> --now [<package or source dir>...]: the set timed here (lib/anfs/bench.sh, as
 # the gate times it), its rows on stdout and only they: BENCHMARK SIZE MS (piped, TSV; --header a
 # first line of its keys; --json). Each row compared on stderr with the history's last release of
 # this host, the resource's perf thresholds (their defaults without perf:): a warning a row over
@@ -825,7 +830,7 @@ cmd_freeze() {
     now=$(git -C "${VP_DIR[$i]}" rev-parse -q --verify "refs/heads/${VP_BRANCH[$i]}" 2>/dev/null) || now=""
     if [[ "$now" != "$REPLY" ]]; then
       anfs_item "${VP_NAME[$i]}" failed "${VP_BRANCH[$i]} moved: ${REPLY:0:12} expected, ${now:0:12} found"
-      anfs_fail_next 1 "vrm cut $VR_NAME -f" "$VR_NAME $VR_VERSION: ${VP_NAME[$i]}'s ${VP_BRANCH[$i]} moved since the cut$( (( i == 0 )) && ! _vr_step_done freeze "${VP_NAME[0]}" versions && echo ": cut it again" || echo ": put it back, or record its new head (vrm head $VR_NAME ${VP_NAME[$i]}), then freeze again")"
+      anfs_fail_next 1 "vrm cut $VR_NAME -f" "$VR_NAME $VR_VERSION: ${VP_NAME[$i]}'s ${VP_BRANCH[$i]} moved since the cut$( (( i == 0 )) && ! _vr_step_done freeze "${VP_NAME[0]}" versions && echo ": cut it again" || echo ": put it back, or record its new head (vrm part update $VR_NAME ${VP_NAME[$i]} head=${VP_BRANCH[$i]}), then freeze again")"
     fi
     _vr_clean "$i" || _vr_stop "$i" check "$REPLY"
     while IFS= read -r s; do
@@ -859,6 +864,10 @@ cmd_record() {
     anfs_fail_next 1 "vrm freeze $VR_NAME" "$VR_NAME $VR_VERSION: not frozen yet"
   _vr_plugin_seam act
   _vr_plugin_seam record
+  if ${CLI_OPT[dry-run]:-false}; then
+    anfs_item "$VR_NAME $VR_VERSION" "would record" "its record in the docs store$($commit && echo ", committed")"
+    return 0
+  fi
   _vr_tag "$VR_VERSION"; tag="$REPLY"
   _vr_now; _vr_iso "$REPLY"; at="$REPLY" date="${REPLY:0:10}"
   notes=$(jq -r '.gate.notes // ""' <<< "$VST")
@@ -937,17 +946,23 @@ Gone on past by %s at %s, past these findings:
 
 # --- Head ---------------------------------------------------------------------------------------
 
-# vrm head <release> <part> [commit]: the part's new head into the state, once its freeze has
+# vrm part update <release> <part> head=<commit>: the part's new head into the state, once its freeze has
 # begun (before it, cut -f is the way); the commit holds the one recorded, so nothing the window
 # had is lost. A step in the state says it (stage cut, step head), and so the record
-cmd_head() {
-  local part="$2" want="${3:-}" i old new n tag at
+cmd_part_update() {
+  local part="$2" want="" kv i old new n tag at
+  [[ $# -ge 3 ]] || cli_usage_err "say what changes: vrm part update $1 $part head=<commit>"
+  for kv in "${@:3}"; do
+    case "$kv" in
+      head=?*) want="${kv#head=}" ;;
+      *) cli_usage_err "'$kv': a part's field is head=<commit>" ;;
+    esac
+  done
   _vr_load "$1"
   _vr_part_index "$part" || anfs_fail_next 1 "vrm show $VR_NAME" "$VR_NAME has no part $part (its parts: ${VP_NAME[*]})"
   i="$REPLY"
   jq -e '(.steps // []) | any(.stage == "freeze")' <<< "$VST" >/dev/null ||
     anfs_fail_next 1 "vrm cut $VR_NAME -f" "$VR_NAME $VR_VERSION: its freeze has not begun: cut it again to take the new head"
-  [[ -n "$want" ]] || want="refs/heads/${VP_BRANCH[$i]}"
   new=$(git -C "${VP_DIR[$i]}" rev-parse -q --verify "$want^{commit}" 2>/dev/null) ||
     anfs_fail 1 "$part: no commit $want in $(anfs_display "${VP_DIR[$i]}")"
   _vr_head "$part"; old="$REPLY"
@@ -956,7 +971,7 @@ cmd_head() {
     anfs_fail 1 "$part: ${new:0:12} does not hold ${old:0:12}, the head recorded: the release would lose commits"
   n=$(git -C "${VP_DIR[$i]}" rev-list --count "$old..$new")
   _vr_state_set '.parts |= map(if .name == $n then .head = $h else . end)' --arg n "$part" --arg h "$new"
-  _vr_step cut "$part" head ok "${old:0:12}..${new:0:12}: $n commits, recorded by vrm head"
+  _vr_step cut "$part" head ok "${old:0:12}..${new:0:12}: $n commits, recorded by vrm part update"
   anfs_item "$part" head "${old:0:12} → ${new:0:12} ($n commits)"
   _vr_tag "$VR_VERSION"; tag="$REPLY"
   if at=$(git -C "${VP_DIR[$i]}" rev-parse -q --verify "refs/tags/$tag^{commit}" 2>/dev/null) && [[ "$at" != "$new" ]]; then

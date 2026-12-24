@@ -175,7 +175,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   rt="$HOME/spaces/acme/runtime"
   vrm cut acme
   vrm gate acme
-  run vrm head acme runtime
+  run vrm part update acme runtime head=main
   [ "$status" -eq 1 ]
   [[ "$output" == *"its freeze has not begun: cut it again"* ]]
   run vrm freeze acme
@@ -187,19 +187,23 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   new=$(git -C "$rt" rev-parse main)
   run vrm freeze acme
   [ "$status" -eq 1 ]
-  [[ "$output" == *"record its new head (vrm head acme runtime)"* ]]
-  run vrm head acme nope
+  [[ "$output" == *"record its new head (vrm part update acme runtime head=main)"* ]]
+  run vrm part update acme runtime
+  [ "$status" -eq 64 ]
+  run vrm part update acme runtime tag=v1
+  [ "$status" -eq 64 ]
+  run vrm part update acme nope head=main
   [ "$status" -eq 1 ]
   [[ "$output" == *"no part nope"* ]]
-  run vrm head acme runtime "$old~1"
+  run vrm part update acme runtime head="$old~1"
   [ "$status" -eq 1 ]
   [[ "$output" == *"does not hold ${old:0:12}"* ]]
-  run vrm head acme runtime
+  run vrm part update acme runtime head=main
   [ "$status" -eq 0 ]
   [[ "$output" == *"runtime"*"head"*"${old:0:12} → ${new:0:12} (1 commits)"* ]]
   [[ "$output" == *"v0.2.0 is on ${old:0:12}, not ${new:0:12}: the tag is not moved here"* ]]
   [ "$(jq -r '.parts[] | select(.name == "runtime") | .head' "$XDG_STATE_HOME/vrm/acme/current.json")" = "$new" ]
-  run vrm head acme runtime
+  run vrm part update acme runtime head=main
   [[ "$output" == *"nothing changed"* ]]
   # the person moves the tag; the freeze goes on from the new head
   git -C "$rt" tag -f -a v0.2.0 -m "acme 0.2.0" "$new" >/dev/null
@@ -207,7 +211,10 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   publish_sums v0.2.0
   run vrm freeze acme
   [ "$status" -eq 0 ]
+  run vrm record acme -n
+  [ "$status" -eq 0 ] && [[ "$output" == *"would record"* ]]
+  [ ! -e releases/acme-0.2.0.md ]
   vrm record acme
-  grep -q "| cut | runtime | head | ok | ${old:0:12}..${new:0:12}: 1 commits, recorded by vrm head |" releases/acme-0.2.0.md
+  grep -q "| cut | runtime | head | ok | ${old:0:12}..${new:0:12}: 1 commits, recorded by vrm part update |" releases/acme-0.2.0.md
   [ "$(yq --front-matter=extract -r '.window.to.commits.runtime' releases/acme-0.2.0.md)" = "$new" ]
 }

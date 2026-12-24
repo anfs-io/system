@@ -30,7 +30,7 @@ A release goes through four stages. vrm writes each one to the release's state a
    the tag's tarball and pushes the tap. A failure stops the freeze at that part and step, and says
    which. Running `vrm freeze` again resumes there. Nothing that was pushed is ever undone. A
    part's branch that moved since the cut (a fix after its tag) stops it: put the branch back, or
-   record its new head with `vrm head <release> <part> [commit]`.
+   record its new head with `vrm part update <release> <part> head=<commit>`.
 4. **Record.** vrm writes the release's record, a document in the docs store
    (`releases/<release>-<version>.md`, type `release`), with the outcome of every step. The next
    release's window starts from it.
@@ -56,9 +56,9 @@ It depends on anfs/core and anfs/rsm, and reads the docs store through dsm.
 | `vrm cut <release> [-n] [-f] [--version X.Y.Z]` | Start a release: its window and its version (default: the resource's, without its pre-release) |
 | `vrm gate <release> [-n] [-y] [--json]` | The validate family on each part at the cut (`anfs validate source`, each tool's `validate <noun> --at`, the hooks path from `anfs validate installed`: a fail stops it), then the reconcile of the window (`rsm run`): blocking findings stop it, unless the person goes on past them (asked; `-y`); then perf. One table, THING RULE STATUS DETAIL. A part whose repo runs no git hooks fails it, naming the fix: its `core.hooksPath` at core's runner (`git config core.hooksPath ~/.local/lib/anfs-git-hooks`; a source's is set by `anfs source pull`) |
 | `vrm freeze <release> [-n] [-y]` | Check each part's CI, version, tag and push it in order, watch its tag's run and wait for what it releases, set a tap's formula. `-n` lists the steps left, and prints the formula as it would be; `-y` goes on past a failed CI or a stopped gate |
-| `vrm perf <release> [--last] [--host=H]` | The performance history: `RELEASE DATE HOST BENCHMARK SIZE MS`, `--last` the last release's rows (of `--host`'s host when it names one) |
-| `vrm perf <release> --now [package...]` | The benchmark set timed here, by hand: its rows on stdout and only they, `BENCHMARK SIZE MS` (piped, TSV to redirect; `--header` a first line of the keys; `--json`); on stderr each row against the history's last release of this host (the resource's `perf.warn`, `perf.fail`, `perf.floor`): over +20% warns, over +100% fails (exit 1). No package: the packages of the checkout that holds the release (minutes; `--sizes 1000` for a quick one); a package or a source's directory: its. Writes nothing but its fixtures (`~/.cache/anfs/bench`) |
-| `vrm head <release> <part> [commit]` | Record a part's new head (default: its branch's now) in the release under way, once its freeze has begun |
+| `vrm perf list <release> [--last] [--host=H]` | The performance history: `RELEASE DATE HOST BENCHMARK SIZE MS`, `--last` the last release's rows (of `--host`'s host when it names one) |
+| `vrm perf list <release> --now [package...]` | The benchmark set timed here, by hand: its rows on stdout and only they, `BENCHMARK SIZE MS` (piped, TSV to redirect; `--header` a first line of the keys; `--json`); on stderr each row against the history's last release of this host (the resource's `perf.warn`, `perf.fail`, `perf.floor`): over +20% warns, over +100% fails (exit 1). No package: the packages of the checkout that holds the release (minutes; `--sizes 1000` for a quick one); a package or a source's directory: its. Writes nothing but its fixtures (`~/.cache/anfs/bench`) |
+| `vrm part update <release> <part> head=<commit>` | Record a part's new head (default: its branch's now) in the release under way, once its freeze has begun |
 | `vrm record <release> [--no-commit]` | Write the release's record in the docs store, and commit it with the notes report |
 | `vrm config list \| set NAME=value` | vrm's settings |
 
@@ -228,8 +228,8 @@ the resource, after `versions`, appends them to `releases/<name>/perf.tsv` (`rel
 benchmark size ms`, tab-separated, a header; `#` lines are notes) in one commit. A row is never
 rewritten, so any two releases compare, and nothing but the release writes it: the set prints
 its rows (`benchmark size ms`), and the release appends them, adding the release, date and host
-columns. The notes and the record get a Performance section with the table. `vrm perf <release>`
-reads the history; `vrm perf <release> --now` runs the same set by hand, printing the same rows
+columns. The notes and the record get a Performance section with the table. `vrm perf list <release>`
+reads the history; `vrm perf list <release> --now` runs the same set by hand, printing the same rows
 on stdout (`--header` a first line, `--json`), with its compare against the history's last
 release of this host on stderr.
 
