@@ -1,4 +1,4 @@
-version: 0.51.0
+version: 0.52.0-dev.1
 description: anfs-ui, the toolkit's dashboard (Roda, Phlex, Puma)
 upstream: docker.io/library/ruby:4.0.7-slim
 # ON HOLD (anfs-0ha10, the person 2026-12-23): the dashboard is the native package anfs/ui now (a

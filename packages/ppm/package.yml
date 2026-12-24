@@ -1,4 +1,4 @@
-version: 0.51.0
+version: 0.52.0-dev.1
 author: rjayroach
 description: "ppm's settings and shell helpers: the ppm function, ppm cd"
 # The ppm command and its libraries are the installed anfs's (core's distro/: bin/ppm, lib/ppm);

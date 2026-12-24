@@ -1,4 +1,4 @@
-version: 0.51.0
+version: 0.52.0-dev.1
 author: rjayroach
 description: "anfs's settings, shell helpers and git hook pieces"
 # anfs/core (anfs/anfs before anfs-mku3m: packages/anfs is its stub now) is what anfs puts in your

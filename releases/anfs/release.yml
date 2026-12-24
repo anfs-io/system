@@ -10,7 +10,7 @@
 # (lib/anfs/version.sh): 0.50.0 < 0.51.0-dev.1 < 0.51.0-dev.2 < 0.51.0.
 # core's version_file, distro/lib/anfs/VERSION, carries it too (vrm sets it with this file): anfs's
 # version as its commands read it, the same path in a checkout as in an install (anfs --version).
-version: 0.51.0
+version: 0.52.0-dev.1
 # In order: each part is tagged, pushed and (when it releases) built before the next. runtime's
 # tag builds anfsd's assets (its workflow) and their SHA256SUMS, which vrm waits for at
 # releases_to.sums ({web}: the checkout's remote as https://<host>/<path>), and core's tag carries
