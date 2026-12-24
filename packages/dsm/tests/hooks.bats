@@ -3,7 +3,7 @@
 # anfs-0iq1y): in a repo a docs store counts, a commit with no Dsm-Item: trailer gets a warning;
 # one whose Dsm-Item: is in a paragraph above the last (git reads only the last) is refused. The
 # repos use the runner (distro/lib/anfs/git-hooks) through core.hooksPath, its checker dsm alone
-# (ANFS_GIT_CHECKERS), dsm's old piece beside it and not run (the check took its place).
+# (ANFS_GIT_CHECKERS); dsm has no piece (the check took its place).
 # Run: bats packages/dsm/tests/hooks.bats </dev/null
 
 load helper
@@ -13,7 +13,6 @@ setup() {
   governed
   RUNNER=$(cd -P "$PKG/../../distro/lib/anfs/git-hooks" && pwd -P)
   mkdir -p "$BATS_TEST_TMPDIR/pieces"
-  ln -s "$PKG/home/.local/lib/anfs.d/dsm" "$BATS_TEST_TMPDIR/pieces/dsm"
   export ANFS_HOOKS_PIECES="$BATS_TEST_TMPDIR/pieces" ANFS_GIT_CHECKERS="dsm:commit-msg"
   ln -s "$DSM" "$BATS_TEST_TMPDIR/bin/dsm"
   git -C "$HOME/repo" config core.hooksPath "$RUNNER"

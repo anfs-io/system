@@ -1,14 +1,10 @@
 #!/usr/bin/env bash
 # anfs/core's pre-commit piece (lib/anfs/git-hooks/run runs it; core AGENTS.md, "Git hooks"): the
-# resource standard's manifests, the shell snippets' bands, core's layering rule and its ownership
-# ratchet, each only where the repo has what it checks, so a repo with none of them is untouched.
+# shell snippets' bands, core's layering rule and its ownership ratchet, each only where the repo
+# has what it checks, so a repo with none of them is untouched. A kind's manifest is its tool's
+# check (ppm git check pre-commit: package.yml; the runner calls it), and its version the
+# release's (vrm freeze sets it: anfs-0iq1y), never this piece's.
 #
-#   manifests   a resource (lib/anfs/meta.sh, ANFS_META_KINDS: packages/<p>/package.yml, ...)
-#               whose manifest is missing gets one at 0.1.0, one without a version gets 0.1.0;
-#               a commit that would leave a resource without its manifest, or with one that is
-#               not a YAML map (when yq is there), is refused; what a kind's manifest holds is
-#               its tool's check (ppm git check pre-commit: package.yml's categories and
-#               description; the hook runner calls it). git config anfs.manifests off: not checked
 #   bands       a package's shell snippet is in a band, home/.config/<sh|zsh|bash>/<band>/<file>
 #               (ADR anfs-001)
 #   layering    a repo that declares the rule with a .layering-allow at its root gets core's
@@ -36,12 +32,6 @@ if [[ -f "$_anfs_lib/bash.sh" ]]; then source "$_anfs_lib/bash.sh"; fi
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 # core's library, the one way every tool finds it (ANFS_LIB, else the anfs on PATH's)
 lib="$_anfs_lib"
-if [[ ! -f "$lib/meta.sh" ]]; then
-  echo "anfs: lib/anfs/meta.sh not found: the manifests are not checked" >&2
-  exit 0
-fi
-# shellcheck source=/dev/null
-source "$lib/meta.sh"
 
 check_snippet_bands() {
   local path rest bad="" bands
@@ -122,53 +112,6 @@ check_ratchet() {
   exit 1
 }
 
-# Every resource directory has its manifest: checked against the index after the bootstrap
-# below staged any that were missing, so what is left is one deleted on its own
-check_manifests() {
-  local missing dir manifest yml bad=""
-  missing=$(git ls-files | anfs_meta_resources | while read -r dir manifest; do
-    git cat-file -e ":$dir/$manifest" 2>/dev/null || echo "$dir/$manifest"
-  done)
-  if [[ -n "$missing" ]]; then
-    echo "meta: every resource needs its manifest; missing:" >&2
-    printf '  %s\n' $missing >&2
-    exit 1
-  fi
-  command -v yq >/dev/null 2>&1 || return 0
-  while read -r dir manifest; do
-    yml="$dir/$manifest"
-    git cat-file -e ":$yml" 2>/dev/null || continue
-    git show ":$yml" | yq -e 'tag == "!!map"' >/dev/null 2>&1 || bad="$bad"$'\n'"  $yml (a YAML map)"
-  done < <(git diff --cached --name-only --diff-filter=ACMR | anfs_meta_resources)
-  if [[ -n "$bad" ]]; then
-    echo "meta: not a valid manifest:$bad" >&2
-    exit 1
-  fi
-}
-
-manifests() {
-  [[ "$(git config --get anfs.manifests || true)" != off ]] || return 0
-  # a commit that only deletes is checked too: deleting a manifest alone is what it catches
-  [[ -n "$(git diff --cached --name-only | anfs_meta_resources)" ]] || return 0
-  local dir manifest f
-  while read -r dir manifest; do
-    [[ -n "$dir" && -d "$REPO_ROOT/$dir" ]] || continue
-    f="$REPO_ROOT/$dir/$manifest"
-    if [[ ! -f "$f" ]]; then
-      echo "version: 0.1.0" > "$f"
-      echo "meta: $dir — created $manifest at 0.1.0"
-    elif [[ -z "$(anfs_meta_read "$f" version)" ]]; then
-      anfs_meta_write "$f" version 0.1.0
-      echo "meta: $dir — $manifest had no version, set 0.1.0"
-    else
-      continue
-    fi
-    git add "$f"
-  done < <(git diff --cached --name-only --diff-filter=ACMR | anfs_meta_resources)
-  check_manifests
-}
-
 check_snippet_bands
 check_ratchet layering .layering-allow layering.sh
 check_ratchet ownership .ownership-allow ownership.sh
-manifests

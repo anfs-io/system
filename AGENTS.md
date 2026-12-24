@@ -486,8 +486,8 @@ the skills type over it (the harnesses' folders, npx), and psm's `_rec_*` are ca
    claims row), when the type is installed at all;
 4. `from:` with pmm's resolution rule, when extending one makes sense;
 5. a skill in `core/skills/` for writing it;
-6. a manifest with a `version:` in `ANFS_META_KINDS` (core's lib/anfs/meta.sh; "Git hooks"),
-   when the type is versioned with the release;
+6. a manifest in `ANFS_META_KINDS` (core's lib/anfs/meta.sh), when the type is versioned with
+   the release (vrm freeze sets its `version:`);
 7. its README saying which of the six parts it has, and its row in anfs-tq2dn's table.
 
 ## pcm: containers
@@ -1657,14 +1657,14 @@ exiting with the first failure; `git config anfs.hook.<package> off` skips one's
 The runner names no tool; each check and piece decides whether it applies, so a repo none applies
 to is untouched. The pieces are going (anfs-0iq1y): what is left of them is below.
 
-- `ppm git check pre-commit`: a staged package.yml is a manifest ppm reads (a YAML map,
-  categories a list, description one line).
+- `ppm git check pre-commit`: a package the commit touches keeps its package.yml (one deleted
+  alone is refused), and a staged package.yml is a manifest ppm reads (a YAML map, categories a
+  list, description one line).
 - `dsm git check commit-msg`: in a repo a docs store counts (its source or one of its repos, a
   worktree included), a message whose `Dsm-Item:` is in a paragraph above the last is refused
   (git reads only the last: `git commit --trailer`), one with none gets a warning; merges and
-  fixups are skipped. Its old piece (anfs.d/dsm/hooks/commit-msg) is not run beside it.
-- anfs/core's pre-commit piece: a resource folder gets its manifest at 0.1.0 (`ANFS_META_KINDS`, lib/anfs/meta.sh;
-  `anfs.manifests off`), a manifest is never deleted alone (and is a YAML map), a shell snippet is in a band,
+  fixups are skipped. dsm has no piece.
+- anfs/core's pre-commit piece: a shell snippet is in a band,
   where the repo has a `.layering-allow`, its layering check (`tests/layering.sh`;
   `anfs.layering warn|off`, `anfs.layeringCheck`), and where it has an `.ownership-allow`, the
   ownership ratchet (`tests/ownership.sh --cached` on the staged files; `anfs.ownership

@@ -59,11 +59,12 @@ _vr_clean() {
     { REPLY="$(anfs_display "${VP_DIR[$i]}") has changes of its own: commit or stash them"; return 1; }
 }
 
-# The manifests of part <i> that carry a version, repo-relative, one a line
+# The manifests of part <i>, repo-relative, one a line: every resource's that is there, with a
+# version or none yet (nothing gives a new one a version before its first release: anfs-0iq1y)
 _vr_manifests() {
   local dir manifest
   git -C "${VP_DIR[$1]}" ls-files | anfs_meta_resources | while read -r dir manifest; do
-    [[ -n "$(anfs_meta_read "${VP_DIR[$1]}/$dir/$manifest" version)" ]] && echo "$dir/$manifest"
+    [[ ! -f "${VP_DIR[$1]}/$dir/$manifest" ]] || echo "$dir/$manifest"
   done
 }
 

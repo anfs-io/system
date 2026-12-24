@@ -134,11 +134,23 @@ _ppm_git_installed() {
   [[ -f "$t" ]] && grep -q '^version:' "$t"
 }
 
-# pre-commit: each staged package.yml is a manifest ppm can read (it was core's pre-commit
-# piece's): a YAML map, categories (when there) a list, description one line of text. A repo
-# with none staged, or no yq, is not checked
+# pre-commit (core's pre-commit piece's manifest rules, anfs-0iq1y): a package the commit
+# touches keeps its package.yml (one deleted on its own is refused; a package deleted whole is
+# not), and each staged package.yml is a manifest ppm can read: a YAML map, categories (when
+# there) a list, description one line of text (that part needs yq). A repo with no package
+# staged is not checked
 cli_git_check_pre_commit() {
-  local yml bad=""
+  local yml p bad="" missing=""
+  while IFS= read -r p; do
+    [[ -n "$p" ]] || continue
+    git cat-file -e ":packages/$p/package.yml" 2>/dev/null && continue
+    [[ -n "$(git ls-files -- ":(top,literal)packages/$p/" 2>/dev/null | head -n 1)" ]] || continue
+    missing+=$'\n'"  packages/$p/package.yml"
+  done < <(git diff --cached --name-only -- ':(top,glob)packages/*/**' 2>/dev/null | awk -F/ 'NF > 2 { print $2 }' | sort -u)
+  if [[ -n "$missing" ]]; then
+    echo "ppm: a package needs its package.yml; missing:$missing" >&2
+    return 1
+  fi
   command -v yq >/dev/null 2>&1 || return 0
   while IFS= read -r yml; do
     [[ "$yml" == packages/*/package.yml && "${yml#packages/*/}" == package.yml ]] || continue

@@ -68,22 +68,25 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   [[ "$output" == *"core"*"window"*"0 commits"* ]]
 }
 
-@test "freeze's versions: the part's version_file set to the release's version with the resources, in the one commit" {
+@test "freeze's versions: the part's version_file, and a manifest with no version yet, set to the release's version with the resources, in the one commit" {
   sed -i.bak 's|{name: core, repo: acme/core,|{name: core, repo: acme/core, version_file: lib/acme/VERSION,|' $HOME/mine/releases/acme/release.yml && rm -f $HOME/mine/releases/acme/*.bak
-  mkdir -p $HOME/mine/lib/acme && echo 0.2.0-dev.1 > $HOME/mine/lib/acme/VERSION
-  git -C $HOME/mine add lib/acme/VERSION && git -C $HOME/mine commit -q -am "acme: its version_file" && git -C $HOME/mine push -q origin main
+  mkdir -p $HOME/mine/lib/acme $HOME/mine/packages/fresh && echo 0.2.0-dev.1 > $HOME/mine/lib/acme/VERSION
+  # a new package: nothing gave it a version at its commit (anfs-0iq1y); the freeze does
+  printf 'description: "new since the last release"\n' > $HOME/mine/packages/fresh/package.yml
+  git -C $HOME/mine add lib/acme/VERSION packages/fresh && git -C $HOME/mine commit -q -am "acme: its version_file" && git -C $HOME/mine push -q origin main
   publish_sums v0.2.0
   run vrm cut acme -n
-  [[ "$output" == *"core"*"would set"*"versions: 4 resources to 0.2.0"* ]]
+  [[ "$output" == *"core"*"would set"*"versions: 5 resources to 0.2.0"* ]] || { echo "$output"; false; }
   run vrm show acme
   [[ "$output" == *"core acme/core pins packages/acmed/pins.yml version_file lib/acme/VERSION"* ]]
   vrm cut acme
   vrm gate acme
   run vrm freeze acme
   [ "$status" -eq 0 ]
-  [[ "$output" == *"core"*"versions"*"4 resources set to 0.2.0"* ]]
+  [[ "$output" == *"core"*"versions"*"5 resources set to 0.2.0"* ]]
   [ "$(in_remote core v0.2.0 lib/acme/VERSION)" = 0.2.0 ]
-  [ "$(git -C $HOME/mine show --format= --name-only v0.2.0~2 | sort | tr '\n' ' ')" = "lib/acme/VERSION packages/acmed/package.yml packages/app/package.yml releases/acme/release.yml " ]
+  [ "$(in_remote core v0.2.0 packages/fresh/package.yml | sed -n 's/^version: //p')" = 0.2.0 ]
+  [ "$(git -C $HOME/mine show --format= --name-only v0.2.0~2 | sort | tr '\n' ' ')" = "lib/acme/VERSION packages/acmed/package.yml packages/app/package.yml packages/fresh/package.yml releases/acme/release.yml " ]
 }
 
 @test "freeze: a branch moved since the cut stops it; a cut not frozen is replaced with -f, a frozen one never" {

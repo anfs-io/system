@@ -7,9 +7,9 @@ depends:
   - core
   - wsm
 # ~/.local/lib/dsm is one link: the library (dsm.sh, stores.sh, format/, index/), which a tool above
-# dsm sources to read the stores in process; ~/.local/lib/anfs.d/dsm is dsm's piece of core's git
-# hook runner (hooks/commit-msg: a warning on a commit with no Dsm-Item:, in a repo a store counts)
-links: [.local/lib/dsm/, .local/lib/anfs.d/dsm/]
+# dsm sources to read the stores in process (its commit-msg check is dsm git check commit-msg, which
+# core's git hook runner calls: meta.git.checks below)
+links: [.local/lib/dsm/]
 # The index of a store (~/.local/lib/dsm/index): sqlite3 3.38 or later, with FTS5 and JSON, a hard
 # dependency (macOS's own /usr/bin/sqlite3 is one; Debian's and Fedora's packages are). ripgrep
 # (rg) is optional: dsm search --grep, and search with no index, need it (anfs_require)
