@@ -196,4 +196,7 @@ cli_cmd implode "Delete every container, network, volume and directory pcm creat
 Delete every container, network, volume and directory pcm
 created, whichever resource it came from" --opt "-y --yes: Do not ask before imploding"
 anfs_config_declare
+# core's git group: git diff's rows are what each container needs here (git.sh)
+CLI_GIT_DIFF_TABLE="CONTAINER:container STATUS:status NOTE:note :files#"
+ANFS_GIT_NONE="running container"
 cli_standard

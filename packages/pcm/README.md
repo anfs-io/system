@@ -109,3 +109,11 @@ when the resource has no such hook.
 pcm validate            # every service pcm resolves
 pcm validate anfs/n8n  # one resource, from one source
 ```
+
+## What a range changed
+
+`pcm git diff [--repo DIR] BASE..HEAD [--json]` (core's git group) lists the containers a range
+changed under `containers/<name>/` that run here, and what each needs: `down and up` to run what
+changed (`pcm down <name> && pcm up <name>`), `down` for one the range removed. One not running
+needs nothing (its next `pcm up` reads the change) and is left out. It is ppm's `git diff` for
+containers: anfsd's lander can read it for a merge's next steps.
