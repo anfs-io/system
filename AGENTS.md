@@ -496,7 +496,7 @@ A service is a directory, `containers/<name>/`, with a `compose.yml` (plain comp
 `x-pcm` block) and, beside it, its manifest `container.yml`, as a package has `package.yml`:
 
 ```yaml
-version: 0.1.0                              # bumped at push by the pre-push hook (vrm bump)
+version: 0.1.0                              # set at a release (vrm freeze), never on a push
 description: Postgres, for the services that need a database
 upstream: docker.io/library/postgres:17     # what it is built from (attribution)
 license: PostgreSQL
@@ -1564,15 +1564,17 @@ remote's address. Its README has the commands and the fields.
 - **Events**: `release.frozen` and `release.recorded`, subject `<release>/<version>`
   (`anfs_event_log --at` the store). Their catalog entry in anfs-io/events is proposed in
   anfs-s1gc3, not yet in REGISTRY.md.
-- **Between releases** `vrm bump` (vrm's pre-push piece, "Git hooks") gives the resources a
-  push changed the next minor's pre-release, X.Y.0-dev.N, with the release resource's.
+- **Versions change at a release only** (anfs-0iq1y): freeze's `versions` step sets every
+  resource of a part, and its `version_file`, to the release's; nothing bumps them on a commit
+  or a push. cut takes the resource's version less its pre-release, the next minor when that one
+  is released already.
 - **Plugins** (`steps:` by stage) are the next slice: `_vr_plugin_seam` is the seam, and a
   resource that names one stops its stage saying so.
 
 core's own release is `releases/anfs/release.yml` (events, runtime, core; runtime releases
 its SHA256SUMS, core pins anfsd from it). Its version is core's own too: core's part names
-`version_file: distro/lib/anfs/VERSION` (a part's file of one line, which `vrm bump` and freeze's
-`versions` step set with the resources, in the same commit), the one file anfs's readers read
+`version_file: distro/lib/anfs/VERSION` (a part's file of one line, which freeze's `versions`
+step sets with the resources, in the same commit), the one file anfs's readers read
 (`anfs --version`, `anfs_installed_version`, `anfs rpc`'s version, the upgrade check's upstream),
 at the same path in a checkout as in an install (anfs-3l4nz); none parses the release resource.
 
@@ -1668,11 +1670,8 @@ to is untouched. The pieces are going (anfs-0iq1y): what is left of them is belo
   ownership ratchet (`tests/ownership.sh --cached` on the staged files; `anfs.ownership
   warn|off`, `anfs.ownershipCheck`). Each checker is the repo's own `tests/<script>`, else the
   one in the core checkout the hook's library is in, else the kernel source's.
-- anfs/core's pre-push piece: patch bumps of what a push changed, only where `git config anfs.bump
-  patch` asks for them.
-- anfs/vrm's pre-push piece: `vrm bump --pre-push`, in a repo a release names as a part
-  (`vrm.bump off`). A bump commits `versions: ...` and refuses the push with `bumped: push
-  again`; `anfs source push` and `wsm repo push` push once more.
+- No pre-push piece: versions are bumped at a release only (vrm freeze, anfs-0iq1y), so a push
+  is a plain `git push`.
 
 A `core.hooksPath` naming core's checkout went stale when core moved (sources/core to
 sources/anfs/kernel, anfs-mku3m): git then runs no hook at all, and says nothing. So it names the
@@ -2468,7 +2467,7 @@ depends:
   - node
 ```
 
-- `version` — semver; the version is bumped at push time by the pre-push git hook ("Git hooks": vrm bump in a release's parts, a patch bump where a repo asks); the tool's `--version` reads it, so there is no second number
+- `version` — semver; set at a release, never between (vrm freeze's `versions` step: anfs-0iq1y); the tool's `--version` reads it, so there is no second number
 - `author` — package author
 - `description` — optional, one short line (under ~80 characters) saying what the package is for, not how: `description: Neovim, with ripgrep and its plugin config`. `ppm show` prints it as `Description:`, under the package's name, `ppm list --json` has it as `description` (null: none), and the ui shows it when the package's name is hovered
 - `depends` — list of package names (resolved across repos in source order). A bare name must be
@@ -2942,7 +2941,7 @@ The keys, which are the interface:
 | `anfs catalog list [kind...]` | `kind` (a resource kind of the register), `id` (`<org>/<name>`; a nested kind's its path, the root space `<org>`), `status` (`ok`; `refused`: two of its organisation's sources define it, or its manifest cannot be read), `source`, `description`, `organization`, `name`, `categories`, `provider`, `path`, `error`, `spec` (the manifest as JSON: a Markdown one's front matter, an entries kind's entry), `implementations` (`{<folder>: [<file>...]}`) |
 | `anfs catalog kinds` | `kind` (its name: a source's folder, or a docs store's word), `type` (its class: `resource`, `record`; `class` is a word the SDKs keep), `noun`, `tool`, `manifest` (null for a record type), `package` (`core` for core's, else the declaring package), `flags` (`installed`, `nested`, `entries`) |
 | `anfs source list` | `source` (its id, `<org>/<label>`), `status` (a clone's state, below; `local`: not a git repo; `missing`), `branch` (null: detached, or not a clone), `ahead`, `behind` (commits HEAD lacks that its upstream has; both as of the last fetch, numbers, as `source show`'s, null: no upstream or not a clone), `fetched_ago` (`3h ago`; null: never known), `resolve`, `priority` (its organisation's), then `--json` only (and `--columns`): `url` (the clone's `origin`; a linked source's target; the list's URL when it is not cloned), `layer` (`default`, `org`, `machine`), `organization`, `origin`, `clone` (a boolean), `ui` (a boolean, its organisation's), `provides` (a list), `upstream` (`origin/main`), `fetched` (ISO 8601 UTC: git's FETCH_HEAD, or `source update`'s last clone or pull, the later), `path` (the source's directory), `ref` (null: none). The terminal's columns are where each stands, in 80 columns; the long values are `anfs source show`'s. `--fetch` fetches every clone first (linked ones too; with patterns, those they match), all at once, and pulls nothing: a fetch that fails is a warning (`<source>: fetch failed: <git's line>`) and exit 1, the list still printed. It is a flag of the read commands, not a verb: `source update` pulls (moves the branch, skips a dirty clone, never drops a commit: "Syncing a source"), a fetch moves only the remote-tracking refs, so it is safe on a working copy |
-| `anfs source push`, `wsm repo push` | `source` / `repository` (as the tool's list names it), `status` (`pushed N`, `pushed N (uncommitted changes left)`, `pushed N (after version bump)`, `rejected (after version bump)`, `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`; `-n`: `would push N`), `branch`, `upstream` (null: none), `commits` (ahead of the upstream), `error` (git's first error line when rejected) (the last two `--json` only). Exit 1 when one was not pushed (`up to date` is not a failure). `lib/anfs/repo.sh`'s `anfs_repo_push_cli` is both commands: names (resolved before anything is pushed) or `--all` (every one ahead), neither is a usage error that lists the ones ahead. `anfs_repo_push` pushes once more, once, when the push failed with the line `error: bumped: push again` (a pre-push piece committed the version bumps: "Git hooks") and HEAD moved; a second failure is `rejected (after version bump)`, never a third push |
+| `anfs source push`, `wsm repo push` | `source` / `repository` (as the tool's list names it), `status` (`pushed N`, `pushed N (uncommitted changes left)`, `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`; `-n`: `would push N`), `branch`, `upstream` (null: none), `commits` (ahead of the upstream), `error` (git's first error line when rejected) (the last two `--json` only). Exit 1 when one was not pushed (`up to date` is not a failure). `lib/anfs/repo.sh`'s `anfs_repo_push_cli` is both commands: names (resolved before anything is pushed) or `--all` (every one ahead), neither is a usage error that lists the ones ahead. A push a pre-push hook refused is `rejected`, never pushed again |
 | `iso list [pattern...] [--status=…]` (the store; the same columns as `iso catalog list`) | `iso` (`<source>/<id>`, as `ppm list`'s `package`: the id whose entry names the file, its source the catalog whose entry counts, `local` for yours; one row for each that does; else the one it was fetched for, from `<file>.id`, or one whose `file:` template it fits; null: none), `architecture` (the entry's, else what the file name says; null: neither), `version` (null: an entry with none), `status` (`verified`: its sum recorded; `unverified`; `outdated`: a release its entry has moved on from; `unlisted`: no entry names it; `unknown`: a catalog cannot be read; `partial`: a download not finished), `file`, `size` (bytes in JSON) |
 | `iso catalog list [--status S] [--missing]` (the catalog) | `iso` (`<source>/<id>`: the entry's id, one namespace across catalogs, and the source whose catalog defines it; `local`: yours), `status` (`present`, `missing`, `unverified`: there, with no recorded sum; `invalid`: the entry's file name is missing or has a `/`; `unresolved`: a product no `iso catalog update` has found a release of), `architecture` (one row per entry and architecture; a product's pinned releases a row each too), `version` (the release: a product's newest found, a pinned one, a fixed entry's `version:`), `file`, `size` (bytes in JSON), `name`, `catalog` (the `isos.yml` that defines the entry) |
 | `iso src ls` | `source` (`local`: yours, `~/.config/anfs/isos.yml`, first; then each source's id, in priority order), `catalog` (the file), `entries` (how many), `status` (`ok`, `unreadable`: not a list of entries with ids, so they count for nothing; `none yet`: yours before `iso catalog add`) |

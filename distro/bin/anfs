@@ -282,9 +282,7 @@ cli_cmd "source push" "Push the current branch of each source to its upstream
 
 Push the current branch of each source to its upstream (plain git
 push: never forced, no --set-upstream); a source with uncommitted
-changes still pushes its commits. Name sources, or --all. A push the
-pre-push hook refused with \"bumped: push again\" (it committed the
-version bumps) is pushed once more, once" \
+changes still pushes its commits. Name sources, or --all." \
   --opt "--all: Every source ahead of its upstream" \
   --opt "-n --dry-run: Say what would be pushed: the branch, its upstream, the commits" \
   --arg "[source...]" \

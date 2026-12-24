@@ -277,14 +277,12 @@ anfs_repo_update() {
 # ANFS_REPO_BRANCH, ANFS_REPO_UPSTREAM and ANFS_REPO_AHEAD hold what was found (empty when not).
 # 0 pushed (with -n: would be); 1 git failed (non-fast-forward, auth, unreachable), with git's first
 # error line in REPLY; 2 nothing ahead (as of the last fetch: nothing is fetched); 3 no upstream;
-# 4 a detached HEAD; 5 not a clone. A push the pre-push hook refused with `bumped: push again`
-# (anfs-dev's: it committed the version bumps on HEAD) is pushed once more when HEAD did move, and
-# only once: ANFS_REPO_RETRIED is then true, ANFS_REPO_AHEAD counts the bump commit, and a second
-# failure is a failure like any other (1, its own error line in REPLY).
+# 4 a detached HEAD; 5 not a clone. A push a pre-push hook refused is a failure like any other
+# (versions are bumped at a release only, never on a push: anfs-0iq1y).
 anfs_repo_push() {
-  local dir="$1" dry=false err head
+  local dir="$1" dry=false err
   [[ "${2:-}" != -n ]] || dry=true
-  ANFS_REPO_BRANCH="" ANFS_REPO_UPSTREAM="" ANFS_REPO_AHEAD="" ANFS_REPO_RETRIED=false REPLY=""
+  ANFS_REPO_BRANCH="" ANFS_REPO_UPSTREAM="" ANFS_REPO_AHEAD="" REPLY=""
   [[ -n "$dir" && ( -d "$dir/.git" || -f "$dir/.git" ) ]] || return 5
   ANFS_REPO_BRANCH=$(git -C "$dir" symbolic-ref -q --short HEAD) || return 4
   ANFS_REPO_UPSTREAM=$(git -C "$dir" rev-parse -q --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null) ||
@@ -292,14 +290,7 @@ anfs_repo_push() {
   ANFS_REPO_AHEAD=$(anfs_repo_ahead "$dir")
   (( ANFS_REPO_AHEAD > 0 )) || return 2
   ! $dry || return 0
-  head=$(git -C "$dir" rev-parse -q HEAD)
   err=$(git -C "$dir" push -q 2>&1 >/dev/null) && return 0
-  if [[ $'\n'"$err"$'\n' == *$'\n'"error: bumped: push again"$'\n'* &&
-        "$(git -C "$dir" rev-parse -q HEAD)" != "$head" ]]; then
-    ANFS_REPO_RETRIED=true
-    ANFS_REPO_AHEAD=$(anfs_repo_ahead "$dir")
-    err=$(git -C "$dir" push -q 2>&1 >/dev/null) && return 0
-  fi
   _anfs_repo_push_err "$err"
   return 1
 }
@@ -476,10 +467,8 @@ anfs_repo_push_cli() {
     err="$REPLY"
     case $rc in
       0) if $dry; then status="would push $ANFS_REPO_AHEAD"; else status="pushed $ANFS_REPO_AHEAD"; fi
-         ! $ANFS_REPO_RETRIED || status+=" (after version bump)"
          ! anfs_repo_dirty "${ANFS_PUSH_DIRS[$i]}" || status+=" (uncommitted changes left)" ;;
       1) status=rejected
-         ! $ANFS_REPO_RETRIED || status+=" (after version bump)"
          anfs_warn "${ANFS_PUSH_IDS[$i]}: rejected: $err" ;;
       2) status="up to date" ;;
       3) status="no upstream" ;;

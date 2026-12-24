@@ -59,27 +59,12 @@ at_clone() { git -C "$SOURCES/$1/anfs" rev-parse HEAD; }
 
 push() { "$ANFS" source push "$@" </dev/null; }
 
-# A stub of anfs-dev's pre-push hook in <alias>'s clone (never the real one: GIT_CONFIG_GLOBAL is
-# /dev/null, so no core.hooksPath). Each call is a line in $T/<alias>.calls. <mode>: once (the first
-# push commits a bump on HEAD and refuses with `bumped: push again`, the next goes), always (every
-# push does), still (refuses with that line but commits nothing).
-pre_push_stub() {
+# A pre-push hook in <alias>'s clone that refuses every push (never the real runner: GIT_CONFIG_GLOBAL
+# is /dev/null, so no core.hooksPath); each call is a line in $T/<alias>.calls
+pre_push_refuses() {
   local hook="$SOURCES/$1/anfs/.git/hooks/pre-push" calls="$T/$1.calls"
   mkdir -p "${hook%/*}"
-  cat > "$hook" <<SH
-#!/usr/bin/env bash
-echo call >> "$calls"
-case $2 in
-  once) [[ \$(wc -l < "$calls") -gt 1 ]] && exit 0 ;;
-  still) echo "error: bumped: push again" >&2; exit 1 ;;
-esac
-echo bumped >> VERSION
-git add VERSION
-git commit --no-verify -qm "versions: $1 0.1.\$(wc -l < "$calls")"
-echo "meta: committed" >&2
-echo "error: bumped: push again" >&2
-exit 1
-SH
+  printf '#!/usr/bin/env bash\necho call >> "%s"\necho "error: refused by the hook" >&2\nexit 1\n' "$calls" > "$hook"
   chmod +x "$hook"
 }
 calls() { wc -l < "$T/$1.calls" | tr -d ' '; }
@@ -205,30 +190,13 @@ calls() { wc -l < "$T/$1.calls" | tr -d ' '; }
   [[ "$output" == *$'push\tPush the current branch'* ]]
 }
 
-@test "bumped: push again: pushed once more, by itself, and the row says so" {
+@test "a pre-push hook that refuses: rejected, its error line, tried once (no bump, no retry: anfs-0iq1y)" {
   source_of a
-  commits a 2
-  pre_push_stub a once
-  run push a/anfs
-  [ "$status" -eq 0 ]
-  [ "$output" = $'a/anfs\tpushed 3 (after version bump)\tmain\torigin/main' ] || { echo "$output"; false; }
-  [ "$(calls a)" = 2 ]
-  [ "$(at_remote a)" = "$(at_clone a)" ]
-  [[ "$(git -C "$SOURCES/a/anfs" log -1 --format=%s)" == "versions: a "* ]]
+  commits a 1
+  pre_push_refuses a
   ANFS_TABLE= run --separate-stderr "$ANFS" source push a/anfs --json </dev/null
-  [ "$output" = '[{"source":"a/anfs","status":"up to date","branch":"main","upstream":"origin/main","commits":"0","error":null}]' ]
-}
-
-@test "bumped: push again twice is one retry, then rejected; without a new commit no retry at all" {
-  source_of a; source_of b
-  commits a 1; commits b 1
-  pre_push_stub a always
-  pre_push_stub b still
-  ANFS_TABLE= run --separate-stderr "$ANFS" source push a/anfs b/anfs --json </dev/null
   [ "$status" -eq 1 ]
-  [ "$output" = '[{"source":"a/anfs","status":"rejected (after version bump)","branch":"main","upstream":"origin/main","commits":"2","error":"error: bumped: push again"},{"source":"b/anfs","status":"rejected","branch":"main","upstream":"origin/main","commits":"1","error":"error: bumped: push again"}]' ] || { echo "$output"; false; }
-  [ "$(calls a)" = 2 ]
-  [ "$(calls b)" = 1 ]
+  [ "$output" = '[{"source":"a/anfs","status":"rejected","branch":"main","upstream":"origin/main","commits":"1","error":"error: refused by the hook"}]' ] || { echo "$output"; false; }
+  [ "$(calls a)" = 1 ]
   [ "$(at_remote a)" != "$(at_clone a)" ]
-  [ "$(at_remote b)" != "$(at_clone b)" ]
 }

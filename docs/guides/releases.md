@@ -94,11 +94,10 @@ prints the formula as it would be (`vrm help formula`).
 
 ## 4. Between releases
 
-Wire each part's repo to anfs's git hooks once:
+Nothing is bumped between releases: the freeze sets every version, once, at the release. A
+commit or a push changes no version. The gate checks that each part's repo runs anfs's git
+hooks; wire one once:
 
 ```bash
 anfs hook install <repo>
 ```
-
-After that, a push that changes something gets the next pre-release version committed for it,
-and the push is refused with `bumped: push again`. Push again and it goes through.

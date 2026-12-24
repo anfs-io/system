@@ -4,11 +4,11 @@
 # for it. This file is that version, and what the release is made of.
 #
 # Every resource in core (package.yml, container.yml, stack.yml, image.yml) carries it at a
-# release (vrm freeze sets them). After one, main carries the next minor's pre-release,
-# X.Y.0-dev.N: vrm's pre-push piece of the git hooks (vrm bump) raises N on every push and gives
-# each resource the push changed that version. ppm orders versions as semver
-# (lib/anfs/version.sh): 0.50.0 < 0.51.0-dev.1 < 0.51.0-dev.2 < 0.51.0.
-# core's version_file, distro/lib/anfs/VERSION, carries it too (vrm sets it with this file): anfs's
+# release (vrm freeze sets them), and only then: nothing bumps a version on a commit or a push
+# (anfs-0iq1y). Between releases the versions stay as the last freeze (or a hand edit) left them;
+# cut takes this file's version less its pre-release, the next minor when that one is released.
+# ppm orders versions as semver (lib/anfs/version.sh): 0.50.0 < 0.51.0-dev.1 < 0.51.0.
+# core's version_file, distro/lib/anfs/VERSION, carries it too (freeze sets it with this file): anfs's
 # version as its commands read it, the same path in a checkout as in an install (anfs --version).
 version: 0.52.0-dev.1
 # In order: each part is tagged, pushed and (when it releases) built before the next. runtime's

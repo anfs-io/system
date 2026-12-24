@@ -26,20 +26,15 @@ vrm_setup() {
   ln -sfn "$rpkg/home/.local/bin/rsm" "$HOME/.local/bin/rsm"
   ln -sfn "$rpkg/home/.local/lib/rsm" "$HOME/.local/lib/rsm"
   ln -sfn "$rpkg/home/.config/rsm/rsm.env" "$HOME/.config/rsm/rsm.env"
-  ANFS_PKG=$(cd -P "$VPKG/../anfs" && pwd -P)
   ln -s "$VPKG/home/.local/bin/vrm" "$HOME/.local/bin/vrm"
   ln -s "$VPKG/home/.local/lib/vrm" "$HOME/.local/lib/vrm"
-  mkdir -p "$HOME/.config/vrm" "$HOME/.local/lib/anfs.d"
+  mkdir -p "$HOME/.config/vrm"
   ln -s "$VPKG/home/.config/vrm/vrm.env" "$HOME/.config/vrm/vrm.env"
-  # the hook pieces, as the packages link them
-  ln -s "$VPKG/home/.local/lib/anfs.d/vrm" "$HOME/.local/lib/anfs.d/vrm"
-  ln -s "$ANFS_PKG/home/.local/lib/anfs.d/anfs" "$HOME/.local/lib/anfs.d/anfs"
   unset "${!VRM_@}"
   export VRM_NOW="$RSM_NOW"
   export PATH="$BATS_TEST_TMPDIR/bin:$HOME/.local/bin:$PATH"
   VRM="$HOME/.local/bin/vrm"
   REMOTES="$BATS_TEST_TMPDIR/remotes"
-  RUNNER="$ANFS_PKG/../../distro/lib/anfs/git-hooks"
 }
 
 vrm() { "$VRM" "$@"; }

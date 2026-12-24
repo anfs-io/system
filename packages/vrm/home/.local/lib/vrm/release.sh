@@ -70,7 +70,7 @@ _vr_check() {
 # The parts of VR_JSON into the VP_* arrays, in order: _NAME, _REPO, _REMOTE (origin), _BRANCH
 # (empty: the remote's default), _SUMS (releases_to.sums: the URL template; empty when the part
 # releases nothing), _PINS (space-separated) and _VFILE (version_file: the file in its repo that
-# carries the release's version, one line, which bump and freeze set with the resources; empty
+# carries the release's version, one line, which freeze sets with the resources; empty
 # when none); the formula a part's release updates (formula:,
 # empty when none) into VP_FREPO (the tap, owner/name), _FFILE (its formulas, space-separated: one
 # release sets each to the same tarball, anfs-k61py's anfs-core and anfs), _FURL (the tarball's template),
@@ -373,7 +373,7 @@ _vr_head() { REPLY=$(jq -r --arg n "$1" '.parts[] | select(.name == $n) | .head'
 # Each part's repo runs the git hooks (core AGENTS.md, "Git hooks"): its core.hooksPath is set, the
 # directory is there and core's runner (run) is in it, else fail naming every part that does not,
 # and the command that wires them. A missing hooks path is git's silence: no pre-commit, no
-# commit-msg trailer warning, no pre-push bump ran on the release's commits (anfs-3ba3w)
+# commit-msg check ran on the release's commits (anfs-3ba3w)
 _vr_hooks() {
   local i why bad=() dirs=()
   for i in "${!VP_NAME[@]}"; do

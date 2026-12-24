@@ -402,38 +402,6 @@ YML
   [ "$output" = '[{"repository":"acme/main/tech/beta","status":"up to date","branch":"'"$br"'","upstream":"origin/'"$br"'","commits":"0","error":null}]' ]
 }
 
-@test "repo push: bumped: push again (the pre-push hook) is pushed once more, and the row says so" {
-  local a d br
-  # no global or system git config: the real core.hooksPath never runs, only the stub below
-  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-  a=$(mkbare alpha)
-  space_def acme main/tech <<YML
-repositories:
-  - url: $a
-YML
-  wsm install acme/main/tech >/dev/null
-  d="$SPACES/acme/main/tech/alpha"
-  br=$(git -C "$d" branch --show-current)
-  git -C "$d" commit -q --allow-empty -m a
-  # a stub of anfs-dev's hook: the first push commits a bump on HEAD and refuses, the next goes
-  cat > "$d/.git/hooks/pre-push" <<SH
-#!/usr/bin/env bash
-[[ -e "$BATS_TEST_TMPDIR/bumped" ]] && exit 0
-touch "$BATS_TEST_TMPDIR/bumped"
-echo 0.1.1 > VERSION
-git add VERSION
-git commit --no-verify -qm "versions: alpha 0.1.1"
-echo "error: bumped: push again" >&2
-exit 1
-SH
-  chmod +x "$d/.git/hooks/pre-push"
-  run wsm repo push acme/main/tech/alpha
-  [ "$status" -eq 0 ]
-  [ "$output" = "acme/main/tech/alpha"$'\t'"pushed 2 (after version bump)"$'\t'"$br"$'\t'"origin/$br" ] || { echo "$output"; false; }
-  [ "$(git -C "$a" rev-parse "$br")" = "$(git -C "$d" rev-parse HEAD)" ]
-}
-
 @test "repo push -y REPOSITORY (the ui's Push): the commits go, changes stay; no upstream says so; never forced" {
   local a b d e br
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1

@@ -55,7 +55,6 @@ It depends on anfs/core and anfs/rsm, and reads the docs store through dsm.
 | `vrm perf <release> --now [package...]` | The benchmark set timed here, by hand: its rows on stdout and only they, `BENCHMARK SIZE MS` (piped, TSV to redirect; `--header` a first line of the keys; `--json`); on stderr each row against the history's last release of this host (the resource's `perf.warn`, `perf.fail`, `perf.floor`): over +20% warns, over +100% fails (exit 1). No package: the packages of the checkout that holds the release (minutes; `--sizes 1000` for a quick one); a package or a source's directory: its. Writes nothing but its fixtures (`~/.cache/anfs/bench`) |
 | `vrm head <release> <part> [commit]` | Record a part's new head (default: its branch's now) in the release under way, once its freeze has begun |
 | `vrm record <release> [--no-commit]` | Write the release's record in the docs store, and commit it with the notes report |
-| `vrm bump [-n] [--pre-push]` | In a part's checkout: raise what its branch changed to the next pre-release |
 | `vrm config list \| set NAME=value` | vrm's settings |
 
 `vrm help releases`, `vrm help releases-to`, `vrm help formula` and `vrm help freeze` are the manual.
@@ -69,7 +68,7 @@ directory's store, else the only one.
 Exit codes:
 
 - 0: done.
-- 1: not found; stopped by the gate or by a step; or a push refused after a bump.
+- 1: not found; stopped by the gate or by a step.
 - 64: usage.
 - 69: unavailable (no rsm, no dsm).
 - 73: a release is already under way (`cut -f` replaces it, but only before its freeze begins).
@@ -82,7 +81,7 @@ the same name, the higher-priority source's wins, and `vrm show <source>/<name>`
 shadowed one. A release is read where it is and never installed.
 
 ```yaml
-version: 0.51.0-dev.3      # the release's: vrm bump raises it, freeze sets X.Y.Z
+version: 0.50.0            # the release's: freeze sets X.Y.Z; nothing raises it between releases
 parts:                     # in order: each part is tagged after the one before it
   - {name: events, repo: anfs-io/events}
   - {name: runtime, repo: anfs-io/runtime,
@@ -104,7 +103,7 @@ steps: {}                  # plugins by stage: not yet (see below)
 | `parts[].branch` | Defaults to the remote's default branch |
 | `parts[].releases_to.sums` | Where the sums of what the part's tag builds appear, as a URL template (below). vrm waits for it after the push |
 | `parts[].pins` | Pin files in this part. Each pin whose `repo:` is an earlier releasing part's gets that part's tag and its released sums |
-| `parts[].version_file` | A file in the part's repo that carries the release's version, one line, for readers that do not parse YAML (anfs's `distro/lib/anfs/VERSION`, which `anfs --version` reads). `vrm bump` and freeze's `versions` step set it with the resources, in the same commit |
+| `parts[].version_file` | A file in the part's repo that carries the release's version, one line, for readers that do not parse YAML (anfs's `distro/lib/anfs/VERSION`, which `anfs --version` reads). Freeze's `versions` step sets it with the resources, in the same commit |
 | `parts[].formula` | A Homebrew formula the part's release sets to its tag's tarball: `repo` (the tap, `owner/name`, found like a part's checkout), `file` (one, or a list: several formulas from the one tarball), `url` (a template, as `releases_to.sums`); `remote:` and `branch:` as a part's (below) |
 | `notes.report` | The rsm report resource that the gate runs (default `release-notes`) |
 | `notes.publish` | Where freeze publishes the notes in the notes' part, as `<major>-<minor>.md`. A page already there that vrm did not write is kept |
@@ -195,24 +194,12 @@ it can be fetched already, and a placeholder before the tag is pushed.
 | `VRM_GITHUB_API` | https://api.github.com | Where they are read; no login for a public repo, `GH_TOKEN` (else `GITHUB_TOKEN`) sent when set |
 | `VRM_CHECKOUTS` | (none) | More directories, colon-separated, where a part's checkout may be |
 
-## Between releases: `vrm bump`
+## Versions: at the release only
 
-After a release, the next push to a part bumps the versions:
-
-- The resource that holds the release moves to the next minor's first pre-release
-  (`0.51.0-dev.1`), and every later push raises `N`.
-- Every resource that the push changed takes that same version.
-- A version raised by hand is kept.
-- The part's `version_file`, if it has one, takes the version too.
-
-All of this goes into one commit, `versions: ...`, and the push is refused with "bumped: push
-again". Pushing again goes through.
-
-A repo that no release names as a part is left alone.
-
-vrm's piece of core's git hook runner does this on pre-push
-(`~/.local/lib/anfs.d/vrm/hooks/pre-push`). `anfs hook install <repo>` wires a repo to the
-runner, and `git config vrm.bump off` turns the piece off in a repo.
+Versions change at a release, never between (anfs-0iq1y): freeze's `versions` step sets every
+resource of each part (and the part's `version_file`) to the release's version, in one commit.
+Nothing bumps them on a commit or a push. The version `cut` takes is `--version`'s, else the
+resource's without its pre-release, the next minor when that one is released already.
 
 ## Performance: `perf`
 

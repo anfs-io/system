@@ -16,7 +16,7 @@ depends: [ppm]
 brew: [gum]
 # ~/.local/lib/anfs.d/anfs is one link: anfs/core's own pieces of the git hook runner (the library's
 # git-hooks/, which a repo's core.hooksPath points at: anfs/dev's anfs hook): pre-commit (the manifests, the
-# bands, the layering and ownership checks), pre-push (patch bumps where a repo asks for them).
+# bands, the layering and ownership checks); no pre-push (versions are set at a release: anfs-0iq1y).
 # ~/.local/lib/anfs-git-hooks is the runner's fixed place (paths.sh's ANFS_GIT_HOOKS): a link to the
 # installed library's git-hooks/, the path a repo's core.hooksPath names, so moving core makes
 # this one link again and no repo's config goes stale (anfs-3ba3w)

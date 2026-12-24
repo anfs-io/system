@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# vrm: the freeze's steps, the record and the bump. Sourced by vrm after release.sh and
+# vrm: the freeze's steps and the record. Sourced by vrm after release.sh and
 # lib/anfs/meta.sh; functions only, the bash floor.
 #
 # The freeze runs, part by part in the resource's order, the steps each needs:
@@ -571,42 +571,4 @@ _vr_part_steps() {
   echo push
   [[ -z "${VP_SUMS[$i]}" ]] || echo artifacts
   [[ -z "${VP_FREPO[$i]}" ]] || echo formula
-}
-
-# --- The bump -----------------------------------------------------------------------------------
-
-# The releases (and the part) that name this repo, by its remote <url>: "<release> TAB <part> TAB
-# <resource file> TAB <the part's version_file, empty when none>" a line, in priority order
-_vr_releases_of() {
-  local url="$1" alias name dir key
-  _vr_key "$url"; key="$REPLY"
-  while IFS='|' read -r alias name dir; do
-    [[ -n "$name" ]] || continue
-    yq -o=json -I=0 '. // {}' "$dir/$VR_MARKER" 2>/dev/null |
-      jq -r --arg k "$key" --arg n "$name" --arg f "$dir/$VR_MARKER" '(.parts // [])[] | select(.repo == $k) | [$n, .name, $f, (.version_file // "")] | @tsv' 2>/dev/null || true
-  done < <(anfs_res_list "$VR_KIND" 2>/dev/null) | awk -F'\t' '!seen[$1]++'
-}
-
-# The version a bump from <base> to <tip> gives what it changes, into REPLY, and whether the
-# release resource (at <path> in this repo; empty when another repo holds it) is raised with it
-# (VR_RAISE true): its version at <tip> was <base>'s, so the next pre-release (0.50.0 ->
-# 0.51.0-dev.1 -> 0.51.0-dev.2), or new in the range at a version already tagged; raised in the
-# range already (the freeze, or by hand): that one,
-# kept. In a part that does not hold the resource: the resource's version as its source
-# has it, its next pre-release when that is a release.
-_vr_bump_version() {
-  local base="$1" tip="$2" path="$3" defv="$4" was now
-  VR_RAISE=false REPLY=""
-  if [[ -n "$path" ]]; then
-    now=$(anfs_meta_version_at "$tip" "$path")
-    was=$(anfs_meta_version_at "$base" "$path")
-    # New in the range (moved or added) at a version already released (its v<version> tag):
-    # not raised by hand, so it takes the next pre-release like an unchanged one
-    if [[ -n "$now" && -z "$was" ]] && [[ -n "$(git tag -l "v$now" 2>/dev/null)" ]]; then was="$now"; fi
-    if [[ -n "$now" && "$was" == "$now" ]]; then REPLY=$(anfs_meta_next_dev "$now"); VR_RAISE=true
-    else REPLY="$now"; fi
-  elif [[ "$defv" == *-* ]]; then REPLY="$defv"
-  else REPLY=$(anfs_meta_next_dev "$defv")
-  fi
-  [[ -n "$REPLY" ]]
 }

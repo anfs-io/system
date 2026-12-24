@@ -1,6 +1,6 @@
 ---
 name: releases
-description: "How to write and run a release with vrm. A release resource is releases/<name>/release.yml in a source, listing its parts (repos) in order, where each releases to and what it pins, the notes and the gate. A release runs cut, gate, freeze and record, and between releases the X.Y.0-dev.N pre-release is bumped on push. Use when asked to define a release, cut, gate, freeze or record one, resume a stopped freeze, see what a release would do (vrm cut -n), or fix a pre-push \"bumped: push again\"; not for writing the notes' report resource (rsm)."
+description: "How to write and run a release with vrm. A release resource is releases/<name>/release.yml in a source, listing its parts (repos) in order, where each releases to and what it pins, the notes and the gate. A release runs cut, gate, freeze and record; versions are set at the freeze only, never on a push. Use when asked to define a release, cut, gate, freeze or record one, resume a stopped freeze, or see what a release would do (vrm cut -n); not for writing the notes' report resource (rsm)."
 ---
 
 # Releases: vrm
@@ -15,7 +15,7 @@ manual. Use `vrm --help` and `vrm <command> -h` for the options.
 source priority like every resource (`vrm list`, `vrm show <name>`) and read where it is.
 
 ```yaml
-version: 0.51.0-dev.3          # the release's; never hand-bump it (vrm bump, vrm freeze)
+version: 0.50.0                # the release's: vrm freeze sets it; cut takes the next minor
 parts:                         # in order; a later part may pin what an earlier releases
   - {name: spec, repo: acme/spec}
   - {name: daemon, repo: acme/daemon, releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
@@ -61,9 +61,6 @@ vrm record <release>        # the record in the docs store (releases/<release>-<
 
 ## Between releases
 
-On push, the pre-push piece of a part's repo runs `vrm bump`. It commits `versions: ...` and
-refuses the push with `bumped: push again`. Push once more and it goes. That refusal is not a
-failure.
-
-A repo is wired to the hook runner by `anfs hook install <repo>`, and `git config vrm.bump off`
-turns the piece off.
+Nothing bumps a version between releases: the freeze sets them all, once (anfs-0iq1y). The gate
+needs every part's repo to run the git hooks; a repo is wired to the hook runner by `anfs hook
+install <repo>`.

@@ -24,11 +24,11 @@
 #            with every step's outcome, where the next release's window starts
 #
 # Only cut and gate can be done again; what freeze pushed is never undone. vrm publishes
-# release.frozen and release.recorded on the bus. Between releases, `vrm bump` (the pre-push
-# piece of the git hooks runs it) raises a part's resources to the next pre-release,
-# X.Y.0-dev.N. A resource's steps: (plugins) are the next slice: one named stops its stage.
+# release.frozen and release.recorded on the bus. Versions change at the release only: freeze's
+# versions step sets every resource of a part to the release's (anfs-0iq1y); nothing bumps them
+# between releases. A resource's steps: (plugins) are the next slice: one named stops its stage.
 #
-# Exit codes: 0 done; 1 not found, stopped (the gate, a step), or a push refused after a bump;
+# Exit codes: 0 done; 1 not found or stopped (the gate, a step);
 # 64 usage; 69 unavailable (no rsm, no dsm); 73 a release under way (cut -f to replace it).
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
@@ -168,16 +168,6 @@ freeze goes on from it; before the freeze, cut -f instead. A tag already
 made is not moved: that is the person's to do." \
   --arg "release" --arg "part" --arg "[commit]" \
   --example "vrm head anfs runtime"
-cli_cmd bump "Raise what a part's branch changed to the next pre-release, X.Y.0-dev.N
-
-In a repo a release names as a part: the resources changed since the
-remote's branch take the release's next pre-release, and the release
-resource (and the part's version_file) is raised with them, in one commit. --pre-push is the git
-hook's (stdin: git's refs): it commits the bump and refuses the push." \
-  --arg "[remote]" --arg "[url]" \
-  --opt "--remote name: The remote (default: origin)" \
-  --opt "--pre-push: As git's pre-push hook: its <remote> <url>, the refs on stdin" \
-  --opt "-n --dry-run: Say what it would raise"
 anfs_config_declare
 cli_standard
 
@@ -194,8 +184,8 @@ topic_releases() {
   cat <<'TOPIC'
 A release is a source resource: releases/<name>/release.yml, data only.
 
-  version: 0.51.0-dev.3      the release's; vrm bump raises it, freeze sets
-                             X.Y.Z (what cut chose)
+  version: 0.50.0            the release's: freeze sets X.Y.Z (what cut
+                             chose); between releases nothing raises it
   parts:                     in order: each tagged after the one before
     - {name: spec, repo: acme/spec}
     - {name: daemon, repo: acme/daemon,
@@ -217,8 +207,7 @@ releases-to); a later part's pins: files have the pins whose repo: is this
 part's set to the tag and the released sums. version_file: a file in the
 part's repo that carries the release's version, one line, for what reads
 it without YAML (anfs's distro/lib/anfs/VERSION, `anfs --version`'s):
-vrm bump and freeze's versions step set it with the resources, in the
-same commit. formula: the formula in a
+freeze's versions step sets it with the resources, in the same commit. formula: the formula in a
 tap repo that the part's tag tarball goes into, or a list of them
 (vrm help formula). notes:
 the rsm report
@@ -906,102 +895,6 @@ cmd_head() {
     anfs_warn "$part: $tag is on ${at:0:12}, not ${new:0:12}: the tag is not moved here (move it, or the record names a head the tag is not on)"
   fi
   anfs_next "vrm freeze $VR_NAME"
-}
-
-# --- Bump ---------------------------------------------------------------------------------------
-
-cmd_bump() {
-  local hook=${CLI_OPT[pre-push]:-false} dry=${CLI_OPT[dry-run]:-false} remote="${CLI_OPT[remote]:-}" url="" root
-  local rel part deffile vfile path defv lref lsha rref rsha base head refused="" bumped=false
-  root=$(git rev-parse --show-toplevel 2>/dev/null) || { $hook && exit 0; anfs_fail 1 "not in a git repo"; }
-  if $hook; then
-    remote="${1:-origin}" url="${2:-}"
-  else
-    [[ -n "$remote" ]] || remote=origin
-  fi
-  [[ -n "$url" ]] || url=$(git -C "$root" remote get-url "$remote" 2>/dev/null) || url=""
-  [[ -n "$url" ]] || { $hook && { cat >/dev/null; exit 0; }; anfs_fail 1 "no remote $remote"; }
-  # The release (the highest-priority one) that names this repo as a part; none: nothing to do
-  IFS=$'\t' read -r rel part deffile vfile < <(_vr_releases_of "$url") || true
-  if [[ -z "${rel:-}" ]]; then
-    $hook && { cat >/dev/null; exit 0; }
-    anfs_info "no release names $(_vr_key "$url"; echo "$REPLY") as a part: nothing to bump"
-    return 0
-  fi
-  path=$(cd -P "${deffile%/*}" 2>/dev/null && pwd -P)/"$VR_MARKER"
-  local rtop
-  rtop=$(cd -P "$root" && pwd -P)
-  if [[ "$path" == "$rtop"/* ]]; then path="${path#"$rtop"/}"; defv=""; else path=""; defv=$(anfs_meta_read "$deffile" version); fi
-  head=$(git -C "$root" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null || true)
-  # The refs: git's (pre-push), else HEAD's branch against the remote's
-  local refs
-  if $hook; then refs=$(cat)
-  else
-    local br
-    br=$(git -C "$root" symbolic-ref -q --short HEAD) || anfs_fail 1 "HEAD is detached: check the branch out"
-    rsha=$(git -C "$root" rev-parse -q --verify "refs/remotes/$remote/$br" 2>/dev/null) || rsha=0000000000000000000000000000000000000000
-    refs="refs/heads/$br $head refs/heads/$br $rsha"
-  fi
-  while read -r lref lsha rref rsha; do
-    [[ -n "${lsha:-}" && ! "$lsha" =~ ^0+$ ]] || continue
-    [[ "$rref" == refs/heads/* ]] || continue
-    if [[ "$rsha" =~ ^0+$ ]]; then base=$(cd "$root" && anfs_meta_push_base "$remote" "$lsha")
-    elif git -C "$root" cat-file -e "${rsha}^{commit}" 2>/dev/null; then base="$rsha"
-    else continue
-    fi
-    [[ -n "$base" && "$base" != "$lsha" ]] || continue
-    local v due files=() names=() f dir manifest
-    v=$(cd "$root" && _vr_bump_version "$base" "$lsha" "$path" "$defv" && echo "$REPLY|$VR_RAISE") || continue
-    local raise="${v#*|}"
-    v="${v%|*}"
-    due=$(cd "$root" && anfs_meta_due "$base" "$lsha" '^[0-9]+\.[0-9]+\.[0-9]+(-dev\.[0-9]+)?$')
-    # the part's version_file, behind the version: set with them (its version at <tip>)
-    local vdue=""
-    if [[ -n "${vfile:-}" ]]; then
-      REPLY=$(git -C "$root" show "$lsha:$vfile" 2>/dev/null | head -1) || REPLY=""
-      [[ "$REPLY" == "$v" ]] || vdue="$vfile"
-    fi
-    [[ "$raise" == true || -n "$due" || -n "$vdue" ]] || continue
-    if $bumped && [[ "$lsha" == "$head" ]]; then continue; fi
-    if [[ "$lsha" != "$head" ]]; then refused+=$'\n'"  ${rref#refs/heads/}"; continue; fi
-    files=()
-    [[ "$raise" != true ]] || files+=("$path")
-    while read -r dir manifest; do [[ -z "$dir" ]] || files+=("$dir/$manifest"); done <<< "$due"
-    [[ -z "$vdue" ]] || files+=("$vdue")
-    if ! git -C "$root" diff --quiet HEAD -- "${files[@]}"; then
-      anfs_warn "these manifests have changes of their own; commit or stash them, then push again:"
-      git -C "$root" diff --name-only HEAD -- "${files[@]}" | sed 's/^/  /' >&2
-      return 1
-    fi
-    if $dry; then
-      for f in "${files[@]}"; do anfs_item "$f" "would set" "$v"; done
-      continue
-    fi
-    for f in "${files[@]}"; do
-      if [[ "$f" == "$vdue" ]]; then
-        _vr_vfile_write "$root/$f" "$v" || anfs_fail 1 "$f: not written"
-        git -C "$root" add -- "$f"
-        names+=("$f $v")
-        anfs_item "$f" bumped "$v" >&2
-        continue
-      fi
-      anfs_meta_write "$root/$f" version "$v"
-      if [[ "$f" == "$path" ]]; then names+=("release $rel $v"); else names+=("${f%/*} $v"); fi
-      anfs_item "${f%/*}" bumped "$v" >&2
-    done
-    git -C "$root" commit --no-verify -q -m "versions: $(IFS=,; echo "${names[*]}" | sed 's/,/, /g')" -- "${files[@]}"
-    bumped=true
-  done <<< "$refs"
-  if [[ -n "$refused" ]]; then
-    anfs_warn "these branches need version bumps; check each out and push it from there (or --no-verify):$refused"
-  fi
-  if $bumped; then
-    anfs_note "committed $(git -C "$root" log -1 --format='%h %s')"
-    if $hook; then echo "error: bumped: push again" >&2; return 1; fi
-  elif ! $hook && ! $dry; then
-    anfs_info "nothing to bump: $part ($rel) has nothing new since $remote"
-  fi
-  [[ -z "$refused" ]]
 }
 
 cli_dispatch "$@"
