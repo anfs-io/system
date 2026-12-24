@@ -1487,7 +1487,9 @@ seats.
 - **The levels are a setting** (`HRM_LEVELS`, lowest first: `consultant employee trusted`); the
   first is the default for a record without one. No access is granted by hrm yet: a level and a
   seat are recorded, nothing reads them to grant anything.
-- Tests: `packages/hrm/tests/{hrm,seats,identity,lint}.bats` on a made-up organisation
+- **Validate**: `hrm validate person` (the kind's, `--staged` at pre-commit) and `hrm validate
+  seat` (the spaces' `people:`), the validate group's rows.
+- Tests: `packages/hrm/tests/{hrm,seats,identity,validate}.bats` on a made-up organisation
   (`tests/fixtures/acme`): core's fixtures and docs never name a real person.
 
 ## dvm: devices

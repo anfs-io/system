@@ -11,7 +11,7 @@ hrm seats 'acme/*'                      # SPACE ROLE PERSON OWNER
 hrm seat acme/ops CEO jdoe --owner      # fill a seat; unseat empties it
 hrm resolve jane@example.com            # an identity to a handle
 hrm whoami                              # you, from HRM_ME or your git user.email
-hrm lint                                # the records and the seats checked
+hrm validate                            # the records against their rules (validate seat: the seats)
 ```
 
 Every list and show takes `--json`; another tool reads hrm's lists that way, never the files.
@@ -37,7 +37,7 @@ timezone: Asia/Singapore
 
 - The handle is the directory's name: `[a-z0-9]`, inner hyphens. `hrm add` with no handle takes
   `--github`'s login, lowered.
-- Never a secret: `hrm lint` refuses a key named like one (password, token, secret, api_key,
+- Never a secret: `hrm validate` fails a key named like one (password, token, secret, api_key,
   private_key, credential, otp).
 - Records belong in the organisation's own source (its root source, beside its spaces); real
   names only ever in a private one. A person in two organisations has a record in each.
@@ -78,24 +78,29 @@ or a bare value matched against every kind and the handles; case is ignored. The
 it, or when two people's records do. `hrm whoami` resolves `HRM_ME` when it is set, else `git
 config user.email` where you run it.
 
-## Lint
+## Validate
 
-`hrm lint`: `RECORD LEVEL RULE MESSAGE` (`--json` adds `kind`, `person` or `space`, and `file`),
-exit 1 on an error, 0 otherwise.
+`hrm validate person [person...]` (the default: `hrm validate`) and `hrm validate seat
+[space...]`: the validate group's rows, `THING RULE STATUS DETAIL` (`--json` adds `file`,
+`field`, `fix`), exit 1 on a fail (`--strict`: a warn too). A person is a handle,
+`<source>/<handle>` or a record's directory (a path); `--staged` and `--at <rev>` validate the
+records as git's index or a commit holds them (`hrm git check pre-commit` runs `--staged`). An ok
+row for each record and each space with seats that has nothing wrong. Static: the records and
+the `space.yml` files wsm names.
 
-| Rule | Level | Finding |
+| Rule | Status | Finding |
 | --- | --- | --- |
-| `record` | error | a record that does not parse, is empty or is not a map |
-| `handle` | error | a directory name that is not a handle |
-| `level` | error | a level `HRM_LEVELS` does not name |
-| `secret` | error | a key named like a secret |
-| `identities` | error | `identities:` not a map |
-| `identity` | error | an identity two people's records claim (a row for each) |
-| `name`, `key`, `timezone` | warning | no name; a key hrm does not read; a zone not in `/usr/share/zoneinfo` |
-| `seats` | error | `people:` not a list; a seat not a map, with no role, or no person |
-| `person` | error | a seat naming no record |
-| `owner`, `owners` | error | `owner:` not true or false; two owner seats in one space |
-| `seats` | warning | the same role and person twice |
+| `record` | fail | a record that does not parse, is empty or is not a map; a name no source has |
+| `handle` | fail | a directory name that is not a handle |
+| `level` | fail | a level `HRM_LEVELS` does not name |
+| `secret` | fail | a key named like a secret (never its value) |
+| `identities` | fail | `identities:` not a map |
+| `identity` | fail | an identity two people's records claim (a row for each) |
+| `name`, `key`, `timezone` | warn | no name; a key hrm does not read; a zone not in `/usr/share/zoneinfo` |
+| `seats` | fail | `people:` not a list; a seat not a map, with no role, or no person; a space wsm does not name |
+| `person` | fail | a seat naming no record (fix: `hrm add <person>`) |
+| `owner`, `owners` | fail | `owner:` not true or false; two owner seats in one space |
+| `seats` | warn | the same role and person twice |
 
 ## Settings
 
@@ -115,7 +120,7 @@ answers recorded by handle, the dashboard's signed-in person.
 
 ## Tests
 
-`timeout 300 bats tests/<file>.bats </dev/null` (`hrm`, `seats`, `identity`, `lint`): a temp HOME
+`timeout 300 bats tests/<file>.bats </dev/null` (`hrm`, `seats`, `identity`, `validate`): a temp HOME
 with every XDG directory in it, this checkout's anfs libraries and wsm, and the made-up
 organisation in `tests/fixtures/acme` copied in as the source `acme`. `anfs tool validate hrm`
 checks the tool against the standard.

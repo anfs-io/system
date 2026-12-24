@@ -46,7 +46,7 @@ anfs_tool_paths hrm
 
 CLI_TOOL=hrm
 CLI_DESCRIPTION="people, their identities and the seats they fill in a space"
-CLI_COMMON="list show seats seat whoami lint"
+CLI_COMMON="list show seats seat whoami validate"
 
 # A handle: what a record's directory is named and a seat names. Lower case letters, digits and
 # inner hyphens (a GitHub login, lowered)
@@ -89,8 +89,8 @@ cli_cmd seats "The seats of the spaces: each role and the person in it
 A row per seat in every space.yml's people: list: the space, the role
 (the space's own word: CEO, EA), the person as the seat names them and
 whether the seat is the space's owner. --json has the record each person
-resolves to (source/handle; null: no record, which hrm lint reports) and
-the space.yml." --table "SPACE:space ROLE:role PERSON:person OWNER:owner? :record :file" \
+resolves to (source/handle; null: no record, which hrm validate seat
+reports) and the space.yml." --table "SPACE:space ROLE:role PERSON:person OWNER:owner? :record :file" \
   --example "hrm seats 'acme/*'" --example "hrm seats --owner=true --json"
 cli_cmd seat "Put a person in a space's seat (space.yml's people:)
 
@@ -119,18 +119,34 @@ cli_cmd resolve "A git email, GitHub or Tailscale login to a person
 IDENTITY is <kind>:<value> (git:jane@example.com, github:janedoe,
 tailscale:jane@example.com) or a bare value, matched against every kind
 and the handles; case is ignored. Exit 1 when no record has it, or when
-two people's do (hrm lint reports that)." --arg "identity" \
+two people's do (hrm validate person reports that)." --arg "identity" \
   --example "hrm resolve jane@example.com" --example "hrm resolve github:janedoe --json" \
   --detail "handle:Name name:Full_name record source identity kind"
-cli_cmd lint "Check the records and the seats
+# validate person, validate seat: the validate group's (cli_standard; the rules are
+# cli_validate_person and cli_validate_seat, below). person is the kind people's noun, the default;
+# seat is no kind of the register: a space's seats are hrm's rows of wsm's space.yml
+CLI_VALIDATE_KINDS="person seat"
+CLI_VALIDATE_HELP[person]="People's records against their rules: those named, or every one
 
-A row per finding: RECORD (source/handle, or a space), LEVEL (error
-or warning), RULE and MESSAGE. Errors: a record that does not parse, a bad
-handle, an unknown level, a key that names a secret, an identity two
-people claim; a seat naming no record, a seat with no role or person, two
-owners. Warnings: no name, an unknown key, an unknown timezone, a seat
-twice. Exit 1 on an error" --example "hrm lint" --example "hrm lint --level=error --json" \
-  --table "RECORD:what LEVEL:level RULE:rule MESSAGE:message :kind :file"
+Each person named (a handle, <source>/<handle>, or a record's directory:
+a path), or every record in the sources. Fails: a record that does not
+parse or is no map, a bad handle, a level HRM_LEVELS does not name, a key
+that names a secret (never its value), identities: no map, an identity
+two people claim. Warns: no name, a key hrm does not read, an unknown
+timezone. --staged, --at: as git's index or a commit holds them. Static."
+CLI_VALIDATE_ARG[person]="[person...]"
+CLI_VALIDATE_EXAMPLES[person]="hrm validate  # every record
+hrm validate person jdoe --json
+hrm validate --status=fail"
+CLI_VALIDATE_HELP[seat]="The spaces' seats against their rules: those named, or every space's
+
+Each space named (as wsm names it), or every space with a people: list.
+Fails: people: no list, a seat that is no map, no role, no person, a
+person with no record, an owner: that is not true or false, two owner
+seats. Warns: the same seat twice."
+CLI_VALIDATE_ARG[seat]="[space...]"
+CLI_VALIDATE_EXAMPLES[seat]="hrm validate seat
+hrm validate seat acme/ops --json"
 anfs_config_declare
 cli_standard
 
@@ -176,8 +192,7 @@ _HRM_PERSON_YQ="${_HRM_PERSON_YQ//S)/$_HRM_S)}"
 _people_load() {
   $PEOPLE_LOADED && return 0
   PEOPLE_LOADED=true
-  local id i j src line idx tag rest
-  local -a files=() f
+  local id i j src
   local -A off=()
   ANFS_RESOLVE_MARKER=person.yml ANFS_NAME_NEST=false
   anfs_sources people
@@ -200,17 +215,28 @@ _people_load() {
     elif [[ -n "${off[$src]:-}" ]]; then P_STATUS[$id]=explicit
     else P_STATUS[$id]=shadowed
     fi
-    files+=("${P_FILE[$id]}")
   done
-  # One yq for every record; one that does not parse fails the batch, so then one at a time
-  local out
+  _people_parse "${P_IDS[@]}"
+}
+
+# Read the records <id>... (their P_FILE) into P_TAG, P_ERR and the fields: one yq for them all;
+# one that does not parse fails the batch, so then one at a time
+_people_parse() {
+  local -a ids=("$@") files=() f
+  local id i line idx tag out
+  (( $# )) || return 0
+  for id in "${ids[@]}"; do
+    files+=("${P_FILE[$id]}")
+    unset 'P_TAG[$id]' 'P_ERR[$id]' 'P_KEYS[$id]' 'P_PATHS[$id]' 'P_IDTAG[$id]' 'P_IDKEYS[$id]' \
+      'P_NAME[$id]' 'P_LEVEL[$id]' 'P_TZ[$id]' 'P_GITHUB[$id]' 'P_TS[$id]' 'P_GIT[$id]'
+  done
   if ! out=$(HRM_SEP="$ANFS_US" yq -r "$_HRM_PERSON_YQ" "${files[@]}" 2>/dev/null); then
     out=""
     for i in "${!files[@]}"; do
       if line=$(HRM_SEP="$ANFS_US" yq -r "$_HRM_PERSON_YQ" "${files[$i]}" 2>&1); then
         [[ -z "$line" ]] || out+="$i${line#0}"$'\n'
       else
-        P_ERR[${P_IDS[$i]}]="${line##*$'\n'}"
+        P_ERR[${ids[$i]}]="${line##*$'\n'}"
       fi
     done
   fi
@@ -218,7 +244,7 @@ _people_load() {
     [[ -n "$line" ]] || continue
     IFS="$ANFS_US" read -ra f <<< "$line"
     idx="${f[0]}" tag="${f[1]:-}"
-    id="${P_IDS[$idx]:-}"
+    id="${ids[$idx]:-}"
     [[ -n "$id" && -z "${P_TAG[$id]:-}" ]] || continue  # a second document is not read
     P_TAG[$id]="$tag"
     [[ "$tag" == map ]] || continue
@@ -259,7 +285,7 @@ _ids_load() {
   done
 }
 _id_add() {
-  local h="${2#*/}"
+  local h="${P_HANDLE[$2]:-${2#*/}}"
   [[ " ${ID_OF[$1]:-} " == *" $h "* ]] || ID_OF[$1]="${ID_OF[$1]:+${ID_OF[$1]} }$h"
   ID_BY["$1|$h"]="${ID_BY["$1|$h"]:+${ID_BY["$1|$h"]} }$2"
 }
@@ -405,7 +431,7 @@ cmd_show() {
   local id row sp i tag role person owner otag file
   _person_id "$1" || anfs_die_next "hrm list" "person '$1' not found$(anfs_explicit_hint "$1")"
   id="$REPLY"
-  [[ -z "${P_ERR[$id]:-}" ]] || anfs_die_next "hrm lint" "$(anfs_display "${P_FILE[$id]}") does not parse: ${P_ERR[$id]}"
+  [[ -z "${P_ERR[$id]:-}" ]] || anfs_die_next "hrm validate person $id" "$(anfs_display "${P_FILE[$id]}") does not parse: ${P_ERR[$id]}"
   _seat_counts
   _level_of "$id"
   local level="$REPLY"
@@ -547,7 +573,7 @@ cmd_seat() {
     if _owner_true "$owner" "$otag"; then cur_owner="$i"; fi
     [[ "$r" != "$role" || "$p" != "$person" ]] || have="$i"
   done
-  [[ -z "${S_BAD[$space]:-}" ]] || anfs_die_next "hrm lint" "$space: people: is not a list"
+  [[ -z "${S_BAD[$space]:-}" ]] || anfs_die_next "hrm validate seat $space" "$space: people: is not a list"
   if $want_owner && [[ -n "$cur_owner" && "$cur_owner" != "$have" ]]; then
     $force || anfs_die_next "hrm seat -f $space $role $person --owner" "$space has an owner seat already: -f moves it"
   fi
@@ -613,7 +639,7 @@ _resolve_or_die() {
   _resolve "$1" || rc=$?
   case "$rc" in
     0) return 0 ;;
-    2) anfs_die_next "hrm lint" "'$1' is claimed by more than one person: $R_MANY" ;;
+    2) anfs_die_next "hrm validate person" "'$1' is claimed by more than one person: $R_MANY" ;;
     *) anfs_die_next "hrm add" "no record has '$1'$2" ;;
   esac
 }
@@ -632,104 +658,177 @@ cmd_whoami() {
   _resolved_detail
 }
 
-# --- lint -------------------------------------------------------------------------------------
+# --- validate ---------------------------------------------------------------------------------
+#
+# The validate group's rules (lib/anfs/validate.sh): a row per rule and thing, anfs_finding's.
+# Static: the records and the space.yml files wsm names, nothing else. HRM_V_BAD[thing]: a row of
+# the thing was not ok (no ok row for it then)
 
-LINT_ERRORS=0
-_finding() {  # <what> <level> <rule> <message> <kind> <file>
-  [[ "$2" != error ]] || LINT_ERRORS=$((LINT_ERRORS + 1))
-  anfs_row "$1" "$2" "$3" "$4" "$5" "$6"
+declare -A HRM_V_BAD=()
+_vf() {  # <thing> <rule> ok|warn|fail <detail> [k=v...]
+  [[ "$3" == ok ]] || HRM_V_BAD[$1]=1
+  anfs_finding "$@"
 }
 
-_lint_records() {
-  local id f k key e kinds h
-  for id in ${P_IDS[@]+"${P_IDS[@]}"}; do
+# True for an argument that is a path (a record's directory, or its person.yml), not a handle
+_hrm_path_arg() { case "$1" in /*|.|./*|..|../*|"~"|"~"/*) return 0 ;; esac; return 1; }
+
+# The record at path <arg> (its directory, or its person.yml) into REPLY, its id: the source's
+# <source>/<handle> when the directory is in a source's people/ (its file read from the path: the
+# staged or the committed one, in validate's tree), else the path itself. 1, and a fail row, when
+# it has no person.yml
+_person_at() {
+  local arg="${1/#\~/$HOME}" dir real parent j kd id
+  if [[ -f "$arg" && "${arg##*/}" == person.yml ]]; then dir="${arg%/*}"; else dir="${arg%/}"; fi
+  if [[ ! -f "$dir/person.yml" ]]; then
+    anfs_finding "$1" record fail "no person.yml: a person's record is people/<handle>/person.yml" fix="hrm add"
+    return 1
+  fi
+  dir=$(cd -P -- "$dir" && pwd -P)
+  real="$dir"
+  # in validate's tree (--staged, --at): where the repository has it
+  [[ -z "${ANFS_VALIDATE_TREE:-}" || "$dir" != "$ANFS_VALIDATE_TREE"/* ]] || real="$ANFS_VALIDATE_REAL${dir#"$ANFS_VALIDATE_TREE"}"
+  parent="${real%/*}" id=""
+  for j in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+    kd=$(cd -P -- "${ANFS_SRC_KDIRS[$j]}" 2>/dev/null && pwd -P) || continue
+    [[ "$kd" == "$parent" ]] || continue
+    id="${ANFS_SRC_NAMES[$j]}/${real##*/}"
+    break
+  done
+  if [[ -z "$id" ]]; then
+    id="$dir" P_SRC[$id]=""
+  elif [[ -z "${P_FILE[$id]:-}" ]]; then
+    P_SRC[$id]="${id%%/*}"
+  fi
+  if [[ -z "${P_FILE[$id]:-}" ]]; then P_IDS+=("$id") P_STATUS[$id]=ok; fi
+  P_HANDLE[$id]="${real##*/}" P_FILE[$id]="$dir/person.yml"
+  _people_parse "$id"
+  REPLY="$id"
+}
+
+# validate person [person...]: each record's rules, then the identities two people claim
+cli_validate_person() {
+  local a id f k key e h
+  local -a ids=()
+  local -A want=() said=()
+  _levels
+  _people_load
+  if (( $# == 0 )); then
+    ids=(${P_IDS[@]+"${P_IDS[@]}"})
+  else
+    for a in "$@"; do
+      if _hrm_path_arg "$a"; then _person_at "$a" || continue
+      elif ! _person_id "$a"; then
+        anfs_finding "$a" record fail "no record of that name in the sources$(anfs_explicit_hint "$a")" fix="hrm list"
+        continue
+      fi
+      [[ -n "${want[$REPLY]:-}" ]] || ids+=("$REPLY")
+      want[$REPLY]=1
+    done
+  fi
+  for id in ${ids[@]+"${ids[@]}"}; do want[$id]=1; done
+  for id in ${ids[@]+"${ids[@]}"}; do
     f="${P_FILE[$id]}"
-    if [[ -n "${P_ERR[$id]:-}" ]]; then _finding "$id" error record "does not parse: ${P_ERR[$id]}" person "$f"; continue; fi
+    if [[ -n "${P_ERR[$id]:-}" ]]; then _vf "$id" record fail "does not parse: ${P_ERR[$id]}" file="$f"; continue; fi
     case "${P_TAG[$id]:-}" in
       map) ;;
-      "") _finding "$id" error record "is empty: a record is a map (name, identities, level, timezone)" person "$f"; continue ;;
-      *) _finding "$id" error record "is not a map (${P_TAG[$id]#!!}): a record is name, identities, level, timezone" person "$f"; continue ;;
+      "") _vf "$id" record fail "is empty: a record is a map (name, identities, level, timezone)" file="$f"; continue ;;
+      *) _vf "$id" record fail "is not a map (${P_TAG[$id]#!!}): a record is name, identities, level, timezone" file="$f"; continue ;;
     esac
     [[ "${P_HANDLE[$id]}" =~ $HRM_HANDLE_RE ]] ||
-      _finding "$id" error handle "'${P_HANDLE[$id]}' is not a handle: lower case letters, digits and inner hyphens" person "$f"
-    [[ -n "${P_NAME[$id]:-}" ]] || _finding "$id" warning name "has no name" person "$f"
+      _vf "$id" handle fail "'${P_HANDLE[$id]}' is not a handle: lower case letters, digits and inner hyphens" file="$f"
+    [[ -n "${P_NAME[$id]:-}" ]] || _vf "$id" name warn "has no name" file="$f" field=name
     if [[ -n "${P_LEVEL[$id]:-}" ]] && ! _level_known "${P_LEVEL[$id]}"; then
-      _finding "$id" error level "level '${P_LEVEL[$id]}' is not one of HRM_LEVELS (${HRM_LEVEL_LIST[*]})" person "$f"
+      _vf "$id" level fail "level '${P_LEVEL[$id]}' is not one of HRM_LEVELS (${HRM_LEVEL_LIST[*]})" file="$f" field=level
     fi
     if [[ -n "${P_TZ[$id]:-}" && -d /usr/share/zoneinfo && ! -f "/usr/share/zoneinfo/${P_TZ[$id]}" ]]; then
-      _finding "$id" warning timezone "timezone '${P_TZ[$id]}' is not a known zone (Asia/Singapore, UTC)" person "$f"
+      _vf "$id" timezone warn "timezone '${P_TZ[$id]}' is not a known zone (Asia/Singapore, UTC)" file="$f" field=timezone
     fi
     for key in ${P_PATHS[$id]:-}; do
       [[ ! "${key,,}" =~ $HRM_SECRET_RE ]] ||
-        _finding "$id" error secret "'$key' names a secret: a record never holds one (keep it in your vault)" person "$f"
+        _vf "$id" secret fail "'$key' names a secret: a record never holds one (keep it in your vault)" file="$f" field="$key"
     done
     for k in ${P_KEYS[$id]:-}; do
-      case "$k" in name|identities|level|timezone) ;; *) [[ "${k,,}" =~ $HRM_SECRET_RE ]] || _finding "$id" warning key "'$k' is not read (a record has name, identities, level, timezone)" person "$f" ;; esac
+      case "$k" in name|identities|level|timezone) ;; *) [[ "${k,,}" =~ $HRM_SECRET_RE ]] || _vf "$id" key warn "'$k' is not read (a record has name, identities, level, timezone)" file="$f" field="$k" ;; esac
     done
     if [[ -n "${P_IDTAG[$id]:-}" && "${P_IDTAG[$id]}" != "!!map" && "${P_IDTAG[$id]}" != "!!null" ]]; then
-      _finding "$id" error identities "identities: is not a map (git, github, tailscale)" person "$f"
+      _vf "$id" identities fail "identities: is not a map (git, github, tailscale)" file="$f" field=identities
     fi
     for k in ${P_IDKEYS[$id]:-}; do
       [[ " $HRM_KINDS " == *" $k "* || "${k,,}" =~ $HRM_SECRET_RE ]] ||
-        _finding "$id" warning key "identities.$k is not read (identities are $HRM_KINDS)" person "$f"
+        _vf "$id" key warn "identities.$k is not read (identities are $HRM_KINDS)" file="$f" field="identities.$k"
     done
   done
-  # an identity two people claim: resolve could not tell them apart
+  # an identity two people claim: resolve could not tell them apart (the records as validated:
+  # a path's in place of its source's)
+  ID_OF=() ID_BY=() IDS_LOADED=false
   _ids_load
   for e in "${!ID_OF[@]}"; do
     [[ "${ID_OF[$e]}" == *" "* ]] || continue
     for h in ${ID_OF[$e]}; do
-      id="${ID_BY["$e|$h"]%% *}"
-      _finding "$id" error identity "$e is claimed by more than one person: ${ID_OF[$e]}" person "${P_FILE[$id]}"
+      for id in ${ID_BY["$e|$h"]}; do
+        [[ -n "${want[$id]:-}" && -z "${said["$id|$e"]:-}" ]] || continue
+        said["$id|$e"]=1
+        _vf "$id" identity fail "$e is claimed by more than one person: ${ID_OF[$e]}" file="${P_FILE[$id]}" field="identities.${e%%:*}"
+      done
     done
+  done
+  for id in ${ids[@]+"${ids[@]}"}; do
+    [[ -n "${HRM_V_BAD[$id]:-}" ]] || anfs_finding "$id" record ok "a person's record: handle, level and identities as hrm reads them" file="${P_FILE[$id]}"
   done
 }
 
-_lint_seats() {
-  local row sp i tag role person owner otag file
-  local -A owners=() seen=()
+# validate seat [space...]: each space's people: (wsm's spaces, hrm's key)
+cli_validate_seat() {
+  local row sp i tag role person owner otag file a n
+  local -A owners=() seen=() want=() count=()
+  local -a spaces=()
+  _seats_load
+  if (( $# )); then
+    for a in "$@"; do
+      if [[ -z "${SP_FILE[$a]:-}" ]]; then anfs_finding "$a" seats fail "no space of that name (wsm ls)" fix="wsm ls"; continue; fi
+      [[ -n "${want[$a]:-}" ]] || spaces+=("$a")
+      want[$a]=1
+    done
+    (( ${#spaces[@]} )) || return 0
+  fi
   for sp in "${!S_BAD[@]}"; do
-    _finding "$sp" error seats "people: is not a list of seats (role, person, owner)" space "${SP_FILE[$sp]}"
+    (( ! ${#want[@]} )) || [[ -n "${want[$sp]:-}" ]] || continue
+    _vf "$sp" seats fail "people: is not a list of seats (role, person, owner)" file="${SP_FILE[$sp]}" field=people
   done
   for row in ${S_ROWS[@]+"${S_ROWS[@]}"}; do
     IFS="$ANFS_US" read -r sp i tag role person owner otag file <<< "$row"
+    (( ! ${#want[@]} )) || [[ -n "${want[$sp]:-}" ]] || continue
+    count[$sp]=$(( ${count[$sp]:-0} + 1 ))
     if [[ "$tag" != map ]]; then
-      _finding "$sp" error seats "people[$i] is not a seat (a map of role, person, owner)" space "$file"; continue
+      _vf "$sp" seats fail "people[$i] is not a seat (a map of role, person, owner)" file="$file" field="people[$i]"; continue
     fi
-    [[ -n "$role" ]] || _finding "$sp" error seats "people[$i] has no role" space "$file"
+    [[ -n "$role" ]] || _vf "$sp" seats fail "people[$i] has no role" file="$file" field="people[$i].role"
     if [[ -z "$person" ]]; then
-      _finding "$sp" error seats "people[$i]${role:+ ($role)} names no person" space "$file"
+      _vf "$sp" seats fail "people[$i]${role:+ ($role)} names no person" file="$file" field="people[$i].person"
     elif ! _seat_record "$sp" "$person"; then
-      _finding "$sp" error person "people[$i]${role:+ ($role)}: '$person' has no record (hrm add $person)" space "$file"
+      _vf "$sp" person fail "people[$i]${role:+ ($role)}: '$person' has no record" file="$file" field="people[$i].person" fix="hrm add $person"
     fi
     if [[ -n "$owner" && "$otag" != "!!bool" ]]; then
-      _finding "$sp" error owner "people[$i]: owner: is true or false, not '$owner'" space "$file"
+      _vf "$sp" owner fail "people[$i]: owner: is true or false, not '$owner'" file="$file" field="people[$i].owner"
     elif _owner_true "$owner" "$otag"; then
       owners[$sp]="${owners[$sp]:+${owners[$sp]}, }${role:-people[$i]}"
     fi
     if [[ -n "$role" && -n "$person" ]]; then
-      [[ -z "${seen["$sp|$role|$person"]:-}" ]] || _finding "$sp" warning seats "people[$i]: $role is $person twice" space "$file"
+      [[ -z "${seen["$sp|$role|$person"]:-}" ]] || _vf "$sp" seats warn "people[$i]: $role is $person twice" file="$file" field="people[$i]"
       seen["$sp|$role|$person"]=1
     fi
   done
   for sp in "${!owners[@]}"; do
     [[ "${owners[$sp]}" != *", "* ]] ||
-      _finding "$sp" error owners "two owner seats (${owners[$sp]}): a space has one" space "${SP_FILE[$sp]}"
+      _vf "$sp" owners fail "two owner seats (${owners[$sp]}): a space has one" file="${SP_FILE[$sp]}" field=people
   done
-}
-
-cmd_lint() {
-  _levels
-  _people_load
-  _seats_load
-  local out
-  out=$(_lint_records; _lint_seats; echo "errors=$LINT_ERRORS")
-  local errors="${out##*errors=}"
-  out="${out%errors=*}"
-  # a finding is a row; the count is the subshell's
-  out="${out%$'\n'}"
-  printf '%s' "${out:+$out$'\n'}" | ANFS_TABLE_EMPTY="no findings" anfs_table
-  (( errors == 0 )) || return 1
+  (( ${#want[@]} )) || for sp in ${SP_IDS[@]+"${SP_IDS[@]}"}; do [[ -z "${count[$sp]:-}" ]] || spaces+=("$sp"); done
+  for sp in ${spaces[@]+"${spaces[@]}"}; do
+    [[ -z "${HRM_V_BAD[$sp]:-}" ]] || continue
+    n="${count[$sp]:-0}"
+    anfs_finding "$sp" seats ok "$n seat$( (( n == 1 )) || echo s)${owners[$sp]:+, the owner ${owners[$sp]}}" file="${SP_FILE[$sp]}"
+  done
 }
 
 cli_dispatch "$@"
