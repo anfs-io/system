@@ -121,7 +121,7 @@ _qa_unlock() { [[ -z "${QA_LOCK:-}" ]] || anfs_unlock "$QA_LOCK"; QA_LOCK=""; }
 # Commit the sidecar alone with <message> and Dsm-Item (dsm.sh's _dsm_commit); QA_COMMIT: its
 # short hash
 _qa_commit() {
-  DSM_ON_FAIL=_qa_unlock _dsm_commit "$1" "Dsm-Item: $QA_ID" "$QA_FILE"
+  _dsm_commit --unlock _qa_unlock "$1" "Dsm-Item: $QA_ID" "$QA_FILE"
   QA_COMMIT="$REPLY"
 }
 

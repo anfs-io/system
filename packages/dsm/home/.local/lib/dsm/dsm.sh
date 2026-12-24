@@ -700,15 +700,18 @@ _dsm_actor() {
   fi
 }
 
-# Commit <path>... of the source (relative to it, or absolute in it) with <message> and <trailers>
-# (lines: Dsm-Item: <id>; --trailer's after them; -m's message for <message>): git add, then git
-# commit --only, the hooks run. Unless --no-commit. Not a git repository: said, nothing committed.
+# [--unlock <fn>] <message> <trailers> <path>...: commit the paths of the source (relative to it,
+# or absolute in it) with <message> and <trailers> (lines: Dsm-Item: <id>; --trailer's after
+# them; -m's message for <message>): git add, then git commit --only, the hooks run. Unless
+# --no-commit. Not a git repository: said, nothing committed.
 # Refused, the files left written, when the source cannot take a commit now (core's
 # anfs_commit_blocked: a merge, rebase, cherry-pick or revert under way, no branch checked out, a
-# path staged already). DSM_ON_FAIL: what to run before failing (a lock to give back). REPLY: the
+# path staged already). --unlock: what to run before failing (a lock to give back). REPLY: the
 # commit's short hash, "" when none
 _dsm_commit() {
-  local msg="$1" tr="$2" t
+  local unlock=: msg tr t
+  if [[ "$1" == --unlock ]]; then unlock="$2"; shift 2; fi
+  msg="$1" tr="$2"
   shift 2
   REPLY=""
   [[ "${CLI_OPT[no-commit]:-false}" != true ]] || return 0
@@ -721,12 +724,12 @@ _dsm_commit() {
   fi
   [[ -z "${CLI_OPT[message]:-}" ]] || msg="${CLI_OPT[message]}"
   if anfs_commit_blocked "$FMT_SRC" "$@"; then
-    ${DSM_ON_FAIL:-:}
+    $unlock
     anfs_fail 1 "$(anfs_display "$FMT_SRC") cannot take a commit now: $REPLY (the files are written, not committed)"
   fi
-  git -C "$FMT_SRC" add -- "$@" || { ${DSM_ON_FAIL:-:}; anfs_fail 1 "git add failed in $(anfs_display "$FMT_SRC")"; }
+  git -C "$FMT_SRC" add -- "$@" || { $unlock; anfs_fail 1 "git add failed in $(anfs_display "$FMT_SRC")"; }
   git -C "$FMT_SRC" commit -q --only -m "$msg" ${tr:+-m "$tr"} -- "$@" >/dev/null ||
-    { ${DSM_ON_FAIL:-:}; anfs_fail 1 "git commit failed in $(anfs_display "$FMT_SRC"): the files are written, not committed"; }
+    { $unlock; anfs_fail 1 "git commit failed in $(anfs_display "$FMT_SRC"): the files are written, not committed"; }
   REPLY=$(git -C "$FMT_SRC" rev-parse --short HEAD)
 }
 

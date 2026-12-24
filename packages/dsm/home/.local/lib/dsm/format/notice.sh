@@ -359,7 +359,7 @@ _nt_unlock() { [[ -z "${NT_LOCK:-}" ]] || anfs_unlock "$NT_LOCK"; NT_LOCK=""; }
 _nt_commit() {
   local id="$1" msg="$2"
   shift 2
-  DSM_ON_FAIL=_nt_unlock _dsm_commit "$msg" "Dsm-Item: $id" "$@"
+  _dsm_commit --unlock _nt_unlock "$msg" "Dsm-Item: $id" "$@"
   NT_COMMIT="$REPLY"
 }
 
