@@ -262,7 +262,7 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   ENV_EXTRA="GIT_CONFIG_GLOBAL=$T/gitconfig GIT_CONFIG_NOSYSTEM=1" run anfs tool new demo --commit
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"committed $(git -C "$SRC" rev-parse --short HEAD) in $SRC"* ]]
-  [ "$(git -C "$SRC" log -1 --format=%s)" = "anfs tool new demo" ]
+  [ "$(git -C "$SRC" log -1 --format=%s)" = "anfs tool create demo" ]   # the command by its verb (new is its short form)
   [ "$(git -C "$SRC" show --name-only --format= HEAD | sed 's|/.*||' | sort -u)" = packages ]
   [ "$(git -C "$SRC" status --porcelain)" = "?? other" ]
   ENV_EXTRA="GIT_CONFIG_GLOBAL=$T/gitconfig GIT_CONFIG_NOSYSTEM=1" run anfs tool new two
@@ -270,7 +270,7 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   [[ "$output" == *"next: commit it in $SRC (--commit does it)"* ]]
   [ "$(git -C "$SRC" rev-list --count HEAD)" -eq 2 ]
   ENV_EXTRA="GIT_CONFIG_GLOBAL=$T/gitconfig GIT_CONFIG_NOSYSTEM=1 ANFS_COMMIT=auto" run anfs tool new three
-  [ "$(git -C "$SRC" log -1 --format=%s)" = "anfs tool new three" ]
+  [ "$(git -C "$SRC" log -1 --format=%s)" = "anfs tool create three" ]
 }
 
 @test "validate: commit: anfs_wrote without --writes-source fails; declared is ok; a commit-it hint warns; none skips" {

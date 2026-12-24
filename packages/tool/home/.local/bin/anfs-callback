@@ -46,8 +46,8 @@ cli_cmd list "Who listens to which tool's callbacks
 Who listens to which tool's callbacks (ppm invokes
 package.installed and package.removed, wsm space.installed
 and space.removed): tool, listener, ok or stale, handler,
-the callbacks it hears (-: every one)" --alias ls \
-  --table "TOOL:tool LISTENER:listener STATUS:status HANDLER:handler ON:on" --grant read
+the callbacks it hears (-: every one)" \
+  --table "TOOL:tool LISTENER:listener STATUS:status HANDLER:handler ON:on"
 cli_standard
 
 # ppm's handlers are functions of a package's install.sh, not commands: ok while the package that

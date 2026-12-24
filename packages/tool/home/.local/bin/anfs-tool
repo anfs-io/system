@@ -43,8 +43,8 @@ source "$ANFS_LIB_DIR/tool.sh"
 
 CLI_TOOL="anfs tool"
 CLI_DESCRIPTION="tools: write a new one to the standard, and validate them"
-CLI_COMMON="new validate"
-cli_cmd new "Write a new tool: a package that installs and passes its tests
+CLI_COMMON="create validate"
+cli_cmd create "Write a new tool: a package that installs and passes its tests
 
 Write a new tool into a source's packages/<name>/ (the package
 <org>/<name>): package.yml, the
@@ -75,7 +75,7 @@ CLI_VALIDATE_EXAMPLES[tool]="anfs tool validate ppm
 anfs tool validate --status=fail anfs/pcm anfs/tsm"
 cli_standard
 
-cmd_new() { anfs_tool_new "$@"; }
+cmd_create() { anfs_tool_new "$@"; }
 cli_validate_tool() { anfs_tool_validate "$@"; }
 
 cli_dispatch "$@"

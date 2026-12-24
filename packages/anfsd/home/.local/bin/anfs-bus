@@ -850,7 +850,7 @@ cmd_test() {
   _ANFS_EV_WHY=""
   _anfs_event_log --machine notify.test "$subject" || anfs_fail 1 "notify.test not written: $_ANFS_EV_WHY"
   if [[ "$role" == leaf ]]; then
-    anfs_item notify.test published "$subject: a leaf: its hub $hub tells you (anfs log anfs there)"
+    anfs_item notify.test published "$subject: a leaf: its hub $hub tells you (anfs logs anfs there)"
     return 0
   fi
   for (( i = 0; i < wait * 5; i++ )); do
