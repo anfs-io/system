@@ -27,9 +27,12 @@
 #                                      bring (lib/anfs/setup.sh, onboard.sh; the contract is
 #                                      lib/ppm/onboard.sh); --steps, a step named, --check,
 #                                      --collect, --answers or -n: the steps only
-#   notify [--group G] [-n] <title> <message>
-#                                      an OS notification to the person at this machine, the one
-#                                      notifier (lib/anfs/notify.sh; ANFS_NOTIFY, ANFS_NOTIFY_CMD)
+#   notify [send] [--group G] [--link PATH] [-n] <title> <message>
+#                                      a notification to the person, the one notifier: an OS
+#                                      notification at this machine and a push to each browser
+#                                      subscribed (lib/anfs/notify.sh, webpush.sh; ANFS_NOTIFY,
+#                                      ANFS_NOTIFY_CMD); notify show, notify subscription
+#                                      list|create|remove
 #   upgrade [--now|--tonight|--cancel|-n|--policy|--set K=V]
 #                                      what is ready to upgrade and what it brings; the upgrade
 #                                      only when the person says (lib/anfs/upgrade.sh; the policy:

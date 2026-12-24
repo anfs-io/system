@@ -29,8 +29,18 @@ and `ANFS_NOTIFY_MESSAGE`, never on its command line), else terminal-notifier wh
 (preferred: osascript exits 0 even when macOS hides its notification) or osascript on macOS, and
 notify-send with your session bus on Linux. `ANFS_NOTIFY=off` drops them on this machine. Each one
 sent, dropped or failed is a line of the log with the reason (`anfs log anfs`); `-n` says which
-notifier it would use. anfsd runs it for the bus's events a space turns on in its `anfsd.rules`
+channels it would use. anfsd runs it for the bus's events a space turns on in its `anfsd.rules`
 (`- {on: run.failed, notify: person}`): none is on until a space does (anfs/anfsd's README).
+
+It also pushes to each browser that asked for one (Web Push: the ui's Notify me here, on the Mac,
+Debian or the phone's Home Screen app), carrying only the title and `--link` (a page of the ui,
+default `/`), encrypted for that browser, through its push service (`ANFS_NOTIFY_PUSH_HOSTS`).
+`anfs notify subscription list|create|remove` are those browsers, this host's state
+(`~/.local/state/anfs/notify/subscriptions/`); `anfs notify show` the channels and the VAPID
+public key a browser subscribes with. The VAPID key pair is read by name,
+`ANFS_NOTIFY_VAPID_PUBLIC_KEY` and `ANFS_NOTIFY_VAPID_PRIVATE_KEY` (base64url, raw), from the
+environment, else `$ANFS_SECRETS_CMD get <name>` (your secrets manager's command): never a file of
+anfs's. A subscription its push service says is gone is removed, and logged.
 
 `anfs rpc [--grant read|write]` is the toolkit as an API, for a program (the dashboard) rather
 than a person: JSON-RPC 2.0, a request per line on stdin, a response per line on stdout

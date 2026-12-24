@@ -4263,6 +4263,21 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
   several hosts, the hub (or a host alone) tells of every host's events, the host named; a leaf
   of none. `anfs bus test-notify` sends a `notify.test` through the whole path and says what came
   of it. Tests use a fake notifier or `ANFS_NOTIFY_CMD`, never a real one.
+  **Web Push** (anfs-k8nhl), its second channel: `anfs notify` (the group's default, `send`) also
+  pushes to each of this host's subscriptions (`anfs notify subscription list|create|remove`,
+  `$ANFS_STATE_HOME/notify/subscriptions/<id>.json`, the id the endpoint's SHA-256's first 12
+  hex digits; created by the ui's Notify me here through RPC), the payload `{"title","link"}`
+  only (`--link`, a path of the ui, default `/`), RFC 8291 aes128gcm with a VAPID ES256 token
+  (`lib/anfs/webpush.sh`: openssl's CLI, LibreSSL's too, and curl), Topic the group. The key
+  pair by name (`ANFS_NOTIFY_VAPID_PUBLIC_KEY`, `ANFS_NOTIFY_VAPID_PRIVATE_KEY`): the
+  environment, else `$ANFS_SECRETS_CMD get <name>`; the private one only when there is someone
+  to push to, never printed or logged. An endpoint must be https at a host
+  `ANFS_NOTIFY_PUSH_HOSTS` names (the push services); a 404 or 410 removes its subscription.
+  One item line still: `sent` when either channel delivered, the detail naming both
+  (`terminal-notifier; web-push 2 of 2`); 69 only when neither has anywhere to send.
+  `anfs notify show` is the channels and the public key (the ui's read). Tests use a fake curl
+  and a fake secrets command, never a push service or a real key (`packages/core/tests/webpush.bats`,
+  RFC 8291's worked example).
 - **`anfs bus`** (anfs/anfsd's `anfs-bus`, the package seam):
 
 | Command | Does |

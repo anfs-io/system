@@ -199,7 +199,8 @@ anfs gives agents the same footing as people:
   `wake: coordinator`): an event starts a headless run of the coordinator (its harness: claude, opencode, pi, antigravity) with the rule's prompt, in a job of its own, supervised by anfsd; `agm.coordinator` says what its runs get.
   What it commits lands (merge, install, push) once the person approves it (`agm message answer`), or by
   itself where the space's `anfsd.approvals` say `auto`.
-- **Notifications.** `anfs notify` tells you something on this machine. Which of the bus's events
+- **Notifications.** `anfs notify` tells you something on this machine, and pushes it to each
+  browser that asked in the ui (Notify me here). Which of the bus's events
   reach you is each space's choice: none until its `anfsd.rules` say `notify: person` for an event.
 - **Docs stores.** `dsm` keeps a space's work as Markdown in a git repo of its own: items, units,
   documents, the questions agents ask you, and the register's notices. Commits carry `Dsm-Item:

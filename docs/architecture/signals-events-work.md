@@ -120,7 +120,8 @@ anfsd:
 
 anfsd then tells you through `anfs notify`, the toolkit's one notifier: terminal-notifier (or
 osascript) on macOS, notify-send on Linux, or your own command (`ANFS_NOTIFY_CMD`, for example a
-phone through ntfy). It gathers a space's events for a few seconds into one notification, and
+phone through ntfy), and a push to each browser that asked for one in the ui (Notify me here: the
+Mac's, Debian's or the phone's installed app), carrying only the title and a link. It gathers a space's events for a few seconds into one notification, and
 sends at most one a minute per space. With several hosts on one bus, the hub tells you of
 every host's events, so nothing comes twice. `anfs bus test-notify` checks the whole path, and
 `ANFS_NOTIFY=off` turns notifications off on one machine. See
