@@ -32,7 +32,7 @@ setup() {
   chmod +x "$SRC/anfs/kernel/distro/bin/anfs"
   tool "$SRC/anfs/kernel/packages/pcm/home/.local/bin/pcm"
   tool "$SRC/anfs/kernel/packages/psm/home/.local/bin/psm"
-  tool "$SRC/anfs/extensions/packages/ventoy/home/.local/bin/ventoy"
+  tool "$SRC/anfs/extensions/packages/widget/home/.local/bin/widget"
   echo installed > "$SRC/anfs/kernel/packages/pcm/home/.local/lib/pcm/x.sh"
   echo installed > "$SRC/anfs/kernel/distro/lib/ppm/core.sh"
   echo installed > "$SRC/anfs/kernel/distro/lib/ppm/sources.sh"
@@ -41,7 +41,7 @@ setup() {
 
   # linked as ppm links them: relative, from ~/.local/bin and ~/.local/lib
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/ppm.d"
-  for t in kernel/pcm/pcm kernel/psm/psm extensions/ventoy/ventoy; do
+  for t in kernel/pcm/pcm kernel/psm/psm extensions/widget/widget; do
     ln -s "../../.local/share/anfs/sources/anfs/${t%%/*}/packages/$(cut -d/ -f2 <<< "$t")/home/.local/bin/${t##*/}" "$HOME/.local/bin/${t##*/}"
   done
   ln -s ../../.local/share/anfs/sources/anfs/kernel/distro/bin/anfs "$HOME/.local/bin/anfs"
@@ -104,19 +104,19 @@ said() { grep -c '^anfs: running job j$' <<< "$output" || true; }
 }
 
 @test "a tool whose source the job lacks runs as installed, with the job's lib/anfs; said once" {
-  ANFS_WORK=j run "$HOME/.local/bin/ventoy"
+  ANFS_WORK=j run "$HOME/.local/bin/widget"
   [ "$status" -eq 0 ]
   [ "$(said)" -eq 1 ]
-  [ "${lines[1]}" = "ran $HOME/.local/bin/ventoy lib=$JOB/kernel/distro/lib/anfs" ]
+  [ "${lines[1]}" = "ran $HOME/.local/bin/widget lib=$JOB/kernel/distro/lib/anfs" ]
 }
 
 @test "the job without kernel: lib/anfs is the installed one" {
   rm -rf "$JOB/kernel"
   mkdir -p "$JOB/extensions"
   cp -R "$SRC/anfs/extensions/packages" "$JOB/extensions/packages"
-  ANFS_WORK=j run "$HOME/.local/bin/ventoy"
+  ANFS_WORK=j run "$HOME/.local/bin/widget"
   [ "$status" -eq 0 ]
-  [ "${lines[1]}" = "ran $JOB/extensions/packages/ventoy/home/.local/bin/ventoy lib=$SRC/anfs/kernel/distro/lib/anfs" ]
+  [ "${lines[1]}" = "ran $JOB/extensions/packages/widget/home/.local/bin/widget lib=$SRC/anfs/kernel/distro/lib/anfs" ]
 }
 
 @test "the job's copy run by path does not hand over (no loop), and says nothing" {
@@ -298,15 +298,13 @@ has_preamble() {
 @test "stack's, anfs-dev's and user's pjm entry scripts have the preamble (each repo beside core, when there)" {
   local root f n=0
   root="$(cd "$BATS_TEST_DIRNAME/../../../.." && pwd)"
-  for f in stack/packages/{op/home/.local/bin/opm,remotefs/home/.local/bin/remotefs,ssh/home/.local/bin/ssh-key} \
-           stack/packages/{pikvm/home/.local/bin/pikvm,ventoy/home/.local/bin/ventoy} \
-           core/packages/tsm/home/.local/bin/tsm \
-           stack/packages/{obsidian/home/.local/bin/ovm,ruby/home/.local/bin/gem-local,git/home/.local/bin/git-account} \
-           stack/packages/{rpi-imager/home/.local/bin/rpi-imager,firstmate/home/.local/bin/firstmate} \
-           user/packages/pjm/home/.local/bin/pjm; do
-    [[ -f "$root/$f" ]] || continue
+  # stack's: every bash entry script its packages ship (a Ruby one has no preamble)
+  for f in "$root"/stack/packages/*/home/.local/bin/* "$root"/core/packages/tsm/home/.local/bin/tsm \
+           "$root"/user/packages/pjm/home/.local/bin/pjm; do
+    [[ -f "$f" ]] || continue
+    [[ "$(head -n1 "$f")" == '#!/usr/bin/env bash' ]] || continue
     n=$((n + 1))
-    has_preamble "$root/$f"
+    has_preamble "$f"
   done
   (( n > 0 )) || skip "no stack, anfs-dev or user beside core"
 }

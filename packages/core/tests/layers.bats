@@ -136,18 +136,18 @@ Y
 }
 
 @test "a null states nothing; another type takes the value's place whole" {
-  run L "anfs_layers_add d --json '{\"c\":\"claude\",\"m\":{\"a\":1},\"n\":\"kept\"}'
-    anfs_layers_add s --json '{\"c\":{\"harness\":\"claude\",\"arm\":\"task\"},\"m\":\"none\",\"n\":null}' --label space.yml
+  run L "anfs_layers_add d --json '{\"c\":\"acme-agent\",\"m\":{\"a\":1},\"n\":\"kept\"}'
+    anfs_layers_add s --json '{\"c\":{\"harness\":\"acme-agent\",\"arm\":\"task\"},\"m\":\"none\",\"n\":null}' --label space.yml
     anfs_layers_merge
     anfs_layers_yaml; anfs_layers_get .c; echo \"\$REPLY \$ANFS_LAYERS_FROM\"; anfs_layers_get .n; echo \"\$REPLY \$ANFS_LAYERS_FROM\""
   [ "$status" -eq 0 ]
   cat > "$D/want" <<'Y'
 c:
-  harness: claude  # space.yml
+  harness: acme-agent  # space.yml
   arm: task  # space.yml
 m: none  # space.yml
 n: kept  # d
-{"harness":"claude","arm":"task"} s
+{"harness":"acme-agent","arm":"task"} s
 "kept" d
 Y
   diff <(printf '%s\n' "$output") "$D/want"

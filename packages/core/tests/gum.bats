@@ -50,7 +50,7 @@ cmd_remove() { show "\$@"; }
 cli_cmd ask "Ask one question" --arg "type" --arg "[default]" --arg "[choice...]"
 cmd_ask() { local t="\$1"; shift; anfs_prompt "\$t" "The question" "\$@"; printf 'REPLY=%s\n' "\${REPLY//\$'\n'/,}"; }
 cli_cmd pick "Choose one" --opt "--which W: The answer"
-cmd_pick() { anfs_choose --which "Which one" "personal: 1password, my.1password.com" "bitwarden: bitwarden, bitwarden.com" "work: 1password, work.example"; printf 'REPLY=%s\n' "\$REPLY"; }
+cmd_pick() { anfs_choose --which "Which one" "personal: acme, my.acme.example" "zzvault: zzvault, zzvault.example" "work: acme, work.example"; printf 'REPLY=%s\n' "\$REPLY"; }
 cli_cmd sure "Confirm"
 cmd_sure() { anfs_confirm "it goes" "Go?"; echo went; }
 cli_standard
@@ -182,22 +182,22 @@ SH
 }
 
 @test "anfs_choose: gum's picker, each option described, the first preselected" {
-  queue "bitwarden  bitwarden; bitwarden.com"
+  queue "zzvault  zzvault; zzvault.example"
   run "$TOOL" pick
   [ "$status" -eq 0 ]
-  [ "${lines[-1]}" = "REPLY=bitwarden" ]
-  [ "$(asked 1)" = "choose --selected personal  1password; my.1password.com --header Which one personal  1password; my.1password.com bitwarden  bitwarden; bitwarden.com work  1password; work.example" ]
+  [ "${lines[-1]}" = "REPLY=zzvault" ]
+  [ "$(asked 1)" = "choose --selected personal  acme; my.acme.example --header Which one personal  acme; my.acme.example zzvault  zzvault; zzvault.example work  acme; work.example" ]
 }
 
 @test "anfs_choose without gum: a number, a value or the start of one; Enter the first; -y the first unasked" {
   export ANFS_TEST_GUM=0
   run "$TOOL" pick <<< "2"
-  [[ "${lines[-1]}" == *"REPLY=bitwarden" ]]
-  [[ "$output" == *"  1) personal: 1password, my.1password.com"* && "$output" == *"Choice [1]: "* ]]
+  [[ "${lines[-1]}" == *"REPLY=zzvault" ]]
+  [[ "$output" == *"  1) personal: acme, my.acme.example"* && "$output" == *"Choice [1]: "* ]]
   run "$TOOL" pick <<< "work"
   [[ "${lines[-1]}" == *"REPLY=work" ]]
-  run "$TOOL" pick <<< "bit"
-  [[ "${lines[-1]}" == *"REPLY=bitwarden" ]]
+  run "$TOOL" pick <<< "zz"
+  [[ "${lines[-1]}" == *"REPLY=zzvault" ]]
   run "$TOOL" pick <<< ""
   [[ "${lines[-1]}" == *"REPLY=personal" ]]
   run "$TOOL" pick <<< "nosuch"

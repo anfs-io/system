@@ -397,13 +397,13 @@ CLI_TOOL=wsm CLI_VERSION=0.13.0
 cli_group lease "Leases"
 cli_cmd "lease list" "Leases" --alias ls --grant read
 cli_cmd "lease claim" "Claim" --arg "role"
-cmd_lease_list() { echo '[{"space":"anfs-dev","id":"abcde23456","role":"coordinator","holder":"claude:5a52b1c0","status":"listening"}]'; }
+cmd_lease_list() { echo '[{"space":"anfs-dev","id":"abcde23456","role":"coordinator","holder":"acme-agent:5a52b1c0","status":"listening"}]'; }
 cmd_lease_claim() { echo claimed; }
 cli_dispatch "\$@"
 SH
   chmod +x "$BIN/wsm"
   run rpc <<<"$(req wsm.lease.list)"
-  [ "$output" = "$(ok '[{"space":"anfs-dev","id":"abcde23456","role":"coordinator","holder":"claude:5a52b1c0","status":"listening"}]')" ]
+  [ "$output" = "$(ok '[{"space":"anfs-dev","id":"abcde23456","role":"coordinator","holder":"acme-agent:5a52b1c0","status":"listening"}]')" ]
   run rpc <<<"$(req wsm.lease.claim '{"role":"coordinator"}')"
   [[ "$output" == *'refused: a write method (claim) under the read grant'* ]]
 }

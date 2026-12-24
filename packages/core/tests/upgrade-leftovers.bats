@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # An old host's leftovers, cleared by the upgrade itself (anfs-k1hm, from anfs-khyn's lifecycle
 # run 7), with no question asked and one line each:
-# - a package no source has any more (anfs/op, renamed anfs/1password): its links that still
+# - a package no source has any more (anfs/op, renamed anfs/acme): its links that still
 #   point into where it was (dangling or not) and its tracker go; no hook runs; a file at one of
 #   its paths that is not such a link is left and named; a path another package claims now stays
 # - a plain skill directory from before psm in a harness's folder, named as a source's skill:
@@ -63,14 +63,14 @@ pkg() {
 }
 
 # The host bp1's upgrade met: the toolkit; anfs/op installed (its 5 files), then renamed in its
-# source to anfs/1password, which now has ~/.config/zsh/op.zsh and is installed; a harness whose
-# skills folder is ~/.claude/skills; three skill dirs there from before psm, a copy of stack's
+# source to anfs/acme, which now has ~/.config/zsh/op.zsh and is installed; a harness whose
+# skills folder is ~/.acme-agent/skills; three skill dirs there from before psm, a copy of stack's
 # probe-hello, core's pmm-images as it was on 2026-11-29 (bp1's, old psm's copy), a copy of
-# core's pcm-containers the person changed; the person's own opm.env
+# core's pcm-containers the person changed; the person's own widget.env
 old_host() {
-  pkg op .local/bin/opm .config/mise/conf.d/op.toml .config/zsh/op.zsh .config/zsh/ssh/op.zsh .config/opm/opm.env
+  pkg op .local/bin/widget .config/mise/conf.d/op.toml .config/zsh/op.zsh .config/zsh/ssh/op.zsh .config/widget/widget.env
   pkg harness
-  printf 'version: 0.1.0\nmeta:\n  agent: claude-code\n  skills:\n    user: "~/.claude/skills"\n' > "$DIR/anfs/extensions/packages/harness/package.yml"
+  printf 'version: 0.1.0\nmeta:\n  agent: claude-code\n  skills:\n    user: "~/.acme-agent/skills"\n' > "$DIR/anfs/extensions/packages/harness/package.yml"
   mkdir -p "$DIR/anfs/extensions/skills/probe-hello"
   printf -- '---\nname: probe-hello\ndescription: test\n---\nhello\n' > "$DIR/anfs/extensions/skills/probe-hello/SKILL.md"
   run setup_anfs
@@ -78,23 +78,23 @@ old_host() {
   run timeout 120 ppm install -y anfs/op anfs/harness </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ -L "$HOME/.config/zsh/op.zsh" ] && [ -f "$ST/ppm/installed/anfs/op.yml" ]
-  mkdir -p "$HOME/.claude/skills"
-  cp -R "$DIR/anfs/extensions/skills/probe-hello" "$HOME/.claude/skills/probe-hello"
-  cp -R "$REPO/skills/pcm-containers" "$HOME/.claude/skills/pcm-containers"
+  mkdir -p "$HOME/.acme-agent/skills"
+  cp -R "$DIR/anfs/extensions/skills/probe-hello" "$HOME/.acme-agent/skills/probe-hello"
+  cp -R "$REPO/skills/pcm-containers" "$HOME/.acme-agent/skills/pcm-containers"
   git -C "$REPO" archive 00c99a7 skills/pmm-images | tar -x -C "$T"
   not diff -rq "$T/skills/pmm-images" "$REPO/skills/pmm-images" >/dev/null
-  mv "$T/skills/pmm-images" "$HOME/.claude/skills/pmm-images"
-  echo "my own note" >> "$HOME/.claude/skills/pcm-containers/SKILL.md"
-  # the person made opm.env their own file
-  rm "$HOME/.config/opm/opm.env"
-  echo "OPM_X=1" > "$HOME/.config/opm/opm.env"
-  # the rename (anfs-zxqi): anfs/op gone, anfs/1password has op.zsh
+  mv "$T/skills/pmm-images" "$HOME/.acme-agent/skills/pmm-images"
+  echo "my own note" >> "$HOME/.acme-agent/skills/pcm-containers/SKILL.md"
+  # the person made widget.env their own file
+  rm "$HOME/.config/widget/widget.env"
+  echo "WIDGET_X=1" > "$HOME/.config/widget/widget.env"
+  # the rename (anfs-zxqi): anfs/op gone, anfs/acme has op.zsh
   rm -rf "$DIR/anfs/extensions/packages/op"
-  pkg 1password .config/zsh/op.zsh
+  pkg acme .config/zsh/op.zsh
   rm "$HOME/.config/zsh/op.zsh"
-  run timeout 120 ppm install -y anfs/1password </dev/null
+  run timeout 120 ppm install -y anfs/acme </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ -L "$HOME/.config/zsh/op.zsh" ] && [ -L "$HOME/.local/bin/opm" ] && [ ! -e "$HOME/.local/bin/opm" ]
+  [ -L "$HOME/.config/zsh/op.zsh" ] && [ -L "$HOME/.local/bin/widget" ] && [ ! -e "$HOME/.local/bin/widget" ]
 }
 
 # Every link under $HOME that points where anfs/op was
@@ -108,26 +108,26 @@ op_links() {
 cleared() {
   [ -z "$(op_links)" ] || { echo "links into anfs/op: $(op_links)"; return 1; }
   [ ! -e "$ST/ppm/installed/anfs/op.yml" ] || { echo "anfs/op's tracker is there"; return 1; }
-  [ "$(cat "$HOME/.config/opm/opm.env")" = "OPM_X=1" ] || { echo "opm.env changed"; return 1; }
+  [ "$(cat "$HOME/.config/widget/widget.env")" = "WIDGET_X=1" ] || { echo "widget.env changed"; return 1; }
   [ "$(cat "$HOME/.config/zsh/op.zsh")" = ".config/zsh/op.zsh" ] &&
-    [[ "$(readlink "$HOME/.config/zsh/op.zsh")" == *packages/1password/* ]] || { echo "1password's op.zsh touched"; return 1; }
+    [[ "$(readlink "$HOME/.config/zsh/op.zsh")" == *packages/acme/* ]] || { echo "acme's op.zsh touched"; return 1; }
   run timeout 120 ppm check </dev/null
   [ "$status" -eq 0 ] || { echo "ppm check: $output"; return 1; }
-  [ -L "$HOME/.claude/skills/probe-hello" ] || { echo "probe-hello not linked"; return 1; }
-  [ "$(cd -P "$HOME/.claude/skills/probe-hello" && pwd)" = "$DIR/anfs/extensions/skills/probe-hello" ]
-  [ "$(cat "$ST"/psm/backup/*/.claude/skills/probe-hello/SKILL.md)" = "$(cat "$DIR/anfs/extensions/skills/probe-hello/SKILL.md")" ] ||
+  [ -L "$HOME/.acme-agent/skills/probe-hello" ] || { echo "probe-hello not linked"; return 1; }
+  [ "$(cd -P "$HOME/.acme-agent/skills/probe-hello" && pwd)" = "$DIR/anfs/extensions/skills/probe-hello" ]
+  [ "$(cat "$ST"/psm/backup/*/.acme-agent/skills/probe-hello/SKILL.md)" = "$(cat "$DIR/anfs/extensions/skills/probe-hello/SKILL.md")" ] ||
     { echo "probe-hello not in psm's backup"; return 1; }
-  [ "$(cd -P "$HOME/.claude/skills/pmm-images" && pwd)" = "$(cd -P "$REPO/skills/pmm-images" && pwd)" ] || { echo "pmm-images not linked"; return 1; }
-  [ "$(git -C "$REPO" show 00c99a7:skills/pmm-images/SKILL.md)" = "$(cat "$ST"/psm/backup/*/.claude/skills/pmm-images/SKILL.md)" ] ||
+  [ "$(cd -P "$HOME/.acme-agent/skills/pmm-images" && pwd)" = "$(cd -P "$REPO/skills/pmm-images" && pwd)" ] || { echo "pmm-images not linked"; return 1; }
+  [ "$(git -C "$REPO" show 00c99a7:skills/pmm-images/SKILL.md)" = "$(cat "$ST"/psm/backup/*/.acme-agent/skills/pmm-images/SKILL.md)" ] ||
     { echo "pmm-images not in psm's backup"; return 1; }
-  [ -d "$HOME/.claude/skills/pcm-containers" ] && [ ! -L "$HOME/.claude/skills/pcm-containers" ] &&
-    grep -q "my own note" "$HOME/.claude/skills/pcm-containers/SKILL.md" || { echo "pcm-containers touched"; return 1; }
+  [ -d "$HOME/.acme-agent/skills/pcm-containers" ] && [ ! -L "$HOME/.acme-agent/skills/pcm-containers" ] &&
+    grep -q "my own note" "$HOME/.acme-agent/skills/pcm-containers/SKILL.md" || { echo "pcm-containers touched"; return 1; }
 }
 
 # One line naming each thing, in <output>
 said() {
   [ "$(grep -c 'anfs/op' <<<"$1")" -eq 1 ] || { echo "anfs/op's lines: $1"; return 1; }
-  grep 'anfs/op' <<<"$1" | grep -q 'opm.env' || { echo "opm.env not named: $1"; return 1; }
+  grep 'anfs/op' <<<"$1" | grep -q 'widget.env' || { echo "widget.env not named: $1"; return 1; }
   [ "$(grep -c 'probe-hello' <<<"$1")" -eq 1 ] || { echo "probe-hello's lines: $1"; return 1; }
   [ "$(grep -c 'pmm-images' <<<"$1")" -eq 1 ] || { echo "pmm-images' lines: $1"; return 1; }
   [ "$(grep -c 'pcm-containers' <<<"$1")" -eq 1 ] || { echo "pcm-containers' lines: $1"; return 1; }
@@ -158,9 +158,9 @@ said() {
   old_host
   run timeout 120 ppm remove -y anfs/op </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [[ "$output" == *opm.env* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *widget.env* ]] || { echo "$output"; return 1; }
   [ -z "$(op_links)" ]
   [ ! -e "$ST/ppm/installed/anfs/op.yml" ]
-  [ "$(cat "$HOME/.config/opm/opm.env")" = "OPM_X=1" ]
+  [ "$(cat "$HOME/.config/widget/widget.env")" = "WIDGET_X=1" ]
   [ "$(cat "$HOME/.config/zsh/op.zsh")" = ".config/zsh/op.zsh" ]
 }

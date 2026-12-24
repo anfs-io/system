@@ -65,7 +65,7 @@ EOF
 }
 
 @test "anfs_conf_files: local first, under the tool's config directory, which an env var moves" {
-  in_paths 'anfs_conf_files; anfs_conf_files pcm; PCM_CONFIG_HOME=/elsewhere anfs_conf_files pcm; anfs_conf_files rpi-imager'
+  in_paths 'anfs_conf_files; anfs_conf_files pcm; PCM_CONFIG_HOME=/elsewhere anfs_conf_files pcm; anfs_conf_files acme-tool'
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "$HOME/.config/anfs/anfs.local.env" ]
   [ "${lines[1]}" = "$HOME/.config/anfs/anfs.env" ]
@@ -73,7 +73,7 @@ EOF
   [ "${lines[3]}" = "$HOME/.config/pcm/pcm.env" ]
   [ "${lines[4]}" = "/elsewhere/pcm.local.env" ]
   [ "${lines[5]}" = "/elsewhere/pcm.env" ]
-  [ "${lines[6]}" = "$HOME/.config/rpi-imager/rpi-imager.local.env" ]
+  [ "${lines[6]}" = "$HOME/.config/acme-tool/acme-tool.local.env" ]
 }
 
 @test "anfs_conf_env_only: the XDG kinds' homes and the job switch" {

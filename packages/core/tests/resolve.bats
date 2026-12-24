@@ -431,15 +431,15 @@ orgs() {
   [ "$(anfs_id other)" = lo/other ]
 }
 
-# --- the kinds register (kinds.sh): core's, then the installed packages' (pim's blueprints/ and
+# --- the kinds register (kinds.sh): core's, then the installed packages' (acme's blueprints/ and
 # targets/, as its declarations' cache holds them) -------------------------------------------------
 
 # declared: the cache of the installed packages' kinds, as ppm's declarations make it
 declared() {
   export ANFS_STATE_HOME="$T/state"
   mkdir -p "$ANFS_STATE_HOME/kinds"
-  printf '%s\n' "blueprints resource blueprint pim blueprint.yml package=anfs/pim" \
-    "targets resource target pim target.yml package=anfs/pim" "items record item dsm - package=anfs/dsm" \
+  printf '%s\n' "blueprints resource blueprint acme blueprint.yml package=anfs/acme" \
+    "targets resource target acme target.yml package=anfs/acme" "items record item dsm - package=anfs/dsm" \
     "packages resource pkg other p.yml package=x/other" > "$ANFS_STATE_HOME/kinds/declared"
 }
 
@@ -464,10 +464,10 @@ kres() {
   [ "$(anfs_kinds resource | tr '\n' ' ')" = "packages stacks blueprints targets " ]
   [ "$(anfs_kinds record)" = items ]
   not anfs_tool_dir pmm
-  [ "$(anfs_tool_dir pim)" = "blueprints targets" ]
+  [ "$(anfs_tool_dir acme)" = "blueprints targets" ]
   not anfs_tool_dir dsm
   not anfs_kind_has packages nested
-  [ "${ANFS_KIND_PACKAGE[packages]} ${ANFS_KIND_PACKAGE[targets]}" = "core anfs/pim" ]
+  [ "${ANFS_KIND_PACKAGE[packages]} ${ANFS_KIND_PACKAGE[targets]}" = "core anfs/acme" ]
   [ "$ANFS_TOOLS" = "ppm stm" ]
 }
 

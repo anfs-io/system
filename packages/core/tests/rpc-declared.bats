@@ -94,7 +94,7 @@ declare_meta() {
  {"package":"stack/ppm","status":"installed","value":"true"},
  {"package":"stack/off","status":null,"value":"true"},
  {"package":"stack/old","status":"installed","value":"{\"tool\":\"evil\",\"read\":[\"list\"]}"},
- {"package":"stack/plain","status":"installed","value":"1password"}]
+ {"package":"stack/plain","status":"installed","value":"acme"}]
 J
   tracks stack/notes notes
   tracks stack/evil other

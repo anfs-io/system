@@ -2,7 +2,7 @@
 # Units from a HOME other than the user's own (anfs-k61py, task 7): launchd's gui/<uid> domain and
 # systemd's user manager are the user's, not a HOME's, so a test's temp HOME with the system's
 # launchctl bootstrapped io.anfs.rpc on the person's Mac. paths.sh's anfs_unit_home_ok refuses it,
-# and service.sh (anfsd, nats, node-exporter, bitwarden) and rpc.sh (anfs/core's socket) ask it
+# and service.sh (anfsd, nats, a stack package's service) and rpc.sh (anfs/core's socket) ask it
 # before every load, unload and signal. "The system's launchctl" here is a stub that logs: its
 # directory is named the system's (_ANFS_UNIT_SYSTEM_DIRS), so nothing here reaches launchd or
 # systemd; the user's own home is _ANFS_UNIT_USER_HOME, or the password database's.

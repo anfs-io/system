@@ -488,8 +488,8 @@ declared() {
   mkdir -p "$ANFS_STATE_HOME/kinds"
   printf '%s\n' "people resource person hrm person.yml package=anfs/hrm" \
     "reports resource report rsm report.md package=anfs/rsm" "releases resource release vrm release.yml package=anfs/vrm" \
-    "blueprints resource blueprint pim blueprint.yml package=anfs/pim" \
-    "targets resource target pim target.yml package=anfs/pim" "items record item dsm - package=anfs/dsm" \
+    "blueprints resource blueprint acme blueprint.yml package=anfs/acme" \
+    "targets resource target acme target.yml package=anfs/acme" "items record item dsm - package=anfs/dsm" \
     >> "$ANFS_STATE_HOME/kinds/declared"
 }
 

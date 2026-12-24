@@ -968,15 +968,15 @@ SH
 # counted in $BATS_TEST_TMPDIR/runs.
 lister() {
   export XDG_CACHE_HOME="$BATS_TEST_TMPDIR/cache"
-  CACHE="$XDG_CACHE_HOME/anfs/lists/cim/device_list.tsv"
-  LISTER="$BATS_TEST_TMPDIR/cim"
+  CACHE="$XDG_CACHE_HOME/anfs/lists/fleet/device_list.tsv"
+  LISTER="$BATS_TEST_TMPDIR/fleet"
   cat > "$LISTER" <<SH
 #!/usr/bin/env bash
 set -euo pipefail
 source "$LIB/log.sh"
 source "$LIB/cli.sh"
 source "$LIB/table.sh"
-CLI_TOOL=cim
+CLI_TOOL=fleet
 cli_group device "Devices"
 cli_cmd "device list" "The devices" --alias ls --opt "--all: Retired ones too" \\
   --table "DEVICE:device STATUS:status NEXT:next TAGS:tags[] :serial"
@@ -1149,35 +1149,35 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   lister
   run "$LISTER" device list --colour=red
   [ "$status" -eq 64 ]
-  [[ "${lines[0]}" == "cim: unknown option '--colour' (a list flag is --<key>, --sort or --columns)" ]]
-  [[ "${lines[1]}" == "cim: usage: cim device list [--all] [--<key>=GLOBS] [--sort=KEYS] [--columns=KEYS] [pattern...]" ]]
+  [[ "${lines[0]}" == "fleet: unknown option '--colour' (a list flag is --<key>, --sort or --columns)" ]]
+  [[ "${lines[1]}" == "fleet: usage: fleet device list [--all] [--<key>=GLOBS] [--sort=KEYS] [--columns=KEYS] [pattern...]" ]]
   # the keys are on the next: command's help (06's E3), not in a long line
-  [[ "${lines[2]}" == "next: cim device list -h" ]]
+  [[ "${lines[2]}" == "next: fleet device list -h" ]]
   run "$LISTER" device list --sort=device,bogus
   [ "$status" -eq 64 ]
-  [[ "${lines[0]}" == "cim: --sort: no key 'bogus'" ]]
+  [[ "${lines[0]}" == "fleet: --sort: no key 'bogus'" ]]
   run "$LISTER" device list --columns=nope
   [ "$status" -eq 64 ]
-  [[ "${lines[0]}" == "cim: --columns: no key 'nope'"* ]]
+  [[ "${lines[0]}" == "fleet: --columns: no key 'nope'"* ]]
   run "$LISTER" device list --status
   [ "$status" -eq 64 ]
-  [[ "${lines[0]}" == "cim: --status needs a value (VALUE)" ]]
+  [[ "${lines[0]}" == "fleet: --status needs a value (VALUE)" ]]
   # not a list: no list flags
   run "$LISTER" plain --status=x
   [ "$status" -eq 64 ]
-  [ "${lines[0]}" = "cim: unknown option '--status'" ]
+  [ "${lines[0]}" = "fleet: unknown option '--status'" ]
 }
 
 @test "lists: help shows the list flags (--help: -h says where)" {
   lister
   run "$LISTER" device list -h
-  [[ "$output" == *"Usage: cim device list [FLAGS] [PATTERN]…"* ]]
-  [[ "$output" != *"List flags:"* && "$output" == *"(cim device list --help)"* ]]
+  [[ "$output" == *"Usage: fleet device list [FLAGS] [PATTERN]…"* ]]
+  [[ "$output" != *"List flags:"* && "$output" == *"(fleet device list --help)"* ]]
   run "$LISTER" device list --help
   [[ "$output" == *"List flags:"*"[PATTERN]…"*"--<key>=<VALUE>"*"Only rows whose <key> matches: device,"*"--sort=<KEYS>"*"--columns=<KEYS>"* ]]
   [[ "$output" == *"a leading ^"*"negates the whole flag"* ]]
   run "$LISTER" device ports --help
-  [[ "$output" == *"Usage: cim device ports [FLAGS] <DEVICE>"* && "$output" != *"[PATTERN]"* ]]
+  [[ "$output" == *"Usage: fleet device ports [FLAGS] <DEVICE>"* && "$output" != *"[PATTERN]"* ]]
   [[ "$output" == *"List flags:"*"--<key>=<VALUE>"*"port, status"* ]]
 }
 
@@ -1198,7 +1198,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   run "$LISTER" device list --sort=-device --columns=device
   [ "$(wc -l < "$CACHE")" -eq 4 ]
   run "$LISTER" device ports dev
-  [ -f "$XDG_CACHE_HOME/anfs/lists/cim/device_ports.tsv" ]
+  [ -f "$XDG_CACHE_HOME/anfs/lists/fleet/device_ports.tsv" ]
 }
 
 @test "lists: completion: --sta is --status=; --sort= and --columns= the keys, after a comma too" {
@@ -1305,7 +1305,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
 @test "lists: a tool with a list says so in its zsh script, and anfs.zsh aliases it to noglob" {
   lister
   run "$LISTER" completion zsh
-  [ "${lines[0]}" = "#compdef cim" ]
+  [ "${lines[0]}" = "#compdef fleet" ]
   [[ "$output" == *$'\n# anfs: noglob\n'* ]]
   # a candidate that ends in =: no space after it
   [[ "$output" == *"compadd -S '' -a opens"* ]]
@@ -1316,12 +1316,12 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   command -v zsh >/dev/null || skip "no zsh"
   local fp="$BATS_TEST_TMPDIR/fpath" bin="$BATS_TEST_TMPDIR/bin"
   mkdir -p "$fp" "$bin"
-  "$LISTER" completion zsh > "$fp/_cim"
+  "$LISTER" completion zsh > "$fp/_fleet"
   "$TOOL" completion zsh > "$fp/_demo"
   printf '#!/bin/sh\n' > "$bin/anfs"
   chmod +x "$bin/anfs"
-  run env PATH="$bin:$PATH" PPM_FPATH="$fp" zsh -f -c "source '$BATS_TEST_DIRNAME/../home/.config/zsh/20-tools/anfs.zsh'; _anfs_noglob; alias cim; alias demo || echo 'no demo'; print -r -- \${#precmd_functions}"
-  [ "${lines[0]}" = "cim='noglob cim'" ]
+  run env PATH="$bin:$PATH" PPM_FPATH="$fp" zsh -f -c "source '$BATS_TEST_DIRNAME/../home/.config/zsh/20-tools/anfs.zsh'; _anfs_noglob; alias fleet; alias demo || echo 'no demo'; print -r -- \${#precmd_functions}"
+  [ "${lines[0]}" = "fleet='noglob fleet'" ]
   [ "${lines[1]}" = "no demo" ]
   [ "${lines[2]}" = 0 ]
 }
@@ -1350,14 +1350,14 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   export PATH="$BATS_TEST_TMPDIR:$PATH"
   "$LISTER" device list > /dev/null
   run bash -c "$("$LISTER" completion bash)"'
-    COMP_LINE="cim device ls --status=ad" COMP_POINT=${#COMP_LINE}
-    COMP_WORDS=(cim device ls --status = ad) COMP_CWORD=5
-    _cim_complete; printf "%s\n" "${COMPREPLY[@]}"'
+    COMP_LINE="fleet device ls --status=ad" COMP_POINT=${#COMP_LINE}
+    COMP_WORDS=(fleet device ls --status = ad) COMP_CWORD=5
+    _fleet_complete; printf "%s\n" "${COMPREPLY[@]}"'
   [ "$output" = $'adopted' ]
   run bash -c "$("$LISTER" completion bash)"'
-    COMP_LINE="cim device ls --sta" COMP_POINT=${#COMP_LINE}
-    COMP_WORDS=(cim device ls --sta) COMP_CWORD=3
-    _cim_complete; printf "%s\n" "${COMPREPLY[@]}"'
+    COMP_LINE="fleet device ls --sta" COMP_POINT=${#COMP_LINE}
+    COMP_WORDS=(fleet device ls --sta) COMP_CWORD=3
+    _fleet_complete; printf "%s\n" "${COMPREPLY[@]}"'
   [ "$output" = $'--status=' ]
 }
 

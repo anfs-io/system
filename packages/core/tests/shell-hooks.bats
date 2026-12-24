@@ -181,11 +181,11 @@ OUT
   script <<'SH'
 early() { echo "early:$#"; }
 late() { printf '<%s>' "$@"; echo; }
-anfs_hook_add fnox.loaded early
-anfs_hook_run --once fnox.loaded "a b" "it's" 'say "hi"' '$HOME' '' "two
+anfs_hook_add secrets.loaded early
+anfs_hook_run --once secrets.loaded "a b" "it's" 'say "hi"' '$HOME' '' "two
 lines"
-anfs_hook_add fnox.loaded late
-anfs_hook_add fnox.loaded late
+anfs_hook_add secrets.loaded late
+anfs_hook_add secrets.loaded late
 anfs_hook_run --once tool.ready
 anfs_hook_add tool.ready early
 anfs_hook_add tool.never late

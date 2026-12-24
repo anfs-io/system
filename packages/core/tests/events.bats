@@ -157,8 +157,8 @@ ev() {
   [ "$(attr machine .actor)" = claude:2e9431a0 ]
   emit CLAUDECODE=1 a.b 3
   [ "$(attr machine .actor)" = claude ]
-  emit AI_AGENT=opencode_1-2_agent a.b 4
-  [ "$(attr machine .actor)" = opencode ]
+  emit AI_AGENT=acme_1-2_agent a.b 4
+  [ "$(attr machine .actor)" = acme ]
   emit ANFS_ACTOR=bot:7 CLAUDECODE=1 a.b 5
   [ "$(attr machine .actor)" = bot:7 ]
   emit ANFS_AS=acme/tech/maintainer a.b 6
@@ -209,7 +209,7 @@ ev() {
   emit "ANFS_ACTOR=x:$(printf 'y%.0s' {1..130})" a.b 3
   [ "$(attr machine .actor)" = shell:tester ]
   # detected, but not valid: the next way, and shell at the end
-  emit AI_AGENT=OpenCode a.b 4
+  emit AI_AGENT=Acme a.b 4
   [ "$(attr machine .actor)" = shell:tester ]
   emit 'USER=a b' a.b 5
   [ "$(attr machine .actor)" = shell ]
@@ -293,7 +293,7 @@ canonical() {
 @test "emit: ANFS_EVENT_SPOOL (a run's spool) gets the line, both scopes and --machine; the log gets nothing" {
   SP="$T/run/events"
   cd "$SRC/spaces/tech"
-  run emit ANFS_EVENT_SPOOL="$SP" ANFS_ACTOR=claude:89abcdef report.closed r-1 to=file
+  run emit ANFS_EVENT_SPOOL="$SP" ANFS_ACTOR=acme-agent:89abcdef report.closed r-1 to=file
   [ "$status" -eq 0 ] && [ -z "$output" ]
   run emit ANFS_EVENT_SPOOL="$SP/" --machine source.updated core
   [ "$status" -eq 0 ] && [ -z "$output" ]
@@ -305,7 +305,7 @@ canonical() {
   [ "$(cat "$SP"/machine/*.jsonl | wc -l | tr -d ' ')" = 2 ]
   f=$(ls "$SP"/acmetech22/*.jsonl)
   [ "${f##*/}" = "$(yq -p json -oy -r .time "$f" | cut -c1-7).jsonl" ]
-  [ "$(yq -p json -oy -r '.actor + " " + .source + " " + .type' "$f")" = "claude:89abcdef /anfs/spaces/acmetech22 io.anfs.report.closed" ]
+  [ "$(yq -p json -oy -r '.actor + " " + .source + " " + .type' "$f")" = "acme-agent:89abcdef /anfs/spaces/acmetech22 io.anfs.report.closed" ]
   # off still wins
   run emit ANFS_EVENT_LOG=off ANFS_EVENT_SPOOL="$SP" a.b y
   [ "$(cat "$SP"/machine/*.jsonl | wc -l | tr -d ' ')" = 2 ]
@@ -342,7 +342,7 @@ some_events() {
   cd "$SRC/spaces/tech"
   emit ANFS_EVENT_TEST_MS=1761464000000 report.closed r-1 commit=abc   # 2025-10-26
   emit ANFS_EVENT_TEST_MS=1761364000000 report.created r-1               # 2025-10-24
-  emit ANFS_EVENT_TEST_MS=1762064000000 ANFS_ACTOR=claude:1 report.created r-2   # 2025-11-02
+  emit ANFS_EVENT_TEST_MS=1762064000000 ANFS_ACTOR=acme-agent:1 report.created r-2   # 2025-11-02
   cd "$HOME/spaces/acme"
   emit ANFS_EVENT_TEST_MS=1761414000000 space.made acme
   cd "$T/out"
@@ -358,7 +358,7 @@ some_events() {
     $'2025-10-25T17:40:00Z space.made\tacme\tacme\tshell:tester' \
     $'2025-10-26T07:33:20Z report.closed\tr-1\tacme/tech\tshell:tester' \
     $'2025-10-27T11:20:00Z other.thing\th\tmachine\tshell:tester as maintainer' \
-    $'2025-11-02T06:13:20Z report.created\tr-2\tacme/tech\tclaude:1')" ]
+    $'2025-11-02T06:13:20Z report.created\tr-2\tacme/tech\tacme-agent:1')" ]
   run ev ls --all
   [ "${#lines[@]}" -eq 5 ]
   run ev ls --json
@@ -376,9 +376,9 @@ some_events() {
   [ "${#lines[@]}" -eq 2 ]
   run ev ls --subject r-1
   [ "${#lines[@]}" -eq 2 ]
-  run ev ls --by 'claude:*'
+  run ev ls --by 'acme-agent:*'
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *r-2* ]]
-  run ev ls --actor 'claude:1' --json
+  run ev ls --actor 'acme-agent:1' --json
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == '{"specversion":"1.0"'*'"subject":"r-2"'* ]]
   run ev ls '--type=^report.*' --subject='?' --columns=subject,type
   [ "$output" = $'h\tother.thing io.anfs.other.thing' ]
@@ -544,7 +544,7 @@ stdin: {}" ]
   run clean anfs __complete event ls --subject=
   [[ "$output" == *"--subject=r-1"* && "$output" == *"--subject=r-2"* ]]
   run clean anfs __complete event ls --actor=
-  [[ "$output" == *"--actor=claude:1"* ]]
+  [[ "$output" == *"--actor=acme-agent:1"* ]]
   run clean anfs __complete event ls ""
   [[ "$output" == *acme/tech* && "$output" == *"acme/"* ]]
 }

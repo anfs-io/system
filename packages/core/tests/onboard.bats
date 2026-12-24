@@ -3,7 +3,7 @@
 # commands in a temp $HOME. The steps come from a fixture source (demo) whose packages declare
 # them the way any package does; `ppm install` is stubbed (it records the package as installed and
 # records nothing else), `ppm __onboard` is the real one. No network.
-# The steps real packages bring (git, ssh, vsm) are tested where they live, in the stack repo.
+# The steps real packages bring (git, ssh, secrets) are tested where they live, in the stack repo.
 # Run: bats packages/core/tests/
 
 load not
