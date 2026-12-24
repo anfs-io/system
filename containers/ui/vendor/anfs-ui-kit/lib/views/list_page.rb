@@ -106,7 +106,7 @@ module Views
   #   end
   #
   # A subclass gives row(record); and may give records (what is paged: default the filters' shown,
-  # in their order), body(rows) (a page's rows: groups), shell (the table's box), nothing (no row
+  # in their order) or paged (the page: a server's), body(rows) (a page's rows: groups), shell (the table's box), nothing (no row
   # matches), before(pager) and after(pager) (what comes before the table and after the pager).
   class ListTable < Phlex::HTML
     # key: a Sort column's key (sort: false, a header that does not sort); width: its classes
@@ -135,10 +135,9 @@ module Views
     end
 
     def view_template
-      list = records
-      return nothing if list.empty?
+      pager = paged
+      return nothing if pager.count.zero?
 
-      pager = Anfs::Pager.new(list, path: @path, params: @params)
       before(pager)
       phone_sort
       folding { shell(pager) }
@@ -154,6 +153,10 @@ module Views
     attr_reader :columns
 
     def records = @filters.shown
+
+    # The page shown (an Anfs::Pager): of records, which the page has whole; a list its server pages
+    # gives its source instead (Anfs::Pager.new(path:, params:) { |offset, limit| ... })
+    def paged = Anfs::Pager.of(records, path: @path, params: @params)
     def before(_pager) = nil
     def after(_pager) = nil
 

@@ -150,7 +150,7 @@ module Views
         rows = DsmUi.docs_ordered(@filters.apply)
         return p(class: "muted items-none") { "No document matches." } if rows.empty?
 
-        pager = Anfs::Pager.new(rows, path: DsmUi.at(paths, "/docs"), params: @params)
+        pager = Anfs::Pager.of(rows, path: DsmUi.at(paths, "/docs"), params: @params)
         div(class: "items-list overflow-hidden rounded-lg border border-border bg-background shadow-xs") do
           render RubyUI::Table.new(class: "docs-table table-fixed max-sm:block") do
             render RubyUI::TableHeader.new(class: "bg-muted/40 max-sm:hidden") do
@@ -215,7 +215,7 @@ module Views
         rows = @filters.apply
         return p(class: "muted items-none") { "No decision matches." } if rows.empty?
 
-        pager = Anfs::Pager.new(rows, path: DsmUi.at(paths, "/docs/decisions"), params: @params)
+        pager = Anfs::Pager.of(rows, path: DsmUi.at(paths, "/docs/decisions"), params: @params)
         div(class: "items-list overflow-hidden rounded-lg border border-border bg-background shadow-xs") do
           render RubyUI::Table.new(class: "decisions-table table-fixed max-sm:block") do
             render RubyUI::TableHeader.new(class: "bg-muted/40 max-sm:hidden") do

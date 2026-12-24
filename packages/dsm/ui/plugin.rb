@@ -28,9 +28,9 @@
 # The index is dsm's, on the host: this container never opens it (SQLite over a macOS bind mount
 # has no locking shared with the host's writer).
 # What the list does not show by default (done and dropped) is not rendered: it is a link away.
-# The list is paged here too (anfs-i1rk: the ui's Anfs::Pager over the filtered list), not by dsm:
-# dsm list has no limit or offset, and paging there would save nothing: the bar's counts and the
-# groups need every item whole.
+# The list is paged here too (anfs-i1rk: the ui's Anfs::Pager.of the filtered list), not by dsm:
+# dsm list pages (--limit, --offset: anfs-gptfs Q18), but the bar's counts, the groups and the
+# derived orders (state's board order, waiting, updated) need every item whole.
 require_relative "lib/dsm_ui"
 
 # Its entries in the ui's rail (anfs/ui 0.25, anfs-nqwgb): Items and Documents in Work, each with its
@@ -146,7 +146,7 @@ Anfs::Plugin.define("items", label: "Items") do
     r.get "search" do
       query = r.params["q"].to_s.strip[0, Anfs::Facets::QUERY_MAX]
       words = DsmUi.search_words(query)
-      # a page of SEARCH_LIMIT rows: dsm search pages, {rows, next_cursor} (DsmUi.page_rows)
+      # a page of SEARCH_LIMIT rows: dsm search pages, the SDK's Page (DsmUi.page_rows)
       search = ->(anfs, repo) { anfs.dsm.search(word: words, repo:, limit: DsmUi::SEARCH_LIMIT.to_s) }
       tag = ->(row, repo) { DsmUi.with_repo(row, repo) }
       result = if words.empty? || project.nil? then nil

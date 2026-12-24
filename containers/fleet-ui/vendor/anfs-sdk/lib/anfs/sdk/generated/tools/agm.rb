@@ -197,11 +197,14 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-        #   result is then {rows, next_cursor}
+        #   result is then {rows, total, offset, next_cursor}
         # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+        # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+        #   not with after)
         # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
         #   argument [pattern...])
-        # @return [Array<UnhandledResult>] a row each: the fields are UnhandledResult's
+        # @return [Array<UnhandledResult>, Anfs::SDK::Page] a row each: the fields are UnhandledResult's;
+        # given limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def unhandled(
@@ -216,6 +219,7 @@ module Anfs
           columns: nil,
           limit: nil,
           after: nil,
+          offset: nil,
           pattern: nil,
           &
         )
@@ -231,6 +235,7 @@ module Anfs
             "columns" => columns,
             "limit" => limit,
             "after" => after,
+            "offset" => offset,
             "pattern" => pattern
           }
           call("agm.unhandled", params, &)
@@ -263,11 +268,14 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-        #   result is then {rows, next_cursor}
+        #   result is then {rows, total, offset, next_cursor}
         # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+        # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+        #   not with after)
         # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
         #   argument [pattern...])
-        # @return [Array<RulesResult>] a row each: the fields are RulesResult's
+        # @return [Array<RulesResult>, Anfs::SDK::Page] a row each: the fields are RulesResult's; given limit,
+        # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def rules(
@@ -286,6 +294,7 @@ module Anfs
           columns: nil,
           limit: nil,
           after: nil,
+          offset: nil,
           pattern: nil,
           &
         )
@@ -305,6 +314,7 @@ module Anfs
             "columns" => columns,
             "limit" => limit,
             "after" => after,
+            "offset" => offset,
             "pattern" => pattern
           }
           call("agm.rules", params, &)
@@ -507,11 +517,14 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, next_cursor}
+          #   result is then {rows, total, offset, next_cursor}
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
@@ -532,6 +545,7 @@ module Anfs
             columns: nil,
             limit: nil,
             after: nil,
+            offset: nil,
             pattern: nil,
             &
           )
@@ -553,6 +567,7 @@ module Anfs
               "columns" => columns,
               "limit" => limit,
               "after" => after,
+              "offset" => offset,
               "pattern" => pattern
             }
             call("agm.harness.list", params, &)
@@ -655,11 +670,14 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, next_cursor}
+          #   result is then {rows, total, offset, next_cursor}
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
@@ -679,6 +697,7 @@ module Anfs
             columns: nil,
             limit: nil,
             after: nil,
+            offset: nil,
             pattern: nil,
             &
           )
@@ -699,6 +718,7 @@ module Anfs
               "columns" => columns,
               "limit" => limit,
               "after" => after,
+              "offset" => offset,
               "pattern" => pattern
             }
             call("agm.session.list", params, &)
@@ -1072,10 +1092,13 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, next_cursor}
+          #   result is then {rows, total, offset, next_cursor}
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
           # @param spec [String, Numeric] (the argument [spec])
-          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
@@ -1091,6 +1114,7 @@ module Anfs
             columns: nil,
             limit: nil,
             after: nil,
+            offset: nil,
             spec: nil,
             &
           )
@@ -1107,6 +1131,7 @@ module Anfs
               "columns" => columns,
               "limit" => limit,
               "after" => after,
+              "offset" => offset,
               "spec" => spec
             }
             call("agm.mcp.list", params, &)
@@ -1183,11 +1208,14 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, next_cursor}
+          #   result is then {rows, total, offset, next_cursor}
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
@@ -1203,6 +1231,7 @@ module Anfs
             columns: nil,
             limit: nil,
             after: nil,
+            offset: nil,
             pattern: nil,
             &
           )
@@ -1219,6 +1248,7 @@ module Anfs
               "columns" => columns,
               "limit" => limit,
               "after" => after,
+              "offset" => offset,
               "pattern" => pattern
             }
             call("agm.guard.list", params, &)
@@ -1348,11 +1378,14 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, next_cursor}
+          #   result is then {rows, total, offset, next_cursor}
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
@@ -1367,6 +1400,7 @@ module Anfs
             columns: nil,
             limit: nil,
             after: nil,
+            offset: nil,
             pattern: nil,
             &
           )
@@ -1382,6 +1416,7 @@ module Anfs
               "columns" => columns,
               "limit" => limit,
               "after" => after,
+              "offset" => offset,
               "pattern" => pattern
             }
             call("agm.skip.list", params, &)
@@ -1441,11 +1476,14 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, next_cursor}
+          #   result is then {rows, total, offset, next_cursor}
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
@@ -1459,6 +1497,7 @@ module Anfs
             columns: nil,
             limit: nil,
             after: nil,
+            offset: nil,
             pattern: nil,
             &
           )
@@ -1473,6 +1512,7 @@ module Anfs
               "columns" => columns,
               "limit" => limit,
               "after" => after,
+              "offset" => offset,
               "pattern" => pattern
             }
             call("agm.hook.list", params, &)
@@ -1575,11 +1615,14 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, next_cursor}
+          #   result is then {rows, total, offset, next_cursor}
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
@@ -1594,6 +1637,7 @@ module Anfs
             columns: nil,
             limit: nil,
             after: nil,
+            offset: nil,
             pattern: nil,
             &
           )
@@ -1609,6 +1653,7 @@ module Anfs
               "columns" => columns,
               "limit" => limit,
               "after" => after,
+              "offset" => offset,
               "pattern" => pattern
             }
             call("agm.config.list", params, &)
@@ -1730,10 +1775,13 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, next_cursor}
+          #   result is then {rows, total, offset, next_cursor}
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
           # @param range [String, Numeric] (the argument [range])
-          # @return [Array<DiffResult>] a row each: the fields are DiffResult's
+          # @return [Array<DiffResult>, Anfs::SDK::Page] a row each: the fields are DiffResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def diff(
@@ -1747,6 +1795,7 @@ module Anfs
             columns: nil,
             limit: nil,
             after: nil,
+            offset: nil,
             range: nil,
             &
           )
@@ -1761,6 +1810,7 @@ module Anfs
               "columns" => columns,
               "limit" => limit,
               "after" => after,
+              "offset" => offset,
               "range" => range
             }
             call("agm.git.diff", params, &)
@@ -1782,11 +1832,14 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, next_cursor}
+          #   result is then {rows, total, offset, next_cursor}
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<StatusResult>] a row each: the fields are StatusResult's
+          # @return [Array<StatusResult>, Anfs::SDK::Page] a row each: the fields are StatusResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def status(
@@ -1799,6 +1852,7 @@ module Anfs
             columns: nil,
             limit: nil,
             after: nil,
+            offset: nil,
             pattern: nil,
             &
           )
@@ -1812,6 +1866,7 @@ module Anfs
               "columns" => columns,
               "limit" => limit,
               "after" => after,
+              "offset" => offset,
               "pattern" => pattern
             }
             call("agm.git.status", params, &)
@@ -1921,10 +1976,13 @@ module Anfs
             # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
             # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
             # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-            #   result is then {rows, next_cursor}
+            #   result is then {rows, total, offset, next_cursor}
             # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+            #   not with after)
             # @param name [String, Numeric] (the argument [name])
-            # @return [Array<ListResult>] a row each: the fields are ListResult's
+            # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+            # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
             #   is then {"exit" => 0}
             def list(
@@ -1947,6 +2005,7 @@ module Anfs
               columns: nil,
               limit: nil,
               after: nil,
+              offset: nil,
               name: nil,
               &
             )
@@ -1970,6 +2029,7 @@ module Anfs
                 "columns" => columns,
                 "limit" => limit,
                 "after" => after,
+                "offset" => offset,
                 "name" => name
               }
               call("agm.git.history.list", params, &)
@@ -2054,11 +2114,14 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, next_cursor}
+          #   result is then {rows, total, offset, next_cursor}
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
@@ -2080,6 +2143,7 @@ module Anfs
             columns: nil,
             limit: nil,
             after: nil,
+            offset: nil,
             pattern: nil,
             &
           )
@@ -2102,6 +2166,7 @@ module Anfs
               "columns" => columns,
               "limit" => limit,
               "after" => after,
+              "offset" => offset,
               "pattern" => pattern
             }
             call("agm.run.list", params, &)
@@ -2236,10 +2301,13 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, next_cursor}
+          #   result is then {rows, total, offset, next_cursor}
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
           # @param space_arg [String, Numeric] (the argument [space])
-          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
@@ -2262,6 +2330,7 @@ module Anfs
             columns: nil,
             limit: nil,
             after: nil,
+            offset: nil,
             space_arg: nil,
             &
           )
@@ -2285,6 +2354,7 @@ module Anfs
               "columns" => columns,
               "limit" => limit,
               "after" => after,
+              "offset" => offset,
               "space_arg" => space_arg
             }
             call("agm.message.list", params, &)
@@ -2579,11 +2649,14 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, next_cursor}
+          #   result is then {rows, total, offset, next_cursor}
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
@@ -2597,6 +2670,7 @@ module Anfs
             columns: nil,
             limit: nil,
             after: nil,
+            offset: nil,
             pattern: nil,
             &
           )
@@ -2611,6 +2685,7 @@ module Anfs
               "columns" => columns,
               "limit" => limit,
               "after" => after,
+              "offset" => offset,
               "pattern" => pattern
             }
             call("agm.work.list", params, &)
@@ -2777,10 +2852,13 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, next_cursor}
+          #   result is then {rows, total, offset, next_cursor}
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
           # @param job [String, Numeric] (required; the argument job)
-          # @return [Array<MergeResult>] a row each: the fields are MergeResult's
+          # @return [Array<MergeResult>, Anfs::SDK::Page] a row each: the fields are MergeResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def merge(
@@ -2800,6 +2878,7 @@ module Anfs
             columns: nil,
             limit: nil,
             after: nil,
+            offset: nil,
             &
           )
             params = {
@@ -2818,6 +2897,7 @@ module Anfs
               "columns" => columns,
               "limit" => limit,
               "after" => after,
+              "offset" => offset,
               "job" => job
             }
             call("agm.work.merge", params, &)
@@ -2942,11 +3022,14 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, next_cursor}
+          #   result is then {rows, total, offset, next_cursor}
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
@@ -2962,6 +3045,7 @@ module Anfs
             columns: nil,
             limit: nil,
             after: nil,
+            offset: nil,
             pattern: nil,
             &
           )
@@ -2978,6 +3062,7 @@ module Anfs
               "columns" => columns,
               "limit" => limit,
               "after" => after,
+              "offset" => offset,
               "pattern" => pattern
             }
             call("agm.interaction.list", params, &)
@@ -3040,11 +3125,14 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, next_cursor}
+          #   result is then {rows, total, offset, next_cursor}
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<ConfigResult>] a row each: the fields are ConfigResult's
+          # @return [Array<ConfigResult>, Anfs::SDK::Page] a row each: the fields are ConfigResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def config(
@@ -3064,6 +3152,7 @@ module Anfs
             columns: nil,
             limit: nil,
             after: nil,
+            offset: nil,
             pattern: nil,
             &
           )
@@ -3084,6 +3173,7 @@ module Anfs
               "columns" => columns,
               "limit" => limit,
               "after" => after,
+              "offset" => offset,
               "pattern" => pattern
             }
             call("agm.validate.config", params, &)
@@ -3112,10 +3202,13 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, next_cursor}
+          #   result is then {rows, total, offset, next_cursor}
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
           # @param name [String, Numeric, Array<String, Numeric>] (the argument [name...])
-          # @return [Array<InstalledResult>] a row each: the fields are InstalledResult's
+          # @return [Array<InstalledResult>, Anfs::SDK::Page] a row each: the fields are InstalledResult's;
+          # given limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def installed(
@@ -3135,6 +3228,7 @@ module Anfs
             columns: nil,
             limit: nil,
             after: nil,
+            offset: nil,
             name: nil,
             &
           )
@@ -3155,6 +3249,7 @@ module Anfs
               "columns" => columns,
               "limit" => limit,
               "after" => after,
+              "offset" => offset,
               "name" => name
             }
             call("agm.validate.installed", params, &)

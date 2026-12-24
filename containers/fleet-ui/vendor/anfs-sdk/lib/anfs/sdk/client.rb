@@ -85,7 +85,7 @@ module Anfs
         end
         server_version if version_check?
         result = send_request(method, params, &)
-        block_given? ? result : typed(method, result)
+        block_given? ? result : typed(method, result, params)
       end
 
       # Ends what the transport holds open: an exec: pipe's process, a socket's connection
@@ -101,12 +101,16 @@ module Anfs
       private
 
       # A result as its method's result class, when the schema declares one (RESULTS: a list's
-      # is [class])
-      def typed(method, value)
+      # is [class]); a list's page (limit, after or offset given) a Page of them, which reads the
+      # next by the same call after its cursor
+      def typed(method, value, params = {})
         result = RESULTS[method]
         return value unless result
+        return result.from(value) unless result.is_a?(Array)
+        return result.first.many(value) unless Page.page?(value)
 
-        result.is_a?(Array) ? result.first.many(value) : result.from(value)
+        rest = params.to_h.transform_keys(&:to_s).except("offset", "after")
+        Page.from(value, row: result.first) { |cursor| call(method, rest.merge("after" => cursor)) }
       end
 
       def send_request(method, params, &block)
