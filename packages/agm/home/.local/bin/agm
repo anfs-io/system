@@ -208,10 +208,10 @@ can sync what it reads, not run its agents: its package ships no
 with --all, available (a source has it, not installed)" --alias ls --grant read \
   --opt "-a --all: Also those the sources have, not installed" \
   --example "agm harness ls" \
-  --table "HARNESS:harness STATUS:status PACKAGE:package VERSION:version :title :command :adapter :skills{} :instructions{} :mcp{} :hooks{}"
+  --table "HARNESS:harness STATUS:status PACKAGE:package VERSION:version :title :command :adapter :skills{} :instructions{} :mcp{} :hooks{} :contracts[] :priority#"
 cli_cmd "harness show" "One harness: its package, its adapter, what it reads where" --arg "harness" --grant read \
   --example "agm harness show <harness>" \
-  --detail "harness:Name status title package version command adapter skills{} instructions{} mcp{} hooks{}"
+  --detail "harness:Name status title package version command adapter skills{} instructions{} mcp{} hooks{} contracts[] priority#"
 
 cli_group session "The sessions on the session host: agm's, by friendly name"
 cli_cmd "session list" "agm's sessions on the session host, by friendly name
@@ -228,13 +228,14 @@ session attach takes either, or a space's path for its coordinator's" --alias ls
 cli_cmd "session show" "One session, or a space's coordinator: who holds it, since when
 
 A session (its friendly name or the host's): its space, harness, host,
-status, and whether it holds its space's coordinator. A space's path: its
-coordinator's lease (lib/anfs/lease.sh): the holder (an actor), its status
-(listening, working: live; free, expired, dead: takeable), the session
+status, and whether it holds its space's coordinator. A space's path: the
+harness whose sessions take its coordinator (the cascade: agm help
+coordinator) and its lease (lib/anfs/lease.sh): the holder (an actor), its
+status (listening, working: live; free, expired, dead: takeable), the session
 holding it when agm started that one, since and renewed; none given, the
 space at .'s. Exit 0 when found (a space: its coordinator is live), 1 not" --arg "[session]" --grant read \
   --example "agm session show anfs" --example "agm session show anfs/marketing/2 --json" \
-  --detail "session:Session name space harness host coordinator status since model holder_session pid kind renewed claim ttl# work_ttl# listener space_id"
+  --detail "session:Session name space harness harness_from host coordinator status since model holder_session pid kind renewed claim ttl# work_ttl# listener space_id"
 cli_cmd "session attach" "Join a session at your terminal (a space: its coordinator's)
 
 Join a live session at this terminal, through the session host (herdr-core:
@@ -500,7 +501,9 @@ cli_help_epilogue() { echo "agm help coordinator: a space's coordinator; agm hel
 # --- the harnesses (packages with meta.harness, and their adapters) -----------------------------
 
 # The harness packages, a line each, tab-separated: name status package version title command
-# adapter skills instructions mcp hooks (the last four compact JSON; - for none). <all>: those not
+# adapter skills instructions mcp hooks (those four compact JSON; - for none), contracts (the
+# contracts it meets, meta.harness.contracts: coordinate; space-separated) and priority
+# (meta.harness.priority, 0 when none: which one coordinates where nothing chooses). <all>: those not
 # installed too. From one `ppm list --meta harness --json`; meta.skills from a second (the folders
 # psm and wsm already read)
 _agm_harness_rows() {
@@ -525,7 +528,9 @@ _agm_harness_rows() {
     [($h.name // ($p | sub(".*/"; ""))), (.status // "available"), $p, (.version // "-"), ($h.title // "-"),
      ($h.command // "-"), ($p | sub(".*/"; "")),
      (([$sk[] | select(.package == $p) | .value | from_json] | .[0]) // {} | to_json(0)),
-     (($h.instructions // {}) | to_json(0)), (($h.mcp // {}) | to_json(0)), (($h.hooks // {}) | to_json(0))] | join(strenv(US))' <<< "$json" 2>/dev/null || true
+     (($h.instructions // {}) | to_json(0)), (($h.mcp // {}) | to_json(0)), (($h.hooks // {}) | to_json(0)),
+     ((($h.contracts // []) | select(tag == "!!seq") | map(select(tag == "!!str")) | join(" ")) // ""),
+     ((($h.priority // 0) | select(tag == "!!int")) // 0 | tostring)] | join(strenv(US))' <<< "$json" 2>/dev/null || true
 }
 
 # A package's adapters' directory, into REPLY: AGM_ADAPTERS/<package> when set, else
@@ -543,10 +548,10 @@ _agm_adapter() {
 
 # Each harness as an anfs_row of harness list, into AGM_H (name -> row) and AGM_HN (names, in order)
 _agm_harnesses() {
-  local all="${1:-false}" name st pkg ver title cmd pn sk ins mcp hooks adapter
+  local all="${1:-false}" name st pkg ver title cmd pn sk ins mcp hooks con pri adapter
   declare -gA AGM_H=() AGM_HPKG=() AGM_HCMD=()
   AGM_HN=()
-  while IFS="$ANFS_US" read -r name st pkg ver title cmd pn sk ins mcp hooks; do
+  while IFS="$ANFS_US" read -r name st pkg ver title cmd pn sk ins mcp hooks con pri; do
     [[ -n "$name" ]] || continue
     [[ "$title" != - ]] || title=""
     [[ "$cmd" != - ]] || cmd=""
@@ -555,7 +560,7 @@ _agm_harnesses() {
       if _agm_adapter "$pn"; then adapter="$REPLY"; st=ok; else st=no-adapter; fi
       if [[ -n "$cmd" ]] && ! command -v "$cmd" >/dev/null 2>&1; then st=missing; fi
     fi
-    AGM_H[$name]=$(anfs_row "$name" "$st" "$pkg" "$ver" "$title" "$cmd" "$adapter" "$sk" "$ins" "$mcp" "$hooks")
+    AGM_H[$name]=$(anfs_row "$name" "$st" "$pkg" "$ver" "$title" "$cmd" "$adapter" "$sk" "$ins" "$mcp" "$hooks" "$con" "${pri:-0}")
     AGM_HPKG[$name]="$pn" AGM_HCMD[$name]="$cmd"
     AGM_HN+=("$name")
   done < <(_agm_harness_rows "$all")
@@ -568,10 +573,12 @@ cmd_harness_list() {
 }
 
 cmd_harness_show() {
-  local name st pkg ver title cmd adapter sk ins mcp hooks
+  local name st pkg ver title cmd adapter sk ins mcp hooks con pri
+  local -a cons=()
   _agm_harnesses true
   [[ -n "${AGM_H[$1]:-}" ]] || anfs_die_next "agm harness ls --all" "no harness $1 (no package says it is one)"
-  IFS="$ANFS_US" read -r name st pkg ver title cmd adapter sk ins mcp hooks <<< "${AGM_H[$1]}"
+  IFS="$ANFS_US" read -r name st pkg ver title cmd adapter sk ins mcp hooks con pri <<< "${AGM_H[$1]}"
+  read -r -a cons <<< "$con"
   anfs_field harness "$name"
   anfs_field status "$st"
   anfs_field title "$title"
@@ -583,6 +590,8 @@ cmd_harness_show() {
   _agm_json_field instructions "$ins"
   _agm_json_field mcp "$mcp"
   _agm_json_field hooks "$hooks"
+  anfs_items contracts ${cons[@]+"${cons[@]}"}
+  anfs_field priority "${pri:-0}"
   anfs_detail
 }
 
@@ -634,7 +643,7 @@ _agm_drift_rows() {
   _agm_harnesses false
   _agm_instructions; file="$REPLY"
   for n in ${AGM_HN[@]+"${AGM_HN[@]}"}; do
-    IFS="$ANFS_US" read -r name st pkg ver title cmd adapter sk ins mcp hooks <<< "${AGM_H[$n]}"
+    IFS="$ANFS_US" read -r name st pkg ver title cmd adapter sk ins mcp hooks _ <<< "${AGM_H[$n]}"
     # instructions: the person's file, where this harness reads a user's
     rel=$(yq -p json -oy -r '.user // ""' <<< "${ins:-null}" 2>/dev/null) || rel=""
     if [[ -z "$rel" ]]; then
@@ -1032,7 +1041,7 @@ The space's space.yml says how:
 
   agm:
     coordinator:
-      harness: claude         # whose sessions take it; none: no session does
+      harness: <harness>      # whose sessions take it (agm harness ls); none
       wake: [approval.requested, "run.*"]
       window: 5s
       model: <the harness's name for one>   # its headless runs' (rules')
@@ -1041,6 +1050,14 @@ The space's space.yml says how:
       queue: 10               # its runs waiting
       tools: [Read, "Bash(git status:*)"]   # its runs' permission rules
       disallowed_tools: [WebFetch]
+
+Whose sessions take it cascades: the space's harness:, else its parent
+space's, and so on up to its root space, else this machine's
+AGM_COORDINATOR_HARNESS, else the installed harness whose package meets the
+coordinate contract (meta.harness.contracts) at the highest
+meta.harness.priority (a tie: none, the setting says which). agm session
+show <space> says which, and from where; wsm install records it for the
+harnesses' adapters.
 
 anfsd's rules (anfsd: rules:) wake the coordinator: each matching event
 starts a headless run with the rule's prompt (wake: coordinator; a rule's
@@ -1122,6 +1139,10 @@ package.yml, and ships its adapter:
       name: <name>                          # what agm.coordinator's harness: names
       title: <its product name>
       command: <program on PATH>
+      contracts: [coordinate]               # what it meets: coordinate, it can
+                                            # hold a space's coordinator
+      priority: <n>                         # the highest coordinates where
+                                            # nothing chooses (agm help coordinator)
       instructions: {user: ~/<file>, project: <file>}
       mcp: {project: <file>}
       hooks: {user: ~/<file>}
@@ -1518,7 +1539,7 @@ _agm_hook_rows() {
     while IFS=$'\t' read -r ev acts from; do
       [[ -n "$ev" && "$acts" != off ]] || continue
       for n in ${AGM_HN[@]+"${AGM_HN[@]}"}; do
-        IFS="$ANFS_US" read -r name st pkg ver title cmd adapter sk ins mcp hooks <<< "${AGM_H[$n]}"
+        IFS="$ANFS_US" read -r name st pkg ver title cmd adapter sk ins mcp hooks _ <<< "${AGM_H[$n]}"
         [[ -n "$adapter" ]] || continue
         evs=$(jq -r '(.events // []) | join(" ")' <<< "${hooks:-{\}}" 2>/dev/null) || evs=""
         [[ " $evs " == *" $ev "* ]] || anfs_row "$name" hooks "$s" unsupported "$ev ($acts, $from): $name cannot run it" "$s"

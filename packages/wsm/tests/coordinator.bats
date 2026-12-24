@@ -105,8 +105,8 @@ EOF
 
 @test "unknown keys or values warn and are recorded as none" {
   local y
-  for y in '{harness: claude, colour: red}' '{harness: acme-agent}' \
-           'acme-agent' '{harness: claude, arm: later}' \
+  for y in '{harness: claude, colour: red}' '{harness: Acme_Agent}' \
+           '"two words"' '{harness: claude, arm: later}' \
            '{harness: claude, wake: report.created}' '{harness: claude, window: soon}'; do
     space_def acme <<<"id: acmeroot22"$'\n'"agm: {coordinator: $y}"
     run wsm install acme
@@ -114,6 +114,58 @@ EOF
     [[ "$output" == *"acme: agm.coordinator: "*"treated as none"* ]] || { echo "$y: $output"; false; }
     [ "$(cat "$P")" = none ] || { echo "$y"; false; }
   done
+}
+
+@test "the harness by the cascade: the space's (any harness's name), its parent space's, the machine's (agm), wsm's fallback without agm" {
+  # the space's own: any harness's name, in the map or alone
+  space_def acme <<<$'id: acmeroot22\nagm: {coordinator: {harness: acme-agent, arm: task}}'
+  wsm install acme >/dev/null
+  [ "$(cat "$P")" = "acme-agent task" ]
+  space_def acme <<<$'id: acmeroot22\nagm: {coordinator: acme-agent}'
+  wsm install acme >/dev/null
+  [ "$(cat "$P")" = "acme-agent hooks" ] && [ "$(ls_field acme coordinator)" = ok ]
+  # a subspace that states none takes its parent's; its own wins
+  space_def acme team <<<$'id: acmeteam22'
+  local T="$ANFS_STATE_HOME/leases/acmeteam22/coordinator.policy"
+  wsm install acme/team >/dev/null
+  [ "$(cat "$T")" = "acme-agent hooks" ]
+  run wsm show acme/team
+  [[ "$output" == *$'  coordinator: acme-agent  # acme\'s space.yml\n'* ]] || { echo "$output"; false; }
+  space_def acme team <<<$'id: acmeteam22\nagm: {coordinator: {harness: none}}'
+  wsm install acme/team >/dev/null
+  [ "$(cat "$T")" = none ]
+  # none stated on the path: the machine's, as agm says (asked at install, not by ls)
+  space_def acme <<<$'id: acmeroot22'
+  mkdir -p "$HOME/.local/bin"
+  cat > "$HOME/.local/bin/agm" <<EOF
+#!/bin/sh
+echo "\$1" >> "$BATS_TEST_TMPDIR/agm.asked"
+case "\$1" in
+  __coordinator_harness) cat "$BATS_TEST_TMPDIR/agm.harness" ;;
+  __mcp_servers) cat >/dev/null; echo '[]' ;;
+  *) cat >/dev/null ;;
+esac
+EOF
+  chmod +x "$HOME/.local/bin/agm"
+  echo other-agent > "$BATS_TEST_TMPDIR/agm.harness"
+  wsm install acme >/dev/null
+  [ "$(cat "$P")" = "other-agent hooks" ]
+  : > "$BATS_TEST_TMPDIR/agm.asked"
+  [ "$(ls_field acme coordinator)" = ok ]
+  ! grep -q __coordinator_harness "$BATS_TEST_TMPDIR/agm.asked"
+  run wsm show acme
+  [[ "$output" == *$'  coordinator: other-agent  # agm\'s (agm __coordinator_harness)\n'* ]] || { echo "$output"; false; }
+  # the machine's none (no harness meets the contract): none; a word that is no name: none
+  echo none > "$BATS_TEST_TMPDIR/agm.harness"
+  wsm install acme >/dev/null
+  [ "$(cat "$P")" = none ]
+  echo 'Not A Name' > "$BATS_TEST_TMPDIR/agm.harness"
+  wsm install acme >/dev/null
+  [ "$(cat "$P")" = none ]
+  # no agm: wsm's fallback, as before agm chose
+  rm "$HOME/.local/bin/agm"
+  wsm install acme >/dev/null
+  [ "$(cat "$P")" = "claude hooks" ]
 }
 
 @test "a space with no id has no coordinator: nothing recorded, no note; a dry run records nothing" {

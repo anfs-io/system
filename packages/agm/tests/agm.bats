@@ -183,6 +183,77 @@ space() {
   [ "$status" -eq 1 ]
 }
 
+# Harnesses that say which contracts they meet and their priority (meta.harness.contracts,
+# .priority): h1 and h2 coordinate, h3 does not; the priorities given
+coordinating() {
+  harnesses
+  H1="${1:-10}" H2="${2:-20}" yq -p json -o json -I0 '(.[] | select(.package == "mine/h1") | .value) |= (from_json | .contracts = ["coordinate"] | .priority = (strenv(H1) | tonumber) | to_json(0))
+    | (.[] | select(.package == "mine/h2") | .value) |= (from_json | .contracts = ["coordinate", "other"] | .priority = (strenv(H2) | tonumber) | to_json(0))
+    | (.[] | select(.package == "mine/h3") | .value) |= (from_json | .priority = 99 | to_json(0))' "$FX/ppm-list-meta-harness.json" > "$FX/h.json"
+  mv "$FX/h.json" "$FX/ppm-list-meta-harness.json"
+}
+
+@test "harness show: the contracts it meets and its priority (0 when none); ls --json has them" {
+  coordinating
+  agm harness show h2
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'Contracts:\n  - coordinate\n  - other'* && "$output" == *"Priority: 20"* ]] || { echo "$output"; false; }
+  ANFS_TABLE= agm --json harness ls --all
+  [ "$(jq_ "$output" '[.[] | [.harness, .contracts, .priority]]')" = '[["h1",["coordinate"],10],["h2",["coordinate","other"],20],["h3",[],99]]' ] || { echo "$output"; false; }
+  harnesses
+  ANFS_TABLE= agm --json harness show h1
+  [ "$(jq_ "$output" '[.contracts, .priority]')" = '[[],0]' ] || { echo "$output"; false; }
+}
+
+@test "the machine's coordinator harness: the installed one meeting coordinate at the highest priority; AGM_COORDINATOR_HARNESS over it; a tie or none: none, said" {
+  coordinating 10 20
+  agm __coordinator_harness
+  [ "$status" -eq 0 ] && [ "$output" = h2 ]
+  # h3's 99 does not count: it does not meet the contract; nor does an available one
+  coordinating 30 20
+  agm __coordinator_harness
+  [ "$output" = h1 ]
+  AGM_COORDINATOR_HARNESS=h3 agm __coordinator_harness
+  [ "$output" = h3 ]
+  AGM_COORDINATOR_HARNESS=none agm __coordinator_harness
+  [ "$output" = none ]
+  echo 'AGM_COORDINATOR_HARNESS=h2' > "$HOME/.config/agm/agm.local.env"
+  agm __coordinator_harness
+  [ "$output" = h2 ]
+  rm "$HOME/.config/agm/agm.local.env"
+  AGM_COORDINATOR_HARNESS='Not one' agm __coordinator_harness
+  [ "$output" = none ] && [[ "$stderr" == *"is no harness's name"* ]]
+  coordinating 20 20
+  agm __coordinator_harness
+  [ "$output" = none ] && [[ "$stderr" == *"h1, h2 meet coordinate at the same priority: AGM_COORDINATOR_HARNESS says which"* ]] || { echo "$output $stderr"; false; }
+  harnesses
+  agm __coordinator_harness
+  [ "$output" = none ] && [[ "$stderr" == *"no installed harness meets the coordinate contract"* ]]
+  agm __coordinator_harness extra
+  [ "$status" -eq 64 ]
+}
+
+@test "session show <space>: the coordinator's harness by the cascade (its own, its parent's up to the root, the machine's) and who says it" {
+  coordinating 10 20
+  spike_spaces
+  ANFS_TABLE= agm --json session show acme/mkt
+  [ "$(jq_ "$output" '[.harness, .harness_from]')" = '["h2","the installed harnesses (meta.harness.contracts: coordinate)"]' ] || { echo "$output"; false; }
+  printf 'id: acmeid1234\nagm: {coordinator: {harness: h1}}\n' > "$SP/acme/space.yml"
+  ANFS_TABLE= agm --json session show acme/mkt
+  [ "$(jq_ "$output" '[.harness, .harness_from]')" = '["h1","acme"]' ] || { echo "$output"; false; }
+  printf 'id: mktid12345\nagm: {coordinator: none}\n' > "$SP/acme/mkt/space.yml"
+  agm session show acme/mkt
+  [[ "$output" == *$'Harness: none\nHarness from: acme/mkt'* ]] || { echo "$output"; false; }
+  printf 'id: mktid12345\nagm: {coordinator: {harness: h3, window: 5s}}\n' > "$SP/acme/mkt/space.yml"
+  ANFS_TABLE= agm --json session show acme/mkt
+  [ "$(jq_ "$output" '[.harness, .harness_from]')" = '["h3","acme/mkt"]' ]
+  AGM_COORDINATOR_HARNESS=h2 run --separate-stderr "$HOME/.local/bin/agm" --json session show acme </dev/null
+  [ "$(jq_ "$output" '.harness')" = '"h1"' ]
+  printf 'id: acmeid1234\n' > "$SP/acme/space.yml"
+  AGM_COORDINATOR_HARNESS=h2 run --separate-stderr "$HOME/.local/bin/agm" --json session show acme </dev/null
+  [ "$(jq_ "$output" '[.harness, .harness_from]')" = '["h2","AGM_COORDINATOR_HARNESS"]' ]
+}
+
 @test "validate installed: a host row per session host; the highest priority is the one agm uses, AGM_SESSION_HOST over it, a tie none" {
   host
   agm validate installed

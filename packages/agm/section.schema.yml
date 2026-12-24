@@ -24,18 +24,20 @@ properties:
     title: Coordinator
     description: >-
       The space's coordinator, its one standing position (agm help coordinator): whether a coding
-      agent's session takes it (holds its lease and listens for its events) and how (harness none:
-      no session does; takes effect at the next wsm install), and what its headless runs get when
+      agent's session takes it (holds its lease and listens for its events) and how (harness: a
+      harness's name, by the cascade; none: no session does; takes effect at the next wsm install), and what its headless runs get when
       anfsd's rules wake it (model, budget_usd, concurrency, queue, tools).
     type: object
     additionalProperties: false
     properties:
       harness:
         title: Harness
-        description: The coding agent whose sessions take it, or none.
+        description: >-
+          The harness whose sessions take it (agm harness ls), or none. Absent: its parent space's,
+          up to the root space's, then the machine's (AGM_COORDINATOR_HARNESS, else the installed
+          harness that meets the coordinate contract at the highest priority).
         type: string
-        enum: [claude, none]
-        default: claude
+        pattern: "^[a-z0-9][a-z0-9-]{0,31}$"
       wake:
         title: Wake on
         description: The event types that wake the coordinator (globs, approval.requested, run.*).

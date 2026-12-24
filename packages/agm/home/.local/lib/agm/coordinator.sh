@@ -65,6 +65,10 @@ _co_show() {
     _anfs_lease_epoch "$L_RENEWED"; _co_ago "$REPLY" "$now"; renewed="$REPLY"
   fi
   anfs_field space "$_CO_SPATH"
+  # whose sessions take it: the space's agm.coordinator.harness by the cascade, and who says so
+  _co_harness_of "$_CO_SPATH"
+  anfs_field harness "$REPLY"
+  anfs_field harness_from "$CO_HFROM"
   anfs_field coordinator "${L_ACTOR:--}"
   anfs_field status "$L_STATUS"
   anfs_field holder_session "$L_SESSION"
@@ -398,4 +402,84 @@ cmd___listen() {
       _anfs_log debug "wait: $_WL_SPACE's coordinator: $_WL_END"
       exit 1 ;;
   esac
+}
+
+# --- the coordinator's harness: whose sessions take a space's coordinator ------------------------
+#
+# A space's agm.coordinator.harness (a harness's name, or none), else its parent space's, and so on
+# up to its root space (the cascade is configuration only, anfs-wro23 Q5: every space's coordinator
+# is its own), else this machine's: AGM_COORDINATOR_HARNESS, else the installed harness whose
+# package says it meets the coordinate contract (meta.harness.contracts) with the highest
+# meta.harness.priority (a tie, or none: none, and the setting says which). agm names no harness.
+# wsm install records the answer for the harnesses' adapters (agm __coordinator_harness, below).
+
+CO_HARNESS_RE='^[a-z0-9][a-z0-9-]{0,31}$'
+
+# This machine's coordinator harness into REPLY (a harness's name, or none); CO_HFROM the layer
+# that says it, CO_HWARN why it is none when the machine meant one
+_co_harness_host() {
+  local want="${AGM_COORDINATOR_HARNESS:-}" n name st pkg ver title cmd adapter sk ins mcp hooks con pri top="" best="" tie=""
+  CO_HWARN=""
+  if [[ -n "$want" ]]; then
+    CO_HFROM="AGM_COORDINATOR_HARNESS"
+    if [[ "$want" == none || "$want" =~ $CO_HARNESS_RE ]]; then REPLY="$want"
+    else REPLY=none CO_HWARN="AGM_COORDINATOR_HARNESS=$want is no harness's name: none"
+    fi
+    return 0
+  fi
+  CO_HFROM="the installed harnesses (meta.harness.contracts: coordinate)"
+  _agm_harnesses false
+  for n in ${AGM_HN[@]+"${AGM_HN[@]}"}; do
+    IFS="$ANFS_US" read -r name st pkg ver title cmd adapter sk ins mcp hooks con pri <<< "${AGM_H[$n]}"
+    [[ " $con " == *" coordinate "* ]] || continue
+    [[ "$pri" =~ ^-?[0-9]+$ ]] || pri=0
+    if [[ -z "$top" ]] || (( pri > top )); then top="$pri" best="$name" tie=""
+    elif (( pri == top )); then tie+="${tie:+, }$name"
+    fi
+  done
+  if [[ -n "$tie" ]]; then
+    REPLY=none CO_HWARN="harnesses $best, $tie meet coordinate at the same priority: AGM_COORDINATOR_HARNESS says which"
+  elif [[ -n "$best" ]]; then REPLY="$best"
+  else REPLY=none CO_HWARN="no installed harness meets the coordinate contract (meta.harness.contracts)"
+  fi
+}
+
+# Space <path>'s coordinator harness by the cascade, into REPLY (a name, or none); CO_HFROM the
+# space whose space.yml states it, else the machine's layer (_co_harness_host). <json>: the spaces
+# as wsm ls --json gives them (default: agm's read of it)
+_co_harness_of() {
+  local path="$1" json="${2:-}" acc="" part n s h
+  local -a parts=() chain=()
+  local -A said=()
+  if [[ -z "$json" ]]; then _agm_ls; json="$REPLY"; fi
+  IFS=/ read -ra parts <<< "$path"
+  for part in "${parts[@]}"; do acc="${acc:+$acc/}$part"; chain=("$acc" ${chain[@]+"${chain[@]}"}); done
+  while IFS=$'\t' read -r s h; do
+    [[ -n "$s" && -n "$h" ]] && said[$s]="$h"
+  done < <(yq -p json -o tsv '.[] | select(.space != null) | [.space,
+      ((((.sections // {}).agm | select(tag == "!!map") | .coordinator) // null) |
+       (if tag == "!!str" then . elif tag == "!!map" then ((.harness // "") | tostring) else "" end))]' <<< "$json" 2>/dev/null)
+  CO_HWARN=""
+  for n in ${chain[@]+"${chain[@]}"}; do
+    h="${said[$n]:-}"
+    [[ -n "$h" ]] || continue
+    CO_HFROM="$n"
+    if [[ "$h" == none || "$h" =~ $CO_HARNESS_RE ]]; then REPLY="$h"
+    else REPLY=none CO_HWARN="$n's agm.coordinator.harness: $h is no harness's name: none"
+    fi
+    return 0
+  done
+  _co_harness_host
+}
+
+# `agm __coordinator_harness` (plumbing, wsm install's): this machine's coordinator harness, for a
+# space whose path states none: one word (a harness's name, or none) on stdout; why it is none on
+# stderr
+cmd___coordinator_harness() {
+  (( $# == 0 )) || anfs_fail 64 "usage: agm __coordinator_harness"
+  local h
+  _co_harness_host
+  h="$REPLY"
+  [[ -z "$CO_HWARN" ]] || anfs_warn "$CO_HWARN"
+  printf '%s\n' "$h"
 }

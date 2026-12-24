@@ -2519,8 +2519,12 @@ _space_mcp() {
 #
 # wsm install (and wsm id --new, for an installed space it gives an id) records the space's
 # coordinator: in $ANFS_STATE_HOME/leases/<space id>/coordinator.policy, beside its lease
-# (one line: "claude hooks", "claude task" or "none": the harness, a value of space.yml, and how it
-# is armed), and the adapter reads that line (no yq). No file: the default, "claude hooks". wsm
+# (one line: "<harness> hooks", "<harness> task" or "none": the harness, by the cascade, and how it
+# is armed), and the adapter reads that line (no yq): the harness's own adapter coordinates when
+# the line names its harness. The harness: the space's agm.coordinator.harness, else its parent
+# space's and so on up to its root space, else the machine's (agm __coordinator_harness: agm's
+# AGM_COORDINATOR_HARNESS, else the installed harness that meets the coordinate contract; agm help
+# coordinator), else, with no agm here, WSM_CO_FALLBACK. No file: the adapter's own default. wsm
 # remove deletes it. A space with no id has no coordinator (the lease's key).
 #
 # Beside it, anfs.policy records the space's anfs: (agents/06's anfs-key): enabled or none (any
@@ -2528,22 +2532,33 @@ _space_mcp() {
 # all; no anfs: no file, and the adapter takes the machine's WSM_ANFS (wsm.env; core's lease.sh,
 # anfs_space_enabled). It is part of the policy: wsm ls's coordinator outdated covers it too.
 
-# policy: coordinator: claude|none, or {harness, wake, window, arm}; absent: claude
+# policy: coordinator: <harness>|none, or {harness, wake, window, arm}; absent: the cascade's
 CO_KEYS="harness wake window arm"
-CO_ON=true CO_ARM=hooks CO_WAKE="" CO_WINDOW="" CO_WARN=""
+CO_ON=true CO_ARM=hooks CO_WAKE="" CO_WINDOW="" CO_WARN="" CO_HARNESS=""
+# a harness's name (agm's section.schema.yml)
+CO_HARNESS_RE='^"([a-z0-9][a-z0-9-]{0,31})"$'
+# the harness where nothing chooses one and agm is not installed: what wsm recorded before agm
+# chose (anfs-z4jh4); agm, a harness's dependency, is here wherever a harness reads the line
+WSM_CO_FALLBACK=claude
 
 # Parse agm.coordinator's value (as compact JSON, "" when absent; anfs-98gdy: the key and its
 # schema are agm's, the policy recorded here until its resolution moves to agm, anfs-6g8un) into
-# CO_ON (true|false), CO_ARM (hooks|task), CO_WAKE (space-separated globs, "" for the default),
-# CO_WINDOW ("" for 5s) and CO_WARN (why it is treated as none). The keys anfsd reads for the
+# CO_ON (true|false), CO_HARNESS (the harness it states, "" none stated: the cascade's), CO_ARM
+# (hooks|task), CO_WAKE (space-separated globs, "" for the default), CO_WINDOW ("" for 5s) and
+# CO_WARN (why it is treated as none). The keys anfsd reads for the
 # coordinator's runs (model, budget_usd, ...) are not this policy's: passed over
 CO_RUN_KEYS="model concurrency queue budget_usd tools disallowed_tools"
 _coord_parse() {
-  local c="$1" rest k v harness=claude w re
-  CO_ON=true CO_ARM=hooks CO_WAKE="" CO_WINDOW="" CO_WARN=""
+  local c="$1" rest k v harness="" w re
+  CO_ON=true CO_ARM=hooks CO_WAKE="" CO_WINDOW="" CO_WARN="" CO_HARNESS=""
   case "$c" in
-    ""|null|'"claude"') return 0 ;;
-    '"none"') CO_ON=false; return 0 ;;
+    ""|null) return 0 ;;
+    '"none"') CO_ON=false CO_HARNESS=none; return 0 ;;
+    '"'*'"')
+      if [[ "$c" =~ $CO_HARNESS_RE ]]; then CO_HARNESS="${BASH_REMATCH[1]}"
+      else CO_ON=false CO_WARN="agm.coordinator: is a harness's name or a map of harness, wake, window, arm: treated as none"
+      fi
+      return 0 ;;
     '{'*'}') ;;
     *) CO_ON=false CO_WARN="agm.coordinator: is a map of harness, wake, window, arm: treated as none"; return 0 ;;
   esac
@@ -2555,7 +2570,8 @@ _coord_parse() {
     rest="${rest:${#BASH_REMATCH[0]}}"
     case "$k" in
       harness)
-        case "$v" in '"claude"') harness=claude ;; '"none"') harness=none ;; *) CO_WARN="agm.coordinator: harness: is claude or none: treated as none" ;; esac ;;
+        if [[ "$v" =~ $CO_HARNESS_RE ]]; then harness="${BASH_REMATCH[1]}"
+        else CO_WARN="agm.coordinator: harness: is a harness's name (agm harness ls) or none: treated as none"; fi ;;
       arm)
         case "$v" in '"hooks"') CO_ARM=hooks ;; '"task"') CO_ARM=task ;; *) CO_WARN="agm.coordinator: arm: is hooks or task: treated as none" ;; esac ;;
       window)
@@ -2574,8 +2590,46 @@ _coord_parse() {
     esac
   done
   if [[ -n "$CO_WARN" ]]; then CO_ON=false CO_WAKE="" CO_WINDOW="" CO_ARM=hooks; return 0; fi
-  [[ "$harness" == claude ]] || CO_ON=false
+  CO_HARNESS="$harness"
+  [[ "$harness" != none ]] || CO_ON=false
   return 0
+}
+
+# The harness for space <id> when its own agm.coordinator states none (after _coord_parse of its
+# own), into REPLY: its nearest ancestor space's that states one, else the machine's (agm
+# __coordinator_harness, asked once a run), else WSM_CO_FALLBACK when agm is not installed.
+# CO_HFROM says which (the space, "the machine (agm)", "wsm's fallback"). CO_RECORDED, when set:
+# the machine's is that (the harness of the line recorded at install)
+CO_HOST="" CO_RECORDED=""
+_coord_harness_up() {
+  local p="$1" bin out h
+  local s_on="$CO_ON" s_arm="$CO_ARM" s_wake="$CO_WAKE" s_win="$CO_WINDOW" s_warn="$CO_WARN" s_h="$CO_HARNESS"
+  while [[ "$p" == */* ]]; do
+    p="${p%/*}"
+    [[ -n "${SPACE_DIR[$p]:-}" ]] || continue
+    _coord_load "$p"
+    _coord_parse "${CO_JSON[$p]:-}"
+    h="$CO_HARNESS"
+    # a parent's that cannot be read: none, as its own is
+    [[ -z "$CO_WARN" ]] || h=none
+    CO_ON="$s_on" CO_ARM="$s_arm" CO_WAKE="$s_wake" CO_WINDOW="$s_win" CO_WARN="$s_warn" CO_HARNESS="$s_h"
+    [[ -n "$h" ]] || continue
+    REPLY="$h" CO_HFROM="$p"
+    return 0
+  done
+  # wsm ls's state: the machine's as recorded (agm not asked on every ls; a change of the
+  # machine's applies at the space's next wsm install, as agm help coordinator says)
+  if [[ -n "$CO_RECORDED" ]]; then REPLY="$CO_RECORDED" CO_HFROM="the machine (recorded)"; return 0; fi
+  if [[ -z "$CO_HOST" ]]; then
+    anfs_tool_bin agm; bin="$REPLY"
+    if [[ -x "$bin" ]]; then
+      out=$("$bin" __coordinator_harness </dev/null 2>/dev/null) || out=""
+      [[ "$out" == none || "\"$out\"" =~ $CO_HARNESS_RE ]] && CO_HOST="$out|the machine (agm)" || CO_HOST="none|the machine (agm)"
+    else
+      CO_HOST="$WSM_CO_FALLBACK|wsm's fallback (no agm)"
+    fi
+  fi
+  REPLY="${CO_HOST%%|*}" CO_HFROM="${CO_HOST#*|}"
 }
 
 # agm.coordinator and wsm.anfs of the spaces <id>... (one yq), into CO_JSON[id] (compact
@@ -2624,7 +2678,13 @@ _coord_policy() {
   anfs_space_id_read "${SPACE_DIR[$1]:-}/space.yml" || return 1
   CL_POLICY_FILE="$ANFS_LEASES_HOME/$REPLY/coordinator.policy" CL_ANFS_FILE="$ANFS_LEASES_HOME/$REPLY/anfs.policy"
   _coord_parse "${CO_JSON[$1]:-}"
-  if $CO_ON; then REPLY="claude $CO_ARM"; else REPLY=none; fi
+  CO_HFROM=space.yml
+  $CO_ON || { REPLY=none; return 0; }
+  if [[ -z "$CO_HARNESS" ]]; then
+    _coord_harness_up "$1"
+    CO_HARNESS="$REPLY"
+  fi
+  if [[ "$CO_HARNESS" == none ]]; then REPLY=none; else REPLY="$CO_HARNESS $CO_ARM"; fi
 }
 
 # The state of space <id>'s recorded policy (coordinator: and anfs:), into REPLY: ok, outdated
@@ -2636,8 +2696,16 @@ _coord_state() {
   local want cur="" an=""
   CS_WANT="" CS_CUR="" CS_AN_WANT="" CS_AN_CUR=""
   _coord_load "$1"
-  _coord_policy "$1" || { REPLY=""; return 0; }
-  want="$REPLY"
+  # the recorded line's harness stands for the machine's (_coord_harness_up)
+  CO_RECORDED=""
+  if anfs_space_id_read "${SPACE_DIR[$1]:-}/space.yml"; then
+    { IFS= read -r cur < "$ANFS_LEASES_HOME/$REPLY/coordinator.policy"; } 2>/dev/null || true
+    # none says nothing of the machine's (the space's own, or the machine's then): agm is asked
+    [[ "${cur%% *}" == none ]] || CO_RECORDED="${cur%% *}"
+  fi
+  _coord_policy "$1" || { CO_RECORDED=""; REPLY=""; return 0; }
+  CO_RECORDED=""
+  want="$REPLY" cur=""
   _anfs_parse "$1"
   { IFS= read -r cur < "$CL_POLICY_FILE"; } 2>/dev/null || true
   { IFS= read -r an < "$CL_ANFS_FILE"; } 2>/dev/null || true
@@ -2683,17 +2751,29 @@ _space_coordinator() {
 }
 
 # Space <id>'s policy, coordinator: and anfs:, merged by lib/anfs/layers.sh with each value's
-# layer, for wsm show: wsm's default (coordinator: claude, anfs: enabled), the machine's WSM_ANFS
+# layer, for wsm show: wsm's default (anfs: enabled; the coordinator's harness: the nearest ancestor
+# space's that states one, else agm's, else WSM_CO_FALLBACK, each its layer), the machine's WSM_ANFS
 # (the environment, wsm.local.env or an active line of wsm.env) and the space's space.yml, lowest
 # first. A space's coordinator: is one value (_coord_parse reads it whole): replace. The
 # coordinator cascade (the organisation's policy, the ancestors' spaces: anfs-1msga) is layers
 # added below the space's. Into POL_YAML (the comments) and POL_JSON (values, provenance, layers)
 POL_YAML="" POL_JSON=""
 _policy_merged() {
-  local id="$1" f="${SPACE_DIR[$1]}/space.yml" sj from="" label
+  local id="$1" f="${SPACE_DIR[$1]}/space.yml" sj from="" label h
   declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
   anfs_layers_reset
-  anfs_layers_add default --label "wsm's default" --json '{"coordinator":"claude","anfs":"enabled"}'
+  # the coordinator's harness below the space's own: an ancestor space's, else the machine's
+  CO_RECORDED=""
+  _coord_harness_up "$id"; h="$REPLY"
+  if [[ -n "${SPACE_DIR[$CO_HFROM]:-}" ]]; then
+    anfs_layers_add default --label "wsm's default" --json '{"anfs":"enabled"}'
+    anfs_layers_add parent --label "$CO_HFROM's space.yml" --json "{\"coordinator\":$(_anfs_json_str "$h")}"
+  elif [[ "$CO_HFROM" == "the machine (agm)" ]]; then
+    anfs_layers_add default --label "wsm's default" --json '{"anfs":"enabled"}'
+    anfs_layers_add agm --label "agm's (agm __coordinator_harness)" --json "{\"coordinator\":$(_anfs_json_str "$h")}"
+  else
+    anfs_layers_add default --label "wsm's default" --json "{\"coordinator\":$(_anfs_json_str "$h"),\"anfs\":\"enabled\"}"
+  fi
   # WSM_ANFS: where the value the adapter takes comes from (paths.sh's anfs_conf_value's order)
   if [[ -n "${WSM_ANFS:-}" && " $ANFS_CONF_LOADED " != *" WSM_ANFS "* ]]; then from="the environment"
   elif [[ -n "${WSM_ANFS:-}" ]]; then
@@ -3848,7 +3928,7 @@ _mg_blocks() {
           new="${moved[$k]}" blk="${new%%.*}" new="${new##*.}"
           if [[ "$k" == coordinator ]]; then
             blk=agm
-            if [[ "${b%%$'\n'*}" =~ ^coordinator:\ +[\"\']?(claude|none)[\"\']?(\ +#.*)?$ ]]; then
+            if [[ "${b%%$'\n'*}" =~ ^coordinator:\ +[\"\']?([a-z0-9][a-z0-9-]*)[\"\']?(\ +#.*)?$ ]]; then
               b="coordinator: {harness: ${BASH_REMATCH[1]}}${BASH_REMATCH[2]}"$'\n'"${b#*$'\n'}"
             fi
           elif [[ "$k" == dispatch ]]; then blk=anfsd new=rules
