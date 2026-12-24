@@ -149,7 +149,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [[ "$output" != *"000a0004"* ]]   # older than 30 days
   am ls --space='lgat,lgat/*'
   [ -z "$output" ]
-  am ls --kind=unhandled --status=^held
+  am ls --kind=unhandled --status=rejected
   [ "${#lines[@]}" -eq 2 ]
   [[ "${lines[0]}" == "000000b1	"* && "${lines[1]}" == "000000b2	"* ]]
   ANFS_TABLE= am ls --json

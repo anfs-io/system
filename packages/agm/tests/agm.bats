@@ -455,7 +455,7 @@ JSON
   grep -qx "wsm skill install" "$FX/calls"
   grep -qx "wsm mcp sync" "$FX/calls"
   [[ "$output" == *"Synced every harness"* ]]
-  agm validate installed --status=^ok,skip
+  agm validate installed --status=warn,fail
   [[ "$output" != *$'h1/user\tinstructions'* ]]
   # a link to nothing (an old package's) is replaced
   rm "$HOME/.h1/AGENTS.md"; ln -s "$HOME/gone" "$HOME/.h1/AGENTS.md"

@@ -427,7 +427,7 @@ some_events() {
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *r-2* ]]
   run ev ls --actor 'acme-agent:1' --json
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == '{"specversion":"1.0"'*'"subject":"r-2"'* ]]
-  run ev ls '--type=^report.*' --subject='?' --columns=subject,type
+  run ev ls '--type=other.*' --subject='?' --columns=subject,type
   [ "$output" = $'h\tother.thing io.anfs.other.thing' ]
   run ev ls --since 2025-10-26
   [ "${#lines[@]}" -eq 3 ]
@@ -905,7 +905,7 @@ lease	warn	acme/tech" ]
   run --separate-stderr ev ANFS_TABLE=tsv ls --all --severity=error --columns=domain
   [ "$output" = "tests
 package" ]
-  run --separate-stderr ev ANFS_TABLE=tsv ls --all --severity=^info+ --columns=domain,severity
+  run --separate-stderr ev ANFS_TABLE=tsv ls --all --severity=debug --columns=domain,severity
   [ "$output" = "report	debug" ]
   run --separate-stderr ev ANFS_TABLE=tsv ls --all --domain=report --columns=event
   [ "${#lines[@]}" -eq 2 ]

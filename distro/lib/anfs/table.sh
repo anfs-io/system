@@ -41,9 +41,9 @@
 #                                          command that says them in its own query (an index's
 #                                          WHERE, the same meaning): one entry each in ANFS_LF_KEY
 #                                          (the key), ANFS_LF_IDX (its column's index), ANFS_LF_LIST
-#                                          (true: a list key, its items each), ANFS_LF_NEG (true: a
-#                                          leading ^, none of them) and ANFS_LF_VALUES (its values,
-#                                          globs, any of them: US-separated); flags AND. The
+#                                          (true: a list key, its items each) and ANFS_LF_VALUES
+#                                          (its values, globs, any of them: US-separated); flags
+#                                          AND; there is no NOT. The
 #                                          patterns are an entry of the first column's
 #   anfs_list_filtered                     the command applied the list's patterns and filters
 #                                          itself (an index's WHERE): anfs_table does not again
@@ -80,8 +80,9 @@
 #   filtered: the patterns (CLI_PATTERNS) against the first column, any of them; then each
 #     --<key> filter (CLI_FILTER), all of them. Globs, case-insensitive, against a field's value or
 #     its cell (- for empty, ~ for HOME), a list key's items each; a glob with no / against a
-#     <org>/<name> value's name too (deb* is anfs/debian-13). A comma list is any of its globs, a
-#     leading ^ none of them
+#     <org>/<name> value's name too (deb* is anfs/debian-13). A comma list is any of its globs;
+#     there is no NOT (a ^ is a character like any other): the values wanted are listed, or the
+#     reader filters --json (jq)
 #   sorted by --sort (CLI_SORT: k1,-k2; sort -V, -f, stable), else left in the command's order
 #   paged by --after and --limit (CLI_AFTER, CLI_LIMIT; PAGES, below)
 #   cut to --columns (CLI_COLUMNS), in that order: a key with no header is headed KEY then
@@ -445,15 +446,15 @@ anfs_list_cursor_read() {
 anfs_list_filters() {
   local i
   _anfs_list_prep
-  ANFS_LF_KEY=() ANFS_LF_IDX=() ANFS_LF_LIST=() ANFS_LF_NEG=() ANFS_LF_VALUES=()
+  ANFS_LF_KEY=() ANFS_LF_IDX=() ANFS_LF_LIST=() ANFS_LF_VALUES=()
   local -a ks=()
   read -ra ks <<< "${CLI_TABLE_KEYS[${CLI_COMMAND:-}]:-}"
   if [[ -n "$_AL_PATS" ]]; then
-    ANFS_LF_KEY+=("${ks[0]%\[\]}") ANFS_LF_IDX+=(0) ANFS_LF_LIST+=("$_AL_FIRST_LIST") ANFS_LF_NEG+=(false) ANFS_LF_VALUES+=("$_AL_PATS")
+    ANFS_LF_KEY+=("${ks[0]%\[\]}") ANFS_LF_IDX+=(0) ANFS_LF_LIST+=("$_AL_FIRST_LIST") ANFS_LF_VALUES+=("$_AL_PATS")
   fi
   for i in "${!_AL_IDX[@]}"; do
     ANFS_LF_KEY+=("${ks[${_AL_IDX[$i]}]%\[\]}") ANFS_LF_IDX+=("${_AL_IDX[$i]}") ANFS_LF_LIST+=("${_AL_LIST[$i]}")
-    ANFS_LF_NEG+=("${_AL_NEG[$i]}") ANFS_LF_VALUES+=("${_AL_GLOBS[$i]}")
+    ANFS_LF_VALUES+=("${_AL_GLOBS[$i]}")
   done
 }
 
@@ -585,13 +586,12 @@ _anfs_list_cache_write() {
 }
 
 # The filters of the running list, ready to test: the patterns in _AL_PATS (0x1f-separated); per
-# filter flag its
-# field's index (_AL_IDX), whether it is a list key (_AL_LIST), negated (_AL_NEG), and its globs
+# filter flag its field's index (_AL_IDX), whether it is a list key (_AL_LIST), and its globs
 # (_AL_GLOBS, 0x1f-separated)
 _anfs_list_prep() {
   local cmd="${CLI_COMMAND:-}" k v n line
   local -a ks=()
-  _AL_PATS="" _AL_IDX=() _AL_LIST=() _AL_NEG=() _AL_GLOBS=() _AL_FIRST_LIST=false
+  _AL_PATS="" _AL_IDX=() _AL_LIST=() _AL_GLOBS=() _AL_FIRST_LIST=false
   for v in ${CLI_PATTERNS[@]+"${CLI_PATTERNS[@]}"}; do _AL_PATS+="${_AL_PATS:+$ANFS_US}$v"; done
   read -ra ks <<< "${CLI_TABLE_KEYS[$cmd]:-}"
   [[ "${ks[0]:-}" != *"[]" ]] || _AL_FIRST_LIST=true
@@ -601,7 +601,6 @@ _anfs_list_prep() {
       v="$line"
       _AL_IDX+=("$n")
       if [[ "${ks[$n]}" == *"[]" ]]; then _AL_LIST+=(true); else _AL_LIST+=(false); fi
-      if [[ "$v" == ^* ]]; then _AL_NEG+=(true); v="${v#^}"; else _AL_NEG+=(false); fi
       _AL_GLOBS+=("${v//,/$ANFS_US}")
     done <<< "${CLI_FILTER[$k]}"
   done
@@ -630,7 +629,7 @@ _anfs_list_field() {
 # Whether a row passes the prepared filters (_anfs_list_prep)
 _anfs_list_keep() {
   local -a f=()
-  local i ok rc=0 nocase=false
+  local i rc=0 nocase=false
   IFS="$ANFS_US" read -ra f <<< "$1" || true
   ! shopt -q nocasematch || nocase=true
   shopt -s nocasematch
@@ -639,9 +638,7 @@ _anfs_list_keep() {
   fi
   for i in "${!_AL_IDX[@]}"; do
     (( rc == 0 )) || break
-    ok=false
-    ! _anfs_list_field "${f[${_AL_IDX[$i]}]:-}" "${_AL_LIST[$i]}" "${_AL_GLOBS[$i]}" || ok=true
-    [[ "$ok" != "${_AL_NEG[$i]}" ]] || rc=1
+    _anfs_list_field "${f[${_AL_IDX[$i]}]:-}" "${_AL_LIST[$i]}" "${_AL_GLOBS[$i]}" || rc=1
   done
   $nocase || shopt -u nocasematch
   return "$rc"

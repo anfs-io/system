@@ -135,7 +135,7 @@ state() {
   [ "$status" -eq 1 ]
   ANFS_TABLE=tsv run check stack/
   [ "$(cut -f1 <<< "$output" | sort -u | tr '\n' ' ')" = "stack/git stack/zsh " ]
-  ANFS_TABLE=tsv run check --status=^ok
+  ANFS_TABLE=tsv run check --status=warn,fail,skip
   [ "$status" -eq 1 ]
   [ "$output" = "$(printf 'stack/git\tlink\tfail\t~/.gitconfig: missing')" ]
 }

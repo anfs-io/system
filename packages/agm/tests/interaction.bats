@@ -168,7 +168,7 @@ EOF
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *"relays"* ]]
   t interaction ls --layers acme
   [ -z "$output" ]
-  t ANFS_TABLE=aligned interaction ls --kind='^relay' --sort=-at
+  t ANFS_TABLE=aligned interaction ls --kind=ask,dialogue,workaround,other --sort=-at
   [[ "${lines[1]}" == *"a profile" ]] && [ "${lines[3]}" = "2 candidates" ]
   # the options of their own are the standard flags now
   t interaction ls --layer cnfs

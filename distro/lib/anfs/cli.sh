@@ -166,8 +166,8 @@
 #                       "$@". A command with its own arguments takes none: its first column's
 #                       flag does that
 #   --<key> <VALUE>     every key (without []) is a flag; --key=VALUE too. VALUE is a comma list
-#                       of globs, any of them; a leading ^ negates the whole flag (--status=^a,b:
-#                       neither). Flags AND, a flag given twice too. A field matches when its
+#                       of globs, any of them; there is no NOT (list the values wanted, or
+#                       filter --json with jq). Flags AND, a flag given twice too. A field matches when its
 #                       value or its cell (- for empty, ~ for HOME) does, a list key when any item
 #                       does; case-insensitive. A glob with no / matches a <org>/<name> value's
 #                       name too (a pattern or --image=deb* is anfs/debian-13). In CLI_FILTER
@@ -1758,7 +1758,7 @@ _cli_list_help() {
   _CL_HELPS+=("Only these columns, in this order")
   _CL_LABELS+=("--limit=<N>")
   _CL_HELPS+=("At most N rows; --after=<CURSOR>: the next page")
-  _CL_MORE="VALUE: a comma list of globs, any of them (^: none); flags AND,
+  _CL_MORE="VALUE: a comma list of globs, any of them; flags AND,
 case-insensitive; a list key's items each."
 }
 
@@ -2340,14 +2340,12 @@ _cli_complete() {
 # --- Completing a list (--table) ----------------------------------------------------------------
 
 # The value of list flag _O_LIST of <command> being typed: <typed> after <prefix> (--status=, or
-# nothing for --status <value>). What is before its last comma, and a leading ^, stay as typed.
+# nothing for --status <value>). What is before its last comma stays as typed.
 _cli_complete_list() {
   local name="$1" prefix="$2" typed="$3" head="" k had
-  if [[ "$typed" == *,* ]]; then head="${typed%,*},"
-  elif [[ "$typed" == ^* ]]; then head=^
-  fi
+  [[ "$typed" != *,* ]] || head="${typed%,*},"
   # what is already in the comma list is not offered again
-  had=",${head#^},"
+  had=",$head,"
   had="${had,,}"
   case "$_O_LIST" in
     sort|columns)

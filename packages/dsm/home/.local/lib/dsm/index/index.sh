@@ -1118,8 +1118,8 @@ _idx_events_script() {
 # --- A list's filters and page, as SQL (anfs-2osq0) ------------------------------------------
 #
 # dsm list's and dsm search's --<key> filters and patterns are the WHERE of their query, not a
-# loop in bash over every row: table.sh's rules (a comma list of globs, any of them; a leading ^
-# none; flags AND; case-insensitive; a field's value or its cell, - for empty and ~ for HOME; a
+# loop in bash over every row: table.sh's rules (a comma list of globs, any of them, no NOT;
+# flags AND; case-insensitive; a field's value or its cell, - for empty and ~ for HOME; a
 # list key's items each; a glob with no / a <org>/<name> value's name too) said in SQL. Every value
 # is bound (sqlite3's parameters, @b1 ...: IDX_BIND, loaded from a file), never in the SQL's text.
 # A filter SQL cannot say (a glob with \, a [:class:], an extglob, a non-ASCII one: case folds
@@ -1220,7 +1220,7 @@ _idx_where() {
   for i in "${!ANFS_LF_KEY[@]}"; do
     if [[ -n "${_iw_cols[${ANFS_LF_IDX[$i]}]:-}" ]] &&
       _idx_field_cond "${_iw_cols[${ANFS_LF_IDX[$i]}]}" "${ANFS_LF_LIST[$i]}" "${ANFS_LF_VALUES[$i]}"; then
-      if ${ANFS_LF_NEG[$i]}; then IDX_WHERE+=" AND NOT $REPLY"; else IDX_WHERE+=" AND $REPLY"; fi
+      IDX_WHERE+=" AND $REPLY"
     else
       IDX_WHERE_ALL=false
     fi

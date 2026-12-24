@@ -123,7 +123,7 @@ _sr_since() {
 _sr_types() {
   local f="${CLI_FILTER[type]:-}" t out=""
   REPLY="$SR_TYPES"
-  [[ -n "$f" && "$f" != *$'\n'* && "$f" != ^* && "$f" != *[\*\?\[]* ]] || return 0
+  [[ -n "$f" && "$f" != *$'\n'* && "$f" != *[\*\?\[]* ]] || return 0
   for t in ${f//,/ }; do
     t="${t,,}"
     [[ " $SR_TYPES " == *" $t "* ]] || return 0

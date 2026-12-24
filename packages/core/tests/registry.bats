@@ -1078,14 +1078,17 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   [ "$(firsts)" = "p1 p10" ]
 }
 
-@test "lists: --<key> filters: = or a space, a comma list of globs, ^ negates, flags AND, case-insensitive" {
+@test "lists: --<key> filters: = or a space, a comma list of globs, no NOT, flags AND, case-insensitive" {
   lister
   run "$LISTER" device list --status=adopted
   [ "$(firsts)" = "core/node10 nas1" ]
   run "$LISTER" device list --status 'adopted,fail*'
   [ "$(firsts)" = "core/node10 core/node9 nas1" ]
-  run "$LISTER" device list '--status=^adopted,failed'
+  # no NOT: the values wanted are listed; a ^ is a character, which no status has
+  run "$LISTER" device list '--status=pending'
   [ "$(firsts)" = "core/node2" ]
+  run "$LISTER" device list '--status=^adopted'
+  [ -z "$output" ]
   run "$LISTER" device list --status=adopted --device='core/*'
   [ "$(firsts)" = "core/node10" ]
   # twice: both must hold
@@ -1175,7 +1178,8 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   [[ "$output" != *"List flags:"* && "$output" == *"(fleet device list --help)"* ]]
   run "$LISTER" device list --help
   [[ "$output" == *"List flags:"*"[PATTERN]…"*"--<key>=<VALUE>"*"Only rows whose <key> matches: device,"*"--sort=<KEYS>"*"--columns=<KEYS>"* ]]
-  [[ "$output" == *"any of them (^: none)"*"--limit=<N>"*"--after=<CURSOR>"* ]]
+  [[ "$output" == *"--limit=<N>"*"--after=<CURSOR>"* && "$output" == *"a comma list of globs, any of them; flags AND"* ]]
+  [[ "$output" != *"(^: none)"* ]]
   run "$LISTER" device ports --help
   [[ "$output" == *"Usage: fleet device ports [FLAGS] <DEVICE>"* && "$output" != *"[PATTERN]"* ]]
   [[ "$output" == *"List flags:"*"--<key>=<VALUE>"*"port, status"* ]]
@@ -1227,8 +1231,9 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   [ "$output" = $'--status=adopted\n--status=failed\n--status=pending' ]
   run "$LISTER" __complete device list --status=adopted,
   [ "$output" = $'--status=adopted,failed\n--status=adopted,pending' ]
+  # no NOT: a ^ is no prefix the completion keeps
   run "$LISTER" __complete device list --status=^
-  [[ "${lines[0]}" == "--status=^adopted" ]]
+  [ "$output" = $'--status=adopted\n--status=failed\n--status=pending' ]
   run "$LISTER" __complete device list --status ""
   [ "${lines[0]}" = adopted ]
   run "$LISTER" __complete device list --tags=

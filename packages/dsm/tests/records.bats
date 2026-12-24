@@ -281,7 +281,7 @@ setup() {
   [[ "$output" == acme-m4ny* && "${#lines[@]}" -eq 1 ]]
   run dsm ls --tags cli --priority 1
   [[ "$output" == acme-m4ny* && "${#lines[@]}" -eq 1 ]]
-  run dsm ls --state ^done --kind bug,task
+  run dsm ls --state draft,ready,active --kind bug,task
   [ "${#lines[@]}" -eq 2 ]
   run dsm ls --nope x
   [ "$status" -eq 64 ]

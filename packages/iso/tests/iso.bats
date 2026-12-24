@@ -266,7 +266,7 @@ EOF
   [ "${#lines[@]}" -eq 1 ]
   run iso ls pve
   [ "${#lines[@]}" -eq 2 ]
-  run iso ls --status=^verified,unverified --file='*.iso'
+  run iso ls --status=partial,outdated,unlisted --file='*.iso'
   [ "$(cut -f2 <<< "$output" | paste -sd' ' -)" = "partial outdated unlisted" ]
   # two entries naming one file: a row each
   printf -- '- id: deb\n  url: https://x/debian.iso\n' > "$HOME/.config/anfs/isos.yml"

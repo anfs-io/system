@@ -2946,8 +2946,8 @@ sort** (cli.sh and table.sh have the detail):
 
 - `[pattern...]`: shell globs over the first column, any of them; only when the command declares
   no `--arg` (in `CLI_PATTERNS`).
-- `--<key>=<globs>` for every key: a comma list, any of them; a leading `^` negates; flags, and a
-  flag given twice, AND; case-insensitive; a field's value or its cell, a list key's items, and a
+- `--<key>=<globs>` for every key: a comma list, any of them; no NOT (anfs-2osq0: list the values
+  wanted, or `--json | jq`); flags, and a flag given twice, AND; case-insensitive; a field's value or its cell, a list key's items, and a
   `<org>/<name>`'s name too (in `CLI_FILTER`).
 - `--sort=k1,-k2` (version-aware, case-insensitive, stable) and `--columns=k1,k2` (every form).
 - Pages, as SQL pages them (anfs-2osq0): no default limit (all the rows); `--limit N` and `--after

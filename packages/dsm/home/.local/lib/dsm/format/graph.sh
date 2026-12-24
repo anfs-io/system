@@ -319,7 +319,7 @@ _gr_cmd_graph() {
   # --unit is the table's list flag (its key unit): here it chooses the graph, so its rows are not
   # filtered by it again (what they wait on is outside the unit)
   local unit="${CLI_FILTER[unit]:-}"
-  [[ "$unit" != *$'\n'* && "$unit" != *,* && "$unit" != ^* && "$unit" != *[\*\?\[]* ]] || cli_usage_err "--unit: one unit's id"
+  [[ "$unit" != *$'\n'* && "$unit" != *,* && "$unit" != *[\*\?\[]* ]] || cli_usage_err "--unit: one unit's id"
   unset 'CLI_FILTER[unit]'
   local ref="${1:-}" fmt="${CLI_OPT[format]:-text}" id e url store="" root=""
   case "$fmt" in text|mermaid) ;; *) cli_usage_err "--format $fmt: text or mermaid" ;; esac

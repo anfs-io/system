@@ -310,7 +310,7 @@ docs_space() {
   # the list flags: a pattern over JOB, a status, a repo (a list key: any of its items), --sort
   run work list '[am]'
   [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "a m" ]
-  run work list --status=^clean,merged
+  run work list --status=dirty,ahead*
   [ "$(cut -f1 <<< "$output" | sort | paste -sd' ' -)" = "a d" ]
   run work list --repos=extensions
   [ "$(cut -f1 <<< "$output")" = "a" ]

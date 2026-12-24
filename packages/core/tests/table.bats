@@ -263,9 +263,13 @@ drows() {
   CLI_PATTERNS=() CLI_FILTER[status]=running
   run anfs_table < <(drows)
   [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "core/web9 db" ]
-  CLI_FILTER[status]='^RUNNING' CLI_FILTER[paths]=-
+  CLI_FILTER[status]='STOPPED' CLI_FILTER[paths]=-
   run anfs_table < <(drows)
   [ "$output" = $'core/web10\tStopped\t-' ]
+  # no NOT: a leading ^ is a character of the glob, which no status has
+  CLI_FILTER=() CLI_FILTER[status]='^running'
+  run anfs_table < <(drows)
+  [ -z "$output" ]
   CLI_FILTER=() CLI_FILTER[paths]='~/*'
   run anfs_table < <(drows)
   [ "$(cut -f1 <<< "$output")" = core/web9 ]
@@ -353,15 +357,16 @@ prows() {
   CLI_LIMIT=""
   [ "$(anfs_list_page_json '[1,2]')" = '[1,2]' ]
   unset _AL_FILTERED _AL_PAGED _AL_NEXT
-  # the parsed filters, for a command's own query: key, column, list or not, negated or not, values
+  # the parsed filters, for a command's own query: key, column, list or not, values (no NOT: a ^ is
+  # a character of the glob)
   CLI_PATTERNS=('web*') CLI_FILTER=() CLI_FILTER[paths]='/a,/b' CLI_FILTER[status]='^run*'
   anfs_list_filters
   [ "${#ANFS_LF_KEY[@]}" = 3 ] && [ "${ANFS_LF_KEY[0]}" = name ] && [ "${ANFS_LF_VALUES[0]}" = 'web*' ]
   local i
   for i in 1 2; do
     case "${ANFS_LF_KEY[$i]}" in
-      paths) [ "${ANFS_LF_IDX[$i]} ${ANFS_LF_LIST[$i]} ${ANFS_LF_NEG[$i]}" = "2 true false" ] && [ "${ANFS_LF_VALUES[$i]}" = "/a${ANFS_US}/b" ] ;;
-      status) [ "${ANFS_LF_IDX[$i]} ${ANFS_LF_LIST[$i]} ${ANFS_LF_NEG[$i]}" = "1 false true" ] && [ "${ANFS_LF_VALUES[$i]}" = 'run*' ] ;;
+      paths) [ "${ANFS_LF_IDX[$i]} ${ANFS_LF_LIST[$i]}" = "2 true" ] && [ "${ANFS_LF_VALUES[$i]}" = "/a${ANFS_US}/b" ] ;;
+      status) [ "${ANFS_LF_IDX[$i]} ${ANFS_LF_LIST[$i]}" = "1 false" ] && [ "${ANFS_LF_VALUES[$i]}" = '^run*' ] && [ -z "${ANFS_LF_NEG+set}" ] ;;
       *) false ;;
     esac
   done

@@ -153,7 +153,7 @@ EOF
   [ "${lines[2]}" = "acme/tech/hello ok acme/tech hello" ]
   [ "${lines[3]}" = "acme/tech/* * acme/tech *" ]
   # the list flags
-  run wsm skill ls --space=acme/tech --status=^missing --columns=name,status
+  run wsm skill ls --space=acme/tech --status='ok,[*]' --columns=name,status
   [ "$output" = $'hello\tok\n*\t*' ]
   agent acme '{acme-agent: Acme Agent}'
   run wsm skill ls acme/tech --json

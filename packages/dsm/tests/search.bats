@@ -52,7 +52,7 @@ small() {
   run --separate-stderr dsm -d search --here --source "$HOME/m" --type item --kind bug --limit 3 kit
   [ "${#lines[@]}" -eq 3 ] && [[ "$stderr" == *"search: 3 rows kept, 3 snippets made"* ]]
   [ "$(printf '%s\n' "${lines[@]}" | cut -f1 | sed 's/^tst-0*//' | awk '$1 % 2' | wc -l | tr -d ' ')" = 0 ]
-  run --separate-stderr dsm -d search --here --source "$HOME/m" --type item --kind '^bug' --state 'rea*' kit
+  run --separate-stderr dsm -d search --here --source "$HOME/m" --type item --kind plan --state 'rea*' kit
   [ "${#lines[@]}" -eq 150 ] && [[ "$stderr" == *"search: 150 rows kept, 150 snippets made"* ]]
   # a [...] glob is SQL's too; one SQL cannot say (\) is filtered in bash: the same rows
   run --separate-stderr dsm -d search --here --source "$HOME/m" --type item --kind 'b[u]g' kit

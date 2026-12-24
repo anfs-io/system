@@ -713,18 +713,18 @@ anfs_event_since() {
 }
 
 # --severity LEVEL+ (at or above) as the list flag's comma list of levels: warn+ is warn,error
-# (each time the flag is given; ^warn+ is below warn)
+# (each time the flag is given)
 _anfs_ev_severity_filter() {
-  local v neg out="" line
+  local v out="" line
   [[ -n "${CLI_FILTER[severity]:-}" ]] || return 0
   while IFS= read -r line; do
-    v="${line#^}" neg="${line%"$v"}"
+    v="$line"
     if [[ "$v" == *+ ]]; then
       anfs_event_at_or_above "${v%+}" ||
         cli_usage_err "--severity takes debug, info, warn or error, or one with + (warn+: warn and above)"
       v="$REPLY"
     fi
-    out+="${out:+$'\n'}$neg$v"
+    out+="${out:+$'\n'}$v"
   done <<< "${CLI_FILTER[severity]}"
   CLI_FILTER[severity]="$out"
 }

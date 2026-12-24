@@ -51,10 +51,10 @@ lists() {
   [ "$(jq -c 'map("\(.id) \(.state) \(.progress) \(.merged) \(.unmerged) \(.blocked)")' <<< "$all")" = "$rows" ] ||
     { echo "dsm ls --json: $(jq -c 'map("\(.id) \(.state) \(.progress) \(.merged) \(.unmerged) \(.blocked)")' <<< "$all")" >&2; return 1; }
   [ "$(dsm ls | awk -F'\t' '{ print $1 " " $4 }')" = "$(jq -r '.[] | "\(.id) \(.progress // "-")"' <<< "$all")" ]
-  [ "$(dsm ls --state ^done --sort=-id --json | jq -c 'map(.id)')" = "$(jq -c 'map(select(.state != "done") | .id) | sort | reverse' <<< "$all")" ]
-  for args in "--state ^done" "--kind bug,plan --needs person" "--state nosuch" "--up" "--up --unit alpha"; do
+  [ "$(dsm ls --state draft,ready --sort=-id --json | jq -c 'map(.id)')" = "$(jq -c 'map(select(.state == "draft" or .state == "ready") | .id) | sort | reverse' <<< "$all")" ]
+  for args in "--state draft,ready" "--kind bug,plan --needs person" "--state nosuch" "--up" "--up --unit alpha"; do
     case "$args" in
-      "--state ^done") want=$(jq -c 'map(select(.state != "done") | .id)' <<< "$all") ;;
+      "--state draft,ready") want=$(jq -c 'map(select(.state == "draft" or .state == "ready") | .id)' <<< "$all") ;;
       "--kind bug,plan --needs person") want=$(jq -c 'map(select((.kind == "bug" or .kind == "plan") and ((.needs // "") | split(" ") | index("person") != null)) | .id)' <<< "$all") ;;
       "--state nosuch") want='[]' ;;
       "--up") want=$(jq -c 'map(.id)' <<< "$all") ;;

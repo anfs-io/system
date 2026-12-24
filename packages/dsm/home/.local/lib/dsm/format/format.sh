@@ -1691,18 +1691,17 @@ _fmt_cmd_list() {
 # several
 _fmt_needs_filter() {
   [[ -n "${CLI_FILTER[needs]:-}" ]] || return 0
-  local line w neg out="" alts
+  local line w out="" alts
   local -a ws=()
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
-    neg="" alts=""
-    [[ "$line" != ^* ]] || { neg="^"; line="${line#^}"; }
+    alts=""
     IFS=, read -ra ws <<< "$line"
     for w in "${ws[@]}"; do
       alts+="${alts:+,}$w"
       [[ "$w" == *[\*\?\[]* ]] || alts+=",$w *,* $w,* $w *"
     done
-    out+="${out:+$'\n'}$neg$alts"
+    out+="${out:+$'\n'}$alts"
   done <<< "${CLI_FILTER[needs]}"
   CLI_FILTER[needs]="$out"
 }
