@@ -71,7 +71,7 @@ runrec() {
   mkdir -p "$ST/runs/$id"
   cat > "$ST/runs/$id/run.json" <<JSON
 {"id":"$id","rule":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"report.created",
- "subject":"$subj","actor":"shell:t","role":"maintainer","address":"anfs-dev/maintainer","harness":"claude","state":"$state",
+ "subject":"$subj","actor":"shell:t","role":"maintainer","address":"anfs-dev/maintainer","harness":"acme-agent","state":"$state",
  "reason":"$reason","held":"$held","held_since":"$sub","detail":"the event is 31h old (stale: 24h0m0s)","submitted":"$sub","ended":"$sub","summary":"Fixed it."}
 JSON
   printf '{"specversion":"1.0","id":"%s","type":"io.anfs.report.created","data":{"title":"It broke"}}\n' "$ev" > "$ST/runs/$id/event.json"
@@ -176,7 +176,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ "${lines[0]}" = "Name: $A1" ]
   [ "${lines[1]}" = "Step: merge (yours: person)" ]
   [[ "$output" == *$'\nTrigger: report.created r-1 "It broke" ('"$EV1)"* ]]
-  [[ "$output" == *$'\nRun: '"$RUN1 (rule fix-core-report, anfs-dev/maintainer (claude), auth-required)"* ]]
+  [[ "$output" == *$'\nRun: '"$RUN1 (rule fix-core-report, anfs-dev/maintainer (acme-agent), auth-required)"* ]]
   [[ "$output" == *$'\nSummary:\n  Fixed it.'* ]]
   [[ "$output" == *$'\nRepos:\n  - core aaaaaaa..bbbbbbb  3 commits, 7 files  ('*"source core; would expire: gone (no branch fix-r-1))"* ]]
   [[ "$output" == *$'\nCommits:\n  core aaaaaaa..bbbbbbb\n  bbbbbbb fix it'* ]]
@@ -214,8 +214,8 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ "$status" -eq 0 ]
   [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli --wait 60" ]
   rm "$STUB/anfsd.calls"
-  ANFS_ACTOR=claude:5a52abcd ib approve 000a0001 -y --through install --via ui
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor claude:5a52abcd --via ui --wait 60 --through install" ]
+  ANFS_ACTOR=acme-agent:5a52abcd ib approve 000a0001 -y --through install --via ui
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor acme-agent:5a52abcd --via ui --wait 60 --through install" ]
   ib approve 000a0001 -y --through deploy
   [ "$status" -eq 64 ]
   ib approve ffffffff -y
@@ -298,7 +298,7 @@ outrec() {
   mkdir -p "$ST/runs/$id"
   cat > "$ST/runs/$id/run.json" <<JSON
 {"id":"$id","rule":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"report.created",
- "subject":"$subj","actor":"shell:t","role":"maintainer","address":"anfs-dev/maintainer","harness":"claude","state":"$state",
+ "subject":"$subj","actor":"shell:t","role":"maintainer","address":"anfs-dev/maintainer","harness":"acme-agent","state":"$state",
  "reason":"$reason","job":"fix-$subj","submitted":"$NOW","ended":"$NOW","summary":"Tried.","verdict":"fixed","verdict_reason":"the flag",
  "redispatch_by":"anfsd","outcome":"$out","outcome_detail":"$det"}
 JSON

@@ -56,10 +56,6 @@ packages/core/tests/work.bats:ventoy anfs-6g8un # tests: a harness or stack name
 packages/anfsd/home/.config/anfsd/anfsd.env:claude anfs-6g8un # code or its comments
 packages/anfsd/home/.local/bin/anfs-bus:antigravity anfs-6g8un # code or its comments
 packages/anfsd/tests/bus.bats:antigravity anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/anfsd/tests/bus.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/anfsd/tests/bus.bats:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/anfsd/tests/bus.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/anfsd/tests/inbox.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/nats/tests/nats.bats:fnox anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/pcm/home/.local/lib/pcm/edges.sh:1password anfs-6g8un # code or its comments
 packages/pcm/home/.local/lib/pcm/edges.sh:fnox anfs-6g8un # code or its comments
@@ -129,7 +125,6 @@ packages/agm/home/.local/lib/agm/work.sh:claude anfs-6g8un # code or its comment
 packages/agm/tests/interaction.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/agm/tests/interaction.bats:claudecode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/agm/tests/work.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/anfsd/home/.local/bin/anfs-inbox:claude anfs-6g8un # code or its comments
 packages/core/tests/layers.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/resolve.bats:pim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/source.bats:pim anfs-6g8un # tests: a harness or stack name as sample data or env isolation

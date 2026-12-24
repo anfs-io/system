@@ -63,7 +63,7 @@ STUB
   printf '#!/bin/sh\ncase "$*" in *show-user*) cat "$STUB/linger" 2>/dev/null || echo no ;; *) echo "Access denied" >&2; exit 1 ;; esac\n' > "$T/bin/loginctl"
   printf '#!/bin/sh\necho "sudo: a password is required" >&2\nexit 1\n' > "$T/bin/sudo"
   chmod +x "$T/bin/"*
-  # the stubs, yq and bash, and the system's: never a harness of the person's (claude, pi, agy...)
+  # the stubs, yq and bash, and the system's: never a harness of the person's
   mkdir -p "$T/sys"
   ln -s "$(command -v yq)" "$T/sys/yq"
   ln -s "$(command -v bash)" "$T/sys/bash"
@@ -156,11 +156,11 @@ spool() {
   installed
   nats_up
   cat > "$STUB/rules.json" <<'JSON'
-[{"rule":"a","status":"ok","space":"anfs-dev","harness":"claude"},
- {"rule":"b","status":"disabled","space":"anfs-dev","harness":"pi"},
+[{"rule":"a","status":"ok","space":"anfs-dev","harness":"acme-agent"},
+ {"rule":"b","status":"disabled","space":"anfs-dev","harness":"widget-agent"},
  {"rule":"c","status":"partial","space":"anfs-dev","harness":"antigravity"},
- {"rule":"d","status":"invalid","space":"anfs-dev","harness":"opencode","reason":"x"},
- {"rule":"e","status":"off","space":"lgat","harness":"claude","reason":"dispatcher: none"}]
+ {"rule":"d","status":"invalid","space":"anfs-dev","harness":"zz-agent","reason":"x"},
+ {"rule":"e","status":"off","space":"lgat","harness":"acme-agent","reason":"dispatcher: none"}]
 JSON
   local n=0
   for s in working submitted submitted completed; do
@@ -171,14 +171,14 @@ JSON
   mkdir -p "$AS/runs/r-held1" "$AS/runs/r-held2"
   printf '{"state":"submitted","held":"rate"}\n' > "$AS/runs/r-held1/run.json"
   printf '{"state":"submitted","held":"queue"}\n' > "$AS/runs/r-held2/run.json"
-  printf '#!/bin/sh\necho "2.1.296 (Claude Code)"\n' > "$T/bin/claude"
+  printf '#!/bin/sh\necho "2.1.296 (Acme Agent)"\n' > "$T/bin/acme-agent"
   printf '#!/bin/sh\nsleep 600\n' > "$T/bin/agy"
-  chmod +x "$T/bin/claude" "$T/bin/agy"
+  chmod +x "$T/bin/acme-agent" "$T/bin/agy"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
   [ "${lines[5]}" = "dispatch	fail	2 rules loaded, 1 disabled, 1 off (dispatcher: none), 1 invalid (agm rules); 1 working, 2 queued, 2 held" ]
-  [ "${lines[6]}" = "harness claude	ok	$T/bin/claude, 2.1.296 (Claude Code)" ]
-  [ "${lines[7]}" = "harness pi	fail	pi is not on PATH (a rule uses it)" ]
+  [ "${lines[6]}" = "harness acme-agent	ok	$T/bin/acme-agent, 2.1.296 (Acme Agent)" ]
+  [ "${lines[7]}" = "harness widget-agent	fail	widget-agent is not on PATH (a rule uses it)" ]
   [ "${lines[8]}" = "harness antigravity	ok	$T/bin/agy, version not asked: agy --version hangs" ]
   [ "${lines[9]}" = "podman	stopped	anfsd is not running" ]
   [ "${lines[10]}" = "notify	stopped	anfsd is not running" ]
@@ -190,25 +190,25 @@ JSON
   installed
   nats_up
   cat > "$STUB/rules.json" <<'JSON'
-[{"rule":"fix-core-report","status":"unavailable","space":"anfs-dev","harness":"claude","reason":"job: needs agm work (ppm install anfs/agm)"},
- {"rule":"fix-stack-report","status":"unavailable","space":"anfs-dev","harness":"claude","reason":"job: needs agm work (ppm install anfs/agm)"}]
+[{"rule":"fix-core-report","status":"unavailable","space":"anfs-dev","harness":"acme-agent","reason":"job: needs agm work (ppm install anfs/agm)"},
+ {"rule":"fix-stack-report","status":"unavailable","space":"anfs-dev","harness":"acme-agent","reason":"job: needs agm work (ppm install anfs/agm)"}]
 JSON
-  printf '#!/bin/sh\necho "2.1.296 (Claude Code)"\n' > "$T/bin/claude"
-  chmod +x "$T/bin/claude"
+  printf '#!/bin/sh\necho "2.1.296 (Acme Agent)"\n' > "$T/bin/acme-agent"
+  chmod +x "$T/bin/acme-agent"
   printf 'since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row\n' > "$AS/paused"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
   [ "${lines[5]}" = "dispatch	unavailable	0 rules loaded, 0 disabled, 2 unavailable here (job: needs agm work (ppm install anfs/agm)), 0 invalid (agm rules); 0 working, 0 queued, 0 held" ]
   [ "${lines[6]}" = "pause	paused	since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row (agm resume)" ]
-  [ "${lines[7]}" = "harness claude	ok	$T/bin/claude, 2.1.296 (Claude Code)" ]
+  [ "${lines[7]}" = "harness acme-agent	ok	$T/bin/acme-agent, 2.1.296 (Acme Agent)" ]
 }
 
 @test "status: the dispatch row says the 24 h spend (the runs' cost_usd) against anfsd's ceiling and what working runs hold (anfs-f03d)" {
   installed
   nats_up
-  printf '%s\n' '[{"rule":"a","status":"ok","space":"anfs-dev","harness":"claude"}]' > "$STUB/rules.json"
-  printf '#!/bin/sh\necho "2.1.347 (Claude Code)"\n' > "$T/bin/claude"
-  chmod +x "$T/bin/claude"
+  printf '%s\n' '[{"rule":"a","status":"ok","space":"anfs-dev","harness":"acme-agent"}]' > "$STUB/rules.json"
+  printf '#!/bin/sh\necho "2.1.347 (Acme Agent)"\n' > "$T/bin/acme-agent"
+  chmod +x "$T/bin/acme-agent"
   local now old
   now=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
   old=$(date -u -v-2d +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d '2 days ago' +%Y-%m-%dT%H:%M:%S.000Z)

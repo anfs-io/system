@@ -63,7 +63,7 @@ fi
 source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
-# summary --json, the prompt hook's read on every prompt (anfs/claude's hook): the line before any
+# summary --json, the prompt hook's read on every prompt (a harness's hook): the line before any
 # other library is loaded (about 15 ms, not 40); its other forms below, through cli_cmd
 # anfsd's summary.json (runtime's internal/land: one compact line, rewritten by rename), or the
 # empty one when it wrote none, into REPLY
