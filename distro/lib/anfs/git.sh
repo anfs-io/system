@@ -593,6 +593,34 @@ anfs_git_validators() {
       { if (record($0) != "" && !(rkind[RI] in hit)) { hit[rkind[RI]] = 1; print rkind[RI] } }') | sort -u
 }
 
+# The kinds whose records commit <rev> of the repository at <dir> holds, one a line: <noun> TAB
+# <tool>, in the register's order (the release gate's: vrm gate runs each one's `<tool> validate
+# <noun> --at <rev> --repo <dir>`). The same rules as anfs_git_validators, over the commit's tree.
+# Usage: anfs_git_kinds_at <dir> <rev>
+anfs_git_kinds_at() {
+  local dir="$1" rev="$2" n t rules=""
+  local -A tools=() hit=()
+  anfs_kinds_load 2>/dev/null || return 0
+  for n in "${ANFS_KINDS[@]}"; do
+    t="${ANFS_KIND_TOOL[$n]}"
+    [[ -n "$t" && -z "${tools[$t]:-}" ]] || continue
+    tools[$t]=1
+    ANFS_GIT_PREFIX=""
+    anfs_git_scope "$t" || continue
+    rules+="$_ANFS_GIT_RULES"
+  done
+  [[ -n "$rules" ]] || return 0
+  while IFS= read -r n; do
+    [[ -z "$n" ]] || hit[$n]=1
+  done < <(git -C "$dir" ls-tree -r --name-only -z "$rev" 2>/dev/null | tr '\0' '\n' |
+    ANFS_GIT_RULES_="$rules" awk "$_ANFS_GIT_AWK_RECORD"'
+      BEGIN { loadrules() }
+      { if (record($0) != "" && !(rkind[RI] in hit)) { hit[rkind[RI]] = 1; print rkind[RI] } }')
+  for n in "${ANFS_KINDS[@]}"; do
+    [[ -z "${hit[$n]:-}" ]] || printf '%s\t%s\n' "${ANFS_KIND_NOUN[$n]}" "${ANFS_KIND_TOOL[$n]}"
+  done
+}
+
 # --- For the tools' hooks ------------------------------------------------------------------------
 
 # The version (a manifest's top-level version:) of each <rev>:<path> on stdin, a line each, in

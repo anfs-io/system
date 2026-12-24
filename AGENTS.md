@@ -1578,11 +1578,16 @@ resource.sh: `anfs_res_type releases release.yml vrm release`), its parts in ord
 remote's address. Its README has the commands and the fields.
 
 - **Stages**: cut (the window: the last release's record in the store, else the parts' tags, to
-  each branch now), gate (rsm's run of the notes' report over the window; `gate.waits` says what
+  each branch now), gate (the validate family on each part's repo at the cut's commit, a fail
+  stopping it: `anfs validate source` on a detached worktree of the commit, removed after, each
+  installed tool's `validate <noun> --at <commit> --repo <checkout>` for the kinds it holds
+  (lib/anfs/git.sh's `anfs_git_kinds_at`), the hooks path from `anfs validate installed`; then
+  rsm's run of the notes' report over the window, a row a finding; `gate.waits` says what
   stops it; the person may go on past its findings, at a terminal or `-y`, and the record names
   the override and the findings), freeze (per part: ci, versions, pins, notes, tag, push,
   artifacts), record (a `release` document of the store, `releases/<release>-<version>.md`, every
-  step's outcome). Each step is written to `$VRM_STATE_HOME/<release>/current.json` as it happens:
+  step's outcome). The gate's output is one table of the validate family's rows (`anfs_finding`:
+  the parts', the reconcile's, perf's; `vrm gate -n --json`). Each step is written to `$VRM_STATE_HOME/<release>/current.json` as it happens:
   a failure stops there and says the part and the step, and freeze again resumes at it. Pushed is
   never undone; a part's branch that moved after its tag is recorded with `vrm head`.
 - **CI before the tag, and the tag's run** (anfs-ov2uo): `ci` reads the last CI run at the
@@ -1740,9 +1745,8 @@ when missing, never changed. Worktrees share the config, so one move covers a so
 runner. `anfs validate installed [source|dir...]` says it of each source (or checkout): `hooks`
 ok (the runner there), fail with none or one not there (fix: `anfs source update <source>`, or the
 directory's `git config core.hooksPath <runner>`), warn for a path of its own with no `run`.
-`vrm gate` fails when a
-part's repo runs no hooks (no hooks path, one not there, or no `run` in it), naming the fix:
-each one's `core.hooksPath` at the runner.
+`vrm gate` takes its parts' rows from it (`anfs validate installed --json <dir>...`): none or
+one not there fails the release, naming the fix.
 
 ## wsm: spaces
 

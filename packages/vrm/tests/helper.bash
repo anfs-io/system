@@ -17,6 +17,11 @@
 
 load "${BATS_TEST_DIRNAME}/../../rsm/tests/helper.bash"
 
+# rsm's helper (space, code_repo) still gives wsm_repo a role before the space; dsm's takes <id>
+# <dir> [space], every repository's role code: the role dropped, so the space is the space
+eval "_dsm_$(declare -f wsm_repo)"
+wsm_repo() { if (( $# == 4 )); then _dsm_wsm_repo "$1" "$2" "$4"; else _dsm_wsm_repo "$@"; fi; }
+
 vrm_setup() {
   rsm_setup
   VPKG=$(cd -P "$BATS_TEST_DIRNAME/.." && pwd -P)
@@ -76,7 +81,7 @@ acme_release() {
     (cd "$HOME/mine" && "$ACME_START") && git -C "$HOME/mine" add -A &&
       GIT_AUTHOR_DATE="@$(( T0 - 7200 )) +0800" GIT_COMMITTER_DATE="@$(( T0 - 7200 )) +0800" git -C "$HOME/mine" commit -q --amend --no-edit
   fi
-  wsm_repo acme/core mine code acme
+  wsm_repo acme/core mine acme
   local r
   for r in spaces/acme/events spaces/acme/runtime mine; do
     GIT_COMMITTER_DATE="@$(( T0 - 7000 )) +0800" git -C "$HOME/$r" tag -a v0.1.0 -m "acme 0.1.0"
@@ -112,7 +117,7 @@ acme_tap() {
   local d=spaces/acme/homebrew-tap
   git init -q -b main "$HOME/$d"
   commit_at "$d" -7200 "acme" Formula/acme.rb "class Acme < Formula\n  desc \"acme\"\n  url \"https://example.invalid/acme/archive/refs/tags/v0.1.0.tar.gz\"\n  version \"0.1.0\"\n  sha256 \"$FORMULA_OLD_SHA\"\n\n  bottle do\n    sha256 cellar: :any, arm64_sequoia: \"$SUM_A\"\n  end\n\n  def install\n    bin.install \"acme\"\n  end\nend\n"
-  wsm_repo acme/homebrew-tap "$d" code acme
+  wsm_repo acme/homebrew-tap "$d" acme
   remote "$d" homebrew-tap
 }
 

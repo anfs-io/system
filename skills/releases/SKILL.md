@@ -39,7 +39,8 @@ When you write one:
 ```bash
 vrm cut <release> -n        # the window and every step freeze would take; touches nothing
 vrm cut <release>           # starts it (--version X.Y.Z; -f replaces one not yet frozen)
-vrm gate <release>          # rsm reconciles the window; blocking findings stop here
+vrm gate <release>          # the family on each part at the cut, then rsm's reconcile; a fail stops here
+vrm gate <release> -n --json  # its rows, one table (THING RULE STATUS DETAIL); writes nothing
 vrm freeze <release>        # per part: versions, pins, notes, tag, push, artifacts
 vrm status <release>        # every step so far and its outcome
 vrm record <release>        # the record in the docs store (releases/<release>-<version>.md)

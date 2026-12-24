@@ -370,27 +370,91 @@ _vr_state_parts() {
 # Part <name>'s head as the state knows it (the cut's, or the last commit vrm made there)
 _vr_head() { REPLY=$(jq -r --arg n "$1" '.parts[] | select(.name == $n) | .head' <<< "$VST"); }
 
-# Each part's repo runs the git hooks (core AGENTS.md, "Git hooks"): its core.hooksPath is set, the
-# directory is there and core's runner (run) is in it, else fail naming every part that does not,
-# and the command that wires them. A missing hooks path is git's silence: no pre-commit, no
-# commit-msg check ran on the release's commits (anfs-3ba3w)
-_vr_hooks() {
-  local i why bad=() dirs=()
+# --- The gate's family (anfs-g2buy) ------------------------------------------------------------
+
+# The validate family's rows of each part's repo at the cut's commit, as the gate's (anfs_finding:
+# lib/anfs/validate.sh): core's repository rules on the tree at that commit (`anfs validate
+# source`, on a detached worktree of it, removed after: its checkers grep a git tree), each
+# installed tool's `validate <noun> --at <commit> --repo <checkout>` for each kind the commit
+# holds records of (the kinds register: lib/anfs/git.sh's anfs_git_kinds_at), and the git hooks
+# path of every part's checkout (`anfs validate installed <checkout>...`: none or missing fail,
+# no git hook having run on the release's commits, anfs-3ba3w). Through their commands, never
+# their files.
+_vr_gate_family() {
+  local i dir head t noun tool bin
+  local -a dirs=()
+  declare -F anfs_git_kinds_at >/dev/null || source "$ANFS_LIB_DIR/git.sh"
+  anfs_tool_bin anfs; bin="$REPLY"
   for i in "${!VP_NAME[@]}"; do
-    [[ -n "${VP_DIR[$i]}" ]] || continue
-    anfs_repo_hooks "${VP_DIR[$i]}"
-    case "$ANFS_REPO_HOOKS" in
-      none) why="no core.hooksPath" ;;
-      missing) why="its core.hooksPath $(anfs_display "$REPLY") does not exist" ;;
-      *) [[ ! -x "$REPLY/run" ]] || continue; why="its core.hooksPath $(anfs_display "$REPLY") has no hook runner (run)" ;;
-    esac
-    anfs_item "${VP_NAME[$i]}" failed "$why: no git hook runs there"
-    bad+=("${VP_NAME[$i]}") dirs+=("$(anfs_display "${VP_DIR[$i]}")")
+    dir="${VP_DIR[$i]}"
+    [[ -n "$dir" ]] || continue
+    dirs+=("$dir")
+    _vr_head "${VP_NAME[$i]}"; head="$REPLY"
+    t=$(mktemp -d "${TMPDIR:-/tmp}/vrm-gate.XXXXXX") && t=$(cd -P "$t" && pwd -P)
+    # no hook runs for the gate's own checkout (post-checkout)
+    if git -C "$dir" -c core.hooksPath=/dev/null worktree add -q --detach "$t/tree" "$head" >/dev/null 2>&1; then
+      _vr_relay "${VP_NAME[$i]}" "$t/tree" "$dir" anfs "$bin" validate source "$t/tree"
+      git -C "$dir" worktree remove --force "$t/tree" >/dev/null 2>&1 || true
+    else
+      anfs_finding "${VP_NAME[$i]}" source fail "git could not check out ${head:0:12}, its commit at the cut, to validate" tool=anfs
+    fi
+    rm -rf -- "$t"
+    git -C "$dir" worktree prune >/dev/null 2>&1 || true
+    while IFS=$'\t' read -r noun tool; do
+      [[ -n "$noun" && -n "$tool" ]] || continue
+      anfs_tool_bin "$tool"
+      [[ -x "$REPLY" ]] || REPLY=$(command -v "$tool" 2>/dev/null) || REPLY=""
+      if [[ -z "$REPLY" ]]; then
+        anfs_finding "${VP_NAME[$i]}" "$noun" skip "$tool is not installed: its ${noun}s at the cut not validated" tool="$tool"
+      elif ! ANFS_LOG=off "$REPLY" __summaries </dev/null 2>/dev/null | tr '\0' '\n' | grep -q "^validate $noun"$'\t'; then
+        anfs_finding "${VP_NAME[$i]}" "$noun" skip "$tool has no validate $noun yet (its own validate, until its job)" tool="$tool"
+      else
+        _vr_relay "${VP_NAME[$i]}" - "$dir" "$tool" "$REPLY" validate "$noun" --at "$head" --repo "$dir"
+      fi
+    done < <(anfs_git_kinds_at "$dir" "$head")
   done
-  [[ ${#bad[@]} -gt 0 ]] || return 0
-  # the fix: each repo's own core.hooksPath at core's runner (a source's: anfs source update does it)
-  anfs_repo_hooks_runner
-  anfs_fail_next 1 "for d in ${dirs[*]}; do git -C \$d config core.hooksPath $(anfs_display "${REPLY:-$HOME/.local/lib/anfs-git-hooks}"); done" "$VR_NAME: ${#bad[@]} part(s) run no git hooks: the gate needs every part's repo wired"
+  (( ${#dirs[@]} )) || return 0
+  _vr_relay - - - anfs "$bin" validate installed "${dirs[@]}"
+}
+
+# A family command's --json rows, relayed as the gate's (anfs_finding): <tool> its rows' tool when
+# they name none. Of part <part> (- several: the hooks'), whose checkout is <dir>: a thing that is
+# its checkout (or <tree>, the temp tree of its commit at the cut) is the part's name, a path in
+# <tree> is <part>:<path>, a file in <tree> the checkout's. A command that gives no rows: a fail row.
+# Usage: _vr_relay <part|-> <tree|-> <dir|-> <tool> <bin> <arg...>
+_vr_relay() {
+  local part="$1" tree="$2" dir="$3" tool="$4" bin="$5" out rc=0 err th ru st de fi li fe fx to i
+  local -A alias=()
+  shift 5
+  if [[ "$part" == - ]]; then
+    for i in "${!VP_NAME[@]}"; do
+      [[ -z "${VP_DIR[$i]}" ]] || { alias[${VP_DIR[$i]}]="${VP_NAME[$i]}"; alias[$(anfs_display "${VP_DIR[$i]}")]="${VP_NAME[$i]}"; }
+    done
+  else
+    alias[$dir]="$part"; alias[$(anfs_display "$dir")]="$part"
+    [[ "$tree" == - ]] || { alias[$tree]="$part"; alias[$(anfs_display "$tree")]="$part"; }
+  fi
+  err=$(mktemp "${TMPDIR:-/tmp}/vrm-relay.XXXXXX")
+  out=$(ANFS_LOG=off ANFS_TABLE=json "$bin" "$@" --json </dev/null 2>"$err") || rc=$?
+  if ! jq -e 'type == "array"' <<< "$out" >/dev/null 2>&1; then
+    IFS= read -r de < "$err" || de=""
+    rm -f -- "$err"
+    anfs_finding "${part/#-/$VR_NAME}" "${3:-$1}" fail "$tool $* --json gave no rows (exit $rc)${de:+: $de}" tool="$tool"
+    return 0
+  fi
+  rm -f -- "$err"
+  while IFS=$'\x1f' read -r -d $'\x1e' th ru st de fi li fe fx to; do
+    if [[ -n "${alias[$th]:-}" ]]; then th="${alias[$th]}"
+    elif [[ "$tree" != - && "$th" == "$tree/"* ]]; then th="$part:${th#"$tree"/}"
+    elif [[ "$tree" != - && "$th" != /* && "$th" != "~"* && "$th" == */* || "$tree" != - && "$th" == *.* ]]; then th="$part:$th"
+    fi
+    if [[ "$tree" != - ]]; then
+      [[ "$fi" != "$tree/"* ]] || fi="$dir/${fi#"$tree"/}"
+      de="${de//"$tree"/$(anfs_display "$dir")}"
+    fi
+    anfs_finding "$th" "$ru" "$st" "$de" ${fi:+file="$fi"} ${li:+line="$li"} ${fe:+field="$fe"} ${fx:+fix="$fx"} tool="${to:-$tool}"
+  done < <(jq -j '.[] | [.thing, .rule, .status, .detail, .file, (.line // "" | tostring), .field, .fix, .tool]
+    | map(. // "" | tostring) | join("\u001f") + "\u001e"' <<< "$out")
 }
 
 # Each part's branch is where the state left it, else fail naming the part (the release is of

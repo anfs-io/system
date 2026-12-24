@@ -71,8 +71,8 @@ calls() { grep -c . "$PERF_T/calls" 2>/dev/null || echo 0; }
   [ "$(calls)" = 0 ]
   run vrm gate acme
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [[ "$output" == *"warn fast list 100: 130 ms, 100 ms at the last (+30%)"* ]] || { echo "$output"; false; }
-  [[ "$output" == *"perf warned"*"2 benchmarks on $HOST against 0.1.0: 0 over +100%, 1 over +20%, 0 new"* ]]
+  [[ "$output" == *"fast list 100"$'\t'"perf"$'\t'"warn"$'\t'"130 ms, 100 ms at the last (+30%)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"perf"$'\t'"warn"$'\t'"warned: 2 benchmarks on $HOST against 0.1.0: 0 over +100%, 1 over +20%, 0 new"* ]]
   # the set's rows only (what it says is on stderr), kept for the freeze to append
   [ "$(jq -r '.perf.rows' "$XDG_STATE_HOME/vrm/acme/current.json")" = "$(printf 'fast list\t100\t130\nfast lint\t100\t1010')" ]
   [[ "$(cat "$HIST")" != *"0.2.0"* ]]
@@ -88,7 +88,7 @@ calls() { grep -c . "$PERF_T/calls" 2>/dev/null || echo 0; }
   vrm cut acme
   run vrm gate acme
   [ "$status" -eq 1 ]
-  [[ "$output" == *"fail fast list 100: 250 ms, 100 ms at the last (+150%)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"fast list 100"$'\t'"perf"$'\t'"fail"$'\t'"250 ms, 100 ms at the last (+150%)"* ]] || { echo "$output"; false; }
   [[ "$output" == *"perf stopped the release: 1 benchmarks over +100%"* ]]
   [[ "$output" == *"--perf-why"* ]]
   [ "$(calls)" = 1 ]
@@ -100,14 +100,14 @@ calls() { grep -c . "$PERF_T/calls" 2>/dev/null || echo 0; }
   run vrm gate acme --perf-why "the index's first build: once"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"the cut's timings"* ]]
-  [[ "$output" == *"perf waived"*"gone on past: the index's first build: once"* ]]
+  [[ "$output" == *"perf"$'\t'"warn"$'\t'"waived: "*"gone on past: the index's first build: once"* ]]
   [ "$(calls)" = 1 ]
   [ "$(jq -r '.perf | "\(.outcome) \(.why)"' "$XDG_STATE_HOME/vrm/acme/current.json")" = "waived the index's first build: once" ]
   # timed again: the fix shows, and it passes
   now fast_list=100 fast_lint=990
   run vrm gate acme --perf-again
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [[ "$output" == *"perf ok"* ]]
+  [[ "$output" == *"perf"$'\t'"ok"$'\t'"ok: "* ]]
   [ "$(calls)" = 2 ]
 }
 

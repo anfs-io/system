@@ -64,8 +64,13 @@ vrm freeze <name>
 vrm record <name>
 ```
 
-The gate stops the release if the window has blocking findings, such as an item marked done
-that no commit backs. Fix them, or change what the gate waits on (`gate.waits`).
+The gate prints one table: what it checked, a row each, THING RULE STATUS DETAIL. It first
+validates each part's repo as the cut found it: anfs's repository rules (`anfs validate source`),
+each tool's rules for what the repo holds (`ppm validate package`, ...), and that the repo runs
+anfs's git hooks. A fail there stops the release: fix it, then cut and gate again. Then it stops
+the release if the window has blocking findings, such as an item marked done that no commit
+backs. Fix them, or change what the gate waits on (`gate.waits`). `vrm gate <name> -n --json`
+gives every row and changes nothing.
 
 With `perf: {}` in the resource, the gate also times the benchmark set of the part that holds
 the resource: each tool's `-h`, and what a package's `bench/run` times on fixtures of known size.

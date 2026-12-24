@@ -1,8 +1,10 @@
 #!/usr/bin/env bats
-# vrm: the resources (list, show), cut (the window, the version, -n's plan) and the gate (rsm's
-# reconcile; blocking findings stop it). Run: bats packages/vrm/tests/vrm.bats </dev/null
+# vrm: the resources (list, show), cut (the window, the version, -n's plan) and the gate (the
+# validate family's rows of each part at the cut, then rsm's reconcile; a fail or a blocking
+# finding stops it). Run: bats packages/vrm/tests/vrm.bats </dev/null
 
 load helper
+bats_require_minimum_version 1.5.0
 setup() { vrm_setup; acme_release; }
 
 @test "list and show: the release resources in the sources" {
@@ -94,8 +96,8 @@ setup() { vrm_setup; acme_release; }
   vrm cut acme
   run vrm gate acme
   [ "$status" -eq 1 ]
-  [[ "$output" == *"stopped"*"1 blocking"* ]]
-  [[ "$output" == *"blocking claim acme-n0ev"* ]]
+  [[ "$output" == *"reconcile"*"fail"*"stopped: 1 blocking"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"acme-n0ev"$'\t'"reconcile.claim"$'\t'"fail"$'\t'"blocking: "* ]] || { echo "$output"; false; }
   [ "$(jq -r .gate.outcome "$XDG_STATE_HOME/vrm/acme/current.json")" = stopped ]
   # freeze gates again, which asks to go on: no terminal and no -y, it stops
   run vrm freeze acme
@@ -106,6 +108,7 @@ setup() { vrm_setup; acme_release; }
   printf 'gate: {waits: none}\n' >> $HOME/mine/releases/acme/release.yml
   run vrm gate acme -n
   [ "$status" -eq 0 ]
+  [[ "$output" == *"acme-n0ev"$'\t'"reconcile.claim"$'\t'"warn"* ]] || { echo "$output"; false; }
   [[ "$output" == *"passed"*"gate.waits: none"* ]]
   [ ! -e reports/2026-12-15T0700-release-notes.md ]
   run vrm gate acme
@@ -113,19 +116,34 @@ setup() { vrm_setup; acme_release; }
   [ -f reports/2026-12-15T0700-release-notes.md ]
 }
 
-@test "gate: a part whose repo runs no git hooks (no hooksPath, one not there, no runner in it) fails, naming the fix" {
+@test "gate: one table, the family's rows of each part at the cut, then the reconcile's; a part whose repo runs no git hooks (no hooksPath, one not there) fails it, naming the fix" {
   export RSM_NOW=$(( T0 + 7 * 3600 )) VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
+  run --separate-stderr vrm gate acme -n --json
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
+  # anfs validate source on each part's tree at the cut (none declares a rule), ppm validate
+  # package --at the cut's commit for core's packages, the hooks path of each, the reconcile's
+  [ "$(jq -r '[.[] | select(.rule == "source") | "\(.thing) \(.status) \(.tool)"] | join(",")' <<< "$output")" = "events skip anfs,runtime skip anfs,core skip anfs" ]
+  [ "$(jq -r '[.[] | select(.tool == "ppm") | .thing] | unique | join(",")' <<< "$output")" = "$HOME/mine/packages/acmed,$HOME/mine/packages/app" ]
+  [ "$(jq -r '[.[] | select(.rule == "hooks") | "\(.thing) \(.status)"] | join(",")' <<< "$output")" = "events ok,runtime ok,core ok" ]
+  [ "$(jq -r '.[-1] | "\(.thing) \(.rule) \(.status) \(.tool)"' <<< "$output")" = "acme 0.2.0 reconcile ok vrm" ]
+  # the tree at the cut is gone, and no worktree is left
+  [ "$(git -C "$HOME/mine" worktree list | wc -l | tr -d ' ')" = 1 ]
+  # a commit since the cut is not the gate's: its tree is the cut's (a layering rule declared after it is not read)
   git -C "$HOME/spaces/acme/events" config --unset core.hooksPath
   git -C "$HOME/mine" config core.hooksPath "$HOME/.local/share/anfs/sources/core/distro/lib/anfs/git-hooks"
   mkdir -p "$BATS_TEST_TMPDIR/empty"; git -C "$HOME/spaces/acme/runtime" config core.hooksPath "$BATS_TEST_TMPDIR/empty"
-  run vrm gate acme -n
+  run --separate-stderr vrm gate acme -n --json
   [ "$status" -eq 1 ]
-  [[ "$output" == *"events"*"failed"*"no core.hooksPath: no git hook runs there"* ]] || { echo "$output"; false; }
-  [[ "$output" == *"runtime"*"failed"*"has no hook runner (run)"* ]] || { echo "$output"; false; }
-  [[ "$output" == *"core"*"failed"*"core.hooksPath ~/.local/share/anfs/sources/core/distro/lib/anfs/git-hooks does not exist"* ]] || { echo "$output"; false; }
-  [[ "$output" == *"3 part(s) run no git hooks"* ]]
-  [[ "$output" == *"next: for d in ~/spaces/acme/events ~/spaces/acme/runtime ~/mine; do git -C \$d config core.hooksPath "*"; done"* ]] || { echo "$output"; false; }
+  [ "$(jq -r '[.[] | select(.rule == "hooks") | "\(.thing) \(.status)"] | join(",")' <<< "$output")" = "events fail,runtime warn,core fail" ] || { echo "$output"; false; }
+  [ "$(jq -r '.[] | select(.rule == "hooks" and .thing == "events") | .detail' <<< "$output")" = "no core.hooksPath: no git hook runs there" ]
+  [[ "$(jq -r '.[] | select(.rule == "hooks" and .thing == "runtime") | .detail' <<< "$output")" == *"has no hook runner (run)"* ]]
+  [[ "$(jq -r '.[] | select(.rule == "hooks" and .thing == "core") | .detail' <<< "$output")" == *"core.hooksPath ~/.local/share/anfs/sources/core/distro/lib/anfs/git-hooks does not exist"* ]]
+  [[ "$(jq -r '.[] | select(.rule == "hooks" and .thing == "events") | .fix' <<< "$output")" == "git -C ~/spaces/acme/events config core.hooksPath "* ]]
+  # without -n: the rows, and the release stopped before the reconcile's notes, nothing recorded
+  run vrm gate acme
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"2 of the family's rows failed on the parts at the cut"* ]] || { echo "$output"; false; }
   [ "$(jq -r '.gate // "none"' "$XDG_STATE_HOME/vrm/acme/current.json")" = none ]
   # wired again: the gate goes on
   for r in spaces/acme/events spaces/acme/runtime mine; do git -C "$HOME/$r" config core.hooksPath "$HOOKS_STUB"; done
