@@ -100,7 +100,8 @@ The disk a machine starts from, which pmm builds from a distribution's cloud ima
 
 ### skill
 
-Instructions for your AI agents on one kind of task, which they read when the task comes up.
+Instructions for your agents on one kind of task, which they read when the task comes up. An
+agent follows them with its own judgment, so two runs of a skill need not end alike.
 
 - See: [Resources](resources.md)
 
@@ -248,8 +249,9 @@ A program that runs in the background on a host and is kept running, such as anf
 
 ### tool
 
-A command a package puts on your path, for you or an agent to run, such as ppm, wsm or agm. Each
-tool looks after its own kinds of thing; the others ask it through its commands.
+A command a package puts on your path, for you or an agent to run, such as ppm, wsm or agm: the
+same input gives the same result. Each tool looks after its own kinds of thing; the others ask it
+through its commands.
 
 - See: [Resources](resources.md)
 

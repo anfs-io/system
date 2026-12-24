@@ -82,6 +82,15 @@ When something is installed, anfs writes down who asked: you, by hand, or a stac
 Removing it only lets go of that one request; it is taken away once nobody asks for it any more.
 Packages and skills keep this record today.
 
+## A tool or a skill
+
+A tool does the same thing every time: the same input gives the same result, so you and your
+agents can rely on it. A skill is instructions an agent follows with its own judgment, so two runs
+need not end alike. What must always happen the same way belongs in a tool, or in the work a
+service declares; what needs judgment belongs in a skill. The best pairs are both, a tool for the
+mechanism and a skill that teaches your agents to use it: pcm and `pcm-containers`, dsm and its
+skill.
+
 ## Help for your agents
 
 Some kinds come with a skill that teaches your agents how to write a good one:

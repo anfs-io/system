@@ -18,7 +18,10 @@ changing what it governs.
 
 ## 0. Is it a tool?
 
-Something SHOULD become a tool only when it passes the tests: it owns state (files with a schema,
+A tool is deterministic (the same input gives the same result); a skill is not (instructions an
+agent follows with judgment). What MUST always happen the same way is a tool or a service's
+declared work; what needs judgment is a skill (the person, 2026-12-25). Beyond that, something
+SHOULD become a tool only when it passes the tests: it owns state (files with a schema,
 records with a lifecycle); it runs unattended (a timer, events); others call it (other tools, RPC,
 the ui: a contract); it must be repeatable and auditable. A skill is the judgement an agent
 applies in a session: the method, not the mechanism.
