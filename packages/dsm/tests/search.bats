@@ -83,6 +83,11 @@ small() {
     [[ -n "$cur" ]] || break
   done
   [ "$n" = 5 ] && [ "${got%,}" = "$all" ]
+  # by --offset (anfs-gptfs Q18): the same rows, the total every match
+  out=$(dsm search --here --json --type item --limit 7 --offset 7 kit)
+  [ "$(jq -r '[.rows[].ref] | join(",")' <<< "$out")" = "$(tr , '\n' <<< "$all" | sed -n 8,14p | paste -sd, -)" ]
+  [ "$(jq -c '[.total, .offset, (.next_cursor | length > 0)]' <<< "$out")" = '[30,7,true]' ]
+  [ "$(dsm search --here --json --type item --offset 28 kit | jq -c '[(.rows | length), .total, has("next_cursor")]')" = '[2,30,false]' ]
   # with a filter: the page is of what passes
   run dsm search --here --json --kind bug --limit 4 kit
   [ "$(jf "$output" '[.rows[].kind] | unique | join(",")')" = bug ] && [ "$(jf "$output" '.rows | length')" = 4 ]

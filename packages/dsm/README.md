@@ -29,7 +29,7 @@ the index off, use it.
 
 | Command | What it does |
 | --- | --- |
-| `dsm list [--unit u] [--state s] [--kind k] [--tags t] [--after-item id] [--up] [--unblocked] [--limit n] [--after cursor]` | The items of the store you are in: `ITEM KIND STATE PROGRESS UNIT TITLE`; `--json` every field, with what git and `after` derive. The filters are the index's WHERE (bound values); all rows unless `--limit`, then `--after` the page's `next_cursor` (`--json`: `{rows, next_cursor}`; anfs-2osq0) |
+| `dsm list [--unit u] [--state s] [--kind k] [--tags t] [--after-item id] [--up] [--unblocked] [--limit n] [--after cursor\|--offset n]` | The items of the store you are in: `ITEM KIND STATE PROGRESS UNIT TITLE`; `--json` every field, with what git and `after` derive. The filters are the index's WHERE (bound values); all rows unless `--limit`, then `--after` the page's `next_cursor` or `--offset` n, the limit and offset in the query too (`--json`: `{rows, total, offset, next_cursor}`; anfs-2osq0, anfs-gptfs) |
 | `dsm show <id\|unit\|path> [--url]` | One item, unit or document: its fields, its progress, its documents, what it names and what names it |
 | `dsm doc [--type t] [--unit u] [--status s]` | The store's documents: `DOCUMENT TYPE DATE STATUS UNIT TITLE` |
 | `dsm decision` | Every ADR and every unit's decision, newest first |

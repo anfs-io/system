@@ -122,6 +122,13 @@ setup() {
     [[ -n "$cur" ]] || break
   done
   [ "$n" = 3 ] && [ "${got%,}" = "$all" ]
+  # by --offset (anfs-gptfs Q18): LIMIT and OFFSET in the query, the total the filters match
+  [ "$(dsm ls --json --limit 4 --offset 4 | jq -c '[([.rows[].id] | join(",")), .total, .offset]')" = '["acme-p004,acme-p005,acme-p006,acme-p007",11,4]' ]
+  [ "$(dsm ls --json --kind bug --limit 2 --offset 2 | jq -c '[([.rows[].id] | join(",")), .total, .offset, has("next_cursor")]')" = '["acme-p006,acme-p008",5,2,true]' ]
+  [ "$(dsm ls --json --kind 'b\ug' --limit 2 --offset 2 | jq -c '[([.rows[].id] | join(",")), .total, .offset]')" = '["acme-p006,acme-p008",5,2]' ]
+  [ "$(dsm ls --json --offset 9 | jq -c '[([.rows[].id] | join(",")), .total, has("next_cursor")]')" = '["acme-p009,acme-x9z2",11,false]' ]
+  [ "$(dsm ls --json --limit 4 --offset 40 | jq -c '[(.rows | length), .total]')" = '[0,11]' ]
+  [ "$(dsm ls --json --limit 4 | jq -c '[.total, .offset]')" = '[11,0]' ]
   # the same pages as a table: the next page's flag on stderr
   run --separate-stderr dsm ls --limit 4
   [ "${#lines[@]}" = 4 ] && [[ "$stderr" == *"next: dsm list … --after "* ]]

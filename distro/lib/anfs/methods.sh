@@ -38,10 +38,10 @@
 #                      string), at least one. Given in the order declared, after a -- when a
 #                      value starts with -
 #   a --table's keys   each key (without []) a filter, --key=GLOBS, a string or an array; sort
-#                      and columns, a string or an array (joined with commas); limit and after,
-#                      the page (table.sh's PAGES: a key of either name is no filter; a command's
-#                      own --opt of either name is its own), a string: paged, the result is
-#                      {rows, next_cursor}
+#                      and columns, a string or an array (joined with commas); limit, after and
+#                      offset, the page (table.sh's PAGES: a key of any of their names is no
+#                      filter; a command's own --opt of one is its own), a string: paged, the
+#                      result is {rows, total, offset, next_cursor}
 #   yes                every command takes -y (cli.sh), so every method takes yes
 #   passthrough        a --passthrough command's other words, an array of strings, at the end
 #                      as given
@@ -50,14 +50,14 @@
 # __schema says the mapping on each param, so a server can map without asking (anfsd's resident
 # toolkit API, anfs-rgori): "x-anfs-param" its kind (flag, value, filter, list, arg, yes,
 # passthrough) and, for an option, "x-anfs-option" its word (--dry-run, -n; --<key> for a filter,
-# --sort, --columns, --limit and --after). An argument's "x-anfs-arg" is its spec (... repeats, [..] optional).
+# --sort, --columns, --limit, --after and --offset). An argument's "x-anfs-arg" is its spec (... repeats, [..] optional).
 #
 # Every name (a param's, a method's words) is an identifier, a-z, 0-9 and _ (registry.bats holds
 # every tool to it): an --arg's word is the param's name, so `[spec-or-file...]`, never `[spec|file...]`.
 #
 # The result is what the toolkit API responds with for what --json prints (anfs rpc): a --table's
-# array of rows (string, number, boolean or null by the key's mark; an array for []), a
-# --detail's object (an array of them with --detail-json array; records: an object, the
+# array of rows (string, number, boolean or null by the key's mark; an array for []), or paged
+# ({"$ref":"#/components/schemas/Page"}) the page's object, its rows those; a --detail's object (an array of them with --detail-json array; records: an object, the
 # command's own; --detail text: a string, the document, or an object, a check's result); with
 # --result, text a string, records an object or an array of them, messages the Messages schema
 # ({"$ref":"#/components/schemas/Messages"}: an action's JSON Lines as an array, [] when it
@@ -128,19 +128,20 @@ _am_params() {
   if [[ -n "${CLI_TABLE[$name]:-}" ]]; then
     for k in ${CLI_TABLE_KEYS[$name]}; do
       k="${k%\[\]}"
-      # a key named limit or after has no filter flag (cli.sh: the page's)
-      [[ -z "${_AM_PK[$k]:-}" && "$k" != limit && "$k" != after ]] || continue
+      # a key named limit, after or offset has no filter flag (cli.sh: the page's)
+      [[ -z "${_AM_PK[$k]:-}" && "$k" != limit && "$k" != after && "$k" != offset ]] || continue
       _AM_P+=("$k") _AM_PK[$k]="filter$_CLI_US$k" _AM_PH[$k]="Only the rows whose $k matches: globs (--$k=GLOBS)"
     done
-    for k in sort columns limit after; do
+    for k in sort columns limit after offset; do
       # the command's own --opt of the name is its own
       [[ -z "${_AM_PK[$k]:-}" ]] || continue
       _AM_P+=("$k") _AM_PK[$k]="list$_CLI_US$k"
     done
     _AM_PH[sort]="By these keys, -key descending (--sort=KEYS)"
     _AM_PH[columns]="Only these keys (--columns=KEYS)"
-    [[ "${_AM_PK[limit]:-}" != "list$_CLI_US"* ]] || _AM_PH[limit]="At most this many rows, a page (--limit=N; none: all): the result is then {rows, next_cursor}"
+    [[ "${_AM_PK[limit]:-}" != "list$_CLI_US"* ]] || _AM_PH[limit]="At most this many rows, a page (--limit=N; none: all): the result is then {rows, total, offset, next_cursor}"
     [[ "${_AM_PK[after]:-}" != "list$_CLI_US"* ]] || _AM_PH[after]="The rows after a page's last: its next_cursor (--after=CURSOR)"
+    [[ "${_AM_PK[offset]:-}" != "list$_CLI_US"* ]] || _AM_PH[offset]="The rows after the first N, a page by its number (--offset=N; not with after)"
   fi
   while IFS="$_CLI_US" read -r spec help; do
     [[ -n "$spec" ]] || continue
@@ -169,7 +170,8 @@ _am_table_schema() {
     fi
     props+="${props:+,}\"$k\":$t"
   done
-  REPLY="{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{$props}}}"
+  # the rows, or a page of them (limit, after or offset given: the Page, its rows these)
+  REPLY="{\"anyOf\":[{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{$props}}},{\"\$ref\":\"#/components/schemas/Page\"}]}"
 }
 
 # The JSON Schema of a --detail's object (an array of them with --detail-json array), into REPLY
@@ -224,6 +226,11 @@ _am_detail_schema() {
 # rpc.discover puts in components.schemas, Messages and Message (core AGENTS.md, "Messages")
 # shellcheck disable=SC2034 # anfs rpc's
 AM_MESSAGES_SCHEMA='{"description":"An action'"'"'s JSON Lines (--json), in order: [] when it printed nothing; a string when it printed text","anyOf":[{"type":"array","items":{"$ref":"#/components/schemas/Message"}},{"type":"string"}]}'
+# A list's page (table.sh's PAGES: limit, after or offset given), in components.schemas as Page: its
+# rows (the list's, as its array declares them), the total the filters match, the rows before it
+# (not after a cursor), the next page's cursor (only when there are more)
+# shellcheck disable=SC2034 # anfs rpc's
+AM_PAGE_SCHEMA='{"description":"A page of a list (limit, after or offset given): its rows, total (the rows the filters match, every page'"'"'s), offset (the rows before it; not after a cursor), next_cursor (the next page'"'"'s after, only when there are more)","type":"object","properties":{"rows":{"type":"array","items":{"type":"object"}},"total":{"type":"integer"},"offset":{"type":"integer"},"next_cursor":{"type":"string"}},"required":["rows"]}'
 # shellcheck disable=SC2034 # anfs rpc's
 AM_MESSAGE_SCHEMA='{"description":"One line of an action'"'"'s JSON Lines: one of note, info, item (with status, detail), warning, result, summary (with counts, exit), next","type":"object","properties":{"note":{"type":"string"},"info":{"type":"string"},"item":{"type":"string"},"status":{"type":"string"},"detail":{"type":["string","null"]},"warning":{"type":"string"},"result":{"type":"object"},"summary":{"type":"string"},"counts":{"type":"object","additionalProperties":{"type":"integer"}},"exit":{"type":"integer"},"next":{"type":"string"}}}'
 

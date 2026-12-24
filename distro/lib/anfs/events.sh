@@ -524,8 +524,8 @@ info, warn, error; warn+ is warn and above), --subject, --space,
 --source, --by (who acted), --actor, --host; --json is
 the lines as stored. An event with no severity has its verb's:
 failed, refused and denied are error, the rest info. A page is by
-id (--limit N, then --after a page's next_cursor; --json: {rows,
-next_cursor}): ids, not log positions, so a line that arrives late
+id (--limit N, then --after a page's next_cursor or --offset N;
+--json: {rows, total, offset, next_cursor}): ids, not log positions, so a line that arrives late
 with an older id is not on a later page; to resume without a gap,
 use --cursor FILE" --alias ls \
     --opt "--since WHEN: Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)" \
@@ -730,7 +730,7 @@ anfs_event_ls() {
   local d f files name line out="" nfiles=0 now
   local -a lines=() matched=()
   _EV_HOSTS=()
-  local page=false next=""
+  local page=false next="" after="" total=0 skip=0
   _EVF_AFTER="" _EVF_SINCE="" _EVF_JSON=false _EVF_FORM="" _EVF_NOCACHE=""
   anfs_json_on && _EVF_JSON=true
   $follow && _EVF_FORM=tsv
@@ -742,15 +742,17 @@ anfs_event_ls() {
   # no --limit; --cursor FILE resumes from its own positions, and takes neither
   ANFS_LIST_ORDER=id
   if anfs_list_paging; then
-    [[ -z "${CLI_OPT[cursor]:-}" ]] || cli_usage_err "--cursor FILE takes no --limit or --after: it resumes from the positions it holds"
-    ! $follow || [[ -z "${CLI_LIMIT:-}" ]] || cli_usage_err "-f takes no --limit: a follow is no page (--after resumes it from a page's next_cursor)"
+    [[ -z "${CLI_OPT[cursor]:-}" ]] || cli_usage_err "--cursor FILE takes no --limit, --after or --offset: it resumes from the positions it holds"
+    ! $follow || [[ -z "${CLI_LIMIT:-}${CLI_OFFSET:-}" ]] || cli_usage_err "-f takes no --limit or --offset: a follow is no page (--after resumes it from a page's next_cursor)"
     [[ -n "${CLI_SORT:-}" ]] && ! $_EVF_JSON || page=true
   fi
   if $page && [[ -n "${CLI_AFTER:-}" ]]; then
     anfs_list_cursor_read
     [[ ${#ANFS_CURSOR[@]} -eq 2 && "${ANFS_CURSOR[0]}" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] ||
       cli_usage_err "--after: not a cursor of this list in this order (a page's next_cursor, given with the same --sort)"
-    _EVF_AFTER="${ANFS_CURSOR[0]}"
+    # a page counts every event the filters match (its total): the cursor is applied after them;
+    # a follow reads from it
+    if $follow; then _EVF_AFTER="${ANFS_CURSOR[0]}"; else after="${ANFS_CURSOR[0]}"; fi
   fi
   if [[ -n "$since" ]]; then
     anfs_event_since "$since" || cli_usage_err "--since takes 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]]"
@@ -791,6 +793,14 @@ anfs_event_ls() {
   if { (( nfiles > 1 )) || $page; } && (( ${#matched[@]} > 1 )); then
     mapfile -t matched < <(printf '%s\n' "${matched[@]}" | LC_ALL=C sort -t"$ANFS_US" -k1,1)
   fi
+  if $page; then
+    total=${#matched[@]}
+    skip="${CLI_OFFSET:-0}"
+    if [[ -n "$after" ]]; then
+      skip=$(printf '%s\n' ${matched[@]+"${matched[@]}"} | LC_ALL=C awk -v FS="$ANFS_US" -v A="$after" '$1 > A { print NR - 1; f = 1; exit } END { if (!f) print NR }')
+    fi
+    matched=(${matched[@]+"${matched[@]:skip}"})
+  fi
   matched=(${matched[@]+"${matched[@]#*"$ANFS_US"}"})
   if $page; then
     if [[ -n "${CLI_LIMIT:-}" ]] && (( ${#matched[@]} > CLI_LIMIT )); then
@@ -799,7 +809,7 @@ anfs_event_ls() {
       anfs_list_cursor "$EV_ID" "${EV_TIME:0:19}Z $EV_TYPE"
       next="$REPLY"
     fi
-    anfs_list_paged "$next"
+    anfs_list_paged "$next" "$total"
   fi
   _anfs_ev_host_column
   if $once && (( ${#matched[@]} )); then

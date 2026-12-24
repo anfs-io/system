@@ -182,9 +182,11 @@
 #   --columns=<KEYS>    only these columns, in this order, in every form (aligned, piped,
 #                       --json). In CLI_COLUMNS. Keys in either are case-insensitive
 #   --limit <N>         at most N rows (N from 1; none: all of them). In CLI_LIMIT
-#   --after <CURSOR>    the rows after a page's last (its next_cursor). In CLI_AFTER. Both are
-#                       table.sh's PAGES (anfs-2osq0); a command's own --opt of either name is its
-#                       own, and a key named limit or after has no filter flag (the page's is)
+#   --after <CURSOR>    the rows after a page's last (its next_cursor). In CLI_AFTER
+#   --offset <N>        the rows after the first N (N from 0; a page by its number), not with
+#                       --after. In CLI_OFFSET. The three are table.sh's PAGES (anfs-2osq0); a
+#                       command's own --opt of any of their names is its own, and a key named
+#                       limit, after or offset has no filter flag (the page's is)
 #
 #   A key may not be named sort, columns, json, help, yes, debug, trace or interactive (version
 #   may: a resource's lists have one, and --version is the tool's only before a command), and a
@@ -304,8 +306,8 @@ _CLI_US=$'\x1f'
 # (it declares no --arg)
 declare -gA CLI_TABLE=() CLI_TABLE_HEADS=() CLI_TABLE_KEYS=() CLI_TABLE_TYPES=() CLI_TABLE_PATTERNS=()
 # What the running list was given: its patterns, its filters (key -> value, one per line),
-# --sort and --columns (keys as declared), --limit and --after (its page: table.sh's PAGES)
-CLI_PATTERNS=() CLI_SORT="" CLI_COLUMNS="" CLI_LIMIT="" CLI_AFTER=""
+# --sort and --columns (keys as declared), --limit, --after and --offset (its page: table.sh's PAGES)
+CLI_PATTERNS=() CLI_SORT="" CLI_COLUMNS="" CLI_LIMIT="" CLI_AFTER="" CLI_OFFSET=""
 declare -gA CLI_FILTER=()
 # A key may not be one of these: a list flag, or an option every tool takes. version may: the
 # lists of resources have one, and --version is the tool's only before a command
@@ -767,7 +769,7 @@ _cli_synopsis() {
     out+="${out:+ }[${short:-$long}${kind:+ $kind}${CLI_OPT_MANY[$name$_CLI_US${long:-$short}]:+...}]"
   done <<< "${CLI_OPTSPEC[$name]:-}"
   [[ -z "${CLI_PASS[$name]:-}" ]] || out+="${out:+ }[options]"
-  [[ -z "${CLI_TABLE[$name]:-}" ]] || out+="${out:+ }[--<key> VALUES] [--sort=KEYS] [--columns=KEYS] [--limit N] [--after CURSOR]"
+  [[ -z "${CLI_TABLE[$name]:-}" ]] || out+="${out:+ }[--<key> VALUES] [--sort=KEYS] [--columns=KEYS] [--limit N] [--after CURSOR|--offset N]"
   while IFS= read -r spec; do
     [[ -n "$spec" ]] || continue
     if [[ "$spec" == "["*"]" ]]; then
@@ -950,7 +952,7 @@ _cli_opt() {
     _O_KIND="" _O_KEY=interactive
     return 0
   fi
-  # A list's flags (--table): --<key>, --sort, --columns, --limit, --after; _O_LIST says which
+  # A list's flags (--table): --<key>, --sort, --columns, --limit, --after, --offset; _O_LIST says which
   [[ -n "${CLI_TABLE[$1]:-}" && "$2" == --?* ]] || return 1
   local w="${2#--}" k
   w="${w,,}"
@@ -961,6 +963,7 @@ _cli_opt() {
   # the page's (a key of either name has no filter flag)
   if [[ "$w" == limit ]]; then _O_KIND=N _O_KEY=limit _O_LIST=limit; return 0; fi
   if [[ "$w" == after ]]; then _O_KIND=CURSOR _O_KEY=after _O_LIST=after; return 0; fi
+  if [[ "$w" == offset ]]; then _O_KIND=N _O_KEY=offset _O_LIST=offset; return 0; fi
   for k in ${CLI_TABLE_KEYS[$1]}; do
     k="${k%\[\]}"
     [[ "${k,,}" == "$w" ]] || continue
@@ -981,7 +984,7 @@ _cli_table_keys() {
 _cli_unknown_opt() {
   if [[ -n "${CLI_TABLE[$1]:-}" ]]; then
     _cli_table_keys "$1"
-    cli_usage_err "unknown option '$2' (a list flag is --<key> of its columns, $REPLY; --sort, --columns, --limit or --after)"
+    cli_usage_err "unknown option '$2' (a list flag is --<key> of its columns, $REPLY; --sort, --columns, --limit, --after or --offset)"
   fi
   cli_usage_err "unknown option '$2'"
 }
@@ -1030,7 +1033,15 @@ _cli_opt_set() {
     after)
       [[ -z "$CLI_AFTER" ]] || cli_usage_err "--after takes one value, and was given more than once"
       [[ -n "$1" ]] || cli_usage_err "--after takes a cursor (a page's next_cursor)"
+      [[ -z "$CLI_OFFSET" ]] || cli_usage_err "--after or --offset: a page is after a cursor or after a number of rows, not both"
       CLI_AFTER="$1"
+      return 0
+      ;;
+    offset)
+      [[ -z "$CLI_OFFSET" ]] || cli_usage_err "--offset takes one value, and was given more than once"
+      [[ "$1" =~ ^(0|[1-9][0-9]{0,8})$ ]] || cli_usage_err "--offset takes a number of rows from 0, not '$1'"
+      [[ -z "$CLI_AFTER" ]] || cli_usage_err "--after or --offset: a page is after a cursor or after a number of rows, not both"
+      CLI_OFFSET="$1"
       return 0
       ;;
   esac
@@ -1050,7 +1061,7 @@ _cli_opt_set() {
 _cli_parse() {
   local name="$1" arg rest=false pass="${CLI_PASS[$1]:-}" i c spec min=0 max=0 many=false
   shift
-  CLI_OPT=() CLI_POS=() CLI_PATTERNS=() CLI_FILTER=() CLI_SORT="" CLI_COLUMNS="" CLI_LIMIT="" CLI_AFTER=""
+  CLI_OPT=() CLI_POS=() CLI_PATTERNS=() CLI_FILTER=() CLI_SORT="" CLI_COLUMNS="" CLI_LIMIT="" CLI_AFTER="" CLI_OFFSET=""
   while [[ $# -gt 0 ]]; do
     arg="$1"
     shift
@@ -1237,7 +1248,7 @@ _cli_ask_missing() {
 cli_run() {
   [[ "$1" != validate* ]] || _cli_validate_subs
   local name="${CLI_ALIAS_TO[$1]:-$1}" saved savedf rc caller="${CLI_COMMAND:-}"
-  local sort="$CLI_SORT" columns="$CLI_COLUMNS" limit="$CLI_LIMIT" after="$CLI_AFTER"
+  local sort="$CLI_SORT" columns="$CLI_COLUMNS" limit="$CLI_LIMIT" after="$CLI_AFTER" offset="$CLI_OFFSET"
   local -a pos=("${CLI_POS[@]}") pats=(${CLI_PATTERNS[@]+"${CLI_PATTERNS[@]}"})
   shift
   saved=$(declare -p CLI_OPT) savedf=$(declare -p CLI_FILTER)
@@ -1255,7 +1266,7 @@ cli_run() {
   eval "${saved/#declare -A/declare -gA}"
   eval "${savedf/#declare -A/declare -gA}"
   CLI_POS=("${pos[@]}") CLI_PATTERNS=(${pats[@]+"${pats[@]}"}) CLI_SORT="$sort" CLI_COLUMNS="$columns"
-  CLI_LIMIT="$limit" CLI_AFTER="$after"
+  CLI_LIMIT="$limit" CLI_AFTER="$after" CLI_OFFSET="$offset"
   return "$rc"
 }
 
@@ -1818,8 +1829,9 @@ _cli_list_help() {
     _CL_LABELS+=("[PATTERN]…")
     _CL_HELPS+=("Only rows whose ${first%\[\]} matches one of these globs (node*)")
   fi
-  # a key named limit or after has no filter flag: the page's flags are those
-  REPLY=", $REPLY, " REPLY="${REPLY//, limit, /, }" REPLY="${REPLY//, after, /, }" REPLY="${REPLY#, }" REPLY="${REPLY%, }"
+  # a key named limit, after or offset has no filter flag: the page's flags are those
+  REPLY=", $REPLY, " REPLY="${REPLY//, limit, /, }" REPLY="${REPLY//, after, /, }" REPLY="${REPLY//, offset, /, }"
+  REPLY="${REPLY#, }" REPLY="${REPLY%, }"
   _CL_LABELS+=("--<key>=<VALUE>")
   _CL_HELPS+=("Only rows whose <key> matches: $REPLY")
   _CL_LABELS+=("--sort=<KEYS>")
@@ -1827,7 +1839,7 @@ _cli_list_help() {
   _CL_LABELS+=("--columns=<KEYS>")
   _CL_HELPS+=("Only these columns, in this order")
   _CL_LABELS+=("--limit=<N>")
-  _CL_HELPS+=("At most N rows; --after=<CURSOR>: the next page")
+  _CL_HELPS+=("At most N rows; --after=<CURSOR>: the next page; --offset=<N>: after the first N")
   _CL_MORE="VALUE: a comma list of globs, any of them; flags AND,
 case-insensitive; a list key's items each."
 }

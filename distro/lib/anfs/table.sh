@@ -36,7 +36,8 @@
 #                                          filter
 #   anfs_list_completing                   true while completion runs the list for its values
 #                                          (cli.sh): a slow list may skip slow work
-#   anfs_list_paging                       true when the running list was given --limit or --after
+#   anfs_list_paging                       true when the running list was given --limit, --after
+#                                          or --offset
 #   anfs_list_filters                      the running list's patterns and filters, parsed, for a
 #                                          command that says them in its own query (an index's
 #                                          WHERE, the same meaning): one entry each in ANFS_LF_KEY
@@ -47,9 +48,11 @@
 #                                          patterns are an entry of the first column's
 #   anfs_list_filtered                     the command applied the list's patterns and filters
 #                                          itself (an index's WHERE): anfs_table does not again
-#   anfs_list_paged [<next cursor>]        the command applied the filters, --after and --limit
-#                                          itself (an index's WHERE and LIMIT): anfs_table neither
-#                                          filters nor pages, and says the next cursor given
+#   anfs_list_paged [<next cursor> [<total>]]
+#                                          the command applied the filters, --after or --offset and
+#                                          --limit itself (an index's WHERE, LIMIT and OFFSET):
+#                                          anfs_table neither filters nor pages, and says the next
+#                                          cursor and the total given (the rows the filters match)
 #   anfs_list_cursor <value>...            a cursor into REPLY: the row's values of the list's
 #                                          order (--sort's keys, else ANFS_LIST_ORDER's), then its
 #                                          first column's
@@ -84,7 +87,7 @@
 #     there is no NOT (a ^ is a character like any other): the values wanted are listed, or the
 #     reader filters --json (jq)
 #   sorted by --sort (CLI_SORT: k1,-k2; sort -V, -f, stable), else left in the command's order
-#   paged by --after and --limit (CLI_AFTER, CLI_LIMIT; PAGES, below)
+#   paged by --after or --offset, and --limit (CLI_AFTER, CLI_OFFSET, CLI_LIMIT; PAGES, below)
 #   cut to --columns (CLI_COLUMNS), in that order: a key with no header is headed KEY then
 # then printed in the form below. A command may read CLI_PATTERNS and CLI_FILTER to skip work it
 # need not do, but need not: what it prints is filtered here either way. One that applies them
@@ -93,14 +96,17 @@
 #
 # PAGES (anfs-2osq0: as SQL pages). A list is all its rows: there is no default limit. A client
 # pages it: --limit N, the first N rows (after the filters and the sort); --after CURSOR, the rows
-# after the one the cursor names. A cursor is opaque to the client (hex): the tool, the command,
+# after the one the cursor names, or --offset N, the rows after the first N (a page by its number:
+# the uis'; agents and scripts keep the cursor; not both). A cursor is opaque to the client (hex): the tool, the command,
 # the list's order and the row's values of it, then its first column's (its id), so a page is
 # stable while rows come and go before it. The order is --sort's keys (paged, a tie is broken by
 # the first column), else ANFS_LIST_ORDER, the key the command gives its rows in (ascending, byte
 # order: an index's ORDER BY), else the command's own (the cursor's row is found by its first
 # column; a usage error when it is gone). A cursor of another list or order is a usage error.
-# Paged, --json is an object: {"rows": [...], "next_cursor": "..."}, next_cursor only when there
-# are more; else the rows as ever, and the next page's flag on stderr (next: ... --after CURSOR).
+# Paged, --json is an object: {"rows": [...], "total": N, "offset": N, "next_cursor": "..."}: total
+# the rows the filters match (every page's), offset the rows before this page (not with --after),
+# next_cursor only when there are more; else the rows as ever, and the next page's flag on stderr
+# (next: ... --after CURSOR, or --offset N when the page was by offset).
 #
 # THE RULE: a tool that reads another tool's list reads it with --json. Keys may be added to a
 # list; renaming or removing one breaks its readers. The piped form is for a person's own pipes,
@@ -288,8 +294,8 @@ anfs_table() {
     # paged, inside the page's object
     local ks="" ts="" pre="" post=""
     if $paged; then
-      pre='{"rows":' post="}"
-      [[ -z "${_AL_NEXT:-}" ]] || post=",\"next_cursor\":\"$_AL_NEXT\"}"
+      _anfs_list_page_post
+      pre='{"rows":' post="$REPLY"
     fi
     [[ ${#rows[@]} -gt 0 ]] || { printf '%s[]%s\n' "$pre" "$post"; return 0; }
     for j in "${!keys[@]}"; do ks+="${keys[$j]%\[\]}"$'\n' ts+="${jt[$j]}"$'\n'; done
@@ -392,7 +398,7 @@ anfs_list_filtering() {
 }
 
 anfs_list_paging() {
-  [[ -n "${CLI_LIMIT:-}${CLI_AFTER:-}" ]]
+  [[ -n "${CLI_LIMIT:-}${CLI_AFTER:-}${CLI_OFFSET:-}" ]]
 }
 
 anfs_list_filtered() {
@@ -400,7 +406,17 @@ anfs_list_filtered() {
 }
 
 anfs_list_paged() {
-  _AL_FILTERED=1 _AL_PAGED=1 _AL_NEXT="${1:-}"
+  _AL_FILTERED=1 _AL_PAGED=1 _AL_NEXT="${1:-}" _AL_TOTAL="${2:-}"
+}
+
+# A page's object after its rows, into REPLY: ,"total":N,"offset":N,"next_cursor":"..."} (each
+# when known: offset not after a cursor, next_cursor when there are more)
+_anfs_list_page_post() {
+  REPLY=""
+  [[ -z "${_AL_TOTAL:-}" ]] || REPLY+=",\"total\":$_AL_TOTAL"
+  [[ -n "${CLI_AFTER:-}" ]] || REPLY+=",\"offset\":${CLI_OFFSET:-0}"
+  [[ -z "${_AL_NEXT:-}" ]] || REPLY+=",\"next_cursor\":\"$_AL_NEXT\""
+  REPLY+="}"
 }
 
 # The running list's order, as a cursor names it, into REPLY: s:<--sort's keys>, o:<the key the
@@ -462,15 +478,15 @@ anfs_list_filters() {
 # anfs_table prints a list's
 anfs_list_page_json() {
   if ! anfs_list_paging; then printf '%s\n' "$1"; return 0; fi
-  if [[ -n "${_AL_NEXT:-}" ]]; then printf '{"rows":%s,"next_cursor":"%s"}\n' "$1" "$_AL_NEXT"
-  else printf '{"rows":%s}\n' "$1"
-  fi
+  _anfs_list_page_post
+  printf '{"rows":%s%s\n' "$1" "$REPLY"
 }
 
 # The next page's flag, on stderr (a terminal's, a pipe's: --json has it in the object)
 _anfs_list_next_said() {
   [[ -n "${_AL_NEXT:-}" ]] || return 0
   local next="${CLI_TOOL:-${0##*/}} ${CLI_COMMAND:-} … --after $_AL_NEXT"
+  [[ -z "${CLI_OFFSET:-}" ]] || next="${CLI_TOOL:-${0##*/}} ${CLI_COMMAND:-} … --offset $(( CLI_OFFSET + CLI_LIMIT ))"
   if declare -F anfs_next >/dev/null; then anfs_next --err "$next"
   elif [[ -z "${ANFS_QUIET:-}" ]]; then printf 'next: %s\n' "$next" >&2
   fi
@@ -494,11 +510,13 @@ _anfs_list_order_keys() {
   done
 }
 
-# --after and --limit over anfs_table's rows (filtered and sorted): the rows after the cursor's,
-# the first --limit of them, _AL_NEXT the last one's cursor when there are more
+# --after or --offset, and --limit over anfs_table's rows (filtered and sorted): the rows after the
+# cursor's or the first --offset, the first --limit of them, _AL_NEXT the last one's cursor when
+# there are more, _AL_TOTAL every row's count
 _anfs_list_page() {
-  local start=0 n="${CLI_LIMIT:-}" i r spec cur=""
+  local start="${CLI_OFFSET:-0}" n="${CLI_LIMIT:-}" i r spec cur=""
   local -a f=() p=()
+  _AL_TOTAL=${#rows[@]}
   _anfs_list_spec; spec="$REPLY"
   _anfs_list_order_keys 1
   if [[ -n "${CLI_AFTER:-}" ]]; then

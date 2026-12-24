@@ -341,7 +341,38 @@ prows() {
   run --separate-stderr anfs_table < <(prows)
   [ "${#lines[@]}" -eq 3 ] && [[ "$stderr" == "next: t ls … --after "* ]]
   CLI_FILTER[status]=none
-  [ "$(ANFS_TABLE=json anfs_table < <(prows))" = '{"rows":[]}' ]
+  [ "$(ANFS_TABLE=json anfs_table < <(prows))" = '{"rows":[],"total":0,"offset":0}' ]
+}
+
+@test "pages by --offset (anfs-gptfs Q18): the rows after the first N, the total the filters match, the offset in --json" {
+  declared
+  CLI_LIMIT=3 CLI_AFTER="" CLI_OFFSET=""
+  out=$(ANFS_TABLE=json anfs_table < <(prows))
+  [ "$(jq -c '[[.rows[].name], .total, .offset, (.next_cursor | length > 0)]' <<< "$out")" = '[["n1","n2","n3"],7,0,true]' ]
+  CLI_OFFSET=3
+  out=$(ANFS_TABLE=json anfs_table < <(prows))
+  [ "$(jq -c '[[.rows[].name], .total, .offset]' <<< "$out")" = '[["n4","n5","n6"],7,3]' ]
+  # the next_cursor of an offset page is the one --after takes
+  local cur
+  cur=$(jq -r .next_cursor <<< "$out")
+  CLI_OFFSET="" CLI_AFTER="$cur"
+  out=$(ANFS_TABLE=json anfs_table < <(prows))
+  [ "$(jq -c '[[.rows[].name], .total, has("offset")]' <<< "$out")" = '[["n7"],7,false]' ]
+  # the last page has no next_cursor; past the end, no rows (the total still says how many)
+  CLI_AFTER="" CLI_OFFSET=6
+  [ "$(ANFS_TABLE=json anfs_table < <(prows) | jq -c '[[.rows[].name], .total, has("next_cursor")]')" = '[["n7"],7,false]' ]
+  CLI_OFFSET=40
+  [ "$(ANFS_TABLE=json anfs_table < <(prows))" = '{"rows":[],"total":7,"offset":40}' ]
+  # after the filters and the sort; --offset alone: every row after the first N
+  CLI_FILTER[status]=stopped CLI_SORT=-name CLI_OFFSET=1 CLI_LIMIT=""
+  [ "$(ANFS_TABLE=json anfs_table < <(prows) | jq -c '[[.rows[].name], .total]')" = '[["n4","n2"],3]' ]
+  # piped: the next page's flag is the next offset
+  CLI_FILTER=() CLI_SORT="" CLI_OFFSET=2 CLI_LIMIT=2
+  run --separate-stderr anfs_table < <(prows)
+  [ "${#lines[@]}" -eq 2 ] && [[ "$stderr" == "next: t ls … --offset 4"* ]]
+  # a command that paged itself gives its total
+  anfs_list_paged abcd 12
+  [ "$(anfs_list_page_json '[1,2]')" = '{"rows":[1,2],"total":12,"offset":2,"next_cursor":"abcd"}' ]
 }
 
 @test "anfs_list_paged and anfs_list_filtered: what a command did itself is not done again; anfs_list_page_json; anfs_list_filters" {
@@ -353,10 +384,10 @@ prows() {
   # paged by the command: printed as given, with its next cursor
   anfs_list_paged abcd
   [ "$(ANFS_TABLE=json anfs_table < <(prows) | jq -c '[(.rows | length), .next_cursor]')" = '[7,"abcd"]' ]
-  [ "$(anfs_list_page_json '[1,2]')" = '{"rows":[1,2],"next_cursor":"abcd"}' ]
+  [ "$(anfs_list_page_json '[1,2]')" = '{"rows":[1,2],"offset":0,"next_cursor":"abcd"}' ]
   CLI_LIMIT=""
   [ "$(anfs_list_page_json '[1,2]')" = '[1,2]' ]
-  unset _AL_FILTERED _AL_PAGED _AL_NEXT
+  unset _AL_FILTERED _AL_PAGED _AL_NEXT _AL_TOTAL
   # the parsed filters, for a command's own query: key, column, list or not, values (no NOT: a ^ is
   # a character of the glob)
   CLI_PATTERNS=('web*') CLI_FILTER=() CLI_FILTER[paths]='/a,/b' CLI_FILTER[status]='^run*'
@@ -408,6 +439,18 @@ SH
   [ "$status" -eq 64 ] && [[ "$output" == *"--limit takes a number of rows from 1"* ]]
   run "$P" ls --limit 1 --limit 2
   [ "$status" -eq 64 ]
+  # --offset N (from 0), not with --after
+  run "$P" ls --limit 2 --offset 2 --json
+  [ "$status" -eq 0 ] && [ "$(jq -c '[[.rows[].name], .total, .offset]' <<< "$output")" = '[["n3","n4"],5,2]' ]
+  run "$P" ls --offset=0 --json
+  [ "$status" -eq 0 ] && [ "$(jq -c '[(.rows | length), .total, .offset]' <<< "$output")" = '[5,5,0]' ]
+  run "$P" ls --offset -1
+  [ "$status" -eq 64 ]
+  run "$P" ls --offset x
+  [ "$status" -eq 64 ] && [[ "$output" == *"--offset takes a number of rows from 0"* ]]
+  run "$P" ls --limit 1 --json
+  run "$P" ls --offset 1 --after "$(jq -r .next_cursor <<< "$output")"
+  [ "$status" -eq 64 ] && [[ "$output" == *"--after or --offset"* ]]
   run "$P" ls --help
   [[ "$output" == *"--limit=<N>"*"--after=<CURSOR>"* ]]
 }

@@ -1397,7 +1397,7 @@ _idx_list() {
       $IDX_WHERE_ALL && anfs_list_paging && sqlpage=true
       if _idx_json_lines "$sqlpage"; then
         if [[ -n "$IDX_JL_ANY" ]]; then
-          ! $sqlpage || anfs_list_paged "$IDX_NEXT"
+          ! $sqlpage || anfs_list_paged "$IDX_NEXT" "$IDX_TOTAL"
           _idx_json_array
         fi
         return 0
@@ -1407,7 +1407,7 @@ _idx_list() {
   fi
   _idx_rows true || exit
   [[ -n "$IDX_ANY" ]] || return 0
-  if $IDX_PAGED; then anfs_list_paged "$IDX_NEXT"
+  if $IDX_PAGED; then anfs_list_paged "$IDX_NEXT" "$IDX_TOTAL"
   elif $IDX_WHERE_ALL; then anfs_list_filtered
   fi
   if [[ -n "$IDX_OUT" ]]; then printf '%s\n' "$IDX_OUT"; else printf ''; fi | anfs_table
@@ -1427,10 +1427,12 @@ _idx_list_where() {
 }
 
 # The list's page as SQL (after _idx_list_where; ANFS_LIST_ORDER path): IDX_PAGE (the rows after
-# --after's cursor: its path and id) and IDX_LIM (--limit's, and one more: whether there are more),
-# their values bound
+# --after's cursor: its path and id), IDX_LIM (--limit's, and one more: whether there are more) and
+# IDX_OFF (--offset's: the rows before the page), their values bound; IDX_COUNT the query of the
+# page's total (every row the WHERE keeps)
 _idx_list_page() {
-  IDX_PAGE="" IDX_LIM=""
+  IDX_PAGE="" IDX_LIM="" IDX_OFF=""
+  IDX_COUNT="SELECT count(*) FROM out WHERE $IDX_WHERE;"
   if [[ -n "${CLI_AFTER:-}" ]]; then
     anfs_list_cursor_read
     [[ ${#ANFS_CURSOR[@]} -eq 2 ]] || cli_usage_err "--after: not a cursor of this list in this order (a page's next_cursor, given with the same --sort)"
@@ -1445,6 +1447,11 @@ _idx_list_page() {
     _idx_bind "$CLI_LIMIT"
     IDX_LIM=" LIMIT CAST($REPLY AS INTEGER) + 1"
   fi
+  if [[ -n "${CLI_OFFSET:-}" ]]; then
+    _idx_bind "$CLI_OFFSET"
+    IDX_OFF=" OFFSET CAST($REPLY AS INTEGER)"
+    [[ -n "$IDX_LIM" ]] || IDX_OFF=" LIMIT -1$IDX_OFF"
+  fi
 }
 
 # The list's rows as JSON, one object a row, appended to objs (the caller's array), those the
@@ -1458,9 +1465,9 @@ _idx_json_lines() {
   local page="${1:-false}" sql rows line p k i r n o
   local -a keys=() cols=() lines=()
   local -A want=() kept=()
-  IDX_JL_ANY="" IDX_NEXT=""
+  IDX_JL_ANY="" IDX_NEXT="" IDX_TOTAL=""
   _idx_list_where
-  IDX_PAGE="" IDX_LIM=""
+  IDX_PAGE="" IDX_LIM="" IDX_OFF="" IDX_COUNT=""
   ! $page || _idx_list_page
   if _idx_drv_page "$page"; then IDX_DRV_PG=true; else IDX_DRV_PG=false; fi
   _idx_drv_ready "$IDX_DRV_PG"
@@ -1504,12 +1511,19 @@ SELECT $(_idx_json_obj), ${p%, } FROM out WHERE $IDX_WHERE ORDER BY path;"
   ! $IDX_DRV_PG || o=base
   sql="$(_idx_list_cte "$IDX_LSRC" "$IDX_LBASE" "$IDX_LQ")
 SELECT EXISTS (SELECT 1 FROM out);
-SELECT $(_idx_json_obj $o)$p FROM out WHERE $IDX_WHERE$IDX_PAGE ORDER BY path$IDX_LIM;"
+$IDX_COUNT
+SELECT $(_idx_json_obj $o)$p FROM out WHERE $IDX_WHERE$IDX_PAGE ORDER BY path$IDX_LIM$IDX_OFF;"
   rows=$(_idx_bsql -noheader -list -separator "$US" -nullvalue '' <<< "$sql" 2>/dev/null) || return 1
   [[ "${rows%%$'\n'*}" == 1 ]] || return 0
   IDX_JL_ANY=1
   [[ "$rows" == *$'\n'* ]] || return 0
   rows="${rows#*$'\n'}"
+  if [[ -n "$IDX_COUNT" ]]; then
+    # the page's total, then its rows
+    IDX_TOTAL="${rows%%$'\n'*}"
+    [[ "$rows" == *$'\n'* ]] || return 0
+    rows="${rows#*$'\n'}"
+  fi
   if [[ -z "$IDX_LIM" ]]; then
     mapfile -t -O "${#objs[@]}" objs <<< "$rows"
     return 0
@@ -1612,11 +1626,11 @@ _idx_list_ready() {
 _idx_rows() {
   local page="${1:-false}" sql cols out n i id
   local -a lines=() f=() ids=()
-  IDX_OUT="" IDX_ANY="" IDX_PAGED=false IDX_NEXT=""
+  IDX_OUT="" IDX_ANY="" IDX_PAGED=false IDX_NEXT="" IDX_TOTAL=""
   # once a store (_idx_list's read it for its JSON first)
   [[ "${IDX_LREADY:-}" == "$FMT_SRC" ]] || _idx_list_ready
   _idx_list_where
-  IDX_PAGE="" IDX_LIM=""
+  IDX_PAGE="" IDX_LIM="" IDX_OFF="" IDX_COUNT=""
   if $page && $IDX_WHERE_ALL && [[ -z "${CLI_SORT:-}" ]] && anfs_list_paging; then
     _idx_list_page
     IDX_PAGED=true
@@ -1626,12 +1640,18 @@ _idx_rows() {
   printf -v cols '%s, ' "${IDX_ROW_COLS[@]}"
   sql="$(_idx_list_cte "$IDX_LSRC" "$IDX_LBASE" "$IDX_LQ")
 SELECT EXISTS (SELECT 1 FROM out);
-SELECT ${cols%, } FROM out WHERE $IDX_WHERE$IDX_PAGE ORDER BY path$IDX_LIM;"
+$IDX_COUNT
+SELECT ${cols%, } FROM out WHERE $IDX_WHERE$IDX_PAGE ORDER BY path$IDX_LIM$IDX_OFF;"
   out=$(_idx_bsql -noheader -list -separator "$US" -nullvalue '' <<< "$sql") || return 1
   [[ "${out%%$'\n'*}" == 1 ]] || return 0
   IDX_ANY=1
   [[ "$out" == *$'\n'* ]] || return 0
   IDX_OUT="${out#*$'\n'}"
+  if [[ -n "$IDX_COUNT" ]]; then
+    # the page's total, then its rows
+    IDX_TOTAL="${IDX_OUT%%$'\n'*}"
+    [[ "$IDX_OUT" == *$'\n'* ]] && IDX_OUT="${IDX_OUT#*$'\n'}" || IDX_OUT=""
+  fi
   [[ -n "$IDX_LIM" ]] || return 0
   mapfile -t lines <<< "$IDX_OUT"
   n=${#lines[@]}

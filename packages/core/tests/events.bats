@@ -794,11 +794,16 @@ deadline" ]
   run --separate-stderr ev ls acme --after "$cur" --limit 2 --columns=subject
   [ "$output" = $'p-late\np-2' ] && [[ "$stderr" == *"next: "* ]]
   [ "$(ev ls acme --json --limit 10 | jq -c '[(.rows | length), has("next_cursor")]')" = '[4,false]' ]
-  # a follow resumes after a page (--after), but is no page itself; --cursor FILE takes neither
+  # by --offset (anfs-gptfs Q18): by id too, the total every event matched, an --after page's too
+  [ "$(ev ls acme --json --limit 2 --offset 1 | jq -c '[[.rows[].subject], .total, .offset]')" = '[["p-late","p-2"],4,1]' ]
+  [ "$(ev ls acme --json --after "$cur" | jq -c '[[.rows[].subject], .total]')" = '[["p-late","p-2","p-3"],4]' ]
+  # a follow resumes after a page (--after), but is no page itself; --cursor FILE takes none
   run ev ls acme -f --limit 1
   [ "$status" -eq 64 ] && [[ "$output" == *"-f takes no --limit"* ]]
+  run ev ls acme -f --offset 1
+  [ "$status" -eq 64 ] && [[ "$output" == *"-f takes no --limit or --offset"* ]]
   run ev ls acme --cursor "$T/c" --limit 1
-  [ "$status" -eq 64 ] && [[ "$output" == *"--cursor FILE takes no --limit or --after"* ]]
+  [ "$status" -eq 64 ] && [[ "$output" == *"--cursor FILE takes no --limit, --after or --offset"* ]]
 }
 
 @test "--cursor: an offset at a line mid-file resumes at the next line, not the next id; one past the end warns once and reads from 0" {

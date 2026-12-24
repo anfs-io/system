@@ -1152,8 +1152,8 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   lister
   run "$LISTER" device list --colour=red
   [ "$status" -eq 64 ]
-  [[ "${lines[0]}" == "fleet: unknown option '--colour' (a list flag is --<key> of its columns, device, "*"; --sort, --columns, --limit or --after)" ]]
-  [[ "${lines[1]}" == "fleet: usage: fleet device list [--all] [--<key> VALUES] [--sort=KEYS] [--columns=KEYS] [--limit N] [--after CURSOR] [pattern...]" ]]
+  [[ "${lines[0]}" == "fleet: unknown option '--colour' (a list flag is --<key> of its columns, device, "*"; --sort, --columns, --limit, --after or --offset)" ]]
+  [[ "${lines[1]}" == "fleet: usage: fleet device list [--all] [--<key> VALUES] [--sort=KEYS] [--columns=KEYS] [--limit N] [--after CURSOR|--offset N] [pattern...]" ]]
   # the keys are on the next: command's help (06's E3), not in a long line
   [[ "${lines[2]}" == "next: fleet device list -h" ]]
   run "$LISTER" device list --sort=device,bogus

@@ -215,7 +215,8 @@ register's, FORMAT.md 2.12), commit or event; filter by any key (--type
 item,doc --kind bug --store anfs --state ready), --since (2026-12-01, 7d:
 what has a date). --json adds title, kind, state, unit, date, path, url (its
 page in the anfs ui) and store_id. Every match, unless paged: --limit N, then
---after the page's next_cursor (--json: {rows, next_cursor}).
+--after the page's next_cursor or --offset N (--json: {rows, total, offset,
+next_cursor}).
 --grep: the words are one regular expression (rg's, smart case), looked for
 in the stores' files (items, units, documents, Q&A, notices; no commits or
 events), unranked: each file once, its first matching line the SNIPPET, the

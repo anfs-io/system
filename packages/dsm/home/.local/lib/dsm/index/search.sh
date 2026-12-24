@@ -284,12 +284,12 @@ _sr_cmd() {
     ords+=("$schema $k")
   done
   [[ ${#parts[@]} -gt 0 ]] || { printf '' | anfs_table; return 0; }
-  # the list's filters are SQL, and its page (--after, --limit: anfs-2osq0): the rows after the
-  # cursor's in the ranking's order (its group, rank, store, type and ref; the cursor's row itself
-  # never again, whatever its rank's last digit), LIMIT one more than asked (whether there are
-  # more). A filter SQL cannot say is anfs_table's, over every row the others keep, and it pages
-  # them (by MATCH)
-  local where page="" lim="" extra="" more="0"
+  # the list's filters are SQL, and its page (--after or --offset, --limit: anfs-2osq0): the rows
+  # after the cursor's in the ranking's order (its group, rank, store, type and ref; the cursor's
+  # row itself never again, whatever its rank's last digit) or after the first --offset, LIMIT one
+  # more than asked (whether there are more); its total every row the filters keep. A filter SQL
+  # cannot say is anfs_table's, over every row the others keep, and it pages them (by MATCH)
+  local where page="" lim="" off="" extra="" more="0" total=""
   IDX_BIND=()
   _sr_filter_sql; where="$REPLY"
   ANFS_LIST_ORDER=""
@@ -310,6 +310,11 @@ _sr_cmd() {
       more="count(*) > CAST($REPLY AS INTEGER)"
       extra=", t.type IN ('commit', 'event'), printf('%.17g', t.rank), t.so"
     fi
+    if [[ -n "${CLI_OFFSET:-}" ]]; then
+      _idx_bind "$CLI_OFFSET"
+      off=" OFFSET CAST($REPLY AS INTEGER)"
+      [[ -n "$lim" ]] || off=" LIMIT -1$off"
+    fi
   fi
   local tmp
   _dsm_tmp dsm-search; tmp="$REPLY"
@@ -323,13 +328,15 @@ _sr_cmd() {
     done
     # the ranking: every match's columns but its snippet, a ref once (the nearest store's), the
     # filters, the order, the limit
-    printf 'CREATE TEMP TABLE top AS WITH r(type, ref, title, snippet, rank, kind, state, unit, date, path, url, store, store_id, so, rid) AS (\n'
+    printf 'CREATE TEMP TABLE ranked AS WITH r(type, ref, title, snippet, rank, kind, state, unit, date, path, url, store, store_id, so, rid) AS (\n'
     local sep=""
     for k in "${!parts[@]}"; do printf '%s%s' "$sep" "${parts[$k]}"; sep=$'\nUNION ALL\n'; done
     printf '\n)\n'
     printf "SELECT row_number() OVER (ORDER BY type IN ('commit', 'event'), rank, so, type, ref) AS pos, * FROM (\n"
     printf '  SELECT *, row_number() OVER (PARTITION BY type, ref ORDER BY so) AS dup FROM r\n'
-    printf ") t WHERE dup = 1 AND %s%s ORDER BY pos%s;\n" "$where" "$page" "$lim"
+    printf ") t WHERE dup = 1 AND %s;\n" "$where"
+    # the page of them
+    printf 'CREATE TEMP TABLE top AS SELECT * FROM temp.ranked t WHERE 1%s ORDER BY pos%s%s;\n' "$page" "$lim" "$off"
     printf 'CREATE TEMP TABLE more AS SELECT %s AS m FROM temp.top;\n' "$more"
     printf 'DELETE FROM temp.top WHERE (SELECT m FROM temp.more) AND pos = (SELECT max(pos) FROM temp.top);\n'
     # the snippets of those rows only
@@ -342,7 +349,7 @@ _sr_cmd() {
     done
     printf ';\n'
     # what was made: the rows ranked and kept, the snippets (dsm -d says)
-    printf "SELECT 'counts', (SELECT count(*) FROM temp.top), (SELECT count(*) FROM temp.snips), (SELECT m FROM temp.more);\n"
+    printf "SELECT 'counts', (SELECT count(*) FROM temp.top), (SELECT count(*) FROM temp.snips), (SELECT m FROM temp.more), (SELECT count(*) FROM temp.ranked);\n"
     # MATCH TYPE STORE SNIPPET, then the keys: the table's order; a snippet on one line, its runs of
     # blanks one space
     printf "SELECT t.ref, t.type, t.store, trim(replace(replace(replace(replace(replace(COALESCE(s.snip, t.title, ''), char(10), ' '), char(13), ''), '    ', ' '), '  ', ' '), '  ', ' ')), replace(t.title, char(10), ' '), t.kind, t.state, t.unit, t.date, t.path, t.url, t.store_id%s\n" "$extra"
@@ -360,7 +367,7 @@ _sr_cmd() {
   _idx_bind_end
   line="${out%%$'\n'*}"
   if [[ "$out" == *$'\n'* ]]; then out="${out#*$'\n'}"; else out=""; fi
-  IFS="$US" read -r _ k j more <<< "$line"
+  IFS="$US" read -r _ k j more total <<< "$line"
   anfs_debug "search: $k rows kept, $j snippets made"
   # nothing found for one quoted argument of several words: it was one phrase (anfs-rbv2c). The
   # words' count first; emptiness without a substitution (one over the whole output is quadratic)
@@ -389,9 +396,9 @@ _sr_cmd() {
     for i in "${!lines[@]}"; do lines[i]="${lines[$i]%"$US"*"$US"*"$US"*}"; done
     out=""
     [[ ${#lines[@]} -eq 0 ]] || out=$(printf '%s\n' "${lines[@]}")
-    anfs_list_paged "$next"
+    anfs_list_paged "$next" "$total"
   else
-    anfs_list_paged
+    anfs_list_paged "" "$total"
   fi
   if [[ -n "$out" ]]; then printf '%s\n' "$out"; else printf ''; fi | anfs_table
 }
