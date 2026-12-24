@@ -1150,7 +1150,9 @@ module Anfs
           # linked, never pulled. A source with a ref is brought to it. An
           # organisation's default source links its organization.yml, and the
           # sources it declares are cloned in the same run; one whose name: is not
-          # the organisation's label on this machine is refused
+          # the organisation's label on this machine is refused. Each source runs
+          # core's git hooks: one with no core.hooksPath is pointed at the runner,
+          # one on a runner core left is moved to it, a path of its own is left
           #
           # Method anfs.source.update (anfs source update). Grant: write.
           # Experimental: it may change or go in any release.
@@ -1176,9 +1178,7 @@ module Anfs
           #
           # Push the current branch of each source to its upstream (plain git
           # push: never forced, no --set-upstream); a source with uncommitted
-          # changes still pushes its commits. Name sources, or --all. A push the
-          # pre-push hook refused with "bumped: push again" (it committed the
-          # version bumps) is pushed once more, once
+          # changes still pushes its commits. Name sources, or --all.
           #
           # Method anfs.source.push (anfs source push). Grant: write.
           # Experimental: it may change or go in any release.

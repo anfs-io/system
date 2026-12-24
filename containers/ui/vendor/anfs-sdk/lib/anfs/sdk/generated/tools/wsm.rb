@@ -9,7 +9,7 @@ module Anfs
       # spaces: directories of your sources, linked into place with their repositories
       #
       # The tool wsm (anfs/wsm). wsm: 16 methods, the groups repo, role, skill, mcp, event, policy,
-      # lease, config, home, git.
+      # lease, config, git.
       class Wsm < ::Anfs::SDK::Tool
         # The wsm repo commands
         def repo
@@ -49,11 +49,6 @@ module Anfs
         # The wsm config commands
         def config
           @config ||= Config.new(@client)
-        end
-
-        # The wsm home commands
-        def home
-          @home ||= Home.new(@client)
         end
 
         # The wsm git commands
@@ -1075,8 +1070,6 @@ module Anfs
           # push: never forced, no --set-upstream); one with uncommitted changes
           # still pushes its commits. Name repositories (as repo list does), or specs
           # (an id: that space's; a prefix like cnfs/: every space under it), or --all.
-          # A push the pre-push hook refused with "bumped: push again" (it
-          # committed the version bumps) is pushed once more, once
           #
           # Method wsm.repo.push (wsm repo push). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
@@ -2156,38 +2149,6 @@ module Anfs
               "setting" => setting
             }
             call("wsm.config.unset", params, &)
-          end
-        end
-
-        # wsm home: 1 method
-        class Home < ::Anfs::SDK::Tool
-          # The result of wsm.home.show: the object with the fields spaces (String, nil), work (String, nil).
-          ShowResult = ::Anfs::SDK::Result.define(
-            spaces: nil,
-            work: nil
-          )
-
-          # Where the spaces and the jobs are
-          #
-          # spaces is where wsm installs the spaces, work where agm makes its jobs:
-          # $XDG_DATA_HOME/anfs/spaces and $XDG_DATA_HOME/anfs/work (~/.local/share/anfs/),
-          # a standard. Wanted elsewhere, that path is your own link
-          #
-          # Method wsm.home.show (wsm home show). Grant: read. Package: anfs/wsm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @return [ShowResult] a frozen Data: the fields are ShowResult's
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def show(
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes
-            }
-            call("wsm.home.show", params, &)
           end
         end
 
