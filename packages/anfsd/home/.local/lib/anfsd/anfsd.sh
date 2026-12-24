@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # anfsd's library: the operations on anfsd's state that a tool above it does with anfsd up or down
-# (agm's run, pause and message commands), so only anfsd's code reads and
+# (agm's run and message commands), so only anfsd's code reads and
 # writes its files (core AGENTS.md, "One tool keeps each kind"; anfs-72pd1). The functions do an
 # operation or give its data; they never hand out a path to read (those that name a directory say
 # it for a person). Sourced once, after lib/anfs's paths.sh and
@@ -16,13 +16,8 @@
 #                                into REPLY; 1 when it does not run (it acts at its start)
 #   anfsd_wake                   SIGUSR1 (the lander reads the inbox's answers): as anfsd_reload
 #
-#   anfsd_paused                 0 and the flag's first line into REPLY when dispatch is paused
-#                                (since <time> by <actor>: <reason>; the breaker's says its own);
-#                                1 when it is not
-#   anfsd_pause <by> <reason>    the flag written (no run starts); 1
-#                                and its line into REPLY when it is paused already
-#   anfsd_resume                 the flag removed and SIGHUP (what waits starts); 1 when it was not
-#                                paused
+#   (The pause is the bus's, not a file: dispatch.pause in agm's KV bucket, agm pause and resume;
+#   anfs-1e99h.)
 #
 #   anfsd_runs                   every run record as tab-separated fields, oldest first (ids sort
 #                                by time): id state reason rule space harness job submitted
@@ -74,8 +69,8 @@
 #   (anfsd_run_read and anfsd_run_has take verify and dismissed too: a run's verify.log, its
 #   dismissed.json.) The answers go through anfsd's binary (anfsd inbox answer|ask), never a file.
 #
-# Later the same as anfsd's own commands (Go: anfsd run ls|show --json, anfsd pause|resume:
-# anfs-72pd1), one parser; this is the shell's until then.
+# What remains moves to the bus (anfs-1e99h: reads by request and reply, answers as requests),
+# and this library goes.
 [[ -z "${_ANFSD_SH:-}" ]] || return 0
 _ANFSD_SH=1
 
@@ -101,29 +96,6 @@ anfsd_reload() {
 anfsd_wake() {
   anfsd_pid || return 1
   kill -USR1 "$REPLY" 2>/dev/null || true
-}
-
-# --- the pause flag (guard.go reads its first line; the breaker writes it too) -----------------
-
-anfsd_paused() {
-  REPLY=""
-  [[ -f "$ANFSD_STATE_HOME/paused" ]] || return 1
-  REPLY="$(head -n 1 "$ANFSD_STATE_HOME/paused")"
-}
-
-anfsd_pause() {
-  local by="$1" reason="$2" f="$ANFSD_STATE_HOME/paused"
-  ! anfsd_paused || return 1
-  mkdir -p -- "$ANFSD_STATE_HOME"
-  _anfsd_now
-  printf 'since %s by %s: %s\n' "$REPLY" "$by" "$reason" > "$f.tmp" && mv -f -- "$f.tmp" "$f"
-}
-
-anfsd_resume() {
-  [[ -f "$ANFSD_STATE_HOME/paused" ]] || return 1
-  rm -f -- "$ANFSD_STATE_HOME/paused"
-  # its reload wakes the scheduler (what waits starts, the breaker's count reset)
-  anfsd_reload || true
 }
 
 # --- runs: runs/<run id>/ -------------------------------------------------------------------------

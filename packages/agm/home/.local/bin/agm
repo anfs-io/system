@@ -142,7 +142,7 @@ unset _lib
 anfs_tool_paths agm
 # The sources (lib/anfs/sources.sh): anfs's lists
 anfs_gitsrc_env
-# anfsd's state (its run records, the pause flag): through
+# anfsd's state (its run records; the pause is the bus's: runs.sh): through
 # anfsd's library (anfs/anfsd's ~/.local/lib/anfsd, its operations: anfs-72pd1), which works with
 # anfsd down. anfs/anfsd is not agm's dependency (it depends on agm): without it there is no
 # anfsd here, so nothing of its state to read, and what would ask it fails (69). An anfs/anfsd
@@ -156,7 +156,7 @@ if [[ -f "$(anfs_lib_dir anfsd)/anfsd.sh" ]]; then
 elif [[ -e "$ANFS_BIN_DIR/anfs-bus" ]]; then
   _AGM_ANFSD=stale
   _agm_anfsd_stale() { anfs_fail_next 69 "ppm install anfs/anfsd" "anfs/anfsd is older than agm (no ~/.local/lib/anfsd, its library): anfsd's state is not read until it is installed again"; }
-  for _f in anfsd_pid anfsd_reload anfsd_wake anfsd_paused anfsd_pause anfsd_resume \
+  for _f in anfsd_pid anfsd_reload anfsd_wake \
     anfsd_runs anfsd_run_find anfsd_run_read anfsd_run_has anfsd_run_pending anfsd_run_where anfsd_run_cancel \
     anfsd_redispatch_request anfsd_approval_read anfsd_approval_find; do
     eval "$_f() { _agm_anfsd_stale; }"
@@ -172,9 +172,6 @@ else
   anfsd_pid() { REPLY=""; return 1; }
   anfsd_reload() { REPLY=""; return 1; }
   anfsd_wake() { REPLY=""; return 1; }
-  anfsd_paused() { REPLY=""; return 1; }
-  anfsd_pause() { _agm_no_anfsd; }
-  anfsd_resume() { return 1; }
   anfsd_runs() { :; }
   anfsd_run_find() { REPLY=""; return 1; }
   anfsd_run_read() { return 1; }

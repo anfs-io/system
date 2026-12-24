@@ -53,19 +53,9 @@ sleeper() {
   grep -qx hup "$T/signals" && grep -qx usr1 "$T/signals"
 }
 
-@test "pause, paused, resume: the flag's first line (since, by, why); already paused is 1 with its line; resume SIGHUPs" {
-  lib 'anfsd_paused || echo "not paused"; anfsd_resume || echo "was not"'
-  [ "$output" = $'not paused\nwas not' ]
-  lib 'anfsd_pause shell:t "the spend looks wrong" && anfsd_paused && echo "$REPLY"'
-  [ "$status" -eq 0 ] && [[ "$output" =~ ^since\ 20[0-9-]+T[0-9:]+Z\ by\ shell:t:\ the\ spend\ looks\ wrong$ ]]
-  [ "$(cat "$STATE/paused")" = "$output" ]
-  lib 'anfsd_pause shell:u again || echo "already: $REPLY"'
-  [[ "$output" == "already: since "*" by shell:t: the spend looks wrong" ]]
-  sleeper
-  lib 'anfsd_resume && echo resumed'
-  [ "$output" = resumed ] && [ ! -e "$STATE/paused" ]
-  for _ in $(seq 50); do [[ -f "$T/signals" ]] && break; sleep 0.1; done
-  grep -qx hup "$T/signals"
+@test "no pause in the library: the pause is the bus's (agm pause; anfs-1e99h)" {
+  lib 'declare -F anfsd_paused anfsd_pause anfsd_resume; echo "rc=$?"'
+  [ "$output" = "rc=1" ]
 }
 
 @test "runs: the records as TSV, a run by its last 8 (none 1, several 2), its records, pending spool bytes, cancel" {

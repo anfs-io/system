@@ -187,7 +187,7 @@ JSON
   [ "${#lines[@]}" -eq 12 ]
 }
 
-@test "status: a rule this machine lacks a program for is unavailable (not invalid), with the first reason; the pause flag is its own row (anfs-f03d)" {
+@test "status: a rule this machine lacks a program for is unavailable (not invalid), with the first reason; the pause anfsd last read on the bus (dispatch.json's paused) is its own row (anfs-f03d, anfs-1e99h)" {
   installed
   nats_up
   cat > "$STUB/rules.json" <<'JSON'
@@ -196,10 +196,10 @@ JSON
 JSON
   printf '#!/bin/sh\necho "2.1.296 (Acme Agent)"\n' > "$T/bin/acme-agent"
   chmod +x "$T/bin/acme-agent"
-  printf 'since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row\n' > "$AS/paused"
+  printf '{"day_usd":0,"reserved_usd":0,"ceiling_usd":0,"paused":"since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row","at":"2026-12-17T01:00:00Z"}\n' > "$AS/dispatch.json"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
-  [ "${lines[5]}" = "dispatch	unavailable	0 rules loaded, 0 disabled, 2 unavailable here (job: needs agm work (ppm install anfs/agm)), 0 invalid (agm rules); 0 working, 0 queued, 0 held" ]
+  [ "${lines[5]}" = "dispatch	unavailable	0 rules loaded, 0 disabled, 2 unavailable here (job: needs agm work (ppm install anfs/agm)), 0 invalid (agm rules); 0 working, 0 queued, 0 held; 0.00 USD spent in 24 h (no ceiling)" ]
   [ "${lines[6]}" = "pause	paused	since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row (agm resume)" ]
   [ "${lines[7]}" = "harness acme-agent	ok	$T/bin/acme-agent, 2.1.296 (Acme Agent)" ]
 }

@@ -66,6 +66,11 @@ agm help coordinator|harnesses|hosts|guard|hooks|jobs
   (`lib/anfs/policies`): a subspace tightens it, never loosens it, and `agm guard show` says a
   layer that tried. The machine's overrides (`AGM_GUARD_LEVEL`, `AGM_HOOKS=off`) are the person's
   escape.
+- The pause (anfs-1e99h) is the bus's: `agm pause|resume` write `dispatch.pause` in agm's KV
+  bucket (`{"paused":…,"since":…,"by":…,"reason":…}`, through anfs/nats's `kv.sh`, as NATS's user
+  agm), anfsd's breaker its own bucket's; the newest by `since` holds. anfsd fails closed (the
+  bus unread, or no pause key at all: no run starts), and `agm paused` says it as anfsd reads
+  it. Without anfs/nats here they are 69 (no bus, no anfsd to pause).
 - An upgrade (core's `anfs upgrade`, lib/agm/upgrade.sh; anfs-c1d9b): install.sh registers `agm
   __upgrade` for its callbacks. Before the upgrade's steps, dispatch is paused (unless it is
   already) and agm waits for the runs working to end, at most `AGM_DRAIN_TIMEOUT` seconds (still

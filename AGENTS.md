@@ -4427,12 +4427,15 @@ anfsd:
   warning), `unenforced` (pi: no permission system), `partial` (opencode, antigravity: no
   read/write split), `off` (valid, but the space says `anfsd.dispatcher: none`).
 - **Spend, and the kill switches** (anfs-f03d; anfs-3cvx decision 7: in anfsd, no proxy), checked
-  before every start, so they hold runs back and drop none: **the pause flag**
-  (`~/.local/state/anfsd/paused`, one line: since, by whom, why): `agm pause [--reason
-  T]`, `agm resume` (the flag removed, SIGHUP), `agm paused`; while it is there no run starts, queued ones
-  wait, working ones go on (`agm run stop`). **The breaker**: `ANFSD_BREAKER` (3) runs failing
-  in a row on this machine (exit, timeout, spawn, job) write the flag (by anfsd); a completed run or a
-  resume resets the count. **The budget per event**: a run's cost is its harness's figure (claude's
+  before every start, so they hold runs back and drop none: **the pause**, the bus's
+  (anfs-1e99h): `dispatch.pause` in an owner's KV bucket (`{"paused","since","by","reason"}`; the
+  newest by since holds, a pause winning a tie): `agm pause [--reason T]` and `agm resume` write
+  agm's, `agm paused` says it as anfsd reads it; while it says paused no run starts, queued ones
+  wait, working ones go on (`agm run stop`). anfsd fails closed: the bus unread, a bucket not
+  yet read, or no `dispatch.pause` anywhere, and no run starts. No file: `anfsd migrate` moved an
+  older anfsd's flag (`~/.local/state/anfsd/paused`) into anfsd's bucket. **The breaker**:
+  `ANFSD_BREAKER` (3) runs failing in a row on this machine (exit, timeout, spawn, job) write
+  anfsd's own bucket's `dispatch.pause` (by anfsd); a completed run or a resume resets the count. **The budget per event**: a run's cost is its harness's figure (claude's
   `total_cost_usd`; a run with a budget whose harness said nothing is charged its whole allowance,
   `cost_estimated`), kept in `run.json` (`cost_usd`) and summed per trigger event across its runs
   (retries, redispatches); a run whose event has spent its `budget_usd` (the rule's, else `agm.coordinator`'s) is `run.rejected
@@ -4670,7 +4673,7 @@ command needs it), from the run records, so anfsd need not be up; a run is its i
 - Under the toolkit API, `run ls`, `run show`, `rules`, `match` and `run logs` without `-f` are
   reads (`agm.run.list`...); `unhandled` (a write, as before), `run stop`,
   `redispatch`, `pause` and `resume` writes.
-- `agm pause [--reason T]`, `agm resume` and `agm paused` are the pause flag's (below).
+- `agm pause [--reason T]`, `agm resume` and `agm paused` are the bus's pause (below).
 - Tests: anfs-io/runtime's Go tests run fake harnesses, a fake `anfs` and `ppm`
   (`internal/testfake`) against an embedded nats-server, and land in temp git repositories;
   core's bats (`packages/agm/tests/runs.bats`, `packages/anfsd/tests/bus.bats`, `packages/agm/tests/message.bats`) read fixture run and

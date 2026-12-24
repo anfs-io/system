@@ -18,8 +18,8 @@
 # hook reads and removes. Without anfs/anfsd (no anfsd here: no dispatch) both hooks do nothing;
 # with one older than its library (stale: agm cannot ask it) the before hook says so and does
 # nothing.
-# Sourced by agm after runs.sh (_ag_records, cmd_pause, cmd_resume) and anfsd's library
-# (anfsd_paused, anfsd_pid).
+# Sourced by agm after runs.sh (_ag_records, _ag_pause_read, cmd_pause, cmd_resume: the bus's
+# pause) and anfsd's library (anfsd_pid).
 
 : "${AGM_DRAIN_TIMEOUT:=1800}"
 : "${AGM_DRAIN_POLL:=5}"
@@ -57,17 +57,21 @@ _ag_up_before() {
     anfs_warn "agm: anfs/anfsd is older than agm (no ~/.local/lib/anfsd): dispatch is neither paused nor drained for the upgrade (ppm install anfs/anfsd)"
     return 0
   fi
-  if ! anfsd_paused; then
-    CLI_OPT[reason]="upgrade $run (anfs upgrade): resumed after it"
-    cmd_pause >/dev/null
-    paused=yes
-  fi
+  _ag_pause_read
+  case "$AG_PAUSE" in
+    running)
+      CLI_OPT[reason]="upgrade $run (anfs upgrade): resumed after it"
+      cmd_pause >/dev/null
+      paused=yes ;;
+    unknown) anfs_info "agm: the bus cannot be asked ($AG_PAUSE_WHY): anfsd starts no run while it cannot read it" ;;
+  esac
   _ag_up_anfsd; fp="$REPLY"
   ! anfsd_pid || pid="$REPLY"
   mkdir -p -- "$AGM_STATE_HOME"
   printf 'run=%s\npaused=%s\nanfsd=%s\npid=%s\n' "$run" "$paused" "$fp" "$pid" > "$f"
   if [[ "$paused" == yes ]]; then anfs_info "agm: dispatch paused for the upgrade"
-  else anfsd_paused || true; anfs_info "agm: dispatch was paused already ($REPLY): it stays paused after"
+  elif [[ "$AG_PAUSE" == paused ]]; then _ag_pause_line; anfs_info "agm: dispatch was paused already ($REPLY): it stays paused after"
+  elif [[ "$AG_PAUSE" != unknown ]]; then anfs_info "agm: dispatch was paused already (${AG_PAUSE_WHY:-no pause key on the bus}): it stays paused after"
   fi
   while :; do
     _ag_up_working; n="$REPLY"

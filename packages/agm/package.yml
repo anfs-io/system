@@ -4,8 +4,10 @@ description: "agm, the agent manager: harnesses, what each runs, and each space'
 categories: [ai]
 # anfs: its library and shell helpers (_anfs_cd, which agm work cd calls); wsm: the spaces
 # (their agm: block, skills, the leases, the repositories a job can hold); psm: the user
-# scope's skills (agm sync). The runs, the pause flag and the approvals
-# (agm message) are anfsd's
+# scope's skills (agm sync). The pause is the bus's (anfs-1e99h): agm pause and resume write
+# dispatch.pause in agm's KV bucket through anfs/nats's kv.sh (~/.local/lib/anfs.d/nats), used when
+# the bus is installed (without it there is no anfsd to pause: 69), so the base stays without a
+# bus. The runs and the approvals (agm message) are anfsd's
 # (anfs/anfsd): agm does them through anfsd's library (~/.local/lib/anfsd, anfs/anfsd's: its
 # operations, never its files; without it, no state to read and what asks anfsd is 69) and needs
 # anfsd only to act (anfsd rules, match, render), so agm is in the base and

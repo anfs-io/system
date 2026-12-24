@@ -4,13 +4,15 @@
 # dispatch (unless it is paused already), waits for the working runs (AGM_DRAIN_TIMEOUT: still
 # working, exit 1); the after hook restarts anfsd when its binary changed (and nothing restarted
 # it), and resumes only a pause it made: one the person made stays. A temp HOME; anfsd's run
-# records are fixtures, its binary and `anfs bus` are stubs: never this machine's dispatch.
+# records are fixtures, its binary and `anfs bus` are stubs; the pause is on a real NATS of the
+# temp HOME's (anfs/nats's real.bash: the pinned binaries, never this machine's NATS or dispatch).
 #   bats packages/agm/tests/upgrade.bats </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 load ../../core/tests/not
+load ../../nats/tests/real
 
 bats_require_minimum_version 1.5.0
 
@@ -38,9 +40,21 @@ setup() {
   mkdir -p "$T/sys"; ln -s "$(command -v bash)" "$T/sys/bash"; ln -s "$(command -v yq)" "$T/sys/yq"
   export PATH="$HOME/.local/bin:$T/sys:/usr/bin:/bin:/usr/sbin:/sbin"
   RUNS="$HOME/.local/state/anfsd/runs"
-  PAUSED="$HOME/.local/state/anfsd/paused"
   REC="$HOME/.local/state/agm/upgrade"
+  nats_real_up
+  # dispatch running: agm resume's key, long ago
+  pause_put '{"paused":false,"since":"2026-01-01T00:00:00Z","by":"shell:t"}'
 }
+
+teardown() { nats_real_down; }
+
+# agm's dispatch.pause: written by hand, read as it is
+pause_put() {
+  nats_real_as agm kv add agm --history=1 >/dev/null 2>&1 || true
+  nats_real_as agm kv put agm dispatch.pause "$1" >/dev/null
+}
+pause_get() { nats_real_as reader kv get agm dispatch.pause --raw; }
+paused() { [[ "$(pause_get)" == '{"paused":true,'* ]]; }
 
 # A run record of <id> in <state>
 fixture() {
@@ -66,24 +80,23 @@ up() { run --separate-stderr agm __upgrade "$@" </dev/null; }
   up upgrade.started u-1
   [ "$status" -eq 0 ]
   [[ "$output" == *"agm: dispatch paused for the upgrade"*"agm: no run working: the upgrade may go on"* ]] || { echo "$output"; echo "$stderr"; false; }
-  [[ "$(cat "$PAUSED")" == *": upgrade u-1 (anfs upgrade): resumed after it" ]]
+  [[ "$(pause_get)" == '{"paused":true,'*'"reason":"upgrade u-1 (anfs upgrade): resumed after it"}' ]] || { pause_get; false; }
   grep -qx 'paused=yes' "$REC"
   up upgrade.completed u-1
   [ "$status" -eq 0 ]
   [[ "$output" == *"agm: dispatch resumed"* ]]
-  [ ! -e "$PAUSED" ]
+  not paused
   [ ! -e "$REC" ]
 }
 
 @test "a pause the person made stays paused after the upgrade" {
-  mkdir -p "${PAUSED%/*}"
-  echo "since 2026-12-16T00:00:00Z by shell:rob: paused by hand" > "$PAUSED"
+  pause_put '{"paused":true,"since":"2026-12-16T00:00:00Z","by":"shell:rob","reason":"paused by hand"}'
   up upgrade.started u-2
   [ "$status" -eq 0 ]
   [[ "$output" == *"dispatch was paused already (since 2026-12-16T00:00:00Z by shell:rob: paused by hand): it stays paused after"* ]] || { echo "$output"; false; }
   up upgrade.failed u-2
   [ "$status" -eq 0 ]
-  [ "$(cat "$PAUSED")" = "since 2026-12-16T00:00:00Z by shell:rob: paused by hand" ]
+  [ "$(pause_get)" = '{"paused":true,"since":"2026-12-16T00:00:00Z","by":"shell:rob","reason":"paused by hand"}' ]
   not grep -q resumed <<< "$output"
 }
 
@@ -92,17 +105,18 @@ up() { run --separate-stderr agm __upgrade "$@" </dev/null; }
   AGM_DRAIN_TIMEOUT=2 up upgrade.started u-3
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"agm: 1 run still working after 2s: the upgrade waits for none (agm run ls; agm run stop)"* ]] || { echo "$stderr"; false; }
-  [ -f "$PAUSED" ]
+  paused
   up upgrade.failed u-3
   [ "$status" -eq 0 ]
-  [ ! -e "$PAUSED" ]
+  not paused
 }
 
 @test "a run that ends while waiting: the upgrade goes on" {
   fixture 01a16a00-0000-7000-8000-00000000aaa1 working
   ( sleep 2; sed -i.bak 's/"working"/"completed"/' "$RUNS/01a16a00-0000-7000-8000-00000000aaa1/run.json" ) &
+  local ender=$!
   AGM_DRAIN_TIMEOUT=30 up upgrade.started u-4
-  wait
+  wait "$ender"
   [ "$status" -eq 0 ]
   [[ "$output" == *"no run working"* ]]
 }
@@ -134,7 +148,7 @@ up() { run --separate-stderr agm __upgrade "$@" </dev/null; }
   up upgrade.completed u-8
   [ "$status" -eq 0 ]
   [[ "$stderr" == *"the record is of upgrade u-7, not u-8: left as it is"* ]]
-  [ -f "$PAUSED" ]
+  paused
   [ -f "$REC" ]
 }
 
@@ -143,12 +157,12 @@ up() { run --separate-stderr agm __upgrade "$@" </dev/null; }
   # an anfs/anfsd older than its library (its anfs bus, no lib/anfsd): said, nothing paused
   up upgrade.started u-1
   [ "$status" -eq 0 ] && [[ "$stderr$output" == *"anfs/anfsd is older than agm"*"neither paused nor drained"*"ppm install anfs/anfsd"* ]] || { echo "$stderr$output"; false; }
-  [ ! -e "$PAUSED" ] && [ ! -e "$REC" ]
+  not paused && [ ! -e "$REC" ]
   rm "$HOME/.local/bin/anfs-bus"
   up upgrade.started u-1
   [ "$status" -eq 0 ] && [ -z "$stderr$output" ]
-  [ ! -e "$PAUSED" ] && [ ! -e "$REC" ]
+  not paused && [ ! -e "$REC" ]
   up upgrade.completed u-1
   [ "$status" -eq 0 ]
-  [ ! -e "$PAUSED" ]
+  not paused
 }

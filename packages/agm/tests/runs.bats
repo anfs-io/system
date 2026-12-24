@@ -10,6 +10,9 @@ unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UN
 
 bats_require_minimum_version 1.5.0
 
+# a real NATS for the pause (anfs/nats's helper: the pinned binaries, never this machine's NATS)
+load ../../nats/tests/real
+
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   T="$BATS_TEST_TMPDIR"
@@ -50,6 +53,7 @@ STUB
 
 teardown() {
   [[ -z "${GROUP:-}" ]] || kill -KILL -- "-$GROUP" 2>/dev/null || true
+  nats_real_down
 }
 
 # agm's run commands: ag ls is agm run ls (show, logs, stop too); the rest are agm's own words
@@ -432,32 +436,57 @@ redispatch_log() {
   [ ! -d "$HOME/.local/state/anfsd/redispatch" ]
 }
 
-@test "pause, status, resume: the flag anfsd reads (its first line who and why); resume removes it and sends anfsd SIGHUP (anfs-f03d)" {
+@test "pause, status, resume: the bus's dispatch.pause in agm's bucket; none is paused (fail closed); the newest holds, anfsd's breaker's too; no file (anfs-1e99h)" {
+  nats_real_up
+  # no pause key anywhere: anfsd starts nothing until agm resume
+  ag status
+  [ "$status" -eq 0 ] && [[ "$output" == *"Status: paused"*"Reason: no dispatch.pause on the bus: anfsd starts no run until agm resume"* ]] || { echo "$output"; false; }
+  ANFS_ACTOR=shell:t ag resume
+  [ "$status" -eq 0 ] && [[ "$stderr$output" == *resumed* ]]
+  [ "$(nats_real_as reader kv get agm dispatch.pause --raw | yq -p json -oy -r '[.paused, .by, (.reason // "-")] | join("|")')" = "false|shell:t|-" ]
   ag status
   [ "$status" -eq 0 ] && [[ "$stderr$output" == *"not paused"* ]]
+  ag resume
+  [[ "$stderr$output" == *"not paused"* ]]
   ANFS_ACTOR=shell:t ag pause --reason "the spend looks wrong"
   [ "$status" -eq 0 ]
-  grep -Eq '^since 20[0-9-]+T[0-9:]+Z by shell:t: the spend looks wrong$' "$HOME/.local/state/anfsd/paused"
+  run nats_real_as reader kv get agm dispatch.pause --raw
+  [[ "$(yq -p json -oy -r '[.paused, .by, .reason] | join("|")' <<< "$output")" == "true|shell:t|the spend looks wrong" ]]
+  [[ "$(yq -p json -oy -r '.since' <<< "$output")" =~ ^20[0-9-]+T[0-9:]+Z$ ]]
   ag pause
-  [ "$status" -eq 0 ] && [[ "$output" == *"already paused: since"* ]]
+  [ "$status" -eq 0 ] && [[ "$stderr$output" == *"already paused: since"*"by shell:t: the spend looks wrong"* ]]
   ag status
   [ "$status" -eq 0 ] && [[ "$output" == *"Status: paused"*"By: shell:t"*"Reason: the spend looks wrong"* ]] || { echo "$output"; return 1; }
   ag status --json
-  [ "$(yq -p json -oy -r '[.status, .paused, .by, .reason] | join("|")' <<< "$output")" = "paused|true|shell:t|the spend looks wrong" ] || { echo "$output"; return 1; }
-  [[ "$(yq -p json -oy -r '.since' <<< "$output")" =~ ^20[0-9-]+T[0-9:]+Z$ ]]
-  # a stand-in anfsd: resume signals it
-  bash -c 'trap "echo hup > \"$1\"; exit 0" HUP; while :; do sleep 0.1; done' _ "$T/hup" </dev/null >/dev/null 2>&1 &
-  local pid=$!
-  printf '%s\n' "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
+  [ "$(yq -p json -oy -r '[.status, .paused, .by, .reason, .from] | join("|")' <<< "$output")" = "paused|true|shell:t|the spend looks wrong|agm" ] || { echo "$output"; return 1; }
+  # resumed; then anfsd's breaker (anfsd's own bucket), a minute on: paused by it; resume is newer still
+  ag resume
+  local later
+  later=$(date -u -v+1M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '1 minute' +%Y-%m-%dT%H:%M:%SZ)
+  nats_real_as anfsd kv add anfsd --history=1 >/dev/null
+  nats_real_as anfsd kv put anfsd dispatch.pause "{\"paused\":true,\"since\":\"$later\",\"by\":\"anfsd\",\"reason\":\"breaker: 3 runs failed in a row\"}" >/dev/null
+  ag status --json
+  [ "$(yq -p json -oy -r '[.paused, .by, .from, .since] | join("|")' <<< "$output")" = "true|anfsd|anfsd|$later" ] || { echo "$output"; false; }
   ag resume
   [ "$status" -eq 0 ]
-  [ ! -e "$HOME/.local/state/anfsd/paused" ]
-  for _ in $(seq 50); do [[ -f "$T/hup" ]] && break; sleep 0.1; done
-  [ "$(cat "$T/hup")" = hup ]
-  ag resume
-  [[ "$output" == *"not paused"* ]]
+  ag status
+  [[ "$stderr$output" == *"not paused"* ]] || { echo "$output"; false; }
   ag pause --reason $'two\nlines'
   [ "$status" -eq 64 ]
+  # the bus away: paused as anfsd sees it (it cannot read it); nothing can be written
+  nats_real_down
+  ag status
+  [ "$status" -eq 0 ] && [[ "$output" == *"Status: paused"*"anfsd starts no run while it cannot read it"* ]] || { echo "$output"; false; }
+  ag pause
+  [ "$status" -eq 69 ] && [[ "$stderr" == *"the bus cannot be asked"* ]]
+  ag resume
+  [ "$status" -eq 69 ]
+  # no flag file, ever
+  [ ! -e "$HOME/.local/state/anfsd/paused" ]
+  # without the bus here: 69, saying so
+  rm "$HOME/.local/lib/anfs.d/nats"
+  ag pause
+  [ "$status" -eq 69 ] && [[ "$stderr" == *"the bus (anfs/nats) is not installed here"*"ppm install anfs/nats"* ]] || { echo "$stderr"; false; }
 }
 
 @test "stop: a run that is a systemd unit is stopped through systemctl --user kill on the unit (anfs-f03d)" {
@@ -479,24 +508,17 @@ SH
   [ -f "$RUNS/$ID1/cancel" ]
 }
 
-@test "without anfs/anfsd (no ~/.local/lib/anfsd): no state to read (no run, not paused); what asks anfsd is 69 (anfs-72pd1)" {
+@test "without anfs/anfsd (no ~/.local/lib/anfsd): no state to read (no run); what asks anfsd is 69 (anfs-72pd1)" {
   fixture "$ID1" working
   rm "$HOME/.local/lib/anfsd"
   ag ls
   [ "$status" -eq 0 ] && [ -z "$output" ]
-  ag status
-  [ "$status" -eq 0 ] && [[ "$stderr$output" == *"not paused"* ]]
-  ag pause
-  [ "$status" -eq 69 ] && [[ "$stderr" == *"anfsd is not installed here"*"ppm install anfs/anfsd"* ]] || { echo "$stderr"; false; }
-  [ ! -e "$HOME/.local/state/anfsd/paused" ]
-  ag resume
-  [ "$status" -eq 0 ] && [[ "$output" == *"not paused"* ]]
   ag show "${ID1: -8}"
   [ "$status" -eq 1 ] && [[ "$stderr" == *"no run ${ID1: -8}"* ]]
   # an anfs/anfsd older than its library (its anfs bus, no lib/anfsd): its state is not read as none
   printf '#!/bin/sh\n' > "$HOME/.local/bin/anfs-bus"; chmod +x "$HOME/.local/bin/anfs-bus"
   local c
-  for c in "ls" "status" "show ${ID1: -8}" "pause" "resume"; do
+  for c in "ls" "show ${ID1: -8}"; do
     ag $c
     [ "$status" -eq 69 ] && [[ "$stderr" == *"anfs/anfsd is older than agm"*"ppm install anfs/anfsd"* ]] || { echo "$c: $status $stderr"; false; }
   done
