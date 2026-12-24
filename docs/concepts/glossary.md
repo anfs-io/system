@@ -157,6 +157,14 @@ subspace's repository, which that subspace's `space.yml` governs.
 
 - See: [Overview](../architecture/overview.md#spaces)
 
+### block
+
+A package's part of a space's `space.yml`: a top-level key named for the package, which only that
+package reads.
+
+- Avoid: section (for a package's part of space.yml)
+- See: [Space blocks](space-sections.md)
+
 ### setting
 
 A value a space inherits and may change freely by stating its own, such as which harness an agent

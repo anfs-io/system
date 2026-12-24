@@ -1,4 +1,4 @@
-# Space sections
+# Space blocks
 
 A space's `space.yml` is written by more than one tool. Its own keys are at the top, wsm's:
 `id`, `repositories` and `sections` (the defaults for the spaces made below it). Then comes one
@@ -29,7 +29,7 @@ anfsd:
   approvals: {merge: person, install: person, push: person}
 ```
 
-A block is the package's **section** of the file, and the package is its **contributor**. Inside
+A block is the package's part of the file, and the package is its **contributor**. Inside
 a block the keys are the package's own words, and only that package reads them; another tool
 asks it, or takes the block from `wsm ls --json`'s `sections`. The blocks come in one order: wsm
 (`on_enter`, `anfs`); what the space has: psm, dsm, pcm (containers), pmm (machines); who works
