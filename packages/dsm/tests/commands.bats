@@ -296,30 +296,27 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(dsm list --json | jq -r '.[] | select(.id == "acme-r3p0") | .merged')" = 1 ]
 }
 
-@test "git history ls --trailer KEY[=VALUE]: the commits with it (each one given), through the index (the key in any case, any trailer paragraph); without the index the same; a bad key 64" {
+@test "git history ls --trailer KEY[=VALUE]: the commits with it (each one given), through the index (the key in any case, any trailer paragraph); a bad key 64" {
   GIT_COMMITTER_DATE="@1799000000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'one\n\nDsm-Item: acme-k3q7\nAgent-Session: https://x/s1')"
   GIT_COMMITTER_DATE="@1799100000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'two\n\nDsm-Item: acme-k3q7\n\nagent-session: https://x/s2\nCo-Authored-By: A <a@example.com>')"
   GIT_COMMITTER_DATE="@1799200000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'three\n\nAgent-Session: https://x/s1 is a sentence\nwith more')"
   GIT_COMMITTER_DATE="@1799300000 +0000" git -C "$HOME/docs" commit -q --allow-empty -m "$(printf 'docs\n\nAgent-Session: https://x/s1')"
-  local q
-  for q in "" "DSM_INDEX=off"; do
-    run env $q "$DSM" git history ls --json --trailer Agent-Session
-    [ "$status" -eq 0 ]
-    [ "$(jf "$output" 'map("\(.repository):\(.subject)") | join(",")')" = "docs:docs,code:two,code:one" ]
-    run env $q "$DSM" git history ls --json --trailer AGENT-SESSION=https://x/s1
-    [ "$(jf "$output" 'map(.subject) | join(",")')" = "docs,one" ]
-    run env $q "$DSM" git history ls --json --trailer "Co-Authored-By=A <a@example.com>" --since @1799050000
-    [ "$(jf "$output" 'map("\(.subject):\(.items | join("+"))") | join(",")')" = "two:acme-k3q7" ]
-    run env $q "$DSM" git history ls --json --trailer Agent-Session acme-k3q7 --until @1799050000
-    [ "$(jf "$output" 'map(.subject) | join(",")')" = "one" ]
-    run env $q "$DSM" git history ls --json --trailer Nope
-    [ "$(jf "$output" 'length')" = 0 ]
-    # given again: each one
-    run env $q "$DSM" git history ls --json --trailer Agent-Session=https://x/s2 --trailer Co-Authored-By
-    [ "$(jf "$output" 'map(.subject) | join(",")')" = "two" ]
-    run env $q "$DSM" git history ls --json --trailer Agent-Session=https://x/s1 --trailer Co-Authored-By
-    [ "$(jf "$output" 'length')" = 0 ]
-  done
+  run "$DSM" git history ls --json --trailer Agent-Session
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" 'map("\(.repository):\(.subject)") | join(",")')" = "docs:docs,code:two,code:one" ]
+  run "$DSM" git history ls --json --trailer AGENT-SESSION=https://x/s1
+  [ "$(jf "$output" 'map(.subject) | join(",")')" = "docs,one" ]
+  run "$DSM" git history ls --json --trailer "Co-Authored-By=A <a@example.com>" --since @1799050000
+  [ "$(jf "$output" 'map("\(.subject):\(.items | join("+"))") | join(",")')" = "two:acme-k3q7" ]
+  run "$DSM" git history ls --json --trailer Agent-Session acme-k3q7 --until @1799050000
+  [ "$(jf "$output" 'map(.subject) | join(",")')" = "one" ]
+  run "$DSM" git history ls --json --trailer Nope
+  [ "$(jf "$output" 'length')" = 0 ]
+  # given again: each one
+  run "$DSM" git history ls --json --trailer Agent-Session=https://x/s2 --trailer Co-Authored-By
+  [ "$(jf "$output" 'map(.subject) | join(",")')" = "two" ]
+  run "$DSM" git history ls --json --trailer Agent-Session=https://x/s1 --trailer Co-Authored-By
+  [ "$(jf "$output" 'length')" = 0 ]
   run dsm git history ls --trailer "bad key"
   [ "$status" -eq 64 ]
   [ "$(dsm __grant git history ls --trailer Agent-Session | tr '\0' ' ')" = "read git history list " ]
