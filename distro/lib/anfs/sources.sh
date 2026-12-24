@@ -2275,7 +2275,7 @@ _gitsrc_hooks_wire() {
 _gitsrc_ref_update() {
   local dir="$1" ref="$2" auto="${3:-false}" want head
   ANFS_REPO_UPSTREAM="" ANFS_REPO_REBASED=0 ANFS_REPO_UNPUSHED="" REPLY=""
-  git -C "$dir" fetch -q --tags --prune --prune-tags origin || return 1
+  GIT_TERMINAL_PROMPT=0 git -C "$dir" fetch -q --tags --prune --prune-tags origin || return 1
   if git -C "$dir" show-ref -q --verify "refs/tags/$ref"; then
     want=$(git -C "$dir" rev-parse -q --verify "refs/tags/$ref^{commit}") || return 1
     head=$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null) || head=""

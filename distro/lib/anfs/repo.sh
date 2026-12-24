@@ -30,12 +30,13 @@ anfs_repo_name() {
 
 # Clone <url> into <dir> (quiet), then check out [ref]: a branch, tag or SHA (after the clone, not
 # --branch, so a SHA works). 2 when <dir> exists, untouched; 1 when the clone or the checkout
-# fails, and nothing is left at <dir>.
+# fails, and nothing is left at <dir>. git never prompts (GIT_TERMINAL_PROMPT=0): a source that
+# needs a credential it has not got fails rather than waits.
 anfs_repo_clone() {
   local url="$1" dir="$2" ref="${3:-}"
   [[ ! -e "$dir" && ! -L "$dir" ]] || return 2
   mkdir -p "$(dirname "$dir")" || return 1
-  if ! git clone -q -- "$url" "$dir" ||
+  if ! GIT_TERMINAL_PROMPT=0 git clone -q -- "$url" "$dir" ||
      { [[ -n "$ref" ]] && ! git -C "$dir" checkout -q "$ref" --; }; then
     rm -rf -- "$dir"
     return 1
@@ -277,9 +278,10 @@ anfs_ago() {
 # fetch, then fast-forward. A branch with commits its upstream lacks is never reset: when the
 # upstream moved too, its commits are rebased onto it only when that applies cleanly, else nothing
 # changes. --ff-only: a fast-forward or nothing, never a rebase (the automatic updates: no commit
-# is rewritten unasked). Only git speaks, on error. Sets ANFS_REPO_UPSTREAM (origin/main),
-# ANFS_REPO_REBASED (how many commits were rebased; 0: none) and, on 3, ANFS_REPO_UNPUSHED (the
-# commits the upstream lacks, "<short sha> <subject>" a line, newest first).
+# is rewritten unasked). Only git speaks, on error; it never prompts (GIT_TERMINAL_PROMPT=0). Sets
+# ANFS_REPO_UPSTREAM (origin/main), ANFS_REPO_REBASED (how many commits were rebased; 0: none)
+# and, on 3, ANFS_REPO_UNPUSHED (the commits the upstream lacks, "<short sha> <subject>" a line,
+# newest first).
 # 0 up to date, fast-forwarded or rebased; 1 git failed (no upstream, a detached HEAD,
 # unreachable); 2 dirty: nothing done; 3 its commits and the upstream's diverged and were not
 # rebased (a conflict, or --ff-only): nothing changed.
@@ -296,7 +298,7 @@ anfs_repo_update() {
     fi
     return 1
   }
-  git -C "$dir" fetch -q || return 1
+  GIT_TERMINAL_PROMPT=0 git -C "$dir" fetch -q || return 1
   ahead=$(git -C "$dir" rev-list --count '@{upstream}..HEAD') || return 1
   behind=$(git -C "$dir" rev-list --count 'HEAD..@{upstream}') || return 1
   (( behind > 0 )) || return 0

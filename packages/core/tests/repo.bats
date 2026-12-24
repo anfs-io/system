@@ -143,6 +143,23 @@ push_more() {
   [ "$status" -eq 1 ]
 }
 
+@test "clone and update: git never prompts for a credential (GIT_TERMINAL_PROMPT=0)" {
+  local url d="$T/c" real
+  url=$(remote r)
+  real=$(command -v git)
+  mkdir -p "$T/bin"
+  printf '#!/bin/sh\ncase " $* " in *" clone "*|*" fetch "*) echo "${GIT_TERMINAL_PROMPT:-unset} $*" >> "%s/git.log";; esac\nexec "%s" "$@"\n' "$T" "$real" > "$T/bin/git"
+  chmod +x "$T/bin/git"
+  PATH="$T/bin:$PATH"
+  [ "$(command -v git)" = "$T/bin/git" ]
+  unset GIT_TERMINAL_PROMPT
+  anfs_repo_clone "$url" "$d"
+  push_more r three
+  anfs_repo_update "$d"
+  [ "$(grep -c . "$T/git.log")" -eq 2 ]
+  ! grep -qv '^0 ' "$T/git.log"
+}
+
 @test "hooks: none, ok, missing (relative to the work tree, ~ expanded); repair moves only core's runner, to one that is there" {
   git init -q "$T/r"
   anfs_repo_hooks "$T/r"
