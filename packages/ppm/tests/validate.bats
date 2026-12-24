@@ -73,7 +73,7 @@ layers() { awk -F'\t' '$2 == "layer"' <<< "$output"; }
   pkg me mine person harness node1 comm
   run validate
   [ "$status" -eq 0 ]
-  [ "$(cut -f2 <<< "$output" | sort -u | tr '\n' ' ')" = "description layer package.yml " ]
+  [ "$(cut -f2 <<< "$output" | sort -u | tr '\n' ' ')" = "depends description layer package.yml " ]
   [ "$(layers | cut -f1,3,4 | sort)" = "$(printf '%s\n' "anfs/agentsy	ok	agents" "anfs/comm	ok	common" \
     "anfs/core1	ok	core" "anfs/fleety	ok	fleet" "anfs/harness	ok	agents-extensions" \
     "anfs/node1	ok	fleet-extensions" "me/mine	ok	person" | sort)" ]
@@ -135,6 +135,44 @@ layers() { awk -F'\t' '$2 == "layer"' <<< "$output"; }
   [ "$(row anfs/agentsy)" = $'warn\tagents: layer \'anfs\' is \'agents\' now (anfs-mku3m): mark it so' ]
   [ "$(row anfs/harness)" = $'warn\tagents-extensions: layer \'anfs-extensions\' is \'agents-extensions\' now (anfs-mku3m): mark it so' ]
   [ "$(row anfs/comm)" = $'fail\tcommon: depends on anfs/agentsy (agents): common may depend on core, common only' ]
+}
+
+# the depends row of <package>: its status and detail
+deps_row() { awk -F'\t' -v p="$1" '$1 == p && $2 == "depends" { print $3 "\t" $4 }' <<< "$output"; }
+
+@test "a two-package cycle in depends fails on each, naming the loop; one outside it is ok (anfs-vkbjd)" {
+  pkg anfs core1 core
+  pkg anfs a1 agents core1 b1
+  pkg anfs b1 agents a1
+  pkg anfs c1 agents a1
+  run validate
+  [ "$status" -eq 1 ]
+  [ "$(deps_row anfs/a1)" = $'fail\ta cycle: anfs/a1 -> anfs/b1 -> anfs/a1 (ppm install cannot order it): drop one of these depends' ]
+  [[ "$(deps_row anfs/b1)" == $'fail\ta cycle: anfs/b1 -> anfs/a1 -> anfs/b1 '* ]]
+  # c1 depends on the loop, but is not on it
+  [ "$(deps_row anfs/c1)" = $'ok\t1 dependency, no cycle' ]
+  [ "$(deps_row anfs/core1)" = $'ok\t0 dependencies, no cycle' ]
+  # named alone, the loop is still found: the graph is every source's
+  run validate c1 b1
+  [ "$status" -eq 1 ]
+  [ "$(awk -F'\t' '$2 == "depends" { print $1 "\t" $3 }' <<< "$output" | sort)" = $'anfs/b1\tfail\nanfs/c1\tok' ]
+}
+
+@test "a longer cycle across organisations, by bare and full names, and one on itself (anfs-vkbjd)" {
+  pkg anfs x1 common me/y1
+  pkg me y1 person z1
+  pkg anfs z1 common x1
+  pkg anfs self common anfs/self
+  # its own name bare is its other layers (me/lay over anfs/lay): no edge, no cycle
+  pkg anfs lay common
+  pkg me lay person lay
+  run validate x1 self me/lay
+  [ "$status" -eq 1 ]
+  [ "$(deps_row me/lay)" = $'ok\t0 dependencies, no cycle' ]
+  [[ "$(deps_row anfs/x1)" == $'fail\ta cycle: anfs/x1 -> me/y1 -> anfs/z1 -> anfs/x1 '* ]]
+  [[ "$(deps_row anfs/self)" == $'fail\ta cycle: anfs/self -> anfs/self '* ]]
+  ANFS_TABLE=json run validate x1
+  [ "$(jq -r '.[] | select(.rule == "depends") | .field + " " + (.file | sub(".*/packages/"; ""))' <<< "$output")" = "depends x1/package.yml" ]
 }
 
 @test "a bare dependency is the package's own organisation's first, else the first organisation's" {

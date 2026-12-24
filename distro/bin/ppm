@@ -191,7 +191,7 @@ cli_cmd show "A package: layers, dependencies, what is installed" \
   --example "ppm show pcm" --example "ppm show --files anfs/pcm" \
   --example "ppm show ./packages/pcm --json  # a checkout's package" --grant read
 # validate package's help (the validate group's, cli_standard; the rules are lib/ppm/validate.sh's)
-CLI_VALIDATE_HELP[package]="Packages against their rules: the manifest, and a source's layer
+CLI_VALIDATE_HELP[package]="Packages against their rules: the manifest, the layer, no depends cycle
 
 Each package named (a name, <org>/<name>, <org>/ for an organisation's),
 or every one: its package.yml (it parses, with a version; a description,
@@ -200,9 +200,11 @@ against) and its layer (meta: {layer: ...}): core, agents, common,
 agents-extensions, fleet, fleet-extensions or person. A layer may depend
 on: core on core; agents on core, common and agents; common on core and
 common; agents-extensions on those and agents; fleet on core, common and
-fleet; fleet-extensions on those and fleet; person on anything. A
-directory (a path: /, ., ~) is a checkout's package, not installed: its
-package.yml's rows alone. --staged: those git's index changes, as staged."
+fleet; fleet-extensions on those and fleet; person on anything. Its
+depends: across every source's packages have no cycle (a fail row names
+the loop: ppm install cannot order one). A directory (a path: /, ., ~)
+is a checkout's package, not installed: its package.yml's rows alone.
+--staged: those git's index changes, as staged."
 CLI_VALIDATE_EXAMPLES[package]="ppm validate  # every package of every source
 ppm validate anfs/pcm
 ppm validate package ./packages/pcm --json  # a checkout's package"

@@ -29,6 +29,15 @@
 # depends on nothing of its own layer's tool warns (by the rule it is common). A mark by a layer's
 # name before anfs-mku3m (anfs, anfs-extensions) is read as the new one and warns, naming it.
 #
+# THE DEPENDS GRAPH (anfs-vkbjd): a source's packages' depends: (every package of every source,
+# the installed ones among them: a dependency is resolved as the layer's is) has no cycle. Each
+# package validated is a depends row: ok, or fail naming the shortest loop through it (a -> b -> a;
+# a package that depends on itself as <org>/<name> is one too; its own name bare is its other
+# organisations' layers, installed with it, no edge). ppm install's resolver does not detect a
+# cycle, so it is caught here, where the manifest is written: static, before anything is installed
+# (an installed package no source has any more has no manifest to read, and validate installed
+# checks its links, not what it declares).
+#
 # WHICH: those named (a name, <org>/<name>, <org>/ for an organisation's; one no source has fails),
 # or every package of every source. A directory (a path: /, ., ~; packages.sh's ppm_dir_arg) is a
 # package in a checkout, not installed: its manifest's rows alone (no sources needed). The thing is
@@ -209,10 +218,7 @@ cli_validate_package() {
       org="${q%%/*}"
       local own=false
       for d in ${DEPS[$q]:-}; do
-        if [[ "$d" == */* ]]; then dq="$d"; [[ -n "${HAS[$dq]:-}" ]] || dq=""
-        elif [[ -n "${HAS[$org/$d]:-}" ]]; then dq="$org/$d"
-        else dq="${FIRST[$d]:-}"
-        fi
+        _ppm_v_dep "$org" "$d"; dq="$REPLY"
         if [[ -z "$dq" ]]; then warn+="${warn:+; }depends on $d, which no source has"; continue; fi
         dl="${L[$dq]:-}"
         if [[ -z "$dl" ]]; then warn+="${warn:+; }depends on $dq, which has no layer"; continue; fi
@@ -232,5 +238,60 @@ cli_validate_package() {
       why="$layer${why:+: $why}"
     fi
     anfs_finding "$q" layer "$status" "$why" file="$f" field=meta.layer
+  done
+  _ppm_v_cycles
+}
+
+# The package a dependency <d> of a package of organisation <org> is, into REPLY (empty: no source
+# has it): <org>/<name> as given, a bare name its own organisation's first, else the first
+# organisation's (HAS and FIRST: cli_validate_package's)
+_ppm_v_dep() {
+  if [[ "$2" == */* ]]; then REPLY="$2"; [[ -n "${HAS[$REPLY]:-}" ]] || REPLY=""
+  elif [[ -n "${HAS[$1/$2]:-}" ]]; then REPLY="$1/$2"
+  else REPLY="${FIRST[$2]:-}"
+  fi
+}
+
+# The depends rows of the packages validated (ids, files: cli_validate_package's), over the graph
+# of every package of every source (DEPS): the shortest loop through each, breadth first
+_ppm_v_cycles() {
+  local q d n i head path
+  local -A ADJ=()
+  for q in "${!HAS[@]}"; do
+    ADJ[$q]=""
+    for d in ${DEPS[$q]:-}; do
+      # its own name, bare: its other organisations' layers, installed with it (no edge)
+      [[ "$d" != "${q#*/}" ]] || continue
+      _ppm_v_dep "${q%%/*}" "$d"
+      [[ -z "$REPLY" || " ${ADJ[$q]} " == *" $REPLY "* ]] || ADJ[$q]+="${ADJ[$q]:+ }$REPLY"
+    done
+  done
+  for n in "${!ids[@]}"; do
+    q="${ids[$n]}"
+    # one whose package.yml does not parse has its fail row already
+    [[ -n "${FIELDS[${files[$n]}]:-}" && "${FIELDS[${files[$n]}]}" != '!'* ]] || continue
+    local -A PREV=()
+    local -a queue=(${ADJ[$q]})
+    for d in "${queue[@]}"; do PREV[$d]="$q"; done
+    i=0
+    while [[ -z "${PREV[$q]:-}" ]] && (( i < ${#queue[@]} )); do
+      head="${queue[$i]}" i=$((i + 1))
+      for d in ${ADJ[$head]:-}; do
+        [[ -z "${PREV[$d]:-}" ]] || continue
+        PREV[$d]="$head" queue+=("$d")
+      done
+    done
+    if [[ -z "${PREV[$q]:-}" ]]; then
+      set -- ${ADJ[$q]}
+      d=dependencies; (( $# != 1 )) || d=dependency
+      anfs_finding "$q" depends ok "$# $d, no cycle" file="${files[$n]}" field=depends
+      continue
+    fi
+    # back from q along PREV to q: the loop, q first
+    path="$q" d="${PREV[$q]}"
+    while [[ "$d" != "$q" ]]; do path="$d -> $path" d="${PREV[$d]}"; done
+    anfs_finding "$q" depends fail \
+      "a cycle: $q -> $path (ppm install cannot order it): drop one of these depends" \
+      file="${files[$n]}" field=depends
   done
 }

@@ -162,7 +162,10 @@ package's manifest (`package.yml`: there, it parses as a YAML map, with a versio
 it is developed against) and its layer (`meta: {layer: ...}`: core, agents, common,
 agents-extensions, fleet, fleet-extensions, person) against what it depends on: a layer depends on
 its own and those below it only (core's AGENTS.md, "Layering"). A mark by a layer's name before
-anfs-mku3m (`anfs`, `anfs-extensions`) is read as the new one and warns. Exit 1 when any fails.
+anfs-mku3m (`anfs`, `anfs-extensions`) is read as the new one and warns. Its `depends:`, across
+every source's packages, have no cycle: a `depends` row, fail naming the loop (`a -> b -> a`), since
+ppm install cannot order one (a bare dependency on its own name is its other layers: no edge).
+Exit 1 when any fails.
 Given a directory (a path: `/`, `.`, `~`), a package in a checkout, not installed, it gives that
 package.yml's own rows alone. `ppm show <dir>` is that package too (several packages: each in
 turn), with what a checker needs: `scripts` (meta.scripts), `kinds` (meta.kinds, the defaults

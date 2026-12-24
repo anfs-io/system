@@ -38,10 +38,11 @@ This holds for runtime (anfsd) too, and for core's code, comments, messages, tes
 
 Every kind of thing has one tool, the kinds register's (`anfs catalog kinds`), which alone reads
 and writes its files, its state and its formats. Every other tool goes through that tool's
-commands (`--json`), its library's public functions, or the toolkit API, never the files, even to
-read them; a tool that needs something the commands do not give asks for the command (an item on
-that tool), rather than reading around it. People and agents edit a record's prose by hand; its
-fields change through its tool. (The person, 2026-12-24; anfs-io/docs item anfs-860hm.)
+commands (`--json`) or the toolkit API, never the files, even to read them, and never its library
+(core's is the only shared one: anfs-860hm, Q5); a tool that needs something the commands do not
+give asks for the command (an item on that tool), rather than reading around it. People and agents
+edit a record's prose by hand; its fields change through its tool. (The person, 2026-12-24;
+anfs-io/docs item anfs-860hm.)
 
 - **What a tool keeps is declared** in its package.yml's `meta:`: a kind's `files:` (globs, as a
   path segment: `items/*.md`) and `fields:` (front matter: `state`), a resource kind's manifest
@@ -49,7 +50,8 @@ fields change through its tool. (The person, 2026-12-24; anfs-io/docs item anfs-
   directories `$XDG_{STATE,CONFIG,DATA,CACHE}_HOME/<name>` and their `<NAME>_*_HOME`; a package with
   `home/.local/bin/<its name>` keeps its own without saying so), `files:` (by what they are:
   `{store: [.anfs/store.yml]}`), `trailers:` (parsing one is its tool's; writing one is everyone's)
-  and `library:` (its `_` functions are private; the others public). `sections:` names a space.yml
+  and `library:` (its `_` functions are private: anfsd's alone, until anfs-1e99h; no other tool
+  loads it, "A package calls what it declares"). `sections:` names a space.yml
   section's tool (wsm's file, that tool's section). The rules: `lib/anfs/ownership.sh`.
 - **Not a violation:** a drop-in its tool runs (`home/.local/lib/<tool>.d/`: an adapter is its
   tool's code), a container's hooks (pcm's), a package reading its own manifest, git history (the
@@ -64,6 +66,25 @@ fields change through its tool. (The person, 2026-12-24; anfs-io/docs item anfs-
   the file only shrinks: a new hit fails, a fixed one's line is reported until it is deleted.
   `anfs tool validate <package>` has the same scan as its `keeps` row. What grep cannot see (a path in
   a variable, one from another tool's JSON) is still a violation.
+
+## A package calls what it declares
+
+**A package's executables and libraries call only the tools of the packages it declares in
+`depends:`** (core's, the core layer's, always), **and load no library but their own and core's**:
+another tool is reached through its commands, never its library (anfs-860hm, Q5; anfs-vkbjd). What
+a package calls is then what ppm installs with it, and the `depends:` graph says the truth.
+
+- **No cycle in `depends:`**: `ppm validate package` (every package of every source) has a
+  `depends` row per package, fail naming the loop (`a -> b -> a`); ppm install cannot order one.
+- **Checked:** `tests/calls.sh` (and `bats tests/calls.bats </dev/null`) fails when a package's
+  shell code (`home/.local/bin`, `home/.local/lib`; `distro/` is core's) runs a tool in a command's
+  place (its line's start, after `|`, `;`, `$(`, `then`, `command -v`, ...; by its path; through
+  `anfs_tool_bin`) of a package it does not declare, or names another package's library
+  (`anfs_lib_dir <name>`, `.local/lib/<name>`); comments, strings, heredocs and tests left out.
+  Extensions: `tests/calls.sh <extensions checkout>`. A known debt is a line in `.calls-allow`,
+  `<path>:<package>:<call|library> <item-id>`, the item the one that removes it; the file only
+  shrinks. What it cannot see: a tool in a variable, software a package installs (brew, mise),
+  Ruby or Go.
 
 ## Policy is configuration, not code
 
@@ -1688,8 +1709,10 @@ aligned, on stderr with the counts and `next:` (nothing when all are ok); a `fai
   where the repo has a `.layering-allow`, its layering check (`tests/layering.sh`;
   `anfs.layering warn|off`, `anfs.layeringCheck`), and where it has an `.ownership-allow`, the
   ownership ratchet (`tests/ownership.sh --cached` on the staged files; `anfs.ownership
-  warn|off`, `anfs.ownershipCheck`). Each checker is the repo's own `tests/<script>`, else the
-  one in the core checkout the hook's library is in, else the kernel source's.
+  warn|off`, `anfs.ownershipCheck`), and where it has a `.calls-allow`, the calls ratchet
+  (`tests/calls.sh`; `anfs.calls warn|off`, `anfs.callsCheck`). Each checker is the repo's own
+  `tests/<script>`, else the one in the core checkout the hook's library is in, else the kernel
+  source's.
 - No pre-push piece: versions are bumped at a release only (vrm freeze, anfs-0iq1y), so a push
   is a plain `git push`.
 
@@ -2274,6 +2297,8 @@ This repo (`anfs/kernel/`) contains:
   ("Layering")
 - `tests/ownership.{sh,bats}`, `lib/anfs/ownership.sh` and `.ownership-allow` — the ownership
   ratchet ("One tool keeps each kind")
+- `tests/calls.{sh,bats}` and `.calls-allow` — the calls ratchet ("A package calls what it
+  declares")
 - `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `orient`, `releases`, `agm`, `cxm`, `dsm`, `hrm`, `dvm`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
 - `isos/isos.yml` — the ISOs the base images install from: the catalog entries their `image.yml`
   names by id, each with a pinned sha256 (`iso pull`)
@@ -3104,9 +3129,9 @@ anfs validate                                              # every installed too
 - **`anfs validate`** runs `validate config` and `validate installed --json` of ppm, stm and every
   installed tool on cli.sh (in parallel, through their commands, never their files), each row its
   `tool`; a tool with its own `validate` (pcm, pmm, wsm, cxm, ovm, until their jobs) is a `skip`.
-- `ppm validate package` (a package's manifest and layer; given a directory, its manifest's rows
-  alone), `ppm validate installed` (every installed package's links: was `ppm check`) and `anfs
-  tool validate` (the standard: was `anfs tool check`) are its first.
+- `ppm validate package` (a package's manifest, layer and no cycle in depends; given a directory,
+  its manifest's rows alone), `ppm validate installed` (every installed package's links: was `ppm
+  check`) and `anfs tool validate` (the standard: was `anfs tool check`) are its first.
 
 ### Detail views and --json (lib/anfs/detail.sh)
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # core's git hook runner (lib/anfs/git-hooks/run) and anfs/core's pre-commit piece
-# (lib/anfs.d/anfs/hooks/pre-commit: the bands, layering and ownership), in a repo whose
+# (lib/anfs.d/anfs/hooks/pre-commit: the bands, layering, ownership and calls), in a repo whose
 # core.hooksPath is the runner. Local repos in a temp HOME with the XDG variables inside it; no
 # network. A source is wired by anfs source update (source-update.bats); the tools' checks
 # (<tool> git check <hook>) are dsm's hooks.bats and ppm's git.bats. Was anfs/dev's (anfs-fzo46).
@@ -100,12 +100,32 @@ commit() {
   git -c anfs.ownership=off commit -q -m b
 }
 
+@test "pre-commit: the calls check where the repo declares it (.calls-allow), on the staged files; refuse or warn" {
+  git config core.hooksPath "$RUNNER"
+  printf '#!/usr/bin/env bash\necho "$*" >> "%s/args"\necho "calls: calls what it does not declare" >&2\nexit 1\n' "$T" > "$T/check"
+  git config anfs.callsCheck "$T/check"
+  commit a a.txt 'a\n'           # no .calls-allow: not checked
+  [ ! -e "$T/args" ]
+  : > .calls-allow; echo b > b.txt; git add .calls-allow b.txt
+  run git commit -q -m b
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"does not declare"*"calls: commit refused"* ]]
+  [ "$(cat "$T/args")" = "--cached $T/r" ]
+  git -c anfs.calls=warn commit -q -m b
+  : > "$T/args"
+  echo c > c.txt; git add c.txt
+  run git commit -q -m c
+  [ "$status" -ne 0 ]
+  [ "$(cat "$T/args")" = "--cached $T/r -- :(literal)c.txt" ]
+  git -c anfs.calls=off commit -q -m c
+}
+
 @test "pre-commit: core's own checkers, found from the library the hook loaded (no anfs.*Check), pass a clean commit" {
   git config core.hooksPath "$RUNNER"
   # what core's tests/ownership.sh reads: the declarations of this repo and of core only
-  export OWNERSHIP_DECLARED="$CORE"
-  : > .ownership-allow; printf '# none\n' > .layering-allow; echo c > c.txt
-  git add .ownership-allow .layering-allow c.txt
+  export OWNERSHIP_DECLARED="$CORE" CALLS_DECLARED="$CORE"
+  : > .ownership-allow; : > .calls-allow; printf '# none\n' > .layering-allow; echo c > c.txt
+  git add .ownership-allow .calls-allow .layering-allow c.txt
   run git commit -q -m c
   [ "$status" -eq 0 ]
   [[ "$output" != *"not found"* ]] || { echo "$output"; false; }
