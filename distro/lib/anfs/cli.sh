@@ -1885,7 +1885,7 @@ _cli_list_help() {
   _CL_LABELS+=("--columns=<KEYS>")
   _CL_HELPS+=("Only these columns, in this order")
   _CL_LABELS+=("--limit=<N>")
-  _CL_HELPS+=("At most N rows; --after=<CURSOR>: the next page; --offset=<N>: after the first N")
+  _CL_HELPS+=("At most N rows; next: --after=<CURSOR>|--offset=<N>")
   _CL_MORE="VALUE: a comma list of globs, any of them; flags AND,
 case-insensitive; a list key's items each."
 }
