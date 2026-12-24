@@ -88,7 +88,7 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
   [ "$status" -eq 0 ]
   [ "$(records)" = "2026-12-15T0600-acme.md 2026-12-15T0610-acme.md " ]
   [[ "$(CTX)" == *"acme-d0n1: The API (3 commits)"* ]]
-  run cxm history acme --json
+  run cxm record list acme --json
   [ "$(jf "$output" 'map(.record) | join(" ")')" = "2026-12-15T0600-acme 2026-12-15T0610-acme" ]
 }
 
@@ -139,14 +139,14 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
 @test "summary set: an agent's (its session, the actor) or a person's, into the record and CONTEXT.md" {
   cxm gather acme
   printf 'acme ships an API; this week the CLI landed.\n' > "$BATS_TEST_TMPDIR/s.md"
-  ANFS_ACTOR=acme-agent:5a52e0f1 run cxm summary set "$BATS_TEST_TMPDIR/s.md" acme
+  ANFS_ACTOR=acme-agent:5a52e0f1 run cxm summary update "$BATS_TEST_TMPDIR/s.md" acme
   [ "$status" -eq 0 ]
   run cxm summary show acme --json
   [ "$(jf "$output" .by)" = agent:acme-agent:5a52e0f1 ]
   [[ "$(CTX)" == *"this week the CLI landed"* ]]
   [[ "$(CTX)" != *"acme makes the API"* ]]
   [ "$(git -C "$HOME/spaces/acme/docs" log -1 --format=%s)" = "context: acme, the summary (agent:acme-agent:5a52e0f1)" ]
-  run cxm summary set - acme <<< ""
+  run cxm summary update - acme <<< ""
   [ "$status" -eq 64 ]
 }
 
@@ -170,16 +170,16 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
   run cxm validate context acme
   [ "$status" -eq 0 ]
   [[ "$output" == $'acme\tcontext\tskip\tno cxm.context in its space.yml'* ]] || { echo "$output"; false; }
-  run cxm new acme --schedule "every 6h" --commit
+  run cxm create acme --schedule "every 6h" --commit
   [ "$status" -eq 0 ]
   [[ "$output" == *"Read CONTEXT.md"* ]]
   [ "$(cat "$f")" = "$before"$'\n\n# cxm: what the space\'s context gathers\ncxm:\n  context:\n    schedule: every 6h\n    since: 14d' ]
   [ "$(yq -r .cxm.context.schedule "$f")" = "every 6h" ]
-  [ "$(git -C "$HOME/src" log -1 --format=%s)" = "cxm new acme" ]
+  [ "$(git -C "$HOME/src" log -1 --format=%s)" = "cxm create acme" ]
   [ "$(grep -c CONTEXT "$HOME/src/spaces/acme/AGENTS.md")" = 0 ]
-  run cxm new acme
+  run cxm create acme
   [ "$status" -eq 73 ]
-  run cxm new acme --schedule sometimes
+  run cxm create acme --schedule sometimes
   [ "$status" -eq 64 ] || [ "$status" -eq 73 ]
 }
 
@@ -187,7 +187,7 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
   local f="$HOME/src/spaces/acme/space.yml"
   printf '%s\n' $'id: acmeid0001\ndsm: {stores: {docs: docs}}\n\n# cxm: what the space\'s context gathers\ncxm:\n  other: 1\n\n# hrm: seats\nhrm:\n  people: []   # none yet' > "$f"
   git -C "$HOME/src" commit -qam "a cxm block, no context"
-  run cxm new acme
+  run cxm create acme
   [ "$status" -eq 0 ]
   [ "$(cat "$f")" = $'id: acmeid0001\ndsm: {stores: {docs: docs}}\n\n# cxm: what the space\'s context gathers\ncxm:\n  other: 1\n  context:\n    schedule: none\n    since: 14d\n\n# hrm: seats\nhrm:\n  people: []   # none yet' ]
 }

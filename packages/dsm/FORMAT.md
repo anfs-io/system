@@ -434,7 +434,7 @@ matter is what dsm and the ui read. There is no single `docs/` directory.
 | research, review, findings | none of their own: written once, dated, then read-only | a correction is a log entry on the item, or a second dated review |
 | report | generated, never edited | |
 | release | generated, never edited | |
-| context | generated; written again only for its summary (cxm summary set) | |
+| context | generated; written again only for its summary (cxm summary update) | |
 | log | appended, newest first | |
 | note | free | |
 

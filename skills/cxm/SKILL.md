@@ -1,6 +1,6 @@
 ---
 name: cxm
-description: Read and keep a space's context with cxm - CONTEXT.md beside its space.yml, the records in its docs store (type context), cxm show --json's facts, and the summary at the top (cxm summary set). Use when starting work in a space that has a CONTEXT.md, when asked what a space is or what is going on in it, when giving a space a context (cxm new, its space.yml's context:), or when woken by context.gathered to write a space's summary; not for the space's rules, which are its AGENTS.md, written by people.
+description: Read and keep a space's context with cxm - CONTEXT.md beside its space.yml, the records in its docs store (type context), cxm show --json's facts, and the summary at the top (cxm summary update). Use when starting work in a space that has a CONTEXT.md, when asked what a space is or what is going on in it, when giving a space a context (cxm create, its space.yml's context:), or when woken by context.gathered to write a space's summary; not for the space's rules, which are its AGENTS.md, written by people.
 ---
 
 # A space's context (cxm)
@@ -24,12 +24,12 @@ The summary at the top is the one part that needs judgement: an agent's, or a pe
    entry), `window`, `summary`.
 3. What the facts point to, through dsm (`dsm show <id>`), only as deep as the task needs.
 
-`cxm history <space>` lists the records, oldest first; the one before the latest says what
+`cxm record list <space>` lists the records, oldest first; the one before the latest says what
 changed.
 
 ## Giving a space a context
 
-`cxm new <space> --schedule "daily 06:00" --commit` adds `context:` to its space.yml (`cxm help
+`cxm create <space> --schedule "daily 06:00" --commit` adds `context:` to its space.yml (`cxm help
 contexts` has every setting); add the line it prints to the space's AGENTS.md (people write that
 file: propose it, do not write it unasked). `cxm validate context <space>` says whether each
 setting is one cxm reads (a fail row a problem). `cxm gather <space>` runs it now; anfsd runs the
@@ -48,7 +48,7 @@ When woken by `context.gathered` with `changed: true` (a rule's run, or a person
 - Nothing worth saying changed: write nothing.
 - Hand it over on stdin, the space named:
 
-      cxm summary set - <space> <<'SUMMARY'
+      cxm summary update - <space> <<'SUMMARY'
       ...
       SUMMARY
 

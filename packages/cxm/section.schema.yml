@@ -8,7 +8,7 @@
 # type. wsm composes it into space.yml's schema at properties.cxm; `wsm validate` checks the block
 # against it. Anything else in it is for the forms and editors only.
 #
-# Who reads what: cxm (cxm list, show, validate, gather; cxm new writes the block); cxm validate
+# Who reads what: cxm (cxm list, show, validate, gather; cxm create writes the block); cxm validate
 # says what is wrong in cxm's words.
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://raw.githubusercontent.com/anfs-io/system/main/packages/cxm/section.schema.yml

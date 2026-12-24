@@ -11,10 +11,10 @@
 # facts changed, and renders CONTEXT.md from the latest record beside the space's space.yml, in
 # its source (people's AGENTS.md points to it), only when it differs. Every run is an event
 # (context.gathered, changed true or false). The judgement (a summary) is an agent's, through
-# agm: woken by context.gathered, it writes with cxm summary set; cxm names no agent or harness.
+# agm: woken by context.gathered, it writes with cxm summary update; cxm names no agent or harness.
 #
 # Exit codes: 0 done; 1 not found, or the definition is wrong; 64 usage; 69 unavailable (no dsm,
-# rsm, yq or jq); 73 exists (cxm new on a space that has a cxm.context).
+# rsm, yq or jq); 73 exists (cxm create on a space that has a cxm.context).
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
@@ -55,25 +55,26 @@ CXM_LIB="${BASH_SOURCE[0]%/bin/cxm}/lib/cxm"
 EX_NOTFOUND=1
 
 CLI_TOOL=cxm
+CLI_NOUN=context
 CLI_DESCRIPTION="the context manager: a space's context, from its records and repos"
-CLI_COMMON="list show gather render history"
+CLI_COMMON="list show gather render record"
 
-cli_cmd list "The spaces with a cxm.context: SPACE SCHEDULE LAST DUE RECORD
+cli_cmd "context list" "The spaces with a cxm.context: SPACE SCHEDULE LAST DUE RECORD
 
 Every installed space whose space.yml says cxm.context. LAST is its last run
 here (-: never), DUE whether its schedule says it is due now (cxm gather
---due runs those), RECORD its latest record in its docs store." --alias ls --grant read \
+--due runs those), RECORD its latest record in its docs store." \
   --example "cxm ls" \
   --table "SPACE:space SCHEDULE:schedule LAST:last DUE:due? RECORD:record :dir :store :context"
-cli_cmd show "A space's context: its definition, its latest record, CONTEXT.md" --arg "[space]" --grant read \
+cli_cmd "context show" "A space's context: its definition, its latest record, CONTEXT.md" --arg "[space]" \
   --example "cxm show anfs" --example "cxm show --json  # what an agent reads" \
   --detail "space store schedule since repos events[] composition reports max_lines record digest summary_by last due context facts{}" \
   --detail-json records
-cli_cmd path "The path of a space's CONTEXT.md (--record: its latest record)" --arg "[space]" --grant read \
+cli_cmd "context path" "The path of a space's CONTEXT.md (--record: its latest record)" --arg "[space]" \
   --opt "--record: The latest record in the docs store instead" \
   --result text --example "cxm path anfs"
-# validate context: the validate group's (cli_standard), a noun the kinds register has no kind
-# for; its rules are cli_validate_context's
+# validate context: the validate group's (cli_standard), contexts a state kind of the register
+# (no validate derived for a state kind); its rules are cli_validate_context's
 CLI_VALIDATE_KINDS=context
 CLI_VALIDATE_ARG[context]="[space...]"
 CLI_VALIDATE_HELP[context]="Spaces' cxm.context against what cxm reads
@@ -83,10 +84,10 @@ space has it; .: the current directory's), or every installed space with
 a cxm.context in its space.yml. Each setting is one cxm reads, in its shape
 (schedule, since, repos, events, composition, reports, max_lines; cxm
 help contexts): a row a problem, the setting as field. A space named
-without cxm.context is a skip (cxm new gives it one)."
+without cxm.context is a skip (cxm create gives it one)."
 CLI_VALIDATE_EXAMPLES[context]="cxm validate  # every space with a cxm.context
 cxm validate context anfs --json"
-cli_cmd new "Give a space a cxm.context in its space.yml, with the defaults
+cli_cmd "context create" "Give a space a cxm.context in its space.yml, with the defaults
 
 Written into the space's source (where its space.yml is): its cxm: block,
 at the end of the file (or into the block it has); the rest of the file
@@ -94,8 +95,8 @@ as it was. It says the line
 to add to the space's AGENTS.md, and never adds it: people write AGENTS.md." \
   --arg "[space]" --writes-source \
   --opt "--schedule when: none (default), every 6h, daily 06:00, weekly mon 06:00" \
-  --example "cxm new anfs --schedule 'daily 06:00' --commit"
-cli_cmd gather "Gather a space's facts; a record and CONTEXT.md when they changed
+  --example "cxm create anfs --schedule 'daily 06:00' --commit"
+cli_cmd "context gather" "Gather a space's facts; a record and CONTEXT.md when they changed
 
 The facts of the window (since: before now): the docs store's items and
 decisions, the repos' commits and composition, the events, the reports.
@@ -107,24 +108,25 @@ spaces whose schedule says so (what anfsd runs); -a: every space." \
   --opt "-a --all: Every space with a cxm.context" \
   --opt "--due: Only the spaces whose schedule is due" \
   --opt "-n --dry-run: Gather and say what would be written; write nothing" \
-  --example "cxm gather anfs" --example "cxm gather --due -a --commit  # the schedule's run"
-cli_cmd render "Write CONTEXT.md from the latest record, when it differs" --arg "[space]" --writes-source \
+  --example "cxm gather anfs" --example "cxm gather --due -a --commit  # the schedule's run" --changes
+cli_cmd "context render" "Write CONTEXT.md from the latest record, when it differs" --arg "[space]" --writes-source \
   --opt "-n --dry-run: Print it; write nothing" \
-  --example "cxm render anfs --commit"
+  --example "cxm render anfs --commit" --changes
 cli_group summary "The summary at the top of a space's context (an agent's judgement)"
-cli_cmd "summary show" "The latest record's summary: who wrote it and its text" --arg "[space]" --grant read \
+cli_cmd "summary show" "The latest record's summary: who wrote it and its text" --arg "[space]" \
   --detail "space record by at text"
-cli_cmd "summary set" "Write the latest record's summary (a file, or - for stdin)
+cli_cmd "summary update" "Write the latest record's summary (a file, or - for stdin)
 
 The agent's (agm's, woken by context.gathered), or a person's. The record
 is rewritten and committed in the store, then CONTEXT.md is rendered." \
   --arg "file" --arg "[space]" --writes-source \
-  --example "cxm summary set summary.md anfs"
-cli_cmd history "A space's records: RECORD DATE SUMMARY
+  --example "cxm summary update summary.md anfs"
+cli_group record "A space's records: context/<record>.md in its docs store, one each time the facts changed"
+cli_cmd "record list" "A space's records: RECORD DATE SUMMARY
 
 Oldest first: each is context/<record>.md in its docs store, written when
 the facts changed. SUMMARY: who wrote its summary (cxm: AGENTS.md's first
-paragraph)." --arg "[space]" --grant read \
+paragraph)." --arg "[space]" \
   --table "RECORD:record DATE:date SUMMARY:summary :digest :file"
 anfs_config_declare
 cli_standard
@@ -162,7 +164,7 @@ AGENTS.md is people's: it points to CONTEXT.md in one line.
 Every run is an event, context.gathered (data: changed, record), and a
 render that wrote CONTEXT.md context.rendered. The summary is an
 agent's (agm's, woken by context.gathered with changed true): it reads
-cxm show --json and writes cxm summary set. With none, it is AGENTS.md's
+cxm show --json and writes cxm summary update. With none, it is AGENTS.md's
 first paragraph.
 
 The detectors (~/.local/lib/cxm/detectors.yml) are data: an extension
@@ -236,7 +238,7 @@ cmd_show() {
        last:(if $last > 0 then $last else null end), due:$due, context:$ctx}'
     return 0
   fi
-  $CX_HAS || anfs_note "$CX_SPACE: its space.yml says no cxm.context (the defaults below; cxm new $CX_SPACE)"
+  $CX_HAS || anfs_note "$CX_SPACE: its space.yml says no cxm.context (the defaults below; cxm create $CX_SPACE)"
   anfs_field space "$CX_SPACE"
   anfs_field store "$CX_STORE_ID"
   local k
@@ -269,7 +271,7 @@ cmd_path() {
 # cxm validate context [space...]: each space's cxm.context against what cxm reads (_cx_def, what
 # gather and render refuse on), as the validate group's rows: THING the space, RULE context, a fail
 # a problem (field the setting: cxm.context.schedule), one ok row for a space with none; a space named
-# without cxm.context, a skip (fix cxm new); one with no docs store, or none of that name, a fail.
+# without cxm.context, a skip (fix cxm create); one with no docs store, or none of that name, a fail.
 # None: every installed space whose space.yml says cxm.context. Static: its space.yml alone
 cli_validate_context() {
   _cx_lib
@@ -278,7 +280,7 @@ cli_validate_context() {
   _cx_spaces_load
   if (( $# == 0 )); then
     mapfile -t rows < <(_cx_with_context)
-    (( ${#rows[@]} )) || anfs_finding cxm context skip "no installed space says cxm.context (cxm new gives one)"
+    (( ${#rows[@]} )) || anfs_finding cxm context skip "no installed space says cxm.context (cxm create gives one)"
   fi
   for spec in "$@"; do
     [[ "$spec" != . ]] || spec=""
@@ -298,7 +300,7 @@ cli_validate_context() {
     _cx_space_row "$row"
     if _cx_def; then
       if $CX_HAS; then anfs_finding "$CX_SPACE" context ok "every setting one cxm reads, in its shape" file="$CX_SPACEYML"
-      else anfs_finding "$CX_SPACE" context skip "no cxm.context in its space.yml" file="$CX_SPACEYML" fix="cxm new $CX_SPACE"
+      else anfs_finding "$CX_SPACE" context skip "no cxm.context in its space.yml" file="$CX_SPACEYML" fix="cxm create $CX_SPACE"
       fi
       continue
     fi
@@ -311,7 +313,7 @@ cli_validate_context() {
   done
 }
 
-cmd_history() {
+cmd_record_list() {
   _cx_lib
   _cx_space "${1:-}"
   local rel fm
@@ -324,7 +326,7 @@ cmd_history() {
 
 # --- Writing ----------------------------------------------------------------------------------------
 
-cmd_new() {
+cmd_create() {
   _cx_lib
   _cx_space "${1:-}"
   local sched="${CLI_OPT[schedule]:-none}" text
@@ -341,7 +343,7 @@ cmd_new() {
   { printf '%s' "$text" > "$CX_SPACEYML.cxm.tmp" && mv -- "$CX_SPACEYML.cxm.tmp" "$CX_SPACEYML"; } ||
     anfs_fail 1 "cannot write $(anfs_display "$CX_SPACEYML")"
   anfs_wrote "$CX_SPACEYML"
-  anfs_commit_message "cxm new $CX_SPACE"
+  anfs_commit_message "cxm create $CX_SPACE"
   anfs_item "$CX_SPACE" "cxm.context added" "schedule $sched"
   anfs_note "add one line to its AGENTS.md (people write it): Read CONTEXT.md, beside this file, for what is going on here (cxm keeps it)."
   anfs_next "cxm gather $CX_SPACE"
@@ -454,7 +456,7 @@ cmd_summary_show() {
   anfs_detail
 }
 
-cmd_summary_set() {
+cmd_summary_update() {
   _cx_lib
   local src="$1" text by now iso fm doc
   _cx_space_def "${2:-}"

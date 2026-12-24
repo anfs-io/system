@@ -6,7 +6,7 @@ gathered from its records and repos with no AI, kept as records in its docs stor
 and point it at `CONTEXT.md` in one line; cxm writes `CONTEXT.md` and never edits `AGENTS.md`.
 
 The judgement (a summary in plain words) is an agent's, run by agm: it wakes on
-`context.gathered`, reads `cxm show --json` and writes `cxm summary set`. cxm names no agent,
+`context.gathered`, reads `cxm show --json` and writes `cxm summary update`. cxm names no agent,
 harness or model; without one the summary is `AGENTS.md`'s first paragraph.
 
 ## Install
@@ -27,18 +27,18 @@ internals; rsm never calls cxm.
 | `cxm show [space]` | Its definition, its latest record, `CONTEXT.md`'s path (`--json`: the facts, what an agent reads) |
 | `cxm path [space] [--record]` | `CONTEXT.md`'s path, or the latest record's |
 | `cxm validate [context] [space...]` | Each space's `cxm.context` against what cxm reads (none named: every space with one): the validate group's `THING RULE STATUS DETAIL`, a fail a problem, its setting as `field` |
-| `cxm new [space] [--schedule] [--commit]` | A `cxm.context` with the defaults, into the space's `space.yml` (its source: its `cxm:` block, at the end or into the one it has, the rest of the file as it was); says the `AGENTS.md` line to add |
+| `cxm create [space] [--schedule] [--commit]` | A `cxm.context` with the defaults, into the space's `space.yml` (its source: its `cxm:` block, at the end or into the one it has, the rest of the file as it was); says the `AGENTS.md` line to add |
 | `cxm gather [space...] [-a] [--due] [-n] [--commit]` | The facts; a record when they changed; `CONTEXT.md` from it; an event every run |
 | `cxm render [space] [-n] [--commit]` | `CONTEXT.md` from the latest record, when it differs |
 | `cxm summary show\|set` | The latest record's summary; `set <file\|-> [space]` writes it (whose: the actor, an agent's session or the person) |
-| `cxm history [space]` | The records: `RECORD DATE SUMMARY` |
+| `cxm record list [space]` | The records: `RECORD DATE SUMMARY` |
 | `cxm config list\|set` | cxm's settings (none of its own yet) |
 
 The space is the one named (its path, or its last word when one space has it), else the one the
 current directory is in. `cxm help contexts` is the manual.
 
 Exit codes: 0 done; 1 not found, or the definition is wrong; 64 usage; 69 unavailable (dsm, rsm,
-yq, jq); 73 exists (`cxm new` on a space that has a `cxm.context`).
+yq, jq); 73 exists (`cxm create` on a space that has a `cxm.context`).
 
 ## A space's `cxm.context`
 
@@ -110,4 +110,4 @@ repos, stubs for anfs and wsm), this checkout's dsm and rsm; no agent or model r
 Recommendations (deferred), the cascade of `cxm.context` and detectors from packages (deferred), a
 space below another reading its parent's context, and the ui plugin. No rule writes the summary
 yet: a space's rule on `context.gathered` with `changed: true` would (`wake: coordinator`, a
-headless run writing `cxm summary set`; the `cxm` skill).
+headless run writing `cxm summary update`; the `cxm` skill).

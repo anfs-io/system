@@ -19,6 +19,12 @@ meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
+  # kinds: the state its commands name (anfs-gptfs Q8: every noun a kind): a space's context
+  # (cxm.context, CONTEXT.md), its records in the docs store, the summary at their top
+  kinds:
+    - {name: contexts, class: state, noun: context}
+    - {name: context-records, class: state, noun: record}
+    - {name: context-summaries, class: state, noun: summary}
   keeps: {state: [cxm]}
   rpc: true
   section: section.schema.yml

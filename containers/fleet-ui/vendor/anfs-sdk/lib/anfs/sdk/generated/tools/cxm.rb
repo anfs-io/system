@@ -8,11 +8,22 @@ module Anfs
     module Tools
       # the context manager: a space's context, from its records and repos
       #
-      # The tool cxm (anfs/cxm). cxm: 7 methods, the groups summary, config, git, validate.
+      # The tool cxm (anfs/cxm). cxm: 0 methods, the groups context, summary, record, config, git,
+      # validate.
       class Cxm < ::Anfs::SDK::Tool
+        # The cxm context commands
+        def context
+          @context ||= Context.new(@client)
+        end
+
         # The cxm summary commands
         def summary
           @summary ||= Summary.new(@client)
+        end
+
+        # The cxm record commands
+        def record
+          @record ||= Record.new(@client)
         end
 
         # The cxm config commands
@@ -30,315 +41,249 @@ module Anfs
           @validate ||= Validate.new(@client)
         end
 
-        # The result of cxm.list: a row with the fields context (String, nil), dir (String, nil), due
-        # (Boolean, nil), last (String, nil), record (String, nil), schedule (String, nil), space (String,
-        # nil), store (String, nil).
-        ListResult = ::Anfs::SDK::Result.define(
-          context: nil,
-          dir: nil,
-          due: nil,
-          last: nil,
-          record: nil,
-          schedule: nil,
-          space: nil,
-          store: nil
-        )
+        # cxm context: 6 methods
+        class Context < ::Anfs::SDK::Tool
+          # The result of cxm.context.list: a row with the fields context (String, nil), dir (String, nil), due
+          # (Boolean, nil), last (String, nil), record (String, nil), schedule (String, nil), space (String,
+          # nil), store (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            context: nil,
+            dir: nil,
+            due: nil,
+            last: nil,
+            record: nil,
+            schedule: nil,
+            space: nil,
+            store: nil
+          )
 
-        # The result of cxm.history: a row with the fields date (String, nil), digest (String, nil), file
-        # (String, nil), record (String, nil), summary (String, nil).
-        HistoryResult = ::Anfs::SDK::Result.define(
-          date: nil,
-          digest: nil,
-          file: nil,
-          record: nil,
-          summary: nil
-        )
+          # The spaces with a cxm.context: SPACE SCHEDULE LAST DUE RECORD
+          #
+          # Every installed space whose space.yml says cxm.context. LAST is its last run
+          # here (-: never), DUE whether its schedule says it is due now (cxm gather
+          # --due runs those), RECORD its latest record in its docs store.
+          #
+          # Method cxm.context.list (cxm list; aliases: ls). Grant: read. Package: anfs/cxm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
+          # @param schedule [String, Array<String>] Only the rows whose schedule matches: globs
+          #   (--schedule=GLOBS)
+          # @param last [String, Array<String>] Only the rows whose last matches: globs (--last=GLOBS)
+          # @param due [String, Array<String>] Only the rows whose due matches: globs (--due=GLOBS)
+          # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+          # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
+          # @param store [String, Array<String>] Only the rows whose store matches: globs (--store=GLOBS)
+          # @param context [String, Array<String>] Only the rows whose context matches: globs (--context=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            yes: nil,
+            space: nil,
+            schedule: nil,
+            last: nil,
+            due: nil,
+            record: nil,
+            dir: nil,
+            store: nil,
+            context: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "space" => space,
+              "schedule" => schedule,
+              "last" => last,
+              "due" => due,
+              "record" => record,
+              "dir" => dir,
+              "store" => store,
+              "context" => context,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "pattern" => pattern
+            }
+            call("cxm.context.list", params, &)
+          end
 
-        # The spaces with a cxm.context: SPACE SCHEDULE LAST DUE RECORD
-        #
-        # Every installed space whose space.yml says cxm.context. LAST is its last run
-        # here (-: never), DUE whether its schedule says it is due now (cxm gather
-        # --due runs those), RECORD its latest record in its docs store.
-        #
-        # Method cxm.list (cxm list; aliases: ls). Grant: read. Package: anfs/cxm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
-        # @param schedule [String, Array<String>] Only the rows whose schedule matches: globs
-        #   (--schedule=GLOBS)
-        # @param last [String, Array<String>] Only the rows whose last matches: globs (--last=GLOBS)
-        # @param due [String, Array<String>] Only the rows whose due matches: globs (--due=GLOBS)
-        # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
-        # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
-        # @param store [String, Array<String>] Only the rows whose store matches: globs (--store=GLOBS)
-        # @param context [String, Array<String>] Only the rows whose context matches: globs (--context=GLOBS)
-        # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-        # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-        #   result is then {rows, total, offset, next_cursor}
-        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
-        # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
-        #   not with after)
-        # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
-        #   argument [pattern...])
-        # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
-        # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def list(
-          yes: nil,
-          space: nil,
-          schedule: nil,
-          last: nil,
-          due: nil,
-          record: nil,
-          dir: nil,
-          store: nil,
-          context: nil,
-          sort: nil,
-          columns: nil,
-          limit: nil,
-          after: nil,
-          offset: nil,
-          pattern: nil,
-          &
-        )
-          params = {
-            "yes" => yes,
-            "space" => space,
-            "schedule" => schedule,
-            "last" => last,
-            "due" => due,
-            "record" => record,
-            "dir" => dir,
-            "store" => store,
-            "context" => context,
-            "sort" => sort,
-            "columns" => columns,
-            "limit" => limit,
-            "after" => after,
-            "offset" => offset,
-            "pattern" => pattern
-          }
-          call("cxm.list", params, &)
-        end
+          # A space's context: its definition, its latest record, CONTEXT.md
+          #
+          # Method cxm.context.show (cxm show). Grant: read. Package: anfs/cxm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param space [String, Numeric] (the argument [space])
+          # @return [Hash] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            yes: nil,
+            space: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "space" => space
+            }
+            call("cxm.context.show", params, &)
+          end
 
-        # A space's context: its definition, its latest record, CONTEXT.md
-        #
-        # Method cxm.show (cxm show). Grant: read. Package: anfs/cxm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param space [String, Numeric] (the argument [space])
-        # @return [Hash] as the JSON has it (no result declared)
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def show(
-          yes: nil,
-          space: nil,
-          &
-        )
-          params = {
-            "yes" => yes,
-            "space" => space
-          }
-          call("cxm.show", params, &)
-        end
+          # The path of a space's CONTEXT.md (--record: its latest record)
+          #
+          # Method cxm.context.path (cxm path). Grant: read. Package: anfs/cxm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param record [Boolean] The latest record in the docs store instead
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param space [String, Numeric] (the argument [space])
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def path(
+            record: nil,
+            yes: nil,
+            space: nil,
+            &
+          )
+            params = {
+              "record" => record,
+              "yes" => yes,
+              "space" => space
+            }
+            call("cxm.context.path", params, &)
+          end
 
-        # The path of a space's CONTEXT.md (--record: its latest record)
-        #
-        # Method cxm.path (cxm path). Grant: read. Package: anfs/cxm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param record [Boolean] The latest record in the docs store instead
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param space [String, Numeric] (the argument [space])
-        # @return [String] as the JSON has it (no result declared)
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def path(
-          record: nil,
-          yes: nil,
-          space: nil,
-          &
-        )
-          params = {
-            "record" => record,
-            "yes" => yes,
-            "space" => space
-          }
-          call("cxm.path", params, &)
-        end
+          # Give a space a cxm.context in its space.yml, with the defaults
+          #
+          # Written into the space's source (where its space.yml is): its cxm: block,
+          # at the end of the file (or into the block it has); the rest of the file
+          # as it was. It says the line
+          # to add to the space's AGENTS.md, and never adds it: people write AGENTS.md.
+          #
+          # Method cxm.context.create (cxm create; aliases: new). Grant: write. Package: anfs/cxm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param schedule [String, Numeric] none (default), every 6h, daily 06:00, weekly mon 06:00 (when)
+          # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+          # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param space [String, Numeric] (the argument [space])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def create(
+            schedule: nil,
+            commit: nil,
+            no_commit: nil,
+            yes: nil,
+            space: nil,
+            &
+          )
+            params = {
+              "schedule" => schedule,
+              "commit" => commit,
+              "no_commit" => no_commit,
+              "yes" => yes,
+              "space" => space
+            }
+            call("cxm.context.create", params, &)
+          end
 
-        # Give a space a cxm.context in its space.yml, with the defaults
-        #
-        # Written into the space's source (where its space.yml is): its cxm: block,
-        # at the end of the file (or into the block it has); the rest of the file
-        # as it was. It says the line
-        # to add to the space's AGENTS.md, and never adds it: people write AGENTS.md.
-        #
-        # Method cxm.new (cxm new). Grant: write. Package: anfs/cxm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param schedule [String, Numeric] none (default), every 6h, daily 06:00, weekly mon 06:00 (when)
-        # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
-        # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param space [String, Numeric] (the argument [space])
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def new(
-          schedule: nil,
-          commit: nil,
-          no_commit: nil,
-          yes: nil,
-          space: nil,
-          &
-        )
-          params = {
-            "schedule" => schedule,
-            "commit" => commit,
-            "no_commit" => no_commit,
-            "yes" => yes,
-            "space" => space
-          }
-          call("cxm.new", params, &)
-        end
+          # Gather a space's facts; a record and CONTEXT.md when they changed
+          #
+          # The facts of the window (since: before now): the docs store's items and
+          # decisions, the repos' commits and composition, the events, the reports.
+          # A record is written in the store (and committed there) only when its
+          # digest differs from the latest's; CONTEXT.md is rendered from it. Every
+          # run is an event: context.gathered, changed true or false. --due: only the
+          # spaces whose schedule says so (what anfsd runs); -a: every space.
+          #
+          # Method cxm.context.gather (cxm gather). Grant: write. Package: anfs/cxm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every space with a cxm.context
+          # @param due [Boolean] Only the spaces whose schedule is due
+          # @param dry_run [Boolean] Gather and say what would be written; write nothing
+          # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+          # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param space [String, Numeric, Array<String, Numeric>] (the argument [space...])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def gather(
+            all: nil,
+            due: nil,
+            dry_run: nil,
+            commit: nil,
+            no_commit: nil,
+            yes: nil,
+            space: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "due" => due,
+              "dry_run" => dry_run,
+              "commit" => commit,
+              "no_commit" => no_commit,
+              "yes" => yes,
+              "space" => space
+            }
+            call("cxm.context.gather", params, &)
+          end
 
-        # Gather a space's facts; a record and CONTEXT.md when they changed
-        #
-        # The facts of the window (since: before now): the docs store's items and
-        # decisions, the repos' commits and composition, the events, the reports.
-        # A record is written in the store (and committed there) only when its
-        # digest differs from the latest's; CONTEXT.md is rendered from it. Every
-        # run is an event: context.gathered, changed true or false. --due: only the
-        # spaces whose schedule says so (what anfsd runs); -a: every space.
-        #
-        # Method cxm.gather (cxm gather). Grant: write. Package: anfs/cxm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param all [Boolean] Every space with a cxm.context
-        # @param due [Boolean] Only the spaces whose schedule is due
-        # @param dry_run [Boolean] Gather and say what would be written; write nothing
-        # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
-        # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param space [String, Numeric, Array<String, Numeric>] (the argument [space...])
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def gather(
-          all: nil,
-          due: nil,
-          dry_run: nil,
-          commit: nil,
-          no_commit: nil,
-          yes: nil,
-          space: nil,
-          &
-        )
-          params = {
-            "all" => all,
-            "due" => due,
-            "dry_run" => dry_run,
-            "commit" => commit,
-            "no_commit" => no_commit,
-            "yes" => yes,
-            "space" => space
-          }
-          call("cxm.gather", params, &)
-        end
-
-        # Write CONTEXT.md from the latest record, when it differs
-        #
-        # Method cxm.render (cxm render). Grant: write. Package: anfs/cxm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param dry_run [Boolean] Print it; write nothing
-        # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
-        # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param space [String, Numeric] (the argument [space])
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def render(
-          dry_run: nil,
-          commit: nil,
-          no_commit: nil,
-          yes: nil,
-          space: nil,
-          &
-        )
-          params = {
-            "dry_run" => dry_run,
-            "commit" => commit,
-            "no_commit" => no_commit,
-            "yes" => yes,
-            "space" => space
-          }
-          call("cxm.render", params, &)
-        end
-
-        # A space's records: RECORD DATE SUMMARY
-        #
-        # Oldest first: each is context/<record>.md in its docs store, written when
-        # the facts changed. SUMMARY: who wrote its summary (cxm: AGENTS.md's first
-        # paragraph).
-        #
-        # Method cxm.history (cxm history). Grant: read. Package: anfs/cxm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
-        # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
-        # @param summary [String, Array<String>] Only the rows whose summary matches: globs (--summary=GLOBS)
-        # @param digest [String, Array<String>] Only the rows whose digest matches: globs (--digest=GLOBS)
-        # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
-        # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-        # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-        #   result is then {rows, total, offset, next_cursor}
-        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
-        # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
-        #   not with after)
-        # @param space [String, Numeric] (the argument [space])
-        # @return [Array<HistoryResult>, Anfs::SDK::Page] a row each: the fields are HistoryResult's; given
-        # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def history(
-          yes: nil,
-          record: nil,
-          date: nil,
-          summary: nil,
-          digest: nil,
-          file: nil,
-          sort: nil,
-          columns: nil,
-          limit: nil,
-          after: nil,
-          offset: nil,
-          space: nil,
-          &
-        )
-          params = {
-            "yes" => yes,
-            "record" => record,
-            "date" => date,
-            "summary" => summary,
-            "digest" => digest,
-            "file" => file,
-            "sort" => sort,
-            "columns" => columns,
-            "limit" => limit,
-            "after" => after,
-            "offset" => offset,
-            "space" => space
-          }
-          call("cxm.history", params, &)
+          # Write CONTEXT.md from the latest record, when it differs
+          #
+          # Method cxm.context.render (cxm render). Grant: write. Package: anfs/cxm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Print it; write nothing
+          # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+          # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param space [String, Numeric] (the argument [space])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def render(
+            dry_run: nil,
+            commit: nil,
+            no_commit: nil,
+            yes: nil,
+            space: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "commit" => commit,
+              "no_commit" => no_commit,
+              "yes" => yes,
+              "space" => space
+            }
+            call("cxm.context.render", params, &)
+          end
         end
 
         # cxm summary: 2 methods
@@ -380,7 +325,7 @@ module Anfs
           # The agent's (agm's, woken by context.gathered), or a person's. The record
           # is rewritten and committed in the store, then CONTEXT.md is rendered.
           #
-          # Method cxm.summary.set (cxm summary set). Grant: write. Package: anfs/cxm.
+          # Method cxm.summary.update (cxm summary update; aliases: set). Grant: write. Package: anfs/cxm.
           # Experimental: it may change or go in any release.
           #
           # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
@@ -391,7 +336,7 @@ module Anfs
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def set(
+          def update(
             file:,
             commit: nil,
             no_commit: nil,
@@ -406,7 +351,79 @@ module Anfs
               "file" => file,
               "space" => space
             }
-            call("cxm.summary.set", params, &)
+            call("cxm.summary.update", params, &)
+          end
+        end
+
+        # cxm record: 1 method
+        class Record < ::Anfs::SDK::Tool
+          # The result of cxm.record.list: a row with the fields date (String, nil), digest (String, nil), file
+          # (String, nil), record (String, nil), summary (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            date: nil,
+            digest: nil,
+            file: nil,
+            record: nil,
+            summary: nil
+          )
+
+          # A space's records: RECORD DATE SUMMARY
+          #
+          # Oldest first: each is context/<record>.md in its docs store, written when
+          # the facts changed. SUMMARY: who wrote its summary (cxm: AGENTS.md's first
+          # paragraph).
+          #
+          # Method cxm.record.list (cxm record list; aliases: ls). Grant: read. Package: anfs/cxm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+          # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
+          # @param summary [String, Array<String>] Only the rows whose summary matches: globs (--summary=GLOBS)
+          # @param digest [String, Array<String>] Only the rows whose digest matches: globs (--digest=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param space [String, Numeric] (the argument [space])
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            yes: nil,
+            record: nil,
+            date: nil,
+            summary: nil,
+            digest: nil,
+            file: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            space: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "record" => record,
+              "date" => date,
+              "summary" => summary,
+              "digest" => digest,
+              "file" => file,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "space" => space
+            }
+            call("cxm.record.list", params, &)
           end
         end
 
@@ -929,7 +946,7 @@ module Anfs
           # a cxm.context in its space.yml. Each setting is one cxm reads, in its shape
           # (schedule, since, repos, events, composition, reports, max_lines; cxm
           # help contexts): a row a problem, the setting as field. A space named
-          # without cxm.context is a skip (cxm new gives it one).
+          # without cxm.context is a skip (cxm create gives it one).
           #
           # Method cxm.validate.context (cxm validate context). Grant: read. Package: anfs/cxm.
           # Experimental: it may change or go in any release.
