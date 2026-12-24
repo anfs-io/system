@@ -590,9 +590,17 @@ _mach_ssh() {
 # `pmm shell <machine>`: log in. With `-- cmd...` it runs a command line, which the guest's shell
 # parses (as ssh's); `pmm exec` passes argv instead
 cmd_shell() {
+  local w
   mach_find "$1"
   shift
   [[ "${1:-}" == "--" ]] && shift
+  # words that were quoted to stay one (a space or a quote in one) are joined and parsed again by
+  # the guest's shell, by design (as ssh does): exec is what keeps them (anfs-rztt)
+  if [[ $# -gt 1 ]]; then
+    for w; do
+      [[ "$w" != *[[:space:]\'\"]* ]] || { anfs_note "shell joins words into one line (as ssh); for exact argv: pmm exec $M_NAME -- ..."; break; }
+    done
+  fi
   _mach_ssh "$M_NAME" line "$@"
 }
 

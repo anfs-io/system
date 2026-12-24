@@ -237,6 +237,14 @@ teardown() {
   : > "$PMM_CALLS"
   cli_run shell deb -- 'cd /tmp && ls' -l   # shell with a command: a line the guest's shell parses
   grep -qx "ssh cd /tmp && ls -l" "$PMM_CALLS"
+  # words quoted to stay one are not kept: shell says so, and names exec (anfs-rztt)
+  run cli_run shell deb -- bash -c 'x=1; echo "x=$x"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"pmm: shell joins words into one line (as ssh); for exact argv: pmm exec deb -- ..."* ]]
+  run cli_run shell deb -- "it's"
+  [[ "$output" != *"joins words"* ]]
+  run cli_run shell deb -- uname -a
+  [[ "$output" != *"joins words"* ]]
   run cli_run exec deb
   [ "$status" -eq 64 ]
   run cli_run exec deb --
