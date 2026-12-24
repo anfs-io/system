@@ -248,9 +248,11 @@ _ref_store_at() {
 # record a line: <file> US <line> US <via> US <store> US <target>. via refs (a front matter `refs:`
 # entry; its store as written, "" bare; a malformed one: store "!" and the text as target), prose
 # (an id in the body: a bare one's store "", a qualified one's as written), link (a link to an
-# item's file: store "." when it is the source's own, else that store's key)
+# item's file: store "." when it is the source's own, else that store's key). Status 1 when the
+# bodies' awk fails (a batch of xargs's: one call's arguments are limited, ~8k paths on macOS), its
+# records cut short
 _ref_scan() {
-  local home="$1" src="$2" file key kind val e ln k s t rest dir
+  local home="$1" src="$2" file key kind val e ln k s t rest dir fd pid
   shift 2
   [[ $# -gt 0 ]] || return 0
   _ref_stores
@@ -269,7 +271,9 @@ _ref_scan() {
   _ref_prefixes
   # REF_SCAN_PFX: the prefixes whose bare ids are wanted, when not all of them (lint: the ambiguous)
   [[ -z "${REF_SCAN_PFX+x}" ]] || REPLY="$REF_SCAN_PFX"
-  while IFS="$US" read -r k file ln s t rest; do
+  exec {fd}< <(printf '%s\0' "$@" | xargs -0 awk -v PFX="$REPLY" -v US="$US" "$_REFS_AWK")
+  pid=$!
+  while IFS="$US" read -r -u "$fd" k file ln s t rest; do
     case "$k" in
       B) printf '%s\n' "$file$US$ln${US}prose$US$US$t" ;;
       Q) printf '%s\n' "$file$US$ln${US}prose$US$s$US$t" ;;
@@ -289,17 +293,21 @@ _ref_scan() {
         printf '%s\n' "$file$US$ln${US}link$US$s$US$rest"
         ;;
     esac
-  done < <(printf '%s\0' "$@" | xargs -0 awk -v PFX="$REPLY" -v US="$US" "$_REFS_AWK")
+  done
+  exec {fd}<&-
+  wait "$pid"
 }
 
 # [lint: xref] (FORMAT.md 2.11): every `refs:` entry is a reference and resolves (a store not on
 # this machine: a warning); a qualified id in prose resolves; a bare id whose prefix is several
-# stores' is a warning (qualify it)
+# stores' is a warning (qualify it). References that could not be read stop it
 _ref_lint() {
-  local file ln via q t rel key home="${FMT_PI:-}" what
+  local file ln via q t rel key home="${FMT_PI:-}" what fd pid
   local -A seen=() said=()
   _ref_stores
-  while IFS="$US" read -r file ln via q t; do
+  exec {fd}< <(_ref_lint_records "$home")
+  pid=$!
+  while IFS="$US" read -r -u "$fd" file ln via q t; do
     rel="${file#"$FMT_SRC"/}"
     [[ "$via" != link ]] || continue
     if [[ "$q" == "!" ]]; then
@@ -330,7 +338,9 @@ _ref_lint() {
       for c in ${REF_PFX[${t%-*}]}; do names+="${names:+, }${P_NAME[$c]} (${P_STORE[$c]:-${P_SID[$c]}})"; done
       _lint "$rel" "$ln" xref warning "$t: the prefix ${t%-*} is several stores' ($names): qualify it, <store id>:$t or {store: <store id>, id: $t}"
     fi
-  done < <(_ref_lint_records "$home")
+  done
+  exec {fd}<&-
+  wait "$pid" || anfs_fail 1 "the references of $(anfs_display "$FMT_SRC") could not be read"
 }
 
 # The references _ref_lint reads, _ref_scan's records (<file> US <line> US <via> US <store> US

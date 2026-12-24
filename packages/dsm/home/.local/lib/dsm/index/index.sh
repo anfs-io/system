@@ -572,11 +572,15 @@ _idx_links_script() {
   for p in "$@"; do [[ "$p" != *.md ]] || abs+=("$FMT_SRC/$p"); done
   [[ ${#abs[@]} -gt 0 ]] || return 0
   # a refs: entry that is no reference (store "!"): ref_bad's, for lint. Every reference, whatever
-  # a caller asked of _ref_scan (lint's REF_SCAN_PFX, REF_SCAN_NOLINKS)
-  { unset REF_SCAN_PFX REF_SCAN_NOLINKS; _ref_scan "${FMT_PI:-}" "$FMT_SRC" "${abs[@]}"; } | while IFS="$US" read -r file ln via q t; do
+  # a caller asked of _ref_scan (lint's REF_SCAN_PFX, REF_SCAN_NOLINKS). A scan that fails stops
+  # the build (its script exits) rather than lose the links
+  if ! { unset REF_SCAN_PFX REF_SCAN_NOLINKS; _ref_scan "${FMT_PI:-}" "$FMT_SRC" "${abs[@]}"; } | while IFS="$US" read -r file ln via q t; do
     rec="${file#"$FMT_SRC"/}$US$ln$US$via$US$q$US$t"
     printf '%s\n' "${rec//[$IDX_NLRS]/ }"
-  done > "$IDX_TMP/links"
+  done > "$IDX_TMP/links"; then
+    anfs_warn "dsm index: the references could not be read"
+    printf '.exit 1\n'
+  fi
   printf "CREATE TEMP TABLE ln_in(path, line, via, store, target);\n.import --ascii '%s' ln_in\n" "$IDX_TMP/links" | _idx_ascii_rs $'\n'
   printf "INSERT INTO links(path, line, via, store, target) SELECT path, CAST(line AS INTEGER), via, store, target FROM ln_in WHERE store IS NOT '!' ORDER BY rowid;\n"
   printf "INSERT INTO ref_bad(path, line, text) SELECT path, CAST(line AS INTEGER), target FROM ln_in WHERE store = '!' ORDER BY rowid;\nDROP TABLE ln_in;\n"
