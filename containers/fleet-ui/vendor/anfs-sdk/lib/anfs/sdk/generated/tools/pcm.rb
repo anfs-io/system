@@ -177,21 +177,26 @@ module Anfs
           status: nil
         )
 
-        # The result of pcm.outdated: a row with the fields blocked_by (Array<String>), dependents
-        # (Array<String>), image (String, nil), latest (String, nil), next (String, nil), pinned (String,
-        # nil), service (String, nil), source (String, nil), source_behind (Boolean, nil), status (String,
-        # nil), target (String, nil), variable (String, nil).
+        # The result of pcm.outdated: a row with the fields blocked_by (Array<String>), cycle (String, nil),
+        # dependents (Array<String>), eol (String, nil), image (String, nil), latest (String, nil), next
+        # (String, nil), pinned (String, nil), product (String, nil), service (String, nil), source (String,
+        # nil), source_behind (Boolean, nil), status (String, nil), support (String, nil), target (String,
+        # nil), variable (String, nil).
         OutdatedResult = ::Anfs::SDK::Result.define(
           blocked_by: :array,
+          cycle: nil,
           dependents: :array,
+          eol: nil,
           image: nil,
           latest: nil,
           next: nil,
           pinned: nil,
+          product: nil,
           service: nil,
           source: nil,
           source_behind: nil,
           status: nil,
+          support: nil,
           target: nil,
           variable: nil
         )
@@ -872,7 +877,11 @@ module Anfs
         # container.yml requires: range) or unknown (the registry could not be
         # asked). PINNED is what runs (local.env over the schema), TARGET what pcm
         # upgrade installs, NEXT the newest major, SOURCE the source's own pin (the
-        # schema's default; a note says when it is behind)
+        # schema's default; a note says when it is behind). SUPPORT is the pin's
+        # release line from endoflife.date (container.yml lifecycle.product, else
+        # its name): supported, ended (past its end of life) or unknown; empty when
+        # endoflife.date has no such product. What it learned is kept in
+        # $PCM_STATE_HOME/outdated.json, which pcm validate warns from
         #
         # Method pcm.outdated (pcm outdated). Grant: read. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
@@ -880,6 +889,7 @@ module Anfs
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param service [String, Array<String>] Only the rows whose service matches: globs (--service=GLOBS)
         # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+        # @param support [String, Array<String>] Only the rows whose support matches: globs (--support=GLOBS)
         # @param pinned [String, Array<String>] Only the rows whose pinned matches: globs (--pinned=GLOBS)
         # @param target [String, Array<String>] Only the rows whose target matches: globs (--target=GLOBS)
         # @param next [String, Array<String>] Only the rows whose next matches: globs (--next=GLOBS)
@@ -894,6 +904,9 @@ module Anfs
         #   (--dependents=GLOBS)
         # @param blocked_by [String, Array<String>] Only the rows whose blocked_by matches: globs
         #   (--blocked_by=GLOBS)
+        # @param product [String, Array<String>] Only the rows whose product matches: globs (--product=GLOBS)
+        # @param cycle [String, Array<String>] Only the rows whose cycle matches: globs (--cycle=GLOBS)
+        # @param eol [String, Array<String>] Only the rows whose eol matches: globs (--eol=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -910,6 +923,7 @@ module Anfs
           yes: nil,
           service: nil,
           status: nil,
+          support: nil,
           pinned: nil,
           target: nil,
           next: nil,
@@ -920,6 +934,9 @@ module Anfs
           latest: nil,
           dependents: nil,
           blocked_by: nil,
+          product: nil,
+          cycle: nil,
+          eol: nil,
           sort: nil,
           columns: nil,
           limit: nil,
@@ -932,6 +949,7 @@ module Anfs
             "yes" => yes,
             "service" => service,
             "status" => status,
+            "support" => support,
             "pinned" => pinned,
             "target" => target,
             "next" => binding.local_variable_get(:next),
@@ -942,6 +960,9 @@ module Anfs
             "latest" => latest,
             "dependents" => dependents,
             "blocked_by" => blocked_by,
+            "product" => product,
+            "cycle" => cycle,
+            "eol" => eol,
             "sort" => sort,
             "columns" => columns,
             "limit" => limit,

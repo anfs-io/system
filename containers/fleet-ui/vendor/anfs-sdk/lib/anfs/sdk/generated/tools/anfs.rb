@@ -337,7 +337,7 @@ module Anfs
           call("anfs.upgrade", params, &)
         end
 
-        # anfs organization: 6 methods
+        # anfs organization: 5 methods
         class Organization < ::Anfs::SDK::Tool
           # The result of anfs.organization.list: a row with the fields layer (String, nil), organization
           # (String, nil), origin (String, nil), priority (Numeric, nil), resolve (String, nil), sources
@@ -563,42 +563,6 @@ module Anfs
               "value" => value
             }
             call("anfs.organization.set", params, &)
-          end
-
-          # Move a machine onto the organisations
-          #
-          # On a machine set up before the organisations: user.yml's entries become
-          # ~/.config/anfs/machine.yml's organisations, in their order as
-          # priorities 1..n, resolve: auto for each that was active; an entry for
-          # anfs-io's .anfs, system or stack (or the names core and stack) is a
-          # source of the tool's own organisation anfs (kernel, extensions), its
-          # ref kept. user.yml and system.yml go (a link is taken away, a plain
-          # file kept under ~/.local/state/anfs/migrated/). Then each checkout at
-          # sources/<label> moves to its organisation's place (sources/<org>/anfs,
-          # sources/anfs/kernel, sources/anfs/extensions), and the links and
-          # records that name the old place or label follow it. Safe to run again:
-          # a second run moves what is left. -n prints the plan and changes
-          # nothing.
-          #
-          # Method anfs.organization.migrate (anfs organization migrate). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param dry_run [Boolean] Print the plan: the organisations written, the old lists' fate, each
-          #   checkout's move and the records and links after it; change nothing
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def migrate(
-            dry_run: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "dry_run" => dry_run,
-              "yes" => yes
-            }
-            call("anfs.organization.migrate", params, &)
           end
         end
 

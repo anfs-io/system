@@ -424,16 +424,19 @@ module Anfs
         # agm harness: 2 methods
         class Harness < ::Anfs::SDK::Tool
           # The result of agm.harness.list: a row with the fields adapter (String, nil), command (String, nil),
-          # harness (String, nil), hooks (Hash, nil), instructions (Hash, nil), mcp (Hash, nil), package
-          # (String, nil), skills (Hash, nil), status (String, nil), title (String, nil), version (String, nil).
+          # contracts (Array<String>), harness (String, nil), hooks (Hash, nil), instructions (Hash, nil), mcp
+          # (Hash, nil), package (String, nil), priority (Numeric, nil), skills (Hash, nil), status (String,
+          # nil), title (String, nil), version (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             adapter: nil,
             command: nil,
+            contracts: :array,
             harness: nil,
             hooks: nil,
             instructions: nil,
             mcp: nil,
             package: nil,
+            priority: nil,
             skills: nil,
             status: nil,
             title: nil,
@@ -441,16 +444,19 @@ module Anfs
           )
 
           # The result of agm.harness.show: the object with the fields adapter (String, nil), command (String,
-          # nil), harness (String, nil), hooks (Hash), instructions (Hash), mcp (Hash), package (String, nil),
-          # skills (Hash), status (String, nil), title (String, nil), version (String, nil).
+          # nil), contracts (Array<String>), harness (String, nil), hooks (Hash), instructions (Hash), mcp
+          # (Hash), package (String, nil), priority (Numeric, nil), skills (Hash), status (String, nil), title
+          # (String, nil), version (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             adapter: nil,
             command: nil,
+            contracts: :array,
             harness: nil,
             hooks: nil,
             instructions: nil,
             mcp: nil,
             package: nil,
+            priority: nil,
             skills: nil,
             status: nil,
             title: nil,
@@ -482,6 +488,10 @@ module Anfs
           #   (--instructions=GLOBS)
           # @param mcp [String, Array<String>] Only the rows whose mcp matches: globs (--mcp=GLOBS)
           # @param hooks [String, Array<String>] Only the rows whose hooks matches: globs (--hooks=GLOBS)
+          # @param contracts [String, Array<String>] Only the rows whose contracts matches: globs
+          #   (--contracts=GLOBS)
+          # @param priority [String, Array<String>] Only the rows whose priority matches: globs
+          #   (--priority=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -509,6 +519,8 @@ module Anfs
             instructions: nil,
             mcp: nil,
             hooks: nil,
+            contracts: nil,
+            priority: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -531,6 +543,8 @@ module Anfs
               "instructions" => instructions,
               "mcp" => mcp,
               "hooks" => hooks,
+              "contracts" => contracts,
+              "priority" => priority,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -584,14 +598,15 @@ module Anfs
           )
 
           # The result of agm.session.show: the object with the fields claim (String, nil), coordinator (String,
-          # nil), harness (String, nil), holder_session (String, nil), host (String, nil), kind (String, nil),
-          # listener (String, nil), model (String, nil), name (String, nil), pid (String, nil), renewed (String,
-          # nil), session (String, nil), since (String, nil), space (String, nil), space_id (String, nil),
-          # status (String, nil), ttl (Numeric, nil), work_ttl (Numeric, nil).
+          # nil), harness (String, nil), harness_from (String, nil), holder_session (String, nil), host (String,
+          # nil), kind (String, nil), listener (String, nil), model (String, nil), name (String, nil), pid
+          # (String, nil), renewed (String, nil), session (String, nil), since (String, nil), space (String,
+          # nil), space_id (String, nil), status (String, nil), ttl (Numeric, nil), work_ttl (Numeric, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             claim: nil,
             coordinator: nil,
             harness: nil,
+            harness_from: nil,
             holder_session: nil,
             host: nil,
             kind: nil,
@@ -695,9 +710,10 @@ module Anfs
           # One session, or a space's coordinator: who holds it, since when
           #
           # A session (its friendly name or the host's): its space, harness, host,
-          # status, and whether it holds its space's coordinator. A space's path: its
-          # coordinator's lease (lib/anfs/lease.sh): the holder (an actor), its status
-          # (listening, working: live; free, expired, dead: takeable), the session
+          # status, and whether it holds its space's coordinator. A space's path: the
+          # harness whose sessions take its coordinator (the cascade: agm help
+          # coordinator) and its lease (lib/anfs/lease.sh): the holder (an actor), its
+          # status (listening, working: live; free, expired, dead: takeable), the session
           # holding it when agm started that one, since and renewed; none given, the
           # space at .'s. Exit 0 when found (a space: its coordinator is live), 1 not
           #

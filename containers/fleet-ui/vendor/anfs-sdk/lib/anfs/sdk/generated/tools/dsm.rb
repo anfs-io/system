@@ -2580,7 +2580,7 @@ module Anfs
           # The result of dsm.store.list: a row with the fields above (Array<String>), deprecated
           # (Array<String>), file (String, nil), id (String, nil), ids (Array<String>), kind (String, nil),
           # prefix (String, nil), repos (Array<String>), settings (String, nil), source (String, nil), source_id
-          # (String, nil), space (String, nil), store (String, nil), up (String, nil).
+          # (String, nil), space (String, nil), spaces (Hash, nil), store (String, nil), up (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             above: :array,
             deprecated: :array,
@@ -2594,6 +2594,7 @@ module Anfs
             source: nil,
             source_id: nil,
             space: nil,
+            spaces: nil,
             store: nil,
             up: nil
           )
@@ -2663,7 +2664,9 @@ module Anfs
           # repos whose commits count for its items: its space's tree (each repository
           # by the nearest store up the tree), its source: entries among them. --json's up is
           # the store above it (its parent space's docs), above every one up to the top;
-          # deprecated the old keys it is read from (unmigrated: no .anfs/store.yml yet,
+          # spaces each installed space that reads it as its docs (its own, or the nearest
+          # up the tree): its dir and its register; deprecated the old keys it is read from (unmigrated: no
+          # .anfs/store.yml yet,
           # dsm migrate). A store whose settings cannot be read is a warning naming it,
           # and is left out; so is an id that names no repo (dsm validate).
           #
@@ -2689,6 +2692,7 @@ module Anfs
           #   (--deprecated=GLOBS)
           # @param up [String, Array<String>] Only the rows whose up matches: globs (--up=GLOBS)
           # @param above [String, Array<String>] Only the rows whose above matches: globs (--above=GLOBS)
+          # @param spaces [String, Array<String>] Only the rows whose spaces matches: globs (--spaces=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -2719,6 +2723,7 @@ module Anfs
             deprecated: nil,
             up: nil,
             above: nil,
+            spaces: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -2744,6 +2749,7 @@ module Anfs
               "deprecated" => deprecated,
               "up" => up,
               "above" => above,
+              "spaces" => spaces,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -3033,10 +3039,10 @@ module Anfs
             tool: nil
           )
 
-          # The result of dsm.validate.document: a row with the fields detail (String, nil), field (String,
-          # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
-          # (String, nil), thing (String, nil), tool (String, nil).
-          DocumentResult = ::Anfs::SDK::Result.define(
+          # The result of dsm.validate.doc: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          DocResult = ::Anfs::SDK::Result.define(
             detail: nil,
             field: nil,
             file: nil,
@@ -3346,12 +3352,12 @@ module Anfs
 
           # Its docs against their rules: those named, or every one
           #
-          # Each document named (a name, <org>/<name>, or its directory: a path), or
+          # Each doc named (a name, <org>/<name>, or its directory: a path), or
           # every one; --staged: those git's index changes, as staged (the hook
           # runner's); --at: as a commit holds them (for the release gate). Static:
           # no network, secrets or running services.
           #
-          # Method dsm.validate.document (dsm validate document). Grant: read. Package: anfs/dsm.
+          # Method dsm.validate.doc (dsm validate doc). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every row, the ok ones too
@@ -3377,12 +3383,12 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param document [String, Numeric, Array<String, Numeric>] (the argument [document...])
-          # @return [Array<DocumentResult>, Anfs::SDK::Page] a row each: the fields are DocumentResult's; given
-          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @param doc [String, Numeric, Array<String, Numeric>] (the argument [doc...])
+          # @return [Array<DocResult>, Anfs::SDK::Page] a row each: the fields are DocResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def document(
+          def doc(
             all: nil,
             strict: nil,
             staged: nil,
@@ -3403,7 +3409,7 @@ module Anfs
             limit: nil,
             after: nil,
             offset: nil,
-            document: nil,
+            doc: nil,
             &
           )
             params = {
@@ -3427,9 +3433,9 @@ module Anfs
               "limit" => limit,
               "after" => after,
               "offset" => offset,
-              "document" => document
+              "doc" => doc
             }
-            call("dsm.validate.document", params, &)
+            call("dsm.validate.doc", params, &)
           end
 
           # Its register against their rules: those named, or every one
