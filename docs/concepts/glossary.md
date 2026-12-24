@@ -460,6 +460,20 @@ your approval.
 
 - See: [Overview](../architecture/overview.md#agents)
 
+### pause
+
+Stopping dispatch until you resume it (`agm pause`, `agm resume`): anfsd starts no run, and what
+is queued waits, with nothing dropped.
+
+- See: [Overview](../architecture/overview.md#agents)
+
+### drain
+
+Pausing dispatch, then waiting for the runs at work to finish, so an upgrade changes nothing
+under them.
+
+- See: [Keep your machine up to date](../guides/upgrades.md)
+
 ### job
 
 One piece of work in its own git worktrees, all on one branch (`agm work`): an agent session
