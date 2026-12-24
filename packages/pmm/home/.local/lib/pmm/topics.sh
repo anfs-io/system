@@ -71,7 +71,7 @@ keys pmm ignores:
     lan: {external: true}                          # a host network
 
 In a project a plain name is the file's machine first, then the catalog's
-(-d says which); up, down, provision and validate with no machine are the
+(-d says which); up, down, provision and validate machine with no machine are the
 file's (up: each after its depends_on:); list and ps show the project's
 machines (-a: all).
 
@@ -213,7 +213,7 @@ on it (or `pmm network install`) defines it again in libvirt, keeping its
 reservations and MACs, and restarts it, which deletes and remakes its bridge
 and so drops the links of machines on it: it is done only when none of them
 runs (else up warns, naming them: pmm down them, then pmm up), and only when
-the setting changed. `pmm validate` warns until then. Networks are Linux's
+the setting changed. `pmm validate network` warns until then. Networks are Linux's
 (libvirt) only: on macOS dns: is checked by validate and nothing else.
 
 A pmm.yml's top-level networks: are the project's own (the same settings),
@@ -223,8 +223,8 @@ name:) names a host network instead (pmm help projects).
 A machine's networks: can change after it is made: its next `pmm up` (or
 `pmm install` with PMM_INSTALL=create) adds and removes interfaces, moves an
 address's reservation, and takes the resource's order, keeping each MAC it
-had; it says what it changed, a line per interface. `pmm validate` warns
-until then. Nothing is configured in the guest: it runs DHCP on every
+had; it says what it changed, a line per interface. `pmm validate machine`
+warns until then. Nothing is configured in the guest: it runs DHCP on every
 interface, and gets the reserved address from it.
 
 A machine with no networks has qemu's user-mode network: ssh and any ports:
@@ -379,7 +379,7 @@ topic_provisioners() {
 A provisioner is an executable named for the extension of the steps it runs,
 the first of $PMM_CONFIG_HOME/provisioners/<ext> (yours, or what another
 package stows there) and ~/.local/lib/pmm/provisioners/<ext> (pmm's own sh
-and anfs). A step nothing provides fails `image validate`. It is called with
+and anfs). A step nothing provides fails `validate image`. It is called with
 a verb, in the image's directory:
 
   check               prints what is missing on the host and fails; nothing
@@ -387,7 +387,7 @@ a verb, in the image's directory:
   fingerprint <step>  prints, one per line, the files the step's result
                       depends on, the step first (a directory: the tree under
                       it). They are hashed into the build key; one that is
-                      not there fails `image validate`
+                      not there fails `validate image`
   run <step>          runs the step against the guest; its output is the
                       step's log, a non-zero exit fails the build
 
@@ -466,7 +466,7 @@ cloud-init runs it:
 The value is a string whose first line is #cloud-config, a YAML map (the same
 keys), or a path to a file from the resource's directory (user_data:
 user-data.yaml). A source's machine.yml with no user_data: reads a
-user-data.yaml beside it. `pmm validate` checks it: YAML, the header, the
+user-data.yaml beside it. `pmm validate machine` checks it: YAML, the header, the
 shape of users, packages, write_files, runcmd, bootcmd, mounts and
 ssh_authorized_keys; a key pmm does not know cloud-init by is warned about
 and passed on.

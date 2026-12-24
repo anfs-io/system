@@ -48,7 +48,7 @@ img_cloud() {
 cloud_fetch() {
   local id="$1" arch="$2" ref file
   ref=$(img_cloud_id "$id" "$arch")
-  [[ -n "$ref" ]] || anfs_die_next "pmm image validate $id" "$id: cloud_image.$arch names no image"
+  [[ -n "$ref" ]] || anfs_die_next "pmm validate image $id" "$id: cloud_image.$arch names no image"
   [[ -n "$(iso_sha256 "$ref" "$arch")" ]] || die "$id: the cloud image '$ref' has no pinned sha256 for $arch in the catalog (iso catalog show ${ref%%@*})"
   file=$(anfs_iso_fetch_id --arch "$arch" "$ref") || die "$id: the cloud image '$ref' could not be downloaded and verified"
   echo "$file"
@@ -293,7 +293,7 @@ mach_seed_make() {
   local name="$1" id="$2" user="$3" iid doc
   image_cloud_init "$B_SOURCE/$B_NAME" || return 0
   iid="$(mach_flat "$name")-$B_KEY"
-  doc=$(mach_user_data "$id") || die "$name's user_data is not there (pmm validate $name)"
+  doc=$(mach_user_data "$id") || die "$name's user_data is not there (pmm validate machine $name)"
   printf '%s\n' "$doc" | seed_write "$(mdir "$name")" "$iid" "$(seed_hostname "$name")" "$user" "$(cat "$B_SSHKEY.pub" 2>/dev/null)" "$(seed_volume_ids "$id")"
   I="$iid" yq -i '.seed = strenv(I)' "$(state_file "$name")"
 }

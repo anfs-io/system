@@ -115,32 +115,32 @@ $UD
     image: cloud
     user_data: [1, 2]"
   in_dir "$P"
-  run cli_run validate ok
+  run pmm_validate machine ok
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"ok ok"* ]]
-  run cli_run validate noheader
+  run pmm_validate machine noheader
   [ "$status" -ne 0 ]
   [[ "$output" == *"user_data is not a #cloud-config document: its first line is #cloud-config"* ]]
-  run cli_run validate badyaml
+  run pmm_validate machine badyaml
   [ "$status" -ne 0 ]
   [[ "$output" == *"user_data does not parse as YAML"* ]]
-  run cli_run validate shapes
+  run pmm_validate machine shapes
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"packages: is a list"* ]]
   [[ "$output" == *"runcmd: is a list"* ]]
   [[ "$output" == *"users: an entry that is a map has a name:"* ]]
   [[ "$output" == *"write_files: each entry is a map with a path:"* ]]
-  run cli_run validate unknown
+  run pmm_validate machine unknown
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"warning  user_data: frobnicate: is not a key pmm knows cloud-init by; it is passed on as it is"* ]]
-  [[ "$output" == *"warning  user_data: system_info: is deprecated in user-data"* ]]
-  run cli_run validate missing
+  [[ "$output" == *$'\twarn\t'"user_data: frobnicate: is not a key pmm knows cloud-init by; it is passed on as it is"* ]]
+  [[ "$output" == *$'\twarn\t'"user_data: system_info: is deprecated in user-data"* ]]
+  run pmm_validate machine missing
   [ "$status" -ne 0 ]
   [[ "$output" == *"user_data: "*"/nope.yaml is not there"* ]]
-  run cli_run validate scalar
+  run pmm_validate machine scalar
   [ "$status" -ne 0 ]
   [[ "$output" == *"user_data: is a #cloud-config document: a string"* ]]
 }
@@ -154,11 +154,11 @@ $UD
     image: mac
     user_data: {packages: [git]}"
   in_dir "$P"
-  run cli_run validate iso
+  run pmm_validate machine iso
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"user_data: deb installs from an ISO and has no seeded first boot"* ]]
-  run cli_run validate mac
+  run pmm_validate machine mac
   [ "$status" -ne 0 ]
   [[ "$output" == *"user_data: is not applied on a tart (macOS) machine yet"* ]]
   run cli_run up iso

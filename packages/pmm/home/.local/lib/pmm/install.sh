@@ -196,7 +196,7 @@ inst_build() {
   local kind iso timeout start rc=0 ser="" fw=bios left
   kind=$(img_installer "$id")
   inst_env "$id" "$arch"
-  [[ -n "$INST_BIN" ]] || anfs_die_next "pmm image validate $id" "$id: nothing provides the '$kind' installer (\$PMM_CONFIG_HOME/installers/$kind)"
+  [[ -n "$INST_BIN" ]] || anfs_die_next "pmm validate image $id" "$id: nothing provides the '$kind' installer (\$PMM_CONFIG_HOME/installers/$kind)"
   iso=$(iso_fetch "$id" "$arch")
   disk_create "$BUILD_PART" "$size"
   efivars_new "$arch" "$vars"

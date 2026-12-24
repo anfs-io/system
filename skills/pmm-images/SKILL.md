@@ -1,6 +1,6 @@
 ---
 name: pmm-images
-description: "Create or edit pmm VM image resources — the image.yml, cloud image or answer file (preseed.cfg / kickstart.ks), provision steps, files/, test.sh and README in an anfs source (a repo's images/<name>/, or ~/.config/pmm/images/<name>/), and a machine's first boot (user_data:, cloud-init). Use when the user wants a new VM image, to add software or configuration to one (a provision step), to change a shipped image such as debian-13 without forking it (from: its own name), to point an image at an ISO or a distro's cloud image, to write a machine's user_data, to write a provisioner (what runs a kind of step, e.g. ansible), or to make `pmm image validate` pass."
+description: "Create or edit pmm VM image resources — the image.yml, cloud image or answer file (preseed.cfg / kickstart.ks), provision steps, files/, test.sh and README in an anfs source (a repo's images/<name>/, or ~/.config/pmm/images/<name>/), and a machine's first boot (user_data:, cloud-init). Use when the user wants a new VM image, to add software or configuration to one (a provision step), to change a shipped image such as debian-13 without forking it (from: its own name), to point an image at an ISO or a distro's cloud image, to write a machine's user_data, to write a provisioner (what runs a kind of step, e.g. ansible), or to make `pmm validate image` pass."
 ---
 
 # pmm image resources
@@ -374,14 +374,19 @@ arm64). By hand: `pmm image export -c <image>`, copy the three files, `pmm image
 ## Workflow
 
 1. `pmm image new <name> --from <image>` (or `--copy`), then edit.
-2. `pmm image validate <name>`: fix every error, read every warning.
+2. `pmm validate image <name>` (or `./images/<name>`, a checkout's): a row a rule (THING RULE
+   STATUS DETAIL), exit 1 on a fail; fix every fail, read every warn. `image build` runs the same
+   first and refuses on a fail. (Its ISO and cloud image rules read iso's catalog themselves.)
 3. `pmm image show <name>`: every file you expect a build to read is listed, with the right path.
 4. `pmm image build --test <name>`: several minutes for an ISO root (the installer), about a
    minute for a cloud image root or a child. `--console` shows the installer when it hangs.
 5. `pmm run <name> --rm`, `pmm shell <name>`: look at the result.
 6. Write the README: what it is, its user, what a child inherits. Commit in the source's repo.
 
-## What `validate` says
+## What `validate image` says
+
+Each row's DETAIL; its RULE is the key it is about (`iso`, `build`, `provision`), the file
+(`image.yml`, `preseed.cfg`) or `image`.
 
 | Message | Fix |
 | --- | --- |
@@ -404,5 +409,5 @@ arm64). By hand: `pmm image export -c <image>`, copy the three files, `pmm image
 | `distro: is ignored on a from: image` | delete it: a child's distro, arch, ISO, `vars:` and `user:` are its root's |
 | `build.mem is not a setting` | `build:` has `cpus`, `memory` (MB) and `disk` (`20G`) |
 
-Only report an image as working after `pmm image validate` passes and `pmm image build --test`
+Only report an image as working after `pmm validate image` passes and `pmm image build --test`
 built and tested it. If you could not run the build, say so.

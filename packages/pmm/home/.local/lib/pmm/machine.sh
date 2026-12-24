@@ -188,7 +188,7 @@ machine_create() {
 # with PMM_INSTALL=create, and the first half of `pmm run`.
 machine_make() {
   local name="$1" id="$2"
-  validate_quiet "$id" || die "$name does not validate"
+  validate_quiet "$id" || anfs_die_next "pmm validate machine $name" "$name does not validate"
   machine_create "$name" "$id"
   if [[ -z "$(state_get "$name" .image)" ]]; then
     echo "Created $name, blank ($(mach_setting "$id" disk | grep . || echo "$PMM_BLANK_DISK") disk); pmm up --gui $name"
@@ -314,7 +314,7 @@ cmd_up() {
       continue
     fi
     [[ -n "$M_ID" ]] || die "$M_NAME's resource is gone: there is nothing to read its settings from"
-    validate_quiet "$M_ID" || anfs_die_next "pmm validate $M_NAME" "$M_ID does not validate"
+    validate_quiet "$M_ID" || anfs_die_next "pmm validate machine $M_NAME" "$M_ID does not validate"
     # the limit is checked before a machine that is not made yet is cloned
     if ! mach_exists "$M_NAME"; then
       [[ "$(_def_backend "$M_ID")" != tart ]] || macos_limit "$M_NAME"

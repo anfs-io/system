@@ -197,7 +197,7 @@ cmd_install() {
   done
   [[ ${#machines[@]} -gt 0 ]] || { echo "No machines to install"; return 0; }
   case "$PMM_INSTALL" in
-    validate) cli_run validate "${machines[@]}" ;;
+    validate) cli_run "validate machine" "${machines[@]}" ;;
     create)
       for arg in "${machines[@]}"; do
         mach_find "$arg"

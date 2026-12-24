@@ -20,29 +20,29 @@ cloud_yml() { printf 'distro: debian\narch: [arm64]\ncloud_image: {arm64: t-clou
 
 @test "validate: a cloud image needs no answer file; its id is pinned; not with iso:; an answer file and vars: are warned about" {
   load_images
-  run cmd_image_validate c
+  run pmm_validate image c
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"local/c ok"* ]]
+  [[ "$output" == *"local/c"$'\timage\tok\t'* ]]
   [ -z "$(img_answer_file local/c || true)" ]
   img_cloud local/c
   [ "$(img_cloud_id local/c arm64)" = t-cloud ]
   cloud_yml 'iso: {arm64: t-arm64}' > "$PMM_IMAGES_HOME/c/image.yml"
-  run cmd_image_validate c
+  run pmm_validate image c
   [ "$status" -ne 0 ]
   [[ "$output" == *"iso: and cloud_image: are two kinds of root: one of them"* ]]
   printf 'distro: debian\narch: [arm64, amd64]\ncloud_image: {arm64: t-cloud, amd64: nosuch}\nvars: {X: 1}\n' > "$PMM_IMAGES_HOME/c/image.yml"
   echo x > "$PMM_IMAGES_HOME/c/preseed.cfg"
-  run cmd_image_validate c
+  run pmm_validate image c
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"cloud_image.amd64: no image 'nosuch' in the catalog"* ]]
-  [[ "$output" == *"warning  preseed.cfg is ignored: a cloud image is not installed"* ]]
-  [[ "$output" == *"warning  vars: are an answer file's"* ]]
+  [[ "$output" == *$'\twarn\t'"preseed.cfg is ignored: a cloud image is not installed"* ]]
+  [[ "$output" == *$'\twarn\t'"vars: are an answer file's"* ]]
   printf -- '- {id: t-unpinned, url: https://x/u.qcow2}\n' >> "$HOME/.config/anfs/isos.yml"
   cloud_yml | sed 's/t-cloud/t-unpinned/' > "$PMM_IMAGES_HOME/c/image.yml"
   rm "$PMM_IMAGES_HOME/c/preseed.cfg"
-  run cmd_image_validate c
+  run pmm_validate image c
   [ "$status" -ne 0 ]
   [[ "$output" == *"cloud_image.arm64: the catalog pins no sha256 for 't-unpinned'"* ]]
   # a child of a cloud image is one too: its builds and machines get a seed
@@ -125,7 +125,7 @@ cloud_yml() { printf 'distro: debian\narch: [arm64]\ncloud_image: {arm64: t-clou
 @test "core's images: debian-13 and fedora-44 from cloud images, the -netinst ones from ISOs; all validate" {
   core_source
   load_images
-  run cmd_image_validate core/debian-13 core/fedora-44 core/debian-13-netinst core/fedora-44-netinst
+  run pmm_validate image core/debian-13 core/fedora-44 core/debian-13-netinst core/fedora-44-netinst
   echo "$output"
   [ "$status" -eq 0 ]
   img_cloud core/debian-13

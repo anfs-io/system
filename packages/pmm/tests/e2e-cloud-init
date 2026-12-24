@@ -100,12 +100,12 @@ check_fresh() { local r; r=$(runs); eq "$(printf '%s\n' "$r" | wc -l | tr -d ' '
 reboot()      { pmm down box && pmm up box; }
 
 echo "== $img: the image"
-step "image validate"          pmm image validate "$img"
+step "validate image"          pmm validate image "$img"
 step "image build"             pmm image build "$img"
 step "image test"              pmm image test "$img"
 
 echo "== t09-$distro/box: user_data at first boot"
-step "validate"                pmm validate
+step "validate machine"                pmm validate machine
 step "up"                      pmm up box
 [[ $status -eq 0 ]] || { echo "  (the rest needs the machine up: cleaning up)"; pmm logs t09-$distro/box 2>/dev/null | tail -n 20 | sed 's/^/        /'; }
 if [[ $status -eq 0 ]]; then

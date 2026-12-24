@@ -39,7 +39,7 @@ nas() {
   image "$PMM_IMAGES_HOME/nas" "$(printf 'distro: truenas\narch: [amd64]\niso: {amd64: t-amd64}\ninstaller: fix\nvars: {POOL: tank}\n%s' "${1:-}")"
 }
 
-v() { load_images; run cmd_image_validate "$@"; }
+v() { load_images; run pmm_validate image "$@"; }
 
 @test "a kind is found by its name: the person's own first, then pmm's, which ships none" {
   [ "$(inst_bin fix)" = "$PMM_CONFIG_HOME/installers/fix" ]
@@ -62,7 +62,7 @@ v() { load_images; run cmd_image_validate "$@"; }
   v nas
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"local/nas ok"* ]]
+  [[ "$output" == *"local/nas"$'\timage\tok\t'* ]]
   echo "websocat is not installed" > "$FIX/missing"
   v nas
   [ "$status" -ne 0 ]

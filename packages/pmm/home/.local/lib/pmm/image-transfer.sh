@@ -90,7 +90,7 @@ cmd_image_import() {
     grep -qx "$arch" <<< "$(img_arches "$id")" || anfs_fail 65 "$id is not built for $arch here ($(img_arches "$id" | paste -sd, -))"
     mykey=$(def_key "$id" "$arch" 2>/dev/null) || mykey=""
     if [[ -z "$defkey" ]]; then why="the export's build was stale where it was made (no resource key)"
-    elif [[ -z "$mykey" ]]; then why="$id's resource key cannot be computed here (pmm image validate $id)"
+    elif [[ -z "$mykey" ]]; then why="$id's resource key cannot be computed here (pmm validate image $id)"
     elif [[ "$mykey" != "$defkey" ]]; then why="$id's resource here ($mykey) is not the one the build is of ($defkey)"
     fi
   else

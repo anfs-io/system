@@ -23,7 +23,7 @@ own cloud image (units/machines/09): faster to build, and set up at first boot b
 - **A new machine at every boot of a copy**: pmm's finalize step empties `/etc/machine-id` and
   removes the ssh host keys, and a unit it installs makes new ones on first boot.
 - **cloud-init** is installed (NoCloud first) for wherever an exported image goes next. pmm gives
-  this image's machines no seed: `user_data:` is for the cloud images (`pmm validate` says so).
+  this image's machines no seed: `user_data:` is for the cloud images (`pmm validate machine` says so).
 
 ## Building on it
 

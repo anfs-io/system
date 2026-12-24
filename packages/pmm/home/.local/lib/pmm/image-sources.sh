@@ -114,7 +114,7 @@ EOF
   if [[ -n "$from" ]] && parent=$(img_parent "$id") && [[ "$parent" != \?* && "$parent" != "$base" ]]; then
     warn "$id is built on $parent, not $base: from: $from resolves in ${org:-$src} or a lower-priority organisation"
   fi
-  validate_image_quiet "$id" || warn "$id does not validate yet (pmm image validate $id)"
+  validate_image_quiet "$id" || warn "$id does not validate yet (pmm validate image $id)"
   anfs_result id "$id" dir "$dest"
 }
 
@@ -130,7 +130,7 @@ images_install() {
   done
   [[ ${#images[@]} -gt 0 ]] || return 0
   case "$PMM_INSTALL" in
-    validate) cli_run "image validate" "${images[@]}" ;;
+    validate) cli_run "validate image" "${images[@]}" ;;
     *) cli_run "image build" "${images[@]}" ;;
   esac
 }

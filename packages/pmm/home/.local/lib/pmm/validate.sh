@@ -1,11 +1,123 @@
 #!/usr/bin/env bash
-# pmm library: checking machine resources; the validate command. Sourced by ~/.local/bin/pmm;
-# functions only. (Images: image-validate.sh, which counts with _v_err and _v_warn too.)
+# pmm library: checking machine resources, in the validate group's rows (core's
+# lib/anfs/validate.sh, anfs-g2buy). Sourced by ~/.local/bin/pmm; functions only. (Images:
+# image-validate.sh; networks: network.sh's validate_network. Each says what it finds with _v_err
+# and _v_warn, which are rows here.)
+#
+#   pmm validate machine [machine|DIR...]   cli_validate_machine, the default: machine.yml or a
+#                                           project's pmm.yml (none named in a project: the file
+#                                           and its machines)
+#   pmm validate image [image|DIR...]       cli_validate_image (image-validate.sh)
+#   pmm validate network [network...]       cli_validate_network: networks.yml's (pmm's config:
+#                                           no kind of the register, CLI_VALIDATE_KINDS)
+#
+# A row is THING RULE STATUS DETAIL: the thing the machine's id (<org>/<name>; a project's
+# <project>/<name>), the image's, the network's (local/<name>), the pmm.yml, or a checkout's
+# directory (a path: /, ., ~: the directory beside it an origin above the others for the run, so
+# --staged and --at work); the rule the setting a message is about (its first word, when it is
+# one: disks, iso, provision), else the file or the kind; a thing with nothing found, one ok row.
+# up, run, install, image build (and network install) call the same in-process (validate_quiet,
+# validate_image_quiet, validate_network_quiet): the rows not ok on stderr, refused on a fail,
+# naming `pmm validate <kind> <name>` as next:.
 
 V_ERRORS=0 V_WARNINGS=0
+# The thing being checked (_v_begin), its kind and file, and the rows it has given
+_pmm_v_thing="" _pmm_v_kind="" _pmm_v_file="" _pmm_v_n=0
+# A checkout's resource's id -> its directory, the thing its rows are of (pmm_v_dirs)
+declare -gA _pmm_v_dir=()
+# The words a rule is named by: the settings of a machine, an image and a network
+PMM_V_RULES="$PMM_KEYS $PMM_NET_KEYS backend from distro iso cloud_image base installer vars build machine scripts anfs answer files media networks machines"
 
-_v_err()  { echo "  error    $*"; V_ERRORS=$((V_ERRORS + 1)); }
-_v_warn() { echo "  warning  $*"; V_WARNINGS=$((V_WARNINGS + 1)); }
+# core's validate.sh, for anfs_finding outside the group's commands (up, build, a test)
+_pmm_v_lib() {
+  declare -F anfs_finding >/dev/null || source "$ANFS_LIB_DIR/validate.sh"
+}
+
+# Open a thing's rows: what _v_err and _v_warn say is of it. Usage: _v_begin <thing> <kind> [file]
+_v_begin() {
+  _pmm_v_lib
+  _pmm_v_thing="$1" _pmm_v_kind="$2" _pmm_v_file="${3:-}" _pmm_v_n=0 V_ERRORS=0 V_WARNINGS=0
+}
+
+# Close it: nothing said is one ok row
+_v_end() {
+  (( _pmm_v_n )) || anfs_finding "$_pmm_v_thing" "$_pmm_v_kind" ok "every rule passes" ${_pmm_v_file:+file="$_pmm_v_file"}
+  _pmm_v_thing=""
+}
+
+# The rule a message is about, into REPLY: a file it names first (image.yml, answer.toml), the
+# setting it starts with (disks: ..., cpus '4x', iso.arm64: ..., provision/10-x.sh: ...), else the kind
+_v_rule_of() {
+  local w=""
+  REPLY="${_pmm_v_kind:-pmm}"
+  if [[ "$1" =~ ^([a-z0-9_-]+\.(yml|toml|cfg|ks)) ]]; then REPLY="${BASH_REMATCH[1]}"; return 0; fi
+  [[ "$1" != "the name "* ]] || { REPLY=name; return 0; }
+  [[ "$1" =~ ^([a-z][a-z0-9_]*)([.:/ \']|$) ]] && w="${BASH_REMATCH[1]}"
+  [[ -z "$w" || " $PMM_V_RULES " != *" $w "* ]] || REPLY="$w"
+}
+
+# A row of the thing being checked (one with none open: of pmm, the kind's)
+_v_row() {
+  local status="$1"
+  shift
+  _pmm_v_lib
+  _v_rule_of "$*"
+  anfs_finding "${_pmm_v_thing:-pmm}" "$REPLY" "$status" "$*" ${_pmm_v_file:+file="$_pmm_v_file"}
+  _pmm_v_n=$((_pmm_v_n + 1))
+}
+_v_err()  { V_ERRORS=$((V_ERRORS + 1)); _v_row fail "$@"; }
+_v_warn() { V_WARNINGS=$((V_WARNINGS + 1)); _v_row warn "$@"; }
+
+# The rows not ok so far, aligned on stderr with the counts (up's, build's, a test's); none when
+# every one is ok. Usage: _pmm_v_said <what, for the counts: validate machine>
+_pmm_v_said() {
+  (( ${_ANFS_V_N[fail]:-0} + ${_ANFS_V_N[warn]:-0} )) || return 0
+  local cmd="${CLI_COMMAND:-}" all="${CLI_OPT[all]:-false}" strict="${CLI_OPT[strict]:-false}"
+  CLI_OPT[all]=false CLI_OPT[strict]=false CLI_COMMAND="$1"
+  [[ -n "${CLI_TABLE[$CLI_COMMAND]:-}" ]] || _cli_table_declare "$CLI_COMMAND" "$_CLI_VALIDATE_TABLE"
+  ANFS_TABLE=aligned anfs_validate_end "pmm $1" >&2 || true
+  CLI_OPT[all]="$all" CLI_OPT[strict]="$strict" CLI_COMMAND="$cmd"
+}
+
+# What a row about machine <id> is of: a checkout's directory, a project's <project>/<name>, a
+# run machine's name, its id
+pmm_v_thing() {
+  if [[ -n "${_pmm_v_dir[$1]:-}" ]]; then echo "${_pmm_v_dir[$1]}"
+  elif mach_is_file "$1"; then echo "${1#*/}"
+  elif mach_is_run "$1"; then echo "${1##*/}"                # pmm run's: its name
+  else echo "$1"
+  fi
+}
+
+# A checkout's resources of the kind loaded (machines or images), by their directories (a path:
+# /, ., ~), as an origin each directory beside them is, above every other, so a name (and an
+# image's from:) resolves there first: their ids into REPLY_IDS, each one's directory in
+# _pmm_v_dir. 1, saying so, for a path that is none. Usage: pmm_v_dirs <marker> <dir>...
+pmm_v_dirs() {
+  local marker="$1" d abs kdir i origin found
+  shift
+  REPLY_IDS=()
+  for d in "$@"; do
+    abs=$(cd "$d" 2>/dev/null && pwd -P) && [[ -f "$abs/$marker" ]] ||
+      anfs_fail_next 1 "pmm validate ${marker%.yml}" "$d is no ${marker%.yml} (a directory with its $marker)"
+    kdir="${abs%/*}" origin=""
+    for (( i = 0; i < ${#ANFS_SRC_NAMES[@]}; i++ )); do
+      [[ "${ANFS_SRC_NAMES[$i]}" != .dir* || "${ANFS_SRC_KDIRS[$i]}" != "$kdir" ]] || { origin="${ANFS_SRC_NAMES[$i]}"; break; }
+    done
+    if [[ -z "$origin" ]]; then
+      origin=".dir${#ANFS_SRC_NAMES[@]}"
+      ANFS_SRC_NAMES=("$origin" "${ANFS_SRC_NAMES[@]}") ANFS_SRC_SOURCES=("$origin" "${ANFS_SRC_SOURCES[@]}")
+      ANFS_SRC_MOUNTS=("" "${ANFS_SRC_MOUNTS[@]}") ANFS_SRC_DIRS=("" "${ANFS_SRC_DIRS[@]}")
+      ANFS_SRC_KDIRS=("$kdir" "${ANFS_SRC_KDIRS[@]}") ANFS_SRC_RESOLVE=(auto "${ANFS_SRC_RESOLVE[@]}")
+    fi
+    found="$origin/${abs##*/}"
+    _pmm_v_dir[$found]="$abs"
+    REPLY_IDS+=("$found")
+  done
+}
+
+# True for an argument that is a path (a checkout's resource), not a name
+pmm_v_is_path() { case "$1" in /*|.|./*|..|../*|"~"*) return 0 ;; esac; return 1; }
 
 # Check one machine resource, printing its problems; adds to V_ERRORS / V_WARNINGS. A source's
 # machine.yml and an entry of a project's pmm.yml are checked alike: they are read alike (mach_q).
@@ -185,75 +297,70 @@ validate_compose_keys() {
   return 0
 }
 
-# Validate one machine silently; on failure print its errors to stderr
-validate_quiet() {
-  local out
-  V_ERRORS=0 V_WARNINGS=0
-  out=$(validate_machine "$1"; echo "rc:$V_ERRORS")
-  [[ "${out##*rc:}" == 0 ]] && return 0
-  printf '%s\n' "${out%rc:*}" | grep '  error' >&2
-  return 1
+# One machine's rows. Usage: _pmm_v_machine <id>
+_pmm_v_machine() {
+  _v_begin "$(pmm_v_thing "$1")" machine "$(mach_yml "$1" 2>/dev/null)"
+  validate_machine "$1" || true
+  _v_end
 }
 
-# `pmm validate [machine...]`: with none named, every resource and network; in a project, its
-# file and the file's machines
-cmd_validate() {
-  local spec id total_e=0 total_w=0 out counts
-  local -a ids=()
+# up's, run's, install's: machine <id> in this process, the rows not ok on stderr; 1 on a fail
+validate_quiet() {
+  _pmm_v_lib
+  _ANFS_V_ROWS=() _ANFS_V_N=()
+  _pmm_v_machine "$1"
+  _pmm_v_said "validate machine"
+  (( ${_ANFS_V_N[fail]:-0} == 0 ))
+}
+
+# `pmm validate machine [machine|DIR...]` (the validate group's default): those named, or every
+# resource; in a project, none named is its file and the file's machines
+cli_validate_machine() {
+  local spec id
+  local -a ids=() dirs=()
+  [[ "${ANFS_SRC_KIND:-}" == machines ]] || load_machines
+  for spec in "$@"; do ! pmm_v_is_path "$spec" || dirs+=("${spec/#\~/$HOME}"); done
+  (( ${#dirs[@]} == 0 )) || pmm_v_dirs machine.yml "${dirs[@]}"
   if [[ $# -eq 0 && -n "$PMM_PROJECT" ]]; then
-    V_ERRORS=0 V_WARNINGS=0
-    out=$(validate_project_file "$PMM_PROJECT_FILE"; echo "rc:$V_ERRORS")
-    if [[ "${out##*rc:}" != 0 ]]; then
-      echo "$(tilde "$PMM_PROJECT_FILE")"; printf '%s' "${out%rc:*}"
-      echo "the file: ${out##*rc:} error(s)"
-      return 1
-    fi
-    echo "$(tilde "$PMM_PROJECT_FILE") ok"
-    # its warnings (a network's DNS to change at the next up)
-    printf '%s' "${out%rc:*}" | grep '  warning' || true
+    _v_begin "$PMM_PROJECT_FILE" pmm.yml "$PMM_PROJECT_FILE"
+    validate_project_file "$PMM_PROJECT_FILE" || true
+    _v_end
     while IFS= read -r id; do [[ -z "$id" ]] || ids+=("$(project_mid "$id")"); done < <(project_names)
   elif [[ $# -eq 0 ]]; then
     while IFS= read -r id; do ids+=("$id"); done < <(effective_ids)
   else
     for spec in "$@"; do
-      if [[ -n "$PMM_PROJECT" && "$spec" != */* ]] && project_has "$spec"; then id=$(project_mid "$spec")
+      if pmm_v_is_path "$spec"; then id="${REPLY_IDS[0]}"; REPLY_IDS=("${REPLY_IDS[@]:1}")
+      elif [[ -n "$PMM_PROJECT" && "$spec" != */* ]] && project_has "$spec"; then id=$(project_mid "$spec")
       elif [[ "$spec" != */* ]] && id=$(mach_owner "$spec"); then :     # a machine's name: lgat-solana
       else id=$(canon "$spec") || anfs_die_next "pmm list" "machine '$spec' is not defined$(anfs_explicit_hint "$spec")"
       fi
       ids+=("$id")
     done
   fi
-  # with no machine named, every network too (not in a project: its file names none)
+  for id in ${ids[@]+"${ids[@]}"}; do _pmm_v_machine "$id"; done
+  return 0
+}
+
+# `pmm validate network [network...]`: the config's networks (networks.yml) named, or every one
+cli_validate_network() {
+  local spec id
   local -a nets=()
-  if [[ $# -eq 0 && -z "$PMM_PROJECT" ]]; then
+  if [[ $# -eq 0 ]]; then
     while IFS= read -r id; do
       [[ "$(net_canon "${id#*/}")" != "$id" ]] || nets+=("$id")
     done < <(net_all_ids)
+  else
+    for spec in "$@"; do
+      id=$(net_canon "$spec") ||
+        anfs_die_next "pmm network list" "network '$spec' is not in $(tilde "$PMM_NETWORKS_FILE")"
+      nets+=("$id")
+    done
   fi
-  [[ $(( ${#ids[@]} + ${#nets[@]} )) -gt 0 ]] || { echo "No machines to validate"; return 0; }
   for id in ${nets[@]+"${nets[@]}"}; do
-    V_ERRORS=0 V_WARNINGS=0
-    out=$(validate_network "$id"; echo "rc:$V_ERRORS:$V_WARNINGS")
-    counts="${out##*rc:}"
-    out="${out%rc:*}"
-    total_e=$((total_e + ${counts%%:*}))
-    total_w=$((total_w + ${counts##*:}))
-    if [[ -n "${out//[$'\n']/}" ]]; then echo "network $id"; printf '%s' "$out"
-    else echo "network $id ok"
-    fi
+    _v_begin "$id" network "$PMM_NETWORKS_FILE"
+    validate_network "$id" || true
+    _v_end
   done
-  for id in ${ids[@]+"${ids[@]}"}; do
-    V_ERRORS=0 V_WARNINGS=0
-    out=$(validate_machine "$id"; echo "rc:$V_ERRORS:$V_WARNINGS")
-    counts="${out##*rc:}"
-    out="${out%rc:*}"
-    total_e=$((total_e + ${counts%%:*}))
-    total_w=$((total_w + ${counts##*:}))
-    ! mach_is_file "$id" || id="${id#*/}"
-    if [[ -n "${out//[$'\n']/}" ]]; then echo "$id"; printf '%s' "$out"
-    else echo "$id ok"
-    fi
-  done
-  echo "${#ids[@]} machine(s)$([[ ${#nets[@]} -eq 0 ]] || echo ", ${#nets[@]} network(s)"): $total_e error(s), $total_w warning(s)"
-  [[ $total_e -eq 0 ]]
+  return 0
 }

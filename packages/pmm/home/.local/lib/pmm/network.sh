@@ -341,7 +341,7 @@ net_machines() {
 # Install a network from its definition. Again on an installed one only makes sure it is up.
 net_install() {
   local id="$1"
-  validate_network_quiet "$id" || anfs_die_next "pmm validate" "$id does not validate"
+  validate_network_quiet "$id" || anfs_die_next "pmm validate network ${id#*/}" "$id does not validate"
   net_make "${id#*/}" "$id" "$(net_get "$id" .kind)" "$(net_get "$id" .subnet)" "$(net_get "$id" .domain)" "$(net_get "$id" .interface)" \
     "$(net_dns_want "$(net_get "$id" .dns)" "$(net_get "$id" "$PMM_NET_SERVERS_Q")" "$(net_get "$id" .subnet)")"
 }
@@ -447,7 +447,7 @@ net_free_address() {
 
 # --- validate -----------------------------------------------------------------------------------
 
-# Check one of the config's networks, printing its problems; adds to V_ERRORS / V_WARNINGS
+# Check one of the config's networks, saying its problems (_v_err, _v_warn: validate.sh's rows)
 validate_network() {
   local id="$1" k errs
   [[ "$(N="${id#*/}" yq -r '.[strenv(N)] | tag' "$PMM_NETWORKS_FILE" 2>/dev/null)" == "!!map" ]] ||
@@ -511,13 +511,15 @@ validate_network_settings() {
   return 0
 }
 
+# network install's: network <id> in this process, the rows not ok on stderr; 1 on a fail
 validate_network_quiet() {
-  local out
-  V_ERRORS=0 V_WARNINGS=0
-  out=$(validate_network "$1"; echo "rc:$V_ERRORS")
-  [[ "${out##*rc:}" == 0 ]] && return 0
-  printf '%s\n' "${out%rc:*}" | grep '  error' >&2
-  return 1
+  _pmm_v_lib
+  _ANFS_V_ROWS=() _ANFS_V_N=()
+  _v_begin "$1" network "$PMM_NETWORKS_FILE"
+  validate_network "$1" || true
+  _v_end
+  _pmm_v_said "validate network"
+  (( ${_ANFS_V_N[fail]:-0} == 0 ))
 }
 
 # --- commands -----------------------------------------------------------------------------------
@@ -609,17 +611,19 @@ cmd_network_path() {
 # `pmm network create <network> --kind K [--subnet CIDR] [--interface IF] [--domain D]`: make a
 # network now. No definition is written: it is recorded with pmm's data, as an installed one is.
 cmd_network_create() {
-  local name="$1" kind="${CLI_OPT[kind]:-}" subnet="${CLI_OPT[subnet]:-}" iface="${CLI_OPT[interface]:-}" domain="${CLI_OPT[domain]:-}" out
+  local name="$1" kind="${CLI_OPT[kind]:-}" subnet="${CLI_OPT[subnet]:-}" iface="${CLI_OPT[interface]:-}" domain="${CLI_OPT[domain]:-}"
   net_name_ok "$name" || die "network names are lowercase letters, digits, . _ - and at most 11 characters"
   ! net_canon "$name" >/dev/null || anfs_fail 73 "$name is in $(tilde "$PMM_NETWORKS_FILE"): pmm network install $name"
   ! net_installed "$name" || anfs_fail_next 73 "pmm network show $name" "$name already exists"
   [[ -n "$kind" ]] || cli_usage_err "--kind is required (${PMM_NET_KINDS// /, })"
-  V_ERRORS=0 V_WARNINGS=0
-  out=$(validate_network_settings "$name" "$kind" "$subnet" "$iface" "$domain"; echo "rc:$V_ERRORS")
-  if [[ "${out##*rc:}" != 0 ]]; then
-    printf '%s\n' "${out%rc:*}" | grep '  error' >&2
-    die "$name was not made: its settings do not validate"
-  fi
+  # the same rules as a definition's (validate network), on the command line's settings
+  _pmm_v_lib
+  _ANFS_V_ROWS=() _ANFS_V_N=()
+  _v_begin "$name" network
+  validate_network_settings "$name" "$kind" "$subnet" "$iface" "$domain" || true
+  _v_end
+  _pmm_v_said "validate network"
+  (( ${_ANFS_V_N[fail]:-0} == 0 )) || die "$name was not made: its settings do not validate"
   net_make "$name" "" "$kind" "$subnet" "$domain" "$iface"
   anfs_result name "$name" kind "$kind"
 }
@@ -638,7 +642,7 @@ cmd_network_install() {
   [[ ${#ids[@]} -gt 0 ]] || { echo "No networks to install"; return 0; }
   for id in "${ids[@]}"; do
     if [[ "$PMM_INSTALL" == validate ]]; then
-      validate_network_quiet "$id" && echo "$id ok" || die "$id does not validate"
+      validate_network_quiet "$id" && echo "$id ok" || anfs_die_next "pmm validate network ${id#*/}" "$id does not validate"
     else
       net_install "$id"
     fi

@@ -4,13 +4,13 @@ load helper
 
 setup() { setup_images; }
 
-v() { load_images; run cmd_image_validate "$@"; }
+v() { load_images; run pmm_validate image "$@"; }
 
 @test "a good debian image validates" {
   image "$PMM_IMAGES_HOME/d" "$(deb_yml)"
   v d
   [ "$status" -eq 0 ]
-  [[ "$output" == *"local/d ok"* ]]
+  [[ "$output" == *"local/d"$'\timage\tok\t'* ]]
 }
 
 @test "proxmox: amd64 only, answer.toml with [first-boot] from the ISO; a non-amd64 host and no assistant are warnings" {
@@ -68,8 +68,8 @@ iso: {arm64: {url: https://x/a.iso, sha256: $SHA}}"
   [ "$status" -ne 0 ]
   [[ "$output" == *"user.name 'dev; id' is not an account's name"* ]]
   [[ "$output" == *"user.name 'Dev' is not an account's name"* ]]
-  [[ "$output" == *"local/c ok"* ]]
-  [[ "$output" == *"2 error(s)"* ]]
+  [[ "$output" == *"local/c"$'\timage\tok\t'* ]]
+  [ "$(nrows fail)" -eq 2 ]
 }
 
 @test "a root image with no answer file fails; a from: image has none" {
@@ -116,7 +116,7 @@ scripts: {defaults: false}')"
   v core/debian-13 core/fedora-44 core/debian-13-netinst core/fedora-44-netinst
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"4 image(s): 0 error(s), 0 warning(s)"* ]]
+  [ "$(nrows ok)" -eq 4 ] && [ "$(nrows fail)" -eq 0 ] && [ "$(nrows warn)" -eq 0 ]
   [ "$(img_steps core/fedora-44-netinst)" = "$(img_dir core/fedora-44-netinst)/provision/10-base.sh" ]
   not grep -rn '^anfs:' "$BATS_TEST_DIRNAME/../../../images"
   # the releases are core's own entries' pinned ones, for each arch, found with no network
@@ -156,10 +156,10 @@ build: {memory: 4096}"
   v e c
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"local/e ok"* ]]
+  [[ "$output" == *"local/e"$'\timage\tok\t'* ]]
   [[ "$output" == *"vars: is ignored on a from: image"* ]]
   [[ "$output" == *"user: is ignored on a from: image"* ]]
-  [[ "$output" == *"0 error(s), 2 warning(s)"* ]]
+  [ "$(nrows fail)" -eq 0 ] && [ "$(nrows warn)" -eq 2 ]
   v b l
   echo "$output"
   [ "$status" -ne 0 ]

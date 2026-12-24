@@ -383,7 +383,7 @@ cmd_init() {
   [[ -n "$name" ]] || name="${image##*/}"
   mach_name_ok "$name" || cli_usage_err "machine names are $PMM_NAME_RULE (--name)"
   [[ ! -e "$f" ]] || anfs_fail 73 "$f exists"
-  image_def_dir "$image" >/dev/null 2>&1 || warn "image '$image' is not defined here (pmm image list): pmm validate will say so"
+  image_def_dir "$image" >/dev/null 2>&1 || warn "image '$image' is not defined here (pmm image list): pmm validate machine will say so"
   cat > "$f" <<EOF
 # pmm.yml: the machines of this directory, in Compose's terms (pmm help projects). pmm up starts
 # them, pmm ps and pmm list show them, pmm down stops them; a machine here is <name> in this

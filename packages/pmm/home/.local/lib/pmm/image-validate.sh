@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
-# pmm library: checking image resources; the image validate command. Sourced by ~/.local/bin/pmm;
-# functions only. _v_err and _v_warn, and their counters, are validate.sh's.
+# pmm library: checking image resources; pmm validate image (cli_validate_image, the validate
+# group's: validate.sh's rows). Sourced by ~/.local/bin/pmm; functions only. _v_err and _v_warn,
+# and their counters, are validate.sh's.
+#
+# The ISO rule reads iso's catalog itself (anfs_iso_known, iso_sha256: lib/anfs/iso.sh), as it did:
+# asking iso (`iso validate <id>`) instead is a later step of anfs-g2buy. So are the rows that read
+# this host, not the image (a provisioner's or an installer's check, a proxmox or tart build's
+# host): they are warnings or fails of what a build here needs.
 
 # The ISO a root image names for <arch>: a release (<id>@<version>) in the catalog, whose entry
 # pins its sha256 (releases:, or a fixed entry's checksum)
@@ -59,9 +65,18 @@ _validate_proxmox() {
   return 0
 }
 
-# Check one image, printing its problems; adds to V_ERRORS / V_WARNINGS
+# Check one image, saying its problems (_v_err, _v_warn); its scratch files in a temp directory,
+# gone after: a validate writes nothing
 validate_image() {
-  local id="$1" dir yml backend from distro arch a f
+  local _vt rc=0
+  _vt=$(mktemp -d "${TMPDIR:-/tmp}/pmm-validate.XXXXXX")
+  _validate_image "$1" "$_vt" || rc=$?
+  rm -rf -- "$_vt"
+  return "$rc"
+}
+
+_validate_image() {
+  local id="$1" vt="$2" dir yml backend from distro arch a f
   dir=$(img_dir "$id")
   yml="$dir/image.yml"
   # yq missing is not the file's fault (anfs-5if9): "does not parse" would say it is
@@ -74,7 +89,7 @@ validate_image() {
 
   from=$(img_get "$id" .from)
   if [[ -n "$from" ]]; then
-    img_chain "$id" >/dev/null 2>"$PMM_STATE_HOME/.chain.err" || { _v_err "$(cat "$PMM_STATE_HOME/.chain.err")"; return; }
+    img_chain "$id" >/dev/null 2>"$vt/chain.err" || { _v_err "$(cat "$vt/chain.err")"; return; }
     for f in distro iso cloud_image base arch vars user installer; do
       [[ "$(yq -r "has(\"$f\")" "$yml")" != true ]] || _v_warn "$f: is ignored on a from: image (its root's applies)"
     done
@@ -118,12 +133,11 @@ validate_image() {
         if [[ ! -f "$dir/$f" ]]; then
           _v_err "no answer file: a $distro image installs with its own $f (pmm image new --copy copies a shipped image's)"
         else
-          local pub="$PMM_STATE_HOME/.validate.pub"
+          local pub="$vt/validate.pub"
           echo "ssh-ed25519 AAAA validate" > "$pub"
           tpl_load "$id" "$(img_arches "$id" | head -n1)" "$pub"
-          render "$dir/$f" > /dev/null 2>"$PMM_STATE_HOME/.render.err" ||
-            _v_err "$(sed 's/^pmm: //' "$PMM_STATE_HOME/.render.err") (image.yml's vars: sets none of that name)"
-          rm -f "$pub"
+          render "$dir/$f" > /dev/null 2>"$vt/render.err" ||
+            _v_err "$(sed 's/^pmm: //' "$vt/render.err") (image.yml's vars: sets none of that name)"
         fi
       fi
     else
@@ -184,39 +198,41 @@ validate_image() {
   return 0
 }
 
-# Validate one image silently; on failure print its errors to stderr
-validate_image_quiet() {
-  local out
-  V_ERRORS=0 V_WARNINGS=0
-  mkdir -p "$PMM_STATE_HOME"
-  out=$(validate_image "$1"; echo "rc:$V_ERRORS")
-  [[ "${out##*rc:}" == 0 ]] && return 0
-  printf '%s\n' "${out%rc:*}" | grep '  error' >&2
-  return 1
+# One image's rows. Usage: _pmm_v_image <id>
+_pmm_v_image() {
+  _v_begin "${_pmm_v_dir[$1]:-$1}" image "$(img_dir "$1" 2>/dev/null)/image.yml"
+  validate_image "$1" || true
+  _v_end
 }
 
-cmd_image_validate() {
-  local spec id total_e=0 total_w=0 out
-  local -a ids=()
-  mkdir -p "$PMM_STATE_HOME"
+# image build's, image new's: image <id> in this process (the images' catalog loaded), the rows not
+# ok on stderr; 1 on a fail
+validate_image_quiet() {
+  _pmm_v_lib
+  _ANFS_V_ROWS=() _ANFS_V_N=()
+  _pmm_v_image "$1"
+  _pmm_v_said "validate image"
+  (( ${_ANFS_V_N[fail]:-0} == 0 ))
+}
+
+# `pmm validate image [image|DIR...]`: those named, or every one; the images' catalog loaded for
+# it (a git hook runs each kind in one process: validate machine loads the machines' again)
+cli_validate_image() {
+  local spec id
+  local -a ids=() dirs=()
+  [[ "${ANFS_SRC_KIND:-}" == images ]] || load_images
+  for spec in "$@"; do ! pmm_v_is_path "$spec" || dirs+=("${spec/#\~/$HOME}"); done
+  (( ${#dirs[@]} == 0 )) || pmm_v_dirs image.yml "${dirs[@]}"
   if [[ $# -eq 0 ]]; then
     while IFS= read -r id; do ids+=("$id"); done < <(effective_ids)
   else
-    for spec in "$@"; do ids+=("$(img_canon_or_die "$spec")"); done
+    for spec in "$@"; do
+      if pmm_v_is_path "$spec"; then id="${REPLY_IDS[0]}"; REPLY_IDS=("${REPLY_IDS[@]:1}")
+      else id=$(img_canon_or_die "$spec")
+      fi
+      ids+=("$id")
+    done
   fi
-  [[ ${#ids[@]} -gt 0 ]] || { echo "No images to validate"; return 0; }
-  for id in "${ids[@]}"; do
-    V_ERRORS=0 V_WARNINGS=0
-    out=$(validate_image "$id"; echo "rc:$V_ERRORS:$V_WARNINGS")
-    local counts="${out##*rc:}"
-    out="${out%rc:*}"
-    total_e=$((total_e + ${counts%%:*}))
-    total_w=$((total_w + ${counts##*:}))
-    if [[ -n "${out//[$'\n']/}" ]]; then echo "$id"; printf '%s' "$out"
-    else echo "$id ok"
-    fi
-  done
-  rm -f "$PMM_STATE_HOME"/.chain.err "$PMM_STATE_HOME"/.render.err
-  echo "${#ids[@]} image(s): $total_e error(s), $total_w warning(s)"
-  [[ $total_e -eq 0 ]]
+  for id in ${ids[@]+"${ids[@]}"}; do _pmm_v_image "$id"; done
+  return 0
 }

@@ -61,18 +61,18 @@ setup() {
   mach_find rails;      [ "$M_ID" = lgat/rails ]      # a bare name: the higher-priority source's
   mach_find cnfs-dev;   [ "$M_ID" = cnfs/box ]
   mach_find lgat-solana; [ "$M_ID" = lgat/lgat-solana ]
-  run cmd_validate cnfs/rails
+  run pmm_validate machine cnfs/rails
   [ "$status" -eq 0 ]
-  run cmd_validate cnfs-rails
+  run pmm_validate machine cnfs-rails
   [ "$status" -eq 0 ]
-  [[ "$output" == *"cnfs/rails ok"* ]]
-  run cmd_validate cnfs/bad
+  [[ "$output" == *"cnfs/rails"$'\tmachine\tok\t'* ]]
+  run pmm_validate machine cnfs/bad
   [ "$status" -ne 0 ]
   [[ "$output" == *"name: 'images'"* ]]
   printf 'machines:\n  m: {image: deb, name: x}\n' > "$T/pmm.yml"
   # a pmm.yml's machine is named by its key
   cd "$T"; load_machines
-  run cmd_validate m
+  run pmm_validate machine m
   [ "$status" -ne 0 ]
   [[ "$output" == *"name: is a source's machine's"* ]]
   rm "$T/pmm.yml"; cd "$HOME"; load_machines
@@ -95,7 +95,7 @@ setup() {
   run mach_find solana
   [ "$status" -ne 0 ]
   [[ "$output" == *"lgat/solana: in an explicit source"* ]]
-  run cmd_validate lgat-solana
+  run pmm_validate machine lgat-solana
   [ "$status" -eq 0 ]
   PMM_INSTALL=create run cli_run install lgat/solana
   [ "$status" -eq 0 ]
@@ -130,9 +130,9 @@ setup() {
   load_machines
   [ "$(mach_size local/n1)" = big ]
   [ "$(mach_setting local/n1 memory)" = 16G ]
-  run cmd_validate n1
+  run pmm_validate machine n1
   [ "$status" -eq 0 ]
-  run cmd_validate n2
+  run pmm_validate machine n2
   [ "$status" -ne 0 ]
   [[ "$output" == *"memory 4G is below nas's minimum of 8G"* ]]
 }
@@ -142,10 +142,10 @@ setup() {
   machine "$PMM_MACHINES_HOME/bad" "$(printf 'image: nope\ndrives: []\nmemory: lots\nports: [http]\nsize: huge\ndisk: 40')"
   machine "$PMM_MACHINES_HOME/none" "cpus: 2"
   load_machines
-  run cmd_validate ok
+  run pmm_validate machine ok
   [ "$status" -eq 0 ]
-  [[ "$output" == *"local/ok ok"* ]]
-  run cmd_validate bad
+  [[ "$output" == *"local/ok"$'\tmachine\tok\t'* ]]
+  run pmm_validate machine bad
   [ "$status" -ne 0 ]
   [[ "$output" == *"drives: is not a machine setting"* ]]
   [[ "$output" == *"image 'nope' not found"* ]]
@@ -153,10 +153,10 @@ setup() {
   [[ "$output" == *"ports: 'http' is not host:guest"* ]]
   [[ "$output" == *"size 'huge' not found (machines/sizes.yml in a source)"* ]]
   [[ "$output" == *"disk '40'"* ]]
-  run cmd_validate none
+  run pmm_validate machine none
   [[ "$output" == *"image: is required"* ]]
-  run cmd_validate
-  [[ "$output" == *"3 machine(s):"* ]]
+  run pmm_validate machine
+  [ "$(cut -f1 <<< "$output" | sort -u | wc -l | tr -d ' ')" -eq 3 ]
 }
 
 @test "sizes: profile:, machine.profile and profiles.yml were their names: validate says what replaced them" {
@@ -164,21 +164,21 @@ setup() {
   machine "$PMM_MACHINES_HOME/old" "$(printf 'image: deb\nprofile: small')"
   machine "$PMM_MACHINES_HOME/s" "$(printf 'image: deb\nsize: small')"
   load_machines
-  run cmd_validate old
+  run pmm_validate machine old
   [ "$status" -ne 0 ]
   [[ "$output" == *"profile: is now size: (a named size"* ]]
   # a size only an old profiles.yml defines: the rename is said, not a size gone missing
-  run cmd_validate s
+  run pmm_validate machine s
   [ "$status" -ne 0 ]
   [[ "$output" == *"size 'small' not found: ~/"*"/profiles.yml is now sizes.yml (rename it)"* ]]
   mv "$PMM_MACHINES_HOME/profiles.yml" "$PMM_MACHINES_HOME/sizes.yml"
-  run cmd_validate s
+  run pmm_validate machine s
   [ "$status" -eq 0 ]
   [ "$(mach_setting local/s cpus)" = 1 ]
   # an image's machine.profile is machine.size now
   image "$PMM_IMAGES_HOME/olds" "$(printf 'distro: debian\narch: [arm64]\niso: {arm64: t-arm64}\nmachine: {profile: small}')"
   load_images
-  run cmd_image_validate olds
+  run pmm_validate image olds
   [ "$status" -ne 0 ]
   [[ "$output" == *"machine.profile: is now machine.size"* ]]
 }
@@ -190,7 +190,7 @@ setup() {
   load_machines
   PMM_INSTALL=validate run cmd_install acme/
   [ "$status" -eq 0 ]
-  [[ "$output" == *"2 machine(s): 0 error(s)"* ]]
+  [ "$(nrows ok)" -eq 2 ] && [ "$(nrows fail)" -eq 0 ]
   not grep -q qemu "$PMM_CALLS"
   PMM_INSTALL=create run cli_run install -y acme/
   [ "$status" -eq 0 ]
@@ -245,7 +245,7 @@ setup() {
   [ "$(image_def_dir app)" = "$HOME/.local/share/anfs/sources/acme/anfs/machines/images/app" ]
   # a machine.yml in one of them is refused by validate, and nothing makes a machine of the name
   machine "$T/srcs/acme/machines/images" "image: deb"
-  run cmd_validate acme/images
+  run pmm_validate machine acme/images
   [ "$status" -ne 0 ]
   [[ "$output" == *"the name 'images'"* ]]
   PMM_INSTALL=create run cli_run install images

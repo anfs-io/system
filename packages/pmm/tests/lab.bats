@@ -109,9 +109,9 @@ kvm_param() { mkdir -p "$PMM_SYS_MODULE/$1/parameters"; echo "$2" > "$PMM_SYS_MO
   machine "$PMM_MACHINES_HOME/bad" "$(printf 'image: deb\nnested: yes please')"
   machine "$PMM_MACHINES_HOME/plain" "image: deb"
   load_machines
-  run cmd_validate pve
+  run pmm_validate machine pve
   [ "$status" -eq 0 ]
-  run cmd_validate bad
+  run pmm_validate machine bad
   [ "$status" -ne 0 ]
   [[ "$output" == *"nested 'yes please' (true or false)"* ]]
   run cli_run show pve
@@ -205,12 +205,12 @@ kvm_param() { mkdir -p "$PMM_SYS_MODULE/$1/parameters"; echo "$2" > "$PMM_SYS_MO
   machine "$PMM_MACHINES_HOME/map" "$(printf 'image: deb\ndisks: {osd: 20G}')"
   machine "$PMM_MACHINES_HOME/bad" "$(printf 'image: deb\ndisks:\n  - 20G\n  - {size: 20G}\n  - {name: Osd, size: 20G}\n  - {name: a, size: 20}\n  - {name: b, size: 1G, format: vmdk}\n  - {name: c, size: 1G, bus: scsi}\n  - {name: d, size: 1G}\n  - {name: d, size: 2G}\n  - {name: abcdefghijklmnopqrstu, size: 1G}\n  - {name: e}')"
   load_machines
-  run cmd_validate ok
+  run pmm_validate machine ok
   echo "$output"
   [ "$status" -eq 0 ]
-  run cmd_validate map
+  run pmm_validate machine map
   [[ "$output" == *"disks: is a list"* ]]
-  run cmd_validate bad
+  run pmm_validate machine bad
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"disks: '20G' is not a map: {name, size, format}"* ]]

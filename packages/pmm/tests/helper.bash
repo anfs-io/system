@@ -77,6 +77,20 @@ _setup_home() {
 
 # A machine suite: the machines' catalog, and no VM boots. ssh answers at once, a stop is a
 # kill, and the build a create asks for is only logged
+# pmm validate <kind> as the command line runs it (the validate group's: core's validate.sh): every
+# row, tab-separated (no terminal), exit 1 on a fail. Usage: run pmm_validate machine|image|network [name...]
+pmm_validate() {
+  local subject="$1"
+  shift
+  CLI_COMMAND="validate $subject"
+  [[ -n "${CLI_TABLE[$CLI_COMMAND]:-}" ]] || _cli_table_declare "$CLI_COMMAND" "$_CLI_VALIDATE_TABLE"
+  case "$subject" in installed|config) ;; *) subject="kind:$subject" ;; esac
+  _cli_validate "$subject" "$@"
+}
+
+# How many of pmm_validate's rows have status <ok|warn|fail|skip>. Usage: [ "$(nrows fail)" -eq 2 ]
+nrows() { grep -c $'\t'"$1"$'\t' <<< "$output" || true; }
+
 setup_pmm() {
   _setup_home
   wait_ssh() { return 0; }

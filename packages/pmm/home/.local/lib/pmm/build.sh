@@ -133,7 +133,7 @@ cmd_image_build() {
   local id a
   for arg in "${specs[@]}"; do
     id=$(img_canon_or_die "$arg")
-    validate_image_quiet "$id" || anfs_die_next "pmm image validate $id" "$id does not validate"
+    validate_image_quiet "$id" || anfs_die_next "pmm validate image $id" "$id does not validate"
     a=$(img_pick_arch "$id" "$arch")
     build_one "$id" "$a" "$force" "$console"
     $test && test_one "$id" "$a"
@@ -159,7 +159,7 @@ build_one() {
   case $rc in
     0) ;;
     1) die "$id: its parent has no $arch build" ;;
-    *) anfs_die_next "pmm image validate $id" "$id: no build key" ;;
+    *) anfs_die_next "pmm validate image $id" "$id: no build key" ;;
   esac
   if ! $force && build_present "$name" "$arch" "$key" "$(img_backend "$id")"; then
     # the build is there, whichever record names it: the key is everything that went into it

@@ -23,15 +23,15 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   machine "$PMM_MACHINES_HOME/gone" "media: [$T/nope.iso]"
   machine "$PMM_MACHINES_HOME/unknown" "media: [nope]"
   load_machines
-  run cmd_validate none
+  run pmm_validate machine none
   [ "$status" -ne 0 ]
   [[ "$output" == *"image: is required (or media:"* ]]
-  run cmd_validate blank
+  run pmm_validate machine blank
   [ "$status" -eq 0 ]
-  run cmd_validate gone
+  run pmm_validate machine gone
   [ "$status" -eq 0 ]
-  [[ "$output" == *"warning  media: $T/nope.iso is not a file here"* ]]
-  run cmd_validate unknown
+  [[ "$output" == *$'\twarn\t'"media: $T/nope.iso is not a file here"* ]]
+  run pmm_validate machine unknown
   [ "$status" -ne 0 ]
   [[ "$output" == *"'nope' is not a file or an ISO in the catalog"* ]]
 }

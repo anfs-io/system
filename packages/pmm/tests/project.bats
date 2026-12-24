@@ -103,7 +103,7 @@ EOF
   # name: is a word
   project "$P" "$(printf 'name: Bad.Name\nmachines: {web: {image: deb}}')"
   in_dir "$P"
-  run cli_run validate
+  run pmm_validate machine
   [ "$status" -ne 0 ]
   [[ "$output" == *"name 'Bad.Name': lowercase letters, digits"* ]]
 }
@@ -112,7 +112,7 @@ EOF
   fix_provisioner
   project "$P" "$(printf 'machines:\n  web:\n    image: deb\n    gui: big\n    colour: red\n    provision:\n      - fix: nope.fix\n      - nothing.sh\n      - ansible: site.yml\n  Bad:\n    image: deb')"
   in_dir "$P"
-  run cli_run validate
+  run pmm_validate machine
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"pmm.yml ok"* ]]
@@ -125,7 +125,7 @@ EOF
   # the same entry as a source's machine.yml says the same
   machine "$PMM_MACHINES_HOME/web" "$(printf 'image: deb\ngui: big\ncolour: red')"
   cd "$T"; load_machines
-  run cli_run validate web
+  run pmm_validate machine web
   [[ "$output" == *"colour: is not a machine setting"* ]]
   [[ "$output" == *"gui 'big' (window, vnc or none)"* ]]
   # what check prints is the provisioner's problem
@@ -133,24 +133,24 @@ EOF
   : > "$P/nope.fix"
   project "$P" "$(printf 'machines:\n  web:\n    image: deb\n    provision: [{fix: nope.fix}]')"
   in_dir "$P"
-  run cli_run validate web
+  run pmm_validate machine web
   [[ "$output" == *"the fix provisioner is not ready: fixer 2.0"* ]]
   rm "$FIX/missing"
-  run cli_run validate
+  run pmm_validate machine
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"$PMM_PROJECT/web ok"* ]]
   # the file's own shape
   project "$P" "$(printf 'machine:\n  web: {image: deb}')"
   in_dir "$P"
-  run cli_run validate
+  run pmm_validate machine
   [ "$status" -ne 0 ]
   [[ "$output" == *"machine: is not a pmm.yml key (name machines networks, or an x- extension)"* ]]
   [[ "$output" == *"machines: is empty or missing"* ]]
   # Compose's keys: x- extensions anywhere, the old keys named for what replaced them
   project "$P" "$(printf 'x-common: &c {cpus: 2}\nmachines:\n  web: {image: deb, x-note: hi, shares: [.], environment: [NOPE], depends_on: [ghost, web]}')"
   in_dir "$P"
-  run cli_run validate
+  run pmm_validate machine
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" != *"x-note"* && "$output" != *"x-common"* ]]
@@ -311,7 +311,7 @@ lab-zed source/lab" ]
   mkdir -p "$P/data" "$T/here" "$T/srcs/one" "$T/srcs/two"
   project "$P" "$(printf 'machines:\n  q: {image: deb, volumes: ["./:/work", {source: ./data, target: /srv/data, read_only: true}, "%s/*:/src:ro"]}\n  m: {image: mac, volumes: [".:/Users/owner/work"]}' "$T/srcs")"
   in_dir "$P"
-  run cli_run validate
+  run pmm_validate machine
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" != *"is not a directory"* ]]
@@ -340,7 +340,7 @@ lab-zed source/lab" ]
   # what is not HOST:GUEST, a relative guest path, a named volume
   project "$P" "$(printf 'machines:\n  q: {image: deb, volumes: [".", "./:work", "cache:/cache"]}')"
   in_dir "$P"
-  run cli_run validate
+  run pmm_validate machine
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"volumes: '.' is not HOST:GUEST[:ro]"* ]]

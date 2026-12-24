@@ -226,7 +226,7 @@ local_ssh() {
   [ "$status" -eq 2 ]
   [[ "$output" == *"provision/20-x.fix: its fingerprint names $T/nosuch, which is not there"* ]]
   # validate reads a fingerprint as the key does: what passes it has a key
-  run cmd_image_validate d
+  run pmm_validate image d
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"provision/20-x.fix: its fingerprint names $T/nosuch, which is not there"* ]]
@@ -235,7 +235,7 @@ local_ssh() {
   [[ "$output" == *"does not validate"* ]]
   not grep -q qemu-system "$PMM_CALLS"
   rm "$FIX/extra"
-  run cmd_image_validate d
+  run pmm_validate image d
   [ "$status" -eq 0 ]
   # the step first: one that names nothing, or something else, would leave the step out of the key
   for body in ':' 'echo "$ANFS_IMAGE_DIR/image.yml"'; do
@@ -245,7 +245,7 @@ local_ssh() {
     run build_key local/d arm64
     [ "$status" -eq 2 ]
     [[ "$output" == *"provision/20-x.fix: its fingerprint does not name the step first"* ]]
-    run cmd_image_validate d
+    run pmm_validate image d
     [ "$status" -ne 0 ]
     [[ "$output" == *"provision/20-x.fix: its fingerprint does not name the step first"* ]]
   done
@@ -259,11 +259,11 @@ local_ssh() {
   run build_key local/d arm64
   [ "$status" -eq 2 ]
   [[ "$output" == *"provision/20-x.fix: the .fix provisioner's fingerprint failed"* ]]
-  run cmd_image_validate d
+  run pmm_validate image d
   [[ "$output" == *"provision/20-x.fix: its fingerprint failed"* ]]
   cp "$T/fix.bad" "$PMM_CONFIG_HOME/provisioners/fix"
   run build_key local/d arm64
-  run cmd_image_validate d
+  run pmm_validate image d
   [ "$status" -ne 0 ]
   [[ "$output" == *"provision/20-x.fix: bad step: no hosts"* ]]
   run cmd_image_build d
@@ -281,7 +281,7 @@ local_ssh() {
   mkdir -p "$d/provision/roles"; echo x > "$d/provision/roles/main.yml"
   echo 'ansible is not installed (ppm install stack/ansible)' > "$FIX/missing"
   load_images
-  run cmd_image_validate d
+  run pmm_validate image d
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"provision/50-site.yml: nothing provides .yml steps: install the package that does"* ]]
@@ -289,7 +289,7 @@ local_ssh() {
   [[ "$output" == *".fix steps: ansible is not installed (ppm install stack/ansible)"* ]]
   [[ "$output" == *"provision/30-empty.fix is empty"* ]]
   [[ "$output" != *"roles"* ]]
-  [[ "$output" == *"3 error(s), 1 warning(s)"* ]]
+  [ "$(nrows fail)" -eq 3 ] && [ "$(nrows warn)" -eq 1 ]
   # and nothing is built from it
   run cmd_image_build d
   [ "$status" -ne 0 ]
@@ -297,9 +297,9 @@ local_ssh() {
   not grep -q qemu-system "$PMM_CALLS"
   # check says nothing: only what nothing provides is left
   rm "$FIX/missing" "$d/provision/README" "$d/provision/50-site.yml"
-  run cmd_image_validate d
+  run pmm_validate image d
   [ "$status" -eq 0 ]
-  [[ "$output" == *"0 error(s), 1 warning(s)"* ]]
+  [ "$(nrows fail)" -eq 0 ] && [ "$(nrows warn)" -eq 1 ]
 }
 
 @test "steps of mixed provisioners run in name order; a .sh step sees ANFS_IMAGE_* and none of the host's" {
@@ -368,7 +368,7 @@ commit() { git -C "$T/srcs/$1" add -A && git -C "$T/srcs/$1" -c user.name=t -c u
   d="$PMM_IMAGES_HOME/d"
   echo 'sources: host' > "$d/provision/50-toolkit.anfs"
   load_images
-  run cmd_image_validate d
+  run pmm_validate image d
   echo "$output"
   [ "$status" -eq 0 ]
   k1=$(build_key local/d arm64)
@@ -390,7 +390,7 @@ commit() { git -C "$T/srcs/$1" add -A && git -C "$T/srcs/$1" -c user.name=t -c u
   echo three > "$T/srcs/s1/f"; commit s1 three
   [ "$(build_key local/d arm64)" = "$k4" ]
   echo 'sources: sideways' > "$d/provision/50-toolkit.anfs"
-  run cmd_image_validate d
+  run pmm_validate image d
   [ "$status" -ne 0 ]
   [[ "$output" == *"provision/50-toolkit.anfs: anfs: 50-toolkit.anfs: sources must be host or pushed (or a list of sources), not 'sideways'"* ]]
 }

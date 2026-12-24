@@ -43,10 +43,10 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   network brsub "$(printf 'kind: bridged\nsubnet: 10.9.0.0/24')"
   network averylongname "$(printf 'kind: isolated\nsubnet: 10.99.0.0/24')"
   load_machines
-  run cmd_validate
+  run pmm_validate network
   echo "$output"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"network local/lan ok"* ]]
+  [[ "$output" == *"local/lan"$'\tnetwork\tok\t'* ]]
   [[ "$output" == *"kind 'routed'"* ]]
   [[ "$output" == *"vlan: is not a network setting"* ]]
   [[ "$output" == *"subnet 10.20.0.0/24 is also local/lab's"* ]]
@@ -54,7 +54,8 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [[ "$output" == *"interface: is required for a bridged network"* ]]
   [[ "$output" == *"subnet: a bridged network's addresses are the LAN's"* ]]
   [[ "$output" == *"at most 11 characters"* ]]
-  [[ "$output" == *"0 machine(s), 7 network(s)"* ]]
+  # the networks alone: pmm validate machine is the machines'
+  [ "$(cut -f1 <<< "$output" | sort -u | wc -l | tr -d ' ')" -eq 7 ]
 }
 
 @test "install: a nat network is defined in libvirt, started, set to autostart, and its bridge allowed" {
@@ -168,7 +169,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   # a machine's resource names one like any other
   machine "$PMM_MACHINES_HOME/web1" "$(printf 'image: deb\nnetworks: {lab: {ipv4_address: 10.20.0.11}, lan: null}')"
   load_machines
-  run cmd_validate web1
+  run pmm_validate machine web1
   echo "$output"
   [ "$status" -eq 0 ]
   PMM_INSTALL=create run cli_run install web1
@@ -239,7 +240,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   machine "$PMM_MACHINES_HOME/a" "$(printf 'image: deb\nnetworks: {lab: {ipv4_address: 10.20.0.11}}')"
   machine "$PMM_MACHINES_HOME/b" "$(printf 'image: deb\nnetworks: {lab: {ipv4_address: 10.20.0.11}}')"
   load_machines
-  run cmd_validate bad
+  run pmm_validate machine bad
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"networks: 'nope' not found"* ]]
@@ -247,12 +248,12 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [[ "$output" == *"mac_address 'XX'"* ]]
   [[ "$output" == *"networks.lab.vlan: is not a machine's network setting"* ]]
   [[ "$output" == *"lan is bridged"* ]]
-  run cmd_validate twice
+  run pmm_validate machine twice
   [[ "$output" == *"lab is listed twice"* ]]
-  run cmd_validate shape
+  run pmm_validate machine shape
   [[ "$output" == *"networks: a list holds names"* ]]
   # the old key is not read: validate names what replaced it
-  run cmd_validate old
+  run pmm_validate machine old
   [ "$status" -ne 0 ]
   [[ "$output" == *"interfaces: is now networks: (a list of names, or name: {ipv4_address, mac_address}, as Compose's)"* ]]
   PMM_INSTALL=create cli_run install a >/dev/null
@@ -261,7 +262,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [[ "$output" == *"10.20.0.11 on lab is another machine's"* ]]
   # with no backend, a machine on a network does not validate
   PMM_NET_BACKEND=none
-  run cmd_validate a
+  run pmm_validate machine a
   [ "$status" -ne 0 ]
   [[ "$output" == *"Linux only so far"* ]]
 }
@@ -318,7 +319,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   lab
   PMM_INSTALL=validate run cli_run "network install" lab
   [ "$status" -eq 0 ]
-  [[ "$output" == *"local/lab ok"* ]]
+  [[ "$output" == *"local/lab"$'\tmachine\tok\t'* ]]
   run cli_run "network install" lab
   [ "$status" -eq 0 ]
   [ "$(net_status lab)" = active ]
@@ -336,7 +337,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
     '  b: {image: deb, networks: [back]}' 'networks:' '  back: {kind: isolated, subnet: 10.30.0.0/24}' \
     '  lan: {external: true}' '  out: {external: true, name: nope}' > "$P/pmm.yml"
   cd "$P" && load_machines
-  run cli_run validate
+  run pmm_validate machine
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"networks.out: the host network 'nope' is not here"* ]]
@@ -344,7 +345,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
     '  b: {image: deb, networks: [back]}' '  c: {image: deb, networks: [lab]}' 'networks:' \
     '  back: {kind: isolated, subnet: 10.30.0.0/24}' '  lan: {external: true}' > "$P/pmm.yml"
   load_machines
-  run cli_run validate
+  run pmm_validate machine
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"networks: 'lab' is not one of the file's networks:"* ]]
@@ -352,7 +353,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
     '  b: {image: deb, networks: [back]}' 'networks:' '  back: {kind: isolated, subnet: 10.30.0.0/24}' \
     '  lan: {external: true}' > "$P/pmm.yml"
   load_machines
-  run cli_run validate
+  run pmm_validate machine
   echo "$output"
   [ "$status" -eq 0 ]
   PMM_INSTALL=create run cli_run install a b
@@ -372,8 +373,8 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   # a project's machine whose address changed: validate warns, up moves the reservation
   sed -i.bak 's/10.30.0.5/10.30.0.20/' "$P/pmm.yml"
   load_machines
-  run cli_run validate a
-  [[ "$output" == *"warning  networks: myproject_back: 10.30.0.5 -> 10.30.0.20, against myproject/a's interfaces: applies at the next up"* ]]
+  run pmm_validate machine a
+  [[ "$output" == *$'\twarn\t'"networks: myproject_back: 10.30.0.5 -> 10.30.0.20, against myproject/a's interfaces: applies at the next up"* ]]
   run cli_run up a
   echo "$output"
   [[ "$output" == *"myproject/a: myproject_back 10.30.0.5 "*" -> 10.30.0.20 "* ]]
@@ -403,11 +404,11 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [ "$(state_get nas '.interfaces[0].address')" = 10.20.0.2 ]
   machine "$PMM_MACHINES_HOME/nas" "$(printf 'image: deb\nnetworks:\n  lab:\n    ipv4_address: 10.20.0.20\n  ring:\n    ipv4_address: 10.41.0.20')"
   load_machines
-  run cmd_validate nas
+  run pmm_validate machine nas
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"warning  networks: lab: 10.20.0.2 -> 10.20.0.20, against nas's interfaces: applies at the next up"* ]]
-  [[ "$output" == *"warning  networks: added ring 10.41.0.20, against nas's interfaces: applies at the next up"* ]]
+  [[ "$output" == *$'\twarn\t'"networks: lab: 10.20.0.2 -> 10.20.0.20, against nas's interfaces: applies at the next up"* ]]
+  [[ "$output" == *$'\twarn\t'"networks: added ring 10.41.0.20, against nas's interfaces: applies at the next up"* ]]
   : > "$PMM_CALLS"
   run cli_run up nas
   echo "$output"
@@ -430,8 +431,8 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [[ "$output" == *$'\nInterfaces:\n  - lab 10.20.0.20 '"$mac0"$'\n  - ring 10.41.0.20 '"$mac1"* ]]
   cli_run down nas >/dev/null
   # agreeing now: nothing to say, nothing reserved again
-  run cmd_validate nas
-  [[ "$output" == *"0 error(s), 0 warning(s)"* ]]
+  run pmm_validate machine nas
+  [ "$(nrows fail)" -eq 0 ] && [ "$(nrows warn)" -eq 0 ]
   : > "$PMM_CALLS"
   run cli_run up nas
   [[ "$output" != *"nas: "*" -> "* && "$output" != *"added"* ]]
@@ -448,8 +449,8 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   # the order changed: create (install) brings a stopped machine to its resource too
   machine "$PMM_MACHINES_HOME/nas" "$(printf 'image: deb\nnetworks: [ring, lab]')"
   load_machines
-  run cmd_validate nas
-  [[ "$output" == *"warning  networks: order: ring, lab, against nas's interfaces"* ]]
+  run pmm_validate machine nas
+  [[ "$output" == *$'\twarn\t'"networks: order: ring, lab, against nas's interfaces"* ]]
   PMM_INSTALL=create run cli_run install nas
   echo "$output"
   [ "$status" -eq 0 ]
@@ -458,8 +459,8 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [ "$(state_get nas '.interfaces[1].address')" = 10.20.0.2 ]
   machine "$PMM_MACHINES_HOME/nas" "$(printf 'image: deb\nnetworks: [ring]')"
   load_machines
-  run cmd_validate nas
-  [[ "$output" == *"warning  networks: removed lab 10.20.0.2, against nas's interfaces: applies at the next up"* ]]
+  run pmm_validate machine nas
+  [[ "$output" == *$'\twarn\t'"networks: removed lab 10.20.0.2, against nas's interfaces: applies at the next up"* ]]
   : > "$PMM_CALLS"
   run cli_run up nas
   echo "$output"
@@ -472,7 +473,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   # while it runs, validate says the change waits for a down
   machine "$PMM_MACHINES_HOME/nas" "$(printf 'image: deb\nnetworks: [ring, lab]')"
   load_machines
-  run cmd_validate nas
+  run pmm_validate machine nas
   [[ "$output" == *"added lab, against nas's interfaces: applies at the next up after pmm down"* ]]
 }
 
@@ -512,12 +513,12 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   network badip "$(printf 'kind: nat\nsubnet: 10.45.0.0/24\ndns: false\ndns_servers: [10.45.0.300]')"
   network br "$(printf 'kind: bridged\ninterface: br0\ndns: false')"
   load_machines
-  run cli_run validate
+  run pmm_validate network
   echo "$output"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"network local/ok ok"* ]]
-  [[ "$output" == *"network local/one ok"* ]]
-  [[ "$output" == *"network local/yes ok"* ]]
+  [[ "$output" == *"local/ok"$'\tnetwork\tok\t'* ]]
+  [[ "$output" == *"local/one"$'\tnetwork\tok\t'* ]]
+  [[ "$output" == *"local/yes"$'\tnetwork\tok\t'* ]]
   [[ "$output" == *"dns 'off': true (libvirt's dnsmasq answers DNS on the host address, the default) or false"* ]]
   [[ "$output" == *"dns_servers: is for dns: false"* ]]
   [[ "$output" == *"dns_servers: '10.45.0.300' is not an IPv4 address"* ]]
@@ -526,7 +527,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   mkdir -p "$P"
   printf '%s\n' 'machines:' '  a: {image: deb, networks: [ok]}' 'networks:' '  ok: {external: true, dns: false}' > "$P/pmm.yml"
   cd "$P" && load_machines
-  run cli_run validate
+  run pmm_validate machine
   [ "$status" -ne 0 ]
   [[ "$output" == *"networks.ok: an external network is the host's: its settings are its own"* ]]
 }
@@ -584,9 +585,9 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
     s|^(      <range .*/>)$|$1\n      <host mac=\x27$ENV{M}\x27 name=\x27pve1.pve\x27 ip=\x2710.40.0.11\x27/>|' "$x"
   sed -i.bak 's/name: pve_mgmt}/name: pve_mgmt, dns: false}/' "$P/pmm.yml"
   load_machines
-  run cli_run validate
+  run pmm_validate machine
   echo "$output"
-  [[ "$output" == *"warning  networks.mgmt.dns: DNS libvirt's -> off (DHCP names 10.40.0.1): applies at the next up, which restarts pve_mgmt (its DHCP is down a moment); not while machines on it run (pve/pve1): pmm down them first"* ]]
+  [[ "$output" == *$'\twarn\t'"networks.mgmt.dns: DNS libvirt's -> off (DHCP names 10.40.0.1): applies at the next up, which restarts pve_mgmt (its DHCP is down a moment); not while machines on it run (pve/pve1): pmm down them first"* ]]
   n=$(grep -c "net-define" "$PMM_CALLS")
   run cli_run up pve1
   echo "$output"
@@ -595,7 +596,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [ "$(grep -c "net-define" "$PMM_CALLS")" -eq "$n" ]
   not grep -q dns "$x"
   cli_run down pve1 >/dev/null
-  run cli_run validate
+  run pmm_validate machine
   [[ "$output" == *"applies at the next up, which restarts pve_mgmt (its DHCP is down a moment)"* ]]
   [[ "$output" != *"pmm down them first"* ]]
   : > "$PMM_CALLS"
@@ -615,7 +616,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [[ "$calls" == "net-define net-destroy net-start"* ]]
   [ "$(cat "$VIRSH_STUB/pmm-pve_mgmt.state")" = active ]
   [ "$(state_get pve/pve1 '.interfaces[0].mac + " " + .interfaces[0].address')" = "$mac 10.40.0.11" ]
-  run cli_run validate
+  run pmm_validate machine
   [[ "$output" != *"DNS"* ]]
   # a second up: nothing changes
   cli_run down pve1 >/dev/null

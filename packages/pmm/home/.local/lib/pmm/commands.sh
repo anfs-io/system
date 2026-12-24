@@ -99,10 +99,37 @@ the plan comes before the question." --changes \
   --example "pmm rm -n web1  # what would go"
 cli_cmd path "Print the resource directory" --arg "machine" --grant read --result text
 cli_cmd cd "Change to a machine resource (requires the pmm shell function)" --arg "[machine]"
-cli_cmd validate "Check resources (all if none given); up runs it first
+# The validate group's (cli_standard; the rules: validate.sh, image-validate.sh, network.sh): its
+# kinds machine and image, and network, pmm's config (networks.yml), no kind of the register
+CLI_VALIDATE_KINDS="machine image network"
+CLI_VALIDATE_HELP[machine]="Machines against their rules: machine.yml or a pmm.yml; up runs it first
 
-Check resources (all if none given; in a project, its pmm.yml and
-its machines); up runs it first" --arg "[machine...]" --grant read --result messages
+Each machine named (a name, <org>/<name>, a project's, or a checkout's
+by its directory: /, ., ~), or every one (in a project: its pmm.yml and
+its machines): the settings' shapes, names, keys, sizes, the image,
+media, disks, volumes, provision steps, user_data, networks. up, run and
+install run it first and refuse on a fail."
+CLI_VALIDATE_ARG[machine]="[machine...]"
+CLI_VALIDATE_EXAMPLES[machine]="pmm validate  # every machine
+pmm validate machine lgat-solana
+pmm validate machine ./machines/web --json  # a checkout's machine"
+CLI_VALIDATE_HELP[image]="Images against their rules: image.yml, from:, the ISO; build runs it first
+
+Each image named (a name, <org>/<name>, or a checkout's by its
+directory: /, ., ~), or every one: image.yml, its from: chain, its root
+(an ISO or cloud image a release of iso's catalog with a pinned sha256,
+an answer file that renders, an installer), its provision steps and
+build:. image build runs it first and refuses on a fail."
+CLI_VALIDATE_ARG[image]="[image...]"
+CLI_VALIDATE_EXAMPLES[image]="pmm validate image debian-13
+pmm validate image ./images/router --json  # a checkout's image"
+CLI_VALIDATE_HELP[network]="Networks against their rules: networks.yml's (pmm's config)
+
+Each network named, or every one networks.yml defines: its kind,
+subnet (no other network's), interface, domain and dns. network install
+runs it first and refuses on a fail."
+CLI_VALIDATE_ARG[network]="[network...]"
+CLI_VALIDATE_EXAMPLES[network]="pmm validate network lab"
 cli_cmd init "Write a starter pmm.yml here: one machine, the other keys commented" \
   --opt "--name NAME: The machine's name (default: the image's)" --arg "[image]"
 cli_group snapshot "Saved copies of a machine's disk"
@@ -188,7 +215,6 @@ cli_cmd "image prune" "Delete superseded builds nothing is on" --opt "-y --yes: 
 cli_cmd "image path" "Print the resource directory" \
   --opt "--disk: The built disk instead" --opt "--arch ARCH: Of that architecture" --arg "image" --grant read --result text
 cli_cmd "image cd" "Change to an image resource (requires the pmm shell function)" --arg "[image]"
-cli_cmd "image validate" "Check resources (all if none given); build runs it first" --arg "[image...]" --grant read --result messages
 cli_group network "Networks machines are on: names, fixed addresses, bridges (Linux)"
 cli_cmd "network list" "Networks: NETWORK STATUS KIND SUBNET MACHINES" --alias ls \
   --table "NETWORK:network STATUS:status KIND:kind SUBNET:subnet MACHINES:machines" --grant read

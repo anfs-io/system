@@ -205,9 +205,9 @@ base: ghcr.io/x/macos:latest"
   [ -d "$PMM_IMAGES_HOME/web/provision" ] && [ -z "$(ls "$PMM_IMAGES_HOME/web/provision")" ]
   [ -f "$PMM_IMAGES_HOME/web/README.md" ]
   [ ! -e "$PMM_IMAGES_HOME/web/preseed.cfg" ]
-  run cmd_image_validate web
+  run pmm_validate image web
   [ "$status" -eq 0 ]
-  [[ "$output" == *"local/web ok"* ]]
+  [[ "$output" == *"local/web"$'\timage\tok\t'* ]]
   [ "$(img_chain local/web | paste -sd' ' -)" = "local/web local/d" ]
   # an existing name is refused, whatever is asked for
   run cli_run "image new" web --from d
@@ -269,7 +269,7 @@ base: ghcr.io/x/macos:latest"
   [ "$(canon d2)" = acme/d2 ]
   [ -z "$(img_get acme/d2 .from)" ]
   [[ "$output" == *"Its README.md and description: are local/d's"* ]]
-  run cmd_image_validate d2
+  run pmm_validate image d2
   [ "$status" -eq 0 ]
   # the override of a shipped image: its own name, from a higher source
   run cli_run "image new" d2 --from d2
@@ -331,14 +331,14 @@ base: ghcr.io/x/macos:latest"
   load_machines     # install is a machine command: it loads the images' catalog itself
   PMM_INSTALL=validate run cli_run install acme/
   [ "$status" -ne 0 ]
-  [[ "$output" == *"acme/web ok"* ]]
+  [[ "$output" == *"acme/web"$'\timage\tok\t'* ]]
   [[ "$output" == *"distro 'plan9' has no installer"* ]]
   [[ "$output" != *"acme/m1"* ]]     # the images did not validate: it stops there
   rm -rf "$T/srcs/acme/images/bad"
   cmd_image_build() { echo "build $*"; }
   PMM_INSTALL=validate run cli_run install acme/
   [ "$status" -eq 0 ]
-  [[ "$output" == *"acme/web ok"*"acme/m1 ok"* ]]
+  [[ "$output" == *"acme/web"$'\timage\tok\t'*"acme/m1"$'\tmachine\tok\t'* ]]
   PMM_INSTALL=bogus run cli_run install acme/
   [ "$status" -ne 0 ]
   # a whole source: asked about, so no terminal and no -y is 77 and nothing is built

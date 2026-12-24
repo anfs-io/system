@@ -772,6 +772,17 @@ machines/sizes.yml             name: {cpus, memory, disk}
 images/<name>/                 an image (a kind of its own, beside machines/): image.yml and everything its build reads (Images, below)
 ```
 
+- **pmm's validate group** (anfs-g2buy): `pmm validate machine` (the default; machine.yml, a
+  pmm.yml), `validate image` (image-validate.sh) and `validate network` (networks.yml: pmm's
+  config, no kind of the register: `CLI_VALIDATE_KINDS`). The rules still say a problem with
+  `_v_err`/`_v_warn`: validate.sh makes each a row (`_v_begin`/`_v_end` open and close a thing;
+  the RULE is the key the message starts with, else the file or kind). A checkout's directory is
+  an origin above the others for the run (`pmm_v_dirs`), so `--staged` and the pre-commit hook
+  work. up, run, install and image build call `validate_quiet`/`validate_image_quiet` in-process
+  (rows not ok on stderr, next: `pmm validate <kind> <name>`). Not yet static: the image's ISO and
+  cloud image rules read iso's catalog itself (`iso validate` is a later step), and a
+  provisioner's or installer's `check`, the host's arch and a network's subnet against the
+  installed ones read this host.
 - **Compose's keys** (units/machines/07): `volumes:` (`HOST:GUEST[:ro]` or `{source, target,
   read_only}`; HOST relative to the resource's directory, `/*` each directory under it at
   `GUEST/<dir>`; `mach_volumes`, `vol_expand`), `networks:` (a list of names, or `name:
@@ -1007,7 +1018,8 @@ networks:
   resource's and a run machine's settings, and checked by `validate_machine`. Its id is
   `@/<project>/<name>` (`mach_is_file`); `mach_yml` is the file, `mach_base` its directory, from
   which a relative volume HOST and the steps are read.
-  `pmm validate` with no machine checks the file's shape and its machines; `up` validates first.
+  `pmm validate machine` with no machine checks the file's shape and its machines; `up`
+  validates first.
 - **Identity: Compose's rule.** A project is its directory's name, normalized as Compose does, or
   its top-level `name:` (`project_id`). Two directories of one name collide as in Compose: `up`
   refuses a machine of the name made from another file (`project_adopt`) and says to give one a
@@ -1168,7 +1180,7 @@ images/<name>/
 - **Every qemu build ends with `finalize.sh`**: caches, logs, ssh host keys (regenerated at first
   boot by a unit pmm installs), machine-id. An exported image is a new machine wherever it boots.
   A tart build has no finalize step: it ends with a reboot, and `image show` lists none.
-- **`test` is not `validate`.** `image validate` checks a resource without booting anything;
+- **`test` is not `validate`.** `validate image` checks a resource without booting anything;
   `image test` (and `image build --test`) boots a throwaway copy of the build and runs `test.sh`.
   `image export` writes the build, and any `from:` chain under it, as one standalone qcow2.
 - **A build moves between hosts as an export** (`lib/pmm/image-export.sh`, `image-transfer.sh`;
@@ -1395,7 +1407,7 @@ lab:
   `<old>`: a network added gets a new MAC and its reservation, one removed is dropped with its
   reservation, an `ipv4_address` changed keeps the MAC and moves the reservation, and the order is
   the resource's, each MAC kept. An address another machine holds is refused before anything
-  is given back. `up` prints a line per interface changed; `pmm validate` warns about each
+  is given back. `up` prints a line per interface changed; `pmm validate machine` warns about each
   difference ("applies at the next up"; "after pmm down" while it runs). pmm still configures
   nothing in the guest: it runs DHCP on every interface and gets the new reservation from it (a
   guest with a static address of its own does not move). A tart machine has no such interfaces.
@@ -1413,8 +1425,9 @@ lab:
   destroyed and started. A restart deletes and remakes the bridge, and the taps of running qemus
   are not put back on it, so it is never done while a machine on the network runs (any project's:
   `net_machines`): up warns, naming them, and the next up with none running applies it. Nothing
-  when the record agrees (a second up). `pmm validate` warns while it differs. An external
-  network's DNS is its owner's to set; one made by `network create` has no definition to follow.
+  when the record agrees (a second up). `pmm validate network` (a project's: `validate machine`)
+  warns while it differs. An external network's DNS is its owner's to set; one made by `network
+  create` has no definition to follow.
 - **ssh goes to the first interface whose address pmm knows**, and that machine has no user-mode
   nic (`qemu_argv` with no port; `PMM_SSH_HOST` in ssh.sh). A machine whose interfaces are
   all bridged keeps the user-mode nic and its forwarded port; `pmm show` asks the guest agent for
@@ -3169,7 +3182,7 @@ anfs validate                                              # every installed too
 - **`anfs validate`** runs anfs's own `validate config` and `validate installed` (in-process),
   then `validate config` and `validate installed --json` of ppm, stm and every
   installed tool on cli.sh (in parallel, through their commands, never their files), each row its
-  `tool`; a tool with its own `validate` (pcm, pmm, wsm, until their jobs) is a `skip`.
+  `tool`; a tool with its own `validate` (wsm, until its job: anfs-98gdy first) is a `skip`.
   anfs's other subjects (`CLI_VALIDATE_KINDS`): `anfs validate events [spec-or-file...]` (the log
   against the event spec, `anfsd validate` the engine: "Events"), `anfs validate source [dir...]`
   (core's repository rules on a checkout: layering, ownership, calls, where the repo declares

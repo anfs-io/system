@@ -33,7 +33,7 @@ iso_sha256() {
 iso_fetch() {
   local id="$1" arch="$2" iso file
   iso=$(img_iso_id "$id" "$arch")
-  [[ -n "$iso" ]] || anfs_die_next "pmm image validate $id" "$id: iso.$arch names no ISO"
+  [[ -n "$iso" ]] || anfs_die_next "pmm validate image $id" "$id: iso.$arch names no ISO"
   [[ -n "$(iso_sha256 "$iso" "$arch")" ]] || die "$id: the ISO '$iso' has no pinned sha256 for $arch in the catalog (iso catalog show ${iso%%@*})"
   file=$(anfs_iso_fetch_id --arch "$arch" "$iso") || die "$id: the ISO '$iso' could not be downloaded and verified"
   echo "$file"
