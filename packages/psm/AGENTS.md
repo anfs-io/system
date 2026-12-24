@@ -82,6 +82,12 @@ nothing of the links, and `npx skills update` leaves them alone, as intended.
   says (decided 2026-12-14, plan resources/05-records open question 5).
 - `psm agent rm <id>` unlinks psm's links from the folder that agent's package declares (unless
   it is the shared `~/.agents/skills` or an installed harness still declares it), then npx's.
+  It asks once, after its plan (`-y` does not); ppm's callback passes `-y` (the package's remove
+  was the question).
+- `-n` (`--dry-run`) on install, remove, sync, update, prune and agent rm prints the plan and
+  changes nothing (no run lock, no skills CLI call but its `list`): each link made or unlinked,
+  each backup, each `skills add`/`remove`/`update` line as it would run, each record entry;
+  without `-y` the plan comes before the question (install asks only for a whole `<source>/`).
 
 ## Harness folders
 

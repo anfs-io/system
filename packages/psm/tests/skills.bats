@@ -431,6 +431,133 @@ psm() { "$PSM" "$@"; }
   [ -L "$HOME/.agents/skills/hello" ]
 }
 
+# -n (anfs-d955c): the plan, nothing changed: HOME's files and the record as they were, the skills
+# CLI asked nothing but its list, no run lock taken. Not the caches every run keeps (~/.cache,
+# anfs's kinds register)
+home_state() { (cd "$HOME" && find . \( -path ./.cache -o -path ./.local/state/anfs \) -prune -o -print | LC_ALL=C sort; cat "$REC" 2>/dev/null || true); }
+
+@test "install -n: each link, the skills CLI's add, each record; nothing changed; source/ without -y: the plan, then the question" {
+  source_dir acme
+  skill acme hello
+  skill acme bye
+  psm install --by stack:acme/base acme/bye >/dev/null
+  : > "$SKILLS_LOG"
+  local before
+  before=$(home_state)
+  run psm install -n acme/hello acme/bye owner/repo:one </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Plan for psm install acme/hello acme/bye owner/repo:one; nothing is changed (-n):"* ]]
+  [[ "$output" == *"link   ~/.agents/skills/hello -> acme/hello"*"link   ~/.acme/skills/hello -> acme/hello"*"record acme/hello: asked for by manual"* ]]
+  [[ "$output" == *"ok     acme/bye: linked everywhere"*"record acme/bye: asked for by manual too (with stack:acme/base)"* ]]
+  [[ "$output" == *"npx    skills add owner/repo -g -y -s one -a acme-agent -a widget-agent"*"record owner/repo:one: asked for by manual"* ]]
+  [[ "$output" == *"Nothing is changed (-n)" ]]
+  [ "$(home_state)" = "$before" ]
+  [ ! -s "$SKILLS_LOG" ] && [ ! -e "$NPX_RAN" ]
+  [ ! -e "$XDG_STATE_HOME/psm/run.lock" ]
+  # a whole source/ without -y: the plan, then the question (77 with no terminal), nothing done
+  run psm install acme/ </dev/null
+  [ "$status" -eq 77 ]
+  [[ "$output" == *"psm install acme/ will:"*"link   ~/.agents/skills/hello -> acme/hello"*"install acme/ installs every skill acme has; pass -y"* ]]
+  [ "$(home_state)" = "$before" ]
+}
+
+@test "install -n: an npx copy the link replaces, a copy in the way; nothing changed" {
+  source_dir acme
+  skill acme hello
+  skill acme mine
+  mkdir -p "$HOME/.agents/skills/hello" "$HOME/.agents/skills/mine"
+  echo copy > "$HOME/.agents/skills/hello/SKILL.md"
+  echo own > "$HOME/.agents/skills/mine/SKILL.md"
+  export SKILLS_LIST='[{"name":"hello","agents":["Acme Agent","Widget Agent"],"source":"","path":"'"$HOME"'/.agents/skills/hello"}]'
+  local before
+  before=$(home_state)
+  run psm install -n acme/hello acme/mine
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"npx    skills remove hello -g -y: the npx copy goes, the source's is linked"*"link   ~/.agents/skills/hello -> acme/hello"* ]]
+  [[ "$output" == *"fail   in the way of acme/mine: ~/.agents/skills/mine"* ]]
+  [ "$(home_state)" = "$before" ]
+  [ ! -s "$SKILLS_LOG" ]
+}
+
+@test "sync -n: a moved skill's unlinks, its new links and record, an npx add; nothing changed" {
+  source_dir acme
+  source_dir beta
+  skill acme hello
+  psm install --by stack:acme/base acme/hello >/dev/null
+  rm "$XDG_STATE_HOME/ppm/installed/ai/acme.yml"
+  psm add owner/repo >/dev/null
+  harness acme '{acme-agent: Acme Agent}' '~/.acme/skills' .acme/skills
+  mkdir -p "$T/srcs/beta/skills" && mv "$T/srcs/acme/skills/hello" "$T/srcs/beta/skills/hello"
+  : > "$SKILLS_LOG"
+  local before
+  before=$(home_state)
+  run psm sync -n </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Plan for psm sync; nothing is changed (-n):"* ]]
+  [[ "$output" == *"moved  acme/hello -> beta/hello"*"unlink ~/.agents/skills/hello"*"record acme/hello is beta/hello now"*"link   ~/.agents/skills/hello -> beta/hello"* ]]
+  [[ "$output" == *"npx    skills add owner/repo -g -y -s * -a acme-agent -a widget-agent"* ]]
+  [[ "$output" == *"Nothing is changed (-n)" ]]
+  [ "$(home_state)" = "$before" ]
+  [ ! -s "$SKILLS_LOG" ] && [ ! -e "$NPX_RAN" ]
+  # the real sync does what the plan said
+  run psm sync
+  [ "$status" -eq 0 ]
+  [ "$(cd -P "$HOME/.agents/skills/hello" && pwd)" = "$T/srcs/beta/skills/hello" ]
+}
+
+@test "update -n: the skills CLI's update, then sync's plan; nothing changed" {
+  source_dir acme
+  skill acme hello
+  psm add acme/hello owner/repo >/dev/null
+  rm "$HOME/.acme/skills/hello"
+  : > "$SKILLS_LOG"
+  local before
+  before=$(home_state)
+  run psm update -n </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Plan for psm update; nothing is changed (-n):"*"npx    skills update -g -y: every npx skill to its latest"*"link   ~/.acme/skills/hello -> acme/hello"* ]]
+  [ "$(home_state)" = "$before" ]
+  # --json: the plan as an action's JSON Lines, nothing else on stdout
+  local out
+  out=$(psm update -n --json </dev/null 2>/dev/null)
+  [ "$(yq -p json -r 'select(.info) | .info' <<< "$out" | grep -c '^npx    skills update')" -eq 1 ]
+  [ "$(home_state)" = "$before" ]
+  [ ! -s "$SKILLS_LOG" ]
+}
+
+@test "agent remove -n: each link out of the agent's folder, the skills CLI's remove; without -y the plan, then the question" {
+  source_dir acme
+  skill acme hello
+  psm add acme/hello >/dev/null
+  export SKILLS_LIST='[{"name":"one","agents":["Acme Agent"],"source":"owner/repo"}]'
+  : > "$SKILLS_LOG"
+  local before
+  before=$(home_state)
+  # acme installed: its folder is an installed harness's, kept; npx's skills go for it
+  run psm agent remove -n acme-agent </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Plan for psm agent remove acme-agent; nothing is changed (-n):"* ]]
+  [[ "$output" == *"npx    skills remove one -g -y -a acme-agent (unlinks one from acme-agent)"*"Nothing is changed (-n)" ]]
+  [[ "$output" != *"unlink ~/"* ]]
+  [ "$(home_state)" = "$before" ]
+  [ ! -s "$SKILLS_LOG" ]
+  # removed (ppm calls it after): its folder loses psm's links
+  rm "$XDG_STATE_HOME/ppm/installed/ai/acme.yml"
+  before=$(home_state)
+  run psm agent remove -n acme-agent </dev/null
+  [[ "$output" == *"unlink ~/.acme/skills/hello (acme-agent's folder)"* ]] || { echo "$output"; return 1; }
+  [[ "$output" != *".agents/skills/hello"* ]]
+  [ "$(home_state)" = "$before" ]
+  [ ! -s "$SKILLS_LOG" ]
+  run psm agent remove acme-agent </dev/null
+  [ "$status" -eq 77 ]
+  [[ "$output" == *"psm agent remove acme-agent will:"*"unlink ~/.acme/skills/hello"* ]]
+  [ "$(home_state)" = "$before" ]
+  run psm agent remove -y acme-agent
+  [ ! -e "$HOME/.acme/skills/hello" ]
+  [ -L "$HOME/.agents/skills/hello" ]
+}
+
 @test "prune: an unrecorded npx skill and a dead link (claims and links), asking first; -n only says" {
   source_dir acme
   skill acme hello

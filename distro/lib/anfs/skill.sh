@@ -99,6 +99,18 @@ anfs_skill_cli() {
   fi
 }
 
+# The command line anfs_skill_cli would run, into REPLY (`skills add o/r -g -y ...`), for a plan
+anfs_skill_cli_line() {
+  local scope="$1" i
+  shift
+  local -a args=("$@")
+  if [[ "$scope" == -g ]]; then
+    for (( i = 0; i < ${#args[@]}; i++ )); do [[ "${args[i]}" != -* ]] || break; done
+    args=("${args[@]:0:i}" -g ${args[@]+"${args[@]:i}"})
+  fi
+  REPLY="skills ${args[*]}"
+}
+
 # The skills CLI's path, into ANFS_SKILL_BIN, once per process (not exported: a child resolves its
 # own). Homebrew's bin is on every PATH anfs runs with (a service's too: paths.sh,
 # anfs_service_path). Missing: 1, with the command that installs it (the calling tool's package
@@ -466,6 +478,13 @@ anfs_skill_sync_rows() {
       continue
     fi
     for item in ${agents//,/ }; do args+=(-a "$item"); done
+    # ANFS_SKILL_DRY=true: the call it would make, none made (a -n's plan)
+    if [[ "${ANFS_SKILL_DRY:-false}" == true ]]; then
+      anfs_skill_cli_line "$scope" "${args[@]}"
+      echo "npx    $REPLY"
+      ANFS_SKILL_SYNCED=$((ANFS_SKILL_SYNCED + 1))
+      continue
+    fi
     echo "sync   $repo"
     if anfs_skill_cli "$scope" "${args[@]}"; then
       ANFS_SKILL_SYNCED=$((ANFS_SKILL_SYNCED + 1))

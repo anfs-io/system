@@ -89,7 +89,7 @@ psm_ppm_changed() {
       _psm_agents_record "$kept"
       for id in $ids; do
         grep -qxF -- "$id" <<< "$kept" && continue
-        psm agent rm "$id" || ppm_fail "psm agent rm $id failed — re-run it by hand" || true
+        psm agent rm -y "$id" || ppm_fail "psm agent rm $id failed — re-run it by hand" || true
       done
       # A package.yml gone: what it declared is unknown, so say only what is left without a
       # package (recorded before, declared by nobody now, and not unlinked above)
