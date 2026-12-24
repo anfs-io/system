@@ -11,7 +11,7 @@ pods do as `container.*` and `pod.*` events in the machine scope; and records wh
 publish to NATS directly (its consumer `anfsd-recorder`) into `<scope>/<YYYY-MM>.bus.jsonl` beside
 the spool's month file, so the files stay the complete record; and tells you, through `anfs
 notify`, of the events a space turns on (`rules:`'s `notify: person`; none until one does). Every event follows the event
-spec, https://github.com/anfs-io/events (`anfs event validate` runs `anfsd validate` over the
+spec, https://github.com/anfs-io/events (`anfs validate events` runs `anfsd validate` over the
 log). AGENTS.md, "The bus" and "Dispatch"; the code and its own
 docs are in anfs-io/runtime.
 
@@ -36,7 +36,7 @@ agm message answer <id> approve     # anfsd performs it (a policy or a push: typ
                                     # then says what happened: merged core a..b, installed anfs/pcm,
                                     # by hand: ..., next: install ... (agm message answer <id> approve)
 anfs event ls --type 'container.*' -f   # containers as podman reports them
-anfs event validate                # the log against the event spec (anfsd validate)
+anfs validate events                # the log against the event spec (anfsd validate)
 ```
 
 ## The binary: a release, or built from source

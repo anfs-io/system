@@ -827,25 +827,18 @@ _anfs_ev_cur_line() {
   ${CLI_OPT[once]:-false}
 }
 
-# --- event validate ----------------------------------------------------------------------------
+# --- validate events ---------------------------------------------------------------------------
 
-# Declare `<tool> event validate`
-anfs_event_validate_cli() {
-  cli_cmd "event validate" "Check the event log against the event spec
-
-Check $1 against the event spec (anfs-io/events:
-SPEC.md), every month file, the recorder's .bus.jsonl included, or the FILEs
-given (- is stdin): FILE:LINE RULE message per problem, then a count. Exit 1
-when a line is invalid (noncanonical only flags one). Runs anfsd validate:
-the validator is anfsd's (anfs/anfsd)" "${@:2}" --arg "[spec-or-file...]" --grant read --result text
-}
-
-# `events validate`: the month files of the scopes the caller set (ANFS_EVENT_DIRS, or
-# ANFS_EVENT_EVERY), and the FILEs given, through `anfsd validate` (the one validator, anfs-io's
-# runtime: bash has none of its own). anfsd's exit status is the command's.
+# `anfs validate events` (the validate group's events, lib/anfs/validate.sh's rows): the month files
+# of the scopes the caller set (ANFS_EVENT_DIRS, or ANFS_EVENT_EVERY), and the FILEs given (- is
+# stdin), through `anfsd validate` (the one validator, anfs-io's runtime: bash has none of its own).
+# Its FILE:LINE RULE message lines become rows: the file, anfsd's rule, fail (noncanonical: warn,
+# valid but not the spool's form), the message, file= and line=; a file with none, an ok row; no
+# file at all, a skip. No anfsd: a fail row naming the package that ships it. Needs validate.sh.
 anfs_event_validate() {
-  local d bin
+  local d bin f out rc=0 l
   local -a files=()
+  local -A said=()
   _anfs_ev_scopes
   for d in ${_EV_SCOPES[@]+"${_EV_SCOPES[@]}"}; do
     _anfs_ev_files "$d"
@@ -853,24 +846,57 @@ anfs_event_validate() {
   done
   files+=("$@")
   if (( ${#files[@]} == 0 )); then
-    anfs_info "no event files"
+    anfs_finding events events skip "no event files"
     return 0
   fi
   # anfsd is anfs/anfsd's (after anfs/nats, whose bus.sh says where it is): an optional path, the
-  # base has neither. The hint names the package that ships the validator, not a stack: core names
+  # base has neither. The fix names the package that ships the validator, not a stack: core names
   # nothing of another source (the person, 2026-12-15)
   local buslib; buslib="$(anfs_lib_dir anfs.d/nats)/bus.sh"
   if ! declare -F anfs_bus_anfsd_bin >/dev/null && [[ -f "$buslib" ]]; then
     # shellcheck source=/dev/null
     source "$buslib"
   fi
-  declare -F anfs_bus_anfsd_bin >/dev/null ||
-    anfs_fail_next 69 "ppm install anfs/anfsd" "no anfsd: event validate runs anfsd validate, the validator anfs/anfsd ships"
-  declare -p ANFS_BUS_SVC_ANFSD >/dev/null 2>&1 || anfs_bus_paths
-  anfs_bus_anfsd_bin ||
-    anfs_fail_next 69 "ppm install anfs/anfsd" "no anfsd${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN}: event validate runs anfsd validate, the validator anfs/anfsd ships"
-  bin="$REPLY"
-  "$bin" validate "${files[@]}"
+  bin=""
+  if declare -F anfs_bus_anfsd_bin >/dev/null; then
+    declare -p ANFS_BUS_SVC_ANFSD >/dev/null 2>&1 || anfs_bus_paths
+    ! anfs_bus_anfsd_bin || bin="$REPLY"
+  fi
+  if [[ -z "$bin" ]]; then
+    anfs_finding events events.validator fail "no anfsd${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN}: anfsd validate is the validator, anfs/anfsd ships it" \
+      fix="ppm install anfs/anfsd"
+    return 0
+  fi
+  out=$("$bin" validate "${files[@]}" 2>&1) || rc=$?
+  while IFS= read -r l; do
+    [[ -n "$l" ]] || continue
+    if [[ "$l" =~ ^(.+):([0-9]+)\ ([a-z][a-z0-9._-]*)\ (.*)$ ]]; then
+      f="${BASH_REMATCH[1]}" said[$f]=1
+      _anfs_ev_finding "$f" "${BASH_REMATCH[3]}" "$([[ "${BASH_REMATCH[3]}" == noncanonical ]] && echo warn || echo fail)" \
+        "${BASH_REMATCH[4]}" line="${BASH_REMATCH[2]}"
+    elif [[ "$l" =~ ^(.+):\ cannot\ read:\ (.*)$ ]]; then
+      f="${BASH_REMATCH[1]}" said[$f]=1
+      _anfs_ev_finding "$f" events.read fail "cannot read: ${BASH_REMATCH[2]}"
+    elif [[ "$l" =~ ^[0-9]+\ events, ]]; then
+      continue
+    elif (( rc != 0 && rc != 1 )); then
+      anfs_finding events events.validator fail "anfsd validate (exit $rc): $l"
+    fi
+  done <<< "$out"
+  (( rc == 0 || rc == 1 )) || [[ -n "$out" ]] || anfs_finding events events.validator fail "anfsd validate failed (exit $rc), saying nothing"
+  (( rc == 0 || rc == 1 )) || return 0
+  for f in "${files[@]}"; do
+    [[ -n "${said[$f]:-}" ]] || _anfs_ev_finding "$f" events ok "every line valid against the event spec"
+  done
+}
+
+# A row of a file anfsd validated: its thing the file as said (stdin for -), file= the path
+_anfs_ev_finding() {
+  local f="$1"
+  shift
+  if [[ "$f" == - ]]; then anfs_finding stdin "$@"
+  else anfs_finding "$(anfs_display "$f")" "$1" "$2" "$3" file="$f" "${@:4}"
+  fi
 }
 
 # A followed line, for event ls: printed when it matches; 0 (stop) with --once

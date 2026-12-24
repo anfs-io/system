@@ -22,7 +22,7 @@ setup() {
   export HOME="$T/home"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$T/out"
   export ANFS_LIB="$(cd "$PKGS/../distro/lib/anfs" && pwd)"
-  # core/nats's bus.sh (anfs event validate finds anfsd through it): the bus stack's
+  # core/nats's bus.sh (anfs validate events finds anfsd through it): the bus stack's
   mkdir -p "$HOME/.local/lib/anfs.d"
   ln -s "$PKGS/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
@@ -537,51 +537,70 @@ layers() {
   [ "${lines[4]}" = io.cnfs.appwork.worker.started ]
 }
 
-# anfs event validate runs ANFSD_BIN (the stub prints its arguments, exits STUB_RC)
+# anfs validate events runs ANFSD_BIN (the stub keeps its arguments in $T/args, prints STUB_OUT,
+# anfsd's FILE:LINE RULE message lines, then its count, and exits STUB_RC)
 stub_anfsd() {
   printf '#!/bin/sh
-for a; do echo "arg: $a"; done
-[ "$1" = validate ] && [ "$2" = - ] && sed "s/^/stdin: /"
+[ "$1" = validate ] || exit 64
+shift
+: > "%s/args"
+for a; do echo "$a" >> "%s/args"; done
+[ "$1" != - ] || sed "s/^/stdin: /" >> "%s/args"
+[ -z "$STUB_OUT" ] || printf "%%b" "$STUB_OUT"
+echo "9 events, 0 invalid, 0 noncanonical (9 files)"
 exit ${STUB_RC:-0}
-' > "$T/anfsd"
+' "$T" "$T" "$T" > "$T/anfsd"
   chmod +x "$T/anfsd"
 }
+va() {
+  local -a vars=()
+  while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
+  clean ${vars[@]+"${vars[@]}"} anfs validate events "$@"
+}
 
-@test "anfs event validate: every scope's month files (both of a month), specs, files and - through anfsd validate; its exit status" {
+@test "anfs validate events: every scope's month files (both of a month), specs, files and - through anfsd validate; its lines the group's rows" {
   layers
   some_events
   stub_anfsd
-  run --separate-stderr ev ANFSD_BIN="$T/anfsd" validate
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "arg: validate" ]
-  [ "$(printf '%s\n' "${lines[@]:1}" | sed 's/^arg: //' | sort | tr '\n' ' ')" = "$(ls "$EV"/*/*.jsonl | sort | tr '\n' ' ')" ]
-  [ "${#lines[@]}" -eq $(( 1 + $(ls "$EV"/*/*.jsonl | wc -l) )) ]
-  run --separate-stderr ev ANFSD_BIN="$T/anfsd" STUB_RC=1 validate acme/tech "$SPEC_EX/invalid/time-not-id.jsonl"
+  # every scope: anfsd given each file, each an ok row
+  run --separate-stderr va ANFSD_BIN="$T/anfsd" --json
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
+  [ "$(sort "$T/args" | tr '\n' ' ')" = "$(ls "$EV"/*/*.jsonl | sort | tr '\n' ' ')" ]
+  [ "$(jq -r 'map(select(.status == "ok" and .rule == "events" and .tool == "anfs")) | length' <<< "$output")" -eq "$(ls "$EV"/*/*.jsonl | wc -l)" ]
+  [ "$(jq -r '.[0].file' <<< "$output")" = "$(jq -r '.[0].thing | sub("^~"; env.HOME)' <<< "$output")" ]
+  # a spec and a file; anfsd's lines: an invalid one fails, noncanonical warns, both with the file and line
+  local f1 f2 bad="$SPEC_EX/invalid/time-not-id.jsonl"
+  f1=$(ls "$EV"/acmetech22/*.jsonl | head -1) f2=$(ls "$EV"/acmetech22/*.jsonl | tail -1)
+  run --separate-stderr va ANFSD_BIN="$T/anfsd" STUB_RC=1 STUB_OUT="$bad:1 time.format time is not RFC 3339\n$f1:2 noncanonical valid, but not the spool's canonical form\n" acme/tech "$bad" --json
   [ "$status" -eq 1 ]
-  [ "$output" = "arg: validate
-arg: $(ls "$EV"/acmetech22/*.jsonl | head -1)
-arg: $(ls "$EV"/acmetech22/*.jsonl | tail -1)
-arg: $SPEC_EX/invalid/time-not-id.jsonl" ]
-  run --separate-stderr bash -c 'printf "{}\n" | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$1" PATH="$1/.local/bin:$2" USER=tester ANFS_LOG=off ANFSD_BIN="$3" anfs event validate -' _ "$HOME" "$SYSPATH" "$T/anfsd"
-  [ "$status" -eq 0 ] && [ "$output" = "arg: validate
-arg: -
-stdin: {}" ]
-  run ev ANFSD_BIN="$T/anfsd" validate acme --all
-  [ "$status" -eq 64 ]
-  # no anfsd: the error names anfs/anfsd; bash validates nothing itself
-  run --separate-stderr ev validate
-  [ "$status" -eq 69 ]
-  [[ "$stderr" == *"event validate runs anfsd validate, the validator anfs/anfsd ships"*"next: ppm install anfs/anfsd"* ]]
+  [ "$(cat "$T/args")" = "$f1
+$f2
+$bad" ]
+  [ "$(jq -r '.[] | "\(.rule) \(.status) \(.line) \(.file == "'"$bad"'")"' <<< "$output" | head -1)" = "time.format fail 1 true" ]
+  [ "$(jq -r '.[] | select(.file == "'"$f1"'") | "\(.rule) \(.status) \(.line) \(.detail)"' <<< "$output")" = "noncanonical warn 2 valid, but not the spool's canonical form" ]
+  [ "$(jq -r '.[] | select(.file == "'"$f2"'") | "\(.rule) \(.status)"' <<< "$output")" = "events ok" ]
+  # stdin
+  run --separate-stderr bash -c 'printf "{}\n" | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$1" PATH="$1/.local/bin:$2" USER=tester ANFS_LOG=off ANFSD_BIN="$3" anfs validate events - --json' _ "$HOME" "$SYSPATH" "$T/anfsd"
+  [ "$status" -eq 0 ] && [ "$(cat "$T/args")" = "-
+stdin: {}" ] && [ "$(jq -r '.[] | "\(.thing) \(.status)"' <<< "$output")" = "stdin ok" ] || { echo "$status $output $stderr"; false; }
+  # no anfsd: a fail row naming anfs/anfsd, its fix; bash validates nothing itself
+  run --separate-stderr va --json
+  [ "$status" -eq 1 ]
+  [ "$(jq -r '.[] | "\(.rule) \(.status) \(.fix)"' <<< "$output")" = "events.validator fail ppm install anfs/anfsd" ]
+  [[ "$(jq -r '.[0].detail' <<< "$output")" == "no anfsd: anfsd validate is the validator, anfs/anfsd ships it" ]]
   # no core/nats either (the base): the same, without its bus.sh
   rm "$HOME/.local/lib/anfs.d/nats"
-  run --separate-stderr ev ANFSD_BIN="$T/anfsd" validate
-  [ "$status" -eq 69 ]
-  [[ "$stderr" == *"no anfsd: event validate runs anfsd validate, the validator anfs/anfsd ships"*"next: ppm install anfs/anfsd"* ]]
+  run --separate-stderr va ANFSD_BIN="$T/anfsd" --json
+  [ "$status" -eq 1 ]
+  [ "$(jq -r '.[] | "\(.rule) \(.status) \(.fix)"' <<< "$output")" = "events.validator fail ppm install anfs/anfsd" ]
   ln -s "$PKGS/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
-  # nothing in the log: said, exit 0
+  # nothing in the log: a skip row, exit 0
   rm -rf "$EV"
-  run --separate-stderr ev ANFSD_BIN="$T/anfsd" validate
-  [ "$status" -eq 0 ] && [ "$output" = "no event files" ] || { echo "$status $output $stderr"; false; }
+  run --separate-stderr va ANFSD_BIN="$T/anfsd"
+  [ "$status" -eq 0 ] && [[ "$output" == *"events"*"skip"*"no event files"* ]] || { echo "$status $output $stderr"; false; }
+  # the old command is gone
+  run --separate-stderr ev validate
+  [ "$status" -eq 64 ]
 }
 
 @test "completion: --type offers the log's types, short and full (the list's values); a spec comes from wsm" {

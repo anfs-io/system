@@ -4,8 +4,8 @@
 # not listed here fails. Pay a debt, then delete its line (the check says which lines no longer
 # match). Never add a line without an item that says how it goes away: precedent is not permission.
 distro/bin/anfs:anfsd:call anfs-1jel4 # anfs's version list asks anfsd's when installed (anfs_tool_bin anfsd)
-distro/bin/anfs:wsm:call anfs-1jel4 # anfs event validate's specs from wsm __event_spaces, when installed
-distro/lib/anfs/events.sh:nats:library anfs-1jel4 # anfs event validate finds anfsd through nats's bus.sh
+distro/bin/anfs:wsm:call anfs-1jel4 # anfs validate events' specs from wsm __event_spaces, when installed
+distro/lib/anfs/events.sh:nats:library anfs-1jel4 # anfs validate events finds anfsd through nats's bus.sh
 distro/lib/anfs/stacks.sh:psm:call anfs-1jel4 # a stack's rename: psm __reclaim, when installed
 distro/lib/ppm/upgrade.sh:psm:call anfs-1jel4 # ppm upgrade's tidy: psm __adopt, when installed
 packages/agm/home/.local/bin/agm:anfsd:call anfs-1e99h # an anfsd older than its library (its anfs-bus, no lib/anfsd)

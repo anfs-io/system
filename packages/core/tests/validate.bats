@@ -367,3 +367,66 @@ t() {
   [[ "$output" == *FAKE_TOKEN*config.env*warn* ]]
   [[ "$output" == *"anfs validate: "* ]]
 }
+
+# A git repository at <dir> with its files (path content, \n-escaped), committed
+gitrepo() {
+  local d="$1" f
+  shift
+  git init -q -b main "$d"
+  while (( $# >= 2 )); do mkdir -p "$(dirname "$d/$1")"; printf '%b' "$2" > "$d/$1"; shift 2; done
+  git -C "$d" add -A && git -C "$d" -c user.name=t -c user.email=t@example.com commit -q -m start
+}
+
+@test "anfs validate source: core's repository rules where the repo declares them, a row a hit with its file and line; none declared, a skip" {
+  local r="$T/repo" o="$T/ownership.sh"
+  # the stack checkout layering.sh reads its terms from: one package, zork
+  mkdir -p "$T/stack/packages/zork"
+  gitrepo "$r" .layering-allow '# none\n' lib/x.sh 'echo ok\nrun zork apply\n' .ownership-allow 'lib/y.sh:pcm:containers anfs-1x2y3 # gone\nlib/z.sh:pmm:machines\n'
+  # ownership's checker as git config names it (anfs.ownershipCheck): its report, as tests/ownership.sh prints one
+  printf '#!/usr/bin/env bash\ncat >&2 <<X\nownership: %s: these .ownership-allow entries no longer match: remove them (the debt is paid)\n  lib/y.sh:pcm:containers\nownership: %s: these .ownership-allow entries name no item (the one that removes the hit):\n  lib/z.sh:pmm:machines\nownership: names another tool'"'"'s files:\n  lib/x.sh:1: pcm'"'"'s containers\nX\nexit 1\n' "$r" "$r" > "$o"
+  git -C "$r" config anfs.ownershipCheck "$o"
+  t LAYERING_STACK="$T/stack" "$ANFS" validate source "$r" --json
+  [ "$status" -eq 1 ] || { echo "$output"; false; }
+  # layering: core's tests/layering.sh (the core checkout's), its hit with its file and line
+  [ "$(jq -r '.[] | select(.rule == "layering" and .status == "fail") | "\(.thing) \(.line) \(.file) \(.detail)"' <<< "$output")" = "lib/x.sh 2 $r/lib/x.sh names zork" ]
+  [ "$(jq -r '[.[] | select(.rule == "ownership") | "\(.thing) \(.status) \(.line // "-")"] | join(",")' <<< "$output")" = "lib/y.sh warn 1,lib/z.sh fail 2,lib/x.sh fail 1" ]
+  [[ "$(jq -r '.[] | select(.rule == "ownership" and .status == "warn") | .detail' <<< "$output")" == *"no longer matches: remove it"* ]]
+  [ "$(jq -r '[.[] | select(.rule == "calls")] | length' <<< "$output")" -eq 0 ]
+  # anfs.ownership warn: its hits warn; off: a skip row
+  git -C "$r" config anfs.ownership warn
+  t LAYERING_STACK="$T/stack" "$ANFS" validate source "$r" --json
+  [ "$(jq -r '[.[] | select(.rule == "ownership") | .status] | unique | join(",")' <<< "$output")" = "warn" ]
+  git -C "$r" config anfs.ownership off
+  git -C "$r" rm -q lib/x.sh
+  t LAYERING_STACK="$T/stack" "$ANFS" validate source "$r" --json
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(jq -r '.[] | "\(.rule) \(.status)"' <<< "$output" | sort | tr '\n' ',')" = "layering ok,ownership skip," ] || { echo "$output"; false; }
+  # a repo that declares none: one skip row; no checkout: refused
+  gitrepo "$T/plain" README.md 'hi\n'
+  t LAYERING_STACK="$T/stack" ANFS_TABLE=tsv "$ANFS" validate source "$T/plain"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"source"*"skip"*"declares none of core's repository rules"* ]]
+  mkdir -p "$T/nogit"
+  t LAYERING_STACK="$T/stack" "$ANFS" validate source "$T/nogit"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"is no git checkout"* ]]
+}
+
+@test "anfs validate installed: each checkout's git hooks path: core's runner ok; none or missing a fail naming the fix; its own path with no runner a warn" {
+  local run="$T/hooks"
+  mkdir -p "$run" "$T/own"; printf '#!/bin/sh\n' > "$run/run"; chmod +x "$run/run"
+  for d in ok none missing own; do gitrepo "$T/r-$d" README.md "$d\n"; done
+  git -C "$T/r-ok" config core.hooksPath "$run"
+  git -C "$T/r-missing" config core.hooksPath "$T/gone"
+  git -C "$T/r-own" config core.hooksPath "$T/own"
+  t "$ANFS" validate installed "$T/r-ok" "$T/r-none" "$T/r-missing" "$T/r-own" --json
+  [ "$status" -eq 1 ] || { echo "$output"; false; }
+  [ "$(jq -r '.[] | "\(.thing | sub(".*/"; "")) \(.rule) \(.status)"' <<< "$output" | tr '\n' ',')" = "r-ok hooks ok,r-none hooks fail,r-missing hooks fail,r-own hooks warn," ]
+  [[ "$(jq -r '.[1].fix' <<< "$output")" == "git -C $T/r-none config core.hooksPath "*/git-hooks ]] || { echo "$output"; false; }
+  [[ "$(jq -r '.[2].detail' <<< "$output")" == *"core.hooksPath $T/gone does not exist: no git hook runs there"* ]]
+  [[ "$(jq -r '.[3].detail' <<< "$output")" == *"has no hook runner (run)"* ]]
+  # a name that is no source, nor a directory: refused
+  t "$ANFS" validate installed nope/nothing
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no source 'nope/nothing'"* ]]
+}

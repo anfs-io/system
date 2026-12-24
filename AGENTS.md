@@ -1722,7 +1722,8 @@ aligned, on stderr with the counts and `next:` (nothing when all are ok); a `fai
   warn|off`, `anfs.ownershipCheck`), and where it has a `.calls-allow`, the calls ratchet
   (`tests/calls.sh`; `anfs.calls warn|off`, `anfs.callsCheck`). Each checker is the repo's own
   `tests/<script>`, else the one in the core checkout the hook's library is in, else the kernel
-  source's.
+  source's. `anfs validate source [dir...]` runs the same checkers, found the same way, on a
+  checkout's work tree, a row a hit (its file and line).
 - No pre-push piece: versions are bumped at a release only (vrm freeze, anfs-0iq1y), so a push
   is a plain `git push`.
 
@@ -1736,7 +1737,10 @@ moves one naming core's runner elsewhere (missing, or a checkout's) to the fixed
 (`anfs_repo_hooks_repair`); a path of the repo's own is said
 when missing, never changed. Worktrees share the config, so one move covers a source's jobs.
 `agm work` wires a job's worktree only by moving a source on core's runner elsewhere to the
-runner. `vrm gate` fails when a
+runner. `anfs validate installed [source|dir...]` says it of each source (or checkout): `hooks`
+ok (the runner there), fail with none or one not there (fix: `anfs source update <source>`, or the
+directory's `git config core.hooksPath <runner>`), warn for a path of its own with no `run`.
+`vrm gate` fails when a
 part's repo runs no hooks (no hooks path, one not there, or no `run` in it), naming the fix:
 each one's `core.hooksPath` at the runner.
 
@@ -3147,9 +3151,14 @@ anfs validate                                              # every installed too
   `--staged`: one or the other.
 - **`--at REV`** (the release gate's): the records as a commit holds them (`git archive` into a
   temp tree), every one or those named; a commit the repository has not fails.
-- **`anfs validate`** runs `validate config` and `validate installed --json` of ppm, stm and every
+- **`anfs validate`** runs anfs's own `validate config` and `validate installed` (in-process),
+  then `validate config` and `validate installed --json` of ppm, stm and every
   installed tool on cli.sh (in parallel, through their commands, never their files), each row its
-  `tool`; a tool with its own `validate` (pcm, pmm, wsm, ovm, until their jobs) is a `skip`.
+  `tool`; a tool with its own `validate` (pcm, pmm, wsm, until their jobs) is a `skip`.
+  anfs's other subjects (`CLI_VALIDATE_KINDS`): `anfs validate events [spec-or-file...]` (the log
+  against the event spec, `anfsd validate` the engine: "Events"), `anfs validate source [dir...]`
+  (core's repository rules on a checkout: layering, ownership, calls, where the repo declares
+  them: "Git hooks"); `anfs validate installed [source|dir...]`, each source's git hooks path.
 - `ppm validate package` (a package's manifest, layer and no cycle in depends; given a directory,
   its manifest's rows alone), `ppm validate installed` (every installed package's links: was `ppm
   check`) and `anfs tool validate` (the standard: was `anfs tool check`) are its first.
@@ -3851,7 +3860,7 @@ copying a newer one), and the bats run them.
 | --- | --- |
 | `wsm event ls [SPEC...]` | the space around `.` when no SPEC; a SPEC as wsm resolves it (an id is that space, `x/` the subtree). A space with no id is a warning |
 | `anfs event ls [SPEC...] [--all]` | every scope, the host's included, when no SPEC (or `--all`); SPECs through `wsm __event_spaces` (plumbing) |
-| `anfs event validate [SPEC\|FILE...] [--all]` | the same files (both of each month), or FILEs (`-` stdin), checked against the spec by **`anfsd validate`** (the one validator; bash has none): `FILE:LINE RULE message` per problem, then a count; exit 1 when a line is invalid (`noncanonical` only flags one); no anfsd: 69, naming anfs/anfsd |
+| `anfs validate events [SPEC\|FILE...]` | the same files (both of each month), or FILEs (`-` stdin), checked against the spec by **`anfsd validate`** (the one validator; bash has none): its `FILE:LINE RULE message` lines the validate group's rows (THING the file, RULE anfsd's, `fail`, `noncanonical` a `warn`, `file`, `line`), a file with none an `ok` row; exit 1 on an invalid line; no anfsd: a `fail` row, fix `ppm install anfs/anfsd` |
 
 - `--type GLOB` (short or full: `run.*`, `io.anfs.run.*`), `--subject S` (exact), `--since
   30s|10m|2h|7d|YYYY-MM-DD[THH:MM[:SS]]` (UTC), `--by GLOB` (the actor), `--after ID` (**id order,
@@ -4068,8 +4077,8 @@ the same command (anfs's tool alias).
 
 **Not in the base** (`anfs/system`): the `bus` stack installs it (the `ui` stack, the
 dashboard running on it). `lib/anfs.d/nats/bus.sh` (anfs/nats's, one link) holds the bus's definitions,
-shared by anfs/nats's and anfs/anfsd's hooks, `anfs bus`, agm's run and message commands and `anfs event validate`
-(which finds anfsd through it, 69 without it, `next: ppm install anfs/anfsd`: core's code names
+shared by anfs/nats's and anfs/anfsd's hooks, `anfs bus`, agm's run and message commands and `anfs validate events`
+(which finds anfsd through it, a fail row without it, fix `ppm install anfs/anfsd`: core's code names
 no stack of another source; `system.bats` holds it to that): the service specs, NATS's users and server.conf
 (`anfs_bus_nats_*`), anfsd's binary (`anfs_bus_anfsd_bin`: ANFSD_BIN or the release).
 

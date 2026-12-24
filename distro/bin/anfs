@@ -37,9 +37,12 @@
 #   event ls [spec...] [--all] [-f [--once]] [--type=G] [--subject=S] [--since D] [--by=A] [--after ID]
 #                                      the event log of every space and the machine scope, or of
 #                                      the spaces named (lib/anfs/events.sh; wsm event ls too)
-#   event validate [spec-or-file...] [--all]
-#                                      the log (or files) against the event spec, through
-#                                      anfsd validate (anfs/anfsd)
+#   validate [tools|events|source|installed|config]
+#                                      is it right (lib/anfs/validate.sh's rows): every installed
+#                                      tool's settings and what it put here (the default); the
+#                                      event log against the event spec (anfsd validate the
+#                                      engine); core's repository rules on a checkout (layering,
+#                                      ownership, calls); each source's git hooks path
 #   implode [-y] [--all]               the other stacks, the tools' implodes, the system stack,
 #                                      then anfs itself; --all also what
 #                                      install.sh added (Homebrew when it installed it)
@@ -404,18 +407,15 @@ command that needs a terminal (cli_cmd --grant terminal) is error 77" \
   anfs_event_cli "every space and the machine scope (no SPEC, or --all), or the
 spaces SPEC names (resolved by wsm: an id is that space, x/ the subtree)" \
     --opt "--all: Every space and the machine scope (what no SPEC means)"
-! declare -F anfs_event_validate_cli >/dev/null ||
-  anfs_event_validate_cli "the event log of every space and the machine scope (no
-argument, or --all), of the spaces SPEC names," \
-    --opt "--all: Every space and the machine scope (what no argument means)"
 ! declare -F anfs_config_declare >/dev/null || anfs_config_declare
 # anfs validate: the machine, every installed tool's validate config and installed (the validate
 # group's default here; the group is cli_standard's, lib/anfs/validate.sh)
 cli_cmd "validate tools" "Every installed tool's settings and what it put here
 
-The machine as a whole: anfs's own settings, then every installed tool's
-validate config and validate installed (through their commands, run side
-by side, never their files), in one list with each row's tool (TOOL in
+The machine as a whole: anfs's own settings and its sources' git hooks
+path (validate installed), then every installed tool's validate config
+and validate installed (through their commands, run side by side, never
+their files), in one list with each row's tool (TOOL in
 --columns, tool in --json). A tool with a validate of its own, not the
 family's yet, is a skip row." \
   --opt "-a --all: Every row, the ok ones too" --opt "--strict: A warning fails too (exit 1)" \
@@ -423,9 +423,37 @@ family's yet, is a skip row." \
   --example "anfs validate --json  # every row, for a program" \
   --table "THING:thing RULE:rule STATUS:status DETAIL:detail :file :line# :field :fix :tool" --grant read
 CLI_VALIDATE_DEFAULT=tools
+# validate events and validate source: subjects that are no kind of the register's (the group's,
+# cli_standard; their rules cli_validate_events and cli_validate_source below)
+CLI_VALIDATE_KINDS="events source"
+CLI_VALIDATE_HELP[events]="The event log against the event spec, through anfsd validate
+
+The event log of every space and the machine scope (no argument), of the
+spaces SPEC names (resolved by wsm), or the FILEs given (- is stdin),
+every month file, the recorder's .bus.jsonl too, against the event spec
+(anfs-io/events: SPEC.md). anfsd validate is the engine (anfs/anfsd): a
+row an invalid line (its file and line), noncanonical a warning (valid,
+not the spool's form); a file with none, an ok row."
+CLI_VALIDATE_ARG[events]="[spec-or-file...]: A space (its id, x/ its subtree: wsm), or a file (- is stdin)"
+CLI_VALIDATE_EXAMPLES[events]="anfs validate events  # every scope's log
+anfs validate events acme/tech --json
+anfs validate events ~/.local/state/anfs/events/machine/2026-12.jsonl"
+CLI_VALIDATE_HELP[source]="Core's repository rules on a checkout: layering, ownership, calls
+
+Core's rules of a repository as a whole, on a checkout's work tree (the
+current directory's, or each DIR's), where the repo declares them: the
+layering rule (.layering-allow: core's tests/layering.sh), the ownership
+ratchet (.ownership-allow: tests/ownership.sh) and the calls ratchet
+(.calls-allow: tests/calls.sh), the checkers the pre-commit hook runs
+(the repo's own, else core's). A row a hit, with its file and line; an
+allowlist entry that no longer matches warns. A repo that declares none:
+a skip row."
+CLI_VALIDATE_ARG[source]="[dir...]: A checkout (default: the current directory's)"
+CLI_VALIDATE_EXAMPLES[source]="anfs validate source  # the checkout here
+anfs validate source ~/.local/share/anfs/sources/anfs/kernel --json"
 cli_standard
 
-# anfs validate tools: anfs's settings in this process, then each installed tool's (anfs_validate_tools):
+# anfs validate tools: anfs's settings and installed in this process, then each installed tool's (anfs_validate_tools):
 # ppm and stm, and every command an installed package linked into the bin that is on core's
 # command line (it runs cli_dispatch: cli.sh), anfs-<name> as itself
 cmd_validate_tools() {
@@ -433,6 +461,7 @@ cmd_validate_tools() {
   declare -F anfs_validate_run >/dev/null || source "$ANFS_LIB_DIR/validate.sh"
   _ANFS_V_ROWS=() _ANFS_V_N=()
   _anfs_validate_config
+  cli_validate_installed
   _rpc_ppm
   # (fed, not piped: its rows are this shell's)
   anfs_validate_tools < <(
@@ -445,6 +474,158 @@ cmd_validate_tools() {
     done < <(ppm_installed_bins)
   )
   anfs_validate_end "anfs validate"
+}
+
+# anfs validate source [dir...]: core's rules of a repository as a whole, on each checkout's work
+# tree (the current directory's by default), each only where the repo declares it, as core's
+# pre-commit piece finds and runs them (packages/core's hooks/pre-commit, check_ratchet): its
+# allowlist at the root, git config anfs.<name> (refuse, warn: its hits warn; off: a skip) and
+# anfs.<name>Check (the checker's path), else the repo's own tests/<script>, the core checkout's
+# this library is in, the kernel source's. A hit is a row with its file and line; an entry that
+# no longer matches warns (remove it); one without an item fails. None declared: a skip row.
+_ANFS_SOURCE_RULES="layering .layering-allow layering.sh
+ownership .ownership-allow ownership.sh
+calls .calls-allow calls.sh"
+cli_validate_source() {
+  local d top name allow script n
+  (( $# )) || set -- .
+  for d in "$@"; do
+    top=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null) ||
+      anfs_die "validate source: $(anfs_display "$d") is no git checkout"
+    top=$(cd -P "$top" && pwd -P)
+    n=0
+    while read -r name allow script; do
+      [[ -f "$top/$allow" ]] || continue
+      n=$((n + 1))
+      _anfs_source_rule "$top" "$name" "$allow" "$script"
+    done <<< "$_ANFS_SOURCE_RULES"
+    (( n )) || anfs_finding "$(anfs_display "$top")" source skip \
+      "declares none of core's repository rules (.layering-allow, .ownership-allow, .calls-allow)"
+  done
+}
+
+# One rule on the checkout <top>: its checker run, its output a row a hit.
+# Usage: _anfs_source_rule <top> <name> <allow> <script>
+_anfs_source_rule() {
+  local top="$1" name="$2" allow="$3" script="$4" mode check f out rc=0 l sect=new st bad k ln repo
+  repo=$(anfs_display "$top")
+  mode=$(git -C "$top" config --get "anfs.$name" 2>/dev/null) || mode=refuse
+  case "$mode" in
+    off) anfs_finding "$repo" "$name" skip "anfs.$name is off: not checked" file="$top/$allow"; return 0 ;;
+    warn) bad=warn ;;
+    *) bad=fail ;;
+  esac
+  check=$(git -C "$top" config --get "anfs.${name}Check" 2>/dev/null) || check=""
+  if [[ -z "$check" ]]; then
+    for f in "$top/tests/$script" "${ANFS_LIB_DIR%/distro/lib/anfs}/tests/$script" "$ANFS_SOURCES_HOME/anfs/kernel/tests/$script"; do
+      [[ -f "$f" ]] || continue
+      check="$f"; break
+    done
+  fi
+  if [[ -z "$check" || ! -f "$check" ]]; then
+    anfs_finding "$repo" "$name" skip "core's checker (${check:-tests/$script}) not found: not checked" file="$top/$allow"
+    return 0
+  fi
+  # $BASH: the bash floor this runs under, not whichever bash PATH finds
+  out=$("$BASH" "$check" "$top" 2>&1 </dev/null) || rc=$?
+  local -i rows=0
+  while IFS= read -r l; do
+    [[ -n "$l" ]] || continue
+    if [[ "$l" != "  "* ]]; then
+      case "$l" in
+        *"no longer match"*) sect=stale ;;
+        *"name no item"*) sect=noitem ;;
+        *"no stack checkout"*) anfs_finding "$repo" "$name" warn "${l#"$name: "}"; sect=new ;;
+        *) sect=new ;;
+      esac
+      continue
+    fi
+    l="${l#  }"
+    case "$sect" in
+      new)
+        [[ "$l" =~ ^([^:]+):([0-9]+):?\ (.*)$ ]] || continue
+        anfs_finding "${BASH_REMATCH[1]}" "$name" "$bad" "${BASH_REMATCH[3]}" file="$top/${BASH_REMATCH[1]}" line="${BASH_REMATCH[2]}" ;;
+      stale|noitem)
+        k="${l%% *}"
+        ln=$(grep -n -F -m1 -- "$k" "$top/$allow" 2>/dev/null) && ln="${ln%%:*}" || ln=""
+        if [[ "$sect" == stale ]]; then
+          anfs_finding "${k%%:*}" "$name" warn "$allow's $k no longer matches: remove it (the debt is paid)" file="$top/$allow" ${ln:+line=$ln}
+        else
+          anfs_finding "${k%%:*}" "$name" "$bad" "$allow's $k names no item (the one that removes the hit)" file="$top/$allow" ${ln:+line=$ln}
+        fi ;;
+    esac
+    rows+=1
+  done <<< "$out"
+  if (( rc > 1 )); then
+    anfs_finding "$repo" "$name" fail "$(anfs_display "$check") failed (exit $rc)${out:+: ${out%%$'\n'*}}" file="$top/$allow"
+  elif (( rc == 1 && rows == 0 )); then
+    anfs_finding "$repo" "$name" "$bad" "${out%%$'\n'*}" file="$top/$allow"
+  elif (( rc == 0 )); then
+    anfs_finding "$repo" "$name" ok "core's $name rule: no new hit ($allow)" file="$top/$allow"
+  fi
+}
+
+# anfs validate installed [source|dir...]: each source's git hooks path (its own core.hooksPath,
+# core AGENTS.md "Git hooks"), those named (a source id, or a checkout's directory), else every
+# source checked out here: ok (core's runner there), none or missing (git runs no hook there,
+# silently: a fail), a path of its own with no runner (core's hooks do not run: a warn); the fix
+# the command that wires it (anfs source update for a source, its git config for a directory).
+# What vrm gate asks of each part's repo (anfs validate installed --json <dir>...).
+cli_validate_installed() {
+  local a i dir name
+  local -a names=() dirs=()
+  gitsrc_collect
+  if (( $# )); then
+    for a in "$@"; do
+      if [[ -d "$a" && ( "$a" == */* || "$a" == . || "$a" == .. ) ]]; then
+        names+=("") dirs+=("$(cd -P "$a" && pwd -P)")
+        continue
+      fi
+      name=""
+      for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+        [[ "${GITSRC_NAMES[$i]}" != "$a" ]] || name="$a"
+      done
+      [[ -n "$name" ]] || anfs_die_next "anfs source list" "validate installed: no source '$a' (a source id, or a checkout's directory)"
+      gitsrc_dir_reply "$name"
+      names+=("$name") dirs+=("$REPLY")
+    done
+  else
+    for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+      gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+      [[ -e "$REPLY/.git" ]] || continue
+      names+=("${GITSRC_NAMES[$i]}") dirs+=("$REPLY")
+    done
+  fi
+  for i in ${dirs[@]+"${!dirs[@]}"}; do
+    _anfs_hooks_row "${names[$i]}" "${dirs[$i]}"
+  done
+}
+
+# The hooks path row of source <name> (empty: a directory) at <dir>
+_anfs_hooks_row() {
+  local name="$1" dir="$2" thing runner fix path
+  thing="${name:-$(anfs_display "$dir")}"
+  if ! git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
+    anfs_finding "$thing" hooks skip "$(anfs_display "$dir") is no git checkout: no hooks"
+    return 0
+  fi
+  anfs_repo_hooks_runner; runner="${REPLY:-$HOME/.local/lib/anfs-git-hooks}"
+  anfs_repo_hooks "$dir"; path="$REPLY"
+  fix="git -C $(anfs_display "$dir") config core.hooksPath $(anfs_display "$runner")"
+  case "$ANFS_REPO_HOOKS" in
+    none)
+      [[ -z "$name" ]] || fix="anfs source update $name"
+      anfs_finding "$thing" hooks fail "no core.hooksPath: no git hook runs there" fix="$fix" ;;
+    missing)
+      [[ -z "$name" ]] || ! anfs_repo_hooks_core "$path" || fix="anfs source update $name"
+      anfs_finding "$thing" hooks fail "its core.hooksPath $(anfs_display "$path") does not exist: no git hook runs there" fix="$fix" ;;
+    *)
+      if [[ -x "$path/run" ]]; then
+        anfs_finding "$thing" hooks ok "core.hooksPath $(anfs_display "$path"): the hook runner"
+      else
+        anfs_finding "$thing" hooks warn "its core.hooksPath $(anfs_display "$path") has no hook runner (run): core's hooks do not run there" fix="$fix"
+      fi ;;
+  esac
 }
 
 # The tools, by what each manages: the whole line goes to the tool (_anfs_forward). Generated from
@@ -581,8 +762,7 @@ cmd_event_list() {
   anfs_event_ls
 }
 
-# `anfs event validate [SPEC|FILE...] [--all]`: no argument (or --all) is every scope; an argument
-# that is a file (or -) goes to anfsd validate as it is, the others are SPECs, as event ls takes
+# The scopes' directories the SPECs name (wsm __event_spaces), into ANFS_EVENT_DIRS
 _events_specs() {
   local sid rc=0 out
   anfs_tool_bin wsm
@@ -593,8 +773,11 @@ _events_specs() {
     [[ -z "$sid" ]] || ANFS_EVENT_DIRS+=("$ANFS_EVENT_HOME/$sid")
   done <<< "$out"
 }
-cmd_event_validate() {
-  local all=${CLI_OPT[all]:-false} a
+# `anfs validate events [SPEC|FILE...]` (the validate group's events): no argument is every scope;
+# an argument that is a file (or -) goes to anfsd validate as it is, the others are SPECs, as event
+# ls takes; the rows are events.sh's (anfs_event_validate)
+cli_validate_events() {
+  local a
   local -a files=() specs=()
   _need_lib anfs_event_validate "events.sh"
   ANFS_EVENT_DIRS=() ANFS_EVENT_EVERY=false
@@ -604,7 +787,6 @@ cmd_event_validate() {
   if [[ $# -eq 0 ]]; then
     ANFS_EVENT_EVERY=true
   else
-    ! $all || cli_usage_err "arguments or --all, not both"
     (( ${#specs[@]} == 0 )) || _events_specs "${specs[@]}"
   fi
   anfs_event_validate ${files[@]+"${files[@]}"}
