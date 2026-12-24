@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # anfs/core's pre-commit piece (lib/anfs/git-hooks/run runs it; core AGENTS.md, "Git hooks"): the
-# resource standard's manifests, the shell snippets' bands and core's layering rule, each only
-# where the repo has what it checks, so a repo with none of them is untouched.
+# resource standard's manifests, the shell snippets' bands, core's layering rule and its ownership
+# ratchet, each only where the repo has what it checks, so a repo with none of them is untouched.
 #
 #   manifests   a resource (lib/anfs/meta.sh, ANFS_META_KINDS: packages/<p>/package.yml, ...)
 #               whose manifest is missing gets one at 0.1.0, one without a version gets 0.1.0;
@@ -14,7 +14,11 @@
 #               tests/layering.sh --cached on the staged files (the whole index when
 #               .layering-allow itself is staged). git config anfs.layering refuse (default) |
 #               warn | off; anfs.layeringCheck the checker's path (default: the repo's own
-#               tests/layering.sh, else the core source's)
+#               tests/layering.sh, else the core checkout's this hook's library is in, else the
+#               kernel source's)
+#   ownership   the same for one tool keeping each kind: a repo with an .ownership-allow gets
+#               core's tests/ownership.sh --cached on the staged files (anfs-860hm); git config
+#               anfs.ownership, anfs.ownershipCheck
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
@@ -63,26 +67,42 @@ check_snippet_bands() {
   fi
 }
 
-check_layering() {
-  local mode check out rc=0 f files=()
-  [[ -f "$REPO_ROOT/.layering-allow" ]] || git cat-file -e :.layering-allow 2>/dev/null || return 0
-  mode=$(git config --get anfs.layering || echo refuse)
+# core's checker <script> (tests/<script>): the repo's own, else the core checkout's this hook's
+# library is in (<core>/distro/lib/anfs), else the kernel source's; into REPLY (empty: none found)
+_core_checker() {
+  local f
+  for f in "$REPO_ROOT/tests/$1" \
+           "${lib%/distro/lib/anfs}/tests/$1" \
+           "${ANFS_SOURCES_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/anfs/sources}/anfs/kernel/tests/$1"; do
+    [[ -f "$f" ]] || continue
+    REPLY="$f"; return 0
+  done
+  REPLY=""
+}
+
+# A ratchet core keeps a checker for, on the staged files (the whole index when its allowlist is
+# staged): <name> its word in messages, <allow> the file at the repo's root that declares it,
+# <script> the checker (tests/<script>), its mode anfs.<name> refuse (default) | warn | off and
+# its path anfs.<name>Check
+check_ratchet() {
+  local name="$1" allow="$2" script="$3" mode check out rc=0 f files=()
+  [[ -f "$REPO_ROOT/$allow" ]] || git cat-file -e ":$allow" 2>/dev/null || return 0
+  mode=$(git config --get "anfs.$name" || echo refuse)
   case "$mode" in
     off) return 0 ;;
     refuse|warn) ;;
-    *) echo "layering: anfs.layering is '$mode', not refuse, warn or off: refusing" >&2; mode=refuse ;;
+    *) echo "$name: anfs.$name is '$mode', not refuse, warn or off: refusing" >&2; mode=refuse ;;
   esac
-  check=$(git config --get anfs.layeringCheck || true)
+  check=$(git config --get "anfs.${name}Check" || true)
   if [[ -z "$check" ]]; then
-    check="$REPO_ROOT/tests/layering.sh"
-    [[ -f "$check" ]] ||
-      check="${ANFS_SOURCES_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/anfs/sources}/core/tests/layering.sh"
+    _core_checker "$script"
+    check="${REPLY:-tests/$script}"
   fi
   if [[ ! -f "$check" ]]; then
-    echo "layering: core's checker ($check) not found: not checked" >&2
+    echo "$name: core's checker ($check) not found: not checked" >&2
     return 0
   fi
-  if [[ -z "$(git diff --cached --name-only -- .layering-allow)" ]]; then
+  if [[ -z "$(git diff --cached --name-only -- "$allow")" ]]; then
     while IFS= read -r -d '' f; do files+=(":(literal)$f"); done \
       < <(git diff --cached --name-only --diff-filter=ACMR -z)
     [[ ${#files[@]} -gt 0 ]] || return 0
@@ -92,12 +112,12 @@ check_layering() {
   out=$("$BASH" "$check" --cached "$REPO_ROOT" "${files[@]}" 2>&1) || rc=$?
   [[ -z "$out" ]] || printf '%s\n' "$out" >&2
   [[ $rc -ne 0 ]] || return 0
-  [[ $rc -eq 1 ]] || echo "layering: $check failed (exit $rc)" >&2
+  [[ $rc -eq 1 ]] || echo "$name: $check failed (exit $rc)" >&2
   if [[ "$mode" == warn ]]; then
-    echo "layering: anfs.layering is warn: committing anyway" >&2
+    echo "$name: anfs.$name is warn: committing anyway" >&2
     return 0
   fi
-  echo "layering: commit refused (anfs.layering=refuse; set it to warn to commit anyway)" >&2
+  echo "$name: commit refused (anfs.$name=refuse; set it to warn to commit anyway)" >&2
   exit 1
 }
 
@@ -154,5 +174,6 @@ manifests() {
 }
 
 check_snippet_bands
-check_layering
+check_ratchet layering .layering-allow layering.sh
+check_ratchet ownership .ownership-allow ownership.sh
 manifests

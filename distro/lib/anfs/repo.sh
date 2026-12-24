@@ -134,6 +134,33 @@ anfs_repo_last_commit() {
   IFS=$'\x1f' read -r ANFS_REPO_SHA ANFS_REPO_DATE ANFS_REPO_SUBJECT <<< "$out"
 }
 
+# The clone's own git hooks (its local core.hooksPath, core AGENTS.md "Git hooks"): REPLY the path
+# (~ expanded; a relative one is the work tree's), empty when none is set; ANFS_REPO_HOOKS none,
+# ok, or missing: set to a directory that is not there, so git runs no hook at all, and says
+# nothing (core's runner left behind when core moved: anfs-mku3m). Read only.
+anfs_repo_hooks() {
+  REPLY=$(git -C "$1" config --local --type=path --get core.hooksPath 2>/dev/null) || REPLY=""
+  ANFS_REPO_HOOKS=none
+  [[ -n "$REPLY" ]] || return 0
+  [[ "$REPLY" == /* ]] || REPLY="$1/$REPLY"
+  if [[ -d "$REPLY" ]]; then ANFS_REPO_HOOKS=ok; else ANFS_REPO_HOOKS=missing; fi
+}
+
+# A clone whose core.hooksPath is core's runner where it no longer is (a missing directory ending
+# lib/anfs/git-hooks: core moved, or another install's library went) pointed at <runner>, the
+# runner of the library this run loaded. True when it moved it (REPLY the old path); false when
+# there was nothing to move (anfs_repo_hooks's ANFS_REPO_HOOKS says what it is: a missing path
+# that is no runner of core's is the repo's own, left alone), or <runner> is not there, or git
+# could not write the config. Worktrees share the config: one move covers them all.
+anfs_repo_hooks_repair() {
+  local dir="$1" runner="$2" old
+  anfs_repo_hooks "$dir"
+  old="$REPLY"
+  [[ "$ANFS_REPO_HOOKS" == missing && "${old%/}" == */lib/anfs/git-hooks && -d "$runner" ]] || return 1
+  git -C "$dir" config --local core.hooksPath "$runner" 2>/dev/null || return 1
+  REPLY="$old"
+}
+
 # How long ago <epoch> was, from [now], into REPLY: 12s ago, 3m ago, 2h ago, 4d ago
 anfs_ago() {
   local now="${2:-}" s

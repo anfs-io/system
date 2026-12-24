@@ -338,7 +338,7 @@ evdata() { cat "$ANFS_STATE_HOME"/events/machine/*.jsonl | yq -p json -r "select
   run json source list --fetch </dev/null
   [ "$status" -eq 0 ]
   run yq -p json -r '.[0] | to_entries | map(.key) | join(" ")' <<< "$output"
-  [ "$output" = "source status branch ahead behind fetched_ago resolve priority url layer organization origin clone ui provides upstream fetched path ref" ]
+  [ "$output" = "source status branch ahead behind fetched_ago resolve priority url layer organization origin clone ui provides upstream fetched path ref hooks" ]
   run json source list </dev/null
   [ "$(yq -p json -r '[.[].source] | join(" ")' <<< "$output")" = "a/anfs a/far anfs/anfs anfs/kernel" ]
   [ "$(lkey a/anfs status)" = clean ]

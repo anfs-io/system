@@ -586,6 +586,19 @@ machine_events() {
   [ "$(git -C "$ANFS_WORK_HOME/h2/kernel" config --get core.hooksPath)" = "$ANFS_LIB/git-hooks" ]
 }
 
+@test "a source on core's runner where core no longer is (core moved) is moved to this library's runner, and said" {
+  git -C "$CORE_SRC" config core.hooksPath "$T/sources/core/distro/lib/anfs/git-hooks"
+  run work new h kernel
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"core.hooksPath moved to"*"does not exist)"* ]] || { echo "$output"; false; }
+  [ "$(git -C "$ANFS_WORK_HOME/h/kernel" config --get core.hooksPath)" = "$ANFS_LIB/git-hooks" ]
+  # a missing path of the repo's own: said, left alone
+  git -C "$CORE_SRC" config core.hooksPath "$T/gone"
+  run work new h2 kernel
+  [[ "$output" == *"core.hooksPath"*"does not exist: no git hook runs there"* ]] || { echo "$output"; false; }
+  [ "$(git -C "$CORE_SRC" config --get core.hooksPath)" = "$T/gone" ]
+}
+
 @test "completion: jobs from the file names" {
   work new one kernel >/dev/null
   run "$AGM" __complete work show ""

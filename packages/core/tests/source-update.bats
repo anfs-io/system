@@ -178,3 +178,32 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   [ -f "$lib/lib/anfs/sources.sh" ] && [ -f "$lib/lib/anfs/repo.sh" ] && [ -f "$lib/bin/anfs" ]
   not grep -rnE 'reset +--(hard|keep)' "$lib/lib/anfs/sources.sh" "$lib/lib/anfs/repo.sh" "$lib/bin/anfs"
 }
+
+@test "a source whose core.hooksPath is core's runner where core no longer is: source list and show say so, update moves it to this library's" {
+  source_of a
+  source_of b
+  # where core was before it moved (sources/core, anfs-mku3m): no hook runs there, and git says nothing
+  git -C "$SOURCES/a/anfs" config core.hooksPath "$SOURCES/core/distro/lib/anfs/git-hooks"
+  # a path of the repo's own that is not there: said, never changed
+  git -C "$SOURCES/b/anfs" config core.hooksPath "$T/gone-hooks"
+  run "$ANFS" source list </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"a/anfs: core.hooksPath ~/.local/share/anfs/sources/core/distro/lib/anfs/git-hooks does not exist: no git hook runs there (anfs source update a/anfs repairs it)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"b/anfs: core.hooksPath $T/gone-hooks does not exist"*"config core.hooksPath <dir>)"* ]] || { echo "$output"; false; }
+  ANFS_TABLE= run --separate-stderr "$ANFS" source list --json </dev/null
+  [ "$(yq -p json -r '[.[] | .source + "=" + .hooks] | join(" ")' <<< "$output")" = "a/anfs=missing b/anfs=missing" ]
+  ANFS_TABLE= run --separate-stderr "$ANFS" source show a/anfs --json </dev/null
+  [ "$(yq -p json -r .hooks <<< "$output")" = "$SOURCES/core/distro/lib/anfs/git-hooks" ]
+  run "$ANFS" source update a/anfs b/anfs </dev/null
+  [ "$status" -eq 0 ]
+  grep -qx "a/anfs: core.hooksPath moved to $ANFS_LIB/git-hooks (~/.local/share/anfs/sources/core/distro/lib/anfs/git-hooks does not exist)" <<< "$output" || { echo "$output"; false; }
+  [ "$(git -C "$SOURCES/a/anfs" config core.hooksPath)" = "$ANFS_LIB/git-hooks" ]
+  [ "$(git -C "$SOURCES/b/anfs" config core.hooksPath)" = "$T/gone-hooks" ]
+  # repaired: nothing more said, and a worktree of it (sharing its config) runs the hooks
+  run "$ANFS" source list </dev/null
+  [[ "$output" != *"a/anfs: core.hooksPath"* ]] || { echo "$output"; false; }
+  run "$ANFS" source show a/anfs </dev/null
+  [[ "$output" == *"Git hooks: $ANFS_LIB/git-hooks"* ]] || { echo "$output"; false; }
+  git -C "$SOURCES/a/anfs" worktree add -q -b job "$T/wt" main
+  [ "$(git -C "$T/wt" rev-parse --git-path hooks)" = "$ANFS_LIB/git-hooks" ]
+}

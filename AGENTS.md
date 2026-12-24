@@ -1640,9 +1640,12 @@ repo's own `.git/hooks/<hook>` first, then every package's piece, `~/.local/lib/
 whether it applies, so a repo none applies to is untouched.
 
 - anfs/core's pre-commit: a resource folder gets its manifest at 0.1.0 (`ANFS_META_KINDS`, lib/anfs/meta.sh;
-  `anfs.manifests off`), a manifest is never deleted alone, a shell snippet is in a band, and
+  `anfs.manifests off`), a manifest is never deleted alone, a shell snippet is in a band,
   where the repo has a `.layering-allow`, its layering check (`tests/layering.sh`;
-  `anfs.layering warn|off`, `anfs.layeringCheck`).
+  `anfs.layering warn|off`, `anfs.layeringCheck`), and where it has an `.ownership-allow`, the
+  ownership ratchet (`tests/ownership.sh --cached` on the staged files; `anfs.ownership
+  warn|off`, `anfs.ownershipCheck`). Each checker is the repo's own `tests/<script>`, else the
+  one in the core checkout the hook's library is in, else the kernel source's.
 - anfs/core's pre-push: patch bumps of what a push changed, only where `git config anfs.bump
   patch` asks for them.
 - anfs/dsm's commit-msg: in a repo a docs store counts (its source or one of its repos, a worktree
@@ -1652,8 +1655,15 @@ whether it applies, so a repo none applies to is untouched.
   (`vrm.bump off`). A bump commits `versions: ...` and refuses the push with `bumped: push
   again`; `anfs source push` and `wsm repo push` push once more.
 
-`agm work` wires a job's worktree only by moving a source still on anfs/dev's old
-`~/.config/git/ppm-hooks` to the runner.
+A repo's `core.hooksPath` is an absolute path, so it goes stale when core moves (sources/core to
+sources/anfs/kernel, anfs-mku3m): git then runs no hook at all, and says nothing. `anfs source
+list` warns of a source whose hooks path is not there (its `hooks` key: none, ok, missing),
+`anfs source show` names it (Git hooks), and `anfs source update` moves one that names core's
+runner (`…/lib/anfs/git-hooks`) to the loaded library's (lib/anfs/repo.sh's
+`anfs_repo_hooks_repair`); a missing path of the repo's own is said, never changed. Worktrees
+share the config, so one move covers a source's jobs. `agm work` wires a job's worktree only by
+moving a source still on anfs/dev's old `~/.config/git/ppm-hooks`, or on a runner no longer
+there, to the runner.
 
 ## wsm: spaces
 

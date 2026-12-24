@@ -36,6 +36,8 @@
 #   GITSRC_DIRS           top-level directories `source list` reports a source as providing
 #   GITSRC_STATE_DIR      where the last merged view is recorded (sources.view): with anfs_event_log
 #                         loaded, every difference since is an event (gitsrc_view_sync)
+#   GITSRC_HOOKS_RUNNER   core's git hook runner (anfs: the loaded library's git-hooks): `source
+#                         update` points a core.hooksPath naming a runner no longer there at it
 #
 # The machine's list and the tool's own are organisations, keyed by label:
 #
@@ -528,7 +530,9 @@ gitsrc_facts() {
   GITSRC_S_TAG=""
   gitsrc_ref "$name"; GITSRC_S_REF="$REPLY"
   [[ ! -L "$GITSRC_S_PATH" ]] || GITSRC_S_LINK=$(readlink "$GITSRC_S_PATH")
+  GITSRC_S_HOOKS="" GITSRC_S_HOOKS_STATE=none
   if anfs_repo_state "$GITSRC_S_PATH"; then
+    anfs_repo_hooks "$GITSRC_S_PATH"; GITSRC_S_HOOKS="$REPLY" GITSRC_S_HOOKS_STATE="$ANFS_REPO_HOOKS"
     if [[ -z "$ANFS_REPO_BRANCH" ]]; then
       GITSRC_S_TAG=$(git -C "$GITSRC_S_PATH" describe --tags --exact-match HEAD 2>/dev/null) || GITSRC_S_TAG=""
       if [[ -n "$GITSRC_S_REF" ]] && git -C "$GITSRC_S_PATH" show-ref -q --verify "refs/tags/$GITSRC_S_REF" 2>/dev/null &&
@@ -565,8 +569,21 @@ gitsrc_list_rows() {
     anfs_row "$name" "$GITSRC_S_STATE" "$ANFS_REPO_BRANCH" "$ANFS_REPO_AHEAD" "$ANFS_REPO_BEHIND" \
       "$GITSRC_S_FETCHED_AGO" "${GITSRC_RESOLVE[$i]}" "${GITSRC_PRIOS[$i]}" "$GITSRC_S_URL" "${GITSRC_LAYERS[$i]}" \
       "${GITSRC_ORGS[$i]}" "${GITSRC_ORIGINS[$i]}" "${GITSRC_CLONES[$i]}" "${GITSRC_UIS[$i]:-false}" "$(gitsrc_provides "$name")" \
-      "$ANFS_REPO_UPSTREAM" "$REPLY" "$GITSRC_S_PATH" "$GITSRC_S_REF"
+      "$ANFS_REPO_UPSTREAM" "$REPLY" "$GITSRC_S_PATH" "$GITSRC_S_REF" "$GITSRC_S_HOOKS_STATE"
+    [[ "$GITSRC_S_HOOKS_STATE" != missing ]] || GITSRC_HOOKS_MISSING+=("$name"$'\t'"$GITSRC_S_HOOKS"$'\t'"$GITSRC_S_PATH")
   done
+}
+
+# What `source list` and `source show` say of a source whose core.hooksPath is a directory that is
+# not there (anfs_repo_hooks's missing: git runs no hook, silently): a warning, and what fixes it
+# (source update moves core's runner; another path is the repo's own, set again by hand)
+_gitsrc_hooks_warn() {
+  local name="$1" path="$2" dir="$3"
+  if [[ "${path%/}" == */lib/anfs/git-hooks ]]; then
+    _gitsrc_warn "$name: core.hooksPath $(_gitsrc_disp "$path") does not exist: no git hook runs there ($GITSRC_TOOL source update $name repairs it)"
+  else
+    _gitsrc_warn "$name: core.hooksPath $(_gitsrc_disp "$path") does not exist: no git hook runs there (point it at its hooks: git -C $(_gitsrc_disp "$dir") config core.hooksPath <dir>)"
+  fi
 }
 
 # `source list`: the sources in priority order (lib/anfs/table.sh; --json has provides as a list, ui
@@ -576,18 +593,30 @@ gitsrc_list_rows() {
 # only its full name reaches (resolve: explicit), else auto; PRIO the machine's priority (empty:
 # none). layer is the lowest list that declares it (default, org, machine), org the organisation
 # whose declaration that is. BRANCH is the tag a detached source is at (its ref: v0.50.0); ref is
-# the ref its list gives it (--json, --columns; null: none).
+# the ref its list gives it (--json, --columns; null: none). hooks is its own core.hooksPath's
+# state (anfs_repo_hooks: none, ok, missing); a missing one is also a warning after the table.
 # shellcheck disable=SC2034 # the command's declaration
 GITSRC_LIST_TABLE="SOURCE:source STATUS:status BRANCH:branch AHEAD:ahead# BEHIND:behind# FETCHED:fetched_ago \
-RESOLVE:resolve PRIO:priority# :url :layer :organization :origin :clone? :ui? :provides[] :upstream :fetched :path :ref"
+RESOLVE:resolve PRIO:priority# :url :layer :organization :origin :clone? :ui? :provides[] :upstream :fetched :path :ref :hooks"
 gitsrc_list() {
+  local rows h
+  local -a GITSRC_HOOKS_MISSING part
   gitsrc_collect
   if [[ ${#GITSRC_NAMES[@]} -eq 0 ]] && ! gitsrc_any_list; then
     if anfs_json_on; then echo '[]'; else echo "No sources configured"; fi
     return 0
   fi
   gitsrc_view_sync
-  gitsrc_list_rows | anfs_table
+  # the rows first, in this shell, so the ones whose hooks are missing are known to warn of
+  GITSRC_HOOKS_MISSING=()
+  rows=$(mktemp "${TMPDIR:-/tmp}/gitsrc-list.XXXXXX")
+  gitsrc_list_rows > "$rows"
+  anfs_table < "$rows"
+  rm -f -- "$rows"
+  for h in ${GITSRC_HOOKS_MISSING[@]+"${GITSRC_HOOKS_MISSING[@]}"}; do
+    IFS=$'\t' read -r -a part <<< "$h"
+    _gitsrc_hooks_warn "${part[@]}"
+  done
 }
 # `source list --fetch`, `source show --fetch`: fetch every clone (linked ones too: a fetch moves only
 # the remote-tracking refs, never the branch or the working tree), or the named sources, or those
@@ -660,7 +689,7 @@ _gitsrc_fail() {
 # declared and counted by the same list. `cli_cmd ... --detail "$(gitsrc_show_detail)"`
 # shellcheck disable=SC2034 # the command's declaration
 GITSRC_SHOW_DETAIL="source:Name status branch ahead# behind# fetched_ago:- url:URL origin ref clone? layer organization resolve priority# ui? provides[] upstream \
-fetched path linked?:- link:Links_to changed#:- untracked#:- \
+fetched path linked?:- link:Links_to hooks:Git_hooks changed#:- untracked#:- \
 commit{}:Last_commit commit.sha:SHA commit.subject commit.date counts{}:Resources"
 gitsrc_show_detail() {
   local k out="$GITSRC_SHOW_DETAIL"
@@ -759,6 +788,13 @@ gitsrc_show() {
   else
     anfs_field linked false
   fi
+  case "$GITSRC_S_HOOKS_STATE" in
+    ok) anfs_field --text "$(_gitsrc_disp "$GITSRC_S_HOOKS")" hooks "$GITSRC_S_HOOKS" ;;
+    missing)
+      anfs_field --text "$(_gitsrc_disp "$GITSRC_S_HOOKS")" hooks "$GITSRC_S_HOOKS" "does not exist: no git hook runs"
+      _gitsrc_hooks_warn "$name" "$GITSRC_S_HOOKS" "$GITSRC_S_PATH" ;;
+    *) anfs_field hooks "" ;;
+  esac
   if [[ "$GITSRC_S_STATE" != local && "$GITSRC_S_STATE" != missing ]]; then
     local shown="(detached)"
     [[ -z "$ANFS_REPO_BRANCH" ]] || shown="$ANFS_REPO_BRANCH"
@@ -1909,8 +1945,29 @@ gitsrc_update() {
     fi
   fi
 
+  $auto || _gitsrc_hooks_repair "$@"
   $auto || _gitsrc_unpushed "$@"
   $all_updated
+}
+
+# Each source (of those named; every one when none is) whose core.hooksPath is core's runner where
+# it no longer is (anfs_repo_hooks_repair: core moved, anfs-mku3m) pointed at GITSRC_HOOKS_RUNNER,
+# the runner of the library this run loaded, a line each; one whose missing hooks path is no
+# runner of core's is warned of, left alone. Linked checkouts too: their config is theirs, and
+# nothing else repairs it. Not on --auto: a change to a repo's config is said.
+_gitsrc_hooks_repair() {
+  local wanted=" $* " i name dir
+  [[ -n "${GITSRC_HOOKS_RUNNER:-}" ]] || return 0
+  for i in "${!GITSRC_NAMES[@]}"; do
+    name="${GITSRC_NAMES[$i]}"; gitsrc_subdir "$name"; dir="$GITSRC_REPOS_DIR/$REPLY"
+    [[ $# -eq 0 || "$wanted" == *" $name "* ]] || continue
+    [[ -d "$dir/.git" || -f "$dir/.git" ]] || continue
+    if anfs_repo_hooks_repair "$dir" "$GITSRC_HOOKS_RUNNER"; then
+      echo "$name: core.hooksPath moved to $(_gitsrc_disp "$GITSRC_HOOKS_RUNNER") ($(_gitsrc_disp "$REPLY") does not exist)"
+    elif [[ "$ANFS_REPO_HOOKS" == missing ]]; then
+      _gitsrc_hooks_warn "$name" "$REPLY" "$dir"
+    fi
+  done
 }
 
 # A source with a ref (gitsrc_collect's GITSRC_REFS), brought to it: the tags fetched with the
@@ -2193,6 +2250,9 @@ anfs_gitsrc_env() {
   GITSRC_CACHE_DIR="$ANFS_CACHE_HOME"
   GITSRC_STATE_DIR="$ANFS_STATE_HOME"
   GITSRC_LINK_LOCAL=false
+  # core's git hook runner, in the library this run loaded: where source update points a source's
+  # core.hooksPath that names a runner no longer there (_gitsrc_hooks_repair)
+  GITSRC_HOOKS_RUNNER="${ANFS_LIB_INSTALLED:+$ANFS_LIB_INSTALLED/git-hooks}"
   # every resource kind of the kinds register (paths.sh), core's and the installed packages'
   local k
   GITSRC_DIRS=""

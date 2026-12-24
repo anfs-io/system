@@ -275,12 +275,18 @@ _aw_worktree_add() {
 
 # A worktree shares its repository's config, so a job's worktree has its repo's hooks as they are:
 # a repo is wired by `anfs hook install`, never by making a job. One still wired to anfs-dev/dev's
-# old hooks is moved to core's runner, as `anfs hook install` would.
+# old hooks, or to core's runner where it no longer is (core moved: lib/anfs/repo.sh's
+# anfs_repo_hooks_repair), is moved to core's runner, as `anfs hook install` would.
 _aw_wire_hooks() {
   local wt="$1"
-  [[ "$(git -C "$wt" config --local --get core.hooksPath 2>/dev/null)" == "$ANFS_WORK_HOOKS_OLD" ]] || return 0
-  git -C "$wt" config --local core.hooksPath "$ANFS_WORK_HOOKS_DIR" 2>/dev/null ||
-    anfs_warn "$(basename "$wt"): could not move the git hooks to core's runner (read-only?)"
+  if [[ "$(git -C "$wt" config --local --get core.hooksPath 2>/dev/null)" == "$ANFS_WORK_HOOKS_OLD" ]]; then
+    git -C "$wt" config --local core.hooksPath "$ANFS_WORK_HOOKS_DIR" 2>/dev/null ||
+      anfs_warn "$(basename "$wt"): could not move the git hooks to core's runner (read-only?)"
+  elif anfs_repo_hooks_repair "$wt" "$ANFS_WORK_HOOKS_DIR"; then
+    anfs_info "$(basename "$wt"): core.hooksPath moved to $(anfs_display "$ANFS_WORK_HOOKS_DIR") ($(anfs_display "$REPLY") does not exist)"
+  elif [[ "$ANFS_REPO_HOOKS" == missing ]]; then
+    anfs_warn "$(basename "$wt"): core.hooksPath $(anfs_display "$REPLY") does not exist: no git hook runs there"
+  fi
 }
 
 # A source's worktree name, rather than a space's repository (only sources get the hooks)
