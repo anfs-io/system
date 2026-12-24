@@ -433,7 +433,6 @@ cmd_show() {
     anfs_field verify "no check run by anfsd (a request from anfs inbox ask)"
   fi
   x=$(yq -p json -oy -r '(.commands // [])[] | join(" ")' "$a")
-  [[ -z "$(yq -p json -oy -r '(.close // []) | join(" ")' "$a")" ]] || x+=$'\n'"then $(yq -p json -oy -r '.close | join(" ")' "$a")"
   anfs_block approve_runs "$x"
   local -a items=()
   mapfile -t items < <(yq -p json -oy -r '(.by_hand // [])[]' "$a")

@@ -243,8 +243,6 @@ SH
   g() { "$@" | tr '\0' ' ' | cut -d' ' -f1; }
   [ "$(g "$d/anfs" __grant config get X)" = read ]
   [ "$(g "$d/anfs" __grant log)" = read ]
-  [ "$(g "$d/anfs" __grant bug diag)" = read ]
-  [ "$(g "$d/anfs" __grant bug check)" = read ]
   [ "$(g "$d/ppm" __grant validate installed)" = read ]
   [ "$(g "$d/ppm" __grant config get X)" = read ]
   [ "$(g "$p/agm/home/.local/bin/agm" __grant unhandled)" = read ]

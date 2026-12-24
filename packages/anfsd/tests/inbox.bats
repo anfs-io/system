@@ -165,7 +165,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
 
 @test "show: why it is yours, the trigger, the run, the repos, verify, the exact commands, what follows" {
   git init -q -b main "$T/origin"
-  approval "$A1" merge requested "$NOW" '"close":["anfs","report","close","r-1","--commit","'"$H40"'","--source","core"],"then":["install: ppm install anfs/pcm -y"],"by_hand":["core: containers/ui changed: pcm down ui && pcm up ui, by hand"],"space_yml":["core: spaces/space.yml (approvals)"],"verify":{"argv":["agm","work","run","fix-r-1","core","--","packages/core/tests/all"],"exit":0,"log":"verify.log"}'
+  approval "$A1" merge requested "$NOW" '"then":["install: ppm install anfs/pcm -y"],"by_hand":["core: containers/ui changed: pcm down ui && pcm up ui, by hand"],"space_yml":["core: spaces/space.yml (approvals)"],"verify":{"argv":["agm","work","run","fix-r-1","core","--","packages/core/tests/all"],"exit":0,"log":"verify.log"}'
   printf 'core aaaaaaa..bbbbbbb\nbbbbbbb fix it\n' > "$ST/approvals/$A1/commits.txt"
   printf 'core\n x | 2 +-\n' > "$ST/approvals/$A1/diffstat.txt"
   printf '$ agm work run fix-r-1 core\n747 passed\nexit 0\n' > "$ST/approvals/$A1/verify.log"
@@ -182,7 +182,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [[ "$output" == *$'\nCommits:\n  core aaaaaaa..bbbbbbb\n  bbbbbbb fix it'* ]]
   [[ "$output" == *$'\nWARNING: this merge changes a space.yml (what agents may do, who answers):\n  core: spaces/space.yml (approvals)'* ]]
   [[ "$output" == *$'\nVerify: agm work run fix-r-1 core -- packages/core/tests/all: exit 0'*"747 passed"* ]]
-  [[ "$output" == *$'\nApprove runs:\n  git -C '"$T/origin merge --ff-only $H40"$'\n  then anfs bug close r-1 --commit '"$H40"' --source core'* ]]
+  [[ "$output" == *$'\nApprove runs:\n  git -C '"$T/origin merge --ff-only $H40"$'\n\nBy hand'* ]]
   [[ "$output" == *$'\nBy hand (anfsd does not):\n  - core: containers/ui changed'* ]]
   [[ "$output" == *$'\nThen (each its own approval):\n  - install: ppm install anfs/pcm -y'* ]]
   ib --json show 000a0001

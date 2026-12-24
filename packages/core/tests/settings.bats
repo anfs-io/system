@@ -49,6 +49,14 @@ check_tool() {
     [[ "$n" == HOMEBREW_* && "$t" == anfs ]] && continue   # brew's, read by brew
     code_files "$t" | xargs grep -qw -- "$n" || extra="$extra $n"
   done
+  # an Internal name may be core's shell's instead (PPM_FPATH: anfs/zsh exports it, anfs_complete writes it)
+  local x=""
+  for n in $extra; do
+    anfs_tool_internal_settings "$env" | grep -qx "$n" &&
+      grep -rqw -- "$n" "$PKGS/core/home/.config/sh" "$PKGS/core/home/.config/zsh" && continue
+    x="$x $n"
+  done
+  extra="$x"
   [ -z "$missing" ] || echo "$t reads, $t.env does not document:$missing"
   [ -z "$extra" ] || echo "$t.env names what $t does not read:$extra"
   [ -z "$missing$extra" ]
