@@ -1662,8 +1662,7 @@ list` warns of a source whose hooks path is not there (its `hooks` key: none, ok
 runner (`…/lib/anfs/git-hooks`) to the loaded library's (lib/anfs/repo.sh's
 `anfs_repo_hooks_repair`); a missing path of the repo's own is said, never changed. Worktrees
 share the config, so one move covers a source's jobs. `agm work` wires a job's worktree only by
-moving a source still on anfs/dev's old `~/.config/git/ppm-hooks`, or on a runner no longer
-there, to the runner.
+moving a source on a runner no longer there to the runner.
 
 ## wsm: spaces
 
@@ -2327,8 +2326,6 @@ person declared.
     state; its README says so);
   - pmm's pid files stay with the record of the run they belong to (`$PMM_STATE_HOME/run/<name>/`),
     guarded by `pid_alive`: moving them would split one record across two places;
-  - anfs/anfs's old git hooks under `~/.config/git/ppm-hooks`, gone with anfs/dev 0.5.0 (the
-    runner is the installed anfs's `lib/anfs/git-hooks`, "Git hooks").
 - **How it is held**: a new write into a config directory in review is held to this table. The
   audit of every write (2026-10-22) is `units/config/05-xdg-rule/log.md` in anfs-io/docs; the
   tests are `packages/core/tests/xdg.bats` (core's hooks), `pcm-local-env.bats` (the token),

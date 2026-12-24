@@ -577,13 +577,10 @@ machine_events() {
   [ ! -e "$ANFS_WORK_HOME/.numbers.lock" ]
 }
 
-@test "a job wires no hooks; a source still on anfs-dev/dev's old hooks is moved to core's runner" {
+@test "a job wires no hooks" {
   work new h kernel >/dev/null
   run git -C "$ANFS_WORK_HOME/h/kernel" config --get core.hooksPath
   [ "$status" -ne 0 ]
-  git -C "$ANFS_WORK_HOME/h/kernel" config core.hooksPath "$XDG_CONFIG_HOME/git/ppm-hooks"
-  work new h2 kernel >/dev/null
-  [ "$(git -C "$ANFS_WORK_HOME/h2/kernel" config --get core.hooksPath)" = "$ANFS_LIB/git-hooks" ]
 }
 
 @test "a source on core's runner where core no longer is (core moved) is moved to this library's runner, and said" {

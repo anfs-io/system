@@ -30,10 +30,9 @@ ANFS_WORK_HOME="$REPLY"
 # Where a job's per-number directories go (the sockets, TMPDIR). /tmp, not $TMPDIR: macOS's is
 # too long for a socket's path. Tests point it elsewhere.
 : "${ANFS_WORK_TMP:=/tmp}"
-# core's git hook runner (anfs hook), and anfs-dev/dev's hooks before it: a source whose repo
-# is still wired to those is moved to the runner when a job is made of it
+# core's git hook runner (anfs hook): a source wired to it where core no longer is is moved to it
+# when a job is made of it
 ANFS_WORK_HOOKS_DIR="$ANFS_LIB_INSTALLED/git-hooks"
-ANFS_WORK_HOOKS_OLD="$XDG_CONFIG_HOME/git/ppm-hooks"
 
 cli_group work "Jobs: one piece of work in its own git worktrees, on one branch
 
@@ -274,15 +273,12 @@ _aw_worktree_add() {
 }
 
 # A worktree shares its repository's config, so a job's worktree has its repo's hooks as they are:
-# a repo is wired by `anfs hook install`, never by making a job. One still wired to anfs-dev/dev's
-# old hooks, or to core's runner where it no longer is (core moved: lib/anfs/repo.sh's
-# anfs_repo_hooks_repair), is moved to core's runner, as `anfs hook install` would.
+# a repo is wired by `anfs hook install`, never by making a job. One wired to core's runner where it
+# no longer is (core moved: lib/anfs/repo.sh's anfs_repo_hooks_repair) is moved to core's runner,
+# as `anfs hook install` would.
 _aw_wire_hooks() {
   local wt="$1"
-  if [[ "$(git -C "$wt" config --local --get core.hooksPath 2>/dev/null)" == "$ANFS_WORK_HOOKS_OLD" ]]; then
-    git -C "$wt" config --local core.hooksPath "$ANFS_WORK_HOOKS_DIR" 2>/dev/null ||
-      anfs_warn "$(basename "$wt"): could not move the git hooks to core's runner (read-only?)"
-  elif anfs_repo_hooks_repair "$wt" "$ANFS_WORK_HOOKS_DIR"; then
+  if anfs_repo_hooks_repair "$wt" "$ANFS_WORK_HOOKS_DIR"; then
     anfs_info "$(basename "$wt"): core.hooksPath moved to $(anfs_display "$ANFS_WORK_HOOKS_DIR") ($(anfs_display "$REPLY") does not exist)"
   elif [[ "$ANFS_REPO_HOOKS" == missing ]]; then
     anfs_warn "$(basename "$wt"): core.hooksPath $(anfs_display "$REPLY") does not exist: no git hook runs there"
