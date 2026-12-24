@@ -759,7 +759,7 @@ _installed_version() {
 # with cli_cmd --detail; here too, for a caller that runs cmd_show itself (the tests)
 PPM_SHOW_DETAIL="package:Name status version:- description categories[] by[]:Requested_by title \
 source_version:Version installed_version:- config_only?:- dependencies[] platforms[] \
-scripts[] kinds[name,class,noun,tool,manifest] questions:- \
+scripts[] kinds[name,type,noun,tool,manifest] questions:- \
 brew[name,by_ppm?,declared?] cask[name,by_ppm?,declared?] system[] \
 placed[path,kind,platforms,state,target] manifest_errors[]:Invalid_package.yml_(not_installed_by_ppm_install) \
 upgraded[name,version,manager,at] stowed[]:Stowed_files files[]"
@@ -917,7 +917,8 @@ cmd_show() {
 # What package <dir>'s package.yml says for those who check it (anfs tool check, anfs-y7xwg):
 # scripts (meta.scripts: executables that are not tools), kinds (meta.kinds' maps, the defaults
 # filled in: class resource, noun the name less its s, tool the package's name, manifest
-# <noun>.yml for a resource, else -) and, in --json only, questions (onboard's, as written)
+# <noun>.yml for a resource, else -; the class said as type, a word the SDKs keep: class is not)
+# and, in --json only, questions (onboard's, as written)
 # Usage: _show_manifest <package_dir>
 _show_manifest() {
   local meta="$1/package.yml" name class noun tool manifest q
@@ -927,7 +928,7 @@ _show_manifest() {
   anfs_items scripts ${items[@]+"${items[@]}"}
   while IFS=$'\t' read -r name class noun tool manifest; do
     [[ -n "$name" ]] || continue
-    anfs_entry kinds "$name" "$class$([[ "$manifest" == - ]] || echo ", $manifest")" "class=$class" "noun=$noun" "tool=$tool" \
+    anfs_entry kinds "$name" "$class$([[ "$manifest" == - ]] || echo ", $manifest")" "type=$class" "noun=$noun" "tool=$tool" \
       "manifest=$manifest"
   done < <(P="${1##*/}" yq -r '[.meta.kinds // []] | flatten | .[] | select(tag == "!!map")
     | (.class // "resource") as $c | (.noun // ((.name // "") | sub("s$"; ""))) as $n

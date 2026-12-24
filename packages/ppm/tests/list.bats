@@ -337,7 +337,7 @@ fixture() {
   [ "$(jq -r '.[0] | [.package, .title, (.status | tostring)] | join(" ")' <<< "$output")" = "$d Widget null" ]
   [ "$(jq -c '.[0].scripts' <<< "$output")" = '["widget-helper"]' ]
   [ "$(jq -c '.[0].kinds' <<< "$output")" = \
-    '[{"name":"gadgets","class":"resource","noun":"gadget","tool":"widget","manifest":"gadget.yml"},{"name":"notes","class":"entries","noun":"note","tool":"wsm","manifest":"-"}]' ]
+    '[{"name":"gadgets","type":"resource","noun":"gadget","tool":"widget","manifest":"gadget.yml"},{"name":"notes","type":"entries","noun":"note","tool":"wsm","manifest":"-"}]' ]
   [ "$(jq -c '.[0].questions' <<< "$output")" = \
     '[{"name":"colour","prompt":"Which colour?","help":"For the widgets.","choices":["red",{"label":"Blue","value":"blue"}]}]' ]
   # a relative path is a directory too; none of it: null and empty lists
