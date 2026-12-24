@@ -383,7 +383,7 @@ says what it is there for.
 One run of an agent, from its start to its stop: a conversation you started, or a run anfsd
 started for an event.
 
-- Avoid: session on its own (tmux, herdr, ssh and the dashboard have sessions too; agm's own help may say it)
+- Avoid: session alone (the word is tmux's and ssh's and the dashboard's too; agm's own help may use it)
 - See: [Overview](../architecture/overview.md#agents)
 
 ### harness
