@@ -40,9 +40,15 @@ The branches are cut from REF (default: each repo's main). A repo is a source,
 by its id (anfs/kernel, rjayroach/anfs) or by its label alone when one source
 has it (kernel), or a repository an installed space clones (docs). A source's
 worktree is named for it: its label (kernel), its organisation's name for an
-organisation's default source (rjayroach). With no repo: anfs/kernel" \
+organisation's default source (rjayroach). With no repo: anfs/kernel. -n
+prints the plan (the directory, each worktree and branch) and makes nothing" \
+  --opt "-n --dry-run: Print the plan: the job's directory and number, each worktree and branch; make nothing" \
   --opt "--from REF: Cut the branches from REF" --arg "job" --arg "[repo...]" --changes
-cli_cmd "work add" "Another repo joins a job: a worktree on the job's branch" --arg "job" --arg "repo..." --changes
+cli_cmd "work add" "Another repo joins a job: a worktree on the job's branch
+
+Another repo joins a job: a worktree on the job's branch. -n prints the
+plan and makes nothing" \
+  --opt "-n --dry-run: Print the plan: each worktree and branch; make nothing" --arg "job" --arg "repo..." --changes
 cli_cmd "work list" "Every job: its branch, repos, status and number
 
 A job's status is the worst of its repos': missing, dirty, ahead N, clean, merged" --alias ls \
@@ -70,13 +76,18 @@ branch's tip, the clone it came from on main with a clean tracked tree, and the
 branch a fast-forward of main (else: rebase it on main). Then git merge
 --ff-only of each repo with commits; a source that moved is a source.updated
 event (the machine scope, from and to). A repo with nothing to merge is left
-alone. Never pushes: that stays the person's (anfs source push)" \
+alone. Never pushes: that stays the person's (anfs source push). -n checks
+the same, prints the rows (STATUS would merge) and merges nothing" \
+  --opt "-n --dry-run: Check every repo and print the rows (would merge, nothing to merge); merge nothing" \
   --table "REPO:repo STATUS:status AHEAD:ahead# FROM:from TO:to SOURCE:source :main :base :head" --arg "job" --changes
 cli_cmd "work remove" "Remove the worktrees, the branches merged into main, and the directory
 
 Refuses a dirty worktree, a branch with commits not in main, or files in the job's
 directory that are in no worktree (empty directories and Claude Code's .claude/.cc-writes
-are none)" --alias rm \
+are none). -n prints the plan (each worktree, branch and directory that
+goes; under -f what would be lost) and removes nothing; with -f and work
+to lose, the plan comes before the question" --alias rm \
+  --opt "-n --dry-run: Print the plan: each worktree, branch and directory that goes; remove nothing" \
   --opt "-f --force: Remove anyway, after saying what would be lost" \
   --opt "-y --yes: With -f, do not ask before losing the work" --arg "job" --changes
 cli_topic jobs "Jobs: worktrees on one branch, their numbers, and ANFS_WORK"
@@ -305,6 +316,61 @@ _aw_join() {
   ! _aw_is_source "$name" || _aw_wire_hooks "$wt"
 }
 
+# --- -n's plans (core AGENTS.md, "Every change to the machine is shown and reversible") -----------
+
+# What _aw_join would do for <name> (from <origin>), nothing made: the worktree and its branch, a
+# source's hooks moved (_aw_wire_hooks's case). 1, said, when the run would refuse it.
+_aw_join_plan() {
+  local job="$1" name="$2" origin="$3" from="$4" wt main at runner
+  wt="$(_aw_job_dir "$job")/$name"
+  main=$(_aw_main_of "$origin")
+  [[ "$job" != "$main" ]] || { _agm_say "  refused  $name: '$job' is the branch its work merges into, not a job"; return 1; }
+  [[ -n "$from" ]] || from="$main"
+  if git -C "$origin" show-ref --verify -q "refs/heads/$job"; then
+    at=$(git -C "$origin" rev-parse --short "refs/heads/$job")
+    _agm_say "  worktree $name: $(anfs_display "$wt") of $(anfs_display "$origin"), on its branch $job as it is ($at)"
+  else
+    at=$(git -C "$origin" rev-parse -q --short --verify "$from^{commit}" 2>/dev/null) ||
+      { _agm_say "  refused  $name: no commit '$from' to cut the branch from"; return 1; }
+    _agm_say "  worktree $name: $(anfs_display "$wt") of $(anfs_display "$origin"), on a new branch $job cut from $from ($at)"
+  fi
+  _agm_say "  record   $name in $(anfs_display "$(_aw_job_file "$job")") (its origin, base and main)"
+  if _aw_is_source "$name"; then
+    anfs_repo_hooks_runner; runner="${REPLY%/}"
+    anfs_repo_hooks "$origin"
+    if [[ -n "$REPLY" && "${REPLY%/}" != "$runner" && -x "$runner/run" ]] && anfs_repo_hooks_core "$REPLY" &&
+      [[ "$ANFS_REPO_HOOKS" == missing || ( -n "${ANFS_GIT_HOOKS:-}" && "$runner" == "${ANFS_GIT_HOOKS%/}" ) ]]; then
+      _agm_say "  hooks    $name: core.hooksPath moved to $(anfs_display "$runner") (from $(anfs_display "$REPLY"))"
+    fi
+  fi
+  return 0
+}
+
+# What remove would do to <job>, nothing removed: each worktree (or its prune), each branch deleted
+# or kept, the per-number directories, the job's directory
+_aw_remove_plan() {
+  local job="$1" force="$2" dir name origin base main k v
+  dir=$(_aw_job_dir "$job")
+  while IFS=$'\t' read -r name origin base main; do
+    [[ -n "$name" ]] || continue
+    if [[ -e "$dir/$name" ]]; then _agm_say "  worktree remove $(anfs_display "$dir/$name") from $(anfs_display "$origin")$($force && echo " (--force)")"
+    else _agm_say "  worktree prune $(anfs_display "$origin") (the worktree $name is gone)"; fi
+    if git -C "$origin" show-ref --verify -q "refs/heads/$job"; then
+      if git -C "$origin" merge-base --is-ancestor "refs/heads/$job" "$main"; then
+        _agm_say "  branch   delete $job in $(anfs_display "$origin") (merged into $main)"
+      elif $force; then
+        _agm_say "  branch   delete $job in $(anfs_display "$origin") (-f: its commits not in $main are lost)"
+      else
+        _agm_say "  branch   keep $job in $(anfs_display "$origin") (not merged into $main)"
+      fi
+    fi
+  done < <(_aw_job_repos "$job")
+  while IFS=$'\t' read -r k v; do
+    case "$k" in TMPDIR|PMM_SOCK_DIR) [[ -z "$v" || ! -e "$v" ]] || _agm_say "  delete   $(anfs_display "$v") (the job's $k)" ;; esac
+  done < <(_aw_job_env "$job")
+  _agm_say "  delete   $(anfs_display "$dir") (the job's directory)"
+}
+
 # --- state --------------------------------------------------------------------------------------
 
 # One repo's state, into REPLY: missing, dirty, ahead N, clean (nothing done yet) or merged (its
@@ -378,6 +444,15 @@ cmd_work_new() {
     [[ " ${names[*]} " != *" $REPO_WT "* ]] || continue
     names+=("$REPO_WT") origins+=("$REPLY")
   done
+  if _agm_dry; then
+    local ok=true
+    _agm_plan_head "work new $job ${names[*]}"
+    _agm_say "  make     $(anfs_display "$dir") and its .job.yml (branch $job, number $(_aw_free_number))"
+    for i in "${!names[@]}"; do _aw_join_plan "$job" "${names[$i]}" "${origins[$i]}" "$from" || ok=false; done
+    if ! $ok; then _agm_say "  the run would stop there and take back what it made: nothing is made"; _agm_plan_end; return 1; fi
+    _agm_plan_end
+    return 0
+  fi
 
   # The number is taken under a lock: two `new` at once must not both get the lowest free one
   _aw_lock_numbers
@@ -428,15 +503,18 @@ cmd_work_add() {
   _aw_require_yq
   dir=$(_aw_job_dir "$job")
   local -a added=()
+  ! _agm_dry || _agm_plan_head "work add $job $*"
   for name in "$@"; do
     _aw_repo_origin "$name"
     if [[ -n "$(N="$REPO_WT" yq -r '.repos[] | select(.name == strenv(N)) | .name' "$dir/.job.yml")" ]]; then
-      anfs_info "$REPO_WT is in job $job already"
+      if _agm_dry; then _agm_say "  stays    $REPO_WT: in job $job already"; else anfs_info "$REPO_WT is in job $job already"; fi
       continue
     fi
+    if _agm_dry; then _aw_join_plan "$job" "$REPO_WT" "$REPLY" "" || { _agm_plan_end; return 1; }; continue; fi
     _aw_join "$job" "$REPO_WT" "$REPLY" "" || exit 1
     added+=("$REPO_WT")
   done
+  if _agm_dry; then _agm_plan_end; return 0; fi
   [[ ${#added[@]} -eq 0 ]] || _aw_new_report "$job" "${added[@]}"
 }
 
@@ -587,6 +665,7 @@ cmd_work_merge() {
     msg=$(printf '%s; ' "${problems[@]}")
     anfs_die "not merging job $job, nothing merged: ${msg%; }"
   fi
+  if _agm_dry; then _aw_merge_plan "$job"; return 0; fi
 
   for i in "${!names[@]}"; do
     name="${names[$i]}" origin="${origins[$i]}" main="${mains[$i]}"
@@ -611,6 +690,33 @@ cmd_work_merge() {
   local r
   for r in ${rows[@]+"${rows[@]}"}; do printf '%s\n' "$r"; done | anfs_table
   anfs_json_on || (( n == 0 )) || anfs_info "Merged job $job into main: not pushed (anfs source push), agm work remove $job when done"
+}
+
+# What merge would do, every repo checked (cmd_work_merge's arrays), nothing merged: its rows,
+# STATUS would merge or nothing to merge; as text between the plan's head and end, with the
+# source.updated each source that moves would get
+_aw_merge_plan() {
+  local job="$1" i name origin main src from to commits
+  local -a rows=() events=()
+  for i in "${!names[@]}"; do
+    name="${names[$i]}" origin="${origins[$i]}" main="${mains[$i]}"
+    _aw_origin_source "$origin"; src="$REPLY"
+    from=$(git -C "$origin" rev-parse --short "${froms[$i]}")
+    if [[ "${todo[$i]}" != true ]]; then
+      rows+=("$(anfs_row "$name" "nothing to merge" 0 "$from" "$from" "${src:--}" "$main" "${froms[$i]}" "${froms[$i]}")")
+      continue
+    fi
+    commits=$(git -C "$origin" rev-list --count "${froms[$i]}..${tips[$i]}")
+    to=$(git -C "$origin" rev-parse --short "${tips[$i]}")
+    rows+=("$(anfs_row "$name" "would merge" "$commits" "$from" "$to" "${src:--}" "$main" "${froms[$i]}" "${tips[$i]}")")
+    [[ -z "$src" ]] || events+=("  event    source.updated $src $from..$to (after git merge --ff-only in $(anfs_display "$origin"))")
+  done
+  anfs_json_on || _agm_plan_head "work merge $job"
+  local r
+  for r in ${rows[@]+"${rows[@]}"}; do printf '%s\n' "$r"; done | anfs_table
+  anfs_json_on && return 0
+  for r in ${events[@]+"${events[@]}"}; do printf '%s\n' "$r"; done
+  _agm_plan_end
 }
 
 # What a harness leaves in a job's directory that is no one's work, relative to it: Claude Code's
@@ -663,10 +769,14 @@ cmd_work_remove() {
     local msg
     msg=$(printf '%s; ' "${problems[@]}")
     $force || anfs_die "not removing job $job: ${msg%; }; -f removes it anyway"
+    ! _agm_dry || _agm_plan_head "work remove -f $job"
     echo "Removing job $job loses:"
     printf '%s\n' "${lost[@]}"
+    if _agm_dry; then _aw_remove_plan "$job" "$force"; _agm_plan_end; return 0; fi
+    if ! ${CLI_OPT[yes]:-false}; then _agm_plan_head "work remove -f $job"; _aw_remove_plan "$job" "$force"; fi
     anfs_confirm "removing job $job loses the work above" "Remove job $job?"
   fi
+  if _agm_dry; then _agm_plan_head "work remove $job"; _aw_remove_plan "$job" "$force"; _agm_plan_end; return 0; fi
 
   while IFS=$'\t' read -r name origin base main; do
     [[ -n "$name" ]] || continue

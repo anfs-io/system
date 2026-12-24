@@ -448,6 +448,45 @@ JSON
   [ "$status" -eq 1 ]
 }
 
+# Every path under HOME, sorted: what a -n must leave as it was
+tree() { (cd "$HOME" && find . | LC_ALL=C sort); }
+
+@test "up -n, down -n: each agent, its state and the wish; nothing written, anfsd not signalled; down without -y: the plan before the question" {
+  coordinator
+  space acme abcde23456 'agents:\n  coordinator: {agent: mine/coordinator, run: always}\n  maintainer: {harness: h1}\n'
+  sleep 300 & SLEEPER=$!
+  mkdir -p "$STATE"; echo "$SLEEPER" > "$STATE/anfsd.pid"
+  local before; before=$(tree)
+  agm up -n acme
+  [ "$status" -eq 0 ] || { echo "$output$stderr"; false; }
+  [[ "$output" == "Plan for agm up acme; nothing is changed (-n):"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"up       acme/coordinator: mine/coordinator on h1 (now: not started)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"write    ~/.local/state/anfsd/agents/abcde23456/coordinator/up"* ]]
+  [[ "$output" == *"signal   anfsd (pid $SLEEPER): SIGHUP"* ]]
+  [[ "$output" == *"Nothing is changed (-n)" ]]
+  [[ "$output" != *maintainer* ]]
+  [ "$(tree)" = "$before" ]
+  kill -0 "$SLEEPER"   # no SIGHUP: a sleep would have ended
+  agm down --dry-run acme
+  [ "$status" -eq 0 ]
+  [[ "$output" == "Plan for agm down acme; nothing is changed (-n):"*"down     acme/coordinator"*"write    ~/.local/state/anfsd/agents/abcde23456/coordinator/down"* ]]
+  [ "$(tree)" = "$before" ]
+  kill -0 "$SLEEPER"
+  # no -y, no terminal: the plan, then the question (77), nothing written
+  agm down acme
+  [ "$status" -eq 77 ]
+  [[ "$output" == "agm down acme will:"*"down     acme/coordinator"* ]]
+  [ "$(tree)" = "$before" ]
+  # once up asked and anfsd gone: the state names the wish; anfsd acts at its start
+  agm up acme
+  # the run signalled it (SIGHUP ends a sleep): anfsd is gone
+  wait "$SLEEPER" 2>/dev/null || true; SLEEPER=""
+  before=$(tree)
+  agm down -n acme
+  [[ "$output" == *"(now: not started, up asked)"*"anfsd    not running: it acts on the wishes at its start"* ]]
+  [ "$(tree)" = "$before" ]
+}
+
 @test "status: anfsd's record (running, its spend of its budget, since); paused is said; --json" {
   coordinator
   space acme abcde23456 'agents:\n  coordinator: {agent: coordinator, run: always, budget_usd: 2}\n  writer: {harness: h1, run: always, session: headless}\n'
@@ -766,6 +805,39 @@ daemon() {
   ! kill -0 "$d1" 2>/dev/null
   kill -0 "$d2"
   kill "$d2"
+}
+
+@test "session new -n, session stop -n: the host's start and stop, the processes it would end; nothing started, stopped or signalled" {
+  harnesses; host; spike_spaces
+  cd "$SP/acme/mkt"
+  local before; before=$(tree)
+  agm session new -n h1 --role writer
+  [ "$status" -eq 0 ] || { echo "$output$stderr"; false; }
+  [[ "$output" == "Plan for agm session new h1 in acme/mkt; nothing is changed (-n):"* ]]
+  [[ "$output" == *"start    session mktid12345-"*" on sh1"* ]]
+  [[ "$output" == *"labels   org=acme, space=mkt, harness=h1, role=writer"* ]]
+  [[ "$output" == *"command  $T/bin/h1cmd"* ]]
+  [[ "$output" == *"Nothing is changed (-n)" ]]
+  [ ! -e "$FX/starts" ]
+  [ -z "$(ls "$FX/sessions")" ]
+  [ "$(tree)" = "$before" ]
+  sess mktid12345-aaaa x org=acme space=mkt harness=h1 role=writer
+  daemon mktid12345-aaaa "$T/d1.pid"
+  d1=$(cat "$T/d1.pid")
+  agm session stop -n acme/mkt/writer
+  [ "$status" -eq 0 ]
+  [[ "$output" == "Plan for agm session stop acme/mkt/writer; nothing is changed (-n):"* ]]
+  [[ "$output" == *"stop     session acme/mkt/writer (mktid12345-aaaa) on sh1"* ]]
+  [[ "$output" == *"end      pid $d1 ("*"AGM_SESSION_NAME=mktid12345-aaaa"* ]]
+  [ -f "$FX/sessions/mktid12345-aaaa" ]
+  kill -0 "$d1"
+  # no -y, no terminal: the plan, then the question (77)
+  agm session stop acme/mkt/writer
+  [ "$status" -eq 77 ]
+  [[ "$output" == "agm session stop acme/mkt/writer will:"*"end      pid $d1"* ]]
+  [ -f "$FX/sessions/mktid12345-aaaa" ]
+  kill -0 "$d1"
+  kill "$d1"
 }
 
 @test "session watch: a session that ended takes what it left running with it" {

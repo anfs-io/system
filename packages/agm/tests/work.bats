@@ -381,6 +381,78 @@ machine_events() {
   not git -C "$CORE_SRC" show-ref --verify -q refs/heads/f
 }
 
+# Every path under HOME (but the cache a read fills) and each clone's refs, sorted: what a -n must leave as it was
+tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_ALL=C sort); git -C "$CORE_SRC" for-each-ref; git -C "$STACK_SRC" for-each-ref; }
+
+@test "new -n, add -n: the directory, each worktree and branch; nothing made" {
+  local before; before=$(tree)
+  run work new -n p kernel extensions
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == "Plan for agm work new p kernel extensions; nothing is changed (-n):"* ]]
+  [[ "$output" == *"make     ~/.local/share/anfs/work/p and its .job.yml (branch p, number 1)"* ]]
+  [[ "$output" == *"worktree kernel: ~/.local/share/anfs/work/p/kernel of ~/.local/share/anfs/sources/anfs/kernel, on a new branch p cut from main"* ]]
+  [[ "$output" == *"worktree extensions: "* ]]
+  [[ "$output" == *"Nothing is changed (-n)" ]]
+  [ "$(tree)" = "$before" ]
+  # a REF that is no commit: the run would refuse, so does the plan
+  run work new -n p --from nope kernel
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"refused  kernel: no commit 'nope'"* ]]
+  [ "$(tree)" = "$before" ]
+  work new p kernel >/dev/null
+  before=$(tree)
+  run work add -n p extensions kernel
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == "Plan for agm work add p extensions kernel; nothing is changed (-n):"* ]]
+  [[ "$output" == *"worktree extensions: ~/.local/share/anfs/work/p/extensions"*"on a new branch p cut from main"* ]]
+  [[ "$output" == *"stays    kernel: in job p already"* ]]
+  [ "$(tree)" = "$before" ]
+}
+
+@test "merge -n: every repo checked, the rows (would merge), main unmoved; remove -n: what goes, nothing removed" {
+  export ANFS_EVENT_LOG=on
+  work new f kernel extensions >/dev/null
+  commit "$WORK_HOME/f/kernel"
+  local before main tip
+  main=$(git -C "$CORE_SRC" rev-parse main) tip=$(git -C "$WORK_HOME/f/kernel" rev-parse HEAD)
+  before=$(tree)
+  run work merge -n f
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == "Plan for agm work merge f; nothing is changed (-n):"* ]]
+  [[ "$output" == *"kernel"$'\t'"would merge"$'\t'"1"$'\t'"${main:0:7}"$'\t'"${tip:0:7}"$'\t'"anfs/kernel"* ]]
+  [[ "$output" == *"extensions"$'\t'"nothing to merge"* ]]
+  [[ "$output" == *"event    source.updated anfs/kernel"* ]]
+  [ "$(git -C "$CORE_SRC" rev-parse main)" = "$main" ]
+  [ -z "$(machine_events)" ]
+  [ "$(tree)" = "$before" ]
+  # --json: the rows alone
+  ANFS_TABLE= run "$AGM" --json work merge -n f
+  [ "$(yq -p json -r '.[0].status' <<< "$output")" = "would merge" ]
+  # a repo that may not merge: the same refusal as the run
+  echo x > "$WORK_HOME/f/kernel/dirt"
+  run work merge -n f
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not merging job f, nothing merged: kernel: uncommitted changes"* ]]
+  rm "$WORK_HOME/f/kernel/dirt"
+  # remove: refused without -f (its commits not in main); -f -n names what is lost and what goes
+  run work remove -n f
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"kernel: 1 commits not in main"* ]]
+  run work remove -n -f f
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == "Plan for agm work remove -f f; nothing is changed (-n):"*"Removing job f loses:"* ]]
+  [[ "$output" == *"worktree remove ~/.local/share/anfs/work/f/kernel"*"(--force)"* ]]
+  [[ "$output" == *"branch   delete f in ~/.local/share/anfs/sources/anfs/kernel (-f: its commits not in main are lost)"* ]]
+  [[ "$output" == *"branch   delete f in ~/.local/share/anfs/sources/anfs/extensions (merged into main)"* ]]
+  [[ "$output" == *"delete   ~/.local/share/anfs/work/f (the job's directory)"* ]]
+  [ "$(tree)" = "$before" ]
+  # -f without -y, no terminal: the plan, then the question (77)
+  run work remove -f f </dev/null
+  [ "$status" -eq 77 ]
+  [[ "$output" == *"agm work remove -f f will:"*"delete   ~/.local/share/anfs/work/f"* ]]
+  [ "$(tree)" = "$before" ]
+}
+
 @test "merge --json: one row a repo, the full commits" {
   work new j kernel >/dev/null
   commit "$WORK_HOME/j/kernel"

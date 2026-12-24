@@ -183,6 +183,7 @@ cmd_session_new() {
     for w in "${AGM_HCMD[$h]}" ${margs[@]+"${margs[@]}"}; do line+="${line:+ }'${w//$q/$q$b$q$q}'"; done
     run=("${SHELL:-/bin/zsh}" -lic "$line")
   fi
+  if _agm_dry; then _agm_session_new_plan "$h" "$name" "$dir" "${run[@]}"; return 0; fi
   "$host" start "$name" --cwd "$dir" ${keep[@]+"${keep[@]}"} "${AGM_LABELS[@]}" -- "${run[@]}" </dev/null >/dev/null ||
     anfs_fail 1 "$AGM_HOST could not start $h in $ANFS_SCOPE_SPACE"
   # start, from agm, for a harness whose adapter does not run it: the hook's text goes in as the
@@ -193,6 +194,22 @@ cmd_session_new() {
   while IFS=$'\t' read -r f n rest; do [[ "$n" != "$name" ]] || friendly="$f"; done <<< "$AGM_SESS"
   anfs_item "$friendly" started "$h on $AGM_HOST, as $name"
   anfs_next "agm attach $friendly"
+}
+
+# What session new would do, nothing started: the host's start (the session's name, directory,
+# labels, command), the start hook's text it delivers (a harness whose adapter does not run it).
+# Usage: _agm_session_new_plan <harness> <name> <dir> <command...>
+_agm_session_new_plan() {
+  local h="$1" name="$2" dir="$3" w labels="" evs
+  shift 3
+  for w in "${AGM_LABELS[@]}"; do [[ "$w" == --label ]] || labels+="${labels:+, }$w"; done
+  _agm_plan_head "session new $h in $ANFS_SCOPE_SPACE"
+  _agm_say "  start    session $name on $AGM_HOST (a random suffix: another at the run), in $(anfs_display "$dir")${keep[*]:+, kept after its stop (--keep)}"
+  _agm_say "  labels   $labels"
+  _agm_say "  command  $*"
+  evs=$(_agm_harness_rows false | awk -F"$ANFS_US" -v h="$h" '$1 == h { print $11 }' | yq -p json -oy -r '(.events // []) | join(" ")' 2>/dev/null) || evs=""
+  [[ " $evs " == *" start "* ]] || _agm_say "  deliver  the start hook's text (agm hook run start), if any, once it stops working"
+  _agm_plan_end
 }
 
 # --- the herdr spike (anfs-1msga, "The herdr spike"): agm wraps the host's own capabilities -------
@@ -427,6 +444,16 @@ cmd_session_stop() {
   _agm_host; host="$REPLY"
   _agm_session_find "$host" "$1" || anfs_fail_next 1 "agm session ls" "no session $1"
   name="$REPLY"
+  if _agm_dry || ! ${CLI_OPT[yes]:-false}; then
+    local p
+    _agm_plan_head "session stop $1"
+    _agm_say "  stop     session $1 ($name) on $AGM_HOST (the host's stop)"
+    while IFS= read -r p; do
+      [[ -n "$p" ]] || continue
+      _agm_say "  end      pid $p ($(ps -o command= -p "$p" 2>/dev/null | cut -c1-60)): it carries AGM_SESSION_NAME=$name; TERM, then KILL, if it outlives the stop"
+    done < <(_agm_session_pids "$name")
+    if _agm_dry; then _agm_plan_end; return 0; fi
+  fi
   anfs_confirm "stop ends session $1 ($name) and every process it started" "Stop it?"
   "$host" stop "$name" </dev/null || anfs_fail 1 "$AGM_HOST could not stop $name"
   _agm_session_sweep "$name"
