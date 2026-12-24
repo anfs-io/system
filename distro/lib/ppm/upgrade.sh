@@ -497,7 +497,7 @@ _upgrade_record() {
 #           anfs/core): folded into the new name, its record and links (lib/ppm/rename.sh),
 #           before gone looks; a formula a tap renamed (its formula_renames.json), in what the
 #           trackers say ppm installed
-#   gone    an installed package no source has any more (anfs/op, renamed anfs/1password): its
+#   gone    an installed package no source has any more (a package renamed): its
 #           links that still point into where it was and its tracker go (_remove_gone_links, as
 #           ppm remove does it); no hook runs, its software and backups stay, a path another
 #           package claims stays, anything else at one of its paths is left and named

@@ -105,7 +105,7 @@ every one's." --alias ls \
   --opt "--meta KEY: Only packages declaring meta.KEY (dotted), with its value (VALUE); --json adds each one's directory (dir)" \
   --example "ppm ls  # what is installed" --example "ppm ls --all 'node*'  # every node package" \
   --example "ppm ls --status=outdated  # what has a newer version" \
-  --example "ppm ls --all --meta vsm.backend  # vsm's backends, installed or not" \
+  --example "ppm ls --all --meta ui.plugin  # the ui's plugins, installed or not" \
   --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[] :value :title :dir" --grant read
 cli_group software "The software packages bring in: brew formulas, casks, mise tools, hooks"
 cli_cmd "software list" "The software the installed packages bring in, and what waits
@@ -159,7 +159,7 @@ software as ppm software list --status=outdated (and pinned) does;
   --example "ppm upgrade -n --json  # the same, {packages, software}, for a UI" \
   --example "ppm upgrade  # everything the packages brought in" \
   --example "ppm upgrade pcm  # pcm's, and its dependencies' (podman, varlock)" \
-  --example "ppm upgrade -v herdr  # show what the upgrade hook prints"
+  --example "ppm upgrade -v pcm  # show what the upgrade hooks print"
 cli_cmd remove "Let go of packages; removed once nobody else asks for them
 
 Let go of packages: each is removed (with the software ppm installed

@@ -35,7 +35,7 @@ tracker() {
   tracker anfs/git; tracker me/git; tracker anfs/tmux
   echo 'x: y' > "$INST/claims.yml"
   ppm_installed anfs/git
-  not ppm_installed anfs/pi
+  not ppm_installed anfs/acme-agent
   not ppm_installed anfs
   not ppm_installed ../ppm/installed/anfs/git
   run ppm_installed_list
@@ -111,18 +111,18 @@ tracker() {
     [[ -d "$d" ]] && printf '%s\t%s\t%s\n' "${2%%/*}" "${2#*/}" "$d"
     return 0
   }
-  mkdir -p "$T/src/anfs/packages/pi" "$T/src/me/packages/pi" "$T/src/anfs/packages/git" "$T/src/anfs/packages/bad"
-  echo 'meta: {skills: {user: [a, b]}, agent: pi}' > "$T/src/anfs/packages/pi/package.yml"
-  echo 'meta: {agent: [pi, pi2]}' > "$T/src/me/packages/pi/package.yml"
+  mkdir -p "$T/src/anfs/packages/acme-agent" "$T/src/me/packages/acme-agent" "$T/src/anfs/packages/git" "$T/src/anfs/packages/bad"
+  echo 'meta: {skills: {user: [a, b]}, agent: acme-agent}' > "$T/src/anfs/packages/acme-agent/package.yml"
+  echo 'meta: {agent: [acme-agent, acme-agent2]}' > "$T/src/me/packages/acme-agent/package.yml"
   echo 'version: 0.1.0' > "$T/src/anfs/packages/git/package.yml"
   printf 'meta: {agent: [\n' > "$T/src/anfs/packages/bad/package.yml"
-  tracker anfs/pi; tracker me/pi; tracker anfs/git; tracker anfs/bad; tracker anfs/gone
+  tracker anfs/acme-agent; tracker me/acme-agent; tracker anfs/git; tracker anfs/bad; tracker anfs/gone
   run --separate-stderr ppm_installed_meta agent
   [ "$status" -eq 0 ]
-  [ "$output" = $'anfs/pi\t"pi"\nme/pi\t["pi","pi2"]' ]
+  [ "$output" = $'anfs/acme-agent\t"acme-agent"\nme/acme-agent\t["acme-agent","acme-agent2"]' ]
   [ "$stderr" = "ppm: anfs/bad: its package.yml does not read (yq): skipped" ]
   run --separate-stderr ppm_installed_meta skills.user
-  [ "$output" = $'anfs/pi\t["a","b"]' ]
+  [ "$output" = $'anfs/acme-agent\t["a","b"]' ]
   run ppm_installed_meta 'bad key'
   [ "$status" -eq 64 ]
   # no resolver loaded: nothing

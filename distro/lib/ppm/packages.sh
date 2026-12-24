@@ -324,11 +324,12 @@ meta_deps() {
 #
 # Top-level package.yml keys ppm owns. Any other key makes the package.yml invalid (installer.sh,
 # _pkg_key_errors): not installed, and `ppm show` says why.
-# `title:` is the package's name for a person, what a choice shows a newcomer (`title: 1Password`
-# for anfs/1password: anfs setup's password managers); optional, the name otherwise.
+# `title:` is the package's name for a person, what a choice shows a newcomer (`title: Acme Vault`
+# for anfs/acme-vault: anfs setup's password managers); optional, the name otherwise.
 # `meta:` is ppm's but ppm never reads it: a free-form map for other packages to read, such as the
-# `meta.agent` ids anfs/psm syncs skills to, or the `meta.fnox.wrap` commands and variables
-# anfs/fnox wraps. Put package metadata there, not in a top-level key.
+# `meta.agent` anfs/psm syncs skills to (each skills-CLI id to its display name), or the
+# `meta.ui.plugin` the ui mounts. Put package
+# metadata there, not in a top-level key.
 PPM_CORE_KEYS="version author title description depends platforms categories brew cask system meta onboard links files replaces"
 
 # Top-level keys of a package.yml that ppm does not own (each an error), one per line
@@ -605,7 +606,7 @@ cmd_list() {
   # --meta KEY: only the packages that declare it, its value a column of its own on a terminal
   if [[ -n "$meta_key" ]]; then
     [[ "$meta_key" =~ ^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$ ]] ||
-      cli_usage_err "--meta is a key under meta:, dotted (vsm.backend), not '$meta_key'"
+      cli_usage_err "--meta is a key under meta:, dotted (ui.plugin), not '$meta_key'"
     _list_meta "$meta_key"
     if [[ -z "${CLI_COLUMNS:-}" ]] && ! anfs_json_on && [[ "${ANFS_TABLE:-}" != json ]]; then
       CLI_COLUMNS="package,status,version,value"
@@ -650,7 +651,7 @@ _list_by() {
 # PPM_LIST_META["<org>/<pkg>"]: the value of meta.<key> (a dotted path) for every package of the
 # loaded sources that declares it: a scalar as it is, a list of scalars space-separated, a map or a
 # list of maps (meta: kinds) as JSON. One
-# yq call. ppm never reads meta itself: this is for the tools that do (vsm's backends).
+# yq call. ppm never reads meta itself: this is for the tools that do (the ui's plugins).
 _list_meta() {
   local -a metas=()
   local meta path="" part value

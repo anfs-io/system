@@ -127,14 +127,14 @@ rust = "1"'
   pkg core app 0.1.0 "depends: [base]
 brew: [bat, podman, nothere]
 cask:
-  macos: [ghostty]
-  linux: [ghostty]"
+  macos: [widget]
+  linux: [widget]"
   pkg core spare 0.1.0 "brew: [wget]"
   run cmd_install core/app
   [ "$status" -eq 0 ]
   # ppm installed bat for core/app (its tracker's installed_deps); podman was there before
   yq -i '.installed_deps.brew = ["bat"]' "$PPM_INSTALLED_DIR/core/app.yml"
-  printf 'brew podman 5.6.1\nbrew bat 0.26\nbrew wget 1.0\ncask ghostty 1.0\n' > "$STATE/brew.list"
+  printf 'brew podman 5.6.1\nbrew bat 0.26\nbrew wget 1.0\ncask widget 1.0\n' > "$STATE/brew.list"
   echo '{"node":[{"version":"20.0.0","installed":true,"active":false},{"version":"22.1.0","installed":true,"active":true}],"rust":[{"version":"1.80.0","installed":false,"active":true}]}' > "$STATE/mise.ls"
   : > "$LOG"
 }
@@ -178,7 +178,7 @@ hook_pkg() {
   brew_outdated > "$STATE/brew.json" <<'E'
 brew podman 5.6.1 5.7.0
 brew wget 1.0 1.1
-cask ghostty 1.0 1.1
+cask widget 1.0 1.1
 E
   echo '{"node":{"current":"22.1.0","latest":"22.2.0"}}' > "$STATE/mise.json"
   ANFS_TABLE=aligned run sw
@@ -188,7 +188,7 @@ E
   [[ "${lines[2]}" =~ ^nothere\ +missing\ +brew\ +-\ +-\ +core/app$ ]]
   # declared by two installed layers: one row, both packages
   [[ "${lines[3]}" =~ ^podman\ +outdated\ +brew\ +5\.6\.1\ +5\.7\.0\ +core/app\ core/base$ ]]
-  [[ "${lines[4]}" =~ ^ghostty\ +outdated\ +cask\ +1\.0\ +1\.1\ +core/app$ ]]
+  [[ "${lines[4]}" =~ ^widget\ +outdated\ +cask\ +1\.0\ +1\.1\ +core/app$ ]]
   [[ "${lines[5]}" =~ ^node\ +outdated\ +mise\ +22\.1\.0\ +22\.2\.0\ +core/base$ ]]
   # a tool the toml asks for that mise has not installed
   [[ "${lines[6]}" =~ ^rust\ +missing\ +mise\ +-\ +-\ +core/base$ ]]
@@ -216,7 +216,7 @@ E
   run sw --status=outdated
   [ "$output" = $'podman\toutdated\tbrew\t5.6.1\t5.7.0\tcore/app core/base' ]
   run sw --kind=cask
-  [ "$output" = $'ghostty\tcurrent\tcask\t1.0\t1.0\tcore/app' ]
+  [ "$output" = $'widget\tcurrent\tcask\t1.0\t1.0\tcore/app' ]
   run sw --packages=core/base
   [ "$(cut -f1 <<< "$output" | tr '\n' ' ')" = "podman node rust " ]
   run sw 'b*'

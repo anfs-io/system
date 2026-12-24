@@ -166,27 +166,27 @@ src_of() { echo "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
 # --- platforms ---------------------------------------------------------------------------------
 
 op_pkg() {
-  pkg stack 1password "links:" \
+  pkg stack acme "links:" \
     "  - {path: .ssh/config.d/99-op.conf, platforms: [macos]}" \
     "  - {path: .config/mise/conf.d/op.toml, platforms: [linux]}" \
     "  - {path: docs, platforms: [linux]}"
-  file stack 1password .ssh/config.d/99-op.conf "Include x"
-  file stack 1password .config/mise/conf.d/op.toml $'[tools]\n"aqua:1password/cli" = "latest"'
-  file stack 1password docs/a.md a
-  file stack 1password docs/sub/b.md b
-  file stack 1password .local/bin/opm opm
+  file stack acme .ssh/config.d/99-op.conf "Include x"
+  file stack acme .config/mise/conf.d/op.toml $'[tools]\n"aqua:acme/cli" = "latest"'
+  file stack acme docs/a.md a
+  file stack acme docs/sub/b.md b
+  file stack acme .local/bin/widget widget
 }
 
 @test "platform entries: macOS links the macos file, not the linux ones; -n says off; no mise install" {
   op_pkg
-  dry_run=true run cmd_install stack/1password
+  dry_run=true run cmd_install stack/acme
   [ "$status" -eq 0 ]
   [[ "$output" == *"link      ~/.ssh/config.d/99-op.conf"* ]]
   [[ "$output" == *"off       ~/.config/mise/conf.d/op.toml  (linux)"* ]]
   [[ "$output" == *"off       ~/docs  (linux)"* ]]
-  run cmd_install stack/1password
+  run cmd_install stack/acme
   [ "$status" -eq 0 ]
-  [ -L "$HOME/.ssh/config.d/99-op.conf" ] && [ -L "$HOME/.local/bin/opm" ]
+  [ -L "$HOME/.ssh/config.d/99-op.conf" ] && [ -L "$HOME/.local/bin/widget" ]
   [ ! -e "$HOME/.config/mise/conf.d/op.toml" ] && [ ! -e "$HOME/docs" ]
   [ ! -e "$MISELOG" ]
 }
@@ -194,18 +194,18 @@ op_pkg() {
 @test "platform entries: Debian and Fedora link the linux ones (a directory per file) and mise installs" {
   op_pkg
   PLATFORM=debian
-  run cmd_install stack/1password
+  run cmd_install stack/acme
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/.ssh/config.d/99-op.conf" ]
   [ -L "$HOME/.config/mise/conf.d/op.toml" ]
   [ -d "$HOME/docs/sub" ] && [ ! -L "$HOME/docs" ] && [ -L "$HOME/docs/sub/b.md" ]
-  [ "$(cat "$MISELOG")" = "install aqua:1password/cli" ]
-  remover stack/1password >/dev/null
+  [ "$(cat "$MISELOG")" = "install aqua:acme/cli" ]
+  remover stack/acme >/dev/null
   rm -f "$MISELOG"
   PLATFORM=fedora
-  cmd_install stack/1password >/dev/null
+  cmd_install stack/acme >/dev/null
   [ -L "$HOME/.config/mise/conf.d/op.toml" ]
-  [ "$(cat "$MISELOG")" = "install aqua:1password/cli" ]
+  [ "$(cat "$MISELOG")" = "install aqua:acme/cli" ]
 }
 
 @test "mise: a higher layer's toml replacing a lower one's: only the higher one's tools" {
@@ -250,21 +250,21 @@ op_pkg() {
 @test "src: a link out of the tree, relative, in the tracker's links; removed only while it points at src" {
   local vault="$BATS_TEST_TMPDIR/outside/apex"
   mkdir -p "$vault"
-  pkg user obsidian "links: [{src: '$vault', dest: vaults/apex, platforms: [macos]}]"
-  run cmd_install user/obsidian
+  pkg user gadget "links: [{src: '$vault', dest: vaults/apex, platforms: [macos]}]"
+  run cmd_install user/gadget
   [ "$status" -eq 0 ]
   [ -L "$HOME/vaults/apex" ] && [[ "$(readlink "$HOME/vaults/apex")" == ../* ]]
   [ "$(cd -P "$HOME/vaults/apex" && pwd -P)" = "$(cd -P "$vault" && pwd -P)" ]
-  [ "$(yq -r '.links[0].dest + " " + .links[0].src' "$PPM_INSTALLED_DIR/user/obsidian.yml")" = "vaults/apex $vault" ]
-  dry_run=true run cmd_install user/obsidian
+  [ "$(yq -r '.links[0].dest + " " + .links[0].src' "$PPM_INSTALLED_DIR/user/gadget.yml")" = "vaults/apex $vault" ]
+  dry_run=true run cmd_install user/gadget
   [[ "$output" == *"keep      ~/vaults/apex  (-> $vault)"* ]]
-  remover user/obsidian >/dev/null
+  remover user/gadget >/dev/null
   [ ! -L "$HOME/vaults/apex" ] && [ -d "$vault" ]
 
   # repointed by the user: left
-  cmd_install user/obsidian >/dev/null
+  cmd_install user/gadget >/dev/null
   rm "$HOME/vaults/apex"; ln -s "$BATS_TEST_TMPDIR" "$HOME/vaults/apex"
-  remover user/obsidian >/dev/null
+  remover user/gadget >/dev/null
   [ -L "$HOME/vaults/apex" ]
 }
 
@@ -284,13 +284,13 @@ op_pkg() {
 }
 
 @test "src: a missing src is said and not made; on another platform it is off" {
-  pkg user obsidian "links: [{src: '$BATS_TEST_TMPDIR/nowhere', dest: vaults/apex}]"
-  run cmd_install user/obsidian
+  pkg user gadget "links: [{src: '$BATS_TEST_TMPDIR/nowhere', dest: vaults/apex}]"
+  run cmd_install user/gadget
   [ "$status" -eq 0 ]
   [[ "$output" == *"missing src ~/vaults/apex -> $BATS_TEST_TMPDIR/nowhere (not linked)"* ]]
   [ ! -e "$HOME/vaults/apex" ] && [ ! -L "$HOME/vaults/apex" ]
-  pkg user obsidian "links: [{src: '$BATS_TEST_TMPDIR/nowhere', dest: vaults/apex, platforms: [linux]}]"
-  dry_run=true run cmd_install user/obsidian
+  pkg user gadget "links: [{src: '$BATS_TEST_TMPDIR/nowhere', dest: vaults/apex, platforms: [linux]}]"
+  dry_run=true run cmd_install user/gadget
   [[ "$output" == *"off       ~/vaults/apex  (linux)"* ]]
 }
 
@@ -298,19 +298,19 @@ op_pkg() {
   local vault="$BATS_TEST_TMPDIR/outside/apex"
   mkdir -p "$vault"
   unset PPM_T_UNSET
-  pkg user obsidian "links: [{src: \$PPM_T_UNSET/x, dest: bad}, {src: ../rel, dest: rel}, {src: '$vault', dest: good}]"
-  file user obsidian .obsrc o
-  dry_run=true run cmd_install user/obsidian
+  pkg user gadget "links: [{src: \$PPM_T_UNSET/x, dest: bad}, {src: ../rel, dest: rel}, {src: '$vault', dest: good}]"
+  file user gadget .obsrc o
+  dry_run=true run cmd_install user/gadget
   [ "$status" -eq 0 ]
   [[ "$output" == *'invalid   ~/bad  ($PPM_T_UNSET is not set (src: $PPM_T_UNSET/x); skipped)'* ]]
   [[ "$output" == *"invalid   ~/rel  (a src: here is absolute"* ]]
   [[ "$output" == *"link      ~/good  (-> $vault)"* ]]
-  run cmd_install user/obsidian
+  run cmd_install user/gadget
   [ "$status" -eq 0 ]
-  [[ "$output" == *"[user/obsidian] ERROR: invalid link ~/bad, skipped: \$PPM_T_UNSET is not set"* ]]
+  [[ "$output" == *"[user/gadget] ERROR: invalid link ~/bad, skipped: \$PPM_T_UNSET is not set"* ]]
   [ -L "$HOME/good" ] && [ -L "$HOME/.obsrc" ] && [ ! -e "$HOME/bad" ] && [ ! -L "$HOME/bad" ]
-  [ "$(yq -r '.links[].dest' "$PPM_INSTALLED_DIR/user/obsidian.yml")" = good ]
-  run cmd_show user/obsidian
+  [ "$(yq -r '.links[].dest' "$PPM_INSTALLED_DIR/user/gadget.yml")" = good ]
+  run cmd_show user/gadget
   [[ "$output" == *"  - ~/bad: invalid, skipped"* ]]
 }
 
@@ -387,8 +387,8 @@ op_pkg() {
 
 @test "ppm show: the entries, their platforms and state" {
   op_pkg
-  cmd_install stack/1password >/dev/null
-  run cmd_show stack/1password
+  cmd_install stack/acme >/dev/null
+  run cmd_show stack/acme
   [ "$status" -eq 0 ]
   [[ "$output" == *$'\n\nPlaced:\n  - link  ~/.ssh/config.d/99-op.conf  [macos]  (ok)\n'* ]]
   [[ "$output" == *$'\n  - link  ~/.config/mise/conf.d/op.toml  [linux]  (off here)\n'* ]]

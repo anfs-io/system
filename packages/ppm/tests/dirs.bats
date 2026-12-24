@@ -3,7 +3,8 @@
 # ($PPM_STATE_HOME/dirs), a hook may record its own (ppm_dirs_made), and a remove takes away those
 # of them that are empty then, deepest first: never one that was there before, one that holds
 # anything, or an XDG base directory (~/.config, ~/.local/lib...). Found by anfs-khyn's lifecycle
-# run 3: implode left ~/.config/opm, ~/.config/wsm, ~/.local/lib/vsm.d, ~/.local/lib/wsm.d.
+# run 3: implode left ~/.config/wsm, ~/.local/lib/wsm.d and a stack tool's ~/.config/<tool> and
+# ~/.local/lib/<tool>.d.
 # ppm's libs and anfs's are sourced from this clone, with $HOME, every XDG dir, the sources and the
 # state in the temp dir.
 # Run: bats packages/ppm/tests/dirs.bats
@@ -69,10 +70,10 @@ setup() {
 
   config=false force=false reinstall=false skip_deps=false yes=true dry_run=false
   DIRS="$PPM_STATE_HOME/dirs"
-  # core/opm: deep new directories, one under ~/.local/lib (a base dir, made here too)
-  pkg core opm
-  file core opm .config/opm/opm.env opm
-  file core opm .local/lib/vsm.d/opm.sh opm
+  # core/widget: deep new directories, one under ~/.local/lib (a base dir, made here too)
+  pkg core widget
+  file core widget .config/widget/widget.env widget
+  file core widget .local/lib/gadget.d/widget.sh widget
   # core/sh and core/tools share ~/.config/sh/20-tools
   pkg core sh
   file core sh .config/sh/20-tools/sh.sh sh
@@ -84,31 +85,31 @@ pkg() { mkdir -p "$ANFS_SOURCES_HOME/$1/anfs/packages/$2"; echo "version: 0.1.0"
 file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3")"; echo "$4" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
 
 @test "install records the directories linking made; remove takes them away, not the base dirs" {
-  cmd_install core/opm >/dev/null
-  grep -qx .config/opm "$DIRS"
-  grep -qx .local/lib/vsm.d "$DIRS"
-  run remover core/opm
+  cmd_install core/widget >/dev/null
+  grep -qx .config/widget "$DIRS"
+  grep -qx .local/lib/gadget.d "$DIRS"
+  run remover core/widget
   [ "$status" -eq 0 ]
-  [ ! -e "$HOME/.config/opm" ] && [ ! -e "$HOME/.local/lib/vsm.d" ]
+  [ ! -e "$HOME/.config/widget" ] && [ ! -e "$HOME/.local/lib/gadget.d" ]
   [ -d "$HOME/.config" ] && [ -d "$HOME/.local/lib" ]
-  not grep -qx .config/opm "$DIRS"
+  not grep -qx .config/widget "$DIRS"
 }
 
 @test "a directory that was there before stays, empty or not" {
-  mkdir -p "$HOME/.config/opm"
-  cmd_install core/opm >/dev/null
-  not grep -qx .config/opm "$DIRS"
-  remover core/opm >/dev/null
-  [ -d "$HOME/.config/opm" ]
-  [ ! -e "$HOME/.local/lib/vsm.d" ]
+  mkdir -p "$HOME/.config/widget"
+  cmd_install core/widget >/dev/null
+  not grep -qx .config/widget "$DIRS"
+  remover core/widget >/dev/null
+  [ -d "$HOME/.config/widget" ]
+  [ ! -e "$HOME/.local/lib/gadget.d" ]
 }
 
 @test "a directory that holds anything stays (and is still ppm's, for a later remove)" {
-  cmd_install core/opm >/dev/null
-  echo mine > "$HOME/.config/opm/mine"
-  remover core/opm >/dev/null
-  [ -f "$HOME/.config/opm/mine" ]
-  grep -qx .config/opm "$DIRS"
+  cmd_install core/widget >/dev/null
+  echo mine > "$HOME/.config/widget/mine"
+  remover core/widget >/dev/null
+  [ -f "$HOME/.config/widget/mine" ]
+  grep -qx .config/widget "$DIRS"
 }
 
 @test "a directory two packages link into goes with the last of them" {
@@ -121,11 +122,11 @@ file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3")";
 }
 
 @test "a reinstall (-r) keeps the directories" {
-  cmd_install core/opm >/dev/null
-  reinstall=true run cmd_install core/opm
+  cmd_install core/widget >/dev/null
+  reinstall=true run cmd_install core/widget
   [ "$status" -eq 0 ]
-  [ -L "$HOME/.config/opm/opm.env" ]
-  grep -qx .config/opm "$DIRS"
+  [ -L "$HOME/.config/widget/widget.env" ]
+  grep -qx .config/widget "$DIRS"
 }
 
 @test "a hook's own directories: ppm_dirs_missing before, ppm_dirs_made after, ppm_prune_dirs on remove" {
@@ -141,13 +142,13 @@ file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3")";
 }
 
 @test "implode: what remove left for a package removed earlier (a stack's) is gone too" {
-  cmd_install core/opm >/dev/null
-  echo x > "$HOME/.config/opm/later"
-  remover core/opm >/dev/null
-  rm "$HOME/.config/opm/later"
+  cmd_install core/widget >/dev/null
+  echo x > "$HOME/.config/widget/later"
+  remover core/widget >/dev/null
+  rm "$HOME/.config/widget/later"
   yes=true run cmd_implode
   [ "$status" -eq 0 ]
-  [ ! -e "$HOME/.config/opm" ]
+  [ ! -e "$HOME/.config/widget" ]
 }
 
 @test "implode removes ppm's own link in ~/.local/bin, never \$BIN_DIR's: a shell's BIN_DIR is the real one (anfs-ycgo)" {

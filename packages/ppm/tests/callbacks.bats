@@ -69,10 +69,10 @@ register() {
   register ai/psm a
   register pde/other c
 
-  _ppm_callback_invoke package.installed ai/pi 2>/dev/null
+  _ppm_callback_invoke package.installed ai/acme-agent 2>/dev/null
 
   run cat "$CALLS"
-  [ "$output" = "pde/other package.installed ai/pi" ]
+  [ "$output" = "pde/other package.installed ai/acme-agent" ]
   run messages
   [[ "$output" == *"[ai/psm] ERROR: callback 'a' failed"* ]]
 }
@@ -81,10 +81,10 @@ register() {
   subscriber ai psm psm_changed
   register ai/psm psm_changed
 
-  _ppm_callback_invoke package.installed ai/claude ai/node ai/psm
+  _ppm_callback_invoke package.installed ai/acme ai/node ai/psm
 
   run cat "$CALLS"
-  [ "$output" = "ai/psm package.installed ai/claude ai/node ai/psm" ]
+  [ "$output" = "ai/psm package.installed ai/acme ai/node ai/psm" ]
 }
 
 @test "every subscriber is called once" {
@@ -93,11 +93,11 @@ register() {
   register ai/psm a
   register pde/other b
 
-  _ppm_callback_invoke package.removed ai/pi
+  _ppm_callback_invoke package.removed ai/acme-agent
 
   run cat "$CALLS"
-  [ "${lines[0]}" = "ai/psm package.removed ai/pi" ]
-  [ "${lines[1]}" = "pde/other package.removed ai/pi" ]
+  [ "${lines[0]}" = "ai/psm package.removed ai/acme-agent" ]
+  [ "${lines[1]}" = "pde/other package.removed ai/acme-agent" ]
   [ "${#lines[@]}" -eq 2 ]
 }
 
@@ -105,7 +105,7 @@ register() {
   subscriber ai psm a
   register ai/psm a
 
-  config=true _ppm_callback_invoke package.installed ai/pi
+  config=true _ppm_callback_invoke package.installed ai/acme-agent
   _ppm_callback_invoke package.removed
 
   [ ! -f "$CALLS" ]
@@ -116,7 +116,7 @@ register() {
   register ai/psm a
   rm "$PPM_INSTALLED_DIR/ai/psm.yml"
 
-  _ppm_callback_invoke package.installed ai/pi
+  _ppm_callback_invoke package.installed ai/acme-agent
 
   [ ! -f "$CALLS" ]
 }
@@ -130,10 +130,10 @@ register() {
   register pde/broken b
   register pde/other c
 
-  _ppm_callback_invoke package.installed ai/pi 2>/dev/null
+  _ppm_callback_invoke package.installed ai/acme-agent 2>/dev/null
 
   run cat "$CALLS"
-  [ "$output" = "pde/other package.installed ai/pi" ]
+  [ "$output" = "pde/other package.installed ai/acme-agent" ]
   run messages
   [[ "$output" == *"[ai/psm] ERROR: registered callback 'missing_fn' is not defined"* ]]
   [[ "$output" == *"[pde/broken] ERROR: callback 'b' failed"* ]]
@@ -145,20 +145,20 @@ register() {
   register ai/psm a --on package.removed
   register pde/other b
 
-  _ppm_callback_invoke package.installed ai/pi
-  _ppm_callback_invoke package.removed ai/pi
+  _ppm_callback_invoke package.installed ai/acme-agent
+  _ppm_callback_invoke package.removed ai/acme-agent
 
   run cat "$CALLS"
-  [ "${lines[0]}" = "pde/other package.installed ai/pi" ]
-  [ "${lines[1]}" = "ai/psm package.removed ai/pi" ]
-  [ "${lines[2]}" = "pde/other package.removed ai/pi" ]
+  [ "${lines[0]}" = "pde/other package.installed ai/acme-agent" ]
+  [ "${lines[1]}" = "ai/psm package.removed ai/acme-agent" ]
+  [ "${lines[2]}" = "pde/other package.removed ai/acme-agent" ]
   [ "${#lines[@]}" -eq 3 ]
 }
 
 @test "meta is a core key; any other top-level key is unknown" {
   local pkg="$BATS_TEST_TMPDIR/pkg"
   mkdir -p "$pkg"
-  printf 'version: 0.1.0\nmeta:\n  agent: pi\nwsm: []\n' > "$pkg/package.yml"
+  printf 'version: 0.1.0\nmeta:\n  agent: acme-agent\nwsm: []\n' > "$pkg/package.yml"
 
   run meta_extra_keys "$pkg"
   [ "$output" = "wsm" ]

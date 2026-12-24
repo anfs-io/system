@@ -68,7 +68,7 @@ installed() {
 fixture() {
   pkg stack git 0.2.0; installed stack git 0.2.0      # installed
   pkg stack zsh 0.10.0; installed stack zsh 0.9.0     # outdated: the source was bumped
-  pkg stack nvim 1.0.0                                # not installed
+  pkg stack nimbus 1.0.0                              # not installed
 }
 
 @test "list: the header is PACKAGE STATUS VERSION LATEST" {
@@ -82,7 +82,7 @@ fixture() {
   fixture
   ANFS_TABLE=tsv run list --all
   [ "$status" -eq 0 ]
-  [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\t0.2.0\nstack/nvim\t-\t1.0.0\t1.0.0\nstack/zsh\toutdated\t0.9.0\t0.10.0')" ]
+  [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\t0.2.0\nstack/nimbus\t-\t1.0.0\t1.0.0\nstack/zsh\toutdated\t0.9.0\t0.10.0')" ]
 }
 
 @test "list: what is installed by default (06's L5); empty on a terminal says so, and what to run" {
@@ -114,7 +114,7 @@ fixture() {
   ANFS_TABLE=tsv run list --status=installed,outdated
   [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\t0.2.0\nstack/zsh\toutdated\t0.9.0\t0.10.0')" ]
   ANFS_TABLE=tsv run list --status=-
-  [ "$output" = "$(printf 'stack/nvim\t-\t1.0.0\t1.0.0')" ]
+  [ "$output" = "$(printf 'stack/nimbus\t-\t1.0.0\t1.0.0')" ]
 }
 
 @test "list: an installed package no source has any more is listed, after the sources' ones: gone" {
@@ -131,8 +131,8 @@ fixture() {
   ANFS_TABLE=tsv run list 'z*' 'stack/g*'
   [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "stack/git stack/zsh" ]
   ANFS_TABLE=tsv run list --all --sort=-version
-  [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "stack/nvim stack/zsh stack/git" ]
-  run list nvim --bogus=x
+  [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "stack/nimbus stack/zsh stack/git" ]
+  run list nimbus --bogus=x
   [ "$status" -eq 64 ]
 }
 
@@ -141,7 +141,7 @@ fixture() {
   ANFS_TABLE=json run list
   [ "$status" -eq 0 ]
   [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["by","categories","description","dir","latest","package","status","title","value","version"]]' ]
-  [ "$(yq -p json -r '.[] | select(.package == "stack/nvim") | .status' <<< "$output")" = "null" ]
+  [ "$(yq -p json -r '.[] | select(.package == "stack/nimbus") | .status' <<< "$output")" = "null" ]
   [ "$(yq -p json -r '.[] | select(.package == "stack/zsh") | .status + " " + .version' <<< "$output")" = "outdated 0.9.0" ]
   # latest: the source's version (what ppm upgrade installs)
   [ "$(yq -p json -r '.[] | select(.package == "stack/zsh") | .latest' <<< "$output")" = "0.10.0" ]
@@ -152,36 +152,36 @@ fixture() {
   fixture
   printf 'version: 0.2.0\ndescription: "Git, with its config: aliases and hooks"\ncategories: [pde, ai]\n' \
     > "$ANFS_SOURCES_HOME/stack/anfs/packages/git/package.yml"
-  printf 'version: 1.0.0\ncategories: pdt\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/nvim/package.yml"
+  printf 'version: 1.0.0\ncategories: pdt\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/nimbus/package.yml"
   ANFS_TABLE=json run list
   [ "$status" -eq 0 ]
   [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["by","categories","description","dir","latest","package","status","title","value","version"]]' ]
   [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/git") | [.description, .categories]' <<< "$output")" = '["Git, with its config: aliases and hooks",["pde","ai"]]' ]
-  [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/nvim") | [.description, .categories]' <<< "$output")" = '[null,["pdt"]]' ]
+  [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/nimbus") | [.description, .categories]' <<< "$output")" = '[null,["pdt"]]' ]
   [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/zsh") | [.description, .categories]' <<< "$output")" = '[null,[]]' ]
 }
 
 @test "list --meta: only the packages declaring meta.<dotted key>, installed or not with --all, with its value" {
   fixture
-  printf 'version: 0.2.0\nmeta: {vsm: {backend: 1password}}\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/git/package.yml"
-  printf 'version: 1.0.0\nmeta: {vsm: {backend: [bitwarden, vaultwarden]}, agent: nvim}\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/nvim/package.yml"
+  printf 'version: 0.2.0\nmeta: {secrets: {backend: acme}}\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/git/package.yml"
+  printf 'version: 1.0.0\nmeta: {secrets: {backend: [zzvault, zzwarden]}, agent: nimbus}\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/nimbus/package.yml"
   pkg user odd 0.1.0
-  printf 'version: 0.1.0\nmeta: {vsm: {backend: {kind: x}}}\n' > "$ANFS_SOURCES_HOME/user/anfs/packages/odd/package.yml"
-  ANFS_TABLE=json run list --meta vsm.backend
+  printf 'version: 0.1.0\nmeta: {secrets: {backend: {kind: x}}}\n' > "$ANFS_SOURCES_HOME/user/anfs/packages/odd/package.yml"
+  ANFS_TABLE=json run list --meta secrets.backend
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -r '.[] | .package + "=" + .value' <<< "$output" | sort | paste -sd' ' -)" = 'stack/git=1password stack/nvim=bitwarden vaultwarden user/odd={"kind":"x"}' ]
+  [ "$(yq -p json -r '.[] | .package + "=" + .value' <<< "$output" | sort | paste -sd' ' -)" = 'stack/git=acme stack/nimbus=zzvault zzwarden user/odd={"kind":"x"}' ]
   # a person's table: what is installed, the value as VALUE; --all the rest
-  ANFS_TABLE=aligned run list --meta vsm.backend
+  ANFS_TABLE=aligned run list --meta secrets.backend
   [[ "${lines[0]}" =~ ^PACKAGE\ +STATUS\ +VERSION\ +VALUE$ ]]
   [ "${#lines[@]}" -eq 2 ]
-  [[ "${lines[1]}" =~ ^stack/git\ +installed\ +0.2.0\ +1password$ ]]
-  ANFS_TABLE=tsv run list --all --meta vsm.backend
+  [[ "${lines[1]}" =~ ^stack/git\ +installed\ +0.2.0\ +acme$ ]]
+  ANFS_TABLE=tsv run list --all --meta secrets.backend
   [ "${#lines[@]}" -eq 3 ]
-  [ "${lines[2]}" = "$(printf 'stack/nvim\t-\t1.0.0\tbitwarden vaultwarden')" ]
+  [ "${lines[2]}" = "$(printf 'stack/nimbus\t-\t1.0.0\tzzvault zzwarden')" ]
   # a key nobody declares: nothing; one that is no key: a usage error
   ANFS_TABLE=json run list --meta nope
   [ "$output" = "[]" ]
-  run list --meta 'vsm..x'
+  run list --meta 'secrets..x'
   [ "$status" -eq 64 ]
   # a list of maps (meta: kinds) is JSON, as a map is: a list of scalars only is space-separated
   printf 'version: 0.1.0\nmeta: {kinds: [{name: people, noun: person}, {name: units, class: record}]}\n' > "$ANFS_SOURCES_HOME/user/anfs/packages/odd/package.yml"
@@ -207,14 +207,14 @@ fixture() {
 
 @test "list: title, a package's name for a person, in --json and --columns (onboarding's choices)" {
   fixture
-  printf 'version: 0.2.0\ntitle: 1Password\nmeta: {vsm: {backend: 1password}}\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/git/package.yml"
-  printf 'version: 1.0.0\nmeta: {vsm: {backend: bitwarden}}\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/nvim/package.yml"
+  printf 'version: 0.2.0\ntitle: Acme\nmeta: {secrets: {backend: acme}}\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/git/package.yml"
+  printf 'version: 1.0.0\nmeta: {secrets: {backend: zzvault}}\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/nimbus/package.yml"
   ANFS_TABLE=json run list --all
-  [ "$(yq -p json -r '.[] | select(.package == "stack/git") | .title' <<< "$output")" = 1Password ]
-  [ "$(yq -p json -r '.[] | select(.package == "stack/nvim") | .title' <<< "$output")" = null ]
-  ANFS_TABLE=tsv run list --all --meta vsm.backend --columns=package,title
-  [ "${lines[0]}" = "$(printf 'stack/git\t1Password')" ]
-  [ "${lines[1]}" = "$(printf 'stack/nvim\t-')" ]
+  [ "$(yq -p json -r '.[] | select(.package == "stack/git") | .title' <<< "$output")" = Acme ]
+  [ "$(yq -p json -r '.[] | select(.package == "stack/nimbus") | .title' <<< "$output")" = null ]
+  ANFS_TABLE=tsv run list --all --meta secrets.backend --columns=package,title
+  [ "${lines[0]}" = "$(printf 'stack/git\tAcme')" ]
+  [ "${lines[1]}" = "$(printf 'stack/nimbus\t-')" ]
 }
 
 @test "list: the description stays out of the table a person reads" {
@@ -240,22 +240,22 @@ fixture() {
 
 @test "show: a header, then each list after a blank line, Requested by last; what ppm did not install marked" {
   mkdir -p "$ANFS_SOURCES_HOME/stack/anfs/packages/op"
-  printf '%s\n' 'version: 0.6.0' 'description: 1Password plumbing' 'categories: [pde]' 'depends: [ssh, vsm]' \
-    'brew: [gum, jq]' 'cask: [1password, 1password-cli]' > "$ANFS_SOURCES_HOME/stack/anfs/packages/op/package.yml"
+  printf '%s\n' 'version: 0.6.0' 'description: Acme plumbing' 'categories: [pde]' 'depends: [ssh, gadget]' \
+    'brew: [gum, jq]' 'cask: [acme, acme-cli]' > "$ANFS_SOURCES_HOME/stack/anfs/packages/op/package.yml"
   mkdir -p "$PPM_INSTALLED_DIR/stack"
-  printf '%s\n' 'version: "0.6.0"' 'by: [manual, "dep:stack/vsm"]' \
-    'installed_deps: {brew: [gum, fzf], cask: [1password-cli]}' > "$PPM_INSTALLED_DIR/stack/op.yml"
+  printf '%s\n' 'version: "0.6.0"' 'by: [manual, "dep:stack/gadget"]' \
+    'installed_deps: {brew: [gum, fzf], cask: [acme-cli]}' > "$PPM_INSTALLED_DIR/stack/op.yml"
   source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/record.sh"
   source "$BATS_TEST_DIRNAME/../../../distro/lib/ppm/by.sh"
   run cmd_show stack/op
   [ "$status" -eq 0 ]
   local want
-  want=$(printf '%s\n' 'Name: stack/op' 'Description: 1Password plumbing' 'Version: 0.6.0' \
+  want=$(printf '%s\n' 'Name: stack/op' 'Description: Acme plumbing' 'Version: 0.6.0' \
     'Status: installed (v0.6.0)' 'Categories:' '  - pde' '' \
-    'Dependencies:' '  - ssh' '  - vsm' '' \
+    'Dependencies:' '  - ssh' '  - gadget' '' \
     'Brew:' '  - gum' '  - jq  (not installed by ppm: kept on remove)' '  - fzf  (no longer declared)' '' \
-    'Cask:' '  - 1password  (not installed by ppm: kept on remove)' '  - 1password-cli' '' \
-    'Requested by:' '  - manual' '  - dep:stack/vsm')
+    'Cask:' '  - acme  (not installed by ppm: kept on remove)' '  - acme-cli' '' \
+    'Requested by:' '  - manual' '  - dep:stack/gadget')
   [ "$output" = "$want" ]
   # no inline list anywhere: a label with a value is a single value
   not grep -E '^(Categories|Dependencies|Brew|Cask|Requested by): .' <<< "$output"
@@ -263,7 +263,7 @@ fixture() {
 
 @test "show --json: ppm list's keys first, then the sections; the exceptions as facts; an array" {
   mkdir -p "$ANFS_SOURCES_HOME/stack/anfs/packages/op"
-  printf '%s\n' 'version: 0.6.0' 'description: 1Password plumbing' 'categories: [pde]' 'depends: [ssh]' \
+  printf '%s\n' 'version: 0.6.0' 'description: Acme plumbing' 'categories: [pde]' 'depends: [ssh]' \
     'brew: [gum, jq]' > "$ANFS_SOURCES_HOME/stack/anfs/packages/op/package.yml"
   mkdir -p "$PPM_INSTALLED_DIR/stack"
   printf '%s\n' 'version: "0.5.0"' 'by: [manual]' 'installed_deps: {brew: [gum, fzf]}' > "$PPM_INSTALLED_DIR/stack/op.yml"

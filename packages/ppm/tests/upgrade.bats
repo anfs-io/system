@@ -143,13 +143,13 @@ node = "22"'
   pkg core app 0.1.0 "depends: [base]
 brew: [bat]
 cask:
-  macos: [ghostty]
-  linux: [ghostty]"
+  macos: [widget]
+  linux: [widget]"
   pkg core other 0.1.0 "brew: [jq]"
   run cmd_install core/app core/other
   [ "$status" -eq 0 ]
   # what brew and mise have
-  printf 'brew podman 5.6.1\nbrew bat 0.26\nbrew jq 1.6\nbrew wget 1.0\ncask ghostty 1.0\n' > "$STATE/brew.list"
+  printf 'brew podman 5.6.1\nbrew bat 0.26\nbrew jq 1.6\nbrew wget 1.0\ncask widget 1.0\n' > "$STATE/brew.list"
   echo '{"node":[{"version":"22.1.0","installed":true,"active":true}]}' > "$STATE/mise.ls"
   : > "$LOG"
 }
@@ -219,7 +219,7 @@ HOOK
   brew_outdated > "$STATE/brew.json" <<'E'
 brew podman 5.6.1 5.7.0
 brew wget 1.0 1.1
-cask ghostty 1.0 1.1
+cask widget 1.0 1.1
 E
   mise_outdated > "$STATE/mise.json" <<< "node 22.1.0 22.2.0"
   bump core app 0.2.0
@@ -232,7 +232,7 @@ E
   [[ "${lines[2]}" =~ ^core/app\ +outdated\ +0\.1\.0\ +0\.2\.0$ ]]
   [[ "${lines[3]}" =~ ^SOFTWARE\ +STATUS\ +KIND\ +VERSION\ +LATEST\ +PACKAGES$ ]]
   [[ "${lines[4]}" =~ ^podman\ +outdated\ +brew\ +5\.6\.1\ +5\.7\.0\ +core/base$ ]]
-  [[ "${lines[5]}" =~ ^ghostty\ +outdated\ +cask\ +1\.0\ +1\.1\ +core/app$ ]]
+  [[ "${lines[5]}" =~ ^widget\ +outdated\ +cask\ +1\.0\ +1\.1\ +core/app$ ]]
   [[ "${lines[6]}" =~ ^node\ +outdated\ +mise\ +22\.1\.0\ +22\.2\.0\ +core/base$ ]]
   [ "${lines[7]}" = "next: ppm upgrade" ]
   # no free-text "old → new (mgr, pkg)" line
@@ -279,7 +279,7 @@ E
   brew_outdated > "$STATE/brew.json" <<'E'
 brew podman 5.6.1 5.7.0
 brew bat 0.26 0.27
-cask ghostty 1.0 1.1
+cask widget 1.0 1.1
 brew wget 1.0 1.1
 E
   mise_outdated > "$STATE/mise.json" <<< "node 22.1.0 22.2.0"
@@ -290,13 +290,13 @@ E
   [[ "${lines[1]}" == "  core/base     updated    0.1.0 → 0.1.1" ]]
   [[ "$output" == *"  podman        upgraded   5.6.1 → 5.7.0 (brew, core/base)"* ]]
   [[ "$output" == *"  bat           upgraded   0.26 → 0.27 (brew, core/app)"* ]]
-  [[ "$output" == *"  ghostty       upgraded   1.0 → 1.1 (cask, core/app)"* ]]
+  [[ "$output" == *"  widget        upgraded   1.0 → 1.1 (cask, core/app)"* ]]
   [[ "$output" == *"  node          upgraded   22.1.0 → 22.2.0 (mise, core/base)"* ]]
   [[ "${lines[-1]}" == "Upgraded 5"* ]]
   # the order, and only the declared formulas
   grep -q "^pull$" "$LOG"
   grep -qx "brew upgrade --yes --formula bat podman" "$LOG"
-  grep -qx "brew upgrade --yes --cask ghostty" "$LOG"
+  grep -qx "brew upgrade --yes --cask widget" "$LOG"
   grep -qx "mise upgrade node" "$LOG"
   not grep -q "upgrade.*wget" "$LOG"
   # the record: the version upgraded to and when, in the tracker of the package that brought it
@@ -304,7 +304,7 @@ E
   [ "$(yq -r '.upgraded.brew.podman.version' "$PPM_INSTALLED_DIR/core/base.yml")" = 5.7.0 ]
   [[ "$(yq -r '.upgraded.brew.podman.at' "$PPM_INSTALLED_DIR/core/base.yml")" == 20*Z ]]
   [ "$(yq -r '.upgraded.mise.node.version' "$PPM_INSTALLED_DIR/core/base.yml")" = 22.2.0 ]
-  [ "$(yq -r '.upgraded.cask.ghostty.version' "$PPM_INSTALLED_DIR/core/app.yml")" = 1.1 ]
+  [ "$(yq -r '.upgraded.cask.widget.version' "$PPM_INSTALLED_DIR/core/app.yml")" = 1.1 ]
   # brew's and mise's own output is the run's log's
   grep -q "== brew upgrade: brew upgrade --yes --formula bat podman" "$ANFS_STATE_HOME"/runs/*.log
 }
@@ -367,12 +367,12 @@ E
 }
 
 @test "--greedy: brew is asked with --greedy, for outdated and the cask upgrade" {
-  brew_outdated > "$STATE/brew.json" <<< "cask ghostty 1.0 1.1"
+  brew_outdated > "$STATE/brew.json" <<< "cask widget 1.0 1.1"
   CLI_OPT[greedy]=true
   run cmd_upgrade
   [ "$status" -eq 0 ]
   grep -qx "brew outdated --json=v2 --greedy" "$LOG"
-  grep -qx "brew upgrade --yes --cask --greedy ghostty" "$LOG"
+  grep -qx "brew upgrade --yes --cask --greedy widget" "$LOG"
 }
 
 @test "a failed brew upgrade: the line says so with brew's last lines and the log, exit 1, next:" {

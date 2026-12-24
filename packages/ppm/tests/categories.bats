@@ -62,15 +62,15 @@ pkg() {
 }
 
 @test "list --categories=: every layer that declares one, in source order" {
-  pkg stack claude 'categories: [ai]'
-  pkg stack herdr 'categories: [ai, pde]'
+  pkg stack acme 'categories: [ai]'
+  pkg stack widget 'categories: [ai, pde]'
   pkg stack git 'categories: [pde]'
-  pkg user claude
+  pkg user acme
   pkg user mine 'categories: [ai]'
   run cli_run list --categories=ai
-  [ "$(firsts)" = "user/mine stack/claude stack/herdr" ]
+  [ "$(firsts)" = "user/mine stack/acme stack/widget" ]
   run cli_run list --categories=pde
-  [ "$(firsts)" = "stack/git stack/herdr" ]
+  [ "$(firsts)" = "stack/git stack/widget" ]
   run cli_run list --categories=nope
   [ -z "$output" ]
 }
@@ -84,9 +84,9 @@ pkg() {
 }
 
 @test "category list: each category once, with its number of names" {
-  pkg stack claude 'categories: [ai]'
-  pkg stack herdr 'categories: [ai, pde]'
-  pkg user claude 'categories: [ai]'
+  pkg stack acme 'categories: [ai]'
+  pkg stack widget 'categories: [ai, pde]'
+  pkg user acme 'categories: [ai]'
   run cli_run "category list"
   [ "$output" = "$(printf 'ai\t2\npde\t1')" ]
   run cli_run "category list" 'p*'
@@ -94,25 +94,25 @@ pkg() {
 }
 
 @test "expand @category: bare names once, so layers still apply" {
-  pkg stack claude 'categories: [ai]'
-  pkg user claude 'categories: [ai]'
-  pkg stack herdr 'categories: [ai]'
+  pkg stack acme 'categories: [ai]'
+  pkg user acme 'categories: [ai]'
+  pkg stack widget 'categories: [ai]'
   pkg stack git
   expand_packages install @ai git
-  [ "${EXPANDED_PACKAGES[*]}" = "claude herdr git" ]
+  [ "${EXPANDED_PACKAGES[*]}" = "acme widget git" ]
 }
 
 @test "expand @category: skips packages this platform doesn't support" {
-  pkg stack claude 'categories: [ai]'
+  pkg stack acme 'categories: [ai]'
   pkg stack other 'categories: [ai]' 'platforms: [nowhere]'
   run expand_packages install @ai
   [[ "$output" == *"Skipping other"* ]]
   expand_packages install @ai >/dev/null
-  [ "${EXPANDED_PACKAGES[*]}" = "claude" ]
+  [ "${EXPANDED_PACKAGES[*]}" = "acme" ]
 }
 
 @test "expand @category: install asks, so no terminal and no -y is 77; remove leaves it to cmd_remove" {
-  pkg stack claude 'categories: [ai]'
+  pkg stack acme 'categories: [ai]'
   CLI_OPT[yes]=false
   run expand_packages install @ai </dev/null
   [ "$status" -eq 77 ]
@@ -122,24 +122,24 @@ pkg() {
 }
 
 @test "expand @category: an empty category is an error" {
-  pkg stack claude
+  pkg stack acme
   run expand_packages install @ai
   [ "$status" -ne 0 ]
   [[ "$output" == *"No packages found in category 'ai'"* ]]
 }
 
 @test "categories is a key ppm owns, not an unknown one" {
-  pkg stack claude 'categories: [ai]'
-  run meta_extra_keys "$ANFS_SOURCES_HOME/stack/anfs/packages/claude"
+  pkg stack acme 'categories: [ai]'
+  run meta_extra_keys "$ANFS_SOURCES_HOME/stack/anfs/packages/acme"
   [ -z "$output" ]
 }
 
 @test "a malformed package.yml is skipped, not the whole category" {
-  pkg stack claude 'categories: [ai]'
+  pkg stack acme 'categories: [ai]'
   pkg stack broken 'categories: [ai'
-  pkg stack herdr 'categories: ai'
+  pkg stack widget 'categories: ai'
   run cli_run list --categories=ai
-  [[ "$output" == *"stack/claude"* ]]
-  [[ "$output" == *"stack/herdr"* ]]
+  [[ "$output" == *"stack/acme"* ]]
+  [[ "$output" == *"stack/widget"* ]]
   [[ "$output" == *"skipping unreadable"*"broken"* ]]
 }

@@ -12,7 +12,7 @@
 #   system  the distro packages a layer declares         dpkg-query / rpm; apt list --upgradable
 #
 # Every question is read-only and asked once per run: no brew update (HOMEBREW_NO_AUTO_UPDATE=1),
-# no source pull, no sudo. upgrade_check may read the network (herdr's: a GET of latest.json); the
+# no source pull, no sudo. upgrade_check may read the network (a GET of a latest release's file); the
 # rest reads what is on the machine. While completion runs the list (anfs_list_completing) only
 # what is installed is asked: what is installed is `unknown`.
 #

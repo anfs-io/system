@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# A package's name may start with a digit (stack/1password): ppm installs, lists, shows, depends on
+# A package's name may start with a digit (t/1pkg): ppm installs, lists, shows, depends on
 # and removes it, a lib/<tool>.d/<package>/ directory link included. The real ppm in a temp $HOME
 # (every XDG_* and ppm's homes under it), its libraries linked from this clone, one local source
 # (t); PATH is stubs (brew, which does nothing) and links to yq and bash 5, then the system dirs.
