@@ -28,14 +28,9 @@ anfs.hook.anfs off` still skips it).
 source's commit and state, installed packages, the log's recent failures) and files it where
 `ANFS_REPORT_TO` says: `github` (the default; the repo of the source owning `--package`, after a
 duplicate search and a yes) or a markdown file (appended as `## r-<date>-<n> <title>` with
-`Status: open`). A file in a docs store (anfs/dsm's format 2: its `.anfs/store.yml`, or `items/`
-and `units/`) is not appended to: each report is an item of the store (`items/<id>-<slug>.md`,
-kind bug, `report:` and `aka:` its id; the id from `dsm new item` when dsm is installed), its
-close, reopen and note the item's `state:` and a `## Log` line; a report already migrated is
-updated, not created again, and `anfs bug ls` lists the store's items with a `report:` (dsm list)
-beside this host's records. Only the hub of a bus (anfs/nats's link.env), or a host alone, writes
-into the store: a leaf's reports reach it as `report.created` events and the hub's anfsd writes
-them. It prints the report's id. Then:
+`Status: open`). A file is a file wherever it is: `anfs bug` writes no docs store's item and
+calls no dsm command (a report makes no item until `agm message` lands). It prints the report's
+id. Then:
 
 ```bash
 anfs bug check                       # can this machine file one (ok/fail per item; exit 1 on a fail)

@@ -25,7 +25,7 @@ setup() {
   ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$PKGS/core/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
   # anfs bus (anfs/anfsd's), a stub: status --json's anfsd pid and nats role from $T/bus (bus_up,
-  # bus_role); none: anfsd down, alone
+  # a role file); none: anfsd down, alone
   mkdir -p "$T/bus"
   cat > "$HOME/.local/bin/anfs-bus" <<STUB
 #!/bin/sh
@@ -1045,69 +1045,6 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   [ "$status" -eq 2 ] && [[ "$stderr" == *"no report $id from air in this host's log"* ]]
 }
 
-# --- a docs store as the target: dsm's items, through its commands (anfs-860hm) -----------------
-
-# A docs store in a space: $DOCS, ANFS_REPORT_TO its BACKLOG.md stub, and dsm a stub (core never
-# depends on dsm: the calls anfs bug makes are the contract, and dsm's own tests prove them). The
-# stub keeps its items in $T/dsm: store show --path answers for a file under $DOCS; show <name>
-# finds an item by its id or one of its aka; new item makes proj-000<n> (73 for an aka taken),
-# its body (stdin) in <id>.body; state and log change its json and append to <id>.log; list --json
-# lists them. Every call in $T/dsm.log, `<args>` a line
-store_docs() {
-  DOCS="$HOME/sp/docs"
-  mkdir -p "$DOCS/items" "$DOCS/units" "$T/dsm/items" "$T/dsm/aka"
-  printf 'id: projspc234\n' > "$HOME/sp/space.yml"
-  printf '# Backlog\n\nMoved to items/.\n' > "$DOCS/BACKLOG.md"
-  printf 'ANFS_REPORT_TO=~/sp/docs/BACKLOG.md\nANFS_HOST=mbp2\n' > "$CFG/anfs/anfs.local.env"
-  BACKLOG0=$(cat "$DOCS/BACKLOG.md")
-  cat > "$T/bin/dsm" <<STUB
-#!/usr/bin/env bash
-D="$T/dsm" DOCS="$DOCS"
-STUB
-  cat >> "$T/bin/dsm" <<'STUB'
-printf '%s\n' "$*" >> "$D/../dsm.log"
-case "$1" in new|state|log) [[ ! -f "$D/fail" ]] || { echo "dsm: not committed: a merge is under way" >&2; exit 1; } ;; esac
-j() { US=$'\x1f' yq -n -o json -I0 "$@"; }
-case "$1 ${2:-}" in
-  "store show")
-    [[ "$4" == "$DOCS"/* && "$PWD" == */* ]] || exit 1
-    printf '{"store":"proj","source":{"path":"%s"}}\n' "$DOCS" ;;
-  "show "*)
-    f="$D/aka/$2"; [[ -f "$f" ]] || f="$D/items/$2.json.id"
-    [[ -f "$f" ]] || { echo "dsm: no item $2" >&2; exit 1; }
-    cat "$D/items/$(cat "$f").json" ;;
-  "new item")
-    shift 2; aka="" title=""
-    while [[ $# -gt 0 ]]; do
-      case "$1" in --aka) aka="$2"; shift ;; --kind|--state|--field|--body|-m|--trailer) shift ;; --) title="$2"; shift ;; --*) ;; *) title="$1" ;; esac
-      shift
-    done
-    [[ ! -f "$D/aka/$aka" ]] || { echo "dsm: --aka $aka: $(cat "$D/aka/$aka") has it already" >&2; exit 73; }
-    id="proj-000$(( $(ls "$D/items" | grep -c '\.json$') + 1 ))"
-    cat > "$D/items/$id.body"
-    echo "$id" > "$D/aka/$aka"; echo "$id" > "$D/items/$id.json.id"
-    ID="$id" T_="$title" A="$aka" P="$DOCS/items/$id.md" j '{"id": strenv(ID), "kind": "bug", "state": "ready", "title": strenv(T_), "aka": [strenv(A)], "path": strenv(P)}' > "$D/items/$id.json"
-    P="$DOCS/items/$id.md" ID="$id" j '{"result": {"id": strenv(ID), "path": strenv(P), "commit": "abc1234"}}' ;;
-  "state "*)
-    f="$D/items/$2.json"; [[ -f "$f" ]] || exit 1
-    S="$3" yq -i -o json -I0 '.state = strenv(S)' "$f"
-    printf '%s\n' "$5" >> "$D/items/$2.log"
-    echo "$2: state $3" ;;
-  "log "*)
-    f="$D/items/$2.json"; [[ -f "$f" ]] || exit 1
-    { printf '%s\n' "${!#}"; cat; } >> "$D/items/$2.log"
-    echo "$2: logged" ;;
-  "list "*)
-    if ls "$D/items/"*.json >/dev/null 2>&1; then yq -p json -o json -I0 ea '[.]' "$D/items/"*.json; else echo '[]'; fi ;;
-  *) exit 64 ;;
-esac
-STUB
-  chmod +x "$T/bin/dsm"
-}
-
-# This host's part on the bus (anfs bus status's role)
-bus_role() { echo "$1" > "$T/bus/role"; }
-
 # anfsd running here (anfs bus status's pid)
 bus_up() { echo 4242 > "$T/bus/pid"; }
 bus_down() { rm -f "$T/bus/pid"; }
@@ -1117,172 +1054,38 @@ sink() {
   run --separate-stderr bash -c 'printf "%s\n" "$1" | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off ANFS_EVENT_LOG=off anfs bug __sink' _ "$1" "$T/bin:$HOME/.local/bin:$SYSPATH"
 }
 
-# The dsm calls since the last look (the stub's log), and the stub's items
-dsm_calls() { cat "$T/dsm.log" 2>/dev/null; : > "$T/dsm.log"; }
-items() { ls "$T/dsm/items" | grep -c '\.json$' || true; }
-item_json() { cat "$T/dsm/items/$1.json"; }
+# --- a docs store: dsm's, never written here (anfs-860hm) ------------------------------------------
 
-@test "docs store: new is one dsm new item (its id an aka, its Spec the record, the item's id in report.created), never the file; close, reopen and note are dsm state and dsm log" {
-  store_docs
-  t ANFS_EVENT_LOG=on bug new --package anfs/pcm --title 'pcm "up" fails' --actual "exit 1"
+@test "a file in a docs store is a plain file: no dsm call, no item in report.created; another host's event is nothing, on a hub too" {
+  # a docs store around the file, and dsm on PATH that logs any call
+  DOCS="$HOME/sp/docs"
+  mkdir -p "$DOCS/items" "$DOCS/units" "$DOCS/.anfs"
+  printf 'id: projspc234\n' > "$HOME/sp/space.yml"
+  : > "$DOCS/.anfs/store.yml"
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/dsm.log"\nexit 0\n' "$T" > "$T/bin/dsm"
+  chmod +x "$T/bin/dsm"
+  printf 'ANFS_REPORT_TO=~/sp/docs/BACKLOG.md\nANFS_HOST=mbp2\n' > "$CFG/anfs/anfs.local.env"
+  echo hub > "$T/bus/role"
+  t bug new -n --title "dry" --actual a
   [ "$status" -eq 0 ]
-  [[ "$output" == *"created, as an item of ~/sp/docs"* ]]
-  id="r-$DAY-1"
-  [ "$(cat "$DOCS/BACKLOG.md")" = "$BACKLOG0" ]
-  [ "$(items)" -eq 1 ]
-  calls=$(dsm_calls)
-  [[ "$calls" == *"store show --path $DOCS/BACKLOG.md --json"* ]]
-  [[ "$calls" == *"show $id --json"* ]]
-  [[ "$calls" == *"new item --json --kind bug --state ready --aka $id --field created=$(date +%Y-%m-%d) --body - --commit -m $id created on mbp2: pcm \"up\" fails --trailer Generated-By: anfs bug -- pcm \"up\" fails"* ]]
-  body="$T/dsm/items/proj-0001.body"
-  [ "$(head -n 3 "$body")" = "$(printf '## Spec\n\nFiled with `anfs report` on mbp2 as %s.' "$id")" ]
-  grep -qxF 'Package: `anfs/pcm`' "$body"
-  grep -qx '### What happened' "$body"
-  grep -qx '### Diagnostics' "$body"
-  not grep -q '^Status: ' "$body"
-  # report.created names its item (anfs-6o1zb): the coordinator it wakes reads it
-  [ "$(last_event projspc234 | yq -p json -r '.data.item')" = proj-0001 ]
-  grep -qx 'Status: open' "$HOME/.local/state/anfs/reports/projspc234/$id.md"
-  sha=$(git -C "$SRC/anfs/kernel" rev-parse --short HEAD)
-  t bug close "$id" --commit "$sha"
+  [[ "$output$stderr" == *"shown in ~/sp/docs/BACKLOG.md"* ]]
+  t ANFS_EVENT_LOG=on bug new --title "in a store" --actual a
   [ "$status" -eq 0 ]
-  [[ "$(dsm_calls)" == *"state proj-0001 done --note $id: fixed in anfs/kernel $sha ($(date +%Y-%m-%d)) --trailer Generated-By: anfs bug"* ]]
-  [ "$(item_json proj-0001 | yq -p json -r .state)" = done ]
-  # closed again: dsm is not asked (the item is done already)
-  t bug close "$id" --commit "$sha"
-  not grep -q '^state ' "$T/dsm.log"
-  t bug reopen "$id"
-  [[ "$(dsm_calls)" == *"state proj-0001 ready --note $id: open again ($(date +%Y-%m-%d))"* ]]
-  printf 'failed again\n\non abc\n' > "$T/note"
-  t bug note "$id" --body-file "$T/note"
+  [[ "$output$stderr" == *"created in ~/sp/docs/BACKLOG.md"* ]]
+  grep -q "^## r-$DAY-1 in a store" "$DOCS/BACKLOG.md"
+  [ "$(ls "$DOCS/items" | wc -l | tr -d ' ')" -eq 0 ]
+  [ "$(yq -p json -r '.data.item // "none"' <<< "$(last_event projspc234)")" = none ]
+  t ANFS_EVENT_LOG=on bug close "r-$DAY-1" --reason "not a bug"
   [ "$status" -eq 0 ]
-  [[ "$(dsm_calls)" == *"log proj-0001 --more - --trailer Generated-By: anfs bug -- $id: note 1 ($(date +%Y-%m-%d))"* ]]
-  [ "$(tail -n 4 "$T/dsm/items/proj-0001.log")" = "$(printf -- '%s: note 1 (%s)\nfailed again\n\non abc' "$id" "$(date +%Y-%m-%d)")" ]
-  [ "$(items)" -eq 1 ]
-  [ "$(cat "$DOCS/BACKLOG.md")" = "$BACKLOG0" ]
-}
-
-@test "docs store, __sink: the item once however often it runs, its line names the item when dsm changed it; dsm commits, the sink nothing; dsm refusing is exit 1, the next try makes it" {
-  store_docs
-  bus_up
-  t ANFS_EVENT_LOG=on bug new --title "sunk" --actual a
-  [ "$status" -eq 0 ]
-  # the item is new's, anfsd up or not, so report.created names it (anfs-6o1zb)
-  [ "$(items)" -eq 1 ]
-  id="r-$DAY-1"
-  ev=$(last_event projspc234)
-  [ "$(yq -p json -r '.data.item' <<< "$ev")" = proj-0001 ]
-  sink "$ev"
-  [ "$status" -eq 0 ] && [ -z "$output" ]
-  [ "$(items)" -eq 1 ]
-  t ANFS_EVENT_LOG=on bug close "$id" --reason "not a bug"
-  ev=$(last_event projspc234)
-  # anfsd is up: the close is the sink's
-  [ "$(item_json proj-0001 | yq -p json -r .state)" = ready ]
-  touch "$T/dsm/fail"
-  sink "$ev"
-  [ "$status" -eq 1 ]
-  [[ "$stderr" == *"a merge is under way"* ]]
-  rm "$T/dsm/fail"
-  dsm_calls >/dev/null
-  sink "$ev"
-  [ "$status" -eq 0 ]
-  [ "$output" = "$(printf 'item\t%s\t%s\tclosed\tclosed: not a bug (%s)\t%s' "$DOCS/items/proj-0001.md" "$id" "$(date +%Y-%m-%d)" proj-0001)" ]
-  [[ "$(dsm_calls)" == *"state proj-0001 done --note $id: closed: not a bug ($(date +%Y-%m-%d))"* ]]
-  # nothing of git: dsm's
-  [[ "$stderr" != *commit* ]]
-  sink "$ev"
-  [ "$status" -eq 0 ] && [ -z "$output" ]
-  [ "$(items)" -eq 1 ]
-  bus_down
-}
-
-@test "docs store, the one bus: a leaf writes nothing there; the hub writes another host's report from its events, as <id>@<host>; a plain file takes this host's only" {
-  store_docs
-  bus_role leaf
-  t ANFS_EVENT_LOG=on bug new --title "on a leaf" --actual a
-  [ "$status" -eq 0 ]
-  ev=$(last_event projspc234)
-  [ "$(yq -p json -r '.data.item // "none"' <<< "$ev")" = none ]
-  sink "$ev"
-  [ "$status" -eq 0 ] && [ -z "$output" ]
-  [ "$(items)" -eq 0 ]
-  # the hub: sapphire's report.created (its summary), then its close
-  bus_role hub
-  created='{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a1","source":"/anfs/spaces/projspc234","type":"io.anfs.report.created","subject":"r-20261215-3","time":"2026-12-15T10:00:00.000Z","actor":"shell:x","host":"sapphire","anfsv":1,"data":{"package":"anfs/pmm","title":"bus test from sapphire","to":"file","summary":"### What happened\n\nit broke"}}'
-  sink "$created"
-  [ "$status" -eq 0 ]
-  [ "$output" = "$(printf 'item\t%s\tr-20261215-3\tcreated\tbus test from sapphire\tproj-0001' "$DOCS/items/proj-0001.md")" ]
-  [[ "$(dsm_calls)" == *"new item --json --kind bug --state ready --aka r-20261215-3@sapphire --field created=2026-12-15 "* ]]
-  body="$T/dsm/items/proj-0001.body"
-  grep -qxF 'Filed with `anfs report` on sapphire as r-20261215-3.' "$body"
-  grep -qxF 'Package: `anfs/pmm`' "$body"
-  grep -qx 'it broke' "$body"
-  grep -qF 'is on sapphire: `anfs bug show r-20261215-3` there.' "$body"
-  # this host's report of the same id is another item
-  printf '## r-20261215-3 mine\n\nStatus: open\n\nx\n' > "$HOME/.local/state/anfs/reports/projspc234/r-20261215-3.md"
-  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a2","source":"/anfs/spaces/projspc234","type":"io.anfs.report.created","subject":"r-20261215-3","actor":"x","host":"mbp2","anfsv":1,"data":{"title":"mine","to":"file"}}'
-  [ "$(items)" -eq 2 ]
-  [ "$(cat "$T/dsm/aka/r-20261215-3")" = proj-0002 ]
-  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a3","source":"/anfs/spaces/projspc234","type":"io.anfs.report.closed","subject":"r-20261215-3","time":"2026-12-16T01:00:00.000Z","actor":"x","host":"sapphire","anfsv":1,"data":{"commit":"abcdef1","source":"anfs/kernel"}}'
-  [ "$status" -eq 0 ]
-  [ "$(item_json proj-0001 | yq -p json -r .state)" = done ]
-  [ "$(item_json proj-0002 | yq -p json -r .state)" = ready ]
-  [ "$(tail -n 1 "$T/dsm/items/proj-0001.log")" = "r-20261215-3: fixed in anfs/kernel abcdef1 (2026-12-16)" ]
-  # another space's event: nothing
-  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a4","source":"/anfs/spaces/zzzzz23456","type":"io.anfs.report.created","subject":"r-20261215-9","actor":"x","host":"sapphire","anfsv":1,"data":{"title":"t","to":"file"}}'
-  [ -z "$output" ]
-  # a plain file on the hub: another host's report is not this host's to render
-  notes_space
-  printf 'ANFS_REPORT_TO=~/notes/bugs.md\nANFS_HOST=mbp2\n' > "$CFG/anfs/anfs.local.env"
-  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a5","source":"/anfs/spaces/notesspc22","type":"io.anfs.report.created","subject":"r-20261215-4","actor":"x","host":"sapphire","anfsv":1,"data":{"title":"t","to":"file"}}'
-  [ "$status" -eq 0 ] && [ -z "$output" ]
-  [ ! -e "$HOME/notes/bugs.md" ]
-  [ "$(cat "$DOCS/BACKLOG.md")" = "$BACKLOG0" ]
-}
-
-@test "docs store, no dsm on PATH: no docs store (core never depends on dsm), the file is a plain one" {
-  store_docs
-  rm "$T/bin/dsm"
-  t bug new --title "no dsm" --actual a
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"created in ~/sp/docs/BACKLOG.md"* ]]
-  grep -q "^## r-$DAY-1 no dsm" "$DOCS/BACKLOG.md"
-}
-
-@test "docs store: list reads its bug items (dsm list) and this host's records, each judged as status does (anfs-2erw)" {
-  store_docs
-  bus_role hub
-  t bug new --package anfs/pcm --title "mine, open" --actual a
-  [ "$status" -eq 0 ]
-  mine="r-$DAY-1"
-  # another host's report, from its events: an item with no record here; then closed with no fix
-  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000b1","source":"/anfs/spaces/projspc234","type":"io.anfs.report.created","subject":"r-20261215-3","time":"2026-12-15T10:00:00.000Z","actor":"x","host":"sapphire","anfsv":1,"data":{"package":"anfs/pmm","title":"from sapphire","to":"file","summary":"it broke"}}'
-  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000b2","source":"/anfs/spaces/projspc234","type":"io.anfs.report.closed","subject":"r-20261215-3","actor":"x","host":"sapphire","anfsv":1,"data":{"reason":"not a bug"}}'
-  # a record no item shows (a leaf wrote it, say)
-  printf '## r-20261201-7 only a record\n\nStatus: open\n\nPackage: `anfs/ppm`\n' > "$HOME/.local/state/anfs/reports/projspc234/r-20261201-7.md"
-  dsm_calls >/dev/null
-  t --json bug list
-  [ "$status" -eq 0 ]
-  grep -qx "list --json --kind bug" "$T/dsm.log"
-  row() { yq -p json -oy -r ".[] | select(.id == \"$1\") | .$2" <<< "$output"; }
-  [ "$(yq -p json -oy -r "length" <<< "$output")" -eq 3 ]
-  [ "$(row "$mine" status)" = open ]
-  [ "$(row "$mine" package)" = anfs/pcm ]
-  [ "$(row "$mine" title)" = "mine, open" ]
-  # done, its fix not known here (the item's log is dsm's): fixed, no commit named
-  [ "$(row r-20261215-3 status)" = fixed ]
-  [ "$(row r-20261215-3 title)" = "from sapphire" ]
-  [ "$(row r-20261201-7 status)" = open ]
-  [ "$(row r-20261201-7 package)" = anfs/ppm ]
-  # this host's record judges this host's item
-  sha=$(git -C "$SRC/anfs/kernel" rev-parse --short HEAD)
-  t bug close "$mine" --commit "$sha"
-  t --json bug list
-  [ "$(row "$mine" status)" = available ]
-  # report check: the file is in a docs store, its reports its items
+  t bug list
+  [ "$status" -eq 0 ] && [[ "$output" == *"r-$DAY-1"* ]]
   t bug check
-  [[ "$output" == *"in docs store ~/sp/docs, reports are its items (dsm)"* ]]
+  [[ "$output" == *"~/sp/docs/BACKLOG.md: writable"* ]]
+  before=$(cat "$DOCS/BACKLOG.md")
+  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000b1","source":"/anfs/spaces/projspc234","type":"io.anfs.report.created","subject":"r-20261215-3","actor":"x","host":"sapphire","anfsv":1,"data":{"title":"from sapphire","to":"file"}}'
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  [ "$(cat "$DOCS/BACKLOG.md")" = "$before" ]
+  [ ! -e "$T/dsm.log" ]
 }
 
 # anfs bug __sink --commit, as anfsd runs it (anfs-zf3vi): what it wrote committed by commit.sh
