@@ -219,3 +219,31 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   run "$ANFS" source update a/anfs </dev/null
   [[ "$output" != *"core.hooksPath moved"* ]]
 }
+
+@test "update wires a source with no core.hooksPath to core's runner (its own config, never the global one), said once; a path of its own is left; a commit then runs the hooks (anfs-fzo46)" {
+  source_of a
+  source_of b
+  mkdir "$SOURCES/b/anfs/.husky"; git -C "$SOURCES/b/anfs" config core.hooksPath .husky
+  mkdir -p "$HOME/.local/lib"; ln -s "$ANFS_LIB/git-hooks" "$HOME/.local/lib/anfs-git-hooks"
+  ANFS_TABLE= run --separate-stderr "$ANFS" source list --json </dev/null
+  [ "$(yq -p json -r '[.[] | .source + "=" + .hooks] | join(" ")' <<< "$output")" = "a/anfs=none b/anfs=ok" ] || { echo "$output"; false; }
+  run "$ANFS" source update a/anfs b/anfs </dev/null
+  [ "$status" -eq 0 ]
+  grep -qx "a/anfs: core.hooksPath set to ~/.local/lib/anfs-git-hooks (core's git hook runner)" <<< "$output" || { echo "$output"; false; }
+  [[ "$output" != *"b/anfs: core.hooksPath"* ]] || { echo "$output"; false; }
+  [ "$(git -C "$SOURCES/a/anfs" config --local core.hooksPath)" = "$HOME/.local/lib/anfs-git-hooks" ]
+  [ "$(git -C "$SOURCES/b/anfs" config --local core.hooksPath)" = .husky ]
+  run git config --global --get core.hooksPath
+  [ "$status" -ne 0 ]
+  run "$ANFS" source show a/anfs </dev/null
+  [[ "$output" == *"Git hooks: ~/.local/lib/anfs-git-hooks"* ]] || { echo "$output"; false; }
+  # wired: nothing more said
+  run "$ANFS" source update a/anfs </dev/null
+  [[ "$output" != *"core.hooksPath"* ]] || { echo "$output"; false; }
+  # a commit runs the pieces through the fixed place (a piece of a package zz, as a package links it)
+  mkdir -p "$HOME/.local/lib/anfs.d/zz/hooks"
+  printf '#!/bin/sh\necho zz >> "%s/ran"\n' "$T" > "$HOME/.local/lib/anfs.d/zz/hooks/pre-commit"
+  chmod +x "$HOME/.local/lib/anfs.d/zz/hooks/pre-commit"
+  ANFS_GIT_CHECKERS= git -C "$SOURCES/a/anfs" commit -q --allow-empty -m x
+  [ "$(cat "$T/ran")" = zz ]
+}

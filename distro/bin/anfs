@@ -52,7 +52,7 @@
 #   iso (iso: the ISO catalog and store, lib/anfs/iso.sh)
 #
 # From packages: `anfs <name>`, when anfs declares no such command, execs ~/.local/bin/anfs-<name>
-# with the rest of the line (anfs/anfsd's anfs bus; anfs/tool's anfs tool and callback; anfs/dev's hook).
+# with the rest of the line (anfs/anfsd's anfs bus; anfs/tool's anfs tool and callback).
 # Nothing of a package is sourced into anfs, and a declared command always wins.
 #
 # Cherry-picking within a source is each tool's business: ppm install lgat/rails,
@@ -276,7 +276,9 @@ ends with a line per source that has unpushed commits. Local paths are
 linked, never pulled. A source with a ref is brought to it. An
 organisation's default source links its organization.yml, and the
 sources it declares are cloned in the same run; one whose name: is not
-the organisation's label on this machine is refused" --arg "[source...]" \
+the organisation's label on this machine is refused. Each source runs
+core's git hooks: one with no core.hooksPath is pointed at the runner,
+one on a runner core left is moved to it, a path of its own is left" --arg "[source...]" \
   --example "anfs source update anfs/kernel"
 cli_cmd "source push" "Push the current branch of each source to its upstream
 

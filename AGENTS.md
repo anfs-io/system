@@ -1644,9 +1644,10 @@ anfs-0ha10's, calls `anfs upgrade` through RPC.
 core ships a thin git hook runner, the installed anfs's `lib/anfs/git-hooks/` (`run`, and `pre-commit`,
 `commit-msg`, `pre-push` links to it), at one fixed place, `~/.local/lib/anfs-git-hooks` (paths.sh's
 `ANFS_GIT_HOOKS`: anfs/core's `links:` entry to it, which ppm makes and a move of core makes again);
-a repo uses it through its own `core.hooksPath`, which names that fixed place, set by
-`anfs hook install <repo>` (anfs/dev's, the developer package: its `ANFS_HOOKS_REPOS`, the repos it
-wires when none is named), never the global one. The runner runs the
+a repo uses it through its own `core.hooksPath`, which names that fixed place, never the global
+one: `anfs source update` sets it on every source that has none (anfs-fzo46: a source runs the
+hooks from its clone or link on), and a repo that is no source sets it itself (`git config
+core.hooksPath ~/.local/lib/anfs-git-hooks`). The runner runs the
 repo's own `.git/hooks/<hook>` first, then each installed tool's checks, `<tool> git check <hook>
 <args>` (the git group, "A tool's records in git"), for the packages whose package.yml lists the
 hook in `meta: {git: {checks: [...]}}` (lib/anfs/git.sh's `anfs_git_checkers`, a cache rebuilt
@@ -1678,13 +1679,14 @@ sources/anfs/kernel, anfs-mku3m): git then runs no hook at all, and says nothing
 fixed place, never a checkout (lib/anfs/repo.sh's `anfs_repo_hooks_runner`: the fixed place when
 its link leads to a runner, else the installed library's own). `anfs source list` warns of a
 source whose hooks path is not there (its `hooks` key: none, ok, missing), `anfs source show`
-names it (Git hooks), and `anfs source update` moves one naming core's runner elsewhere (missing,
-or a checkout's) to the fixed place (`anfs_repo_hooks_repair`); a path of the repo's own is said
+names it (Git hooks), and `anfs source update` wires one with none (`anfs_repo_hooks_wire`) and
+moves one naming core's runner elsewhere (missing, or a checkout's) to the fixed place
+(`anfs_repo_hooks_repair`); a path of the repo's own is said
 when missing, never changed. Worktrees share the config, so one move covers a source's jobs.
 `agm work` wires a job's worktree only by moving a source on core's runner elsewhere to the
 runner. `vrm gate` fails when a
-part's repo runs no hooks (no hooks path, one not there, or no `run` in it), naming
-`anfs hook install <dir>...`.
+part's repo runs no hooks (no hooks path, one not there, or no `run` in it), naming the fix:
+each one's `core.hooksPath` at the runner.
 
 ## wsm: spaces
 
@@ -2221,8 +2223,8 @@ This repo (`anfs/kernel/`) contains:
 - `packages/core/` — what of anfs goes in your home: the settings
   (`~/.config/anfs/anfs.env`), the shell helpers, the git hook pieces
   (`iso` is anfs/iso's; `anfs tool` and `anfs callback` are the developer package's, anfs/tool
-  (`packages/tool/`, with the stack `anfs/tool` that adds the anfs-tool skill); `anfs hook`
-  anfs/dev's in the anfs/anfs source). The whole toolkit is the stack `anfs/system` (`stacks/system/`). Its
+  (`packages/tool/`, with the stack `anfs/tool` that adds the anfs-tool skill); a source's git
+  hooks are `anfs source update`'s). The whole toolkit is the stack `anfs/system` (`stacks/system/`). Its
   `tests/` hold the shared-lib and the `anfs` command's bats suites (Testing; the round trips are
   anfs/anfs's).
 - `packages/ppm/` — ppm's settings (`~/.config/ppm/ppm.env`) and shell integration
@@ -3297,7 +3299,7 @@ seam by which a package adds a command, and it is anfs's alone:
 - The other tools get no such seam. ppm keeps what is about packages: hook helpers a package links
   into `lib/ppm.d/<package>/` (`anfs/ruby`'s `install_gem`), and no package adds commands there
   (anfs/dev's `ppm container`, `ppm vm` and `ppm user` were the last, deleted in anfs-fzo46).
-- anfs/anfsd's `anfs bus` and `anfs inbox`, anfs/tool's `anfs tool` and `anfs callback`, and anfs/dev's `anfs hook` use it (jobs, `anfs work`
+- anfs/anfsd's `anfs bus` and `anfs inbox`, and anfs/tool's `anfs tool` and `anfs callback` use it (jobs, `anfs work`
   until anfs-x11ls, are agm's `agm work`).
 
 **The verbs are the same everywhere.** `list` (alias `ls`), `remove` (alias `rm`), `install`,

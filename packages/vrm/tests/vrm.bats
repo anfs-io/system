@@ -125,7 +125,7 @@ setup() { vrm_setup; acme_release; }
   [[ "$output" == *"runtime"*"failed"*"has no hook runner (run)"* ]] || { echo "$output"; false; }
   [[ "$output" == *"core"*"failed"*"core.hooksPath ~/.local/share/anfs/sources/core/distro/lib/anfs/git-hooks does not exist"* ]] || { echo "$output"; false; }
   [[ "$output" == *"3 part(s) run no git hooks"* ]]
-  [[ "$output" == *"next: anfs hook install ~/spaces/acme/events ~/spaces/acme/runtime ~/mine"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"next: for d in ~/spaces/acme/events ~/spaces/acme/runtime ~/mine; do git -C \$d config core.hooksPath "*"; done"* ]] || { echo "$output"; false; }
   [ "$(jq -r '.gate // "none"' "$XDG_STATE_HOME/vrm/acme/current.json")" = none ]
   # wired again: the gate goes on
   for r in spaces/acme/events spaces/acme/runtime mine; do git -C "$HOME/$r" config core.hooksPath "$HOOKS_STUB"; done

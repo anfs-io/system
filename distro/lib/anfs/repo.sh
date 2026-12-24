@@ -216,6 +216,18 @@ anfs_repo_hooks_repair() {
   REPLY="$old"
 }
 
+# A clone with no core.hooksPath of its own pointed at <runner> (anfs_repo_hooks_runner's): what
+# `anfs source update` does to a source not yet wired (anfs-fzo46; a repo that is no source wires
+# itself: git config core.hooksPath ~/.local/lib/anfs-git-hooks). True when it set it; false when
+# it has one already (anfs_repo_hooks's ANFS_REPO_HOOKS says what), <runner> is no runner, or git
+# could not write the config
+anfs_repo_hooks_wire() {
+  local dir="$1" runner="${2%/}"
+  anfs_repo_hooks "$dir"
+  [[ "$ANFS_REPO_HOOKS" == none && -n "$runner" && -x "$runner/run" ]] || return 1
+  git -C "$dir" config --local core.hooksPath "$runner" 2>/dev/null
+}
+
 # How long ago <epoch> was, from [now], into REPLY: 12s ago, 3m ago, 2h ago, 4d ago
 anfs_ago() {
   local now="${2:-}" s

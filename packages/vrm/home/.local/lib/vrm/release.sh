@@ -388,7 +388,9 @@ _vr_hooks() {
     bad+=("${VP_NAME[$i]}") dirs+=("$(anfs_display "${VP_DIR[$i]}")")
   done
   [[ ${#bad[@]} -gt 0 ]] || return 0
-  anfs_fail_next 1 "anfs hook install ${dirs[*]}" "$VR_NAME: ${#bad[@]} part(s) run no git hooks: the gate needs every part's repo wired"
+  # the fix: each repo's own core.hooksPath at core's runner (a source's: anfs source update does it)
+  anfs_repo_hooks_runner
+  anfs_fail_next 1 "for d in ${dirs[*]}; do git -C \$d config core.hooksPath $(anfs_display "${REPLY:-$HOME/.local/lib/anfs-git-hooks}"); done" "$VR_NAME: ${#bad[@]} part(s) run no git hooks: the gate needs every part's repo wired"
 }
 
 # Each part's branch is where the state left it, else fail naming the part (the release is of

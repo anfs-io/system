@@ -113,7 +113,7 @@ agm work remove [-f] [-y] <job>             worktrees, merged branches, the dire
   is not a branch name, has a `/` or is `main` or `master` (64). A job that exists is 73.
 - `new` cuts each branch from REF, default the repo's main (a branch of that name that exists
   already is checked out as it is), and moves a source on core's runner where core no longer is
-  to the installed one (`anfs hook`); it wires no other hooks. It never
+  to the installed one (as `anfs source update` does); it wires no other hooks. It never
   pushes and never commits.
 - A job's state is the worst of its repos': `missing` (the worktree is gone), `dirty`, `ahead N`
   (commits not in main, summed), `clean` (nothing done yet), `merged` (its commits are in main).

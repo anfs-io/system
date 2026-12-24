@@ -269,9 +269,9 @@ _aw_worktree_add() {
 }
 
 # A worktree shares its repository's config, so a job's worktree has its repo's hooks as they are:
-# a repo is wired by `anfs hook install`, never by making a job. One wired to core's runner
+# a source is wired by `anfs source update`, never by making a job. One wired to core's runner
 # elsewhere than its fixed place (core moved, or a checkout's own: lib/anfs/repo.sh's
-# anfs_repo_hooks_repair) is moved to core's runner, as `anfs hook install` would.
+# anfs_repo_hooks_repair) is moved to core's runner, as `anfs source update` would.
 _aw_wire_hooks() {
   local wt="$1" runner
   anfs_repo_hooks_runner; runner="$REPLY"

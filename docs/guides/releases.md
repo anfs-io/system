@@ -96,8 +96,8 @@ prints the formula as it would be (`vrm help formula`).
 
 Nothing is bumped between releases: the freeze sets every version, once, at the release. A
 commit or a push changes no version. The gate checks that each part's repo runs anfs's git
-hooks; wire one once:
+hooks. A part that is one of your sources is wired by `anfs source update`; wire any other once:
 
 ```bash
-anfs hook install <repo>
+git -C <repo> config core.hooksPath ~/.local/lib/anfs-git-hooks
 ```

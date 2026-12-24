@@ -114,7 +114,7 @@ the release, unless --perf-why says why it goes on (the record and the
 notes say it). A gate again keeps the cut's timings (--perf-again: time
 them again). Every part's repo must run the git hooks (its core.hooksPath
 there, core's runner in it): one that does not fails the gate, naming
-the fix (anfs hook install). Exit 1 when the gate stops it." \
+the fix (its core.hooksPath at core's runner). Exit 1 when the gate stops it." \
   --arg "release" \
   --opt "-n --dry-run: Say the findings; write nothing" \
   --opt "--perf-why text: Go on past a performance failure, saying why" \
