@@ -240,6 +240,21 @@ co() {
   [[ "$output" == *$'\tdescription\tfail\t80 characters (under 80: it ships a command)'* ]]
 }
 
+@test "a directory: not a map, categories not a list, no package.yml: each fails" {
+  co listy 'version: 1.0.0' 'categories: one'
+  run validate "$T/co/packages/listy"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'\tcategories\tfail\tnot a list (!!str)'* ]] || { echo "$output"; false; }
+  mkdir -p "$T/co/packages/seq" "$T/co/packages/none/home"
+  printf -- '- a\n' > "$T/co/packages/seq/package.yml"
+  run validate "$T/co/packages/seq"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'\tpackage.yml\tfail\t'* ]]
+  run validate "$T/co/packages/none"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'\tpackage.yml\tfail\tno package.yml'* ]] || { echo "$output"; false; }
+}
+
 @test "a directory that does not parse fails, saying why; a source's directory is its <org>/<name>" {
   co broken 'version: [1' 'description: "x"'
   run validate "$T/co/packages/broken"

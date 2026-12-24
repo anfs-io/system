@@ -7,7 +7,8 @@
 #   errors
 #   git history list: VERSION, each package's version at the commit, and was, its parent's
 #   git history show: a package's version change as its summary
-#   git check pre-commit: a staged package.yml that is no manifest ppm reads is refused, one deleted alone too
+#   git check pre-commit: core's, ppm validate package --staged (lib/ppm/validate.sh) in the validate
+#   group's rows: a staged package.yml that is no manifest ppm reads is refused, one deleted alone too
 # ppm's libs and anfs's are sourced from this clone; HOME, the sources and the trackers are the
 # test's. Run: bats packages/ppm/tests/git.bats
 
@@ -45,6 +46,13 @@ setup() {
   CLI_TOOL=ppm
   source "$lib/sources.sh"
   source "$lib/git.sh"
+  # validate package's rules (the pre-commit check's)
+  source "$anfs/version.sh"
+  source "$lib/core.sh"
+  source "$anfs/platform.sh"
+  source "$lib/platform.sh"
+  source "$lib/packages.sh"
+  source "$lib/validate.sh"
   collect_repos() {
     anfs_sources packages
     REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
@@ -218,24 +226,35 @@ commit() { git -C "$K" add -A && git -C "$K" commit -qm "$1"; }
     '[{"record":"pcm","status":"changed","summary":"version 1.0.0 → 1.1.0"},{"record":"tsm","status":"changed","summary":"1 file"}]' ]
 }
 
-@test "check pre-commit: a staged package.yml that is no manifest ppm reads is refused, one deleted alone too; the rest pass" {
+@test "check pre-commit: ppm validate package --staged, its rows not ok on stderr; a manifest ppm cannot read, or one deleted alone, refused" {
   cd "$K"
   run cli_run "git check" pre-commit
   [ "$status" -eq 0 ]
+  [ -z "$output" ]
   printf 'version: 1.0.0\ndescription: "two\\nlines"\n' > packages/pcm/package.yml
   git add packages/pcm/package.yml
   run cli_run "git check" pre-commit
   [ "$status" -eq 1 ]
-  [[ "$output" == *"packages/pcm/package.yml (a YAML map"* ]]
-  printf 'version: 1.0.0\ncategories: [a]\n' > packages/pcm/package.yml
+  [[ "$output" == *"THING"*"RULE"*"STATUS"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"/kernel/packages/pcm"*"description"*"fail"*"not one line"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"ppm git check pre-commit:"*"1 fail"* ]] || { echo "$output"; false; }
+  # categories not a list
+  printf 'version: 1.0.0\ncategories: a\n' > packages/pcm/package.yml
+  git add packages/pcm/package.yml
+  run cli_run "git check" pre-commit
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"categories"*"fail"*"not a list"* ]] || { echo "$output"; false; }
+  # good: nothing said
+  printf 'version: 1.0.0\ndescription: "pcm"\ncategories: [a]\n' > packages/pcm/package.yml
   git add packages/pcm/package.yml
   run cli_run "git check" pre-commit
   [ "$status" -eq 0 ]
+  [ -z "$output" ]
   # a package.yml deleted on its own is refused; a package deleted whole is not
   git rm -qf packages/pcm/package.yml
   run cli_run "git check" pre-commit
   [ "$status" -eq 1 ]
-  [[ "$output" == *"a package needs its package.yml; missing:"*"packages/pcm/package.yml"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"package.yml"*"fail"*"no package.yml"* ]] || { echo "$output"; false; }
   git rm -rqf packages/pcm
   run cli_run "git check" pre-commit
   [ "$status" -eq 0 ]

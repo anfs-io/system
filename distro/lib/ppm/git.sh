@@ -7,8 +7,8 @@
 #   git history show   each package's summary: its version's change, else how many files
 #   git diff           the installed packages a commit range of a source touches, for the install
 #                      after a merge (anfs-cmkek; it was ppm changed): PACKAGE STATUS NOTE
-#   git check pre-commit   each staged package.yml is a YAML map, its categories a list and its
-#                      description one line
+#   git check pre-commit   core's: ppm validate package --staged (lib/ppm/validate.sh), no hook of
+#                      ppm's own
 #
 # --repo is a source (anfs/kernel, as anfs source list names it; an organisation alone is its
 # default source, <org>/anfs) or a directory in one of the sources' clones or their worktrees (a
@@ -132,33 +132,4 @@ cli_git_diff_end() {
 _ppm_git_installed() {
   local t="$PPM_INSTALLED_DIR/$1.yml"
   [[ -f "$t" ]] && grep -q '^version:' "$t"
-}
-
-# pre-commit (core's pre-commit piece's manifest rules, anfs-0iq1y): a package the commit
-# touches keeps its package.yml (one deleted on its own is refused; a package deleted whole is
-# not), and each staged package.yml is a manifest ppm can read: a YAML map, categories (when
-# there) a list, description one line of text (that part needs yq). A repo with no package
-# staged is not checked
-cli_git_check_pre_commit() {
-  local yml p bad="" missing=""
-  while IFS= read -r p; do
-    [[ -n "$p" ]] || continue
-    git cat-file -e ":packages/$p/package.yml" 2>/dev/null && continue
-    [[ -n "$(git ls-files -- ":(top,literal)packages/$p/" 2>/dev/null | head -n 1)" ]] || continue
-    missing+=$'\n'"  packages/$p/package.yml"
-  done < <(git diff --cached --name-only -- ':(top,glob)packages/*/**' 2>/dev/null | awk -F/ 'NF > 2 { print $2 }' | sort -u)
-  if [[ -n "$missing" ]]; then
-    echo "ppm: a package needs its package.yml; missing:$missing" >&2
-    return 1
-  fi
-  command -v yq >/dev/null 2>&1 || return 0
-  while IFS= read -r yml; do
-    [[ "$yml" == packages/*/package.yml && "${yml#packages/*/}" == package.yml ]] || continue
-    git show ":$yml" 2>/dev/null | yq -e 'tag == "!!map" and ((.categories // []) | tag == "!!seq") and
-        ((.description // "") | (tag == "!!str" and (test("\n") | not)))' >/dev/null 2>&1 ||
-      bad+=$'\n'"  $yml (a YAML map; categories, if present, a list; description one line of text)"
-  done < <(git diff --cached --name-only --diff-filter=ACMR -- ':(top,glob)packages/*/package.yml' 2>/dev/null)
-  [[ -n "$bad" ]] || return 0
-  echo "ppm: not a valid manifest:$bad" >&2
-  return 1
 }

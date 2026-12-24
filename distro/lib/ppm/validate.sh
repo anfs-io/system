@@ -3,8 +3,8 @@
 # validate.sh, anfs-g2buy): cli_validate_package, the kind packages' (`ppm validate package`, the
 # group's default: `ppm validate pcm`). Read-only, static.
 #
-# THE MANIFEST, every package's (one yq for them all): package.yml (fail: it does not parse, no
-# version), description (fail: not one line of text; none (skip) or 80 characters or more (warn):
+# THE MANIFEST, every package's (one yq for them all): package.yml (fail: none, it does not parse,
+# it is no YAML map, no version), categories (fail: not a list), description (fail: not one line of text; none (skip) or 80 characters or more (warn):
 # a package's SHOULD, a tool's MUST (fail: one that ships a command in home/.local/bin); warn: not
 # quoted, a SHOULD), anfs.min (when given: warn when it is above the anfs the package is developed against,
 # which ppm install then refuses; skip when that is not known). That anfs: the package's own
@@ -48,12 +48,13 @@ declare -gA PPM_LAYER_MAY=(
 declare -gA PPM_LAYER_RENAMED=([anfs]=agents [anfs-extensions]=agents-extensions)
 
 # What one yq says of each package.yml: its file, version, the description's tag, length and
-# whether it has a newline, meta.anfs.min, meta.layer, depends (each field after "\t=")
+# whether it has a newline, meta.anfs.min, meta.layer, depends, the categories' tag, the
+# file's (each field after "\t=")
 _PPM_V_EXPR='filename + "\t=" + ((.version // "") | tostring) + "\t=" + (.description | tag) +
   "\t=" + ((.description // "") | tostring | length | tostring) +
   "\t=" + ((.description // "") | tostring | test("\n") | tostring) +
   "\t=" + ((.meta.anfs.min // "") | tostring) + "\t=" + ((.meta.layer // "") | tostring) +
-  "\t=" + ([.depends // []] | flatten | join(" "))'
+  "\t=" + ([.depends // []] | flatten | join(" ")) + "\t=" + (.categories | tag) + "\t=" + tag'
 
 # The fields of <files...> (_PPM_V_EXPR's, a line each), one yq; a file that does not parse is a
 # line of its own, "<file> TAB !<yq's first line>"
@@ -77,15 +78,28 @@ _ppm_v_fields() {
 # Usage: _ppm_v_manifest <id> <file> <fields line>
 _ppm_v_manifest() {
   local id="$1" meta="$2" ver tag len nl min line dir have
+  local cats root
+  if [[ ! -f "$meta" ]]; then
+    anfs_finding "$id" package.yml fail "no package.yml: a package keeps its manifest (deleted alone?)" file="$meta"
+    return 1
+  fi
   if [[ "$3" == '!'* ]]; then
     anfs_finding "$id" package.yml fail "does not parse: ${3#!}" file="$meta"
     return 1
   fi
-  IFS=$'\t' read -r ver tag len nl min _ <<< "$3"
-  ver="${ver#=}" tag="${tag#=}" len="${len#=}" nl="${nl#=}" min="${min#=}"
+  IFS=$'\t' read -r ver tag len nl min _ _ cats root <<< "$3"
+  ver="${ver#=}" tag="${tag#=}" len="${len#=}" nl="${nl#=}" min="${min#=}" cats="${cats#=}" root="${root#=}"
+  if [[ "$root" != '!!map' ]]; then
+    anfs_finding "$id" package.yml fail "not a YAML map (${root:-empty})" file="$meta"
+    return 1
+  fi
   if [[ -z "$ver" ]]; then anfs_finding "$id" package.yml fail "no version:" file="$meta" field=version
   else anfs_finding "$id" package.yml ok "parses, version $ver" file="$meta"
   fi
+  case "$cats" in
+    '!!null'|'!!seq'|'') ;;
+    *) anfs_finding "$id" categories fail "not a list (${cats}): categories: [a, b]" file="$meta" field=categories ;;
+  esac
   # one string (one line): a MUST; under 80 and there at all: a package's SHOULD (AGENTS.md:
   # optional), a tool's MUST (the anfs-tool skill: a package that ships a command in
   # home/.local/bin); quoted: a SHOULD (a ': ' in it then cannot break the file)
@@ -130,7 +144,8 @@ cli_validate_package() {
   local -a ids=() files=() want=() dirs=()
   local -A L=() DEPS=() HAS=() FIRST=() OLD=() FIELDS=() HIT=()
   for a in "$@"; do
-    if ppm_dir_arg "$a"; then dirs+=("$a"); else want+=("$a"); fi
+    # a directory; one with no package.yml is one still (a staged tree's, its manifest deleted)
+    if ppm_dir_arg "$a" || [[ "$a" == /* && -d "$a" ]]; then dirs+=("$a"); else want+=("$a"); fi
   done
   # the directories: their manifests' rows (a checkout's, not installed: no sources needed)
   if (( ${#dirs[@]} )); then
@@ -170,7 +185,7 @@ cli_validate_package() {
     [[ -n "$q" ]] || continue
     FIELDS[$f]="$meta"
     [[ "$meta" != '!'* ]] || continue
-    IFS=$'\t' read -r _ _ _ _ _ layer deps <<< "$meta"
+    IFS=$'\t' read -r _ _ _ _ _ layer deps _ _ <<< "$meta"
     layer="${layer#=}"
     [[ -z "$layer" || -z "${PPM_LAYER_RENAMED[$layer]:-}" ]] || { OLD[$q]="$layer"; layer="${PPM_LAYER_RENAMED[$layer]}"; }
     L[$q]="$layer" DEPS[$q]="${deps#=}"

@@ -16,5 +16,3 @@ meta:
   layer: core
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
   keeps: {state: [ppm]}
-  # its checks at the git hooks (ppm git check <hook>; lib/anfs/git.sh): the hook runner calls it
-  git: {checks: [pre-commit]}
