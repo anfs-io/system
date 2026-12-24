@@ -12,7 +12,7 @@ module Anfs
       # methods, its errors by code, Output).
       #
       #   require "anfs/sdk/fake"
-      #   fake = Anfs::SDK::Transport::Fake.new("pmm.list" => [...], ["psm.show", { "skill" => "x" }] => {...})
+      #   fake = Anfs::SDK::Transport::Fake.new("pmm.list" => [...], ["psm.skill.show", { "skill" => "x" }] => {...})
       #   fake = Anfs::SDK::Transport::Fake.new { |method, params, streaming| ... }
       #   anfs = Anfs.client(transport: fake)
       #   fake.asked   # => [Asked(method:, params:, streaming:), ...], in order

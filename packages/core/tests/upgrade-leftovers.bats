@@ -6,7 +6,7 @@
 #   its paths that is not such a link is left and named; a path another package claims now stays
 # - a plain skill directory from before psm in a harness's folder, named as a source's skill:
 #   a copy of the skill (as it is, or an older version from its source's history, as old psm
-#   copied it), it is moved into psm's backup and `psm add`ed (linked); anything else (the
+#   copied it), it is moved into psm's backup and `psm install`ed (linked); anything else (the
 #   person's own change) is left and named
 # `ppm upgrade` does both, and anfs setup's rerun (`ppm __tidy`). In a temp $HOME with the XDG
 # variables inside it, the real anfs setup, anfs, ppm and psm; brew,

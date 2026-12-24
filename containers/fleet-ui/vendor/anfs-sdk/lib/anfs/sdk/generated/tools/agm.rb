@@ -123,7 +123,7 @@ module Anfs
         #
         # Give every installed harness what is declared for it: your instructions file
         # (AGM_INSTRUCTIONS, linked where each harness reads its user instructions; a
-        # file of yours there is left, said), the skills (psm sync: the user scope;
+        # file of yours there is left, said), the skills (psm apply: the user scope;
         # wsm skill install: each installed space's), the spaces' MCP servers (wsm mcp
         # sync, to each harness's adapter) and each adapter's hooks. -n says what it
         # would do (agm validate installed's rows)

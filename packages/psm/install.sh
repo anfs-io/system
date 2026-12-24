@@ -73,7 +73,7 @@ psm_ppm_changed() {
       done
       $sync || return 0
       _psm_agents_record "$(_psm_installed_agents)"
-      psm sync || ppm_fail "psm sync reported failures — fix and re-run: psm sync" || true
+      psm apply || ppm_fail "psm apply reported failures — fix and re-run: psm apply" || true
       ;;
     package.removed)
       for qualified in "$@"; do

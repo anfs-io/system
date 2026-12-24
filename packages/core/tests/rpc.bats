@@ -672,8 +672,8 @@ SH
 
 @test "a tool that serves no schema is not reached: its grant is unknown" {
   printf '#!/bin/sh\necho "[\\"$1\\"]"\n' > "$BIN/psm"; chmod +x "$BIN/psm"
-  run rpc <<<"$(req psm.list)"
-  [ "$output" = "$(fail -32601 '"no method psm.list: psm serves no schema: it cannot be run through the API"')" ]
+  run rpc <<<"$(req psm.skill.list)"
+  [ "$output" = "$(fail -32601 '"no method psm.skill.list: psm serves no schema: it cannot be run through the API"')" ]
 }
 
 @test "__schema: each command an OpenRPC method, its params and its result from the declaration" {

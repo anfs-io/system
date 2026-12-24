@@ -511,7 +511,7 @@ _upgrade_record() {
 #           package claims stays, anything else at one of its paths is left and named
 #   skills  a plain directory from before psm in a skills folder, named as a source's skill (psm
 #           __adopt): a copy of the skill (as its source has or had it), moved into psm's backup
-#           and linked (psm add); else left and named, every run, until the person moves it
+#           and linked (psm install); else left and named, every run, until the person moves it
 # Only a package whose source is here: a source not cloned or not listed is not its package gone.
 
 ppm_tidy() {
@@ -609,7 +609,7 @@ _tidy_skills() {
   # (the package root's, when psm is installed there: paths.sh's anfs_tool_bin)
   if declare -F anfs_tool_bin >/dev/null; then anfs_tool_bin psm; psm="$REPLY"; fi
   [[ -x "$psm" ]] || return 0
-  out=$("$psm" __adopt </dev/null) || ppm_fail "psm __adopt failed: run psm sync" || true
+  out=$("$psm" __adopt </dev/null) || ppm_fail "psm __adopt failed: run psm apply" || true
   while IFS=$'\t' read -r thing verb fact; do
     [[ -z "$thing" ]] || anfs_item "$thing" "$verb" "$fact"
   done <<< "$out"

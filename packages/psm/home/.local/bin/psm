@@ -16,7 +16,7 @@ fi
 # (<source>/skills/<name>) is live: its directory is linked into ~/.agents/skills/<name> and each
 # installed harness's skills folder, never copied. Every other address is npx's: the skills CLI's
 # (`skills add -g`, Homebrew's skills, never npx itself), wrapped. Who asks is a label the caller passes (--by: stm install passes its stack's) or
-# the person by hand (`psm add`). The engine is lib/anfs/skill.sh, shared with wsm, over
+# the person by hand (`psm install`). The engine is lib/anfs/skill.sh, shared with wsm, over
 # lib/anfs/resource.sh (the resource standard's addresses, links and install record).
 if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
   echo "psm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f anfs/core" >&2
@@ -63,9 +63,11 @@ source "$ANFS_LIB_DIR/cli.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/table.sh"
 CLI_TOOL=psm
+# its first kind's noun (skills): `cli_cmd "skill list"` is typed `psm list`, the method psm.skill.list
+CLI_NOUN=skill
 CLI_DESCRIPTION="skills: agent skills from your sources (linked, live) or npx"
-CLI_COMMON="list install remove sync"
-cli_cmd install "Install skills at the user scope, and record who asked
+CLI_COMMON="list install remove apply"
+cli_cmd "skill install" "Install skills at the user scope, and record who asked
 
 Install each address at the user scope and record it. A source's
 skill (<source>/<name>, or a bare name: the highest-priority source's)
@@ -73,63 +75,69 @@ is linked: ~/.agents/skills/<name> and each harness's skills folder.
 Anything else (owner/repo, owner/repo:<skill>, a URL) is the skills CLI's.
 <source>/ is every skill of a source (asks). Installing again puts a
 link back that npx replaced. -n prints the plan and changes nothing;
-without -y a whole source/'s plan comes before the question." --alias add \
+without -y a whole source/'s plan comes before the question." \
   --opt "-n --dry-run: Print the plan: each link made, each skills CLI add, each record; change nothing" \
   --opt "-y --yes: Do not ask before installing a whole source/" \
   --opt "--by CLAIM: Who asks, a label recorded in by: (default manual)" --arg "address..." --changes
-cli_cmd list "Each recorded skill: ok, partial, missing, replaced, moved, waiting" --alias ls --alias status \
+cli_cmd "skill list" "Each recorded skill: ok, partial, missing, replaced, moved, waiting" \
   --opt "-a --all: Every source's skill too, recorded or not; every organisation's" \
-  --table "SKILL:skill STATUS:status HOW:how BY:by :name :path :asked[] :ref" --grant read
-cli_cmd show "One recorded skill: its record, where it is linked, its SKILL.md
+  --table "SKILL:skill STATUS:status HOW:how BY:by :name :path :asked[] :ref"
+cli_cmd "skill show" "One recorded skill: its record, where it is linked, its SKILL.md
 
-The skill as psm ls lists it, each place it is linked (~/.agents/skills
+The skill as psm list lists it, each place it is linked (~/.agents/skills
 and every installed harness's folder) with the link's state, and its
 SKILL.md as written. A skill is its address, an address it was asked
 for by, or its name." --arg "skill" \
-  --detail "skill:Name status how by[] name path asked[] ref links[path,state] skill_md:SKILL.md" --grant read
-cli_cmd remove "Let go of skills; removed once nobody asks for them
+  --detail "skill:Name status how by[] name path asked[] ref links[path,state] skill_md:SKILL.md"
+cli_cmd "skill remove" "Let go of skills; removed once nobody asks for them
 
 Drop the claim --by names from each skill; one nobody else asks for is
 unlinked from ~/.agents/skills and each harness's folder (an npx skill:
 the skills CLI removes it) and forgotten. -n prints the plan and changes
-nothing; without -y the plan comes before the question." --alias rm --changes \
+nothing; without -y the plan comes before the question." --changes \
   --opt "-n --dry-run: Print the plan: what goes, what stays and why; change nothing" \
   --opt "-y --yes: Do not ask before removing" \
   --opt "--by CLAIM: Who lets go: the label install recorded (default manual)" --arg "skill..."
-cli_cmd sync "Put every recorded skill in place for every harness
+cli_cmd "skill apply" "Put every recorded skill in place for every harness
 
 Put every recorded skill in place for every harness: a linked skill
 moved to another source is linked from there, a missing link made, an
 npx skill added for an agent it is missing for. -n prints the plan and
 changes nothing." --changes \
   --opt "-n --dry-run: Print the plan: each skill moved, each link made, each skills CLI add; change nothing"
-cli_cmd update "Update the npx skills, then sync
+cli_cmd "skill upgrade" "Upgrade the npx skills, then apply
 
-Update the npx skills (the skills CLI's update), then sync. -n prints
+Upgrade the npx skills (the skills CLI's update), then apply. -n prints
 the plan and changes nothing." --changes \
-  --opt "-n --dry-run: Print the plan: the skills CLI's update, then sync's plan; change nothing"
-cli_cmd prune "Remove npx skills nobody recorded, and links whose skill is gone
+  --opt "-n --dry-run: Print the plan: the skills CLI's update, then apply's plan; change nothing"
+cli_cmd "skill prune" "Remove npx skills nobody recorded, and links whose skill is gone
 
 Remove what nobody asks for any more: an npx skill the record does
 not name (unrecorded), and a recorded link whose skill no source has
 (dead): its entry, every claim on it, and its links in ~/.agents/skills
 and each harness's folder. A skill moved to another source is not dead:
-psm sync links it from there." \
+psm apply links it from there." \
   --opt "-y --yes: Do not ask before removing them" \
   --opt "-n --dry-run: Say what would be removed; change nothing" --changes
 cli_group agent "The agents skills are installed for"
-cli_cmd "agent list" "Agent ids detected from installed ppm packages" --alias ls \
-  --table "AGENT:agent" --grant read
+cli_cmd "agent list" "Agent ids detected from installed ppm packages" \
+  --table "AGENT:agent"
 cli_cmd "agent remove" "Unlink every installed skill from these agents
 
 Unlink every installed skill from these agents, leaving it in place
 for the others: each linked skill in the agent's own folder, and the
 npx skills (the skills CLI's remove for the agent). -n prints the plan
-and changes nothing; without -y the plan comes before the question." --alias rm \
+and changes nothing; without -y the plan comes before the question." \
   --opt "-n --dry-run: Print the plan: each link unlinked, each skills CLI remove; change nothing" \
   --opt "-y --yes: Do not ask before unlinking" --arg "agent..." --changes
 cli_cmd cd "Change to the config directory (requires the psm shell function)"
-cli_cmd implode "Remove every skill and psm's config and record" --opt "-y --yes: Do not ask before imploding" --changes
+cli_cmd implode "Remove every skill and psm's config and record
+
+Unlink every linked skill, remove the npx skills (the skills CLI's
+remove) and delete psm's config, data and state. -n prints the plan and
+changes nothing; without -y the plan comes before the question." \
+  --opt "-n --dry-run: Print the plan: each link, npx skill and directory removed; change nothing" \
+  --opt "-y --yes: Do not ask before imploding" --changes
 # psm's block of a new space.yml, psm: (the space-sections contract, lib/anfs/sections.sh;
 # package.yml meta: section:, its schema section.schema.yml): which skills the space installs,
 # offered from the sources' skills
@@ -146,7 +154,7 @@ cli_before_command() {
   anfs_res_claim || cli_usage_err "$ANFS_RES_ERR"
   PSM_CLAIM="$ANFS_RES_CLAIM"
   case "$CLI_COMMAND" in
-    install|remove|sync|update|prune|implode|"agent remove") ;;
+    install|remove|apply|upgrade|prune|implode|"agent remove") ;;
     *) return 0 ;;
   esac
   # -n changes nothing: no lock to take
@@ -184,7 +192,7 @@ TOPIC
 topic_records() {
   cat <<'TOPIC'
 Who asks sets the scope. The person's list is a stack's skills: (stack.yml in
-their user source; stm install <stack>); psm add is this machine's, by hand.
+their user source; stm install <stack>); psm install is this machine's, by hand.
 psm records each install in $PSM_STATE_HOME/skills.yml: the address (and the
 ones it was asked for by), how (link or npx), the source's commit or npx's
 version, and who asked: manual, or the label a caller passed with --by
@@ -304,7 +312,7 @@ _old_configs() {
   local f
   for f in "$PSM_CONFIG_HOME"/*.yml "$PSM_CONFIG_HOME"/*.yaml; do
     [[ -f "$f" && "${f##*/}" != example.yml ]] || continue
-    warn "$(_abbreviate "$f") is no longer read: put its repos in a stack's skills: (owner/repo, owner/repo:<skill>) or psm add them (example.yml)"
+    warn "$(_abbreviate "$f") is no longer read: put its repos in a stack's skills: (owner/repo, owner/repo:<skill>) or psm install them (example.yml)"
   done
 }
 
@@ -586,7 +594,7 @@ _npx_status() {
 _skill_status() {
   local addr="$1" name="$2" how="$3" where="$4" agents="$5"
   if [[ "$how" == link ]]; then
-    # moved: the skill is in another source now, or its directory is (psm sync links it)
+    # moved: the skill is in another source now, or its directory is (psm apply links it)
     if _skill_resolve "$addr" "$name" && [[ "$RES_DIR" != "$where" ]]; then echo moved
     else anfs_skill_link_state "$HOME" user "$name" "$where"; fi
   else
@@ -647,7 +655,7 @@ cmd_show() {
     _load_installed
   fi
   st=$(_skill_status "$addr" "$name" "$how" "$where" "$agents")
-  # The skill's directory: a link's source (where psm sync links a moved one from), npx's copy
+  # The skill's directory: a link's source (where psm apply links a moved one from), npx's copy
   dir="$where"
   [[ "$how" == link ]] || dir="$HOME/.agents/skills/$name"
   [[ "$st" != moved ]] || dir="$RES_DIR"
@@ -715,12 +723,12 @@ _sync_plan() {
   return 0
 }
 
-cmd_sync() {
+cmd_apply() {
   local addr name how where by rc=0 agents=""
   _old_configs
   if ${CLI_OPT[dry-run]:-false}; then
     {
-      echo "Plan for psm sync; nothing is changed (-n):"
+      echo "Plan for psm apply; nothing is changed (-n):"
       _sync_plan
       echo "Nothing is changed (-n)"
     } | _plan_say
@@ -754,11 +762,11 @@ cmd_sync() {
   return $rc
 }
 
-cmd_update() {
+cmd_upgrade() {
   if ${CLI_OPT[dry-run]:-false}; then
     _old_configs
     {
-      echo "Plan for psm update; nothing is changed (-n):"
+      echo "Plan for psm upgrade; nothing is changed (-n):"
       if _rec_rows | awk -F'|' '$3 == "npx" { f = 1 } END { exit !f }'; then
         anfs_skill_cli_line -g update -y
         echo "npx    $REPLY: every npx skill to its latest"
@@ -772,7 +780,7 @@ cmd_update() {
     require_cli
     skills_cli update -y || warn "skills update failed"
   fi
-  cmd_sync
+  cmd_apply
 }
 
 # --- Removing -----------------------------------------------------------------------------------
@@ -1016,8 +1024,8 @@ cmd_agent_remove() {
 # Plumbing for an upgrade (ppm upgrade, install.sh's rerun: ppm's ppm_tidy; anfs-k1hm): each plain
 # directory in a skills folder (~/.agents/skills, each harness's) named as a source's skill (the
 # one a bare name is: the highest-priority source's) is from before psm. A copy of that skill
-# (_skill_precopy, the rule psm add itself moves one by: every file the skill's as it is now or as
-# its source's history has it; old psm copied an older version) is `psm add`ed: moved into
+# (_skill_precopy, the rule psm install itself moves one by: every file the skill's as it is now or as
+# its source's history has it; old psm copied an older version) is `psm install`ed: moved into
 # $PSM_STATE_HOME/backup/<time>/ and linked (_link_skill), recorded by hand. Anything else (a file
 # of the person's, a change) is left, every run, until the person moves it; nothing is ever
 # deleted. A name with one copy that is not is not added at all. One line each,
@@ -1048,7 +1056,7 @@ cmd___adopt() {
     addr="${skill[$name]%%|*}"
     if [[ -n "${differs[$name]:-}" ]]; then
       while IFS= read -r l; do
-        [[ -z "$l" ]] || printf '%s\tkept\tfrom before psm, not a copy of %s (%s): left as it is; move it away, then psm add %s\n' \
+        [[ -z "$l" ]] || printf '%s\tkept\tfrom before psm, not a copy of %s (%s): left as it is; move it away, then psm install %s\n' \
           "$(_abbreviate "$l")" "$addr" "${why[$l]}" "$addr"
       done <<< "${differs[$name]}"
       continue
@@ -1058,7 +1066,7 @@ cmd___adopt() {
         [[ -n "$l" ]] || continue
         bak=$(sed -n "s|^backup $(_abbreviate "$l"): .*, moved to ||p" <<< "$out")
         bak="${bak%%$'\n'*}"
-        printf '%s\tlinked\tfrom before psm, a copy of %s: moved to %s, linked (psm add %s)\n' \
+        printf '%s\tlinked\tfrom before psm, a copy of %s: moved to %s, linked (psm install %s)\n' \
           "$(_abbreviate "$l")" "$addr" "${bak:-the backup}" "$addr"
       done <<< "${same[$name]}"
     else
@@ -1191,7 +1199,6 @@ section_value() {
 # each agent's links; skills added with npx by hand go too: implode means a machine with none),
 # then psm's config, data and record. The skills CLI (Homebrew's) is left alone.
 cmd_implode() {
-  local yes=${CLI_OPT[yes]:-false}
   local -a names=() links=()
   local name agents source _path have_cli=false addr how where by
   while IFS='|' read -r addr name how where by; do
@@ -1205,36 +1212,41 @@ cmd_implode() {
     done <<< "$INSTALLED"
   fi
 
-  {
-    echo "psm implode removes:"
-    echo "  links        ${#links[@]} linked skills"
-    if $have_cli; then
-      echo "  skills       ${names[*]:-none installed}"
-    else
-      echo "  skills       the skills CLI is not installed; npx skills, if any, are left"
-    fi
-    local dir
-    for dir in "$PSM_CONFIG_HOME" "$PSM_DATA_HOME" "$PSM_STATE_HOME"; do
-      [[ -e "$dir" ]] && echo "  directory    $(_abbreviate "$dir")"
-    done
-  } >&2
+  # the plan: each link, npx skill and directory that goes (the rows its run acts on)
+  local l dir n=0
+  for l in ${links[@]+"${links[@]}"}; do
+    anfs_change "${l%%|*}" remove plan "its links in ~/.agents/skills and each harness's folder"; n=$(( n + 1 ))
+  done
+  for name in ${names[@]+"${names[@]}"}; do
+    anfs_change "$name" remove plan "an npx skill: the skills CLI removes it"; n=$(( n + 1 ))
+  done
+  $have_cli || anfs_change "npx skills" skip plan "the skills CLI is not installed: any are left"
+  for dir in "$PSM_CONFIG_HOME" "$PSM_DATA_HOME" "$PSM_STATE_HOME"; do
+    [[ -e "$dir" ]] || continue
+    anfs_change "$(_abbreviate "$dir")" remove plan "psm's directory, deleted"; n=$(( n + 1 ))
+  done
+  anfs_changes_plan "$n to remove" "implode removes every skill" "Implode psm?"
 
-  $yes || anfs_confirm "implode removes every skill" "Implode psm?"
-
-  local rc=0 l
+  local rc=0
   for l in ${links[@]+"${links[@]}"}; do
     anfs_skill_unlink_dir "$HOME" user "${l%%|*}" "${l#*|}"
+    anfs_change "${l%%|*}" remove - "unlinked"
   done
   if [[ ${#names[@]} -gt 0 ]]; then
-    anfs_skill_remove -g "${names[@]}" || { warn "skills remove failed"; rc=1; }
+    if anfs_skill_remove -g "${names[@]}"; then
+      for name in "${names[@]}"; do anfs_change "$name" remove - "the skills CLI removed it"; done
+    else
+      for name in "${names[@]}"; do anfs_change "$name" remove failed "the skills CLI's remove failed"; done
+      rc=1
+    fi
   fi
   for dir in "$PSM_CONFIG_HOME" "$PSM_DATA_HOME" "$PSM_STATE_HOME"; do
     [[ -e "$dir" ]] || continue
-    echo "psm: deleting $(_abbreviate "$dir")" >&2
-    rm -rf "${dir:?}" || rc=1
+    if rm -rf "${dir:?}"; then anfs_change "$(_abbreviate "$dir")" remove - "deleted"
+    else anfs_change "$(_abbreviate "$dir")" remove failed "could not delete it"; rc=1; fi
   done
   _implode_empty_skill_dirs
-  [[ $rc -eq 0 ]] && echo "psm imploded" >&2
+  anfs_changes_end "psm imploded: $n removed" || rc=1
   return $rc
 }
 

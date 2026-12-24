@@ -19,7 +19,7 @@
 #         - mattpocock/skills:grill-with-docs   # npx's, one skill
 #         - obra/superpowers                 # npx's, every skill of the repo
 #
-#   - By hand, this machine only: psm add <address> (psm rm to let go).
+#   - By hand, this machine only: psm install <address> (psm rm to let go).
 #   - A space: its space.yml psm.skills (wsm installs them), in the space's directory.
 #
 # A config's entries map to addresses:

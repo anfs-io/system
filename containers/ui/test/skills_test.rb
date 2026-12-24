@@ -127,7 +127,7 @@ class SkillsListTest < SkillsTest
     assert_has local.call(env)[2].join, "Loading"
 
     store.put("skills", Anfs::Result.new(rows: nil, error: "psm: <broken>", exit_code: 2))
-    assert_has local.call(env)[2].join, "psm list --json failed (exit 2)", "psm: &lt;broken&gt;"
+    assert_has local.call(env)[2].join, "psm skill list --json failed (exit 2)", "psm: &lt;broken&gt;"
   end
 end
 
@@ -136,7 +136,7 @@ class SkillPageTest < SkillsTest
     get "/admin/skills/anfs/pmm-images"
 
     assert last_response.ok?
-    assert_equal [["psm.show", { "skill" => "anfs/pmm-images" }]], tools.reads
+    assert_equal [["psm.skill.show", { "skill" => "anfs/pmm-images" }]], tools.reads
     assert_has body, "<title>pmm-images · anfs</title>", '<h1 class="m-0 text-xl font-semibold">pmm-images</h1>',
                "Create pmm VM images.", "<strong>pmm</strong>", 'class="markdown skill-md"'
     refute_has body, "<script>x", "name: pmm-images"

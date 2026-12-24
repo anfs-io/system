@@ -10,7 +10,7 @@ require "anfs/sdk/fake"
 # (reads, the API's own methods) and streaming calls (a job's, with "yes" => true), each
 # [method, params], in order.
 #
-#   FakeTools.new("pmm.list" => [...], ["psm.show", { "skill" => "anfs/hi" }] => {...})
+#   FakeTools.new("pmm.list" => [...], ["psm.skill.show", { "skill" => "anfs/hi" }] => {...})
 #   FakeTools.new { |method, params| fixtures.fetch([method, params]) { ... } }
 #
 # A result is the method's (the tool's --json, parsed), a FakeTools.failure (a call whose tool

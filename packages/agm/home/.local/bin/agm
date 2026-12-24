@@ -324,7 +324,7 @@ cli_cmd sync "Give each harness its instructions, skills and MCP servers
 
 Give every installed harness what is declared for it: your instructions file
 (AGM_INSTRUCTIONS, linked where each harness reads its user instructions; a
-file of yours there is left, said), the skills (psm sync: the user scope;
+file of yours there is left, said), the skills (psm apply: the user scope;
 wsm skill install: each installed space's), the spaces' MCP servers (wsm mcp
 sync, to each harness's adapter) and each adapter's hooks. -n says what it
 would do (agm validate installed's rows)" \
@@ -879,8 +879,8 @@ cmd_sync() {
   fi
   # instructions and hooks (said as they are done), then skills and MCP through their tools
   _agm_drift_rows true 3>&1 >/dev/null
-  if anfs_run "psm sync" -- psm sync; then anfs_item skills synced "the user scope (psm sync)"
-  else anfs_item skills failed "psm sync"; failed=1
+  if anfs_run "psm apply" -- psm apply; then anfs_item skills synced "the user scope (psm apply)"
+  else anfs_item skills failed "psm apply"; failed=1
   fi
   if anfs_run "wsm skill install" -- wsm skill install; then anfs_item "space skills" synced "every installed space (wsm skill install)"
   else anfs_item "space skills" failed "wsm skill install"; failed=1
@@ -1168,7 +1168,7 @@ validate installed reports an event a space declares that a harness cannot
 run (unsupported, a warning).
 
 agm sync links your instructions file (AGM_INSTRUCTIONS) where each harness
-reads a user's, and runs psm sync, wsm skill install and wsm mcp sync; agm
+reads a user's, and runs psm apply, wsm skill install and wsm mcp sync; agm
 validate installed says what differs (the drift): THING <harness>/<scope>
 (* every harness; user, or a space), RULE the part (instructions, hooks,
 skills, mcp, guard, host). Its detail starts with the drift's state when

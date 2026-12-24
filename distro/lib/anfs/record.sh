@@ -11,7 +11,7 @@
 # A claim is an opaque label: the caller passes it (ppm and psm: --by <claim>), the tool stores it
 # and matches it on remove, and never reads anything into it. Only the caller knows what its label
 # means. The tools' own: `manual` (the default) and ppm's `dep:<pkg>`. Callers' labels, e.g.:
-#   manual            the person, by hand (ppm install, psm add). `hand`, its name before
+#   manual            the person, by hand (ppm install, psm install). `hand`, its name before
 #                     2026-12-14, reads as manual (a claim, a <missing>, a record's by:) and is
 #                     written back as manual
 #   stack:<id>        stm install|remove of a stack (stack:anfs/system)

@@ -408,7 +408,7 @@ JSON
   [ "$status" -eq 64 ] && [[ "$stderr" == *"agm section show has no question 'mcp'"* ]]
 }
 
-@test "sync: links the instructions, writes the hooks, runs psm sync, wsm skill install, wsm mcp sync; -n is validate installed's rows" {
+@test "sync: links the instructions, writes the hooks, runs psm apply, wsm skill install, wsm mcp sync; -n is validate installed's rows" {
   harnesses
   mkdir -p "$HOME/.config/agents" "$HOME/.h2"
   echo "# mine" > "$HOME/.config/agents/AGENTS.md"
@@ -422,7 +422,7 @@ JSON
   [ "$(readlink "$HOME/.h1/AGENTS.md")" = "$HOME/.config/agents/AGENTS.md" ]
   [ "$(cat "$HOME/.h2/RULES.md")" = "my own rules" ]
   [ -f "$HOME/.h1/hooks" ]
-  grep -qx "psm sync" "$FX/calls"
+  grep -qx "psm apply" "$FX/calls"
   grep -qx "wsm skill install" "$FX/calls"
   grep -qx "wsm mcp sync" "$FX/calls"
   [[ "$output" == *"Synced every harness"* ]]

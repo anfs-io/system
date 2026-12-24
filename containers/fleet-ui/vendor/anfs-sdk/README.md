@@ -63,7 +63,7 @@ and records what it was asked:
 
 ```ruby
 Fake = Anfs::SDK::Transport::Fake
-fake = Fake.new("pmm.list" => [], ["psm.show", { "skill" => "stack/hi" }] => { ... },   # a Hash typed as the wire's is
+fake = Fake.new("pmm.list" => [], ["psm.skill.show", { "skill" => "stack/hi" }] => { ... },   # a Hash typed as the wire's is
                 "dsm.item.list" => [Anfs::SDK::Tools::Dsm::Item::ListResult.from(id: "anfs-x")],  # or the result itself
                 "ppm.package.remove" => Fake.error("refused", code: -32_002),
                 "pmm.up" => Fake.streaming(["booting"], error: Fake.failed("no image", exit: 2)))

@@ -32,4 +32,7 @@ meta:
         claims: true
         build: true
         have: '.[] | select(.status == "ok" or .status == "partial") | (.status | sub("^ok$"; "installed")) as $s | ([.skill] + (.asked // []) | unique | .[]) + "\t" + $s'
+    # the agents skills are linked for (psm agent list|remove): this machine's, from its installed
+    # packages (anfs-gptfs Q8)
+    - {name: agents, class: state, noun: agent}
 

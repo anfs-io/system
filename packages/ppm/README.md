@@ -303,7 +303,7 @@ __tidy` is the same step, for install.sh's rerun):
   remove` of a gone package unlinks the same way.
 - A plain directory in a skills folder from before psm, named as a source's skill (`psm
   __adopt`): a copy of the skill (its files as the source has them now or had them, old psm's
-  copies), it is moved into psm's backup and linked (`psm add`); anything else (your own change)
+  copies), it is moved into psm's backup and linked (`psm install`); anything else (your own change)
   is left and named on every run until you move it.
 
 ## The Software Packages Bring In

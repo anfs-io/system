@@ -353,7 +353,7 @@ class App < Roda
     layout(name, "skills", content)
   end
 
-  def psm_show(address) = rpc.cached { it.psm.show(skill: address) }
+  def psm_show(address) = rpc.cached { it.psm.skill.show(skill: address) }
 
   # Spaces' list: the kind's rows (with their coordinator); its actions when this viewer may act
   def spaces_page

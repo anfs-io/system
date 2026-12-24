@@ -406,7 +406,7 @@ catalog/05-records). The tools share how they write one, not its layout:
   remove): the tool stores it in `by:` and matches it on remove, and never parses it or reads
   anything into it; only the caller knows what it means. It is any non-empty word of the record's
   characters (letters, digits, `: / . _ @ + -`; 64 otherwise). The default is `manual` (the
-  person: `ppm install`, `psm add`; `hand`, its name before 2026-12-14, is read as `manual`
+  person: `ppm install`, `psm install`; `hand`, its name before 2026-12-14, is read as `manual`
   everywhere and written back as `manual`); ppm's own is `dep:<source>/<pkg>` (an installed layer
   depends on it). Callers' labels, e.g.: `stack:<org>/<stack>` (`stm install|remove` of a
   stack), `container:<source>/<name>` (pcm: a container's `depends:`), `space:<id>` (a space's), `package:<source>/<pkg>` (a package asks for it; not built
@@ -1512,14 +1512,14 @@ CLI's `add`, Homebrew's `skills` formula run directly, never npx itself (anfs-et
   both from the installed packages once per process (`_anfs_skill_table`; every source's packages
   for a name they lack, as for a harness being removed): core names no harness.
 - **Who asks sets the scope**: the person, everywhere, through a stack's `skills:` (in their user
-  source; `stm install` runs `psm install --by stack:<org>/<stack>`); by hand on this machine, `psm add`; a space,
+  source; `stm install` runs `psm install --by stack:<org>/<stack>`); by hand on this machine, `psm install`; a space,
   its `space.yml`'s `psm.skills` (wsm, below). A space never asks for a user-scope skill.
 - **psm's record** (resource.sh's install record, the key `skills`), `$PSM_STATE_HOME/skills.yml`: each install's canonical address and the
   addresses it was asked for by (`asked`), how (`link`, `npx`), scope, the source's commit (`ref`,
   a link) or npx's version, and who asked (`by`: `manual`, or a caller's `--by` label such as
   `stack:<org>/<stack>`; Records, above). `psm remove [--by <claim>]` drops one claim and removes the skill only when nobody
   asks. A linked skill's directory is re-resolved, not trusted: one moved to another source is
-  `moved` in `psm ls`, and `psm sync` links it from there, claims kept. `prune [-n] [-y]` takes npx skills
+  `moved` in `psm ls`, and `psm apply` links it from there, claims kept. `prune [-n] [-y]` takes npx skills
   nobody recorded and dead links (no source has the skill, by address or name: not `moved`):
   their entries, every claim on them, and their links; it asks first, `-n` only says. `~/.config/psm/*.yml` and `psm repo` are gone (`example.yml` is the migration
   note).
@@ -3093,7 +3093,7 @@ The keys, which are the interface:
 | `pmm list` (`-a`: in a project, every machine, not only the project's) | `machine` (`<org>/<name>`; the plain name: run from an image, or the resource is gone; `<project>/<name>`: a project's), `status` (`running`, `stopped`, `defined`, `shadowed`, `orphan`: a project's whose pmm.yml is gone, moved or no longer has it, `running, orphan`, `renamed`: a project's made under its pre-0.5 name, which its next `up` adopts, `running, renamed`), `image`, `address`, `from` (`source/<alias>`, `local`, or a project's pmm.yml, its whole path; null: run from an image, or the resource is gone) |
 | `pmm image list` | `image` (`<org>/<name>`; the plain name: the resource is gone), `status` (`built`, `stale`, `unbuilt`, `shadowed`), `arch` (null: not built), `built` (when), `held` (a list: `web1`, `web1@s1`); `key`, `disk` (a tart build: its VM's name), `backend`, `user`, `sshkey`, `tested` (true when this build passed `image test`) (`--columns`/`--json` only) |
 | `pmm network list` | `network` (`<org>/<name>`; the plain name: made with `network create`, or the resource is gone), `status` (`active`, `inactive`, `missing`, `defined`, `shadowed`), `kind`, `subnet` (a bridged network: its bridge), `machines` (comma-separated) |
-| `psm list` | `skill` (the address as recorded, canonical: `<source>/<name>`, `owner/repo`, `owner/repo:<name>`), `status` (`ok`, `partial`, `missing`, `replaced`, `moved`: its skill is elsewhere now, `psm sync` links it; `missing src`, `waiting`, `unknown`; with `--all` also null: a source's skill not installed, and `shadowed`), `how` (`link`, `npx`), `by` (`manual`, `stack:<org>/<stack>`, comma-separated), `name`, `path` (the skill's directory as last linked, or the npx repo), `asked` (a list: the addresses it was asked for by), `ref` (a link: the source's commit; npx: its version; null: unknown) (the last four `--json` only) |
+| `psm skill list` (typed `psm list`) | `skill` (the address as recorded, canonical: `<source>/<name>`, `owner/repo`, `owner/repo:<name>`), `status` (`ok`, `partial`, `missing`, `replaced`, `moved`: its skill is elsewhere now, `psm apply` links it; `missing src`, `waiting`, `unknown`; with `--all` also null: a source's skill not installed, and `shadowed`), `how` (`link`, `npx`), `by` (`manual`, `stack:<org>/<stack>`, comma-separated), `name`, `path` (the skill's directory as last linked, or the npx repo), `asked` (a list: the addresses it was asked for by), `ref` (a link: the source's commit; npx: its version; null: unknown) (the last four `--json` only) |
 | `psm show <skill>` | `psm list`'s keys for one recorded skill (`by` and `asked` lists), then `links` (a list of objects: `path`, each place it is linked at, and `state`: `ok`, `missing`, `wrong`, `in the way`, `missing src`) and `skill_md` (its SKILL.md as written; null: none) |
 | `rsm list` | `report` (`<org>/<name>`), `audience`, `description` (the front matter's; null: none), `path` (the resource's directory), `shadowed` (a boolean: a higher-priority source has the name) (the last two `--json` only) |
 | `vrm list` | `release` (`<org>/<name>`), `version` (`release.yml`'s), `parts` (a list: the parts' names, in order), `path` (its `release.yml`), `shadowed` (as `rsm list`'s) (the last two `--json` only) |
@@ -4087,7 +4087,7 @@ key (Layering).
 - **`agm sync`** gives every harness what the spaces declare, through the tools that own each
   part: the person's instructions (`AGM_INSTRUCTIONS`, linked to each harness's
   `instructions.user` when missing; a file of the person's own there is left and reported
-  `replaced`, ok when it imports the file), `psm sync`, `wsm skill install`, `wsm mcp sync`, each
+  `replaced`, ok when it imports the file), `psm apply`, `wsm skill install`, `wsm mcp sync`, each
   adapter's `hooks sync`. **`agm validate installed [harness...]`** is the drift, the validate
   group's rows: THING `<harness>/<scope>` (`*` every harness), RULE the part (instructions, hooks,
   skills, mcp, guard, host); missing, partial and invalid fail (fix `agm sync`, or the command the

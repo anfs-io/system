@@ -77,10 +77,10 @@ organisation's skills only (one line on stderr says so); `--all` lists every org
 | Status | Means | What fixes it |
 | --- | --- | --- |
 | `ok` | in place for every harness | |
-| `partial` | a harness's folder lacks it | `psm sync` |
-| `missing` | its link is gone | `psm sync` |
+| `partial` | a harness's folder lacks it | `psm apply` |
+| `missing` | its link is gone | `psm apply` |
 | `replaced` | something else is at `~/.agents/skills/<name>` (a skills CLI copy over the link) | `psm install <address>` puts the link back |
-| `moved` | its skill is somewhere else now (another source, another path) | `psm sync` links the new place and records it |
+| `moved` | its skill is somewhere else now (another source, another path) | `psm apply` links the new place and records it |
 | `missing src` | no source has it any more | `psm prune` |
 | `waiting` | a skills CLI skill with no agent installed yet | installing a harness |
 

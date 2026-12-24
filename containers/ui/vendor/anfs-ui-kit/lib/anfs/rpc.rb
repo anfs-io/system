@@ -34,7 +34,7 @@ module Anfs
   # streaming call, About's version and the Restart go through it and come back as a Result: it never
   # raises, the SDK's errors are a Result's error, exit and command, so a panel can show them.
   #
-  #   rpc.read { |anfs| anfs.psm.show(skill: "stack/hi") }   a typed method (any shape)
+  #   rpc.read { |anfs| anfs.psm.skill.show(skill: "stack/hi") }   a typed method (any shape)
   #   rpc.list { |anfs| anfs.pmm.image.list }                one whose result must be a list
   #   rpc.call("tool.group.verb", key: value)               any method by name (a stack tool's)
   #   rpc.request { |anfs| anfs.dsm.state(id:, state:) }     the Request, not sent (a job's)

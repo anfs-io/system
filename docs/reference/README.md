@@ -18,7 +18,7 @@ long the command took, in milliseconds, and how long each step it reports took, 
 ```
 $ agm --time sync
   claude        hooks      claude settings: up to date (~/.claude/settings.json)  702 ms
-  skills        synced     the user scope (psm sync)  685 ms
+  skills        synced     the user scope (psm apply)  685 ms
   space skills  synced     every installed space (wsm skill install)  2098 ms
   MCP servers   synced     every installed space (wsm mcp sync)  941 ms
 Synced every harness in 5s

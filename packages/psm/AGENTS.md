@@ -38,7 +38,7 @@ on every call (anfs-etut4).
 | Who asks | Declared in | psm |
 | --- | --- | --- |
 | The person, everywhere | a stack in their user source (`stack.yml` `skills:`) | `stm install` runs `psm install -y --by stack:<source>/<stack>`; `stm remove` runs `psm remove -y --by stack:<source>/<stack>` |
-| By hand, this machine | nothing: the record only | `psm add <addr>` (`install`'s alias), `psm rm <addr>` |
+| By hand, this machine | nothing: the record only | `psm install <addr>`, `psm rm <addr>` |
 | A space | `space.yml` `psm.skills` | wsm's, in the space's directory; not in psm's record |
 | A package | (plan step 5, not built) | |
 
@@ -61,7 +61,7 @@ nothing of the links, and `npx skills update` leaves them alone, as intended.
   `ref`). STATUS for a link: `ok`, `partial` (a harness folder lacks it), `missing`, `replaced`
   (something else at `~/.agents/skills/<name>`: `npx skills add` run by hand over it), `moved`
   (its directory is elsewhere now: its address resolves to another place, or only its name does,
-  in another source; `psm sync` unlinks the old place, records the new address, keeping the old
+  in another source; `psm apply` unlinks the old place, records the new address, keeping the old
   in `asked` and every claim, and links it), `missing src` (no source has it); for npx: `anfs_skill_status`'s, `waiting` (no agent yet), `unknown` (no
   npx). `--all` adds every source's skill not recorded (status null) and the shadowed ones.
   `anfs` reads `skill` and `status` (`ok`, `partial` count as installed).
@@ -73,7 +73,7 @@ nothing of the links, and `npx skills update` leaves them alone, as intended.
   `$PSM_STATE_HOME/backup/<time>/<its path under ~>`, said (`backup ...`). Anything else in the way
   stays and fails (`in the way of <addr>: ...`, with the file that is not the source's). A dangling
   link there is replaced.
-- `psm sync` puts every recorded skill in place for what is installed now (ppm's callback runs it
+- `psm apply` puts every recorded skill in place for what is installed now (ppm's callback runs it
   when an agent package comes); `update` is `npx skills update -g` (when anything is npx's), then
   sync; `prune` removes npx skills nobody recorded (`unrecorded`) and links whose skill no source has
   (`dead`: neither its address nor its name resolves, so not a `moved` one, which sync re-links):
@@ -230,7 +230,7 @@ decision 16): a space's skills are its own.
 (`anfs_callback_register ppm "$PPM_CURRENT_PACKAGE" psm_ppm_changed`), which ppm
 calls after every install/remove run with the event and the packages involved:
 
-- `package.installed`: `psm sync` when psm itself or any `meta.agent` package is
+- `package.installed`: `psm apply` when psm itself or any `meta.agent` package is
   in the run (links into the new harness's folder, npx adds for the new agent).
 - `package.removed`: `psm agent rm <id>` for each removed package's `meta.agent` ids,
   unless another installed package still declares the id. A removed package whose `package.yml`

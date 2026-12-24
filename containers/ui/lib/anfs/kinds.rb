@@ -74,7 +74,7 @@ module Anfs
                },
                mute: { "not installed" => "Its space is not installed: install the space (Spaces)." }
              )),
-    Kind.new(key: "skills", label: "Skills", tool: "psm", args: %w[list], id: "skill",
+    Kind.new(key: "skills", label: "Skills", tool: "psm", args: %w[skill list], id: "skill",
              subjects: { "install" => :address },
              columns: { "Skill" => "skill", "How" => "how", "By" => "by" },
              # psm install puts one recorded skill back: its link, or npx's add for every agent.
@@ -83,7 +83,7 @@ module Anfs
                good: { "ok" => "Installed: linked (a source's skill) or added by npx for every agent." },
                warn: {
                  "partial" => "Installed, but not for every agent or harness folder: Install puts it back.",
-                 "moved" => "Its skill is in another source now, or its directory moved: psm sync in a terminal " \
+                 "moved" => "Its skill is in another source now, or its directory moved: psm apply in a terminal " \
                             "links it from there, its claims kept."
                },
                bad: {
