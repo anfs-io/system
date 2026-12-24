@@ -211,7 +211,16 @@ check_memory() {
 
 # Stop the podman machine if it runs, give it $1 MiB, start it
 pcm_machine_resize() {
-  local mib="$1"
+  local mib="$1" others
+  if $PCM_PLAN; then
+    if [[ "$(podman machine inspect --format '{{.State}}' 2>/dev/null)" == running ]]; then
+      others=$(podman ps --format '{{.Names}}' 2>/dev/null | paste -sd ' ' -)
+      pcm_plan stop "the podman machine (running)${others:+: these containers stop with it: $others}"
+    fi
+    pcm_plan set "the podman machine's memory to $(mib_human "$mib")"
+    pcm_plan start "the podman machine"
+    return 0
+  fi
   if [[ "$(podman machine inspect --format '{{.State}}' 2>/dev/null)" == running ]]; then
     anfs_run "podman machine stop" -- podman machine stop || { anfs_warn "podman machine stop failed"; return 1; }
   fi
@@ -239,6 +248,11 @@ cmd_machine_resize() {
     return 0
   fi
   others=$(podman ps --format '{{.Names}}' 2>/dev/null | paste -sd ' ' -)
+  # the plan: -n's, and before the question (asked only when containers run)
+  if ${CLI_OPT[dry-run]:-false} || { [[ -n "$others" ]] && ! ${CLI_OPT[yes]:-false}; }; then
+    _pcm_plan_show "machine resize $(mib_human "$mib")" pcm_machine_resize "$mib"
+    ! ${CLI_OPT[dry-run]:-false} || return 0
+  fi
   [[ -z "$others" ]] || anfs_confirm "resizing stops these containers: $others" \
     "Stop the podman machine (and $others) to give it $(mib_human "$mib")?"
   pcm_machine_resize "$mib" || return 1

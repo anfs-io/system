@@ -27,7 +27,9 @@ cli_cmd cd "Change to a container resource (requires the pcm shell function)" --
 cli_cmd install "Validate and start services
 
 Validate and start services; <org>/ is every service that
-organisation defines (\`anfs source install\` uses this)" \
+organisation defines (\`anfs source install\` uses this). -n prints
+up's plan for them and changes nothing; a whole source/ asks after it" \
+  --opt "-n --dry-run: Print up's plan for them (ppm's for their packages too); change nothing" \
   --opt "-y --yes: Do not ask before installing a whole source/" --arg "service-spec..." \
   --example "pcm install postgres" --example "pcm install anfs/  # every service anfs defines (asks)" --changes
 cli_cmd up "Start services
@@ -35,8 +37,11 @@ cli_cmd up "Start services
 Start services (detached) and what they depend on: a line for each, and
 next: what to run. In a project, none named is the project; a name of its
 file's is that compose service. What podman compose, varlock and the hooks
-print goes to the run's log; -v shows it. Other options go on to podman
+print goes to the run's log; -v shows it. -n prints the plan (the podman
+machine, packages, networks, directories, edges, each service started and
+each bind hook) and changes nothing. Other options go on to podman
 compose" \
+  --opt "-n --dry-run: Print the plan: what starts, is made or bound, and why; change nothing" \
   --passthrough --arg "[service...]" \
   --example "pcm up glitchtip  # and postgres, valkey: what it depends on" \
   --example "pcm up -v glitchtip  # show what podman compose prints" --changes
@@ -47,15 +52,19 @@ build), with pcm's env and override as up gives them; nothing is started. In
 a project, none named is the project; a name of its file's is that compose
 service. up and run build an image only when it is not there: build is how a
 changed Containerfile reaches them. What podman compose prints goes to the
-run's log; -v shows it. Other options go on to podman compose build" \
+run's log; -v shows it. -n prints each image it would build and changes
+nothing. Other options go on to podman compose build" \
+  --opt "-n --dry-run: Print the images it would build; change nothing" \
   --passthrough --arg "[service...]" \
   --example "pcm build  # in a project: its services" \
   --example "pcm build -v myapp/tests --no-cache" --changes
 cli_cmd down "Stop services
 
 Stop services; refuses if running services depend on them; in a
-project, none named is the project; other options go on to podman compose" --alias stop --passthrough \
-  --opt "-f --force: Stop the dependents first" --arg "[service...]" \
+project, none named is the project. -n prints what stops (dependents
+first) and changes nothing; other options go on to podman compose" --alias stop --passthrough \
+  --opt "-f --force: Stop the dependents first" \
+  --opt "-n --dry-run: Print what stops and what it leaves; change nothing" --arg "[service...]" \
   --example "pcm down glitchtip" --example "pcm down -f postgres  # and what runs on it" --changes
 cli_cmd remove "Down, then delete everything pcm created for it
 
@@ -72,14 +81,19 @@ cli_cmd bind "Run a service's bind hook for a host-run consumer
 Run the service's bind hook for a consumer that is not a pcm
 resource (a host-run app), as up runs it for a dependent: starts the service
 if it is not running, waits for it to be healthy; settings are key=value args.
-Prints the hook's KEY=VALUE lines (secrets: never logged); --json, an object" \
-  --opt "--as NAME: PCM_DEPENDENT, who it is for (default: external)" --arg "service" --arg "[setting...]" --changes
+Prints the hook's KEY=VALUE lines (secrets: never logged); --json, an object.
+-n prints the plan (up's, when it is not running) and runs no hook" \
+  --opt "--as NAME: PCM_DEPENDENT, who it is for (default: external)" \
+  --opt "-n --dry-run: Print the plan: its start, if needed, and the hook; change nothing" \
+  --arg "service" --arg "[setting...]" --changes
 cli_cmd unbind "Run a service's unbind hook for that consumer
 
 Run the service's unbind hook for that consumer, with the
 same settings; a service that is not running is not started (what
-it bound is left in place, exit 1)" \
-  --opt "--as NAME: PCM_DEPENDENT, who it was for (default: external)" --arg "service" --arg "[setting...]" --changes
+it bound is left in place, exit 1). -n prints the hook it would run" \
+  --opt "--as NAME: PCM_DEPENDENT, who it was for (default: external)" \
+  --opt "-n --dry-run: Print the hook it would run; change nothing" \
+  --arg "service" --arg "[setting...]" --changes
 cli_cmd ps "Running containers: CONTAINER STATUS SERVICE IMAGE PORTS FROM
 
 Running containers, a row each: CONTAINER (the service's) STATUS (podman's)
@@ -128,16 +142,25 @@ until a plain pcm reset <service>" --alias ls --arg "service" \
 cli_cmd "snapshot create" "Save the service as it is
 
 Save the service as it is: containers committed to images, its data
-copied; with no name, named for the time" \
+copied; with no name, named for the time. -n prints the plan and changes
+nothing; replacing one of that name asks after it" \
+  --opt "-n --dry-run: Print the plan: each image committed, the data copied; change nothing" \
   --opt "-y --yes: Do not ask before replacing a snapshot of that name" --arg "service" --arg "[snapshot]" --changes
 cli_cmd "snapshot remove" "Delete a snapshot
 
 Delete a snapshot: its images and its data. Not the active one (pcm
-reset the service first)" --alias rm --opt "-y --yes: Do not ask before deleting" --arg "service" --arg "snapshot" --changes
+reset the service first). -n prints what goes and changes nothing; without
+-y the same plan comes before the question" --alias rm \
+  --opt "-n --dry-run: Print the images, data and record that go; change nothing" \
+  --opt "-y --yes: Do not ask before deleting" --arg "service" --arg "snapshot" --changes
 cli_cmd reset "Recreate the service from a snapshot or its resource
 
 Recreate the service from a snapshot, or from its resource
-with fresh data; replaces its data" --opt "-y --yes: Do not ask before replacing its data" --arg "service" --arg "[snapshot]" --changes
+with fresh data; replaces its data. -n prints the plan (its stop, the data
+replaced, up's plan) and changes nothing; without -y the same plan comes
+before the question" \
+  --opt "-n --dry-run: Print the plan: its stop, the data replaced, up's plan; change nothing" \
+  --opt "-y --yes: Do not ask before replacing its data" --arg "service" --arg "[snapshot]" --changes
 cli_cmd outdated "Services whose image has a newer tag in its registry
 
 A row per image tag variable (image: \${X_IMAGE}:\${X_TAG}), from the
@@ -184,7 +207,9 @@ cli_group machine "The podman machine containers run in (macOS)"
 cli_cmd "machine resize" "Stop, resize and start the podman machine
 
 Stop, resize and start the podman machine; no size is what
-runs needs (container.yml memory:) plus headroom. Confirms when containers run" \
+runs needs (container.yml memory:) plus headroom. Confirms when containers
+run, after the plan; -n prints the plan and changes nothing" \
+  --opt "-n --dry-run: Print the plan: the stop, the size, the start; change nothing" \
   --opt "-y --yes: Do not ask before stopping running containers" --arg "[size]" --changes
 cli_cmd "machine supported" "Whether containers can run here (exit 69 when not)
 

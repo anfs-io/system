@@ -166,12 +166,12 @@ setup() {
   [ "$(canon postgres)" = a/postgres ]
 }
 
-@test "install source/: a whole source is asked about (77 without a terminal); a named one is not" {
-  cmd_up() { echo "up $*"; }
+@test "install source/: a whole source is asked about (77 without a terminal), after up's plan; a named one is not" {
+  cmd_up() { if $PCM_PLAN; then echo "plan of up $*"; else echo "up $*"; fi; }
   run cli_run install b/ </dev/null
   [ "$status" -eq 77 ]
-  [[ "$output" == *"pass -y"* ]]
-  [[ "$output" != *"up "* ]]
+  [[ "$output" == *"pcm install b/ will:"*"plan of up b/postgres"*"pass -y"* ]]
+  not grep -q "^up " <<< "$output"
   run cli_run install -y b/
   [ "$status" -eq 0 ]
   [[ "$output" == *"up b/postgres"* ]]

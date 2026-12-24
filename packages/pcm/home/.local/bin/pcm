@@ -114,8 +114,13 @@ set -- ${pre[@]+"${pre[@]}"} "$@"
 cmd=$(cli_resolve "$1")
 shift
 
-# up and install pull stale sources first, like ppm install; never for help (-h, --help)
-if [[ "$cmd" == "up" || "$cmd" == "install" ]] && ! cli_wants_help "$cmd" "$@"; then
+# up and install pull stale sources first, like ppm install; never for help (-h, --help), nor
+# for -n (the plan changes nothing: the sources are read as they are)
+_pcm_dry=false
+for _a in "$@"; do
+  case "$_a" in --) break ;; -n|--dry-run) _pcm_dry=true ;; esac
+done
+if [[ "$cmd" == "up" || "$cmd" == "install" ]] && ! $_pcm_dry && ! cli_wants_help "$cmd" "$@"; then
   gitsrc_update_stale >&2 || true
 fi
 case "$cmd" in

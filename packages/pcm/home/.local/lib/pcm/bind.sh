@@ -41,6 +41,10 @@ _hook_command_args() {
 cmd_bind() {
   local output pairs line keys=""
   _hook_command_args bind "$@" || return 1
+  if ${CLI_OPT[dry-run]:-false}; then
+    _pcm_plan_show "bind $HOOK_ID --as $HOOK_AS${HOOK_SETTINGS[*]+ ${HOOK_SETTINGS[*]}}" _bind_plan
+    return
+  fi
 
   if [[ -n "$(project_containers "$HOOK_ID")" ]]; then
     check_not_running_elsewhere "$HOOK_ID" || return 1
@@ -81,6 +85,11 @@ cmd_unbind() {
     return 1
   fi
   check_not_running_elsewhere "$HOOK_ID" || return 1
+  if ${CLI_OPT[dry-run]:-false}; then
+    _pcm_plan_show "unbind $HOOK_ID --as $HOOK_AS${HOOK_SETTINGS[*]+ ${HOOK_SETTINGS[*]}}" \
+      pcm_plan unbind "$HOOK_ID for $HOOK_AS (its unbind hook${HOOK_SETTINGS[*]+: ${HOOK_SETTINGS[*]}}): what it bound is taken away"
+    return
+  fi
 
   PROVISIONED=()
   hook_run unbind "$HOOK_ID" "$HOOK_AS" ${HOOK_SETTINGS[@]+"${HOOK_SETTINGS[@]}"} >&2 || {
@@ -88,6 +97,18 @@ cmd_unbind() {
     return 1
   }
   anfs_note "unbound $HOOK_ID for $HOOK_AS"
+}
+
+# What `pcm bind` would do: start the service as up does (up's plan) when it is not running, then
+# run its bind hook once it is healthy
+_bind_plan() {
+  if [[ -n "$(project_containers "$HOOK_ID")" ]]; then
+    check_not_running_elsewhere "$HOOK_ID" || return 1
+    pcm_plan keep "$HOOK_ID (running)"
+  else
+    compose_command up "$HOOK_ID" || return 1
+  fi
+  pcm_plan bind "$HOOK_ID for $HOOK_AS, once healthy (its bind hook${HOOK_SETTINGS[*]+: ${HOOK_SETTINGS[*]}}): it prints its KEY=VALUE lines"
 }
 
 # The names before pcm 0.11: `pcm provision`/`deprovision` are an error naming the new command

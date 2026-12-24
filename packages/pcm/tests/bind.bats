@@ -133,7 +133,7 @@ podman() {
 @test "usage: a service, a known one, settings as key=value, a sane --as" {
   run cli_run bind </dev/null
   [ "$status" -eq 64 ]
-  [[ "$output" == *"usage: pcm bind [--as NAME] <service> [setting...]"* ]]
+  [[ "$output" == *"usage: pcm bind [--as NAME] [-n] <service> [setting...]"* ]]
   run cli_run bind ghost </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"unknown service 'ghost'"* ]]

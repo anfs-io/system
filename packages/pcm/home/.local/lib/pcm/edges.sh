@@ -128,6 +128,7 @@ edges_apply() {
     [[ -n "$host" ]] || continue
     opts=()
     while IFS= read -r line; do [[ -n "$line" ]] && opts+=("$line"); done < <(edge_options "$domain")
+    if $PCM_PLAN; then pcm_plan "$verb" "$host on the edge $provider (edges.yml: $domain)"; continue; fi
     anfs_warn "$provider: $verb $host"
     PCM_SERVICE="$(svc_name "$svc")" edge_run "$provider" "$verb" "$host" ${origin:+"origin=$origin"} \
       ${opts[@]+"${opts[@]}"} >&2 || { anfs_warn "$provider could not $verb $host"; rc=1; }

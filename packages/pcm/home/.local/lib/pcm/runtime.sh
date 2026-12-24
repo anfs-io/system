@@ -71,15 +71,20 @@ project_objects_rm() {
   local project="$1" volumes="${2:-}" rc=0 st=0 obj objs
   podman pod exists "pod_$project" || st=$?
   case $st in
-    0) podman pod rm -f "pod_$project" >/dev/null || rc=1 ;;
+    0) if $PCM_PLAN; then pcm_plan remove "pod pod_$project (left with no container)"
+       else podman pod rm -f "pod_$project" >/dev/null || rc=1; fi ;;
     1) ;;
     *) return 1 ;;
   esac
   objs=$(podman network ls -q --filter "label=com.docker.compose.project=$project") || return 1
-  for obj in $objs; do podman network rm -f "$obj" >/dev/null || rc=1; done
+  for obj in $objs; do
+    if $PCM_PLAN; then pcm_plan remove "network $obj ($project's, left)"; else podman network rm -f "$obj" >/dev/null || rc=1; fi
+  done
   if [[ "$volumes" == -v ]]; then
     objs=$(podman volume ls -q --filter "label=com.docker.compose.project=$project") || return 1
-    for obj in $objs; do podman volume rm -f "$obj" >/dev/null || rc=1; done
+    for obj in $objs; do
+      if $PCM_PLAN; then pcm_plan remove "volume $obj ($project's: -v)"; else podman volume rm -f "$obj" >/dev/null || rc=1; fi
+    done
   fi
   return $rc
 }
@@ -145,8 +150,16 @@ compose_flags() {
   [[ -n "$(service_role "$service")" ]] && attached=true
   if [[ "$attached" == true ]]; then
     network="${PCM_SHARED_NETWORK:-dev-net}"
-    podman network exists "$network" 2>/dev/null || podman network create "$network" >/dev/null || return 1
+    if $PCM_PLAN; then
+      # -n: said once, whichever service would make it
+      podman network exists "$network" 2>/dev/null || ! pcm_plan_once "network:$network" ||
+        pcm_plan create "network $network (the shared network $name joins)"
+    else
+      podman network exists "$network" 2>/dev/null || podman network create "$network" >/dev/null || return 1
+    fi
   fi
+  # -n: no override is written (compose does not run)
+  ! $PCM_PLAN || return 0
 
   # The ingress hosts may come from the service's env
   has_ingress "$service" && { load_env "$service" 2>/dev/null || true; }
@@ -444,6 +457,8 @@ pcm_podman_ready() {
   if [[ -n "$(podman machine list --format '{{.Name}}' 2>/dev/null)" ]]; then
     pcm_machine_memory || return 1
     podman info >/dev/null 2>&1 && return 0
+  elif $PCM_PLAN; then
+    pcm_plan create "the podman machine (none yet: podman machine init${PCM_MACHINE_MEMORY:+ --memory $PCM_MACHINE_MEMORY}, once; pcm implode removes it)"
   else
     anfs_note "creating the podman machine (once)"
     # Ours to remove on implode (a machine that was already there is not), recorded before init so
@@ -459,6 +474,7 @@ pcm_podman_ready() {
     anfs_run "podman machine init" -- podman machine init ${PCM_MACHINE_MEMORY:+--memory "$PCM_MACHINE_MEMORY"} ||
       { anfs_warn "podman machine init failed"; return 1; }
   fi
+  if $PCM_PLAN; then pcm_plan start "the podman machine (not running)"; return 0; fi
   anfs_note "starting the podman machine"
   anfs_run "podman machine start" -- podman machine start || { anfs_warn "podman machine start failed"; return 1; }
 }
@@ -472,6 +488,17 @@ pcm_machine_memory() {
   have=$(podman machine inspect --format '{{.Resources.Memory}}' 2>/dev/null) || return 0
   [[ "$have" == "$want" ]] && return 0
 
+  if $PCM_PLAN; then
+    if [[ "$(podman machine inspect --format '{{.State}}' 2>/dev/null)" == running ]]; then
+      running=$(podman ps --format '{{.Names}}' 2>/dev/null | paste -sd ' ' -)
+      pcm_plan stop "the podman machine (memory is set on a stopped one)${running:+: these containers stop with it: $running}"
+      pcm_plan set "the podman machine's memory: $have to $want MiB (PCM_MACHINE_MEMORY)"
+      pcm_plan start "the podman machine"
+    else
+      pcm_plan set "the podman machine's memory: $have to $want MiB (PCM_MACHINE_MEMORY)"
+    fi
+    return 0
+  fi
   anfs_warn "the podman machine has $have MiB; PCM_MACHINE_MEMORY is $want: resizing it"
   if [[ "$(podman machine inspect --format '{{.State}}' 2>/dev/null)" == running ]]; then
     running=$(podman ps --format '{{.Names}}' 2>/dev/null | paste -sd ' ' -)
@@ -505,7 +532,8 @@ ensure_mount_dirs() {
     [[ "$type" == "bind" ]] || continue
     path=$(expand_vars "$1" "$src")
     if under "$path" "$(svc_volumes "$1")" && [[ ! -e "$path" ]]; then
-      mkdir -p "$path"
+      if ! $PCM_PLAN; then mkdir -p "$path"
+      elif pcm_plan_once "mkdir:$path"; then pcm_plan mkdir "$(tilde "$path") ($(svc_name "$1")'s bind mount $target)"; fi
     fi
   done < <(service_mounts "$1")
   return 0

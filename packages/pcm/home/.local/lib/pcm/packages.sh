@@ -152,6 +152,12 @@ ensure_packages() {
       fi
     done
     (( ${#missing[@]} > 0 )) || continue
+    if $PCM_PLAN; then
+      # -n: ppm's own plan for them (ppm install -n)
+      pcm_plan install "${missing[*]} for $id (its container.yml depends: on ${specs[*]}; claimed $claim): ppm's plan:"
+      ppm install -n --if-missing --by "$claim" "${missing[@]}" || true
+      continue
+    fi
     anfs_info "$id depends on ${specs[*]}: ppm install --if-missing ${missing[*]}"
     ppm install -y --if-missing --by "$claim" "${missing[@]}" ||
       { anfs_warn "not starting $id: installing what it depends on failed (ppm install ${missing[*]})"; return 1; }

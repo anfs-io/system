@@ -151,15 +151,21 @@ start_deps() {
     fi
 
     local verb=running
-    if [[ -n "$(project_containers "$dep")" ]]; then
+    if $PCM_PLAN && pcm_plan_up "$dep"; then
+      pcm_plan keep "$dep (started above; $service depends on it)"
+    elif [[ -n "$(project_containers "$dep")" ]]; then
       check_not_running_elsewhere "$dep" || { _pcm_dep_failed "$dep" "another resource runs"; return 1; }
+      ! $PCM_PLAN || pcm_plan keep "$dep (running; $service depends on it)"
     else
       edges_add "$dep" || { _pcm_dep_failed "$dep" "its edge"; return 1; }
       start_deps "$dep" "$chain $service" || return 1
-      ${PCM_ITEMS:-false} || anfs_note "starting $dep (required by $service)"
+      ${PCM_ITEMS:-false} || $PCM_PLAN || anfs_note "starting $dep (required by $service)"
       compose_flags "$dep" || { _pcm_dep_failed "$dep" "its compose flags"; return 1; }
       ensure_mount_dirs "$dep"
-      if ${PCM_ITEMS:-false}; then
+      if $PCM_PLAN; then
+        pcm_plan start "$dep ($service depends on it: podman compose up -d)"
+        PCM_PLAN_SAID+=("up:$dep")
+      elif ${PCM_ITEMS:-false}; then
         local rc=0
         anfs_run "up $dep" -- compose_run "$dep" "${FLAGS[@]}" up -d || rc=$?
         (( rc == 0 )) || { _pcm_dep_failed "$dep" "podman compose up exited $rc"; return 1; }
@@ -167,6 +173,11 @@ start_deps() {
         compose_run "$dep" "${FLAGS[@]}" up -d || return 1
       fi
       verb=started
+    fi
+    # -n: its bind hook would run once it is healthy; nothing waits, nothing runs
+    if $PCM_PLAN; then
+      ! has_hook bind "$dep" || pcm_plan bind "$dep for $service, once healthy (its bind hook$(dep_settings "$service" "$spec" | paste -sd ' ' - | sed 's/^./: &/'))"
+      continue
     fi
 
     wait_healthy "$dep" || { _pcm_dep_failed "$dep" "not healthy after ${PCM_HEALTH_TIMEOUT}s"; return 1; }

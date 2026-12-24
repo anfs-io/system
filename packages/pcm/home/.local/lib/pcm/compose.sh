@@ -160,12 +160,13 @@ compose_command() {
       ensure_mount_dirs "$service"
     elif [[ "$subcmd" == "down" && "$NAMED" != *" $service "* ]]; then
       # Options like -v apply only to the services the user named
-      $PCM_ITEMS || anfs_note "stopping dependent service $service"
+      $PCM_ITEMS || $PCM_PLAN || anfs_note "stopping dependent service $service"
       service_args=()
     fi
     # Already down: compose down would print an error per container and for the pod
     if [[ "$subcmd" == "down" && -z "$(project_containers "$service" -a)" ]]; then
-      if $PCM_ITEMS; then _pcm_item "$service" stopped "(it was not running)"; else anfs_warn "$service is not running"; fi
+      if $PCM_PLAN; then pcm_plan skip "$service (not running)"
+      elif $PCM_ITEMS; then _pcm_item "$service" stopped "(it was not running)"; else anfs_warn "$service is not running"; fi
       v=""
       [[ " ${service_args[*]-} " != *" -v "* && " ${service_args[*]-} " != *" --volumes "* ]] || v=-v
       project_objects_rm "$(svc_name "$service")" $v || { anfs_warn "failed to stop $service; not stopping the rest"; return 1; }
@@ -173,12 +174,18 @@ compose_command() {
     fi
     compose_flags "$service" || { rc=1; ! $PCM_ITEMS || _pcm_item "$service" failed "its compose flags"; continue; }
     if [[ "$subcmd" == build ]] && ! builds_images "$service"; then
+      ! $PCM_PLAN || pcm_plan skip "$service (nothing to build: its images are pulled)"
       ! $PCM_ITEMS || _pcm_item "$service" skipped "(nothing to build: its images are pulled)"
       continue
     fi
     # up: a container on an image its tag no longer names (pcm build since) is made again
     if [[ "$subcmd" == up ]] && _pcm_image_stale "$service"; then
       service_args+=(--force-recreate)
+    fi
+    # -n: what compose would do to it, said, not done
+    if $PCM_PLAN; then
+      _pcm_plan_compose "$subcmd" "$service" ${service_args[@]+"${service_args[@]}"}
+      continue
     fi
     if $PCM_ITEMS; then
       local crc=0 runner=compose_run
@@ -222,6 +229,60 @@ compose_command() {
   done
   ! $PCM_ITEMS || _pcm_items_end "$subcmd" "${named[@]}"
   return $rc
+}
+
+# -n's line for what compose <up|build|down> would do to service $2 (its arguments after):
+# up starts or makes its containers (a stale image's again), build builds its images, down stops
+# and removes them, a dependent's because it depends on what was named
+# Usage: _pcm_plan_compose <subcmd> <service> [compose args]...
+_pcm_plan_compose() {
+  local subcmd="$1" service="$2" name image
+  shift 2
+  local given=" $* "
+  name=$(svc_name "$service")
+  case "$subcmd" in
+    up)
+      # reset's plan stops it first (PCM_PLAN_SAID's down:<service>): what up finds then is nothing
+      if pcm_plan_up "$service"; then
+        pcm_plan up "$service (started above, as a dependency: podman compose up -d again changes nothing)"
+        return 0
+      fi
+      PCM_PLAN_SAID+=("up:$service")
+      if [[ " ${PCM_PLAN_SAID[*]-} " == *" down:$service "* ]]; then
+        pcm_plan create "$service: its containers, again, started (podman compose up -d)"
+      elif [[ "$given" == *" --force-recreate "* ]]; then
+        pcm_plan recreate "$service: its containers, on the image pcm build made since (podman compose up -d --force-recreate)"
+      elif [[ -n "$(project_containers "$service")" ]]; then
+        pcm_plan up "$service (running: podman compose up -d makes it match its definition)"
+      elif [[ -n "$(project_containers "$service" -a)" ]]; then
+        pcm_plan start "$service: its stopped containers (podman compose up -d)"
+      else
+        if ! is_project "$service" && podman pod exists "pod_$name" 2>/dev/null; then
+          pcm_plan remove "pod pod_$name (a failed up's, with no container)"
+        fi
+        while IFS='|' read -r image _; do
+          [[ -z "$image" ]] || podman image exists "$image" 2>/dev/null || pcm_plan build "$image ($service's build:, not built yet)"
+        done < <(built_images "$service")
+        pcm_plan create "$service: its containers, started (podman compose up -d)"
+      fi
+      ;;
+    build)
+      while IFS='|' read -r image _; do
+        [[ -z "$image" ]] || pcm_plan build "$image ($service's build:; podman compose build${*:+ $*})"
+      done < <(built_images "$service")
+      ;;
+    down)
+      if [[ "$NAMED" == *" $service "* ]]; then
+        if [[ "$given" == *" -v "* || "$given" == *" --volumes "* ]]; then
+          pcm_plan stop "$service: its containers and named volumes removed (podman compose down -v)"
+        else
+          pcm_plan stop "$service: its containers removed, its data kept (podman compose down)"
+        fi
+      else
+        pcm_plan stop "$service (running, and it depends on what is stopped: --force)"
+      fi
+      ;;
+  esac
 }
 
 # compose up, then the proof: podman compose may exit 0 with the build failed and nothing
@@ -358,19 +419,31 @@ _pcm_named() {
   for a in "$@"; do [[ "$a" == -* ]] || return 0; done
   return 1
 }
+# up, build and down; -n (pcm_planning) walks the same steps and prints the plan (plan.sh)
 cmd_up() {
   local PCM_ITEMS=true
   _pcm_named "$@" || { project_default "up needs a <service>" >/dev/null; set -- "$@" "$PCM_FILE_SOURCE/$PCM_PROJECT"; }
-  compose_command up "$@"
+  _pcm_compose_cmd up "$@"
 }
 cmd_build() {
   local PCM_ITEMS=true
   _pcm_named "$@" || { project_default "build needs a <service>" >/dev/null; set -- "$@" "$PCM_FILE_SOURCE/$PCM_PROJECT"; }
-  compose_command build "$@"
+  _pcm_compose_cmd build "$@"
 }
 cmd_down() {
   local PCM_ITEMS=true
   _pcm_named "$@" || { project_default "down needs a <service>" >/dev/null; set -- "$@" "$PCM_FILE_SOURCE/$PCM_PROJECT"; }
   # --force is pcm's (dependents stop first), read by compose_command among the arguments
-  if ${CLI_OPT[force]:-false}; then compose_command down --force "$@"; else compose_command down "$@"; fi
+  if ${CLI_OPT[force]:-false}; then _pcm_compose_cmd down --force "$@"; else _pcm_compose_cmd down "$@"; fi
+}
+
+# compose_command <subcmd> <args>, or under -n its plan: the head (unless a plan is open: install's
+# and reset's up), each step's line, the foot. Usage: _pcm_compose_cmd <subcmd> <args>...
+_pcm_compose_cmd() {
+  pcm_planning || { compose_command "$@"; return; }
+  local PCM_PLAN=true PCM_ITEMS=false rc=0 head=false
+  ! pcm_plan_head "$*" || head=true
+  compose_command "$@" || rc=$?
+  ! $head || pcm_plan_end
+  return "$rc"
 }

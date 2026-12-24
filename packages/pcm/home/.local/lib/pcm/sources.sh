@@ -197,14 +197,15 @@ cmd_path() {
 # `pcm install <service|source/>...`: validate and start. source/ expands to every service that
 # source defines (shadowed or not: naming the source asks for its resources). Starting is what
 # installing a container means: there is nothing else to put in place, and up is idempotent.
+# -n prints up's plan for them; without -y a source/ asks, after the same plan (on stderr).
 cmd_install() {
-  local arg id dir src
+  local arg id dir src whole=""
   local -a services=()
   for arg in "$@"; do
     if [[ "$arg" == */ ]]; then
       src="${arg%/}"
       dir=$(source_dir "$src") || anfs_fail_next 1 "anfs source list" "'$src' is not an organisation with containers"
-      anfs_confirm "install $arg starts every service $src defines" "Install them?"
+      whole+="${whole:+ }$arg"
       for id in $(all_ids); do
         [[ "$(svc_src "$id")" == "$src" ]] && services+=("$id")
       done
@@ -214,6 +215,14 @@ cmd_install() {
   done
   if [[ ${#services[@]} -eq 0 ]]; then
     cli_usage_err "install needs a <service> or a <source/>"
+  fi
+  if ${CLI_OPT[dry-run]:-false}; then
+    _pcm_plan_show "install $*" cmd_up "${services[@]}"
+    return
+  fi
+  if [[ -n "$whole" ]] && ! ${CLI_OPT[yes]:-false}; then
+    _pcm_plan_show "install $*" cmd_up "${services[@]}" || true
+    anfs_confirm "install $whole starts every service it defines" "Install them?"
   fi
   cmd_up "${services[@]}"
 }

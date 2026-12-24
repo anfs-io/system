@@ -153,8 +153,17 @@ cmd_snapshot_create() {
   dir=$(_snapshot_dir "$id")
   [[ "$snap" =~ ^[a-z0-9][a-z0-9_.-]*$ && "$snap" != active ]] ||
     { anfs_warn "snapshot names are lowercase letters, digits, . _ - (and not 'active')"; return 1; }
+  # the plan: -n's, and before the question (asked only when one of that name exists)
+  if ${CLI_OPT[dry-run]:-false}; then
+    _snapshot_has_containers "$id" || return 1
+    _pcm_plan_show "snapshot create $id $snap" _snapshot_create_plan "$id" "$snap"
+    return
+  fi
+  if [[ -f "$dir/$snap" ]] && ! ${CLI_OPT[yes]:-false}; then
+    _pcm_plan_show "snapshot create $id $snap" _snapshot_create_plan "$id" "$snap"
+  fi
   [[ ! -f "$dir/$snap" ]] || anfs_confirm "snapshot $snap of $id exists; this replaces it" "Replace snapshot $snap?"
-  [[ -n "$(project_containers "$id" -a)" ]] || { anfs_warn "$id has no containers to snapshot"; anfs_next --err "pcm up $(svc_name "$id")"; return 1; }
+  _snapshot_has_containers "$id" || return 1
 
   mkdir -p "$dir"
   : > "$dir/$snap.new"
@@ -183,6 +192,47 @@ cmd_snapshot_create() {
   echo "Saved snapshot $snap of $id (pcm reset $(svc_name "$id") $snap)"
 }
 
+# Whether service $1 has containers to snapshot (it says so when not)
+_snapshot_has_containers() {
+  [[ -n "$(project_containers "$1" -a)" ]] && return 0
+  anfs_warn "$1 has no containers to snapshot"
+  anfs_next --err "pcm up $(svc_name "$1")"
+  return 1
+}
+
+# What `pcm snapshot create <service> <snapshot>` would do: each container committed, the data
+# copied, the record written (a snapshot of that name replaced)
+_snapshot_create_plan() {
+  local id="$1" snap="$2" dir key ctr data size
+  dir=$(_snapshot_dir "$id")
+  [[ ! -f "$dir/$snap" ]] || pcm_plan replace "snapshot $snap of $id (one of that name exists: its images and data are made again)"
+  while IFS= read -r key; do
+    [[ -n "$key" ]] || continue
+    ctr=$(podman ps -a --filter "label=$PCM_LABEL_NAME=$(svc_name "$id")" \
+      --filter "label=com.docker.compose.service=$key" --filter "label!=$PCM_LABEL_ONEOFF" \
+      --format '{{.Names}}' | head -n1)
+    [[ -z "$ctr" ]] || pcm_plan commit "$ctr -> localhost/pcm-snapshot/$(svc_name "$id")-$key:$snap (its container, as an image)"
+  done < <(yq eval '.services | keys | .[]' "$(compose_file "$id")")
+  data=$(svc_volumes "$id")
+  if [[ -d "$data" ]]; then
+    size=$(du -sh "$data" 2>/dev/null | cut -f1)
+    pcm_plan copy "$(tilde "$data") -> $(tilde "$(_snapshot_data "$id" "$snap")") (its data${size:+, $size})"
+  fi
+  pcm_plan write "$(tilde "$dir/$snap") (the snapshot's record: pcm reset $(svc_name "$id") $snap)"
+}
+
+# What `pcm snapshot remove <service> <snapshot>` would delete: its images, its data, its record
+_snapshot_remove_plan() {
+  local id="$1" snap="$2" name image data
+  name=$(svc_name "$id")
+  while IFS= read -r image; do
+    [[ -z "$image" ]] || pcm_plan delete "image $image (the snapshot's)"
+  done < <(podman images --filter "label=$PCM_LABEL_SNAPSHOT=$name/$snap" --format '{{.Repository}}:{{.Tag}}' 2>/dev/null || true)
+  data=$(_snapshot_data "$id" "$snap")
+  [[ ! -e "$data" ]] || pcm_plan delete "$(tilde "$data") (its data, as it was)"
+  pcm_plan delete "$(tilde "$(_snapshot_dir "$id")/$snap") (the snapshot's record)"
+}
+
 # `pcm snapshot remove [-y] <service> <snapshot>`: delete one: its images, its data, its record.
 # Not the one the service runs from: its containers are made from that snapshot's images.
 cmd_snapshot_remove() {
@@ -193,6 +243,10 @@ cmd_snapshot_remove() {
     anfs_fail_next 1 "pcm snapshot list $name" "$id has no snapshot '$snap'"
   [[ "$(svc_snapshot_active "$id")" != "$snap" ]] ||
     anfs_fail 1 "$id runs from snapshot $snap: pcm reset $name (to its resource) or to another snapshot first"
+  if pcm_plan_first; then
+    _pcm_plan_show "snapshot remove $id $snap" _snapshot_remove_plan "$id" "$snap"
+    ! ${CLI_OPT[dry-run]:-false} || return 0
+  fi
   anfs_confirm "remove deletes the snapshot" "Delete $id's snapshot $snap?"
   images=$(podman images --filter "label=$PCM_LABEL_SNAPSHOT=$name/$snap" --format '{{.Repository}}:{{.Tag}}' 2>/dev/null) || true
   # shellcheck disable=SC2086 # one image per word
@@ -213,6 +267,10 @@ cmd_reset() {
   data=$(svc_volumes "$id")
   [[ -z "$snap" || -f "$dir/$snap" ]] ||
     anfs_fail_next 1 "pcm snapshot list $(svc_name "$id")" "$id has no snapshot '$snap'"
+  if pcm_plan_first; then
+    _pcm_plan_show "reset $id${snap:+ $snap}" _reset_plan "$id" "$snap" || ! ${CLI_OPT[dry-run]:-false} || return 1
+    ! ${CLI_OPT[dry-run]:-false} || return 0
+  fi
   anfs_confirm "reset replaces $id's data" "Reset $id to ${snap:-its resource, with fresh data}?"
 
   if [[ -n "$(project_containers "$id" -a)" ]]; then
@@ -225,6 +283,31 @@ cmd_reset() {
     echo "$snap" > "$dir/active"
   else
     rm -f "$dir/active"
+  fi
+  cmd_up "$id"
+}
+
+# What `pcm reset <service> [snapshot]` would do: stop it, replace its data (the snapshot's, or
+# none), mark the snapshot it runs from, then up's plan (it is made again from the snapshot's
+# images or its resource)
+_reset_plan() {
+  local id="$1" snap="$2" dir data size
+  dir=$(_snapshot_dir "$id")
+  data=$(svc_volumes "$id")
+  if [[ -n "$(project_containers "$id" -a)" ]]; then
+    pcm_plan stop "$id: its containers removed (podman compose down), to be made again"
+    PCM_PLAN_SAID+=("down:$id")
+  fi
+  if [[ -e "$data" ]]; then
+    size=$(du -sh "$data" 2>/dev/null | cut -f1)
+    pcm_plan delete "$(tilde "$data") (its data${size:+, $size}: replaced)"
+  fi
+  if [[ -n "$snap" ]]; then
+    [[ ! -d "$(_snapshot_data "$id" "$snap")" ]] ||
+      pcm_plan copy "$(tilde "$(_snapshot_data "$id" "$snap")") -> $(tilde "$data") (snapshot $snap's data)"
+    pcm_plan write "$(tilde "$dir/active") ($snap: it runs from the snapshot's images until a plain pcm reset)"
+  elif [[ -f "$dir/active" ]]; then
+    pcm_plan delete "$(tilde "$dir/active") (it runs from its resource again, with fresh data)"
   fi
   cmd_up "$id"
 }
