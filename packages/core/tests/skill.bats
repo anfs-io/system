@@ -30,12 +30,12 @@ STUB
 }
 
 @test "cli -g: -g before the first option; the skills program itself, never npx" {
-  anfs_skill_cli -g add /x -y -s a -a pi
-  anfs_skill_cli -g remove a b -y -a pi
+  anfs_skill_cli -g add /x -y -s a -a widget-agent
+  anfs_skill_cli -g remove a b -y -a widget-agent
   anfs_skill_cli -g update
   run cat "$SKILLS_LOG"
-  [ "${lines[0]}" = "$PWD|add /x -g -y -s a -a pi" ]
-  [ "${lines[1]}" = "$PWD|remove a b -g -y -a pi" ]
+  [ "${lines[0]}" = "$PWD|add /x -g -y -s a -a widget-agent" ]
+  [ "${lines[1]}" = "$PWD|remove a b -g -y -a widget-agent" ]
   [ "${lines[2]}" = "$PWD|update -g" ]
   [ ! -e "$NPX_RAN" ]
 }
@@ -43,14 +43,14 @@ STUB
 @test "cli <dir>: no -g, run in that directory, the caller's cwd unchanged" {
   mkdir -p "$T/space"
   local here="$PWD"
-  anfs_skill_cli "$T/space" add /x -y -s a -a pi
+  anfs_skill_cli "$T/space" add /x -y -s a -a widget-agent
   [ "$PWD" = "$here" ]
   run cat "$SKILLS_LOG"
-  [ "$output" = "$(cd "$T/space" && pwd)|add /x -y -s a -a pi" ]
-  anfs_skill_unlink "$T/space" claude-code a b
+  [ "$output" = "$(cd "$T/space" && pwd)|add /x -y -s a -a widget-agent" ]
+  anfs_skill_unlink "$T/space" acme-agent a b
   anfs_skill_remove "$T/space" a   # not installed (the list is empty): nothing run
   run cat "$SKILLS_LOG"
-  [[ "${lines[1]}" == *"|remove a b -y -a claude-code" ]]
+  [[ "${lines[1]}" == *"|remove a b -y -a acme-agent" ]]
   [ "${#lines[@]}" -eq 2 ]
   [ ! -e "$NPX_RAN" ]
 }
@@ -71,47 +71,80 @@ STUB
   [ ! -e "$NPX_RAN" ]           # never npx in its place
 }
 
-@test "agents: meta.agent of installed ppm packages, one or a list, csv and sorted" {
+@test "agents: meta.agent of installed ppm packages, a map (id: display name), one or a list, csv and sorted" {
   src ai
   addr_lib
   local s="$T/srcs/ai/packages" t="$XDG_STATE_HOME/ppm/installed/ai"
-  mkdir -p "$s/pi" "$s/claude" "$s/two" "$s/none" "$t"
-  printf 'meta:\n  agent: pi\n' > "$s/pi/package.yml"
-  printf 'meta:\n  agent: [opencode, claude-code]\n' > "$s/two/package.yml"
+  mkdir -p "$s/widget" "$s/map" "$s/two" "$s/none" "$t"
+  printf 'meta:\n  agent: widget-agent\n' > "$s/widget/package.yml"
+  printf 'meta:\n  agent: [gizmo-agent, acme-agent]\n' > "$s/two/package.yml"
+  printf 'meta:\n  agent: {nimbus-agent: Nimbus Agent, nimbus-cli: Nimbus CLI}\n' > "$s/map/package.yml"
   echo 'version: 0.1.0' > "$s/none/package.yml"
   run anfs_skill_agents
   [ -z "$output" ]
-  for p in pi two none; do echo 'version: 0.1.0' > "$t/$p.yml"; done
+  for p in widget two map none; do echo 'version: 0.1.0' > "$t/$p.yml"; done
   run anfs_skill_agents
-  [ "$output" = "claude-code,opencode,pi" ]
+  [ "$output" = "acme-agent,gizmo-agent,nimbus-agent,nimbus-cli,widget-agent" ]
+  anfs_skill_agents_reply
+  [ "$REPLY" = "acme-agent,gizmo-agent,nimbus-agent,nimbus-cli,widget-agent" ]
   run anfs_skill_package_agents ai/two
-  [ "$output" = $'opencode\nclaude-code' ]
+  [ "$output" = $'gizmo-agent\nacme-agent' ]
+  run anfs_skill_package_agents ai/map
+  [ "$output" = $'nimbus-agent\nnimbus-cli' ]
   run anfs_skill_package_agents ai/gone
   [ -z "$output" ]
 }
 
+@test "display, id: a map's display names both ways; a bare id has none; a removed package's still known" {
+  agent_pkg acme '{acme-agent: Acme Agent}'
+  agent_pkg widget '[widget-agent]'
+  [ "$(anfs_skill_display acme-agent)" = "Acme Agent" ]
+  [ "$(anfs_skill_id "Acme Agent")" = acme-agent ]
+  not anfs_skill_display widget-agent
+  not anfs_skill_display nosuch
+  not anfs_skill_display ""
+  not anfs_skill_id "Nosuch Agent"
+  # its tracker gone (ppm removed it, then calls psm agent rm): the source's package.yml still says
+  rm "$XDG_STATE_HOME/ppm/installed/ai/acme.yml"
+  [ "$(anfs_skill_display acme-agent)" = "Acme Agent" ]
+  [ "$(anfs_skill_id "Acme Agent")" = acme-agent ]
+  # built once in this shell: read from the table, not the package.yml, after that
+  anfs_skill_display_reply acme-agent
+  [ "$REPLY" = "Acme Agent" ]
+  rm "$T/srcs/ai/packages/acme/package.yml"
+  REPLY=""
+  anfs_skill_display_reply acme-agent
+  [ "$REPLY" = "Acme Agent" ]
+}
+
 @test "status: ok for every agent, partial for some, missing; unknown ids are not ok" {
-  export SKILLS_LIST='[{"name":"a","agents":["Pi","Claude Code"],"source":""},{"name":"b","agents":["Pi"]}]'
+  agent_pkg acme '{acme-agent: Acme Agent}'
+  agent_pkg widget '{widget-agent: Widget Agent}'
+  agent_pkg bare bare-agent
+  export SKILLS_LIST='[{"name":"a","agents":["Widget Agent","Acme Agent"],"source":""},{"name":"b","agents":["Widget Agent"]}]'
   anfs_skill_load -g
-  [ "$(anfs_skill_status a pi,claude-code)" = ok ]
-  [ "$(anfs_skill_status b pi,claude-code)" = partial ]
-  [ "$(anfs_skill_status c pi)" = missing ]
+  [ "$(anfs_skill_status a widget-agent,acme-agent)" = ok ]
+  [ "$(anfs_skill_status b widget-agent,acme-agent)" = partial ]
+  [ "$(anfs_skill_status c widget-agent)" = missing ]
   [ "$(anfs_skill_status a nosuch)" = partial ]
+  # an id with no display name is not known to be there either: re-added, not skipped
+  [ "$(anfs_skill_status a bare-agent)" = partial ]
 }
 
 @test "sync_rows: adds what is missing, skips what is there, forces local paths, waits without agents" {
+  agent_pkg widget '{widget-agent: Widget Agent}'
   mkdir -p "$T/space"
-  export SKILLS_LIST='[{"name":"a","agents":["Pi"]}]'
+  export SKILLS_LIST='[{"name":"a","agents":["Widget Agent"]}]'
   anfs_skill_load "$T/space"
-  anfs_skill_sync_rows "$T/space" false pi < <(printf '%s\n' "x|/s|a,b|" "y|o/r|*|" "z|/l|a|")
+  anfs_skill_sync_rows "$T/space" false widget-agent < <(printf '%s\n' "x|/s|a,b|" "y|o/r|*|" "z|/l|a|")
   [ "$ANFS_SKILL_SYNCED" = 2 ]
   [ "$ANFS_SKILL_CURRENT" = 1 ]
   run cat "$SKILLS_LOG"
-  [[ "${lines[0]}" == *"|add /s -y -s b -a pi" ]]
-  [[ "${lines[1]}" == *"|add o/r -y -s * -a pi" ]]
+  [[ "${lines[0]}" == *"|add /s -y -s b -a widget-agent" ]]
+  [[ "${lines[1]}" == *"|add o/r -y -s * -a widget-agent" ]]
   : > "$SKILLS_LOG"
-  anfs_skill_sync_rows "$T/space" true pi <<< "z|/l|a|"
-  [[ "$(cat "$SKILLS_LOG")" == *"|add /l -y -s a -a pi" ]]
+  anfs_skill_sync_rows "$T/space" true widget-agent <<< "z|/l|a|"
+  [[ "$(cat "$SKILLS_LOG")" == *"|add /l -y -s a -a widget-agent" ]]
   anfs_skill_sync_rows "$T/space" true "" <<< "z|/l|a|"
   [ "$ANFS_SKILL_WAITING" = 1 ]
   [ "$ANFS_SKILL_SYNCED" = 0 ]
@@ -130,13 +163,21 @@ STUB
   [ ! -e "$SKILLS_LOG" ]
 }
 
-@test "has: a universal agent the list leaves out counts when the copy is in .agents/skills" {
-  export SKILLS_LIST='[{"name":"a","agents":["Claude Code"],"path":"/s/.agents/skills/a"},{"name":"b","agents":["Claude Code"],"path":"/s/.claude/skills/b"}]'
+@test "has: a universal agent (the shared .agents/skills its project folder) the list leaves out counts when the copy is there" {
+  agent_pkg acme '{acme-agent: Acme Agent}' .acme/skills
+  agent_pkg widget '{widget-agent: Widget Agent}' .agents/skills
+  agent_pkg gizmo '{gizmo-agent: Gizmo Agent}' '[./.agents/skills/]'
+  agent_pkg nimbus '{nimbus-agent: Nimbus Agent}'
+  export SKILLS_LIST='[{"name":"a","agents":["Acme Agent"],"path":"/s/.agents/skills/a"},{"name":"b","agents":["Acme Agent"],"path":"/s/.acme/skills/b"}]'
   anfs_skill_load -g
-  [ "$(anfs_skill_status a pi,claude-code)" = ok ]
-  [ "$(anfs_skill_status a opencode)" = ok ]
-  [ "$(anfs_skill_status b pi,claude-code)" = partial ]
-  [ "$(anfs_skill_status a hermes-agent)" = partial ]
+  [ "$(anfs_skill_status a widget-agent,acme-agent)" = ok ]
+  [ "$(anfs_skill_status a gizmo-agent)" = ok ]
+  [ "$(anfs_skill_status b widget-agent,acme-agent)" = partial ]
+  [ "$(anfs_skill_status a nimbus-agent)" = partial ]
+  anfs_skill_universal widget-agent
+  anfs_skill_universal gizmo-agent
+  not anfs_skill_universal acme-agent
+  not anfs_skill_universal nimbus-agent
 }
 
 @test "remove: -a for the agents each is on, never unscoped; the shared copy and lock entry go, nothing else" {
@@ -145,13 +186,15 @@ STUB
   printf '{"version":3,"skills":{"a":{},"keep":{}},"dismissed":{}}\n' > "$HOME/.agents/.skill-lock.json"
   echo mine > "$T/space/skills/a/SKILL.md"
   echo mine > "$HOME/agent/skills/a/SKILL.md"
-  export SKILLS_LIST='[{"name":"a","agents":["Claude Code","Pi"]}]'
+  agent_pkg acme '{acme-agent: Acme Agent}'
+  agent_pkg widget '{widget-agent: Widget Agent}'
+  export SKILLS_LIST='[{"name":"a","agents":["Acme Agent","Widget Agent"]}]'
   anfs_skill_remove "$T/space" a gone
   [ "${ANFS_SKILL_REMOVED[*]}" = a ]
   anfs_skill_remove -g a
   run cat "$SKILLS_LOG"
-  [[ "${lines[0]}" == *"|remove a -y -a claude-code pi" ]]
-  [[ "${lines[1]}" == *"|remove a -g -y -a claude-code pi" ]]
+  [[ "${lines[0]}" == *"|remove a -y -a acme-agent widget-agent" ]]
+  [[ "${lines[1]}" == *"|remove a -g -y -a acme-agent widget-agent" ]]
   [ ! -e "$T/space/.agents/skills/a" ] && [ ! -e "$HOME/.agents/skills/a" ]
   [ -f "$T/space/skills/a/SKILL.md" ]
   [ -f "$HOME/agent/skills/a/SKILL.md" ]
@@ -180,6 +223,15 @@ addr_lib() {
   source "$LIB/sources.sh"
   source "$LIB/resolve.sh"
   anfs_gitsrc_env
+}
+# An installed ppm package ai/<pkg> (the source ai, resolve.sh loaded) declaring meta.agent <yaml>
+# and, when given, meta.skills.project <folder>
+agent_pkg() {
+  [[ -e "$HOME/.local/share/anfs/sources/ai/anfs" ]] || { src ai; addr_lib; }
+  mkdir -p "$T/srcs/ai/packages/$1" "$XDG_STATE_HOME/ppm/installed/ai"
+  printf 'meta:\n  agent: %s\n' "$2" > "$T/srcs/ai/packages/$1/package.yml"
+  [[ -z "${3:-}" ]] || printf '  skills: {project: %s}\n' "$3" >> "$T/srcs/ai/packages/$1/package.yml"
+  echo 'version: 0.1.0' > "$XDG_STATE_HOME/ppm/installed/ai/$1.yml"
 }
 
 @test "parse: source/name and a bare name link; owner/repo[:skill] is npx's; the interception" {
@@ -216,40 +268,42 @@ addr_lib() {
   addr_lib
   local s="$T/srcs/ai/packages" t="$XDG_STATE_HOME/ppm/installed/ai"
   src ai
-  mkdir -p "$T/srcs/ai/packages/claude" "$T/srcs/ai/packages/oc" "$t"
-  printf 'meta:\n  agent: claude-code\n  skills: {user: ~/.claude/skills, project: .claude/skills}\n' > "$T/srcs/ai/packages/claude/package.yml"
-  printf 'meta:\n  agent: opencode\n  skills: {user: [~/.agents/skills], project: [.agents/skills]}\n' > "$T/srcs/ai/packages/oc/package.yml"
-  echo 'version: 0.1.0' | tee "$t/claude.yml" > "$t/oc.yml"
+  mkdir -p "$T/srcs/ai/packages/acme" "$T/srcs/ai/packages/widget" "$t"
+  printf 'meta:\n  agent: {acme-agent: Acme Agent}\n  skills: {user: ~/.acme/skills, project: .acme/skills}\n' > "$T/srcs/ai/packages/acme/package.yml"
+  printf 'meta:\n  agent: widget-agent\n  skills: {user: [~/.agents/skills], project: [.agents/skills]}\n' > "$T/srcs/ai/packages/widget/package.yml"
+  echo 'version: 0.1.0' | tee "$t/acme.yml" > "$t/widget.yml"
   local d; d=$(cd -P "$T/srcs/acme/skills/a" && pwd)
   anfs_skill_places "$HOME" user
-  [ "${ANFS_SKILL_PLACES[*]}" = "$HOME/.agents/skills $HOME/.claude/skills" ]
+  [ "${ANFS_SKILL_PLACES[*]}" = "$HOME/.agents/skills $HOME/.acme/skills" ]
   [ "$(anfs_skill_link_state "$HOME" user a "$d")" = missing ]
   anfs_skill_link "$HOME" user a "$d"
   [ ${#ANFS_SKILL_MADE[@]} -eq 2 ]
-  [ "$(cd -P "$HOME/.claude/skills/a" && pwd)" = "$d" ]
+  [ "$(cd -P "$HOME/.acme/skills/a" && pwd)" = "$d" ]
   [ "$(anfs_skill_link_state "$HOME" user a "$d")" = ok ]
   # a project: below the base
   mkdir -p "$T/space"
   anfs_skill_link "$T/space" project a "$d"
-  [ -L "$T/space/.agents/skills/a" ] && [ -L "$T/space/.claude/skills/a" ]
+  [ -L "$T/space/.agents/skills/a" ] && [ -L "$T/space/.acme/skills/a" ]
   # something else at the shared place: replaced; a link anywhere else stays on unlink
   rm "$HOME/.agents/skills/a"; mkdir "$HOME/.agents/skills/a"
   [ "$(anfs_skill_link_state "$HOME" user a "$d")" = replaced ]
   not anfs_skill_link "$HOME" user a "$d"
   [[ "${ANFS_SKILL_BLOCKED[0]}" == "$HOME/.agents/skills/a"$'\t'"in the way" ]]
   anfs_skill_unlink_dir "$HOME" user a "$d"
-  [ ! -e "$HOME/.claude/skills/a" ] && [ -d "$HOME/.agents/skills/a" ]
+  [ ! -e "$HOME/.acme/skills/a" ] && [ -d "$HOME/.agents/skills/a" ]
   # without a dir: any link into a source's skills/<name>, dangling too
   rm -rf "$T/srcs/acme/skills/a"
   anfs_skill_unlink_dir "$T/space" project a
-  [ ! -L "$T/space/.agents/skills/a" ] && [ ! -L "$T/space/.claude/skills/a" ]
+  [ ! -L "$T/space/.agents/skills/a" ] && [ ! -L "$T/space/.acme/skills/a" ]
 }
 
 @test "agent_folders: what the packages declaring an agent name, installed or not" {
   src ai
-  mkdir -p "$T/srcs/ai/packages/claude"
-  printf 'meta:\n  agent: [claude-code, x]\n  skills: {user: ~/.claude/skills}\n' > "$T/srcs/ai/packages/claude/package.yml"
+  mkdir -p "$T/srcs/ai/packages/acme" "$T/srcs/ai/packages/widget"
+  printf 'meta:\n  agent: [acme-agent, x]\n  skills: {user: ~/.acme/skills}\n' > "$T/srcs/ai/packages/acme/package.yml"
+  printf 'meta:\n  agent: {widget-agent: Widget Agent, y: Y}\n  skills: {user: ~/.widget/skills}\n' > "$T/srcs/ai/packages/widget/package.yml"
   addr_lib
-  [ "$(anfs_skill_agent_folders claude-code user)" = "~/.claude/skills" ]
-  [ -z "$(anfs_skill_agent_folders pi user)" ]
+  [ "$(anfs_skill_agent_folders acme-agent user)" = "~/.acme/skills" ]
+  [ "$(anfs_skill_agent_folders widget-agent user)" = "~/.widget/skills" ]
+  [ -z "$(anfs_skill_agent_folders gizmo-agent user)" ]
 }

@@ -92,11 +92,16 @@ adapters"):
 
 ```yaml
 meta:
-  agent: claude-code
+  agent: {claude-code: Claude Code}   # the skills CLI's id: the name `list --json` shows for it
   skills:
     user: ~/.claude/skills      # one path or a list; ~ or relative to HOME
     project: .claude/skills     # relative to a project (a space's directory)
 ```
+
+`meta.agent` is a map, one entry per id (anfs/antigravity has two); one id or a list of them is
+ids with no display name, whose skills `sync` always re-adds. A harness whose `project` is the
+shared `.agents/skills` (opencode, pi) reads the CLI's copy itself, which counts as installed for
+it (`anfs_skill_universal`).
 
 `anfs_skill_folders <user|project>` reads them from the installed packages (ppm's trackers).
 A folder that is the shared one (pi and opencode read `.agents/skills` themselves), or a link to
@@ -141,9 +146,10 @@ documented upstream. Re-check it if the CLI changes.
   local path** (remote skills carry `owner/repo`). prune keeps what a recorded
   `owner/repo` (every skill) installed by that source.
 - **Agents are named two ways**: display name in `list --json` ("Claude Code"),
-  id on the command line (`claude-code`). `_agent_display` maps between them and
-  returns 1 for ids it doesn't know, so an unmapped agent gets re-added rather
-  than wrongly skipped.
+  id on the command line (`claude-code`). The harness package's `meta.agent`
+  maps them (`_agent_display`, lib/anfs/skill.sh's `anfs_skill_display`), 1 for
+  an id it doesn't name, so an unmapped agent gets re-added rather than wrongly
+  skipped.
 - **`remove -a <id>` unlinks from that agent only** and leaves the skill for the
   others (checked 2026-09-25). `-a` is variadic: it takes every argument after
   it as an agent, so skill names go first — `remove hello -g -y -a claude-code`,
@@ -170,8 +176,8 @@ and no `package.json`, a temp `HOME` (what wsm does in a space's directory):
   `name`, `path`, `scope: project`, `agents` and, for a local source, its
   absolute path (the global scope says `source: none`). **Pi is not listed**
   for a skill installed for it (OpenCode, the other universal agent, is), so
-  `anfs_skill_has` counts a universal agent (`pi`, `opencode`) as installed when
-  the copy is in `.agents/skills/`.
+  `anfs_skill_has` counts a universal agent (its package's `meta.skills.project`
+  is `.agents/skills`: pi's, opencode's) as installed when the copy is there.
 - **`remove <name> -y` without `-a` sweeps every agent's project directory**,
   and three of them are not hidden: `skills/<name>`, `data/skills/<name>`,
   `agent/skills/<name>` (the CLI's agent table). In a space, `skills/<name>` is

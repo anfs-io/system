@@ -70,7 +70,7 @@ pkg() {
 old_host() {
   pkg op .local/bin/widget .config/mise/conf.d/op.toml .config/zsh/op.zsh .config/zsh/ssh/op.zsh .config/widget/widget.env
   pkg harness
-  printf 'version: 0.1.0\nmeta:\n  agent: claude-code\n  skills:\n    user: "~/.acme-agent/skills"\n' > "$DIR/anfs/extensions/packages/harness/package.yml"
+  printf 'version: 0.1.0\nmeta:\n  agent: {acme-agent: Acme Agent}\n  skills:\n    user: "~/.acme-agent/skills"\n' > "$DIR/anfs/extensions/packages/harness/package.yml"
   mkdir -p "$DIR/anfs/extensions/skills/probe-hello"
   printf -- '---\nname: probe-hello\ndescription: test\n---\nhello\n' > "$DIR/anfs/extensions/skills/probe-hello/SKILL.md"
   run setup_anfs

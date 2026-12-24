@@ -19,10 +19,10 @@ STUB
   export SKILLS_LOG="$BATS_TEST_TMPDIR/skills.log" NPX_RAN="$BATS_TEST_TMPDIR/npx.ran" PATH="$BATS_TEST_TMPDIR/bin:$PATH"
   mksource acme >/dev/null
   SD="$BATS_TEST_TMPDIR/srcs/acme/spaces"
-  agent pi pi
+  agent widget '{widget-agent: Widget Agent}'
 }
 
-# An installed ppm package ai/<pkg> declaring meta.agent: <id>
+# An installed ppm package ai/<pkg> declaring meta.agent: <yaml> (a map of id: display name)
 agent() {
   local s="$BATS_TEST_TMPDIR/srcs/ai/packages/$1"
   [[ -e "$HOME/.local/share/anfs/sources/ai/anfs" ]] || mksource ai >/dev/null
@@ -51,9 +51,9 @@ EOF
   [ "$status" -eq 0 ]
   local dir; dir=$(cd -P "$SD/tech/skills" && pwd)
   run cat "$SKILLS_LOG"
-  [ "${lines[0]}" = "$HOME/spaces/acme/tech|add $dir -y -s bye -s hello -a pi" ]
-  [ "${lines[1]}" = "$HOME/spaces/acme/tech|add owner/repo -y -s * -a pi" ]
-  [ "${lines[2]}" = "$HOME/spaces/acme/tech|add other/repo -y -s one -a pi" ]
+  [ "${lines[0]}" = "$HOME/spaces/acme/tech|add $dir -y -s bye -s hello -a widget-agent" ]
+  [ "${lines[1]}" = "$HOME/spaces/acme/tech|add owner/repo -y -s * -a widget-agent" ]
+  [ "${lines[2]}" = "$HOME/spaces/acme/tech|add other/repo -y -s one -a widget-agent" ]
 }
 
 @test "install: the skills come after the files; a skill dir copied in the source is not linked as a file by itself" {
@@ -72,7 +72,7 @@ EOF
   local dir; dir=$(cd -P "$SD/org/skills" && pwd)
   wsm install acme/org/team >/dev/null
   run cat "$SKILLS_LOG"
-  [ "$output" = "$HOME/spaces/acme/org/team|add $dir -y -s hello -a pi" ] || { echo "$output"; false; }
+  [ "$output" = "$HOME/spaces/acme/org/team|add $dir -y -s hello -a widget-agent" ] || { echo "$output"; false; }
   : > "$SKILLS_LOG"
   wsm install acme/org >/dev/null
   run cat "$SKILLS_LOG"
@@ -86,7 +86,7 @@ EOF
 }
 
 @test "no agent yet: waiting, exit 0, nothing run" {
-  rm "$XDG_STATE_HOME/ppm/installed/ai/pi.yml"
+  rm "$XDG_STATE_HOME/ppm/installed/ai/widget.yml"
   space_def acme tech <<<'skills: [{repo: owner/repo}]'
   run wsm install acme/tech
   [ "$status" -eq 0 ]
@@ -142,7 +142,7 @@ EOF
   ANFS_TABLE=aligned run wsm skill ls
   [[ "${lines[0]}" == "SKILL"*"STATUS"*"REPO" ]]
   wsm install acme/tech >/dev/null
-  export SKILLS_LIST='[{"name":"hello","agents":["Pi"]}]'
+  export SKILLS_LIST='[{"name":"hello","agents":["Widget Agent"]}]'
   run wsm skill ls --json
   [ "$status" -eq 0 ]
   run yq -p json -r '.[] | .skill + " " + (.status // "null") + " " + .space + " " + .name' <<< "$output"
@@ -153,52 +153,67 @@ EOF
   # the list flags
   run wsm skill ls --space=acme/tech --status=^missing --columns=name,status
   [ "$output" = $'hello\tok\n*\t*' ]
-  agent claude claude-code
+  agent acme '{acme-agent: Acme Agent}'
   run wsm skill ls acme/tech --json
   [ "$(yq -p json -r '.[] | select(.name == "hello") | .status' <<< "$output")" = partial ]
+}
+
+@test "skill ls: an agent whose project folder is the shared .agents/skills has the CLI's copy there, listed or not" {
+  space_def acme tech <<<'skills: [{repo: o/r, skills: [a, b]}]'
+  wsm install acme/tech >/dev/null
+  local h="$HOME/spaces/acme/tech"
+  # the CLI's project list leaves such an agent out (packages/psm/AGENTS.md); acme-agent has its own
+  agent gizmo '{gizmo-agent: Gizmo Agent}'
+  printf '  skills: {project: .agents/skills}\n' >> "$BATS_TEST_TMPDIR/srcs/ai/packages/gizmo/package.yml"
+  export SKILLS_LIST='[{"name":"a","agents":["Widget Agent"],"path":"'"$h"'/.agents/skills/a"},{"name":"b","agents":["Widget Agent"],"path":"'"$h"'/.widget/skills/b"}]'
+  run wsm skill ls acme/tech --json
+  [ "$(yq -p json -r '.[] | .name + " " + .status' <<< "$output" | xargs)" = "a ok b partial" ]
+  agent acme '{acme-agent: Acme Agent}'
+  run wsm skill ls acme/tech --json
+  [ "$(yq -p json -r '.[] | .name + " " + .status' <<< "$output" | xargs)" = "a partial b partial" ]
 }
 
 @test "skill remove: asks; -y removes the declared, installed ones; a name; never an undeclared one" {
   space_def acme tech <<<'skills: [{repo: o/r, skills: [a, b]}]'
   wsm install acme/tech >/dev/null
-  export SKILLS_LIST='[{"name":"a","agents":["Pi"]},{"name":"b","agents":["Pi"]},{"name":"mine","agents":["Pi"]}]'
+  export SKILLS_LIST='[{"name":"a","agents":["Widget Agent"]},{"name":"b","agents":["Widget Agent"]},{"name":"mine","agents":["Widget Agent"]}]'
   : > "$SKILLS_LOG"
   run wsm skill remove acme/tech </dev/null
   [ "$status" -eq 77 ]
   [ ! -s "$SKILLS_LOG" ]
   run wsm skill rm -y acme/tech/b
   [ "$status" -eq 0 ]
-  [ "$(cat "$SKILLS_LOG")" = "$HOME/spaces/acme/tech|remove b -y -a pi" ]
+  [ "$(cat "$SKILLS_LOG")" = "$HOME/spaces/acme/tech|remove b -y -a widget-agent" ]
   run wsm skill rm -y acme/tech/mine
   [ "$status" -eq 1 ]
   [[ "$output" == *"acme/tech declares no skill mine"* ]]
   : > "$SKILLS_LOG"
   run wsm skill rm -y acme/tech
   [ "$status" -eq 0 ]
-  [ "$(cat "$SKILLS_LOG")" = "$HOME/spaces/acme/tech|remove a b -y -a pi" ]
+  [ "$(cat "$SKILLS_LOG")" = "$HOME/spaces/acme/tech|remove a b -y -a widget-agent" ]
 }
 
 @test "skill remove of a remote *: what skills-lock.json says came from that repo" {
   space_def acme tech <<<'skills: [{repo: o/r}]'
   wsm install acme/tech >/dev/null
   printf '{"version":1,"skills":{"x":{"source":"o/r"},"y":{"source":"else/where"}}}\n' > "$HOME/spaces/acme/tech/skills-lock.json"
-  export SKILLS_LIST='[{"name":"x","agents":["Pi"]},{"name":"y","agents":["Pi"]}]'
+  export SKILLS_LIST='[{"name":"x","agents":["Widget Agent"]},{"name":"y","agents":["Widget Agent"]}]'
   : > "$SKILLS_LOG"
   wsm skill rm -y acme/tech >/dev/null
-  [ "$(cat "$SKILLS_LOG")" = "$HOME/spaces/acme/tech|remove x -y -a pi" ]
+  [ "$(cat "$SKILLS_LOG")" = "$HOME/spaces/acme/tech|remove x -y -a widget-agent" ]
 }
 
 @test "wsm remove: the space's skills first, the empty lock and skill dirs go, a skill it did not declare stays" {
   space_def acme tech <<<'skills: [{repo: o/r, skills: [a]}]'
   wsm install acme/tech >/dev/null
   local h="$HOME/spaces/acme/tech"
-  mkdir -p "$h/.agents/skills" "$h/.claude/skills"
+  mkdir -p "$h/.agents/skills" "$h/.acme/skills"
   printf '{"version":1,"skills":{}}\n' > "$h/skills-lock.json"
-  export SKILLS_LIST='[{"name":"a","agents":["Pi"]},{"name":"mine","agents":["Pi"]}]'
+  export SKILLS_LIST='[{"name":"a","agents":["Widget Agent"]},{"name":"mine","agents":["Widget Agent"]}]'
   : > "$SKILLS_LOG"
   run wsm remove -y acme/tech
   [ "$status" -eq 0 ]
-  [ "$(cat "$SKILLS_LOG")" = "$h|remove a -y -a pi" ]
+  [ "$(cat "$SKILLS_LOG")" = "$h|remove a -y -a widget-agent" ]
   [ ! -e "$h" ]
 }
 
@@ -218,17 +233,17 @@ EOF
   space_def acme tech <<<'skills: [{repo: o/r, skills: [hello]}]'
   wsm install acme/tech >/dev/null
   local h="$HOME/spaces/acme/tech"
-  mkdir -p "$h/.agents/skills/hello" "$h/.claude/skills/hello" "$h/.claude/notes"
+  mkdir -p "$h/.agents/skills/hello" "$h/.acme/skills/hello" "$h/.acme/notes"
   echo x > "$h/.agents/skills/hello/SKILL.md"
-  echo x > "$h/.claude/skills/hello/SKILL.md"
-  echo mine > "$h/.claude/notes/n.md"
+  echo x > "$h/.acme/skills/hello/SKILL.md"
+  echo mine > "$h/.acme/notes/n.md"
   printf '{"version":1,"skills":{"hello":{"source":"o/r"}}}\n' > "$h/skills-lock.json"
   run wsm add "$h"
   [ "$status" -eq 0 ]
   [ ! -e "$SD/tech/skills-lock.json" ]
   [ ! -e "$SD/tech/.agents" ]
-  [ ! -e "$SD/tech/.claude/skills" ]
-  [ -f "$SD/tech/.claude/notes/n.md" ]
+  [ ! -e "$SD/tech/.acme/skills" ]
+  [ -f "$SD/tech/.acme/notes/n.md" ]
   run wsm add "$h/skills-lock.json"
   [ "$status" -eq 1 ]
   [[ "$output" == *"written by the skills CLI"* ]]
@@ -238,12 +253,12 @@ EOF
   space_def acme a <<<'skills: [{repo: o/r, skills: [x]}]'
   space_def acme b <<<'skills: [{repo: o/r, skills: [y]}]'
   wsm install acme/ -y >/dev/null
-  export SKILLS_LIST='[{"name":"x","agents":["Pi"]},{"name":"y","agents":["Pi"]}]'
+  export SKILLS_LIST='[{"name":"x","agents":["Widget Agent"]},{"name":"y","agents":["Widget Agent"]}]'
   : > "$SKILLS_LOG"
   wsm implode -y >/dev/null 2>&1
   run sort "$SKILLS_LOG"
-  [ "${lines[0]}" = "$HOME/spaces/acme/a|remove x -y -a pi" ]
-  [ "${lines[1]}" = "$HOME/spaces/acme/b|remove y -y -a pi" ]
+  [ "${lines[0]}" = "$HOME/spaces/acme/a|remove x -y -a widget-agent" ]
+  [ "${lines[1]}" = "$HOME/spaces/acme/b|remove y -y -a widget-agent" ]
 }
 
 # --- the ppm callback (install.sh) ---------------------------------------------------------
@@ -275,27 +290,27 @@ callback() {
   run callback package.installed ai/tool
   [ "$status" -eq 0 ]
   [ ! -s "$SKILLS_LOG" ]
-  run callback package.installed ai/tool ai/pi
+  run callback package.installed ai/tool ai/widget
   [ "$status" -eq 0 ]
-  [ "$(cat "$SKILLS_LOG")" = "$HOME/spaces/acme/tech|add o/r -y -s x -a pi" ]
+  [ "$(cat "$SKILLS_LOG")" = "$HOME/spaces/acme/tech|add o/r -y -s x -a widget-agent" ]
 }
 
 @test "wsm_ppm_changed package.removed: unlinks only an agent nothing else declares" {
-  agent claude claude-code
-  agent claude2 claude-code
+  agent acme '{acme-agent: Acme Agent}'
+  agent acme2 '{acme-agent: Acme Agent}'
   space_def acme tech <<<'skills: [{repo: o/r, skills: [x]}]'
   wsm install acme/tech >/dev/null
-  export SKILLS_LIST='[{"name":"x","agents":["Pi","Claude Code"]},{"name":"mine","agents":["Pi"]}]'
+  export SKILLS_LIST='[{"name":"x","agents":["Widget Agent","Acme Agent"]},{"name":"mine","agents":["Widget Agent"]}]'
   : > "$SKILLS_LOG"
-  # claude2 goes; claude still declares claude-code
-  rm "$XDG_STATE_HOME/ppm/installed/ai/claude2.yml"
-  run callback package.removed ai/claude2
+  # acme2 goes; acme still declares acme-agent
+  rm "$XDG_STATE_HOME/ppm/installed/ai/acme2.yml"
+  run callback package.removed ai/acme2
   [ "$status" -eq 0 ]
   [ ! -s "$SKILLS_LOG" ]
-  rm "$XDG_STATE_HOME/ppm/installed/ai/pi.yml"
-  run callback package.removed ai/pi
+  rm "$XDG_STATE_HOME/ppm/installed/ai/widget.yml"
+  run callback package.removed ai/widget
   [ "$status" -eq 0 ]
-  [ "$(cat "$SKILLS_LOG")" = "$HOME/spaces/acme/tech|remove x -y -a pi" ]
+  [ "$(cat "$SKILLS_LOG")" = "$HOME/spaces/acme/tech|remove x -y -a widget-agent" ]
 }
 
 @test "a space's directory replaced by a link: not installed (the check), so no skills run through it" {
@@ -313,7 +328,8 @@ callback() {
 }
 
 @test "remove is never unscoped: -a for the agents it is installed for; wsm drops the shared copy and lock entry, nothing else" {
-  agent claude claude-code
+  agent acme '{acme-agent: Acme Agent}'
+  agent gizmo '{gizmo-agent: Gizmo Agent}'
   space_def acme tech <<<'skills: [{repo: o/r, skills: [a]}]'
   wsm install acme/tech >/dev/null
   local h="$HOME/spaces/acme/tech"
@@ -321,11 +337,11 @@ callback() {
   echo copy > "$h/.agents/skills/a/SKILL.md"
   echo mine > "$h/skills/a/SKILL.md"
   printf '{"version":1,"skills":{"a":{"source":"o/r"},"keep":{"source":"x/y"}}}\n' > "$h/skills-lock.json"
-  export SKILLS_LIST='[{"name":"a","agents":["OpenCode","Claude Code","Unknown Agent"]}]'
+  export SKILLS_LIST='[{"name":"a","agents":["Gizmo Agent","Acme Agent","Unknown Agent"]}]'
   : > "$SKILLS_LOG"
   run wsm skill rm -y acme/tech
   [ "$status" -eq 0 ]
-  [ "$(cat "$SKILLS_LOG")" = "$h|remove a -y -a opencode claude-code" ]
+  [ "$(cat "$SKILLS_LOG")" = "$h|remove a -y -a gizmo-agent acme-agent" ]
   [ ! -e "$h/.agents/skills/a" ]
   [ "$(cat "$h/skills/a/SKILL.md")" = mine ]
   [ "$(yq -p json -r '.skills | keys | join(",")' "$h/skills-lock.json")" = keep ]
@@ -339,13 +355,13 @@ src_skill() {
   mkdir -p "$BATS_TEST_TMPDIR/srcs/$1/skills/$2"
   printf -- '---\nname: %s\ndescription: t\n---\n' "$2" > "$BATS_TEST_TMPDIR/srcs/$1/skills/$2/SKILL.md"
 }
-claude_harness() {
-  agent claude claude-code
-  printf 'meta:\n  agent: claude-code\n  skills: {user: ~/.claude/skills, project: .claude/skills}\n' > "$BATS_TEST_TMPDIR/srcs/ai/packages/claude/package.yml"
+acme_harness() {
+  agent acme '{acme-agent: Acme Agent}'
+  printf 'meta:\n  agent: {acme-agent: Acme Agent}\n  skills: {user: ~/.acme/skills, project: .acme/skills}\n' > "$BATS_TEST_TMPDIR/srcs/ai/packages/acme/package.yml"
 }
 
 @test "skills: an address naming a source's skill is linked (.agents and the harness's folder), never npx; the rest is npx's" {
-  claude_harness
+  acme_harness
   src_skill lib hello
   space_def acme tech <<'EOF'
 skills:
@@ -358,23 +374,23 @@ EOF
   local h="$HOME/spaces/acme/tech" d
   d=$(cd -P "$BATS_TEST_TMPDIR/srcs/lib/skills/hello" && pwd)
   [ "$(cd -P "$h/.agents/skills/hello" && pwd)" = "$d" ]
-  [ "$(cd -P "$h/.claude/skills/hello" && pwd)" = "$d" ]
+  [ "$(cd -P "$h/.acme/skills/hello" && pwd)" = "$d" ]
   [[ "$(readlink "$h/.agents/skills/hello")" != /* ]]
   run cat "$SKILLS_LOG"
   [ "${#lines[@]}" -eq 2 ]
-  [ "${lines[0]}" = "$h|add owner/repo -y -s one -a claude-code -a pi" ]
-  [ "${lines[1]}" = "$h|add other/repo -y -s * -a claude-code -a pi" ]
+  [ "${lines[0]}" = "$h|add owner/repo -y -s one -a acme-agent -a widget-agent" ]
+  [ "${lines[1]}" = "$h|add other/repo -y -s * -a acme-agent -a widget-agent" ]
   run wsm skill ls acme/tech --json
   [ "$(yq -p json -r '.[0] | [.skill, .status, .repo] | join(" ")' <<< "$output")" = "acme/tech/hello ok lib/hello" ]
   # live: a file added to the skill in the source is in the space at once
   echo more > "$BATS_TEST_TMPDIR/srcs/lib/skills/hello/extra.md"
-  [ -f "$h/.claude/skills/hello/extra.md" ]
+  [ -f "$h/.acme/skills/hello/extra.md" ]
   # wsm ls is not bothered by them
   [ "$(ls_field acme/tech status)" = ok ]
 }
 
 @test "skill show: a linked one's directory, links and SKILL.md (psm's to read); an npx one's copy and state; one not declared is 1" {
-  claude_harness
+  acme_harness
   mkdir -p "$HOME/.local/bin"
   ln -s "$BATS_TEST_DIRNAME/../../psm/home/.local/bin/psm" "$HOME/.local/bin/psm"
   src_skill lib hello
@@ -390,13 +406,13 @@ EOF
   local h="$HOME/spaces/acme/tech" d
   d=$(cd -P "$BATS_TEST_TMPDIR/srcs/lib/skills/hello" && pwd)
   run wsm skill show acme/tech/hello --json
-  [ "$(yq -p json -r '.status + " " + (.links | map(.path + "=" + .state) | join(" "))' <<< "$output")" = "ok $h/.agents/skills/hello=ok $h/.claude/skills/hello=ok" ]
+  [ "$(yq -p json -r '.status + " " + (.links | map(.path + "=" + .state) | join(" "))' <<< "$output")" = "ok $h/.agents/skills/hello=ok $h/.acme/skills/hello=ok" ]
   [ "$(cd -P "$(yq -p json -r '.path' <<< "$output")" && pwd)" = "$d" ]
   [[ "$(yq -p json -r '.skill_md' <<< "$output")" == *"name: hello"* ]]
-  rm "$h/.claude/skills/hello"
+  rm "$h/.acme/skills/hello"
   run wsm skill show acme/tech/hello --json
   [ "$(yq -p json -r '.status + " " + (.links | map(.state) | join(","))' <<< "$output")" = "partial ok,missing" ]
-  export SKILLS_LIST='[{"name":"one","agents":["Pi","Claude Code"]}]'
+  export SKILLS_LIST='[{"name":"one","agents":["Widget Agent","Acme Agent"]}]'
   mkdir -p "$h/.agents/skills/one"
   printf -- '---\nname: one\n---\nOne.\n' > "$h/.agents/skills/one/SKILL.md"
   run wsm skill show acme/tech/one --json
@@ -422,7 +438,7 @@ EOF
 }
 
 @test "skills: in a git repository the links go in .git/info/exclude; remove takes the links and the lines" {
-  claude_harness
+  acme_harness
   src_skill lib hello
   space_def acme tech <<<'skills: [lib/hello]'
   mkdir -p "$HOME/spaces/acme/tech"
@@ -430,14 +446,14 @@ EOF
   wsm install acme/tech >/dev/null
   local x="$HOME/spaces/acme/tech/.git/info/exclude"
   grep -qx '/.agents/skills/hello' "$x"
-  grep -qx '/.claude/skills/hello' "$x"
-  [ -z "$(git -C "$HOME/spaces/acme/tech" status --porcelain -- .agents .claude)" ]
+  grep -qx '/.acme/skills/hello' "$x"
+  [ -z "$(git -C "$HOME/spaces/acme/tech" status --porcelain -- .agents .acme)" ]
   # a second install adds no line twice
   wsm install acme/tech >/dev/null
   [ "$(grep -c hello "$x")" -eq 2 ]
   run wsm skill rm -y acme/tech/hello
   [ "$status" -eq 0 ]
-  [ ! -e "$HOME/spaces/acme/tech/.agents/skills/hello" ] && [ ! -e "$HOME/spaces/acme/tech/.claude/skills/hello" ]
+  [ ! -e "$HOME/spaces/acme/tech/.agents/skills/hello" ] && [ ! -e "$HOME/spaces/acme/tech/.acme/skills/hello" ]
   not grep -q hello "$x"
   [ -f "$BATS_TEST_TMPDIR/srcs/lib/skills/hello/SKILL.md" ]
 }
@@ -464,10 +480,10 @@ EOF
   mkdir -p "$h/.agents/skills/hello"
   echo copy > "$h/.agents/skills/hello/SKILL.md"
   printf '{"version":1,"skills":{"hello":{"source":"owner/repo"}}}\n' > "$h/skills-lock.json"
-  export SKILLS_LIST='[{"name":"hello","agents":["Pi"],"path":"'"$h"'/.agents/skills/hello"}]'
+  export SKILLS_LIST='[{"name":"hello","agents":["Widget Agent"],"path":"'"$h"'/.agents/skills/hello"}]'
   run wsm install acme/tech
   [ "$status" -eq 0 ]
-  [[ "$(cat "$SKILLS_LOG")" == "$h|remove hello -y -a pi" ]]
+  [[ "$(cat "$SKILLS_LOG")" == "$h|remove hello -y -a widget-agent" ]]
   [ -L "$h/.agents/skills/hello" ]
 }
 
@@ -484,14 +500,14 @@ EOF
 }
 
 @test "skills: a removed harness's project folder loses the links (wsm __agents_rm); the shared folder keeps them" {
-  claude_harness
+  acme_harness
   src_skill lib hello
   space_def acme tech <<<'skills: [lib/hello]'
   wsm install acme/tech >/dev/null
-  rm "$XDG_STATE_HOME/ppm/installed/ai/claude.yml"
-  run wsm __agents_rm claude-code
+  rm "$XDG_STATE_HOME/ppm/installed/ai/acme.yml"
+  run wsm __agents_rm acme-agent
   [ "$status" -eq 0 ]
-  [ ! -e "$HOME/spaces/acme/tech/.claude/skills/hello" ]
+  [ ! -e "$HOME/spaces/acme/tech/.acme/skills/hello" ]
   [ -L "$HOME/spaces/acme/tech/.agents/skills/hello" ]
 }
 
@@ -507,7 +523,7 @@ EOF
 # --- The cascade (anfs-49rxo): a space's skills reach its subspaces, as a setting ---------------
 
 @test "cascade: a root space's source skill reaches every subspace below it; each subspace adds its own" {
-  claude_harness
+  acme_harness
   src_skill lib hello
   src_skill lib bye
   space_def acme <<<'skills: [lib/hello]'
@@ -517,7 +533,7 @@ EOF
   local d; d=$(cd -P "$BATS_TEST_TMPDIR/srcs/lib/skills/hello" && pwd)
   for h in acme acme/team acme/team/web; do
     [ "$(cd -P "$HOME/spaces/$h/.agents/skills/hello" && pwd)" = "$d" ] || { echo "$h"; false; }
-    [ "$(cd -P "$HOME/spaces/$h/.claude/skills/hello" && pwd)" = "$d" ] || { echo "$h"; false; }
+    [ "$(cd -P "$HOME/spaces/$h/.acme/skills/hello" && pwd)" = "$d" ] || { echo "$h"; false; }
   done
   # team's own reaches web, never the root
   [ -L "$HOME/spaces/acme/team/.agents/skills/bye" ] && [ -L "$HOME/spaces/acme/team/web/.agents/skills/bye" ]

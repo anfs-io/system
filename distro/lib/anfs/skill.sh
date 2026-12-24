@@ -11,10 +11,13 @@
 #   anfs_skill_require                          the skills CLI on PATH (resolved once, into
 #                                               ANFS_SKILL_BIN), or 1 with the install command
 #   anfs_skill_agents                           the agent ids of the installed ppm packages
-#                                               (meta.agent), csv
+#                                               (meta.agent's keys), csv (_reply: into REPLY)
 #   anfs_skill_package_agents <repo/pkg>        one package's ids, one per line
-#   anfs_skill_display    <id>                  the CLI's display name for an id, or 1
-#   anfs_skill_id         <display name>        the id for a display name, or 1
+#   anfs_skill_display    <id>                  the CLI's display name for an id (meta.agent's
+#                                               value), or 1 (_reply: into REPLY, no subshell)
+#   anfs_skill_id         <display name>        the id for a display name, or 1 (_reply)
+#   anfs_skill_universal  <id>                  its package's meta.skills.project is the shared
+#                                               .agents/skills: it reads the CLI's copy itself
 #   anfs_skill_dir_skills <dir>                 the <name>/SKILL.md directly under <dir>, names
 #   anfs_skill_load       <scope>               what is installed there: ANFS_SKILL_INSTALLED rows
 #                                               <name>|<agent display names csv>|<source>|<path>
@@ -119,13 +122,23 @@ _anfs_skill_package_meta() {
   [[ -z "$REPLY" ]] || REPLY="$REPLY/package.yml"
 }
 
-# Skills-CLI agent ids a ppm package declares under meta.agent (one or a list), one per line;
-# nothing when the package or its package.yml is gone
+# A harness's package names its agents for the skills CLI under meta.agent: a map, each id (what
+# `add -a` takes) to its display name (what `list --json` says): `agent: {<id>: <display name>}`.
+# One id or a list of them is ids with no display name: their skills are always re-added
+# (anfs_skill_display). The ids of meta.agent, as one array (yq):
+_ANFS_SKILL_IDS='[[.meta.agent] | flatten | .[] | select(. != null) | ((select(tag == "!!map") | keys | .[]), select(tag != "!!map"))]'
+# and the agents table's rows from $a (a meta.agent) and $p (its meta.skills.project):
+# <true when $p is the shared .agents/skills> TAB <id> TAB <display name or empty> (the empty
+# field last: read collapses a tab next to an empty one)
+_ANFS_SKILL_ROWS='([$p] | flatten | map(select(. != null) | sub("^\./"; "") | sub("/+$"; "")) | any_c(. == ".agents/skills")) as $u | [$a] | flatten | .[] | select(. != null) | ((select(tag == "!!map") | to_entries | .[] | [$u, .key, (.value // "")]), (select(tag != "!!map") | [$u, ., ""])) | @tsv'
+
+# Skills-CLI agent ids a ppm package declares under meta.agent, one per line; nothing when the
+# package or its package.yml is gone
 anfs_skill_package_agents() {
   local meta
   _anfs_skill_package_meta "$1"; meta="$REPLY"
   [[ -n "$meta" && -f "$meta" ]] || return 0
-  yq -r '[.meta.agent] | flatten | .[] | select(. != null)' "$meta" 2>/dev/null || true
+  yq -r "$_ANFS_SKILL_IDS | .[]" "$meta" 2>/dev/null || true
 }
 
 # What is installed, ppm's to say (lib/ppm/installed.sh: its records are its own)
@@ -157,44 +170,133 @@ _anfs_skill_yq_each() {
   for f in "$@"; do yq -r "$expr" "$f" 2>/dev/null || true; done
 }
 
+# The agents table, from the installed packages' meta.agent and meta.skills.project
+# (ppm_installed_meta: each its organisation's highest-priority source's): the ids, sorted, in
+# _ANFS_SKILL_AGENT_IDS (csv); each id's display name in _ANFS_SKILL_DISPLAY and back in
+# _ANFS_SKILL_ID_OF (the first package's, in the records' order); the agents that read the shared
+# copy in _ANFS_SKILL_SHARED. Built once per process for each set of installed packages (their
+# trackers' names, no fork to compare): a status for each skill of a list then reads arrays only.
+# anfs_skill_load builds it, so a caller that forks for each skill after a load has it.
+declare -gA _ANFS_SKILL_DISPLAY=() _ANFS_SKILL_ID_OF=() _ANFS_SKILL_SHARED=()
+_ANFS_SKILL_TABLE_KEY="-" _ANFS_SKILL_AGENT_IDS="" _ANFS_SKILL_SCANNED=false
+_anfs_skill_table() {
+  local REPLY key q v json="" id d u ids="" fd
+  local -a agents=()
+  local -A proj=()
+  _anfs_skill_ppm
+  ppm_installed_names; key="$REPLY"
+  [[ "$key" != "$_ANFS_SKILL_TABLE_KEY" ]] || return 0
+  _ANFS_SKILL_DISPLAY=() _ANFS_SKILL_ID_OF=() _ANFS_SKILL_SHARED=()
+  _ANFS_SKILL_TABLE_KEY="$key" _ANFS_SKILL_AGENT_IDS="" _ANFS_SKILL_SCANNED=false
+  [[ -n "$key" ]] || return 0
+  # the two reads side by side (each looks every installed package up in its sources)
+  exec {fd}< <(ppm_installed_meta skills.project 2>/dev/null)
+  mapfile -t agents < <(ppm_installed_meta agent 2>/dev/null)
+  while IFS=$'\t' read -r -u "$fd" q v; do
+    [[ -z "$q" || -z "$v" ]] || proj[$q]="$v"
+  done
+  exec {fd}<&-
+  for q in ${agents[@]+"${agents[@]}"}; do
+    v="${q#*$'\t'}" q="${q%%$'\t'*}"
+    [[ -n "$q" && -n "$v" ]] || continue
+    json+="${json:+,}{\"a\":$v,\"p\":${proj[$q]:-null}}"
+  done
+  [[ -n "$json" ]] || return 0
+  while IFS=$'\t' read -r u id d; do
+    [[ -n "$id" ]] || continue
+    _anfs_skill_table_add "$id" "$d" "$u"
+    ids+="$id"$'\n'
+  done < <(yq -p json -o yaml -r ".[] | .a as \$a | .p as \$p | $_ANFS_SKILL_ROWS" <<< "[$json]" 2>/dev/null)
+  _ANFS_SKILL_AGENT_IDS=$(sort -u <<< "$ids" | sed '/^$/d' | paste -sd, -)
+}
+
+# A row into the table: a name already there stays the first package's; shared when any says so
+_anfs_skill_table_add() {
+  [[ -z "$2" || -n "${_ANFS_SKILL_DISPLAY[$1]:-}" ]] || _ANFS_SKILL_DISPLAY[$1]="$2"
+  [[ -z "$2" || -n "${_ANFS_SKILL_ID_OF[$2]:-}" ]] || _ANFS_SKILL_ID_OF[$2]="$1"
+  [[ "$3" != true ]] || _ANFS_SKILL_SHARED[$1]=1
+}
+
+# A name the installed packages do not give: every source's packages, installed or not, once per
+# process (a harness being removed: ppm has dropped its tracker before psm and wsm unlink its
+# skills). Only for a display name or an id asked for, never for a status.
+_anfs_skill_table_scan() {
+  local id d u
+  $_ANFS_SKILL_SCANNED && return 0
+  _ANFS_SKILL_SCANNED=true
+  _anfs_skill_source_packages
+  while IFS=$'\t' read -r u id d; do
+    [[ -z "$id" ]] || _anfs_skill_table_add "$id" "$d" "$u"
+  done < <(_anfs_skill_yq_each "select(.meta.agent != null) | .meta.agent as \$a | .meta.skills.project as \$p | $_ANFS_SKILL_ROWS" ${_ANFS_SKILL_FILES[@]+"${_ANFS_SKILL_FILES[@]}"})
+}
+
+# Every source's packages/*/package.yml, into _ANFS_SKILL_FILES (none without sources.sh)
+_ANFS_SKILL_FILES=()
+_anfs_skill_source_packages() {
+  local f i
+  _ANFS_SKILL_FILES=()
+  declare -F gitsrc_collect >/dev/null || return 0
+  gitsrc_collect
+  for i in "${!GITSRC_NAMES[@]}"; do
+    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+    for f in "$REPLY"/packages/*/package.yml; do
+      [[ -f "$f" ]] && _ANFS_SKILL_FILES+=("$f")
+    done
+  done
+  return 0
+}
+
 # The agent ids of every installed ppm package that declares meta.agent, csv: each the installed
 # layer's (its organisation's), so a package a higher-priority source overrides is the installed one.
 anfs_skill_agents() {
-  _anfs_skill_meta_values agent | yq -p json -r '.[] | [.] | flatten | .[] | select(. != null)' 2>/dev/null |
-    sort -u | paste -sd, -
+  _anfs_skill_table
+  [[ -z "$_ANFS_SKILL_AGENT_IDS" ]] || printf '%s\n' "$_ANFS_SKILL_AGENT_IDS"
 }
 
-# `skills list --json` names agents by display name, the command line by id. An unknown id is 1,
-# so its skills are re-added rather than wrongly taken as there.
+anfs_skill_agents_reply() {
+  _anfs_skill_table
+  REPLY="$_ANFS_SKILL_AGENT_IDS"
+}
+
+# `skills list --json` names agents by display name, the command line by id: the harness package's
+# meta.agent says both. An unknown id, or one declared with no display name, is 1, so its skills are
+# re-added rather than wrongly taken as there.
 anfs_skill_display() {
   local REPLY
-  _anfs_skill_display_reply "$1" || return 1
+  anfs_skill_display_reply "$1" || return 1
   echo "$REPLY"
 }
 
-# The same into REPLY
-_anfs_skill_display_reply() {
-  case "$1" in
-    claude-code)     REPLY="Claude Code" ;;
-    opencode)        REPLY="OpenCode" ;;
-    pi)              REPLY="Pi" ;;
-    hermes-agent)    REPLY="Hermes Agent" ;;
-    antigravity)     REPLY="Antigravity" ;;
-    antigravity-cli) REPLY="Antigravity CLI" ;;
-    *)               return 1 ;;
-  esac
+anfs_skill_display_reply() {
+  [[ -n "$1" ]] || return 1
+  _anfs_skill_table
+  [[ -n "${_ANFS_SKILL_DISPLAY[$1]:-}" ]] || _anfs_skill_table_scan
+  [[ -n "${_ANFS_SKILL_DISPLAY[$1]:-}" ]] || return 1
+  REPLY="${_ANFS_SKILL_DISPLAY[$1]}"
 }
 
 anfs_skill_id() {
-  case "$1" in
-    "Claude Code")     echo claude-code ;;
-    OpenCode)          echo opencode ;;
-    Pi)                echo pi ;;
-    "Hermes Agent")    echo hermes-agent ;;
-    Antigravity)       echo antigravity ;;
-    "Antigravity CLI") echo antigravity-cli ;;
-    *)                 return 1 ;;
-  esac
+  local REPLY
+  anfs_skill_id_reply "$1" || return 1
+  echo "$REPLY"
+}
+
+anfs_skill_id_reply() {
+  [[ -n "$1" ]] || return 1
+  _anfs_skill_table
+  [[ -n "${_ANFS_SKILL_ID_OF[$1]:-}" ]] || _anfs_skill_table_scan
+  [[ -n "${_ANFS_SKILL_ID_OF[$1]:-}" ]] || return 1
+  REPLY="${_ANFS_SKILL_ID_OF[$1]}"
+}
+
+# Universal agents read the shared copy in .agents/skills themselves: the package declares it as
+# its project folder (meta.skills.project). The CLI's project-scope list can leave such an agent
+# out of a skill's agents (checked 2026-10-21, skills 1.7.4: packages/psm/AGENTS.md), so one counts
+# as installed when the copy is there.
+anfs_skill_universal() {
+  [[ -n "$1" ]] || return 1
+  _anfs_skill_table
+  [[ -n "${_ANFS_SKILL_SHARED[$1]:-}" ]]
 }
 
 # Skill names in a directory, one per line: every <name>/SKILL.md directly under it. Not -type f:
@@ -224,6 +326,8 @@ anfs_skill_is_local() {
 ANFS_SKILL_INSTALLED=""
 anfs_skill_load() {
   local json
+  # the agents table first: a prefetched list is still running meanwhile
+  _anfs_skill_table
   _anfs_skill_prefetch_take "$1"
   if [[ -n "${_ANFS_SKILL_PREFETCHED[$1]+x}" ]]; then
     json="${_ANFS_SKILL_PREFETCHED[$1]}"
@@ -296,25 +400,23 @@ _anfs_skill_row() {
   return 1
 }
 
-# Universal agents read the shared copy in .agents/skills themselves; the CLI's project-scope list
-# leaves Pi out of a skill's agents (checked 2026-10-21, skills 1.7.4), so one counts as installed
-# when the copy is there
-anfs_skill_universal() { [[ "$1" == opencode || "$1" == pi ]]; }
-
 # The path the CLI lists for <name> (after load)
 anfs_skill_path() {
   _anfs_skill_row "$1" || return 0
   printf '%s\n' "${_ANFS_SKILL_ROW[3]-}"
 }
 
+# The installed packages' table only (no scan): their agents are the ones a status asks about
 anfs_skill_has() {
-  local have agent path REPLY
+  local have agent path d
   _anfs_skill_row "$1" || return 1
   have="${_ANFS_SKILL_ROW[1]-}" path="${_ANFS_SKILL_ROW[3]-}"
+  _anfs_skill_table
   for agent in ${2//,/ }; do
-    _anfs_skill_display_reply "$agent" || return 1
-    [[ ",$have," != *",$REPLY,"* ]] || continue
-    anfs_skill_universal "$agent" || return 1
+    d="${_ANFS_SKILL_DISPLAY[$agent]:-}"
+    [[ -n "$d" ]] || return 1
+    [[ ",$have," != *",$d,"* ]] || continue
+    [[ -n "${_ANFS_SKILL_SHARED[$agent]:-}" ]] || return 1
     [[ "$path" == */.agents/skills/"$1" ]] || return 1
   done
 }
@@ -383,7 +485,7 @@ anfs_skill_sync_rows() {
 # agents with no known id is said. Returns 1 when the CLI failed.
 ANFS_SKILL_REMOVED=()
 anfs_skill_remove() {
-  local scope="$1" base n have d a ids="," lock=""
+  local scope="$1" base n have d ids="," lock="" REPLY
   shift
   ANFS_SKILL_REMOVED=()
   [[ $# -gt 0 ]] || return 0
@@ -400,9 +502,9 @@ anfs_skill_remove() {
     local known=false
     while IFS= read -r d; do
       [[ -n "$d" ]] || continue
-      if a=$(anfs_skill_id "$d"); then
+      if anfs_skill_id_reply "$d"; then
         known=true
-        [[ "$ids" == *",$a,"* ]] || ids+="$a,"
+        [[ "$ids" == *",$REPLY,"* ]] || ids+="$REPLY,"
       else
         anfs_warn "$n stays for $d: no known agent id for it"
       fi
@@ -502,16 +604,8 @@ _anfs_skill_folders() {
 }
 
 anfs_skill_agent_folders() {
-  local f i
-  local -a files=()
-  gitsrc_collect
-  for i in "${!GITSRC_NAMES[@]}"; do
-    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
-    for f in "$REPLY"/packages/*/package.yml; do
-      [[ -f "$f" ]] && files+=("$f")
-    done
-  done
-  ANFS_SKILL_ID="$1" ANFS_SKILL_SCOPE="$2" _anfs_skill_yq_each 'select([.meta.agent] | flatten | any_c(. == strenv(ANFS_SKILL_ID))) | [.meta.skills[strenv(ANFS_SKILL_SCOPE)]] | flatten | .[] | select(. != null)' "${files[@]}" \
+  _anfs_skill_source_packages
+  ANFS_SKILL_ID="$1" ANFS_SKILL_SCOPE="$2" _anfs_skill_yq_each "select($_ANFS_SKILL_IDS | any_c(. == strenv(ANFS_SKILL_ID))) | [.meta.skills[strenv(ANFS_SKILL_SCOPE)]] | flatten | .[] | select(. != null)" ${_ANFS_SKILL_FILES[@]+"${_ANFS_SKILL_FILES[@]}"} \
     | awk 'NF && !seen[$0]++'
 }
 

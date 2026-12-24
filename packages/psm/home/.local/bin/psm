@@ -180,8 +180,10 @@ TOPIC
 
 topic_harnesses() {
   cat <<'TOPIC'
-A package with meta.agent is an agent npx installs for; its meta.skills.user
-names the folder psm links source skills into too.
+A package with meta.agent is an agent npx installs for: a map of its ids to
+the names skills list shows (agent: {<id>: <display name>}). Its
+meta.skills.user names the folder psm links source skills into too; one whose
+meta.skills.project is .agents/skills reads npx's shared copy itself.
 TOPIC
 }
 
@@ -197,7 +199,8 @@ require_cli() { anfs_skill_require || exit 69; }
 skills_cli() { anfs_skill_cli -g "$@"; }
 
 _installed_agents() { anfs_skill_agents; }
-_agent_display() { anfs_skill_display "$1"; }
+# The CLI's display name for an agent id, into REPLY (the harness package's meta.agent)
+_agent_display() { anfs_skill_display_reply "$1"; }
 _abbreviate() { anfs_display "$1"; }
 
 # --- The record -----------------------------------------------------------------------------
@@ -725,7 +728,8 @@ cmd_agent_remove() {
   anfs_skill_require 2>/dev/null || return 0
   _load_installed
   for id in "$@"; do
-    display=$(_agent_display "$id") || { warn "unknown agent '$id'"; failed=$((failed + 1)); continue; }
+    _agent_display "$id" || { warn "unknown agent '$id'"; failed=$((failed + 1)); continue; }
+    display="$REPLY"
     names=()
     while IFS='|' read -r name agents source _path; do
       [[ -n "$name" && ",$agents," == *",$display,"* ]] && names+=("$name")
@@ -744,7 +748,8 @@ cmd_agent_remove() {
   LOADED=false
   _load_installed
   for id in "$@"; do
-    display=$(_agent_display "$id") || continue
+    _agent_display "$id" || continue
+    display="$REPLY"
     if awk -F'|' -v d="$display" '{ n = split($2, a, ","); for (i = 1; i <= n; i++) if (a[i] == d) f = 1 } END { exit !f }' <<< "$INSTALLED"; then
       echo "note   $id reads the shared ~/.agents/skills directly; its skills stay with the other agents'"
     fi

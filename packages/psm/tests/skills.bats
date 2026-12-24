@@ -35,10 +35,10 @@ STUB
   export SKILLS_LOG="$T/skills.log" NPX_RAN="$T/npx.ran" PATH="$T/bin:$PATH"
   REC="$XDG_STATE_HOME/psm/skills.yml"
 
-  # Installed harness packages: ai/claude (claude-code, its own folder) and ai/pi (reads .agents)
+  # Installed harness packages: ai/acme (acme-agent, its own folder) and ai/widget (reads .agents)
   source_dir ai
-  harness claude claude-code '~/.claude/skills' .claude/skills
-  harness pi pi '~/.agents/skills' .agents/skills
+  harness acme '{acme-agent: Acme Agent}' '~/.acme/skills' .acme/skills
+  harness widget '{widget-agent: Widget Agent}' '~/.agents/skills' .agents/skills
 }
 
 # An organisation <org> (resolve: auto) whose default source is at $T/srcs/<org>, listed (with an
@@ -49,7 +49,7 @@ source_dir() {
   { [[ -s "$HOME/.config/anfs/machine.yml" ]] || echo organizations: > "$HOME/.config/anfs/machine.yml"; printf '  %s: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$1" "${2:-$T/srcs/$1}" >> "$HOME/.config/anfs/machine.yml"; }
 }
 
-# An installed ppm package ai/<pkg>: meta.agent <id>, meta.skills {user, project}
+# An installed ppm package ai/<pkg>: meta.agent <map of id: display name>, meta.skills {user, project}
 harness() {
   mkdir -p "$T/srcs/ai/packages/$1" "$XDG_STATE_HOME/ppm/installed/ai"
   printf 'meta:\n  agent: %s\n  skills:\n    user: %s\n    project: %s\n' "$2" "$3" "$4" > "$T/srcs/ai/packages/$1/package.yml"
@@ -71,13 +71,13 @@ psm() { "$PSM" "$@"; }
   [ -L "$HOME/.agents/skills/hello" ]
   [[ "$(readlink "$HOME/.agents/skills/hello")" != /* ]]
   [ "$(cd -P "$HOME/.agents/skills/hello" && pwd)" = "$T/srcs/acme/skills/hello" ]
-  [ "$(cd -P "$HOME/.claude/skills/hello" && pwd)" = "$T/srcs/acme/skills/hello" ]
-  [ ! -e "$HOME/.pi" ]   # pi's folder is the shared one: nothing more
+  [ "$(cd -P "$HOME/.acme/skills/hello" && pwd)" = "$T/srcs/acme/skills/hello" ]
+  [ ! -e "$HOME/.widget" ]   # widget-agent's folder is the shared one: nothing more
   [ ! -s "$SKILLS_LOG" ]    # never the skills CLI
   [ "$(yq -r '.skills[0] | [.address, .name, .how, .scope, (.by | join(","))] | join(" ")' "$REC")" = "acme/hello hello link user manual" ]
   # live: a file added to the skill is there at once
   echo more > "$T/srcs/acme/skills/hello/extra.md"
-  [ -f "$HOME/.claude/skills/hello/extra.md" ]
+  [ -f "$HOME/.acme/skills/hello/extra.md" ]
 }
 
 @test "__skill_md: the SKILL.md of the skill at a directory, recorded or not; none is 1" {
@@ -110,8 +110,8 @@ psm() { "$PSM" "$@"; }
   run psm add owner/repo:one other/repo
   [ "$status" -eq 0 ]
   run cat "$SKILLS_LOG"
-  [ "${lines[0]}" = "add owner/repo -g -y -s one -a claude-code -a pi" ]
-  [ "${lines[1]}" = "add other/repo -g -y -s * -a claude-code -a pi" ]
+  [ "${lines[0]}" = "add owner/repo -g -y -s one -a acme-agent -a widget-agent" ]
+  [ "${lines[1]}" = "add other/repo -g -y -s * -a acme-agent -a widget-agent" ]
   [ "$(yq -r '[.skills[] | .address + "=" + .how + "=" + .name] | join(" ")' "$REC")" = "owner/repo:one=npx=one other/repo=npx=*" ]
 }
 
@@ -175,10 +175,10 @@ psm() { "$PSM" "$@"; }
   mkdir -p "$HOME/.agents/skills/hello" "$HOME/.agents/skills/mine"
   echo copy > "$HOME/.agents/skills/hello/SKILL.md"
   echo own > "$HOME/.agents/skills/mine/SKILL.md"
-  export SKILLS_LIST='[{"name":"hello","agents":["Claude Code","Pi"],"source":"","path":"'"$HOME"'/.agents/skills/hello"}]'
+  export SKILLS_LIST='[{"name":"hello","agents":["Acme Agent","Widget Agent"],"source":"","path":"'"$HOME"'/.agents/skills/hello"}]'
   run psm add acme/hello
   [ "$status" -eq 0 ]
-  [ "$(cat "$SKILLS_LOG")" = "remove hello -g -y -a claude-code pi" ]
+  [ "$(cat "$SKILLS_LOG")" = "remove hello -g -y -a acme-agent widget-agent" ]
   [ "$(cd -P "$HOME/.agents/skills/hello" && pwd)" = "$T/srcs/acme/skills/hello" ]
   run psm add acme/mine
   [ "$status" -ne 0 ]
@@ -190,8 +190,8 @@ psm() { "$PSM" "$@"; }
 @test "a harness folder that is a link to ~/.agents/skills gets no second link" {
   source_dir acme
   skill acme hello
-  mkdir -p "$HOME/.agents/skills" "$HOME/.claude"
-  ln -s ../.agents/skills "$HOME/.claude/skills"
+  mkdir -p "$HOME/.agents/skills" "$HOME/.acme"
+  ln -s ../.agents/skills "$HOME/.acme/skills"
   run psm add acme/hello
   [ "$status" -eq 0 ]
   [ -L "$HOME/.agents/skills/hello" ]
@@ -208,7 +208,7 @@ psm() { "$PSM" "$@"; }
   [[ "${lines[0]}" == "SKILL"*"STATUS"*"HOW"*"BY" ]]
   run psm ls --json
   [ "$(yq -p json -r '.[0] | [.skill, .status, .how, .by] | join(" ")' <<< "$output")" = "acme/hello ok link manual" ]
-  rm "$HOME/.claude/skills/hello"
+  rm "$HOME/.acme/skills/hello"
   [ "$(psm ls --json | yq -p json -r '.[0].status')" = partial ]
   rm "$HOME/.agents/skills/hello"
   mkdir "$HOME/.agents/skills/hello"
@@ -238,7 +238,7 @@ psm() { "$PSM" "$@"; }
   [[ "$output" == *"keep   acme/hello: still asked for by stack:acme/base"* ]]
   run psm rm -y --by stack:acme/base acme/hello
   [ "$status" -eq 0 ]
-  [ ! -e "$HOME/.agents/skills/hello" ] && [ ! -e "$HOME/.claude/skills/hello" ]
+  [ ! -e "$HOME/.agents/skills/hello" ] && [ ! -e "$HOME/.acme/skills/hello" ]
   [ "$(yq -r '.skills | length' "$REC")" = 0 ]
   [ -f "$T/srcs/acme/skills/hello/SKILL.md" ]   # the source is never touched
 }
@@ -246,12 +246,12 @@ psm() { "$PSM" "$@"; }
 @test "remove: an npx skill goes through npx with -a, never unscoped; an unrecorded npx skill too" {
   psm add owner/repo:one >/dev/null
   : > "$SKILLS_LOG"
-  export SKILLS_LIST='[{"name":"one","agents":["Claude Code"],"source":"owner/repo"},{"name":"hand","agents":["Pi"]}]'
+  export SKILLS_LIST='[{"name":"one","agents":["Acme Agent"],"source":"owner/repo"},{"name":"hand","agents":["Widget Agent"]}]'
   run psm rm -y owner/repo:one hand
   [ "$status" -eq 0 ]
   run cat "$SKILLS_LOG"
-  [ "${lines[0]}" = "remove one -g -y -a claude-code" ]
-  [ "${lines[1]}" = "remove hand -g -y -a pi" ]
+  [ "${lines[0]}" = "remove one -g -y -a acme-agent" ]
+  [ "${lines[1]}" = "remove hand -g -y -a widget-agent" ]
 }
 
 @test "show: the record, each link and its state, the SKILL.md; by address, asked address or name" {
@@ -262,9 +262,9 @@ psm() { "$PSM" "$@"; }
   run psm show hello --json
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '[.skill, .status, .how, (.by | join(",")), .name] | join(" ")' <<< "$output")" = "acme/hello ok link stack:acme/base hello" ]
-  [ "$(yq -p json -r '.links | map(.path + "=" + .state) | join(" ")' <<< "$output")" = "$HOME/.agents/skills/hello=ok $HOME/.claude/skills/hello=ok" ]
+  [ "$(yq -p json -r '.links | map(.path + "=" + .state) | join(" ")' <<< "$output")" = "$HOME/.agents/skills/hello=ok $HOME/.acme/skills/hello=ok" ]
   [[ "$(yq -p json -r '.skill_md' <<< "$output")" == *"name: hello"* ]]
-  rm "$HOME/.claude/skills/hello"
+  rm "$HOME/.acme/skills/hello"
   run psm show acme/hello --json
   [ "$(yq -p json -r '.status + " " + (.links | map(.state) | join(","))' <<< "$output")" = "partial ok,missing" ]
   run psm show acme/hello
@@ -352,7 +352,7 @@ psm() { "$PSM" "$@"; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"moved  acme/hello -> beta/hello"* ]]
   [ "$(cd -P "$HOME/.agents/skills/hello" && pwd)" = "$T/srcs/beta/skills/hello" ]
-  [ "$(cd -P "$HOME/.claude/skills/hello" && pwd)" = "$T/srcs/beta/skills/hello" ]
+  [ "$(cd -P "$HOME/.acme/skills/hello" && pwd)" = "$T/srcs/beta/skills/hello" ]
   [ "$(yq -r '.skills[0] | .address + " " + (.by | join(","))' "$REC")" = "beta/hello stack:acme/base,manual" ]
   [ "$(psm ls --json | yq -p json -r '.[0].status')" = ok ]
   run psm prune -y
@@ -372,33 +372,33 @@ psm() { "$PSM" "$@"; }
 }
 
 @test "sync: links into a harness installed later; an npx address waits for an agent" {
-  rm "$XDG_STATE_HOME/ppm/installed/ai/claude.yml" "$XDG_STATE_HOME/ppm/installed/ai/pi.yml"
+  rm "$XDG_STATE_HOME/ppm/installed/ai/acme.yml" "$XDG_STATE_HOME/ppm/installed/ai/widget.yml"
   source_dir acme
   skill acme hello
   run psm add acme/hello owner/repo
   [ "$status" -eq 0 ]
   [[ "$output" == *"wait   owner/repo"* ]]
   [ ! -s "$SKILLS_LOG" ]
-  [ ! -e "$HOME/.claude/skills/hello" ]
+  [ ! -e "$HOME/.acme/skills/hello" ]
   [ "$(psm ls --json | yq -p json -r '.[] | select(.how == "npx") | .status')" = waiting ]
-  harness claude claude-code '~/.claude/skills' .claude/skills
+  harness acme '{acme-agent: Acme Agent}' '~/.acme/skills' .acme/skills
   run psm sync
   [ "$status" -eq 0 ]
-  [ -L "$HOME/.claude/skills/hello" ]
-  [ "$(cat "$SKILLS_LOG")" = "add owner/repo -g -y -s * -a claude-code" ]
+  [ -L "$HOME/.acme/skills/hello" ]
+  [ "$(cat "$SKILLS_LOG")" = "add owner/repo -g -y -s * -a acme-agent" ]
 }
 
 @test "agents remove: the harness's folder loses psm's links, the shared one keeps them" {
   source_dir acme
   skill acme hello
   psm add acme/hello >/dev/null
-  rm "$XDG_STATE_HOME/ppm/installed/ai/claude.yml"   # removed: ppm calls psm agent rm after
-  run psm agent remove -y claude-code
+  rm "$XDG_STATE_HOME/ppm/installed/ai/acme.yml"   # removed: ppm calls psm agent rm after
+  run psm agent remove -y acme-agent
   [ "$status" -eq 0 ]
-  [ ! -e "$HOME/.claude/skills/hello" ]
+  [ ! -e "$HOME/.acme/skills/hello" ]
   [ -L "$HOME/.agents/skills/hello" ]
-  # pi's folder is the shared one: removing pi keeps every link
-  run psm agent remove -y pi
+  # widget-agent's folder is the shared one: removing widget-agent keeps every link
+  run psm agent remove -y widget-agent
   [ -L "$HOME/.agents/skills/hello" ]
 }
 
@@ -410,7 +410,7 @@ psm() { "$PSM" "$@"; }
   psm add acme/hello acme/keep owner/repo >/dev/null
   rm -rf "$T/srcs/acme/skills/hello"
   : > "$SKILLS_LOG"
-  export SKILLS_LIST='[{"name":"stray","agents":["Pi"],"source":""},{"name":"x","agents":["Pi"],"source":"owner/repo"}]'
+  export SKILLS_LIST='[{"name":"stray","agents":["Widget Agent"],"source":""},{"name":"x","agents":["Widget Agent"],"source":"owner/repo"}]'
   run psm prune </dev/null
   [ "$status" -eq 77 ]
   [[ "$output" == *"dead        acme/hello: no source has hello (asked for by stack:acme/base,manual)"* ]]
@@ -421,14 +421,14 @@ psm() { "$PSM" "$@"; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"dead        acme/hello"* && "$output" == *"unrecorded  stray"* ]]
   [ ! -s "$SKILLS_LOG" ]
-  [ -L "$HOME/.agents/skills/hello" ] && [ -L "$HOME/.claude/skills/hello" ]
+  [ -L "$HOME/.agents/skills/hello" ] && [ -L "$HOME/.acme/skills/hello" ]
   [ "$(yq -r '[.skills[].address] | join(" ")' "$REC")" = "acme/hello acme/keep owner/repo" ]
   run psm prune -y
   [ "$status" -eq 0 ]
-  [ "$(cat "$SKILLS_LOG")" = "remove stray -g -y -a pi" ]
+  [ "$(cat "$SKILLS_LOG")" = "remove stray -g -y -a widget-agent" ]
   [ "$(yq -r '[.skills[].address] | join(" ")' "$REC")" = "acme/keep owner/repo" ]
-  [ ! -L "$HOME/.agents/skills/hello" ] && [ ! -L "$HOME/.claude/skills/hello" ]
-  [ -L "$HOME/.agents/skills/keep" ] && [ -L "$HOME/.claude/skills/keep" ]
+  [ ! -L "$HOME/.agents/skills/hello" ] && [ ! -L "$HOME/.acme/skills/hello" ]
+  [ -L "$HOME/.agents/skills/keep" ] && [ -L "$HOME/.acme/skills/keep" ]
   export SKILLS_LIST='[]'
   run psm prune -y
   [ "$output" = "Nothing to prune" ]
@@ -464,12 +464,12 @@ psm() { "$PSM" "$@"; }
   mkdir -p "$HOME/.keep/skills" "$HOME/agent/skills/a"
   echo keep > "$HOME/.keep/settings"
   echo mine > "$HOME/agent/skills/a/SKILL.md"
-  export SKILLS_LIST='[{"name":"a","agents":["Claude Code"]}]'
+  export SKILLS_LIST='[{"name":"a","agents":["Acme Agent"]}]'
   run psm implode -y
   [ "$status" -eq 0 ]
-  [ ! -e "$HOME/.agents/skills/hello" ] && [ ! -e "$HOME/.claude/skills/hello" ]
+  [ ! -e "$HOME/.agents/skills/hello" ] && [ ! -e "$HOME/.acme/skills/hello" ]
   [ ! -e "$XDG_STATE_HOME/psm" ]
-  [ "$(cat "$SKILLS_LOG")" = "remove a -g -y -a claude-code" ]
+  [ "$(cat "$SKILLS_LOG")" = "remove a -g -y -a acme-agent" ]
   [ -f "$HOME/.keep/settings" ]
   [ "$(cat "$HOME/agent/skills/a/SKILL.md")" = mine ]
   [ -f "$T/srcs/acme/skills/hello/SKILL.md" ]
@@ -477,7 +477,7 @@ psm() { "$PSM" "$@"; }
 
 @test "agents ls: AGENT, one per detected agent" {
   run psm agent ls --json
-  [ "$output" = '[{"agent":"claude-code"},{"agent":"pi"}]' ]
+  [ "$output" = '[{"agent":"acme-agent"},{"agent":"widget-agent"}]' ]
 }
 
 @test "the CLI is the skills program, never npx; without it, the install command and 69 (anfs-etut4)" {
@@ -508,8 +508,8 @@ callback() {
 }
 
 @test "callback: a gone package that declared no agent says nothing" {
-  callback package.installed ai/claude   # psm records the agents installed packages declare
-  [ "$(cat "$XDG_STATE_HOME/psm/agents")" = "$(printf '%s\n' claude-code pi)" ]
+  callback package.installed ai/acme   # psm records the agents installed packages declare
+  [ "$(cat "$XDG_STATE_HOME/psm/agents")" = "$(printf '%s\n' acme-agent widget-agent)" ]
   : > "$SKILLS_LOG"
   callback package.removed anfs/op       # its package.yml is gone (no source has it)
   [ ! -s "$T/said" ]
@@ -517,26 +517,26 @@ callback() {
 }
 
 @test "callback: a gone package whose agent no installed package declares names it, and the command" {
-  callback package.installed ai/claude
-  rm -rf "$T/srcs/ai/packages/pi" "$XDG_STATE_HOME/ppm/installed/ai/pi.yml"   # gone, then removed
-  callback package.removed ai/pi
-  [ "$(cat "$T/said")" = "pi: no installed package declares this agent now (ai/pi is gone); unlink its skills with: psm agent rm pi" ]
-  [ "$(cat "$XDG_STATE_HOME/psm/agents")" = claude-code ]
+  callback package.installed ai/acme
+  rm -rf "$T/srcs/ai/packages/widget" "$XDG_STATE_HOME/ppm/installed/ai/widget.yml"   # gone, then removed
+  callback package.removed ai/widget
+  [ "$(cat "$T/said")" = "widget-agent: no installed package declares this agent now (ai/widget is gone); unlink its skills with: psm agent rm widget-agent" ]
+  [ "$(cat "$XDG_STATE_HOME/psm/agents")" = acme-agent ]
 }
 
 @test "callback: a removed package with its package.yml still unlinks its agent, as before" {
-  callback package.installed ai/claude
+  callback package.installed ai/acme
   source_dir acme
   skill acme hello
   psm add acme/hello >/dev/null
-  rm "$XDG_STATE_HOME/ppm/installed/ai/claude.yml"
-  callback package.removed ai/claude
-  [ ! -e "$HOME/.claude/skills/hello" ]
+  rm "$XDG_STATE_HOME/ppm/installed/ai/acme.yml"
+  callback package.removed ai/acme
+  [ ! -e "$HOME/.acme/skills/hello" ]
   [ ! -s "$T/said" ]
-  [ "$(cat "$XDG_STATE_HOME/psm/agents")" = pi ]
+  [ "$(cat "$XDG_STATE_HOME/psm/agents")" = widget-agent ]
 }
 
-# anfs-9q1t: a plain ~/.claude/skills/<name> from before psm (an npx copy) in the way of the link.
+# anfs-9q1t: a plain ~/.acme/skills/<name> from before psm (an npx copy) in the way of the link.
 # A copy whose every file is a version the source's history has is moved into psm's backup and the
 # link made; anything else is left, saying why.
 git_source() {
@@ -547,8 +547,8 @@ git_source() {
   echo "old notes" > "$T/srcs/acme/skills/hello/notes.md"
   git -C "$T/srcs/acme" add -A && git -C "$T/srcs/acme" commit -qm v1
   # the copy is of v1
-  mkdir -p "$HOME/.claude/skills"
-  cp -R "$T/srcs/acme/skills/hello" "$HOME/.claude/skills/hello"
+  mkdir -p "$HOME/.acme/skills"
+  cp -R "$T/srcs/acme/skills/hello" "$HOME/.acme/skills/hello"
   echo "new notes" > "$T/srcs/acme/skills/hello/notes.md"
   git -C "$T/srcs/acme" commit -qam v2
 }
@@ -557,27 +557,27 @@ git_source() {
   git_source
   run psm install acme/hello
   [ "$status" -eq 0 ]
-  [[ "$output" == *"backup"*"~/.claude/skills/hello"*"a copy of acme/hello from before psm"* ]]
-  [ "$(cd -P "$HOME/.claude/skills/hello" && pwd)" = "$T/srcs/acme/skills/hello" ]
+  [[ "$output" == *"backup"*"~/.acme/skills/hello"*"a copy of acme/hello from before psm"* ]]
+  [ "$(cd -P "$HOME/.acme/skills/hello" && pwd)" = "$T/srcs/acme/skills/hello" ]
   local b
-  b=$(find "$XDG_STATE_HOME/psm/backup" -path '*/.claude/skills/hello/notes.md')
+  b=$(find "$XDG_STATE_HOME/psm/backup" -path '*/.acme/skills/hello/notes.md')
   [ "$(cat "$b")" = "old notes" ]
 }
 
 @test "a plain skill directory that is not a copy (a file changed, or one the source never had) is left, saying why" {
   git_source
-  echo "mine" >> "$HOME/.claude/skills/hello/notes.md"
+  echo "mine" >> "$HOME/.acme/skills/hello/notes.md"
   run psm install acme/hello
   [ "$status" -ne 0 ]
-  [[ "$output" == *"in the way of acme/hello"*"~/.claude/skills/hello"*"notes.md is not one of acme/hello's versions"* ]]
-  [ "$(tail -1 "$HOME/.claude/skills/hello/notes.md")" = mine ]
-  [ ! -L "$HOME/.claude/skills/hello" ]
-  git -C "$T/srcs/acme" show HEAD~1:skills/hello/notes.md > "$HOME/.claude/skills/hello/notes.md"
-  echo extra > "$HOME/.claude/skills/hello/extra.md"
+  [[ "$output" == *"in the way of acme/hello"*"~/.acme/skills/hello"*"notes.md is not one of acme/hello's versions"* ]]
+  [ "$(tail -1 "$HOME/.acme/skills/hello/notes.md")" = mine ]
+  [ ! -L "$HOME/.acme/skills/hello" ]
+  git -C "$T/srcs/acme" show HEAD~1:skills/hello/notes.md > "$HOME/.acme/skills/hello/notes.md"
+  echo extra > "$HOME/.acme/skills/hello/extra.md"
   run psm install acme/hello
   [ "$status" -ne 0 ]
   [[ "$output" == *"extra.md is not one of acme/hello's versions"* ]]
-  [ -f "$HOME/.claude/skills/hello/extra.md" ]
+  [ -f "$HOME/.acme/skills/hello/extra.md" ]
 }
 
 @test "completion: <org>/<name> from sources/<org>/<source>/skills, and the name; never the source's label" {

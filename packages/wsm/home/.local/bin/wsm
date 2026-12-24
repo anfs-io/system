@@ -2850,7 +2850,7 @@ _skills_cli_ok() {
 # The agents, once per run (lib/anfs/skill.sh: ppm's packages that declare meta.agent)
 AGENTS=""
 AGENTS_DONE=false
-_agents() { $AGENTS_DONE || { AGENTS=$(anfs_skill_agents); AGENTS_DONE=true; }; }
+_agents() { local REPLY; $AGENTS_DONE || { anfs_skill_agents_reply; AGENTS="$REPLY"; AGENTS_DONE=true; }; }
 
 # Install the skills space <id> declares into its directory. A path's skills are copied again every
 # run (they are the space's own, and edits arrive that way); a remote's when missing for an agent.
@@ -7343,7 +7343,8 @@ cmd___agents_rm() {
     _skills_cli_ok || return 0
     anfs_skill_load "$home"
     for agent in "$@"; do
-      display=$(anfs_skill_display "$agent") || { warn "unknown agent '$agent'"; continue; }
+      anfs_skill_display_reply "$agent" || { warn "unknown agent '$agent'"; continue; }
+      display="$REPLY"
       names=()
       for n in "${SK_NAMES[@]}"; do
         local have

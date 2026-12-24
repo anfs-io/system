@@ -328,8 +328,7 @@ meta_deps() {
 # for anfs/acme-vault: anfs setup's password managers); optional, the name otherwise.
 # `meta:` is ppm's but ppm never reads it: a free-form map for other packages to read, such as the
 # `meta.agent` anfs/psm syncs skills to (each skills-CLI id to its display name), or the
-# `meta.ui.plugin` the ui mounts. Put package
-# metadata there, not in a top-level key.
+# `meta.ui.plugin` the ui mounts. Put package metadata there, not in a top-level key.
 PPM_CORE_KEYS="version author title description depends platforms categories brew cask system meta onboard links files replaces"
 
 # Top-level keys of a package.yml that ppm does not own (each an error), one per line

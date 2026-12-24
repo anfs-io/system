@@ -46,12 +46,12 @@ STUB
   mkdir -p "$HOME/.local/state/ppm/installed/anfs"
   printf 'version: 1.2.3\nfiles: []\n' > "$HOME/.local/state/ppm/installed/anfs/pcm.yml"
   printf 'version: "0.4.0"\n' > "$HOME/.local/state/ppm/installed/anfs/widget.yml"
-  printf 'version: 2.0.0\n' > "$HOME/.local/state/ppm/installed/anfs/claude-code.yml"
-  # each installed package in the source that holds it (pcm, claude-code in anfs/kernel; widget in
+  printf 'version: 2.0.0\n' > "$HOME/.local/state/ppm/installed/anfs/acme-agent.yml"
+  # each installed package in the source that holds it (pcm, acme-agent in anfs/kernel; widget in
   # anfs/extensions), and gizmo, in anfs/extensions, not installed
-  mkdir -p "$SRC/anfs/kernel/packages/claude-code" "$SRC/anfs/kernel/packages/pcm" \
+  mkdir -p "$SRC/anfs/kernel/packages/acme-agent" "$SRC/anfs/kernel/packages/pcm" \
     "$SRC/anfs/extensions/packages/widget" "$SRC/anfs/extensions/packages/gizmo"
-  printf 'meta:\n  agent: claude-code\n' > "$SRC/anfs/kernel/packages/claude-code/package.yml"
+  printf 'meta:\n  agent: {acme-agent: Acme Agent}\n' > "$SRC/anfs/kernel/packages/acme-agent/package.yml"
   touch "$SRC/anfs/kernel/packages/pcm/package.yml" "$SRC/anfs/extensions/packages/widget/package.yml" \
     "$SRC/anfs/extensions/packages/gizmo/package.yml"
   for s in kernel extensions; do
@@ -798,7 +798,7 @@ skill_installed() {
 }
 
 @test "check, github, all ok: gh, its auth, both origins, the skill; exit 0" {
-  skill_installed '"Claude Code"'
+  skill_installed '"Acme Agent"'
   t bug check
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "$(printf 'report-to\tok\tgithub (default, ~/.config/anfs/anfs.env)')" ]
@@ -806,7 +806,7 @@ skill_installed() {
   [ "${lines[2]}" = "$(printf 'gh-auth\tok\tlogged in')" ]
   [ "${lines[3]}" = "$(printf 'origin anfs/kernel\tok\tacme/core')" ]
   [ "${lines[4]}" = "$(printf 'origin anfs/extensions\tok\tacme/stack')" ]
-  [ "${lines[5]}" = "$(printf 'skill\tok\tanfs-bug-report: installed for Claude Code')" ]
+  [ "${lines[5]}" = "$(printf 'skill\tok\tanfs-bug-report: installed for Acme Agent')" ]
   grep -qx 'auth status' "$T/gh.log"
   grep -q 'list -g --json' "$T/skills.log"
 }
@@ -823,21 +823,21 @@ skill_installed() {
 }
 
 @test "check: a linked skill (psm, a source's) is judged by its links, not the skills CLI: ok, then not in a harness's folder" {
-  mkdir -p "$SRC/anfs/kernel/skills/anfs-bug-report" "$HOME/.agents/skills" "$HOME/.claude/skills"
+  mkdir -p "$SRC/anfs/kernel/skills/anfs-bug-report" "$HOME/.agents/skills" "$HOME/.acme-agent/skills"
   echo s > "$SRC/anfs/kernel/skills/anfs-bug-report/SKILL.md"
-  printf 'meta:\n  agent: claude-code\n  skills: {user: ~/.claude/skills}\n' > "$SRC/anfs/kernel/packages/claude-code/package.yml"
+  printf 'meta:\n  agent: {acme-agent: Acme Agent}\n  skills: {user: ~/.acme-agent/skills}\n' > "$SRC/anfs/kernel/packages/acme-agent/package.yml"
   ln -s "$SRC/anfs/kernel/skills/anfs-bug-report" "$HOME/.agents/skills/anfs-bug-report"
-  ln -s "$SRC/anfs/kernel/skills/anfs-bug-report" "$HOME/.claude/skills/anfs-bug-report"
+  ln -s "$SRC/anfs/kernel/skills/anfs-bug-report" "$HOME/.acme-agent/skills/anfs-bug-report"
   t bug check
   [[ "$output" == *"skill"$'\t'"ok"$'\t'"anfs-bug-report: linked for every harness"* ]]
   not grep -q 'list -g --json' "$T/skills.log"
-  rm "$HOME/.claude/skills/anfs-bug-report"
+  rm "$HOME/.acme-agent/skills/anfs-bug-report"
   t bug check
   [[ "$output" == *"skill"$'\t'"fail"$'\t'"anfs-bug-report: linked, not in every harness's folder (psm sync)"* ]]
 }
 
 @test "check, github: no gh on PATH" {
-  skill_installed '"Claude Code"'
+  skill_installed '"Acme Agent"'
   # the system's directories, without any gh
   mkdir -p "$T/nogh"
   for d in ${SYSPATH//:/ }; do
@@ -854,7 +854,7 @@ skill_installed() {
 }
 
 @test "check, a file: writable or to be created is ok; one that cannot be written is a fail" {
-  skill_installed '"Claude Code"'
+  skill_installed '"Acme Agent"'
   to_file
   t bug check
   [ "$status" -eq 0 ]
@@ -872,15 +872,15 @@ skill_installed() {
 }
 
 @test "check: the skill on some agents only is a fail (partial); --json is the rows" {
-  printf 'version: 1.0.0\n' > "$HOME/.local/state/ppm/installed/anfs/pi.yml"
-  mkdir -p "$SRC/anfs/kernel/packages/pi"
-  printf 'meta:\n  agent: pi\n' > "$SRC/anfs/kernel/packages/pi/package.yml"
-  skill_installed '"Claude Code"'
+  printf 'version: 1.0.0\n' > "$HOME/.local/state/ppm/installed/anfs/acme-universal.yml"
+  mkdir -p "$SRC/anfs/kernel/packages/acme-universal"
+  printf 'meta:\n  agent: {zz-universal: ZZ Universal}\n  skills: {project: .agents/skills}\n' > "$SRC/anfs/kernel/packages/acme-universal/package.yml"
+  skill_installed '"Acme Agent"'
   # the universal agent counts only with the shared copy; the stub's path is elsewhere
   sed -i.bak 's#/.agents/skills/#/elsewhere/#' "$T/skills.json"
   t bug check
   [ "$status" -eq 1 ]
-  [[ "$output" == *"skill"$'\t'"fail"$'\t'"anfs-bug-report: installed for Claude Code, not every agent (psm sync)"* ]]
+  [[ "$output" == *"skill"$'\t'"fail"$'\t'"anfs-bug-report: installed for Acme Agent, not every agent (psm sync)"* ]]
   t --json bug check
   [ "$status" -eq 1 ]
   [[ "$output" == '[{"check":"report-to","status":"ok","detail":"github (default, ~/.config/anfs/anfs.env)"}'* ]]

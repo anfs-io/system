@@ -1417,6 +1417,13 @@ CLI's `add`, Homebrew's `skills` formula run directly, never npx itself (anfs-et
   beside `meta.agent`; a folder that is, or links to, the shared one gets nothing more). Editing it
   in the source changes every install at once. **Live means the checkout's branch**: work on a
   skill in a worktree; it changes everywhere when merged.
+- **npx's agents are the harness packages'**: `meta.agent` maps each skills-CLI id (what `add -a`
+  takes) to its display name (what `list --json` says), `agent: {claude-code: Claude Code}`; one
+  id or a list is ids with no display name, whose skills are always re-added. An agent whose
+  `meta.skills.project` is the shared `.agents/skills` reads the CLI's copy itself, so a skill
+  there counts as installed for it though the CLI's project list leaves it out. skill.sh reads
+  both from the installed packages once per process (`_anfs_skill_table`; every source's packages
+  for a name they lack, as for a harness being removed): core names no harness.
 - **Who asks sets the scope**: the person, everywhere, through a stack's `skills:` (in their user
   source; `stm install` runs `psm install --by stack:<org>/<stack>`); by hand on this machine, `psm add`; a space,
   its `space.yml` `skills:` (wsm, below). A space never asks for a user-scope skill.
@@ -5274,8 +5281,9 @@ distro/lib/anfs/     what every tool sources
                # unset, complete_setting, complete_assignment), anfs_config_rows <tool>. A tool that
                # ships <tool>.env calls it among its declarations; stack's tools when core has it
   skill.sh     # agent skills through the skills CLI (Homebrew's `skills`, never npx) with a
-               # scope, -g or a directory: anfs_skill_cli, _require, _agents (ppm's meta.agent),
-               # _package_agents, _display/_id, _dir_skills, _load, _has, _status, _sync_rows,
+               # scope, -g or a directory: anfs_skill_cli, _require, _agents (ppm's meta.agent's
+               # ids), _package_agents, _display/_id (meta.agent's display names: a table built once
+               # per process), _universal, _dir_skills, _load, _has, _status, _sync_rows,
                # _remove (never unscoped: -a for the agents a skill is on, then the shared
                # .agents/skills copy and lock entry; an unscoped remove sweeps ~/agent/skills/<name>,
                # a project's skills/<name>), _remove_for, _unlink. psm runs it with -g, wsm with a

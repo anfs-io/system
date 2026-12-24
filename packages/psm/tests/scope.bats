@@ -34,10 +34,10 @@ STUB
   export SKILLS_LOG="$T/skills.log" NPX_RAN="$T/npx.ran" PATH="$T/bin:$PATH"
   REC="$XDG_STATE_HOME/psm/skills.yml"
 
-  # Installed harness packages: ai/claude (claude-code, its own folder) and ai/pi (reads .agents)
+  # Installed harness packages: ai/acme (acme-agent, its own folder) and ai/widget (reads .agents)
   source_dir ai
-  harness claude claude-code '~/.claude/skills' .claude/skills
-  harness pi pi '~/.agents/skills' .agents/skills
+  harness acme '{acme-agent: Acme Agent}' '~/.acme/skills' .acme/skills
+  harness widget '{widget-agent: Widget Agent}' '~/.agents/skills' .agents/skills
 }
 
 # An organisation <org> (resolve: auto) whose default source is at $T/srcs/<org>, listed (with an
@@ -48,7 +48,7 @@ source_dir() {
   { [[ -s "$HOME/.config/anfs/machine.yml" ]] || echo organizations: > "$HOME/.config/anfs/machine.yml"; printf '  %s: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$1" "${2:-$T/srcs/$1}" >> "$HOME/.config/anfs/machine.yml"; }
 }
 
-# An installed ppm package ai/<pkg>: meta.agent <id>, meta.skills {user, project}
+# An installed ppm package ai/<pkg>: meta.agent <map of id: display name>, meta.skills {user, project}
 harness() {
   mkdir -p "$T/srcs/ai/packages/$1" "$XDG_STATE_HOME/ppm/installed/ai"
   printf 'meta:\n  agent: %s\n  skills:\n    user: %s\n    project: %s\n' "$2" "$3" "$4" > "$T/srcs/ai/packages/$1/package.yml"
