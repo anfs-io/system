@@ -170,6 +170,42 @@ _anfs_cell() {
   esac
 }
 
+# The JSON form's awk: rows on stdin (fields split on ANFS_US), keys and types (string, list,
+# number, bool, object) one a line in ANFS_TABLE_KEYS_ and ANFS_TABLE_TYPES_; a value not of its
+# type is said on stderr as _anfs_table_err says it (ANFS_TABLE_TOOL_), and exit 70
+# shellcheck disable=SC2016
+_ANFS_TABLE_AWK_JSON='
+function js(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/\t/, "\\t", s); gsub(/\r/, "\\r", s); return "\"" s "\"" }
+function bad(m) { printf "\n" ; print ENVIRON["ANFS_TABLE_TOOL_"] ": anfs_table: " m > "/dev/stderr"; err = 1; exit 70 }
+BEGIN {
+  nk = split(ENVIRON["ANFS_TABLE_KEYS_"], key, "\n") - 1; split(ENVIRON["ANFS_TABLE_TYPES_"], type, "\n")
+  for (j = 1; j <= nk; j++) qk[j] = js(key[j]) ":"
+  printf "["; nr = 0
+}
+{
+  printf "%s{", (nr++ ? "," : "")
+  for (j = 1; j <= nk; j++) {
+    v = (j <= NF ? $j : ""); t = type[j]
+    if (t == "list") {
+      n = split(v, it, /[ \t]+/); l = ""; m = 0
+      for (k = 1; k <= n; k++) if (it[k] != "") l = l (m++ ? "," : "") js(it[k])
+      v = "[" l "]"
+    } else if (v == "") v = "null"
+    else if (t == "number") { if (v !~ /^-?(0|[1-9][0-9]*)([.][0-9]+)?$/) bad(key[j] "# is a number, not '"'"'" v "'"'"'") }
+    else if (t == "object") { if (v !~ /^[{].*[}]$/) bad(key[j] "{} is a JSON object, not '"'"'" v "'"'"'") }
+    else if (t == "bool") {
+      b = tolower(v)
+      if (b == "true" || b == "yes" || b == "1") v = "true"
+      else if (b == "false" || b == "no" || b == "0") v = "false"
+      else bad(key[j] "? is true or false, not '"'"'" v "'"'"'")
+    } else v = js(v)
+    printf "%s%s%s", (j > 1 ? "," : ""), qk[j], v
+  }
+  printf "}"
+}
+END { if (!err) print "]" }
+'
+
 anfs_table() {
   local -a heads keys rows f widths items
   local form="${ANFS_TABLE:-}" i j k row line n cell pad color="" status=-1
@@ -210,43 +246,12 @@ anfs_table() {
   done
 
   if [[ "$form" == json ]]; then
-    printf '['
-    for i in "${!rows[@]}"; do
-      IFS="$ANFS_US" read -ra f <<< "${rows[$i]}" || true
-      (( i == 0 )) || printf ','
-      printf '{'
-      for j in "${!keys[@]}"; do
-        (( j == 0 )) || printf ','
-        _anfs_json_str "${keys[$j]%\[\]}"
-        printf ':'
-        if [[ "${jt[$j]}" == list ]]; then
-          read -ra items <<< "${f[$j]:-}"
-          printf '['
-          for k in "${!items[@]}"; do
-            (( k == 0 )) || printf ','
-            _anfs_json_str "${items[$k]}"
-          done
-          printf ']'
-        elif [[ -z "${f[$j]:-}" ]]; then printf 'null'
-        elif [[ "${jt[$j]}" == number ]]; then
-          [[ "${f[$j]}" =~ ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$ ]] ||
-            _anfs_table_err "${keys[$j]}# is a number, not '${f[$j]}'"
-          printf '%s' "${f[$j]}"
-        elif [[ "${jt[$j]}" == object ]]; then
-          [[ "${f[$j]}" == "{"*"}" ]] || _anfs_table_err "${keys[$j]}{} is a JSON object, not '${f[$j]}'"
-          printf '%s' "${f[$j]}"
-        elif [[ "${jt[$j]}" == bool ]]; then
-          case "${f[$j],,}" in
-            true|yes|1) printf true ;;
-            false|no|0) printf false ;;
-            *) _anfs_table_err "${keys[$j]}? is true or false, not '${f[$j]}'" ;;
-          esac
-        else _anfs_json_str "${f[$j]}"
-        fi
-      done
-      printf '}'
-    done
-    printf ']\n'
+    # one awk for every row (a long list is thousands of fields): the same JSON the types say
+    local ks="" ts=""
+    [[ ${#rows[@]} -gt 0 ]] || { printf '[]\n'; return 0; }
+    for j in "${!keys[@]}"; do ks+="${keys[$j]%\[\]}"$'\n' ts+="${jt[$j]}"$'\n'; done
+    printf '%s\n' ${rows[@]+"${rows[@]}"} | ANFS_TABLE_KEYS_="$ks" ANFS_TABLE_TYPES_="$ts" \
+      ANFS_TABLE_TOOL_="${CLI_TOOL:-${0##*/}}" LC_ALL=C awk -v FS="$ANFS_US" "$_ANFS_TABLE_AWK_JSON" || exit 70
     return 0
   fi
   if [[ ${#rows[@]} -eq 0 ]]; then
@@ -255,15 +260,19 @@ anfs_table() {
   fi
 
   if [[ "$form" == tsv ]]; then
-    for row in "${rows[@]}"; do
-      IFS="$ANFS_US" read -ra f <<< "$row" || true
-      line=""
-      for (( j = 0; j < n; j++ )); do
-        _anfs_cell "${f[$j]:-}"
-        line+="${line:+$'\t'}$REPLY"
-      done
-      printf '%s\n' "$line"
-    done
+    # one awk for every row: each cell as _anfs_cell shows it (- for empty, ~ for HOME)
+    # shellcheck disable=SC2016
+    printf '%s\n' "${rows[@]}" | ANFS_TABLE_HOME_="$HOME" LC_ALL=C awk -v FS="$ANFS_US" -v n="$n" '
+      BEGIN { h = ENVIRON["ANFS_TABLE_HOME_"]; hl = length(h) }
+      { line = ""
+        for (j = 1; j <= n; j++) {
+          c = (j <= NF ? $j : "")
+          if (c == "") c = "-"
+          else if (c == h) c = "~"
+          else if (hl && substr(c, 1, hl + 1) == h "/") c = "~" substr(c, hl + 1)
+          line = line (j > 1 ? "\t" : "") c
+        }
+        print line }'
     return 0
   fi
 

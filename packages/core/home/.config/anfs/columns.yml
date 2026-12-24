@@ -38,6 +38,7 @@ rows:
   - BUG
   - CATEGORY
   - CHECK
+  - COMMIT
   - DECISION
   - DOCUMENT
   - ENTRY
@@ -188,6 +189,7 @@ columns:
   - RANK
   - READS
   - REASON
+  - RECORDS
   - REGISTER
   - REMOTE
   - RENEWED

@@ -671,7 +671,8 @@ SH
   mapped_tool
   run "$BIN/pcm" __schema
   [ "$status" -eq 0 ]
-  json=$output
+  # its own methods (the git group's, every tool's, are git-api.bats')
+  json=$(jq -c '.methods |= map(select(.name | test("[.]git[.]") | not))' <<< "$output")
   q() { printf '%s' "$json" | yq -p json -o json -I0 "$1"; }
   [ "$(q '[.tool, .version, .summary, .description]')" = '["pcm","0.3.0","containers: the services","What more there is."]' ]
   [ "$(q '[.methods[].name]')" = '["pcm.list","pcm.show","pcm.up","pcm.exec","pcm.down","pcm.path"]' ]
@@ -782,7 +783,7 @@ SH
   # every method is stable or experimental: the API's own and anfs's experimental, pcm path stable
   [ "$(q '[.result.methods[] | select(.["x-anfs-stability"] != "experimental" and .["x-anfs-stability"] != "stable")] | length')" = 0 ]
   [ "$(q '[.result.methods[] | select(.["x-anfs-stability"] == "stable") | .name]')" = '["pcm.path"]' ]
-  [ "$(q '[.result.methods[] | select(.name | test("^pcm\\.")) | [.name, .["x-anfs-grant"]]]')" = '[["pcm.list","read"],["pcm.show","read"],["pcm.up","write"],["pcm.exec","write"],["pcm.down","write"],["pcm.path","read"]]' ]
+  [ "$(q '[.result.methods[] | select(.name | test("^pcm\\.")) | select(.name | test("[.]git[.]") | not) | [.name, .["x-anfs-grant"]]]')" = '[["pcm.list","read"],["pcm.show","read"],["pcm.up","write"],["pcm.exec","write"],["pcm.down","write"],["pcm.path","read"]]' ]
   [ "$(q '[.result.methods[] | select(.name == "ppm.install" or .name == "ppm.list") | .["x-anfs-grant"]]')" = '["read","write"]' ]
   [ "$(q '.result.methods[] | select(.name == "pcm.up") | .params[-1].name')" = '"streaming"' ]
   # what is refused is left out: anfs rpc, implode, anfs's names for the tools

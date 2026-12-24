@@ -1044,6 +1044,8 @@ _tc_detail() {
   _tc_run "$bin" __summaries
   while IFS=$'\t' read -r -d '' name _; do
     [[ "$name" =~ (^|\ )(show|info|status)$ && -z "${tables[$name]:-}" ]] || continue
+    # the git group's are core's, in every tool (git-api.bats checks them)
+    [[ "$name" != "git "* ]] || continue
     views+=("$name")
     [[ -n "${details[$name]:-}" ]] || missing+=("$name")
   done < "$_TC_T/out"

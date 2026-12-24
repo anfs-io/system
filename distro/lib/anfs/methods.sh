@@ -465,8 +465,10 @@ cli_grant() {
   done
   w1="${words[0]:-}" w2="${words[1]:-}"
   if [[ -z "$w1" || "$w1" == help ]]; then printf 'read\0\0'; return 0; fi
-  _cli_find "$w1" "$w2" || rc=$?
+  _cli_find "${words[@]}" || rc=$?
   name=$_CLI_NAME
+  # the word after a group's (a group in a group: git history)
+  w2="${words[_CLI_SHIFT]:-}"
   case "$rc" in
     1) printf 'unknown\0%s\0' "$w1"; return 0 ;;
     2) if [[ -z "$w2" ]]; then printf 'read\0%s\0' "$name"; else printf 'unknown\0%s\0' "$name $w2"; fi; return 0 ;;

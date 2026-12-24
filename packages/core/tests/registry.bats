@@ -875,7 +875,8 @@ SH
   run "$TOOL"
   [ "${lines[0]}" = "demo — Things, and where they are" ]
   [[ "$output" == *$'\n  list  List the things\n  up    Start a thing\n'* ]]
-  [[ "$output" == *"All 9 commands: demo -h · everything: demo --help"* ]]
+  # the git group every tool has among them (cli_standard)
+  [[ "$output" == *"All 10 commands: demo -h · everything: demo --help"* ]]
   [[ "$output" != *"remove"* ]]
 }
 

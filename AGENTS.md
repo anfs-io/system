@@ -2880,6 +2880,8 @@ The keys, which are the interface:
 
 | Command | Keys |
 | --- | --- |
+| `<tool> git history list [NAME]` (every tool's: lib/anfs/git.sh) | `commit` (the short sha), `date` (the commit's, `%cs`), `author`, `subject`, `records` (a list: the tool's records the commit changed, in the order git lists its files), then the tool's own (ppm's and stm's `versions`, a list aligned with `records`: each one's version at the commit, `-` for none, and `was`, its parent's), `sha`, `time` (epoch), `trailers` (an object: each trailer's key, its values in order, `{}` for none), `files` (a list: the paths in its scope) (the last four `--json` only) |
+| `<tool> git diff`, `<tool> git status` | `record`, `status` (`added`, `changed`, `removed`: a resource is added or removed with its manifest; status's `new`: untracked or added), `note`, `files` (diff: how many; status: a list of the paths) (`files` `--json` only); `ppm git diff`: `package` (`<org>/<name>`), `status` (`install`, `by hand`, `gone`), `note`, `source`, `files` |
 | `ppm list` (what is installed, by default; `--all`, a pattern or a filter: every package; `--json`: every package, always. `--status=installed,outdated,gone`: what is installed; an installed package no source has is listed too) | `package` (`<org>/<name>`), `status` (`installed`, `outdated`: the source's `package.yml` version is newer; `failed`: its install hooks failed, its tracker's `failed:` says why, and the next install does it again; `gone`: installed, and no source has the package any more; null: not installed), `version` (the installed one, else the source's), `latest` (the source's version, what `ppm upgrade` installs; null: gone), `description` (package.yml's; null: none), `categories` (a list: package.yml's `categories:`), `by` (a list: who asked, Records; `[]` when not installed), `value` (with `--meta <key>`: the package's `meta.<key>`, and only the packages that declare it; null otherwise), `title` (package.yml's `title:`, a person's name for the package; null: none) (the last five `--json` only, or `--columns`; `--meta` shows `VALUE`) |
 | `ppm software list` (`--greedy`: casks that update themselves count, brew's) | `software` (the formula, cask or mise tool as the package declares it, a tap's formula by its own name; a hook's thing as `upgrade_check` names it; the package's `<org>/<name>` for a hook with no check, or whose check lists nothing), `status` (`current`; `outdated`: a newer version waits, `ppm upgrade` brings it; `missing`: declared, not installed; `pinned`: a newer formula waits and `brew pin` holds it; `unknown`: its manager could not be asked, a hook without `upgrade_check` or whose check failed, or while completion runs), `kind` (`brew`, `cask`, `mise`, `hook`, `system`: a distro package, Linux only, shown, never upgraded but by `--system`), `version` (installed; null: missing), `latest` (null: missing or unknown), `packages` (a list: the installed layers that declare it), `by_ppm` (`true`: ppm installed it, its tracker's `installed_deps`, every mise tool and hook thing; null: it was there before, or a system package) (the last `--json` only) |
 | `pcm list` (`-a`: in a project, the catalog too) | `container` (`<org>/<name>`; a project's `<project>/<service>`), `status` (`running`, `stopped`, either with `, shadowed`, or `shadowed`; null: never started), `version`, `from` (`source/<alias>`, `local`, or a project's file, as `pmm list`'s; `--columns`/`--json` only); `description`, `upstream`, `license`, `url`, `memory`, `toolkit` (from `container.yml`; `--json` only) |
@@ -2961,6 +2963,45 @@ added there is colored in every list. Also only on a terminal:
   only with `-v` (`ANFS_VERBOSE`) or `-n` (cli.sh's `ANFS_DRY_RUN`, set where a command declares
   `-n`): a command that changes things is silent when it succeeds (anfs-u4xd4). pcm scopes by the
   organisation of a container's source until containers are scoped themselves (anfs-4s9vo).
+
+### A tool's records in git: the git group (lib/anfs/git.sh)
+
+Every tool has a `git` group, from cli.sh as it has `--json` (`cli_standard` declares it;
+`lib/anfs/git.sh` is sourced on first use; anfs-0iq1y), on its own records only:
+
+```
+<tool> git history list [NAME] [--rev REV] [--trailer KEY[=VALUE]]... [--since T] [--until T]
+<tool> git history show <commit>
+<tool> git diff [BASE..HEAD]
+<tool> git status
+<tool> git check <hook> [arg...]
+```
+
+- **The scope is the files its kinds declare** (the kinds register, `ANFS_KIND_FILES`: a kind's
+  `files:`, the ownership check's declarations, anfs-860hm), else a resource kind's folder
+  (`packages/<name>/...`; a nested kind's directories; an entries kind's one file). A tool that
+  keeps no kind prints nothing (`--json`: `[]`) and exits 0. A record is a resource's name, a
+  record kind's file name without its extensions, or what `CLI_GIT_RECORD_MATCH[<kind>]` (an ERE)
+  matches in it (dsm's item id).
+- **One git call a command** (`log`, `show`, `diff`, `status`), never one a record or a commit;
+  the paths are mapped to records in awk. ppm's and stm's versions are two `git cat-file`s for
+  every commit's manifests (`anfs_git_blob_versions`: the blobs' names, then each blob once).
+- `--repo DIR` (default the current directory's repository); a tool's `cli_git_repo` resolves it
+  instead (ppm's: a source's name too). `diff`'s range is git's merge-base diff, `BASE..HEAD` or
+  `BASE...HEAD` alike; none: the default branch`...HEAD`.
+- Lists through table.sh (every filter, `--json`, `--sort`), `show` through detail.sh; every
+  command is `--grant read` in the toolkit API (`<tool>.git.history.list`, ...). A group may hold
+  a group (`git history`): cli.sh's `_cli_find` walks down to the command.
+- **The tool's hooks** (functions, each optional; `lib/anfs/git.sh`'s header has their contracts):
+  `cli_git_history_cells` (history's own columns, declared in `CLI_GIT_COLUMNS` before
+  `cli_standard`: ppm's and stm's `VERSION`, `anfs_git_version_cells`), `cli_git_show_summary`
+  (a record's summary: the version's change, `anfs_git_version_summary`), `cli_git_diff_needs`
+  (what each changed record needs, its table `CLI_GIT_DIFF_TABLE`: ppm's install, by hand, gone,
+  which was `ppm changed`), `cli_git_diff_end`, `cli_git_repo`, and `cli_git_check_<hook>` (its
+  check at a git hook; listed in its package.yml, `meta: {git: {checks: [pre-commit]}}`, which
+  the hook runner reads: "Git hooks").
+- `--at <rev>` (the records as at a commit) is each read's own, where a tool has it (`dsm list
+  --at`, `dsm unit list --at`).
 
 ### Detail views and --json (lib/anfs/detail.sh)
 

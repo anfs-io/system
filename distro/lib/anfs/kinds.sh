@@ -24,6 +24,9 @@ _ANFS_KINDS_SH=1
 #                                   install order of `anfs source install` and of a stack's kinds
 #   ANFS_KIND_STACK[<name>]         what stm needs of a kind a stack may hold (stack:, base64 of its
 #                                   JSON; lib/anfs/stacks.sh reads it); empty: none
+#   ANFS_KIND_FILES[<name>]         the globs of its records' files (files:, the ownership check's
+#                                   declarations), space-separated; empty: none declared (a resource
+#                                   kind's files are then its folder's: lib/anfs/git.sh)
 #   ANFS_TOOLS                      core's tools and those that install a kind (flag installed), in
 #                                   the register's order: ppm first, stm last (paths.sh's default
 #                                   until the register is loaded: core's two)
@@ -39,7 +42,7 @@ _ANFS_KINDS_SH=1
 ANFS_KINDS_FILE="${ANFS_KINDS_FILE:-${BASH_SOURCE[0]%/*}/kinds}"
 ANFS_KINDS=()
 declare -gA ANFS_KIND_CLASS=() ANFS_KIND_NOUN=() ANFS_KIND_TOOL=() ANFS_KIND_MANIFEST=() ANFS_KIND_FLAGS=() ANFS_KIND_PACKAGE=()
-declare -gA ANFS_KIND_SUMMARY=() ANFS_KIND_ORDER=() ANFS_KIND_STACK=() _ANFS_KIND_CORE=()
+declare -gA ANFS_KIND_SUMMARY=() ANFS_KIND_ORDER=() ANFS_KIND_STACK=() ANFS_KIND_FILES=() _ANFS_KIND_CORE=()
 _ANFS_KINDS_LOADED=""
 
 anfs_kinds_load() {
@@ -128,6 +131,7 @@ _ANFS_KINDS_EXPR='([$v] | flatten | .[]) | select(tag == "!!map")
        (if .entries == true then "entries" else "" end),
        (if (.order // "") != "" then "order=" + (.order | tostring) else "" end),
        (if (.stack // "") != "" then "stack=" + (.stack | to_json(0) | @base64) else "" end),
+       (if ((.files // []) | length) > 0 then "files=" + ([.files[] | tostring] | join(",")) else "" end),
        (if (.summary // "") != "" then "-- " + .summary else "" end)] | map(select(. != "")) | join(" ")'
 
 # Lines of the register's format into the arrays; a name already known is kept as it was (core's
@@ -145,18 +149,19 @@ _anfs_kinds_read() {
     elif [[ "$flags" == *" -- "* ]]; then sum="${flags#* -- }" flags="${flags%% -- *}"
     fi
     sum="${sum# }"
-    local o="" st=""
+    local o="" st="" fl=""
     for x in $flags; do
       case "$x" in
         package=*) p="${x#package=}" ;;
         order=*) o="${x#order=}" ;;
         stack=*) st="${x#stack=}" ;;
+        files=*) fl="${x#files=}" fl="${fl//,/ }" ;;
         *) f+="${f:+ }$x" ;;
       esac
     done
     [[ "$o" =~ ^[0-9]{1,4}$ ]] || o=""
     [[ "$pkg" != core ]] || _ANFS_KIND_CORE[$name]=1
-    ANFS_KIND_ORDER[$name]="${o:-50}" ANFS_KIND_STACK[$name]="$st"
+    ANFS_KIND_ORDER[$name]="${o:-50}" ANFS_KIND_STACK[$name]="$st" ANFS_KIND_FILES[$name]="$fl"
     ANFS_KINDS+=("$name")
     ANFS_KIND_CLASS[$name]="$class" ANFS_KIND_NOUN[$name]="${noun:-${name%s}}" ANFS_KIND_TOOL[$name]="${tool:--}"
     ANFS_KIND_MANIFEST[$name]="${manifest:--}" ANFS_KIND_FLAGS[$name]="$f" ANFS_KIND_PACKAGE[$name]="${p:-core}"
@@ -170,7 +175,7 @@ _anfs_kinds_ppm() {
 }
 
 # Whether the cache is there and nothing was installed, upgraded or removed since
-# (ppm_installed_newer) and no installed package's package.yml changed (its `# watch` lines: a
+# (ppm_installed_newer), this library is no newer, and no installed package's package.yml changed (its `# watch` lines: a
 # pull that changes a declaration): no process, as every tool's start may ask. Nothing installed
 # and no cache: nothing to read again (a test's own cache)
 _anfs_kinds_fresh() {
@@ -178,6 +183,8 @@ _anfs_kinds_fresh() {
   _anfs_kinds_ppm || return 0
   if ppm_installed_newer "$1"; then return 1; fi
   [[ -f "$1" ]] || return 0
+  # a library newer than the cache may read more of a declaration (files:): read them again
+  [[ ! "${BASH_SOURCE[0]}" -nt "$1" ]] || return 1
   while read -r w f; do
     [[ "$w" == "#watch" ]] || break
     [[ ! "$f" -nt "$1" ]] || return 1

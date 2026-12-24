@@ -71,6 +71,10 @@ and no other installed stack holds, in reverse order" --alias rm \
   --example "stm remove anfs/bus"
 cli_cmd path "Print a stack's directory" --arg "stack" --example "stm path anfs/system" \
   --grant read --result text
+# the git group (lib/anfs/git.sh): history's VERSION, each stack's stack.yml at the commit
+CLI_GIT_COLUMNS="VERSION:versions[] :was[]"
+cli_git_history_cells() { anfs_git_version_cells 'stacks/%s/stack.yml'; }
+cli_git_show_summary() { anfs_git_version_summary 'stacks/%s/stack.yml' "$1" "$3"; }
 cli_standard
 
 # What cli.sh asks for on a tab press (complete_<kind>)

@@ -448,11 +448,84 @@ _cli_sections_of() {
   _CLI_SECS=(${CLI_SECTIONS_IN[${1:-.}]:-})
 }
 
-# completion and help: the same two lines in every tool, declared last
+# the git group, completion and help: the same in every tool, declared last
 cli_standard() {
+  _cli_git_declare
   cli_cmd completion "Output shell completion code" --arg "[shell]" --grant read
   cli_cmd help "This help, a command's, or a topic" --arg "[command...]" --grant read
 }
+
+# The git group every tool has (anfs-0iq1y; lib/anfs/git.sh holds the commands, loaded on their
+# first use): the tool's records in git, scoped to the files its kinds declare. A tool shapes it
+# with these, set before cli_standard, and the hook functions git.sh names:
+#   CLI_GIT_COLUMNS        history ls's own columns, after RECORDS ("VERSION:versions[] :was[]")
+#   CLI_GIT_DIFF_TABLE     diff's --table, when not RECORD STATUS NOTE (ppm's PACKAGE ...)
+#   CLI_GIT_SHOW_DETAIL    history show's own keys, after the commit's
+#   CLI_GIT_OPTS           more --opt specs for every git command (dsm's --source)
+#   CLI_GIT_REPO_KIND, CLI_GIT_REPO_HELP
+#                          what --repo takes, when more than a directory (ppm: a source too)
+_cli_git_declare() {
+  local o
+  local -a opts=(--opt "--repo ${CLI_GIT_REPO_KIND:-dir}: ${CLI_GIT_REPO_HELP:-The repository (default: the current directory)}")
+  for o in ${CLI_GIT_OPTS[@]+"${CLI_GIT_OPTS[@]}"}; do opts+=(--opt "$o"); done
+  cli_group git "Its records in git: history, diff, status, checks"
+  cli_group "git history" "The commits that touched its records" --default list
+  cli_cmd "git history list" "The commits that touched its records, newest first
+
+The commits (no merges) that changed the files its kinds declare (their
+files:, else a resource's folder), in the repository: COMMIT DATE BY
+SUBJECT RECORDS, the records each changed. NAME: only that record's.
+--rev: what git log takes (main, v0.5.0..main; default HEAD). --trailer
+KEY[=VALUE]: only commits with that trailer (any value, or that one);
+given again, every one. --since and --until: git's times (2026-12-01,
+\"2 weeks ago\", @<epoch>). --json also: sha, time, trailers (an object:
+each key's values), files." \
+    --alias ls --arg "[name]" "${opts[@]}" \
+    --opt "--rev rev: The commits git log lists for it (default HEAD)" \
+    --opt "--trailer key...: Only commits with this trailer, KEY or KEY=VALUE" \
+    --opt "--since time: Made at or after it" \
+    --opt "--until time: Made before it" \
+    --example "${CLI_TOOL:-tool} git history ls --since '1 week ago'" \
+    --table "COMMIT:commit DATE:date BY:author SUBJECT:subject RECORDS:records[]${CLI_GIT_COLUMNS:+ $CLI_GIT_COLUMNS} :sha :time# :trailers{} :files[]" \
+    --grant read
+  cli_cmd "git history show" "One commit as its records: what it changed of each
+
+The commit's subject, body and trailers, then each of its records it
+changed: its status (added, changed, removed) and a summary." \
+    --arg "commit" "${opts[@]}" \
+    --detail "commit sha date author subject body:Message trailers{} records[record,status,summary]${CLI_GIT_SHOW_DETAIL:+ $CLI_GIT_SHOW_DETAIL} files[]" \
+    --grant read
+  cli_cmd "git diff" "The records a range changed, and what each needs
+
+What HEAD changes since its merge base with BASE (git diff BASE...HEAD),
+in the files its kinds declare: each record, its status and what it
+needs. RANGE: BASE..HEAD or BASE...HEAD (the same); default: the default
+branch...HEAD." \
+    --arg "[range]" "${opts[@]}" \
+    --table "${CLI_GIT_DIFF_TABLE:-RECORD:record STATUS:status NOTE:note :files#}" --grant read
+  cli_cmd "git status" "Its records with uncommitted changes
+
+Each record whose files have changes not committed, staged or not, or are
+new: STATUS changed, new or removed; --json also its files." \
+    "${opts[@]}" --table "RECORD:record STATUS:status :files[]" --grant read
+  cli_cmd "git check" "Its checks at a git hook: pre-commit, commit-msg, pre-push
+
+What it checks of a commit or a push being made, as the hook runner
+(lib/anfs/git-hooks/run) calls it, with the hook's arguments (commit-msg:
+the message's file). Most tools have none: nothing, exit 0. 1: refused." \
+    --arg "hook" --arg "[arg...]" "${opts[@]}" --result messages --grant read
+}
+
+# The git group's commands: lib/anfs/git.sh, sourced on first use
+_cli_git() {
+  declare -F anfs_git_run >/dev/null || source "$_CLI_LIB/git.sh"
+  anfs_git_run "$@"
+}
+cmd_git_history_list() { _cli_git history_list "$@"; }
+cmd_git_history_show() { _cli_git history_show "$@"; }
+cmd_git_diff() { _cli_git diff "$@"; }
+cmd_git_status() { _cli_git status "$@"; }
+cmd_git_check() { _cli_git check "$@"; }
 
 # A concept too long for --help (06's H4): `<tool> help <name>` prints it, from the function
 # topic_<name> (dashes as _). Usage: cli_topic <name> "<summary>"
@@ -489,7 +562,7 @@ cli_resolve() {
 _cli_children() {
   local n out=""
   for n in "${CLI_NAMES[@]}"; do
-    [[ "$n" == "$1 "* ]] && out+="${out:+|}${n#"$1 "}"
+    [[ "$n" == "$1 "* && "${n#"$1 "}" != *" "* ]] && out+="${out:+|}${n#"$1 "}"
   done
   REPLY="$out"
 }
@@ -555,7 +628,7 @@ _cli_nearest() {
     cands+=("$n")
   done
   for n in "${!CLI_ALIAS_TO[@]}"; do
-    if [[ -n "$group" ]]; then [[ "$n" == "$group "* ]] || continue; cands+=("${n#"$group "}")
+    if [[ -n "$group" ]]; then [[ "$n" == "$group "* && "${n#"$group "}" != *" "* ]] || continue; cands+=("${n#"$group "}")
     else [[ "$n" != *" "* ]] && cands+=("$n")
     fi
   done
@@ -992,26 +1065,30 @@ _cli_commit_end() {
 # in _CLI_SHIFT. Returns 1 when the first word is no command, 2 when a group's sub-command is
 # missing or unknown (_CLI_NAME is then the group).
 _cli_find() {
-  local w1="${1:-}" w2="${2:-}"
+  local w1="${1:-}" w2
   _CLI_NAME="" _CLI_SHIFT=0
   [[ -n "$w1" ]] || return 1
   w1="${CLI_ALIAS_TO[$w1]:-$w1}"
-  if [[ "${CLI_KIND[$w1]:-}" == group ]]; then
-    _CLI_NAME="$w1" _CLI_SHIFT=1
+  [[ -n "${CLI_KIND[$w1]:-}" ]] || cli_has "$w1" || return 1
+  _CLI_NAME="$w1" _CLI_SHIFT=1
+  shift
+  # a group holds sub-commands, and groups (git history list): down to the command
+  while [[ "${CLI_KIND[$_CLI_NAME]:-}" == group ]]; do
+    w1="$_CLI_NAME" w2="${1:-}"
     # an option where the sub-command would be: the group's default takes it (not -h, --help)
     if [[ "$w2" == -?* && "$w2" != -h && "$w2" != --help && -n "${CLI_GROUP_DEFAULT[$w1]:-}" ]]; then
       _CLI_NAME="$w1 ${CLI_GROUP_DEFAULT[$w1]}"
+      [[ "${CLI_KIND[$_CLI_NAME]:-}" != group ]] || continue
       return 0
     fi
     [[ -n "$w2" && "$w2" != -* ]] || return 2
     w2="${CLI_ALIAS_TO[$w1 $w2]:-$w1 $w2}"
     # a group's plumbing: a cmd_ function nothing declared (anfs bug __sink)
-    [[ -n "${CLI_KIND[$w2]:-}" ]] || { [[ "${w2#* }" == __* ]] && cli_has "$w2"; } || return 2
-    _CLI_NAME="$w2" _CLI_SHIFT=2
-    return 0
-  fi
-  [[ -n "${CLI_KIND[$w1]:-}" ]] || cli_has "$w1" || return 1
-  _CLI_NAME="$w1" _CLI_SHIFT=1
+    [[ -n "${CLI_KIND[$w2]:-}" ]] || { [[ "${w2##* }" == __* ]] && cli_has "$w2"; } || return 2
+    _CLI_NAME="$w2" _CLI_SHIFT=$(( _CLI_SHIFT + 1 ))
+    shift
+  done
+  return 0
 }
 
 # Run the command the line names; help when there is none
@@ -1088,12 +1165,13 @@ cli_dispatch() {
       ;;
     2)
       # A group on its own shows what it holds; with a word that is none of them, it is an error
-      if [[ $# -lt 2 || "$2" == -h || "$2" == --help ]]; then
-        [[ "${2:-}" != --help ]] || _CLI_HELP_LONG=true
+      local nxt="${*:_CLI_SHIFT+1:1}"
+      if [[ $# -le $_CLI_SHIFT || "$nxt" == -h || "$nxt" == --help ]]; then
+        [[ "$nxt" != --help ]] || _CLI_HELP_LONG=true
         cli_help_command "$_CLI_NAME"
         return 0
       fi
-      _cli_unknown_command "$_CLI_NAME $2" "$_CLI_NAME"
+      _cli_unknown_command "$_CLI_NAME $nxt" "$_CLI_NAME"
       return
       ;;
   esac
@@ -1486,7 +1564,7 @@ cli_package_version() {
 # in <section> ("": none)
 _cli_in_section() {
   if [[ -n "$2" ]]; then
-    [[ "$1" == "$2 "* ]] || return 1
+    [[ "$1" == "$2 "* && "${1#"$2 "}" != *" "* ]] || return 1
   else
     [[ "$1" != *" "* ]] || return 1
   fi
@@ -1976,7 +2054,7 @@ _cli_complete_names() {
   for i in "${!CLI_NAMES[@]}"; do
     name="${CLI_NAMES[$i]}"
     if [[ -n "$prefix" ]]; then
-      [[ "$name" == "$prefix"* ]] || continue
+      [[ "$name" == "$prefix"* && "${name#"$prefix"}" != *" "* ]] || continue
     else
       [[ "$name" != *" "* ]] || continue
     fi
@@ -2196,7 +2274,8 @@ _cli_list_refresh() {
 # commands, so a copy cached by the shell (anfs_complete) does not go out of date.
 cmd_completion() {
   local noglob="" t
-  for t in "${!CLI_TABLE[@]}"; do noglob=1; break; done
+  # the git group's lists take no patterns a person types (cli_standard's, in every tool)
+  for t in "${!CLI_TABLE[@]}"; do [[ "$t" == "git "* ]] || { noglob=1; break; }; done
   case "${1:-zsh}" in
     zsh)
       cat <<COMPLETION
