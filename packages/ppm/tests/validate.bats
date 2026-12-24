@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # ppm validate (anfs-k61py, task 2): each package's layer (meta: {layer: ...}) against what it
-# depends on. ppm's libs and anfs's are sourced from this clone, the sources in the temp dir.
+# depends on; a directory's package.yml rows (anfs-y7xwg, what anfs tool check shows). ppm's libs and anfs's are sourced from this clone, the sources in the temp dir.
 # Run: timeout 120 bats packages/ppm/tests/validate.bats </dev/null
 
 load ../../core/tests/not
@@ -21,6 +21,8 @@ setup() {
   source "$anfs/cli.sh"
   source "$anfs/log.sh"
   source "$anfs/table.sh"
+  source "$anfs/version.sh"
+  declare -F anfs_canon >/dev/null || anfs_canon() { (cd -P -- "$1" 2>/dev/null && pwd -P); }
   export ANFS_LOG=off ANFS_TABLE=tsv
   CLI_TOOL=ppm
   source "$lib/core.sh"
@@ -34,7 +36,7 @@ setup() {
     REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
   }
   is_repo_name() { _ppm_repos_loaded; anfs_is_source "$1"; }
-  cli_cmd validate "Layers" --arg "[package...]" --table "PACKAGE:package STATUS:status LAYER:layer DETAIL:detail"
+  cli_cmd validate "Layers" --arg "[package...]" --table "PACKAGE:package CHECK:check STATUS:status LAYER:layer DETAIL:detail"
   export XDG_CACHE_HOME="$T/cache"
 }
 
@@ -62,7 +64,8 @@ row() { grep "^$1"$'\t' <<< "$output"; }
   pkg me mine person harness node1 comm
   run validate
   [ "$status" -eq 0 ]
-  [ "$(cut -f1-3 <<< "$output" | sort)" = "$(printf '%s\n' "anfs/agentsy	ok	agents" "anfs/comm	ok	common" \
+  [ "$(cut -f2 <<< "$output" | sort -u)" = layer ]
+  [ "$(cut -f1,3,4 <<< "$output" | sort)" = "$(printf '%s\n' "anfs/agentsy	ok	agents" "anfs/comm	ok	common" \
     "anfs/core1	ok	core" "anfs/fleety	ok	fleet" "anfs/harness	ok	agents-extensions" \
     "anfs/node1	ok	fleet-extensions" "me/mine	ok	person" | sort)" ]
 }
@@ -148,7 +151,69 @@ row() { grep "^$1"$'\t' <<< "$output"; }
   [[ "$output" != *"no layer"* ]] || { grep 'no layer' <<< "$output"; false; }
   # no fails (anfs-k61py: git and ssh are common, the person's git helpers apart)
   local bad
-  bad=$(awk -F'\t' '$2 == "fail"' <<< "$output")
+  bad=$(awk -F'\t' '$3 == "fail"' <<< "$output")
   [ -z "$bad" ] || { printf '%s\n' "$bad"; false; }
   [ "$status" -eq 0 ]
+}
+
+# co <dir> <package.yml lines...>: a package in a checkout (not a source), core's VERSION beside it
+co() {
+  local d="$T/co/packages/$1"
+  shift
+  mkdir -p "$d" "$T/co/distro/lib/anfs"
+  echo 0.5.0 > "$T/co/distro/lib/anfs/VERSION"
+  printf '%s\n' "$@" > "$d/package.yml"
+}
+
+@test "a directory: its package.yml's rows (package.yml, description, anfs.min), no layer row; ok exits 0" {
+  co good 'version: 0.1.0' 'description: "A tool, quoted"' 'meta: {layer: common, anfs: {min: 0.4.0}}'
+  run validate "$T/co/packages/good"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '%s\n' "$T/co/packages/good	package.yml	ok	common	parses, version 0.1.0" \
+    "$T/co/packages/good	description	ok	common	quoted, 14 characters" \
+    "$T/co/packages/good	anfs.min	ok	common	min 0.4.0, at or below anfs 0.5.0")" ]
+  # its --json: the rows' keys, check among them
+  ANFS_TABLE=json run validate "$T/co/packages/good"
+  [ "$(jq -c '.[0]' <<< "$output")" = "{\"package\":\"$T/co/packages/good\",\"check\":\"package.yml\",\"status\":\"ok\",\"layer\":\"common\",\"detail\":\"parses, version 0.1.0\"}" ]
+  # relative (./) is a directory too; a bare word is a name
+  cd "$T/co/packages"
+  run validate ./good
+  [ "$status" -eq 0 ]
+  [ "$(wc -l <<< "$output" | tr -d ' ')" = 3 ]
+}
+
+@test "a directory: no version, no description, one too long, not quoted, not one line; anfs.min above warns" {
+  co nover 'description: "x"'
+  co nodesc 'version: 1.0.0'
+  co long 'version: 1.0.0' "description: \"$(printf 'x%.0s' {1..80})\""
+  co bare 'version: 1.0.0' 'description: plain words'
+  co list 'version: 1.0.0' 'description: [a, b]'
+  co ahead 'version: 1.0.0' 'description: "d"' 'meta: {anfs: {min: 0.6.0}}'
+  run validate "$T/co/packages/nover"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'\tpackage.yml\tfail\t-\tno version:'* ]]
+  run validate "$T/co/packages/nodesc"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'\tdescription\tfail\t-\tpackage.yml has no description:'* ]]
+  run validate "$T/co/packages/long"
+  [[ "$output" == *$'\tdescription\tfail\t-\t80 characters (under 80)'* ]]
+  run validate "$T/co/packages/bare"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\tdescription\twarn\t-\t11 characters; not quoted (SHOULD)'* ]]
+  run validate "$T/co/packages/list"
+  [[ "$output" == *$'\tdescription\tfail\t-\tnot one line of text (!!seq)'* ]]
+  run validate "$T/co/packages/ahead"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\tanfs.min\twarn\t-\tmin 0.6.0 is above anfs 0.5.0, the one it is developed against: ppm install refuses it there'* ]]
+}
+
+@test "a directory that does not parse fails, saying why; a source's directory is its <org>/<name>" {
+  co broken 'version: [1' 'description: "x"'
+  run validate "$T/co/packages/broken"
+  [ "$status" -eq 1 ]
+  [[ "$output" == "$T/co/packages/broken"$'\tpackage.yml\tfail\t-\tdoes not parse: '?* ]]
+  [ "$(wc -l <<< "$output" | tr -d ' ')" = 1 ]
+  pkg anfs comm common
+  run validate "$ANFS_SOURCES_HOME/anfs/anfs/packages/comm"
+  [[ "${lines[0]}" == $'anfs/comm\tpackage.yml\tok\tcommon\tparses, version 0.1.0' ]]
 }

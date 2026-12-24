@@ -44,6 +44,14 @@ ppm_pkg_dir_reply() {
   [[ -n "$hit" ]]
 }
 
+# True when <arg> names a package by its directory, not its name: a path (/, ., ~) holding a
+# package.yml (ppm show and validate take a checkout's package so, anfs-y7xwg)
+# Usage: ppm_dir_arg <arg>
+ppm_dir_arg() {
+  case "$1" in /*|.|./*|..|../*|"~"|"~"/*) ;; *) return 1 ;; esac
+  [[ -f "${1/#\~/$HOME}/package.yml" ]]
+}
+
 # True when package <org>/<pkg> is gone: one of the organisation's sources holds packages/ and none
 # of them has it (one defined twice, refused, is not gone)
 # Usage: ppm_pkg_gone <org>/<pkg>
@@ -751,6 +759,7 @@ _installed_version() {
 # with cli_cmd --detail; here too, for a caller that runs cmd_show itself (the tests)
 PPM_SHOW_DETAIL="package:Name status version:- description categories[] by[]:Requested_by title \
 source_version:Version installed_version:- config_only?:- dependencies[] platforms[] \
+scripts[] kinds[name,class,noun,tool,manifest] questions:- \
 brew[name,by_ppm?,declared?] cask[name,by_ppm?,declared?] system[] \
 placed[path,kind,platforms,state,target] manifest_errors[]:Invalid_package.yml_(not_installed_by_ppm_install) \
 upgraded[name,version,manager,at] stowed[]:Stowed_files files[]"
@@ -783,25 +792,43 @@ _show_ppm_marked() {
 
 # Show package information (lib/anfs/detail.sh): a header (name, description, version, status,
 # categories), then a section per list, each after a blank line, who requested it last. Several
-# sources with the package: one each (--json: always an array)
+# sources with the package: one each (--json: always an array). Several packages: each in turn.
+# A directory (a path: /, ., ~; ppm_dir_arg) is that package, a checkout's
+# (anfs-y7xwg: what anfs tool check reads of it): <org>/<name> and its install when it is a
+# source's, else its directory and not installed
 cmd_show() {
   if [[ $# -eq 0 ]]; then
     anfs_warn "show requires a package name"
-    echo "Usage: ppm show [org/]package"
+    echo "Usage: ppm show [org/]package..."
     exit 1
   fi
 
   collect_repos
 
-  local pkg="$1" matches repo_index repo_name package_dir
-  local package_name="${pkg##*/}"
-  matches=$(find_package_dirs "$pkg") || anfs_die_next "ppm list --all '${package_name}*'" "package '$pkg' not found$(anfs_explicit_hint "$pkg")"
+  local pkg matches="" m repo_index repo_name package_dir package_name
+  for pkg in "$@"; do
+    if ppm_dir_arg "$pkg"; then
+      package_dir=$(anfs_canon "${pkg/#\~/$HOME}")
+      # - for none: a tab is whitespace to read, two would be one
+      repo_name=-
+      ! ppm_pkg_id_reply "$package_dir" || repo_name="${REPLY%%/*}"
+      matches+="0"$'\t'"$repo_name"$'\t'"$package_dir"$'\n'
+      continue
+    fi
+    m=$(find_package_dirs "$pkg") || anfs_die_next "ppm list --all '${pkg##*/}*'" "package '$pkg' not found$(anfs_explicit_hint "$pkg")"
+    matches+="$m"$'\n'
+  done
   local files=${CLI_OPT[files]:-false} word
   local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=() PPM_LIST_TITLE=()
   local -a items
 
   while IFS=$'\t' read -r -u 3 repo_index repo_name package_dir; do
-    anfs_field package "$repo_name/$package_name"
+    [[ -n "$package_dir" ]] || continue
+    package_name="${package_dir##*/}"
+    [[ "$repo_name" != - ]] || repo_name=""
+    if [[ -n "$repo_name" ]]; then anfs_field package "$repo_name/$package_name"
+    else anfs_field package "$package_dir"
+    fi
     anfs_field title "$(yq -r '.title // ""' "$package_dir/package.yml" 2>/dev/null || true)"
     anfs_field description "$(meta_description "$package_dir")"
 
@@ -810,7 +837,7 @@ cmd_show() {
     anfs_field source_version "$version"
 
     local installed=false tracker inst_version="" cfg="" config_only=false
-    if meta_is_installed "$repo_name" "$package_name"; then
+    if [[ -n "$repo_name" ]] && meta_is_installed "$repo_name" "$package_name"; then
       installed=true
       tracker=$(_tracker_path "$repo_name" "$package_name")
       inst_version=$(meta_installed_version "$repo_name" "$package_name")
@@ -836,6 +863,7 @@ cmd_show() {
     anfs_items dependencies ${items[@]+"${items[@]}"}
     mapfile -t items < <(meta_platforms "$package_dir")
     anfs_items platforms ${items[@]+"${items[@]}"}
+    _show_manifest "$package_dir"
 
     local manager names label by_ppm=""
     for manager in brew cask system; do
@@ -886,6 +914,29 @@ cmd_show() {
   anfs_detail_end
 }
 
+# What package <dir>'s package.yml says for those who check it (anfs tool check, anfs-y7xwg):
+# scripts (meta.scripts: executables that are not tools), kinds (meta.kinds' maps, the defaults
+# filled in: class resource, noun the name less its s, tool the package's name, manifest
+# <noun>.yml for a resource, else -) and, in --json only, questions (onboard's, as written)
+# Usage: _show_manifest <package_dir>
+_show_manifest() {
+  local meta="$1/package.yml" name class noun tool manifest q
+  local -a items=()
+  [[ -f "$meta" ]] || return 0
+  mapfile -t items < <(yq -r '(.meta.scripts // [])[]' "$meta" 2>/dev/null)
+  anfs_items scripts ${items[@]+"${items[@]}"}
+  while IFS=$'\t' read -r name class noun tool manifest; do
+    [[ -n "$name" ]] || continue
+    anfs_entry kinds "$name" "$class$([[ "$manifest" == - ]] || echo ", $manifest")" "class=$class" "noun=$noun" "tool=$tool" \
+      "manifest=$manifest"
+  done < <(P="${1##*/}" yq -r '[.meta.kinds // []] | flatten | .[] | select(tag == "!!map")
+    | (.class // "resource") as $c | (.noun // ((.name // "") | sub("s$"; ""))) as $n
+    | [(.name // ""), $c, $n, (.tool // strenv(P)), (.manifest // (if $c == "resource" then $n + ".yml" else "-" end))] | @tsv' \
+    "$meta" 2>/dev/null)
+  q=$(yq -o json -I0 '[.onboard.steps[]?.questions[]?]' "$meta" 2>/dev/null) || q=""
+  [[ -z "$q" || "$q" == "[]" ]] || anfs_block questions "$q" --json
+}
+
 # What a package's links: and files: say (lib/anfs/manifest.sh), each entry with its platforms and,
 # when the package is installed, its state here; or why the manifest is invalid. --json: path
 # (whole), kind (link, copy), platforms, state, target (a src: link's)
@@ -894,7 +945,7 @@ _show_placement() {
   local repo="$1" pkg="$2" dir="$3" rows kind p dest plats line label state installed=false how
   [[ -f "$dir/package.yml" ]] || return 0
   rows=$(anfs_manifest_read "$dir/package.yml")
-  meta_is_installed "$repo" "$pkg" && installed=true
+  [[ -z "$repo" ]] || ! meta_is_installed "$repo" "$pkg" || installed=true
   local plan_rc=0
   if [[ -n "$rows" ]]; then anfs_manifest_plan "$rows" "$dir/home" "$(platform)" || plan_rc=$?; else ANFS_MF_ERR=""; fi
   _pkg_key_errors "$dir" || plan_rc=2

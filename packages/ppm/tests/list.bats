@@ -33,6 +33,8 @@ setup() {
   source "$lib/packages.sh"
   # show reads links: and files: (_show_placement)
   source "$anfs/manifest.sh"
+  # show <dir> (paths.sh's, which the tests do not source)
+  declare -F anfs_canon >/dev/null || anfs_canon() { (cd -P -- "$1" 2>/dev/null && pwd -P); }
 
   # sources.sh sources anfs's libs from $HOME; collect_repos is all of it the tests need
   collect_repos() {
@@ -314,4 +316,45 @@ fixture() {
   run cmd_show nosuch
   [ "$status" -eq 1 ]
   [ "$output" = $'ppm: package \'nosuch\' not found\nnext: ppm list --all \'nosuch*\'' ]
+}
+
+@test "show <dir>: a checkout's package, not installed: scripts, kinds with their defaults, questions in --json only" {
+  local d="$T/co/packages/widget"
+  mkdir -p "$d"
+  printf '%s\n' 'version: 0.3.0' 'title: Widget' 'description: "Widgets"' \
+    'meta:' '  scripts: [widget-helper]' \
+    '  kinds:' '    - {name: gadgets}' '    - {name: notes, class: entries, tool: wsm}' '    - stray' \
+    'onboard:' '  steps:' '    - questions:' '        - {name: colour, prompt: "Which colour?", help: "For the widgets.", choices: [red, {label: Blue, value: blue}]}' \
+    > "$d/package.yml"
+  run cmd_show "$d"
+  [ "$status" -eq 0 ]
+  local want
+  want=$(printf '%s\n' "Name: $d" 'Title: Widget' 'Description: Widgets' 'Version: 0.3.0' 'Status: not installed' '' \
+    'Scripts:' '  - widget-helper' '' 'Kinds:' '  - gadgets  (resource, gadget.yml)' '  - notes  (entries)')
+  [ "$output" = "$want" ] || { echo "$output"; false; }
+  ANFS_JSON=1 run cmd_show "$d"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.[0] | [.package, .title, (.status | tostring)] | join(" ")' <<< "$output")" = "$d Widget null" ]
+  [ "$(jq -c '.[0].scripts' <<< "$output")" = '["widget-helper"]' ]
+  [ "$(jq -c '.[0].kinds' <<< "$output")" = \
+    '[{"name":"gadgets","class":"resource","noun":"gadget","tool":"widget","manifest":"gadget.yml"},{"name":"notes","class":"entries","noun":"note","tool":"wsm","manifest":"-"}]' ]
+  [ "$(jq -c '.[0].questions' <<< "$output")" = \
+    '[{"name":"colour","prompt":"Which colour?","help":"For the widgets.","choices":["red",{"label":"Blue","value":"blue"}]}]' ]
+  # a relative path is a directory too; none of it: null and empty lists
+  cd "$T/co/packages"
+  printf 'version: 0.1.0\n' > "$d/package.yml"
+  ANFS_JSON=1 run cmd_show ./widget
+  [ "$(jq -c '.[0] | [.package, .scripts, .kinds, .questions]' <<< "$output")" = "[\"$d\",[],[],null]" ]
+}
+
+@test "show: several packages, each in turn; a source's directory is its <org>/<name>, installed as by name" {
+  mkdir -p "$ANFS_SOURCES_HOME/stack/anfs/packages/op" "$T/co/packages/widget"
+  printf 'version: 0.6.0\n' > "$ANFS_SOURCES_HOME/stack/anfs/packages/op/package.yml"
+  printf 'version: 0.3.0\n' > "$T/co/packages/widget/package.yml"
+  mkdir -p "$PPM_INSTALLED_DIR/stack"
+  printf '%s\n' 'version: "0.6.0"' 'by: [manual]' > "$PPM_INSTALLED_DIR/stack/op.yml"
+  ANFS_JSON=1 run cmd_show stack/op "$T/co/packages/widget" "$ANFS_SOURCES_HOME/stack/anfs/packages/op"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(jq -r '.[] | "\(.package) \(.status)"' <<< "$output")" = \
+    "$(printf '%s\n' 'stack/op installed' "$T/co/packages/widget null" 'stack/op installed')" ]
 }

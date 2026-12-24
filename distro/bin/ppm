@@ -183,8 +183,10 @@ cli_cmd prune "Remove the packages nobody asks for any more" \
   --opt "-y --yes: Do not ask before removing them"
 # show's keys (--detail): PPM_SHOW_DETAIL, declared by lib/ppm/packages.sh, where cmd_show is
 cli_cmd show "A package: layers, dependencies, what is installed" \
-  --opt "--files: Its files too: what is linked, and the package's home/" --arg "package" \
-  --example "ppm show pcm" --example "ppm show --files anfs/pcm" --grant read
+  --opt "--files: Its files too: what is linked, and the package's home/" \
+  --arg "package...: A package (<org>/<name>, a name), or a checkout's by its directory (/, ., ~)" \
+  --example "ppm show pcm" --example "ppm show --files anfs/pcm" \
+  --example "ppm show ./packages/pcm --json  # a checkout's package" --grant read
 cli_cmd check "Verify every installed package's links on this machine; read-only
 
 Verify every installed package's links on this machine: each path its
@@ -199,7 +201,7 @@ summary; --json is every path. Exit 1 when any is not ok." \
   --example "ppm check pcm anfs/core  # those packages' links" \
   --example "ppm check --json  # every path, for a program" \
   --table "PACKAGE:package STATUS:status PATH:path :layer :target" --grant read
-cli_cmd validate "Check each package's layer against what it depends on
+cli_cmd validate "Check packages' layers, or a checkout's package.yml
 
 Each package says its layer in its package.yml (meta: {layer: ...}): core,
 agents, common, agents-extensions, fleet, fleet-extensions or person. A
@@ -210,9 +212,14 @@ anything. fail: no layer, an unknown one, or a dependency its layer may not
 use; warn: a dependency no source has or with no layer, an extensions
 package that depends on nothing of its own layer, a layer by its name
 before (anfs, anfs-extensions). Every package of every source, or those named
-(<org>/ for an organisation's). Exit 1 when any fails." \
+(<org>/ for an organisation's). A directory (a path: /, ., ~) is a package
+in a checkout, not installed: its package.yml's own checks, what anfs tool
+check shows: package.yml (it parses, with a version), description (one
+quoted line under 80), anfs.min (at or below the anfs it is developed
+against). Exit 1 when any fails." \
   --arg "[package...]" --example "ppm validate" --example "ppm validate anfs/pcm" \
-  --table "PACKAGE:package STATUS:status LAYER:layer DETAIL:detail" --grant read
+  --example "ppm validate ./packages/pcm --json  # a checkout's package" \
+  --table "PACKAGE:package CHECK:check STATUS:status LAYER:layer DETAIL:detail" --grant read
 cli_cmd deps "A package's dependency tree" --arg "package..." --example "ppm deps pcm" --grant read
 cli_cmd path "Print a package's directory" --opt "-a --all: Say every layer that has it (stderr)" \
   --arg "package" --example "ppm path pcm" --grant read --result text
@@ -290,11 +297,24 @@ cli_standard
 # Put Homebrew on PATH even without the user's shell setup (cron, sudo -iu, env -i)
 brew_env
 
+# True for show or validate given only packages by their directory (ppm_dir_arg), and options
+_ppm_dirs_only() {
+  local a n=0
+  case "${1:-}" in show|validate) shift ;; *) return 1 ;; esac
+  for a in "$@"; do
+    [[ "$a" == -* ]] && continue
+    ppm_dir_arg "$a" || return 1
+    n=$((n + 1))
+  done
+  (( n > 0 ))
+}
+
 # Entrypoint for commands that need a source list
 main() {
   # help needs no sources (06's H3)
   # (the lists as gitsrc reads them: the tool's own, the organisations', the machine's)
-  if ! cli_wants_help "$@" && _ppm_gitsrc_env && ! gitsrc_any_list; then
+  # (show and validate of checkouts' packages by directory need none: they read only those)
+  if ! cli_wants_help "$@" && ! _ppm_dirs_only "$@" && _ppm_gitsrc_env && ! gitsrc_any_list; then
     echo "ppm: no sources configured (expected $ANFS_MACHINE_FILE, or the tool's own list)" >&2
     exit 1
   fi

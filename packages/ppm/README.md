@@ -156,6 +156,13 @@ directory:
 agents-extensions, fleet, fleet-extensions, person) against what it depends on: a layer depends on
 its own and those below it only (core's AGENTS.md, "Layering"). A mark by a layer's name before
 anfs-mku3m (`anfs`, `anfs-extensions`) is read as the new one and warns. Exit 1 when any fails.
+Given a directory (a path: `/`, `.`, `~`), a package in a checkout, not installed, it checks that
+package.yml's own rows, the CHECK column naming each: `package.yml` (it parses, with a version),
+`description` (one quoted line under 80) and `anfs.min` (at or below the anfs it is developed
+against). `ppm show <dir>` is that package too (several packages: each in turn), with what a
+checker needs: `scripts` (meta.scripts), `kinds` (meta.kinds, the defaults filled in) and, in
+--json only, `questions` (onboard's, as written). `anfs tool check` reads a package through these
+two, never its package.yml (anfs-y7xwg).
 
 ## Who Asked: Removing and Pruning
 

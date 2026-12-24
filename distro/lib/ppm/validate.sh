@@ -15,7 +15,11 @@
 # fails; a dependency no source has, or one with no layer, warns; an extensions package that
 # depends on nothing of its own layer's tool warns (by the rule it is common). A mark by a layer's
 # name before anfs-mku3m (anfs, anfs-extensions) is read as the new one and warns, naming it.
-# Functions only.
+#
+# A directory (a path: /, ., ~; packages.sh's ppm_dir_arg) is a package in a checkout, not
+# installed: its package.yml's own rows (_validate_dir), the checks anfs tool check shows
+# (anfs-y7xwg): it parses with a version, the description, meta.anfs.min. The CHECK column says
+# which: layer for a package by name. Functions only.
 
 PPM_LAYERS="core agents common agents-extensions fleet fleet-extensions person"
 declare -gA PPM_LAYER_MAY=(
@@ -30,10 +34,81 @@ declare -gA PPM_LAYER_MAY=(
 # The layers' names before anfs-mku3m (anfs is the umbrella's name now)
 declare -gA PPM_LAYER_RENAMED=([anfs]=agents [anfs-extensions]=agents-extensions)
 
+# The package.yml rows of package <dir> (a checkout's, not installed), appended to out (cmd_validate's):
+# package.yml (fail: does not parse, no version), description (fail: none, not one line of text, 80
+# characters or more; warn: not quoted, SHOULD), anfs.min (when given: warn when it is above the anfs
+# the package is developed against, which ppm install then refuses; skip when that is not known).
+# That anfs: the package's own source's when it is core (distro/lib/anfs/VERSION beside its
+# packages/), else core's (ANFS_CORE_DIR), else this ppm's. bad counts the fails. The package is
+# <org>/<name> when it is a source's, else its directory.
+# Usage: _validate_dir <dir>
+_validate_dir() {
+  local dir meta id layer line tag desc min have err
+  dir=$(anfs_canon "${1/#\~/$HOME}") meta="$dir/package.yml"
+  if ppm_pkg_id_reply "$dir"; then id="$REPLY"; else id="$dir"; fi
+  if ! err=$(yq '.' "$meta" 2>&1 >/dev/null); then
+    layer=""
+    _validate_row package.yml fail "does not parse: ${err%%$'\n'*}"
+    return 0
+  fi
+  layer=$(yq -r '(.meta.layer // "") | tostring' "$meta" 2>/dev/null || true)
+  if [[ -z "$(yq -r '.version // ""' "$meta" 2>/dev/null)" ]]; then
+    _validate_row package.yml fail "no version:"
+  else
+    _validate_row package.yml ok "parses, version $(yq -r '.version' "$meta")"
+  fi
+  # MUST: one string (one line) under 80; SHOULD: quoted (a ': ' in it then cannot break the file)
+  line=$(grep -m1 -E '^description:' "$meta" 2>/dev/null || true)
+  tag=$(yq -r '.description | tag' "$meta" 2>/dev/null || true)
+  desc=$(yq -r '.description // ""' "$meta" 2>/dev/null || true)
+  if [[ -z "$line" || -z "$desc" ]]; then
+    _validate_row description fail "package.yml has no description:"
+  elif [[ "$tag" != '!!str' || "$desc" == *$'\n'* ]]; then
+    _validate_row description fail "not one line of text (${tag:-?})"
+  elif (( ${#desc} >= 80 )); then
+    _validate_row description fail "${#desc} characters (under 80)"
+  elif [[ ! "$line" =~ ^description:[[:space:]]*[\"\'] ]]; then
+    _validate_row description warn "${#desc} characters; not quoted (SHOULD)"
+  else
+    _validate_row description ok "quoted, ${#desc} characters"
+  fi
+  min=$(yq -r '.meta.anfs.min // ""' "$meta" 2>/dev/null || true)
+  [[ -n "$min" && "$min" != null ]] || return 0
+  REPLY=""
+  [[ "$dir" != */packages/* ]] || anfs_installed_version "${dir%/packages/*}/distro"
+  [[ -n "$REPLY" || -z "${ANFS_CORE_DIR:-}" ]] || anfs_installed_version "$ANFS_CORE_DIR/distro"
+  [[ -n "$REPLY" ]] || anfs_installed_version
+  have="$REPLY"
+  if [[ -z "$have" ]]; then
+    _validate_row anfs.min skip "min $min; the anfs it is developed against is not known"
+  elif [[ "$(anfs_version_cmp "$have" "$min")" == -1 ]]; then
+    _validate_row anfs.min warn "min $min is above anfs $have, the one it is developed against: ppm install refuses it there"
+  else
+    _validate_row anfs.min ok "min $min, at or below anfs $have"
+  fi
+}
+
+# A row of _validate_dir's: <check> <status> <detail> (its id and layer, its out and bad)
+_validate_row() {
+  [[ "$2" != fail ]] || bad=$((bad + 1))
+  out+="$(anfs_row "$id" "$1" "$2" "${layer:--}" "$3")"$'\n'
+}
+
 cmd_validate() {
-  local q dir f layer deps d dq dl status why warn n=0 bad=0 org
-  local -a ids=() files=() want=("$@")
+  local q dir f layer deps d dq dl status why warn n=0 bad=0 org a out=""
+  local -a ids=() files=() want=() dirs=()
   local -A L=() DEPS=() HAS=() FIRST=() OLD=()
+  for a in "$@"; do
+    if ppm_dir_arg "$a"; then dirs+=("$a"); else want+=("$a"); fi
+  done
+  _ppm_repos_loaded
+  for a in ${dirs[@]+"${dirs[@]}"}; do _validate_dir "$a"; done
+  # only directories: their rows alone (none named: every package of every source)
+  if (( ${#dirs[@]} && ! ${#want[@]} )); then
+    printf '%s' "$out" | anfs_table
+    (( bad == 0 )) || return 1
+    return 0
+  fi
   collect_packages
   for q in ${PACKAGES[@]+"${PACKAGES[@]}"}; do
     ppm_pkg_dir_reply "$q" || continue
@@ -55,7 +130,6 @@ cmd_validate() {
   done < <(_yq_metas 'filename + "\t=" + ((.meta.layer // "") | tostring) + "\t=" + ([.depends // []] | flatten | join(" "))' \
     ${files[@]+"${files[@]}"})
 
-  local out=""
   for q in ${ids[@]+"${ids[@]}"}; do
       if (( ${#want[@]} )); then
         local hit=false w
@@ -95,7 +169,7 @@ cmd_validate() {
         fi
       fi
       [[ "$status" != fail ]] || bad=$((bad + 1))
-      out+="$(anfs_row "$q" "$status" "${layer:--}" "${why:--}")"$'\n'
+      out+="$(anfs_row "$q" layer "$status" "${layer:--}" "${why:--}")"$'\n'
   done
   printf '%s' "$out" | anfs_table
   (( bad == 0 )) || return 1
