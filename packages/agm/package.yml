@@ -5,8 +5,10 @@ categories: [ai]
 # anfs: its library and shell helpers (_anfs_cd, which agm work cd calls); wsm: the spaces
 # (their agents:, mcp: and skills, the leases, the repositories a job can hold); psm: the user
 # scope's skills (agm sync). The runs, the pause flag and the long-running agents are anfsd's
-# (anfs/anfsd): agm reads and writes its records and needs it only to act (anfsd rules, match,
-# render; a running agent), so agm is in the base and anfsd is not a dependency. anfs/anfsd
+# (anfs/anfsd): agm does them through anfsd's library (~/.local/lib/anfsd, anfs/anfsd's: its
+# operations, never its files; without it, no state to read and what asks anfsd is 69) and needs
+# anfsd only to act (anfsd rules, match, render; a running agent), so agm is in the base and
+# anfsd is not a dependency. anfs/anfsd
 # depends on agm: its dispatch runs agm work new, path and env for a rule's job:, so every host
 # that runs anfsd has them
 depends:

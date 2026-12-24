@@ -12,8 +12,9 @@
 #     agm shows them as a view of the installed packages, never a second catalog
 #
 # agm names no harness: everything about one comes from its package. The runs, rules, pause and
-# the long-running agents' supervision are anfsd's (anfs/anfsd, anfs-io/runtime): agm reads its
-# records and asks it (a file and SIGHUP), so it works with anfsd down.
+# the long-running agents' supervision are anfsd's (anfs/anfsd, anfs-io/runtime): agm does them
+# through anfsd's library (~/.local/lib/anfsd: its operations, never its files; anfs-72pd1), so it
+# works with anfsd down.
 #
 # lib/agm/sessions.sh: the sessions' names and labels, agm session list|new.
 # lib/agm/runs.sh: the run commands (run list|show|logs|stop, rules, unhandled, redispatch, match,
@@ -120,9 +121,36 @@ unset _lib
 anfs_tool_paths agm
 # The sources (lib/anfs/sources.sh), where the agents are found: anfs's lists
 anfs_gitsrc_env
-# anfsd's state (its run records, the pause flag, the long-running agents' records): read and
-# written here as anfs agent did, so agm works with anfsd down
-anfs_tool_paths anfsd
+# anfsd's state (its run records, the pause flag, the long-running agents' records): through
+# anfsd's library (anfs/anfsd's ~/.local/lib/anfsd, its operations: anfs-72pd1), which works with
+# anfsd down. anfs/anfsd is not agm's dependency (it depends on agm): without it there is no
+# anfsd here, so nothing of its state to read, and what would ask it fails (69)
+_AGM_ANFSD=false
+if [[ -f "$(anfs_lib_dir anfsd)/anfsd.sh" ]]; then
+  # shellcheck source=/dev/null
+  source "$(anfs_lib_dir anfsd)/anfsd.sh"
+  _AGM_ANFSD=true
+else
+  _agm_no_anfsd() { anfs_fail_next 69 "ppm install anfs/anfsd" "anfsd is not installed here (no ~/.local/lib/anfsd)"; }
+  anfsd_pid() { REPLY=""; return 1; }
+  anfsd_reload() { REPLY=""; return 1; }
+  anfsd_wake() { REPLY=""; return 1; }
+  anfsd_paused() { REPLY=""; return 1; }
+  anfsd_pause() { _agm_no_anfsd; }
+  anfsd_resume() { return 1; }
+  anfsd_agent_wish() { _agm_no_anfsd; }
+  anfsd_agent_state() { printf -- '-\t-\t-\t-\t-\t-\t-\t-\t-\t-\n'; return 1; }
+  anfsd_agent_log() { return 1; }
+  anfsd_agent_home() { REPLY="-"; }
+  anfsd_runs() { :; }
+  anfsd_run_find() { REPLY=""; return 1; }
+  anfsd_run_read() { return 1; }
+  anfsd_run_has() { return 1; }
+  anfsd_run_pending() { REPLY=0; }
+  anfsd_run_where() { REPLY="-"; }
+  anfsd_run_cancel() { _agm_no_anfsd; }
+  anfsd_redispatch_request() { _agm_no_anfsd; }
+fi
 
 CLI_TOOL=agm
 CLI_DESCRIPTION="the agent manager: agents, harnesses, and what each runs"
@@ -933,23 +961,9 @@ _agm_space() {
   anfs_die_next "wsm ls" "no installed space $want with an id (wsm install $want; wsm id --new)"
 }
 
-# A long-running agent's directory in anfsd's state: agents/<space id>/<role>
-_agm_rdir() { REPLY="$ANFSD_STATE_HOME/agents/$1/$2"; }
-
-# anfsd's pid when it runs, into REPLY; 1 when it does not
-_agm_anfsd_pid() {
-  local p
-  REPLY=""
-  [[ -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || return 1
-  p=$(tr -dc '0-9' < "$ANFSD_STATE_HOME/anfsd.pid")
-  [[ -n "$p" ]] && kill -0 "$p" 2>/dev/null || return 1
-  REPLY="$p"
-}
-
 # Tell anfsd to read its wishes again (SIGHUP); the line said for it, into REPLY
 _agm_tell_anfsd() {
-  if _agm_anfsd_pid; then
-    kill -HUP "$REPLY" 2>/dev/null || true
+  if anfsd_reload; then
     REPLY="anfsd (pid $REPLY) acts on it now"
   else
     REPLY="anfsd is not running: it acts on it at its start"
@@ -975,40 +989,34 @@ _agm_space_residents() {
 _agm_by() { REPLY="${ANFS_ACTOR:-shell:${USER:-$(id -un)}}"; }
 
 cmd_up() {
-  local r role def h d by
+  local r role def h by
   [[ -z "${ANFS_RUN:-}" ]] || anfs_fail 1 "refused: ANFS_RUN is set (run $ANFS_RUN): a run cannot start agents"
   _agm_space "${1:-}"
   _agm_space_residents
   _agm_by; by="$REPLY"
   for r in "${AGM_R[@]}"; do
     IFS=$'\t' read -r role def h _ <<< "$r"
-    _agm_rdir "$AGM_SID" "$role"; d="$REPLY"
-    mkdir -p -- "$d" && chmod 700 "$ANFSD_STATE_HOME/agents" "$ANFSD_STATE_HOME/agents/$AGM_SID" "$d" 2>/dev/null || true
-    rm -f -- "$d/down"
-    # up again after a crash loop: anfsd starts it afresh (the marker read once)
-    TZ=UTC printf 'up %(%Y-%m-%dT%H:%M:%SZ)T by %s\n' -1 "$by" > "$d/up.tmp" && mv -f -- "$d/up.tmp" "$d/up"
+    # up again after a crash loop: anfsd starts it afresh (the wish read once)
+    anfsd_agent_wish "$AGM_SID" "$role" up "$by"
     anfs_item "$AGM_SPACE/$role" up "${def/#-/}${h:+ on $h}"
   done
   _agm_tell_anfsd
   anfs_info "$REPLY"
-  if [[ -f "$ANFSD_STATE_HOME/paused" ]]; then
-    anfs_warn "dispatch is paused ($(head -n 1 "$ANFSD_STATE_HOME/paused")): nothing starts until agm resume"
+  if anfsd_paused; then
+    anfs_warn "dispatch is paused ($REPLY): nothing starts until agm resume"
   fi
   anfs_next "agm status $AGM_SPACE"
 }
 
 cmd_down() {
-  local r role def h d by
+  local r role def h by
   _agm_space "${1:-}"
   _agm_space_residents
   anfs_confirm "down stops ${#AGM_R[@]} long-running agent(s) of $AGM_SPACE and keeps them stopped" "Stop them?"
   _agm_by; by="$REPLY"
   for r in "${AGM_R[@]}"; do
     IFS=$'\t' read -r role def h _ <<< "$r"
-    _agm_rdir "$AGM_SID" "$role"; d="$REPLY"
-    mkdir -p -- "$d"
-    rm -f -- "$d/up"
-    TZ=UTC printf 'down %(%Y-%m-%dT%H:%M:%SZ)T by %s\n' -1 "$by" > "$d/down.tmp" && mv -f -- "$d/down.tmp" "$d/down"
+    anfsd_agent_wish "$AGM_SID" "$role" down "$by"
     anfs_item "$AGM_SPACE/$role" down "stopped and kept stopped (agm up starts it)"
   done
   _agm_tell_anfsd
@@ -1022,26 +1030,24 @@ _agm_usd() {
 }
 
 cmd_status() {
-  local want="" s id dir role def h budget mode d st pid rs reason spent upd since started sp bu ss wt nm host
+  local want="" s id dir role def h budget mode d st pid rs reason spent upd since started sp bu ss wt wish nm host
   [[ -z "${1:-}" ]] || { _agm_space "$1"; want="$AGM_SPACE"; }
   AGM_SESS=""
   if host=$(_agm_host 2>/dev/null && printf %s "$REPLY"); then _agm_sessions "$host"; fi
   {
     while IFS=$'\t' read -r s id dir role def h budget mode; do
       [[ -n "$role" ]] || continue
-      _agm_rdir "$id" "$role"; d="$REPLY"
-      st="not started" pid="" rs="" reason="" spent="" upd="" started="" ss="" wt=""
-      if [[ -f "$d/state.json" ]]; then
-        IFS=$'\t' read -r st pid rs reason spent upd started ss wt < <(yq -p json -o tsv '[(.state // "-"), (.pid // "-" | tostring),
-          (.restarts // 0 | tostring), (.reason // "-"), (.spent_usd // "-" | tostring), (.updated // "-"),
-          (.since // .started // "-"), (.session // "-"), (.waiting // "-")]' "$d/state.json" 2>/dev/null) || st=unreadable
-        [[ "$pid" != - && "$pid" != 0 ]] || pid=""; [[ "$reason" != - ]] || reason=""
+      anfsd_agent_home "$id" "$role"; d="$REPLY"
+      # anfsd's record of it (its state, the wish it has not acted on yet)
+      if IFS=$'\t' read -r st pid rs reason spent upd started ss wt wish < <(anfsd_agent_state "$id" "$role"); [[ "$st" != - ]]; then
+        [[ "$pid" != - && "$pid" != 0 ]] || pid=""; [[ "$reason" != - ]] || reason=""; [[ "$rs" != - ]] || rs=""
         [[ "$spent" != - ]] || spent=""; [[ "$upd" != - ]] || upd=""; [[ "$started" != - ]] || started=""
         # its session blocked on the person (the session host's status, through session.json)
         [[ "$st" != running || "$ss" != blocked ]] || { [[ "$wt" != - ]] || wt=""; reason="waiting on the person${wt:+: $wt}"; }
+      else
+        st="not started" pid="" rs="" reason="" spent="" upd="" started=""
       fi
-      # the wish anfsd has not acted on yet
-      [[ ! -f "$d/down" || "$st" == down ]] || reason="down asked${reason:+; $reason}"
+      [[ "$wish" != down || "$st" == down ]] || reason="down asked${reason:+; $reason}"
       _agm_usd "$spent"; sp="$REPLY"
       [[ "$budget" == - ]] || { _agm_usd "$budget"; sp+=" of $REPLY"; }
       since="${started:--}"
@@ -1051,8 +1057,8 @@ cmd_status() {
       anfs_row "$s/$role" "$st${reason:+ ($reason)}" "$h" "$sp" "$since" "${nm:--}" "$s" "$id" "$role" "${def/#-/}" "$mode" "$pid" "$rs" "$reason" "$spent" "$bu" "$upd" "$d"
     done < <(_agm_residents "$want")
   } | anfs_table
-  if [[ -f "$ANFSD_STATE_HOME/paused" ]] && ! anfs_json_on && ! anfs_quiet; then
-    echo "agm: dispatch is paused: $(head -n 1 "$ANFSD_STATE_HOME/paused") (agm resume)" >&2
+  if ! anfs_json_on && ! anfs_quiet && anfsd_paused; then
+    echo "agm: dispatch is paused: $REPLY (agm resume)" >&2
   fi
   return 0
 }
@@ -1160,7 +1166,8 @@ cmd_attach() {
   CLI_OPT[agent]="$role"
   _agm_space_residents
   IFS=$'\t' read -r _ _ h mode <<< "${AGM_R[0]}"
-  _agm_rdir "$AGM_SID" "$role"; d="$REPLY"
+  # the agent's own directory (agm __exec's agent.json), as anfsd gives it
+  anfsd_agent_home "$AGM_SID" "$role"; d="$REPLY"
   if [[ "$mode" != headless ]]; then
     _agm_host; host="$REPLY"
     _agm_session_name "$host" "$AGM_SPACE" "$role" || anfs_die_next "agm status $AGM_SPACE" "$spec is not running on $AGM_HOST (agm up $AGM_SPACE)"
@@ -1174,41 +1181,37 @@ cmd_attach() {
   (( ${#argv[@]} > 0 )) || anfs_die "harness $h cannot join a headless agent's session (its adapter's attach said nothing)"
   anfs_confirm "attach stops $spec (agm down), runs ${argv[*]} here, and starts it again when you leave" "Join $spec?"
   _agm_by; by="$REPLY"
-  mkdir -p -- "$d"
-  TZ=UTC printf 'down %(%Y-%m-%dT%H:%M:%SZ)T by %s (attach)\n' -1 "$by" > "$d/down"
-  rm -f -- "$d/up"
+  anfsd_agent_wish "$AGM_SID" "$role" down "$by (attach)"
   _agm_tell_anfsd
-  local i
+  local i st
   for (( i = 0; i < 300; i++ )); do
-    [[ "$(yq -p json -oy -r '.state // ""' "$d/state.json" 2>/dev/null)" != running ]] && break
+    IFS=$'\t' read -r st _ < <(anfsd_agent_state "$AGM_SID" "$role") || true
+    [[ "$st" != running ]] && break
     sleep 0.2
   done
   ( cd -- "$AGM_SDIR" && "${argv[@]}" ) || true
-  rm -f -- "$d/down"
-  TZ=UTC printf 'up %(%Y-%m-%dT%H:%M:%SZ)T by %s (attach)\n' -1 "$by" > "$d/up"
+  anfsd_agent_wish "$AGM_SID" "$role" up "$by (attach)"
   _agm_tell_anfsd
   anfs_info "$spec: up again ($REPLY)"
 }
 
 # agm run logs <space>/<role> [-f] (runs.sh hands it here): an interactive agent's session through
-# its host, a headless one's out.log
+# its host, a headless one's output (anfsd's)
 _agm_agent_logs() {
-  local spec="$1" follow="$2" sp role mode d host
+  local spec="$1" follow="$2" sp role mode host
   sp="${spec%/*}" role="${spec##*/}"
   _agm_space "$sp"
   CLI_OPT[agent]="$role"
   _agm_space_residents
   IFS=$'\t' read -r _ _ _ mode <<< "${AGM_R[0]}"
-  _agm_rdir "$AGM_SID" "$role"; d="$REPLY"
   if [[ "$mode" != headless ]]; then
     _agm_host; host="$REPLY"
     _agm_session_name "$host" "$AGM_SPACE" "$role" || anfs_die_next "agm status $AGM_SPACE" "$spec has no session on $AGM_HOST"
     if $follow; then exec "$host" logs "$REPLY" --follow; fi
     exec "$host" logs "$REPLY"
   fi
-  [[ -f "$d/out.log" ]] || { anfs_info "no output yet"; return 0; }
-  if $follow; then exec tail -n +1 -F "$d/out.log"; fi
-  exec cat -- "$d/out.log"
+  if $follow; then anfsd_agent_log "$AGM_SID" "$role" --follow && return; else anfsd_agent_log "$AGM_SID" "$role" && return; fi
+  anfs_info "no output yet"
 }
 
 # --- agm __home_move: wsm home move's part in agm's state (plumbing) ------------------------------

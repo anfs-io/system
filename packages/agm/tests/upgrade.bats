@@ -26,6 +26,8 @@ setup() {
   ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$REPO/packages/agm/home/.local/bin/agm" "$HOME/.local/bin/agm"
   ln -s "$REPO/packages/agm/home/.local/lib/agm" "$HOME/.local/lib/agm"
+  # anfsd's library (anfs/anfsd's ~/.local/lib/anfsd): agm's way to its state (anfs-72pd1)
+  ln -s "$REPO/packages/anfsd/home/.local/lib/anfsd" "$HOME/.local/lib/anfsd"
   printf 'organizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   # anfsd's binary (a file whose mtime is its fingerprint) and anfs bus (what it was asked)
   printf '#!/bin/sh\n' > "$T/anfsd"
@@ -132,4 +134,14 @@ up() { run --separate-stderr agm __upgrade "$@" </dev/null; }
   [[ "$stderr" == *"the record is of upgrade u-7, not u-8: left as it is"* ]]
   [ -f "$PAUSED" ]
   [ -f "$REC" ]
+}
+
+@test "without anfs/anfsd (no ~/.local/lib/anfsd): neither hook does anything, the upgrade goes on (anfs-72pd1)" {
+  rm "$HOME/.local/lib/anfsd"
+  up upgrade.started u-1
+  [ "$status" -eq 0 ]
+  [ ! -e "$PAUSED" ] && [ ! -e "$REC" ]
+  up upgrade.completed u-1
+  [ "$status" -eq 0 ]
+  [ ! -e "$PAUSED" ]
 }

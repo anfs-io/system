@@ -62,6 +62,14 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   (`systemd-run --user --scope`, `anfs-agent-<space id>-<role>-<epoch>.scope`), so a stop or
   restart of the unit leaves them running and the next anfsd adopts them. `anfs bus status` has
   an `agents <space>` row per space that has some (agm status: state, spend of budget).
+- `~/.local/lib/anfsd/anfsd.sh` (one link): anfsd's library, the operations on its state that
+  work with anfsd down, which agm sources for its run, pause and long-running agent commands
+  (anfs-72pd1): `anfsd_pid`, `anfsd_reload` (SIGHUP), `anfsd_wake` (SIGUSR1), `anfsd_paused`,
+  `anfsd_pause`, `anfsd_resume`, `anfsd_agent_wish <space id> <role> up|down <by>`,
+  `anfsd_agent_state`, `anfsd_agent_log`, `anfsd_runs` (TSV), `anfsd_run_find`, `anfsd_run_read
+  <id> record|event|prompt|log`, `anfsd_run_pending`, `anfsd_run_cancel`,
+  `anfsd_redispatch_request`. They do the operation or give its data, never a path to read (the
+  file's header says each). Later the same as anfsd's own commands.
 - `~/.local/state/anfsd/`: `cursors.json` (how far each month file is shipped), `anfsd.pid`,
   `anfsd.log` (macOS), `runs/<run id>/` (`run.json`, `event.json`, `prompt.md`, the harness's
   settings file, `out.log`, `exit`, a `cancel` marker, `events/` the run's own spool and

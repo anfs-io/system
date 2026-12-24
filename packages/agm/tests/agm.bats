@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 # agm: the definitions (agents/<name>/agent.yml in a test source), the harnesses and session hosts
 # (packages a stub ppm says are one), sync and check, a space's long-running agents (up, down,
-# status: the files anfsd reads and writes) and agm __exec (what anfsd runs: the lease, the
-# session on a stub session host, each batch delivered; headless, each batch a turn), run as a
+# status: through anfsd's library, on the files it keeps) and agm __exec (what anfsd runs: the
+# lease, the session on a stub session host, each batch delivered; headless, each batch a turn), run as a
 # person runs them, in a temp HOME with every XDG directory inside it. ppm, psm and wsm are stubs
 # printing what a test wrote; the harness and the session host are stub adapters: no harness is
 # ever found or run, no token spent.
@@ -27,6 +27,8 @@ setup() {
     "$HOME/.local/share/anfs/sources/mine" "$HOME/mine/agents"
   ln -s "$PKG/home/.local/bin/agm" "$HOME/.local/bin/agm"
   ln -s "$PKG/home/.local/lib/agm" "$HOME/.local/lib/agm"
+  # anfsd's library (anfs/anfsd's ~/.local/lib/anfsd): agm's way to its state (anfs-72pd1)
+  ln -s "$REPO/packages/anfsd/home/.local/lib/anfsd" "$HOME/.local/lib/anfsd"
   mkdir -p "$HOME/.local/share/agm" && ln -s "$PKG/home/.local/share/agm/agent.schema.yml" "$HOME/.local/share/agm/agent.schema.yml"
   ln -s "$PKG/home/.config/agm/agm.env" "$HOME/.config/agm/agm.env"
   # the sources: one organisation, mine, its source ~/mine

@@ -22,6 +22,8 @@ setup() {
   ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$REPO/packages/agm/home/.local/bin/agm" "$HOME/.local/bin/agm"
   ln -s "$REPO/packages/agm/home/.local/lib/agm" "$HOME/.local/lib/agm"
+  # anfsd's library (anfs/anfsd's ~/.local/lib/anfsd): agm's way to its state (anfs-72pd1)
+  ln -s "$REPO/packages/anfsd/home/.local/lib/anfsd" "$HOME/.local/lib/anfsd"
   ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
   printf '# Your anfs organisations\norganizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   # the anfsd anfs bus would run (ANFSD_BIN): rules from $STUB/rules.json, match says its args,
@@ -475,4 +477,26 @@ SH
   [ "$(head -n 1 "$STUB/systemctl.log")" = "--user kill --kill-whom=all --signal=SIGTERM anfs-run-$ID1.service" ]
   [[ "$output" == *stopped* ]]
   [ -f "$RUNS/$ID1/cancel" ]
+}
+
+@test "without anfs/anfsd (no ~/.local/lib/anfsd): no state to read (no run, not paused); what asks anfsd is 69 (anfs-72pd1)" {
+  fixture "$ID1" working
+  rm "$HOME/.local/lib/anfsd"
+  ag ls
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  ag status
+  [ "$status" -eq 0 ] && [[ "$stderr$output" == *"not paused"* ]]
+  ag pause
+  [ "$status" -eq 69 ] && [[ "$stderr" == *"anfsd is not installed here"*"ppm install anfs/anfsd"* ]] || { echo "$stderr"; false; }
+  [ ! -e "$HOME/.local/state/anfsd/paused" ]
+  ag resume
+  [ "$status" -eq 0 ] && [[ "$output" == *"not paused"* ]]
+  ag show "${ID1: -8}"
+  [ "$status" -eq 1 ] && [[ "$stderr" == *"no run ${ID1: -8}"* ]]
+}
+
+@test "agm names none of anfsd's files: its state through anfsd's library only (anfs-72pd1)" {
+  run grep -nE 'ANFSD_STATE_HOME|state/anfsd|run\.json|event\.json|state\.json|anfsd\.pid|/redispatch|/paused|(^|[^a-z_])_anfsd_' \
+    "$REPO/packages/agm/home/.local/bin/agm" "$REPO/packages/agm/home/.local/lib/agm/runs.sh" "$REPO/packages/agm/home/.local/lib/agm/upgrade.sh"
+  [ "$status" -eq 1 ] && [ -z "$output" ] || { echo "$output"; false; }
 }

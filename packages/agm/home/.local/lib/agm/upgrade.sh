@@ -15,8 +15,9 @@
 #                                        person (or the breaker) made stays
 #
 # What the before hook did is $AGM_STATE_HOME/upgrade (run, paused, anfsd, pid), which the after
-# hook reads and removes. Sourced by agm after runs.sh (PAUSED, _ag_records, _ag_anfsd_pid,
-# cmd_pause, cmd_resume).
+# hook reads and removes. Without anfs/anfsd (no anfsd here: no dispatch) both hooks do nothing.
+# Sourced by agm after runs.sh (_ag_records, cmd_pause, cmd_resume) and anfsd's library
+# (anfsd_paused, anfsd_pid).
 
 : "${AGM_DRAIN_TIMEOUT:=1800}"
 : "${AGM_DRAIN_POLL:=5}"
@@ -49,17 +50,18 @@ _ag_up_working() {
 _ag_up_before() {
   local run="$1" f="$AGM_STATE_HOME/upgrade" paused=no fp pid="" n start=$SECONDS
   [[ "$AGM_DRAIN_TIMEOUT" =~ ^[0-9]+$ ]] || anfs_fail 64 "AGM_DRAIN_TIMEOUT is seconds: $AGM_DRAIN_TIMEOUT"
-  if [[ ! -f "$PAUSED" ]]; then
+  $_AGM_ANFSD || return 0
+  if ! anfsd_paused; then
     CLI_OPT[reason]="upgrade $run (anfs upgrade): resumed after it"
     cmd_pause >/dev/null
     paused=yes
   fi
   _ag_up_anfsd; fp="$REPLY"
-  ! _ag_anfsd_pid || pid="$REPLY"
+  ! anfsd_pid || pid="$REPLY"
   mkdir -p -- "$AGM_STATE_HOME"
   printf 'run=%s\npaused=%s\nanfsd=%s\npid=%s\n' "$run" "$paused" "$fp" "$pid" > "$f"
   if [[ "$paused" == yes ]]; then anfs_info "agm: dispatch paused for the upgrade"
-  else anfs_info "agm: dispatch was paused already ($(head -n 1 "$PAUSED")): it stays paused after"
+  else anfsd_paused || true; anfs_info "agm: dispatch was paused already ($REPLY): it stays paused after"
   fi
   while :; do
     _ag_up_working; n="$REPLY"
@@ -83,7 +85,7 @@ _ag_up_after() {
   done < "$f"
   [[ -z "$run" || -z "$was" || "$run" == "$was" ]] || { anfs_warn "agm: the record is of upgrade $was, not $run: left as it is"; return 0; }
   _ag_up_anfsd; now="$REPLY"
-  if [[ -n "$fp" && -n "$now" && "$now" != "$fp" && -n "$pid" ]] && _ag_anfsd_pid && [[ "$REPLY" == "$pid" ]]; then
+  if [[ -n "$fp" && -n "$now" && "$now" != "$fp" && -n "$pid" ]] && anfsd_pid && [[ "$REPLY" == "$pid" ]]; then
     if "$ANFS_DISTRO_BIN/anfs" bus restart anfsd </dev/null >/dev/null 2>&1; then anfs_info "agm: anfsd restarted (it changed)"
     else anfs_warn "agm: anfsd changed and could not be restarted: anfs bus restart anfsd"
     fi

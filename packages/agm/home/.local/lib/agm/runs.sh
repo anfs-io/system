@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# agm's run commands: the runs anfsd's dispatch started and the rules that start them, read from
-# anfsd's run records (~/.local/state/anfsd/runs/<run id>/: run.json, event.json, prompt.md,
-# out.log), so they work with anfsd down; the rules come from `anfsd rules --json` (one parser:
-# anfsd's). They were `anfs agent` (anfs/anfsd's anfs-agent) until agm (anfs-1msga).
+# agm's run commands: the runs anfsd's dispatch started and the rules that start them, read and
+# asked through anfsd's library (~/.local/lib/anfsd: anfsd_runs, anfsd_run_read, anfsd_pause ...;
+# its operations, never its files: anfs-72pd1), so they work with anfsd down; the rules come from
+# `anfsd rules --json` (one parser: anfsd's). They were `anfs agent` (anfs/anfsd's anfs-agent)
+# until agm (anfs-1msga).
 #
 #   run list [--all]           RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE: the runs not
 #                              ended, and those that ended in the last day (--all: every one);
@@ -26,15 +27,15 @@
 #   rules                      RULE STATUS SPACE ON AS HARNESS TOOLS, through anfsd rules --json
 #   match [event options]      what the rules would do with an event, starting nothing (anfsd match)
 #   pause [--reason TEXT]      no run starts until resume, and no long-running agent runs
-#                              (anfsd's pause flag, ~/.local/state/anfsd/paused; its breaker
-#                              writes it too, after ANFSD_BREAKER runs failing in a row)
+#                              (anfsd's pause flag, anfsd_pause; its breaker sets it too, after
+#                              ANFSD_BREAKER runs failing in a row)
 #   resume                     the flag removed, SIGHUP: what waits starts
 #   paused                     paused or not, and why
 #
 # A run is named by its id or the id's last 8 characters (ANFS_ACTOR's part). Sourced by agm after
-# its libraries (log, cli, table, detail, events) and anfs_tool_paths anfsd (ANFSD_STATE_HOME).
+# its libraries (log, cli, table, detail, events) and anfsd's (or agm's stand-ins for it: no anfsd
+# installed).
 
-RUNS="$ANFSD_STATE_HOME/runs"
 # How long stop waits after SIGTERM before SIGKILL (a test hook; anfsd's is the same 30 s)
 : "${AGM_STOP_GRACE:=30}"
 
@@ -99,7 +100,7 @@ cli_cmd pause "Start no run and run no long-running agent until resume
 Pause dispatch: anfsd starts no run until agm resume; what is queued
 waits, nothing is dropped, working runs go on (agm run stop for them). The
 long-running agents stop, and start again on resume. The flag is
-~/.local/state/anfsd/paused; anfsd's breaker writes it too, after
+anfsd's (anfs bus status says it); anfsd's breaker sets it too, after
 ANFSD_BREAKER runs failing in a row" \
   --opt "--reason TEXT: Why (said by anfs bus status and anfsd's log)"
 cli_cmd resume "Start runs again after a pause (or the breaker)"
@@ -113,12 +114,10 @@ spaces' may follow" \
   --passthrough --arg "[args...]" --grant read --result records
 
 complete_run() {
-  local d
-  for d in "$RUNS"/*/; do
-    [[ -d "$d" ]] || continue
-    d="${d%/}" d="${d##*/}"
-    printf '%s\n' "${d: -8}"
-  done
+  local id
+  while IFS=$'\t' read -r id _; do
+    [[ -z "$id" ]] || printf '%s\n' "${id: -8}"
+  done < <(anfsd_runs 2>/dev/null)
 }
 
 # The anfsd binary (anfs bus's: ANFSD_BIN or the release), into REPLY; 69 when there is none
@@ -128,31 +127,21 @@ _ag_anfsd() {
   anfs_fail 69 "no anfsd${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN} (ppm install anfs/anfsd)"
 }
 
-# A run's directory from its id or its last 8 characters, into REPLY; 1 (said) when none or several
+# A run's id from its id or its last 8 characters, into REPLY; 1 (said) when none or several
 _ag_run() {
-  local q="$1" d
-  local -a found=()
+  local q="$1" rc=0
   [[ "$q" =~ ^[0-9a-f-]{8,36}$ ]] || anfs_fail 64 "'$q' is not a run id (its last 8 characters do)"
-  for d in "$RUNS"/*"$q"; do [[ -f "$d/run.json" ]] && found+=("$d"); done
-  case "${#found[@]}" in
-    1) REPLY="${found[0]}" ;;
-    0) anfs_die "no run $q (agm run ls --all)" ;;
-    *) anfs_fail 2 "$q names ${#found[@]} runs: give more of the id" ;;
+  anfsd_run_find "$q" || rc=$?
+  case "$rc" in
+    0) ;;
+    1) anfs_die "no run $q (agm run ls --all)" ;;
+    *) anfs_fail 2 "$q names $REPLY runs: give more of the id" ;;
   esac
 }
 
-# Every record as tab-separated fields, oldest first (ids sort by time): id state reason rule role
-# space harness job submitted ended held event subject space_id step cost (cost_usd, ~ before it
-# when estimated); an empty one is - (read splits on tabs and would merge two)
-_ag_records() {
-  local -a files=("$RUNS"/*/run.json)
-  [[ -f "${files[0]}" ]] || return 0
-  yq -p json -o tsv '[.id, .state, (.reason // "" | sub("^$"; "-")), .rule, .role, .space, .harness,
-    (.job // "" | sub("^$"; "-")), .submitted, (.ended // "" | sub("^$"; "-")), (.held // "" | sub("^$"; "-")),
-    (.event // "" | sub("^$"; "-")), (.subject // "" | sub("^$"; "-")), (.space_id // "" | sub("^$"; "-")),
-    (.step // "" | sub("^$"; "-")),
-    ((select(.cost_usd > 0) | (.cost_estimated // false | tostring | sub("true"; "~") | sub("false"; "")) + (.cost_usd | tostring)) // "-")]' "${files[@]}" | LC_ALL=C sort
-}
+# Every record as tab-separated fields, oldest first (anfsd_runs: an empty one is -, as read
+# splits on tabs and would merge two)
+_ag_records() { anfsd_runs; }
 
 _ag_v() { [[ "$1" == - ]] && REPLY="" || REPLY="$1"; }
 
@@ -241,17 +230,18 @@ cmd_unhandled() {
 }
 
 cmd_run_show() {
-  local d rec id state reason detail rule space sid addr h model etype subj actor ev job repos cwd sub st en ex pid pgid att ret
-  _ag_run "$1"; d="$REPLY"
+  local run rec id state reason detail rule space sid addr h model etype subj actor ev job repos cwd sub st en ex pid pgid att ret
+  _ag_run "$1"; run="$REPLY"
   if anfs_json_on; then
-    printf '{"run":%s,"event":%s}\n' "$(< "$d/run.json")" "$(cat "$d/event.json" 2>/dev/null || echo null)"
+    printf '{"run":%s,"event":%s}\n' "$(anfsd_run_read "$run" record)" "$(anfsd_run_read "$run" event 2>/dev/null || echo null)"
     return 0
   fi
-  rec="$d/run.json"
+  # the record, once: each field below is read from it
+  rec=$(anfsd_run_read "$run" record)
   IFS=$'\t' read -r id state reason detail rule space sid addr h model etype subj actor ev job repos cwd sub st en ex pid pgid att ret < <(
     yq -p json -o tsv '[.id, .state, .reason, .detail, .rule, .space, .space_id, .address, .harness, .model,
       .event_type, .subject, .actor, .event, .job, ((.repos // []) | join(" ")), .cwd, .submitted, .started, .ended,
-      .exit, .pid, .pgid, .attempt, .retries] | map(. // "" | tostring | sub("^$"; "-"))' "$rec")
+      .exit, .pid, .pgid, .attempt, .retries] | map(. // "" | tostring | sub("^$"; "-"))' <<< "$rec")
   _v() { [[ "$1" == - ]] && REPLY="" || REPLY="$1"; }
   anfs_field run "$id"
   _v "$reason"; local note="$REPLY"
@@ -270,121 +260,109 @@ cmd_run_show() {
   _v "$en"; anfs_field ended "$REPLY" "$exn"
   # what it cost (its harness's figure; estimated: its whole allowance, the harness said nothing)
   local cost est
-  IFS=$'\t' read -r cost est < <(yq -p json -o tsv '[(.cost_usd // 0), (.cost_estimated // false)]' "$rec")
+  IFS=$'\t' read -r cost est < <(yq -p json -o tsv '[(.cost_usd // 0), (.cost_estimated // false)]' <<< "$rec")
   if awk -v c="$cost" 'BEGIN { exit !(c > 0) }'; then
     anfs_field spent "$cost USD" "$( [[ "$est" != true ]] || echo "estimated: its whole allowance")"
   fi
   _v "$pid"; anfs_field pid "$REPLY" "${REPLY:+group $pgid}"
   _v "$att"; anfs_field attempt "${REPLY:+$REPLY of $(( ret + 1 ))}"
   local held hs rd
-  IFS=$'\t' read -r held hs rd < <(yq -p json -o tsv '[.held, .held_since, .redispatch_by] | map(. // "" | sub("^$"; "-"))' "$rec")
+  IFS=$'\t' read -r held hs rd < <(yq -p json -o tsv '[.held, .held_since, .redispatch_by] | map(. // "" | sub("^$"; "-"))' <<< "$rec")
   [[ "$held" == - || "$state" != submitted ]] || anfs_field held "$held" "since $hs"
   [[ "$rd" == - ]] || anfs_field redispatch "by $rd"
   # landing (04): its rule's land: steps, what anfsd does now, its approvals (anfs inbox show)
   local land step a
-  land=$(yq -p json -oy -r '(.land // []) | join(", ")' "$rec") step=$(yq -p json -oy -r '.step // ""' "$rec")
+  land=$(yq -p json -oy -r '(.land // []) | join(", ")' <<< "$rec") step=$(yq -p json -oy -r '.step // ""' <<< "$rec")
   if [[ -n "$land" ]]; then
-    anfs_field land "$land" "verify: $(yq -p json -oy -r '(.verify // []) | join(" ")' "$rec")${step:+; now: $step}"
+    anfs_field land "$land" "verify: $(yq -p json -oy -r '(.verify // []) | join(" ")' <<< "$rec")${step:+; now: $step}"
   fi
-  _ag_pending "$d"
-  anfs_field events "$(yq -p json -oy -r '.events_ingested // 0' "$rec") ingested, $(yq -p json -oy -r '.events_refused // 0' "$rec") refused$( (( REPLY == 0 )) || printf ', %s bytes not ingested' "$REPLY")"
-  anfs_field files "$d"
+  anfsd_run_pending "$run"
+  anfs_field events "$(yq -p json -oy -r '.events_ingested // 0' <<< "$rec") ingested, $(yq -p json -oy -r '.events_refused // 0' <<< "$rec") refused$( (( REPLY == 0 )) || printf ', %s bytes not ingested' "$REPLY")"
+  anfsd_run_where "$run"; anfs_field files "$REPLY"
   [[ "$job" == - ]] || anfs_items repos $repos
   if [[ -n "$land" ]]; then
     while IFS= read -r a; do
       [[ -z "$a" ]] || anfs_entry approvals "$a" "anfs inbox show ${a: -8}"
-    done < <(yq -p json -oy -r '(.approvals // [])[]' "$rec")
+    done < <(yq -p json -oy -r '(.approvals // [])[]' <<< "$rec")
     local -a landed=()
-    mapfile -t landed < <(yq -p json -oy -r '(.landed // [])[]' "$rec")
+    mapfile -t landed < <(yq -p json -oy -r '(.landed // [])[]' <<< "$rec")
     anfs_items landed ${landed[@]+"${landed[@]}"}
   fi
-  anfs_block summary "$(yq -p json -oy -r '.summary // ""' "$rec")"
-  anfs_block command "$(yq -p json -oy -r '(.argv // [])[] | sub("\n"; " ")' "$rec" |
+  anfs_block summary "$(yq -p json -oy -r '.summary // ""' <<< "$rec")"
+  anfs_block command "$(yq -p json -oy -r '(.argv // [])[] | sub("\n"; " ")' <<< "$rec" |
     awk '{ if (length($0) > 120) print substr($0, 1, 117) "..."; else print $0 }')"
-  anfs_block event_record "$(cat "$d/event.json" 2>/dev/null || echo -)"
+  anfs_block event_record "$(anfsd_run_read "$run" event 2>/dev/null || echo -)"
   anfs_detail
 }
 
-# The bytes of a run's spool (events/<scope>/<month>.jsonl) past its cursors (cursors.json), into
-# REPLY: what anfsd has not moved into the log (yet, or ever: written after the run's last drain)
-_ag_pending() {
-  local d="$1" f key size cur
-  REPLY=0
-  for f in "$d"/events/*/*.jsonl; do
-    [[ -f "$f" && ! -L "$f" ]] || continue
-    key="${f#"$d/events/"}"
-    size=$(wc -c < "$f" | tr -d ' ')
-    cur=0
-    [[ ! -f "$d/cursors.json" ]] || cur=$(K="$key" yq -p json -oy -r '.[strenv(K)] // 0' "$d/cursors.json")
-    (( size <= cur )) || REPLY=$(( REPLY + size - cur ))
-  done
-}
-
 cmd_run_logs() {
-  local d h follow="${CLI_OPT[follow]:-false}"
+  local run rec h follow="${CLI_OPT[follow]:-false}"
   # a long-running agent (<space>/<role>): its session's, or its headless log (agm's)
   if [[ "$1" == */* ]]; then _agm_agent_logs "$1" "$follow"; return; fi
-  _ag_run "$1"; d="$REPLY"
-  [[ -f "$d/out.log" ]] || { anfs_info "no output yet ($(yq -p json -oy -r '.state' "$d/run.json"))"; return 0; }
-  h=$(yq -p json -oy -r '.harness' "$d/run.json")
+  _ag_run "$1"; run="$REPLY"
+  rec=$(anfsd_run_read "$run" record)
+  # its output stream: none yet while the run has not started
+  anfsd_run_has "$run" log || { anfs_info "no output yet ($(yq -p json -oy -r '.state' <<< "$rec"))"; return 0; }
+  h=$(yq -p json -oy -r '.harness' <<< "$rec")
   _ag_bus
   if anfs_json_on || ! anfs_bus_anfsd_bin; then
-    if $follow; then exec tail -n +1 -F "$d/out.log"; fi
-    exec cat -- "$d/out.log"
+    if $follow; then anfsd_run_read "$run" log --follow; return; fi
+    anfsd_run_read "$run" log; return
   fi
-  if $follow; then tail -n +1 -F "$d/out.log" | "$REPLY" render "$h"; return 0; fi
-  "$REPLY" render "$h" < "$d/out.log"
+  if $follow; then anfsd_run_read "$run" log --follow | "$REPLY" render "$h"; return 0; fi
+  anfsd_run_read "$run" log | "$REPLY" render "$h"
 }
 
 # A run's group is still there (some process in it)
 _ag_group_alive() { kill -0 -- "-$1" 2>/dev/null; }
 
-# Stop one run (its directory): the marker, SIGTERM to the group, SIGKILL after the grace
+# Stop one run (its id): the marker, SIGTERM to the group, SIGKILL after the grace
 _ag_stop_one() {
-  local d="$1" by state pid pgid pss now i unit
+  local run="$1" rec by state pid pgid pss now i unit
   by="${ANFS_ACTOR:-shell:${USER:-$(id -un)}}"
-  IFS=$'\t' read -r state pid pgid pss < <(yq -p json -o tsv -r '[.state, (.pid // 0), (.pgid // 0), (.ps_start // "")]' "$d/run.json")
+  rec=$(anfsd_run_read "$run" record)
+  IFS=$'\t' read -r state pid pgid pss < <(yq -p json -o tsv -r '[.state, (.pid // 0), (.pgid // 0), (.ps_start // "")]' <<< "$rec")
   if _ag_ended "$state"; then
-    _ag_say "${d##*/}" "already $state"
+    _ag_say "$run" "already $state"
     return 0
   fi
-  printf '%s\n' "$by" > "$d/cancel"
+  anfsd_run_cancel "$run" "$by"
   # landing (04): its harness ended; its approval expires (canceled) when anfsd next looks
-  if [[ "$state" == auth-required || -n "$(yq -p json -oy -r '.step // ""' "$d/run.json")" ]]; then
-    if _ag_anfsd_pid; then kill -USR1 "$REPLY" 2>/dev/null || true; fi
-    _ag_say "${d##*/}" "canceled: its approval expires (anfs inbox); a step being performed finishes first"
+  if [[ "$state" == auth-required || -n "$(yq -p json -oy -r '.step // ""' <<< "$rec")" ]]; then
+    anfsd_wake || true
+    _ag_say "$run" "canceled: its approval expires (anfs inbox); a step being performed finishes first"
     return 0
   fi
   if [[ "$state" != working ]] || (( pgid <= 0 )); then
-    _ag_say "${d##*/}" "canceled before it starts"
+    _ag_say "$run" "canceled before it starts"
     return 0
   fi
   # a run that is a transient systemd unit (ANFSD_RUN_UNITS=systemd): every process of the unit
-  unit=$(yq -p json -oy -r '.unit // ""' "$d/run.json")
+  unit=$(yq -p json -oy -r '.unit // ""' <<< "$rec")
   if [[ -n "$unit" ]]; then
     systemctl --user kill --kill-whom=all --signal=SIGTERM "$unit" 2>/dev/null || true
     for (( i = 0; i < AGM_STOP_GRACE * 5; i++ )); do
-      systemctl --user is-active --quiet "$unit" 2>/dev/null || { _ag_say "${d##*/}" stopped; return 0; }
+      systemctl --user is-active --quiet "$unit" 2>/dev/null || { _ag_say "$run" stopped; return 0; }
       sleep 0.2
     done
     systemctl --user kill --kill-whom=all --signal=SIGKILL "$unit" 2>/dev/null || true
-    _ag_say "${d##*/}" "killed (SIGKILL after ${AGM_STOP_GRACE}s)"
+    _ag_say "$run" "killed (SIGKILL after ${AGM_STOP_GRACE}s)"
     return 0
   fi
   # the recorded process, not one that took its pid since
   now=$(ps -o lstart= -p "$pid" 2>/dev/null | tr -s ' ' | sed 's/^ //;s/ $//') || now=""
   if [[ -n "$pss" && -n "$now" && "$now" != "$pss" ]]; then
-    _ag_say "${d##*/}" "its process is gone (pid $pid is another one now)"
+    _ag_say "$run" "its process is gone (pid $pid is another one now)"
     return 0
   fi
-  _ag_group_alive "$pgid" || { _ag_say "${d##*/}" "its process is gone"; return 0; }
+  _ag_group_alive "$pgid" || { _ag_say "$run" "its process is gone"; return 0; }
   kill -TERM -- "-$pgid" 2>/dev/null || true
   for (( i = 0; i < AGM_STOP_GRACE * 5; i++ )); do
-    _ag_group_alive "$pgid" || { _ag_say "${d##*/}" stopped; return 0; }
+    _ag_group_alive "$pgid" || { _ag_say "$run" stopped; return 0; }
     sleep 0.2
   done
   kill -KILL -- "-$pgid" 2>/dev/null || true
-  _ag_say "${d##*/}" "killed (SIGKILL after ${AGM_STOP_GRACE}s)"
+  _ag_say "$run" "killed (SIGKILL after ${AGM_STOP_GRACE}s)"
 }
 
 _ag_say() {
@@ -392,21 +370,21 @@ _ag_say() {
 }
 
 cmd_run_stop() {
-  local q="${1:-}" all="${CLI_OPT[all]:-false}" id state rest d
-  local -a dirs=()
+  local q="${1:-}" all="${CLI_OPT[all]:-false}" id state rest run
+  local -a runs=()
   if $all; then
     [[ -z "$q" ]] || cli_usage_err "a run or --all, not both"
     while IFS=$'\t' read -r id state rest; do
-      [[ -n "$id" ]] && ! _ag_ended "$state" && dirs+=("$RUNS/$id")
+      [[ -n "$id" ]] && ! _ag_ended "$state" && runs+=("$id")
     done < <(_ag_records)
-    (( ${#dirs[@]} )) || { anfs_info "no run to stop"; return 0; }
-    anfs_confirm "stop ends ${#dirs[@]} runs (their jobs stay)" "Stop ${#dirs[@]} runs?"
+    (( ${#runs[@]} )) || { anfs_info "no run to stop"; return 0; }
+    anfs_confirm "stop ends ${#runs[@]} runs (their jobs stay)" "Stop ${#runs[@]} runs?"
   else
     [[ -n "$q" ]] || cli_usage_err "which run (agm run ls), or --all"
-    _ag_run "$q"; dirs=("$REPLY")
+    _ag_run "$q"; runs=("$REPLY")
     anfs_confirm "stop ends run ${q: -8} (its job stays)" "Stop it?"
   fi
-  for d in "${dirs[@]}"; do _ag_stop_one "$d"; done
+  for run in "${runs[@]}"; do _ag_stop_one "$run"; done
 }
 
 cmd_rules() {
@@ -442,18 +420,8 @@ _ag_event_line() {
   anfs_die "no event $id in the log (anfs event ls --json)"
 }
 
-# anfsd's pid when it is running, into REPLY; 1 when it is not
-_ag_anfsd_pid() {
-  local p
-  REPLY=""
-  [[ -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || return 1
-  p=$(tr -dc '0-9' < "$ANFSD_STATE_HOME/anfsd.pid")
-  [[ -n "$p" ]] && kill -0 "$p" 2>/dev/null || return 1
-  REPLY="$p"
-}
-
 cmd_redispatch() {
-  local id="$1" rule="${2:-}" again="${CLI_OPT[again]:-false}" note="${CLI_OPT[note]:-}" line by dir req tmp ms us
+  local id="$1" rule="${2:-}" again="${CLI_OPT[again]:-false}" note="${CLI_OPT[note]:-}" line by req
   # a run never asks for runs (04: answers and redispatch are the person's)
   [[ -z "${ANFS_RUN:-}" ]] || anfs_fail 1 "refused: ANFS_RUN is set (run $ANFS_RUN): a run cannot redispatch"
   [[ "$rule" =~ ^[a-z0-9][a-z0-9-]*$ || -z "$rule" ]] || anfs_fail 64 "'$rule' is not a rule's name"
@@ -468,17 +436,8 @@ cmd_redispatch() {
   anfs_confirm "redispatch asks anfsd for a run of ${rule:-each rule that matches} for event ${id: -8} (stale, rate and loop skipped)" \
     "Ask anfsd for a run of this event?"
   by="${ANFS_ACTOR:-shell:${USER:-$(id -un)}}"
-  dir="$ANFSD_STATE_HOME/redispatch"
-  mkdir -p -- "$dir" && chmod 700 "$dir"
-  us="${EPOCHREALTIME//[!0-9]/}"; ms=$(( 10#$us / 1000 ))
-  anfs_uuid7 "$ms"; req="$dir/$REPLY.json"
-  tmp="$dir/.$REPLY.json"
-  L="$line" R="$rule" B="$by" A="$again" N="$note" yq -n -o json -I0 \
-    '.event = strenv(L) | .rule = strenv(R) | .by = strenv(B) | .again = (strenv(A) == "true") |
-     .note = strenv(N) | del(select(.note == "").note)' > "$tmp"
-  mv -f -- "$tmp" "$req"
-  if _ag_anfsd_pid; then
-    kill -HUP "$REPLY"
+  anfsd_redispatch_request "$line" "$rule" "$by" "$again" "$note"; req="$REPLY"
+  if anfsd_reload; then
     if anfs_json_on; then anfs_result event "$id" request "$req" status sent
     else anfs_info "asked anfsd (pid $REPLY): its log says what it did (anfs bus logs anfsd; agm run ls)"
     fi
@@ -489,40 +448,35 @@ cmd_redispatch() {
   fi
 }
 
-# dispatch's pause flag (anfsd's guard.go reads its first line)
-PAUSED="$ANFSD_STATE_HOME/paused"
-
+# dispatch's pause flag (anfsd's: anfsd_pause, anfsd_paused; guard.go reads its first line)
 cmd_pause() {
   local reason="${CLI_OPT[reason]:-paused by hand}" by
   by="${ANFS_ACTOR:-shell:${USER:-$(id -un)}}"
   [[ "$reason" != *$'\n'* ]] || anfs_fail 64 "--reason is one line"
-  if [[ -f "$PAUSED" ]]; then
-    if anfs_json_on; then anfs_result paused? true status already; else anfs_info "already paused: $(head -n 1 "$PAUSED")"; fi
+  if ! anfsd_pause "$by" "$reason"; then
+    if anfs_json_on; then anfs_result paused? true status already; else anfs_info "already paused: $REPLY"; fi
     return 0
   fi
-  mkdir -p -- "$ANFSD_STATE_HOME"
-  TZ=UTC printf 'since %(%Y-%m-%dT%H:%M:%SZ)T by %s: %s\n' -1 "$by" "$reason" > "$PAUSED.tmp" && mv -f -- "$PAUSED.tmp" "$PAUSED"
   if anfs_json_on; then anfs_result paused? true status paused
   else anfs_info "paused: no run starts and no long-running agent runs until agm resume (working runs go on: agm run stop)"
   fi
 }
 
 cmd_resume() {
-  if [[ ! -f "$PAUSED" ]]; then
+  # the flag removed and SIGHUP: anfsd's reload wakes its scheduler (what waits starts, the
+  # breaker's count reset)
+  if ! anfsd_resume; then
     if anfs_json_on; then anfs_result paused? false status "not paused"; else anfs_info "not paused"; fi
     return 0
   fi
-  rm -f -- "$PAUSED"
-  # anfsd's reload wakes its scheduler (what waits starts, the breaker's count reset)
-  if _ag_anfsd_pid; then kill -HUP "$REPLY" 2>/dev/null || true; fi
   if anfs_json_on; then anfs_result paused? false status resumed; else anfs_info "resumed"; fi
 }
 
 # The flag's first line is pause's: since <time> by <actor>: <reason> (anfsd's breaker writes it too)
 cmd_paused() {
   local line
-  if [[ -f "$PAUSED" ]]; then
-    line="$(head -n 1 "$PAUSED")"
+  if anfsd_paused; then
+    line="$REPLY"
     anfs_field status paused
     anfs_field paused true
     if [[ "$line" =~ ^since\ ([^ ]+)\ by\ ([^ ]+):\ ?(.*)$ ]]; then
