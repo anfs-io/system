@@ -493,3 +493,28 @@ YML
   [ "$status" -eq 1 ]
   [[ "$output" == *"email: names vault"* ]]
 }
+
+@test "check: onboard: a choice labelled with an id fails; a prompt or a help missing fails (ppm show's questions)" {
+  run anfs tool new demo
+  local d="$SRC/packages/demo"
+  cat >> "$d/package.yml" <<'YML'
+onboard:
+  steps:
+    - name: pick
+      questions:
+        - name: where
+          prompt: Where should the notes go?
+          help: Somewhere you back up.
+          choices: [{label: Your laptop, value: local}, "stack/notes: the shared one"]
+YML
+  run anfs tool check "$d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'demo onboard\tfail\ta choice labelled with an id, not a name a person knows: where: stack/notes'* ]] || { echo "$output"; return 1; }
+  sed -i.bak 's|"stack/notes: the shared one"|{label: The shared one, value: stack/notes}|' "$d/package.yml"
+  run anfs tool check "$d"
+  [[ "$output" == *$'demo onboard\tok\t1 question'* ]] || { echo "$output"; return 1; }
+  sed -i.bak '/help: Somewhere you back up./d' "$d/package.yml"
+  run anfs tool check "$d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'demo onboard\tfail\ta question without a prompt or a help (why it is asked): where'* ]]
+}

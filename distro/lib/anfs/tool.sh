@@ -39,6 +39,9 @@
 # meta.anfs.min above the anfs it is developed against warns (ppm install would refuse it there).
 # Keeps (core AGENTS.md, "One tool keeps each kind"): no code of the package reads or writes what
 # another package keeps (lib/anfs/ownership.sh), but for its checkout's .ownership-allow.
+# package.yml is ppm's, so this reads none (anfs-y7xwg): its own rows (package.yml, description,
+# anfs.min) are `ppm validate <dir> --json`'s, and its scripts, kinds, onboard questions and the
+# sibling packages' titles `ppm show <dir> --json`'s, the package a checkout's, not installed.
 #
 # Like everything in lib/anfs/ but bash.sh: functions only, the bash floor (5.2). Needs log.sh,
 # cli.sh, table.sh, sources.sh (the anfs command has them).
@@ -323,10 +326,22 @@ _tc_run() {
     ${to[@]+"${to[@]}"} "$@" </dev/null >"$_TC_T/out" 2>"$_TC_T/err" || _TC_RC=$?
 }
 
-# The scripts of package <dir> (package.yml's meta.scripts: executables that are not tools), as
-# " a b " into REPLY: check skips them, and the benchmark set (lib/anfs/bench.sh)
+# What ppm says of package <dir>, a checkout's (`ppm show <dir> --json`'s object: its title,
+# scripts, kinds and onboard questions) into _TC_SHOW, once per package: package.yml is ppm's
+# (core AGENTS.md, "One tool keeps each kind"; anfs-y7xwg). {} when ppm cannot say.
+_tc_show() {
+  [[ "${_TC_SHOW_FOR:-}" != "$1" || -z "${_TC_SHOW:-}" ]] || return 0
+  _TC_SHOW_FOR="$1"
+  anfs_tool_bin ppm
+  _TC_SHOW=$(ANFS_LIB="$ANFS_LIB_DIR" "$REPLY" show "$1" --json 2>/dev/null </dev/null | jq -c '.[0] // {}' 2>/dev/null) || _TC_SHOW=""
+  [[ -n "$_TC_SHOW" ]] || _TC_SHOW='{}'
+}
+
+# The scripts of package <dir> (package.yml's meta.scripts, from ppm: executables that are not
+# tools), as " a b " into REPLY: check skips them, and the benchmark set (lib/anfs/bench.sh)
 _tc_scripts() {
-  REPLY=" $(yq -r '(.meta.scripts // [])[]' "$1/package.yml" 2>/dev/null | tr '\n' ' ') "
+  _tc_show "$1"
+  REPLY=" $(jq -r '(.scripts // [])[]' <<< "$_TC_SHOW" | tr '\n' ' ') "
 }
 
 # The best wall-clock time of <runs> runs of <bin> <args...> (_tc_run's), ms, into REPLY: H3's
@@ -400,34 +415,31 @@ _tc_home() {
   _TC_PATH="$_TC_H/.local/bin:$out"
 }
 
-# The package-level checks of <dir>
+# The package-level checks of <dir>. package.yml's own (it parses with a version, the
+# description, meta.anfs.min) are ppm's: `ppm validate <dir> --json`'s rows (lib/ppm/validate.sh),
+# anfs.min's after the onboard row
 _tc_package() {
-  local pkg="$1" id="$2" name="${1##*/}" line desc
-  if ! yq '.' "$pkg/package.yml" >/dev/null 2>&1; then
-    _tc_row "$name" package.yml fail "does not parse: $(yq '.' "$pkg/package.yml" 2>&1 >/dev/null | head -1)" "$id" ""
-  elif [[ -z "$(yq -r '.version // ""' "$pkg/package.yml" 2>/dev/null)" ]]; then
-    _tc_row "$name" package.yml fail "no version:" "$id" ""
-  else
-    _tc_row "$name" package.yml ok "parses, version $(yq -r '.version' "$pkg/package.yml")" "$id" ""
+  local pkg="$1" id="$2" name="${1##*/}" json err why check status detail
+  local -a later=()
+  anfs_tool_bin ppm
+  err=$(mktemp "${TMPDIR:-/tmp}/anfs-tool-validate.XXXXXX")
+  json=$(ANFS_LIB="$ANFS_LIB_DIR" "$REPLY" validate "$pkg" --json 2>"$err" </dev/null) || true
+  IFS= read -r why < "$err" || true
+  rm -f "$err"
+  if ! jq -e 'type == "array"' <<< "$json" >/dev/null 2>&1; then
+    _tc_row "$name" package.yml fail "ppm validate cannot check it: ${why:-no rows}" "$id" ""
+    json='[]'
   fi
-  # MUST: one string (one line) under 80; SHOULD: quoted (a ': ' in it then cannot break the file)
-  local tag
-  line=$(grep -m1 -E '^description:' "$pkg/package.yml" 2>/dev/null || true)
-  tag=$(yq -r '.description | tag' "$pkg/package.yml" 2>/dev/null || true)
-  desc=$(yq -r '.description // ""' "$pkg/package.yml" 2>/dev/null || true)
-  if [[ -z "$line" || -z "$desc" ]]; then
-    _tc_row "$name" description fail "package.yml has no description:" "$id" ""
-  elif [[ "$tag" != '!!str' || "$desc" == *$'\n'* ]]; then
-    _tc_row "$name" description fail "not one line of text (${tag:-?})" "$id" ""
-  elif (( ${#desc} >= 80 )); then
-    _tc_row "$name" description fail "${#desc} characters (under 80)" "$id" ""
-  elif [[ ! "$line" =~ ^description:[[:space:]]*[\"\'] ]]; then
-    _tc_row "$name" description warn "${#desc} characters; not quoted (SHOULD)" "$id" ""
-  else
-    _tc_row "$name" description ok "quoted, ${#desc} characters" "$id" ""
-  fi
+  while IFS=$'\x1f' read -r check status detail; do
+    [[ -n "$check" ]] || continue
+    if [[ "$check" == anfs.min ]]; then later+=("$check"$'\x1f'"$status"$'\x1f'"$detail"); continue; fi
+    _tc_row "$name" "$check" "$status" "$detail" "$id" ""
+  done < <(jq -r '.[] | [.check, .status, .detail] | join("\u001f")' <<< "$json")
   _tc_onboard "$pkg" "$id"
-  _tc_anfs_min "$pkg" "$id"
+  for json in ${later[@]+"${later[@]}"}; do
+    IFS=$'\x1f' read -r check status detail <<< "$json"
+    _tc_row "$name" "$check" "$status" "$detail" "$id" ""
+  done
   _tc_columns "$pkg" "$id"
   _tc_keeps "$pkg" "$id"
   local -a bats=()
@@ -436,30 +448,6 @@ _tc_package() {
     _tc_row "$name" tests ok "${#bats[@]} bats file$( (( ${#bats[@]} == 1 )) || echo s) in tests/" "$id" ""
   else
     _tc_row "$name" tests fail "no tests/*.bats" "$id" ""
-  fi
-}
-
-# The anfs.min row (a package's meta.anfs.min, which ppm install holds against the installed anfs):
-# a warn when it is above the anfs the package is developed against, which then refuses it (a
-# dev version sorts below its release: 0.51.0-dev.7 < 0.51.0). That anfs is the package's own
-# source's when it is core (distro/lib/anfs/VERSION beside its packages/), else core's
-# (ANFS_CORE_DIR), else the running one's. No row without a min.
-_tc_anfs_min() {
-  local pkg="$1" id="$2" name="${1##*/}" min have root="${1%/packages/*}"
-  min=$(yq -r '.meta.anfs.min // ""' "$pkg/package.yml" 2>/dev/null || true)
-  [[ -n "$min" && "$min" != null ]] || return 0
-  declare -F anfs_version_cmp >/dev/null || source "$ANFS_LIB_DIR/version.sh"
-  REPLY=""
-  anfs_installed_version "$root/distro"
-  [[ -n "$REPLY" || -z "${ANFS_CORE_DIR:-}" ]] || anfs_installed_version "$ANFS_CORE_DIR/distro"
-  [[ -n "$REPLY" ]] || anfs_installed_version
-  have="$REPLY"
-  if [[ -z "$have" ]]; then
-    _tc_row "$name" anfs.min skip "min $min; the anfs it is developed against is not known" "$id" ""
-  elif [[ "$(anfs_version_cmp "$have" "$min")" == -1 ]]; then
-    _tc_row "$name" anfs.min warn "min $min is above anfs $have, the one it is developed against: ppm install refuses it there" "$id" ""
-  else
-    _tc_row "$name" anfs.min ok "min $min, at or below anfs $have" "$id" ""
   fi
 }
 
@@ -514,7 +502,8 @@ _tc_keeps() {
   done < "$tmp/hits"
   rm -rf "$tmp"
   # a path handed out: the keys of its --table and --detail declarations
-  if [[ -n "$(yq -r '[.meta.kinds // []] | flatten | .[0].name // ""' "$pkg/package.yml" 2>/dev/null)" ]]; then
+  _tc_show "$pkg"
+  if [[ -n "$(jq -r '(.kinds // [])[0].name // ""' <<< "$_TC_SHOW" 2>/dev/null)" ]]; then
     for f in "$pkg"/home/.local/bin/*; do
       [[ -f "$f" ]] || continue
       while IFS= read -r l; do hand+=("$l"); done < <(awk '
@@ -543,11 +532,13 @@ _tc_keeps() {
 # or a command the package ships) in either, has no <org>/<name> id in its prompt, and no listed
 # choice shows a <org>/<name> id as its label. A row only when the package declares questions.
 _tc_onboard() {
-  local pkg="$1" id="$2" name="${1##*/}" n bad
-  n=$(yq -r '[.onboard.steps[]?.questions[]?] | length' "$pkg/package.yml" 2>/dev/null || echo 0)
+  local pkg="$1" id="$2" name="${1##*/}" n bad q
+  # the questions as ppm hands them out (ppm show <dir> --json: questions, as written)
+  _tc_show "$pkg"
+  q=$(jq -c '.questions // []' <<< "$_TC_SHOW" 2>/dev/null) || q='[]'
+  n=$(jq -r 'length' <<< "$q" 2>/dev/null || echo 0)
   [[ "$n" =~ ^[0-9]+$ && "$n" -gt 0 ]] || return 0
-  bad=$(yq -r '.onboard.steps[]?.questions[]? |
-      select((.prompt // "") == "" or (.help // "") == "") | .name' "$pkg/package.yml" 2>/dev/null | paste -sd' ' -)
+  bad=$(jq -r '.[] | select((.prompt // "") == "" or (.help // "") == "") | .name' <<< "$q" 2>/dev/null | paste -sd' ' -)
   if [[ -n "$bad" ]]; then
     _tc_row "$name" onboard fail "a question without a prompt or a help (why it is asked): $bad" "$id" ""
     return 0
@@ -557,11 +548,16 @@ _tc_onboard() {
   # (case-sensitive: "Acme", the product, is not the command acme) or in backticks (any
   # case); a word that is a package's title (title: in its source's packages) is a product's name.
   local tools="anfs ppm pcm pmm psm wsm stm" titles="" f
+  local -a sibs=()
   for f in "$pkg"/home/.local/bin/*; do [[ ! -f "$f" ]] || tools+=" ${f##*/}"; done
-  for f in "${pkg%/*}"/*/package.yml; do
-    [[ ! -f "$f" ]] || titles+="$(yq -r '.title // ""' "$f" 2>/dev/null)"$'\x1f'
-  done
-  bad=$(yq -r '.onboard.steps[]?.questions[]? | [.name, (.prompt // ""), (.help // "")] | @tsv' "$pkg/package.yml" 2>/dev/null |
+  # the sibling packages' titles, from ppm (one ppm show for them all)
+  for f in "${pkg%/*}"/*/; do [[ ! -f "${f}package.yml" ]] || sibs+=("${f%/}"); done
+  if (( ${#sibs[@]} )); then
+    anfs_tool_bin ppm
+    titles=$(ANFS_LIB="$ANFS_LIB_DIR" "$REPLY" show "${sibs[@]}" --json 2>/dev/null </dev/null |
+      jq -j '.[] | (.title // "") + "\u001f"' 2>/dev/null) || titles=""
+  fi
+  bad=$(jq -r '.[] | [.name, (.prompt // ""), (.help // "")] | @tsv' <<< "$q" 2>/dev/null |
     awk -F'\t' -v tools="$tools" -v titles="$titles" '
       BEGIN { n = split(tools, t, " "); m = split(titles, tl, "\037"); for (i = 1; i <= m; i++) title[tl[i]] = 1 }
       function named(w,  i) { for (i = 1; i <= n; i++) if (w == t[i]) return t[i]; return "" }
@@ -581,9 +577,10 @@ _tc_onboard() {
     _tc_row "$name" onboard fail "a question a newcomer cannot read (a tool's name or an id): $bad" "$id" ""
     return 0
   fi
-  bad=$(yq -r '.onboard.steps[]?.questions[]? | .name as $q | .choices | select(kind == "seq") | .[] |
-      ((select(kind == "map") | (.label // .value // "" | tostring)), (select(kind == "scalar") | sub(": .*", ""))) |
-      select(test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")) | $q + ": " + .' "$pkg/package.yml" 2>/dev/null | paste -sd' ' -)
+  bad=$(jq -r '.[] | .name as $q | .choices | select(type == "array") | .[] |
+      ((select(type == "object") | (.label // .value // "" | tostring)),
+       (select(type != "object" and type != "array" and . != null) | tostring | sub(": .*"; ""))) |
+      select(test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")) | "\($q): \(.)"' <<< "$q" 2>/dev/null | paste -sd' ' -)
   if [[ -n "$bad" ]]; then
     _tc_row "$name" onboard fail "a choice labelled with an id, not a name a person knows: $bad" "$id" ""
     return 0
@@ -984,14 +981,14 @@ _tc_kinds() {
     [[ -n "$name" && "$name" != \#* && "$tool" == "$t" ]] || continue
     kinds+=("$name") km[$name]="$manifest" kc[$name]="$class" kn[$name]="$noun"
   done < "$ANFS_KINDS_FILE"
-  if [[ -f "${_TC_PKG:-}/package.yml" ]]; then
-    while IFS=$'\t' read -r name class noun tool manifest; do
+  if [[ -n "${_TC_PKG:-}" ]]; then
+    # its package's declared, as ppm hands them out (ppm show <dir> --json: kinds, the defaults in)
+    _tc_show "$_TC_PKG"
+    while IFS=$'\x1f' read -r name class noun tool manifest; do
       [[ -n "$name" && "$tool" == "$t" && -z "${kc[$name]:-}" ]] || continue
       kinds+=("$name") km[$name]="$manifest" kc[$name]="$class" kn[$name]="$noun"
-    done < <(yq -r '[.meta.kinds // []] | flatten | .[] | select(tag == "!!map")
-      | (.class // "resource") as $c | (.noun // (.name | sub("s$"; ""))) as $n
-      | [.name, $c, $n, (.tool // "'"${_TC_PKG##*/}"'"), (.manifest // (if $c == "resource" then $n + ".yml" else "-" end))] | @tsv' \
-      "$_TC_PKG/package.yml" 2>/dev/null)
+    done < <(jq -r '(.kinds // [])[] | [.name, .class, .noun, .tool, .manifest] | map(. // "") | join("\u001f")' \
+      <<< "$_TC_SHOW" 2>/dev/null)
   fi
   if (( ${#kinds[@]} == 0 )); then
     _tc_row "$t" kinds skip "owns no kind (the kinds register; package.yml meta: kinds)" "$id" ""
