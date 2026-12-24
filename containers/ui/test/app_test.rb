@@ -248,7 +248,7 @@ class AppKindPagesTest < AppPagesTest
   test "shows each space's coordinator, its holder and status" do
     get "/admin/spaces"
 
-    assert_has last_response.body, 'data-sort-key="coordinator"', "claude (live)"
+    assert_has last_response.body, 'data-sort-key="coordinator"', "acme-agent (live)"
   end
 
   test "shows a tool's error in place of its table" do
@@ -373,7 +373,7 @@ class AppEventsPageTest < AppPagesTest
                  "time" => "2026-10-23T19:22:07.804Z", "actor" => "podman" })
     events.add({ "type" => "io.anfs.report.created", "subject" => "r-20261023-1", "spacepath" => "anfs",
                  "source" => "/anfs/spaces/tkj76y3nfx", "time" => "2026-10-23T19:23:00Z",
-                 "actor" => "claude:2e9431a0", "actorrole" => "maintainer" })
+                 "actor" => "acme-agent:2e9431a0", "actorrole" => "maintainer" })
     events.add({ "type" => "io.cnfs.partitia.report.filed", "subject" => "4182",
                  "source" => "/cnfs/spaces/m2vq7cfr4k/partitia", "time" => "2026-10-23T19:24:00Z",
                  "actor" => "user:u7f3a" })
@@ -381,7 +381,7 @@ class AppEventsPageTest < AppPagesTest
     get "/admin/events?col=space&col=actor"
 
     body = last_response.body
-    assert_has body, 'id="events"', "report.created", "r-20261023-1", "anfs", "claude:2e9431a0 as maintainer",
+    assert_has body, 'id="events"', "report.created", "r-20261023-1", "anfs", "acme-agent:2e9431a0 as maintainer",
                "container.died", "valkey_valkey_1", "machine", "podman", 'src="/updates?show=events',
                "cnfs.partitia.report.filed", "m2vq7cfr4k"
     refute_has body, "io.cnfs", ">partitia<"

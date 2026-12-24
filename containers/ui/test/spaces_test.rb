@@ -9,7 +9,7 @@ module SpacesData
   ROWS_LISTED =
     [
       { "space" => "lgat/spikes", "state" => "ok", "status" => "ok", "dir" => "#{Dir.home}/spaces/lgat/spikes",
-        "note" => nil, "id" => "7angykwsww", "coordinator" => "ok", "holder" => "claude (live)" },
+        "note" => nil, "id" => "7angykwsww", "coordinator" => "ok", "holder" => "acme-agent (live)" },
       { "space" => "lgat/next", "state" => "incomplete", "status" => "partial", "dir" => "#{Dir.home}/spaces/lgat/next",
         "note" => "2 missing, 1 leftover, coordinator outdated", "id" => "m7d35btpfe", "coordinator" => "outdated",
         "next" => "wsm install lgat/next", "reason" => "2 missing, 1 leftover, coordinator setup changed",
@@ -31,7 +31,7 @@ module SpacesData
       "repos" => [{ "repository" => "lgat/spikes/anchor", "status" => "unpushed",
                     "url" => "git@github.com:lgat-io/spikes-anchor", "ahead" => "2", "path" => "anchor",
                     "dir" => "#{Dir.home}/spaces/lgat/spikes/anchor", "name" => "anchor" }],
-      "recorded" => [{ "what" => "coordinator", "recorded" => "claude hooks", "wanted" => "claude hooks" }],
+      "recorded" => [{ "what" => "coordinator", "recorded" => "acme-agent hooks", "wanted" => "acme-agent hooks" }],
       "space_yml" => <<~YAML }.freeze
         # the spikes
         id: 7angykwsww
@@ -48,7 +48,7 @@ module SpacesData
   SKILL =
     { "skill" => "lgat/spikes/teach", "status" => "ok", "how" => "npx", "space" => "lgat/spikes",
       "repo" => "mattpocock/skills", "name" => "teach", "path" => "/home/u/spaces/lgat/spikes/.agents/skills/teach",
-      "links" => [{ "path" => "/home/u/spaces/lgat/spikes/.claude/skills/teach", "state" => "ok" }],
+      "links" => [{ "path" => "/home/u/spaces/lgat/spikes/.acme-agent/skills/teach", "state" => "ok" }],
       "skill_md" => "---\nname: teach\ndescription: Teach the user.\n---\n\n# Teach\n\nExplain **it**.\n" }.freeze
   # `wsm show lgat/next --json` (wsm 0.23): partial, its coordinator policy changed since install; its
   # repositories by name (spec's path not its name)
@@ -62,7 +62,7 @@ module SpacesData
                   { "repository" => "lgat/next/refs/spec", "status" => "clean", "url" => "https://example.com/spec.git",
                     "ahead" => "0", "path" => "refs/spec", "dir" => "#{Dir.home}/spaces/lgat/next/refs/spec",
                     "name" => "spec" }],
-      "recorded" => [{ "what" => "coordinator", "recorded" => nil, "wanted" => "claude hooks" },
+      "recorded" => [{ "what" => "coordinator", "recorded" => nil, "wanted" => "acme-agent hooks" },
                      { "what" => "anfs", "recorded" => nil, "wanted" => nil }],
       "space_yml" => "id: m7d35btpfe\nrepositories:\n  - url: git@github.com:lgat-io/app\n" \
                      "guard:\n  also: [lgat/admin]\n" }.freeze
@@ -130,7 +130,7 @@ class SpacesListTest < SpacesTest
     assert_match(/name="coordinator" value="live" .*?>1</m, sidebar)
     assert_match(/name="coordinator" value="none" .*?>3</m, sidebar)
     assert_has body, 'data-sort-key="space"', 'data-sort-key="coordinator"', 'data-sort-key="status"',
-               'href="/admin/spaces?sort=space&dir=asc"', "claude (live)"
+               'href="/admin/spaces?sort=space&dir=asc"', "acme-agent (live)"
   end
 
   test "puts what needs attention first, by id within a status; a header sorts the whole list" do
@@ -195,7 +195,7 @@ class SpacePageTest < SpacesTest
     assert last_response.ok?
     assert_equal [["wsm.show", { "space" => "lgat/spikes" }]], reads
     assert_has body, "<title>lgat/spikes · anfs</title>"
-    assert_has page, "7angykwsww", "claude (live)", "web", "notes.md", ">missing<"
+    assert_has page, "7angykwsww", "acme-agent (live)", "web", "notes.md", ">missing<"
     config = page[%r{<dl class="space-config-keys.*?</dl>\s*<details}m]
     assert_has config, ">repositories</dt>", "<th", ">url</th>", "git@github.com:lgat-io/spikes-anchor",
                "teach, wayfinder", ">window</dt>", "5s"
@@ -223,7 +223,7 @@ class SpacePageTest < SpacesTest
 
     status = page[%r{<section class="space-status.*?</section>}m]
     assert_has status, "2 link(s) or copies missing", "Coordinator settings changed since install",
-               "recorded at install <code>nothing</code>", "space.yml now <code>claude hooks</code>",
+               "recorded at install <code>nothing</code>", "space.yml now <code>acme-agent hooks</code>",
                "[overflow-wrap:anywhere]\">wsm install lgat/next</code>"
     refute_has status, ">anfs:<"
     # one Reinstall, on the first row it puts right, asking first
@@ -317,7 +317,7 @@ class SpaceSkillTest < SpacesTest
     assert last_response.ok?
     assert_equal [["wsm.skill.show", { "skill" => "lgat/spikes/teach" }]], reads
     assert_has body, "<title>teach · anfs</title>", ">teach</h1>", "Teach the user.", "<strong>it</strong>",
-               "mattpocock/skills", "/home/u/spaces/lgat/spikes/.claude/skills/teach"
+               "mattpocock/skills", "/home/u/spaces/lgat/spikes/.acme-agent/skills/teach"
     crumbs = body[%r{<nav aria-label="breadcrumb".*?</nav>}m]
     assert_match %r{href="/admin/spaces\?source=lgat"[^>]*>Spaces</a>}, crumbs
     assert_has crumbs, 'href="/admin/spaces/lgat/spikes?back=%2Fadmin%2Fspaces%3Fsource%3Dlgat"', "teach"
@@ -369,7 +369,7 @@ class SpaceFiltersTest < UiTest
                  Anfs::SpaceFilters.troubles(row_of("spaces",
                                                     "note" => "2 missing, 3 leftovers, duplicate id (also a/b), no id"))
     assert_equal [], Anfs::SpaceFilters.troubles(row_of("spaces", "status" => "invalid", "note" => "links: refused"))
-    assert_equal "live", Anfs::SpaceFilters.lease(row_of("spaces", "holder" => "claude:1 (live)"))
+    assert_equal "live", Anfs::SpaceFilters.lease(row_of("spaces", "holder" => "acme-agent:1 (live)"))
     assert_equal "none", Anfs::SpaceFilters.lease(row_of("spaces", "holder" => nil))
   end
 

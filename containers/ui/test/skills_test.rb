@@ -21,7 +21,7 @@ class SkillsTest < AppTest
     "name" => "pmm-images", "path" => "/src/anfs/kernel/skills/pmm-images",
     "asked" => %w[anfs/pmm-images anfs/old-name], "ref" => "4db0536",
     "links" => [{ "path" => "/home/u/.agents/skills/pmm-images", "state" => "ok" },
-                { "path" => "/home/u/.claude/skills/pmm-images", "state" => "missing" }],
+                { "path" => "/home/u/.acme-agent/skills/pmm-images", "state" => "missing" }],
     "skill_md" => "---\nname: pmm-images\ndescription: Create pmm VM images.\nlicense: MIT\n---\n\n" \
                   "# pmm images\n\nUse **pmm**. <script>x</script>\n"
   }.freeze
@@ -143,7 +143,7 @@ class SkillPageTest < SkillsTest
     facts = body[%r{<dl class="skill-facts.*?</dl>}m]
     assert_has facts, "Source", "anfs", "Installed by", "link", "stack:anfs/system, manual",
                "Asked as", "anfs/old-name", "4db0536", "/src/anfs/kernel/skills/pmm-images",
-               "/home/u/.claude/skills/pmm-images", ">missing<", "license", "MIT"
+               "/home/u/.acme-agent/skills/pmm-images", ">missing<", "license", "MIT"
     assert_has body, 'aria-label="breadcrumb"'
     assert_match %r{<a [^>]*href="/admin/skills"[^>]*>Skills</a>}, body
   end

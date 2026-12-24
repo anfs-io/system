@@ -46,7 +46,7 @@ class PollerTest < UiTest
   test "keeps everything the bus delivered for the events page: the type, subject, space and who, newest first" do
     poller = poller(tools)
     poller.apply(event("report.created", "r-20261023-1", { "to" => "file" },
-                       source: "/anfs/spaces/tkj76y3nfx", spacepath: "anfs", actor: "claude:2e9431a0",
+                       source: "/anfs/spaces/tkj76y3nfx", spacepath: "anfs", actor: "acme-agent:2e9431a0",
                        actorrole: "maintainer"))
     poller.apply(event("run.completed", "019a", {}, source: "/anfs/spaces/tkj76y3nfx", actor: "anfsd"))
 
@@ -55,7 +55,7 @@ class PollerTest < UiTest
                                                                     space: "tkj76y3nfx", by: "anfsd"
     assert_attributes Struct.new(*oldest.keys).new(*oldest.values),
                       type: "report.created", subject: "r-20261023-1", space: "anfs",
-                      by: "claude:2e9431a0 as maintainer", time: Time.utc(2026, 10, 23, 19, 22, 7.804r).localtime
+                      by: "acme-agent:2e9431a0 as maintainer", time: Time.utc(2026, 10, 23, 19, 22, 7.804r).localtime
   end
 end
 
@@ -135,11 +135,11 @@ end
 class PollerCoordinatorsTest < UiTest
   include PollerHelpers
 
-  SPACES = [{ "space" => "anfs", "status" => "ok", "id" => "tkj76y3nfx", "harness" => "claude",
-              "lease" => { "state" => "live", "last" => "2026-12-24T03:00:00Z", "kind" => "claude" } },
+  SPACES = [{ "space" => "anfs", "status" => "ok", "id" => "tkj76y3nfx", "harness" => "acme-agent",
+              "lease" => { "state" => "live", "last" => "2026-12-24T03:00:00Z", "kind" => "acme-agent" } },
             { "space" => "lgat", "status" => "ok", "id" => "m2vq7cfr4k", "harness" => nil, "lease" => nil },
-            { "space" => "cnfs", "status" => "ok", "id" => "uv73o3ltzq", "harness" => "herdr",
-              "lease" => { "state" => "dead", "last" => "2026-12-24T01:00:00Z", "kind" => "herdr" } },
+            { "space" => "cnfs", "status" => "ok", "id" => "uv73o3ltzq", "harness" => "zz-agent",
+              "lease" => { "state" => "dead", "last" => "2026-12-24T01:00:00Z", "kind" => "zz-agent" } },
             { "space" => "old", "status" => nil, "id" => nil }].freeze
 
   def setup
@@ -158,25 +158,25 @@ class PollerCoordinatorsTest < UiTest
     @poller.refresh(@spaces)
   end
 
-  def lease(verb, id, actor = "claude:9f3e2d1c", role: "coordinator")
+  def lease(verb, id, actor = "acme-agent:9f3e2d1c", role: "coordinator")
     event("lease.#{verb}", role, {}, source: "/anfs/spaces/#{id}", actor:, actorrole: role)
   end
 
   def holder(space) = @store.rows("spaces").find { it.space == space }.holder
 
   test "the coordinator from wsm list's rows: its harness and its lease's state, none when free; no lease list" do
-    assert_equal "claude (live)", holder("anfs")
+    assert_equal "acme-agent (live)", holder("anfs")
     assert_nil holder("lgat")
-    assert_equal "herdr (dead)", holder("cnfs")
+    assert_equal "zz-agent (dead)", holder("cnfs")
     assert_nil holder("old")
     assert_equal 0, @tools.reads.count(["wsm.lease.list", {}])
   end
 
   test "follows lease.* events with no command: claimed is its actor, live; released is free" do
     queue = @hub.follow
-    @poller.apply(lease("expired", "tkj76y3nfx", "claude:9f3e2d1c"))
+    @poller.apply(lease("expired", "tkj76y3nfx", "acme-agent:9f3e2d1c"))
     @poller.apply(lease("claimed", "tkj76y3nfx"))
-    assert_equal "claude:9f3e2d1c (live)", holder("anfs")
+    assert_equal "acme-agent:9f3e2d1c (live)", holder("anfs")
 
     @poller.apply(lease("claimed", "m2vq7cfr4k", "shell:rob"))
     @poller.apply(lease("released", "tkj76y3nfx"))
@@ -198,7 +198,7 @@ class PollerCoordinatorsTest < UiTest
   test "the reconcile's list wins over older events; one that came while it ran is applied again" do
     @poller.apply(lease("claimed", "tkj76y3nfx"))
     @poller.refresh(@spaces)
-    assert_equal "claude (live)", holder("anfs")
+    assert_equal "acme-agent (live)", holder("anfs")
 
     @list = lambda do
       @poller.apply(lease("released", "tkj76y3nfx")) # the session ended mid-list

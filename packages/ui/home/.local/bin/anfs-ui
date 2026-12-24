@@ -125,7 +125,7 @@ _ui_bin() {
 
 # The app's directory into REPLY: ANFS_UI_APP (a checkout's, a job's), else the package's source's
 # containers/ui (the Roda app stays there while the container way is on hold, one copy that both
-# ways run: anfs-0ha10, Claude's choice); 1 when there is none
+# ways run: anfs-0ha10, the agent's choice); 1 when there is none
 _ui_app() {
   local d="${ANFS_UI_APP:-}"
   if [[ -z "$d" ]]; then

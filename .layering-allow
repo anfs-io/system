@@ -2,15 +2,6 @@
 # `<path>:<term> <item-id> # why` a line. Only a hit not listed here fails. Pay a debt, then
 # delete its line (the check says which lines no longer match). Never add a line without an item
 # that says how it goes away: precedent is not permission.
-containers/ui/lib/anfs/coordinators.rb:claude anfs-6g8un # ui
-containers/ui/lib/anfs/space_filters.rb:claude anfs-6g8un # ui
-containers/ui/test/anfs/poller_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/test/app_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/test/event_description_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/test/rail_test.rb:cim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/test/skills_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/test/spaces_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/test/test_helper.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 distro/lib/anfs/events.sh:claude anfs-6g8un # code or its comments
 distro/lib/anfs/events.sh:claudecode anfs-6g8un # code or its comments
 distro/lib/anfs/skill.sh:antigravity anfs-6g8un # code or its comments
@@ -114,7 +105,6 @@ distro/share/anfs/setup.d/agents.yml:herdr anfs-k61py # the anfs-agents formula'
 packages/core/tests/setup.bats:herdr anfs-k61py # tests the agents layer's setup file
 # Listed 2026-12-24 (anfs-fzo46): hits made while core.hooksPath named a runner that was not there
 # (anfs-mku3m's move, repaired in 99e8c4ec), so no pre-commit ran and none was seen
-containers/ui/test/anfs/poller_test.rb:herdr anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/organizations_test.rb:pim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/agm/home/.local/bin/agm:claude anfs-6g8un # code or its comments
 packages/agm/home/.local/bin/agm:herdr anfs-6g8un # code or its comments
@@ -129,7 +119,6 @@ packages/core/tests/resolve.bats:pim anfs-6g8un # tests: a harness or stack name
 packages/core/tests/source.bats:pim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/unit-home.bats:bitwarden anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/unit-home.bats:node-exporter anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/fleet/ui/test/plugin_test.rb:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/iso/home/.local/bin/iso:ventoy anfs-6g8un # code or its comments
 packages/iso/package.yml:ventoy anfs-6g8un # code or its comments
 packages/iso/tests/iso.bats:ventoy anfs-6g8un # tests: a harness or stack name as sample data or env isolation
@@ -138,4 +127,3 @@ packages/ppm/tests/installed.bats:pi anfs-6g8un # tests: a harness or stack name
 packages/psm/tests/scope.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/psm/tests/scope.bats:claude-code anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/psm/tests/scope.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/ui/home/.local/bin/anfs-ui:claude anfs-6g8un # code or its comments

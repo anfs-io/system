@@ -2,7 +2,7 @@
 
 module Anfs
   # Each space's coordinator (agents/06c): the holder and state of its `coordinator` lease, as
-  # the Spaces table's Coordinator column (the row's `holder`, "claude (live)"; nil when none or
+  # the Spaces table's Coordinator column (the row's `holder`, "acme (live)"; nil when none or
   # free). wsm list gives it with every list of Spaces (at start, the 5-minute reconcile, after a
   # command run from here): its harness (the holder's kind) and lease ({state, last, kind}: live,
   # expired or dead). lease.* events change it in between with no command: claimed is its actor,

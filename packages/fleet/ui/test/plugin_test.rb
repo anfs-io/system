@@ -10,7 +10,7 @@ class FleetPluginCase < PluginTest
             "origin" => "git@github.com:acme/fleet", "path" => "/src/acme/fleet" }.freeze
   NODES = [{ "node" => "box", "os" => "macos", "arch" => "arm64", "host" => "box", "joined" => "2026-12-01",
              "source" => "acme/fleet", "this" => true },
-           { "node" => "pi", "os" => "linux", "arch" => "arm64", "host" => "pi", "joined" => "2026-12-02",
+           { "node" => "zz-node", "os" => "linux", "arch" => "arm64", "host" => "zz-node", "joined" => "2026-12-02",
              "source" => "acme/fleet", "this" => false }].freeze
   NOT_JOINED = { "exit" => 1, "error" => "next: fleet join <organization>" }.freeze
 
@@ -37,16 +37,16 @@ class FleetPluginTest < FleetPluginCase
     assert last_response.ok?, last_response.status.to_s
     body = last_response.body
     assert_has body, ">Nodes</h1>", "This machine&#39;s fleet", ">acme<", 'href="/admin/nodes/box"',
-               'href="/admin/nodes/pi"', "this node", "Open on your phone"
+               'href="/admin/nodes/zz-node"', "this node", "Open on your phone"
     assert_has body, '<a href="https://box.tail.ts.net/"', "Also served from this machine (1)"
   end
 
   test "a node's entry: its facts, its organisations, the way back to Nodes" do
-    get "/admin/nodes/pi"
+    get "/admin/nodes/zz-node"
 
     assert last_response.ok?
-    assert_has last_response.body, ">pi</h1>", ">linux<", ">acme<", 'href="/admin/nodes"'
-    assert_includes plugin_reads, ["fleet.node.show", { "node" => "pi" }]
+    assert_has last_response.body, ">zz-node</h1>", ">linux<", ">acme<", 'href="/admin/nodes"'
+    assert_includes plugin_reads, ["fleet.node.show", { "node" => "zz-node" }]
   end
 
   test "its rail entry: Nodes, with the hosts icon" do

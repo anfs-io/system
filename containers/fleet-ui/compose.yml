@@ -25,7 +25,7 @@ services:
       ANFS_UI_PORT: "${ANFS_FLEET_UI_PORT}"
       ANFS_UI_HOSTS: "${ANFS_FLEET_UI_HOSTS}"
       ANFS_UI_REMOTE_ACTIONS: "${ANFS_FLEET_UI_REMOTE_ACTIONS}"
-      # Traces and the request log (anfs/telemetry's collector), errors (anfs/glitchtip): off while
+      # Traces and the request log (an OTLP collector), errors (anfs/glitchtip): off while
       # empty, and neither an x-pcm.depends_on
       OTEL_EXPORTER_OTLP_ENDPOINT: "${ANFS_FLEET_UI_OTLP_ENDPOINT}"
       OTEL_SERVICE_NAME: fleet-ui

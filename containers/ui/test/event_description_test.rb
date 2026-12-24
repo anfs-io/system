@@ -36,8 +36,8 @@ class EventDescriptionTest < UiTest
                                                      "commit" => "066a667ed977f32df5a7")
     assert_equal "report r-1 created on anfs/anfs: cli.sh: --color",
                  line("report.created", "r-1", "package" => "anfs/anfs", "title" => "cli.sh: --color")
-    assert_equal "coordinator claimed by claude (from free)",
-                 line("lease.claimed", "coordinator", "kind" => "claude", "from" => "free")
+    assert_equal "coordinator claimed by acme-agent (from free)",
+                 line("lease.claimed", "coordinator", "kind" => "acme-agent", "from" => "free")
     assert_equal "run fix-r-3 failed (exit 1)",
                  line("run.failed", "01a2", "job" => "fix-r-3", "reason" => "exit", "exit" => "1")
     assert_equal "run smoke completed ($0.09)", line("run.completed", "01a2", "rule" => "smoke", "cost_usd" => "0.0931")

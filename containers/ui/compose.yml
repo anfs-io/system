@@ -46,7 +46,7 @@ services:
       ANFS_UI_EVENTS_DIR: /events
       # core's docs (Help): the installed core's, read-only
       ANFS_UI_DOCS_DIR: /core/docs
-      # Traces and the request log to the telemetry stack (anfs/telemetry's collector), off while
+      # Traces and the request log to the telemetry stack (an OTLP collector), off while
       # empty; errors to GlitchTip (anfs/glitchtip), off while empty. Neither an x-pcm.depends_on:
       # that would start them with the ui. README: Telemetry.
       OTEL_EXPORTER_OTLP_ENDPOINT: "${ANFS_UI_OTLP_ENDPOINT}"

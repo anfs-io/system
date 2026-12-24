@@ -61,7 +61,7 @@ class RailMenuTest < UiTest
   end
 
   test "puts a plugin's own section after Toolkit, and its Toolkit or Observe entries in those" do
-    cim = plugin("cim", label: "cim") do
+    acme = plugin("acme", label: "acme") do
       nav "Clusters", "/clusters", section: :toolkit, icon: :hosts do
         nav "Networks", "/clusters/networks" do
           nav "Hosts", "/clusters/networks/hosts"
@@ -69,11 +69,11 @@ class RailMenuTest < UiTest
       end
       nav "Billing", "/billing", section: :money
     end
-    sections = menu(records, cim, path: "/admin/clusters/networks/hosts").sections
+    sections = menu(records, acme, path: "/admin/clusters/networks/hosts").sections
 
     assert_equal %w[Work Toolkit Money Observe], sections.map(&:label)
     assert_equal "Clusters", labels(sections[1]).last
-    m = menu(cim, path: "/admin/clusters/networks/hosts")
+    m = menu(acme, path: "/admin/clusters/networks/hosts")
     assert_equal "Hosts", m.current.label
     assert_equal %w[Clusters Networks], m.branch.map(&:label)
   end
