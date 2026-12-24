@@ -47,7 +47,7 @@ Before writing one, read a shipped image as a model: `pmm image cd debian-13`.
 file: it inherits the parent's user, ssh key, architectures and `test.sh`, and runs only its own
 steps on top. This is almost always what is wanted.
 
-    pmm image new web --from debian-13          # image.yml, an empty provision/, a README
+    pmm image create web --from debian-13          # image.yml, an empty provision/, a README
 
 **A root from a cloud image** (`cloud_image:`) starts from the distro's own cloud qcow2
 (cloud-init built in, no installer): a copy of it is booted with a NoCloud seed that gives pmm's
@@ -61,7 +61,7 @@ and `fedora-44-netinst`, for images that leave pmm (an export to hardware, a ven
 Its key is in the image, and its machines get no seed (`user_data:` is refused on them). Start
 one by copying an image of the same distro and changing the copy:
 
-    pmm image new my-debian --copy debian-13-netinst    # the whole directory under a new name
+    pmm image create my-debian --copy debian-13-netinst    # the whole directory under a new name
 
 `image new` writes to the local source; `--source <org>/<label>` writes into a source's clone instead.
 There, `--commit` commits the new image's directory (and nothing else).
@@ -276,7 +276,7 @@ esac
 - **The provisioner's own file is not in the build key.** If a new version of it should rebuild
   the images that use it, print `$0` in `fingerprint` too.
 - pmm keeps the order of the steps, `files/`, the log and finalize. Don't clean up the guest.
-- Test it with a throwaway child: `pmm image new t --from debian-13`, one step, `pmm image
+- Test it with a throwaway child: `pmm image create t --from debian-13`, one step, `pmm image
   validate t`, `pmm image build -v t`.
 
 ## test.sh
@@ -291,7 +291,7 @@ and add its own. With none anywhere, `image test` says so and succeeds.
 
 Give a **higher-priority** source an image of the **same name** whose `from:` is that name:
 
-    pmm image new debian-13 --from debian-13            # local; or --source user
+    pmm image create debian-13 --from debian-13            # local; or --source user
     $EDITOR "$(pmm image path debian-13)/provision/50-mine.sh"
 
 `debian-13` now means yours, and `from: debian-13` in it is the next layer down (core's), so
@@ -337,7 +337,7 @@ machines:
 
 - It runs **once**, at first boot; `pmm up` returns when it has (and warns when cloud-init failed:
   `pmm exec t1 -- cloud-init status --long`). `pmm reset t1` (onto the build, a fresh disk) runs
-  it again; a reset to a snapshot does not; `pmm provision` never does (it reruns `provision:`).
+  it again; a reset to a snapshot does not; `pmm apply` never does (it reruns `provision:`).
 - pmm adds its own login: the machine's `user:` (else the image's) is cloud-init's default user
   with passwordless sudo and the image's key; don't set `system_info.default_user`.
 - A tart (macOS) machine has no cloud-init: pmm applies `users`, `ssh_authorized_keys`,
@@ -377,7 +377,7 @@ arm64). By hand: `pmm image export -c <image>`, copy the three files, `pmm image
 
 ## Workflow
 
-1. `pmm image new <name> --from <image>` (or `--copy`), then edit.
+1. `pmm image create <name> --from <image>` (or `--copy`), then edit.
 2. `pmm validate image <name>` (or `./images/<name>`, a checkout's): a row a rule (THING RULE
    STATUS DETAIL), exit 1 on a fail; fix every fail, read every warn. `image build` runs the same
    first and refuses on a fail. (Its ISO and cloud image rules read iso's catalog themselves.)

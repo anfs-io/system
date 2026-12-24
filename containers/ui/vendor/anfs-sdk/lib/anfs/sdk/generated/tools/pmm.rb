@@ -8,9 +8,14 @@ module Anfs
     module Tools
       # machines: VMs built from images, run on qemu or tart
       #
-      # The tool pmm (anfs/pmm). pmm: 16 methods, the groups snapshot, image, network, config, git,
-      # validate.
+      # The tool pmm (anfs/pmm). pmm: 1 method, the groups machine, snapshot, image, network, config,
+      # git, validate.
       class Pmm < ::Anfs::SDK::Tool
+        # The pmm machine commands
+        def machine
+          @machine ||= Machine.new(@client)
+        end
+
         # The pmm snapshot commands
         def snapshot
           @snapshot ||= Snapshot.new(@client)
@@ -41,654 +46,13 @@ module Anfs
           @validate ||= Validate.new(@client)
         end
 
-        # The result of pmm.ps: a row with the fields arch (String, nil), backend (String, nil), from (String,
-        # nil), name (String, nil), pid (String, nil), ssh (String, nil).
-        PsResult = ::Anfs::SDK::Result.define(
-          arch: nil,
-          backend: nil,
-          from: nil,
-          name: nil,
-          pid: nil,
-          ssh: nil
-        )
-
-        # The result of pmm.list: a row with the fields address (String, nil), from (String, nil), image
-        # (String, nil), machine (String, nil), name (String, nil), status (String, nil).
-        ListResult = ::Anfs::SDK::Result.define(
-          address: nil,
-          from: nil,
-          image: nil,
-          machine: nil,
-          name: nil,
-          status: nil
-        )
-
-        # The result of pmm.show: the object with the fields address (String, nil), arch (String, nil),
-        # backend (String, nil), build (String, nil), cpus (String, nil), created (String, nil), disk (String,
-        # nil), disk_size (String, nil), disks (Array<Hash>), from (String, nil), gui (String, nil), image
-        # (String, nil), interfaces (Array<Hash>), machine (String, nil), media (Array<String>), memory
-        # (String, nil), nested (Boolean, nil), networks (Array<String>), newer_build (Boolean, nil), ports
-        # (Array<String>), provision (Array<Hash>), provisioned (String, nil), resource (String, nil), screen
-        # (String, nil), size (String, nil), snapshots (Array<String>), status (String, nil), vm (String,
-        # nil), volumes (Array<String>).
-        #
-        # ShowResult::DisksItem: file (String, nil), format (String, nil), name (String, nil), size (String,
-        # nil).
-        #
-        # ShowResult::InterfacesItem: address (String, nil), mac (String, nil), network (String, nil).
-        #
-        # ShowResult::ProvisionItem: path (String, nil), provisioner (String, nil).
-        ShowResult = ::Anfs::SDK::Result.define(
-          address: nil,
-          arch: nil,
-          backend: nil,
-          build: nil,
-          cpus: nil,
-          created: nil,
-          disk: nil,
-          disk_size: nil,
-          disks: ::Anfs::SDK::Result.many(
-            file: nil,
-            format: nil,
-            name: nil,
-            size: nil
-          ),
-          from: nil,
-          gui: nil,
-          image: nil,
-          interfaces: ::Anfs::SDK::Result.many(
-            address: nil,
-            mac: nil,
-            network: nil
-          ),
-          machine: nil,
-          media: :array,
-          memory: nil,
-          nested: nil,
-          networks: :array,
-          newer_build: nil,
-          ports: :array,
-          provision: ::Anfs::SDK::Result.many(
-            path: nil,
-            provisioner: nil
-          ),
-          provisioned: nil,
-          resource: nil,
-          screen: nil,
-          size: nil,
-          snapshots: :array,
-          status: nil,
-          vm: nil,
-          volumes: :array
-        )
-
-        # Start a machine from an image
-        #
-        # A machine from an image, started. No resource is written: its settings
-        # are kept with its disk. The name is the image's, then <image>-2, <image>-3.
-        # With --media and no image: a blank machine
-        #
-        # Method pmm.run (pmm run). Grant: write. Package: anfs/pmm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param name [String, Numeric] Its name (NAME)
-        # @param rm [Boolean] Remove it when it is shut down
-        # @param no_start [Boolean] Make it and leave it stopped
-        # @param size [String, Numeric] A named size: small, medium, large, xlarge (SIZE)
-        # @param cpus [String, Numeric] Virtual CPUs (N)
-        # @param memory [String, Numeric] 8G, 512M, or MB (SIZE)
-        # @param disk [String, Numeric] Grow its disk to this (a blank machine: its size) (SIZE)
-        # @param volume [String, Numeric, Array<String, Numeric>] Mount a directory: HOST:GUEST[:ro] (VOLUME;
-        #   repeatable)
-        # @param publish [String, Numeric, Array<String, Numeric>] Forward a port: host:guest (PORT;
-        #   repeatable)
-        # @param media [String, Numeric, Array<String, Numeric>] An ISO or disk image to boot from when its
-        #   disk does not: a file, or an ISO's id. With no image: a blank machine (MEDIA; repeatable)
-        # @param user [String, Numeric] Who shell logs in as (USER)
-        # @param gui [Boolean] Give it a screen: a window, or VNC on 127.0.0.1 where the host has none
-        # @param vnc [Boolean] Give it a screen over VNC
-        # @param arch [String, Numeric] Of that architecture (ARCH)
-        # @param dry_run [Boolean] Print the plan: the machine, its build, the start
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param image [String, Numeric] (the argument [image])
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def run(
-          name: nil,
-          rm: nil,
-          no_start: nil,
-          size: nil,
-          cpus: nil,
-          memory: nil,
-          disk: nil,
-          volume: nil,
-          publish: nil,
-          media: nil,
-          user: nil,
-          gui: nil,
-          vnc: nil,
-          arch: nil,
-          dry_run: nil,
-          yes: nil,
-          image: nil,
-          &
-        )
-          params = {
-            "name" => name,
-            "rm" => rm,
-            "no_start" => no_start,
-            "size" => size,
-            "cpus" => cpus,
-            "memory" => memory,
-            "disk" => disk,
-            "volume" => volume && Array(volume),
-            "publish" => publish && Array(publish),
-            "media" => media && Array(media),
-            "user" => user,
-            "gui" => gui,
-            "vnc" => vnc,
-            "arch" => arch,
-            "dry_run" => dry_run,
-            "yes" => yes,
-            "image" => image
-          }
-          call("pmm.run", params, &)
-        end
-
-        # Start machines: a defined one is made first if it is not yet
-        #
-        # Start machines: a defined one is made first if it is not yet. In a
-        # project (a pmm.yml here or above, or -f), none named is all of its
-        # machines, each after its depends_on:. A machine's provision: steps run
-        # after its first up; --provision
-        # runs them again. Its gui: (window, vnc) is the screen unless --gui or --vnc
-        # says otherwise
-        #
-        # Method pmm.up (pmm up). Grant: write. Package: anfs/pmm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param console [Boolean] Attach to its console
-        # @param gui [Boolean] Give it a screen: a window, or VNC on 127.0.0.1 where the host has none
-        # @param vnc [Boolean] Give it a screen over VNC (tart: the guest's Screen Sharing)
-        # @param provision [Boolean] Run its provision: steps again
-        # @param media [String, Numeric, Array<String, Numeric>] For this run, boot from an ISO or disk image
-        #   first: a file, or an ISO's id (MEDIA; repeatable)
-        # @param volume [String, Numeric, Array<String, Numeric>] For this run, mount a directory:
-        #   HOST:GUEST[:ro] (VOLUME; repeatable)
-        # @param publish [String, Numeric, Array<String, Numeric>] For this run, forward a port: host:guest
-        #   (PORT; repeatable)
-        # @param dry_run [Boolean] Print the plan: each machine made and started
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param machine [String, Numeric, Array<String, Numeric>] (the argument [machine...])
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def up(
-          console: nil,
-          gui: nil,
-          vnc: nil,
-          provision: nil,
-          media: nil,
-          volume: nil,
-          publish: nil,
-          dry_run: nil,
-          yes: nil,
-          machine: nil,
-          &
-        )
-          params = {
-            "console" => console,
-            "gui" => gui,
-            "vnc" => vnc,
-            "provision" => provision,
-            "media" => media && Array(media),
-            "volume" => volume && Array(volume),
-            "publish" => publish && Array(publish),
-            "dry_run" => dry_run,
-            "yes" => yes,
-            "machine" => machine
-          }
-          call("pmm.up", params, &)
-        end
-
-        # Shut machines down (guest poweroff, then QMP, then kill)
-        #
-        # Method pmm.down (pmm down; aliases: stop). Grant: write. Package: anfs/pmm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param dry_run [Boolean] Print the plan: each machine stopped; change nothing
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param machine [String, Numeric, Array<String, Numeric>] (the argument [machine...])
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def down(
-          dry_run: nil,
-          yes: nil,
-          machine: nil,
-          &
-        )
-          params = {
-            "dry_run" => dry_run,
-            "yes" => yes,
-            "machine" => machine
-          }
-          call("pmm.down", params, &)
-        end
-
-        # Run a running machine's provision: steps again
-        #
-        # Method pmm.provision (pmm provision). Grant: write. Package: anfs/pmm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param dry_run [Boolean] Print the plan: each machine's steps; change nothing
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param machine [String, Numeric, Array<String, Numeric>] (the argument [machine...])
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def provision(
-          dry_run: nil,
-          yes: nil,
-          machine: nil,
-          &
-        )
-          params = {
-            "dry_run" => dry_run,
-            "yes" => yes,
-            "machine" => machine
-          }
-          call("pmm.provision", params, &)
-        end
-
-        # Log in to a running machine
-        #
-        # Log in to a running machine; with -- <cmd>... it runs a command line,
-        # which the guest's shell parses (as ssh does). Other options go on to
-        # ssh
-        #
-        # Method pmm.shell (pmm shell; aliases: ssh). Grant: terminal (it needs a person at a terminal: raises
-        # NeedsTerminal). Package: anfs/pmm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param user [String, Numeric] As that user (USER)
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param machine [String, Numeric] (required; the argument machine)
-        # @param cmd [String, Numeric, Array<String, Numeric>] (the argument [cmd...])
-        # @param passthrough [Array<String>] Words the command passes on, appended as given
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def shell(
-          machine:,
-          user: nil,
-          yes: nil,
-          cmd: nil,
-          passthrough: nil,
-          &
-        )
-          params = {
-            "user" => user,
-            "yes" => yes,
-            "machine" => machine,
-            "cmd" => cmd,
-            "passthrough" => passthrough
-          }
-          call("pmm.shell", params, &)
-        end
-
-        # Run a command in a running machine: <machine> -- <cmd>...
-        #
-        # Run a command in a running machine: <machine> -- <cmd>... Its argv
-        # is passed as given: no word is parsed again by the guest's shell (a
-        # shell line: exec <machine> -- sh -c '...')
-        #
-        # Method pmm.exec (pmm exec). Grant: write. Package: anfs/pmm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param user [String, Numeric] As that user (USER)
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param machine [String, Numeric] (required; the argument machine)
-        # @param cmd [String, Numeric, Array<String, Numeric>] (required; the argument cmd...)
-        # @param passthrough [Array<String>] Words the command passes on, appended as given
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def exec(
-          machine:,
-          cmd:,
-          user: nil,
-          yes: nil,
-          passthrough: nil,
-          &
-        )
-          params = {
-            "user" => user,
-            "yes" => yes,
-            "machine" => machine,
-            "cmd" => cmd,
-            "passthrough" => passthrough
-          }
-          call("pmm.exec", params, &)
-        end
-
-        # What a machine's last up logged
-        #
-        # What the machine's last up logged, kept after it stops. qemu: the guest's
-        # serial console (boot, kernel, what the guest writes there). tart has no
-        # serial console: on tart it is pmm's own log of the run (what tart run
-        # printed). Not the guest's journal: pmm exec <machine> -- journalctl
-        #
-        # Method pmm.logs (pmm logs). Grant: read, write with follow. Package: anfs/pmm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param follow [Boolean] Keep following
-        # @param lines [String, Numeric] The last N lines (N)
-        # @param provision [Boolean] The provision steps' log instead
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param machine [String, Numeric] (required; the argument machine)
-        # @return [String] as the JSON has it (no result declared)
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def logs(
-          machine:,
-          follow: nil,
-          lines: nil,
-          provision: nil,
-          yes: nil,
-          &
-        )
-          params = {
-            "follow" => follow,
-            "lines" => lines,
-            "provision" => provision,
-            "yes" => yes,
-            "machine" => machine
-          }
-          call("pmm.logs", params, &)
-        end
-
-        # Running machines: MACHINE ARCH BACKEND PID SSH FROM
-        #
-        # Running machines: MACHINE ARCH BACKEND PID SSH FROM. In a project, its
-        # own; -a, every one
-        #
-        # Method pmm.ps (pmm ps). Grant: read. Package: anfs/pmm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param all [Boolean] Every machine, in a project too
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
-        # @param arch [String, Array<String>] Only the rows whose arch matches: globs (--arch=GLOBS)
-        # @param backend [String, Array<String>] Only the rows whose backend matches: globs (--backend=GLOBS)
-        # @param pid [String, Array<String>] Only the rows whose pid matches: globs (--pid=GLOBS)
-        # @param ssh [String, Array<String>] Only the rows whose ssh matches: globs (--ssh=GLOBS)
-        # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
-        # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-        # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-        #   result is then {rows, total, offset, next_cursor}
-        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
-        # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
-        #   not with after)
-        # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
-        #   argument [pattern...])
-        # @return [Array<PsResult>, Anfs::SDK::Page] a row each: the fields are PsResult's; given limit, after
-        # or offset, a Page of them (rows, total, offset, next_cursor; each_page)
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def ps(
-          all: nil,
-          yes: nil,
-          name: nil,
-          arch: nil,
-          backend: nil,
-          pid: nil,
-          ssh: nil,
-          from: nil,
-          sort: nil,
-          columns: nil,
-          limit: nil,
-          after: nil,
-          offset: nil,
-          pattern: nil,
-          &
-        )
-          params = {
-            "all" => all,
-            "yes" => yes,
-            "name" => name,
-            "arch" => arch,
-            "backend" => backend,
-            "pid" => pid,
-            "ssh" => ssh,
-            "from" => from,
-            "sort" => sort,
-            "columns" => columns,
-            "limit" => limit,
-            "after" => after,
-            "offset" => offset,
-            "pattern" => pattern
-          }
-          call("pmm.ps", params, &)
-        end
-
-        # Every machine, defined, made or running
-        #
-        # Every machine, defined, made or running: MACHINE NAME STATUS IMAGE
-        # ADDRESS FROM. MACHINE is the resource (source/name), NAME the machine
-        # it makes: a source's is <source>-<name> (lgat/solana is lgat-solana)
-        # unless its machine.yml sets name:. FROM is source/<org>, local, or a
-        # project's pmm.yml. In a
-        # project, its own machines; -a, every one, the project's first. A
-        # project's machine whose file is gone, moved or no longer has it is
-        # orphan: pmm remove <project>/<name> removes it; renamed is one made
-        # under the project's old name, which its pmm up adopts
-        #
-        # Method pmm.list (pmm list; aliases: ls). Grant: read. Package: anfs/pmm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param all [Boolean] Every machine, in a project too
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param machine [String, Array<String>] Only the rows whose machine matches: globs (--machine=GLOBS)
-        # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
-        # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-        # @param image [String, Array<String>] Only the rows whose image matches: globs (--image=GLOBS)
-        # @param address [String, Array<String>] Only the rows whose address matches: globs (--address=GLOBS)
-        # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
-        # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-        # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-        #   result is then {rows, total, offset, next_cursor}
-        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
-        # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
-        #   not with after)
-        # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
-        #   argument [pattern...])
-        # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
-        # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def list(
-          all: nil,
-          yes: nil,
-          machine: nil,
-          name: nil,
-          status: nil,
-          image: nil,
-          address: nil,
-          from: nil,
-          sort: nil,
-          columns: nil,
-          limit: nil,
-          after: nil,
-          offset: nil,
-          pattern: nil,
-          &
-        )
-          params = {
-            "all" => all,
-            "yes" => yes,
-            "machine" => machine,
-            "name" => name,
-            "status" => status,
-            "image" => image,
-            "address" => address,
-            "from" => from,
-            "sort" => sort,
-            "columns" => columns,
-            "limit" => limit,
-            "after" => after,
-            "offset" => offset,
-            "pattern" => pattern
-          }
-          call("pmm.list", params, &)
-        end
-
-        # Settings, the build it is on, snapshots
-        #
-        # Method pmm.show (pmm show). Grant: read. Package: anfs/pmm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param machine [String, Numeric] (required; the argument machine)
-        # @return [ShowResult] a frozen Data: the fields are ShowResult's
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def show(
-          machine:,
-          yes: nil,
-          &
-        )
-          params = {
-            "yes" => yes,
-            "machine" => machine
-          }
-          call("pmm.show", params, &)
-        end
-
-        # Recreate the machine from a snapshot, or onto its image's current build
-        #
-        # Recreate the machine from a snapshot, or onto its image's current build.
-        # Onto the build it is a fresh disk, and its user_data runs again at its
-        # first boot; from a snapshot it does not (pmm help user-data). --all
-        # <snapshot>: every machine of the project (pmm.yml) from that snapshot,
-        # which each must have; the running ones are stopped together and started
-        # again in depends_on order
-        #
-        # Method pmm.reset (pmm reset). Grant: write. Package: anfs/pmm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask before replacing its disk
-        # @param all [Boolean] Every machine of the project, from the snapshot named
-        # @param dry_run [Boolean] Print the plan: each disk replaced, stops and starts
-        # @param machine [String, Numeric] (the argument [machine])
-        # @param snapshot [String, Numeric] (the argument [snapshot])
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def reset(
-          yes: nil,
-          all: nil,
-          dry_run: nil,
-          machine: nil,
-          snapshot: nil,
-          &
-        )
-          params = {
-            "yes" => yes,
-            "all" => all,
-            "dry_run" => dry_run,
-            "machine" => machine,
-            "snapshot" => snapshot
-          }
-          call("pmm.reset", params, &)
-        end
-
-        # Stop and delete machines and their snapshots; a resource is kept
-        #
-        # Stop and delete each machine: its disk, its snapshots, its run and log
-        # directories, its address reservations (tart: its VMs); a project's own
-        # network goes with the last of its machines on it. The resource that
-        # defines it is kept. -n prints the plan and changes nothing; without -y
-        # the plan comes before the question.
-        #
-        # Method pmm.remove (pmm remove; aliases: rm). Grant: write. Package: anfs/pmm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param dry_run [Boolean] Print the plan: what each machine loses, the networks that go; change
-        #   nothing
-        # @param yes [Boolean] Do not ask before deleting
-        # @param machine [String, Numeric, Array<String, Numeric>] (required; the argument machine...)
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def remove(
-          machine:,
-          dry_run: nil,
-          yes: nil,
-          &
-        )
-          params = {
-            "dry_run" => dry_run,
-            "yes" => yes,
-            "machine" => machine
-          }
-          call("pmm.remove", params, &)
-        end
-
-        # Print the resource directory
-        #
-        # Method pmm.path (pmm path). Grant: read. Package: anfs/pmm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param machine [String, Numeric] (required; the argument machine)
-        # @return [String] as the JSON has it (no result declared)
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def path(
-          machine:,
-          yes: nil,
-          &
-        )
-          params = {
-            "yes" => yes,
-            "machine" => machine
-          }
-          call("pmm.path", params, &)
-        end
-
-        # Change to a machine resource (requires the pmm shell function)
-        #
-        # Method pmm.cd (pmm cd). Grant: terminal (it needs a person at a terminal: raises NeedsTerminal).
-        # Package: anfs/pmm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param machine [String, Numeric] (the argument [machine])
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def cd(
-          yes: nil,
-          machine: nil,
-          &
-        )
-          params = {
-            "yes" => yes,
-            "machine" => machine
-          }
-          call("pmm.cd", params, &)
-        end
-
         # Write a starter pmm.yml here: one machine, the other keys commented
         #
         # Method pmm.init (pmm init). Grant: write. Package: anfs/pmm.
         # Experimental: it may change or go in any release.
         #
         # @param name [String, Numeric] The machine's name (default: the image's) (NAME)
+        # @param dry_run [Boolean] Print the file it would write; change nothing
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param image [String, Numeric] (the argument [image])
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -696,47 +60,694 @@ module Anfs
         #   is then {"exit" => 0}
         def init(
           name: nil,
+          dry_run: nil,
           yes: nil,
           image: nil,
           &
         )
           params = {
             "name" => name,
+            "dry_run" => dry_run,
             "yes" => yes,
             "image" => image
           }
           call("pmm.init", params, &)
         end
 
-        # Create and start machines
-        #
-        # Create and start machines; source/ is everything that source defines:
-        # its images are built, then its machines (`anfs
-        # install` uses this). PMM_INSTALL=create starts nothing, PMM_INSTALL=validate
-        # only validates
-        #
-        # Method pmm.install (pmm install). Grant: write. Package: anfs/pmm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask before installing a whole source/
-        # @param dry_run [Boolean] Print the plan: each image built, machine made, started
-        # @param machine_spec [String, Numeric, Array<String, Numeric>] (required; the argument
-        #   machine-spec...)
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def install(
-          machine_spec:,
-          yes: nil,
-          dry_run: nil,
-          &
-        )
-          params = {
-            "yes" => yes,
-            "dry_run" => dry_run,
-            "machine_spec" => machine_spec
-          }
-          call("pmm.install", params, &)
+        # pmm machine: 15 methods
+        class Machine < ::Anfs::SDK::Tool
+          # The result of pmm.machine.ps: a row with the fields arch (String, nil), backend (String, nil), from
+          # (String, nil), name (String, nil), pid (String, nil), ssh (String, nil).
+          PsResult = ::Anfs::SDK::Result.define(
+            arch: nil,
+            backend: nil,
+            from: nil,
+            name: nil,
+            pid: nil,
+            ssh: nil
+          )
+
+          # The result of pmm.machine.list: a row with the fields address (String, nil), from (String, nil),
+          # image (String, nil), machine (String, nil), name (String, nil), status (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            address: nil,
+            from: nil,
+            image: nil,
+            machine: nil,
+            name: nil,
+            status: nil
+          )
+
+          # The result of pmm.machine.show: the object with the fields address (String, nil), arch (String,
+          # nil), backend (String, nil), build (String, nil), cpus (String, nil), created (String, nil), disk
+          # (String, nil), disk_size (String, nil), disks (Array<Hash>), from (String, nil), gui (String, nil),
+          # image (String, nil), interfaces (Array<Hash>), machine (String, nil), media (Array<String>), memory
+          # (String, nil), nested (Boolean, nil), networks (Array<String>), newer_build (Boolean, nil), ports
+          # (Array<String>), provision (Array<Hash>), provisioned (String, nil), resource (String, nil), screen
+          # (String, nil), size (String, nil), snapshots (Array<String>), status (String, nil), vm (String,
+          # nil), volumes (Array<String>).
+          #
+          # ShowResult::DisksItem: file (String, nil), format (String, nil), name (String, nil), size (String,
+          # nil).
+          #
+          # ShowResult::InterfacesItem: address (String, nil), mac (String, nil), network (String, nil).
+          #
+          # ShowResult::ProvisionItem: path (String, nil), provisioner (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            address: nil,
+            arch: nil,
+            backend: nil,
+            build: nil,
+            cpus: nil,
+            created: nil,
+            disk: nil,
+            disk_size: nil,
+            disks: ::Anfs::SDK::Result.many(
+              file: nil,
+              format: nil,
+              name: nil,
+              size: nil
+            ),
+            from: nil,
+            gui: nil,
+            image: nil,
+            interfaces: ::Anfs::SDK::Result.many(
+              address: nil,
+              mac: nil,
+              network: nil
+            ),
+            machine: nil,
+            media: :array,
+            memory: nil,
+            nested: nil,
+            networks: :array,
+            newer_build: nil,
+            ports: :array,
+            provision: ::Anfs::SDK::Result.many(
+              path: nil,
+              provisioner: nil
+            ),
+            provisioned: nil,
+            resource: nil,
+            screen: nil,
+            size: nil,
+            snapshots: :array,
+            status: nil,
+            vm: nil,
+            volumes: :array
+          )
+
+          # Start a machine from an image
+          #
+          # A machine from an image, started. No resource is written: its settings
+          # are kept with its disk. The name is the image's, then <image>-2, <image>-3.
+          # With --media and no image: a blank machine
+          #
+          # Method pmm.machine.run (pmm run). Grant: write. Package: anfs/pmm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param name [String, Numeric] Its name (NAME)
+          # @param rm [Boolean] Remove it when it is shut down
+          # @param no_start [Boolean] Make it and leave it stopped
+          # @param size [String, Numeric] A named size: small, medium, large, xlarge (SIZE)
+          # @param cpus [String, Numeric] Virtual CPUs (N)
+          # @param memory [String, Numeric] 8G, 512M, or MB (SIZE)
+          # @param disk [String, Numeric] Grow its disk to this (a blank machine: its size) (SIZE)
+          # @param volume [String, Numeric, Array<String, Numeric>] Mount a directory: HOST:GUEST[:ro] (VOLUME;
+          #   repeatable)
+          # @param publish [String, Numeric, Array<String, Numeric>] Forward a port: host:guest (PORT;
+          #   repeatable)
+          # @param media [String, Numeric, Array<String, Numeric>] An ISO or disk image to boot from when its
+          #   disk does not: a file, or an ISO's id. With no image: a blank machine (MEDIA; repeatable)
+          # @param user [String, Numeric] Who shell logs in as (USER)
+          # @param gui [Boolean] Give it a screen: a window, or VNC on 127.0.0.1 where the host has none
+          # @param vnc [Boolean] Give it a screen over VNC
+          # @param arch [String, Numeric] Of that architecture (ARCH)
+          # @param dry_run [Boolean] Print the plan: the machine, its build, the start
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param image [String, Numeric] (the argument [image])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def run(
+            name: nil,
+            rm: nil,
+            no_start: nil,
+            size: nil,
+            cpus: nil,
+            memory: nil,
+            disk: nil,
+            volume: nil,
+            publish: nil,
+            media: nil,
+            user: nil,
+            gui: nil,
+            vnc: nil,
+            arch: nil,
+            dry_run: nil,
+            yes: nil,
+            image: nil,
+            &
+          )
+            params = {
+              "name" => name,
+              "rm" => rm,
+              "no_start" => no_start,
+              "size" => size,
+              "cpus" => cpus,
+              "memory" => memory,
+              "disk" => disk,
+              "volume" => volume && Array(volume),
+              "publish" => publish && Array(publish),
+              "media" => media && Array(media),
+              "user" => user,
+              "gui" => gui,
+              "vnc" => vnc,
+              "arch" => arch,
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "image" => image
+            }
+            call("pmm.machine.run", params, &)
+          end
+
+          # Start machines: a defined one is made first if it is not yet
+          #
+          # Start machines: a defined one is made first if it is not yet. In a
+          # project (a pmm.yml here or above, or -f), none named is all of its
+          # machines, each after its depends_on:. A machine's provision: steps run
+          # after its first up; --provision
+          # runs them again. Its gui: (window, vnc) is the screen unless --gui or --vnc
+          # says otherwise
+          #
+          # Method pmm.machine.up (pmm up). Grant: write. Package: anfs/pmm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param console [Boolean] Attach to its console
+          # @param gui [Boolean] Give it a screen: a window, or VNC on 127.0.0.1 where the host has none
+          # @param vnc [Boolean] Give it a screen over VNC (tart: the guest's Screen Sharing)
+          # @param provision [Boolean] Run its provision: steps again
+          # @param media [String, Numeric, Array<String, Numeric>] For this run, boot from an ISO or disk image
+          #   first: a file, or an ISO's id (MEDIA; repeatable)
+          # @param volume [String, Numeric, Array<String, Numeric>] For this run, mount a directory:
+          #   HOST:GUEST[:ro] (VOLUME; repeatable)
+          # @param publish [String, Numeric, Array<String, Numeric>] For this run, forward a port: host:guest
+          #   (PORT; repeatable)
+          # @param dry_run [Boolean] Print the plan: each machine made and started
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param machine [String, Numeric, Array<String, Numeric>] (the argument [machine...])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def up(
+            console: nil,
+            gui: nil,
+            vnc: nil,
+            provision: nil,
+            media: nil,
+            volume: nil,
+            publish: nil,
+            dry_run: nil,
+            yes: nil,
+            machine: nil,
+            &
+          )
+            params = {
+              "console" => console,
+              "gui" => gui,
+              "vnc" => vnc,
+              "provision" => provision,
+              "media" => media && Array(media),
+              "volume" => volume && Array(volume),
+              "publish" => publish && Array(publish),
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "machine" => machine
+            }
+            call("pmm.machine.up", params, &)
+          end
+
+          # Shut machines down (guest poweroff, then QMP, then kill)
+          #
+          # Method pmm.machine.down (pmm down). Grant: write. Package: anfs/pmm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Print the plan: each machine stopped; change nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param machine [String, Numeric, Array<String, Numeric>] (the argument [machine...])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def down(
+            dry_run: nil,
+            yes: nil,
+            machine: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "machine" => machine
+            }
+            call("pmm.machine.down", params, &)
+          end
+
+          # Run a running machine's provision: steps again
+          #
+          # Method pmm.machine.apply (pmm apply). Grant: write. Package: anfs/pmm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Print the plan: each machine's steps; change nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param machine [String, Numeric, Array<String, Numeric>] (the argument [machine...])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def apply(
+            dry_run: nil,
+            yes: nil,
+            machine: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "machine" => machine
+            }
+            call("pmm.machine.apply", params, &)
+          end
+
+          # Log in to a running machine
+          #
+          # Log in to a running machine; with -- <cmd>... it runs a command line,
+          # which the guest's shell parses (as ssh does). Other options go on to
+          # ssh
+          #
+          # Method pmm.machine.shell (pmm shell). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal). Package: anfs/pmm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param user [String, Numeric] As that user (USER)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param machine [String, Numeric] (required; the argument machine)
+          # @param cmd [String, Numeric, Array<String, Numeric>] (the argument [cmd...])
+          # @param passthrough [Array<String>] Words the command passes on, appended as given
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def shell(
+            machine:,
+            user: nil,
+            yes: nil,
+            cmd: nil,
+            passthrough: nil,
+            &
+          )
+            params = {
+              "user" => user,
+              "yes" => yes,
+              "machine" => machine,
+              "cmd" => cmd,
+              "passthrough" => passthrough
+            }
+            call("pmm.machine.shell", params, &)
+          end
+
+          # Run a command in a running machine: <machine> -- <cmd>...
+          #
+          # Run a command in a running machine: <machine> -- <cmd>... Its argv
+          # is passed as given: no word is parsed again by the guest's shell (a
+          # shell line: exec <machine> -- sh -c '...')
+          #
+          # Method pmm.machine.exec (pmm exec). Grant: write. Package: anfs/pmm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param user [String, Numeric] As that user (USER)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param machine [String, Numeric] (required; the argument machine)
+          # @param cmd [String, Numeric, Array<String, Numeric>] (required; the argument cmd...)
+          # @param passthrough [Array<String>] Words the command passes on, appended as given
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def exec(
+            machine:,
+            cmd:,
+            user: nil,
+            yes: nil,
+            passthrough: nil,
+            &
+          )
+            params = {
+              "user" => user,
+              "yes" => yes,
+              "machine" => machine,
+              "cmd" => cmd,
+              "passthrough" => passthrough
+            }
+            call("pmm.machine.exec", params, &)
+          end
+
+          # What a machine's last up logged
+          #
+          # What the machine's last up logged, kept after it stops. qemu: the guest's
+          # serial console (boot, kernel, what the guest writes there). tart has no
+          # serial console: on tart it is pmm's own log of the run (what tart run
+          # printed). Not the guest's journal: pmm exec <machine> -- journalctl
+          #
+          # Method pmm.machine.logs (pmm logs). Grant: read, write with follow. Package: anfs/pmm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param follow [Boolean] Keep following
+          # @param lines [String, Numeric] The last N lines (N)
+          # @param provision [Boolean] The provision steps' log instead
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param machine [String, Numeric] (required; the argument machine)
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def logs(
+            machine:,
+            follow: nil,
+            lines: nil,
+            provision: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "follow" => follow,
+              "lines" => lines,
+              "provision" => provision,
+              "yes" => yes,
+              "machine" => machine
+            }
+            call("pmm.machine.logs", params, &)
+          end
+
+          # Running machines: MACHINE ARCH BACKEND PID SSH FROM
+          #
+          # Running machines: MACHINE ARCH BACKEND PID SSH FROM. In a project, its
+          # own; -a, every one
+          #
+          # Method pmm.machine.ps (pmm ps). Grant: read. Package: anfs/pmm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every machine, in a project too
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
+          # @param arch [String, Array<String>] Only the rows whose arch matches: globs (--arch=GLOBS)
+          # @param backend [String, Array<String>] Only the rows whose backend matches: globs (--backend=GLOBS)
+          # @param pid [String, Array<String>] Only the rows whose pid matches: globs (--pid=GLOBS)
+          # @param ssh [String, Array<String>] Only the rows whose ssh matches: globs (--ssh=GLOBS)
+          # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<PsResult>, Anfs::SDK::Page] a row each: the fields are PsResult's; given limit, after
+          # or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def ps(
+            all: nil,
+            yes: nil,
+            name: nil,
+            arch: nil,
+            backend: nil,
+            pid: nil,
+            ssh: nil,
+            from: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "yes" => yes,
+              "name" => name,
+              "arch" => arch,
+              "backend" => backend,
+              "pid" => pid,
+              "ssh" => ssh,
+              "from" => from,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "pattern" => pattern
+            }
+            call("pmm.machine.ps", params, &)
+          end
+
+          # Every machine, defined, made or running
+          #
+          # Every machine, defined, made or running: MACHINE NAME STATUS IMAGE
+          # ADDRESS FROM. MACHINE is the resource (source/name), NAME the machine
+          # it makes: a source's is <source>-<name> (lgat/solana is lgat-solana)
+          # unless its machine.yml sets name:. FROM is source/<org>, local, or a
+          # project's pmm.yml. In a
+          # project, its own machines; -a, every one, the project's first. A
+          # project's machine whose file is gone, moved or no longer has it is
+          # orphan: pmm remove <project>/<name> removes it; renamed is one made
+          # under the project's old name, which its pmm up adopts
+          #
+          # Method pmm.machine.list (pmm list; aliases: ls). Grant: read. Package: anfs/pmm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every machine, in a project too
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param machine [String, Array<String>] Only the rows whose machine matches: globs (--machine=GLOBS)
+          # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param image [String, Array<String>] Only the rows whose image matches: globs (--image=GLOBS)
+          # @param address [String, Array<String>] Only the rows whose address matches: globs (--address=GLOBS)
+          # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            all: nil,
+            yes: nil,
+            machine: nil,
+            name: nil,
+            status: nil,
+            image: nil,
+            address: nil,
+            from: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "yes" => yes,
+              "machine" => machine,
+              "name" => name,
+              "status" => status,
+              "image" => image,
+              "address" => address,
+              "from" => from,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "pattern" => pattern
+            }
+            call("pmm.machine.list", params, &)
+          end
+
+          # Settings, the build it is on, snapshots
+          #
+          # Method pmm.machine.show (pmm show). Grant: read. Package: anfs/pmm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param machine [String, Numeric] (required; the argument machine)
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            machine:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "machine" => machine
+            }
+            call("pmm.machine.show", params, &)
+          end
+
+          # Recreate the machine from a snapshot, or onto its image's current build
+          #
+          # Recreate the machine from a snapshot, or onto its image's current build.
+          # Onto the build it is a fresh disk, and its user_data runs again at its
+          # first boot; from a snapshot it does not (pmm help user-data). --all
+          # <snapshot>: every machine of the project (pmm.yml) from that snapshot,
+          # which each must have; the running ones are stopped together and started
+          # again in depends_on order
+          #
+          # Method pmm.machine.reset (pmm reset). Grant: write. Package: anfs/pmm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask before replacing its disk
+          # @param all [Boolean] Every machine of the project, from the snapshot named
+          # @param dry_run [Boolean] Print the plan: each disk replaced, stops and starts
+          # @param machine [String, Numeric] (the argument [machine])
+          # @param snapshot [String, Numeric] (the argument [snapshot])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def reset(
+            yes: nil,
+            all: nil,
+            dry_run: nil,
+            machine: nil,
+            snapshot: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "all" => all,
+              "dry_run" => dry_run,
+              "machine" => machine,
+              "snapshot" => snapshot
+            }
+            call("pmm.machine.reset", params, &)
+          end
+
+          # Stop and delete machines and their snapshots; a resource is kept
+          #
+          # Stop and delete each machine: its disk, its snapshots, its run and log
+          # directories, its address reservations (tart: its VMs); a project's own
+          # network goes with the last of its machines on it. The resource that
+          # defines it is kept. -n prints the plan and changes nothing; without -y
+          # the plan comes before the question.
+          #
+          # Method pmm.machine.remove (pmm remove; aliases: rm). Grant: write. Package: anfs/pmm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Print the plan: what each machine loses, the networks that go; change
+          #   nothing
+          # @param yes [Boolean] Do not ask before deleting
+          # @param machine [String, Numeric, Array<String, Numeric>] (required; the argument machine...)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def remove(
+            machine:,
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "machine" => machine
+            }
+            call("pmm.machine.remove", params, &)
+          end
+
+          # Print the resource directory
+          #
+          # Method pmm.machine.path (pmm path). Grant: read. Package: anfs/pmm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param machine [String, Numeric] (required; the argument machine)
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def path(
+            machine:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "machine" => machine
+            }
+            call("pmm.machine.path", params, &)
+          end
+
+          # Change to a machine resource (requires the pmm shell function)
+          #
+          # Method pmm.machine.cd (pmm cd). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal). Package: anfs/pmm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param machine [String, Numeric] (the argument [machine])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def cd(
+            yes: nil,
+            machine: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "machine" => machine
+            }
+            call("pmm.machine.cd", params, &)
+          end
+
+          # Create and start machines
+          #
+          # Create and start machines; source/ is everything that source defines:
+          # its images are built, then its machines (`anfs
+          # install` uses this). PMM_INSTALL=create starts nothing, PMM_INSTALL=validate
+          # only validates
+          #
+          # Method pmm.machine.install (pmm install). Grant: write. Package: anfs/pmm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask before installing a whole source/
+          # @param dry_run [Boolean] Print the plan: each image built, machine made, started
+          # @param machine_spec [String, Numeric, Array<String, Numeric>] (required; the argument
+          #   machine-spec...)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def install(
+            machine_spec:,
+            yes: nil,
+            dry_run: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "dry_run" => dry_run,
+              "machine_spec" => machine_spec
+            }
+            call("pmm.machine.install", params, &)
+          end
         end
 
         # pmm snapshot: 3 methods
@@ -994,7 +1005,7 @@ module Anfs
           # a copy of one to change, which is how a root image is started (--copy).
           # With --source, --commit commits it there
           #
-          # Method pmm.image.new (pmm image new). Grant: write. Package: anfs/pmm.
+          # Method pmm.image.create (pmm image create; aliases: new). Grant: write. Package: anfs/pmm.
           # Experimental: it may change or go in any release.
           #
           # @param from [String, Numeric] Built on that image (IMAGE)
@@ -1007,7 +1018,7 @@ module Anfs
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def new(
+          def create(
             name:,
             from: nil,
             copy: nil,
@@ -1026,7 +1037,7 @@ module Anfs
               "yes" => yes,
               "name" => name
             }
-            call("pmm.image.new", params, &)
+            call("pmm.image.create", params, &)
           end
 
           # Build an image (and its from: parents) unless the build is current

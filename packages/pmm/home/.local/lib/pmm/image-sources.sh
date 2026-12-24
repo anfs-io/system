@@ -47,14 +47,14 @@ cmd_image_cd() {
   return 1
 }
 
-# `pmm image new <name> [--from <image>] [--copy <image>] [--source <source>]`: a new resource,
+# `pmm image create <name> [--from <image>] [--copy <image>] [--source <source>]`: a new resource,
 # in $PMM_IMAGES_HOME unless --source names a source (its id, anfs source list: <org> or
 # <org>/<name>; the image is then <org>/<name>). --from: a child of that image (image.yml, an
 # empty provision/, a README). --copy: that image's whole directory under the new name, which is
 # how a root image is started (the answer file, the steps and the test are the image's own). It
 # only creates, so it never asks about what is there: an existing directory is refused (73). In a
 # source, --commit commits it there (lib/anfs/commit.sh).
-cmd_image_new() {
+cmd_image_create() {
   local name="$1" from="${CLI_OPT[from]:-}" copy="${CLI_OPT[copy]:-}" src="${CLI_OPT[source]:-}"
   local dest base id how parent org=""
   [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || cli_usage_err "'$name' is not an image name (letters, digits, . _ -)"

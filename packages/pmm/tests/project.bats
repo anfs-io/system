@@ -516,7 +516,7 @@ lab-zed source/lab" ]
   [ "$status" -eq 64 ]
 }
 
-@test "provision: once, after the first up, from the file's directory; not at the next up; again with up --provision and pmm provision" {
+@test "provision: once, after the first up, from the file's directory; not at the next up; again with up --provision and pmm apply" {
   fix_provisioner
   mkdir -p "$P/steps"
   : > "$P/steps/one.fix"; : > "$P/two.fix"
@@ -547,10 +547,10 @@ $real $real/two.fix" ]
   cli_run down web >/dev/null
   cli_run up web >/dev/null
   [ "$(wc -l < "$FIX/runs" | tr -d ' ')" -eq 2 ]
-  # up --provision on a running machine, and pmm provision: again
+  # up --provision on a running machine, and pmm apply: again
   cli_run up --provision web >/dev/null
   [ "$(wc -l < "$FIX/runs" | tr -d ' ')" -eq 4 ]
-  cli_run provision >/dev/null
+  cli_run apply >/dev/null
   [ "$(wc -l < "$FIX/runs" | tr -d ' ')" -eq 6 ]
   # a failing step fails the run, and it is not recorded as done
   cli_run down web >/dev/null
@@ -564,7 +564,7 @@ $real $real/two.fix" ]
   [ ! -e "$PMM_STATE_HOME/run/$PMM_PROJECT/web/guest" ]
   # a stopped machine is not provisioned
   cli_run down web >/dev/null
-  run cli_run provision web
+  run cli_run apply web
   [ "$status" -ne 0 ]
   [[ "$output" == *"is not running"*"next: pmm up --provision"* ]]
 }
@@ -594,7 +594,7 @@ $real $real/two.fix" ]
   run cli_run down
   [ "$status" -eq 0 ]
   [ "$(mach_state "$PMM_PROJECT/a")" = stopped ]
-  run cli_run provision
+  run cli_run apply
   [ "$status" -eq 0 ]
   [[ "$output" == *"has no provision: steps"* ]]
   cd "$T"; load_machines

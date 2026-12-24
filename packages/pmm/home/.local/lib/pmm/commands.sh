@@ -2,7 +2,10 @@
 # pmm library: the commands, declared (lib/anfs/cli.sh). Usage lines, help, the check of what was
 # typed and tab completion all come from here. Sourced by ~/.local/bin/pmm, and by the tests.
 
-cli_cmd run "Start a machine from an image
+# its first kind's noun (machines): `cli_cmd "machine list"` is typed `pmm list`, the method
+# pmm.machine.list (set before the declarations: lib/anfs/cli.sh)
+CLI_NOUN=machine
+cli_cmd "machine run" "Start a machine from an image
 
 A machine from an image, started. No resource is written: its settings
 are kept with its disk. The name is the image's, then <image>-2, <image>-3.
@@ -21,7 +24,7 @@ With --media and no image: a blank machine" \
   --opt "--arch ARCH: Of that architecture" \
   --opt "-n --dry-run: Print the plan: the machine, its build, the start" \
   --arg "[image]" --changes
-cli_cmd up "Start machines: a defined one is made first if it is not yet
+cli_cmd "machine up" "Start machines: a defined one is made first if it is not yet
 
 Start machines: a defined one is made first if it is not yet. In a
 project (a pmm.yml here or above, or -f), none named is all of its
@@ -38,23 +41,23 @@ says otherwise" \
   --opt "-p --publish PORT...: For this run, forward a port: host:guest" \
   --opt "-n --dry-run: Print the plan: each machine made and started" \
   --arg "[machine...]" --changes
-cli_cmd down "Shut machines down (guest poweroff, then QMP, then kill)" --alias stop \
+cli_cmd "machine down" "Shut machines down (guest poweroff, then QMP, then kill)" \
   --opt "-n --dry-run: Print the plan: each machine stopped; change nothing" --arg "[machine...]" --changes
-cli_cmd provision "Run a running machine's provision: steps again" \
+cli_cmd "machine apply" "Run a running machine's provision: steps again" \
   --opt "-n --dry-run: Print the plan: each machine's steps; change nothing" --arg "[machine...]" --changes
-cli_cmd shell "Log in to a running machine
+cli_cmd "machine shell" "Log in to a running machine
 
 Log in to a running machine; with -- <cmd>... it runs a command line,
 which the guest's shell parses (as ssh does). Other options go on to
 ssh" \
-  --alias ssh --passthrough --opt "-u --user USER: As that user" --arg "machine" --arg "[cmd...]"
-cli_cmd exec "Run a command in a running machine: <machine> -- <cmd>...
+  --passthrough --opt "-u --user USER: As that user" --arg "machine" --arg "[cmd...]"
+cli_cmd "machine exec" "Run a command in a running machine: <machine> -- <cmd>...
 
 Run a command in a running machine: <machine> -- <cmd>... Its argv
 is passed as given: no word is parsed again by the guest's shell (a
 shell line: exec <machine> -- sh -c '...')" \
   --passthrough --opt "-u --user USER: As that user" --arg "machine" --arg "cmd..."
-cli_cmd logs "What a machine's last up logged
+cli_cmd "machine logs" "What a machine's last up logged
 
 What the machine's last up logged, kept after it stops. qemu: the guest's
 serial console (boot, kernel, what the guest writes there). tart has no
@@ -62,13 +65,13 @@ serial console: on tart it is pmm's own log of the run (what tart run
 printed). Not the guest's journal: pmm exec <machine> -- journalctl" \
   --opt "-f --follow: Keep following" --opt "-n --lines N: The last N lines" \
   --opt "--provision: The provision steps' log instead" --arg "machine" \
-  --example "pmm logs web1 -f" --example "pmm logs --provision web1" --grant read --result text --grant-write-if follow
-cli_cmd ps "Running machines: MACHINE ARCH BACKEND PID SSH FROM
+  --example "pmm logs web1 -f" --example "pmm logs --provision web1" --result text --grant-write-if follow
+cli_cmd "machine ps" "Running machines: MACHINE ARCH BACKEND PID SSH FROM
 
 Running machines: MACHINE ARCH BACKEND PID SSH FROM. In a project, its
 own; -a, every one" --opt "-a --all: Every machine, in a project too" \
-  --table "MACHINE:name ARCH:arch BACKEND:backend PID:pid SSH:ssh FROM:from" --grant read
-cli_cmd list "Every machine, defined, made or running
+  --table "MACHINE:name ARCH:arch BACKEND:backend PID:pid SSH:ssh FROM:from"
+cli_cmd "machine list" "Every machine, defined, made or running
 
 Every machine, defined, made or running: MACHINE NAME STATUS IMAGE
 ADDRESS FROM. MACHINE is the resource (source/name), NAME the machine
@@ -78,11 +81,11 @@ project's pmm.yml. In a
 project, its own machines; -a, every one, the project's first. A
 project's machine whose file is gone, moved or no longer has it is
 orphan: pmm remove <project>/<name> removes it; renamed is one made
-under the project's old name, which its pmm up adopts" --alias ls \
+under the project's old name, which its pmm up adopts" \
   --opt "-a --all: Every machine, in a project too" \
-  --table "MACHINE:machine NAME:name STATUS:status IMAGE:image ADDRESS:address FROM:from" --grant read
-cli_cmd show "Settings, the build it is on, snapshots" --arg "machine" --grant read
-cli_cmd reset "Recreate the machine from a snapshot, or onto its image's current build
+  --table "MACHINE:machine NAME:name STATUS:status IMAGE:image ADDRESS:address FROM:from"
+cli_cmd "machine show" "Settings, the build it is on, snapshots" --arg "machine"
+cli_cmd "machine reset" "Recreate the machine from a snapshot, or onto its image's current build
 
 Recreate the machine from a snapshot, or onto its image's current build.
 Onto the build it is a fresh disk, and its user_data runs again at its
@@ -94,18 +97,18 @@ again in depends_on order" \
   --opt "-a --all: Every machine of the project, from the snapshot named" \
   --opt "-n --dry-run: Print the plan: each disk replaced, stops and starts" \
   --arg "[machine]" --arg "[snapshot]" --example "pmm reset --all installed" --changes
-cli_cmd remove "Stop and delete machines and their snapshots; a resource is kept
+cli_cmd "machine remove" "Stop and delete machines and their snapshots; a resource is kept
 
 Stop and delete each machine: its disk, its snapshots, its run and log
 directories, its address reservations (tart: its VMs); a project's own
 network goes with the last of its machines on it. The resource that
 defines it is kept. -n prints the plan and changes nothing; without -y
 the plan comes before the question." --changes \
-  --alias rm --opt "-n --dry-run: Print the plan: what each machine loses, the networks that go; change nothing" \
+  --opt "-n --dry-run: Print the plan: what each machine loses, the networks that go; change nothing" \
   --opt "-y --yes: Do not ask before deleting" --arg "machine..." \
   --example "pmm rm -n web1  # what would go"
-cli_cmd path "Print the resource directory" --arg "machine" --grant read --result text
-cli_cmd cd "Change to a machine resource (requires the pmm shell function)" --arg "[machine]"
+cli_cmd "machine path" "Print the resource directory" --arg "machine" --result text
+cli_cmd "machine cd" "Change to a machine resource (requires the pmm shell function)" --arg "[machine]"
 # The validate group's (cli_standard; the rules: validate.sh, image-validate.sh, network.sh): its
 # kinds machine and image, and network, pmm's config (networks.yml), no kind of the register
 CLI_VALIDATE_KINDS="machine image network"
@@ -138,14 +141,15 @@ runs it first and refuses on a fail."
 CLI_VALIDATE_ARG[network]="[network...]"
 CLI_VALIDATE_EXAMPLES[network]="pmm validate network lab"
 cli_cmd init "Write a starter pmm.yml here: one machine, the other keys commented" \
-  --opt "--name NAME: The machine's name (default: the image's)" --arg "[image]"
+  --opt "--name NAME: The machine's name (default: the image's)" --arg "[image]" \
+  --opt "-n --dry-run: Print the file it would write; change nothing" --changes
 cli_group snapshot "Saved copies of a machine's disk"
 cli_cmd "snapshot list" "A machine's snapshots: SNAPSHOT BUILD
 
 A machine's snapshots: SNAPSHOT BUILD. --all, the project's: SNAPSHOT MACHINES
 MISSING, which of its machines have each snapshot and which do not" \
-  --alias ls --opt "-a --all: The project's machines (pmm.yml)" --arg "[machine]" \
-  --table "SNAPSHOT:name BUILD:build" --grant read
+  --opt "-a --all: The project's machines (pmm.yml)" --arg "[machine]" \
+  --table "SNAPSHOT:name BUILD:build"
 cli_cmd "snapshot create" "Save the machine's disk
 
 Save the machine's disk; with no name, named for the time. A running
@@ -160,17 +164,17 @@ and started again in depends_on order" \
   --opt "--stop: Shut the machines down for it, and start them again" \
   --opt "-n --dry-run: Print the plan: each disk saved, paused or stopped" \
   --arg "[machine]" --arg "[snapshot]" --example "pmm snapshot create --all installed" --changes
-cli_cmd "snapshot remove" "Delete a snapshot" --alias rm --opt "-y --yes: Do not ask before deleting" \
+cli_cmd "snapshot remove" "Delete a snapshot" --opt "-y --yes: Do not ask before deleting" \
   --opt "-n --dry-run: Print the plan: the snapshot, its layer; change nothing" --arg "machine" --arg "snapshot" --changes
 cli_group image "What machines run from: resources and their builds"
 cli_cmd "image list" "Images, a row per built arch: IMAGE STATUS ARCH BUILT HELD
 
 Images, a row per built arch: IMAGE STATUS ARCH BUILT HELD. KEY, DISK,
-BACKEND, USER, SSHKEY and TESTED are --columns or --json only." --alias ls \
+BACKEND, USER, SSHKEY and TESTED are --columns or --json only." \
   --example "pmm image ls --status=stale" --example "pmm image ls --columns=image,arch,key,disk" \
-  --table "IMAGE:image STATUS:status ARCH:arch BUILT:built HELD:held[] :key :disk :backend :user :sshkey :tested" --grant read
-cli_cmd "image show" "Resource, its from: chain, every file a build reads, and its builds" --arg "image" --grant read
-cli_cmd "image new" "A new image resource: a child or a copy of one
+  --table "IMAGE:image STATUS:status ARCH:arch BUILT:built HELD:held[] :key :disk :backend :user :sshkey :tested"
+cli_cmd "image show" "Resource, its from: chain, every file a build reads, and its builds" --arg "image"
+cli_cmd "image create" "A new image resource: a child or a copy of one
 
 A new resource, in \$PMM_IMAGES_HOME: a child of an image (--from), or
 a copy of one to change, which is how a root image is started (--copy).
@@ -212,7 +216,7 @@ there. A host is an ssh host: the tailnet name. s3:// and oci:// are
 later transports" \
   --opt "-n --dry-run: Say what it would do; change nothing" \
   --opt "--arch ARCH: Of that architecture" --arg "image" --arg "host" \
-  --example "pmm image push solana-dev mbp2"
+  --example "pmm image push solana-dev mbp2" --changes
 cli_cmd "image pull" "Copy another host's build here, a build here too
 
 Export the image's build on the host, copy it here over ssh (rsync:
@@ -220,24 +224,24 @@ resumable, compressed) and import it" \
   --opt "-n --dry-run: Say what it would do; change nothing" \
   --opt "--arch ARCH: Of that architecture" --arg "image" --arg "host" \
   --example "pmm image pull solana-dev sapphire" --changes
-cli_cmd "image remove" "Delete every build of the image; the resource is kept" --alias rm \
+cli_cmd "image remove" "Delete every build of the image; the resource is kept" \
   --opt "-y --yes: Do not ask before deleting" --opt "-f --force: Even if other builds or machines are on it" \
   --opt "-n --dry-run: Print the plan: each build that goes; change nothing" --arg "image..." --changes
 cli_cmd "image prune" "Delete superseded builds nothing is on" --opt "-y --yes: Do not ask before deleting" \
   --opt "-n --dry-run: Print the plan: each disk, record, workspace that goes" --changes
 cli_cmd "image path" "Print the resource directory" \
-  --opt "--disk: The built disk instead" --opt "--arch ARCH: Of that architecture" --arg "image" --grant read --result text
+  --opt "--disk: The built disk instead" --opt "--arch ARCH: Of that architecture" --arg "image" --result text
 cli_cmd "image cd" "Change to an image resource (requires the pmm shell function)" --arg "[image]"
 cli_group network "Networks machines are on: names, fixed addresses, bridges (Linux)"
-cli_cmd "network list" "Networks: NETWORK STATUS KIND SUBNET MACHINES" --alias ls \
-  --table "NETWORK:network STATUS:status KIND:kind SUBNET:subnet MACHINES:machines" --grant read
+cli_cmd "network list" "Networks: NETWORK STATUS KIND SUBNET MACHINES" \
+  --table "NETWORK:network STATUS:status KIND:kind SUBNET:subnet MACHINES:machines"
 cli_cmd "network create" "Make a network now; recorded with pmm's data, not in networks.yml" \
   --opt "--kind KIND: nat, isolated or bridged" --opt "--subnet CIDR: For nat and isolated: 10.20.0.0/24" \
   --opt "--interface BRIDGE: For bridged: a bridge the host has" \
   --opt "--domain DOMAIN: Names resolve under it: web1.lab" \
   --opt "-n --dry-run: Print the plan: the libvirt network, bridge, record" --arg "network" --changes
-cli_cmd "network show" "Settings, bridge, addresses, the machines on it" --arg "network" --grant read
-cli_cmd "network path" "Print the file a host's networks are in (networks.yml)" --arg "network" --grant read --result text
+cli_cmd "network show" "Settings, bridge, addresses, the machines on it" --arg "network"
+cli_cmd "network path" "Print the file a host's networks are in (networks.yml)" --arg "network" --result text
 cli_cmd "network install" "Make the host's networks from networks.yml
 
 Make the host's networks from ~/.config/pmm/networks.yml. A machine's
@@ -246,9 +250,9 @@ networks are made with it; a project's own with its machines" \
 cli_cmd "network remove" "Take networks away
 
 Take networks away; refused while machines are on one. networks.yml
-is kept" --alias rm --opt "-y --yes: Do not ask before taking them away" \
+is kept" --opt "-y --yes: Do not ask before taking them away" \
   --opt "-n --dry-run: Print the plan: each network stopped and forgotten" --arg "network..." --changes
-cli_cmd install "Create and start machines
+cli_cmd "machine install" "Create and start machines
 
 Create and start machines; source/ is everything that source defines:
 its images are built, then its machines (\`anfs
@@ -258,6 +262,8 @@ only validates" --opt "-y --yes: Do not ask before installing a whole source/" \
   --arg "machine-spec..." --changes
 cli_cmd implode "Stop every machine and delete everything pmm created
 
-Stop every machine and delete everything pmm created: machines, builds, networks" --opt "-y --yes: Do not ask before imploding" --changes
+Stop every machine and delete everything pmm created: machines, builds, networks.
+-n prints what goes and changes nothing" --opt "-n --dry-run: Print what goes; change nothing" \
+  --opt "-y --yes: Do not ask before imploding" --changes
 anfs_config_declare
 cli_standard

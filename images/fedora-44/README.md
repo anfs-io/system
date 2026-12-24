@@ -26,5 +26,5 @@ there is `fedora-44-netinst`, installed from the netinst ISO.
 
 ## Building on it
 
-A child (`pmm image new app --from fedora-44`) starts from this build's disk and inherits its
+A child (`pmm image create app --from fedora-44`) starts from this build's disk and inherits its
 steps' result and this `test.sh`; its boots get a seed as this one's do.

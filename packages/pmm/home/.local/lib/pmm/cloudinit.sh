@@ -22,7 +22,7 @@
 # user_data: on a machine is a #cloud-config document: inline (a string whose first line is
 # #cloud-config, or a YAML map), a path to one from the resource's directory, or, for a source's
 # machine.yml with no user_data:, a user-data.yaml beside it. cloud-init runs it at first boot
-# only; `pmm provision` reruns pmm's own steps, never user_data.
+# only; `pmm apply` reruns pmm's own steps, never user_data.
 
 # The top-level keys pmm knows cloud-init by. Anything else is warned about by validate and passed
 # on as it is: cloud-init has more modules than this, and a newer one may have more still.

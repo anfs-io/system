@@ -33,6 +33,10 @@ meta:
       order: 30
       summary: "Machines, their images and networks"
       stack:
-        status: {running: up, stopped: stop}
+        status: {running: up, stopped: down}
         have: '.[] | select(.status == "running" or .status == "stopped") | .machine + "\t" + .status'
     - {name: images, installed: true, order: 31}
+    # the nouns pmm's commands name beside its machines and images, each this machine's (anfs-gptfs
+    # Q8): a machine's snapshots, the host's networks (networks.yml and what pmm made)
+    - {name: machine-snapshots, class: state, noun: snapshot}
+    - {name: networks, class: state, noun: network}

@@ -131,7 +131,7 @@ _validate_image() {
       done < <(img_arches "$id")
       if f=$(answer_name "$distro"); then
         if [[ ! -f "$dir/$f" ]]; then
-          _v_err "no answer file: a $distro image installs with its own $f (pmm image new --copy copies a shipped image's)"
+          _v_err "no answer file: a $distro image installs with its own $f (pmm image create --copy copies a shipped image's)"
         else
           local pub="$vt/validate.pub"
           echo "ssh-ed25519 AAAA validate" > "$pub"

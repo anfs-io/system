@@ -32,11 +32,11 @@ netinst ISO.
 
 ## Building on it
 
-A child (`pmm image new web --from debian-13`) starts from this build's disk: the
+A child (`pmm image create web --from debian-13`) starts from this build's disk: the
 `provision/10-base.sh` packages and this `test.sh` are inherited, and its own boots get a seed as
 this one's do. Its own `provision/` runs on top, and nothing here runs again.
 
 To change this image for yourself without forking it, give a higher-priority source an image of
-the same name that is `from: debian-13` (`pmm image new debian-13 --from debian-13`). A newer
+the same name that is `from: debian-13` (`pmm image create debian-13 --from debian-13`). A newer
 cloud image is a new release in `isos/isos.yml` (`iso catalog update debian-13-generic`, then
 its sums pinned) and `cloud_image:` pointed at it.

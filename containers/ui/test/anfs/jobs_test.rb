@@ -31,7 +31,7 @@ class JobsTest < UiTest
   end
 
   test "marks a command that exits non-zero, or cannot be run, as failed" do
-    @answers[["pmm.up", { "machine" => "alpha", "yes" => true }]] = FakeTools.failure("pmm: not reachable", exit: nil)
+    @answers[["pmm.machine.up", { "machine" => "alpha", "yes" => true }]] = FakeTools.failure("pmm: not reachable", exit: nil)
 
     assert_attributes run_job(@packages, "install", "anfs/nope"), status: "failed", exit_code: 1
     assert_attributes run_job(Anfs::KINDS.fetch("machines"), "up", "alpha"), status: "failed", exit_code: nil

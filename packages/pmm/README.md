@@ -28,7 +28,7 @@ on and its snapshots (`pmm help machines`).
 A machine stays on the build it was made from until `pmm reset <machine>` moves it onto the
 image's current build (a fresh disk). Its settings (`pmm help resource`): `image`, `size` or `cpus`,
 `memory`, `disk`, `volumes` (a host directory in the guest), `ports`, `networks`, `depends_on`,
-`user`, `gui`, `provision:` (steps run after its first up, again with `pmm provision`) and
+`user`, `gui`, `provision:` (steps run after its first up, again with `pmm apply`) and
 `user_data` (its first boot, below).
 
 ## Projects

@@ -965,7 +965,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
 - **Provisioning a machine** (`provision:`, `lib/pmm/provision.sh`'s `mach_provision`): a list of
   `<provisioner>: <path>` steps, the path from the resource's directory (a project's: its
   file's), run in the running machine after its first `up` (state.yml's `provisioned:`, which a
-  `reset` onto a build clears), and again by `pmm provision` and `up --provision`. The provisioner
+  `reset` onto a build clears), and again by `pmm apply` and `up --provision`. The provisioner
   is the key, not an extension, and gets an image step's contract (Provisioners, below) with the
   machine's image, arch, backend and user, `ANFS_IMAGE_DIR` the machine's directory,
   `ANFS_IMAGE_FILES` empty, and `ANFS_MACHINE_NAME`. `validate` checks each step's provisioner
@@ -1008,7 +1008,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
     ownership already). The user is then a system uid (< 1000) on a macOS host: nothing pmm runs
     minds. Not virtiofs: qemu on macOS has no virtiofsd, and 9p's `mapped-*` models store the
     guest's view of ownership in xattrs, not the host user's access.
-  - **First boot only** (the person, 2026-12-15): cloud-init's rule. `pmm provision` reruns pmm's
+  - **First boot only** (the person, 2026-12-15): cloud-init's rule. `pmm apply` reruns pmm's
     own steps, never user_data; a changed user_data reaches a made machine at its next reset.
     `up` waits for `cloud-init status --wait` once ssh answers and warns when it ended in error
     (`seed_wait`), so user_data has run when `up` returns and before the provision steps.
@@ -2486,7 +2486,7 @@ person declared.
 - **A side effect never writes CONFIG.** An install hook makes no empty directory, seeds no
   template and writes no default there; a command that runs (`up`, `install`) records what it
   learned in STATE. A file another command needs is made by the command that writes it
-  (`anfs organization create` makes `machine.yml`, `pmm image new` makes `images/`), and every reader
+  (`anfs organization create` makes `machine.yml`, `pmm image create` makes `images/`), and every reader
   takes a missing one as empty.
 - **Secrets a tool fetches are STATE** (mode 0600 in a 0700 directory), read below the person's
   own file: pcm reads a container's `local.env`, then `state.env`.
@@ -3090,7 +3090,7 @@ The keys, which are the interface:
 | `pcm ps` (`-a` as `pcm list`'s) | `name` (the service's name; a project's `<project>/<service>`), `status` (podman's: `Up 2 hours (healthy)`), `service` (the compose service; a one-off's container name), `image`, `ports` (a list: `127.0.0.1:5432->5432/tcp`), `from` (as `pcm list`'s; another project's: `project`); `container` (podman's name), `oneoff` (`true`; null) (the last two `--json` only) |
 | `pcm snapshot list` | `name`, `status` (`active`: the one the service runs from; null) |
 | `pcm container upgrade -n` (typed `pcm upgrade -n`; `--json`: `{"services": [the rows]}`, with one container `"steps"` too: upgrade_check's lines) | `container`, `status` (`current`, `minor`: a newer tag in the pinned major, `major`: a newer major every dependent allows, `blocked`: the newest major is outside a dependent's `requires:` range, `unknown`: the registry could not be asked or the tag is no version), `pinned` (what runs: local.env over the schema), `target` (what `pcm upgrade` installs: the newest tag every dependent allows; null: none), `next` (the newest major; null), `source` (the schema's default: the source's pin), `source_behind` (boolean: the source's pin is older than `pinned` or `target`), `variable`, `image`, `latest` (the newest in the pinned major), `dependents` (a list), `blocked_by` (a list: `<dependent>:<range>`), `support` (`supported`, `ended`, `unknown`; null: endoflife.date has no such product), `product`, `cycle`, `eol` (a date, `true` or `false`, as endoflife.date says) (`variable` on, and `support` aside, `--json` only) |
-| `pmm list` (`-a`: in a project, every machine, not only the project's) | `machine` (`<org>/<name>`; the plain name: run from an image, or the resource is gone; `<project>/<name>`: a project's), `status` (`running`, `stopped`, `defined`, `shadowed`, `orphan`: a project's whose pmm.yml is gone, moved or no longer has it, `running, orphan`, `renamed`: a project's made under its pre-0.5 name, which its next `up` adopts, `running, renamed`), `image`, `address`, `from` (`source/<alias>`, `local`, or a project's pmm.yml, its whole path; null: run from an image, or the resource is gone) |
+| `pmm machine list` (typed `pmm list`; `-a`: in a project, every machine, not only the project's) | `machine` (`<org>/<name>`; the plain name: run from an image, or the resource is gone; `<project>/<name>`: a project's), `status` (`running`, `stopped`, `defined`, `shadowed`, `orphan`: a project's whose pmm.yml is gone, moved or no longer has it, `running, orphan`, `renamed`: a project's made under its pre-0.5 name, which its next `up` adopts, `running, renamed`), `image`, `address`, `from` (`source/<alias>`, `local`, or a project's pmm.yml, its whole path; null: run from an image, or the resource is gone) |
 | `pmm image list` | `image` (`<org>/<name>`; the plain name: the resource is gone), `status` (`built`, `stale`, `unbuilt`, `shadowed`), `arch` (null: not built), `built` (when), `held` (a list: `web1`, `web1@s1`); `key`, `disk` (a tart build: its VM's name), `backend`, `user`, `sshkey`, `tested` (true when this build passed `image test`) (`--columns`/`--json` only) |
 | `pmm network list` | `network` (`<org>/<name>`; the plain name: made with `network create`, or the resource is gone), `status` (`active`, `inactive`, `missing`, `defined`, `shadowed`), `kind`, `subnet` (a bridged network: its bridge), `machines` (comma-separated) |
 | `psm skill list` (typed `psm list`) | `skill` (the address as recorded, canonical: `<source>/<name>`, `owner/repo`, `owner/repo:<name>`), `status` (`ok`, `partial`, `missing`, `replaced`, `moved`: its skill is elsewhere now, `psm apply` links it; `missing src`, `waiting`, `unknown`; with `--all` also null: a source's skill not installed, and `shadowed`), `how` (`link`, `npx`), `by` (`manual`, `stack:<org>/<stack>`, comma-separated), `name`, `path` (the skill's directory as last linked, or the npx repo), `asked` (a list: the addresses it was asked for by), `ref` (a link: the source's commit; npx: its version; null: unknown) (the last four `--json` only) |

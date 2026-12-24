@@ -24,7 +24,7 @@ Anfs::Plugin.define("pmm", label: "Machines") do # rubocop:disable Metrics/Block
          mute: { "unbuilt" => "Not built, or its disk is gone: Build builds it." }
        }
 
-  kind key: "machines", label: "Machines", tool: "pmm", args: %w[list], id: "machine",
+  kind key: "machines", label: "Machines", tool: "pmm", args: %w[machine list], id: "machine",
        subjects: { "up" => :machine, "down" => :machine },
        columns: { "Machine" => "machine", "Image" => "image", "Address" => "address" },
        action: Anfs::Kind.toggle("machine"),

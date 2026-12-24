@@ -388,6 +388,11 @@ cmd_init() {
   mach_name_ok "$name" || cli_usage_err "machine names are $PMM_NAME_RULE (--name)"
   [[ ! -e "$f" ]] || anfs_fail 73 "$f exists"
   image_def_dir "$image" >/dev/null 2>&1 || warn "image '$image' is not defined here (pmm image list): pmm validate machine will say so"
+  if ${CLI_OPT[dry-run]:-false}; then
+    anfs_change "$f" create plan "a starter pmm.yml: the machine $name, image $image"
+    anfs_changes_end "1 file to write"
+    return 0
+  fi
   cat > "$f" <<EOF
 # pmm.yml: the machines of this directory, in Compose's terms (pmm help projects). pmm up starts
 # them, pmm ps and pmm list show them, pmm down stops them; a machine here is <name> in this
@@ -407,7 +412,7 @@ machines:
     # networks: [back]           the file's networks: below (Linux, qemu)
     # user: admin                who pmm shell logs in as (default: the image's user)
     # gui: window                a screen: window | vnc | none (the default); up --gui / --vnc
-    # provision:                 run once, after the first up; pmm provision runs them again
+    # provision:                 run once, after the first up; pmm apply runs them again
     #   - sh: provision.sh       <provisioner>: <path relative to this file>
     # user_data: |               its first boot, cloud-init's (a cloud image: pmm help user-data);
     #   #cloud-config            run once; pmm reset onto the build runs it again

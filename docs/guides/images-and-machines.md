@@ -46,7 +46,7 @@ machines normally start from (and `debian-13-netinst` and `fedora-44-netinst`, i
 the ISO, for images that go onto hardware). Yours starts from one of them:
 
 ```sh
-pmm image new web --from debian-13
+pmm image create web --from debian-13
 cd "$(pmm image path web)"  # or pmm image cd web, with pmm's shell function loaded
 ```
 
@@ -169,7 +169,7 @@ pmm down
 
 Three places can set a machine up, each for its own job: the image's steps are in the build,
 done once for every machine; a machine's `provision:` steps run in that machine after its first
-`pmm up` (and again with `pmm provision`); `user_data:` is cloud-init's first boot, run again
+`pmm up` (and again with `pmm apply`); `user_data:` is cloud-init's first boot, run again
 only when `pmm reset` gives the machine a fresh disk. `pmm help resource` lists every key, and
 `pmm help user-data` the first boot's.
 
@@ -199,7 +199,7 @@ pmm image pull web host2         # host2's build copied here
   are the ones the build was made from, all the way down its `from:` chain (your `web`, and the
   same anfs release's `debian-13`). An image in `~/.config/pmm/images` is on one host only, so
   for one you use on several, put it in your organisation's own source:
-  `pmm image new web --from debian-13 --source <org>/<label> --commit`, then `anfs source push`, and
+  `pmm image create web --from debian-13 --source <org>/<label> --commit`, then `anfs source push`, and
   `anfs source pull` on the other host. `pmm image import -f` takes a build anyway, marked
   stale: the next `pmm up` of a machine on it builds the image there.
 - A build moves to a host of its own architecture: an arm64 build from a Mac runs on an arm64

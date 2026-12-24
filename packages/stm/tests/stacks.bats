@@ -263,7 +263,7 @@ packages: [p/c]'
   [ "${lines[4]}" = "pcm -q install -y acme/ui acme/db" ]
   [ "${lines[5]}" = "pmm -q install -y acme/vm" ]
   [ "${lines[6]}" = "pcm -q up acme/ui" ]
-  [ "${lines[7]}" = "pmm -q stop acme/vm" ]
+  [ "${lines[7]}" = "pmm -q down acme/vm" ]
   [ "${#lines[@]}" -eq 8 ]
   # a record for the stack and one for what it depends on
   [ -f "$RECORDS/lgat/app.yml" ]
@@ -453,7 +453,7 @@ YML
   [ "${lines[4]}" = "pmm -q install -y acme/vm" ]
   # no pcm install, no pcm up; the other statuses still run
   not grep -q "^pcm " "$LOG"
-  grep -qx "pmm -q stop acme/vm" "$LOG"
+  grep -qx "pmm -q down acme/vm" "$LOG"
   # recorded, not there: the stack is partial
   [ "$(yq -r '[.resources[] | select(.kind == "containers") | .resource] | join(" ")' "$RECORDS/lgat/app.yml")" = "acme/ui acme/db" ]
   run "$STM" list </dev/null
@@ -466,7 +466,7 @@ YML
   [ "$status" -eq 1 ]
   grep -qx "pcm -q install -y acme/ui acme/db" "$LOG"
   not grep -q "^pcm up" "$LOG"
-  grep -qx "pmm -q stop acme/vm" "$LOG"
+  grep -qx "pmm -q down acme/vm" "$LOG"
 }
 
 @test "install: a pcm that doesn't know machine show (not 69) installs as before" {

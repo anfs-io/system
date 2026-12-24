@@ -12,7 +12,7 @@ module Anfs
       # methods, its errors by code, Output).
       #
       #   require "anfs/sdk/fake"
-      #   fake = Anfs::SDK::Transport::Fake.new("pmm.list" => [...], ["psm.skill.show", { "skill" => "x" }] => {...})
+      #   fake = Anfs::SDK::Transport::Fake.new("pmm.machine.list" => [...], ["psm.skill.show", { "skill" => "x" }] => {...})
       #   fake = Anfs::SDK::Transport::Fake.new { |method, params, streaming| ... }
       #   anfs = Anfs.client(transport: fake)
       #   fake.asked   # => [Asked(method:, params:, streaming:), ...], in order
@@ -62,7 +62,7 @@ module Anfs
         # anfs.version
         attr_reader :version
 
-        # results: a table, or given as keywords (Fake.new("pmm.list" => [])), beside version:
+        # results: a table, or given as keywords (Fake.new("pmm.machine.list" => [])), beside version:
         def initialize(results = nil, **table, &block)
           @version = table.key?(:version) ? table.delete(:version) : SCHEMA_VERSION
           @results = (results || {}).merge(table)

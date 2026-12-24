@@ -27,8 +27,8 @@ ventoy stick, cim. **Machines run from `fedora-44`**, Fedora's own Cloud Base im
 
 ## Building on it
 
-A child (`pmm image new app --from fedora-44-netinst`) starts from this build's disk and inherits
-the user, the key and this `test.sh`. To change what the installer does, copy it (`pmm image new
+A child (`pmm image create app --from fedora-44-netinst`) starts from this build's disk and inherits
+the user, the key and this `test.sh`. To change what the installer does, copy it (`pmm image create
 my-fedora --copy fedora-44-netinst`) and edit `vars:` or `kickstart.ks`.
 
 The build takes longer than Debian's (Anaconda, and every package downloaded): `timeouts.install`

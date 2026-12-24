@@ -173,7 +173,7 @@ provision_steps() {
 # --- a machine's steps --------------------------------------------------------------------------
 # A machine's provision: is a list of steps, each `<provisioner>: <path>` (`sh: setup.sh`), the
 # path from its file's directory (a project's) or its resource's. They run once, after the
-# machine's first up (state.yml's provisioned: says when), and again with `pmm provision` or
+# machine's first up (state.yml's provisioned: says when), and again with `pmm apply` or
 # `up --provision`: in the running machine, through the same provisioners and contract as an
 # image's steps. A provisioner is told what the machine is on (ANFS_IMAGE_*, ANFS_IMAGE_DIR being
 # the machine's directory), ANFS_MACHINE_NAME, and ANFS_MACHINE_SOURCE: the source that defines
@@ -276,9 +276,9 @@ mach_provision() {
   echo "Provisioned $name"
 }
 
-# `pmm provision [machine...]`: run a running machine's steps again. In a project, none named is
+# `pmm apply [machine...]`: run a running machine's steps again. In a project, none named is
 # every machine of its file that has steps.
-cmd_provision() {
+cmd_apply() {
   local spec
   local -a specs=("$@")
   if [[ ${#specs[@]} -eq 0 ]]; then project_specs "a machine (pmm ps)"; specs=("${PROJECT_SPECS[@]}"); fi

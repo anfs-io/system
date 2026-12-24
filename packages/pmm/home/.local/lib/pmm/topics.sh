@@ -242,7 +242,7 @@ images/<name>/ in a source, or in $PMM_IMAGES_HOME (~/.config/pmm/images).
 A source's machines/images/ (where images were before pmm 0.15) is still read
 for one release, with a warning: move it (git mv machines/images images). The directory
 holds everything a build reads except pmm's finalize step (qemu); `pmm image
-show` lists it, `pmm image new` starts one.
+show` lists it, `pmm image create` starts one.
 
 image.yml
   backend: qemu (default) | tart

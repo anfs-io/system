@@ -294,7 +294,7 @@ base: ghcr.io/x/macos:latest"
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"committed $(git -C "$T/srcs/acme" rev-parse --short HEAD) in "* ]]
-  [ "$(git -C "$T/srcs/acme" log -1 --format=%s)" = "pmm image new web" ]
+  [ "$(git -C "$T/srcs/acme" log -1 --format=%s)" = "pmm image create web" ]
   [ "$(git -C "$T/srcs/acme" show --name-only --format= HEAD | sort | tr '\n' ' ')" = \
     "images/web/README.md images/web/image.yml images/web/provision/.gitkeep " ]
   [ "$(git -C "$T/srcs/acme" status --porcelain)" = "?? other" ]
@@ -315,7 +315,7 @@ base: ghcr.io/x/macos:latest"
   echo "$output"
   [ "$status" -eq 64 ]
   [[ "$output" == *"--from <image> (a child) or --copy <image> (a root) is required"* ]]
-  [[ "$output" == *"pmm: usage: pmm image new"* ]]
+  [[ "$output" == *"pmm: usage: pmm image create"* ]]
   run cli_run "image new" web --from d --copy d
   [ "$status" -eq 64 ]
   run cli_run "image new" a/b --from d
@@ -355,9 +355,9 @@ base: ghcr.io/x/macos:latest"
   image "$PMM_IMAGES_HOME/mine" "$(deb_yml)"
   run "$PMM" __complete image ""
   [[ "$output" == *"new"$'\t'*"build"$'\t'*"test"$'\t'*"export"$'\t'*"prune"$'\t'* ]]
-  run "$PMM" __complete image new web --from ""
+  run "$PMM" __complete image create web --from ""
   [ "$(sort <<< "$output" | paste -sd' ' -)" = "acme/web mine web" ]
-  run "$PMM" __complete image new web --source ""
+  run "$PMM" __complete image create web --source ""
   [ "$output" = acme ]
   run "$PMM" __complete image build ""
   [ "$(sort <<< "$output" | paste -sd' ' -)" = "acme/web mine web" ]

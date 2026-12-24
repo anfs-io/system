@@ -76,7 +76,7 @@ fi
 export PMM_CONFIG_HOME PMM_DATA_HOME PMM_STATE_HOME PMM_CACHE_HOME PMM_MACHINES_HOME PMM_NETWORKS_FILE PMM_IMAGES_HOME
 
 # The implicit, highest-priority source: a person's own resources on this host, machines in
-# $PMM_MACHINES_HOME and images in $PMM_IMAGES_HOME. `pmm image new` is the one command that
+# $PMM_MACHINES_HOME and images in $PMM_IMAGES_HOME. `pmm image create` is the one command that
 # writes there.
 PMM_LOCAL_SOURCE=local
 

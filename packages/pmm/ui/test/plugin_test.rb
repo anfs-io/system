@@ -15,7 +15,8 @@ class PmmPluginTest < PluginTest
   def setup
     plugin_app(File.expand_path("..", __dir__)) { [] }
     store = Anfs::Store.new
-    { "images" => ["pmm.image.list", IMAGES], "machines" => ["pmm.list", MACHINES] }.each do |key, (method, rows)|
+    kinds = { "images" => ["pmm.image.list", IMAGES], "machines" => ["pmm.machine.list", MACHINES] }
+    kinds.each do |key, (method, rows)|
       typed = Anfs::SDK::RESULTS.fetch(method).first.many(rows)
       store.put(key, Anfs::Result.new(rows: typed, error: nil, exit_code: 0))
     end
@@ -24,7 +25,7 @@ class PmmPluginTest < PluginTest
 
   test "declares Images and Machines, pmm's lists, as the plugin's kinds" do
     assert_equal(%w[pmm pmm], %w[images machines].map { Anfs::KINDS.owner(it) })
-    assert_equal(%w[pmm.image.list pmm.list], %w[images machines].map { Anfs::KINDS.fetch(it).list_method })
+    assert_equal(%w[pmm.image.list pmm.machine.list], %w[images machines].map { Anfs::KINDS.fetch(it).list_method })
   end
 
   test "offers Build to a stale image of a source, nothing to a plain name's" do
@@ -39,6 +40,7 @@ class PmmPluginTest < PluginTest
     write("#{path}/local/debian-13/down", {}, method: :post, token: csrf_token(path))
 
     started = plugin_jobs.started.last
-    assert_equal ["pmm.down", { "machine" => "local/debian-13" }], [started[:request].method, started[:request].params]
+    assert_equal ["pmm.machine.down", { "machine" => "local/debian-13" }],
+                 [started[:request].method, started[:request].params]
   end
 end

@@ -88,7 +88,7 @@ fix_provisioner() {
   dry up -n --provision web
   [[ "$output" == *"run      fix: setup.fix in web over ssh (--provision)"* ]]
   # provision -n: the steps, nothing run
-  dry provision -n web
+  dry apply -n web
   [[ "$output" == *"run      fix: setup.fix in web over ssh"* ]]
   not grep -q '^fix run' "$PMM_CALLS"
 }

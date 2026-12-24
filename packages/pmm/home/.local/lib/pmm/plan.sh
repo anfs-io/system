@@ -195,7 +195,7 @@ plan_create() {
   plan_line record "$name's settings and build in $(tilde "$(state_file "$name")")"
 }
 
-# The steps `pmm provision` (or a first up) runs in <name>, and the log it writes
+# The steps `pmm apply` (or a first up) runs in <name>, and the log it writes
 # Usage: plan_provision <name> <id> [when]
 plan_provision() {
   local name="$1" id="$2" when="${3:-}" prov path

@@ -27,9 +27,9 @@ own cloud image (units/machines/09): faster to build, and set up at first boot b
 
 ## Building on it
 
-A child (`pmm image new stick --from debian-13-netinst`) starts from this build's disk: the user,
+A child (`pmm image create stick --from debian-13-netinst`) starts from this build's disk: the user,
 the key, `provision/10-base.sh`'s packages and this `test.sh` are inherited. To change what the
-installer does (partitioning, mirror, packages), copy it (`pmm image new my-debian --copy
+installer does (partitioning, mirror, packages), copy it (`pmm image create my-debian --copy
 debian-13-netinst`) and edit `vars:` or `preseed.cfg`.
 
 A new Debian release is a new image: a new entry in `isos/isos.yml`, a copy of this directory.

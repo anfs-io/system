@@ -256,7 +256,7 @@ class AppKindPagesTest < AppPagesTest
 
     get "/admin/machines"
 
-    assert_has last_response.body, "pmm list --json failed (exit 127)", "pmm: &lt;broken&gt;"
+    assert_has last_response.body, "pmm machine list --json failed (exit 127)", "pmm: &lt;broken&gt;"
   end
 
   test "says Loading for a kind not read yet" do

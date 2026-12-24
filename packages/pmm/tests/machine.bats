@@ -255,11 +255,11 @@ teardown() {
   [[ "$output" == *"deb is not running"*"next: pmm up deb"* ]]
 }
 
-@test "exec and shell name the command cmd, as pcm's; down is stop too" {
+@test "exec and shell name the command cmd, as pcm's; stop and ssh are no aliases (anfs-gptfs)" {
   [ "$(cli_usage_line exec)" = "exec [-u USER] [options] <machine> <cmd>..." ]
   [ "$(cli_usage_line shell)" = "shell [-u USER] [options] <machine> [cmd...]" ]
-  [ "$(cli_resolve stop)" = down ]
-  [ "$(cli_resolve ssh)" = shell ]
+  [ "$(cli_resolve stop)" != down ]
+  [ "$(cli_resolve ssh)" != shell ]
 }
 
 @test "a machine stays on the build it was created from; show says there is a newer one; reset moves it" {
