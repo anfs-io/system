@@ -168,6 +168,26 @@ setup_prereqs() {
 }
 
 
+# macOS: Homebrew's installer installs the Command Line Tools, and on a disk too full for them
+# it shows only "xcode-select: error: invalid developer directory"; PackageKit's reason is in the
+# install log (ANFS_CLT_LOG). clt_log_lines is where the log ends before the installer runs;
+# clt_space_check <that> dies naming the disk space when a line written since says so.
+ANFS_CLT_LOG=${ANFS_CLT_LOG:-/var/log/install.log}
+clt_log_lines() {
+  [[ "$(platform)" == macos && -r "$ANFS_CLT_LOG" ]] || { echo 0; return 0; }
+  wc -l < "$ANFS_CLT_LOG" | tr -d ' '
+}
+
+clt_space_check() {
+  [[ "$(platform)" == macos && -r "$ANFS_CLT_LOG" ]] || return 0
+  ! xcode-select -p >/dev/null 2>&1 || return 0
+  tail -n +"$(( ${1:-0} + 1 ))" "$ANFS_CLT_LOG" | grep -q 'not enough space' || return 0
+  local free
+  free=$(df -g / 2>/dev/null | awk 'NR == 2 { print $4 }')
+  die "not enough disk space for the Xcode Command Line Tools (${free:-?} GB free on /; Homebrew installs them): free some, or give the machine a bigger disk, then run this again"
+}
+
+
 # The bootstrap record: KEY=value lines in $ANFS_BOOTSTRAP_RECORD. A value set once is never
 # overwritten (a re-run must not turn "installed" into "existing"); bootstrap_add appends words.
 bootstrap_get() {
@@ -240,7 +260,12 @@ setup_brew() {
       _system_sudo "create the Homebrew prefix" "$(brew_prefix_ask)" || die "sudo is required to install Homebrew"
     fi
     info "Installing Homebrew; $(id -un) will own it"
-    NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" </dev/null
+    local log_at
+    log_at=$(clt_log_lines)
+    if ! NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" </dev/null; then
+      clt_space_check "$log_at"
+      die "Homebrew's installer failed (its output is above)"
+    fi
     prefix=$(brew_prefix)
     [[ -n "$prefix" ]] || die "Homebrew was installed but none of these prefixes exist: $PPM_BREW_PREFIXES"
     bootstrap_set homebrew installed

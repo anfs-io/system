@@ -74,6 +74,33 @@ install_fns() {
   grep -q "^_system_sudo create the Homebrew prefix" "$BATS_TEST_TMPDIR/calls"
 }
 
+@test "setup_brew, macOS: the Command Line Tools fail on a full disk (PackageKit's line in the install log): it says not enough disk space (anfs-7dsj)" {
+  export ANFS_CLT_LOG="$BATS_TEST_TMPDIR/install.log"
+  echo "an older run: There is not enough space available" > "$ANFS_CLT_LOG"
+  # the installer: PackageKit's line in the log, then what the person sees, and a failure
+  cat > "$TOOLS/curl" <<SH
+#!/bin/sh
+printf 'echo "PackageKit: Install Failed: There is not enough space available on the disk" >> "%s"; echo "xcode-select: error: invalid developer directory" >&2; exit 1\n' "$ANFS_CLT_LOG"
+SH
+  printf '#!/bin/sh\nexit 2\n' > "$TOOLS/xcode-select"
+  printf '#!/bin/sh\necho "Filesystem 1G-blocks Used Available Capacity"\necho "/dev/disk3s1s1 40 31 9 78%%"\n' > "$TOOLS/df"
+  chmod +x "$TOOLS/curl" "$TOOLS/xcode-select" "$TOOLS/df"
+  [ "$(command -v xcode-select)" = "$TOOLS/xcode-select" ] && [ "$(command -v df)" = "$TOOLS/df" ]
+  install_fns
+  platform() { echo macos; }
+  _system_sudo() { :; }
+  run setup_brew
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"not enough disk space for the Xcode Command Line Tools (9 GB free on /"* ]]
+  # another reason: the older line in the log is not this run's, so no disk space is named
+  echo "an older run: There is not enough space available" > "$ANFS_CLT_LOG"
+  printf '#!/bin/sh\necho "echo other failure >&2; exit 1"\n' > "$TOOLS/curl"
+  run setup_brew
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Homebrew's installer failed"* && "$output" != *"disk space"* ]]
+}
+
 @test "setup_brew: Homebrew there: nothing is brewed by install.sh; what anfs runs on is the formula's depends_on" {
   mkdir -p "$P/bin"
   printf '#!/bin/sh\necho "brew $*" >> "%s/calls"\n' "$BATS_TEST_TMPDIR" > "$P/bin/brew"
