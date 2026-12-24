@@ -253,6 +253,7 @@ A command a package puts on your path, for you or an agent to run, such as ppm, 
 same input gives the same result. Each tool looks after its own kinds of thing; the others ask it
 through its commands.
 
+- Avoid: owner (say the kind's tool: pcm is the containers' tool)
 - See: [Resources](resources.md)
 
 ### the bus
