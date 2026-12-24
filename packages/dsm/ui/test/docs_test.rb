@@ -25,7 +25,7 @@ class DsmDocsBase < PluginTest
       ["dsm.show", { "ref" => "toolkit-api", "repo" => repo }] => fixture("show-unit-toolkit-api.json"),
       ["dsm.feature", { "unit_arg" => "toolkit-api", "repo" => repo }] => [],
       ["dsm.store.show", { "repo" => repo }] => fixture("store-show.json"),
-      "anfs.inbox.list" => []
+      ["agm.message.list", { "to" => "person" }] => []
     }
   end
 

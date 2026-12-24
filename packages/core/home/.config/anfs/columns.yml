@@ -55,6 +55,7 @@ rows:
   - KIND
   - LAYER
   - MATCH
+  - MESSAGE
   - MOUNT
   - NODE
   - NOTICE
@@ -154,7 +155,6 @@ columns:
   - LISTENER
   - MAC
   - MACHINES
-  - MESSAGE
   - MISSING
   - MOUNTED
   - MOUNTPOINT

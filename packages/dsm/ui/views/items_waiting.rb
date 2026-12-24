@@ -3,17 +3,18 @@
 module Views
   module Items
     # What waits on the person (anfs-xhlj S3 C, 15): every project's items with needs: person (not
-    # done or dropped), the longest waiting first, each with its whole ask; then what waits in the
-    # anfs inbox (answered there: anfs inbox). On a desktop they are a list (J/K, Enter); on a phone
+    # done or dropped), the longest waiting first, each with its whole ask; then the messages for the
+    # person (agm message ls --to person; answered with agm message answer). On a desktop they are a
+    # list (J/K, Enter); on a phone
     # one at a time (?at=), with Previous and Next, as a queue is worked through.
     class Waiting < Phlex::HTML
       include Parts
 
       # results: [[project, dsm list's result]]; at: the phone's card (from 0); multi: several
       # projects (each card names its own)
-      def initialize(results:, inbox:, at: 0, multi: false)
+      def initialize(results:, messages:, at: 0, multi: false)
         @results = results
-        @inbox = inbox
+        @messages = messages
         @at = at
         @multi = multi
       end
@@ -33,7 +34,7 @@ module Views
           stepper
           @waiting.each_with_index { |(project, item), index| card(project, item, index) }
         end
-        inbox
+        messages
       end
 
       private
@@ -79,26 +80,27 @@ module Views
         end
       end
 
-      def inbox
-        unless @inbox&.ok?
+      # The messages for the person: agm's rows by name (no typed result), each a Hash
+      def messages
+        unless @messages&.ok?
           return p(class: "mt-6 text-sm text-muted-foreground") do
-            "The inbox could not be read: #{@inbox.error}"
+            "The messages could not be read: #{@messages.error}"
           end
         end
 
-        rows = Array(@inbox.rows)
-        return p(class: "mt-6 text-sm text-muted-foreground") { "Nothing waits in the inbox." } if rows.empty?
+        rows = Array(@messages.rows)
+        return p(class: "mt-6 text-sm text-muted-foreground") { "No message waits on you." } if rows.empty?
 
-        h2(class: "mt-6 text-base font-semibold") { "The inbox" }
+        h2(class: "mt-6 text-base font-semibold") { "Messages for you" }
         p(class: "muted") do
-          plain "Answered in the inbox's own way: "
-          code { "anfs inbox" }
+          plain "Answered with "
+          code { "agm message answer <id>" }
         end
         div(class: "scroll") do
-          table(class: "items-inbox") do
+          table(class: "items-messages") do
             rows.each do |row|
               tr do
-                %w[id step space what age status].each { |key| td { plain row.public_send(key).to_s } }
+                %w[message kind space what age status].each { |key| td { plain row[key].to_s } }
               end
             end
           end

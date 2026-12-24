@@ -1,13 +1,13 @@
 version: 0.52.0-dev.1
 author: rjayroach
-description: The anfs daemon (anfsd) as a user service, and anfs bus and inbox
+description: anfsd, the anfs service, run as a user service, and anfs bus
 # anfsd, the anfs daemon (anfs-io/runtime): the pinned release binary (pins.yml) or one built from
 # source (ANFSD_BIN), run as a launchd agent or a systemd user unit after NATS; and anfs bus.
 platforms: [macos, linux]
 # linger: systemd's (Linux), so anfsd runs without a login (anfs-fdl9a)
 depends: [nats, agm, linger]
 # ~/.local/lib/anfsd is one link: its library (anfsd.sh), the operations on its state that agm
-# sources (its run, pause and long-running agent commands: anfs-72pd1)
+# sources (its run, pause, long-running agent and message commands: anfs-72pd1, anfs-iwpr3)
 links: [.local/lib/anfsd/]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)

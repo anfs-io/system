@@ -24,6 +24,7 @@ agm run ls|show|logs|stop    # dispatch's runs (was anfs agent)
 agm rules|match|unhandled|redispatch|pause|resume|paused
 agm work new|add|ls|show|path|cd|env|run|rm   # jobs: worktrees on one branch (was anfs work)
 agm interaction new|ls       # interaction candidates (was anfs interaction)
+agm message ls|show|answer|send|summary  # messages for a space's coordinator and the person
 agm help agents|harnesses|hosts|guard|hooks|jobs
 ```
 
@@ -62,8 +63,22 @@ agm help agents|harnesses|hosts|guard|hooks|jobs
   `agm interaction new --kind relay --layers anfs,cnfs --what "..." [--why --cost --rot --link]`
   appends one line to `~/.local/state/agm/interactions/<YYYY-MM>.jsonl`; `agm interaction ls`
   lists them. The core skill `anfs-interactions` tells an agent when.
+- Messages (lib/agm/message.sh, anfs-iwpr3): one entry is a
+  message, an approval to give, work nobody handled, a report or a note; the space is its address,
+  its coordinator or the person its reader. `agm message ls` lists the space at `.` (or `agm
+  message ls SPACE`): its coordinator's notes and reports and what of it waits on the person;
+  `--to person` the person's, every space's (ID KIND SPACE FOR WHAT AGE STATUS, the list flags,
+  `--all` the last 30 days). `agm message show <id>`; `agm message answer <id> approve|refuse`
+  (an approval: anfsd performs the step, as its record lists), `redispatch|dismiss` (unhandled
+  work), `done` (a note or a report); `agm message send --to SPACE [--kind report] <text>|-` (a
+  note to its coordinator: `~/.local/state/agm/messages/<id>.json`, and `message.sent` in the
+  space's log, in the coordinator's default wake set), `agm message send --to person --ask
+  merge|install|push --job J` (an approval for a job worked in by hand); `agm message summary
+  [--json]` (anfsd's count per space, a prompt hook's read). Approvals and unhandled work are
+  anfsd's records, read through its library (~/.local/lib/anfsd) and answered through its binary
+  (`anfsd inbox answer|ask`): what anfs-1e99h replaces with the bus.
 - Tests: `bats tests/agm.bats tests/runs.bats tests/guard.bats tests/hooks.bats tests/work.bats
-  tests/interaction.bats tests/upgrade.bats </dev/null` (a temp HOME, stub ppm, psm, wsm, harness adapter and session
+  tests/interaction.bats tests/upgrade.bats tests/message.bats </dev/null` (a temp HOME, stub ppm, psm, wsm, harness adapter and session
   host; work.bats: sources cloned from local bare repos, the real wsm).
 - `anfs tool validate agm`.
 
@@ -129,7 +144,7 @@ agm work remove [-f] [-y] <job>             worktrees, merged branches, the dire
   `source.updated` event in the machine scope (subject the source's id, `from` and `to` the
   commits), as `anfs source update` writes it; a space's repository is no source and has none. It
   never pushes (the person's: `anfs source push`) and reads no approvals policy yet: who may run
-  it is the caller's to know until agm's inbox (anfs-iwpr3).
+  it is the caller's to know (the policy's move into agm is anfs-iwpr3's later part).
 - `remove` refuses a dirty worktree, a branch with commits not in main, and files in the job's
   directory that are in no worktree (notes, logs; not an empty directory, nor Claude Code's `.claude/.cc-writes`). `-f` lists what would be lost and asks
   (`anfs_confirm`; `-y` does not ask). It deletes each branch that is merged into main (with

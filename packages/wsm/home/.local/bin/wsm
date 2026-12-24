@@ -440,7 +440,7 @@ Exit: 0 events printed; 1 the claim is no longer the holder's, another
 holder took over, or the holder process ended (nothing printed); 2 the
 --hook form's events; 3 --max passed" \
   --opt "--claim ID: The claim id lease claim printed" \
-  --opt "--type GLOB...: Wake on these types (repeatable; default: the space.yml's coordinator: wake for the coordinator role, else the ending run.* states, run.auth-required, run.rejected, run.resolved, approval.requested, approval.done|failed|expired|refused)" \
+  --opt "--type GLOB...: Wake on these types (repeatable; default: the space.yml's coordinator: wake for the coordinator role, else the ending run.* states, run.auth-required, run.rejected, run.resolved, approval.requested, approval.done|failed|expired|refused, message.sent)" \
   --opt "--window DURATION: Gather the batch for this long after the first event (default: coordinator: window, else 5s)" \
   --opt "--max DURATION: Give up after this long: exit 3 with nothing printed (default: none)" \
   --opt "--hook: A harness hook's rewake form: the batch on stderr and exit 2; nothing on stdout" \
@@ -4722,6 +4722,12 @@ _wl_print() {
           _wl_data detail "$l" && what+=": $REPLY"
         fi
         _wl_data job "$l" && what+=" [job $REPLY]" ;;
+      message.sent)
+        # a note or a report for the coordinator: its kind, sender and first line, how to read it
+        _wl_data kind "$l" && what="$REPLY"
+        _wl_data from "$l" && what+=" from $REPLY"
+        _wl_data summary "$l" && what+=": $REPLY"
+        what+=" (agm message show ${EV_SUBJECT: -8})" ;;
     esac
     c1+=("${EV_TIME:0:19}Z $EV_TYPE") c2+=("${EV_SUBJECT:--}") c3+=("${EV_SPATH:-${EV_SID:-machine}}")
     c4+=("$EV_ACTOR") c5+=("$what")

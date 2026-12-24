@@ -55,7 +55,7 @@ class DsmGraphBase < PluginTest
       ["dsm.feature", { "unit_arg" => "secrets", "repo" => repo }] => [],
       ["dsm.store.show", { "repo" => repo }] => fixture("store-show.json"),
       ["dsm.graph", { "unit" => "secrets", "repo" => repo }] => fixture("graph-unit-secrets.json"),
-      "anfs.inbox.list" => []
+      ["agm.message.list", { "to" => "person" }] => []
     }
   end
 

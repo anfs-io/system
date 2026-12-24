@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # anfsd's library: the operations on anfsd's state that a tool above it does with anfsd up or down
-# (agm's run, pause and long-running agent commands), so only anfsd's code reads and writes its
-# files (core AGENTS.md, "One tool keeps each kind"; anfs-72pd1). The functions do an operation or
-# give its data; they never hand out a path to read (the two that name a directory say it for a
-# person, or give an agent's program its own). Sourced once, after lib/anfs's paths.sh and
+# (agm's run, pause, long-running agent and message commands), so only anfsd's code reads and
+# writes its files (core AGENTS.md, "One tool keeps each kind"; anfs-72pd1). The functions do an
+# operation or give its data; they never hand out a path to read (those that name a directory say
+# it for a person, or give an agent's program its own). Sourced once, after lib/anfs's paths.sh and
 # events.sh:
 #
 #   . "$(anfs_lib_dir anfsd)/anfsd.sh"
@@ -63,6 +63,33 @@
 #                                a request for a run of the event after all, read at the next
 #                                SIGHUP or start (anfsd_reload after): what it is named by (a
 #                                path, to name to a person) into REPLY
+#
+#   The approvals and the unhandled work (agm message's: anfs-iwpr3), read as anfsd leaves them:
+#
+#   anfsd_approvals              every approval as tab-separated fields, oldest first: id step
+#                                state space space_id run requested terminal what (merge: <repo>
+#                                +<commits>, ...; install: the packages; push: <repo>: <remote>;
+#                                policy: approvals: <the file's>); an empty one is -
+#   anfsd_approval_find <id or its last 8 characters>
+#                                the approval's id into REPLY; 1 when none, 2 (the count into
+#                                REPLY) when several
+#   anfsd_approval_read <id> record|commits|diffstat|verify
+#                                one of its records as anfsd wrote it (approval.json, commits.txt,
+#                                diffstat.txt, verify.log); 1 when it has none
+#   anfsd_approval_where <id>    into REPLY: its directory, to name to a person
+#   anfsd_policy_where <space id>
+#                                into REPLY: the accepted policy's file, to name to a person
+#   anfsd_unhandled              the unhandled work, a line per rule and event (its newest
+#                                record: rejected for stale, loop, queue or rate, still held, or
+#                                ended with outcome inbox; anfsd's Record.Unhandled), fields
+#                                split by ANFS_US: id state reason rule space space_id event_type
+#                                subject held time dismissed (0|1) outcome_detail. A record from
+#                                before the event's newest is not work (another run took it)
+#   anfsd_inbox_summary          into REPLY: anfsd's summary of what waits, one line
+#                                ({"v":1,"total":N,"spaces":{...}}), the empty one when it wrote none
+#
+#   (anfsd_run_read and anfsd_run_has take verify and dismissed too: a run's verify.log, its
+#   dismissed.json.) The answers go through anfsd's binary (anfsd inbox answer|ask), never a file.
 #
 # Later the same as anfsd's own commands (Go: anfsd run ls|show --json, anfsd pause|resume, anfsd
 # agent up|down: anfs-72pd1), one parser; this is the shell's until then.
@@ -186,6 +213,8 @@ _anfsd_run_file() {
     event) f=event.json ;;
     prompt) f=prompt.md ;;
     log) f=out.log ;;
+    verify) f=verify.log ;;
+    dismissed) f=dismissed.json ;;
     *) return 64 ;;
   esac
   _anfsd_runs; REPLY="$REPLY/$1/$f"
@@ -235,4 +264,97 @@ anfsd_redispatch_request() {
      .note = strenv(N) | del(select(.note == "").note)' > "$tmp"
   mv -f -- "$tmp" "$req"
   REPLY="$req"
+}
+
+# --- the approvals: approvals/<id>/ (the lander's) -----------------------------------------------
+
+_anfsd_approvals() { REPLY="$ANFSD_STATE_HOME/approvals"; }
+
+anfsd_approvals() {
+  local -a files
+  local id step state space sid run req term merged pkgs pushed now what
+  _anfsd_approvals; files=("$REPLY"/*/approval.json)
+  [[ -f "${files[0]}" ]] || return 0
+  while IFS=$'\t' read -r id step state space sid run req term merged pkgs pushed now; do
+    case "$step" in
+      merge)   what="$merged" ;;
+      install) what="$pkgs" ;;
+      push)    what="$pushed" ;;
+      policy)  what="approvals: $now" ;;
+      *)       what=- ;;
+    esac
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$step" "$state" "$space" "$sid" "$run" "$req" "$term" "$what"
+  done < <(yq -p json -o tsv '[.id, .step, .state, .space, (.space_id // ""), (.run // ""), .requested, (.terminal // false | tostring),
+    ([(.repos // [])[] | .name + " +" + (.commits | tostring)] | join(", ")), ((.packages // []) | join(", ")),
+    ([(.repos // [])[] | .name + ": " + (.remote // "")] | join(", ")), (.now // "")] | map(. // "" | tostring | sub("^$"; "-"))' "${files[@]}" | LC_ALL=C sort)
+}
+
+anfsd_approval_find() {
+  local q="$1" d
+  local -a found=()
+  _anfsd_approvals
+  for d in "$REPLY"/*"$q"; do [[ -f "$d/approval.json" ]] && found+=("${d##*/}"); done
+  case "${#found[@]}" in
+    1) REPLY="${found[0]}" ;;
+    0) REPLY=""; return 1 ;;
+    *) REPLY="${#found[@]}"; return 2 ;;
+  esac
+}
+
+anfsd_approval_read() {
+  local f
+  case "$2" in
+    record) f=approval.json ;;
+    commits) f=commits.txt ;;
+    diffstat) f=diffstat.txt ;;
+    verify) f=verify.log ;;
+    *) return 64 ;;
+  esac
+  _anfsd_approvals; f="$REPLY/$1/$f"
+  [[ "$1" != */* && -n "$1" && -f "$f" ]] || return 1
+  cat -- "$f"
+}
+
+anfsd_approval_where() { _anfsd_approvals; REPLY="$REPLY/$1"; }
+
+anfsd_policy_where() { REPLY="$ANFSD_STATE_HOME/policy/$1.json"; }
+
+# --- unhandled work: runs/<id>/ (Record.Unhandled) -----------------------------------------------
+
+anfsd_unhandled() {
+  local id state reason rule space sid ev etype subj held sub ended out odet k d
+  local -A last=() row=()
+  local -a keys=() files
+  _anfsd_runs; d="$REPLY"; files=("$d"/*/run.json)
+  [[ -f "${files[0]}" ]] || return 0
+  while IFS=$'\t' read -r id state reason rule space sid ev etype subj held sub ended out odet; do
+    [[ -n "$id" && "$ev" != - ]] || continue
+    k="$sid/$rule|$ev"
+    [[ -n "${last[$k]:-}" ]] || keys+=("$k")
+    last[$k]="$id"
+    row[$k]="$id$ANFS_US$state$ANFS_US$reason$ANFS_US$rule$ANFS_US$space$ANFS_US$sid$ANFS_US$etype$ANFS_US$subj$ANFS_US$held$ANFS_US${ended/#-/$sub}$ANFS_US$out$ANFS_US$odet"
+  done < <(yq -p json -o tsv '[.id, .state, (.reason // ""), .rule, .space, (.space_id // ""), (.event // ""), (.event_type // ""),
+    (.subject // ""), (.held // ""), .submitted, (.ended // ""), (.outcome // ""), (.outcome_detail // "")] |
+    map(. // "" | tostring | sub("[\t\n]"; " ") | sub("^$"; "-"))' "${files[@]}" | LC_ALL=C sort)
+  for k in ${keys[@]+"${keys[@]}"}; do
+    IFS="$ANFS_US" read -r id state reason rule space sid etype subj held sub out odet <<< "${row[$k]}"
+    case "$state/$reason" in
+      rejected/stale|rejected/loop|rejected/queue|rejected/rate) ;;
+      submitted/*) [[ "$held" != - ]] || continue ;;
+      canceled/*) [[ -f "$d/$id/dismissed.json" ]] || continue ;;  # a held run, dismissed
+      completed/*|failed/*|canceled/*) [[ "$out" == inbox ]] || continue ;;
+      *) continue ;;
+    esac
+    local dis=0
+    [[ ! -f "$d/$id/dismissed.json" && ! -f "$d/$id/dismiss.json" ]] || dis=1
+    printf '%s\n' "$id$ANFS_US$state$ANFS_US$reason$ANFS_US$rule$ANFS_US$space$ANFS_US$sid$ANFS_US$etype$ANFS_US$subj$ANFS_US$held$ANFS_US$sub$ANFS_US$dis$ANFS_US$odet"
+  done
+}
+
+# --- the summary: inbox/summary.json (runtime's internal/land: one compact line, by rename) -------
+
+anfsd_inbox_summary() {
+  REPLY=""
+  { IFS= read -r REPLY < "$ANFSD_STATE_HOME/inbox/summary.json"; } 2>/dev/null || REPLY=""
+  [[ "$REPLY" == '{"v":1,'* ]] || REPLY='{"v":1,"total":0,"spaces":{}}'
 }

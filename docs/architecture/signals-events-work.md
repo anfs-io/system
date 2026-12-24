@@ -75,7 +75,8 @@ their own as they work, to the log of the space they ran in:
 | `package.installed`, `package.removed`, `package.failed` | `ppm` |
 | `container.*`, `pod.*` | anfsd, from `podman events` |
 | `site.applied`, `site.failed`, `site.blocked` | cim |
-| `run.*`, `approval.*` | anfsd's dispatch and inbox |
+| `run.*`, `approval.*` | anfsd's dispatch and lander |
+| `message.sent`, `message.answered` | `agm message send`, `agm message answer` (a note or a report) |
 
 The organisation and source events go to the machine scope. The subject is the organisation's
 name, or the source's id (`<org>/<label>`):
@@ -112,7 +113,7 @@ its `space.yml`:
 
 ```yaml
 rules:
-  - {on: approval.requested, notify: person}   # something waits on you in anfs inbox
+  - {on: approval.requested, notify: person}   # something waits on you: agm message ls --to person
   - {on: run.failed, notify: person}           # an agent's run failed
 ```
 
@@ -162,4 +163,4 @@ the rule.
 
 Dispatch can close the loop: a space's `rules:` entry wakes an agent on an event type (for
 example `{on: site.failed, wake: fixer}`), in a job of its own, and anfsd lands what it commits once the person
-approves (`anfs inbox`).
+approves (`agm message answer`).

@@ -80,6 +80,23 @@ teardown() { listen_teardown; }
   [[ "${lines[2]}" =~ run.resolved\ +019a-r2\ +acme\ +anfsd\ +rule\ fix-core-report:\ inbox\ \(fixed\):\ verify\ failed\ again:\ exit\ 3$ ]]
 }
 
+@test "the default wake set: message.sent (a note or a report for the coordinator) wakes; its kind, sender, first line and how to read it shown" {
+  clock 1792000000
+  claim
+  listen 1 --claim "$C" --window 1s coordinator
+  until_ 5 listening 1
+  emit ANFS_ACTOR=shell:t message.sent 01a2a673-f361-7481-ac65-4b1f50e9200a kind=report from=lgat/coordinator 'summary=agm sync drops a skill'
+  emit ANFS_ACTOR=shell:t message.answered 01a2a673-f361-7481-ac65-4b1f50e9200a kind=report verb=done   # not in the wake set
+  a_round
+  clock 1792000001
+  until_ 10 ended 1
+  [ "$(rc 1)" -eq 0 ]
+  run cat "$T/l1.out"
+  [[ "${lines[0]}" == "acme: 1 event since "*"Z (coordinator)" ]]
+  [[ "${lines[1]}" =~ message.sent\ +01a2a673-f361-7481-ac65-4b1f50e9200a\ +acme\ +shell:t\ +report\ from\ lgat/coordinator:\ agm\ sync\ drops\ a\ skill\ \(agm\ message\ show\ 50e9200a\)$ ]]
+  [ "${#lines[@]}" -eq 2 ]
+}
+
 @test "--hook: the batch on stderr and exit 2, nothing on stdout" {
   claim
   listen 1 --claim "$C" --window 0s --hook coordinator

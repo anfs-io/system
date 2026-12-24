@@ -15,7 +15,7 @@ class DsmItemsBase < PluginTest
 
   def repo = (@repo ||= "anfs-dev/docs")
 
-  def inbox = (@inbox ||= [])
+  def messages = (@messages ||= [])
 
   def reads = (@reads ||= [])
 
@@ -34,7 +34,7 @@ class DsmItemsBase < PluginTest
                                                             "body" => "# crm\n\nThe CRM.\n", "documents" => [] },
       ["dsm.show", { "ref" => "toolkit-api", "repo" => repo }] => fixture("show-unit-toolkit-api.json"),
       counts_key(repo) => [counts_for(repo, list: fixture("list.json"))],
-      "anfs.inbox.list" => inbox
+      ["agm.message.list", { "to" => "person" }] => messages
     }
   end
 
@@ -745,17 +745,18 @@ end
 
 # the Items plugin: waiting on you
 class DsmWaitingTest < DsmItemsBase
-  def inbox
-    @inbox ||= [{ "id" => "1a2b3c4d", "step" => "verify", "space" => "anfs-dev", "what" => "approve", "age" => "2h",
-                  "status" => "waiting" }]
+  # agm message ls --to person --json's rows (agm.message.list by name: plain hashes)
+  def messages
+    @messages ||= [{ "message" => "1a2b3c4d", "kind" => "approval", "space" => "anfs-dev", "for" => "person",
+                     "what" => "merge core +3", "age" => "2h", "status" => "requested" }]
   end
 
-  test "lists the items that need the person with the whole ask, the longest waiting first, then the inbox" do
+  test "lists the items that need the person with the whole ask, the longest waiting first, then the messages" do
     get "/admin/items/waiting"
 
     assert_equal(%w[anfs-dj40 anfs-j0ud anfs-skck], ids)
-    assert_has(body, "review this design before T005", "(d) adding a markdown gem", "The inbox", "1a2b3c4d",
-               "anfs inbox", "1 of 3")
+    assert_has(body, "review this design before T005", "(d) adding a markdown gem", "Messages for you", "1a2b3c4d",
+               "merge core +3", "agm message answer &lt;id&gt;", "1 of 3")
     refute_has(body, "anfs-ox8c", "<strong>Needs the person:</strong>")
   end
 
@@ -769,12 +770,12 @@ class DsmWaitingTest < DsmItemsBase
 
   test "says so when nothing waits, in one line each" do
     fixtures[["dsm.list", { "repo" => repo }]] = []
-    fixtures["anfs.inbox.list"] = []
+    fixtures[["agm.message.list", { "to" => "person" }]] = []
 
     get "/admin/items/waiting"
 
-    assert_has(body, "Nothing waits on you.", "Nothing waits in the inbox.")
-    refute_has(body, "The inbox</h2>")
+    assert_has(body, "Nothing waits on you.", "No message waits on you.")
+    refute_has(body, "Messages for you</h2>")
   end
 
   test "counts them in Work, and puts them on Home" do

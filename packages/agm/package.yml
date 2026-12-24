@@ -4,7 +4,8 @@ description: "agm, the agent manager: agents, harnesses, and what each runs"
 categories: [ai]
 # anfs: its library and shell helpers (_anfs_cd, which agm work cd calls); wsm: the spaces
 # (their agents:, mcp: and skills, the leases, the repositories a job can hold); psm: the user
-# scope's skills (agm sync). The runs, the pause flag and the long-running agents are anfsd's
+# scope's skills (agm sync). The runs, the pause flag, the long-running agents and the approvals
+# (agm message) are anfsd's
 # (anfs/anfsd): agm does them through anfsd's library (~/.local/lib/anfsd, anfs/anfsd's: its
 # operations, never its files; without it, no state to read and what asks anfsd is 69) and needs
 # anfsd only to act (anfsd rules, match, render; a running agent), so agm is in the base and
@@ -16,8 +17,8 @@ depends:
   - wsm
   - psm
 # ~/.local/lib/agm is one link: its libraries, sourced by agm: the run commands (runs.sh), the
-# guard (guard.sh), lifecycle hooks (hooks.sh), jobs (work.sh) and interaction candidates
-# (interaction.sh)
+# guard (guard.sh), lifecycle hooks (hooks.sh), jobs (work.sh), interaction candidates
+# (interaction.sh) and messages (message.sh)
 links: [.local/lib/agm/]
 # rpc: true lets anfs rpc run agm (the tool this package ships); which commands are reads is agm's
 # cli_cmd --grant read. ui/ is its plugin for anfs/ui (the agents of a space, the harnesses)

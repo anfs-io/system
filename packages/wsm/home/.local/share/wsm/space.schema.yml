@@ -252,7 +252,7 @@ properties:
     title: anfs for agent sessions
     description: >-
       Whether anfs acts for coding-agent sessions in the space (claims, listening, the status and
-      inbox lines); left out, the machine's WSM_ANFS. Takes effect at the next wsm install.
+      messages lines); left out, the machine's WSM_ANFS. Takes effect at the next wsm install.
     type: string
     enum: [enabled, none]
     x-wsm-check: anfs

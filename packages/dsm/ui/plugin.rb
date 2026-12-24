@@ -161,8 +161,9 @@ Anfs::Plugin.define("items", label: "Items") do
     end
     r.get("board") { filtered.call("/items/board", "Board", Views::Items::Board) }
     r.get "waiting" do
-      inbox = plugin.read { it.anfs.inbox.list }
-      page.call("Waiting on you", Views::Items::Waiting.new(results: DsmUi.lists(plugin, projects), inbox:,
+      # the messages for the person, every space's (agm message ls --to person: agm's, by name)
+      messages = plugin.read("agm.message.list", to: "person")
+      page.call("Waiting on you", Views::Items::Waiting.new(results: DsmUi.lists(plugin, projects), messages:,
                                                             at: r.params["at"].to_i, multi: projects.size > 1))
     end
     # The inbox: every project's questions, open ones unless a state filter asks (lib/questions.rb)

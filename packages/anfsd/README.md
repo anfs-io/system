@@ -1,11 +1,12 @@
 # anfsd
 
-anfsd, the anfs daemon (anfs-io/runtime, Go), as a service of yours, and `anfs bus` and `anfs
-inbox` (the runs, rules and pause are agm's: `agm run ls`, `agm rules`, `agm pause`). anfsd ships every line of the event log (`~/.local/state/anfs/events/`) to the NATS stream
+anfsd, the anfs service (anfs-io/runtime, Go), run as a service of yours, and `anfs bus` (the runs,
+rules and pause are agm's: `agm run ls`, `agm rules`, `agm pause`; the approvals and unhandled work
+are messages, answered with `agm message`). anfsd ships every line of the event log (`~/.local/state/anfs/events/`) to the NATS stream
 `ANFS`, exactly once per event id; runs the dispatch rules of the installed spaces (`rules:` in
 `space.yml`, each `on:` an event and `wake: <role>`; the old `dispatch:` is read, with a warning,
 while a space has no `rules:`: `wsm migrate` rewrites it), each run an agent CLI in its own job, supervised, and lands what a run committed as
-the person approves each step (`land:`, `approvals:`; `anfs inbox`); and follows `podman events`, writing what containers and
+the person approves each step (`land:`, `approvals:`; `agm message answer`); and follows `podman events`, writing what containers and
 pods do as `container.*` and `pod.*` events in the machine scope; and records what other layers
 publish to NATS directly (its consumer `anfsd-recorder`) into `<scope>/<YYYY-MM>.bus.jsonl` beside
 the spool's month file, so the files stay the complete record; and tells you, through `anfs
@@ -18,6 +19,7 @@ docs are in anfs-io/runtime.
 stm install bus                    # the bus stack: anfs/nats, anfs/anfsd, agm (ui: the dashboard)
 ppm install anfs/nats anfs/anfsd    # or the bus alone
 anfs bus status                     # nats, jetstream, anfsd, the shipper's lag, the recorder, dispatch, podman, notify, inbox
+                                    # (inbox: what waits on you, counted through anfsd's library: agm message ls --to person)
 anfs bus logs anfsd -f
 anfs bus restart anfsd
 anfs bus reload                     # the dispatch rules again (SIGHUP)
@@ -27,12 +29,12 @@ agm match --type site.failed --space anfs --subject home/hosts/nas \
   --data step=apply                  # what the rules would do with that event; starts nothing
 agm run ls                          # the runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE
 agm run show <run>; agm run logs <run> -f; agm run stop <run>
-anfs inbox                          # what waits on you: approvals (merge, install, push, policy), unhandled work
+agm message ls --to person          # what waits on you: approvals (merge, install, push, policy), unhandled work
                                     # (a verify: that failed again, a needs-decision: redispatch --note or dismiss)
-anfs inbox show <id>                # the commits, the diffstat, verify:, the exact commands approve runs
-anfs inbox approve <id>             # anfsd performs it (a policy or a push: typed back at the terminal)
+agm message show <id>               # the commits, the diffstat, verify:, the exact commands approve runs
+agm message answer <id> approve     # anfsd performs it (a policy or a push: typed back at the terminal)
                                     # then says what happened: merged core a..b, installed anfs/pcm,
-                                    # by hand: ..., next: install ... (anfs inbox approve <id>)
+                                    # by hand: ..., next: install ... (agm message answer <id> approve)
 anfs event ls --type 'container.*' -f   # containers as podman reports them
 anfs event validate                # the log against the event spec (anfsd validate)
 ```
@@ -62,12 +64,15 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   restart of the unit leaves them running and the next anfsd adopts them. `anfs bus status` has
   an `agents <space>` row per space that has some (agm status: state, spend of budget).
 - `~/.local/lib/anfsd/anfsd.sh` (one link): anfsd's library, the operations on its state that
-  work with anfsd down, which agm sources for its run, pause and long-running agent commands
-  (anfs-72pd1): `anfsd_pid`, `anfsd_reload` (SIGHUP), `anfsd_wake` (SIGUSR1), `anfsd_paused`,
+  work with anfsd down, which agm sources for its run, pause, message and long-running agent
+  commands (anfs-72pd1, anfs-iwpr3): `anfsd_pid`, `anfsd_reload` (SIGHUP), `anfsd_wake` (SIGUSR1), `anfsd_paused`,
   `anfsd_pause`, `anfsd_resume`, `anfsd_agent_wish <space id> <role> up|down <by>`,
   `anfsd_agent_state`, `anfsd_agent_log`, `anfsd_runs` (TSV), `anfsd_run_find`, `anfsd_run_read
-  <id> record|event|prompt|log`, `anfsd_run_pending`, `anfsd_run_cancel`,
-  `anfsd_redispatch_request`. They do the operation or give its data, never a path to read (the
+  <id> record|event|prompt|log|verify|dismissed`, `anfsd_run_has`, `anfsd_run_pending`,
+  `anfsd_run_cancel`, `anfsd_redispatch_request`; for `agm message` and `anfs bus status`'s inbox
+  row, `anfsd_approvals` (TSV), `anfsd_approval_find`, `anfsd_approval_read <id>
+  record|commits|diffstat|verify`, `anfsd_approval_where`, `anfsd_policy_where`, `anfsd_unhandled`
+  (TSV) and `anfsd_inbox_summary` (the summary's line). They do the operation or give its data, never a path to read (the
   file's header says each). Later the same as anfsd's own commands.
 - `~/.local/state/anfsd/`: `cursors.json` (how far each month file is shipped), `anfsd.pid`,
   `anfsd.log` (macOS), `runs/<run id>/` (`run.json`, `event.json`, `prompt.md`, the harness's
@@ -75,7 +80,8 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   `cursors.json` how far anfsd moved it into the log; `verify.log`; `dismiss.json`, then
   `dismissed.json`, an unhandled item dismissed), `redispatch/` (`agm redispatch`'s
   requests, removed once handled), `approvals/<id>/` (`approval.json`, `commits.txt`,
-  `diffstat.txt`, `verify.log`, `step.log`, `answer.json`: `anfs inbox`), `policy/<space id>.json`
+  `diffstat.txt`, `verify.log`, `step.log`, `answer.json`: `agm message`), `inbox/summary.json`
+  (what waits on the person, per space: `agm message summary`), `policy/<space id>.json`
   (the `approvals:` in force, as the person last accepted it), `podman.json` (podman's state for `anfs
   bus status`: connected, away with the error and the next try, or off), `session-watch.json` and
   `session-watch.log` (the `agm session watch` anfsd keeps running, `ANFSD_WATCH`: its state for
@@ -144,8 +150,8 @@ rules:
 
 `on:` is what a `wake:` rule takes (a type glob, `subject`, `data`, `space`). anfsd's notify sink
 gathers a space's events for 10 s and tells you once (`anfs: merge core +3 (r-20261024-2)`,
-`anfs: 2 approvals waiting`; the message is what to run next, `anfs inbox` or `anfs event
-ls`), so an approval answered at once (`auto`) is not told; at most one a minute per space. It
+`anfs: 2 approvals waiting`; the message is what to run next, `anfs event ls` or, for what
+waits on you, `agm message ls --to person`), so an approval answered at once (`auto`) is not told; at most one a minute per space. It
 delivers through `anfs notify` (anfs/core: terminal-notifier when it is on PATH, else osascript, on
 macOS; notify-send on Linux, which needs your session bus; or `ANFS_NOTIFY_CMD`), and
 `ANFS_NOTIFY=off` in `anfs.local.env` turns them off on a host. Each one sent, dropped or failed

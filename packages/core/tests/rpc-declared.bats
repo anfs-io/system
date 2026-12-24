@@ -246,6 +246,12 @@ SH
   [ "$(g "$d/ppm" __grant validate installed)" = read ]
   [ "$(g "$d/ppm" __grant config get X)" = read ]
   [ "$(g "$p/agm/home/.local/bin/agm" __grant unhandled)" = read ]
+  # agm message (anfs-iwpr3): its reads and its writes
+  [ "$(g "$p/agm/home/.local/bin/agm" __grant message list)" = read ]
+  [ "$(g "$p/agm/home/.local/bin/agm" __grant message show x)" = read ]
+  [ "$(g "$p/agm/home/.local/bin/agm" __grant message summary)" = read ]
+  [ "$(g "$p/agm/home/.local/bin/agm" __grant message answer x done)" = write ]
+  [ "$(g "$p/agm/home/.local/bin/agm" __grant message send hi)" = write ]
   [ "$(g "$p/dsm/home/.local/bin/dsm" __grant validate store)" = read ]
   [ "$(g "$p/tsm/home/.local/bin/tsm" __grant info)" = read ]
   [ "$(g "$p/tsm/home/.local/bin/tsm" __grant prereqs)" = read ]

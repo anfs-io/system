@@ -189,7 +189,7 @@ anfs gives agents the same footing as people:
   `skills:` links them into that space.
 - **Dispatch.** A space's `space.yml` declares roles (`agents:`) and rules (`rules:`, each `on:`
   an event and `wake: <role>`): an event starts an agent CLI (claude, opencode, pi, antigravity) in a job of its own, supervised by anfsd.
-  What it commits lands (merge, install, push) once the person approves in `anfs inbox`, or by
+  What it commits lands (merge, install, push) once the person approves it (`agm message answer`), or by
   itself where the space's `approvals:` say `auto`.
 - **Notifications.** `anfs notify` tells you something on this machine. Which of the bus's events
   reach you is each space's choice: none until its `rules:` say `notify: person` for an event.

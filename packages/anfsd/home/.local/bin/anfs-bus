@@ -20,7 +20,7 @@
 #                                  following podman events: connected, or away with the error and
 #                                  the next try; off); notify (anfsd's OS notifications: the notifier and how
 #                                  many today; off; unavailable, why); on Linux linger (and what
-#                                  the install tried: anfs-bfq9); inbox (anfs inbox: approvals and
+#                                  the install tried: anfs-bfq9); inbox (agm message: approvals and
 #                                  unhandled work waiting on the person, the oldest, a policy
 #                                  change named); a post-merge row per source a space's
 #                                  post_merge: ran (the suite on main after it moved: running,
@@ -521,23 +521,41 @@ _bus_status_notify() {
   esac
 }
 
-# The inbox (anfs inbox ls --json: anfs/anfsd's own reader of the records): how many items wait
-# on the person, the oldest, and the spaces whose policy change waits
+# What waits on the person (agm message ls --to person), counted from anfsd's records through its
+# own library (~/.local/lib/anfsd: anfsd_approvals, anfsd_unhandled): how many, the oldest, and the
+# spaces whose policy change waits
 _bus_status_inbox() {
-  local json n a d age s max=0 oldest="" pol
-  anfs_tool_bin anfs-inbox
-  if [[ ! -x "$REPLY" ]]; then _bus_row inbox fail "no anfs inbox (ppm install anfs/anfsd)"; return; fi
-  if ! json=$(ANFS_TABLE=json ANFS_LOG=off "$REPLY" ls 2>/dev/null); then _bus_row inbox fail "anfs inbox ls failed"; return; fi
-  read -r n a d < <(yq -p json -oy -r '[length, ([.[] | select(.kind == "approval")] | length), ([.[] | select(.kind == "dispatch")] | length)] | join(" ")' <<< "$json")
-  if (( n == 0 )); then _bus_row inbox ok "0 waiting"; return; fi
-  while IFS= read -r age; do
-    case "$age" in
-      *d) s=$(( ${age%d} * 86400 )) ;; *h) s=$(( ${age%h} * 3600 )) ;; *m) s=$(( ${age%m} * 60 )) ;; *s) s=${age%s} ;; *) s=0 ;;
-    esac
-    (( s < max )) || { max=$s oldest=$age; }
-  done < <(yq -p json -oy -r '.[].age' <<< "$json")
-  pol=$(yq -p json -oy -r '[.[] | select(.step == "policy") | .space] | unique | join(", ")' <<< "$json")
-  _bus_row inbox ok "$n waiting ($a approvals, $d unhandled), oldest ${oldest:-0s}${pol:+; a policy change waits: $pol} (anfs inbox)"
+  local lib id step state space sid run req term what t now=$EPOCHSECONDS a=0 d=0 max=-1 pol="" s
+  local reason rule etype subj held dism odet
+  lib="$(anfs_lib_dir anfsd)/anfsd.sh"
+  if [[ ! -f "$lib" ]]; then _bus_row inbox fail "no ~/.local/lib/anfsd, anfsd's library (ppm install anfs/anfsd)"; return; fi
+  # shellcheck source=/dev/null
+  declare -F anfsd_approvals >/dev/null || source "$lib"
+  while IFS=$'\t' read -r id step state space sid run req term what; do
+    [[ -n "$id" && "$state" == requested ]] || continue
+    a=$(( a + 1 ))
+    _bus_epoch "$req"; (( now - REPLY <= max )) || max=$(( now - REPLY ))
+    [[ "$step" != policy || ", $pol, " == *", $space, "* ]] || pol="${pol:+$pol, }$space"
+  done < <(anfsd_approvals)
+  while IFS="$ANFS_US" read -r id state reason rule space sid etype subj held t dism odet; do
+    [[ -n "$id" && "$dism" == 0 ]] || continue
+    d=$(( d + 1 ))
+    _bus_epoch "$t"; (( now - REPLY <= max )) || max=$(( now - REPLY ))
+  done < <(anfsd_unhandled)
+  if (( a + d == 0 )); then _bus_row inbox ok "0 waiting"; return; fi
+  s=$(( max < 0 ? 0 : max ))
+  if (( s < 60 )); then s="${s}s"; elif (( s < 3600 )); then s="$(( s / 60 ))m"
+  elif (( s < 86400 )); then s="$(( s / 3600 ))h"; else s="$(( s / 86400 ))d"; fi
+  _bus_row inbox ok "$(( a + d )) waiting ($a approvals, $d unhandled), oldest $s${pol:+; a policy change waits: $pol} (agm message ls --to person)"
+}
+
+# An ISO time (UTC) to epoch seconds, into REPLY (0 when it is none)
+_bus_epoch() {
+  local t="${1%%.*}"
+  t="${t%Z}"
+  if [[ "$(uname)" == Darwin ]]; then REPLY=$(TZ=UTC date -j -f '%Y-%m-%dT%H:%M:%S' "$t" +%s 2>/dev/null) || REPLY=0
+  else REPLY=$(date -u -d "$t" +%s 2>/dev/null) || REPLY=0
+  fi
 }
 
 # post-merge: per source, what anfsd last wrote in post-merge/<source id>/status.json (the id

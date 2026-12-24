@@ -51,9 +51,10 @@ ANFS_LEASES_HOME="$ANFS_STATE_HOME/leases"
 ANFS_LEASE_TTL=90 ANFS_LEASE_WORK_TTL=7200
 # What wakes a holder when the space says nothing else (06b reads coordinator: wake from space.yml):
 # runs ending or waiting on the person, unhandled work, runs anfsd resolved by itself
-# (run.resolved: redispatched, closed, in the inbox), approvals requested, and what
-# came of an answer (done, failed, expired, refused; not given: its done or failed follows)
-ANFS_LEASE_WAKE="run.completed run.failed run.canceled run.rejected run.auth-required run.resolved approval.requested approval.done approval.failed approval.expired approval.refused"
+# (run.resolved: redispatched, closed, left to the person), approvals requested, what came of an
+# answer (done, failed, expired, refused; not given: its done or failed follows), and a note or a
+# report sent to the space's coordinator (message.sent: agm message send)
+ANFS_LEASE_WAKE="run.completed run.failed run.canceled run.rejected run.auth-required run.resolved approval.requested approval.done approval.failed approval.expired approval.refused message.sent"
 
 # --- time and processes ---------------------------------------------------------------------
 

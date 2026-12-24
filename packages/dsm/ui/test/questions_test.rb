@@ -26,7 +26,7 @@ class DsmQuestionsBase < PluginTest
       ["dsm.question", { "id" => "anfs-skck", "repo" => repo }] => questions,
       ["dsm.question", { "repo" => repo }] => questions,
       counts_key(repo) => [counts_for(repo, list: fixture("list.json"), questions:)],
-      "anfs.inbox.list" => []
+      ["agm.message.list", { "to" => "person" }] => []
     }
   end
 

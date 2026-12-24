@@ -24,10 +24,10 @@ anfs does about that today, how far each part holds, and what it does not do yet
 When anfsd starts an agent for you (a rule's run), the agent may not run `git push`, `gh`,
 `sudo`, `launchctl`, `systemctl` or the toolkit's API, nor any command of the toolkit that
 changes something (installing or removing packages, stacks and spaces, changing the
-organisations and sources, closing reports, the bus, the agents, your inbox) unless the rule
+organisations and sources, the bus, the agents, answering your messages) unless the rule
 that started it names that command. The list is read from the commands themselves, so a new or
 renamed command is denied until a rule names it. Reading is allowed. Merging, installing and pushing what an agent made are yours: anfsd waits
-for your answer in `anfs inbox`, or lands it by itself only where a space's `approvals:` say
+for your answer (`agm message ls --to person`), or lands it by itself only where a space's `approvals:` say
 `auto`.
 
 The list is matched on a command's first words, so treat it as a guard against an agent's

@@ -409,7 +409,7 @@ redispatch_log() {
   ag show 0000aaa1
   [ -z "$stderr" ]  # yq 4.48+ warns on -p json of a .json file with no -o (r-20261024-3)
   [[ "$output" == *$'\nLand: merge, install (verify: agm work run fix-r-1 core -- packages/core/tests/all; now: merge)\n'* ]]
-  [[ "$output" == *$'\nApprovals:\n  - 01a16b00-0000-7000-8000-0000000a0001  (anfs inbox show 000a0001)'* ]]
+  [[ "$output" == *$'\nApprovals:\n  - 01a16b00-0000-7000-8000-0000000a0001  (agm message show 000a0001)'* ]]
   # anfsd: a process that notes each SIGUSR1
   bash -c 'trap "echo usr1 >> \"$1\"" USR1; while :; do sleep 0.1; done' _ "$T/usr1" &
   local pid=$!
@@ -417,7 +417,7 @@ redispatch_log() {
   echo "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
   ANFS_ACTOR=shell:person ag stop 0000aaa1 -y
   [ "$status" -eq 0 ]
-  [[ "$output" == *"canceled: its approval expires (anfs inbox)"* ]]
+  [[ "$output" == *"canceled: its approval expires (agm message ls)"* ]]
   [ "$(cat "$RUNS/$ID1/cancel")" = "shell:person" ]
   for i in $(seq 20); do [[ -s "$T/usr1" ]] && break; sleep 0.1; done
   kill "$pid" 2>/dev/null || true

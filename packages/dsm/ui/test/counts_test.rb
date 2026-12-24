@@ -47,7 +47,7 @@ class DsmCountsBase < PluginTest
       "wsm.repo.list" => repos,
       ["dsm.list", { "repo" => repo }] => fixture("list.json"),
       ["dsm.list", { "repo" => other }] => fixture("list.json"),
-      "anfs.inbox.list" => []
+      ["agm.message.list", { "to" => "person" }] => []
     }
   end
 

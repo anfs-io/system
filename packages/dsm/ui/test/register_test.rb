@@ -39,7 +39,7 @@ class DsmRegisterBase < PluginTest
       ["dsm.notice.show", { "id" => v2, "repo" => repo }] => fixture("notice-show.json"),
       ["dsm.notice.show", { "id" => proposal, "repo" => repo }] => fixture("notice-show-proposed.json"),
       counts_key(repo) => [counts_for(repo, list: fixture("list.json"), notices: owed_notices)],
-      "anfs.inbox.list" => []
+      ["agm.message.list", { "to" => "person" }] => []
     }
   end
 

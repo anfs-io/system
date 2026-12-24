@@ -355,11 +355,19 @@ hooks.
 
 ### notification
 
-A message telling you of something, sent by `anfs notify`, the toolkit's one notifier: an OS
-notification on this host, or your own command's. Which of the bus's events reach you is each
-space's rules.
+A word on your desktop that something happened, sent by `anfs notify`, the toolkit's one
+notifier: an OS notification on this host, or your own command's. Which of the bus's events
+reach you is each space's rules.
 
 - See: [How the parts talk](../architecture/communication.md)
+
+### message
+
+Something sent to a space's coordinator or to you that may ask for an answer: an approval to
+give, work nobody handled, a report, a note from another space. `agm message ls` lists them.
+
+- Avoid: inbox, queue
+- See: [How the parts talk](../architecture/communication.md#a-message-start-to-finish)
 
 ## Agents
 

@@ -30,7 +30,7 @@
 .items-palette li button, .items-palette li a { display: block; width: 100%; text-align: left; margin: 2px 0;
   padding: 5px 8px; border: 0; border-radius: 5px; background: none; }
 .items-palette li button:hover, .items-palette li a:hover { background: var(--bg); }
-.items-inbox td { padding: 3px 10px; }
+.items-messages td { padding: 3px 10px; }
 
 /* A unit's feature catalog (Views::Items::Catalog): a table in build order */
 .items-list.items-catalog-table { width: 100%; border-collapse: collapse; background: var(--surface); }

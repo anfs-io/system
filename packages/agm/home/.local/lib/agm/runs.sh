@@ -10,7 +10,7 @@
 #                              SPENT is the run's cost_usd in USD (~: estimated, its whole
 #                              allowance: its harness said nothing; -: none recorded); a held run's
 #                              STATUS is held:rate or held:queue; a landing one's (04) the step:
-#                              auth-required (merge) waits on anfs inbox, working (verify)
+#                              auth-required (merge) waits on agm message, working (verify)
 #   unhandled                  EVENT SUBJECT RULE REASON AGE: the events a rule rejected for its
 #                              queue or rate and never ran (what redispatch takes)
 #   run show <run>             the record, the trigger event, the command line (the prompt cut),
@@ -59,7 +59,7 @@ held:queue (agm unhandled: the events no run took). SPENT is what the
 run cost in USD (~: estimated, its whole allowance; -: nothing recorded)" --alias ls \
   --opt "-a --all: Every run" \
   --table "RUN:run STATUS:status RULE:rule ROLE:role SPACE:space HARNESS:harness JOB:job SPENT:spent AGE:age :id :state :reason :spent_usd" --grant read
-cli_cmd unhandled "The events a rule rejected for its queue or rate, never run
+cli_cmd unhandled "Events a rule rejected for its queue or rate, never run
 
 The events a rule rejected for its queue or its rate and never ran: EVENT
 SUBJECT RULE (space/rule) REASON AGE (agm redispatch takes them)" \
@@ -274,7 +274,7 @@ cmd_run_show() {
   IFS=$'\t' read -r held hs rd < <(yq -p json -o tsv '[.held, .held_since, .redispatch_by] | map(. // "" | sub("^$"; "-"))' <<< "$rec")
   [[ "$held" == - || "$state" != submitted ]] || anfs_field held "$held" "since $hs"
   [[ "$rd" == - ]] || anfs_field redispatch "by $rd"
-  # landing (04): its rule's land: steps, what anfsd does now, its approvals (anfs inbox show)
+  # landing (04): its rule's land: steps, what anfsd does now, its approvals (agm message show)
   local land step a
   land=$(yq -p json -oy -r '(.land // []) | join(", ")' <<< "$rec") step=$(yq -p json -oy -r '.step // ""' <<< "$rec")
   if [[ -n "$land" ]]; then
@@ -286,7 +286,7 @@ cmd_run_show() {
   [[ "$job" == - ]] || anfs_items repos $repos
   if [[ -n "$land" ]]; then
     while IFS= read -r a; do
-      [[ -z "$a" ]] || anfs_entry approvals "$a" "anfs inbox show ${a: -8}"
+      [[ -z "$a" ]] || anfs_entry approvals "$a" "agm message show ${a: -8}"
     done < <(yq -p json -oy -r '(.approvals // [])[]' <<< "$rec")
     local -a landed=()
     mapfile -t landed < <(yq -p json -oy -r '(.landed // [])[]' <<< "$rec")
@@ -334,7 +334,7 @@ _ag_stop_one() {
   # landing (04): its harness ended; its approval expires (canceled) when anfsd next looks
   if [[ "$state" == auth-required || -n "$(yq -p json -oy -r '.step // ""' <<< "$rec")" ]]; then
     anfsd_wake || true
-    _ag_say "$run" "canceled: its approval expires (anfs inbox); a step being performed finishes first"
+    _ag_say "$run" "canceled: its approval expires (agm message ls); a step being performed finishes first"
     return 0
   fi
   if [[ "$state" != working ]] || (( pgid <= 0 )); then

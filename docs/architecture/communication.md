@@ -13,7 +13,7 @@ tool's help or the code says one of these words, it means that channel and no ot
 | **The toolkit API** | JSON-RPC 2.0, described by an OpenRPC document | a client *calls a method* and gets a result or an error | `anfs rpc`; the SDK; the dashboard |
 | **Signals** | logs, metrics and traces, over OTLP | a service *emits signals* | the telemetry service, in Grafana |
 | **Hooks** | a script a program runs at a fixed point of its own lifecycle | a program *runs a hook* | pcm's bind and upgrade hooks; an agent harness's hooks |
-| **Notifications** | a message telling you, the person, of something: an OS notification on this host, or your own command's | a tool or anfsd *notifies the person*; a space's rule says which events *notify the person* | `anfs notify`; a space's `rules:` (`notify: person`); `anfs bus test-notify` |
+| **Notifications** | a word on your desktop that something happened: an OS notification on this host, or your own command's | a tool or anfsd *notifies the person*; a space's rule says which events *notify the person* | `anfs notify`; a space's `rules:` (`notify: person`); `anfs bus test-notify` |
 
 A few words follow from the table:
 
@@ -30,6 +30,10 @@ A few words follow from the table:
   workspace `agm work` makes for a piece of work.)
 - **Notify** is for the person only: a notification tells you; a program learns of an event by
   subscribing.
+- A **message** is not a channel of its own: it is something sent to a space's coordinator or
+  to you that may ask for an answer (an approval to give, work nobody handled, a report, a note
+  from another space). It is logged as an event and carried by the bus; `agm message ls` lists
+  them, and the flow is [below](#a-message-start-to-finish).
 - The records you keep in a docs store have verbs of their own: you *create* an item, a question
   or an interaction candidate, you *ask* and *answer* questions, and a space *posts* a notice to
   its register.
@@ -78,6 +82,40 @@ Callbacks come in when a tool's work touches other tools. When `ppm install` ins
 ppm invokes its `package.installed` callbacks once the run is done: psm and wsm registered
 handlers with ppm, and use them to link the new package's skills for your agents. Then ppm logs
 a `package.installed` event for each package, and from there the flow is the same as above.
+
+## A message, start to finish
+
+Here is what happens when something asks for an answer: anfsd's lander asking you to approve a
+step of landing a run's work, a rule's event that no run took, or one space's coordinator
+sending another a note or a report. The space is the message's address; the coordinator or you
+read it; the bus only carries it.
+
+1. **A command asks.** anfsd's lander records an approval to give (merge, install, push, or a
+   change to a space's `approvals:`) when a run ends with commits; anfsd keeps the event a rule
+   matched that no run took, or a run whose `verify:` failed again or that needs your decision,
+   as work nobody handled; `agm message send --to <space> <text>` (`--kind report` for a report,
+   `-` to read the text from stdin) sends a note to that space's coordinator, and `agm message
+   send --to person --ask merge --job <job>` asks you for a step of a job worked in by hand.
+2. **The message is logged and carried.** The approval is `approval.requested` in the space's
+   event log; a note or a report is `message.sent` (its subject the message's id, its data the
+   kind, the sender and its first line), in the recipient space's log. anfsd publishes both to the
+   bus like any other event.
+3. **Its reader hears of it.** `message.sent` and `approval.requested` are in the coordinator's
+   default wake set, so a space's coordinator waiting for its events wakes. You see what waits on
+   you in an agent session's prompt (from `agm message summary`), in a notification when a
+   space's rules say so (`notify: person`), and with `agm message ls --to person`.
+4. **It is read.** `agm message ls` lists the messages of the space you are in (or `agm message
+   ls <space>`): the notes and reports for its coordinator, and what of it waits on you; KIND says
+   which (approval, unhandled, report, note), FOR who answers (person or coordinator). `agm message
+   show <id>` shows one: an approval's commits, diffstat and the exact commands it runs, a note's
+   sender and text.
+5. **It is answered.** `agm message answer <id>` with the verb its kind takes: `approve` or
+   `refuse` an approval, `redispatch` or `dismiss` work nobody handled, `done` for a note or a
+   report (logged as `message.answered`). A run never answers an approval: that is yours.
+6. **The command that asked performs the step.** anfsd performs an approved step with the
+   commands the approval lists (today through `anfsd inbox answer`, the one way an answer reaches
+   it), logs `approval.given`, then `approval.done` or `approval.failed`, and `agm message answer`
+   says what happened; a redispatch asks anfsd for a run of the event after all.
 
 ## Several hosts, one bus
 

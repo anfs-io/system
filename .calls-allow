@@ -14,7 +14,6 @@ packages/agm/home/.local/lib/agm/runs.sh:nats:library anfs-1jel4 # the bus's cli
 packages/agm/home/.local/lib/agm/upgrade.sh:nats:library anfs-1jel4 # the bus's client (lib/anfs.d/nats/bus.sh)
 packages/anfsd/home/.local/bin/anfs-bus:nats:library anfs-1jel4 # the bus's client (lib/anfs.d/nats/bus.sh)
 packages/anfsd/home/.local/bin/anfs-bus:pcm:call anfs-1e99h # anfs bus status's podman row, when pcm is installed: anfsd knows no tool
-packages/anfsd/home/.local/bin/anfs-inbox:nats:library anfs-1jel4 # the bus's client (lib/anfs.d/nats/bus.sh)
 packages/nats/home/.local/lib/anfs.d/nats/bus.sh:dvm:call anfs-1jel4 # the device joins: dvm __bus, when installed
 packages/vrm/home/.local/bin/vrm:dsm:call anfs-1jel4 # a release's notes and record through dsm: vrm depends on rsm, not dsm
 packages/vrm/home/.local/lib/vrm/release.sh:dsm:call anfs-1jel4 # a release's record is a dsm document

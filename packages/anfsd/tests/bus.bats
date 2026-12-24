@@ -26,7 +26,8 @@ setup() {
   mkdir -p "$HOME/.local/lib/anfs.d" && ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-bus" "$HOME/.local/bin/anfs-bus"
-  ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-inbox" "$HOME/.local/bin/anfs-inbox"
+  # anfsd's library: the inbox row counts what waits through it
+  ln -s "$REPO/packages/anfsd/home/.local/lib/anfsd" "$HOME/.local/lib/anfsd"
   # pcm installed (its podman row is shown): a stub; "no pcm" takes it away
   printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/bin/pcm" && chmod +x "$HOME/.local/bin/pcm"
   ln -s "$REPO/packages/nats/home/.config/nats/nats.env" "$HOME/.config/nats/nats.env"
@@ -530,7 +531,7 @@ n2" ]
   echo '{"id":"01a16b00-0000-7000-8000-0000000a0001","step":"merge","state":"requested","space":"anfs-dev","requested":"'"$OLD"'","repos":[]}' > "$A/01a16b00-0000-7000-8000-0000000a0001/approval.json"
   echo '{"id":"01a16b00-0000-7000-8000-0000000a0002","step":"policy","state":"requested","space":"anfs-dev","requested":"'"$NOW"'","now":"merge=auto"}' > "$A/01a16b00-0000-7000-8000-0000000a0002/approval.json"
   ANFS_SERVICE_OS=macos bus status
-  [[ "$output" == *"inbox	ok	2 waiting (2 approvals, 0 unhandled), oldest 2h; a policy change waits: anfs-dev (anfs inbox)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"inbox	ok	2 waiting (2 approvals, 0 unhandled), oldest 2h; a policy change waits: anfs-dev (agm message ls --to person)"* ]] || { echo "$output"; false; }
 }
 
 @test "status: notify: ok (the notifier, sent today; another day's count is 0), off and unavailable (exit 0), failing, no state, anfsd down" {
