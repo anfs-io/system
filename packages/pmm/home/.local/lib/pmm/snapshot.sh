@@ -208,24 +208,73 @@ snap_overlay() {
 
 # --- taking one ---------------------------------------------------------------------------------
 #
-# A running qemu machine is snapshotted running (pmm 0.18, anfs-74nh): paused (QMP stop, which
-# drains and flushes its disks), each qcow2 disk moved to its layer and a new empty overlay put at
-# its place (qemu-img create -u: the running qemu holds the disk's lock, so the size is qemu's),
-# and qemu told to write there from now on (blockdev-add, then one transaction of
-# blockdev-snapshot: every disk or none), then resumed (cont). qemu goes on holding the moved file
-# open, read-only under the overlay; the overlay names the layer's path in its header, as an
-# offline snapshot's does, so the next boot reads the same chain. The guest sees a pause of a
-# moment, no reboot. What is saved is crash-consistent: the disks as a power cut at that instant
-# would leave them (with --all, every machine's at the same instant); --stop shuts the machines
-# down for it instead, as before 0.18, for a clean disk. A tart machine, or a qemu one without a
+# A running qemu machine can be snapshotted running (pmm 0.18, anfs-74nh): paused (QMP stop,
+# which drains and flushes its disks), each qcow2 disk given its layer's name as a second name
+# (a hard link: nothing is copied, nothing renamed), a new empty overlay made at a new path,
+# live/<id>/ in the machine's directory (qemu-img create -u: the running qemu holds the disk's
+# lock, so the size is qemu's), and qemu told to write there from now on (blockdev-add, then one
+# transaction of blockdev-snapshot: every disk or none), then resumed (cont). The guest sees a
+# pause of a moment, no reboot. What is saved is crash-consistent: the disks as a power cut at
+# that instant would leave them (with --all, every machine's at the same instant); --stop shuts
+# the machines down for it instead, for a clean disk. A tart machine, or a qemu one without a
 # QMP socket (or socat), is always stopped and started again.
+#
+# No file qemu has open is ever renamed while it runs (anfs-zi1pp): blockdev-snapshot reopens the
+# old top read-only by its file name, so a file moved away and an overlay put at its name (0.18)
+# had qemu read the new empty overlay as the old disk, and the guest lost what it wrote between
+# the layer below and the snapshot (pve2's ZFS pool on node2). Here the old top keeps its name
+# until qemu is gone: the overlay is live/<id>/disk.qcow2 (live/current names the newest), and
+# disk_settle, once the machine is stopped, makes it disk.qcow2 again (the names it drops are the
+# layers' second names).
+
+# A machine's newest file of its disks: live/<id>/ while one taken running is not settled yet,
+# else the machine's directory
+disk_dir() {
+  local d
+  d=$(mdir "$1")
+  if [[ -s "$d/live/current" ]]; then echo "$d/live/$(cat "$d/live/current")"; else echo "$d"; fi
+}
+
+# How many names a file has
+file_links() {
+  if [[ "$(host_os)" == darwin ]]; then stat -f %l "$1"; else stat -c %h "$1"; fi
+}
+
+# A stopped machine's disks back at their names after snapshots taken running (above): the newest
+# overlay of each disk becomes disk.qcow2 (disk-<n>.qcow2), pointed at its layer's path. Every
+# name dropped must be a layer's too (two names), or nothing is changed. Nothing when the machine
+# runs or none was taken running
+disk_settle() {
+  local name="$1" d ld cur f n l
+  d=$(mdir "$name")
+  [[ -d "$d/live" ]] || return 0
+  ! mach_running "$name" || return 0
+  ld=$(layer_dir "$name")
+  if [[ -s "$d/live/current" ]]; then
+    cur=$(cat "$d/live/current")
+    for f in "$d"/disk.qcow2 "$d"/disk-*.qcow2 "$d"/live/*/*.qcow2; do
+      [[ -f "$f" && "$f" != "$d/live/$cur/"* ]] || continue
+      (( $(file_links "$f") > 1 )) || die "$name: ${f#"$d/"} is no layer's (one name only); its disks are left as they are, under $(tilde "$d")"
+    done
+    for f in "$d/live/$cur"/*.qcow2; do
+      [[ -f "$f" ]] || continue
+      n=${f##*/}
+      if [[ "$n" == disk.qcow2 ]]; then l="$ld/$cur.qcow2"
+      else l=${n#disk-}; l="$ld/$cur+${l%.qcow2}.qcow2"
+      fi
+      [[ -f "$l" ]] || die "$name: the layer $(tilde "$l") is not there; its disks are left as they are"
+      qemu-img rebase -q -u -F qcow2 -b "$l" "$f" || die "could not point $name's ${n%.qcow2} at its snapshot's layer"
+      mv -f "$f" "$d/$n"
+    done
+  fi
+  rm -rf "$d/live"
+}
 
 # True when <name> runs and can be snapshotted running.
-# OFF unless PMM_SNAPSHOT_LIVE=1 (pmm 0.18.1, anfs-zi1pp): on node2 the running path corrupted
-# nested Proxmox guests' disks (after the transaction qemu read the moved disk's old filename,
-# which by then named the new empty overlay: writes between the previous layer and the snapshot
-# were dropped from the guest's view; pve2's root pool needed a rewind). Every snapshot stops the
-# machine again, as before 0.18, until the running path is fixed and proven on a real host.
+# OFF unless PMM_SNAPSHOT_LIVE=1 (pmm 0.18.1, anfs-zi1pp): on node2 the 0.18 running path
+# corrupted nested Proxmox guests' disks (above). The path is fixed (no open file is renamed) and
+# proven on a plain qemu (snapshot-project.bats, the real qemu's test); it stays opt-in until a
+# nested guest on a real host proves it too.
 snap_live_ok() {
   [[ "${PMM_SNAPSHOT_LIVE:-0}" == 1 ]] || return 1
   [[ "$(state_get "$1" .backend)" != tart ]] && mach_running "$1" && [[ -S "$(mach_sock "$1")" ]] &&
@@ -259,6 +308,7 @@ snap_record() {
 # goes on over it
 snap_freeze() {
   local name="$1" snap="$2" d parent=""
+  disk_settle "$name"
   snap_migrate "$name"
   d=$(mdir "$name")
   [[ ! -s "$d/layer" ]] || parent=$(cat "$d/layer")
@@ -273,19 +323,21 @@ snap_freeze() {
 # The same for a paused qemu machine, its disks switched to their new overlays by QMP (above).
 # Fails (returns 1, with why) with every file back where it was
 snap_freeze_live() {
-  local name="$1" snap="$2" sock d ld id parent="" blocks f n devs x l node size tag i ok=true
-  local -a files=() layers=() nodes=() sizes=() tags=() adds=() acts=()
+  local name="$1" snap="$2" sock d ld id parent="" blocks f n devs x l node size tag i ok=true src
+  local -a files=() layers=() nodes=() sizes=() tags=() adds=() acts=() news=()
   sock=$(mach_sock "$name") d=$(mdir "$name") ld=$(layer_dir "$name")
   snap_migrate "$name"
   [[ ! -s "$d/layer" ]] || parent=$(cat "$d/layer")
   id="$snap-$(date -u +%Y%m%dT%H%M%S)-$$-$RANDOM"
+  # the files qemu writes now: the machine's, or the newest overlays of a snapshot taken running
+  src=$(disk_dir "$name")
   qmp_do "$sock" '{"execute":"query-block"}' || { warn "$name: query-block: $QMP_ERR"; return 1; }
   blocks=$(tail -n1 <<< "$QMP_OUT")
   # each qcow2 disk's drive: the system disk is virtio0 (disk0 beside extra disks, or with a
   # seed), an extra disk xdisk-<name> (qemu.sh). Its node is the top one, whatever qemu calls it
-  for f in "$d/disk.qcow2" "$d"/disk-*.qcow2; do
+  for f in "$src/disk.qcow2" "$src"/disk-*.qcow2; do
     [[ -f "$f" ]] || continue
-    if [[ "$f" == "$d/disk.qcow2" ]]; then devs="disk0 virtio0" l="$ld/$id.qcow2"
+    if [[ "$f" == "$src/disk.qcow2" ]]; then devs="disk0 virtio0" l="$ld/$id.qcow2"
     else n=${f##*/disk-}; n=${n%.qcow2}; devs="xdisk-$n" l="$ld/$id+$n.qcow2"
     fi
     node="" size=""
@@ -296,13 +348,16 @@ snap_freeze_live() {
     [[ -n "$node" && -n "$size" ]] || { warn "$name: qemu has no drive for ${f##*/}"; return 1; }
     tag="pmm$(date +%s)$RANDOM${#files[@]}"
     files+=("$f") layers+=("$l") nodes+=("$node") sizes+=("$size") tags+=("$tag")
-    adds+=("{\"execute\":\"blockdev-add\",\"arguments\":{\"driver\":\"qcow2\",\"node-name\":\"$tag\",\"file\":{\"driver\":\"file\",\"filename\":$(json_str "$f")},\"backing\":null}}")
+    news+=("$d/live/$id/${f##*/}")
+    adds+=("{\"execute\":\"blockdev-add\",\"arguments\":{\"driver\":\"qcow2\",\"node-name\":\"$tag\",\"file\":{\"driver\":\"file\",\"filename\":$(json_str "$d/live/$id/${f##*/}")},\"backing\":null}}")
     acts+=("{\"type\":\"blockdev-snapshot\",\"data\":{\"node\":$(json_str "$node"),\"overlay\":\"$tag\"}}")
   done
-  mkdir -p "$ld"
+  mkdir -p "$ld" "$d/live/$id"
+  # the layer is a second name of the file qemu has open (a hard link, never a move: qemu
+  # reopens it by its own name), the overlay a new file of its own
   for i in "${!files[@]}"; do
-    mv "${files[$i]}" "${layers[$i]}" &&
-      qemu-img create -q -f qcow2 -u -b "${layers[$i]}" -F qcow2 "${files[$i]}" "${sizes[$i]}" || { ok=false; break; }
+    ln "${files[$i]}" "${layers[$i]}" &&
+      qemu-img create -q -f qcow2 -u -b "${layers[$i]}" -F qcow2 "${news[$i]}" "${sizes[$i]}" || { ok=false; break; }
   done
   if $ok && ! qmp_do "$sock" "${adds[@]}" "{\"execute\":\"transaction\",\"arguments\":{\"actions\":[$(IFS=,; echo "${acts[*]}")]}}"; then
     warn "$name: $QMP_ERR"
@@ -310,13 +365,13 @@ snap_freeze_live() {
   fi
   if ! $ok; then
     for tag in "${tags[@]}"; do qmp_do "$sock" "{\"execute\":\"blockdev-del\",\"arguments\":{\"node-name\":\"$tag\"}}" || true; done
-    for i in "${!files[@]}"; do
-      [[ -f "${layers[$i]}" ]] || continue
-      rm -f "${files[$i]}"
-      mv "${layers[$i]}" "${files[$i]}"
-    done
+    # the disks were never touched: their second names and the overlays go
+    rm -f "${layers[@]}"
+    rm -rf "${d:?}/live/$id"
+    rmdir "$d/live" 2>/dev/null || true
     return 1
   fi
+  printf '%s\n' "$id" > "$d/live/current"
   SNAP_ID="$id"
   SNAP_DIR="$(snap_dir "$name")/$snap"
   rm -rf "$SNAP_DIR"

@@ -62,6 +62,8 @@ mach_stop() {
   name_dir_rm "$PMM_STATE_HOME/run" "$name"
   rm -f "$(mach_sock "$name")" "$(mach_ga "$name")" "$(qemu_serial_sock "$(mach_sock "$name")")"
   ssh_config_write
+  # a snapshot taken running left its disks under live/: theirs again now qemu is gone
+  disk_settle "$name"
 }
 
 # --- create -------------------------------------------------------------------------------------
@@ -394,6 +396,8 @@ _up_qemu() {
   local d arch user sshkey cpus mem port sock r p tag vars host m kind="" blank=false vnc host_dir guest ro seed
   local -a first=() later=()
   d=$(mdir "$name")
+  # one that stopped by itself (a crash, the host's reboot) after a snapshot taken running
+  disk_settle "$name"
   [[ -f "$d/disk.qcow2" ]] || anfs_die_next "pmm reset $name" "$name has no disk"
   arch=$(state_get "$name" .arch)
   qemu_accel_warn "$arch"
@@ -632,6 +636,7 @@ cmd_down() {
       mach_stop "$M_NAME"
     else
       echo "$M_NAME is not running"
+      disk_settle "$M_NAME"
     fi
     mach_gone_if_rm "$M_NAME"
   done
@@ -716,7 +721,7 @@ cmd_show() {
     if [[ "$backend" == tart ]]; then
       anfs_field vm "$(tart_vm "$name")" tart
     else
-      anfs_field disk "$(mdir "$name")/disk.qcow2" "$(file_size "$(mdir "$name")/disk.qcow2")"
+      anfs_field disk "$(disk_dir "$name")/disk.qcow2" "$(file_size "$(disk_dir "$name")/disk.qcow2")"
     fi
     anfs_field created "$(state_get "$name" .created_at)"
   fi

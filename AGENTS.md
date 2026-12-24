@@ -863,18 +863,27 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   move at the machine's next snapshot command (`snap_migrate`); a rename (`mach_rename`)
   re-points the moved chain's paths (`snap_repath`, `qemu-img rebase -u`).
 - **A running qemu machine is stopped for a snapshot and started again** (pmm 0.18.1, anfs-zi1pp):
-  the running path below is OFF unless `PMM_SNAPSHOT_LIVE=1` (`snap_live_ok`), because on node2 it
-  corrupted nested guests' disks (after the `transaction` qemu read the moved disk by its old
-  filename, the new empty overlay). It stays opt-in until fixed and proven on a real host. The
-  running path (pmm 0.18, anfs-74nh), when opted in:
-  `snap_freeze_live`: QMP `stop` (drains and flushes), each qcow2 disk moved to its layer and a new
-  overlay put at its path with `qemu-img create -u` (qemu holds the disk's lock; the size is
-  `query-block`'s), then `blockdev-add` of each overlay (`backing: null`) and one `transaction` of
-  `blockdev-snapshot`s, then `cont`. The overlay's header names the layer, as an offline one's does,
-  so the next boot reads the same chain; a raw extra disk is copied while paused. The drives are
-  found by device (`virtio0`/`disk0`, `xdisk-<name>`): after a switch `query-block`'s `file` is a
-  `json:` string. A failed switch puts every file back (`blockdev-del`, the moves undone) and
-  resumes. What is saved is crash-consistent; `--stop` shuts down and starts again for a clean disk,
+  the running path below is OFF unless `PMM_SNAPSHOT_LIVE=1` (`snap_live_ok`). 0.18's path
+  corrupted nested guests' disks on node2: it moved the open disk to its layer and put the overlay
+  at its name, and `blockdev-snapshot` reopens the old top read-only **by its file name**, so qemu
+  read the new empty overlay as the old disk. Fixed (anfs-zi1pp): **no file qemu has open is
+  renamed while it runs**; proven on a plain qemu (snapshot-project.bats, "a real qemu": `-M none`,
+  writes and reads through HMP `qemu-io`, which fails on 0.18's path). It stays opt-in until a
+  nested guest on a real host proves it (the person's, on node2). The running path (pmm 0.18,
+  anfs-74nh), when opted in:
+  `snap_freeze_live`: QMP `stop` (drains and flushes), each qcow2 disk given its layer's name as a
+  second name (`ln`: a hard link, nothing moved or copied) and a new overlay made at
+  `live/<id>/<disk>` in the machine's directory with `qemu-img create -u` (qemu holds the disk's
+  lock; the size is `query-block`'s), then `blockdev-add` of each overlay (`backing: null`) and one
+  `transaction` of `blockdev-snapshot`s, then `cont`; `live/current` names the newest (a second
+  running snapshot takes its files from there, `disk_dir`). The overlay's header names the layer,
+  as an offline one's does; a raw extra disk is copied while paused. Once qemu is gone,
+  `disk_settle` (mach_stop, down of one not running, `_up_qemu`, an offline snapshot, a rename)
+  makes the newest overlay `disk.qcow2` again, pointed at its layer (`rebase -u`), and drops
+  `live/`; every name it drops must be a layer's too (two names), or it changes nothing and says
+  so. The drives are found by device (`virtio0`/`disk0`, `xdisk-<name>`): after a switch
+  `query-block`'s `file` is a `json:` string. A failed switch takes the second names and the
+  overlays away (`blockdev-del`; the disks were never touched) and resumes. What is saved is crash-consistent; `--stop` shuts down and starts again for a clean disk,
   as does a tart machine or one without a QMP socket or socat (`snap_live_ok`). `qmp_do` (qemu.sh)
   is one QMP session of several commands, failing on an error reply.
 - **A project's snapshot** (anfs-74nh, anfs-j0v8's G4: a lab's checkpoint): `pmm snapshot create

@@ -174,6 +174,8 @@ project_adopt() {
 mach_rename() {
   local old="$1" new="$2" vm net bridge mac addr i
   local -a vms=() moved=()
+  # its disks at their names first: what snap_repath points again at the layers' new paths
+  [[ "$(state_get "$old" .backend)" == tart ]] || disk_settle "$old"
   if [[ "$(state_get "$old" .backend)" == tart ]]; then
     # The machine and its snapshots move together or not at all: a snapshot left under the old
     # name would be one the new name does not list

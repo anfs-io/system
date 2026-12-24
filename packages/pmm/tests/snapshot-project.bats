@@ -48,6 +48,9 @@ teardown() {
 }
 
 disk() { echo "$PMM_DATA_HOME/machines/app/$1/disk.qcow2"; }
+# the file a machine snapshotted running writes until it is stopped (live/<id>/, anfs-zi1pp)
+live() { echo "$PMM_DATA_HOME/machines/app/$1/live/$(cat "$PMM_DATA_HOME/machines/app/$1/live/current")/disk.qcow2"; }
+links() { stat -f %l "$1" 2>/dev/null || stat -c %h "$1"; }
 snap() { echo "$PMM_DATA_HOME/snapshots/app/$1/$2/disk.qcow2"; }
 put() { qemu-io -f qcow2 -c "write -q -P $2 $3 64k" "$1" >/dev/null; }
 has() {
@@ -131,19 +134,29 @@ EOF
   # the order: both paused before any disk was switched, both resumed after
   qmp=$(tail -n +"$n" "$PMM_CALLS" | grep '^qmp' | grep -v 'qmp_capabilities\|overlay' | awk '{ print $2 ":" $3 }' | paste -sd' ' -)
   [ "$qmp" = "db.app:stop web.app:stop db.app:query-block db.app:blockdev-add db.app:transaction web.app:query-block web.app:blockdev-add web.app:transaction db.app:cont web.app:cont" ]
-  # the overlay qemu was given stands on the layer the disk was moved to, moved not copied
-  [ "$(readlink -f "$(snap web s1)")" = "$(readlink -f "$(backing "$(disk web)")")" ]
+  # the overlay qemu was given is a new file, live/<id>/, on the layer; the layer is the disk
+  # under a second name: never moved, never copied (qemu reopens the old top by its name)
+  [ "$(readlink -f "$(snap web s1)")" = "$(readlink -f "$(backing "$(live web)")")" ]
   grep -q "^qmp web.app overlay $(basename "$(readlink -f "$(snap web s1)")")$" "$PMM_CALLS"
   [ "$(inode "$(readlink -f "$(snap web s1)")")" = "$before" ]
+  [ "$(inode "$(disk web)")" = "$before" ] && [ "$(links "$(disk web)")" = 2 ]
   [ "$(cat "$PMM_DATA_HOME/machines/app/web/layer").qcow2" = "$(basename "$(readlink -f "$(snap web s1)")")" ]
-  [ "$(qemu-img info --output=json "$(disk web)" | yq -p json -r '.["virtual-size"]')" = 4194304 ]
-  has "$(disk web)" 0xbb 0
-  has "$(disk web)" 0x01 64k
+  [ "$(qemu-img info --output=json "$(live web)" | yq -p json -r '.["virtual-size"]')" = 4194304 ]
+  has "$(live web)" 0xbb 0
+  has "$(live web)" 0x01 64k
   has "$(snap db s1)" 0xaa 0
-  qemu-img check -q "$(disk db)"
+  qemu-img check -q "$(live db)"
   run cli_run "snapshot list" --all
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf 's1\tdb web\t-')" ]
+  # down: the overlay is the disk again, on the layer; the old name was the layer's second one
+  cli_run down >/dev/null
+  [ ! -e "$PMM_DATA_HOME/machines/app/web/live" ]
+  [ "$(inode "$(disk web)")" != "$before" ]
+  [ "$(readlink -f "$(backing "$(disk web)")")" = "$(readlink -f "$(snap web s1)")" ]
+  [ "$(links "$(readlink -f "$(snap web s1)")")" = 1 ]
+  has "$(disk web)" 0xbb 0
+  qemu-img check -q "$(disk web)"
 }
 
 @test "a single running machine with QMP is paused, not restarted; --stop restarts it" {
@@ -172,9 +185,10 @@ EOF
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"none was taken"* && "$output" == *"--all --stop s1"* ]]
-  [ "$(inode "$(disk db)")" = "$before" ]
+  [ "$(inode "$(disk db)")" = "$before" ] && [ "$(links "$(disk db)")" = 1 ]
   [ "$(backing "$(disk db)")" = "$BASE" ]
   has "$(disk db)" 0xaa 0
+  [ ! -e "$PMM_DATA_HOME/machines/app/db/live" ]
   [ ! -e "$PMM_DATA_HOME/snapshots/app/db/s1" ]
   [ ! -e "$PMM_DATA_HOME/snapshots/app/web/s1" ]
   [ -z "$(ls "$PMM_DATA_HOME/snapshots/app/db/.layers" 2>/dev/null)" ]
@@ -182,6 +196,83 @@ EOF
   grep -q '^qmp db.app cont' "$PMM_CALLS"
   grep -q '^qmp web.app cont' "$PMM_CALLS"
   mach_running app/web
+}
+
+# The real qemu: its block layer only (-M none: no CPU, no guest, no network), its disk the
+# machine's, written and read through qemu (HMP qemu-io) as a guest would. 0.18's path fails
+# here: after the switch qemu read the new empty overlay as the old disk (anfs-zi1pp)
+@test "a real qemu: what was written before a running snapshot reads back after it, through qemu; two in a row; down settles; reset brings each back" {
+  local qs so r sock pid out
+  qs=$(type -ap qemu-system-aarch64 | grep -v "/tests/stubs/" | head -n 1 || true)
+  so=$(type -ap socat | grep -v "/tests/stubs/" | head -n 1 || true)
+  [[ -n "$qs" && -n "$so" ]] || skip "qemu-system-aarch64 and socat are not installed"
+  ln -s "$so" "$REAL/socat"
+  [ "$(command -v socat)" = "$REAL/socat" ]
+  r=$(run_dir app/web) sock=$(mach_sock app/web)
+  kill "$(cat "$r/pid")"
+  rm -f "$sock"
+  put "$(disk web)" 0xbb 0
+  "$qs" -M none -nodefaults -display none -S -drive "file=$(disk web),format=qcow2,if=none,id=disk0" \
+    -qmp "unix:$sock,server=on,wait=off" -daemonize -pidfile "$r/pid"
+  pid=$(cat "$r/pid")
+  mach_running app/web
+  io() {
+    out=$(printf '{"execute":"qmp_capabilities"}\n{"execute":"human-monitor-command","arguments":{"command-line":"qemu-io disk0 \\"%s\\""}}\n' "$1" |
+      socat -t5 - "UNIX-CONNECT:$sock" | tr -d '\r' | grep '^{"return"' | tail -n 1)
+    [ "$out" = '{"return": ""}' ] || { echo "qemu-io $1: $out"; return 1; }
+  }
+  io "write -P 0xcc 64k 64k"           # the guest writes after the layer below (the build)
+  before=$(inode "$(disk web)")
+  run cli_run "snapshot create" app/web s1
+  echo "$output"
+  [ "$status" -eq 0 ]
+  io "read -P 0xcc 64k 64k"
+  io "read -P 0xbb 0 64k"
+  io "write -P 0xdd 128k 64k"
+  run cli_run "snapshot create" app/web s2
+  [ "$status" -eq 0 ]
+  io "read -P 0xcc 64k 64k"
+  io "read -P 0xdd 128k 64k"
+  io "write -P 0xee 192k 64k"
+  # nothing qemu opened was renamed: the disk is s1's layer, under its own name still
+  [ "$(inode "$(disk web)")" = "$before" ]
+  [ "$(inode "$(readlink -f "$(snap web s1)")")" = "$before" ]
+  printf '{"execute":"qmp_capabilities"}\n{"execute":"quit"}\n' | socat -t5 - "UNIX-CONNECT:$sock" >/dev/null
+  wait_exit "$pid" 10
+  run cli_run down app/web
+  [ "$status" -eq 0 ]
+  [ ! -e "$PMM_DATA_HOME/machines/app/web/live" ]
+  [ "$(readlink -f "$(backing "$(disk web)")")" = "$(readlink -f "$(snap web s2)")" ]
+  qemu-img check -q "$(disk web)"
+  has "$(disk web)" 0xbb 0 && has "$(disk web)" 0xcc 64k && has "$(disk web)" 0xdd 128k && has "$(disk web)" 0xee 192k
+  cli_run reset -y app/web s1 >/dev/null
+  has "$(disk web)" 0xbb 0 && has "$(disk web)" 0xcc 64k && has "$(disk web)" 0x01 128k
+  cli_run reset -y app/web s2 >/dev/null
+  has "$(disk web)" 0xcc 64k && has "$(disk web)" 0xdd 128k && has "$(disk web)" 0x01 192k
+}
+
+@test "a machine stopped by itself after a running snapshot is settled at its next up; a name that is no layer's is never dropped" {
+  qmp_fake
+  put "$(disk web)" 0xbb 0
+  cli_run "snapshot create" app/web s1 >/dev/null
+  [ -f "$(live web)" ]
+  kill "$(cat "$(run_dir app/web)/pid")"
+  sleep 0.2
+  not mach_running app/web
+  # a disk.qcow2 with one name only (not the layer's): left as it is, and said
+  cp "$(disk web)" "$T/disk.keep"
+  rm "$(disk web)" && cp "$T/disk.keep" "$(disk web)"
+  run cli_run up app/web
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"disk.qcow2 is no layer's (one name only)"* ]]
+  [ -f "$(live web)" ]
+  rm "$(disk web)" && ln "$(readlink -f "$(snap web s1)")" "$(disk web)"
+  run cli_run up app/web
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ ! -e "$PMM_DATA_HOME/machines/app/web/live" ]
+  [ "$(readlink -f "$(backing "$(disk web)")")" = "$(readlink -f "$(snap web s1)")" ]
+  has "$(disk web)" 0xbb 0
 }
 
 @test "0.18.1: the running path is off unless PMM_SNAPSHOT_LIVE=1" {
