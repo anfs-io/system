@@ -68,14 +68,24 @@ mach_stop() {
 
 # Apple allows PMM_MACOS_LIMIT (2) macOS guests running at once, whoever started them. Refuse
 # before anything is cloned or booted, naming what is up.
+# Which are up needs tart's full listing, which fails while a guest has its disk open (_tart_names):
+# then pmm cannot count them, says so, and goes on (tart run itself refuses one too many).
 macos_limit() {
-  local name="$1" vm
+  local name="$1" vm list err msg
   local -a up=()
+  err=$(mktemp)
+  if ! list=$(tart list --source local --format json 2>"$err"); then
+    msg=$(grep -m1 . "$err" || true)
+    rm -f "$err"
+    warn "could not count the macOS guests that are up (tart list failed${msg:+: $msg}); going on: Apple allows $PMM_MACOS_LIMIT at once"
+    return 0
+  fi
+  rm -f "$err"
   while IFS= read -r vm; do
     [[ -n "$vm" && "$vm" != "$(tart_vm "$name")" ]] || continue
     [[ "$(tart get "$vm" --format json 2>/dev/null | yq -p json -o yaml -r '.OS // "darwin"' 2>/dev/null || echo darwin)" == darwin ]] || continue
     up+=("${vm#pmm-}")
-  done < <(tart list --format json 2>/dev/null | yq -p json -o yaml -r '.[] | select(.Source == "local" and .Running == true) | .Name' 2>/dev/null)
+  done < <(yq -p json -o yaml -r '.[] | select(.Source == "local" and .Running == true) | .Name' <<< "$list" 2>/dev/null)
   (( ${#up[@]} < PMM_MACOS_LIMIT )) ||
     die "macOS runs $PMM_MACOS_LIMIT macOS guests at once and ${#up[@]} are up (${up[*]}); pmm down one first"
 }
@@ -732,7 +742,9 @@ cmd_show() {
       anfs_entry --text "$net $addr $mac" interfaces "$net" "" \
         "address=$([[ "$addr" == "(from the LAN)" ]] || echo "$addr")" "mac=$mac"
     done < <(ifaces_show "$name")
-    mapfile -t items < <(mach_snapshots "$name")
+    local snaps
+    snaps=$(mach_snapshots "$name") || exit 1
+    mapfile -t items < <([[ -z "$snaps" ]] || printf '%s\n' "$snaps")
     anfs_items snapshots ${items[@]+"${items[@]}"}
   fi
   anfs_detail
@@ -745,7 +757,9 @@ mach_delete() {
   mach_running "$name" && mach_stop "$name"
   if [[ "$(state_get "$name" .backend)" == tart ]]; then
     if command -v tart >/dev/null 2>&1; then
-      _tart_names | grep -E "^$(tart_vm "$name")(-snap-.*)?\$" | while read -r vm; do tart delete "$vm" >/dev/null 2>&1 || true; done || true
+      local vms
+      vms=$(tart_machine_vms "$name") || exit 1
+      while read -r vm; do [[ -z "$vm" ]] || tart delete "$vm" >/dev/null 2>&1 || true; done <<< "$vms"
     fi
   else
     ifaces_release "$name"
@@ -835,9 +849,11 @@ _remove_plan() {
     ! mach_running "$name" || echo "  stop     $name (running)"
     if [[ "$(state_get "$name" .backend)" == tart ]]; then
       if command -v tart >/dev/null 2>&1; then
+        local vms
+        vms=$(tart_machine_vms "$name") || exit 1
         while IFS= read -r vm; do
           [[ -z "$vm" ]] || echo "  delete   tart VM $vm"
-        done < <(_tart_names | grep -E "^$(tart_vm "$name")(-snap-.*)?\$" || true)
+        done <<< "$vms"
       fi
     else
       while IFS=$'\t' read -r net bridge mac addr; do

@@ -5,6 +5,19 @@ echo "tart $*" >> "$PMM_CALLS"
 cmd="$1"; shift
 case "$cmd" in
   list)
+    # tart's full listing reads each disk image's size, and fails while a guest has its disk
+    # open; --quiet reads the names only. A test makes them fail with .fail-list, .fail-list-quiet
+    quiet=false
+    for a; do [[ "$a" != --quiet && "$a" != -q ]] || quiet=true; done
+    if $quiet; then
+      [[ ! -e "$TART_STUB/.fail-list-quiet" ]] || { echo "Error: listing failed" >&2; exit 1; }
+      for f in "$TART_STUB"/*; do [[ -f "$f" ]] && basename "$f"; done
+      exit 0
+    fi
+    if [[ -e "$TART_STUB/.fail-list" ]]; then
+      echo "Error: \"image info --plist $HOME/.tart/vms/x/disk.img\" failed with exit code 1: Resource temporarily unavailable" >&2
+      exit 1
+    fi
     first=true
     printf '['
     for f in "$TART_STUB"/*; do

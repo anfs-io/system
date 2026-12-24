@@ -155,6 +155,13 @@ cmd_list() {
       anfs_row "$d$name" "$name" "$name" "$st" "$(state_get "$name" .image)" "$(mach_address "$name")" "$(mach_from "$name")"
     done < <(mach_made)
   } | anfs_sorted | anfs_table
+  # what pmm made in tart's store and lost the record of (a machine removed by hand, a rename
+  # cut short): no command of pmm's reaches them, so they are named
+  local stray
+  if stray=$(tart_unrecorded); then
+    [[ -z "$stray" ]] || warn "tart holds VMs named for machines pmm has no record of: $(paste -sd' ' - <<< "$stray") (tart delete <vm> removes one)"
+  fi
+  return 0
 }
 
 cmd_path() {

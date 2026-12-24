@@ -21,6 +21,10 @@ cmd_implode() {
       [[ -e "$dir" ]] && echo "  directory    $(tilde "$dir")"
     done
   }
+  # tart's listing first: one that fails would stop implode halfway, its VMs left behind
+  if command -v tart >/dev/null 2>&1 && [[ -d "${TART_HOME:-$HOME/.tart}" ]]; then
+    _tart_names >/dev/null
+  fi
   confirm "implode deletes every machine, snapshot and build, and every resource in $(tilde "$PMM_CONFIG_HOME")" "Implode pmm?"
   # each machine's own removal, so that what it reserved on a network goes with it
   while IFS= read -r name; do mach_delete "$name"; done < <(mach_made)
@@ -34,10 +38,13 @@ cmd_implode() {
   [[ -z "$PMM_SSH_CONFIG" ]] || rm -f "$PMM_SSH_CONFIG"
   # tart creates its home on any command; a machine that never ran tart has none to clean
   if command -v tart >/dev/null 2>&1 && [[ -d "${TART_HOME:-$HOME/.tart}" ]]; then
-    _tart_names | grep '^pmm-' | while read -r vm; do
+    local vms
+    vms=$(_tart_names) || exit 1
+    while read -r vm; do
+      [[ "$vm" == pmm-* ]] || continue
       tart stop "$vm" >/dev/null 2>&1 || true
       tart delete "$vm" >/dev/null 2>&1 || true
-    done || true
+    done <<< "$vms"
   fi
   local sock
   sock=$(sock_dir_path) || exit 1

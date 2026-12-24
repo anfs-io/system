@@ -87,3 +87,72 @@ teardown() {
   tart_rm a.b
   [ "$(ls "$TART_STUB" | grep -c '^pmm-image-a')" -eq 2 ]
 }
+
+@test "a machine's VMs by name as text: m.a's are not m.ab's, nor mXa's (anfs-zf0q)" {
+  echo stopped > "$TART_STUB/pmm-m.a"
+  echo stopped > "$TART_STUB/pmm-m.a-snap-s1"
+  echo stopped > "$TART_STUB/pmm-m.ab-snap-s2"
+  echo stopped > "$TART_STUB/pmm-mXa-snap-s3"
+  [ "$(tart_machine_vms a/m | paste -sd' ' -)" = "pmm-m.a pmm-m.a-snap-s1" ]
+}
+
+# anfs-is1v: tart's full listing fails while a guest has its disk open; pmm reads the names with
+# --quiet, and a listing that fails is said, never read as "nothing there"
+@test "while a guest runs (the full listing fails): its snapshots are listed, and up says it cannot count" {
+  cli_run run mac --name m1 --no-start >/dev/null
+  cli_run "snapshot create" m1 s1 >/dev/null
+  touch "$TART_STUB/.fail-list"
+  run cli_run "snapshot list" m1
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *s1* ]]
+  grep -qx "tart list --source local --quiet" "$PMM_CALLS"
+  machine "$PMM_MACHINES_HOME/m2" "image: mac"
+  load_machines
+  run cli_run up m2
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"could not count the macOS guests that are up (tart list failed: Error: \"image info --plist"*"Resource temporarily unavailable); going on"* ]]
+}
+
+@test "a failed tart listing stops snapshot list, remove and reset; nothing is deleted" {
+  cli_run run mac --name m1 --no-start >/dev/null
+  cli_run "snapshot create" m1 s1 >/dev/null
+  touch "$TART_STUB/.fail-list-quiet"
+  run cli_run "snapshot list" m1
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"tart list failed (exit 1): Error: listing failed"* ]]
+  run cli_run "snapshot remove" -y m1 s1
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"tart list failed"* && "$output" != *"no snapshot"* ]]
+  run cli_run reset -y m1 s1
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"tart list failed"* && "$output" != *"no snapshot"* ]]
+  run cli_run remove -y m1
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"tart list failed"* ]]
+  [ -f "$TART_STUB/pmm-m1" ] && [ -f "$TART_STUB/pmm-m1-snap-s1" ]
+  mach_exists m1
+  ANFS_JSON=true run cli_run show m1
+  [ "$status" -ne 0 ]
+  run tart_exists pmm-m1
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"tart list failed"* ]]
+}
+
+@test "list names the tart VMs pmm made for a machine it has no record of (anfs-zf0q)" {
+  cli_run run mac --name m1 --no-start >/dev/null
+  cli_run "snapshot create" m1 s1 >/dev/null
+  echo stopped > "$TART_STUB/pmm-gone.vm-mac"
+  echo stopped > "$TART_STUB/pmm-gone.vm-mac-snap-clean"
+  echo stopped > "$TART_STUB/someone-elses"
+  run cli_run list -a
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"tart holds VMs named for machines pmm has no record of: pmm-gone.vm-mac pmm-gone.vm-mac-snap-clean"* ]]
+  [[ "$output" != *"record of:"*"pmm-m1"* && "$output" != *"record of:"*pmm-image-* && "$output" != *"record of:"*someone-elses* ]]
+  rm "$TART_STUB/pmm-gone.vm-mac" "$TART_STUB/pmm-gone.vm-mac-snap-clean"
+  run cli_run list -a
+  [[ "$output" != *"no record of"* ]]
+}

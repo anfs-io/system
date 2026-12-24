@@ -31,7 +31,7 @@ tart_vm_build() { echo "pmm-image-$1-$2"; }
 # whose name starts with this one's.
 _tart_image_vms() {
   local names vm rest
-  names=$(_tart_names) || true
+  names=$(_tart_names) || return 1
   # the name is compared as text: a . in it is not a pattern's
   while IFS= read -r vm; do
     rest="${vm#"pmm-image-$1-"}"
@@ -40,18 +40,59 @@ _tart_image_vms() {
   return 0
 }
 
+# The VMs in tart's own store, one per line. --quiet: the names alone, which tart reads without
+# looking at the disks; the full listing asks each disk image for its size, and fails while a
+# guest has its disk open ("image info --plist ... Resource temporarily unavailable"). A failed
+# listing is never read as an empty one: it dies, saying what tart said. Callers read it whole
+# (names=$(_tart_names) || exit 1), never through a pipe, whose failure pipefail's `|| true` hides
 _tart_names() {
-  tart list --format json 2>/dev/null | yq -p json -o yaml -r '.[] | select(.Source == "local") | .Name' 2>/dev/null
+  local err out rc=0
+  err=$(mktemp)
+  out=$(tart list --source local --quiet 2>"$err") || rc=$?
+  if (( rc )); then
+    local msg
+    msg=$(grep -m1 . "$err" || true)
+    rm -f "$err"
+    die "tart list failed (exit $rc)${msg:+: $msg}"
+  fi
+  rm -f "$err"
+  [[ -z "$out" ]] || printf '%s\n' "$out"
 }
 # The names are read whole first: grep -q leaves at its first match, and under pipefail a writer
-# cut short by that would make the answer "no"
+# cut short by that would make the answer "no". A failed listing is no answer: pmm stops
 tart_exists() {
   local names
-  names=$(_tart_names) || true
-  grep -qx "$1" <<< "$names"
+  names=$(_tart_names) || exit 1
+  grep -qx -- "$1" <<< "$names"
 }
-_tart_state() {
-  tart list --format json 2>/dev/null | yq -p json -o yaml -r ".[] | select(.Name == \"$1\") | .State" 2>/dev/null
+
+# The VMs of <machine>: pmm-<flat> and its snapshots' clones, pmm-<flat>-snap-<snapshot>, one per
+# line (compared as text: a . in the name is not a pattern's)
+tart_machine_vms() {
+  local names vm base
+  base=$(tart_vm "$1")
+  names=$(_tart_names) || return 1
+  while IFS= read -r vm; do
+    [[ "$vm" == "$base" || "$vm" == "$base-snap-"?* ]] && echo "$vm"
+  done <<< "$names"
+  return 0
+}
+
+# The VMs tart holds that are named for a machine pmm has no record of: pmm-<flat>[-snap-<s>]
+# whose <flat> is no made machine's (an image's builds, pmm-image-*, are the images'). Each one
+# a line. Nothing when tart is not here or has never run
+tart_unrecorded() {
+  command -v tart >/dev/null 2>&1 && [[ -d "${TART_HOME:-$HOME/.tart}" ]] || return 0
+  local names vm base n
+  local -A known=()
+  names=$(_tart_names) || return 1
+  while IFS= read -r n; do [[ -z "$n" ]] || known[$(tart_vm "$n")]=1; done < <(mach_made)
+  while IFS= read -r vm; do
+    [[ "$vm" == pmm-?* && "$vm" != pmm-image-* ]] || continue
+    base="${vm%%-snap-*}"
+    [[ -n "${known[$base]:-}" ]] || echo "$vm"
+  done <<< "$names"
+  return 0
 }
 
 # The bootstrap account of <id>'s root image: sets BOOT_USER, BOOT_PW
@@ -292,9 +333,15 @@ tart_build() {
   local keep=""
   [[ -z "$parent" || "$(img_name "$parent")" != "$name" ]] ||
     keep=$(tart_vm_build "$name" "$(meta_get "$(img_bname "$parent")" "$arch" .cache_key)")
-  _tart_image_vms "$name" | while read -r s; do
-    [[ "$s" == "$built" || "$s" == "$keep" || "$s" == *-building || "$s" == *-test ]] || tart delete "$s" >/dev/null 2>&1 || true
-  done || true
+  # the build is made: a listing that fails here keeps the old ones, and says so
+  local vms
+  if vms=$(_tart_image_vms "$name"); then
+    while read -r s; do
+      [[ -z "$s" || "$s" == "$built" || "$s" == "$keep" || "$s" == *-building || "$s" == *-test ]] || tart delete "$s" >/dev/null 2>&1 || true
+    done <<< "$vms"
+  else
+    warn "$name's superseded tart builds are kept (pmm image remove takes them later)"
+  fi
   meta_write_build "$id" "$arch" "$key" "$parent"
   meta_set "$bname" "$arch" '.disk = strenv(v)' "$built"
   echo "Built $id (tart) in $(( $(date +%s) - start ))s: $built"
@@ -350,8 +397,9 @@ tart_test() {
 tart_rm() {
   # tart creates its home on any command; a machine that never ran tart has none to clean
   [[ -d "${TART_HOME:-$HOME/.tart}" ]] || return 0
-  local name="$1" vm
+  local name="$1" vm vms
   command -v tart >/dev/null || return 0
-  _tart_image_vms "$name" | while read -r vm; do [[ -z "$vm" ]] || tart delete "$vm" >/dev/null 2>&1 || true; done || true
+  vms=$(_tart_image_vms "$name") || exit 1
+  while read -r vm; do [[ -z "$vm" ]] || tart delete "$vm" >/dev/null 2>&1 || true; done <<< "$vms"
 }
 

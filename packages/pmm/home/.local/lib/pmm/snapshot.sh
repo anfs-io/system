@@ -84,13 +84,23 @@ mach_snapshots() {
   local d
   if [[ "$(state_get "$1" .backend)" == tart ]]; then
     command -v tart >/dev/null 2>&1 || return 0
-    _tart_names | sed -n "s/^$(tart_vm "$1")-snap-//p" || true
+    local vms vm base
+    base="$(tart_vm "$1")-snap-"
+    vms=$(tart_machine_vms "$1") || return 1
+    while IFS= read -r vm; do [[ "$vm" != "$base"* ]] || echo "${vm#"$base"}"; done <<< "$vms"
     return 0
   fi
   for d in "$(snap_dir "$1")"/*/; do
     [[ -f "${d}disk.qcow2" ]] && basename "$d"
   done
   return 0
+}
+
+# True when <name> has the snapshot <snap>; a listing that failed (tart's) stops pmm, not "no"
+snap_has() {
+  local snaps
+  snaps=$(mach_snapshots "$1") || exit 1
+  grep -qx -- "$2" <<< "$snaps"
 }
 
 layer_dir() { echo "$(snap_dir "$1")/.layers"; }
@@ -377,12 +387,14 @@ cmd_snapshot_list() {
     snap_project
     local -A has=()
     local -a order=()
+    local snaps
     for i in "${!SNAP_NAMES[@]}"; do
+      snaps=$(mach_snapshots "${SNAP_NAMES[$i]}") || exit 1
       while IFS= read -r snap; do
         [[ -n "$snap" ]] || continue
         [[ -n "${has[$snap]+set}" ]] || order+=("$snap")
         has[$snap]="${has[$snap]:+${has[$snap]} }${SNAP_SPECS[$i]}"
-      done < <(mach_snapshots "${SNAP_NAMES[$i]}")
+      done <<< "$snaps"
     done
     for snap in ${order[@]+"${order[@]}"}; do
       local missing=""
@@ -396,10 +408,12 @@ cmd_snapshot_list() {
   [[ $# -ge 1 ]] || cli_usage_err "a machine, or --all for the project's"
   mach_find "$1"
   name="$M_NAME"
+  local snaps
+  snaps=$(mach_snapshots "$name") || exit 1
   while IFS= read -r snap; do
     [[ -n "$snap" ]] || continue
     anfs_row "$snap" "$(state_get "$name" .key "$(snap_dir "$name")/$snap/state.yml")"
-  done < <(mach_snapshots "$name") | anfs_table
+  done <<< "$snaps" | anfs_table
 }
 
 # `pmm snapshot create [--stop] <machine> [name]`: save the machine's disk. A running qemu machine
@@ -544,7 +558,7 @@ cmd_snapshot_remove() {
   local name snap="$2"
   mach_find "$1"
   name="$M_NAME"
-  grep -qx "$snap" <<< "$(mach_snapshots "$name")" || anfs_die_next "pmm snapshot list $name" "$name has no snapshot '$snap'"
+  snap_has "$name" "$snap" || anfs_die_next "pmm snapshot list $name" "$name has no snapshot '$snap'"
   # the plan: -n's, and before the question
   if plan_dry || ! ${CLI_OPT[yes]:-false}; then
     plan_head "$(plan_cmd "$@")"
@@ -639,7 +653,7 @@ cmd_reset() {
   snap="${2:-}"
   mach_find "$1"
   name="$M_NAME" id="$M_ID"
-  [[ -z "$snap" ]] || grep -qx "$snap" <<< "$(mach_snapshots "$name")" || anfs_die_next "pmm snapshot list $name" "$name has no snapshot '$snap'"
+  [[ -z "$snap" ]] || snap_has "$name" "$snap" || anfs_die_next "pmm snapshot list $name" "$name has no snapshot '$snap'"
   [[ -n "$snap" || -n "$id" ]] || die "$name's resource is gone: it can only be reset to a snapshot"
   # the plan: -n's, and before the question
   if plan_dry || ! ${CLI_OPT[yes]:-false}; then
@@ -663,7 +677,7 @@ reset_all() {
   local -a stopping=() restart=()
   snap_project
   for i in "${!SNAP_NAMES[@]}"; do
-    grep -qx "$snap" <<< "$(mach_snapshots "${SNAP_NAMES[$i]}")" || missing+="${missing:+, }${SNAP_SPECS[$i]}"
+    snap_has "${SNAP_NAMES[$i]}" "$snap" || missing+="${missing:+, }${SNAP_SPECS[$i]}"
   done
   [[ -z "$missing" ]] || anfs_die_next "pmm snapshot list --all" "not every machine has the snapshot '$snap': $missing"
   # the plan: -n's, and before the question

@@ -177,7 +177,9 @@ mach_rename() {
   if [[ "$(state_get "$old" .backend)" == tart ]]; then
     # The machine and its snapshots move together or not at all: a snapshot left under the old
     # name would be one the new name does not list
-    mapfile -t vms < <(_tart_names | grep -E "^$(tart_vm "$old")(-snap-.*)?\$" || true)
+    local list
+    list=$(tart_machine_vms "$old") || exit 1
+    mapfile -t vms <<< "$list"
     for vm in ${vms[@]+"${vms[@]}"}; do
       [[ -n "$vm" ]] || continue
       if ! tart rename "$vm" "$(tart_vm "$new")${vm#"$(tart_vm "$old")"}" >/dev/null; then
