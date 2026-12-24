@@ -53,12 +53,12 @@ command -v anfs >/dev/null 2>&1 || return 0
 anfs() {
   local _anfs_tool=""
   case "${1:-}" in
-    package|ppm) _anfs_tool=ppm ;;
-    container|pcm) _anfs_tool=pcm ;;
-    machine|pmm) _anfs_tool=pmm ;;
-    skill|psm) _anfs_tool=psm ;;
-    space|wsm) _anfs_tool=wsm ;;
-    stack|stm) _anfs_tool=stm ;;
+    package) _anfs_tool=ppm ;;
+    container) _anfs_tool=pcm ;;
+    machine) _anfs_tool=pmm ;;
+    skill) _anfs_tool=psm ;;
+    space) _anfs_tool=wsm ;;
+    stack) _anfs_tool=stm ;;
     iso) _anfs_tool=iso ;;
   esac
   if [ -n "$_anfs_tool" ] && command -v "$_anfs_tool" >/dev/null 2>&1; then
@@ -74,7 +74,7 @@ anfs() {
   fi
   command anfs "$@"
   local ret=$?
-  if [ $ret -eq 0 ] && { [ "${1:-}" = source ] || [ "${1:-}" = src ]; } && { [ "${2:-}" = update ] || [ "${2:-}" = install ]; }; then
+  if [ $ret -eq 0 ] && [ "${1:-}" = source ] && { [ "${2:-}" = pull ] || [ "${2:-}" = install ]; }; then
     command -v _ppm_shell_reload >/dev/null 2>&1 && _ppm_shell_reload
   fi
   return $ret

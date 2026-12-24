@@ -73,8 +73,8 @@ evdata() {
 
 # --- add ----------------------------------------------------------------------------------------
 
-@test "add: clones the .anfs at once, links its organization.yml, clones the sources it declares" {
-  run A organization add acme
+@test "create: clones the .anfs at once, links its organization.yml, clones the sources it declares" {
+  run A organization create acme
   [ "$status" -eq 0 ]
   [[ "$output" == *"Added organisation acme"* ]]
   [ -d "$S/acme/anfs/.git" ]
@@ -88,65 +88,65 @@ evdata() {
   [ "$(yq -r '.organizations.acme.sources.tools.origin' <(A organization show acme --json))" = tools ]
 }
 
-@test "add: <origin> written only when it differs; --resolve and --priority" {
-  run A organization add lgat lgat-io --resolve auto --priority 2
+@test "create: <origin> written only when it differs; --resolve and --priority" {
+  run A organization create lgat lgat-io --resolve auto --priority 2
   [ "$status" -eq 0 ]
   [ "$(yq -o json -I0 '.organizations.lgat' "$LIST")" = '{"origin":"lgat-io","resolve":"auto","priority":2}' ]
   [ -d "$S/lgat/anfs/.git" ]
   [ -L "$ODIR/lgat.yml" ]
-  run A organization add acme acme
+  run A organization create acme acme
   [ "$status" -eq 0 ]
   [ "$(yq -o json -I0 '.organizations.acme' "$LIST")" = '{}' ]
-  run A organization add bad --resolve sometimes
+  run A organization create bad --resolve sometimes
   [ "$status" -eq 64 ]
-  run A organization add bad --priority 0
+  run A organization create bad --priority 0
   [ "$status" -eq 64 ]
-  run A organization add local
+  run A organization create local
   [ "$status" -eq 64 ]
   # the words the ui keeps at the top of its URLs (anfs-ky0g6): /admin, /help, /new, ...
-  run A organization add admin
+  run A organization create admin
   [ "$status" -eq 64 ]
   [[ "$output" == *"a word the ui keeps: about, admin, commands"* ]]
-  run A organization add help
+  run A organization create help
   [ "$status" -eq 64 ]
   [ "$(yq -r '.organizations | has("admin") or has("help")' "$LIST")" = false ]
-  run A organization add 'a/b'
+  run A organization create 'a/b'
   [ "$status" -eq 64 ]
 }
 
-@test "add: an organisation that calls itself otherwise is refused, its entry taken off again" {
+@test "create: an organisation that calls itself otherwise is refused, its entry taken off again" {
   # maxcole's organization.yml says name: roteoh
-  run A organization add maxcole
+  run A organization create maxcole
   [ "$status" -ne 0 ]
   [[ "$output" == *"calls itself 'roteoh'"* ]]
   [ "$(yq -r '.organizations | has("maxcole")' "$LIST")" = false ]
   [ ! -e "$ODIR/maxcole.yml" ]
   # named as it names itself, it is added
-  run A organization add roteoh maxcole
+  run A organization create roteoh maxcole
   [ "$status" -eq 0 ]
   [ "$(yq -o json -I0 '.organizations.roteoh' "$LIST")" = '{"origin":"maxcole"}' ]
   [ -L "$ODIR/roteoh.yml" ]
   # with no name: its GitHub owner is its name; no organization.yml, nothing linked
-  run A organization add other plain
+  run A organization create other plain
   [ "$status" -ne 0 ]
   [[ "$output" == *"calls itself 'plain'"* ]]
   [ "$(yq -r '.organizations | has("other")' "$LIST")" = false ]
-  run A organization add plain
+  run A organization create plain
   [ "$status" -eq 0 ]
   [ -d "$S/plain/anfs/.git" ]
   [ ! -e "$ODIR/plain.yml" ]
 }
 
-@test "add: one already there is refused, the tool's own too; one repository is one organisation" {
-  A organization add acme >/dev/null
-  run A organization add acme
+@test "create: one already there is refused, the tool's own too; one repository is one organisation" {
+  A organization create acme >/dev/null
+  run A organization create acme
   [ "$status" -ne 0 ]
   [[ "$output" == *"on this machine's list already"* ]]
-  run A organization add anfs
+  run A organization create anfs
   [ "$status" -ne 0 ]
   [[ "$output" == *"the tool's own"* ]]
   [ "$(yq -r '.organizations | has("anfs")' "$LIST")" = false ]
-  run A organization add other acme
+  run A organization create other acme
   [ "$status" -ne 0 ]
   [[ "$output" == *"one repository is one source"* ]]
 }
@@ -154,7 +154,7 @@ evdata() {
 # --- remove -------------------------------------------------------------------------------------
 
 @test "remove: the entry and its link go, the checkouts are left; the tool's own stays, an override of it goes" {
-  A organization add acme >/dev/null
+  A organization create acme >/dev/null
   run A organization remove -y acme
   [ "$status" -eq 0 ]
   [ "$(yq -r '.organizations | has("acme")' "$LIST")" = false ]
@@ -167,7 +167,7 @@ evdata() {
   run A organization remove -y anfs
   [ "$status" -ne 0 ]
   [[ "$output" == *"the tool's own"* ]]
-  A organization set anfs priority 5 >/dev/null
+  A organization update anfs priority=5 >/dev/null
   [ "$(yq -o json -I0 '.organizations.anfs' "$LIST")" = '{"priority":5}' ]
   run A organization remove -y anfs
   [ "$status" -eq 0 ]
@@ -193,7 +193,7 @@ evdata() {
   [ "$(yq -p json -o json -I0 '.[4] | [.priority, .ui, .resolve, .layer, .origin, .sources]' <<< "$output")" = '[null,false,"auto","default","anfs-io",["anfs","kernel","extensions"]]' ]
   # the tool's own with a priority of this machine's goes ahead of the unnumbered; a tie goes to
   # the machine's own
-  A organization set anfs priority 1 >/dev/null
+  A organization update anfs priority=1 >/dev/null
   [ "$(A organization list --json | yq -p json -r '[.[].organization] | join(" ")')" = "gamma anfs beta zeta alpha" ]
 }
 
@@ -208,8 +208,8 @@ evdata() {
 # --- show ---------------------------------------------------------------------------------------
 
 @test "show: the merged view as YAML, each value's layer in a comment; one or all; unknown 69" {
-  A organization add acme --priority 3 >/dev/null
-  A organization set anfs ui true >/dev/null
+  A organization create acme --priority 3 >/dev/null
+  A organization update anfs ui=true >/dev/null
   run A organization show acme
   [ "$status" -eq 0 ]
   cat > "$T/want" <<'Y'
@@ -242,7 +242,7 @@ Y
 }
 
 @test "show --json: the same values typed, no comments" {
-  A organization add acme --priority 3 --resolve auto >/dev/null
+  A organization create acme --priority 3 --resolve auto >/dev/null
   run A organization show acme --json
   [ "$status" -eq 0 ]
   [[ "$output" != *"#"* ]]
@@ -254,59 +254,59 @@ Y
 
 # --- set ----------------------------------------------------------------------------------------
 
-@test "set: origin, resolve, priority, ui each; an empty value takes the key off" {
+@test "update: origin, resolve, priority, ui each; an empty value takes the key off" {
   org acme
-  run A organization set acme origin acme-io
+  run A organization update acme origin=acme-io
   [ "$status" -eq 0 ]
   [ "$(yq -r '.organizations.acme.origin' "$LIST")" = acme-io ]
-  A organization set acme resolve auto >/dev/null
-  A organization set acme priority 4 >/dev/null
-  A organization set acme ui true >/dev/null
+  A organization update acme resolve=auto >/dev/null
+  A organization update acme priority=4 >/dev/null
+  A organization update acme ui=true >/dev/null
   [ "$(yq -o json -I0 '.organizations.acme' "$LIST")" = '{"origin":"acme-io","resolve":"auto","priority":4,"ui":true}' ]
   # the key's default, or empty, takes it off
-  A organization set acme origin acme >/dev/null
-  A organization set acme ui false >/dev/null
-  A organization set acme priority '' >/dev/null
-  A organization set acme resolve '' >/dev/null
+  A organization update acme origin=acme >/dev/null
+  A organization update acme ui=false >/dev/null
+  A organization update acme priority= >/dev/null
+  A organization update acme resolve= >/dev/null
   [ "$(yq -o json -I0 '.organizations.acme' "$LIST")" = '{}' ]
 }
 
-@test "set: a bad key or value is 64; no such organisation 69" {
+@test "update: a bad key or value is 64; no such organisation 69" {
   org acme
-  run A organization set acme resolve sometimes
+  run A organization update acme resolve=sometimes
   [ "$status" -eq 64 ]
-  run A organization set acme priority first
+  run A organization update acme priority=first
   [ "$status" -eq 64 ]
-  run A organization set acme ui yes
+  run A organization update acme ui=yes
   [ "$status" -eq 64 ]
-  run A organization set acme origin 'a/b'
+  run A organization update acme 'origin=a/b'
   [ "$status" -eq 64 ]
-  run A organization set acme url x
+  run A organization update acme url=x
   [ "$status" -eq 64 ]
-  run A organization set acme resolve
+  run A organization update acme resolve
   [ "$status" -eq 64 ]
-  run A organization set nope resolve auto
+  run A organization update nope resolve=auto
   [ "$status" -eq 69 ]
   [ "$(yq -o json -I0 '.organizations.acme' "$LIST")" = '{}' ]
 }
 
-@test "set: the tool's own gets an override entry, pruned when emptied" {
-  run A organization set anfs resolve explicit
+@test "update: the tool's own gets an override entry, pruned when emptied" {
+  run A organization update anfs resolve=explicit
   [ "$status" -eq 0 ]
   [ "$(yq -o json -I0 '.organizations.anfs' "$LIST")" = '{"resolve":"explicit"}' ]
   [ "$(A organization show anfs --json | yq -p json -r '.organizations.anfs.resolve')" = explicit ]
   run A organization show anfs
   [[ "$output" == *"resolve: explicit  # machine"* ]]
-  A organization set anfs resolve '' >/dev/null
+  A organization update anfs resolve= >/dev/null
   [ "$(yq -r '.organizations | has("anfs")' "$LIST")" = false ]
   [ "$(A organization show anfs --json | yq -p json -r '.organizations.anfs.resolve')" = auto ]
 }
 
-@test "set: the list is edited in place, through a link, its comments kept" {
+@test "update: the list is edited in place, through a link, its comments kept" {
   mkdir -p "$T/dotfiles"
   printf '# mine, kept\norganizations:\n  acme: {}  # the work one\n' > "$T/dotfiles/machine.yml"
   ln -sfn "$T/dotfiles/machine.yml" "$LIST"
-  A organization set acme priority 2 >/dev/null
+  A organization update acme priority=2 >/dev/null
   [ -L "$LIST" ]
   grep -q '^# mine, kept' "$T/dotfiles/machine.yml"
   grep -q 'the work one' "$T/dotfiles/machine.yml"
@@ -320,16 +320,16 @@ Y
   A organization list >/dev/null
   [ -f "$ST/anfs/sources.view" ]
   [ -z "$(evs | grep '^organization\.')" ]
-  A organization add acme --priority 2 >/dev/null
+  A organization create acme --priority 2 >/dev/null
   evs | grep -qx 'organization.added acme'
   [ "$(evdata organization.added acme)" = "$(printf 'origin=acme\nresolve=explicit\npriority=2\nui=false\nlayer=machine\nrank=1')" ]
   evs | grep -qx 'source.added acme/anfs'
-  A organization set acme resolve auto >/dev/null
-  A organization set acme ui true >/dev/null
+  A organization update acme resolve=auto >/dev/null
+  A organization update acme ui=true >/dev/null
   [ "$(evdata organization.changed acme)" = "$(printf 'changed=ui\nui=true\nui_was=false')" ]
-  A organization set acme priority '' >/dev/null
+  A organization update acme priority= >/dev/null
   [ "$(evdata organization.changed acme)" = "$(printf 'changed=priority\npriority=\npriority_was=2')" ]
-  A organization set anfs priority 1 >/dev/null
+  A organization update anfs priority=1 >/dev/null
   [ "$(evdata organization.changed anfs)" = "$(printf 'changed=priority,rank\npriority=1\npriority_was=\nrank=1\nrank_was=2')" ]
   A organization remove -y acme >/dev/null
   evs | grep -qx 'organization.removed acme'
@@ -379,7 +379,7 @@ snapshot() {
 
 # --- an organisation whose origin is a local directory (a host's checkouts) -------------------
 
-@test "add: a checkout already at sources/<name>/anfs (a host's, mounted) is used as it is: nothing cloned or pulled" {
+@test "create: a checkout already at sources/<name>/anfs (a host's, mounted) is used as it is: nothing cloned or pulled" {
   local url="$ANFS_GITHUB/acme/.anfs" w="$BATS_TEST_TMPDIR/remote-work/acme/.anfs" head
   _orgs_git clone -q "$url" "$S/acme/anfs"
   head=$(git -C "$S/acme/anfs" rev-parse HEAD)
@@ -387,7 +387,7 @@ snapshot() {
   _orgs_git -C "$w" commit -q --allow-empty -m later
   _orgs_git -C "$w" push -q "$url" HEAD:main
   chmod -R a-w "$S/acme/anfs"
-  run A organization add acme --resolve auto
+  run A organization create acme --resolve auto
   chmod -R u+w "$S/acme/anfs"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"there already: nothing cloned"* ]]
@@ -396,22 +396,22 @@ snapshot() {
   [ "$(readlink "$ODIR/acme.yml")" = "$S/acme/anfs/organization.yml" ]
   # the sources it declares that are missing are cloned
   [ -d "$S/acme/tools/.git" ]
-  # source update uses it as it is too: a checkout this user cannot write is not pulled
+  # source pull uses it as it is too: a checkout this user cannot write is not pulled
   chmod -R a-w "$S/acme/anfs"
-  run A source update acme
+  run A source pull acme
   chmod -R u+w "$S/acme/anfs"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"Using: acme/anfs (read-only at"* ]]
   [ "$(git -C "$S/acme/anfs" rev-parse HEAD)" = "$head" ]
 }
 
-@test "add, source update: a checkout there of another repo is said and left as it is" {
+@test "add, source pull: a checkout there of another repo is said and left as it is" {
   local other; other=$(remote someone else < /dev/null)
   _orgs_git clone -q "$other" "$S/plain/anfs"
-  run A organization add plain
+  run A organization create plain
   [[ "$output" == *"is a clone of $other"* ]]
   [ "$(git -C "$S/plain/anfs" remote get-url origin)" = "$other" ]
-  run A source update plain/anfs
+  run A source pull plain/anfs
   [ "$status" -ne 0 ]
   [[ "$output" == *"Not updating plain/anfs"*"is a clone of $other"* ]]
   [ "$(git -C "$S/plain/anfs" remote get-url origin)" = "$other" ]
@@ -421,9 +421,9 @@ snapshot() {
 
 @test "add -n: the list's entry, the .anfs it clones, its declaration once cloned; nothing changed" {
   snapshot > "$T/before"
-  run A organization add -n acme --priority 2
+  run A organization create -n acme --priority 2
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "${lines[0]}" = "Plan for anfs organization add acme; nothing is changed (-n):" ]
+  [ "${lines[0]}" = "Plan for anfs organization create acme; nothing is changed (-n):" ]
   [[ "$output" == *"add      organisation acme (origin acme, priority: 2) on this machine's list"* ]]
   [[ "$output" == *"clone    $ANFS_GITHUB/acme/.anfs at ~/.local/share/anfs/sources/acme/anfs (acme/anfs is not cloned here)"* ]]
   [[ "$output" == *"later    acme: once cloned, its organization.yml linked and the sources it declares cloned in the same run"* ]]
@@ -433,14 +433,14 @@ snapshot() {
   diff "$T/before" "$T/after"
   [ ! -e "$S/acme" ] && [ ! -e "$ODIR/acme.yml" ]
   # a refusal is the real run's
-  A organization add acme >/dev/null
-  run A organization add -n acme
+  A organization create acme >/dev/null
+  run A organization create -n acme
   [ "$status" -ne 0 ]
   [[ "$output" == *"on this machine's list already"* && "$output" != *"Nothing is changed"* ]]
 }
 
 @test "remove -n, set -n: the list's lines, the link that goes, the checkouts kept; nothing changed; remove without -y: the plan, then the question" {
-  A organization add acme >/dev/null
+  A organization create acme >/dev/null
   snapshot > "$T/before"
   run A organization remove -n acme
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
@@ -448,11 +448,11 @@ snapshot() {
   [[ "$output" == *"keep     ~/.local/share/anfs/sources/acme (its checkouts are left as they are)"* ]]
   [[ "$output" == *"unlink   ~/.config/anfs/organizations/acme.yml (acme's declaration: it is off the list)"* ]]
   [[ "$output" == *"-"*"acme: {}"* ]]
-  run A organization set -n acme priority 3
+  run A organization update -n acme priority=3
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"set      organisation acme: priority: 3 (in this machine's list)"* ]]
   [[ "$output" == *"+"*"acme: {priority: 3}"* ]]
-  run A organization set --dry-run anfs priority 9
+  run A organization update --dry-run anfs priority=9
   [ "$status" -eq 0 ]
   [[ "$output" == *"set      organisation anfs: priority: 9 (in this machine's list, an override of the tool's own)"* ]]
   # no -y, no terminal: the plan, then the question (77)

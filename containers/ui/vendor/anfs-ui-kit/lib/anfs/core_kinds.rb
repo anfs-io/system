@@ -38,7 +38,7 @@ module Anfs
                # Commits not on its upstream: `anfs source push` (a plain git push; uncommitted changes stay).
                action: ->(row) { ["push", row.source] if unpushed?(row) },
                statuses: clone_statuses("Push sends them (git push, never forced).").merge(
-                 bad: { "missing" => "In the source lists, not cloned or linked yet: anfs source update <source>." },
+                 bad: { "missing" => "In the source lists, not cloned or linked yet: anfs source pull <source>." },
                  mute: { "local" => "A local directory that is not a git clone: nothing to commit or push." }
                )),
       Kind.new(key: "stacks", label: "Stacks", tool: "stm", args: %w[list], id: "stack",

@@ -646,7 +646,7 @@ def on($c): $checks | index([$c]) != null;
 # Tell the person: <title> <message>, through core's notifier (anfs notify). Never fails the report
 _rs_notify() {
   command -v anfs >/dev/null 2>&1 || { anfs_warn "not notified: no anfs on PATH"; return 0; }
-  anfs notify --from rsm -- "$1" "$2" >/dev/null 2>&1 </dev/null || anfs_warn "not notified (anfs log anfs says why)"
+  anfs notify --from rsm -- "$1" "$2" >/dev/null 2>&1 </dev/null || anfs_warn "not notified (anfs logs anfs says why)"
   return 0
 }
 

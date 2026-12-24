@@ -6,7 +6,7 @@
 #   1. GitHub's published SSH host keys into ~/.ssh/known_hosts (a source may be an ssh URL)
 #   2. core, the source (anfs/kernel, at sources/anfs/kernel): linked from --sources DIR/anfs/kernel when
 #      DIR has it, else cloned. A release
-#      anfs follows its own tag (the source's ref: v<version>, `anfs source set <id> ref`), so the
+#      anfs follows its own tag (the source's ref: v<version>, `anfs source update <id> ref=`), so the
 #      packages and the formula are in step; a pre-release (X.Y.Z-dev.N) or --dev follows the
 #      default branch (main)
 #   3. core's base packages: anfs/ppm and anfs/core (the settings, the shell helpers),
@@ -15,7 +15,7 @@
 #      the home; a machine whose packages are in the home already (the old layout) keeps it
 #   4. --repo: your customization repo, your own organisation (priority 1 in the machine's
 #      machine.yml), and its layer of core's package (<org>/core: anfs_own_layer, sources.sh)
-#   5. the other sources (`anfs source update`; with --sources, DIR's linked first). DIR is laid out
+#   5. the other sources (`anfs source pull`; with --sources, DIR's linked first). DIR is laid out
 #      like the sources' directory: DIR/<org>/anfs for an organisation's default source,
 #      DIR/<org>/<label> for any other (sources.sh's gitsrc_subdir)
 #   6. the toolkit: each installed layer's stacks and packages (its setup file, below: the
@@ -64,7 +64,7 @@ anfs_setup_known_hosts() {
 
 # --sources DIR: source <id> linked from DIR/<its directory> (gitsrc_subdir: <org>/anfs,
 # <org>/<name>) when DIR has it and the source is not there yet. One already there (a re-run, a
-# clone) is left, said when it is not DIR's. `anfs source update` never clones or pulls a linked
+# clone) is left, said when it is not DIR's. `anfs source pull` never clones or pulls a linked
 # source (sources.sh, gitsrc_linked).
 _setup_link_source() {
   local id="$1" from dest
@@ -121,10 +121,10 @@ _setup_core() {
       anfs_die "could not clone core from $ANFS_SETUP_CORE_URL${ref:+ at $ref}"
     anfs_item "$id" cloned "$ANFS_SETUP_CORE_URL${ref:+ at $ref}"
   fi
-  # a release's packages are its own: core follows the tag (source update keeps it there)
+  # a release's packages are its own: core follows the tag (source pull keeps it there)
   if [[ -n "$ref" && ! -L "$dir" ]]; then
-    "$ANFS_DISTRO_BIN/anfs" source set "$id" ref "$ref" </dev/null >/dev/null ||
-      anfs_warn "could not set core's ref to $ref (anfs source set $id ref $ref)"
+    "$ANFS_DISTRO_BIN/anfs" source update "$id" "ref=$ref" </dev/null >/dev/null ||
+      anfs_warn "could not set core's ref to $ref (anfs source update $id ref=$ref)"
   fi
 }
 
@@ -270,7 +270,7 @@ anfs_setup() {
       _setup_repo "$repo" "$as"
       _setup_link_sources
     fi
-    "$ANFS_DISTRO_BIN/anfs" source update </dev/null || anfs_warn "anfs source update skipped or failed for one or more sources"
+    "$ANFS_DISTRO_BIN/anfs" source pull </dev/null || anfs_warn "anfs source pull skipped or failed for one or more sources"
     _setup_toolkit "$@"
   fi
   [[ "${ANFS_SETUP_DEV:-false}" != true ]] || _setup_dev

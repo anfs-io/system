@@ -27,7 +27,7 @@
 #
 # THE MAPPING. A method is the tool's name, then the command's words, joined by dots (CLI_TOOL's
 # spaces too; a word's - is _): pmm image list is pmm.image.list, agm work's run is
-# agm.work.run, anfs bus test-notify anfs.bus.test_notify. Its params, by name:
+# agm.work.run, anfs bus test anfs.bus.test_notify. Its params, by name:
 #   an --opt           its long name without the dashes, - as _ (--dry-run: dry_run); the short
 #                      one's letter when it has none. A flag is a boolean (true adds it); a
 #                      value option a string or a number; one declared repeatable (its kind
@@ -259,7 +259,7 @@ _am_result_schema() {
 # One method object (OpenRPC), into REPLY
 _am_method() {
   local name="$1" summary="$2" mname s desc="" p kind d1 d2 schema req params="" result aliases="" a how
-  # a method's words are identifiers: a command's - is _ (bus test-notify: anfs.bus.test_notify);
+  # a method's words are identifiers: a command's - is _ (bus test: anfs.bus.test_notify);
   # the implicit noun in full (dsm list: dsm.item.list)
   mname="${CLI_FULL[$name]:-$name}"
   mname="${mname//-/_}"

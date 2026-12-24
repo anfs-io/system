@@ -248,3 +248,48 @@ load_mac() {
     anfs_unit_dir_prune "$XDG_CONFIG_HOME"; [ -d "$XDG_CONFIG_HOME" ] || exit 3' _ "$REPO/distro/lib/anfs" </dev/null
   [ "$status" -eq 0 ] || { echo "status $status: $output"; find "$HOME"; return 1; }
 }
+
+# anfs service list|show|restart (anfs-gptfs C): the unit files service.sh wrote in this HOME,
+# whichever package wrote them; systemctl (Linux) and launchctl (macOS) are the stubs above
+write_unit() {
+  bash -c 'source "$1/paths.sh"; source "$1/service.sh"
+    declare -A S=([label]=io.anfs.test [unit]=anfs-test.service [desc]="a test service" [by]=core/test [log]=/dev/null)
+    anfs_service_write S /bin/true' _ "$REPO/distro/lib/anfs"
+}
+
+@test "anfs service list, show, restart: the units this HOME has, each one's package; restart -n plans, restart runs (Linux)" {
+  [ "$(type -P systemctl)" = "$T/bin/systemctl" ]   # never the system's
+  write_unit
+  run "$REPO/distro/bin/anfs" service list --json </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.[0] | [.service, .package, .description, .id] | join(",")' <<< "$output")" = "test,core/test,a test service,anfs-test.service" ]
+  run "$REPO/distro/bin/anfs" service show test </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Service: test"* && "$output" == *"Package: core/test"* ]]
+  run "$REPO/distro/bin/anfs" service show nosuch </dev/null
+  [ "$status" -eq 69 ]
+  : > "$STUB/svc.log"
+  run "$REPO/distro/bin/anfs" service restart -n test </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ test\ +run\ +plan ]]
+  ! grep -q restart "$STUB/svc.log"
+  run "$REPO/distro/bin/anfs" service restart test </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ test\ +run\ +done ]]
+  grep -qx "systemctl --user restart anfs-test.service" "$STUB/svc.log"
+  run "$REPO/distro/bin/anfs" service restart nosuch </dev/null
+  [ "$status" -eq 69 ]
+}
+
+@test "anfs service restart (macOS): a loaded agent is kickstarted, one not loaded bootstrapped" {
+  mac_stub
+  ANFS_SERVICE_OS=macos write_unit
+  touch "$STUB/loaded"
+  ANFS_SERVICE_OS=macos run "$REPO/distro/bin/anfs" service restart test </dev/null
+  [ "$status" -eq 0 ]
+  grep -qx "launchctl kickstart -k gui/$(id -u)/io.anfs.test" "$STUB/svc.log"
+  rm -f "$STUB/loaded"
+  ANFS_SERVICE_OS=macos run "$REPO/distro/bin/anfs" service restart test </dev/null
+  [ "$status" -eq 0 ]
+  grep -qx "launchctl bootstrap gui/$(id -u) $HOME/Library/LaunchAgents/io.anfs.test.plist" "$STUB/svc.log"
+}

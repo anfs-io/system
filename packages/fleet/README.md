@@ -3,10 +3,10 @@
 The fleet tool: a fleet's nodes, and this machine's place in its organisation's fleet
 (anfs-k61py, task 5; anfs-e1qgw). A fleet is the fleet nodes one organisation holds; a machine is
 in one fleet. Its nodes are a kind, `nodes`, in the organisation's sources: the same clones,
-updates and pushes as every other kind (`anfs source update`, `anfs source push`).
+updates and pushes as every other kind (`anfs source pull`, `anfs source push`).
 
 ```bash
-anfs organization add acme                  # first: the organisation and its sources on this machine
+anfs organization create acme                  # first: the organisation and its sources on this machine
 fleet join acme                             # this machine, by its host name, into acme's default source
 fleet join acme --source private            # into acme's source private (or FLEET_SOURCE=private)
 fleet join acme/roberts-mbp --commit        # named, and the entry committed in the source (never pushed)
@@ -50,7 +50,7 @@ partial view: `fleet node list` says which sources it cannot see.
 
 ## Joining
 
-`join` needs the organisation on this machine (`anfs organization add`) and the source cloned. It
+`join` needs the organisation on this machine (`anfs organization create`) and the source cloned. It
 writes the node's entry, moves `~/.config/anfs/machine.yml` into it and links it back. `anfs
 organization` and `anfs source` write that file in place, so they write the entry from then on;
 commit it (`--commit`) and push it (`anfs source push`). Nothing else moves: the `*.local.env`

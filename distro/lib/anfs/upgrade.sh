@@ -43,7 +43,7 @@
 #            doors on it that are installed; lib/ppm/anfs.sh), the old kegs kept
 #            (HOMEBREW_NO_INSTALL_CLEANUP), then the source core is moved to the new release's
 #            tag when it follows one. Skipped from a checkout, as ppm does
-#   sources  anfs source update
+#   sources  anfs source pull
 #   packages ppm upgrade
 #   health   anfs, ppm and stm answer --version, and anfs is not older than it was
 #   after    upgrade.completed, upgrade.failed or upgrade.rolled-back: the event, then the
@@ -570,7 +570,7 @@ _anfs_up_plan() {
   else
     anfs_item brew skipped "anfs runs from ${PPM_ANFS_SOURCE:-a checkout}'s checkout, not Homebrew's"
   fi
-  anfs_item sources "would run" "anfs source update"
+  anfs_item sources "would run" "anfs source pull"
   anfs_item packages "would run" "ppm upgrade"
   anfs_item health "would run" "anfs, ppm and stm --version"
   h=$(anfs_callback_list anfs 2>/dev/null | awk -F'\t' '$5 == "" || (","$5",") ~ /,upgrade\.(completed|failed|rolled-back),/ { print $2 ": " $4 }' | paste -sd ';' - | sed 's/;/; /g')
@@ -602,7 +602,7 @@ _anfs_up_run() {
   ANFS_CALLBACK_FAILED=0
   anfs_callback_invoke anfs upgrade.started "$run"
   if (( ANFS_CALLBACK_FAILED > 0 )); then
-    anfs_item before failed "a before hook failed (anfs log anfs): nothing was changed"
+    anfs_item before failed "a before hook failed (anfs logs anfs): nothing was changed"
     _anfs_up_failed before "a before hook failed" "$start"
     return 1
   fi
@@ -650,11 +650,11 @@ _anfs_up_step_brew() {
   [[ -n "$src" && -n "$new" ]] || return 0
   gitsrc_ref "$src"; ref="$REPLY"
   [[ -n "$ref" && "$ref" != "v$new" ]] || return 0
-  if anfs_run "anfs source set" -- "$UP_BIN/anfs" source set "$src" ref "v$new" </dev/null; then
+  if anfs_run "anfs source update" -- "$UP_BIN/anfs" source update "$src" "ref=v$new" </dev/null; then
     UP_REF_MOVED[$src]="$ref"
     anfs_item "$src" moved "$ref → v$new (the installed anfs's tag)"
   else
-    UP_ERR="$src still follows $ref: anfs source set $src ref v$new"
+    UP_ERR="$src still follows $ref: anfs source update $src ref=v$new"
     anfs_item "$src" failed "$UP_ERR"
     return 1
   fi
@@ -662,8 +662,8 @@ _anfs_up_step_brew() {
 
 _anfs_up_step_sources() {
   local kind id path head ref now n=0
-  if ! anfs_run "anfs source update" -- "$UP_BIN/anfs" source update </dev/null; then
-    UP_ERR="anfs source update failed"
+  if ! anfs_run "anfs source pull" -- "$UP_BIN/anfs" source pull </dev/null; then
+    UP_ERR="anfs source pull failed"
     anfs_item sources failed "$UP_ERR"
     return 1
   fi
@@ -744,11 +744,11 @@ _anfs_up_rollback() {
           UP_KEPT+=("$id")
           anfs_item "$id" kept "at the installed anfs's tag (Homebrew's anfs stays)"
         elif [[ -n "${UP_REF_MOVED[$id]:-}" ]]; then
-          if anfs_run "anfs source set" -- "$UP_BIN/anfs" source set "$id" ref "${UP_REF_MOVED[$id]}" </dev/null &&
-             anfs_run "anfs source update" -- "$UP_BIN/anfs" source update "$id" </dev/null; then
+          if anfs_run "anfs source update" -- "$UP_BIN/anfs" source update "$id" "ref=${UP_REF_MOVED[$id]}" </dev/null &&
+             anfs_run "anfs source pull" -- "$UP_BIN/anfs" source pull "$id" </dev/null; then
             UP_ROLLED+=("$id"); anfs_item "$id" "rolled back" "follows ${UP_REF_MOVED[$id]} again"
           else
-            UP_KEPT+=("$id"); UP_WAY+=("anfs source set $id ref ${UP_REF_MOVED[$id]} && anfs source update $id")
+            UP_KEPT+=("$id"); UP_WAY+=("anfs source update $id ref=${UP_REF_MOVED[$id]} && anfs source pull $id")
             anfs_item "$id" kept "could not set its ref back to ${UP_REF_MOVED[$id]}"
           fi
         elif [[ -z "$(git -C "$path" status --porcelain --untracked-files=no 2>/dev/null)" ]] &&

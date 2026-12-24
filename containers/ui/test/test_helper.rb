@@ -18,7 +18,7 @@ require "anfs/ui_kit/testing"
 # is not)
 Anfs::ReservedNames.instance_variable_set(
   :@resources,
-  Anfs::ReservedNames.space_resources(FakeTools.new({ "anfs.catalog.kinds" => FakeTools::CATALOG_KINDS }))
+  Anfs::ReservedNames.space_resources(FakeTools.new({ "anfs.kind.list" => FakeTools::CATALOG_KINDS }))
                      .merge("hello" => "hello").freeze
 )
 

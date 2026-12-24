@@ -242,8 +242,8 @@ JSON
   installed
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
-  [ "${lines[0]}" = "nats	stopped	anfs bus start nats" ]
-  [ "${lines[2]}" = "anfsd	stopped	v0.1.0 (release); anfs bus start anfsd" ]
+  [ "${lines[0]}" = "nats	stopped	anfs bus up nats" ]
+  [ "${lines[2]}" = "anfsd	stopped	v0.1.0 (release); anfs bus up anfsd" ]
   # loaded, but nothing answers
   running io.anfs.nats 111
   ANFS_SERVICE_OS=macos bus status
@@ -418,25 +418,36 @@ JSON
   not grep -q '^podman' <<< "$output"
 }
 
-@test "start, stop, restart on macOS: launchctl, NATS first up and last down" {
+# a row of the plan shape (THING CHANGE STATUS DETAIL), its words as the text prints them
+row() { grep -Eq "^$1 +$2 +$3 +$4\$" <<< "$output" || { echo "no row: $*"; echo "$output"; false; }; }
+
+@test "up, down, restart on macOS: launchctl, NATS first up and last down; -n the plan" {
   installed
-  ANFS_SERVICE_OS=macos bus start
+  ANFS_SERVICE_OS=macos bus up -n
   [ "$status" -eq 0 ]
-  [ "$output" = "nats: started
-anfsd: started" ]
+  row nats run plan start
+  row anfsd run plan start
+  [[ "$output" == *"nothing is changed (-n)"*"next: anfs bus up"* ]]
+  [ ! -s "$STUB/svc.log" ] || not grep -q bootstrap "$STUB/svc.log"
+  ANFS_SERVICE_OS=macos bus up
+  [ "$status" -eq 0 ]
+  row nats run done started
+  row anfsd run done started
+  [[ "$output" == *"Started 2 services"* ]]
   grep -x "launchctl bootstrap gui/$(id -u) $HOME/Library/LaunchAgents/io.anfs.nats.plist" "$STUB/svc.log"
   [ "$(grep bootstrap "$STUB/svc.log" | tail -1)" = "launchctl bootstrap gui/$(id -u) $HOME/Library/LaunchAgents/io.anfs.anfsd.plist" ]
   : > "$STUB/svc.log"
-  ANFS_SERVICE_OS=macos bus stop
-  [ "$output" = "anfsd: stopped
-nats: stopped" ]
+  ANFS_SERVICE_OS=macos bus down
+  row anfsd run done stopped
+  row nats run done stopped
+  [ "$(grep -n stopped <<< "$output" | head -1 | cut -d: -f2 | cut -c1-5)" = anfsd ]
   [ "$(cat "$STUB/svc.log")" = "launchctl bootout gui/$(id -u)/io.anfs.anfsd
 launchctl bootout gui/$(id -u)/io.anfs.nats" ]
-  # already running: start leaves it
+  # already running: up keeps it
   running io.anfs.nats 111
-  ANFS_SERVICE_OS=macos bus start nats
-  [ "$output" = "nats: already running" ]
-  ANFS_SERVICE_OS=macos bus start bogus
+  ANFS_SERVICE_OS=macos bus up nats
+  row nats keep done "already running"
+  ANFS_SERVICE_OS=macos bus up bogus
   [ "$status" -eq 64 ]
 }
 
@@ -459,21 +470,25 @@ launchctl bootout gui/$(id -u)/io.anfs.nats" ]
   [[ "$stderr" == *"ANFSD_BIN=$T/none is not an executable file"* ]]
 }
 
-@test "Linux: start, stop, reload through systemctl --user; nothing installed is 69" {
-  ANFS_SERVICE_OS=linux bus start
+@test "Linux: up, down, reload through systemctl --user; nothing installed is 69" {
+  ANFS_SERVICE_OS=linux bus up
   [ "$status" -eq 69 ]
   [[ "$stderr" == *"nats is not installed"*"ppm install anfs/nats"* ]]
   installed linux
-  ANFS_SERVICE_OS=linux bus start anfsd
+  ANFS_SERVICE_OS=linux bus up anfsd
   [ "$status" -eq 0 ]
   grep -qx 'systemctl --user restart anfsd.service' "$STUB/svc.log"
   : > "$STUB/svc.log"
-  ANFS_SERVICE_OS=linux bus stop
+  ANFS_SERVICE_OS=linux bus down
   [ "$(cat "$STUB/svc.log")" = "systemctl --user stop anfsd.service
 systemctl --user stop anfs-nats.service" ]
   : > "$STUB/svc.log"
+  ANFS_SERVICE_OS=linux bus reload -n
+  [ "$status" -eq 0 ]
+  [ ! -s "$STUB/svc.log" ]
   ANFS_SERVICE_OS=linux bus reload
   [ "$status" -eq 0 ]
+  row anfsd run done reloaded
   [ "$(cat "$STUB/svc.log")" = "systemctl --user kill -s HUP anfsd.service" ]
   ANFS_SERVICE_OS=macos bus reload
   [ "$status" -eq 69 ]
@@ -482,11 +497,11 @@ systemctl --user stop anfs-nats.service" ]
 @test "Linux: a service systemd could not start is failed, exit 1, not started (anfs-2y2l)" {
   installed linux
   printf '#!/usr/bin/env bash\necho "systemctl $*" >> "$STUB/svc.log"\n[[ "$2" != restart ]]\n' > "$T/bin/systemctl"
-  ANFS_SERVICE_OS=linux bus start anfsd
+  ANFS_SERVICE_OS=linux bus up anfsd
   [ "$status" -eq 1 ]
-  [[ "$output" != *"anfsd: started"* ]]
+  [[ "$output" != *" started"* ]]
   [[ "$output$stderr" == *"could not start anfsd.service"* ]]
-  [[ "$output$stderr" == *"anfsd: failed"* ]]
+  row anfsd run failed "did not start"
 }
 
 @test "logs: the files on macOS, the journal on Linux; -f follows" {
@@ -687,11 +702,11 @@ n2" ]
   [[ "$output" == *$'jetstream store\tnear\t1.6 GiB of 2.0 GiB reserved (80%), room for 25 more device(s) at 16.0 MiB each; raise'* ]] || { echo "$output"; false; }
 }
 
-# anfs bus test-notify: a notify.test event in the machine scope's log (the shipper's to take), then
+# anfs bus test: a notify.test event in the machine scope's log (the shipper's to take), then
 # notify.json's test until it names that subject (a stand-in anfsd answers here); sent is 0,
 # dropped or failed 1 with why; no answer in --wait is a fail saying why; anfsd down, 69; a leaf
 # publishes and does not wait
-@test "test-notify: published, and what anfsd's notify sink made of it; down, a leaf, no answer" {
+@test "test: published, and what anfsd's notify sink made of it; down, a leaf, no answer" {
   installed
   sleep 30 & local p=$!
   echo "$p" > "$AS/anfsd.pid"
@@ -709,26 +724,26 @@ n2" ]
     done
   }
   answer sent terminal-notifier &
-  ANFS_EVENT_LOG=on bus test-notify --wait 10
+  ANFS_EVENT_LOG=on bus test --wait 10
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
   [[ "$output" == *"notify.test"*"sent"*"terminal-notifier"* ]]
   grep -q '"type":"io.anfs.notify.test","subject":"t-' "$EV"/machine/*.jsonl
   rm -f "$EV"/machine/*.jsonl
   answer dropped ANFS_NOTIFY=off &
-  ANFS_EVENT_LOG=on bus test-notify --wait 10
+  ANFS_EVENT_LOG=on bus test --wait 10
   [ "$status" -eq 1 ]
   [[ "$output" == *"dropped"*"ANFS_NOTIFY=off"* ]]
   # nothing answers
-  ANFS_EVENT_LOG=on bus test-notify --wait 1
+  ANFS_EVENT_LOG=on bus test --wait 1
   [ "$status" -eq 1 ]
   [[ "$output" == *"failed"*"anfsd did not take it in 1s"* ]]
   # a leaf: the hub tells you
   printf 'ANFS_NATS_ROLE=leaf\nANFS_NATS_HUB_DOMAIN=mbp2\n' > "$NS/link.env"
-  ANFS_EVENT_LOG=on bus test-notify --wait 1
+  ANFS_EVENT_LOG=on bus test --wait 1
   [ "$status" -eq 0 ]
   [[ "$output" == *"published"*"its hub mbp2 tells you"* ]]
   kill "$p"; wait "$p" 2>/dev/null || true
-  ANFS_EVENT_LOG=on bus test-notify
+  ANFS_EVENT_LOG=on bus test
   [ "$status" -eq 69 ]
   [[ "$stderr" == *"anfsd is not running"* ]]
 }
@@ -743,12 +758,12 @@ n2" ]
   grep -qx 'listen: 127.0.0.1:47222' "$NS/server.conf"
   grep -qx 'systemctl --user kill -s HUP anfs-nats.service' "$STUB/svc.log"
   # link.env is new: anfsd reads it at its start
-  [[ "$output$stderr" == *"anfsd: restarted (link.env changed)"* ]]
+  row anfsd run done "restarted \(link.env changed\)"
   : > "$STUB/svc.log"
   ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
   [ "$status" -eq 0 ]
   [ "$(grep -c 'kill -s HUP anfs-nats.service' "$STUB/svc.log")" = 1 ]
-  [[ "$output$stderr" != *"anfsd: restarted"* ]]
+  not grep -Eq '^anfsd +run +done +restarted' <<< "$output"
   # a hub now: a leaf listener and its account HOST, which NATS is restarted for; its store
   # (here a stand-in stream) moved from $G with NATS stopped
   mkdir -p "$NS/jetstream/\$G/streams/ANFS"
@@ -757,7 +772,7 @@ n2" ]
   printf 'ActiveState=inactive\nMainPID=0\n' > "$STUB/systemd/anfs-nats.service.after-stop"
   ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
-  [[ "$output$stderr" == *"nats: restarted (its leaf listener, feature flags or accounts changed)"* ]]
+  row nats run done "restarted \(its leaf listener, feature flags or accounts changed\)"
   not grep -q 'kill -s HUP anfs-nats.service' "$STUB/svc.log"
   grep -qx 'systemctl --user stop anfs-nats.service' "$STUB/svc.log"
   [ -d "$NS/jetstream/HOST/streams/ANFS" ] && [ ! -e "$NS/jetstream/\$G" ]
@@ -772,7 +787,7 @@ DVM
   ANFS_BUS_DVM="$T/dvm" ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
   grep -qx '  DEVICE_air: {' "$NS/server.conf"
-  [[ "$output$stderr" == *"nats: restarted (its leaf listener, feature flags or accounts changed)"* ]]
+  row nats run done "restarted \(its leaf listener, feature flags or accounts changed\)"
   not grep -q 'stop anfs-nats.service' "$STUB/svc.log"
   # nothing of the accounts changed (the same device and space): told by SIGHUP
   : > "$STUB/svc.log"
@@ -782,13 +797,13 @@ DVM
   sed -i.bak 's/aaaaaaaaa1/bbbbbbbbb2/' "$T/dvm"
   : > "$STUB/svc.log"
   ANFS_BUS_DVM="$T/dvm" ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
-  [[ "$output$stderr" == *"nats: restarted"* ]]
+  grep -Eq '^nats +run +done +restarted' <<< "$output"
   not grep -q 'kill -s HUP anfs-nats.service' "$STUB/svc.log"
   # revoked: restarted, so its leaf connection goes
   printf '#!/bin/sh\necho %s\n' "'{\"leaves\":[],\"hubs\":[],\"seed\":\"\"}'" > "$T/dvm"
   : > "$STUB/svc.log"
   ANFS_BUS_DVM="$T/dvm" ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
-  [[ "$output$stderr" == *"nats: restarted"* ]]
+  grep -Eq '^nats +run +done +restarted' <<< "$output"
   not grep -q 'DEVICE_' "$NS/server.conf"
   bus reload sideways
   [ "$status" -eq 64 ]

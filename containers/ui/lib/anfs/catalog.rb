@@ -4,7 +4,7 @@ require_relative "register"
 
 module Anfs
   # The kinds of the kinds register (Anfs::Register: core's and the installed packages') and their
-  # resources, read through the toolkit API: `anfs catalog kinds` (anfs.catalog.kinds) and `anfs
+  # resources, read through the toolkit API: `anfs kind list` (anfs.kind.list) and `anfs
   # catalog list <kind>` (anfs.catalog.list, one kind a call), core's read of every organisation's
   # sources, resolved as core resolves any kind (by <org>/<name> across the organisation's sources
   # in their order; a name two of them define refused). Read only: the tool that applies them is

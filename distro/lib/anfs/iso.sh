@@ -885,7 +885,7 @@ WAS: new, updated, same, or failed (the last release found is kept)." --arg "[is
 SOURCE CATALOG ENTRIES STATUS: yours (~/.config/anfs/isos.yml, source local)
 first, then each source's isos/isos.yml. ok; unreadable (not a list of entries
 with ids: its entries count for nothing); none yet (yours, before iso catalog add).
-A source is added and removed with anfs source add|remove." --alias ls \
+A source is added and removed with anfs source create|remove." --alias ls \
     --table "SOURCE:source CATALOG:catalog ENTRIES:entries STATUS:status" --grant read
   cli_cmd "src path" "Print a source's catalog directory, or the one an id is in
 

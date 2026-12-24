@@ -40,7 +40,7 @@ pcm_setup() {
   source "$ANFS_LIB/config.sh"
   CLI_TOOL=pcm
   anfs_gitsrc_env
-  # Local sources are read where they are, so tests need no `anfs source update` to link them
+  # Local sources are read where they are, so tests need no `anfs source pull` to link them
   GITSRC_LINK_LOCAL=true
   PCM_LOCAL_SOURCE=local
   RUNNER=(podman compose)

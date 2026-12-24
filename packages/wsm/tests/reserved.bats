@@ -25,7 +25,7 @@ setup() {
   run wsm new acme/items </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"'items' cannot be a space's name: /acme/.../items is dsm's items page in the anfs ui"* ]]
-  [[ "$output" == *"anfs catalog kinds"* ]]
+  [[ "$output" == *"anfs kind list"* ]]
   [ ! -e "$SD/items" ]
   run wsm new acme/containers </dev/null
   [ "$status" -eq 64 ]
@@ -66,7 +66,7 @@ setup() {
   [ "$output" = $'acme/fine\tok\t-\t-' ]
 }
 
-@test "the reserved-names file: every resource line names whose page it is; the top's words stay one a line for anfs organization add" {
+@test "the reserved-names file: every resource line names whose page it is; the top's words stay one a line for anfs organization create" {
   local file="$BATS_TEST_DIRNAME/../../../distro/lib/anfs/reserved-names" word where whose n=0
   while read -r word where whose; do
     [[ -z "$word" || "$word" == \#* ]] && continue

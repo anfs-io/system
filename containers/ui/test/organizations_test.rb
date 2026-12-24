@@ -105,7 +105,7 @@ class OrganizationsTest < UiTest
     refute Anfs::Organizations.owns?("", "lgat")
   end
 
-  test "reads its words from the kernel's one list, the file `anfs organization add` reads" do
+  test "reads its words from the kernel's one list, the file `anfs organization create` reads" do
     skip "core's checkout is not here" unless CORE
 
     assert_equal File.join(CORE, Anfs::ReservedNames::PATH), Anfs::ReservedNames.file
@@ -130,7 +130,7 @@ class OrganizationsTest < UiTest
   end
 
   test "a space's resources are every kind of the register too, whose its tool's (core for core's)" do
-    tools = FakeTools.new({ "anfs.catalog.kinds" => FakeTools::CATALOG_KINDS })
+    tools = FakeTools.new({ "anfs.kind.list" => FakeTools::CATALOG_KINDS })
     Dir.mktmpdir do |dir|
       File.write(file = File.join(dir, "words"), "admin\nevents resource core\n")
       resources = Anfs::ReservedNames.space_resources(tools, file)
@@ -140,7 +140,7 @@ class OrganizationsTest < UiTest
       assert_equal %w[docs items register units], resources.select { |_, whose| whose == "dsm" }.keys.sort
       assert_equal %w[agents], resources.select { |_, whose| whose == "agm" }.keys
       assert_equal %w[blueprints targets], resources.select { |_, whose| whose == "pim" }.keys.sort
-      assert_equal [["anfs.catalog.kinds", {}]], tools.calls
+      assert_equal [["anfs.kind.list", {}]], tools.calls
       # a register that cannot be read: none, so nothing is checked
       assert_equal({}, Anfs::ReservedNames.space_resources(FakeTools.new { FakeTools.failure("no API") }, file))
     end
@@ -248,7 +248,7 @@ module OrgPages
   def page_tools = FakeTools.new { |method, params| (@answer || method(:page_answer)).call(method, params) }
 
   def page_answer(method, params)
-    fixed = { "anfs.organization.list" => ORGS, "anfs.catalog.kinds" => FakeTools::CATALOG_KINDS }
+    fixed = { "anfs.organization.list" => ORGS, "anfs.kind.list" => FakeTools::CATALOG_KINDS }
     return fixed[method] if fixed.key?(method)
     return catalog_answer(params) if method == "anfs.catalog.list"
     return root_shown if [method, params] == ["wsm.show", { "space" => "anfs" }]
@@ -324,7 +324,7 @@ class OrganizationPagesTest < AppTest
     get "/nope"
     assert_equal 404, last_response.status
     get "/new"
-    assert_has last_response.body, "anfs organization add"
+    assert_has last_response.body, "anfs organization create"
   end
 end
 

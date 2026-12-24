@@ -2,7 +2,7 @@
 # core's git hook runner (lib/anfs/git-hooks/run) and anfs/core's pre-commit piece
 # (lib/anfs.d/anfs/hooks/pre-commit: the bands, layering, ownership and calls), in a repo whose
 # core.hooksPath is the runner. Local repos in a temp HOME with the XDG variables inside it; no
-# network. A source is wired by anfs source update (source-update.bats); the tools' checks
+# network. A source is wired by anfs source pull (source-pull.bats); the tools' checks
 # (<tool> git check <hook>) are dsm's hooks.bats and ppm's git.bats. Was anfs/dev's (anfs-fzo46).
 # Run: timeout 300 bats packages/core/tests/hooks.bats </dev/null
 

@@ -18,3 +18,8 @@ brew: [ruby]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: core
+  # what anfs ui names (anfs-gptfs Q8): the installed packages' ui plugins and collections, read
+  # from ppm (state: nothing of its own in a source)
+  kinds:
+    - {name: plugins, class: state, noun: plugin, tool: anfs-ui}
+    - {name: collections, class: state, noun: collection, tool: anfs-ui}

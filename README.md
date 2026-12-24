@@ -19,7 +19,7 @@ namespace its resources are named in (`lgat/rails`). An organisation's default s
 spaces — as a single repo:
 
 ```bash
-anfs organization add lgat lgat-io   # github.com/lgat-io/.anfs, cloned at sources/lgat/anfs
+anfs organization create lgat lgat-io   # github.com/lgat-io/.anfs, cloned at sources/lgat/anfs
 anfs source install lgat      # its packages, containers, skills and spaces, in that order
 stm install lgat/rails    # a stack: the resources its stacks/rails/stack.yml declares
 ```
@@ -83,8 +83,8 @@ anfs is released as one version (core, anfsd and the event spec together): the f
 release, and `anfs setup` makes the source `anfs/kernel` follow its tag (`ref: v<version>`), so
 the packages match the installed anfs. `brew upgrade` (anfs-core and the door's formula you have)
 then `ppm upgrade` moves to the next release: `ppm upgrade` moves the source `anfs/kernel` to the
-installed release's tag when it followed an older one (or by hand: `anfs source set anfs/kernel ref
-v<version>` then `anfs source update`)
+installed release's tag when it followed an older one (or by hand: `anfs source update anfs/kernel
+ref=v<version>` then `anfs source pull`)
 ([Sources and the catalog](docs/concepts/sources-and-the-catalog.md#following-a-release)). A
 package that needs a newer anfs says so (`meta.anfs.min`): `ppm install` offers the upgrade
 (`-y`: without asking) and carries on with the install on the new anfs.
@@ -163,7 +163,7 @@ installs the irreducible prerequisites and then hands over to ppm itself:
   [`ppm`](packages/ppm/README.md), which is what puts `anfs` and `ppm` on your PATH and seeds
   `~/.config/anfs/` (your source list; each tool's settings are `~/.config/<tool>/<tool>.env`,
   with this machine's values in `<tool>.local.env` beside it)
-- `anfs source update`, then `stm install
+- `anfs source pull`, then `stm install
   system`: the stack that is the rest of the toolkit — `psm`, `wsm`, `dsm` — and the software
   they run on (node), then any packages you named. Containers and VMs are not in it: `ppm
   install anfs/pcm` ([Run services with pcm](docs/guides/services.md)) and `ppm install anfs/pmm`
@@ -203,7 +203,7 @@ repo too.
   ...): each source setup would clone that DIR has is linked from there instead, and `anfs source
   update` never pulls it. For unpushed work, such as a test machine with your working trees
   mounted: `bash /src/anfs/kernel/install.sh --tap /tap --sources /src`, with `--repo /src/<your
-  repo>` too if you have one. Checkouts no list names are not sources: `anfs source add
+  repo>` too if you have one. Checkouts no list names are not sources: `anfs source create
   <org>/<label> DIR/<org>/<label>`.
 - A machine that develops anfs runs anfs/kernel's checkout instead of the formula: `anfs setup --dev`
   (anfs/kernel on its default branch, `~/.local/bin/{anfs,ppm}` linked to its `distro/bin`, `ANFS_LIB`
@@ -236,7 +236,7 @@ The `bus` stack (`stm install bus`, or `ppm install anfs/nats anfs/anfsd` alone)
 subjects `anfs.<space id|host>.<type without io.>`, e.g. `anfs.<id>.anfs.package.installed`, 90 days or
 1 GiB; the files keep everything; the event spec is https://github.com/anfs-io/events), for programs
 to subscribe to: NATS on `127.0.0.1:47222` and anfsd, which ships the files, each a service of
-yours. `anfs bus status` says how each part is; `anfs bus start|stop|restart|logs`; `anfs bus nats
+yours. `anfs bus status` says how each part is; `anfs bus up|stop|restart|logs`; `anfs bus nats
 -- stream info ANFS` runs the nats CLI as the admin user.
 
 anfsd also runs **dispatch rules**: a space's `space.yml` says which events wake its coordinator
@@ -246,7 +246,7 @@ headless run of the coordinator's harness with the rule's prompt in an `agm work
 with nobody watching; its life is `run.*` events. `agm run ls|show|logs|stop`, `agm rules|unhandled|redispatch|match|pause|resume`. What a run commits lands (merge, install,
 push) as the space's `anfsd.approvals` say, the person answering with `agm message answer`. A rule
 `{on: <type>, notify: person}` tells you of an event through `anfs notify`; none does until a
-space writes one (`ANFS_NOTIFY=off` turns them off on a host; `anfs bus test-notify` checks the
+space writes one (`ANFS_NOTIFY=off` turns them off on a host; `anfs bus test` checks the
 path).
 
 And it follows `podman events`: containers and pods starting, dying, removed and their health are

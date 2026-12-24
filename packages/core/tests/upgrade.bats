@@ -114,7 +114,7 @@ hook_on() {
   fi
 }
 
-# The upgrade's events, in order (source.updated, the source update's, left out)
+# The upgrade's events, in order (source.updated, the source pull's, left out)
 events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "") | select(startswith("upgrade."))' | paste -sd ' ' -; }
 
 @test "--policy: core's defaults, each value's layer; machine.yml's over them" {
@@ -199,7 +199,7 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   [ "$status" -eq 0 ]
   [[ "$output" == *"before"*"would run"*"upgrade.started: test/hook: uphook"* ]] || { echo "$output"; false; }
   [[ "$output" == *"brew"*"skipped"*"anfs runs from acme/anfs's checkout, not Homebrew's"* ]]
-  [[ "$output" == *"sources"*"would run"*"anfs source update"* ]]
+  [[ "$output" == *"sources"*"would run"*"anfs source pull"* ]]
   [[ "$output" == *"packages"*"would run"*"ppm upgrade"* ]]
   [[ "$output" == *"after"*"would run"*"test/hook: uphook"* ]]
   not grep -q '^hook\|^ppm upgrade$' "$STUB/calls"

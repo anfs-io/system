@@ -13,7 +13,7 @@
 # unless --source or FLEET_SOURCE names another), moves ~/.config/anfs/machine.yml into it and
 # links it back: anfs's own commands (anfs organization, anfs source) then write the entry, since
 # they write that file in place. The link is the membership: no other record of it. The clones
-# are core's: anfs source update pulls them, anfs source push pushes them. Core names no fleet;
+# are core's: anfs source pull pulls them, anfs source push pushes them. Core names no fleet;
 # fleet uses core's libraries only.
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
@@ -61,7 +61,7 @@ architecture and the day it joined), into one of the organisation's
 sources, move ~/.config/anfs/machine.yml into it as nodes/<node>/machine.yml
 and link it back. The source: the one that has the node's entry already,
 else --source, else FLEET_SOURCE, else the organisation's default source
-(anfs). The organisation must be on this machine (anfs organization add)
+(anfs). The organisation must be on this machine (anfs organization create)
 and the source cloned. A source whose repository is public is said, and
 asked first (-y). <node> defaults to the short host name. An entry already
 there wins: a local machine.yml that differs is kept as
@@ -157,7 +157,7 @@ _fleet_org_known() {
   local o
   gitsrc_collect
   for o in ${GITSRC_O_NAMES[@]+"${GITSRC_O_NAMES[@]}"}; do [[ "$o" != "$1" ]] || return 0; done
-  anfs_die_next "anfs organization add $1" "the organisation '$1' is not on this machine"
+  anfs_die_next "anfs organization create $1" "the organisation '$1' is not on this machine"
 }
 
 # The short host name as a node id, into REPLY: lower case, any other character a -
@@ -345,7 +345,7 @@ cmd_join() {
   gitsrc_dir_reply "$id"
   dir="$REPLY" entry="$REPLY/nodes/$node"
   git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
-    anfs_die_next "anfs source update $id" "$id is not cloned on this machine ($(anfs_display "$dir"))"
+    anfs_die_next "anfs source pull $id" "$id is not cloned on this machine ($(anfs_display "$dir"))"
 
   if $dry; then
     _fleet_visibility "$id"

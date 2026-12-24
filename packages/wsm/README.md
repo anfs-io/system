@@ -420,14 +420,14 @@ always its space. Two repositories of one `space.yml` may not share a path.
 `anfs` for the organisation's default source), never a clone of the space's: its clone stays where
 anfs keeps the sources (`~/.local/share/anfs/sources/<org>/<name>`, a default source's at
 `<org>/anfs`), and `install` links the entry's path to it (absolute, so a moved space keeps it). A
-source no list has is added (`anfs source add <id> <url>`, the entry's `url:`) and one not cloned is
-cloned there (`anfs source update <id>`) first. Anything else at the path (a clone, a directory, a link
+source no list has is added (`anfs source create <id> <url>`, the entry's `url:`) and one not cloned is
+cloned there (`anfs source pull <id>`) first. Anything else at the path (a clone, a directory, a link
 elsewhere) is refused, said, and never moved, `-f` or not. The space depends on the source, never
 the reverse: a space moved or reorganised never breaks the tools that run from the source. `wsm ls
 <id> --json`'s `links` has each one's state (`ok`, `missing`, `missing src`, `wrong`, `in the
 way`, `invalid`); `wsm repo ls` lists it (`source`, `source_dir`; its status the source's, `not
 linked` until the link is there), and the other tools count it as one of the space's repositories
-(dsm's store, agm's guard, from either path). Its pulls are `anfs source update`'s and its pushes
+(dsm's store, agm's guard, from either path). Its pulls are `anfs source pull`'s and its pushes
 `anfs source push`'s (`repo ssh`, `push` and `id` pass it over); `remove` takes the link only while it
 points at the source, never the clone.
 

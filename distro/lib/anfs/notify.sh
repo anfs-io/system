@@ -40,7 +40,7 @@
 #   failed   no notifier (...)             exit 69 (no OS notifier and no subscription to push to)
 #   failed   <channels: their errors>      exit 1
 # -n says which it would be (`would send` <channels>), sending nothing. Every notification sent and
-# every one dropped or failed is a line of anfs's log, with the reason (`anfs log anfs`), and so is
+# every one dropped or failed is a line of anfs's log, with the reason (`anfs logs anfs`), and so is
 # each push that failed:
 #   2026-12-20T10:00:00+0800 anfs[4242] notify: sent via terminal-notifier; web-push 1 of 1 (from anfsd): <title>: <message>
 #   2026-12-20T10:00:00+0800 anfs[4242] notify: dropped (ANFS_NOTIFY=off; from anfsd): <title>
@@ -72,7 +72,7 @@ carrying only the title and --link. ANFS_NOTIFY=off drops both. One
 line says what happened (sent, dropped, failed) and the log keeps it
 with the reason. send is the group's default: anfs notify <title>
 <message>. Which of the bus's events reach you is each space's
-rules: (on: <type>, notify: person); anfs bus test-notify tries that
+rules: (on: <type>, notify: person); anfs bus test tries that
 path through the running anfsd" \
     --opt "--group GROUP: A group a newer notification replaces (terminal-notifier's; the push's topic)" \
     --opt "--from WHO: Who asks, for the log (anfsd, a tool's name)" \
@@ -89,10 +89,10 @@ The channels a notification goes on: the OS notifier this machine has
 the secrets manager, openssl and curl; the private key is read only
 when sending), the VAPID public key a browser subscribes with, and how
 many browsers are subscribed" \
-    --grant read --detail "notifier web_push:Web_push public_key subscriptions#"
+    --detail "notifier web_push:Web_push public_key subscriptions#"
   cli_group "notify subscription" "The browsers this host pushes notifications to"
-  cli_cmd "notify subscription list" "The browsers this host pushes notifications to" --alias ls \
-    --grant read --table "SUBSCRIPTION:id SERVICE:service DESCRIPTION:label SINCE:created"
+  cli_cmd "notify subscription list" "The browsers this host pushes notifications to" \
+    --table "SUBSCRIPTION:id SERVICE:service DESCRIPTION:label SINCE:created"
   cli_cmd "notify subscription create" "Push this host's notifications to a browser
 
 Push this host's notifications to a browser: its push subscription (the
@@ -108,7 +108,7 @@ remove (and by send, once the push service says it is gone)" \
     --opt "--label TEXT: What it is, for the list (Safari on the iPhone)" \
     --opt "-n --dry-run: Say what would be kept, and keep nothing" \
     --example "anfs notify subscription create --endpoint https://web.push.apple.com/Q... --p256dh BCVx... --auth BTBZ... --label iPhone"
-  cli_cmd "notify subscription remove" "Stop pushing to a browser" --alias rm --changes \
+  cli_cmd "notify subscription remove" "Stop pushing to a browser" --changes \
     --opt "-n --dry-run: Say what would be removed, and remove nothing" \
     --arg "id: The subscription's id (subscription list)" \
     --example "anfs notify subscription rm 3f2a9c01b2d4"

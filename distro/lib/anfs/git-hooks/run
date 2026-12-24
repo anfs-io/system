@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # anfs's git hook runner (core AGENTS.md, "Git hooks"). A repo's core.hooksPath points at this
 # directory through its fixed place, ~/.local/lib/anfs-git-hooks (anfs/core's link: paths.sh's
-# ANFS_GIT_HOOKS), set per repo, never globally (anfs source update sets every source's: anfs-fzo46;
+# ANFS_GIT_HOOKS), set per repo, never globally (anfs source pull sets every source's: anfs-fzo46;
 # another repo: git config core.hooksPath ~/.local/lib/anfs-git-hooks); git runs pre-commit,
 # commit-msg or pre-push here, each a link to this file. It runs, in order:
 #

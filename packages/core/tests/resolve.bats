@@ -494,7 +494,8 @@ kres() {
   chmod +x "$T/pkg/zz/home/.local/bin/zz"
   mkdir -p "$T/bin2" && ln -s "$T/pkg/zz/home/.local/bin/zz" "$T/bin2/zz"
   run "$T/bin2/zz" "$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
-  [ "$output" = "packages stacks zeds blueprints targets items | zz zz | ppm zz stm" ]
+  # core's own state kinds (organizations, sources ... services: anfs's nouns) after core's resource ones
+  [ "$output" = "packages stacks organizations sources catalog kinds events services zeds blueprints targets items | zz zz | ppm zz stm" ]
 }
 
 @test "kinds register: a state kind (a machine's working data: anfs-gptfs Q8) is read, with no manifest, no folder and no tool to install it" {
@@ -502,7 +503,7 @@ kres() {
   printf '%s\n' "widgets state widget wt - package=anfs/wt" >> "$ANFS_STATE_HOME/kinds/declared"
   anfs_kinds_load
   [ "${ANFS_KIND_CLASS[widgets]} ${ANFS_KIND_NOUN[widgets]} ${ANFS_KIND_TOOL[widgets]}" = "state widget wt" ]
-  [ "$(anfs_kinds state)" = widgets ]
+  [ "$(anfs_kinds state | tail -1)" = widgets ]   # after core's own (anfs's: organizations ... services)
   not anfs_kind_marker widgets
   not anfs_tool_dir wt
   [[ " $(anfs_kinds resource | tr '\n' ' ') " != *" widgets "* ]]

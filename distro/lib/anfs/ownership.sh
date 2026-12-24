@@ -123,6 +123,9 @@ anfs_ownership_rules() {
     local name class noun manifest kp
     while read -r name class noun t manifest _; do
       [[ -n "$name" && "$name" != \#* ]] || continue
+      # anfs's own state kinds (organizations, sources: anfs-gptfs Q8) are core's, shared by every
+      # tool (the log, the event log, the kinds register): no keeper beside core
+      [[ "$class" != state ]] || continue
       kp=core; [[ ! -d "${kinds%/anfs/kinds}/$t" ]] || kp="$t"
       _anfs_own_state "$kp" "$t" "$t"
       [[ "$class" != resource || -z "$manifest" || "$manifest" == - ]] ||

@@ -57,10 +57,11 @@ unset _lib
 
 anfs_tool_paths anfs-ui
 
-# The tool is anfs-ui (its settings' name: ~/.config/anfs-ui), run as `anfs ui` too
-CLI_TOOL=anfs-ui
+# The tool is anfs ui, a door's sub-tool (anfs-gptfs: methods anfs.ui.*, as anfs.bus.*); its
+# settings' name is anfs-ui (~/.config/anfs-ui: CLI_SETTINGS)
+CLI_TOOL="anfs ui" CLI_SETTINGS=anfs-ui
 CLI_DESCRIPTION="anfs's dashboard: core's app, its plugins and collections, as a service of yours"
-CLI_COMMON="status restart logs plugins collections"
+CLI_COMMON="status restart logs plugin collection"
 
 cli_cmd status "The service, where it listens and whether it answers
 
@@ -69,10 +70,10 @@ its pid, or not; the address it listens on (ANFS_UI_BIND:ANFS_UI_PORT) and
 whether it answers there; the app it runs, the Ruby it runs on (Homebrew's,
 or ANFS_UI_RUBY) and its bundle; the plugins it loads. Exit 1 when it is
 not running or does not answer" \
-  --detail "service:Name status pid url answering app ruby bundle plugins# log" --grant read
-cli_cmd start "Load the service: it starts, and at every login" --changes \
+  --detail "service:Name status pid url answering app ruby bundle plugins# log"
+cli_cmd up "Load the service: it starts, and at every login" --changes \
   --opt "-n --dry-run: Say what would be loaded; change nothing"
-cli_cmd stop "Unload the service (it starts again at the next login)" --changes \
+cli_cmd down "Unload the service (it starts again at the next login)" --changes \
   --opt "-n --dry-run: Say what would be unloaded; change nothing"
 cli_cmd restart "Write the service's unit again and load it
 
@@ -81,15 +82,20 @@ plugins installed now (ppm list --meta ui.plugin), the settings in
 anfs-ui.env, and the Ruby there is now (its bundle checked first)" --changes \
   --opt "-n --dry-run: Say what would be written and loaded; change nothing"
 cli_cmd logs "The service's log: the file (macOS) or the journal (Linux)" \
-  --opt "-f --follow: Keep printing" --grant read --result text --grant-write-if follow
-cli_cmd plugins "The installed packages' ui plugins the dashboard loads
+  --opt "-f --follow: Keep printing" --result text --grant-write-if follow
+cli_group plugin "The installed packages' ui plugins"
+cli_cmd "plugin list" "The installed packages' ui plugins the dashboard loads
 
 The installed packages' ui plugins (meta: {ui: {plugin: <dir>}}, ppm list
 --meta ui.plugin), in ppm's order: its layer and its directory; --json has
 the collection its layer is in (the menu's section it shows in; none: Core's,
 where a plugin whose collection is not installed goes)" \
-  --table "PACKAGE:package LAYER:layer DIR:dir :collection" --grant read
-cli_cmd collections "The installed collections: the menu's sections, in order
+  --table "PACKAGE:package LAYER:layer DIR:dir :collection"
+cli_cmd "plugin show" "One package's ui plugin: its layer, directory and collection" \
+  --arg "package: <org>/<name>" --example "anfs ui plugin show anfs/dsm" \
+  --detail "package layer dir collection"
+cli_group collection "The installed collections: the menu's sections"
+cli_cmd "collection list" "The installed collections: the menu's sections, in order
 
 The collections the installed door packages declare (meta: {ui:
 {collection: ...}}, ppm list --meta ui.collection): each one's key, its
@@ -97,7 +103,10 @@ label (TITLE), its door package (FROM), the layers whose packages are its
 members and its order (RANK: the menu's sections, lowest first); --json has
 its icon and its dashboard's tiles. A collection whose door is not installed
 is not listed: it has no section" \
-  --table "KEY:collection TITLE:label FROM:door LAYERS:layers[] RANK:order# :icon :dashboard" --grant read
+  --table "KEY:collection TITLE:label FROM:door LAYERS:layers[] RANK:order# :icon :dashboard"
+cli_cmd "collection show" "One collection: its label, door, layers, order, icon and tiles" \
+  --arg "collection: its key" --example "anfs ui collection show agents" \
+  --detail "collection label door layers[] order# icon dashboard"
 anfs_config_declare
 cli_standard
 
@@ -207,13 +216,13 @@ _ui_svc_name() {
   if [[ "$(anfs_service_os)" == macos ]]; then REPLY="${ANFS_UI_SVC[label]}"; else REPLY="${ANFS_UI_SVC[unit]}"; fi
 }
 
-cmd_start() {
+cmd_up() {
   _ui_need
   if ${CLI_OPT[dry-run]:-false}; then _ui_svc_name; anfs_item "$REPLY" "would load" "it starts, and at every login"; return 0; fi
   anfs_service_load ANFS_UI_SVC || anfs_fail 1 "could not start the dashboard"
 }
 
-cmd_stop() {
+cmd_down() {
   _ui_need
   if ${CLI_OPT[dry-run]:-false}; then _ui_svc_name; anfs_item "$REPLY" "would unload" "it starts again at the next login"; return 0; fi
   anfs_service_stop ANFS_UI_SVC
@@ -316,7 +325,7 @@ _ui_plugin_rows() {
   done < <(_ui_meta ui.plugin)
 }
 
-cmd_plugins() {
+cmd_plugin_list() {
   local pkg
   _ui_plugin_rows
   ANFS_TABLE_EMPTY="no ui plugins installed" ANFS_TABLE_EMPTY_NEXT="ppm list --all --meta ui.plugin" \
@@ -325,7 +334,31 @@ cmd_plugins() {
     done)
 }
 
-cmd_collections() {
+cmd_plugin_show() {
+  _ui_plugin_rows
+  [[ -n "${UI_PLUGIN_LAYER[$1]+set}" ]] || anfs_fail_next 69 "anfs ui plugin list" "no ui plugin of '$1' installed"
+  anfs_field package "$1"
+  anfs_field layer "${UI_PLUGIN_LAYER[$1]}"
+  anfs_field dir "${UI_PLUGIN_DIR[$1]}"
+  anfs_field collection "${UI_PLUGIN_COL[$1]}"
+  anfs_detail
+}
+
+cmd_collection_show() {
+  _ui_collection_rows
+  [[ -n "${UI_COL_DOOR[$1]:-}" ]] || anfs_fail_next 69 "anfs ui collection list" "no collection '$1' installed"
+  anfs_field collection "$1"
+  anfs_field label "${UI_COL_LABEL[$1]}"
+  anfs_field door "${UI_COL_DOOR[$1]}"
+  # shellcheck disable=SC2086
+  anfs_items layers ${UI_COL_LAYERS[$1]}
+  anfs_field order "${UI_COL_ORDER[$1]}"
+  anfs_field icon "${UI_COL_ICON[$1]}"
+  anfs_field dashboard "${UI_COL_DASHBOARD[$1]}"
+  anfs_detail
+}
+
+cmd_collection_list() {
   local key
   _ui_collection_rows
   ANFS_TABLE_EMPTY="no collections installed (a layer's door package declares one: anfs/core, anfs/agents, anfs/fleet)" \
@@ -336,7 +369,7 @@ cmd_collections() {
 }
 
 # What the app is told of the collections, as JSON in its environment (Anfs::Collections.from_env):
-# ANFS_UI_COLLECTIONS, `collections --json`'s rows; ANFS_UI_PLUGIN_ROWS, `plugins --json`'s;
+# ANFS_UI_COLLECTIONS, `collection list --json`'s rows; ANFS_UI_PLUGIN_ROWS, `plugin list --json`'s;
 # ANFS_UI_MEMBERS, every installed package's collection ({"anfs/wsm": "agents"}: a kind's tool's,
 # for the menu). After _ui_plugin_rows.
 _ui_json_env() {
@@ -380,7 +413,7 @@ _ui_bundle() {
 }
 
 # The service's program: the app in the foreground, on its Ruby and bundle, with its settings and
-# its plugins (the installed packages', as `anfs ui plugins` lists them, in ANFS_UI_PLUGINS)
+# its plugins (the installed packages', as `anfs ui plugin list` lists them, in ANFS_UI_PLUGINS)
 cmd___serve() {
   # launchd and systemd start it with no LANG: Ruby would read text as ASCII (anfs-0ha10)
   export LANG="${LANG:-en_US.UTF-8}" LC_ALL="${LC_ALL:-${LANG:-en_US.UTF-8}}"

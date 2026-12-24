@@ -2037,7 +2037,7 @@ _cli_s_summary() {
 _cli_s_globals() {
   local name="$1" more="Print help"
   local -a rows=()
-  rows+=("$_CS_N-d$_CS_0, $_CS_N--debug$_CS_0${_CLI_US}11${_CLI_US}Show debug output (always written to the log: \`anfs log\`)")
+  rows+=("$_CS_N-d$_CS_0, $_CS_N--debug$_CS_0${_CLI_US}11${_CLI_US}Show debug output (always written to the log: \`anfs logs\`)")
   rows+=("$_CS_N-v$_CS_0, $_CS_N--verbose$_CS_0${_CLI_US}13${_CLI_US}Show what the tool runs, as it runs (else: in the run's log)")
   rows+=("$_CS_N-q$_CS_0, $_CS_N--quiet$_CS_0${_CLI_US}11${_CLI_US}Only errors, warnings and data: no progress, summary or next:")
   rows+=("    $_CS_N--color$_CS_0 $_CS_P<WHEN>$_CS_0${_CLI_US}18${_CLI_US}auto (a terminal), always or never; beats NO_COLOR, CLICOLOR_FORCE")

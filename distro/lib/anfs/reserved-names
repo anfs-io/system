@@ -2,7 +2,7 @@
 #
 # top: the top of its URLs (anfs-ky0g6): /admin, /help, /new and its own paths, where an
 # organisation's pages would start (/<org>/...). No organisation may be called one: `anfs
-# organization add` refuses them (sources.sh), and the ui reads this same file (its
+# organization create` refuses them (sources.sh), and the ui reads this same file (its
 # Anfs::Organizations, and a plugin may not take one as its name).
 #
 # resource: a space's resources (anfs-r569a): a path is /<org>/<space path>/<resource>, read
@@ -10,7 +10,7 @@
 # any level, may be called one: `wsm new` and `wsm validate` refuse them (wsm), and the ui answers
 # no organisation page whose name is not one (core's own, and a plugin's organization_pages).
 # Every kind of the kinds register (the file kinds beside this one, and the kinds the installed
-# packages declare: anfs catalog kinds) is one, the kind's tool's (core for core's); the lines
+# packages declare: anfs kind list) is one, the kind's tool's (core for core's); the lines
 # here are the rest, the ui's pages of what is no kind. <whose>: the ui's (core) or a plugin's.
 about       top
 admin       top

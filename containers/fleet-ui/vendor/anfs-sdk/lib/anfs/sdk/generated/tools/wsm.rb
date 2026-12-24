@@ -1438,7 +1438,7 @@ module Anfs
           end
         end
 
-        # wsm event: 1 method
+        # wsm event: 2 methods
         class Event < ::Anfs::SDK::Tool
           # The result of wsm.event.list: a row with the fields actor (String, nil), by (String, nil), domain
           # (String, nil), event (String, nil), host (String, nil), severity (String, nil), source (String,
@@ -1557,6 +1557,33 @@ module Anfs
               "spec" => spec
             }
             call("wsm.event.list", params, &)
+          end
+
+          # One event, by its id: the line as it is stored
+          #
+          # One event of the space around . (no SPEC), or the spaces SPEC names: an id
+          # is that space, x/ the subtree, by its id (event ls --json's id): the line as
+          # the log stores it (a CloudEvent), --json or not; 69 when no event has
+          # it
+          #
+          # Method wsm.event.show (wsm event show). Grant: read. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param event [String, Numeric] its id (required; the argument event)
+          # @return [String, Hash] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            event:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "event" => event
+            }
+            call("wsm.event.show", params, &)
           end
         end
 

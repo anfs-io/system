@@ -6,7 +6,7 @@ module Anfs
   # The words the ui keeps in its URLs: the kernel's data file distro/lib/anfs/reserved-names, the
   # one list bash reads too. Its lines are `<word> <where> [<whose>]`:
   # - top (anfs-ky0g6): the top of its URLs (/admin, /help, /new), where no organisation's pages
-  #   can start; `anfs organization add` refuses them. A line with no <where> is one too.
+  #   can start; `anfs organization create` refuses them. A line with no <where> is one too.
   # - resource (anfs-r569a): a space's resources (/<org>/<space path>/<resource>: a segment that
   #   is one ends the space path), <whose> the ui's (core) or a plugin's; `wsm new` refuses a space
   #   named as one, and the ui answers no organisation page that is not one (Anfs::Plugins). Every
@@ -51,7 +51,8 @@ module Anfs
       kinds, error = Register.read(rpc)
       return {}.freeze if error
 
-      resource_words(file).merge(kinds.to_h { [it.key, it.whose] }).freeze
+      # a state kind (a machine's working data: organizations, plugins) is no space's page
+      resource_words(file).merge(kinds.reject(&:state?).to_h { [it.key, it.whose] }).freeze
     end
 
     # Read once: the ui keeps its words while it runs (the register's on the first ask, through rpc)

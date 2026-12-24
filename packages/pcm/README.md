@@ -26,8 +26,8 @@ containers/<name>/
   README.md
 ```
 
-Any git repo with this layout is a pcm source: `anfs source add <org>/<label> [<origin>]`, or an
-organisation's `.anfs` (`anfs organization add <name> [<origin>]`).
+Any git repo with this layout is a pcm source: `anfs source create <org>/<label> [<origin>]`, or an
+organisation's `.anfs` (`anfs organization create <name> [<origin>]`).
 
 ## Local overrides
 
@@ -97,7 +97,7 @@ a dependent: from the resource's directory under varlock, with `PCM_SERVICE`, `P
 `PCM_DEPENDENT` (the `--as` name, `external` by default). The `key=value` args are passed as the
 hook's arguments, just as a dependent's `depends_on` settings are. stdout is only the hook's
 `KEY=VALUE` lines, and messages go to stderr. The values are secrets: pcm logs only their names. The
-args are part of the command line, which the anfs log records, so they are settings, not secrets.
+args are part of the command line, which the anfs logs records, so they are settings, not secrets.
 
 `unbind` runs the `unbind` hook with the same env and args. It never starts the service:
 when the service is not running, it says what was left in place and exits 1. Both commands exit 1

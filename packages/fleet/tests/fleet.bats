@@ -3,7 +3,7 @@
 # temp HOME with every XDG directory inside it (anfs-e1qgw). A fleet is its organisation's
 # sources: acme's default source (.anfs, public) and acme/private (.anfs-private), bare repos
 # under a directory that stands for GitHub (ANFS_GITHUB, file://), cloned by the real anfs
-# (anfs organization add); whether a repository is public is GitHub's API, a directory of
+# (anfs organization create); whether a repository is public is GitHub's API, a directory of
 # answers here (FLEET_GITHUB_API, file://). Nothing reaches the network. anfs's libraries: this
 # checkout's distro/lib/anfs (ANFS_TEST_LIB's when set), given to the tool as ANFS_LIB.
 #   bats tests/fleet.bats </dev/null
@@ -66,7 +66,7 @@ remote() {
 visibility() { mkdir -p "$T/api/repos/$1"; printf '{"name": "%s", "private": %s}\n' "$2" "$3" > "$T/api/repos/$1/$2"; }
 
 # acme on this machine, its sources cloned; then this machine's machine.yml has one organisation
-acme() { "$ANFS" organization add acme </dev/null >/dev/null; }
+acme() { "$ANFS" organization create acme </dev/null >/dev/null; }
 
 # A node's entry committed and pushed in a source's clone (as another machine's join leaves it)
 entry() {
@@ -128,7 +128,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   run "$TOOL" join acme/n1 -y
   [ "$status" -eq 1 ]
   [ "${lines[0]}" = "fleet: the organisation 'acme' is not on this machine" ]
-  [ "${lines[1]}" = "next: anfs organization add acme" ]
+  [ "${lines[1]}" = "next: anfs organization create acme" ]
   [ ! -e "$MF" ]
 }
 
@@ -205,7 +205,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 @test "anfs's own commands write the entry through the link" {
   acme
   "$TOOL" join acme/n1 --source private
-  run "$ANFS" organization set acme priority 3 </dev/null
+  run "$ANFS" organization update acme priority=3 </dev/null
   [ "$status" -eq 0 ]
   [ -L "$MF" ]
   [ "$(yq -r '.organizations.acme.priority' "$PRIV/nodes/n1/machine.yml")" = 3 ]
@@ -238,8 +238,8 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   remote acme .anfs-hidden README.md 'acme hidden'
   visibility acme .anfs-hidden true
   acme
-  "$ANFS" source add acme/hidden .anfs-hidden </dev/null >/dev/null
-  "$ANFS" source update acme/hidden </dev/null >/dev/null 2>&1 || true
+  "$ANFS" source create acme/hidden .anfs-hidden </dev/null >/dev/null
+  "$ANFS" source pull acme/hidden </dev/null >/dev/null 2>&1 || true
   local hidden="$XDG_DATA_HOME/anfs/sources/acme/hidden"
   [ -d "$hidden/.git" ]
   "$TOOL" join acme/n1 --source hidden --commit >/dev/null
@@ -247,14 +247,14 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   # machine two has acme, not acme/hidden; acme/private is declared but not cloned here
   machine two
   acme
-  "$ANFS" source set acme/private clone false </dev/null >/dev/null
+  "$ANFS" source update acme/private clone=false </dev/null >/dev/null
   rm -rf "$PRIV"
   run "$TOOL" node list acme
   [ "$status" -eq 0 ]
   [[ "$output" == *"acme/private is not on this machine: the nodes in it are not seen"* ]]
   [[ "$output" != *n1$'\t'* ]]
-  "$ANFS" source set acme/private clone true </dev/null >/dev/null
-  "$ANFS" source update acme/private </dev/null >/dev/null 2>&1 || true
+  "$ANFS" source update acme/private clone=true </dev/null >/dev/null
+  "$ANFS" source pull acme/private </dev/null >/dev/null 2>&1 || true
   run "$TOOL" node list acme
   [ "$status" -eq 0 ]
   [[ "$output" == *"none of acme's sources on this machine holds nodes/"* ]]
@@ -346,7 +346,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 @test "a rebuilt node: its entry wins, in its source; a differing local machine.yml is kept aside, asked first" {
   acme
   entry "$PRIV" n1
-  "$ANFS" organization set acme priority 5 </dev/null >/dev/null
+  "$ANFS" organization update acme priority=5 </dev/null >/dev/null
   # no terminal, no -y: nobody to ask (the entry is in acme/private: not asked about public)
   run "$TOOL" join acme/n1
   [ "$status" -eq 77 ]

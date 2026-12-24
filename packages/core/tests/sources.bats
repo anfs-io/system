@@ -300,7 +300,7 @@ view() {
   [[ "$output" != *"a/tools"* ]]
   run gitsrc_update a/tools
   [ "$status" -eq 0 ]
-  [ "$output" = "Not cloning a/tools: clone: false on this machine (tool source add a/tools clones it)" ]
+  [ "$output" = "Not cloning a/tools: clone: false on this machine (tool source create a/tools clones it)" ]
 }
 
 @test "update: an organisation's .anfs links its organization.yml, and the sources it declares are cloned in the same run" {

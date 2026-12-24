@@ -594,7 +594,7 @@ anfs_catalog_rows() {
   done
   if (( ${#kinds[@]} == 0 )); then mapfile -t kinds < <(anfs_kinds resource); fi
   for k in "${kinds[@]}"; do
-    anfs_kind_marker "$k" || { anfs_kinds_said; anfs_fail 64 "$k is not a resource kind (anfs catalog kinds: $REPLY)"; }
+    anfs_kind_marker "$k" || { anfs_kinds_said; anfs_fail 64 "$k is not a resource kind (anfs kind list: $REPLY)"; }
   done
   for k in "${kinds[@]}"; do _anfs_catalog_kind "$k" "$org"; done
   return 0
@@ -719,7 +719,7 @@ _anfs_catalog_row() {
     "$dir" "$error" "$spec" "$(anfs_kind_has "$kind" entries && printf '{}' || _anfs_catalog_impls "$dir")"
 }
 
-# `anfs catalog kinds`: the kinds register (paths.sh), one row each: its name, class, noun, the
+# `anfs kind list`: the kinds register (paths.sh), one row each: its name, class, noun, the
 # tool that owns it, its manifest, the package that declares it (core for core's) and its flags
 ANFS_CATALOG_KINDS_TABLE="KIND:kind CLASS:type NOUN:noun TOOL:tool MANIFEST:manifest PACKAGE:package :flags[]"
 anfs_catalog_kind_rows() {

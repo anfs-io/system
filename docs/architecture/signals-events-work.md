@@ -89,13 +89,13 @@ name, or the source's id (`<org>/<label>`):
 | `source.added` | a source is in the merged view and was not | `origin`, `url`, `ref` (empty: none), `clone`, `layer`, `rank` |
 | `source.removed` | a source was in the merged view and is not | what it had (no `rank`) |
 | `source.changed` | as `organization.changed` | |
-| `source.updated` | `anfs source update` moved a source's HEAD | `from` (the commit before, empty for a new clone), `to` |
+| `source.updated` | `anfs source pull` moved a source's HEAD | `from` (the commit before, empty for a new clone), `to` |
 
 They are compared as the layers are merged: the tool's own list, the organisations'
 `organization.yml` and this machine's `machine.yml`, as `anfs organization list` and `anfs
 source list` show them (an `organization.yml` pulled with its `.anfs`, or a new release's own
 list, is told as any edit is). anfs keeps the last view it saw (`~/.local/state/anfs/sources.view`)
-and compares at the next `anfs organization list`, `anfs source list`, `anfs source update` or
+and compares at the next `anfs organization list`, `anfs source list`, `anfs source pull` or
 command that edits, so a list you edited by hand is told too, one event for each that differs.
 The first time, it only records the view and logs nothing. One added ahead of the others does
 not change their `rank`: it is their order among themselves that counts.
@@ -123,7 +123,7 @@ osascript) on macOS, notify-send on Linux, or your own command (`ANFS_NOTIFY_CMD
 phone through ntfy), and a push to each browser that asked for one in the ui (Notify me here: the
 Mac's, Debian's or the phone's installed app), carrying only the title and a link. It gathers a space's events for a few seconds into one notification, and
 sends at most one a minute per space. With several hosts on one bus, the hub tells you of
-every host's events, so nothing comes twice. `anfs bus test-notify` checks the whole path, and
+every host's events, so nothing comes twice. `anfs bus test` checks the whole path, and
 `ANFS_NOTIFY=off` turns notifications off on one machine. See
 [anfs/anfsd](../../packages/anfsd/README.md#notifications).
 

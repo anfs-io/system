@@ -127,7 +127,7 @@ cmd_list() {
     while IFS= read -r id; do win[$(svc_name "$id")]="$id"; done < <(effective_ids)
   fi
   if [[ ${#ids[@]} -eq 0 && -z "$PCM_PROJECT" ]] && ! compgen -G "$PCM_VOLUMES_HOME/*/" >/dev/null; then
-    echo "No services found; add one with: anfs organization add <name> [<origin>], or anfs source add <org>/<label> [<origin>]" >&2
+    echo "No services found; add one with: anfs organization create <name> [<origin>], or anfs source create <org>/<label> [<origin>]" >&2
     anfs_table < /dev/null
     return 0
   fi

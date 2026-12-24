@@ -66,7 +66,7 @@ organisation's GitHub account, default its label; with a `:` or `/`, a git URL o
 `clone` (`false`: declared, not cloned here). The URL is
 `https://github.com/<organisation's origin>/<source's origin>` (`ANFS_GITHUB` for another host,
 `ANFS_GITHUB_SSH=true` for ssh). The machine's key for an organisation must be the name it
-declares: `anfs source update` refuses one that calls itself otherwise.
+declares: `anfs source pull` refuses one that calls itself otherwise.
 
 **Priority** is a plain number on an organisation: 1 wins over 2. Organisations with one come
 first, then the machine's others in their order, the tool's own last; within an organisation its
@@ -81,14 +81,14 @@ every organisation, and only the ones you choose answer bare names.
 
 | Command | Does |
 | --- | --- |
-| `anfs organization add <name> [<origin>] [--resolve auto] [--priority <n>]` | adds it to this machine's list, clones its `.anfs`, links its `organization.yml`, clones the sources it declares |
+| `anfs organization create <name> [<origin>] [--resolve auto] [--priority <n>]` | adds it to this machine's list, clones its `.anfs`, links its `organization.yml`, clones the sources it declares |
 | `anfs organization remove <name>` | takes it (or this machine's override of the tool's own) off; checkouts are left |
 | `anfs organization list`, `show [<name>] [--json]` | the organisations; the merged view, each value's layer named |
-| `anfs organization set <name> origin\|resolve\|priority\|ui <value>` | an empty value takes the key off |
-| `anfs source add <org>/<label> [<origin>]` | a source only this machine has (a directory is linked, never pulled) |
+| `anfs organization update <name> <field>=<value>...` (origin, resolve, priority, ui) | an empty value (`ui=`) takes the field off |
+| `anfs source create <org>/<label> [<origin>]` | a source only this machine has (a directory is linked, never pulled) |
 | `anfs source remove <org>/<label>` | a machine-added one goes; a declared one gets `clone: false` |
-| `anfs source set <org>/<label> origin\|ref\|clone <value>` | an empty value takes the key off |
-| `anfs source list`, `show <org>/<label>`, `update [<id>...]`, `push`, `ssh`, `install` | where they stand; clone and pull; push; https to ssh; install everything a source holds |
+| `anfs source update <org>/<label> <field>=<value>...` (origin, ref, clone) | an empty value (`ref=`) takes the field off |
+| `anfs source list`, `show <org>/<label>`, `pull [<id>...]`, `push`, `ssh`, `install` | where they stand; clone and pull; push; https to ssh; install everything a source holds |
 
 ## Adding an organisation
 
@@ -97,10 +97,10 @@ machines, skills and spaces, and the `organization.yml` naming its other sources
 takes only its name:
 
 ```sh
-anfs organization add acme                  # github.com/acme/.anfs, at sources/acme/anfs
-anfs organization add roteoh maxcole        # name roteoh, GitHub account maxcole
-anfs source add acme/tools                  # github.com/acme/tools, at sources/acme/tools
-anfs source update acme/tools
+anfs organization create acme                  # github.com/acme/.anfs, at sources/acme/anfs
+anfs organization create roteoh maxcole        # name roteoh, GitHub account maxcole
+anfs source create acme/tools                  # github.com/acme/tools, at sources/acme/tools
+anfs source pull acme/tools
 ```
 
 The URLs use https, as the shipped sources do; `anfs source ssh` switches a clone to ssh when you
@@ -123,7 +123,7 @@ sources:
 - A machine that may read it has both clones (`sources/acme/anfs`, `sources/acme/private`). One
   that may not lacks that source and sees the rest: a partial view, and a valid one.
 - When the private repository's name must stay private too, leave it out of the public
-  `organization.yml` and add it on each machine that may read it: `anfs source add acme/private
+  `organization.yml` and add it on each machine that may read it: `anfs source create acme/private
   .anfs-private` writes this machine's `machine.yml` only.
 - Any kind may live there: packages, spaces, containers, a fleet's nodes, a person's own config.
   A name two of an organisation's sources both define is refused, with a warning naming both.
@@ -137,7 +137,7 @@ Its home is its root space, the space named as it is, and the root space's pages
 `/acme/technical`, `/acme/technical/docs`, `/acme/clients/bigco/items`; `/acme/spaces` lists them.
 A page's name ends a space's path, so no space may be named as one: the name of every kind anfs
 knows (`packages`, `containers`, `images`, `skills`, `spaces`, `items`, `docs`, `register`,
-`blueprints`, `targets` and the rest: `anfs catalog kinds` lists them) and `events`. `wsm new`
+`blueprints`, `targets` and the rest: `anfs kind list` lists them) and `events`. `wsm new`
 and `wsm validate` say so if you try one.
 Pick one from the switcher beside the brand; the dashboard remembers it and opens there next time.
 So a few words cannot be an organisation's name, because the dashboard's own pages sit there:
@@ -146,13 +146,13 @@ So a few words cannot be an organisation's name, because the dashboard's own pag
 add` says so if you try one.
 
 To see what your sources hold from a terminal, of every kind or of the ones you name, run `anfs
-catalog list`; `anfs catalog kinds` lists the kinds themselves, with the tool for each:
+catalog list`; `anfs kind list` lists the kinds themselves, with the tool for each:
 
 ```sh
 anfs catalog list blueprints --organization=acme
 anfs catalog list packages skills
 anfs catalog list targets --json
-anfs catalog kinds
+anfs kind list
 ```
 
 The catalog is what your sources hold; what is on this machine (installed, running) is each
@@ -165,14 +165,14 @@ anfs is released as one version, core, anfsd and the event spec together, and ea
 tag (`v0.50.0`), so a ref is how a machine stays on the release while another follows main:
 
 ```sh
-anfs source set anfs/kernel ref v0.50.0    # machine.yml gets anfs: {sources: {kernel: {ref: v0.50.0}}}
-anfs source update anfs/kernel             # fetches the tags and checks v0.50.0 out
-anfs source set anfs/kernel ref ''         # back to main at the next source update
+anfs source update anfs/kernel ref=v0.50.0    # machine.yml gets anfs: {sources: {kernel: {ref: v0.50.0}}}
+anfs source pull anfs/kernel             # fetches the tags and checks v0.50.0 out
+anfs source update anfs/kernel ref=         # back to main at the next source pull
 ```
 
 `anfs source list` shows the tag a source is at in its BRANCH column, and `anfs source show
 <org>/<label>` says its ref and whether it is checked out. A tag is checked out as it is (git
-calls that detached); if you made commits on it that no branch holds, `source update` leaves it
+calls that detached); if you made commits on it that no branch holds, `source pull` leaves it
 alone and tells you how to keep them. Between releases, main's versions are the next release's
 pre-releases (`0.51.0-dev.3`), which ppm orders below the release itself, so when 0.51.0 is out
 `ppm list` shows what it brings as outdated. See [anfs/core's README](../../packages/core/README.md).

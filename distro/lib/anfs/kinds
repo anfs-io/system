@@ -21,7 +21,8 @@
 #           the name, capitalised)
 #           (spaces); entries: one file of entries, <name>/<manifest>, not a folder each (isos)
 #
-# Only core's own kinds are here: packages (ppm) and stacks (stm). Core names nothing above it
+# Only core's own kinds are here: packages (ppm) and stacks (stm), and anfs's own state (sources,
+# organisations, the catalog, the register itself, the event log, services). Core names nothing above it
 # (anfs-k61py): every other kind is declared by its tool's package, in its package.yml, the same
 # fields as a mapping (meta: {kinds: [{name: containers, manifest: compose.yml, installed: true,
 # order: 20, summary: "...", stack: {...}}]}: class resource, tool the package's name and manifest
@@ -29,9 +30,16 @@
 # (lib/anfs/kinds.sh), and a tool run from its own package knows its own. So a kind is a
 # declaration, never a kernel edit. Every list of kinds reads this register: the resolver's
 # markers and nouns (anfs_tool_dir, anfs_kind_marker, anfs_kind), `anfs source show`'s counts,
-# `anfs catalog list`, the reserved names, the ui's kinds (anfs catalog kinds), stm's kinds (a
+# `anfs catalog list`, the reserved names, the ui's kinds (anfs kind list), stm's kinds (a
 # declaration's stack:). The order is the install order: core's first (ppm brings the software the
 # others run on), then the declared kinds by their order: (default 50: skills 15, containers 20, machines and
 # images 30, spaces 60, isos 70); implode runs them in reverse.
 packages    resource  package    ppm   package.yml  installed         -- Packages: software and dotfiles
 stacks      resource  stack      stm   stack.yml                      -- Stacks: resources applied together
+# anfs's own state (anfs-gptfs Q8: every noun a command names is a kind): what this machine knows
+organizations state   organization anfs -                           -- Organisations: the namespaces every address names
+sources     state     source     anfs  -                            -- Sources: the repos an organisation's resources come from
+catalog     state     catalog    anfs  -                            -- The catalog: every kind's resources, read from the sources
+kinds       state     kind       anfs  -                            -- Kinds: every kind of thing anfs keeps
+events      state     event      anfs  -                            -- Events: the event log, what happened and where
+services    state     service    anfs  -                            -- Services: what the packages keep running here

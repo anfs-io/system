@@ -34,7 +34,7 @@ space's resources are the organisation's (`/anfs/items`, `/anfs/containers`), a 
 its path (`/anfs/technical/docs`, `/roteoh/clients/acme/items`); the path is read segment by
 segment and a resource's name ends the space path, so every resource name (core's
 `OrganizationRoutes::RESOURCES`, a plugin's `organization_pages`) is a kind of the kinds register
-(`anfs catalog kinds`: core's `distro/lib/anfs/kinds`, a package's `package.yml` `meta: kinds`),
+(`anfs kind list`: core's `distro/lib/anfs/kinds`, a package's `package.yml` `meta: kinds`),
 or a `<word> resource <whose>` line of the kernel's `distro/lib/anfs/reserved-names` for a page of
 no kind (`events`); wsm refuses it as a space's name, the ui a plugin whose organisation page is
 neither. A new kind declares itself in its package; a resource kind with no page of its own gets

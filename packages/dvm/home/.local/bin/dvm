@@ -611,7 +611,7 @@ cmd_join() {
   _src_dir "$src"; dir="$REPLY"
   _src_pull "$dir"
   file="$dir/devices/$name/device.yml" id="$src/$name"
-  [[ -f "$file" ]] || anfs_die_next "anfs source update $src" "no record $id in $(anfs_display "$dir"): has the invitation been pushed?"
+  [[ -f "$file" ]] || anfs_die_next "anfs source pull $src" "no record $id in $(anfs_display "$dir"): has the invitation been pushed?"
   D_FILE[$id]="$file"; _dev_read "$id"
   [[ -z "${D_ERR[$id]:-}" && "${D_TAG[$id]:-}" == map ]] || anfs_die_next "dvm validate device $id" "$(anfs_display "$file") is not a record dvm can change"
   _joins "$id"
@@ -725,7 +725,7 @@ cmd_approve() {
     esac
   fi
   _bus_apply "$id"
-  anfs_next "on ${D_NAME[$id]}: anfs source update ${D_SRC[$id]}, then anfs bus reload nats (its link moves to its key)"
+  anfs_next "on ${D_NAME[$id]}: anfs source pull ${D_SRC[$id]}, then anfs bus reload nats (its link moves to its key)"
 }
 
 cmd_revoke() {

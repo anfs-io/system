@@ -13,7 +13,7 @@ module Anfs
   #   orgs.all              # [Organization], the ones the ui can show
   #   orgs["lgat"]          # one, or nil
   #   orgs.refused          # [[name, why]]: declared, but its name is one of the ui's words (the
-  #                         # kernel's reserved-names, which `anfs organization add` refuses too)
+  #                         # kernel's reserved-names, which `anfs organization create` refuses too)
   #   Anfs::Organizations.owns?("lgat", "lgat/next")   # true: an address in its namespace
   #
   # Read again after TTL seconds (the read is a fraction of a second); a failed read keeps the

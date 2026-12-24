@@ -123,8 +123,8 @@ list, this machine's machine.yml): each by its name, the
 namespace of an address (anfs/pcm), with its origin (its GitHub owner),
 how a bare name reaches it (RESOLVE: auto, or explicit, the default),
 its priority (lower wins; none: after every numbered one, the tool's
-own last), its layer, whether the ui shows it, and its sources" --alias ls \
-  --table "$GITSRC_ORG_TABLE" --grant read
+own last), its layer, whether the ui shows it, and its sources" \
+  --table "$GITSRC_ORG_TABLE"
 cli_cmd "organization show" "The merged view of the organisations, each value's layer named
 
 The organisations as one machine.yml would hold them, the layers
@@ -133,8 +133,8 @@ merged: each value with a comment naming the layer it comes from
 machine: this machine's list; implied: none states it). An organisation
 whose label is not the name it declares for itself is marked refused.
 --json has the same values and no comments" --arg "[organization]" \
-  --example "anfs organization show anfs" --grant read --result records
-cli_cmd "organization add" "Add an organisation to this machine's list
+  --example "anfs organization show anfs" --result records
+cli_cmd "organization create" "Add an organisation to this machine's list
 
 <name> is the organisation's own name (name: in its organization.yml,
 else its GitHub owner): the namespace its addresses are written in
@@ -149,8 +149,8 @@ prints the plan and changes nothing." \
   --opt "-n --dry-run: Print the plan: the list's entry, what is cloned and linked; change nothing" \
   --opt "--resolve MODE: auto (a bare name may reach it) or explicit (the default)" \
   --opt "--priority N: Its priority, a plain number (1 wins over 2)" \
-  --example "anfs organization add roteoh maxcole" \
-  --example "anfs organization add rjayroach --resolve auto --priority 1" \
+  --example "anfs organization create roteoh maxcole" \
+  --example "anfs organization create rjayroach --resolve auto --priority 1" \
   --arg "name" --arg "[origin]" --changes
 cli_cmd "organization remove" "Take an organisation (or this machine's override of one) off the list
 
@@ -158,25 +158,25 @@ Its entry goes from this machine's list, and the link of its
 organization.yml; its checkouts under sources/<name>/ are left as they
 are. The tool's own organisation stays: only this machine's override of
 it goes. -n prints the plan and changes nothing; without -y the plan
-comes before the question" --alias rm \
+comes before the question" \
   --opt "-n --dry-run: Print the plan: the list's lines and the link that go, what is kept; change nothing" \
   --opt "-y --yes: Do not ask before taking it off" --arg "organization" --changes
-cli_cmd "organization set" "Set an organisation's origin, resolve, priority or ui
+cli_cmd "organization update" "Set an organisation's origin, resolve, priority or ui
 
-origin: its GitHub owner; resolve: auto or explicit; priority: a plain
-number (lower wins); ui: true or false. Written in this machine's list
-(an override entry for the tool's own organisation). An empty value
-takes the key off. -n prints the plan and changes nothing" \
+Each <field>=<value>: origin, its GitHub owner; resolve, auto or
+explicit; priority, a plain number (lower wins); ui, true or false.
+Written in this machine's list (an override entry for the tool's own
+organisation). An empty value (priority=) takes the field off. -n
+prints the plan and changes nothing" \
   --opt "-n --dry-run: Print the plan: the list's lines that change; change nothing" \
-  --example "anfs organization set lgat resolve explicit" \
-  --example "anfs organization set anfs priority 10" \
-  --example "anfs organization set anfs ui true" \
-  --arg "organization" --arg "key: origin, resolve, priority or ui" --arg "value" --changes
+  --example "anfs organization update lgat resolve=explicit" \
+  --example "anfs organization update anfs priority=10 ui=true" \
+  --arg "organization" --arg "field...: origin=, resolve=, priority= or ui=" --changes
 cli_group catalog "The catalog: every kind's resources, read from the sources"
 cli_cmd "catalog list" "Every resource of every kind, or of the kinds named
 
 Every resource of each kind named (none: every resource kind of the
-kinds register, anfs catalog kinds) in each organisation's sources, in
+kinds register, anfs kind list) in each organisation's sources, in
 priority order (--organization=<org>: one's only): its kind, its id
 <org>/<name>, its status (refused: two of its organisation's sources
 define the name, or its manifest cannot be read), the source it comes
@@ -184,24 +184,38 @@ from and what it says of itself. --json has its manifest as JSON (spec),
 its directory, why it is refused, and its implementations (each folder
 of it that holds files, with them). What the sources hold: installed,
 running or deployed is the kind's tool's list (ppm list, pcm list)" \
-  --arg "[kind...]: Resource kinds (anfs catalog kinds); none: every one" \
+  --arg "[kind...]: Resource kinds (anfs kind list); none: every one" \
   --example "anfs catalog list blueprints" \
   --example "anfs catalog list targets --organization=lgat --json" \
   --example "anfs catalog list packages skills" \
-  --table "$ANFS_CATALOG_TABLE" --grant read
-cli_cmd "catalog kinds" "The kinds register: every kind, its class, tool and manifest
+  --table "$ANFS_CATALOG_TABLE"
+cli_cmd "catalog show" "One resource of the catalog: its kind, source, path and what it says
+
+One resource of <kind> (anfs kind list), by its id <org>/<name> or a
+bare name (the highest organisation's that defines it): its id, kind,
+status (refused: two of its organisation's sources define it), the
+source it comes from, its directory and what it says of itself. --json
+has its manifest as JSON (spec) and its implementations too" \
+  --arg "kind" --arg "resource: <org>/<name>, or a bare name" \
+  --example "anfs catalog show blueprints anfs/static-site" \
+  --detail "resource kind status source path description error spec implementations"
+cli_group kind "The kinds register: every kind of thing anfs keeps"
+cli_cmd "kind list" "The kinds register: every kind, its class, tool and manifest
 
 Every kind anfs keeps, core's (lib/anfs/kinds) then those the installed
 packages declare (package.yml meta: kinds): its name (a source's folder,
 or a docs store's word), its class (resource: a definition in a source,
 one folder each holding its manifest; record: a dsm type in a space's
-docs store), the noun of one, the tool that owns it, its manifest, its
-flags (installed, nested, entries) and the package that declares it.
-Every name is a space's resource in the ui's URLs: no space may be
-called one" \
-  --example "anfs catalog kinds" \
-  --example "anfs catalog kinds --json" \
-  --table "$ANFS_CATALOG_KINDS_TABLE" --grant read
+docs store; state: a machine's working data a tool keeps), the noun of
+one, the tool that owns it, its manifest, its flags (installed, nested,
+entries) and the package that declares it. Every name is a space's
+resource in the ui's URLs: no space may be called one" \
+  --example "anfs kind list" \
+  --example "anfs kind ls --json" \
+  --table "$ANFS_CATALOG_KINDS_TABLE"
+cli_cmd "kind show" "One kind of the register: its class, noun, tool, manifest and flags" \
+  --arg "kind" --example "anfs kind show containers" \
+  --detail "kind type:Class noun tool manifest package summary flags[]"
 cli_group source "The sources: the repos an organisation's resources come from"
 cli_cmd "source list" "The sources in priority order, and where each stands
 
@@ -211,11 +225,11 @@ Every organisation's sources in priority order, each by its id
 upstream, when it last fetched (--fetch makes it current, pulling
 nothing), its organisation's resolve and priority. The URL, origin,
 layer, organisation, clone, ui, what it provides and its path are
---json's (or --columns); anfs source show has everything about one" --alias ls \
+--json's (or --columns); anfs source show has everything about one" \
   --opt "--fetch: Fetch each source first (git fetch: nothing is pulled)" \
   --example "anfs source ls --fetch     # ahead and behind, as the remotes are now" \
   --example "anfs source ls --columns=source,status,provides" \
-  --table "$GITSRC_LIST_TABLE" --grant read
+  --table "$GITSRC_LIST_TABLE"
 cli_cmd "source show" "Everything about one source: where it stands, what it holds
 
 One source: its layer, origin, URL and path (and whether it is a link
@@ -225,18 +239,18 @@ provides and how many of each. --fetch fetches it first (nothing is
 pulled)" --arg "source: <org>/<label>" \
   --opt "--fetch: Fetch the source first (git fetch: nothing is pulled)" \
   --example "anfs source show anfs/kernel --fetch" \
-  --detail "$(gitsrc_show_detail)" --grant read
-cli_cmd "source add" "Add a source to an organisation on this machine
+  --detail "$(gitsrc_show_detail)"
+cli_cmd "source create" "Add a source to an organisation on this machine
 
 A source of <org> only this machine has: [origin] is its repository at
 the organisation's owner (default: <label>), a git URL, or a directory
 (linked at sources/<org>/<label>, never pulled). A source the
 organisation declares but this machine does not clone (clone: false) is
-cloned again. Cloned by the next source update. -n prints the plan and
+cloned again. Cloned by the next source pull. -n prints the plan and
 changes nothing" \
   --opt "-n --dry-run: Print the plan: the list's lines that change; change nothing" \
-  --example "anfs source add rjayroach/tools" \
-  --example "anfs source add rjayroach/notes ~/dev/notes" \
+  --example "anfs source create rjayroach/tools" \
+  --example "anfs source create rjayroach/notes ~/dev/notes" \
   --arg "source: <org>/<label>" --arg "[origin]" --changes
 cli_cmd "source remove" "Take a source off this machine
 
@@ -244,24 +258,24 @@ A source only this machine's list has goes off it; one the organisation
 (or the tool's own list) declares is no longer cloned here (clone:
 false). The default source goes with its organisation. The checkout is
 left as it is. -n prints the plan and changes nothing; without -y the
-plan comes before the question" --alias rm \
+plan comes before the question" \
   --opt "-n --dry-run: Print the plan: the list's lines that change, what is kept; change nothing" \
   --opt "-y --yes: Do not ask" --arg "source: <org>/<label>" --changes
-cli_cmd "source set" "Set a source's origin, ref or clone
+cli_cmd "source update" "Set a source's origin, ref or clone
 
-origin: its repository's name at the organisation's owner, a git URL or
-a directory (a clone's origin follows); ref: a tag or a branch the next
-source update checks out (a tag detached at it, a branch tracking
-origin's; empty: its default branch); clone: false to not clone it
-here. Written in this machine's list (an override entry for a declared
-source). An empty value takes the key off. -n prints the plan and
-changes nothing" \
+Each <field>=<value>: origin, its repository's name at the
+organisation's owner, a git URL or a directory (a clone's origin
+follows); ref, a tag or a branch the next source pull checks out (a tag
+detached at it, a branch tracking origin's; empty: its default branch);
+clone, false to not clone it here. Written in this machine's list (an
+override entry for a declared source). An empty value (ref=) takes the
+field off. -n prints the plan and changes nothing" \
   --opt "-n --dry-run: Print the plan: the list's lines that change, the clone's origin; change nothing" \
-  --example "anfs source set anfs/kernel ref v0.51.0" \
-  --example "anfs source set anfs/kernel ref ''" \
-  --arg "source: <org>/<label>" --arg "key: origin, ref or clone" --arg "value" --changes
+  --example "anfs source update anfs/kernel ref=v0.51.0" \
+  --example "anfs source update anfs/kernel ref=" \
+  --arg "source: <org>/<label>" --arg "field...: origin=, ref= or clone=" --changes
 cli_cmd "source ssh" "Switch the sources' GitHub HTTPS remotes to SSH" --arg "[source]"
-cli_cmd "source update" "Clone missing sources and pull the others
+cli_cmd "source pull" "Clone missing sources and pull the others
 
 Clone missing sources and bring the others up to their upstream,
 never dropping a commit: a branch the upstream is ahead of is
@@ -279,7 +293,7 @@ one on a runner core left is moved to it, a path of its own is left.
 -n prints the plan (behind and ahead as of the last fetch) and fetches,
 clones, pulls and links nothing" --arg "[source...]" \
   --opt "-n --dry-run: Print the plan: each source cloned, pulled, linked or skipped and why, the links and hooks; change nothing" \
-  --example "anfs source update -n" --example "anfs source update anfs/kernel" --changes
+  --example "anfs source pull -n" --example "anfs source pull anfs/kernel" --changes
 cli_cmd "source push" "Push the current branch of each source to its upstream
 
 Push the current branch of each source to its upstream (plain git
@@ -287,7 +301,7 @@ push: never forced, no --set-upstream); a source with uncommitted
 changes still pushes its commits. Name sources, or --all." \
   --opt "--all: Every source ahead of its upstream" \
   --opt "-n --dry-run: Say what would be pushed: the branch, its upstream, the commits" \
-  --arg "[source...]" \
+  --arg "[source...]" --changes \
   --table "SOURCE:source STATUS:status BRANCH:branch UPSTREAM:upstream :commits :error"
 cli_cmd "source install" "Install everything a source holds
 
@@ -374,10 +388,31 @@ loader (lib/anfs/shell.sh: anfs_shell_load): 00-env in every shell,
 the rest in an interactive one. Optional: anfs writes into no rc. Add
 eval \"\$(anfs shell init <shell>)\" to your rc, or let your shell's
 package carry it" \
-  --arg "shell" --grant read --result text \
+  --arg "shell" --result text \
   --example 'eval "$(anfs shell init zsh)"  # in ~/.zshrc'
-cli_cmd log "Print the log every tool writes; of one tool when named" \
-  --opt "-f --follow: Keep printing as it grows" --arg "[tool]" --grant read --result text
+cli_group service "The services: what the packages keep running here"
+cli_cmd "service list" "The services the packages keep running here, and how each is
+
+Every service the packages wrote here (a launchd agent on macOS, a
+systemd user unit on Linux; a timer too, which runs its program now
+and then): its name, its status (running, stopped, not loaded; a
+timer's waiting between runs), its process, the package that wrote it
+and what it is. --json has its unit's id and file. A service's own
+commands stay its tool's (anfs bus, anfs ui)" \
+  --example "anfs service ls" --example "anfs service list --status=running" \
+  --table "SERVICE:service STATUS:status PID:pid PACKAGE:package DESCRIPTION:description :kind :id :file"
+cli_cmd "service show" "One service: its status, process, package and unit file" \
+  --arg "service" --example "anfs service show nats" \
+  --detail "service status pid package description kind id file"
+cli_cmd "service restart" "Restart services: down, then up (one not loaded is loaded)
+
+Each service named is restarted: launchd kickstart -k (bootstrapped when
+it was not loaded), systemd restart (a timer: its .timer). -n prints the
+plan and changes nothing. Reversible: nothing is asked" \
+  --arg "service..." --example "anfs service restart nats anfsd" \
+  --opt "-n --dry-run: Print the plan: each service and how it is now; change nothing" --changes
+cli_cmd logs "Print the log every tool writes; of one tool when named" \
+  --opt "-f --follow: Keep printing as it grows" --arg "[tool]" --result text --grant-write-if follow
 cli_cmd rpc "The toolkit's API: JSON-RPC 2.0 on stdin, responses on stdout
 
 The toolkit's API: a JSON-RPC 2.0 request per line on stdin, its
@@ -556,7 +591,7 @@ _anfs_source_rule() {
 # core AGENTS.md "Git hooks"), those named (a source id, or a checkout's directory), else every
 # source checked out here: ok (core's runner there), none or missing (git runs no hook there,
 # silently: a fail), a path of its own with no runner (core's hooks do not run: a warn); the fix
-# the command that wires it (anfs source update for a source, its git config for a directory).
+# the command that wires it (anfs source pull for a source, its git config for a directory).
 # What vrm gate asks of each part's repo (anfs validate installed --json <dir>...).
 cli_validate_installed() {
   local a i dir name
@@ -601,10 +636,10 @@ _anfs_hooks_row() {
   fix="git -C $(anfs_display "$dir") config core.hooksPath $(anfs_display "$runner")"
   case "$ANFS_REPO_HOOKS" in
     none)
-      [[ -z "$name" ]] || fix="anfs source update $name"
+      [[ -z "$name" ]] || fix="anfs source pull $name"
       anfs_finding "$thing" hooks fail "no core.hooksPath: no git hook runs there" fix="$fix" ;;
     missing)
-      [[ -z "$name" ]] || ! anfs_repo_hooks_core "$path" || fix="anfs source update $name"
+      [[ -z "$name" ]] || ! anfs_repo_hooks_core "$path" || fix="anfs source pull $name"
       anfs_finding "$thing" hooks fail "its core.hooksPath $(anfs_display "$path") does not exist: no git hook runs there" fix="$fix" ;;
     *)
       if [[ -x "$path/run" ]]; then
@@ -624,9 +659,7 @@ declare -A ANFS_TOOL_OF=()
 cli_section Tools
 _anfs_tool() {
   ANFS_TOOL_OF[$1]="$2"
-  if [[ "$1" == "$2" ]]; then cli_cmd "$1" "$3 ($2 <command>)"
-  else cli_cmd "$1" "$3 ($2 <command>)" --alias "$2"
-  fi
+  cli_cmd "$1" "$3 ($2 <command>)" --passthrough
 }
 if declare -F anfs_kind_tools >/dev/null; then
   # in this shell, not the loop's subshell: it sets ANFS_TOOLS from the declared kinds too
@@ -655,7 +688,7 @@ for _bin in "${_bins[@]}"; do
   # its path as anfs_display shows it, without the subshell (this runs on every start)
   _desc="$_bin"
   [[ "$_desc" != "$HOME"/* ]] || _desc="~/${_desc#"$HOME"/}"
-  cli_cmd "$_name" "$_desc"
+  cli_cmd "$_name" "$_desc" --passthrough
 done
 unset _bin _bins _name _desc
 
@@ -748,6 +781,12 @@ cmd_event_list() {
   fi
   anfs_event_ls
 }
+# `anfs event show <id>`: every scope's log, the line as stored
+cmd_event_show() {
+  _need_lib anfs_event_show "events.sh"
+  ANFS_EVENT_DIRS=() ANFS_EVENT_EVERY=true
+  anfs_event_show "$1" || anfs_fail_next 69 "anfs event list" "no event '$1' in the event log"
+}
 
 # The scopes' directories the SPECs name (wsm __event_spaces), into ANFS_EVENT_DIRS
 _events_specs() {
@@ -792,7 +831,89 @@ _need_lib() {
   declare -F "$1" >/dev/null || die "$ANFS_LIB_DIR is out of date (no ${2}): upgrade anfs, or set ANFS_LIB"
 }
 
-cmd_log() {
+# --- service (lib/anfs/service.sh) ---------------------------------------------------------------
+
+_svc_lib() {
+  declare -F anfs_service_units >/dev/null || source "$ANFS_LIB_DIR/service.sh"
+  _need_lib anfs_service_units service.sh
+  anfs_service_units
+}
+# The status of service <name> (its spec in the array <var>): its word into REPLY, its pid into _SVC_PID
+_svc_status() {
+  local -n _ss2="$2"
+  _SVC_PID=""
+  anfs_service_state "$2"
+  case "$REPLY" in
+    running\ *) _SVC_PID="${REPLY#running }" REPLY=running ;;
+    loaded) if [[ "${_ss2[kind]}" == timer ]]; then REPLY=waiting; else REPLY=stopped; fi ;;
+    "not loaded") ;;
+    *) REPLY="not installed" ;;
+  esac
+}
+_svc_need() {
+  anfs_service_spec "$1" "$2" || anfs_fail_next 69 "anfs service list" "no service '$1' here"
+}
+cmd_service_list() {
+  local n id file by desc kind
+  _need_lib anfs_table table.sh
+  _svc_lib
+  for n in ${ANFS_SVCS[@]+"${ANFS_SVCS[@]}"}; do
+    local -A spec=()
+    anfs_service_spec "$n" spec
+    IFS=$'\t' read -r id file by desc kind <<< "${ANFS_SVC_OF[$n]}"
+    _svc_status "$n" spec
+    anfs_row "$n" "$REPLY" "$_SVC_PID" "$by" "$desc" "$kind" "$id" "$file"
+    unset spec
+  done | anfs_table
+}
+cmd_service_show() {
+  local id file by desc kind
+  _svc_lib
+  local -A spec=()
+  _svc_need "$1" spec
+  IFS=$'\t' read -r id file by desc kind <<< "${ANFS_SVC_OF[$1]}"
+  _svc_status "$1" spec
+  local st="$REPLY" pid="$_SVC_PID"
+  anfs_field service "$1"
+  anfs_field status "$st"
+  anfs_field pid "$pid"
+  anfs_field package "$by"
+  anfs_field description "$desc"
+  anfs_field kind "$kind"
+  anfs_field id "$id"
+  anfs_field file "$file"
+  anfs_detail
+}
+cmd_service_restart() {
+  local n rc err ok=0 bad=0
+  _svc_lib
+  for n in "$@"; do local -A spec=(); _svc_need "$n" spec; unset spec; done
+  if anfs_dry_run; then
+    for n in "$@"; do
+      local -A spec=()
+      anfs_service_spec "$n" spec
+      _svc_status "$n" spec
+      anfs_change "$n" run plan "restart (now: $REPLY${_SVC_PID:+, pid $_SVC_PID})" kind=service
+      unset spec
+    done
+    anfs_changes_plan "Would restart $# service$( (( $# == 1 )) || echo s)"
+  fi
+  for n in "$@"; do
+    local -A spec=()
+    anfs_service_spec "$n" spec
+    rc=0 err=""
+    err=$(anfs_service_restart spec 2>&1 >/dev/null) || rc=$?
+    case "$rc" in
+      0) _svc_status "$n" spec; anfs_change "$n" run done "restarted (now: $REPLY${_SVC_PID:+, pid $_SVC_PID})" kind=service; ok=$((ok + 1)) ;;
+      2) anfs_change "$n" run refused "HOME is not $(id -un)'s own: its units are the user's" kind=service; bad=$((bad + 1)) ;;
+      *) anfs_change "$n" run failed "${err%%$'\n'*}" kind=service; bad=$((bad + 1)) ;;
+    esac
+    unset spec
+  done
+  anfs_changes_end "Restarted $ok service$( (( ok == 1 )) || echo s)$( (( bad == 0 )) || echo ", $bad not")" "anfs service list"
+}
+
+cmd_logs() {
   local follow=${CLI_OPT[follow]:-false} tool="${1:-}"
   _need_lib anfs_log_file log.sh
   anfs_log_file || die "logging is off (ANFS_LOG=off)"
@@ -911,6 +1032,21 @@ _src_plan() {
   (( rc != 0 )) || echo "Nothing is changed (-n)"
   return "$rc"
 }
+# An update of <noun> <id>'s fields, each <field>=<value> (an empty value takes it off): <fn> <id>
+# <field> <value> for each, in order, the first that fails ending it; -n the plan of each
+# Usage: _src_fields <noun> <fn> <id> <field>=<value>...
+_src_fields() {
+  local noun="$1" fn="$2" id="$3" a rc=0
+  shift 3
+  (( $# )) || cli_usage_err "$noun update: name a field (<field>=<value>)"
+  for a in "$@"; do [[ "$a" =~ ^[a-z][a-z_-]*= ]] || cli_usage_err "$noun update: '$a' is not <field>=<value>"; done
+  for a in "$@"; do
+    if _src_dry; then _src_plan "$noun update $id $a" "$fn" "$id" "${a%%=*}" "${a#*=}" || rc=$?
+    else _src_edit "$fn" "$id" "${a%%=*}" "${a#*=}" || rc=$?
+    fi
+    (( rc == 0 )) || return "$rc"
+  done
+}
 # Without -y, the plan before the question; a refusal before it is asked
 _src_plan_first() {
   local what="$1"
@@ -921,12 +1057,12 @@ _src_plan_first() {
 }
 cmd_organization_list() { _need_lib anfs_table table.sh; gitsrc_org_list; }
 cmd_organization_show() { gitsrc_org_show "$@"; }
-cmd_organization_add() {
+cmd_organization_create() {
   local -a o=()
   [[ -z "${CLI_OPT[resolve]:-}" ]] || o+=(--resolve "${CLI_OPT[resolve]}")
   [[ -z "${CLI_OPT[priority]:-}" ]] || o+=(--priority "${CLI_OPT[priority]}")
   _rename_libs
-  if _src_dry; then _src_plan "organization add $*" gitsrc_org_add "$@" ${o[@]+"${o[@]}"}; return; fi
+  if _src_dry; then _src_plan "organization create $*" gitsrc_org_add "$@" ${o[@]+"${o[@]}"}; return; fi
   _src_edit gitsrc_org_add "$@" ${o[@]+"${o[@]}"}
 }
 cmd_organization_remove() {
@@ -935,10 +1071,7 @@ cmd_organization_remove() {
   anfs_confirm "organization remove takes $1 off this machine's list" "Remove organisation $1?"
   _src_edit gitsrc_org_remove "$@"
 }
-cmd_organization_set() {
-  if _src_dry; then _src_plan "organization set $*" gitsrc_org_set "$@"; return; fi
-  _src_edit gitsrc_org_set "$@"
-}
+cmd_organization_update() { _src_fields organization gitsrc_org_set "$@"; }
 # Plumbing (anfs setup --repo): add your own organisation from its repo; prints its name
 cmd_organization___own() { _rename_libs; gitsrc_add_own "$@"; }
 
@@ -946,13 +1079,46 @@ cmd_catalog_list() {
   _need_lib anfs_table table.sh
   local k
   for k in "$@"; do
-    anfs_kind_marker "$k" || { anfs_kinds_said; anfs_fail 64 "$k is not a resource kind (anfs catalog kinds: $REPLY)"; }
+    anfs_kind_marker "$k" || { anfs_kinds_said; anfs_fail 64 "$k is not a resource kind (anfs kind list: $REPLY)"; }
   done
   anfs_catalog_rows "$@" | anfs_table
 }
-cmd_catalog_kinds() {
+cmd_catalog_show() {
+  local kind="$1" want="$2" row
+  anfs_kind_marker "$kind" || { anfs_kinds_said; anfs_fail 64 "$kind is not a resource kind (anfs kind list: $REPLY)"; }
+  # catalog list's row of it, by id, else by name (the first: the highest organisation's)
+  row=$(ANFS_LOG=off "$0" catalog list "$kind" --json </dev/null 2>/dev/null |
+    W="$want" jq -c 'map(select(.id == env.W)) + map(select(.name == env.W)) | .[0] // empty' 2>/dev/null) || row=""
+  [[ -n "$row" ]] || anfs_fail_next 69 "anfs catalog list $kind" "no $(anfs_kind "$kind") '$want' in the catalog"
+  anfs_field resource "$(jq -r .id <<< "$row")"
+  anfs_field kind "$kind"
+  anfs_field status "$(jq -r '.status // ""' <<< "$row")"
+  anfs_field source "$(jq -r '.source // ""' <<< "$row")"
+  anfs_field path "$(jq -r '.path // ""' <<< "$row")"
+  anfs_field description "$(jq -r '.description // ""' <<< "$row")"
+  anfs_field error "$(jq -r '.error // ""' <<< "$row")"
+  anfs_block spec "$(jq -c '.spec // {}' <<< "$row")" --json
+  anfs_block implementations "$(jq -c '.implementations // {}' <<< "$row")" --json
+  anfs_detail
+}
+cmd_kind_list() {
   _need_lib anfs_table table.sh
   anfs_catalog_kind_rows | anfs_table
+}
+cmd_kind_show() {
+  local k="$1" f
+  anfs_kinds_load
+  [[ -n "${ANFS_KIND_CLASS[$k]:-}" ]] || anfs_fail_next 69 "anfs kind list" "no kind '$k' in the register"
+  anfs_field kind "$k"
+  anfs_field type "${ANFS_KIND_CLASS[$k]}"
+  anfs_field noun "${ANFS_KIND_NOUN[$k]}"
+  anfs_field tool "${ANFS_KIND_TOOL[$k]#-}"
+  f="${ANFS_KIND_MANIFEST[$k]}"; anfs_field manifest "${f#-}"
+  anfs_field package "${ANFS_KIND_PACKAGE[$k]}"
+  anfs_field summary "${ANFS_KIND_SUMMARY[$k]:-}"
+  # shellcheck disable=SC2086
+  anfs_items flags ${ANFS_KIND_FLAGS[$k]:-}
+  anfs_detail
 }
 cmd_source_list() {
   local rc=0
@@ -973,8 +1139,8 @@ cmd_source_show() {
   gitsrc_show "$1"
   return "$rc"
 }
-cmd_source_add() {
-  if _src_dry; then _src_plan "source add $*" gitsrc_src_add "$@"; return; fi
+cmd_source_create() {
+  if _src_dry; then _src_plan "source create $*" gitsrc_src_add "$@"; return; fi
   _src_edit gitsrc_src_add "$@"
 }
 cmd_source_remove() {
@@ -983,10 +1149,7 @@ cmd_source_remove() {
   anfs_confirm "source remove takes $1 off this machine" "Remove source $1?"
   _src_edit gitsrc_src_remove "$@"
 }
-cmd_source_set() {
-  if _src_dry; then _src_plan "source set $*" gitsrc_src_set "$@"; return; fi
-  _src_edit gitsrc_src_set "$@"
-}
+cmd_source_update() { _src_fields source gitsrc_src_set "$@"; }
 cmd_source_ssh() { _src_edit gitsrc_ssh "$@"; }
 # rename.sh and what it needs: the linker, atomic writes and the run locks, the skills folders
 _rename_libs() {
@@ -997,9 +1160,9 @@ _rename_libs() {
   done
   _need_lib anfs_src_relocate rename.sh
 }
-cmd_source_update() {
+cmd_source_pull() {
   _rename_libs
-  if _src_dry; then _src_plan "source update${*:+ $*}" gitsrc_update "$@"; return; fi
+  if _src_dry; then _src_plan "source pull${*:+ $*}" gitsrc_update "$@"; return; fi
   gitsrc_update "$@"
 }
 # `anfs source push`: every source and where it is, for lib/anfs/repo.sh's push command
@@ -1047,11 +1210,11 @@ cmd_source_install() {
   local src dir t tld plan="" e
   for src in "${srcs[@]}"; do
     if [[ "$(gitsrc_index "$src")" == 9999 ]]; then
-      [[ "$src" == */* ]] || die "'$src' is not an organisation (anfs organization list; anfs organization add $src)"
-      die "'$src' is not a source (anfs source list; anfs source add $src)"
+      [[ "$src" == */* ]] || die "'$src' is not an organisation (anfs organization list; anfs organization create $src)"
+      die "'$src' is not a source (anfs source list; anfs source create $src)"
     fi
     dir=$(gitsrc_dir "$src")
-    [[ -d "$dir" ]] || anfs_die_next "anfs source update $src" "source '$src' is not cloned yet"
+    [[ -d "$dir" ]] || anfs_die_next "anfs source pull $src" "source '$src' is not cloned yet"
     for t in $ANFS_TOOLS; do
       # a stack is installed by its name (stm install), never with all of its source's
       [[ "$t" != stm ]] || continue

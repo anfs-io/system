@@ -95,7 +95,7 @@ cmd_image_import() {
     fi
   else
     id=$(yq -r .id "$man") bname="$name"
-    why="no resource of $name here (anfs source add the source it is in)"
+    why="no resource of $name here (anfs source create the source it is in)"
   fi
   if [[ -n "$why" ]]; then
     $force || anfs_fail_next 65 "pmm image import -f $(tilde "$file")" "$why; refused (-f imports it, stale: a machine's up builds it here)"

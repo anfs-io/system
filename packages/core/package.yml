@@ -5,7 +5,7 @@ description: "anfs's settings, shell helpers and git hook pieces"
 # home beside the installed anfs (core's distro/: the anfs
 # command, the library every tool shares and the package installer, from Homebrew or a checkout):
 # its settings, the shell helpers and the git hook pieces (since anfs-x11ls jobs, agm work, are
-# agm's, and iso anfs/iso's; anfs source update wires a source to the runner). It depends on ppm's package (its
+# agm's, and iso anfs/iso's; anfs source pull wires a source to the runner). It depends on ppm's package (its
 # settings and shell helpers). The toolkit (every tool and the software they run on) is the stack
 # anfs/system (stacks/system/stack.yml),
 # which anfs setup installs with `stm install system` and `anfs implode` removes. The tools don't
@@ -15,7 +15,7 @@ depends: [ppm]
 # anfs setup): pickers, filters, masked input. Without it, the plain prompts.
 brew: [gum]
 # ~/.local/lib/anfs.d/anfs is one link: anfs/core's own pieces of the git hook runner (the library's
-# git-hooks/, which a repo's core.hooksPath points at: anfs source update's): pre-commit (the bands,
+# git-hooks/, which a repo's core.hooksPath points at: anfs source pull's): pre-commit (the bands,
 # the layering and ownership checks; a kind's records are its tool's, its validate --staged at the hook); no
 # pre-push (versions are set at a release: anfs-0iq1y).
 # ~/.local/lib/anfs-git-hooks is the runner's fixed place (paths.sh's ANFS_GIT_HOOKS): a link to the
@@ -105,7 +105,7 @@ meta:
       events: [ANFS_STATE_HOME/events, "ANFS_STATE_HOME}/events", "anfs}/events", .local/state/anfs/events]
   # Core's collection in the dashboard (anfs/ui, anfs-0ha10): its section of the menu, its members
   # every installed package of these layers (common's too: the tools agents and fleets share), and
-  # its overview's tiles, each a read of the toolkit API (`anfs ui collections` lists them;
+  # its overview's tiles, each a read of the toolkit API (`anfs ui collection list` lists them;
   # Anfs::Collections in the ui toolkit says what a tile may say)
   ui:
     collection:

@@ -148,7 +148,7 @@ ts_relay() {
   local TS_AUTHKEY="$1" errfile="$2"
   shift 2
   declare -F anfs_run_masked >/dev/null ||
-    anfs_die_next "anfs source update anfs/kernel" "tsm needs anfs 0.45.0 or newer (anfs_run_masked, to keep the key out of tailscale's output)"
+    anfs_die_next "anfs source pull anfs/kernel" "tsm needs anfs 0.45.0 or newer (anfs_run_masked, to keep the key out of tailscale's output)"
   anfs_run_masked --stderr-copy "$errfile" TS_AUTHKEY -- ts_privileged "$@"
 }
 

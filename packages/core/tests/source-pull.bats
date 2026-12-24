@@ -1,10 +1,10 @@
 #!/usr/bin/env bats
-# `anfs source update` never drops a commit (anfs-ox8c): a source whose branch has commits of its own
+# `anfs source pull` never drops a commit (anfs-ox8c): a source whose branch has commits of its own
 # and whose upstream moved is rebased when that applies cleanly, else left as it was, its commits
 # named; a clean one is fast-forwarded; the update ends with a line per source with unpushed
 # commits. The real anfs in a temp HOME (every XDG directory in it); every source is cloned from a
 # temporary bare repo under the test's directory (file://), so nothing reaches the network.
-# Run: bats packages/core/tests/source-update.bats
+# Run: bats packages/core/tests/source-pull.bats
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -85,7 +85,7 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
 @test "update: a clean source is fast-forwarded; nothing unpushed, no unpushed line" {
   source_of a
   upstream_commits a 2
-  run "$ANFS" source update a </dev/null
+  run "$ANFS" source pull a </dev/null
   [ "$status" -eq 0 ]
   [ "$(git -C "$SOURCES/a/anfs" rev-parse HEAD)" = "$(git -C "$T/remotes/a/.anfs" rev-parse main)" ]
   not grep -q unpushed <<< "$output"
@@ -95,7 +95,7 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   source_of a
   local_commit a mine.txt mine
   upstream_commit a theirs.txt theirs
-  run "$ANFS" source update a </dev/null
+  run "$ANFS" source pull a </dev/null
   [ "$status" -eq 0 ]
   grep -qx "Rebased a/anfs: 1 commit of yours onto origin/main (not pushed yet)" <<< "$output"
   [ "$(subjects a)" = "init a,theirs: theirs.txt,mine: mine.txt" ]
@@ -114,7 +114,7 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   upstream_commits b 1
   local head
   head=$(git -C "$SOURCES/a/anfs" rev-parse HEAD)
-  run "$ANFS" source update </dev/null
+  run "$ANFS" source pull </dev/null
   [ "$status" -eq 1 ]
   # never dropped, never moved, no rebase left half done, the tree as it was
   [ "$(git -C "$SOURCES/a/anfs" rev-parse HEAD)" = "$head" ]
@@ -141,7 +141,7 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   local_commit a mine.txt mine
   local head
   head=$(git -C "$SOURCES/a/anfs" rev-parse HEAD)
-  run "$ANFS" source update a </dev/null
+  run "$ANFS" source pull a </dev/null
   [ "$status" -eq 0 ]
   [ "$(git -C "$SOURCES/a/anfs" rev-parse HEAD)" = "$head" ]
   grep -qx "a/anfs: 1 unpushed" <<< "$output"
@@ -153,7 +153,7 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   local_commit a mine.txt mine
   local head
   head=$(git -C "$SOURCES/a/anfs" rev-parse HEAD)
-  run "$ANFS" source update a </dev/null
+  run "$ANFS" source pull a </dev/null
   [ "$status" -eq 1 ]
   [ "$(git -C "$SOURCES/a/anfs" rev-parse HEAD)" = "$head" ]
   grep -qx "a/anfs: branch loose tracks no upstream (unpushed)" <<< "$output"
@@ -164,7 +164,7 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   source_of b
   upstream_commits a 1
   mv "$T/remotes/b/.anfs" "$T/remotes/b/gone"
-  run --separate-stderr "$ANFS" source update </dev/null
+  run --separate-stderr "$ANFS" source pull </dev/null
   [ "$status" -eq 1 ]
   [ "$(git -C "$SOURCES/a/anfs" rev-parse HEAD)" = "$(git -C "$T/remotes/a/.anfs" rev-parse main)" ]
   grep -q "^anfs: b/anfs: update failed: fatal: .*does not appear to be a git repository" <<< "$stderr"
@@ -179,7 +179,7 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   printf '#!/bin/sh\ncase " $* " in *" fetch "*)\n  printf "%%s\\n" "git@github.com: Permission denied (publickey)." "fatal: Could not read from remote repository." "" "Please make sure you have the correct access rights" >&2; exit 128;;\nesac\nexec "%s" "$@"\n' "$real" > "$T/tools/git"
   chmod +x "$T/tools/git"
   [ "$(command -v git)" = "$T/tools/git" ]
-  run --separate-stderr "$ANFS" source update b </dev/null
+  run --separate-stderr "$ANFS" source pull b </dev/null
   [ "$status" -eq 1 ]
   grep -qx "anfs: b/anfs: update failed: git@github.com: Permission denied (publickey)." <<< "$stderr"
   grep -qx "Not updated (failed, 1 source): b/anfs" <<< "$output"
@@ -191,7 +191,7 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   upstream_commit a theirs.txt theirs
   local head
   head=$(git -C "$SOURCES/a/anfs" rev-parse HEAD)
-  # what every command's stale-source update runs
+  # what every command's stale-source pull runs
   run bash -c 'source "$1"; GITSRC_TOOL=anfs GITSRC_LIST="$2/machine.yml" GITSRC_GITHUB="$5"
     GITSRC_REPOS_DIR="$3" GITSRC_CACHE_DIR="$4" GITSRC_LINK_LOCAL=false; gitsrc_update --auto a' \
     _ "$ANFS_LIB/sources.sh" "$HOME/.config/anfs" "$SOURCES" "$ANFS_CACHE_HOME" "$ANFS_GITHUB" </dev/null
@@ -214,13 +214,13 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   git -C "$SOURCES/b/anfs" config core.hooksPath "$T/gone-hooks"
   run "$ANFS" source list </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"a/anfs: core.hooksPath ~/.local/share/anfs/sources/core/distro/lib/anfs/git-hooks does not exist: no git hook runs there (anfs source update a/anfs repairs it)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"a/anfs: core.hooksPath ~/.local/share/anfs/sources/core/distro/lib/anfs/git-hooks does not exist: no git hook runs there (anfs source pull a/anfs repairs it)"* ]] || { echo "$output"; false; }
   [[ "$output" == *"b/anfs: core.hooksPath $T/gone-hooks does not exist"*"config core.hooksPath <dir>)"* ]] || { echo "$output"; false; }
   ANFS_TABLE= run --separate-stderr "$ANFS" source list --json </dev/null
   [ "$(yq -p json -r '[.[] | .source + "=" + .hooks] | join(" ")' <<< "$output")" = "a/anfs=missing b/anfs=missing" ]
   ANFS_TABLE= run --separate-stderr "$ANFS" source show a/anfs --json </dev/null
   [ "$(yq -p json -r .hooks <<< "$output")" = "$SOURCES/core/distro/lib/anfs/git-hooks" ]
-  run "$ANFS" source update a/anfs b/anfs </dev/null
+  run "$ANFS" source pull a/anfs b/anfs </dev/null
   [ "$status" -eq 0 ]
   grep -qx "a/anfs: core.hooksPath moved to $ANFS_LIB/git-hooks (~/.local/share/anfs/sources/core/distro/lib/anfs/git-hooks does not exist)" <<< "$output" || { echo "$output"; false; }
   [ "$(git -C "$SOURCES/a/anfs" config core.hooksPath)" = "$ANFS_LIB/git-hooks" ]
@@ -238,11 +238,11 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   source_of a
   mkdir -p "$HOME/.local/lib"; ln -s "$ANFS_LIB/git-hooks" "$HOME/.local/lib/anfs-git-hooks"
   git -C "$SOURCES/a/anfs" config core.hooksPath "$ANFS_LIB/git-hooks"
-  run "$ANFS" source update a/anfs </dev/null
+  run "$ANFS" source pull a/anfs </dev/null
   [ "$status" -eq 0 ]
   grep -qx "a/anfs: core.hooksPath moved to ~/.local/lib/anfs-git-hooks (from $ANFS_LIB/git-hooks, core's checkout)" <<< "$output" || { echo "$output"; false; }
   [ "$(git -C "$SOURCES/a/anfs" config core.hooksPath)" = "$HOME/.local/lib/anfs-git-hooks" ]
-  run "$ANFS" source update a/anfs </dev/null
+  run "$ANFS" source pull a/anfs </dev/null
   [[ "$output" != *"core.hooksPath moved"* ]]
 }
 
@@ -253,7 +253,7 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   mkdir -p "$HOME/.local/lib"; ln -s "$ANFS_LIB/git-hooks" "$HOME/.local/lib/anfs-git-hooks"
   ANFS_TABLE= run --separate-stderr "$ANFS" source list --json </dev/null
   [ "$(yq -p json -r '[.[] | .source + "=" + .hooks] | join(" ")' <<< "$output")" = "a/anfs=none b/anfs=ok" ] || { echo "$output"; false; }
-  run "$ANFS" source update a/anfs b/anfs </dev/null
+  run "$ANFS" source pull a/anfs b/anfs </dev/null
   [ "$status" -eq 0 ]
   grep -qx "a/anfs: core.hooksPath set to ~/.local/lib/anfs-git-hooks (core's git hook runner)" <<< "$output" || { echo "$output"; false; }
   [[ "$output" != *"b/anfs: core.hooksPath"* ]] || { echo "$output"; false; }
@@ -264,7 +264,7 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   run "$ANFS" source show a/anfs </dev/null
   [[ "$output" == *"Git hooks: ~/.local/lib/anfs-git-hooks"* ]] || { echo "$output"; false; }
   # wired: nothing more said
-  run "$ANFS" source update a/anfs </dev/null
+  run "$ANFS" source pull a/anfs </dev/null
   [[ "$output" != *"core.hooksPath"* ]] || { echo "$output"; false; }
   # a commit runs the pieces through the fixed place (a piece of a package zz, as a package links it)
   mkdir -p "$HOME/.local/lib/anfs.d/zz/hooks"

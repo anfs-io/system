@@ -515,7 +515,7 @@ _anfs_event_log() {
 
 # --- event ls -----------------------------------------------------------------------------------
 
-# Declare `<tool> event list` (alias ls) with the shared options; extra cli_cmd words (anfs's
+# Declare `<tool> event list` (typed ls: the verb's) and `event show` with the shared options; extra cli_cmd words (anfs's
 # --all) go on the end
 anfs_event_cli() {
   local what="$1"
@@ -537,13 +537,18 @@ failed, refused and denied are error, the rest info. A page is by
 id (--limit N, then --after a page's next_cursor or --offset N;
 --json: {rows, total, offset, next_cursor}): ids, not log positions, so a line that arrives late
 with an older id is not on a later page; to resume without a gap,
-use --cursor FILE" --alias ls \
+use --cursor FILE" \
     --opt "--since WHEN: Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)" \
     --opt "--cursor FILE: Read from the log positions FILE holds (from the ends of the current files when it does not exist yet), in log order, and save the positions reached into it: resumes exactly, whatever the ids" \
     --opt "-f --follow: Keep printing new events as they are appended" \
     --opt "--once: With -f, print the first match and exit 0" \
     "$@" --arg "[spec...]" \
-    --table "EVENT:event SUBJECT:subject SPACE:space BY:by :host :type[] :actor :domain :severity :source" --grant read
+    --table "EVENT:event SUBJECT:subject SPACE:space BY:by :host :type[] :actor :domain :severity :source"
+  cli_cmd "event show" "One event, by its id: the line as it is stored
+
+One event of $what, by its id (event ls --json's id): the line as
+the log stores it (a CloudEvent), --json or not; 69 when no event has
+it" --arg "event: its id" --detail text
 }
 
 # THE ACCESSOR: an event line's attributes into EV_* (ID TIME SID SPATH TYPE (short: without
@@ -653,6 +658,23 @@ _anfs_ev_files() {
     [[ "${n:0:7}" < "$_EV_MONTH" ]] || _EV_MONTH="${n:0:7}"
   done
   return 0
+}
+
+# One event by its id, the line as stored, on stdout (the scopes': _anfs_ev_scopes); 1 when none
+# has it: one grep over the month files
+anfs_event_show() {
+  local id="$1" d line
+  local -a files=()
+  [[ "$id" =~ ^[A-Za-z0-9._:-]+$ ]] || return 1
+  _anfs_ev_scopes
+  for d in ${_EV_SCOPES[@]+"${_EV_SCOPES[@]}"}; do
+    _anfs_ev_files "$d"
+    files+=(${_EV_FILES[@]+"${_EV_FILES[@]}"})
+  done
+  (( ${#files[@]} )) || return 1
+  line=$(grep -h -m1 -F "\"id\":\"$id\"" "${files[@]}" 2>/dev/null | head -n 1) || true
+  [[ -n "$line" ]] && _anfs_ev_parse "$line" || return 1
+  printf '%s\n' "$line"
 }
 
 # The scope directories: ANFS_EVENT_DIRS, or with ANFS_EVENT_EVERY every one under the log

@@ -64,4 +64,4 @@ vrm record <release>        # the record in the docs store (releases/<release>-<
 
 Nothing bumps a version between releases: the freeze sets them all, once (anfs-0iq1y). The gate
 needs every part's repo to run the git hooks: a source is wired to the hook runner by `anfs
-source update`, any other repo by `git -C <repo> config core.hooksPath ~/.local/lib/anfs-git-hooks`.
+source pull`, any other repo by `git -C <repo> config core.hooksPath ~/.local/lib/anfs-git-hooks`.

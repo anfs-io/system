@@ -65,7 +65,7 @@ meta:
 
 `class` is `resource` unless given, `tool` the package's name, `manifest` `<noun>.yml`; `installed:
 true` when the tool installs them, `nested: true` at any depth. Declared, the kind resolves and is
-counted (`anfs source show`), listed by `anfs catalog list <kind>` and `anfs catalog kinds`, and
+counted (`anfs source show`), listed by `anfs catalog list <kind>` and `anfs kind list`, and
 reserved as a space's name. Its tool MUST have a `list` and a `show` for it (the tool's first
 kind's are `list` and `show`, another's `<noun> list`, as `pmm image list`): `anfs tool validate`'s
 `kinds` row.
@@ -81,7 +81,7 @@ MUST inspect anfs state with anfs's own tools before writing your own commands: 
 (`anfs source ls [--fetch]`, `anfs source show <source>`: branch, ahead, behind, last fetch, changes),
 packages (`ppm list`, `ppm show`), containers, machines, skills, spaces, stacks (`pcm`, `pmm`,
 `psm`, `wsm`, `stm ls`/`show`), what every kind's sources hold (`anfs catalog list [kind...]`,
-`anfs catalog kinds`) and events (`anfs event ls`), with `--json` when a program reads it. When no tool can answer, note the gap in the project's BACKLOG (the question, what is
+`anfs kind list`) and events (`anfs event ls`), with `--json` when a program reads it. When no tool can answer, note the gap in the project's BACKLOG (the question, what is
 missing), then fall back to git, find or yq. A gap is a list or a show to add, the way `anfs source
 show` came from a git loop over the sources (core AGENTS.md, "What This Is").
 

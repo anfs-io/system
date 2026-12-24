@@ -9,7 +9,7 @@ that says what to do when the dashboard does not answer.
 
 ## What you need first
 
-- The dashboard running on your computer: `anfs ui start` (`anfs ui status` says whether it
+- The dashboard running on your computer: `anfs ui up` (`anfs ui status` says whether it
   answers, at <http://127.0.0.1:9292>).
 - For your phone or another computer: the dashboard served on your tailnet over HTTPS (tsm's
   `tsm serve apply`, the entry `/: http://127.0.0.1:9292` in `~/.config/tailscale/serve.yml`; the
@@ -43,7 +43,7 @@ you allowed the app's notifications.
 ## When it does not answer
 
 If the dashboard is not running (or your phone is not on the tailnet), the app shows a page that
-says so, with the command to start it (`anfs ui start`), instead of the browser's error. It tries
+says so, with the command to start it (`anfs ui up`), instead of the browser's error. It tries
 again every few seconds and opens the dashboard as soon as it answers.
 
 When a new version of the dashboard starts (after `anfs upgrade`, or `anfs ui restart`), open
@@ -86,7 +86,7 @@ secrets manager, never in a file of anfs's; `anfs notify show` says whether it i
    Optionally `anfs config set ANFS_NOTIFY_VAPID_SUBJECT=mailto:you@example.com`, a contact the
    push services may use (the default is `https://anfs.io`).
 4. `anfs notify show` says `Web push: ready`; then **Notify me here** in each browser, and
-   `anfs bus test-notify` tries the whole path through anfsd.
+   `anfs bus test` tries the whole path through anfsd.
 
 ### Which events notify you
 

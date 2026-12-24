@@ -250,7 +250,7 @@ anfs_repo_hooks_repair() {
 }
 
 # A clone with no core.hooksPath of its own pointed at <runner> (anfs_repo_hooks_runner's): what
-# `anfs source update` does to a source not yet wired (anfs-fzo46; a repo that is no source wires
+# `anfs source pull` does to a source not yet wired (anfs-fzo46; a repo that is no source wires
 # itself: git config core.hooksPath ~/.local/lib/anfs-git-hooks). True when it set it; false when
 # it has one already (anfs_repo_hooks's ANFS_REPO_HOOKS says what), <runner> is no runner, or git
 # could not write the config

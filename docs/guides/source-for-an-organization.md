@@ -7,7 +7,7 @@ it in one repository that anyone in the organisation adds with one command, buil
 ships rather than a copy of it.
 
 **At the end** your organisation has its own repository, `.anfs`, holding its packages,
-containers, skills, spaces and stacks. On a new teammate's machine, `anfs organization add
+containers, skills, spaces and stacks. On a new teammate's machine, `anfs organization create
 acme` brings all of it within reach, and one more command installs it. Where you change
 something anfs ships, your version wins, and you keep up with anfs's for everything you left
 alone.
@@ -56,7 +56,7 @@ name out of the public file.
 To work on it on your own machine, add it, then switch its clone to ssh so you can push:
 
 ```sh
-anfs organization add acme                # clones github.com/acme/.anfs at sources/acme/anfs
+anfs organization create acme                # clones github.com/acme/.anfs at sources/acme/anfs
 anfs source ssh acme/anfs
 cd "$(anfs source show acme/anfs --json | jq -r .path)"
 ```
@@ -125,7 +125,7 @@ git add -A && git commit -m "the dev stack" && anfs source push acme/anfs
 ## A teammate's machine
 
 ```sh
-anfs organization add acme   # the organisation and its sources
+anfs organization create acme   # the organisation and its sources
 stm install acme/dev         # what a developer gets
 ```
 
@@ -133,10 +133,10 @@ Or `anfs source install acme` for everything the organisation holds, packages, c
 machines, skills and spaces, in that order. To pick single resources, ask their tool
 (`ppm install acme/acme-cli`, `wsm install acme/web`).
 
-When you push a change, `anfs source update` brings it to each machine. Packages and skills are
+When you push a change, `anfs source pull` brings it to each machine. Packages and skills are
 linked, never copied, so an edit in the source is live at once. A teammate who wants your
 packages without naming the organisation each time adds it with `--resolve auto` (or `anfs
-organization set`): then a bare name (`acme-cli`) reaches it too.
+organization update <org> resolve=auto`): then a bare name (`acme-cli`) reaches it too.
 
 ## How a name is found
 

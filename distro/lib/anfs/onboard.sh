@@ -879,14 +879,14 @@ _onboard_repo_init() {
   local dir="$1" org="$2"
 
   if [[ -e "$dir" ]]; then
-    anfs_warn "$dir exists but is not a listed source; list it (anfs organization add $org --resolve auto --priority 1; anfs source set $org/anfs origin $dir) or move it away"
+    anfs_warn "$dir exists but is not a listed source; list it (anfs organization create $org --resolve auto --priority 1; anfs source update $org/anfs origin=$dir) or move it away"
     return 1
   fi
 
   mkdir -p "$dir"
   git -C "$dir" init -q
   printf '%s\n' "# The organisation $org: its name (the namespace of its addresses, $org/<name>) and its" \
-    "# sources, this repo (anfs) first; anfs source update links this file on every machine" \
+    "# sources, this repo (anfs) first; anfs source pull links this file on every machine" \
     "name: $org" 'sources:' '  anfs: {origin: .anfs}' > "$dir/organization.yml"
   gitsrc_add_own "$dir" "$org" >/dev/null 2>&1 || { anfs_warn "could not list $dir as your organisation's repo"; return 1; }
   _ob_commit "$dir" "anfs setup: $org, your own organisation"

@@ -28,7 +28,7 @@
 #   GITSRC_UPDATE_TTL     seconds before a repo is stale for gitsrc_update_stale (default 86400)
 #   GITSRC_QUIET_SKIPPED  true: report repos skipped for local changes only via debug
 #   GITSRC_LINK_LOCAL     true: a local-path source is used where it is; false: it is linked at
-#                         $GITSRC_REPOS_DIR/<org>/<label> by `source update` (anfs)
+#                         $GITSRC_REPOS_DIR/<org>/<label> by `source pull` (anfs)
 #   GITSRC_GITHUB         where an owner's repositories are (default https://github.com; anfs:
 #                         ANFS_GITHUB)
 #   GITSRC_SSH            true: a URL made from an origin on github.com is the ssh one, else https
@@ -36,7 +36,7 @@
 #   GITSRC_DIRS           top-level directories `source list` reports a source as providing
 #   GITSRC_STATE_DIR      where the last merged view is recorded (sources.view): with anfs_event_log
 #                         loaded, every difference since is an event (gitsrc_view_sync)
-#   GITSRC_HOOKS_WIRE     true: `source update` wires each source to core's git hook runner: one
+#   GITSRC_HOOKS_WIRE     true: `source pull` wires each source to core's git hook runner: one
 #                         with no core.hooksPath is pointed at it (repo.sh's anfs_repo_hooks_wire),
 #                         one naming core's runner elsewhere is moved to its fixed place
 #                         (anfs_repo_hooks_repair)
@@ -66,7 +66,7 @@
 # <org>/<name> reaches them), priority (a plain number, lower wins; none: after every numbered
 # one, the tool's own organisation last), ui (true: the ui shows it; default false), sources.
 # Keys of a source: origin (a repository's name at the organisation's owner, default its label;
-# with a : or a /, a URL or a local path), ref (a tag or a branch `source update` checks out),
+# with a : or a /, a URL or a local path), ref (a tag or a branch `source pull` checks out),
 # clone (false: declared, not cloned here). Every organisation has its default source anfs
 # (origin .anfs), checked out at sources/<org>/anfs; any other at sources/<org>/<label>.
 #
@@ -564,7 +564,7 @@ gitsrc_provides() {
 }
 
 # When source <id> (at <dir>) last fetched, as an epoch in REPLY (empty: never known): git's
-# FETCH_HEAD (a fetch or a pull, anfs's or by hand), or the last clone or pull `source update`
+# FETCH_HEAD (a fetch or a pull, anfs's or by hand), or the last clone or pull `source pull`
 # recorded, whichever is later (a fresh clone writes no FETCH_HEAD)
 gitsrc_fetched_reply() {
   local mark="" f
@@ -641,11 +641,11 @@ gitsrc_list_rows() {
 
 # What `source list` and `source show` say of a source whose core.hooksPath is a directory that is
 # not there (anfs_repo_hooks's missing: git runs no hook, silently): a warning, and what fixes it
-# (source update moves core's runner; another path is the repo's own, set again by hand)
+# (source pull moves core's runner; another path is the repo's own, set again by hand)
 _gitsrc_hooks_warn() {
   local name="$1" path="$2" dir="$3"
   if anfs_repo_hooks_core "$path"; then
-    _gitsrc_warn "$name: core.hooksPath $(_gitsrc_disp "$path") does not exist: no git hook runs there ($GITSRC_TOOL source update $name repairs it)"
+    _gitsrc_warn "$name: core.hooksPath $(_gitsrc_disp "$path") does not exist: no git hook runs there ($GITSRC_TOOL source pull $name repairs it)"
   else
     _gitsrc_warn "$name: core.hooksPath $(_gitsrc_disp "$path") does not exist: no git hook runs there (point it at its hooks: git -C $(_gitsrc_disp "$dir") config core.hooksPath <dir>)"
   fi
@@ -687,7 +687,7 @@ gitsrc_list() {
 # the remote-tracking refs, never the branch or the working tree), or the named sources, or those
 # matching the globs given with --match, all at once; a local directory and a missing source are
 # skipped. Each failure is a warning (`<id>: fetch failed: <git's line>`); false when one
-# failed. Nothing is pulled: that is `source update`.
+# failed. Nothing is pulled: that is `source pull`.
 gitsrc_fetch() {
   local match=false i name dir n=0 failed=false g ok tmp
   [[ "${1:-}" != --match ]] || { match=true; shift; }
@@ -860,7 +860,7 @@ gitsrc_show() {
   anfs_field layer "${GITSRC_LAYERS[$i]}" "$note"
   anfs_field organization "${GITSRC_ORGS[$i]}"
   anfs_field origin "${GITSRC_ORIGINS[$i]}"
-  if [[ "${GITSRC_CLONES[$i]}" == false ]]; then anfs_field --text false clone false "declared, not cloned here (anfs source add $name)"
+  if [[ "${GITSRC_CLONES[$i]}" == false ]]; then anfs_field --text false clone false "declared, not cloned here (anfs source create $name)"
   else anfs_field clone true
   fi
   if [[ "${GITSRC_RESOLVE[$i]}" == auto ]]; then anfs_field resolve auto
@@ -874,7 +874,7 @@ gitsrc_show() {
   if [[ -n "$GITSRC_S_REF" ]]; then
     if [[ -n "$GITSRC_S_TAG" && "$GITSRC_S_TAG" == "$GITSRC_S_REF" ]]; then note="a tag: detached at it"
     elif [[ -n "$ANFS_REPO_BRANCH" && "$ANFS_REPO_BRANCH" == "$GITSRC_S_REF" ]]; then note="a branch: checked out"
-    else note="not checked out yet: anfs source update $name"
+    else note="not checked out yet: anfs source pull $name"
     fi
     anfs_field --text "$GITSRC_S_REF" ref "$GITSRC_S_REF" "$note"
   else
@@ -1031,7 +1031,8 @@ gitsrc_reserved_resource() {
   local word where whose
   REPLY=""
   anfs_kinds_load
-  if [[ -n "${ANFS_KIND_CLASS[$1]:-}" ]]; then
+  # a state kind is no space's page (anfs-gptfs Q8): not reserved for it
+  if [[ -n "${ANFS_KIND_CLASS[$1]:-}" && "${ANFS_KIND_CLASS[$1]}" != state ]]; then
     REPLY=core
     [[ "${ANFS_KIND_PACKAGE[$1]}" == core ]] || REPLY="${ANFS_KIND_TOOL[$1]}"
     return 0
@@ -1108,7 +1109,7 @@ _gitsrc_org_low() {
 
 # --- anfs organization ------------------------------------------------------------------------
 
-# `organization add <name> [<origin>] [--resolve auto|explicit] [--priority N]`: an organisation
+# `organization create <name> [<origin>] [--resolve auto|explicit] [--priority N]`: an organisation
 # on the machine's list (origin: its GitHub owner, when not its name), its default source anfs
 # (<origin>/.anfs) cloned at sources/<name>/anfs, its organization.yml linked and the sources that
 # declares cloned (gitsrc_update). Refused, taken off again, when it calls itself otherwise.
@@ -1124,7 +1125,7 @@ gitsrc_org_add() {
     shift
   done
   [[ ${#pos[@]} -ge 1 && ${#pos[@]} -le 2 ]] ||
-    _gitsrc_fail 64 "organization add needs a label (usage: $GITSRC_TOOL organization add <label> [<origin>] [--resolve auto] [--priority n])"
+    _gitsrc_fail 64 "organization create needs a label (usage: $GITSRC_TOOL organization create <label> [<origin>] [--resolve auto] [--priority n])"
   label="${pos[0]}" origin="${pos[1]:-}"
   _gitsrc_reserved_words
   _gitsrc_label_ok "$label" || _gitsrc_fail 64 "'$label' cannot be an organisation's label (letters, digits, . _ -; not local, user or a word the ui keeps: ${GITSRC_RESERVED_WORDS// /, })"
@@ -1133,7 +1134,7 @@ gitsrc_org_add() {
   gitsrc_collect
   if _gitsrc_org_at "$label"; then
     if _gitsrc_mine_has "$label"; then _gitsrc_err "organisation $label is on this machine's list already ($GITSRC_TOOL organization show $label)"
-    else _gitsrc_err "organisation $label is the tool's own: change it with $GITSRC_TOOL organization set $label <key> <value>"
+    else _gitsrc_err "organisation $label is the tool's own: change it with $GITSRC_TOOL organization update $label <field>=<value>"
     fi
     return 1
   fi
@@ -1185,7 +1186,7 @@ gitsrc_org_add() {
   gitsrc_dir_reply "$label/$GITSRC_DEFAULT_DIR"
   if [[ -d "$REPLY" ]] && ! gitsrc_org_name "$label"; then
     O="$label" _gitsrc_list_edit "$GITSRC_LIST" 'del(.organizations[strenv(O)])' || return 1
-    _gitsrc_err "not added: $(_gitsrc_disp "$GITSRC_REPOS_DIR/$label/$GITSRC_DEFAULT_DIR") calls itself '$REPLY', so it is the organisation $REPLY ($GITSRC_TOOL organization add $REPLY ${origin:-$label}); its checkout is left"
+    _gitsrc_err "not added: $(_gitsrc_disp "$GITSRC_REPOS_DIR/$label/$GITSRC_DEFAULT_DIR") calls itself '$REPLY', so it is the organisation $REPLY ($GITSRC_TOOL organization create $REPLY ${origin:-$label}); its checkout is left"
     return 1
   fi
   return "$rc"
@@ -1198,7 +1199,7 @@ gitsrc_org_remove() {
   local label="$1"
   gitsrc_collect
   if ! _gitsrc_mine_has "$label"; then
-    if _gitsrc_org_at "$label"; then _gitsrc_err "organisation $label is the tool's own, not this machine's list's: it stays (reach it by full names only: $GITSRC_TOOL organization set $label resolve explicit)"
+    if _gitsrc_org_at "$label"; then _gitsrc_err "organisation $label is the tool's own, not this machine's list's: it stays (reach it by full names only: $GITSRC_TOOL organization update $label resolve=explicit)"
     else _gitsrc_err "no organisation '$label' ($GITSRC_TOOL organization list)"
     fi
     return 1
@@ -1310,12 +1311,12 @@ _gitsrc_json_str() {
   printf '"%s"' "$s"
 }
 
-# `organization set <label> <key> <value>`: origin (a GitHub owner), resolve (auto, explicit),
+# `organization update <label> <field>=<value>`: origin (a GitHub owner), resolve (auto, explicit),
 # priority (a number; empty: none), ui (true, false) in the machine's list; an organisation of a
 # lower layer gets an override entry. An empty value, and a value that is the key's default
 # (origin: the label, ui: false), takes the key off.
 gitsrc_org_set() {
-  [[ $# -eq 3 ]] || _gitsrc_fail 64 "organization set needs a label, a key and a value (usage: $GITSRC_TOOL organization set <label> origin|resolve|priority|ui <value>)"
+  [[ $# -eq 3 ]] || _gitsrc_fail 64 "organization update needs a label, a key and a value (usage: $GITSRC_TOOL organization update <label> origin=|resolve=|priority=|ui=<value>)"
   local label="$1" key="$2" val="$3" expr low=false
   case "$key" in
     origin) if [[ -n "$val" ]]; then _gitsrc_org_origin_arg "$val"; val="$REPLY"; fi
@@ -1359,21 +1360,21 @@ _gitsrc_id_arg() {
   local id="$1" what="$2"
   gitsrc_id_ok "$id" || _gitsrc_fail 64 "$what: '$id' is not a source (<org>/<label>: letters, digits, . _ -)"
   GITSRC_ID_ORG="${id%%/*}" GITSRC_ID_LABEL="${id#*/}"
-  _gitsrc_org_at "$GITSRC_ID_ORG" || _gitsrc_fail 69 "no organisation '$GITSRC_ID_ORG' ($GITSRC_TOOL organization add $GITSRC_ID_ORG)"
+  _gitsrc_org_at "$GITSRC_ID_ORG" || _gitsrc_fail 69 "no organisation '$GITSRC_ID_ORG' ($GITSRC_TOOL organization create $GITSRC_ID_ORG)"
 }
 
-# `source add <org>/<label> [<origin>]`: a source of organisation <org> on the machine's list
+# `source create <org>/<label> [<origin>]`: a source of organisation <org> on the machine's list
 # (origin: its repository at the organisation's owner, when not the label; a git URL; a local
 # directory, linked at sources/<org>/<label>). A declared source this machine does not clone
-# (clone: false) is cloned again. Cloned by the next `source update`.
+# (clone: false) is cloned again. Cloned by the next `source pull`.
 gitsrc_src_add() {
-  [[ $# -ge 1 && $# -le 2 ]] || _gitsrc_fail 64 "source add needs a source (usage: $GITSRC_TOOL source add <org>/<label> [<origin>])"
+  [[ $# -ge 1 && $# -le 2 ]] || _gitsrc_fail 64 "source create needs a source (usage: $GITSRC_TOOL source create <org>/<label> [<origin>])"
   local id="$1" origin="${2:-}" i
   gitsrc_collect
-  _gitsrc_id_arg "$id" "source add"
+  _gitsrc_id_arg "$id" "source create"
   local o="$GITSRC_ID_ORG" l="$GITSRC_ID_LABEL"
   [[ "$l" != "$GITSRC_DEFAULT_DIR" ]] ||
-    _gitsrc_fail 1 "$id is the organisation's default source, there with the organisation (change its origin: $GITSRC_TOOL source set $id origin <origin>)"
+    _gitsrc_fail 1 "$id is the organisation's default source, there with the organisation (change its origin: $GITSRC_TOOL source update $id origin=<origin>)"
   if _gitsrc_at "$id"; then
     i="$REPLY"
     if [[ "${GITSRC_CLONES[$i]}" == false && -z "$origin" ]]; then
@@ -1381,12 +1382,12 @@ gitsrc_src_add() {
       local low=false
       ! _gitsrc_org_low "$o" || low=true
       _gitsrc_prune "$o" "$low" "$l" true || return 1
-      if $GITSRC_DRY; then gitsrc_plan unset "source $id: clone: false off this machine's list (cloned here again by the next $GITSRC_TOOL source update $id)"
-      else echo "Source $id: cloned here again (clone: false taken off): $GITSRC_TOOL source update $id"
+      if $GITSRC_DRY; then gitsrc_plan unset "source $id: clone: false off this machine's list (cloned here again by the next $GITSRC_TOOL source pull $id)"
+      else echo "Source $id: cloned here again (clone: false taken off): $GITSRC_TOOL source pull $id"
       fi
       return 0
     fi
-    _gitsrc_err "source $id is there already ($GITSRC_TOOL source show $id; $GITSRC_TOOL source set $id origin <origin>)"
+    _gitsrc_err "source $id is there already ($GITSRC_TOOL source show $id; $GITSRC_TOOL source update $id origin=<origin>)"
     return 1
   fi
   if [[ -n "$origin" ]]; then _gitsrc_origin_arg "$origin"; origin="$REPLY"; fi
@@ -1404,8 +1405,8 @@ gitsrc_src_add() {
   [[ "$origin" != /* && "$origin" != "~"* ]] || does="links it at $(_gitsrc_disp "$GITSRC_REPOS_DIR/$id")"
   if $GITSRC_DRY; then
     gitsrc_plan add "source $id${origin:+ ($origin)} on this machine's list (only this machine has it)"
-    gitsrc_plan later "$GITSRC_TOOL source update $id $does: nothing is cloned by add"
-  else echo "Added source $id${origin:+ ($origin)}: $GITSRC_TOOL source update $id $does"
+    gitsrc_plan later "$GITSRC_TOOL source pull $id $does: nothing is cloned by add"
+  else echo "Added source $id${origin:+ ($origin)}: $GITSRC_TOOL source pull $id $does"
   fi
 }
 
@@ -1457,17 +1458,17 @@ _gitsrc_from_layer() {
   esac
 }
 
-# `source set <org>/<label> <key> <value>`: origin (a repository's name, a git URL, a directory),
+# `source update <org>/<label> <field>=<value>`: origin (a repository's name, a git URL, a directory),
 # ref (a tag or a branch), clone (true, false) in the machine's list; a declared source gets an
 # override entry. An empty value, and a value that is the key's default (origin: the label, .anfs
 # for the default source; clone: true), takes the key off. A new origin is the clone's origin too.
 gitsrc_src_set() {
-  [[ $# -eq 3 ]] || _gitsrc_fail 64 "source set needs a source, a key and a value (usage: $GITSRC_TOOL source set <org>/<label> origin|ref|clone <value>)"
+  [[ $# -eq 3 ]] || _gitsrc_fail 64 "source update needs a source, a key and a value (usage: $GITSRC_TOOL source update <org>/<label> origin=|ref=|clone=<value>)"
   local id="$1" key="$2" val="$3" i expr low=false slow=false def
   gitsrc_collect
-  _gitsrc_id_arg "$id" "source set"
+  _gitsrc_id_arg "$id" "source update"
   local o="$GITSRC_ID_ORG" l="$GITSRC_ID_LABEL"
-  _gitsrc_at "$id" || _gitsrc_fail 69 "no source '$id' ($GITSRC_TOOL source list; $GITSRC_TOOL source add $id)"
+  _gitsrc_at "$id" || _gitsrc_fail 69 "no source '$id' ($GITSRC_TOOL source list; $GITSRC_TOOL source create $id)"
   i="$REPLY"
   def="$l"
   [[ "$l" != "$GITSRC_DEFAULT_DIR" ]] || def="$GITSRC_DEFAULT_ORIGIN"
@@ -1508,7 +1509,7 @@ gitsrc_src_set() {
     if [[ -n "$val" ]]; then gitsrc_plan set "source $id: $key: $val (in this machine's list$($slow && echo ", an override of the declared one"))"
     else gitsrc_plan unset "source $id: $key off this machine's list (back to the layers below)"
     fi
-    [[ "$key" != ref ]] || gitsrc_plan later "$GITSRC_TOOL source update $id brings the checkout to ${val:-its default branch}"
+    [[ "$key" != ref ]] || gitsrc_plan later "$GITSRC_TOOL source pull $id brings the checkout to ${val:-its default branch}"
   elif [[ -n "$val" ]]; then echo "Source $id: $key: $val"
   else echo "Source $id: $key taken off this machine's list"
   fi
@@ -1522,8 +1523,8 @@ gitsrc_src_set() {
       else git -C "$dir" remote set-url origin "$url" && echo "Source $id: the clone's origin is $url"
       fi
     elif [[ -L "$dir" || ( -e "$dir" && ! -e "$dir/.git" ) ]]; then
-      if $GITSRC_DRY; then gitsrc_plan keep "$(_gitsrc_disp "$dir") (not a clone anfs made: move it away and $GITSRC_TOOL source update $id)"
-      else echo "Source $id: $(_gitsrc_disp "$dir") is not a clone anfs made: move it away and $GITSRC_TOOL source update $id"
+      if $GITSRC_DRY; then gitsrc_plan keep "$(_gitsrc_disp "$dir") (not a clone anfs made: move it away and $GITSRC_TOOL source pull $id)"
+      else echo "Source $id: $(_gitsrc_disp "$dir") is not a clone anfs made: move it away and $GITSRC_TOOL source pull $id"
       fi
     fi
   fi
@@ -1588,7 +1589,7 @@ gitsrc_org_name() {
 
 # The refusal of an organisation whose label is not the name it declares (gitsrc_org_name)
 _gitsrc_name_refused() {
-  _gitsrc_err "organisation $1 calls itself '$2' ($(grep -qE '^name:[[:space:]]*[^[:space:]#]' "$GITSRC_REPOS_DIR/$1/$GITSRC_DEFAULT_DIR/$GITSRC_DECL" 2>/dev/null && echo "name: in its $GITSRC_DECL" || echo "its GitHub owner: it declares no name:")): an organisation is known by its own name everywhere; refused. Label it $2 ($GITSRC_TOOL organization remove $1; $GITSRC_TOOL organization add $2 ...), or the organisation declares name: $1"
+  _gitsrc_err "organisation $1 calls itself '$2' ($(grep -qE '^name:[[:space:]]*[^[:space:]#]' "$GITSRC_REPOS_DIR/$1/$GITSRC_DEFAULT_DIR/$GITSRC_DECL" 2>/dev/null && echo "name: in its $GITSRC_DECL" || echo "its GitHub owner: it declares no name:")): an organisation is known by its own name everywhere; refused. Label it $2 ($GITSRC_TOOL organization remove $1; $GITSRC_TOOL organization create $2 ...), or the organisation declares name: $1"
 }
 
 # --- your own organisation ----------------------------------------------------------------------
@@ -1729,7 +1730,7 @@ gitsrc_ssh() {
   $found || { echo "Source not found: $filter"; return 1; }
 }
 
-# --- source update -----------------------------------------------------------------------------
+# --- source pull -----------------------------------------------------------------------------
 # $GITSRC_CACHE_DIR/updated/<org>/<label> holds the epoch of a repo's last clone or pull. Tracking each
 # repo separately means one repo skipped for local changes stays stale on its own.
 
@@ -1748,7 +1749,7 @@ gitsrc_mark_updated() {
 }
 
 # A failed clone or pull is recorded too, so an unreachable source is retried once per
-# GITSRC_UPDATE_TTL by the automatic updates instead of by every command. `source update` always tries.
+# GITSRC_UPDATE_TTL by the automatic updates instead of by every command. `source pull` always tries.
 gitsrc_mark_failed() {
   local f
   f=$(gitsrc_updated_file "$1")
@@ -1772,7 +1773,7 @@ gitsrc_stale() {
   _gitsrc_older_than_ttl "$file" && _gitsrc_older_than_ttl "$file.failed"
 }
 
-# `source update [--auto] [id...]`: clone missing and pull existing git sources, all of them or the
+# `source pull [--auto] [id...]`: clone missing and pull existing git sources, all of them or the
 # named ones (a bare <org>: its default source). Local paths are never cloned or pulled, and neither is a source whose directory
 # is a link, whatever its line says (`anfs setup --sources`, or a local --repo whose own organization.yml
 # names it by URL): it is a checkout elsewhere, someone's working copy (gitsrc_linked). Sources with uncommitted changes are
@@ -1814,7 +1815,7 @@ gitsrc_update() {
 
     ref="${GITSRC_REFS[$i]:-}"
     if [[ "${GITSRC_CLONES[$i]}" == false ]]; then
-      [[ $# -eq 0 ]] || echo "Not cloning $repo_name: clone: false on this machine ($GITSRC_TOOL source add $repo_name clones it)"
+      [[ $# -eq 0 ]] || echo "Not cloning $repo_name: clone: false on this machine ($GITSRC_TOOL source create $repo_name clones it)"
       continue
     fi
     # an organisation's checkout from before the organisations (sources/<org> itself a clone of its
@@ -1853,7 +1854,7 @@ gitsrc_update() {
     fi
 
     if [[ -e "$dir/.git" ]] && ! _gitsrc_clone_of "$dir" "$repo_url"; then
-      $auto || _gitsrc_warn "Not updating $repo_name: $(_gitsrc_disp "$dir") is a clone of $(git -C "$dir" remote get-url origin 2>/dev/null || echo "no origin"), not $repo_url (nothing changed; $GITSRC_TOOL source set $repo_name origin <origin>, or move it away)"
+      $auto || _gitsrc_warn "Not updating $repo_name: $(_gitsrc_disp "$dir") is a clone of $(git -C "$dir" remote get-url origin 2>/dev/null || echo "no origin"), not $repo_url (nothing changed; $GITSRC_TOOL source update $repo_name origin=<origin>, or move it away)"
       failed+=("$repo_name"); all_updated=false
       continue
     fi
@@ -1959,13 +1960,13 @@ gitsrc_update() {
   if $auto && [[ ${#kept[@]} -gt 0 ]]; then
     local klist
     printf -v klist '%s, ' "${kept[@]}"
-    echo "Not updated (commits of yours, and the upstream moved): ${klist%, } — $GITSRC_TOOL source update rebases them, or says why it cannot"
+    echo "Not updated (commits of yours, and the upstream moved): ${klist%, } — $GITSRC_TOOL source pull rebases them, or says why it cannot"
   fi
 
   if $auto && [[ ${#failed[@]} -gt 0 ]]; then
     local flist
     printf -v flist '%s, ' "${failed[@]}"
-    echo "Not updated (unreachable): ${flist%, } — retried automatically after ${GITSRC_UPDATE_TTL:-86400}s, or now with: $GITSRC_TOOL source update"
+    echo "Not updated (unreachable): ${flist%, } — retried automatically after ${GITSRC_UPDATE_TTL:-86400}s, or now with: $GITSRC_TOOL source pull"
   fi
 
   if ! $auto && [[ ${#failed[@]} -gt 0 ]]; then
@@ -1989,7 +1990,7 @@ gitsrc_update() {
   $all_updated
 }
 
-# `source update -n` (gitsrc_update under GITSRC_DRY): what it would do to each source, in its
+# `source pull -n` (gitsrc_update under GITSRC_DRY): what it would do to each source, in its
 # order and by its rules, nothing fetched, cloned, pulled or linked: clone (its URL, its ref),
 # link (a local path), move (a flat checkout of the organisation's .anfs, rename.sh's own -n),
 # pull (behind and ahead as of the last fetch: -n fetches nothing), skip and why; each
@@ -2023,7 +2024,7 @@ _gitsrc_update_plan() {
       continue
     fi
     if [[ "${GITSRC_CLONES[$i]}" == false ]]; then
-      [[ $# -eq 0 ]] || gitsrc_plan skip "$name: clone: false on this machine ($GITSRC_TOOL source add $name clones it)"
+      [[ $# -eq 0 ]] || gitsrc_plan skip "$name: clone: false on this machine ($GITSRC_TOOL source create $name clones it)"
       continue
     fi
     flat="$GITSRC_REPOS_DIR/${name%%/*}"
@@ -2179,7 +2180,7 @@ _gitsrc_ref_update() {
     if [[ "$auto" == true ]]; then anfs_repo_update --ff-only "$dir"; else anfs_repo_update "$dir"; fi
     return
   fi
-  REPLY="origin has no tag or branch '$ref' (anfs source set <source> ref <ref> to change it)"
+  REPLY="origin has no tag or branch '$ref' (anfs source update <source> ref=<ref> to change it)"
   return 4
 }
 
@@ -2236,7 +2237,7 @@ _gitsrc_commits() {
   if (( $1 == 1 )); then echo "1 commit"; else echo "$1 commits"; fi
 }
 
-# What source update says when a source's commits and its upstream diverged and the commits do not
+# What source pull says when a source's commits and its upstream diverged and the commits do not
 # rebase cleanly (anfs_repo_update's 3): the commits, that nothing changed, and how to keep them.
 # Nothing in anfs resets a source: they stay where they are until the person decides.
 _gitsrc_kept() {
@@ -2250,7 +2251,7 @@ _gitsrc_kept() {
   echo "  or keep them on a branch: git -C $dir branch unpushed-$tip $tip"
 }
 
-# The last lines of source update: one per source (of those named; every one when none is) whose
+# The last lines of source pull: one per source (of those named; every one when none is) whose
 # checkout has commits its upstream lacks ("core: 3 unpushed", as of the fetch the update just
 # did), or whose branch tracks none; then how to push them. Linked checkouts too: nothing pulls
 # them, but work in them is as easily lost.
@@ -2277,7 +2278,7 @@ _gitsrc_unpushed() {
 # compares the current view with it and logs, in the machine scope, one event for each
 # difference, then records the current view: so an edit made by hand or by any tool, or a layer's
 # file changing (an organization.yml pulled, the tool's own list in a new release), is told at the
-# next `source list`, `organization list` or `source update` (and at a command that edits).
+# next `source list`, `organization list` or `source pull` (and at a command that edits).
 #   organization.added    subject the label; origin, resolve, priority, ui, layer, rank
 #   organization.removed  subject the label; what it had (no rank)
 #   organization.changed  subject the label; changed (the keys, comma-separated), each changed key
@@ -2439,7 +2440,7 @@ anfs_gitsrc_env() {
   GITSRC_CACHE_DIR="$ANFS_CACHE_HOME"
   GITSRC_STATE_DIR="$ANFS_STATE_HOME"
   GITSRC_LINK_LOCAL=false
-  # source update wires each source to core's runner, or moves it to the runner's fixed place
+  # source pull wires each source to core's runner, or moves it to the runner's fixed place
   # (_gitsrc_hooks_wire)
   GITSRC_HOOKS_WIRE=true
   # every resource kind of the kinds register (paths.sh), core's and the installed packages'

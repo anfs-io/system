@@ -1090,7 +1090,7 @@ cmd___reclaim() {
   echo "$n"
 }
 
-# Plumbing for a relocation (lib/anfs/rename.sh, anfs source update's: a checkout moved to
+# Plumbing for a relocation (lib/anfs/rename.sh, anfs source pull's: a checkout moved to
 # its place in its organisation): the record follows it. When the organisation's label changes, a
 # linked skill's address and asked (<old org>/x is <new org>/x; an address <new org> has already
 # takes the old one's by and asked, and the old entry goes), every entry's by:; always, each path

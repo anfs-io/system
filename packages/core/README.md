@@ -17,7 +17,7 @@ anfs.hook.anfs off` still skips it).
 | --- | --- |
 | `anfs` (the installed anfs's) | `anfs setup` (clones the sources and installs the base: install.sh's last step), `anfs organization`, `anfs source` (and `anfs source install <source>`; `anfs source push [source...\|--all] [-n]` pushes the current branch of each source ahead of its upstream, plain `git push`, one row each), the stacks (`stm list|show|install|remove|path`), `anfs implode`, `anfs iso` (the `iso` tool below) |
 | `lib/anfs/` (the installed anfs's) | the libraries every tool sources: `platform.sh` (`platform`, `os`), `link.sh`, `manifest.sh` and `files.sh` (how packages and spaces are placed: links, `links:`/`files:`/`platforms:`, copies), `paths.sh` (where everything lives, and every tool's settings: `anfs_load_conf`), `sources.sh` (the organisations and their sources), `rename.sh` (moving a source: a checkout's new place through every record and link), `repo.sh` (one clone at one path: clone, state, pull, ssh, push; and the `push` command `anfs source` and `wsm repo` share), `resolve.sh` (the one lookup library: finding resources in a tool's local origin and the sources, ordering them by dependency), `stacks.sh` (stacks: the manifest, install and remove, the record), `iso.sh` (the ISO store, its catalog and the `iso` commands) |
-| `~/.config/anfs/machine.yml` | this machine's organisations, written by `anfs organization` and `anfs source` only (below, "Organisations and sources"); `~/.config/anfs/organizations/<org>.yml`, their organization.yml files, links `anfs source update` makes; the tool's own list is `lib/anfs/machine.yml` (the installed anfs's, read-only) |
+| `~/.config/anfs/machine.yml` | this machine's organisations, written by `anfs organization` and `anfs source` only (below, "Organisations and sources"); `~/.config/anfs/organizations/<org>.yml`, their organization.yml files, links `anfs source pull` makes; the tool's own list is `lib/anfs/machine.yml` (the installed anfs's, read-only) |
 | `~/.config/anfs/anfs.env` | anfs's own settings (`ANFS_*`, shared by the tools) and Homebrew's, each documented with its default; each tool ships its own `~/.config/<tool>/<tool>.env` |
 | `lib/anfs/git-hooks/` | the git hook runner: the repo's own `.git/hooks/<hook>`, then each tool's `git check <hook>` (pre-commit: the tools whose kinds the index changes, their validate --staged), then each package's piece, `~/.local/lib/anfs.d/<package>/hooks/<hook>` (`git config anfs.hook.<package> off` skips one); anfs/core's is pre-commit (bands, the layering check where a repo has `.layering-allow`, the ownership check where it has `.ownership-allow`; a manifest is its tool's check, `ppm git check pre-commit`); no pre-push piece (versions are set at a release: anfs-0iq1y) |
 | `~/.config/sh/10-lib/anfs.sh` | the shell wrapper that reloads the shell after `anfs source install` and `update` (stm's is anfs/stm's) |
@@ -28,7 +28,7 @@ this machine, through `ANFS_NOTIFY_CMD` when it is set (run by `sh`, the text in
 and `ANFS_NOTIFY_MESSAGE`, never on its command line), else terminal-notifier when it is on PATH
 (preferred: osascript exits 0 even when macOS hides its notification) or osascript on macOS, and
 notify-send with your session bus on Linux. `ANFS_NOTIFY=off` drops them on this machine. Each one
-sent, dropped or failed is a line of the log with the reason (`anfs log anfs`); `-n` says which
+sent, dropped or failed is a line of the log with the reason (`anfs logs anfs`); `-n` says which
 channels it would use. anfsd runs it for the bus's events a space turns on in its `anfsd.rules`
 (`- {on: run.failed, notify: person}`): none is on until a space does (anfs/anfsd's README).
 
@@ -78,7 +78,7 @@ writes into a source commit what it wrote, as `--commit` does (`--no-commit` for
 **Organisations and sources.** Three layers, merged lowest first (`lib/anfs/sources.sh`): the
 tool's own list (`lib/anfs/machine.yml`: anfs-io's organisation `anfs`, read-only, a release
 changes it), each organisation's `organization.yml` (at the top of its `.anfs` repo, linked as
-`~/.config/anfs/organizations/<name>.yml` by `anfs source update`), and this machine's
+`~/.config/anfs/organizations/<name>.yml` by `anfs source pull`), and this machine's
 `~/.config/anfs/machine.yml`, written only by `anfs organization` and `anfs source`:
 
 ```yaml
@@ -104,15 +104,15 @@ Keys of an organisation: `origin` (its GitHub owner; default its name), `resolve
 name may reach it; `explicit`, the default: only a full name, `lgat/solana`), `priority` (lower
 wins; none: after every numbered one, the tool's own last), `ui` (`true`: the ui shows it). Keys of
 a source: `origin` (its repository at the owner, default its label; with a `:` or `/`, a URL or a
-directory), `ref` (a tag or a branch `anfs source update` checks out), `clone` (`false`: declared,
+directory), `ref` (a tag or a branch `anfs source pull` checks out), `clone` (`false`: declared,
 not cloned here). Every organisation has its default source `<org>/anfs` (its `.anfs`, at
 `sources/<org>/anfs`); the others are `<org>/<label>` at `sources/<org>/<label>`. An organisation
 is known by its own name everywhere (`name:` in its `organization.yml`, else its GitHub owner):
-`anfs source update` refuses one this machine lists under another. `anfs organization show` is the
+`anfs source pull` refuses one this machine lists under another. `anfs organization show` is the
 merged view, each value's layer in a comment (`--json` without); `anfs organization list` and
 `anfs source list` (`--json`: layer, organization, origin, clone, ui, resolve, priority) the rest.
 
-Commands: `anfs organization add <name> [<origin>] [--resolve auto] [--priority n]` (clones its
+Commands: `anfs organization create <name> [<origin>] [--resolve auto] [--priority n]` (clones its
 `.anfs` and what it declares; a checkout already at `sources/<name>/anfs` is used as it is),
 `remove`, `list`, `show`, `set <name> origin|resolve|priority|ui <value>`, `migrate`; `anfs source
 add <org>/<label> [<origin>]`, `remove` (a declared one: `clone: false`), `list`, `show`, `set
@@ -120,7 +120,7 @@ add <org>/<label> [<origin>]`, `remove` (a declared one: `clone: false`), `list`
 key off. Each change is an event: `organization.added|removed|changed`,
 `source.added|removed|changed|updated`.
 
-**Following a tag or a branch.** `anfs source set anfs/kernel ref v0.50.0`: `anfs source update`
+**Following a tag or a branch.** `anfs source update anfs/kernel ref=v0.50.0`: `anfs source pull`
 then fetches the tags (those the remote deleted pruned) and checks the tag out detached, or a
 branch tracking origin's. With no ref a source is on its default branch (one left detached goes
 back). A detached source with commits no branch or tag has is not moved: they are named, with how

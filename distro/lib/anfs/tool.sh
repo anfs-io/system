@@ -941,12 +941,13 @@ _tc_dynamic() {
 # nowhere (every word but the verb: the kinds register's and package.yml's nouns, CLI_NOUN), an
 # --alias or a --grant read in a declaration (the verb gives both; --grant terminal is a
 # command's own), an action the verbs file says takes -n not declared --changes, a CLI_NOUN that
-# is not its first kind's noun, or none where the package declares kinds (the noun is declared:
-# cli.sh takes it off the command line). A command named by a short form (session new) names
-# the verb instead (session create, typed new). Outside the grammar: help, completion, the git, config,
-# validate and section groups (core's), plumbing (__*), the API (rpc), dsm's index, env (what a shell
-# evals), shell init, and a --passthrough command (a door's tool, a CLI it wraps: named for what it
-# hands its words to, whatever its last word).
+# is not its first kind's noun, or none where the package's first kind is a resource or a record
+# (the noun is declared: cli.sh takes it off the command line; a first kind of state, none). A
+# command named by a short form (session new) names the verb instead (session create, typed new).
+# Outside the grammar: help, completion, the git, config, validate and section groups (core's),
+# plumbing (__*), the API (rpc), dsm's index, env (what a shell evals), shell init, and a
+# --passthrough command (a door's tool, a CLI it wraps: named for what it hands its words to,
+# whatever its last word).
 # Usage: _tc_grammar <tool> <bin> <noun>...
 _tc_grammar() {
   local t="$1" bin="$2" name full aliases grant changes pass noun w last first rest
@@ -967,7 +968,7 @@ _tc_grammar() {
       if [[ -n "$noun" ]]; then
         known[$noun]=1
         [[ $# -eq 0 || "$noun" == "$1" ]] || _TC_GRAMMAR_NOUN="CLI_NOUN $noun is not its first kind's noun ($1)"
-      elif [[ $# -gt 0 ]]; then
+      elif [[ $# -gt 0 && -z "${_TC_GRAMMAR_STATE:-}" ]]; then
         _TC_GRAMMAR_NOUN="no CLI_NOUN (its first kind's noun: $1)"
       fi
     fi
@@ -1150,7 +1151,12 @@ _tc_kinds() {
     nouns+=("${kn[$k]}")
     [[ "${kc[$k]}" == state ]] || ruled+=("${kn[$k]}")
   done
+  # a tool whose first kind is state (anfs: organisations, sources) has no implicit noun: its
+  # commands name theirs (anfs source list), CLI_NOUN unset
+  _TC_GRAMMAR_STATE=""
+  [[ ${#kinds[@]} -eq 0 || "${kc[${kinds[0]}]}" != state ]] || _TC_GRAMMAR_STATE=1
   _tc_grammar "$t" "$bin" ${nouns[@]+"${nouns[@]}"}
+  _TC_GRAMMAR_STATE=""
   # what it runs is not here (exit 69, as command-help skips it): its commands cannot be read
   if (( _TC_RC == 69 )); then _tc_row "$t" validate skip "its commands: exit 69 (what it runs is not here)"
   else _tc_validate "$t" "$id" cmds ${ruled[@]+"${ruled[@]}"}

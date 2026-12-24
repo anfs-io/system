@@ -13,7 +13,7 @@ tool's help or the code says one of these words, it means that channel and no ot
 | **The toolkit API** | JSON-RPC 2.0, described by an OpenRPC document | a client *calls a method* and gets a result or an error | `anfs rpc`; the SDK; the dashboard |
 | **Signals** | logs, metrics and traces, over OTLP | a service *emits signals* | the telemetry service, in Grafana |
 | **Hooks** | a script a program runs at a fixed point of its own lifecycle | a program *runs a hook* | pcm's bind and upgrade hooks; a harness's hooks |
-| **Notifications** | a word on your desktop that something happened: an OS notification on this host, or your own command's | a tool or anfsd *notifies the person*; a space's rule says which events *notify the person* | `anfs notify`; a space's `rules:` (`notify: person`); `anfs bus test-notify` |
+| **Notifications** | a word on your desktop that something happened: an OS notification on this host, or your own command's | a tool or anfsd *notifies the person*; a space's rule says which events *notify the person* | `anfs notify`; a space's `rules:` (`notify: person`); `anfs bus test` |
 
 A few words follow from the table:
 
@@ -65,12 +65,12 @@ API, as the dashboard or a script using the SDK would.
 1. **A method is called.** The client sends `anfs.organization.add` with its params (the
    organisation's label and its GitHub origin) to the toolkit API's socket, which anfsd serves
    (`anfs rpc` on a pipe answers the same). It is a write method, so the client needs the write
-   grant. anfsd runs exactly one process for it, `anfs organization add` with the arguments the
+   grant. anfsd runs exactly one process for it, `anfs organization create` with the arguments the
    params stand for; it keeps no logic of its own, and the client may keep its connection and
    send other requests while this one runs. Asked as a streaming call, each line the command prints
    comes back while it runs; the response at the end carries the result, or an error with the
    exit code. On the dashboard, a task follows the call and shows its output as it grows.
-2. **The tool does its work.** `anfs organization add` writes the organisation into
+2. **The tool does its work.** `anfs organization create` writes the organisation into
    `~/.config/anfs/machine.yml`, clones its `.anfs` repository and links its `organization.yml`.
 3. **Events are logged.** Comparing the organisations and sources before and after, anfs logs
    one event for each change: `organization.added`, and `source.added` for each of its sources.

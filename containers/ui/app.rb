@@ -46,7 +46,7 @@ class App < Roda
   # pages (/<org>/..., anfs-ky0g6)
   opts[:organizations] = Anfs::Organizations.new(rpc: opts[:rpc])
   # The kinds register and the resources of the kinds the ui has no page of its own for, read in
-  # place (anfs catalog kinds, anfs catalog list <kind>: blueprints, targets, people, ...)
+  # place (anfs kind list, anfs catalog list <kind>: blueprints, targets, people, ...)
   opts[:catalog] = Anfs::Catalog.new(rpc: opts[:rpc])
   # Whether app.rb and lib/ on disk are still what this process started with: if not, every page
   # says to restart it (the views reload; those do not)

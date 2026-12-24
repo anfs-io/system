@@ -129,7 +129,7 @@ lives in 1Password, install without `--repo`, then its packages (`ppm install 1p
 unlock the 1Password app, and register your repo by hand:
 
 ```bash
-anfs organization add you --resolve auto --priority 1   # clones github.com/you/.anfs
+anfs organization create you --resolve auto --priority 1   # clones github.com/you/.anfs
 ppm install -f you/core
 ```
 

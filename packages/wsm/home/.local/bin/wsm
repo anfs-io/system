@@ -409,7 +409,7 @@ under no space is not linked.
       path: kernel           # clone stays where anfs keeps it, and the
                              # space gets a link here to it (path: the
                              # id's last segment when left out); url: to
-                             # clone one no list has (anfs source add)
+                             # clone one no list has (anfs source create)
   sections: {...}            # the defaults wsm new gives the spaces made
                              # below it, by block (psm: {skills: [...]})
 
@@ -521,7 +521,7 @@ topic_repositories() {
   cat <<'TOPIC'
 A repository is cloned when it is missing and never pulled or deleted: what
 is checked out is yours. A source: entry is the source's: cloned where anfs
-keeps it, linked into the space, pulled by anfs source update and pushed by
+keeps it, linked into the space, pulled by anfs source pull and pushed by
 anfs source push (repo ssh, push and id pass it over). repo ssh switches a clone's origin from GitHub https
 to ssh; repo push pushes the ones you name, those under a spec (repo push
 cnfs/) that are ahead, or every one ahead of its upstream (--all). repo list
@@ -1473,7 +1473,7 @@ _remove_vanished() {
 # stays where anfs keeps the sources (gitsrc_dir, anfs source ls), cloned there from the entry's url
 # when the source is missing, and the space gets a link at its path to it (_src_links). The space
 # depends on the source, never the reverse: a space moved or reorganised never breaks the tools
-# that run from the source. Its pulls are anfs source update's; nothing of wsm's removes, re-clones or
+# that run from the source. Its pulls are anfs source pull's; nothing of wsm's removes, re-clones or
 # writes through the link (remove takes the link only).
 
 # A path from space.yml must stay inside its space
@@ -1904,9 +1904,9 @@ _links_eval() {
 }
 
 # Make the links of space <id>'s source: entries (or only the one at <only>): a source no list has
-# of a known organisation is added to the machine's list (anfs source add <org>/<label> <url>), and
+# of a known organisation is added to the machine's list (anfs source create <org>/<label> <url>), and
 # one not cloned is cloned where anfs
-# keeps it (anfs source update <id>); then a link at the entry's path, absolute, to the source's
+# keeps it (anfs source pull <id>); then a link at the entry's path, absolute, to the source's
 # directory. What is there and right stays; anything else at the path is refused, said, and never
 # moved (not even with -f): a clone or a directory there is the person's to move.
 # Usage: _space_links <id> <dry> [only]
@@ -1937,20 +1937,20 @@ _space_links() {
         ;;
       "missing src")
         if $dry; then
-          if ${LK_LISTED[$i]}; then echo "  would clone source ${LK_SOURCE[$i]} (anfs source update ${LK_SOURCE[$i]})"
+          if ${LK_LISTED[$i]}; then echo "  would clone source ${LK_SOURCE[$i]} (anfs source pull ${LK_SOURCE[$i]})"
           else echo "  would add and clone source ${LK_SOURCE[$i]} <- ${LK_URL[$i]}"; fi
         else
           # sources.sh, in a subshell: it exits on what it refuses (a list it cannot write, an
           # organisation not on this machine, a repository another source serves). An organisation
           # is never added here: its name is its own, from its organization.yml
           if ! ${LK_LISTED[$i]} && [[ "${LK_SOURCE[$i]}" != */* ]]; then
-            warn "source ${LK_SOURCE[$i]}: no organisation '${LK_SOURCE[$i]}' on this machine (anfs organization add ${LK_SOURCE[$i]} [<origin>])"
+            warn "source ${LK_SOURCE[$i]}: no organisation '${LK_SOURCE[$i]}' on this machine (anfs organization create ${LK_SOURCE[$i]} [<origin>])"
             failed=$((failed + 1))
             continue
           fi
           if ! ( { ${LK_LISTED[$i]} || gitsrc_src_add "${LK_SOURCE[$i]}" "${LK_URL[$i]}"; } && gitsrc_update "${LK_SOURCE[$i]}" ) >&2 ||
              [[ ! -e "${LK_SRC[$i]}" ]]; then
-            warn "source ${LK_SOURCE[$i]} not cloned${LK_URL[$i]:+ from ${LK_URL[$i]}} (anfs source update ${LK_SOURCE[$i]})"
+            warn "source ${LK_SOURCE[$i]} not cloned${LK_URL[$i]:+ from ${LK_URL[$i]}} (anfs source pull ${LK_SOURCE[$i]})"
             failed=$((failed + 1))
             continue
           fi
@@ -6165,7 +6165,7 @@ _space_name_reserved() {
     gitsrc_reserved_resource "$seg" || continue
     whose="$REPLY"
     if [[ "$whose" == core ]]; then whose="the ui's"; else whose="$whose's"; fi
-    REPLY="'$seg' cannot be a space's name: /${id%%/*}/.../$seg is $whose $seg page in the anfs ui (a kind's or the ui's name, reserved at every level: anfs catalog kinds)"
+    REPLY="'$seg' cannot be a space's name: /${id%%/*}/.../$seg is $whose $seg page in the anfs ui (a kind's or the ui's name, reserved at every level: anfs kind list)"
     return 0
   done
   return 1
@@ -6362,7 +6362,7 @@ _new_resolve() {
   fi
 
   srcdir=$(gitsrc_dir "$src")
-  [[ -d "$srcdir" ]] || anfs_fail_next "$EX_NOTFOUND" "anfs source update" "source '$src' is not cloned"
+  [[ -d "$srcdir" ]] || anfs_fail_next "$EX_NOTFOUND" "anfs source pull" "source '$src' is not cloned"
   dir="$srcdir/spaces${path:+/$path}"
   id="$src${path:+/$path}"
   [[ ! -e "$dir/space.yml" ]] || fail "$EX_EXISTS" "already a space: $id ($(_display "$dir"))"

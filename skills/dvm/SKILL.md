@@ -37,10 +37,10 @@ anfs device invite third --owner jdoe --spaces acme/ops
 anfs device join acme/third/<nonce>
 
 # on the hub again:
-anfs source update acme && anfs device approve third
+anfs source pull acme && anfs device approve third
 
 # on the leaf, once approved (its remote moves to its key):
-anfs source update acme && anfs bus reload nats
+anfs source pull acme && anfs bus reload nats
 ```
 
 - **The owner** is an hrm handle (`hrm show <handle>` must find it), or the organisation itself

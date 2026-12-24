@@ -15,7 +15,7 @@ directory of its own name in each place:
 | Kind | Where | Holds | Examples |
 | --- | --- | --- | --- |
 | config | `~/.config/<tool>/` | only what you declare, by hand or with a command you run to set or add something | `anfs.local.env`, `machine.yml` (your organisations), pcm's `containers/` |
-| state | `~/.local/state/<tool>/` | what a tool recorded about what it did | install records, the event log, a machine's run, the run logs (`anfs log`) |
+| state | `~/.local/state/<tool>/` | what a tool recorded about what it did | install records, the event log, a machine's run, the run logs (`anfs logs`) |
 | data | `~/.local/share/<tool>/` | content a tool manages | the sources' clones, volumes, disks, image builds |
 | cache | `~/.cache/<tool>/` | what can be rebuilt | ISOs, compose overrides, when each source was last pulled |
 | runtime | Linux: `$XDG_RUNTIME_DIR`; macOS: `/tmp` | sockets and temp files, short-lived | pmm's sockets (`/run/user/<uid>/pmm`, `/tmp/pmm-<uid>`) |

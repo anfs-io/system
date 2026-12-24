@@ -42,7 +42,7 @@ STUB
 }
 
 # An organisation <org> (resolve: auto) whose default source is at $T/srcs/<org>, listed (with an
-# optional URL as its origin) and linked like `anfs source update` does
+# optional URL as its origin) and linked like `anfs source pull` does
 source_dir() {
   mkdir -p "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
   ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1/anfs"

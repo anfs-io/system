@@ -242,7 +242,7 @@ SH
   local d="$BATS_TEST_DIRNAME/../../../distro/bin" p="$BATS_TEST_DIRNAME/../.."
   g() { "$@" | tr '\0' ' ' | cut -d' ' -f1; }
   [ "$(g "$d/anfs" __grant config show X)" = read ]
-  [ "$(g "$d/anfs" __grant log)" = read ]
+  [ "$(g "$d/anfs" __grant logs)" = read ]
   [ "$(g "$d/ppm" __grant validate installed)" = read ]
   [ "$(g "$d/ppm" __grant config show X)" = read ]
   [ "$(g "$p/agm/home/.local/bin/agm" __grant unhandled)" = read ]

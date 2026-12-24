@@ -73,7 +73,7 @@
 #
 # anfs_summary's "in Ns" is the same as without it (whole seconds, a second or more).
 #
-# The log: $ANFS_STATE_HOME/anfs.log, one file for every tool, so `tail -f` (or `anfs log -f`)
+# The log: $ANFS_STATE_HOME/anfs.log, one file for every tool, so `tail -f` (or `anfs logs -f`)
 # follows a run across tools. Everything but anfs_info is appended whether or not debugging is on:
 # the flag only decides what reaches the terminal. One line each:
 #

@@ -10,8 +10,8 @@ ppm install anfs/ui     # Homebrew's Ruby, the gems, a user service on http://12
 anfs ui status          # the service, the app, the Ruby, the bundle, the plugins
 anfs ui restart         # after a plugin is installed or removed: the menu is read at start
 anfs ui logs -f
-anfs ui plugins         # the installed packages' plugins, their layers and directories
-anfs ui collections     # the installed collections, in the menu's order
+anfs ui plugin list         # the installed packages' plugins, their layers and directories
+anfs ui collection list     # the installed collections, in the menu's order
 anfs ui config set ANFS_UI_HOSTS=box.tail.ts.net
 ppm remove anfs/ui      # the service, the bundle and its state go; the Ruby when ppm brewed it
 ```

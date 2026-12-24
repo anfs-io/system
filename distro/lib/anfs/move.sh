@@ -253,7 +253,7 @@ anfs_move_check() {
   for s in "$from" "$to"; do
     gitsrc_dir_reply "$s"
     if [[ ! -d "$REPLY" ]]; then
-      _anfs_move_never source "$s has no clone at $(_anfs_move_disp "$REPLY") (anfs source update $s)"
+      _anfs_move_never source "$s has no clone at $(_anfs_move_disp "$REPLY") (anfs source pull $s)"
     elif [[ ! -e "$REPLY/.git" ]]; then
       _anfs_move_never source "$s is a local directory, not a git repository: it has no history to carry"
     fi

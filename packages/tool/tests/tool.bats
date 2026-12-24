@@ -479,6 +479,12 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   [[ "$output" != *"widget list (widget)"* ]] || { echo "$output"; false; }
   [[ "$output" != *"no validate widget"* ]] || { echo "$output"; false; }
   [[ "$output" == *$'gram\tkinds\t'*'widgets (widget list, widget show)'* ]] || { echo "$output"; false; }
+  # a tool whose first kind is state has no implicit noun (anfs: its commands name theirs)
+  sed -i.bak 's/^CLI_TOOL=gram CLI_NOUN=gram$/CLI_TOOL=gram/' "$b"
+  sed -i.bak 's/    - {name: grams, noun: gram}/    - {name: things, class: state, noun: thing}/' "$d/package.yml"
+  rm -f "$b.bak" "$d/package.yml.bak"
+  run anfs tool validate -a "$d"
+  [[ "$output" != *"no CLI_NOUN"* ]] || { echo "$output"; false; }
 }
 
 @test "validate: dry-run: new --records gives install and remove --changes and -n" {

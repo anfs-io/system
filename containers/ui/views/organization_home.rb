@@ -246,7 +246,7 @@ module Views
           header(class: "page-head block") { h1(class: "m-0 text-xl font-semibold") { "New organization" } }
           render RubyUI::Card.new(class: "rounded-lg p-5 shadow-xs") do
             p(class: "m-0 text-sm") { "The form to start an organisation here is coming. Until then, in a terminal:" }
-            pre(class: "mt-3 rounded-md bg-muted p-3 text-xs") { "anfs organization add <name> [<github owner>]" }
+            pre(class: "mt-3 rounded-md bg-muted p-3 text-xs") { "anfs organization create <name> [<github owner>]" }
             p(class: "m-0 mt-3 text-sm #{MUTED}") do
               plain "It shows in the switcher as soon as it is added. "
               a(href: Anfs::Help.path) { "Help" }

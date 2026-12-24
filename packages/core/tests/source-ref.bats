@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 # A source follows a ref (anfs-lje1i): ref: on a source in the tool's own list or this machine's
-# machine.yml, a tag or a branch. `source update` fetches the tags (pruning the deleted
+# machine.yml, a tag or a branch. `source pull` fetches the tags (pruning the deleted
 # ones) and checks a tag out detached at it, a branch tracking origin's; no ref is the default
-# branch. `source set <id> ref <ref>` (an empty value takes it off), and list/show saying it. The
+# branch. `source update <id> ref=<ref>` (an empty value takes it off), and list/show saying it. The
 # real anfs in a temp HOME (every XDG directory in it); every source is cloned from a bare repo
 # under the test's directory, reached as ANFS_GITHUB=file://<remotes>/<owner>/<repo>.
 # Run: bats packages/core/tests/source-ref.bats
@@ -80,7 +80,7 @@ row() { yq -p json -r ".[] | select(.source == \"$1\") | $2" <<< "$output"; }
 
 @test "update: a tag ref clones and checks out detached at it; list and show say it" {
   refremote anfs-io system; tool_ref v1
-  run "$ANFS" source update anfs/kernel </dev/null
+  run "$ANFS" source pull anfs/kernel </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"Cloning: file://$T/remotes/anfs-io/system (v1)"* ]]
   [ "$(head_of anfs/kernel)" = one ]
@@ -95,7 +95,7 @@ row() { yq -p json -r ".[] | select(.source == \"$1\") | $2" <<< "$output"; }
 
 @test "update: no ref: the default branch, pulled; ref is null, and show has no Ref line" {
   refremote anfs-io system
-  run "$ANFS" source update anfs/kernel </dev/null
+  run "$ANFS" source pull anfs/kernel </dev/null
   [ "$status" -eq 0 ]
   [ "$(branch_of anfs/kernel)" = main ]
   [ "$(head_of anfs/kernel)" = two ]
@@ -109,16 +109,16 @@ row() { yq -p json -r ".[] | select(.source == \"$1\") | $2" <<< "$output"; }
 
 @test "update: a moved ref follows; a tag the remote deleted is pruned; a missing ref fails, said" {
   refremote anfs-io system; tool_ref v1
-  "$ANFS" source update anfs/kernel </dev/null >/dev/null
+  "$ANFS" source pull anfs/kernel </dev/null >/dev/null
   tool_ref v2
-  run "$ANFS" source update anfs/kernel </dev/null
+  run "$ANFS" source pull anfs/kernel </dev/null
   [ "$status" -eq 0 ]
   [ "$(head_of anfs/kernel)" = two ]
   git -C "$T/remotes/anfs-io/system" tag -d v1 >/dev/null
-  run "$ANFS" source update anfs/kernel </dev/null
+  run "$ANFS" source pull anfs/kernel </dev/null
   not git -C "$SOURCES/anfs/kernel" show-ref -q --verify refs/tags/v1
   tool_ref v9
-  run "$ANFS" source update anfs/kernel </dev/null
+  run "$ANFS" source pull anfs/kernel </dev/null
   [ "$status" -ne 0 ]
   [[ "$output" == *"Not updating anfs/kernel: origin has no tag or branch 'v9'"* ]]
   [ "$(head_of anfs/kernel)" = two ]
@@ -126,23 +126,23 @@ row() { yq -p json -r ".[] | select(.source == \"$1\") | $2" <<< "$output"; }
 
 @test "update: a branch ref is checked out tracking origin's and pulled" {
   refremote anfs-io system; tool_ref release
-  run "$ANFS" source update anfs/kernel </dev/null
+  run "$ANFS" source pull anfs/kernel </dev/null
   [ "$status" -eq 0 ]
   [ "$(branch_of anfs/kernel)" = release ]
   [ "$(git -C "$SOURCES/anfs/kernel" rev-parse --abbrev-ref '@{upstream}')" = origin/release ]
   git -C "$T/work/anfs-io/system" checkout -q release
   git -C "$T/work/anfs-io/system" commit -q --allow-empty -m rel2
   git -C "$T/work/anfs-io/system" push -q "$T/remotes/anfs-io/system" release
-  run "$ANFS" source update anfs/kernel </dev/null
+  run "$ANFS" source pull anfs/kernel </dev/null
   [ "$status" -eq 0 ]
   [ "$(head_of anfs/kernel)" = rel2 ]
 }
 
 @test "update: a ref taken off puts a detached source back on its default branch" {
   refremote anfs-io system; tool_ref v1
-  "$ANFS" source update anfs/kernel </dev/null >/dev/null
+  "$ANFS" source pull anfs/kernel </dev/null >/dev/null
   tool_ref ""
-  run "$ANFS" source update anfs/kernel </dev/null
+  run "$ANFS" source pull anfs/kernel </dev/null
   [ "$status" -eq 0 ]
   [ "$(branch_of anfs/kernel)" = main ]
   [ "$(head_of anfs/kernel)" = two ]
@@ -150,10 +150,10 @@ row() { yq -p json -r ".[] | select(.source == \"$1\") | $2" <<< "$output"; }
 
 @test "update: a detached HEAD with commits no branch has is not moved, the commits named" {
   refremote anfs-io system; tool_ref v1
-  "$ANFS" source update anfs/kernel </dev/null >/dev/null
+  "$ANFS" source pull anfs/kernel </dev/null >/dev/null
   git -C "$SOURCES/anfs/kernel" commit -q --allow-empty -m "mine at v1"
   tool_ref v2
-  run "$ANFS" source update anfs/kernel </dev/null
+  run "$ANFS" source pull anfs/kernel </dev/null
   [ "$status" -ne 0 ]
   [[ "$output" == *"Not moving anfs/kernel: its detached HEAD has commits no branch or tag has:"*"mine at v1"* ]]
   [ "$(head_of anfs/kernel)" = "mine at v1" ]
@@ -163,7 +163,7 @@ row() { yq -p json -r ".[] | select(.source == \"$1\") | $2" <<< "$output"; }
   refremote anfs-io system; refremote anfs-io stack
   local before
   before=$(cat "$SYSTEM_YML")
-  run "$ANFS" source set anfs/kernel ref v1
+  run "$ANFS" source update anfs/kernel ref=v1
   [ "$status" -eq 0 ]
   [[ "$output" == *"Source anfs/kernel: ref: v1"* ]]
   [ "$(cat "$SYSTEM_YML")" = "$before" ]
@@ -171,53 +171,53 @@ row() { yq -p json -r ".[] | select(.source == \"$1\") | $2" <<< "$output"; }
   run json source list
   # the order is the tool's own list's still: the default source, kernel, extensions
   [ "$(yq -p json -r 'map(.source + ":" + (.ref // "-")) | join(" ")' <<< "$output")" = "anfs/anfs:- anfs/kernel:v1 anfs/extensions:-" ]
-  "$ANFS" source update </dev/null >/dev/null
+  "$ANFS" source pull </dev/null >/dev/null
   [ "$(head_of anfs/kernel)" = one ]
   [ "$(head_of anfs/extensions)" = two ]
-  run "$ANFS" source set anfs/kernel ref v2
+  run "$ANFS" source update anfs/kernel ref=v2
   [ "$(yq -r '.organizations.anfs.sources.kernel.ref' "$MINE")" = v2 ]
-  run "$ANFS" source set anfs/kernel ref ''
+  run "$ANFS" source update anfs/kernel ref=
   [ "$status" -eq 0 ]
   [ "$(yq -r '.organizations | has("anfs")' "$MINE")" = false ]
-  "$ANFS" source update anfs/kernel </dev/null >/dev/null
+  "$ANFS" source pull anfs/kernel </dev/null >/dev/null
   [ "$(branch_of anfs/kernel)" = main ]
 }
 
 @test "set ref on this machine's own source: only its ref changes, the list's comments kept; refused: bad ref, no such source" {
   refremote mine .anfs; declares mine mine; refremote mine tools
   printf '# my list\norganizations:\n  mine:  # mine\n    sources:\n      tools: {}\n' > "$MINE"
-  run "$ANFS" source set mine/tools ref v1
+  run "$ANFS" source update mine/tools ref=v1
   [ "$status" -eq 0 ]
   [ "$(yq -r '.organizations.mine.sources.tools.ref' "$MINE")" = v1 ]
   grep -q '^# my list' "$MINE"
   grep -q 'mine:.*# mine' "$MINE"
-  run "$ANFS" source set mine/tools ref release
+  run "$ANFS" source update mine/tools ref=release
   [ "$(yq -r '.organizations.mine.sources.tools.ref' "$MINE")" = release ]
-  "$ANFS" source update mine/tools </dev/null >/dev/null
+  "$ANFS" source pull mine/tools </dev/null >/dev/null
   [ "$(branch_of mine/tools)" = release ]
-  run "$ANFS" source set mine/tools ref ''
+  run "$ANFS" source update mine/tools ref=
   [ "$(yq -o json -I0 '.organizations.mine.sources.tools' "$MINE")" = '{}' ]
-  run "$ANFS" source set mine/nosuch ref v1
+  run "$ANFS" source update mine/nosuch ref=v1
   [ "$status" -eq 69 ]
-  run "$ANFS" source set mine/tools ref "bad..ref"
+  run "$ANFS" source update mine/tools "ref=bad..ref"
   [ "$status" -eq 64 ]
 }
 
 @test "add, then set ref: the next update checks it out" {
   refremote mine .anfs; declares mine mine; refremote mine extra
   org mine
-  run "$ANFS" source add mine/extra
+  run "$ANFS" source create mine/extra
   [ "$status" -eq 0 ]
-  run "$ANFS" source set mine/extra ref v1
+  run "$ANFS" source update mine/extra ref=v1
   [ "$status" -eq 0 ]
   [ "$(yq -o json -I0 '.organizations.mine.sources.extra' "$MINE")" = '{"ref":"v1"}' ]
-  "$ANFS" source update mine/extra </dev/null >/dev/null
+  "$ANFS" source pull mine/extra </dev/null >/dev/null
   [ "$(head_of mine/extra)" = one ]
 }
 
 @test "a ref in this machine's list wins over the tool's own list's for the same source" {
   refremote anfs-io system; tool_ref v2
   src anfs/kernel ref=v1
-  "$ANFS" source update anfs/kernel </dev/null >/dev/null
+  "$ANFS" source pull anfs/kernel </dev/null >/dev/null
   [ "$(head_of anfs/kernel)" = one ]
 }

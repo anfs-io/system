@@ -17,7 +17,7 @@ meta:
   layer: agents
   # The agents' collection in the dashboard (anfs/ui, anfs-0ha10): its section of the menu, its
   # members every installed package of these layers, and its overview's tiles, each a read of the
-  # toolkit API (`anfs ui collections` lists them)
+  # toolkit API (`anfs ui collection list` lists them)
   ui:
     collection:
       key: agents

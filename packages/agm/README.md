@@ -150,7 +150,7 @@ agm work remove [-f] [-y] <job>             worktrees, merged branches, the dire
   is not a branch name, has a `/` or is `main` or `master` (64). A job that exists is 73.
 - `new` cuts each branch from REF, default the repo's main (a branch of that name that exists
   already is checked out as it is), and moves a source on core's runner where core no longer is
-  to the installed one (as `anfs source update` does); it wires no other hooks. It never
+  to the installed one (as `anfs source pull` does); it wires no other hooks. It never
   pushes and never commits.
 - A job's state is the worst of its repos': `missing` (the worktree is gone), `dirty`, `ahead N`
   (commits not in main, summed), `clean` (nothing done yet), `merged` (its commits are in main).
@@ -164,7 +164,7 @@ agm work remove [-f] [-y] <job>             worktrees, merged branches, the dire
   repo with commits (one with none is `nothing to merge`); a merge that still fails names the
   repos merged before it (nothing is rolled back). Each source whose main moved is a
   `source.updated` event in the machine scope (subject the source's id, `from` and `to` the
-  commits), as `anfs source update` writes it; a space's repository is no source and has none. It
+  commits), as `anfs source pull` writes it; a space's repository is no source and has none. It
   never pushes (the person's: `anfs source push`) and reads no approvals policy yet: who may run
   it is the caller's to know (the policy's move into agm is anfs-iwpr3's later part).
 - `remove` refuses a dirty worktree, a branch with commits not in main, and files in the job's

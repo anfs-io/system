@@ -23,7 +23,7 @@ anfs bus status                     # nats, jetstream, anfsd, the shipper's lag,
 anfs bus logs anfsd -f
 anfs bus restart anfsd
 anfs bus reload                     # the dispatch rules again (SIGHUP)
-anfs bus test-notify                # a notification through the running anfsd: sent, or why not
+anfs bus test                # a notification through the running anfsd: sent, or why not
 agm rules                           # RULE STATUS SPACE ON AS HARNESS TOOLS (what a run may use: tools:, else read-only)
 agm match --type site.failed --space anfs --subject home/hosts/nas \
   --data step=apply                  # what the rules would do with that event; starts nothing
@@ -88,7 +88,7 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   `session-watch.log` (the `agm session watch` anfsd keeps running, `ANFSD_WATCH`: its state for
   `anfs bus status` and its output), `notify.json` (the
   notifier's: ok with which and how many today, off, unavailable with why, failing; the notify
-  rules loaded; the last `anfs bus test-notify`'s result). Kept by `ppm remove anfs/anfsd`.
+  rules loaded; the last `anfs bus test`'s result). Kept by `ppm remove anfs/anfsd`.
 - Settings: `~/.config/anfsd/anfsd.env` (linked; `anfsd.local.env` for this machine):
   `ANFSD_BIN`, the stream's `ANFSD_STREAM_MAX_AGE` (90d) and `ANFSD_STREAM_MAX_BYTES` (1GiB), a hub's
   `ANFSD_STAGING_MAX_BYTES` (16MiB: each leaf's staging stream; with ANFS it must fit in anfs/nats's
@@ -157,13 +157,13 @@ waits on you, `agm message ls --to person`), so an approval answered at once (`a
 delivers through `anfs notify` (anfs/core: terminal-notifier when it is on PATH, else osascript, on
 macOS; notify-send on Linux, which needs your session bus; or `ANFS_NOTIFY_CMD`), and
 `ANFS_NOTIFY=off` in `anfs.local.env` turns them off on a host. Each one sent, dropped or failed
-is a line of anfsd's log and of anfs's (`anfs log anfs`).
+is a line of anfsd's log and of anfs's (`anfs logs anfs`).
 
 With several hosts on one bus, the hub tells you of every host's events, the host named (`lgat:
 merge core +3 (r-1) on sapphire`); a leaf tells you of none, so nothing comes twice. Your Focus /
 do-not-disturb decides when you see them.
 
-`anfs bus test-notify` tries the whole path: a `notify.test` event goes through the shipper, the
+`anfs bus test` tries the whole path: a `notify.test` event goes through the shipper, the
 stream and the sink to `anfs notify`, whatever the rules, and it says what came of it (`sent`, or
 `dropped` or `failed` and why). On a leaf it is published and the hub tells you. `anfs bus status`
 says `notify ok, terminal-notifier, 3 sent today; 2 rules`, `off` (why), `unavailable` (why) or

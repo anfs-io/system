@@ -200,7 +200,7 @@ pmm image pull web host2         # host2's build copied here
   same anfs release's `debian-13`). An image in `~/.config/pmm/images` is on one host only, so
   for one you use on several, put it in your organisation's own source:
   `pmm image new web --from debian-13 --source <org>/<label> --commit`, then `anfs source push`, and
-  `anfs source update` on the other host. `pmm image import -f` takes a build anyway, marked
+  `anfs source pull` on the other host. `pmm image import -f` takes a build anyway, marked
   stale: the next `pmm up` of a machine on it builds the image there.
 - A build moves to a host of its own architecture: an arm64 build from a Mac runs on an arm64
   host, emulated anywhere else.

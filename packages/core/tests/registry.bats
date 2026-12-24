@@ -460,14 +460,14 @@ SH
   [ "$output" = "anfs-x: help sub" ]
 }
 
-@test "a declared command wins over anfs-<its name>, an alias too; an unknown name is still 64" {
+@test "a declared command wins over anfs-<its name>, a tool's noun too; an unknown name is still 64" {
   anfs_home
-  stub anfs-log
-  stub anfs-ppm
+  stub anfs-logs
+  stub anfs-package
   stub ppm
-  run "$ANFS" log
-  [[ "$output" != *"anfs-log:"* ]]
-  run "$ANFS" ppm --version
+  run "$ANFS" logs
+  [[ "$output" != *"anfs-logs:"* ]]
+  run "$ANFS" package --version
   [ "$output" = "ppm: --version" ]
   run "$ANFS" help
   [[ "$output" != *"anfs-log"* && "$output" != *"anfs-ppm"* ]]
@@ -476,14 +476,14 @@ SH
   [[ "$output" == *"anfs: unknown command 'bogus'"* ]]
 }
 
-@test "the tools: anfs package and anfs ppm are ppm, line, status and all" {
+@test "the tools: anfs package is ppm, line, status and all; anfs ppm is no command (anfs-gptfs Q2)" {
   anfs_home
   stub ppm
   stub pmm
   run "$ANFS" package --version
   [ "$output" = "ppm: --version" ]
   run "$ANFS" ppm --version
-  [ "$output" = "ppm: --version" ]
+  [ "$status" -eq 64 ]
   STUB_STATUS=5 run "$ANFS" machine image build debian-13 --json
   [ "$status" -eq 5 ]
   [ "$output" = "pmm: --json image build debian-13" ]
@@ -511,10 +511,11 @@ SH
   stub anfs-x
   run "$ANFS" help
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\nTools:\n'*"package, ppm"*"skill, psm"*"machine, pmm"*"space, wsm"* ]]
+  [[ "$output" == *$'\nTools:\n'*"  package "*"  skill "*"  machine "*"  space "* ]]
+  [[ "$output" != *"package, ppm"* ]]   # the tool's name is no command (anfs-gptfs Q2)
   [[ "$output" != *vault* && "$output" != *pvm* ]]
   [[ "$output" == *$'\nFrom packages:\n  x '* ]]
-  [[ "$output" != *$'Commands:\n'*"  package, ppm"*$'\nTools:'* ]]
+  [[ "$output" != *$'Commands:\n'*"  package "*$'\nTools:'* ]]
   # without a package command there is no such section
   rm "$HOME/.local/bin/anfs-x"
   run "$ANFS" help
@@ -524,9 +525,9 @@ SH
 @test "Tools is the kinds register's: a tool per resource kind's first noun, its summary; a package's kind with no kernel edit" {
   anfs_home
   run "$ANFS" help
-  [[ "$output" == *$'\n  package, ppm '*"Packages: software and dotfiles (ppm <command>)"* ]]
-  [[ "$output" == *"stack, stm"*"machine, pmm"*$'\n  iso '*"ISOs: the catalog and the store (iso <command>)"* ]]
-  [[ "$output" != *"image,"* && "$output" != *"iso, iso"* && "$output" != *"item,"* ]]
+  [[ "$output" == *$'\n  package '*"Packages: software and dotfiles (ppm <command>)"* ]]
+  [[ "$output" == *$'\n  stack '*$'\n  machine '*$'\n  iso '*"ISOs: the catalog and the store (iso <command>)"* ]]
+  [[ "$output" != *$'\n  image '* && "$output" != *$'\n  item '* ]]
   # a package's declarations (the register's cache: ppm's tracker absent, so read as it is); a
   # noun anfs declares itself (setup) keeps anfs's command; no summary: the name, capitalised
   mkdir -p "$XDG_STATE_HOME/anfs/kinds"
@@ -534,9 +535,9 @@ SH
     "widgets resource widget wdm widget.yml package=x/wdm" "setups resource setup stx setup.yml package=x/stx" \
     "notes record note dsm - package=anfs/dsm -- Notes" > "$XDG_STATE_HOME/anfs/kinds/declared"
   run "$ANFS" help
-  [[ "$output" == *"person, hrm "*"People: who they are (hrm <command>)"* ]]
-  [[ "$output" == *"widget, wdm "*"Widgets (wdm <command>)"* ]]
-  [[ "$output" != *"setup, stx"* && "$output" != *"note,"* ]]
+  [[ "$output" == *$'\n  person '*"People: who they are (hrm <command>)"* ]]
+  [[ "$output" == *$'\n  widget '*"Widgets (wdm <command>)"* ]]
+  [[ "$output" != *"(stx <command>)"* && "$output" != *"(dsm <command>)"* ]]
   stub hrm
   run "$ANFS" person list
   [ "$output" = "hrm: list" ]
@@ -547,7 +548,7 @@ SH
   stub anfs-x
   stub ppm
   run "$ANFS" __complete ""
-  [[ "$output" == *"x"$'\t'* && "$output" == *"machine"$'\t'*"(alias: pmm)"* ]]
+  [[ "$output" == *"x"$'\t'* && "$output" == *"machine"$'\t'* && "$output" != *"(alias: pmm)"* ]]
   run "$ANFS" __complete pa
   [[ "$output" == *"package"$'\t'* ]]
   [ ! -e "$RAN" ]
@@ -555,7 +556,7 @@ SH
   [ "$output" = "anfs-x: __complete " ]
   run "$ANFS" __complete package ins
   [ "$output" = "ppm: __complete ins" ]
-  run "$ANFS" __complete -d ppm install ""
+  run "$ANFS" __complete -d package install ""
   [ "$output" = "ppm: __complete install " ]
   # a tool that is not installed completes nothing
   run "$ANFS" __complete machine ""
@@ -571,7 +572,7 @@ SH
   # PATH is the stubs' and the system's only: this machine's own pcm must not be found
   run bash -c 'PATH="$HOME/.local/bin:/usr/bin:/bin"; . "$1"
     wsm() { echo "wsm function: $*"; }; pmm() { echo "pmm function: $*"; }
-    anfs space cd x; anfs wsm ls; anfs machine cd y; anfs container ls' _ "$sh"
+    anfs space cd x; anfs space ls; anfs machine cd y; anfs container ls' _ "$sh"
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "wsm function: cd x" ]
   [ "${lines[1]}" = "wsm function: ls" ]

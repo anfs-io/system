@@ -274,7 +274,7 @@ _pj_resolve() {
   fi
   if [[ -z "${PJ_DIR[$id]}" ]]; then
     if [[ "${PJ_KNOWN[$id]}" == wsm ]]; then PJ_WHY="not cloned here (wsm repo install $id)"
-    else PJ_WHY="not cloned here (anfs source update $id)"; fi
+    else PJ_WHY="not cloned here (anfs source pull $id)"; fi
     return 1
   fi
   REPLY="${PJ_DIR[$id]}"

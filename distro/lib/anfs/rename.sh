@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # anfs: moving a source. The relocation (a checkout from before the organisations, sources/<label>,
-# to sources/<org>/anfs or sources/<org>/<label>; anfs-25m4x; source update's move of a flat
+# to sources/<org>/anfs or sources/<org>/<label>; anfs-25m4x; source pull's move of a flat
 # checkout of an organisation's .anfs) is one engine: the checkout moves, and everything this machine
 # keeps about it follows: the machine's list, every record and claim that names <old org>/<name>
 # (only when the organisation's label changes: an address never names a source, anfs-t0r8s), every
@@ -487,7 +487,7 @@ anfs_src_relocate() {
   _rn_step_worktrees
   ppm_unlock
   if (( ${#RN_FAILED[@]} > 0 )); then
-    _gitsrc_err "moved $old to $(_rn_disp "$RN_DNEW"), but not all of it: ${RN_FAILED[*]} (run ${GITSRC_TOOL:-anfs} source update again)"
+    _gitsrc_err "moved $old to $(_rn_disp "$RN_DNEW"), but not all of it: ${RN_FAILED[*]} (run ${GITSRC_TOOL:-anfs} source pull again)"
     return 1
   fi
 }

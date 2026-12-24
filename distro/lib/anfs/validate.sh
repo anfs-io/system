@@ -161,7 +161,7 @@ anfs_validate_hook() {
     declare -F anfs_kinds_load >/dev/null || source "${BASH_SOURCE[0]%/*}/kinds.sh"
     anfs_kinds_load
     for n in "${ANFS_KINDS[@]}"; do
-      [[ "${ANFS_KIND_TOOL[$n]}" == "${CLI_TOOL:-}" ]] || continue
+      [[ "${ANFS_KIND_TOOL[$n]}" == "${CLI_TOOL:-}" && "${ANFS_KIND_CLASS[$n]}" != state ]] || continue
       # the rows say it: a rule function's own status is not the check's
       _anfs_validate_tree "${ANFS_KIND_NOUN[$n]}" "cli_validate_${ANFS_KIND_NOUN[$n]//-/_}" "" --quiet || true
     done

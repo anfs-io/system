@@ -96,7 +96,7 @@ jq_() { yq -p json -r "$1" <<< "$output"; }
 # A device's record as the current host's clone has it (pulled first): <org> <name> <yq path>
 rec() { git -C "$HOME/srcs/$1" pull -q --ff-only >/dev/null 2>&1 || true; yq -r "$3" "$HOME/srcs/$1/devices/$2/device.yml"; }
 
-# What the other hosts pushed: the current host's clones of <orgs...> pulled (anfs source update's)
+# What the other hosts pushed: the current host's clones of <orgs...> pulled (anfs source pull's)
 pull() { local o; for o in "$@"; do git -C "$HOME/srcs/$o" pull -q --ff-only </dev/null >/dev/null 2>&1; done; }
 
 # The invitation's code from an invite's text output

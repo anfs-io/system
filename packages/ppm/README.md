@@ -42,7 +42,7 @@ A bare name (`ppm install git`) is every layer of it in the organisations it may
 name (`ppm install lgat/solana`), so its layers are never installed by a bare one.
 
 Within the merged result the order is the priority order. A source's `origin` set in this
-machine's list (`anfs source set anfs/kernel origin <url>`) wins over the lower layers', which is
+machine's list (`anfs source update anfs/kernel origin=<url>`) wins over the lower layers', which is
 how you replace a default repo with your own fork without editing a file ppm manages.
 
 Priority matters because **a package can exist in several repos at once, and each copy is a
@@ -204,7 +204,7 @@ before `by:` existed reads as `manual`, so nothing installed already is ever pru
 
 ## Updates
 
-`anfs source update` pulls every source repo, and **skips any repo with uncommitted changes**. That is
+`anfs source pull` pulls every source repo, and **skips any repo with uncommitted changes**. That is
 the point rather than a limitation: a source repo is usually one you are editing, and silently
 merging into a dirty working tree is a good way to lose work. A skipped repo stays stale and is
 retried next time.
@@ -222,10 +222,10 @@ version wanted is there, the way this anfs was installed:
   `brew upgrade anfs-io/tap/anfs-core`, with the doors' formulas installed (`anfs-io/tap/anfs-agents`,
   `anfs-io/tap/anfs-fleet`; Homebrew's owner only). A formula that looks too old is looked
   at again after a `brew update` (asked; `-y` runs it). After the upgrade the source `anfs/kernel`,
-  when it follows a release's tag, moves to the new one (`anfs source set anfs/kernel ref
-  v<new>`, `anfs source update anfs/kernel`), so the packages are the installed anfs's.
+  when it follows a release's tag, moves to the new one (`anfs source update anfs/kernel
+  ref=v<new>`, `anfs source pull anfs/kernel`), so the packages are the installed anfs's.
 - A source checkout (core's `distro/` in a source anfs lists, `anfs/kernel`): when the source's
-  upstream, after a fetch, carries it, `anfs source update anfs/kernel` then `ppm install
+  upstream, after a fetch, carries it, `anfs source pull anfs/kernel` then `ppm install
   anfs/core`, and only it: `next: ppm upgrade` brings the rest. A source that follows a ref (`ref:
   v<version>`) is not moved by it, so nothing is offered.
 
@@ -353,7 +353,7 @@ a band (core's AGENTS.md, "Shell Integration").
 
 This package's own snippet defines `ppm` as a shell function wrapping the script, for the two
 things a subprocess cannot do to the shell that started it: `ppm cd` changes your directory, and a
-successful `install`, `remove` or `source update` reloads your shell configuration, so a newly
+successful `install`, `remove` or `source pull` reloads your shell configuration, so a newly
 installed package's aliases and completions work immediately instead of after the next login.
 
 The shell *rc* files themselves belong to a shell package (`anfs/zsh`, `anfs/bash`), never to this

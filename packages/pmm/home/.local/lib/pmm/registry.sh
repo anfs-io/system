@@ -232,7 +232,7 @@ cmd_image_list() {
   local -A seen=()
   while IFS= read -r id; do ids+=("$id"); done < <(all_ids)
   if [[ ${#ids[@]} -eq 0 && -z "$(built_names)" ]]; then
-    echo "No images found; add one with: anfs organization add <name> [<origin>], or anfs source add <org>/<label> [<origin>]" >&2
+    echo "No images found; add one with: anfs organization create <name> [<origin>], or anfs source create <org>/<label> [<origin>]" >&2
     ! anfs_json_on || echo '[]'
     return 0
   fi

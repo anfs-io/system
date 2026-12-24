@@ -4,7 +4,7 @@
 # was installed, and the new ppm run with the same arguments, once. Two installs, both fakes in a
 # temp HOME: a Homebrew keg (brew is a stub that logs, and its upgrade makes the next keg), and a
 # checkout of the source anfs/kernel (a clone of a local bare repo whose main is ahead; anfs is a
-# stub whose source update pulls it). Nothing calls the real brew or touches the real install.
+# stub whose source pull pulls it). Nothing calls the real brew or touches the real install.
 # Run: bats packages/ppm/tests/anfs-upgrade.bats
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
@@ -34,7 +34,7 @@ setup() {
   mkdir -p "$T/work/distro/lib/anfs"
   for t in "$DISTRO"/lib/anfs/*; do [[ "${t##*/}" == VERSION ]] || ln -s "$t" "$T/work/distro/lib/anfs/"; done
   ln -s "$DISTRO/lib/ppm" "$T/work/distro/lib/ppm"
-  printf '#!/bin/sh\necho "anfs $*" >> "%s"\n[ "$1 $2" != "source update" ] || git -C "%s" pull -q --ff-only\n' "$LOG" "$KERNEL" > "$T/work/distro/bin/anfs"
+  printf '#!/bin/sh\necho "anfs $*" >> "%s"\n[ "$1 $2" != "source pull" ] || git -C "%s" pull -q --ff-only\n' "$LOG" "$KERNEL" > "$T/work/distro/bin/anfs"
   chmod +x "$T/work/distro/bin/anfs"
   echo 'version: 0.50.0' > "$T/work/releases/anfs/release.yml"
   echo 0.50.0 > "$T/work/distro/lib/anfs/VERSION"
@@ -88,7 +88,7 @@ count() { grep -c "$1" "$LOG" || true; }
   [ "$(count '^brew upgrade anfs-io/tap/anfs-core$')" -eq 1 ]
   installed widget
   [ "$(readlink "$T/brew/opt/anfs-core")" = ../Cellar/anfs-core/0.51.0 ]
-  not grep -q '^anfs source update' "$LOG"
+  not grep -q '^anfs source pull' "$LOG"
 }
 
 @test "brew: the anfs-agents formula installed over anfs-core is upgraded with it, in one brew upgrade" {
@@ -151,15 +151,15 @@ count() { grep -c "$1" "$LOG" || true; }
   "$T/mkkeg" 0.51.0
   BREW_PPM="$T/brew/opt/anfs-core/bin/ppm"
   run_ppm "$BREW_PPM" upgrade
-  grep -qx 'keg-anfs source set anfs/kernel ref v0.51.0' "$LOG" || { echo "$output"; cat "$LOG"; false; }
-  grep -qx 'keg-anfs source update anfs/kernel' "$LOG"
+  grep -qx 'keg-anfs source update anfs/kernel ref=v0.51.0' "$LOG" || { echo "$output"; cat "$LOG"; false; }
+  grep -qx 'keg-anfs source pull anfs/kernel' "$LOG"
   [[ "$output" == *"anfs/kernel follows v0.51.0 now (it followed v0.50.0)"* ]]
   # a ref the person set to a branch, or a newer tag, is theirs
   for ref in main v0.52.0; do
     : > "$LOG"
     printf 'organizations:\n  anfs: {resolve: auto, sources: {kernel: {origin: "file://%s/origin.git", ref: %s}}}\n' "$T" "$ref" > "$HOME/.config/anfs/machine.yml"
     run_ppm "$BREW_PPM" upgrade
-    not grep -q 'source set' "$LOG"
+    not grep -q 'source update' "$LOG"
   done
 }
 
@@ -168,8 +168,8 @@ count() { grep -c "$1" "$LOG" || true; }
   brew_keg
   run_ppm "$BREW_PPM" install -y anfs/widget
   [ "$status" -eq 0 ]
-  grep -qx 'keg-anfs source set anfs/kernel ref v0.51.0' "$LOG"
-  grep -qx 'keg-anfs source update anfs/kernel' "$LOG"
+  grep -qx 'keg-anfs source update anfs/kernel ref=v0.51.0' "$LOG"
+  grep -qx 'keg-anfs source pull anfs/kernel' "$LOG"
   [[ "$output" == *"anfs/kernel follows v0.51.0 now"* ]]
   installed widget
 }
@@ -188,9 +188,9 @@ count() { grep -c "$1" "$LOG" || true; }
 @test "checkout: -y updates the source, installs anfs/core, then the new ppm installs the package, once" {
   run_ppm "$KERNEL/distro/bin/ppm" install -y anfs/widget
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Upgrading anfs 0.50.0 → 0.51.0 (anfs source update anfs/kernel && ppm install anfs/core)"* ]]
+  [[ "$output" == *"Upgrading anfs 0.50.0 → 0.51.0 (anfs source pull anfs/kernel && ppm install anfs/core)"* ]]
   [[ "$output" == *"next: ppm upgrade"* ]]
-  [ "$(count '^anfs source update anfs/kernel$')" -eq 1 ]
+  [ "$(count '^anfs source pull anfs/kernel$')" -eq 1 ]
   grep -qx 'version: 0.51.0' "$KERNEL/releases/anfs/release.yml"
   installed core
   installed widget
@@ -200,13 +200,13 @@ count() { grep -c "$1" "$LOG" || true; }
 @test "checkout: the hint is never brew's; no terminal is 77; -n changes nothing" {
   run_ppm "$KERNEL/distro/bin/ppm" install anfs/widget
   [ "$status" -eq 77 ]
-  [[ "$output" == *"the upgrade to anfs 0.51.0 is: anfs source update anfs/kernel && ppm install anfs/core"* ]]
+  [[ "$output" == *"the upgrade to anfs 0.51.0 is: anfs source pull anfs/kernel && ppm install anfs/core"* ]]
   [[ "$output" != *"brew upgrade"* ]]
   run_ppm "$KERNEL/distro/bin/ppm" install -n anfs/widget
   [ "$status" -eq 1 ]
-  [[ "$output" == *"anfs/widget needs anfs 0.51.0 or later"*"anfs source update anfs/kernel && ppm install anfs/core"* ]]
+  [[ "$output" == *"anfs/widget needs anfs 0.51.0 or later"*"anfs source pull anfs/kernel && ppm install anfs/core"* ]]
   [[ "$output" != *"brew upgrade"* ]]
-  [ "$(count '^anfs source update')" -eq 0 ]
+  [ "$(count '^anfs source pull')" -eq 0 ]
 }
 
 @test "checkout: the source's main is not new enough: stopped, saying why" {
@@ -217,7 +217,7 @@ count() { grep -c "$1" "$LOG" || true; }
   run_ppm "$KERNEL/distro/bin/ppm" install -y anfs/widget
   [ "$status" -eq 1 ]
   [[ "$output" == *"no upgrade: the newest anfs there is 0.50.1 (anfs/kernel's upstream)"* ]]
-  [ "$(count '^anfs source update')" -eq 0 ]
+  [ "$(count '^anfs source pull')" -eq 0 ]
 }
 
 @test "the run an upgrade made never upgrades again" {

@@ -34,13 +34,13 @@
 #                                  Service names alone (status anfsd nats) read only their rows;
 #                                  --json adds pid (anfsd's, while it runs) and role (nats's
 #                                  row: hub, leaf or alone, link.env's)
-#   start|stop|restart [nats|anfsd]  load, unload, or write again and load (both when none named;
+#   up|down|restart [nats|anfsd]   load, unload, or write again and load (both when none named;
 #                                  restart nats renders server.conf from nats.env first)
 #   reload [anfsd|nats]            SIGHUP to anfsd: it reads the dispatch rules again (the
 #                                  default); nats: server.conf rendered from nats.env and the
 #                                  device joins (anfs/dvm), SIGHUP to NATS, and anfsd restarted
 #                                  when link.env changed (it reads that at its start)
-#   test-notify [--wait S]         a notify.test event in the machine scope, through the shipper, the
+#   test [--wait S]                a notify.test event in the machine scope, through the shipper, the
 #                                  stream and anfsd's notify sink to anfs notify; waits (30 s) for
 #                                  what came of it in notify.json's test: sent (exit 0), dropped
 #                                  or failed with why (1). On a leaf the hub tells you: published,
@@ -103,25 +103,35 @@ waiting, are not failures; only the rows shown count: anfs bus status nats). Ser
 names alone read only their rows (anfs bus status anfsd nats: fast). --json adds pid
 (anfsd's row: its pid while it runs) and role (nats's row: this host's part on the
 bus, hub, leaf or alone)" \
-  --table "SERVICE:service STATUS:status DETAIL:detail :pid :role" --grant read
-cli_cmd start "Start NATS and anfsd, or the one named" --arg "[service]"
-cli_cmd stop "Stop anfsd and NATS, or the one named
+  --table "SERVICE:service STATUS:status DETAIL:detail :pid :role"
+cli_cmd up "Start NATS and anfsd, or the one named
 
-Stop anfsd and NATS, or the one named (they start again at the next login)" --arg "[service]"
+Start NATS and anfsd, or the one named: a row each (one running is
+kept as it is). -n prints the plan and changes nothing" --arg "[service]" \
+  --opt "-n --dry-run: Print the plan: each service and whether it starts; change nothing" --changes
+cli_cmd down "Stop anfsd and NATS, or the one named
+
+Stop anfsd and NATS, or the one named (they start again at the next
+login): a row each. -n prints the plan and changes nothing" --arg "[service]" \
+  --opt "-n --dry-run: Print the plan: each service it stops; change nothing" --changes
 cli_cmd restart "Write the service again and restart it
 
 Write the service again and restart it (nats: server.conf from nats.env
-first; anfsd: ANFSD_BIN or the release), both when none is named" --arg "[service]"
+first; anfsd: ANFSD_BIN or the release), both when none is named. -n
+prints the plan and changes nothing" --arg "[service]" \
+  --opt "-n --dry-run: Print the plan: each service it writes and restarts; change nothing" --changes
 cli_cmd reload "Ask anfsd to read the dispatch rules again; nats: settings and joins
 
 anfsd (the default): SIGHUP, it reads the dispatch rules again. nats:
 server.conf rendered from nats.env and the device joins (anfs/dvm: dvm
 approve and revoke run it), then SIGHUP to NATS, which takes it without
 dropping a connection; anfsd is restarted when link.env changed (the
-sources and hubs it reads at its start)" --arg "[service]"
+sources and hubs it reads at its start). -n prints the plan and changes
+nothing" --arg "[service]" \
+  --opt "-n --dry-run: Print the plan: the service it asks to read again; change nothing" --changes
 cli_cmd logs "The services' log: the files (macOS) or the journal (Linux)" \
-  --opt "-f --follow: Keep printing" --arg "[service]" --grant read --result text --grant-write-if follow
-cli_cmd test-notify "Try a notification through the running anfsd
+  --opt "-f --follow: Keep printing" --arg "[service]" --result text --grant-write-if follow
+cli_cmd test "Try a notification through the running anfsd
 
 Try a notification through the running anfsd: a notify.test event in
 the machine scope goes through the shipper, the stream and anfsd's notify
@@ -196,7 +206,7 @@ _bus_status_nats() {
   else
     case "$state" in
       "not installed") _bus_row nats "not installed" "ppm install anfs/nats" ;;
-      "not loaded")    _bus_row nats stopped "anfs bus start nats" ;;
+      "not loaded")    _bus_row nats stopped "anfs bus up nats" ;;
       *)               _bus_row nats fail "$state, but nothing answers on 127.0.0.1:$ANFS_NATS_HTTP_PORT (anfs bus logs nats)" ;;
     esac
   fi
@@ -357,7 +367,7 @@ _bus_status_anfsd() {
   [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null || pid=""
   case "$state" in
     "not installed") _bus_row anfsd "not installed" "ppm install anfs/anfsd" ;;
-    "not loaded")    _bus_row anfsd stopped "$detail; anfs bus start anfsd" ;;
+    "not loaded")    _bus_row anfsd stopped "$detail; anfs bus up anfsd" ;;
     running\ *)
       if [[ -n "$pid" ]]; then _bus_row anfsd ok "pid $pid, $detail"
       else _bus_row anfsd ok "${state#running }, $detail"
@@ -619,7 +629,7 @@ _bus_status_watch() {
     return
   fi
   if [[ ! -f "$f" ]]; then
-    _bus_row "session watch" fail "anfsd has written no session-watch.json (an anfsd before anfs-k61py: anfs bus start anfsd)"
+    _bus_row "session watch" fail "anfsd has written no session-watch.json (an anfsd before anfs-k61py: anfs bus up anfsd)"
     return
   fi
   # never an empty field: read would join two tabs into one
@@ -691,9 +701,23 @@ cmd_status() {
 
 # --- start, stop, restart, reload -------------------------------------------------------------
 
+# A run's row for service <s> (the plan shape): _bus_say <s> <what> [failed|keep]
 _bus_say() {
-  if anfs_json_on; then anfs_result service "$1" status "$2"; else anfs_info "$1: $2"; fi
+  case "${3:-}" in
+    failed) anfs_change "$1" run failed "$2" kind=service ;;
+    keep) anfs_change "$1" keep done "$2" kind=service ;;
+    *) anfs_change "$1" run done "$2" kind=service ;;
+  esac
 }
+# -n: the plan's rows, given as <service> <change> <what> triples, then the end (it exits)
+_bus_plan() {
+  local summary="$1"
+  shift
+  anfs_dry_run || return 0
+  while (( $# >= 3 )); do anfs_change "$1" "$2" plan "$3" kind=service; shift 3; done
+  anfs_changes_plan "$summary"
+}
+_bus_n() { (( $1 == 1 )) && echo "$1 service" || echo "$1 services"; }
 
 # Load <service>'s unit: NATS's through anfs_bus_nats_load (its store moved to server.conf's
 # account first, when due)
@@ -703,34 +727,48 @@ _bus_load() {
   anfs_service_load "$REPLY"
 }
 
-cmd_start() {
-  local s rc=0
+cmd_up() {
+  local s n=0
+  local -a plan=()
   _bus_svcs "${1:-}"
   for s in "${SVCS[@]}"; do _bus_need "$s"; done
   for s in "${SVCS[@]}"; do
     _bus_spec "$s"
     anfs_service_state "$REPLY"
-    if [[ "$REPLY" == running\ * ]]; then _bus_say "$s" "already running"; continue; fi
-    if _bus_load "$s"; then _bus_say "$s" started; else _bus_say "$s" failed; rc=1; fi
+    if [[ "$REPLY" == running\ * ]]; then plan+=("$s" keep "already running"); else plan+=("$s" run start); fi
   done
-  return $rc
+  _bus_plan "Would start the services not running" "${plan[@]}"
+  for s in "${SVCS[@]}"; do
+    _bus_spec "$s"
+    anfs_service_state "$REPLY"
+    if [[ "$REPLY" == running\ * ]]; then _bus_say "$s" "already running" keep; continue; fi
+    if _bus_load "$s"; then _bus_say "$s" started; n=$((n + 1)); else _bus_say "$s" "did not start" failed; fi
+  done
+  anfs_changes_end "Started $(_bus_n "$n")" "anfs bus status"
 }
 
-cmd_stop() {
+cmd_down() {
   local s i
+  local -a plan=()
   _bus_svcs "${1:-}"
+  for (( i = ${#SVCS[@]} - 1; i >= 0; i-- )); do plan+=("${SVCS[i]}" run stop); done
+  _bus_plan "Would stop $(_bus_n "${#SVCS[@]}")" "${plan[@]}"
   for (( i = ${#SVCS[@]} - 1; i >= 0; i-- )); do
     s="${SVCS[i]}"
     _bus_spec "$s"
     anfs_service_stop "$REPLY"
     _bus_say "$s" stopped
   done
+  anfs_changes_end "Stopped $(_bus_n "${#SVCS[@]}")" "anfs bus up${1:+ $1}"
 }
 
 cmd_restart() {
-  local s rc=0
+  local s n=0
+  local -a plan=()
   _bus_svcs "${1:-}"
   for s in "${SVCS[@]}"; do _bus_need "$s"; done
+  for s in "${SVCS[@]}"; do plan+=("$s" run "write the service again, restart it"); done
+  _bus_plan "Would restart $(_bus_n "${#SVCS[@]}")" "${plan[@]}"
   for s in "${SVCS[@]}"; do
     if [[ "$s" == nats ]]; then
       anfs_bus_nats_users
@@ -739,20 +777,27 @@ cmd_restart() {
     else
       _bus_anfsd_unit || anfs_die "no anfsd to run${ANFSD_BIN:+: ANFSD_BIN=$ANFSD_BIN is not an executable file} (ppm install anfs/anfsd)"
     fi
-    if _bus_load "$s"; then _bus_say "$s" restarted; else _bus_say "$s" failed; rc=1; fi
+    if _bus_load "$s"; then _bus_say "$s" restarted; n=$((n + 1)); else _bus_say "$s" "did not start" failed; fi
   done
-  return $rc
+  anfs_changes_end "Restarted $(_bus_n "$n")" "anfs bus status"
 }
 
 cmd_reload() {
+  local rc=0
   case "${1:-anfsd}" in
     anfsd) ;;
-    nats) _bus_reload_nats; return ;;
+    nats)
+      _bus_plan "Would reload nats" nats run "render server.conf and the joins, then SIGHUP (a restart when its shape changed)"
+      _bus_reload_nats || rc=$?
+      anfs_changes_end "Reloaded nats"
+      return "$rc" ;;
     *) cli_usage_err "reload: anfsd or nats, not '$1'" ;;
   esac
   _bus_need anfsd
-  anfs_service_kill ANFS_BUS_SVC_ANFSD HUP || anfs_die "anfsd is not running (anfs bus start anfsd)"
+  _bus_plan "Would reload anfsd" anfsd run "SIGHUP: it reads the dispatch rules again"
+  anfs_service_kill ANFS_BUS_SVC_ANFSD HUP || anfs_die "anfsd is not running (anfs bus up anfsd)"
   _bus_say anfsd reloaded
+  anfs_changes_end "Reloaded anfsd"
 }
 
 # server.conf and link.env rendered again, NATS told (SIGHUP: its connections stay), anfsd
@@ -768,7 +813,7 @@ _bus_reload_nats() {
   anfs_bus_nats_shape; shape1="$REPLY"
   anfs_service_state ANFS_BUS_SVC_NATS
   if [[ "$REPLY" != running\ * ]]; then
-    _bus_say nats "rendered (not running: anfs bus start nats)"
+    _bus_say nats "rendered (not running: anfs bus up nats)"
     return 0
   fi
   if [[ "$shape0" != "$shape1" ]] || anfs_bus_nats_store_due; then
@@ -776,7 +821,7 @@ _bus_reload_nats() {
     # or revoked, a host's first join): NATS restarts (its clients and leaves reconnect), its
     # store moved first when this host became a hub (or stopped being one)
     anfs_bus_nats_unit
-    if anfs_bus_nats_load; then _bus_say nats "restarted (its leaf listener, feature flags or accounts changed)"; else _bus_say nats failed; return 1; fi
+    if anfs_bus_nats_load; then _bus_say nats "restarted (its leaf listener, feature flags or accounts changed)"; else _bus_say nats "did not start" failed; return 1; fi
   else
     anfs_service_kill ANFS_BUS_SVC_NATS HUP || anfs_die "NATS did not take the signal (anfs bus restart nats)"
     _bus_say nats reloaded
@@ -785,18 +830,18 @@ _bus_reload_nats() {
   anfs_service_state ANFS_BUS_SVC_ANFSD
   [[ "$REPLY" == running\ * ]] || return 0
   _bus_anfsd_unit || anfs_die "no anfsd to run (ppm install anfs/anfsd)"
-  if anfs_service_load ANFS_BUS_SVC_ANFSD; then _bus_say anfsd "restarted (link.env changed)"; else _bus_say anfsd failed; return 1; fi
+  if anfs_service_load ANFS_BUS_SVC_ANFSD; then _bus_say anfsd "restarted (link.env changed)"; else _bus_say anfsd "did not start" failed; return 1; fi
 }
 
-# --- test-notify ------------------------------------------------------------------------------
+# --- test -----------------------------------------------------------------------------------
 
 # A notify.test event in the machine scope (events.sh's anfs_event_log: the shipper takes it to the
 # stream), then notify.json's test, until it names this one's subject
-cmd_test_notify() {
+cmd_test() {
   local wait="${CLI_OPT[wait]:-30}" pid="" subject f="$ANFSD_STATE_HOME/notify.json" i got st detail role="alone" hub
   [[ "$wait" =~ ^[0-9]+$ ]] || cli_usage_err "--wait is seconds: $wait"
   [[ ! -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFSD_STATE_HOME/anfsd.pid")
-  [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null || anfs_fail_next 69 "anfs bus start anfsd" "anfsd is not running"
+  [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null || anfs_fail_next 69 "anfs bus up anfsd" "anfsd is not running"
   [[ "${ANFS_EVENT_LOG:-on}" != off ]] || anfs_fail 69 "ANFS_EVENT_LOG=off: no event is written, so none reaches anfsd"
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/events.sh"

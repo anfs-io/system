@@ -437,7 +437,7 @@ class PluginOrganizationPagesTest < PluginTest
   test "a kind of the register its plugin offers is its page, not the catalog's" do
     hello_kind = { "kind" => "hello", "type" => "resource", "noun" => "hello", "tool" => "hello",
                    "manifest" => "hello.yml", "package" => "hello", "flags" => [] }
-    tools = FakeTools.new({ "anfs.catalog.kinds" => [*FakeTools::CATALOG_KINDS, hello_kind] })
+    tools = FakeTools.new({ "anfs.kind.list" => [*FakeTools::CATALOG_KINDS, hello_kind] })
     ui.opts[:catalog] = Anfs::Catalog.new(rpc: tools)
     get "/lgat/hello"
 

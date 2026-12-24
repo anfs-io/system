@@ -142,7 +142,7 @@ class InstalledAppTest < AppTest
 
   test "its offline page says the command that starts the ui; the worker is the toolkit's" do
     get "/offline.html"
-    assert_has last_response.body, "The ui is not answering", "<code>anfs ui start</code>", "anfs ui status"
+    assert_has last_response.body, "The ui is not answering", "<code>anfs ui up</code>", "anfs ui status"
     get "/sw.js"
     assert last_response.ok?
   end

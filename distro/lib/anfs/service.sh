@@ -490,3 +490,85 @@ anfs_timer_state() {
     [[ "$out" == active ]] && REPLY=loaded || REPLY="not loaded"
   fi
 }
+
+# --- The services this HOME has (anfs service list|show|restart, anfs-gptfs C) -------------------
+# Every unit file service.sh wrote here, whichever package wrote it (its header names it): a
+# service or a timer, by its name (io.anfs.<name> on macOS; anfs-<name>.service, or
+# <name>.service, on Linux). Nothing but the unit files is read: no package is asked.
+#
+#   anfs_service_units          ANFS_SVCS: the names, sorted; ANFS_SVC_OF[<name>]: <id> TAB <file>
+#                               TAB <by> TAB <desc> TAB <service|timer> (id: the label or unit)
+#   anfs_service_spec <name> <var>
+#                               a spec for <name> (the arrays above), in the associative array
+#                               <var>: [label] [unit] [by] [desc]; 1 when there is no such service
+#   anfs_service_restart <var>  restart it: launchd kickstart -k (bootstrapped first when not
+#                               loaded), systemd restart (a timer: its .timer); 1 when it could not,
+#                               the reason on stderr; refused (2) from a HOME not the user's own
+
+ANFS_SVCS=()
+declare -gA ANFS_SVC_OF=()
+
+anfs_service_units() {
+  local f line id name by desc kind n=0
+  ANFS_SVCS=() ANFS_SVC_OF=()
+  if [[ "$(anfs_service_os)" == macos ]]; then
+    for f in "$ANFS_SVC_AGENT_DIR"/io.anfs.*.plist; do
+      [[ -f "$f" ]] || continue
+      by="" desc="" kind=service n=0
+      while IFS= read -r line && (( n++ < 4 )); do
+        [[ "$line" == *"Written by "*" (lib/anfs/service.sh)"* ]] || continue
+        by="${line#*Written by }" by="${by%% (lib/anfs/service.sh)*}"
+        desc="${line#*(lib/anfs/service.sh): }" desc="${desc%%. Removed by*}"
+      done < "$f"
+      [[ -n "$by" ]] || continue
+      ! grep -q '<key>StartInterval</key>' "$f" 2>/dev/null || kind=timer
+      id="${f##*/}" id="${id%.plist}" name="${id#io.anfs.}"
+      ANFS_SVCS+=("$name")
+      ANFS_SVC_OF[$name]="$id"$'\t'"$f"$'\t'"$by"$'\t'"$desc"$'\t'"$kind"
+    done
+  else
+    for f in "$ANFS_SVC_UNIT_DIR"/*.service; do
+      [[ -f "$f" ]] || continue
+      IFS= read -r line < "$f" || continue
+      [[ "$line" == "# Written by "*" (lib/anfs/service.sh)"* ]] || continue
+      by="${line#\# Written by }" by="${by%% (lib/anfs/service.sh)*}"
+      desc=$(sed -n 's/^Description=//p' "$f" | head -n 1)
+      kind=service
+      [[ ! -f "${f%.service}.timer" ]] || kind=timer
+      id="${f##*/}" name="${id%.service}" name="${name#anfs-}"
+      ANFS_SVCS+=("$name")
+      ANFS_SVC_OF[$name]="$id"$'\t'"$f"$'\t'"$by"$'\t'"$desc"$'\t'"$kind"
+    done
+  fi
+  if (( ${#ANFS_SVCS[@]} > 1 )); then mapfile -t ANFS_SVCS < <(printf '%s\n' "${ANFS_SVCS[@]}" | sort); fi
+  return 0
+}
+
+anfs_service_spec() {
+  local name="$1" id file by desc kind
+  local -n _sx="$2"
+  [[ -n "${ANFS_SVC_OF[$name]:-}" ]] || return 1
+  IFS=$'\t' read -r id file by desc kind <<< "${ANFS_SVC_OF[$name]}"
+  _sx=([by]="$by" [desc]="$desc" [kind]="$kind")
+  if [[ "$(anfs_service_os)" == macos ]]; then _sx[label]="$id" _sx[unit]="anfs-$name.service"
+  else _sx[unit]="$id" _sx[label]="io.anfs.$name"
+  fi
+}
+
+anfs_service_restart() {
+  local -n _sr2="$1"
+  local out
+  _anfs_svc_home_ok "$1" 2>/dev/null || return 2
+  if [[ "$(anfs_service_os)" == macos ]]; then
+    if ! _anfs_svc_launchctl print "gui/$(id -u)/${_sr2[label]}" >/dev/null 2>&1; then
+      anfs_service_file "$1"
+      out=$(_anfs_svc_launchctl bootstrap "gui/$(id -u)" "$REPLY" 2>&1) || { echo "${out:-launchctl bootstrap failed}" >&2; return 1; }
+      return 0
+    fi
+    out=$(_anfs_svc_launchctl kickstart -k "gui/$(id -u)/${_sr2[label]}" 2>&1) || { echo "${out:-launchctl kickstart failed}" >&2; return 1; }
+  else
+    local u="${_sr2[unit]}"
+    [[ "${_sr2[kind]:-}" != timer ]] || u="${u%.service}.timer"
+    out=$(_anfs_svc_systemctl restart "$u" 2>&1) || { echo "${out:-systemctl restart $u failed}" >&2; return 1; }
+  fi
+}

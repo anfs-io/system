@@ -110,7 +110,8 @@ anfs_git_scope() {
   [[ -n "$tool" ]] || return 1
   anfs_kinds_load
   for n in "${ANFS_KINDS[@]}"; do
-    [[ "${ANFS_KIND_TOOL[$n]}" == "$tool" ]] || continue
+    # a state kind is the machine's, never in a repo (anfs-gptfs Q8)
+    [[ "${ANFS_KIND_TOOL[$n]}" == "$tool" && "${ANFS_KIND_CLASS[$n]}" != state ]] || continue
     local -a globs=()
     if [[ "${ANFS_KIND_CLASS[$n]}" == record ]]; then
       [[ -n "${ANFS_KIND_FILES[$n]:-}" ]] || continue
@@ -502,7 +503,7 @@ anfs_git_tree() {
     anfs_die_next "${CLI_TOOL:-anfs} git history list" "validate --at $rev: no such commit in $(anfs_display "$ANFS_GIT_DIR")"
   anfs_kinds_load
   for n in "${ANFS_KINDS[@]}"; do
-    [[ "${ANFS_KIND_NOUN[$n]}" == "$noun" && "${ANFS_KIND_TOOL[$n]}" == "${CLI_TOOL:-}" ]] && kind="$n"
+    [[ "${ANFS_KIND_NOUN[$n]}" == "$noun" && "${ANFS_KIND_TOOL[$n]}" == "${CLI_TOOL:-}" && "${ANFS_KIND_CLASS[$n]}" != state ]] && kind="$n"
   done
   [[ -n "$kind" ]] || return 0
   ANFS_GIT_PREFIX=""

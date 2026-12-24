@@ -2,7 +2,8 @@
 # anfs: the `config` command group — a tool's settings, listed, read and set by the tool itself
 #
 # Every tool that ships ~/.config/<tool>/<tool>.env declares the group with one call, among its
-# declarations and before cli_standard; the commands are the library's and act on $CLI_TOOL:
+# declarations and before cli_standard; the commands are the library's and act on $CLI_TOOL's
+# settings (CLI_SETTINGS when a door's sub-tool names them: anfs ui's are anfs-ui's):
 #
 #   anfs_config_declare
 #
@@ -61,7 +62,7 @@
 # Needs paths.sh, log.sh, cli.sh and table.sh; layers.sh, sourced when first needed.
 
 anfs_config_declare() {
-  local t="$CLI_TOOL" all=()
+  local t="${CLI_SETTINGS:-$CLI_TOOL}" all=()
   [[ "$t" != anfs ]] || all=(--opt "--all: Every installed tool's, with a TOOL column")
   cli_group config "Settings in ~/.config/$t
 
@@ -400,7 +401,7 @@ _anfs_config_merge_all() {
 
 cmd_config_list() {
   local export="${CLI_OPT[export]:-false}" all="${CLI_OPT[all]:-false}" t i
-  local -a tools=("$CLI_TOOL")
+  local -a tools=("${CLI_SETTINGS:-$CLI_TOOL}")
   if $all; then mapfile -t tools < <(_anfs_config_tools); fi
   _anfs_config_merge_all "${tools[@]}"
   if $export; then
@@ -446,7 +447,7 @@ _anfs_config_declared() {
 }
 
 cmd_config_show() {
-  _anfs_config_collect "$CLI_TOOL"
+  _anfs_config_collect "${CLI_SETTINGS:-$CLI_TOOL}"
   if [[ "$1" == ANFS_WORK && "$CLI_TOOL" == anfs ]] && ! [[ -v ANFS_WORK ]]; then return 1; fi
   _anfs_config_declared "$1"
   # a documented default that is empty is no value; a lower layer's active line is none either
@@ -524,7 +525,7 @@ cmd_config_update() {
   local -a names=() values=()
   declare -gA _CF_SET=() _CF_FOUND=()
   _CF_ORDER=()
-  _anfs_config_collect "$CLI_TOOL"
+  _anfs_config_collect "${CLI_SETTINGS:-$CLI_TOOL}"
   for arg in "$@"; do
     [[ "$arg" == *=* ]] || _anfs_config_refuse "'$arg' is not NAME=VALUE"
     name="${arg%%=*}" value="${arg#*=}"
@@ -542,13 +543,13 @@ cmd_config_update() {
     _CF_FOUND[$name]=1
     names+=("$name") values+=("$value")
   done
-  _anfs_conf_dir "$CLI_TOOL"; file="$REPLY/$CLI_TOOL.local.env"
+  _anfs_conf_dir "${CLI_SETTINGS:-$CLI_TOOL}"; file="$REPLY/${CLI_SETTINGS:-$CLI_TOOL}.local.env"
   if ${CLI_OPT[dry-run]:-false}; then
     shown=$(anfs_display "$file")
     for i in "${!names[@]}"; do anfs_item "${names[$i]}" "would set" "${values[$i]} ($shown)"; done
     return 0
   fi
-  _anfs_config_write "$file" "# $CLI_TOOL settings for this machine ($CLI_TOOL config update and remove write here; the defaults are in $CLI_TOOL.env)"
+  _anfs_config_write "$file" "# ${CLI_SETTINGS:-$CLI_TOOL} settings for this machine ($CLI_TOOL config update and remove write here; the defaults are in ${CLI_SETTINGS:-$CLI_TOOL}.env)"
   shown=$(anfs_display "$file")
   for i in "${!names[@]}"; do
     name="${names[$i]}"
@@ -566,8 +567,8 @@ cmd_config_remove() {
   local name file shown i known
   declare -gA _CF_SET=() _CF_FOUND=()
   _CF_ORDER=()
-  _anfs_config_collect "$CLI_TOOL"
-  _anfs_conf_dir "$CLI_TOOL"; file="$REPLY/$CLI_TOOL.local.env"
+  _anfs_config_collect "${CLI_SETTINGS:-$CLI_TOOL}"
+  _anfs_conf_dir "${CLI_SETTINGS:-$CLI_TOOL}"; file="$REPLY/${CLI_SETTINGS:-$CLI_TOOL}.local.env"
   _anfs_conf_parse "$file"
   for name in "$@"; do
     [[ "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || _anfs_config_refuse "'$name' is not a setting's name"
@@ -611,8 +612,8 @@ cmd_config_remove() {
 # The settings the tool declares, each followed by <suffix>
 _anfs_config_complete() {
   local name
-  _anfs_conf_dir "$CLI_TOOL"
-  _anfs_conf_shipped "$REPLY" "$CLI_TOOL"
+  _anfs_conf_dir "${CLI_SETTINGS:-$CLI_TOOL}"
+  _anfs_conf_shipped "$REPLY" "${CLI_SETTINGS:-$CLI_TOOL}"
   _anfs_config_layers "$REPLY"
   for name in ${_CF_S_NAMES[@]+"${_CF_S_NAMES[@]}"}; do
     anfs_conf_env_only "$name" || printf '%s%s\n' "$name" "$1"

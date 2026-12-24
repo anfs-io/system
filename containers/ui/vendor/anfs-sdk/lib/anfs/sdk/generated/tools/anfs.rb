@@ -8,8 +8,8 @@ module Anfs
     module Tools
       # the toolkit: stacks of packages, containers, VMs, skills and spaces
       #
-      # The tool anfs. anfs: 6 methods, the groups organization, catalog, source, shell, notify,
-      # event, config, validate, git, bus, callback, tool.
+      # The tool anfs. anfs: 6 methods, the groups organization, catalog, kind, source, shell,
+      # service, notify, event, config, validate, git, bus, callback, tool, ui.
       class Anfs < ::Anfs::SDK::Tool
         # The anfs organization commands
         def organization
@@ -21,6 +21,11 @@ module Anfs
           @catalog ||= Catalog.new(@client)
         end
 
+        # The anfs kind commands
+        def kind
+          @kind ||= Kind.new(@client)
+        end
+
         # The anfs source commands
         def source
           @source ||= Source.new(@client)
@@ -29,6 +34,11 @@ module Anfs
         # The anfs shell commands
         def shell
           @shell ||= Shell.new(@client)
+        end
+
+        # The anfs service commands
+        def service
+          @service ||= Service.new(@client)
         end
 
         # The anfs notify commands
@@ -69,6 +79,11 @@ module Anfs
         # The anfs tool commands
         def tool
           @tool ||= Tool.new(@client)
+        end
+
+        # The anfs ui commands
+        def ui
+          @ui ||= Ui.new(@client)
         end
 
         # The result of anfs.version: the object with the fields anfs (String), release (String, nil), tools
@@ -265,7 +280,7 @@ module Anfs
 
         # Print the log every tool writes; of one tool when named
         #
-        # Method anfs.log (anfs log). Grant: read.
+        # Method anfs.logs (anfs logs). Grant: read, write with follow.
         # Experimental: it may change or go in any release.
         #
         # @param follow [Boolean] Keep printing as it grows
@@ -274,7 +289,7 @@ module Anfs
         # @return [String] as the JSON has it (no result declared)
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
-        def log(
+        def logs(
           follow: nil,
           yes: nil,
           tool: nil,
@@ -285,7 +300,7 @@ module Anfs
             "yes" => yes,
             "tool" => tool
           }
-          call("anfs.log", params, &)
+          call("anfs.logs", params, &)
         end
 
         # What is ready to upgrade, and the upgrade when you say
@@ -465,7 +480,7 @@ module Anfs
           # auto says otherwise: only full names (<name>/<resource>) reach it. -n
           # prints the plan and changes nothing.
           #
-          # Method anfs.organization.add (anfs organization add). Grant: write.
+          # Method anfs.organization.create (anfs organization create; aliases: new). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Print the plan: the list's entry, what is cloned and linked; change nothing
@@ -477,7 +492,7 @@ module Anfs
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def add(
+          def create(
             name:,
             dry_run: nil,
             resolve: nil,
@@ -494,7 +509,7 @@ module Anfs
               "name" => name,
               "origin" => origin
             }
-            call("anfs.organization.add", params, &)
+            call("anfs.organization.create", params, &)
           end
 
           # Take an organisation (or this machine's override of one) off the list
@@ -531,26 +546,26 @@ module Anfs
 
           # Set an organisation's origin, resolve, priority or ui
           #
-          # origin: its GitHub owner; resolve: auto or explicit; priority: a plain
-          # number (lower wins); ui: true or false. Written in this machine's list
-          # (an override entry for the tool's own organisation). An empty value
-          # takes the key off. -n prints the plan and changes nothing
+          # Each <field>=<value>: origin, its GitHub owner; resolve, auto or
+          # explicit; priority, a plain number (lower wins); ui, true or false.
+          # Written in this machine's list (an override entry for the tool's own
+          # organisation). An empty value (priority=) takes the field off. -n
+          # prints the plan and changes nothing
           #
-          # Method anfs.organization.set (anfs organization set). Grant: write.
+          # Method anfs.organization.update (anfs organization update; aliases: set). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Print the plan: the list's lines that change; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param organization [String, Numeric] (required; the argument organization)
-          # @param key [String, Numeric] origin, resolve, priority or ui (required; the argument key)
-          # @param value [String, Numeric] (required; the argument value)
+          # @param field [String, Numeric, Array<String, Numeric>] origin=, resolve=, priority= or ui=
+          #   (required; the argument field...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def set(
+          def update(
             organization:,
-            key:,
-            value:,
+            field:,
             dry_run: nil,
             yes: nil,
             &
@@ -559,10 +574,9 @@ module Anfs
               "dry_run" => dry_run,
               "yes" => yes,
               "organization" => organization,
-              "key" => key,
-              "value" => value
+              "field" => field
             }
-            call("anfs.organization.set", params, &)
+            call("anfs.organization.update", params, &)
           end
         end
 
@@ -588,23 +602,25 @@ module Anfs
             status: nil
           )
 
-          # The result of anfs.catalog.kinds: a row with the fields flags (Array<String>), kind (String, nil),
-          # manifest (String, nil), noun (String, nil), package (String, nil), tool (String, nil), type (String,
-          # nil).
-          KindsResult = ::Anfs::SDK::Result.define(
-            flags: :array,
+          # The result of anfs.catalog.show: the object with the fields description (String, nil), error
+          # (String, nil), implementations (String, nil), kind (String, nil), path (String, nil), resource
+          # (String, nil), source (String, nil), spec (String, nil), status (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            description: nil,
+            error: nil,
+            implementations: nil,
             kind: nil,
-            manifest: nil,
-            noun: nil,
-            package: nil,
-            tool: nil,
-            type: nil
+            path: nil,
+            resource: nil,
+            source: nil,
+            spec: nil,
+            status: nil
           )
 
           # Every resource of every kind, or of the kinds named
           #
           # Every resource of each kind named (none: every resource kind of the
-          # kinds register, anfs catalog kinds) in each organisation's sources, in
+          # kinds register, anfs kind list) in each organisation's sources, in
           # priority order (--organization=<org>: one's only): its kind, its id
           # <org>/<name>, its status (refused: two of its organisation's sources
           # define the name, or its manifest cannot be read), the source it comes
@@ -642,7 +658,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param kind_arg [String, Numeric, Array<String, Numeric>] Resource kinds (anfs catalog kinds); none:
+          # @param kind_arg [String, Numeric, Array<String, Numeric>] Resource kinds (anfs kind list); none:
           #   every one (the argument [kind...])
           # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
           # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
@@ -696,18 +712,79 @@ module Anfs
             call("anfs.catalog.list", params, &)
           end
 
+          # One resource of the catalog: its kind, source, path and what it says
+          #
+          # One resource of <kind> (anfs kind list), by its id <org>/<name> or a
+          # bare name (the highest organisation's that defines it): its id, kind,
+          # status (refused: two of its organisation's sources define it), the
+          # source it comes from, its directory and what it says of itself. --json
+          # has its manifest as JSON (spec) and its implementations too
+          #
+          # Method anfs.catalog.show (anfs catalog show). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param kind [String, Numeric] (required; the argument kind)
+          # @param resource [String, Numeric] <org>/<name>, or a bare name (required; the argument resource)
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            kind:,
+            resource:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "kind" => kind,
+              "resource" => resource
+            }
+            call("anfs.catalog.show", params, &)
+          end
+        end
+
+        # anfs kind: 2 methods
+        class Kind < ::Anfs::SDK::Tool
+          # The result of anfs.kind.list: a row with the fields flags (Array<String>), kind (String, nil),
+          # manifest (String, nil), noun (String, nil), package (String, nil), tool (String, nil), type (String,
+          # nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            flags: :array,
+            kind: nil,
+            manifest: nil,
+            noun: nil,
+            package: nil,
+            tool: nil,
+            type: nil
+          )
+
+          # The result of anfs.kind.show: the object with the fields flags (Array<String>), kind (String, nil),
+          # manifest (String, nil), noun (String, nil), package (String, nil), summary (String, nil), tool
+          # (String, nil), type (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            flags: :array,
+            kind: nil,
+            manifest: nil,
+            noun: nil,
+            package: nil,
+            summary: nil,
+            tool: nil,
+            type: nil
+          )
+
           # The kinds register: every kind, its class, tool and manifest
           #
           # Every kind anfs keeps, core's (lib/anfs/kinds) then those the installed
           # packages declare (package.yml meta: kinds): its name (a source's folder,
           # or a docs store's word), its class (resource: a definition in a source,
           # one folder each holding its manifest; record: a dsm type in a space's
-          # docs store), the noun of one, the tool that owns it, its manifest, its
-          # flags (installed, nested, entries) and the package that declares it.
-          # Every name is a space's resource in the ui's URLs: no space may be
-          # called one
+          # docs store; state: a machine's working data a tool keeps), the noun of
+          # one, the tool that owns it, its manifest, its flags (installed, nested,
+          # entries) and the package that declares it. Every name is a space's
+          # resource in the ui's URLs: no space may be called one
           #
-          # Method anfs.catalog.kinds (anfs catalog kinds). Grant: read.
+          # Method anfs.kind.list (anfs kind list; aliases: ls). Grant: read.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -728,11 +805,11 @@ module Anfs
           #   not with after)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<KindsResult>, Anfs::SDK::Page] a row each: the fields are KindsResult's; given limit,
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
           # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def kinds(
+          def list(
             yes: nil,
             kind: nil,
             type: nil,
@@ -765,7 +842,29 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("anfs.catalog.kinds", params, &)
+            call("anfs.kind.list", params, &)
+          end
+
+          # One kind of the register: its class, noun, tool, manifest and flags
+          #
+          # Method anfs.kind.show (anfs kind show). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param kind [String, Numeric] (required; the argument kind)
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            kind:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "kind" => kind
+            }
+            call("anfs.kind.show", params, &)
           end
         end
 
@@ -1027,10 +1126,10 @@ module Anfs
           # the organisation's owner (default: <label>), a git URL, or a directory
           # (linked at sources/<org>/<label>, never pulled). A source the
           # organisation declares but this machine does not clone (clone: false) is
-          # cloned again. Cloned by the next source update. -n prints the plan and
+          # cloned again. Cloned by the next source pull. -n prints the plan and
           # changes nothing
           #
-          # Method anfs.source.add (anfs source add). Grant: write.
+          # Method anfs.source.create (anfs source create; aliases: new). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Print the plan: the list's lines that change; change nothing
@@ -1040,7 +1139,7 @@ module Anfs
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def add(
+          def create(
             source:,
             dry_run: nil,
             yes: nil,
@@ -1053,7 +1152,7 @@ module Anfs
               "source" => source,
               "origin" => origin
             }
-            call("anfs.source.add", params, &)
+            call("anfs.source.create", params, &)
           end
 
           # Take a source off this machine
@@ -1089,30 +1188,29 @@ module Anfs
 
           # Set a source's origin, ref or clone
           #
-          # origin: its repository's name at the organisation's owner, a git URL or
-          # a directory (a clone's origin follows); ref: a tag or a branch the next
-          # source update checks out (a tag detached at it, a branch tracking
-          # origin's; empty: its default branch); clone: false to not clone it
-          # here. Written in this machine's list (an override entry for a declared
-          # source). An empty value takes the key off. -n prints the plan and
-          # changes nothing
+          # Each <field>=<value>: origin, its repository's name at the
+          # organisation's owner, a git URL or a directory (a clone's origin
+          # follows); ref, a tag or a branch the next source pull checks out (a tag
+          # detached at it, a branch tracking origin's; empty: its default branch);
+          # clone, false to not clone it here. Written in this machine's list (an
+          # override entry for a declared source). An empty value (ref=) takes the
+          # field off. -n prints the plan and changes nothing
           #
-          # Method anfs.source.set (anfs source set). Grant: write.
+          # Method anfs.source.update (anfs source update; aliases: set). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Print the plan: the list's lines that change, the clone's origin; change
           #   nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param source [String, Numeric] <org>/<label> (required; the argument source)
-          # @param key [String, Numeric] origin, ref or clone (required; the argument key)
-          # @param value [String, Numeric] (required; the argument value)
+          # @param field [String, Numeric, Array<String, Numeric>] origin=, ref= or clone= (required; the
+          #   argument field...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def set(
+          def update(
             source:,
-            key:,
-            value:,
+            field:,
             dry_run: nil,
             yes: nil,
             &
@@ -1121,10 +1219,9 @@ module Anfs
               "dry_run" => dry_run,
               "yes" => yes,
               "source" => source,
-              "key" => key,
-              "value" => value
+              "field" => field
             }
-            call("anfs.source.set", params, &)
+            call("anfs.source.update", params, &)
           end
 
           # Switch the sources' GitHub HTTPS remotes to SSH
@@ -1167,7 +1264,7 @@ module Anfs
           # -n prints the plan (behind and ahead as of the last fetch) and fetches,
           # clones, pulls and links nothing
           #
-          # Method anfs.source.update (anfs source update). Grant: write.
+          # Method anfs.source.pull (anfs source pull). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Print the plan: each source cloned, pulled, linked or skipped and why, the
@@ -1177,7 +1274,7 @@ module Anfs
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def update(
+          def pull(
             dry_run: nil,
             yes: nil,
             source: nil,
@@ -1188,7 +1285,7 @@ module Anfs
               "yes" => yes,
               "source" => source
             }
-            call("anfs.source.update", params, &)
+            call("anfs.source.pull", params, &)
           end
 
           # Push the current branch of each source to its upstream
@@ -1307,7 +1404,7 @@ module Anfs
           # eval "$(anfs shell init <shell>)" to your rc, or let your shell's
           # package carry it
           #
-          # Method anfs.shell.init (anfs shell init). Grant: read.
+          # Method anfs.shell.init (anfs shell init). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1325,6 +1422,161 @@ module Anfs
               "shell" => shell
             }
             call("anfs.shell.init", params, &)
+          end
+        end
+
+        # anfs service: 3 methods
+        class Service < ::Anfs::SDK::Tool
+          # The result of anfs.service.list: a row with the fields description (String, nil), file (String,
+          # nil), id (String, nil), kind (String, nil), package (String, nil), pid (String, nil), service
+          # (String, nil), status (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            description: nil,
+            file: nil,
+            id: nil,
+            kind: nil,
+            package: nil,
+            pid: nil,
+            service: nil,
+            status: nil
+          )
+
+          # The result of anfs.service.show: the object with the fields description (String, nil), file (String,
+          # nil), id (String, nil), kind (String, nil), package (String, nil), pid (String, nil), service
+          # (String, nil), status (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            description: nil,
+            file: nil,
+            id: nil,
+            kind: nil,
+            package: nil,
+            pid: nil,
+            service: nil,
+            status: nil
+          )
+
+          # The services the packages keep running here, and how each is
+          #
+          # Every service the packages wrote here (a launchd agent on macOS, a
+          # systemd user unit on Linux; a timer too, which runs its program now
+          # and then): its name, its status (running, stopped, not loaded; a
+          # timer's waiting between runs), its process, the package that wrote it
+          # and what it is. --json has its unit's id and file. A service's own
+          # commands stay its tool's (anfs bus, anfs ui)
+          #
+          # Method anfs.service.list (anfs service list; aliases: ls). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param service [String, Array<String>] Only the rows whose service matches: globs (--service=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param pid [String, Array<String>] Only the rows whose pid matches: globs (--pid=GLOBS)
+          # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
+          # @param description [String, Array<String>] Only the rows whose description matches: globs
+          #   (--description=GLOBS)
+          # @param kind [String, Array<String>] Only the rows whose kind matches: globs (--kind=GLOBS)
+          # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            yes: nil,
+            service: nil,
+            status: nil,
+            pid: nil,
+            package: nil,
+            description: nil,
+            kind: nil,
+            id: nil,
+            file: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "service" => service,
+              "status" => status,
+              "pid" => pid,
+              "package" => package,
+              "description" => description,
+              "kind" => kind,
+              "id" => id,
+              "file" => file,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "pattern" => pattern
+            }
+            call("anfs.service.list", params, &)
+          end
+
+          # One service: its status, process, package and unit file
+          #
+          # Method anfs.service.show (anfs service show). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param service [String, Numeric] (required; the argument service)
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            service:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "service" => service
+            }
+            call("anfs.service.show", params, &)
+          end
+
+          # Restart services: down, then up (one not loaded is loaded)
+          #
+          # Each service named is restarted: launchd kickstart -k (bootstrapped when
+          # it was not loaded), systemd restart (a timer: its .timer). -n prints the
+          # plan and changes nothing. Reversible: nothing is asked
+          #
+          # Method anfs.service.restart (anfs service restart). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Print the plan: each service and how it is now; change nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param service [String, Numeric, Array<String, Numeric>] (required; the argument service...)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def restart(
+            service:,
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "service" => service
+            }
+            call("anfs.service.restart", params, &)
           end
         end
 
@@ -1354,7 +1606,7 @@ module Anfs
           # line says what happened (sent, dropped, failed) and the log keeps it
           # with the reason. send is the group's default: anfs notify <title>
           # <message>. Which of the bus's events reach you is each space's
-          # rules: (on: <type>, notify: person); anfs bus test-notify tries that
+          # rules: (on: <type>, notify: person); anfs bus test tries that
           # path through the running anfsd
           #
           # Method anfs.notify.send (anfs notify send). Grant: write.
@@ -1551,7 +1803,7 @@ module Anfs
           end
         end
 
-        # anfs event: 1 method
+        # anfs event: 2 methods
         class Event < ::Anfs::SDK::Tool
           # The result of anfs.event.list: a row with the fields actor (String, nil), by (String, nil), domain
           # (String, nil), event (String, nil), host (String, nil), severity (String, nil), source (String,
@@ -1674,6 +1926,34 @@ module Anfs
               "spec" => spec
             }
             call("anfs.event.list", params, &)
+          end
+
+          # One event, by its id: the line as it is stored
+          #
+          # One event of every space and the machine scope (no SPEC, or --all), or the
+          # spaces SPEC names (resolved by wsm: an id is that space, x/ the subtree), by its id (event ls
+          # --json's id): the line as
+          # the log stores it (a CloudEvent), --json or not; 69 when no event has
+          # it
+          #
+          # Method anfs.event.show (anfs event show). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param event [String, Numeric] its id (required; the argument event)
+          # @return [String, Hash] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            event:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "event" => event
+            }
+            call("anfs.event.show", params, &)
           end
         end
 
@@ -2354,69 +2634,83 @@ module Anfs
 
           # Start NATS and anfsd, or the one named
           #
-          # Method anfs.bus.start (anfs bus start). Grant: write. Package: anfs/anfsd.
+          # Start NATS and anfsd, or the one named: a row each (one running is
+          # kept as it is). -n prints the plan and changes nothing
+          #
+          # Method anfs.bus.up (anfs bus up). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: each service and whether it starts; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param service [String, Numeric] (the argument [service])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def start(
+          def up(
+            dry_run: nil,
             yes: nil,
             service: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "service" => service
             }
-            call("anfs.bus.start", params, &)
+            call("anfs.bus.up", params, &)
           end
 
           # Stop anfsd and NATS, or the one named
           #
-          # Stop anfsd and NATS, or the one named (they start again at the next login)
+          # Stop anfsd and NATS, or the one named (they start again at the next
+          # login): a row each. -n prints the plan and changes nothing
           #
-          # Method anfs.bus.stop (anfs bus stop). Grant: write. Package: anfs/anfsd.
+          # Method anfs.bus.down (anfs bus down). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: each service it stops; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param service [String, Numeric] (the argument [service])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def stop(
+          def down(
+            dry_run: nil,
             yes: nil,
             service: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "service" => service
             }
-            call("anfs.bus.stop", params, &)
+            call("anfs.bus.down", params, &)
           end
 
           # Write the service again and restart it
           #
           # Write the service again and restart it (nats: server.conf from nats.env
-          # first; anfsd: ANFSD_BIN or the release), both when none is named
+          # first; anfsd: ANFSD_BIN or the release), both when none is named. -n
+          # prints the plan and changes nothing
           #
           # Method anfs.bus.restart (anfs bus restart). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: each service it writes and restarts; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param service [String, Numeric] (the argument [service])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def restart(
+            dry_run: nil,
             yes: nil,
             service: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "service" => service
             }
@@ -2429,22 +2723,26 @@ module Anfs
           # server.conf rendered from nats.env and the device joins (anfs/dvm: dvm
           # approve and revoke run it), then SIGHUP to NATS, which takes it without
           # dropping a connection; anfsd is restarted when link.env changed (the
-          # sources and hubs it reads at its start)
+          # sources and hubs it reads at its start). -n prints the plan and changes
+          # nothing
           #
           # Method anfs.bus.reload (anfs bus reload). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
+          # @param dry_run [Boolean] Print the plan: the service it asks to read again; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param service [String, Numeric] (the argument [service])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def reload(
+            dry_run: nil,
             yes: nil,
             service: nil,
             &
           )
             params = {
+              "dry_run" => dry_run,
               "yes" => yes,
               "service" => service
             }
@@ -2484,7 +2782,7 @@ module Anfs
           # what came of it: sent (exit 0), or dropped or failed and why (exit 1).
           # On a leaf the hub tells you: it is published, not waited for
           #
-          # Method anfs.bus.test_notify (anfs bus test-notify). Grant: write. Package: anfs/anfsd.
+          # Method anfs.bus.test (anfs bus test). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param wait [String, Numeric] How long to wait for anfsd (default 30) (SECONDS)
@@ -2492,7 +2790,7 @@ module Anfs
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def test_notify(
+          def test(
             wait: nil,
             yes: nil,
             &
@@ -2501,7 +2799,7 @@ module Anfs
               "wait" => wait,
               "yes" => yes
             }
-            call("anfs.bus.test_notify", params, &)
+            call("anfs.bus.test", params, &)
           end
 
           # The nats CLI as the admin user: anfs bus nats -- stream info ANFS
@@ -4074,6 +4372,972 @@ module Anfs
                 "pattern" => pattern
               }
               call("anfs.tool.validate.config", params, &)
+            end
+          end
+        end
+
+        # anfs's dashboard: core's app, its plugins and collections, as a service of yours
+        #
+        # The tool anfs ui (anfs/ui). anfs ui: 5 methods, the groups plugin, collection, config, git,
+        # validate.
+        class Ui < ::Anfs::SDK::Tool
+          # The anfs ui plugin commands
+          def plugin
+            @plugin ||= Plugin.new(@client)
+          end
+
+          # The anfs ui collection commands
+          def collection
+            @collection ||= Collection.new(@client)
+          end
+
+          # The anfs ui config commands
+          def config
+            @config ||= Config.new(@client)
+          end
+
+          # The anfs ui git commands
+          def git
+            @git ||= Git.new(@client)
+          end
+
+          # The anfs ui validate commands
+          def validate
+            @validate ||= Validate.new(@client)
+          end
+
+          # The result of anfs.ui.status: the object with the fields answering (String, nil), app (String, nil),
+          # bundle (String, nil), log (String, nil), pid (String, nil), plugins (Numeric, nil), ruby (String,
+          # nil), service (String, nil), status (String, nil), url (String, nil).
+          StatusResult = ::Anfs::SDK::Result.define(
+            answering: nil,
+            app: nil,
+            bundle: nil,
+            log: nil,
+            pid: nil,
+            plugins: nil,
+            ruby: nil,
+            service: nil,
+            status: nil,
+            url: nil
+          )
+
+          # The service, where it listens and whether it answers
+          #
+          # The service (io.anfs.ui on macOS, anfs-ui.service on Linux): running and
+          # its pid, or not; the address it listens on (ANFS_UI_BIND:ANFS_UI_PORT) and
+          # whether it answers there; the app it runs, the Ruby it runs on (Homebrew's,
+          # or ANFS_UI_RUBY) and its bundle; the plugins it loads. Exit 1 when it is
+          # not running or does not answer
+          #
+          # Method anfs.ui.status (anfs ui status). Grant: read. Package: anfs/ui.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [StatusResult] a frozen Data: the fields are StatusResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def status(
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes
+            }
+            call("anfs.ui.status", params, &)
+          end
+
+          # Load the service: it starts, and at every login
+          #
+          # Method anfs.ui.up (anfs ui up). Grant: write. Package: anfs/ui.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Say what would be loaded; change nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def up(
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes
+            }
+            call("anfs.ui.up", params, &)
+          end
+
+          # Unload the service (it starts again at the next login)
+          #
+          # Method anfs.ui.down (anfs ui down). Grant: write. Package: anfs/ui.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Say what would be unloaded; change nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def down(
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes
+            }
+            call("anfs.ui.down", params, &)
+          end
+
+          # Write the service's unit again and load it
+          #
+          # Write the service's unit again and load it: the app starts again with the
+          # plugins installed now (ppm list --meta ui.plugin), the settings in
+          # anfs-ui.env, and the Ruby there is now (its bundle checked first)
+          #
+          # Method anfs.ui.restart (anfs ui restart). Grant: write. Package: anfs/ui.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Say what would be written and loaded; change nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def restart(
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes
+            }
+            call("anfs.ui.restart", params, &)
+          end
+
+          # The service's log: the file (macOS) or the journal (Linux)
+          #
+          # Method anfs.ui.logs (anfs ui logs). Grant: read, write with follow. Package: anfs/ui.
+          # Experimental: it may change or go in any release.
+          #
+          # @param follow [Boolean] Keep printing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def logs(
+            follow: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "follow" => follow,
+              "yes" => yes
+            }
+            call("anfs.ui.logs", params, &)
+          end
+
+          # anfs ui plugin: 2 methods
+          class Plugin < ::Anfs::SDK::Tool
+            # The result of anfs.ui.plugin.list: a row with the fields collection (String, nil), dir (String,
+            # nil), layer (String, nil), package (String, nil).
+            ListResult = ::Anfs::SDK::Result.define(
+              collection: nil,
+              dir: nil,
+              layer: nil,
+              package: nil
+            )
+
+            # The result of anfs.ui.plugin.show: the object with the fields collection (String, nil), dir (String,
+            # nil), layer (String, nil), package (String, nil).
+            ShowResult = ::Anfs::SDK::Result.define(
+              collection: nil,
+              dir: nil,
+              layer: nil,
+              package: nil
+            )
+
+            # The installed packages' ui plugins the dashboard loads
+            #
+            # The installed packages' ui plugins (meta: {ui: {plugin: <dir>}}, ppm list
+            # --meta ui.plugin), in ppm's order: its layer and its directory; --json has
+            # the collection its layer is in (the menu's section it shows in; none: Core's,
+            # where a plugin whose collection is not installed goes)
+            #
+            # Method anfs.ui.plugin.list (anfs ui plugin list; aliases: ls). Grant: read. Package: anfs/ui.
+            # Experimental: it may change or go in any release.
+            #
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
+            # @param layer [String, Array<String>] Only the rows whose layer matches: globs (--layer=GLOBS)
+            # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
+            # @param collection [String, Array<String>] Only the rows whose collection matches: globs
+            #   (--collection=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, total, offset, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+            #   not with after)
+            # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+            #   argument [pattern...])
+            # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+            # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def list(
+              yes: nil,
+              package: nil,
+              layer: nil,
+              dir: nil,
+              collection: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              offset: nil,
+              pattern: nil,
+              &
+            )
+              params = {
+                "yes" => yes,
+                "package" => package,
+                "layer" => layer,
+                "dir" => dir,
+                "collection" => collection,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "offset" => offset,
+                "pattern" => pattern
+              }
+              call("anfs.ui.plugin.list", params, &)
+            end
+
+            # One package's ui plugin: its layer, directory and collection
+            #
+            # Method anfs.ui.plugin.show (anfs ui plugin show). Grant: read. Package: anfs/ui.
+            # Experimental: it may change or go in any release.
+            #
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param package [String, Numeric] <org>/<name> (required; the argument package)
+            # @return [ShowResult] a frozen Data: the fields are ShowResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def show(
+              package:,
+              yes: nil,
+              &
+            )
+              params = {
+                "yes" => yes,
+                "package" => package
+              }
+              call("anfs.ui.plugin.show", params, &)
+            end
+          end
+
+          # anfs ui collection: 2 methods
+          class Collection < ::Anfs::SDK::Tool
+            # The result of anfs.ui.collection.list: a row with the fields collection (String, nil), dashboard
+            # (String, nil), door (String, nil), icon (String, nil), label (String, nil), layers (Array<String>),
+            # order (Numeric, nil).
+            ListResult = ::Anfs::SDK::Result.define(
+              collection: nil,
+              dashboard: nil,
+              door: nil,
+              icon: nil,
+              label: nil,
+              layers: :array,
+              order: nil
+            )
+
+            # The result of anfs.ui.collection.show: the object with the fields collection (String, nil),
+            # dashboard (String, nil), door (String, nil), icon (String, nil), label (String, nil), layers
+            # (Array<String>), order (Numeric, nil).
+            ShowResult = ::Anfs::SDK::Result.define(
+              collection: nil,
+              dashboard: nil,
+              door: nil,
+              icon: nil,
+              label: nil,
+              layers: :array,
+              order: nil
+            )
+
+            # The installed collections: the menu's sections, in order
+            #
+            # The collections the installed door packages declare (meta: {ui:
+            # {collection: ...}}, ppm list --meta ui.collection): each one's key, its
+            # label (TITLE), its door package (FROM), the layers whose packages are its
+            # members and its order (RANK: the menu's sections, lowest first); --json has
+            # its icon and its dashboard's tiles. A collection whose door is not installed
+            # is not listed: it has no section
+            #
+            # Method anfs.ui.collection.list (anfs ui collection list; aliases: ls). Grant: read. Package:
+            # anfs/ui.
+            # Experimental: it may change or go in any release.
+            #
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param collection [String, Array<String>] Only the rows whose collection matches: globs
+            #   (--collection=GLOBS)
+            # @param label [String, Array<String>] Only the rows whose label matches: globs (--label=GLOBS)
+            # @param door [String, Array<String>] Only the rows whose door matches: globs (--door=GLOBS)
+            # @param layers [String, Array<String>] Only the rows whose layers matches: globs (--layers=GLOBS)
+            # @param order [String, Array<String>] Only the rows whose order matches: globs (--order=GLOBS)
+            # @param icon [String, Array<String>] Only the rows whose icon matches: globs (--icon=GLOBS)
+            # @param dashboard [String, Array<String>] Only the rows whose dashboard matches: globs
+            #   (--dashboard=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, total, offset, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+            #   not with after)
+            # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+            #   argument [pattern...])
+            # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+            # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def list(
+              yes: nil,
+              collection: nil,
+              label: nil,
+              door: nil,
+              layers: nil,
+              order: nil,
+              icon: nil,
+              dashboard: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              offset: nil,
+              pattern: nil,
+              &
+            )
+              params = {
+                "yes" => yes,
+                "collection" => collection,
+                "label" => label,
+                "door" => door,
+                "layers" => layers,
+                "order" => order,
+                "icon" => icon,
+                "dashboard" => dashboard,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "offset" => offset,
+                "pattern" => pattern
+              }
+              call("anfs.ui.collection.list", params, &)
+            end
+
+            # One collection: its label, door, layers, order, icon and tiles
+            #
+            # Method anfs.ui.collection.show (anfs ui collection show). Grant: read. Package: anfs/ui.
+            # Experimental: it may change or go in any release.
+            #
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param collection [String, Numeric] its key (required; the argument collection)
+            # @return [ShowResult] a frozen Data: the fields are ShowResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def show(
+              collection:,
+              yes: nil,
+              &
+            )
+              params = {
+                "yes" => yes,
+                "collection" => collection
+              }
+              call("anfs.ui.collection.show", params, &)
+            end
+          end
+
+          # anfs ui config: 4 methods
+          class Config < ::Anfs::SDK::Tool
+            # The result of anfs.ui.config.list: a row with the fields file (String, nil), from (String, nil),
+            # name (String, nil), tool (String, nil), value (String, nil).
+            ListResult = ::Anfs::SDK::Result.define(
+              file: nil,
+              from: nil,
+              name: nil,
+              tool: nil,
+              value: nil
+            )
+
+            # Every setting: its value and where it is from
+            #
+            # Every setting: its value and where it is from (env, local, shipped,
+            # default)
+            #
+            # Method anfs.ui.config.list (anfs ui config list; aliases: ls). Grant: read. Package: anfs/ui.
+            # Experimental: it may change or go in any release.
+            #
+            # @param export [Boolean] As export lines for eval (what is from the environment left out)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
+            # @param value [String, Array<String>] Only the rows whose value matches: globs (--value=GLOBS)
+            # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
+            # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+            # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, total, offset, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+            #   not with after)
+            # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+            #   argument [pattern...])
+            # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+            # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def list(
+              export: nil,
+              yes: nil,
+              name: nil,
+              value: nil,
+              from: nil,
+              tool: nil,
+              file: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              offset: nil,
+              pattern: nil,
+              &
+            )
+              params = {
+                "export" => export,
+                "yes" => yes,
+                "name" => name,
+                "value" => value,
+                "from" => from,
+                "tool" => tool,
+                "file" => file,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "offset" => offset,
+                "pattern" => pattern
+              }
+              call("anfs.ui.config.list", params, &)
+            end
+
+            # Print a setting's value; exit 1 when it has none
+            #
+            # Method anfs.ui.config.show (anfs ui config show). Grant: read. Package: anfs/ui.
+            # Experimental: it may change or go in any release.
+            #
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param setting [String, Numeric] (required; the argument setting)
+            # @return [String] as the JSON has it (no result declared)
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def show(
+              setting:,
+              yes: nil,
+              &
+            )
+              params = {
+                "yes" => yes,
+                "setting" => setting
+              }
+              call("anfs.ui.config.show", params, &)
+            end
+
+            # Set settings in anfs-ui.local.env (NAME=VALUE)
+            #
+            # Method anfs.ui.config.update (anfs ui config update; aliases: set). Grant: write. Package: anfs/ui.
+            # Experimental: it may change or go in any release.
+            #
+            # @param dry_run [Boolean] Say what would be set, and where; change nothing
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
+            # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def update(
+              assignment:,
+              dry_run: nil,
+              yes: nil,
+              &
+            )
+              params = {
+                "dry_run" => dry_run,
+                "yes" => yes,
+                "assignment" => assignment
+              }
+              call("anfs.ui.config.update", params, &)
+            end
+
+            # Take settings out of anfs-ui.local.env
+            #
+            # Method anfs.ui.config.remove (anfs ui config remove; aliases: rm). Grant: write. Package: anfs/ui.
+            # Experimental: it may change or go in any release.
+            #
+            # @param dry_run [Boolean] Say what would be taken out; change nothing
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
+            # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def remove(
+              setting:,
+              dry_run: nil,
+              yes: nil,
+              &
+            )
+              params = {
+                "dry_run" => dry_run,
+                "yes" => yes,
+                "setting" => setting
+              }
+              call("anfs.ui.config.remove", params, &)
+            end
+          end
+
+          # anfs ui git: 3 methods, the groups history
+          class Git < ::Anfs::SDK::Tool
+            # The anfs ui git history commands
+            def history
+              @history ||= History.new(@client)
+            end
+
+            # The result of anfs.ui.git.diff: a row with the fields files (Numeric, nil), note (String, nil),
+            # record (String, nil), status (String, nil).
+            DiffResult = ::Anfs::SDK::Result.define(
+              files: nil,
+              note: nil,
+              record: nil,
+              status: nil
+            )
+
+            # The result of anfs.ui.git.status: a row with the fields files (Array<String>), record (String, nil),
+            # status (String, nil).
+            StatusResult = ::Anfs::SDK::Result.define(
+              files: :array,
+              record: nil,
+              status: nil
+            )
+
+            # The records a range changed, and what each needs
+            #
+            # What HEAD changes since its merge base with BASE (git diff BASE...HEAD),
+            # in the files its kinds declare: each record, its status and what it
+            # needs. RANGE: BASE..HEAD or BASE...HEAD (the same); default: the default
+            # branch...HEAD.
+            #
+            # Method anfs.ui.git.diff (anfs ui git diff). Grant: read. Package: anfs/ui.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param note [String, Array<String>] Only the rows whose note matches: globs (--note=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, total, offset, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+            #   not with after)
+            # @param range [String, Numeric] (the argument [range])
+            # @return [Array<DiffResult>, Anfs::SDK::Page] a row each: the fields are DiffResult's; given limit,
+            # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def diff(
+              repo: nil,
+              yes: nil,
+              record: nil,
+              status: nil,
+              note: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              offset: nil,
+              range: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "record" => record,
+                "status" => status,
+                "note" => note,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "offset" => offset,
+                "range" => range
+              }
+              call("anfs.ui.git.diff", params, &)
+            end
+
+            # Its records with uncommitted changes
+            #
+            # Each record whose files have changes not committed, staged or not, or are
+            # new: STATUS changed, new or removed; --json also its files.
+            #
+            # Method anfs.ui.git.status (anfs ui git status). Grant: read. Package: anfs/ui.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, total, offset, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+            #   not with after)
+            # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+            #   argument [pattern...])
+            # @return [Array<StatusResult>, Anfs::SDK::Page] a row each: the fields are StatusResult's; given
+            # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def status(
+              repo: nil,
+              yes: nil,
+              record: nil,
+              status: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              offset: nil,
+              pattern: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "record" => record,
+                "status" => status,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "offset" => offset,
+                "pattern" => pattern
+              }
+              call("anfs.ui.git.status", params, &)
+            end
+
+            # Its checks at a git hook: pre-commit, commit-msg, pre-push
+            #
+            # What it checks of a commit or a push being made, as the hook runner
+            # (lib/anfs/git-hooks/run) calls it, with the hook's arguments (commit-msg:
+            # the message's file). Most tools have none: nothing, exit 0. 1: refused.
+            #
+            # Method anfs.ui.git.check (anfs ui git check). Grant: read. Package: anfs/ui.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param hook [String, Numeric] (required; the argument hook)
+            # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
+            # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def check(
+              hook:,
+              repo: nil,
+              yes: nil,
+              arg: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "hook" => hook,
+                "arg" => arg
+              }
+              call("anfs.ui.git.check", params, &)
+            end
+
+            # anfs ui git history: 2 methods
+            class History < ::Anfs::SDK::Tool
+              # The result of anfs.ui.git.history.list: a row with the fields author (String, nil), commit (String,
+              # nil), date (String, nil), files (Array<String>), records (Array<String>), sha (String, nil), subject
+              # (String, nil), time (Numeric, nil), trailers (Hash, nil).
+              ListResult = ::Anfs::SDK::Result.define(
+                author: nil,
+                commit: nil,
+                date: nil,
+                files: :array,
+                records: :array,
+                sha: nil,
+                subject: nil,
+                time: nil,
+                trailers: nil
+              )
+
+              # The result of anfs.ui.git.history.show: the object with the fields author (String, nil), body
+              # (String, nil), commit (String, nil), date (String, nil), files (Array<String>), records
+              # (Array<Hash>), sha (String, nil), subject (String, nil), trailers (Hash).
+              #
+              # ShowResult::RecordsItem: record (String, nil), status (String, nil), summary (String, nil).
+              ShowResult = ::Anfs::SDK::Result.define(
+                author: nil,
+                body: nil,
+                commit: nil,
+                date: nil,
+                files: :array,
+                records: ::Anfs::SDK::Result.many(
+                  record: nil,
+                  status: nil,
+                  summary: nil
+                ),
+                sha: nil,
+                subject: nil,
+                trailers: nil
+              )
+
+              # The commits that touched its records, newest first
+              #
+              # The commits (no merges) that changed the files its kinds declare (their
+              # files:, else a resource's folder), in the repository: COMMIT DATE BY
+              # SUBJECT RECORDS, the records each changed. NAME: only that record's.
+              # --rev: what git log takes (main, v0.5.0..main; default HEAD). --trailer
+              # KEY[=VALUE]: only commits with that trailer (any value, or that one);
+              # given again, every one. --since and --until: git's times (2026-12-01,
+              # "2 weeks ago", @<epoch>). --json also: sha, time, trailers (an object:
+              # each key's values), files.
+              #
+              # Method anfs.ui.git.history.list (anfs ui git history list; aliases: ls). Grant: read. Package:
+              # anfs/ui.
+              # Experimental: it may change or go in any release.
+              #
+              # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+              # @param rev [String, Numeric] The commits git log lists for it (default HEAD) (rev)
+              # @param trailer [String, Numeric, Array<String, Numeric>] Only commits with this trailer, KEY or
+              #   KEY=VALUE (key; repeatable)
+              # @param since [String, Numeric] Made at or after it (time)
+              # @param until [String, Numeric] Made before it (time)
+              # @param yes [Boolean] Do not ask (-y): every command takes it
+              # @param commit [String, Array<String>] Only the rows whose commit matches: globs (--commit=GLOBS)
+              # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
+              # @param author [String, Array<String>] Only the rows whose author matches: globs (--author=GLOBS)
+              # @param subject [String, Array<String>] Only the rows whose subject matches: globs (--subject=GLOBS)
+              # @param records [String, Array<String>] Only the rows whose records matches: globs (--records=GLOBS)
+              # @param sha [String, Array<String>] Only the rows whose sha matches: globs (--sha=GLOBS)
+              # @param time [String, Array<String>] Only the rows whose time matches: globs (--time=GLOBS)
+              # @param trailers [String, Array<String>] Only the rows whose trailers matches: globs
+              #   (--trailers=GLOBS)
+              # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+              # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+              # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+              # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+              #   result is then {rows, total, offset, next_cursor}
+              # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+              # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+              #   not with after)
+              # @param name [String, Numeric] (the argument [name])
+              # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+              # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+              # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+              #   is then {"exit" => 0}
+              def list(
+                repo: nil,
+                rev: nil,
+                trailer: nil,
+                since: nil,
+                until: nil,
+                yes: nil,
+                commit: nil,
+                date: nil,
+                author: nil,
+                subject: nil,
+                records: nil,
+                sha: nil,
+                time: nil,
+                trailers: nil,
+                files: nil,
+                sort: nil,
+                columns: nil,
+                limit: nil,
+                after: nil,
+                offset: nil,
+                name: nil,
+                &
+              )
+                params = {
+                  "repo" => repo,
+                  "rev" => rev,
+                  "trailer" => trailer && Array(trailer),
+                  "since" => since,
+                  "until" => binding.local_variable_get(:until),
+                  "yes" => yes,
+                  "commit" => commit,
+                  "date" => date,
+                  "author" => author,
+                  "subject" => subject,
+                  "records" => records,
+                  "sha" => sha,
+                  "time" => time,
+                  "trailers" => trailers,
+                  "files" => files,
+                  "sort" => sort,
+                  "columns" => columns,
+                  "limit" => limit,
+                  "after" => after,
+                  "offset" => offset,
+                  "name" => name
+                }
+                call("anfs.ui.git.history.list", params, &)
+              end
+
+              # One commit as its records: what it changed of each
+              #
+              # The commit's subject, body and trailers, then each of its records it
+              # changed: its status (added, changed, removed) and a summary.
+              #
+              # Method anfs.ui.git.history.show (anfs ui git history show). Grant: read. Package: anfs/ui.
+              # Experimental: it may change or go in any release.
+              #
+              # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+              # @param yes [Boolean] Do not ask (-y): every command takes it
+              # @param commit [String, Numeric] (required; the argument commit)
+              # @return [ShowResult] a frozen Data: the fields are ShowResult's
+              # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+              #   is then {"exit" => 0}
+              def show(
+                commit:,
+                repo: nil,
+                yes: nil,
+                &
+              )
+                params = {
+                  "repo" => repo,
+                  "yes" => yes,
+                  "commit" => commit
+                }
+                call("anfs.ui.git.history.show", params, &)
+              end
+            end
+          end
+
+          # anfs ui validate: 1 method
+          class Validate < ::Anfs::SDK::Tool
+            # The result of anfs.ui.validate.config: a row with the fields detail (String, nil), field (String,
+            # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
+            # (String, nil), thing (String, nil), tool (String, nil).
+            ConfigResult = ::Anfs::SDK::Result.define(
+              detail: nil,
+              field: nil,
+              file: nil,
+              fix: nil,
+              line: nil,
+              rule: nil,
+              status: nil,
+              thing: nil,
+              tool: nil
+            )
+
+            # Its settings: each one declared; what the environment overrides
+            #
+            # Its settings: a name its local file or the environment sets that it does
+            # not declare (a typo, a setting gone), and a setting the environment
+            # overrides. Never a value.
+            #
+            # Method anfs.ui.validate.config (anfs ui validate config). Grant: read. Package: anfs/ui.
+            # Experimental: it may change or go in any release.
+            #
+            # @param all [Boolean] Every row, the ok ones too
+            # @param strict [Boolean] A warning fails too (exit 1)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+            # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+            # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+            # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+            # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+            # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+            # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, total, offset, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+            #   not with after)
+            # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+            #   argument [pattern...])
+            # @return [Array<ConfigResult>, Anfs::SDK::Page] a row each: the fields are ConfigResult's; given
+            # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def config(
+              all: nil,
+              strict: nil,
+              yes: nil,
+              thing: nil,
+              rule: nil,
+              status: nil,
+              detail: nil,
+              file: nil,
+              line: nil,
+              field: nil,
+              fix: nil,
+              tool: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              offset: nil,
+              pattern: nil,
+              &
+            )
+              params = {
+                "all" => all,
+                "strict" => strict,
+                "yes" => yes,
+                "thing" => thing,
+                "rule" => rule,
+                "status" => status,
+                "detail" => detail,
+                "file" => file,
+                "line" => line,
+                "field" => field,
+                "fix" => fix,
+                "tool" => tool,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "offset" => offset,
+                "pattern" => pattern
+              }
+              call("anfs.ui.validate.config", params, &)
             end
           end
         end

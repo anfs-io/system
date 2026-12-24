@@ -133,10 +133,10 @@ JSON
   [ ! -e "$PLIST" ]
 }
 
-@test "plugins: the installed packages' ui plugins, each one's directory inside it, its layer and collection" {
+@test "plugin list: the installed packages' ui plugins, each one's directory inside it, its layer and collection" {
   fixtures
   mkdir -p "$HOME/.config/anfs-ui"
-  ANFS_TABLE=json run anfs-ui plugins </dev/null
+  ANFS_TABLE=json run anfs-ui plugin list </dev/null
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.[] | [.package, .collection, .layer] | join(" ")' <<< "$output" | paste -sd, -)" = "anfs/dsm agents agents,anfs/pcm core common,anfs/odd core person" ] || { echo "$output"; false; }
   [ "$(yq -p json -r '.[0].dir' <<< "$output")" = "$(cd -P "$T/src/packages/dsm/ui" && pwd)" ]
@@ -144,22 +144,35 @@ JSON
   [ "$(yq -p json -r '.[2].dir' <<< "$output")" = null ]
 }
 
-@test "plugins: a plugin whose collection's door is installed is in it; collections lists them by order" {
+@test "plugin list: a plugin whose collection's door is installed is in it; collection list lists them by order" {
   fixtures installed
-  ANFS_TABLE=json run anfs-ui plugins </dev/null
+  ANFS_TABLE=json run anfs-ui plugin list </dev/null
   [ "$(yq -p json -r '.[] | select(.package == "anfs/fleet") | .collection' <<< "$output")" = fleet ]
-  ANFS_TABLE=tsv run anfs-ui collections </dev/null
+  ANFS_TABLE=tsv run anfs-ui collection list </dev/null
   [ "$status" -eq 0 ]
   [ "$(cut -f1 <<< "$output" | paste -sd, -)" = "agents,fleet,core" ] || { echo "$output"; false; }
-  ANFS_TABLE=json run anfs-ui collections </dev/null
+  ANFS_TABLE=json run anfs-ui collection list </dev/null
   [ "$(yq -p json -r '.[] | select(.collection == "core") | .dashboard' <<< "$output")" = '[{"label":"Packages","read":"ppm.list"}]' ] || { echo "$output"; false; }
   [ "$(yq -p json -r '.[] | select(.collection == "core") | .layers | join(" ")' <<< "$output")" = "core common" ]
 }
 
-@test "collections: a door not installed has no collection" {
+@test "collection list: a door not installed has no collection" {
   fixtures
-  ANFS_TABLE=tsv run anfs-ui collections </dev/null
+  ANFS_TABLE=tsv run anfs-ui collection list </dev/null
   [ "$(cut -f1 <<< "$output" | paste -sd, -)" = "agents,core" ] || { echo "$output"; false; }
+}
+
+@test "plugin show, collection show: one of each list's rows; one not installed is 69" {
+  fixtures installed
+  run anfs-ui plugin show anfs/dsm --json </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '[.package, .layer, .collection] | join(" ")' <<< "$output")" = "anfs/dsm agents agents" ] || { echo "$output"; false; }
+  run anfs-ui collection show core --json </dev/null
+  [ "$(yq -p json -r '.layers | join(" ")' <<< "$output")" = "core common" ] || { echo "$output"; false; }
+  run anfs-ui plugin show anfs/none </dev/null
+  [ "$status" -eq 69 ]
+  run anfs-ui collection show none </dev/null
+  [ "$status" -eq 69 ]
 }
 
 @test "status: not installed, not answering: says so, exit 1" {
@@ -206,12 +219,12 @@ JSON
   [[ "$output" == *"ANFS_UI_WRITERS"* ]]
 }
 
-@test "start, stop and restart -n: say what they would do; no launchctl or systemctl, the unit unchanged (anfs-d955c)" {
+@test "up, down and restart -n: say what they would do; no launchctl or systemctl, the unit unchanged (anfs-d955c)" {
   mkdir -p "${PLIST%/*}" "$UNITS"
   echo plist > "$PLIST"
   echo unit > "$UNITS/anfs-ui.service"
   local c
-  for c in start stop restart; do
+  for c in up down restart; do
     run anfs-ui "$c" -n
     [ "$status" -eq 0 ] || { echo "$output"; return 1; }
     [[ "$output" == *"would "* ]]

@@ -135,7 +135,7 @@ list_org() {
 }
 
 # An organisation <org>'s default source holding machines/ and images/, listed and linked like
-# `anfs source update` does (at sources/<org>/anfs)
+# `anfs source pull` does (at sources/<org>/anfs)
 add_source() {
   mkdir -p "$T/srcs/$1/machines" "$T/srcs/$1/images" "$HOME/.local/share/anfs/sources/$1"
   ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1/anfs"

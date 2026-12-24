@@ -13,7 +13,7 @@
 #     ones (an installed ppm in a temp HOME is the live source's code, not this checkout's)
 #   - one it cannot unset (readonly) refuses the run, naming it
 #   - ANFS_MACHINE_DEFAULT is exported empty: no test reads the tool's own list of organisations
-#     (anfs-io's kernel and extensions, from GitHub: a source update would clone them), unless it
+#     (anfs-io's kernel and extensions, from GitHub: a source pull would clone them), unless it
 #     names one itself
 # teardown_suite, after the last test: an entry of the real ~/.local/bin gone or changed since
 # setup_suite fails the run, naming it (a test escaped its temp HOME, or something else on this machine

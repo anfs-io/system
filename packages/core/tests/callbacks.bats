@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # lib/anfs/callbacks.sh: registering with a tool, and the tool invoking the callbacks of whoever did.
-# Also `anfs log`, the command over log.sh (anfs callback list is anfs/tool's).
+# Also `anfs logs`, the command over log.sh (anfs callback list is anfs/tool's).
 # Run: bats packages/core/tests/
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
@@ -223,13 +223,13 @@ anfs_cmd() {
 }
 
 
-@test "anfs log: the whole log, or one tool's" {
+@test "anfs logs: the whole log, or one tool's" {
   CLI_TOOL=wsm anfs_warn "from wsm"
   CLI_TOOL=wsmx anfs_warn "from wsmx"
   CLI_TOOL=ppm anfs_warn "from ppm"
-  run anfs_cmd log
+  run anfs_cmd logs
   [[ "$output" == *"from wsm"* && "$output" == *"from ppm"* ]]
-  run anfs_cmd log wsm
+  run anfs_cmd logs wsm
   [[ "$output" == *"warn: from wsm" ]]
   [[ "$output" != *"wsmx"* && "$output" != *"from ppm"* ]]
 }

@@ -904,7 +904,7 @@ _remove_plan() {
   return 0
 }
 
-# Plumbing for a relocation (lib/anfs/rename.sh, anfs source update's: a checkout moved to
+# Plumbing for a relocation (lib/anfs/rename.sh, anfs source pull's: a checkout moved to
 # its place in its organisation): each machine's record follows it, a project's too. When the
 # organisation's label changes, the image it was made from (<old org>/x is <new org>/x); always,
 # each path into the old checkout. A machine's name (<org>-<name>, a VM and its disk) stays. One
