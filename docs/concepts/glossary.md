@@ -145,7 +145,7 @@ parent space is the nearest one above it: a directory between them with no `spac
 ### inherit
 
 What a subspace gets for anything it does not state: its parent space's, and so on up to the
-root space; your machine's own settings come under them all and its overrides over them all.
+root space; this host's own settings come under them all and its overrides over them all.
 
 - See: [Overview](../architecture/overview.md#spaces)
 
