@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# dsm's library: what dsm's commands and a tool above it (a workflow layer: its guard, brief and
-# reports) share. Sourced once, after lib/anfs's paths.sh, log.sh, cli.sh, table.sh and files.sh:
+# dsm's library: what dsm's commands share, dsm's own (no other tool loads it: a tool above reads
+# the stores through dsm's commands, anfs-860hm Q5). Sourced once, after lib/anfs's paths.sh,
+# log.sh, cli.sh, table.sh and files.sh:
 #
 #   . "$(anfs_lib_dir dsm)/dsm.sh"     (set _DSM_HOT=true first on a hot path: no warnings)
 #
@@ -13,7 +14,7 @@
 #   _project_of_repo        the store whose repos hold L_COMMON; _project_of_dir <dir>; _project_here
 #   _project_index <label>  a store by its label; _project_of_source <dir> by its clone
 #   _wsm_source             the store --repo or --space names
-#   _cache_fresh, _cache_open   a cache of found things (a tool above keeps its own the same way)
+#   _cache_fresh, _cache_open   a cache of found things
 #   _format_lib, _index_lib, _write_lib, _qa_lib, _notice_lib   the format's libraries, once
 #   _frontmatter, _read_docs, _val   front matter, read by awk
 #   _common_of, _expand, _now, _iso

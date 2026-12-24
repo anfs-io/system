@@ -176,21 +176,10 @@ yet.
 ## For tools built on dsm
 
 A tool above dsm (a workflow: a guard, a session brief, reports) reads the records through dsm's
-CLI with `--json`, or in process through its library:
-
-```bash
-. "$(anfs_lib_dir anfs)/paths.sh"   # and lib/anfs's log.sh, cli.sh, table.sh, files.sh
-_DSM_HOT=true                       # on a hot path: no warnings
-. "$(anfs_lib_dir dsm)/dsm.sh"
-_stores_load                        # every store here, into the P_* arrays
-```
-
-`~/.local/lib/dsm/dsm.sh`'s header lists what it defines: the store finder (`_stores_load`,
-`_store_chain`, `_project_of_repo`, `_project_of_dir`, `_project_here`, `_wsm_source`), `_locate`
-(where a path is: its repo, branch and default branch), `_cache_fresh` and `_cache_open` (a cache
-the same way dsm keeps its own), the format's libraries (`_format_lib`, `_index_lib`, `_write_lib`,
-`_qa_lib`, `_notice_lib`), front matter read by awk, and small helpers. It sets
-`DSM_{CONFIG,DATA,STATE,CACHE}_HOME` and `DSM_LIB`.
+commands with `--json`, and writes them through its commands too (`dsm new doc --from -`, `dsm
+state`, `dsm log`): never its files, and never its library. `~/.local/lib/dsm` is dsm's own; core's
+library is the only one tools share (anfs-860hm, Q5: commands only). Core's `tests/calls.sh`
+fails on a package that loads another's library.
 
 ## The records in the ui
 

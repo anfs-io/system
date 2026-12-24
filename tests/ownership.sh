@@ -99,8 +99,8 @@ fi
 if [ -n "$new" ]; then
   cat >&2 <<EOF
 ownership: $repo reads or writes what another tool keeps. One tool keeps each kind: every other
-tool goes through its commands (--json), its library's public functions or the toolkit API, never
-its files (core AGENTS.md, "One tool keeps each kind"):
+tool goes through its commands (--json) or the toolkit API, never its files or its library (core
+AGENTS.md, "One tool keeps each kind"):
 $new
 Call the keeper's command; if it has none that gives what you need, file one on it rather than
 reading around it. Or, if this is a known debt, add \`<path>:<tool>:<what> <item-id>\` to its

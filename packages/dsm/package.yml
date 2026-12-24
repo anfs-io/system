@@ -6,9 +6,10 @@ categories: [ai]
 depends:
   - core
   - wsm
-# ~/.local/lib/dsm is one link: the library (dsm.sh, stores.sh, format/, index/), which a tool above
-# dsm sources to read the stores in process (its commit-msg check is dsm git check commit-msg, which
-# core's git hook runner calls: meta.git.checks below)
+# ~/.local/lib/dsm is one link: dsm's own library (dsm.sh, stores.sh, format/, index/), no other
+# tool's: a tool above dsm reads the stores through dsm's commands (--json; anfs-860hm Q5: commands
+# only, core's library the only shared one). Its commit-msg check is dsm git check commit-msg,
+# which core's git hook runner calls: meta.git.checks below
 links: [.local/lib/dsm/]
 # The index of a store (~/.local/lib/dsm/index): sqlite3 3.38 or later, with FTS5 and JSON, a hard
 # dependency (macOS's own /usr/bin/sqlite3 is one; Debian's and Fedora's packages are). ripgrep
@@ -52,4 +53,3 @@ meta:
     state: [dsm]
     files: {store: [.anfs/store.yml]}
     trailers: [Dsm-Item]
-    library: .local/lib/dsm

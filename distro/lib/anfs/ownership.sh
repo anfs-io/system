@@ -30,7 +30,7 @@
 #     files: {store: [.anfs/store.yml]}   files that are not a kind's records, by what they are
 #                                  (<what>; a list: files)
 #     trailers: [Dsm-Item]         commit trailers it parses (writing one is everyone's)
-#     library: .local/lib/dsm      its library under home/: the functions defined there whose
+#     library: .local/lib/anfsd    its library under home/: the functions defined there whose
 #                                  names begin with _ are private
 #     tool: anfs                   the keeper, when not the package's name (core's: anfs)
 #   sections: {stores: dsm}        a space.yml section (wsm's file, this tool's section)
