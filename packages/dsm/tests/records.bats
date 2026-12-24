@@ -110,7 +110,7 @@ setup() {
   [ "$(yq --front-matter=extract '.generated.by' "$f")" = agent-a ]
   # a comma made "opus" a key of generated:, a # cut the line: refused, nothing written
   local bad
-  for bad in "claude, opus" "claude #1" "a b"; do
+  for bad in "acme-agent, opus" "acme-agent #1" "a b"; do
     DSM_AGENT="$bad" run dsm new item --kind task --unit alpha Not written
     [ "$status" -eq 64 ]
     [[ "$output" == *"DSM_AGENT"*"not an actor"* ]]

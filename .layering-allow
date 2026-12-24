@@ -130,7 +130,6 @@ packages/core/tests/resolve.bats:pim anfs-6g8un # tests: a harness or stack name
 packages/core/tests/source.bats:pim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/unit-home.bats:bitwarden anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/unit-home.bats:node-exporter anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/dsm/tests/records.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/fleet/ui/test/plugin_test.rb:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/iso/home/.local/bin/iso:ventoy anfs-6g8un # code or its comments
 packages/iso/package.yml:ventoy anfs-6g8un # code or its comments
@@ -140,6 +139,5 @@ packages/ppm/tests/installed.bats:pi anfs-6g8un # tests: a harness or stack name
 packages/psm/tests/scope.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/psm/tests/scope.bats:claude-code anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/psm/tests/scope.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/stm/tests/stacks.bats:1password anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/ui/home/.local/bin/anfs-ui:claude anfs-6g8un # code or its comments
 tests/ownership.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation

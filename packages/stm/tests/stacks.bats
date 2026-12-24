@@ -552,24 +552,24 @@ YML
 }
 
 @test "install: a package a stack no longer declares and is installed no more leaves its record; the stack is installed, not partial (anfs-khyn run 8)" {
-  # lc-base's upgrade: its old record holds anfs/op, which its manifest renamed anfs/1password
+  # lc-base's upgrade: its old record holds anfs/widget-old, which its manifest renamed anfs/widget
   # and ppm upgrade's tidy cleared (no source has it)
-  stack acme sys <<<'packages: [anfs/git, anfs/op]'
+  stack acme sys <<<'packages: [anfs/git, anfs/widget-old]'
   run "$STM" install -y acme/sys </dev/null
   [ "$status" -eq 0 ]
-  stack acme sys <<<'packages: [anfs/git, anfs/1password]'
-  sed -i.bak '/^anfs\/op /d' "$ST/ppm.have"
+  stack acme sys <<<'packages: [anfs/git, anfs/widget]'
+  sed -i.bak '/^anfs\/widget-old /d' "$ST/ppm.have"
   run "$STM" install -y acme/sys </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$(yq -r '[.resources[] | select(.kind == "packages") | .resource] | join(" ")' "$RECORDS/acme/sys.yml")" = "anfs/git anfs/1password" ] ||
+  [ "$(yq -r '[.resources[] | select(.kind == "packages") | .resource] | join(" ")' "$RECORDS/acme/sys.yml")" = "anfs/git anfs/widget" ] ||
     { cat "$RECORDS/acme/sys.yml"; return 1; }
   run "$STM" list </dev/null
   [[ "$output" == *"acme/sys"$'\t'"installed"* ]] || { echo "$output"; return 1; }
   # one still installed keeps its claim, and its place in the record (BACKLOG)
-  stack acme sys <<<'packages: [anfs/1password]'
+  stack acme sys <<<'packages: [anfs/widget]'
   run "$STM" install -y acme/sys </dev/null
   [ "$status" -eq 0 ]
-  [ "$(yq -r '[.resources[] | select(.kind == "packages") | .resource] | join(" ")' "$RECORDS/acme/sys.yml")" = "anfs/git anfs/1password" ]
+  [ "$(yq -r '[.resources[] | select(.kind == "packages") | .resource] | join(" ")' "$RECORDS/acme/sys.yml")" = "anfs/git anfs/widget" ]
 }
 
 @test "install: a stack that takes over what another record still holds records it as not there before" {
@@ -686,26 +686,26 @@ YML
 
 @test "migration: a claimed package no source has any more (gone) is skipped with a warning; the migration completes (anfs-9q1t)" {
   have ppm anfs/git
-  have ppm anfs/op gone
+  have ppm anfs/widget-old gone
   mkdir -p "$RECORDS/rws"
   printf 'stack: rws/backplane
 version: "0.1.0"
 build: false
 resources:
   - { kind: packages, resource: "anfs/git", from: "rws/backplane", before: true }
-  - { kind: packages, resource: "anfs/op", from: "rws/backplane", before: false }
+  - { kind: packages, resource: "anfs/widget-old", from: "rws/backplane", before: false }
 ' > "$RECORDS/rws/backplane.yml"
   run "$STM" install -y acme/base </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"rws/backplane claims anfs/op, which no source has any more: skipped"* ]]
+  [[ "$output" == *"rws/backplane claims anfs/widget-old, which no source has any more: skipped"* ]]
   [[ "$output" != *"not migrated yet"* ]]
   grep -qx "ppm install -y --by stack:rws/backplane --if-missing anfs/git" "$LOG"
-  not grep -q "install.*anfs/op" "$LOG"
+  not grep -q "install.*anfs/widget-old" "$LOG"
   [ "$(yq -r '.claims' "$RECORDS/rws/backplane.yml")" = true ]
   # once: the next run does not migrate it again
   : > "$LOG"
   run "$STM" install -y acme/base </dev/null
-  [[ "$output" != *"anfs/op"* ]]
+  [[ "$output" != *"anfs/widget-old"* ]]
 }
 
 @test "migration: the record is rewritten with claims: true and no before: for packages and skills" {
