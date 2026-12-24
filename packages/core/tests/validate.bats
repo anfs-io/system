@@ -272,6 +272,83 @@ t() {
   [ -z "$(ls -A "$T/tmp" | grep anfs-staged || true)" ]
 }
 
+@test "--at REV: the records as a commit holds them, every one or those named; a commit not there fails" {
+  local r="$T/repo"
+  mkdir -p "$r/widgets/a" "$r/widgets/b"
+  echo 'color: red' > "$r/widgets/a/widget.yml"
+  echo 'color: green' > "$r/widgets/b/widget.yml"
+  git -C "$r" init -q
+  git -C "$r" add -A && git -C "$r" -c user.name=t -c user.email=t@t commit -qm one
+  git -C "$r" tag v1
+  # the work tree and the next commit green: v1's red is what --at v1 sees
+  echo 'color: green' > "$r/widgets/a/widget.yml"
+  git -C "$r" add -A && git -C "$r" -c user.name=t -c user.email=t@t commit -qm two
+  t fake validate widget --at v1 --repo "$r" --json
+  [ "$status" -eq 1 ]
+  [ "$(jq -c '[.[] | [.thing, .status, .file]] | sort' <<< "$output")" = \
+    "[[\"a\",\"fail\",\"$r/widgets/a/widget.yml\"],[\"b\",\"ok\",\"$r/widgets/b/widget.yml\"]]" ]
+  t fake validate widget --at v1 --repo "$r" b --json
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.[] | .thing]' <<< "$output")" = '["b"]' ]
+  t fake validate widget --at HEAD --repo "$r"
+  [ "$status" -eq 0 ]
+  t fake validate widget --at nope --repo "$r"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no such commit"* ]]
+  t fake validate widget --at v1 --staged --repo "$r"
+  [ "$status" -eq 64 ]
+  [ -z "$(ls -A "$T/tmp" | grep anfs-staged || true)" ]
+}
+
+@test "git check pre-commit: each kind's validate --staged, in-process; the rows not ok on stderr, a fail refuses, a warn does not" {
+  local r="$T/repo"
+  mkdir -p "$r/widgets/a" "$r/widgets/b"
+  echo 'color: green' > "$r/widgets/a/widget.yml"
+  echo 'color: green' > "$r/widgets/b/widget.yml"
+  git -C "$r" init -q
+  git -C "$r" add -A && git -C "$r" -c user.name=t -c user.email=t@t commit -qm init
+  cd "$r"
+  # nothing staged, or all ok: nothing said
+  t fake git check pre-commit
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  echo 'color: green ' > widgets/b/widget.yml
+  git add -A
+  t fake git check pre-commit
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  # a warn: said, the commit goes on
+  echo 'color: blue' > widgets/a/widget.yml
+  git add -A
+  t fake git check pre-commit
+  [ "$status" -eq 0 ]
+  [[ "$output" == *THING*RULE*STATUS*DETAIL* && "$output" == *"a "*color*warn* ]] || { echo "$output"; false; }
+  [[ "$output" == *"fake git check pre-commit: "*"1 warn"* ]]
+  # a fail refuses, with its fix as next:
+  echo 'color: red' > widgets/a/widget.yml
+  git add -A
+  t fake git check pre-commit
+  [ "$status" -eq 1 ]
+  [[ "$output" == *color*fail*"red is not allowed"* && "$output" == *"next: fake paint a"* ]] || { echo "$output"; false; }
+  # its manifest deleted alone: the folder is validated (no widget.yml), a removal whole is not
+  git reset -q --hard
+  echo x > widgets/a/other && git add widgets/a/other && git -c user.name=t -c user.email=t@t commit -qm other
+  git rm -q widgets/a/widget.yml
+  t fake git check pre-commit
+  [ "$status" -eq 1 ]
+  [[ "$output" == *widget.yml*fail*"no widget.yml"* ]] || { echo "$output"; false; }
+  git rm -rqf widgets/a
+  t fake git check pre-commit
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  # a tool with a kind and no rules: nothing
+  mkdir -p gadgets/g && echo x > gadgets/g/gadget.yml && git add -A
+  t bare git check pre-commit
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ -z "$(ls -A "$T/tmp" | grep anfs-staged || true)" ]
+}
+
 @test "anfs validate: anfs's settings, then every installed tool's config and installed, each row's tool" {
   # what ppm recorded: fake and bare, installed (their links into the bin)
   mkdir -p "$HOME/.local/state/ppm/installed/test"

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# anfs/core's pre-commit piece (lib/anfs/git-hooks/run runs it; core AGENTS.md, "Git hooks"): the
-# shell snippets' bands, core's layering rule and its ownership ratchet, each only where the repo
-# has what it checks, so a repo with none of them is untouched. A kind's manifest is its tool's
-# check (ppm git check pre-commit: package.yml; the runner calls it), and its version the
-# release's (vrm freeze sets it: anfs-0iq1y), never this piece's.
+# anfs/core's pre-commit piece (lib/anfs/git-hooks/run runs it; core AGENTS.md, "Git hooks"):
+# what no tool owns, and only that: the shell snippets' bands, core's layering rule and its
+# ownership ratchet, rules of a repository as a whole rather than of one kind's records, each only
+# where the repo has what it checks, so a repo with none of them is untouched. A kind's records
+# are its tool's (the runner calls `<tool> git check pre-commit`: its kinds' validate --staged, in
+# the validate group's rows; anfs-g2buy), and a version the release's (vrm freeze sets it:
+# anfs-0iq1y), never this piece's.
 #
 #   bands       a package's shell snippet is in a band, home/.config/<sh|zsh|bash>/<band>/<file>
 #               (ADR anfs-001)

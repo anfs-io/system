@@ -1657,23 +1657,34 @@ one: `anfs source update` sets it on every source that has none (anfs-fzo46: a s
 hooks from its clone or link on), and a repo that is no source sets it itself (`git config
 core.hooksPath ~/.local/lib/anfs-git-hooks`). The runner runs the
 repo's own `.git/hooks/<hook>` first, then each installed tool's checks, `<tool> git check <hook>
-<args>` (the git group, "A tool's records in git"), for the packages whose package.yml lists the
-hook in `meta: {git: {checks: [...]}}` (lib/anfs/git.sh's `anfs_git_checkers`, a cache rebuilt
-when an installed manifest changes; `ANFS_GIT_CHECKERS` in tests): 1 refuses, any other failure
-lets the commit go. Then every package's piece, `~/.local/lib/anfs.d/<package>/hooks/<hook>`
-(`ANFS_HOOKS_PIECES` in tests), but a package's whose tool checked that hook, all of them,
-exiting with the first failure; `git config anfs.hook.<package> off` skips one's check and piece.
-The runner names no tool; each check and piece decides whether it applies, so a repo none applies
-to is untouched. The pieces are going (anfs-0iq1y): what is left of them is below.
+<args>` (the git group, "A tool's records in git"): at pre-commit every tool whose kinds' files
+the index changes (lib/anfs/git.sh's `anfs_git_validators`, from the kinds register, one awk over
+the staged paths, so a commit of no kind's records runs no tool), and at any hook the packages
+whose package.yml lists it in `meta: {git: {checks: [...]}}` (`anfs_git_checkers`, a cache rebuilt
+when an installed manifest changes; `ANFS_GIT_CHECKERS` in tests names them all, the validators
+too): 1 refuses, any other failure lets the commit go. Then every package's piece,
+`~/.local/lib/anfs.d/<package>/hooks/<hook>` (`ANFS_HOOKS_PIECES` in tests), but a package's whose
+package.yml lists that hook, all of them, exiting with the first failure; `git config
+anfs.hook.<package> off` skips one's check and piece. The runner names no tool; each check and
+piece decides whether it applies, so a repo none applies to is untouched.
 
-- `ppm git check pre-commit`: a package the commit touches keeps its package.yml (one deleted
-  alone is refused), and a staged package.yml is a manifest ppm reads (a YAML map, categories a
-  list, description one line).
+A check is a verdict in the validate group's rows (anfs-g2buy, "Is it right"): the rows not ok,
+aligned, on stderr with the counts and `next:` (nothing when all are ok); a `fail` refuses, a
+`warn` lets git go on.
+
+- **pre-commit is core's** (`lib/anfs/validate.sh`'s `anfs_validate_hook`, no tool code): `<tool>
+  git check pre-commit` runs each kind the tool keeps as `validate <noun> --staged` does, in its
+  own process, on the records the index changes (a resource whose manifest is deleted alone too:
+  `ppm validate package` fails it, "no package.yml"; one removed whole is not looked at). ppm's
+  are its packages' manifests (`ppm validate package`: a YAML map, a version, categories a list,
+  description one line). A tool's rules are its `cli_validate_<noun>`; pre-commit's budget is a
+  second, so they stay static.
 - `dsm git check commit-msg`: in a repo a docs store counts (its source or one of its repos, a
   worktree included), a message whose `Dsm-Item:` is in a paragraph above the last is refused
-  (git reads only the last: `git commit --trailer`), one with none gets a warning; merges and
-  fixups are skipped. dsm has no piece.
-- anfs/core's pre-commit piece: a shell snippet is in a band,
+  (`trailer.block`: git reads only the last, `git commit --trailer`), one with none gets a warning
+  (`trailer.none`); merges and fixups are skipped. dsm has no piece.
+- anfs/core's pre-commit piece keeps only what no tool owns, a repository's rules rather than a
+  kind's records, and says so: a shell snippet is in a band,
   where the repo has a `.layering-allow`, its layering check (`tests/layering.sh`;
   `anfs.layering warn|off`, `anfs.layeringCheck`), and where it has an `.ownership-allow`, the
   ownership ratchet (`tests/ownership.sh --cached` on the staged files; `anfs.ownership
@@ -3046,8 +3057,9 @@ Every tool has a `git` group, from cli.sh as it has `--json` (`cli_standard` dec
   its files': the items a commit's trailers name), `cli_git_history_list` (the whole history list,
   the tool's own, its table `CLI_GIT_HISTORY_TABLE` and help `CLI_GIT_HISTORY_HELP`: dsm's, the
   commits of a store's repos and the items each names, which was `dsm commits`), and
-  `cli_git_check_<hook>` (its check at a git hook; listed in its package.yml, `meta: {git:
-  {checks: [pre-commit]}}`, which the hook runner reads: "Git hooks"). `dsm log` is no git
+  `cli_git_check_<hook>` (its check at a git hook but pre-commit, which is core's: its kinds'
+  `validate --staged`; rows through `anfs_finding`; listed in its package.yml, `meta: {git:
+  {checks: [commit-msg]}}`, which the hook runner reads: "Git hooks"). `dsm log` is no git
   command: it writes a line in an item's log.
 - `--at <rev>` (the records as at a commit) is each read's own, where a tool has it (`dsm list
   --at`, `dsm unit list --at`).
@@ -3058,7 +3070,7 @@ Every tool has a `validate` group, from cli.sh as it has `git` (`cli_standard` d
 `lib/anfs/validate.sh` is sourced on first use; anfs-g2buy), read-only:
 
 ```
-<tool> validate <noun> [name...] [--staged] [--repo DIR]   # per kind it keeps, the first the default
+<tool> validate <noun> [name...] [--staged|--at REV] [--repo DIR]   # per kind it keeps, the first the default
 <tool> validate config                                     # its settings: core's rules, no code of its
 <tool> validate installed [name...]                        # what it put on this machine, where it does
 anfs validate                                              # every installed tool's config and installed
@@ -3083,9 +3095,12 @@ anfs validate                                              # every installed too
   `<tool>.local.env` the file does not declare (a typo, a setting gone; fix `<tool> config unset`)
   and one of the tool's prefix set in the environment (over its files; fix `unset`) warn. Never a
   value.
-- **`--staged`** (the hook runner's, at pre-commit): the records git's index changes, checked out
-  of the index into a temp tree and validated there (`anfs_git_staged`, `lib/anfs/git.sh`); a row's
-  path is the repository's. Names and `--staged`: one or the other.
+- **`--staged`** (the hook runner's, at pre-commit: `<tool> git check pre-commit` runs it for each
+  kind): the records git's index changes, checked out of the index into a temp tree and validated
+  there (`anfs_git_tree`, `lib/anfs/git.sh`); a row's path is the repository's. Names and
+  `--staged`: one or the other.
+- **`--at REV`** (the release gate's): the records as a commit holds them (`git archive` into a
+  temp tree), every one or those named; a commit the repository has not fails.
 - **`anfs validate`** runs `validate config` and `validate installed --json` of ppm, stm and every
   installed tool on cli.sh (in parallel, through their commands, never their files), each row its
   `tool`; a tool with its own `validate` (pcm, pmm, wsm, cxm, ovm, until their jobs) is a `skip`.

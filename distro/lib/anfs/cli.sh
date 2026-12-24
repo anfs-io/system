@@ -606,12 +606,14 @@ _cli_validate_subs() {
 
 Each $noun named (a name, <org>/<name>, or its directory: a path), or
 every one; --staged: those git's index changes, as staged (the hook
-runner's). Static: no network, secrets or running services.}"
+runner's); --at: as a commit holds them (for the release gate). Static:
+no network, secrets or running services.}"
     exs=()
     while IFS= read -r ex; do [[ -z "$ex" ]] || exs+=(--example "$ex"); done <<< "${CLI_VALIDATE_EXAMPLES[$noun]:-${CLI_TOOL:-tool} validate $noun --json}"
     cli_cmd "validate $noun" "$help" \
       --arg "${CLI_VALIDATE_ARG[$noun]:-[$noun...]}" "${common[@]}" --opt "--staged: Those the index changes, as staged" \
-      --opt "--repo dir: --staged's repository (default: the current directory)" \
+      --opt "--at rev: As commit rev holds them (a tag, a branch, a sha)" \
+      --opt "--repo dir: --staged's and --at's repository (default: the current directory)" \
       "${exs[@]}" --table "$_CLI_VALIDATE_TABLE" --grant read
     eval "cmd_validate_${noun//-/_}() { _cli_validate kind:$noun \"\$@\"; }"
     [[ -n "${CLI_GROUP_DEFAULT[validate]:-}" ]] || CLI_GROUP_DEFAULT[validate]="$noun"

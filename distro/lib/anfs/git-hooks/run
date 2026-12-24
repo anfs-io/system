@@ -8,16 +8,18 @@
 #   1. the repo's own hook of that name, when it has one (.git/hooks/<hook>, not a .sample):
 #      core.hooksPath would hide it otherwise
 #   2. every installed tool's checks at the hook, `<tool> git check <hook> <args>` (core's git
-#      group, lib/anfs/git.sh), by package name: the packages whose package.yml lists the hook in
-#      meta: {git: {checks: [...]}} (anfs_git_checkers; ppm: pre-commit, dsm: commit-msg), the
-#      tool the package's name. 1 refuses; any other failure (no such tool, a crash) lets the
+#      group, lib/anfs/git.sh), by name: at pre-commit each tool whose kinds' files the index
+#      changes (anfs_git_validators, the kinds register: its check is its kinds' validate
+#      --staged, in the validate group's rows: anfs-g2buy), and at any hook the packages whose
+#      package.yml lists it in meta: {git: {checks: [...]}} (anfs_git_checkers; dsm: commit-msg),
+#      the tool the package's name. 1 refuses; any other failure (no such tool, a crash) lets the
 #      commit go, as a piece that cannot read what it needs does (anfs-0iq1y)
 #   3. every package's piece, ~/.local/lib/anfs.d/<package>/hooks/<hook>, by package name: a
 #      package adds one by linking its anfs.d/<package>/ (core AGENTS.md, "Linking"); the package
 #      root's too (<root>/.local/lib/anfs.d, ANFS_PACKAGE_ROOT: lib/anfs/paths.sh), the home's
 #      first where both have a package
 #
-# A package whose tool checks the hook runs no piece for it: the check took its place. Core names
+# A package whose package.yml lists the hook runs no piece for it: the check took its place. Core names
 # no piece: each decides for itself whether it applies to this repo (a manifest, a
 # .layering-allow, a release that names the repo) and says nothing when it does not. Each gets
 # the hook's arguments, and its stdin (pre-push's refs) as git gave it. All of them run; the hook
@@ -55,7 +57,12 @@ checkers=""
 if [[ -f "$_anfs_lib/git.sh" && -f "$_anfs_lib/paths.sh" ]] && { declare -F anfs_lib_dir >/dev/null || source "$_anfs_lib/paths.sh"; } &&
   source "$_anfs_lib/git.sh" 2>/dev/null; then
   checkers=$(anfs_git_checkers "$hook" 2>/dev/null) || checkers=""
+  # ANFS_GIT_CHECKERS (tests) names every tool that checks, the validators too
+  if [[ "$hook" == pre-commit && -z "${ANFS_GIT_CHECKERS+x}" ]]; then
+    validators=$(anfs_git_validators 2>/dev/null) || validators=""
+  fi
 fi
+validators=${validators:-}
 input=""
 case "$hook" in pre-push|pre-receive|post-rewrite) input=$(cat) ;; esac
 
@@ -77,7 +84,7 @@ while IFS= read -r pkg; do
   r=0
   printf '%s' "$input${input:+$'\n'}" | "$pkg" git check "$hook" "$@" || r=$?
   [[ $r -ne 1 || $rc -ne 0 ]] || rc=1
-done <<< "$checkers"
+done < <(printf '%s\n' "$checkers" "$validators" | awk 'NF && !seen[$0]++')
 
 # by package name across the directories, the first directory's where two have one; none of a
 # package whose tool checked the hook

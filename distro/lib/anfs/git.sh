@@ -15,10 +15,12 @@
 # prints nothing (--json: []) and exits 0. Git is read once a call (one git log, show, diff or
 # status), never once a record; the records are mapped from the paths it lists (awk).
 #
-# VALIDATE --STAGED (the validate group's, lib/anfs/validate.sh; anfs-g2buy): anfs_git_staged
-# <noun> maps the paths git's index changes to the kind's records, as above, and checks each
-# record out of the index into a temp tree (ANFS_GIT_STAGED_TREE; its paths ANFS_GIT_STAGED), so
-# a kind's rules see what is about to be committed, not the work tree.
+# VALIDATE --STAGED AND --AT (the validate group's, lib/anfs/validate.sh; anfs-g2buy): anfs_git_tree
+# <noun> [rev] maps the paths git's index changes (or every path of a commit) to the kind's
+# records, as above, and checks each record out into a temp tree (ANFS_GIT_TREE; its paths
+# ANFS_GIT_RECORDS), so a kind's rules see what is about to be committed, or what a commit held,
+# not the work tree. `git check pre-commit` is those rules at the hook (anfs_validate_hook), and
+# anfs_git_validators the tools whose kinds the index changes (the hook runner's).
 #
 # A RECORD is what a path is of: a resource's name (packages/pcm/... is pcm; a nested kind's
 # directory, spaces/lgat/tech/... is lgat/tech; an entries kind's, the kind), a record kind's file
@@ -53,11 +55,14 @@
 #                                (CLI_GIT_DIFF_TABLE) on stdout (ppm: install, by hand, gone).
 #                                ANFS_GIT_BASE and ANFS_GIT_HEAD are the range
 #   cli_git_diff_end             after the diff's table, its rows in ANFS_GIT_ROWS (ppm's next:)
-#   cli_git_check_<hook>         its check at <hook> (dashes as _: cli_git_check_pre_commit), the
-#                                hook's arguments; its exit status is the check's. Run in the
-#                                repository the hook runs in; a tool lists the hooks it checks in
-#                                its package.yml (meta: {git: {checks: [pre-commit]}}), which the
-#                                hook runner reads (anfs_git_checkers)
+#   cli_git_check_<hook>         its check at a hook other than pre-commit (dashes as _:
+#                                cli_git_check_commit_msg), the hook's arguments; what it finds
+#                                is anfs_finding rows (validate.sh), a fail refusing; a refusal
+#                                with no row, its exit status. Run in the repository the hook runs
+#                                in; a tool lists the hooks it checks in its package.yml (meta:
+#                                {git: {checks: [commit-msg]}}), which the hook runner reads
+#                                (anfs_git_checkers). Pre-commit is core's: each kind's validate
+#                                --staged (cli_validate_<noun>), no hook of the tool's
 #
 # For the hooks: anfs_git_blob_versions (a manifest's version at many commits) and
 # anfs_git_version_cells (history's VERSION and was, from them).
@@ -463,29 +468,38 @@ _anfs_git_status() {
     done | _anfs_git_by_record status | _anfs_git_table "uncommitted changes"
 }
 
-# git check <hook> [arg...]: the tool's cli_git_check_<hook>, else nothing
+# git check <hook> [arg...]: a verdict on the commit, in the validate group's rows (validate.sh's
+# anfs_validate_hook): pre-commit, each kind's validate --staged (core's: no tool code); another
+# hook, the tool's cli_git_check_<hook>, else nothing
 _anfs_git_check() {
-  local hook="$1" fn
+  local hook="$1"
   shift
   [[ "$hook" =~ ^[a-z][a-z-]*$ ]] || cli_usage_err "git check: '$hook' is no git hook (pre-commit, commit-msg, pre-push)"
-  fn="cli_git_check_${hook//-/_}"
-  declare -F "$fn" >/dev/null || return 0
-  "$fn" "$@"
+  [[ "$hook" == pre-commit ]] || declare -F "cli_git_check_${hook//-/_}" >/dev/null || return 0
+  declare -F anfs_validate_hook >/dev/null || source "${BASH_SOURCE[0]%/*}/validate.sh"
+  anfs_validate_hook "$hook" "$@"
 }
 
-# --- validate --staged (lib/anfs/validate.sh) -----------------------------------------------------
+# --- validate --staged and --at (lib/anfs/validate.sh) -------------------------------------------
 
-# The records of kind <noun> (the running tool's) that git's index changes, each whole as the index
-# holds it, in a temp tree: ANFS_GIT_STAGED_TREE (the tree; the caller removes it), ANFS_GIT_STAGED
-# (each record's path in it: a resource's folder, a record's file), ANFS_GIT_DIR (the repository:
-# the current directory's, --repo's when the command has it). Added, changed and renamed records; one
-# the index removes has nothing to validate. A noun no kind of the tool's has: none.
-# Usage: anfs_git_staged <noun>
-anfs_git_staged() {
-  local noun="$1" n kind="" rules="" line d="${CLI_OPT[repo]:-.}"
-  ANFS_GIT_STAGED=() ANFS_GIT_STAGED_TREE=""
+# The records of kind <noun> (the running tool's) as git's index holds them (no <rev>: those the
+# index changes) or as commit <rev> does (every one), each whole, in a temp tree: ANFS_GIT_TREE (the
+# tree; the caller removes it), ANFS_GIT_RECORDS (each record's path in it: a resource's folder, a
+# record's file), ANFS_GIT_DIR (the repository: the current directory's, --repo's when the command
+# has it). The index's: added, changed and renamed records, and a resource whose folder keeps files
+# when one of its own goes (its manifest deleted alone); one removed whole has nothing to
+# validate. [name...]: those records alone (a name, or <org>/<name>: its name). A noun no kind of
+# the tool's has: none.
+# Usage: anfs_git_tree <noun> [<rev>] [name...]
+anfs_git_tree() {
+  local noun="$1" rev="${2:-}" n kind="" rules="" line d="${CLI_OPT[repo]:-.}"
+  shift; (( $# == 0 )) || shift
+  local -a names=("$@")
+  ANFS_GIT_RECORDS=() ANFS_GIT_TREE=""
   ANFS_GIT_DIR=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null) ||
-    anfs_die "validate --staged: $(anfs_display "$(cd "$d" 2>/dev/null && pwd || echo "$d")") is in no git repository"
+    anfs_die "validate: $(anfs_display "$(cd "$d" 2>/dev/null && pwd || echo "$d")") is in no git repository"
+  [[ -z "$rev" ]] || git -C "$ANFS_GIT_DIR" rev-parse -q --verify "$rev^{commit}" >/dev/null ||
+    anfs_die_next "${CLI_TOOL:-anfs} git history list" "validate --at $rev: no such commit in $(anfs_display "$ANFS_GIT_DIR")"
   anfs_kinds_load
   for n in "${ANFS_KINDS[@]}"; do
     [[ "${ANFS_KIND_NOUN[$n]}" == "$noun" && "${ANFS_KIND_TOOL[$n]}" == "${CLI_TOOL:-}" ]] && kind="$n"
@@ -500,30 +514,81 @@ anfs_git_staged() {
   done <<< "$_ANFS_GIT_RULES"
   [[ -n "$rules" ]] || return 0
   local -a roots=() res=()
-  local root r
-  # each staged path's record, and its root: a resource's folder, else the file
-  while IFS=$'\t' read -r r root; do
+  local root r t keep w
+  # each path's record, and its root: a resource's folder, else the file (S TAB path on stdin: A
+  # a path there, D one gone, which counts for a resource only)
+  while IFS=$'\t' read -r t root r; do
     [[ -n "$root" ]] || continue
-    roots+=("$root") res+=("$r")
-  done < <(git -C "$ANFS_GIT_DIR" diff --cached --name-only --diff-filter=ACMR -z 2>/dev/null | tr '\0' '\n' |
+    if (( ${#names[@]} )); then
+      keep=false
+      for w in "${names[@]}"; do [[ "$r" != "$w" && "$r" != "${w#*/}" ]] || keep=true; done
+      $keep || continue
+    fi
+    roots+=("$root") res+=("$t")
+  done < <(_anfs_git_tree_paths "$rev" |
+    ANFS_GIT_RULES_="$rules" awk -F '\t' "$_ANFS_GIT_AWK_RECORD"'
+      BEGIN { loadrules() }
+      { r = record($2); if (r == "" || ($1 == "D" && !res)) next
+        root = res ? substr($2, 1, length(rstrip[RI]) + length(r)) : $2
+        if (!(root in seen)) { seen[root] = 1; print (res ? "d" : "f") "\t" root "\t" r } }')
+  (( ${#roots[@]} )) || return 0
+  ANFS_GIT_TREE=$(mktemp -d "${TMPDIR:-/tmp}/anfs-staged.XXXXXX")
+  ANFS_GIT_TREE=$(cd -P "$ANFS_GIT_TREE" && pwd -P)
+  local i ok=true
+  if [[ -n "$rev" ]]; then
+    git -C "$ANFS_GIT_DIR" archive --format=tar "$rev" -- "${roots[@]}" 2>/dev/null | tar -x -C "$ANFS_GIT_TREE" 2>/dev/null || ok=false
+  else
+    for i in "${!roots[@]}"; do
+      if [[ "${res[$i]}" == d ]]; then
+        git -C "$ANFS_GIT_DIR" ls-files -z -- "${roots[$i]}/"
+      else
+        printf '%s\0' "${roots[$i]}"
+      fi
+    done | git -C "$ANFS_GIT_DIR" checkout-index --prefix="$ANFS_GIT_TREE/" -z --stdin 2>/dev/null || ok=false
+  fi
+  $ok || { rm -rf -- "$ANFS_GIT_TREE"; ANFS_GIT_TREE=""; anfs_die "validate: git could not read ${rev:-the index}"; }
+  # a resource removed whole has no folder in the tree: nothing to validate
+  for root in "${roots[@]}"; do
+    [[ ! -e "$ANFS_GIT_TREE/$root" ]] || ANFS_GIT_RECORDS+=("$ANFS_GIT_TREE/$root")
+  done
+}
+
+# The paths anfs_git_tree maps: S TAB path a line (A: there, D: gone); the index's changes, or every
+# path of <rev>
+_anfs_git_tree_paths() {
+  if [[ -n "$1" ]]; then
+    git -C "$ANFS_GIT_DIR" ls-tree -r --name-only -z "$1" 2>/dev/null | tr '\0' '\n' | sed 's/^/A\t/'
+  else
+    git -C "$ANFS_GIT_DIR" diff --cached --name-only --diff-filter=ACMR -z 2>/dev/null | tr '\0' '\n' | sed 's/^/A\t/'
+    git -C "$ANFS_GIT_DIR" diff --cached --name-only --diff-filter=D -z 2>/dev/null | tr '\0' '\n' | sed 's/^/D\t/'
+  fi
+}
+
+# The installed tools whose kinds' files the index changes, one a line, by name (the pre-commit
+# hook's: lib/anfs/git-hooks/run calls each one's git check pre-commit, so a commit of no tool's
+# records runs none). The kinds register's tools, every one's rules in one awk over the index's
+# paths. Usage: anfs_git_validators
+anfs_git_validators() {
+  local n t rules="" top
+  local -A tools=() kt=()
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
+  anfs_kinds_load 2>/dev/null || return 0
+  for n in "${ANFS_KINDS[@]}"; do
+    t="${ANFS_KIND_TOOL[$n]}"
+    [[ -n "$t" && -z "${tools[$t]:-}" ]] || continue
+    tools[$t]=1
+    ANFS_GIT_PREFIX=""
+    anfs_git_scope "$t" || continue
+    rules+="$_ANFS_GIT_RULES"
+  done
+  for n in "${ANFS_KINDS[@]}"; do kt[$n]="${ANFS_KIND_TOOL[$n]}"; done
+  [[ -n "$rules" ]] || return 0
+  while IFS= read -r n; do
+    [[ -n "$n" && -n "${kt[$n]:-}" ]] && printf '%s\n' "${kt[$n]}"
+  done < <(git -C "$top" diff --cached --name-only --diff-filter=ACMRD -z 2>/dev/null | tr '\0' '\n' |
     ANFS_GIT_RULES_="$rules" awk "$_ANFS_GIT_AWK_RECORD"'
       BEGIN { loadrules() }
-      { r = record($0); if (r == "") next
-        root = res ? substr($0, 1, length(rstrip[RI]) + length(r)) : $0
-        if (!(root in seen)) { seen[root] = 1; print (res ? "d" : "f") "\t" root } }')
-  (( ${#roots[@]} )) || return 0
-  ANFS_GIT_STAGED_TREE=$(mktemp -d "${TMPDIR:-/tmp}/anfs-staged.XXXXXX")
-  ANFS_GIT_STAGED_TREE=$(cd -P "$ANFS_GIT_STAGED_TREE" && pwd -P)
-  local i
-  for i in "${!roots[@]}"; do
-    if [[ "${res[$i]}" == d ]]; then
-      git -C "$ANFS_GIT_DIR" ls-files -z -- "${roots[$i]}/"
-    else
-      printf '%s\0' "${roots[$i]}"
-    fi
-  done | git -C "$ANFS_GIT_DIR" checkout-index --prefix="$ANFS_GIT_STAGED_TREE/" -z --stdin 2>/dev/null ||
-    { rm -rf -- "$ANFS_GIT_STAGED_TREE"; ANFS_GIT_STAGED_TREE=""; anfs_die "validate --staged: git could not read the index"; }
-  for root in "${roots[@]}"; do ANFS_GIT_STAGED+=("$ANFS_GIT_STAGED_TREE/$root"); done
+      { if (record($0) != "" && !(rkind[RI] in hit)) { hit[rkind[RI]] = 1; print rkind[RI] } }') | sort -u
 }
 
 # --- For the tools' hooks ------------------------------------------------------------------------

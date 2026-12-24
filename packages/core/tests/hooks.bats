@@ -115,3 +115,24 @@ commit() {
   commit d d.txt 'd\n'
   [ "$(git log -1 --format=%s)" = d ]
 }
+
+@test "the runner at pre-commit: each tool whose kinds' files the index changes, its git check pre-commit; none for a commit of no kind's" {
+  unset ANFS_GIT_CHECKERS
+  git config core.hooksPath "$RUNNER"
+  # a kind of wtool's (the register: ANFS_KINDS_FILE) and wtool on PATH, saying what it was asked
+  printf 'widgets resource widget wtool widget.yml -- Widgets\n' > "$T/kinds"
+  export ANFS_KINDS_FILE="$T/kinds"
+  printf '#!/bin/sh\necho "$*" >> "%s/asked"\n[ ! -e "%s/fail" ]\n' "$T" "$T" > "$HOME/.local/bin/wtool"
+  chmod +x "$HOME/.local/bin/wtool"
+  export PATH="$HOME/.local/bin:$PATH"
+  commit readme README.md 'r\n'
+  [ ! -e "$T/asked" ]
+  commit widget widgets/x/widget.yml 'color: green\n'
+  [ "$(cat "$T/asked")" = "git check pre-commit" ]
+  # its 1 refuses the commit
+  touch "$T/fail"
+  echo 'color: red' > widgets/x/widget.yml; git add -A
+  run git commit -q -m red
+  [ "$status" -ne 0 ]
+  git -c anfs.hook.wtool=off commit -q -m red
+}

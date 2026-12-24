@@ -4,8 +4,8 @@
 # declares the commands (_cli_validate_declare in cli_standard, the subjects on first use) and
 # sources this on their first run:
 #
-#   <tool> validate [<kind>] [NAME|PATH...] [--staged]   a kind the tool keeps (the kinds register:
-#                                                        its noun), the first the default
+#   <tool> validate [<kind>] [NAME|PATH...] [--staged|--at REV]   a kind the tool keeps (the kinds
+#                                                        register: its noun), the first the default
 #   <tool> validate config                               its settings (core's rules, no tool code)
 #   <tool> validate installed [NAME...]                  what it put here, against its records
 #   anfs validate                                        every installed tool's config and installed
@@ -36,10 +36,18 @@
 # rows say it. Never cached for completion (ANFS_TABLE_NOCACHE): a validate writes nothing.
 #
 # --STAGED (a kind's): what git's index holds, not the work tree. The records of the kind that the
-# index changes (added, changed, renamed: a removed one has nothing to validate), each whole as
-# staged, are put in a temp tree (lib/anfs/git.sh's anfs_git_staged), and the tool's function gets
-# their paths there; a row's thing and file in the tree are said as the repository's. The hook
-# runner's (anfs-0iq1y): `<tool> validate <kind> --staged` at pre-commit.
+# index changes (added, changed, renamed; a resource whose folder keeps files while a file of it
+# goes, its manifest alone too: a removed one has nothing to validate), each whole as staged, are
+# put in a temp tree (lib/anfs/git.sh's anfs_git_tree), and the tool's function gets their paths
+# there; a row's thing and file in the tree are said as the repository's. The hook runner's
+# (anfs-0iq1y): `<tool> git check pre-commit` runs each kind's, in-process (anfs_validate_hook).
+# --AT REV (a kind's): the same, of the records as a commit holds them (every one, or those
+# named): the release gate's (`<tool> validate <kind> --at <tag>`, vrm gate).
+#
+# AT A GIT HOOK (`<tool> git check <hook>`, lib/anfs/git.sh): pre-commit is core's, no tool code:
+# each kind the tool keeps, --staged; another hook is the tool's cli_git_check_<hook>, which says
+# what it found with anfs_finding too. The rows not ok go to stderr, aligned (with the counts and
+# next:), and nothing when all are; exit 1 on a fail (a warn lets git go on).
 #
 # Functions only, the bash floor (lib/anfs/bash.sh). Needs cli.sh, log.sh and table.sh; config.sh
 # and git.sh are sourced when first needed.
@@ -96,16 +104,24 @@ anfs_validate_counts() {
 # Run a subject and say what it found. <subject>: kind:<noun>, config or installed; the command's
 # arguments after it. Usage: anfs_validate_run <subject> [arg...]
 anfs_validate_run() {
-  local subject="$1" fn what
-  shift
   _ANFS_V_ROWS=() _ANFS_V_N=()
+  _anfs_validate_subject "$@"
+  anfs_validate_end "${CLI_TOOL:-} validate $REPLY"
+}
+
+# A subject's rows, added to those found so far; its word for the summary into REPLY
+_anfs_validate_subject() {
+  local subject="$1" fn what n0="${#_ANFS_V_ROWS[@]}"
+  shift
   case "$subject" in
     kind:*)
       what="${subject#kind:}"
       fn="cli_validate_${what//-/_}"
-      if ${CLI_OPT[staged]:-false}; then
-        (( $# == 0 )) || cli_usage_err "validate $what: --staged validates what the index holds: no names too"
-        _anfs_validate_staged "$what" "$fn"
+      if ${CLI_OPT[staged]:-false} || [[ -n "${CLI_OPT[at]:-}" ]]; then
+        ! ${CLI_OPT[staged]:-false} || [[ -z "${CLI_OPT[at]:-}" ]] ||
+          cli_usage_err "validate $what: --staged or --at: the index, or a commit"
+        ! ${CLI_OPT[staged]:-false} || (( $# == 0 )) || cli_usage_err "validate $what: --staged validates what the index holds: no names too"
+        _anfs_validate_tree "$what" "$fn" "${CLI_OPT[at]:-}" "$@"
       elif declare -F "$fn" >/dev/null; then
         "$fn" "$@"
       else
@@ -125,8 +141,39 @@ anfs_validate_run() {
       ;;
     *) echo "anfs_validate_run: '$subject' is not kind:<noun>, config or installed" >&2; return 70 ;;
   esac
-  (( ${#_ANFS_V_ROWS[@]} )) || anfs_finding "${CLI_TOOL:-tool}" "$what" skip "nothing to validate"
-  anfs_validate_end "${CLI_TOOL:-} validate $what"
+  (( ${#_ANFS_V_ROWS[@]} > n0 )) || anfs_finding "${CLI_TOOL:-tool}" "$what" skip "nothing to validate"
+  REPLY="$what"
+}
+
+# At a git hook (lib/anfs/git.sh's git check): pre-commit, each kind the running tool keeps, as the
+# index holds it (the kinds the index changes no record of: no row); another hook, the tool's
+# cli_git_check_<hook> with the hook's arguments. The rows not ok, aligned, to stderr; none when
+# every one is ok. Exit 1 on a fail; a check of the tool's that refuses without a row, its status.
+# Usage: anfs_validate_hook <hook> [arg...]
+anfs_validate_hook() {
+  local hook="$1" fn n rc=0
+  shift
+  _ANFS_V_ROWS=() _ANFS_V_N=()
+  fn="cli_git_check_${hook//-/_}"
+  if declare -F "$fn" >/dev/null; then
+    "$fn" "$@" || rc=$?
+  elif [[ "$hook" == pre-commit ]]; then
+    declare -F anfs_kinds_load >/dev/null || source "${BASH_SOURCE[0]%/*}/kinds.sh"
+    anfs_kinds_load
+    for n in "${ANFS_KINDS[@]}"; do
+      [[ "${ANFS_KIND_TOOL[$n]}" == "${CLI_TOOL:-}" ]] || continue
+      # the rows say it: a rule function's own status is not the check's
+      _anfs_validate_tree "${ANFS_KIND_NOUN[$n]}" "cli_validate_${ANFS_KIND_NOUN[$n]//-/_}" "" --quiet || true
+    done
+  fi
+  if (( ${_ANFS_V_N[fail]:-0} + ${_ANFS_V_N[warn]:-0} )); then
+    CLI_OPT[all]=false CLI_OPT[strict]=false
+    # the group's list, for git check's rows (it declares messages, not a table)
+    CLI_COMMAND="${CLI_COMMAND:-git check}"
+    [[ -n "${CLI_TABLE[$CLI_COMMAND]:-}" ]] || _cli_table_declare "$CLI_COMMAND" "$_CLI_VALIDATE_TABLE"
+    ANFS_TABLE=aligned anfs_validate_end "${CLI_TOOL:-} git check $hook" >&2 || rc=1
+  fi
+  return "$rc"
 }
 
 # Print the rows found, the counts and next: on a terminal; the exit status (0, 1 with a fail, or a
@@ -164,23 +211,29 @@ anfs_validate_end() {
   return "$bad"
 }
 
-# --- --staged ------------------------------------------------------------------------------------
+# --- --staged and --at -------------------------------------------------------------------------
 
-# A kind's records as the index holds them: their paths in a temp tree to <fn>, then the tree gone
-_anfs_validate_staged() {
-  local what="$1" fn="$2" rc=0
-  declare -F anfs_git_staged >/dev/null || source "${BASH_SOURCE[0]%/*}/git.sh"
-  anfs_git_staged "$what" || return
-  if (( ${#ANFS_GIT_STAGED[@]} == 0 )); then
-    anfs_finding "${CLI_TOOL:-tool}" "$what" skip "the index changes no $what"
+# A kind's records as the index (no <rev>) or a commit holds them: their paths in a temp tree to
+# <fn> (with the names given: those alone), then the tree gone. --quiet: no row when there is none
+# (the hook's). Usage: _anfs_validate_tree <noun> <fn> <rev> [--quiet] [name...]
+_anfs_validate_tree() {
+  local what="$1" fn="$2" rev="$3" rc=0 quiet=false where
+  shift 3
+  [[ "${1:-}" != --quiet ]] || { quiet=true; shift; }
+  where="the index changes"
+  [[ -z "$rev" ]] || where="$rev holds"
+  declare -F anfs_git_tree >/dev/null || source "${BASH_SOURCE[0]%/*}/git.sh"
+  anfs_git_tree "$what" "$rev" "$@" || return
+  if (( ${#ANFS_GIT_RECORDS[@]} == 0 )); then
+    $quiet || anfs_finding "${CLI_TOOL:-tool}" "$what" skip "$where no $what${1:+ named $*}"
   elif ! declare -F "$fn" >/dev/null; then
-    anfs_finding "${CLI_TOOL:-tool}" "$what" skip "no rules for a $what yet ($fn)"
+    $quiet || anfs_finding "${CLI_TOOL:-tool}" "$what" skip "no rules for a $what yet ($fn)"
   else
-    ANFS_VALIDATE_TREE="$ANFS_GIT_STAGED_TREE" ANFS_VALIDATE_REAL="$ANFS_GIT_DIR"
-    "$fn" "${ANFS_GIT_STAGED[@]}" || rc=$?
+    ANFS_VALIDATE_TREE="$ANFS_GIT_TREE" ANFS_VALIDATE_REAL="$ANFS_GIT_DIR"
+    "$fn" "${ANFS_GIT_RECORDS[@]}" || rc=$?
     ANFS_VALIDATE_TREE="" ANFS_VALIDATE_REAL=""
   fi
-  [[ -z "$ANFS_GIT_STAGED_TREE" ]] || rm -rf -- "$ANFS_GIT_STAGED_TREE"
+  [[ -z "$ANFS_GIT_TREE" ]] || rm -rf -- "$ANFS_GIT_TREE"
   return "$rc"
 }
 
