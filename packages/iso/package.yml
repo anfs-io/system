@@ -3,7 +3,7 @@ author: rjayroach
 description: "iso: the ISO catalog and the store pmm and other tools share"
 # The iso command (anfs-x11ls: its own package, no longer anfs/anfs's), on core's lib/anfs/iso.sh,
 # which pmm and other tools source too; they depend on this package so the catalog's commands are
-# there where the store is used. Its completion and iso src cd (sh/20-tools/iso.sh).
+# there where the store is used. Its completion and iso source cd (sh/20-tools/iso.sh).
 depends: [anfs/core]
 # iso (~/.local/bin/iso, ~/.config/iso/iso.env) moved here from anfs/anfs (anfs-x11ls): a host with
 # anfs/anfs's links has them taken over and off anfs/anfs's tracker (those paths only)
@@ -17,3 +17,7 @@ meta:
   keeps: {state: [iso]}
   kinds:
     - {name: isos, manifest: isos.yml, entries: true, order: 70, summary: "ISOs: the catalog and the store"}
+    # the state its commands name (anfs-gptfs Q8: every noun a kind): the catalog the entries
+    # make, layered over the sources; the catalog files it is read from
+    - {name: iso-catalog, class: state, noun: catalog}
+    - {name: iso-sources, class: state, noun: source}

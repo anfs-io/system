@@ -5,8 +5,9 @@
 # ~/.cache/anfs/isos (ANFS_ISO_HOME). pmm boots machines from it (media:), a stick writer copies it
 # to a disk; both call the library, so this is the one command for it.
 #
-#   iso ls | pull | rm | path | prune | add | update | show     the store, and what fills it
-#   iso catalog ls | rm | sources                               the catalog
+#   iso ls | pull | rm | path | prune                            the store, and what fills it
+#   iso catalog ls | show | create | rm | pull                   the catalog
+#   iso source ls | path | cd                                    where the catalog comes from
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
@@ -40,11 +41,17 @@ anfs_gitsrc_env
 export ANFS_ISO_ARCH="${ANFS_ISO_ARCH:-$ISO_ARCH}"
 
 CLI_TOOL=iso
+CLI_NOUN=iso
 CLI_DESCRIPTION="ISOs: the catalog of installers, and the store they are downloaded into"
 CLI_COMMON="list pull path catalog"
 # On a terminal a list too wide is cut in FILE, the long one (lib/anfs/table.sh)
 ANFS_TABLE_FLEX=FILE
-anfs_iso_cli
+# its commands: lib/iso/cli.sh, beside this file, or the installed package's
+ISO_LIB="${BASH_SOURCE[0]%/bin/iso}/lib/iso"
+[[ "$ISO_LIB" != "${BASH_SOURCE[0]}/lib/iso" && -f "$ISO_LIB/cli.sh" ]] || ISO_LIB="$(anfs_lib_dir iso)"
+# shellcheck source=/dev/null
+source "$ISO_LIB/cli.sh"
+iso_cli
 ! declare -F anfs_config_declare >/dev/null || anfs_config_declare
 cli_standard
 

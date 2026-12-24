@@ -945,12 +945,12 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   (`lib/anfs/iso.sh`, whose functions pmm and ventoy call): `iso pull` fetches ahead of time what a machine's
   `media:` or a build would otherwise fetch when it needs it (`iso ls` lists what is there,
   `iso catalog ls` the catalog). An argument is an id, `<source>/<id>`, a file name (which says
-  its architecture), `<id>@<version>` or a glob; `iso src cd [source|id]` goes to a catalog
-  (`iso src path`), and `iso remove` and
+  its architecture), `<id>@<version>` or a glob; `iso source cd [source|id]` goes to a catalog
+  (`iso source path`), and `iso remove` and
   `iso prune` are what deletes ISOs (`image prune` does not). An image names its ISO as a
   release (`iso: {arm64: debian-netinst@13.7.0}`) that its entry in core's `isos/isos.yml` pins
   (`releases:`, the sum per arch: part of the build's key, found with no network), so a build's
-  ISO is never a stray to `prune` however new the release `iso catalog update` finds. Media in the resource boot after the disk, so an empty disk falls through
+  ISO is never a stray to `prune` however new the release `iso catalog pull` finds. Media in the resource boot after the disk, so an empty disk falls through
   to the installer and what it installs boots from then on; `pmm up --media` is for one run and
   boots first. A machine with media and no `image:` is blank: an empty disk (`disk:`, 20G), no
   build, no hold, no login, so `up` does not wait for ssh and `shell` refuses. `pmm up --gui`
@@ -2477,7 +2477,7 @@ person declared.
 
 | Kind | Holds | Where | Examples |
 | --- | --- | --- | --- |
-| CONFIG | what the person declares: by hand, or by an explicit `set`/`add` command; **never** as a side effect of another command or an install. Also what a package links there (a declaration in a repo) and the local resource directories | `$XDG_CONFIG_HOME/<tool>` (`<TOOL>_CONFIG_HOME`) | `<tool>.env` (linked), `<tool>.local.env` (`config set`), `machine.yml` (`anfs organization create`), `isos.yml` (`iso catalog add`), pcm's `containers/` and pmm's `machines/` (the `local` source, like Quadlet's `~/.config/containers/systemd`) |
+| CONFIG | what the person declares: by hand, or by an explicit `set`/`add` command; **never** as a side effect of another command or an install. Also what a package links there (a declaration in a repo) and the local resource directories | `$XDG_CONFIG_HOME/<tool>` (`<TOOL>_CONFIG_HOME`) | `<tool>.env` (linked), `<tool>.local.env` (`config set`), `machine.yml` (`anfs organization create`), `isos.yml` (`iso catalog create`), pcm's `containers/` and pmm's `machines/` (the `local` source, like Quadlet's `~/.config/containers/systemd`) |
 | STATE | what a tool records about what it did | `$XDG_STATE_HOME/<tool>` | trackers, stack records, backups, a machine's run (`run/<name>/`, its pid with it), pmm's `ssh_config`, pcm's `containers/<name>/state.env` (a fetched tunnel token, the shared postgres's generated role passwords), pmm's `installs/<image>/` (what an installer kind generates: an admin password), the event log, the reports' records and the interaction candidates (`anfs/events/`, `anfs/reports/`, `anfs/interactions/`), the test runs' history (`anfs/tests/<YYYY-MM>.jsonl`, Testing), anfsd's runs (`anfsd/runs/<run id>/`) |
 | DATA | content a tool manages | `$XDG_DATA_HOME/<tool>` | sources, volumes, disks, builds, keys, ruby's `default-gems` (a list packages add to) |
 | CACHE | what can be rebuilt | `$XDG_CACHE_HOME/<tool>` | compose overrides, ISOs, update stamps |
@@ -3109,9 +3109,9 @@ The keys, which are the interface:
 | `anfs source list` | `source` (its id, `<org>/<label>`), `status` (a clone's state, below; `local`: not a git repo; `missing`), `branch` (null: detached, or not a clone), `ahead`, `behind` (commits HEAD lacks that its upstream has; both as of the last fetch, numbers, as `source show`'s, null: no upstream or not a clone), `fetched_ago` (`3h ago`; null: never known), `resolve`, `priority` (its organisation's), then `--json` only (and `--columns`): `url` (the clone's `origin`; a linked source's target; the list's URL when it is not cloned), `layer` (`default`, `org`, `machine`), `organization`, `origin`, `clone` (a boolean), `ui` (a boolean, its organisation's), `provides` (a list), `upstream` (`origin/main`), `fetched` (ISO 8601 UTC: git's FETCH_HEAD, or `source pull`'s last clone or pull, the later), `path` (the source's directory), `ref` (null: none). The terminal's columns are where each stands, in 80 columns; the long values are `anfs source show`'s. `--fetch` fetches every clone first (linked ones too; with patterns, those they match), all at once, and pulls nothing: a fetch that fails is a warning (`<source>: fetch failed: <git's line>`) and exit 1, the list still printed. It is a flag of the read commands, not a verb: `source pull` pulls (moves the branch, skips a dirty clone, never drops a commit: "Syncing a source"), a fetch moves only the remote-tracking refs, so it is safe on a working copy |
 | `anfs source push`, `wsm repo push` | `source` / `repository` (as the tool's list names it), `status` (`pushed N`, `pushed N (uncommitted changes left)`, `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`; `-n`: `would push N`), `branch`, `upstream` (null: none), `commits` (ahead of the upstream), `error` (git's first error line when rejected) (the last two `--json` only). Exit 1 when one was not pushed (`up to date` is not a failure). `lib/anfs/repo.sh`'s `anfs_repo_push_cli` is both commands: names (resolved before anything is pushed) or `--all` (every one ahead), neither is a usage error that lists the ones ahead. A push a pre-push hook refused is `rejected`, never pushed again |
 | `iso list [pattern...] [--status=…]` (the store; the same columns as `iso catalog list`) | `iso` (`<source>/<id>`, as `ppm list`'s `package`: the id whose entry names the file, its source the catalog whose entry counts, `local` for yours; one row for each that does; else the one it was fetched for, from `<file>.id`, or one whose `file:` template it fits; null: none), `architecture` (the entry's, else what the file name says; null: neither), `version` (null: an entry with none), `status` (`verified`: its sum recorded; `unverified`; `outdated`: a release its entry has moved on from; `unlisted`: no entry names it; `unknown`: a catalog cannot be read; `partial`: a download not finished), `file`, `size` (bytes in JSON) |
-| `iso catalog list [--status S] [--missing]` (the catalog) | `iso` (`<source>/<id>`: the entry's id, one namespace across catalogs, and the source whose catalog defines it; `local`: yours), `status` (`present`, `missing`, `unverified`: there, with no recorded sum; `invalid`: the entry's file name is missing or has a `/`; `unresolved`: a product no `iso catalog update` has found a release of), `architecture` (one row per entry and architecture; a product's pinned releases a row each too), `version` (the release: a product's newest found, a pinned one, a fixed entry's `version:`), `file`, `size` (bytes in JSON), `name`, `catalog` (the `isos.yml` that defines the entry) |
-| `iso src ls` | `source` (`local`: yours, `~/.config/anfs/isos.yml`, first; then each source's id, in priority order), `catalog` (the file), `entries` (how many), `status` (`ok`, `unreadable`: not a list of entries with ids, so they count for nothing; `none yet`: yours before `iso catalog add`) |
-| `iso catalog update` | `iso`, `status` (`new`, `updated`, `same`, `failed`: the last release found is kept), `architecture`, `version`, `was` (the version before; null: unchanged or new), `file` |
+| `iso catalog list [--status S] [--missing]` (the catalog) | `iso` (`<source>/<id>`: the entry's id, one namespace across catalogs, and the source whose catalog defines it; `local`: yours), `status` (`present`, `missing`, `unverified`: there, with no recorded sum; `invalid`: the entry's file name is missing or has a `/`; `unresolved`: a product no `iso catalog pull` has found a release of), `architecture` (one row per entry and architecture; a product's pinned releases a row each too), `version` (the release: a product's newest found, a pinned one, a fixed entry's `version:`), `file`, `size` (bytes in JSON), `name`, `catalog` (the `isos.yml` that defines the entry) |
+| `iso source ls` | `source` (`local`: yours, `~/.config/anfs/isos.yml`, first; then each source's id, in priority order), `catalog` (the file), `entries` (how many), `status` (`ok`, `unreadable`: not a list of entries with ids, so they count for nothing; `none yet`: yours before `iso catalog create`) |
+| `iso catalog pull` | `iso`, `status` (`new`, `updated`, `same`, `failed`: the last release found is kept), `architecture`, `version`, `was` (the version before; null: unchanged or new), `file` |
 | `anfs callback list` | `tool`, `listener`, `status`, `handler`, `on` (the callbacks it hears, comma-separated; null: every one) |
 | `<tool> config list` | `name`, `value` (the effective value; null: empty), `from` (`env`, `local`, `shipped`, `default`), `file` (the file it is from; the shipped one for `default`; null for `env`); with `anfs config list --all` a leading `tool` |
 | `wsm id create` | `space`, `status` (`new`, `kept`, `invalid id`, `not written`), `id` |
@@ -5499,11 +5499,11 @@ distro/lib/anfs/     what every tool sources
                # mirrors, sha256 or the publisher's checksum file), and the catalog layered over the
                # sources (isos/isos.yml, ~/.config/anfs/isos.yml first): anfs_iso_ids, anfs_iso_fetch_id.
                # pmm (its images pin a sha256; media:) and stack's ventoy use it.
-               # anfs_iso_cli declares the `iso` group, written once here (cmd_iso_*, complete_iso):
-               # list (the store; -c the catalog), catalogs, update, show, pull (alias get), add <url|file>,
-               # remove (files; -c entries of your own), path, prune. -c is the catalog's,
-               # as git branch -r and pacman -S; an argument is an id, a file name or a glob.
-               # A product entry finds its releases (find:, iso catalog update; the newest kept in
+               # The `iso` tool's commands are cmd_iso_* here (and complete_iso), declared by
+               # anfs/iso's lib/iso/cli.sh: list, pull, remove, path, prune (the store); catalog
+               # list|show|create|remove|pull; source list|path|cd. An argument is an id, a file
+               # name or a glob.
+               # A product entry finds its releases (find:, iso catalog pull; the newest kept in
                # ~/.cache/anfs/iso-releases.tsv); <id>@<version> is one release, --arch or
                # ANFS_ISO_ARCH its architecture (anfs_iso_release, anfs_iso_names_of, _adopt).
                # bin/iso is the one tool that calls it; pmm and stack's ventoy call the library's

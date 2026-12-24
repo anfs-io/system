@@ -38,5 +38,5 @@ this one's do. Its own `provision/` runs on top, and nothing here runs again.
 
 To change this image for yourself without forking it, give a higher-priority source an image of
 the same name that is `from: debian-13` (`pmm image create debian-13 --from debian-13`). A newer
-cloud image is a new release in `isos/isos.yml` (`iso catalog update debian-13-generic`, then
+cloud image is a new release in `isos/isos.yml` (`iso catalog pull debian-13-generic`, then
 its sums pinned) and `cloud_image:` pointed at it.

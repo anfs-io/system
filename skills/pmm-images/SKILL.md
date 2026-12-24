@@ -118,7 +118,7 @@ timeouts: {install: 3600, ssh: 600}
 
 `iso.<arch>` is a **release in the ISO catalog** (`<id>@<version>`), not a URL. The catalog
 is `isos/isos.yml` in each source, with `~/.config/anfs/isos.yml` first; `iso catalog ls` shows it.
-Most entries are products that find their releases (`find:`, `iso catalog update`); an image names
+Most entries are products that find their releases (`find:`, `iso catalog pull`); an image names
 one its entry **pins**, with the sum per architecture:
 
 ```yaml
@@ -144,7 +144,7 @@ A cloud image is named the same way (`cloud_image.<arch>: <id>@<version>`), from
 catalog: core's `debian-13-generic` (Debian publishes only SHA512SUMS, so its sha256 are
 pinned by hand after checking against them) and `fedora-cloud-base`. A newer cloud image is a
 new release pinned under `releases:` and `cloud_image:` pointed at it.
-`iso catalog add <url> --id <id> --sha256 <hex>` adds such an entry to your own catalog;
+`iso catalog create <url> --id <id> --sha256 <hex>` adds such an entry to your own catalog;
 `iso pull <id>@<version>` downloads ahead of a build. To use a mirror, repeat the id in
 `~/.config/anfs/isos.yml` with another `url` and the same `releases:`.
 

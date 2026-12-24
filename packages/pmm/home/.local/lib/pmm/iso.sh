@@ -20,7 +20,7 @@ img_iso_id() {
 iso_sha256() {
   local sum
   ANFS_ISO_OFFLINE=true anfs_iso_release --offline ${2:+--arch "$2"} "$1" 2>/dev/null || return 0
-  # a pinned sum only: a product's newest, found by iso catalog update, may change under the same name
+  # a pinned sum only: a product's newest, found by iso catalog pull, may change under the same name
   if _anfs_iso_is_product "$1"; then
     _anfs_iso_pinned "${1%%@*}" "${ANFS_ISO_R[version]}" "${ANFS_ISO_R[arch]}" >/dev/null 2>&1 || return 0
   fi

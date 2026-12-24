@@ -13,7 +13,7 @@
 _validate_iso() {
   local id="$1" arch="$2" iso
   if [[ "$(yq -r ".iso.$arch | tag" "$(img_yml "$id")" 2>/dev/null)" == "!!map" ]]; then
-    _v_err "iso.$arch: an inline url and sha256 are gone; name a release in the ISO catalog (iso: {$arch: <id>@<version>}; iso catalog ls, iso catalog add)"
+    _v_err "iso.$arch: an inline url and sha256 are gone; name a release in the ISO catalog (iso: {$arch: <id>@<version>}; iso catalog ls, iso catalog create)"
     return 0
   fi
   iso=$(img_iso_id "$id" "$arch")

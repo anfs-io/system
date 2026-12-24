@@ -130,7 +130,7 @@ scripts: {defaults: false}')"
     [[ "$(iso_sha256 "$(img_cloud_id "core/$i" "$a")" "$a")" =~ ^[0-9a-f]{64}$ ]]
   done; done
   [ "$(iso_sha256 debian-netinst@13.7.0 amd64)" = a7ef94ac2fb9a7fec454552abd629b7cc9d5155c886165a45649f5ce6167e355 ]
-  # a release it does not pin has no sum here, whatever iso catalog update found
+  # a release it does not pin has no sum here, whatever iso catalog pull found
   [ -z "$(iso_sha256 debian-netinst amd64)" ]
 }
 
