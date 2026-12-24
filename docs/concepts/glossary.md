@@ -401,6 +401,14 @@ roles in its `space.yml` (`agents:`), and its rules say which events wake each.
 
 - See: [Overview](../architecture/overview.md#agents)
 
+### coordinator
+
+The default role, the one every space has: it handles what arrives for the space, its events and
+its messages, and is your first point of contact. One agent session holds it at a time (its lease).
+
+- Avoid: owner agent, interactive coordinator, the coordinator of <organisation> (say the anfs space's coordinator)
+- See: [Overview](../architecture/overview.md#agents)
+
 ### dispatch
 
 An event starting an agent by itself, as a space's rules say, with what it changes waiting for
