@@ -11,6 +11,6 @@ meta:
   layer: agents
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
   keeps: {state: [anfsd]}
-  # ppm changed lists it as by hand after a merge, not as an install (anfs-cmkek)
+  # ppm git diff lists it as by hand after a merge, not as an install (anfs-cmkek)
   install:
     by_hand: "installing it restarts anfsd, the bus the agents run under: the person installs it"

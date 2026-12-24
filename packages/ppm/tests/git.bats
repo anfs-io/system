@@ -1,10 +1,15 @@
 #!/usr/bin/env bats
-# ppm changed <repo> <base>..<head>: the installed packages a source's commit range touches
-# (anfs-cmkek): install, by hand (meta.install.by_hand), gone; only installed ones (a seed is
-# not); the source by its name, its organisation or a directory in a worktree of its clone; the
-# merge-base diff (a change taken back is none); the range's and the repo's errors. ppm's libs
-# and anfs's are sourced from this clone; HOME, the sources and the trackers are the test's.
-# Run: bats packages/ppm/tests/changed.bats
+# ppm's part of the git group (lib/ppm/git.sh on lib/anfs/git.sh, anfs-0iq1y):
+#   git diff [--repo <repo>] <base>..<head>: the installed packages a source's commit range touches
+#   (anfs-cmkek, once ppm changed): install, by hand (meta.install.by_hand), gone; only installed
+#   ones (a seed is not); the source by its name, its organisation or a directory in a worktree
+#   of its clone; the merge-base diff (a change taken back is none); the range's and the repo's
+#   errors
+#   git history list: VERSION, each package's version at the commit, and was, its parent's
+#   git history show: a package's version change as its summary
+#   git check pre-commit: a staged package.yml that is no manifest ppm reads is refused
+# ppm's libs and anfs's are sourced from this clone; HOME, the sources and the trackers are the
+# test's. Run: bats packages/ppm/tests/git.bats
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -39,7 +44,7 @@ setup() {
   export ANFS_LOG=off
   CLI_TOOL=ppm
   source "$lib/sources.sh"
-  source "$lib/changed.sh"
+  source "$lib/git.sh"
   collect_repos() {
     anfs_sources packages
     REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
@@ -47,8 +52,9 @@ setup() {
   }
   PPM_INSTALLED_DIR="$HOME/.local/state/ppm/installed"
   mkdir -p "$PPM_INSTALLED_DIR"
-  cli_cmd changed "The installed packages a range touches" --arg "repo" --arg "range" \
-    --table "PACKAGE:package STATUS:status NOTE:note :source :files#"
+  # the register (core's kinds: packages is ppm's), loaded before any tracker is there
+  anfs_kinds_load
+  cli_standard
 
   K="$ANFS_SOURCES_HOME/anfs/kernel"
   mkdir -p "$K/packages" "$ANFS_SOURCES_HOME/anfs/anfs/packages" "$ANFS_SOURCES_HOME/user/anfs/packages"
@@ -75,12 +81,13 @@ installed() {
   echo 'version: "1.0.0"' > "$PPM_INSTALLED_DIR/$1/$2.yml"
 }
 
-changed() { cli_run changed "$@"; }
+changed() { local repo="$1"; shift; cli_run "git diff" --repo "$repo" "$@"; }
+history() { cli_run "git history list" "$@"; }
 
 # commit <message>: what the working tree holds, on the branch checked out
 commit() { git -C "$K" add -A && git -C "$K" commit -qm "$1"; }
 
-@test "changed: each installed package the range touches; install, by hand, gone; a seed and the rest left out" {
+@test "diff: each installed package the range touches; install, by hand, gone; a seed and the rest left out" {
   echo 2 > "$K/packages/pcm/home/f"
   echo 2 > "$K/packages/pcm/home/g"
   echo 2 > "$K/packages/anfsd/home/f"
@@ -96,7 +103,7 @@ commit() { git -C "$K" add -A && git -C "$K" commit -qm "$1"; }
   [ "${#lines[@]}" -eq 3 ]
 }
 
-@test "changed: --json has the source and the number of paths changed" {
+@test "diff: --json has the source and the number of paths changed" {
   echo 2 > "$K/packages/pcm/home/f"
   echo 2 > "$K/packages/pcm/home/g"
   commit change
@@ -105,7 +112,7 @@ commit() { git -C "$K" add -A && git -C "$K" commit -qm "$1"; }
   [ "$(jq -c . <<< "$output")" = '[{"package":"anfs/pcm","status":"install","note":null,"source":"anfs/kernel","files":2}]' ]
 }
 
-@test "changed: a directory in a worktree of the clone is its source; its branch's range" {
+@test "diff: a directory in a worktree of the clone is its source; its branch's range" {
   git -C "$K" worktree add -q -b job "$T/wt" main
   echo 2 > "$T/wt/packages/pcm/home/f"
   git -C "$T/wt" commit -qam job
@@ -117,7 +124,7 @@ commit() { git -C "$K" add -A && git -C "$K" commit -qm "$1"; }
   [ "$output" = $'anfs/pcm\tinstall\t-' ]
 }
 
-@test "changed: what head changes since the merge base: a change taken back, or main's own, is none" {
+@test "diff: what head changes since the merge base: a change taken back, or main's own, is none" {
   git -C "$K" checkout -q -b job
   echo 2 > "$K/packages/pcm/home/f"
   commit there
@@ -131,7 +138,7 @@ commit() { git -C "$K" add -A && git -C "$K" commit -qm "$1"; }
   [[ "$output" == *"anfs/kernel main..job changes no installed package"* ]]
 }
 
-@test "changed: an organisation alone is its default source" {
+@test "diff: an organisation alone is its default source" {
   git -C "$ANFS_SOURCES_HOME/user/anfs" init -q -b main
   mkdir -p "$ANFS_SOURCES_HOME/user/anfs/packages/pcm"
   echo "version: 1.0.0" > "$ANFS_SOURCES_HOME/user/anfs/packages/pcm/package.yml"
@@ -145,7 +152,7 @@ commit() { git -C "$K" add -A && git -C "$K" commit -qm "$1"; }
   [ "$output" = $'user/pcm\tinstall\t-' ]
 }
 
-@test "changed: a range that is not <base>..<head> is a usage error" {
+@test "diff: a range that is not <base>..<head> is a usage error" {
   run changed anfs/kernel main
   [ "$status" -eq 64 ]
   [[ "$output" == *"the range is <base>..<head>"* ]]
@@ -153,7 +160,7 @@ commit() { git -C "$K" add -A && git -C "$K" commit -qm "$1"; }
   [ "$status" -eq 64 ]
 }
 
-@test "changed: a commit the source has not, a directory in no source's clone, a name no source has" {
+@test "diff: a commit the source has not, a directory in no source's clone, a name no source has" {
   run changed anfs/kernel nope..main
   [ "$status" -eq 1 ]
   [[ "$output" == *"anfs/kernel has no commit 'nope'"* ]]
@@ -165,4 +172,67 @@ commit() { git -C "$K" add -A && git -C "$K" commit -qm "$1"; }
   run changed nobody/here a..b
   [ "$status" -eq 1 ]
   [[ "$output" == *"'nobody/here' is no source that holds packages"* ]]
+}
+
+@test "history: VERSION, each package's version at the commit; was, its parent's; - for none" {
+  echo "version: 1.1.0" > "$K/packages/pcm/package.yml"
+  echo 2 > "$K/packages/tsm/home/f"
+  commit "pcm 1.1.0"
+  mkdir -p "$K/packages/new"
+  echo "version: 0.1.0" > "$K/packages/new/package.yml"
+  echo y > "$K/README.md"
+  commit "new"
+  cd "$K"
+  ANFS_JSON=1 run history
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.[] | [.subject, .records, .versions, .was]]' <<< "$output")" = \
+    '[["new",["new"],["0.1.0"],["-"]],["pcm 1.1.0",["pcm","tsm"],["1.1.0","1.0.0"],["1.0.0","1.0.0"]],["base",["anfsd","gone","pcm","tsm"],["1.0.0","1.0.0","1.0.0","1.0.0"],["-","-","-","-"]]]' ]
+  # a package's own history; the README is no package's
+  ANFS_TABLE=tsv run history pcm
+  [ "${#lines[@]}" -eq 2 ]
+  [[ "${lines[0]}" == *$'\tpcm 1.1.0\tpcm\t1.1.0' ]]
+}
+
+@test "history: one git log for the list, one cat-file pair for the versions, not one a commit" {
+  local i
+  for i in 1 2 3 4 5; do echo "version: 1.0.$i" > "$K/packages/pcm/package.yml"; commit "pcm $i"; done
+  mkdir -p "$T/bin"
+  printf '#!/usr/bin/env bash\necho "$*" >> %q\nexec %q "$@"\n' "$T/git.log" "$(command -v git)" > "$T/bin/git"
+  chmod +x "$T/bin/git"
+  cd "$K"
+  PATH="$T/bin:$PATH" ANFS_JSON=1 run history
+  [ "$status" -eq 0 ]
+  [ "$(jq length <<< "$output")" -eq 6 ]
+  [ "$(grep -c ' log ' "$T/git.log")" -eq 1 ]
+  [ "$(grep -c 'cat-file' "$T/git.log")" -eq 2 ]
+}
+
+@test "history show: a package's summary is its version's change, else how many files" {
+  echo "version: 1.1.0" > "$K/packages/pcm/package.yml"
+  echo 2 > "$K/packages/tsm/home/f"
+  commit "pcm 1.1.0"
+  cd "$K"
+  ANFS_JSON=1 run cli_run "git history show" HEAD
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.records' <<< "$output")" = \
+    '[{"record":"pcm","status":"changed","summary":"version 1.0.0 → 1.1.0"},{"record":"tsm","status":"changed","summary":"1 file"}]' ]
+}
+
+@test "check pre-commit: a staged package.yml that is no manifest ppm reads is refused; the rest pass" {
+  cd "$K"
+  run cli_run "git check" pre-commit
+  [ "$status" -eq 0 ]
+  printf 'version: 1.0.0\ndescription: "two\\nlines"\n' > packages/pcm/package.yml
+  git add packages/pcm/package.yml
+  run cli_run "git check" pre-commit
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"packages/pcm/package.yml (a YAML map"* ]]
+  printf 'version: 1.0.0\ncategories: [a]\n' > packages/pcm/package.yml
+  git add packages/pcm/package.yml
+  run cli_run "git check" pre-commit
+  [ "$status" -eq 0 ]
+  # no check of its at another hook
+  run cli_run "git check" commit-msg x
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
 }

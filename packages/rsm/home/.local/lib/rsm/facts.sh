@@ -8,7 +8,7 @@
 #             owner (an open item with needs: person); the items open
 #   evidence  each repo's commits in the window (its default branch): grouped by the items their
 #             trailers name (dsm commits), else inferred from the message or the files;
-#             version bumps (package.yml, stack.yml); branches not merged; and, for the
+#             version bumps (ppm's and stm's git history list); branches not merged; and, for the
 #             reconcile, every commit that names an item done in the window, whenever it was made
 #   events    the event log's (anfs event ls) in the window
 #
@@ -206,12 +206,12 @@ _rs_repo_facts() {
   if [[ ${#range[@]} -gt 0 ]]; then
     git -C "$dir" log --no-merges "${range[@]}" --no-color \
       --format='%x1e%H%x1f%h%x1f%ct%x1f%an%x1f%s%x1f%b%x1f' --name-only > "$out.log" 2>/dev/null || : > "$out.log"
-    versions=$(git -C "$dir" log --no-merges "${range[@]}" --no-color --no-ext-diff \
-      --no-renames -U0 -p --format='%x1e%H%x1f%ct' -- '*package.yml' '*stack.yml' 2>/dev/null | awk "$_RS_AWK_VERSIONS" |
-      jq -Rn --arg repo "$label" --argjson s "$lo" --argjson e "$hi" '[inputs | split("\t") |
-        select((.[1]|tonumber) >= $s and (.[1]|tonumber) < $e) |
-        {repo:$repo, sha:.[0][0:7], file:.[2], package:(.[2] | if test("^stacks/") then sub("/stack.yml$";"") else (split("/") | .[-2] // .[0]) end),
-         from:(if .[3] == "" then null else .[3] end), to:.[4]}] | reverse')
+    # the version bumps: ppm's and stm's history of the packages and stacks, each record's version
+    # at the commit and its parent's (their git history list; anfs-y7xwg, anfs-3l4nz)
+    _rs_history ppm "$dir" "${range[0]}" > "$out.ppm-history"
+    _rs_history stm "$dir" "${range[0]}" > "$out.stm-history"
+    versions=$(jq -n --arg repo "$label" --argjson s "$lo" --argjson e "$hi" \
+      --slurpfile p "$out.ppm-history" --slurpfile k "$out.stm-history" "$_RS_JQ_VERSIONS")
   fi
   branches="[]"
   while IFS=$'\t' read -r b t; do
@@ -260,16 +260,23 @@ map(. as $c | ($c.subject + "\n" + $c.body) as $msg |
   $c + {time:($c.time|strflocaltime("%Y-%m-%dT%H:%M")), group:$g, inferred:($c.trailer == null and $g != null)})
 '
 
-# git log -p -U0 of package.yml and stack.yml → sha TAB time TAB file TAB from TAB to, per bump
+# <tool>'s git history list of <dir> at <rev>, as JSON ([] when it cannot say): ppm's packages,
+# stm's stacks, each record's version at the commit (versions) and before it (was)
+_rs_history() {
+  local out
+  out=$("$1" git history list --repo "$2" --rev "$3" --json </dev/null 2>/dev/null) && [[ "$out" == \[* ]] || out="[]"
+  printf '%s' "$out"
+}
+
+# The version bumps of $p[0] (ppm's history) and $k[0] (stm's) in [$s, $e), oldest first: {repo, sha,
+# file, package (a stack's stacks/<name>), from (null: none before), to}
 # shellcheck disable=SC2016
-_RS_AWK_VERSIONS='
-function val(s) { sub(/^[-+]version:[ \t]*/, "", s); sub(/[ \t]+#.*$/, "", s); gsub(/["'\'']/, "", s); sub(/[ \t\r]+$/, "", s); return s }
-index($0, "\036") == 1 { split(substr($0, 2), a, "\037"); sha = a[1]; t = a[2]; file = ""; from = ""; next }
-/^diff --git / { file = ""; from = ""; next }
-/^\+\+\+ b\// { file = substr($0, 7); next }
-/^\+\+\+ / { file = ""; next }
-/^-version:/ && file != "" { from = val($0); next }
-/^\+version:/ && file != "" { to = val($0); if (to != from) printf "%s\t%s\t%s\t%s\t%s\n", sha, t, file, from, to; from = ""; next }
+_RS_JQ_VERSIONS='
+def bumps($dir; $man; $pre): reverse | .[] | select(.time >= $s and .time < $e) | . as $c |
+  range(0; .records | length) as $i | select(.versions[$i] != "-" and .versions[$i] != .was[$i]) |
+  {time: $c.time, repo: $repo, sha: $c.sha[0:7], file: "\($dir)/\($c.records[$i])/\($man)", package: ($pre + $c.records[$i]),
+   from: (if $c.was[$i] == "-" then null else $c.was[$i] end), to: $c.versions[$i]};
+[($p[0] | bumps("packages"; "package.yml"; "")), ($k[0] | bumps("stacks"; "stack.yml"; "stacks/"))] | sort_by(.time) | map(del(.time))
 '
 
 # A git diff -U0 of the docs → records, tab-separated (tabs in text made spaces):

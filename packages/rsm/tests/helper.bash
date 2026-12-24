@@ -30,6 +30,9 @@ rsm_setup() {
   export PATH="$HOME/.local/bin:$PATH"
   ln -s "$PKG/home/.local/lib/rsm" "$HOME/.local/lib/rsm"
   ln -s "$PKG/home/.local/bin/rsm" "$HOME/.local/bin/rsm"
+  # ppm and stm, this checkout's (rsm reads the version bumps from their git history list)
+  ln -s "$CORE/distro/bin/ppm" "$HOME/.local/bin/ppm"
+  ln -s "$CORE/distro/bin/stm" "$HOME/.local/bin/stm"
   mkdir -p "$HOME/.config/rsm" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
   ln -s "$PKG/home/.config/rsm/rsm.env" "$HOME/.config/rsm/rsm.env"
   unset "${!RSM_@}"

@@ -133,13 +133,24 @@ package's tracker holds is `ok`, `missing`, `wrong` (a link elsewhere), `in the 
 link is ok for a lower one. A terminal lists what is not ok (`--all`: everything) and a summary;
 `--json` is every path; exit 1 when any is not ok.
 
-`ppm changed <repo> <base>..<head>` says what to install after a merge: the installed packages
-whose `packages/<name>/` the range changes (what `<head>` changes since its merge base with
-`<base>`), read-only. `<repo>` is a source (`anfs/kernel`; `anfs`, its default source) or a
-directory in its clone or a worktree of it (a job's). Each is `install` (`ppm install <org>/<name>
--y` brings it), `by hand` (its `package.yml` at `<head>` says `meta: {install: {by_hand: <why>}}`:
-anfs/anfsd and anfs/nats, whose install restarts the bus the caller runs under) or `gone` (`<head>`
-no longer has it). `--json` adds the source and the number of paths changed.
+ppm's part of the git group every tool has (`ppm git`, core's `lib/anfs/git.sh`), on the
+packages a repository holds (`packages/<name>/`); `--repo` is a source (`anfs/kernel`; `anfs`, its
+default source) or a directory in its clone or a worktree of it (a job's), default the current
+directory:
+
+- `ppm git diff [--repo <repo>] <base>..<head>` says what to install after a merge (it was `ppm
+  changed`): the installed packages whose `packages/<name>/` the range changes (what `<head>`
+  changes since its merge base with `<base>`), read-only. Each is `install` (`ppm install
+  <org>/<name> -y` brings it), `by hand` (its `package.yml` at `<head>` says `meta: {install:
+  {by_hand: <why>}}`: anfs/anfsd and anfs/nats, whose install restarts the bus the caller runs
+  under) or `gone` (`<head>` no longer has it). `--json` adds the source and the number of paths
+  changed.
+- `ppm git history list [PKG]`: the commits that touched the packages, with each one's version at
+  the commit (`VERSION`, its `package.yml` there) and, in `--json`, the one before (`was`; `-` for
+  none). rsm's reports read their version bumps from it.
+- `ppm git history show <commit>`: each package the commit changed, its version's change.
+- `ppm git check pre-commit` (the hook runner calls it, `meta: {git: {checks: [pre-commit]}}`):
+  each staged `package.yml` is a YAML map, its `categories` a list and its `description` one line.
 
 `ppm validate [pkg...]` checks each package's layer (`meta: {layer: ...}`: core, agents, common,
 agents-extensions, fleet, fleet-extensions, person) against what it depends on: a layer depends on

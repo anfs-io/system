@@ -71,6 +71,18 @@ facts() { rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" "$@"; }
   [[ "$output" == *"no entry of acme's reports:, and no report of that name"* ]]
 }
 
+@test "versions: each package's and stack's version bump in the window, from ppm's and stm's git history list" {
+  commit_at spaces/acme/app 1000 "web 1.0.0" packages/web/package.yml 'version: 1.0.0\n'
+  commit_at spaces/acme/app 2000 "web 1.1.0, a file" packages/web/package.yml 'version: 1.1.0\n' packages/web/f 'f\n'
+  commit_at spaces/acme/app 2500 "web's file" packages/web/f 'g\n'
+  commit_at spaces/acme/app 3000 "a stack" stacks/s/stack.yml 'version: 0.1.0\n'
+  run facts
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.versions | map("\(.repo) \(.package) \(.file) \(.from) \(.to)") | join("|")')" = \
+    "app web packages/web/package.yml null 1.0.0|app web packages/web/package.yml 1.0.0 1.1.0|app stacks/s stacks/s/stack.yml null 0.1.0" ]
+  [ "$(jf "$output" '.versions[1].sha')" = "$(git -C "$HOME/spaces/acme/app" log -1 --format=%h --grep='web 1.1.0' | cut -c1-7)" ]
+}
+
 @test "text for a person" {
   run rsm facts weekly-summary --since "2026-12-15 00:00 +08"
   [ "$status" -eq 0 ]
