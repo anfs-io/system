@@ -155,12 +155,12 @@ has the whole three-node lab.
 
 cim converges a site in layers, each applied only when every entry of the layer below is `ok`:
 
-| Layer | Plan, apply, verify | Does |
+| Layer | Plan, apply, test | Does |
 | --- | --- | --- |
-| hosts | `cim host plan\|apply\|verify` | each host's configuration (Ansible): DNS resolvers, NFS mounts, telemetry agents |
-| cluster | `cim cluster plan\|apply\|verify` | creates or joins the Proxmox cluster from `cluster.yml`; replication and HA; cim's API token |
-| network | `cim network plan\|apply\|verify` | the router (stack's `router` image, one VM or a VRRP pair) |
-| services | `cim service plan\|apply\|verify` | the site's services: pcm's telemetry, dnsmasq and OpenBao on the site host, TrueNAS |
+| hosts | `cim host plan\|apply\|test` | each host's configuration (Ansible): DNS resolvers, NFS mounts, telemetry agents |
+| cluster | `cim cluster plan\|apply\|test` | creates or joins the Proxmox cluster from `cluster.yml`; replication and HA; cim's API token |
+| network | `cim network plan\|apply\|test` | the router (stack's `router` image, one VM or a VRRP pair) |
+| services | `cim service plan\|apply\|test` | the site's services: pcm's telemetry, dnsmasq and OpenBao on the site host, TrueNAS |
 
 ```sh
 cim status                # every layer's status, and the one next thing to do
