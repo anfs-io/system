@@ -80,7 +80,7 @@ space() {
   GIT_AUTHOR_DATE="@$(( T0 - 86400 )) +0800" GIT_COMMITTER_DATE="@$(( T0 - 86400 )) +0800" \
     git -C "$HOME/$d/docs" commit -q --allow-empty -m "store"
   file "$d/space.yml" "repositories: []\nstores:\n  docs: docs\n$more"
-  wsm_repo "$id/docs" "$d/docs" docs "$id"
+  wsm_repo "$id/docs" "$d/docs" "$id"
   wsm_space "$id" "$d" "$d/space.yml"
 }
 
@@ -89,7 +89,7 @@ code_repo() {
   local d="spaces/$1/$2"
   git init -q -b main "$HOME/$d"
   commit_at "$d" -7200 "start" README.md 'start\n'
-  wsm_repo "$1/$2" "$d" code "$1"
+  wsm_repo "$1/$2" "$d" "$1"
 }
 
 # The usual fixture: space acme (prefix acme) with its store and one code repo, app; in the window

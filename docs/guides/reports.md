@@ -88,5 +88,5 @@ point `RSM_NARRATIVE` at a command that reads a prompt on its input and writes M
 rsm config set RSM_NARRATIVE='my-writer --stdin'
 ```
 
-What it writes is checked against the facts (`rsm check <file>`): a commit, a version or an item
+What it writes is checked against the facts (`rsm validate output <file>`): a commit, a version or an item
 it names that the facts do not have is refused, and a plain report may name no tool or path.

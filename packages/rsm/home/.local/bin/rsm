@@ -135,12 +135,6 @@ or is held by them (waits:). --due: the entries whose schedule: says so
   --opt "--commit: Commit the report in the store (its file only)" \
   --opt "--notify: Also tell the person (anfs notify)" \
   --example "rsm run weekly --since 2026-12-14  # the first one"
-cli_cmd check "Check a report's narrative against its window's facts: CHECK DETAIL
-
-The facts are gathered again for its window (its front matter); the checks
-are its settings' (trace, internals, percent). Exit 1 on a finding." \
-  --arg "file" \
-  --table "CHECK:check DETAIL:detail :file"
 cli_cmd history "The reports written in the store: DOCUMENT ENTRY END FINDINGS COVERAGE
 
 Oldest first: DOCUMENT is the written report (its file in reports/), ENTRY
@@ -151,6 +145,31 @@ the space.yml entry it ran for, which narrows them. FINDINGS: blocking/minor.
   --opt "--space id: The docs store of this space" \
   --opt "--repo id: The store as a repository id (anfs/docs)" \
   --table "DOCUMENT:report ENTRY:entry END:end FINDINGS:findings COVERAGE:coverage :file :start :claim_accuracy :docs_accuracy :misses# :audience :resource"
+# validate report, validate output: the validate group's (cli_standard). report is the kind
+# reports' noun, the default; output (a written report: its outputs are records of a docs store) is
+# no kind of the register. The rules are report.sh's (_rs_validate_report, _rs_validate_output)
+CLI_VALIDATE_KINDS="report output"
+CLI_VALIDATE_HELP[report]="Report resources against their rules: those named, or every one
+
+Each report named (a name, <source>/<name>, or its directory: a path), or
+every one in the sources: its report.md's front matter, what rsm reads of
+it. Fails: a bad name, front matter that is not YAML, a setting that is
+not one rsm reads (reads, checks, waits, appendix, severity, since,
+schedule: rsm help reports), a value of the wrong type. Warns: a key rsm
+does not read, no description, no body. --staged, --at: as git's index or
+a commit holds them. Static."
+CLI_VALIDATE_ARG[report]="[report...]"
+CLI_VALIDATE_EXAMPLES[report]="rsm validate  # every report resource
+rsm validate report weekly-summary --json"
+CLI_VALIDATE_HELP[output]="Written reports' narratives against their window's facts
+
+Each report file (one rsm wrote, in a docs store: its front matter's entry
+and window): the facts gathered again for its window, from the store and
+its repos' history (no network), and the narrative checked as its
+settings say (checks: trace, internals, percent). A finding is a fail.
+rsm run checks a draft with the same rules before it writes it."
+CLI_VALIDATE_ARG[output]="file..."
+CLI_VALIDATE_EXAMPLES[output]="rsm validate output 2026-12-15T0600-weekly-summary.md --json  # in the store's reports"
 anfs_config_declare
 cli_standard
 
@@ -203,7 +222,7 @@ stdin: rsm's rules, the resource's body, the entry's last report as the
 example, and the facts as JSON. It writes the report's body, Markdown, on
 stdout, and exits 0. Its environment adds RSM_REPORT (the resource),
 RSM_ENTRY and RSM_AUDIENCE. RSM_NARRATIVE_TIMEOUT seconds at most (900).
-The body is checked (rsm check); RSM_RETRIES more tries (1) get the
+The body is checked (rsm validate output); RSM_RETRIES more tries (1) get the
 findings. rsm names no model or agent: a package that has one sets the
 command. Unset, rsm writes the counted sections itself.
 TOPIC
@@ -472,7 +491,7 @@ _rs_run_one() {
         rm -rf -- "$tmp"; return 1
       fi
       printf '# %s\n\n%s\n\n%s\n' "$title" "$period" "$body" > "$tmp/report.md"
-      found=$(_rs_check "$tmp/report.md" "$facts")
+      found=$(_rs_output_findings "$tmp/report.md" "$facts")
       [[ -n "$found" && $n -lt $retries ]] || break
       n=$(( n + 1 ))
       anfs_note "$RE_NAME: $(grep -c . <<< "$found") check findings; writing it again ($n of $retries)"
@@ -571,30 +590,37 @@ _rs_run_due() {
   return "$bad"
 }
 
-cmd_check() {
+# --- validate -----------------------------------------------------------------------------------
+
+# validate report [report...]: each resource's report.md (report.sh's rules); none named: every
+# one in the sources, the shadowed too
+cli_validate_report() {
+  _rs_lib
+  local a name src dir
+  if (( $# == 0 )); then
+    while IFS=$'\t' read -r name src dir _; do
+      _rs_validate_report "$src/$name" "$dir/$RS_MARKER"
+    done < <(_rs_defs)
+    return 0
+  fi
+  for a in "$@"; do
+    case "$a" in
+      /*|.|./*|..|../*|"~"|"~"/*)
+        _rs_report_at "$a" || continue
+        _rs_validate_report "$REPLY" "$RD_FILE" ;;
+      *)
+        if _rs_def_file "$a"; then _rs_validate_report "$REPLY" "$RD_FILE"
+        else anfs_finding "$a" report fail "no source has the report" fix="rsm list"
+        fi ;;
+    esac
+  done
+}
+
+# validate output <file...>: each written report's narrative against its window's facts
+cli_validate_output() {
   _rs_store_lib
-  local file="$1" fm findings facts c d out
-  [[ -f "$file" ]] || anfs_fail "$EX_NOTFOUND" "$file: no such report"
-  file="$(cd -P -- "$(dirname -- "$file")" && pwd -P)/${file##*/}"
-  out=$(dsm store show --path "$file" --json </dev/null 2>/dev/null) || anfs_fail 1 "$(anfs_display "$file"): in no docs store dsm finds"
-  _rs_use "$out"
-  fm=$(dsm show "${file#"$RS_DIR"/}" --front-matter --source "$RS_DIR" </dev/null 2>/dev/null) || anfs_fail 1 "$(anfs_display "$file"): its front matter is not YAML"
-  jq -e '.type == "report" and .entry != null and .window.from.at != null and .window.to.at != null' <<< "$fm" >/dev/null ||
-    anfs_fail 1 "$(anfs_display "$file"): not a report rsm wrote (its front matter has no entry or window)"
-  _rs_entry_or_fail "$(jq -r .entry <<< "$fm")"
-  _rs_when "$(jq -r .window.from.at <<< "$fm")" || anfs_fail 1 "$(anfs_display "$file"): window.from.at is not a time"
-  RS_START="$REPLY"
-  _rs_when "$(jq -r .window.to.at <<< "$fm")" || anfs_fail 1 "$(anfs_display "$file"): window.to.at is not a time"
-  RS_END="$REPLY"
-  RS_FROM=$(jq -c '.window.from.commits // {}' <<< "$fm") RS_PREV=""
-  facts=$(mktemp "${TMPDIR:-/tmp}/rsm-check.XXXXXX")
-  _rs_facts "$RS_START" "$RS_END" "$RS_FROM" > "$facts"
-  findings=$(_rs_check "$file" "$facts")
-  rm -f -- "$facts"
-  {
-    [[ -z "$findings" ]] || while IFS=$'\t' read -r c d; do anfs_row "$c" "$d" "$file"; done <<< "$findings"
-  } | anfs_table
-  [[ -z "$findings" ]]
+  local f
+  for f in "$@"; do _rs_validate_output "$f"; done
 }
 
 cmd_history() {

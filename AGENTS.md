@@ -1545,6 +1545,10 @@ front matter.
 - **The narrative is a contract**: `RSM_NARRATIVE` (a command line; the prompt on stdin, the
   body on stdout) with no default. rsm names no model or harness; with none set it writes the
   counted sections itself. A stack package that has an agent provides the command.
+- **Validate**: `rsm validate report` (the kind's: report.md's front matter as rsm reads it,
+  static, `--staged` at pre-commit) and `rsm validate output <file>` (a written report's
+  narrative against its window's facts, gathered again: the store and its repos' history, no
+  network); `rsm run` checks each draft with the same rules (`_rs_output_findings`).
 
 ## cxm: contexts
 

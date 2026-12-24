@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # rsm's reports: the resources (a source's reports/<name>/report.md), a space's entries
 # (space.yml's reports:), the reconcile of the facts (facts.sh) into findings and counted scores,
-# the narrative, the checks and the document written to the space's docs store. Sourced by rsm
+# the narrative, the checks (validate output's) and the document written to the space's docs store. Sourced by rsm
 # after facts.sh. The bash floor.
 #
 #   resource  reports/<name>/report.md: front matter (its settings, below) and a body (what the
@@ -75,7 +75,43 @@ _rs_def() {
   RD_SOURCE=$(cut -f2 <<< "$line") RD_DIR=$(cut -f3 <<< "$line")
   RD_NAME="${1#*/}" RD_FILE="$RD_DIR/$RS_MARKER"
   while IFS=$'\t' read -r _ src _; do RD_SHADOWS+=("$src"); done < <(tail -n +2 <<< "$m")
-  RD_JSON=$(_rs_frontmatter "$RD_FILE") || anfs_fail 1 "$(anfs_display "$RD_FILE"): its front matter is not YAML"
+  RD_JSON=$(_rs_frontmatter "$RD_FILE") ||
+    anfs_fail_next 1 "rsm validate report $1" "$(anfs_display "$RD_FILE"): its front matter is not YAML"
+}
+
+# Resource <name> (or <source>/<name>)'s file, its front matter not read (_rs_def stops on one
+# that does not parse; validate report says so): RD_FILE, and its id into REPLY; 1 when no source
+# has it
+_rs_def_file() {
+  local m line
+  [[ "$1" =~ ^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$ ]] || return 1
+  _rs_catalog
+  m=$(ANFS_RESOLVE_MARKER="$RS_MARKER" ANFS_NAME_NEST=false anfs_find "$RS_KIND" "$1") || return 1
+  line="${m%%$'\n'*}"
+  RD_FILE="$(cut -f3 <<< "$line")/$RS_MARKER"
+  REPLY="$(cut -f2 <<< "$line")/${1#*/}"
+}
+
+# The resource at path <arg> (its directory, or its report.md): RD_FILE, and its id into REPLY:
+# <source>/<name> when the directory is in a source's reports/ (in validate's tree, --staged and
+# --at: where the repository has it), else the path. 1, and a fail row, when it has no report.md
+_rs_report_at() {
+  local arg="${1/#\~/$HOME}" dir real j kd
+  if [[ -f "$arg" && "${arg##*/}" == "$RS_MARKER" ]]; then dir="${arg%/*}"; else dir="${arg%/}"; fi
+  if [[ ! -f "$dir/$RS_MARKER" ]]; then
+    anfs_finding "$1" report fail "no $RS_MARKER: a report resource is reports/<name>/$RS_MARKER" fix="rsm list"
+    return 1
+  fi
+  dir=$(cd -P -- "$dir" && pwd -P)
+  real="$dir" RD_FILE="$dir/$RS_MARKER" REPLY="$dir"
+  [[ -z "${ANFS_VALIDATE_TREE:-}" || "$dir" != "$ANFS_VALIDATE_TREE"/* ]] || real="$ANFS_VALIDATE_REAL${dir#"$ANFS_VALIDATE_TREE"}"
+  _rs_catalog
+  for j in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+    kd=$(cd -P -- "${ANFS_SRC_KDIRS[$j]}" 2>/dev/null && pwd -P) || continue
+    [[ "$kd" == "${real%/*}" ]] || continue
+    REPLY="${ANFS_SRC_NAMES[$j]}/${real##*/}"
+    break
+  done
 }
 
 # <file>'s front matter as JSON on stdout ({} with none); 1 when it is not YAML
@@ -133,7 +169,7 @@ _rs_entry() {
   jq -e '(.reads | all(. == "space" or . == "subspaces")) and (.checks | all(. == "trace" or . == "internals" or . == "percent"))
          and (.waits | IN("none","blocking","all")) and (.appendix | IN("findings","counts","none"))
          and (.severity | all(.[]; IN("blocking","minor")))' <<< "$RS_EFF" >/dev/null ||
-    anfs_fail 1 "$name: a setting is not one rsm reads (rsm help reports): $(jq -c '{reads, checks, waits, appendix, severity}' <<< "$RS_EFF")"
+    anfs_fail_next 1 "rsm validate report $report" "$name: a setting is not one rsm reads (rsm help reports): $(jq -c '{reads, checks, waits, appendix, severity}' <<< "$RS_EFF")"
 }
 
 # --- The store and the window ------------------------------------------------------------------
@@ -440,12 +476,125 @@ _rs_appendix() {
     (if $how == "findings" and ($R.findings | length) > 0 then "", ($R.findings[] | "- **\(.severity)**, \(.check): \(.subject): \(.detail). Fix: \(.fix).") else empty end)' "$2"
 }
 
+# --- Validate: a resource, a written report ------------------------------------------------------
+
+# A resource's front matter against what rsm reads of it (RS_SETTINGS), one jq: rule TAB status
+# TAB field TAB detail per line
+# shellcheck disable=SC2016
+_RS_JQ_REPORT='
+def str($k): if has($k) and (.[$k] | type) != "string" then "\($k)\tfail\t\($k)\t\($k): is text, not \(.[$k] | type)" else empty end;
+def strs($k; $ok): if has($k) then (.[$k] | if type == "string" then [.] else . end) as $v |
+  if ($v | type) != "array" or ($v | all(type == "string") | not) then "\($k)\tfail\t\($k)\t\($k): is a list of \($ok | join(", "))"
+  else ($v[] | select(. as $x | $ok | index([$x]) | not) | "\($k)\tfail\t\($k)\t\($k): \(.) is not one of \($ok | join(", "))") end else empty end;
+def one($k; $ok): if has($k) and ((.[$k] | type) != "string" or (.[$k] as $x | $ok | index([$x]) | not)) then
+  "\($k)\tfail\t\($k)\t\($k): \(.[$k] | tostring) is not one of \($ok | join(", "))" else empty end;
+def names($k): if has($k) and ((.[$k] | if type == "string" then [.] else . end) | (type != "array" or (all(type == "string") | not))) then
+  "\($k)\tfail\t\($k)\t\($k): is a list of names" else empty end;
+(keys[] | select(. as $x | $keys | index([$x]) | not) | "key\twarn\t\(.)\t\(.): not a setting rsm reads (rsm help reports)"),
+str("title"), str("description"), str("audience"), str("since"), str("schedule"), str("subspace_report"),
+(if (.description // "" | type) == "string" and (.description // "" | test("\n")) then "description\tfail\tdescription\tdescription: one line" else empty end),
+(if has("description") | not then "description\twarn\tdescription\tno description: rsm list shows none" else empty end),
+strs("reads"; ["space", "subspaces"]), strs("checks"; ["trace", "internals", "percent"]),
+one("waits"; ["none", "blocking", "all"]), one("appendix"; ["findings", "counts", "none"]),
+names("repos"), names("subspaces"),
+(if has("severity") then .severity | if type != "object" then "severity\tfail\tseverity\tseverity: is a map of a check to blocking or minor"
+  else (to_entries[] | (select(.value | IN("blocking", "minor") | not) | "severity\tfail\tseverity.\(.key)\tseverity.\(.key): \(.value | tostring) is not blocking or minor"),
+       (select(.key as $c | $checks | index([$c]) | not) | "severity\twarn\tseverity.\(.key)\tseverity.\(.key): no check of the reconcile (\($checks | join(", ")))")) end else empty end)
+'
+
+# A resource's rows: <thing> <its report.md>. Its name, its front matter (YAML, a map, each setting
+# as rsm reads it, since: a time, schedule: one rsm runs) and its body (what the narrative is told)
+_rs_validate_report() {
+  local thing="$1" file="$2" name fm rows rule st field detail bad=false v
+  name="${file%/*}" name="${name##*/}"
+  if [[ ! "$name" =~ ^[a-z0-9][a-z0-9._-]*$ ]]; then
+    anfs_finding "$thing" name fail "'$name' is not a report's name (a-z, 0-9, ., _ and -)" file="$file"; bad=true
+  fi
+  if ! fm=$(_rs_frontmatter "$file"); then
+    anfs_finding "$thing" front-matter fail "its front matter is not YAML, or no map" file="$file" line=1
+    return 0
+  fi
+  rows=$(jq -r --arg keys "$RS_SETTINGS" --arg checks "claim untrailered unknown-item undocumented silent" \
+    '($keys | split(" ")) as $keys | ($checks | split(" ")) as $checks | '"$_RS_JQ_REPORT" <<< "$fm")
+  while IFS=$'\t' read -r rule st field detail; do
+    [[ -n "$rule" ]] || continue
+    anfs_finding "$thing" "$rule" "$st" "$detail" file="$file" field="$field"
+    bad=true
+  done <<< "$rows"
+  v=$(jq -r '.since // "" | strings' <<< "$fm")
+  if [[ -n "$v" ]] && ! _rs_when "$v"; then
+    anfs_finding "$thing" since fail "since: $v is not a time (7d, 2026-12-15, 2026-12-15 13:05 +08)" file="$file" field=since; bad=true
+  fi
+  v=$(jq -r '.schedule // "" | strings' <<< "$fm")
+  if [[ -n "$v" && "$v" != none ]] && ! anfs_schedule_valid "$v"; then
+    anfs_finding "$thing" schedule fail "schedule: $v: $ANFS_SCHEDULE_HELP" file="$file" field=schedule; bad=true
+  fi
+  if [[ -z "$(_rs_body_of "$file" | tr -d '[:space:]')" ]]; then
+    anfs_finding "$thing" body warn "no body: the narrative is told nothing of its reader or its sections" file="$file"; bad=true
+  fi
+  $bad || anfs_finding "$thing" report ok "its settings as rsm reads them, and a body" file="$file"
+}
+
+# A written report's rows: <file>. Its store (dsm's), its front matter (rsm's: the entry, the
+# window), the entry's settings, the facts of the window gathered again, and the narrative against
+# them (_rs_output_findings, what rsm run checks a draft with)
+_rs_validate_output() {
+  local arg="$1" file fm facts out c d n=0 err rule
+  if [[ ! -f "$arg" ]]; then anfs_finding "$arg" output fail "no such file"; return 0; fi
+  file="$(cd -P -- "$(dirname -- "$arg")" && pwd -P)/${arg##*/}"
+  local thing
+  thing=$(anfs_display "$file")
+  if ! out=$(dsm store show --path "$file" --json </dev/null 2>/dev/null); then
+    anfs_finding "$thing" output fail "in no docs store dsm finds" file="$file" fix="dsm store list"; return 0
+  fi
+  _rs_use "$out"
+  if ! fm=$(dsm show "${file#"$RS_DIR"/}" --front-matter --source "$RS_DIR" </dev/null 2>/dev/null); then
+    anfs_finding "$thing" front-matter fail "its front matter is not YAML" file="$file" line=1; return 0
+  fi
+  if ! jq -e '.type == "report" and .entry != null and .window.from.at != null and .window.to.at != null' <<< "$fm" >/dev/null; then
+    anfs_finding "$thing" front-matter fail "not a report rsm wrote (its front matter has no entry or window)" file="$file"; return 0
+  fi
+  local entry
+  entry=$(jq -r .entry <<< "$fm")
+  # the entry's settings (a subshell first: _rs_entry stops the run on a setting rsm does not read)
+  if ! err=$( (_rs_entry "$entry") 2>&1 >/dev/null); then
+    err="${err%%$'\n'*}" err="${err#rsm: }"
+    [[ -n "$err" ]] || err="$entry: no entry of the space's reports:, and no report of that name"
+    anfs_finding "$thing" entry fail "$err" file="$file" field=entry fix="rsm space"
+    return 0
+  fi
+  _rs_entry "$entry"
+  if ! _rs_when "$(jq -r .window.from.at <<< "$fm")"; then
+    anfs_finding "$thing" window fail "window.from.at is not a time" file="$file" field=window.from.at; return 0
+  fi
+  RS_START="$REPLY"
+  if ! _rs_when "$(jq -r .window.to.at <<< "$fm")"; then
+    anfs_finding "$thing" window fail "window.to.at is not a time" file="$file" field=window.to.at; return 0
+  fi
+  RS_END="$REPLY"
+  RS_FROM=$(jq -c '.window.from.commits // {}' <<< "$fm") RS_PREV=""
+  facts=$(mktemp "${TMPDIR:-/tmp}/rsm-validate.XXXXXX")
+  if ! err=$( (_rs_facts "$RS_START" "$RS_END" "$RS_FROM") 2>&1 > "$facts"); then
+    rm -f -- "$facts"
+    anfs_finding "$thing" facts fail "its window's facts could not be gathered: ${err##*$'\n'}" file="$file"; return 0
+  fi
+  out=$(_rs_output_findings "$file" "$facts")
+  rm -f -- "$facts"
+  while IFS=$'\t' read -r c d; do
+    [[ -n "$c" ]] || continue
+    case "$c" in commit|version|item) rule="trace.$c" ;; *) rule="$c" ;; esac
+    anfs_finding "$thing" "$rule" fail "$d" file="$file" fix="rsm run $entry -f"
+    n=$(( n + 1 ))
+  done <<< "$out"
+  (( n )) || anfs_finding "$thing" output ok "the narrative against its window's facts ($(jq -r '.checks | join(", ")' <<< "$RS_EFF"))" file="$file"
+}
+
 # --- Checks -------------------------------------------------------------------------------------
 
 # The findings of the checks RS_EFF names for the report <file> against <facts file>: check TAB
 # detail per line (none: it passed). Only the narrative's part is read: the title, the Period
-# line and rsm's own findings below it are not.
-_rs_check() {
+# line and rsm's own findings below it are not. rsm run's redraft and validate output's rows
+_rs_output_findings() {
   local file="$1" facts="$2" plain="${RSM_PLAIN_WORDS-core stack system docs dev events setup ui base}"
   jq -rn --rawfile text "$file" --slurpfile f "$facts" --argjson checks "$(jq -c .checks <<< "$RS_EFF")" --arg plain "$plain" "$_RS_JQ_CHECK"
 }

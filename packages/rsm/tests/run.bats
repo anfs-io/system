@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # rsm run: the window from the last report, the document in the store (its front matter the
 # window, counts, findings, scores), the narrative (a stub: no model is ever called), the checks,
-# waits:, misses, rsm check and history. Run: bats packages/rsm/tests/run.bats </dev/null
+# waits:, misses, rsm validate output and history. Run: bats packages/rsm/tests/run.bats </dev/null
 
 load helper
 setup() { rsm_setup; acme; }
@@ -93,10 +93,16 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
   [ "$status" -eq 1 ]
   [[ "$(cat "$BATS_TEST_TMPDIR/prompt-2")" == *"Your previous draft failed these checks"*"code: \`app\`"* ]]
   [ "$(fm "$F" | jq -r '[.findings.list[] | select(.check == "narrative") | .subject] | unique | join(",")')" = "commit,internals,item" ]
-  run rsm check "$F"
+  # validate output: the same rules, the written report's rows (piped: every row)
+  run rsm validate output "$F"
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'internals\tcode: `app`'* ]]
-  [[ "$output" == *$'commit\tabc1234 is no commit of the window'* ]]
+  [[ "$output" == *$'internals\tfail\tcode: `app`'* ]]
+  [[ "$output" == *$'trace.commit\tfail\tabc1234 is no commit of the window'* ]]
+  run rsm validate output "$F" --json
+  [ "$(jq -r '[.[] | .rule] | unique | join(",")' <<< "$output")" = "internals,trace.commit,trace.item" ]
+  [ "$(jq -r '.[0].fix' <<< "$output")" = "rsm run weekly-summary -f" ]
+  run rsm check "$F"
+  [ "$status" -eq 64 ]
 }
 
 @test "a failing or silent narrative command writes nothing; -n says what it would do; an existing end is 73" {
