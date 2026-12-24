@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # The Agents plugin's Admin pages (anfs-1msga): this host's harnesses (agm harness list, one: agm
-# harness show), its session hosts (agm host list) and agm check's drift rows. agm's real --json
+# harness show), its session hosts (agm host list) and the drift rows (agm validate installed). agm's real --json
 # (test/fixtures: stub harnesses h1, with an adapter, and h2, without; a stub session host sh1).
 # Run: core/containers/ui/bin/plugin-test <this ui/>
 require "plugin_helper"
@@ -15,7 +15,7 @@ class AgmHarnessesTest < PluginTest
       "agm.harness.list" => fixture("harness-list.json"),
       ["agm.harness.show", { "harness" => "h1" }] => fixture("harness-show-h1.json"),
       "agm.host.list" => fixture("host-list.json"),
-      "agm.check" => fixture("check.json")
+      "agm.validate.installed" => fixture("validate-installed.json")
     }
   end
 
@@ -60,18 +60,18 @@ class AgmHarnessesTest < PluginTest
     assert_has body, "1 hosts", ">used<"
   end
 
-  test "drift: agm check's rows, what is not ok counted, agm sync said" do
+  test "drift: agm validate installed's rows, what agm sync puts there counted, agm sync said" do
     get "/admin/harnesses/drift"
 
     assert_predicate last_response, :ok?
     assert_has body, "5 rows", "1 missing or partial", "agm sync", "not in ~/.h1/settings"
-    get "/admin/harnesses/drift?status=missing"
+    get "/admin/harnesses/drift?status=fail"
 
     assert_equal %w[h1], rows("drift")
   end
 
-  test "drift: a failure of agm check is said, with its message" do
-    fixtures["agm.check"] = { "exit" => 69, "error" => "agm: no harness package list" }
+  test "drift: a failure of agm validate installed is said, with its message" do
+    fixtures["agm.validate.installed"] = { "exit" => 69, "error" => "agm: no harness package list" }
     get "/admin/harnesses/drift"
 
     assert_predicate last_response, :ok?

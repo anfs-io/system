@@ -42,8 +42,8 @@ flowchart LR
 | `stm install bus` | the `bus` stack: agm, the bus (NATS, anfsd) for several machines or agents, and the skills (`agm`, `dsm`, `orient`) |
 | `stm install ui` | the `ui` stack: the dashboard, running, on the bus stack |
 
-Then `agm sync` puts agm's hooks into each harness you have installed. `agm check` says how each
-one is; after you install a harness later, run `agm sync` again.
+Then `agm sync` puts agm's hooks into each harness you have installed. `agm validate installed`
+says how each one is; after you install a harness later, run `agm sync` again.
 
 ## 2. The hooks
 
@@ -91,4 +91,4 @@ A `space.yml` with the old top-level `guard:` is moved by `wsm migrate`.
 - In a session, ask the agent to change a file on the main branch of a guarded repository: the
   edit is refused, with the reason.
 - `agm guard check <path>` says `block` and exits 1.
-- `agm check` shows a `guard` row ok for each guarded space and each harness.
+- `agm validate installed -a` shows a `guard` row ok for each guarded space and each harness.

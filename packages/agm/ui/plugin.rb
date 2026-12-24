@@ -4,8 +4,8 @@
 # define, and this host's harnesses, session hosts and drift. Read only through the toolkit API,
 # with the Ruby SDK's typed methods (plugin.read { it.agm.status }; agm's package.yml opens it,
 # meta: {rpc: true}): agm.status, agm.run.list, agm.list, agm.show, agm.harness.list,
-# agm.harness.show, agm.host.list, agm.check, agm.hook.list and agm.guard.show (a space's Hooks
-# section), all --grant read. Written only by agm.up and agm.down, as the ui's jobs (an action's
+# agm.harness.show, agm.host.list, agm.validate.installed, agm.hook.list and agm.guard.show (a
+# space's Hooks section), all --grant read. Written only by agm.up and agm.down, as the ui's jobs (an action's
 # call, with yes), by a viewer who may act (the ui's may_act?); the toolkit API's grant decides the rest (a read grant
 # refuses them). What needs a terminal (agm attach: --grant terminal) is shown as the command to
 # run, never called.
@@ -19,7 +19,7 @@
 #   /agents/definitions[/<o>/<n>]       the agents the sources define (agm list, agm show)
 #   /admin/harnesses[/<name>]           this host's harnesses (agm harness list, show)
 #   /admin/harnesses/hosts              the session hosts (agm host list)
-#   /admin/harnesses/drift              agm check's rows
+#   /admin/harnesses/drift              agm validate installed's rows
 require_relative "lib/agm_ui"
 
 Anfs::Plugin.define("agents", label: "Agents") do
@@ -119,7 +119,8 @@ Anfs::Plugin.define("agents", label: "Agents") do
     end
   end
 
-  # This host's harnesses, its session hosts, agm check's drift: Admin's (no organisation has them)
+  # This host's harnesses, its session hosts, the drift (agm validate installed): Admin's (no
+  # organisation has them)
   branch "harnesses" do |r|
     r.is do
       result = plugin.read { it.agm.harness.list }
@@ -132,7 +133,8 @@ Anfs::Plugin.define("agents", label: "Agents") do
       plugin_page("Session hosts", Views::Harnesses::Hosts.new(result:, filters:, params: r.GET))
     end
     r.get "drift" do
-      result = plugin.read { it.agm.check }
+      # by its name: the SDK's typed agm.validate.installed comes with its next build (anfs-ts6zw)
+      result = plugin.read { it.call("agm.validate.installed") }
       filters = AgmUi::DriftFilters.parse(r.query_string, AgmUi.rows(result, AgmUi::Drift))
       plugin_page("Drift", Views::Harnesses::Drift.new(result:, filters:, params: r.GET))
     end

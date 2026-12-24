@@ -5,7 +5,8 @@ require_relative "agents"
 
 module Views
   # This host's harnesses (agm harness list, one: agm harness show), its session hosts (agm host
-  # list) and what is declared against what each harness has (agm check): Admin's, as tabs
+  # list) and what is declared against what each harness has (agm validate installed): Admin's, as
+  # tabs
   module Harnesses
     CELL = Views::Agents::CELL
     ROW = Views::Agents::ROW
@@ -181,13 +182,15 @@ module Views
       end
     end
 
-    # agm check's rows: what is declared against what each harness has (agm sync puts it there)
+    # agm validate installed's rows: what is declared against what each harness has (agm sync puts
+    # it there)
     class Drift < Phlex::HTML
       include Parts
 
       FRAME = "drift-page"
-      # What agm sync puts in place (replaced is something of yours there, skipped what a harness cannot say)
-      SYNCED = %w[missing partial].freeze
+      # What agm sync puts in place: a fail row whose fix it is (missing or partial; a replaced file
+      # of yours is a warn, what a harness cannot say a skip)
+      SYNC = "agm sync"
 
       def initialize(result:, filters:, params: {})
         @result = result
@@ -209,7 +212,7 @@ module Views
       private
 
       def summary
-        bad = @filters.records.count { SYNCED.include?(it.status) }
+        bad = @filters.records.count { it.status == "fail" && it.fix == SYNC }
         p(class: "drift-summary m-0 text-xs #{TERM}") do
           next plain("Nothing missing: every harness has what is declared.") if bad.zero?
 

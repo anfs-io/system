@@ -2,8 +2,8 @@
 # agm's lifecycle hooks (anfs-1msga, "Lifecycle hooks, declared in space.yml"): agm hook
 # list|show|run, the cascade (the machine's defaults and overrides, the organisation, the space),
 # the runner's actions and its checks (a run's grant, the event's limit and time), before-edit as
-# the guard, and agm check's rows for an event a harness cannot run. A temp HOME, a stub wsm (as
-# guard.bats); agm itself is the anfs tool a run calls.
+# the guard, and agm validate installed's rows for an event a harness cannot run. A temp HOME, a
+# stub wsm (as guard.bats); agm itself is the anfs tool a run calls.
 #   bats packages/agm/tests/hooks.bats </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID
@@ -109,7 +109,7 @@ acme() {
   [ "$(jr "$output" '.values.start + " " + .values.idle')" = "off off" ]
 }
 
-@test "hook show and agm check: what is wrong is said, and left out" {
+@test "hook show and agm validate installed: what is wrong is said, and left out" {
   space acme 'agents:\n  hooks:\n    start: {read: [{nope: x}], limit: lots}\n    hello: {read: [a]}\n    idle: {guard: block}\n    before-edit: {read: [x], guard: loud}\n'
   fixtures
   agm --json hook show acme
@@ -206,7 +206,7 @@ acme() {
   [ "$(jr "$output" .from)" = acme/web ]
 }
 
-@test "hook list, and agm check: a declared event a harness cannot run" {
+@test "hook list, and agm validate installed: a declared event a harness cannot run" {
   acme
   agm hook ls
   [[ "$output" == *$'acme\tstart\tread\tacme'* ]] || { echo "$output"; false; }
@@ -224,10 +224,10 @@ esac
 STUB
   printf '#!/usr/bin/env bash\necho "[]"\n' > "$T/bin/psm"
   chmod +x "$T/bin/ppm" "$T/bin/psm"
-  agm check
-  [[ "$output" == *$'h1\thooks\tacme\tunsupported\tidle (deliver, acme): h1 cannot run it'* ]] || { echo "$output"; false; }
-  [[ "$output" == *$'h1\thooks\tacme/web\tunsupported\twaiting (notify, acme/web): h1 cannot run it'* ]]
-  [[ "$output" != *$'h1\thooks\tacme\tunsupported\tstart'* ]]
+  agm validate installed
+  [[ "$output" == *$'h1/acme\thooks\twarn\tunsupported: idle (deliver, acme): h1 cannot run it'* ]] || { echo "$output"; false; }
+  [[ "$output" == *$'h1/acme/web\thooks\twarn\tunsupported: waiting (notify, acme/web): h1 cannot run it'* ]]
+  [[ "$output" != *$'h1/acme\thooks\twarn\tunsupported: start'* ]]
 }
 
 @test "the shipped defaults: start reads the space's guard (agm guard show) and context (CONTEXT.md, cxm show) under every space" {

@@ -1,0 +1,57 @@
+[
+  {
+    "thing": "h1/user",
+    "rule": "instructions",
+    "status": "skip",
+    "detail": "no ~/.config/agents/AGENTS.md (AGM_INSTRUCTIONS): nothing to give",
+    "file": null,
+    "line": null,
+    "field": null,
+    "fix": null,
+    "tool": "agm"
+  },
+  {
+    "thing": "h1/user",
+    "rule": "hooks",
+    "status": "fail",
+    "detail": "missing: not in ~/.h1/settings",
+    "file": null,
+    "line": null,
+    "field": null,
+    "fix": "agm sync",
+    "tool": "agm"
+  },
+  {
+    "thing": "h2/user",
+    "rule": "instructions",
+    "status": "skip",
+    "detail": "no ~/.config/agents/AGENTS.md (AGM_INSTRUCTIONS): nothing to give",
+    "file": null,
+    "line": null,
+    "field": null,
+    "fix": null,
+    "tool": "agm"
+  },
+  {
+    "thing": "h2/user",
+    "rule": "hooks",
+    "status": "skip",
+    "detail": "no adapter",
+    "file": null,
+    "line": null,
+    "field": null,
+    "fix": null,
+    "tool": "agm"
+  },
+  {
+    "thing": "*/user",
+    "rule": "skills",
+    "status": "ok",
+    "detail": "none (psm ls)",
+    "file": null,
+    "line": null,
+    "field": null,
+    "fix": null,
+    "tool": "agm"
+  }
+]

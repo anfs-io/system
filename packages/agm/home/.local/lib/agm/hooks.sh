@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # agm's lifecycle hooks (anfs-1msga, "Lifecycle hooks, declared in space.yml"): what runs at each
 # point of an agent's session, declared, not coded. Sourced by bin/agm (agm hook list|show|run,
-# agm check) and by guard.sh's discovery (the guard is the before-edit hook's guard action).
+# agm validate installed) and by guard.sh's discovery (the guard is the before-edit hook's guard
+# action).
 #
 # space.yml:
 #

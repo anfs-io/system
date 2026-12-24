@@ -3908,7 +3908,8 @@ with an adapter, found by its `meta:` key (Layering).
   names), `wake` (event globs), `tools`, `toolkit` (read|write), `run` (`always`: anfsd keeps it
   running; `event`, the default: the rules wake it), `session` (`interactive`, the default, or
   `headless`), `where` (`host`), `budget_usd` (per 24 h). Invalid: `status: invalid`, `error` says
-  why. Lists are scoped by directory (`lib/anfs/scope.sh`); `--all` every one.
+  why. **`agm validate agent [name|dir...]`** is that verdict as the validate group's rows (a row a
+  finding, its key as `field`; `refused` a `sources` fail), the function `agm ls`'s STATUS reads. Lists are scoped by directory (`lib/anfs/scope.sh`); `--all` every one.
 - **A space runs** what its `space.yml` `agents:` declares: a role `{agent: <org>/<name>}` (its
   keys over the definition's) or the long form anfsd always read (`harness`, `model`, ...), with
   `run:` and `session:`. The organisation's coordinator comes by policy (open in anfs-1msga).
@@ -3942,8 +3943,10 @@ with an adapter, found by its `meta:` key (Layering).
   part: the person's instructions (`AGM_INSTRUCTIONS`, linked to each harness's
   `instructions.user` when missing; a file of the person's own there is left and reported
   `replaced`, ok when it imports the file), `psm sync`, `wsm skill install`, `wsm mcp sync`, each
-  adapter's `hooks sync`. **`agm check`** is the drift: `HARNESS PART SCOPE STATUS DETAIL`, exit 1
-  when a row is not ok.
+  adapter's `hooks sync`. **`agm validate installed [harness...]`** is the drift, the validate
+  group's rows: THING `<harness>/<scope>` (`*` every harness), RULE the part (instructions, hooks,
+  skills, mcp, guard, host); missing, partial and invalid fail (fix `agm sync`, or the command the
+  row names), replaced and unsupported warn, skipped skip; the state starts the detail.
 - **Long-running agents** (`run: always`): `agm up [space] [--agent R]` writes the `up` marker in
   `$ANFSD_STATE_HOME/agents/<space id>/<role>/` and SIGHUPs anfsd, which runs `agm __exec
   <space>/<role>` there, supervised (restart with backoff, crashed after 5 ends in 10 min, the
@@ -3985,7 +3988,7 @@ with an adapter, found by its `meta:` key (Layering).
   decision (deny|note|none), reason, text, actions: [{action, from, status, detail}]}`. `deliver`
   and `notify` are recorded, not run (the adapters', the session host's). `agm hook ls|show`
   (`show` names each value's layer). A harness says the events its adapter runs in
-  `meta.harness.hooks.events`; `agm check` reports a declared event one cannot run.
+  `meta.harness.hooks.events`; `agm validate installed` warns of a declared event one cannot run.
 - **The guard** (anfs-1cmao): the before-edit hook's `guard` action
   (`agents.hooks.before-edit.guard`: a level, or `{level, except}`), in the hooks' cascade
   (`except` a union, each space naming only its own repositories: another space's id is left out
@@ -4003,7 +4006,8 @@ with an adapter, found by its `meta:` key (Layering).
   without a terminal and under `AGM_AGENT` or `DSM_AGENT` (77), recorded in
   `$AGM_STATE_HOME/skips.jsonl` with a `guard.skipped` event. Enforcement is the harnesses'
   adapters' (`adapter guard check`, `agm help harnesses`): their before-edit hook runs `agm hook
-  run before-edit --json`; `agm check` has a `guard` row per governed space and per harness.
+  run before-edit --json`; `agm validate installed` has a `guard` row per governed space and per
+  harness.
 
 ## Leases (lib/anfs/lease.sh, `wsm lease`, `wsm wait`)
 

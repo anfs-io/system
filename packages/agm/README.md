@@ -10,7 +10,8 @@ agm show <agent>             # one definition: its spec and instructions
 agm harness ls|show          # the harness packages (meta.harness) and their adapters
 agm host ls                  # the session hosts (meta.session_host), the one in use
 agm sync [-n]                # every harness gets the instructions, skills, MCP servers, hooks
-agm check                    # the drift, one row a harness and part; exit 1 when not ok
+agm validate installed       # the drift, a row a harness, scope and part; exit 1 on a fail
+agm validate [agent...]      # each agent.yml against its schema: what agm ls's STATUS says
 agm up|down|status [space]   # a space's run: always agents, which anfsd keeps running
 agm session ls|new           # sessions on the host: friendly name beside the raw one; start one here
 agm session read|wait|watch  # a session's screen; until it stops working; the lifecycle hooks from the host's events
@@ -33,7 +34,8 @@ agm help agents|harnesses|hosts|guard|hooks|jobs
 - A harness or session host is a package with an adapter in `~/.local/lib/agm.d/<package>/`
   (`adapter`, `session-host`), or the package root's (`<root>/.local/lib/agm.d/<package>/`, a
   machine set up with anfs's own root) when the home has none; agm names none of them. `agm
-  check` has a row for the session host in use: its adapter's `check` (herdr on Linux: linger).
+  validate installed` has a row for the session host in use: its adapter's `check` (herdr on
+  Linux: linger).
 - Sessions (`agm help hosts`, lib/agm/sessions.sh): a session's name is for machines, the space's
   wsm id and a random suffix (`hw276xomqt-k3f9`); its labels (org, space, harness, agent, role,
   model) carry the meaning, and agm finds sessions through the host's own label filter. People use

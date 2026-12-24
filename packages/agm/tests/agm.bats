@@ -197,6 +197,35 @@ space() {
   [[ "$(jr "$output" '.[] | select(.name == "lost") | .error')" == *"no file gone.md beside agent.yml"* ]]
 }
 
+@test "validate agent: agm ls's STATUS as rows, a row a finding; a directory's; a name the sources lack" {
+  coordinator
+  def broken 'description: Broken\nharness: h1\nrun: sometimes\ncolour: red\n'
+  def lost 'description: No instructions\nharness: h1\ninstructions: gone.md\n'
+  rm "$HOME/mine/agents/lost/gone.md" 2>/dev/null || true
+  agm validate agent
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'mine/coordinator\tagent.yml\tok\t'* ]] || { echo "$output"; false; }
+  [[ "$output" == *$'mine/broken\tagent.yml\tfail\t'* ]]
+  [[ "$output" == *$'mine/lost\tinstructions\tfail\tno file gone.md beside agent.yml'* ]]
+  # the default kind; every row's status what agm ls says (fail: invalid)
+  agm validate
+  [[ "$output" == *$'mine/broken\tagent.yml\tfail\t'* ]]
+  ANFS_TABLE= agm --json validate agent mine/broken
+  [ "$(jq_ "$output" '[.[] | select(.status == "fail") | .field // "-"]')" = '["-","run"]' ] || { echo "$output"; false; }
+  [[ "$(jr "$output" '.[0].file')" == */agents/broken/agent.yml ]]
+  agm validate agent coordinator
+  [ "$status" -eq 0 ]
+  ANFS_RPC=1 agm validate agent broken
+  [ "$status" -eq 0 ]
+  # a directory: its agent.yml's rows alone
+  agm validate agent "$HOME/mine/agents/coordinator"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"~/mine/agents/coordinator"$'\tagent.yml\tok'* ]] || { echo "$output"; false; }
+  agm validate agent nobody
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'nobody\tagent.yml\tfail\tno agent nobody in the sources'* ]]
+}
+
 @test "anfs catalog list agents lists them like blueprints and targets" {
   coordinator
   run --separate-stderr "$REPO/distro/bin/anfs" catalog list agents </dev/null
@@ -295,9 +324,9 @@ JSON
   [ "$(jq_ "$output" '.[0].adapter')" = "\"$HOME/.local/lib/agm.d/sh1/session-host\"" ]
 }
 
-# --- sync and check -------------------------------------------------------------------------------
+# --- sync and validate installed ------------------------------------------------------------------
 
-@test "check: instructions missing, replaced or imported; hooks; skills (psm, wsm); a space's MCP servers; exit 1" {
+@test "validate installed: instructions missing, replaced or imported; hooks; skills (psm, wsm); a space's MCP servers; exit 1" {
   harnesses
   printf '#!/bin/sh\n' > "$T/bin/h2cmd"; chmod +x "$T/bin/h2cmd"
   mkdir -p "$HOME/.config/agents" "$HOME/.h2"
@@ -307,48 +336,65 @@ JSON
   printf '[{"skill":"acme/x","status":"ok","space":"acme"}]\n' > "$FX/wsm-skill-ls.json"
   mkdir -p "$HOME/spaces/acme"
   printf '[{"server":"acme/grafana","space":"acme","kind":"stdio","name":"grafana","dir":"%s","entry":{"name":"grafana","command":["g"]}}]\n' "$HOME/spaces/acme" > "$FX/wsm-mcp-list.json"
-  ANFS_RPC=1 agm check
+  ANFS_RPC=1 agm validate installed
   [ "$status" -eq 0 ]
-  agm check
+  agm validate installed
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'h1\tinstructions\tuser\tmissing\t~/.h1/AGENTS.md → ~/.config/agents/AGENTS.md'* ]]
-  [[ "$output" == *$'h2\tinstructions\tuser\treplaced\t~/.h2/RULES.md is a file of its own: left as it is'* ]]
-  [[ "$output" == *$'h1\thooks\tuser\tmissing\tnot in ~/.h1/settings'* ]]
-  [[ "$output" == *$'h2\thooks\tuser\tskipped\tno adapter'* ]]
-  [[ "$output" == *$'*\tskills\tuser\tpartial\t1 ok, 1 partial (psm ls)'* ]]
-  [[ "$output" == *$'*\tskills\tacme\tok\t1 ok (wsm skill ls acme)'* ]]
-  [[ "$output" == *$'h1\tmcp\tacme\tmissing\tnot there: grafana (wsm mcp sync)'* ]]
-  # an import counts as given
+  [[ "$output" == *$'h1/user\tinstructions\tfail\tmissing: ~/.h1/AGENTS.md → ~/.config/agents/AGENTS.md'* ]] || { echo "$output"; false; }
+  [[ "$output" == *$'h2/user\tinstructions\twarn\treplaced: ~/.h2/RULES.md is a file of its own: left as it is'* ]]
+  [[ "$output" == *$'h1/user\thooks\tfail\tmissing: not in ~/.h1/settings'* ]]
+  [[ "$output" == *$'h2/user\thooks\tskip\tno adapter'* ]]
+  [[ "$output" == *$'*/user\tskills\tfail\tpartial: 1 ok, 1 partial (psm ls)'* ]]
+  [[ "$output" == *$'*/acme\tskills\tok\t1 ok (wsm skill ls acme)'* ]]
+  [[ "$output" == *$'h1/acme\tmcp\tfail\tmissing: not there: grafana (wsm mcp sync)'* ]]
+  # --json: the fix of each, agm sync or what the row names
+  ANFS_TABLE= agm --json validate installed
+  [ "$(jq_ "$output" '[.[] | select(.thing == "h1/user" or .thing == "h1/acme") | [.rule, .fix]]')" = '[["instructions","agm sync"],["hooks","agm sync"],["mcp","wsm mcp sync"]]' ] || { echo "$output"; false; }
+  # a harness's rows and the every-harness ones; a name with none, a fail
+  agm validate installed h2
+  [[ "$output" != *$'h1/'* && "$output" == *$'h2/user\tinstructions'* && "$output" == *$'*/user\tskills'* ]] || { echo "$output"; false; }
+  agm validate installed nope
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'nope\tharness\tfail\tno harness or session host nope here'* ]]
+  # an import counts as given; a replaced file alone is a warning: exit 0, 1 under --strict
   echo "@~/.config/agents/AGENTS.md" > "$HOME/.h2/RULES.md"
-  agm check
-  [[ "$output" == *$'h2\tinstructions\tuser\tok\t~/.h2/RULES.md imports it'* ]]
+  agm validate installed
+  [[ "$output" == *$'h2/user\tinstructions\tok\t~/.h2/RULES.md imports it'* ]]
+  echo "my own rules" > "$HOME/.h2/RULES.md"
+  agm validate installed h2
+  [ "$status" -eq 1 ]   # psm's partial skills
+  printf '[{"skill":"mine/a","status":"ok"}]\n' > "$FX/psm-ls.json"
+  agm validate installed h2
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  agm validate installed h2 --strict
+  [ "$status" -eq 1 ]
 }
 
-@test "check: the session host agm uses, its adapter's check (e.g. linger); none, or no check, says so" {
+@test "validate installed: the session host agm uses, its adapter's check (e.g. linger); none, or no check, says so" {
   harnesses
-  agm check
+  agm validate installed
   [[ "$output" != *$'\thost\t'* ]]
   host
-  agm check
-  [[ "$output" == *$'sh1\thost\tuser\tskipped\tits adapter has no check'* ]] || { echo "$output"; false; }
+  agm validate installed
+  [[ "$output" == *$'sh1/user\thost\tskip\tits adapter has no check'* ]] || { echo "$output"; false; }
   perl -i -pe 's/^  \*\) exit 69 ;;$/  check) [[ -f "\$FX\/kept" ]] && echo "outlives your logins" || { echo "linger off"; exit 1; } ;;\n  *) exit 69 ;;/' "$HOME/.local/lib/agm.d/sh1/session-host"
   grep -q '^  check)' "$HOME/.local/lib/agm.d/sh1/session-host"
-  agm check
+  agm validate installed
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'sh1\thost\tuser\tmissing\tlinger off'* ]] || { echo "$output"; false; }
+  [[ "$output" == *$'sh1/user\thost\tfail\tmissing: linger off'* ]] || { echo "$output"; false; }
   touch "$FX/kept"
-  agm check
-  [[ "$output" == *$'sh1\thost\tuser\tok\toutlives your logins'* ]]
+  agm validate installed
+  [[ "$output" == *$'sh1/user\thost\tok\toutlives your logins'* ]]
 }
 
-@test "sync: links the instructions, writes the hooks, runs psm sync, wsm skill install, wsm mcp sync; -n is check's rows" {
+@test "sync: links the instructions, writes the hooks, runs psm sync, wsm skill install, wsm mcp sync; -n is validate installed's rows" {
   harnesses
   mkdir -p "$HOME/.config/agents" "$HOME/.h2"
   echo "# mine" > "$HOME/.config/agents/AGENTS.md"
   echo "my own rules" > "$HOME/.h2/RULES.md"
   agm sync -n
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'h1\tinstructions\tuser\tmissing'* ]]
+  [[ "$output" == *$'h1/user\tinstructions\tfail\tmissing'* ]] || { echo "$output"; false; }
   [ ! -e "$HOME/.h1/AGENTS.md" ]
   agm sync
   [ "$status" -eq 0 ]
@@ -359,12 +405,12 @@ JSON
   grep -qx "wsm skill install" "$FX/calls"
   grep -qx "wsm mcp sync" "$FX/calls"
   [[ "$output" == *"Synced every harness"* ]]
-  agm check --status=^ok,skipped
-  [[ "$output" != *$'h1\tinstructions'* ]]
+  agm validate installed --status=^ok,skip
+  [[ "$output" != *$'h1/user\tinstructions'* ]]
   # a link to nothing (an old package's) is replaced
   rm "$HOME/.h1/AGENTS.md"; ln -s "$HOME/gone" "$HOME/.h1/AGENTS.md"
-  agm check
-  [[ "$output" == *$'h1\tinstructions\tuser\tmissing\ta link to nothing'* ]]
+  agm validate installed
+  [[ "$output" == *$'h1/user\tinstructions\tfail\tmissing: a link to nothing'* ]]
   agm sync
   [ "$(readlink "$HOME/.h1/AGENTS.md")" = "$HOME/.config/agents/AGENTS.md" ]
 }

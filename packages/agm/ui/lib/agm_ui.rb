@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # The Agents plugin's reading of agm's JSON (agm status|list|show|run list|harness list|host
-# list|check --json, through the toolkit API): rows as Data, the one status language, which
+# list|validate installed --json, through the toolkit API): rows as Data, the one status language, which
 # agents a page shows. No logic of agm's here: what an agent is, its state and its spend are
 # agm's answers; this only reads them.
 # No I/O here but through the plugin's read (the toolkit API).
@@ -26,10 +26,15 @@ module AgmUi
   # A run anfsd's dispatch started (agm run list)
   Run = Data.define(:run, :status, :rule, :role, :space, :harness, :job, :spent, :age, :id, :state, :reason)
 
-  # A harness (agm harness list), a session host (agm host list), a drift row (agm check)
+  # A harness (agm harness list), a session host (agm host list), a drift row (agm validate
+  # installed: thing <harness>/<scope>, * every harness, scope user or a space; rule the part)
   Harness = Data.define(:harness, :status, :package, :version, :title, :command, :adapter)
   Host = Data.define(:host, :status, :package, :current, :priority, :adapter)
-  Drift = Data.define(:harness, :part, :scope, :status, :detail, :space)
+  Drift = Data.define(:thing, :rule, :status, :detail, :fix) do
+    def harness = thing.to_s.partition("/").first
+    def scope = thing.to_s.partition("/").last
+    def part = rule
+  end
 
   # A space's event and its hooks (agm hook list)
   Hook = Data.define(:space, :event, :actions, :from, :errors)
@@ -41,8 +46,9 @@ module AgmUi
     "backoff" => :warn, "budget" => :warn, "paused" => :warn, "missing" => :warn, "partial" => :warn,
     "replaced" => :warn, "no-adapter" => :warn, "held" => :warn, "warn" => :warn, "unsupported" => :mute,
     "block" => :good,
-    "crashed" => :bad, "invalid" => :bad, "refused" => :bad, "failed" => :bad,
-    "down" => :mute, "off" => :mute, "not started" => :mute, "skipped" => :mute, "available" => :mute
+    "crashed" => :bad, "invalid" => :bad, "refused" => :bad, "failed" => :bad, "fail" => :bad,
+    "down" => :mute, "off" => :mute, "not started" => :mute, "skipped" => :mute, "skip" => :mute,
+    "available" => :mute
   }.freeze
 
   # The rail's icon: a bot (Lucide's)

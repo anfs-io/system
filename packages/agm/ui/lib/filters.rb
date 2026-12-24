@@ -39,9 +39,9 @@ module AgmUi
     sorts [AgmUi.column("host", "Host", &:host), AgmUi.column("status", "Status", &:status)], default: %w[host asc]
   end
 
-  # What is declared against what each harness has (agm check)
+  # What is declared against what each harness has (agm validate installed)
   class DriftFilters < Anfs::Facets
-    facet "status", "Status", fixed: %w[ok missing partial replaced skipped]
+    facet "status", "Status", fixed: %w[ok warn fail skip]
     facet "harness", "Harness"
     facet "part", "Part"
     facet "scope", "Scope"

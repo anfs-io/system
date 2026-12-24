@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# agm's guard and skips (anfs-1cmao): agm guard check|list|show, agm skip, and agm check's guard
-# rows, run as a person and an adapter run them, in a temp HOME with every XDG directory inside it.
+# agm's guard and skips (anfs-1cmao): agm guard check|list|show, agm skip, and agm validate
+# installed's guard rows, run as a person and an adapter run them, in a temp HOME with every XDG directory inside it.
 # wsm is a stub printing the spaces and repositories a test wrote (fx/ls.json, fx/repos.json);
 # the repositories are real git repos in the temp dir. Nothing of this machine's is read.
 #   bats packages/agm/tests/guard.bats </dev/null
@@ -274,7 +274,7 @@ acme() {
   [ "$(jr "$output" .verdict)" = allowed ]
 }
 
-@test "a guard: that is wrong is skipped there, and said: guard show, agm check" {
+@test "a guard: that is wrong is skipped there, and said: guard show, agm validate installed" {
   space acme 'agents: {hooks: {before-edit: {guard: {level: loud, except: [nope]}}}}\n'
   repository acme app
   fixtures
@@ -404,7 +404,7 @@ acme() {
   [[ "$output" == *"space acme/web's"* ]]
 }
 
-@test "agm check: a row per governed space, and per harness whether its adapter enforces the guard" {
+@test "agm validate installed: a row per governed space, and per harness whether its adapter enforces the guard" {
   acme
   space acme/bad 'agents: {hooks: {before-edit: {guard: [block]}}}\n'
   fixtures
@@ -422,13 +422,15 @@ esac
 STUB
   printf '#!/usr/bin/env bash\necho "[]"\n' > "$T/bin/psm"
   chmod +x "$T/bin/ppm" "$T/bin/psm"
-  agm check
-  [[ "$output" == *$'*\tguard\tacme\tok\tlevel block (acme)'* ]]
-  [[ "$output" == *$'*\tguard\tacme/bad\tinvalid\tagents.hooks.before-edit.guard: block, warn, off or {level, except}'* ]]
+  agm validate installed -a
+  [[ "$output" == *$'*/acme\tguard\tok\tlevel block (acme)'* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *$'*/acme/bad\tguard\tfail\tinvalid: agents.hooks.before-edit.guard: block, warn, off or {level, except}'* ]]
   space acme/sub 'agents: {hooks: {before-edit: {guard: {except: [acme/web/site]}}}}\n'
   fixtures
-  agm check
-  [[ "$output" == *$'*\tguard\tacme/sub\tinvalid\tagents.hooks.before-edit.guard.except: acme/web/site is the space acme/web\'s repository, not acme/sub\'s'*"(left out; the rest of the guard stands)"* ]] || { echo "$output"; return 1; }
-  [[ "$output" == *$'h1\tguard\tuser\tok\tpre-edit hook in place'* ]] || { echo "$output"; return 1; }
-  [[ "$output" == *$'h2\tguard\tuser\tmissing'* ]]
+  agm validate installed -a
+  [[ "$output" == *$'*/acme/sub\tguard\tfail\tinvalid: agents.hooks.before-edit.guard.except: acme/web/site is the space acme/web\'s repository, not acme/sub\'s'*"(left out; the rest of the guard stands)"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *$'h1/user\tguard\tok\tpre-edit hook in place'* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *$'h2/user\tguard\tfail\tmissing'* ]]
+  ANFS_TABLE= agm --json validate installed
+  [ "$(jr "$output" '.[] | select(.thing == "*/acme/sub" and .rule == "guard") | .fix')" = "agm guard show acme/sub" ] || { echo "$output"; return 1; }
 }
