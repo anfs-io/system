@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# anfs: the bus's current state, for the tools (anfs-1e99h). Events are on the stream ANFS, which
+# keeps 90 days and 1 GiB and discards the oldest; what holds until it changes (dispatch's pause,
+# an agent's declaration, a package's handlers) is a key in its owner's KV bucket, one bucket per
+# owner, named after it (bus.sh's ANFS_BUS_KV_OWNERS: agm, ppm; anfsd keeps its own). An owner
+# writes its own bucket only and reads every one; anfsd watches them all. anfs/nats's,
+# ~/.local/lib/anfs.d/nats/ (one link): a tool that keeps state there depends on anfs/nats.
+#
+#   . "$(anfs_lib_dir anfs.d/nats)/kv.sh"
+#
+#   anfs_kv_get <owner> <bucket> <key>   the value into REPLY: 0; 1 when the bucket or the key is
+#                                        not there; 2 when NATS could not be asked (ANFS_KV_ERR)
+#   anfs_kv_put <owner> <key> <value>    into <owner>'s bucket, made when it is not there: 0; 2
+#                                        when it was not written (ANFS_KV_ERR)
+#   anfs_kv_del <owner> <key>            from <owner>'s bucket: 0 (also when it was not there); 2
+#   anfs_kv_keys <owner> <bucket>        its keys, one a line, into ANFS_KV_KEYS: 0; 1 when the
+#                                        bucket is not there; 2
+#
+# The connection: NATS's port and <owner>'s password from ~/.local/state/nats (port, users/<owner>,
+# anfs/nats's), the nats CLI anfs/nats links (ANFS_KV_NATS names another: tests), never a context
+# of the person's (--no-context), the password in the environment only, a timeout of
+# ANFS_KV_TIMEOUT (3s). Functions and variables only, the bash floor; needs paths.sh.
+
+[[ -z "${_ANFS_KV_SH:-}" ]] || return 0
+_ANFS_KV_SH=1
+
+# A bucket's settings (anfsd's internal/kv makes its own alike): the last value of each key, on
+# file, 8 MiB at most, a value 64 KiB at most
+ANFS_KV_BUCKET_ARGS=(--history=1 --storage=file --max-bucket-size=8MiB --max-value-size=64KiB)
+
+# _anfs_kv <owner> <nats kv args...>: the CLI's stdout into REPLY; 0, 1 (not found: a bucket or a
+# key) or 2 (any other failure, its words in ANFS_KV_ERR)
+_anfs_kv() {
+  local owner="$1" port pw bin out err rc
+  shift
+  REPLY="" ANFS_KV_ERR=""
+  [[ -n "${NATS_STATE_HOME:-}" ]] || anfs_tool_paths nats
+  port=""
+  [[ ! -r "$NATS_STATE_HOME/port" ]] || port=$(tr -dc '0-9' < "$NATS_STATE_HOME/port")
+  if [[ -z "$port" ]]; then
+    ANFS_KV_ERR="NATS is not set up here (no $NATS_STATE_HOME/port: ppm install anfs/nats)"; return 2
+  fi
+  [[ -r "$NATS_STATE_HOME/users/$owner" ]] && pw=$(< "$NATS_STATE_HOME/users/$owner") || pw=""
+  if [[ -z "$pw" ]]; then
+    ANFS_KV_ERR="NATS has no user $owner (ppm install anfs/nats renders it)"; return 2
+  fi
+  bin="${ANFS_KV_NATS:-${ANFS_BIN_DIR:-$HOME/.local/bin}/nats}"
+  [[ -x "$bin" ]] || bin=$(command -v nats 2>/dev/null) || { ANFS_KV_ERR="no nats CLI (ppm install anfs/nats)"; return 2; }
+  err=$(mktemp "${TMPDIR:-/tmp}/anfs-kv.XXXXXX") || { ANFS_KV_ERR="no temporary file"; return 2; }
+  rc=0
+  out=$(NATS_URL="nats://127.0.0.1:$port" NATS_USER="$owner" NATS_PASSWORD="$pw" NATS_CONTEXT="" \
+    "$bin" --no-context --timeout="${ANFS_KV_TIMEOUT:-3s}" kv "$@" </dev/null 2>"$err") || rc=$?
+  if (( rc == 0 )); then
+    REPLY="$out"
+    rm -f -- "$err"
+    return 0
+  fi
+  ANFS_KV_ERR=$(grep -v '^$' "$err" | tail -n 1)
+  rm -f -- "$err"
+  ANFS_KV_ERR="${ANFS_KV_ERR#nats: error: }"
+  ANFS_KV_ERR="${ANFS_KV_ERR#nats: }"
+  case "$ANFS_KV_ERR" in
+    "key not found"|"bucket not found"|*"stream not found"*) return 1 ;;
+  esac
+  [[ -n "$ANFS_KV_ERR" ]] || ANFS_KV_ERR="nats kv $1 failed ($rc)"
+  return 2
+}
+
+anfs_kv_get() {
+  local rc=0
+  _anfs_kv "$1" get "$2" "$3" --raw || rc=$?
+  return "$rc"
+}
+
+anfs_kv_put() {
+  local owner="$1" key="$2" value="$3" rc=0
+  _anfs_kv "$owner" put "$owner" "$key" "$value" || rc=$?
+  if (( rc == 1 )); then
+    # the owner's first key: its bucket made (a second maker's same settings are no error)
+    rc=0
+    _anfs_kv "$owner" add "$owner" "${ANFS_KV_BUCKET_ARGS[@]}" --description="$owner's current state (anfs-1e99h)" || rc=$?
+    (( rc == 0 )) || { (( rc == 2 )) || ANFS_KV_ERR="bucket $owner not made"; return 2; }
+    _anfs_kv "$owner" put "$owner" "$key" "$value" || rc=$?
+  fi
+  REPLY=""
+  (( rc == 0 )) || { [[ -n "$ANFS_KV_ERR" ]] || ANFS_KV_ERR="not written"; return 2; }
+}
+
+anfs_kv_del() {
+  local rc=0
+  _anfs_kv "$1" del "$1" "$2" --force || rc=$?
+  REPLY=""
+  (( rc != 2 )) || return 2
+  return 0
+}
+
+anfs_kv_keys() {
+  local rc=0
+  ANFS_KV_KEYS=()
+  _anfs_kv "$1" ls "$2" || rc=$?
+  (( rc == 0 )) || return "$rc"
+  [[ -z "$REPLY" ]] || mapfile -t ANFS_KV_KEYS <<< "$REPLY"
+  REPLY=""
+}

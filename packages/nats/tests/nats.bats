@@ -140,7 +140,7 @@ launchctl bootstrap gui/$(id -u) $PLIST" ]
   [[ "$output" == *"ANFS_BUS_LAYERS: 'anfs' is not a layer's namespace"* ]]
   [[ "$output" == *"ANFS_BUS_LAYERS: 'Bad-1' is not a layer's namespace"* ]]
   [[ "$output" == *"ANFS_BUS_LAYERS: 'reader' is not a layer's namespace"* ]]
-  [ "$(ls "$NS/users" | tr '\n' ' ')" = "admin anfsd cnfs lgat reader " ]
+  [ "$(ls "$NS/users" | tr '\n' ' ')" = "admin agm anfsd cnfs lgat ppm reader " ]
   for u in cnfs lgat; do
     [[ "$(cat "$NS/users/$u")" =~ ^[0-9a-f]{64}$ ]] && [ "$(mode "$NS/users/$u")" = 600 ]
   done
@@ -293,7 +293,8 @@ fnox_stub() {
   grep -qx 'server_name: anfs-mini' "$NS/server.conf"
   grep -qx '  domain: mini' "$NS/server.conf"
   [ "$(sed -n '/^leafnodes {/,/^}/p' "$NS/server.conf")" = $'leafnodes {\n  listen: "100.64.1.2:7422"\n}' ]
-  [ "$(grep -c 'allowed_connection_types: \["STANDARD"\]' "$NS/server.conf")" = 3 ]
+  # anfsd, admin, reader and the buckets' owners (agm, ppm)
+  [ "$(grep -c 'allowed_connection_types: \["STANDARD"\]' "$NS/server.conf")" = 5 ]
   not grep -q 'mbp2\|LEAFNODE\|nkey\|feature_flags\|DEVICE_\|NONE: {\|exports\|imports' "$NS/server.conf"
   # a hub's own users are in its account HOST (its devices, when it has some, in theirs)
   grep -qx '  HOST: {' "$NS/server.conf" && grep -qx '    jetstream: enabled' "$NS/server.conf"
@@ -371,7 +372,8 @@ dvm_stub() {
   # no permissions, no feature flag (this hub joined no hub)
   not grep -q '"\$JS.API.>"\|"\$JS.ACK.ANFS.>", accounts\|"\$JS.ACK.>"\|"_INBOX\.[^"]*", accounts\|"anfs\.[^"]*", accounts\|JSC.R\|js_api_reply' "$c"
   not grep -q 'feature_flags' "$c"
-  [ "$(grep -c 'permissions: {' "$c")" = 1 ]
+  # reader's and the buckets' owners' (agm, ppm)
+  [ "$(grep -c 'permissions: {' "$c")" = 3 ]
   grep -q '{user: "anfsd", password: "[0-9a-f]*", allowed_connection_types: \["STANDARD"\]}' "$c"
   [ "$(sed -n '/^leafnodes {/,/^}/p' "$c")" = $'leafnodes {\n  listen: "100.64.1.2:7422"\n}' ]
   grep -qx 'ANFS_NATS_SOURCES=third mbp2' "$NS/link.env"

@@ -14,12 +14,14 @@ anfs bus nats -- stream info ANFS
 ## What it puts where
 
 - `~/.local/lib/anfs.d/nats/` (one link): `bus.sh`, the bus's definitions (the services, NATS's
-  users and `server.conf`, where anfsd is), shared by anfs/anfsd and `anfs bus`. The base
-  (anfs/system) ships nothing of the bus.
+  users and `server.conf`, where anfsd is), shared by anfs/anfsd and `anfs bus`; `kv.sh`, the
+  tools' current state on the bus (anfs-1e99h): `anfs_kv_get <owner> <bucket> <key>`,
+  `anfs_kv_put <owner> <key> <value>` (the owner's own bucket, made at its first key),
+  `anfs_kv_del`, `anfs_kv_keys`. The base (anfs/system) ships nothing of the bus.
 - `~/.local/share/nats/<version>/{nats-server,nats}`, linked from `~/.local/bin`; the downloads
   in `~/.cache/nats/<version>/` (checked against the pins; a mismatch installs nothing).
 - `~/.local/state/nats/` (0700): `server.conf` (0600, rendered from the settings: never edit it),
-  `users/{anfsd,admin,reader,<organisation>...}` (a password each, made once, kept by a reinstall), `port`,
+  `users/{anfsd,admin,reader,agm,ppm,<organisation>...}` (a password each, made once, kept by a reinstall), `port`,
   `jetstream/` (the store), `nats-server.log` (macOS).
 - The service: `~/Library/LaunchAgents/io.anfs.nats.plist` (macOS), or
   `~/.config/systemd/user/anfs-nats.service` (Linux), written by the install, removed by `ppm
@@ -27,7 +29,7 @@ anfs bus nats -- stream info ANFS
 
 NATS listens on `127.0.0.1:47222` (not 4222, which apps in containers publish), its monitoring on
 `127.0.0.1:47223`. The users: `anfsd` publishes, `admin` is yours (`anfs bus nats`), `reader`
-subscribes to `anfs.>` and keeps its own consumers on `ANFS` (the ui's: `ui`, with the password file mounted read-only into its container), and one publisher per organisation in `ANFS_BUS_LAYERS` (`cnfs`, `lgat`: the setting keeps its name for now), named after the organisation's namespace: it publishes only its organisation's subjects, `anfs.*.<organisation>.>` (never anfs's `anfs.*.anfs.>` or another organisation's), and reads and keeps its own consumers as `reader` does, never managing a stream. The subjects are `anfs.<scope>.<type without io.>` for every organisation (`anfs.<space id>.anfs.report.created`, `anfs.machine.anfs.container.started`, `anfs.<space id>.cnfs.partitia.report.filed`): the event spec, https://github.com/anfs-io/events (SPEC.md, "Subjects on NATS", and its section on the publisher user, which still says "per layer").
+subscribes to `anfs.>` and keeps its own consumers on `ANFS` (the ui's: `ui`, with the password file mounted read-only into its container) and reads the KV buckets, a user per bucket's owner (`ANFS_BUS_KV_OWNERS` in bus.sh: `agm`, `ppm`; anfs-1e99h: current state, one KV bucket per owner, named after it, which it alone writes and every owner reads; anfsd keeps its own, `anfsd`, and watches them all), and one publisher per organisation in `ANFS_BUS_LAYERS` (`cnfs`, `lgat`: the setting keeps its name for now), named after the organisation's namespace: it publishes only its organisation's subjects, `anfs.*.<organisation>.>` (never anfs's `anfs.*.anfs.>` or another organisation's), and reads and keeps its own consumers as `reader` does, never managing a stream. The subjects are `anfs.<scope>.<type without io.>` for every organisation (`anfs.<space id>.anfs.report.created`, `anfs.machine.anfs.container.started`, `anfs.<space id>.cnfs.partitia.report.filed`): the event spec, https://github.com/anfs-io/events (SPEC.md, "Subjects on NATS", and its section on the publisher user, which still says "per layer").
 
 ## Settings
 

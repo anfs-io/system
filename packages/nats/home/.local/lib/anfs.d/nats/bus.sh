@@ -12,7 +12,10 @@
 #            127.0.0.1:$ANFS_NATS_HTTP_PORT. Users: anfsd (publishes anfs.>, keeps the stream ANFS
 #            and its consumers), admin (the person's CLI: anfs bus nats), reader (subscribes to
 #            anfs.>, reads ANFS and keeps its own consumers; never publishes anfs.>: 03 hands it to
-#            the ui), and a publisher per layer in ANFS_BUS_LAYERS (nats.env: cnfs, lgat), named
+#            the ui; it reads the KV buckets too), an owner per KV bucket (ANFS_BUS_KV_OWNERS:
+#            agm, ppm; anfs-1e99h): it writes its own bucket only (KV_<owner>, $KV.<owner>.>),
+#            reads every bucket and watches them (kv.sh, the tools' client), and a publisher
+#            per layer in ANFS_BUS_LAYERS (nats.env: cnfs, lgat), named
 #            after its namespace: it publishes its layer's subjects only, anfs.*.<layer>.> (never
 #            anfs's anfs.*.anfs.> or another layer's), and reads as reader does (the spec,
 #            anfs-io/events SPEC.md "The publisher user per layer"). Subjects are
@@ -56,6 +59,10 @@
 # loads nats.env and anfsd.env (anfs_tool_paths).
 
 ANFS_BUS_NATS_USERS="anfsd admin reader"
+# The owners of a KV bucket each (anfs-1e99h: current state, one bucket per owner, named after it):
+# agm (its pause, its agents' declarations), ppm (the packages' handlers, published at install and
+# remove). A user each, named after it: its own bucket written, every bucket read (kv.sh)
+ANFS_BUS_KV_OWNERS="agm ppm"
 # A leaf's recorder's consumer on a hub it joined, for one space (anfsd's recorder.SpaceConsumer)
 anfs_bus_space_consumer() { REPLY="anfsd-recorder-$1-$2"; }
 
@@ -219,6 +226,15 @@ ANFS_BUS_CONSUMER_API='"$JS.API.INFO", "$JS.API.STREAM.INFO.ANFS",
           "$JS.*.API.CONSUMER.*.ANFS.>", "$JS.*.API.CONSUMER.DURABLE.CREATE.ANFS.>",
           "$JS.*.API.CONSUMER.MSG.NEXT.ANFS.>"'
 
+# The JetStream API reading the KV buckets needs (anfs-1e99h): their names, a key's value, a
+# watch (an ordered consumer and its flow control): reader's and every owner's. A bucket's stream
+# is KV_<name>, one token, so a bucket is named by * (any stream's info and direct get, never a
+# write: the buckets' and ANFS's alike)
+ANFS_BUS_KV_READ_API='"$JS.API.STREAM.NAMES", "$JS.API.STREAM.LIST", "$JS.API.STREAM.INFO.*",
+          "$JS.API.DIRECT.GET.*", "$JS.API.DIRECT.GET.*.>", "$JS.API.STREAM.MSG.GET.*",
+          "$JS.API.CONSUMER.CREATE.*", "$JS.API.CONSUMER.CREATE.*.>", "$JS.API.CONSUMER.DELETE.*.>",
+          "$JS.FC.*.>"'
+
 # The layers' publisher users (ANFS_BUS_LAYERS, nats.env: space-separated namespaces) into
 # ANFS_BUS_LAYER_USERS; with "warn", one line for each name that cannot be one (not
 # [a-z][a-z0-9-]*, anfs's own, or a user of the bus's)
@@ -226,8 +242,8 @@ anfs_bus_layers() {
   local l
   ANFS_BUS_LAYER_USERS=()
   for l in ${ANFS_BUS_LAYERS:-}; do
-    if [[ ! "$l" =~ ^[a-z][a-z0-9-]*$ || " anfs $ANFS_BUS_NATS_USERS " == *" $l "* ]]; then
-      [[ "${1:-}" != warn ]] || echo "anfs: ANFS_BUS_LAYERS: '$l' is not a layer's namespace (a-z, 0-9, -; not anfs, anfsd, admin or reader): no user for it" >&2
+    if [[ ! "$l" =~ ^[a-z][a-z0-9-]*$ || " anfs $ANFS_BUS_NATS_USERS $ANFS_BUS_KV_OWNERS " == *" $l "* ]]; then
+      [[ "${1:-}" != warn ]] || echo "anfs: ANFS_BUS_LAYERS: '$l' is not a layer's namespace (a-z, 0-9, -; not anfs, anfsd, admin, reader or a bucket's owner: $ANFS_BUS_KV_OWNERS): no user for it" >&2
       continue
     fi
     [[ " ${ANFS_BUS_LAYER_USERS[*]} " == *" $l "* ]] || ANFS_BUS_LAYER_USERS+=("$l")
@@ -305,7 +321,7 @@ anfs_bus_nats_users() {
   mkdir -p -- "$NATS_STATE_HOME/users"
   chmod 700 "$NATS_STATE_HOME" "$NATS_STATE_HOME/users"
   anfs_bus_layers
-  for u in $ANFS_BUS_NATS_USERS ${ANFS_BUS_LAYER_USERS[@]+"${ANFS_BUS_LAYER_USERS[@]}"}; do
+  for u in $ANFS_BUS_NATS_USERS $ANFS_BUS_KV_OWNERS ${ANFS_BUS_LAYER_USERS[@]+"${ANFS_BUS_LAYER_USERS[@]}"}; do
     f="$NATS_STATE_HOME/users/$u"
     [[ -s "$f" ]] || ( umask 077; od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$f" )
     chmod 600 "$f"
@@ -412,8 +428,23 @@ leafnodes {
   [[ "$ANFS_NATS_MAX_FILE" =~ ^[0-9]+([KMGT]i?B?)?$ && "$ANFS_NATS_MAX_MEM" =~ ^[0-9]+([KMGT]i?B?)?$ ]] ||
     { echo "anfs: ANFS_NATS_MAX_FILE and ANFS_NATS_MAX_MEM are sizes (2GiB, 64MiB): $ANFS_NATS_MAX_FILE, $ANFS_NATS_MAX_MEM" >&2; return 1; }
   anfs_bus_layers warn
-  for u in $ANFS_BUS_NATS_USERS ${ANFS_BUS_LAYER_USERS[@]+"${ANFS_BUS_LAYER_USERS[@]}"}; do
+  for u in $ANFS_BUS_NATS_USERS $ANFS_BUS_KV_OWNERS ${ANFS_BUS_LAYER_USERS[@]+"${ANFS_BUS_LAYER_USERS[@]}"}; do
     pw[$u]=$(< "$NATS_STATE_HOME/users/$u") || return 1
+  done
+  # a bucket's owner: its own bucket made and written ($KV.<owner>.>: put, delete), every bucket read
+  local owners=""
+  for u in $ANFS_BUS_KV_OWNERS; do
+    owners+="
+    {
+      user: \"$u\", password: \"${pw[$u]}\"$std
+      permissions: {
+        subscribe: {allow: [\"_INBOX.>\"]}
+        publish: {allow: [
+          \"\$JS.API.INFO\", \"\$JS.API.STREAM.CREATE.KV_$u\", \"\$JS.API.STREAM.UPDATE.KV_$u\", \"\$KV.$u.>\",
+          $ANFS_BUS_KV_READ_API
+        ]}
+      }
+    }"
   done
   for u in ${ANFS_BUS_LAYER_USERS[@]+"${ANFS_BUS_LAYER_USERS[@]}"}; do
     layers+="
@@ -435,10 +466,11 @@ leafnodes {
       permissions: {
         subscribe: {allow: [\"anfs.>\", \"_INBOX.>\"]}
         publish: {allow: [
-          $ANFS_BUS_CONSUMER_API
+          $ANFS_BUS_CONSUMER_API,
+          $ANFS_BUS_KV_READ_API
         ]}
       }
-    }$layers" auth x
+    }$owners$layers" auth x
   if [[ "$ANFS_BUS_ROLE" == hub ]]; then
     local hostx=""
     if [[ ${#ANFS_BUS_HOST_EXPORTS[@]} -gt 0 ]]; then
