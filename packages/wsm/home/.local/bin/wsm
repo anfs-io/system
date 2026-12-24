@@ -443,30 +443,6 @@ anfs_config_declare
 # wsm's own section, mcp: (the space-sections contract, lib/anfs/sections.sh; package.yml meta:
 # sections:). A contributor is called by name from the declarations, wsm too: wsm new names none
 anfs_section_declare mcp
-# --- The homes: the spaces' and the work home (anfs-46eb9, anfs-72pd1) ----------------------
-#
-# Two directories hold a person's work: the spaces' home (every installed space, its clones and
-# files) and the work home (agm's jobs, each a directory of git worktrees). Both are a standard,
-# XDG's, beside the sources: $XDG_DATA_HOME/anfs/spaces and $XDG_DATA_HOME/anfs/work (paths.sh's
-# anfs_spaces_home, work.sh's anfs_work_home), no setting. Wanted elsewhere, that path is the
-# person's own link; wsm moves neither.
-
-cli_group home "The spaces' home and the work home: where each is"
-cli_cmd "home show" "Where the spaces and the jobs are
-
-spaces is where wsm installs the spaces, work where agm makes its jobs:
-\$XDG_DATA_HOME/anfs/spaces and \$XDG_DATA_HOME/anfs/work (~/.local/share/anfs/),
-a standard. Wanted elsewhere, that path is your own link" \
-  --detail "spaces:Spaces work:Work" --grant read --example "wsm home show --json"
-
-cmd_home_show() {
-  anfs_spaces_home
-  anfs_field spaces "$REPLY"
-  anfs_work_home
-  anfs_field work "$REPLY"
-  anfs_detail
-}
-
 cli_standard
 
 cmd_cd() {
@@ -477,11 +453,7 @@ cmd_cd() {
 # The manual is in help topics (wsm help topics); --help only points there (units/cli/06, H4)
 cli_help_epilogue() {
   echo "A space is a source's directory with a space.yml (wsm help spaces)."
-  local h
-  h=$(_display "$(_spaces_home)")
-  # a long one (a home outside ~) is said by its command, so the help stays in 80 columns
-  (( ${#h} <= 66 )) || h="wsm home show"
-  printf 'Spaces home: %s\n' "$h"
+  printf 'Spaces home: %s\n' "$(_display "$(_spaces_home)")"
 }
 
 cli_topic spaces "What a space is, and its space.yml"

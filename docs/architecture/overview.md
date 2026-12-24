@@ -98,8 +98,9 @@ A **stack** names resources of several kinds to install together:
 ## Spaces
 
 A **space** is a directory with a `space.yml` and a stable `id:`. wsm links a source's spaces into
-the spaces' home, `~/.local/share/anfs/spaces/<org>/<path>/` (beside the sources; `wsm cd <space>`
-goes there, `wsm home show` says where it is), clones the repositories each declares, and links the skills it asks
+the spaces' home, `~/.local/share/anfs/spaces/<org>/<path>/` (that is,
+`$XDG_DATA_HOME/anfs/spaces`, beside the sources; wanted elsewhere, link that path; `wsm cd <space>`
+goes there), clones the repositories each declares, and links the skills it asks
 for. A space is where people and agents work on a project: its events are filed under its id.
 Each top-level key of its `space.yml` is one resource, read by the tool that manages it:
 `repositories:` and `links:` wsm's, `skills:` psm's, `stores:` (which repository is the docs

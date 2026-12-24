@@ -36,23 +36,19 @@ it.
 
 There is one root, the spaces' home: `$XDG_DATA_HOME/anfs/spaces` (`~/.local/share/anfs/spaces`,
 beside the sources; wsm writes nothing in your home outside XDG). It is a standard, not a setting;
-`wsm help` and `wsm home show` print it. A source's spaces are
+`wsm help` prints it, and `wsm ls` and `wsm show <space>` give each space's directory (`--json`'s
+`dir`). A source's spaces are
 always under `<root>/<id>/` (`<root>/lgat/marketing/social`; org anfs's root space is
 `<root>/anfs`): `wsm cd <space>` goes there. A shorter path is your own link (`ln -s
 ~/.local/share/anfs/spaces ~/spaces`).
 
-### The homes: wsm home
+### The homes
 
 Two folders hold your work: the spaces' home and the work home (agm's jobs,
 `$XDG_DATA_HOME/anfs/work`). Both are XDG's, a standard with no setting: wsm moves neither, and
 wanted elsewhere, that path is your own link (anfs-72pd1), e.g. `ln -s /big/disk/spaces
-~/.local/share/anfs/spaces` before the first `wsm install`.
-
-| Command | What |
-| --- | --- |
-| `wsm home show` | `Spaces` and `Work`, the paths the tools use; `--json` `{spaces, work}` |
-
-Tests: `tests/home.bats`.
+~/.local/share/anfs/spaces` before the first `wsm install`. No command says where they are: the
+path is the standard.
 
 The tree you work in mirrors the source. `wsm new` and `wsm add` carry what you create there back
 into the source, and `wsm ls` shows what differs. The source then holds everything but the clones.

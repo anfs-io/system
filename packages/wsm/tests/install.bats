@@ -205,6 +205,24 @@ setup() {
   [ "$(yq -p json -r '.[0] | .status + " " + .dir' <<< "$output")" = "ok $HOME/ws/acme/a" ]
 }
 
+@test "a fresh machine: the spaces go in XDG data, nothing in home outside XDG; ~/spaces is not read" {
+  WEB=$(mkbare web)
+  space_def acme <<EOF
+repositories:
+  - url: file://$WEB
+EOF
+  space_def acme mkt <<<'repositories: []'
+  # what an old install left at the old default changes nothing
+  mkdir -p "$HOME/spaces/acme"
+  ln -s "$BATS_TEST_TMPDIR/srcs/acme/spaces/space.yml" "$HOME/spaces/acme/space.yml"
+  run wsm install -y acme/
+  [ "$status" -eq 0 ]
+  [ "$SPACES" = "$HOME/.local/share/anfs/spaces" ]
+  [ -L "$SPACES/acme/space.yml" ] && [ -d "$SPACES/acme/web/.git" ] && [ -f "$SPACES/acme/mkt/space.yml" ]
+  rm -rf "$HOME/spaces"
+  [ -z "$(ls -A "$HOME" | grep -vxE '\.config|\.local|\.cache')" ]
+}
+
 @test "a root inside a source checkout is refused" {
   space_def acme a <<<'repositories: []'
   mkdir -p "$BATS_TEST_TMPDIR/srcs/acme/inside" "${SPACES%/*}"

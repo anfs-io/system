@@ -1852,8 +1852,9 @@ help` documents the commands.
 - **Nothing in home outside XDG** (anfs-46eb9): the spaces' home and the work home are
   `$XDG_DATA_HOME/anfs/{spaces,work}`, beside the sources, a standard with no setting (no
   `WSM_SPACES_HOME`, no `ANFS_WORK_HOME`): no old place is read and wsm moves neither
-  (anfs-72pd1; elsewhere is the person's own link at that path; `wsm home show` says both;
-  wsm's README, "The homes"). A path another program reads only
+  (anfs-72pd1; elsewhere is the person's own link at that path; no command says where they
+  are, the path is the standard: `wsm ls`/`wsm show --json` give each space's `dir`; wsm's
+  README, "The homes"). A path another program reads only
   from its own place (`~/.ssh`, a shell's rc files, a harness's folder, `~/Library/LaunchAgents`)
   is that program's: only the package that needs it writes it, its plan says so, its remove takes
   it out.
