@@ -4338,9 +4338,12 @@ post_merge:                      # optional: a source's suite, run on its main e
   (`interrupted`).
 - **Who answers: the policy in force**, not the file: `~/.local/state/anfsd/policy/<space
   id>.json`, the `approvals:` the person last accepted (a space first seen: all `person`). At each
-  rule load a file that differs keeps the old policy and requests a **`policy` approval** (`was`,
-  `now`) once per distinct content (a newer change supersedes it, a refused content is not asked
-  again). A policy change, and a push under `push: person`, are answered **only at a terminal**.
+  rule load a **tightening** (no step from `person` to `auto`: the space's own, or inherited when a
+  space above it goes from `auto` to `person`; an invalid `approvals:` read as all `person`) is in
+  force at once, by `anfsd`, without asking (a policy only tightened needs no consent, anfs-30w1u);
+  a **loosening** keeps the old policy and requests a **`policy` approval** (`was`, `now`) once per
+  distinct content (a newer change supersedes it, a refused content is not asked again). A policy
+  change, and a push under `push: person`, are answered **only at a terminal**.
   `auto`: anfsd answers itself (`approval.given` actor `anfsd`, `via: auto`), never for a policy,
   a person's push, a merge that changes a `space.yml` (forced `person`: `access:`, `agents:` and
   `dispatch:` widen what agents may do), nor a request.
