@@ -82,6 +82,9 @@ cmd="$1"; shift
 # --by <claim> is who asks (ppm, psm) and --if-missing how (ppm): not resources
 by=""; args=(); while [ $# -gt 0 ]; do case "$1" in --by) by="$2"; shift 2 ;; --if-missing) shift ;; *) args+=("$1"); shift ;; esac; done
 set -- "${args[@]}"
+# help: the tools whose remove takes -n say so (ppm's and pcm's do); remove -n is a plan only
+if [ "$cmd" = help ]; then case "$t" in ppm|pcm) echo "  -n, --dry-run" ;; esac; exit 0; fi
+if [ "$cmd" = remove ]; then for a in "$@"; do [ "$a" != -n ] || { echo "$t: its plan"; exit 0; }; done; fi
 # the migration drops psm 0.2's bare stack claim after the named one is added: the skill stays
 [ "$t:$cmd:$by" != psm:remove:stack ] || exit 0
 # pcm: $ST/pcm.nomachine is a Mac VM (69); $ST/pcm.fail names containers whose install fails
@@ -619,6 +622,25 @@ YML
   [ "${#lines[@]}" -eq 4 ]
   [ ! -f "$RECORDS/lgat/app.yml" ]
   [ -f "$RECORDS/acme/base.yml" ]
+}
+
+@test "remove -n: the plan, then each tool's own plan where its remove takes -n; nothing changed" {
+  have pcm acme/ui running
+  run "$STM" install -y lgat/app </dev/null
+  [ "$status" -eq 0 ]
+  : > "$LOG"
+  before=$(cat "$ST"/*.have "$RECORDS"/*/*.yml)
+  run "$STM" remove -n lgat/app </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"let go packages    ppm anfs/ruby anfs/git"* ]]
+  [[ "$output" == *"== ppm remove -n --by stack:lgat/app anfs/ruby anfs/git"*"ppm: its plan"* ]]
+  [[ "$output" == *"== pcm remove -n acme/db"*"pcm: its plan"* ]]
+  [[ "$output" == *"Nothing is changed (-n)" ]]
+  run grep -v ' help remove$' "$LOG"
+  [ "${lines[0]}" = "pcm remove -n acme/db" ]
+  [ "${lines[1]}" = "ppm remove -n --by stack:lgat/app anfs/ruby anfs/git" ]
+  [ "${#lines[@]}" -eq 2 ]
+  [ "$(cat "$ST"/*.have "$RECORDS"/*/*.yml)" = "$before" ]
 }
 
 @test "remove: a resource removed by hand is skipped" {

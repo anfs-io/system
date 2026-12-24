@@ -171,12 +171,17 @@ before `by:` existed reads as `manual`, so nothing installed already is ever pru
   Otherwise it stays and ppm says who still asks (`keep   anfs/node: still asked for by
   stack:anfs/system`). Removing what an installed package depends on is refused, naming it;
   `-f` removes it anyway, saying what it breaks.
+- `ppm remove -n` prints the plan and changes nothing: each package, the links it takes away, the
+  software that goes or stays (and why), and what brew's autoremove would take after it. Without
+  `-y` the plan comes before the question. ppm's brew never autoremoves: what it would take is
+  named and left (`brew autoremove` takes it; `PPM_BREW_AUTOREMOVE=true` lets brew do it). The run
+  ends with the `ppm install` that puts it back.
 - `ppm remove --by <claim>` lets go of that claim the same way (`stm remove <stack>` does): what
   you also installed by hand stays.
 - `ppm install --if-missing` leaves a package already installed as it is (any version) and only
   adds the claim; what is missing is installed. `stm install` passes it for a stack.
 - `ppm prune` removes what nobody asks for any more, such as the dependencies of a package you
-  removed (`-n` lists them).
+  removed (`-n` prints the plan, as `ppm remove -n` does).
 - A package whose source no longer has it (`gone` in `ppm list`) is removed from its tracker.
 - One ppm run at a time changes what is installed; another waits up to 10 seconds, then stops
   with 75.

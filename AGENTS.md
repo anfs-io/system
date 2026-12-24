@@ -2565,6 +2565,26 @@ cask:
 - A `system` map with entries for other distros but not this one (and no `linux` key) is an error.
 - Mise tools: link `home/.config/mise/conf.d/<tool>.toml`; after linking, ppm runs `mise install` for the tools named in the toml files the run's layers actually linked (`PPM_MISE_TOMLS`): a toml another platform's entry leaves out (anfs/1password's Linux-only `op.toml` on macOS) or that a higher layer replaced is not read. mise is **not core's** (anfs-k61py): the common package `anfs/mise` (extensions) brings it and its shell activation, so a package that ships a mise toml `depends: [mise]`; without mise ppm links the package and says which tools were not installed and how to get mise.
 - Trackers record the formulas/casks ppm installed (`installed_deps`). `ppm remove` uninstalls them when no other installed package recorded or declares them. System packages are never removed, but under a package root, where ppm records the ones it installed and removes them with the last package declaring them ("The package root").
+- **`ppm remove -n`** (anfs-zcfzt; `_remove_plan`, `_remove_layer_plan`): the plan, nothing
+  changed: remover's own decisions in its order (keep, refuse, remove; the layers planned so far
+  count as gone, nothing is written), then per layer its links (`unlink`), its remove hooks, each
+  formula and cask that goes (ppm installed it, nobody else asks) or stays (who asks for it, or
+  not ppm's), the mise tools that stay (ppm never uninstalls them) and the backups it restores;
+  last, what brew's autoremove would take after it (brew's own `brew uninstall --dry-run`). Without
+  `-y` the same plan comes before the question; `ppm prune -n` prints it for what nobody asks for,
+  and `stm remove -n` and `pcm remove -n` run it for what they let go of.
+- **brew's autoremove is off for every brew ppm runs** (`HOMEBREW_NO_AUTOREMOVE=1`, `platform.sh`,
+  its hooks' brew included): after `brew uninstall`, and in the periodic cleanup a `brew install` or
+  `upgrade` runs, it takes formulae ppm never planned (a remove of anfs/dev took libgit2 and
+  libiconv with bats-core). A remove that uninstalled formulae names what it would take, as a
+  notice (`brew autoremove would take: ...`), and leaves it to `brew autoremove`.
+  `PPM_BREW_AUTOREMOVE=true` (ppm.env) leaves it to brew. brew's install cleanup (old versions of
+  what it installs or upgrades, its cache) is brew's and stays on (`HOMEBREW_NO_INSTALL_CLEANUP`).
+- **A remove is put back by `ppm install`**: the run ends with the line (`To put it back: ppm
+  install [--by <claim>] <layers>`); the links come back, and the software they declare (what the
+  remove uninstalled is missing again, so it is installed and recorded); what brew autoremoved is
+  a formula's dependency, so it comes back with it. Not: a version the source has moved past, and
+  under `-f` the claims of others.
 - **`ppm upgrade [-n] [--greedy] [--system] [pkg...]`** (`lib/ppm/upgrade.sh`, units/ppm/01-upgrade)
   brings what the installed packages brought in up to date; install never upgrades. With names,
   those layers and their installed dependencies; none, every installed layer a source still has.

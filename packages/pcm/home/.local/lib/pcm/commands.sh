@@ -63,8 +63,10 @@ Down, then delete everything pcm created for it: containers,
 networks, built images, its data under \${PCM_VOLUMES_HOME}/<name>/;
 runs dependencies' unbind hooks; lets go of the packages its
 container.yml depends: on (each removed once nobody else asks for it).
-The resource is kept." --alias rm \
-  --opt "-y --yes: Do not ask before deleting" --opt "-f --force: Stop running dependents" --arg "service..."
+The resource is kept. The plan comes first; -n prints only it, with
+ppm's plan for the packages it lets go of (ppm remove -n)." --alias rm \
+  --opt "-y --yes: Do not ask before deleting" --opt "-f --force: Stop running dependents" \
+  --opt "-n --dry-run: Print the plan, ppm's for its packages too; change nothing" --arg "service..."
 cli_cmd bind "Run a service's bind hook for a host-run consumer
 
 Run the service's bind hook for a consumer that is not a pcm

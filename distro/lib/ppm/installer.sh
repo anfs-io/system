@@ -332,11 +332,13 @@ _install_plan() {
   fi
 }
 
-# Remove one or more packages as requested by the user
+# Remove one or more packages as requested by the user. The plan comes first (-n: only the plan;
+# without -y: the plan, then the question): remover's decisions and each layer's part of it,
+# changing nothing. The run ends saying how to put back what it took (ppm install).
 cmd_remove() {
   local -a also=()
   expand_packages "remove" "$@"
-  ppm_say "About to remove: ${EXPANDED_PACKAGES[*]}"
+  ${dry_run:-false} || ! ${yes:-false} || ppm_say "About to remove: ${EXPANDED_PACKAGES[*]}"
   # An extension goes with what only it brought: the packages it depends on that nobody else asks
   # for, and the software ppm installed for them all (by.sh), said before it is asked
   if ppm_extensions && declare -F _ppm_cascade_plan >/dev/null; then
@@ -357,11 +359,44 @@ cmd_remove() {
       done < <(_ppm_software_going "${named[@]}" ${also[@]+"${also[@]}"})
     fi
   fi
+  if ${dry_run:-false} || ! ${yes:-false}; then
+    _remove_plan "${EXPANDED_PACKAGES[@]}" ${also[@]+"${also[@]}"}
+    if ${dry_run:-false}; then
+      echo "Nothing is changed (-n)"
+      return "${PPM_REMOVE_RC:-0}"
+    fi
+  fi
   anfs_confirm "remove takes away ${EXPANDED_PACKAGES[*]} and the software ppm installed for them" "Remove?"
   remover "${EXPANDED_PACKAGES[@]}" ${also[@]+"${also[@]}"}
   _ppm_callback_invoke package.removed ${PPM_REMOVED[@]+"${PPM_REMOVED[@]}"}
+  _remove_undo_say
   flush_user_messages
   return "${PPM_REMOVE_RC:-0}"
+}
+
+# A remove's plan (cmd_remove, cmd_prune): remover with dry_run, under a heading, changing nothing
+# Usage: _remove_plan <package_spec>...
+_remove_plan() {
+  local was="${dry_run:-false}" rc
+  if $was; then echo "Plan for ppm remove $*; nothing is changed (-n):"
+  else echo "ppm remove $* will:"; fi
+  dry_run=true
+  remover "$@"
+  rc="${PPM_REMOVE_RC:-0}"
+  dry_run=$was
+  PPM_REMOVED=()
+  $was || [[ $rc -eq 0 ]] || PPM_REMOVE_RC=0
+  return 0
+}
+
+# How to put back what this run removed: ppm install of the layers it took, with the run's claim
+# (--by) when it is not manual. Their links come back, and the software they declare (brew_missing:
+# what the remove uninstalled is missing again); a version the source has moved past does not.
+_remove_undo_say() {
+  [[ ${#PPM_REMOVED[@]} -gt 0 ]] || return 0
+  local by=""
+  [[ "${PPM_CLAIM:-manual}" == manual ]] || by=" --by $PPM_CLAIM"
+  ppm_say "To put it back: ppm install$by ${PPM_REMOVED[*]}"
 }
 
 # --- Lifecycle ---
@@ -466,12 +501,15 @@ install_single_package() {
 # (PPM_CLAIM) is dropped, and a layer goes only when nobody else asks for it; one refused because
 # other packages depend on it is tried again once the rest are gone (`ppm remove app base`, in any
 # order). PPM_REMOVE_RC is 1 when one was refused. A reinstall (keep_tracker) only re-links;
-# implode (ignore_by) removes whoever asked.
+# implode (ignore_by) removes whoever asked. With dry_run (-n) each layer that would go is planned
+# instead (_remove_layer_plan), the same decisions taken in the same order, nothing changed; the
+# layers planned so far count as gone (PPM_PLAN_GONE). After a brew uninstall, what brew's
+# autoremove would take now is said (it is off: platform.sh).
 # Arguments: package_spec [package_spec ...]
 remover() {
   collect_repos
   local pkg found layers="" pending next progress repo_name pkg_name pkg_dir
-  PPM_REMOVE_RC=0
+  PPM_REMOVE_RC=0 PPM_BREW_UNINSTALLED=false PPM_PLAN_GONE=" " PPM_PLAN_BREW="" PPM_PLAN_CASK=""
 
   for pkg in "$@"; do
     found=$(_remove_layers "$pkg")
@@ -497,7 +535,12 @@ remover() {
         esac
         [[ -z "$PPM_DECIDE_MSG" ]] || ppm_say "$PPM_DECIDE_MSG"
       fi
-      _remove_layer "$repo_name" "$pkg_name" "$pkg_dir"
+      if ${dry_run:-false}; then
+        _remove_layer_plan "$repo_name" "$pkg_name" "$pkg_dir"
+        PPM_PLAN_GONE+="$repo_name/$pkg_name "
+      else
+        _remove_layer "$repo_name" "$pkg_name" "$pkg_dir"
+      fi
       progress=true
     done 3<<< "$pending"
     [[ -n "$next" ]] || break
@@ -512,6 +555,159 @@ remover() {
     fi
     pending="$next"
   done
+  if ${dry_run:-false}; then _remove_brew_plan
+  elif $PPM_BREW_UNINSTALLED; then _ppm_brew_autoremove_note
+  fi
+  return 0
+}
+
+# What brew's autoremove would take now that ppm uninstalled formulae with it off (platform.sh):
+# said, as a notice, and left to the person (brew autoremove)
+_ppm_brew_autoremove_note() {
+  [[ "${PPM_BREW_AUTOREMOVE:-false}" != true ]] || return 0
+  local names
+  brew_autoremovable
+  names="$PPM_BREW_AUTOREMOVABLE"
+  [[ -n "$names" ]] || return 0
+  PPM_CURRENT_PACKAGE="" user_notice "brew autoremove would take: ${names// /, } (nothing installed needs them now; ppm leaves them: brew autoremove takes them)"
+}
+
+# --- ppm remove -n: the plan --------------------------------------------------------------------
+
+# One layer's part of a remove's plan (remover with dry_run): what _remove_layer would do, changing
+# nothing. Its links, its hooks, the software ppm installed for it and what of it goes or stays
+# (and why), the mise tools its config names, the backups it restores. The brew formulas and casks
+# that go are added to PPM_PLAN_BREW / PPM_PLAN_CASK for _remove_brew_plan.
+# Usage: _remove_layer_plan <repo> <pkg> [package_dir]
+_remove_layer_plan() {
+  local repo="$1" pkg="$2" dir="${3:-}" q="$1/$2" rel dest hooks="" f m name kept uninstall tools
+  if [[ -z "$dir" ]]; then
+    echo "Remove $q (no source has it any more: undone from its tracker)"
+  else
+    echo "Remove $q"
+  fi
+  while IFS= read -r rel; do
+    [[ -n "$rel" ]] || continue
+    if [[ -L "$PPM_ROOT/$rel" ]]; then echo "  unlink   $PPM_ROOT_DISP/$rel"
+    elif [[ -e "$PPM_ROOT/$rel" ]]; then echo "  keep     $PPM_ROOT_DISP/$rel: not ppm's link any more"
+    fi
+  done < <(meta_installed_files "$repo" "$pkg"; meta_installed_links "$repo" "$pkg" | cut -f1)
+  if ppm_extensions; then
+    while IFS= read -r dest; do
+      [[ -z "$dest" || ! -L "$HOME/$dest" ]] || echo "  unlink   ~/$dest"
+    done < <(meta_installed_home "$repo" "$pkg")
+  fi
+  if [[ -n "$dir" && -f "$dir/install.sh" ]]; then
+    for f in pre_remove "remove_$(os)" post_remove; do
+      ! grep -qE "^[[:space:]]*(function[[:space:]]+)?$f[[:space:]]*\(\)" "$dir/install.sh" || hooks+=" $f"
+    done
+    [[ -z "$hooks" ]] || echo "  run      its hooks:$hooks (install.sh: what they change is the package's own)"
+  fi
+
+  # the software: what ppm installed for it goes unless another installed layer asks for it
+  local -a managers=(brew cask)
+  ! ppm_extensions || managers=(system system_brought brew cask)
+  for m in "${managers[@]}"; do
+    uninstall="" kept=""
+    for name in $(meta_installed_deps "$repo" "$pkg" "$m"); do
+      if _dep_needed_elsewhere "$m" "$name" "$q" "$PPM_PLAN_GONE$q "; then
+        echo "  keep     $(_remove_plan_kind "$m") $name: $REPLY asks for it too"
+      elif [[ "$m" == brew || "$m" == cask ]] && ! brew_is_owner; then
+        echo "  keep     $(_remove_plan_kind "$m") $name: Homebrew is owned by $(brew_owner 2>/dev/null || echo nobody), who removes it"
+      else
+        uninstall+=" $name"
+      fi
+    done
+    if [[ -n "$uninstall" ]]; then
+      echo "  remove   $(_remove_plan_kind "$m")$uninstall: ppm installed it for $q, and no other installed package asks for it"
+      case "$m" in
+        brew) PPM_PLAN_BREW+="$uninstall" ;;
+        cask) PPM_PLAN_CASK+="$uninstall" ;;
+      esac
+    fi
+    # what the package declares that ppm did not install: it was here before, and stays
+    [[ -n "$dir" && "$m" != system_brought ]] || continue
+    for name in $(meta_deps "$dir" "$m" 2>/dev/null); do
+      grep -qxF -- "$name" <<< "$(meta_installed_deps "$repo" "$pkg" "$m")" ||
+        kept+=" $name"
+    done
+    if [[ -n "$kept" ]]; then
+      if [[ "$m" == system ]] && ! ppm_extensions; then
+        echo "  keep     $(_remove_plan_kind "$m")$kept: ppm never removes the home's system packages"
+      else
+        echo "  keep     $(_remove_plan_kind "$m")$kept: not installed by ppm (here before)"
+      fi
+    fi
+  done
+  if ! ppm_extensions && [[ -n "$dir" ]]; then
+    kept=$(meta_deps "$dir" system 2>/dev/null | paste -sd ' ' -) || kept=""
+    [[ -z "$kept" ]] || echo "  keep     $(system_pkg_manager) $kept: ppm never removes the home's system packages"
+  fi
+  # mise tools: never uninstalled; the config that names them goes with the links
+  local PPM_MISE_TOMLS=""
+  [[ -z "$dir" ]] || _collect_mise_tomls "$dir/home" "$(meta_installed_files "$repo" "$pkg")"
+  tools=""
+  while IFS= read -r f; do
+    [[ -n "$f" && -f "$f" ]] || continue
+    tools=$(_list_add "$tools" $(yq -p toml -oy -r '.tools // {} | keys | .[]' "$f" 2>/dev/null))
+  done <<< "$PPM_MISE_TOMLS"
+  [[ -z "$tools" ]] || echo "  keep     mise $(echo $tools): installed by mise, which ppm does not uninstall (mise prune takes them once no config names them)"
+  # the person's originals ppm moved aside, put back
+  local manifest="$PPM_STATE_HOME/backup/manifest" owner
+  if [[ -f "$manifest" ]]; then
+    while IFS=$'\t' read -r owner rel; do
+      [[ "$owner" == "$q" && -n "$rel" ]] || continue
+      if [[ -e "$PPM_ROOT/$rel" && ! -L "$PPM_ROOT/$rel" ]]; then
+        echo "  keep     the backup of $PPM_ROOT_DISP/$rel: something is there"
+      else
+        echo "  restore  $PPM_ROOT_DISP/$rel: your original, from ppm's backup"
+      fi
+    done < "$manifest"
+  fi
+  return 0
+}
+
+_remove_plan_kind() {
+  case "$1" in
+    cask) echo "brew cask" ;;
+    system) system_pkg_manager ;;
+    system_brought) echo "$(system_pkg_manager) (installed with them)" ;;
+    *) echo "$1" ;;
+  esac
+}
+
+# The end of a remove's plan: what brew would refuse of what goes, and what its autoremove would
+# take after it: brew's own dry run (brew uninstall --dry-run). It is off for ppm's brew
+# (platform.sh), so those stay, said; PPM_BREW_AUTOREMOVE=true: brew takes them.
+_remove_brew_plan() {
+  local names=" " line
+  [[ -n "$PPM_PLAN_BREW$PPM_PLAN_CASK" ]] || return 0
+  if [[ -n "$PPM_PLAN_BREW" ]]; then
+    _remove_brew_plan_add $PPM_PLAN_BREW
+  fi
+  if [[ -n "$PPM_PLAN_CASK" ]]; then
+    _remove_brew_plan_add --cask $PPM_PLAN_CASK
+  fi
+  names="${names# }" names="${names% }"
+  [[ -n "$names" ]] || return 0
+  if [[ "${PPM_BREW_AUTOREMOVE:-false}" == true ]]; then
+    echo "brew's autoremove then takes: ${names// /, } (no longer needed; PPM_BREW_AUTOREMOVE=true)"
+  else
+    echo "brew autoremove would then take: ${names// /, } (no longer needed); ppm leaves them installed: brew autoremove takes them"
+  fi
+}
+
+# _remove_brew_plan's: brew's dry run of uninstalling <name>..., its refusals said, what its
+# autoremove would take added to the caller's names (" name ... ")
+_remove_brew_plan_add() {
+  local line
+  brew_autoremovable "$@"
+  for line in $PPM_BREW_AUTOREMOVABLE; do
+    [[ "$names" == *" $line "* ]] || names+="$line "
+  done
+  while IFS= read -r line; do
+    [[ -z "$line" ]] || echo "  brew says: $line"
+  done <<< "$PPM_BREW_REFUSED"
 }
 
 # The layers a remove of <spec> touches, "repo<TAB>pkg<TAB>dir" each (dir empty: the source has no
@@ -909,6 +1105,7 @@ _remove_installed_deps() {
       continue
     fi
     ppm_say "Uninstalling $manager:$uninstall"
+    PPM_BREW_UNINSTALLED=true
     if [[ "$manager" == "cask" ]]; then
       brew uninstall --cask $uninstall </dev/null || user_message "Could not uninstall cask:$uninstall"
     else
@@ -930,22 +1127,24 @@ _dep_recorded_by_ppm() {
   return 1
 }
 
-# True when another installed package recorded or declares <name> for <manager>
-# Usage: _dep_needed_elsewhere <brew|cask> <name> <repo/pkg to ignore>
+# True when another installed package recorded or declares <name> for <manager>; REPLY is that
+# package. <gone> (" repo/pkg ... "): layers that count as removed already (a remove's plan, -n)
+# Usage: _dep_needed_elsewhere <brew|cask> <name> <repo/pkg to ignore> [gone]
 _dep_needed_elsewhere() {
-  local manager="$1" name="$2" self="$3" tracker qualified repo pkg dir
+  local manager="$1" name="$2" self="$3" gone="${4:- }" tracker qualified repo pkg dir
   for tracker in "$PPM_INSTALLED_DIR"/*/*.yml; do
     [[ -f "$tracker" ]] || continue
     qualified="${tracker#$PPM_INSTALLED_DIR/}"
     qualified="${qualified%.yml}"
-    [[ "$qualified" == "$self" ]] && continue
+    [[ "$qualified" == "$self" || "$gone" == *" $qualified "* ]] && continue
     repo="${qualified%%/*}"
     pkg="${qualified#*/}"
 
-    grep -qxF -- "$name" <<< "$(meta_installed_deps "$repo" "$pkg" "$manager")" && return 0
+    grep -qxF -- "$name" <<< "$(meta_installed_deps "$repo" "$pkg" "$manager")" && { REPLY="$qualified"; return 0; }
     ppm_pkg_dir_reply "$qualified" 2>/dev/null && dir="$REPLY" || dir=""
-    [[ -n "$dir" && -d "$dir" ]] && grep -qxF -- "$name" <<< "$(meta_deps "$dir" "$manager" 2>/dev/null)" && return 0
+    [[ -n "$dir" && -d "$dir" ]] && grep -qxF -- "$name" <<< "$(meta_deps "$dir" "$manager" 2>/dev/null)" && { REPLY="$qualified"; return 0; }
   done
+  REPLY=""
   return 1
 }
 

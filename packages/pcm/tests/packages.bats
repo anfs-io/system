@@ -196,6 +196,23 @@ services:
   grep -qxF "ppm remove -y --by container:b/ui b/nats b/anfsd" "$PPM_CALLS"
 }
 
+@test "remove -n: the plan, ppm's plan for its packages, and nothing removed" {
+  manifest b "depends: [nats, anfsd]"
+  load_sources
+  PPM_JSON='[{"package":"b/nats","by":["stack:b/bus","container:b/ui"]},{"package":"b/anfsd","by":["container:b/ui"]}]'
+  project_objects_rm() { echo "project_objects_rm $*" >> "$PPM_CALLS"; }
+  compose_run() { echo "compose_run $*" >> "$PPM_CALLS"; }
+  compose_flags() { FLAGS=(); }
+  mkdir -p "$PCM_VOLUMES_HOME/ui"
+  CLI_OPT[dry-run]=true
+  run cmd_remove b/ui </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"packages     b/nats b/anfsd"*"Nothing is changed (-n)"* ]]
+  grep -qxF "ppm remove -n --by container:b/ui b/nats b/anfsd" "$PPM_CALLS"
+  not grep -q "ppm remove -y\|project_objects_rm\|compose_run" "$PPM_CALLS"
+  [ -d "$PCM_VOLUMES_HOME/ui" ]
+}
+
 @test "implode: lets go of every container's claim" {
   load_sources
   PPM_JSON='[{"package":"b/nats","by":["container:b/ui","container:local/x"]},{"package":"b/anfsd","by":["container:b/ui"]},{"package":"b/other","by":["manual"]}]'

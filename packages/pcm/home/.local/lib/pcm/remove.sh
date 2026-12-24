@@ -122,6 +122,11 @@ cmd_remove() {
     [[ ${#dependents[@]} -eq 0 ]] || echo "stopped first (not removed): ${dependents[*]}"
   } >&2
 
+  if ${CLI_OPT[dry-run]:-false}; then
+    for id in "${services[@]}"; do release_packages_plan "$id" >&2; done
+    echo "Nothing is changed (-n)" >&2
+    return 0
+  fi
   $yes || anfs_confirm "remove deletes data" "Remove?"
 
   export_podman_socket "${ORDER[@]}"

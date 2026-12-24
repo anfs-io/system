@@ -65,10 +65,14 @@ entries. Recorded, for remove." \
 cli_cmd remove "Undo stacks: what their install added
 
 Undo stacks: what their install put here that was not here before
-and no other installed stack holds, in reverse order" --alias rm \
+and no other installed stack holds, in reverse order. The plan comes
+first; -n prints only it, with each tool's own plan where its remove has
+one (ppm remove -n: the packages, their links, the software that goes and
+what brew's autoremove would take)" --alias rm \
+  --opt "-n --dry-run: Print the plan, each tool's own -n too; change nothing" \
   --opt "-y --yes: Do not ask before removing" \
   --opt "-t --target TARGET: Where: host (the default; the only one for now)" --arg "stack..." \
-  --example "stm remove anfs/bus"
+  --example "stm remove -n anfs/bus  # what it would take, ppm's plan too" --example "stm remove anfs/bus"
 cli_cmd path "Print a stack's directory" --arg "stack" --example "stm path anfs/system" \
   --grant read --result text
 # the git group (lib/anfs/git.sh): history's VERSION, each stack's stack.yml at the commit
@@ -91,6 +95,9 @@ cmd_install() {
   stack_tidy_renamed
   stack_install "${CLI_OPT[yes]:-false}" "${CLI_OPT[build]:-false}" "${CLI_OPT[target]:-}" "$@"
 }
-cmd_remove() { stack_tidy_renamed; stack_remove "${CLI_OPT[yes]:-false}" "${CLI_OPT[target]:-}" "$@"; }
+cmd_remove() {
+  ${CLI_OPT[dry-run]:-false} || stack_tidy_renamed
+  stack_remove "${CLI_OPT[yes]:-false}" "${CLI_OPT[target]:-}" "$@"
+}
 
 cli_dispatch "$@"

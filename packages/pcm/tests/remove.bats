@@ -14,7 +14,7 @@ setup() {
 @test "remove: needs a service, rejects unknown services and options" {
   run cli_run remove
   [ "$status" -eq 64 ]
-  [[ "$output" == *"pcm: usage: pcm remove [-y] [-f] <service>..."* ]]
+  [[ "$output" == *"pcm: usage: pcm remove [-y] [-f] [-n] <service>..."* ]]
   run cli_run remove ghost
   [ "$status" -eq 1 ]
   [[ "$output" == *"service 'ghost' not found"*"next: pcm list"* ]]

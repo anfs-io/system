@@ -164,10 +164,19 @@ cli_cmd remove "Let go of packages; removed once nobody else asks for them
 
 Let go of packages: each is removed (with the software ppm installed
 for it) once nobody else asks for it. Removing what installed packages
-depend on is refused, naming them. -f removes it anyway." --alias rm \
+depend on is refused, naming them. -f removes it anyway. The plan comes
+first, and -n prints only it: each package, the links it takes away, its
+hooks, each brew formula and cask that goes or stays (and why), the mise
+tools that stay, and what brew's autoremove would take after it. ppm's
+brew never autoremoves (PPM_BREW_AUTOREMOVE): what it would take is
+named, and left. What a remove took comes back with ppm install (the
+run ends saying the command): the links, and the software the packages
+declare." --alias rm \
   --opt "-f --force: Even when others ask for it or depend on it, or its pre_remove hook objects" \
+  --opt "-n --dry-run: Print the plan: what would go and what stays, and why; change nothing" \
   --opt "--by CLAIM: Who lets go: the label install recorded (default manual)" \
-  --opt "-y --yes: Do not ask before removing" --arg "installed..." \
+  --opt "-y --yes: Do not ask before removing (and do not print the plan first)" --arg "installed..." \
+  --example "ppm rm -n pcm  # what removing pcm would take, brew's cascade too" \
   --example "ppm rm pcm  # pcm, once nobody else asks for it"
 cli_cmd prune "Remove the packages nobody asks for any more" \
   --opt "-n --dry-run: Print what would be removed; change nothing" \
@@ -315,7 +324,7 @@ cli_before_command() {
   fi
   # One run at a time changes what is installed (lib/anfs/record.sh): 75 when another holds it
   case "$CLI_COMMAND" in
-    install|prune|upgrade) $dry_run && return 0 ;;
+    install|prune|upgrade|remove) $dry_run && return 0 ;;
     remove|implode|move|"file "*) ;;
     *) return 0 ;;
   esac

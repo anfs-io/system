@@ -960,16 +960,18 @@ _stack_installed_name() {
 
 # `stm remove <stack>...`: what the records say these installed, that was not there before and
 # no other record holds; in reverse order. STACK_REMOVE_KEEP ("kind|resource" words) is kept too:
-# implode's, for ppm and anfs, which ppm implode removes after
+# implode's, for ppm and anfs, which ppm implode removes after. -n (CLI_OPT[dry-run]): the plan,
+# then each tool's own plan where its remove takes -n (_stack_tool_dry_run), nothing changed (the
+# records' migration is left for a real run).
 stack_remove() {
-  local yes="$1" target="$2" spec q
+  local yes="$1" target="$2" spec q dry=${CLI_OPT[dry-run]:-false}
   shift 2
   stack_kinds_load
   _stack_target "$target"
   local -a names=()
   for spec in "$@"; do _stack_installed_name "$spec"; names+=("$REPLY"); done
 
-  _stack_migrate
+  $dry || _stack_migrate
   local held line k r f b
   held=$(_stack_held_elsewhere "${names[@]}")
   stack_have_load $STACK_KINDS
@@ -1019,10 +1021,32 @@ stack_remove() {
   done
   $any || echo "  nothing to remove"
   for line in ${keep[@]+"${keep[@]}"}; do printf '  keep   %s\n' "$line"; done
-  if $any && ! $yes; then anfs_confirm "remove changes this machine" "Remove?"; fi
 
   local rc=0 bin
   local -a items
+  if $dry; then
+    for k in $rev; do
+      bin="$(stack_bin "$k")"
+      _stack_tool_dry_run "$bin" || continue
+      if _stack_claims "$k"; then
+        for q in "${names[@]}"; do
+          [[ -n "${letgo[$q|$k]:-}" ]] || continue
+          read -ra items <<< "${letgo[$q|$k]}"
+          echo "== $(stack_tool "$k") remove -n --by stack:$q ${items[*]}"
+          "$bin" remove -n --by "stack:$q" "${items[@]}" || rc=1
+        done
+        continue
+      fi
+      [[ -n "${todo[$k]:-}" ]] || continue
+      read -ra items <<< "${todo[$k]}"
+      echo "== $(stack_tool "$k") remove -n ${items[*]}"
+      "$bin" remove -n "${items[@]}" || rc=1
+    done
+    echo "Nothing is changed (-n)"
+    return $rc
+  fi
+  if $any && ! $yes; then anfs_confirm "remove changes this machine" "Remove?"; fi
+
   for k in $rev; do
     bin="$(stack_bin "$k")"
     # Confirmed above: every tool's remove asks. ppm and psm let go of the stack's claim only.
@@ -1049,6 +1073,12 @@ stack_remove() {
     echo "${CLI_TOOL:-stm}: a tool failed; the records are kept (remove again once it is fixed)" >&2
   fi
   return $rc
+}
+
+# Whether tool <bin>'s remove takes -n (its help lists --dry-run: every cli.sh tool's help is its
+# options), so stm remove -n can show that tool's own plan
+_stack_tool_dry_run() {
+  "$1" help remove 2>/dev/null </dev/null | grep -q -- '--dry-run'
 }
 
 # The installed stacks (their records), the last installed first: reverse install order

@@ -189,13 +189,15 @@ _ppm_by_apply_kept() {
 #   keep    others still ask: the claim is dropped and the tracker says who is left; PPM_DECIDE_MSG
 #   refuse  a manual remove of what installed packages depend on, nothing else asking: nothing
 #           changed; PPM_DECIDE_MSG names them
+# A plan (-n: dry_run) decides the same, the layers it has planned so far (PPM_PLAN_GONE, remover's)
+# counted as gone, and writes nothing.
 # Usage: _ppm_remove_decide <repo> <pkg>
 _ppm_remove_decide() {
   local q="$1/$2" c deps="" others=false t
   PPM_DECIDE_MSG=""
   _ppm_by_load
   _ppm_deps_load
-  _ppm_by_left "$q" "$PPM_CLAIM"
+  _ppm_by_left "$q" "$PPM_CLAIM" "${PPM_PLAN_GONE:- }"
   if [[ ${#PPM_LEFT[@]} -eq 0 ]]; then REPLY=remove; return 0; fi
   for c in "${PPM_LEFT[@]}"; do
     if [[ "$c" == dep:* ]]; then deps+=" ${c#dep:}"; else others=true; fi
@@ -213,7 +215,7 @@ _ppm_remove_decide() {
   fi
   REPLY=keep
   t=$(_tracker_path "$1" "$2")
-  anfs_record_set_by "$t" . "${PPM_LEFT[@]}" || ppm_fail "could not write $q's tracker" || true
+  ${dry_run:-false} || anfs_record_set_by "$t" . "${PPM_LEFT[@]}" || ppm_fail "could not write $q's tracker" || true
   PPM_DECIDE_MSG="keep   $q: still asked for by $(_ppm_by_csv "${PPM_LEFT[@]}")"
 }
 
@@ -338,6 +340,8 @@ cmd_prune() {
   local p
   ppm_say "Nobody asks for:"
   for p in "${PPM_PRUNE[@]}"; do ppm_say "  $p"; done
+  # the plan: what each takes, as ppm remove -n says it (installer.sh)
+  if ${dry_run:-false} || ! ${yes:-false}; then _remove_plan "${PPM_PRUNE[@]}"; fi
   if ${dry_run:-false}; then
     ppm_say "Nothing removed (-n)"
     return 0
@@ -345,6 +349,7 @@ cmd_prune() {
   anfs_confirm "prune removes ${#PPM_PRUNE[@]} packages nobody asks for" "Remove them?"
   remover "${PPM_PRUNE[@]}"
   _ppm_callback_invoke package.removed ${PPM_REMOVED[@]+"${PPM_REMOVED[@]}"}
+  _remove_undo_say
   flush_user_messages
   return "${PPM_REMOVE_RC:-0}"
 }

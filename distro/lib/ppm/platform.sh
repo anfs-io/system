@@ -90,6 +90,33 @@ update_brew_if_needed() {
   fi
 }
 
+# brew's autoremove takes the formulae nothing installed needs any more: after every brew
+# uninstall, and in the cleanup a brew install or upgrade runs now and then. ppm never planned or
+# showed those (anfs-zcfzt: a remove of anfs/dev took libgit2 and libiconv with bats-core), so every
+# brew ppm runs, its hooks' included, runs with it off; what it would take is said instead
+# (brew_autoremovable). PPM_BREW_AUTOREMOVE=true leaves it to brew.
+[[ "${PPM_BREW_AUTOREMOVE:-false}" == true ]] || export HOMEBREW_NO_AUTOREMOVE=1
+
+# The formulae brew's autoremove would take, into PPM_BREW_AUTOREMOVABLE (space separated): now,
+# or (with names) once those formulae (--cask: casks) are uninstalled; brew's own dry runs, so
+# nothing changes. What brew refuses of them (a formula another needs) is into PPM_BREW_REFUSED,
+# one per line.
+# Usage: brew_autoremovable [--cask] [name...]
+brew_autoremovable() {
+  local out
+  PPM_BREW_AUTOREMOVABLE="" PPM_BREW_REFUSED=""
+  command -v brew >/dev/null 2>&1 || return 0
+  if [[ $# -eq 0 ]]; then
+    out=$(HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 brew autoremove --dry-run 2>/dev/null </dev/null) || true
+  else
+    out=$(env -u HOMEBREW_NO_AUTOREMOVE HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 \
+      brew uninstall --dry-run "$@" 2>&1 </dev/null) || true
+    PPM_BREW_REFUSED=$(printf '%s\n' "$out" | sed -n 's/^Error: //p')
+  fi
+  PPM_BREW_AUTOREMOVABLE=$(printf '%s\n' "$out" |
+    awk '/^==> /{on = ($0 ~ /Would autoremove/); next} on && NF {print $1}' | paste -sd ' ' -)
+}
+
 # --- Package managers: install what is missing, never upgrade (ppm upgrade is upgrade.sh) ---
 
 # System packages from the arguments that are not installed, one per line

@@ -171,6 +171,18 @@ release_packages() {
   ppm remove -y --by "$claim" "${pkgs[@]}" || { anfs_warn "letting go of ${pkgs[*]} for $1 failed (ppm remove --by $claim)"; return 1; }
 }
 
+# `pcm remove -n`: ppm's plan for letting go of what service $1 asked it for (ppm remove -n: each
+# package, its links, the software that goes and what brew's autoremove would take)
+release_packages_plan() {
+  local claim
+  local -a pkgs=()
+  command -v ppm >/dev/null 2>&1 || declare -F ppm >/dev/null || return 0
+  claim=$(pkg_claim "$1")
+  mapfile -t pkgs < <(pkg_claimed_by "$claim")
+  (( ${#pkgs[@]} > 0 )) || return 0
+  ppm remove -n --by "$claim" "${pkgs[@]}" || true
+}
+
 # `pcm implode`: let go of every container's claim, the resources' or not. One line per
 # "claim<TAB>package"
 pkg_container_claims() {
