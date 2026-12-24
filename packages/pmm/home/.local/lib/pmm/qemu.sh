@@ -113,7 +113,7 @@ qemu_argv() {
 #   Linux, amd64 (kvm): -cpu host, and kvm_intel's or kvm_amd's nested parameter on
 #     (/sys/module/kvm_*/parameters/nested: Y or 1; the default on current kernels, AMD's for long)
 #   Linux, arm64 (kvm): the kernel booted with kvm-arm.mode=nested (Linux 6.16+, a CPU with
-#     FEAT_NV2: Armv8.4 and later; not a Raspberry Pi's Cortex-A76), and virtualization=on
+#     FEAT_NV2: Armv8.4 and later; not an RPi 5's Cortex-A76), and virtualization=on
 #   macOS (hvf): QEMU 11.1 or later (hvf's nested virtualization and vGIC landed in 11.1,
 #     2026-08), macOS 15 (Apple's EL2 API) and an M3 or later; virtualization=on. An Intel Mac's
 #     hvf has none
@@ -165,7 +165,7 @@ nested_check() {
     kvm)
       if [[ "$arch" == arm64 ]]; then
         grep -qw 'kvm-arm.mode=nested' "${PMM_PROC_CMDLINE:-/proc/cmdline}" 2>/dev/null && return 0
-        echo "the host's kernel was not booted with kvm-arm.mode=nested: add it to the kernel's command line (GRUB_CMDLINE_LINUX in /etc/default/grub, then sudo update-grub) and reboot. It needs Linux 6.16 or later and a CPU with FEAT_NV2 (Armv8.4+; a Raspberry Pi's Cortex-A76 has none)"
+        echo "the host's kernel was not booted with kvm-arm.mode=nested: add it to the kernel's command line (GRUB_CMDLINE_LINUX in /etc/default/grub, then sudo update-grub) and reboot. It needs Linux 6.16 or later and a CPU with FEAT_NV2 (Armv8.4+; an RPi 5's Cortex-A76 has none)"
         return 1
       fi
       for m in kvm_intel kvm_amd; do

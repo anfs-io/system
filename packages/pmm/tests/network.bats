@@ -573,7 +573,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   not grep -q dns "$x"
   mac=$(state_get pve/pve1 '.interfaces[0].mac')
   # what libvirt adds to a definition: a uuid, the bridge's MAC, and the reservation (net-update)
-  M="$mac" perl -pi -e 's|^(  <name>pmm-pve_mgmt</name>)$|$1\n  <uuid>4d6f0c1e-0000-4000-8000-000000000001</uuid>|;
+  M="$mac" perl -i -pe 's|^(  <name>pmm-pve_mgmt</name>)$|$1\n  <uuid>4d6f0c1e-0000-4000-8000-000000000001</uuid>|;
     s|^(  <bridge name=.pmm-pve_mgmt. .*/>)$|$1\n  <mac address=\x2752:54:00:11:22:33\x27/>|;
     s|^(      <range .*/>)$|$1\n      <host mac=\x27$ENV{M}\x27 name=\x27pve1.pve\x27 ip=\x2710.40.0.11\x27/>|' "$x"
   sed -i.bak 's/name: pve_mgmt}/name: pve_mgmt, dns: false}/' "$P/pmm.yml"

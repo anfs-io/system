@@ -3,7 +3,7 @@
 # functions only.
 #
 # A machine's media are what a person would plug in: an ISO is a CD, any other file a USB drive
-# (a raw disk image such as a Ventoy stick's, or a qcow2). One is named by its path, or by its id
+# (a raw disk image such as a boot stick's, or a qcow2). One is named by its path, or by its id
 # in the ISO catalog (lib/anfs/iso.sh), which is downloaded into the shared store when needed.
 #
 # Media in the resource (media:) boot after the machine's disk: an empty disk falls through to

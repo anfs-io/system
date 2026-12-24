@@ -3,7 +3,7 @@
 #
 # A root image names its ISO for each arch by reference (iso.<arch>: debian-netinst@13.7.0): a
 # release in the ISO catalog, which is anfs's with the store and the downloader
-# (lib/anfs/iso.sh, $ANFS_ISO_HOME; ventoy and a machine's media use the same files). The
+# (lib/anfs/iso.sh, $ANFS_ISO_HOME; a stick writer and a machine's media use the same files). The
 # catalog resolves it its own way ($ANFS_CONFIG_HOME/isos.yml, then the sources in order), so a
 # person's catalog can point an id at a mirror. The release's sha256 must be pinned (a fixed
 # entry's checksum:, a product's releases:), with no network: it is part of the build's cache

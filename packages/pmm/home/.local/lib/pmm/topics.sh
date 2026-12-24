@@ -295,8 +295,8 @@ distro: proxmox (amd64 only)
 installer: <kind>
   For an installer that reads no answer file (TrueNAS's, through its own
   API). The kind is an executable, the first of
-  $PMM_CONFIG_HOME/installers/<kind> (where a package stows one:
-  anfs/pmm-installers ships truenas) and ~/.local/lib/pmm/installers/<kind>
+  $PMM_CONFIG_HOME/installers/<kind> (where a package stows one: it
+  says so in meta.pmm.installers, ppm ls --all --meta pmm.installers) and ~/.local/lib/pmm/installers/<kind>
   (pmm ships none), called in the image's directory like a provisioner:
     check        prints what the host lacks and fails; run by validate
     fingerprint  prints the files the install depends on (the kind's own
@@ -360,7 +360,7 @@ the user's password is locked unless user.password_hash is set. An image from
 an ISO has the key in it; a cloud image's is given by the seed at every boot
 and taken out at the end of its build, so the image is generic.
 
-Files: ISOs in $ANFS_ISO_HOME (~/.cache/anfs/isos, shared with ventoy: `pmm
+Files: ISOs in $ANFS_ISO_HOME (~/.cache/anfs/isos, shared with other tools: `pmm
 iso`), builds in $PMM_DATA_HOME/images/<name>/<arch>/, exports in
 $PMM_DATA_HOME/exports/.
 

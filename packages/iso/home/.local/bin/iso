@@ -2,8 +2,8 @@
 # iso — the ISO catalog and the store every tool shares (lib/anfs/iso.sh)
 #
 # The catalog is each source's isos/isos.yml and your ~/.config/anfs/isos.yml; the store is
-# ~/.cache/anfs/isos (ANFS_ISO_HOME). pmm boots machines from it (media:), ventoy copies it to a
-# disk (ventoy cp store:<id> disk:); both call the library, so this is the one command for it.
+# ~/.cache/anfs/isos (ANFS_ISO_HOME). pmm boots machines from it (media:), a stick writer copies it
+# to a disk; both call the library, so this is the one command for it.
 #
 #   iso ls | pull | rm | path | prune | add | update | show     the store, and what fills it
 #   iso catalog ls | rm | sources                               the catalog

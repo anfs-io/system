@@ -53,14 +53,6 @@ packages/pcm/home/.local/lib/pcm/edges/cloudflare-tunnel:fnox anfs-6g8un # code 
 packages/pcm/home/.local/lib/pcm/run.sh:fnox anfs-6g8un # code or its comments
 packages/pcm/home/.local/lib/pcm/runtime.sh:fnox anfs-6g8un # code or its comments
 packages/pcm/home/.local/lib/pcm/topics.sh:fnox anfs-6g8un # code or its comments
-packages/pmm/home/.local/lib/pmm/install.sh:pmm-installers anfs-6g8un # code or its comments
-packages/pmm/home/.local/lib/pmm/iso.sh:ventoy anfs-6g8un # code or its comments
-packages/pmm/home/.local/lib/pmm/media.sh:ventoy anfs-6g8un # code or its comments
-packages/pmm/home/.local/lib/pmm/qemu.sh:pi anfs-6g8un # code or its comments
-packages/pmm/home/.local/lib/pmm/topics.sh:pmm-installers anfs-6g8un # code or its comments
-packages/pmm/home/.local/lib/pmm/topics.sh:ventoy anfs-6g8un # code or its comments
-packages/pmm/tests/media.bats:ventoy anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/pmm/tests/network.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 distro/bin/ppm:herdr anfs-6g8un # code or its comments
 distro/bin/ppm:vsm anfs-6g8un # code or its comments
 distro/lib/ppm/packages.sh:1password anfs-6g8un # code or its comments
@@ -116,9 +108,6 @@ packages/core/tests/resolve.bats:pim anfs-6g8un # tests: a harness or stack name
 packages/core/tests/source.bats:pim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/unit-home.bats:bitwarden anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/unit-home.bats:node-exporter anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/iso/home/.local/bin/iso:ventoy anfs-6g8un # code or its comments
-packages/iso/package.yml:ventoy anfs-6g8un # code or its comments
-packages/iso/tests/iso.bats:ventoy anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/ppm/tests/anfs-upgrade.bats:pim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/ppm/tests/installed.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/psm/tests/scope.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation

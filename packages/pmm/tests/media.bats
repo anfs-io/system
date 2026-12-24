@@ -5,7 +5,7 @@ load helper
 setup() {
   setup_pmm
   fake_build deb
-  : > "$T/pve.iso"; : > "$T/ventoy.img"
+  : > "$T/pve.iso"; : > "$T/usb.img"
   wait_ssh() { echo "wait_ssh" >> "$PMM_CALLS"; return 0; }
 }
 
@@ -80,12 +80,12 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
 
 @test "up --media: for this run it boots first, as a USB drive when it is not an ISO" {
   cli_run run deb --name web --no-start
-  run cli_run up web --media "$T/ventoy.img"
+  run cli_run up web --media "$T/usb.img"
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"booting ventoy.img"* ]]
+  [[ "$output" == *"booting usb.img"* ]]
   not grep -q wait_ssh "$PMM_CALLS"
-  [[ "$(argv)" == *"file=$T/ventoy.img,format=raw,if=none,id=media1,snapshot=on -device usb-storage,drive=media1,bus=musb.0,removable=on,bootindex=0"* ]]
+  [[ "$(argv)" == *"file=$T/usb.img,format=raw,if=none,id=media1,snapshot=on -device usb-storage,drive=media1,bus=musb.0,removable=on,bootindex=0"* ]]
   [[ "$(argv)" == *"virtio-blk-pci,drive=disk0,bootindex=1"* ]]
   cli_run down web
   # without it the machine starts as it always did

@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 # lib/anfs/iso.sh: the ISO store, its downloader, the layered catalog and the `iso` command
-# group every tool that uses ISOs adopts (anfs, pmm, ventoy). `curl` is a stub that serves files
-# from $WEB by their URL's path. Everything is under a temp HOME, the store included: `iso remove`
-# and `iso prune` delete from it.
+# group every tool that uses ISOs adopts (anfs, pmm, a stack's tools). `curl` is a stub that
+# serves files from $WEB by their URL's path. Everything is under a temp HOME, the store included:
+# `iso remove` and `iso prune` delete from it.
 # Run: bats packages/core/tests/
 
 load ../../core/tests/not
