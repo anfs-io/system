@@ -152,7 +152,7 @@ EOF
   # shellcheck source=../distro/lib/anfs/ownership.sh
   source "$LIB"
   [ "$(anfs_ownership_owner packages/dsm/home/.local/bin/dsm)" = dsm ]
-  [ "$(anfs_ownership_owner packages/claude/home/.local/lib/agm.d/claude/run)" = agm ]
+  [ "$(anfs_ownership_owner packages/acme-agent/home/.local/lib/agm.d/acme-agent/run)" = agm ]
   [ "$(anfs_ownership_owner packages/dsm/home/.local/lib/anfs.d/dsm/hooks/commit-msg)" = dsm ]
   [ "$(anfs_ownership_owner distro/lib/anfs/report.sh)" = core ]
   [ "$(anfs_ownership_owner distro/bin/ppm)" = ppm ]
@@ -160,6 +160,18 @@ EOF
   [ "$(anfs_ownership_owner containers/postgres/bind)" = pcm ]
   [ "$(anfs_ownership_owner containers/ui/lib/anfs/x.rb)" = ui ]
   [ "$(anfs_ownership_owner images/debian-13/test.sh)" = pmm ]
+}
+
+@test "a declared resource kind's folder is its tool's code, as its package declares it (no name in core)" {
+  mkdir -p "$R/zzthings/one" "$R/zzrecs"
+  printf '#!/usr/bin/env bash\nyq -r ".name" "$dir/zzthing.yml"\nawk "/^zzstate:/" "$f"\n' > "$R/zzthings/one/run.sh"
+  printf '#!/usr/bin/env bash\nyq -r ".name" "$dir/zzthing.yml"\n' > "$R/zzrecs/run.sh"
+  git -C "$R" add -A
+  run "$CHECK" --print "$R"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"zzthings/one/run.sh"* ]]
+  # a record kind's folder is not a resource's: whose it is stays the repo's
+  [ "$output" = "zzrecs/run.sh:zzkeep:zzthings" ]
 }
 
 # anfs tool check's keeps row (lib/anfs/tool.sh's _tc_keeps), its libraries sourced in a subshell

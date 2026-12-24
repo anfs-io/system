@@ -9,7 +9,9 @@
 #                                        name wins) and core's kinds file, as rules: <package> TAB
 #                                        <tool> TAB <what> TAB <mode> TAB <needle> TAB <ERE>, one a
 #                                        line (the needle a fixed string every hit has: git grep -F
-#                                        finds the lines, awk holds them to the ERE)
+#                                        finds the lines, awk holds them to the ERE); a declared
+#                                        resource kind's folder is a `dir` rule (<what> its name,
+#                                        no needle): whose code a file under it is
 #   anfs_ownership_scan [--cached] <repo> <rules> [<path>...]
 #                                        the hits in <repo>'s tracked files (the index with
 #                                        --cached; <path>s: pathspecs, default all of it):
@@ -53,7 +55,8 @@
 # path is: its package (packages/<p>/); a drop-in (home/.local/lib/<tool>.d/, an adapter its tool
 # runs) is that tool's; distro/ is core's, but for a tool's own (distro/bin/ppm, distro/lib/ppm/);
 # a container's hooks (containers/<c>/<file>) pcm's, its app's code (containers/<c>/<dir>/...) its
-# own; images/ and machines/ pmm's, stacks/ stm's, isos/ iso's, blueprints/ pim's, agents/ agm's.
+# own; images/ and machines/ pmm's, stacks/ stm's, isos/ iso's, agents/ agm's, and any other
+# resource kind's folder its tool's, as its package declares it (meta.kinds: the rules' dir rows).
 #
 # What it cannot see: a path in a variable (`yq ... "$file"`), a path from another tool's JSON,
 # then read. The cure is the keeper's: hand out the data, not the path (anfs tool check warns).
@@ -132,7 +135,8 @@ anfs_ownership_rules() {
     case "$type" in
       file) printf '%s\t%s\t%s\tany\t%s\n' "$p" "$t" "$what" "$(_anfs_own_glob "$val")" ;;
       field) printf '%s\t%s\t%s\tany\t%s:\t(\\^%s:|["'"'"']%s:[[:space:]])\n' "$p" "$t" "$what" "$val" "$val" "$val" ;;
-      manifest) printf '%s\t%s\t%s\tparse\t%s\n' "$p" "$t" "$what" "$(_anfs_own_word "$val")" ;;
+      manifest) printf '%s\t%s\t%s\tparse\t%s\n' "$p" "$t" "$what" "$(_anfs_own_word "$val")"
+        printf '%s\t%s\t%s\tdir\t\t\n' "$p" "$t" "$what" ;;
       state) _anfs_own_state "$p" "$t" "$val" ;;
       trailer) printf '%s\t%s\ttrailers\ttrailer\t%s\t(^|[^A-Za-z0-9_-])%s([^A-Za-z0-9_-]|$)\n' "$p" "$t" "$val" "$val" ;;
       section) printf '%s\t%s\tsection\tyq\t.%s\t[.]%s([^A-Za-z0-9_-]|$)\n' "$p" "$t" "$val" "$val" ;;
@@ -176,9 +180,9 @@ function owner(path,   p, n, x) {
   if (p[1] == "images" || p[1] == "machines") return "pmm"
   if (p[1] == "stacks") return "stm"
   if (p[1] == "isos") return "iso"
-  if (p[1] == "blueprints") return "pim"
   if (p[1] == "agents") return "agm"
   if (p[1] == "skills") return "skill:" p[2]
+  if (p[1] in kdir) return kdir[p[1]]
   return (kernel ? "core" : repo)
 }
 function skip(text,   t) {
@@ -223,7 +227,9 @@ anfs_ownership_scan() {
       BEGIN {
         FS = "\t"; nt = split(tl, tt, " "); for (i = 1; i <= nt; i++) tools[tt[i]]
         while ((getline line < rules) > 0) {
-          split(line, f, "\t"); if (f[4] == "library" || f[6] == "") continue
+          split(line, f, "\t")
+          if (f[4] == "dir") { kdir[f[3]] = f[2]; continue }    # a resource kind folder: the tool keeps it
+          if (f[4] == "library" || f[6] == "") continue
           n++; rp[n] = f[1]; rt[n] = f[2]; rw[n] = f[3]; rm[n] = f[4]; nd[n] = f[5]; re[n] = f[6]
         }
         FS = ":"

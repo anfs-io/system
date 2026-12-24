@@ -116,7 +116,6 @@ packages/core/tests/setup.bats:herdr anfs-k61py # tests the agents layer's setup
 # (anfs-mku3m's move, repaired in 99e8c4ec), so no pre-commit ran and none was seen
 containers/ui/test/anfs/poller_test.rb:herdr anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/organizations_test.rb:pim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-distro/lib/anfs/ownership.sh:pim anfs-6g8un # code or its comments
 packages/agm/home/.local/bin/agm:claude anfs-6g8un # code or its comments
 packages/agm/home/.local/bin/agm:herdr anfs-6g8un # code or its comments
 packages/agm/home/.local/lib/agm/sessions.sh:claude anfs-6g8un # code or its comments
@@ -140,4 +139,3 @@ packages/psm/tests/scope.bats:claude anfs-6g8un # tests: a harness or stack name
 packages/psm/tests/scope.bats:claude-code anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/psm/tests/scope.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/ui/home/.local/bin/anfs-ui:claude anfs-6g8un # code or its comments
-tests/ownership.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
