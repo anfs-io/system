@@ -406,6 +406,22 @@ What was done over a time, written by rsm when you ask.
 
 - See: [Get reports of what your space did](../guides/reports.md)
 
+## Checking
+
+### rule
+
+One thing a tool's `validate` checks, shown as the RULE of one of its rows, such as a package
+manifest's `description`.
+
+- See: [Reference](../reference/README.md)
+
+### check
+
+A verdict on an action about to happen, such as a commit or an edit: `dsm git check commit-msg`,
+or agm's guard before an edit.
+
+- See: [Reference](../reference/README.md)
+
 ## Agents
 
 ### agent
