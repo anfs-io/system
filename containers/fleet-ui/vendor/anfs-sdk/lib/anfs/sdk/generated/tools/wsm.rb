@@ -551,7 +551,8 @@ module Anfs
 
         # Change to an installed space (requires the wsm shell function)
         #
-        # Method wsm.cd (wsm cd). Grant: write. Package: anfs/wsm.
+        # Method wsm.cd (wsm cd). Grant: terminal (it needs a person at a terminal: raises NeedsTerminal).
+        # Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param source [Boolean] Its directory in the source
@@ -590,7 +591,7 @@ module Anfs
         # @param dry_run [Boolean] Say what the completion would do (no CMD)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param space [String, Numeric] (the argument [space])
-        # @param cmd [String, Numeric, Array<String, Numeric>] (the argument [-- cmd...]; on the wire: __ cmd)
+        # @param cmd [String, Numeric, Array<String, Numeric>] The command, after -- (the argument [cmd...])
         # @param passthrough [Array<String>] Words the command passes on, appended as given
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -607,7 +608,7 @@ module Anfs
             "dry_run" => dry_run,
             "yes" => yes,
             "space" => space,
-            "__ cmd" => cmd,
+            "cmd" => cmd,
             "passthrough" => passthrough
           }
           call("wsm.run", params, &)
@@ -822,7 +823,7 @@ module Anfs
         # Move a space to another source, with its history (commits in both; nothing is
         # pushed): replayed when it replays exactly, else copied in one commit naming the origin
         #
-        # Method wsm.move (wsm move). Grant: write. Package: anfs/wsm.
+        # Method wsm.move (wsm move; aliases: mv). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param force [Boolean] Despite other uncommitted changes, dependents it breaks, stacks naming it
@@ -1094,7 +1095,7 @@ module Anfs
           # done, -n each step it would take; it asks first only with -i. --commit
           # commits the two space.yml in their sources
           #
-          # Method wsm.repo.move (wsm repo move). Grant: write. Package: anfs/wsm.
+          # Method wsm.repo.move (wsm repo move; aliases: mv). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say every step, change nothing

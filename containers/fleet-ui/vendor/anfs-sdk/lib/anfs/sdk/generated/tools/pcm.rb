@@ -327,7 +327,8 @@ module Anfs
 
         # Change to a container resource (requires the pcm shell function)
         #
-        # Method pcm.cd (pcm cd). Grant: write. Package: anfs/pcm.
+        # Method pcm.cd (pcm cd). Grant: terminal (it needs a person at a terminal: raises NeedsTerminal).
+        # Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -786,7 +787,8 @@ module Anfs
         # A login shell in a running service's container, the user's own;
         # with -- <cmd>... it is exec
         #
-        # Method pcm.shell (pcm shell). Grant: write. Package: anfs/pcm.
+        # Method pcm.shell (pcm shell). Grant: terminal (it needs a person at a terminal: raises
+        # NeedsTerminal). Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param user [String, Numeric] As that user (USER)
@@ -1066,7 +1068,7 @@ module Anfs
           # copied; with no name, named for the time. -n prints the plan and changes
           # nothing; replacing one of that name asks after it
           #
-          # Method pcm.snapshot.create (pcm snapshot create). Grant: write. Package: anfs/pcm.
+          # Method pcm.snapshot.create (pcm snapshot create; aliases: new). Grant: write. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Print the plan: each image committed, the data copied; change nothing

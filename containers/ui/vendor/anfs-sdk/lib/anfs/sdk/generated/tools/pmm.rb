@@ -308,7 +308,8 @@ module Anfs
         # which the guest's shell parses (as ssh does). Other options go on to
         # ssh
         #
-        # Method pmm.shell (pmm shell; aliases: ssh). Grant: write. Package: anfs/pmm.
+        # Method pmm.shell (pmm shell; aliases: ssh). Grant: terminal (it needs a person at a terminal: raises
+        # NeedsTerminal). Package: anfs/pmm.
         # Experimental: it may change or go in any release.
         #
         # @param user [String, Numeric] As that user (USER)
@@ -651,7 +652,8 @@ module Anfs
 
         # Change to a machine resource (requires the pmm shell function)
         #
-        # Method pmm.cd (pmm cd). Grant: write. Package: anfs/pmm.
+        # Method pmm.cd (pmm cd). Grant: terminal (it needs a person at a terminal: raises NeedsTerminal).
+        # Package: anfs/pmm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -792,7 +794,7 @@ module Anfs
           # --stop, or a machine that cannot be paused, they are stopped together
           # and started again in depends_on order
           #
-          # Method pmm.snapshot.create (pmm snapshot create). Grant: write. Package: anfs/pmm.
+          # Method pmm.snapshot.create (pmm snapshot create; aliases: new). Grant: write. Package: anfs/pmm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before replacing a snapshot of that name
@@ -1305,7 +1307,8 @@ module Anfs
 
           # Change to an image resource (requires the pmm shell function)
           #
-          # Method pmm.image.cd (pmm image cd). Grant: write. Package: anfs/pmm.
+          # Method pmm.image.cd (pmm image cd). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal). Package: anfs/pmm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1423,7 +1426,7 @@ module Anfs
 
           # Make a network now; recorded with pmm's data, not in networks.yml
           #
-          # Method pmm.network.create (pmm network create). Grant: write. Package: anfs/pmm.
+          # Method pmm.network.create (pmm network create; aliases: new). Grant: write. Package: anfs/pmm.
           # Experimental: it may change or go in any release.
           #
           # @param kind [String, Numeric] nat, isolated or bridged (KIND)

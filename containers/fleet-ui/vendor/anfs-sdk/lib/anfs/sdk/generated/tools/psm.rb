@@ -253,7 +253,7 @@ module Anfs
         # Update the npx skills (the skills CLI's update), then sync. -n prints
         # the plan and changes nothing.
         #
-        # Method psm.update (psm update). Grant: write. Package: anfs/psm.
+        # Method psm.update (psm update; aliases: set). Grant: write. Package: anfs/psm.
         # Experimental: it may change or go in any release.
         #
         # @param dry_run [Boolean] Print the plan: the skills CLI's update, then sync's plan; change nothing
@@ -303,7 +303,8 @@ module Anfs
 
         # Change to the config directory (requires the psm shell function)
         #
-        # Method psm.cd (psm cd). Grant: write. Package: anfs/psm.
+        # Method psm.cd (psm cd). Grant: terminal (it needs a person at a terminal: raises NeedsTerminal).
+        # Package: anfs/psm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it

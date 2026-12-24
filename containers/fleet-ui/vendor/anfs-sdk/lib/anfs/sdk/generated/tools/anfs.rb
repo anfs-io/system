@@ -639,7 +639,7 @@ module Anfs
           # of it that holds files, with them). What the sources hold: installed,
           # running or deployed is the kind's tool's list (ppm list, pcm list)
           #
-          # Method anfs.catalog.list (anfs catalog list). Grant: read.
+          # Method anfs.catalog.list (anfs catalog list; aliases: ls). Grant: read.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1492,7 +1492,8 @@ module Anfs
             # The same endpoint again replaces its keys. Removed by subscription
             # remove (and by send, once the push service says it is gone)
             #
-            # Method anfs.notify.subscription.create (anfs notify subscription create). Grant: write.
+            # Method anfs.notify.subscription.create (anfs notify subscription create; aliases: new). Grant:
+            # write.
             # Experimental: it may change or go in any release.
             #
             # @param endpoint [String, Numeric] The subscription's endpoint (https, at a push service) (URL)

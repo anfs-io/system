@@ -440,7 +440,7 @@ module Anfs
 
         # Change to a package directory (requires the ppm shell function)
         #
-        # Method ppm.cd (ppm cd). Grant: write.
+        # Method ppm.cd (ppm cd). Grant: terminal (it needs a person at a terminal: raises NeedsTerminal).
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -465,7 +465,7 @@ module Anfs
         # Move a package to another source, with its history (commits in both; nothing is
         # pushed): replayed when it replays exactly, else copied in one commit naming the origin
         #
-        # Method ppm.move (ppm move). Grant: write.
+        # Method ppm.move (ppm move; aliases: mv). Grant: write.
         # Experimental: it may change or go in any release.
         #
         # @param force [Boolean] Despite other uncommitted changes, dependents it breaks, stacks naming it

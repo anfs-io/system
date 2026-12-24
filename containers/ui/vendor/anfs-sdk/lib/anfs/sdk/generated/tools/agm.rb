@@ -2669,7 +2669,8 @@ module Anfs
           #
           # It needs agm's shell function (~/.config/sh/20-tools/agm.sh).
           #
-          # Method agm.work.cd (agm work cd). Grant: write. Package: anfs/agm.
+          # Method agm.work.cd (agm work cd). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal). Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it

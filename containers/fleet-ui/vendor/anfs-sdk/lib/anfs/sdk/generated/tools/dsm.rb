@@ -1708,7 +1708,7 @@ module Anfs
         # pull); the file is read again then, never on a timer. Then prints those
         # questions (--json: dsm question's rows).
         #
-        # Method dsm.wait (dsm wait). Grant: write. Package: anfs/dsm.
+        # Method dsm.wait (dsm wait). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
@@ -1718,7 +1718,7 @@ module Anfs
         # @param timeout [String, Numeric] Give up after this long (default 3600) (secs)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param id [String, Numeric] (required; the argument id)
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def wait(
